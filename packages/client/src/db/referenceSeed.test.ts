@@ -3,7 +3,13 @@ import assert from "node:assert/strict";
 import { sql } from "drizzle-orm";
 import initSqlJs from "sql.js";
 import * as Effect from "effect/Effect";
-import { savedQueueState } from "@wave/core";
+import {
+  libraryHealth,
+  playlistHealth,
+  playlistHealthEntry,
+  savedQueueState,
+  type HealthSong,
+} from "@wave/core";
 
 import { databaseFollowStore } from "../follows/followStore.ts";
 import { readHomeFollowSnapshot } from "../follows/homeFollowSnapshot.ts";
@@ -20,7 +26,10 @@ import {
   seedReferenceLibrary,
   type ReferenceSize,
 } from "./referenceSeed.ts";
+import { selectPlaylistHealthRows } from "./playlistHealth.ts";
 import { saveBatch } from "./save.ts";
+import { selectLibraryHealthSongs } from "./tracks.ts";
+import { selectEntrySwaps } from "./videoOriginals.ts";
 import { openTestDatabase, snapshotTestDatabase, type TestDatabase } from "./testDatabase.ts";
 
 const SMALL: ReferenceSize = {
@@ -145,6 +154,56 @@ test("duplicates give the last songs a second file of the same recording, the re
     keys.map((row) => row.n),
     [2, 2, 2],
   );
+});
+
+test("Library Health v2's problems: music videos with an original and each Playlists problem (#2483)", async () => {
+  const { size: _none, ...without } = referenceCatalogue({
+    ...SMALL,
+    musicVideos: 0,
+    playlistProblems: 0,
+  });
+  const { size: _unset, ...before } = referenceCatalogue(SMALL);
+  assert.deepEqual(without, before);
+  const catalogue = referenceCatalogue({ ...SMALL, musicVideos: 4, playlistProblems: 3 });
+  const { size: _size, playlists, videos, musicVideos, ...rest } = catalogue;
+  const {
+    playlists: beforePlaylists,
+    videos: _videos,
+    musicVideos: _mv,
+    goneVideos: _gone,
+    swappedVideos: _swapped,
+    swapOriginals: _originals,
+    ...beforeRest
+  } = before;
+  const { goneVideos: _g, swappedVideos: _s, swapOriginals: _o, ...sameRest } = rest;
+  assert.deepEqual(sameRest, beforeRest);
+  assert.deepEqual(playlists.slice(1), beforePlaylists.slice(1));
+  assert.equal(videos.length, before.videos.length);
+  assert.equal(musicVideos.length, 4);
+
+  const db = await openTestDatabase();
+  seedReferenceLibrary(db, catalogue, { root: ROOT, facts: () => facts, now: NOW });
+  const songs = selectLibraryHealthSongs(db) as unknown as HealthSong[];
+  assert.equal(songs.length, SMALL.songs);
+  assert.equal(libraryHealth(songs).counts.videos.ids.length, 4);
+  const health = playlistHealth(
+    selectPlaylistHealthRows(db).flatMap((row) => {
+      const entry = playlistHealthEntry(row);
+      return entry === null ? [] : [entry];
+    }),
+  );
+  assert.equal(health.ids.notFound.length, 3);
+  // A video gone or swapped is so in every entry holding it: the playlists share some videos.
+  const holding = (held: readonly number[]): number =>
+    catalogue.playlists
+      .flatMap((playlist) => playlist.entries)
+      .filter((entry) => entry.source === "stream" && held.includes(entry.video)).length;
+  assert.equal(catalogue.goneVideos.length, 3);
+  assert.equal(health.ids.unavailable.length, holding(catalogue.goneVideos));
+  assert.equal(health.repeated.length, 3);
+  assert.equal(catalogue.swappedVideos.length, 3);
+  assert.equal(selectEntrySwaps(db).length, holding(catalogue.swappedVideos));
+  assert.equal(health.entries, SMALL.playlistEntries + 3);
 });
 
 test("a scan reading the files' tags again settles at the seeded counts", async () => {

@@ -9,6 +9,7 @@
  */
 import {
   EMPTY_QUEUE,
+  entrySwapsDue,
   explicitFromAdvisory,
   followArtistKey,
   gainTags,
@@ -34,10 +35,17 @@ import migrations from "./migrations.ts";
 import { importStream } from "./streamedCounter.ts";
 import { savePlayback } from "./playback.ts";
 import { endPlay, recordPlay, setFavorites } from "./playHistory.ts";
-import { createPlaylist } from "./playlists.ts";
+import { markEntriesVideoGone } from "./playlistHealth.ts";
+import { createPlaylist, replacePlaylistSongs } from "./playlists.ts";
 import { saveBatch } from "./save.ts";
 import * as schema from "./schema.ts";
 import { openSqlJsDatabase } from "./sqlJsDatabase.ts";
+import {
+  keepOriginalSearch,
+  selectOriginalSearches,
+  selectVideoEntries,
+  swapEntries,
+} from "./videoOriginals.ts";
 
 /** How much the seed holds. */
 export interface ReferenceSize {
@@ -72,6 +80,18 @@ export interface ReferenceSize {
    * catalogue and nothing else points at them. None when unset, which leaves the seed as it was.
    */
   readonly duplicates?: number;
+  /**
+   * Library files that are an official music video whose original the background search found
+   * (#2483): that many songs after the queue's get a video id and a found original, so Library
+   * Health's Music Videos lists them. None when unset, which leaves the seed as it was.
+   */
+  readonly musicVideos?: number;
+  /**
+   * Library Health's Playlists problems (#2483), all in the first (biggest) playlist: that many
+   * entries an import couldn't find, whose video left YouTube, swapped for the original on their
+   * own, and Library songs held twice. None when unset, which leaves the seed as it was.
+   */
+  readonly playlistProblems?: number;
 }
 
 /** The reference phone's Library (#1432). */
@@ -122,7 +142,15 @@ export interface SeedPlaylist {
 
 export type SeedEntry =
   | { readonly source: "library"; readonly song: number }
-  | { readonly source: "stream"; readonly video: number };
+  | { readonly source: "stream"; readonly video: number }
+  /** A YT Music song an import listed and couldn't find: Library Health's Not Found (#2483). */
+  | { readonly source: "notFound"; readonly video: number };
+
+/** A music video and the original the background search found for it (#2483). */
+export interface SeedOriginal {
+  readonly video: YtAlbumSong;
+  readonly original: YtAlbumSong;
+}
 
 /** A release a followed artist has out, [daysAgo] days before the seed's time. */
 export interface SeedRelease {
@@ -156,6 +184,14 @@ export interface ReferenceCatalogue {
   readonly releases: readonly SeedRelease[];
   /** The saved queue's songs (catalogue indexes), in order: the first is current. */
   readonly queue: readonly number[];
+  /** Library songs (catalogue indexes) that are a music video, with the original found (#2483). */
+  readonly musicVideos: readonly (SeedOriginal & { readonly song: number })[];
+  /** Playlist videos (stream video indexes) YouTube answered are gone (#2483). */
+  readonly goneVideos: readonly number[];
+  /** Playlist videos (stream video indexes) that are a music video, swapped for their original (#2483). */
+  readonly swappedVideos: readonly number[];
+  /** The originals found for [swappedVideos], in their order. */
+  readonly swapOriginals: readonly YtAlbumSong[];
 }
 
 /** A small deterministic generator (mulberry32), so every seed is the same. */
@@ -615,11 +651,13 @@ export const referenceCatalogue = (size: ReferenceSize = REFERENCE_SIZE): Refere
     }),
   );
 
+  const health = healthProblems(size, songs, videos, playlists, size.songs - copies);
+
   return {
     size,
     songs,
-    videos,
-    playlists,
+    videos: health.videos,
+    playlists: health.playlists,
     plays,
     notedVideos: Array.from({ length: notedVideos }, (_, i) => playlistVideos + playedVideos + i),
     favorites: [
@@ -629,6 +667,84 @@ export const referenceCatalogue = (size: ReferenceSize = REFERENCE_SIZE): Refere
     follows,
     releases,
     queue: Array.from({ length: queueSize }, (_, i) => i),
+    musicVideos: health.musicVideos,
+    goneVideos: health.goneVideos,
+    swappedVideos: health.swappedVideos,
+    swapOriginals: health.swapOriginals,
+  };
+};
+
+/** The original of [video] a search would find: its audio track, a little shorter. */
+const originalOf = (video: Omit<YtAlbumSong, "videoId">, id: string): YtAlbumSong => ({
+  ...video,
+  videoType: "MUSIC_VIDEO_TYPE_ATV",
+  videoId: id,
+  durationMs: video.durationMs === null ? null : Math.max(60_000, video.durationMs - 20_000),
+});
+
+/**
+ * Library Health v2's problems (#2483), from their own generator so the rest stays as it was:
+ * [size.musicVideos] Library songs after the queue (before [lastSong], where the duplicates'
+ * originals start) made music videos with an original found, and in the first playlist
+ * [size.playlistProblems] each of entries not found, gone and swapped (its first stream
+ * entries, in that order) and its first Library songs again at its end.
+ */
+const healthProblems = (
+  size: ReferenceSize,
+  songs: readonly SeedSong[],
+  videos: readonly YtAlbumSong[],
+  playlists: readonly SeedPlaylist[],
+  lastSong: number,
+) => {
+  const next = random(2483);
+  const queueSize = Math.min(size.queue, size.songs);
+  const videoCount = Math.max(0, Math.min(size.musicVideos ?? 0, lastSong - queueSize));
+  const musicVideos = Array.from({ length: videoCount }, (_, i) => {
+    const song = queueSize + i;
+    const { title, artist, album, durationMs } = songs[song]!;
+    const video: YtAlbumSong = {
+      videoType: "MUSIC_VIDEO_TYPE_OMV",
+      videoId: videoId(i, next),
+      title,
+      artists: [artist],
+      album,
+      albumId: null,
+      durationMs,
+      artworkUrl: null,
+      explicit: false,
+    };
+    return { song, video, original: originalOf(video, videoId(i, next)) };
+  });
+  const first = playlists[0];
+  const problems = size.playlistProblems ?? 0;
+  if (first === undefined || problems === 0)
+    return { videos, playlists, musicVideos, goneVideos: [], swappedVideos: [], swapOriginals: [] };
+  const streamed = first.entries.flatMap((entry) =>
+    entry.source === "stream" ? [entry.video] : [],
+  );
+  const each = Math.min(problems, Math.floor(streamed.length / 3));
+  const notFound = new Set(streamed.slice(0, each));
+  const goneVideos = streamed.slice(each, 2 * each);
+  const swappedVideos = streamed.slice(2 * each, 3 * each);
+  const swapped = new Set(swappedVideos);
+  const repeats = first.entries.filter((entry) => entry.source === "library").slice(0, problems);
+  const entries: SeedEntry[] = [
+    ...first.entries.map((entry): SeedEntry =>
+      entry.source === "stream" && notFound.has(entry.video)
+        ? { source: "notFound", video: entry.video }
+        : entry,
+    ),
+    ...repeats,
+  ];
+  return {
+    videos: videos.map((video, v): YtAlbumSong =>
+      swapped.has(v) ? { ...video, videoType: "MUSIC_VIDEO_TYPE_OMV" } : video,
+    ),
+    playlists: [{ ...first, entries }, ...playlists.slice(1)],
+    musicVideos,
+    goneVideos,
+    swappedVideos,
+    swapOriginals: swappedVideos.map((v) => originalOf(videos[v]!, videoId(v, next))),
   };
 };
 
@@ -698,7 +814,13 @@ export const seedReferenceLibrary = (
   { root, facts, now, scanRoot = root, lyrics = false }: SeedOptions,
 ): void => {
   const splits = creditSplits();
-  const tracks = catalogue.songs.map((song) => scannedTrack(song, root, facts(song), lyrics));
+  const musicVideos = new Map(catalogue.musicVideos.map((entry) => [entry.song, entry.video]));
+  const tracks = catalogue.songs.map((song, i): IndexedTrack => {
+    const track = scannedTrack(song, root, facts(song), lyrics);
+    const video = musicVideos.get(i);
+    // A music video a download saved: its video id and kind, which the scan keeps (#2483).
+    return video === undefined ? track : { ...track, videoId: video.videoId, videoType: "omv" };
+  });
   const addedAt = now - 400 * DAY_MS;
   for (let i = 0; i < tracks.length; i += 100)
     saveBatch(db, splits, tracks.slice(i, i + 100), [], [], addedAt, { linkEntries: false });
@@ -714,13 +836,45 @@ export const seedReferenceLibrary = (
       .map((row) => [row.path, row.id] as const),
   );
   const trackId = (song: number): number => ids.get(tracks[song]!.path)!;
-  const toSong = (entry: SeedEntry): PlaylistSong =>
-    entry.source === "library"
-      ? { source: "library", trackId: trackId(entry.song) }
-      : { source: "stream", song: catalogue.videos[entry.video]! };
-  catalogue.playlists.forEach((playlist, p) =>
-    createPlaylist(db, playlist.name, playlist.entries.map(toSong), addedAt + p * 60_000),
+  const toSong = (entry: SeedEntry): PlaylistSong => {
+    if (entry.source === "library") return { source: "library", trackId: trackId(entry.song) };
+    const song = catalogue.videos[entry.video]!;
+    if (entry.source === "stream") return { source: "stream", song };
+    const { title, artists, album, durationMs, artworkUrl } = song;
+    return {
+      source: "unavailable",
+      song: { title, artists, album, durationMs, artworkUrl, reason: "notFound" },
+    };
+  };
+  catalogue.playlists.forEach((playlist, p) => {
+    const songs = playlist.entries.map(toSong);
+    const at = addedAt + p * 60_000;
+    const keys = new Set(playlist.entries.map((entry) => JSON.stringify(entry)));
+    if (keys.size === playlist.entries.length) {
+      createPlaylist(db, playlist.name, songs, at);
+      return;
+    }
+    // A song held twice (#2483): an import's Replace keeps every entry, as Add to Playlist doesn't.
+    const { playlistId } = createPlaylist(db, playlist.name, [], at);
+    replacePlaylistSongs(db, playlistId, songs, at);
+  });
+
+  // Library Health v2 (#2483): the originals the background search found, the swaps they made,
+  // and the videos YouTube answered are gone.
+  const healthAt = now - 2 * DAY_MS;
+  for (const { video, original } of catalogue.musicVideos)
+    keepOriginalSearch(db, video.videoId, healthAt, original);
+  catalogue.swappedVideos.forEach((v, i) =>
+    keepOriginalSearch(db, catalogue.videos[v]!.videoId, healthAt, catalogue.swapOriginals[i]!),
   );
+  if (catalogue.swappedVideos.length > 0)
+    swapEntries(
+      db,
+      entrySwapsDue(selectVideoEntries(db), selectOriginalSearches(db), healthAt),
+      healthAt,
+    );
+  for (const v of catalogue.goneVideos)
+    markEntriesVideoGone(db, catalogue.videos[v]!.videoId, healthAt);
 
   let last: { id: number; play: PlayEvent } | null = null;
   for (const seedPlay of catalogue.plays) {

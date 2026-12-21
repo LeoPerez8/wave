@@ -187,6 +187,11 @@ const OPEN_LIBRARY_HEALTH: readonly Action[] = [
 ];
 /** A Library Health row, by its name: its label goes on with the count and where the fix comes from. */
 const healthRow = (name: string): Target => ({ descPrefix: `${name}, ` });
+/** Library Health scrolled to its end: the Playlists section and Swapped for You (#2483). */
+const OPEN_LIBRARY_HEALTH_END: readonly Action[] = [
+  ...OPEN_LIBRARY_HEALTH,
+  { kind: "fling", direction: "up" },
+];
 
 /** The language Wave's UI is in on the phone, which the targets' labels follow. */
 export type Locale = "en" | "pt-BR";
@@ -208,6 +213,11 @@ const PT_BR: Readonly<Record<string, string>> = {
   "Library Health": "Saúde da biblioteca",
   "No Lyrics": "Sem letra",
   Duplicates: "Duplicadas",
+  "Music Videos": "Videoclipes",
+  "Not Found": "Não encontradas",
+  Repeated: "Repetidas",
+  "Only Play Online": "Só tocam online",
+  "Swapped for You": "Trocadas sozinhas",
 };
 
 /** [target] with its label in [locale]; a name that isn't UI text (a song, a playlist) stays. */
@@ -605,6 +615,79 @@ export const SCENARIOS: readonly Scenario[] = [
     byName: true,
     summary: "Flings on Library Health › No Lyrics, a list of the whole seed (#2436).",
     setup: [...OPEN_LIBRARY_HEALTH, { kind: "tap", target: healthRow("No Lyrics") }],
+    steps: () => flings,
+    iterations: 10,
+    warmup: 1,
+  },
+  {
+    name: "push-health-videos",
+    readOnly: true,
+    byName: true,
+    summary: "Library Health › Music Videos (seed.ts --music-videos) and back (#2483).",
+    setup: OPEN_LIBRARY_HEALTH,
+    steps: () => pushPop(healthRow("Music Videos")),
+    iterations: 10,
+    warmup: 1,
+  },
+  {
+    name: "push-health-not-found",
+    readOnly: true,
+    byName: true,
+    summary:
+      "Library Health › Playlists › Not Found (seed.ts --playlist-problems) and back (#2483).",
+    setup: OPEN_LIBRARY_HEALTH_END,
+    steps: () => pushPop(healthRow("Not Found")),
+    iterations: 10,
+    warmup: 1,
+  },
+  {
+    name: "push-health-repeated",
+    readOnly: true,
+    byName: true,
+    summary:
+      "Library Health › Playlists › Repeated (seed.ts --playlist-problems) and back (#2483).",
+    setup: OPEN_LIBRARY_HEALTH_END,
+    steps: () => pushPop(healthRow("Repeated")),
+    iterations: 10,
+    warmup: 1,
+  },
+  {
+    name: "push-health-online-only",
+    readOnly: true,
+    byName: true,
+    summary:
+      "Library Health › Playlists › Only Play Online (the seed's YT Music entries) and back (#2483).",
+    setup: OPEN_LIBRARY_HEALTH_END,
+    steps: () => pushPop(healthRow("Only Play Online")),
+    iterations: 10,
+    warmup: 1,
+  },
+  {
+    name: "push-health-swapped",
+    readOnly: true,
+    byName: true,
+    summary: "Library Health › Swapped for You (seed.ts --playlist-problems) and back (#2483).",
+    setup: OPEN_LIBRARY_HEALTH_END,
+    steps: () => pushPop({ text: "Swapped for You" }),
+    iterations: 10,
+    warmup: 1,
+  },
+  {
+    name: "scroll-health-page",
+    readOnly: true,
+    byName: true,
+    summary: "Flings on Library Health, its Library rows and its Playlists section (#2483).",
+    setup: OPEN_LIBRARY_HEALTH,
+    steps: () => flings,
+    iterations: 10,
+    warmup: 1,
+  },
+  {
+    name: "scroll-health-online-only",
+    readOnly: true,
+    byName: true,
+    summary: "Flings on Library Health › Only Play Online, one row per playlist (#2483).",
+    setup: [...OPEN_LIBRARY_HEALTH_END, { kind: "tap", target: healthRow("Only Play Online") }],
     steps: () => flings,
     iterations: 10,
     warmup: 1,

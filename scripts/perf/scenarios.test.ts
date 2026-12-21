@@ -79,6 +79,72 @@ describe("Library Health's pages (#2436)", () => {
   });
 });
 
+describe("Library Health v2's pages (#2483)", () => {
+  const OPEN_HEALTH = [
+    { kind: "tap", target: { desc: "Settings" } },
+    { kind: "tap", target: { text: "Library" } },
+    { kind: "tap", target: { text: "Library Health" } },
+  ];
+  const END = [...OPEN_HEALTH, { kind: "fling", direction: "up" }];
+  const BACK = { kind: "tap", target: { desc: "Back" } };
+  const pushed = (name: string) =>
+    findScenario(name)
+      ?.steps(config)
+      .map(({ action }) => action);
+
+  it("pushes Music Videos from the page's top, and the Playlists lists and Swapped for You from its end", () => {
+    assert.deepEqual(findScenario("push-health-videos")?.setup, OPEN_HEALTH);
+    assert.deepEqual(pushed("push-health-videos"), [
+      { kind: "tap", target: { descPrefix: "Music Videos, " } },
+      BACK,
+    ]);
+    for (const [name, row] of [
+      ["push-health-not-found", "Not Found"],
+      ["push-health-repeated", "Repeated"],
+      ["push-health-online-only", "Only Play Online"],
+    ] as const) {
+      assert.deepEqual(findScenario(name)?.setup, END, name);
+      assert.deepEqual(pushed(name), [{ kind: "tap", target: { descPrefix: `${row}, ` } }, BACK]);
+    }
+    assert.deepEqual(findScenario("push-health-swapped")?.setup, END);
+    assert.deepEqual(pushed("push-health-swapped"), [
+      { kind: "tap", target: { text: "Swapped for You" } },
+      BACK,
+    ]);
+    assert.deepEqual(findScenario("scroll-health-online-only")?.setup, [
+      ...END,
+      { kind: "tap", target: { descPrefix: "Only Play Online, " } },
+    ]);
+  });
+
+  it("runs only by name, changing nothing, and finds the rows by their pt-BR names", () => {
+    for (const name of [
+      "push-health-videos",
+      "push-health-not-found",
+      "push-health-repeated",
+      "push-health-online-only",
+      "push-health-swapped",
+      "scroll-health-page",
+      "scroll-health-online-only",
+    ]) {
+      assert.equal(findScenario(name)?.byName, true, name);
+      assert.equal(findScenario(name)?.readOnly, true, name);
+    }
+    for (const [en, pt] of [
+      ["Music Videos", "Videoclipes"],
+      ["Not Found", "Não encontradas"],
+      ["Repeated", "Repetidas"],
+      ["Only Play Online", "Só tocam online"],
+    ])
+      assert.deepEqual(localTarget({ descPrefix: `${en}, ` }, "pt-BR"), {
+        descPrefix: `${pt}, `,
+      });
+    assert.deepEqual(localTarget({ text: "Swapped for You" }, "pt-BR"), {
+      text: "Trocadas sozinhas",
+    });
+  });
+});
+
 describe("opening cached release dates (#2254)", () => {
   it("opens the dated fixture in a fresh process each time, without a cache-warming visit", () => {
     const scenario = findScenario("push-release-playlist");

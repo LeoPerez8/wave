@@ -2,7 +2,8 @@
 //   node scripts/perf/seed.ts [--serial <s>] [--scale <f>] [--songs <n>] [--artists <n>]
 //        [--albums <n>] [--playlists <n>] [--entries <n>] [--videos <n>] [--plays <n>]
 //        [--follows <n>] [--releases <n>] [--queue <n>] [--favorites <n>]
-//        [--unplayed-favorites <n>] [--duplicates <n>] [--stale]
+//        [--unplayed-favorites <n>] [--duplicates <n>] [--music-videos <n>]
+//        [--playlist-problems <n>] [--stale]
 //        [--keep-music] [--no-launch] [--lyrics] [--normalize-off]
 //        [--local <dir>] [--database <wave.db> [--settings <ExpoSQLiteStorage>]] [--qa-tabs]
 //        [--favorites-sort date-favorited|last-played-oldest|last-played-newest]
@@ -69,6 +70,8 @@ const { values } = parseArgs({
     favorites: { type: "string" },
     "unplayed-favorites": { type: "string" },
     duplicates: { type: "string" },
+    "music-videos": { type: "string" },
+    "playlist-problems": { type: "string" },
     "normalize-off": { type: "boolean", default: false },
     stale: { type: "boolean", default: false },
     lyrics: { type: "boolean", default: false },
@@ -120,6 +123,12 @@ const size: ReferenceSize = {
     values.releases === undefined ? REFERENCE_SIZE.releasesPerFollow : sized(values.releases, 0),
   queue: values.queue === undefined ? REFERENCE_SIZE.queue : sized(values.queue, 0),
   ...(values.duplicates === undefined ? {} : { duplicates: sized(values.duplicates, 0) }),
+  ...(values["music-videos"] === undefined
+    ? {}
+    : { musicVideos: sized(values["music-videos"], 0) }),
+  ...(values["playlist-problems"] === undefined
+    ? {}
+    : { playlistProblems: sized(values["playlist-problems"], 0) }),
 };
 
 const started = Date.now();

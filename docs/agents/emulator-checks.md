@@ -131,7 +131,14 @@ makes 60 of them songs no play reaches (their plays go to the most played song),
 played group; unset, the seed is as before. `--duplicates 50` gives the last 50 songs a second
 file of the same recording (`… copy.mp3`, same tags and length), so Library Health's Duplicates
 lists 50 groups (`push-health-duplicates`, #2436); a seed without `--lyrics` puts every song in its
-No Lyrics list.
+No Lyrics list. For Library Health v2 (#2483), `--music-videos 30` makes 30 songs after the queue
+official music videos whose original was found (Music Videos, `push-health-videos`), and
+`--playlist-problems 40` puts 40 of each Playlists problem in the first playlist: entries not
+found, entries whose video is gone, entries swapped for the original (Swapped for You) and Library
+songs held twice (Repeated). The playlists share videos, so a gone or swapped video counts in
+every entry holding it: 80 entries each on the default playlists. Only Play Online is every YT
+Music entry. The `push-health-not-found`, `-repeated`, `-online-only` and `-swapped` scenarios
+fling to the page's end first.
 
 `--scale 0.1` shrinks every default for a quick seed. Every name is generated, the same every run:
 the first artist on Artists is `Amber Ainsley`, the first playlist on Playlists is `Archive`
