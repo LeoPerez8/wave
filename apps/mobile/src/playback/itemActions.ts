@@ -21,8 +21,10 @@ import {
   type ItemActionEntry,
   type MagicSeed,
   type YtDownloads,
+  type YtDownloadStatus,
   albumDownloadOrigin,
   collectionFixable,
+  downloadGroupKey,
 } from "@wave/core";
 import * as Effect from "effect/Effect";
 import * as Haptics from "expo-haptics";
@@ -103,6 +105,7 @@ import {
   useLibraryFinder,
   type FindInLibrary,
 } from "@/ytmusic/libraryFinder";
+import { toggleDownloadGroup, useDownloadGroupState } from "@/ytmusic/DownloadGroupControls";
 import { streamedArtistContextNow, useStreamedArtistContext } from "@/ytmusic/streamedArtist";
 
 import {
@@ -310,6 +313,12 @@ function usePlan(
   const perAlbum = albumMissingSongs ?? albumsRead;
   const missingSongs = useMemo(() => perAlbum.flat(), [perAlbum]);
   const statuses = useMissingSongDownloadStatuses(missingSongs);
+  // One album's songs on their way: its menu's Pause or Resume Downloads (Core's `albumMenu`).
+  const [onlyAlbum] = target.kind === "album" && target.items.length === 1 ? target.items : [];
+  const albumDownloads = useDownloadGroupState(
+    onlyAlbum === undefined ? null : downloadGroupKey(albumDownloadOrigin(onlyAlbum)),
+    statuses.some(onItsWay),
+  );
   // A menu that reads its songs itself (#1644) is given them once read: nothing reads them here.
   // Any other surface given none reads them, and keeps them current while it shows.
   const collectionSongs =
@@ -358,6 +367,7 @@ function usePlan(
           ? {
               ...item,
               missingSongs: albumStatuses(index),
+              downloads: albumDownloads ?? undefined,
               songs: songFacts,
               songsUnread: songsInSlot,
             }
@@ -381,6 +391,10 @@ function usePlan(
     songsInSlot && !missingSound && (readFirst === undefined || !collectionFixable(songFacts));
   return { planned, missingSongs, perAlbum, collectionSongs, collaborations, fixWaiting };
 }
+
+/** A download queued, downloading or being saved: on its way. */
+const onItsWay = (status: YtDownloadStatus | null): boolean =>
+  status?.kind === "queued" || status?.kind === "downloading" || status?.kind === "saving";
 
 /**
  * [facts] of a song target with whether each song is disliked, for its Dislike to read Remove
@@ -1121,6 +1135,16 @@ export const itemActionPress = ({
           if (target.kind === "album") runMissingSongsDownloadAction("cancel", missingSongs);
           for (const { song } of tracks) cancelMissingSongDownload(song.id);
         });
+      // One album's missing songs on their way: its download group's Pause or Resume (#1475).
+      case "pauseDownloads":
+      case "resumeDownloads": {
+        const resume = entry.action === "resumeDownloads";
+        return run(() => {
+          const [album] = target.kind === "album" ? target.items : [];
+          if (album !== undefined)
+            toggleDownloadGroup(downloadGroupKey(albumDownloadOrigin(album)), resume);
+        });
+      }
       // An album's missing songs, as Settings' Download All does them; each album's remember it.
       case "downloadMissingSongs":
       case "retryFailed":

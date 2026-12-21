@@ -3,6 +3,7 @@ import { describe, test } from "node:test";
 
 import {
   actionBarLabel,
+  albumMenu,
   catalogueOf,
   artistLink,
   confirmsFirst,
@@ -13,14 +14,11 @@ import {
   isCollectionKind,
   itemActions,
   splitActionBar,
-  ytAlbumMenu,
   ytSongActions,
   ytSongMenu,
   type ActionSubject,
   type ItemAction,
   type ItemActionEntry,
-  type StreamedArtistLink,
-  type YtAlbumMenuOptions,
   type YtSongActionOptions,
 } from "./index.ts";
 
@@ -531,6 +529,43 @@ describe("itemActions", () => {
         ["playNext", "addToQueue", "magicQueue", "addToPlaylist", "goToArtist"],
       );
     }
+  });
+
+  test("one album's menu is the album menu every album has (albumMenu), Pause Downloads included", () => {
+    const missingSongs = [{ kind: "queued" } as const];
+    const facts = { artistIds: [3], missingSongs };
+    const menu = (downloads: "running" | "paused" | undefined) =>
+      names(
+        itemActions({
+          kind: "album",
+          items: [{ ...facts, downloads }],
+          selectable: true,
+          ytMusic: true,
+          here: "/",
+        }),
+      );
+    assert.deepEqual(menu("running"), [
+      "playNext",
+      "addToQueue",
+      "magicQueue",
+      "addToPlaylist",
+      "cancelDownload",
+      "pauseDownloads",
+      "goToArtist",
+      "select",
+    ]);
+    assert.ok(menu("paused").includes("resumeDownloads"));
+    assert.deepEqual(
+      menu(undefined),
+      albumMenu({
+        source: { kind: "library", missingSongs, fixSongs: false },
+        artists: { kind: "open", artistId: 3 },
+        ytMusic: true,
+        selectable: true,
+      }).map((entry) => entry.action),
+    );
+    assert.equal(ITEM_ACTION_LABELS.pauseDownloads, "Pause Downloads");
+    assert.equal(catalogueOf("pt-BR").itemActions.labels.resumeDownloads, "Retomar Downloads");
   });
 
   test("selected albums holding missing songs offer Download on the bar, for all of theirs", () => {
@@ -1617,53 +1652,6 @@ describe("Up Next selection", () => {
       !names(itemActions(tracks([queued, song()], { surface: "selection" }))).includes(
         "removeFromQueue",
       ),
-    );
-  });
-});
-
-describe("ytAlbumMenu", () => {
-  const artist = { kind: "open", target: { kind: "yt", name: "Lua Dultra" } } as const;
-  type Entry = { readonly action: string };
-  const actions = (
-    artists: StreamedArtistLink<unknown> | undefined,
-    options: YtAlbumMenuOptions<Entry>,
-  ) => ytAlbumMenu<unknown, Entry>(artists, options).map((entry) => entry.action);
-
-  test("a streamed album offers what a Library album's menu does, in its order", () => {
-    assert.deepEqual(
-      actions(artist, {
-        downloads: [{ action: "download" }],
-        ytMusic: true,
-        selectable: true,
-      }),
-      ["magicQueue", "addToPlaylist", "download", "goToArtist", "select"],
-    );
-  });
-
-  test("Go to Artist carries where the album's artists lead", () => {
-    const [goTo] = ytAlbumMenu<unknown, Entry>(artist, { ytMusic: true }).filter(
-      (entry) => entry.action === "goToArtist",
-    );
-    assert.deepEqual(goTo, { action: "goToArtist", artists: artist });
-  });
-
-  test("on its artist's own page, or with no artist known, it has no Go to Artist", () => {
-    assert.deepEqual(actions({ kind: "here" }, { ytMusic: true }), ["magicQueue", "addToPlaylist"]);
-    assert.deepEqual(actions(undefined, { ytMusic: true }), ["magicQueue", "addToPlaylist"]);
-  });
-
-  test("with YT Music off there's no Magic Queue to grow from its radio", () => {
-    assert.deepEqual(actions(artist, {}), ["addToPlaylist", "goToArtist"]);
-  });
-
-  test("a menu's own entries (a new release's) follow Go to Artist, before Select", () => {
-    assert.deepEqual(
-      actions(undefined, {
-        ytMusic: true,
-        extra: [{ action: "goToArtist" }, { action: "removeFromLibrary" }],
-        selectable: true,
-      }),
-      ["magicQueue", "addToPlaylist", "goToArtist", "removeFromLibrary", "select"],
     );
   });
 });

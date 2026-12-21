@@ -41,6 +41,8 @@ export const itemActionsEn = {
     retryDownload: "Retry Download",
     downloadMissingSongs: "Download Missing Songs",
     retryFailed: "Retry Failed",
+    pauseDownloads: "Pause Downloads",
+    resumeDownloads: "Resume Downloads",
     sleepTimer: "Sleep Timer",
     partyRequests: "Party Requests",
     // The playing song's card opens Now Playing's Related view, named as its slot is.

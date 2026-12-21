@@ -6,6 +6,7 @@
  * whenever the items still meet that condition.
  */
 
+import { albumMenu, type AlbumMenuEntry } from "./albumMenu.ts";
 import { en } from "./catalogueEn.ts";
 import { catalogueOf, type AppLanguage } from "./localisation.ts";
 import {
@@ -106,6 +107,11 @@ export interface ActionItem {
    */
   readonly missingSongs?: readonly (YtDownloadStatus | null)[] | undefined;
   /**
+   * An album's songs on their way (its download group, #1475): running offers Pause Downloads,
+   * paused Resume Downloads (`albumMenu`).
+   */
+  readonly downloads?: "running" | "paused" | undefined;
+  /**
    * A collection's songs (an album's, artist's, playlist's or genre's), each
    * as a song's facts: Fix Songs runs on those that are files missing
    * something, so one of them is enough to offer it.
@@ -202,6 +208,8 @@ export type ItemAction =
   | "retryDownload"
   | "downloadMissingSongs"
   | "retryFailed"
+  | "pauseDownloads"
+  | "resumeDownloads"
   | "sleepTimer"
   | "partyRequests"
   | "related";
@@ -389,6 +397,30 @@ export const playlistCoverActions = (
 ): ("changeImage" | "adjustImage" | "removeImage")[] =>
   hasImage ? ["changeImage", "adjustImage", "removeImage"] : ["changeImage"];
 
+/**
+ * Whether [subject]'s collections offer Fix Songs: online lookups are on and a song needs sound,
+ * their songs aren't read yet (its slot waits for them), or one of them is a file to fix.
+ */
+const collectionOffersFixSongs = <A extends LibraryArtistRef>({
+  kind,
+  items,
+  onlineLookups,
+  missingSound,
+}: ActionSubject<A>): boolean =>
+  isCollectionKind(kind) &&
+  onlineLookups === true &&
+  (missingSound === true ||
+    items.some((item) => item.songsUnread === true || collectionFixable(item.songs ?? [])));
+
+/** A Library album's menu entry as an item action: none is a streamed album's download. */
+const libraryAlbumEntry = <A extends LibraryArtistRef>(
+  entry: AlbumMenuEntry<ArtistLink>,
+): ItemActionEntry<A>[] => {
+  if (entry.action === "goToArtist") return [{ action: "goToArtist", artists: entry.artists }];
+  const { action } = entry;
+  return action === "downloadAlbum" || action === "cancelAlbumDownload" ? [] : [{ action }];
+};
+
 /** The entries to offer on [subject]'s items, in order. */
 export const itemActions = <A extends LibraryArtistRef = LibraryArtistRef>(
   subject: ActionSubject<A>,
@@ -396,6 +428,20 @@ export const itemActions = <A extends LibraryArtistRef = LibraryArtistRef>(
   const { kind, items, here } = subject;
   if (items.length === 0) return [];
   const surface = subject.surface ?? "menu";
+  // One album's menu is the one every album has, whatever its source (`albumMenu`).
+  const [album] = items;
+  if (kind === "album" && surface === "menu" && items.length === 1 && album !== undefined)
+    return albumMenu({
+      source: {
+        kind: "library",
+        missingSongs: album.missingSongs ?? [],
+        fixSongs: collectionOffersFixSongs(subject),
+      },
+      downloads: album.downloads,
+      artists: artistLink(album.artistIds ?? [], here),
+      ytMusic: subject.ytMusic !== false,
+      selectable: subject.selectable,
+    }).flatMap((entry) => libraryAlbumEntry<A>(entry));
   const playingMenu =
     subject.playing === true && surface === "menu" && kind === "track" && items.length === 1;
   // Missing songs have no file: they don't play, and there's none to delete or write to.
@@ -491,13 +537,7 @@ export const itemActions = <A extends LibraryArtistRef = LibraryArtistRef>(
   if (fixable && !playingMenu)
     entries.push({ action: items.length === 1 ? "fixSong" : "fixSongs" });
   // Collections can also prepare saved streams without touching their tags.
-  if (
-    isCollectionKind(kind) &&
-    subject.onlineLookups === true &&
-    (subject.missingSound ||
-      items.some((item) => item.songsUnread === true || collectionFixable(item.songs ?? [])))
-  )
-    entries.push({ action: "fixSongs" });
+  if (collectionOffersFixSongs(subject)) entries.push({ action: "fixSongs" });
   // Another member leaves where the owner deletes; the bar deletes only playlists the account owns.
   if (kind === "playlist" && collaboration === "member") entries.push({ action: "leavePlaylist" });
   else if (kind === "playlist" && !items.some((item) => item.collaboration === "member"))
@@ -780,47 +820,6 @@ export const ytSongMenuKey = <A>(
     +missingSound,
     ytDownloadActions(download, { inLibrary }).join("+"),
   ].join("");
-
-/** One of the entries a YT Music album's menu plans itself (`ytAlbumMenu`). */
-export type YtAlbumActionEntry<A> =
-  | { readonly action: "magicQueue" | "addToPlaylist" | "select" }
-  | {
-      readonly action: "goToArtist";
-      readonly artists: Exclude<StreamedArtistLink<A>, { readonly kind: "here" }>;
-    };
-
-/** What a YT Music album's menu needs to know besides where its artists lead. */
-export interface YtAlbumMenuOptions<D> {
-  /** Its download entries, where its songs' download stands (`ytAlbumDownload`, Pause/Resume). */
-  readonly downloads?: readonly D[] | undefined;
-  /** The menu's own entries (a new release's Go to Artist and Hide), after the planned ones. */
-  readonly extra?: readonly D[] | undefined;
-  /** Whether YT Music is on in Settings: a Magic Queue grows from the album songs' radio. */
-  readonly ytMusic?: boolean | undefined;
-  /** The menu was opened from a shelf that can select: it offers Select. */
-  readonly selectable?: boolean | undefined;
-}
-
-/**
- * The entries a YT Music album's long-press menu offers besides its play cards and Shuffle, as a
- * Library album's (`itemActions`) does where a streamed album can: Magic Queue with YT Music on,
- * Add to Playlist, its [downloads], Go to Artist where the album's [artists] lead (none on that
- * artist's own page), the menu's [extra] entries, last Select when [selectable]. A Library
- * album's other entries (Fix Songs, Delete) are about files a streamed album has none of.
- */
-export const ytAlbumMenu = <A, D>(
-  artists: StreamedArtistLink<A> | undefined,
-  { downloads = [], extra = [], ytMusic = false, selectable = false }: YtAlbumMenuOptions<D> = {},
-): (YtAlbumActionEntry<A> | D)[] => [
-  ...(ytMusic ? [{ action: "magicQueue" } as const] : []),
-  { action: "addToPlaylist" },
-  ...downloads,
-  ...(artists === undefined || artists.kind === "here"
-    ? []
-    : [{ action: "goToArtist", artists } as const]),
-  ...extra,
-  ...(selectable ? [{ action: "select" } as const] : []),
-];
 
 /**
  * What items are mostly selected for, Delete and Remove from Library

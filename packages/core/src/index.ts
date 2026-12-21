@@ -1145,7 +1145,6 @@ export {
   playlistCoverActions,
   splitActionBar,
   songMenuKey,
-  ytAlbumMenu,
   ytSongActions,
   ytSongMenu,
   ytSongMenuKey,
@@ -1163,8 +1162,6 @@ export type {
   SongEditEntry,
   LibraryArtistRef,
   StreamedArtists,
-  YtAlbumActionEntry,
-  YtAlbumMenuOptions,
   YtSongActionEntry,
   YtSongActionOptions,
   YtSongMenuEntry,
@@ -3150,6 +3147,14 @@ export type {
 } from "./playingSongCard.ts";
 export { collectionFixable, isCollectionKind } from "./itemActions.ts";
 export { downloadSlot, orderMenuEntries, settleSlot } from "./collectionMenu.ts";
+export { albumMenu } from "./albumMenu.ts";
+export type {
+  AlbumMenuAction,
+  AlbumMenuEntry,
+  AlbumMenuFacts,
+  AlbumMenuSource,
+  LibraryAlbumDownloadAction,
+} from "./albumMenu.ts";
 export type { DownloadSlotAction, DownloadSlotFacts, SlotRow } from "./collectionMenu.ts";
 export type { CollectionKind } from "./itemActions.ts";
 export { mixSectionOfId, mixSeedArtists } from "./discoverMixes.ts";
