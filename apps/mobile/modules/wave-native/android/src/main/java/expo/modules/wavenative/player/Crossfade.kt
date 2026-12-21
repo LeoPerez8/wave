@@ -532,6 +532,12 @@ class Crossfade(private val host: CrossfadeHost) {
    */
   private fun waiting(current: Waiting): Long? {
     val main = host.main
+    // Once A has paused itself, rebuilding from idle would wait forever for
+    // A to play again. Finish this join on its original clock. Owner commands
+    // still cancel the pause through cancelPause/interrupt.
+    if (current.endedAt != null && host.movesOnNaturally && !host.nextSearching && host.nextKey == current.nextKey) {
+      return timed(current, current.fallback ?: checkNotNull(current.plan))
+    }
     if (smartBeats == null && overlapMs <= 0) return callOff(CrossfadeEnd.Off)
     if (!host.movesOnNaturally || host.nextSearching || host.nextKey != current.nextKey || plan(current.durationMs) != current.plan) {
       cancel()
@@ -597,13 +603,18 @@ class Crossfade(private val host: CrossfadeHost) {
       }
       return TICK_MS
     }
-    if (ended == null && join.audibleAtMs >= wait.durationMs - TICK_MS) host.pauseAtEnd = true
+    if (ended == null && join.audibleAtMs >= wait.durationMs - TICK_MS) {
+      host.pauseAtEnd = true
+      // B may start only after A's AudioTrack has paused and lost its clock.
+      // Keep the route from A's last playing tick for comparison with B.
+      if (!wait.started && untilStart > 0) wait.route = main.output?.route
+    }
     if (untilEnd <= 0) main.setVolume(0f)
     if (untilStart > 0) return min(untilStart, untilEnd.takeIf { it > 0 } ?: untilStart).coerceIn(1L, POLL_MS)
     if (!wait.started) {
       if (wait.fallback == null && -untilStart > 40) return plain(wait, join, "late start")
       wait.started = true
-      wait.route = main.output?.route
+      if (ended == null) wait.route = main.output?.route
       if (remaining <= 0 && join.fadeInMs == 0L && join.startAtMs == join.audibleAtMs) incoming.setVolume(1f)
       incoming.setPlaying(true)
     } else if (!incoming.isPlaying) incoming.setPlaying(true)
