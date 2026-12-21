@@ -61,7 +61,7 @@ export interface DiscHeadText {
  */
 export const discHeadText = (
   disc: number,
-  songs: readonly { readonly durationMs: number }[],
+  songs: readonly { readonly durationMs: number | null }[],
   words: DiscHeadWords,
 ): DiscHeadText => {
   // Known lengths only, as a selection sums them; the head shows no "at least".
