@@ -11,10 +11,42 @@ import org.junit.Test
 
 /** The module's one live session, as JS addresses it. */
 class RecognizeSessionsTest {
+  @Test
+  fun `stopping a session cancels its outstanding Shazam call`() {
+    val entered = CountDownLatch(1)
+    val ended = CountDownLatch(1)
+    val active = RecognizeSessions(
+      onHeard = { _, _, _ -> },
+      onCaptureFailed = {},
+      recognize = { _, cancellation ->
+        cancellation.attach { ended.countDown() }
+        entered.countDown()
+        ended.await(2, TimeUnit.SECONDS)
+        RecognizeOutcome.Failed(RecognizeFailure.NETWORK)
+      },
+    )
+    val captureStopped = CountDownLatch(1)
+    var supplied = false
+    active.start(9, object : RecognizeAudio {
+      override fun read(buffer: ShortArray): Int {
+        if (!supplied) { supplied = true; buffer.fill(1); return buffer.size }
+        captureStopped.await()
+        return -1
+      }
+      override fun stop() = captureStopped.countDown()
+      override fun release() = Unit
+    }) {}
+    val ask = Thread { active.ask(9, true, 4_000) }.apply { start() }
+    assertTrue(entered.await(5, TimeUnit.SECONDS))
+    active.stop(9)
+    ask.join(5_000)
+    assertTrue("stop should cancel the request", ended.count == 0L)
+    assertTrue("ask should return after cancellation", !ask.isAlive)
+  }
   private val events = CopyOnWriteArrayList<String>()
   private val failed = CountDownLatch(1)
   private val sessions = RecognizeSessions(
-    recognize = { RecognizeOutcome.NoMatch },
+    recognize = { _, _ -> RecognizeOutcome.NoMatch },
     onHeard = { id, ms, _ -> events += "heard $id $ms" },
     onCaptureFailed = { id -> events += "failed $id"; failed.countDown() },
   )
@@ -101,7 +133,7 @@ class RecognizeSessionsTest {
   @Test
   fun `an ask whose request throws passes the error on as itself`() {
     val throwing = RecognizeSessions(
-      recognize = { throw IllegalStateException("Disk full") },
+      recognize = { _, _ -> throw IllegalStateException("Disk full") },
       onHeard = { _, _, _ -> },
       onCaptureFailed = {},
     )

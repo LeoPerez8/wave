@@ -14,6 +14,16 @@ import org.junit.Test
 
 /** The saved answers are Shazam's (`src/testFixtures/resources/fixtures/shazam/README.md`). */
 class ShazamClientTest {
+  @Test
+  fun `a cancelled session rejects a later transport registration before sending`() {
+    val token = ShazamCancellation()
+    token.cancel()
+    val error = runCatching {
+      UrlConnectionShazamHttp().post(ShazamRequest("http://127.0.0.1:1", emptyMap(), ""), token)
+    }.exceptionOrNull()
+    assertEquals("Recognition request cancelled", error?.message)
+  }
+
   private val signature = ShazamSignature("data:audio/vnd.shazam.sig;base64,gCX+yg==", 8000)
   private val requests = mutableListOf<ShazamRequest>()
   private var answer: (ShazamRequest) -> ShazamResponse = { ShazamResponse(200, saved("no-match")) }
