@@ -41,20 +41,20 @@ export function DownloadGroupControls({ group }: { group: string }) {
   const { strings } = useLocalisation();
   const pause = useOwnerPause();
   const paused = pause.groups.includes(group);
-  const run = strings.downloads.run;
+  const { pauseDownloads, resumeDownloads } = strings.itemActions.labels;
   return (
     <View className="flex-row items-center" style={{ gap: CELL * 3 }}>
       {!pause.all && (
         <TextButton
           motion="none"
-          label={paused ? run.resumeGroup : run.pauseGroup}
+          label={paused ? resumeDownloads : pauseDownloads}
           onPress={() => toggleDownloadGroup(group, paused)}
         />
       )}
       <TextButton
         motion="none"
         tone="destructive"
-        label={run.cancelGroup}
+        label={strings.downloads.run.cancelGroup}
         onPress={() => void cancelDownloadGroup(group)}
       />
     </View>
@@ -108,11 +108,11 @@ export const useDownloadGroupMenuEntries = (
   const state = useDownloadGroupState(group, active);
   if (group === null || state === null) return [];
   const paused = state === "paused";
-  const run = strings.downloads.run;
+  const action = paused ? "resumeDownloads" : "pauseDownloads";
   return [
     {
-      action: paused ? "resumeDownloads" : "pauseDownloads",
-      label: paused ? run.resumeGroup : run.pauseGroup,
+      action,
+      label: strings.itemActions.labels[action],
       onPress: () => {
         close();
         toggleDownloadGroup(group, paused);

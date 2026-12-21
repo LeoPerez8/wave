@@ -42,8 +42,8 @@ const quietOf = (
 
 /**
  * The Library's reader of the Album page: album [albumId] from the Library, its tracks by disc
- * and number. Opened from a list that knows the album, its head is there on the first frame and
- * the tracks follow once read. While YT Music is on and it may go online
+ * and number. Opened from a list that knows the album, its head and info line (all but the genre)
+ * are there on the first frame and the tracks follow once read. While YT Music is on and it may go online
  * (`useYtOnlineAllowed`), the album's songs on YouTube Music that the Library lacks join the
  * tracks by themselves, streamed (`useYtAlbumSection`), with Download for the rest of the album.
  */
@@ -137,12 +137,11 @@ export const useLibraryAlbumPage = (albumId: number): AlbumPageModel => {
             onPress: artistTo === undefined ? null : () => followArtistLink(artistTo, linked),
           },
         };
-  // Until the album is read, the tapped tile's cover and title stay, skeletons for the rest.
-  if (album == null || detail === undefined)
+  if (album == null)
     return {
       status: "loading",
       head,
-      cover: album == null ? "loading" : album.artworkPath,
+      cover: "loading",
       info: null,
       credit: undefined,
       songs: undefined,
@@ -152,13 +151,13 @@ export const useLibraryAlbumPage = (albumId: number): AlbumPageModel => {
       download,
     };
   return {
-    status: "loaded",
+    status: detail === undefined ? "loading" : "loaded",
     head,
     cover: album.artworkPath,
     // "Rock · 1997 · 12 songs · 52 min": with YouTube Music's songs joined in, the whole tracklist.
     info: albumInfoLine(
       {
-        genre: detail.genre,
+        genre: detail?.genre ?? null,
         year: album.year,
         songs: ytAlbumSongCount(album.trackCount, view),
         lengthMs:

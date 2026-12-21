@@ -12,7 +12,6 @@ import {
 import * as Result from "effect/Result";
 
 import { followStreamedArtistLink } from "@/library/ArtistChoice";
-import { openAddToPlaylist } from "@/library/PlaylistSheets";
 import { Artwork } from "@/catalog/Artwork";
 import { CELL } from "@/catalog/grid";
 import type { ArtistRow } from "@wave/client";
@@ -23,9 +22,8 @@ import { CardHeading, CardHeadingLines } from "@/overlay/CardHeading";
 import { MenuChoices, type MenuChoice } from "@/overlay/MenuChoices";
 import { menuSheet } from "@/overlay/menuSheet";
 import { followUp, openOverlay } from "@/overlay/overlay";
-import { playDiscoverSongs, queueDiscoverSongs } from "@/playback/actions";
-import { startMagicQueue } from "@/playback/MagicQueue";
-import { runMagicQueueStart } from "@/playback/magicQueueStart";
+import { playDiscoverSongs } from "@/playback/actions";
+import { runMixedSongsAction } from "@/playback/mixedSongsActions";
 import { beginTiming } from "@/lib/timing";
 import { ytMusicEnabled } from "@/settings/ytMusic";
 import type { MenuOptions } from "@/playback/ActionsMenu";
@@ -188,6 +186,7 @@ function YtAlbumActionsMenu({
   // As its page plays them: the Library's files for the songs it has, the rest streamed.
   const listed = discoverSongs(songs, find);
   const context = { kind: "ytAlbum", id: album.browseId };
+  const seed = { kind: "album", id: album.browseId, title: album.title } as const;
   const closing = (action: () => void) => () => {
     close();
     action();
@@ -203,13 +202,15 @@ function YtAlbumActionsMenu({
   const choices = planned.flatMap((entry): MenuChoice[] => {
     switch (entry.action) {
       case "playNext":
-      case "addToQueue": {
-        const where = entry.action;
+      case "addToQueue":
+      case "magicQueue":
+      case "addToPlaylist": {
+        const { action } = entry;
         return [
           {
-            action: where,
-            label: label(where),
-            onPress: closing(() => void queueDiscoverSongs(listed, where)),
+            action,
+            label: label(action),
+            onPress: closing(() => runMixedSongsAction(action, seed, listed)),
           },
         ];
       }
@@ -242,42 +243,6 @@ function YtAlbumActionsMenu({
           },
         ];
       }
-      case "magicQueue":
-        return [
-          {
-            action: entry.action,
-            label: label(entry.action),
-            onPress: closing(() =>
-              runMagicQueueStart(
-                startMagicQueue(
-                  { kind: "album", id: album.browseId, title: album.title },
-                  listed.flatMap((song) => (song.source === "library" ? [song.track] : [])),
-                  listed.flatMap((song) => (song.source === "stream" ? [song.song] : [])),
-                ),
-              ),
-            ),
-          },
-        ];
-      case "addToPlaylist":
-        return [
-          {
-            action: entry.action,
-            label: label(entry.action),
-            onPress: closing(() =>
-              openAddToPlaylist({
-                title: album.title,
-                songs: () =>
-                  Promise.resolve(
-                    listed.map((song) =>
-                      song.source === "library"
-                        ? { source: "library" as const, trackId: song.track.id }
-                        : { source: "stream" as const, song: song.song },
-                    ),
-                  ),
-              }),
-            ),
-          },
-        ];
       case "goToArtist": {
         const { artists: link } = entry;
         return [

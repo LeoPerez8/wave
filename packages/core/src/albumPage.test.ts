@@ -141,6 +141,24 @@ test("a song downloaded during the visit brings no disc head of its own", () => 
   assert.deepEqual(shown(items), ["1", "2"]);
 });
 
+test("a song downloaded during the visit joins its disc's menu and length, and moves no head", () => {
+  const layout = [track(1, 1), track(3, 2, 1)];
+  const items = albumPageItems(
+    joinedAlbumPageSongs<YtSong, Track>(layout, [
+      { source: "library", track: layout[0]!, number: 1 },
+      { source: "library", track: track(2, 1), number: 2 },
+      { source: "library", track: layout[1]!, number: 1 },
+      { source: "stream", song: ytSong("x"), number: 2 },
+    ]),
+  );
+  assert.deepEqual(shown(items), ["disc 1", "1", "2", "disc 2", "1", "2"]);
+  const discs = items.flatMap((item) => (item.type === "disc" ? [item.songs] : []));
+  assert.deepEqual(
+    discs.map((songs) => songs.map(({ song }) => (song.source === "library" ? song.track.id : 0))),
+    [[1, 2], [3]],
+  );
+});
+
 test("the info line reads genre, year, songs and length", () => {
   assert.equal(
     albumInfoLine({ genre: "MPB", year: 1972, songs: 12, lengthMs: 52 * 60_000 }, words),

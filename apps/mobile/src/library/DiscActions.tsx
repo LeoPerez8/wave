@@ -2,7 +2,6 @@ import { RADIUS, type QueueContext } from "@wave/core";
 
 import { Artwork } from "@/catalog/Artwork";
 import { CELL } from "@/catalog/grid";
-import { openAddToPlaylist } from "@/library/PlaylistSheets";
 import { useLocalisation, currentLocalisation } from "@/localisation/localisation";
 import { pressedRect } from "@/motion/pressedRect";
 import { CardHeading, CardHeadingLines } from "@/overlay/CardHeading";
@@ -10,6 +9,7 @@ import { MenuChoices } from "@/overlay/MenuChoices";
 import { menuSheet } from "@/overlay/menuSheet";
 import { openOverlay } from "@/overlay/overlay";
 import { playPage, queueDiscoverSongs } from "@/playback/actions";
+import { addMixedSongsToPlaylist } from "@/playback/mixedSongsActions";
 import type { ListedSong } from "@/songs/mixedSongs";
 
 /** The album a disc's menu belongs to: its title and cover, and the context its Play plays in. */
@@ -62,17 +62,7 @@ function DiscActionsMenu({
         label: strings.itemActions.labels.addToPlaylist,
         onPress: () => {
           close();
-          openAddToPlaylist({
-            title: strings.library.discOfAlbum(disc, album.title),
-            songs: () =>
-              Promise.resolve(
-                songs.map((song) =>
-                  song.source === "library"
-                    ? { source: "library" as const, trackId: song.track.id }
-                    : song,
-                ),
-              ),
-          });
+          addMixedSongsToPlaylist(strings.library.discOfAlbum(disc, album.title), songs);
         },
       },
     ],

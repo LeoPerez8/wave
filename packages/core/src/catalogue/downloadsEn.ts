@@ -79,8 +79,5 @@ export const downloadsEn = {
     /** One playlist's, album's or other group's Cancel (#1475), asking with `cancelAllTitle`. */
     cancelGroup: "Cancel Downloads",
     cancelGroupMessage: "Songs already downloaded stay.",
-    /** A group's Pause and Resume in a playlist's or album's menu. */
-    pauseGroup: "Pause Downloads",
-    resumeGroup: "Resume Downloads",
   },
 };

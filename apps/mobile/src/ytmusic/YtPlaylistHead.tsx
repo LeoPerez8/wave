@@ -12,7 +12,6 @@ import { Artwork } from "@/catalog/Artwork";
 import { CELL } from "@/catalog/grid";
 import { PlaylistHead } from "@/catalog/PlaylistHead";
 import type { SongRow } from "@wave/client";
-import { openAddToPlaylist } from "@/library/PlaylistSheets";
 import { songCount } from "@/library/TrackList";
 import { useLocalisation } from "@/localisation/localisation";
 import { pressedRect } from "@/motion/pressedRect";
@@ -22,9 +21,8 @@ import { MenuChoices, type MenuChoice } from "@/overlay/MenuChoices";
 import { menuSheet } from "@/overlay/menuSheet";
 import { openOverlay } from "@/overlay/overlay";
 import { showToast } from "@/overlay/toast";
-import { playDiscoverSongs, queueDiscoverSongs } from "@/playback/actions";
-import { startMagicQueue } from "@/playback/MagicQueue";
-import { runMagicQueueStart } from "@/playback/magicQueueStart";
+import { playDiscoverSongs } from "@/playback/actions";
+import { runMixedSongsAction } from "@/playback/mixedSongsActions";
 import { ytMusicEnabled } from "@/settings/ytMusic";
 
 import {
@@ -128,6 +126,7 @@ function YtPlaylistActionsMenu({
   const download = useYtPlaylistDownload(songs, inLibrary, group);
   const downloads = useDownloadGroupState(group, download.line !== null);
   const context = { kind: "ytPlaylist", id } as const;
+  const seed = { kind: "list", id, title: head.title } as const;
   const closing = (action: () => void) => () => {
     close();
     action();
@@ -141,52 +140,18 @@ function YtPlaylistActionsMenu({
   const entries = planned.flatMap((entry): MenuChoice[] => {
     switch (entry.action) {
       case "playNext":
-      case "addToQueue": {
-        const where = entry.action;
+      case "addToQueue":
+      case "magicQueue":
+      case "addToPlaylist": {
+        const { action } = entry;
         return [
           {
-            action: where,
-            label: label(where),
-            onPress: closing(() => void queueDiscoverSongs(songs, where)),
+            action,
+            label: label(action),
+            onPress: closing(() => runMixedSongsAction(action, seed, songs)),
           },
         ];
       }
-      case "magicQueue":
-        return [
-          {
-            action: entry.action,
-            label: label(entry.action),
-            onPress: closing(() =>
-              runMagicQueueStart(
-                startMagicQueue(
-                  { kind: "list", id, title: head.title },
-                  songs.flatMap((song) => (song.source === "library" ? [song.track] : [])),
-                  songs.flatMap((song) => (song.source === "stream" ? [song.song] : [])),
-                ),
-              ),
-            ),
-          },
-        ];
-      case "addToPlaylist":
-        return [
-          {
-            action: entry.action,
-            label: label(entry.action),
-            onPress: closing(() =>
-              openAddToPlaylist({
-                title: head.title,
-                songs: () =>
-                  Promise.resolve(
-                    songs.map((song) =>
-                      song.source === "library"
-                        ? { source: "library" as const, trackId: song.track.id }
-                        : { source: "stream" as const, song: song.song },
-                    ),
-                  ),
-              }),
-            ),
-          },
-        ];
       case "downloadPlaylist":
       case "retryFailed":
       case "cancelPlaylistDownload": {

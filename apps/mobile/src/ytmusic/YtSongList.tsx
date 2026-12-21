@@ -127,17 +127,9 @@ export type YtListKind =
   | { readonly type: "playlist" }
   | { readonly type: "mix" };
 
-/** [kind] as the page says it before its count and length: "Album · 2013", "Playlist". */
-const kindLine = (kind: YtListKind, strings: Catalogue): string => {
-  const text = strings.library.pageKind;
-  if (kind.type !== "album") return text[kind.type];
-  return kind.year === null ? text.album : text.albumOf(kind.year);
-};
-
 /** A YT Music album or playlist page as its screen shows it. */
 export interface YtListPage {
   readonly head: YtListHead;
-  /** What the page is, said before its count and length (`kindLine`). */
   readonly kind: YtListKind;
   readonly songs: readonly NativeYtSong[];
   /**
@@ -456,7 +448,7 @@ export const useFavoritesDownloadButton = (
 };
 
 /**
- * The page's head: cover, title, maker, furniture (with the download icon at
+ * A Discover mix's head: cover, title, maker, furniture (with the download icon at
  * its end), Play / Shuffle. While the
  * page loads ([loading]) it keeps what the tapped cover knew ([head]; a
  * still cover and title line when nothing is known), with a skeleton detail
@@ -473,10 +465,10 @@ function Head({
   head: YtListHead | undefined;
   loading: boolean;
   furniture: string | null;
-  /** An album's download progress ("Downloading · 3 of 10") and the group its controls act on. */
+  /** The mix's download progress ("Downloading · 3 of 10") and the group its controls act on. */
   progress: Pick<YtListDownload, "progress" | "group">;
   onPlay: ((shuffle: boolean) => void) | null;
-  /** The album's download button (Core's `ytAlbumDownloadButton`). */
+  /** The mix's download button (Core's `ytAlbumDownloadButton`). */
   download: YtListDownloadButton | null;
 }) {
   const { width } = useWindowDimensions();
@@ -533,8 +525,6 @@ interface YtSongListProps {
   known: YtListHead | undefined;
   load: YtListLoad;
   context: QueueContext;
-  /** Songs lead with their place in the list rather than their cover. */
-  numbered: boolean;
   /**
    * A Discover mix downloads as a whole: Download beside Play and Shuffle, and its progress.
    * Its songs remember it, by [context]'s id and its title.
@@ -587,7 +577,6 @@ function YtSongListPage({
   known,
   load,
   context,
-  numbered,
   albumDownload,
   findable = false,
   onRetry,
@@ -633,27 +622,18 @@ function YtSongListPage({
   const keys = useMemo(() => occurrenceKeys(songs, discoverTrackId), [songs]);
   const keyOf = useCallback((song: Song) => keys.get(song) ?? discoverTrackId(song), [keys]);
   const places = usePositions(songs);
-  const source = useCallback(
-    (song: Song) =>
-      mixedSongEntry(
-        song,
-        numbered
-          ? { leading: { kind: "trackNumber", number: (places.get(song) ?? 0) + 1 } }
-          : undefined,
-      ),
-    [numbered, places],
-  );
   const rowSelection = useMemo(() => songSelection(selection, listedTrackItem), [selection]);
   const head = shownYtListHead(load, known);
   const loading = load.status === "loading";
   // More of a playlist's pages on their way.
   const reading = load.status === "loaded" && load.rest === "reading";
   const restLine = load.status === "loaded" ? ytPlaylistRestLine(load.rest, language) : null;
+  // A Discover mix's; a playlist's own head writes its line.
   const furniture =
     page === null
       ? null
       : [
-          kindLine(page.kind, strings),
+          strings.library.pageKind.mix,
           songCount(songs.length, strings),
           totalMinutes(songs, strings),
         ]
@@ -712,7 +692,7 @@ function YtSongListPage({
           className="flex-1"
           data={shown}
           keyExtractor={keyOf}
-          song={source}
+          song={mixedSongEntry}
           context={context}
           selection={rowSelection}
           // A found song plays the whole playlist from its own place in it.
@@ -737,13 +717,10 @@ function YtSongListPage({
           }
           ListFooterComponent={
             loading ? (
-              <TrackSkeletons
-                count={PAGE_SKELETON_ROWS}
-                leading={numbered ? "number" : "artwork"}
-              />
+              <TrackSkeletons count={PAGE_SKELETON_ROWS} />
             ) : reading ? (
               // More pages coming: skeleton rows at the list's end, where their songs will go.
-              <TrackSkeletons leading={numbered ? "number" : "artwork"} />
+              <TrackSkeletons />
             ) : (
               <RestLine line={restLine} />
             )

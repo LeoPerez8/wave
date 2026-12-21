@@ -69,7 +69,5 @@ export const downloadsPtBr: typeof downloadsEn = {
     keepDownloading: "Continuar baixando",
     cancelGroup: "Cancelar Downloads",
     cancelGroupMessage: "As músicas já baixadas ficam.",
-    pauseGroup: "Pausar Downloads",
-    resumeGroup: "Retomar Downloads",
   },
 };

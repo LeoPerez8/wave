@@ -16,7 +16,8 @@ import { useCallback, useMemo } from "react";
 import { View } from "react-native";
 
 import { AlbumBackCover, type BackCoverArtist } from "@/catalog/AlbumBackCover";
-import { CELL, grid } from "@/catalog/grid";
+import { grid } from "@/catalog/grid";
+import { QuietFooter } from "@/catalog/QuietFooter";
 import { TrackSkeletons } from "@/catalog/Skeletons";
 import { useChromeInset } from "@/chrome/chrome";
 import {
@@ -26,7 +27,6 @@ import {
 } from "@/components/CompactTitle";
 import { EmptyState } from "@/components/EmptyState";
 import { ScreenHeader } from "@/components/ScreenHeader";
-import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { openDiscActions } from "@/library/DiscActions";
 import { useDragSelectPreview } from "@/library/dragSelectPreview";
@@ -83,7 +83,10 @@ export interface AlbumPageModel {
   readonly head: AlbumPageHead | undefined;
   /** The page-top gradient's cover (`PageTopGradient`): a local cover path, or the playing song's. */
   readonly cover: string | null | "loading" | undefined;
-  /** The info line (Core's `albumInfoLine`); null until known. */
+  /**
+   * The info line (Core's `albumInfoLine`); null until known. Play and Shuffle come with it: a
+   * press before the songs are read plays them once they are (`usePlayPage`).
+   */
   readonly info: string | null;
   /** The credit a one-line row matches (Core's `albumPageCredit`). */
   readonly credit: AlbumCredit | undefined;
@@ -125,7 +128,7 @@ const quietLine = (reason: AlbumPageQuiet["reason"], { library }: Catalogue): st
 /**
  * The Album page, one for every album (docs/spec.md, Album page): its back cover
  * (`AlbumBackCover`), then its songs by disc and number, a song credited exactly as the album on
- * one line. While it loads, the tapped tile's cover and title stay, with skeletons for the rest;
+ * one line. While it loads, what the opener knew stays, with skeletons for the rest;
  * when it couldn't be read, a quiet state with Try Again takes the songs' place, or a quiet line
  * under them when only what it reads online is missing.
  */
@@ -215,6 +218,7 @@ function AlbumSongs({ model }: { model: AlbumPageModel }) {
     ready: model.songs !== undefined && items.length > 0,
   });
   const loading = model.status === "loading";
+  const headLoading = loading && model.info === null;
   // Nothing to list and nothing coming: the quiet state takes the songs' place.
   const quietInPlace = quiet !== null && songs.length === 0 && !loading;
 
@@ -254,11 +258,11 @@ function AlbumSongs({ model }: { model: AlbumPageModel }) {
               title={head?.title}
               artworkUri={head?.artworkUri}
               artist={head?.artist ?? null}
-              furniture={loading ? null : model.info}
-              loading={loading}
+              furniture={model.info}
+              loading={headLoading}
               download={loading ? null : listDownloadAction(model.download.button)}
               progress={model.download}
-              onPlay={loading || quietInPlace ? null : play}
+              onPlay={headLoading || quietInPlace ? null : play}
             />
           )}
           {quietInPlace && <QuietState quiet={quiet} />}
@@ -290,20 +294,5 @@ function QuietState({ quiet }: { quiet: AlbumPageQuiet }) {
         <TextButton label={strings.library.tryAgain} onPress={quiet.retry} />
       )}
     </>
-  );
-}
-
-/** Under the songs when what the album reads online couldn't be: a quiet line, with Try Again. */
-function QuietFooter({ line, retry }: { line: string; retry: (() => void) | null }) {
-  const { strings } = useLocalisation();
-  return (
-    <View style={{ paddingTop: CELL * 2 }}>
-      <View className="justify-center" style={{ minHeight: CELL * 6 }}>
-        <Text variant="footnote" tone="secondary">
-          {line}
-        </Text>
-      </View>
-      {retry !== null && <TextButton label={strings.library.tryAgain} onPress={retry} />}
-    </View>
   );
 }

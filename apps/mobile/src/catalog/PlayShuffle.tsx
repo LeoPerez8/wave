@@ -21,8 +21,11 @@ type IconProps = { size?: number; color?: string; strokeWidth?: number };
 const GAP = CELL * 4;
 const PILL_PADDING = CELL * 1.5;
 
-/** How far a 48dp icon target reaches past a line of text above and below, so the line keeps its height. */
-const TARGET_OVERHANG = -CELL * 1.5;
+/**
+ * What a 48dp icon target gives up above and below in layout: all of its height, so it adds none
+ * to its line, however short the text, and reaches past it equally on both sides.
+ */
+const TARGET_OVERHANG = -TITLE_CONTROL / 2;
 
 /** How far a line's actions reach into the page margin, so the last glyph ends on it. */
 const ACTIONS_OUTDENT = CELL * 1.5;

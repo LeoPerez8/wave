@@ -12,13 +12,12 @@ import { useCallback, useMemo } from "react";
 import { View } from "react-native";
 
 import type { ArtistImageSource } from "@/catalog/ArtistImage";
-import { CELL, grid } from "@/catalog/grid";
+import { grid } from "@/catalog/grid";
+import { QuietFooter } from "@/catalog/QuietFooter";
 import { TrackSkeletons } from "@/catalog/Skeletons";
 import { CompactTitleFrame } from "@/components/CompactTitle";
 import { EmptyState } from "@/components/EmptyState";
 import { ScreenHeader } from "@/components/ScreenHeader";
-import { Text } from "@/components/Text";
-import { TextButton } from "@/components/TextButton";
 import { ArtistHero, FollowPill } from "@/library/ArtistTabs";
 import {
   ArtistTabsList,
@@ -94,25 +93,6 @@ export type ArtistPageModel<S extends ArtistSong = ArtistSong> =
 const noteText = (note: ArtistPageNote, strings: Catalogue): string =>
   note === "off" ? strings.library.ytArtistOff : ytArtistNote(note, strings);
 
-/** A quiet line (offline, not found, YT Music off…) and Try Again when it can be asked again. */
-function QuietLine({ quiet }: { quiet: ArtistPageQuiet }) {
-  const { strings } = useLocalisation();
-  const { note, retry } = quiet;
-  if (note === null && retry === null) return null;
-  return (
-    <View style={{ paddingTop: CELL * 2 }}>
-      {note !== null && (
-        <View className="justify-center" style={{ minHeight: CELL * 6 }}>
-          <Text variant="footnote" tone="secondary">
-            {noteText(note, strings)}
-          </Text>
-        </View>
-      )}
-      {retry !== null && <TextButton label={strings.library.tryAgain} onPress={retry} />}
-    </View>
-  );
-}
-
 /** The page under Back: the hero over the tabs (`ArtistTabsList`). */
 function ArtistTabs<S extends ArtistSong>({
   model,
@@ -121,6 +101,7 @@ function ArtistTabs<S extends ArtistSong>({
   model: ArtistPageShown<S>;
   songsOnly: boolean;
 }) {
+  const { strings } = useLocalisation();
   const { ranked, context, playable, hero, heroLoading, stats: statsOf, quiet } = model;
   const entry = useCallback(
     (song: S): SongListEntry =>
@@ -161,7 +142,14 @@ function ArtistTabs<S extends ArtistSong>({
       target={model.target}
       sortable={model.sortable}
       rankedPopular={ranked}
-      popularFooter={quiet === null ? null : <QuietLine quiet={quiet} />}
+      popularFooter={
+        quiet === null ? null : (
+          <QuietFooter
+            line={quiet.note === null ? null : noteText(quiet.note, strings)}
+            retry={quiet.retry}
+          />
+        )
+      }
     />
   );
 }
