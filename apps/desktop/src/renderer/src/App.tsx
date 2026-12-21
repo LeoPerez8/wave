@@ -1957,6 +1957,7 @@ export function App() {
       {shortcuts && <ShortcutsSheet onClose={() => setShortcuts(false)} />}
       {recognizing && (
         <Recognize
+          onSearch={searchFor}
           onClose={() => setRecognizing(false)}
           onAlbum={(id) => {
             setNowPlaying(false);

@@ -195,8 +195,9 @@ export const recognizeResultActions = (
 };
 
 /** What Search in Wave types into Search's field: the song's title and its main artist. */
-export const recognizeSearchQuery = (result: RecognizeResult): string => {
-  const { title, artists } = result.song;
+export const recognizeSearchQuery = (result: RecognizeResult | RecognizedSong): string => {
+  const { title, artists } =
+    "song" in result ? result.song : { title: result.title, artists: [result.artist] };
   const main = artists.flatMap((credit) => splitCredit(credit))[0];
   return main === undefined ? title : `${title} ${main}`;
 };

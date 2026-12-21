@@ -37,6 +37,7 @@ enum class RecognizeFailure(val code: String) {
 sealed interface RecognizeOutcome {
   data class Match(val song: RecognizedSong) : RecognizeOutcome
   data object NoMatch : RecognizeOutcome
+  data object SilentWindow : RecognizeOutcome
   /** [status] is the HTTP status of a [RecognizeFailure.REFUSED] request (429 when Shazam rate-limits). */
   data class Failed(val failure: RecognizeFailure, val status: Int? = null) : RecognizeOutcome
 
@@ -53,6 +54,7 @@ sealed interface RecognizeOutcome {
         "releaseYear" to song.releaseYear,
       ),
     )
+    SilentWindow -> mapOf("kind" to "noMatch", "silent" to true)
     NoMatch -> mapOf("kind" to "noMatch")
     is Failed -> mapOf("kind" to "failed", "failure" to failure.code, "status" to status)
   }
@@ -65,7 +67,28 @@ data class ShazamResponse(val status: Int, val body: String)
 
 /** Sends a request and answers its status and body; throws [IOException] when there's no answer. Blocking. */
 fun interface ShazamHttp {
-  fun post(request: ShazamRequest): ShazamResponse
+  fun post(request: ShazamRequest, cancellation: ShazamCancellation): ShazamResponse
+  fun post(request: ShazamRequest): ShazamResponse = post(request, ShazamCancellation())
+}
+
+/** A single in-flight HTTP call owned by one recognition session. */
+class ShazamCancellation {
+  @Volatile private var action: (() -> Unit)? = null
+  @Volatile var isCancelled: Boolean = false
+    private set
+
+  @Synchronized fun attach(cancel: () -> Unit) {
+    if (isCancelled) cancel() else action = cancel
+  }
+
+  @Synchronized fun detach() { action = null }
+
+  @Synchronized fun cancel() {
+    if (isCancelled) return
+    isCancelled = true
+    action?.let { runCatching(it) }
+    action = null
+  }
 }
 
 /**
@@ -82,7 +105,7 @@ class ShazamClient(
   private val newTagId: () -> String = { UUID.randomUUID().toString().uppercase(Locale.ROOT) },
 ) {
   /** Blocking: call it off the main thread. */
-  fun recognize(signature: ShazamSignature): RecognizeOutcome {
+  fun recognize(signature: ShazamSignature, cancellation: ShazamCancellation = ShazamCancellation()): RecognizeOutcome {
     val language = locale.toLanguageTag().takeUnless { it == "und" } ?: "en-US"
     val country = locale.country.takeIf { it.isNotEmpty() } ?: "US"
     val url = "https://amp.shazam.com/discovery/v5/$language/$country/iphone/-/tag/$installId/${newTagId()}" +
@@ -106,10 +129,13 @@ class ShazamClient(
       "Content-Type" to "application/json",
       "User-Agent" to USER_AGENT,
     )
+    val started = System.nanoTime()
     val response = try {
-      http.post(ShazamRequest(url, headers, body.toString()))
+      http.post(ShazamRequest(url, headers, body.toString()), cancellation)
     } catch (_: IOException) {
       return RecognizeOutcome.Failed(RecognizeFailure.NETWORK)
+    } finally {
+      expo.modules.wavenative.log.WaveLog.i("WaveRecognize", "httpMs=" + (System.nanoTime() - started) / 1_000_000)
     }
     if (response.status !in 200..299) return RecognizeOutcome.Failed(RecognizeFailure.REFUSED, response.status)
     return readAnswer(response.body)

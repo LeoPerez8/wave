@@ -438,6 +438,7 @@ test("the result card shows the resolved song without a source label and every r
       lines: ["Beyoncé", "Online album"],
       cover: true,
       coverUrl: "https://youtube/cover",
+      searchQuery: "DÉJÀ VU Beyoncé",
       listening: false,
       actions: [
         "play",

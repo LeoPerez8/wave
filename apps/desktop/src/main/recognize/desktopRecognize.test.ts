@@ -123,6 +123,45 @@ test("what the computer plays is captured as loopback audio and leaves playback 
   assert.equal(player.paused, 0);
 });
 
+test("a stalled loopback start times out and its late reply leaves the new capture alone", async () => {
+  const { ports } = fakes();
+  let now = 0;
+  let tick!: () => void;
+  let release!: () => void;
+  const delayed = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let starts = 0;
+  const recognize = createDesktopRecognize({
+    ...ports,
+    now: () => now,
+    every: (_, run) => {
+      tick = run;
+      return () => {};
+    },
+    kotlin: async (method, params) => {
+      if (method === "recognize.start" && ++starts === 1) await delayed;
+      return ports.kotlin(method, params);
+    },
+  });
+  recognize.start("playback");
+  await settle();
+  now = 3_000;
+  tick();
+  assert.deepEqual(recognize.state().card, {
+    kind: "ended",
+    end: { kind: "failed", failure: "capture", status: null },
+  });
+
+  recognize.start("playback");
+  await settle();
+  const second = recognize.state().capture;
+  assert.ok(second);
+  release();
+  await settle();
+  assert.deepEqual(recognize.state().capture, second);
+});
+
 test("audio for a session that isn't captured is dropped", async () => {
   const { ports, calls } = fakes();
   const recognize = createDesktopRecognize(ports);
@@ -140,7 +179,7 @@ test("no match shows its line with Try Again", async () => {
   recognize.start("microphone");
   await settle();
   const { session } = recognize.state().capture!;
-  for (let ms = 4_000; ms <= 28_000; ms += 4_000) {
+  for (const ms of [2000, 4000, 7000, 11000, 16000, 22000, 28000]) {
     heard(session, ms);
     await settle();
   }
