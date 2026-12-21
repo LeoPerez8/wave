@@ -692,6 +692,12 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
       "Favorites' download button resolves its favorites without a file between frames, once per list read, as a playlist's does.",
     capabilities: ["ytmusic/libraryFinder.ts#useInLibraryBetweenFrames"],
   },
+  "ytmusic/ytAlbumPage.ts#useYtAlbumPage": {
+    howOften: FOLLOWED_FINDER,
+    reason:
+      "Only a loaded YT Music album page after screen settlement follows the finder, to play the Library's file of each song it has; offline/loading pages render without acquiring it.",
+    capabilities: ["ytmusic/libraryFinder.ts#useLibraryFinder"],
+  },
   "ytmusic/YtSongList.tsx#YtSongListPage": {
     howOften: FOLLOWED_FINDER,
     reason:
