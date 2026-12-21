@@ -15,6 +15,7 @@ export type LyricsIndexStore = Pick<
   | "lyricsIndexTarget"
   | "lyricsIndexPage"
   | "staleLyricsIndexPage"
+  | "lyricsSearchChange"
   | "keepLyricsSearchText"
   | "savedLyricsSearchIndexPage"
   | "indexSavedLyricsSearchText"
@@ -65,10 +66,18 @@ export const createLyricsSearchIndexer = ({
         ? null
         : // LRC when synced, so a found line keeps its time; none keeps an empty, checked row.
           (lyricsIndexText(await readLyrics(target.path)) ?? "");
+    // What the write changes is read off the JS thread: the re-read after an update keeps
+    // most songs' words, and reading them on the JS thread held it past 50 ms (#2467). A
+    // failed read leaves the write to read it.
+    const change =
+      text === null
+        ? undefined
+        : await withStore((store) => store.lyricsSearchChange(trackId, text));
+    if (change === "none" || stopped) return;
     // A gesture may have started during disk I/O. Replace one complete song per free turn.
     await freeTurn("lyrics search index: write");
     if (stopped) return;
-    await withStore((store) => store.keepLyricsSearchText(trackId, text));
+    await withStore((store) => store.keepLyricsSearchText(trackId, text, change));
     changed();
   };
 

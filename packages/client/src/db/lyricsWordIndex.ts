@@ -30,45 +30,75 @@ export const LYRICS_INDEX_VERSION = 1;
 export const LYRICS_CANDIDATE_LIMIT = 100;
 
 /**
+ * What writing [key]'s lyrics changes in its index (`selectLyricsWordsChange`):
+ * nothing, its text alone (the words it holds are the new text's), or all of it.
+ */
+export type LyricsWordsChange = "none" | "text" | "all";
+
+/** [text]'s words in order, as the index keeps them. */
+const lyricsWords = (text: string): string[] =>
+  normalizeSearchText(lyricSearchWordsText(text)).split(" ").filter(Boolean);
+
+/**
+ * What `keepLyricsWords` would change for [lyrics]: a read, so a caller can run
+ * it off the JS thread and hand the write its answer. A rescan refreshes every
+ * touched file, and one whose lyrics didn't change keeps its rows (#1436). The
+ * re-read after an update (#2413) only adds line times, so most songs keep their
+ * words and only the text changes (#2467): SQLite compares them, positions
+ * included, so no word row comes back to JS.
+ */
+export const selectLyricsWordsChange = (
+  db: LibraryDatabase,
+  index: LyricsWordIndex,
+  key: number | string,
+  lyrics: string | null,
+): LyricsWordsChange => {
+  const text = lyrics?.trim() ?? null;
+  if (text === null) return "all";
+  const column = sql.raw(index.key);
+  const kept = db.get<{ sameText?: number; version?: number; words?: string | null } | undefined>(
+    sql`SELECT i.lyrics = ${text} AS sameText, i.version AS version,
+          (SELECT group_concat(w.position || ':' || w.word, ' ' ORDER BY w.position)
+           FROM ${sql.raw(index.words)} w WHERE w.${column} = i.${column}) AS words
+        FROM ${sql.raw(index.texts)} i WHERE i.${column} = ${key}`,
+  );
+  // No row: the song is new to the index (a driver answers that with null or an empty row).
+  if (kept?.version == null) return "all";
+  if (kept.sameText === 1 && kept.version === LYRICS_INDEX_VERSION) return "none";
+  const words = lyricsWords(text)
+    .map((word, position) => `${position}:${word}`)
+    .join(" ");
+  return (kept.words ?? "") === words ? "text" : "all";
+};
+
+/**
  * Replaces [key]'s text and words in one transaction. The text is kept as given
  * (LRC for synced lyrics); the words come from its lines without times
  * (`lyricSearchWordsText`). Null removes the song from the index; text with no
  * words keeps an empty row, which marks the song checked so the background fill
- * doesn't read it again.
+ * doesn't read it again. [change] is `selectLyricsWordsChange`'s answer for the
+ * same lyrics when the caller read it already (off the JS thread); otherwise
+ * the write reads it.
  */
 export const keepLyricsWords = (
   db: LibraryDatabase,
   index: LyricsWordIndex,
   key: number | string,
   lyrics: string | null,
+  change: LyricsWordsChange = selectLyricsWordsChange(db, index, key, lyrics),
 ): void => {
   const texts = sql.raw(index.texts);
   const wordsTable = sql.raw(index.words);
   const column = sql.raw(index.key);
   const text = lyrics?.trim() ?? null;
-  // A rescan refreshes every touched file; one whose lyrics didn't change keeps its rows, since
-  // writing a song's words again held the JS thread for 50-150 ms on the emulator (#1436).
-  const kept = db.get<{ lyrics?: string; version?: number } | undefined>(
-    sql`SELECT lyrics, version FROM ${texts} WHERE ${column} = ${key}`,
-  );
-  if (text !== null && kept?.lyrics === text && kept.version === LYRICS_INDEX_VERSION) return;
-  const words =
-    text === null ? [] : normalizeSearchText(lyricSearchWordsText(text)).split(" ").filter(Boolean);
-  // The re-read after an update (#2413) only adds line times, so most songs keep their words.
+  if (change === "none") return;
   // Deleting and inserting ~300 word rows and their index entries held the JS thread past 50 ms
-  // (#2467); reading them in key order is far cheaper, and when they match only the text changes.
-  if (text !== null && kept?.lyrics !== undefined) {
-    const stored = db.all<{ position: number; word: string }>(
-      sql`SELECT position, word FROM ${wordsTable} WHERE ${column} = ${key} ORDER BY position`,
+  // (#2467): words that stay keep their rows.
+  if (change === "text" && text !== null) {
+    db.run(
+      sql`UPDATE ${texts} SET lyrics = ${text}, version = ${LYRICS_INDEX_VERSION} WHERE ${column} = ${key}`,
     );
-    const same = (row: { position: number; word: string }, at: number) =>
-      row.position === at && row.word === words[at];
-    if (stored.length === words.length && stored.every(same)) {
-      db.run(
-        sql`UPDATE ${texts} SET lyrics = ${text}, version = ${LYRICS_INDEX_VERSION} WHERE ${column} = ${key}`,
-      );
-      return;
-    }
+    return;
   }
   db.transaction((tx) => {
     tx.run(sql`DELETE FROM ${wordsTable} WHERE ${column} = ${key}`);
@@ -81,6 +111,7 @@ export const keepLyricsWords = (
           VALUES (${key}, ${text}, ${LYRICS_INDEX_VERSION})
           ON CONFLICT (${column}) DO UPDATE SET lyrics = excluded.lyrics, version = excluded.version`,
     );
+    const words = lyricsWords(text);
     // One stable statement for any song length. SQLite supplies the word positions,
     // avoiding thousands of Drizzle fragments and bound parameters on the JS thread.
     if (words.length > 0)

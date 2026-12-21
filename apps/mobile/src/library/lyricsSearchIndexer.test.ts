@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { beforeEach, describe, test } from "node:test";
 
-import { findLyricMatch, normalizeTrack, type Lyrics } from "@wave/core";
+import { findLyricMatch, lyricsIndexText, normalizeTrack, type Lyrics } from "@wave/core";
 import { desc, eq, sql } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 
@@ -10,6 +10,7 @@ import { creditSplits } from "@wave/client/db/credits";
 import {
   keepLyricsSearchText,
   selectLyricsCandidates,
+  selectLyricsSearchChange,
   selectLyricsSearchText,
   selectLyricsIndexPage,
   selectLyricsIndexTarget,
@@ -31,13 +32,24 @@ let db: TestDatabase;
 let reads: string[];
 let changes: number;
 let lyricsOnDisk: Map<string, Lyrics>;
+let changeReads: number[];
+let writes: { id: number; change: string | undefined }[];
 
 const store = (): LyricsIndexStore => ({
   lyricsIndexTarget: (id) => Effect.sync(() => selectLyricsIndexTarget(db, id)),
   lyricsIndexPage: (after, limit) => Effect.sync(() => selectLyricsIndexPage(db, after, limit)),
   staleLyricsIndexPage: (after, limit) =>
     Effect.sync(() => selectStaleLyricsIndexPage(db, after, limit)),
-  keepLyricsSearchText: (id, lyrics) => Effect.sync(() => keepLyricsSearchText(db, id, lyrics)),
+  lyricsSearchChange: (id, lyrics) =>
+    Effect.sync(() => {
+      changeReads.push(id);
+      return selectLyricsSearchChange(db, id, lyrics);
+    }),
+  keepLyricsSearchText: (id, lyrics, change) =>
+    Effect.sync(() => {
+      writes.push({ id, change });
+      keepLyricsSearchText(db, id, lyrics, change);
+    }),
   savedLyricsSearchIndexPage: (after, limit) =>
     Effect.sync(() => selectSavedLyricsSearchIndexPage(db, after, limit)),
   indexSavedLyricsSearchText: (candidate) => Effect.sync(() => indexSavedLyrics(db, candidate)),
@@ -87,6 +99,8 @@ beforeEach(async () => {
   reads = [];
   changes = 0;
   lyricsOnDisk = new Map();
+  changeReads = [];
+  writes = [];
 });
 
 describe("lyrics Search indexer", () => {
@@ -149,6 +163,27 @@ describe("lyrics Search indexer", () => {
     const [candidate] = selectLyricsCandidates(db, "tarde cai");
     assert.equal(findLyricMatch(candidate!.lyrics, "tarde cai")?.timeMs, 12_400);
     assert.equal(selectSavedLyricsCandidates(db, "saved refrain")[0]?.videoId, "saved-video");
+    // The words stayed: the write was told so by a read made before its turn (#2467).
+    assert.deepEqual(changeReads, [id]);
+    assert.deepEqual(writes, [{ id, change: "text" }]);
+  });
+
+  test("a file whose lyrics are indexed as they are takes no write turn and tells Search nothing", async () => {
+    const id = saveTrack("Same");
+    const lyrics: Lyrics = { kind: "synced", lines: [{ timeMs: 1_000, text: "Same words" }] };
+    keepLyricsSearchText(db, id, lyricsIndexText(lyrics));
+    lyricsOnDisk.set("/Music/Same.mp3", lyrics);
+    const turns: string[] = [];
+    const run = indexer(async (name) => {
+      turns.push(name);
+    });
+
+    await run.tracksChanged([id]);
+
+    assert.deepEqual(reads, ["/Music/Same.mp3"]);
+    assert.deepEqual(writes, []);
+    assert.ok(!turns.includes("lyrics search index: write"));
+    assert.equal(changes, 0);
   });
 
   test("a file whose lyrics read as empty is read once, not on every Library change", async () => {
