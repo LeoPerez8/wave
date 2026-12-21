@@ -11,6 +11,7 @@ import {
   discoverSongs,
   discoverTrackId,
   joinArtists,
+  streamedArtistLink,
   ytAlbumDownloadButton,
   ytAlbumSongs,
   ytPlaylistDownloadButton,
@@ -42,6 +43,7 @@ import { Text } from "@/components/Text";
 
 import { useListScroll } from "@/lib/useListScroll";
 import { usePositions } from "@/lib/usePositions";
+import { AlbumBackCover } from "@/catalog/AlbumBackCover";
 import { Artwork } from "@/catalog/Artwork";
 import { CELL, grid } from "@/catalog/grid";
 import {
@@ -66,6 +68,7 @@ import {
 import { EmptyState } from "@/components/EmptyState";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { TextButton } from "@/components/TextButton";
+import { followStreamedArtistLink } from "@/library/ArtistChoice";
 import { entryText, FindFrame, FindHead, useFindInLegendList } from "@/library/FindInPlaylist";
 import type { SongRow } from "@wave/client";
 import { songCount } from "@/library/TrackList";
@@ -87,6 +90,7 @@ import { occurrenceKeys } from "@/songs/songRowState";
 
 import { artistOpeningRequest } from "@wave/client/ytArtistFetch";
 import { askYtMusic } from "./askYtMusic";
+import { streamedArtistContextNow } from "./streamedArtist";
 import { DownloadProgressLine } from "./DownloadGroupControls";
 import { keepYtList, keptYtList } from "./knownYtPages";
 import {
@@ -113,7 +117,12 @@ const NO_SONGS: readonly NativeYtSong[] = [];
 
 /** What a list page is: an album (with its year when known), a playlist or a Discover mix. */
 export type YtListKind =
-  | { readonly type: "album"; readonly year: number | null }
+  | {
+      readonly type: "album";
+      readonly year: number | null;
+      /** Its artists, as YouTube Music credits the album. */
+      readonly artists: readonly string[];
+    }
   | { readonly type: "playlist" }
   | { readonly type: "mix" };
 
@@ -175,7 +184,7 @@ const readPage =
               line: joinArtists(album.artists),
               artworkUrl: album.artworkUrl,
             },
-            kind: { type: "album", year: album.year },
+            kind: { type: "album", year: album.year, artists: album.artists },
             songs: ytAlbumSongs(id, album),
           })),
         )
@@ -517,6 +526,11 @@ interface YtSongListProps {
   /** An album's songs lead with their number; a playlist's with their cover. */
   numbered: boolean;
   /**
+   * An album: its head is the album page's back cover (`AlbumBackCover`, as a Library album's),
+   * and a track credited exactly as the album sits on one line.
+   */
+  album?: boolean;
+  /**
    * An album or a Discover mix downloads as a whole: Download beside Play and Shuffle, and its
    * progress. Its songs remember it, by [context]'s id and its title.
    */
@@ -554,6 +568,7 @@ function YtSongListPage({
   load,
   context,
   numbered,
+  album = false,
   albumDownload,
   findable = false,
   onRetry,
@@ -598,15 +613,27 @@ function YtSongListPage({
   const keys = useMemo(() => occurrenceKeys(songs, discoverTrackId), [songs]);
   const keyOf = useCallback((song: Song) => keys.get(song) ?? discoverTrackId(song), [keys]);
   const places = usePositions(songs);
+  // An album's artists: its back cover's artist line, and the credit a one-line track matches.
+  const albumArtists = page?.kind.type === "album" ? page.kind.artists : null;
+  const albumCredit = useMemo(
+    () =>
+      album && albumArtists !== null
+        ? { credit: joinArtists(albumArtists), compilation: false }
+        : undefined,
+    [album, albumArtists],
+  );
   const source = useCallback(
     (song: Song) =>
       mixedSongEntry(
         song,
         numbered
-          ? { leading: { kind: "trackNumber", number: (places.get(song) ?? 0) + 1 } }
+          ? {
+              leading: { kind: "trackNumber", number: (places.get(song) ?? 0) + 1 },
+              album: albumCredit,
+            }
           : undefined,
       ),
-    [numbered, places],
+    [numbered, places, albumCredit],
   );
   const rowSelection = useMemo(() => songSelection(selection, listedTrackItem), [selection]);
   const head = shownYtListHead(load, known);
@@ -618,7 +645,8 @@ function YtSongListPage({
     page === null
       ? null
       : [
-          kindLine(page.kind, strings),
+          // An album's back cover says its year alone, as a Library album's does.
+          album && page.kind.type === "album" ? page.kind.year : kindLine(page.kind, strings),
           songCount(songs.length, strings),
           totalMinutes(songs, strings),
         ]
@@ -627,7 +655,33 @@ function YtSongListPage({
 
   const pageHead = (
     <>
-      {(head !== undefined || loading) && (
+      {album && (head !== undefined || loading) && (
+        <AlbumBackCover
+          title={head?.title}
+          artworkUri={head?.artworkUrl ?? undefined}
+          artist={
+            head === undefined
+              ? null
+              : {
+                  name: head.line,
+                  accessibilityLabel: strings.library.goTo(head.line),
+                  onPress:
+                    albumArtists === null || albumArtists.length === 0
+                      ? null
+                      : () => {
+                          const link = streamedArtistLink(albumArtists, streamedArtistContextNow());
+                          if (link !== undefined) followStreamedArtistLink(link);
+                        },
+                }
+          }
+          furniture={furniture}
+          loading={loading}
+          download={loading ? null : listDownloadAction(download.button)}
+          progress={download}
+          onPlay={songs.length === 0 ? null : (shuffle) => play(undefined, shuffle)}
+        />
+      )}
+      {!album && (head !== undefined || loading) && (
         <Head
           head={head}
           loading={loading}

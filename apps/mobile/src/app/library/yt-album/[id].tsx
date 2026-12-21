@@ -7,8 +7,9 @@ import { useYtListPage, YtSongList } from "@/ytmusic/YtSongList";
 
 /**
  * A YT Music album opened from Search, an artist page or a song's menu (its
- * `MPREb_…` page, read as a download reads it): cover, title, artists, Play / Shuffle / Download (the
- * whole album, with its progress in the head) and its songs by number.
+ * `MPREb_…` page, read as a download reads it), drawn as a Library album is: its back cover
+ * (`AlbumBackCover`), with Download for the whole album and its progress, then its songs by
+ * number, one line each when credited as the album.
  */
 export default function YtAlbumScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -24,6 +25,7 @@ export default function YtAlbumScreen() {
       onRetry={retry}
       context={context}
       numbered
+      album
       albumDownload="album"
     />
   );

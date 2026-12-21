@@ -69,7 +69,7 @@ describe("cover shape", () => {
 
   test("large heads round in proportion to their side", () => {
     for (const path of [
-      "app/library/album/[id].tsx",
+      "catalog/AlbumBackCover.tsx",
       "app/library/playlist/[id].tsx",
       "ytmusic/YtSongList.tsx",
       "recognize/RecognizeCard.tsx",

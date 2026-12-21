@@ -5,7 +5,7 @@ import type { YtListLoad, YtListPage } from "./YtSongList.tsx";
 
 const page = (title: string): YtListPage => ({
   head: { title, line: "Artist", artworkUrl: null },
-  kind: { type: "album", year: null },
+  kind: { type: "album", year: null, artists: [] },
   songs: [],
 });
 
