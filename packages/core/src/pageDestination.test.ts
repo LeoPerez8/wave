@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { pageDestination, pageLibrary } from "./index.ts";
+import { pageDestination, pageLibrary, type PageLibrary } from "./index.ts";
 
 const ARTISTS = [
   { id: 1, name: "Björk" },
@@ -135,7 +135,10 @@ describe("pageDestination: albums", () => {
       [...ARTISTS, { id: 3, name: "Various Artists" }],
       [{ ...compilation, id: 12, albumArtistIds: [2] }, compilation],
     );
-    const lands = (facts: { year?: number | null; songCount?: number }, of = various) =>
+    const lands = (
+      facts: { year?: number | null; songCount?: number },
+      of: PageLibrary<unknown, unknown> = various,
+    ) =>
       pageDestination(
         {
           kind: "album",
