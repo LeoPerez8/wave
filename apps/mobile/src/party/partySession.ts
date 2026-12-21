@@ -30,6 +30,10 @@ import {
   receivePartyRequest,
 } from "./party";
 
+// Reconnecting to the player after a failure may provide only its code.
+const failedPlayback = (playback: ReturnType<typeof playbackState.get>) =>
+  playback.error != null || playback.errorCode != null;
+
 // A failed stream or the ended last song can still occupy the queue cursor.
 // A pending start owns its place but is not evidence that the song sounded.
 const currentPartySong = (queue: ReturnType<typeof queueState.get>) => {
@@ -37,7 +41,7 @@ const currentPartySong = (queue: ReturnType<typeof queueState.get>) => {
   const playback = playbackState.get();
   if (!entry) return null;
   if (entry.key !== playback.item?.id) return { entry, playing: false };
-  if (playback.error != null || playback.status === "ended") return null;
+  if (failedPlayback(playback) || playback.status === "ended") return null;
   return { entry, playing: playback.isPlaying };
 };
 
@@ -178,7 +182,7 @@ export function listenForRequests(songs: readonly Offered[]) {
       const id = source.requestId;
       if (!id) continue;
       const at = positions.get(key);
-      const failed = current === key && playback.error != null;
+      const failed = current === key && failedPlayback(playback);
       if (current === key && playback.isPlaying && !failed) heard.add(id);
       if (
         at === undefined ||
