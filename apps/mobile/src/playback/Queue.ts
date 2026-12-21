@@ -1011,13 +1011,14 @@ export const layer = Layer.effect(
     // closed too (`libraryMeasurements`): what it measured is taken in here, and it's handed the
     // files left to measure as the Library changes.
     const library = createLibraryMeasurements({
-      toMeasure: store.libraryToMeasure,
+      toMeasure: Effect.suspend(() => store.libraryToMeasure(WaveNative.beatMethod())),
       hand: (songs) =>
         WaveNative.setLibraryToMeasure(
           songs.map((song) => song.id),
           songs.map((song) => song.path),
           songs.map((song) => song.sizeBytes),
           songs.map((song) => song.modifiedAt),
+          songs.map((song) => song.tasks ?? 1),
         ),
       results: (limit) => WaveNative.libraryMeasurements(limit),
       save: store.saveMeasurements,
@@ -1039,7 +1040,18 @@ export const layer = Layer.effect(
                   const result = yield* Effect.tryPromise(() =>
                     WavePlayer.measureBeatWindow({ ...source, generation }),
                   );
-                  if (result !== null) yield* store.keepBeatEdge(source, result);
+                  if (result !== null) {
+                    yield* store.keepBeatEdge(source, result);
+                    yield* Effect.tryPromise(() =>
+                      WaveNative.beatEdgeKept(
+                        source.trackId,
+                        path,
+                        source.sizeBytes,
+                        source.modifiedAt,
+                        tail,
+                      ),
+                    );
+                  }
                 }),
               ),
             );

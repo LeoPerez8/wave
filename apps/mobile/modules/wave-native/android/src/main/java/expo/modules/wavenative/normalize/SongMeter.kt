@@ -56,18 +56,25 @@ class SongMeter(
    * be measured again.
    */
   fun forLibrary(path: String, stop: () -> Boolean): FileLoudness.Outcome? =
-    thread.submit<FileLoudness.Outcome?> {
+    onMeter(stop) { cancelled ->
+      try {
+        measure(path, cancelled)
+      } catch (_: Throwable) {
+        FileLoudness.Outcome.Unreadable
+      }
+    }
+
+  internal fun forLibrary(song: LibrarySong, stop: () -> Boolean): ChargingReading? =
+    onMeter(stop) { cancelled -> ChargingFile.measure(song, cancelled) }
+
+  private fun <T> onMeter(stop: () -> Boolean, read: (() -> Boolean) -> T): T? =
+    thread.submit<T?> {
       val yielded = AtomicBoolean(false)
       libraryYield.set(yielded)
       try {
-        // Set first and checked after, so a queue measurement asked for meanwhile is never missed.
         if (queueWaiting.get() > 0) return@submit null
-        val outcome = try {
-          measure(path) { stop() || yielded.get() }
-        } catch (_: Throwable) {
-          FileLoudness.Outcome.Unreadable
-        }
-        if (outcome == FileLoudness.Outcome.Cancelled && !stop()) null else outcome
+        val result = read { stop() || yielded.get() }
+        if (yielded.get() && !stop()) null else result
       } finally {
         libraryYield.compareAndSet(yielded, null)
       }

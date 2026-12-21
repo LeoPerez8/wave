@@ -1144,8 +1144,10 @@ export class LibraryStore extends Context.Service<
     ) => Effect.Effect<boolean, LibraryStoreError>;
     /** The gain every Library song with a value plays at, for the typical gain (Core's `typicalGain`). */
     readonly libraryGains: Effect.Effect<readonly number[], LibraryStoreError>;
-    /** Every Library file Normalize Volume should measure, oldest first, for the charging job. */
-    readonly libraryToMeasure: Effect.Effect<readonly SongToMeasure[], LibraryStoreError>;
+    /** Every Library file needing loudness or beat analysis, oldest first, for the charging job. */
+    readonly libraryToMeasure: (
+      method: number,
+    ) => Effect.Effect<readonly SongToMeasure[], LibraryStoreError>;
     /**
      * Keeps what the charging job measured, in one go; the Track ids kept,
      * leaving out files that changed since or have tags now.
@@ -2983,9 +2985,8 @@ const make = Effect.gen(function* () {
     saveMeasurement: (song, measurement) =>
       writeAttempt("save a song's measurement", () => saveMeasurement(db, song, measurement)),
     libraryGains: attempt("read the Library's gains", (db) => selectLibraryGains(db)),
-    libraryToMeasure: attempt("read the Library's songs to measure", (db) =>
-      selectLibraryToMeasure(db),
-    ),
+    libraryToMeasure: (method) =>
+      attempt("read the Library's songs to measure", (db) => selectLibraryToMeasure(db, method)),
     saveMeasurements: (measured) =>
       writeAttempt("save the songs' measurements", () => saveMeasurements(db, measured)),
 

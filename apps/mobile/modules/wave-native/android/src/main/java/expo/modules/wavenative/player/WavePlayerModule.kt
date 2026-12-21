@@ -250,7 +250,9 @@ class WavePlayerModule : Module() {
      */
     AsyncFunction("setSmartCrossfade") { enabled: Boolean, beats: Int, promise: Promise ->
       CrossfadeLink.init(context)
+      val changed = (CrossfadeLink.smartBeats != null) != enabled
       CrossfadeLink.setSmart(enabled, beats)
+      if (changed) LibraryMeasurements.switched(context)
       promise.resolve(null)
     }.runOnQueue(Queues.MAIN)
 
@@ -279,8 +281,7 @@ class WavePlayerModule : Module() {
     AsyncFunction("setNormalizeVolume") { on: Boolean, promise: Promise ->
       NormalizeVolume.init(context)
       NormalizeVolume.setOn(on)
-      // Off stops the charging job; on picks it up where it stopped.
-      LibraryMeasurements.switched(context, on)
+      LibraryMeasurements.switched(context)
       promise.resolve(null)
     }.runOnQueue(Queues.MAIN)
 
