@@ -1,5 +1,5 @@
 import { useContext } from "react";
-import { Image, Text, View } from "react-native";
+import { Image, PixelRatio, Text, View } from "react-native";
 import {
   formatNumber,
   ytSongArtist,
@@ -17,16 +17,13 @@ import { Artwork } from "@/catalog/Artwork";
 import { WaveMark } from "@/components/WaveMark";
 import { useLocalisation } from "@/localisation/localisation";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
-import type { CoverIdentity } from "@/catalog/songArtwork";
+import { artistCoverCandidates } from "./artistCoverCandidates";
+import { useSongArtwork, type CoverIdentity } from "@/catalog/songArtwork";
 import { ImageCaptureContext, useCapturedImage, type ImageCapture } from "@/share/imageCapture";
 import type { LoadedRecap } from "./Stats";
 import { useRecapFieldImage, useRecapTint } from "./recapFields";
 
-function visibleCover(uri: string | null, yt: boolean) {
-  return yt || (uri !== null && /^(?:file|content):/i.test(uri)) ? (uri ?? undefined) : undefined;
-}
-
-function posterContent(recap: LoadedRecap, yt: boolean) {
+function posterContent(recap: LoadedRecap) {
   const summary = recap.slides.find((s) => s.kind === "summary");
   const artist = recap.slides.find((s) => s.kind === "topArtists")?.artists[0];
   const album = recap.slides.find((s) => s.kind === "topAlbum")?.album;
@@ -39,7 +36,7 @@ function posterContent(recap: LoadedRecap, yt: boolean) {
             id: item.track.id,
             identity: item.track,
             title: item.track.title,
-            byArtist: item.track.artist === artist?.item.name,
+            credits: [item.track.artist],
             cover: artworkUri(item.track, "original"),
           }
         : {
@@ -51,15 +48,15 @@ function posterContent(recap: LoadedRecap, yt: boolean) {
               album: item.song.album,
             },
             title: item.song.title,
-            byArtist: item.song.artists.includes(artist?.item.name ?? ""),
-            cover: visibleCover(item.song.artworkUrl, yt),
+            credits: item.song.artists,
+            cover: item.song.artworkUrl ?? undefined,
           },
     ) ?? [];
   const albumCover =
     album === undefined
       ? undefined
       : "online" in album.item
-        ? visibleCover(album.item.artworkUrl, yt)
+        ? (album.item.artworkUrl ?? undefined)
         : artworkUri(album.item, "original");
   const artists = summary?.artists.map(({ item }) => ({ id: item.id, title: item.name })) ?? [];
   const albumIdentity = album && {
@@ -175,6 +172,45 @@ function posterLayout(
   return { box, line, stat, ranks, cover };
 }
 
+/** A missing result leaves its position open for the next credited record. */
+function ArtistCovers({
+  choices,
+  portrait,
+  layout,
+  scale,
+  first,
+}: {
+  choices: ReturnType<typeof artistCoverCandidates>;
+  portrait: string | undefined;
+  layout: ReturnType<typeof posterLayout>;
+  scale: number;
+  first?: string | undefined;
+}) {
+  const [choice, ...rest] = choices;
+  const size = first ? 145 : 147;
+  const uri = useSongArtwork(
+    choice?.cover,
+    choice?.identity,
+    PixelRatio.getPixelSizeForLayoutSize(size * scale),
+  );
+  const show = uri && uri !== portrait && uri !== first;
+  return (
+    <>
+      {show &&
+        (first ? layout.cover(uri, size, 265, 142, 14) : layout.cover(uri, size, 94, 150, -14))}
+      {rest.length > 0 && !(show && first) && (
+        <ArtistCovers
+          choices={rest}
+          portrait={portrait}
+          layout={layout}
+          scale={scale}
+          first={show ? uri : first}
+        />
+      )}
+    </>
+  );
+}
+
 function ArtistPoster({
   artist,
   content,
@@ -191,28 +227,21 @@ function ArtistPoster({
   const { strings, language } = useLocalisation();
   const copy = strings.recap;
   const number = (value: number) => formatNumber(language, value);
-  const { box, line, stat, cover } = layout;
-  const { songs, album, albumCover, discoveries } = content;
+  const { box, line, stat } = layout;
+  const { songs, albumIdentity, albumCover, discoveries } = content;
   const photo = useArtistPhoto(artist.item.name);
-  // Only use artwork credited to this artist. A sparse ranking leaves
-  // the artist portrait on its own, with no unrelated covers behind it.
-  const sideCovers = [
-    ...new Set(
-      [
-        ...songs.filter((song) => song.byArtist).map((song) => song.cover),
-        album?.item.albumArtist === artist.item.name ? albumCover : undefined,
-      ].filter((uri) => uri !== undefined),
-    ),
-  ]
-    .filter(
-      (uri) =>
-        photo !== null || uri !== artworkUri(artist.item.artworkPath ?? undefined, "original"),
-    )
-    .slice(0, 2);
+  const portrait =
+    photo === null ? artworkUri(artist.item.artworkPath ?? undefined, "original") : undefined;
+  const choices = artistCoverCandidates(
+    artist.item.name,
+    songs,
+    albumIdentity,
+    albumCover,
+    portrait,
+  );
   return (
     <>
-      {sideCovers[0] && cover(sideCovers[0], 147, 94, 150, -14)}
-      {sideCovers[1] && cover(sideCovers[1], 145, 265, 142, 14)}
+      <ArtistCovers choices={choices} portrait={portrait} layout={layout} scale={scale} />
       <View style={{ ...box(94, 78, 172, 172), transform: [{ rotate: "-3deg" }] }}>
         <ArtistImage
           artist={"online" in artist.item ? { ...artist.item, placeholder: !yt } : artist.item}
@@ -296,7 +325,7 @@ export function RecapPoster({
   const loaded = useCapturedImage(
     image.state === "failed" ? null : `recap:${tint.field}:${tint.rotation}`,
   );
-  const content = posterContent(recap, yt);
+  const content = posterContent(recap);
   const { artist, album, habits, albumCover } = content;
   const number = (value: number) => formatNumber(language, value);
   const layout = posterLayout(scale, ink, number, useContext(ImageCaptureContext)?.lead);
