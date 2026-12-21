@@ -21,7 +21,24 @@ data class TransitionPlan(
   val audibleAtMs: Long,
   val endMs: Long,
   val onBeat: Boolean,
-)
+  val trimMs: Long,
+  val tailEndMs: Long,
+  val offset: Int,
+) {
+  fun timed(duration: Long) = onBeat || trimMs > 0 || tailEndMs < duration
+
+  /** No further phase correction after losing the clock. Open at the trim
+   * itself and let the existing decks make a plain join. */
+  fun plain(reason: String): TransitionPlan {
+    val fade = min(tailEndMs / 2, max(0L, -offset * 500L))
+    val pause = max(0L, offset * 500L)
+    val at = tailEndMs - fade + pause
+    val signed = if (offset >= 0) "+$offset" else offset.toString()
+    return copy(rule = "plain: $reason (0.5 s per beat, $signed)", onBeat = false,
+      startAtMs = at, startFromMs = trimMs, audibleAtMs = at, endMs = tailEndMs,
+      fadeInMs = fade, fadeOutMs = fade, pauseMs = pause)
+  }
+}
 
 private const val MAX_TEMPO_DIFFERENCE = .15
 
@@ -71,5 +88,5 @@ internal fun smartTransition(
     }
   }
   return TransitionPlan(rule, sameDisc, target - (source - from), from, overlap, overlap, pause,
-    target, min(anchor, end).roundToLong(), beat)
+    target, min(anchor, end).roundToLong(), beat, trim, end.roundToLong(), offset)
 }

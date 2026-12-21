@@ -423,7 +423,7 @@ class PlaybackService : MediaLibraryService() {
    * on, which becomes the session's at the handoff ([takeSession]).
    */
   @OptIn(UnstableApi::class)
-  private fun buildPlayer(): ExoPlayer {
+  private fun buildPlayer(timed: Boolean = false): ExoPlayer {
     // Library files play from storage; YT Music songs (`yt:` items) are streamed,
     // their address resolved as the player loads them (YtDataSource), their audio
     // kept in the audio cache, which both players share (YtAudioCache).
@@ -436,15 +436,19 @@ class PlaybackService : MediaLibraryService() {
       loudnessOf = SongGains::loudnessOf,
       onSongStart = { WaveLog.i(NormalizeVolume.LOG_TAG, NormalizeVolume.logLine(it)) },
     )
-    return ExoPlayer.Builder(this, WaveRenderersFactory(this, listOf(gain, MuteStage())))
+    val clock = OutputClock()
+    val factory = WaveRenderersFactory(this, { clock.track = it }, timed, listOf(gain, MuteStage()))
+    return ExoPlayer.Builder(this, factory)
       // Keeps the Buffer setting's streamed audio ahead (StreamBuffer).
       .setLoadControl(StreamLoadControl())
       .setMediaSourceFactory(DefaultMediaSourceFactory(dataSources))
       // Only the session's player holds audio focus ([takeSession]); the other follows it.
       .setAudioAttributes(MUSIC, /* handleAudioFocus = */ false)
       .setWakeMode(C.WAKE_MODE_NONE)
-      .build()
+      .build().also { clocks[it] = clock }
   }
+
+  private val clocks = java.util.WeakHashMap<ExoPlayer, OutputClock>()
 
   /** The session's player's listeners, which move with the role at a crossfade's handoff. */
   private val sessionListeners: List<Player.Listener>
@@ -575,6 +579,8 @@ class PlaybackService : MediaLibraryService() {
    */
   private fun deckOf(player: () -> ExoPlayer?): CrossfadeDeck =
     object : CrossfadeDeck {
+      override val output get() = clocks[player()]?.sample()
+      override fun adjustSpeed(speed: Float) { player()?.setPlaybackSpeed(speed) }
       override val positionMs get() = player()?.currentPosition ?: 0L
       override val isPlaying get() = player()?.isPlaying == true
       override val ended get() = player()?.playbackState == Player.STATE_ENDED
@@ -682,12 +688,24 @@ class PlaybackService : MediaLibraryService() {
         WaveLog.i(CROSSFADE_LOG_TAG, CrossfadeLog.line(outcome, deckState(exoPlayer), deckState(secondPlayer)))
       }
 
-      override fun openNext(): CrossfadeDeck {
+      override fun transition(duration: Long, beats: Int): TransitionPlan {
+        val player = exoPlayer
+        val index = player?.nextMediaItemIndex ?: C.INDEX_UNSET
+        if (player != null && index != C.INDEX_UNSET && BeatWindows.matches(player.currentMediaItem, player.getMediaItemAt(index))) {
+          return smartTransition(currentDisc, nextDisc, duration, beats, BeatWindows.tail, BeatWindows.head)
+        }
+        return smartTransition(currentDisc, nextDisc, duration, beats)
+      }
+
+      override fun openNext(fromMs: Long): CrossfadeDeck {
         closeSecond()
         val player = exoPlayer
         val next = player?.nextMediaItemIndex ?: C.INDEX_UNSET
-        val incoming = buildPlayer()
-        if (player != null && next != C.INDEX_UNSET) incoming.setMediaItem(player.getMediaItemAt(next), 0L)
+        val incoming = buildPlayer(timed = CrossfadeLink.smartBeats != null)
+        if (player != null && next != C.INDEX_UNSET) {
+          if (fromMs > 0) incoming.setSeekParameters(androidx.media3.exoplayer.SeekParameters.EXACT)
+          incoming.setMediaItem(player.getMediaItemAt(next), fromMs)
+        }
         incoming.volume = 0f
         incoming.playWhenReady = false
         incoming.prepare()
