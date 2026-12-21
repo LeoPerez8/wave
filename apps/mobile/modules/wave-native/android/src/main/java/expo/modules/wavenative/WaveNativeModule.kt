@@ -52,6 +52,8 @@ import expo.modules.wavenative.launch.LaunchThemeStore
 import expo.modules.wavenative.locale.PreferredLanguages
 import expo.modules.wavenative.locale.PreferredLanguageObserver
 import expo.modules.wavenative.lyrics.LyricsReader
+import expo.modules.wavenative.party.PartyHost
+import expo.modules.wavenative.party.partyNetwork
 import expo.modules.wavenative.net.AndroidConnectivity
 import expo.modules.wavenative.net.ConnectivityState
 import expo.modules.wavenative.normalize.FileLoudness
@@ -351,6 +353,22 @@ class WaveNativeModule : Module() {
      * on mobile data rather than Wi-Fi: the cached answer, read once by JS, which then follows
      * `onConnectivityChanged`.
      */
+    AsyncFunction("partyNetwork") { partyNetwork(context)?.describe() ?: mapOf("kind" to "none") }
+    AsyncFunction("startPartyServer") { address: String, page: String, catalogue: String, files: String ->
+      checkNotNull(PartyHost.current).start(address, page, catalogue, files)
+    }
+    AsyncFunction("endPartyServer") { PartyHost.current?.end(); Unit }
+    AsyncFunction("partyActive") { PartyHost.current?.active() == true }
+    Function("partyScreenAwake") { keep: Boolean ->
+      appContext.currentActivity?.let { activity ->
+        activity.runOnUiThread {
+          val flag = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+          if (keep) activity.window.addFlags(flag) else activity.window.clearFlags(flag)
+        }
+      }
+      Unit
+    }
+
     Function("connectivity") { connectivityToMap(AndroidConnectivity.cache(context).current) }
 
     /** The system region's country code (Settings › Followed Artists › Country starts from it). */
