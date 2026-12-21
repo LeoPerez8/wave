@@ -28,7 +28,7 @@ const spelling = (value: string) =>
     .replace(/^alternativo$/u, "alternative")
     .replace(/^(raphiphop|hiphoprap)$/u, "hiphop");
 
-export function replacementKind(existing: string, local: Label) {
+function replacementKind(existing: string, local: Label) {
   if (!local || fold(existing) === fold(local)) return "unchanged";
   if (spelling(existing) === spelling(local)) return "spelling";
   const before = genreFamily(existing),
