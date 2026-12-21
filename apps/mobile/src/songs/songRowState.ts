@@ -36,8 +36,8 @@ const downloadJob = (entry: SongListEntry, trackId: string): string | null => {
 /**
  * One row's state from what its list follows: playing, starred, its download
  * and, for a gated stream (a ranking's, Favorites'), whether it can play now
- * (YT Music on, the phone online, the video not refused). An unsearched song stars only when
- * its facts say it is a favorite (Favorites' own, whose file left the Library). What the entry
+ * (YT Music on, the phone online, the video not refused). Favorites already knows its songs without
+ * files are starred, even before the list reads the starred videos. What the entry
  * states itself (a history row's no star) wins. [selection] is the row's
  * check state while its list selects.
  */
@@ -52,7 +52,7 @@ export const songRowState = (
   const plays = source.kind !== "unavailable";
   const starred =
     source.kind === "ytMusic"
-      ? list.pending.has(source.song.videoId)
+      ? entry.facts?.favorite === true || list.pending.has(source.song.videoId)
       : source.kind === "unsearched"
         ? entry.facts?.favorite === true
         : source.kind === "unavailable"

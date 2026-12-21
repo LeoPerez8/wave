@@ -6,6 +6,8 @@ import * as Effect from "effect/Effect";
 import { normalizeTrack, playingStarSubject, ytFavoriteWithoutFile } from "@wave/core";
 import { loadLibraryStore, loadWorktreeModule } from "../../bench/fastAgain/store.ts";
 import { closeTestDatabase, openTestDatabase } from "@wave/client/testing";
+import { favoriteRow } from "../songs/songListSources.ts";
+import { songRowState } from "../songs/songRowState.ts";
 import type { LibraryStore } from "./LibraryStore.ts";
 
 /**
@@ -246,6 +248,40 @@ test("a deleted favorite stays starred, as a favorite without a file of its vide
       Effect.runSync(store.listFavoritesWithoutFile).map((favorite) => favorite.song.song.title),
       ["One"],
     );
+  } finally {
+    close();
+  }
+});
+
+test("starring a video that resolves to a Library file updates the loaded song rows (#2456)", async () => {
+  const { store, track, provide, favorites, close } = await openFavorites("one-video");
+  try {
+    provide(store);
+    await favorites.loadStars();
+    assert.equal(favorites.favoriteIdsNow().has(track.id), false);
+    const favorite = ytFavoriteWithoutFile({
+      videoId: "one-video",
+      title: "One",
+      artists: ["Artist"],
+      album: "Record",
+      durationMs: 180000,
+      artworkUrl: null,
+      explicit: false,
+    });
+    await favorites.setFavoritesWithoutFile([favorite], true);
+    const entry = Effect.runSync(store.listFavoriteEntries)[0]!;
+    assert.equal(entry.source, "library");
+    const row = songRowState(favoriteRow(entry), String(track.id), {
+      playing: new Set(),
+      favorites: favorites.favoriteIdsNow(),
+      pending: favorites.withoutFileVideosNow(),
+      download: () => null,
+      ytMusic: false,
+      unplayable: new Set(),
+    });
+    assert.equal(row.state.starred, true);
+    await favorites.setFavoritesWithoutFile([favorite], false);
+    assert.equal(favorites.favoriteIdsNow().has(track.id), false);
   } finally {
     close();
   }
