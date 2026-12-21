@@ -94,7 +94,8 @@ class PlaybackService : MediaLibraryService() {
 
   /** Controllers browsing the library (Auto); JS is kept running while there are any. */
   private val browsers = mutableSetOf<MediaSession.ControllerInfo>()
-  private val partyHost = expo.modules.wavenative.party.PartyHost(this) { exoPlayer }
+  /** Built in [onCreate]: a Service has no context while its fields are built (#2571). */
+  private lateinit var partyHost: expo.modules.wavenative.party.PartyHost
   private var exoPlayer: ExoPlayer? = null
   private val main = Handler(Looper.getMainLooper())
 
@@ -832,6 +833,7 @@ class PlaybackService : MediaLibraryService() {
   @OptIn(UnstableApi::class)
   override fun onCreate() {
     super.onCreate()
+    partyHost = expo.modules.wavenative.party.PartyHost(this) { exoPlayer }
     expo.modules.wavenative.party.PartyHost.current = partyHost
     ActiveWaveAudio.count = { listOf(exoPlayer, secondPlayer).count { it?.isPlaying == true } }
     ResumeStore.init(this)
