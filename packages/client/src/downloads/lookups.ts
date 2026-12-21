@@ -109,10 +109,10 @@ export const createLookups = (
     const tracks = deezerTrackCandidates(await getJson(deezerTrackSearchUrl(song), signal));
     if (tracks === null) throw new Error("Deezer didn't answer with search results");
     // A music video downloaded as a song takes the album of the track it's the video of.
-    const match =
-      has.albumless === "video"
-        ? pickDeezerVideoAlbum(song, tracks)
-        : pickDeezerRecording(song, tracks);
+    // Without a video album the next run uses the ordinary recording matcher. Use the
+    // same response now. Only the video matcher can supply a replacement album.
+    const video = has.albumless === "video" ? pickDeezerVideoAlbum(song, tracks) : null;
+    const match = video ?? pickDeezerRecording(song, tracks);
     if (match === null) return null;
     const next = deezerFollowUps(has, match);
     const album = next.album ? await findAlbum(match.albumId, signal) : null;

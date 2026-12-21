@@ -13,6 +13,8 @@ export const libraryHealthPtBr: typeof libraryHealthEn = {
   waitingForScan: "Esperando a verificação",
   header: (total, percent) => `${songs(total)} · ${percent}% em ordem`,
   headerTotal: (total) => songs(total),
+  fixedHere: (n) =>
+    `${songs(n)} ${plural("pt-BR", n, { one: "corrigida", other: "corrigidas" })} neste aparelho`,
   headerCounting: (total) => (total === null ? "Contando…" : `${songs(total)} · Contando…`),
   offline: "Sem conexão. Corrigir volta quando o celular estiver online.",
   problems: {

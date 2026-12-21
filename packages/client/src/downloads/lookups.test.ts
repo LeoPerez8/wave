@@ -157,3 +157,24 @@ test("Deezer's genres come only from the same recording, and keep every album ge
   assert.equal(found?.genre, "MPB");
   assert.deepEqual(found?.genres, ["MPB", "Jazz"]);
 });
+
+test("a video without an album can get the same genre as the next run without taking the album", async () => {
+  const { fetch, asked } = pages([deezerTrack(8, song.title + " (feat. X)", 80)]);
+  const lookup = createLookups(fetch);
+  const input = { ...song, album: null };
+  const has = {
+    hasLyrics: true,
+    genre: null,
+    trackNumber: null,
+    year: null,
+    explicit: "clean",
+  } as const;
+  const find = (albumless: "video" | "song") =>
+    lookup.findDeezerTags(input, { ...has, albumless }, new AbortController().signal);
+  const first = await find("video");
+  const second = await find("song");
+  assert.equal(second?.genre, "MPB");
+  assert.deepEqual(first, second);
+  assert.equal(first?.album, undefined);
+  assert.equal(asked.length, 3);
+});

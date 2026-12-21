@@ -20,6 +20,7 @@ export const libraryHealthEn = {
   header: (total: number, percent: number) => `${songs(total)} · ${percent}% in order`,
   /** The header with everything in order: just the total. */
   headerTotal: (total: number) => songs(total),
+  fixedHere: (n: number) => `${songs(n)} fixed on this device`,
   headerCounting: (total: number | null) =>
     total === null ? "Counting…" : `${songs(total)} · Counting…`,
   offline: "Offline. Fix comes back when the phone is online.",

@@ -505,7 +505,7 @@ export const fixFromHealth = (problems: readonly HealthProblem[]): void => {
   if (state.status !== "ready") return;
   const started = healthFixStarted(healthView.get().run, state.health, problems);
   healthView.update((view) => ({ ...view, run: started.state }));
-  void fixSongs(healthFiles(started.ids));
+  void fixSongs(healthFiles(started.ids), "health");
 };
 
 /** A duplicate copy as its row shows it. */

@@ -434,12 +434,20 @@ const SONG_MIN_MS = 400;
 export const fixEachSong = <S extends TaggableSong>(
   songs: readonly S[],
   onResult: (song: S, outcome: SongTagOutcome) => void,
+  healthPaths?: ReadonlySet<string>,
 ): Effect.Effect<"done" | "unreachable", LookupsOff, LibraryStore> =>
   Effect.gen(function* () {
     const outcomes: SongTagOutcome[] = [];
     for (const song of songs) {
-      const startedAt = Date.now();
-      const outcome = yield* fixSong(song, "fixSong");
+      let startedAt = Date.now();
+      let outcome = yield* fixSong(song, "fixSong");
+      // One more chance for an empty answer, with the same pacing as a new song.
+      // Never repeat a successful write or bypass the service failure stop.
+      if (outcome.kind === "notFound" && healthPaths?.has(song.path) && songLookup(song)) {
+        yield* Effect.sleep(SONG_MIN_MS);
+        startedAt = Date.now();
+        outcome = yield* fixSong(song, "fixSong");
+      }
       outcomes.push(outcome);
       onResult(song, outcome);
       if (lookupsUnreachable(outcomes)) return "unreachable" as const;
