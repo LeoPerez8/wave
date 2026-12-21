@@ -697,11 +697,14 @@ export const OPENING_REQUESTS: Record<string, Exception> = {
   "catalog/songArtwork.ts#useSongArtwork": {
     kind: "opening",
     reason:
-      "Visible artwork recovery (#2539) runs on a free turn, checks Android connectivity and YT Music consent before each request and uses the shared search allowance for missing recordings. Only qualifying songs and albums persist artwork.",
+      "Visible artwork recovery (#2539) waits for screen settlement and a cancellable free turn, checks Android connectivity and YT Music consent before each request and uses the shared search allowance for missing recordings. Only qualifying songs and albums persist artwork.",
     deferred: {
       settlement: "screen",
       connectivity: "android",
-      tests: ["apps/mobile/src/catalog/coverRecovery.test.ts"],
+      tests: [
+        "apps/mobile/src/catalog/coverRecovery.test.ts",
+        "apps/mobile/src/catalog/visibleArtwork.test.ts",
+      ],
     },
   },
   "catalog/videoAlbumCovers.ts#useVideoAlbumCoverOf": {

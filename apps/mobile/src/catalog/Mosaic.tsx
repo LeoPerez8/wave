@@ -26,7 +26,7 @@ export function Mosaic({ paths, size, radius }: Props) {
   if (paths.length < 4)
     return (
       <Artwork
-        identity={{ title: "", artist: "" }}
+        identity={{ title: "", artist: "", isMosaic: true }}
         uri={uri(paths[0])}
         size={size}
         radius={radius}
@@ -42,7 +42,7 @@ export function Mosaic({ paths, size, radius }: Props) {
     >
       {paths.slice(0, 4).map((path) => (
         <Artwork
-          identity={{ title: "", artist: "" }}
+          identity={{ title: "", artist: "", isMosaic: true }}
           key={path}
           uri={uri(path)}
           size={half}
