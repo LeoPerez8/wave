@@ -493,6 +493,23 @@ export const settingsPtBr: typeof settingsEn = {
   removeDislikeOf: (title) => `Remover não gostei, ${title}`,
   settings: "Ajustes",
   crossfade: "Crossfade",
+  smartCrossfade: "Crossfade inteligente",
+  smartCrossfadeLine:
+    "Faixas seguidas do mesmo disco tocam sem intervalo. As outras entram na batida.",
+  nextSongEnters: "Entrada da próxima",
+  beatOffsetValue: (beats) =>
+    beats === 0
+      ? "Na batida"
+      : `${Math.abs(beats)} ${plural("pt-BR", Math.abs(beats), { one: "tempo", other: "tempos" })} ${beats < 0 ? "antes" : "depois"}`,
+  beatLanePlaying: "Tocando",
+  beatLaneNext: "Próxima",
+  smartCrossfadeNote: (beats) =>
+    (beats < 0
+      ? "Uma música diminui de volume enquanto a outra entra. "
+      : beats > 0
+        ? "Há uma pausa entre as músicas. "
+        : "A próxima música entra na batida que viria a seguir. ") +
+    "Sem batida clara ou com ritmos muito diferentes, cada tempo vale meio segundo. Ao pular, a troca é imediata.",
   asASongEndsOnItsOwn:
     "Quando uma música termina, a próxima entra gradualmente durante este período. Pular ou escolher uma música troca imediatamente. Desativado, as músicas tocam uma após a outra, sem intervalo.",
   dontPlayExplicit: "Não reproduzir conteúdo explícito",

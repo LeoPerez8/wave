@@ -20,6 +20,9 @@ export interface PlayerItem {
   readonly title: string;
   readonly artist: string;
   readonly album: string | null;
+  readonly albumId?: number;
+  readonly discNumber?: number | null;
+  readonly trackNumber?: number | null;
   /**
    * Full-size artwork file for the notification and lock screen; for a YT
    * Music song whose cover isn't cached, its address.
@@ -182,7 +185,15 @@ export interface CrossfadeEndedEvent {
   readonly at: number;
 }
 
+interface BeatRequest {
+  readonly path: string;
+  readonly method: number;
+  readonly tail: boolean;
+  readonly generation: number;
+}
+
 type WavePlayerEvents = {
+  onBeatWindow: (request: BeatRequest) => void;
   onCrossfade: (event: CrossfadeEndedEvent) => void;
   onPlaybackState: (state: NativePlayerState) => void;
   onPosition: (position: PlayerPosition) => void;
@@ -195,11 +206,15 @@ type WavePlayerEvents = {
 };
 
 declare class WavePlayerModule extends NativeModule<WavePlayerEvents> {
+  measureBeatWindow(
+    source: import("@wave/client/db/beatEdges").BeatSource & BeatRequest,
+  ): Promise<string | null>;
   /**
    * The overlap for songs ending on their own, in ms (Core's
    * `crossfadeDuration`; 0 is off). Kept natively, so the service fades while
    * JS is suspended too.
    */
+  setSmartCrossfade(enabled: boolean, beats: number): Promise<void>;
   setCrossfadeDuration(durationMs: number): Promise<void>;
   /**
    * How much streamed audio to keep loaded ahead, in ms (Core's

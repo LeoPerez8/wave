@@ -26,8 +26,9 @@ object CrossfadeLog {
         val late = if (outcome.lateMs > 0) " (${seconds(outcome.lateMs)} late)" else ""
         "Crossfade skipped: ${reason(outcome.why, outcome.seekFrom)}$late${changedBy(outcome.cause)}"
       }
+      is CrossfadeOutcome.Natural -> "Crossfade: ${outcome.rule}"
       is CrossfadeOutcome.Done ->
-        "Crossfade done: ${seconds(outcome.overlapMs)} overlap" +
+        "Crossfade done: ${outcome.rule?.let { "$it, " }.orEmpty()}${seconds(outcome.overlapMs)} overlap" +
           if (outcome.lateMs > LATE_REPORT_MS) " (${seconds(outcome.lateMs)} short, the next song was late)" else ""
       is CrossfadeOutcome.Cut -> {
         val of = outcome.overlapMs?.let { "of ${seconds(it)}" } ?: "before the next song sounded"

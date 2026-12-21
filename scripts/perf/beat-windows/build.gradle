@@ -1,0 +1,28 @@
+// Standalone codec probe. Build with Gradle 8.13, SDK 36 and JDK 17.
+buildscript {
+  repositories { google(); mavenCentral() }
+  dependencies {
+    classpath 'com.android.tools.build:gradle:8.13.2'
+    classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.2.21'
+  }
+}
+apply plugin: 'com.android.application'
+apply plugin: 'org.jetbrains.kotlin.android'
+
+def production = tasks.register('windowSources', Sync) {
+  from '../../../apps/mobile/modules/wave-native/android/src/main/java/expo/modules/wavenative/normalize'
+  include 'BeatMeter.kt', 'FileBeat.kt', 'FilePcm.kt', 'LoudnessMeter.kt'
+  into layout.buildDirectory.dir('windowSources')
+}
+android {
+  namespace 'dev.wave.windows'
+  compileSdk 36
+  compileOptions {
+    sourceCompatibility JavaVersion.VERSION_17
+    targetCompatibility JavaVersion.VERSION_17
+  }
+  defaultConfig { minSdk 31; targetSdk 36 }
+  sourceSets.main.java.srcDir layout.buildDirectory.dir('windowSources')
+  sourceSets.main.assets.srcDir 'fixtures'
+}
+preBuild.dependsOn production
