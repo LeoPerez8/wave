@@ -108,11 +108,38 @@ export interface DiscTrack {
   readonly trackNumber: number | null;
 }
 
+/** Times are already on the player timeline, including any format correction. */
+export interface BeatEdge {
+  readonly trimMs: number | null;
+  readonly beatMs: number | null;
+  readonly periodMs: number | null;
+  readonly confidence: number;
+}
+
+/** Compare faster to slower, optionally folding one period by an octave. */
+export const MAX_TEMPO_DIFFERENCE = 0.15;
+const compatible = (a: number, b: number) => {
+  const ratio = Math.max(a, b) / Math.min(a, b);
+  return (
+    ratio <= 1 + MAX_TEMPO_DIFFERENCE || Math.max(2 / ratio, ratio / 2) <= 1 + MAX_TEMPO_DIFFERENCE
+  );
+};
+const clear = (edge: BeatEdge | null): edge is BeatEdge & { beatMs: number; periodMs: number } =>
+  edge !== null &&
+  edge.confidence >= 0.75 &&
+  edge.periodMs != null &&
+  edge.periodMs >= 250 &&
+  edge.periodMs <= 1000 &&
+  edge.beatMs != null &&
+  Number.isFinite(edge.beatMs) &&
+  edge.beatMs >= 0;
 export const smartTransition = (
   a: DiscTrack | null,
   b: DiscTrack | null,
   durationMs: number,
   beats: number,
+  tail: BeatEdge | null = null,
+  head: BeatEdge | null = null,
 ) => {
   const sameDisc =
     a &&
@@ -122,13 +149,34 @@ export const smartTransition = (
     a.trackNumber !== null &&
     a.trackNumber > 0 &&
     b.trackNumber === a.trackNumber + 1;
-  const offsetMs = sameDisc ? 0 : snapBeatOffset(beats) * FALLBACK_BEAT_MS;
-  const overlap = Math.min(Math.max(0, -offsetMs), Math.floor(durationMs / 2));
-  const pauseMs = Math.max(0, offsetMs);
+  const end = sameDisc ? durationMs : Math.min(durationMs, Math.max(0, tail?.trimMs ?? durationMs));
+  const pulses =
+    clear(tail) && clear(head) && tail.beatMs <= end && head.beatMs >= (head.trimMs ?? 0);
+  const beat = !sameDisc && pulses && compatible(tail.periodMs, head.periodMs);
+  const reason =
+    sameDisc || beat
+      ? null
+      : !tail || !head
+        ? "analysis not ready"
+        : !pulses
+          ? "no clear beat"
+          : "tempos too far apart";
+  const anchor = beat ? tail.beatMs + tail.periodMs : end;
+  const offsetMs = sameDisc ? 0 : snapBeatOffset(beats) * (beat ? tail.periodMs : FALLBACK_BEAT_MS);
+  const overlap = Math.min(Math.max(0, -Math.round(offsetMs)), Math.floor(anchor / 2));
+  const pauseMs = Math.max(0, Math.round(offsetMs));
+  const audibleAtMs = Math.round(anchor) - overlap + pauseMs;
+  // Up to two seconds of known silence can run muted before the first attack.
+  const trim = sameDisc ? 0 : Math.round(head?.trimMs ?? 0);
+  const source = beat ? Math.round(head.beatMs) : trim;
+  const startFromMs = Math.max(0, trim - 2000, source - audibleAtMs);
   return {
-    rule: sameDisc ? ("sameDisc" as const) : ("plain" as const),
-    startAtMs: durationMs - overlap + pauseMs,
-    startFromMs: 0,
+    rule: sameDisc ? ("sameDisc" as const) : beat ? ("beat" as const) : ("plain" as const),
+    reason,
+    startAtMs: audibleAtMs - (source - startFromMs),
+    startFromMs,
+    audibleAtMs,
+    endMs: Math.round(Math.min(anchor, end)),
     fadeInMs: overlap,
     fadeOutMs: overlap,
     pauseMs,
