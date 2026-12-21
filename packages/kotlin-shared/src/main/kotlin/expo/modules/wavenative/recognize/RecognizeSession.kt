@@ -66,7 +66,7 @@ class RecognizeSession(
       Triple(from, to, fresh)
     }
     if (last) audio.stop()
-    if (samples == null) return RecognizeOutcome.NoMatch
+    if (samples == null) return RecognizeOutcome.SilentWindow
     if (signedFrom != from || signedTo != to) {
       val signer = if (signedFrom == from) checkNotNull(generator) else SignatureGenerator()
       signer.append(samples)

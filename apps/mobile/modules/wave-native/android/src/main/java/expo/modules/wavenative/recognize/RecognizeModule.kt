@@ -221,6 +221,7 @@ class RecognizeModule : Module() {
     val (code, data) = start.consent ?: return
     start.consent = null
     try {
+      sendEvent(HEARD, mapOf("session" to start.request, "heardMs" to 0, "audible" to false))
       start.cancelCapture = openPlaybackCapture(context, code, data,
         opened = { audio ->
           if (pending !== start) audio.release() else {

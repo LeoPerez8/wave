@@ -20,7 +20,7 @@ class RecognizeSessionTest {
     val session = session(audio) { error("Silent window was sent") }
     session.start()
     waitForHeard(16_000)
-    assertEquals(RecognizeOutcome.NoMatch, session.ask(last = true, windowMs = WINDOW_MS))
+    assertEquals(RecognizeOutcome.SilentWindow, session.ask(last = true, windowMs = WINDOW_MS))
     assertTrue(audio.released.await(5, TimeUnit.SECONDS))
   }
 

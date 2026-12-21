@@ -66,6 +66,8 @@ export interface RecognizeSession {
   readonly asking: boolean;
   /** How many asks failed and the session went on; the failure that ends it isn't one. */
   readonly failedAsks: number;
+  /** A skipped silent window cannot answer an earlier failed request. */
+  readonly lastFailure: RecognizeFailedAnswer | null;
   /** The last tick's clock reading; null before the first. */
   readonly clockMs: number | null;
   /** Foreground time since the first tick. */
@@ -105,7 +107,7 @@ export type RecognizeFailure = "network" | "refused" | "unreadable" | "capture";
 /** What an ask was answered with, as the native side reads Shazam's answer. */
 export type RecognizeAnswer =
   | { readonly kind: "match"; readonly song: RecognizedSong }
-  | { readonly kind: "noMatch" }
+  | { readonly kind: "noMatch"; readonly silent?: boolean }
   | {
       readonly kind: "failed";
       readonly failure: RecognizeFailure;
@@ -151,6 +153,7 @@ export const startRecognize = (source: RecognizeSource): RecognizeSession => ({
   asked: 0,
   asking: false,
   failedAsks: 0,
+  lastFailure: null,
   clockMs: null,
   listenedMs: 0,
   progressMs: 0,
@@ -268,12 +271,17 @@ export const stepRecognize = (session: RecognizeSession, event: RecognizeEvent):
     case "answer": {
       if (!session.asking) return { session, ask: null };
       const { answer } = event;
-      if (answer.kind === "failed") return failedAsk(session, answer);
-      if (answer.kind === "match" || session.asked === RECOGNIZE_STEPS_MS.length)
-        return end(session, answer);
+      if (answer.kind === "failed") return failedAsk({ ...session, lastFailure: answer }, answer);
+      if (answer.kind === "match") return end(session, answer);
+      if (session.asked === RECOGNIZE_STEPS_MS.length)
+        return end(session, answer.silent ? (session.lastFailure ?? { kind: "noMatch" }) : answer);
       // A capture that stopped can't hear the next step: it ends once its grace is over.
       if (session.captureEndedMs !== null) return endStoppedCapture({ ...session, asking: false });
-      return askIfDue({ ...session, asking: false });
+      return askIfDue({
+        ...session,
+        asking: false,
+        lastFailure: answer.silent ? session.lastFailure : null,
+      });
     }
     case "captureFailed":
       // After the last ask nothing more is needed; with an ask out, its answer still counts.
@@ -300,7 +308,7 @@ export const recognizeHoldsPlayback = (source: RecognizeSource): boolean => sour
  * listen (no connection before it started, the microphone permission denied).
  */
 export type RecognizeCard<L extends RecognizeTrack = RecognizeTrack, S extends YtSong = YtSong> =
-  | { readonly kind: "listening"; readonly source?: RecognizeSource }
+  | { readonly kind: "listening"; readonly source?: RecognizeSource; readonly waiting?: boolean }
   | { readonly kind: "offline" }
   | { readonly kind: "denied" }
   | {
@@ -420,6 +428,15 @@ export const recognizeCardView = (
       };
     }
     case "listening":
+      if (card.waiting)
+        return {
+          title: catalogue.library.searching,
+          lines: [],
+          cover: false,
+          coverUrl: null,
+          listening: false,
+          actions: ["cancel"],
+        };
       return {
         title: catalogue.playbackText.listening,
         lines: [
