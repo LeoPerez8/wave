@@ -110,6 +110,64 @@ export const healthRecording = (song: SongLookup, candidate: SongLookup): boolea
   );
 };
 
+// Catalogues sometimes use a stylized spelling or a unit instead of the parent group.
+// A unit credit needs the album as independent evidence. Never transfer release tags this way.
+const genreCredit = (artist: string) =>
+  artist
+    .replace(/\s+-\s+topic$/iu, "")
+    .trim()
+    .replace(/^ko\u042fn$/iu, "Korn")
+    .replace(/^wannaone$/iu, "Wanna One");
+
+const genreTitle = (value: string) => value.replace(/['\u2019]/gu, "");
+
+export const healthGenreRecording = (song: SongLookup, candidate: SongLookup): boolean => {
+  const artist = genreCredit(song.artist);
+  const credit = genreCredit(candidate.artist);
+  const unit = /^nct$/iu.test(artist) && /^nct (?:u|2018)$/iu.test(credit);
+  if (
+    unit &&
+    (!song.album ||
+      !candidate.album ||
+      artistPhotoName(song.album) !== artistPhotoName(candidate.album))
+  )
+    return false;
+  return healthRecording(
+    { ...song, artist, title: genreTitle(song.title) },
+    { ...candidate, artist: unit ? artist : credit, title: genreTitle(candidate.title) },
+  );
+};
+
+/** A search hit may list only the lead. Ask for details once, without assuming the other artists. */
+export const healthCreditCandidate = (song: SongLookup, tracks: readonly GenreCandidate[]) => {
+  const lead = healthSearch(song);
+  return tracks.find((track) => healthGenreRecording(lead, track));
+};
+
+/** Confirm the full credit from that exact track and album before borrowing even a genre. */
+export const healthCreditConfirmed = (
+  song: SongLookup,
+  track: GenreCandidate,
+  detail: unknown,
+): boolean => {
+  if (
+    !isRecord(detail) ||
+    detail.id !== track.trackId ||
+    !isRecord(detail.album) ||
+    detail.album.id !== track.albumId ||
+    !Array.isArray(detail.contributors)
+  )
+    return false;
+  const artists: string[] = [];
+  for (const person of detail.contributors) {
+    if (!isRecord(person) || typeof person.name !== "string" || !person.name.trim()) return false;
+    artists.push(person.name);
+  }
+  return (
+    artists.length > 1 && healthGenreRecording(song, { ...track, artist: artists.join(" & ") })
+  );
+};
+
 /** The first artist [credit] names, as matching compares it ("Clipse, Pusha T & Malice" is "clipse"). */
 const primaryArtistName = (credit: string): string => artistName(splitCredit(credit)[0] ?? credit);
 
@@ -855,6 +913,29 @@ export const canFixSong = (song: IndexedTags): boolean =>
  */
 const lacksPlace = (song: IndexedTags): boolean =>
   song.albumless !== "song" && (lacks(song.trackNumber) || lacks(song.year));
+
+/** One extra search can still help when the first match was on a different release. */
+export const healthRetry = (
+  song: SongLookup,
+  has: IndexedTags,
+  first: DeezerTags,
+): "album" | "fallback" | null => {
+  if (
+    song.album &&
+    !first.album &&
+    !first.coverUrl &&
+    first.year === null &&
+    first.trackNumber === null &&
+    (lacksCover(has) || lacksPlace(has))
+  )
+    return "album";
+  return lacksGenre(has) && !first.genre ? "fallback" : null;
+};
+
+export const healthAlbumMatch = (song: SongLookup, candidate: SongLookup) =>
+  !!song.album &&
+  !!candidate.album &&
+  artistPhotoName(song.album) === artistPhotoName(candidate.album);
 
 /** What [song] lacks that Fix Song can fill in, problem by problem (Library health counts these). */
 export const songLacks = (
