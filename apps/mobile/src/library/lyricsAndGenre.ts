@@ -12,6 +12,8 @@
  */
 import {
   advisoryTag,
+  healthRetry,
+  type DeezerTags,
   ytMusicFoundLyrics,
   canFixSong,
   fixLookups,
@@ -155,13 +157,20 @@ const searchTags = <A>(
   service: LookupService,
   health: boolean,
   find: (signal: AbortSignal, search?: "health" | "fallback") => Promise<A | null>,
+  partial?: (value: A) => ((signal: AbortSignal) => Promise<A | null>) | null,
 ) =>
   Effect.gen(function* () {
     const first = yield* settle(service, (signal) => find(signal, health ? "health" : undefined));
-    if (!health || !first.ok || first.value !== null) return first;
+    if (!health || !first.ok) return first;
+    const retry =
+      first.value === null
+        ? (signal: AbortSignal) => find(signal, "fallback")
+        : partial?.(first.value);
+    if (!retry) return first;
     yield* Effect.sleep(SONG_MIN_MS);
     if (!lyricsAndGenreLookupsEnabled()) return yield* new LookupsOff();
-    return yield* settle(service, (signal) => find(signal, "fallback"));
+    const second = yield* settle(service, retry);
+    return first.value !== null && (!second.ok || second.value === null) ? first : second;
   });
 
 /** A song with nothing yet (a download being tagged): everything is looked up. */
@@ -198,7 +207,27 @@ export const lookUpLyricsAndGenre = (
         ? searchTags("LRCLIB", health, (signal, mode) => findLyrics(song, signal, mode))
         : Effect.succeed(null),
       ask.deezer
-        ? searchTags("Deezer", health, (signal, mode) => findDeezerTags(song, has, signal, mode))
+        ? searchTags(
+            "Deezer",
+            health,
+            (signal, mode) => findDeezerTags(song, has, signal, mode),
+            (first: DeezerTags) => {
+              const mode = healthRetry(song, has, first);
+              if (!mode) return null;
+              return async (signal) => {
+                const next = await findDeezerTags(song, has, signal, mode);
+                if (!next) return first;
+                if (mode === "fallback")
+                  return next.genre ? { ...first, genre: next.genre, genres: next.genres } : first;
+                return {
+                  ...next,
+                  genre: next.genre ?? first.genre,
+                  genres: next.genres ?? first.genres,
+                  explicit: first.explicit,
+                };
+              };
+            },
+          )
         : Effect.succeed(null),
     ],
     { concurrency: "unbounded" },
