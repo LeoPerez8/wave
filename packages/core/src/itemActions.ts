@@ -468,7 +468,11 @@ export const itemActions = <A extends LibraryArtistRef = LibraryArtistRef>(
       selectable: subject.selectable,
     }).flatMap(({ action }): ItemActionEntry<A>[] =>
       // An owned playlist's download entries are its menu's reserved slot's (`downloadSlot`).
-      action === "downloadPlaylist" || action === "cancelPlaylistDownload" ? [] : [{ action }],
+      action === "downloadPlaylist" ||
+      action === "cancelPlaylistDownload" ||
+      action === "downloaded"
+        ? []
+        : [{ action }],
     );
   const playingMenu =
     subject.playing === true && surface === "menu" && kind === "track" && items.length === 1;
@@ -556,8 +560,10 @@ export const itemActions = <A extends LibraryArtistRef = LibraryArtistRef>(
     entries.push({ action: items.length === 1 ? "fixSong" : "fixSongs" });
   // Collections can also prepare saved streams without touching their tags.
   if (collectionOffersFixSongs(subject)) entries.push({ action: "fixSongs" });
-  // The bar deletes only playlists the account owns (a member leaves from the menu).
-  if (kind === "playlist" && !items.some((item) => item.collaboration === "member"))
+  // Another member leaves where the owner deletes; the bar deletes only playlists the account owns.
+  if (kind === "playlist" && items.length === 1 && only?.collaboration === "member")
+    entries.push({ action: "leavePlaylist" });
+  else if (kind === "playlist" && !items.some((item) => item.collaboration === "member"))
     entries.push({ action: items.length === 1 ? "deletePlaylist" : "deletePlaylists" });
   // One song's menu shares it as a card (the song share sheet), whatever kind of song it is,
   // after Release Date, where the owner types the date the song first came out.

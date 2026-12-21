@@ -20,8 +20,8 @@ export type PlaylistMenuSource =
     }
   | {
       readonly kind: "stream";
-      /** Its download entries, where its songs' download stands (Core's `ytPlaylistDownload`). */
-      readonly download: readonly YtPlaylistDownloadAction[];
+      /** Its download entries, where its songs' download stands (`ytPlaylistMenuDownloads`). */
+      readonly download: readonly (YtPlaylistDownloadAction | "downloaded")[];
     };
 
 /** What a playlist's menu is planned from. */
@@ -42,6 +42,7 @@ export type PlaylistMenuAction =
   | "magicQueue"
   | "addToPlaylist"
   | YtPlaylistDownloadAction
+  | "downloaded"
   | "pauseDownloads"
   | "resumeDownloads"
   | "renamePlaylist"
@@ -59,7 +60,7 @@ export interface PlaylistMenuEntry {
 
 /**
  * A playlist's menu entries, in order: Play Next, Add to Queue, Magic Queue (YT Music on), Add to
- * Playlist; a YT Music playlist's download entries then Pause or Resume Downloads; an owned
+ * Playlist; a YT Music playlist's Pause or Resume Downloads then its download entries; an owned
  * playlist's Rename Playlist, Share, its Collaboration (or Make Collaborative), Fix Songs, then
  * Leave Playlist (a member's) or Delete Playlist; Select. Play and Shuffle are the layout's.
  */
@@ -80,10 +81,10 @@ export const playlistMenu = ({
           { action: source.collaboration === "member" ? "leavePlaylist" : "deletePlaylist" },
         ]
       : [
-          ...source.download.map((action) => ({ action })),
           ...(downloads === null
             ? []
             : [{ action: downloads === "paused" ? "resumeDownloads" : "pauseDownloads" } as const]),
+          ...source.download.map((action) => ({ action })),
         ];
   return [
     { action: "playNext" },

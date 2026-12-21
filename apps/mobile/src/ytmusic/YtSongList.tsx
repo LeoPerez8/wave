@@ -275,7 +275,8 @@ export const useYtListPage = (screen: YtListScreen, id: string) => {
 
 type Song = MixedSong<NativeYtSong, SongRow>;
 
-const totalMinutes = (songs: readonly Song[], strings: Catalogue): string | null => {
+/** How long [songs] play together, as a head says it; null when it's unknown. */
+export const totalMinutes = (songs: readonly Song[], strings: Catalogue): string | null => {
   const ms = songs.reduce(
     (total, song) =>
       total + ((song.source === "library" ? song.track.durationMs : song.song.durationMs) ?? 0),
@@ -558,7 +559,8 @@ interface YtSongListProps {
 export interface YtListHeadView {
   readonly head: YtListHead | undefined;
   readonly loading: boolean;
-  readonly songs: readonly Song[];
+  /** Its songs, the pages read so far; null while none is read (loading, or it couldn't be). */
+  readonly songs: readonly Song[] | null;
   readonly play: (shuffle: boolean) => void;
 }
 
@@ -662,7 +664,12 @@ function YtSongListPage({
     <>
       {(head !== undefined || loading) &&
         (renderHead !== undefined ? (
-          renderHead({ head, loading, songs, play: (shuffle) => play(undefined, shuffle) })
+          renderHead({
+            head,
+            loading,
+            songs: page === null ? null : songs,
+            play: (shuffle) => play(undefined, shuffle),
+          })
         ) : (
           <Head
             head={head}

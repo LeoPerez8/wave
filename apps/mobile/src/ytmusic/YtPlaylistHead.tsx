@@ -1,9 +1,8 @@
 import {
   downloadGroupKey,
-  listDuration,
   playlistMenu,
+  ytPlaylistMenuDownloads,
   RADIUS,
-  type Catalogue,
   type DownloadOrigin,
   type MixedSong,
 } from "@wave/core";
@@ -15,13 +14,14 @@ import { PlaylistHead } from "@/catalog/PlaylistHead";
 import type { SongRow } from "@wave/client";
 import { openAddToPlaylist } from "@/library/PlaylistSheets";
 import { songCount } from "@/library/TrackList";
-import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
+import { useLocalisation } from "@/localisation/localisation";
 import { pressedRect } from "@/motion/pressedRect";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 import { CardHeading, CardHeadingLines } from "@/overlay/CardHeading";
 import { MenuChoices, type MenuChoice } from "@/overlay/MenuChoices";
 import { menuSheet } from "@/overlay/menuSheet";
 import { openOverlay } from "@/overlay/overlay";
+import { showToast } from "@/overlay/toast";
 import { playDiscoverSongs, queueDiscoverSongs } from "@/playback/actions";
 import { startMagicQueue } from "@/playback/MagicQueue";
 import { runMagicQueueStart } from "@/playback/magicQueueStart";
@@ -35,7 +35,7 @@ import {
 import { useInLibraryBetweenFrames } from "./libraryFinder";
 import type { YtListHead } from "./routes";
 import { runYtPlaylistDownloadAction, useYtPlaylistDownload } from "./YtDownloads";
-import { useYtPlaylistDownloadButton } from "./YtSongList";
+import { totalMinutes, useYtPlaylistDownloadButton, type YtListHeadView } from "./YtSongList";
 
 type Song = MixedSong<NativeYtSong, SongRow>;
 
@@ -46,15 +46,7 @@ const ytPlaylistOrigin = (id: string, title: string): DownloadOrigin => ({
   name: title,
 });
 
-const totalMinutes = (songs: readonly Song[], strings: Catalogue): string | null =>
-  listDuration(
-    songs.reduce(
-      (total, song) =>
-        total + ((song.source === "library" ? song.track.durationMs : song.song.durationMs) ?? 0),
-      0,
-    ),
-    strings.library,
-  );
+const NO_SONGS: readonly Song[] = [];
 
 /**
  * A YT Music playlist's head: the Playlist page's head every playlist has (`PlaylistHead`),
@@ -67,16 +59,10 @@ export function YtPlaylistHead({
   id,
   head,
   loading,
-  songs,
+  songs: read,
   play,
-}: {
-  id: string;
-  head: YtListHead | undefined;
-  loading: boolean;
-  /** Its songs read so far, the Library's files for those it has. */
-  songs: readonly Song[];
-  play: (shuffle: boolean) => void;
-}) {
+}: YtListHeadView & { readonly id: string }) {
+  const songs = read ?? NO_SONGS;
   const { strings } = useLocalisation();
   const title = head?.title;
   const origin = useMemo(
@@ -84,11 +70,12 @@ export function YtPlaylistHead({
     [id, title],
   );
   const download = useYtPlaylistDownloadButton(songs, origin);
-  const furniture = loading
-    ? null
-    : [songCount(songs.length, strings), totalMinutes(songs, strings)]
-        .filter((part) => part !== null)
-        .join(" · ");
+  const furniture =
+    read === null
+      ? null
+      : [songCount(songs.length, strings), totalMinutes(songs, strings)]
+          .filter((part) => part !== null)
+          .join(" · ");
   return (
     <PlaylistHead
       model={{
@@ -136,7 +123,7 @@ function YtPlaylistActionsMenu({
 }) {
   const { strings } = useLocalisation();
   const { id, head, songs, origin } = playlist;
-  const { inLibrary } = useInLibraryBetweenFrames(songs);
+  const { inLibrary, loaded } = useInLibraryBetweenFrames(songs);
   const group = downloadGroupKey(origin);
   const download = useYtPlaylistDownload(songs, inLibrary, group);
   const downloads = useDownloadGroupState(group, download.line !== null);
@@ -147,7 +134,7 @@ function YtPlaylistActionsMenu({
   };
   const label = (key: keyof typeof strings.itemActions.labels) => strings.itemActions.labels[key];
   const planned = playlistMenu({
-    source: { kind: "stream", download: download.actions },
+    source: { kind: "stream", download: ytPlaylistMenuDownloads(download, loaded) },
     downloads,
     ytMusic: ytMusicEnabled(),
   });
@@ -212,6 +199,14 @@ function YtPlaylistActionsMenu({
           },
         ];
       }
+      case "downloaded":
+        return [
+          {
+            action: entry.action,
+            label: strings.downloads.downloaded,
+            onPress: closing(() => void showToast(strings.downloads.downloaded)),
+          },
+        ];
       case "pauseDownloads":
       case "resumeDownloads": {
         const resume = entry.action === "resumeDownloads";
@@ -241,7 +236,7 @@ function YtPlaylistActionsMenu({
         close();
         void playDiscoverSongs(songs, undefined, context, { shuffle });
       },
-      shuffleLabel: currentLocalisation().strings.itemActions.playLabels.shuffle,
+      shuffleLabel: strings.itemActions.playLabels.shuffle,
     },
   });
   return (

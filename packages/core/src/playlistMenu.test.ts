@@ -10,11 +10,11 @@ const names = (entries: readonly { readonly action: string }[]): string[] =>
 const collaborative = (collaboration: "owner" | "member") =>
   names(playlistMenu({ source: { kind: "owned", collaboration, fixSongs: false }, ytMusic: true }));
 
-/** A YT Music playlist's menu while its download is cancelable with failures, as it stands. */
+/** A YT Music playlist's menu while its songs are on their way. */
 const stream = (downloads: "running" | "paused" | null) =>
   names(
     playlistMenu({
-      source: { kind: "stream", download: ["cancelPlaylistDownload", "retryFailed"] },
+      source: { kind: "stream", download: ["cancelPlaylistDownload"] },
       downloads,
       ytMusic: false,
     }),
@@ -70,17 +70,24 @@ describe("playlistMenu", () => {
     );
   });
 
-  test("its download entries follow where its songs' download stands, then Pause or Resume Downloads", () => {
+  test("while its songs are on their way, Pause or Resume Downloads comes before Cancel, as in a Library playlist's menu", () => {
     assert.deepEqual(stream("running"), [
       "playNext",
       "addToQueue",
       "addToPlaylist",
-      "cancelPlaylistDownload",
-      "retryFailed",
       "pauseDownloads",
+      "cancelPlaylistDownload",
     ]);
-    assert.equal(stream("paused").at(-1), "resumeDownloads");
-    assert.equal(stream(null).at(-1), "retryFailed");
+    assert.ok(stream("paused").includes("resumeDownloads"));
+    assert.deepEqual(stream(null).slice(-2), ["addToPlaylist", "cancelPlaylistDownload"]);
+  });
+
+  test("a YT Music playlist with every song downloaded says Downloaded", () => {
+    const menu = playlistMenu({
+      source: { kind: "stream", download: ["downloaded"] },
+      ytMusic: true,
+    });
+    assert.equal(names(menu).at(-1), "downloaded");
   });
 
   test("a Library playlist's long-press menu is the owned playlist's", () => {
