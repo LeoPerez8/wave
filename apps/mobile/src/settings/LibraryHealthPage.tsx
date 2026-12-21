@@ -317,6 +317,68 @@ function ProblemRow({
   const source = row === null ? null : healthSourceLine(row, h);
   const figure = count === null ? null : formatNumber(language, count);
   const action = row?.action ?? null;
+  return (
+    <ProblemRowFrame
+      label={[h.problems[problem], figure, source].filter(Boolean).join(", ")}
+      disabled={count === null || zero}
+      onOpen={() => openHealthList(problem)}
+      figure={
+        figure === null ? (
+          <View style={{ width: CELL * 6 }}>
+            <SkeletonLine lineHeight={34} width="100%" />
+          </View>
+        ) : (
+          <Text variant="title1" tabular tone={zero ? "accent" : "foreground"}>
+            {figure}
+          </Text>
+        )
+      }
+      name={h.problems[problem]}
+      line={
+        source === null ? (
+          <SkeletonLine lineHeight={18} width="55%" />
+        ) : (
+          // A stopped run says so in the same neutral grey: ember stays for favorite and playing.
+          <Text variant="footnote" tone="secondary">
+            {source}
+          </Text>
+        )
+      }
+      button={
+        action === null
+          ? null
+          : {
+              label: h.actions[action],
+              disabled: row?.disabled === true,
+              onPress: () =>
+                action === "see" ? openHealthList(problem) : fixFromHealth([problem]),
+            }
+      }
+    />
+  );
+}
+
+/**
+ * The frame both sections' problem rows share: the count and the name over its line in one
+ * press that opens the list, and the row's own button beside it.
+ */
+function ProblemRowFrame({
+  label,
+  disabled,
+  onOpen,
+  figure,
+  name,
+  line,
+  button,
+}: {
+  label: string;
+  disabled: boolean;
+  onOpen: () => void;
+  figure: ReactNode;
+  name: string;
+  line: ReactNode;
+  button: { label: string; disabled: boolean; onPress: () => void } | null;
+}) {
   const frame = useRowFrame();
   return (
     <View>
@@ -328,42 +390,25 @@ function ProblemRow({
           }
           style={{ gap: CELL * 2, paddingVertical: CELL }}
           accessibilityRole="button"
-          accessibilityLabel={[h.problems[problem], figure, source].filter(Boolean).join(", ")}
-          disabled={count === null || zero}
-          onPress={() => openHealthList(problem)}
+          accessibilityLabel={label}
+          disabled={disabled}
+          onPress={onOpen}
           haptic="selection"
         >
-          <View style={{ minWidth: COUNT_WIDTH, alignItems: "flex-end" }}>
-            {figure === null ? (
-              <View style={{ width: CELL * 6 }}>
-                <SkeletonLine lineHeight={34} width="100%" />
-              </View>
-            ) : (
-              <Text variant="title1" tabular tone={zero ? "accent" : "foreground"}>
-                {figure}
-              </Text>
-            )}
-          </View>
+          <View style={{ minWidth: COUNT_WIDTH, alignItems: "flex-end" }}>{figure}</View>
           <View className="flex-1">
             <Text variant="body" weight={500}>
-              {h.problems[problem]}
+              {name}
             </Text>
-            {source === null ? (
-              <SkeletonLine lineHeight={18} width="55%" />
-            ) : (
-              // A stopped run says so in the same neutral grey: ember stays for favorite and playing.
-              <Text variant="footnote" tone="secondary">
-                {source}
-              </Text>
-            )}
+            {line}
           </View>
         </Press>
-        {action !== null && (
+        {button !== null && (
           <TextButton
             style={frame.button}
-            label={h.actions[action]}
-            disabled={row?.disabled === true}
-            onPress={() => (action === "see" ? openHealthList(problem) : fixFromHealth([problem]))}
+            label={button.label}
+            disabled={button.disabled}
+            onPress={button.onPress}
           />
         )}
       </View>
@@ -456,49 +501,35 @@ function PlaylistProblemRow({
   const open = () => openHealthList(PLAYLIST_LIST[problem]);
   const action = row.action;
   const act = action === null ? null : PLAYLIST_ACTION[action];
-  const frame = useRowFrame();
   return (
-    <View>
-      <Hairline />
-      <View className={frame.row} style={{ minHeight: ROW_HEIGHT, gap: CELL }}>
-        <Press
-          className={
-            frame.row === undefined ? "flex-row items-center" : "flex-1 flex-row items-center"
-          }
-          style={{ gap: CELL * 2, paddingVertical: CELL }}
-          accessibilityRole="button"
-          accessibilityLabel={[p.problems[problem], figure, source].join(", ")}
-          disabled={zero}
-          onPress={open}
-          haptic="selection"
+    <ProblemRowFrame
+      label={[p.problems[problem], figure, source].join(", ")}
+      disabled={zero}
+      onOpen={open}
+      figure={
+        <Text
+          variant="title1"
+          tabular
+          tone={zero ? "accent" : row.neutral ? "secondary" : "foreground"}
         >
-          <View style={{ minWidth: COUNT_WIDTH, alignItems: "flex-end" }}>
-            <Text
-              variant="title1"
-              tabular
-              tone={zero ? "accent" : row.neutral ? "secondary" : "foreground"}
-            >
-              {figure}
-            </Text>
-          </View>
-          <View className="flex-1">
-            <Text variant="body" weight={500}>
-              {p.problems[problem]}
-            </Text>
-            <Text variant="footnote" tone="secondary">
-              {source}
-            </Text>
-          </View>
-        </Press>
-        {action !== null && (
-          <TextButton
-            style={frame.button}
-            label={p.actions[action]}
-            disabled={row.disabled}
-            onPress={() => (act === null ? open() : act(state))}
-          />
-        )}
-      </View>
-    </View>
+          {figure}
+        </Text>
+      }
+      name={p.problems[problem]}
+      line={
+        <Text variant="footnote" tone="secondary">
+          {source}
+        </Text>
+      }
+      button={
+        action === null
+          ? null
+          : {
+              label: p.actions[action],
+              disabled: row.disabled,
+              onPress: () => (act === null ? open() : act(state)),
+            }
+      }
+    />
   );
 }

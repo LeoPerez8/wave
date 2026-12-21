@@ -74,7 +74,7 @@ export interface HealthFile extends HealthSong {
 }
 
 /** A duplicate copy's plays, star and playlists, as the index holds them. */
-export interface CopyDetail {
+interface CopyDetail {
   readonly id: number;
   readonly plays: number;
   readonly favorite: boolean;
@@ -85,7 +85,7 @@ export interface CopyDetail {
  * What the lists show, read with the count: the songs of No Genre, No Lyrics, No Year or
  * Track and Left as Is (the app's song rows), No Cover's albums, and the duplicates' copies.
  */
-export interface HealthRows {
+interface HealthRows {
   readonly songs: ReadonlyMap<number, SongRow>;
   readonly albums: ReadonlyMap<number, AlbumRow>;
   readonly copies: ReadonlyMap<number, CopyDetail>;
@@ -677,6 +677,24 @@ const indexWritten = (): void => {
   if (counting !== null) countAgain = true;
 };
 
+/**
+ * The trashed files ([what]: duplicates or music videos) leave the count, then the Library as a
+ * scan would take them out, since they're in Android's trash.
+ */
+const leaveTrashed = async (ids: readonly number[], what: string): Promise<void> => {
+  const gone = new Set(ids);
+  const state = countState.get();
+  if (state.status === "ready") {
+    const files = state.files.filter((file) => !gone.has(file.id));
+    countState.set({ ...state, files, health: countOf(files, state.rows) });
+  }
+  await appRuntime
+    .runPromise(leaveLibrary(ids))
+    .then(indexWritten, (error: unknown) =>
+      appLog("warn", TAG, `Couldn't take trashed ${what} out of the Library: ${String(error)}`),
+    );
+};
+
 const resolve = async (choices: readonly DuplicateChoice<HealthCopy>[]): Promise<void> => {
   const { language } = currentLocalisation();
   let merged: DuplicateGroupsMerged;
@@ -701,24 +719,7 @@ const resolve = async (choices: readonly DuplicateChoice<HealthCopy>[]): Promise
         void countWhenFree("duplicates");
       },
     );
-  if (outcome.leave.length > 0) {
-    const gone = new Set(outcome.leave);
-    const state = countState.get();
-    if (state.status === "ready") {
-      const files = state.files.filter((file) => !gone.has(file.id));
-      countState.set({ ...state, files, health: countOf(files, state.rows) });
-    }
-    // The files are in Android's trash: their songs leave the Library (a scan would, too).
-    await appRuntime
-      .runPromise(leaveLibrary(outcome.leave))
-      .then(indexWritten, (error: unknown) =>
-        appLog(
-          "warn",
-          TAG,
-          `Couldn't take trashed duplicates out of the Library: ${String(error)}`,
-        ),
-      );
-  }
+  if (outcome.leave.length > 0) await leaveTrashed(outcome.leave, "duplicates");
   if (kept.length < choices.length) void countWhenFree("duplicates");
   void showToast(outcome.toast);
 };
@@ -798,25 +799,6 @@ const discardOriginals = async (originals: readonly LandedOriginal[]): Promise<v
   if (gone.length > 0) await appRuntime.runPromise(leaveLibrary(gone)).then(indexWritten);
 };
 
-/** The trashed videos leave the count and the Library, as resolved duplicates do. */
-const leaveTrashed = async (ids: readonly number[]): Promise<void> => {
-  const gone = new Set(ids);
-  const state = countState.get();
-  if (state.status === "ready") {
-    const files = state.files.filter((file) => !gone.has(file.id));
-    countState.set({ ...state, files, health: countOf(files, state.rows) });
-  }
-  await appRuntime
-    .runPromise(leaveLibrary(ids))
-    .then(indexWritten, (error: unknown) =>
-      appLog(
-        "warn",
-        TAG,
-        `Couldn't take trashed music videos out of the Library: ${String(error)}`,
-      ),
-    );
-};
-
 /**
  * Swap for the Original on [ids] (docs/spec.md, Library Health › Music Videos): each original
  * downloads straight from YouTube Music's audio track, the video's plays, star and playlist entries move
@@ -860,7 +842,7 @@ export const swapForOriginal = async (ids: readonly number[]): Promise<void> => 
       discardOriginals(originals).catch((error: unknown) =>
         appLog("warn", TAG, `Couldn't delete downloaded originals: ${String(error)}`),
       ),
-    leave: leaveTrashed,
+    leave: (ids) => leaveTrashed(ids, "music videos"),
     language: () => currentLocalisation().language,
   });
   void countWhenFree("videos");
