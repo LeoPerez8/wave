@@ -27,6 +27,7 @@ import type { useDragSelect } from "@/selection/useDragSelect";
 import { useStagedCount } from "@/lib/stagedCount";
 import { listMounts } from "@wave/core";
 
+import { RowChecksContext } from "./rowChecks";
 import { useSongRows, type SongRowsOptions } from "./useSongRows";
 import { useStagedRows } from "./stagedRows";
 import type { SongListEntry } from "./songListSources";
@@ -225,7 +226,7 @@ export function SongList<T>({
     onRowAction: onListedAction,
     decorateRow,
   });
-  const { render, still, model, menu } = rows;
+  const { render, still, model, menu, checks } = rows;
   const inset = spine?.show ? spine.rowInset : 0;
   const placed = useCallback(
     (props: LegendListRenderItemProps<T>) => {
@@ -307,7 +308,7 @@ export function SongList<T>({
     />
   );
   return (
-    <>
+    <RowChecksContext value={checks}>
       {dragSelect === undefined ? (
         listView
       ) : (
@@ -336,7 +337,7 @@ export function SongList<T>({
           {still(lifted.key, lifted.accessory)}
         </Animated.View>
       )}
-    </>
+    </RowChecksContext>
   );
 }
 

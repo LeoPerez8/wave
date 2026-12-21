@@ -57,13 +57,14 @@ export type Action =
    */
   | { readonly kind: "hold"; readonly target: Target; readonly durationMs: number }
   /**
-   * A finger put down on [target], moved straight down to [edgeDp] dp above the screen's bottom
-   * edge, held there [holdMs] and lifted (`input motionevent`): a drag-select that runs the
-   * list's edge auto-scroll (#2415).
+   * A finger put down on [target] ([belowDp] dp under its centre), moved straight down to
+   * [edgeDp] dp above the screen's bottom edge, held there [holdMs] and lifted
+   * (`input motionevent`): a drag-select that runs the list's edge auto-scroll (#2415).
    */
   | {
       readonly kind: "edgeDrag";
       readonly target: Target;
+      readonly belowDp?: number;
       readonly edgeDp: number;
       readonly holdMs: number;
     };
@@ -760,7 +761,7 @@ export const SCENARIOS: readonly Scenario[] = [
     readOnly: true,
     byName: true,
     summary:
-      "Library › Songs selecting: a finger dragged from the fixture's song to the bottom edge and held 3 s, so the list auto-scrolls under it (#2415). Without drag-select it scrolls the list.",
+      "Library › Songs selecting: a finger dragged from the row under the fixture's song to the bottom edge and held 3 s, so the list auto-scrolls under it and checks the rows (#2415). Without drag-select it scrolls the list.",
     setup: [{ kind: "tap", target: tab("Library") }],
     steps: ({ song }) => [
       {
@@ -769,6 +770,10 @@ export const SCENARIOS: readonly Scenario[] = [
         action: {
           kind: "edgeDrag",
           target: { descPrefix: song ?? "" },
+          // From the row under the selected song: a drag from an unchecked row checks every row
+          // it passes (#2488). Started on the checked song, it unchecked rows already unchecked,
+          // so no row changed and selection mode ended on the lift.
+          belowDp: 56,
           edgeDp: 40,
           holdMs: 3_000,
         },

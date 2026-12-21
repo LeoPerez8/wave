@@ -441,10 +441,12 @@ export const runPerf = async (
         return `input swipe ${at(action.from)} ${at(action.to)} ${action.durationMs}`;
       }
       case "edgeDrag": {
-        const from = await resolve(action.target);
+        const target = await resolve(action.target);
         screen ??= parseWmSize(await shell("wm size"));
         if (screen === null) throw new ScenarioError("Couldn't read the screen's size (wm size).");
-        return edgeDragCommand(from, screen.height, await density(), action.edgeDp, action.holdMs);
+        const scale = await density();
+        const from = { x: target.x, y: Math.round(target.y + (action.belowDp ?? 0) * scale) };
+        return edgeDragCommand(from, screen.height, scale, action.edgeDp, action.holdMs);
       }
       case "taps": {
         const commands: string[] = [];

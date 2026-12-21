@@ -26,6 +26,7 @@ import { ytMusicEnabled, useYtMusicEnabled } from "@/settings/ytMusic";
 import { useSongListDownloads } from "@/ytmusic/YtDownloads";
 import { online, subscribeConnectivity } from "@/native/waveNative";
 
+import { createRowChecks } from "./rowChecks";
 import { SongRow } from "./SongRow";
 import { createSongListModel, type SongRowPresentation } from "./songListModel";
 import type { SongListEntry } from "./songListSources";
@@ -123,6 +124,7 @@ export function useSongRows<T>({
   const [model] = useState(createSongListModel);
   const [elements] = useState(() => new Map<string, Kept>());
   const [interned] = useState(() => new Map<string, readonly AccessibilityActionInfo[]>());
+  const [checks] = useState(createRowChecks);
   const items = useMemo(
     () => new Map(data.map((item, index) => [keyExtractor(item, index), item])),
     [data, keyExtractor],
@@ -325,10 +327,29 @@ export function useSongRows<T>({
     ],
   );
 
-  /** Changes whenever a row may render differently: the list's extraData. */
+  // Each row reads its check from [checks] (#2488): a new selection renders only the rows whose
+  // check flipped, not every row of the list.
+  const selecting = selection?.selecting === true;
+  const checkable = selection?.checkable;
+  const isChecked = selection?.isChecked;
+  useLayoutEffect(() => {
+    checks.publish(
+      !selecting || isChecked === undefined
+        ? () => undefined
+        : (rowKey) => {
+            const item = items.get(rowKey);
+            if (item === undefined) return undefined;
+            return checkable?.(item) !== false && isChecked(item);
+          },
+    );
+  }, [checks, items, selecting, checkable, isChecked]);
+  /**
+   * Changes whenever a row may render differently, but for its check (above): the list's
+   * extraData.
+   */
   const state = useMemo(
-    () => ({ snapshot, selection, settings, here, disliked }),
-    [snapshot, selection, settings, here, disliked],
+    () => ({ snapshot, selecting, checkable, settings, here, disliked }),
+    [snapshot, selecting, checkable, settings, here, disliked],
   );
   /**
    * The row of the item keyed [key] as it shows, without its actions or
@@ -345,5 +366,5 @@ export function useSongRows<T>({
     },
     [items, data, shownOf, songHeight],
   );
-  return { render, still, model, state, menu };
+  return { render, still, model, state, menu, checks };
 }

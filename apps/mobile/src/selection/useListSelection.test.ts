@@ -34,6 +34,7 @@ const {
   selectAllInList,
   useIsSelecting,
   useSelectedTarget,
+  useSelectionBarTarget,
   useSelectionSummary,
   touchBegan,
 } = await import("./selection.ts");
@@ -244,6 +245,71 @@ test("a drag-select's lift taps nothing, and unchecking every row by dragging en
     // Lifting with nothing checked leaves selection mode.
     act(() => selection.set({ keys: new Set() }, true));
     assert.equal(selection!.selecting, false);
+  } finally {
+    act(() => renderer?.unmount());
+    act(() => endSelection());
+  }
+});
+
+test("the bar keeps its target while a drag-select's finger is down, and the heading follows the drag (#2488)", () => {
+  let selection: ListSelection<Item>;
+  const items = songs.map((ytSong) => ({ ytSong }));
+  let bar: ActionItems | null = null;
+  let heading: ActionItems | null = null;
+  let barRenders = 0;
+  function Songs() {
+    const current = useListSelection({ items, keyOf, target });
+    useLayoutEffect(() => {
+      selection = current;
+    });
+    return null;
+  }
+  function Bar() {
+    const current = useSelectionBarTarget();
+    useLayoutEffect(() => {
+      bar = current;
+      barRenders += 1;
+    });
+    return null;
+  }
+  function Heading() {
+    const current = useSelectedTarget();
+    useLayoutEffect(() => {
+      heading = current;
+    });
+    return null;
+  }
+  const names = (target: ActionItems | null) =>
+    target?.kind === "track" ? target.items.map((item) => keyOf(item as Item)) : null;
+  let renderer: ReactTestRenderer | undefined;
+  try {
+    act(() => {
+      renderer = create(
+        createElement(
+          Fragment,
+          null,
+          createElement(Songs),
+          createElement(Bar),
+          createElement(Heading),
+        ),
+      );
+    });
+    act(() => selection.start(items[0]!));
+    assert.deepEqual(names(bar), ["first"]);
+    act(() => touchBegan());
+    act(() => dragSelectBegan());
+    const before = barRenders;
+    act(() => selection.set({ keys: new Set(["first", "second"]) }));
+    assert.deepEqual(names(heading), ["first", "second"], "the heading counts each row at once");
+    assert.deepEqual(names(bar), ["first"]);
+    assert.equal(barRenders, before, "the bar renders nothing while the finger is down");
+    // The finger lifts: the bar acts on what the drag checked.
+    act(() => selection.set({ keys: new Set(["first", "second"]) }, true));
+    assert.deepEqual(names(bar), ["first", "second"]);
+    // A tap after the drag updates the bar at once again.
+    act(() => touchBegan());
+    act(() => selection.toggle(items[1]!));
+    assert.deepEqual(names(bar), ["first"]);
   } finally {
     act(() => renderer?.unmount());
     act(() => endSelection());

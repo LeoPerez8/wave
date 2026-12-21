@@ -8,7 +8,7 @@ import {
   toggleSelected,
   type Selection,
 } from "@wave/core";
-import { useMemo, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 
 import { makeExternalStore } from "@wave/client/externalStore";
 import type { ActionItems } from "@/playback/actionTargets";
@@ -48,6 +48,8 @@ interface SelectionState {
   readonly selection: Selection<string>;
   // Stored without its item type; only `owner`'s own hook writes it.
   readonly source: SelectionSource<unknown> | null;
+  /** A drag-select's finger is down: the selection bar waits for it to lift (#2488). */
+  readonly dragging: boolean;
 }
 
 const IDLE: SelectionState = {
@@ -55,6 +57,7 @@ const IDLE: SelectionState = {
   place: "screen",
   selection: NO_SELECTION,
   source: null,
+  dragging: false,
 };
 
 const state = makeExternalStore<SelectionState>(IDLE);
@@ -71,6 +74,7 @@ export const startSelection = <T>(
     place,
     selection: selectionOf([key]),
     source: source as unknown as SelectionSource<unknown>,
+    dragging: false,
   });
 
 /** The checked keys now (empty outside selection mode). */
@@ -98,6 +102,7 @@ let dragFinger: object | null = null;
 /** A drag-select started on the selecting list: its finger's lift taps nothing. */
 export const dragSelectBegan = (): void => {
   dragFinger = state.get().owner;
+  if (dragFinger !== null) state.update((current) => ({ ...current, dragging: true }));
 };
 /** A finger came down on a selecting list: its tap is a tap again. */
 export const touchBegan = (): void => {
@@ -123,7 +128,11 @@ export const setSelectionOf = (
 ): void => {
   const current = state.get();
   if (current.owner !== owner) return;
-  state.set(ending && selectedCount(selection) === 0 ? IDLE : { ...current, selection });
+  state.set(
+    ending && selectedCount(selection) === 0
+      ? IDLE
+      : { ...current, selection, dragging: ending ? false : current.dragging },
+  );
 };
 
 /** Checks every item of the selecting list. */
@@ -145,8 +154,33 @@ export const updateSelectionSource = <T>(owner: object, source: SelectionSource<
     }));
 };
 
-const targetOf = ({ selection, source }: SelectionState): ActionItems | null =>
-  source === null ? null : source.target(selectedInOrder(selection, source.items(), source.keyOf));
+const targets = new WeakMap<SelectionState, ActionItems | null>();
+/**
+ * What the actions act on in [current]: read once for each state, however many parts of the
+ * chrome ask (the heading and the bar each did, on every drag-select step).
+ */
+const targetOf = (current: SelectionState): ActionItems | null => {
+  if (targets.has(current)) return targets.get(current)!;
+  const { selection, source } = current;
+  const target =
+    source === null
+      ? null
+      : source.target(selectedInOrder(selection, source.items(), source.keyOf));
+  targets.set(current, target);
+  return target;
+};
+
+/** The bar's target while a drag-select's finger is down: the one before it went down. */
+let held: { readonly owner: object | null; readonly target: ActionItems | null } = {
+  owner: null,
+  target: null,
+};
+const barTarget = (): ActionItems | null => {
+  const current = state.get();
+  if (current.dragging && held.owner === current.owner) return held.target;
+  held = { owner: current.owner, target: targetOf(current) };
+  return held.target;
+};
 
 const useSelectionState = (): SelectionState => useSyncExternalStore(state.subscribe, state.get);
 
@@ -190,7 +224,13 @@ export const useSelectionSummary = (): {
 };
 
 /** What the actions act on: the checked items in the list's order; null outside selection mode. */
-export const useSelectedTarget = (): ActionItems | null => {
-  const current = useSelectionState();
-  return useMemo(() => targetOf(current), [current]);
-};
+export const useSelectedTarget = (): ActionItems | null => targetOf(useSelectionState());
+
+/**
+ * `useSelectedTarget` for the selection bar: while a drag-select's finger is down it keeps the
+ * target from before the drag, and renders again once the finger lifts (#2488). Its actions
+ * (whether Favorite or Unfavorite shows, what each would act on) were planned again on every row
+ * the finger passed, while nothing could press them.
+ */
+export const useSelectionBarTarget = (): ActionItems | null =>
+  useSyncExternalStore(state.subscribe, barTarget);
