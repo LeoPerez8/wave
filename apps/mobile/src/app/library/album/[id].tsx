@@ -1,4 +1,3 @@
-import { largeCoverRadius } from "@wave/core";
 import { useScreenContent } from "@/lib/screenTiming";
 
 import {
@@ -19,23 +18,13 @@ import {
 } from "@wave/core";
 import { useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo } from "react";
-import { View } from "react-native";
-
-import { Text } from "@/components/Text";
-
 import { artworkUri } from "@wave/client/artworkUri";
-import { Artwork } from "@/catalog/Artwork";
+import { AlbumBackCover } from "@/catalog/AlbumBackCover";
 
-import { CELL, grid } from "@/catalog/grid";
-import { HeadActionButton, LineWithActions, PlayShuffle } from "@/catalog/PlayShuffle";
+import { grid } from "@/catalog/grid";
 import { TrackSkeletons } from "@/catalog/Skeletons";
-import {
-  CompactTitleHead,
-  CompactTitleMark,
-  useCompactTitleTopList,
-} from "@/components/CompactTitle";
+import { CompactTitleHead, useCompactTitleTopList } from "@/components/CompactTitle";
 
-import { Press } from "@/motion/Press";
 import { playPage, playSongs } from "@/playback/actions";
 
 import { followArtistLink } from "@/library/ArtistChoice";
@@ -74,7 +63,6 @@ import { useListSelection } from "@/selection/useListSelection";
 import { albumJoinedItems } from "@/ytmusic/albumOpening";
 import { useYtAlbumSection } from "@/ytmusic/albumSection";
 import { YtLookupFooter } from "@/ytmusic/YtLookupFooter";
-import { DownloadProgressLine } from "@/ytmusic/DownloadGroupControls";
 import { listDownloadAction, useYtAlbumDownloadButton } from "@/ytmusic/YtSongList";
 
 type Entry = YtAlbumEntry<NativeYtSong, SongRow>;
@@ -159,9 +147,6 @@ const mixedSongs = (entries: readonly Entry[]): MixedSong<YtSong, SongRow>[] =>
       : { source: "stream", song: entry.song },
   );
 
-/** The album's cover on its page, centred: a back cover, leaving room for the tracks below. */
-const BACK_COVER = CELL * 29;
-
 function AlbumHead({
   shown,
   mixed,
@@ -208,50 +193,20 @@ function AlbumHead({
   ]
     .filter((part) => part !== null)
     .join(" · ");
-  const downloadAction = listDownloadAction(download.button);
   return (
-    // A back cover: the cover, then the album's title, artist, furniture and Play / Shuffle,
-    // all centred under it.
-    <View style={{ gap: CELL * 2, paddingBottom: CELL }}>
-      <View className="items-center">
-        <Artwork
-          uri={artworkUri(album, "original")}
-          size={BACK_COVER}
-          radius={largeCoverRadius(BACK_COVER)}
-        />
-      </View>
-      <View className="items-center" style={{ gap: CELL / 2 }}>
-        <CompactTitleMark>
-          <Text variant="title1" accessibilityRole="header" className="text-center">
-            {album.title}
-          </Text>
-        </CompactTitleMark>
-        <Press
-          accessibilityRole="link"
-          accessibilityLabel={strings.library.goTo(album.albumArtist)}
-          onPress={() => artistTo !== undefined && followArtistLink(artistTo, artist)}
-          haptic="selection"
-          className="justify-center"
-          hitSlop={{ top: CELL * 2, bottom: CELL * 2 }}
-        >
-          <Text variant="body" weight={500} tone="accent" className="text-center">
-            {album.albumArtist}
-          </Text>
-        </Press>
-        <View className="self-stretch">
-          <LineWithActions
-            centred
-            actions={downloadAction && <HeadActionButton action={downloadAction} />}
-          >
-            <Text variant="catalog" tone="secondary" tabular className="text-center">
-              {furniture}
-            </Text>
-          </LineWithActions>
-        </View>
-        <DownloadProgressLine download={download} />
-      </View>
-      <PlayShuffle centred onPlay={() => play(false)} onShuffle={() => play(true)} />
-    </View>
+    <AlbumBackCover
+      title={album.title}
+      artworkUri={artworkUri(album, "original")}
+      artist={{
+        name: album.albumArtist,
+        accessibilityLabel: strings.library.goTo(album.albumArtist),
+        onPress: artistTo === undefined ? null : () => followArtistLink(artistTo, artist),
+      }}
+      furniture={furniture}
+      download={listDownloadAction(download.button)}
+      progress={download}
+      onPlay={play}
+    />
   );
 }
 
