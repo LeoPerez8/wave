@@ -235,7 +235,15 @@ test("a release in the Library plays from its files; YT Music's songs only stand
 
 test("a played song stays: nothing about plays leaves a song out", () => {
   const releases = [release("lib", "2026-12-14", { library: filed(1, "Played", "Not yet") })];
-  assert.deepEqual(listed(releases), [1, 2]);
+  const played = {
+    id: 1,
+    addedAt: at(12, 1),
+    recordingKey: null,
+    lastCountedAt: at(12, 16),
+    countedBeforeToday: true,
+    starredAt: null,
+  };
+  assert.deepEqual(listed(releases, { listening: [played] }), [1, 2]);
 });
 
 test("releases count from local midnight 30 days ago to today, none still to come", () => {
