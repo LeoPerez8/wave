@@ -44,6 +44,7 @@ const nativeMenus =
     : null;
 
 export interface SongRowActions {
+  readonly songHeight?: number | undefined;
   readonly summaryMenu?:
     | {
         id: number;
@@ -173,12 +174,12 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
         accessible
         accessibilityLabel={props.accessibilityLabel}
         className="flex-row items-center"
-        style={{ height: grid.row }}
+        style={{ height: props.songHeight ?? grid.row }}
       >
         <Artwork uri={undefined} size={CELL * 5} radius={RADIUS.row} />
       </View>
     );
-  const rowHeight = songRowHeight(props.oneLine, fontScale);
+  const rowHeight = props.songHeight ?? songRowHeight(props.oneLine, fontScale);
   const fileIcon = (
     <IconFileOff size={FILE_MARK} color={tertiary} strokeWidth={ICON.button.stroke} />
   );
