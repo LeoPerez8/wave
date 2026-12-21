@@ -2518,6 +2518,8 @@ export {
 export type { BeatJoinPicture, BeatLane, BeatSpan } from "./smartCrossfade.ts";
 export {
   smartTransition,
+  type BeatEdge,
+  MAX_TEMPO_DIFFERENCE,
   type DiscTrack,
   BEAT_OFFSET,
   FALLBACK_BEAT_MS,

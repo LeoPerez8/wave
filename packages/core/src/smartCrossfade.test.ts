@@ -108,3 +108,64 @@ test("plain joins start from zero with matching fades or silence at every offset
   assert.equal(smartTransition(first, next, 10000, 3).startAtMs, 10000);
   assert.equal(smartTransition(first, null, 1000, -3).fadeInMs, 500);
 });
+
+const tail = { trimMs: 9600, beatMs: 9000, periodMs: 400, confidence: 0.89 };
+const head = { trimMs: 2400, beatMs: 2450, periodMs: 410, confidence: 0.82 };
+test("the next attack lands on the outgoing pulse with whole beat ramps or silence", () => {
+  for (const [offset, target, fade, pause] of [
+    [-3, 8200, 1200, 0],
+    [-2, 8600, 800, 0],
+    [-1, 9000, 400, 0],
+    [0, 9400, 0, 0],
+    [1, 9800, 0, 400],
+    [2, 10200, 0, 800],
+    [3, 10600, 0, 1200],
+  ] as const) {
+    const plan = smartTransition(null, null, 10000, offset, tail, head);
+    assert.equal(plan.rule, "beat");
+    assert.deepEqual(
+      [
+        plan.startAtMs,
+        plan.startFromMs,
+        plan.audibleAtMs,
+        plan.endMs,
+        plan.fadeInMs,
+        plan.fadeOutMs,
+        plan.pauseMs,
+      ],
+      [target - 2050, 400, target, 9400, fade, fade, pause],
+    );
+  }
+  assert.equal(smartTransition(first, next, 10000, -3, tail, head).rule, "sameDisc");
+  const short = smartTransition(null, null, 10000, 0, tail, { ...head, trimMs: 100, beatMs: 110 });
+  assert.deepEqual([short.startAtMs, short.startFromMs], [9290, 0]);
+});
+
+test("compatible tempos include half and double time and the 15% boundary", () => {
+  for (const periodMs of [400, 800, 460, 920])
+    assert.equal(smartTransition(null, null, 10000, 0, tail, { ...head, periodMs }).rule, "beat");
+  assert.equal(
+    smartTransition(null, null, 10000, 0, { ...tail, periodMs: 800 }, { ...head, periodMs: 400 })
+      .rule,
+    "beat",
+  );
+  for (const periodMs of [461, 610, 921])
+    assert.equal(
+      smartTransition(null, null, 10000, 0, tail, { ...head, periodMs }).reason,
+      "tempos too far apart",
+    );
+});
+test("plain joins use the available trimmed edges without guessing a missing pulse", () => {
+  for (const [edge, reason] of [
+    [null, "analysis not ready"],
+    [{ ...head, beatMs: null }, "no clear beat"],
+    [{ ...head, confidence: 0.7 }, "no clear beat"],
+    [{ ...head, periodMs: 600 }, "tempos too far apart"],
+  ] as const) {
+    const plan = smartTransition(null, null, 10000, -2, tail, edge);
+    assert.deepEqual(
+      [plan.reason, plan.audibleAtMs, plan.endMs, plan.fadeOutMs, plan.startFromMs],
+      [reason, 8600, 9600, 1000, edge ? 400 : 0],
+    );
+  }
+});
