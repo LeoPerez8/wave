@@ -19,9 +19,10 @@ import {
   appleSearchTracks,
   appleSearchUrl,
   appleStrictGenreNames,
-  healthAppleGenre,
+  healthAppleGenreDecision,
+  healthAppleRecording,
+  healthAppleSearchQueries,
   genreCredit,
-  healthSearch,
   type SongLookup,
   classifyGenre,
   deezerAlbum,
@@ -392,15 +393,16 @@ export const preferredHealthGenre = async (
   if (!enabled() || song.durationMs <= 0) return null;
   return deviceQueues
     .run(APPLE_HOST, async (request) => {
-      const json = await appleJson(
-        fetch,
-        appleSearchUrl(healthSearch({ ...song, artist: genreCredit(song.artist) })),
-        request,
-        enabled,
-      );
-      const tracks = appleSearchTracks(json);
-      if (!tracks) throw new Error("Invalid iTunes response");
-      return healthAppleGenre(song, tracks);
+      for (const query of healthAppleSearchQueries(song)) {
+        if (!enabled()) return null;
+        const json = await appleJson(fetch, appleSearchUrl(query), request, enabled);
+        if (!enabled()) return null;
+        const tracks = appleSearchTracks(json);
+        if (!tracks) throw new Error("Invalid iTunes response");
+        const answer = healthAppleGenreDecision(song, tracks, healthAppleRecording);
+        if (answer.reason !== "identity" && answer.reason !== "noResult") return answer.genre;
+      }
+      return null;
     })
     .catch(() => null);
 };
