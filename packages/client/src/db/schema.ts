@@ -445,6 +445,22 @@ export const recentSearches = sqliteTable("recent_searches", {
 });
 
 /**
+ * Recognized songs: Recognize's matches on this phone, never synced (docs/spec.md, "Recognize").
+ * Each is Core's `writeRecognizeMatch` text, when it arrived, and the Library song it resolved
+ * to, for its cover; no foreign key, since the match outlives the song.
+ */
+export const recognizedSongs = sqliteTable(
+  "recognized_songs",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    recognizedAt: integer("recognized_at").notNull(),
+    match: text("match").notNull(),
+    trackId: integer("track_id"),
+  },
+  (t) => [index("recognized_songs_recognized_at_idx").on(t.recognizedAt)],
+);
+
+/**
  * This install. A single row, id 1: its phone id, random, made by the
  * migration that brought Wave accounts in (or the first launch's), never changed.
  */

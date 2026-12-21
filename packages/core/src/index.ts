@@ -3881,6 +3881,14 @@ export {
   writeRecognizeMatch,
 } from "./recognizeTile.ts";
 export type { RecognizeMatch, RecognizeTileNotice } from "./recognizeTile.ts";
+export {
+  RECOGNIZED_SONGS_KEPT,
+  recognizedSongArtwork,
+  recognizedSongDays,
+  recognizedSongsDropped,
+  type RecognizedSongDay,
+  type RecognizedSongTime,
+} from "./recognizedSongs.ts";
 export type {
   RecognizeAnswer,
   RecognizeCard,
