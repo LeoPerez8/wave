@@ -9,8 +9,9 @@ import {
   type MadeForYouPlaylist,
   type MadeForYouThrowbacks,
 } from "@wave/core";
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
+import { shareReleaseCandidates } from "../playback/releaseCandidates";
 import { snapshotSection, useSnapshotted } from "@/home/homeSnapshot";
 import { useLastDefined } from "@/home/useLocalDay";
 import { dislikesReadNow, useDislikedSongs } from "@/library/dislikes";
@@ -245,13 +246,13 @@ export const useMadeForYou = (): readonly SmartPlaylist[] | undefined => {
   const rows = usePickedRows(picked);
   const chartCopies = useChartCopies(sources.chart);
   useGlobalChartRead(ytMusic, day);
-  return useLastDefined(
+  const playlists =
     added === undefined ||
-      listening === undefined ||
-      throwbacks === undefined ||
-      rows === undefined ||
-      chartCopies === undefined ||
-      !dislikesReadNow()
+    listening === undefined ||
+    throwbacks === undefined ||
+    rows === undefined ||
+    chartCopies === undefined ||
+    !dislikesReadNow()
       ? undefined
       : playlistsNow({
           ...sources,
@@ -261,8 +262,16 @@ export const useMadeForYou = (): readonly SmartPlaylist[] | undefined => {
           throwbacks,
           rows,
           chartCopies,
-        }),
-  );
+        });
+  useEffect(() => {
+    if (playlists === undefined) return;
+    const list = playlists.find((playlist) => playlist.id === "releases-for-you");
+    shareReleaseCandidates(
+      list?.songs.flatMap((entry) => (entry.source === "stream" ? [entry.song] : [])) ?? [],
+      () => releases === keptReleasesForYouNow() && day === localDay(Date.now()),
+    );
+  }, [playlists, releases, day]);
+  return useLastDefined(playlists);
 };
 
 /** The cover [entry] shows: a Library song's file cover (the small one for a card), or YT Music's. */
