@@ -548,6 +548,7 @@ import {
 } from "@wave/client/db/save";
 
 import {
+  selectPartyFiles,
   selectKnownFiles,
   selectLibraryLookupSongs,
   selectLibraryHealthSongs,
@@ -802,6 +803,7 @@ export class LibraryStore extends Context.Service<
     readonly downloadsToForget: (
       jobs: readonly YtDownloadJournalJob[],
     ) => Effect.Effect<readonly string[], LibraryStoreError>;
+    readonly partyFiles: Effect.Effect<ReturnType<typeof selectPartyFiles>, LibraryStoreError>;
     readonly listSongs: Effect.Effect<readonly SongRow[], LibraryStoreError>;
     /** The Library's songs added at [from] or later: what Just arrived reads (`songsAddedSince`). */
     readonly songsAddedSince: (
@@ -2633,6 +2635,7 @@ const make = Effect.gen(function* () {
         },
       );
     },
+    partyFiles: attempt("read the local party catalogue", selectPartyFiles),
     listSongs: Effect.suspend(() => {
       const at = writesNow();
       return Effect.tap(

@@ -42,7 +42,7 @@ const stopChecking = () => {
 export const openPartyServer = async (address: string): Promise<{ code: string; port: number }> => {
   const [tracks, excluded] = await appRuntime.runPromise(
     // oxlint-disable-next-line react/rules-of-hooks -- Effect service lookup outside React.
-    LibraryStore.use((store) => Effect.all([store.listSongs, store.excludedFolders])),
+    LibraryStore.use((store) => Effect.all([store.partyFiles, store.excludedFolders])),
   );
   const tokens = await WaveNative.partyTokens(tracks.length);
   let cursor = 0;
