@@ -42,13 +42,6 @@ import {
 } from "./invites.ts";
 import { type SyncLimitName, type SyncLimits, SYNC_LIMITS } from "./limits.ts";
 import {
-  type SoulseekKeys,
-  importSoulseekKeys,
-  keepSoulseekAccount,
-  parseSoulseekAccount,
-  readSoulseekAccount,
-} from "./soulseek.ts";
-import {
   type Upstream,
   type UpstreamRequest,
   askUpstream,
@@ -126,13 +119,6 @@ export interface SyncServiceOptions {
   readonly limits?: SyncLimits;
   /** How many rows a pull answers at most. */
   readonly pullPageSize?: number;
-  /**
-   * The Soulseek keys by secret name (`SOULSEEK_KEY`, `SOULSEEK_KEY_2`, …),
-   * each base64 of a 32-byte AES-GCM key; the highest version is current
-   * (src/soulseek.ts). Without any, the Soulseek routes answer 500 and the
-   * rest work.
-   */
-  readonly soulseekKeys?: Readonly<Record<string, string>>;
   /** Where the counts of refused requests go (`console.warn` by default). */
   readonly log?: (message: string) => void;
   /** Where an unexpected failure goes (`console.error` by default). */
@@ -967,27 +953,6 @@ export const createSyncService = (options: SyncServiceOptions): SyncService => {
     return json({ accounts: await searchAccounts(db, query, session.accountId) });
   });
 
-  // Imported at the first Soulseek request, and again after a failed import.
-  let soulseekKeys: Promise<SoulseekKeys> | null = null;
-  const soulseekCipherKeys = (): Promise<SoulseekKeys> => {
-    soulseekKeys ??= importSoulseekKeys(options.soulseekKeys).catch((error: unknown) => {
-      soulseekKeys = null;
-      throw error;
-    });
-    return soulseekKeys;
-  };
-
-  const putSoulseek = withSession(async ({ request }, session) => {
-    const account = parseSoulseekAccount(await readJson(request));
-    if (account === null) throw invalid("a Soulseek username and password are needed");
-    await keepSoulseekAccount(db, await soulseekCipherKeys(), session.accountId, account, now());
-    return new Response(null, { status: 204 });
-  });
-
-  const getSoulseek = withSession(async (_context, session) =>
-    json({ account: await readSoulseekAccount(db, await soulseekCipherKeys(), session.accountId) }),
-  );
-
   const upstream: Upstream = options.upstream ?? { fetch: timedFetch, cache: null };
 
   /**
@@ -1275,8 +1240,6 @@ export const createSyncService = (options: SyncServiceOptions): SyncService => {
     "POST /v1/invites/decline": declineOneInvite,
     "POST /v1/collaboration/push": pushPlaylist,
     "GET /v1/collaboration/pull": pullPlaylist,
-    "PUT /v1/soulseek": putSoulseek,
-    "GET /v1/soulseek": getSoulseek,
     "GET /v1/genius/search": genius,
     "GET /v1/genius/song": genius,
     "GET /v1/genius/referents": genius,

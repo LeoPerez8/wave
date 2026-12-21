@@ -273,6 +273,7 @@ export const seedAnsweredTour = ({
   favoritesSort,
   homeFirst,
   smartShown,
+  normalizeOff,
 }: {
   pkg: string;
   fullGlass?: boolean;
@@ -282,6 +283,11 @@ export const seedAnsweredTour = ({
   homeFirst?: readonly string[];
   /** Smart playlists to show in Playlists (`--smart-shown`), by id in that order. */
   smartShown?: readonly string[];
+  /**
+   * Normalize Volume off (#2436): its loudness meter keeps a core busy on the seed's files, and an
+   * A/B arm whose Wave never idles has nothing to compare (docs/agents/emulator-checks.md).
+   */
+  normalizeOff?: boolean;
 }): string => {
   // A weak verdict can otherwise change the effects between scenarios on the same install.
   const effects = fullGlass
@@ -297,5 +303,8 @@ export const seedAnsweredTour = ({
   const home = homeFirst === undefined ? "" : homeFirstSql(homeFirst);
   const shown =
     smartShown === undefined ? "" : settingSql(SMART_PLAYLISTS_SHOWN_SETTING, smartShown);
-  return `sqlite3 /data/data/${pkg}/files/SQLite/${KEY_VALUE_STORE} "${answeredTourSql}${effects}${tabs}${sort}${home}${shown}"`;
+  const normalize = normalizeOff
+    ? " INSERT OR REPLACE INTO storage (key,value) VALUES ('settings.normalizeVolume','off');"
+    : "";
+  return `sqlite3 /data/data/${pkg}/files/SQLite/${KEY_VALUE_STORE} "${answeredTourSql}${effects}${tabs}${sort}${home}${shown}${normalize}"`;
 };

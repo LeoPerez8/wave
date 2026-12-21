@@ -11,7 +11,9 @@ import { creditSplits } from "./credits.ts";
 import { saveBatch } from "./save.ts";
 import * as schema from "./schema.ts";
 import {
+  selectPartyFiles,
   selectKnownFiles,
+  selectLibraryHealthSongs,
   selectLibraryLookupSongs,
   selectOrbitTracks,
   selectRecordingTracks,
@@ -127,6 +129,51 @@ describe("selectSongGenres", () => {
   });
 });
 
+test("a party reads local files with only the fields needed for the catalogue and private lookup", async () => {
+  const db = await openTestDatabase();
+  addMissingSong(db, { title: "Gone" });
+  const id = addTrack(db, { title: "Teardrop", artist: "Massive Attack" });
+  const files = selectPartyFiles(db);
+  assert.deepEqual(
+    files.map((file) => file.id),
+    [id],
+  );
+  assert.equal(files[0]?.artist, "Massive Attack");
+  assert.deepEqual(Object.keys(files[0]!).sort(), [
+    "album",
+    "artist",
+    "durationMs",
+    "explicit",
+    "id",
+    "path",
+    "thumbPath",
+    "title",
+  ]);
+});
+
+describe("selectLibraryHealthSongs", () => {
+  test("reads every Library file, or only the Tracks a run just wrote", async () => {
+    const db = await openTestDatabase();
+    const teardrop = addTrack(db, { title: "Teardrop", artist: "Massive Attack" });
+    const airbag = addTrack(db, { title: "Airbag", artist: "Radiohead", hasLyrics: true });
+    assert.deepEqual(
+      selectLibraryHealthSongs(db).map((song) => song.title),
+      ["Airbag", "Teardrop"],
+    );
+    db.run(sql`UPDATE tracks SET disc_number = 2, track_number = 3 WHERE id = ${airbag}`);
+    const [one] = selectLibraryHealthSongs(db, [airbag]);
+    assert.equal(one?.id, airbag);
+    assert.equal(one?.discNumber, 2);
+    assert.equal(one?.trackNumber, 3);
+    assert.equal(selectLibraryLookupSongs(db).find((s) => s.title === "Airbag")?.discNumber, 2);
+    assert.equal(one?.hasLyrics, true);
+    assert.deepEqual(
+      selectLibraryHealthSongs(db, [teardrop, 999]).map((song) => song.id),
+      [teardrop],
+    );
+  });
+});
+
 describe("selectLibraryLookupSongs", () => {
   test("lists every song with what a lookup sends and the tags it may lack", async () => {
     const db = await openTestDatabase();
@@ -146,6 +193,7 @@ describe("selectLibraryLookupSongs", () => {
     assert.deepEqual(selectLibraryLookupSongs(db), [
       {
         path: "/Music/OK Computer/Airbag.mp3",
+        videoId: null,
         title: "Airbag",
         artist: "Radiohead",
         album: "OK Computer",
@@ -153,6 +201,7 @@ describe("selectLibraryLookupSongs", () => {
         genre: null,
         hasLyrics: false,
         trackNumber: null,
+        discNumber: null,
         year: null,
         explicit: "unknown",
         thumbPath: null,
@@ -160,6 +209,7 @@ describe("selectLibraryLookupSongs", () => {
       },
       {
         path: "/Music/Mezzanine/Teardrop.mp3",
+        videoId: null,
         title: "Teardrop",
         artist: "Massive Attack",
         album: "Mezzanine",
@@ -167,6 +217,7 @@ describe("selectLibraryLookupSongs", () => {
         genre: "Trip-Hop",
         hasLyrics: true,
         trackNumber: 3,
+        discNumber: null,
         year: 1998,
         explicit: "clean",
         thumbPath: "/covers/mezzanine.thumb.jpg",

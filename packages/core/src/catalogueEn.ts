@@ -10,6 +10,7 @@ import { arrangementEn } from "./catalogue/arrangementEn.ts";
 import { discoverEn } from "./catalogue/discoverEn.ts";
 import { madeForYouEn } from "./catalogue/madeForYouEn.ts";
 import { djEn } from "./catalogue/djEn.ts";
+import { partyEn } from "./catalogue/partyEn.ts";
 import { statsEn } from "./catalogue/statsEn.ts";
 import { recapEn } from "./catalogue/recapEn.ts";
 import { listeningHistoryEn } from "./catalogue/listeningHistoryEn.ts";
@@ -27,6 +28,7 @@ import { settingsEn } from "./catalogue/settingsEn.ts";
 import { downloadStatusEn } from "./catalogue/downloadStatusEn.ts";
 import { alertEn } from "./catalogue/alertEn.ts";
 import { fixSongsEn } from "./catalogue/fixSongsEn.ts";
+import { libraryHealthEn } from "./catalogue/libraryHealthEn.ts";
 import { downloadsEn } from "./catalogue/downloadsEn.ts";
 import { itemActionsEn } from "./catalogue/itemActionsEn.ts";
 import { collaborativeMenuEn } from "./catalogue/collaborativeMenuEn.ts";
@@ -202,6 +204,7 @@ export const en = {
   discover: discoverEn,
   dj: djEn,
   madeForYou: madeForYouEn,
+  party: partyEn,
   stats: statsEn,
   recap: recapEn,
   listeningHistory: listeningHistoryEn,
@@ -213,6 +216,7 @@ export const en = {
   downloadStatus: downloadStatusEn,
   alert: alertEn,
   fixSongs: fixSongsEn,
+  libraryHealth: libraryHealthEn,
   downloads: downloadsEn,
   itemActions: itemActionsEn,
   collaborativeMenu: collaborativeMenuEn,

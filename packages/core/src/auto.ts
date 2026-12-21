@@ -28,9 +28,11 @@ import { en, type Catalogue } from "./catalogueEn.ts";
 import {
   isMadeForYouId,
   madeForYouEmpty,
+  madeForYouLoading,
   madeForYouName,
   smartPlayContext,
   type MadeForYouId,
+  type MadeForYouTrack,
 } from "./madeForYou.ts";
 import { playlistPlayback, queueSongTrackId, type QueueSong } from "./playlistEntries.ts";
 import type { QueueContext } from "./queue.ts";
@@ -390,6 +392,7 @@ const listing = (node: AutoNode, c: Catalogue = en): Listing | null => {
 const emptyTitles = (
   node: AutoNode,
   c: Catalogue = en,
+  waiting = false,
 ): readonly [string, string | null] | null => {
   if (node.type === "tab" && node.tab === "playlists") {
     return [c.auto.noPlaylists, c.auto.createPlaylist];
@@ -406,16 +409,19 @@ const emptyTitles = (
       case undefined:
         break;
     }
-    // A smart playlist with no songs today says why, as its page does.
+    // A smart playlist with no songs today says why, as its page does, or that it's still looking.
     if (node.list.kind === "smart" && isMadeForYouId(node.list.id)) {
-      return [madeForYouEmpty(node.list.id, c), null];
+      return [
+        (waiting ? madeForYouLoading(node.list.id, c) : null) ?? madeForYouEmpty(node.list.id, c),
+        null,
+      ];
     }
   }
   return null;
 };
 
-const emptyItem = (parent: AutoNode, c: Catalogue): AutoItem | null => {
-  const titles = emptyTitles(parent, c);
+const emptyItem = (parent: AutoNode, c: Catalogue, waiting = false): AutoItem | null => {
+  const titles = emptyTitles(parent, c, waiting);
   if (titles === null) return null;
   return {
     mediaId: encodeAutoMediaId({ type: "empty", parent }),
@@ -429,16 +435,19 @@ const emptyItem = (parent: AutoNode, c: Catalogue): AutoItem | null => {
 /**
  * What page `page` of `node` shows, given its items (fixed ones, then the
  * fetched rows): those items, or the node's empty item when its first page
- * has no rows (a Shuffle with nothing to shuffle goes with them).
+ * has no rows (a Shuffle with nothing to shuffle goes with them). A smart
+ * playlist [waiting] for its first lookup or chart (status `loading`) says
+ * it's looking instead, as its page does.
  */
 export const autoPageItems = (
   node: AutoNode,
   page: number,
   items: readonly AutoItem[],
   c: Catalogue = en,
+  waiting = false,
 ): readonly AutoItem[] => {
   const fixed = listing(node, c)?.items.length ?? 0;
-  const empty = page === 0 && items.length <= fixed ? emptyItem(node, c) : null;
+  const empty = page === 0 && items.length <= fixed ? emptyItem(node, c, waiting) : null;
   return empty === null ? items : [empty];
 };
 
@@ -530,10 +539,42 @@ export const autoPlaylistItem = (
 /** What a smart playlist (Made for you's) needs to show in Auto, as the app works it out today. */
 export interface AutoSmartPlaylist {
   readonly id: MadeForYouId;
+  /** The songs the car plays (`autoSmartPlaylistOf`): none missing from the phone. */
   readonly songCount: number;
   /** Its mosaic's covers (Core's `playlistMosaic`): none, one or four. */
   readonly thumbPaths?: readonly string[];
 }
+
+/**
+ * The songs of a smart playlist the car plays, in its order: its Library songs
+ * with a file ([hasFile]: the car plays no missing song) and its YT Music
+ * songs, each as a track list's song.
+ */
+export const autoSmartSongs = <S, P extends S, Y>(
+  songs: readonly MadeForYouTrack<S, Y>[],
+  hasFile: (track: S) => track is P,
+): MadeForYouTrack<P, Y>[] =>
+  songs.flatMap((entry): MadeForYouTrack<P, Y>[] =>
+    entry.source === "stream"
+      ? [{ source: "stream", song: entry.song }]
+      : hasFile(entry.track)
+        ? [{ source: "library", track: entry.track }]
+        : [],
+  );
+
+/**
+ * [playlist] as the car's Playlists tab shows it, with its mosaic's
+ * [thumbPaths]: its count is the songs the car plays (`autoSmartSongs`).
+ */
+export const autoSmartPlaylistOf = <S, P extends S, Y>(
+  playlist: { readonly id: MadeForYouId; readonly songs: readonly MadeForYouTrack<S, Y>[] },
+  hasFile: (track: S) => track is P,
+  thumbPaths?: readonly string[],
+): AutoSmartPlaylist => ({
+  id: playlist.id,
+  songCount: autoSmartSongs(playlist.songs, hasFile).length,
+  ...(thumbPaths === undefined ? {} : { thumbPaths }),
+});
 
 /**
  * A smart playlist in the Playlists tab: opens its songs, its count after a ✦

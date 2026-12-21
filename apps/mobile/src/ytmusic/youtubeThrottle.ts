@@ -4,7 +4,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import { makeExternalStore } from "@wave/client/externalStore";
 import { currentLocalisation, subscribeLocalisation } from "@/localisation/localisation";
 import { appLog } from "@/log/appLog";
-import { WaveSoulseek, type NativeDownloadJob } from "@/native/waveSoulseek";
+import { WaveDownloads, type NativeDownloadJob } from "@/native/waveDownloads";
 
 /**
  * When YouTube limits downloads (docs/spec.md, Downloads): Core's `ytThrottle` reads the
@@ -20,8 +20,8 @@ const pausedUntil = makeExternalStore<number | null>(null);
  */
 const restored = (jobs?: readonly NativeDownloadJob[]): Promise<YtThrottle> =>
   (restoring ??= Promise.all([
-    WaveSoulseek.youtubePause().catch(() => null),
-    jobs ?? WaveSoulseek.jobsSnapshot().catch((): readonly NativeDownloadJob[] => []),
+    WaveDownloads.youtubePause().catch(() => null),
+    jobs ?? WaveDownloads.jobsSnapshot().catch((): readonly NativeDownloadJob[] => []),
   ]).then(([pause, journal]) => {
     state ??= ytThrottleRestored(pause, Date.now(), journal);
     pausedUntil.set(state.pausedUntil);
@@ -55,7 +55,7 @@ export const followYoutubeThrottle = (jobs: readonly NativeDownloadJob[]): Promi
           "downloads",
           `YouTube is limiting downloads: ${next.level === 1 ? "a burst" : `burst ${next.level}`} of refusals pauses YouTube's songs until ${new Date(next.pausedUntil).toISOString()}`,
         );
-      await WaveSoulseek.pauseYoutube(next.pausedUntil ?? 0, next.level);
+      await WaveDownloads.pauseYoutube(next.pausedUntil ?? 0, next.level);
     })
     .catch(() => undefined));
 

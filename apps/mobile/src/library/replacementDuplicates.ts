@@ -18,7 +18,7 @@ import { checkDuplicateFiles } from "./startupJobs";
 
 import { appLog } from "@/log/appLog";
 import { WaveNative } from "@/native/waveNative";
-import { WaveSoulseek } from "@/native/waveSoulseek";
+import { WaveDownloads } from "@/native/waveDownloads";
 
 import { finishFileDeletions } from "./fileDeletions";
 import { libraryEdited, onFilesAdded } from "./LibraryScan";
@@ -106,7 +106,7 @@ const tell = (event: DuplicateCheckEvent): void => {
   if (step.store !== null) Storage.setItemSync(KEY, step.store);
   if (step.readJournal)
     void startupTurn("replacement duplicates")
-      .then(() => WaveSoulseek.jobsSnapshot())
+      .then(() => WaveDownloads.jobsSnapshot())
       .then(replacementJournalRead)
       .catch(() => undefined);
   if (step.run !== null) void run(step.run);

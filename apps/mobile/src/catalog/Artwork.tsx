@@ -1,16 +1,19 @@
 import IconMusic from "@tabler/icons-react-native/IconMusic";
-import { RADIUS, sizedCoverUrls, streamedCoverShown } from "@wave/core";
+import { RADIUS, sizedCoverUrls } from "@wave/core";
 import { Image } from "expo-image";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Image as SoftwareImage, PixelRatio, StyleSheet, View } from "react-native";
 
 import { artworkUri } from "@wave/client/artworkUri";
 import { useCapturedImage, useInCapture } from "@/share/imageCapture";
 import { useThemeColor } from "@/theme/useThemeColor";
 
-import { useVideoAlbumCover } from "./videoAlbumCovers";
+import { useSongArtwork, type CoverIdentity } from "./songArtwork";
 
 type Props = {
+  identity?: CoverIdentity | undefined;
+  onReady?: ((uri: string | undefined) => void) | undefined;
+  retry?: number | undefined;
   /** Cached path or artwork URI; absent for files without embedded art. */
   uri?: string | undefined;
   size: number;
@@ -45,19 +48,36 @@ function SharpCover({ addresses, radius }: { addresses: readonly string[]; radiu
 }
 
 /** Album art, treated as a photograph: square, no frame, no rounding unless asked. */
-export function Artwork({ uri: input, size, radius = RADIUS.none, sharp = false }: Props) {
+export function Artwork({
+  uri: input,
+  identity,
+  onReady,
+  retry,
+  size,
+  radius = RADIUS.none,
+  sharp = false,
+}: Props) {
   const [tertiary, fill] = useThemeColor(["tertiary", "fill"]);
   const inCapture = useInCapture();
   const pixels = PixelRatio.getPixelSizeForLayoutSize(size);
   const given = artworkUri(input, inCapture ? "original" : pixels);
-  // A video's thumbnail shows as its album's square cover once found, else without bars.
-  const albumCover = useVideoAlbumCover(given);
-  const uri = given === undefined ? undefined : streamedCoverShown(given, albumCover);
+  const uri = useSongArtwork(given, identity, pixels, retry);
+  const ready = useRef(onReady);
+  useLayoutEffect(() => {
+    ready.current = onReady;
+  }, [onReady]);
+  useLayoutEffect(() => {
+    ready.current?.(undefined);
+    // Reset readiness before loading a new image or retrying it.
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies
+  }, [uri, retry]);
   const captured = useCapturedImage(uri);
   if (uri !== undefined && captured !== undefined) {
     // Drawn into a shared image: a bitmap the snapshot's software canvas can draw.
     return (
       <SoftwareImage
+        key={JSON.stringify([uri, retry])}
+        onLoad={() => onReady?.(uri)}
         source={{ uri }}
         style={{ width: size, height: size, borderRadius: radius, backgroundColor: fill }}
         resizeMode="cover"
@@ -71,6 +91,7 @@ export function Artwork({ uri: input, size, radius = RADIUS.none, sharp = false 
     const cover = (
       <Image
         source={{ uri }}
+        onLoad={() => onReady?.(uri)}
         // A medium URI may serve its original before migration. Never keep that fallback on disk.
         // Kept decoded in memory too: a recycled cell or a tab shown again draws it without
         // decoding it again (#1556). expo-image's default skips Glide's memory cache.

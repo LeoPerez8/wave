@@ -1,36 +1,44 @@
-/** What Search shows, for deciding whether its Top Result is a lone song (`searchLeadSong`). */
-export interface SearchLeadInput<K> {
-  /** Filter pills are on: each section is its full list and there's no Top Result. */
-  readonly filtered: boolean;
-  /** The Top Result's track, by identity; null when the Top Result isn't a song. */
-  readonly top: K | null;
-  /** The tracks the Songs group lists (the Library's, then YT Music's in their places). */
-  readonly songs: readonly K[];
-  /** How many songs the Songs group counts, more than it lists when capped. */
-  readonly songTotal: number;
-}
+import type { SearchFilter } from "./searchFilters.ts";
 
-/** Search's lead song (`searchLeadSong`). */
-export interface SearchLead<K> {
-  /** The Top Result's track shown as the lead row; null when the Top Result isn't one. */
-  readonly song: K | null;
-  /** The Songs group goes: its only song is the lead's track. */
-  readonly foldsSongs: boolean;
-}
-
-/**
- * Search's lead song (#2372): when the only song result is the Top Result's own track, the track
- * shows once, as the Top Result, and the Songs group goes. Otherwise no lead: the Songs group
- * stays, and filtered searches keep their full lists. [held] is the lead this query already
- * showed: it stays while the Top Result is that track, so songs that arrive late (YT Music's)
- * join the Songs group under it rather than reshaping the row under the finger.
- */
+/** A phrase favors a playable timed match. Keep an equally good existing top result. */
 export const searchLeadSong = <K>(
-  shown: SearchLeadInput<K>,
-  held: K | null = null,
-): SearchLead<K> => {
-  const { filtered, top, songs, songTotal } = shown;
-  if (filtered || top === null) return { song: null, foldsSongs: false };
-  const lone = songTotal === 1 && songs.length === 1 && songs[0] === top;
-  return { song: lone || (held !== null && held === top) ? top : null, foldsSongs: lone };
+  top: K | null,
+  phrase: boolean,
+  matches: readonly { readonly id: K; readonly timed: boolean }[],
+): K | null => {
+  if (!phrase || matches.some((match) => match.timed && match.id === top)) return top;
+  return matches.find((match) => match.timed)?.id ?? top;
+};
+
+/** Partition before previews so totals, selection and Show all refer to the same songs. */
+export const searchSongGroups = <T, K>(input: {
+  sections: readonly SearchFilter[];
+  phrase: boolean;
+  current: boolean;
+  matches: readonly K[];
+  lead: T | null;
+  songs: readonly T[];
+  covers: readonly T[];
+  total: number;
+  identity: (row: T) => K | null;
+}) => {
+  const { sections, phrase, current, matches, lead, songs, covers, total, identity } = input;
+  const filtered = sections.length > 0;
+  const preferLyrics = current && (filtered ? sections.includes("lyrics") : phrase);
+  const excluded = new Set<K | null>(preferLyrics ? matches : []);
+  if (lead !== null) excluded.add(identity(lead));
+  const keep = (row: T) => !excluded.has(identity(row));
+  const remaining = songs.filter(keep);
+  const versions = sections.includes("coversAndRemixes") ? covers.filter(keep) : [];
+  const selectable = [
+    ...(lead === null ? [] : [lead]),
+    ...(!filtered || sections.includes("songs") ? remaining : []),
+    ...versions,
+  ];
+  return {
+    remaining,
+    covers: versions,
+    total: total - (songs.length - remaining.length),
+    selectable,
+  };
 };

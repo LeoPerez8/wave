@@ -48,11 +48,9 @@ describe("an unsearched song's download job", () => {
     assert.equal(unsearchedJobSong("dQw4w9WgXcQ", job), null);
   });
 
-  test("it has no video, so its source is a song's without one", () => {
-    // Best quality on: Soulseek by its title and artists; off: YouTube Music's search.
-    assert.equal(downloadSource({ ytMusicOn: true, bestQuality: true }), "soulseek");
-    assert.equal(downloadSource({ ytMusicOn: true, bestQuality: false }), "youtube");
-    assert.equal(downloadSource({ ytMusicOn: false, bestQuality: false }), null);
+  test("an unsearched song needs YT Music to find its audio track", () => {
+    assert.equal(downloadSource({ ytMusicOn: true }), "youtube");
+    assert.equal(downloadSource({ ytMusicOn: false }), null);
   });
 });
 
@@ -114,7 +112,7 @@ describe("what the download's YouTube Music search does", () => {
     const entries = [
       // Found by the download's search: a YT Music entry now.
       { itemId: 1, playlistId: 10, song: yt("touchAtv") },
-      // Downloaded from Soulseek: nothing searched it.
+      // Downloaded before video matching: nothing searched it.
       { itemId: 2, playlistId: 11, song: touch },
     ];
     assert.deepEqual(playlistEntryLinks(entries, [track], []), {

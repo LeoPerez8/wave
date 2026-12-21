@@ -17,7 +17,7 @@ import { libraryLayer } from "../src/main/database.ts";
  * The Downloads page in the built app with the real JVM's journal, offline so nothing leaves the
  * queue: the summary line and the run panel, the groups, a queue of over a thousand songs in a
  * bounded list, a group and a song moved by drag and by Move Up, and the failed section once the
- * songs fail for want of a source (YT Music and Download in best quality are off, so nothing is
+ * songs fail for want of a source (YT Music is off, so nothing is
  * asked of any service).
  */
 const appFolder = join(import.meta.dirname, "..");
@@ -233,9 +233,7 @@ test("the Downloads page groups the queue, reorders it by drag and folds the fai
     await shot(page, "failed-folded");
     await failedHeader.getByRole("button", { name: "Show failed songs" }).click();
     const reason = page.getByTestId("failed-reason");
-    await expect(reason).toContainText(
-      "Turn on YT Music or Download in best quality in Settings · 5",
-    );
+    await expect(reason).toContainText("Turn on YT Music in Settings · 5");
     await expect(rows).toHaveCount(5);
     await shot(page, "failed-shown");
     // Remove on a song takes it alone; Retry on the reason asks again for the rest, which fail again.

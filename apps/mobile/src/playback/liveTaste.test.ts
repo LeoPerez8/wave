@@ -101,6 +101,15 @@ describe("The live taste profile", () => {
     assert.equal(await songScore(live, "7"), 0);
   });
 
+  test("guest requests do not teach the live profile", async () => {
+    const { live } = liveTaste();
+    await runTestPromise(live.profile);
+    await runTestPromise(
+      live.played({ ...playedThrough("7"), context: { kind: "party", id: null } }),
+    );
+    assert.equal(await songScore(live, "7"), 0);
+  });
+
   test("a streamed play is in the history: derived again, it counts once", async () => {
     const streamed = ytTrackId("abc");
     let history = NO_HISTORY;

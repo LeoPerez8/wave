@@ -55,7 +55,18 @@ export type Action =
    * A finger held still on [target] for [durationMs] (`input swipe` to the same point): a
    * long press, past Wave's hold delay (500 ms by default), so the row's menu opens.
    */
-  | { readonly kind: "hold"; readonly target: Target; readonly durationMs: number };
+  | { readonly kind: "hold"; readonly target: Target; readonly durationMs: number }
+  /**
+   * A finger put down on [target], moved straight down to [edgeDp] dp above the screen's bottom
+   * edge, held there [holdMs] and lifted (`input motionevent`): a drag-select that runs the
+   * list's edge auto-scroll (#2415).
+   */
+  | {
+      readonly kind: "edgeDrag";
+      readonly target: Target;
+      readonly edgeDp: number;
+      readonly holdMs: number;
+    };
 
 /** A position in dp; x grows right, y down. */
 export interface Point {
@@ -159,13 +170,23 @@ const PAST_RESCAN_INTERVAL_MS = 65_000;
 
 const tab = (label: string): Target => ({ desc: label });
 
-/** Home's ⋯, whose menu holds Edit Home, Adjust recommendations and Settings (#1696). */
-const OPEN_HOME_MENU: Action = { kind: "tap", target: { desc: "Home options" } };
+/** The Settings gear on Home's title line (#1932; Home's ⋯ menu held it before, #1696). */
 const SETTINGS: Target = { desc: "Settings" };
 /** Settings' last row, which opens Version History (#1709, #1893). */
 const ABOUT_WAVE: Action = { kind: "tap", target: { text: "About Wave" } };
-/** Settings from Home: its menu, then the menu's Settings. */
-const OPEN_SETTINGS: readonly Action[] = [OPEN_HOME_MENU, { kind: "tap", target: SETTINGS }];
+/** Settings from Home: its gear. */
+const OPEN_SETTINGS: readonly Action[] = [{ kind: "tap", target: SETTINGS }];
+/** Settings › Library's row on Settings, and Library Health's on Settings › Library (#2436). */
+const SETTINGS_LIBRARY: Target = { text: "Library" };
+const LIBRARY_HEALTH: Target = { text: "Library Health" };
+/** Library Health from Home: Settings, then Settings › Library, then its Library Health row. */
+const OPEN_LIBRARY_HEALTH: readonly Action[] = [
+  ...OPEN_SETTINGS,
+  { kind: "tap", target: SETTINGS_LIBRARY },
+  { kind: "tap", target: LIBRARY_HEALTH },
+];
+/** A Library Health row, by its name: its label goes on with the count and where the fix comes from. */
+const healthRow = (name: string): Target => ({ descPrefix: `${name}, ` });
 
 /** The language Wave's UI is in on the phone, which the targets' labels follow. */
 export type Locale = "en" | "pt-BR";
@@ -184,6 +205,9 @@ const PT_BR: Readonly<Record<string, string>> = {
   "Home options": "Opções do Início",
   "About Wave": "Sobre o Wave",
   Favorites: "Favoritas",
+  "Library Health": "Saúde da biblioteca",
+  "No Lyrics": "Sem letra",
+  Duplicates: "Duplicadas",
 };
 
 /** [target] with its label in [locale]; a name that isn't UI text (a song, a playlist) stays. */
@@ -192,6 +216,9 @@ export const localTarget = (target: Target, locale: Locale): Target => {
   const local = (label: string): string => PT_BR[label] ?? label;
   if ("desc" in target) return { desc: local(target.desc) };
   if ("text" in target) return { text: local(target.text) };
+  // A row's label that goes on after its name (Library Health's "No Lyrics, 2,000, …").
+  if ("descPrefix" in target && target.descPrefix.endsWith(", "))
+    return { descPrefix: `${local(target.descPrefix.slice(0, -2))}, ` };
   return target;
 };
 
@@ -336,6 +363,34 @@ const SMART_PLAYLISTS: readonly (readonly [string, string])[] = [
 
 const QUEUE_VISIBLE: Expect = { mark: "visible", detail: "queue" };
 
+/** Library › Songs, from the Library tab. */
+const OPEN_SONGS: readonly Action[] = [
+  { kind: "tap", target: tab("Library") },
+  { kind: "tap", target: { text: "Songs" } },
+];
+
+/** [song]'s row held until its menu opens, then the menu's Select: selection mode with it checked. */
+const selectSong = (song: string): readonly Action[] => [
+  { kind: "hold", target: { descPrefix: song }, durationMs: 800 },
+  { kind: "tap", target: { desc: "Expand menu" } },
+  { kind: "tap", target: { text: "Select" } },
+];
+
+/** The menu's or the selection bar's Add to Playlist (#2415). */
+const ADD_TO_PLAYLIST: Target = { desc: "Add to Playlist" };
+
+/**
+ * Add to Playlist's card opened (#2415): timed from the tap to its first frame (#1599's 50 ms),
+ * with the playlists' marks (#2409) as a phase, so they show whether they come a frame later or
+ * hold the card up. A build without the marks has no phase.
+ */
+const addToPlaylistCard = (before: readonly Action[]): Step => ({
+  measure: "card",
+  before,
+  action: { kind: "tap", target: ADD_TO_PLAYLIST },
+  phases: ["addToPlaylist.marks"],
+});
+
 export const SCENARIOS: readonly Scenario[] = [
   {
     name: "startup",
@@ -409,8 +464,8 @@ export const SCENARIOS: readonly Scenario[] = [
   {
     name: "push-settings",
     readOnly: true,
-    summary: "Home's menu › Settings and back, timed from the menu's Settings.",
-    steps: () => pushPop(SETTINGS, [OPEN_HOME_MENU]),
+    summary: "Home's Settings gear › Settings and back.",
+    steps: () => pushPop(SETTINGS),
     iterations: 10,
     warmup: 1,
   },
@@ -570,6 +625,58 @@ export const SCENARIOS: readonly Scenario[] = [
     warmup: 1,
   },
   {
+    name: "push-settings-library",
+    readOnly: true,
+    byName: true,
+    summary:
+      "Settings › Library and back: its Library Health row reads the count in memory (#2436).",
+    setup: OPEN_SETTINGS,
+    steps: () => pushPop(SETTINGS_LIBRARY),
+    iterations: 10,
+    warmup: 1,
+  },
+  {
+    name: "push-library-health",
+    readOnly: true,
+    byName: true,
+    summary:
+      "Settings › Library › Library Health and back, drawn from the count in memory (#2436).",
+    setup: [...OPEN_SETTINGS, { kind: "tap", target: SETTINGS_LIBRARY }],
+    steps: () => pushPop(LIBRARY_HEALTH),
+    iterations: 10,
+    warmup: 1,
+  },
+  {
+    name: "push-health-list",
+    readOnly: true,
+    byName: true,
+    summary: "Library Health › No Lyrics (every song of a seed without --lyrics) and back (#2436).",
+    setup: OPEN_LIBRARY_HEALTH,
+    steps: () => pushPop(healthRow("No Lyrics")),
+    iterations: 10,
+    warmup: 1,
+  },
+  {
+    name: "push-health-duplicates",
+    readOnly: true,
+    byName: true,
+    summary: "Library Health › Duplicates (seed.ts --duplicates) and back (#2436).",
+    setup: OPEN_LIBRARY_HEALTH,
+    steps: () => pushPop(healthRow("Duplicates")),
+    iterations: 10,
+    warmup: 1,
+  },
+  {
+    name: "scroll-health-list",
+    readOnly: true,
+    byName: true,
+    summary: "Flings on Library Health › No Lyrics, a list of the whole seed (#2436).",
+    setup: [...OPEN_LIBRARY_HEALTH, { kind: "tap", target: healthRow("No Lyrics") }],
+    steps: () => flings,
+    iterations: 10,
+    warmup: 1,
+  },
+  {
     name: "select-playlist",
     byName: true,
     summary: "Hold the named playlist, select it and exit selection mode.",
@@ -666,6 +773,82 @@ export const SCENARIOS: readonly Scenario[] = [
     needsLibraryRow: true,
   },
   {
+    name: "add-to-playlist-song",
+    readOnly: true,
+    byName: true,
+    summary:
+      "Library › Songs: the fixture's song held, then Add to Playlist in its menu; the card's open and its marks (#2415).",
+    setup: OPEN_SONGS,
+    steps: ({ song }) => [
+      addToPlaylistCard([{ kind: "hold", target: { descPrefix: song ?? "" }, durationMs: 800 }]),
+    ],
+    teardown: [{ kind: "back" }],
+    iterations: 10,
+    warmup: 1,
+    needsSong: true,
+  },
+  {
+    name: "add-to-playlist-artist",
+    readOnly: true,
+    byName: true,
+    summary:
+      "Library › Artists: the fixture's artist held (seed one with 2,000 songs), then Add to Playlist; the card's open and its marks (#2415).",
+    setup: [
+      { kind: "tap", target: tab("Library") },
+      { kind: "tap", target: { text: "Artists" } },
+    ],
+    steps: ({ artist }) => [
+      addToPlaylistCard([{ kind: "hold", target: { text: artist ?? "" }, durationMs: 800 }]),
+    ],
+    teardown: [{ kind: "back" }],
+    iterations: 10,
+    warmup: 1,
+    needsArtist: true,
+  },
+  {
+    name: "add-to-playlist-all",
+    readOnly: true,
+    byName: true,
+    summary:
+      "Library › Songs: every song selected (Select All), then the selection bar's Add to Playlist; the card's open and its marks (#2415).",
+    setup: ({ song }) => [
+      ...OPEN_SONGS,
+      ...selectSong(song ?? ""),
+      { kind: "tap", target: { desc: "Select All" } },
+    ],
+    steps: () => [addToPlaylistCard([])],
+    teardown: [{ kind: "back" }],
+    iterations: 10,
+    warmup: 1,
+    needsSong: true,
+  },
+  {
+    name: "drag-select",
+    readOnly: true,
+    byName: true,
+    summary:
+      "Library › Songs selecting: a finger dragged from the fixture's song to the bottom edge and held 3 s, so the list auto-scrolls under it (#2415). Without drag-select it scrolls the list.",
+    setup: [{ kind: "tap", target: tab("Library") }],
+    steps: ({ song }) => [
+      {
+        measure: "drag",
+        before: [{ kind: "tap", target: { text: "Songs" } }, ...selectSong(song ?? "")],
+        action: {
+          kind: "edgeDrag",
+          target: { descPrefix: song ?? "" },
+          edgeDp: 40,
+          holdMs: 3_000,
+        },
+        windowMs: 5_000,
+      },
+    ],
+    // Out of selection mode, then off Songs, so the next iteration starts at its top.
+    teardown: [{ kind: "back" }, { kind: "back" }],
+    iterations: 10,
+    warmup: 1,
+    needsSong: true,
+  },
+  {
     name: "push-empty",
     readOnly: true,
     summary:
@@ -681,7 +864,7 @@ export const SCENARIOS: readonly Scenario[] = [
       "#1347's reference taps: every tab, Settings › Disliked songs and About Wave (Version History), DJ, a Magic Queue tile, Library's pages, an album, a Library and a YT Music artist, a playlist, Now Playing with the Queue (tapped and swiped) and Related, and Search.",
     steps: ({ tabs, artist, playlist, album, ytArtist }) => [
       ...[...tabs.slice(1), "Home"].map((label) => tabStep("tab", tab(label))),
-      named("settings", pushPop(SETTINGS, [OPEN_HOME_MENU])[0]!),
+      named("settings", pushPop(SETTINGS)[0]!),
       ...named("disliked", pushPop({ text: "Disliked songs" })),
       // About Wave, which opens Version History (#1709, #1893), is Settings' last row: a fling
       // brings it on screen.
@@ -1056,7 +1239,7 @@ export const SCENARIOS: readonly Scenario[] = [
         { measure: "pop-songs", action: { kind: "tap", target: { desc: "Back" } }, expect: route },
         ...others.map((label) => tabStep("tab", tab(label))),
         tabStep("tab", tab("Home")),
-        ...pushPop(SETTINGS, [OPEN_HOME_MENU]).map((step) => ({
+        ...pushPop(SETTINGS).map((step) => ({
           ...step,
           measure: `${step.measure}-settings`,
         })),

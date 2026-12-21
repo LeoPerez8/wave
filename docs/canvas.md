@@ -91,6 +91,13 @@ tallest `div` for a lower screenshot.
 After changing native declarations in `src/native/` or `src/glass/`, run
 `pnpm --filter @wave/mobile canvas:native-methods` to regenerate the synchronous method list.
 
+### Party guest checks
+
+The Canvas smoke suite also opens the shipped guest page with fixture LAN responses for
+YouTube Music results and an exhausted search allowance. It checks the return to the Library
+in Brazilian Portuguese, light and dark, at font scale 1.3. Set `WAVE_CANVAS_GUEST_SHOTS` to
+an output directory to save all four PNGs during the run.
+
 ### The snapshot
 
 `canvas:snapshot` copies the desktop app's database, which is signed in to the owner's Wave
@@ -226,6 +233,31 @@ Favorites reads it, and open `/library/favorites` under that sort:
 | `favorites-last-played-never`, `favorites-last-played-imported` | No counted play (one Never played group); BlackPlayer's plays, years back        |
 | `favorites-last-played-search`                                  | Find "Muse": the groups kept, a group with no match left out with its head       |
 
+Library Health's states (`library-health`, `-counting`, `-fixing`, `-done`, `-offline`,
+`-lookups-off`, `-stopped`, `-in-order`, `-cover`, `-lyrics`, `-lyrics-menu`, `-left`,
+`-duplicates`, `-duplicates-swapped`, `-resolved`, `-trash-denied`) are in
+`src/canvas/libraryHealthScenarios.ts`. They count the snapshot and set what it can't hold (a
+Fix Songs run, no network, duplicates, a cover-less album, every song in order) on the page's
+own stores. The launch scan ends seconds after the page opens and counts the snapshot again;
+those scenarios keep what they set over that count. Every canvas screen and Library Health
+state says the release dates' one-time notice first, so it never covers the shot.
+`library-health-swapped` and `-swapped-list` show Swapped for You: the snapshot holds no swap, so
+its entries that hold a music video stand in, each as if swapped for its original an hour apart.
+`library-health-videos-row`, `-videos`, `-videos-swapping`, `-videos-swapping-page`,
+`-videos-swapped`, `-videos-denied` and `-videos-offline` show Music Videos: the snapshot holds no
+Library music video, so its first three songs stand in, each with an original found 23 s
+shorter. A swap's download lands as a song the snapshot already holds, and the canvas answers
+Android's trash request.
+The Playlists section's states (`library-health-v2-playlists`, `-v2-offline`,
+`-v2-yt-music-off`, `-v2-in-order`, `-not-found`, `-unavailable`, `-repeated`, `-repeated-kept`,
+`-online-only`) count the snapshot's playlists and mark what they don't hold on the section's
+store: three YT Music entries not found, two whose video left YouTube, and two Library songs
+held twice. A recount after the launch scan is undone; Remove and Keep One land.
+`library-health-v2` sets both at once with the swaps: Music Videos among the Library's rows,
+then Playlists and Swapped for You.
+
+Smart Crossfade uses `settings-playback` (on the beat), `settings-playback-beats-early` (two beats early), `settings-playback-beats-late` (two beats late) and `settings-playback-smart-off` (six seconds).
+
 Main-screen entries are defined in `src/canvas/screenScenarios.ts` and included in that same
 registry. Open them with `?state=<name>`:
 
@@ -308,13 +340,27 @@ Global top's scenarios turn YT Music on; the chart is the canvas's answer to the
 the Library's own and the rest streamed, with place 4 left out as a greyed row would be.
 `smart-global-top-loading`'s read never answers.
 
-| Scenario                     | What it shows                                                                             |
-| ---------------------------- | ----------------------------------------------------------------------------------------- |
-| `made-for-you-global-top`    | Home's Made for you with Global top's card before Just arrived's                          |
-| `smart-global-top`           | Global top's page: places 1 to 50 without 4, the Library's copies among them              |
-| `smart-global-top-loading`   | Global top opened before its first chart read: "Buscando a parada…"                       |
-| `smart-global-top-offline`   | Global top offline: the kept chart, streams greyed, "Sem conexão: tocam só as 7"          |
-| `smart-playlists-card-no-yt` | The Smart playlists card with YT Music off: Global top greyed, "Precisa do YouTube Music" |
+| Scenario                                                                                              | What it shows                                                                             |
+| ----------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `made-for-you-global-top`                                                                             | Home's Made for you with Global top's card before Just arrived's                          |
+| `smart-global-top`                                                                                    | Global top's page: places 1 to 50 without 4, the Library's copies among them              |
+| `smart-global-top-loading`                                                                            | Global top opened before its first chart read: "Buscando a parada…"                       |
+| `smart-global-top-offline`                                                                            | Global top offline: the kept chart, streams greyed, "Sem conexão: tocam só as 7"          |
+| `smart-playlists-card-no-yt`                                                                          | The Smart playlists card with YT Music off: Global top greyed, "Precisa do YouTube Music" |
+| Party Requests entries (#48, a design proposal) are defined in `src/canvas/partyScenarios.ts` and     |
+| included in that same registry. The canvas has no local server and no guests: each fills the          |
+| party's store (`src/party/party.ts`) with requests for Library songs, one shown as a YT Music stream, |
+| and the network the start card reads (`src/party/partyServer.ts`). The guest's page is a static       |
+| preview, `http://localhost:8099/guest.html?state=<join                                                | results                                                                                   | yt  | mine | limit | offline | invalid | closed | quota | search>`, |
+| built by `node scripts/canvas/party.mjs` from the same catalogue.                                     |
+
+| Scenario                                                    | What it shows                                                                    |
+| ----------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `party-menu`, `party-slot`                                  | The playing song's card with Party Requests, and its Now Playing slot            |
+| `party-start`, `party-start-hotspot`, `party-start-no-wifi` | The start card on Wi-Fi, on the phone's hotspot, and off a network (Start off)   |
+| `party-qr`, `party-pill`                                    | The QR code on the cover; the cover back with the pill counting waiting requests |
+| `party-queue`                                               | Swipe right to approve, left to decline. Approved songs show their guest         |
+| `party-end`, `party-ended`                                  | End's confirmation, and the toast that sums up the night                         |
 
 Settings page names follow their route slugs: `library`, `appearance`, `layout`, `swipe-actions`,
 `playback`, `history`, `followed-artists`, `disliked-songs`, `lyrics-and-tags`, `downloads`,
@@ -386,7 +432,7 @@ The canvas is close, not exact. Judge these on a phone:
 - **Folders and Settings.** Wave no longer browses the Library by folder. `music-folders` shows
   the real scan-root settings instead. Native account sign-in, folder picking, file writes and
   downloads cannot run in the browser. The native stand-ins answer that YT Music, Spotify and
-  the Wave account are signed out and that Soulseek is off with no jobs, so Settings pages
+  the Wave account are signed out and the download queue is empty, so Settings pages
   render their existing signed-out, empty or failure states; Version History has its existing
   retry state in a local build.
 - **Performance.** Speed on the canvas means nothing about the phones. Measure on the Xiaomi

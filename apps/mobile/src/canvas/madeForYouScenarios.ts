@@ -329,6 +329,18 @@ const playlistsTitle = () =>
     ),
   );
 
+/** Opens the Smart playlists card where Playlists' title card would be, anchored on the title. */
+const openSmartPlaylistsCardAtTitle = async (): Promise<void> => {
+  const { openSmartPlaylistsCard } = await import("@/madeForYou/SmartPlaylistCards");
+  const title = (await playlistsTitle()).getBoundingClientRect();
+  openSmartPlaylistsCard({
+    left: title.left,
+    top: title.top,
+    right: title.right,
+    bottom: title.bottom,
+  });
+};
+
 /** Shows [ids] in Playlists (`settings.smartPlaylistsShown`), as their switches would. */
 const showInPlaylists = async (ids: readonly string[]): Promise<void> => {
   const { smartPlaylistsShown } = await import("@/madeForYou/smartPlaylistsShown");
@@ -509,6 +521,9 @@ export const MADE_FOR_YOU_SCENARIOS: readonly UntargetedScenario[] = [
     "made-for-you-card-menu",
     "A long press on Just arrived's Home card: its menu, with Show in Playlists.",
     async () => {
+      // An empty Library (the smoke test's) has no Just arrived card to press.
+      const { canvasDatabase } = await import("./canvasDatabase");
+      if (canvasDatabase().row("SELECT 1 FROM tracks LIMIT 1") === undefined) return;
       await dateArrivals(24);
       await showInPlaylists([]);
       await madeForYouFirst();
@@ -540,14 +555,7 @@ export const MADE_FOR_YOU_SCENARIOS: readonly UntargetedScenario[] = [
     async () => {
       await dateArrivals(24);
       await showInPlaylists(["just-arrived"]);
-      const { openSmartPlaylistsCard } = await import("@/madeForYou/SmartPlaylistCards");
-      const title = (await playlistsTitle()).getBoundingClientRect();
-      openSmartPlaylistsCard({
-        left: title.left,
-        top: title.top,
-        right: title.right,
-        bottom: title.bottom,
-      });
+      await openSmartPlaylistsCardAtTitle();
     },
     "/playlists",
   ),
@@ -560,14 +568,7 @@ export const MADE_FOR_YOU_SCENARIOS: readonly UntargetedScenario[] = [
       const { setYtMusicEnabled } = await import("@/settings/ytMusic");
       setYtMusicEnabled(false);
       await pause(600);
-      const { openSmartPlaylistsCard } = await import("@/madeForYou/SmartPlaylistCards");
-      const title = (await playlistsTitle()).getBoundingClientRect();
-      openSmartPlaylistsCard({
-        left: title.left,
-        top: title.top,
-        right: title.right,
-        bottom: title.bottom,
-      });
+      await openSmartPlaylistsCardAtTitle();
     },
     "/playlists",
   ),

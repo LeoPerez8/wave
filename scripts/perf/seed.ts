@@ -3,8 +3,8 @@
 //        [--albums <n>] [--playlists <n>] [--entries <n>] [--videos <n>] [--plays <n>]
 //        [--follows <n>] [--releases <n>] [--queue <n>] [--favorites <n>]
 //        [--unplayed-favorites <n>] [--forgotten-favorites <n>] [--arrived <n>]
-//        [--dislikes <n>] [--playlist-plays <n>] [--stale]
-//        [--keep-music] [--no-launch] [--lyrics]
+//        [--dislikes <n>] [--playlist-plays <n>] [--duplicates <n>] [--stale]
+//        [--keep-music] [--no-launch] [--lyrics] [--normalize-off]
 //        [--local <dir>] [--database <wave.db> [--settings <ExpoSQLiteStorage>]] [--qa-tabs]
 //        [--favorites-sort date-favorited|last-played-oldest|last-played-newest]
 //        [--home-first <section,…>] [--smart-shown <id,…>]
@@ -26,7 +26,7 @@
 // sizes and whole-second modified times are what --local wrote, so the scan finds them unchanged.
 // Paired resets pin Full glass so later launches do not switch to Simple after a weak verdict.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
@@ -73,6 +73,8 @@ const { values } = parseArgs({
     queue: { type: "string" },
     favorites: { type: "string" },
     "unplayed-favorites": { type: "string" },
+    duplicates: { type: "string" },
+    "normalize-off": { type: "boolean", default: false },
     stale: { type: "boolean", default: false },
     lyrics: { type: "boolean", default: false },
     "keep-music": { type: "boolean", default: false },
@@ -136,6 +138,7 @@ const size: ReferenceSize = {
   releasesPerFollow:
     values.releases === undefined ? REFERENCE_SIZE.releasesPerFollow : sized(values.releases, 0),
   queue: values.queue === undefined ? REFERENCE_SIZE.queue : sized(values.queue, 0),
+  ...(values.duplicates === undefined ? {} : { duplicates: sized(values.duplicates, 0) }),
 };
 
 const started = Date.now();
@@ -155,7 +158,11 @@ const quote = (text: string): string => `'${text.replaceAll("'", `'\\''`)}'`;
 
 const catalogue = referenceCatalogue(size);
 const fixture = referenceFixture(catalogue);
-const local = values.local ?? join(tmpdir(), "wave-seed");
+// A device seed stages its files in a folder of its own: two sessions seeding at once each
+// emptied the shared one under the other's push (#2415).
+const ownStaging = values.local === undefined && prebuilt === undefined;
+const local = values.local ?? (ownStaging ? mkdtempSync(join(tmpdir(), "wave-seed-")) : "");
+if (ownStaging) process.on("exit", () => rmSync(local, { recursive: true, force: true }));
 const staged = join(local, SEED_FOLDER);
 
 step(
@@ -263,6 +270,7 @@ if (values.local === undefined) {
       pkg: PACKAGE,
       fullGlass: prebuilt !== undefined,
       qaTabs: values["qa-tabs"],
+      normalizeOff: values["normalize-off"],
       ...(favoritesSort === undefined ? {} : { favoritesSort }),
       ...(values["home-first"] === undefined ? {} : { homeFirst: values["home-first"].split(",") }),
       ...(values["smart-shown"] === undefined

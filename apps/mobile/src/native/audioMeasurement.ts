@@ -15,4 +15,5 @@ export type LibraryMeasurement = {
   readonly path: string;
   readonly sizeBytes: number;
   readonly modifiedAt: number;
-} & Exclude<AudioMeasurement, { readonly kind: "cancelled" }>;
+  readonly edges?: import("@wave/client/db/loudness").MeasuredEdges;
+} & (Exclude<AudioMeasurement, { readonly kind: "cancelled" }> | { readonly kind: "edges" });

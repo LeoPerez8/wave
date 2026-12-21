@@ -21,11 +21,10 @@ import {
   parseTrackId,
   playingStarSubject,
   spokenWithAdder,
-  streamedCoverUrls,
   streamedSongCover,
 } from "@wave/core";
 import { Image } from "expo-image";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode, lazy, Suspense } from "react";
 import { View } from "react-native";
 import Animated, {
   ReduceMotion,
@@ -37,7 +36,7 @@ import Animated, {
 } from "react-native-reanimated";
 
 import { CELL } from "@/catalog/grid";
-import { useVideoAlbumCover } from "@/catalog/videoAlbumCovers";
+import { useSongArtwork } from "@/catalog/songArtwork";
 import { HELD_UP_EASE_MS, useHeldUpTitleStyle } from "@/catalog/WavyUnderline";
 import { Text } from "@/components/Text";
 import { subscribeAll } from "@wave/client/externalStore";
@@ -54,6 +53,7 @@ import { IconButton } from "@/components/IconButton";
 import { useRenderCount } from "@/perf/perf";
 import { useFollowWhileShown } from "./closedFollow";
 import { CoverPress } from "./CoverPress";
+import { useParty } from "@/party/party";
 import { networkSignalState } from "@/playback/networkSignal";
 import { playbackState, type PlaybackState } from "@/playback/Player";
 import { playerTrouble } from "@/playback/playbackStores";
@@ -83,6 +83,11 @@ import {
   revealNowPlayingLink,
   useNowPlayingShown,
 } from "./sheet";
+
+/** The party's QR code loads only once a party starts (#48). */
+const PartyQrCover = lazy(() =>
+  import("@/party/PartyQr").then((module) => ({ default: module.PartyQrCover })),
+);
 
 /**
  * How the artwork loses its colour while the network holds the song up (Ghost
@@ -182,52 +187,59 @@ function NowPlayingArtwork({ uri, signal, streamed, shown }: ArtworkProps) {
     };
   });
   const size = Math.max(0, Math.min(box.width, box.height));
+  // A party's QR code takes the cover's place until Show Cover (#48).
+  const party = useParty();
 
-  const cover = (
-    <Animated.View
-      // With the gestures on, the press around it is what screen readers read.
-      accessible={!gestures}
-      accessibilityRole="image"
-      accessibilityLabel={strings.playbackText.cover}
-      style={[
-        {
-          width: size,
-          height: size,
-          backgroundColor: fill,
-          // A large cover's corner.
-          borderRadius: largeCoverRadius(size),
-          overflow: "hidden",
-        },
-        style,
-      ]}
-    >
-      {streamed !== null && streamed.thumb !== null ? (
-        <Image
-          key={`thumb-${streamed.key}`}
-          source={{ uri: streamed.thumb }}
-          style={{ position: "absolute", width: size, height: size }}
-          contentFit="cover"
-          accessibilityIgnoresInvertColors
-        />
-      ) : uri === null || streamed !== null ? (
-        <View className="absolute inset-0 items-center justify-center">
-          <IconMusic size={size / 4} color={tertiary} strokeWidth={1.25} />
-        </View>
-      ) : null}
-      {uri === null ? null : (
-        <Image
-          // A new song's full-size cover starts over from its own thumbnail.
-          key={streamed?.key}
-          source={{ uri }}
-          style={{ width: size, height: size }}
-          contentFit="cover"
-          transition={catchUp ? 0 : 240}
-          recyclingKey={uri}
-          accessibilityIgnoresInvertColors
-        />
-      )}
-    </Animated.View>
-  );
+  const cover =
+    shown && party?.qrShown === true ? (
+      <Suspense fallback={null}>
+        <PartyQrCover party={party} size={size} />
+      </Suspense>
+    ) : (
+      <Animated.View
+        // With the gestures on, the press around it is what screen readers read.
+        accessible={!gestures}
+        accessibilityRole="image"
+        accessibilityLabel={strings.playbackText.cover}
+        style={[
+          {
+            width: size,
+            height: size,
+            backgroundColor: fill,
+            // A large cover's corner.
+            borderRadius: largeCoverRadius(size),
+            overflow: "hidden",
+          },
+          style,
+        ]}
+      >
+        {streamed !== null && streamed.thumb !== null ? (
+          <Image
+            key={`thumb-${streamed.key}`}
+            source={{ uri: streamed.thumb }}
+            style={{ position: "absolute", width: size, height: size }}
+            contentFit="cover"
+            accessibilityIgnoresInvertColors
+          />
+        ) : uri === null || streamed !== null ? (
+          <View className="absolute inset-0 items-center justify-center">
+            <IconMusic size={size / 4} color={tertiary} strokeWidth={1.25} />
+          </View>
+        ) : null}
+        {uri === null ? null : (
+          <Image
+            // A new song's full-size cover starts over from its own thumbnail.
+            key={streamed?.key}
+            source={{ uri }}
+            style={{ width: size, height: size }}
+            contentFit="cover"
+            transition={catchUp ? 0 : 240}
+            recyclingKey={uri}
+            accessibilityIgnoresInvertColors
+          />
+        )}
+      </Animated.View>
+    );
 
   return (
     <View
@@ -241,7 +253,7 @@ function NowPlayingArtwork({ uri, signal, streamed, shown }: ArtworkProps) {
         setBox(lastBox);
       }}
     >
-      {gestures ? (
+      {gestures && party?.qrShown !== true ? (
         <GestureCover size={size} shown={shown} heldUp={networkSignalHoldsUp(signal)}>
           {cover}
         </GestureCover>
@@ -427,10 +439,21 @@ const useStreamedCover = (itemKey: string, shown: boolean): StreamedCover | null
   );
   const streamed = track !== null;
   const cover = track?.ytSong === undefined ? undefined : streamedSongCover(track.ytSong);
-  const thumb = track === null ? null : (track.thumbPath ?? cover ?? null);
+  const thumb = track === null ? null : (track.thumbPath ?? null);
   // A song known by its video shows its album's square cover once found, as the rows do.
-  const albumCover = useVideoAlbumCover(cover);
-  const album = typeof albumCover === "string" ? (streamedCoverUrls(albumCover)[0] ?? null) : null;
+  const albumCover = useSongArtwork(
+    shown ? cover : undefined,
+    shown && track
+      ? {
+          title: track.title,
+          artist: track.artist,
+          album: track.album,
+          videoId: track.ytSong?.videoId,
+        }
+      : undefined,
+    1200,
+  );
+  const album = albumCover && albumCover !== cover ? albumCover : null;
   return useMemo(
     () => (streamed ? { key: itemKey, thumb, album } : null),
     [streamed, itemKey, thumb, album],
@@ -517,7 +540,15 @@ export function PlayerView({ item, details }: Props) {
   );
   const streamedTo = useStreamedArtistLink(streamedArtists, shown);
   const streamedCover = useStreamedCover(item.id, shown);
-  const relatedChevron = nowPlayingRelatedChevronShown("song", useYtMusicEnabled());
+  const ytMusic = useYtMusicEnabled();
+  const itemCover =
+    !ytMusic && item.artworkUri && /^https?:/i.test(item.artworkUri) ? undefined : item.artworkUri;
+  const missingCover = useSongArtwork(
+    undefined,
+    shown && !itemCover && !streamedCover ? { title, artist, album } : undefined,
+    1200,
+  );
+  const relatedChevron = nowPlayingRelatedChevronShown("song", ytMusic);
   const openLocalArtist =
     parsedTrack?.kind !== "library"
       ? null
@@ -548,7 +579,7 @@ export function PlayerView({ item, details }: Props) {
     <View className="flex-1" style={{ gap: CELL * 4 }}>
       <NowPlayingArtwork
         shown={shown}
-        uri={streamedCover?.album ?? item.artworkUri}
+        uri={streamedCover?.album ?? missingCover ?? itemCover ?? null}
         signal={signal}
         streamed={streamedCover}
       />

@@ -94,6 +94,8 @@ class PlaybackService : MediaLibraryService() {
 
   /** Controllers browsing the library (Auto); JS is kept running while there are any. */
   private val browsers = mutableSetOf<MediaSession.ControllerInfo>()
+  /** Built in [onCreate]: a Service has no context while its fields are built (#2571). */
+  private lateinit var partyHost: expo.modules.wavenative.party.PartyHost
   private var exoPlayer: ExoPlayer? = null
   private val main = Handler(Looper.getMainLooper())
 
@@ -104,12 +106,14 @@ class PlaybackService : MediaLibraryService() {
       override fun nowMs() = System.currentTimeMillis()
 
       override fun pause() {
+        cancelSmartPause()
         cancelReconnect()
         PauseLog.causes.note("the sleep timer", SystemClock.elapsedRealtime())
         exoPlayer?.pause()
       }
 
       override fun setPauseAtEndOfItems(enabled: Boolean) {
+        if (enabled) cancelSmartPause()
         exoPlayer?.pauseAtEndOfMediaItems = enabled
       }
 
@@ -135,7 +139,7 @@ class PlaybackService : MediaLibraryService() {
     override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
       noteLoading()
       if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) {
-        sleepTimer.onPausedAtEndOfItem()
+        if (smartPauseArmed) crossfade.pausedAtEnd() else sleepTimer.onPausedAtEndOfItem()
       }
     }
 
@@ -183,6 +187,7 @@ class PlaybackService : MediaLibraryService() {
   private val runtimeListener = object : Player.Listener {
     override fun onEvents(player: Player, events: Player.Events) {
       if (events.containsAny(*RUNTIME_EVENTS)) runtimeHold.update(playsOrWantsTo(player))
+      partyHost.onPlayback(player, events)
     }
   }
 
@@ -200,6 +205,7 @@ class PlaybackService : MediaLibraryService() {
       val player = exoPlayer ?: return
       val now = SystemClock.elapsedRealtime()
       val by = PauseLog.causes.take(now)
+      if (!playWhenReady && crossfade.inPause) return
       if (!playWhenReady) {
         pausedAtMs = now
         WaveLog.i(PauseLog.LOG_TAG, PauseLog.pausedLine(reason, by, songOf(player)))
@@ -420,7 +426,7 @@ class PlaybackService : MediaLibraryService() {
    * on, which becomes the session's at the handoff ([takeSession]).
    */
   @OptIn(UnstableApi::class)
-  private fun buildPlayer(): ExoPlayer {
+  private fun buildPlayer(timed: Boolean = false): ExoPlayer {
     // Library files play from storage; YT Music songs (`yt:` items) are streamed,
     // their address resolved as the player loads them (YtDataSource), their audio
     // kept in the audio cache, which both players share (YtAudioCache).
@@ -433,15 +439,19 @@ class PlaybackService : MediaLibraryService() {
       loudnessOf = SongGains::loudnessOf,
       onSongStart = { WaveLog.i(NormalizeVolume.LOG_TAG, NormalizeVolume.logLine(it)) },
     )
-    return ExoPlayer.Builder(this, WaveRenderersFactory(this, listOf(gain, MuteStage())))
+    val clock = OutputClock()
+    val factory = WaveRenderersFactory(this, { clock.track = it }, timed, listOf(gain, MuteStage()))
+    return ExoPlayer.Builder(this, factory)
       // Keeps the Buffer setting's streamed audio ahead (StreamBuffer).
       .setLoadControl(StreamLoadControl())
       .setMediaSourceFactory(DefaultMediaSourceFactory(dataSources))
       // Only the session's player holds audio focus ([takeSession]); the other follows it.
       .setAudioAttributes(MUSIC, /* handleAudioFocus = */ false)
       .setWakeMode(C.WAKE_MODE_NONE)
-      .build()
+      .build().also { clocks[it] = clock }
   }
+
+  private val clocks = java.util.WeakHashMap<ExoPlayer, OutputClock>()
 
   /** The session's player's listeners, which move with the role at a crossfade's handoff. */
   private val sessionListeners: List<Player.Listener>
@@ -467,6 +477,7 @@ class PlaybackService : MediaLibraryService() {
     sessionListeners.forEach(player::addListener)
     exoPlayer = player
     // A crossfade's handoff gives the session a player that already plays.
+    partyHost.onPlayback(player)
     runtimeHold.update(playsOrWantsTo(player))
     // A crossfade's handoff changes the song without a transition on this player.
     AutoModes.state.playing(player.currentMediaItem?.mediaId)
@@ -550,6 +561,8 @@ class PlaybackService : MediaLibraryService() {
     incoming.shuffleModeEnabled = old.shuffleModeEnabled
     incoming.pauseAtEndOfMediaItems = old.pauseAtEndOfMediaItems
     takeSession(incoming, from = old)
+    // This handoff bypasses the session listener's onMediaItemTransition.
+    BeatWindows.clear()
     val current = old.currentMediaItemIndex
     old.repeatMode = Player.REPEAT_MODE_OFF
     old.removeMediaItems(current + 1, count)
@@ -570,6 +583,8 @@ class PlaybackService : MediaLibraryService() {
    */
   private fun deckOf(player: () -> ExoPlayer?): CrossfadeDeck =
     object : CrossfadeDeck {
+      override val output get() = clocks[player()]?.sample()
+      override fun adjustSpeed(speed: Float) { player()?.setPlaybackSpeed(speed) }
       override val positionMs get() = player()?.currentPosition ?: 0L
       override val isPlaying get() = player()?.isPlaying == true
       override val ended get() = player()?.playbackState == Player.STATE_ENDED
@@ -590,6 +605,13 @@ class PlaybackService : MediaLibraryService() {
    * then the outgoing song's as it fades out; null otherwise.
    */
   private var secondPlayer: ExoPlayer? = null
+
+  private var smartPauseArmed = false
+
+  private fun cancelSmartPause() {
+    crossfade.cancelPause()
+    scheduleCrossfade()
+  }
 
   private val crossfade = Crossfade(
     object : CrossfadeHost {
@@ -615,8 +637,26 @@ class PlaybackService : MediaLibraryService() {
           val player = exoPlayer ?: return false
           val next = player.nextMediaItemIndex
           // An end-of-song sleep timer pauses there, with nothing of the next song.
-          return player.repeatMode != Player.REPEAT_MODE_ONE && !player.pauseAtEndOfMediaItems &&
+          return player.repeatMode != Player.REPEAT_MODE_ONE && sleepTimer.mode != SleepTimerMode.EndOfTrack &&
             next != C.INDEX_UNSET && next != player.currentMediaItemIndex
+        }
+
+      override val currentDisc: DiscTrack?
+        get() = exoPlayer?.currentMediaItem?.let(PlayerMediaItems::discOf)
+
+      override val nextDisc: DiscTrack?
+        get() {
+          val player = exoPlayer ?: return null
+          val next = player.nextMediaItemIndex
+          return if (next == C.INDEX_UNSET) null else PlayerMediaItems.discOf(player.getMediaItemAt(next))
+        }
+
+      override var pauseAtEnd: Boolean
+        get() = smartPauseArmed
+        set(value) {
+          if (value == smartPauseArmed) return
+          smartPauseArmed = value
+          exoPlayer?.pauseAtEndOfMediaItems = value || sleepTimer.mode == SleepTimerMode.EndOfTrack
         }
 
       override val currentKey: String?
@@ -638,6 +678,10 @@ class PlaybackService : MediaLibraryService() {
         exoPlayer?.preloadConfiguration = ExoPlayer.PreloadConfiguration(Util.msToUs(PRELOAD_MS))
       }
 
+      override fun prepareBeats() {
+        exoPlayer?.let(BeatWindows::prepare)
+      }
+
       override val nowMs: Long
         get() = SystemClock.elapsedRealtime()
 
@@ -648,12 +692,24 @@ class PlaybackService : MediaLibraryService() {
         WaveLog.i(CROSSFADE_LOG_TAG, CrossfadeLog.line(outcome, deckState(exoPlayer), deckState(secondPlayer)))
       }
 
-      override fun openNext(): CrossfadeDeck {
+      override fun transition(duration: Long, beats: Int): TransitionPlan {
+        val player = exoPlayer
+        val index = player?.nextMediaItemIndex ?: C.INDEX_UNSET
+        if (player != null && index != C.INDEX_UNSET && BeatWindows.matches(player.currentMediaItem, player.getMediaItemAt(index))) {
+          return smartTransition(currentDisc, nextDisc, duration, beats, BeatWindows.tail, BeatWindows.head)
+        }
+        return smartTransition(currentDisc, nextDisc, duration, beats)
+      }
+
+      override fun openNext(fromMs: Long): CrossfadeDeck {
         closeSecond()
         val player = exoPlayer
         val next = player?.nextMediaItemIndex ?: C.INDEX_UNSET
-        val incoming = buildPlayer()
-        if (player != null && next != C.INDEX_UNSET) incoming.setMediaItem(player.getMediaItemAt(next), 0L)
+        val incoming = buildPlayer(timed = CrossfadeLink.smartBeats != null)
+        if (player != null && next != C.INDEX_UNSET) {
+          if (fromMs > 0) incoming.setSeekParameters(androidx.media3.exoplayer.SeekParameters.EXACT)
+          incoming.setMediaItem(player.getMediaItemAt(next), fromMs)
+        }
         incoming.volume = 0f
         incoming.playWhenReady = false
         incoming.prepare()
@@ -715,6 +771,14 @@ class PlaybackService : MediaLibraryService() {
    * reported before the next tick.
    */
   private val crossfadeListener = object : Player.Listener {
+    override fun onRepeatModeChanged(repeatMode: Int) {
+      scheduleCrossfade()
+    }
+
+    override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
+      if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) scheduleCrossfade()
+    }
+
     @OptIn(UnstableApi::class)
     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
       // The song after this one is preloaded only once this one nears its overlap; a queue sync
@@ -722,6 +786,7 @@ class PlaybackService : MediaLibraryService() {
       val restarted = reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT
       val cause = CrossfadeLink.causes.move(reason, SystemClock.elapsedRealtime())
       if (crossfade.moved(mediaItem?.mediaId, restarted, cause)) {
+        BeatWindows.clear()
         exoPlayer?.preloadConfiguration = ExoPlayer.PreloadConfiguration.DEFAULT
       }
       scheduleCrossfade()
@@ -768,6 +833,8 @@ class PlaybackService : MediaLibraryService() {
   @OptIn(UnstableApi::class)
   override fun onCreate() {
     super.onCreate()
+    partyHost = expo.modules.wavenative.party.PartyHost(this) { exoPlayer }
+    expo.modules.wavenative.party.PartyHost.current = partyHost
     ActiveWaveAudio.count = { listOf(exoPlayer, secondPlayer).count { it?.isPlaying == true } }
     ResumeStore.init(this)
     // The stored Buffer setting and Normalize Volume switch, before JS (if any) sends them again.
@@ -776,6 +843,10 @@ class PlaybackService : MediaLibraryService() {
     val player = buildPlayer()
     takeSession(player, from = null)
     StreamReconnectLink.onOwnerCommand = { moving ->
+      if (crossfade.inPause) {
+        cancelSmartPause()
+        if (moving) exoPlayer?.play()
+      }
       if (!moving) pausedOnStreamFailure = false
       cancelReconnect()
     }
@@ -792,8 +863,11 @@ class PlaybackService : MediaLibraryService() {
     }
     CrossfadeLink.init(this)
     crossfade.overlapMs = CrossfadeLink.overlapMs
+    crossfade.smartBeats = CrossfadeLink.smartBeats
     CrossfadeLink.onOverlapChanged = { overlapMs ->
       crossfade.overlapMs = overlapMs
+      crossfade.smartBeats = CrossfadeLink.smartBeats
+      if (crossfade.smartBeats == null) BeatWindows.clear()
       scheduleCrossfade()
     }
     NotificationAccent.init(this)
@@ -1006,6 +1080,7 @@ class PlaybackService : MediaLibraryService() {
 
   /** Keeps playing after Wave is swiped away; otherwise there's nothing to keep the service for. */
   override fun onTaskRemoved(rootIntent: Intent?) {
+    partyHost.end()
     val player = session?.player
     if (reconnectWait != null || reconnectAttempt != null) {
       // Stops once the wait gives up ([stopIfLeftBehind]).
@@ -1020,6 +1095,9 @@ class PlaybackService : MediaLibraryService() {
   }
 
   override fun onDestroy() {
+    if (expo.modules.wavenative.party.PartyHost.current === partyHost)
+      expo.modules.wavenative.party.PartyHost.current = null
+    partyHost.close()
     main.removeCallbacks(recognizePlayGiveUp)
     RecognizeFavoriteService.onSettled = null
     stopConnectivity?.invoke()
@@ -1050,6 +1128,7 @@ class PlaybackService : MediaLibraryService() {
     main.removeCallbacks(sleepCheck)
     main.removeCallbacks(resumePositionSave)
     main.removeCallbacks(crossfadeTick)
+    BeatWindows.clear()
     CrossfadeLink.onOverlapChanged = null
     crossfade.interrupt(CrossfadeEnd.Stopped)
     exoPlayer?.let { ResumeStore.savePlayer(it, withItems = false) }
@@ -1344,7 +1423,7 @@ class PlaybackService : MediaLibraryService() {
         ResumeStore.load(),
         { snapshot ->
           val resumption = PlaybackResumption.plan(snapshot, byAuto) {
-            PlayerMediaItems.build(it.id, it.path, it.title, it.artist, it.album, it.artworkPath)
+            PlayerMediaItems.build(it.id, it.path, it.title, it.artist, it.album, it.artworkPath, it.disc)
           } ?: throw UnsupportedOperationException("Nothing to resume")
           if (isForPlayback) {
             mediaSession.player.repeatMode = resumption.repeatMode

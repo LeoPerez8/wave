@@ -56,7 +56,7 @@ describe("Settings › Downloads: the songs on their way", () => {
       job("2", { phase: "queued" }),
       job("3", { phase: "transferring", source: "youtube", received: 42, total: 100 }),
       job("4", { phase: "queued" }),
-      job("5", { phase: "preparing", source: "soulseek" }),
+      job("5", { phase: "preparing", source: "mp3" }),
       job("6", { phase: "publishing" }),
       job("7", { phase: "queued" }),
     ];
@@ -64,7 +64,7 @@ describe("Settings › Downloads: the songs on their way", () => {
       queuedDownloads(jobs).map((queued) => [queued.id, queued.line, queued.waiting]),
       [
         ["3", "Downloading · 42%", false],
-        ["5", "Finding this recording", false],
+        ["5", "Waiting to download", false],
         ["6", "Saving to the Library", false],
         ["2", "Waiting to download", true],
         ["4", "Waiting to download", true],
@@ -127,7 +127,7 @@ describe("Settings › Downloads: the songs on their way", () => {
 
   test("a song Wave was killed while downloading waits again until the queue takes it up", () => {
     const jobs = [
-      job("a", { phase: "prepared", source: "soulseek", resumed: true }),
+      job("a", { phase: "prepared", source: "mp3", resumed: true }),
       job("b", { phase: "transferring" }),
       job("c", { phase: "preparing", source: "youtube", resumed: true }),
     ];

@@ -164,7 +164,7 @@ describe("collaboration requests", () => {
       ["DELETE", "/v1/account"],
       ["DELETE", "/v1/collaboration"],
       ["DELETE", "/v1/collaboration?playlist="],
-      ["DELETE", "/v1/collaboration?playlist=a/../../soulseek"],
+      ["DELETE", "/v1/collaboration?playlist=a/../../session"],
       ["DELETE", "/v1/collaboration?playlist=a%2F.."],
       ["DELETE", "/v1/collaboration?playlist=a&account=b"],
       ["GET", "/v1/collaboration/members?playlist=a&account=b"],

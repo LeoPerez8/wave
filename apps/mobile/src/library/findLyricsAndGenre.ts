@@ -1,3 +1,4 @@
+import { healthGenreUpdates } from "@wave/client/genreClassifier";
 import { currentLocalisation } from "@/localisation/localisation";
 import { soundDemand } from "@/dj/soundDemand";
 /**
@@ -15,13 +16,17 @@ import {
   writeLibraryLookupSummary,
   type LibraryLookupSummary,
   songsToFix,
+  resumeFixSongs,
+  type HealthRunEnd,
   type SongTagOutcome,
   tagLookupsToast,
+  unreachableServices,
   type TagLookupStop,
 } from "@wave/core";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import { Storage } from "expo-sqlite/kv-store";
 import { useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 
@@ -31,6 +36,7 @@ import { persistedSetting } from "@/lib/persistedSetting";
 import { appLog } from "@/log/appLog";
 import { WaveLibraryLookup } from "@/native/waveLibraryLookup";
 import { showToast } from "@/overlay/toast";
+import { router } from "@/lib/timingRouter";
 
 import { LibraryStore } from "./LibraryStore";
 
@@ -41,6 +47,26 @@ type Result = { readonly title: string; readonly outcome: SongTagOutcome };
 
 const TAG = "WaveLookup";
 
+// A file can gain several tags over several runs. Keep its path once, locally.
+const fixedFiles = persistedSetting<ReadonlySet<string>>({
+  key: "health.fixedFiles",
+  read: (raw) => {
+    try {
+      const paths: unknown = JSON.parse(raw ?? "[]");
+      if (Array.isArray(paths)) return new Set(paths.filter((p) => typeof p === "string"));
+    } catch {
+      // Start again if storage was damaged.
+    }
+    return new Set<string>();
+  },
+  write: (files) => JSON.stringify([...files]),
+  asyncWrite: true,
+  persistDelayMs: 1500,
+  persistMaxDelayMs: 5000,
+});
+
+export const useHealthFixedCount = () => fixedFiles.useValue().size;
+
 /**
  * The Fix Songs run going on: its songs in order (a Fix Songs started while
  * it runs adds its own at the end), the files it was given (fixed or
@@ -48,7 +74,12 @@ const TAG = "WaveLookup";
  * everything, and its Cancel.
  */
 interface FixRun {
-  readonly songs: TaggableSong[];
+  readonly healthPaths: Set<string>;
+  /** Completed before the last reload. Their results still count towards the summary. */
+  readonly previous: readonly string[];
+  saving: boolean;
+  readonly picked: Promise<void>;
+  songs: TaggableSong[];
   readonly given: Set<string>;
   readonly results: Result[];
   skipped: number;
@@ -70,23 +101,54 @@ export type FixSongsRunState =
   | { readonly status: "idle" }
   | { readonly status: "running"; readonly done: number; readonly total: number };
 
-const runState = makeExternalStore<FixSongsRunState>({ status: "idle" });
+/** The run's progress as Settings and Library health show it. */
+export const fixSongsRun = makeExternalStore<FixSongsRunState>({ status: "idle" });
+const runState = fixSongsRun;
 
 /** The Fix Songs run's progress; re-renders as songs are done. */
 export const useFixSongsRun = (): FixSongsRunState =>
   useSyncExternalStore(runState.subscribe, runState.get);
 
+const runEndListeners = new Set<(end: HealthRunEnd) => void>();
+
+/**
+ * Calls [listener] as each Fix Songs run ends, wherever it started, with how it ended (Library
+ * Health counts again, and says what was looked up or where it stopped). Returns how to stop.
+ */
+export const onFixSongsRunEnd = (listener: (end: HealthRunEnd) => void): (() => void) => {
+  runEndListeners.add(listener);
+  return () => {
+    runEndListeners.delete(listener);
+  };
+};
+
+/** How [outcome] ended, as Library Health reads it. */
+const runEnd = (outcome: RunOutcome | null): HealthRunEnd =>
+  outcome === null || outcome.error !== undefined
+    ? "failed"
+    : outcome.stop === undefined
+      ? "done"
+      : outcome.stop.stopped === "unreachable"
+        ? { unreachable: outcome.stop.services ?? [] }
+        : "cancelled";
+
 /** Shows how far [run] is in Settings and in the notification. */
 const showProgress = (run: FixRun): void => {
   const done = run.results.length;
-  const total = run.songs.length;
+  const total = run.previous.length + run.songs.length;
+  // The old runtime can finish a song or accept another selection while Expo reloads.
+  if (run.saving) {
+    void writeReloadQueue(run).catch(() =>
+      appLog("warn", TAG, "Could not refresh Fix Songs for reload"),
+    );
+  }
   runState.set({ status: "running", done, total });
   const { title, detail } = libraryLookupProgress(done, total, currentLocalisation().strings);
   WaveLibraryLookup.progress(title, detail, done, total);
 };
 
 /** The songs [run] hasn't done yet. */
-const left = (run: FixRun): number => run.songs.length - run.results.length;
+const left = (run: FixRun): number => run.previous.length + run.songs.length - run.results.length;
 
 /**
  * Runs Fix Song on the songs [run] hasn't done yet, collecting results. Songs
@@ -94,15 +156,30 @@ const left = (run: FixRun): number => run.songs.length - run.results.length;
  */
 const pass = async (run: FixRun): Promise<RunOutcome> => {
   const exit = await appRuntime.runPromiseExit(
-    fixEachSong(run.songs.slice(run.results.length), (song, outcome) => {
-      run.results.push({ title: song.title, outcome });
-      showProgress(run);
-    }),
+    fixEachSong(
+      run.songs.slice(run.results.length - run.previous.length),
+      (song, outcome) => {
+        if (outcome.kind === "updated" && run.healthPaths.has(song.path)) {
+          const files = fixedFiles.get();
+          if (!files.has(song.path)) fixedFiles.set(new Set(files).add(song.path));
+        }
+        run.results.push({ title: song.title, outcome });
+        showProgress(run);
+      },
+      run.healthPaths,
+    ),
     { signal: run.controller.signal },
   );
   if (Exit.isSuccess(exit))
     return {
-      stop: exit.value === "unreachable" ? { stopped: "unreachable", left: left(run) } : undefined,
+      stop:
+        exit.value === "unreachable"
+          ? {
+              stopped: "unreachable",
+              left: left(run),
+              services: unreachableServices(run.results.map((result) => result.outcome)),
+            }
+          : undefined,
       error: undefined,
     };
   const error = Cause.squash(exit.cause);
@@ -163,11 +240,14 @@ const summarize = (run: FixRun, outcome: RunOutcome): LibraryLookupSummary =>
  * Adds those of [songs] Fix Song can do something for that [run] doesn't hold
  * yet to it, counting the others as skipped; resolves how many it added.
  */
-const join = (run: FixRun, songs: readonly TaggableSong[]): number => {
+const join = (run: FixRun, songs: readonly TaggableSong[], health = false): number => {
   const { fix, skipped } = songsToFix(songs, run.given);
   for (const song of songs) run.given.add(song.path);
   // One push at a time: spreading a whole Library's songs into one call can overflow the stack.
-  for (const song of fix) run.songs.push(song);
+  for (const song of fix) {
+    run.songs.push(song);
+    if (health) run.healthPaths.add(song.path);
+  }
   run.skipped += skipped;
   if (fix.length > 0) showProgress(run);
   return fix.length;
@@ -182,6 +262,92 @@ const unseenSummary = persistedSetting<LibraryLookupSummary | null>({
   read: readLibraryLookupSummary,
   write: (summary) => (summary === null ? null : writeLibraryLookupSummary(summary)),
 });
+
+const reloadKey = "fixSongs.reload.v1";
+// A tiny commit flag is independent of the asynchronous queue payload. Cancel can
+// revoke it immediately even if Expo tears down JS before the next promise runs.
+const resumeKey = "fixSongs.resume.v1";
+interface SavedRun {
+  healthPaths?: string[];
+  replacementPaths?: string[];
+  paths: string[];
+  results: Result[];
+  skipped: number;
+}
+
+/** Only write the queue when installing an update, never on each song in a large run. */
+export const saveFixSongsForReload = async (): Promise<void> => {
+  await restoreFixSongs();
+  const run = fixRun;
+  if (!run || run.controller.signal.aborted) return;
+  await run.picked;
+  if (fixRun !== run) return saveFixSongsForReload();
+  if (run.controller.signal.aborted) return;
+  run.saving = true;
+  await writeReloadQueue(run);
+  // An addition, result or cancellation during the write supersedes that snapshot.
+  let writing;
+  do {
+    writing = reloadWrite;
+    await writing;
+  } while (writing !== reloadWrite);
+  if (fixRun === run && run.saving) Storage.setItemSync(resumeKey, "1");
+};
+
+// Serialize changes so an older save cannot overtake a newer one or a cancellation.
+let reloadWrite: Promise<void> = Promise.resolve();
+const writeReloadQueue = (run: FixRun): Promise<void> => {
+  const saved: SavedRun = {
+    healthPaths: [...run.healthPaths],
+    replacementPaths: run.songs.filter((song) => song.lastFmReplacement).map((song) => song.path),
+    paths: [...run.previous, ...run.songs.map((song) => song.path)],
+    results: run.results,
+    skipped: run.skipped,
+  };
+  const value = JSON.stringify(saved);
+  reloadWrite = reloadWrite.catch(() => {}).then(() => Storage.setItem(reloadKey, value));
+  return reloadWrite;
+};
+
+export const forgetFixSongsReload = (): void => {
+  if (!fixRun?.saving) return;
+  fixRun.saving = false;
+  Storage.removeItemSync(resumeKey);
+  reloadWrite = reloadWrite
+    .catch(() => {})
+    .then(async () => {
+      await Storage.removeItem(reloadKey);
+    });
+  void reloadWrite.catch(() => appLog("warn", TAG, "Could not clear Fix Songs after reload"));
+};
+
+const librarySongs = () =>
+  appRuntime.runPromise(Effect.flatMap(LibraryStore, (store) => store.listLibraryLookupSongs));
+
+let restoring: Promise<void> | undefined;
+const restoreFixSongs = (): Promise<void> => (restoring ??= readReloadQueue());
+
+const readReloadQueue = async (): Promise<void> => {
+  // A native foreground service can outlive the JS runtime that owned it.
+  WaveLibraryLookup.end(null, null);
+  try {
+    if ((await Storage.getItem(resumeKey)) !== "1") return;
+    await Storage.removeItem(resumeKey);
+    const raw = await Storage.getItem(reloadKey);
+    if (raw === null) return;
+    await Storage.removeItem(reloadKey);
+    const saved: SavedRun = JSON.parse(raw);
+    if (
+      !Array.isArray(saved.paths) ||
+      !Array.isArray(saved.results) ||
+      saved.results.length >= saved.paths.length
+    )
+      return;
+    void startRun("an update", librarySongs, saved);
+  } catch {
+    appLog("warn", TAG, "Could not restore Fix Songs after an update");
+  }
+};
 
 // Cancel in the run's notification.
 WaveLibraryLookup.addListener("onCancel", () => cancelFixSongs());
@@ -198,32 +364,63 @@ WaveLibraryLookup.addListener("onCancel", () => cancelFixSongs());
 const startRun = async (
   from: string,
   pick: () => Promise<readonly TaggableSong[]>,
+  saved?: SavedRun,
 ): Promise<void> => {
   let ended!: () => void;
   runEnded = new Promise((resolve) => {
     ended = resolve;
   });
+  let picked!: () => void;
   const run: FixRun = {
+    healthPaths: new Set(saved?.healthPaths),
+    previous: saved?.paths.slice(0, saved.results.length) ?? [],
+    saving: false,
+    picked: new Promise((resolve) => {
+      picked = resolve;
+    }),
     songs: [],
-    given: new Set(),
-    results: [],
-    skipped: 0,
+    given: new Set(saved?.paths),
+    results: saved?.results ?? [],
+    skipped: saved?.skipped ?? 0,
     controller: new AbortController(),
   };
   fixRun = run;
   askForNotifications();
   runState.set({ status: "running", done: 0, total: 0 });
   let summary: LibraryLookupSummary;
+  let outcome: RunOutcome | null = null;
   try {
     const { title, detail } = libraryLookupProgress(0, 0, currentLocalisation().strings);
     WaveLibraryLookup.start(title, detail);
-    const added = join(run, await pick());
-    appLog("info", TAG, `Fix Songs started on ${added} songs from ${from}`);
-    summary = summarize(run, await fixAll(run));
+    const songs = await pick();
+    picked();
+    if (saved) {
+      const pending = saved.replacementPaths?.length
+        ? await healthGenreUpdates(songs, new Set(saved.replacementPaths))
+        : songs;
+      const { fix, skipped } = resumeFixSongs(saved.paths, saved.results.length, pending);
+      run.songs = fix.concat(run.songs);
+      run.skipped += skipped;
+      showProgress(run);
+      appLog(
+        "info",
+        TAG,
+        `Fix Songs resumed after ${saved.results.length} songs with ${fix.length} left`,
+      );
+    } else {
+      const added = join(run, songs, from === "Library Health");
+      appLog("info", TAG, `Fix Songs started on ${added} songs from ${from}`);
+    }
+    outcome = await fixAll(run);
+    summary = summarize(run, outcome);
   } catch (error) {
     summary = failedSummary(error);
   }
+  picked();
   runState.set({ status: "idle" });
+  const end = runEnd(outcome);
+  for (const listener of runEndListeners) listener(end);
+  forgetFixSongsReload();
   fixRun = null;
   appLog("info", TAG, `Fix Songs ended: ${summary.toast}`);
   unseenSummary.set(summary);
@@ -238,18 +435,22 @@ const startRun = async (
  * one after another, and what they lack is written. With a run going on,
  * they join it. With none missing anything, nothing runs.
  */
-export const fixSongs = async (songs: readonly TaggableSong[]): Promise<void> => {
+export const fixSongs = async (
+  songs: readonly TaggableSong[],
+  source: "menu" | "health" = "menu",
+): Promise<void> => {
+  await restoreFixSongs();
   soundDemand.fix(songs);
   if (fixRun !== null && !fixRun.controller.signal.aborted) {
-    const added = join(fixRun, songs);
+    const added = join(fixRun, songs, source === "health");
     if (added > 0) appLog("info", TAG, `Fix Songs added ${added} songs to the run`);
     return;
   }
   if (songsToFix(songs).fix.length === 0) return;
   // A cancelled run winds down first; one started meanwhile takes these songs.
   await runEnded;
-  if (fixRun !== null) return fixSongs(songs);
-  await startRun("a menu", async () => songs);
+  if (fixRun !== null) return fixSongs(songs, source);
+  await startRun(source === "health" ? "Library Health" : "a menu", async () => songs);
 };
 
 /**
@@ -258,20 +459,16 @@ export const fixSongs = async (songs: readonly TaggableSong[]): Promise<void> =>
  * background. Does nothing while a run goes on.
  */
 export const startLibraryLookup = async (): Promise<void> => {
+  await restoreFixSongs();
   soundDemand.fix();
   if (fixRun !== null) return;
-  await startRun("the whole Library", () =>
-    appRuntime.runPromise(
-      Effect.gen(function* () {
-        return yield* (yield* LibraryStore).listLibraryLookupSongs;
-      }),
-    ),
-  );
+  await startRun("the whole Library", librarySongs);
 };
 
 /** Stops the run; songs done so far keep what was written. */
 export const cancelFixSongs = (): void => {
   fixRun?.controller.abort();
+  forgetFixSongsReload();
 };
 
 export const readMenuSound = (ids: number[], videos: string[]) =>
@@ -290,7 +487,11 @@ const showUnseenFixSongsSummary = async (): Promise<void> => {
   if (summary === null || showingSummary || AppState.currentState !== "active") return;
   showingSummary = true;
   try {
-    await showToast(summary.toast);
+    // See opens Library health, where what wasn't found is counted and can be left as is.
+    await showToast(summary.toast, {
+      label: currentLocalisation().strings.libraryHealth.actions.see,
+      run: () => router.push("/settings/library-health"),
+    });
   } finally {
     showingSummary = false;
   }
@@ -308,6 +509,7 @@ let summaryOnReturn: { remove: () => void } | null = null;
  * Safe to call repeatedly.
  */
 export const followFixSongsSummary = (): void => {
+  void restoreFixSongs();
   void showUnseenFixSongsSummary();
   summaryOnReturn ??= AppState.addEventListener("change", (state) => {
     if (state === "active") void showUnseenFixSongsSummary();

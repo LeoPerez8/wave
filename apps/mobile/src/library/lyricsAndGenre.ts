@@ -12,17 +12,23 @@
  */
 import {
   advisoryTag,
+  healthRetry,
+  type DeezerTags,
+  ytMusicFoundLyrics,
   canFixSong,
   fixLookups,
+  fixServices,
   lookupsUnreachable,
   lookupFailureLine,
   missingTags,
   settledTags,
   songLookup,
+  songLacks,
   songTagOutcome,
   tagWriteFailureLine,
   videoAlbumNotFound,
   type FoundLyrics,
+  type FixSongsService,
   type FoundTags,
   type IndexedTags,
   type LookupService,
@@ -34,10 +40,13 @@ import {
   type TagWriteReport,
   type TagWriteStep,
 } from "@wave/core";
+import { preferredHealthGenre } from "@wave/client/genreClassifier";
 import { createLookups } from "@wave/client/downloads/lookups";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 
+import { WaveYtDownloads } from "@/native/waveYtDownloads";
+import { ytMusicEnabled } from "@/settings/ytMusic";
 import { WaveNative } from "@/native/waveNative";
 import { lyricsAndGenreLookupsEnabled } from "@/settings/lyricsAndGenre";
 
@@ -48,7 +57,11 @@ import { LibraryStore } from "./LibraryStore";
 import { lyricsWritten } from "./lyricsEdits";
 
 /** LRCLIB or Deezer couldn't be reached, or answered with something that isn't a result. */
-export class LookupFailed extends Data.TaggedError("LookupFailed")<{ readonly cause: unknown }> {}
+export class LookupFailed extends Data.TaggedError("LookupFailed")<{
+  readonly cause: unknown;
+  /** The services asked, none of which answered, when known. */
+  readonly services?: readonly FixSongsService[];
+}> {}
 
 /** Settings turned lookups off: no request was made. */
 // oxlint-disable-next-line typescript/no-empty-object-type -- Effect TaggedError uses {} for a tag-only error with no fields.
@@ -74,6 +87,7 @@ class NativeTagWriteError extends Error {
 
 /** A song to fix: its file, what is sent about it, and what it already has. */
 export interface TaggableSong extends IndexedTags {
+  readonly videoId?: string | null;
   readonly path: string;
   readonly title: string;
   readonly artist: string;
@@ -131,6 +145,36 @@ export const searchLrclibLyrics = (
   );
 };
 
+/** YT Music's lyrics for [videoId]: its watch page says where they are, if anywhere. */
+export const ytMusicLyrics = (videoId: string) =>
+  Effect.gen(function* () {
+    const watch = yield* Effect.tryPromise(() => WaveYtDownloads.watchSong(videoId));
+    if (watch.lyricsBrowseId === null) return null;
+    const browseId = watch.lyricsBrowseId;
+    return ytMusicFoundLyrics(yield* Effect.tryPromise(() => WaveYtDownloads.lyrics(browseId)));
+  }).pipe(Effect.timeout(LOOKUP_TIMEOUT));
+
+// Retry only the service that missed. A successful answer from the other service survives.
+const searchTags = <A>(
+  service: LookupService,
+  health: boolean,
+  find: (signal: AbortSignal, search?: "health" | "fallback") => Promise<A | null>,
+  partial?: (value: A) => ((signal: AbortSignal) => Promise<A | null>) | null,
+) =>
+  Effect.gen(function* () {
+    const first = yield* settle(service, (signal) => find(signal, health ? "health" : undefined));
+    if (!health || !first.ok) return first;
+    const retry =
+      first.value === null
+        ? (signal: AbortSignal) => find(signal, "fallback")
+        : partial?.(first.value);
+    if (!retry) return first;
+    yield* Effect.sleep(SONG_MIN_MS);
+    if (!lyricsAndGenreLookupsEnabled()) return yield* new LookupsOff();
+    const second = yield* settle(service, retry);
+    return first.value !== null && (!second.ok || second.value === null) ? first : second;
+  });
+
 /** A song with nothing yet (a download being tagged): everything is looked up. */
 const HAS_NOTHING: IndexedTags = {
   hasLyrics: false,
@@ -141,6 +185,7 @@ const HAS_NOTHING: IndexedTags = {
 };
 
 /**
+ * Health tries Last.fm and iTunes for a missing genre before requesting the remaining fields.
  * Looks [song] up online for what a song with [has] lacks (Core's
  * `fixLookups`): its lyrics on LRCLIB (synced preferred) and, on Deezer, its
  * album's genre and year, its track number there and whether it's explicit
@@ -155,22 +200,85 @@ const HAS_NOTHING: IndexedTags = {
 export const lookUpLyricsAndGenre = (
   song: SongLookup,
   has: IndexedTags = HAS_NOTHING,
+  health = false,
 ): Effect.Effect<FoundTags, LookupFailed | LookupsOff> => {
   if (!lyricsAndGenreLookupsEnabled()) return Effect.fail(new LookupsOff());
+  if (health && has.lastFmReplacement)
+    return remainingTags(song, has, health, has.lastFmReplacement);
+  if (health && songLacks(has).genre) {
+    return Effect.promise((signal) =>
+      preferredHealthGenre(
+        {
+          ...song,
+          year: has.year,
+          trackNumber: has.trackNumber,
+          discNumber: has.discNumber ?? null,
+        },
+        () => !signal.aborted && lyricsAndGenreLookupsEnabled(),
+      ),
+    ).pipe(
+      Effect.flatMap((genre) => {
+        if (!lyricsAndGenreLookupsEnabled()) return Effect.fail(new LookupsOff());
+        return remainingTags(song, genre ? { ...has, genre } : has, health, genre);
+      }),
+    );
+  }
+  return remainingTags(song, has, health, null);
+};
+
+const remainingTags = (
+  song: SongLookup,
+  has: IndexedTags,
+  health: boolean,
+  genre: string | null,
+): Effect.Effect<FoundTags, LookupFailed | LookupsOff> => {
   const ask = fixLookups(has);
   return Effect.all(
     [
-      ask.lyrics ? settle("LRCLIB", (signal) => findLyrics(song, signal)) : Effect.succeed(null),
+      ask.lyrics
+        ? searchTags("LRCLIB", health, (signal, mode) => findLyrics(song, signal, mode))
+        : Effect.succeed(null),
       ask.deezer
-        ? settle("Deezer", (signal) => findDeezerTags(song, has, signal))
+        ? searchTags(
+            "Deezer",
+            health,
+            (signal, mode) => findDeezerTags(song, has, signal, mode),
+            (first: DeezerTags) => {
+              const mode = healthRetry(song, has, first);
+              if (!mode) return null;
+              return async (signal) => {
+                const next = await findDeezerTags(song, has, signal, mode);
+                if (!next) return first;
+                if (mode === "fallback")
+                  return next.genre ? { ...first, genre: next.genre, genres: next.genres } : first;
+                return {
+                  ...next,
+                  genre: next.genre ?? first.genre,
+                  genres: next.genres ?? first.genres,
+                  explicit: first.explicit,
+                };
+              };
+            },
+          )
         : Effect.succeed(null),
     ],
     { concurrency: "unbounded" },
   ).pipe(
     Effect.flatMap(([lyrics, deezer]) => {
       const found = settledTags(lyrics, deezer);
+      if (genre)
+        return Effect.succeed({
+          ...(found ?? { ...NOTHING_FROM_DEEZER, lyrics: null }),
+          genre,
+          genres: [genre],
+        });
       return found === null
-        ? Effect.fail(new LookupFailed({ cause: "Neither LRCLIB nor Deezer answered" }))
+        ? Effect.fail(
+            new LookupFailed({
+              cause: "Neither LRCLIB nor Deezer answered",
+              services: fixServices(has),
+            }),
+          )
         : Effect.succeed(found);
     }),
   );
@@ -340,11 +448,26 @@ const fixSong = (
   song: TaggableSong,
   origin: TagWriteOrigin,
   announce?: (trackIds?: readonly number[]) => void,
+  health = false,
 ): Effect.Effect<SongTagOutcome, LookupsOff, LibraryStore> =>
   Effect.gen(function* () {
     const lookup = canFixSong(song) ? songLookup(song) : null;
     if (lookup === null) return { kind: "notFound" } as const;
-    const answered = yield* lookUpLyricsAndGenre(lookup, song);
+    let answered = yield* lookUpLyricsAndGenre(lookup, song, health);
+    if (
+      health &&
+      !song.hasLyrics &&
+      !answered.lyrics &&
+      song.videoId &&
+      ytMusicEnabled() &&
+      lyricsAndGenreLookupsEnabled()
+    ) {
+      // Only the file's own video. Never search for a similarly named upload.
+      const lyrics = yield* ytMusicLyrics(song.videoId).pipe(
+        Effect.catch(() => Effect.succeed(null)),
+      );
+      if (lyrics) answered = { ...answered, lyrics };
+    }
     // A music video downloaded as a song whose album Deezer doesn't have: asked no more (#1952).
     if (videoAlbumNotFound(song, answered))
       yield* (yield* LibraryStore)
@@ -356,12 +479,20 @@ const fixSong = (
             ),
           ),
         );
-    const found = missingTags(answered, song);
+    const found = missingTags(
+      answered,
+      health && song.lastFmReplacement ? { ...song, genre: null } : song,
+    );
     const written = yield* writeLyricsAndGenre(song.path, found, origin, announce);
     return songTagOutcome(found, written);
   }).pipe(
     Effect.catchTags({
-      LookupFailed: () => Effect.succeed<SongTagOutcome>({ kind: "failed", reason: "lookup" }),
+      LookupFailed: ({ services }) =>
+        Effect.succeed<SongTagOutcome>({
+          kind: "failed",
+          reason: "lookup",
+          ...(services === undefined ? {} : { services }),
+        }),
       TagWriteFailed: () => Effect.succeed<SongTagOutcome>({ kind: "failed", reason: "write" }),
     }),
   );
@@ -418,12 +549,13 @@ const SONG_MIN_MS = 400;
 export const fixEachSong = <S extends TaggableSong>(
   songs: readonly S[],
   onResult: (song: S, outcome: SongTagOutcome) => void,
+  healthPaths?: ReadonlySet<string>,
 ): Effect.Effect<"done" | "unreachable", LookupsOff, LibraryStore> =>
   Effect.gen(function* () {
     const outcomes: SongTagOutcome[] = [];
     for (const song of songs) {
       const startedAt = Date.now();
-      const outcome = yield* fixSong(song, "fixSong");
+      const outcome = yield* fixSong(song, "fixSong", undefined, healthPaths?.has(song.path));
       outcomes.push(outcome);
       onResult(song, outcome);
       if (lookupsUnreachable(outcomes)) return "unreachable" as const;

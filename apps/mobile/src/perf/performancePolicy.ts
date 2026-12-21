@@ -127,6 +127,25 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
       "The browser canvas's Sort scenario checks whether Songs has its Sort button; src/canvas never reaches an Android bundle.",
     capabilities: ["library/LibraryStore.ts#listSongs"],
   },
+  "canvas/selectionScenarios.ts#DRAG_SELECT_SCENARIOS": {
+    howOften:
+      "Once per canvas page load of a ?state=drag-check, drag-uncheck or drag-autoscroll; never on the phone.",
+    reason:
+      "The browser canvas checks whether Songs has rows to drag over (an empty Library shows its first run); src/canvas never reaches an Android bundle.",
+    capabilities: ["library/LibraryStore.ts#listSongs"],
+  },
+  "canvas/selectionScenarios.ts#DRAG_SELECT_PAGE_SCENARIOS": {
+    howOften: "Once per canvas page load of ?state=drag-playlist; never on the phone.",
+    reason:
+      "The browser canvas builds the drag-select sample playlist from the Library's first songs; src/canvas never reaches an Android bundle.",
+    capabilities: ["library/LibraryStore.ts#listSongs"],
+  },
+  "canvas/selectionScenarios.ts#PLAYLIST_PRESENCE_SCENARIOS": {
+    howOften: "Once per canvas page load of a ?state=playlist-* scenario; never on the phone.",
+    reason:
+      "The browser canvas builds Add to Playlist's sample playlists from the Library's first songs (and its longest title); src/canvas never reaches an Android bundle.",
+    capabilities: ["library/LibraryStore.ts#listSongs"],
+  },
   "canvas/kindCards.tsx#showKindCards": {
     howOften: "Once per canvas page load of ?state=kind-cards; never on the phone.",
     reason:
@@ -151,6 +170,12 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
     howOften: "Once per canvas page load of an ?state=other-orbits scenario; never on the phone.",
     reason:
       "The browser canvas picks the made-up people's songs from the Library's, one per album with a cover. src/canvas never reaches an Android bundle.",
+    capabilities: ["library/LibraryStore.ts#listSongs"],
+  },
+  "canvas/partyScenarios.ts#requestable": {
+    howOften: "Once per canvas page load of a ?state=party-* scenario; never on the phone.",
+    reason:
+      "The browser canvas picks the songs its made-up guests request from the Library's, with covers and away from the queue. src/canvas never reaches an Android bundle.",
     capabilities: ["library/LibraryStore.ts#listSongs"],
   },
   "library/playlistSuggestionsVisit.ts#phoneHost": {
@@ -247,7 +272,7 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
   },
   "madeForYou/globalChart.ts#readChartCopies": {
     howOften:
-      "Once per kept global chart (at most weekly) when Home or Global top's page first reads it, and again after a Library change while either is in sight (at most every 1.5 s); and once each time Android Auto opens, lists or plays a smart playlist with YT Music on (`madeForYouNow`).",
+      "Once per kept global chart (at most weekly) when Home or Global top's page first reads it, and again after a Library change while either is in sight (at most every 1.5 s); and, with YT Music on, once when Android Auto first lists, opens or plays a smart playlist after a Library change, a new local day or a change of the other sources (`madeForYouNow` keeps its last answer otherwise).",
     reason:
       "Global top's 50 chart rows are matched to their Library recordings in one indexed read on match_title, like a mix build's radio songs, beside one read of the songs downloaded from those videos; the read returns at most a few rows per title, off the JS thread. Covered by the matchingSong.test.ts fixture's indexed-query bound.",
     capabilities: ["library/LibraryStore.ts#matchingSongs"],
@@ -675,6 +700,24 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
   },
 };
 export const OPENING_REQUESTS: Record<string, Exception> = {
+  "party/partySearch.ts#searchPartySongs": {
+    kind: "gesture",
+    reason:
+      "Only a guest submitting the YouTube Music tab's search sends this request. Now Playing installs the listener. The host checks consent, connectivity, mobile data and the shared allowance before sending (#2445).",
+  },
+  "catalog/songArtwork.ts#useSongArtwork": {
+    kind: "opening",
+    reason:
+      "Visible artwork recovery (#2539) waits for screen settlement and a cancellable free turn, checks Android connectivity and YT Music consent before each request and uses the shared search allowance for missing recordings. Only qualifying songs and albums persist artwork.",
+    deferred: {
+      settlement: "screen",
+      connectivity: "android",
+      tests: [
+        "apps/mobile/src/catalog/coverRecovery.test.ts",
+        "apps/mobile/src/catalog/visibleArtwork.test.ts",
+      ],
+    },
+  },
   "catalog/videoAlbumCovers.ts#useVideoAlbumCoverOf": {
     kind: "opening",
     reason:
@@ -1136,6 +1179,14 @@ export const OWN_PRESS: Record<string, Exception> = {
   "songs/SongRow.tsx#SongRow": {
     reason: "The one song row: row press, long-press menu, selection and swipe.",
   },
+  "settings/LibraryHealthPage.tsx#ProblemRowFrame": {
+    reason:
+      "Library Health's problem rows, the Library's and the Playlists': count, name and line open the list, beside the row's own button.",
+  },
+  "settings/LibraryHealthDuplicates.tsx#DuplicateGroupRows": {
+    reason:
+      "A duplicate group's head opens it alone, and each copy's row chooses the copy that stays.",
+  },
   "library/ArtistAwards.tsx#ArtistAwards": {
     reason:
       "Its own face: an award's two-line row with a chevron that opens and closes its wins in place.",
@@ -1211,12 +1262,13 @@ export const OWN_PRESS: Record<string, Exception> = {
   "settings/SettingsPage.tsx#SettingsPageRow": {
     reason: "A Settings row opening a page, with its title and summary.",
   },
-  "components/SettingsSwitch.tsx#SettingsSwitch": {
-    reason: "A Settings switch row: the whole row toggles it and reads as one switch (#1681).",
-  },
-  "madeForYou/CardSwitchRow.tsx#CardSwitchRow": {
+  "components/SwitchPress.tsx#SwitchPress": {
     reason:
-      "A card's switch row (the Smart playlists card): the whole row toggles it and reads as one switch, as Settings' does.",
+      "A switch row, in Settings and on the Smart playlists card: the whole row toggles it and reads as one switch (#1681).",
+  },
+  "party/PartyRequests.tsx#RequestRow": {
+    reason:
+      "The request artwork and title share a hold for Decline and both swipe actions for TalkBack. Approve has its own IconButton (#2443).",
   },
   "overlay/titleChoices.tsx#LinkRow": {
     reason:
@@ -1390,6 +1442,17 @@ export const BACKGROUND_JOBS: Record<string, { readonly turns: string }> = {
  * docs/performance/1358-frozen-tabs-memory.md.
  */
 export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
+  "library/playlistHealth.ts#writing": {
+    bound: "the video ids whose gone mark is being written now, each removed once its write ends",
+  },
+  "library/playlistHealth.ts#seenFailures": {
+    bound:
+      "the download journal's failed jobs that said a video is gone, read afresh on each change",
+  },
+  "library/libraryHealth.ts#patchIds": {
+    bound:
+      "the Track ids a Fix Songs run wrote in the last second (PATCH_EVERY_MS), emptied each time they're read again",
+  },
   "playback/snapshotSongs.ts#found": {
     bound:
       "the videos at most 32 tapped songs known only from their plays were found as this session (FOUND_KEPT), the oldest dropped first",
@@ -1452,6 +1515,9 @@ export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
   },
   "playback/mixedItems.ts#ownKinds": { bound: "the four item kinds, fixed" },
   "home/mixPreDownload.ts#shown": { bound: "one entry per Home mix section, a fixed few" },
+  "catalog/songArtwork.ts#pending": {
+    bound: "one per distinct visible cover and size being resolved, removed on settlement",
+  },
   "home/mixArtistGenreLookup.ts#pending": {
     bound: "the genre builds' artists still to look up on Deezer, each removed once looked up",
   },

@@ -45,6 +45,7 @@ import IconWorldOff from "@tabler/icons-react-native/IconWorldOff";
 import IconWorldUpload from "@tabler/icons-react-native/IconWorldUpload";
 import IconX from "@tabler/icons-react-native/IconX";
 import IconZzz from "@tabler/icons-react-native/IconZzz";
+import IconQrcode from "@tabler/icons-react-native/IconQrcode";
 import type {
   DiscoverMixAction,
   ItemAction,
@@ -102,7 +103,9 @@ export type MenuAction =
   | "lyrics"
   | "repeat"
   | "showInPlaylists"
-  | "removeFromPlaylists";
+  | "endParty"
+  | "removeFromPlaylists"
+  | "leaveAsIs";
 
 /**
  * Each action's one icon, the same in every menu that offers it and on the
@@ -111,6 +114,8 @@ export type MenuAction =
  */
 export const ACTION_ICONS: { readonly [A in MenuAction]: ActionIcon } = {
   addedBy: IconUser,
+  // Library health's Leave as Is: the problem set aside, the file untouched.
+  leaveAsIs: IconCircleCheck,
   applyLook: IconCheck,
   updateLook: IconRefresh,
   renameLook: IconPencil,
@@ -165,6 +170,8 @@ export const ACTION_ICONS: { readonly [A in MenuAction]: ActionIcon } = {
   retryDownload: IconRefresh,
   downloadMissingSongs: IconDownload,
   retryFailed: IconRefresh,
+  partyRequests: IconQrcode,
+  endParty: IconX,
   sleepTimer: IconZzz,
   related: IconCirclesRelation,
   downloadAlbum: IconDownload,

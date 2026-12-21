@@ -7,6 +7,7 @@ import {
   type ImageFraming,
   type ImageSize,
   type PlaylistPlace,
+  type PlaylistPresence,
   type PlaylistSong,
   playlistSongKey,
 } from "@wave/core";
@@ -256,6 +257,15 @@ const tidyDeletedPlaylistImages = (): void => {
     .catch(() => {});
 };
 
+/** How many of [songs] each playlist already holds (Core's `playlistPresence`): Add to Playlist's marks. */
+export const playlistPresence = (
+  songs: readonly PlaylistSong[],
+): Promise<ReadonlyMap<number, PlaylistPresence>> =>
+  appRuntime.runPromise(
+    // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
+    LibraryStore.use((store) => store.playlistPresence(songs)),
+  );
+
 /** Appends [songs] the playlist doesn't hold yet (Core's `planPlaylistSongs`). */
 export const addToPlaylist = (
   id: number,
@@ -305,6 +315,26 @@ export const removePlaylistEntry = (place: PlaylistPlace): void => {
   removePlaylistItems(place.playlistId, [place.itemId]).catch((error: unknown) =>
     showError(currentLocalisation().strings.library.couldntRemoveSong, error),
   );
+};
+
+/**
+ * Takes each of [removals]' entries out of its playlist, to its Graveyard as Remove from Playlist
+ * does, with no toast of its own (Library Health's Keep One says its own); how many went.
+ */
+export const removeEntriesQuietly = async (
+  removals: readonly { readonly playlistId: number; readonly ids: readonly number[] }[],
+): Promise<number> => {
+  let removed = 0;
+  for (const { playlistId, ids } of removals) {
+    const removal = await edit((store) => store.removePlaylistItems(playlistId, ids), playlistId);
+    removed += removal.entries.length;
+    markQueuedPlaylistItems(
+      playlistId,
+      removal.entries.map((entry) => entry.itemId),
+      true,
+    );
+  }
+  return removed;
 };
 
 /** Removes these entries (not every copy of their songs) from the playlist. */

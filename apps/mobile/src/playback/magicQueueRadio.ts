@@ -2,6 +2,8 @@
 import { soundDemand } from "@/dj/soundDemand";
 import {
   catalogSeedKey,
+  magicRadioPagesSteps,
+  isRadioAudio,
   djFirstRadioSong,
   djRadioSongAllowed,
   djMoodFiltered,
@@ -63,40 +65,11 @@ import { YtMusic } from "@/ytmusic/YtMusic";
 import type { SongRadioSeed } from "./songRadioSession";
 import type { SongRadioRead } from "./songRadioReaders";
 import { createAppSongRadioReaders } from "./songRadioSetup";
+import { releaseCandidates } from "./releaseCandidates";
 import { sessionOrbitLibraryId } from "./orbitLibrary";
 
 let found: readonly MagicSong[] = [];
 
-/** A radio's songs its session's family allows, and those of them that aren't videos. */
-interface AllowedRadio {
-  readonly id: string;
-  readonly artists: readonly string[];
-  readonly songs: readonly YtAlbumSong[];
-  readonly audio: readonly YtAlbumSong[];
-}
-
-const isAudio = (song: YtAlbumSong): boolean => !("video" in song && song.video === true);
-
-/** The songs of the radios [read] has that [allowed] keeps, a song per step (#1448). */
-function* allowedRadioSongs(
-  read: readonly SongRadioRead[],
-  allowed: (id: string, songArtists: readonly string[]) => boolean,
-): Generator<void, AllowedRadio[]> {
-  const radios: AllowedRadio[] = [];
-  for (const { seed, page } of read) {
-    if (page === null) continue;
-    const songs: YtAlbumSong[] = [];
-    const audio: YtAlbumSong[] = [];
-    for (const song of page.songs) {
-      yield;
-      if (!allowed(seed.id, song.artists)) continue;
-      songs.push(song);
-      if (isAudio(song)) audio.push(song);
-    }
-    radios.push({ id: seed.id, artists: seed.artists, songs, audio });
-  }
-  return radios;
-}
 const radioReaders = createAppSongRadioReaders("Magic Queue");
 
 /**
@@ -415,7 +388,14 @@ const rankMagicRadios = (
         const familyAllowed = (id: string, songArtists: readonly string[]): boolean =>
           djRadioSongAllowed(current, id, songArtists, profileOf, graph);
         // A song per step (#1448): radios read again with their continuations hold thousands.
-        const radios = yield* runSteps(allowedRadioSongs(read, familyAllowed), freeTurnEffect);
+        const radios = yield* runSteps(
+          magicRadioPagesSteps(
+            read,
+            original && connected && ytMusicEnabled() ? releaseCandidates(current) : [],
+            familyAllowed,
+          ),
+          freeTurnEffect,
+        );
         // Only an offline batch with no radio page reads the catalog: it may hold thousands of songs.
         if (original && radios.length === 0 && !connected) {
           const fallback = yield* runSteps(
@@ -429,7 +409,7 @@ const rankMagicRadios = (
             freeTurnEffect,
           );
           const songs = fallback.map((entry) => entry.song);
-          const audio = yield* runSteps(filterSteps(songs, isAudio), freeTurnEffect);
+          const audio = yield* runSteps(filterSteps(songs, isRadioAudio), freeTurnEffect);
           radios.push({ id: seeds[0]!.id, artists, songs, audio });
         }
         const exclude = yield* runSteps(

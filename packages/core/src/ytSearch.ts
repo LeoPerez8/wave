@@ -212,7 +212,7 @@ export const ytSearchAsksVideos = (query: string, songs: readonly YtSong[]): boo
  * [title] without its music video notes ("Skyfall (Official Lyric Video)" is "Skyfall", as its
  * album lists it), or as it is when nothing else would be left.
  */
-const videoTitle = (title: string): string =>
+export const videoTitle = (title: string): string =>
   title
     .replace(/\s*[([]([^()[\]]*)[)\]]/gu, (note, inside: string) =>
       MUSIC_VIDEO_NOTE.test(inside.trim()) ? "" : note,
@@ -362,6 +362,26 @@ export const ytSearchSingleToRead = (
   const byItsArtist = (song: YtSong): boolean =>
     song.artists.some((artist) => own.has(normalizeSearchText(artist)));
   return songs.some((song) => namedSong(query, song) && byItsArtist(song)) ? null : release;
+};
+
+/** For a bare title with several unmarked recordings, plays break the tie (#2573).
+ * Keep provider order for equal counts and leave artist and version searches alone. */
+const preferMostPlayed = <S extends YtSong>(query: string, songs: readonly S[]): readonly S[] => {
+  const title = normalizeSearchText(query);
+  let first = -1;
+  let best = -1;
+  for (const [index, song] of songs.entries()) {
+    if (normalizeSearchText(song.title) !== title || songVersionsOf(song).length > 0) continue;
+    if (first === -1) first = index;
+    if (best === -1 || (song.views ?? -1) > (songs[best]!.views ?? -1)) best = index;
+  }
+  if (first === best) return songs;
+  return [
+    ...songs.slice(0, first),
+    songs[best]!,
+    ...songs.slice(first, best),
+    ...songs.slice(best + 1),
+  ];
 };
 
 /** [songs] with the track of [single] that [query] names first, when it has one not among them. */
@@ -651,7 +671,7 @@ export const stepYtSection = <S extends YtSong>(
         query: event.query,
         songs: withSingle(
           event.query,
-          withVideos(event.query, event.songs, event.videos),
+          withVideos(event.query, preferMostPlayed(event.query, event.songs), event.videos),
           event.single,
         ),
         artists: event.artists,

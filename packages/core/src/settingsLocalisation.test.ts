@@ -85,7 +85,6 @@ test("Settings' pages and Layout's pages read in Portuguese", () => {
       pt.settings.playbackSongFiltersHead,
       pt.settings.playbackVolumeHead,
       pt.settings.playbackQueueHead,
-      pt.settings.downloadSourceHead,
       pt.settings.downloadNetworkHead,
     ],
     [
@@ -98,7 +97,6 @@ test("Settings' pages and Layout's pages read in Portuguese", () => {
       "Filtros de músicas",
       "Volume",
       "Fila",
-      "Fonte do download",
       "Rede",
     ],
   );
@@ -113,7 +111,6 @@ test("Settings' pages and Layout's pages read in Portuguese", () => {
       en.settings.playbackSongFiltersHead,
       en.settings.playbackVolumeHead,
       en.settings.playbackQueueHead,
-      en.settings.downloadSourceHead,
       en.settings.downloadNetworkHead,
     ],
     [
@@ -126,7 +123,6 @@ test("Settings' pages and Layout's pages read in Portuguese", () => {
       "Song filters",
       "Volume",
       "Queue",
-      "Download source",
       "Network",
     ],
   );

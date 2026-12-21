@@ -1224,6 +1224,7 @@ export function LyricsView({
     openLyricCard({
       title: item.title ?? strings.playbackText.unknownTitle,
       artist: item.artist ?? strings.playbackText.unknownArtist,
+      album: item.album,
       artworkUri: item.artworkUri ?? undefined,
       lines: shared,
       colours: lyricCardColours(palette),

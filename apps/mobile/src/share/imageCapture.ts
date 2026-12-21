@@ -5,6 +5,7 @@ import { createContext, useContext, useLayoutEffect, useRef } from "react";
  * it report in, so the drawing can wait until every one has loaded.
  */
 export interface ImageCapture {
+  readonly lead?: { onReady: (uri: string | undefined) => void; retry: number };
   /** An image started loading. */
   readonly add: () => void;
   /** An image loaded, failed, or went away. */

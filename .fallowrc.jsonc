@@ -8,7 +8,12 @@
     // The standalone design review HTML loads these browser assets directly.
     "docs/design/smart-shuffle/review.js",
     "docs/design/smart-shuffle/review.css",
+    // The offline guest preview runs by path (docs/canvas.md, Party Requests).
+    "apps/mobile/scripts/canvas/party.mjs",
+    // Metro invokes partyPage.cjs, which gives this guest page entry to esbuild.
+    "apps/mobile/scripts/partyGuest.js",
     "apps/mobile/scripts/check-release-tag.ts",
+    "apps/sync/scripts/retire-legacy-accounts.ts",
     "scripts/ci/step-durations-cli.ts",
     "scripts/ci/kept-apk.ts",
     "scripts/ci/next-version.ts",
@@ -34,7 +39,6 @@
     "scripts/queue-capture/replay.ts",
     "apps/desktop/scripts/sampleRadio.ts",
     "scripts/music-folder/organize.ts",
-    "scripts/music-folder/replace.ts",
     "scripts/release-lookup/sample.ts",
     // #608's tap bench runs by path (docs/verification/602-608.md).
     "apps/mobile/bench/playlistRecommendationTap.ts",

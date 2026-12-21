@@ -102,6 +102,7 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, { setTypedRel
       "@/selection/useListSelection": stubModule(
         "export const selection={selecting:false},useListSelection=()=>selection",
       ),
+      "@/selection/useDragSelect": stubModule("export const useDragSelect=()=>({})"),
       "@/settings/ytMusic": stubModule("export const useYtMusicEnabled=()=>null"),
       "@/songs/SongList": stubModule(
         'export const SongList=()=>{globalThis.playlistRenderTest.count("SongList");return null}',

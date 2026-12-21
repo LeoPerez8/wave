@@ -8,6 +8,7 @@ import type {
   SongLinkOpeners,
   TagDestination,
   TagWriteStep,
+  TrashAnswer,
 } from "@wave/core";
 import { NativeModule, requireNativeModule } from "expo";
 
@@ -128,6 +129,12 @@ export interface PickedPlaylistFile {
 }
 
 type WaveNativeEvents = {
+  onParty: (
+    event:
+      | { id: string; action: "search"; query: string }
+      | { id: string; action: "request"; token: string; guest: string; name: string | null }
+      | { id: string; action: "approve" | "decline" },
+  ) => void;
   onScanProgress: (event: ScanProgressEvent) => void;
   onScanMissing: (event: ScanMissingEvent) => void;
   onScanBatch: (event: ScanBatchEvent) => void;
@@ -164,11 +171,20 @@ declare class WaveNativeModule extends NativeModule<WaveNativeEvents> {
    * phone charges (the Library store's `libraryToMeasure`), as parallel lists,
    * in place of its list. None leaves it idle.
    */
+  beatMethod(): number;
+  beatEdgeKept(
+    id: number,
+    path: string,
+    size: number,
+    modifiedAt: number,
+    tail: boolean,
+  ): Promise<void>;
   setLibraryToMeasure(
     ids: readonly number[],
     paths: readonly string[],
     sizes: readonly number[],
     modifiedAt: readonly number[],
+    tasks: readonly number[],
   ): Promise<void>;
   /** The first [limit] results the charging job keeps until the app takes them in. */
   libraryMeasurements(limit: number): Promise<LibraryMeasurement[]>;
@@ -225,6 +241,28 @@ declare class WaveNativeModule extends NativeModule<WaveNativeEvents> {
    * which `onConnectivityChanged` follows. Read once; checks use `online()`.
    */
   connectivity(): Connectivity;
+  partyTokens(count: number): Promise<string[]>;
+  partyNetwork(): Promise<import("@wave/core").PartyNetwork>;
+  startPartyServer(
+    address: string,
+    page: string,
+    expiredPage: string,
+    catalogue: string,
+    files: string,
+  ): Promise<{ code: string; port: number }>;
+  partyReply(id: string, json: string): Promise<void>;
+  partyPublish(json: string): Promise<void>;
+  partyNotify(
+    id: string,
+    channel: string,
+    line: string,
+    approve: string,
+    decline: string,
+  ): Promise<void>;
+  partyCancel(id: string): Promise<void>;
+  endPartyServer(): Promise<void>;
+  partyActive(): Promise<boolean>;
+  partyScreenAwake(keep: boolean): void;
   /** Opens the system folder picker and resolves the picked folder's absolute path. */
   pickFolder(): Promise<FolderPick>;
   /** Opens the system file picker for M3U playlists; one result per picked file, none when cancelled. */
@@ -277,6 +315,13 @@ declare class WaveNativeModule extends NativeModule<WaveNativeEvents> {
     paths: readonly string[],
     scanWith: string | null,
   ): Promise<readonly FileDeleteOutcome[]>;
+  /**
+   * Asks Android to move audio files to its trash, with the system's own confirmation
+   * (`MediaStore.createTrashRequest`): `granted` (in the trash, or gone already), `denied`, or
+   * `failed` (a file MediaStore doesn't know, or the request couldn't start). Nothing moves
+   * unless granted. Needs the APK that brought it (Library Health's duplicates).
+   */
+  trashFiles(paths: readonly string[]): Promise<TrashAnswer>;
   /**
    * A download's fill-in is done, whatever it wrote: its file goes to the
    * media scanner with the next batch, with the file it replaced.

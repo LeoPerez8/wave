@@ -11,20 +11,11 @@
  * (a Throwbacks step that left) stays chosen without showing.
  */
 
+import { sameOrder } from "./homeSections.ts";
+import { madeForYouNeedsYouTubeMusic } from "./madeForYou.ts";
+
 /** Where the choice is kept: a synced preference, through the account's `preferences` table. */
 export const SMART_PLAYLISTS_SHOWN_SETTING = "settings.smartPlaylistsShown";
-
-/** The smart playlists that play only with YouTube Music on. */
-const NEEDS_YOUTUBE_MUSIC: readonly string[] = ["global-top"];
-
-/**
- * Whether the smart playlist [id] needs YouTube Music: with it off, the
- * playlist leaves Playlists and the car, and its switch is greyed ("Needs
- * YouTube Music"), the choice kept for when it's back on. Such a playlist
- * stays among those that exist today while YouTube Music is off.
- */
-export const madeForYouNeedsYouTubeMusic = (id: string): boolean =>
-  NEEDS_YOUTUBE_MUSIC.includes(id);
 
 /** The shown ids from what's stored: anything but a list of ids reads as none shown. */
 export const parseSmartPlaylistsShown = (stored: string | null): readonly string[] => {
@@ -46,8 +37,8 @@ export const storedSmartPlaylistsShown = (shown: readonly string[]): string | nu
   shown.length === 0 ? null : JSON.stringify(shown);
 
 /** Whether two choices hold the same ids in the same order. */
-export const sameSmartPlaylistsShown = (a: readonly string[], b: readonly string[]): boolean =>
-  a.length === b.length && a.every((id, index) => id === b[index]);
+export const sameSmartPlaylistsShown: (a: readonly string[], b: readonly string[]) => boolean =
+  sameOrder;
 
 /**
  * [shown] with [id] switched [on]: switched on goes last, switched off leaves

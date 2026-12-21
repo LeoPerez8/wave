@@ -41,6 +41,7 @@ import expo.modules.wavenative.download.AndroidMediaScans
 import expo.modules.wavenative.download.ThreadPriority
 import expo.modules.wavenative.files.AudioLengths
 import expo.modules.wavenative.files.DeleteOutcome
+import expo.modules.wavenative.files.MediaTrash
 import expo.modules.wavenative.files.TrackFileDeleter
 import expo.modules.wavenative.folders.TreeUris
 import expo.modules.wavenative.launcher.LauncherIconRecord
@@ -51,9 +52,12 @@ import expo.modules.wavenative.launch.LaunchThemeStore
 import expo.modules.wavenative.locale.PreferredLanguages
 import expo.modules.wavenative.locale.PreferredLanguageObserver
 import expo.modules.wavenative.lyrics.LyricsReader
+import expo.modules.wavenative.party.PartyHost
+import expo.modules.wavenative.party.partyNetwork
 import expo.modules.wavenative.net.AndroidConnectivity
 import expo.modules.wavenative.net.ConnectivityState
 import expo.modules.wavenative.normalize.FileLoudness
+import expo.modules.wavenative.normalize.BeatEdge
 import expo.modules.wavenative.normalize.LibraryMeasurements
 import expo.modules.wavenative.normalize.LibraryResult
 import expo.modules.wavenative.normalize.LibrarySong
@@ -137,14 +141,21 @@ class WaveNativeModule : Module() {
   private var pendingFolderPick: Promise? = null
   private var pendingPlaylistPick: Promise? = null
   private var pendingImagePick: Promise? = null
+  private var pendingTrash: Promise? = null
 
   private val context: Context
     get() = appContext.reactContext ?: throw Exceptions.ReactContextLost()
 
   override fun definition() = ModuleDefinition {
     Name("WaveNative")
+    Function("beatMethod") { BeatEdge.METHOD }
+    AsyncFunction("beatEdgeKept") { id: Double, path: String, size: Double, modifiedAt: Double, tail: Boolean ->
+      val task = if (tail) LibrarySong.TAIL else LibrarySong.HEAD
+      LibraryMeasurements.playerKept(context, LibrarySong(id.toLong(), path, size.toLong(), modifiedAt.toLong(), task))
+    }
 
     Events(
+      "onParty",
       "onScanProgress",
       "onScanMissing",
       "onScanBatch",
@@ -262,11 +273,11 @@ class WaveNativeModule : Module() {
      * Normalize Volume: the Library files the charging job measures (the Library store's
      * `libraryToMeasure`), as parallel lists, in place of its list. None leaves it idle.
      */
-    AsyncFunction("setLibraryToMeasure") { ids: List<Double>, paths: List<String>, sizes: List<Double>, modifiedAt: List<Double> ->
-      require(ids.size == paths.size && ids.size == sizes.size && ids.size == modifiedAt.size) { "Song lists differ in length" }
+    AsyncFunction("setLibraryToMeasure") { ids: List<Double>, paths: List<String>, sizes: List<Double>, modifiedAt: List<Double>, tasks: List<Int> ->
+      require(ids.size == paths.size && ids.size == sizes.size && ids.size == modifiedAt.size && ids.size == tasks.size) { "Song lists differ in length" }
       LibraryMeasurements.hand(
         context,
-        ids.indices.map { LibrarySong(ids[it].toLong(), paths[it], sizes[it].toLong(), modifiedAt[it].toLong()) },
+        ids.indices.map { LibrarySong(ids[it].toLong(), paths[it], sizes[it].toLong(), modifiedAt[it].toLong(), tasks[it]) },
       )
     }
 
@@ -275,7 +286,16 @@ class WaveNativeModule : Module() {
       LibraryMeasurements.results(context, limit).map { result ->
         val song = result.song
         val file = mapOf("seq" to result.seq.toDouble(), "id" to song.id.toDouble(), "path" to song.path, "sizeBytes" to song.sizeBytes.toDouble(), "modifiedAt" to song.modifiedAt.toDouble())
-        file + when (result.kind) {
+        val edges = buildMap<String, Any> {
+          if (result.method == BeatEdge.METHOD) {
+            result.head?.let { put("head", it) }
+            result.tail?.let { put("tail", it) }
+          }
+          if (isNotEmpty()) put("method", result.method)
+        }
+        val extra = if (edges.isEmpty()) emptyMap() else mapOf("edges" to edges)
+        file + extra + when (result.kind) {
+          LibraryResult.Kind.EDGES -> mapOf("kind" to "edges")
           LibraryResult.Kind.MEASURED -> mapOf("kind" to "measured", "loudness" to result.loudness, "peak" to result.peak)
           LibraryResult.Kind.UNMEASURABLE -> mapOf("kind" to "unmeasurable")
           LibraryResult.Kind.UNREADABLE -> mapOf("kind" to "unreadable")
@@ -349,6 +369,33 @@ class WaveNativeModule : Module() {
      * on mobile data rather than Wi-Fi: the cached answer, read once by JS, which then follows
      * `onConnectivityChanged`.
      */
+    AsyncFunction("partyTokens") { count: Int ->
+      val random = java.security.SecureRandom()
+      val encoder = java.util.Base64.getUrlEncoder().withoutPadding()
+      List(count) { encoder.encodeToString(ByteArray(12).also(random::nextBytes)) }
+    }
+    AsyncFunction("partyNetwork") { partyNetwork(context)?.describe() ?: mapOf("kind" to "none") }
+    AsyncFunction("startPartyServer") { address: String, page: String, expiredPage: String, catalogue: String, files: String ->
+      checkNotNull(PartyHost.current).start(address, page, expiredPage, catalogue, files) { sendEvent("onParty", it) }
+    }
+    AsyncFunction("partyReply") { id: String, json: String -> PartyHost.current?.reply(id, json); Unit }
+    AsyncFunction("partyPublish") { json: String -> PartyHost.current?.publish(json); Unit }
+    AsyncFunction("partyNotify") { id: String, channel: String, line: String, approve: String, decline: String ->
+      PartyHost.current?.notify(id, channel, line, approve, decline); Unit
+    }
+    AsyncFunction("partyCancel") { id: String -> PartyHost.current?.cancel(id); Unit }
+    AsyncFunction("endPartyServer") { PartyHost.current?.end(); Unit }
+    AsyncFunction("partyActive") { PartyHost.current?.active() == true }
+    Function("partyScreenAwake") { keep: Boolean ->
+      appContext.currentActivity?.let { activity ->
+        activity.runOnUiThread {
+          val flag = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+          if (keep) activity.window.addFlags(flag) else activity.window.clearFlags(flag)
+        }
+      }
+      Unit
+    }
+
     Function("connectivity") { connectivityToMap(AndroidConnectivity.cache(context).current) }
 
     /** The system region's country code (Settings › Followed Artists › Country starts from it). */
@@ -494,6 +541,7 @@ class WaveNativeModule : Module() {
         PICK_FOLDER_REQUEST -> onFolderPicked(payload)
         PICK_PLAYLISTS_REQUEST -> onPlaylistsPicked(payload)
         PICK_IMAGE_REQUEST -> onImagePicked(payload)
+        TRASH_REQUEST -> onTrashAnswered(payload)
       }
     }
 
@@ -560,6 +608,31 @@ class WaveNativeModule : Module() {
       if (deleted.isNotEmpty()) AndroidMediaScans.get(context).add(deleted, with = scanWith)
       outcomes.map { it.id }
     }
+
+    /**
+     * Asks Android to move audio files to its trash, with the system's own confirmation
+     * (`MediaStore.createTrashRequest`; Library Health's duplicates, #2432). Resolves `granted`
+     * (they are in the trash, or were gone already), `denied` (the user said no), `failed` (a
+     * file MediaStore doesn't know, or the request couldn't start) or `busy` (another request's
+     * confirmation is still up: that one is left alone, its answer goes to its own caller).
+     * Nothing moves unless granted.
+     */
+    AsyncFunction("trashFiles") { paths: List<String>, promise: Promise ->
+      val activity = appContext.currentActivity ?: throw Exceptions.MissingActivity()
+      if (pendingTrash != null) {
+        WaveLog.w("WaveTrash", "A trash request is still waiting for its answer; this one asks nothing")
+        promise.resolve("busy")
+        return@AsyncFunction
+      }
+      pendingTrash = promise
+      val app = context.applicationContext
+      Thread({
+        val items = runCatching { MediaTrash.items(app, paths) }
+          .onFailure { WaveLog.w("WaveTrash", "Couldn't find the files to trash", it) }
+          .getOrNull()
+        activity.runOnUiThread { askToTrash(activity, promise, items) }
+      }, "wave-trash-request").start()
+    }.runOnQueue(Queues.MAIN)
 
     /**
      * A download's fill-in is done, whatever it wrote: its file goes to the
@@ -829,7 +902,10 @@ class WaveNativeModule : Module() {
       LauncherIconSwitcher(
         app,
         // A picker Wave opened is over it: switching now could close Wave's task under it.
-        isBusy = { pendingFolderPick != null || pendingPlaylistPick != null || pendingImagePick != null },
+        isBusy = {
+          pendingFolderPick != null || pendingPlaylistPick != null || pendingImagePick != null ||
+            pendingTrash != null
+        },
         // The share shortcut belonged to the icon just turned off.
         onSwitched = { ShareShortcut.publish(app) },
       ).also {
@@ -837,6 +913,33 @@ class WaveNativeModule : Module() {
         launcherIconSwitcher = it
       }
     }
+
+  /** Shows Android's trash confirmation for [items], unless a newer request took its place. */
+  private fun askToTrash(activity: Activity, promise: Promise, items: MediaTrash.Items?) {
+    if (pendingTrash !== promise) return
+    fun answer(value: String) {
+      pendingTrash = null
+      promise.resolve(value)
+    }
+    if (items is MediaTrash.Items.Unknown) {
+      WaveLog.w("WaveTrash", "MediaStore doesn't know ${items.paths.size} file(s); nothing was trashed")
+    }
+    val uris = (items as? MediaTrash.Items.Found)?.uris ?: return answer("failed")
+    if (uris.isEmpty()) return answer("granted")
+    try {
+      val request = MediaStore.createTrashRequest(activity.contentResolver, uris, true)
+      activity.startIntentSenderForResult(request.intentSender, TRASH_REQUEST, null, 0, 0, 0)
+    } catch (e: Exception) {
+      WaveLog.w("WaveTrash", "Couldn't ask Android to trash the files", e)
+      answer("failed")
+    }
+  }
+
+  private fun onTrashAnswered(payload: OnActivityResultPayload) {
+    val promise = pendingTrash ?: return
+    pendingTrash = null
+    promise.resolve(if (payload.resultCode == Activity.RESULT_OK) "granted" else "denied")
+  }
 
   private fun onFolderPicked(payload: OnActivityResultPayload) {
     val promise = pendingFolderPick ?: return
@@ -1041,5 +1144,6 @@ class WaveNativeModule : Module() {
     const val PICK_FOLDER_REQUEST = 0x5741
     const val PICK_PLAYLISTS_REQUEST = 0x5742
     const val PICK_IMAGE_REQUEST = 0x5743
+    const val TRASH_REQUEST = 0x5744
   }
 }

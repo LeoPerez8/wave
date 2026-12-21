@@ -97,6 +97,36 @@ const EMPTY = {
   namedInLibrary: null,
 };
 
+test("an exact title puts the most played matching recording first", () => {
+  const query = "casei com a putaria";
+  const first = {
+    ...song("first"),
+    title: query.toUpperCase(),
+    artists: ["Doanzinho Bregadeira"],
+    views: 843,
+  };
+  const original = {
+    ...song("bN8S3cRF9X0"),
+    title: "Casei Com a Putaria",
+    artists: ["Mc Paiva ZS", "MC Ryan SP", "Kotim"],
+    views: 328_000_000,
+  };
+  const other = { ...song("Felina"), views: 429_000_000 };
+  const search = (text: string) =>
+    ytSectionView(
+      stepYtSection(typed(YT_SECTION_HIDDEN, text), {
+        type: "found",
+        query: text,
+        songs: [first, other, original],
+        ...NONE,
+      }),
+      library,
+    );
+  assert.deepEqual(search(query)?.top, { kind: "song", song: original });
+  assert.deepEqual(search(query)?.songs, [original, first, other]);
+  assert.deepEqual(search(query + " doanzinho")?.top, { kind: "song", song: first });
+});
+
 describe("ytSectionView", () => {
   test("shows the songs that aren't in the Library, in YT Music's order", () => {
     const view = ytSectionView(results([song("b"), song("mine"), song("a")]), library);

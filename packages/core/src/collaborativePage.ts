@@ -54,6 +54,7 @@ export const collaborativePageMembers = (
  * and their full name for the song's menu.
  */
 export interface EntryAdder {
+  readonly requested?: true;
   readonly initial: string;
   readonly name: string;
   readonly photoUrl: string | null;

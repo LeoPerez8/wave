@@ -7,11 +7,15 @@ import {
   keepAddToPlaylistOrder,
   nextPlaylistName,
   playlistPickerSubjectScrolls,
+  playlistPresenceLine,
   type Catalogue,
+  type PlaylistMark,
+  type PlaylistMarkCell,
+  type PlaylistPresence,
   type PlaylistNameCheck,
   type PlaylistSong,
 } from "@wave/core";
-import { Fragment, useContext, useState } from "react";
+import { Fragment, useContext, useEffect, useRef, useState } from "react";
 import { StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
 
 import { Text } from "@/components/Text";
@@ -27,6 +31,7 @@ import { confirmAction } from "@/overlay/alert";
 import { CardEntries } from "@/overlay/CardEntries";
 import { followUp, openOverlay, OverlayContentHeight, presentOverlay } from "@/overlay/overlay";
 import { showToast } from "@/overlay/toast";
+import { PERF_ENABLED, perfMark } from "@/perf/perf";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import { usePlaylists } from "./hooks";
@@ -43,6 +48,7 @@ import {
   knownPlaylists,
   pickPlaylistImage,
   playlistNames,
+  playlistPresence,
   removePlaylistImage,
   renamePlaylist,
 } from "./playlists";
@@ -168,6 +174,11 @@ function NameCard({
 export interface AddSubject {
   readonly title: string;
   readonly songs: () => Promise<readonly PlaylistSong[]>;
+  /**
+   * The same songs in any order, read without their full rows: what the marks check when
+   * reading [songs] would cost more (an artist's 2,000 songs, #2415). Else the marks read [songs].
+   */
+  readonly markSongs?: (() => Promise<readonly PlaylistSong[]>) | undefined;
 }
 
 /**
@@ -218,7 +229,8 @@ function AddCard({ subject, close }: { subject: AddSubject; close: () => void })
     setChoices({ source: allPlaylists, rows: keepAddToPlaylistOrder(allPlaylists, choices.rows) });
   }
   const search = usePlaylistPickerSearch(choices.rows);
-  const { strings } = useLocalisation();
+  const { language, strings } = useLocalisation();
+  const presence = useSubjectPresence(subject, allPlaylists);
   const maxHeight = useContext(OverlayContentHeight);
   const { fontScale } = useWindowDimensions();
   const [headingHeight, setHeadingHeight] = useState(0);
@@ -293,7 +305,10 @@ function AddCard({ subject, close }: { subject: AddSubject; close: () => void })
             {(index > 0 || search.showNewPlaylist) && <Hairline />}
             <PlaylistEntry
               name={playlist.name}
-              detail={strings.playlists.songs(playlist.trackCount)}
+              {...presenceProps(
+                playlistPresenceLine(presence.get(playlist.id), language),
+                strings.playlists.songs(playlist.trackCount),
+              )}
               paths={playlist.thumbPaths}
               onPress={() => {
                 close();
@@ -306,6 +321,59 @@ function AddCard({ subject, close }: { subject: AddSubject; close: () => void })
     </>
   );
 }
+
+const NO_PRESENCE: ReadonlyMap<number, PlaylistPresence> = new Map();
+
+/**
+ * How many of [subject]'s songs each playlist already holds, checked after the card opens (it
+ * never waits for it, #1599) and again when the playlists change while it shows (an add from
+ * another phone): [recheckOn] is the playlists as last read, any change to it checks again.
+ * Empty until the first answer: the rows show their song counts.
+ */
+const useSubjectPresence = (
+  subject: AddSubject,
+  recheckOn: unknown,
+): ReadonlyMap<number, PlaylistPresence> => {
+  const [presence, setPresence] = useState(NO_PRESENCE);
+  // The subject's songs are read once (an artist's 2,000 songs), as ids alone when it can; a
+  // playlist change only checks again.
+  const songs = useRef<{ subject: AddSubject; read: Promise<readonly PlaylistSong[]> } | null>(
+    null,
+  );
+  useEffect(() => {
+    let live = true;
+    if (songs.current?.subject !== subject) {
+      songs.current = { subject, read: (subject.markSongs ?? subject.songs)() };
+    }
+    void songs.current.read
+      .then((rows) => playlistPresence(rows))
+      .then(
+        (next) => {
+          if (!live) return;
+          setPresence(next);
+          // The marks' first frame, for perf runs (#2415): timed from the tap that opened the card.
+          if (PERF_ENABLED) {
+            requestAnimationFrame(() => perfMark("addToPlaylist.marks", String(next.size)));
+          }
+        },
+        // The marks are a hint: without them the rows keep their counts.
+        () => {},
+      );
+    return () => {
+      live = false;
+    };
+  }, [subject, recheckOn]);
+  return presence;
+};
+
+/** A playlist row's second line and right cell: its mark, or its song count when it holds none. */
+const presenceProps = (
+  mark: PlaylistMark | null,
+  count: string,
+): { detail: string; trailing?: PlaylistMarkCell; spokenDetail?: string } =>
+  mark === null
+    ? { detail: count }
+    : { detail: mark.line, trailing: mark.trailing, spokenDetail: mark.spoken };
 
 // ---------------------------------------------------------------------------
 // Flows

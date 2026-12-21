@@ -44,6 +44,7 @@ const nativeMenus =
     : null;
 
 export interface SongRowActions {
+  readonly songHeight?: number | undefined;
   readonly summaryMenu?:
     | {
         id: number;
@@ -108,6 +109,16 @@ const TRAILING = {
 const LEAD_COVER = CELL * 9;
 
 /** One memoized song leaf. Its list owns all changing stores and menu planning. */
+const coverIdentity = (props: SongRowPresentation) =>
+  props.coverArtist
+    ? {
+        title: props.title,
+        artist: props.coverArtist,
+        album: props.coverAlbum,
+        videoId: props.coverVideo,
+      }
+    : undefined;
+
 export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRowActions) {
   useRenderCount("SongRow");
   const { fontScale } = useWindowDimensions();
@@ -163,12 +174,12 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
         accessible
         accessibilityLabel={props.accessibilityLabel}
         className="flex-row items-center"
-        style={{ height: grid.row }}
+        style={{ height: props.songHeight ?? grid.row }}
       >
         <Artwork uri={undefined} size={CELL * 5} radius={RADIUS.row} />
       </View>
     );
-  const rowHeight = songRowHeight(props.oneLine, fontScale);
+  const rowHeight = props.songHeight ?? songRowHeight(props.oneLine, fontScale);
   const fileIcon = (
     <IconFileOff size={FILE_MARK} color={tertiary} strokeWidth={ICON.button.stroke} />
   );
@@ -213,10 +224,20 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
           props.leading === "rankedCover" ? (
             props.fadedCover || props.dimmed ? (
               <View style={{ opacity: DISABLED_COVER_OPACITY }}>
-                <Artwork uri={props.artworkUri} size={CELL * 5} radius={RADIUS.row} />
+                <Artwork
+                  identity={coverIdentity(props)}
+                  uri={props.artworkUri}
+                  size={CELL * 5}
+                  radius={RADIUS.row}
+                />
               </View>
             ) : (
-              <Artwork uri={props.artworkUri} size={CELL * 5} radius={RADIUS.row} />
+              <Artwork
+                identity={coverIdentity(props)}
+                uri={props.artworkUri}
+                size={CELL * 5}
+                radius={RADIUS.row}
+              />
             )
           ) : !props.fileNotFound && props.number !== undefined ? (
             <RankNumber
@@ -457,7 +478,12 @@ function LeadSong({
         <IconCloudDownload size={CELL * 3.75} color={secondary} strokeWidth={ICON.button.stroke} />
       </View>
     ) : (
-      <Artwork uri={props.artworkUri} size={LEAD_COVER} radius={RADIUS.tile} />
+      <Artwork
+        identity={coverIdentity(props)}
+        uri={props.artworkUri}
+        size={LEAD_COVER}
+        radius={RADIUS.tile}
+      />
     );
   return (
     <View

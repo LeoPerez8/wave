@@ -398,7 +398,8 @@ export class FakeDevice implements Device {
     } else if (label === "Home options") {
       this.homeMenu = true;
       this.render(this.clock, 12);
-    } else if (label === "Settings" && this.homeMenu) {
+    } else if (label === "Settings") {
+      // The gear on Home's title line (#1932), or the entry in Home's older menu (#1696).
       this.homeMenu = false;
       this.navigate("/settings");
     } else if (label === "About Wave") this.navigate("/settings/version-history");
@@ -635,6 +636,7 @@ export class FakeDevice implements Device {
         ...tabs,
       ];
     return [
+      { desc: "Settings", bounds: [1120, 180, 1260, 320] },
       { desc: "Home options", bounds: [1260, 180, 1400, 320] },
       { desc: "Next track", bounds: [1260, 2720, 1380, 2840] },
       mini,

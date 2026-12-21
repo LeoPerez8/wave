@@ -31,6 +31,7 @@ import {
   touchTakenOver,
 } from "@/lib/backgroundWork";
 import { followFixSongsSummary } from "@/library/findLyricsAndGenre";
+import { followLibraryHealth } from "@/library/libraryHealth";
 import { startKeptPlayTotals } from "@/library/keptPlayTotals";
 import { useAllFilesAccess } from "@/library/hooks";
 import { resumePlaylistImports } from "@/library/playlistImports";
@@ -284,6 +285,10 @@ export default function RootLayout() {
 
   // A whole-Library lyrics and genre run that ended in the background says how it went.
   useEffect(() => afterFirstSettled("lookupSummary", followFixSongsSummary), []);
+
+  // Library Health's count, kept in memory after each scan, download and Fix Songs run, so its
+  // page and Settings › Library's row open without counting (#1599).
+  useEffect(() => afterFirstSettled("libraryHealth", followLibraryHealth), []);
 
   // The root's effects run after every screen's: from here, an unnamed block before the first
   // screen settles is no longer the first mount's (#1434).

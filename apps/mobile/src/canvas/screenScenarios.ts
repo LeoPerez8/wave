@@ -23,14 +23,15 @@ const screen = (name: string, route: string, shows: string): UntargetedScenario 
   route,
   shows,
   target: null,
-  open: async () => {},
+  // The release dates' notice would cover the screen as the Library's lookup starts.
+  open: () => releaseNoticeSaid(),
 });
 
 const waitFor = <T>(read: () => T | null | undefined): Promise<T> =>
   waitForControl(read, "Canvas screen");
 
 /** Press a rendered slot (a button, or a toggle such as Lyrics) so its component-local state opens. */
-const press = async (label: string): Promise<void> => {
+export const press = async (label: string): Promise<void> => {
   const element = await waitFor(() =>
     [...document.querySelectorAll<HTMLElement>('[role="button"], [role="switch"]')].find((node) => {
       const rect = node.getBoundingClientRect();
@@ -46,7 +47,7 @@ const press = async (label: string): Promise<void> => {
   element.click();
 };
 
-const nowPlaying = async (): Promise<void> => {
+export const nowPlaying = async (): Promise<void> => {
   const { openNowPlaying } = await import("@/nowPlaying/sheet");
   openNowPlaying();
 };
@@ -407,7 +408,7 @@ const playingCardJam = async (): Promise<void> => {
   openPlayingActions("full");
 };
 
-const nowPlayingMenu = async (): Promise<void> => {
+export const nowPlayingMenu = async (): Promise<void> => {
   await releaseNoticeSaid();
   await nowPlaying();
   const { currentLocalisation } = await import("@/localisation/localisation");
@@ -746,6 +747,32 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
       `Settings' ${route.slice("/settings/".length)} page.`,
     ),
   ),
+  ...(
+    [
+      [
+        "settings-playback-smart-off",
+        "Playback with Smart Crossfade off: the seconds slider.",
+        false,
+        0,
+      ],
+      [
+        "settings-playback-beats-early",
+        "Playback's beats slider 2 beats early: the overlap.",
+        true,
+        -2,
+      ],
+      ["settings-playback-beats-late", "Playback's beats slider 2 beats late: the pause.", true, 2],
+    ] as const
+  ).map(([name, shows, smart, beats]) => ({
+    ...screen(name, "/settings/playback", shows),
+    open: async () => {
+      const { setBeatOffset, setSmartCrossfade } = await import("@/settings/smartCrossfade");
+      const { setCrossfadeSeconds } = await import("@/settings/crossfade");
+      setSmartCrossfade(smart);
+      setBeatOffset(beats);
+      if (!smart) setCrossfadeSeconds(6);
+    },
+  })),
   ...["left", "right"].map((side) =>
     screen(
       `settings-swipe-actions-${side}`,

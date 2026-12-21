@@ -126,12 +126,15 @@ export const recognizeLayer = (options: RecognizeOptions) =>
         resolve: (song, signal) =>
           resolveRecognition(
             {
+              timing: (stage, ms) => options.log("info", `Recognition ${stage}: ${ms} ms`),
               library: async () => trackQuery(db, "files").all(),
               ytMusic: yt.enabled,
-              search: async (_asker, query) => {
+              search: async (_asker, query, lookupSignal) => {
                 if (!options.online()) return { ok: false, reason: "offline" };
                 try {
-                  const page = (await call("search", { query })) as { songs?: unknown };
+                  const page = (await Effect.runPromise(kotlin.call("search", { query } as never), {
+                    signal: lookupSignal,
+                  })) as { songs?: unknown };
                   return { ok: true, songs: ytSongs(page.songs) };
                 } catch {
                   return { ok: false, reason: "failed" };

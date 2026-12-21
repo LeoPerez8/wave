@@ -20,10 +20,10 @@ import {
 import type { FavoriteRow } from "@wave/client";
 import { useTabScrollToTop } from "@/lib/useTabScrollToTop";
 import { useCallback, useMemo, useRef, useState, type ReactElement } from "react";
-import { View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
 
 import { CatalogLine } from "@/catalog/CatalogLine";
-import { CELL, grid } from "@/catalog/grid";
+import { CELL, favoriteRowHeight, grid } from "@/catalog/grid";
 import { SECTION_HEAD } from "@/catalog/sectionHead";
 import { useChromeInset } from "@/chrome/chrome";
 import { EmptyState } from "@/components/EmptyState";
@@ -34,18 +34,16 @@ import { playPlaylist } from "@/playback/actions";
 import { openTrackActions, openUnsearchedActions, type MenuOptions } from "@/playback/ActionsMenu";
 import type { ActionItems, TrackItem } from "@/playback/actionTargets";
 import { runTrackSwipe } from "@/playback/rowSwipe";
+import { useDragSelect } from "@/selection/useDragSelect";
 import { useListSelection } from "@/selection/useListSelection";
 import { SongList, type SongListSelection } from "@/songs/SongList";
-import {
-  librarySongEntry,
-  SINGLE_KIND_SONG_CARD,
-  type SongListEntry,
-} from "@/songs/songListSources";
+import { favoriteRow, type SongListEntry } from "@/songs/songListSources";
 import { DownloadProgressLine } from "@/ytmusic/DownloadGroupControls";
 import { openYtSongActions, runYtSongSwipe } from "@/ytmusic/YtSongActions";
 import { listDownloadAction, useFavoritesDownloadButton } from "@/ytmusic/YtSongList";
 
 import { unstarFavoritesWithoutFile } from "./favorites";
+import { useDragSelectPreview } from "./dragSelectPreview.ts";
 import { FavoritesExportLine } from "./FavoritesExportLine";
 import { entryText, FindFrame, FindHead, useFindInLegendList } from "./FindInPlaylist";
 import { SpineHead } from "./SpineHead";
@@ -85,38 +83,6 @@ const itemKey = (item: Item): string =>
 const NO_KEYS: readonly string[] = [];
 const NO_ENTRIES: readonly Entry[] = [];
 
-/**
- * A favorite's row: a Library song as the Library shows it (missing songs
- * dimmed, as ever), one without a file as a playlist's YT Music entry
- * (streamed; dimmed and still while it can't play: YT Music off, offline),
- * an unsearched one as any song, an unavailable one dimmed.
- */
-const favoriteRow = (entry: Entry): SongListEntry => {
-  switch (entry.source) {
-    case "library":
-      return librarySongEntry(entry.track, SINGLE_KIND_SONG_CARD);
-    case "stream":
-      return {
-        source: { kind: "ytMusic", song: entry.song },
-        state: SINGLE_KIND_SONG_CARD,
-        gated: true,
-      };
-    case "unsearched":
-      return {
-        source: { kind: "unsearched", song: entry.song },
-        state: SINGLE_KIND_SONG_CARD,
-        facts: {
-          streamed: true,
-          unsearched: true,
-          artistNames: entry.song.artists,
-          favorite: true,
-        },
-      };
-    case "unavailable":
-      return { source: { kind: "unavailable", song: entry.song }, state: SINGLE_KIND_SONG_CARD };
-  }
-};
-
 const shownRows = new WeakMap<Entry, SongListEntry>();
 
 /** [favoriteRow], kept per entry as read: the list asks for rows on every layout. */
@@ -133,6 +99,9 @@ const shownRow = (item: Item): SongListEntry | null => {
 
 /** Whether the selection bar can act on it: an unavailable song has nothing to act on. */
 const checkable = (entry: Entry): boolean => entry.source !== "unavailable";
+
+/** A row selection can check: a favorite still in the library, never a group head. */
+const checkableItem = (item: Item): boolean => !isHead(item) && checkable(item);
 
 /** The selection bar acts on the checked songs, the Library's and YT Music's alike. */
 const tracksOf = (selected: readonly Entry[]): ActionItems => ({
@@ -350,6 +319,7 @@ function FavoriteRows({
   header: ReactElement;
 }) {
   const { strings, language } = useLocalisation();
+  const { fontScale } = useWindowDimensions();
   const list = useRef<LegendListRef>(null);
   useTabScrollToTop(list);
   const bottomInset = useChromeInset();
@@ -361,10 +331,31 @@ function FavoriteRows({
   });
   const spine = useSpine(spineKeys, list);
   const find = useFindInLegendList(list, entries, entryText, true);
-  const { listProps } = useListScroll(find.initialOffset, true);
+  const { listProps, scroll, scrollRef } = useListScroll(find.initialOffset, true);
   const { found, shown } = find;
   const places = useMemo(() => new Map(entries.map((entry, index) => [entry, index])), [entries]);
   const rows = useMemo(() => withGroupHeads(shown, lastPlayed), [shown, lastPlayed]);
+  // Drag-select (A3), as in Songs: the spine stays available while selecting. It reads the
+  // list's own rows, Last played's group heads among them, which it never checks.
+  const dragSelect = useDragSelect({
+    list,
+    scroll: { scrollRef, scroll },
+    data: rows,
+    keyOf: itemKey,
+    canCheck: checkableItem,
+    selection: listSelection,
+    // Selecting never pulls Find in Playlist into view: the edge stops where the field hides.
+    scrollFloor: found === null && !find.pinned ? find.openingOffset : 0,
+  });
+  // The canvas starts selecting here (a held press opens no menu in the browser); its indexes
+  // count the checkable songs, never Last played's group heads.
+  useDragSelectPreview({
+    rows: selectable,
+    keyOf: favoriteEntryKey,
+    start: listSelection.start,
+    selection: listSelection,
+    ready: selectable.length > 0,
+  });
   const selection = useMemo(
     (): SongListSelection<Item> => ({
       selecting: listSelection.selecting,
@@ -375,7 +366,7 @@ function FavoriteRows({
       start: (item) => {
         if (!isHead(item) && checkable(item)) listSelection.start(item);
       },
-      checkable: (item) => !isHead(item) && checkable(item),
+      checkable: checkableItem,
     }),
     [listSelection],
   );
@@ -420,11 +411,13 @@ function FavoriteRows({
         data={rows}
         keyExtractor={itemKey}
         song={songRow}
+        songHeight={favoriteRowHeight(fontScale)}
         // A row's "ago" changes with the plays, not with anything SongList follows: it re-renders
         // its rows when the labels do, so a song that just played says "just now" in its place.
         extraData={songRow}
         context={FAVORITES_CONTEXT}
         selection={selection}
+        dragSelect={dragSelect}
         onPlay={onPlay}
         onMenu={onMenu}
         onSongSwipe={onSongSwipe}

@@ -3,6 +3,8 @@ import { describe, test } from "node:test";
 
 import {
   VIDEO_ALBUM_COVERS_KEPT,
+  coverCandidates,
+  savedArtwork,
   barlessCover,
   coverVideoId,
   keepVideoAlbumCover,
@@ -273,4 +275,20 @@ describe("a video's square album cover", () => {
     assert.equal(kept.has("v0"), false);
     assert.equal(kept.has(`v${VIDEO_ALBUM_COVERS_KEPT}`), true);
   });
+});
+test("a snapshot song without artwork has no video thumbnail", () => {
+  assert.equal(streamedSongCover({ videoId: "song:42", artworkUrl: null }), undefined);
+});
+
+test("saved cover resolution stops at the provider's best size", () => {
+  const url = "https://lh3.googleusercontent.com/abc=w120-h120";
+  const cover = { url, pixels: 1200, path: "local" };
+  assert.equal(
+    savedArtwork({ title: "Song", artist: "River" }, url, 1800, [cover], true).answer,
+    "local",
+  );
+  assert.deepEqual(
+    coverCandidates(videoCoverUrl("0fllyJTBsRU"), 1200).map((item) => item.size),
+    [720, 720, 180],
+  );
 });

@@ -1,3 +1,4 @@
+import { beatSource, keepBeatEdge, type BeatSource } from "@wave/client/db/beatEdges";
 import {
   listSongs,
   listGenres,
@@ -258,6 +259,7 @@ import {
   type LibrarySongSort,
   type PlaylistPlays,
   type PlaylistSong,
+  type PlaylistPresence,
   type MissingTrack,
   type FavoriteWithoutFile,
   type NewFavoriteWithoutFile,
@@ -275,6 +277,8 @@ import {
   type TryAgainAnswered,
   type UnsearchedSong,
   type YtAlbumSong,
+  type EntrySwapWrite,
+  type OriginalSearch,
   type YtArtistSaved,
   type SavedLyrics,
   type SongLoudness,
@@ -318,7 +322,8 @@ import {
   selectPrivateCopyNotices,
 } from "@wave/client/db/collaborations";
 
-import { selectAlbumDetail, selectAlbums } from "@wave/client/db/albums";
+import { selectAlbumDetail, selectAlbumSongIds, selectAlbums } from "@wave/client/db/albums";
+import { selectGenreSongIds } from "@wave/client/db/genres";
 import {
   forgetReceivedInvite,
   keepReceivedInvites,
@@ -330,6 +335,7 @@ import { importedPlays, saveImportedPlays, selectImportTracks } from "@wave/clie
 import {
   selectArtistCovers,
   selectArtistDetail,
+  selectArtistSongIds,
   selectArtistSongs,
   selectArtists,
   selectArtistNamesForLink,
@@ -364,6 +370,7 @@ import {
   type GenreOrderSlice,
 } from "@wave/client/db/genrePages";
 
+import { songArtwork } from "@wave/client/db/songArtwork";
 import type { RowPage } from "@wave/client/db/database";
 import { optimizeDatabase } from "@wave/client/db/connection";
 
@@ -411,6 +418,7 @@ import {
 } from "@wave/client/db/playlistImages";
 import {
   addToPlaylist,
+  selectPlaylistPresence,
   createPlaylist,
   deletePlaylist,
   movePlaylistItem,
@@ -453,6 +461,27 @@ import {
   type PlaylistUnsearched,
   type UnsearchedEntriesSettled,
 } from "@wave/client/db/playlists";
+import {
+  keepOriginalSearch,
+  selectEntrySwaps,
+  selectLibraryVideos,
+  selectOriginalSearches,
+  selectVideoEntries,
+  swapEntries,
+  undoEntrySwapWrite,
+  type EntrySwapsWritten,
+  type LibraryVideo,
+  type ListedEntrySwap,
+  type VideoEntry,
+} from "@wave/client/db/videoOriginals";
+import {
+  markEntriesVideoGone,
+  replaceGoneEntry,
+  searchEntriesAgain,
+  selectPlaylistHealthRows,
+  unmarkEntriesVideoGone,
+  type PlaylistHealthWritten,
+} from "@wave/client/db/playlistHealth";
 import {
   addFavoritesWithoutFile,
   removeFavoritesWithoutFile,
@@ -504,8 +533,13 @@ import {
 } from "@wave/client/db/fileDeletions";
 import {
   fixReplacementDuplicate,
+  mergeDuplicateGroups,
   selectDuplicateCheckFiles,
+  undoDuplicateMerges,
   type DuplicateFixToApply,
+  type DuplicateGroupToMerge,
+  type DuplicateGroupsMerged,
+  type MovedHistory,
 } from "@wave/client/db/replacementDuplicates";
 import {
   keepLyricsMiss,
@@ -538,8 +572,11 @@ import {
 } from "@wave/client/db/save";
 
 import {
+  selectPartyFiles,
   selectKnownFiles,
   selectLibraryLookupSongs,
+  selectLibraryHealthSongs,
+  selectDuplicateCopyDetails,
   markVideoAlbumNotFound,
   selectPlayableSongs,
   selectPlayableSongIds,
@@ -790,6 +827,7 @@ export class LibraryStore extends Context.Service<
     readonly downloadsToForget: (
       jobs: readonly YtDownloadJournalJob[],
     ) => Effect.Effect<readonly string[], LibraryStoreError>;
+    readonly partyFiles: Effect.Effect<ReturnType<typeof selectPartyFiles>, LibraryStoreError>;
     readonly listSongs: Effect.Effect<readonly SongRow[], LibraryStoreError>;
     /** The Library's songs added at [from] or later: what Just arrived reads (`songsAddedSince`). */
     readonly songsAddedSince: (
@@ -848,6 +886,68 @@ export class LibraryStore extends Context.Service<
      * whether it has lyrics, for the whole-Library run.
      */
     readonly listLibraryLookupSongs: Effect.Effect<readonly LibraryLookupSong[], LibraryStoreError>;
+    /** Every Library file as Library health counts it (Core's `libraryHealth`). */
+    readonly listLibraryHealthSongs: Effect.Effect<
+      ReturnType<typeof selectLibraryHealthSongs>,
+      LibraryStoreError
+    >;
+    /** The Library files [ids] as Library health counts them: songs a Fix Songs run just wrote. */
+    readonly libraryHealthSongsWithIds: (
+      ids: readonly number[],
+    ) => Effect.Effect<ReturnType<typeof selectLibraryHealthSongs>, LibraryStoreError>;
+    /** Every search for a music video's original the index keeps, by video id. */
+    readonly originalSearches: Effect.Effect<
+      ReadonlyMap<string, OriginalSearch>,
+      LibraryStoreError
+    >;
+    /** Keeps what the search for [videoId]'s original found at [at] (null: a miss). */
+    readonly keepOriginalSearch: (
+      videoId: string,
+      at: number,
+      found: YtAlbumSong | null,
+    ) => Effect.Effect<void, LibraryStoreError>;
+    /** The live entries of live playlists holding a music video, as the swap reads them. */
+    readonly listVideoEntries: Effect.Effect<readonly VideoEntry[], LibraryStoreError>;
+    /** The Library files that are a music video (recorded or inferred). */
+    readonly listLibraryVideos: Effect.Effect<readonly LibraryVideo[], LibraryStoreError>;
+    /** Swaps the entries [writes] (Core's `entrySwapsDue`) for their original, stamped to sync. */
+    readonly swapEntries: (
+      writes: readonly EntrySwapWrite[],
+    ) => Effect.Effect<EntrySwapsWritten, LibraryStoreError>;
+    /** The entries swapped on their own that still hold their original: Swapped for You. */
+    readonly listEntrySwaps: Effect.Effect<readonly ListedEntrySwap[], LibraryStoreError>;
+    /** Undo: the entry [syncId] holds [ytSong] (Core's `undoEntrySwap`), stamped to sync. */
+    readonly undoEntrySwap: (
+      syncId: string,
+      ytSong: string,
+    ) => Effect.Effect<EntrySwapsWritten, LibraryStoreError>;
+    /** Every live playlist entry, as Library Health's Playlists section counts it. */
+    readonly listPlaylistHealthRows: Effect.Effect<
+      ReturnType<typeof selectPlaylistHealthRows>,
+      LibraryStoreError
+    >;
+    /** YouTube said [videoId] is gone: the entries holding it are marked so, stamped to sync. */
+    readonly markVideoGone: (
+      videoId: string,
+    ) => Effect.Effect<PlaylistHealthWritten, LibraryStoreError>;
+    /** [videoId] played after all: the entries holding it lose the gone mark. */
+    readonly unmarkVideoGone: (
+      videoId: string,
+    ) => Effect.Effect<PlaylistHealthWritten, LibraryStoreError>;
+    /** Search Again: the entries [itemIds] an import couldn't find are unsearched again. */
+    readonly searchEntriesAgain: (
+      itemIds: readonly number[],
+    ) => Effect.Effect<PlaylistHealthWritten, LibraryStoreError>;
+    /** Find: the entry [itemId], still holding [from], holds [song] in its place. */
+    readonly replaceGoneEntry: (
+      itemId: number,
+      from: string,
+      song: YtAlbumSong,
+    ) => Effect.Effect<PlaylistHealthWritten, LibraryStoreError>;
+    /** The plays, star and playlists of the Tracks [ids]: a duplicate's copies. */
+    readonly duplicateCopyDetails: (
+      ids: readonly number[],
+    ) => Effect.Effect<ReturnType<typeof selectDuplicateCopyDetails>, LibraryStoreError>;
     /**
      * The songs whose genre tag has several values, with every value (the
      * Library files them under the first): what Genre mixes count.
@@ -906,6 +1006,14 @@ export class LibraryStore extends Context.Service<
     ) => Effect.Effect<ArtistDetail | null, LibraryStoreError>;
     /** Every song of a genre, as full rows: what its menu acts on (its screen opens on `openGenre`). */
     readonly getGenre: (id: number) => Effect.Effect<GenreDetail | null, LibraryStoreError>;
+    /**
+     * The ids of an album's, artist's or genre's songs as `getAlbum`, `getArtist` and `getGenre`
+     * give them, in no order: what Add to Playlist's marks check, without reading their rows.
+     */
+    readonly collectionSongIds: (
+      kind: "album" | "artist" | "genre",
+      id: number,
+    ) => Effect.Effect<readonly number[], LibraryStoreError>;
     /**
      * What a genre's screen opens on (#601): its header and count, and the
      * first page of its songs in [sort], read by an index seek; null once
@@ -1012,6 +1120,15 @@ export class LibraryStore extends Context.Service<
     readonly songLoudness: (
       ids: readonly number[],
     ) => Effect.Effect<ReadonlyMap<number, SongLoudness>, LibraryStoreError>;
+    readonly beatSource: (
+      path: string,
+      tail: boolean,
+      method: number,
+    ) => Effect.Effect<BeatSource | undefined, LibraryStoreError>;
+    readonly keepBeatEdge: (
+      source: BeatSource,
+      result: string,
+    ) => Effect.Effect<void, LibraryStoreError>;
     /**
      * The songs among [ids], in their order, Normalize Volume should measure:
      * Library files without tags not measured, or tried, as they are now.
@@ -1029,8 +1146,10 @@ export class LibraryStore extends Context.Service<
     ) => Effect.Effect<boolean, LibraryStoreError>;
     /** The gain every Library song with a value plays at, for the typical gain (Core's `typicalGain`). */
     readonly libraryGains: Effect.Effect<readonly number[], LibraryStoreError>;
-    /** Every Library file Normalize Volume should measure, oldest first, for the charging job. */
-    readonly libraryToMeasure: Effect.Effect<readonly SongToMeasure[], LibraryStoreError>;
+    /** Every Library file needing loudness or beat analysis, oldest first, for the charging job. */
+    readonly libraryToMeasure: (
+      method: number,
+    ) => Effect.Effect<readonly SongToMeasure[], LibraryStoreError>;
     /**
      * Keeps what the charging job measured, in one go; the Track ids kept,
      * leaving out files that changed since or have tags now.
@@ -1237,6 +1356,10 @@ export class LibraryStore extends Context.Service<
     ) => Effect.Effect<readonly string[], LibraryStoreError>;
     /** Deleted playlists' image files, returned once to delete. */
     readonly takeDeletedPlaylistImages: Effect.Effect<readonly string[], LibraryStoreError>;
+    /** How many of [songs] each playlist already holds (Core's `playlistPresence`). */
+    readonly playlistPresence: (
+      songs: readonly PlaylistSong[],
+    ) => Effect.Effect<ReadonlyMap<number, PlaylistPresence>, LibraryStoreError>;
     /** Appends the songs the playlist doesn't have yet (Core's `planPlaylistSongs`). */
     readonly addToPlaylist: (
       id: number,
@@ -1415,7 +1538,7 @@ export class LibraryStore extends Context.Service<
     readonly listDislikes: Effect.Effect<readonly DislikedSong[], LibraryStoreError>;
     /** The Library's songs the dislikes are about, each with its video (Core's `dislikedSongs` reads them). */
     readonly dislikedTracks: Effect.Effect<readonly DislikedTrack[], LibraryStoreError>;
-    /** Every Library file with its length, bitrate and size (Core's `qualityUpgradeSongs` weighs them). */
+    /** Every Library file with its length, bitrate and size (Core's `qualityDowngradeSongs` weighs them). */
     readonly qualityFiles: Effect.Effect<readonly QualityFile[], LibraryStoreError>;
     /** The Tracks recorded as having no better copy in [direction]. This phone only. */
     readonly noBetterCopies: (
@@ -1466,6 +1589,18 @@ export class LibraryStore extends Context.Service<
     readonly fixReplacementDuplicate: (
       fix: DuplicateFixToApply,
     ) => Effect.Effect<boolean, LibraryStoreError>;
+    /**
+     * Library Health's Keep the Best, before the trash request (`mergeDuplicateGroups`): each
+     * copy that goes hands its plays, star and playlist entries to the one that stays. A group
+     * changed since the page read it is left out. Nothing leaves the Library.
+     */
+    readonly mergeDuplicateGroups: (
+      groups: readonly DuplicateGroupToMerge[],
+    ) => Effect.Effect<DuplicateGroupsMerged, LibraryStoreError>;
+    /** Puts back what `mergeDuplicateGroups` moved, when Android kept the files. */
+    readonly undoDuplicateMerges: (
+      moved: readonly MovedHistory[],
+    ) => Effect.Effect<void, LibraryStoreError>;
     /** Records a play as it starts (Core's `PlayEvent`); returns its id, to update it as it goes on. */
     readonly recordPlay: (
       play: PlayEvent,
@@ -1520,6 +1655,9 @@ export class LibraryStore extends Context.Service<
     readonly songPlayTotals: (
       window: StatsWindow,
     ) => Effect.Effect<readonly SongPlayTotals[], LibraryStoreError>;
+    readonly visibleArtwork: (
+      input: Parameters<typeof songArtwork>[1],
+    ) => Effect.Effect<ReturnType<typeof songArtwork>, LibraryStoreError>;
     /** The streamed songs [videoIds] as their latest plays had them, by video id. */
     readonly streamedSongsByIds: (
       videoIds: readonly string[],
@@ -2581,6 +2719,7 @@ const make = Effect.gen(function* () {
         },
       );
     },
+    partyFiles: attempt("read the local party catalogue", selectPartyFiles),
     listSongs: Effect.suspend(() => {
       const at = writesNow();
       return Effect.tap(
@@ -2628,6 +2767,55 @@ const make = Effect.gen(function* () {
     songsWithIds: (ids) => attempt("read songs", (db) => selectSongsWithIds(db, ids)),
 
     listLibraryLookupSongs: attempt("list songs to look up", (db) => selectLibraryLookupSongs(db)),
+
+    listLibraryHealthSongs: attempt("count Library health", (db) => selectLibraryHealthSongs(db)),
+
+    libraryHealthSongsWithIds: (ids) =>
+      attempt("count Library health again", (db) => selectLibraryHealthSongs(db, ids)),
+
+    originalSearches: attempt("read searches for originals", (db) => selectOriginalSearches(db)),
+
+    keepOriginalSearch: (videoId, at, found) =>
+      writeAttempt("keep a search for an original", () =>
+        keepOriginalSearch(db, videoId, at, found),
+      ),
+
+    listVideoEntries: attempt("list music video entries", (db) => selectVideoEntries(db)),
+
+    listLibraryVideos: attempt("list Library music videos", (db) => selectLibraryVideos(db)),
+
+    swapEntries: (writes) =>
+      writeAttempt("swap entries for their original", () => swapEntries(db, writes, Date.now())),
+
+    listEntrySwaps: attempt("list entries swapped", (db) => selectEntrySwaps(db)),
+
+    undoEntrySwap: (syncId, ytSong) =>
+      writeAttempt("undo an entry's swap", () =>
+        undoEntrySwapWrite(db, syncId, ytSong, Date.now()),
+      ),
+
+    listPlaylistHealthRows: attempt("count playlist health", (db) => selectPlaylistHealthRows(db)),
+
+    markVideoGone: (videoId) =>
+      writeAttempt("mark a gone video's entries", () =>
+        markEntriesVideoGone(db, videoId, Date.now()),
+      ),
+
+    unmarkVideoGone: (videoId) =>
+      writeAttempt("unmark a video's entries", () =>
+        unmarkEntriesVideoGone(db, videoId, Date.now()),
+      ),
+
+    searchEntriesAgain: (itemIds) =>
+      writeAttempt("search entries again", () => searchEntriesAgain(db, itemIds, Date.now())),
+
+    replaceGoneEntry: (itemId, from, song) =>
+      writeAttempt("find another version", () =>
+        replaceGoneEntry(db, itemId, from, song, Date.now()),
+      ),
+
+    duplicateCopyDetails: (ids) =>
+      attempt("read duplicate copies", (db) => selectDuplicateCopyDetails(db, ids)),
 
     listSongGenres: attempt("list song genres", (db) => selectSongGenres(db)),
 
@@ -2696,6 +2884,18 @@ const make = Effect.gen(function* () {
         "read the genre's songs",
         (db) => getGenreSync(db, id),
         (result) => (result === null ? 0 : 1 + result.songs.length),
+      ),
+
+    collectionSongIds: (kind, id) =>
+      attempt(
+        "read the songs to check the playlists for",
+        (db) =>
+          kind === "album"
+            ? selectAlbumSongIds(db, id)
+            : kind === "artist"
+              ? selectArtistSongIds(db, id)
+              : selectGenreSongIds(db, id),
+        (ids) => ids.length,
       ),
 
     knownFiles: (roots) => attempt("read the library index", (db) => selectKnownFiles(db, roots)),
@@ -2781,12 +2981,15 @@ const make = Effect.gen(function* () {
     songLoudness: (ids) => attempt("read the songs' loudness", (db) => selectSongLoudness(db, ids)),
     songsToMeasure: (ids) =>
       attempt("read the songs to measure", (db) => selectSongsToMeasure(db, ids)),
+    beatSource: (path, tail, method) =>
+      attempt("read a Smart Crossfade window", (db) => beatSource(db, path, tail, method)),
+    keepBeatEdge: (source, result) =>
+      writeAttempt("save a Smart Crossfade window", () => keepBeatEdge(db, source, result)),
     saveMeasurement: (song, measurement) =>
       writeAttempt("save a song's measurement", () => saveMeasurement(db, song, measurement)),
     libraryGains: attempt("read the Library's gains", (db) => selectLibraryGains(db)),
-    libraryToMeasure: attempt("read the Library's songs to measure", (db) =>
-      selectLibraryToMeasure(db),
-    ),
+    libraryToMeasure: (method) =>
+      attempt("read the Library's songs to measure", (db) => selectLibraryToMeasure(db, method)),
     saveMeasurements: (measured) =>
       writeAttempt("save the songs' measurements", () => saveMeasurements(db, measured)),
 
@@ -2900,6 +3103,9 @@ const make = Effect.gen(function* () {
     takeDeletedPlaylistImages: writeAttempt("tidy deleted playlists' images", () =>
       takeDeletedPlaylistImages(db),
     ),
+
+    playlistPresence: (songs) =>
+      attempt("check the playlists for the songs", (db) => selectPlaylistPresence(db, songs)),
 
     addToPlaylist: (id, songs) =>
       writeAttempt("add to the playlist", () => addToPlaylist(db, id, songs, Date.now())),
@@ -3058,6 +3264,16 @@ const make = Effect.gen(function* () {
       writeAttempt("put a song left twice back to one", () =>
         fixReplacementDuplicate(db, splits, fix, Date.now()),
       ).pipe(Effect.tap((fixed) => Effect.sync(() => fixed && countedPlaysChanged()))),
+    mergeDuplicateGroups: (groups) =>
+      writeAttempt("merge duplicate copies", () =>
+        mergeDuplicateGroups(db, groups, Date.now()),
+      ).pipe(
+        Effect.tap((done) => Effect.sync(() => done.moved.length > 0 && countedPlaysChanged())),
+      ),
+    undoDuplicateMerges: (moved) =>
+      writeAttempt("undo the merge of duplicate copies", () =>
+        undoDuplicateMerges(db, moved, Date.now()),
+      ).pipe(Effect.tap(() => Effect.sync(() => moved.length > 0 && countedPlaysChanged()))),
 
     recordPlay: (play, overlapping, streamedSong) =>
       historyWrite(
@@ -3121,6 +3337,7 @@ const make = Effect.gen(function* () {
 
     songPlayTotals: (window) => attempt("sum up song plays", (db) => songPlayTotals(db, window)),
 
+    visibleArtwork: (input) => attempt("read visible artwork", (db) => songArtwork(db, input)),
     streamedSongsByIds: (videoIds) =>
       attemptStepped(
         "read streamed songs",

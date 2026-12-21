@@ -1,4 +1,4 @@
-﻿export {
+export {
   UNKNOWN_ALBUM,
   UNKNOWN_SONG_TITLE,
   UNKNOWN_ARTIST,
@@ -661,6 +661,8 @@ export {
   autoListPlay,
   autoSmartPlaylist,
   autoSmartPlaylistItem,
+  autoSmartPlaylistOf,
+  autoSmartSongs,
   autoTrackItems,
   decodeAutoMediaId,
   encodeAutoMediaId,
@@ -717,8 +719,7 @@ export {
 } from "./tabBar.ts";
 export type { TabBar, TabBarEdit, TabBarTab } from "./tabBar.ts";
 export { searchKeyRow } from "./searchKey.ts";
-export { searchLeadSong } from "./searchLeadSong.ts";
-export type { SearchLead, SearchLeadInput } from "./searchLeadSong.ts";
+export { searchLeadSong, searchSongGroups } from "./searchLeadSong.ts";
 export type { SearchKeyInput, SearchKeyRowKind } from "./searchKey.ts";
 export { acceptedLanguages, catalogueOf, resolveAppLanguage } from "./localisation.ts";
 export type { AppLanguage, Catalogue, CatalogueVariants, Device } from "./localisation.ts";
@@ -1109,6 +1110,26 @@ export {
   withSelectedKept,
 } from "./selection.ts";
 export type { Selection } from "./selection.ts";
+export {
+  coveredEdges,
+  dragSelectTo,
+  edgeScrollSpeed,
+  endDragSelect,
+  selectToHere,
+  startDragSelect,
+  type DragSelect,
+  type DragStep,
+  type EdgeScroll,
+  type SelectionChromeEdges,
+  type SelectToHere,
+} from "./dragSelect.ts";
+export {
+  playlistPresence,
+  playlistPresenceLine,
+  type PlaylistMark,
+  type PlaylistMarkCell,
+  type PlaylistPresence,
+} from "./playlistPresence.ts";
 export { shownTiles, type ShownTiles } from "./shownTiles.ts";
 export { groupSongs } from "./groupSongs.ts";
 export { selectionEntries, type MatchedTrack } from "./selectionEntries.ts";
@@ -1533,6 +1554,7 @@ export { ACCOUNT_NAME_MAX_LENGTH, accountName } from "./accountName.ts";
 export { ACCOUNT_PHOTO_URL_MAX_LENGTH, accountPhotoUrl } from "./accountPhoto.ts";
 export {
   COLLABORATIVE_TEXT_MAX_LENGTH,
+  boundCollaborativeSong,
   collaborativeRow,
   isCollaborativeCoverUrl,
   memberPlaylistFields,
@@ -1698,11 +1720,21 @@ export {
   canFixSong,
   deezerFollowUps,
   fixLookups,
+  fixServices,
   lookupsUnreachable,
+  unreachableServices,
   lrclibCandidates,
   lrclibSearchUrl,
   missingTags,
   DISTRIBUTOR_GENRE_ORIGIN,
+  healthSearch,
+  healthRecording,
+  healthGenreRecording,
+  genreCredit,
+  healthCreditCandidate,
+  healthCreditConfirmed,
+  healthAlbumMatch,
+  healthRetry,
   pickFoundLyrics,
   pickDeezerRecording,
   pickDeezerTrack,
@@ -1713,6 +1745,8 @@ export {
   songLookup,
   songTagOutcome,
   songsToFix,
+  resumeFixSongs,
+  songLacks,
 } from "./lyricsAndGenre.ts";
 export {
   creditAliases,
@@ -1737,6 +1771,7 @@ export type {
   LyricsCandidate,
   SongLookup,
   SongTagOutcome,
+  FixSongsService,
   TagLookup,
   TagLookupStop,
   TagDestination,
@@ -1800,8 +1835,6 @@ export {
 } from "./ghostWave.ts";
 export type { GhostWaveFrame } from "./ghostWave.ts";
 export type { PlayerErrorCode, RestorableTracks } from "./ytQueue.ts";
-export { settleBestQuality } from "./bestQuality.ts";
-export type { BestQualityState, BestQualityStep } from "./bestQuality.ts";
 export {
   downloadFailureAnswer,
   downloadFailureCause,
@@ -1814,7 +1847,6 @@ export type {
 } from "./downloadFailure.ts";
 export {
   downloadFailurePlan,
-  downloadFallback,
   downloadSource,
   ytAudioMatches,
   ytAudioRejection,
@@ -1824,7 +1856,6 @@ export {
 export type {
   DownloadFailurePlan,
   DownloadRefusalPlan,
-  DownloadFallbackSetup,
   DownloadSource,
   DownloadSourceSetup,
   NativeDownloadFailure,
@@ -1987,18 +2018,8 @@ export type {
   YtPlaylistReadOptions,
   YtPlaylistRest,
 } from "./ytPlaylist.ts";
-export {
-  soulseekCandidates,
-  soulseekQuery,
-  soulseekRecording,
-  soulseekReceivedMatches,
-  soulseekSameRecording,
-} from "./soulseekDownload.ts";
-export type {
-  SoulseekCandidate,
-  SoulseekRecording,
-  SoulseekReceivedTags,
-} from "./soulseekDownload.ts";
+export { receivedRecordingMatches, sameDownloadRecording } from "./downloadRecording.ts";
+export type { ReceivedRecordingTags } from "./downloadRecording.ts";
 export {
   libraryLookupProgress,
   readLibraryLookupSummary,
@@ -2495,6 +2516,20 @@ export {
   readCrossfade,
   snapCrossfade,
 } from "./crossfade.ts";
+export type { BeatJoinPicture, BeatLane, BeatSpan } from "./smartCrossfade.ts";
+export {
+  smartTransition,
+  type BeatEdge,
+  MAX_TEMPO_DIFFERENCE,
+  type DiscTrack,
+  BEAT_OFFSET,
+  FALLBACK_BEAT_MS,
+  SMART_CROSSFADE_DEFAULT,
+  beatJoinPicture,
+  readBeatOffset,
+  readSmartCrossfade,
+  snapBeatOffset,
+} from "./smartCrossfade.ts";
 export {
   bufferAheadMs,
   LIBRARY_BUFFER_MS,
@@ -2735,6 +2770,7 @@ export {
   streamedCoverShown,
   streamedCoverUrl,
   streamedCoverUrls,
+  hasCoverVideoId,
   streamedSongCover,
   videoCoverUrl,
 } from "./streamedCover.ts";
@@ -2942,6 +2978,7 @@ export type {
 export { GENRE_HINT_WEIGHT, songGenreWeights } from "./genreWeights.ts";
 export type { SongGenreWeight } from "./genreWeights.ts";
 export { GENRE_NAMES_WITHOUT_CLAIM, sourceGenreLabels } from "./genreSourceNames.ts";
+export { healthAppleSearchQueries, healthAppleRecording } from "./healthAppleRecording.ts";
 export {
   APPLE_SEARCH_REQUEST_GAP_MS,
   APPLE_SEARCH_REQUESTS_PER_MINUTE,
@@ -2950,6 +2987,9 @@ export {
   appleSearchTracks,
   appleSearchUrl,
   appleStrictGenreNames,
+  healthAppleGenre,
+  healthAppleGenreDecision,
+  retryHealthAppleSearch,
 } from "./appleGenreSearch.ts";
 export type { AppleGenreFinding, AppleSearchQuery, AppleSearchTrack } from "./appleGenreSearch.ts";
 export {
@@ -3047,7 +3087,6 @@ export {
 } from "./onlineToggle.ts";
 export {
   BEST_QUALITY_KBPS,
-  LOW_QUALITY_BELOW_KBPS,
   NO_BETTER_COPY_FOUND,
   QUALITY_ORIGINS,
   formatStorageSize,
@@ -3056,7 +3095,6 @@ export {
   noBetterCopies,
   qualityJobId,
   qualityJobOf,
-  qualityJobsToCancel,
   qualityReplacementJob,
   qualityReplacementTags,
   qualityReplacementTarget,
@@ -3064,10 +3102,6 @@ export {
   qualityDowngradeSearch,
   qualityDowngradeSongs,
   qualityDowngradeVideo,
-  qualityUpgradeOffer,
-  qualityUpgradeSongs,
-  qualityDirection,
-  qualitySongs,
   youTubeCopyKbps,
   failedReplacementFiles,
 } from "./qualityReplacement.ts";
@@ -3641,6 +3675,8 @@ export {
   type MagicQueueTransitionSong,
 } from "./magicQueueTransitions.ts";
 export {
+  magicRadioPagesSteps,
+  isRadioAudio,
   rankRadioSongs,
   rankRadioSongsSteps,
   radioRankingLibrary,
@@ -4721,5 +4757,186 @@ export {
   snapshotSongVideoId,
 } from "./snapshotSongs.ts";
 export type { SnapshotSong, SnapshotSongFind } from "./snapshotSongs.ts";
+export {
+  HEALTH_PROBLEMS,
+  ONLINE_PROBLEMS,
+  bestCopy,
+  duplicateGroupKey,
+  copyFormat,
+  coverAlbums,
+  duplicateGroups,
+  duplicateMerge,
+  duplicatesResolved,
+  duplicatesToTrash,
+  freedBytes,
+  NO_HEALTH_RUN,
+  healthAfterChange,
+  healthWithCopies,
+  healthSourceLine,
+  healthAllInOrder,
+  healthBarPercent,
+  healthContext,
+  healthCount,
+  healthFixIds,
+  healthFixStarted,
+  healthHeader,
+  healthPatch,
+  healthRunEnded,
+  healthToFix,
+  healthLeaveChoices,
+  healthLeftCount,
+  healthLeftSongs,
+  healthMark,
+  healthMarkBuckets,
+  HEALTH_MARK_BUCKETS,
+  readHealthMarkBucket,
+  storedHealthMarkBucket,
+  healthRow,
+  markHealth,
+  unmarkHealth,
+  healthSummary,
+  isLossless,
+  libraryHealth,
+  liveHealthMarks,
+  healthVideoOriginal,
+  videoSwapCancelled,
+  videoSwapNext,
+  videoSwapProgress,
+  videoSwapRows,
+  videoSwapStarted,
+  videoSwapStep,
+  videosSwapped,
+} from "./libraryHealth.ts";
+export type {
+  CoverAlbum,
+  DuplicateChoice,
+  DuplicateCopy,
+  DuplicateGroup,
+  DuplicatesResolved,
+  HealthAction,
+  HealthContext,
+  HealthCount,
+  HealthIds,
+  HealthLeaveChoices,
+  HealthLeftSong,
+  HealthProblem,
+  HealthRow,
+  HealthRunEnd,
+  HealthStop,
+  HealthRunProgress,
+  HealthRunState,
+  HealthSong,
+  HealthSource,
+  LibraryHealth,
+  TrashAnswer,
+  VideoSwapRun,
+  VideosSwapped,
+} from "./libraryHealth.ts";
+export {
+  ORIGINAL_SEARCH_AGAIN_MS,
+  downloadedVideoType,
+  entryMusicVideos,
+  entrySwapOf,
+  entrySwapsDue,
+  entryVideoType,
+  inferredTrackVideoType,
+  isMusicVideo,
+  originalAmong,
+  originalRunLine,
+  originalSearchDue,
+  originalSearchQuery,
+  originalSearchesDue,
+  readEntrySwapMark,
+  recordedVideoType,
+  swapsNewestFirst,
+  swapsOnItsOwn,
+  undoEntrySwap,
+  writeSwappedEntrySong,
+  writeUndoneEntrySong,
+  ytMusicVideoType,
+} from "./musicVideoSwap.ts";
+export type {
+  EntrySwap,
+  EntrySwapMark,
+  EntrySwapWrite,
+  MusicVideo,
+  OriginalRun,
+  OriginalSearch,
+  SwappableEntry,
+  VideoType,
+} from "./musicVideoSwap.ts";
+export {
+  PLAYLIST_PROBLEMS,
+  downloadBytesEstimate,
+  downloadVideoGone,
+  markVideoGone,
+  markedVideoGone,
+  onlineOnlyPlaylists,
+  otherVersionOf,
+  playlistHealth,
+  playlistHealthCount,
+  playlistHealthEntry,
+  playlistHealthRow,
+  repeatsToRemove,
+  repeatsToRemoveByPlaylist,
+  searchAgainSong,
+  unmarkVideoGone,
+} from "./playlistHealth.ts";
+export type {
+  OnlineOnlyPlaylist,
+  OtherVersion,
+  PlaylistAction,
+  PlaylistEntryRow,
+  PlaylistHealth,
+  PlaylistHealthEntry,
+  PlaylistHealthItem,
+  PlaylistProblem,
+  PlaylistRow,
+  PlaylistSource,
+  RepeatedGroup,
+} from "./playlistHealth.ts";
 export * from "./madeForYou.ts";
 export * from "./smartPlaylistsShown.ts";
+
+export {
+  coverCandidates,
+  coverKeys,
+  coverSource,
+  preferCover,
+  savedArtwork,
+  type CoverIdentity,
+  type StoredCover,
+  type KnownArtwork,
+} from "./coverRecovery.ts";
+export {
+  partyCatalogue,
+  partyStreams,
+  type PartyCatalogueSong,
+  type PartyLibraryTrack,
+} from "./partyCatalogue.ts";
+export {
+  PARTY_RECENT_MS,
+  PARTY_REQUEST_EXPIRES_MS,
+  PARTY_REQUESTS_PER_GUEST,
+  PARTY_WAITING_LIMIT,
+  partyAccept,
+  partyCanStart,
+  partyCleanName,
+  partyExpire,
+  partySubmit,
+  partyGuestName,
+  partyInsertIndex,
+  partyMinutesAgo,
+  partySongState,
+  partySummary,
+} from "./party.ts";
+export type {
+  PartyAccept,
+  PartyGuest,
+  PartyNetwork,
+  PartyRequest,
+  PartySongSource,
+  PartySongState,
+  PartySummary,
+} from "./party.ts";
+export { qrModules } from "./qrCode.ts";

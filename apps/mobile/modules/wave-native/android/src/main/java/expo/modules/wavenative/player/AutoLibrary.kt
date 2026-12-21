@@ -290,6 +290,9 @@ object AutoLibrary {
         artist = entry.getString("artist"),
         album = entry.stringOrNull("album"),
         artworkPath = entry.stringOrNull("artworkPath"),
+        disc = if (entry.isNull("albumId")) null else DiscTrack(
+          entry.getInt("albumId"), entry.optInt("discNumber", 1), entry.optInt("trackNumber").takeIf { it > 0 },
+        ),
       )
     }
     return MediaItemsWithStartPosition(items, json.getInt("startIndex"), C.TIME_UNSET)

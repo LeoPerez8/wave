@@ -9,6 +9,7 @@ import {
   parseHomeArrangement,
 } from "../../packages/core/src/homeSections.ts";
 import { parseLyrics } from "../../packages/core/src/lyrics.ts";
+import { readNormalizeVolume } from "../../packages/core/src/normalizeVolume.ts";
 import { readFullGlassChoice } from "../../packages/core/src/phoneEffects.ts";
 import {
   SMART_PLAYLISTS_SHOWN_SETTING,
@@ -162,6 +163,23 @@ describe("seedAnsweredTour", () => {
     } finally {
       db.close();
     }
+  });
+  it("turns Normalize Volume off as the app reads it, and leaves it on unless asked (#2436)", () => {
+    const stored = (normalizeOff: boolean): string | null => {
+      const db = new DatabaseSync(":memory:");
+      try {
+        const command = seedAnsweredTour({ pkg: "dev.leoperez.wave", normalizeOff });
+        db.exec(command.slice(command.indexOf('"') + 1, -1));
+        const row = db
+          .prepare("SELECT value FROM storage WHERE key='settings.normalizeVolume'")
+          .get();
+        return row === undefined ? null : String(row.value);
+      } finally {
+        db.close();
+      }
+    };
+    assert.equal(readNormalizeVolume(stored(false)), true);
+    assert.equal(readNormalizeVolume(stored(true)), false);
   });
   it("saves Favorites' sort as the app reads it, and nothing when none is asked for (#2407)", () => {
     const saved = (favoritesSort?: keyof typeof FAVORITES_SORTS): string | null => {

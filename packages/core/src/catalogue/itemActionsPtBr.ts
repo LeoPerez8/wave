@@ -39,6 +39,7 @@ export const itemActionsPtBr: typeof itemActionsEn = {
     downloadMissingSongs: "Baixar músicas ausentes",
     retryFailed: "Tentar falhas novamente",
     sleepTimer: "Timer para dormir",
+    partyRequests: "Pedidos da festa",
     related: playbackTextPtBr.related,
   },
   barLabels: {

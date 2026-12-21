@@ -16,9 +16,9 @@ class DurableReplacementRecoveryTest {
 
   @Test fun killedAtAnyStepAnUpgradeOverItsOwnPathEndsWithOneNewFile() {
     for (kill in kills) withFolder { folder ->
-      val target = File(folder, "Recording.mp3").apply { writeText("old 128k audio") }
+      val target = File(folder, "Recording.m4a").apply { writeText("old 128k audio") }
       val imports = drive(folder, target, replaces = target.path, kill = kill)
-      assertEquals("$kill", listOf("Recording.mp3"), audioFiles(folder))
+      assertEquals("$kill", listOf("Recording.m4a"), audioFiles(folder))
       assertEquals("$kill", "complete validated audio trusted tags", target.readText())
       assertEquals("$kill", target.path, imports.last())
     }
@@ -26,8 +26,8 @@ class DurableReplacementRecoveryTest {
 
   @Test fun killedAtAnyStepAReplacementBesideTheOldFileLeavesItForTheImportToDelete() {
     for (kill in kills) withFolder { folder ->
-      val old = File(folder, "Recording.m4a").apply { writeText("old 128k audio") }
-      val target = File(folder, "Recording.mp3")
+      val old = File(folder, "Recording.mp3").apply { writeText("old 128k audio") }
+      val target = File(folder, "Recording.m4a")
       val imports = drive(folder, target, replaces = null, kill = kill, untilImport = { assertEquals("$kill", "old 128k audio", old.readText()) })
       // The journal publishes one new file, whatever the kill; the import (JS) deletes the old one.
       assertEquals("$kill", listOf("Recording.m4a", "Recording.mp3"), audioFiles(folder))
@@ -38,7 +38,7 @@ class DurableReplacementRecoveryTest {
 
   @Test fun publishedButNotImportedTheImportIsAskedForAgainAfterAKill() {
     withFolder { folder ->
-      val target = File(folder, "Recording.mp3")
+      val target = File(folder, "Recording.m4a")
       val imports = drive(folder, target, replaces = null, kill = "importing")
       assertEquals(listOf(target.path, target.path), imports)
     }
@@ -46,7 +46,7 @@ class DurableReplacementRecoveryTest {
 
   @Test fun theOldFileIsNeverOverwrittenByACopyWhoseDigestDoesNotMatch() {
     withFolder { folder ->
-      val target = File(folder, "Recording.mp3").apply { writeText("old 128k audio") }
+      val target = File(folder, "Recording.m4a").apply { writeText("old 128k audio") }
       var corrupted = false
       lateinit var owner: DurableDownloads
       // The moment publication has recorded the copy's digest, something changes the copy.
@@ -61,7 +61,7 @@ class DurableReplacementRecoveryTest {
       publish(owner, target, replaces = target.path)
       assertTrue(corrupted)
       assertEquals("old 128k audio", target.readText())
-      assertEquals(listOf("Recording.mp3"), audioFiles(folder))
+      assertEquals(listOf("Recording.m4a"), audioFiles(folder))
       assertEquals("failed", owner.snapshot().single()["phase"])
     }
   }
@@ -78,7 +78,7 @@ class DurableReplacementRecoveryTest {
       assertEquals(listOf("upgrade:1", "upgrade:2", "upgrade:3"), owner.snapshot().map { it["id"] })
       assertTrue(owner.snapshot().none { it["reason"] != null })
       // An answer to a decision from before the stop no longer counts.
-      assertFalse(owner.submit("upgrade:1", lease["generation"] as Long, lease["token"] as String, "prepare", prepareAnswer(File(folder, "Recording.mp3"))))
+      assertFalse(owner.submit("upgrade:1", lease["generation"] as Long, lease["token"] as String, "prepare", prepareAnswer(File(folder, "Recording.m4a"))))
       // The next start goes on in the same order.
       owner.startWork()
       owner.advance(GoodTransfer, GoodPublication)
@@ -90,7 +90,7 @@ class DurableReplacementRecoveryTest {
     withFolder { folder ->
       val owner = DurableDownloads(File(folder, "jobs"), clock = { now })
       owner.enqueue(song, null)
-      val target = File(folder, "Recording.mp3")
+      val target = File(folder, "Recording.m4a")
       prepare(owner, target)
       owner.advance(GoodTransfer, GoodPublication)
       answer(owner, "confirm", mapOf("acceptable" to true))
@@ -105,7 +105,7 @@ class DurableReplacementRecoveryTest {
     withFolder { folder ->
       val owner = DurableDownloads(File(folder, "jobs"), clock = { now })
       owner.enqueue(song, null)
-      val target = File(folder, "Recording.mp3")
+      val target = File(folder, "Recording.m4a")
       publish(owner, target, replaces = null)
       repeat(DurableDownloads.MAX_DECISIONS.toInt()) {
         val lease = owner.claim("upgrade:7")!!
@@ -161,12 +161,12 @@ class DurableReplacementRecoveryTest {
     withFolder { folder ->
       val journal = File(folder, "jobs")
       fun job(id: String, phase: String, vararg more: Pair<String, Any?>) =
-        mapOf("id" to id, "song" to song + ("videoId" to id), "generation" to 1L, "phase" to phase, "replacementRun" to 5L) + more
+        mapOf("id" to id, "song" to song + ("videoId" to id), "generation" to 1L, "phase" to phase, "replacementRun" to 5L, "source" to "youtube") + more
       JournalStore(journal).write(
         listOf(
-          job("upgrade:1", "completed", "acknowledged" to true),
-          job("upgrade:2", "cancelled"),
-          job("upgrade:3", "queued"),
+          job("downgrade:1", "completed", "acknowledged" to true),
+          job("downgrade:2", "cancelled"),
+          job("downgrade:3", "queued"),
         ),
         emptyMap(),
         0L,
@@ -250,9 +250,8 @@ class DurableReplacementRecoveryTest {
     folder.listFiles()!!.filter { (it.extension == "mp3" || it.extension == "m4a") && !it.name.startsWith(".") }.map { it.name }.sorted()
 
   private val song = mapOf("videoId" to "upgrade:7", "title" to "Recording", "durationMs" to 12_000L)
-  private val candidate = mapOf("username" to "peer", "filename" to "Recording.mp3", "bitrateKbps" to 320)
   private fun prepareAnswer(target: File) =
-    mapOf("candidates" to listOf(candidate), "targetPath" to target.path, "tags" to emptyMap<String, Any?>(), "failurePlan" to CorePlans.soulseek(ytMusicOn = false))
+    mapOf("targetPath" to target.path, "tags" to emptyMap<String, Any?>(), "failurePlan" to CorePlans.youtube)
   private val GoodTransfer = object : DurableTransfer {
     override fun cancel(id: String) {}
     override fun receive(id: String, candidate: Map<String, Any?>, source: File, durationMs: Long, progress: (Long, Long, Long?) -> Unit): Map<String, Any?> {

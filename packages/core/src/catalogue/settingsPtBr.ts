@@ -50,7 +50,6 @@ export const settingsPtBr: typeof settingsEn = {
   playbackVolumeHead: "Volume",
   playbackQueueHead: "Fila",
   playbackRecommendationsHead: "Recomendações",
-  downloadSourceHead: "Fonte do download",
   downloadNetworkHead: "Rede",
   appearances: { system: "Sistema", light: "Claro", dark: "Escuro" },
   swatches: {
@@ -84,7 +83,7 @@ export const settingsPtBr: typeof settingsEn = {
     title: "O que vai para o Wave",
     message:
       "Com a sessão iniciada, sua lista de músicas, playlists, favoritas, histórico de ouvidas e preferências vão para o " +
-      "servidor do Wave, assim como a conta do Soulseek criada por Baixar na melhor qualidade. Áudio, " +
+      "servidor do Wave. Áudio, " +
       "caminhos de arquivos e sua sessão do YouTube nunca vão.",
     action: "Continuar",
   },
@@ -251,21 +250,10 @@ export const settingsPtBr: typeof settingsEn = {
   downloading: "Baixando",
   buffer: "Buffer",
   scanning: "Verificando…",
-  soulseeksServerIsntAnsweringTryAgainLater:
-    "O servidor do Soulseek não está respondendo. Tente mais tarde.",
-  couldntMakeASoulseekAccountTryAgain:
-    "Não foi possível criar uma conta do Soulseek. Tente novamente.",
-  couldntConnectToSoulseekTryAgainWhen:
-    "Não foi possível conectar ao Soulseek. Tente quando estiver online.",
-  couldntReadTheSettingReopenSettingsTo:
-    "Não foi possível ler a configuração. Abra Ajustes novamente para tentar.",
-  couldntTurnItOffTryAgain: "Não foi possível desativar. Tente novamente.",
-  downloadInBestQuality: "Baixar na melhor qualidade",
+  couldntFreeSpace: "Não foi possível começar a liberar espaço. Tente novamente.",
   downloadOnlyOnWifi: "Baixar só no Wi-Fi",
   downloadOnlyOnWifiFootnote:
-    "Nos dados móveis, num roteador do celular ou num Wi-Fi limitado, os downloads aguardam e começam no Wi-Fi. Uma música que você toca baixa na hora, exceto uma cópia na melhor qualidade.",
-  bestQualityIsMP3320KbpsFrom:
-    "A melhor qualidade é MP3 a 320 kbps, obtido de músicas compartilhadas por outras pessoas. É mais lento que o YouTube Music. Se uma música não for encontrada, ela vem do YouTube Music. Desativado, os downloads vêm do YouTube Music enquanto o YT Music estiver ativado.",
+    "Nos dados móveis, num roteador do celular ou num Wi-Fi limitado, os downloads aguardam e começam no Wi-Fi. Uma música que você toca baixa na hora.",
   theQuickBrownFoxJumpsOverThe: "Um pequeno jabuti xereta viu dez cegonhas felizes",
   sphinxOfBlackQuartzJudgeMyVow: "Gazeta publica hoje breve nota de faxina na quermesse",
   sampleGlassCardOverColouredStripesDrawn:
@@ -505,6 +493,23 @@ export const settingsPtBr: typeof settingsEn = {
   removeDislikeOf: (title) => `Remover não gostei, ${title}`,
   settings: "Ajustes",
   crossfade: "Crossfade",
+  smartCrossfade: "Crossfade inteligente",
+  smartCrossfadeLine:
+    "Faixas seguidas do mesmo disco tocam sem intervalo. As outras entram na batida.",
+  nextSongEnters: "Entrada da próxima",
+  beatOffsetValue: (beats) =>
+    beats === 0
+      ? "Na batida"
+      : `${Math.abs(beats)} ${plural("pt-BR", Math.abs(beats), { one: "tempo", other: "tempos" })} ${beats < 0 ? "antes" : "depois"}`,
+  beatLanePlaying: "Tocando",
+  beatLaneNext: "Próxima",
+  smartCrossfadeNote: (beats) =>
+    (beats < 0
+      ? "Uma música diminui de volume enquanto a outra entra. "
+      : beats > 0
+        ? "Há uma pausa entre as músicas. "
+        : "A próxima música entra na batida que viria a seguir. ") +
+    "Sem batida clara ou com ritmos muito diferentes, cada tempo vale meio segundo. Ao pular, a troca é imediata.",
   asASongEndsOnItsOwn:
     "Quando uma música termina, a próxima entra gradualmente durante este período. Pular ou escolher uma música troca imediatamente. Desativado, as músicas tocam uma após a outra, sem intervalo.",
   dontPlayExplicit: "Não reproduzir conteúdo explícito",
@@ -550,7 +555,7 @@ export const settingsPtBr: typeof settingsEn = {
   moreActions: "Mais ações",
   selectAll: "Selecionar tudo",
   ytMusicNote:
-    "Iniciar sessão é opcional. Buscar, a reprodução e os mixes do Início usam sua conta. A sessão fica neste telefone. Com Baixar na melhor qualidade desativado, ou quando o Soulseek não encontra uma música, o download vem do YouTube Music: AAC a 256 kbps com Premium, cerca de 128 kbps sem Premium.",
+    "Iniciar sessão é opcional. Buscar, a reprodução e os mixes do Início usam sua conta. A sessão fica neste telefone. O download vem do YouTube Music: AAC a 256 kbps com Premium, cerca de 128 kbps sem Premium.",
   spotifyNote:
     "Iniciar sessão permite ao Wave ler suas playlists do Spotify e compartilhar as suas lá. Use seu e-mail e senha ou um código recebido por e-mail: Continuar com o Google pode não funcionar aqui. A sessão fica neste telefone, e o Wave se comunica com o Spotify como o player da web.",
   waveAccountNote:

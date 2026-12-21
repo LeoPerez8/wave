@@ -29,6 +29,56 @@ describe("scenarios on a phone set to Brazilian Portuguese (#1550)", () => {
   });
 });
 
+describe("Library Health's pages (#2436)", () => {
+  const OPEN_SETTINGS = [{ kind: "tap", target: { desc: "Settings" } }];
+  const LIBRARY = { kind: "tap", target: { text: "Library" } };
+  const HEALTH = { kind: "tap", target: { text: "Library Health" } };
+  const BACK = { kind: "tap", target: { desc: "Back" } };
+  const pushed = (name: string) =>
+    findScenario(name)
+      ?.steps(config)
+      .map(({ action }) => action);
+
+  it("pushes Settings › Library, Library Health, a problem's list and Duplicates, each and back", () => {
+    assert.deepEqual(findScenario("push-settings-library")?.setup, OPEN_SETTINGS);
+    assert.deepEqual(pushed("push-settings-library"), [LIBRARY, BACK]);
+    assert.deepEqual(findScenario("push-library-health")?.setup, [...OPEN_SETTINGS, LIBRARY]);
+    assert.deepEqual(pushed("push-library-health"), [HEALTH, BACK]);
+    for (const name of ["push-health-list", "push-health-duplicates"])
+      assert.deepEqual(findScenario(name)?.setup, [...OPEN_SETTINGS, LIBRARY, HEALTH]);
+    assert.deepEqual(pushed("push-health-list"), [
+      { kind: "tap", target: { descPrefix: "No Lyrics, " } },
+      BACK,
+    ]);
+    assert.deepEqual(pushed("push-health-duplicates"), [
+      { kind: "tap", target: { descPrefix: "Duplicates, " } },
+      BACK,
+    ]);
+  });
+
+  it("runs only by name, changing nothing, and finds the rows by their pt-BR names", () => {
+    for (const name of [
+      "push-settings-library",
+      "push-library-health",
+      "push-health-list",
+      "push-health-duplicates",
+      "scroll-health-list",
+    ]) {
+      assert.equal(findScenario(name)?.byName, true, name);
+      assert.equal(findScenario(name)?.readOnly, true, name);
+    }
+    assert.deepEqual(localTarget({ text: "Library Health" }, "pt-BR"), {
+      text: "Saúde da biblioteca",
+    });
+    assert.deepEqual(localTarget({ descPrefix: "No Lyrics, " }, "pt-BR"), {
+      descPrefix: "Sem letra, ",
+    });
+    assert.deepEqual(localTarget({ descPrefix: "Duplicates, " }, "pt-BR"), {
+      descPrefix: "Duplicadas, ",
+    });
+  });
+});
+
 describe("opening cached release dates (#2254)", () => {
   it("opens the dated fixture in a fresh process each time, without a cache-warming visit", () => {
     const scenario = findScenario("push-release-playlist");
@@ -46,24 +96,23 @@ describe("opening cached release dates (#2254)", () => {
   });
 });
 
-describe("Settings behind Home's menu (#1696)", () => {
-  const HOME_MENU = { kind: "tap", target: { desc: "Home options" } };
+describe("Settings behind Home's gear (#1932)", () => {
   const SETTINGS = { kind: "tap", target: { desc: "Settings" } };
 
-  it("opens Home's menu, unmeasured, before each push of Settings", () => {
+  it("pushes Settings from the gear on Home's title line, with nothing opened before it", () => {
     const scenario = findScenario("push-settings");
     assert.deepEqual(
       scenario?.steps(config).map((step) => [step.measure, step.before, step.action]),
       [
-        ["push", [HOME_MENU], SETTINGS],
+        ["push", undefined, SETTINGS],
         ["pop", undefined, { kind: "tap", target: { desc: "Back" } }],
       ],
     );
   });
 
-  it("reaches Settings' pages through Home's menu (#1709)", () => {
-    assert.deepEqual(findScenario("push-appearance")?.setup, [HOME_MENU, SETTINGS]);
-    assert.deepEqual(findScenario("push-empty")?.setup, [HOME_MENU, SETTINGS]);
+  it("reaches Settings' pages through the gear (#1709)", () => {
+    assert.deepEqual(findScenario("push-appearance")?.setup, [SETTINGS]);
+    assert.deepEqual(findScenario("push-empty")?.setup, [SETTINGS]);
     assert.deepEqual(
       findScenario("push-empty")
         ?.steps(config)

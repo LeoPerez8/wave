@@ -1871,6 +1871,38 @@ ALTER TABLE saved_lyrics_search_index ADD COLUMN version integer NOT NULL DEFAUL
 // A release lookup keeps the Deezer artist it found, for artists not followed too (#2423).
 const m0090 = `ALTER TABLE follow_release_cache ADD COLUMN deezer_id integer;`;
 
+const m0091 = `DELETE FROM preference_changes WHERE key IN ('settings.bestQuality','settings.bestQuality.pulled');`;
+
+// What kind of video a download is (`schema.ts`'s `tracks.video_type`, #2479), recorded from
+// now on. A music video downloaded before is inferred once, per phone (Core's
+// `inferredTrackVideoType`): a file with a video id under "Unknown Album" that no Deezer
+// answer gave an album (`albumlessSql`'s `video`). Playlist entries need no pass: the songs
+// the official music video fallback matched have kept YouTube Music's type since it came (#954).
+const m0092 = `ALTER TABLE tracks ADD COLUMN video_type text;
+--> statement-breakpoint
+UPDATE tracks SET video_type = 'video'
+WHERE video_id IS NOT NULL AND video_album_lookup IS NULL
+  AND album_id IN (SELECT id FROM albums WHERE title = 'Unknown Album');`;
+
+// The searches for music videos' originals (`schema.ts`'s `video_originals`, #2480): what each
+// found, or when it found nothing, so counting reads the index only and a miss waits 30 days.
+const m0093 = `CREATE TABLE video_originals (
+  video_id text PRIMARY KEY NOT NULL,
+  searched_at integer NOT NULL,
+  original text
+);`;
+
+// Smart Crossfade's two local windows. The analyser owns the versioned result format.
+const m0094 = `CREATE TABLE beat_edges (
+  track_id integer NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
+  tail integer NOT NULL,
+  size_bytes integer NOT NULL,
+  modified_at integer NOT NULL,
+  method integer NOT NULL,
+  result text NOT NULL,
+  PRIMARY KEY (track_id, tail)
+);`;
+
 /** A migration's step, run in its transaction. */
 type Step = (db: LibraryDatabase) => void;
 
@@ -2021,6 +2053,10 @@ export default {
       { idx: 88, when: 1_799_409_600_000, tag: "0088_song_stars", breakpoints: true },
       { idx: 89, when: 1_799_496_000_000, tag: "0089_lyrics_index_times", breakpoints: true },
       { idx: 90, when: 1_799_582_400_000, tag: "0090_release_deezer_ids", breakpoints: true },
+      { idx: 91, when: 1_799_668_800_000, tag: "0091_retire_quality_switch", breakpoints: true },
+      { idx: 92, when: 1_799_755_200_000, tag: "0092_video_type", breakpoints: true },
+      { idx: 93, when: 1_799_841_600_000, tag: "0093_video_originals", breakpoints: true },
+      { idx: 94, when: 1_799_928_000_000, tag: "0094_beat_edges", breakpoints: true },
     ],
   },
   migrations: {
@@ -2115,5 +2151,9 @@ export default {
     m0088: mSongStars,
     m0089,
     m0090,
+    m0091,
+    m0092,
+    m0093,
+    m0094,
   },
 };

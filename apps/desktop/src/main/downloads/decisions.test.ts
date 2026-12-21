@@ -35,16 +35,19 @@ interface Answer {
   readonly source?: string;
   readonly video?: string;
   readonly targetPath?: string;
-  readonly candidates: readonly unknown[];
   readonly tags: YtDownloadTags;
-  readonly fallback: { readonly source: string; readonly targetPath: string };
   readonly failure?: string;
   readonly failurePlan?: unknown;
   readonly acceptable?: boolean;
   readonly cause: string;
 }
 
-const imported: { path: string; videoId: string | null; fills: number | null }[] = [];
+const imported: {
+  path: string;
+  videoId: string | null;
+  videoType: string | null;
+  fills: number | null;
+}[] = [];
 const deps = (change: Partial<AnswerDeps> = {}): AnswerDeps => ({
   policy: async () => ({
     roots: [{ path: "C:/Music", isDefault: true }],
@@ -52,8 +55,6 @@ const deps = (change: Partial<AnswerDeps> = {}): AnswerDeps => ({
     revision: 7,
   }),
   ytMusicOn: () => true,
-  session: async () => ({ status: "off", username: null }),
-  soulseekSearch: async () => [],
   watchSong: async () => ({ albumId: "MPREb_album", lyricsBrowseId: null }),
   album: async () => ({
     title: "Elis & Tom",
@@ -100,31 +101,22 @@ test("a YT Music song is prepared from YouTube, tagged from its album page and t
   assert.equal(answer["tags"].year, 1974);
   assert.equal(answer["tags"].genre, "MPB");
   assert.equal(answer["tags"].lyrics, "É pau, é pedra");
-  assert.deepEqual(answer["candidates"], []);
 });
 
-test("Download in best quality searches Soulseek and keeps YouTube Music as the fallback", async () => {
-  const peer = {
-    username: "peer",
-    filename: "Elis Regina - Águas de Março.mp3",
-    bytes: 8_000_000,
-    bitrateKbps: 320,
-    durationMs: 212_000,
-    freeSlot: true,
-    uploadSpeed: 1_000_000,
-    queueLength: 0,
-  };
-  const answer = (await createAnswers(
-    deps({
-      session: async () => ({ status: "connected", username: "me" }),
-      soulseekSearch: async () => [peer],
-    }),
-  ).answer(claim({}))) as Answer;
-  assert.equal(answer["source"], "soulseek");
-  assert.equal(answer["candidates"].length, 1);
-  assert.ok(String(answer["targetPath"]).endsWith(".mp3"));
-  assert.equal(answer["fallback"].source, "youtube");
-  assert.ok(String(answer["fallback"].targetPath).endsWith(".m4a"));
+test("disabled downloads can retry after enabling YouTube without a provider session", async () => {
+  let enabled = false;
+  const answers = createAnswers(deps({ ytMusicOn: () => enabled }));
+  assert.equal(((await answers.answer(claim({}))) as Answer).failure, "noSource");
+  enabled = true;
+  const answer = (await answers.answer(claim({}))) as Answer;
+  assert.equal(answer.source, "youtube");
+  assert.equal("fallback" in answer, false);
+});
+
+test("a queued request without a known video or missing Track remains retryable", async () => {
+  const answers = createAnswers(deps());
+  const answer = (await answers.answer(claim({ song: { ...song, videoId: "" } }))) as Answer;
+  assert.equal(answer.failure, "notFound");
 });
 
 test("a missing song with its own video downloads that video with its Track's tags", async () => {
@@ -203,7 +195,9 @@ test("import puts a Windows path the JVM saved with backslashes in the Library w
     // The JVM matches its answer against the path it saved.
     { path: saved },
   );
-  assert.deepEqual(imported, [{ path: "C:/Music/x.m4a", videoId: "abcdefghijk", fills: null }]);
+  assert.deepEqual(imported, [
+    { path: "C:/Music/x.m4a", videoId: "abcdefghijk", videoType: "song", fills: null },
+  ]);
 });
 
 test("import puts the file in the Library with its video, and a missing song fills its Track", async () => {
@@ -225,7 +219,26 @@ test("import puts the file in the Library with its video, and a missing song fil
     }),
   );
   assert.deepEqual(imported, [
-    { path, videoId: "abcdefghijk", fills: null },
-    { path, videoId: "zyxwvutsrqp", fills: 42 },
+    { path, videoId: "abcdefghijk", videoType: "song", fills: null },
+    { path, videoId: "zyxwvutsrqp", videoType: null, fills: 42 },
+  ]);
+});
+
+test("import keeps the kind of video YouTube said it served", async () => {
+  imported.length = 0;
+  const answers = createAnswers(deps());
+  const path = "C:/Music/x.m4a";
+  await answers.answer(
+    claim({
+      decision: "import",
+      source: "youtube",
+      audio: { durationMs: 250_000, videoType: "MUSIC_VIDEO_TYPE_OMV" },
+      saved: { path },
+    }),
+  );
+  await answers.answer(claim({ decision: "import", source: "mp3", saved: { path } }));
+  assert.deepEqual(imported, [
+    { path, videoId: "abcdefghijk", videoType: "omv", fills: null },
+    { path, videoId: null, videoType: null, fills: null },
   ]);
 });

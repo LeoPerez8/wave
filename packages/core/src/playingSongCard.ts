@@ -41,6 +41,8 @@ const ORDER: readonly PlayingSongCardAction[] = [
   "goToArtist",
   "goToAlbum",
   "share",
+  // Party Requests (#48): the start card, or the running party's QR code.
+  "partyRequests",
   "editSong",
 ];
 
@@ -64,6 +66,7 @@ const SLOT_ACTION: Partial<Record<PlayingSongCardAction, NowPlayingAction>> = {
   goToArtist: "goToArtist",
   goToAlbum: "goToAlbum",
   share: "share",
+  partyRequests: "partyRequests",
   dislike: "dislike",
   delete: "delete",
 };

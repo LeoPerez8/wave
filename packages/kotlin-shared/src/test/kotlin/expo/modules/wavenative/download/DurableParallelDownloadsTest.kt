@@ -24,7 +24,7 @@ class DurableParallelDownloadsTest {
     val owner = DurableDownloads(File(folder, "jobs"))
     for (id in ids.take(10)) owner.enqueue(song(id), null)
     owner.advance(NoTransfer, NoPublication)
-    for (id in ids.take(5)) prepare(owner, id, File(folder, "$id.mp3"))
+    for (id in ids.take(5)) prepare(owner, id, File(folder, "$id.m4a"))
     val sending = CountDownLatch(5)
     val finish = CountDownLatch(1)
     val slow = object : DurableTransfer {
@@ -87,7 +87,7 @@ class DurableParallelDownloadsTest {
     now += 31_000
     owner.advance(NoTransfer, NoPublication)
     assertEquals(List(10) { "preparing" } + List(2) { "queued" }, phases(owner))
-    prepare(owner, "song-6", File(folder, "song-6.mp3"))
+    prepare(owner, "song-6", File(folder, "song-6.m4a"))
     owner.advance(GoodTransfer, NoPublication)
     assertEquals("sourceReady", phases(owner)[5])
     // However long they wait, no more than ten songs are started at once.
@@ -95,34 +95,9 @@ class DurableParallelDownloadsTest {
     owner.advance(NoTransfer, NoPublication)
     assertEquals(List(5) { "preparing" } + listOf("sourceReady") + List(4) { "preparing" } + List(2) { "queued" }, phases(owner))
     // The first song's answer still counts once it comes.
-    prepare(owner, "song-1", File(folder, "song-1.mp3"))
+    prepare(owner, "song-1", File(folder, "song-1.m4a"))
     owner.advance(GoodTransfer, NoPublication)
     assertEquals("sourceReady", phases(owner)[0])
-  }
-
-  @Test fun aSongInAPeersQueueDoesNotHoldUpTheNextOne() = inFolder { folder ->
-    val owner = DurableDownloads(File(folder, "jobs"), slots = 1)
-    owner.enqueue(song("song-1"), null); owner.enqueue(song("song-2"), null)
-    owner.advance(NoTransfer, NoPublication)
-    prepare(owner, "song-1", File(folder, "song-1.mp3"))
-    val queued = CountDownLatch(1)
-    val cancelled = CountDownLatch(1)
-    val busyPeer = object : DurableTransfer {
-      override fun cancel(id: String) { if (id == "song-1") cancelled.countDown() }
-      override fun receive(id: String, candidate: Map<String, Any?>, source: File, durationMs: Long, progress: (Long, Long, Long?) -> Unit): Map<String, Any?> {
-        if (id != "song-1") return GoodTransfer.receive(id, candidate, source, durationMs, progress)
-        progress(0, 0, 40); queued.countDown(); cancelled.await(10, TimeUnit.SECONDS)
-        throw DurableFailure("cancelled")
-      }
-    }
-    val worker = thread { owner.nextStep(busyPeer, NoPublication)!!() }
-    try {
-      assertTrue(queued.await(2, TimeUnit.SECONDS))
-      owner.advance(busyPeer, NoPublication)
-      prepare(owner, "song-2", File(folder, "song-2.mp3"))
-      owner.advance(busyPeer, NoPublication)
-      assertEquals(listOf("transferring", "sourceReady"), phases(owner))
-    } finally { owner.cancelJob("song-1", busyPeer); worker.join(5_000) }
   }
 
   /**
@@ -132,7 +107,7 @@ class DurableParallelDownloadsTest {
   @Test fun songsFinishedTogetherJoinTheLibraryOneAtATimeEachOnce() = inFolder { folder ->
     val owner = DurableDownloads(File(folder, "jobs"))
     val revision = owner.refreshPolicy(listOf(folder.path), emptyList())
-    val target = File(folder, "Recording.mp3")
+    val target = File(folder, "Recording.m4a")
     val three = ids.take(3)
     for (id in three) owner.enqueue(song(id), null)
     owner.advance(NoTransfer, NoPublication)
@@ -155,8 +130,8 @@ class DurableParallelDownloadsTest {
       answer(owner, id, "import", mapOf("path" to saved["path"]))
       imported += saved["path"] as String
     }
-    assertEquals(listOf("Recording (2).mp3", "Recording (3).mp3", "Recording.mp3"), imported.map { File(it).name }.sorted())
-    assertEquals(listOf("Recording (2).mp3", "Recording (3).mp3", "Recording.mp3"), folder.listFiles()!!.filter { !it.name.startsWith(".") && it.extension == "mp3" }.map { it.name }.sorted())
+    assertEquals(listOf("Recording (2).m4a", "Recording (3).m4a", "Recording.m4a"), imported.map { File(it).name }.sorted())
+    assertEquals(listOf("Recording (2).m4a", "Recording (3).m4a", "Recording.m4a"), folder.listFiles()!!.filter { !it.name.startsWith(".") && it.extension == "m4a" }.map { it.name }.sorted())
     assertTrue(owner.snapshot().all { it["acknowledged"] == true })
   }
 
@@ -177,7 +152,7 @@ class DurableParallelDownloadsTest {
     val owner = DurableDownloads(File(folder, "jobs"))
     for (id in ids.take(3)) owner.enqueue(song(id), null)
     owner.advance(NoTransfer, NoPublication)
-    for (id in ids.take(3)) prepare(owner, id, File(folder, "$id.mp3"))
+    for (id in ids.take(3)) prepare(owner, id, File(folder, "$id.m4a"))
     val sending = CountDownLatch(3)
     val stops = java.util.concurrent.ConcurrentHashMap<String, CountDownLatch>()
     val cancelled = java.util.Collections.synchronizedList(mutableListOf<String>())
@@ -198,7 +173,7 @@ class DurableParallelDownloadsTest {
       owner.stopWork(endless)
       assertEquals(setOf("song-1", "song-2", "song-3"), cancelled.toSet())
     } finally { stops.values.forEach { it.countDown() }; workers.forEach { it.join(5_000) } }
-    // The service stopping isn't the peers' fault: the next start tries them again.
+    // The service stopped: the next start tries them again.
     assertEquals(listOf("prepared", "cancelled", "prepared"), phases(owner))
   }
 
@@ -207,7 +182,7 @@ class DurableParallelDownloadsTest {
     val owner = DurableDownloads(File(folder, "jobs"))
     owner.enqueue(song("song-1"), null)
     owner.advance(NoTransfer, NoPublication)
-    prepare(owner, "song-1", File(folder, "song-1.mp3"))
+    prepare(owner, "song-1", File(folder, "song-1.m4a"))
     owner.advance(GoodTransfer, NoPublication)
     answer(owner, "song-1", "confirm", mapOf("acceptable" to true))
     val tagging = CountDownLatch(1)
@@ -226,12 +201,11 @@ class DurableParallelDownloadsTest {
   }
 
   private fun prepare(owner: DurableDownloads, id: String, target: File) =
-    answer(owner, id, "prepare", mapOf("candidates" to listOf(candidate), "targetPath" to target.path, "tags" to emptyMap<String, Any?>(), "failurePlan" to CorePlans.soulseek(ytMusicOn = false)))
+    answer(owner, id, "prepare", mapOf("targetPath" to target.path, "tags" to emptyMap<String, Any?>(), "failurePlan" to CorePlans.youtube))
   private fun answer(owner: DurableDownloads, id: String, decision: String, payload: Map<String, Any?>) {
     val lease = owner.claim(id)!!
     assertTrue(owner.submit(id, lease["generation"] as Long, lease["token"] as String, decision, payload + if (decision == "confirm") mapOf("receiptId" to lease["receiptId"]) else emptyMap()))
   }
-  private val candidate = mapOf("username" to "peer", "filename" to "Recording.mp3", "bitrateKbps" to 320)
   private val GoodTransfer = object : DurableTransfer {
     override fun cancel(id: String) {}
     override fun receive(id: String, candidate: Map<String, Any?>, source: File, durationMs: Long, progress: (Long, Long, Long?) -> Unit): Map<String, Any?> {

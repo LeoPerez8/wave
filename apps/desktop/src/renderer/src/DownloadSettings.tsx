@@ -1,23 +1,18 @@
 import { useEffect, useState } from "react";
-import { labels, text } from "./text.ts";
+import { labels } from "./text.ts";
 
 /**
- * Settings › Downloads: the folder downloads go to, which is one of the Library's folders, and
- * Download in best quality (Soulseek).
+ * Settings › Downloads: the folder downloads go to, which is one of the Library's folders.
  */
 export function DownloadSettings({ onError }: { readonly onError: () => void }) {
   const [folder, setFolder] = useState<string>();
-  const [bestQuality, setBestQuality] = useState<boolean>();
   const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<string>();
   useEffect(() => {
     let live = true;
-    void Promise.all([window.wave.downloads.folder(), window.wave.downloads.bestQuality()])
-      .then(([path, on]) => {
-        if (live) {
-          setFolder(path);
-          setBestQuality(on);
-        }
+    void window.wave.downloads
+      .folder()
+      .then((path) => {
+        if (live) setFolder(path);
       })
       .catch(onError);
     return () => {
@@ -50,42 +45,6 @@ export function DownloadSettings({ onError }: { readonly onError: () => void }) 
           {labels.changeFolder}
         </button>
       </div>
-      {bestQuality !== undefined && (
-        <>
-          <label className="setting-switch">
-            <input
-              type="checkbox"
-              checked={bestQuality}
-              disabled={busy}
-              onChange={(event) => {
-                const on = event.target.checked;
-                setBusy(true);
-                setFailure(undefined);
-                setBestQuality(on);
-                void window.wave.downloads
-                  .setBestQuality(on)
-                  .then(setBestQuality)
-                  .catch(() => {
-                    setBestQuality(!on);
-                    setFailure(
-                      on
-                        ? text.settings.couldntConnectToSoulseekTryAgainWhen
-                        : text.settings.couldntTurnItOffTryAgain,
-                    );
-                  })
-                  .finally(() => setBusy(false));
-              }}
-            />
-            <span>{text.settings.downloadInBestQuality}</span>
-          </label>
-          <p className="secondary setting-hint">{text.settings.bestQualityIsMP3320KbpsFrom}</p>
-          {failure && (
-            <p className="error mt-2" role="alert">
-              {failure}
-            </p>
-          )}
-        </>
-      )}
     </div>
   );
 }

@@ -3,6 +3,7 @@ const path = require("node:path");
 const { withUniwindConfig } = require("uniwind/metro");
 
 /** @type {import("expo/metro-config").MetroConfig} */
+require("./scripts/partyPage.cjs")();
 const config = getDefaultConfig(__dirname);
 config.resolver.assetExts.push("wasm");
 

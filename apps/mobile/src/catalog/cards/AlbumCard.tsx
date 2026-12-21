@@ -56,7 +56,12 @@ export function AlbumCard({
       checked={checked}
     >
       <View>
-        <Artwork uri={artworkUri} size={size} radius={RADIUS.tile} />
+        <Artwork
+          identity={{ title, artist, isAlbum: true }}
+          uri={artworkUri}
+          size={size}
+          radius={RADIUS.tile}
+        />
         {checked !== undefined && <TileCheck checked={checked} />}
       </View>
       <View style={{ paddingTop: captionTop }}>
@@ -84,7 +89,14 @@ export function AlbumCardRow({
   const { strings } = useLocalisation();
   return (
     <CardRow
-      lead={<Artwork uri={artworkUri} size={THUMB} radius={RADIUS.row} />}
+      lead={
+        <Artwork
+          identity={{ title, artist, isAlbum: true }}
+          uri={artworkUri}
+          size={THUMB}
+          radius={RADIUS.row}
+        />
+      }
       title={title}
       detail={line ?? strings.library.albumRow(artist)}
       onPress={onPress}

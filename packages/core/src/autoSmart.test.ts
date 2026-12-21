@@ -12,6 +12,8 @@ import {
   autoQueueStart,
   autoSmartPlaylist,
   autoSmartPlaylistItem,
+  autoSmartPlaylistOf,
+  autoSmartSongs,
   autoTrackItems,
   catalogueOf,
   decodeAutoMediaId,
@@ -176,6 +178,43 @@ describe("Auto smart playlists: songs", () => {
     assert.deepEqual(autoListPlay({ type: "shuffle", list: justArrived }, [], true), {
       kind: "notFound",
     });
+  });
+
+  test("before its first lookup or chart it says it's looking, as its page does", () => {
+    for (const [id, line] of [
+      ["releases-for-you", "Looking for new releases…"],
+      ["global-top", "Getting the chart…"],
+    ] as const) {
+      const open = { type: "list", list: { kind: "smart", id } } as const;
+      const shuffle = autoChildren(open, 0, 10)?.items ?? [];
+      assert.equal(autoPageItems(open, 0, shuffle, catalogueOf("en"), true)[0]?.title, line);
+    }
+  });
+});
+
+describe("Auto smart playlists: the count is what the car plays", () => {
+  interface Row {
+    readonly id: number;
+    readonly path: string | null;
+  }
+  const playlist = {
+    id: "just-arrived" as const,
+    songs: [
+      { source: "library" as const, track: { id: 1, path: "one.mp3" }, plays: 3 },
+      { source: "library" as const, track: { id: 2, path: null } },
+      { source: "stream" as const, song: { videoId: "v1" }, position: 4 },
+    ],
+  };
+  const hasFile = (row: Row): row is Row & { readonly path: string } => row.path !== null;
+
+  test("a Library song with no file on the phone is neither played nor counted", () => {
+    assert.deepEqual(autoSmartSongs(playlist.songs, hasFile), [
+      { source: "library", track: { id: 1, path: "one.mp3" } },
+      { source: "stream", song: { videoId: "v1" } },
+    ]);
+    const item = autoSmartPlaylistOf(playlist, hasFile, ["a.jpg"]);
+    assert.deepEqual(item, { id: "just-arrived", songCount: 2, thumbPaths: ["a.jpg"] });
+    assert.equal(autoSmartPlaylistItem(item).subtitle, "✦ 2 songs");
   });
 });
 

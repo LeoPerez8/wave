@@ -73,6 +73,10 @@ describe("the split", () => {
         "autofix",
         "autofix-apply",
         "android-build",
+        "bundle-gate",
+        "recover-bundle",
+        "publish-bundle",
+        "early-reports",
         "android-bundle",
         "pr-desktop",
         "pr-checks",
@@ -98,7 +102,9 @@ describe("the split", () => {
     for (const app of ["mobile", "desktop"]) {
       assert.deepEqual(
         needsOf(app).toSorted(),
-        app === "mobile" ? [...SHARED, "android-build", "native-tests"].toSorted() : SHARED,
+        app === "mobile"
+          ? [...SHARED, "android-build", "native-tests", "publish-bundle"].toSorted()
+          : SHARED,
         app,
       );
       assert.ok(job(app).includes(`source_sha: ${SOURCE}`), app);
@@ -347,11 +353,36 @@ describe("PR admission", () => {
       { "secret-scan": { result: "failure" } },
       { "android-bundle": skipped },
       { "android-bundle": { result: "cancelled" } },
+      // A cancelled run: Checks never ran.
+      { checks: { result: "skipped" } },
       { changes: { ...passed, outputs: { ...outputs, nativeTests: "true" } } },
       { changes: { ...passed, outputs: { ...outputs, desktopChecks: "true" } } },
       { changes: { ...passed, outputs: { ...outputs, phoneInputs: undefined } } },
     ])
       assert.notEqual(check(example).status, 0, JSON.stringify(example));
+  });
+});
+
+describe("early reports (#2496)", () => {
+  it("watches same-repo PR runs from the base's scripts, and nothing waits for it", () => {
+    assert.match(
+      job("early-reports"),
+      /if: github\.event_name == 'pull_request' && github\.event\.pull_request\.head\.repo\.full_name == github\.repository/,
+    );
+    assert.deepEqual(needsOf("early-reports"), ["source"]);
+    assert.match(
+      step("early-reports", "actions/checkout"),
+      /ref: \$\{\{ github\.event\.pull_request\.base\.sha \}\}/,
+    );
+    assert.doesNotMatch(job("early-reports"), /head\.sha|needs\.source\.outputs\.sha|pnpm install/);
+    for (const [name] of jobs["ci.yml"]) assert.ok(!needsOf(name).includes("early-reports"), name);
+  });
+
+  it("can read artifacts and post comments without cancelling checks", () => {
+    assert.match(job("early-reports"), /actions: read/);
+    assert.match(job("early-reports"), /pull-requests: write/);
+    assert.match(step("early-reports", "Watch the checks"), /early-reports[.]sh/);
+    assert.doesNotMatch(job("early-reports"), /actions: write|\/cancel/);
   });
 });
 
@@ -402,6 +433,7 @@ describe("the phone's release gate", () => {
       "checks",
       "native-tests",
       "notes",
+      "publish-bundle",
       "secret-scan",
       "source",
     ]);
@@ -453,7 +485,8 @@ describe("the phone's release job", () => {
   it("publishes the APK alone, whatever the desktop did", () => {
     const release = job("release", "mobile.yml");
     assert.deepEqual(needsOf("release", "mobile.yml"), ["release-gate"]);
-    assert.doesNotMatch(release, /desktop-release\.ts|RELEASE_APP|concurrency:/);
+    assert.doesNotMatch(release, /desktop-release\.ts|RELEASE_APP|desktop-release-/);
+    assert.match(release, /concurrency: .*rollback-ti/);
     assert.match(
       step("release", "Publish the release", "mobile.yml"),
       /scripts\/ci\/publish-release\.sh "\$RUNNER_TEMP\/release\/\$APK_NAME"\n/,
@@ -827,4 +860,30 @@ it("stages a fresh full candidate even after a rejected cache hit and saves at t
     step("release", "Cache the admitted full APK for repacks", "mobile.yml"),
     /path: \$\{\{ github\.workspace \}\}\/\.cache\/kept-apk/,
   );
+});
+
+it("admits the push export before the APK and serializes ti writes with rollback", () => {
+  assert.deepEqual(needsOf("bundle-gate").toSorted(), [...SHARED, "native-tests"].toSorted());
+  assert.doesNotMatch(job("bundle-gate"), /secrets\.|environment:/);
+  assert.match(job("bundle-gate"), /node scripts\/ci\/bundle-gate.ts/);
+  const publish = job("publish-bundle");
+  assert.ok(needsOf("publish-bundle").includes("bundle-gate"));
+  assert.match(publish, /github.event_name == 'push' && github.ref == 'refs\/heads\/main'/);
+  assert.match(publish, /needs.bundle-gate.result == 'success'/);
+  assert.match(publish, /environment: ti/);
+  assert.match(publish, /concurrency: rollback-ti/);
+  assert.match(
+    publish,
+    /release-gate.ts digest[^]*ti-publication.ts start[^]*publish-notes.ts[^]*publish.ts/,
+  );
+  const recover = job("recover-bundle");
+  assert.ok(needsOf("recover-bundle").includes("mobile"));
+  assert.match(recover, /always\(\)/);
+  const release = job("release", "mobile.yml");
+  assert.ok(release.indexOf("publish-apk.ts") < release.indexOf("ti-publication.ts finish"));
+  assert.match(release, /WAVE_REQUIRE_APK:/);
+  assert.match(recover, /concurrency: rollback-ti/);
+  assert.match(recover, /needs.mobile.result != 'success'/);
+  assert.match(recover, /ti-publication.ts abort/);
+  assert.doesNotMatch(recover, /UPDATES_SIGNING_KEY/);
 });

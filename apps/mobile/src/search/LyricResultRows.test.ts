@@ -225,24 +225,26 @@ const timeButton = (from: number) =>
 test("a synced result's time plays from its line, and does nothing while selecting", async () => {
   const played: number[] = [];
   const timed = { ...lyric, timeMs: 102_150 };
-  for (const selecting of [false, true]) {
-    const from = pressed.length;
-    await act(() => {
-      create(
-        createElement(rows.LyricResultRow, {
-          hit: timed,
-          selecting,
-          onPress: () => undefined,
-          onPlayFrom: (timeMs: number) => void played.push(timeMs),
-        }),
-      );
-    });
-    const time = timeButton(from);
-    assert.equal(time?.accessibilityLabel, "Play from 1:42");
-    assert.equal(time?.disabled, selecting);
-    if (!selecting) await act(() => time?.onPress());
-  }
-  assert.deepEqual(played, [102_150]);
+  for (const lead of [false, true])
+    for (const selecting of [false, true]) {
+      const from = pressed.length;
+      await act(() => {
+        create(
+          createElement(rows.LyricResultRow, {
+            hit: timed,
+            lead,
+            selecting,
+            onPress: () => undefined,
+            onPlayFrom: (timeMs: number) => void played.push(timeMs),
+          }),
+        );
+      });
+      const time = timeButton(from);
+      assert.equal(time?.accessibilityLabel, "Play from 1:42");
+      assert.equal(time?.disabled, selecting);
+      if (!selecting) await act(() => time?.onPress());
+    }
+  assert.deepEqual(played, [102_150, 102_150]);
 });
 
 test("lyrics without times show no time", async () => {

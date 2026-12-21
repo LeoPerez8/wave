@@ -22,10 +22,16 @@ export interface MenuSheetPlay {
  * How [S]'s menu is laid out: a collection's needs [play] for its Play card and Shuffle row,
  * unless it's [empty] (no songs to play); a song's or an entry's has none to give.
  */
-export type MenuSheetOptions<S extends MenuSubject> = [S] extends [CollectionSubject]
-  ? | { readonly empty?: false | undefined; readonly play: MenuSheetPlay }
-    | { readonly empty: true; readonly play?: MenuSheetPlay | undefined }
-  : { readonly empty?: boolean | undefined; readonly play?: MenuSheetPlay | undefined };
+export type MenuSheetOptions<S extends MenuSubject> = MenuSheetLast &
+  ([S] extends [CollectionSubject]
+    ? | { readonly empty?: false | undefined; readonly play: MenuSheetPlay }
+      | { readonly empty: true; readonly play?: MenuSheetPlay | undefined }
+    : { readonly empty?: boolean | undefined; readonly play?: MenuSheetPlay | undefined });
+
+/** Entries that end the menu's list, never behind More (Core's `menuLayout` `last`). */
+interface MenuSheetLast {
+  readonly last?: readonly MenuChoice[] | undefined;
+}
 
 /**
  * [subject]'s menu laid out from all of its [entries], in the planner's order (Core's
@@ -41,11 +47,16 @@ export const menuSheet = <S extends MenuSubject>(
     ? [options: MenuSheetOptions<S>]
     : [options?: MenuSheetOptions<S>]
 ): MenuSheet => {
-  const { play, empty = false } = (options ?? {}) as {
+  const {
+    play,
+    empty = false,
+    last = [],
+  } = (options ?? {}) as {
     play?: MenuSheetPlay | undefined;
     empty?: boolean;
+    last?: readonly MenuChoice[] | undefined;
   };
-  const layout = menuLayout(subject, entries, { empty });
+  const layout = menuLayout(subject, entries, { empty, last });
   return {
     cards: layout.cards.flatMap((card): MenuCardChoice[] => {
       if (card === "play")

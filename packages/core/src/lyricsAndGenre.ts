@@ -11,11 +11,15 @@ import type { ExplicitFlag } from "./explicit.ts";
 import { splitCredit } from "./credits.ts";
 import type { GenreClaim } from "./genreEvidence.ts";
 import { UNKNOWN_ALBUM } from "./library.ts";
-import { isSameFullCredit, isSameRecording } from "./recordingMatch.ts";
+import { isSameFullCredit, isSameRecording, recordingKeyOf } from "./recordingMatch.ts";
 import { musicVideoAudioTrack } from "./spotifyImport.ts";
 
 /** What a lookup sends about a song: nothing else leaves the phone. */
 export interface SongLookup {
+  /** Local corroboration for a release conflict. Never included in search terms. */
+  readonly year?: number | null;
+  readonly trackNumber?: number | null;
+  readonly discNumber?: number | null;
   readonly title: string;
   readonly artist: string;
   /** Null for a song without an album tag. */
@@ -71,6 +75,102 @@ export const titleName = (title: string): string => {
 const artistName = (artist: string): string => {
   const bare = artist.replace(FEATURING, "");
   return artistPhotoName(artistPhotoName(bare) === "" ? artist : bare);
+};
+
+// Remove upload labels and credits for discovery only. Keep named mixes and edition notes.
+const healthTitle = (song: SongLookup): string => {
+  const title = song.title
+    .replace(
+      /\s*[([]\s*(?:(?:official|oficial)\s+)?(?:music video|v[i\u00ed]deo|[\u00e1a]udio|lyrics?|visualizer|clipe|videoclipe)(?:\s+(?:oficial|official))?\s*[)\]]/giu,
+      "",
+    )
+    .replace(/\s*[([]\s*(?:feat\.?|ft\.?|featuring|part\.)\s+[^)\]]+[)\]]/giu, "")
+    .trim();
+  const [artist, rest, extra] = title.split(/\s+[-–—]\s+/u);
+  if (artist && rest && !extra && isSameFullCredit(artist, song.artist)) return rest;
+  return title || song.title;
+};
+
+/** Shorter terms for a second search. Never use them as the reference for a match. */
+export const healthSearch = (song: SongLookup): SongLookup => {
+  const artist = song.artist.replace(/\s+-\s+topic$/iu, "");
+  return {
+    ...song,
+    title: healthTitle(song),
+    artist: artistPhotoQuery(splitCredit(artist)[0] ?? artist) ?? song.artist,
+  };
+};
+
+/** Broader results must account for the entire credit, including guests in the title. */
+export const healthRecording = (song: SongLookup, candidate: SongLookup): boolean => {
+  const original = { ...song, credit: song.artist };
+  const result = { ...candidate, credit: candidate.artist };
+  const key = recordingKeyOf(original, true);
+  return (
+    key !== null &&
+    key === recordingKeyOf(result, true) &&
+    isSameRecording(original, result) &&
+    artistPhotoName(healthTitle(song)) === artistPhotoName(healthTitle(candidate))
+  );
+};
+
+// Catalogues sometimes use a stylized spelling or a unit instead of the parent group.
+// A unit credit needs the album as independent evidence. Never transfer release tags this way.
+export const genreCredit = (artist: string) =>
+  artist
+    .replace(/\s+-\s+topic$/iu, "")
+    .trim()
+    .replace(/^ko\u042fn$/iu, "Korn")
+    .replace(/^BTS \(\ubc29\ud0c4\uc18c\ub144\ub2e8\)$/iu, "BTS")
+    .replace(/^Wanna\s?One(?: \(\uc6cc\ub108\uc6d0\))?$/iu, "Wanna One");
+
+const genreTitle = (value: string) => value.replace(/['\u2019]/gu, "");
+
+export const healthGenreRecording = (song: SongLookup, candidate: SongLookup): boolean => {
+  const artist = genreCredit(song.artist);
+  const credit = genreCredit(candidate.artist);
+  const unit = /^nct$/iu.test(artist) && /^nct (?:u|2018)$/iu.test(credit);
+  if (
+    unit &&
+    (!song.album ||
+      !candidate.album ||
+      artistPhotoName(song.album) !== artistPhotoName(candidate.album))
+  )
+    return false;
+  return healthRecording(
+    { ...song, artist, title: genreTitle(song.title) },
+    { ...candidate, artist: unit ? artist : credit, title: genreTitle(candidate.title) },
+  );
+};
+
+/** A search hit may list only the lead. Ask for details once, without assuming the other artists. */
+export const healthCreditCandidate = (song: SongLookup, tracks: readonly GenreCandidate[]) => {
+  const lead = healthSearch(song);
+  return tracks.find((track) => healthGenreRecording(lead, track));
+};
+
+/** Confirm the full credit from that exact track and album before borrowing even a genre. */
+export const healthCreditConfirmed = (
+  song: SongLookup,
+  track: GenreCandidate,
+  detail: unknown,
+): boolean => {
+  if (
+    !isRecord(detail) ||
+    detail.id !== track.trackId ||
+    !isRecord(detail.album) ||
+    detail.album.id !== track.albumId ||
+    !Array.isArray(detail.contributors)
+  )
+    return false;
+  const artists: string[] = [];
+  for (const person of detail.contributors) {
+    if (!isRecord(person) || typeof person.name !== "string" || !person.name.trim()) return false;
+    artists.push(person.name);
+  }
+  return (
+    artists.length > 1 && healthGenreRecording(song, { ...track, artist: artists.join(" & ") })
+  );
 };
 
 /** The first artist [credit] names, as matching compares it ("Clipse, Pusha T & Malice" is "clipse"). */
@@ -141,8 +241,10 @@ export const LRCLIB_HEADERS = {
 } as const;
 
 /** LRCLIB's search (free, no key) for [song]: by title and artist; the album and length pick among results. */
-export const lrclibSearchUrl = (song: SongLookup): string =>
-  `https://lrclib.net/api/search?track_name=${encodeURIComponent(song.title)}&artist_name=${encodeURIComponent(song.artist)}`;
+export const lrclibSearchUrl = (song: SongLookup, freeText = false): string =>
+  freeText
+    ? `https://lrclib.net/api/search?q=${encodeURIComponent(`${song.title} ${song.artist}`)}`
+    : `https://lrclib.net/api/search?track_name=${encodeURIComponent(song.title)}&artist_name=${encodeURIComponent(song.artist)}`;
 
 /**
  * The songs in an LRCLIB search response, in its order; null when the response
@@ -179,10 +281,17 @@ const LYRICS_LENGTH_TOLERANCE_MS = 2000;
 export const pickFoundLyrics = (
   song: SongLookup,
   candidates: readonly LyricsCandidate[],
+  health = false,
 ): FoundLyrics | null => {
   let best: { found: FoundLyrics; rank: readonly number[] } | null = null;
   for (const candidate of candidates) {
-    if (candidate.instrumental || !isSameSong(song, candidate.title, candidate.artist)) continue;
+    if (candidate.instrumental) continue;
+    if (
+      health
+        ? !healthRecording(song, candidate)
+        : !isSameSong(song, candidate.title, candidate.artist)
+    )
+      continue;
     const gap = lengthGap(song, candidate.durationMs);
     if (gap > LYRICS_LENGTH_TOLERANCE_MS) continue;
     const synced = text(candidate.synced);
@@ -224,8 +333,10 @@ const albumCover = (album: Record<string, unknown>): string | null =>
  * title; its album's genre is the song's. (Deezer's `artist:"…"` filters
  * return nothing for many songs, so this is a plain query.)
  */
-export const deezerTrackSearchUrl = (song: SongLookup): string =>
-  `https://api.deezer.com/search/track?q=${encodeURIComponent(`${song.artist} ${song.title}`)}&limit=25`;
+export const deezerTrackSearchUrl = (song: SongLookup, titleFirst = false): string =>
+  titleFirst
+    ? `https://api.deezer.com/search/track?q=${encodeURIComponent(`${song.title} ${song.artist}`)}&limit=25`
+    : `https://api.deezer.com/search/track?q=${encodeURIComponent(`${song.artist} ${song.title}`)}&limit=25`;
 
 /** The tracks in a Deezer search response, in its order; null when it isn't a search result. */
 export const deezerTrackCandidates = (response: unknown): GenreCandidate[] | null => {
@@ -605,6 +716,9 @@ export interface TagWriteReport {
   readonly album?: TagDestination;
 }
 
+/** The services Fix Song asks: LRCLIB for lyrics, Deezer for the rest. */
+export type FixSongsService = "LRCLIB" | "Deezer";
+
 /** How fixing a song went. */
 export type SongTagOutcome =
   | { readonly kind: "updated"; readonly written: TagWriteReport }
@@ -615,7 +729,12 @@ export type SongTagOutcome =
    * written (`write`), or no lyrics were found and the format can't take the
    * genre found (`format`). The file is left as it was.
    */
-  | { readonly kind: "failed"; readonly reason: "lookup" | "write" | "format" };
+  | {
+      readonly kind: "failed";
+      readonly reason: "lookup" | "write" | "format";
+      /** For `lookup`: the services asked, none of which answered. */
+      readonly services?: readonly FixSongsService[];
+    };
 
 /** How one service's lookup went: what it answered (null: nothing matched), or it couldn't be reached. */
 export type TagLookup<A> = { readonly ok: true; readonly value: A } | { readonly ok: false };
@@ -705,6 +824,18 @@ export const lookupsUnreachable = (outcomes: readonly SongTagOutcome[]): boolean
   );
 };
 
+/**
+ * The services the lookups that stopped a run ([outcomes]' last failures, `lookupsUnreachable`)
+ * couldn't reach, LRCLIB first.
+ */
+export const unreachableServices = (outcomes: readonly SongTagOutcome[]): FixSongsService[] => {
+  const failed = new Set<FixSongsService>();
+  for (const outcome of outcomes.slice(-UNREACHABLE_AFTER_FAILURES))
+    if (outcome.kind === "failed" && outcome.reason === "lookup")
+      for (const service of outcome.services ?? []) failed.add(service);
+  return (["LRCLIB", "Deezer"] as const).filter((service) => failed.has(service));
+};
+
 /** What the Library index knows about a song's lyrics and genre. */
 export interface IndexedLyricsAndGenre {
   /** Lyrics in the file's tags or in a sidecar `.lrc`. */
@@ -715,6 +846,7 @@ export interface IndexedLyricsAndGenre {
 
 /** What the Library index knows about a song's place on its album and its year. */
 export interface IndexedPlace {
+  readonly discNumber?: number | null;
   /** Null for a song without a track number tag. */
   readonly trackNumber: number | null;
   /** Null for a song without a year tag. */
@@ -723,6 +855,8 @@ export interface IndexedPlace {
 
 /** What the Library index knows about the tags a lookup finds. */
 export interface IndexedTags extends IndexedLyricsAndGenre, IndexedPlace {
+  /** Only set for an existing, different genre on a Library Health file. */
+  readonly lastFmReplacement?: string | undefined;
   /**
    * Its advisory tag's flag (Core's `explicitFromAdvisory`): unknown when it
    * was never checked, which Fix Song fills in from Deezer's match.
@@ -774,6 +908,7 @@ const lacksCover = (song: IndexedTags): boolean =>
  * and only they are fixed.
  */
 export const canFixSong = (song: IndexedTags): boolean =>
+  !!song.lastFmReplacement ||
   !song.hasLyrics ||
   lacksGenre(song) ||
   lacksPlace(song) ||
@@ -787,6 +922,44 @@ export const canFixSong = (song: IndexedTags): boolean =>
  */
 const lacksPlace = (song: IndexedTags): boolean =>
   song.albumless !== "song" && (lacks(song.trackNumber) || lacks(song.year));
+
+/** One extra search can still help when the first match was on a different release. */
+export const healthRetry = (
+  song: SongLookup,
+  has: IndexedTags,
+  first: DeezerTags,
+): "album" | "fallback" | null => {
+  if (
+    song.album &&
+    !first.album &&
+    !first.coverUrl &&
+    first.year === null &&
+    first.trackNumber === null &&
+    (lacksCover(has) || lacksPlace(has))
+  )
+    return "album";
+  return lacksGenre(has) && !first.genre ? "fallback" : null;
+};
+
+export const healthAlbumMatch = (song: SongLookup, candidate: SongLookup) =>
+  !!song.album &&
+  !!candidate.album &&
+  artistPhotoName(song.album) === artistPhotoName(candidate.album);
+
+/** What [song] lacks that Fix Song can fill in, problem by problem (Library health counts these). */
+export const songLacks = (
+  song: IndexedTags,
+): {
+  readonly cover: boolean;
+  readonly genre: boolean;
+  readonly lyrics: boolean;
+  readonly place: boolean;
+} => ({
+  cover: lacksCover(song),
+  genre: !!song.lastFmReplacement || lacksGenre(song),
+  lyrics: !song.hasLyrics,
+  place: lacksPlace(song),
+});
 
 /**
  * Which of [songs] Fix Song works on: those it can do something for
@@ -826,6 +999,12 @@ export const fixLookups = (
   lyrics: !song.hasLyrics,
   deezer: lacksGenre(song) || lacksPlace(song) || lacksFlag(song) || lacksCover(song),
 });
+
+/** The services Fix Song asks about [song] (`fixLookups`), LRCLIB first. */
+export const fixServices = (song: IndexedTags): FixSongsService[] => {
+  const ask = fixLookups(song);
+  return [...(ask.lyrics ? ["LRCLIB" as const] : []), ...(ask.deezer ? ["Deezer" as const] : [])];
+};
 
 /**
  * Which of Deezer's requests after its search Fix Song makes for [song], now
@@ -877,6 +1056,8 @@ export const videoAlbumNotFound = (song: IndexedTags, found: FoundTags): boolean
 export interface TagLookupStop {
   readonly stopped: "cancelled" | "unreachable";
   readonly left: number;
+  /** Unreachable: the services that didn't answer (`unreachableServices`), when known. */
+  readonly services?: readonly FixSongsService[];
 }
 
 /** Songs named in a summary's list; the rest are counted. */
@@ -1021,4 +1202,20 @@ const isBetter = (rank: readonly number[], other: readonly number[]): boolean =>
     if (a !== b) return a < b;
   }
   return false;
+};
+
+/** Rebuild the unfinished selection in its original order from the current Library. */
+export const resumeFixSongs = <S extends IndexedTags & { readonly path: string }>(
+  paths: readonly string[],
+  done: number,
+  library: readonly S[],
+) => {
+  const current = new Map(library.map((song) => [song.path, song]));
+  const pending: S[] = [];
+  for (const path of paths.slice(done)) {
+    const song = current.get(path);
+    if (song) pending.push(song);
+  }
+  const { fix } = songsToFix(pending);
+  return { fix, skipped: paths.length - done - fix.length };
 };

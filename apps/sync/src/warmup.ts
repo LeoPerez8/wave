@@ -247,7 +247,6 @@ const requests = (): Request[] => [
     album: null,
     durationMs: 1,
   }),
-  request("GET", "/v1/soulseek"),
   request("GET", "/v1/listening"),
   // A gzip of nothing: the app log's upload, to a bucket that keeps nothing.
   request(
@@ -277,8 +276,6 @@ export const warmUp = async (): Promise<number[]> => {
     log: () => undefined,
     // Each route's answer is refused at start-up (see the top), which is no failure to report.
     logError: () => undefined,
-    // 32 zero bytes, in base64: a key that holds no account, so the Soulseek route runs.
-    soulseekKeys: { SOULSEEK_KEY: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=" },
     logBucket: {
       put: () => Promise.resolve(null),
       list: () => Promise.resolve({ objects: [], truncated: false }),

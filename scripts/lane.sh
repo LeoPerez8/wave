@@ -2,8 +2,12 @@
 # Lanes: permanent worktrees, each with its own real install, so none borrows node_modules.
 #   scripts/lane.sh take <branch> [<base>]  take the first free lane, switch it to <branch>
 #                                           (made from <base>, default origin/main), print its path
-#   scripts/lane.sh release <lane>          reset a lane (number, name or path) and free it,
-#                                           keeping node_modules
+#   scripts/lane.sh release <lane> [<branch>] [--force]
+#                                           reset a lane (number, name or path) and free it,
+#                                           keeping node_modules. It refuses a lane on a branch
+#                                           other than <branch>, or held by another session that
+#                                           is still active, and one with changed files or
+#                                           commits on no remote unless --force
 #   scripts/lane.sh sync <lane>             install in a lane (offline, frozen) only when its
 #                                           lockfile changed since its last install
 #   scripts/lane.sh list                    each lane with its branch, state and owner, or free
@@ -14,12 +18,13 @@
 # A taken lane is active, parked or empty. take records its holder: the agent session's process
 # (the first ancestor of the calling shell that isn't a shell), with its start time so a reused
 # PID doesn't count, and the T3 Code thread when there is one. Active: the holder is alive, or
-# its thread is still open, and the branch hasn't merged. Parked: the lane
-# holds work (changed files, or commits on no remote). Empty: no work, and the holder is gone or
-# the branch's commits are all on origin/main. With no lane free, take reuses an empty one before
-# it opens one past the base; it never touches an active or parked lane. A lane taken before
-# holders were recorded counts as empty only once git hasn't written to it for 24 hours. take on
-# a branch already in a lane nobody holds any more gives that lane back as it is.
+# its thread is still open (one that can't be asked about counts as open), and the branch hasn't
+# merged. Parked: the lane holds work (changed files, or commits on no remote; when git can't
+# answer, it counts as work). Empty: no work, and the holder is gone or the branch's commits are
+# all on origin/main. With no lane free, take reuses an empty one before it opens one past the
+# base; it never touches an active or parked lane, nor a free lane that holds work. A lane taken
+# before holders were recorded counts as empty only once git hasn't written to it for 24 hours.
+# take on a branch already in a lane nobody holds any more gives that lane back as it is.
 # WAVE_LANE_ROOT (default C:/w) says where the lanes live, and WAVE_LANE_OWNER who takes one
 # (default: the time it was taken). For tests only: WAVE_LANES and WAVE_LANE_CEILING can lower the
 # 8 and the 12, never raise them, WAVE_LANE_READINGS stands in for the machine's readings, and
@@ -144,18 +149,45 @@ find_holder() {
 holder_alive() { awk -v p="$1" -v s="$2" '$1 == p && $3 == s {f = 1} END {exit !f}' <<<"$process_table"; }
 
 # The T3 Code thread [id] is still open: neither archived nor settled. A harness that starts a
-# process per turn (Codex) leaves no process between turns, so the thread is what holds the lane.
+# process per turn (Codex, and claude.exe under a delegated T3 Code thread) leaves no process
+# between turns, so the thread is what holds the lane. A thread nobody can ask about counts as
+# open: no T3 CLI here, or one that fails or answers nothing. An unknown thread is closed.
 thread_open() {
   local cli="${T3CODE_CLI_PATH:-}" shown
-  [ "$1" != - ] && [ -n "$1" ] && [ -n "$cli" ] || return 1
-  shown="$("$cli" thread show --json --messages 0 "$1" 2>/dev/null | tr -d '\r')" || return 1
-  [[ "$shown" == *'"archived":false'* && "$shown" == *'"settled":false'* ]]
+  [ "$1" != - ] && [ -n "$1" ] || return 1
+  [ -n "$cli" ] || cli="$(command -v t3 2>/dev/null)" || return 0
+  shown="$("$cli" thread show --json --messages 0 "$1" 2>/dev/null)" || return 0
+  shown="${shown//$'\r'/}"
+  [ -n "$shown" ] || return 0
+  [[ "$shown" =~ \"archived\":\ *false && "$shown" =~ \"settled\":\ *false ]]
 }
 
-# Work only this lane has: changed or new files, or commits on no remote.
+# Work only this lane has: changed or new files, or commits on no remote. When git can't answer
+# (a lock held by another git, a broken worktree), the lane counts as holding work.
 holds_work() {
-  [ -n "$(git -C "$1" status --porcelain 2>/dev/null)" ] ||
-    [ -n "$(git -C "$1" rev-list -n 1 HEAD --not --remotes 2>/dev/null)" ]
+  local out
+  out="$(git -C "$1" status --porcelain 2>/dev/null)" || return 0
+  [ -z "$out" ] || return 0
+  out="$(git -C "$1" rev-list -n 1 HEAD --not --remotes 2>/dev/null)" || return 0
+  [ -n "$out" ]
+}
+
+# What [lane] holds, for a message: its branch and owner.
+describe_lane() {
+  local branch owner_text
+  branch="$(git -C "$1" branch --show-current 2>/dev/null)" || true
+  owner_text="$(cat "$(owner_file "$1")" 2>/dev/null)" || true
+  echo "${branch:-detached}${owner_text:+, $owner_text}"
+}
+
+# The caller is the session take recorded as [lane]'s holder: the same T3 Code thread, or the
+# same process. A lane with no holder recorded (taken before holders were) has no other holder.
+held_by_caller() {
+  local pid start base thread
+  [ -e "$(holder_file "$1")" ] || return 0
+  read -r pid start base thread <"$(holder_file "$1")"
+  [ -n "${T3CODE_THREAD_ID:-}" ] && [ "$thread" = "$T3CODE_THREAD_ID" ] && return 0
+  [ "$(find_holder)" = "$pid $start" ]
 }
 
 # Git wrote to [git dir]'s HEAD or its log within the last 24 hours.
@@ -193,8 +225,13 @@ record_holder() {
   echo "$holder $(git -C "$1" rev-parse HEAD) ${T3CODE_THREAD_ID:--}" >"$(holder_file "$1")"
 }
 
-# Resets [lane] and frees it, keeping node_modules.
+# Resets [lane] and frees it, keeping node_modules. It refuses a lane that holds work, unless
+# told "force" by a caller that already checked.
 reset_lane() {
+  if [ "${2:-}" != force ] && holds_work "$1"; then
+    echo "lane.sh: $(basename "$1") holds changed files or commits on no remote ($(describe_lane "$1")); left as it is." >&2
+    return 1
+  fi
   git -C "$1" reset -q --hard
   git -C "$1" clean -q -fdx -e node_modules
   git -C "$1" switch -q --detach
@@ -207,7 +244,11 @@ reuse_lane() {
   aside="$(owner_file "$lane").reused.$$"
   mv "$(owner_file "$lane")" "$aside" 2>/dev/null || return 1
   echo "lane.sh: reusing $(basename "$lane"), empty ($(git -C "$lane" branch --show-current), $(cat "$aside"))." >&2
-  reset_lane "$lane"
+  # Checked again: its holder may have written since lane_state looked.
+  if ! reset_lane "$lane"; then
+    mv "$aside" "$(owner_file "$lane")"
+    return 1
+  fi
   rm -f "$aside"
   claim_lane "$lane" "$2"
 }
@@ -257,9 +298,15 @@ room_problems() {
   [ "$disk" -ge "$min_disk_gb" ] || echo "free disk $disk GB < $min_disk_gb GB"
 }
 
-# Claims [lane], making it on first use from [base], and prints its path.
+# Claims [lane], making it on first use from [base], and prints its path. A lane nobody owns
+# that still holds work (its owner file lost while someone edits) is left to whoever has it.
 claim_lane() {
-  [ -e "$1" ] || git worktree add -q --detach "$1" "$2" || return 1
+  if [ ! -e "$1" ]; then
+    git worktree add -q --detach "$1" "$2" || return 1
+  elif holds_work "$1"; then
+    echo "lane.sh: skipping $(basename "$1"): nobody owns it, but it holds changed files or commits on no remote ($(describe_lane "$1"))." >&2
+    return 1
+  fi
   claim "$1" && echo "$1"
 }
 
@@ -347,8 +394,15 @@ reclaim() {
   [[ "${lane%/}" == "$lane_root"/lane-* ]] && [ -e "$(owner_file "$lane")" ] &&
     [ "$(lane_state "$lane")" != active ] || die "$branch is already checked out in $lane."
   echo "$owner" >"$(owner_file "$lane")"
+  enable_hooks "$lane"
   record_holder "$lane"
   echo "$lane"
+}
+
+enable_hooks() {
+  # Without this extension --worktree writes to the shared config.
+  git -C "$1" config --local extensions.worktreeConfig true
+  git -C "$1" config --worktree core.hooksPath .githooks
 }
 
 take() {
@@ -368,6 +422,7 @@ take() {
   else
     git -C "$taken" switch -q --no-track -c "$branch" "$base"
   fi
+  enable_hooks "$taken"
   record_holder "$taken"
   install_if_changed "$taken" --offline
   echo "$taken"
@@ -381,10 +436,28 @@ lane_named() {
   lane_path "$n"
 }
 
+# Frees [lane] only for whoever took it: on [branch] when named, else held by the caller or by
+# nobody still active. Work on it is discarded only with "force".
 release() {
-  local lane
+  local lane name current branch="$2" force="$3"
   lane="$(lane_named "$1")"
-  reset_lane "$lane"
+  name="$(basename "$lane")"
+  if [ ! -e "$(owner_file "$lane")" ]; then
+    echo "lane.sh: $name is already free; left as it is." >&2
+    return 0
+  fi
+  current="$(git -C "$lane" branch --show-current)"
+  load_processes
+  if [ -n "$branch" ]; then
+    [ "$current" = "$branch" ] ||
+      die "$name is now on ${current:-a detached HEAD} ($(describe_lane "$lane")), not $branch; left as it is."
+  elif ! held_by_caller "$lane" && [ "$(lane_state "$lane")" = active ]; then
+    die "$name is held by another session ($(describe_lane "$lane")); left as it is. If you took it, name its branch: lane.sh release $name <branch>."
+  fi
+  if [ "$force" != force ] && holds_work "$lane"; then
+    die "$name holds changed files or commits on no remote ($(describe_lane "$lane")); push them, or add --force to discard them."
+  fi
+  reset_lane "$lane" force
   rm -f "$(owner_file "$lane")"
 }
 
@@ -416,12 +489,21 @@ main_checkout() {
 
 case "${1:-}" in
   take) [ "$#" -ge 2 ] || die "usage: lane.sh take <branch> [<base>]"; take "$2" "${3:-}" ;;
-  release) [ "$#" -eq 2 ] || die "usage: lane.sh release <lane>"; release "$2" ;;
+  release)
+    shift
+    release_args=() release_force=""
+    for arg; do
+      if [ "$arg" = --force ]; then release_force=force; else release_args+=("$arg"); fi
+    done
+    [ "${#release_args[@]}" -ge 1 ] && [ "${#release_args[@]}" -le 2 ] ||
+      die "usage: lane.sh release <lane> [<branch>] [--force]"
+    release "${release_args[0]}" "${release_args[1]:-}" "$release_force"
+    ;;
   sync)
     [ "$#" -eq 2 ] || die "usage: lane.sh sync <lane>"
     install_if_changed "$(lane_named "$2")" --offline
     ;;
   list) list ;;
   main) main_checkout ;;
-  *) sed -n 3,26p "$0" >&2; exit 64 ;;
+  *) sed -n 3,32p "$0" >&2; exit 64 ;;
 esac

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { beforeEach, describe, test } from "node:test";
 
-import { selectGenreSongs } from "./genres.ts";
+import { selectGenreSongIds, selectGenreSongs } from "./genres.ts";
 import * as schema from "./schema.ts";
 import { addTrack, openTestDatabase, type TestDatabase } from "./testDatabase.ts";
 
@@ -37,5 +37,16 @@ describe("selectGenreSongs", () => {
 
   test("an unknown genre has no songs", () => {
     assert.deepEqual(selectGenreSongs(db, 9_999), []);
+  });
+
+  test("its ids alone are the same songs, for Add to Playlist's marks", () => {
+    const id = genreId("Trip-Hop");
+    assert.deepEqual(
+      [...selectGenreSongIds(db, id)].sort((x, y) => x - y),
+      selectGenreSongs(db, id)
+        .map((song) => song.id)
+        .sort((x, y) => x - y),
+    );
+    assert.equal(selectGenreSongIds(db, id).length, 3);
   });
 });

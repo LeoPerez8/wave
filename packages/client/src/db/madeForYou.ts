@@ -8,14 +8,16 @@
  * - Forgotten favorites and Never played: one light row per song either rule
  *   can pick (Core's `MadeForYouListening`: the song's counted totals as Stats
  *   keeps them, its star), then the full rows of the at most 100 they picked.
- * - Throwbacks: the counted plays inside its steps' weeks only, then the full
- *   rows of the 25 a step picked.
+ * - Throwbacks: the counted plays inside its steps' weeks only (a streamed
+ *   song's with its YT Music song), then the full rows of the Library songs
+ *   a step picked, 25 at most.
  */
 import { compareAlbumTracks, type MadeForYouListening, type ThrowbackPlay } from "@wave/core";
 import { sql } from "drizzle-orm";
 
 import type { LibraryDatabase } from "./database.ts";
-import { songFileSql } from "./songs.ts";
+import { songFileSql, songVideoSql } from "./songs.ts";
+import { streamedSongsOf } from "./streamedSongs.ts";
 import { songRows, type TrackRow } from "./tracks.ts";
 
 /** The Library's songs (missing ones too, as its lists show them) added at [from] or later. */
@@ -98,11 +100,16 @@ export const madeForYouRows = (db: LibraryDatabase, ids: readonly number[]): Tra
       );
 
 /**
- * Throwbacks' plays: the counted plays (Wave's, imported and other phones')
- * started inside one of [windows] (Core's `throwbackWindows`), each as a play
- * of its song's Library file; a play of a song the Library lacks is left out.
- * Core decides which count for which step. One statement over the plays'
- * time index, never the whole history.
+ * Throwbacks' plays: the counted plays started inside one of [windows] (Core's
+ * `throwbackWindows`), as Stats counts them (Wave's, other phones' and
+ * BlackPlayer's imported ones), each a play of its song: its Library file
+ * when the song has one, else the YT Music song it last streamed as (Stats'
+ * `songVideoSql`, then the queued song or snapshot its plays kept). Plays
+ * recovered from the old stream counter are left out: their dates are spread
+ * between its first and last play, too rough for a week. A play of a song
+ * with neither file nor stream is left out too. Core decides which count for
+ * which step. One statement over the plays' time index, never the whole
+ * history, then the streamed songs of those weeks' videos.
  */
 export const throwbackPlays = (
   db: LibraryDatabase,
@@ -115,15 +122,33 @@ export const throwbackPlays = (
     ),
     sql` OR `,
   );
-  return db
-    .all<{ id: number; addedAt: number; at: number; imported: number }>(
-      sql`SELECT t.id AS "id", t.added_at AS "addedAt", p.started_at AS "at",
-        p.imported_from IS NOT NULL AS "imported"
+  const rows = db.all<{
+    id: number | null;
+    addedAt: number | null;
+    videoId: string | null;
+    at: number;
+    imported: number | null;
+  }>(
+    sql`SELECT t.id AS "id", t.added_at AS "addedAt",
+        CASE WHEN t.id IS NULL THEN coalesce(${songVideoSql(sql`p.song_id`)}, p.video_id) END
+          AS "videoId",
+        p.started_at AS "at", p.imported_from = 'blackplayer' AS "imported"
       FROM play_events AS p
-      JOIN tracks AS t ON t.id = ${songFileSql(sql`p.song_id`)}
-      WHERE p.counted = 1 AND (${inside})`,
-    )
-    .map((row) => ({ ...row, imported: row.imported === 1 }));
+      LEFT JOIN tracks AS t ON t.id = ${songFileSql(sql`p.song_id`)}
+      WHERE p.counted = 1 AND (p.imported_from IS NULL OR p.imported_from = 'blackplayer')
+        AND (${inside})`,
+  );
+  const streams = streamedSongsOf(
+    db,
+    rows.flatMap((row) => (row.id === null && row.videoId !== null ? [row.videoId] : [])),
+  );
+  return rows.flatMap((row): ThrowbackPlay[] => {
+    const imported = row.imported === 1;
+    if (row.id !== null && row.addedAt !== null)
+      return [{ id: row.id, addedAt: row.addedAt, at: row.at, imported }];
+    const stream = row.videoId === null ? undefined : streams.get(row.videoId);
+    return stream === undefined ? [] : [{ stream, at: row.at, imported }];
+  });
 };
 
 /** When the oldest counted play started (Throwbacks' last step), or null with none. */

@@ -55,6 +55,20 @@ export const barlessCover = (url: string): string => {
     : videoCoverUrl(video[1] ?? "");
 };
 
+/** A video can supply a thumbnail. Synthetic identifiers such as song:42 cannot. */
+export const hasCoverVideoId = (id: string | null | undefined): id is string =>
+  Boolean(id && /^[\w-]+$/.test(id));
+
+/** A video fallback's quality depends on the file that loaded, not its order in the list. */
+export const coverPixels = (address: string, requested: number): number => {
+  const video = VIDEO_THUMBNAIL.exec(address);
+  if (video) return video[2] === SMALL_VIDEO_THUMBNAIL ? VIDEO_ROW_SIDE : 720;
+  const size = YT_IMAGE_SERVER.test(address) ? YT_IMAGE_SIZE.exec(address) : null;
+  if (size) return Number(size[1] ?? size[3]);
+  if (/^https?:\/\/i\.scdn\.co\/image\/ab67616d0000b273[0-9a-f]+$/.test(address)) return 640;
+  return SPOTIFY_ALBUM_COVER.test(address) ? SPOTIFY_ALBUM_COVER_SIDE : requested;
+};
+
 /**
  * A streamed song's cover: the one YouTube Music gave it, else its video's
  * thumbnail, either without letterbox bars (`barlessCover`). Some paths know
@@ -62,8 +76,12 @@ export const barlessCover = (url: string): string => {
  * showed, a playlist or history row stored without a cover), and every video
  * has a thumbnail.
  */
-export const streamedSongCover = (song: StreamedSong): string =>
-  hasArtworkUrl(song) ? barlessCover(song.artworkUrl) : videoCoverUrl(song.videoId);
+export const streamedSongCover = (song: StreamedSong): string | undefined =>
+  hasArtworkUrl(song)
+    ? barlessCover(song.artworkUrl)
+    : hasCoverVideoId(song.videoId)
+      ? videoCoverUrl(song.videoId)
+      : undefined;
 
 type StreamedSong = { readonly videoId: string; readonly artworkUrl: string | null };
 

@@ -5,6 +5,7 @@ import { makeExternalStore } from "@wave/client/externalStore";
 /** What a lyrics card shows (docs/spec.md, "Sharing lyrics"). */
 export interface LyricCardContent {
   readonly title: string;
+  readonly album?: string | null;
   readonly artist: string;
   /** File URI of the cover; absent for a song without artwork. */
   readonly artworkUri: string | undefined;

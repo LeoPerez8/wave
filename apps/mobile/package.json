@@ -1,6 +1,6 @@
 {
   "name": "@wave/mobile",
-  "version": "1.93.1-ti",
+  "version": "2.5.2-ti",
   "private": true,
   "license": "GPL-3.0-only",
   "main": "./index",
@@ -73,6 +73,7 @@
     "@types/react": "~19.3.0",
     "@types/react-test-renderer": "19.3.0",
     "@types/sql.js": "^1.4.11",
+    "esbuild": "0.28.2",
     "playwright": "1.65.1",
     "react-dom": "19.3.0",
     "react-native-web": "~0.21.4",

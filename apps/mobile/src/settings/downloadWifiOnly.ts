@@ -5,11 +5,11 @@ import {
 } from "@wave/core";
 
 import { persistedSetting } from "@/lib/persistedSetting";
-import { WaveSoulseek } from "@/native/waveSoulseek";
+import { WaveDownloads } from "@/native/waveDownloads";
 
 /** Hands the switch to the download journal, which the download service follows with Wave closed. */
 const tellJournal = (on: boolean): void => {
-  void WaveSoulseek.setDownloadWifiOnly(on).catch((error: unknown) => {
+  void WaveDownloads.setDownloadWifiOnly(on).catch((error: unknown) => {
     console.warn("[wave] Couldn't hand Download only on Wi-Fi to the downloads", error);
   });
 };

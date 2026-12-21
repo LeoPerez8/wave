@@ -203,6 +203,7 @@ export type ItemAction =
   | "downloadMissingSongs"
   | "retryFailed"
   | "sleepTimer"
+  | "partyRequests"
   | "related";
 
 /**
@@ -421,6 +422,8 @@ export const itemActions = <A extends LibraryArtistRef = LibraryArtistRef>(
     ...(subject.playing === true && surface === "menu" && kind === "track" && items.length === 1
       ? [
           { action: "sleepTimer" } as const,
+          // Party requests come right after the timer (ideas round 3, #48).
+          { action: "partyRequests" } as const,
           ...(subject.ytMusic === true ? [{ action: "related" } as const] : []),
         ]
       : []),
@@ -606,6 +609,7 @@ export type YtSongActionEntry<A> =
         | "share"
         | "select"
         | "sleepTimer"
+        | "partyRequests"
         | "related";
     }
   /** The song's YT Music album page, by its browse id (`MPREb_…`). */
@@ -688,7 +692,11 @@ export const ytSongActions = <A>(
   const playingCard = playing && surface === "phone";
   return [
     ...(playing
-      ? [{ action: "sleepTimer" } as const, ...(ytMusic ? [{ action: "related" } as const] : [])]
+      ? [
+          { action: "sleepTimer" } as const,
+          { action: "partyRequests" } as const,
+          ...(ytMusic ? [{ action: "related" } as const] : []),
+        ]
       : [{ action: "playNext" } as const, { action: "addToQueue" } as const]),
     ...(ytMusic ? [{ action: "magicQueue" } as const] : []),
     { action: "addToPlaylist" },

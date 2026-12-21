@@ -19,6 +19,12 @@ import {
   appleSearchTracks,
   appleSearchUrl,
   appleStrictGenreNames,
+  healthAppleGenreDecision,
+  retryHealthAppleSearch,
+  healthAppleRecording,
+  healthAppleSearchQueries,
+  genreCredit,
+  type SongLookup,
   classifyGenre,
   deezerAlbum,
   deezerAlbumUrl,
@@ -312,13 +318,104 @@ export const deezerGenreSource = (
   };
 };
 
+// Background classification and Library Health share the device's Apple request budget.
+const deviceQueues = createGenreHostQueues();
+
+const exactKey = (value: string) =>
+  value
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/\u2019/g, "'")
+    .replace(/\s+/gu, " ")
+    .trim();
+
+/** No duration in this snapshot. Keep the entire title (including edition) and credit. */
+const lastFmGenre = (song: SongLookup, blocks: readonly string[]) => {
+  const key = exactKey(genreCredit(song.artist)) + "\t" + exactKey(song.title) + "\t";
+  let low = 0;
+  let high = blocks.length;
+  while (low < high) {
+    const mid = (low + high) >>> 1;
+    const block = blocks[mid]!;
+    if (block < key || block.startsWith(key)) low = mid + 1;
+    else high = mid;
+  }
+  return (
+    blocks[low - 1]
+      ?.split("\n")
+      .find((row) => row.startsWith(key))
+      ?.slice(key.length) ?? null
+  );
+};
+
+/** Only Library Health offers to replace a tag. Never mark a miss for online replacement. */
+export const healthGenreUpdates = async <
+  S extends {
+    title: string;
+    artist: string;
+    album: string;
+    durationMs: number;
+    year: number | null;
+    genre: string | null;
+    path: string;
+  },
+>(
+  files: readonly S[],
+  selected?: ReadonlySet<string>,
+): Promise<(S & { lastFmReplacement?: string })[]> => {
+  const { blocks } = await import("./lastfm2020.ts");
+  return files.map((file) => {
+    if (
+      !file.genre?.trim() ||
+      !file.year ||
+      file.year < 1 ||
+      file.year > 2020 ||
+      (selected && !selected.has(file.path))
+    )
+      return file;
+    const song = songLookup(file);
+    const label = song && lastFmGenre(song, blocks);
+    return label && exactKey(label) !== exactKey(file.genre)
+      ? { ...file, lastFmReplacement: label }
+      : file;
+  });
+};
+
+/** A miss or unavailable store leaves the ordinary Deezer lookup in charge. */
+export const preferredHealthGenre = async (
+  song: SongLookup,
+  enabled: () => boolean,
+): Promise<string | null> => {
+  if (song.year != null && song.year > 0 && song.year <= 2020) {
+    const local = lastFmGenre(song, (await import("./lastfm2020.ts")).blocks);
+    if (local) return local;
+  }
+  if (!enabled() || song.durationMs <= 0) return null;
+  return deviceQueues
+    .run(APPLE_HOST, async (request) => {
+      for (const query of healthAppleSearchQueries(song)) {
+        if (!enabled()) return null;
+        const json = await appleJson(fetch, appleSearchUrl(query), request, enabled);
+        if (!enabled()) return null;
+        const tracks = appleSearchTracks(json);
+        if (!tracks) throw new Error("Invalid iTunes response");
+        const answer = healthAppleGenreDecision(song, tracks, healthAppleRecording);
+        if (!retryHealthAppleSearch(answer)) return answer.genre;
+      }
+      return null;
+    })
+    .catch(() => null);
+};
+
 /** The JSON an Apple request answers; a 403 or 429 is Apple turning lookups away. */
 const appleJson = (
   fetch: typeof globalThis.fetch,
   url: string,
   request: GenreRequest,
+  enabled?: () => boolean,
 ): Promise<unknown> =>
   request(async (signal) => {
+    if (enabled && !enabled()) return { results: [] };
     const response = await fetch(url, { signal });
     if (genreHostRefusal(response.status)) throw new GenreHostRefused(APPLE_HOST, response.status);
     if (!response.ok) throw new Error(`HTTP ${response.status} from Apple`);
@@ -783,7 +880,8 @@ export const startDeviceGenres = (options: DeviceGenresOptions): GenrePass => {
     appleGenreSource(options.fetch),
     appleArtistGenreSource(options.fetch),
   ];
-  const queues = createGenreHostQueues(options.gapMs === undefined ? {} : { gapMs: options.gapMs });
+  const queues =
+    options.gapMs === undefined ? deviceQueues : createGenreHostQueues({ gapMs: options.gapMs });
   return startGenrePass({
     db,
     classifier: createGenreClassifier({

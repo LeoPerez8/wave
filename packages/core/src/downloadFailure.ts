@@ -67,7 +67,6 @@ export const downloadStorageFull = (error: unknown): boolean => {
 /** What the job holds that a failed prepare hands back, so the journal keeps its plans. */
 export interface DownloadFailureHeld {
   readonly failurePlan?: DownloadFailurePlan;
-  readonly fallback?: unknown;
   readonly tags?: unknown;
 }
 
@@ -76,14 +75,13 @@ export interface DownloadFailureAnswer {
   readonly failure: YtDownloadFailure;
   readonly cause?: string;
   readonly failurePlan?: DownloadFailurePlan;
-  readonly fallback?: unknown;
   readonly tags?: unknown;
 }
 
 /**
  * The answer to [decision] that failed with [failure], caused by [error]
  * (nothing for a failure decided on, such as no folder). A prepare answer
- * replaces the job's plans, so a failed one hands back the retry and fallback
+ * replaces the job's plans, so a failed one hands back the retry
  * plan and the tags the job [held]: the journal still tries again, or carries
  * on from YouTube Music, as the plan says.
  */
@@ -101,7 +99,6 @@ export const downloadFailureAnswer = (
       ? {}
       : {
           ...(held.failurePlan === undefined ? {} : { failurePlan: held.failurePlan }),
-          ...(held.fallback === undefined ? {} : { fallback: held.fallback }),
           ...(held.tags === undefined ? {} : { tags: held.tags }),
         }),
   };

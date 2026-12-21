@@ -104,6 +104,7 @@ export const createDesktopRecognize = <L extends RecognizeTrack, S extends YtSon
     start: async (picked) => {
       const session = ++lastSession;
       await ports.kotlin("recognize.start", { session, locale: ports.locale() });
+      if (session !== lastSession) return session;
       capture = { session, via: picked === "microphone" ? "microphone" : ports.systemAudio };
       return session;
     },
@@ -135,6 +136,7 @@ export const createDesktopRecognize = <L extends RecognizeTrack, S extends YtSon
       {
         online: ports.online,
         // Wave on the desktop keeps listening behind other windows: they may be what plays.
+        playbackConsent: false,
         foreground: () => true,
         now: ports.now ?? (() => performance.now()),
         every:

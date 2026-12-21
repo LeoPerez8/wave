@@ -263,9 +263,7 @@ test("a YouTube Music song downloads into the Library with its tags", async () =
     await expect(page.getByTestId("downloads-folder")).toHaveText(
       /wave-e2e-downloads-\w+[/\\]Music$/,
     );
-    await expect(
-      page.getByRole("checkbox", { name: "Download in best quality" }),
-    ).not.toBeChecked();
+    await expect(page.getByRole("checkbox", { name: "Download in best quality" })).toHaveCount(0);
 
     await page.getByRole("searchbox", { name: "Search" }).fill("nick drake pink moon");
     const results = page.getByTestId("yt-results");

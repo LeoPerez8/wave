@@ -30,6 +30,14 @@ export const recognizeLogLine = (session: {
   readonly lookup?: RecognizeLookup;
   /** Which attempt since Wave started this session was, counting from 1. */
   readonly attempt?: number;
+  /** Elapsed wall time from the tap, including permission prompts. */
+  readonly timing?: {
+    readonly capture: number | null;
+    readonly firstAsk: number | null;
+    readonly asks: readonly number[];
+    readonly match: number | null;
+    readonly actions: number | null;
+  };
 }): string => {
   const { outcome, failedAsks = 0 } = session;
   const after = `after ${(session.heardMs / 1000).toFixed(1)} s`;
@@ -57,5 +65,10 @@ export const recognizeLogLine = (session: {
     failedAsks === 0
       ? ""
       : `, ${failedAsks} ${failedAsks === 1 ? "request" : "requests"} failed before it`;
-  return `Recognize through ${SOURCE_NAMES[session.source]}: ${what}${failedBefore}${session.lookup === undefined ? "" : `, YT Music lookup: ${session.lookup}`}${session.attempt === undefined ? "" : ` (attempt ${session.attempt})`}`;
+  const t = session.timing;
+  const timing =
+    t === undefined
+      ? ""
+      : ` | timing ms capture=${t.capture ?? "-"} firstAsk=${t.firstAsk ?? "-"} asks=${t.asks.join(",") || "-"} match=${t.match ?? "-"} actions=${t.actions ?? "-"}`;
+  return `Recognize through ${SOURCE_NAMES[session.source]}: ${what}${failedBefore}${session.lookup === undefined ? "" : `, YT Music lookup: ${session.lookup}`}${session.attempt === undefined ? "" : ` (attempt ${session.attempt})`}${timing}`;
 };

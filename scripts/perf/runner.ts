@@ -190,11 +190,41 @@ const touches = (action: Action): boolean =>
   action.kind === "tap" ||
   action.kind === "taps" ||
   action.kind === "drag" ||
+  action.kind === "edgeDrag" ||
   action.kind === "hold" ||
   action.kind === "fling";
 
 /** A swipe this quick lets the list fling on after the finger lifts. */
 const FLING_MS = 120;
+
+/** How many moves an edge drag takes to reach the edge, so the list sees a drag, not a jump. */
+const EDGE_DRAG_MOVES = 6;
+
+/**
+ * An `edgeDrag`'s shell command: the finger down at [from] (px), moved straight down in
+ * [EDGE_DRAG_MOVES] steps to [edgeDp] dp above the bottom of a [height] px screen ([scale] px a
+ * dp), held there [holdMs], then lifted. One shell, so the hold is timed on the phone.
+ */
+export const edgeDragCommand = (
+  from: { readonly x: number; readonly y: number },
+  height: number,
+  scale: number,
+  edgeDp: number,
+  holdMs: number,
+): string => {
+  const toY = Math.round(height - edgeDp * scale);
+  const moves = Array.from({ length: EDGE_DRAG_MOVES }, (_, i) => {
+    const y = Math.round(from.y + ((toY - from.y) * (i + 1)) / EDGE_DRAG_MOVES);
+    return `input motionevent MOVE ${from.x} ${y}`;
+  });
+  return [
+    `input motionevent DOWN ${from.x} ${from.y}`,
+    "sleep 0.45", // Let the 350 ms drag-select hold activate before moving.
+    ...moves,
+    `sleep ${holdMs / 1000}`,
+    `input motionevent UP ${from.x} ${toY}`,
+  ].join("; ");
+};
 
 /** Several flushes as one: their entries in order, their renders added up, the last meta. */
 const merge = (flushes: readonly PerfFlush[]): PerfFlush | null => {
@@ -409,6 +439,12 @@ export const runPerf = async (
         const at = ({ x, y }: { x: number; y: number }): string =>
           `${Math.round(centre.x + x * scale)} ${Math.round(centre.y + y * scale)}`;
         return `input swipe ${at(action.from)} ${at(action.to)} ${action.durationMs}`;
+      }
+      case "edgeDrag": {
+        const from = await resolve(action.target);
+        screen ??= parseWmSize(await shell("wm size"));
+        if (screen === null) throw new ScenarioError("Couldn't read the screen's size (wm size).");
+        return edgeDragCommand(from, screen.height, await density(), action.edgeDp, action.holdMs);
       }
       case "taps": {
         const commands: string[] = [];

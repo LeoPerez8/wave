@@ -72,6 +72,7 @@ import { currentPath, openAlbum } from "@/library/routes";
 import { openRelated } from "@/nowPlaying/openRelated";
 import { closeNowPlayingForLink, isNowPlayingShown } from "@/nowPlaying/sheet";
 import { openSleepTimer } from "@/nowPlaying/SleepTimer";
+import { openParty } from "@/party/openParty";
 import { showError } from "@/overlay/alert";
 import {
   lyricsAndGenreLookupsEnabled,
@@ -108,6 +109,7 @@ import {
   collectionSongFacts,
   targetCount,
   targetEntries,
+  targetMarkSongs,
   targetFacts,
   targetHeading,
   hasStreamedSongs,
@@ -988,6 +990,7 @@ export const itemActionPress = ({
           openAddToPlaylist({
             title: addTitle,
             songs: () => entriesNow().then(toPlaylistSongs),
+            markSongs: targetMarkSongs(target),
           }),
         );
       case "favorite":
@@ -1131,6 +1134,9 @@ export const itemActionPress = ({
           });
         });
       // The playing song's card: the timer menu, as the Sleep timer slot's button opens it.
+      // The playing song's card: Party Requests' start card, or the party's QR code (#48).
+      case "partyRequests":
+        return run(openParty);
       case "sleepTimer":
         return run(openSleepTimer);
       // The playing song's card: Now Playing on the Related view, as its slot shows it.

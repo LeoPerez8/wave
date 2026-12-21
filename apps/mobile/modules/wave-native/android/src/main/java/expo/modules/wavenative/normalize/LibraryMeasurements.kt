@@ -11,6 +11,7 @@ import android.util.Log
 import expo.modules.wavenative.download.BackgroundThreads
 import expo.modules.wavenative.download.ThreadPriority
 import expo.modules.wavenative.log.WaveLog
+import expo.modules.wavenative.player.CrossfadeLink
 import expo.modules.wavenative.player.NormalizeVolume
 import java.io.File
 import java.util.concurrent.Executors
@@ -24,7 +25,7 @@ import kotlin.concurrent.thread
  * closed too, in runs of a few minutes ([ChargingRun]) that pick up where the last one stopped.
  * Results wait in [LibraryToMeasure]'s journal until the app takes them into the Library store,
  * which stays the schema's only owner ([results], [forget]); while JS is there it hears of each
- * one ([onKept]). The job stops while the switch is off ([switched]) and goes idle once nothing is
+ * one ([onKept]). The job stops while both switches are off ([switched]) and goes idle once nothing is
  * left. Silent: no notification, no UI, one app log line per run ([ChargingRun.line]).
  */
 object LibraryMeasurements {
@@ -59,19 +60,30 @@ object LibraryMeasurements {
     schedule(context, replace = false)
   }
 
+  fun playerKept(context: Context, edge: LibrarySong) = list(context).playerKept(edge)
+
   /** The first [limit] results the job keeps. */
   fun results(context: Context, limit: Int): List<LibraryResult> = list(context).results(limit)
 
   /** The app kept the results through [seq]: they're forgotten, and their songs leave the list. */
   fun forget(context: Context, seq: Long) = list(context).forget(seq)
 
-  /** Normalize Volume was turned on or off: off stops the job, on schedules it for what's left. */
-  fun switched(context: Context, on: Boolean) {
+  @Volatile internal var enabled = 0
+    private set
+
+  /** Snapshot the two switches once, never read SharedPreferences in the decode loop. */
+  @Synchronized
+  internal fun switches(context: Context): Int {
+    NormalizeVolume.init(context)
+    CrossfadeLink.init(context)
+    enabled = (if (NormalizeVolume.on) LibrarySong.LOUDNESS else 0) or
+      (if (CrossfadeLink.smartBeats != null) LibrarySong.EDGES else 0)
+    return enabled
+  }
+
+  fun switched(context: Context) {
     val app = context.applicationContext
-    if (!on) {
-      app.getSystemService(JobScheduler::class.java)?.cancel(JOB_ID)
-      return
-    }
+    switches(app)
     worker.execute { runCatching { schedule(app, replace = false) } }
   }
 
@@ -83,8 +95,8 @@ object LibraryMeasurements {
   internal fun schedule(context: Context, replace: Boolean) {
     val app = context.applicationContext
     val scheduler = app.getSystemService(JobScheduler::class.java) ?: return
-    NormalizeVolume.init(app)
-    if (!NormalizeVolume.on || list(app).next() == null) {
+    val tasks = switches(app)
+    if (tasks == 0 || list(app).next(tasks) == null) {
       scheduler.cancel(JOB_ID)
       return
     }
@@ -101,12 +113,14 @@ object LibraryMeasurements {
   }
 
   /** One run of the job, on its thread, until it's done, out of time or [stopped]. */
-  internal fun run(context: Context, stopped: () -> Boolean): ChargingRun.Summary =
+  internal fun run(context: Context, tasks: Int, stopped: () -> Boolean): ChargingRun.Summary =
     ChargingRun(
       list = list(context),
-      measure = { path, stop ->
-        meter.forLibrary(path, stop)?.also { outcome ->
-          if (outcome != FileLoudness.Outcome.Cancelled) runCatching { Log.i(NormalizeVolume.LOG_TAG, FileLoudness.describe(outcome)) }
+      enabled = tasks,
+      measure = { song, stop ->
+        meter.forLibrary(song, stop)?.also { reading ->
+          val outcome = reading.loudness
+          if (outcome != null && outcome != FileLoudness.Outcome.Cancelled) runCatching { Log.i(NormalizeVolume.LOG_TAG, FileLoudness.describe(outcome)) }
         }
       },
       stopped = stopped,
@@ -127,13 +141,13 @@ class LibraryMeasureJob : JobService() {
   @Volatile private var stopReason: Int? = null
 
   override fun onStartJob(params: JobParameters): Boolean {
-    NormalizeVolume.init(applicationContext)
-    if (!NormalizeVolume.on) return false
+    val tasks = LibraryMeasurements.switches(applicationContext)
+    if (tasks == 0) return false
     val stop = AtomicBoolean().also { this.stop = it }
     stopReason = null
     thread(isDaemon = true, name = "Wave charging measurement") {
       val summary = try {
-        LibraryMeasurements.run(applicationContext) { stop.get() || !NormalizeVolume.on }
+        LibraryMeasurements.run(applicationContext, tasks) { stop.get() || LibraryMeasurements.enabled != tasks }
       } catch (e: Exception) {
         WaveLog.w(NormalizeVolume.LOG_TAG, "The charging measurement failed", e)
         null
@@ -152,12 +166,12 @@ class LibraryMeasureJob : JobService() {
   override fun onStopJob(params: JobParameters): Boolean {
     stopReason = params.stopReason
     stop?.set(true)
-    return NormalizeVolume.on
+    return LibraryMeasurements.enabled != 0
   }
 
   /** Why a stopped run stopped, in its log line. */
   private fun why(): String = when {
-    !NormalizeVolume.on -> "Normalize Volume is off"
+    LibraryMeasurements.enabled == 0 -> "measurements off"
     else -> when (stopReason) {
       JobParameters.STOP_REASON_CONSTRAINT_CHARGING -> "unplugged"
       JobParameters.STOP_REASON_TIMEOUT -> "Android's time limit"

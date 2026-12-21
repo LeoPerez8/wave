@@ -29,6 +29,8 @@ export interface MenuChoice {
   readonly destructive?: boolean | undefined;
   /** A short word on the row's right, after the label (a Look's "4 of 20 published"). */
   readonly detail?: string | undefined;
+  /** Supporting text under the label, read as the action's hint. */
+  readonly line?: string | undefined;
   /**
    * A reserved slot's row still waiting for its read, or left empty by it (#1644): it keeps
    * its place, faded, and a finger on it chooses nothing.
@@ -172,6 +174,7 @@ export function MenuChoices({
           divider={entryDivider(index, rows, flow)}
           destructive={entry.destructive === true}
           detail={entry.detail}
+          line={entry.line}
           destination={entry.destination}
           accessibilityHint={accessibilityHint}
         />

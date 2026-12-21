@@ -7,6 +7,7 @@ import { eq } from "drizzle-orm";
 import {
   refreshArtistImages,
   selectArtistCovers,
+  selectArtistSongIds,
   selectArtistSongs,
   selectArtists,
 } from "./artists.ts";
@@ -220,5 +221,16 @@ describe("selectArtistSongs", () => {
       "Fake Plastic Trees",
     ]);
     assert.deepEqual(songsOf("Radiohead", { offset: 4, limit: 2 }), []);
+  });
+
+  test("its ids alone are the same songs, for Add to Playlist's marks", () => {
+    const ids = (list: readonly { id: number }[]) =>
+      list.map((song) => song.id).sort((x, y) => x - y);
+    const radiohead = idOf("Radiohead");
+    assert.deepEqual(
+      [...selectArtistSongIds(db, radiohead)].sort((x, y) => x - y),
+      ids(selectArtistSongs(db, radiohead)),
+    );
+    assert.equal(selectArtistSongIds(db, radiohead).length, 4);
   });
 });

@@ -186,15 +186,22 @@ const TITLE_GUEST =
  * Every artist [recording] credits as matching compares them ("MC X" is "X"), the guests its
  * title names too, each once and sorted: the same for "A & B", "B, A" and "Song (feat. B)" by A.
  */
-const keyedArtists = (recording: Pick<RecordingMatchSide, "title" | "credit">): string[] => {
+const keyedArtists = (
+  recording: Pick<RecordingMatchSide, "title" | "credit">,
+  strict = false,
+): string[] => {
   const guests = [...recording.title.matchAll(TITLE_GUEST)].map(
     ([, bracketed, trailing]) => bracketed ?? trailing ?? "",
   );
   const names = [recording.credit, ...guests].flatMap((credit) =>
-    credit.split(CREDIT_SEPARATOR).map(aliasKey),
+    credit
+      .split(CREDIT_SEPARATOR)
+      .map((name) =>
+        strict ? artistPhotoName(name.replace(/\s+-\s+topic$/iu, "")) : aliasKey(name),
+      ),
   );
   // oxlint-disable-next-line unicorn/no-array-sort -- sorts the fresh array spread made; Hermes lacks toSorted
-  return [...new Set(names.filter((name) => name.length > 1))].sort();
+  return [...new Set(names.filter((name) => name.length > (strict ? 0 : 1)))].sort();
 };
 
 /**
@@ -206,10 +213,11 @@ const keyedArtists = (recording: Pick<RecordingMatchSide, "title" | "credit">): 
  */
 export const recordingKeyOf = (
   recording: Pick<RecordingMatchSide, "title" | "credit" | "album">,
+  strictCredit = false,
 ): string | null => {
   const title = matchTitle(recording.title, recording.credit);
   const [lead] = recording.credit.split(CREDIT_SEPARATOR).map(aliasKey);
   if (title === "" || lead === undefined || lead.length <= 1) return null;
   const markers = recordingVersionMarkers(recording.title, recording.album);
-  return [title, keyedArtists(recording).join(","), markers.join(",")].join("\u001f");
+  return [title, keyedArtists(recording, strictCredit).join(","), markers.join(",")].join("\u001f");
 };

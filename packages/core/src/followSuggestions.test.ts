@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { averageThreadMs } from "./threadTime.ts";
 import {
   catalogueOf,
   FOLLOW_SUGGESTIONS_PAGE,
@@ -386,9 +387,7 @@ test("an owner's whole listening ranks in about the time it takes to key each na
     run();
     const times: number[] = [];
     for (let round = 0; round < 9; round++) {
-      const started = performance.now();
-      run();
-      times.push(performance.now() - started);
+      times.push(averageThreadMs(16, run));
     }
     return times.sort((a, b) => a - b)[4]!;
   };

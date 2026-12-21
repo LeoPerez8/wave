@@ -90,12 +90,40 @@ export const endSelectionIn = (place: SelectionPlace): void => {
   if (current.owner !== null && current.place === place) endSelection();
 };
 
+/**
+ * The list whose drag-select's finger (`useDragSelect`) is down or last lifted: until a touch
+ * begins on it again, a tap on its rows is that finger lifting, not a tap, and toggles nothing.
+ */
+let dragFinger: object | null = null;
+/** A drag-select started on the selecting list: its finger's lift taps nothing. */
+export const dragSelectBegan = (): void => {
+  dragFinger = state.get().owner;
+};
+/** A finger came down on a selecting list: its tap is a tap again. */
+export const touchBegan = (): void => {
+  dragFinger = null;
+};
+
 /** Checks or unchecks [key]; unchecking the last item leaves selection mode. */
 export const toggleInSelection = (key: string): void => {
   const current = state.get();
-  if (current.owner === null) return;
+  if (current.owner === null || current.owner === dragFinger) return;
   const selection = toggleSelected(current.selection, key);
   state.set(selectedCount(selection) === 0 ? IDLE : { ...current, selection });
+};
+
+/**
+ * A drag-select's step (Core's `dragSelectTo`): [owner]'s list shows [selection] now. An empty
+ * one keeps selection mode until the finger lifts ([ending]), as a last uncheck by tap ends it.
+ */
+export const setSelectionOf = (
+  owner: object,
+  selection: Selection<string>,
+  ending = false,
+): void => {
+  const current = state.get();
+  if (current.owner !== owner) return;
+  state.set(ending && selectedCount(selection) === 0 ? IDLE : { ...current, selection });
 };
 
 /** Checks every item of the selecting list. */

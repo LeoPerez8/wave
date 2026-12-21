@@ -48,6 +48,24 @@ describe("menuLayout", () => {
     assert.deepEqual(names(layout.more), ["dislike", "releaseDate", "share", "delete"]);
   });
 
+  test("entries asked to come last end the list, after a lone rare entry, and never go behind More", () => {
+    const leave = entries("leaveAsIs", "leaveAlbumAsIs");
+    const lone = menuLayout("track", entries("playNext", "goToAlbum", "dislike"), { last: leave });
+    assert.deepEqual(names(lone.list), ["goToAlbum", "dislike", "leaveAsIs", "leaveAlbumAsIs"]);
+    assert.deepEqual(lone.more, []);
+    const rare = menuLayout("track", menu("track", { albumId: 1, artistIds: [3] }), {
+      last: leave,
+    });
+    assert.deepEqual(names(rare.list), [
+      "magicQueue",
+      "goToAlbum",
+      "goToArtist",
+      "leaveAsIs",
+      "leaveAlbumAsIs",
+    ]);
+    assert.deepEqual(names(rare.more), ["dislike", "releaseDate", "share", "delete"]);
+  });
+
   test("Settings' sample menu is laid out as a song's: its three entries are all cards", () => {
     assert.deepEqual(LONG_PRESS_SAMPLE_MENU.cards, ["playNext", "addToQueue", "addToPlaylist"]);
   });

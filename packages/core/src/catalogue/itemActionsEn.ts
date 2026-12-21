@@ -42,6 +42,7 @@ export const itemActionsEn = {
     downloadMissingSongs: "Download Missing Songs",
     retryFailed: "Retry Failed",
     sleepTimer: "Sleep Timer",
+    partyRequests: "Party Requests",
     // The playing song's card opens Now Playing's Related view, named as its slot is.
     related: playbackTextEn.related,
   } satisfies Record<ItemAction, string>,

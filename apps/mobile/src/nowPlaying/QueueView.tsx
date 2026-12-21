@@ -41,6 +41,8 @@ import {
   useMemo,
   useRef,
   useState,
+  lazy,
+  Suspense,
 } from "react";
 import { View, useWindowDimensions } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
@@ -54,7 +56,7 @@ import Animated, {
 import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 
 import { CatalogLine, SectionHead, SECTION_HEAD } from "@/catalog/CatalogLine";
-import { CELL, grid } from "@/catalog/grid";
+import { CELL, grid, partyRowHeight } from "@/catalog/grid";
 import { chrome } from "@/chrome/chrome";
 import { Text } from "@/components/Text";
 import { songsWithIds } from "@/library/sectionSongs";
@@ -106,6 +108,7 @@ import { queueState } from "@/playback/Queue";
 import type { PlaybackState } from "@/playback/Player";
 import type { QueueTrack } from "@/playback/queueTracks";
 import { SongRow } from "@/songs/SongRow";
+import { useParty, type PartyRequestShown } from "@/party/party";
 import { createSongListModel, type SongRowPresentation } from "@/songs/songListModel";
 import { useThemeColor } from "@/theme/useThemeColor";
 
@@ -115,6 +118,15 @@ import { useShuffleControl } from "./ShuffleMenu";
 import { TrackHeader } from "./TrackHeader";
 import { ROW, useDraggedRow, useRowDrag, type DragRows } from "@/catalog/rowDrag";
 import { backToCurrentSong, upNextEndSpace, upNextScroll } from "./upNextScroll";
+
+/** A party's Requests section loads only once a request waits (#48). */
+const PartyRequestsSection = lazy(() =>
+  import("@/party/PartyRequests").then((module) => ({ default: module.PartyRequestsSection })),
+);
+
+/** The Queue's Requests section's height for [waiting] requests: its head and a row each. */
+const partyRequestsHeight = (waiting: number, height: number): number =>
+  waiting === 0 ? 0 : SECTION_HEAD + waiting * height;
 
 /** What the repeat toggles say for [mode], in [strings]' language. */
 export const repeatLabel = (mode: RepeatMode, strings: Catalogue): string =>
@@ -294,7 +306,9 @@ const queueSource = (
     ? {}
     : adder.orbits !== undefined
       ? { fromOrbits: adder.orbits }
-      : { addedBy: adder.name }),
+      : adder.requested
+        ? { requestedBy: adder.name }
+        : { addedBy: adder.name }),
 });
 
 /**
@@ -556,10 +570,14 @@ type QueueRow =
   | { readonly kind: "historyHead" }
   | { readonly kind: "history"; readonly entry: QueueEntry }
   | { readonly kind: "bar" }
+  /** A party's waiting requests, between History and Up Next (#48). */
+  | { readonly kind: "requests" }
   | { readonly kind: "upNext"; readonly entry: QueueEntry; readonly index: number };
 
 const HISTORY_HEAD: QueueRow = { kind: "historyHead" };
 const BAR_ROW: QueueRow = { kind: "bar" };
+const REQUESTS_ROW: QueueRow = { kind: "requests" };
+const NO_REQUESTS: readonly PartyRequestShown[] = [];
 
 // The bar subscribes to Repeat and Shuffle itself. Only an actual change in
 // play order, playing position or source affects the list and its actions.
@@ -586,8 +604,14 @@ const rowKey = (row: QueueRow): string =>
 
 const rowType = (row: QueueRow): QueueRow["kind"] => row.kind;
 
-const rowSize = (row: QueueRow): number =>
-  row.kind === "historyHead" ? SECTION_HEAD : row.kind === "bar" ? BAR : ROW;
+const rowSize = (row: QueueRow, requestsHeight: number): number =>
+  row.kind === "historyHead"
+    ? SECTION_HEAD
+    : row.kind === "bar"
+      ? BAR
+      : row.kind === "requests"
+        ? requestsHeight
+        : ROW;
 
 /** The Queue list's height when it was last laid out, 0 before it ever was. */
 let lastListHeight = 0;
@@ -668,11 +692,15 @@ export const UpNextList = memo(function UpNextList({
   const footnote = useMagicQueueFootnote();
   const libraryOnly = useMagicQueueLibraryOnly();
 
-  const barIndex = history.length > 0 ? history.length + 1 : 0;
+  // A party's waiting requests sit between History and the bar; each showing opens on them.
+  const requests = useParty()?.waiting ?? NO_REQUESTS;
+  const { height: windowHeight, fontScale = 1 } = useWindowDimensions();
+  const requestHeight = partyRowHeight(fontScale);
+  const requestsHeight = partyRequestsHeight(requests.length, requestHeight);
+  const barIndex = (history.length > 0 ? history.length + 1 : 0) + (requests.length > 0 ? 1 : 0);
   // History sits above the start, out of sight, so only Up Next's rows are staged: a few a
   // frame until the screen and the draw distance under it are full, then the rest at once,
   // which the list leaves unmounted below.
-  const { height: windowHeight } = useWindowDimensions();
   const mounts = useMemo(
     () =>
       listMounts({
@@ -692,11 +720,12 @@ export const UpNextList = memo(function UpNextList({
     const rows: QueueRow[] = [];
     if (history.length > 0) rows.push(HISTORY_HEAD);
     for (const entry of history) rows.push({ kind: "history", entry });
+    if (requests.length > 0) rows.push(REQUESTS_ROW);
     rows.push(BAR_ROW);
     for (let index = 0; index < openingCount; index++)
       rows.push({ kind: "upNext", entry: entries[index]!, index });
     return rows;
-  }, [history, entries, openingCount]);
+  }, [history, entries, openingCount, requests.length]);
   const rows = useMemo(() => {
     if (!whole || openingCount === entries.length) return opening;
     const all = opening.slice();
@@ -706,7 +735,9 @@ export const UpNextList = memo(function UpNextList({
   }, [whole, opening, entries, openingCount]);
   const drawn = useMemo(() => (whole ? rows : rows.slice(0, mounted)), [whole, rows, mounted]);
   const sticky = useMemo(() => [barIndex], [barIndex]);
-  const start = barOffset(history.length);
+  // Where each showing opens: the requests, when any wait, else the bar.
+  const openAt = barOffset(history.length);
+  const start = openAt + requestsHeight;
   // Up Next's start can reach the top however short it is: History stays out of sight.
   // The height renders the footer's room (the drag reads it on the UI thread,
   // `height`); a first showing starts from the last one measured, so it opens
@@ -780,7 +811,7 @@ export const UpNextList = memo(function UpNextList({
   const bottomInset = selecting ? paneInset + chrome.selectionBar + chrome.gap : paneInset;
   const endInset = bottomInset + FLOATING_PILL_ROOM;
   const endSpace = upNextEndSpace(listHeight, {
-    bar: BAR,
+    bar: BAR + requestsHeight,
     row: ROW,
     // While rows are still mounting, the room is for the ones drawn, so the start stays in reach.
     count: Math.min(entries.length, mounted - barIndex - 1),
@@ -803,8 +834,8 @@ export const UpNextList = memo(function UpNextList({
     lead: start + BAR,
     bar: BAR,
     keepLifted: true,
-    scrollFloor: start,
-    initialScroll: start,
+    scrollFloor: openAt,
+    initialScroll: openAt,
     counter: "upNext",
     onDrop: (key, _from, to) => {
       // Named by its neighbours, so a track change before the queue takes it keeps the order.
@@ -874,10 +905,12 @@ export const UpNextList = memo(function UpNextList({
   const [listTop, setListTop] = useState(0);
   const groundTop = useSharedValue(0);
   const barStart = useSharedValue(start);
+  const openStart = useSharedValue(openAt);
   useLayoutEffect(() => {
     groundTop.set(paneTop + listTop);
     barStart.set(start);
-  }, [groundTop, barStart, paneTop, listTop, start]);
+    openStart.set(openAt);
+  }, [groundTop, barStart, openStart, paneTop, listTop, start, openAt]);
   const barGround = useMemo<Ground>(
     () => ({ colors: ground, top: groundTop, scroll, start: barStart }),
     [ground, groundTop, scroll, barStart],
@@ -898,8 +931,8 @@ export const UpNextList = memo(function UpNextList({
   const reshuffles = useUpNextReshuffles();
   useLayoutEffect(() => {
     if (!active) placement.hide();
-    placement.place(listRef.current, queue.context, start, reshuffles);
-  }, [active, placement, queue.context, start, reshuffles]);
+    placement.place(listRef.current, queue.context, openAt, reshuffles);
+  }, [active, placement, queue.context, openAt, reshuffles]);
   useLayoutEffect(() => placement.hide, [placement]);
 
   // The Back to Current Song pill follows the scroll on the UI thread, and a
@@ -922,20 +955,26 @@ export const UpNextList = memo(function UpNextList({
     },
   );
   useAnimatedReaction(
-    () => backToCurrentSong(scroll.get(), barStart.get(), height.get(), shownFrom.get()),
+    () => backToCurrentSong(scroll.get(), openStart.get(), height.get(), shownFrom.get()),
     (now, before) => {
       if (now !== before) scheduleOnRN(setPill, now);
     },
   );
   const reduceMotion = useReducedMotion();
   const backToStart = useCallback(() => {
-    void listRef.current?.scrollToOffset({ offset: start, animated: !reduceMotion });
-  }, [start, reduceMotion]);
+    void listRef.current?.scrollToOffset({ offset: openAt, animated: !reduceMotion });
+  }, [openAt, reduceMotion]);
 
   const renderItem = useCallback(
     ({ item }: { item: QueueRow }) => {
       if (item.kind === "historyHead") return <SectionHead label={strings.playbackText.history} />;
       if (item.kind === "bar") return <UpNextBar />;
+      if (item.kind === "requests")
+        return (
+          <Suspense fallback={null}>
+            <PartyRequestsSection waiting={requests} height={requestHeight} />
+          </Suspense>
+        );
       const track = tracks.get(item.entry.trackId);
       const played = item.kind === "history";
       // Only the rows of the list selecting show checks.
@@ -984,14 +1023,17 @@ export const UpNextList = memo(function UpNextList({
       historyChecked,
       selecting,
       adders,
+      requests,
+      requestHeight,
     ],
   );
   // Legend List re-renders a row only when its item or extraData changes, and a
   // queue picked back up after JS restarted learns its tracks after the first render;
   // the adders are read after it too (#2120), and a Jam's cells learn the owner's account after it.
+  const fixedSize = useCallback((row: QueueRow) => rowSize(row, requestsHeight), [requestsHeight]);
   const rowState = useMemo(
-    () => ({ tracks, missingIds, drag, selection, adders }),
-    [tracks, missingIds, drag, selection, adders],
+    () => ({ tracks, missingIds, drag, selection, adders, requests, requestHeight }),
+    [tracks, missingIds, drag, selection, adders, requests, requestHeight],
   );
 
   const failure = batchFailed ? (
@@ -1079,11 +1121,11 @@ export const UpNextList = memo(function UpNextList({
           data={drawn}
           keyExtractor={rowKey}
           getItemType={rowType}
-          getFixedItemSize={rowSize}
+          getFixedItemSize={fixedSize}
           renderItem={renderItem}
           extraData={rowState}
           estimatedItemSize={ROW}
-          initialScrollOffset={start}
+          initialScrollOffset={openAt}
           stickyHeaderIndices={sticky}
           recycleItems
           // No anchor: Android's anchor held a long Up Next's end in place as the Queue first

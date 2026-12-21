@@ -1,5 +1,7 @@
 package expo.modules.wavenative.recognize
 
+import expo.modules.wavenative.log.WaveLog
+
 /**
  * What a session listens to: 16 kHz mono 16-bit PCM. The microphone is one
  * ([MicrophoneAudio]); the phone's own audio (#771) is another.
@@ -27,11 +29,19 @@ interface RecognizeAudio {
  */
 class RecognizeSession(
   private val audio: RecognizeAudio,
-  private val recognize: (ShazamSignature) -> RecognizeOutcome,
+  private val recognize: (ShazamSignature, ShazamCancellation) -> RecognizeOutcome,
   private val onHeard: (heardMs: Int, audible: Boolean) -> Unit,
   private val onCaptureFailed: () -> Unit,
 ) {
   private val window = RecognizeWindow(HELD_MS * SAMPLES_PER_MS)
+  private val cancellation = ShazamCancellation()
+  private var capturedSamples = 0
+  private var lastSound = -1
+  // Only the ask worker touches these. Capture never waits for an FFT or HTTP.
+  private var generator: SignatureGenerator? = null
+  private var signedFrom = -1
+  private var signedTo = 0
+  private var cachedSignature: ShazamSignature? = null
   @Volatile private var stopped = false
 
   /** Starts capturing. */
@@ -40,21 +50,41 @@ class RecognizeSession(
   }
 
   /**
-   * Sends the signature of the latest [windowMs] of audio, or of everything heard if
-   * that's less, and answers what came back. A new generator signs it, so the bytes
-   * are those of that audio alone, and the capture goes on meanwhile.
-   * [last]: no more audio is needed, so the capture stops before the request goes.
-   * Blocking: call it off the main thread.
+   * Append only new samples while the window grows. Once its left edge moves,
+   * sign afresh so no peaks from discarded audio survive. Last asks freeze
+   * the capture before signing and their retries reuse the encoded signature.
    */
+  @Synchronized
   fun ask(last: Boolean, windowMs: Int): RecognizeOutcome {
-    val samples = synchronized(window) { window.latest(windowMs * SAMPLES_PER_MS) }
-    if (last) stop()
-    return recognize(SignatureGenerator().apply { append(samples) }.signature())
+    if (cancellation.isCancelled) throw RecognizeSessionEnded()
+    val started = System.nanoTime()
+    val (from, to, samples) = synchronized(window) {
+      if (last) stopped = true
+      val to = capturedSamples
+      val from = to - minOf(to, windowMs.coerceAtMost(HELD_MS) * SAMPLES_PER_MS)
+      val fresh = if (lastSound < from) null else window.latest(to - if (signedFrom == from) signedTo else from)
+      Triple(from, to, fresh)
+    }
+    if (last) audio.stop()
+    if (samples == null) return RecognizeOutcome.SilentWindow
+    if (signedFrom != from || signedTo != to) {
+      val signer = if (signedFrom == from) checkNotNull(generator) else SignatureGenerator()
+      signer.append(samples)
+      cachedSignature = signer.signature()
+      generator = signer
+      signedFrom = from
+      signedTo = to
+    }
+    val signature = checkNotNull(cachedSignature)
+    if (cancellation.isCancelled) throw RecognizeSessionEnded()
+    WaveLog.i("WaveRecognize", "signMs=" + (System.nanoTime() - started) / 1_000_000)
+    return recognize(signature, cancellation)
   }
 
-  /** Stops capturing; an ask already out still answers. */
+  /** End the session including any request, even after the final capture. */
   fun stop() {
     stopped = true
+    cancellation.cancel()
     audio.stop()
   }
 
@@ -67,8 +97,14 @@ class RecognizeSession(
       while (!stopped) {
         val count = audio.read(buffer)
         if (count < 0) break
-        if (!audible) audible = (0 until count).any { buffer[it] != 0.toShort() }
-        synchronized(window) { window.append(buffer, count) }
+        val sound = (count - 1 downTo 0).firstOrNull { buffer[it] != 0.toShort() }
+        if (sound != null) audible = true
+        synchronized(window) {
+          if (stopped) return
+          window.append(buffer, count)
+          if (sound != null) lastSound = capturedSamples + sound
+          capturedSamples += count
+        }
         samples += count
         val steps = samples / SAMPLES_PER_STEP
         while (reported < steps) {

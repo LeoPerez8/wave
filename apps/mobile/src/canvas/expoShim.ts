@@ -20,6 +20,7 @@ onCanvasConnectivity((state) => emit("WaveNative", "onConnectivityChanged", stat
 const player = createPlayer((event, value) => emit("WavePlayer", event, value));
 const answers: Record<string, (...args: never[]) => unknown> = {
   ...Object.fromEntries(syncMethods.map((method) => [method, () => null])),
+  "WaveNative.beatMethod": () => 1,
   "WaveNative.hasAllFilesAccess": () => true,
   "WaveNative.getDefaultMusicFolder": () => "/Music",
   "WaveNative.startScan": async (scanId: number) => {
@@ -57,8 +58,7 @@ const answers: Record<string, (...args: never[]) => unknown> = {
     import("./globalChartFixture").then((fixture) => fixture.canvasGlobalChart()),
   "WaveSpotify.session": async () => ({ status: "signedOut" }),
   "WaveSpotify.checkSession": async () => ({ status: "signedOut" }),
-  "WaveSoulseek.session": async () => ({ status: "off", username: null }),
-  "WaveSoulseek.jobsSnapshot": async () => [],
+  "WaveDownloads.jobsSnapshot": async () => [],
   ...Object.fromEntries(
     Object.entries(player).map(([method, answer]) => [`WavePlayer.${method}`, answer]),
   ),

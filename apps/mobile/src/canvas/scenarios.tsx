@@ -31,6 +31,13 @@ import type { LastPlayedHistory } from "./lastPlayedFixture";
 import { LYRIC_TIME_SCENARIOS } from "./lyricTimeScenarios";
 import { releaseNoticeSaid, SCREEN_SCENARIOS } from "./screenScenarios";
 import { MADE_FOR_YOU_SCENARIOS } from "./madeForYouScenarios";
+import { LIBRARY_HEALTH_SCENARIOS } from "./libraryHealthScenarios";
+import {
+  DRAG_SELECT_PAGE_SCENARIOS,
+  DRAG_SELECT_SCENARIOS,
+  PLAYLIST_PRESENCE_SCENARIOS,
+} from "./selectionScenarios";
+import { PARTY_SCENARIOS } from "./partyScenarios";
 import { waitForControl } from "./waitFor";
 
 /** The Library row each target rule picks; a rule without its row type fails to compile. */
@@ -70,10 +77,15 @@ const NEWEST_PLAYED: SongSort = { key: "lastPlayed", descending: true };
 
 /** Every scenario uses the real route and the same openers as its controls. */
 export const CANVAS_SCENARIOS: readonly CanvasScenario[] = [
+  ...PLAYLIST_PRESENCE_SCENARIOS,
+  ...DRAG_SELECT_SCENARIOS,
+  ...DRAG_SELECT_PAGE_SCENARIOS,
   ...SCREEN_SCENARIOS,
   ...COLLABORATION_SCENARIOS,
   ...LYRIC_TIME_SCENARIOS,
   ...MADE_FOR_YOU_SCENARIOS,
+  ...LIBRARY_HEALTH_SCENARIOS,
+  ...PARTY_SCENARIOS,
   {
     name: "song-card-open",
     shows: "A plain song's menu sheet, its measured row highlighted in Songs.",

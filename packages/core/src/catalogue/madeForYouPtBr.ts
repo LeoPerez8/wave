@@ -30,7 +30,7 @@ export const madeForYouPtBr: typeof madeForYouEn = {
     globalTop: "Toda semana · parada do YouTube Music",
     forgottenFavorites: "Sem tocar há 6 meses ou mais",
     justArrived: "Adicionadas nos últimos 30 dias",
-    neverPlayed: "Todo dia · 50 que você nunca tocou",
+    neverPlayed: "Todo dia · 50 nunca tocadas",
   },
   empty: {
     releasesForYou: "Os artistas que você mais ouviu não lançaram nada nos últimos 30 dias.",

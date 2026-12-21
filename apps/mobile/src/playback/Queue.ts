@@ -67,7 +67,7 @@ import { LibraryStore } from "@/library/LibraryStore";
 
 import { currentLocalisation } from "@/localisation/localisation";
 import { WaveNative } from "@/native/waveNative";
-import type { NativeSyncStep, PlayerItem } from "@/native/wavePlayer";
+import { WavePlayer, type NativeSyncStep, type PlayerItem } from "@/native/wavePlayer";
 import { showQueuedToast } from "@/overlay/queuedToast";
 import { currentToast, dismissToast, showToast } from "@/overlay/toast";
 import { perfMark } from "@/perf/perf";
@@ -277,7 +277,16 @@ const itemFor = (entry: QueueEntry, gain: PlayerGain): Effect.Effect<PlayerItem,
     );
   }
   const { path, title, artist, album, artworkPath } = track;
-  return Effect.succeed({ id: entry.key, path, title, artist, album, artworkPath, ...gain });
+  return Effect.succeed({
+    id: entry.key,
+    path,
+    title,
+    artist,
+    album,
+    artworkPath,
+    ...track.discTrack,
+    ...gain,
+  });
 };
 
 /**
@@ -1002,13 +1011,14 @@ export const layer = Layer.effect(
     // closed too (`libraryMeasurements`): what it measured is taken in here, and it's handed the
     // files left to measure as the Library changes.
     const library = createLibraryMeasurements({
-      toMeasure: store.libraryToMeasure,
+      toMeasure: Effect.suspend(() => store.libraryToMeasure(WaveNative.beatMethod())),
       hand: (songs) =>
         WaveNative.setLibraryToMeasure(
           songs.map((song) => song.id),
           songs.map((song) => song.path),
           songs.map((song) => song.sizeBytes),
           songs.map((song) => song.modifiedAt),
+          songs.map((song) => song.tasks ?? 1),
         ),
       results: (limit) => WaveNative.libraryMeasurements(limit),
       save: store.saveMeasurements,
@@ -1017,6 +1027,36 @@ export const layer = Layer.effect(
     });
     yield* Effect.acquireRelease(
       Effect.sync(() => {
+        const windows = WavePlayer.addListener(
+          "onBeatWindow",
+          ({ path, tail, method, generation }) => {
+            // The service asks about two local paths only. Never hand a stream or a
+            // file outside the Library to the decoder, even after a queue edit.
+            Effect.runFork(
+              Effect.ignore(
+                Effect.gen(function* () {
+                  const source = yield* store.beatSource(path, tail, method);
+                  if (!source) return;
+                  const result = yield* Effect.tryPromise(() =>
+                    WavePlayer.measureBeatWindow({ ...source, generation }),
+                  );
+                  if (result !== null) {
+                    yield* store.keepBeatEdge(source, result);
+                    yield* Effect.tryPromise(() =>
+                      WaveNative.beatEdgeKept(
+                        source.trackId,
+                        path,
+                        source.sizeBytes,
+                        source.modifiedAt,
+                        tail,
+                      ),
+                    );
+                  }
+                }),
+              ),
+            );
+          },
+        );
         const measured = WaveNative.addListener("onLibraryMeasured", library.measured);
         const stopChanges = onLibraryChange(library.changed);
         const stopScans = onScanFinished(() => void library.scanned());
@@ -1026,6 +1066,7 @@ export const layer = Layer.effect(
           void library.refresh();
         });
         return () => {
+          windows.remove();
           measured.remove();
           stopChanges();
           stopScans();

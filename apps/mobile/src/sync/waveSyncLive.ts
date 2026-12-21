@@ -38,7 +38,7 @@ export const make = Effect.gen(function* () {
   const runCycle = async (songs: boolean): Promise<boolean> => {
     if (account === null || ports === null) return false;
     perfCount("sync.run");
-    const { preferences, looks, pulled, synced, soulseek } = ports;
+    const { preferences, looks, pulled, synced } = ports;
     const finished = await Effect.runPromise(
       store.syncWithAccount({
         transport: WaveAccount,
@@ -66,16 +66,6 @@ export const make = Effect.gen(function* () {
         return false;
       },
     );
-    // The Soulseek account follows the Wave account's at each pull, the first after sign-in too.
-    if (account !== null) {
-      await soulseek().catch((error: unknown) => {
-        const code = waveAccountErrorCode(error);
-        if (!expected(code)) {
-          // The code only: the native module's errors never carry the account.
-          console.warn("[wave] Couldn't follow the Wave account's Soulseek account", { code });
-        }
-      });
-    }
     return finished;
   };
 

@@ -128,3 +128,15 @@ test("a resolver that learns releases later resolves as one built with them", ()
   const whole = streamedCredits(library);
   for (const song of someSongs(200)) assert.deepEqual(learned.resolve(song), whole(song));
 });
+test("a missing album cover follows the same artist and album even without release ids", () => {
+  const song = { album: "Spirit", artists: ["Band"], artworkUrl: null };
+  const resolve = streamedCredits({
+    artists: [],
+    albums: [],
+    credits: [],
+    releases: [{ ...song, artworkUrl: "cover" }],
+  });
+  assert.equal(resolve(song).album?.artworkUrl, "cover");
+  assert.equal(resolve({ ...song, artists: ["Other"] }).album?.artworkUrl, null);
+  assert.equal(resolve({ ...song, artworkUrl: "own" }).album?.artworkUrl, "own");
+});

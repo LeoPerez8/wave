@@ -52,6 +52,7 @@ export interface QueueTrack {
    */
   readonly artists?: readonly string[];
   readonly album: string | null;
+  readonly discTrack?: import("@wave/core").DiscTrack;
   readonly artworkPath: string | null;
   /** Small artwork for the queue rows. */
   readonly thumbPath: string | null;
@@ -100,6 +101,15 @@ export const toQueueTrack = (song: PlayableSongRow): QueueTrack => ({
   artist: song.artist,
   durationMs: song.durationMs,
   album: song.album,
+  ...(song.albumless || song.trackNumber == null
+    ? {}
+    : {
+        discTrack: {
+          albumId: song.albumId,
+          discNumber: song.discNumber,
+          trackNumber: song.trackNumber,
+        },
+      }),
   artworkPath: song.artworkPath,
   thumbPath: song.thumbPath,
   explicit: isExplicit(song.explicit),
@@ -120,6 +130,7 @@ export interface CachedArtwork {
  */
 export const toYtQueueTrack = (song: QueuedYtSong, artwork: CachedArtwork | null): QueueTrack => {
   const id = ytTrackId(song.videoId);
+  const url = streamedSongCover(song);
   return {
     id,
     path: id,
@@ -128,7 +139,7 @@ export const toYtQueueTrack = (song: QueuedYtSong, artwork: CachedArtwork | null
     durationMs: song.durationMs,
     artists: song.artists,
     album: song.album,
-    artworkPath: artwork?.path ?? streamedCoverUrl(streamedSongCover(song)),
+    artworkPath: artwork?.path ?? (url ? streamedCoverUrl(url) : null),
     thumbPath: artwork?.thumbPath ?? null,
     palette: artwork?.palette ?? null,
     explicit: song.explicit,
@@ -318,7 +329,9 @@ export const cacheYtCoversLater = <E, R>(
       (song) => {
         const id = ytTrackId(song.videoId);
         if (!queueTracks.get().has(id)) return Effect.void;
-        return cacheStreamedCover(streamedSongCover(song), cacheArtwork).pipe(
+        const url = streamedSongCover(song);
+        if (!url) return Effect.void;
+        return cacheStreamedCover(url, cacheArtwork).pipe(
           Effect.tap(({ path, thumbPath, palette }) =>
             Effect.sync(() => batcher.add(id, { artworkPath: path, thumbPath, palette })),
           ),

@@ -112,6 +112,27 @@ export const songColumns = {
   albumless: sql.raw(albumlessSql(`"albums"."title"`, `"tracks"`)) as SQL<"song" | "video" | null>,
 };
 
+/** Once at party start, without artist joins, credit splits or other Library row details. */
+export const selectPartyFiles = (db: LibraryDatabase) => {
+  const { tracks, albums, artwork } = schema;
+  return db
+    .select({
+      id: tracks.id,
+      path: filePath,
+      title: tracks.title,
+      artist: tracks.artistCredit,
+      album: albums.title,
+      durationMs: tracks.durationMs,
+      explicit: tracks.explicit,
+      thumbPath: artwork.thumbPath,
+    })
+    .from(tracks)
+    .innerJoin(albums, eq(tracks.albumId, albums.id))
+    .leftJoin(artwork, eq(tracks.artworkHash, artwork.hash))
+    .where(hasFile)
+    .all();
+};
+
 /** The Tracks in [scope], with their `songColumns`. */
 export const trackQuery = (db: LibraryDatabase, scope: TrackScope = "library") => {
   const { tracks, artists, albums, artwork } = schema;
@@ -124,6 +145,19 @@ export const trackQuery = (db: LibraryDatabase, scope: TrackScope = "library") =
       .innerJoin(albums, eq(tracks.albumId, albums.id))
       .leftJoin(artwork, eq(tracks.artworkHash, artwork.hash))
   );
+};
+
+/**
+ * `trackQuery`'s songs, their ids alone: the same joins, so a `where` that picks a list's
+ * songs picks the same ones, without reading their rows (Add to Playlist's marks, #2415).
+ */
+export const trackIdQuery = (db: LibraryDatabase, scope: TrackScope = "library") => {
+  const { tracks, artists, albums } = schema;
+  return db
+    .select({ id: tracks.id })
+    .from(tracks)
+    .innerJoin(artists, inScope(eq(tracks.artistId, artists.id), scope))
+    .innerJoin(albums, eq(tracks.albumId, albums.id));
 };
 
 /** A row of `trackQuery`: a `SongRow` as Drizzle maps `songColumns`. */
@@ -370,6 +404,7 @@ export const selectLibraryLookupSongs = (db: LibraryDatabase) => {
   return db
     .select({
       path: filePath,
+      videoId: tracks.videoId,
       title: tracks.title,
       artist: tracks.artistCredit,
       album: albums.title,
@@ -377,6 +412,7 @@ export const selectLibraryLookupSongs = (db: LibraryDatabase) => {
       genre: genres.name,
       hasLyrics: tracks.hasLyrics,
       trackNumber: tracks.trackNumber,
+      discNumber: tracks.discNumber,
       year: tracks.year,
       explicit: tracks.explicit,
       thumbPath: artwork.thumbPath,
@@ -392,6 +428,101 @@ export const selectLibraryLookupSongs = (db: LibraryDatabase) => {
     .where(hasFile)
     .orderBy(...BY_TITLE)
     .all();
+};
+
+/**
+ * Every Library file as Library health counts it (Core's `libraryHealth`): what Fix Songs reads
+ * (`selectLibraryLookupSongs`) plus its Track, album, recording key, bitrate and size, and for
+ * a video its kind and the original found for it (`video_originals`); with
+ * [ids], only those Tracks (a Fix Songs run just wrote them).
+ */
+export const selectLibraryHealthSongs = (db: LibraryDatabase, ids?: readonly number[]) => {
+  if (ids !== undefined)
+    return chunks(ids).flatMap((some) => healthSongs(db, inArray(schema.tracks.id, some)));
+  return healthSongs(db);
+};
+
+const healthSongs = (db: LibraryDatabase, only?: SQL) => {
+  const { tracks, artists, albums, genres, artwork, videoOriginals } = schema;
+  return db
+    .select({
+      id: tracks.id,
+      path: filePath,
+      videoId: tracks.videoId,
+      title: tracks.title,
+      artist: tracks.artistCredit,
+      album: albums.title,
+      albumId: tracks.albumId,
+      durationMs: tracks.durationMs,
+      genre: genres.name,
+      hasLyrics: tracks.hasLyrics,
+      trackNumber: tracks.trackNumber,
+      discNumber: tracks.discNumber,
+      year: tracks.year,
+      explicit: tracks.explicit,
+      thumbPath: artwork.thumbPath,
+      recordingKey: tracks.recordingKey,
+      bitrateKbps: tracks.bitrateKbps,
+      sizeBytes: tracks.sizeBytes,
+      albumless: sql.raw(albumlessSql(`"albums"."title"`, `"tracks"`)) as SQL<
+        "song" | "video" | null
+      >,
+      // Music Videos: the file's kind and the original the background search found for it.
+      videoType: tracks.videoType,
+      original: videoOriginals.original,
+    })
+    .from(tracks)
+    .innerJoin(artists, eq(tracks.artistId, artists.id))
+    .innerJoin(albums, eq(tracks.albumId, albums.id))
+    .leftJoin(genres, eq(tracks.genreId, genres.id))
+    .leftJoin(artwork, eq(tracks.artworkHash, artwork.hash))
+    .leftJoin(videoOriginals, eq(tracks.videoId, videoOriginals.videoId))
+    .where(only === undefined ? hasFile : and(hasFile, only))
+    .orderBy(...BY_TITLE)
+    .all();
+};
+
+/**
+ * The plays, star and playlists (by id and name) of the Tracks [ids]: what a duplicate's copy
+ * shows and what the copy that stays takes over (Core's `bestCopy`).
+ */
+export const selectDuplicateCopyDetails = (db: LibraryDatabase, ids: readonly number[]) => {
+  const rows: {
+    id: number;
+    plays: number;
+    favorite: number;
+    playlists: string | null;
+  }[] = [];
+  for (const some of chunks(ids))
+    rows.push(
+      ...db
+        .select({
+          id: schema.tracks.id,
+          plays: sql<number>`(SELECT count(*) FROM play_events WHERE play_events.track_id = tracks.id)`,
+          favorite: sql<number>`EXISTS (SELECT 1 FROM favorites
+            WHERE favorites.track_id = tracks.id AND favorites.deleted = 0)`,
+          playlists: sql<
+            string | null
+          >`(SELECT group_concat(playlists.id || char(30) || playlists.name, char(31))
+            FROM playlists WHERE playlists.id IN (SELECT DISTINCT playlist_items.playlist_id
+            FROM playlist_items WHERE playlist_items.track_id = tracks.id AND playlist_items.deleted = 0))`,
+        })
+        .from(schema.tracks)
+        .where(inArray(schema.tracks.id, some))
+        .all(),
+    );
+  return rows.map(({ id, plays, favorite, playlists }) => ({
+    id,
+    plays,
+    favorite: Boolean(favorite),
+    playlists: (playlists ?? "")
+      .split("\u001f")
+      .filter((entry) => entry !== "")
+      .map((entry) => {
+        const [playlistId = "0", name = ""] = entry.split("\u001e");
+        return { id: Number(playlistId), name };
+      }),
+  }));
 };
 
 /**

@@ -33,9 +33,9 @@ worktree after.
 
 When only JS changed, a repack (as `scripts/ci/repack.sh` does in CI) puts a fresh bundle into a
 kept x86_64 release APK in about 2 minutes. The kept APK must have the same native code as the
-checkout: the same runtime version, or at least every native module and method the JS calls. On
-29 November the kept base was still a 0.85.2 build (21 November), whose native module lacks
-`WaveSoulseek.setDownloadWifiOnly` (0.93.0). Current JS repacked onto it threw
+checkout: the same runtime version, or at least every native module and method the JS calls. For #2524 the base must expose
+`WaveDownloads`, including `setDownloadWifiOnly`. On 29 November the kept base was still a 0.85.2 build (21 November), whose native module lacks
+`WaveSoulseek.setDownloadWifiOnly` (0.93.0). The JS of that release repacked onto it threw
 `TypeError: undefined is not a function` at startup and React Native tore the screen down: a
 blank screen, about 10 s after start with the tabs frozen and about 70 s without (#1566). Before
 a repack, check that the base was built from a commit with the checkout's native code, and build
@@ -84,7 +84,8 @@ node scripts/perf/seed.ts --serial <adb-serial>
 
 It took 75 to 112 seconds on the PC against a cold-booted read-only `wave-marquee`: about 5 s to
 write the files, 25 to 50 s to push them, 35 s to build the database. It refuses anything but an
-emulator, because it empties `Music` and clears Wave's data (`pm clear`). Then it:
+emulator, because it empties `Music` and clears Wave's data (`pm clear`). It stages the files in a
+temporary folder of its own, so two sessions can seed their emulators at once. Then it:
 
 1. writes tagged MP3s of about 1 KB each (an ID3 tag and a Xing header claiming a 2 to 6 minute
    song) under `Music/Wave Seed/<Artist>/<Album>/`, and pushes them with `adb root`;
@@ -127,7 +128,10 @@ sort, so `push-favorites` and `scroll-favorites` open it sorted that way; a buil
 opens Favorites in its default, Date favorited. The seed's favorites are the songs its listening
 favours, so nearly all of them have plays (299 of `--favorites 300`). `--unplayed-favorites 60`
 makes 60 of them songs no play reaches (their plays go to the most played song), for a Never
-played group; unset, the seed is as before.
+played group; unset, the seed is as before. `--duplicates 50` gives the last 50 songs a second
+file of the same recording (`… copy.mp3`, same tags and length), so Library Health's Duplicates
+lists 50 groups (`push-health-duplicates`, #2436); a seed without `--lyrics` puts every song in its
+No Lyrics list.
 
 Made for you (#2435): `--arrived 1200` adds the catalogue's last 1,200 songs over the last 30
 days, a batch a day, for Just arrived (the rest arrived 400 days ago), and
@@ -197,7 +201,8 @@ scripts/perf/perf-apk.sh <kept.apk> <perf.apk>
 ```
 
 Install B, seed (above), then open each build once and answer what it asks on first launch (a
-dialog left open swallows the run's taps). Turn Normalize Volume off (Settings › Playback): it
+dialog left open swallows the run's taps). Turn Normalize Volume off (Settings › Playback, or seed
+with `--normalize-off`): it
 measures the queue's songs on battery too, which on the seed's silent files kept a core busy for
 over 10 minutes, and each arm's restore starts it over. `ab` saves the data as it finds it, so
 both builds' answers and that switch are in it. Then:

@@ -58,7 +58,6 @@ export const settingsEn = {
   playbackVolumeHead: "Volume",
   playbackQueueHead: "Queue",
   playbackRecommendationsHead: "Recommendations",
-  downloadSourceHead: "Download source",
   downloadNetworkHead: "Network",
   /** Settings › Appearance › Appearance, by `Appearance` id. */
   appearances: { system: "System", light: "Light", dark: "Dark" },
@@ -96,7 +95,7 @@ export const settingsEn = {
     title: "What goes up to Wave",
     message:
       "Signed in, your song list, playlists, favorites, play history and preferences go up to " +
-      "Wave's server, and so does the Soulseek account Download in best quality made. Audio, " +
+      "Wave's server. Audio, " +
       "file paths and your YouTube sign-in never do.",
     action: "Continue",
   },
@@ -272,18 +271,10 @@ export const settingsEn = {
   downloading: "Downloading",
   buffer: "Buffer",
   scanning: "Scanning…",
-  soulseeksServerIsntAnsweringTryAgainLater: "Soulseek's server isn't answering. Try again later.",
-  couldntMakeASoulseekAccountTryAgain: "Couldn't make a Soulseek account. Try again.",
-  couldntConnectToSoulseekTryAgainWhen:
-    "Couldn't connect to Soulseek. Try again when you're online.",
-  couldntReadTheSettingReopenSettingsTo: "Couldn't read the setting. Reopen Settings to retry.",
-  couldntTurnItOffTryAgain: "Couldn't turn it off. Try again.",
-  downloadInBestQuality: "Download in best quality",
+  couldntFreeSpace: "Couldn't start freeing up space. Try again.",
   downloadOnlyOnWifi: "Download only on Wi-Fi",
   downloadOnlyOnWifiFootnote:
-    "On mobile data, a hotspot or a metered Wi-Fi, downloads wait and start on Wi-Fi. A song you play downloads now, except a best-quality copy.",
-  bestQualityIsMP3320KbpsFrom:
-    "Best quality is MP3 320 kbps from other people's shared music. It's slower than YouTube Music, and a song it can't find comes from YouTube Music instead. Off, downloads come from YouTube Music while YT Music is on.",
+    "On mobile data, a hotspot or a metered Wi-Fi, downloads wait and start on Wi-Fi. A song you play downloads now.",
   theQuickBrownFoxJumpsOverThe: "The quick brown fox jumps over the lazy dog",
   sphinxOfBlackQuartzJudgeMyVow: "Sphinx of black quartz, judge my vow",
   sampleGlassCardOverColouredStripesDrawn:
@@ -530,6 +521,27 @@ export const settingsEn = {
   removeDislikeOf: (title: string) => `Remove dislike, ${title}`,
   settings: "Settings",
   crossfade: "Crossfade",
+  /** Playback's switch that joins songs on the beat and keeps albums gapless. */
+  smartCrossfade: "Smart Crossfade",
+  smartCrossfadeLine:
+    "Consecutive tracks on the same disc play without gaps. Other songs join on the beat.",
+  /** The beats slider's label, with Smart Crossfade on. */
+  nextSongEnters: "Next Song Enters",
+  /** The beats slider's value: where the next song's first beat lands. */
+  beatOffsetValue: (beats: number) =>
+    beats === 0
+      ? "On the beat"
+      : `${Math.abs(beats)} ${plural("en", Math.abs(beats), { one: "beat", other: "beats" })} ${beats < 0 ? "early" : "late"}`,
+  /** The picture's two lanes under the beats slider. */
+  beatLanePlaying: "Playing",
+  beatLaneNext: "Next",
+  smartCrossfadeNote: (beats: number) =>
+    (beats < 0
+      ? "The songs overlap as one fades into the next. "
+      : beats > 0
+        ? "A pause separates the songs. "
+        : "The next song starts on the next beat of the current song. ") +
+    "If the beat is unclear or tempos differ too much, each beat counts as half a second. Skipping changes songs immediately.",
   asASongEndsOnItsOwn:
     "As a song ends on its own, the next one fades in over it for this long. Skipping or picking a song switches at once. Off plays songs back to back, without a gap.",
   dontPlayExplicit: "Don't play explicit",
@@ -573,7 +585,7 @@ export const settingsEn = {
   moreActions: "More actions",
   selectAll: "Select All",
   ytMusicNote:
-    "Signing in is optional. Signed in, Search, playback and Home's mixes use your account. The session stays on this phone. With Download in best quality off, or when Soulseek can't deliver a song, downloads come from YouTube Music: AAC at 256 kbps with Premium, about 128 kbps without.",
+    "Signing in is optional. Signed in, Search, playback and Home's mixes use your account. The session stays on this phone. Downloads come from YouTube Music: AAC at 256 kbps with Premium, about 128 kbps without.",
   spotifyNote:
     "Signing in lets Wave read your Spotify playlists and share yours there. Sign in with your email and password or an emailed code: Continue with Google may not work here. The session stays on this phone, and Wave talks to Spotify the way its web player does.",
   waveAccountNote:
