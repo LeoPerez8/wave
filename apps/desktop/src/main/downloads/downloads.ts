@@ -236,38 +236,34 @@ export const createDownloads = (deps: DownloadsDeps): DownloadsShape => {
   let started = false;
   let poll: ReturnType<typeof setInterval> | undefined;
   let disposed = false;
+  const answerClaim = async (claim: DownloadClaim) => {
+    const { id, generation, token, decision } = claim;
+    const lease = { id, generation, token };
+    const renewing = setInterval(() => {
+      deps.call("downloads.renew", lease).catch(() => {});
+    }, renewMs);
+    let payload: object;
+    try {
+      payload = await deps.answer(claim);
+    } finally {
+      clearInterval(renewing);
+    }
+    await deps.call("downloads.submit", { ...lease, decision, payload });
+  };
+
   const answering = new Set<string>();
 
   /** Claims and answers [id]'s decision, renewing its lease meanwhile; a lost lease is offered again. */
   const answerJob = async (id: string): Promise<void> => {
     if (answering.has(id)) return;
     answering.add(id);
-    let renewing: ReturnType<typeof setInterval> | undefined;
     try {
       const claim = (await deps.call("downloads.claim", { id })) as DownloadClaim | null;
       if (claim === null || typeof claim !== "object") return;
-      renewing = setInterval(() => {
-        deps
-          .call("downloads.renew", {
-            id: claim.id,
-            generation: claim.generation,
-            token: claim.token,
-          })
-          .catch(() => {});
-      }, renewMs);
-      const payload = await deps.answer(claim);
-      clearInterval(renewing);
-      await deps.call("downloads.submit", {
-        id: claim.id,
-        generation: claim.generation,
-        token: claim.token,
-        decision: claim.decision,
-        payload,
-      });
+      await answerClaim(claim);
     } catch {
       // The JVM went away mid-answer: its lease expires and the decision is offered again.
     } finally {
-      clearInterval(renewing);
       answering.delete(id);
     }
   };

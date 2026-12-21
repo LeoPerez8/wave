@@ -9,6 +9,7 @@
     "docs/design/smart-shuffle/review.js",
     "docs/design/smart-shuffle/review.css",
     "apps/mobile/scripts/check-release-tag.ts",
+    "apps/sync/scripts/retire-legacy-accounts.ts",
     "scripts/ci/step-durations-cli.ts",
     "scripts/ci/kept-apk.ts",
     "scripts/ci/next-version.ts",
