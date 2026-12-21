@@ -65,15 +65,17 @@ internal class PartyInbox(
     if (!enabled) return unavailable
     return runCatching {
       val songs = Json.parseToJsonElement(json).jsonObject["songs"]?.jsonArray ?: return unavailable
+      var changed = false
       val page = songs.map {
         val song = it.jsonObject
         val track = song.getValue("trackId").jsonPrimitive.content
-        tracks.remove(track)
-        tracks[track] = song.getValue("id").jsonPrimitive.content
+        val token = song.getValue("id").jsonPrimitive.content
+        if (tracks.remove(track) != token) changed = true
+        tracks[track] = token
         if (tracks.size > 4000) tracks.remove(tracks.keys.first())
         JsonObject(song.filterKeys { field -> field in publicFields })
       }
-      if (page.isNotEmpty()) generation++
+      if (changed) generation++
       PartyReply("200 OK", JsonObject(mapOf("songs" to JsonArray(page))).toString())
     }.getOrDefault(unavailable)
   }

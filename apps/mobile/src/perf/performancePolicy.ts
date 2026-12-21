@@ -700,6 +700,11 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
   },
 };
 export const OPENING_REQUESTS: Record<string, Exception> = {
+  "party/partySearch.ts#searchPartySongs": {
+    kind: "gesture",
+    reason:
+      "Only a guest submitting the YouTube Music tab's search sends this request. Now Playing installs the listener. The host checks consent, connectivity, mobile data and the shared allowance before sending (#2445).",
+  },
   "catalog/songArtwork.ts#useSongArtwork": {
     kind: "opening",
     reason:

@@ -65,7 +65,9 @@ class PartyServerTest {
       assertFalse(first.contains("private"))
       assertTrue(post("request",""""id":"opaque"""").contains("accepted"))
       assertTrue(post("search",query).contains("unavailable"))
+      val known = inbox.generation
       assertTrue(post("search",query,"b").contains("opaque"))
+      assertEquals("An unchanged result does not invalidate the queue", known, inbox.generation)
       repeat(19) { now += 3000; assertTrue(post("search",query).contains("opaque")) }
       assertEquals(21,searches)
       now += 2999

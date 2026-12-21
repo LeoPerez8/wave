@@ -273,6 +273,7 @@ internal class PartyPlayback {
  * allows queue titles, but only catalogue entries get a guest id and recent play status. */
 private class PartyQueue(private val ids: Map<String, String>, private val inbox: PartyInbox) {
   private var generation = 0L
+  private val queuedStreams = mutableMapOf<String, String?>()
   private val cursor = PartyQueueCursor()
   private val audio = PartyPlayback()
   private var key: String? = null
@@ -281,14 +282,20 @@ private class PartyQueue(private val ids: Map<String, String>, private val inbox
 
   fun update(timeline: Timeline, index: Int, audible: Boolean, finished: Boolean, server: PartyServer) {
     val version = inbox.generation
-    val moved = cursor.changed(timeline, index) || generation != version
+    // Searching for something unrelated never causes a Library-sized queue traversal.
+    val moved = cursor.changed(timeline, index) ||
+      (generation != version && queuedStreams.any { (track, token) -> inbox.stream(track) != token })
     generation = version
     if (moved) {
+      queuedStreams.clear()
       val window = Timeline.Window()
       fun item(position: Int): JSONObject {
         val media = timeline.getWindow(position, window).mediaItem
         val uri = media.localConfiguration?.uri
-        val id = if (uri?.scheme == "yt") inbox.stream(uri.toString()) else ids[uri?.path]
+        val id = if (uri?.scheme == "yt") {
+          val track = uri.toString()
+          inbox.stream(track).also { queuedStreams[track] = it }
+        } else ids[uri?.path]
         return JSONObject().put("title", media.mediaMetadata.title?.toString().orEmpty()).put("id", id)
       }
       selected = if (index in 0 until timeline.windowCount) item(index) else null
