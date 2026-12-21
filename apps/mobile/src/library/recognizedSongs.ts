@@ -89,9 +89,9 @@ export const keepRecognizedMatch = (
 /** Takes match [id] off the list (a row's Remove). */
 export const removeRecognizedSong = (id: number): void => {
   kept.update((list) => list?.filter((entry) => entry.id !== id) ?? null);
-  // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
   void run(
     "remove",
+    // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
     LibraryStore.use((store) => store.removeRecognizedSong(id)),
   );
 };
