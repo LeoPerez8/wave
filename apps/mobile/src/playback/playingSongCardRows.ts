@@ -18,11 +18,13 @@ export interface PlayingSongCardRowsOptions {
   readonly shuffle: boolean;
   readonly repeat: PlayingSongCardRepeat;
   readonly labels: {
+    readonly party: { readonly menuLine: string; readonly end: string };
     readonly lyrics: string;
     readonly shuffle: string;
     readonly repeat: string;
     readonly download: string;
   };
+  readonly endParty?: (() => void) | undefined;
   readonly toggleLyrics: () => void;
   readonly toggleShuffle: () => void;
   readonly cycleRepeat: () => void;
@@ -42,6 +44,7 @@ export const playingSongCardRows = ({
   shuffle,
   repeat,
   labels,
+  endParty,
   toggleLyrics,
   toggleShuffle,
   cycleRepeat,
@@ -72,6 +75,7 @@ export const playingSongCardRows = ({
           {
             action: entry.action,
             label: entry.label,
+            ...(action === "partyRequests" ? { line: labels.party.menuLine } : {}),
             onPress: entry.onPress,
             destructive: entry.destructive,
             destination: entry.destination,
@@ -79,5 +83,12 @@ export const playingSongCardRows = ({
         ];
   });
   const ordered = [...leading, ...rows];
+  if (endParty)
+    ordered.push({
+      action: "endParty",
+      label: labels.party.end,
+      destructive: true,
+      onPress: endParty,
+    });
   return { entries: ordered.slice(0, COMPACT_ROWS), more: ordered.slice(COMPACT_ROWS) };
 };

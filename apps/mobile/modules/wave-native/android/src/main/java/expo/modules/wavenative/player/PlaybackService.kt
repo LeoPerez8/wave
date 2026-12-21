@@ -94,6 +94,7 @@ class PlaybackService : MediaLibraryService() {
 
   /** Controllers browsing the library (Auto); JS is kept running while there are any. */
   private val browsers = mutableSetOf<MediaSession.ControllerInfo>()
+  private val partyHost = expo.modules.wavenative.party.PartyHost(this) { exoPlayer }
   private var exoPlayer: ExoPlayer? = null
   private val main = Handler(Looper.getMainLooper())
 
@@ -185,6 +186,7 @@ class PlaybackService : MediaLibraryService() {
   private val runtimeListener = object : Player.Listener {
     override fun onEvents(player: Player, events: Player.Events) {
       if (events.containsAny(*RUNTIME_EVENTS)) runtimeHold.update(playsOrWantsTo(player))
+      partyHost.onPlayback(player, events)
     }
   }
 
@@ -474,6 +476,7 @@ class PlaybackService : MediaLibraryService() {
     sessionListeners.forEach(player::addListener)
     exoPlayer = player
     // A crossfade's handoff gives the session a player that already plays.
+    partyHost.onPlayback(player)
     runtimeHold.update(playsOrWantsTo(player))
     // A crossfade's handoff changes the song without a transition on this player.
     AutoModes.state.playing(player.currentMediaItem?.mediaId)
@@ -829,6 +832,7 @@ class PlaybackService : MediaLibraryService() {
   @OptIn(UnstableApi::class)
   override fun onCreate() {
     super.onCreate()
+    expo.modules.wavenative.party.PartyHost.current = partyHost
     ActiveWaveAudio.count = { listOf(exoPlayer, secondPlayer).count { it?.isPlaying == true } }
     ResumeStore.init(this)
     // The stored Buffer setting and Normalize Volume switch, before JS (if any) sends them again.
@@ -1074,6 +1078,7 @@ class PlaybackService : MediaLibraryService() {
 
   /** Keeps playing after Wave is swiped away; otherwise there's nothing to keep the service for. */
   override fun onTaskRemoved(rootIntent: Intent?) {
+    partyHost.end()
     val player = session?.player
     if (reconnectWait != null || reconnectAttempt != null) {
       // Stops once the wait gives up ([stopIfLeftBehind]).
@@ -1088,6 +1093,9 @@ class PlaybackService : MediaLibraryService() {
   }
 
   override fun onDestroy() {
+    if (expo.modules.wavenative.party.PartyHost.current === partyHost)
+      expo.modules.wavenative.party.PartyHost.current = null
+    partyHost.close()
     main.removeCallbacks(recognizePlayGiveUp)
     RecognizeFavoriteService.onSettled = null
     stopConnectivity?.invoke()

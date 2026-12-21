@@ -2,7 +2,7 @@
 // fallow-ignore-file unused-file
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import { canvasDevice } from "@wave/core";
+import { canvasDevice, catalogueOf } from "@wave/core";
 import { chromium, type Browser, type Locator, type Page } from "playwright";
 // Run against a canvas with a saved current song:
 // WAVE_CANVAS_URL=http://localhost:8099 node --test scripts/canvas/nowPlayingLayout.spec.ts
@@ -14,6 +14,39 @@ before(async () => {
 after(async () => {
   await browser?.close();
 });
+
+for (const lang of ["en", "pt-BR"] as const) {
+  test(
+    `Party Requests follows Share with a visible subtitle in ${lang}`,
+    { skip: !baseURL },
+    async () => {
+      const context = await browser.newContext({ viewport: canvasDevice("s24plus") });
+      try {
+        const page = await context.newPage();
+        const url = new URL("/", baseURL);
+        url.search = new URLSearchParams({
+          state: "party-menu",
+          lang,
+          fontScale: "1.3",
+        }).toString();
+        await page.goto(url.href, { waitUntil: "domcontentloaded" });
+        const { party, itemActions } = catalogueOf(lang);
+        const subtitle = page.getByText(party.menuLine, { exact: true });
+        await page.waitForFunction(() => document.documentElement.dataset.canvasReady === "true");
+        await subtitle.waitFor();
+        // The expansion swaps the compact card for its scrollable copy.
+        await page.waitForTimeout(1000);
+        await subtitle.scrollIntoViewIfNeeded();
+        const share = await box(page.getByText(itemActions.labels.share, { exact: true }));
+        const title = await box(page.getByText(itemActions.labels.partyRequests, { exact: true }));
+        const line = await box(subtitle);
+        assert.ok(share.y < title.y && title.y < line.y && line.height > 0);
+      } finally {
+        await context.close();
+      }
+    },
+  );
+}
 
 /** The widest air the player leaves between its last metadata line and the scrubber's bar (#1707). */
 const MOST_AIR_OVER_THE_BAR = 32;

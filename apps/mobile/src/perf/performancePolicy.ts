@@ -172,6 +172,12 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
       "The browser canvas picks the made-up people's songs from the Library's, one per album with a cover. src/canvas never reaches an Android bundle.",
     capabilities: ["library/LibraryStore.ts#listSongs"],
   },
+  "canvas/partyScenarios.ts#requestable": {
+    howOften: "Once per canvas page load of a ?state=party-* scenario; never on the phone.",
+    reason:
+      "The browser canvas picks the songs its made-up guests request from the Library's, with covers and away from the queue. src/canvas never reaches an Android bundle.",
+    capabilities: ["library/LibraryStore.ts#listSongs"],
+  },
   "library/playlistSuggestionsVisit.ts#phoneHost": {
     howOften:
       "Once per settled visible playlist visit, whether or not the section ever mounts; source edits coalesce into one refresh, never while hidden.",
@@ -694,6 +700,11 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
   },
 };
 export const OPENING_REQUESTS: Record<string, Exception> = {
+  "party/partySearch.ts#searchPartySongs": {
+    kind: "gesture",
+    reason:
+      "Only a guest submitting the YouTube Music tab's search sends this request. Now Playing installs the listener. The host checks consent, connectivity, mobile data and the shared allowance before sending (#2445).",
+  },
   "catalog/songArtwork.ts#useSongArtwork": {
     kind: "opening",
     reason:
@@ -1254,6 +1265,10 @@ export const OWN_PRESS: Record<string, Exception> = {
   "components/SwitchPress.tsx#SwitchPress": {
     reason:
       "A switch row, in Settings and on the Smart playlists card: the whole row toggles it and reads as one switch (#1681).",
+  },
+  "party/PartyRequests.tsx#RequestRow": {
+    reason:
+      "The request artwork and title share a hold for Decline and both swipe actions for TalkBack. Approve has its own IconButton (#2443).",
   },
   "overlay/titleChoices.tsx#LinkRow": {
     reason:

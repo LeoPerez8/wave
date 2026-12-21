@@ -88,6 +88,7 @@ import { savedNowPlayingButtons } from "@/settings/nowPlayingButtons";
 import { openPlayingLyrics } from "@/nowPlaying/openLyrics";
 import { nowPlayingSongActions, songActionFailed } from "@/nowPlaying/playingSong";
 import { playingSongTarget } from "@/nowPlaying/songLookup";
+import { partyState } from "@/party/party";
 import { playingSongCardRows } from "./playingSongCardRows";
 import type { PlayingSongTarget } from "@wave/client";
 import { songHasFile } from "@wave/client";
@@ -717,11 +718,19 @@ function SongActionsMenu({
       shuffle: state.shuffle,
       repeat: state.repeat,
       labels: {
+        party: strings.party,
         lyrics: strings.playbackText.lyrics,
         shuffle: strings.playbackText.playingCardShuffle(state.shuffle ? "on" : "off"),
         repeat: strings.playbackText.playingCardRepeat(state.repeat),
         download: strings.playbackText.download,
       },
+      endParty:
+        partyState.get() === null
+          ? undefined
+          : () => {
+              close();
+              void import("@/party/PartyQr").then(({ confirmEndParty }) => confirmEndParty());
+            },
       toggleLyrics: () => {
         close();
         openPlayingLyrics();

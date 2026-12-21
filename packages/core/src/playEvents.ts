@@ -79,7 +79,11 @@ export const jamPlayContext = (accountIds: readonly string[]): PlayContext => ({
 export const REPLAY_PLAY_CONTEXT = "replay";
 
 /** The play context kinds whose plays the owner's taste profile leaves out: other people's taste picked them. */
-const TASTE_LEFT_OUT: ReadonlySet<string> = new Set([ORBIT_PLAY_CONTEXT, JAM_PLAY_CONTEXT]);
+const TASTE_LEFT_OUT: ReadonlySet<string> = new Set([
+  ORBIT_PLAY_CONTEXT,
+  JAM_PLAY_CONTEXT,
+  "party",
+]);
 
 /** A play's context as the taste profile reads it: its kind, and its id when read. */
 export type TastePlayContext = Pick<PlayContext, "kind"> & { readonly id?: string | null };

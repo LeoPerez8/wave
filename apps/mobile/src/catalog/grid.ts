@@ -49,6 +49,9 @@ export const grid = {
 /** The width a layout pass gave a view. */
 /** Body text's line height at font scale 1: a song row's title and its second line. */
 export const BODY_LINE = 22;
+/** A request keeps two lines plus the same vertical breathing room at larger type. */
+export const partyRowHeight = (fontScale: number): number =>
+  grid.row + Math.ceil(2 * BODY_LINE * (Math.max(1, fontScale) - 1));
 /** A download's progress bar under a row's second line. */
 const PROGRESS_BAR = 2;
 

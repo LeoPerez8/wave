@@ -23,6 +23,7 @@ import { LibraryStore } from "@/library/LibraryStore";
 import { appRuntime } from "@/library/runtime";
 import { useLocalisation } from "@/localisation/localisation";
 import { magicSession } from "@/playback/magicSessionStore";
+import { useParty } from "@/party/party";
 import { useOwnAccount } from "@/sync/ownAccount";
 
 /** Up Next's adder cells: whether every row keeps one, and who added each entry, by its key. */
@@ -89,7 +90,30 @@ export const useQueueAdders = (
 ): QueueAdders => {
   const jam = useJamAdders(useJamSession(context), entries);
   const collaboration = useCollaborationAdders(context, entries);
-  return jam ?? collaboration;
+  return usePartyAdders(jam ?? collaboration, entries);
+};
+
+/**
+ * During a party, the songs guests requested and the owner approved show the guest's initial in
+ * the same cell (#48); every row keeps the cell while any shows one.
+ */
+const usePartyAdders = (adders: QueueAdders, entries: readonly QueueEntry[]): QueueAdders => {
+  const party = useParty();
+  return useMemo(() => {
+    if (party === null || party.approved.size === 0) return adders;
+    const byKey = new Map(adders.byKey);
+    for (const entry of entries) {
+      const guest = party.approved.get(entry.key);
+      if (guest === undefined) continue;
+      byKey.set(entry.key, {
+        initial: [...guest.guest.trim()][0]?.toUpperCase() ?? "?",
+        name: guest.guest,
+        requested: true,
+        photoUrl: null,
+      });
+    }
+    return { reserved: true, byKey };
+  }, [adders, entries, party]);
 };
 
 /** Up Next's adder cells over a collaborative playlist; none outside one. */

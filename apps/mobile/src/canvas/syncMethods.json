@@ -27,6 +27,7 @@
   "WaveNative.hasAllFilesAccess",
   "WaveNative.hasLaunchTheme",
   "WaveNative.openShowNotificationSettings",
+  "WaveNative.partyScreenAwake",
   "WaveNative.phoneCountry",
   "WaveNative.postInviteNotification",
   "WaveNative.postShowNotification",

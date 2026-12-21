@@ -129,6 +129,12 @@ export interface PickedPlaylistFile {
 }
 
 type WaveNativeEvents = {
+  onParty: (
+    event:
+      | { id: string; action: "search"; query: string }
+      | { id: string; action: "request"; token: string; guest: string; name: string | null }
+      | { id: string; action: "approve" | "decline" },
+  ) => void;
   onScanProgress: (event: ScanProgressEvent) => void;
   onScanMissing: (event: ScanMissingEvent) => void;
   onScanBatch: (event: ScanBatchEvent) => void;
@@ -235,6 +241,28 @@ declare class WaveNativeModule extends NativeModule<WaveNativeEvents> {
    * which `onConnectivityChanged` follows. Read once; checks use `online()`.
    */
   connectivity(): Connectivity;
+  partyTokens(count: number): Promise<string[]>;
+  partyNetwork(): Promise<import("@wave/core").PartyNetwork>;
+  startPartyServer(
+    address: string,
+    page: string,
+    expiredPage: string,
+    catalogue: string,
+    files: string,
+  ): Promise<{ code: string; port: number }>;
+  partyReply(id: string, json: string): Promise<void>;
+  partyPublish(json: string): Promise<void>;
+  partyNotify(
+    id: string,
+    channel: string,
+    line: string,
+    approve: string,
+    decline: string,
+  ): Promise<void>;
+  partyCancel(id: string): Promise<void>;
+  endPartyServer(): Promise<void>;
+  partyActive(): Promise<boolean>;
+  partyScreenAwake(keep: boolean): void;
   /** Opens the system folder picker and resolves the picked folder's absolute path. */
   pickFolder(): Promise<FolderPick>;
   /** Opens the system file picker for M3U playlists; one result per picked file, none when cancelled. */

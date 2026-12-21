@@ -283,6 +283,7 @@ describe("Plays of a Jam or someone else's orbit played again from Recently play
   });
 
   test("while a replay of the owner's own mix still teaches it", () => {
+    assert.equal(tasteLeavesOut({ kind: "party" }), true);
     assert.equal(tasteLeavesOut(mixReplayContext({ kind: "magic", id: "9" })), false);
     assert.equal(tasteLeavesOut(mixReplayContext(orbitPlayContext("account-2"))), true);
     assert.equal(tasteLeavesOut(mixReplayContext(jamPlayContext(["account-2"]))), true);

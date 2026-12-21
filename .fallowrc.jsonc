@@ -8,6 +8,10 @@
     // The standalone design review HTML loads these browser assets directly.
     "docs/design/smart-shuffle/review.js",
     "docs/design/smart-shuffle/review.css",
+    // The offline guest preview runs by path (docs/canvas.md, Party Requests).
+    "apps/mobile/scripts/canvas/party.mjs",
+    // Metro invokes partyPage.cjs, which gives this guest page entry to esbuild.
+    "apps/mobile/scripts/partyGuest.js",
     "apps/mobile/scripts/check-release-tag.ts",
     "apps/sync/scripts/retire-legacy-accounts.ts",
     "scripts/ci/step-durations-cli.ts",

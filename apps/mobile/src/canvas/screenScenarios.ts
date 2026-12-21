@@ -31,7 +31,7 @@ const waitFor = <T>(read: () => T | null | undefined): Promise<T> =>
   waitForControl(read, "Canvas screen");
 
 /** Press a rendered slot (a button, or a toggle such as Lyrics) so its component-local state opens. */
-const press = async (label: string): Promise<void> => {
+export const press = async (label: string): Promise<void> => {
   const element = await waitFor(() =>
     [...document.querySelectorAll<HTMLElement>('[role="button"], [role="switch"]')].find((node) => {
       const rect = node.getBoundingClientRect();
@@ -47,7 +47,7 @@ const press = async (label: string): Promise<void> => {
   element.click();
 };
 
-const nowPlaying = async (): Promise<void> => {
+export const nowPlaying = async (): Promise<void> => {
   const { openNowPlaying } = await import("@/nowPlaying/sheet");
   openNowPlaying();
 };
@@ -408,7 +408,7 @@ const playingCardJam = async (): Promise<void> => {
   openPlayingActions("full");
 };
 
-const nowPlayingMenu = async (): Promise<void> => {
+export const nowPlayingMenu = async (): Promise<void> => {
   await releaseNoticeSaid();
   await nowPlaying();
   const { currentLocalisation } = await import("@/localisation/localisation");

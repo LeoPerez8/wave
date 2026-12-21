@@ -44,6 +44,7 @@ import { CELL } from "./grid";
 /** What one swipe direction of a song row runs: an entry of the row's long-press menu. */
 export interface SwipeSide {
   readonly action: RowMenuAction;
+  readonly icon?: (typeof ACTION_ICONS)[RowMenuAction];
   /** The short label the row uncovers ("Add to Queue", "Remove"). */
   readonly label: string;
   /** The menu entry's full label, which screen readers offer as the row's action. */
@@ -119,7 +120,7 @@ function Uncovered({
 }) {
   const tone = swipeActionTone(action.action);
   const colour = useThemeColor(tone);
-  const Icon = ACTION_ICONS[action.action];
+  const Icon = action.icon ?? ACTION_ICONS[action.action];
   return (
     <View
       className={`absolute inset-0 flex-row items-center ${clear ? "" : "bg-fill"} ${edge === "start" ? "justify-start" : "justify-end"}`}
@@ -181,7 +182,7 @@ function Backdrop({ swipe }: { swipe: RowSwipe }) {
 
 function BackdropSide({ action, edge }: { action: SwipeSide; edge: "start" | "end" }) {
   const colour = useThemeColor(swipeActionTone(action.action));
-  const Icon = ACTION_ICONS[action.action];
+  const Icon = action.icon ?? ACTION_ICONS[action.action];
   return (
     <View
       pointerEvents="none"

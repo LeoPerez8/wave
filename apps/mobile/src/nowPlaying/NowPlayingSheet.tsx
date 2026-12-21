@@ -83,6 +83,8 @@ import {
 } from "./hooks";
 import { LyricsView } from "./LyricsView";
 import { PlayerView } from "./PlayerView";
+import { PartyPill } from "@/party/PartyPill";
+import { PartyCoverScreen } from "@/party/party";
 import { QueueHeader, UpNextList } from "./QueueView";
 import { usePlayingVideoId } from "./relatedSongs";
 import { RelatedPanel } from "./RelatedPanel";
@@ -109,6 +111,7 @@ import {
   useNowPlayingSettled,
 } from "./sheet";
 import { onRelatedOpened } from "./openRelated";
+import { onPartyQrRequested } from "@/party/revealPartyQr";
 import { onPlayingLyricsRequested, showPlayingLyrics } from "./openLyrics";
 import { EditSlot, SlotButton, SlotDragPreview, type SlotContext } from "./SlotButtons";
 import { useNowPlayingSlotDrag } from "./slotDrag";
@@ -396,6 +399,14 @@ export function NowPlayingSheet() {
       }),
     [send],
   );
+  useEffect(
+    () =>
+      onPartyQrRequested(() => {
+        showPlayer();
+        if (screen !== "player") send({ type: "show", screen: "player" });
+      }),
+    [screen, send, showPlayer],
+  );
   // Related controls ask the sheet to show its Related screen.
   useEffect(() => onRelatedOpened(() => void send({ type: "show", screen: "related" })), [send]);
   // Related needs YouTube Music: turned off, the player comes back.
@@ -567,6 +578,13 @@ export function NowPlayingSheet() {
                 ) : (
                   <CloseHandle label={strings.playbackText.closeNowPlaying} ink={topInk} />
                 )}
+                {/* A party running: its pill, the requests waiting (#48). */}
+                {!editing && (
+                  <PartyPill
+                    ink={topInk}
+                    openQueue={() => send({ type: "show", screen: "queue" })}
+                  />
+                )}
                 {editing && (
                   <TextButton
                     label={strings.playbackText.doneEditing}
@@ -651,7 +669,9 @@ export function NowPlayingSheet() {
                         mode={view === "player" && playerPageInSight ? "visible" : "hidden"}
                         name="Player"
                       >
-                        <PlayerPane item={item} details={details} />
+                        <PartyCoverScreen value={shown && view === "player" ? screen : null}>
+                          <PlayerPane item={item} details={details} />
+                        </PartyCoverScreen>
                       </Activity>
                     </>
                   )}

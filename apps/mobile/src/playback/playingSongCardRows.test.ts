@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { nowPlayingSlotShow } from "@wave/core";
+import { catalogueOf, nowPlayingSlotShow } from "@wave/core";
 import { playingSongCardRows } from "./playingSongCardRows.ts";
 import type { ActionEntry } from "./itemActions.ts";
 
@@ -14,6 +14,7 @@ const actions = (names: readonly string[]): ActionEntry[] =>
   })) as ActionEntry[];
 
 const labels = {
+  party: catalogueOf("en").party,
   lyrics: "Lyrics",
   shuffle: `Shuffle \u00b7 On`,
   repeat: `Repeat \u00b7 Off`,
@@ -47,6 +48,51 @@ const allRows = (options: Parameters<typeof playingSongCardRows>[0]) => {
   const { entries, more } = playingSongCardRows(options);
   return [...entries, ...more];
 };
+
+test("both languages show the party subtitle after Share and a separate End while running", () => {
+  for (const language of ["en", "pt-BR"] as const) {
+    const party = catalogueOf(language).party;
+    for (const names of [
+      ["share", "partyRequests", "editSong"],
+      ["download", "partyRequests", "share"],
+    ]) {
+      let qr = 0;
+      let ends = 0;
+      const options = rowOptions({
+        actions: actions(names).map((entry) =>
+          entry.action === "partyRequests"
+            ? {
+                ...entry,
+                onPress: () => {
+                  qr++;
+                },
+              }
+            : entry,
+        ),
+        card: "full",
+        labels: { ...labels, party },
+      });
+      const rows = allRows(options);
+      const next = rows.findIndex((row) => row.action === "share") + 1;
+      assert.equal(rows[next]?.action, "partyRequests");
+      assert.equal(rows[next]?.line, party.menuLine);
+      assert.ok(!rows.some((row) => row.action === "endParty"));
+      const running = allRows({
+        ...options,
+        endParty: () => {
+          ends++;
+        },
+      });
+      running[next]!.onPress();
+      assert.equal(qr, 1);
+      const end = running.find((row) => row.action === "endParty");
+      assert.equal(end?.label, party.end);
+      assert.equal(end?.destructive, true);
+      end?.onPress();
+      assert.equal(ends, 1);
+    }
+  }
+});
 
 test("the playing card renders rows in Core order, excluding never entries", () => {
   const result = allRows({

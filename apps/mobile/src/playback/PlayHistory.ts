@@ -132,8 +132,11 @@ const trackFor = (key: string): PlayTrack | null => {
   if (entry === undefined) return null;
   return {
     trackId: entry.trackId,
-    context:
-      entry.contextIndex === null ? null : recordedPlayContext(queue.context, magicSession.get()),
+    context: entry.party
+      ? { kind: "party", id: null }
+      : entry.contextIndex === null
+        ? null
+        : recordedPlayContext(queue.context, magicSession.get()),
     source: queueSource.get(),
   };
 };

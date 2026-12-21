@@ -1,3 +1,4 @@
+import { smokePartyGuest } from "./partySmoke.ts";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { after, before, test } from "node:test";
@@ -7,6 +8,10 @@ import { smokeScenarios } from "./smokeBrowser.ts";
 let browser: Browser;
 before(async () => {
   browser = await chromium.launch();
+});
+
+test("the guest can return to Library after a YouTube Music search or a full allowance", async () => {
+  await smokePartyGuest(browser, "http://localhost");
 });
 
 test("a boot error shown in the frame fails with the scenario's name", async () => {
