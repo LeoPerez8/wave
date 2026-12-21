@@ -111,7 +111,7 @@ import {
   useNowPlayingSettled,
 } from "./sheet";
 import { onRelatedOpened } from "./openRelated";
-import { onPartyQrRequested } from "@/party/openParty";
+import { onPartyQrRequested } from "@/party/revealPartyQr";
 import { onPlayingLyricsRequested, showPlayingLyrics } from "./openLyrics";
 import { EditSlot, SlotButton, SlotDragPreview, type SlotContext } from "./SlotButtons";
 import { useNowPlayingSlotDrag } from "./slotDrag";

@@ -14,7 +14,7 @@ import { currentLocalisation, useLocalisation } from "@/localisation/localisatio
 import { openOverlay } from "@/overlay/overlay";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
 
-import { revealPartyQr } from "./openParty";
+import { revealPartyQr } from "./revealPartyQr";
 import { partySettings, startParty, usePartySettings } from "./party";
 import { openPartyServer, usePartyNetwork } from "./partyServer";
 
