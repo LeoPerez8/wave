@@ -165,11 +165,20 @@ declare class WaveNativeModule extends NativeModule<WaveNativeEvents> {
    * phone charges (the Library store's `libraryToMeasure`), as parallel lists,
    * in place of its list. None leaves it idle.
    */
+  beatMethod(): number;
+  beatEdgeKept(
+    id: number,
+    path: string,
+    size: number,
+    modifiedAt: number,
+    tail: boolean,
+  ): Promise<void>;
   setLibraryToMeasure(
     ids: readonly number[],
     paths: readonly string[],
     sizes: readonly number[],
     modifiedAt: readonly number[],
+    tasks: readonly number[],
   ): Promise<void>;
   /** The first [limit] results the charging job keeps until the app takes them in. */
   libraryMeasurements(limit: number): Promise<LibraryMeasurement[]>;

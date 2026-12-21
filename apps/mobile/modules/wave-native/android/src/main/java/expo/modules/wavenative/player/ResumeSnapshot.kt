@@ -10,6 +10,7 @@ data class ResumeItem(
   val album: String?,
   /** The artwork file; the item builder turns it into the URI Auto and the notification read. */
   val artworkPath: String?,
+  val disc: DiscTrack? = null,
 )
 
 /**
@@ -53,7 +54,8 @@ data class ResumeSnapshot(
     appendLine(ITEMS_HEADER)
     appendLine(record("queue", queueJson))
     for (item in items) {
-      appendLine(record("item", item.id, item.path, item.title, item.artist, item.album, item.artworkPath))
+      appendLine(record("item", item.id, item.path, item.title, item.artist, item.album, item.artworkPath,
+        item.disc?.albumId?.toString(), item.disc?.discNumber?.toString(), item.disc?.trackNumber?.toString()))
     }
   }
 
@@ -102,7 +104,7 @@ data class ResumeSnapshot(
         val parts = line.split('\t').map(::unescape)
         when (parts[0]) {
           "item" -> {
-            if (parts.size != 7) return null
+            if (parts.size != 7 && parts.size != 10) return null
             items += ResumeItem(
               id = parts[1] ?: return null,
               path = parts[2] ?: return null,
@@ -110,6 +112,9 @@ data class ResumeSnapshot(
               artist = parts[4] ?: return null,
               album = parts[5],
               artworkPath = parts[6],
+              disc = parts.getOrNull(7)?.toIntOrNull()?.let {
+                DiscTrack(it, parts[8]?.toIntOrNull(), parts[9]?.toIntOrNull())
+              },
             )
           }
           else -> {

@@ -20,6 +20,7 @@ onCanvasConnectivity((state) => emit("WaveNative", "onConnectivityChanged", stat
 const player = createPlayer((event, value) => emit("WavePlayer", event, value));
 const answers: Record<string, (...args: never[]) => unknown> = {
   ...Object.fromEntries(syncMethods.map((method) => [method, () => null])),
+  "WaveNative.beatMethod": () => 1,
   "WaveNative.hasAllFilesAccess": () => true,
   "WaveNative.getDefaultMusicFolder": () => "/Music",
   "WaveNative.startScan": async (scanId: number) => {

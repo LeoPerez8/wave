@@ -1,5 +1,6 @@
 package expo.modules.wavenative.normalize
 
+import java.nio.ByteBuffer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -26,14 +27,15 @@ class ChargingRunTest {
 
     fun run(budgetMs: Long = 60 * 60_000L) = ChargingRun(
       list = list,
-      measure = { path, stop ->
+      measure = { file, stop ->
+        val path = file.path
         measured += path
         clockMs += 60_000
         if (path == unplugDuring) plugged = false
         when {
-          stop() -> FileLoudness.Outcome.Cancelled
+          stop() -> ChargingReading(FileLoudness.Outcome.Cancelled)
           queueTakesOver.remove(path) -> null
-          else -> outcomeOf(path)
+          else -> ChargingReading(outcomeOf(path))
         }
       },
       stopped = { !plugged },
@@ -41,6 +43,63 @@ class ChargingRunTest {
       budgetMs = budgetMs,
       kept = { kept += it.song.id },
     ).run()
+  }
+
+  @Test fun aSingleDecodeFeedsBothMetersButKnownGainNeedsOnlyTheMissingWindows() {
+    val file = folder.newFile()
+    val all = LibrarySong(1, file.absolutePath, file.length(), file.lastModified(), LibrarySong.ALL)
+    var decodes = 0
+    var stop = false
+    val windows = mutableListOf<Boolean>()
+    fun read(song: LibrarySong) = ChargingFile.measure(song, { stop },
+      whole = { _, _, edges ->
+        decodes++
+        edges?.add(ByteBuffer.allocate(16000), PcmEncoding.PCM_16BIT, 8000, 1)
+        FileLoudness.Outcome.Unmeasurable("silent")
+      },
+      window = { _, tail, _ ->
+        windows += tail
+        if (!tail) stop = true
+        BeatEdge(120.0, null, null, 0.0)
+      },
+    )
+    val both = read(all)
+    assertTrue(both.head != null && both.tail != null)
+    assertTrue(windows.isEmpty())
+    assertEquals(1, decodes)
+    val outro = read(all.copy(tasks = LibrarySong.TAIL))
+    assertEquals(null, outro.loudness)
+    assertEquals(null, outro.head)
+    assertTrue(outro.tail != null)
+    assertEquals(listOf(true), windows)
+    assertEquals(FileLoudness.Outcome.Cancelled, read(all.copy(tasks = LibrarySong.EDGES)).loudness)
+    assertEquals(listOf(true, false), windows)
+    stop = false
+    assertEquals(FileLoudness.Outcome.Unreadable, read(all.copy(sizeBytes = 1)).loudness)
+    assertEquals(FileLoudness.Outcome.Unreadable, read(all.copy(path = "https://example.org")).loudness)
+    assertEquals(1, decodes)
+  }
+
+  @Test fun unplugDuringTheSecondWindowLeavesThatFileForTheNextRun() {
+    val list = LibraryToMeasure(folder.root)
+    list.replace(listOf(song(1).copy(tasks = 7), song(2).copy(tasks = 6), song(3)))
+    val reads = mutableListOf<Int>()
+    var unplug = true
+    fun run() = ChargingRun(list, { file, _ ->
+      reads += file.tasks
+      if (unplug && file.id == 2L) ChargingReading(FileLoudness.Outcome.Cancelled)
+      else if (file.tasks == 1) ChargingReading(FileLoudness.Outcome.Measured(-10.0, .9))
+      else ChargingReading(if (file.tasks == 7) FileLoudness.Outcome.Measured(-10.0, .9) else null, "first", "last")
+    }, { false }, { 0L }, 1000, enabled = LibrarySong.ALL).run()
+    assertEquals(ChargingRun.Ended.STOPPED, run().ended)
+    assertEquals("last", list.results(10).single().tail)
+    unplug = false
+    val summary = run()
+    assertEquals(listOf(7, 6, 6, 1), reads)
+    assertEquals(1, summary.edges)
+    assertEquals(1, summary.skipped)
+    assertEquals(0, summary.failed)
+    assertTrue(ChargingRun.line(summary).contains("beats: 1 measured, 1 skipped, 0 failed"))
   }
 
   @Test

@@ -23,6 +23,15 @@ object CrossfadeLink {
   val overlapMs: Long
     get() = prefs?.getLong(OVERLAP_KEY, 0L) ?: 0L
 
+  /** Null selects the original duration in seconds. */
+  val smartBeats: Int?
+    get() = if (prefs?.getBoolean("smart", true) == false) null else prefs?.getInt("beats", 0) ?: 0
+
+  fun setSmart(enabled: Boolean, beats: Int) {
+    prefs?.edit()?.putBoolean("smart", enabled)?.putInt("beats", beats.coerceIn(-3, 3))?.apply()
+    onOverlapChanged?.invoke(overlapMs)
+  }
+
   /** The service follows the overlap while it runs. */
   var onOverlapChanged: ((Long) -> Unit)? = null
 

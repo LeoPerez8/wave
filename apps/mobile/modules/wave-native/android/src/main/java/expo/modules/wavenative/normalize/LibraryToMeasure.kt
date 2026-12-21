@@ -9,22 +9,35 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.RandomAccessFile
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 /** A Library file to measure, as the Library store last saw it (JS's `SongToMeasure`). */
-data class LibrarySong(val id: Long, val path: String, val sizeBytes: Long, val modifiedAt: Long)
+data class LibrarySong(val id: Long, val path: String, val sizeBytes: Long, val modifiedAt: Long, val tasks: Int = LOUDNESS) {
+  companion object {
+    const val LOUDNESS = 1
+    const val HEAD = 2
+    const val TAIL = 4
+    const val EDGES = HEAD or TAIL
+    const val ALL = LOUDNESS or EDGES
+  }
+}
 
 /**
  * What measuring [song] gave the charging job, kept until the app takes it in (JS's
  * `LibraryMeasurement`). [seq] is its place among the results, which only grows; [loudness] (LUFS)
  * and [peak] (0–1) mean something for [Kind.MEASURED] only.
  */
-data class LibraryResult(val seq: Long, val song: LibrarySong, val kind: Kind, val loudness: Double, val peak: Double) {
+data class LibraryResult(val seq: Long, val song: LibrarySong, val kind: Kind, val loudness: Double, val peak: Double,
+  val head: String? = null, val tail: String? = null, val method: Int = BeatEdge.METHOD,
+) {
   enum class Kind {
     MEASURED,
     UNMEASURABLE,
 
     /** The file couldn't be opened: it waits for the app's next list, which still has it if it's there. */
     UNREADABLE,
+    EDGES,
   }
 }
 
@@ -42,7 +55,18 @@ class LibraryToMeasure(private val dir: File) {
   private var loaded = false
   private var songs: List<LibrarySong> = emptyList()
   private val results = ArrayList<LibraryResult>()
-  private val done = HashSet<LibrarySong>()
+  private val done = HashMap<LibrarySong, Int>()
+  private var cursor = 0
+  private var selected = 0
+
+  private fun mark(result: LibraryResult) {
+    val key = result.song.copy(tasks = 0)
+    val tasks = if (result.method == BeatEdge.METHOD) result.song.tasks else result.song.tasks and LibrarySong.LOUDNESS
+    done[key] = (done[key] ?: 0) or tasks
+  }
+
+  private fun pending(song: LibrarySong, enabled: Int): Int =
+    song.tasks and enabled and (done[song.copy(tasks = 0)] ?: 0).inv()
   private var nextSeq = 1L
 
   private val listFile get() = File(dir, LIST_FILE)
@@ -52,36 +76,60 @@ class LibraryToMeasure(private val dir: File) {
   @Synchronized
   fun replace(songs: List<LibrarySong>) {
     load()
+    cursor = 0
     this.songs = songs.toList()
     writeList()
   }
 
   /** The first file of the list without a result: the one to measure next. Null: nothing left. */
   @Synchronized
-  fun next(): LibrarySong? {
+  fun next(enabled: Int = LibrarySong.ALL): LibrarySong? {
     load()
-    return songs.firstOrNull { it !in done }
+    if (selected != enabled) {
+      cursor = 0
+      selected = enabled
+    }
+    while (cursor < songs.size) {
+      val song = songs[cursor]
+      val tasks = pending(song, enabled)
+      if (tasks != 0) return song.copy(tasks = tasks)
+      cursor++
+    }
+    return null
   }
 
   /** How many files of the list have no result. */
   @Synchronized
-  fun left(): Int {
+  fun left(enabled: Int = LibrarySong.ALL): Int {
     load()
-    return songs.count { it !in done }
+    return songs.count { pending(it, enabled) != 0 }
+  }
+
+  /** The player saved an edge after the list was handed over. Journal just the
+   * completed task, so a cold charging run skips it without rewriting the list. */
+  @Synchronized
+  fun playerKept(edge: LibrarySong) {
+    load()
+    // selectLibraryToMeasure hands files over by ascending Track id.
+    val index = songs.binarySearchBy(edge.id) { it.id }
+    if (index < 0) return
+    val song = songs[index]
+    if (edge != song.copy(tasks = edge.tasks) || pending(song, edge.tasks and LibrarySong.EDGES) == 0) return
+    record(edge, LibraryResult.Kind.EDGES, 0.0, 0.0)
   }
 
   /** Keeps what measuring [song] gave, on disk before it returns. */
   @Synchronized
-  fun record(song: LibrarySong, kind: LibraryResult.Kind, loudness: Double, peak: Double): LibraryResult {
+  fun record(song: LibrarySong, kind: LibraryResult.Kind, loudness: Double, peak: Double, head: String? = null, tail: String? = null): LibraryResult {
     load()
-    val result = LibraryResult(nextSeq++, song, kind, loudness, peak)
+    val result = LibraryResult(nextSeq++, song, kind, loudness, peak, head, tail)
     dir.mkdirs()
     FileOutputStream(resultsFile, true).use { out ->
       out.write(bytesOf(result))
       out.fd.sync()
     }
     results += result
-    done += song
+    mark(result)
     return result
   }
 
@@ -100,9 +148,14 @@ class LibraryToMeasure(private val dir: File) {
     if (taken.isEmpty()) return
     results.removeAll { it.seq <= seq }
     done.clear()
-    results.mapTo(done) { it.song }
-    val takenSongs = taken.mapTo(HashSet()) { it.song }
-    songs = songs.filter { it !in takenSongs || it in done }
+    taken.forEach(::mark)
+    songs = songs.mapNotNull { song ->
+      val tasks = pending(song, LibrarySong.ALL)
+      if (tasks == 0) null else song.copy(tasks = tasks)
+    }
+    cursor = 0
+    done.clear()
+    results.forEach(::mark)
     writeList()
     writeResults()
   }
@@ -119,10 +172,14 @@ class LibraryToMeasure(private val dir: File) {
     if (!file.isFile) return
     try {
       DataInputStream(file.inputStream().buffered()).use { input ->
-        if (input.readInt() != VERSION) return
+        val version = input.readInt()
+        if (version !in 1..VERSION) return
+        val current = version == 1 || input.readInt() == BeatEdge.METHOD
         nextSeq = maxOf(nextSeq, input.readLong())
         val count = input.readInt()
-        songs = List(count) { LibrarySong(id = input.readLong(), sizeBytes = input.readLong(), modifiedAt = input.readLong(), path = input.readUTF()) }
+        songs = List(count) { LibrarySong(id = input.readLong(), sizeBytes = input.readLong(), modifiedAt = input.readLong(),
+          path = input.readUTF(), tasks = if (version == 1) LibrarySong.LOUDNESS else input.readUnsignedByte() and
+            (if (current) LibrarySong.ALL else LibrarySong.LOUDNESS)) }
       }
     } catch (_: IOException) {
       // A list that can't be read is no list: the app hands over a new one at its next start.
@@ -142,15 +199,22 @@ class LibraryToMeasure(private val dir: File) {
     var whole = 0
     try {
       while (input.available() > 0) {
+        // Earlier app versions wrote a positive sequence and only loudness.
+        val seq = input.readLong()
+        val extended = seq < 0
         val result = LibraryResult(
-          seq = input.readLong(),
-          song = LibrarySong(id = input.readLong(), sizeBytes = input.readLong(), modifiedAt = input.readLong(), path = input.readUTF()),
+          seq = if (extended) -seq else seq,
+          song = LibrarySong(id = input.readLong(), sizeBytes = input.readLong(), modifiedAt = input.readLong(), path = input.readUTF(),
+            tasks = if (extended) input.readUnsignedByte() else LibrarySong.LOUDNESS),
           kind = LibraryResult.Kind.entries.getOrNull(input.readByte().toInt()) ?: throw EOFException(),
           loudness = input.readDouble(),
           peak = input.readDouble(),
+          head = if (extended) input.readUTF().ifEmpty { null } else null,
+          tail = if (extended) input.readUTF().ifEmpty { null } else null,
+          method = if (extended) input.readInt() else 0,
         )
         results += result
-        done += result.song
+        mark(result)
         nextSeq = maxOf(nextSeq, result.seq + 1)
         whole = bytes.size - input.available()
       }
@@ -163,6 +227,7 @@ class LibraryToMeasure(private val dir: File) {
   private fun writeList() {
     replaceFile(listFile) { out ->
       out.writeInt(VERSION)
+      out.writeInt(BeatEdge.METHOD)
       out.writeLong(nextSeq)
       out.writeInt(songs.size)
       for (song in songs) {
@@ -170,6 +235,7 @@ class LibraryToMeasure(private val dir: File) {
         out.writeLong(song.sizeBytes)
         out.writeLong(song.modifiedAt)
         out.writeUTF(song.path)
+        out.writeByte(song.tasks)
       }
     }
   }
@@ -188,27 +254,31 @@ class LibraryToMeasure(private val dir: File) {
       out.flush()
       stream.fd.sync()
     }
-    if (!next.renameTo(file)) throw IOException("Couldn't replace ${file.name}")
+    Files.move(next.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
   }
 
   private fun bytesOf(result: LibraryResult): ByteArray {
     val bytes = ByteArrayOutputStream()
     DataOutputStream(bytes).apply {
-      writeLong(result.seq)
+      writeLong(-result.seq)
       writeLong(result.song.id)
       writeLong(result.song.sizeBytes)
       writeLong(result.song.modifiedAt)
       writeUTF(result.song.path)
+      writeByte(result.song.tasks)
       writeByte(result.kind.ordinal)
       writeDouble(result.loudness)
       writeDouble(result.peak)
+      writeUTF(result.head.orEmpty())
+      writeUTF(result.tail.orEmpty())
+      writeInt(result.method)
       flush()
     }
     return bytes.toByteArray()
   }
 
   companion object {
-    private const val VERSION = 1
+    private const val VERSION = 2
     const val LIST_FILE = "to-measure"
     const val RESULTS_FILE = "measured"
   }

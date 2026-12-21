@@ -1539,3 +1539,19 @@ export const genreCopies = sqliteTable(
   },
   (t) => [index("genre_copies_recording_idx").on(t.recording)],
 );
+
+/** One head and one tail per Library file. Smart Crossfade never syncs these. */
+export const beatEdges = sqliteTable(
+  "beat_edges",
+  {
+    trackId: integer("track_id")
+      .notNull()
+      .references(() => tracks.id, { onDelete: "cascade" }),
+    tail: integer("tail", { mode: "boolean" }).notNull(),
+    sizeBytes: integer("size_bytes").notNull(),
+    modifiedAt: integer("modified_at").notNull(),
+    method: integer("method").notNull(),
+    result: text("result").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.trackId, t.tail] })],
+);

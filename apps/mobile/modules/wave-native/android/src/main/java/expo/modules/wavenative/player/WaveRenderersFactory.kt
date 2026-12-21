@@ -15,6 +15,8 @@ import androidx.media3.exoplayer.audio.DefaultAudioSink
 @UnstableApi
 class WaveRenderersFactory(
   context: Context,
+  private val onOutput: (android.media.AudioTrack) -> Unit,
+  private val timed: Boolean,
   private val audioProcessors: List<AudioProcessor> = emptyList(),
 ) : DefaultRenderersFactory(context) {
   override fun buildAudioSink(
@@ -24,7 +26,10 @@ class WaveRenderersFactory(
   ): AudioSink =
     DefaultAudioSink.Builder(context)
       .setEnableFloatOutput(enableFloatOutput)
-      .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+      .setEnableAudioOutputPlaybackParameters(timed || enableAudioTrackPlaybackParams)
+      .setAudioTrackProvider { config, attributes, session, ctx ->
+        DefaultAudioSink.AudioTrackProvider.DEFAULT.getAudioTrack(config, attributes, session, ctx).also(onOutput)
+      }
       .setAudioProcessors(audioProcessors.toTypedArray())
       .build()
 }
