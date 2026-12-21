@@ -66,7 +66,6 @@ export const decideRequest = (id: string, approve: boolean): void => {
 
 type Offered = PartyCatalogueSong & { trackId: string; artwork: string | null };
 type PublicStatus = {
-  token?: string;
   status: "waiting" | "queued" | "playing" | "played" | "missed";
   position?: number;
 };
@@ -76,6 +75,7 @@ export function listenForRequests(songs: readonly Offered[]) {
   const catalogue = new Map(songs.map((song) => [song.id, song]));
   const numbers = new Map<string, number>();
   const receipts = new Map<string, PublicStatus>();
+  const participants = new Map<string, readonly string[]>();
   const heard = new Set<string>();
   let previous = new Set<string>();
   let last = "";
@@ -92,8 +92,10 @@ export function listenForRequests(songs: readonly Offered[]) {
       receipts.set(id, { status: "missed" });
     }
     previous = waiting;
-    for (const request of party.waiting)
-      receipts.set(request.id, { token: request.token, status: "waiting" });
+    for (const request of party.waiting) {
+      receipts.set(request.id, { status: "waiting" });
+      participants.set(request.id, [request.guestId, ...request.plusOnes]);
+    }
     const queue = queueState.get();
     const playback = playbackState.get();
     const current = playback.item?.id;
@@ -108,19 +110,28 @@ export function listenForRequests(songs: readonly Offered[]) {
       const id = source.requestId;
       if (!id) continue;
       const at = positions.get(key);
-      if (current === key && playback.isPlaying) heard.add(id);
-      // Only waiting songs need a public token (+1). A finished receipt reveals no song.
-      if (at === undefined || at < queue.index)
+      const failed = current === key && playback.error != null;
+      if (current === key && playback.isPlaying && !failed) heard.add(id);
+      if (
+        at === undefined ||
+        at < queue.index ||
+        failed ||
+        (current === key && playback.status === "ended")
+      )
         receipts.set(id, { status: heard.has(id) ? "played" : "missed" });
-      else
-        receipts.set(
-          id,
-          at === queue.index
-            ? { status: "playing" }
-            : { status: "queued", position: at - queue.index },
-        );
+      else if (current === key && heard.has(id)) receipts.set(id, { status: "playing" });
+      else receipts.set(id, { status: "queued", position: Math.max(1, at - queue.index) });
     }
-    const json = JSON.stringify(Object.fromEntries(receipts));
+    const byGuest: Record<string, Record<string, PublicStatus>> = Object.create(null);
+    for (const [id, receipt] of receipts) {
+      for (const guest of participants.get(id) ?? []) {
+        (byGuest[guest] ??= Object.create(null))[id] = receipt;
+      }
+    }
+    const json = JSON.stringify({
+      waiting: party.waiting.map((request) => request.token),
+      byGuest,
+    });
     if (json !== last) {
       last = json;
       void WaveNative.partyPublish(json).catch(() => {});

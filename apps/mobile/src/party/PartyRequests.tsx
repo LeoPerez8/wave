@@ -6,7 +6,7 @@ import { Pressable, View } from "react-native";
 
 import { Artwork } from "@/catalog/Artwork";
 import { SectionHead } from "@/catalog/CatalogLine";
-import { CELL, grid } from "@/catalog/grid";
+import { CELL } from "@/catalog/grid";
 import { IconButton } from "@/components/IconButton";
 import { Text } from "@/components/Text";
 import { useLocalisation } from "@/localisation/localisation";
@@ -17,7 +17,7 @@ import { useThemeColor } from "@/theme/useThemeColor";
 import { type PartyRequestShown } from "./party";
 import { decideRequest } from "./partySession";
 
-function RequestRow({ request }: { request: PartyRequestShown }) {
+function RequestRow({ request, height }: { request: PartyRequestShown; height: number }) {
   const { strings } = useLocalisation();
   const text = strings.party;
   const [secondary] = useThemeColor(["secondary"]);
@@ -43,11 +43,11 @@ function RequestRow({ request }: { request: PartyRequestShown }) {
   };
   return (
     <SwipeableRow swipe={swipe}>
-      <View className="flex-row items-center" style={{ height: grid.row, gap: CELL * 1.5 }}>
+      <View className="flex-row items-center" style={{ height, gap: CELL * 1.5 }}>
         <Pressable
           accessible
           className="flex-1 flex-row items-center"
-          style={{ gap: CELL * 1.5, height: grid.row }}
+          style={{ gap: CELL * 1.5, height }}
           {...swipeAccessibility(swipe, undefined, undefined)}
           onLongPress={() =>
             void confirmAction({
@@ -94,14 +94,20 @@ function RequestRow({ request }: { request: PartyRequestShown }) {
 }
 
 /** Guests' waiting requests, between History and Up Next. */
-export function PartyRequestsSection({ waiting }: { waiting: readonly PartyRequestShown[] }) {
+export function PartyRequestsSection({
+  waiting,
+  height,
+}: {
+  waiting: readonly PartyRequestShown[];
+  height: number;
+}) {
   const { strings } = useLocalisation();
   if (waiting.length === 0) return null;
   return (
     <View>
       <SectionHead label={strings.party.waitingHead(waiting.length)} />
       {waiting.map((request) => (
-        <RequestRow key={request.id} request={request} />
+        <RequestRow height={height} key={request.id} request={request} />
       ))}
     </View>
   );

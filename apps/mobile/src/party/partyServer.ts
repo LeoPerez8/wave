@@ -6,6 +6,8 @@ import { Platform } from "react-native";
 
 import { LibraryStore } from "@/library/LibraryStore";
 import { appRuntime } from "@/library/runtime";
+import { currentLocalisation } from "@/localisation/localisation";
+import { showToast } from "@/overlay/toast";
 import { WaveNative } from "@/native/waveNative";
 import { dontPlayExplicit } from "@/settings/dontPlayExplicit";
 
@@ -85,12 +87,18 @@ export const openPartyServer = async (address: string): Promise<{ code: string; 
       .then((active) => {
         if (!active && session === partyState.get()) {
           stopChecking();
-          endParty();
+          finishParty();
         }
       })
       .catch(() => {});
   }, 5000);
   return started;
+};
+
+export const finishParty = (): void => {
+  const summary = endParty();
+  if (summary)
+    void showToast(currentLocalisation().strings.party.ended(summary.requested, summary.played));
 };
 
 export const closePartyServer = async (): Promise<void> => {

@@ -1,3 +1,4 @@
+import { partyRowHeight } from "./grid.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -27,4 +28,10 @@ test("a lyric result row grows with its title and two footnote lines at larger t
   assert.equal(lyricRowHeight(1.3), 90);
   assert.equal(lyricRowHeight(2), 130);
   for (const scale of [1.3, 2]) assert.ok(lyricRowHeight(scale) - (22 + 18 * 2) * scale >= 14);
+});
+
+test("request rows fit two scaled lines and keep their spacing at 1.3 and above", () => {
+  assert.equal(partyRowHeight(1), 56);
+  assert.ok(partyRowHeight(1.3) >= Math.ceil(22 * 2 * 1.3) + 12);
+  assert.equal(partyRowHeight(2), 100);
 });

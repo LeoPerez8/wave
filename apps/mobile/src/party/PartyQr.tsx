@@ -10,10 +10,9 @@ import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import { confirmAction } from "@/overlay/alert";
-import { showToast } from "@/overlay/toast";
 
-import { endParty, partyState, showPartyQr, type PartyOn } from "./party";
-import { closePartyServer } from "./partyServer";
+import { partyState, showPartyQr, type PartyOn } from "./party";
+import { closePartyServer, finishParty } from "./partyServer";
 
 /** A QR code's quiet zone, in modules, as the standard asks. */
 const QUIET = 4;
@@ -59,9 +58,8 @@ export const confirmEndParty = async (): Promise<void> => {
     action: { label: text.end, destructive: true },
   });
   if (!ok) return;
-  const summary = endParty();
+  finishParty();
   void closePartyServer();
-  if (summary !== null) void showToast(text.ended(summary.requested, summary.played));
 };
 
 /**

@@ -45,6 +45,7 @@ const mine = node("section");
 const feedback = node("p");
 feedback.setAttribute("role", "status");
 let requests = {};
+let waiting = new Set();
 let sending = false;
 let lastRequest = -Infinity;
 function save() {
@@ -228,11 +229,6 @@ function render() {
   results.replaceChildren(node("h2", text.library));
   playing.append(feedback);
   if (!matches.length) results.append(node("p", text.empty));
-  const waiting = new Set(
-    Object.values(requests)
-      .filter((receipt) => receipt.status === "waiting")
-      .map((receipt) => receipt.token),
-  );
   for (const song of matches) {
     const row = node("div", "", "row");
     const art = cover(song.id);
@@ -244,16 +240,17 @@ function render() {
     const own = guest.history?.find(
       (item) => item.token === song.id && ["waiting", "queued", "playing"].includes(item.status),
     );
-    const status =
-      song.id === state.playing?.id
+    // Playback may still be buffering at the native queue cursor. The owner's receipt
+    // is authoritative for this guest's own request.
+    const status = own
+      ? own.status === "queued"
+        ? text.queuedAt(own.position)
+        : text[own.status]
+      : song.id === state.playing?.id
         ? text.playing
         : position >= 0
           ? text.queuedAt(position + 1)
-          : own
-            ? own.status === "queued"
-              ? text.queuedAt(own.position)
-              : text[own.status]
-            : "";
+          : "";
     const label = node("small", status, "status");
     row.append(art, details);
     if (status) row.append(label);
@@ -272,7 +269,10 @@ function render() {
   refreshMinutes();
 }
 const read = async (route) => {
-  const response = await fetch(root + route, { signal: AbortSignal.timeout(35000) });
+  const response = await fetch(root + route, {
+    signal: AbortSignal.timeout(35000),
+    headers: guest ? { "X-Wave-Guest": guest.id } : {},
+  });
   if (response.status === 404) return null;
   if (!response.ok) throw new Error();
   return response.json();
@@ -284,6 +284,7 @@ async function poll() {
       main.replaceChildren(node("h1", update ? text.closed : text.invalid));
       if (!update) main.append(node("p", text.scan));
       else {
+        requests = update.requests ?? {};
         history(true);
         main.append(mine);
       }
@@ -303,6 +304,7 @@ async function poll() {
     state = update.state;
     if (revision !== update.revision) {
       requests = update.requests ?? {};
+      waiting = new Set(update.waiting ?? []);
       history();
       render();
     } else refreshMinutes();

@@ -12,7 +12,11 @@ test("the owner's queue and notification share one fair writer, and guests see o
       context: { kind: "songs", id: null },
     }).state,
   );
-  const player = makeExternalStore({ isPlaying: true, item: { id: "1" } });
+  const player = makeExternalStore({
+    isPlaying: true,
+    item: { id: "1" },
+    error: null as string | null,
+  });
   const notices: string[] = [];
   const cancelled: string[] = [];
   let status = "";
@@ -87,12 +91,19 @@ test("the owner's queue and notification share one fair writer, and guests see o
     ["private-a", "private-c", "private-b", "owner"],
   );
   assert.deepEqual(cancelled, ["a", "b", "c"]);
-  assert.equal(JSON.parse(status).c.position, 2);
-  assert.doesNotMatch(status, /private|uno|Guest/);
+  assert.equal(JSON.parse(status).byGuest.dos.c.position, 2);
+  assert.equal(JSON.parse(status).byGuest.dos.a.position, 1);
+  assert.equal(JSON.parse(status).byGuest.dos.b, undefined);
+  assert.equal(JSON.parse(status).byGuest.uno.c, undefined);
+  assert.doesNotMatch(status, /private|Guest [0-9]/);
   const key = upNext(queue.get())[0]!.key;
   queue.set(reduceQueue(queue.get(), { type: "playerMoved", key }).state);
-  player.set({ isPlaying: true, item: { id: key } });
-  assert.equal(JSON.parse(status).a.status, "playing");
+  assert.equal(JSON.parse(status).byGuest.uno.a.status, "queued");
+  player.set({ isPlaying: false, item: { id: key }, error: "unavailable" });
+  assert.equal(JSON.parse(status).byGuest.uno.a.status, "missed");
+  assert.equal(store.partyState.get()?.played, 0);
+  player.set({ isPlaying: true, item: { id: key }, error: null });
+  assert.equal(JSON.parse(status).byGuest.uno.a.status, "playing");
   ask("d", "dos");
   assert.deepEqual(store.endParty(), { requested: 4, played: 1 });
   assert.equal(upNext(queue.get()).length, 3);

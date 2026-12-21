@@ -1,5 +1,7 @@
 package expo.modules.wavenative.party
 
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.net.Inet4Address
@@ -71,12 +73,21 @@ internal class PartyServer(
   private val workers = Executors.newFixedThreadPool(20)
   private val monitor = Object()
   private var state = "{}"
-  private var requests = "{}"
-  fun publish(json: String) = synchronized(monitor) {
-    if (!ended && requests != json) {
-      requests = json
-      revision++
-      monitor.notifyAll()
+  private var waiting = "[]"
+  private var byGuest: Map<String, String> = emptyMap()
+
+  /** Partition before replying. No other guest's receipts or browser ids go onto the wire. */
+  fun publish(json: String) {
+    val snapshot = Json.parseToJsonElement(json).jsonObject
+    val open = snapshot.getValue("waiting").toString()
+    val personal = snapshot.getValue("byGuest").jsonObject.mapValues { it.value.toString() }
+    synchronized(monitor) {
+      if (!ended && (waiting != open || byGuest != personal)) {
+        waiting = open
+        byGuest = personal
+        revision++
+        monitor.notifyAll()
+      }
     }
   }
 
@@ -134,12 +145,14 @@ internal class PartyServer(
     workers.shutdownNow()
   }
 
-  private fun poll(since: Long?): String = synchronized(monitor) {
+  private fun poll(guest: String?, since: Long?): String = synchronized(monitor) {
     if (!ended && revision == since) monitor.wait(25_000L)
-    if (ended) """{"ended":true}""" else """{"revision":$revision,"state":$state,"requests":$requests}"""
+    val receipts = byGuest[guest] ?: "{}"
+    if (ended) """{"ended":true,"requests":$receipts}"""
+    else """{"revision":$revision,"state":$state,"waiting":$waiting,"requests":$receipts}"""
   }
 
-  private data class Route(val target: String, val post: PartyReply? = null)
+  private data class Route(val target: String, val post: PartyReply? = null, val guest: String? = null)
   private fun route(socket: Socket): Route? {
     val input = socket.getInputStream().buffered()
     val request = StringBuilder()
@@ -153,6 +166,7 @@ internal class PartyServer(
     val lines = request.toString().dropLast(4).split("\r\n")
     val parts = lines.first().split(' ')
     if (parts.size != 3 || parts.first() !in listOf("GET", "POST") || parts.last() != "HTTP/1.1") return null
+    var guest: String? = null
     var matched = false
     var length: Int? = null
     for (header in lines.drop(1)) {
@@ -161,6 +175,7 @@ internal class PartyServer(
       val value = header.substringAfter(':').trim()
       when (name.lowercase()) {
         "host" -> if (matched || value != host) return null else matched = true
+        "x-wave-guest" -> if (guest != null) return null else guest = value
         "transfer-encoding" -> return null
         "content-length" -> {
           if (length != null) return null
@@ -170,7 +185,7 @@ internal class PartyServer(
     }
     if (!matched) return null
     val target = parts[1]
-    if (parts.first() == "GET") return Route(target).takeIf { (length ?: 0) == 0 }
+    if (parts.first() == "GET") return Route(target, guest = guest).takeIf { (length ?: 0) == 0 }
     if (ended || target != "$root/request" || inbox == null) return null
     val size = length ?: 0
     if (size !in 1..1024) return Route(target, PartyReply("400 Bad Request"))
@@ -199,7 +214,7 @@ internal class PartyServer(
     val path = target.substringBefore('?')
     when {
       path == root -> reply("text/html; charset=utf-8", html, true)
-      path == "$root/state" -> reply("application/json", poll(target.substringAfter("?since=", "").toLongOrNull()).toByteArray())
+      path == "$root/state" -> reply("application/json", poll(route.guest, target.substringAfter("?since=", "").toLongOrNull()).toByteArray())
       path == "$root/catalogue" -> if (ended) reply("application/json", "[]".toByteArray())
         else reply("application/json", songs, true)
       !ended && path.startsWith("$root/cover/") -> {

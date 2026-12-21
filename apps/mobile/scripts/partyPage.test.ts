@@ -61,11 +61,12 @@ test("the bundled guest page searches locally and keeps the query through connec
       next = fn;
       delay = ms;
     },
-    fetch: async (path: string, options: { body?: string }) => {
+    fetch: async (path: string, options: { body?: string; headers?: Record<string, string> }) => {
       if (path.endsWith("/request")) {
         assert.deepEqual(JSON.parse(options.body!), { id: "b", guest: "guest" });
         return { ok: true, json: () => answerPost };
       }
+      if (path.includes("/state?")) assert.equal(options.headers?.["X-Wave-Guest"], "guest");
       calls.push(path);
       if (status === "offline") throw new Error();
       const answer = path.endsWith("/catalogue")
@@ -80,16 +81,21 @@ test("the bundled guest page searches locally and keeps the query through connec
             })),
           ]
         : status === "ended"
-          ? { ended: true }
+          ? { ended: true, requests: { r1: { status: "queued", position: 1 } } }
           : {
               revision: status === "approved" ? 2 : 1,
+              waiting: ["b"],
               requests: {
                 r1:
                   status === "approved"
                     ? { status: "queued", position: 3, token: "b" }
                     : { status: "waiting", token: "b" },
               },
-              state: { played: { b: 60000 }, upNext: [{ id: "a", title: "<song>" }] },
+              state: {
+                playing: status === "approved" ? { id: "b", title: "Other" } : null,
+                played: { b: 60000 },
+                upNext: [{ id: "a", title: "<song>" }],
+              },
             };
       return { ok: true, json: () => answer };
     },
@@ -122,6 +128,9 @@ test("the bundled guest page searches locally and keeps the query through connec
   status = "approved";
   await next();
   assert.ok(main.words().some((word) => word.startsWith("Na fila") && word.includes("3")));
+  assert.ok(
+    main.children[3]!.words().some((word) => word.startsWith("Na fila") && word.includes("3")),
+  );
   status = "offline";
   await next();
   assert.equal(delay, 10000);
@@ -130,4 +139,5 @@ test("the bundled guest page searches locally and keeps the query through connec
   await next();
   assert.ok(main.words().includes("A festa acabou"));
   assert.ok(main.words().includes("Other"));
+  assert.ok(main.words().some((word) => word.startsWith("Na fila") && word.includes("1")));
 });
