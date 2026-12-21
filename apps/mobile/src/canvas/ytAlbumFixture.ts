@@ -29,7 +29,7 @@ export const ytAlbumFixture = async (album: AlbumRow): Promise<YtListHead> => {
     artworkUrl,
     explicit: false,
   }));
-  // Another release of it: the Library's own title would open the Library's page instead.
+  // not UI text: a fixture album's title, live because the Library's own would open its page instead
   const head = { title: `${album.title} (Live)`, line: album.albumArtist, artworkUrl };
   keepYtList("yt-album", CANVAS_YT_ALBUM, {
     status: "loaded",
