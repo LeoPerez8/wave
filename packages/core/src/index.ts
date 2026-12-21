@@ -2975,6 +2975,7 @@ export {
   appleStrictGenreNames,
   healthAppleGenre,
   healthAppleGenreDecision,
+  retryHealthAppleSearch,
 } from "./appleGenreSearch.ts";
 export type { AppleGenreFinding, AppleSearchQuery, AppleSearchTrack } from "./appleGenreSearch.ts";
 export {

@@ -1,6 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { preferredHealthGenre } from "./genreClassifier.ts";
+test("Library Health uses the recording year for snapshot eligibility", async () => {
+  const song = { title: "Freak On a Leash", artist: "Korn", album: null, durationMs: 0 };
+  assert.equal(await preferredHealthGenre({ ...song, year: 2020 }, () => false), "Nu Metal");
+  assert.equal(await preferredHealthGenre({ ...song, year: 2021 }, () => false), null);
+  assert.equal(await preferredHealthGenre(song, () => false), null);
+});
 test("Library Health retries a discovery miss but stops after an answer, conflict, cancellation or refusal", async (t) => {
   const song = {
     title: "Drive (Official Video)",
@@ -25,7 +31,7 @@ test("Library Health retries a discovery miss but stops after an answer, conflic
     calls.push(new URL(input).searchParams.get("term")!);
     return reply();
   });
-  const ask = () => preferredHealthGenre(song, 2022, () => enabled);
+  const ask = () => preferredHealthGenre({ ...song, year: 2022 }, () => enabled);
   assert.equal(await ask(), "Rock");
   assert.deepEqual(calls, ["Drive Band", "Drive (Official Video) Band"]);
   reply = () => Response.json({ results: [hit, { ...hit, trackId: 2, primaryGenreName: "Pop" }] });

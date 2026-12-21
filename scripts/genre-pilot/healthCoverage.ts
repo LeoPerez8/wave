@@ -5,6 +5,7 @@ import { join } from "node:path";
 import {
   appleSearchTracks,
   healthAppleGenreDecision,
+  retryHealthAppleSearch,
   healthAppleSearchQueries,
   healthAppleRecording,
   songLookup,
@@ -175,7 +176,7 @@ export function replayHealthGenres(input: ReplayInput) {
       const result = healthAppleGenreDecision(song, tracks, healthAppleRecording);
       row.revisedApple = result.genre;
       if (n > 0 && result.genre) extraFills++;
-      if (result.reason !== "identity" && result.reason !== "noResult") break;
+      if (!retryHealthAppleSearch(result)) break;
     }
     return row;
   });

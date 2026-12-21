@@ -214,7 +214,6 @@ export const lookUpLyricsAndGenre = (
           trackNumber: has.trackNumber,
           discNumber: has.discNumber ?? null,
         },
-        has.year,
         () => !signal.aborted && lyricsAndGenreLookupsEnabled(),
       ),
     ).pipe(

@@ -120,6 +120,10 @@ type HealthAppleGenreDecision =
       readonly genre: null;
     };
 
+/** Retry only when the store has not yet identified this recording. */
+export const retryHealthAppleSearch = (decision: HealthAppleGenreDecision): boolean =>
+  decision.reason === "identity" || decision.reason === "noResult";
+
 const albumKey = (name: string) => name.normalize("NFC").trim().replace(/\s+/gu, " ").toLowerCase();
 
 /** Exactly matching the album alone cannot distinguish editions or other tracks on a compilation. */

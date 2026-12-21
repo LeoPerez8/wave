@@ -21,55 +21,75 @@ test("Health starts with the short query then tries distinct whole and bilingual
 test("Bilingual matches need the same release, a verified artist and an especially close duration", () => {
   const original = {
     ...song,
-    artist: "BTS (\ubc29\ud0c4\uc18c\ub144\ub2e8)",
-    title: "Move (\uc774\ub3d9)",
+    artist: "Wanna One (\uc6cc\ub108\uc6d0)",
+    title: "Light (\ucf1c\uc918)",
   };
-  const hit = { ...song, title: "Move", artist: "BTS", album: "Motion - EP", durationMs: 201250 };
-  assert.equal(healthAppleRecording(original, hit), true);
-  assert.equal(healthAppleRecording({ ...original, title: "\uc774\ub3d9 Move" }, hit), true);
+  const hit = {
+    ...song,
+    title: "Light",
+    artist: "Wanna One",
+    album: "Motion - EP",
+    durationMs: 201250,
+  };
+  for (const annotation of ["\ub3c5\uc8fc", "\ud569\uc8fc", "\uc9c0\ubbfc", "\ud65c\ud65c"]) {
+    assert.equal(
+      healthAppleRecording({ ...original, title: "Light (" + annotation + ")" }, hit),
+      false,
+    );
+    assert.equal(healthAppleRecording({ ...original, title: annotation + " Light" }, hit), false);
+  }
   assert.equal(
-    healthAppleRecording({ ...original, title: "\uc774\ub3d9 Move (feat. Voice)" }, hit),
+    healthAppleRecording(
+      { ...original, artist: "BTS (\ubc29\ud0c4\uc18c\ub144\ub2e8)" },
+      { ...hit, artist: "BTS" },
+    ),
+    false,
+  );
+  assert.equal(healthAppleRecording(original, hit), true);
+  assert.equal(healthAppleRecording({ ...original, title: "\ucf1c\uc918 Light" }, hit), true);
+  assert.equal(
+    healthAppleRecording({ ...original, title: "\ucf1c\uc918 Light (feat. Voice)" }, hit),
     false,
   );
   assert.equal(
     healthAppleRecording(
-      { ...original, title: "\uc774\ub3d9 Move (feat. Voice)" },
-      { ...hit, title: "Move (feat. Voice)" },
+      { ...original, title: "\ucf1c\uc918 Light (feat. Voice)" },
+      { ...hit, title: "Light (feat. Voice)" },
     ),
     true,
   );
-  assert.equal(healthAppleRecording({ ...original, title: "Move (\uc5f0\uc8fc)" }, hit), false);
+  assert.equal(healthAppleRecording({ ...original, title: "Light (\uc5f0\uc8fc)" }, hit), false);
   assert.equal(
     healthAppleRecording(
-      { ...original, artist: "NCT", title: "Move" },
+      { ...original, artist: "NCT", title: "Light" },
       { ...hit, artist: "NCT U", album: "Motion" },
     ),
     true,
   );
   assert.equal(
     healthAppleRecording(
-      { ...original, artist: "NCT", title: "Move" },
+      { ...original, artist: "NCT", title: "Light" },
       { ...hit, artist: "NCT U", album: "Other" },
     ),
     false,
   );
   for (const change of [
-    { artist: "BTS & Voice" },
+    { artist: "Wanna One & Voice" },
     { artist: "Another" },
     { album: "Motion Live" },
     { album: null },
     { durationMs: 201251 },
-    { title: "Move (Live)" },
-    { title: "Move (Remix)" },
-    { title: "Move (feat. Voice)" },
+    { title: "Light (Live)" },
+    { title: "Light (Remix)" },
+    { title: "Light (feat. Voice)" },
   ])
     assert.equal(healthAppleRecording(original, { ...hit, ...change }), false);
   for (const title of [
-    "Move (Live)",
-    "Move (\ub77c\uc774\ube0c)",
-    "Move (Remix)",
-    "Move (feat. Voice)",
-    "Move (\uc774\ub3d9) (Live)",
+    "Light (Live)",
+    "Light (\ub77c\uc774\ube0c)",
+    "Light (Remix)",
+    "Light (feat. Voice)",
+    "Light (\ucf1c\uc918) (Live)",
   ])
     assert.equal(healthAppleRecording({ ...original, title }, hit), false);
   assert.equal(healthAppleRecording({ ...original, artist: "BTS (\uac00\ub098)" }, hit), false);
@@ -77,7 +97,7 @@ test("Bilingual matches need the same release, a verified artist and an especial
     healthAppleRecording({ ...original, artist: "Other" }, { ...hit, artist: "Other" }),
     false,
   );
-  assert.equal(healthAppleRecording(original, { ...hit, title: "Move (\uac00\ub098)" }), false);
+  assert.equal(healthAppleRecording(original, { ...hit, title: "Light (\uac00\ub098)" }), false);
   assert.equal(
     healthAppleRecording({ ...original, artist: "NCT" }, { ...hit, artist: "NCT U" }),
     false,
