@@ -46,6 +46,18 @@ import {
   type Wakeups,
 } from "./metrics.ts";
 import {
+  catalogueIds,
+  lanOnlyCommand,
+  PARTY_TARGETS,
+  parsePartyAddress,
+  parseWifiNetwork,
+  partyFetchCommand,
+  partyRequest,
+  pillLabel,
+  requestBody,
+  type PartyAddress,
+} from "./party.ts";
+import {
   findScenario,
   localTarget,
   type Locale,
@@ -472,12 +484,87 @@ export const runPerf = async (
       case "resume":
       case "idle":
       case "screenOff":
+      case "party":
         return null;
     }
   };
 
+  /** One UI dump: the screen's accessibility tree. */
+  const dump = (): Promise<string> =>
+    shell(
+      `rm -f ${UI_DUMP}; uiautomator dump ${UI_DUMP} >/dev/null 2>&1; cat ${UI_DUMP} 2>/dev/null || true`,
+    );
+
+  /** [target] tapped where it is now, or false when [attempts] dumps a second apart didn't find it. */
+  const tapIfShown = async (target: Target, attempts: number): Promise<boolean> => {
+    for (let attempt = 0; attempt < attempts; attempt++) {
+      const found = findNode(await dump(), localTarget(target, options.locale ?? "en"));
+      if (found !== null) {
+        await shell(tapCommand(found));
+        await device.sleep(options.settleMs);
+        return true;
+      }
+      await device.sleep(1_000);
+    }
+    return false;
+  };
+
+  /**
+   * The `party` setup action (#2447): Wi-Fi on for the local network only, then a party with
+   * [requests] guests' requests waiting where the build has Party Requests (`party.ts`).
+   */
+  const startParty = async (requests: number): Promise<void> => {
+    await shell("svc wifi enable");
+    let network: string | null = null;
+    for (let waited = 0; network === null && waited < 30; waited++) {
+      network = parseWifiNetwork(await shell("ip -4 -o addr show wlan0"));
+      if (network === null) await device.sleep(1_000);
+    }
+    if (network === null) throw new ScenarioError("Wi-Fi didn't come up (ip addr show wlan0).");
+    await shell(lanOnlyCommand(network));
+    const need = async (target: Target): Promise<void> => {
+      if (!(await tapIfShown(target, FIND_ATTEMPTS)))
+        throw new ScenarioError(`Couldn't find ${JSON.stringify(target)} on screen.`);
+    };
+    await need(PARTY_TARGETS.open);
+    await need(PARTY_TARGETS.menu);
+    if (!(await tapIfShown(PARTY_TARGETS.entry, FIND_ATTEMPTS))) {
+      // A build from before Party Requests: its menu has no entry. Leave it as it was.
+      await shell("input keyevent 4");
+      await device.sleep(options.settleMs);
+      await need(PARTY_TARGETS.close);
+      return;
+    }
+    // The start card reads the network every 3 s; Start does nothing until it has.
+    let address: PartyAddress | null = null;
+    for (let attempt = 0; address === null && attempt < 5; attempt++) {
+      await device.sleep(3_000);
+      await tapIfShown(PARTY_TARGETS.start, 1);
+      address = parsePartyAddress(await dump());
+    }
+    if (address === null) throw new ScenarioError("The party didn't start (no address on screen).");
+    const ids = catalogueIds(
+      await shell(partyFetchCommand(address, true), partyRequest(address, "GET", "/catalogue")),
+      requests,
+    );
+    for (const [index, id] of ids.entries())
+      await shell(
+        partyFetchCommand(address, false),
+        partyRequest(address, "POST", "/request", requestBody(id, index)),
+      );
+    const pill = pillLabel(requests);
+    let shown = false;
+    for (let attempt = 0; !shown && attempt < 10; attempt++) {
+      shown = (await dump()).includes(pill);
+      if (!shown) await device.sleep(1_000);
+    }
+    if (!shown) throw new ScenarioError(`The party's pill never said "${pill}".`);
+    await need(PARTY_TARGETS.close);
+  };
+
   /** An action outside any window; waits until the app has flushed what it marked. */
   const unmeasured = async (action: Action): Promise<void> => {
+    if (action.kind === "party") return startParty(action.requests);
     const command = await prepare(action);
     await clearLog();
     if (command !== null) await shell(command);

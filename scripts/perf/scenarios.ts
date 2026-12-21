@@ -66,7 +66,14 @@ export type Action =
       readonly target: Target;
       readonly edgeDp: number;
       readonly holdMs: number;
-    };
+    }
+  /**
+   * Setup only (#2447): Wi-Fi on for the local network only, then, on a build with Party
+   * Requests, a party started from Now Playing's menu with [requests] guests' requests waiting
+   * (`party.ts`), and Now Playing closed again. A build without it gets only the Wi-Fi, so both
+   * arms of an A/B run on the same network.
+   */
+  | { readonly kind: "party"; readonly requests: number };
 
 /** A position in dp; x grows right, y down. */
 export interface Point {
@@ -340,6 +347,20 @@ function named(place: string, step: Step | readonly Step[]): Step | Step[] {
   if ("measure" in step) return { ...step, measure: `${place}-${step.measure}` };
   return step.map((one) => named(place, one));
 }
+
+/** Now Playing › Queue, then back to the player. */
+const QUEUE_OPEN_CLOSE: readonly Step[] = [
+  {
+    measure: "open",
+    action: { kind: "tap", target: { desc: "Queue" } },
+    expect: { mark: "visible", detail: "queue" },
+  },
+  // The Queue has no Queue button of its own: its header's Show player goes back (#2246).
+  { measure: "close", action: { kind: "tap", target: { desc: "Show player" } } },
+];
+
+/** A party with 10 guests' requests waiting, where the build has Party Requests (#2447). */
+const PARTY: Action = { kind: "party", requests: 10 };
 
 const QUEUE_VISIBLE: Expect = { mark: "visible", detail: "queue" };
 
@@ -961,15 +982,27 @@ export const SCENARIOS: readonly Scenario[] = [
     name: "queue",
     summary: "Now Playing › Queue and back to the player (switching once the Queue is warm).",
     setup: [{ kind: "tap", target: { descPrefix: "Now playing:" } }],
-    steps: () => [
-      {
-        measure: "open",
-        action: { kind: "tap", target: { desc: "Queue" } },
-        expect: { mark: "visible", detail: "queue" },
-      },
-      // The Queue has no Queue button of its own: its header's Show player goes back (#2246).
-      { measure: "close", action: { kind: "tap", target: { desc: "Show player" } } },
-    ],
+    steps: () => QUEUE_OPEN_CLOSE,
+    iterations: 10,
+    warmup: 1,
+  },
+  {
+    name: "now-playing-party",
+    byName: true,
+    summary:
+      "now-playing during a party with 10 requests waiting: the QR card in place of the cover and the pill (#2447). Wi-Fi on, local network only; a build without Party Requests runs it without a party.",
+    setup: [PARTY],
+    steps: () => [OPEN_NOW_PLAYING, CLOSE_NOW_PLAYING],
+    iterations: 10,
+    warmup: 1,
+  },
+  {
+    name: "queue-party",
+    byName: true,
+    summary:
+      "queue during a party with 10 requests waiting: the Queue's Requests section above Up Next (#2447). Wi-Fi on, local network only; a build without Party Requests runs it without a party.",
+    setup: [PARTY, { kind: "tap", target: { descPrefix: "Now playing:" } }],
+    steps: () => QUEUE_OPEN_CLOSE,
     iterations: 10,
     warmup: 1,
   },
@@ -1270,6 +1303,20 @@ export const SCENARIOS: readonly Scenario[] = [
     iterations: 10,
     warmup: 1,
     glass: true,
+  },
+  {
+    name: "scroll-queue-party",
+    summary:
+      "scroll-queue during a party with 10 requests waiting, the Requests section above Up Next (#2447). Wi-Fi on, local network only; a build without Party Requests runs it without a party.",
+    setup: [
+      PARTY,
+      { kind: "tap", target: { descPrefix: "Now playing:" } },
+      { kind: "tap", target: { desc: "Queue" } },
+    ],
+    steps: () => flings,
+    iterations: 10,
+    warmup: 1,
+    byName: true,
   },
 ];
 
