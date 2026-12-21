@@ -5,25 +5,46 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /** [ShazamHttp] over [HttpURLConnection]. */
-class UrlConnectionShazamHttp(private val timeoutMs: Int = 15_000) : ShazamHttp {
-  override fun post(request: ShazamRequest): ShazamResponse {
-    val connection = URL(request.url).openConnection() as HttpURLConnection
+class UrlConnectionShazamHttp(
+  private val connectTimeoutMs: Int = 4_000,
+  private val readTimeoutMs: Int = 8_000,
+  private val open: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection },
+) : ShazamHttp {
+  override fun post(request: ShazamRequest, cancellation: ShazamCancellation): ShazamResponse {
+    fun checkActive() {
+      if (cancellation.isCancelled) throw IOException("Recognition request cancelled")
+    }
+    checkActive()
+    val connection = open(URL(request.url))
+    var completed = false
+    cancellation.attach { connection.disconnect() }
     try {
+      checkActive()
+      connection.instanceFollowRedirects = false
       connection.requestMethod = "POST"
-      connection.connectTimeout = timeoutMs
-      connection.readTimeout = timeoutMs
+      connection.connectTimeout = connectTimeoutMs
+      connection.readTimeout = readTimeoutMs
       connection.doOutput = true
       request.headers.forEach(connection::setRequestProperty)
-      connection.outputStream.use { it.write(request.body.toByteArray()) }
+      val bodyBytes = request.body.toByteArray()
+      checkActive()
+      connection.outputStream.use {
+        checkActive()
+        it.write(bodyBytes)
+      }
+      checkActive()
       val status = connection.responseCode
-      val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-      val body = stream?.use { it.readBytes().toString(Charsets.UTF_8) }.orEmpty()
+      if (status !in 200..299) return ShazamResponse(status, "")
+      val body = connection.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
+      completed = true
       return ShazamResponse(status, body)
     } catch (e: RuntimeException) {
       // HttpURLConnection reports some broken connections as runtime exceptions.
       throw IOException(e)
     } finally {
-      connection.disconnect()
+      cancellation.detach()
+      // Fully consumed streams can return their socket to the platform pool.
+      if (!completed) runCatching { connection.disconnect() }
     }
   }
 }

@@ -13,6 +13,15 @@ import java.util.UUID
 class ShazamInstallId(private val file: File) {
   private var id: String? = null
 
+  private val preparing = java.util.concurrent.atomic.AtomicBoolean()
+
+  /** Start local setup once, after capture starts. No speculative network connection. */
+  fun prepare() {
+    if (preparing.compareAndSet(false, true)) {
+      kotlin.concurrent.thread(isDaemon = true, name = "wave-recognize-id") { get() }
+    }
+  }
+
   @Synchronized
   fun get(): String = id ?: (read() ?: make()).also { id = it }
 

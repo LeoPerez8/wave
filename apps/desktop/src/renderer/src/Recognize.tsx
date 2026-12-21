@@ -25,7 +25,7 @@ import "./recognize.css";
 
 /**
  * The result's entries the desktop runs, in Core's order; it drops the others Core offers
- * (Magic Queue, Go to Artist, Related, Release Date, Share, Search in Wave, the star).
+ * (Magic Queue, Go to Artist, Related, Release Date, Share, the star).
  */
 const ENTRIES: ReadonlySet<RecognizeCardAction> = new Set<RecognizeCardAction>([
   "play",
@@ -33,6 +33,7 @@ const ENTRIES: ReadonlySet<RecognizeCardAction> = new Set<RecognizeCardAction>([
   "addToQueue",
   "addToPlaylist",
   "goToAlbum",
+  "searchInWave",
   "download",
   "retryDownload",
   "cancelDownload",
@@ -117,9 +118,11 @@ function useCapture(capture: RecognizeView["capture"]) {
 export function Recognize({
   onClose,
   onAlbum,
+  onSearch,
   onChanged,
 }: {
   readonly onClose: () => void;
+  readonly onSearch: (query: string) => void;
   /** Go to Album: the card closes and the album opens. */
   readonly onAlbum: (id: number) => void;
   /** A button changed the queue or a playlist. */
@@ -191,6 +194,12 @@ export function Recognize({
         return listen(view?.source ?? "microphone");
       case "useMicrophone":
         return listen("microphone");
+      case "searchInWave":
+        if (view?.card.searchQuery !== undefined) {
+          close();
+          onSearch(view.card.searchQuery);
+        }
+        return;
       case "goToAlbum":
         if (view?.album != null) {
           close();

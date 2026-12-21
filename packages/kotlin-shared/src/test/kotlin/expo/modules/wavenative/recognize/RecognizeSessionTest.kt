@@ -15,11 +15,41 @@ import org.junit.Test
 /** A session over audio served from a fixture, as a capture would deliver it. */
 class RecognizeSessionTest {
   @Test
+  fun `a silent rolling window needs no request even after earlier sound`() {
+    val audio = FakeAudio(chordSong + ShortArray(12 * 16_000))
+    val session = session(audio) { error("Silent window was sent") }
+    session.start()
+    waitForHeard(16_000)
+    assertEquals(RecognizeOutcome.SilentWindow, session.ask(last = true, windowMs = WINDOW_MS))
+    assertTrue(audio.released.await(5, TimeUnit.SECONDS))
+  }
+
+  @Test
+  fun `growing prefixes and shifted windows sign the exact samples heard`() {
+    val samples = changingNoise(16)
+    val audio = FakeAudio(samples)
+    val asked = CopyOnWriteArrayList<ShazamSignature>()
+    val steps = listOf(2_000, 4_000, 7_000, 11_000, 16_000)
+    lateinit var session: RecognizeSession
+    session = RecognizeSession(audio, { signature, _ -> asked += signature; RecognizeOutcome.NoMatch },
+      onHeard = { ms, _ ->
+        if (ms in steps) session.ask(ms == steps.last(), WINDOW_MS)
+      }, onCaptureFailed = { captureFailed.countDown() })
+    session.start()
+    assertTrue(audio.released.await(10, TimeUnit.SECONDS))
+    assertEquals(steps.map { ms ->
+      val start = maxOf(0, ms - WINDOW_MS) * 16
+      SignatureGenerator().apply { append(samples, start, ms * 16 - start) }.signature()
+    }, asked.toList())
+    assertFalse(captureFailed.await(100, TimeUnit.MILLISECONDS))
+  }
+
+  @Test
   fun `sound in an earlier read still counts when the first window ends in silence`() {
     val samples = ShortArray(64_000).also { it[200] = Short.MIN_VALUE }
     val audio = FakeAudio(samples)
     val levels = CopyOnWriteArrayList<Boolean>()
-    val session = RecognizeSession(audio, { RecognizeOutcome.NoMatch },
+    val session = RecognizeSession(audio, { _, _ -> RecognizeOutcome.NoMatch },
       onHeard = { ms, audible -> levels += audible; heard += ms },
       onCaptureFailed = { captureFailed.countDown() })
     session.start()
@@ -44,7 +74,7 @@ class RecognizeSessionTest {
   fun `reports silent PCM at the first window`() {
     val audio = FakeAudio(ShortArray(64_000))
     val levels = CopyOnWriteArrayList<Boolean>()
-    val session = RecognizeSession(audio, { RecognizeOutcome.NoMatch },
+    val session = RecognizeSession(audio, { _, _ -> RecognizeOutcome.NoMatch },
       onHeard = { ms, audible -> levels += audible; heard += ms },
       onCaptureFailed = { captureFailed.countDown() })
     session.start()
@@ -100,7 +130,7 @@ class RecognizeSessionTest {
   private val captureFailed = CountDownLatch(1)
 
   private fun session(audio: RecognizeAudio, recognize: (ShazamSignature) -> RecognizeOutcome = { RecognizeOutcome.NoMatch }) =
-    RecognizeSession(audio, recognize, onHeard = { ms, _ -> heard += ms }, onCaptureFailed = { captureFailed.countDown() })
+    RecognizeSession(audio, { signature, _ -> recognize(signature) }, onHeard = { ms, _ -> heard += ms }, onCaptureFailed = { captureFailed.countDown() })
 
   private fun waitForHeard(ms: Int) {
     val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
@@ -180,7 +210,7 @@ class RecognizeSessionTest {
     assertTrue(audio.released.await(5, TimeUnit.SECONDS))
     session.ask(last = true, windowMs = WINDOW_MS)
 
-    assertEquals(asked[0], asked[1])
+    org.junit.Assert.assertSame(asked[0], asked[1])
     assertEquals(12_000, asked[1].sampleMs)
   }
 

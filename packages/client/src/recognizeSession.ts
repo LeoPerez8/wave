@@ -48,6 +48,8 @@ export interface RecognizeDeps<
   readonly online: () => boolean;
   /** Whether Wave is in the foreground now (Android's system dialogs hide it). */
   readonly foreground: () => boolean;
+  /** Only Android pauses the session for a system playback consent dialog. */
+  readonly playbackConsent: boolean;
   /** A monotonic clock, in milliseconds. */
   readonly now: () => number;
   /** Calls [tick] every [ms] until the returned stop is called. */
@@ -105,6 +107,18 @@ export const startRecognizeSession = <L extends RecognizeTrack, S extends YtSong
 ): RecognizeRun => {
   let session: RecognizeSession = startRecognize(source === "auto" ? "microphone" : source);
   const request = ++lastRequest;
+  const started = deps.now();
+  const elapsed = () => Math.round(deps.now() - started);
+  let capture: number | null = null;
+  let firstAsk: number | null = null;
+  let pendingAsk: number | null = null;
+  const asks: number[] = [];
+  let match: number | null = null;
+  const recordAsk = () => {
+    if (pendingAsk === null) return;
+    asks.push(elapsed() - pendingAsk);
+    pendingAsk = null;
+  };
   let nativeId: number | null = null;
   let release: (() => void) | null = null;
   const unsubscribes: (() => void)[] = [];
@@ -134,6 +148,13 @@ export const startRecognizeSession = <L extends RecognizeTrack, S extends YtSong
         failedAsks: session.failedAsks,
         ...(lookup === undefined ? {} : { lookup }),
         attempt: request,
+        timing: {
+          capture,
+          firstAsk,
+          asks,
+          match,
+          actions: lookup === undefined || lookup === "cancelled" ? null : elapsed(),
+        },
       }),
     );
     resolveDone();
@@ -143,6 +164,8 @@ export const startRecognizeSession = <L extends RecognizeTrack, S extends YtSong
   const finish = (outcome: RecognizeLogOutcome): void => {
     if (finished) return;
     finished = true;
+    recordAsk();
+    if (outcome.kind === "match") match = elapsed();
     stopClock();
     early.length = 0;
     for (const unsubscribe of unsubscribes) unsubscribe();
@@ -176,11 +199,20 @@ export const startRecognizeSession = <L extends RecognizeTrack, S extends YtSong
 
   const step = (event: RecognizeEvent): void => {
     if (finished) return;
+    // Native replies can beat a timer delayed by a busy JS thread.
+    if (event.kind === "answer" || event.kind === "heard") {
+      tick();
+      if (finished) return;
+    }
+    if (event.kind === "answer") recordAsk();
     const next = stepRecognize(session, event);
     session = next.session;
     if (session.ended !== null) return finish(session.ended);
     const id = nativeId;
     if (next.ask === null || id === null) return;
+    if (next.ask.last && session.retryDelayMs === 0) show({ kind: "listening", waiting: true });
+    pendingAsk = elapsed();
+    firstAsk ??= pendingAsk;
     deps.native.ask(id, next.ask.last, RECOGNIZE_WINDOW_MS).then(
       (answer) => step({ kind: "answer", answer }),
       // The native side couldn't sign or send what it heard: an answer that ends the
@@ -226,13 +258,14 @@ export const startRecognizeSession = <L extends RecognizeTrack, S extends YtSong
     if (source === "auto") {
       const activity = await deps.native.playbackActivity();
       if (finished) return;
-      session = startRecognize(recognizeSource(activity));
+      session = { ...session, source: recognizeSource(activity) };
       show({ kind: "listening", source: session.source });
     }
     // Android requires RECORD_AUDIO for playback capture too, even though no microphone is opened.
     {
       awaitingDialog = true;
       const permission = await deps.microphone().finally(() => {
+        if (!finished) tick();
         awaitingDialog = false;
       });
       if (finished) return;
@@ -244,17 +277,24 @@ export const startRecognizeSession = <L extends RecognizeTrack, S extends YtSong
       release = held;
     }
     unsubscribes.push(
-      deps.native.onHeard((id, heardMs, audible) =>
-        reported(id, { kind: "heard", ms: heardMs, audible }),
-      ),
+      deps.native.onHeard((id, heardMs, audible) => {
+        // Android signals zero samples at consent handoff, before the service binds.
+        if (awaitingDialog && id === request && heardMs === 0 && !audible) {
+          tick();
+          awaitingDialog = false;
+          return;
+        }
+        reported(id, { kind: "heard", ms: heardMs, audible });
+      }),
       deps.native.onCaptureFailed((id) => reported(id, { kind: "captureFailed" })),
     );
     try {
-      awaitingDialog = session.source === "playback";
+      awaitingDialog = deps.playbackConsent && session.source === "playback";
       const id = await deps.native.start(session.source, request);
       startSettled = true;
       if (finished) return deps.native.stop(id);
       nativeId = id;
+      capture = elapsed();
       for (const report of early.splice(0)) if (report.id === id) fromNative(report.event);
     } catch (error) {
       startSettled = true;

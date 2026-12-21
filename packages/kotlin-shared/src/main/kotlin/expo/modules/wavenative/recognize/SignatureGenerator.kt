@@ -24,7 +24,7 @@ data class ShazamSignature(val uri: String, val sampleMs: Int)
  * `SignatureGenerator` (itself SongRec's), giving the same bytes for the same samples.
  *
  * Audio is [append]ed in order, and [signature] encodes everything appended so far.
- * Not thread-safe: each ask of a session signs its audio with a new one.
+ * Not thread-safe: the session serializes asks and restarts when the window shifts.
  */
 class SignatureGenerator {
   private val ring = ShortArray(WINDOW)
