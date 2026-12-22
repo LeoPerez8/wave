@@ -439,7 +439,11 @@ describe("A Magic Queue in the queue", () => {
       context: { kind: "album", id: "4" },
     });
     assert.equal(wantsMagicBatch(session, run(other, { type: "next" })), false);
-    assert.deepEqual(magicQueueEdits(session, playing, other), { added: [], removed: [] });
+    assert.deepEqual(magicQueueEdits(session, playing, other), {
+      added: [],
+      removed: [],
+      restored: [],
+    });
   });
 
   test("a cleared Up Next wants no batch and shows no footnote until Undo, and learns no skips", () => {
@@ -454,35 +458,76 @@ describe("A Magic Queue in the queue", () => {
     const lined = run(cleared, { type: "addToQueue", trackIds: ["q"] });
     const marks = { picking: null, failed: null, empty: null };
     assert.equal(magicQueueFootnote(session, marks, lined), false);
-    assert.deepEqual(magicQueueEdits(session, before, cleared), { added: [], removed: [] });
+    assert.deepEqual(magicQueueEdits(session, before, cleared), {
+      added: [],
+      removed: [],
+      restored: [],
+    });
     const undone = run(cleared, { type: "undoClearUpNext", before });
-    assert.deepEqual(magicQueueEdits(session, cleared, undone), { added: [], removed: [] });
+    assert.deepEqual(magicQueueEdits(session, cleared, undone), {
+      added: [],
+      removed: [],
+      restored: [],
+    });
     assert.equal(wantsMagicBatch(session, run(undone, { type: "next" })), true);
   });
 
   test("tells songs lined up by hand apart from its own batches", () => {
     const lined = run(playing, { type: "playNext", trackIds: ["q"] });
-    assert.deepEqual(magicQueueEdits(session, playing, lined), { added: ["q"], removed: [] });
+    assert.deepEqual(magicQueueEdits(session, playing, lined), {
+      added: ["q"],
+      removed: [],
+      restored: [],
+    });
     const batched = run(playing, { type: "append", trackIds: ["c"] });
-    assert.deepEqual(magicQueueEdits(session, playing, batched), { added: [], removed: [] });
+    assert.deepEqual(magicQueueEdits(session, playing, batched), {
+      added: [],
+      removed: [],
+      restored: [],
+    });
   });
 
   test("tells a removed recommendation apart from a song lined up by hand and removed", () => {
     const lined = run(playing, { type: "playNext", trackIds: ["q"] });
     const noA = run(lined, { type: "remove", key: keyOf(lined, "a") });
-    assert.deepEqual(magicQueueEdits(session, lined, noA), { added: [], removed: ["a"] });
+    assert.deepEqual(magicQueueEdits(session, lined, noA), {
+      added: [],
+      removed: ["a"],
+      restored: [],
+    });
     const noQ = run(lined, { type: "remove", key: keyOf(lined, "q") });
-    assert.deepEqual(magicQueueEdits(session, lined, noQ), { added: [], removed: [] });
+    assert.deepEqual(magicQueueEdits(session, lined, noQ), {
+      added: [],
+      removed: [],
+      restored: [],
+    });
     // Undo puts the lined-up song back; it isn't lined up a second time.
     const keys = [keyOf(lined, "q")];
     const taken = run(lined, { type: "removeEntries", keys });
     const back = run(taken, { type: "undoRemoveEntries", keys, before: lined });
     assert.equal(back.entries.length, lined.entries.length);
-    assert.deepEqual(magicQueueEdits(session, taken, back), { added: [], removed: [] });
+    assert.deepEqual(magicQueueEdits(session, taken, back), {
+      added: [],
+      removed: [],
+      restored: [],
+    });
+    // A recommendation Undo puts back is told apart from a batch's, which is new.
+    const takenA = run(lined, { type: "removeEntries", keys: [keyOf(lined, "a")] });
+    const backA = run(takenA, {
+      type: "undoRemoveEntries",
+      keys: [keyOf(lined, "a")],
+      before: lined,
+    });
+    assert.deepEqual(magicQueueEdits(session, takenA, backA), {
+      added: [],
+      removed: [],
+      restored: ["a"],
+    });
     // Playing on past a song is no removal.
     assert.deepEqual(magicQueueEdits(session, lined, run(lined, { type: "next" })), {
       added: [],
       removed: [],
+      restored: [],
     });
   });
 

@@ -161,6 +161,7 @@ describe("A disliked song in a running Magic Queue", () => {
     assert.deepEqual(magicQueueEdits(session, playing, dropped(playing, ["b"])), {
       added: [],
       removed: ["b"],
+      restored: [],
     });
   });
 

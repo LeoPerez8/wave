@@ -1376,6 +1376,7 @@ export {
   OWNER_MEMBER_ID,
   OWNER_TASTE_MEMBER,
   magicQueueKeepsPlayingSong,
+  magicRemovalUndone,
   magicSignal,
   parseMagicSession,
   storedMagicSession,

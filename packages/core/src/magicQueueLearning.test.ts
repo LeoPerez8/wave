@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   magicArtistKey,
+  magicRemovalUndone,
   magicSignal,
   magicRadioBatch,
   magicRadioExclusions,
@@ -161,4 +162,21 @@ test("a liked Library recording with no video id cannot return from its searched
   const excluded = magicRadioExclusions(session, [page]);
   assert.ok(excluded.has("22"));
   assert.ok(excluded.has(`yt:${page.videoId}`));
+});
+
+test("an undone removal leaves the signals as they were, with those that came since", () => {
+  const other = { ...song, trackId: "yt:other" };
+  const before = magicSignal(start(), { kind: "skip", song: other });
+  const removed = magicSignal(before, { kind: "removed", song });
+  assert.deepEqual(magicRemovalUndone(removed, ["yt:liked"]).radioSignals, before.radioSignals);
+
+  const since = magicSignal(removed, { kind: "removed", song: other });
+  assert.deepEqual(magicRemovalUndone(since, ["yt:liked"]).radioSignals, [
+    { kind: "skip", song: other },
+    { kind: "removed", song: other },
+  ]);
+  // The first signal of a session goes without a trace; a song never removed changes nothing.
+  const first = magicSignal(start(), { kind: "removed", song });
+  assert.equal("radioSignals" in magicRemovalUndone(first, ["yt:liked"]), false);
+  assert.equal(magicRemovalUndone(before, ["yt:other"]), before);
 });
