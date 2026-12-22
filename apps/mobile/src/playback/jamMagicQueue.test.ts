@@ -154,6 +154,7 @@ test("Play starts a Magic Queue of the people picked, opening on the song they s
   assert.equal(outcome, "started");
   const [{ seed, rows, streamed, start }] = harness.started as [(typeof harness.started)[number]];
   assert.equal(seed.id, "jam:acc-marina,acc-caio");
+  assert.equal(start.startedFrom, "jam");
   assert.deepEqual(start.tasteMembers, members);
   assert.equal(start.dj, DEFAULT_DJ_SETTINGS);
   assert.deepEqual(

@@ -899,6 +899,7 @@ export const startDjQueue = (
   const selected = [...artists.values()];
   return {
     id,
+    startedFrom: "dj",
     seed: { kind: "dj", id, title: DJ_SEED_TITLE },
     dj: settings,
     djArtistSeeds: selected.map((artist) => artist.name),

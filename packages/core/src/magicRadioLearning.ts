@@ -11,6 +11,7 @@ import {
   magicSongKeys,
   magicSessionIsJam,
   type MagicArtistKey,
+  type MagicPick,
   type MagicSession,
 } from "./magicQueue.ts";
 import type { YtAlbumSong } from "./ytDiscover.ts";
@@ -470,6 +471,13 @@ export function* completeMagicRadioBatchSteps(
     used.add(song.trackId);
     if (song.song !== null) used.add(ytTrackId(song.song.videoId));
   }
+  const batch = session.batches + 1;
+  const picks = Object.fromEntries(
+    selected.map((song, index): [string, MagicPick] => [
+      song.trackId,
+      { at: { batch, place: index + 1 }, fit: song.genreFit ?? "unknown" },
+    ]),
+  );
   const attribution: Record<string, readonly string[]> = { ...session.jamAttribution };
   if (tastes !== null)
     for (const song of selected) {
@@ -484,12 +492,13 @@ export function* completeMagicRadioBatchSteps(
       ...session,
       ...(tastes === null ? {} : { jamAttribution: attribution }),
       ...(round === undefined ? {} : { djRound: round }),
+      picks: { ...session.picks, ...picks },
       used: [...used],
       usedSongs: [
         ...(session.usedSongs ?? []),
         ...selected.flatMap((candidate) => magicSongKeys(candidate.song ?? candidate)),
       ],
-      batches: session.batches + 1,
+      batches: batch,
     },
   };
 }

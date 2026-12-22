@@ -50,6 +50,8 @@ export const runMixedSongsAction = (
           from,
           songs.flatMap((song) => (song.source === "library" ? [song.track] : [])),
           songs.flatMap((song) => (song.source === "stream" ? [song.song] : [])),
+          undefined,
+          { startedFrom: "menu" },
         ),
       );
     case "addToPlaylist":

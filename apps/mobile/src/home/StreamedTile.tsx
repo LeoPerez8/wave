@@ -35,7 +35,7 @@ export function StreamedTile({
       label={strings.discover.startMagicQueue(song.title, artist, song.album)}
       checked={selection.selecting ? selection.isChecked(item) : undefined}
       onPress={() =>
-        selection.selecting ? selection.toggle(item) : startStreamedMagicQueueFrom(song)
+        selection.selecting ? selection.toggle(item) : startStreamedMagicQueueFrom(song, "home")
       }
       onLongPress={
         selection.selecting
