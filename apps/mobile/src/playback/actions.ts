@@ -29,7 +29,7 @@ import { songHasFile, type PlayableSongRow, type SongRow } from "@wave/client";
 import { appRuntime } from "@/library/runtime";
 import { currentLocalisation } from "@/localisation/localisation";
 import { setShuffleKind } from "@/settings/shuffleKind";
-import { showToast } from "@/overlay/toast";
+import { showUndoToast } from "@/overlay/undoToast";
 import { ytMusicEnabled } from "@/settings/ytMusic";
 import { downloadMissingSongs } from "@/ytmusic/YtDownloads";
 import type { YtMusic } from "@/ytmusic/YtMusic";
@@ -518,11 +518,23 @@ export const playQueueEntry = (key: string): Promise<void> => dispatch({ type: "
 export const moveQueueEntry = (move: UpNextMove): Promise<void> =>
   dispatch({ type: "move", ...move });
 
-export const removeQueueEntry = (key: string): Promise<void> => dispatch({ type: "remove", key });
-
-/** Removes these Up Next entries (songs checked in Up Next) in one step; the playing one stays. */
-export const removeQueueEntries = (keys: readonly string[]): Promise<void> =>
-  dispatch({ type: "removeEntries", keys });
+/**
+ * Removes these entries (Up Next's ×, songs checked in the Queue) in one step; the playing one
+ * stays. A toast says so, and its Undo puts them back in their places (Core's
+ * `undoRemoveEntries`).
+ */
+export const removeQueueEntries = async (keys: readonly string[]): Promise<void> => {
+  const before = queueState.get();
+  await dispatch({ type: "removeEntries", keys });
+  const asked = new Set(keys);
+  const removed = new Set(queueState.get().removed?.map((entry) => entry.key));
+  const gone = before.entries.flatMap(({ key }) => (asked.has(key) && removed.has(key) ? key : []));
+  if (gone.length === 0) return;
+  void showUndoToast(
+    currentLocalisation().strings.playbackText.removedFromQueue(gone.length),
+    () => void dispatch({ type: "undoRemoveEntries", keys: gone, before }),
+  );
+};
 
 /**
  * Tells the queue that playlist [playlistId]'s [itemIds] were removed from it,
@@ -556,11 +568,10 @@ export const clearUpNext = async (): Promise<void> => {
   await dispatch({ type: "clearUpNext" });
   const after = queueState.get();
   if (after === before || after.upNextCleared !== true) return;
-  const text = currentLocalisation().strings.playbackText;
-  void showToast(text.queueCleared, {
-    label: text.undo,
-    run: () => void dispatch({ type: "undoClearUpNext", before }),
-  });
+  void showUndoToast(
+    currentLocalisation().strings.playbackText.queueCleared,
+    () => void dispatch({ type: "undoClearUpNext", before }),
+  );
 };
 
 /**

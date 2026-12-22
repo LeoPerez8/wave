@@ -88,6 +88,21 @@ export const onUnstarred = (listener: (trackIds: readonly string[]) => void): ((
   };
 };
 
+const starsRestoredListeners = new Set<() => void>();
+
+/** Tells what follows stars (the taste profile) that Undo put back stars the owner had taken off. */
+export const publishStarsRestored = (): void => {
+  for (const listener of starsRestoredListeners) listener();
+};
+
+/** Calls [listener] once each Undo of an unstar is saved (`publishStarsRestored`); returns how to stop. */
+export const onStarsRestored = (listener: () => void): (() => void) => {
+  starsRestoredListeners.add(listener);
+  return () => {
+    starsRestoredListeners.delete(listener);
+  };
+};
+
 /** A song just disliked: its dislike's key (a queue track id) and its artists as listed. */
 export interface DislikedChange {
   readonly key: string;

@@ -42,7 +42,6 @@ import { DownloadProgressLine } from "@/ytmusic/DownloadGroupControls";
 import { openYtSongActions, runYtSongSwipe } from "@/ytmusic/YtSongActions";
 import { listDownloadAction, useFavoritesDownloadButton } from "@/ytmusic/YtSongList";
 
-import { unstarFavoritesWithoutFile } from "./favorites";
 import { useDragSelectPreview } from "./dragSelectPreview.ts";
 import { FavoritesExportLine } from "./FavoritesExportLine";
 import { entryText, FindFrame, FindHead, useFindInLegendList } from "./FindInPlaylist";
@@ -53,6 +52,7 @@ import { SongSortButton } from "./SongSortButton";
 import { useSongSort } from "./songSort";
 import { ListIntroLayout, songCount } from "./TrackList";
 import { explainUnavailable, openUnavailableEntryActions } from "./UnavailableEntry";
+import { starSongs } from "./starSongs";
 import { useSpine } from "./useSpine";
 
 /** Tapping a favorite plays the Favorites list from it. */
@@ -141,7 +141,13 @@ const playFavorites = (
 const unstarEntry = (favoriteId: string): MenuChoice => ({
   action: "unfavorite",
   label: currentLocalisation().strings.itemActions.labels.unfavorite,
-  onPress: () => void unstarFavoritesWithoutFile([favoriteId]),
+  onPress: () =>
+    void starSongs(
+      { tracks: [], ytSongs: [], withoutFile: [favoriteId] },
+      false,
+      () => null,
+      "menu",
+    ),
 });
 
 /** A favorite's menu: a Library song's, or the YT Music song's (its star is Remove from Favorites). */

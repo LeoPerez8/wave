@@ -149,13 +149,13 @@ const write = async (changes: MarkChanges<Subject>, find: FindInLibrary): Promis
     ),
   ]);
   await Promise.all([
-    // Now Playing's source: the star changes without a toast of its own.
+    // The star changes without a toast of its own: the dislike's has the Undo.
     changes.unfavorite.length === 0
       ? undefined
-      : starSongs(stars(changes.unfavorite), false, find, "nowPlaying"),
+      : starSongs(stars(changes.unfavorite), false, find, "dislike"),
     changes.favorite.length === 0
       ? undefined
-      : starSongs(stars(changes.favorite), true, find, "nowPlaying"),
+      : starSongs(stars(changes.favorite), true, find, "dislike"),
   ]);
 };
 
@@ -168,7 +168,7 @@ export const dislikeFailed = (error: unknown): void => {
  * Dislikes ([on]) or removes the dislike of [songs], the Library's and YT
  * Music's ([find] says which YT Music songs the Library has). A dislike
  * unstars the song and is confirmed by a toast whose Undo puts back what was
- * there, the star included; removing one says nothing, as unstarring does.
+ * there, the star included; removing one says nothing.
  * Once the changes are saved, a dislike of the song that is playing skips to
  * the next one, in any queue, as the Next button does (Core's
  * `dislikeSkipsPlaying`); removing a dislike never skips, and Undo doesn't go

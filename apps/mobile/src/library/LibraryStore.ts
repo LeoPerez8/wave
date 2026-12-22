@@ -398,10 +398,12 @@ import {
   updatePlay,
   endPlay,
   type FavoriteRow,
+  type FavoritesSet,
   type HomePlays,
   type HomeSections,
   type RecordedPlay,
 } from "@wave/client/db/playHistory";
+import { restoreStars, type RestoredStars, type UnstarredSong } from "@wave/client/db/stars";
 import { contextSongs, type RecentSong } from "@wave/client/db/recentlyPlayed";
 import { listeningSums, selectCountedPlays, songCountedPlays } from "@wave/client/db/playTotals";
 import { keptTotalsSteps } from "@wave/client/db/keptPlayTotals";
@@ -1481,12 +1483,17 @@ export class LibraryStore extends Context.Service<
     readonly favoriteTrackIds: Effect.Effect<readonly number[], LibraryStoreError>;
     /**
      * Stars (or unstars) the tracks; those starred already keep when they were starred.
-     * A star removes its song's dislike: the keys of the dislikes removed come back.
+     * A star removes its song's dislike: the keys of the dislikes removed come back, and the
+     * stars an unstar took off, for `restoreStars`.
      */
     readonly setFavorites: (
       trackIds: readonly number[],
       on: boolean,
-    ) => Effect.Effect<readonly string[], LibraryStoreError>;
+    ) => Effect.Effect<FavoritesSet, LibraryStoreError>;
+    /** Undo of an unstar: the songs [unstarred] are starred again since when they were. */
+    readonly restoreStars: (
+      unstarred: readonly UnstarredSong[],
+    ) => Effect.Effect<RestoredStars, LibraryStoreError>;
     /** Starred tracks, most recently starred first, for Library › Favorites. */
     readonly listFavorites: Effect.Effect<readonly FavoriteRow[], LibraryStoreError>;
     /**
@@ -1533,10 +1540,13 @@ export class LibraryStore extends Context.Service<
       readonly FavoriteWithoutFile[],
       LibraryStoreError
     >;
-    /** Unstars the favorites without a file [ids] (`yt:<videoId>` or a recording key). */
+    /**
+     * Unstars the favorites without a file [ids] (`yt:<videoId>` or a recording key), and gives
+     * the stars it took off, for `restoreStars`.
+     */
     readonly removeFavoritesWithoutFile: (
       ids: readonly string[],
-    ) => Effect.Effect<void, LibraryStoreError>;
+    ) => Effect.Effect<readonly UnstarredSong[], LibraryStoreError>;
     /**
      * Keeps [songs] as disliked (Core's `DislikedSong`), each by its
      * `dislikeKey`; one disliked already keeps when it was.
@@ -3227,6 +3237,9 @@ const make = Effect.gen(function* () {
       writeAttempt(on ? "add favorites" : "remove favorites", () =>
         setFavorites(db, trackIds, on, Date.now()),
       ),
+
+    restoreStars: (unstarred) =>
+      writeAttempt("restore favorites", () => restoreStars(db, unstarred, Date.now())),
 
     listFavorites: attempt("list favorites", (db) => listFavorites(db)),
 

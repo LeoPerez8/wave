@@ -320,8 +320,8 @@ const fill = async (read: YtLibraryRead): Promise<YtLibraryPauseReason | null> =
       const dispatched = await dispatchLibraryFavorites(favorites, {
         turn: () => startupTurn("YT Music library import"),
         current: () => isYtLibraryReadQueued(ytLibraryBatch.get(), read),
-        star: (ids) => setFavorites(ids, true),
-        starWithoutFile: (starred) => setFavoritesWithoutFile(starred, true),
+        star: async (ids) => void (await setFavorites(ids, true)),
+        starWithoutFile: async (starred) => void (await setFavoritesWithoutFile(starred, true)),
       });
       if (!dispatched) return null;
       // Checked again with no wait before the link import starts: a refresh from here on

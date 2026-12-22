@@ -7,6 +7,7 @@ import {
   communityLookRow,
   lookSnapshot,
   lyricCardColours,
+  upNext,
   writeGlassSettings,
   writeLookSnapshot,
   type GlassSettings,
@@ -405,6 +406,31 @@ const playingCardJam = async (): Promise<void> => {
   openPlayingActions("full");
 };
 
+/** Opens Up Next and removes its first [count] songs as the × and the selection bar do. */
+const removedFromUpNext = async (count: number): Promise<void> => {
+  await releaseNoticeSaid();
+  await nowPlaying();
+  const { currentLocalisation } = await import("@/localisation/localisation");
+  await press(currentLocalisation().strings.playbackText.queue);
+  const { queueState } = await import("@/playback/Queue");
+  const { removeQueueEntries } = await import("@/playback/actions");
+  await removeQueueEntries(
+    upNext(queueState.get())
+      .slice(0, count)
+      .map((entry) => entry.key),
+  );
+};
+
+/** Unstars the newest [count] favorites as the selection bar does; the snapshot keeps them. */
+const removedFromFavorites = async (count: number): Promise<void> => {
+  await releaseNoticeSaid();
+  const { readLibrary } = await import("./libraryRead");
+  const { starSongs } = await import("@/library/starSongs");
+  const favorites = await readLibrary((store) => store.listFavorites);
+  const tracks = favorites.slice(0, count);
+  await starSongs({ tracks, ytSongs: [] }, false, () => null, "selection");
+};
+
 export const nowPlayingMenu = async (): Promise<void> => {
   await releaseNoticeSaid();
   await nowPlaying();
@@ -587,6 +613,36 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
       const { currentLocalisation } = await import("@/localisation/localisation");
       await press(currentLocalisation().strings.playbackText.queue);
     },
+  },
+  {
+    ...screen("up-next-removed", "/", "A song just removed from Up Next: the toast with Undo."),
+    target: "playing-song",
+    open: () => removedFromUpNext(1),
+  },
+  {
+    ...screen(
+      "up-next-removed-several",
+      "/",
+      "Three songs removed together from Up Next: one toast that counts them, with one Undo.",
+    ),
+    target: "playing-song",
+    open: () => removedFromUpNext(3),
+  },
+  {
+    ...screen(
+      "library-favorites-removed",
+      "/library/favorites",
+      "A favorite just unstarred: the toast with Undo.",
+    ),
+    open: () => removedFromFavorites(1),
+  },
+  {
+    ...screen(
+      "library-favorites-removed-several",
+      "/library/favorites",
+      "Three favorites unstarred together: the toast's line wraps at font scale 1.3.",
+    ),
+    open: () => removedFromFavorites(3),
   },
   screen("library", "/library", "The Library's sections."),
   ...["songs", "albums", "artists", "genres", "favorites"].map((section) =>

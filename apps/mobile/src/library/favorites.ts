@@ -7,8 +7,10 @@ import {
   type FavoriteStar,
   type NewFavoriteWithoutFile,
 } from "@wave/core";
+import { Effect } from "effect";
 import { useEffect, useSyncExternalStore } from "react";
 
+import type { UnstarredSong } from "@wave/client/db/stars";
 import { makeExternalStore, subscribeAll } from "@wave/client/externalStore";
 import { useSightedStore } from "@/lib/screenSight";
 
@@ -17,6 +19,7 @@ import {
   onSavedStars,
   publishLibraryChange,
   publishStarred,
+  publishStarsRestored,
   publishUnstarred,
 } from "./libraryChanges";
 import { LibraryStore } from "./LibraryStore";
@@ -102,14 +105,15 @@ const showStars = (stars: ReadonlyMap<number, FavoriteStar>, saved: boolean): vo
  * Stars or unstars tracks (a selection's, say) with one write. Accepts queue
  * track ids (strings) as well. A favorite isn't disliked: the store removes a
  * starred song's dislike with the star, and the disliked set follows
- * (`dislikesRemovedByStars`).
+ * (`dislikesRemovedByStars`). Resolves to the stars an unstar took off, for Undo
+ * (`restoreStars`); none when the write failed.
  */
 export const setFavorites = (
   trackIds: readonly (number | string)[],
   on: boolean,
-): Promise<void> => {
+): Promise<readonly UnstarredSong[]> => {
   const ids = [...new Set(trackIds.map(Number))];
-  if (ids.length === 0) return Promise.resolve();
+  if (ids.length === 0) return Promise.resolve([]);
   const current = favorites.get().ids;
   if (on) publishStarred(ids.filter((id) => !current.has(id)));
   else publishUnstarred(ids.filter((id) => current.has(id)).map(String));
@@ -131,11 +135,40 @@ export const setFavorites = (
     appRuntime
       // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
       .runPromise(LibraryStore.use((store) => store.setFavorites(ids, on)))
-      .then((undisliked) => {
-        settle(on)();
-        dislikesRemovedByStars(undisliked);
-      }, settle(null))
+      .then(
+        ({ undisliked, unstarred }) => {
+          settle(on)();
+          dislikesRemovedByStars(undisliked);
+          return unstarred;
+        },
+        () => {
+          settle(null)();
+          return [];
+        },
+      )
   );
+};
+
+/**
+ * Undo of an unstar: the songs [unstarred] show starred again, since when they were, once the
+ * store has them. The taste profile takes its stars from the store again.
+ */
+export const restoreStars = async (unstarred: readonly UnstarredSong[]): Promise<void> => {
+  if (unstarred.length === 0) return;
+  const { trackIds, videoIds } = await appRuntime.runPromise(
+    // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
+    LibraryStore.use((store) => store.restoreStars(unstarred)),
+  );
+  showWithoutFile(videoIds, true);
+  showStars(
+    new Map(
+      trackIds.map((id) => [id, { ...(writing.get(id) ?? favoriteStar(true)), saved: true }]),
+    ),
+    true,
+  );
+  // The favorites without a file too, which have no id to say.
+  publishLibraryChange({ kind: "favorites" });
+  publishStarsRestored();
 };
 
 /**
@@ -308,19 +341,8 @@ export const loadStars = (): Promise<void> =>
 export const starsReadNow = (): boolean =>
   favorites.get().loaded && favoritesWithoutFile.get().loaded;
 
-/**
- * Stars ([on]) [starred] as favorites without a file (Core's
- * `ytFavoriteWithoutFile` for a YT Music song), or unstars them: their stars
- * flip at once, and the store keeps them, synced with the Wave account, until
- * their songs come into the Library. Should the write fail, the stars go back
- * to what the store holds. Their downloads are `starSongs`'s.
- */
-export const setFavoritesWithoutFile = (
-  starred: readonly NewFavoriteWithoutFile[],
-  on: boolean,
-): Promise<void> => {
-  if (starred.length === 0) return Promise.resolve();
-  const videoIds = [...videosOf(starred)];
+/** Shows the videos [videoIds] as favorites without a file ([on]), or not. */
+const showWithoutFile = (videoIds: readonly string[], on: boolean): void => {
   for (const id of videoIds) knownWithoutFile.set(id, on);
   favoritesWithoutFile.update((state) => {
     const videos = new Set(state.videos);
@@ -330,36 +352,56 @@ export const setFavoritesWithoutFile = (
     }
     return { ...state, videos, edits: state.edits + 1 };
   });
-  return (
-    appRuntime
-      .runPromise(
-        // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
-        LibraryStore.use((store) =>
-          on
-            ? store.addFavoritesWithoutFile(starred)
-            : store.removeFavoritesWithoutFile(starred.map((favorite) => favorite.id)),
-        ),
-      )
-      // Lists over favorites (Library › Favorites) read what the store now holds.
-      .then(withoutFileStarsSaved)
-      // The store holds what was asked; on failure, its stars as they are show again.
-      .catch(readFavoritesWithoutFile)
-  );
+};
+
+/**
+ * Stars ([on]) [starred] as favorites without a file (Core's
+ * `ytFavoriteWithoutFile` for a YT Music song), or unstars them: their stars
+ * flip at once, and the store keeps them, synced with the Wave account, until
+ * their songs come into the Library. Should the write fail, the stars go back
+ * to what the store holds. Their downloads are `starSongs`'s. Resolves to the stars an unstar
+ * took off, as `setFavorites` does.
+ */
+export const setFavoritesWithoutFile = async (
+  starred: readonly NewFavoriteWithoutFile[],
+  on: boolean,
+): Promise<readonly UnstarredSong[]> => {
+  if (starred.length === 0) return [];
+  showWithoutFile([...videosOf(starred)], on);
+  try {
+    const unstarred = await appRuntime.runPromise(
+      // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
+      LibraryStore.use((store) =>
+        on
+          ? Effect.as(store.addFavoritesWithoutFile(starred), [])
+          : store.removeFavoritesWithoutFile(starred.map((favorite) => favorite.id)),
+      ),
+    );
+    // Lists over favorites (Library › Favorites) read what the store now holds.
+    await withoutFileStarsSaved();
+    return unstarred;
+  } catch {
+    // The store holds what was asked; on failure, its stars as they are show again.
+    await readFavoritesWithoutFile();
+    return [];
+  }
 };
 
 /**
  * Unstars the favorites without a file [ids] that stream no video (an
  * unsearched or unavailable song, which `setFavoritesWithoutFile` doesn't
  * take): the store keeps each as a tombstone for the Wave account, and lists
- * over favorites read again.
+ * over favorites read again. Resolves to the stars it took off.
  */
-export const unstarFavoritesWithoutFile = (ids: readonly string[]): Promise<void> =>
+export const unstarFavoritesWithoutFile = (
+  ids: readonly string[],
+): Promise<readonly UnstarredSong[]> =>
   ids.length === 0
-    ? Promise.resolve()
+    ? Promise.resolve([])
     : appRuntime
         // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
         .runPromise(LibraryStore.use((store) => store.removeFavoritesWithoutFile(ids)))
-        .then(withoutFileStarsSaved);
+        .then((unstarred) => withoutFileStarsSaved().then(() => unstarred));
 
 /** The videos of the favorites without a file as held now, unfollowed: none before they're read. */
 export const withoutFileVideosNow = (): ReadonlySet<string> => favoritesWithoutFile.get().videos;
