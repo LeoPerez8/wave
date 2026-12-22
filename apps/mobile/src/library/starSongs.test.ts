@@ -152,7 +152,7 @@ test("what learns from stars hears of the Undo once it's saved, and of no new st
     changes.onStarred(() => heard.push("starred")),
     changes.onYtSongSignal(() => heard.push("streamed star")),
     changes.onUnstarred((ids) => heard.push(`unstarred ${ids.join(" ")}`)),
-    changes.onStarsRestored(() => heard.push(`restored ${listed().length}`)),
+    changes.onMarksRestored(() => heard.push(`restored ${listed().length}`)),
   ];
   let saves = 0;
   stops.push(favorites.onFavoritesSaved(() => saves++));

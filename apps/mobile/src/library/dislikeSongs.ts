@@ -17,11 +17,18 @@ import { currentLocalisation } from "@/localisation/localisation";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 import { showError } from "@/overlay/alert";
 import { showDislikeToast } from "@/overlay/dislikeToast";
+import { showUndoToast } from "@/overlay/undoToast";
 import { skipToNext } from "@/playback/actions";
 import { queueState } from "@/playback/Queue";
 import type { FindInLibrary } from "@/ytmusic/libraryFinder";
 
-import { dislikedSongsNow, forgetDislikes, keepDislikes, loadDislikes } from "./dislikes";
+import {
+  dislikedSongsNow,
+  forgetDislikes,
+  keepDislikes,
+  loadDislikes,
+  restoreDislikes,
+} from "./dislikes";
 import { currentFavoriteIds, knownStarNow, ytSongStarredNow } from "./favorites";
 import { LibraryStore } from "./LibraryStore";
 import { appRuntime } from "./runtime";
@@ -162,6 +169,23 @@ const write = async (changes: MarkChanges<Subject>, find: FindInLibrary): Promis
 /** Tells the owner a dislike, its removal or its Undo wasn't saved. */
 export const dislikeFailed = (error: unknown): void => {
   void showError(currentLocalisation().strings.playbackText.couldntUpdateTheSong, error);
+};
+
+/**
+ * Remove in Settings › Disliked songs: forgets the dislike kept under [key], and says so on a
+ * toast whose Undo puts it back at its date. It leaves the star alone.
+ */
+export const removeDislike = async (key: string): Promise<void> => {
+  try {
+    const removed = await forgetDislikes([key]);
+    if (removed.length === 0) return;
+    void showUndoToast(
+      currentLocalisation().strings.itemActions.dislikeRemoved,
+      () => void restoreDislikes(removed).catch(dislikeFailed),
+    );
+  } catch (error) {
+    dislikeFailed(error);
+  }
 };
 
 /**

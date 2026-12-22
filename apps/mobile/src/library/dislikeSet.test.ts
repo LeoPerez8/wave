@@ -18,8 +18,14 @@ const store = (kept: string[] = [], tracks: { id: number; videoId: string }[] = 
     },
     forget: async (keys) => {
       if (state.fail) throw new Error("disk full");
-      for (const key of keys) state.kept.delete(key);
+      const gone = keys.filter((key) => state.kept.delete(key));
+      return gone.map((key) => ({ ...song(key), dislikedAt: 1_000 }));
     },
+    restore: async (removed) => {
+      if (state.fail) throw new Error("disk full");
+      for (const { key } of removed) state.kept.add(key);
+    },
+    restored: () => state.learned.push("restored"),
     disliked: (songs) => state.learned.push(...songs.map(({ key }) => `+${key}`)),
     undisliked: (keys) => state.learned.push(...keys.map((key) => `-${key}`)),
   };
@@ -116,4 +122,30 @@ test("a saved change is announced: the removal after its write", async () => {
   await set.forget(["7"]);
   assert.deepEqual(state.learned, ["+7", "-7"]);
   assert.equal(saves, 2);
+});
+
+test("Undo of a removal is back under every key, saved, and learned as no new dislike", async () => {
+  const { set, state } = store(["yt:abc"], [{ id: 42, videoId: "abc" }]);
+  await set.load();
+  const removed = await set.forget(["42"]);
+  assert.deepEqual(
+    removed.map(({ key }) => key),
+    ["yt:abc"],
+  );
+  let saves = 0;
+  set.onSaved(() => saves++);
+  await set.restore(removed);
+  assert.deepEqual([...set.now()].toSorted(), ["42", "yt:abc"]);
+  assert.deepEqual([...state.kept], ["yt:abc"]);
+  assert.deepEqual(state.learned, ["-42", "-yt:abc", "restored"]);
+  assert.equal(saves, 1);
+});
+
+test("an Undo that fails to save rejects and leaves the dislike removed", async () => {
+  const { set, state } = store(["yt:abc"]);
+  await set.load();
+  const removed = await set.forget(["yt:abc"]);
+  state.fail = true;
+  await assert.rejects(set.restore(removed), /disk full/);
+  assert.equal(set.now().size, 0);
 });

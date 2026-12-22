@@ -31,6 +31,7 @@ import { confirmAction } from "@/overlay/alert";
 import { CardEntries } from "@/overlay/CardEntries";
 import { followUp, openOverlay, OverlayContentHeight, presentOverlay } from "@/overlay/overlay";
 import { showToast } from "@/overlay/toast";
+import { showUndoToast } from "@/overlay/undoToast";
 import { PERF_ENABLED, perfMark } from "@/perf/perf";
 import { useThemeColor } from "@/theme/useThemeColor";
 
@@ -51,6 +52,7 @@ import {
   playlistPresence,
   removePlaylistImage,
   renamePlaylist,
+  undoAddToPlaylist,
 } from "./playlists";
 import { forgetDeletedYtLibraryPlaylists } from "./ytLibraryImport";
 
@@ -206,16 +208,16 @@ export const openAddToPlaylist = (subject: AddSubject): void => {
 const addSongs = (playlistId: number, songs: () => Promise<readonly PlaylistSong[]>): void => {
   void songs()
     .then((rows) => addToPlaylist(playlistId, rows))
-    .then((result) =>
-      toast(
-        describePlaylistAdd(
-          result.name,
-          result.added,
-          result.alreadyIn,
-          currentLocalisation().language,
-        ),
-      ),
-    )
+    .then(({ name, added, alreadyIn, itemIds }) => {
+      const line = describePlaylistAdd(name, added, alreadyIn, currentLocalisation().language);
+      if (added === 0) toast(line);
+      else
+        void showUndoToast(
+          line,
+          () =>
+            void undoAddToPlaylist(playlistId, itemIds).catch(failed(() => text().couldntUndoAdd)),
+        );
+    })
     .catch(failed(() => text().couldntAdd));
 };
 

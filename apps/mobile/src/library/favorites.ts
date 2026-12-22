@@ -19,7 +19,7 @@ import {
   onSavedStars,
   publishLibraryChange,
   publishStarred,
-  publishStarsRestored,
+  publishMarksRestored,
   publishUnstarred,
 } from "./libraryChanges";
 import { LibraryStore } from "./LibraryStore";
@@ -168,7 +168,7 @@ export const restoreStars = async (unstarred: readonly UnstarredSong[]): Promise
   );
   // The favorites without a file too, which have no id to say.
   publishLibraryChange({ kind: "favorites" });
-  publishStarsRestored();
+  publishMarksRestored();
 };
 
 /**

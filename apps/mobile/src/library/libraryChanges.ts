@@ -88,18 +88,18 @@ export const onUnstarred = (listener: (trackIds: readonly string[]) => void): ((
   };
 };
 
-const starsRestoredListeners = new Set<() => void>();
+const marksRestoredListeners = new Set<() => void>();
 
-/** Tells what follows stars (the taste profile) that Undo put back stars the owner had taken off. */
-export const publishStarsRestored = (): void => {
-  for (const listener of starsRestoredListeners) listener();
+/** Tells the taste profile that Undo put back stars or dislikes the owner had taken off. */
+export const publishMarksRestored = (): void => {
+  for (const listener of marksRestoredListeners) listener();
 };
 
-/** Calls [listener] once each Undo of an unstar is saved (`publishStarsRestored`); returns how to stop. */
-export const onStarsRestored = (listener: () => void): (() => void) => {
-  starsRestoredListeners.add(listener);
+/** Calls [listener] once each Undo of an unstar or of a removed dislike is saved (`publishMarksRestored`); returns how to stop. */
+export const onMarksRestored = (listener: () => void): (() => void) => {
+  marksRestoredListeners.add(listener);
   return () => {
-    starsRestoredListeners.delete(listener);
+    marksRestoredListeners.delete(listener);
   };
 };
 

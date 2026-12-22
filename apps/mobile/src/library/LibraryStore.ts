@@ -4,7 +4,9 @@ import {
   keepRecognizedSong,
   listRecognizedSongs,
   removeRecognizedSong,
+  restoreRecognizedSongs,
   type RecognizedSongRow,
+  type RemovedRecognizedSong,
 } from "@wave/client/db/recognizedSongs";
 import {
   listSongs,
@@ -27,6 +29,8 @@ import {
   markScanned,
   removeExcludedFolder,
   clearRecentSearches,
+  restoreRecentSearches,
+  type ClearedSearch,
   albumsByIds,
 } from "@wave/client/db/libraryQueries";
 import {
@@ -433,6 +437,7 @@ import {
   deletePlaylist,
   movePlaylistItem,
   removePlaylistItems,
+  undoPlaylistAdd,
   restorePlaylistItems,
   restoreGraveyardItem,
   forgetGraveyardItems,
@@ -512,6 +517,7 @@ import {
 } from "@wave/client/db/madeForYou";
 import {
   removeDislikes,
+  restoreDislikes,
   selectDislikedTracks,
   selectDislikes,
   setDislikes,
@@ -1278,7 +1284,12 @@ export class LibraryStore extends Context.Service<
     readonly listRecentSearches: Effect.Effect<readonly string[], LibraryStoreError>;
     /** Adds a search to the recent ones (see Core's `rememberSearch`); returns them, newest first. */
     readonly rememberSearch: (query: string) => Effect.Effect<readonly string[], LibraryStoreError>;
-    readonly clearRecentSearches: Effect.Effect<void, LibraryStoreError>;
+    /** Clears the recent searches; returns them for `restoreRecentSearches`. */
+    readonly clearRecentSearches: Effect.Effect<readonly ClearedSearch[], LibraryStoreError>;
+    /** Undo of a clear; returns the recent searches after it, newest first. */
+    readonly restoreRecentSearches: (
+      cleared: readonly ClearedSearch[],
+    ) => Effect.Effect<readonly string[], LibraryStoreError>;
     /** Recognized songs, newest first: Recognize's matches, on this phone only. */
     readonly listRecognizedSongs: Effect.Effect<readonly RecognizedSongRow[], LibraryStoreError>;
     /** Keeps a match (Core's `writeRecognizeMatch` text); returns Recognized songs after it. */
@@ -1287,12 +1298,19 @@ export class LibraryStore extends Context.Service<
       at: number,
       trackId: number | null,
     ) => Effect.Effect<readonly RecognizedSongRow[], LibraryStoreError>;
-    /** A row's Remove; returns Recognized songs after it. */
+    /** A row's Remove; returns the match it removed, for `restoreRecognizedSongs`. */
     readonly removeRecognizedSong: (
       id: number,
+    ) => Effect.Effect<readonly RemovedRecognizedSong[], LibraryStoreError>;
+    /** Clear history; returns the matches it removed, for `restoreRecognizedSongs`. */
+    readonly clearRecognizedSongs: Effect.Effect<
+      readonly RemovedRecognizedSong[],
+      LibraryStoreError
+    >;
+    /** Undo of either; returns Recognized songs after it. */
+    readonly restoreRecognizedSongs: (
+      removed: readonly RemovedRecognizedSong[],
     ) => Effect.Effect<readonly RecognizedSongRow[], LibraryStoreError>;
-    /** Clear history; returns Recognized songs after it (none). */
-    readonly clearRecognizedSongs: Effect.Effect<readonly RecognizedSongRow[], LibraryStoreError>;
     /**
      * Keeps a found first-release date for a song without one; the song's file (null for a
      * missing song) when it went in, so the date is written there once (`releaseTagDate`).
@@ -1398,6 +1416,11 @@ export class LibraryStore extends Context.Service<
       playlistId: number,
       itemIds: readonly number[],
     ) => Effect.Effect<PlaylistRemoval, LibraryStoreError>;
+    /** Undo of an add: the entries [itemIds] it made leave the playlist, past the Graveyard. */
+    readonly undoPlaylistAdd: (
+      playlistId: number,
+      itemIds: readonly number[],
+    ) => Effect.Effect<void, LibraryStoreError>;
     readonly restoreGraveyardItem: (
       playlistId: number,
       itemId: number,
@@ -1554,8 +1577,14 @@ export class LibraryStore extends Context.Service<
     readonly setDislikes: (
       songs: readonly Omit<DislikedSong, "dislikedAt">[],
     ) => Effect.Effect<void, LibraryStoreError>;
-    /** Forgets the dislikes kept under [keys]. */
-    readonly removeDislikes: (keys: readonly string[]) => Effect.Effect<void, LibraryStoreError>;
+    /** Forgets the dislikes kept under [keys]; returns those it removed, for `restoreDislikes`. */
+    readonly removeDislikes: (
+      keys: readonly string[],
+    ) => Effect.Effect<readonly DislikedSong[], LibraryStoreError>;
+    /** Undo of a removal: the songs [removed] are disliked again since when they were. */
+    readonly restoreDislikes: (
+      removed: readonly DislikedSong[],
+    ) => Effect.Effect<void, LibraryStoreError>;
     /** Every dislike kept, the newest first. */
     readonly listDislikes: Effect.Effect<readonly DislikedSong[], LibraryStoreError>;
     /** The Library's songs the dislikes are about, each with its video (Core's `dislikedSongs` reads them). */
@@ -3051,9 +3080,10 @@ const make = Effect.gen(function* () {
     rememberSearch: (query) =>
       writeAttempt("save the search", () => rememberSearchSync(db, query, Date.now())),
 
-    clearRecentSearches: writeAttempt("clear recent searches", () => {
-      clearRecentSearches(db);
-    }),
+    clearRecentSearches: writeAttempt("clear recent searches", () => clearRecentSearches(db)),
+
+    restoreRecentSearches: (cleared) =>
+      writeAttempt("restore recent searches", () => restoreRecentSearches(db, cleared)),
 
     listRecognizedSongs: attempt("read recognized songs", (db) => listRecognizedSongs(db)),
 
@@ -3064,15 +3094,15 @@ const make = Effect.gen(function* () {
       }),
 
     removeRecognizedSong: (id) =>
-      writeAttempt("remove the recognized song", () => {
-        removeRecognizedSong(db, id);
+      writeAttempt("remove the recognized song", () => removeRecognizedSong(db, id)),
+
+    clearRecognizedSongs: writeAttempt("clear recognized songs", () => clearRecognizedSongs(db)),
+
+    restoreRecognizedSongs: (removed) =>
+      writeAttempt("restore recognized songs", () => {
+        restoreRecognizedSongs(db, removed);
         return listRecognizedSongs(db);
       }),
-
-    clearRecognizedSongs: writeAttempt("clear recognized songs", () => {
-      clearRecognizedSongs(db);
-      return listRecognizedSongs(db);
-    }),
 
     saveReleaseDate: (id, date) =>
       writeAttempt("save release date", () => saveReleaseDate(db, id, date)),
@@ -3159,6 +3189,11 @@ const make = Effect.gen(function* () {
     removePlaylistItems: (playlistId, itemIds) =>
       writeAttempt("remove from the playlist", () =>
         removePlaylistItems(db, playlistId, itemIds, Date.now()),
+      ),
+
+    undoPlaylistAdd: (playlistId, itemIds) =>
+      writeAttempt("undo the playlist add", () =>
+        undoPlaylistAdd(db, playlistId, itemIds, Date.now()),
       ),
 
     restoreGraveyardItem: (playlistId, itemId) =>
@@ -3271,6 +3306,9 @@ const make = Effect.gen(function* () {
 
     removeDislikes: (keys) =>
       writeAttempt("forget dislikes", () => removeDislikes(db, keys, Date.now())),
+
+    restoreDislikes: (removed) =>
+      writeAttempt("restore dislikes", () => restoreDislikes(db, removed, Date.now())),
 
     listDislikes: attempt("read dislikes", (db) => selectDislikes(db)),
     dislikedTracks: attempt("read the disliked songs' tracks", (db) => selectDislikedTracks(db)),
