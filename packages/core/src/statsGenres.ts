@@ -13,7 +13,6 @@ const PODIUM_RISE = 160;
 const podiumOrder = (count: number): number[] => {
   const ranks = Array.from({ length: count }, (_, index) => index + 1);
   return [
-    // oxlint-disable-next-line unicorn/no-array-reverse -- reverses a fresh array; Hermes lacks toReversed
     ...ranks.filter((rank) => rank % 2 === 0).reverse(),
     ...ranks.filter((rank) => rank % 2 === 1),
   ];

@@ -55,13 +55,9 @@ export const artistSongOrder = <S extends YtSong, L extends LibrarySongKey>(
     }));
   // With Library selected only the Library's songs are ranked.
   if (!context.online)
-    return (
-      ranked
-        .map((row) => (row.source === "library" ? row : { ...row, popularRank: undefined }))
-        // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
-        .sort(byRank)
-    );
-  // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
+    return ranked
+      .map((row) => (row.source === "library" ? row : { ...row, popularRank: undefined }))
+      .sort(byRank);
   ranked.sort(
     (a, b) =>
       byRank(a, b) ||

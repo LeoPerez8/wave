@@ -64,7 +64,7 @@ export const startAutoLyricLines = (ports: AutoLyricLinesPorts): AutoLyricLinesS
     // Not queued yet (a resumed queue JS hasn't taken over): the next report tries again.
     if (path === null) return;
     loaded = { itemId, lyrics: null };
-    ports
+    void ports
       .readLyrics(path)
       // A file that can't be read (or a streamed song, which has no file) has no lyrics to show.
       .catch(() => NONE)

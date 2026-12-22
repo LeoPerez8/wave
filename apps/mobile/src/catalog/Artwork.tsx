@@ -69,7 +69,6 @@ export function Artwork({
   useLayoutEffect(() => {
     ready.current?.(undefined);
     // Reset readiness before loading a new image or retrying it.
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies
   }, [uri, retry]);
   const captured = useCapturedImage(uri);
   if (uri !== undefined && captured !== undefined) {

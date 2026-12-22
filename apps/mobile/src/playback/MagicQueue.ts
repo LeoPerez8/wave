@@ -1491,7 +1491,7 @@ export const layer = Layer.effectDiscard(
       }
       if (captureEnabled && isOrdinaryCaptureSession(session))
         captureQueueProgress(
-          captureQueue,
+          (row) => void captureQueue(row),
           { platform: "mobile", kind: "ordinary" },
           session,
           before,

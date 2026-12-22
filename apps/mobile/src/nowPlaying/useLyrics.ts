@@ -19,7 +19,7 @@ export const useLyrics = (path: string | null): Lyrics | null => {
   useEffect(() => {
     if (path === null) return undefined;
     let current = true;
-    readTrackLyrics(path).then((lyrics) => {
+    void readTrackLyrics(path).then((lyrics) => {
       if (current) setRead({ path, lyrics });
     });
     return () => {

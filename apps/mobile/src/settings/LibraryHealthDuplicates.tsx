@@ -136,7 +136,6 @@ function DuplicateGroupRows({
   const { fontScale } = useWindowDimensions();
   const h = strings.libraryHealth;
   const key = groupKey(group.choice);
-  // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
   const copies = [group.choice.keep, ...group.choice.drop.map((d) => d.copy)].sort(
     (a, b) => a.id - b.id,
   );

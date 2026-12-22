@@ -714,7 +714,6 @@ const grouped = (plays: readonly UnlinkedPlay[]) => {
     else group.ids.push(play.id);
   }
   // Deleted files' plays first: they had a file's credit; then streams, then recordings.
-  // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
   return [...groups.values()].sort(
     (a, b) => rank(a.latest) - rank(b.latest) || b.latest.id - a.latest.id,
   );

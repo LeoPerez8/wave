@@ -393,7 +393,7 @@ function OverlayCard({
     if (!entry.hosted) return;
     setToZero(dragged, progress, placed, shownHeight, armed, veilShown, veilStarted);
   }, [
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- each menu the shell takes on starts from zero
+    // Each menu the shell takes on starts from zero.
     entry.id,
     entry.hosted,
     dragged,

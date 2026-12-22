@@ -22,8 +22,6 @@ fi
 # Stage mechanical fixes even if another file failed linting or formatting.
 status=0
 if (( ${#sources[@]} )); then
-  # Oxlint classifies unused import removal as a suggestion.
-  node_modules/.bin/oxlint -A all -D no-unused-vars --fix-suggestions "${sources[@]}" || status=$?
   node_modules/.bin/oxlint --fix "${sources[@]}" || status=$?
 fi
 node_modules/.bin/prettier --write --ignore-unknown --log-level warn "${files[@]}" || status=$?

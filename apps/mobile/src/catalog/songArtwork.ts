@@ -104,7 +104,6 @@ export function useSongArtwork(
       stopNetwork();
     };
     // A retry or provider change starts a fresh resolution even for the same image.
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies
   }, [key, enabled, retry, url, title, artist, videoId, album, isAlbum, isMosaic, pixels]);
   const shown = key && answer?.key === key ? answer.uri : url;
   return provider && !enabled && shown && /^https?:/i.test(shown) ? undefined : shown;

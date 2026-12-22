@@ -110,7 +110,7 @@ export const followStreamedArtistLink = (link: StreamedArtistLink<ArtistRow>): v
     if (resolved === undefined) {
       failNowPlayingLink(timingId);
       const { library } = currentLocalisation().strings;
-      showError(library.couldntOpenArtist, library.ytMusicTurnedOff);
+      void showError(library.couldntOpenArtist, library.ytMusicTurnedOff);
       return;
     }
     if (resolved?.kind === "open") openStreamedArtist(resolved.target);
@@ -123,7 +123,7 @@ export const followStreamedArtistLink = (link: StreamedArtistLink<ArtistRow>): v
   void followStreamedArtistTap(link, { resolve: resolveStreamedArtistTap, deliver }).catch(
     (error: unknown) => {
       failNowPlayingLink(timingId);
-      showError(currentLocalisation().strings.library.couldntOpenArtist, error);
+      void showError(currentLocalisation().strings.library.couldntOpenArtist, error);
     },
   );
 };
@@ -168,7 +168,7 @@ const openArtistChoice = (artistIds: readonly number[], timingId?: number): void
       },
       (error: unknown) => {
         failNowPlayingLink(timingId);
-        showError(currentLocalisation().strings.library.couldntReadArtists, error);
+        void showError(currentLocalisation().strings.library.couldntReadArtists, error);
       },
     ),
   );

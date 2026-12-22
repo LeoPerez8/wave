@@ -149,7 +149,6 @@ export const decideStyleEvidence = (input: StyleEvidenceInput): StyleEvidenceDec
 
   const ordered = [...ranked.entries()]
     .map(([style, value]) => ({ style, ...value }))
-    // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
     .sort((a, b) => b.confidence - a.confidence || a.at - b.at)
     .map(({ style, confidence, evidence }) => ({ style, confidence, evidence }));
   const conflicting = ordered.length > 1 && ordered[0]!.confidence === ordered[1]!.confidence;

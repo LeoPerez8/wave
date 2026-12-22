@@ -128,7 +128,6 @@ export const writeTaxRun = (catalogs: Catalogs, songs: number): WriteTaxRun => {
 
 /** The nearest-rank [share] percentile of [values]. */
 export const nearestRank = (values: readonly number[], share: number): number => {
-  // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array
   const sorted = [...values].sort((a, b) => a - b);
   return sorted[Math.max(0, Math.ceil(share * sorted.length) - 1)]!;
 };

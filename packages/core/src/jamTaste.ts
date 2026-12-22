@@ -61,7 +61,6 @@ export const JAM_TOP_ARTISTS = 3;
 const topArtists = (scores: Iterable<readonly [string, number]>, limit: number): string[] =>
   [...scores]
     .filter(([, score]) => score > 0 && Number.isFinite(score))
-    // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
     .sort(([a, aScore], [b, bScore]) => bScore - aScore || (a < b ? -1 : 1))
     .slice(0, limit)
     .map(([artist]) => artist);

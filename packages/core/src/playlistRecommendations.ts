@@ -411,7 +411,6 @@ function* rankedPlaylistRecommendationsSteps(
       score: candidate.score + similarity(track) + PLAYLIST_FEEDBACK_WEIGHT * adjustment(track),
     });
   }
-  // oxlint-disable-next-line unicorn/no-array-sort -- fresh results, Hermes lacks toSorted
   const priority = (track: PlaylistRecommendationTrack) =>
     Number(track.favorite === true || track.downloaded === true);
   return yield* sortSteps(

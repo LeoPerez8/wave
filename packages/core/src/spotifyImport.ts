@@ -118,7 +118,6 @@ const reading = (
   }
   return {
     title: fold(title),
-    // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
     editions: [...new Set(editions)].sort(),
     from,
     main: artists[0] ?? "",

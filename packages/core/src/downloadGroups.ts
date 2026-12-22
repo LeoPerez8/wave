@@ -140,7 +140,6 @@ export const downloadingList = <S extends YtSong>(
     }
   }
   const order = (group: Building<S>): number => group.next ?? -1;
-  // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
   const sorted = [...groups.entries()].sort(
     ([, a], [, b]) => order(a) - order(b) || a.first - b.first,
   );

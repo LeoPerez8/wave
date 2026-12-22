@@ -445,7 +445,6 @@ export const createSearchCatalog = <S extends string, E extends SearchEntry>(
           }
         }
       }
-      // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
       const added = [...rows].sort(order);
       // A scan batch goes in place too: its rows are prepared and filed, the rest keep theirs.
       if (

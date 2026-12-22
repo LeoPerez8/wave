@@ -160,7 +160,6 @@ export const testSyncService = (
   ) => {
     const changed = [...held.values()]
       .filter((entry) => entry.changeNo > since && keep(entry.table, entry.row))
-      // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array
       .sort((a, b) => a.changeNo - b.changeNo);
     const page = changed.slice(0, pageSize);
     const tables: Record<string, readonly unknown[]> = { ...EMPTY_SYNC_TABLES };

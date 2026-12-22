@@ -112,7 +112,7 @@ export interface SpotifyPlaylistShare {
   /** The id of the Spotify playlist sharing made for this Wave playlist before. */
   readonly recall: () => string | undefined;
   readonly remember: (playlistId: string) => void;
-  readonly writeClipboard: (text: string) => void;
+  readonly writeClipboard: (text: string) => Promise<void>;
   readonly sleep?: (ms: number) => Promise<void>;
 }
 
@@ -184,7 +184,7 @@ export const shareSpotifyPlaylist = async (
         method: index === 0 ? "PUT" : "POST",
         ...json({ uris }),
       });
-    options.writeClipboard(spotifyPlaylistUrl(id));
+    await options.writeClipboard(spotifyPlaylistUrl(id));
     return { kind: "shared", found: shared.found, total: shared.total };
   } catch (error) {
     return { kind: "failed", reason: error instanceof Stop ? error.reason : "failed" };
@@ -199,7 +199,7 @@ export const shareLibraryPlaylist = (
   ports: {
     readonly db: LibraryDatabase;
     readonly account: Pick<SpotifyAccountService, "session" | "request">;
-    readonly writeClipboard: (text: string) => void;
+    readonly writeClipboard: (text: string) => Promise<void>;
   },
   playlistId: number,
 ): Promise<SpotifyShareOutcome> => {

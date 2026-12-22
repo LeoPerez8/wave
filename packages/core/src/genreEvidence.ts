@@ -269,7 +269,6 @@ class Support {
     const origins = (units: Set<Unit>) => new Set([...units].map((unit) => unit.origin)).size;
     const kept = [...this.byKey.values()]
       .map((entry, at) => ({ ...entry, at, support: origins(entry.units) }))
-      // oxlint-disable-next-line unicorn/no-array-sort -- sorts the fresh array map made; Hermes lacks toSorted
       .sort((a, b) => b.support - a.support || a.at - b.at)
       .slice(0, DECIDED_GENRES_MAX);
     return {

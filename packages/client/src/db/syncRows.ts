@@ -198,22 +198,19 @@ export const selectAccountTrackIds = (
 /** The Tracks with the recording keys [keys], as `selectTrackIdentities` reads them. */
 const selectKeyedTracks = (db: LibraryDatabase, keys: readonly string[]) => {
   const { tracks } = schema;
-  return (
-    chunks([...new Set(keys)])
-      .flatMap((some) =>
-        db
-          .select({
-            id: tracks.id,
-            recordingKey: tracks.recordingKey,
-            durationMs: tracks.durationMs,
-          })
-          .from(tracks)
-          .where(inArray(tracks.recordingKey, some))
-          .all(),
-      )
-      // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
-      .sort((a, b) => a.id - b.id)
-  );
+  return chunks([...new Set(keys)])
+    .flatMap((some) =>
+      db
+        .select({
+          id: tracks.id,
+          recordingKey: tracks.recordingKey,
+          durationMs: tracks.durationMs,
+        })
+        .from(tracks)
+        .where(inArray(tracks.recordingKey, some))
+        .all(),
+    )
+    .sort((a, b) => a.id - b.id);
 };
 
 // --- What goes up ------------------------------------------------------------
@@ -1573,7 +1570,6 @@ export const entryCandidates = (
   if (wanted.some((entry) => entry.title !== null)) {
     for (const row of read(isNull(tracks.matchTitle))) found.set(row.id, row);
   }
-  // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
   return [...found.values()].sort((a, b) => a.id - b.id);
 };
 
