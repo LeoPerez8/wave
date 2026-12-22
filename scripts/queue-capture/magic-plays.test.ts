@@ -28,30 +28,51 @@ const report = (entries: readonly string[]): string => {
   }
 };
 
+/** What [printed] says, a row's cells each: blank lines and padding left out. */
+const rowsOf = (printed: string): string[][] =>
+  printed
+    .split("\n")
+    .filter((line) => line.trim() !== "")
+    .map((line) => line.trim().split(/\s{2,}/));
+
 const play = (rest: string) => `I MagicQueue: Magic Queue play: ${rest}`;
 
-test("prints plays, early skips and discoveries in total and by start, place and genre fit", () => {
+test("prints the recommendations' rates by start, place and genre fit, and the first songs' apart", () => {
   const printed = report([
     play("start=home place=first source=file new=no genre=unknown end=completed heard=180s"),
+    play("start=home place=first source=file new=no genre=unknown end=early-skip heard=9s"),
     'I WaveTiming: Read "list songs" held JS 640 ms (12,431 rows) on /(tabs)',
     play("start=home batch=1 place=1 source=stream new=yes genre=fits end=completed heard=200s"),
     play("start=home batch=1 place=2 source=stream new=yes genre=differs end=early-skip heard=29s"),
     play("start=search batch=2 place=1 source=file new=no genre=fits end=late-skip heard=31s"),
   ]);
-  const rows = printed.split("\n").map((line) => line.trim().split(/\s{2,}/));
-  const has = (...row: string[]) =>
-    assert.ok(
-      rows.some((each) => each.join("|") === row.join("|")),
-      `${row.join(" ")} in\n${printed}`,
-    );
-  has("Total", "4", "25%", "25%");
-  has("home", "3", "33%", "33%");
-  has("search", "1", "0%", "0%");
-  has("first song", "1", "0%", "0%");
-  has("place 1", "2", "0%", "50%");
-  has("place 2", "1", "100%", "0%");
-  has("fits", "2", "0%", "50%");
-  has("differs", "1", "100%", "0%");
+  assert.deepEqual(rowsOf(printed), [
+    ["plays", "early skip", "discovery"],
+    ["Recommendations", "3", "33%", "33%"],
+    ["By start"],
+    ["home", "2", "50%", "50%"],
+    ["search", "1", "0%", "0%"],
+    ["By place"],
+    ["place 1", "2", "0%", "50%"],
+    ["place 2", "1", "100%", "0%"],
+    ["By genre fit (batches only)"],
+    ["fits", "2", "0%", "50%"],
+    ["differs", "1", "100%", "0%"],
+    ["First song, by start"],
+    ["home", "2", "50%", "0%"],
+  ]);
+});
+
+test("a log of first songs alone gives the recommendations no rate", () => {
+  const printed = report([
+    play("start=search place=first source=file new=yes genre=fits end=completed heard=180s"),
+  ]);
+  assert.deepEqual(rowsOf(printed), [
+    ["plays", "early skip", "discovery"],
+    ["Recommendations", "0", "-", "-"],
+    ["First song, by start"],
+    ["search", "1", "0%", "100%"],
+  ]);
 });
 
 test("a log without Magic Queue plays gives no rate", () => {

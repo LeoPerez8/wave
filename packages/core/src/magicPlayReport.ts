@@ -38,6 +38,15 @@ export interface MagicPlayReport extends MagicPlay {
   readonly seconds: number;
 }
 
+/** [session] opening on its picked song [trackId]: the app log calls it the first, not its batch's. */
+export const magicOpenedBy = (session: MagicSession, trackId: string): MagicSession => ({
+  ...session,
+  picks: {
+    ...session.picks,
+    [trackId]: { at: "first", fit: session.picks?.[trackId]?.fit ?? "unknown" },
+  },
+});
+
 /**
  * What [play] is to [session]: null unless it plays from its queue and the
  * session started with the song or picked it, so none for a song lined up by
@@ -116,13 +125,21 @@ export interface MagicPlayRates {
   readonly discovery: number | null;
 }
 
+type NamedRates = MagicPlayRates & { readonly name: string };
+
+/**
+ * The songs Wave recommended (a batch's and the stand-ins), and apart from
+ * them the first songs, which the listener usually picked.
+ */
 export interface MagicPlaySummary {
+  /** Every recommendation: the Goal's two rates. */
   readonly total: MagicPlayRates;
-  readonly byStart: readonly (MagicPlayRates & { readonly name: string })[];
-  /** The first song, each place in a batch, and the Library stand-ins. */
-  readonly byPlace: readonly (MagicPlayRates & { readonly name: string })[];
-  /** Of the songs a batch ranked: no ranking weighed the first song or a stand-in. */
-  readonly byGenreFit: readonly (MagicPlayRates & { readonly name: string })[];
+  readonly byStart: readonly NamedRates[];
+  /** Each place in a batch, and the Library stand-ins. */
+  readonly byPlace: readonly NamedRates[];
+  /** Of the songs a batch ranked: no ranking weighed a stand-in. */
+  readonly byGenreFit: readonly NamedRates[];
+  readonly firstByStart: readonly NamedRates[];
 }
 
 const ratesOf = (plays: readonly MagicPlayReport[]): MagicPlayRates => {
@@ -135,29 +152,42 @@ const ratesOf = (plays: readonly MagicPlayReport[]): MagicPlayRates => {
   };
 };
 
-/** The rates of [plays] in total and by start, place and genre fit; a group without plays is left out. */
+/** The rates of those of [plays] that [belongs] says, as [name]; none without a play. */
+const group = (
+  plays: readonly MagicPlayReport[],
+  name: string,
+  belongs: (play: MagicPlayReport) => boolean,
+): NamedRates[] => {
+  const own = plays.filter(belongs);
+  return own.length === 0 ? [] : [{ name, ...ratesOf(own) }];
+};
+
+const ratesByStart = (plays: readonly MagicPlayReport[]): NamedRates[] =>
+  [...MAGIC_STARTS, "unknown"].flatMap((start) =>
+    group(plays, start, (play) => play.start === start),
+  );
+
+/**
+ * The rates of [plays]' recommendations in total and by start, place and
+ * genre fit, and of the first songs by start; a group without plays is left out.
+ */
 export const magicPlaySummary = (plays: readonly MagicPlayReport[]): MagicPlaySummary => {
-  const group = (name: string, belongs: (play: MagicPlayReport) => boolean) => {
-    const own = plays.filter(belongs);
-    return own.length === 0 ? [] : [{ name, ...ratesOf(own) }];
-  };
+  const recommended = plays.filter((play) => play.at !== "first");
   const placeOf = ({ at }: MagicPlayReport): number | null =>
     typeof at === "string" ? null : at.place;
   const lastPlace = plays.reduce((last, play) => Math.max(last, placeOf(play) ?? 0), 0);
   return {
-    total: ratesOf(plays),
-    byStart: [...MAGIC_STARTS, "unknown"].flatMap((start) =>
-      group(start, (play) => play.start === start),
-    ),
+    total: ratesOf(recommended),
+    byStart: ratesByStart(recommended),
     byPlace: [
-      ...group("first song", (play) => play.at === "first"),
       ...Array.from({ length: lastPlace }, (_, index) => index + 1).flatMap((place) =>
-        group(`place ${place}`, (play) => placeOf(play) === place),
+        group(recommended, `place ${place}`, (play) => placeOf(play) === place),
       ),
-      ...group("stand-in", (play) => play.at === "stand-in"),
+      ...group(recommended, "stand-in", (play) => play.at === "stand-in"),
     ],
     byGenreFit: GENRE_FITS.flatMap((fit) =>
-      group(fit, (play) => placeOf(play) !== null && play.fit === fit),
+      group(recommended, fit, (play) => placeOf(play) !== null && play.fit === fit),
     ),
+    firstByStart: ratesByStart(plays.filter((play) => play.at === "first")),
   };
 };

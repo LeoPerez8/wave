@@ -207,6 +207,28 @@ export const endPlay = (db: LibraryDatabase, id: number, play: PlayEvent): void 
     settlePlayWrite(tx);
   });
 
+/**
+ * Whether [play]'s song (#2468: its file and its videos are one) had a counted play that started
+ * before it. By when they started, so the answer is the same however late it's read: once [play]
+ * itself counts, or after later plays.
+ */
+export const songPlayedBefore = (
+  db: LibraryDatabase,
+  play: Pick<PlayEvent, "trackId" | "startedAt">,
+): boolean => {
+  const ref = parseTrackId(play.trackId);
+  if (ref === null) return false;
+  const songs =
+    ref.kind === "library"
+      ? sql`SELECT song_id FROM song_files WHERE track_id = ${ref.id}`
+      : sql`SELECT song_id FROM song_aliases WHERE alias = ${`v:${ref.videoId}`}`;
+  return (
+    db.all(sql`SELECT 1 FROM play_events
+      WHERE song_id IN (${songs}) AND started_at < ${play.startedAt} AND counted = 1 LIMIT 1`)
+      .length > 0
+  );
+};
+
 /** A recorded play with its row id. */
 export interface RecordedPlay {
   readonly id: number;

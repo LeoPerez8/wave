@@ -23,16 +23,17 @@ interface FollowedPlay {
 const identity = (play: PlayEvent): string => `${play.trackId}:${play.startedAt}`;
 
 /**
- * [session] is the Magic Queue under way, and [countedPlays] a song's
- * counted plays, read off the tap path: neither listener waits for it.
+ * [session] is the Magic Queue under way, and [playedBefore] whether a play's
+ * song had a counted play that started before it, read off the tap path:
+ * neither listener waits for it, and it answers the same however late it's read.
  */
 export const createMagicPlayLog = ({
   session,
-  countedPlays,
+  playedBefore,
   log,
 }: {
   readonly session: () => MagicSession | null;
-  readonly countedPlays: (trackId: string) => Promise<number>;
+  readonly playedBefore: (play: PlayEvent) => Promise<boolean>;
   readonly log: (level: LogLevel, message: string) => void;
 }) => {
   const plays = new Map<string, FollowedPlay | null>();
@@ -41,12 +42,10 @@ export const createMagicPlayLog = ({
     const active = session();
     const magic = active === null ? null : magicPlay(active, play);
     if (magic === null) return null;
-    // The history holds [play] already: once it counts, it's one of those read.
-    const own = play.counted ? 1 : 0;
     return {
       magic,
-      isNew: countedPlays(play.trackId).then(
-        (counted) => counted <= own,
+      isNew: playedBefore(play).then(
+        (played) => !played,
         () => null,
       ),
     };

@@ -270,6 +270,43 @@ export const nativeStubs = (
 });
 
 /**
+ * Stubs for every import the modules [urls] make themselves, but those [real] matches: each
+ * export is its source in [fakes] (by specifier and name, with `Effect` in reach), and any other
+ * answers whatever is asked of it.
+ */
+export const stubImports = (
+  urls: readonly string[],
+  real: RegExp,
+  fakes: Readonly<Record<string, Readonly<Record<string, string>>>>,
+): Record<string, string> => {
+  const names = new Map<string, Set<string>>();
+  for (const url of urls)
+    for (const [, clause, from] of readFileSync(new URL(url), "utf8").matchAll(
+      /^import (?!type )([^;]*?) from "([^"]+)";/gms,
+    )) {
+      if (real.test(from!)) continue;
+      const own = names.get(from!) ?? new Set();
+      names.set(from!, own);
+      for (const name of clause!.replace(/^[^{]*\{|\}[^}]*$/g, "").split(","))
+        if (/^\s*\w+/.test(name) && !/^\s*type /.test(name)) own.add(name.trim().split(" ")[0]!);
+    }
+  return Object.fromEntries(
+    [...names].map(([from, own]) => [
+      from,
+      stubModule(`
+        import * as Effect from ${JSON.stringify(import.meta.resolve("effect/Effect"))};
+        const any = new Proxy(function () {}, {
+          get: (_, key) => (key === "then" ? undefined : key === Symbol.toPrimitive ? () => "" : any),
+          apply: () => any,
+          construct: () => any,
+        });
+        export default any;
+        ${[...own].map((name) => `export const ${name} = ${fakes[from]?.[name] ?? "any"};`).join("\n")}`),
+    ]),
+  );
+};
+
+/**
  * Imports [urls] with [stubs] replacing imports by specifier; `@/` resolves
  * to `src/` and `.tsx` modules are transformed with Babel. Hooks are removed
  * once the modules are loaded.

@@ -1446,6 +1446,7 @@ export { magicPickEnded } from "./magicQueue.ts";
 export { magicBatchLine } from "./magicBatchReport.ts";
 export type { MagicBatchOutcome, MagicBatchReport, MagicSourceCount } from "./magicBatchReport.ts";
 export {
+  magicOpenedBy,
   magicPlay,
   magicPlayLine,
   magicPlaySummary,
@@ -4359,6 +4360,7 @@ export {
   magicStandIn,
   magicStandInDue,
   magicStandInHeld,
+  magicStandInPlaced,
   magicStandInSteps,
 } from "./magicStandIn.ts";
 export type { MagicStandIn, MagicStandInOptions } from "./magicStandIn.ts";

@@ -11,8 +11,7 @@ import {
   type PlayEvent,
 } from "@wave/core";
 
-import { recordPlay, updatePlay } from "@wave/client/db/playHistory";
-import { songCountedPlays } from "@wave/client/db/playTotals";
+import { recordPlay, songPlayedBefore, updatePlay } from "@wave/client/db/playHistory";
 import { addTrack, closeTestDatabase, openTestDatabase } from "@wave/client/testing";
 
 import { createMagicPlayLog } from "./magicPlayLog.ts";
@@ -28,17 +27,17 @@ const HOME = sessionOf("a", "home");
 const SEARCH = sessionOf("b", "search");
 
 let session: MagicSession | null = HOME;
-let counted: () => Promise<number> = async () => 0;
+let playedBefore: (play: PlayEvent) => Promise<boolean> = async () => false;
 let lines: string[] = [];
 const log = createMagicPlayLog({
   session: () => session,
-  countedPlays: () => counted(),
+  playedBefore: (play) => playedBefore(play),
   log: (level, message) => lines.push(`${level} ${message}`),
 });
 
 beforeEach(() => {
   session = HOME;
-  counted = async () => 0;
+  playedBefore = async () => false;
   lines = [];
 });
 
@@ -72,7 +71,7 @@ test("a play writes one line, once it ends", async () => {
 });
 
 test("a song played before isn't new", async () => {
-  counted = async () => 3;
+  playedBefore = async () => true;
   log.started(playOf(HOME));
   log.ended(completed(playOf(HOME)));
   await setImmediate();
@@ -88,19 +87,19 @@ test("a play keeps the queue it started in when another replaces it", async () =
 });
 
 test("a slow read of the song's plays holds nothing back, and its line comes after", async () => {
-  let answer = (_plays: number): void => {};
-  counted = () => new Promise((resolve) => (answer = resolve));
+  let answer = (_played: boolean): void => {};
+  playedBefore = () => new Promise((resolve) => (answer = resolve));
   log.started(playOf(HOME));
   log.ended(completed(playOf(HOME)));
   await setImmediate();
   assert.deepEqual(lines, []);
-  answer(0);
+  answer(false);
   await setImmediate();
   assert.deepEqual(lines, [line("home", "yes")]);
 });
 
 test("a failed read never throws, and says only that the play has no line", async () => {
-  counted = () => Promise.reject(new Error("no such song: Invented"));
+  playedBefore = () => Promise.reject(new Error("no such song: Invented"));
   log.started(playOf(HOME));
   await setImmediate();
   log.ended(completed(playOf(HOME)));
@@ -108,8 +107,7 @@ test("a failed read never throws, and says only that the play has no line", asyn
   assert.deepEqual(lines, ["warn Magic Queue play not logged: its earlier plays couldn't be read"]);
 });
 
-test("a play that went on through a restart logs at its end, its own count left out", async () => {
-  counted = async () => 1;
+test("a play that went on through a restart logs at its end", async () => {
   log.ended(completed(playOf(HOME)));
   await setImmediate();
   assert.deepEqual(lines, [line("home", "yes")]);
@@ -129,24 +127,32 @@ test("a song lined up by hand, from another queue or already playing writes no l
   assert.deepEqual(lines, []);
 });
 
-test("the play just recorded isn't one of the song's earlier plays", async () => {
-  const db = await openTestDatabase();
-  try {
-    const id = String(addTrack(db, { title: "Invented" }));
-    counted = async () => songCountedPlays(db, [id]).get(id) ?? 0;
-    for (const isNew of ["yes", "no"] as const) {
-      lines = [];
-      const play = playOf(HOME, { trackId: id, startedAt: isNew === "yes" ? 1_000 : 900_000 });
-      // The history holds a play before anyone hears it started.
-      const row = recordPlay(db, play);
-      log.started(play);
-      await setImmediate();
-      updatePlay(db, row, completed(play).play);
-      log.ended(completed(play));
-      await setImmediate();
-      assert.deepEqual(lines, [line("home", isNew)]);
+for (const late of [false, true])
+  test(`a song's earlier plays, read ${late ? "once this one counted" : "as this one starts"}, leave it out`, async () => {
+    const db = await openTestDatabase();
+    try {
+      const trackId = String(addTrack(db, { title: "Invented" }));
+      for (const isNew of ["yes", "no"] as const) {
+        lines = [];
+        let read = (): void => {};
+        const turn = new Promise<void>((resolve) => (read = resolve));
+        playedBefore = async (play) => {
+          await turn;
+          return songPlayedBefore(db, play);
+        };
+        const play = playOf(HOME, { trackId, startedAt: isNew === "yes" ? 1_000 : 900_000 });
+        // The history holds a play before anyone hears it started.
+        const row = recordPlay(db, play);
+        log.started(play);
+        if (!late) read();
+        await setImmediate();
+        updatePlay(db, row, completed(play).play);
+        log.ended(completed(play));
+        read();
+        await setImmediate();
+        assert.deepEqual(lines, [line("home", isNew)]);
+      }
+    } finally {
+      closeTestDatabase(db);
     }
-  } finally {
-    closeTestDatabase(db);
-  }
-});
+  });

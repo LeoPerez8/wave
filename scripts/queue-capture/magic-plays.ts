@@ -1,6 +1,7 @@
 /**
  * Magic Queue's early-skip and discovery rates, from the lines the phones log for each play
- * (docs/spec.md, App log, Magic Queue plays). It prints totals only and sends nothing.
+ * (docs/spec.md, App log, Magic Queue plays). It prints totals only and sends nothing. The rates
+ * are the recommendations'; the first songs, which the listener usually picked, have their own table.
  *   node scripts/queue-capture/magic-plays.ts <file from scripts/fetch-logs.sh>
  */
 import { readFileSync } from "node:fs";
@@ -19,7 +20,7 @@ if (file === undefined) {
 const plays = readFileSync(file, "utf8")
   .split("\n")
   .flatMap((line) => parseMagicPlayLine(line) ?? []);
-const { total, byStart, byPlace, byGenreFit } = magicPlaySummary(plays);
+const { total, byStart, byPlace, byGenreFit, firstByStart } = magicPlaySummary(plays);
 
 const percent = (rate: number | null): string =>
   rate === null ? "-" : `${Math.round(rate * 100)}%`;
@@ -30,15 +31,17 @@ const row = (name: string, ...[count, earlySkip, discovery]: [string, string, st
 const rates = (name: string, of: MagicPlayRates): void =>
   row(name, String(of.plays), percent(of.earlySkip), percent(of.discovery));
 
-if (total.plays === 0) console.log("No Magic Queue plays in this log.");
+if (plays.length === 0) console.log("No Magic Queue plays in this log.");
 else {
   row("", "plays", "early skip", "discovery");
-  rates("Total", total);
+  rates("Recommendations", total);
   for (const [title, groups] of [
     ["By start", byStart],
     ["By place", byPlace],
     ["By genre fit (batches only)", byGenreFit],
+    ["First song, by start", firstByStart],
   ] as const) {
+    if (groups.length === 0) continue;
     console.log(`\n${title}`);
     for (const group of groups) rates(`  ${group.name}`, group);
   }

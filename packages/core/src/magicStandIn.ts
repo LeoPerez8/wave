@@ -143,22 +143,37 @@ export const magicStandIn = (
 ): MagicStandIn | null => finishSteps(magicStandInSteps(session, state, library, options));
 
 /**
+ * [session] placing [trackIds] as stand-ins for the app log, which tells them
+ * from a batch's songs (`picks`). Nothing else changes, so it's safe to save
+ * before they're queued, even if queuing them fails: one that starts at once
+ * has its place already.
+ */
+export const magicStandInPlaced = (
+  session: MagicSession,
+  trackIds: readonly string[],
+): MagicSession => ({
+  ...session,
+  picks: {
+    ...session.picks,
+    ...Object.fromEntries(
+      trackIds.map((id): [string, MagicPick] => [id, { at: "stand-in", fit: "unknown" }]),
+    ),
+  },
+});
+
+/**
  * [session] holding [trackIds] as its latest queued songs: each id once in
  * `used`, a replayed one moved to the end. The queue saves the session it
  * holds once the stand-ins are appended, so a session saved meanwhile keeps
- * what it learned. The app log tells them from a batch's songs (`picks`).
+ * what it learned.
  */
 export const magicStandInHeld = (
   session: MagicSession,
   trackIds: readonly string[],
 ): MagicSession => {
   const held = new Set(trackIds);
-  const picks = Object.fromEntries(
-    trackIds.map((id): [string, MagicPick] => [id, { at: "stand-in", fit: "unknown" }]),
-  );
   return {
-    ...session,
-    picks: { ...session.picks, ...picks },
+    ...magicStandInPlaced(session, trackIds),
     used: [...session.used.filter((id) => !held.has(id)), ...trackIds],
   };
 };

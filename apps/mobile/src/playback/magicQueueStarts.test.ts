@@ -3,11 +3,10 @@
  * plays). Another account's orbit and a Jam are in their own tests, and Core names DJ's.
  */
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { beforeEach, test } from "node:test";
 import { setImmediate } from "node:timers/promises";
 
-import { loadWithStubs, stubModule } from "../perf/renderHarness.ts";
+import { loadWithStubs, stubImports } from "../perf/renderHarness.ts";
 
 const HARNESS = "__magicQueueStartsTest";
 const harness = {
@@ -66,35 +65,6 @@ const FAKES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
 const REAL =
   /^(react|effect\/.*|@wave\/core|(@\/playback|\.)\/magicQueueStart|\.\/magicQueueSection|\.\/streamedMagicQueueStart)$/;
 
-/** Stubs for every other import of [MODULES]: [FAKES], and the rest answers anything asked of it. */
-const stubs = (): Record<string, string> => {
-  const names = new Map<string, Set<string>>();
-  for (const url of MODULES)
-    for (const [, clause, from] of readFileSync(new URL(url), "utf8").matchAll(
-      /^import (?!type )([^;]*?) from "([^"]+)";/gms,
-    )) {
-      if (REAL.test(from!)) continue;
-      const own = names.get(from!) ?? new Set();
-      names.set(from!, own);
-      for (const name of clause!.replace(/^[^{]*\{|\}[^}]*$/g, "").split(","))
-        if (/^\s*\w+/.test(name) && !/^\s*type /.test(name)) own.add(name.trim().split(" ")[0]!);
-    }
-  return Object.fromEntries(
-    [...names].map(([from, own]) => [
-      from,
-      stubModule(`
-        import * as Effect from ${JSON.stringify(import.meta.resolve("effect/Effect"))};
-        const any = new Proxy(function () {}, {
-          get: (_, key) => (key === "then" ? undefined : key === Symbol.toPrimitive ? () => "" : any),
-          apply: () => any,
-          construct: () => any,
-        });
-        export default any;
-        ${[...own].map((name) => `export const ${name} = ${FAKES[from]?.[name] ?? "any"};`).join("\n")}`),
-    ]),
-  );
-};
-
 const [starts, mixed, items, section, orbit, search, yt, link] = await loadWithStubs<
   [
     typeof import("./magicQueueStart.ts"),
@@ -106,7 +76,7 @@ const [starts, mixed, items, section, orbit, search, yt, link] = await loadWithS
     typeof import("../ytmusic/YtSongActions.tsx"),
     typeof import("../library/openSongLink.ts"),
   ]
->(MODULES as never, stubs());
+>(MODULES as never, stubImports(MODULES, REAL, FAKES));
 
 const file = { id: 7, title: "Invented", path: "/invented.flac" } as never;
 const stream = { videoId: "invented", title: "Invented", artists: ["Someone"] } as never;

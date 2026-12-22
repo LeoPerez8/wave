@@ -400,6 +400,7 @@ import {
   recordPlay,
   selectFavoriteTrackIds,
   setFavorites,
+  songPlayedBefore,
   updatePlay,
   endPlay,
   type FavoriteRow,
@@ -1252,6 +1253,10 @@ export class LibraryStore extends Context.Service<
     readonly songCountedPlays: (
       trackIds: readonly string[],
     ) => Effect.Effect<ReadonlyMap<string, number>, LibraryStoreError>;
+    /** Whether [play]'s song had a counted play that started before it, however late it's read. */
+    readonly songPlayedBefore: (
+      play: Pick<PlayEvent, "trackId" | "startedAt">,
+    ) => Effect.Effect<boolean, LibraryStoreError>;
     /**
      * Each of the Library songs among [trackIds]' primary artist, genre and
      * album, by track id (those the Library has): what Even Shuffle orders by.
@@ -3039,6 +3044,8 @@ const make = Effect.gen(function* () {
       attempt("read the songs' counted plays", (db) => selectCountedPlays(db, ids)),
     songCountedPlays: (trackIds) =>
       attempt("read the songs' counted plays", (db) => songCountedPlays(db, trackIds)),
+    songPlayedBefore: (play) =>
+      attempt("read whether a song was played before", (db) => songPlayedBefore(db, play)),
     shuffleSongs: (trackIds) =>
       attempt("read the songs' artists, genres and albums", (db) => shuffleSongs(db, trackIds)),
     shuffleAdders: (itemIds) =>

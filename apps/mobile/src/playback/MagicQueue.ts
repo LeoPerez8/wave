@@ -13,6 +13,7 @@ import {
   magicPickEnded,
   magicStandInDue,
   magicStandInHeld,
+  magicStandInPlaced,
   magicStandInSteps,
   mapSteps,
   magicQueueDislikedEntries,
@@ -37,6 +38,7 @@ import {
   magicSessionDisliked,
   magicSessionMemberTastes,
   magicSessionTaste,
+  magicOpenedBy,
   magicPlaySignal,
   magicQueueEdits,
   magicQueueFootnote,
@@ -905,7 +907,7 @@ export const startDjMagicQueue = (
     if (songs.length === 0) return (yt.refilled === null ? "failed" : "empty") satisfies DjStart;
     if (closed?.aborted) return "failed" satisfies DjStart;
     startingLibrary = { songs: library.songs.filter(songHasFile), artists: library.artists };
-    save(batch.session);
+    save(magicOpenedBy(batch.session, songs[0]!.id));
     failedBatch.set(null);
     emptyBatch.set(null);
     const queue = yield* Queue;
@@ -1365,8 +1367,10 @@ export const layer = Layer.effectDiscard(
             const row = rows.get(id);
             return row !== undefined && songHasFile(row) ? [toQueueTrack(row)] : [];
           });
+          // One that starts as it's queued already needs its place, for the app log.
+          save(magicStandInPlaced(session, picked.trackIds));
           yield* queue.dispatch({ type: "append", trackIds: picked.trackIds }, tracks);
-          // Saved once they're queued, onto the latest session: one saved meanwhile (a signal
+          // Held once they're queued, onto the latest session: one saved meanwhile (a signal
           // learned) keeps what it learned.
           const held = magicSession.get();
           if (held?.id === session.id) save(magicStandInHeld(held, picked.trackIds));
@@ -1491,10 +1495,9 @@ export const layer = Layer.effectDiscard(
 
     const playLog = createMagicPlayLog({
       session: activeMagicSession,
-      countedPlays: (trackId) =>
+      playedBefore: (play) =>
         Effect.runPromise(
-          Effect.andThen(freeTurnEffect, store.songCountedPlays([trackId])).pipe(
-            Effect.map((plays) => plays.get(trackId) ?? 0),
+          Effect.andThen(freeTurnEffect, store.songPlayedBefore(play)).pipe(
             namedWork("Magic Queue play log"),
             asBackgroundReads,
           ),

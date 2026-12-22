@@ -9,10 +9,12 @@ import {
   MAGIC_QUEUE_CONTEXT,
   MAGIC_STARTS,
   magicArtistKey,
+  magicOpenedBy,
   magicPlay,
   magicPlayLine,
   magicPlaySummary,
   magicStandInHeld,
+  magicStandInPlaced,
   parseMagicPlayLine,
   parseMagicSession,
   rankRadioSongs,
@@ -232,6 +234,25 @@ test("a Library song that stands in for a late batch says so", () => {
     assert.equal(magicPlay(session, playOf(session, id))?.at, "stand-in");
 });
 
+test("a stand-in has its place before it's queued, and the session holds it as queued only after", () => {
+  const session = withBatch(started(), [song("2")]);
+  const placed = magicStandInPlaced(session, ["3"]);
+  assert.equal(magicPlay(placed, playOf(placed, "3"))?.at, "stand-in");
+  const { picks: _placed, ...rest } = placed;
+  const { picks: _picks, ...before } = session;
+  assert.deepEqual(rest, before);
+});
+
+test("a queue that opens on a batch's song calls it the first, and the rest keep their places", () => {
+  const dj = startDjQueue([djArtistTile("Seed Artist")!], { id: "dj" })!;
+  const batch = withBatch(dj, [song("2"), song("3")]);
+  const opening = batch.used.find((id) => magicPlay(batch, playOf(batch, id)) !== null)!;
+  const other = opening === "2" ? "3" : "2";
+  const session = restarted(magicOpenedBy(batch, opening));
+  assert.equal(magicPlay(session, playOf(session, opening))?.at, "first");
+  assert.deepEqual(magicPlay(session, playOf(session, other))?.at, { batch: 1, place: 2 });
+});
+
 test("a DJ session names its start, and its opening song is the first", () => {
   const dj = startDjQueue([djArtistTile("Seed Artist")!], { id: "dj" })!;
   const session = restarted({ ...dj, used: ["1"] });
@@ -262,28 +283,32 @@ test("a line holds no title, artist or id", () => {
   assert.doesNotMatch(line, /Invented|Seed Artist|4815162342|session/i);
 });
 
-test("the summary gives both rates in total and by start, place and genre fit", () => {
+test("the summary rates the recommendations, and the first songs apart by start", () => {
   const summary = magicPlaySummary([
     report({ ending: "early-skip" }),
     report({ start: "search", isNew: true }),
+    report({ start: "search" }),
     report({ start: "search", at: { batch: 1, place: 2 }, isNew: true }),
     report({ start: "search", at: { batch: 2, place: 2 }, fit: "differs", ending: "early-skip" }),
     // Heard to the end but not new, and new but not heard to the end: no discovery.
     report({ start: "search", at: { batch: 1, place: 10 }, fit: "unknown" }),
     report({ at: "stand-in", fit: "unknown", isNew: true, ending: "late-skip" }),
   ]);
-  assert.deepEqual(summary.total, { plays: 6, earlySkip: 2 / 6, discovery: 2 / 6 });
+  assert.deepEqual(summary.total, { plays: 4, earlySkip: 0.25, discovery: 0.25 });
   assert.deepEqual(summary.byStart, [
-    { name: "home", plays: 2, earlySkip: 0.5, discovery: 0 },
-    { name: "search", plays: 4, earlySkip: 0.25, discovery: 0.5 },
+    { name: "home", plays: 1, earlySkip: 0, discovery: 0 },
+    { name: "search", plays: 3, earlySkip: 1 / 3, discovery: 1 / 3 },
+  ]);
+  assert.deepEqual(summary.firstByStart, [
+    { name: "home", plays: 1, earlySkip: 1, discovery: 0 },
+    { name: "search", plays: 2, earlySkip: 0, discovery: 0.5 },
   ]);
   assert.deepEqual(summary.byPlace, [
-    { name: "first song", plays: 2, earlySkip: 0.5, discovery: 0.5 },
     { name: "place 2", plays: 2, earlySkip: 0.5, discovery: 0.5 },
     { name: "place 10", plays: 1, earlySkip: 0, discovery: 0 },
     { name: "stand-in", plays: 1, earlySkip: 0, discovery: 0 },
   ]);
-  // Only the songs a batch ranked: the first song is the seed, and a stand-in isn't weighed.
+  // Only the songs a batch ranked: a stand-in isn't weighed.
   assert.deepEqual(summary.byGenreFit, [
     { name: "fits", plays: 1, earlySkip: 0, discovery: 1 },
     { name: "differs", plays: 1, earlySkip: 1, discovery: 0 },
@@ -297,5 +322,6 @@ test("a log without plays gives no rate", () => {
     byStart: [],
     byPlace: [],
     byGenreFit: [],
+    firstByStart: [],
   });
 });
