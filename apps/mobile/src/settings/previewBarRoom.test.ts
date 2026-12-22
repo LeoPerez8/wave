@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { libraryHealth } from "@wave/core";
 import { createElement, type ComponentType } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
@@ -29,8 +30,9 @@ const FAKES = {
     View: `"view"`,
     useWindowDimensions: `() => ({ width: 360, fontScale: 1 })`,
   },
+  "@legendapp/list/react-native": { LegendList: `"scroll"` },
   "react-native-safe-area-context": { useSafeAreaInsets: `() => ({ bottom: 24 })` },
-  "@/catalog/grid": { CELL: "8", grid: `{ row: 56, margin: 16 }` },
+  "@/catalog/grid": { CELL: "8", grid: `{ row: 56, margin: 16 }`, twoLineRowHeight: `() => 56` },
   "@/catalog/Hairline": { Hairline: `"hairline"` },
   "@/catalog/SkeletonLine": { SkeletonLine: `"skeletonLine"` },
   "@/chrome/previewBarRoom": { usePreviewBarRoom: `() => globalThis.__previewBar.room` },
@@ -77,6 +79,8 @@ const FAKES = {
   "@/motion/Press": { Press: `"press"` },
   "@/motion/HeldScrollLock": { HeldScrollView: `"scroll"` },
   "@/pageGradient/PageGradient": { PageTopGradient: `"gradient"` },
+  "@/songs/SongList": { SongPreview: `"songs"` },
+  "@/songs/stagedRows": { useStagedRows: `(rows) => rows` },
   "./SettingsPage": {
     SECTION_GAP: "40",
     SettingsEditorScreen: `"page"`,
@@ -109,6 +113,13 @@ const [page, duplicates, videos, list, playlists, folders] = await loadWithStubs
 
 const BAR = 64;
 const COUNTING = { status: "counting", total: null };
+/** A count that found nothing wrong: its lists are empty, and still have their scroll. */
+const COUNTED = {
+  status: "ready",
+  files: [],
+  health: libraryHealth([], new Set()),
+  rows: { albums: new Map(), songs: new Map() },
+};
 
 /** The bottom padding of the page's scroll and of its fixed button's bar, when it has one. */
 const paddings = (screen: ComponentType<never>, props: object, room: number) => {
@@ -130,7 +141,8 @@ const PAGES: readonly [string, ComponentType<never>, object, object, number][] =
   ["Library Health", page.LibraryHealthPage, {}, COUNTING, 2],
   ["Duplicates", duplicates.LibraryHealthDuplicates, { group: null }, { status: "ready" }, 2],
   ["Music Videos", videos.LibraryHealthVideos, {}, COUNTING, 2],
-  ["a problem's list", list.LibraryHealthList, { list: "cover" }, COUNTING, 1],
+  ["No Cover", list.LibraryHealthList, { list: "cover" }, COUNTED, 1],
+  ["Left as Is", list.LibraryHealthList, { list: "left" }, COUNTED, 1],
   ["Repeated", playlists.PlaylistHealthList, { list: "repeated" }, COUNTING, 2],
   ["Swapped for You", playlists.PlaylistHealthList, { list: "swapped" }, COUNTING, 1],
   ["Music folders", folders.default, {}, COUNTING, 1],
