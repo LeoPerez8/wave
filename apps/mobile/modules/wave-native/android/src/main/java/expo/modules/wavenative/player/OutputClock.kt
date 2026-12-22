@@ -42,18 +42,29 @@ internal class OutputClock {
  * song's start. A report can only be old, never ahead, so the largest distance between the two
  * over the last seconds is the closest to the true one; older ones may hold a timestamp gone
  * wrong. Once the song's last samples are written the output gives no more timestamps while it
- * plays them out: real time carries its clock on from the last one.
+ * plays them out: real time carries its clock on from the last one. A pause, a seek or a change of
+ * speed parts the clocks, so the player's owner calls [reset] at each.
  */
 internal class SongPosition {
   /** When each distance was seen, and the distance. */
   private val seen = ArrayDeque<Pair<Long, Long>>()
   private var output = 0L
   private var outputAtMs = 0L
+  private var stamped = false
 
   fun at(reportedMs: Long, outputMs: Long?, nowMs: Long, playing: Boolean): Long {
-    if (!playing || outputMs == null && seen.isEmpty()) {
+    if (!playing) {
       reset()
       return reportedMs
+    }
+    if (outputMs == null && seen.isEmpty()) {
+      // No timestamp since the reset: real time alone, until the first one.
+      stamped = false
+      output = 0
+      outputAtMs = nowMs
+    } else if (outputMs != null && !stamped) {
+      stamped = true
+      reset()
     }
     val clock = outputMs ?: (output + nowMs - outputAtMs)
     // The output restarted (a seek), or the player moved to another song on the same output.
@@ -67,7 +78,6 @@ internal class SongPosition {
     return seen.maxOf { it.second } + clock
   }
 
-  /** A change of speed parts the two clocks. */
   fun reset() = seen.clear()
 
   private companion object {

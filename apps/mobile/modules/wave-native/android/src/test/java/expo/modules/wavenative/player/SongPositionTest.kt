@@ -40,8 +40,12 @@ class SongPositionTest {
     val song = SongPosition()
     assertEquals(500L, song.at(500, null, 500, true))
     assertEquals(700L, song.at(700, 200, 700, true))
-    // Paused: real time carries nothing on.
-    assertEquals(690L, song.at(690, null, 5000, false))
-    assertEquals(680L, song.at(680, null, 9000, true))
+    // Paused and reset by the player's owner, asked again only once it plays on.
+    song.reset()
+    assertEquals(710L, song.at(710, null, 9000, true))
+    // The song's last samples play out with no timestamps: real time from there.
+    assertEquals(910L, song.at(710, null, 9200, true))
+    assertEquals(1000L, song.at(1000, 150, 9300, true))
+    assertEquals(1100L, song.at(1000, 250, 9400, true))
   }
 }

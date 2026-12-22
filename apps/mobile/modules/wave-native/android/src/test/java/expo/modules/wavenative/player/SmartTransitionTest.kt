@@ -45,9 +45,11 @@ class SmartTransitionTest {
       listOf(next.startAtMs, next.startFromMs, next.audibleAtMs, next.endMs, next.fadeOutMs))
     assertTrue(next.rule.endsWith("second try 1 beat later"))
     assertEquals(null, early.laterFrom(179700))
-    // Nothing to overlap: a join at the edge just moves down the pulse.
-    val edge = smartTransition(null, null, 180000, 0, tail, BeatEdge(0.0, 0.0, 500.0, .9)).laterFrom(180100)!!
-    assertEquals(listOf(180500L, 0L, 180500L, 0L), listOf(edge.startAtMs, edge.startFromMs, edge.audibleAtMs, edge.fadeOutMs))
+    // Back to back leaves no silence behind; a join with a pause moves down the pulse.
+    val head = BeatEdge(0.0, 0.0, 500.0, .9)
+    assertEquals(null, smartTransition(null, null, 180000, 0, tail, head).laterFrom(180100))
+    val edge = smartTransition(null, null, 180000, 1, tail, head).laterFrom(180600)!!
+    assertEquals(listOf(181000L, 0L, 181000L, 0L), listOf(edge.startAtMs, edge.startFromMs, edge.audibleAtMs, edge.fadeOutMs))
   }
 
   @Test fun tempoBoundaryAndFallbackUseTrimmedEdges() {

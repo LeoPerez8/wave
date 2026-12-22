@@ -39,7 +39,8 @@ data class TransitionPlan(
     val audible = audibleAtMs + shift
     val start = max(atMs, audible - runway)
     val end = min(endMs + shift, tailEndMs)
-    if (fadeOutMs > 0 && end <= audible) return null
+    // Only a join with a pause of its own may leave a silence.
+    if (beats > 0 && pauseMs == 0L && (audible > tailEndMs || fadeOutMs > 0 && end <= audible)) return null
     val fade = min(fadeOutMs, max(0L, end - audible))
     return copy(rule = rule + if (beats == 0) ", second try" else ", second try $beats beat${if (beats > 1) "s" else ""} later",
       startAtMs = start, startFromMs = startFromMs + runway - (audible - start),

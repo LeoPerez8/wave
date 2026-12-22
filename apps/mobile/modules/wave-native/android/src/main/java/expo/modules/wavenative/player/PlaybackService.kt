@@ -139,7 +139,12 @@ class PlaybackService : MediaLibraryService() {
     override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
       noteLoading()
       if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) {
-        if (smartPauseArmed) crossfade.pausedAtEnd() else sleepTimer.onPausedAtEndOfItem()
+        when {
+          smartPauseArmed -> crossfade.pausedAtEnd()
+          sleepTimer.mode == SleepTimerMode.EndOfTrack -> sleepTimer.onPausedAtEndOfItem()
+          // A crossfade asked for this stop and called it off too late.
+          else -> exoPlayer?.play()
+        }
       }
     }
 
@@ -448,7 +453,14 @@ class PlaybackService : MediaLibraryService() {
       // Only the session's player holds audio focus ([takeSession]); the other follows it.
       .setAudioAttributes(MUSIC, /* handleAudioFocus = */ false)
       .setWakeMode(C.WAKE_MODE_NONE)
-      .build().also { clocks[it] = clock }
+      .build().also {
+        clocks[it] = clock
+        it.addListener(object : Player.Listener {
+          override fun onIsPlayingChanged(isPlaying: Boolean) = clock.song.reset()
+
+          override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) = clock.song.reset()
+        })
+      }
   }
 
   private val clocks = java.util.WeakHashMap<ExoPlayer, OutputClock>()

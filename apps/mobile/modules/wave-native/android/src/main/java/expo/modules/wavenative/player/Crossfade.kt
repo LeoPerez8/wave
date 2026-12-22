@@ -236,6 +236,10 @@ class Crossfade(private val host: CrossfadeHost) {
   fun cancelPause() {
     if ((phase as? Waiting)?.endedAt != null) cancel()
     if (host.pauseAtEnd) host.pauseAtEnd = false
+    forgetPause()
+  }
+
+  private fun forgetPause() {
     resumeAt = null
     resuming = false
     natural = null
@@ -471,10 +475,15 @@ class Crossfade(private val host: CrossfadeHost) {
     current.outgoing?.setPlaying(host.mainWantsToPlay)
   }
 
-  private fun idle(): Long? {
+  /** Whatever [open] leaves without a pause or a waiting song must not stop at its end. */
+  private fun idle(): Long? = open().also {
+    if (phase == Idle && natural == null && host.pauseAtEnd) host.pauseAtEnd = false
+  }
+
+  private fun open(): Long? {
     resumeAt?.let { at ->
       if (host.mainPlayWhenReady || !host.movesOnNaturally) {
-        cancelPause()
+        forgetPause()
       } else {
         val left = at - host.nowMs
         if (left > 0 && host.nextKey == plannedNext && smartBeats != null) return left
@@ -485,7 +494,7 @@ class Crossfade(private val host: CrossfadeHost) {
       }
     }
     if (resuming) return POLL_MS
-    if (smartBeats == null || !host.movesOnNaturally || host.nextSearching || host.nextKey != plannedNext) cancelPause()
+    if (smartBeats == null || !host.movesOnNaturally || host.nextSearching || host.nextKey != plannedNext) forgetPause()
     if (smartBeats == null && overlapMs <= 0) return skip(CrossfadeSkip.Off, null)
     if (!host.main.isPlaying) return skip(notPlaying(), null)
     val durationMs = host.mainDurationMs ?: return skip(CrossfadeSkip.UnknownLength, POLL_MS)
@@ -513,7 +522,7 @@ class Crossfade(private val host: CrossfadeHost) {
       host.pauseAtEnd = join.pauseMs > 0
       return POLL_MS
     }
-    cancelPause()
+    forgetPause()
     if (positionMs >= (join?.audibleAtMs ?: handoffAt)) return skip(CrossfadeSkip.PastHandoff, POLL_MS)
     val nextKey = host.nextKey ?: return skip(CrossfadeSkip.NoNext, POLL_MS)
     givenUp = null
@@ -544,9 +553,17 @@ class Crossfade(private val host: CrossfadeHost) {
     if (current.endedAt != null && host.movesOnNaturally && !host.nextSearching && host.nextKey == current.nextKey) {
       return timed(current, current.fallback ?: checkNotNull(current.plan))
     }
+    if (current.endedAt != null) {
+      // The join is off and the song is over: the playlist goes on as it now stands.
+      giveUp(CrossfadeSkip.WhileWaiting)
+      cancel()
+      main.setPlaying(true)
+      return POLL_MS
+    }
     if (smartBeats == null && overlapMs <= 0) return callOff(CrossfadeEnd.Off)
     if (!host.movesOnNaturally || host.nextSearching || host.nextKey != current.nextKey || plan(current.durationMs) != current.plan) {
-      cancel()
+      // Told to stop at its end until [idle] knows better: letting go and asking again restarts its sound.
+      cancel(disarm = false)
       return tick()
     }
     if (current.plan != null) return timed(current, current.fallback ?: current.plan)
@@ -555,9 +572,7 @@ class Crossfade(private val host: CrossfadeHost) {
     if (positionMs < current.handoffAtMs) return (current.handoffAtMs - positionMs).coerceIn(TICK_MS, POLL_MS)
     if (!main.isPlaying) return TICK_MS
     val leftMs = current.durationMs - positionMs
-    // The seconds slider's one-second late cutoff would drop a fade of a beat or two.
-    val overlap = if (current.plan != null && leftMs >= TICK_MS) min(current.overlapMs, leftMs)
-      else CrossfadeTiming.lateOverlap(current.overlapMs, leftMs)
+    val overlap = CrossfadeTiming.lateOverlap(current.overlapMs, leftMs)
     if (overlap <= 0) {
       giveUp(CrossfadeSkip.NotReady, lateMs = positionMs - current.handoffAtMs)
       cancel()
@@ -575,7 +590,7 @@ class Crossfade(private val host: CrossfadeHost) {
       endMs = current.durationMs,
       upToMs = overlap,
       fullMs = current.overlapMs,
-      rule = current.plan?.rule,
+      rule = null,
       leftMs = leftMs,
       startedAtMs = host.nowMs,
       playing = host.mainWantsToPlay,
@@ -600,6 +615,7 @@ class Crossfade(private val host: CrossfadeHost) {
     val remaining = join.audibleAtMs - position
     val untilEnd = join.endMs - position
     val incoming = wait.next
+    if (ended == null && !host.pauseAtEnd) host.pauseAtEnd = true
     // A's output gives no more readings once its last samples are written, seconds before the end.
     // Keep the route from the last one for comparison with B.
     val pastEnd = join.audibleAtMs >= wait.durationMs - TICK_MS
@@ -678,7 +694,8 @@ class Crossfade(private val host: CrossfadeHost) {
     outgoing.setVolume(1f)
     host.main.setVolume(0f)
     phase = Fading(outgoing, wait.nextKey, join.endMs, fade, join.fadeOutMs, rule,
-      host.main.positionMs, untilEnd, host.nowMs, host.mainWantsToPlay)
+      // Its own position is fresh only after a few looks.
+      if (preroll > 0) join.startFromMs - untilStart else host.main.positionMs, untilEnd, host.nowMs, host.mainWantsToPlay)
     owed = true
     return TICK_MS
   }
@@ -796,8 +813,8 @@ class Crossfade(private val host: CrossfadeHost) {
   }
 
   /** Closes a waiting next song. */
-  private fun cancel() {
-    if (host.pauseAtEnd) host.pauseAtEnd = false
+  private fun cancel(disarm: Boolean = true) {
+    if (disarm && host.pauseAtEnd) host.pauseAtEnd = false
     host.main.setVolume(1f)
     host.closeSecond()
     phase = Idle

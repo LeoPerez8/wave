@@ -322,10 +322,12 @@ class CrossfadeTest {
       fade.tick()
       assertSame(again, service.second)
       if (opens) {
+        // Its beat is gone with the song: it starts at its first sound.
         again.ready = true
         service.nowMs = 760
         fade.tick()
-        assertSame(again, service.second)
+        assertSame(again, service.main)
+        assertEquals(500L, again.positionMs)
       } else {
         // Never ready: the ordinary playlist takes over.
         service.nowMs = 800
@@ -353,6 +355,36 @@ class CrossfadeTest {
       // Not the incoming one, which moves on by itself.
       assertFalse(service.pauseAtEnd)
     }
+  }
+
+  @Test fun aJoinCalledOffAfterTheSongEndedLetsThePlaylistGoOn() {
+    for (change in listOf<Service.() -> Unit>({ nextKey = "c" }, { nextSearching = true }, { movesOnNaturally = false })) {
+      val service = measured()
+      val fade = crossfade(service).apply { smartBeats = 3 }
+      fade.moved("a")
+      fade.playTo(service, 160000)
+      fade.playTo(service, 179950)
+      service.pause()
+      service.main.wanted = false
+      fade.pausedAtEnd()
+      service.change()
+      service.nowMs = 20
+      fade.tick()
+      assertNull(service.second)
+      assertTrue(service.main.wanted)
+      assertFalse(service.pauseAtEnd)
+    }
+  }
+
+  @Test fun aPauseByTheSleepTimerKeepsTheJoinItWaitsFor() {
+    val service = measured()
+    val fade = crossfade(service).apply { smartBeats = 1 }
+    fade.moved("a")
+    fade.playTo(service, 160000)
+    fade.cancelPause()
+    assertFalse(service.pauseAtEnd)
+    fade.playTo(service, 161000)
+    assertTrue(service.pauseAtEnd)
   }
 
   @Test fun aNextSongNotReadyAtTheEndLetsThePlaylistMoveOnAtOnce() {
