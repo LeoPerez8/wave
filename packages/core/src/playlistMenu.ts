@@ -7,6 +7,7 @@
  * Add to Playlist by `orderMenuEntries`, since its menu opens before its entries are read.
  */
 
+import { playlistAbilities } from "./playlistAbilities.ts";
 import type { YtPlaylistDownloadAction } from "./ytSongsDownload.ts";
 
 /** Where the playlist comes from, and what only that source allows. */
@@ -70,13 +71,20 @@ export const playlistMenu = ({
   ytMusic,
   selectable = false,
 }: PlaylistMenuFacts): PlaylistMenuEntry[] => {
+  const { rename, collaboration } = playlistAbilities(
+    source.kind === "stream"
+      ? "notOwned"
+      : source.collaboration === undefined
+        ? "owned"
+        : "collaborative",
+  );
   const own: PlaylistMenuEntry[] =
     source.kind === "owned"
       ? [
-          { action: "renamePlaylist" },
+          ...(rename ? [{ action: "renamePlaylist" } as const] : []),
           // Shared as a playlist on another service, from its menu alone (#483).
           { action: "share" },
-          { action: source.collaboration === undefined ? "makeCollaborative" : "collaboration" },
+          { action: collaboration === "start" ? "makeCollaborative" : "collaboration" },
           ...(source.fixSongs ? [{ action: "fixSongs" } as const] : []),
           { action: source.collaboration === "member" ? "leavePlaylist" : "deletePlaylist" },
         ]

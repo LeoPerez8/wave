@@ -5,7 +5,13 @@
  * syncs and puts the playlist's page in the preview's place; Decline goes back. An invite that
  * left meanwhile (cancelled, or answered on another device) says so in the bar and closes.
  */
-import { inviteSender, largeCoverRadius, listDuration } from "@wave/core";
+import {
+  inviteSender,
+  largeCoverRadius,
+  listDuration,
+  playlistAbilities,
+  type QueueContext,
+} from "@wave/core";
 import { router } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { useWindowDimensions, View } from "react-native";
@@ -28,7 +34,10 @@ import { sendInviteAnswer, whenInviteJoined, type InviteAnswer } from "./answerI
 import { InviteAnswerButtons } from "./InviteAnswerButtons";
 import type { InvitePreview } from "./invites";
 
-const NO_SONGS = <View />;
+/** Only looked at until it's accepted. */
+const ABILITIES = playlistAbilities("invited");
+/** Nothing plays from the preview: there is no playlist to name yet. */
+const CONTEXT: QueueContext = { kind: "playlist", id: null };
 
 /** How long a vanished invite's bar says so before the preview closes. */
 const GONE_CLOSES_AFTER_MS = 2_000;
@@ -86,14 +95,16 @@ export function InvitePreviewScreen({
       >
         {(shown) => (
           <PlaylistItems
-            playlistId={-1}
-            canAddSongs={false}
-            customOrder={false}
-            items={shown.entries}
+            abilities={ABILITIES}
+            playlistId={null}
+            context={CONTEXT}
+            head={<PreviewHead invite={shown} />}
+            entries={shown.entries}
+            customOrder
             members={shown.members}
-            preview
-            header={<PreviewHead invite={shown} />}
-            empty={NO_SONGS}
+            reading={false}
+            restLine={null}
+            quiet={null}
           />
         )}
       </DetailFrame>

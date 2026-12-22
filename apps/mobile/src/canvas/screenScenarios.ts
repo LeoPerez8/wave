@@ -748,13 +748,14 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
     open: async (target) => {
       const { openPlaylist } = await import("@/library/routes");
       openPlaylist(target.id, target);
+      await releaseNoticeSaid();
     },
   },
   {
     ...screen(
       "yt-playlist",
       "/library/playlists",
-      "The playlist with the most songs as YouTube Music's page for it (fixture-fed), under the same Playlist head.",
+      "The playlist with the most songs as YouTube Music's page for it (fixture-fed), on the same Playlist page.",
     ),
     target: "playlist",
     open: async (target) => {

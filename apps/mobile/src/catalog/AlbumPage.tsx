@@ -1,6 +1,4 @@
-import IconCloudOff from "@tabler/icons-react-native/IconCloudOff";
 import IconStack2 from "@tabler/icons-react-native/IconStack2";
-import IconWifiOff from "@tabler/icons-react-native/IconWifiOff";
 import {
   albumPageItems,
   discHeadText,
@@ -18,6 +16,7 @@ import { View } from "react-native";
 import { AlbumBackCover, type BackCoverArtist } from "@/catalog/AlbumBackCover";
 import { grid } from "@/catalog/grid";
 import { QuietFooter } from "@/catalog/QuietFooter";
+import { QuietState } from "@/catalog/QuietState";
 import { TrackSkeletons } from "@/catalog/Skeletons";
 import { useChromeInset } from "@/chrome/chrome";
 import {
@@ -27,7 +26,6 @@ import {
 } from "@/components/CompactTitle";
 import { EmptyState } from "@/components/EmptyState";
 import { ScreenHeader } from "@/components/ScreenHeader";
-import { TextButton } from "@/components/TextButton";
 import { openDiscActions } from "@/library/DiscActions";
 import { useDragSelectPreview } from "@/library/dragSelectPreview";
 import { useLocalisation } from "@/localisation/localisation";
@@ -265,7 +263,7 @@ function AlbumSongs({ model }: { model: AlbumPageModel }) {
               onPlay={headLoading || quietInPlace ? null : play}
             />
           )}
-          {quietInPlace && <QuietState quiet={quiet} />}
+          {quietInPlace && <QuietState offline={quiet.reason === "offline"} retry={quiet.retry} />}
         </CompactTitleHead>
       }
       ListFooterComponent={
@@ -276,23 +274,5 @@ function AlbumSongs({ model }: { model: AlbumPageModel }) {
         ) : null
       }
     />
-  );
-}
-
-/** In the songs' place when none could be read: offline, or no answer, with Try Again. */
-function QuietState({ quiet }: { quiet: AlbumPageQuiet }) {
-  const { strings } = useLocalisation();
-  const offline = quiet.reason === "offline";
-  return (
-    <>
-      <EmptyState
-        icon={offline ? IconWifiOff : IconCloudOff}
-        title={offline ? strings.library.offline : strings.library.noAnswer}
-        message={offline ? strings.library.songsNeedNetwork : strings.library.songsCouldntLoad}
-      />
-      {quiet.retry !== null && (
-        <TextButton label={strings.library.tryAgain} onPress={quiet.retry} />
-      )}
-    </>
   );
 }

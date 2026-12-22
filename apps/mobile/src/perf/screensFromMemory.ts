@@ -194,7 +194,7 @@ export const SCREENS_FROM_MEMORY: Record<string, ScreenFromMemory> = {
     draws: ["library/GenreSongList.tsx#useGenreOpening", "library/pagedSongs.ts#usePagedSongs"],
   },
   "app/library/playlist/[id].tsx": {
-    via: ["library/collaborativePlaylists.tsx"],
+    via: ["library/libraryPlaylistPage.tsx", "library/collaborativePlaylists.tsx"],
     draws: [
       "library/hooks.ts#usePlaylist",
       "collaboration/collaborativePlaylists.tsx#useCollaborations",

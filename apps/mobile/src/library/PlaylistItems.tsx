@@ -22,8 +22,11 @@ import {
   playlistSuggestionsPlace,
   type PlaylistPlace,
   type CollaborationMember,
+  type PlaylistAbilities,
+  type PlaylistItem,
   type QueueContext,
   type RowMenuAction,
+  type YtQuietReason,
 } from "@wave/core";
 import {
   cloneElement,
@@ -61,6 +64,9 @@ import { makeExternalStore } from "@wave/client/externalStore";
 import { useRenderCost } from "@/lib/renderCost";
 import { usePositions } from "@/lib/usePositions";
 import { CELL, grid } from "@/catalog/grid";
+import { QuietFooter } from "@/catalog/QuietFooter";
+import { QuietState } from "@/catalog/QuietState";
+import { TrackSkeletons } from "@/catalog/Skeletons";
 import { useLocalisation } from "@/localisation/localisation";
 import { ROW, useDraggedRow, useRowDrag, type DragRows } from "@/catalog/rowDrag";
 import { useChromeInset } from "@/chrome/chrome";
@@ -77,11 +83,12 @@ import { SongList, type SongListSelection } from "@/songs/SongList";
 import { librarySongEntry, type SongListEntry } from "@/songs/songListSources";
 import type { SongRowActions } from "@/songs/SongRow";
 import { useThemeColor } from "@/theme/useThemeColor";
+import type { NativeYtSong } from "@/native/waveYtMusic";
 import { showToast } from "@/overlay/toast";
 import { openYtSongActions, runYtSongSwipe } from "@/ytmusic/YtSongActions";
 
 import { explainUnavailable, openUnavailableEntryActions } from "./UnavailableEntry";
-import type { PlaylistEntryRow } from "@wave/client";
+import type { PlaylistEntryRow, SongRow } from "@wave/client";
 import { useDragSelectPreview } from "./dragSelectPreview.ts";
 import { entryText, FindFrame, FindHead, useFindInLegendList } from "./FindInPlaylist";
 import { movePlaylistItem, removePlaylistItems } from "./playlists";
@@ -89,22 +96,45 @@ import { Press } from "@/motion/Press";
 
 /** What the list holds besides the entries: the empty note, then the recommendations. */
 type Slot = { readonly kind: "empty" } | { readonly kind: "recommendations" };
-type Item = PlaylistEntryRow | Slot;
+type Item = PlaylistPageEntry | Slot;
+
+/**
+ * A song of a playlist's page, in its place. A playlist Wave keeps names the place ([itemId]),
+ * which its edits go by; any other gives each place a [key] that stays its own as songs arrive.
+ */
+export type PlaylistPageEntry = PlaylistItem<NativeYtSong, SongRow> &
+  (
+    | Pick<PlaylistEntryRow, "itemId" | "addedBy">
+    | { readonly key: string; readonly itemId?: undefined; readonly addedBy?: undefined }
+  );
+
+/**
+ * [entries] as those of a playlist Wave keeps, or undefined when it's another's. One reader fills
+ * a page, so its first entry tells for all of them.
+ */
+const keptRows = (
+  entries: readonly PlaylistPageEntry[],
+): readonly PlaylistEntryRow[] | undefined => {
+  const areKept = (listed: readonly PlaylistPageEntry[]): listed is readonly PlaylistEntryRow[] =>
+    listed[0]?.itemId !== undefined;
+  return entries.length === 0 ? NO_ITEMS : areKept(entries) ? entries : undefined;
+};
 
 const EMPTY: Slot = { kind: "empty" };
 const RECOMMENDATIONS: Slot = { kind: "recommendations" };
 
-const entryOf = (item: Item): PlaylistEntryRow | null => ("kind" in item ? null : item);
+const entryOf = (item: Item): PlaylistPageEntry | null => ("kind" in item ? null : item);
 
 /** Each entry is its own row and selection item, so a song in the playlist twice is checked per copy. */
-const entryKey = (item: PlaylistEntryRow): string => String(item.itemId);
+const entryKey = (item: PlaylistPageEntry): string =>
+  item.itemId === undefined ? item.key : String(item.itemId);
 const itemKey = (item: Item): string => ("kind" in item ? item.kind : entryKey(item));
 const slotType = (item: Item): string => ("kind" in item ? item.kind : "entry");
 /** The empty note and the recommendations size themselves. */
 const slotSize = (): undefined => undefined;
 
 /** Whether the entry can be checked: an unavailable entry has nothing the selection bar acts on. */
-const checkable = (item: PlaylistEntryRow): boolean => item.source !== "unavailable";
+const checkable = (item: PlaylistPageEntry): boolean => item.source !== "unavailable";
 
 /** Drag-select's rows: keyed by entry, passing over unavailable ones, the empty note and suggestions. */
 const DRAG_ROWS = dragRowsThrough(entryOf, entryKey, checkable);
@@ -113,10 +143,10 @@ const DRAG_ROWS = dragRowsThrough(entryOf, entryKey, checkable);
  * A playlist entry's row: a Library song as the Library shows it, a YT Music
  * entry streamed with the YT Music song's menu, an unsearched entry as any
  * song (it plays, searched as it's about to), an unavailable one dimmed.
- * [inPlaylist] when it's in the playlist shown (a Graveyard song isn't): its
- * menu and swipes remove it from this playlist.
+ * [inPlaylist] when its menu and swipes can remove it from the playlist shown (a Graveyard song
+ * isn't in it, and a playlist Wave doesn't own keeps its songs).
  */
-export const playlistEntrySong = (item: PlaylistEntryRow, inPlaylist = true): SongListEntry => {
+export const playlistEntrySong = (item: PlaylistPageEntry, inPlaylist: boolean): SongListEntry => {
   switch (item.source) {
     case "library": {
       const entry = librarySongEntry(item.track);
@@ -141,7 +171,7 @@ export const playlistEntrySong = (item: PlaylistEntryRow, inPlaylist = true): So
 
 /** A playlist entry's menu, as its kind of song has it; [options]' `playlistItem` is its place. */
 export const openPlaylistEntryActions = (
-  entry: PlaylistEntryRow,
+  entry: PlaylistPageEntry,
   options: MenuOptions & { readonly playlistItem?: PlaylistPlace | undefined },
 ): void => {
   if (entry.source === "library") openTrackActions(entry.track, options);
@@ -150,17 +180,20 @@ export const openPlaylistEntryActions = (
   else openUnavailableEntryActions(entry.song, options.playlistItem, options.extraEntries);
 };
 
-const shownEntries = new WeakMap<PlaylistEntryRow, SongListEntry>();
+/** Rows as shown, kept per entry: those the playlist can lose, and those it can't. */
+const removableRows = new WeakMap<PlaylistPageEntry, SongListEntry>();
+const fixedRows = new WeakMap<PlaylistPageEntry, SongListEntry>();
 
 /**
- * [playlistEntry], kept per row as read: the list asks for every row's type and
+ * [playlistEntrySong], kept per row as read: the list asks for every row's type and
  * height on each layout, thousands of times over on a long playlist (#842).
  */
-const shownEntry = (item: PlaylistEntryRow): SongListEntry => {
-  let shown = shownEntries.get(item);
+const shownEntry = (item: PlaylistPageEntry, removable: boolean): SongListEntry => {
+  const rows = removable ? removableRows : fixedRows;
+  let shown = rows.get(item);
   if (shown === undefined) {
-    shown = playlistEntrySong(item);
-    shownEntries.set(item, shown);
+    shown = playlistEntrySong(item, removable);
+    rows.set(item, shown);
   }
   return shown;
 };
@@ -258,6 +291,21 @@ const DraggableEntry = memo(function DraggableEntry({
   );
 });
 
+/** In the songs' place when the playlist has none, with how to add some when it takes them. */
+function NoSongs({ canAdd }: { canAdd: boolean }) {
+  const { strings } = useLocalisation();
+  return (
+    <View style={{ paddingTop: CELL * 3, gap: CELL / 2 }}>
+      <Text variant="title3">{strings.playlists.noSongsYet}</Text>
+      {canAdd && (
+        <Text variant="subheadline" tone="secondary">
+          {strings.playlists.addSongsHint}
+        </Text>
+      )}
+    </View>
+  );
+}
+
 type ViewportHandle = import("./PlaylistViewportExperiment").ViewportHandle;
 const PlaylistDetailViewport =
   process.env.EXPO_PUBLIC_WAVE_PERF === "1" &&
@@ -266,26 +314,45 @@ const PlaylistDetailViewport =
         .PlaylistDetailViewport
     : null;
 
-type Props = {
-  customOrder?: boolean;
-  releaseDates?: PlaylistDates | undefined;
-  playlistId: number;
-  /** This page belongs to an owner-editable ordinary or collaborative playlist. */
-  canAddSongs: boolean;
-  /** In playlist order; undefined until they are read (only the header shows). */
-  items: readonly PlaylistEntryRow[] | undefined;
-  /** The playlist's head (mosaic, title, Play / Shuffle). */
-  header: ReactElement;
-  /** Shown under the head when the playlist has no songs. */
-  empty: ReactElement;
-  /** A collaborative playlist's members: each row ends with the initial of who added it. */
-  members?: readonly CollaborationMember[] | undefined;
+/** Why a playlist, or the rest of it, couldn't be read, and what asks again. */
+export interface PlaylistQuiet {
+  readonly reason: YtQuietReason;
+  readonly retry: () => void;
+}
+
+/**
+ * A playlist's head and songs as its page draws them, whatever they were read from
+ * (`PlaylistPageModel`).
+ */
+export interface PlaylistSongs {
+  /** What the playlist allows (Core's `playlistAbilities`): the page offers nothing else. */
+  readonly abilities: PlaylistAbilities;
+  /** The Library playlist its edits and suggestions go to; null for one Wave doesn't keep. */
+  readonly playlistId: number | null;
+  readonly context: QueueContext;
   /**
-   * An invite's preview: the songs show as they are, and nothing plays, opens a menu, swipes,
-   * moves or suggests.
+   * The playlist's head (`PlaylistHead`), null when nothing is known of it. An element of its
+   * own, so a download's or an import's progress renders it and not the list.
    */
-  preview?: boolean;
-};
+  readonly head: ReactElement | null;
+  /** Its songs in the order shown; undefined until read. */
+  readonly entries: readonly PlaylistPageEntry[] | undefined;
+  /** They're in the playlist's own order, which a drag changes; false while a sort shows. */
+  readonly customOrder: boolean;
+  /** Sorted by release date: each row shows its year. */
+  readonly releaseDates?: PlaylistDates | undefined;
+  /** A collaborative playlist's members: each row ends with the initial of who added it. */
+  readonly members?: readonly CollaborationMember[] | undefined;
+  /** More songs on their way: skeleton rows after the ones read. */
+  readonly reading: boolean;
+  /** The line under the songs when the rest didn't load. */
+  readonly restLine: string | null;
+  /** Nothing could be read: this takes the songs' place. */
+  readonly quiet: PlaylistQuiet | null;
+}
+
+/** Skeleton rows while nothing is read yet: enough to fill the screen under the head. */
+const PAGE_SKELETON_ROWS = 6;
 
 const NO_MEMBERS: readonly CollaborationMember[] = [];
 const ignoreMenu = (): void => undefined;
@@ -296,6 +363,9 @@ const keepRecommendations = {
   shouldRestorePosition: (item: Item) => item === RECOMMENDATIONS,
 };
 const NO_ITEMS: readonly PlaylistEntryRow[] = [];
+const NO_KEYS: readonly string[] = [];
+/** The suggestions' playlist where there is none to suggest for; nothing is read for it. */
+const NO_PLAYLIST = -1;
 
 /**
  * Plays the playlist from [startIndex] (or from the top, or shuffled),
@@ -307,7 +377,7 @@ const NO_ITEMS: readonly PlaylistEntryRow[] = [];
  * menu offers Remove from Playlist.
  */
 export const playPlaylistEntries = (
-  entries: readonly PlaylistEntryRow[],
+  entries: readonly PlaylistPageEntry[],
   startIndex: number | undefined,
   context: QueueContext,
   {
@@ -320,9 +390,10 @@ export const playPlaylistEntries = (
     explainUnavailable(tapped.song);
     return;
   }
+  const own = ownEntries ? keptRows(entries) : undefined;
   void playPlaylist(entries, startIndex, context, {
     ...options,
-    contextItems: ownEntries ? playlistQueueItems(entries) : undefined,
+    contextItems: own === undefined ? undefined : playlistQueueItems(own),
   }).then((notice) => {
     if (notice !== null) void showToast(notice);
   });
@@ -339,18 +410,24 @@ export const playPlaylistEntries = (
  * Remove from Playlist, for Library and YT Music songs alike. Screen readers
  * get Move up / Move down and the swipes' actions. While selecting, an
  * unavailable entry can't be checked and does nothing.
+ *
+ * Which of these a playlist offers is its [abilities]' to say: one Wave doesn't own has no grip,
+ * Add Songs, Remove or suggestions, and an invite's only shows its songs. While songs are read,
+ * skeleton rows stand for those to come, and when none could be, a quiet state with Try Again.
  */
 export function PlaylistItems({
+  abilities,
   playlistId,
-  canAddSongs,
-  items,
-  header,
-  empty,
-  customOrder = true,
+  context,
+  head,
+  entries: items,
+  customOrder,
   releaseDates,
   members = NO_MEMBERS,
-  preview = false,
-}: Props) {
+  reading,
+  restLine,
+  quiet,
+}: PlaylistSongs) {
   const { strings } = useLocalisation();
   useRenderCost("PlaylistItems");
   const path = useCurrentPath();
@@ -359,18 +436,21 @@ export function PlaylistItems({
   const fill = useThemeColor("fill");
   const secondary = useThemeColor("secondary");
   const placeOf = useCallback(
-    (item: PlaylistEntryRow): PlaylistPlace => ({ playlistId, itemId: item.itemId }),
-    [playlistId],
+    (item: PlaylistPageEntry): PlaylistPlace | undefined =>
+      abilities.remove && playlistId !== null && item.itemId !== undefined
+        ? { playlistId, itemId: item.itemId }
+        : undefined,
+    [abilities.remove, playlistId],
   );
 
   // The owner's last edit, shown until the store's next read replaces `items`.
   const [edit, setEdit] = useState<{
-    readonly base: readonly PlaylistEntryRow[];
-    readonly order: readonly PlaylistEntryRow[];
+    readonly base: readonly PlaylistPageEntry[];
+    readonly order: readonly PlaylistPageEntry[];
   } | null>(null);
   const order = edit !== null && edit.base === read ? edit.order : read;
   const setOrder = useCallback(
-    (next: (current: readonly PlaylistEntryRow[]) => readonly PlaylistEntryRow[]) =>
+    (next: (current: readonly PlaylistPageEntry[]) => readonly PlaylistPageEntry[]) =>
       setEdit((previous) => ({
         base: read,
         order: next(previous !== null && previous.base === read ? previous.order : read),
@@ -378,7 +458,7 @@ export function PlaylistItems({
     [read],
   );
   const tracksOf = useCallback(
-    (selected: readonly PlaylistEntryRow[]): ActionItems => ({
+    (selected: readonly PlaylistPageEntry[]): ActionItems => ({
       kind: "track",
       items: selected.flatMap((item): TrackItem[] =>
         item.source === "library"
@@ -394,7 +474,7 @@ export function PlaylistItems({
   );
   // What a native row's menu acts on (#2252): its song in its place; an unavailable entry has none.
   const menuTargetOf = useCallback(
-    (item: PlaylistEntryRow): ActionItems | null => {
+    (item: PlaylistPageEntry): ActionItems | null => {
       const target = tracksOf([item]);
       return target.items.length === 0 ? null : target;
     },
@@ -410,14 +490,14 @@ export function PlaylistItems({
   const nativeRows =
     PlaylistDetailViewport !== null &&
     read.length > 0 &&
-    !preview &&
+    abilities.reorder &&
     !releaseDates &&
     members === NO_MEMBERS;
   const find = useFindInLegendList(list, order, entryText, true, false, !nativeRows);
   const [viewportHeight, setViewportHeight] = useState(0);
   // The rows shown: the whole playlist, or the songs the query finds, in playlist order.
   const { found, shown } = find;
-  const reorderable = found === null && customOrder && !preview;
+  const reorderable = found === null && customOrder && abilities.reorder;
   const selecting = listSelection.selecting;
   const orderRef = useRef(order);
   useLayoutEffect(() => {
@@ -431,7 +511,13 @@ export function PlaylistItems({
       if (!reorderable) return false;
       const current = orderRef.current;
       const item = current[fromIndex];
-      if (item === undefined || toIndex === fromIndex || toIndex < 0 || toIndex >= current.length)
+      if (
+        item?.itemId === undefined ||
+        playlistId === null ||
+        toIndex === fromIndex ||
+        toIndex < 0 ||
+        toIndex >= current.length
+      )
         return false;
       setOrder(() => moveItem(current, fromIndex, toIndex));
       void movePlaylistItem(playlistId, item.itemId, toIndex);
@@ -443,7 +529,8 @@ export function PlaylistItems({
   // The rows start under the head (the Find field and the playlist's head).
   const [lead, setLead] = useState(0);
   // Filtered rows cannot be dragged. Keep the full order until dragging resumes.
-  const keys = useMemo(() => (nativeRows ? [] : order.map(entryKey)), [nativeRows, order]);
+  const draggable = abilities.reorder && !nativeRows;
+  const keys = useMemo(() => (draggable ? order.map(entryKey) : NO_KEYS), [draggable, order]);
   const { drag, rowDrag, liftedStyle, height, scroll, scrollRef } = useRowDrag({
     keys,
     bottomInset,
@@ -524,8 +611,14 @@ export function PlaylistItems({
   );
   // Suggestions come from YouTube Music radios: with YT Music off there are none.
   const ytMusic = useYtMusicEnabled();
-  const recommending = ytMusic && items !== undefined && found === null && !selecting && !preview;
-  const suggestions = usePlaylistSuggestionsVisit(playlistId, recommending, sectionSight, items);
+  const recommending =
+    abilities.suggestions && ytMusic && items !== undefined && found === null && !selecting;
+  const suggestions = usePlaylistSuggestionsVisit(
+    playlistId ?? NO_PLAYLIST,
+    recommending,
+    sectionSight,
+    items === undefined ? undefined : keptRows(items),
+  );
   // Kept here, not in the section: the list recycles it away while it's out of sight.
   const recommendationSelection = usePlaylistRecommendationsSelection(suggestions);
   const endRecommendationSelection = recommendationSelection.end;
@@ -573,32 +666,38 @@ export function PlaylistItems({
   };
 
   const onRemove = useCallback(
-    (item: PlaylistEntryRow) => {
+    (item: PlaylistPageEntry) => {
+      if (playlistId === null || item.itemId === undefined) return;
       setOrder((current) => current.filter((row) => row.itemId !== item.itemId));
       void removePlaylistItems(playlistId, [item.itemId]);
     },
     [setOrder, playlistId],
   );
 
-  const context = useMemo(
-    (): QueueContext => ({ kind: "playlist", id: String(playlistId) }),
-    [playlistId],
-  );
   const data = useMemo(
     (): readonly Item[] =>
       items === undefined
         ? []
         : [
             ...shown,
-            ...(found === null && order.length === 0 ? [EMPTY] : []),
+            ...(found === null && order.length === 0 && !reading && restLine === null
+              ? [EMPTY]
+              : []),
             ...(recommending ? [RECOMMENDATIONS] : []),
           ],
-    [items, shown, found, order.length, recommending],
+    [items, shown, found, order.length, reading, restLine, recommending],
   );
-  const song = useCallback((item: Item) => {
-    const entry = entryOf(item);
-    return entry === null ? null : shownEntry(entry);
-  }, []);
+  const rowOf = useCallback(
+    (entry: PlaylistPageEntry) => shownEntry(entry, abilities.remove),
+    [abilities.remove],
+  );
+  const song = useCallback(
+    (item: Item) => {
+      const entry = entryOf(item);
+      return entry === null ? null : rowOf(entry);
+    },
+    [rowOf],
+  );
   const selection = useMemo(
     (): SongListSelection<Item> => ({
       selecting,
@@ -637,7 +736,7 @@ export function PlaylistItems({
     keyOf: DRAG_ROWS.keyOf,
     start: selection.start,
     selection: listSelection,
-    ready: shown.length > 0 && !preview,
+    ready: shown.length > 0 && abilities.songActions,
   });
   const count = shown.length;
   const moves = useMemo(
@@ -673,6 +772,8 @@ export function PlaylistItems({
           secondLine: year ? `${dated.artist} · ${year}` : dated.artist,
         });
       }
+      // No grip, nor its room, in a playlist whose songs can't be moved.
+      if (!abilities.reorder) return row;
       return (
         <DraggableEntry
           row={row as ReactElement<SongRowActions>}
@@ -684,25 +785,25 @@ export function PlaylistItems({
         />
       );
     },
-    [rowDrag, drag, selecting, reorderable, dates, typed, members],
+    [abilities.reorder, rowDrag, drag, selecting, reorderable, dates, typed, members],
   );
   const renderSlot = useCallback(
     ({ item }: { item: Item }) =>
       "kind" in item ? (
         item.kind === "empty" ? (
-          empty
-        ) : (
+          <NoSongs canAdd={abilities.addSongs} />
+        ) : playlistId === null ? null : (
           <View onLayout={onSectionLayout}>
             <PlaylistRecommendations
               playlistId={playlistId}
-              items={read}
+              items={keptRows(read) ?? NO_ITEMS}
               visit={suggestions}
               selection={recommendationSelection}
             />
           </View>
         )
       ) : null,
-    [empty, onSectionLayout, playlistId, read, suggestions, recommendationSelection],
+    [abilities.addSongs, onSectionLayout, playlistId, read, suggestions, recommendationSelection],
   );
 
   const swipe = useCallback(
@@ -747,20 +848,19 @@ export function PlaylistItems({
 
   const onPlay = useCallback(
     (item: Item) => {
-      if (preview) return;
+      if (!abilities.songActions) return;
       const entry = entryOf(item);
       if (entry !== null)
         playPlaylistEntries(order, places.get(entry), context, { ownEntries: true });
     },
-    [preview, order, places, context],
+    [abilities.songActions, order, places, context],
   );
   const onSongRemove = useCallback(
     (item: Item) => {
-      if (preview) return;
       const entry = entryOf(item);
       if (entry !== null) onRemove(entry);
     },
-    [preview, onRemove],
+    [onRemove],
   );
   const onRowAction = useCallback(
     (item: Item, name: string) => {
@@ -781,18 +881,35 @@ export function PlaylistItems({
     }),
     [bottomInset, recommending, find.minHeight],
   );
+  const loading = items === undefined && quiet === null;
   const listHeader = useMemo(
     () => (
       <CompactTitleHead onLayout={(event) => setLead(event.nativeEvent.layout.height)}>
-        <FindHead find={find} header={header} of="playlist" />
-        {canAddSongs && found === null && !selecting && (
+        <FindHead
+          find={find}
+          header={
+            quiet === null ? (
+              head
+            ) : (
+              <>
+                {head}
+                <QuietState offline={quiet.reason === "offline"} retry={quiet.retry} />
+              </>
+            )
+          }
+          // Songs still on their way may match: no "No songs match" until they're all in.
+          allRead={!reading && !loading}
+          of="playlist"
+        />
+        {abilities.addSongs && playlistId !== null && found === null && !selecting && (
           <AddSongsTile playlistId={playlistId} from={path} />
         )}
       </CompactTitleHead>
     ),
-    [find, header, canAddSongs, found, selecting, playlistId, path],
+    [find, head, quiet, reading, loading, abilities.addSongs, found, selecting, playlistId, path],
   );
-  if (PlaylistDetailViewport && nativeRows) {
+  const nativeItems = nativeRows ? keptRows(shown) : undefined;
+  if (PlaylistDetailViewport && nativeItems !== undefined && playlistId !== null) {
     // One native list (#2252): the head, the rows and Recommendations scroll as one, with no
     // scroll view around it. Its offset reaches the title and the pill only when it crosses the
     // head's or the suggestions' marks, or settles.
@@ -834,14 +951,14 @@ export function PlaylistItems({
                 {recommending && (
                   <PlaylistRecommendations
                     playlistId={playlistId}
-                    items={read}
+                    items={keptRows(read) ?? NO_ITEMS}
                     visit={suggestions}
                     selection={recommendationSelection}
                   />
                 )}
               </View>
             }
-            entryOf={shownEntry}
+            entryOf={rowOf}
             menuTargetOf={menuTargetOf}
             onSongSwipe={swipe}
             onSongRemove={onSongRemove}
@@ -849,7 +966,7 @@ export function PlaylistItems({
             selection={listSelection}
             onMove={reorder}
             key={playlistId}
-            items={shown}
+            items={nativeItems}
             finding={found !== null}
             reorderable={reorderable}
             onAction={(entry, action) => {
@@ -896,12 +1013,12 @@ export function PlaylistItems({
           song={song}
           context={context}
           selection={selection}
-          dragSelect={preview ? undefined : dragSelect}
+          dragSelect={abilities.songActions ? dragSelect : undefined}
           // A found song plays the whole playlist from its own place in it.
           onPlay={onPlay}
-          onMenu={preview ? ignoreMenu : menu}
-          onSongSwipe={preview ? undefined : swipe}
-          onSongRemove={onSongRemove}
+          onMenu={abilities.songActions ? menu : ignoreMenu}
+          onSongSwipe={abilities.songActions ? swipe : undefined}
+          onSongRemove={abilities.remove ? onSongRemove : undefined}
           rowActions={rowActions}
           onRowAction={onRowAction}
           decorateRow={decorateRow}
@@ -932,6 +1049,15 @@ export function PlaylistItems({
           contentContainerStyle={contentContainerStyle}
           initialScrollOffset={find.initialScrollOffset}
           ListHeaderComponent={listHeader}
+          ListFooterComponent={
+            loading ? (
+              <TrackSkeletons count={PAGE_SKELETON_ROWS} />
+            ) : reading ? (
+              <TrackSkeletons />
+            ) : restLine !== null ? (
+              <QuietFooter line={restLine} retry={null} />
+            ) : null
+          }
         />
         {recommending && drag === null && (
           <GoToSuggestions

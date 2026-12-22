@@ -703,10 +703,10 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
       "Only a loaded YT Music album page after screen settlement follows the finder, to play the Library's file of each song it has; offline/loading pages render without acquiring it.",
     capabilities: ["ytmusic/libraryFinder.ts#useLibraryFinder"],
   },
-  "ytmusic/YtSongList.tsx#YtSongListPage": {
+  "ytmusic/ytPlaylistPage.tsx#useYtPlaylistPage": {
     howOften: FOLLOWED_FINDER,
     reason:
-      "Only a loaded remote list after screen settlement follows the finder; offline/loading pages render without acquiring it.",
+      "Only a loaded remote playlist after screen settlement follows the finder; offline/loading pages render without acquiring it.",
     capabilities: ["ytmusic/libraryFinder.ts#useLibraryFinder"],
   },
 };

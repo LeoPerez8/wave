@@ -3,12 +3,14 @@ import {
   releaseAnswerKey,
   releaseShownDate,
   typedReleaseDateOf,
+  type PlaylistItem,
   type ReleaseAnswer,
   type ReleaseDate,
   type ReleaseKeySong,
+  type YtSong,
 } from "@wave/core";
 
-import type { PlaylistEntryRow, SongRow } from "@wave/client";
+import type { SongRow } from "@wave/client";
 import { releaseAnswers } from "./releaseAnswers";
 import { typedReleaseDates } from "./typedReleaseDates";
 
@@ -69,7 +71,7 @@ export const streamedReleaseSong = (
 });
 
 /** A playlist entry's song as release dates and the playlist's sorts take it. */
-export const entryReleaseSong = (entry: PlaylistEntryRow): ReleaseDateSong =>
+export const entryReleaseSong = (entry: PlaylistItem<YtSong, SongRow>): ReleaseDateSong =>
   entry.source === "library" ? libraryReleaseSong(entry.track) : streamedReleaseSong(entry.song);
 
 /**
