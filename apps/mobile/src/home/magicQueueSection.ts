@@ -1,14 +1,16 @@
 import { currentLocalisation } from "@/localisation/localisation";
 /**
- * Home draws the Magic Queue row's three pages when it first opens, from the
- * Library's playable songs and the playlists' YT Music entries together, by
- * Discover's New music and Popularity and the owner's taste (Core's
+ * Home opens on the Magic Queue row's three pages the last start drew for it,
+ * from the Library's playable songs and the playlists' YT Music entries
+ * together, by Discover's New music and Popularity and the owner's taste (Core's
  * `magicQueuePages`); with neither, nine streamed songs of the Artist mixes (Core's `magicQueueRow`).
  */
 import { namedWork } from "@/lib/stepped";
 import { equalToDepth } from "@/lib/storeSelector";
 import { asBackgroundReads } from "@/library/backgroundReads";
 import {
+  homeSnapshotList,
+  homeSnapshotRecord,
   magicQueueMixPicks,
   magicQueueRow,
   magicQueueSeedId,
@@ -19,6 +21,7 @@ import {
   type MagicQueuePagesPlan,
   type MagicQueueSeed,
   type MagicQueueShown as CoreMagicQueueShown,
+  type TasteProfile,
   type YtAlbumSong,
 } from "@wave/core";
 import * as Effect from "effect/Effect";
@@ -26,6 +29,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { freeTurnEffect, settledTurnEffect } from "@/lib/backgroundWork";
 import { discoverLevel, discoverSliders } from "@/lib/discoverSettings";
+import { persistedSetting } from "@/lib/persistedSetting";
 import { recommendationTurnEffect } from "@/lib/recommendationWork";
 import { currentDislikedSongs, useDislikedSongs } from "@/library/dislikes";
 import { onLibraryChange } from "@/library/libraryChanges";
@@ -38,9 +42,8 @@ import { runMagicQueueStart, startMagicQueueFromStream } from "@/playback/magicQ
 import { latestTasteProfile, tasteProfile } from "@/playback/TasteProfile";
 import { appRuntime } from "@/library/runtime";
 
-import { magicQueuePagesRead } from "./magicQueuePagesRead";
+import { magicQueuePagesRead, type MagicQueuePagesLevels } from "./magicQueuePagesRead";
 import { magicQueuePopularity } from "./magicQueuePopularity";
-import { snapshotSection, useSnapshotted } from "./homeSnapshot";
 import { createPlaylistSeedIdsRead, readPlaylistSeedIds } from "./playlistSeedIds";
 import { homeRecommendationSnapshot } from "./recommendationSnapshot";
 import { homeTurnOf } from "./homeWork";
@@ -107,52 +110,133 @@ const popularity = magicQueuePopularity({
   between: homeTurnOf(recommendationTurnEffect),
 });
 
+const levelsNow = (): MagicQueuePagesLevels => ({
+  level: discoverLevel.get(),
+  popularity: discoverSliders.get().popularity,
+});
+
+/**
+ * The last profile Home had ready, for a draw while a scan, a download or an
+ * unstar has cleared it.
+ */
+let lastTaste: TasteProfile | null = null;
+
 /** What each draw reads beside the store, Discover's levels as they are at that draw. */
 const sources = {
   entryVideoIds: seedIds.get.pipe(Effect.orDie),
   disliked: Effect.promise(currentDislikedSongs),
   popularity,
-  taste: Effect.sync(latestTasteProfile),
-  levels: () => ({ level: discoverLevel.get(), popularity: discoverSliders.get().popularity }),
+  taste: Effect.sync(() => latestTasteProfile() ?? lastTaste),
+  levels: levelsNow,
+};
+
+/** Pages drawn for the next start of the app, and the levels they were drawn by. */
+interface NextPages extends MagicQueuePagesLevels {
+  readonly pages: readonly (readonly Seed[])[];
+}
+
+// not UI text: field kinds the stored pages' check expects
+const isSeeds = homeSnapshotList<readonly Seed[]>({ source: "string", song: "object" });
+const isNextPages = (value: unknown): value is NextPages =>
+  homeSnapshotRecord<NextPages>({ level: "number", popularity: "number", pages: "object" })(
+    value,
+  ) &&
+  Array.isArray(value.pages) &&
+  value.pages.every(isSeeds);
+
+/**
+ * The next start's pages, as tiles, so its first frame can draw them. Pages
+ * that can't be read back are none.
+ */
+const nextPages = persistedSetting<NextPages | null>({
+  key: "home.magicQueueNext",
+  read: (stored) => {
+    try {
+      const value: unknown = JSON.parse(stored ?? "null");
+      return isNextPages(value) ? value : null;
+    } catch {
+      return null;
+    }
+  },
+  write: (next) => (next === null ? null : JSON.stringify(next)),
+  asyncWrite: true,
+});
+
+/** The next start's pages, unless New music or Popularity has moved since they were drawn. */
+const nextPagesAt = ({ level, popularity }: MagicQueuePagesLevels): Pages => {
+  const next = nextPages.get();
+  return next?.level === level && next.popularity === popularity ? next.pages : null;
+};
+
+/** Takes the songs just [disliked] off the next start's pages (`prepareNext` fills their places). */
+const dropFromNext = (disliked: ReturnType<typeof useDislikedSongs>): void => {
+  const next = nextPages.get();
+  if (next === null) return;
+  const pages = visiblePages(next.pages, disliked, next.pages);
+  if (pages !== null && pages !== next.pages) nextPages.set({ ...next, pages });
+};
+
+const planKeeping = (pages: Pages): MagicQueuePagesPlan =>
+  pages === null
+    ? { kind: "fresh" }
+    : { kind: "keep", pages: pages.map((page) => page.map(magicQueueSeedId)) };
+
+let asks = 0;
+
+/**
+ * Once Home has settled: derives the taste profile when there's none, then
+ * draws the next start's pages by it, or brings those already drawn up to date.
+ * A later ask takes over from one still under way.
+ */
+const prepareNext = (): void => {
+  const ask = ++asks;
+  const settled = homeTurnOf(settledTurnEffect);
+  void appRuntime.runFork(
+    Effect.gen(function* () {
+      yield* settled;
+      lastTaste = (yield* tasteProfile) ?? lastTaste;
+      yield* settled;
+      if (ask !== asks) return;
+      const levels = levelsNow();
+      const read = magicQueuePagesRead(Math.random, planKeeping(nextPagesAt(levels)));
+      const pages = yield* read.read(yield* LibraryStore, { ...sources, levels: () => levels });
+      if (ask === asks) nextPages.set({ ...levels, pages });
+    }).pipe(namedWork("Home Magic Queue next pages"), asBackgroundReads, Effect.ignore),
+  );
 };
 
 /**
- * Derives the taste profile, when there's none, once Home has settled: for the
- * next draw, since none waits for it.
+ * The pages the row last showed this session: Home mounting again finds
+ * them. Undefined until Home first opens; null then with nothing to show yet.
  */
-const warmTaste = (): void =>
-  void appRuntime.runFork(
-    Effect.andThen(homeTurnOf(settledTurnEffect), tasteProfile).pipe(
-      namedWork("Home Magic Queue taste"),
-    ),
-  );
+let keptPages: Pages | undefined;
 
 /**
- * The pages the row last showed this session: Home mounting again finds
- * them. Null before the first draw, when a cold start draws the snapshot's
- * (#1353).
+ * What Home opens on: this session's pages, else those the last start drew for
+ * this one, used once. A start that ends before Home settles leaves none, so
+ * the next one draws its own rather than show the same pages again.
  */
-let keptPages: readonly (readonly Seed[])[] | null = null;
-
-/** The first draw keeps the pages Home showed last (this session's, or the snapshot's) in place. */
-const firstPlan = (): MagicQueuePagesPlan => {
-  const pages = keptPages ?? snapshotSection("magicQueue") ?? null;
-  return pages === null
-    ? { kind: "fresh" }
-    : { kind: "keep", pages: pages.map((page) => page.map(magicQueueSeedId)) };
+const openingPages = (): Pages => {
+  if (keptPages === undefined) {
+    keptPages = nextPagesAt(levelsNow());
+    nextPages.set(null);
+  }
+  return keptPages;
 };
 
 /**
  * The row's pages (Core's `magicQueuePages`) through Home's local-query path:
- * no saved picks, and the taste profile only as it stands. Null until they're
- * first read, and Home then has the taste ready for a refresh. Only the
- * owner's refresh draws again: re-renders, Now Playing covering the screen,
- * and leaving Home for another screen and coming back keep the pages
- * (#1251). Home's first frame draws the pages it showed last, which the
- * first read keeps in their places.
+ * the taste profile only as it stands. Only the owner's refresh draws again:
+ * re-renders, Now Playing covering the screen, and leaving Home for another
+ * screen and coming back keep the pages (#1251). Home's first frame draws the
+ * pages it opens on (`openingPages`), which the first read keeps in their
+ * places; with none, null until that read draws them. Home then has the next
+ * start's ready.
  */
 const usePoolPages = (enabled: boolean) => {
-  const [read, setRead] = useState(() => magicQueuePagesRead(Math.random, firstPlan()));
+  const [read, setRead] = useState(() =>
+    magicQueuePagesRead(Math.random, planKeeping(openingPages())),
+  );
   const query = useMemo(
     () =>
       libraryQuery(
@@ -166,19 +250,23 @@ const usePoolPages = (enabled: boolean) => {
     [read],
   );
   const answer = useLibraryQuery<readonly (readonly Seed[])[] | null>(enabled ? query : null, null);
-  // Kept for the session, and noted for the next snapshot once read.
-  useSnapshotted("magicQueue", answer ?? undefined);
   useEffect(() => {
     if (answer !== null) keptPages = answer;
   }, [answer]);
   const drawnOnce = answer !== null;
-  useEffect(() => {
-    if (drawnOnce) warmTaste();
-  }, [drawnOnce]);
   // A seed disliked while the row shows leaves it at once; the next draw fills its place.
   const disliked = useDislikedSongs(enabled);
+  useEffect(() => {
+    if (!drawnOnce) return;
+    dropFromNext(disliked);
+    prepareNext();
+    const stops = [discoverLevel.subscribe(prepareNext), discoverSliders.subscribe(prepareNext)];
+    return () => {
+      for (const stop of stops) stop();
+    };
+  }, [drawnOnce, disliked]);
   const [shown, setShown] = useState(() => {
-    const drawn = answer ?? keptPages ?? snapshotSection("magicQueue") ?? null;
+    const drawn = answer ?? openingPages();
     return { drawn, disliked, pages: visiblePages(drawn, disliked, null) };
   });
   const drawn = answer ?? shown.drawn;
@@ -241,7 +329,7 @@ export const useMagicQueueSection = (
       const plan: MagicQueuePagesPlan = { kind: "redraw", pages: previous, index };
       const next = magicQueuePagesRead(Math.random, plan);
       setRead(next);
-      warmTaste();
+      prepareNext();
       if (!toast) return;
       void showToast(strings.discover.newSongs, {
         label: strings.discover.undo,

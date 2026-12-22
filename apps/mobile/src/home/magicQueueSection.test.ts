@@ -1,15 +1,24 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
+import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
-import type {
-  BlendedDiscoverMix,
-  DiscoverMixesSection,
-  MagicQueueSeed,
-  YtAlbumSong,
+import {
+  magicArtistKey,
+  type BlendedDiscoverMix,
+  type DiscoverMixesSection,
+  type DiscoverMixLevel,
+  type MagicQueueSeed,
+  type TasteProfile,
+  type YtAlbumSong,
 } from "@wave/core";
+import { addTrack, closeTestDatabase, openTestDatabase } from "@wave/client/testing";
 
+import { loadLibraryStore } from "../../bench/fastAgain/store.ts";
 import { reactCompilerBuilds, stubModule } from "../perf/reactCompilerBuilds.ts";
 
 // Home's Magic Queue row as written and as the React Compiler builds it: both
@@ -48,11 +57,24 @@ const harness = {
   nextPages: undefined as readonly (readonly MagicQueueSeed<never>[])[] | undefined,
   /** Whether pool reads are still on their way (the first frame of a cold start). */
   pending: false,
-  /** The cold-start snapshot's pages, or undefined for none. */
-  snapshot: undefined as readonly (readonly MagicQueueSeed<never>[])[] | undefined,
   toasts: 0,
   /** How often the row asked for a taste profile to be ready. */
   tastes: 0,
+  /** The phone's store, for the tests that draw from one; null: the canned pages above. */
+  store: null as Awaited<ReturnType<typeof loadLibraryStore>> | null,
+  /** What a derivation gives, and the profile as it stands (null until derived, or once cleared). */
+  taste: null as TasteProfile | null,
+  standing: null as TasteProfile | null,
+  level: 3 as DiscoverMixLevel,
+  levelListeners: new Set<() => void>(),
+  disliked: new Set<string>() as ReadonlySet<string>,
+  /** Whether this start has read the dislikes yet: none are known before. */
+  dislikesRead: false,
+  dislikeListeners: new Set<() => void>(),
+  /** The phone's key-value store, which outlives a start of the app. */
+  storage: new Map<string, string>(),
+  /** The background work the row started. */
+  fibers: [] as Fiber.Fiber<unknown, unknown>[],
 };
 Object.assign(globalThis, { __magicQueueSectionTest: harness });
 
@@ -72,11 +94,27 @@ const unused = (...names: string[]) =>
     names.map((name) => `export const ${name} = () => { throw new Error("unused"); };`).join("\n"),
   );
 type Section = typeof import("./magicQueueSection.ts");
-const builds = await reactCompilerBuilds<Section>(
-  new URL("./magicQueueSection.ts", import.meta.url).href,
-  {
-    "expo-router": stubModule(
-      `import { useEffect } from ${react};
+let starts = 0;
+/** The row's module in a new start of the app: what it kept in memory is gone, [harness.storage] isn't. */
+const startApp = () => {
+  const start = `?start=${++starts}`;
+  return reactCompilerBuilds<Section>(
+    new URL(`./magicQueueSection.ts${start}`, import.meta.url).href,
+    {
+      "@/lib/persistedSetting": new URL(`../lib/persistedSetting.ts${start}`, import.meta.url).href,
+      "expo-sqlite/kv-store": stubModule(
+        `const { storage } = globalThis.__magicQueueSectionTest;
+       export const Storage = {
+         getItemSync: (key) => storage.get(key) ?? null,
+         setItem: async (key, value) => void storage.set(key, value),
+         removeItem: async (key) => void storage.delete(key),
+       };`,
+      ),
+      "react-native": stubModule(
+        `export const AppState = { addEventListener: () => ({ remove: () => {} }) };`,
+      ),
+      "expo-router": stubModule(
+        `import { useEffect } from ${react};
        const { focused } = globalThis.__magicQueueSectionTest;
        export const useFocusEffect = (callback) => useEffect(() => {
          const entry = { callback, leave: callback() };
@@ -86,11 +124,20 @@ const builds = await reactCompilerBuilds<Section>(
            if (typeof entry.leave === "function") entry.leave();
          };
        }, [callback]);`,
-    ),
-    "@/library/sharedQueries": stubModule(
-      `const test = globalThis.__magicQueueSectionTest;
+      ),
+      "@/library/sharedQueries": stubModule(
+        `import { useEffect, useState } from ${react};
+       import * as Effect from ${effect};
+       const test = globalThis.__magicQueueSectionTest;
        export const libraryQuery = (key, reads, read) => ({ key, reads, read });
        export const useLibraryQuery = (query, initial) => {
+         const [answer, setAnswer] = useState(null);
+         useEffect(() => {
+           if (test.store !== null && query !== null)
+             test.fibers.push(Effect.runFork(Effect.tap(query.read, (value) =>
+               Effect.sync(() => setAnswer({ query, value })))));
+         }, [query]);
+         if (test.store !== null) return answer?.query === query ? answer.value : initial;
          if (query === null || test.pending) return initial;
          if (!test.answers.has(query.key)) {
            test.loads.push(query.key);
@@ -101,76 +148,106 @@ const builds = await reactCompilerBuilds<Section>(
          }
          return test.answers.get(query.key);
        };`,
-    ),
-    "@/localisation/localisation": stubModule(
-      `export const currentLocalisation = () => ({
+      ),
+      "@/localisation/localisation": stubModule(
+        `export const currentLocalisation = () => ({
          strings: { discover: { newSongs: "", undo: "" } },
        });`,
-    ),
-    "@/overlay/toast": stubModule(
-      `export const showToast = async () => { globalThis.__magicQueueSectionTest.toasts++; };`,
-    ),
-    "@/lib/backgroundWork": stubModule(
-      `import * as Effect from ${effect};
+      ),
+      "@/overlay/toast": stubModule(
+        `export const showToast = async () => { globalThis.__magicQueueSectionTest.toasts++; };`,
+      ),
+      "@/lib/backgroundWork": stubModule(
+        `import * as Effect from ${effect};
        export const freeTurnEffect = undefined;
        export const settledTurnEffect = Effect.void;`,
-    ),
-    "@/lib/recommendationWork": stubModule(`export const recommendationTurnEffect = undefined;`),
-    "./magicQueuePopularity": stubModule(
-      `import * as Effect from ${effect};
+      ),
+      "@/lib/recommendationWork": stubModule(`export const recommendationTurnEffect = undefined;`),
+      "./magicQueuePopularity": stubModule(
+        `import * as Effect from ${effect};
        export const magicQueuePopularity = () => Effect.die("unused");`,
-    ),
-    "@/lib/discoverSettings": stubModule(
-      `export const discoverLevel = { get: () => 3 };
-       export const discoverSliders = { get: () => ({ faithfulness: 3, popularity: 3 }) };`,
-    ),
-    "./recommendationSnapshot": stubModule(
-      `import * as Effect from ${effect};
+      ),
+      "@/lib/discoverSettings": stubModule(
+        `const test = globalThis.__magicQueueSectionTest;
+       export const discoverLevel = {
+         get: () => test.level,
+         subscribe: (listener) => {
+           test.levelListeners.add(listener);
+           return () => test.levelListeners.delete(listener);
+         },
+       };
+       export const discoverSliders = {
+         get: () => ({ faithfulness: 3, popularity: 3 }),
+         subscribe: () => () => {},
+       };`,
+      ),
+      "./recommendationSnapshot": stubModule(
+        `import * as Effect from ${effect};
        export const homeRecommendationSnapshot = { library: Effect.die("unused"), catalog: Effect.die("unused") };`,
-    ),
-    "./homeWork": stubModule(`export const homeTurnOf = (turn) => turn;`),
-    "@/library/libraryChanges": stubModule(`export const onLibraryChange = () => {};`),
-    // No song is disliked here; the set is the store's, which isn't run.
-    "@/library/dislikes": stubModule(
-      `const none = new Set();
-       export const currentDislikedSongs = async () => none;
-       export const useDislikedSongs = () => none;`,
-    ),
-    "@/library/LibraryStore": stubModule(
-      `import * as Effect from ${effect};
-       export const LibraryStore = Effect.die("unused");`,
-    ),
-    "@/library/runtime": stubModule(
-      `import * as Effect from ${effect};
-       export const appRuntime = { runFork: (effect) => Effect.runFork(effect) };`,
-    ),
-    "@/playback/TasteProfile": stubModule(
-      `import * as Effect from ${effect};
-       export const latestTasteProfile = () => null;
-       export const tasteProfile = Effect.sync(() => {
-         globalThis.__magicQueueSectionTest.tastes++;
-         return null;
+      ),
+      "./homeWork": stubModule(`export const homeTurnOf = (turn) => turn;`),
+      "@/library/libraryChanges": stubModule(`export const onLibraryChange = () => {};`),
+      "@/library/dislikes": stubModule(
+        `import { useSyncExternalStore } from ${react};
+       const test = globalThis.__magicQueueSectionTest;
+       const subscribe = (listener) => {
+         test.dislikeListeners.add(listener);
+         return () => test.dislikeListeners.delete(listener);
+       };
+       const none = new Set();
+       export const currentDislikedSongs = async () => {
+         await null;
+         if (!test.dislikesRead) {
+           test.dislikesRead = true;
+           for (const listener of test.dislikeListeners) listener();
+         }
+         return test.disliked;
+       };
+       export const useDislikedSongs = () =>
+         useSyncExternalStore(subscribe, () => (test.dislikesRead ? test.disliked : none));`,
+      ),
+      "@/library/LibraryStore": stubModule(
+        `import * as Effect from ${effect};
+       export const LibraryStore = Effect.suspend(() => {
+         const { store } = globalThis.__magicQueueSectionTest;
+         return store === null ? Effect.never : Effect.succeed(store);
        });`,
-    ),
-    "@wave/client": stubModule(``),
-    "@/playback/MagicQueue": unused("startMagicQueue"),
-    "@/playback/magicQueueStart": unused("runMagicQueueStart", "startMagicQueueFromStream"),
-    "./streamedMagicQueueStart": unused("startFromLibraryMatch"),
-    // The cold-start snapshot is the harness's.
-    "./homeSnapshot": stubModule(
-      `export const snapshotSection = () => globalThis.__magicQueueSectionTest.snapshot;
-       export const useSnapshotted = (_name, value) => value;`,
-    ),
-    "./playlistSeedIds": stubModule(
-      `import * as Effect from ${effect};
+      ),
+      "@/library/runtime": stubModule(
+        `import * as Effect from ${effect};
+       export const appRuntime = {
+         runFork: (effect) => {
+           const fiber = Effect.runFork(effect);
+           globalThis.__magicQueueSectionTest.fibers.push(fiber);
+           return fiber;
+         },
+       };`,
+      ),
+      "@/playback/TasteProfile": stubModule(
+        `import * as Effect from ${effect};
+       const test = globalThis.__magicQueueSectionTest;
+       export const latestTasteProfile = () => test.standing;
+       export const tasteProfile = Effect.sync(() => {
+         test.tastes++;
+         return (test.standing = test.taste);
+       });`,
+      ),
+      "@wave/client": stubModule(``),
+      "@/playback/MagicQueue": unused("startMagicQueue"),
+      "@/playback/magicQueueStart": unused("runMagicQueueStart", "startMagicQueueFromStream"),
+      "./streamedMagicQueueStart": unused("startFromLibraryMatch"),
+      "./playlistSeedIds": stubModule(
+        `import * as Effect from ${effect};
        export const readPlaylistSeedIds = () => Effect.succeed([]);
        export const createPlaylistSeedIdsRead = () => ({
          change: () => {},
          get: Effect.succeed([]),
        });`,
-    ),
-  },
-);
+      ),
+    },
+  );
+};
+const builds = await startApp();
 
 const chartMix: BlendedDiscoverMix = {
   id: "artist:a",
@@ -206,23 +283,6 @@ const open = (hooks: Section, artistMixes: DiscoverMixesSection) => {
 };
 
 for (const [build, hooks] of Object.entries(builds)) {
-  // First: the pages a session has shown come before the snapshot's.
-  test(`${build}: a cold start draws the snapshot's pages before the pool's read answers`, () => {
-    const pages = [[{ source: "stream", song: song("kept") }]] as never;
-    harness.snapshot = pages;
-    harness.pending = true;
-    const row = open(hooks, NO_MIXES);
-    try {
-      const shown = row.section().shown;
-      assert.equal(shown.kind, "pages");
-      assert.deepEqual(shown.kind === "pages" && shown.pages, pages);
-    } finally {
-      row.close();
-      harness.snapshot = undefined;
-      harness.pending = false;
-    }
-  });
-
   test(`${build}: coming back to Home keeps the pool's songs and starts no new read`, () => {
     harness.pool = true;
     harness.loads.length = 0;
@@ -384,4 +444,205 @@ for (const [build, hooks] of Object.entries(builds)) {
       harness.nextPages = undefined;
     }
   });
+}
+
+type Build = keyof typeof builds;
+
+/** Everything the row started done, its writes and the renders and work those bring too. */
+const settled = async () => {
+  while (harness.fibers.length > 0)
+    await act(async () => {
+      await Effect.runPromise(Fiber.await(harness.fibers.shift()!));
+      await sleep(5);
+    });
+};
+
+/** The app is killed: what the row started stops where it is, a write already asked for aside. */
+const kill = () =>
+  act(async () => {
+    for (const fiber of harness.fibers.splice(0)) await Effect.runPromise(Fiber.interrupt(fiber));
+    await sleep(5);
+  });
+
+const idsOf = (row: ReturnType<typeof open>): number[][] | null => {
+  const { shown } = row.section();
+  return shown.kind === "pages"
+    ? shown.pages.map((page) => page.map((seed) => (seed.source === "library" ? seed.song.id : 0)))
+    : null;
+};
+
+/** A phone with [count] songs, each by an artist of its own; the listener plays the first 20's. */
+const phone = async (count: number, run: (ids: readonly number[]) => Promise<void>) => {
+  const db = await openTestDatabase();
+  // What the tests without a store left waiting for one.
+  harness.fibers.length = 0;
+  try {
+    const ids = Array.from({ length: count }, (_, i) =>
+      addTrack(db, { title: `Song ${i}`, artist: `Artist ${i}` }),
+    );
+    harness.store = await loadLibraryStore(
+      fileURLToPath(new URL("../../../../", import.meta.url)),
+      db,
+    );
+    harness.taste = {
+      at: 0,
+      songs: new Map(),
+      artists: new Map(ids.slice(0, 20).map((_, i) => [magicArtistKey(`Artist ${i}`), 20])),
+      genres: new Map(),
+    };
+    await run(ids);
+  } finally {
+    closeTestDatabase(db);
+    Object.assign(harness, { store: null, taste: null, standing: null, level: 3 });
+    harness.disliked = new Set();
+    harness.storage.clear();
+    // A failed test leaves its row mounted: it hears no more.
+    harness.levelListeners.clear();
+    harness.dislikeListeners.clear();
+    harness.fibers.length = 0;
+  }
+};
+
+/**
+ * Opens Wave anew on Home and lets it settle, unless it's [killed] first.
+ * [first] is what its first frame drew, null for no row yet.
+ */
+const openWave = async (build: Build, killed = false) => {
+  harness.standing = null;
+  harness.dislikesRead = false;
+  const { [build]: hooks } = await startApp();
+  const row = open(hooks, NO_MIXES);
+  const first = idsOf(row);
+  await (killed ? kill() : settled());
+  return { ...row, first, ids: () => idsOf(row)! };
+};
+
+const tell = (listeners: ReadonlySet<() => void>) =>
+  act(() => {
+    for (const listener of listeners) listener();
+  });
+
+/** The listener played [ids]. */
+const played = (ids: readonly number[]): void => {
+  for (const id of ids)
+    Effect.runSync(
+      harness.store!.recordPlay(
+        {
+          trackId: String(id),
+          context: null,
+          startedAt: Date.UTC(2026, 10, 1),
+          listenedMs: 180_000,
+          durationMs: 180_000,
+          endReason: "completed",
+          counted: true,
+          source: "phone",
+        },
+        false,
+      ),
+    );
+};
+
+for (const build of Object.keys(builds) as Build[]) {
+  test(`${build}: after the first start, Wave opens on new pages that lean towards taste (#2604)`, () =>
+    phone(200, async (ids) => {
+      const liked = new Set(ids.slice(0, 20));
+      const starts: { first: number[][] | null; shown: number[][] }[] = [];
+      for (let start = 0; start <= 8; start++) {
+        const wave = await openWave(build);
+        starts.push({ first: wave.first, shown: wave.ids() });
+        wave.close();
+      }
+      assert.ok(starts.every(({ shown }) => shown.flat().length === 27));
+      assert.equal(new Set(starts.map(({ shown }) => JSON.stringify(shown))).size, 9, "new pages");
+      const later = starts.slice(1);
+      const count = later.flatMap(({ shown }) => shown.flat()).filter((id) => liked.has(id)).length;
+      // An even draw gives 20 of 200 songs 2.7 of the 27 tiles: 22 over 8 starts.
+      assert.ok(count > 44, `${count} tiles by artists the listener plays`);
+      for (const { first, shown } of later)
+        assert.deepEqual(first, shown, "drawn in the first frame, and they stay");
+    }));
+
+  test(`${build}: a start that ends before Home settles leaves the next one new pages (#2604)`, () =>
+    phone(200, async () => {
+      (await openWave(build)).close();
+      const killed = await openWave(build, true);
+      assert.ok(killed.first !== null);
+      killed.close();
+      const next = await openWave(build);
+      assert.equal(next.first, null, "none drawn for it");
+      assert.notDeepEqual(next.ids(), killed.first);
+      next.close();
+    }));
+
+  for (const [when, settles] of [
+    ["while Home shows", true],
+    ["just before Wave closes", false],
+  ] as const)
+    test(`${build}: New music moved ${when} applies to the next start's pages (#2604)`, () =>
+      phone(200, async (ids) => {
+        played(ids.slice(0, 100));
+        const newOn = (pages: readonly (readonly number[])[]) =>
+          pages.map((page) => page.filter((id) => id > ids[99]!).length);
+        const wave = await openWave(build);
+        assert.deepEqual(newOn(wave.ids()), [5, 5, 5]);
+        const before = wave.ids();
+        harness.level = 1;
+        tell(harness.levelListeners);
+        await (settles ? settled() : kill());
+        assert.deepEqual(wave.ids(), before, "the pages in sight stay");
+        wave.close();
+        const next = await openWave(build);
+        assert.deepEqual(newOn(next.ids()), [2, 2, 2]);
+        assert.deepEqual(next.first, settles ? next.ids() : null);
+        next.close();
+      }));
+
+  test(`${build}: songs disliked since the next start's pages were drawn are never on them (#2604)`, () =>
+    phone(200, async (ids) => {
+      const wave = await openWave(build);
+      const disliked = new Set(ids.slice(0, 100));
+      harness.disliked = new Set([...disliked].map(String));
+      tell(harness.dislikeListeners);
+      await kill();
+      wave.close();
+      const next = await openWave(build);
+      assert.ok(next.first!.flat().length > 0);
+      for (const pages of [next.first!, next.ids()])
+        assert.ok(pages.flat().every((id) => !disliked.has(id)));
+      assert.equal(next.ids().flat().length, 27);
+      next.close();
+    }));
+
+  test(`${build}: a file gone since the next start's pages were drawn is replaced in its place (#2604)`, () =>
+    phone(200, async (ids) => {
+      (await openWave(build)).close();
+      const gone = new Set(ids.slice(0, 100));
+      await Effect.runPromise(harness.store!.removeSongs([...gone]));
+      const next = await openWave(build);
+      const first = next.first!.flat();
+      const shown = next.ids().flat();
+      assert.equal(shown.length, 27);
+      assert.ok(first.some((id) => gone.has(id)));
+      first.forEach((id, place) =>
+        gone.has(id) ? assert.ok(!gone.has(shown[place]!)) : assert.equal(shown[place], id),
+      );
+      next.close();
+    }));
+
+  test(`${build}: a refresh leans towards taste while a scan has cleared the profile (#2604)`, () =>
+    phone(200, async (ids) => {
+      const liked = new Set(ids.slice(0, 20));
+      const wave = await openWave(build);
+      harness.standing = null;
+      harness.taste = null;
+      let count = 0;
+      for (let refresh = 0; refresh < 20; refresh++) {
+        act(() => wave.section().refresh(0));
+        await settled();
+        count += wave.ids()[0]!.filter((id) => liked.has(id)).length;
+      }
+      wave.close();
+      // An even draw gives 20 of 200 songs 0.9 of a page's 9 tiles: 18 over 20 refreshes.
+      assert.ok(count > 36, `${count} tiles by artists the listener plays`);
+    }));
 }
