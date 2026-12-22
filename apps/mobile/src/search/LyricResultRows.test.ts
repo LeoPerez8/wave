@@ -27,7 +27,7 @@ const stubs: Record<string, string> = {
   "@/catalog/Artwork": stubModule('export const Artwork = "img";'),
   "@wave/client/artworkUri": stubModule("export const artworkUri = () => undefined;"),
   "@/catalog/grid": stubModule(
-    "export const CELL = 8; export const lyricRowHeight = (scale) => 72 * scale;",
+    "export const CELL = 8; export const grid = { rowCover: 48 }; export const lyricRowHeight = (scale) => 72 * scale;",
   ),
   "@/localisation/localisation": stubModule(`
     export const useLocalisation = () => ({
