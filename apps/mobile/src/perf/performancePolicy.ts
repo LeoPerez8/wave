@@ -1267,6 +1267,9 @@ export const OWN_PRESS: Record<string, Exception> = {
     reason:
       "A switch row, in Settings and on the Smart playlists card: the whole row toggles it and reads as one switch (#1681).",
   },
+  "party/PartyQr.tsx#PartyQrCover": {
+    reason: "The link field (#2616): the address cut to its width, with Copy at its end.",
+  },
   "party/PartyRequests.tsx#RequestRow": {
     reason:
       "The request artwork and title share a hold for Decline and both swipe actions for TalkBack. Approve has its own IconButton (#2443).",
