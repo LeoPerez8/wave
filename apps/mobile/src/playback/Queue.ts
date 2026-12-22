@@ -7,7 +7,6 @@ import {
   explicitPassOver,
   explicitPlayNotice,
   extrapolatePosition,
-  keptPlayingEntry,
   keptQueue,
   keysToLoad,
   libraryTrackIds,
@@ -97,12 +96,19 @@ export { toQueueTrack, type QueueTrack } from "./queueTracks";
 /** The queue as the app shows it (Up Next, shuffle and repeat toggles, the playing row). */
 export const queueState = makeExternalStore<QueueState>(EMPTY_QUEUE);
 
+/** A queue picked back up from a player that was already on it. */
+export interface PickedUpQueue {
+  /** The entry the player was on as its list was read. */
+  readonly currentKey: string | null;
+  /** The player resumed the saved queue itself (a cold start), rather than playing on while JS restarted. */
+  readonly resumedByPlayer: boolean;
+}
+
 /**
- * The entry the player was on when JS restarted while it kept going, and the
- * queue was picked back up from it; null otherwise. `PlayHistory` goes on with
- * the play on record for it instead of starting a new one.
+ * The last queue picked back up from the player, set right after `queueState` has it; null
+ * until then. `PlayHistory` waits for it to know the songs the player already reported.
  */
-export const keptPlayingKey = makeExternalStore<string | null>(null);
+export const pickedUpQueue = makeExternalStore<PickedUpQueue | null>(null);
 
 /**
  * Where the queue's playback was started from: `auto` once Android Auto
@@ -876,10 +882,10 @@ export const layer = Layer.effect(
       const saved = parsed === null ? null : keptQueue(parsed, native.keys);
       if (saved === null) return;
       const resumedByPlayer = yield* player.takeResumed;
-      keptPlayingKey.set(keptPlayingEntry(native.currentKey, { resumedByPlayer }));
       const source = yield* player.savedQueueSource;
       if (source !== null) queueSource.set(source);
       queueState.set(saved);
+      pickedUpQueue.set({ currentKey: native.currentKey, resumedByPlayer });
       // The player kept the repeat it had, which may not be what this queue asks of it.
       appliedRepeat = null;
       if (native.currentKey !== null) {

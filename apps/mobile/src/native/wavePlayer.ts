@@ -53,6 +53,11 @@ export interface NativePlayerState extends PlayerPosition {
   readonly status: "idle" | "buffering" | "ready" | "ended";
   readonly isPlaying: boolean;
   readonly playWhenReady: boolean;
+  /**
+   * Wall-clock time (ms) this song has played since without a break: before JS was up, for one
+   * the player resumed itself. Null or missing while it doesn't play.
+   */
+  readonly playingSince?: number | null;
   /** Native network pause; false again on resume, cancellation or the ten-minute timeout. */
   readonly waitingForConnection: boolean;
   /**
