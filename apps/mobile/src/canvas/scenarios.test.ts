@@ -89,6 +89,8 @@ test("the main screens and every Settings route have named scenarios", () => {
     "library-favorites-removed-several": "/library/favorites",
     "playlist-added": "/library/songs",
     "playlist-added-several": "/library/songs",
+    "playlist-deleted": "/playlists",
+    "playlist-deleted-several": "/playlists",
     "recent-searches-cleared": "/search",
     "recognized-removed": "/library/recognized",
     "recognized-cleared": "/library/recognized",

@@ -450,6 +450,15 @@ const addedToPlaylist = async (count: number): Promise<void> => {
   await press(`Na estrada, ${currentLocalisation().strings.playlists.songs(0)}`);
 };
 
+/** Deletes the first [count] playlists as their confirmed question does; the snapshot keeps them. */
+const deletedPlaylists = async (count: number): Promise<void> => {
+  await releaseNoticeSaid();
+  const { currentPlaylists, deletePlaylists } = await import("@/library/playlists");
+  const ids = (await currentPlaylists()).slice(0, count).map((playlist) => playlist.id);
+  // An empty Library has none to delete: Playlists shows its first run.
+  if (ids.length > 0) await deletePlaylists(ids);
+};
+
 /** Keeps made-up searches in place of the snapshot's, then clears them as Clear does. */
 const recentSearchesCleared = async (): Promise<void> => {
   await releaseNoticeSaid();
@@ -729,6 +738,18 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
       "Songs added to a playlist together: the toast's line wraps at font scale 1.3.",
     ),
     open: () => addedToPlaylist(8),
+  },
+  {
+    ...screen("playlist-deleted", "/playlists", "A playlist just deleted: the toast with Undo."),
+    open: () => deletedPlaylists(1),
+  },
+  {
+    ...screen(
+      "playlist-deleted-several",
+      "/playlists",
+      "Three playlists deleted together: one toast that counts them, with one Undo.",
+    ),
+    open: () => deletedPlaylists(3),
   },
   {
     ...screen("recent-searches-cleared", "/search", "Recent searches just cleared, with Undo."),
