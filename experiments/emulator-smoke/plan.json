@@ -1,55 +1,49 @@
 {
   "build_parallel": 2,
-  "builds": [],
-  "smoke_parallel": 2,
-  "smokes": [
+  "builds": [
     {
-      "name": "closes-on-open",
-      "count": 3,
-      "image": "system-images;android-37.0;google_apis;x86_64",
-      "candidate": "closes-on-open",
-      "candidate_run": 50950220297,
-      "previous_run": 50950220297
+      "name": "whole-1",
+      "ref": "v2.8.0-ti",
+      "ccache": 50950220297,
+      "previous_run": 50950220297,
+      "smoke_image": "system-images;android-37.0;google_apis;x86_64"
     },
     {
-      "name": "dead-taps",
-      "count": 3,
-      "image": "system-images;android-37.0;google_apis;x86_64",
-      "candidate": "dead-taps",
-      "candidate_run": 50950220297,
-      "previous_run": 50950220297
+      "name": "whole-atd-1",
+      "ref": "v2.8.0-ti",
+      "ccache": 50950220297,
+      "previous_run": 50950220297,
+      "smoke_image": "system-images;android-37.0;google_atd;x86_64"
     },
     {
-      "name": "too-many-aliases-37",
-      "count": 1,
-      "image": "system-images;android-37.0;google_apis;x86_64",
-      "candidate": "too-many-aliases",
-      "candidate_run": 50955467806,
-      "previous_run": 50950220297
+      "name": "whole-2",
+      "ref": "v2.8.0-ti",
+      "ccache": 50950220297,
+      "previous_run": 50950220297,
+      "smoke_image": "system-images;android-37.0;google_apis;x86_64"
     },
     {
-      "name": "too-many-aliases-36",
-      "count": 1,
-      "image": "system-images;android-36;google_apis;x86_64",
-      "candidate": "too-many-aliases",
-      "candidate_run": 50955467806,
-      "previous_run": 50950220297
+      "name": "whole-atd-2",
+      "ref": "v2.8.0-ti",
+      "ccache": 50950220297,
+      "previous_run": 50950220297,
+      "smoke_image": "system-images;android-37.0;google_atd;x86_64"
     },
     {
-      "name": "good-36",
-      "count": 1,
-      "image": "system-images;android-36;google_apis;x86_64",
-      "candidate": "candidate",
-      "candidate_run": 50950220297,
-      "previous_run": 50950220297
+      "name": "whole-3",
+      "ref": "v2.8.0-ti",
+      "ccache": 50950220297,
+      "previous_run": 50950220297,
+      "smoke_image": "system-images;android-37.0;google_apis;x86_64"
     },
     {
-      "name": "repacked",
-      "count": 1,
-      "image": "system-images;android-37.0;google_apis;x86_64",
-      "candidate": "repack-1",
-      "candidate_run": 50955467806,
-      "previous_run": 50950220297
+      "name": "whole-atd-3",
+      "ref": "v2.8.0-ti",
+      "ccache": 50950220297,
+      "previous_run": 50950220297,
+      "smoke_image": "system-images;android-37.0;google_atd;x86_64"
     }
-  ]
+  ],
+  "smoke_parallel": 2,
+  "smokes": []
 }
