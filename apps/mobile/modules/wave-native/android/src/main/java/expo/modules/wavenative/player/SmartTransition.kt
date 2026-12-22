@@ -30,12 +30,20 @@ data class TransitionPlan(
 ) {
   fun timed(duration: Long) = onBeat || trimMs > 0 || tailEndMs < duration
 
-  /** The same join as many whole beats later as it takes to start from [atMs] on: still on the pulse. */
-  fun laterFrom(atMs: Long): TransitionPlan {
-    val beats = ceil((atMs - startAtMs) / beatMs).toInt().coerceAtLeast(1)
+  /** The same join started from [atMs] on: on the same beat over a shorter muted run, or else as
+   * few whole beats later as it takes. Null once the outgoing song is over before its overlap. */
+  fun laterFrom(atMs: Long): TransitionPlan? {
+    val runway = audibleAtMs - startAtMs
+    val beats = ceil((atMs + min(runway, MIN_RUNWAY_MS) - audibleAtMs) / beatMs).toInt().coerceAtLeast(0)
     val shift = (beats * beatMs).roundToLong()
-    return copy(rule = "$rule, $beats later", startAtMs = startAtMs + shift,
-      audibleAtMs = audibleAtMs + shift, endMs = endMs + shift)
+    val audible = audibleAtMs + shift
+    val start = max(atMs, audible - runway)
+    val end = min(endMs + shift, tailEndMs)
+    if (fadeOutMs > 0 && end <= audible) return null
+    val fade = min(fadeOutMs, max(0L, end - audible))
+    return copy(rule = rule + if (beats == 0) ", second try" else ", second try $beats beat${if (beats > 1) "s" else ""} later",
+      startAtMs = start, startFromMs = startFromMs + runway - (audible - start),
+      audibleAtMs = audible, endMs = end, fadeInMs = fade, fadeOutMs = fade)
   }
 
   /** No further phase correction after losing the clock. Open at the trim

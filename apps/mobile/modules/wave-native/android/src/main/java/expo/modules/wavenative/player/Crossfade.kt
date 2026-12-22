@@ -267,6 +267,8 @@ class Crossfade(private val host: CrossfadeHost) {
     var endedAt: Long? = null
     var fallback: TransitionPlan? = null
     var retried = false
+    /** When the next song was opened again after a miss; 0 before that. */
+    var reopenedAt = 0L
     var speed = 1f
     var route: Int? = null
     var error: Long? = null
@@ -550,7 +552,7 @@ class Crossfade(private val host: CrossfadeHost) {
     if (positionMs < current.handoffAtMs) return (current.handoffAtMs - positionMs).coerceIn(TICK_MS, POLL_MS)
     if (!main.isPlaying) return TICK_MS
     val leftMs = current.durationMs - positionMs
-    // The seconds slider's one-second late cutoff would drop every half-beat fade.
+    // The seconds slider's one-second late cutoff would drop a fade of a beat or two.
     val overlap = if (current.plan != null && leftMs >= TICK_MS) min(current.overlapMs, leftMs)
       else CrossfadeTiming.lateOverlap(current.overlapMs, leftMs)
     if (overlap <= 0) {
@@ -595,20 +597,22 @@ class Crossfade(private val host: CrossfadeHost) {
     val remaining = join.audibleAtMs - position
     val untilEnd = join.endMs - position
     val incoming = wait.next
+    // A song opened again so near the end may not be ready there: the player must not move on without it.
+    val reopened = wait.reopenedAt > 0
+    if (ended == null && (reopened || incoming.ready && join.audibleAtMs >= wait.durationMs - TICK_MS)) {
+      host.pauseAtEnd = true
+      // B may start only after A's AudioTrack has paused and lost its clock.
+      // Keep the route from A's last playing tick for comparison with B.
+      if (!wait.started && untilStart > 0) wait.route = main.output?.route
+    }
     if (!incoming.ready) {
-      if (ended != null && host.nowMs - ended >= 500 || position >= wait.durationMs && ended == null) {
+      if (ended != null && host.nowMs - maxOf(ended, wait.reopenedAt) >= REOPEN_MS || !reopened && position >= wait.durationMs && ended == null) {
         cancel()
         if (ended != null) main.setPlaying(true)
         giveUp(CrossfadeSkip.NotReady)
         return POLL_MS
       }
       return TICK_MS
-    }
-    if (ended == null && join.audibleAtMs >= wait.durationMs - TICK_MS) {
-      host.pauseAtEnd = true
-      // B may start only after A's AudioTrack has paused and lost its clock.
-      // Keep the route from A's last playing tick for comparison with B.
-      if (!wait.started && untilStart > 0) wait.route = main.output?.route
     }
     if (untilEnd <= 0) main.setVolume(0f)
     if (untilStart > 0) {
@@ -674,17 +678,20 @@ class Crossfade(private val host: CrossfadeHost) {
     return TICK_MS
   }
 
-  /** A beat join that missed its instant tries once more, whole beats later, before giving the beat up. */
+  /** A beat join that missed its instant tries once more, on the same beat or a later one, before giving the beat up. */
   private fun missed(wait: Waiting, join: TransitionPlan, position: Long, why: String): Long {
     if (!join.onBeat || wait.retried) return plain(wait, join, why)
     wait.retried = true
-    wait.fallback = join.laterFrom(position + if (wait.started) REOPEN_MS else TICK_MS)
-    if (wait.started) reopen(wait, join.startFromMs)
+    val reopens = wait.started || join.startAtMs < join.audibleAtMs
+    val later = join.laterFrom(position + if (reopens) REOPEN_MS else TICK_MS) ?: return plain(wait, join, why)
+    wait.fallback = later
+    if (reopens) reopen(wait, later.startFromMs)
     return 1L
   }
 
   private fun reopen(wait: Waiting, fromMs: Long) {
     wait.started = false
+    wait.reopenedAt = host.nowMs.coerceAtLeast(1L)
     wait.error = null
     wait.speed = 1f
     wait.next = host.openNext(fromMs)

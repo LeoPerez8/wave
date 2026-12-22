@@ -110,8 +110,9 @@ internal class BeatMeter(private val rate: Int, private val channels: Int) {
     if (pulse == null) return BeatEdge(trim, null, null, 0.0)
     if (pulse.confidence < CLEAR) return BeatEdge(trim, null, null, pulse.confidence)
     val fine = refine(pulse, hops * HOP, opens = !tail) { power[at(from + it)] + gate * .2 }
-    // The pulse carries on to the edge itself, through a last chord or a pickup.
-    val beat = if (tail) fine.phase + floor((end - from - fine.phase) / fine.period) * fine.period else fine.phase
+    // The pulse carries on to the edge itself, through a last chord or a pickup. A song cut on
+    // the beat ends before it: nothing of that beat sounds.
+    val beat = if (tail) fine.phase + floor((end - from - SOUNDING - fine.phase) / fine.period) * fine.period else fine.phase
     return BeatEdge(trim, time(from + beat), fine.period * 2, pulse.confidence)
   }
 
@@ -194,7 +195,7 @@ internal class BeatMeter(private val rate: Int, private val channels: Int) {
     var period = coarse
     var phase = pulse.phase * HOP
     for (step in -20..20) {
-      val candidate = coarse + step * .025
+      val candidate = (coarse + step * .025).coerceIn(SHORTEST * HOP.toDouble(), LONGEST * HOP.toDouble())
       for (shift in -15..15) {
         // The first beat in the window, or right at its start.
         var offset = pulse.phase * HOP + shift
@@ -228,6 +229,9 @@ internal class BeatMeter(private val rate: Int, private val channels: Int) {
     const val HOP = 5
     const val SPAN = 1200
     const val MIN_SPAN = 300
+
+    /** How much of the last beat must sound for it to count, in bins: 20 ms. */
+    const val SOUNDING = 10
 
     /** Periods looked for, in hops: 200 down to 60 BPM. */
     const val SHORTEST = 30

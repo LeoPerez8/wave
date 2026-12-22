@@ -10,7 +10,7 @@ class BeatMeterTest {
     val pcm = ByteBuffer.allocate(8000 * 10 * 2).order(ByteOrder.LITTLE_ENDIAN)
     var time = 250
     for (gap in intervals) {
-      for (i in 0 until 80) pcm.putShort((time * 8 + i) * 2, 22000)
+      for (i in 0 until 320) pcm.putShort((time * 8 + i) * 2, 22000)
       time += gap
     }
     for (i in 72000 until 80000) pcm.putShort(i * 2, ((80000-i) / 20).toShort())
@@ -22,7 +22,7 @@ class BeatMeterTest {
     edges.correction = -11.0
     val block = ByteBuffer.allocate(8000 * 37 * 2).order(ByteOrder.LITTLE_ENDIAN)
     for (i in 0 until 12) {
-      for (sample in 0 until 80) {
+      for (sample in 0 until 320) {
         block.putShort(((250 + i * 400) * 8 + sample) * 2, 22000)
         block.putShort(((29000 + i * 500) * 8 + sample) * 2, 22000)
       }
@@ -48,7 +48,7 @@ class BeatMeterTest {
       assertEquals(250.0, head.trimMs!!, 2.0)
       assertEquals(250.0, head.beatMs!!, 2.0)
       assertEquals(1250.0 + 11 * gap, tail.beatMs!!, 2.0)
-      assertEquals(1260.0 + 11 * gap, tail.trimMs!!, 2.0)
+      assertEquals(1290.0 + 11 * gap, tail.trimMs!!, 2.0)
       assertEquals(gap.toDouble(), tail.periodMs!!, 2.0)
       assertTrue(tail.confidence >= 0.8)
     }
@@ -92,6 +92,18 @@ class BeatMeterTest {
       }
       assertTrue(head.beatMs!! - head.trimMs!! < gap)
       assertTrue(tail.trimMs!! - tail.beatMs!! in 0.0..gap.toDouble())
+    }
+  }
+
+  @Test fun aSongCutOnTheBeatEndsWithTheBeatBeforeIt() {
+    for (extra in listOf(-3, 0, 3)) {
+      val pcm = ByteBuffer.allocate((250 + 12 * 500 + extra) * 8 * 2).order(ByteOrder.LITTLE_ENDIAN)
+      for (i in 250 * 8 until pcm.capacity() / 2) {
+        val into = (i - 250 * 8) % 4000
+        pcm.putShort(i * 2, (if (into < 320) 22000 else 2000).toShort())
+      }
+      val tail = BeatMeter(8000, 1).apply { add(pcm, PcmEncoding.PCM_16BIT) }.edge(true, 0.0)
+      assertEquals("$extra", 5750.0, tail.beatMs!!, 4.0)
     }
   }
 

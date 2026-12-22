@@ -243,7 +243,7 @@ class CrossfadeTest {
     assertTrue(line, line.contains("beat join (-2") && line.contains("start error +5 ms"))
   }
 
-  @Test fun unreliableOrVeryLateStartsTryWholeBeatsLaterThenPlayPlainly() {
+  @Test fun unreliableOrVeryLateStartsTryTheSameBeatAgainThenPlayPlainly() {
     for (stamp in listOf(null, OutputStamp(1, 250), OutputStamp(2, 510))) {
       val service = measured()
       val fade = crossfade(service).apply { smartBeats = -2 }
@@ -255,20 +255,80 @@ class CrossfadeTest {
       fade.playTo(service, 177050)
       assertEquals(1f, first.rate)
       assertTrue(first !== service.second)
-      // The same muted runway, three 400 ms beats later: from 177750 instead of 176550.
+      // The same beat at 178550, over the muted run left once the song is open again.
       val again = service.second!!
-      assertEquals(400L, again.positionMs)
-      fade.playTo(service, 177700)
+      assertEquals(1500L, again.positionMs)
+      fade.playTo(service, 177640)
       assertFalse(again.wanted)
-      fade.playTo(service, 177760)
+      fade.playTo(service, 177660)
       assertTrue(again.wanted)
       again.output = stamp
-      fade.playTo(service, 178260)
+      fade.playTo(service, 178170)
       // Missed again: no third try. It overlaps at its first sound instead.
       assertEquals(2400L, service.second!!.positionMs)
       assertEquals(0, service.promoted)
       fade.tick()
       assertEquals(1, service.promoted)
+    }
+  }
+
+  @Test fun aSecondTryOnTheSameBeatKeepsTheWholeOverlap() {
+    val service = measured()
+    val fade = crossfade(service).apply { smartBeats = -2 }
+    fade.moved("a")
+    fade.playTo(service, 160000)
+    fade.playTo(service, 176550)
+    fade.playTo(service, 177050)
+    val again = service.second!!
+    fade.playTo(service, 177650)
+    again.output = OutputStamp(1, 900)
+    again.positionMs = 2400
+    fade.playTo(service, 178550)
+    assertSame(again, service.main)
+    again.positionMs = 3250
+    service.second!!.positionMs = 179400
+    fade.tick()
+    assertNull(service.second)
+    val line = CrossfadeLog.line(service.outcomes.single(), null, null)
+    assertTrue(line, line.contains("second try, start error +0 ms"))
+  }
+
+  @Test fun aSongOpenedAgainAtTheEndIsWaitedForInsteadOfPlayedFromItsSilence() {
+    for (opens in listOf(true, false)) {
+      val service = Service().apply {
+        tail = BeatEdge(180000.0, 179400.0, 600.0, .9)
+        head = BeatEdge(500.0, 500.0, 600.0, .9)
+      }
+      val fade = crossfade(service).apply { smartBeats = 0 }
+      fade.moved("a")
+      fade.playTo(service, 160000)
+      fade.playTo(service, 179500)
+      service.nextReady = false
+      fade.playTo(service, 179800)
+      val again = service.second!!
+      assertFalse(again.ready)
+      // Armed before the song is ready, or the playlist would move on alone.
+      fade.tick()
+      assertTrue(service.pauseAtEnd)
+      service.nowMs = 200
+      service.pause()
+      service.main.wanted = false
+      fade.pausedAtEnd()
+      service.nowMs = 750
+      fade.tick()
+      assertSame(again, service.second)
+      if (opens) {
+        again.ready = true
+        service.nowMs = 760
+        fade.tick()
+        assertSame(again, service.second)
+      } else {
+        // Never ready: the ordinary playlist takes over.
+        service.nowMs = 800
+        fade.tick()
+        assertNull(service.second)
+        assertTrue(service.main.wanted)
+      }
     }
   }
 
@@ -382,7 +442,7 @@ class CrossfadeTest {
         service.nowMs = 2400
         fade.tick()
         assertSame(again, service.main)
-        assertTrue(CrossfadeLog.line(service.outcomes.single(), null, null).contains("2 later, start error +0 ms"))
+        assertTrue(CrossfadeLog.line(service.outcomes.single(), null, null).contains("second try 2 beats later, start error +0 ms"))
       }
     }
   }
