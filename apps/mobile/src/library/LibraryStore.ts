@@ -288,6 +288,7 @@ import {
   type NoBetterCopy,
   type QualityDirection,
   type QualityFile,
+  type SongFile,
   type ReplacedTrack,
   type MixPlaylistEntry,
   type DuplicateCheckFile,
@@ -596,6 +597,7 @@ import {
   selectVideoIds,
   type SongGenres,
   type TrackScope,
+  selectSongFile,
 } from "@wave/client/db/tracks";
 import {
   artistFirstPlays,
@@ -1550,6 +1552,8 @@ export class LibraryStore extends Context.Service<
     readonly listDislikes: Effect.Effect<readonly DislikedSong[], LibraryStoreError>;
     /** The Library's songs the dislikes are about, each with its video (Core's `dislikedSongs` reads them). */
     readonly dislikedTracks: Effect.Effect<readonly DislikedTrack[], LibraryStoreError>;
+    /** Song [trackId]'s file with its bitrate and size; null when gone or without a file. */
+    readonly songFile: (trackId: number) => Effect.Effect<SongFile | null, LibraryStoreError>;
     /** Every Library file with its length, bitrate and size (Core's `qualityDowngradeSongs` weighs them). */
     readonly qualityFiles: Effect.Effect<readonly QualityFile[], LibraryStoreError>;
     /** The Tracks recorded as having no better copy in [direction]. This phone only. */
@@ -3262,6 +3266,7 @@ const make = Effect.gen(function* () {
     listDislikes: attempt("read dislikes", (db) => selectDislikes(db)),
     dislikedTracks: attempt("read the disliked songs' tracks", (db) => selectDislikedTracks(db)),
 
+    songFile: (trackId) => attempt("read a song's file", (db) => selectSongFile(db, trackId)),
     qualityFiles: attempt("read the files' quality", (db) => selectQualityFiles(db)),
     noBetterCopies: (direction) =>
       attempt("read the songs with no better copy", (db) => selectNoBetterCopies(db, direction)),

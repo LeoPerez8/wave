@@ -1105,6 +1105,7 @@ export {
   type PlaylistPresence,
 } from "./playlistPresence.ts";
 export { shownTiles, type ShownTiles } from "./shownTiles.ts";
+export { songFileLines, type SongFile, type SongFileLines } from "./songFile.ts";
 export { groupSongs } from "./groupSongs.ts";
 export { selectionEntries, type MatchedTrack } from "./selectionEntries.ts";
 export {
@@ -1117,6 +1118,7 @@ export {
   itemActions,
   menuMissingSound,
   playlistCoverActions,
+  separateSongEdits,
   splitActionBar,
   songMenuKey,
   ytSongActions,

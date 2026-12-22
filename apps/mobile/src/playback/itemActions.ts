@@ -65,7 +65,7 @@ import {
   renamePlaylistFlow,
 } from "@/library/PlaylistSheets";
 import { removePlaylistItems } from "@/library/playlists";
-import { openReleaseDate, releaseDateMenuLabel } from "@/library/ReleaseDateSheet";
+import { openReleaseDate } from "@/library/ReleaseDateSheet";
 import { openSongEdits } from "@/library/SongEdits";
 import {
   libraryReleaseSong,
@@ -536,7 +536,6 @@ export function useItemActions(
     collaborations,
   };
   const press = itemActionPress(context);
-  const [only] = target.kind === "track" ? target.items : [];
   return actionEntries(planned, (entry) => {
     if (!deferred || !SONG_ACTIONS.has(entry.action)) return press(entry);
     return () => {
@@ -552,12 +551,9 @@ export function useItemActions(
         );
     };
   }).map((entry) =>
-    // Release Date says the date the song has.
-    entry.action === "releaseDate" && only !== undefined
-      ? { ...entry, label: releaseDateMenuLabel(releaseSongOf(only, find)) }
-      : entry.action === "fixSongs" && fixWaiting
-        ? { ...entry, waiting: true, onPress: waitingPress }
-        : entry,
+    entry.action === "fixSongs" && fixWaiting
+      ? { ...entry, waiting: true, onPress: waitingPress }
+      : entry,
   );
 }
 
@@ -658,24 +654,9 @@ export const songMenuSubjectNow = (
 };
 
 /**
- * Release Date's entry for one song's [target] as its menu says it: with the date the song has
- * ([find] is the Library as read, for a streamed song it has by now). Null for another target.
- */
-export const releaseDateLabelNow = (
-  target: ActionItems,
-  find: FindInLibrary,
-  typed?: Readonly<Record<string, string>>,
-): string | null => {
-  const [only] = target.kind === "track" && target.items.length === 1 ? target.items : [];
-  return only === undefined
-    ? null
-    : releaseDateMenuLabel(releaseSongOf(only, find), undefined, typed);
-};
-
-/**
  * The entries [target]'s song menu would open with now (`songMenuActions`), for a native host's
- * plan published ahead of the hold (#2253): Core's actions in order, Release Date with the date
- * the song has. It reads nothing ahead; a chosen entry runs through `songMenuActions` at the tap.
+ * plan published ahead of the hold (#2253): Core's actions in order. It reads nothing ahead; a
+ * chosen entry runs through `songMenuActions` at the tap.
  * [marks] are the stars and dislikes the caller follows, so its plan changes when they do.
  */
 export const songMenuEntriesNow = (
@@ -683,11 +664,9 @@ export const songMenuEntriesNow = (
   { onSelect, playing, magicQueue }: Omit<ActionOptions, "surface" | "collectionSongs" | "finish">,
   missingSound: boolean,
   marks: SongMarks,
-): readonly { readonly action: ItemAction; readonly label?: string }[] => {
+): readonly { readonly action: ItemAction }[] => {
   const known = hasStreamedSongs(target) ? knownLibraryFinder() : null;
-  const find = known ?? noMatch;
-  const [only] = target.kind === "track" ? target.items : [];
-  return planSongNow(target, currentPath(), find, {
+  return planSongNow(target, currentPath(), known ?? noMatch, {
     missingSound,
     selectable: onSelect !== undefined,
     playing,
@@ -697,11 +676,7 @@ export const songMenuEntriesNow = (
     pending: withoutFileVideosNow(),
     ownMagicQueue: magicQueue !== undefined,
     marks,
-  }).map(({ action }) =>
-    action === "releaseDate" && only !== undefined
-      ? { action, label: releaseDateMenuLabel(releaseSongOf(only, find)) }
-      : { action },
-  );
+  }).map(({ action }) => ({ action }));
 };
 
 /** Whether [target]'s menu is one song's, worked out once as it opens (`songMenuActions`). */
@@ -771,9 +746,6 @@ export const songMenuActions = (
   const [only] = target.kind === "track" ? target.items : [];
   return planned.map((plannedEntry) => {
     const entry = actionEntry(plannedEntry, presses.get(plannedEntry) ?? nothing);
-    // Release Date says the date the song has.
-    if (entry.action === "releaseDate" && only !== undefined)
-      return { ...entry, label: releaseDateMenuLabel(releaseSongOf(only, openFind)) };
     // Go to Album and Go to Artist say where they lead (#2377).
     const destination =
       target.items.length !== 1 ? undefined : trackDestination(plannedEntry, only);
@@ -1102,8 +1074,13 @@ export const itemActionPress = ({
       case "editSong":
         return run(() => {
           const [only] = allTracks;
-          if (only !== undefined)
-            openSongEdits(releaseSongOf(only, find), entry.edits, prepareSongs);
+          if (only === undefined) return;
+          const file = isLibraryTrack(only)
+            ? only.song
+            : isUnsearchedTrack(only)
+              ? null
+              : find(only.ytSong);
+          openSongEdits(releaseSongOf(only, find), entry.edits, file?.path ?? null, prepareSongs);
         });
       case "share":
         // A playlist goes out as a playlist on another service (#483); one song, as a card on
