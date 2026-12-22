@@ -147,7 +147,11 @@ function* sessionKeys(session: MagicSession) {
   return keys;
 }
 
-/** Choose originals before versions, retaining the ranking within each group. */
+/**
+ * Choose originals before versions, retaining the ranking within each group. A
+ * song that fits, a version too, comes before a file of another genre; a
+ * faithful session's fallback takes them alike.
+ */
 export function* magicRadioEligibleSteps<S extends RankedRadioSong>(
   session: MagicSession,
   candidates: Iterable<S>,
@@ -156,6 +160,8 @@ export function* magicRadioEligibleSteps<S extends RankedRadioSong>(
   const exclude = yield* excludedIds(session);
   const chosen = new Set<S>();
   const versions: S[] = [];
+  const files: S[] = [];
+  const fileVersions: S[] = [];
   const take = (candidate: S) => {
     const keys = magicSongKeys(candidate.song ?? candidate);
     if (keys.some((key) => used.has(key))) return;
@@ -169,10 +175,13 @@ export function* magicRadioEligibleSteps<S extends RankedRadioSong>(
       (candidate.song && exclude.has(ytTrackId(candidate.song.videoId)))
     )
       continue;
-    if (hasVersionNote(candidate.song?.title ?? candidate.title ?? "")) versions.push(candidate);
-    else take(candidate);
+    const fits = session.faithful || fitsGenre(candidate);
+    if (hasVersionNote(candidate.song?.title ?? candidate.title ?? ""))
+      (fits ? versions : fileVersions).push(candidate);
+    else if (fits) take(candidate);
+    else files.push(candidate);
   }
-  for (const candidate of versions) {
+  for (const candidate of [...versions, ...files, ...fileVersions]) {
     take(candidate);
     yield;
   }
@@ -393,7 +402,8 @@ export function* completeMagicRadioBatchSteps(
   const newPlaces = Math.round(size * Math.max(0, Math.min(1, session.ytShare)));
   if (tastes !== null)
     primary = yield* jamSharedBatchSteps(
-      both(primary, both(both(eligibleSeed, eligibleLiked), files)),
+      both(primary, both(eligibleSeed, eligibleLiked)),
+      files,
       tastes,
       size,
       session.batches,

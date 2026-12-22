@@ -219,7 +219,25 @@ describe("What fills a batch the songs that fit can't", () => {
     assert.equal(popFiles(songs), 1);
   });
 
-  test("a Jam member with no song that fits gets their share from their files", () => {
+  test("a version that fits comes before the original as a file of another genre", () => {
+    const candidates = ranked({
+      step: 3,
+      songs: radio(["Night Drive (Live)"], "Seed"),
+      library: [{ ...file("1", "pop"), title: "Night Drive" }],
+    });
+    const batchOf = (...pools: Parameters<typeof completeMagicRadioBatch>) =>
+      completeMagicRadioBatch(...pools).trackIds;
+    assert.deepEqual(batchOf(started(), candidates, []), ["yt:Night Drive (Live)"]);
+    // As one of a mood's unknown songs, too.
+    const [version, original] = candidates;
+    assert.deepEqual(
+      batchOf(started(), [original!], [], () => ({ seed: [version!], liked: [] })),
+      ["yt:Night Drive (Live)"],
+    );
+  });
+
+  /** A Jam's batch of [heard], where the owner likes [owner]'s songs and Ana likes [ana]'s. */
+  const jamBatch = (owner: string, ana: string, heard: Heard) => {
     const likes = (artist: string): TasteProfile => ({
       at: 0,
       songs: new Map(),
@@ -230,17 +248,30 @@ describe("What fills a batch the songs that fit can't", () => {
       batches: 1,
       tasteMembers: [OWNER_TASTE_MEMBER, OWNER_TASTE_MEMBER],
     });
-    const candidates = ranked({
+    return completeMagicRadioBatch(session, ranked(heard), [], undefined, [
+      { member: "owner", taste: likes(owner) },
+      { member: "ana", taste: likes(ana) },
+    ]).songs;
+  };
+
+  test("a Jam member with no song that fits gets their share from their files", () => {
+    const songs = jamBatch("v0", "Crooner", {
       step: 3,
       songs: radio(numbered("v", 12)),
       library: numbered("", 3).map((id) => file(id, "pop", "Crooner")),
     });
-    const { songs } = completeMagicRadioBatch(session, candidates, [], undefined, [
-      { member: "owner", taste: likes("v0") },
-      { member: "ana", taste: likes("Crooner") },
-    ]);
     assert.equal(songs.length, 10);
     assert.equal(popFiles(songs), 3);
+  });
+
+  test("a Jam member's files take no place past New music's share while their songs fit", () => {
+    const songs = jamBatch("Rapper", "Crooner", {
+      step: 3,
+      songs: [...radio(numbered("r", 10), "Rapper"), ...radio(numbered("c", 10), "Crooner")],
+      library: numbered("", 5).map((id) => file(id, "pop", "Crooner")),
+    });
+    assert.equal(songs.length, 10);
+    assert.equal(popFiles(songs), 0);
   });
 });
 
