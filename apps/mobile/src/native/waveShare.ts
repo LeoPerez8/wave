@@ -25,8 +25,8 @@ declare class WaveShareModule extends NativeModule {
   shareStoryImages(sticker: string, background: string, appId: string): Promise<void>;
   /** Copies the shared image at `path` into the gallery (Pictures/Wave). */
   saveToGallery(path: string): Promise<void>;
-  /** Opens the share sheet with the shared image at `path`, titled `title`. */
-  shareImage(path: string, title: string): Promise<void>;
+  /** Opens the share sheet with the shared image at `path`, titled `title`, and `text` beside it. */
+  shareImage(path: string, title: string, text: string | null): Promise<void>;
   /** Which apps a shared image can go straight to (installed and taking it). */
   shareApps(): Promise<{ instagramStories: boolean; whatsapp: boolean }>;
   /**

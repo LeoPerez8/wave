@@ -49,9 +49,10 @@ class ShareModule : Module() {
     /** Copies the image at [path] into the gallery, in Pictures/Wave. */
     AsyncFunction("saveToGallery") { path: String -> saveToGallery(File(path)) }
 
-    /** Opens the share sheet with the image at [path], titled [title]. */
-    AsyncFunction("shareImage") { path: String, title: String ->
+    /** Opens the share sheet with the image at [path], titled [title], and [text] beside it. */
+    AsyncFunction("shareImage") { path: String, title: String, text: String? ->
       val send = imageIntent(File(path))
+      if (text != null) send.putExtra(Intent.EXTRA_TEXT, text)
       startActivity(Intent.createChooser(send, title))
     }.runOnQueue(Queues.MAIN)
 

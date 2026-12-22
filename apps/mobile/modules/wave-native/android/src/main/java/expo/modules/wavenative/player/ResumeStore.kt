@@ -153,9 +153,7 @@ object ResumeStore {
       artist = metadata.artist?.toString() ?: "",
       album = metadata.albumTitle?.toString(),
       disc = PlayerMediaItems.discOf(media),
-      // A YT Music cover that isn't cached is kept by its address.
-      artworkPath = metadata.extras?.getString(PlayerMediaItems.ARTWORK_PATH)
-        ?: metadata.artworkUri?.toString()?.takeIf(PlayerMediaItems::isAddress),
+      artworkPath = PlayerMediaItems.artworkPath(metadata),
     )
   }
 }

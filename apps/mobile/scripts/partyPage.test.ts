@@ -3,225 +3,614 @@ import { createRequire } from "node:module";
 import { test } from "node:test";
 import { runInNewContext } from "node:vm";
 
-const page: string = createRequire(import.meta.url)("./partyPage.cjs")();
+const html: string = createRequire(import.meta.url)("./partyPage.cjs")();
+const script = html.split("<script>")[1]!.split("</script>")[0]!;
 
+type Listener = (event: { target: Element; preventDefault(): void }) => unknown;
+
+/** The DOM the page uses. It has no `innerHTML`: party data may only go in as text. */
 class Element {
+  parent: Element | null = null;
   children: Element[] = [];
-  textContent = "";
+  className = "";
   value = "";
-  listeners = new Map<string, () => void>();
-  setAttribute() {}
+  hidden = false;
+  /** Focused in a way that brings it on screen. */
+  scrolledTo = false;
+  open = false;
+  style: Record<string, string> = {};
+  private text = "";
+  private readonly attributes = new Map<string, string>();
+  private readonly listeners = new Map<string, Listener[]>();
+  readonly tag: string;
+  private readonly page: { activeElement: Element | null; root: Element | null };
+  constructor(tag: string, page: Element["page"]) {
+    this.tag = tag;
+    this.page = page;
+  }
+  set innerHTML(_html: string) {
+    throw new Error("Party data must be text");
+  }
+  get textContent(): string {
+    return this.text + this.children.map((child) => child.textContent).join("");
+  }
+  set textContent(text: string) {
+    this.replaceChildren();
+    this.text = String(text);
+  }
+  get isConnected(): boolean {
+    return this === this.page.root || (this.parent?.isConnected ?? false);
+  }
+  setAttribute(name: string, value: string) {
+    this.attributes.set(name, value);
+  }
+  getAttribute(name: string) {
+    return this.attributes.get(name) ?? null;
+  }
   append(...nodes: Element[]) {
-    this.children.push(...nodes);
+    for (const node of nodes) {
+      node.remove();
+      node.parent = this;
+      this.children.push(node);
+    }
+  }
+  remove() {
+    if (this.parent) this.parent.children = this.parent.children.filter((each) => each !== this);
+    this.parent = null;
   }
   replaceChildren(...nodes: Element[]) {
-    this.children = nodes;
+    for (const child of this.children) child.parent = null;
+    this.children = [];
+    this.text = "";
+    this.append(...nodes);
   }
-  addEventListener(name: string, listener: () => void) {
-    this.listeners.set(name, listener);
+  addEventListener(name: string, listener: Listener) {
+    this.listeners.set(name, [...(this.listeners.get(name) ?? []), listener]);
   }
-  words(): string[] {
-    return [this.textContent, ...this.children.flatMap((child) => child.words())];
+  fire(name: string) {
+    const event = { target: this as Element, preventDefault() {} };
+    return Promise.all((this.listeners.get(name) ?? []).map((listener) => listener(event)));
+  }
+  click() {
+    this.focus();
+    return this.fire("click");
+  }
+  focus(options?: { preventScroll?: boolean }) {
+    this.page.activeElement = this;
+    if (!options?.preventScroll) this.scrolledTo = true;
+  }
+  blur() {
+    if (this.page.activeElement === this) this.page.activeElement = null;
+  }
+  showModal() {
+    this.open = true;
+  }
+  close() {
+    this.open = false;
+    void this.fire("close");
+  }
+  get shown(): boolean {
+    return !this.hidden && (this.tag !== "dialog" || this.open);
+  }
+  all(match: (element: Element) => boolean): Element[] {
+    if (!this.shown) return [];
+    return [...(match(this) ? [this] : []), ...this.children.flatMap((child) => child.all(match))];
   }
 }
 
-test("the bundled guest page searches locally and keeps the query through connection loss", async () => {
-  const main = new Element();
-  const calls: string[] = [];
-  let status = "live";
-  const answerPost = { request: "r1" };
-  let stored = "";
-  let now = 120000;
-  const covers: string[] = [];
-  class ImageElement extends Element {
-    set src(url: string) {
-      covers.push(url);
-    }
-  }
-  let next!: () => Promise<void>;
-  let delay = 0;
-  runInNewContext(page.split("<script>")[1]!.split("</script>")[0]!, {
-    document: {
+interface Song {
+  id: string;
+  title: string;
+  credit: string;
+  album?: string;
+  durationMs?: number;
+}
+const song = (id: string, title: string, credit = "Band", durationMs = 180_000): Song => ({
+  id,
+  title,
+  credit,
+  album: "Record",
+  durationMs,
+});
+const many = (count: number, title = "Music") =>
+  Array.from({ length: count }, (_, i) => song("s" + i, `${title} ${i}`));
+
+interface Setup {
+  language?: string;
+  saved?: unknown;
+  songs?: Song[];
+  yt?: boolean;
+  update?: Record<string, unknown>;
+  search?: (query: string) => unknown;
+  request?: (id: string) => unknown;
+  /** The songs whose covers the phone won't download now. */
+  held?: () => readonly string[];
+}
+
+/** The shipped page at a party the test hosts, on the test's own clock. */
+const openPage = async ({
+  language = "en",
+  saved = { id: "guest", name: "" },
+  songs = [],
+  yt = false,
+  update = {},
+  search = () => ({ songs: [] }),
+  request = () => ({ kind: "partyFull" }),
+  held = () => [],
+}: Setup) => {
+  const dom: Element["page"] & Record<string, unknown> = { activeElement: null, root: null };
+  const main = new Element("main", dom);
+  dom.root = main;
+  let now = 1_000_000;
+  let timers: { id: number; at: number; run: () => unknown }[] = [];
+  let ids = 0;
+  let revision = 1;
+  let host: Record<string, unknown> = { yt, state: {}, ...update };
+  let polls: (() => void)[] = [];
+  let online = true;
+  let stored = JSON.stringify(saved);
+  let end: { target: Element; report: (entries: unknown[]) => void } | null = null;
+  const searches: { at: number; query: string }[] = [];
+  const covers: string[][] = [];
+  const settle = async () => {
+    for (let i = 0; i < 3; i++) await new Promise<void>((resolve) => setImmediate(resolve));
+  };
+  const reply = (answer: unknown) => ({ ok: true, status: 200, json: () => answer });
+
+  runInNewContext(script, {
+    document: Object.assign(dom, {
       documentElement: { classList: { toggle() {} } },
       querySelector: () => main,
-      createElement: (tag: string) => (tag === "img" ? new ImageElement() : new Element()),
-    },
-    navigator: { language: "pt-BR" },
+      createElement: (tag: string) => new Element(tag, dom),
+    }),
+    navigator: { language },
     matchMedia: () => ({ matches: false }),
     location: { pathname: "/f/party" },
     localStorage: {
+      getItem: () => stored,
       setItem: (_key: string, data: string) => {
         stored = data;
       },
-      getItem: () => '{"id":"guest"}',
     },
+    crypto: { getRandomValues: (bytes: Uint8Array) => bytes },
     Date: { now: () => now },
     AbortSignal,
-    setTimeout: (fn: typeof next, ms: number) => {
-      next = fn;
-      delay = ms;
-    },
-    fetch: async (path: string, options: { body?: string; headers?: Record<string, string> }) => {
-      if (path.endsWith("/request")) {
-        assert.deepEqual(JSON.parse(options.body!), { id: "b", guest: "guest" });
-        return { ok: true, json: () => answerPost };
+    // Covers are on screen as soon as they're drawn; the list's end only when the test scrolls.
+    IntersectionObserver: class {
+      private readonly report: (entries: unknown[]) => void;
+      constructor(report: (entries: unknown[]) => void) {
+        this.report = report;
       }
-      if (path.includes("/state?")) assert.equal(options.headers?.["X-Wave-Guest"], "guest");
-      calls.push(path);
-      if (status === "offline") throw new Error();
-      const answer = path.endsWith("/catalogue")
-        ? [
-            { id: "a", title: "<song>", credit: "Artist", album: "Album" },
-            { id: "b", title: "Other", credit: "Band", album: "Record" },
-            ...Array.from({ length: 70 }, (_, i) => ({
-              id: "song" + i,
-              title: "Music " + i,
-              credit: "Band",
-              album: "Record",
-            })),
-          ]
-        : status === "ended"
-          ? { ended: true, requests: { r1: { status: "queued", position: 1 } } }
-          : {
-              revision:
-                status === "failed" ? 3 : status === "advanced" ? 4 : status === "approved" ? 2 : 1,
-              waiting: status === "live" ? ["b"] : [],
-              queued: { a: 1, song69: 105 },
-              requests: {
-                r1:
-                  status === "failed" || status === "advanced"
-                    ? { status: "missed" }
-                    : status === "approved"
-                      ? { status: "queued", position: 3, token: "b" }
-                      : { status: "waiting", token: "b" },
-              },
-              state: {
-                playing:
-                  status === "advanced"
-                    ? { id: "a", title: "<song>" }
-                    : status === "approved"
-                      ? { id: "b", title: "Other" }
-                      : null,
-                played: status === "failed" || status === "advanced" ? {} : { b: 60000 },
-                upNext: [{ id: "a", title: "<song>" }],
-              },
-            };
-      return { ok: true, json: () => answer };
+      observe(target: Element) {
+        if (target.className === "art")
+          queueMicrotask(() => this.report([{ target, isIntersecting: true }]));
+        else end = { target, report: this.report };
+      }
+      unobserve(target: Element) {
+        if (end?.target === target) end = null;
+      }
     },
-  });
-  await new Promise<void>((resolve) => setImmediate(resolve));
-  const search = main.children[2]!;
-  assert.ok(main.words().some((word) => word.includes("1 min")));
-  for (let i = 0; i < 70; i++) {
-    search.value = "Music " + i;
-    search.listeners.get("input")!();
-  }
-  assert.ok(covers.length <= 36);
-  assert.ok(main.words().some((word) => word.startsWith("Na fila") && word.includes("105")));
-  search.value = "art";
-  search.listeners.get("input")!();
-  assert.ok(main.words().includes("<song>"));
-  assert.ok(!main.words().includes("Other"));
-  assert.ok(main.words().some((word) => word.startsWith("Na fila")));
-  assert.deepEqual(calls, ["/f/party/state?since=-1", "/f/party/catalogue"]);
-  assert.equal(covers.filter((url) => url.endsWith("/a")).length, 1);
-  search.value = "Other";
-  search.listeners.get("input")!();
-  now += 60000;
-  await next();
-  assert.ok(main.words().some((word) => word.includes("2 min")));
-  const vote = main.children[3]!.children[1]!.children.at(-1)!;
-  assert.equal(vote.textContent, "+1");
-  await vote.listeners.get("click")!();
-  assert.ok(main.words().includes("Aguardando"));
-  assert.ok(stored.includes("r1"));
-  status = "approved";
-  await next();
-  assert.ok(main.words().some((word) => word.startsWith("Na fila") && word.includes("3")));
-  assert.ok(
-    main.children[3]!.words().some((word) => word.startsWith("Na fila") && word.includes("3")),
-  );
-  for (const step of ["failed", "advanced"]) {
-    status = step;
-    await next();
-    const list = main.children[3]!.words();
-    assert.ok(list.includes("Pedir"));
-    assert.ok(!list.includes("Tocando"));
-    assert.ok(!list.some((word) => word.includes("min")));
-    assert.ok(main.children[4]!.words().includes("Não entrou"));
-  }
-  status = "offline";
-  await next();
-  assert.equal(delay, 10000);
-  assert.equal(search.value, "Other");
-  status = "ended";
-  await next();
-  assert.ok(main.words().includes("A festa acabou"));
-  assert.ok(main.words().includes("Other"));
-  assert.ok(main.words().some((word) => word.startsWith("Na fila") && word.includes("1")));
-});
-
-test("the online tab follows consent, searches on submit and leaves Library usable after quota", async () => {
-  const main = new Element();
-  let next!: () => Promise<void>;
-  let enabled = false;
-  let rev = 0;
-  const searches: string[] = [];
-  let now = 10000;
-  runInNewContext(page.split("<script>")[1]!.split("</script>")[0]!, {
-    document: {
-      documentElement: { classList: { toggle() {} } },
-      querySelector: () => main,
-      createElement: () => new Element(),
+    setTimeout: (run: () => unknown, ms: number) => {
+      timers.push({ id: ++ids, at: now + Math.max(0, ms), run });
+      return ids;
     },
-    navigator: { language: "en" },
-    matchMedia: () => ({ matches: false }),
-    location: { pathname: "/f/party" },
-    localStorage: { getItem: () => '{"id":"guest"}' },
-    Date: { now: () => now },
-    AbortSignal,
-    setTimeout: (fn: typeof next) => {
-      next = fn;
+    clearTimeout: (id: number) => {
+      timers = timers.filter((timer) => timer.id !== id);
     },
     fetch: async (path: string, options: { body?: string }) => {
-      const reply = (answer: unknown) => ({ ok: true, json: () => answer });
-      if (path.endsWith("/search")) {
-        const body = JSON.parse(options.body!);
-        assert.equal(body.guest, "guest");
-        searches.push(body.query);
-        return reply(
-          searches.length === 1
-            ? { songs: [{ id: "token", title: "Online song", credit: "Band" }] }
-            : { unavailable: true },
-        );
+      if (!online) throw new Error("offline");
+      if (path.endsWith("/catalogue")) return reply(songs);
+      if (path.includes("/covers?ids=")) {
+        const asked = path.split("=")[1]!.split(",");
+        covers.push(asked);
+        const ready = asked.filter((id) => !held().includes(id));
+        return reply({
+          covers: Object.fromEntries(ready.map((id) => [id, "JPEG"])),
+          later: [],
+          held: held(),
+        });
       }
-      if (path.endsWith("/catalogue"))
-        return reply([{ id: "local", title: "Local song", credit: "Band", album: "Album" }]);
-      return reply({ revision: ++rev, yt: enabled, waiting: ["token"], state: {} });
+      if (path.endsWith("/search")) {
+        const { guest, query } = JSON.parse(options.body!);
+        assert.equal(guest, JSON.parse(stored).id);
+        searches.push({ at: now, query });
+        return reply(await search(query));
+      }
+      if (path.endsWith("/request")) return reply(request(JSON.parse(options.body!).id));
+      if (Number(path.split("since=")[1]) === revision)
+        await new Promise<void>((resolve) => polls.push(resolve));
+      return reply({ revision, waiting: [], queued: {}, requests: {}, ...host });
     },
   });
-  await new Promise<void>((resolve) => setImmediate(resolve));
-  assert.ok(!main.words().includes("YouTube Music"));
-  enabled = true;
-  await next();
-  const results = main.children[3]!;
-  const tabs = () => results.children[0]!.children;
-  assert.equal(tabs()[1]?.textContent, "YouTube Music");
-  tabs()[1]!.listeners.get("click")!();
-  const search = main.children[2]!;
-  search.value = "Band";
-  search.listeners.get("input")!();
-  assert.equal(searches.length, 0);
-  await results.children[1]!.listeners.get("click")!();
-  assert.deepEqual(searches, ["Band"]);
-  assert.ok(main.words().includes("Online song"));
-  assert.ok(main.words().includes("+1"));
-  now += 3000;
-  await results.children[1]!.listeners.get("click")!();
-  assert.ok(main.words().some((word) => word.includes("search unavailable")));
-  tabs()[0]!.listeners.get("click")!();
-  assert.ok(main.words().includes("Local song"));
-  enabled = false;
-  await next();
-  assert.ok(!main.words().includes("YouTube Music"));
+  await settle();
+
+  const byClass = (name: string) =>
+    main.all((element) => element.className.split(" ").includes(name));
+  const page = {
+    main,
+    searches,
+    covers,
+    text: () =>
+      main
+        .all((element) => element.children.length === 0)
+        .map((element) => element.textContent)
+        .filter(Boolean),
+    /** The song rows of the list, or of the open sheet. */
+    rows: () => byClass("row").filter((row) => row.tag === "li"),
+    titles: () => page.rows().map((row) => row.all((each) => each.tag === "b")[0]!.textContent),
+    row: (title: string) =>
+      page.rows().find((row) => row.all((each) => each.tag === "b")[0]!.textContent === title)!,
+    button: (row: Element) => row.all((each) => each.tag === "button")[0],
+    dock: () => byClass("dock")[0],
+    sheet: () => main.all((each) => each.tag === "dialog")[0],
+    focused: () => dom.activeElement,
+    stored: () => JSON.parse(stored),
+    field: () => main.all((each) => each.tag === "input")[0]!,
+    type: async (query: string) => {
+      page.field().value = query;
+      await page.field().fire("input");
+      await settle();
+    },
+    enter: async () => {
+      await main.all((each) => each.tag === "form")[0]!.fire("submit");
+      await page.pass(0);
+    },
+    scrollToEnd: async () => {
+      end?.report([{ target: end.target, isIntersecting: true }]);
+      await settle();
+    },
+    pass: async (ms: number) => {
+      const until = now + ms;
+      for (;;) {
+        const due = timers.filter((timer) => timer.at <= until).sort((a, b) => a.at - b.at)[0];
+        if (!due) break;
+        now = Math.max(now, due.at);
+        timers = timers.filter((timer) => timer !== due);
+        void due.run();
+        await settle();
+      }
+      now = until;
+      await settle();
+    },
+    /** The party changes, and the page hears of it on its next poll. */
+    push: async (next: Record<string, unknown>) => {
+      host = { ...host, ...next };
+      revision++;
+      for (const resolve of polls.splice(0)) resolve();
+      await page.pass(4000);
+    },
+    connect: (on: boolean) => {
+      online = on;
+    },
+    drop: async () => {
+      online = false;
+      revision++;
+      for (const resolve of polls.splice(0)) resolve();
+      await page.pass(4000);
+    },
+  };
+  return page;
+};
+
+test("Library matches follow each keystroke and party data is shown as text", async () => {
+  const page = await openPage({
+    language: "pt-BR",
+    songs: [song("a", "<b>Song</b>", "Artist"), song("b", "Other")],
+    update: {
+      state: { playing: { id: "b", title: "Other" }, upNext: [{ id: "a", title: "<i>" }] },
+    },
+  });
+  assert.deepEqual(page.titles(), ["<b>Song</b>", "Other"]);
+  assert.ok(page.text().includes("Sugestões"));
+  assert.ok(page.text().includes("A seguir: <i>"));
+  await page.type("art");
+  assert.deepEqual(page.titles(), ["<b>Song</b>"]);
+  assert.ok(page.text().includes("Resultados"));
+  await page.type("nothing");
+  assert.deepEqual(page.titles(), []);
+  assert.ok(page.text().includes("Nenhuma música encontrada"));
+});
+
+test("scrolling reaches every song and every match", async () => {
+  const page = await openPage({ songs: many(100) });
+  assert.ok(page.rows().length < 100);
+  for (let i = 0; i < 10; i++) await page.scrollToEnd();
+  assert.deepEqual(
+    page.titles(),
+    many(100).map((each) => each.title),
+  );
+  await page.type("Music");
+  for (let i = 0; i < 10; i++) await page.scrollToEnd();
+  assert.equal(new Set(page.titles()).size, 100);
+});
+
+test("a state update changes the rows in place and keeps the loaded pages", async () => {
+  const page = await openPage({ songs: many(100) });
+  await page.scrollToEnd();
+  const before = page.rows();
+  const tiles = before.map((row) => row.children[0]);
+  await page.push({
+    state: { playing: { id: "s1", title: "Music 1" }, played: { s4: 1_000_000 - 5 * 60_000 } },
+    queued: { s2: 105 },
+    waiting: ["s3"],
+  });
+  assert.deepEqual(page.rows(), before);
+  assert.deepEqual(
+    page.rows().map((row) => row.children[0]),
+    tiles,
+  );
+  assert.ok(page.row("Music 1").textContent.includes("Playing"));
+  assert.ok(page.row("Music 2").textContent.includes("In queue · 105th"));
+  assert.equal(page.button(page.row("Music 2")), undefined);
+  assert.equal(page.button(page.row("Music 3"))!.textContent, "+1");
+  assert.equal(page.button(page.row("Music 3"))!.getAttribute("aria-label"), "+1 for Music 3");
+  assert.match(page.row("Music 4").textContent, /played 5 min ago/);
+  assert.equal(page.button(page.row("Music 0"))!.getAttribute("aria-label"), "Request Music 0");
+});
+
+test("online results follow under the Library ones without repeating a song", async () => {
+  const page = await openPage({
+    yt: true,
+    songs: [song("a", "Poker Face", "Lady Gaga"), song("b", "Sina", "Djavan")],
+    search: () => ({
+      songs: [
+        song("y1", "Poker Face (Remastered)", "Lady Gaga"),
+        song("y2", "Abracadabra", "Lady Gaga"),
+        song("y3", "Abracadabra", "Lady Gaga"),
+        song("y4", "Poker Face (Live)", "Lady Gaga", 260_000),
+      ],
+    }),
+  });
+  await page.type("lady gaga");
+  const [local] = page.rows();
+  assert.deepEqual(page.titles(), ["Poker Face"]);
+  assert.equal(page.searches.length, 0);
+  await page.pass(1000);
+  assert.deepEqual(page.titles(), ["Poker Face", "Abracadabra", "Poker Face (Live)"]);
+  assert.equal(page.rows()[0], local);
+  assert.ok(!page.text().includes("Library"));
+  assert.match(page.row("Abracadabra").children[0]!.style["backgroundImage"]!, /JPEG/);
+});
+
+test("a search typed too early waits its turn and only the newest query is sent", async () => {
+  const page = await openPage({ yt: true, songs: many(3) });
+  await page.type("one");
+  await page.enter();
+  assert.deepEqual(
+    page.searches.map((each) => each.query),
+    ["one"],
+  );
+  await page.enter();
+  await page.type("two");
+  await page.enter();
+  await page.type("three");
+  await page.enter();
+  await page.pass(2000);
+  assert.equal(page.searches.length, 1);
+  assert.ok(!page.text().some((line) => line.includes("YouTube Music")));
+  await page.pass(2000);
+  assert.deepEqual(
+    page.searches.map((each) => each.query),
+    ["one", "three"],
+  );
+});
+
+test("a guest who never stops typing stays inside the phone's search limits", async () => {
+  const page = await openPage({ yt: true, songs: many(3) });
+  for (let i = 0; i < 150; i++) {
+    await page.type("query " + i);
+    await page.enter();
+    await page.pass(1000);
+  }
+  const times = page.searches.map((each) => each.at);
+  for (const [i, at] of times.entries()) {
+    if (i) assert.ok(at - times[i - 1]! > 3000);
+    assert.ok(times.filter((other) => other >= at && other < at + 60_000).length <= 20);
+  }
+  assert.ok(times.length > 30);
+});
+
+test("the answer to an older query is dropped", async () => {
+  const answers = new Map<string, (answer: unknown) => void>();
+  const page = await openPage({
+    yt: true,
+    search: (query) => new Promise((resolve) => answers.set(query, resolve)),
+  });
+  await page.type("old");
+  await page.enter();
+  await page.type("new");
+  await page.pass(4000);
+  answers.get("new")!({ songs: [song("n", "New song")] });
+  await page.pass(0);
+  answers.get("old")!({ songs: [song("o", "Old song")] });
+  await page.pass(0);
+  assert.deepEqual(page.titles(), ["New song"]);
+});
+
+test("an unavailable search keeps the Library matches and says so in one line", async () => {
+  let spent = true;
+  const page = await openPage({
+    yt: true,
+    songs: [song("a", "Sina", "Djavan")],
+    search: () => (spent ? { unavailable: true } : { songs: [song("y", "Oceano", "Djavan")] }),
+  });
+  await page.type("djavan");
+  await page.pass(1000);
+  assert.deepEqual(page.titles(), ["Sina"]);
+  assert.equal(page.text().filter((line) => line.includes("YouTube Music")).length, 1);
+  spent = false;
+  await page.enter();
+  await page.pass(4000);
+  assert.deepEqual(page.titles(), ["Sina", "Oceano"]);
+  assert.ok(!page.text().some((line) => line.includes("YouTube Music")));
+});
+
+test("with YouTube Music off the page never searches online nor mentions it", async () => {
+  const page = await openPage({
+    songs: [song("a", "Sina", "Djavan")],
+    search: () => ({ songs: [song("y", "Oceano", "Djavan")] }),
+  });
+  await page.type("djavan");
+  await page.enter();
+  await page.pass(5000);
+  assert.equal(page.searches.length, 0);
+  assert.ok(!page.text().some((line) => line.includes("YouTube")));
+  await page.push({ yt: true });
+  await page.pass(1000);
+  assert.deepEqual(page.titles(), ["Sina", "Oceano"]);
+  const [local] = page.rows();
+  await page.push({ yt: false });
+  assert.deepEqual(page.titles(), ["Sina"]);
+  assert.equal(page.rows()[0], local);
+});
+
+test("a request shows in the bar, which follows it and opens every request", async () => {
+  const page = await openPage({
+    songs: [song("a", "Sina", "Djavan"), song("b", "Get Lucky", "Daft Punk"), song("c", "Houdini")],
+    request: (id) => ({ request: "r-" + id }),
+  });
+  assert.equal(page.dock(), undefined);
+  await page.button(page.row("Sina"))!.click();
+  assert.ok(page.dock()!.textContent.includes("Your requests · 1"));
+  assert.ok(page.dock()!.textContent.includes("Sina · waiting"));
+  assert.equal(page.focused()!.textContent, "Waiting");
+  assert.equal(page.focused()!.scrolledTo, false, "the guest may have scrolled away");
+  await page.button(page.row("Get Lucky"))!.click();
+  assert.ok(page.text().includes("Wait five seconds between requests."));
+  await page.pass(5000);
+  await page.button(page.row("Get Lucky"))!.click();
+  await page.pass(5000);
+  await page.button(page.row("Houdini"))!.click();
+  const receipts = {
+    "r-a": { status: "queued", position: 4 },
+    "r-b": { status: "queued", position: 2 },
+    "r-c": { status: "waiting" },
+  };
+  await page.push({ requests: receipts });
+  assert.ok(page.dock()!.textContent.includes("Your requests · 3"));
+  assert.ok(page.dock()!.textContent.includes("Get Lucky · in queue · 2nd"));
+  assert.equal(page.dock()!.all((each) => each.className === "art").length, 3);
+
+  await page.dock()!.click();
+  const sheet = page.sheet()!;
+  const listed = () => sheet.all((each) => each.tag === "b").map((each) => each.textContent);
+  assert.deepEqual(listed(), ["Get Lucky", "Sina", "Houdini"]);
+  assert.ok(sheet.textContent.includes("Daft Punk"));
+  await page.push({ requests: { ...receipts, "r-a": { status: "playing" } } });
+  assert.deepEqual(listed(), ["Sina", "Get Lucky", "Houdini"]);
+  assert.ok(page.dock()!.textContent.includes("Sina · playing"));
+
+  await sheet.all((each) => each.getAttribute("aria-label") === "Close")[0]!.click();
+  assert.equal(page.sheet(), undefined);
+  assert.equal(page.focused(), page.dock());
+  await page.dock()!.click();
+  await sheet.children[0]!.fire("click");
+  assert.equal(page.sheet(), sheet);
+  await sheet.click();
+  assert.equal(page.sheet(), undefined);
+  assert.equal(page.focused(), page.dock());
+
+  const finished = { status: "played" };
+  await page.push({ requests: { "r-a": finished, "r-b": finished, "r-c": { status: "missed" } } });
+  assert.ok(page.dock()!.textContent.includes("Your requests · 3"));
+  assert.equal(page.button(page.row("Sina"))!.textContent, "Request");
+});
+
+test("a refused request says why without a bar", async () => {
+  const page = await openPage({
+    songs: [song("a", "Sina")],
+    request: () => ({ kind: "guestLimit", limit: 1 }),
+  });
+  await page.button(page.row("Sina"))!.click();
+  assert.ok(page.text().some((line) => line.startsWith("You have 1 pending request")));
+  assert.equal(page.dock(), undefined);
+});
+
+test("requests saved by an older page still show, to the end of the party", async () => {
+  const page = await openPage({
+    saved: {
+      id: "guest",
+      history: [
+        { id: "r1", token: "a", title: "Sina", status: "waiting" },
+        { id: "r2", token: "gone", title: "Oceano", status: "played" },
+        { id: "r3", title: "Lilás", status: "waiting" },
+      ],
+    },
+    songs: [song("a", "Sina", "Djavan")],
+    update: { requests: { r1: { status: "queued", position: 1 } } },
+  });
+  await page.dock()!.click();
+  const sheet = page.sheet()!;
+  assert.match(sheet.textContent, /Sina.*Djavan.*In queue · 1st/);
+  assert.match(sheet.textContent, /Oceano.*Played/);
+  assert.ok(!sheet.textContent.includes("undefined"));
+  await page.push({ ended: true, requests: { r1: { status: "played" } } });
+  assert.ok(page.text().includes("The party has ended"));
+  assert.ok(page.text().includes("Your requests"));
+  assert.deepEqual(page.titles().sort(), ["Lilás", "Oceano", "Sina"]);
+  assert.match(page.row("Lilás").textContent, /Declined/);
+  assert.equal(page.dock(), undefined);
+});
+
+test("losing the connection keeps the search and its results until it returns", async () => {
+  const page = await openPage({ songs: [song("a", "Sina"), song("b", "Oceano")] });
+  await page.type("sina");
+  await page.drop();
+  assert.ok(page.text().includes("Party unreachable"));
+  assert.equal(page.field().value, "sina");
+  assert.deepEqual(page.titles(), ["Sina"]);
+  page.connect(true);
+  await page.pass(10_000);
+  assert.ok(!page.text().includes("Party unreachable"));
+  assert.deepEqual(page.titles(), ["Sina"]);
+});
+
+test("a new guest joins with a name of their own", async () => {
+  const page = await openPage({ saved: null, songs: [song("a", "Sina")] });
+  assert.deepEqual(page.titles(), []);
+  page.field().value = " Ana ";
+  await page.main.all((each) => each.tag === "form")[0]!.fire("submit");
+  assert.equal(page.stored().name, "Ana");
+  assert.match(page.stored().id, /^[a-f0-9]{32}$/);
+  assert.deepEqual(page.titles(), ["Sina"]);
+});
+
+test("searching through the catalogue asks for each cover once, inside the allowance", async () => {
+  const page = await openPage({ songs: many(70) });
+  for (let i = 0; i < 70; i++) await page.type("Music " + i);
+  assert.ok(page.covers.length <= 24);
+  assert.equal(new Set(page.covers.flat()).size, page.covers.flat().length);
+});
+
+test("the playing song shows its cover even when the party doesn't offer it", async () => {
+  const page = await openPage({
+    songs: [song("a", "Sina")],
+    update: { state: { playing: { title: "Oceano", cover: "only-cover" } } },
+  });
+  const tile = () => {
+    const [now] = page.main.all((each) => each.className === "now");
+    return now!.all((each) => each.className === "art")[0]!;
+  };
+  assert.match(tile().style["backgroundImage"]!, /JPEG/);
+  assert.ok(page.covers.flat().includes("only-cover"));
+  assert.deepEqual(page.titles(), ["Sina"]);
+  await page.push({ state: { playing: { title: "Lilás", cover: "next-cover" } } });
+  assert.ok(page.covers.flat().includes("next-cover"));
+  await page.push({ state: { playing: { id: "a", title: "Sina" } } });
+  assert.match(tile().style["backgroundImage"]!, /JPEG/);
+  assert.equal(page.covers.flat().filter((id) => id === "a").length, 1);
+});
+
+test("covers held by the owner's mobile data choice load once the state allows them", async () => {
+  let held = ["yt"];
+  const page = await openPage({
+    update: { state: { playing: { title: "Oceano", cover: "yt" } }, covers: false },
+    held: () => held,
+  });
+  await page.push({ waiting: ["x"] });
+  assert.deepEqual(page.covers, [["yt"]]);
+  held = [];
+  await page.push({ covers: true });
+  await page.push({ waiting: [] });
+  assert.deepEqual(page.covers, [["yt"], ["yt"]]);
 });

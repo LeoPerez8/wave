@@ -93,10 +93,12 @@ After changing native declarations in `src/native/` or `src/glass/`, run
 
 ### Party guest checks
 
-The Canvas smoke suite also opens the shipped guest page with fixture LAN responses for
-YouTube Music results and an exhausted search allowance. It checks the return to the Library
-in Brazilian Portuguese, light and dark, at font scale 1.3. Set `WAVE_CANVAS_GUEST_SHOTS` to
-an output directory to save all four PNGs during the run.
+The Canvas smoke suite also opens the shipped guest page with fixture LAN responses, in Brazilian
+Portuguese and English, light and dark, at font scales 1 and 1.3. It scrolls the whole catalogue,
+checks that the bar leaves the last row in sight and that a state update keeps the scroll position,
+searches with YouTube Music results and with a spent allowance, and opens and closes Your requests.
+Each screen is also checked for sideways scroll at 320 px. Set `WAVE_CANVAS_GUEST_SHOTS` to an
+output directory to save a PNG of each screen: `browse`, `search`, `requests` and `quota`.
 
 ### The snapshot
 
@@ -342,19 +344,23 @@ Global top's scenarios turn YT Music on; the chart is the canvas's answer to the
 the Library's own and the rest streamed, with place 4 left out as a greyed row would be.
 `smart-global-top-loading`'s read never answers.
 
-| Scenario                                                                                              | What it shows                                                                             |
-| ----------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `made-for-you-global-top`                                                                             | Home's Made for you with Global top's card before Just arrived's                          |
-| `smart-global-top`                                                                                    | Global top's page: places 1 to 50 without 4, the Library's copies among them              |
-| `smart-global-top-loading`                                                                            | Global top opened before its first chart read: "Buscando a parada…"                       |
-| `smart-global-top-offline`                                                                            | Global top offline: the kept chart, streams greyed, "Sem conexão: tocam só as 7"          |
-| `smart-playlists-card-no-yt`                                                                          | The Smart playlists card with YT Music off: Global top greyed, "Precisa do YouTube Music" |
-| Party Requests entries (#48, a design proposal) are defined in `src/canvas/partyScenarios.ts` and     |
-| included in that same registry. The canvas has no local server and no guests: each fills the          |
-| party's store (`src/party/party.ts`) with requests for Library songs, one shown as a YT Music stream, |
-| and the network the start card reads (`src/party/partyServer.ts`). The guest's page is a static       |
-| preview, `http://localhost:8099/guest.html?state=<join                                                | results                                                                                   | yt  | mine | limit | offline | invalid | closed | quota | search>`, |
-| built by `node scripts/canvas/party.mjs` from the same catalogue.                                     |
+| Scenario                     | What it shows                                                                             |
+| ---------------------------- | ----------------------------------------------------------------------------------------- |
+| `made-for-you-global-top`    | Home's Made for you with Global top's card before Just arrived's                          |
+| `smart-global-top`           | Global top's page: places 1 to 50 without 4, the Library's copies among them              |
+| `smart-global-top-loading`   | Global top opened before its first chart read: "Buscando a parada…"                       |
+| `smart-global-top-offline`   | Global top offline: the kept chart, streams greyed, "Sem conexão: tocam só as 7"          |
+| `smart-playlists-card-no-yt` | The Smart playlists card with YT Music off: Global top greyed, "Precisa do YouTube Music" |
+
+Party Requests entries (#48) are defined in `src/canvas/partyScenarios.ts` and included in that
+same registry. The canvas has no local server and no guests: each fills the party's store
+(`src/party/party.ts`) with requests for Library songs, one shown as a YT Music stream, and the
+network the start card reads (`src/party/partyServer.ts`). The guest's page is a static preview
+with sample songs and no covers, `http://localhost:8099/guest.html?state=<state>`, where the state
+is `join`, `browse`, `results`, `searching`, `quota`, `limit`, `offline`, `mine` (Your requests
+open), `closed` or `invalid`. `lang`, `theme`, `fontScale` and `yt=off` apply too. It is built by
+`node scripts/canvas/party.mjs` from the same catalogue, and the phone's page takes its styles from
+it, so run that script after changing the page's styles or text.
 
 | Scenario                                                    | What it shows                                                                    |
 | ----------------------------------------------------------- | -------------------------------------------------------------------------------- |
