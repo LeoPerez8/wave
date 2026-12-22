@@ -174,7 +174,6 @@ test("songs are ordered as the songs list reads them: title, artist, then path, 
     song("intro", "bjork", null),
     song("Intro", "abba", "/a.mp3"),
   ];
-  // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array
   assert.deepEqual([...songs].sort(compareSongReadOrder), [
     song("Intro", "abba", "/a.mp3"),
     song("halo", "beyonce", "/h.mp3"),

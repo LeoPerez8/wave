@@ -84,7 +84,6 @@ export const selectAlbumDetail = (
     .orderBy(desc(sql`count(*)`), asc(genres.sort))
     .get();
   const rows = trackQuery(db, scope).where(eq(tracks.albumId, id)).all();
-  // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
   return { album, genre: genre?.name ?? null, tracks: rows.sort(compareAlbumTracks) };
 };
 

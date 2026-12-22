@@ -151,7 +151,6 @@ const longest = (stretches: readonly Stretch[]) => ({
 const report = (name: string, stretches: readonly Stretch[]) => {
   const most = longest(stretches);
   const total = stretches.reduce((sum, each) => sum + each.ms, 0);
-  // oxlint-disable-next-line no-console -- the test's record of the times it saw
   console.log(
     `${name}: ${stretches.length} stretches, ${Math.round(total)} ms in all; the longest ` +
       `${most.ms.toFixed(1)} ms, ${most.statements} statements, ${most.rows} rows`,

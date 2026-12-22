@@ -608,7 +608,6 @@ function* recentlyPlayedEntitiesSteps(
   // Latest played first; on a tie, the totals written last.
   const newest = streams
     .map((entry, index) => ({ entry, index }))
-    // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
     .sort((a, b) => b.entry.lastPlayedAt - a.entry.lastPlayedAt || b.index - a.index)
     .map(({ entry }) => entry);
   for (let read = 0, page = limit * STREAM_PAGE_GROWTH; ; page *= STREAM_PAGE_GROWTH) {
@@ -634,7 +633,6 @@ function* recentlyPlayedEntitiesSteps(
     const boundary = complete ? -Infinity : newest[read - 1]!.lastPlayedAt;
     const settling = latest
       .filter((song) => song.lastPlayedAt >= boundary)
-      // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
       .sort((a, b) => b.lastPlayedAt - a.lastPlayedAt);
     const ids = recentlyPlayedAlbums(settling, limit, complete);
     if (ids !== null) return ids.flatMap((id) => rows.get(id) ?? []);

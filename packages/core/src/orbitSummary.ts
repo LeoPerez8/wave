@@ -109,14 +109,11 @@ const rounded = (score: number): number => Math.round(score * 1000) / 1000;
 const strongest = (scores: Iterable<readonly [string, number]>, limit: number): OrbitScore[] => {
   const summed = new Map<string, number>();
   for (const [key, score] of scores) summed.set(key, (summed.get(key) ?? 0) + score);
-  return (
-    [...summed]
-      .map(([key, score]): OrbitScore => [key, rounded(score)])
-      .filter(([key, score]) => score !== 0 && Number.isFinite(score) && isKey(key))
-      // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
-      .sort(([a, aScore], [b, bScore]) => Math.abs(bScore) - Math.abs(aScore) || (a < b ? -1 : 1))
-      .slice(0, limit)
-  );
+  return [...summed]
+    .map(([key, score]): OrbitScore => [key, rounded(score)])
+    .filter(([key, score]) => score !== 0 && Number.isFinite(score) && isKey(key))
+    .sort(([a, aScore], [b, bScore]) => Math.abs(bScore) - Math.abs(aScore) || (a < b ? -1 : 1))
+    .slice(0, limit);
 };
 
 /**
@@ -148,7 +145,6 @@ const recentDislikes = (
   limit: number,
 ): string[] => {
   const keys = new Set<string>();
-  // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
   for (const { key } of [...dislikes].sort((a, b) => b.dislikedAt - a.dislikedAt)) {
     if (keys.size >= limit) break;
     const song = key.startsWith(YT_PREFIX) ? undefined : librarySong(key);

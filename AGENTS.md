@@ -70,10 +70,12 @@ Code through `CLAUDE.md` and Gemini CLI through `.gemini/settings.json`. Skills 
 - Diagnosing a bug on a phone: its app log via `scripts/fetch-logs.sh <email>`. Building the app
   locally: `docs/agents/android-build-windows.md`.
 - Subagents run on Claude Opus or Codex, never Fable.
-- **Merge rule (#2316).** After review and the lane checks above, open the PR. For a small
-  phone UI fix under `apps/mobile/src/`, affected tests and mobile typecheck once on that
-  candidate still suffice locally. CI selects work on the merge of the pinned base and head.
-  Broad or uncertain impact requires full PR checks.
+- **Merge rule (#2316).** After review and the lane checks above, run `pnpm lint` and
+  `pnpm fallow:check --base origin/main` (the PR's base) once on each reviewed candidate, a later
+  commit's included, then open the PR. For a small phone UI fix under `apps/mobile/src/`, those
+  two, affected tests and mobile typecheck once on that candidate still suffice locally. CI
+  selects work on the merge of the pinned base and head. Broad or uncertain impact requires full
+  PR checks.
   - Require a successful `PR checks` and all applicable jobs on that integration. Missing,
     cancelled, stale, failing or unexpectedly skipped checks block merging. Collect independent
     failures and fix them together. Use Actions' **Re-run failed jobs** only for a transient

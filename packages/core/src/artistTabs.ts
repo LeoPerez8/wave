@@ -231,7 +231,6 @@ const songItems = <S, R, A, C>({
 const newestFirst = <C extends ArtistRelease>(releases: readonly C[]): C[] =>
   releases
     .map((release, place) => ({ release, place }))
-    // oxlint-disable-next-line unicorn/no-array-sort -- sorts the fresh array map made; Hermes lacks toSorted
     .sort(
       (a, b) => (b.release.year ?? -Infinity) - (a.release.year ?? -Infinity) || a.place - b.place,
     )

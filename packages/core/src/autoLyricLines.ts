@@ -174,7 +174,6 @@ export const autoLyricLines = ({
   const chunkAt = (atMs: number): number => chunkOfWord[currentLyricWordIndex(words, atMs)] ?? 0;
   const shown = chunkAt(positionMs);
   let nextChangeMs = lineEndMs;
-  // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh copy; Hermes lacks toSorted
   for (const word of [...words].sort((a, b) => a.timeMs - b.timeMs)) {
     if (word.timeMs <= positionMs) continue;
     if (lineEndMs !== null && word.timeMs >= lineEndMs) break;

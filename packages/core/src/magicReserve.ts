@@ -72,10 +72,7 @@ export function compareMagicReserve<S extends MagicReserveSong>(
 
   const pool = [
     ...baseline,
-    ...eligible
-      .filter((s) => !baseline.some((b) => same(s, b)))
-      // oxlint-disable-next-line unicorn/no-array-sort -- sort the fresh filter result on Hermes
-      .sort((a, b) => b.score - a.score),
+    ...eligible.filter((s) => !baseline.some((b) => same(s, b))).sort((a, b) => b.score - a.score),
   ].slice(0, 50);
   const profile = (id: string) => options.features.get(id);
   const edges = new Map(
@@ -133,7 +130,6 @@ export function compareMagicReserve<S extends MagicReserveSong>(
   const minimumScore = original.score - 0.05 * Math.abs(original.score);
   // Bound a prefix by filling its open places with the best unused scores.
   // Ignoring quotas here only overestimates what can still be achieved.
-  // oxlint-disable-next-line unicorn/no-array-sort -- sort a copy on Hermes
   const ranked = [...pool].sort((a, b) => b.score - a.score);
   function feasible(state: State) {
     let remaining = baseline.length - state.path.length;
@@ -174,7 +170,6 @@ export function compareMagicReserve<S extends MagicReserveSong>(
         if (candidate.repeats <= original.repeats && feasible(candidate)) next.push(candidate);
       }
     }
-    // oxlint-disable-next-line unicorn/no-array-sort -- sort the new frontier on Hermes
     const sorted = next.sort((a, b) => b.utility - a.utility);
     beam = sorted.slice(0, 64);
     const prior = options.prior;

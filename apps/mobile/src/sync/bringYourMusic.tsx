@@ -115,7 +115,7 @@ export const showBringYourMusic = (finished: (answer: FirstRunAnswer) => void): 
             finished("due");
           };
           void importers[source](onClosed).catch((error: unknown) => {
-            showError(currentLocalisation().strings.imports.couldntImportPlaylists, error);
+            void showError(currentLocalisation().strings.imports.couldntImportPlaylists, error);
             onClosed(false);
           });
         }}

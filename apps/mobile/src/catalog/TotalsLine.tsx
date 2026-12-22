@@ -12,7 +12,6 @@ export function TotalsLine({ totals }: { totals: readonly string[] }) {
     <View className="flex-row flex-wrap">
       {totals.map((total, index) => (
         // The line is fixed for a render and two totals may read the same, so place is the key.
-        // oxlint-disable-next-line react/no-array-index-key
         <View key={index} className="flex-row">
           {index > 0 && (
             <Text

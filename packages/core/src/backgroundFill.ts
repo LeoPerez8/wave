@@ -97,7 +97,6 @@ export type FillStep =
 const inOrder = (playlists: readonly FillPlaylist[]): FillPlaylist[] =>
   playlists
     .slice()
-    // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
     .sort(
       (a, b) =>
         (b.usedAt ?? Number.NEGATIVE_INFINITY) - (a.usedAt ?? Number.NEGATIVE_INFINITY) ||

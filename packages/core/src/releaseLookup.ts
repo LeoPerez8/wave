@@ -181,7 +181,6 @@ export const releaseAnswer = (
         dates.push(date);
     }
   }
-  // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
   const earliest = dates.sort()[0];
   const version = RELEASE_LOOKUP_VERSION;
   if (earliest !== undefined)
@@ -231,7 +230,6 @@ export const releaseTitleDate = (song: ReleaseSong, response: unknown): ReleaseD
     )
       dates.push(date);
   }
-  // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
   return dates.sort()[0] ?? null;
 };
 
@@ -450,7 +448,6 @@ export const lookUpReleaseDates = async ({
       const date = deezerAlbumDate(await services.album(id));
       if (date !== null) dates.push(date);
     }
-    // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
     return dates.sort()[0] ?? null;
   };
 

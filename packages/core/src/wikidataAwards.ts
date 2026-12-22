@@ -373,23 +373,19 @@ const ordered = (
   groups: ReadonlyMap<string, { readonly award: string; readonly wins: ArtistAwardWin[] }>,
 ): ArtistAward[] => {
   const latest = (award: ArtistAward): number | null => award.years[0] ?? null;
-  return (
-    [...groups]
-      .map(([id, group]): ArtistAward => {
-        // oxlint-disable-next-line unicorn/no-array-sort -- sorts the group's own fresh array; Hermes lacks toSorted
-        const sorted = group.wins.sort(
-          (a, b) =>
-            byYear(a.year, b.year) || byText(a.category, b.category) || byText(a.work, b.work),
-        );
-        const years = [...new Set(sorted.flatMap((win) => win.year ?? []))];
-        return { id, award: group.award, years, wins: sorted };
-      })
-      // oxlint-disable-next-line unicorn/no-array-sort -- sorts the fresh array map made
-      .sort(
+  return [...groups]
+    .map(([id, group]): ArtistAward => {
+      const sorted = group.wins.sort(
         (a, b) =>
-          b.wins.length - a.wins.length || byYear(latest(a), latest(b)) || byText(a.award, b.award),
-      )
-  );
+          byYear(a.year, b.year) || byText(a.category, b.category) || byText(a.work, b.work),
+      );
+      const years = [...new Set(sorted.flatMap((win) => win.year ?? []))];
+      return { id, award: group.award, years, wins: sorted };
+    })
+    .sort(
+      (a, b) =>
+        b.wins.length - a.wins.length || byYear(latest(a), latest(b)) || byText(a.award, b.award),
+    );
 };
 
 /** How many awards About lists before Show more. */

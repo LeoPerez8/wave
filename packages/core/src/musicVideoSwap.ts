@@ -316,7 +316,6 @@ export const undoEntrySwap = (
 
 /** The swaps the page lists under Swapped for You, newest first. */
 export const swapsNewestFirst = <S extends EntrySwap>(swaps: readonly S[]): S[] =>
-  // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh copy; Hermes lacks toSorted
   [...swaps].sort((a, b) => b.at - a.at || a.entry.localeCompare(b.entry));
 
 /** What one pass or search run for originals did, for its app log line. */

@@ -683,7 +683,7 @@ const connect = (
           }),
           desktopLinksLayer({
             online: () => true,
-            writeClipboard: (text) => {
+            writeClipboard: async (text) => {
               copied.push(text);
             },
           }),

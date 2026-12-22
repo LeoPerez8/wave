@@ -879,7 +879,7 @@ export const UpNextList = memo(function UpNextList({
     return {
       onPress: (key) => {
         if (!anySelecting()) {
-          playQueueEntry(key);
+          void playQueueEntry(key);
           return;
         }
         // Selecting, a tap toggles a row of the list selecting; the other list's rows wait.
@@ -891,7 +891,7 @@ export const UpNextList = memo(function UpNextList({
         const index = onScreen.current.entries.findIndex((entry) => entry.key === key);
         if (name === "longpress") openMenu(key);
         else if (anySelecting()) return;
-        else if (name === "remove") removeQueueEntry(key);
+        else if (name === "remove") void removeQueueEntry(key);
         else if (name === "moveUp")
           void moveQueueEntry(upNextMove(queueState.get(), key, index - 1));
         else if (name === "moveDown")

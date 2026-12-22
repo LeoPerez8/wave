@@ -396,7 +396,6 @@ export const searchIndexOverParts = <E extends SearchEntry>(
     recent.push({ text: normalized, matches: [matches] });
     if (recent.length > RECENT_QUERIES) recent.shift();
 
-    // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
     const ranked = [...byKind.values()].sort((a, b) => compareHits(a.hits[0]!, b.hits[0]!));
     return {
       top: ranked[0]?.hits[0]?.item.entry ?? null,
