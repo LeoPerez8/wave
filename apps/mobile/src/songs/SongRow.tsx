@@ -106,6 +106,9 @@ const TRAILING = {
   count: { minWidth: CELL * 5, textAlign: "right" },
   wide: { minWidth: CELL * 9, textAlign: "right" },
 } as const;
+/** A row's cover: 40dp, a compact row's 44dp. */
+const COVER = CELL * 5;
+const COMPACT_COVER = CELL * 5.5;
 /** Search's lead song's cover (#2372): 72dp. */
 const LEAD_COVER = CELL * 9;
 
@@ -179,9 +182,10 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
         className="flex-row items-center"
         style={{ height: props.songHeight ?? grid.row }}
       >
-        <Artwork uri={undefined} size={CELL * 5} radius={RADIUS.row} />
+        <Artwork uri={undefined} size={COVER} radius={RADIUS.row} />
       </View>
     );
+  const cover = props.compact ? COMPACT_COVER : COVER;
   const rowHeight = props.songHeight ?? songRowHeight(props.oneLine, fontScale);
   const fileIcon = (
     <IconFileOff size={FILE_MARK} color={tertiary} strokeWidth={ICON.button.stroke} />
@@ -230,7 +234,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
                 <Artwork
                   identity={coverIdentity(props)}
                   uri={props.artworkUri}
-                  size={CELL * 5}
+                  size={cover}
                   radius={RADIUS.row}
                 />
               </View>
@@ -238,7 +242,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
               <Artwork
                 identity={coverIdentity(props)}
                 uri={props.artworkUri}
-                size={CELL * 5}
+                size={cover}
                 radius={RADIUS.row}
               />
             )
@@ -269,7 +273,15 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
                 {props.downloadedMark === "secondLine" && (
                   <IconCircleArrowDownFilled size={STATE_MARK} color={glyph(accent)} />
                 )}
-                <Text variant="body" tone="secondary" numberOfLines={1} className="flex-1">
+                {props.compact && props.starred && (
+                  <IconStarFilled size={STATE_MARK} color={glyph(highlight)} />
+                )}
+                <Text
+                  variant={props.compact ? "footnote" : "body"}
+                  tone="secondary"
+                  numberOfLines={1}
+                  className="flex-1"
+                >
                   {props.secondLine}
                 </Text>
               </View>
@@ -367,21 +379,23 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
 /** The playing row's title: ember, easing to the secondary colour while the network holds it up. */
 function PlayingTitle({
   title,
-  lead = false,
+  variant = "body",
+  lines = 1,
   style,
 }: {
   title: string;
-  lead?: boolean;
+  variant?: "body" | "subheadline" | "title3";
+  lines?: number;
   style?: TextStyle | undefined;
 }) {
   const colour = usePlayingTitleStyle();
   return (
     <Text
       animated
-      variant={lead ? "title3" : "body"}
+      variant={variant}
       weight={500}
       tone="none"
-      numberOfLines={lead ? 3 : 1}
+      numberOfLines={lines}
       style={style === undefined ? colour : [colour, style]}
     >
       {title}
@@ -392,7 +406,7 @@ function PlayingTitle({
 /**
  * A song row's title and explicit badge: ember and underlined while playing, else in the
  * secondary tone when the row is faded (its file is gone, its cover faded or the row dimmed).
- * The lead's title is larger and wraps to three lines.
+ * The lead's title is larger and wraps to three lines; a compact row's is smaller.
  */
 function SongTitle({
   title,
@@ -401,13 +415,15 @@ function SongTitle({
   fileNotFound,
   fadedCover,
   dimmed,
+  compact = false,
   lead = false,
   mark,
 }: Pick<
   SongRowPresentation,
-  "title" | "playing" | "explicit" | "fileNotFound" | "fadedCover" | "dimmed"
+  "title" | "playing" | "explicit" | "fileNotFound" | "fadedCover" | "dimmed" | "compact"
 > & { lead?: boolean; mark?: ReactNode }) {
   const tone = fileNotFound || fadedCover || dimmed ? "secondary" : "foreground";
+  const variant = compact ? "subheadline" : "body";
   return (
     <View
       className={lead ? "flex-row items-start" : "flex-row items-center"}
@@ -416,7 +432,7 @@ function SongTitle({
       <View style={{ flexShrink: 1 }}>
         {lead ? (
           playing ? (
-            <PlayingTitle title={title} lead />
+            <PlayingTitle title={title} variant="title3" lines={3} />
           ) : (
             <Text variant="title3" weight={500} tone={tone} numberOfLines={3}>
               {title}
@@ -428,9 +444,9 @@ function SongTitle({
             title={title}
             line={(text, style) =>
               playing ? (
-                <PlayingTitle title={text} style={style} />
+                <PlayingTitle title={text} variant={variant} style={style} />
               ) : (
-                <Text variant="body" weight={500} tone={tone} numberOfLines={1} style={style}>
+                <Text variant={variant} weight={500} tone={tone} numberOfLines={1} style={style}>
                   {text}
                 </Text>
               )

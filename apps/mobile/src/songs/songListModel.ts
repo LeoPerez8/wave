@@ -38,6 +38,7 @@ export const songRowPresentation = (
   source: SongListRowSource,
   state: SongRowState = {},
   key?: string,
+  compact = false,
 ) => {
   const view = songRowView(source, state);
   const credit =
@@ -77,7 +78,7 @@ export const songRowPresentation = (
     dimmed: view.dimmed && !fadedCover,
     fadedCover,
     /** The star and length cells; a Queue row has its own controls there. */
-    trailing: !queueRow,
+    trailing: !queueRow && !compact,
     disabled: view.disabled,
     progress: view.progress,
     /** Search's lead song's availability and length, under its credit (`lead`). */
@@ -99,7 +100,16 @@ export const songRowPresentation = (
           ? ("count" as const)
           : ("length" as const),
     accessibilityRole: view.accessibilityRole,
-    accessibilityLabel: view.accessibilityLabel,
+    // A compact row draws no length, so its label says it.
+    accessibilityLabel:
+      compact && view.trailingText !== ""
+        ? `${view.accessibilityLabel}, ${view.trailingText}`
+        : view.accessibilityLabel,
+    /**
+     * Related's row: no star or length cell, smaller type and a larger cover, so names get the
+     * room. A favorite's star sits beside its credit.
+     */
+    ...(compact ? { compact: true } : {}),
   };
 };
 export type SongRowPresentation = ReturnType<typeof songRowPresentation>;
@@ -143,8 +153,11 @@ const sameState = (a: SongRowState, b: SongRowState): boolean =>
     { ...b, leading: undefined, download: undefined },
   );
 
-/** Keeps only nearby rows; a long scroll cannot retain the whole Library. */
-export const createSongListModel = (limit = 256) => {
+/**
+ * Keeps only nearby rows; a long scroll cannot retain the whole Library. A [compact] list's rows
+ * are all compact (`songRowPresentation`).
+ */
+export const createSongListModel = (limit = 256, compact = false) => {
   const cache = new Map<
     string,
     { source: SongListRowSource; state: SongRowState; shown: SongRowPresentation }
@@ -166,7 +179,7 @@ export const createSongListModel = (limit = 256) => {
         sameState(previous.state, state)
       )
         return previous.shown;
-      const shown = songRowPresentation(source, state, cacheKey);
+      const shown = songRowPresentation(source, state, cacheKey, compact);
       cache.delete(cacheKey);
       cache.set(cacheKey, { source, state, shown });
       if (cache.size > limit) cache.delete(cache.keys().next().value!);

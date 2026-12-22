@@ -1,6 +1,7 @@
-import { fullRadius } from "@wave/core";
-import { Fragment, useCallback, useMemo, useRef, useState } from "react";
+import { fullRadius, relatedCarousel, relatedPageAt } from "@wave/core";
+import { Fragment, useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import {
+  useWindowDimensions,
   View,
   type AccessibilityActionEvent,
   type NativeScrollEvent,
@@ -9,18 +10,17 @@ import {
 } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
 
-import { CELL, grid } from "@/catalog/grid";
+import { BODY_LINE, CELL, grid } from "@/catalog/grid";
 import { HeldScrollView } from "@/motion/HeldScrollLock";
 import { ClearRowsContext } from "@/catalog/SwipeableRow";
+import { Text } from "@/components/Text";
 import { useLocalisation } from "@/localisation/localisation";
 import { useSongRows, type SongRowsOptions } from "@/songs/useSongRows";
 
-/** How much of the next page shows at the right edge, past the gap between pages. */
-const PEEK = CELL * 3;
-const GAP = grid.gutter;
-/** The dots' strip under the pages, kept as room with one page: the fit counts it either way. */
-export const RELATED_DOTS_HEIGHT = CELL * 3;
 const DOT = 6;
+/** The dots' height for TalkBack's focus: the least a heading's line takes, with or without them. */
+const DOTS_HEIGHT = CELL * 3;
+const HEADING_TOP = CELL * 2.5;
 
 const ADJUST = [{ name: "increment" }, { name: "decrement" }] as const;
 
@@ -28,9 +28,11 @@ const ADJUST = [{ name: "increment" }, { name: "decrement" }] as const;
  * Related's songs as pages turned sideways: each page is [pageSize] of
  * [options]' songs, in order, as rows without swipe actions (a sideways swipe
  * always turns the page), which have no background of their own
- * (`ClearRowsContext`), so Now Playing's colours show through. With more than one
- * page the next one's edge shows on the right and dots under the pages mark
- * the one in sight. [width] is the space between the screen's side margins.
+ * (`ClearRowsContext`), so Now Playing's colours show through. The pages sit under
+ * [heading] in a scroller that reaches the sides of a screen [screenWidth] wide:
+ * with more than one, a sliver of the next shows on the right, the last fills the
+ * space between the margins (Core's `relatedCarousel`) and dots beside the
+ * heading mark the one in sight.
  *
  * TalkBack walks the songs in order, the pages turning under its focus; the
  * dots read "Page 2 of 3", say so again as the page turns, and turn it
@@ -38,11 +40,13 @@ const ADJUST = [{ name: "increment" }, { name: "decrement" }] as const;
  */
 export function RelatedCarousel<T>({
   pageSize,
-  width,
+  screenWidth,
+  heading,
   ...options
 }: Omit<SongRowsOptions<T>, "onSongSwipe" | "onSongRemove"> & {
   pageSize: number;
-  width: number;
+  screenWidth: number;
+  heading: string;
 }) {
   const { strings } = useLocalisation();
   const still = useReducedMotion();
@@ -56,49 +60,70 @@ export function RelatedCarousel<T>({
     [data, pageSize],
   );
   const many = pages.length > 1;
-  const pageWidth = many ? width - GAP - PEEK : width;
-  const interval = pageWidth + GAP;
+  const { gap, pages: places } = useMemo(
+    () => relatedCarousel(pages.length, screenWidth, grid.margin),
+    [pages.length, screenWidth],
+  );
+  // Each page's own rest: an interval is rounded down to a pixel, and would drift page by page.
+  const rests = useMemo(() => places.map((place) => place.offset), [places]);
   const [page, setPage] = useState(0);
   const scroll = useRef<ScrollViewInstance>(null);
-  const last = pages.length - 1;
   const scrolled = useCallback(
     (event: NativeSyntheticEvent<NativeScrollEvent>) =>
-      setPage(
-        Math.min(last, Math.max(0, Math.round(event.nativeEvent.contentOffset.x / interval))),
-      ),
-    [interval, last],
+      setPage(relatedPageAt(places, event.nativeEvent.contentOffset.x)),
+    [places],
   );
   const adjust = useCallback(
     (event: AccessibilityActionEvent) => {
-      const next = page + (event.nativeEvent.actionName === "increment" ? 1 : -1);
-      if (next < 0 || next > last) return;
-      scroll.current?.scrollTo({ x: next * interval, animated: !still });
+      const next = places[page + (event.nativeEvent.actionName === "increment" ? 1 : -1)];
+      if (next !== undefined) scroll.current?.scrollTo({ x: next.offset, animated: !still });
     },
-    [page, last, interval, still],
+    [page, places, still],
   );
   return (
     <ClearRowsContext value>
+      <RelatedHeading label={heading}>
+        {many && (
+          <View
+            accessible
+            accessibilityRole="adjustable"
+            accessibilityLabel={strings.playbackText.pageValueOfValue(page + 1, pages.length)}
+            accessibilityLiveRegion="polite"
+            accessibilityActions={ADJUST}
+            onAccessibilityAction={adjust}
+            className="flex-row items-center"
+            style={{ height: DOTS_HEIGHT, gap: DOT }}
+          >
+            {pages.map((_, index) => (
+              <View
+                key={index}
+                className="bg-foreground"
+                style={{
+                  width: index === page ? DOT * 3 : DOT,
+                  height: DOT,
+                  borderRadius: fullRadius(DOT),
+                  opacity: index === page ? 1 : 0.4,
+                }}
+              />
+            ))}
+          </View>
+        )}
+      </RelatedHeading>
       <HeldScrollView
         ref={scroll}
         horizontal
         scrollEnabled={many}
         showsHorizontalScrollIndicator={false}
-        snapToInterval={interval}
-        snapToAlignment="start"
+        snapToOffsets={rests}
         decelerationRate="fast"
         disableIntervalMomentum
         onScroll={scrolled}
         scrollEventThrottle={16}
         style={{ marginHorizontal: -grid.margin, flexGrow: 0 }}
-        // The last page rests where the first does, on the left margin.
-        contentContainerStyle={{
-          paddingLeft: grid.margin,
-          paddingRight: grid.margin + (many ? GAP + PEEK : 0),
-          gap: GAP,
-        }}
+        contentContainerStyle={{ paddingHorizontal: grid.margin, gap }}
       >
         {pages.map((songs, index) => (
-          <View key={index} style={{ width: pageWidth }}>
+          <View key={index} style={{ width: places[index]!.width }}>
             {songs.map((song, row) => {
               const at = index * pageSize + row;
               return <Fragment key={keyExtractor(song, at)}>{render(song, at)}</Fragment>;
@@ -106,33 +131,30 @@ export function RelatedCarousel<T>({
           </View>
         ))}
       </HeldScrollView>
-      {/* One page keeps the dots' strip as room, so Related artists stands 40dp under the songs. */}
-      {!many && <View style={{ height: RELATED_DOTS_HEIGHT }} />}
-      {many && (
-        <View
-          accessible
-          accessibilityRole="adjustable"
-          accessibilityLabel={strings.playbackText.pageValueOfValue(page + 1, pages.length)}
-          accessibilityLiveRegion="polite"
-          accessibilityActions={ADJUST}
-          onAccessibilityAction={adjust}
-          className="flex-row items-center justify-center"
-          style={{ height: RELATED_DOTS_HEIGHT, gap: DOT }}
-        >
-          {pages.map((_, index) => (
-            <View
-              key={index}
-              className="bg-foreground"
-              style={{
-                width: DOT,
-                height: DOT,
-                borderRadius: fullRadius(DOT),
-                opacity: index === page ? 1 : 0.3,
-              }}
-            />
-          ))}
-        </View>
-      )}
     </ClearRowsContext>
+  );
+}
+
+/** A Related heading's height at [fontScale], for what is left for the songs under it. */
+export const relatedHeadingHeight = (fontScale: number): number =>
+  HEADING_TOP + Math.max(DOTS_HEIGHT, Math.ceil(BODY_LINE * fontScale)) + CELL;
+
+/** A Related section's heading, with [children] (the pages' dots) at its right. */
+export function RelatedHeading({ label, children }: { label: string; children?: ReactNode }) {
+  const { fontScale } = useWindowDimensions();
+  return (
+    <View
+      className="flex-row items-center justify-between"
+      style={{
+        height: relatedHeadingHeight(fontScale),
+        paddingTop: HEADING_TOP,
+        paddingBottom: CELL,
+      }}
+    >
+      <Text variant="body" weight={500} numberOfLines={1} accessibilityRole="header">
+        {label}
+      </Text>
+      {children}
+    </View>
   );
 }

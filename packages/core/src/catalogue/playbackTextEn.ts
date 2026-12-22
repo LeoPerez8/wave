@@ -123,8 +123,6 @@ export const playbackTextEn = {
   recentSearches: "Recent searches",
   recognizeSong: "Recognize Song",
   related: "Related",
-  relatedArtists: "Related artists",
-  relatedSongs: "Related songs",
   removeFromUpNext: "Remove from Up Next",
   repeat: "Repeat",
   repeatOne: "Repeat One",
@@ -262,6 +260,8 @@ export const playbackTextEn = {
   ofTime: "of",
   couldntLoadRecommendations: "Couldn't load recommendations.",
   magicQueueFrom: (title: string) => `Magic Queue · from ${title}`,
+  /** Related's header, under its title: the playing song its songs come from. */
+  fromSong: (title: string) => `from ${title}`,
   /** Up Next's heading over the queue a song played from Search or a link fills. */
   relatedFrom: (title: string) => `Related · from ${title}`,
   /** Up Next over a Magic Queue that follows another account's taste (`MagicSession.tasteOwner`). */

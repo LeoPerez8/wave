@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { favoriteRowHeight, grid, lyricRowHeight, partyRowHeight, songRowHeight } from "./grid.ts";
+import {
+  compactRowHeight,
+  favoriteRowHeight,
+  grid,
+  lyricRowHeight,
+  partyRowHeight,
+  songRowHeight,
+} from "./grid.ts";
 
 test("a one-line row is 48 dp while its title, a download's line and its bar fit", () => {
   assert.equal(songRowHeight(true, 1), grid.lineRow);
@@ -40,4 +47,10 @@ test("Favorites keeps 12 dp around the title and credit at larger text (#2455)",
   assert.equal(favoriteRowHeight(1), 56);
   assert.equal(favoriteRowHeight(1.3), 70);
   assert.equal(favoriteRowHeight(2), 100);
+});
+
+test("a compact row is 56dp up to font 1.3, then grows with its two lines and a download's bar", () => {
+  for (const scale of [0.85, 1, 1.3]) assert.equal(compactRowHeight(scale), 56);
+  assert.equal(compactRowHeight(1.5), 63);
+  assert.equal(compactRowHeight(2), 82);
 });

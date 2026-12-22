@@ -69,7 +69,9 @@ export const songRowHeight = (oneLine: boolean, fontScale: number): number =>
 export const favoriteRowHeight = (fontScale: number): number =>
   grid.row + Math.ceil(BODY_LINE * 2 * (Math.max(1, fontScale) - 1));
 
-/** Footnote text's line height at font scale 1: a lyric result's credit and matched line. */
+/** Subheadline text's line height at font scale 1: a compact row's title. */
+const SUBHEADLINE_LINE = 20;
+/** Footnote text's line height at font scale 1: a lyric result's credit and matched line, a compact row's credit. */
 const FOOTNOTE_LINE = 18;
 
 /**
@@ -78,5 +80,15 @@ const FOOTNOTE_LINE = 18;
  */
 export const lyricRowHeight = (fontScale: number): number =>
   grid.row + CELL * 2 + Math.ceil((BODY_LINE + FOOTNOTE_LINE * 2) * (Math.max(1, fontScale) - 1));
+
+/**
+ * A compact song row's height at [fontScale] (Related's): 56dp while its title, its credit and a
+ * download's bar fit, then as tall as they are, so nothing clips.
+ */
+export const compactRowHeight = (fontScale: number): number =>
+  Math.max(
+    grid.row,
+    Math.ceil((SUBHEADLINE_LINE + FOOTNOTE_LINE) * fontScale + CELL / 2 + PROGRESS_BAR),
+  );
 
 export const widthOf = (event: LayoutChangeEvent): number => event.nativeEvent.layout.width;
