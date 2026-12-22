@@ -69,6 +69,7 @@ export const itemActionsPtBr: typeof itemActionsEn = {
   collapseMenu: "Recolher menu",
   moreHint: "Mostra mais ações",
   remove: "Remover",
+  file: "Arquivo",
   releaseDateIs: (date) => `Data de lançamento · ${date}`,
   addedToFavorites: "Adicionada às Favoritas",
   addedSongsToFavorites: (count) =>

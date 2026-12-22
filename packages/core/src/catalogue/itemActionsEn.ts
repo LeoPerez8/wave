@@ -85,7 +85,9 @@ export const itemActionsEn = {
   moreHint: "Shows more actions",
   /** Settings › Swipe actions' name for a row's way out (Remove from Playlist, Delete…). */
   remove: "Remove",
-  /** Release Date's menu entry for a song with a date ([date], `formatReleaseDate`'s). */
+  /** Edit Song's head over the file's details (`songFileLines`). */
+  file: "File",
+  /** Release Date's entry in Edit Song for a song with a date ([date], `formatReleaseDate`'s). */
   releaseDateIs: (date: string): string => `Release Date · ${date}`,
   /** A song's star toggled from a swipe, a menu or the selection bar. */
   addedToFavorites: "Added to Favorites",
