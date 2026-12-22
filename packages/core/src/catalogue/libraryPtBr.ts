@@ -168,7 +168,6 @@ export const libraryPtBr: typeof libraryEn = {
     explicit: "explícita",
     downloaded: "baixada",
     notDownloaded: "não baixada",
-    downloadedLine: "Baixada",
     notDownloadedLine: "Não baixada",
     unavailableLine: "Indisponível",
     unavailable: "indisponível",

@@ -602,7 +602,12 @@ describe("Search's Community playlists shelf", () => {
   test("the playlists found show under its head, after every other group", () => {
     const rows = shown([playlist("b"), playlist("a")]);
     assert.deepEqual(rows.slice(-3), [
-      { type: "heading", key: "heading:community-playlists", label: "Community playlists · 2" },
+      {
+        type: "heading",
+        key: "heading:community-playlists",
+        label: "Community playlists · 2",
+        underLead: true,
+      },
       { type: "ytPlaylist", key: "yt-playlist:b", playlist: playlist("b") },
       { type: "ytPlaylist", key: "yt-playlist:a", playlist: playlist("a") },
     ]);
@@ -622,6 +627,7 @@ describe("Search's Community playlists shelf", () => {
       type: "heading",
       key: "heading:community-playlists",
       label: "Playlists da comunidade · 1",
+      underLead: true,
     });
   });
 
@@ -1245,6 +1251,17 @@ describe("a lone song that is the top result shows once (#2372)", () => {
     assert.deepEqual(keys(shown), ["heading:top", "top:song:1"]);
     const top = shown[1];
     assert.ok(top?.type === "hit" && top.lead === true);
+  });
+
+  test("only the head right under the lead sits closer to it (#2675)", () => {
+    const playlist: SearchHit = { kind: "playlist", name: "Doom", playlist: { id: 1 } as never };
+    const playlists = { kind: "playlist" as const, items: [playlist], total: 1 };
+    const close = (results: SearchResults<SearchHit>) =>
+      rows(results).flatMap((row) => (row.type === "heading" && row.underLead ? [row.key] : []));
+    assert.deepEqual(close({ top: doom, groups: [...lone.groups, playlists] }), [
+      "heading:playlist",
+    ]);
+    assert.deepEqual(close({ top: playlist, groups: [playlists, ...lone.groups] }), []);
   });
 
   test("a lone song that isn't the top result keeps Songs", () => {

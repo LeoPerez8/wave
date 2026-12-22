@@ -145,7 +145,7 @@ function DiscHead({
   );
 }
 
-/** Search's lead song (#2372): its title wraps to three lines, so the row sizes itself. */
+/** Search's lead song (#2372): larger text grows past its cover, so the row sizes itself. */
 const isLead = (entry: SongListEntry): boolean => entry.state?.leading?.kind === "lead";
 
 /** The list owns subscriptions. Recycled leaves receive primitive display props and stable actions. */
