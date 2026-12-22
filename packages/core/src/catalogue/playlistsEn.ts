@@ -77,6 +77,8 @@ export const playlistsEn = {
   /** Toasts when an edit fails. */
   couldntList: "Couldn't list the playlists",
   couldntAdd: "Couldn't add to the playlist",
+  /** Undo of an add. */
+  couldntUndoAdd: "Couldn't remove from the playlist",
   couldntCreate: "Couldn't create the playlist",
   couldntRename: "Couldn't rename the playlist",
   couldntChangeImage: "Couldn't change the image",

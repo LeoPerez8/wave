@@ -121,6 +121,8 @@ export const playbackTextEn = {
   /** The screen reader's action on Now Playing's Shuffle slot that opens the shuffle card. */
   shuffleKind: "Shuffle Kind",
   recentSearches: "Recent searches",
+  /** The toast after Clear in the recent searches, offering Undo. */
+  recentSearchesCleared: "Recent searches cleared",
   recognizeSong: "Recognize Song",
   related: "Related",
   relatedArtists: "Related artists",

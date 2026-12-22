@@ -24,7 +24,7 @@ import {
   selectFavoriteTrackIds,
   setFavorites,
 } from "../db/playHistory.ts";
-import { removeDislikes, selectDislikes, setDislikes } from "../db/dislikes.ts";
+import { removeDislikes, restoreDislikes, selectDislikes, setDislikes } from "../db/dislikes.ts";
 import { stampLook, stampLooksKept, stampPreference } from "../db/sync.ts";
 import { countFollows, removeFollow, saveFollow, selectFollow } from "../db/follows.ts";
 import { hideFollowRelease, readFollowReleases } from "../db/followReleases.ts";
@@ -850,6 +850,17 @@ describe("syncCycle", () => {
     await a.sync();
     await b.sync();
     assert.deepEqual(dislikedTitles(b.db), ["Lucky"]);
+
+    // Removed on b and undone after both had the removal: back on a too, at its first date.
+    const before = selectDislikes(a.db);
+    const removed = removeDislikes(b.db, [String(b.track("Lucky"))], b.now());
+    await b.sync();
+    await a.sync();
+    assert.deepEqual(dislikedTitles(a.db), []);
+    restoreDislikes(b.db, removed, b.now());
+    await b.sync();
+    await a.sync();
+    assert.deepEqual(selectDislikes(a.db), before);
   });
 
   test("a song disliked on one phone and starred on the other keeps the later mark on both, never both", async () => {

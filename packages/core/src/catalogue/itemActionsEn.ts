@@ -96,6 +96,8 @@ export const itemActionsEn = {
   /** A song disliked from a menu or the selection bar; the toast offers Undo. */
   dislikedSong: "Song disliked",
   dislikedSongsCount: (count: number): string => `${count} songs disliked`,
+  /** A dislike removed in Settings › Disliked songs; the toast offers Undo. */
+  dislikeRemoved: "Dislike removed",
   /** An Add to Queue or a Play Next started on the phone ([count]: the songs that went in). */
   addedToQueue: "Added to Queue",
   addedSongsToQueue: (count: number): string => `Added ${count} songs to Queue`,

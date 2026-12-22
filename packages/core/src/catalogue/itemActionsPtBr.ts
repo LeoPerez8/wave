@@ -79,6 +79,7 @@ export const itemActionsPtBr: typeof itemActionsEn = {
       : `${formatNumber("pt-BR", count)} músicas removidas das Favoritas`,
   dislikedSong: "Marcada como não gostei",
   dislikedSongsCount: (count) => `${formatNumber("pt-BR", count)} músicas marcadas como não gostei`,
+  dislikeRemoved: "Não gostei removido",
   addedToQueue: "Adicionada à fila",
   addedSongsToQueue: (count) => `${formatNumber("pt-BR", count)} músicas adicionadas à fila`,
   playingNext: "Será reproduzida a seguir",

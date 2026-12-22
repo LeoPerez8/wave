@@ -123,6 +123,7 @@ export const playbackTextPtBr: typeof playbackTextEn = {
   realShuffle: "Aleatório real",
   shuffleKind: "Tipo de aleatório",
   recentSearches: "Buscas recentes",
+  recentSearchesCleared: "Buscas recentes limpas",
   recognizeSong: "Reconhecer música",
   related: "Relacionadas",
   relatedArtists: "Artistas relacionados",

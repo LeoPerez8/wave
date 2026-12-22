@@ -318,6 +318,7 @@ export {
   LYRIC_JUMP_LEAD_MS,
   normalizeSearchText,
   rememberSearch,
+  restoreSearches,
   prepareSearchEntry,
   searchIndexOverParts,
   searchKindOrder,

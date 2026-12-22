@@ -81,6 +81,7 @@ export const playlistsPtBr: typeof playlistsEn = {
   created: (name: string): string => `${name} criada`,
   couldntList: "Não foi possível listar as playlists",
   couldntAdd: "Não foi possível adicionar à playlist",
+  couldntUndoAdd: "Não foi possível remover da playlist",
   couldntCreate: "Não foi possível criar a playlist",
   couldntRename: "Não foi possível renomear a playlist",
   couldntChangeImage: "Não foi possível alterar a imagem",

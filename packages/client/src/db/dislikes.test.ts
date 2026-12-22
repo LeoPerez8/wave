@@ -4,7 +4,13 @@ import { beforeEach, describe, test } from "node:test";
 
 import { eq } from "drizzle-orm";
 
-import { removeDislikes, selectDislikedTracks, selectDislikes, setDislikes } from "./dislikes.ts";
+import {
+  removeDislikes,
+  restoreDislikes,
+  selectDislikedTracks,
+  selectDislikes,
+  setDislikes,
+} from "./dislikes.ts";
 import { selectFavoriteTrackIds, setFavorites } from "./playHistory.ts";
 import * as schema from "./schema.ts";
 import { addTrack, openTestDatabase, type TestDatabase } from "./testDatabase.ts";
@@ -107,6 +113,41 @@ describe("dislikes", () => {
       selectDislikes(db).map((dislike) => dislike.title),
       ["Contact"],
     );
+  });
+});
+
+describe("Undo of a removed dislike", () => {
+  test("puts it back at its date and place, as a newer change than its removal", () => {
+    setDislikes(db, [song("yt:a", "First")], 1_000);
+    setDislikes(db, [song("yt:b", "Second")], 2_000);
+    setDislikes(db, [song("yt:c", "Third")], 3_000);
+    const before = selectDislikes(db);
+    const removed = removeDislikes(db, ["yt:b", "yt:none"], 5_000);
+    assert.deepEqual(removed, [before[1]]);
+    db.update(schema.dislikes).set({ pushed: true }).run();
+
+    // The phone's clock went back meanwhile: the change is still the newer one.
+    restoreDislikes(db, removed, 4_000);
+
+    assert.deepEqual(selectDislikes(db), before);
+    const row = db.select().from(schema.dislikes).where(eq(schema.dislikes.songKey, "yt:b")).get();
+    assert.deepEqual([row?.changedAt, row?.pushed], [5_001, false]);
+  });
+
+  test("leaves a song disliked again, or starred, meanwhile as it is", () => {
+    const lucky = addTrack(db, { title: "Get Lucky" });
+    setDislikes(db, [song(String(lucky), "Get Lucky"), song("yt:b", "Second")], 1_000);
+    const removed = removeDislikes(db, [String(lucky), "yt:b"], 2_000);
+    setDislikes(db, [song("yt:b", "Second")], 3_000);
+    setFavorites(db, [lucky], true, 3_000);
+
+    restoreDislikes(db, removed, 4_000);
+
+    assert.deepEqual(
+      selectDislikes(db).map(({ key, dislikedAt }) => [key, dislikedAt]),
+      [["yt:b", 3_000]],
+    );
+    assert.deepEqual(selectFavoriteTrackIds(db), [lucky]);
   });
 });
 

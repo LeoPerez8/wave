@@ -26,7 +26,9 @@ import {
   removePlaylistItems,
   renamePlaylist,
   selectPlaylist,
+  selectPlaylistGraveyard,
   selectPlaylists,
+  undoPlaylistAdd,
 } from "../db/playlists.ts";
 import { forgetReceivedInvite, selectReceivedInvites } from "../db/receivedInvites.ts";
 import * as schema from "../db/schema.ts";
@@ -403,6 +405,35 @@ describe("the changed mark", () => {
     markCollaborationSeen(bea.db, bea.playlist("Drive").id);
     assert.deepEqual(unseen(bea), [[true, false]]);
     assert.deepEqual(unseen(beaTablet), [[true, true]]);
+  });
+});
+
+describe("Undo of an add", () => {
+  test("a member's Undo takes only what they added from everyone, and nobody's Graveyard has it", async () => {
+    const { ana, bea } = await shared();
+    await bea.sync();
+    const drive = bea.playlist("Drive").id;
+    const added = addToPlaylist(
+      bea.db,
+      drive,
+      [
+        { source: "library", trackId: bea.track("Airbag") },
+        { source: "library", trackId: bea.track("Karma Police") },
+      ],
+      bea.now(),
+    );
+    await bea.sync();
+    await ana.sync();
+    assert.equal(playlists(ana)[0]?.songs.length, 3);
+
+    undoPlaylistAdd(bea.db, drive, added.itemIds, bea.now());
+    await bea.sync();
+    await ana.sync();
+    for (const each of [ana, bea]) {
+      assert.equal(playlists(each)[0]?.songs.length, 2);
+      assert.deepEqual(selectPlaylistGraveyard(each.db, each.playlist("Drive").id), []);
+    }
+    assert.deepEqual(playlists(ana), [{ name: "Drive", songs: ["Airbag", "Lucky"] }]);
   });
 });
 
