@@ -35,6 +35,7 @@ import { TextButton } from "@/components/TextButton";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import { WaveNative } from "@/native/waveNative";
 import type { NativeYtSong } from "@/native/waveYtMusic";
+import { leaveNowPlayingFor } from "@/nowPlaying/leaveNowPlaying";
 import { pressedRect } from "@/motion/pressedRect";
 import { showError, showMessage } from "@/overlay/alert";
 import { CardEntries } from "@/overlay/CardEntries";
@@ -139,7 +140,7 @@ export const saveLinkImport = async (
 ): Promise<ImportedPlaylist> => {
   const saved = await saveImportedPlaylist(plan.name, []);
   void startLinkImport(plan, saved);
-  openPlaylist(saved.playlistId);
+  leaveNowPlayingFor(() => openPlaylist(saved.playlistId));
   return saved;
 };
 

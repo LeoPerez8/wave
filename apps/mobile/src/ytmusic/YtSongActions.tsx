@@ -53,7 +53,7 @@ import type { RowSwipeOptions } from "@/playback/rowSwipe";
 import { showError } from "@/overlay/alert";
 import { openRelated } from "@/nowPlaying/openRelated";
 import { openParty } from "@/party/openParty";
-import { closeNowPlayingForLink, isNowPlayingShown } from "@/nowPlaying/sheet";
+import { leaveNowPlayingFor } from "@/nowPlaying/leaveNowPlaying";
 import { swipeSettingsNow } from "@/settings/swipeActions";
 import { ytMusicEnabled } from "@/settings/ytMusic";
 import { shareStreamedSong } from "@/share/songShare";
@@ -361,13 +361,6 @@ interface MenuPlace {
   /** Runs Magic Queue instead of a Magic Queue from the song (`MenuOptions.magicQueue`). */
   readonly magicQueue?: (() => void) | undefined;
 }
-
-/**
- * A page this menu opens from over Now Playing (a Queue or Related row's) opens under it, so the
- * sheet leaves as the slots and the artist line make it leave; else the page opens out of sight.
- */
-const leaveNowPlayingFor = (navigate: () => void): void =>
-  isNowPlayingShown() ? closeNowPlayingForLink(navigate) : navigate();
 
 const run = (
   entry: Entry,

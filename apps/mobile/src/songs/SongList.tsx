@@ -182,11 +182,10 @@ export function SongList<T>({
   useRenderCost("SongList");
   const { height: windowHeight, fontScale } = useWindowDimensions();
   const given = useStagedRows(data, stagedRows, windowHeight);
+  const selecting = selection?.selecting === true;
   // TalkBack's drag-select: "Select to here" on each row the list can check, while selecting.
   const selectToLabel =
-    dragSelect !== undefined && selection?.selecting === true
-      ? dragSelect.selectToLabel
-      : undefined;
+    dragSelect !== undefined && selecting ? dragSelect.selectToLabel : undefined;
   const checkable = selection?.checkable;
   const listedActions = useMemo(
     () =>
@@ -236,7 +235,8 @@ export function SongList<T>({
       if (entry.source.kind === "discHeader") {
         const key = keyExtractor(item, index);
         const shown = model.row(entry.source, {}, key);
-        const { menuLabel } = entry.source;
+        // The menu does nothing while selecting, so neither its button nor its long press shows.
+        const menuLabel = selecting ? undefined : entry.source.menuLabel;
         return (
           <DiscHead
             height={discHeadHeight(index, fontScale)}
@@ -249,7 +249,7 @@ export function SongList<T>({
       }
       return render(item, index);
     },
-    [song, renderSlot, model, keyExtractor, render, menu, fontScale],
+    [song, renderSlot, model, keyExtractor, render, menu, fontScale, selecting],
   );
   const row = useCallback(
     (props: LegendListRenderItemProps<T>) => <SpineRow inset={inset}>{placed(props)}</SpineRow>,

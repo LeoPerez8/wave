@@ -1019,6 +1019,8 @@ function LyricsBody({
     case "unsynced":
       return (
         <UnsyncedLyrics
+          // Each song opens at its top.
+          key={song}
           lines={shown.lines}
           picking={picking}
           translation={translation}
