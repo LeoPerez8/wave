@@ -693,7 +693,9 @@ class Crossfade(private val host: CrossfadeHost) {
     }
     outgoing.setVolume(1f)
     host.main.setVolume(0f)
-    phase = Fading(outgoing, wait.nextKey, join.endMs, fade, join.fadeOutMs, rule,
+    // The last beat can end after the song's own sound: what is over by then was never to overlap.
+    val full = min(join.fadeOutMs, join.endMs - join.audibleAtMs)
+    phase = Fading(outgoing, wait.nextKey, join.endMs, fade, full, rule,
       // Its own position is fresh only after a few looks.
       if (preroll > 0) join.startFromMs - untilStart else host.main.positionMs, untilEnd, host.nowMs, host.mainWantsToPlay)
     owed = true

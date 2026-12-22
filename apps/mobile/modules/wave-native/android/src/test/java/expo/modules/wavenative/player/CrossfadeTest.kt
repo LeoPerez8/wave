@@ -245,6 +245,7 @@ class CrossfadeTest {
     assertNull(service.second)
     val line = CrossfadeLog.line(service.outcomes.single(), null, null)
     assertTrue(line, line.contains("beat join (-2") && line.contains("start error +5 ms"))
+    assertFalse(line, line.contains("short"))
   }
 
   @Test fun unreliableOrVeryLateStartsTryTheSameBeatAgainThenPlayPlainly() {
