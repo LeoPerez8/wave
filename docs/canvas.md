@@ -220,6 +220,9 @@ The registry today:
 | `kind-cards`                      | `/search`            | none                 | Albums, artists, songs and playlists as shared tiles and rows, alone and mixed |
 | `discover-card-open`              | `/`                  | none                 | Adjust recommendations' card from Home's title, Mood with none on              |
 | `discover-card-moods`             | `/`                  | none                 | The same card with Relaxing and Upbeat on in Magic Queue's Mood                |
+| `library-card-open`               | `/library`           | none                 | The Library title's card: its shelves, then Edit Library                       |
+| `library-editor-open`             | `/library`           | none                 | Edit Library with five entries shown and three hidden                          |
+| `library-arranged`                | `/library`           | none                 | The Library with those five entries, in that order                             |
 | `favorites-sort-card-open`        | `/library/favorites` | none                 | Favorites' Sort card: Last played after Date starred, Oldest leading           |
 | `favorites-sort-card-last-played` | `/library/favorites` | none                 | The same card with Last played, Oldest checked                                 |
 
