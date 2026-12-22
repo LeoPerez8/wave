@@ -72,9 +72,9 @@ describe("dislikes", () => {
       1_000,
     );
 
-    const removed = setFavorites(db, [lucky, contact], true, 2_000);
+    const { undisliked } = setFavorites(db, [lucky, contact], true, 2_000);
 
-    assert.deepEqual(removed.toSorted(), [String(lucky), "yt:abc"].toSorted());
+    assert.deepEqual([...undisliked].toSorted(), [String(lucky), "yt:abc"].toSorted());
     assert.deepEqual(selectFavoriteTrackIds(db).toSorted(), [lucky, contact].toSorted());
     assert.deepEqual(
       selectDislikes(db).map((dislike) => dislike.title),
@@ -101,8 +101,8 @@ describe("dislikes", () => {
     setFavorites(db, [lucky], true, 1_000);
     setDislikes(db, [song(String(contact), "Contact")], 2_000);
 
-    assert.deepEqual(setFavorites(db, [lucky], false, 3_000), []);
-    assert.deepEqual(setFavorites(db, [lucky], true, 4_000), []);
+    assert.deepEqual(setFavorites(db, [lucky], false, 3_000).undisliked, []);
+    assert.deepEqual(setFavorites(db, [lucky], true, 4_000).undisliked, []);
     assert.deepEqual(
       selectDislikes(db).map((dislike) => dislike.title),
       ["Contact"],

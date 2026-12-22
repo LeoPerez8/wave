@@ -19,7 +19,7 @@ import { sql, type SQL } from "drizzle-orm";
 
 import type { LibraryDatabase } from "./database.ts";
 import { linkToSong, snapshotCandidate, streamCandidate } from "./songs.ts";
-import { songFavoriteId, songOfFavoriteId, starSongs } from "./stars.ts";
+import { songFavoriteId, songOfFavoriteId, starSongs, type UnstarredSong } from "./stars.ts";
 
 /** The song [favorite] stars, linked (Core's `linkSong`) and made when no song is it yet. */
 export const linkFavoriteSong = (db: LibraryDatabase, favorite: NewFavoriteWithoutFile): number => {
@@ -68,23 +68,24 @@ export const addFavoritesWithoutFile = (
 
 /**
  * Unstars the songs the favorite ids [ids] name (`songOfFavoriteId`): each star stays as a
- * tombstone that goes up to the Wave account. Ids no starred song has are left alone.
+ * tombstone that goes up to the Wave account. Ids no starred song has are left alone. Returns
+ * the stars it took off, for Undo (`restoreStars`).
  */
 export const removeFavoritesWithoutFile = (
   db: LibraryDatabase,
   ids: readonly string[],
   now: number,
-): void => {
+): UnstarredSong[] => {
   const unique = [...new Set(ids)];
-  if (unique.length === 0) return;
-  db.transaction((tx) => {
+  if (unique.length === 0) return [];
+  return db.transaction((tx) =>
     starSongs(
       tx,
       unique.flatMap((id) => songOfFavoriteId(tx, id) ?? []),
       false,
       now,
-    );
-  });
+    ),
+  );
 };
 
 /** A starred song without a file, as read. */

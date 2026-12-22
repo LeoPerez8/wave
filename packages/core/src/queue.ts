@@ -1214,8 +1214,11 @@ const undoRemoveEntries = (
   before: QueueState,
 ): QueueResult => {
   const asked = new Set(keys);
+  const placed = new Set(before.entries.map((entry) => entry.key));
   const back = new Map(
-    state.removed?.filter((entry) => asked.has(entry.key)).map((entry) => [entry.key, entry]),
+    state.removed
+      ?.filter(({ key }) => asked.has(key) && placed.has(key))
+      .map((entry) => [entry.key, entry]),
   );
   if (back.size === 0) return result(state);
   const held = new Set(state.entries.map((entry) => entry.key));

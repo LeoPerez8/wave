@@ -57,6 +57,7 @@ import {
   type TestDatabase,
 } from "../db/testDatabase.ts";
 import { selectJoinedAccount } from "../db/syncRows.ts";
+import { restoreStars } from "../db/stars.ts";
 import {
   syncCycle,
   type SyncLookFields,
@@ -932,6 +933,30 @@ describe("syncCycle", () => {
     await b.sync();
     await a.sync();
     assert.deepEqual(dislikedTitles(a.db).toSorted(), ["Exit Music", "Lucky"]);
+  });
+
+  test("Undo of an unstar that already synced brings the star back on every phone, at its date", async () => {
+    const service = testSyncService();
+    const a = await phone(service);
+    const b = await phone(service);
+    const starredAt = a.now() - 60_000;
+    setFavorites(a.db, [a.track("Airbag")], true, starredAt);
+    await a.sync();
+    await b.sync();
+
+    const { unstarred } = setFavorites(a.db, [a.track("Airbag")], false, a.now());
+    await a.sync();
+    await b.sync();
+    assert.deepEqual(favoriteTitles(b.db), []);
+
+    restoreStars(a.db, unstarred, a.now());
+    await a.sync();
+    await b.sync();
+    for (const { db } of [a, b])
+      assert.deepEqual(
+        listFavorites(db).map((row) => [row.title, row.starredAt]),
+        [["Airbag", starredAt]],
+      );
   });
 
   test("pulling the account from the start again brings the dislikes an older Wave read past, and changes nothing else", async () => {
