@@ -281,12 +281,13 @@ describe("Made for you against main (#2435)", () => {
       [
         "Throwbacks",
         "New releases for you, ",
+        "Global top, ",
         "Forgotten favorites, ",
         "Just arrived, ",
         "Never played, ",
       ].map((descPrefix) => ({ kind: "tap", target: { descPrefix } })),
     );
-    assert.equal(steps.length, 10);
+    assert.equal(steps.length, 12);
   });
   it("leaves them out of a full baseline", () => {
     for (const name of [
