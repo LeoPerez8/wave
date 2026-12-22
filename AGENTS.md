@@ -18,6 +18,8 @@ Code through `CLAUDE.md` and Gemini CLI through `.gemini/settings.json`. Skills 
 - A screen is chosen by what it shows, never by where its data came from: one Album page, one
   Artist page and one Playlist page, each filled by any source through a reader. What a playlist
   allows comes from its model (Core's `playlistAbilities`) (`docs/spec.md` › Solution).
+- Where Wave picks songs, the goal is fewer early skips and more music discovered. A change there
+  says which of the two it should move and is checked against the app log (`docs/spec.md` › Goal).
 - `main` is the only working branch. Branch from the newest `origin/main` as
   `feat/<issue>-<slug>` (`fix/<issue>-<slug>` for a bug fix) and land through a PR. Its title is
   the patch-note line, one line a user understands; its body has the same line as `pt-BR: …` and
