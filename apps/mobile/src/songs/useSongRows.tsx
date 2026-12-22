@@ -48,8 +48,6 @@ export interface SongRowsOptions<T> {
   readonly keyExtractor: (item: T, index: number) => string;
   /** Null delegates a typed non-song slot to the list's renderSlot. */
   readonly song: (item: T) => SongListEntry | null;
-  /** Uniform height for song rows only, shared by the list and its recycled leaves. */
-  readonly songHeight?: number | undefined;
   readonly context: QueueContext;
   readonly onPlay: (item: T, context: QueueContext) => void;
   readonly onMenu: (item: T, options: MenuOptions) => void;
@@ -76,7 +74,6 @@ const NO_ACTIONS: readonly AccessibilityActionInfo[] = [];
 const ELEMENTS = 256;
 
 interface Kept {
-  readonly songHeight: number | undefined;
   readonly shown: SongRowPresentation;
   readonly right: RowMenuAction | null;
   readonly left: RowMenuAction | null;
@@ -99,7 +96,6 @@ export function useSongRows<T>({
   data,
   keyExtractor,
   song,
-  songHeight,
   context,
   onPlay,
   onMenu,
@@ -261,7 +257,6 @@ export function useSongRows<T>({
       if (
         kept !== undefined &&
         kept.shown === shown &&
-        kept.songHeight === songHeight &&
         kept.summary === summary?.song &&
         kept.selectable === selectable &&
         kept.right === directions.right &&
@@ -274,7 +269,6 @@ export function useSongRows<T>({
         element = (
           <SongRow
             {...shown}
-            songHeight={songHeight}
             onPress={press}
             onLongPress={menu}
             summaryMenu={
@@ -296,7 +290,6 @@ export function useSongRows<T>({
         );
         elements.delete(key);
         elements.set(key, {
-          songHeight,
           shown,
           summary: summary?.song,
           selectable,
@@ -319,7 +312,6 @@ export function useSongRows<T>({
       rowActions,
       interned,
       elements,
-      songHeight,
       press,
       menu,
       select,
@@ -363,10 +355,10 @@ export function useSongRows<T>({
       if (item === undefined) return null;
       const row = shownOf(item, data.indexOf(item));
       return row === null ? null : (
-        <SongRow songHeight={songHeight} {...row.shown} onPress={ignore} accessory={accessory} />
+        <SongRow {...row.shown} onPress={ignore} accessory={accessory} />
       );
     },
-    [items, data, shownOf, songHeight],
+    [items, data, shownOf],
   );
   return { render, still, model, state, menu, checks };
 }

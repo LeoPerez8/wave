@@ -153,7 +153,6 @@ export function SongList<T>({
   data,
   keyExtractor,
   song,
-  songHeight,
   context,
   onPlay,
   onMenu,
@@ -214,7 +213,6 @@ export function SongList<T>({
     data,
     keyExtractor,
     song,
-    songHeight,
     context,
     onPlay,
     onMenu,
@@ -283,7 +281,7 @@ export function SongList<T>({
       renderItem={row}
       extraData={state}
       recycleItems
-      estimatedItemSize={songHeight ?? twoLineRowHeight(fontScale)}
+      estimatedItemSize={twoLineRowHeight(fontScale)}
       getItemType={(item) => {
         const entry = song(item);
         if (entry === null) return `slot:${slotType?.(item) ?? "custom"}`;
@@ -302,8 +300,7 @@ export function SongList<T>({
             ? discHeadHeight(index, fontScale)
             : isLead(entry)
               ? undefined
-              : (songHeight ??
-                songRowHeight(model.shape(entry.source, entry.state).oneLine, fontScale));
+              : songRowHeight(model.shape(entry.source, entry.state).oneLine, fontScale);
       }}
     />
   );
