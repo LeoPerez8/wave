@@ -109,9 +109,9 @@ export const MAGIC_STAND_IN_SONGS = 2;
 /**
  * Whether [session]'s queue [state] wants Library songs to stand in for its
  * batch now: the queue's last song is playing with Repeat off, and its batch
- * hasn't landed though it's still wanted (`wantsMagicBatch`). The first batch (none followed the first
- * song yet) gets its pick: a stand-in comes only once that pick ended
- * without songs, failed or found none. A later batch was asked for while a
+ * hasn't landed though it's still wanted (`wantsMagicBatch`). The first
+ * batch (none followed the first song yet) gets its pick: a stand-in comes
+ * only once that pick ended without songs, failed or found none. A later batch was asked for while a
  * few songs were left (`MAGIC_ASK_AHEAD`), so by the last song it's late,
  * even while its pick still runs ([picking]).
  */

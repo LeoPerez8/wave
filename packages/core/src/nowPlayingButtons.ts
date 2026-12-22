@@ -156,8 +156,8 @@ const RETIRED_ACTIONS: readonly unknown[] = ["related", "songMenu", "sleepTimer"
 /**
  * The seven slots an edited row from before ([previousRow], as stored under
  * `NOW_PLAYING_PREVIOUS_ROW_KEY`) becomes: its four slots in footer 1 to 4,
- * Related, Song menu and the Sleep Timer as empty, then Queue, which was a fixed button on
- * their right, and empty transport slots. Null when nothing is stored there
+ * Related, Song menu and the Sleep Timer as empty, then Queue, which was a
+ * fixed button on their right, and empty transport slots. Null when nothing is stored there
  * or it isn't four slots of that row's actions, each once.
  */
 const convertedRow = (previousRow: string | null): NowPlayingButtons | null => {

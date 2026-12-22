@@ -101,7 +101,8 @@ function MenuCardButton({
 /**
  * What a long-press menu offers under its heading: its [cards] in one row of
  * equal-width cards, then its [entries] as list rows (Shuffle drawn as the
- * shuffle kind chosen names it), then the [more] entries revealed by pulling the sheet up. A menu's sheet runs them top to bottom; a floating card
+ * shuffle kind chosen names it), then the [more] entries revealed by pulling
+ * the sheet up. A menu's sheet runs them top to bottom; a floating card
  * opened above its button runs them up from its bottom edge, nearest the
  * finger. A long press opens the menu and lifting the finger leaves it open
  * to tap. [accessibilityHint] follows every choice's label for screen
