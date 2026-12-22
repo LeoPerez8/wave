@@ -1,8 +1,8 @@
 /**
  * What a playlist's long-press menu reads (#1644). It opens from a few facts read at once
  * (whether its Graveyard shows anything and whether it holds anything to download, or is all
- * downloaded, an indexed read each), never from its entries. After its first frame it opens the playlist once, for the
- * entries its reserved slots settle to: its download entries, and its Library songs for Fix
+ * downloaded, an indexed read each), never from its entries. After its first frame it opens the
+ * playlist once, for the entries its reserved slots settle to: its download entries, and its Library songs for Fix
  * Songs while online lookups are on.
  */
 import type { PlaylistEntryRow, SongRow } from "@wave/client";

@@ -252,8 +252,8 @@ const readAlbumDownloaded = (id: number) =>
 /**
  * Opens the menu for an album, artist or genre without reading its songs (#1644): an artist's
  * or genre's at once, an album's after indexed reads of its missing songs and of whether it's
- * all downloaded, so its download entries are there from the first frame. Fix Songs waits in its place until the songs, read
- * after the first frame, say whether it runs.
+ * all downloaded, so its download entries are there from the first frame. Fix Songs waits in its
+ * place until the songs, read after the first frame, say whether it runs.
  */
 const openCollectionActions = (target: ActionItems, options?: MenuOptions): void => {
   if (target.kind !== "album") {
