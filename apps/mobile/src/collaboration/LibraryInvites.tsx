@@ -9,7 +9,7 @@ import { Fragment, useState } from "react";
 import { View } from "react-native";
 
 import { CatalogLine } from "@/catalog/CatalogLine";
-import { CELL } from "@/catalog/grid";
+import { CELL, grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
 import { Mosaic } from "@/catalog/Mosaic";
 import { Text } from "@/components/Text";
@@ -21,8 +21,8 @@ import { InviteAnswerButtons } from "./InviteAnswerButtons";
 import { useReceivedInvites, type InvitePreview } from "./invites";
 import { openInvitePreview } from "./routes";
 
-/** The playlist row's 40dp mosaic. */
-const THUMB = CELL * 5;
+/** The playlist row's 48dp mosaic. */
+const THUMB = grid.rowCover;
 
 export function LibraryInvites() {
   const { strings } = useLocalisation();
