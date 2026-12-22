@@ -593,7 +593,6 @@ import {
   markVideoAlbumNotFound,
   selectPlayableSongs,
   selectPlayableSongIds,
-  hasPlayableSongOutside,
   selectSongGenres,
   selectSongWithVideo,
   selectOrbitTracks,
@@ -1199,10 +1198,6 @@ export class LibraryStore extends Context.Service<
     readonly playlistEntrySongs: (
       videoIds: readonly string[],
     ) => Effect.Effect<readonly YtAlbumSong[], LibraryStoreError>;
-    /** Whether a short Home row has another playable song to fill it (one id at most). */
-    readonly hasPlayableSongOutside: (
-      ids: readonly number[],
-    ) => Effect.Effect<boolean, LibraryStoreError>;
     /**
      * The Library song [id] as it would leave the Library (Core's
      * `LeavingSong`: its video id, its credits split); null when it isn't there.
@@ -2975,9 +2970,6 @@ const make = Effect.gen(function* () {
       writeAttempt("include a folder again", () => {
         removeExcludedFolder(db, path);
       }),
-
-    hasPlayableSongOutside: (ids) =>
-      attempt("probe Home pick growth", (db) => hasPlayableSongOutside(db, ids)),
 
     playableSongIds: attempt("read Home seed ids", (db) => selectPlayableSongIds(db)),
     playlistEntryVideoIdsPage: (after) =>

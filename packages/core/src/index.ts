@@ -3333,17 +3333,7 @@ export {
   withNetworkUse,
 } from "./networkUse.ts";
 export type { HostNetworkUse, NetworkHost, NetworkUse, NetworkUseRun } from "./networkUse.ts";
-export {
-  MAGIC_QUEUE_PICKS,
-  magicQueuePicks,
-  magicQueuePicksSteps,
-  magicQueuePicksDue,
-  parseMagicQueuePicks,
-  refreshedMagicQueuePicks,
-  storedMagicQueuePicks,
-  undoneMagicQueueRefresh,
-} from "./magicQueueSection.ts";
-export type { MagicQueuePicking, MagicQueuePicks } from "./magicQueueSection.ts";
+export { MAGIC_QUEUE_PICKS } from "./magicQueueSection.ts";
 export { randomMagicQueuePicks } from "./randomMagicQueuePicks.ts";
 export type { MagicQueuePool, MagicQueueSeedId } from "./randomMagicQueuePicks.ts";
 export {

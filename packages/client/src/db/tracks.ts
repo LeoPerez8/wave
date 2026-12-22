@@ -8,7 +8,7 @@ import {
   readStoredGenres,
   writePlaylistEntrySong,
 } from "@wave/core";
-import { and, asc, eq, inArray, isNotNull, notInArray, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, sql, type SQL } from "drizzle-orm";
 
 import { chunks } from "./chunks.ts";
 import type { LibraryDatabase } from "./database.ts";
@@ -625,12 +625,3 @@ export const selectPlayableSongIds = (db: LibraryDatabase): number[] =>
     .orderBy(schema.tracks.id)
     .all()
     .map((row) => row.id);
-
-/** A short Home row's growth probe returns at most one id, never song metadata. */
-export const hasPlayableSongOutside = (db: LibraryDatabase, ids: readonly number[]): boolean =>
-  db
-    .select({ id: schema.tracks.id })
-    .from(schema.tracks)
-    .where(and(hasFile, ids.length === 0 ? undefined : notInArray(schema.tracks.id, [...ids])))
-    .limit(1)
-    .get() !== undefined;

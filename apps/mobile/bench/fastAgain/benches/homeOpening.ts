@@ -7,12 +7,12 @@ import { performance } from "node:perf_hooks";
 import { setImmediate } from "node:timers/promises";
 import * as Effect from "effect/Effect";
 import { runTestPromise, runTestSync } from "../../../src/lib/steppedTesting.ts";
-import type { DiscoverMixes, MagicSong, TasteProfile } from "@wave/core";
+import { sql } from "drizzle-orm";
+import type { DiscoverMixes, MixSliderStep } from "@wave/core";
 
 import { traceQueries } from "@wave/client/testing";
 import { startupReplay } from "../startupReplay.ts";
 import { freeTurnTasks, measureCooperative } from "../cooperative.ts";
-import { profileKey } from "./tasteProfile.ts";
 import { percentiles } from "../measure.ts";
 import { loadLibraryStore } from "../store.ts";
 import type { FastAgainBench } from "../types.ts";
@@ -25,7 +25,7 @@ export const bench: FastAgainBench = {
   async run(context) {
     const { fixture } = context;
     const store = await loadLibraryStore(context.root, fixture.db);
-    if (store.homeAdded === undefined || store.knownVideos === undefined)
+    if (store.homeAdded === undefined || store.playlistSeedDraw === undefined)
       return [
         {
           read: "coldLaunch",
@@ -43,20 +43,12 @@ export const bench: FastAgainBench = {
     const opening = existsSync(resolve(context.root, modulePath))
       ? await context.loadModule<typeof import("../../../src/home/homeOpening.ts")>(modulePath)
       : null;
-    const readsPath = "apps/mobile/src/home/magicQueueRead.ts";
-    const reads = existsSync(resolve(context.root, readsPath))
-      ? await context.loadModule<typeof import("../../../src/home/magicQueueRead.ts")>(readsPath)
-      : null;
-    const jobPath = "apps/mobile/src/home/magicQueueJob.ts";
-    const job = existsSync(resolve(context.root, jobPath))
-      ? await context.loadModule<typeof import("../../../src/home/magicQueueJob.ts")>(jobPath)
-      : null;
-    const derivation =
-      job === null
-        ? null
-        : await context.loadModule<typeof import("../../../src/playback/tasteDerivation.ts")>(
-            "apps/mobile/src/playback/tasteDerivation.ts",
-          );
+    const { magicQueuePagesRead } = await context.loadModule<
+      typeof import("../../../src/home/magicQueuePagesRead.ts")
+    >("apps/mobile/src/home/magicQueuePagesRead.ts");
+    const { readPlaylistSeedIds } = await context.loadModule<
+      typeof import("../../../src/home/playlistSeedIds.ts")
+    >("apps/mobile/src/home/playlistSeedIds.ts");
     const knownPath = "apps/mobile/src/home/knownVideosRead.ts";
     const knownModule = existsSync(resolve(context.root, knownPath))
       ? await context.loadModule<typeof import("../../../src/home/knownVideosRead.ts")>(knownPath)
@@ -104,20 +96,20 @@ export const bench: FastAgainBench = {
         ? section.mixes.map((mix) => ({ ...mix, caption: core.discoverMixCaption(mix) }))
         : [];
     };
-    // Saved choices are setup, outside measurement. No day's build is due in this case.
-    const toMagic = core.magicLibrarySongs(runTestSync(store.listArtists));
-    const magic = runTestSync(store.listSongs)
-      .filter((song) => song.path !== null)
-      .map(toMagic);
-    const picks = core.magicQueuePicks(null, magic, {
-      now: fixture.now,
-      taste: null,
-      random: () => 0.5,
-    });
-    assert.equal(core.magicQueuePicksDue(picks, magic, fixture.now), false);
+    // The pages Home showed last, as its cold start keeps them: every song is still there.
+    const playable = runTestSync(store.playableSongIds);
+    const shownPages = [0, 9, 18].map((from) => playable.slice(from, from + 9));
+    const magicQueueRow = (plan: Parameters<typeof magicQueuePagesRead>[1], popularity = 3) =>
+      magicQueuePagesRead(core.seededRandom("home-opening"), plan).read(store, {
+        entryVideoIds: readPlaylistSeedIds(store),
+        popularity: Effect.succeed((id) => (Number(id) % 10) / 10),
+        levels: () => ({ level: 3, popularity: popularity as MixSliderStep }),
+        now: () => fixture.now,
+      });
+    const keptRow = magicQueueRow({ kind: "keep", pages: shownPages }).pipe(
+      Effect.map((pages) => pages.map((page) => page.map(core.magicQueueSeedId))),
+    );
 
-    let displayedPicks = picks;
-    let dueLibrary: readonly MagicSong[] = [];
     const steps: readonly [string, () => unknown][] = [
       ["homeAdded", () => runTestSync(store.homeAdded)],
       ["homePlays", () => runTestSync(store.homePlays)],
@@ -133,28 +125,7 @@ export const bench: FastAgainBench = {
       ],
       ["libraryCounts", () => runTestSync(store.countLibrary)],
       ["listeningSums", () => runTestSync(store.listeningSums)],
-      [
-        "magicQueueLibraryAndDueCheck",
-        () => {
-          if (reads !== null) {
-            return runTestSync(reads.magicQueueRead(displayedPicks.trackIds).read(store)).map(
-              (song) => song.id,
-            );
-          }
-          const songs = runTestSync(store.listSongs).filter((song) => song.path !== null);
-          const convert = core.magicLibrarySongs(runTestSync(store.listArtists));
-          const library = {
-            songs: new Map(songs.map((song) => [String(song.id), song])),
-            magic: songs.map(convert),
-          };
-          dueLibrary = library.magic;
-          assert.equal(
-            core.magicQueuePicksDue(displayedPicks, library.magic, fixture.now),
-            displayedPicks !== picks,
-          );
-          return displayedPicks.trackIds.map((id) => library.songs.get(id)?.id);
-        },
-      ],
+      ["magicQueueRow", () => runTestSync(keptRow)],
       [
         "mixFocusKnownVideosAndDueChecks",
         () => {
@@ -269,9 +240,9 @@ export const bench: FastAgainBench = {
         resultKey: expected,
         details: {
           source:
-            "faithful replay of selected-worktree LibraryStore + Stats + Core + targeted pick descriptor when present; saved picks/mixes standing; YT Music enabled, offline radio cache",
+            "faithful replay of selected-worktree LibraryStore + Stats + Core + Magic Queue row's read; shown pages and saved mixes standing; YT Music enabled, offline radio cache",
           semanticEquality:
-            "complete local slice payloads, recap availability, album/artist rankings, overview inputs, nine pick ids, both known-video answers, eight blended mix payloads/captions and startup read/import/pause/duplicate results",
+            "complete local slice payloads, recap availability, album/artist rankings, overview inputs, the three kept pages' ids, both known-video answers, eight blended mix payloads/captions and startup read/import/pause/duplicate results",
           firstFrameWaitsFor: opening === null ? ["homeAdded", "homePlays", "homeFavorites"] : [],
           firstFrameRowsRead:
             opening === null
@@ -370,83 +341,35 @@ export const bench: FastAgainBench = {
             "both mix sections on a warm tab return; mounted local/pick payloads retained; other feature-owned focus readers excluded",
         },
       };
-      displayedPicks = { ...picks, day: "yesterday" };
-      const firstDay = await measureCooperative(
-        fixture.db,
-        "firstHomeOfDay",
-        context.runs,
-        (turn) =>
-          Effect.gen(function* () {
-            const visible: unknown[] = [];
-            for (const [read, run] of steps) {
-              yield* turn;
-              if (read === "mixFocusKnownVideosAndDueChecks") {
-                // The shared reader is already warm. ti's focus callbacks still query twice.
-                visible.push(
-                  knownRead === undefined
-                    ? savedMixes.map((saved) => {
-                        const videos = runTestSync(store.knownVideos);
-                        return { videos, mixes: shownMixes(saved, videos) };
-                      })
-                    : visibleReturn,
-                );
-              } else visible.push(yield* Effect.sync(run));
-            }
-            let profile: TasteProfile | null = null;
-            if (job !== null && derivation !== null && reads !== null) {
-              const picked = yield* job.buildHomeMagicQueue(store, displayedPicks, {
-                now: fixture.now,
-                random: core.seededRandom("home-first-day"),
-                turn,
-                taste: (library) =>
-                  derivation.deriveTaste(store, turn, fixture.now, library).pipe(
-                    Effect.tap((value) =>
-                      Effect.sync(() => {
-                        profile = value;
-                      }),
-                    ),
-                  ),
-              });
-              yield* turn;
-              const updated = yield* reads.magicQueueRead(picked.trackIds).read(store);
-              return {
-                visible,
-                profile: profileKey(profile!),
-                picks: picked,
-                updated: updated.map((song) => song.id),
-              };
-            }
-            // ti's focus update reuses the row's full map, then rereads Library for TasteProfile.live.
-            yield* turn;
-            const history = yield* store.tasteHistory;
-            const songs = yield* store.listSongs;
-            const convert = core.magicLibrarySongs(yield* store.listArtists);
-            const byId = new Map(songs.map((song) => [String(song.id), convert(song)]));
-            profile = core.tasteProfile(history, (id) => byId.get(id), fixture.now);
-            const picked = core.magicQueuePicks(displayedPicks, dueLibrary, {
-              now: fixture.now,
-              taste: profile,
-              random: core.seededRandom("home-first-day"),
-            });
-            return {
-              visible,
-              profile: profileKey(profile),
-              picks: picked,
-              updated: picked.trackIds.map(Number),
-            };
-          }),
-        hash,
+      const row = (
+        read: string,
+        plan: Parameters<typeof magicQueuePagesRead>[1],
+        popularity?: number,
+      ) =>
+        measureCooperative(
+          fixture.db,
+          read,
+          context.runs,
+          (turn) => Effect.andThen(turn, magicQueueRow(plan, popularity)),
+          // SQLite's own draw differs on every run: only the pages' sizes can be compared.
+          (pages) => JSON.stringify(pages.map((page) => page.length)),
+        );
+      const fresh = { kind: "fresh" } as const;
+      const rows = [await row("magicQueueRow/fresh", fresh)];
+      fixture.db.run(sql`WITH RECURSIVE n(x) AS (VALUES(0) UNION ALL
+        SELECT x + 1 FROM n WHERE x < 39999)
+        INSERT INTO playlist_items
+          (playlist_id, yt_song, order_key, added_at, changed_at, sync_id, phone_id)
+        SELECT ${fixture.playlistId}, json_object('videoId', printf('e%010d', x),
+          'title', 'Entry ' || x, 'artists', json_array('Online artist ' || (x / 7)), 'album', NULL,
+          'albumId', NULL, 'artworkUrl', NULL, 'durationMs', 180000, 'explicit', json('false')),
+          printf('z%06d', x), 0, 0, 'entry-' || x, 'phone' FROM n`);
+      rows.push(
+        await row("magicQueueRow/kept, 40,000 entries", { kind: "keep", pages: shownPages }),
+        await row("magicQueueRow/fresh, 40,000 entries", fresh),
+        await row("magicQueueRow/fresh, 40,000 entries, hits", fresh, 1),
       );
-      const firstDayDetails = {
-        ...firstDay.details,
-        scenario:
-          "first Home of day, yesterday's nine picks remain through all opening reads and due work; first live profile request; saved mixes still standing (mix build is #594)",
-        settlement:
-          "all opening reads finish before due work starts; conservative desktop replay, not native WaveTiming/frame measurement",
-        semanticEquality:
-          "all cold-Home payloads plus exact complete taste scores, all pick metadata and ordered replacement rows",
-      };
-      return [coldLaunch, { ...firstDay, details: firstDayDetails }, returnHome];
+      return [coldLaunch, returnHome, ...rows];
     } finally {
       knownRead?.dispose();
       Date.now = oldNow;
