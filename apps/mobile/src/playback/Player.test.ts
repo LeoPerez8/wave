@@ -11,7 +11,7 @@ const loadPlayer = async (version = 33, os = "android") => {
   const id = ++fixtureId;
   const boundary = `data:text/javascript,${encodeURIComponent(`
     export const fixture = ${id};
-    export const phone = { requests: [], playing: false, muted: false, answer: null, appState: "active", timerAnswer: null };
+    export const phone = { requests: [], playing: false, muted: false, answer: null, appState: "active" };
     export const AppState = { get currentState() { return phone.appState; } };
     export const Platform = { OS: ${JSON.stringify(os)}, Version: ${version} };
     export const PermissionsAndroid = {
