@@ -1,7 +1,7 @@
 /**
  * What a playlist's long-press menu reads (#1644). It opens from a few facts read at once
- * (whether its Graveyard shows anything and whether it holds anything to download, an indexed
- * row each), never from its entries. After its first frame it opens the playlist once, for the
+ * (whether its Graveyard shows anything and whether it holds anything to download, or is all
+ * downloaded, an indexed read each), never from its entries. After its first frame it opens the playlist once, for the
  * entries its reserved slots settle to: its download entries, and its Library songs for Fix
  * Songs while online lookups are on.
  */
@@ -11,6 +11,8 @@ export interface PlaylistMenuFacts {
   readonly graveyard: boolean;
   /** It holds YT Music or unsearched entries: its download entries have a reserved row. */
   readonly downloadable: boolean;
+  /** All of it is downloaded: its Remove Downloads has a reserved row. */
+  readonly removable: boolean;
 }
 
 export interface PlaylistMenuSlots {
@@ -21,7 +23,7 @@ export interface PlaylistMenuSlots {
 
 const NO_ENTRIES: readonly PlaylistEntryRow[] = [];
 const NO_SONGS: readonly SongRow[] = [];
-const NO_FACTS: PlaylistMenuFacts = { graveyard: false, downloadable: false };
+const NO_FACTS: PlaylistMenuFacts = { graveyard: false, downloadable: false, removable: false };
 
 /** A playlist's Library songs, in its order: a YT Music or unsearched entry has no file. */
 export const librarySongsOf = (entries: readonly PlaylistEntryRow[]): readonly SongRow[] =>

@@ -36,6 +36,7 @@ import { followArtistLink, followStreamedArtistLink } from "@/library/ArtistChoi
 import { followMenuPress } from "@/library/FollowButton";
 import { useFollow } from "@/library/follows";
 import { confirmDeleteSongs, confirmRemoveSongs } from "@/library/deleteSongs";
+import { removeListDownloads } from "@/library/removeListDownloads";
 import type { LinkRows } from "@wave/client/db/links";
 import { songHasFile, type ArtistRow, type SongRow } from "@wave/client";
 import {
@@ -171,6 +172,8 @@ export interface ActionOptions {
   readonly songsInSlot?: boolean | undefined;
   /** An album menu's missing songs, read as it opened: nothing here reads them again. */
   readonly albumMissingSongs?: readonly (readonly number[])[] | undefined;
+  /** An album menu's album is all downloaded, read as it opened: it offers Remove Downloads. */
+  readonly albumDownloaded?: boolean | undefined;
   /** The song is the one playing: Core's `itemActions` offers Party Requests instead of Play Next and Add to Queue. */
   readonly playing?: boolean | undefined;
   /** The menu's Magic Queue runs this instead (an Other orbits song's, the orbit's queue). */
@@ -257,6 +260,7 @@ interface PlanOptions {
   readonly songsInSlot?: boolean | undefined;
   /** An album menu's missing songs, read as it opened. */
   readonly albumMissingSongs?: readonly (readonly number[])[] | undefined;
+  readonly albumDownloaded?: boolean | undefined;
   readonly playing?: boolean | undefined;
 }
 
@@ -274,6 +278,7 @@ function usePlan(
     collectionSongs: readFirst,
     songsInSlot = false,
     albumMissingSongs,
+    albumDownloaded,
     playing,
   }: PlanOptions,
 ): {
@@ -373,6 +378,7 @@ function usePlan(
               ...item,
               missingSongs: albumStatuses(index),
               downloads: albumDownloads ?? undefined,
+              allDownloaded: albumDownloaded,
               songs: songFacts,
               songsUnread: songsInSlot,
             }
@@ -496,6 +502,7 @@ export function useItemActions(
     collectionSongs: readFirst,
     songsInSlot,
     albumMissingSongs,
+    albumDownloaded,
     playing,
   }: ActionOptions,
 ): readonly ActionEntry[] {
@@ -514,6 +521,7 @@ export function useItemActions(
       collectionSongs: readFirst,
       songsInSlot,
       albumMissingSongs,
+      albumDownloaded,
       playing,
     },
   );
@@ -1134,6 +1142,12 @@ export const itemActionPress = ({
             toggleDownloadGroup(downloadGroupKey(albumDownloadOrigin(album)), resume);
         });
       }
+      case "removeDownloads":
+        return run(() => {
+          const [album] = target.kind === "album" ? target.items : [];
+          if (album !== undefined)
+            void removeListDownloads({ kind: "album", id: album.id }, "album");
+        });
       // An album's missing songs, as Settings' Download All does them; each album's remember it.
       case "downloadMissingSongs":
       case "retryFailed":

@@ -1,6 +1,9 @@
 import type { MixedSong } from "@wave/core";
-import type { SongRow } from "@wave/client";
+import { songHasFile, type SongRow } from "@wave/client";
+import type { DownloadsOf } from "@wave/client/db/removeDownloads";
+import { useMemo } from "react";
 
+import { removeListDownloads, useRemoveDownloadsLine } from "@/library/removeListDownloads";
 import { useLocalisation } from "@/localisation/localisation";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 import type { MenuChoice } from "@/overlay/MenuChoices";
@@ -11,6 +14,40 @@ import {
 } from "@/playback/mixedSongsActions";
 
 import { toggleDownloadGroup } from "./DownloadGroupControls";
+
+/** The Library songs [songs] all are, as files here; null when one isn't. */
+const filesOf = (
+  songs: readonly MixedSong<NativeYtSong, SongRow>[],
+): Extract<DownloadsOf, { kind: "tracks" }> | null => {
+  const trackIds = songs.flatMap((song) =>
+    song.source === "library" && songHasFile(song.track) ? [song.track.id] : [],
+  );
+  return songs.length > 0 && trackIds.length === songs.length ? { kind: "tracks", trackIds } : null;
+};
+
+/**
+ * Remove Downloads in a streamed [kind]'s menu, once all of [songs] are files here; null until
+ * then. What it frees shows under it once read.
+ */
+export const useStreamedRemoval = (
+  kind: "ytPlaylist" | "album",
+  songs: readonly MixedSong<NativeYtSong, SongRow>[],
+  label: string,
+  close: () => void,
+): MenuChoice | null => {
+  const list = useMemo(() => filesOf(songs), [songs]);
+  const line = useRemoveDownloadsLine(list);
+  if (list === null) return null;
+  return {
+    action: "removeDownloads",
+    label,
+    line,
+    onPress: () => {
+      close();
+      void removeListDownloads(list, kind);
+    },
+  };
+};
 
 /**
  * What a YouTube Music album's, artist's and playlist's menus share: entries that close the

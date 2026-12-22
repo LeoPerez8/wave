@@ -20,14 +20,13 @@ import { CardHeading, CardHeadingLines } from "@/overlay/CardHeading";
 import { MenuChoices, type MenuChoice } from "@/overlay/MenuChoices";
 import { menuSheet } from "@/overlay/menuSheet";
 import { openOverlay } from "@/overlay/overlay";
-import { showToast } from "@/overlay/toast";
 import { playDiscoverSongs } from "@/playback/actions";
 import { ytMusicEnabled } from "@/settings/ytMusic";
 
 import { DownloadProgressLine, useDownloadGroupState } from "./DownloadGroupControls";
 import { useInLibraryBetweenFrames } from "./libraryFinder";
 import type { YtListHead } from "./routes";
-import { useStreamedMenu } from "./useStreamedMenu";
+import { useStreamedMenu, useStreamedRemoval } from "./useStreamedMenu";
 import { runYtPlaylistDownloadAction, useYtPlaylistDownload } from "./YtDownloads";
 import { totalMinutes, useYtPlaylistDownloadButton } from "./YtSongList";
 
@@ -133,8 +132,17 @@ function YtPlaylistActionsMenu({
   const seed = { kind: "list", id, title: head.title } as const;
   const menu = useStreamedMenu(seed, songs, close);
   const { strings, closing } = menu;
+  const removal = useStreamedRemoval(
+    "ytPlaylist",
+    songs,
+    strings.itemActions.labels.removeDownloads,
+    close,
+  );
   const planned = playlistMenu({
-    source: { kind: "stream", download: ytPlaylistMenuDownloads(download, loaded) },
+    source: {
+      kind: "stream",
+      download: ytPlaylistMenuDownloads(download, loaded, removal !== null),
+    },
     downloads,
     ytMusic: ytMusicEnabled(),
   });
@@ -157,14 +165,8 @@ function YtPlaylistActionsMenu({
           },
         ];
       }
-      case "downloaded":
-        return [
-          {
-            action: entry.action,
-            label: strings.downloads.downloaded,
-            onPress: closing(() => void showToast(strings.downloads.downloaded)),
-          },
-        ];
+      case "removeDownloads":
+        return removal === null ? [] : [removal];
       case "pauseDownloads":
       case "resumeDownloads":
         return [menu.downloadsChoice(entry.action, group)];

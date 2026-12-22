@@ -445,6 +445,7 @@ import {
   selectPlaylistEntries,
   selectPlaylistGraveyard,
   selectPlaylistMenuFacts,
+  type PlaylistMenuFactsRow,
   selectPlaylistsMenuFacts,
   type OpenedPlaylist,
   markPlaylistsLinked,
@@ -540,6 +541,12 @@ import {
   pendingFileDeletions,
   recordFileDeletions,
 } from "@wave/client/db/fileDeletions";
+import {
+  albumDownloaded,
+  selectListDownloads,
+  type DownloadsOf,
+  type ListDownloads,
+} from "@wave/client/db/removeDownloads";
 import {
   fixReplacementDuplicate,
   mergeDuplicateGroups,
@@ -1335,13 +1342,14 @@ export class LibraryStore extends Context.Service<
     /** What a playlist's menu opens from (#1644): its Graveyard, and whether it has anything to download. */
     readonly playlistMenuFacts: (
       id: number,
-    ) => Effect.Effect<
-      { readonly graveyard: boolean; readonly downloadable: boolean },
-      LibraryStoreError
-    >;
-    /** Every playlist's menu facts (#2252): only playlists with a Graveyard or a download. */
+    ) => Effect.Effect<PlaylistMenuFactsRow, LibraryStoreError>;
+    /** Whether every song of an album is a file here and one was downloaded: its menu's Remove Downloads. */
+    readonly albumDownloaded: (id: number) => Effect.Effect<boolean, LibraryStoreError>;
+    /** A list's files, each with the reasons it could have to stay (Core's `downloadsRemoval`). */
+    readonly listDownloads: (list: DownloadsOf) => Effect.Effect<ListDownloads, LibraryStoreError>;
+    /** Every playlist's menu facts (#2252): only playlists with a Graveyard or downloads. */
     readonly playlistsMenuFacts: Effect.Effect<
-      ReadonlyMap<number, { readonly graveyard: boolean; readonly downloadable: boolean }>,
+      ReadonlyMap<number, PlaylistMenuFactsRow>,
       LibraryStoreError
     >;
     readonly getPlaylist: (
@@ -3096,6 +3104,11 @@ const make = Effect.gen(function* () {
 
     playlistMenuFacts: (id) =>
       attempt("read the playlist menu's facts", (db) => selectPlaylistMenuFacts(db, id)),
+
+    albumDownloaded: (id) =>
+      attempt("read whether an album is downloaded", (db) => albumDownloaded(db, id)),
+    listDownloads: (list) =>
+      attempt("read a list's downloads", (db) => selectListDownloads(db, list)),
 
     playlistsMenuFacts: attempt("read the playlists' menu facts", (db) =>
       selectPlaylistsMenuFacts(db),
