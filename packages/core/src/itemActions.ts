@@ -738,8 +738,8 @@ export interface YtSongActionOptions {
  * album); and, given where its [artists] link leads (Core's
  * `streamedArtistLink`), Go to Artist opens them integrated (none when its
  * only artist is the page you're on); Edit Song, with Release Date, where the
- * owner types when it first came out, and Fix Song; Share; last, Select, opened from a list that
- * can select ([selectable]). Playing ([playing]), it's the song already on,
+ * owner types when it first came out, and Fix Song; Share; last, Select,
+ * opened from a list that can select ([selectable]). Playing ([playing]), it's the song already on,
  * so it has no Play Next or Add to Queue, and Party Requests leads instead, then, with
  * YT Music on, Related, which opens Now Playing's Related view. With YT Music on, it starts a
  * Magic Queue from its radio, as a Library song's menu does. The Library's
