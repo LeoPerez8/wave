@@ -822,14 +822,14 @@ const lane = (open: () => Promise<AsyncSqlite>, onPark: () => void) => {
   };
 };
 
-/** Read connections opened past [size] when every one is parked (#1652), at most. */
+/** Read connections opened past [size] when all of those are parked (#1652), at most. */
 const SPARE_CONNECTIONS = 2;
 
 /**
  * [size] read connections, each opened by [open] on first use. Reads wait in one line, in the
  * order they asked, and each takes the first connection free for it, so a long read doesn't hold
- * up the rest. When every connection is parked (`ReadPark`), a spare opens, up to
- * `SPARE_CONNECTIONS` of them, and stays. Only reads that never park take a spare: whatever the
+ * up the rest. When all [size] are parked (`ReadPark`) and the spares busy, another spare opens,
+ * up to `SPARE_CONNECTIONS` of them, and stays. Only reads that never park take a spare: whatever the
  * jobs do, a read that doesn't wait has a connection to run on or to wait a turn for (#2612).
  */
 export const readConnections = (open: () => Promise<AsyncSqlite>, size = 2): ReadConnection => {
@@ -838,7 +838,8 @@ export const readConnections = (open: () => Promise<AsyncSqlite>, size = 2): Rea
   const freeFor = (waits: boolean): Lane | undefined => {
     const free = lanes.find((candidate, at) => !candidate.busy && (at < size || !waits));
     if (free !== undefined || waits || lanes.length >= size + SPARE_CONNECTIONS) return free;
-    if (!lanes.every((candidate) => candidate.parked)) return undefined;
+    // A spare on a long read isn't parked: it doesn't stand for the ones the jobs hold.
+    if (!lanes.slice(0, size).every((candidate) => candidate.parked)) return undefined;
     const spare = lane(open, next);
     lanes.push(spare);
     return spare;

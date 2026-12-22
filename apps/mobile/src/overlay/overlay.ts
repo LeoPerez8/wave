@@ -219,10 +219,12 @@ export const followUp = <T>(work: () => Promise<T>): Promise<T> => {
   held = [...held, hold];
   const release = (): void => {
     held = held.filter((other) => other !== hold);
-    const { origin } = hold;
-    if (origin === undefined) return;
+    // Each press has its own, handed on with it: [origin.key] only names the row, which an older
+    // press's read or fading card shares.
+    const nothingOpened = hold.origin?.nothingOpened;
+    if (nothingOpened === undefined) return;
     const cards = [prepared.get(), ...entries.get(), ...held];
-    if (!cards.some((card) => card?.origin?.key === origin.key)) origin.nothingOpened?.();
+    if (!cards.some((card) => card?.origin?.nothingOpened === nothingOpened)) nothingOpened();
   };
   return work().finally(release);
 };

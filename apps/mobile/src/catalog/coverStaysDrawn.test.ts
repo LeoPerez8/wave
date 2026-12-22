@@ -14,6 +14,7 @@ interface NativeImage {
   key: string;
   drawn: string | undefined;
   onError: (() => void) | undefined;
+  onLoad: (() => void) | undefined;
 }
 const phone = {
   images: new Set<NativeImage>(),
@@ -22,6 +23,8 @@ const phone = {
   /** The covers kept on the device: the uri of each, by the stored address. */
   kept: new Map<string, string>(),
   ytMusic: true,
+  /** The album cover known for a video thumbnail, by its address. */
+  albumCovers: new Map<string, string>(),
   /** The settled turn cover recovery waits for. */
   turn: Promise.withResolvers<void>(),
 };
@@ -37,7 +40,7 @@ const [{ Mosaic }, { Artwork }] = await loadWithStubs<
   "expo-image": stubModule(`
     import { useLayoutEffect, useRef } from ${react};
     const phone = globalThis.__phone;
-    export const Image = ({ source: { uri }, recyclingKey: key, onError }) => {
+    export const Image = ({ source: { uri }, recyclingKey: key, onError, onLoad }) => {
       const view = useRef(null);
       useLayoutEffect(() => {
         const image = (view.current ??= {});
@@ -50,7 +53,7 @@ const [{ Mosaic }, { Artwork }] = await loadWithStubs<
           if (image.key !== key) image.drawn = undefined;
           phone.loads.push(uri);
         }
-        Object.assign(image, { uri, key, onError });
+        Object.assign(image, { uri, key, onError, onLoad });
       });
       return null;
     };
@@ -83,7 +86,9 @@ const [{ Mosaic }, { Artwork }] = await loadWithStubs<
     `export const ytMusicEnabled = () => globalThis.__phone.ytMusic, useYtMusicEnabled = ytMusicEnabled;`,
   ),
   "@/ytmusic/askYtMusic": stubModule(`export const searchRecordingInTurn = async () => null;`),
-  "./videoAlbumCovers": stubModule(`export const useVideoAlbumCover = () => undefined;`),
+  "./videoAlbumCovers": stubModule(
+    `export const useVideoAlbumCover = url => globalThis.__phone.albumCovers.get(url);`,
+  ),
   "@/share/imageCapture": stubModule(
     `export const useInCapture = () => false, useCapturedImage = () => undefined;`,
   ),
@@ -100,7 +105,11 @@ const file = (name: string) => `file:///data/covers/${name}.jpg`;
 const drawn = () => Array.from(phone.images, (image) => image.drawn);
 /** The images asked for so far arrive. */
 const arrive = () => {
-  for (const image of phone.images) image.drawn = image.uri;
+  for (const image of phone.images) {
+    if (image.drawn === image.uri) continue;
+    image.drawn = image.uri;
+    image.onLoad?.();
+  }
 };
 const fail = (uri: string) =>
   act(() => {
@@ -124,6 +133,7 @@ beforeEach(() => {
   phone.images.clear();
   phone.loads.length = 0;
   phone.kept.clear();
+  phone.albumCovers.clear();
   phone.ytMusic = true;
 });
 afterEach(async () => {
@@ -160,8 +170,59 @@ test("a sharpened cover stays sharp while it moves to the file kept on the devic
   arrive();
   assert.equal(drawn().at(-1), file("a"));
   assert.deepEqual(phone.loads, [url("a"), url("a", 600), file("a")]);
+});
+
+test("a kept file that can't load gives way to the sharper address, then the stored cover", async () => {
+  phone.kept.set(url("a"), file("a"));
+  await show(createElement(Mosaic, { paths: [url("a")], size: 200 }));
+  arrive();
+  await settle();
   await fail(file("a"));
-  assert.deepEqual(drawn(), [url("a")], "a file that can't load uncovers the stored cover");
+  arrive();
+  assert.deepEqual(drawn(), [url("a"), url("a", 600)]);
+  await fail(url("a", 600));
+  assert.deepEqual(drawn(), [url("a")]);
+});
+
+test("a video's cover stays drawn while its album's replaces it", async () => {
+  const thumbnail = "https://i.ytimg.com/vi/abcdefghijk/mqdefault.jpg";
+  const mosaic = () => createElement(Mosaic, { paths: [thumbnail], size: 200 });
+  await show(mosaic());
+  arrive();
+  assert.equal(phone.images.size, 2, "sharpened");
+  phone.albumCovers.set(thumbnail, url("album", 1200));
+  await show(mosaic());
+  assert.ok(phone.loads.includes(url("album", 1200)));
+  assert.equal(drawn()[0], thumbnail, "drawn until the album cover arrives");
+  arrive();
+  assert.deepEqual(drawn(), [url("album", 1200)]);
+  // And back, where the sharper addresses appear.
+  phone.albumCovers.clear();
+  await show(mosaic());
+  assert.equal(drawn()[0], url("album", 1200));
+});
+
+test("a sharpened cover is ready when the address it shows has loaded, whichever image loads it", async () => {
+  phone.kept.set(url("a"), file("a"));
+  const ready: (string | undefined)[] = [];
+  const onReady = (uri: string | undefined) => ready.push(uri);
+  await show(
+    createElement(Artwork, {
+      uri: url("a"),
+      identity: { title: "One", artist: "x" },
+      size: 200,
+      sharp: true,
+      onReady,
+    }),
+  );
+  // The device's file is found before the stored cover has arrived.
+  await settle();
+  const [stored, kept] = Array.from(phone.images);
+  assert.deepEqual([stored?.uri, kept?.uri], [url("a"), file("a")]);
+  stored?.onLoad?.();
+  assert.equal(ready.at(-1), undefined, "the stored cover isn't the one it shows");
+  kept?.onLoad?.();
+  assert.equal(ready.at(-1), file("a"));
 });
 
 test("a sharper cover that fails leaves the stored one, and its file still replaces it", async () => {
@@ -217,4 +278,6 @@ test("with YT Music off a kept file shows and its online address is never asked 
   await show(createElement(Mosaic, { paths: [url("a")], size: 200 }));
   await settle();
   assert.deepEqual(phone.loads, [file("a")]);
+  await fail(file("a"));
+  assert.deepEqual(phone.loads, [file("a")], "not even once the file can't load");
 });

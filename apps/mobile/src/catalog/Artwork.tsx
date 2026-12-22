@@ -31,7 +31,15 @@ const PLACEHOLDER_STROKE = 1.25;
  * turn until one loads, so a missing one uncovers nothing but the stored cover.
  * What it drew stays while [addresses] change; another cover needs another `key`.
  */
-function SharpCover({ addresses, radius }: { addresses: readonly string[]; radius: number }) {
+function SharpCover({
+  addresses,
+  radius,
+  onLoad,
+}: {
+  addresses: readonly string[];
+  radius: number;
+  onLoad: (address: string) => void;
+}) {
   const [failed, setFailed] = useState<readonly string[]>([]);
   const uri = addresses.find((address) => !failed.includes(address));
   if (uri === undefined) return null;
@@ -40,6 +48,7 @@ function SharpCover({ addresses, radius }: { addresses: readonly string[]; radiu
       source={{ uri }}
       // As the stored cover's below: a medium URI's fallback never stays on disk.
       cachePolicy={uri.startsWith("content://") ? "memory" : "memory-disk"}
+      onLoad={() => onLoad(uri)}
       onError={() => setFailed((before) => [...before, uri])}
       style={[StyleSheet.absoluteFill, { borderRadius: radius }]}
       contentFit="cover"
@@ -96,10 +105,13 @@ export function Artwork({
         : [];
     // Under a sharper cover the stored one stays put, and the kept file loads over both.
     const under = sharper.length > 0 && stored !== undefined ? stored : uri;
+    const loaded = (address: string) => {
+      if (address === uri) onReady?.(uri);
+    };
     const cover = (
       <Image
         source={{ uri: under }}
-        onLoad={() => onReady?.(uri)}
+        onLoad={() => loaded(under)}
         // A medium URI may serve its original before migration. Never keep that fallback on disk.
         // Kept decoded in memory too: a recycled cell or a tab shown again draws it without
         // decoding it again (#1556). expo-image's default skips Glide's memory cache.
@@ -111,12 +123,20 @@ export function Artwork({
         accessibilityIgnoresInvertColors
       />
     );
-    if (sharper.length === 0) return cover;
+    // A sharp cover keeps this structure with nothing over it too: its album's cover may replace a
+    // video's, and a new parent would remount what is drawn. The parent only lays out, so Android
+    // makes no view for it.
+    if (!sharp) return cover;
     return (
       <View style={{ width: size, height: size }}>
         {cover}
         {/* Mounted anew per cover: recycled rows don't inherit another's picture or failures. */}
-        <SharpCover key={coverKey} addresses={under === uri ? sharper : [uri]} radius={radius} />
+        <SharpCover
+          key={coverKey}
+          addresses={under === uri ? sharper : [uri, ...sharper]}
+          radius={radius}
+          onLoad={loaded}
+        />
       </View>
     );
   }

@@ -17,7 +17,10 @@ export interface PressedElement {
   readonly menuAllowed?: (() => boolean) | undefined;
   /** Its long press is running its handler during the hold: a card it opens is prepared (#1611). */
   readonly hold?: PreparedHold | undefined;
-  /** Its handler's async work (`followUp`) is over, failed or not, and no card came of it (#2612). */
+  /**
+   * Its handler's async work (`followUp`) is over, failed or not, and no card came of it (#2612).
+   * A function of this one press, which tells it from another press of the same `Press`.
+   */
   readonly nothingOpened?: (() => void) | undefined;
 }
 

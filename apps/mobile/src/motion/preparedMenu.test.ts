@@ -5,12 +5,13 @@ import { createElement } from "react";
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from "react-test-renderer";
 
 import { loadWithStubs, nativeStubs } from "../perf/renderHarness.ts";
+import type { PressedElement } from "./pressedRect.ts";
 
 // A row whose long press only opens a menu prepares it during the hold (#1611).
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
-const [{ Press }, overlay, { pressedRect }] = await loadWithStubs<
+const [{ Press }, overlay, { pressedElement, pressedRect, runPressedAt }] = await loadWithStubs<
   [
     typeof import("./Press.tsx"),
     typeof import("../overlay/overlay.ts"),
@@ -219,14 +220,17 @@ const heldOverRead = async () => {
   });
   let answer!: (menu: (() => void) | null) => void;
   let fail!: (error: Error) => void;
+  const answers: (typeof answer)[] = [];
+  let pressed: PressedElement | undefined;
   await act(() =>
     renderer!.update(
       createElement(Press, {
         ...row(() => {}).props,
         onLongPress: () => {
-          pressedRect();
+          pressed = pressedElement();
           const read = new Promise<(() => void) | null>((resolve, reject) => {
             answer = resolve;
+            answers.push(resolve);
             fail = reject;
           });
           void overlay.followUp(async () => (await read)?.()).catch(() => {});
@@ -239,7 +243,10 @@ const heldOverRead = async () => {
   return {
     shell,
     uninstall,
-    answer: (menu: typeof openMenu | null) => answer(menu),
+    /** Answers the newest press's read. */
+    answer: (menu: (() => void) | null) => answer(menu),
+    firstAnswer: () => answers[0]!,
+    pressed: () => pressed,
     fail: () => fail(new Error("read failed")),
   };
 };
@@ -314,5 +321,77 @@ test("a menu handler that throws takes the shell away (#2612)", async () => {
     assert.equal(up, false);
   } finally {
     uninstall();
+  }
+});
+
+test("a press that opens nothing takes its shell away while an older press of the row still reads (#2612)", async () => {
+  const older = await heldOverRead();
+  try {
+    await act(() => older.shell.atDelay());
+    await act(() => press().props.onPressOut(touch(100, 220)));
+    // The row is held again: this press has its own read and its own shell.
+    press().props.onTouchStart(touch(100, 220));
+    await wait(45);
+    await act(() => older.shell.atDelay());
+    assert.equal(older.shell.up, true);
+    const answerOlder = older.firstAnswer();
+    older.answer(null);
+    await wait(0);
+    assert.equal(older.shell.up, false);
+    answerOlder(null);
+    await wait(0);
+    assert.equal(overlay.isOverlayOpen(), false);
+  } finally {
+    older.uninstall();
+  }
+});
+
+test("a press that opens nothing takes its shell away while the row's older card fades out (#2612)", async () => {
+  const held = await heldOverRead();
+  try {
+    await act(() => held.shell.atDelay());
+    held.answer(openMenu);
+    await wait(0);
+    await act(() => press().props.onPressOut(touch(100, 220)));
+    await act(() => overlay.dismissAllOverlays());
+    assert.equal(overlay.hostCards().entries.length > 0, true, "the card is fading out");
+    press().props.onTouchStart(touch(100, 220));
+    await wait(45);
+    await act(() => held.shell.atDelay());
+    held.answer(null);
+    await wait(0);
+    assert.equal(held.shell.up, false);
+  } finally {
+    held.uninstall();
+  }
+});
+
+test("a menu opened by a read inside the press's read keeps the shell (#2612)", async () => {
+  const held = await heldOverRead();
+  try {
+    await act(() => held.shell.atDelay());
+    let answerInner!: () => void;
+    // As `openPressedMenu` does: the press's handler runs again, as a new origin of that press.
+    held.answer(() =>
+      runPressedAt(
+        undefined,
+        () => {
+          pressedRect();
+          void overlay.followUp(async () => {
+            await new Promise<void>((resolve) => (answerInner = resolve));
+            openMenu();
+          });
+        },
+        { key: held.pressed()!.key, nothingOpened: held.pressed()!.nothingOpened },
+      ),
+    );
+    await wait(0);
+    assert.equal(held.shell.up, true, "a read of this press is still coming");
+    answerInner();
+    await wait(0);
+    assert.equal(overlay.isOverlayOpen(), true);
+    assert.equal(held.shell.up, true);
+  } finally {
+    held.uninstall();
   }
 });
