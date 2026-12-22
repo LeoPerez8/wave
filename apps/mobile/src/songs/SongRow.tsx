@@ -106,9 +106,6 @@ const TRAILING = {
   count: { minWidth: CELL * 5, textAlign: "right" },
   wide: { minWidth: CELL * 9, textAlign: "right" },
 } as const;
-/** A row's cover: 40dp, a compact row's 44dp. */
-const COVER = CELL * 5;
-const COMPACT_COVER = CELL * 5.5;
 /** Search's lead song's cover (#2372): 72dp. */
 const LEAD_COVER = CELL * 9;
 
@@ -182,10 +179,10 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
         className="flex-row items-center"
         style={{ height: props.songHeight ?? grid.row }}
       >
-        <Artwork uri={undefined} size={COVER} radius={RADIUS.row} />
+        <Artwork uri={undefined} size={grid.rowCover} radius={RADIUS.row} />
       </View>
     );
-  const cover = props.compact ? COMPACT_COVER : COVER;
+  const cover = props.compact ? grid.compactCover : grid.rowCover;
   const rowHeight = props.songHeight ?? songRowHeight(props.oneLine, fontScale);
   const fileIcon = (
     <IconFileOff size={FILE_MARK} color={tertiary} strokeWidth={ICON.button.stroke} />

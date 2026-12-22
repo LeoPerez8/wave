@@ -31,7 +31,7 @@ export function SkeletonGroup({ label, children }: { label: string; children: Re
 }
 
 /** As `SongRow`'s thumbnail. */
-const THUMB = CELL * 5;
+const THUMB = grid.rowCover;
 
 /** As `SongRow`'s gap between its cells. */
 const ROW_GAP = CELL * 1.5;
@@ -164,7 +164,7 @@ export function ControlledTrackRowSkeleton({ controls }: { controls: number }) {
 export function CompactTrackSkeletons({ count }: { count: number }) {
   const { strings } = useLocalisation();
   const { fontScale } = useWindowDimensions();
-  const cover = CELL * 5.5;
+  const cover = grid.compactCover;
   return (
     <SkeletonGroup label={strings.library.loadingSongs}>
       {Array.from({ length: count }, (_, index) => (

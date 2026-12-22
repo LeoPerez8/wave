@@ -42,7 +42,11 @@ function LoadingList({ list, shape }: { list: ReadList; shape: Shape }) {
             {shape === "artists" && (
               <View
                 className="bg-fill"
-                style={{ width: CELL * 5, height: CELL * 5, borderRadius: CELL * 2.5 }}
+                style={{
+                  width: grid.rowCover,
+                  height: grid.rowCover,
+                  borderRadius: grid.rowCover / 2,
+                }}
               />
             )}
             <View className="flex-1">

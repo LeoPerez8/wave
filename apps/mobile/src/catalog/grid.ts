@@ -21,6 +21,10 @@ export const grid = {
   gutter: CELL * 2,
   /** Height of a track or entry row. */
   row: CELL * 7,
+  /** Side of a row's cover, artist circle or mosaic in a list of songs, albums, artists or playlists (#2674). */
+  rowCover: CELL * 6,
+  /** Side of a compact row's cover (Now Playing's Related, #2682). */
+  compactCover: CELL * 5.5,
   /** Height of one of the Library tab's entry rows (Playlists … Followed artists), denser (#2367). */
   libraryEntry: CELL * 6,
   /** Height of a one-line track row: an album's track credited as the album (Core's `oneLine`). */

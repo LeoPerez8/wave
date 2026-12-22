@@ -106,7 +106,7 @@ export const songRowPresentation = (
         ? `${view.accessibilityLabel}, ${view.trailingText}`
         : view.accessibilityLabel,
     /**
-     * Related's row: no star or length cell, smaller type and a larger cover, so names get the
+     * Related's row: no star or length cell, smaller type and a smaller cover, so names get the
      * room. A favorite's star sits beside its credit.
      */
     ...(compact ? { compact: true } : {}),
