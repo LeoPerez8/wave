@@ -3343,7 +3343,8 @@ export {
   magicQueuePages,
   magicQueueSampleAsks,
   magicQueuePopularitySteps,
-  redrawMagicQueuePage,
+  magicQueuePagesStand,
+  magicQueueShortlist,
 } from "./magicQueuePages.ts";
 export {
   MAGIC_QUEUE_MOODS_SETTING,
@@ -3353,7 +3354,9 @@ export {
 } from "./magicQueueMood.ts";
 export type {
   MagicQueuePagesDraw,
+  MagicQueuePagesPlan,
   MagicQueuePagesPool,
+  MagicQueueShortlist,
   MagicQueueVideoSample,
 } from "./magicQueuePages.ts";
 export {

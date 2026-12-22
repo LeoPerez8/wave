@@ -1,7 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import type { MagicQueueSeed, PlayEvent, PlaylistSong, YtSong } from "@wave/core";
+import {
+  MAGIC_QUEUE_SAMPLE,
+  magicArtistKey,
+  seededRandom,
+  type MagicQueueSeed,
+  type PlayEvent,
+  type PlaylistSong,
+  type TasteProfile,
+  type YtSong,
+} from "@wave/core";
 import { sql } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 
@@ -33,7 +42,7 @@ const seedIds = (pages: readonly (readonly MagicQueueSeed<PlayableSongRow>[])[])
 const ytSong = (videoId: string): YtSong => ({
   videoId,
   title: `Streamed ${videoId}`,
-  artists: ["Someone"],
+  artists: [`Artist of ${videoId}`],
   album: null,
   durationMs: 200_000,
   artworkUrl: `https://example.com/${videoId}.jpg`,
@@ -288,6 +297,66 @@ test("a disliked song, a file or a playlist's entry, is never drawn", async () =
   }
 });
 
+test("a page takes one song per artist, a file's credits and an entry's artists told apart by name", async () => {
+  const db = await openTestDatabase();
+  try {
+    for (let i = 0; i < 60; i++) addTrack(db, { title: `Song ${i}`, artist: `Artist ${i % 15}` });
+    const store = await loadLibraryStore(root, db);
+    const entries = Array.from({ length: 60 }, (_, i): PlaylistSong => {
+      const song = ytSong(`v${i}`);
+      return { source: "stream", song: { ...song, artists: [`artist ${i % 15}`] } };
+    });
+    await Effect.runPromise(store.createPlaylist("Liked Songs", entries));
+    const pages = Effect.runSync(
+      magicQueuePagesRead(Math.random, fresh).read(store, sources(store)),
+    );
+    for (const page of pages) {
+      const artists = page.map((seed) =>
+        (seed.source === "library" ? seed.song.artist : seed.song.artists[0]!).toLowerCase(),
+      );
+      assert.equal(new Set(artists).size, 9, artists.join(", "));
+    }
+  } finally {
+    closeTestDatabase(db);
+  }
+});
+
+test("the taste profile as it stands leans a draw towards unplayed songs by artists the listener likes", async () => {
+  const db = await openTestDatabase();
+  try {
+    const ids = Array.from({ length: 200 }, (_, i) =>
+      addTrack(db, { title: `Song ${i}`, artist: `Artist ${i}` }),
+    );
+    const store = await loadLibraryStore(root, db);
+    const liked = new Set(ids.slice(0, 20));
+    const taste = {
+      at: 0,
+      songs: new Map(),
+      artists: new Map(ids.slice(0, 20).map((_, i) => [magicArtistKey(`Artist ${i}`), 20])),
+      genres: new Map(),
+    };
+    const drawn = (profile: TasteProfile | null) => {
+      let count = 0;
+      for (let seed = 0; seed < 40; seed++)
+        count += seedIds(
+          Effect.runSync(
+            magicQueuePagesRead(seededRandom(`draw ${seed}`), fresh).read(store, {
+              ...sources(store),
+              taste: Effect.succeed(profile),
+            }),
+          ),
+        )
+          .flat()
+          .filter((id) => liked.has(id as number)).length;
+      return count;
+    };
+    const [even, leaning] = [drawn(null), drawn(taste)];
+    assert.ok(leaning > 2 * even, `${leaning} against ${even}`);
+  } finally {
+    closeTestDatabase(db);
+  }
+});
+
 test("at the middle Popularity the playlists' videos come as a sample, and no popularity is read", async () => {
   const db = await openTestDatabase();
   try {
@@ -311,9 +380,11 @@ test("at the middle Popularity the playlists' videos come as a sample, and no po
     assert.equal(new Set(pages.flat()).size, 27);
     assert.equal(pages.flat().filter((id) => videos.slice(0, 4).includes(id as string)).length, 4);
     const most = Math.max(...measured.queries.map((query) => query.rows));
-    assert.ok(most <= 27, `a read returned ${most} rows`);
-    // A re-read keeps the pages, its shown videos asked of the pool.
-    assert.deepEqual(seedIds(Effect.runSync(read.read(store, unread))), pages);
+    assert.ok(most <= 2 * MAGIC_QUEUE_SAMPLE, `a read returned ${most} rows`);
+    // A re-read keeps the pages, its shown videos asked of the pool, and draws nothing.
+    const again = traceQueries(db, () => Effect.runSync(read.read(store, unread)));
+    assert.deepEqual(seedIds(again.result), pages);
+    assert.ok(again.queries.every((query) => !/random\(\)/.test(query.sql)));
   } finally {
     closeTestDatabase(db);
   }

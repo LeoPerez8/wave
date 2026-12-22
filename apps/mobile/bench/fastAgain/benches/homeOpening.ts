@@ -99,10 +99,20 @@ export const bench: FastAgainBench = {
     // The pages Home showed last, as its cold start keeps them: every song is still there.
     const playable = runTestSync(store.playableSongIds);
     const shownPages = [0, 9, 18].map((from) => playable.slice(from, from + 9));
+    const magicSong = core.magicLibrarySongs(runTestSync(store.listArtists));
+    const byId = new Map(
+      runTestSync(store.listSongs).map((song) => [String(song.id), magicSong(song)]),
+    );
+    const taste = core.tasteProfile(
+      runTestSync(store.tasteHistory),
+      (id) => byId.get(id),
+      fixture.now,
+    );
     const magicQueueRow = (plan: Parameters<typeof magicQueuePagesRead>[1], popularity = 3) =>
       magicQueuePagesRead(core.seededRandom("home-opening"), plan).read(store, {
         entryVideoIds: readPlaylistSeedIds(store),
         popularity: Effect.succeed((id) => (Number(id) % 10) / 10),
+        taste: Effect.succeed(taste),
         levels: () => ({ level: 3, popularity: popularity as MixSliderStep }),
         now: () => fixture.now,
       });

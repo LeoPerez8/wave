@@ -51,6 +51,8 @@ const harness = {
   /** The cold-start snapshot's pages, or undefined for none. */
   snapshot: undefined as readonly (readonly MagicQueueSeed<never>[])[] | undefined,
   toasts: 0,
+  /** How often the row asked for a taste profile to be ready. */
+  tastes: 0,
 };
 Object.assign(globalThis, { __magicQueueSectionTest: harness });
 
@@ -108,7 +110,11 @@ const builds = await reactCompilerBuilds<Section>(
     "@/overlay/toast": stubModule(
       `export const showToast = async () => { globalThis.__magicQueueSectionTest.toasts++; };`,
     ),
-    "@/lib/backgroundWork": stubModule(`export const freeTurnEffect = undefined;`),
+    "@/lib/backgroundWork": stubModule(
+      `import * as Effect from ${effect};
+       export const freeTurnEffect = undefined;
+       export const settledTurnEffect = Effect.void;`,
+    ),
     "@/lib/recommendationWork": stubModule(`export const recommendationTurnEffect = undefined;`),
     "./magicQueuePopularity": stubModule(
       `import * as Effect from ${effect};
@@ -134,7 +140,18 @@ const builds = await reactCompilerBuilds<Section>(
       `import * as Effect from ${effect};
        export const LibraryStore = Effect.die("unused");`,
     ),
-    "@/library/runtime": stubModule(`export const appRuntime = {};`),
+    "@/library/runtime": stubModule(
+      `import * as Effect from ${effect};
+       export const appRuntime = { runFork: (effect) => Effect.runFork(effect) };`,
+    ),
+    "@/playback/TasteProfile": stubModule(
+      `import * as Effect from ${effect};
+       export const latestTasteProfile = () => null;
+       export const tasteProfile = Effect.sync(() => {
+         globalThis.__magicQueueSectionTest.tastes++;
+         return null;
+       });`,
+    ),
     "@wave/client": stubModule(``),
     "@/playback/MagicQueue": unused("startMagicQueue"),
     "@/playback/magicQueueStart": unused("runMagicQueueStart", "startMagicQueueFromStream"),
@@ -268,6 +285,25 @@ for (const [build, hooks] of Object.entries(builds)) {
       assert.equal(harness.toasts, 1);
     } finally {
       row.close();
+    }
+  });
+
+  test(`${build}: the taste profile is made ready once the row is drawn, and at a refresh`, () => {
+    harness.pool = true;
+    harness.pending = true;
+    harness.tastes = 0;
+    const row = open(hooks, NO_MIXES);
+    try {
+      assert.equal(harness.tastes, 0, "nothing before the row is drawn");
+      harness.pending = false;
+      act(() => row.section().refresh(0));
+      const drawn = harness.tastes;
+      assert.ok(drawn > 0);
+      act(() => row.section().refresh(0));
+      assert.equal(harness.tastes, drawn + 1);
+    } finally {
+      row.close();
+      harness.pending = false;
     }
   });
 
