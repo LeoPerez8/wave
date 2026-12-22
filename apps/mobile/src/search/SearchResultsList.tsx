@@ -8,7 +8,7 @@ import { AlbumCardRow } from "@/catalog/cards/AlbumCard";
 import { ArtistCardRow } from "@/catalog/cards/ArtistCard";
 import { PlaylistCardRow } from "@/catalog/cards/PlaylistCard";
 import { CatalogLine, SECTION_HEAD } from "@/catalog/CatalogLine";
-import { CELL, grid, lyricRowHeight } from "@/catalog/grid";
+import { CELL, grid, lyricRowHeight, twoLineRowHeight } from "@/catalog/grid";
 import { NameRow } from "@/catalog/NameRow";
 import { SKELETON_ROWS, TrackSkeletons } from "@/catalog/Skeletons";
 import { useChromeInset } from "@/chrome/chrome";
@@ -45,24 +45,8 @@ import type { SongListEntry } from "@/songs/songListSources";
 /** The list's songs' context (a tap plays what `playSearchSong` decides). */
 const SEARCH_CONTEXT: QueueContext = { kind: "search", id: null };
 
-const HEIGHT: Readonly<Record<ResultRow["type"], number>> = {
-  // A result section's head is a label head: 40dp lead-in, its catalog line, 8dp over its group.
-  heading: SECTION_HEAD,
-  // Lyric rows grow with the font scale (`lyricRowHeight`); this is their height at scale 1.
-  lyric: lyricRowHeight(1),
-  geniusLyric: lyricRowHeight(1),
-  geniusState: CELL * 6,
-  moreLyrics: CELL * 6,
-  hit: grid.row,
-  more: CELL * 6,
-  capped: CELL * 6,
-  ytSong: grid.row,
-  ytArtist: grid.row,
-  ytAlbum: grid.row,
-  ytPlaylist: grid.row,
-  note: CELL * 6,
-  skeleton: grid.row * SKELETON_ROWS,
-};
+/** The height of a line with no cover: a note, or Show all. */
+const NOTE_ROW = CELL * 6;
 
 /** A community playlist YouTube Music lists no cover for. */
 const NO_COVERS: readonly string[] = [];
@@ -73,15 +57,28 @@ const ignore = (): void => undefined;
 const keyExtractor = (row: ResultRow): string => row.key;
 const itemType = (row: ResultRow): ResultRow["type"] => row.type;
 /** A row's fixed height at [fontScale]; notes size to their text. */
-const itemSize = (row: ResultRow, fontScale: number): number | undefined =>
-  (row.type === "lyric" && row.lead) ||
-  row.type === "note" ||
-  row.type === "capped" ||
-  row.type === "geniusState"
-    ? undefined
-    : row.type === "lyric" || row.type === "geniusLyric"
-      ? lyricRowHeight(fontScale)
-      : HEIGHT[row.type];
+const itemSize = (row: ResultRow, fontScale: number): number | undefined => {
+  switch (row.type) {
+    case "note":
+    case "capped":
+    case "geniusState":
+      return undefined;
+    // A result section's head is a label head: 40dp lead-in, its catalog line, 8dp over its group.
+    case "heading":
+      return SECTION_HEAD;
+    case "lyric":
+      return row.lead ? undefined : lyricRowHeight(fontScale);
+    case "geniusLyric":
+      return lyricRowHeight(fontScale);
+    case "more":
+    case "moreLyrics":
+      return NOTE_ROW;
+    case "skeleton":
+      return twoLineRowHeight(fontScale) * SKELETON_ROWS;
+    default:
+      return twoLineRowHeight(fontScale);
+  }
+};
 
 /** A song result as a song card's row: its 4dp cover, "Song · " before its artist. */
 const SONG_CARD = { leading: { kind: "cover" }, kindLine: true } as const;
@@ -205,7 +202,7 @@ const ResultSlot = memo(
     switch (item.type) {
       case "heading":
         return (
-          <View className="justify-end" style={{ height: HEIGHT.heading, paddingBottom: CELL }}>
+          <View className="justify-end" style={{ height: SECTION_HEAD, paddingBottom: CELL }}>
             <CatalogLine header>{item.label}</CatalogLine>
           </View>
         );
@@ -234,7 +231,7 @@ const ResultSlot = memo(
       case "geniusState":
         // Why the online part of Lyrics has nothing to show; wraps, so its height varies.
         return (
-          <View className="justify-center" style={{ minHeight: HEIGHT.geniusState }}>
+          <View className="justify-center" style={{ minHeight: NOTE_ROW }}>
             {item.status === "signedOut" ? (
               <WaveSignInButton
                 look="row"
@@ -261,7 +258,7 @@ const ResultSlot = memo(
         );
       case "moreLyrics":
         return (
-          <View style={{ height: HEIGHT.moreLyrics }}>
+          <View style={{ height: NOTE_ROW }}>
             <TextButton
               label={strings.playbackText.showAllValue(formatNumber(language, item.total))}
               onPress={onShowAllLyrics}
@@ -274,7 +271,7 @@ const ResultSlot = memo(
         );
       case "more":
         return (
-          <View style={{ height: HEIGHT.more }}>
+          <View style={{ height: NOTE_ROW }}>
             <TextButton
               label={strings.playbackText.showAllValue(formatNumber(language, item.total))}
               onPress={() => onShowAll(item.kind)}
@@ -283,10 +280,7 @@ const ResultSlot = memo(
         );
       case "capped":
         return (
-          <View
-            className="justify-center"
-            style={{ minHeight: HEIGHT.capped, paddingVertical: CELL }}
-          >
+          <View className="justify-center" style={{ minHeight: NOTE_ROW, paddingVertical: CELL }}>
             <Text variant="footnote" tone="secondary">
               {strings.playbackText.theBestValueOfValueKeepTypingToNarrowThemDown(
                 formatNumber(language, item.shown),
@@ -351,10 +345,7 @@ const ResultSlot = memo(
       }
       case "note":
         return (
-          <View
-            className="justify-center"
-            style={{ minHeight: HEIGHT.note, paddingVertical: CELL }}
-          >
+          <View className="justify-center" style={{ minHeight: NOTE_ROW, paddingVertical: CELL }}>
             <Text accessibilityLiveRegion="polite" variant="footnote" tone="secondary">
               {item.text}
             </Text>

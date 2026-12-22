@@ -101,10 +101,10 @@ const stubs = {
      export const useLocalisation = () => localisation, currentLocalisation = () => localisation;`,
   ),
   "@/catalog/grid": stubModule(
-    "export const CELL = 4, BODY_LINE = 22, grid = { row: 56, margin: 16, gutter: 8, stateCell: 32 };",
+    "export const CELL = 4, BODY_LINE = 22, grid = { row: 56, margin: 16, gutter: 8, stateCell: 32 }, twoLineRowHeight = () => 48;",
   ),
   "@/catalog/rowDrag": stubModule(
-    "const none = { drag: null }; export const ROW = 48, useDraggedRow = () => {}, useRowDrag = () => none;",
+    "const none = { drag: null }; export const useDraggedRow = () => {}, useRowDrag = () => none;",
   ),
   "@/overlay/back": stubModule("export const addScreenBackHandler = () => () => {};"),
   "@/lib/useListScroll": stubModule(
@@ -131,7 +131,7 @@ const stubs = {
   "./PlaylistRecommendations": stubModule(
     `const none = { end: () => {} };
      export const GoToSuggestions = () => null, PlaylistRecommendations = () => null;
-     export const SUGGESTIONS_SECTION_HEIGHT = 8, usePlaylistSuggestionsVisit = () => null;
+     export const suggestionsSectionHeight = () => 8, usePlaylistSuggestionsVisit = () => null;
      export const usePlaylistRecommendationsSelection = () => none;`,
   ),
   "./useGoToSuggestionsPill": stubModule(

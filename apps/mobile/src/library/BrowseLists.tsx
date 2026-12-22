@@ -31,7 +31,7 @@ import { AlphabetSpine } from "@/catalog/AlphabetSpine";
 import { ArtistCardRow } from "@/catalog/cards/ArtistCard";
 import { CatalogLine } from "@/catalog/CatalogLine";
 import { GenreBarRow, genreRowHeight } from "@/catalog/GenreBarRow";
-import { CELL, grid } from "@/catalog/grid";
+import { CELL, grid, twoLineRowHeight } from "@/catalog/grid";
 import { useChromeInset } from "@/chrome/chrome";
 import { EmptyState } from "@/components/EmptyState";
 import { FilterPill } from "@/components/FilterPill";
@@ -231,7 +231,7 @@ type NameListProps<A> = {
   findIn?: { readonly of: FindableListKind; readonly by: (item: A) => PlaylistFindText | null };
   /** The Favorites pill beside the Find field; [items] are what it leaves. */
   favorites?: FavoritesNarrowing;
-  /** Every row's height; a track row's 56dp unless the rows say otherwise. */
+  /** Every row's height; a two-line row's (`twoLineRowHeight`) unless the rows say otherwise. */
   rowHeight?: number;
   /** The head of the rows' count column, at the end of the count line (Genres' "Songs"). */
   column?: string;
@@ -255,12 +255,14 @@ function NameList<A>({
   renderRow,
   findIn,
   favorites,
-  rowHeight = grid.row,
+  rowHeight: ownHeight,
   column,
   sortControl,
   alphabetical = true,
 }: NameListProps<A>) {
   const { strings } = useLocalisation();
+  const { fontScale } = useWindowDimensions();
+  const rowHeight = ownHeight ?? twoLineRowHeight(fontScale);
   const list = useRef<LegendListRef>(null);
   useTabScrollToTop(list);
   const bottomInset = useChromeInset();

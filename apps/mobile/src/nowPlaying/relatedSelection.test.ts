@@ -56,6 +56,7 @@ const [{ RelatedView }, selection] = await loadWithStubs<
   "react-native": stubModule(`
     export const Text = "text", View = "view", Pressable = "pressable", ScrollView = "scrollview";
     export const StyleSheet = { hairlineWidth: 1, absoluteFill: {}, create: styles => styles };
+    export const useWindowDimensions = () => ({ width: 400, height: 800, fontScale: globalThis.waveFontScale ?? 1 });
     export const Animated = { ScrollView: "scrollview" };
   `),
   ...iconStubs({ IconChevronDown: "i", IconPlus: "i" }),

@@ -56,7 +56,7 @@ import Animated, {
 import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 
 import { CatalogLine, SectionHead, SECTION_HEAD } from "@/catalog/CatalogLine";
-import { CELL, grid, partyRowHeight } from "@/catalog/grid";
+import { CELL, grid, twoLineRowHeight } from "@/catalog/grid";
 import { chrome } from "@/chrome/chrome";
 import { Text } from "@/components/Text";
 import { songsWithIds } from "@/library/sectionSongs";
@@ -116,7 +116,7 @@ import { Background, type GroundColors } from "./Background";
 import { useQueueTracks } from "./hooks";
 import { useShuffleControl } from "./ShuffleMenu";
 import { TrackHeader } from "./TrackHeader";
-import { ROW, useDraggedRow, useRowDrag, type DragRows } from "@/catalog/rowDrag";
+import { useDraggedRow, useRowDrag, type DragRows } from "@/catalog/rowDrag";
 import { backToCurrentSong, upNextEndSpace, upNextScroll } from "./upNextScroll";
 
 /** A party's Requests section loads only once a request waits (#48). */
@@ -447,7 +447,7 @@ const UpNextRow = memo(function UpNextRow({
     [title, key, pan, secondary, strings],
   );
   return (
-    <Animated.View style={[{ height: ROW, opacity: lifted ? 0 : 1 }, style]}>
+    <Animated.View style={[{ height: drag.rowHeight, opacity: lifted ? 0 : 1 }, style]}>
       <SongRow
         {...shown}
         onPress={actions.onPress}
@@ -604,20 +604,21 @@ const rowKey = (row: QueueRow): string =>
 
 const rowType = (row: QueueRow): QueueRow["kind"] => row.kind;
 
-const rowSize = (row: QueueRow, requestsHeight: number): number =>
+const rowSize = (row: QueueRow, rowHeight: number, requestsHeight: number): number =>
   row.kind === "historyHead"
     ? SECTION_HEAD
     : row.kind === "bar"
       ? BAR
       : row.kind === "requests"
         ? requestsHeight
-        : ROW;
+        : rowHeight;
 
 /** The Queue list's height when it was last laid out, 0 before it ever was. */
 let lastListHeight = 0;
 
 /** The sticky bar's offset in the list: below History and its heading, when there's any. */
-const barOffset = (history: number): number => (history === 0 ? 0 : SECTION_HEAD + history * ROW);
+const barOffset = (history: number, rowHeight: number): number =>
+  history === 0 ? 0 : SECTION_HEAD + history * rowHeight;
 
 /**
  * The Queue's list. History (the entries behind the current one, which
@@ -695,8 +696,8 @@ export const UpNextList = memo(function UpNextList({
   // A party's waiting requests sit between History and the bar; each showing opens on them.
   const requests = useParty()?.waiting ?? NO_REQUESTS;
   const { height: windowHeight, fontScale = 1 } = useWindowDimensions();
-  const requestHeight = partyRowHeight(fontScale);
-  const requestsHeight = partyRequestsHeight(requests.length, requestHeight);
+  const rowHeight = twoLineRowHeight(fontScale);
+  const requestsHeight = partyRequestsHeight(requests.length, rowHeight);
   const barIndex = (history.length > 0 ? history.length + 1 : 0) + (requests.length > 0 ? 1 : 0);
   // History sits above the start, out of sight, so only Up Next's rows are staged: a few a
   // frame until the screen and the draw distance under it are full, then the rest at once,
@@ -706,9 +707,9 @@ export const UpNextList = memo(function UpNextList({
       listMounts({
         count: entries.length,
         perFrame: UP_NEXT_PER_FRAME,
-        screen: Math.ceil((windowHeight + DRAW_DISTANCE) / ROW),
+        screen: Math.ceil((windowHeight + DRAW_DISTANCE) / rowHeight),
       }).map((count) => barIndex + 1 + count),
-    [entries.length, windowHeight, barIndex],
+    [entries.length, windowHeight, rowHeight, barIndex],
   );
   const mounted = useStagedCount(active || mounts.length === 1 ? mounts : mounts.slice(0, -1));
   const whole = mounted >= barIndex + 1 + entries.length;
@@ -736,7 +737,7 @@ export const UpNextList = memo(function UpNextList({
   const drawn = useMemo(() => (whole ? rows : rows.slice(0, mounted)), [whole, rows, mounted]);
   const sticky = useMemo(() => [barIndex], [barIndex]);
   // Where each showing opens: the requests, when any wait, else the bar.
-  const openAt = barOffset(history.length);
+  const openAt = barOffset(history.length, rowHeight);
   const start = openAt + requestsHeight;
   // Up Next's start can reach the top however short it is: History stays out of sight.
   // The height renders the footer's room (the drag reads it on the UI thread,
@@ -812,7 +813,7 @@ export const UpNextList = memo(function UpNextList({
   const endInset = bottomInset + FLOATING_PILL_ROOM;
   const endSpace = upNextEndSpace(listHeight, {
     bar: BAR + requestsHeight,
-    row: ROW,
+    row: rowHeight,
     // While rows are still mounting, the room is for the ones drawn, so the start stays in reach.
     count: Math.min(entries.length, mounted - barIndex - 1),
     bottomInset: endInset,
@@ -829,6 +830,7 @@ export const UpNextList = memo(function UpNextList({
   );
   const { drag, rowDrag, liftedStyle, height, scroll, scrollRef } = useRowDrag({
     keys,
+    rowHeight,
     bottomInset: endInset,
     // Up Next opens at its start under the bar, which History scrolls no lower than.
     lead: start + BAR,
@@ -972,7 +974,7 @@ export const UpNextList = memo(function UpNextList({
       if (item.kind === "requests")
         return (
           <Suspense fallback={null}>
-            <PartyRequestsSection waiting={requests} height={requestHeight} />
+            <PartyRequestsSection waiting={requests} height={rowHeight} />
           </Suspense>
         );
       const track = tracks.get(item.entry.trackId);
@@ -1024,16 +1026,19 @@ export const UpNextList = memo(function UpNextList({
       selecting,
       adders,
       requests,
-      requestHeight,
+      rowHeight,
     ],
   );
   // Legend List re-renders a row only when its item or extraData changes, and a
   // queue picked back up after JS restarted learns its tracks after the first render;
   // the adders are read after it too (#2120), and a Jam's cells learn the owner's account after it.
-  const fixedSize = useCallback((row: QueueRow) => rowSize(row, requestsHeight), [requestsHeight]);
+  const fixedSize = useCallback(
+    (row: QueueRow) => rowSize(row, rowHeight, requestsHeight),
+    [rowHeight, requestsHeight],
+  );
   const rowState = useMemo(
-    () => ({ tracks, missingIds, drag, selection, adders, requests, requestHeight }),
-    [tracks, missingIds, drag, selection, adders, requests, requestHeight],
+    () => ({ tracks, missingIds, drag, selection, adders, requests, rowHeight }),
+    [tracks, missingIds, drag, selection, adders, requests, rowHeight],
   );
 
   const failure = batchFailed ? (
@@ -1124,7 +1129,7 @@ export const UpNextList = memo(function UpNextList({
           getFixedItemSize={fixedSize}
           renderItem={renderItem}
           extraData={rowState}
-          estimatedItemSize={ROW}
+          estimatedItemSize={rowHeight}
           initialScrollOffset={openAt}
           stickyHeaderIndices={sticky}
           recycleItems
@@ -1154,7 +1159,7 @@ export const UpNextList = memo(function UpNextList({
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
           className="absolute left-0 right-0 top-0 flex-row items-center bg-surface"
-          style={[{ height: ROW }, liftedStyle]}
+          style={[{ height: rowHeight }, liftedStyle]}
         >
           <View className="flex-1">
             {lifted !== null && (

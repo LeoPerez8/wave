@@ -1,10 +1,10 @@
 import { RADIUS, spokenWithAdder } from "@wave/core";
 import { useLocalisation } from "@/localisation/localisation";
 import type { ReactNode } from "react";
-import { View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
 
 import { Artwork } from "@/catalog/Artwork";
-import { CELL, grid } from "@/catalog/grid";
+import { CELL, grid, twoLineRowHeight } from "@/catalog/grid";
 import { MemberCircle } from "@/catalog/MemberCircle";
 import { Text } from "@/components/Text";
 import { Press } from "@/motion/Press";
@@ -29,9 +29,13 @@ export function TrackHeader({
   showsAdder?: boolean;
 }) {
   const { strings, language } = useLocalisation();
+  const { fontScale } = useWindowDimensions();
   const adder = usePlayingAdder(showsAdder);
   return (
-    <View className="flex-row items-center" style={{ height: grid.row + CELL * 2, gap: CELL }}>
+    <View
+      className="flex-row items-center"
+      style={{ height: twoLineRowHeight(fontScale) + CELL * 2, gap: CELL }}
+    >
       <Press
         accessibilityRole="button"
         accessibilityLabel={spokenWithAdder(strings.playbackText.showPlayer, adder?.name, language)}
