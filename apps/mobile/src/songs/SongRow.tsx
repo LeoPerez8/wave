@@ -197,7 +197,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
         className="flex-row items-center"
         style={{ height: props.songHeight ?? grid.row }}
       >
-        <Artwork uri={undefined} size={CELL * 5} radius={RADIUS.row} />
+        <Artwork uri={undefined} size={grid.rowCover} radius={RADIUS.row} />
       </View>
     );
   const rowHeight = props.songHeight ?? songRowHeight(props.oneLine, fontScale);
@@ -248,7 +248,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
                 <Artwork
                   identity={coverIdentity(props)}
                   uri={props.artworkUri}
-                  size={CELL * 5}
+                  size={grid.rowCover}
                   radius={RADIUS.row}
                 />
               </View>
@@ -256,7 +256,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
               <Artwork
                 identity={coverIdentity(props)}
                 uri={props.artworkUri}
-                size={CELL * 5}
+                size={grid.rowCover}
                 radius={RADIUS.row}
               />
             )

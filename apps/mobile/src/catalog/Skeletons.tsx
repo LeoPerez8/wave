@@ -31,7 +31,7 @@ export function SkeletonGroup({ label, children }: { label: string; children: Re
 }
 
 /** As `SongRow`'s thumbnail. */
-const THUMB = CELL * 5;
+const THUMB = grid.rowCover;
 
 /** As `SongRow`'s gap between its cells. */
 const ROW_GAP = CELL * 1.5;

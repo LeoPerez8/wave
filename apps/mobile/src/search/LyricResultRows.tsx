@@ -12,7 +12,7 @@ import {
 
 import { Artwork } from "@/catalog/Artwork";
 import { artworkUri } from "@wave/client/artworkUri";
-import { CELL, lyricRowHeight } from "@/catalog/grid";
+import { CELL, grid, lyricRowHeight } from "@/catalog/grid";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { FOOTNOTE_SIZE } from "@/components/textVariants";
@@ -51,13 +51,16 @@ const timeWidth = (time: string, fontScale: number): number =>
     CELL + ICON.caption.size + CELL * 0.5 + time.length * FOOTNOTE_SIZE * fontScale * FIGURE_WIDTH,
   );
 
+/** The artwork and its gap, before a row's text. */
+const LEAD_ROOM = grid.rowCover + CELL * 1.5;
+
 /**
  * How many characters of the found line fit beside the artwork (and the [time], when there is
  * one) in a window [width] wide: the page's margins, the artwork and its gap, and the time's
  * button come off, and one character is spared for the ellipsis's own width.
  */
 const snippetBudget = (width: number, fontScale: number, time: string | null): number => {
-  const text = width - CELL * 6 - CELL * 6.5 - (time === null ? 0 : timeWidth(time, fontScale));
+  const text = width - CELL * 6 - LEAD_ROOM - (time === null ? 0 : timeWidth(time, fontScale));
   return Math.floor(text / (FOOTNOTE_SIZE * fontScale * CHARACTER_WIDTH)) - 1;
 };
 
@@ -98,7 +101,7 @@ export function LyricResultRow({
     hit.line,
     hit.ranges,
     snippetBudget(
-      lead ? width + CELL * 6.5 : width,
+      lead ? width + LEAD_ROOM : width,
       fontScale,
       timeMs === null ? null : formatDuration(timeMs),
     ),
@@ -125,7 +128,7 @@ export function LyricResultRow({
         onPress={selecting ? ignore : onPress}
         onLongPress={selecting ? ignore : () => openMixedSongActions(song)}
       >
-        {!lead && <Artwork uri={artwork} size={CELL * 5} radius={RADIUS.row} />}
+        {!lead && <Artwork uri={artwork} size={grid.rowCover} radius={RADIUS.row} />}
         <View className="flex-1">
           {!lead && (
             <>
@@ -229,7 +232,7 @@ export function GeniusLyricResultRow({
       onPress={selecting ? ignore : onPress}
       onLongPress={selecting ? ignore : () => openGeniusHitActions(hit)}
     >
-      <Artwork uri={hit.artworkUrl ?? undefined} size={CELL * 5} radius={RADIUS.row} />
+      <Artwork uri={hit.artworkUrl ?? undefined} size={grid.rowCover} radius={RADIUS.row} />
       <View className="flex-1">
         <VersionTitle title={hit.title} line={titleLine} />
         <Text numberOfLines={1} variant="footnote" tone="secondary">

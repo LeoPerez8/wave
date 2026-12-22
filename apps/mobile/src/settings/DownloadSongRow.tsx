@@ -8,7 +8,7 @@ import { Hairline } from "@/catalog/Hairline";
 import { Text } from "@/components/Text";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 
-const COVER = CELL * 5;
+const COVER = grid.rowCover;
 
 /**
  * A row's cover: the song's artwork on the fill colour, or the fill colour alone. Not `Artwork`,

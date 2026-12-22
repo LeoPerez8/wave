@@ -6,7 +6,7 @@ import { Pressable, View } from "react-native";
 
 import { Artwork } from "@/catalog/Artwork";
 import { SectionHead } from "@/catalog/CatalogLine";
-import { CELL } from "@/catalog/grid";
+import { CELL, grid } from "@/catalog/grid";
 import { IconButton } from "@/components/IconButton";
 import { Text } from "@/components/Text";
 import { useLocalisation } from "@/localisation/localisation";
@@ -59,7 +59,7 @@ function RequestRow({ request, height }: { request: PartyRequestShown; height: n
             })
           }
         >
-          <Artwork uri={request.artwork ?? undefined} size={CELL * 5} radius={RADIUS.row} />
+          <Artwork uri={request.artwork ?? undefined} size={grid.rowCover} radius={RADIUS.row} />
           <View className="min-w-0 flex-1">
             <Text variant="body" numberOfLines={1}>
               {request.title}

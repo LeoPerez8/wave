@@ -2,13 +2,13 @@ import { View } from "react-native";
 
 import { ArtistImage, type ArtistImageSource } from "../ArtistImage";
 import { TileCheck } from "../CheckCell";
-import { CELL } from "../grid";
+import { CELL, grid } from "../grid";
 import { useLocalisation } from "@/localisation/localisation";
 
 import { CardRow, CardTile, CardTitle } from "./CardParts";
 
-/** The artist's circle in a row: 40dp. */
-const THUMB = CELL * 5;
+/** The artist's circle in a row: 48dp. */
+const THUMB = grid.rowCover;
 
 type Props = {
   /** The artist's name: the title under the circle, or beside it in a row. */
@@ -52,7 +52,7 @@ export function ArtistCard({
 }
 
 /**
- * An artist in a list: a 40dp circle, the name over "Artist" (or [detail] when
+ * An artist in a list: a 48dp circle, the name over "Artist" (or [detail] when
  * given). In selection mode ([checked] given) it leads with a check cell.
  */
 export function ArtistCardRow({
