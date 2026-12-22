@@ -255,13 +255,17 @@ const usePoolPages = (enabled: boolean) => {
   const disliked = useDislikedSongs(enabled);
   useEffect(() => {
     dropFromNext(disliked);
-    if (!drawnOnce) return;
-    prepareNext();
-    const stops = [discoverLevel.subscribe(prepareNext), discoverSliders.subscribe(prepareNext)];
-    return () => {
-      for (const stop of stops) stop();
-    };
+    if (drawnOnce) prepareNext();
   }, [drawnOnce, disliked]);
+  useEffect(() => {
+    if (!drawnOnce) return;
+    const stopLevel = discoverLevel.subscribe(prepareNext);
+    const stopSliders = discoverSliders.subscribe(prepareNext);
+    return () => {
+      stopLevel();
+      stopSliders();
+    };
+  }, [drawnOnce]);
   const [shown, setShown] = useState(() => {
     const drawn = answer ?? openingPages();
     return { drawn, disliked, pages: visiblePages(drawn, disliked, null) };
