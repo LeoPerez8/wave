@@ -130,6 +130,12 @@ class CrossfadeTest {
 
     override var nextSearching = false
 
+    /** Playing again. */
+    fun resume() {
+      mainPlayWhenReady = true
+      mainWantsToPlay = true
+    }
+
     /** Pause pressed. */
     fun pause() {
       mainPlayWhenReady = false
@@ -335,6 +341,11 @@ class CrossfadeTest {
         fade.tick()
         assertNull(service.second)
         assertTrue(service.main.wanted)
+        // Playing its last instant again, it opens nothing more and does not stop there again.
+        service.resume()
+        fade.tick()
+        assertNull(service.second)
+        assertFalse(service.pauseAtEnd)
       }
     }
   }
@@ -373,8 +384,23 @@ class CrossfadeTest {
       fade.tick()
       assertNull(service.second)
       assertTrue(service.main.wanted)
+      service.resume()
+      fade.tick()
+      assertNull(service.second)
       assertFalse(service.pauseAtEnd)
     }
+  }
+
+  @Test fun theSecondsSliderNeverStopsTheSongAtItsEnd() {
+    val service = measured()
+    val fade = crossfade(service).apply { smartBeats = -2 }
+    fade.moved("a")
+    fade.playTo(service, 160000)
+    assertTrue(service.pauseAtEnd)
+    fade.smartBeats = null
+    fade.playTo(service, 170000)
+    assertTrue(service.second != null)
+    assertFalse(service.pauseAtEnd)
   }
 
   @Test fun aPauseByTheSleepTimerKeepsTheJoinItWaitsFor() {

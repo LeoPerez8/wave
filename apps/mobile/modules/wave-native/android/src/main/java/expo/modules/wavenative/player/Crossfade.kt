@@ -531,7 +531,7 @@ class Crossfade(private val host: CrossfadeHost) {
     next.setPlaying(false)
     // Stops the outgoing player reading ahead into its own copy of the next song, seconds before
     // the end: taking that copy away at the handoff would restart the sound of the outgoing song.
-    if (join != null) host.pauseAtEnd = true
+    host.pauseAtEnd = join != null
     phase = Waiting(next, host.currentKey, nextKey, durationMs, handoffAt, overlap, join)
     return TICK_MS
   }
@@ -557,7 +557,7 @@ class Crossfade(private val host: CrossfadeHost) {
       // The join is off and the song is over: the playlist goes on as it now stands.
       giveUp(CrossfadeSkip.WhileWaiting)
       cancel()
-      main.setPlaying(true)
+      goOn()
       return POLL_MS
     }
     if (smartBeats == null && overlapMs <= 0) return callOff(CrossfadeEnd.Off)
@@ -625,7 +625,7 @@ class Crossfade(private val host: CrossfadeHost) {
       val patience = if (pastEnd || wait.reopenedAt > 0) REOPEN_MS else 0L
       if (ended != null && host.nowMs - maxOf(ended, wait.reopenedAt) >= patience) {
         cancel()
-        main.setPlaying(true)
+        goOn()
         giveUp(CrossfadeSkip.NotReady)
         return POLL_MS
       }
@@ -812,6 +812,12 @@ class Crossfade(private val host: CrossfadeHost) {
     host.closeSecond()
     current.outgoing = null
     host.fadeEnded()
+  }
+
+  /** The song is over with no join: the playlist moves on by itself, and nothing opens until it has. */
+  private fun goOn() {
+    resuming = true
+    host.main.setPlaying(true)
   }
 
   /** Closes a waiting next song. */
