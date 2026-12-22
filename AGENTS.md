@@ -59,8 +59,8 @@ Code through `CLAUDE.md` and Gemini CLI through `.gemini/settings.json`. Skills 
   `C:/w` with its own install, and `scripts/lane.sh release <lane> <branch>` frees it once the
   branch has merged; it refuses a lane now on another branch or holding unpushed work. With 8 lanes taken, `take` opens a 9th and more (12 at most) only while the machine has
   room, and otherwise says which reading stopped it: wait or ask the owner, never get around it.
-  `take` records your session as the lane's holder and reuses only an empty lane (holder gone or
-  branch merged, nothing unpushed); `scripts/lane.sh list` shows each lane active, parked or
+  `take` records your session as the lane's holder and reuses only an empty lane (nothing
+  unpushed, and its holder gone or the branch it was taken for merged); `scripts/lane.sh list` shows each lane active, parked or
   empty. Commit and push before you stop: an empty lane can go to someone else, and `take` on
   your branch gets it back. The main checkout follows `main` (`scripts/lane.sh main`); read the
   current app there and edit nowhere but a lane. While working, run `pnpm test:affected` and the typecheck of each

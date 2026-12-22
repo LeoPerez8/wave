@@ -6,9 +6,11 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import {
   executeTests,
+  importGraph,
   importSpecifiers,
   isGlobalChange,
   HEAVY_FACTOR,
+  findScanners,
   isScanner,
   jobShares,
   loadSuites,
@@ -77,6 +79,43 @@ describe("a file's imports", () => {
     assert.equal(isScanner('spawn("node", [])'), true);
     assert.equal(isScanner('import { readFileSync } from "node:fs";'), false);
     assert.equal(isScanner("assert.equal(sum(1, 2), 3)"), false);
+  });
+
+  it("make a test a scanner when a helper it imports lists a folder", () => {
+    const sources: Record<string, string> = {
+      "apps/mobile/src/guard.test.ts": 'runTextGuard("apps/mobile/src")',
+      "scripts/ci/report.ts": "readdirSync(folder).map((name) => readFileSync(name))",
+      "apps/mobile/src/own.test.ts": 'readFileSync("x.tsx")',
+      "apps/mobile/src/render.test.ts": "render(Screen)",
+      "apps/mobile/src/harness.ts": "readFileSync(url)",
+      "apps/mobile/src/app.test.ts": "open(app)",
+      "apps/mobile/src/app.ts": "scan(folder)",
+      "apps/mobile/src/scan.ts": "readdirSync(folder)",
+    };
+    const imports = new Map([
+      ["apps/mobile/src/guard.test.ts", ["scripts/ci/report.ts"]],
+      ["apps/mobile/src/render.test.ts", ["apps/mobile/src/harness.ts"]],
+      ["apps/mobile/src/app.test.ts", ["apps/mobile/src/app.ts"]],
+      ["apps/mobile/src/app.ts", ["apps/mobile/src/scan.ts"]],
+    ]);
+    const tests = Object.keys(sources).filter((file) => file.endsWith(".test.ts"));
+    const scanners = findScanners(tests, imports, (file) => sources[file] ?? "");
+    assert.deepEqual(
+      [...scanners.keys()],
+      ["apps/mobile/src/guard.test.ts", "apps/mobile/src/own.test.ts"],
+    );
+  });
+
+  it("select the untranslated-text guard of the package that changed", () => {
+    const suites = loadSuites();
+    const tests = suites.flatMap((suite) => suite.tests);
+    const imports = importGraph(tests);
+    const scanners = findScanners(tests, imports);
+    for (const dir of ["apps/mobile", "packages/core", "apps/desktop"]) {
+      const changed = [`${dir}/src/newFile.ts`];
+      const { tests: selected } = selectAffected({ suites, imports, scanners, changed });
+      assert.ok(selected.has(`${dir}/src/untranslatedText.test.ts`), dir);
+    }
   });
 });
 
