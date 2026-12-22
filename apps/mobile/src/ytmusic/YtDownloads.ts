@@ -1648,7 +1648,6 @@ const inOrder = (
   trackIds: readonly number[],
 ): MissingSongJob[] => {
   const place = new Map(trackIds.map((id, index) => [id, index]));
-  // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
   return [...jobs].sort(
     (a, b) => (place.get(a.missing.trackId) ?? 0) - (place.get(b.missing.trackId) ?? 0),
   );

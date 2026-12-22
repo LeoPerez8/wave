@@ -95,7 +95,6 @@ export const genrePilotCopies = (
 ): { copies: PilotCopy[]; skipped: number } | null => {
   if (!Array.isArray(rows)) return null;
   const copies = rows.flatMap((row) => readCopy(row) ?? []);
-  // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
   copies.sort(compareCopies);
   return { copies, skipped: rows.length - copies.length };
 };

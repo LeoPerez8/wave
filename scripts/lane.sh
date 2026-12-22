@@ -17,11 +17,13 @@
 # memory, CPU load and free disk, read at that moment. A refusal names each reading out of range.
 # A taken lane is active, parked or empty. take records its holder: the agent session's process
 # (the first ancestor of the calling shell that isn't a shell), with its start time so a reused
-# PID doesn't count, and the T3 Code thread when there is one. Active: the holder is alive, or
-# its thread is still open (one that can't be asked about counts as open), and the branch hasn't
-# merged. Parked: the lane holds work (changed files, or commits on no remote; when git can't
-# answer, it counts as work). Empty: no work, and the holder is gone or the branch's commits are
-# all on origin/main. With no lane free, take reuses an empty one before it opens one past the
+# PID doesn't count, the T3 Code thread when there is one, and the branch taken. Active: the
+# holder is alive, or its thread is still open (one that can't be asked about counts as open),
+# and the branch hasn't merged. Merged: the lane is still on the branch taken, and a merge commit
+# brought that branch's own commits to origin/main. A lane on a detached HEAD or another branch,
+# or whose branch only caught up with main, isn't merged. Parked: the lane holds work (changed
+# files, or commits on no remote; when git can't answer, it counts as work). Empty: no work, and
+# the holder is gone or the branch merged. With no lane free, take reuses an empty one before it opens one past the
 # base; it never touches an active or parked lane, nor a free lane that holds work. A lane taken
 # before holders were recorded counts as empty only once git hasn't written to it for 24 hours.
 # take on a branch already in a lane nobody holds any more gives that lane back as it is.
@@ -75,6 +77,7 @@ git_dir() {
 # The lane's own git dir holds its owner and its lockfile stamp, out of the tree.
 owner_file() { echo "$(git_dir "$1")/wave-lane-owner"; }
 # "<pid> <start> <base commit> <T3 thread>": the holder take recorded, and where the lane began.
+# The branch taken is on a second line, which older copies of this script in other lanes ignore.
 holder_file() { echo "$(git_dir "$1")/wave-lane-holder"; }
 stamp_file() { echo "$(git_dir "$1")/wave-lane-lockfile"; }
 
@@ -197,6 +200,24 @@ touched_today() {
   [ -z "$(find "$log" -mmin +1440 2>/dev/null)" ]
 }
 
+# The branch take recorded for [lane]; nothing when the lane was taken before it was recorded.
+taken_branch() { sed -n 2p "$(holder_file "$1")" 2>/dev/null || true; }
+
+# [lane] is still on the branch taken, and that branch's own commits reached origin/main since
+# [base]. Main's first-parent commits are main's own: a branch at one only caught up with main.
+# Whatever can't be told counts as not merged.
+merged() {
+  local lane="$1" base="$2" branch head mains
+  branch="$(taken_branch "$lane")"
+  [ -n "$branch" ] && [ "$(git -C "$lane" branch --show-current)" = "$branch" ] || return 1
+  head="$(git -C "$lane" rev-parse -q --verify HEAD)" || return 1
+  git -C "$lane" merge-base --is-ancestor "$head" origin/main 2>/dev/null || return 1
+  mains="$(git -C "$lane" rev-list --first-parent origin/main "^$base" 2>/dev/null)" || return 1
+  # At or behind where the lane began: nothing of its own.
+  [ -n "$(git -C "$lane" rev-list -n 1 "$head" "^$base" 2>/dev/null)" ] || return 1
+  [[ "$mains" != *"$head"* ]]
+}
+
 # A taken lane's state: active, parked, empty, or unknown (taken before holders were recorded,
 # and written to within 24 hours). Reads git only when the holder can't settle it alone.
 lane_state() {
@@ -204,10 +225,7 @@ lane_state() {
   gd="$(git_dir "$lane")"
   if [ -e "$(holder_file "$lane")" ]; then
     read -r pid start base thread <"$(holder_file "$lane")"
-    if [ "$(git -C "$lane" rev-parse HEAD)" != "$base" ] &&
-      git -C "$lane" merge-base --is-ancestor HEAD origin/main 2>/dev/null; then
-      :
-    elif holder_alive "$pid" "$start" || thread_open "$thread"; then
+    if ! merged "$lane" "$base" && { holder_alive "$pid" "$start" || thread_open "$thread"; }; then
       echo active
       return
     fi
@@ -218,11 +236,11 @@ lane_state() {
   holds_work "$lane" && echo parked || echo empty
 }
 
-# Records the calling agent as [lane]'s holder, and where the lane begins.
+# Records the calling agent as the holder of [lane], taken for [branch], and where it begins.
 record_holder() {
   local holder
   holder="$(find_holder)" || { rm -f "$(holder_file "$1")"; return 0; }
-  echo "$holder $(git -C "$1" rev-parse HEAD) ${T3CODE_THREAD_ID:--}" >"$(holder_file "$1")"
+  echo "$holder $(git -C "$1" rev-parse HEAD) ${T3CODE_THREAD_ID:--}"$'\n'"$2" >"$(holder_file "$1")"
 }
 
 # Resets [lane] and frees it, keeping node_modules. It refuses a lane that holds work, unless
@@ -244,7 +262,15 @@ reuse_lane() {
   aside="$(owner_file "$lane").reused.$$"
   mv "$(owner_file "$lane")" "$aside" 2>/dev/null || return 1
   echo "lane.sh: reusing $(basename "$lane"), empty ($(git -C "$lane" branch --show-current), $(cat "$aside"))." >&2
-  # Checked again: its holder may have written since lane_state looked.
+  # Checked again, on a fresh process table: its holder may have come back, moved off its branch
+  # or written since lane_state looked, or another session may have reclaimed it.
+  process_table=""
+  load_processes
+  if [ "$(lane_state "$lane")" != empty ]; then
+    echo "lane.sh: $(basename "$lane") is in use again; left as it is." >&2
+    mv "$aside" "$(owner_file "$lane")"
+    return 1
+  fi
   if ! reset_lane "$lane"; then
     mv "$aside" "$(owner_file "$lane")"
     return 1
@@ -395,7 +421,7 @@ reclaim() {
     [ "$(lane_state "$lane")" != active ] || die "$branch is already checked out in $lane."
   echo "$owner" >"$(owner_file "$lane")"
   enable_hooks "$lane"
-  record_holder "$lane"
+  record_holder "$lane" "$branch"
   echo "$lane"
 }
 
@@ -423,7 +449,7 @@ take() {
     git -C "$taken" switch -q --no-track -c "$branch" "$base"
   fi
   enable_hooks "$taken"
-  record_holder "$taken"
+  record_holder "$taken" "$branch"
   install_if_changed "$taken" --offline
   echo "$taken"
 }
@@ -436,10 +462,10 @@ lane_named() {
   lane_path "$n"
 }
 
-# Frees [lane] only for whoever took it: on [branch] when named, else held by the caller or by
-# nobody still active. Work on it is discarded only with "force".
+# Frees [lane] only for whoever took it: on [branch] when named, if that is the branch taken, else
+# held by the caller or by nobody still active. Work on it is discarded only with "force".
 release() {
-  local lane name current branch="$2" force="$3"
+  local lane name current recorded branch="$2" force="$3"
   lane="$(lane_named "$1")"
   name="$(basename "$lane")"
   if [ ! -e "$(owner_file "$lane")" ]; then
@@ -448,11 +474,15 @@ release() {
   fi
   current="$(git -C "$lane" branch --show-current)"
   load_processes
-  if [ -n "$branch" ]; then
-    [ "$current" = "$branch" ] ||
-      die "$name is now on ${current:-a detached HEAD} ($(describe_lane "$lane")), not $branch; left as it is."
+  recorded="$(taken_branch "$lane")"
+  if [ -n "$branch" ] && [ "$current" != "$branch" ]; then
+    die "$name is now on ${current:-a detached HEAD} ($(describe_lane "$lane")), not $branch; left as it is."
+  fi
+  # Naming the branch taken shows whose lane it is; one its holder only switched to doesn't.
+  if [ -n "$branch" ] && [ "${recorded:-$branch}" = "$branch" ]; then
+    :
   elif ! held_by_caller "$lane" && [ "$(lane_state "$lane")" = active ]; then
-    die "$name is held by another session ($(describe_lane "$lane")); left as it is. If you took it, name its branch: lane.sh release $name <branch>."
+    die "$name is held by another session ($(describe_lane "$lane")); left as it is. If you took it, name the branch you took it for, with the lane on it: lane.sh release $name ${recorded:-<branch>}."
   fi
   if [ "$force" != force ] && holds_work "$lane"; then
     die "$name holds changed files or commits on no remote ($(describe_lane "$lane")); push them, or add --force to discard them."
@@ -505,5 +535,5 @@ case "${1:-}" in
     ;;
   list) list ;;
   main) main_checkout ;;
-  *) sed -n 3,32p "$0" >&2; exit 64 ;;
+  *) sed -n 3,34p "$0" >&2; exit 64 ;;
 esac

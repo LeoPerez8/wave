@@ -288,19 +288,6 @@ const countLibrary = storeQuery("libraryCounts", COUNTED, (store) => store.count
 export const useLibraryCounts = (): LibraryCounts | undefined =>
   useLibraryQuery<LibraryCounts | undefined>(countLibrary, undefined);
 
-const countSectionSongs = storeQuery(
-  "sectionSongCounts",
-  COUNTED,
-  (store) => store.countSectionSongs,
-);
-
-/**
- * How many songs each Library entry's menu acts on, or undefined before the
- * first count arrives. Re-counted as `useLibraryCounts` is.
- */
-export const useSectionSongCounts = (): LibraryCounts | undefined =>
-  useLibraryQuery<LibraryCounts | undefined>(countSectionSongs, undefined);
-
 const listRoots = storeQuery(
   "scanRoots",
   { folders: true, tracks: true },
@@ -507,7 +494,7 @@ export const playlistQuery = (id: number): LibraryQuery<PlaylistDetail | null> =
   );
 
 /** Library › Favorites' query: re-read when a star or a song changes. */
-export const favoriteEntriesQuery = storeQuery(
+const favoriteEntriesQuery = storeQuery(
   "favorites",
   { favorites: true, tracks: true },
   (store) => store.listFavoriteEntries,
@@ -658,7 +645,6 @@ export const usePlaylistGraveyard = (id: number) => {
  */
 export const readyLibraryQueries: readonly LibraryQuery<unknown>[] = [
   countLibrary,
-  countSectionSongs,
   listPlaylists,
   favoriteEntriesQuery,
   listAlbums,

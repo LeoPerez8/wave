@@ -691,43 +691,46 @@ const commands: Record<string, () => Promise<{ out: string; report: string } | v
     console.log(
       `A/B on ${device.serial}: A ${labels.a}, B ${labels.b}; ${rounds} rounds of ${scenarios.join(", ")}`,
     );
-    const runs = await runRounds(rounds, {
-      install: async (arm) => {
-        if (!dry) await installApk(device.serial, apks[arm].path, { downgrade: true });
-      },
-      restore: async () => {
-        if (!dry) await restoreData(device, fixture.package);
-      },
-      measure: async (arm, round, out) => {
-        await runPerf(
-          device,
-          perfOptions({
-            label: `${arm}-r${round}`,
-            scenarios,
-            apkFile: apks[arm],
-            out,
-            // --during-work measures the taps over the background work an idle wait would skip.
-            quietBeforeTouch: !values["during-work"],
-            // What a phone runs: the APK compiled with the profile it ships.
-            compile: values.compile ?? (dry ? null : "baseline"),
-          }),
-        );
-      },
-      watchLoad: () => {
-        const before = readProcessTimes();
-        const started = Date.now();
-        return () =>
-          before.size === 0
-            ? null
-            : hostLoad(before, readProcessTimes(), (Date.now() - started) / 1000, [
-                ...(qemu === null ? [] : [qemu]),
-                process.pid,
-              ]);
-      },
-      outFor: (arm, round) => join(dir, `${arm}-r${round}.jsonl`),
-      log: (line) => console.log(line),
-      ...(busyCores === undefined ? {} : { busyCores }),
-    }).finally(async () => {
+    let runs: Awaited<ReturnType<typeof runRounds>>;
+    try {
+      runs = await runRounds(rounds, {
+        install: async (arm) => {
+          if (!dry) await installApk(device.serial, apks[arm].path, { downgrade: true });
+        },
+        restore: async () => {
+          if (!dry) await restoreData(device, fixture.package);
+        },
+        measure: async (arm, round, out) => {
+          await runPerf(
+            device,
+            perfOptions({
+              label: `${arm}-r${round}`,
+              scenarios,
+              apkFile: apks[arm],
+              out,
+              // --during-work measures the taps over the background work an idle wait would skip.
+              quietBeforeTouch: !values["during-work"],
+              // What a phone runs: the APK compiled with the profile it ships.
+              compile: values.compile ?? (dry ? null : "baseline"),
+            }),
+          );
+        },
+        watchLoad: () => {
+          const before = readProcessTimes();
+          const started = Date.now();
+          return () =>
+            before.size === 0
+              ? null
+              : hostLoad(before, readProcessTimes(), (Date.now() - started) / 1000, [
+                  ...(qemu === null ? [] : [qemu]),
+                  process.pid,
+                ]);
+        },
+        outFor: (arm, round) => join(dir, `${arm}-r${round}.jsonl`),
+        log: (line) => console.log(line),
+        ...(busyCores === undefined ? {} : { busyCores }),
+      });
+    } finally {
       // A failure here (the device gone) must not hide the error that ended the run.
       if (!dry)
         await device
@@ -737,7 +740,7 @@ const commands: Record<string, () => Promise<{ out: string; report: string } | v
               `Couldn't put ${device.serial}'s network and charger back: ${String(error)}`,
             ),
           );
-    });
+    }
     const steps = { A: armSteps(runs, "A"), B: armSteps(runs, "B") };
     const rows = compareArms(steps.A, steps.B, values["keep-busy"]);
     const busy = runs.filter((run) => run.busy);

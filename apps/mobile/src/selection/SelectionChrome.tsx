@@ -28,6 +28,7 @@ import {
   selectAllInList,
   useIsSelecting,
   useSelectedTarget,
+  useSelectionBarTarget,
   useSelectionSummary,
 } from "./selection";
 import { useSelectionChromeEdge } from "./selectionChromeEdges";
@@ -175,7 +176,7 @@ function ActionBar({
  * the system bar.
  */
 export function SelectionBar({ backdropId, bottom }: { backdropId: string; bottom?: number }) {
-  const target = useSelectedTarget();
+  const target = useSelectionBarTarget();
   if (target === null) return null;
   return <ActionBar target={target} backdropId={backdropId} bottom={bottom} />;
 }

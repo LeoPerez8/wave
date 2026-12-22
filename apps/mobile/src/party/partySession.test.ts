@@ -31,6 +31,7 @@ test("the owner's queue and notification share one fair writer, and guests see o
   });
   const notices: string[] = [];
   const cancelled: string[] = [];
+  const network = { covers: true, yt: true, changed: () => {} };
   let status = "";
   let event!: (data: Record<string, string>) => void;
   const replies = new Map<string, string>();
@@ -39,6 +40,7 @@ test("the owner's queue and notification share one fair writer, and guests see o
       queue,
       player,
       strings: catalogueOf("en"),
+      network,
       add: async (id: string, at: UpNextPlace) =>
         queue.set(
           reduceQueue(queue.get(), { type: "addToQueue", party: true, at, trackIds: [id] }).state,
@@ -61,16 +63,26 @@ test("the owner's queue and notification share one fair writer, and guests see o
   const [session, store] = await loadWithStubs<
     [typeof import("./partySession.ts"), typeof import("./party.ts")]
   >([import.meta.resolve("./partySession.ts"), import.meta.resolve("./party.ts")], {
-    "@/native/waveNative": stubModule("export const WaveNative=globalThis.partyFixture.native"),
+    "@/native/waveNative": stubModule(
+      `export const WaveNative=globalThis.partyFixture.native;
+       export const subscribeConnectivity=(listener)=>{
+         globalThis.partyFixture.network.changed=listener;
+         return ()=>{globalThis.partyFixture.network.changed=()=>{}};
+       };`,
+    ),
+    "@/settings/ytMobileData": stubModule(
+      `export const ytOnlineAllowedNow=()=>globalThis.partyFixture.network.covers;
+       export const ytMobileData={subscribe:()=>()=>{}};`,
+    ),
     "@/playback/actions": stubModule(
       "export const queuePartySong=globalThis.partyFixture.add;export const queuePartyStream=(song,at)=>queuePartySong('yt:'+song.videoId,at)",
     ),
     "@/settings/dontPlayExplicit": stubModule("export const dontPlayExplicit=()=>false"),
     "@/settings/ytMusic": stubModule(
-      "export const ytMusicEnabled=()=>true; export const subscribeYtMusicEnabled=()=>()=>{}",
+      "export const ytMusicEnabled=()=>globalThis.partyFixture.network.yt; export const subscribeYtMusicEnabled=()=>()=>{}",
     ),
     "@/party/partySearch": stubModule(
-      "export const searchPartySongs=async()=>[{videoId:'hidden',title:'Stream',artists:['Artist'],album:null,durationMs:null,artworkUrl:null,explicit:false}]",
+      "export const searchPartySongs=async()=>[{videoId:'hidden',title:'Stream',artists:['Artist'],album:null,durationMs:null,artworkUrl:'https://lh3.googleusercontent.com/cover=w60-h60-l90-rj',explicit:false}]",
     ),
     "@/playback/Player": stubModule("export const playbackState=globalThis.partyFixture.player"),
     "@/playback/Queue": stubModule("export const queueState=globalThis.partyFixture.queue"),
@@ -195,6 +207,21 @@ test("the owner's queue and notification share one fair writer, and guests see o
   event({ action: "search", query: "artist", id: "lookup" });
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(JSON.parse(replies.get("lookup")!).songs[0].id, "token");
+  // For the phone alone, at 56 px on a 3x screen. The native inbox keeps it off the page.
+  assert.equal(
+    JSON.parse(replies.get("lookup")!).songs[0].cover,
+    "https://lh3.googleusercontent.com/cover=w168-h168-l90-rj",
+  );
+  // The owner's mobile data choice reaches the phone's cover downloads as the network changes.
+  assert.equal(JSON.parse(status).covers, true);
+  network.covers = false;
+  network.changed();
+  assert.equal(JSON.parse(status).covers, false);
+  Object.assign(network, { covers: true, yt: false });
+  network.changed();
+  assert.equal(JSON.parse(status).covers, false, "nothing comes from YouTube Music while it's off");
+  network.yt = true;
+  network.changed();
   ask("online", "uno", "token");
   ask("vote2", "dos", "token");
   assert.equal(store.partyState.get()?.waiting[0]?.source, "ytMusic");

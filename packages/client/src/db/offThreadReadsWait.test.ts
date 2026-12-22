@@ -32,9 +32,11 @@ const gate = () => {
   let held = true;
   let asks = 0;
   const waiting: (() => void)[] = [];
+  const stopped = Promise.withResolvers<void>();
   const wait: ReplayWait = () => {
     asks++;
     if (!held) return null;
+    stopped.resolve();
     return new Promise<void>((resolve) => waiting.push(resolve));
   };
   return {
@@ -45,6 +47,11 @@ const gate = () => {
     get waiting() {
       return waiting.length;
     },
+    /**
+     * Resolves once a read waits here. A test whose read itself puts the press down awaits it
+     * before `release`: released first, on a slow machine, the press would then never end.
+     */
+    stopped: stopped.promise,
     hold: () => {
       held = true;
     },
@@ -103,6 +110,7 @@ test("a press that starts between a read's passes holds its next pass", async ()
     return chained(d);
   };
   const replayed = replayRead(reads, read, () => 0, held.wait);
+  await Promise.race([held.stopped, replayed]);
   await settle();
   assert.equal(passes, 1, "the pass after the answer waits");
   held.release();
@@ -217,6 +225,23 @@ test("a shared read waits only when every caller's read waits", async () => {
   assert.deepEqual(one.value, two.value);
 });
 
+test("a screen joining a job's read still in line behind parked jobs has it now (#2612)", async () => {
+  const db = await library();
+  const replays = sharedReplays(
+    readConnections(async () => asyncReadClient(db), 1),
+    () => 0,
+  );
+  const held = gate();
+  const parked = replays(countTracks, held.wait);
+  await settle();
+  const job = replays(chained, held.wait);
+  const screen = await Promise.race([replays(chained), settle().then(() => null)]);
+  assert.deepEqual(screen?.value, chained(db));
+  assert.deepEqual((await job).value, chained(db));
+  held.release();
+  await parked;
+});
+
 /** [db]'s read client, counting the statements it was sent and the row sets it handed back. */
 const countingClient = (db: Awaited<ReturnType<typeof library>>) => {
   const inner = asyncReadClient(db);
@@ -258,6 +283,7 @@ test("a press that starts while a read is out sends it no statement and takes no
     return chained(d);
   };
   const replayed = replayRead(reads, read, () => 0, held.wait);
+  await Promise.race([held.stopped, replayed]);
   await settle();
   // The rows a large statement comes back with are made into values on the JS thread: none are.
   assert.deepEqual(counts, { sent: 0, fetched: 0 });
@@ -290,9 +316,75 @@ test("an answer under way when the press goes down hands back no rows until it e
   };
   const reads = readConnections(async () => pressing);
   const replayed = replayRead(reads, chained, () => 0, held.wait);
+  await Promise.race([held.stopped, replayed]);
   await settle();
   assert.equal(counts.sent, 1, "no statement after the press went down");
   assert.equal(counts.fetched, 0, "the answer's rows wait");
   held.release();
   assert.deepEqual((await replayed).value, chained(db));
+});
+
+test("a read finds a spare with both jobs parked and the first spare on a long read (#2612)", async () => {
+  const db = await library();
+  const reads = readConnections(async () => asyncReadClient(db));
+  const held = gate();
+  const jobs = [
+    replayRead(reads, chained, () => 0, held.wait),
+    replayRead(reads, countTracks, () => 0, held.wait),
+  ];
+  await settle();
+  assert.equal(held.waiting, 2);
+  const screen = Promise.withResolvers<void>();
+  const long = reads.snapshot(() => screen.promise);
+  const menu = await Promise.race([
+    replayRead(reads, countTracks, () => 0),
+    settle().then(() => null),
+  ]);
+  assert.equal(menu?.value, 120, "the menu's read doesn't wait for the screen's");
+  screen.resolve();
+  held.release();
+  await Promise.all([...jobs, long]);
+});
+
+test("a connection that fails to open or a read that throws lets the reads in line go on (#2612)", async () => {
+  const db = await library();
+  let opens = 0;
+  const reads = readConnections(async () => {
+    if (++opens === 1) throw new Error("can't open");
+    return asyncReadClient(db);
+  }, 1);
+  const outcomes = await Promise.race([
+    Promise.allSettled([
+      replayRead(reads, countTracks, () => 0),
+      reads.snapshot(() => {
+        throw new Error("broken read");
+      }),
+      replayRead(
+        reads,
+        countTracks,
+        () => 0,
+        () => Promise.reject(new Error("broken wait")),
+      ),
+      replayRead(reads, chained, () => 0),
+    ]),
+    settle()
+      .then(() => settle())
+      .then(() => null),
+  ]);
+  assert.deepEqual(
+    outcomes?.map((outcome) => outcome.status),
+    ["rejected", "rejected", "rejected", "fulfilled"],
+  );
+});
+
+test("a wait that ends after its read did leaves the connection to the next reads (#2612)", async () => {
+  const db = await library();
+  const reads = readConnections(async () => asyncReadClient(db), 1);
+  let lift!: () => void;
+  const finger = new Promise<void>((resolve) => (lift = resolve));
+  await reads.snapshot(async (_query, park) => void park?.(finger));
+  assert.equal((await replayRead(reads, countTracks, () => 0)).value, 120);
+  lift();
+  await settle();
+  assert.deepEqual((await replayRead(reads, chained, () => 0)).value, chained(db));
 });

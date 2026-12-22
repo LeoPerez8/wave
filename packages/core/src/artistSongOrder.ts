@@ -2,6 +2,7 @@ import { compareStrings, sortKey } from "./library.ts";
 import type { SongSortKey } from "./songSort.ts";
 import type { MixedSong } from "./ytDiscover.ts";
 import { libraryMatches, type LibrarySongKey, type YtSong } from "./ytMusic.ts";
+import type { SongRowLeading } from "./songRowView.ts";
 
 /** A displayed artist song with its rank, shared by the rows and playback. */
 export type RankedArtistSong<S extends YtSong, L> = MixedSong<S, L> & {
@@ -54,13 +55,9 @@ export const artistSongOrder = <S extends YtSong, L extends LibrarySongKey>(
     }));
   // With Library selected only the Library's songs are ranked.
   if (!context.online)
-    return (
-      ranked
-        .map((row) => (row.source === "library" ? row : { ...row, popularRank: undefined }))
-        // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
-        .sort(byRank)
-    );
-  // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
+    return ranked
+      .map((row) => (row.source === "library" ? row : { ...row, popularRank: undefined }))
+      .sort(byRank);
   ranked.sort(
     (a, b) =>
       byRank(a, b) ||
@@ -84,6 +81,15 @@ export const ytArtistPageRanks = <R extends MixedSong<YtSong, unknown>>(
   rows: readonly R[],
 ): (R & { readonly popularRank: number })[] =>
   rows.map((row, index) => ({ ...row, popularRank: index + 1 }));
+
+/**
+ * The leading cell of an artist page's song row, whatever the page was read from: while its list
+ * is [ranked] (Popular with YouTube Music's list known, or a YouTube Music artist's list itself),
+ * every row keeps the rank's cell so the covers line up, empty for a song without a rank; under
+ * another sort only a song that still has a rank keeps it, and the rest lead with their cover.
+ */
+export const artistSongLeading = (rank: number | undefined, ranked: boolean): SongRowLeading =>
+  ranked || rank !== undefined ? { kind: "rankedCover", number: rank } : { kind: "cover" };
 
 /** What the In Library filter shows of an artist's ranked songs. */
 export type InLibraryFilter<R> = {

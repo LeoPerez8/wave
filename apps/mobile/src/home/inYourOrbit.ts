@@ -37,7 +37,7 @@ export const tapInYourOrbit = (
   const tap = inYourOrbitTap(tiles, index, ytMusicEnabled());
   if (tap.kind === "play") void playSongs(tap.songs, tap.start, IN_YOUR_ORBIT_CONTEXT);
   else if (tap.kind === "magicQueue") {
-    if (tap.seed.source === "library") startMagicQueueFrom(tap.seed.song);
-    else startStreamedMagicQueueFrom(tap.seed.song);
+    if (tap.seed.source === "library") startMagicQueueFrom(tap.seed.song, "in-your-orbit");
+    else startStreamedMagicQueueFrom(tap.seed.song, "in-your-orbit");
   }
 };

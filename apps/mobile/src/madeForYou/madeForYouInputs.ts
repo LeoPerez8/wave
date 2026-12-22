@@ -135,9 +135,7 @@ export const libraryAlbumIds = (releases: KeptReleasesForYou | null): readonly n
         typeof release.libraryAlbumId === "number" ? [release.libraryAlbumId] : [],
       ),
     ),
-  ]
-    // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh copy; Hermes lacks toSorted
-    .sort((a, b) => a - b);
+  ].sort((a, b) => a - b);
 
 /** Just arrived's songs and the songs of New releases for you's Library albums [albumIds]. */
 export const readMadeForYouAdded = (albumIds: readonly number[]) =>
@@ -180,9 +178,7 @@ export const songsToRead = (
     throwbacks,
     shown: sources.shown,
     disliked: dislikedBy(sources.dislikedSongs),
-  })
-    // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
-    .sort((a, b) => a - b);
+  }).sort((a, b) => a - b);
 
 /** The Library part read as the car reads it: one after the other, now. */
 export const readMadeForYouLibrary = (sources: MadeForYouSources) =>

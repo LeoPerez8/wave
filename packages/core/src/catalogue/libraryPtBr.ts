@@ -61,7 +61,6 @@ export const libraryPtBr: typeof libraryEn = {
   loading: "Carregando…",
   loadingSongs: "Carregando músicas",
   loadingDetail: {
-    album: "Carregando álbum",
     artist: "Carregando artista",
     genre: "Carregando gênero",
     playlist: "Carregando playlist",
@@ -210,12 +209,6 @@ export const libraryPtBr: typeof libraryEn = {
         one: `${n(count)} gênero`,
         other: `${n(count)} gêneros`,
       }),
-    section: (count: number): string =>
-      plural("pt-BR", count, {
-        zero: `${n(count)} seções`,
-        one: `${n(count)} seção`,
-        other: `${n(count)} seções`,
-      }),
     item: (count: number): string =>
       plural("pt-BR", count, {
         zero: `${n(count)} itens`,
@@ -321,8 +314,6 @@ export const libraryPtBr: typeof libraryEn = {
   ytPlaylistRestFailed:
     "O resto desta playlist não carregou. Volte e abra de novo para tentar outra vez.",
   pageKind: {
-    album: "Álbum",
-    albumOf: (year) => `Álbum · ${year}`,
     playlist: "Playlist",
     mix: "Mix",
   },

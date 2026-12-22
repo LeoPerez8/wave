@@ -211,13 +211,20 @@ export const presentOverlay = <T>(request: {
  * Runs async work that ends in a follow-up card (a name prompt after loading
  * names), keeping what the press or card that started it is about, so the
  * follow-up highlights the same element. Call it from the press or the card's
- * choice, before anything awaits.
+ * choice, before anything awaits. Work that ends, failed or not, with no card
+ * of that press open and none still coming tells the press (`nothingOpened`).
  */
 export const followUp = <T>(work: () => Promise<T>): Promise<T> => {
   const hold = { origin: originNow() };
   held = [...held, hold];
   const release = (): void => {
     held = held.filter((other) => other !== hold);
+    // Each press has its own, handed on with it: [origin.key] only names the row, which an older
+    // press's read or fading card shares.
+    const nothingOpened = hold.origin?.nothingOpened;
+    if (nothingOpened === undefined) return;
+    const cards = [prepared.get(), ...entries.get(), ...held];
+    if (!cards.some((card) => card?.origin?.nothingOpened === nothingOpened)) nothingOpened();
   };
   return work().finally(release);
 };
@@ -338,7 +345,6 @@ export const dismissOverlaysFrom = (key: number): void => {
  * leaves no card behind.
  */
 export const dismissAllOverlays = (): void => {
-  // oxlint-disable-next-line unicorn/no-array-reverse -- reverses a fresh array; Hermes lacks toReversed
   for (const entry of [...entries.get()].reverse()) dismissOverlay(entry);
 };
 

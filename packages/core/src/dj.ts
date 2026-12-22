@@ -347,7 +347,6 @@ function* djGenreTilesSteps(
     if (family !== null && (includeUnscored || score > 0)) scored.push({ score, family, at });
     yield;
   }
-  // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
   scored.sort((a, b) => b.score - a.score);
   if (scored.length === 0) return [];
   const library = yield* djLibraryArtistTilesSteps(artists);
@@ -364,7 +363,6 @@ function* djGenreTilesSteps(
       ranked.push({ artist, score: taste?.artists.get(magicArtistKey(artist.name)) ?? 0 });
       yield;
     }
-    // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
     ranked.sort((a, b) => b.score - a.score);
     const opens: DjTile[] = [];
     const opened = new Set<string>();
@@ -468,7 +466,6 @@ export function* djGridCandidatesSteps(
     if (entry[1] > 0) scored.push(entry);
     yield;
   }
-  // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
   scored.sort((a, b) => b[1] - a[1]);
   const favourites: Iterable<DjArtistTile | null> =
     taste === null
@@ -902,6 +899,7 @@ export const startDjQueue = (
   const selected = [...artists.values()];
   return {
     id,
+    startedFrom: "dj",
     seed: { kind: "dj", id, title: DJ_SEED_TITLE },
     dj: settings,
     djArtistSeeds: selected.map((artist) => artist.name),

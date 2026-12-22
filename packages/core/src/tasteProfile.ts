@@ -256,6 +256,13 @@ const factor = (
   { range, scale }: { readonly range: number; readonly scale: number },
 ): number => 2 ** (range * Math.tanh(points / scale));
 
+/** What [profile] scores [artists] together. */
+const artistsScore = (profile: TasteProfile, artists: readonly string[]): number => {
+  let points = 0;
+  for (const artist of new Set(artists)) points += profile.artists.get(artist) ?? 0;
+  return points;
+};
+
 /**
  * What [profile] multiplies [song]'s weight by in a pick: more for a song
  * the owner likes, one by artists they like and one of a genre family they
@@ -263,14 +270,34 @@ const factor = (
  * about.
  */
 export const tasteWeight = (profile: TasteProfile, song: MagicSong): number => {
-  let artists = 0;
-  for (const artist of new Set(song.artists)) artists += profile.artists.get(artist) ?? 0;
   let genrePoints = 0;
   for (const { key, weight } of songGenreWeights(song))
     genrePoints += (profile.genres.get(genreKey(key) ?? "") ?? 0) * weight;
   return (
     factor(profile.songs.get(song.trackId) ?? 0, SONG) *
-    factor(artists, ARTIST) *
+    factor(artistsScore(profile, song.artists), ARTIST) *
     factor(genrePoints, GENRE)
   );
+};
+
+/** How far one score moves a song in Home's Magic Queue section: between an eighth and 8 times. */
+const LEAN_RANGE = 3;
+
+/**
+ * What [profile] multiplies [song]'s weight by in Home's Magic Queue section
+ * (`magicQueuePages`): one score of `tasteWeight`'s, the one that tells songs
+ * apart, over a wider range. In a well-played Library most songs are by artists
+ * and of a genre family the owner likes, so all three together would hardly
+ * tell them apart. A song [played] goes by its own score, and one never played
+ * by its artists', unless the owner skips it.
+ */
+export const tasteLean = (
+  profile: TasteProfile,
+  song: Pick<MagicSong, "trackId" | "artists">,
+  played: boolean,
+): number => {
+  const own = profile.songs.get(song.trackId) ?? 0;
+  return played || own < 0
+    ? factor(own, { ...SONG, range: LEAN_RANGE })
+    : factor(artistsScore(profile, song.artists), { ...ARTIST, range: LEAN_RANGE });
 };

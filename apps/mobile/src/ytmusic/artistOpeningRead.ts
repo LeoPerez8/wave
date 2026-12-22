@@ -198,6 +198,17 @@ export const createArtistOpeningRead = <S extends YtSong>(ports: {
       retry = true;
       drive();
     },
+    /**
+     * Try Again under the page's quiet line: the failure is set aside, so the page selects
+     * Online again and asks once more (offline, it says so again).
+     */
+    tryAgain: () => {
+      const state = snapshot.state;
+      if (!active || state.status !== "ready" || state.failure === null) return;
+      retry = true;
+      publish({ status: "ready", saved: state.saved, failure: null });
+      drive();
+    },
     close: () => {
       active = false;
       context = null;

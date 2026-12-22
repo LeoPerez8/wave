@@ -103,7 +103,8 @@ export const MEMORY_SOURCES: Record<string, InMemory> = {
   // Home's Made for you read, kept from startup with Home's own (`homeReady.ts`).
   "madeForYou/madeForYou.ts#useMadeForYou": { kind: "kept", name: "madeForYouQuery" },
   "library/hooks.ts#useStatsFacts": { kind: "snapshot", name: "readListeningSums" },
-  "home/magicQueueSection.ts#useMagicQueueSection": { kind: "snapshot", name: "keptPages" },
+  // Its pages for a cold start are stored by the start before (`openingPages`).
+  "home/magicQueueSection.ts#useMagicQueueSection": { kind: "session", name: "keptPages" },
   // Kept on the phone as last built or read, and read from storage in the first frame.
   "home/discoverMixes.ts#useDiscoverMixes": { kind: "store" },
   "home/communityPlaylists.ts#useCommunityPlaylists": { kind: "store" },
@@ -176,10 +177,16 @@ export const SCREENS_FROM_MEMORY: Record<string, ScreenFromMemory> = {
   "app/(tabs)/genres/index.tsx": SECTION_LISTS,
   "app/(tabs)/playlists/index.tsx": SECTION_LISTS,
   "app/(tabs)/songs/index.tsx": SECTION_LISTS,
-  "app/library/album/[id].tsx": { draws: ["library/hooks.ts#useAlbum"] },
-  "app/library/artist/[id].tsx": { draws: ["library/hooks.ts#useArtist"] },
+  "app/library/album/[id].tsx": {
+    draws: ["library/hooks.ts#useAlbum"],
+    via: ["library/libraryAlbumPage.ts"],
+  },
+  "app/library/artist/[id].tsx": {
+    draws: ["library/hooks.ts#useArtist"],
+    via: ["library/libraryArtistPage.ts"],
+  },
   "app/library/artist/[id]/songs.tsx": {
-    via: ["app/library/artist/[id].tsx"],
+    via: ["app/library/artist/[id].tsx", "library/libraryArtistPage.ts"],
     draws: ["library/hooks.ts#useArtist"],
   },
   "app/library/smart/[id].tsx": { draws: ["madeForYou/madeForYou.ts#useMadeForYou"] },
@@ -188,7 +195,7 @@ export const SCREENS_FROM_MEMORY: Record<string, ScreenFromMemory> = {
     draws: ["library/GenreSongList.tsx#useGenreOpening", "library/pagedSongs.ts#usePagedSongs"],
   },
   "app/library/playlist/[id].tsx": {
-    via: ["library/collaborativePlaylists.tsx"],
+    via: ["library/libraryPlaylistPage.tsx", "library/collaborativePlaylists.tsx"],
     draws: [
       "library/hooks.ts#usePlaylist",
       "collaboration/collaborativePlaylists.tsx#useCollaborations",

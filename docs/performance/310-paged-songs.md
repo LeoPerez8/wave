@@ -34,8 +34,7 @@ Now the screen reads:
      It never acts on part of the selection.
 
 `listSongs` and the shared `songs` query are unchanged. Search's index (#306) reads that query
-(`libraryListQueries.songs`), and Library long-press queueing (`librarySectionSongs`) reads
-`listSongs`. `useSongs`, which only the Songs screen used, is gone. Other lists (an artist's, a
+(`libraryListQueries.songs`). `useSongs`, which only the Songs screen used, is gone. Other lists (an artist's, a
 genre's, Favorites) still use `TrackList` with full rows.
 
 ## Desktop benchmark

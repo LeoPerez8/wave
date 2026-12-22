@@ -49,17 +49,33 @@ const resolve = coverRecovery({
 
 const pending = new Map<string, Promise<string | undefined>>();
 
-/** Start after the opening frame. A recycled row discards its answer and cancels queued reads. */
-export function useSongArtwork(
+const REMOTE = /^https?:/i;
+
+/** The address a view shows, `uri`, and the `stored` online cover a file kept on the device replaces. */
+interface ShownCover {
+  readonly uri: string | undefined;
+  readonly stored: string | undefined;
+}
+
+/** The address to show for a cover, for a view that draws only that one. */
+export const useSongArtwork = (
   input: string | undefined,
   identity: CoverIdentity | undefined,
   pixels: number,
   retry = 0,
-) {
+): string | undefined => useShownCover(input, identity, pixels, retry).uri;
+
+/** Start after the opening frame. A recycled row discards its answer and cancels queued reads. */
+export function useShownCover(
+  input: string | undefined,
+  identity: CoverIdentity | undefined,
+  pixels: number,
+  retry = 0,
+): ShownCover {
   const enabled = useYtMusicEnabled();
   const albumCover = useVideoAlbumCover(input);
   const url = input ? streamedCoverShown(input, albumCover) : undefined;
-  const local = url && !/^https?:/i.test(url);
+  const local = url && !REMOTE.test(url);
   const provider = Boolean(
     identity ||
     (input && /^https?:\/\/[\w.-]+\.(?:ytimg|googleusercontent|ggpht)\.com\//i.test(input)),
@@ -86,7 +102,7 @@ export function useSongArtwork(
         return work;
       },
       (uri) => {
-        kept = !/^https?:/i.test(uri);
+        kept = !REMOTE.test(uri);
         setAnswer((previous) =>
           previous?.key === key && previous.uri === uri ? previous : { key, uri },
         );
@@ -104,8 +120,10 @@ export function useSongArtwork(
       stopNetwork();
     };
     // A retry or provider change starts a fresh resolution even for the same image.
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies
   }, [key, enabled, retry, url, title, artist, videoId, album, isAlbum, isMosaic, pixels]);
   const shown = key && answer?.key === key ? answer.uri : url;
-  return provider && !enabled && shown && /^https?:/i.test(shown) ? undefined : shown;
+  const uri = provider && !enabled && shown && REMOTE.test(shown) ? undefined : shown;
+  // With YT Music off its stored address isn't asked for, not even under a kept file.
+  const replaced = uri !== url && url && REMOTE.test(url) && uri && !REMOTE.test(uri);
+  return { uri, stored: replaced && enabled ? url : uri };
 }

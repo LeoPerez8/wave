@@ -58,9 +58,10 @@ import { closeNowPlayingForLink, isNowPlayingShown } from "@/nowPlaying/sheet";
 import { swipeSettingsNow } from "@/settings/swipeActions";
 import { ytMusicEnabled } from "@/settings/ytMusic";
 import { shareStreamedSong } from "@/share/songShare";
+import { openStreamedSongAlbum } from "@/library/pageOpening";
 
 import { currentLibraryFinder, knownLibraryFinder, type FindInLibrary } from "./libraryFinder";
-import { openYtAlbum, ytAlbumPageHere } from "./routes";
+import { ytAlbumPageHere } from "./routes";
 import { streamedArtistContextNow } from "./streamedArtist";
 import { cancelYtDownload, downloadYtSong, ytDownloadStatusNow } from "./YtDownloads";
 
@@ -309,7 +310,7 @@ const ytSongMenuOnce = (
       })),
     finish,
     failed: (error: unknown) =>
-      showError(currentLocalisation().strings.playbackText.couldntLoadTheSong, error),
+      void showError(currentLocalisation().strings.playbackText.couldntLoadTheSong, error),
   });
   const press = (entry: Entry) => once.find((one) => one.entry === entry)?.press ?? nothing;
   // The sheet lays them out as cards, list and More (`menuSheet`).
@@ -377,11 +378,8 @@ const run = (
   source: FavoriteSource,
 ): void => {
   if (entry.kind === "album") {
-    // The page heads with what the song knows of its album until the page is read.
     const { album } = entry;
-    leaveNowPlayingFor(() =>
-      openYtAlbum(album, { title: song.album ?? "", line: "", artworkUrl: song.artworkUrl }),
-    );
+    leaveNowPlayingFor(() => openStreamedSongAlbum(song, album));
     return;
   }
   if (entry.kind === "artist") {
@@ -421,7 +419,7 @@ const run = (
       return;
     case "magicQueue":
       if (magicQueue !== undefined) magicQueue();
-      else startMagicQueueFromStream(song, find(song));
+      else startMagicQueueFromStream(song, find(song), "menu");
       return;
     case "addToPlaylist":
       openAddToPlaylist({

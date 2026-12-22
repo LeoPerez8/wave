@@ -36,7 +36,6 @@ export const sortGenres = <G extends SortableGenre>(genres: readonly G[], sort: 
     sort.key === "name"
       ? (a: G, b: G) => direction * byName(a, b)
       : (a: G, b: G) => direction * (a.trackCount - b.trackCount) || byName(a, b);
-  // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh copy; Hermes lacks toSorted
   return [...genres].sort(compare);
 };
 

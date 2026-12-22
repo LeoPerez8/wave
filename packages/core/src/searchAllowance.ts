@@ -67,7 +67,6 @@ const ASKERS: Readonly<Record<SearchAsker, AskerTurn>> = {
 };
 
 /** The order askers are named in when several do something at once: by rank. */
-// oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
 const ASKER_ORDER = (Object.keys(ASKERS) as SearchAsker[]).sort(
   (a, b) => ASKERS[a].rank - ASKERS[b].rank,
 );
@@ -155,7 +154,6 @@ export interface SearchTurns {
 const inTurn = (waiting: readonly SearchWaiting[]): SearchWaiting[] =>
   waiting
     .map((search, order) => ({ search, order }))
-    // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
     .sort((a, b) => ASKERS[a.search.asker].rank - ASKERS[b.search.asker].rank || a.order - b.order)
     .map(({ search }) => search);
 
@@ -312,7 +310,6 @@ export const readSearchAllowance = (stored: string | null): SearchAllowance => {
         : null;
     if (!Array.isArray(searchesAt)) return NO_SEARCHES;
     const times = searchesAt.filter((at): at is number => Number.isFinite(at));
-    // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
     const sorted = times.sort((a, b) => a - b).slice(-SEARCH_ALLOWANCE);
     return { ...NO_SEARCHES, searchesAt: sorted };
   } catch {

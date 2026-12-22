@@ -71,7 +71,7 @@ export const nowPlayingSongActions = createNowPlayingSongActions(nowPlayingSongL
         downloadYtSong(command.song as NativeYtSong);
         break;
       case "gone":
-        showError(
+        void showError(
           currentLocalisation().strings.playbackText.couldntDownloadTheSong,
           currentLocalisation().strings.playbackText.theSongIsNoLongerInTheLibrary,
         );

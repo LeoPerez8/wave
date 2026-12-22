@@ -11,7 +11,6 @@ export const sortPlaylistsForAdd = <P extends AddToPlaylistChoice>(
   playlists: readonly P[],
 ): P[] => {
   const date = (playlist: P): number => playlist.lastEntryAddedAt ?? playlist.createdAt;
-  // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
   return [...playlists].sort(
     (a, b) => date(b) - date(a) || compareStrings(a.sort, b.sort) || a.id - b.id,
   );

@@ -133,7 +133,6 @@ const keep = (kept: Kept, song: EntrySong): void => {
 export const duplicatePlaylistEntries = <E extends DuplicateCandidate>(
   entries: readonly E[],
 ): E[] => {
-  // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
   const live = entries.filter((candidate) => !candidate.deleted).sort(firstAdded);
   const playlists = new Map<string, Kept>();
   const goes: E[] = [];
@@ -146,6 +145,5 @@ export const duplicatePlaylistEntries = <E extends DuplicateCandidate>(
     if (holds(kept, candidate.song)) goes.push(candidate);
     else keep(kept, candidate.song);
   }
-  // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
   return goes.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 };

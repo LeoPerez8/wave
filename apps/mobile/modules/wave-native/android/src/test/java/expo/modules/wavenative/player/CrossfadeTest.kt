@@ -9,14 +9,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CrossfadeTest {
-  @Test fun consecutiveTracksIgnoreTheOffsetAndOtherJoinsUseHalfSecondBeats() {
+  @Test fun consecutiveTracksIgnoreTheOffsetAndOtherJoinsOverlapByWholeSeconds() {
     val a = DiscTrack(7, 1, 3)
     val b = DiscTrack(7, 1, 4)
     assertTrue(smartTransition(a, b, 10000, 3).sameDisc)
     assertEquals("gapless: same disc", smartTransition(a, b, 10000, 3).rule)
     assertEquals(10000L, smartTransition(a, b, 10000, -3).startAtMs)
     for (other in listOf(b.copy(albumId = 8), b.copy(discNumber = 2), b.copy(trackNumber = 5), b.copy(trackNumber = null), null)) {
-      for ((index, start) in listOf(8500L,9000L,9500L,10000L,10500L,11000L,11500L).withIndex()) {
+      for ((index, start) in listOf(5000L,6000L,7000L,8000L,9000L,10000L,11000L).withIndex()) {
         val plan = smartTransition(a, other, 10000, index - 3)
         assertFalse(plan.sameDisc)
         assertEquals(start, plan.startAtMs)
@@ -78,6 +78,9 @@ class CrossfadeTest {
     var second: Deck? = null
     val opened = mutableListOf<String?>()
     var promoted = 0
+
+    /** Whether the outgoing player was still told to stop at its end at the handoff. */
+    var stopsAtEnd = false
     var fadesEnded = 0
     var prefetches = 0
     var beatRequests = 0
@@ -104,6 +107,7 @@ class CrossfadeTest {
     override fun promote(): CrossfadeDeck? {
       if (!promotable) return null
       promoted++
+      stopsAtEnd = pauseAtEnd
       val outgoing = main
       main = second!!
       second = outgoing
@@ -125,6 +129,12 @@ class CrossfadeTest {
     }
 
     override var nextSearching = false
+
+    /** Playing again. */
+    fun resume() {
+      mainPlayWhenReady = true
+      mainWantsToPlay = true
+    }
 
     /** Pause pressed. */
     fun pause() {
@@ -160,7 +170,7 @@ class CrossfadeTest {
     }
   }
 
-  @Test fun smartJoinsPreserveTheDiscAndUseTheShortEqualPowerFadeOtherwise() {
+  @Test fun smartJoinsPreserveTheDiscAndUseTheEqualPowerFadeOtherwise() {
     val service = Service()
     service.currentDisc = DiscTrack(1, null, 3)
     service.nextDisc = DiscTrack(1, 1, 4)
@@ -174,13 +184,13 @@ class CrossfadeTest {
     service.currentKey = "b"
     service.nextKey = "c"
     service.nextDisc = null
-    fade.playTo(service, 179_000)
+    fade.playTo(service, 170_000)
     val incoming = service.second!!
     val outgoing = service.main
-    fade.playTo(service, 179_520)
+    fade.playTo(service, 177_000)
     assertSame(incoming, service.main)
-    incoming.positionMs = 240
-    outgoing.positionMs = 179_760
+    incoming.positionMs = 1500
+    outgoing.positionMs = 178_500
     fade.tick()
     assertEquals(0.707f, outgoing.level, 0.01f)
     assertEquals(0.707f, incoming.level, 0.01f)
@@ -189,7 +199,7 @@ class CrossfadeTest {
   @Test fun pauseStartsAtTheEndAndNeverResumesAfterAnInterruption() {
     for (cancel in listOf(false, true)) {
       val service = Service()
-      val fade = crossfade(service).apply { smartBeats = 2 }
+      val fade = crossfade(service).apply { smartBeats = 3 }
       fade.moved("a")
       fade.playTo(service, 179_000)
       assertTrue(service.pauseAtEnd)
@@ -226,13 +236,13 @@ class CrossfadeTest {
     second.output = OutputStamp(1, 470)
     fade.playTo(service, 177050)
     assertEquals(1.02f, second.rate, .0001f)
-    second.output = OutputStamp(1, 2045)
-    second.positionMs = 2445
-    fade.playTo(service, 178600)
+    second.output = OutputStamp(1, 1995)
+    second.positionMs = 2395
+    fade.playTo(service, 178550)
     assertEquals(1f, second.rate)
     assertSame(second, service.main)
-    second.positionMs = 2845
-    service.second!!.positionMs = 179000
+    second.positionMs = 2820
+    service.second!!.positionMs = 178975
     fade.tick()
     assertEquals(.707f, second.level, .01f)
     second.positionMs = 3245
@@ -241,10 +251,11 @@ class CrossfadeTest {
     assertNull(service.second)
     val line = CrossfadeLog.line(service.outcomes.single(), null, null)
     assertTrue(line, line.contains("beat join (-2") && line.contains("start error +5 ms"))
+    assertFalse(line, line.contains("short"))
   }
 
-  @Test fun unreliableOrVeryLateStartsReplaceTheMutedDeckWithPlainPlayback() {
-    for (stamp in listOf(null, OutputStamp(1, 250), OutputStamp(2, 500))) {
+  @Test fun unreliableOrVeryLateStartsTryTheSameBeatAgainThenPlayPlainly() {
+    for (stamp in listOf(null, OutputStamp(1, 250), OutputStamp(2, 510))) {
       val service = measured()
       val fade = crossfade(service).apply { smartBeats = -2 }
       fade.moved("a")
@@ -255,10 +266,168 @@ class CrossfadeTest {
       fade.playTo(service, 177050)
       assertEquals(1f, first.rate)
       assertTrue(first !== service.second)
+      // The same beat at 178550, over the muted run left once the song is open again.
+      val again = service.second!!
+      assertEquals(1500L, again.positionMs)
+      fade.playTo(service, 177640)
+      assertFalse(again.wanted)
+      fade.playTo(service, 177660)
+      assertTrue(again.wanted)
+      again.output = stamp
+      fade.playTo(service, 178170)
+      // Missed again: no third try. It overlaps at its first sound instead.
       assertEquals(2400L, service.second!!.positionMs)
-      fade.playTo(service, 178600)
+      assertEquals(0, service.promoted)
+      fade.tick()
       assertEquals(1, service.promoted)
     }
+  }
+
+  @Test fun aSecondTryOnTheSameBeatKeepsTheWholeOverlap() {
+    val service = measured()
+    val fade = crossfade(service).apply { smartBeats = -2 }
+    fade.moved("a")
+    fade.playTo(service, 160000)
+    fade.playTo(service, 176550)
+    fade.playTo(service, 177050)
+    val again = service.second!!
+    fade.playTo(service, 177650)
+    again.output = OutputStamp(1, 900)
+    again.positionMs = 2400
+    fade.playTo(service, 178550)
+    assertSame(again, service.main)
+    again.positionMs = 3250
+    service.second!!.positionMs = 179400
+    fade.tick()
+    assertNull(service.second)
+    val line = CrossfadeLog.line(service.outcomes.single(), null, null)
+    assertTrue(line, line.contains("second try, start error +0 ms"))
+  }
+
+  @Test fun aSongOpenedAgainAtTheEndIsWaitedForInsteadOfPlayedFromItsSilence() {
+    for (opens in listOf(true, false)) {
+      val service = Service().apply {
+        tail = BeatEdge(180000.0, 179400.0, 600.0, .9)
+        head = BeatEdge(500.0, 500.0, 600.0, .9)
+      }
+      val fade = crossfade(service).apply { smartBeats = 0 }
+      fade.moved("a")
+      fade.playTo(service, 160000)
+      fade.playTo(service, 179500)
+      service.nextReady = false
+      fade.playTo(service, 179800)
+      val again = service.second!!
+      assertFalse(again.ready)
+      // Armed before the song is ready, or the playlist would move on alone.
+      fade.tick()
+      assertTrue(service.pauseAtEnd)
+      service.nowMs = 200
+      service.pause()
+      service.main.wanted = false
+      fade.pausedAtEnd()
+      service.nowMs = 750
+      fade.tick()
+      assertSame(again, service.second)
+      if (opens) {
+        // Its beat is gone with the song: it starts at its first sound.
+        again.ready = true
+        service.nowMs = 760
+        fade.tick()
+        assertSame(again, service.main)
+        assertEquals(500L, again.positionMs)
+      } else {
+        // Never ready: the ordinary playlist takes over.
+        service.nowMs = 800
+        fade.tick()
+        assertNull(service.second)
+        assertTrue(service.main.wanted)
+        // Playing its last instant again, it opens nothing more and does not stop there again.
+        service.resume()
+        fade.tick()
+        assertNull(service.second)
+        assertFalse(service.pauseAtEnd)
+      }
+    }
+  }
+
+  @Test fun theOutgoingPlayerStopsAtItsEndFromTheMomentTheNextSongOpens() {
+    // Overlaps on the beat, and one with nothing measured.
+    for (service in listOf(measured(), Service())) {
+      val fade = crossfade(service).apply { smartBeats = -2 }
+      fade.moved("a")
+      fade.playTo(service, 160000)
+      assertTrue(service.second != null && service.pauseAtEnd)
+      service.second!!.output = OutputStamp(1, 1995)
+      for (at in 176000L..179000L step 10) if (service.promoted == 0) {
+        service.second!!.output = OutputStamp(1, at - 176550)
+        fade.playTo(service, at)
+      }
+      assertEquals(1, service.promoted)
+      assertTrue(service.stopsAtEnd)
+      // Not the incoming one, which moves on by itself.
+      assertFalse(service.pauseAtEnd)
+    }
+  }
+
+  @Test fun aJoinCalledOffAfterTheSongEndedLetsThePlaylistGoOn() {
+    for (change in listOf<Service.() -> Unit>({ nextKey = "c" }, { nextSearching = true }, { movesOnNaturally = false })) {
+      val service = measured()
+      val fade = crossfade(service).apply { smartBeats = 3 }
+      fade.moved("a")
+      fade.playTo(service, 160000)
+      fade.playTo(service, 179950)
+      service.pause()
+      service.main.wanted = false
+      fade.pausedAtEnd()
+      service.change()
+      service.nowMs = 20
+      fade.tick()
+      assertNull(service.second)
+      assertTrue(service.main.wanted)
+      service.resume()
+      fade.tick()
+      assertNull(service.second)
+      assertFalse(service.pauseAtEnd)
+    }
+  }
+
+  @Test fun theSecondsSliderNeverStopsTheSongAtItsEnd() {
+    val service = measured()
+    val fade = crossfade(service).apply { smartBeats = -2 }
+    fade.moved("a")
+    fade.playTo(service, 160000)
+    assertTrue(service.pauseAtEnd)
+    fade.smartBeats = null
+    fade.playTo(service, 170000)
+    assertTrue(service.second != null)
+    assertFalse(service.pauseAtEnd)
+  }
+
+  @Test fun aPauseByTheSleepTimerKeepsTheJoinItWaitsFor() {
+    val service = measured()
+    val fade = crossfade(service).apply { smartBeats = 1 }
+    fade.moved("a")
+    fade.playTo(service, 160000)
+    fade.cancelPause()
+    assertFalse(service.pauseAtEnd)
+    fade.playTo(service, 161000)
+    assertTrue(service.pauseAtEnd)
+  }
+
+  @Test fun aNextSongNotReadyAtTheEndLetsThePlaylistMoveOnAtOnce() {
+    val service = Service().apply { nextReady = false }
+    val fade = crossfade(service).apply { smartBeats = 0 }
+    fade.moved("a")
+    fade.playTo(service, 160000)
+    fade.playTo(service, 179950)
+    service.pause()
+    service.main.wanted = false
+    fade.pausedAtEnd()
+    service.nowMs = 1
+    fade.tick()
+    assertNull(service.second)
+    assertFalse(service.pauseAtEnd)
+    assertTrue(service.main.wanted)
   }
 
   @Test fun positiveJoinSilencesBothPlayersUntilThePlannedBeatEvenPastFileEnd() {
@@ -275,9 +444,9 @@ class CrossfadeTest {
     assertTrue(service.pauseAtEnd)
     service.pause()
     fade.pausedAtEnd()
-    service.nowMs = 200
-    second.output = OutputStamp(1, 2050)
-    second.positionMs = 2450
+    service.nowMs = 150
+    second.output = OutputStamp(1, 2000)
+    second.positionMs = 2400
     fade.tick()
     assertSame(second, service.main)
     assertEquals(1f, second.level)
@@ -288,7 +457,7 @@ class CrossfadeTest {
   @Test fun aNewOffsetOrLateAnalysisCannotStrandTheQueueInAnAutomaticPause() {
     for (late in listOf(false, true)) {
       val service = measured().apply { head = if (late) null else BeatEdge(0.0, 0.0, 410.0, .82) }
-      val fade = crossfade(service).apply { smartBeats = 2 }
+      val fade = crossfade(service).apply { smartBeats = if (late) 3 else 2 }
       fade.moved("a")
       fade.playTo(service, 160000)
       fade.playTo(service, 179950)
@@ -330,10 +499,10 @@ class CrossfadeTest {
   }
 
   @Test fun aShortPrerollAfterAutomaticPauseChecksTheLastPlayingRoute() {
-    for (stamp in listOf(OutputStamp(1, 100), OutputStamp(2, 100), null, OutputStamp(1, 30))) {
+    for (stamp in listOf(OutputStamp(1, 500), OutputStamp(2, 500), null, OutputStamp(1, 430))) {
       val service = Service().apply {
         tail = BeatEdge(180000.0, 179400.0, 600.0, .9)
-        head = BeatEdge(100.0, 100.0, 600.0, .9)
+        head = BeatEdge(500.0, 500.0, 600.0, .9)
       }
       val fade = crossfade(service).apply { smartBeats = 2 }
       fade.moved("a")
@@ -345,25 +514,33 @@ class CrossfadeTest {
       service.main.wanted = false
       service.main.output = null // A paused AudioTrack cannot supply a presentation timestamp.
       fade.pausedAtEnd()
-      service.nowMs = 1100
+      service.nowMs = 700
       incoming.output = null
       fade.tick()
       assertTrue(incoming.wanted)
       assertEquals(0f, incoming.level)
       service.nowMs = 1200
       incoming.output = stamp
-      incoming.positionMs = 100
+      incoming.positionMs = 500
       fade.tick()
-      if (stamp == OutputStamp(1, 100)) {
+      if (stamp == OutputStamp(1, 500)) {
         assertSame(incoming, service.main)
         assertEquals(1f, incoming.level)
         assertTrue(CrossfadeLog.line(service.outcomes.single(), null, null).contains("start error +0 ms"))
       } else {
         assertEquals(0, service.promoted)
         assertTrue(incoming !== service.second)
-        assertEquals(100L, service.second!!.positionMs)
+        // Two 600 ms beats later, on the same clock past the end of the file.
+        val again = service.second!!
+        assertEquals(0L, again.positionMs)
+        service.nowMs = 1900
         fade.tick()
-        assertEquals(1, service.promoted)
+        assertTrue(again.wanted)
+        again.output = OutputStamp(1, 500)
+        service.nowMs = 2400
+        fade.tick()
+        assertSame(again, service.main)
+        assertTrue(CrossfadeLog.line(service.outcomes.single(), null, null).contains("second try 2 beats later, start error +0 ms"))
       }
     }
   }

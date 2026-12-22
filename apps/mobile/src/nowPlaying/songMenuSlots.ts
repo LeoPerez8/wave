@@ -19,7 +19,8 @@ import { goToArtistPress } from "@/playback/goToArtistPress";
 import { itemActionPress } from "@/playback/itemActions";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
 import type { FindInLibrary } from "@/ytmusic/libraryFinder";
-import { openYtAlbum, ytAlbumPageHere } from "@/ytmusic/routes";
+import { openStreamedSongAlbum } from "@/library/pageOpening";
+import { ytAlbumPageHere } from "@/ytmusic/routes";
 import { useStreamedArtistLink } from "@/ytmusic/streamedArtist";
 import { runYtSongSwipe } from "@/ytmusic/YtSongActions";
 
@@ -106,10 +107,7 @@ const runStreamEntry = (entry: YtSongActionEntry<ArtistRow>, song: NativeYtSong)
     case "goToAlbum": {
       const { album } = entry;
       beginTiming("albumLink", "Album");
-      // The page heads with what the song knows of its album until the page is read.
-      closeNowPlayingForLink(() =>
-        openYtAlbum(album, { title: song.album ?? "", line: "", artworkUrl: song.artworkUrl }),
-      );
+      closeNowPlayingForLink(() => openStreamedSongAlbum(song, album));
       return;
     }
     case "goToArtist": {

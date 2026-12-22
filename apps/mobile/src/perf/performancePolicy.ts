@@ -24,7 +24,6 @@ export const LIBRARY_SEEDS = [
   "library/LibraryStore.ts#mixArtists",
   "library/LibraryStore.ts#mixSongsInOrder",
   "library/LibraryStore.ts#mixArtistsInOrder",
-  "library/LibraryStore.ts#listSortedSongs",
   "library/LibraryStore.ts#listArtists",
   "library/LibraryStore.ts#tasteHistory",
   "library/LibraryStore.ts#countedListening",
@@ -370,19 +369,6 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
     reason: "An explicit playlist import matches entries against the Library before saving.",
     capabilities: ["library/LibraryStore.ts#listSongs"],
   },
-  "library/sectionSongs.ts#collections": {
-    howOften:
-      "Once per explicit Library section menu or playback action requesting artist collection ids.",
-    reason:
-      "Explicit section actions read the selected section songs/artists for playback and menus.",
-    capabilities: ["library/LibraryStore.ts#listArtists"],
-  },
-  "library/sectionSongs.ts#librarySectionSongs": {
-    howOften: "Once per explicit Songs section menu or playback action, in its saved SQL sort.",
-    reason:
-      "Explicit section actions read the selected section songs/artists for playback and menus.",
-    capabilities: ["library/LibraryStore.ts#listSortedSongs"],
-  },
 
   "playback/ActionsMenu.tsx#usePlaylistDownloadEntries": {
     howOften: FOLLOWED_FINDER,
@@ -392,12 +378,6 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
       "ytmusic/libraryFinder.ts#useLoadedInLibrary",
       "ytmusic/libraryFinder.ts#useLoadedLibraryFinder",
     ],
-  },
-  "playback/ActionsMenu.tsx#useFavoritesDownloadEntries": {
-    howOften: FOLLOWED_FINDER,
-    reason:
-      "Visible Favorites entry menu checks which favorites without a file the Library already has; created for a user action.",
-    capabilities: ["ytmusic/libraryFinder.ts#useLoadedInLibrary"],
   },
   "playback/itemActions.ts#useStreamedSongFinder": {
     howOften: FOLLOWED_FINDER,
@@ -557,6 +537,11 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
       "ytmusic/libraryFinder.ts#useLoadedInLibrary",
     ],
   },
+  "ytmusic/YtPlaylistHead.tsx#YtPlaylistActionsMenu": {
+    howOften: FOLLOWED_FINDER,
+    reason: "Explicit playlist menu resolves downloaded songs while the card is shown.",
+    capabilities: ["ytmusic/libraryFinder.ts#useInLibraryBetweenFrames"],
+  },
   "ytmusic/YtArtistActions.tsx#openYtArtistActions": {
     howOften: "Once per explicit artist menu action; finder reads are shared per Library version.",
     reason: "Explicit artist menu resolves its entries at action time.",
@@ -692,10 +677,16 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
       "Favorites' download button resolves its favorites without a file between frames, once per list read, as a playlist's does.",
     capabilities: ["ytmusic/libraryFinder.ts#useInLibraryBetweenFrames"],
   },
-  "ytmusic/YtSongList.tsx#YtSongListPage": {
+  "ytmusic/ytAlbumPage.ts#useYtAlbumPage": {
     howOften: FOLLOWED_FINDER,
     reason:
-      "Only a loaded remote list after screen settlement follows the finder; offline/loading pages render without acquiring it.",
+      "Only a loaded YT Music album page after screen settlement follows the finder, to play the Library's file of each song it has; offline/loading pages render without acquiring it.",
+    capabilities: ["ytmusic/libraryFinder.ts#useLibraryFinder"],
+  },
+  "ytmusic/ytPlaylistPage.tsx#useYtPlaylistPage": {
+    howOften: FOLLOWED_FINDER,
+    reason:
+      "Only a loaded remote playlist after screen settlement follows the finder; offline/loading pages render without acquiring it.",
     capabilities: ["ytmusic/libraryFinder.ts#useLibraryFinder"],
   },
 };
@@ -705,7 +696,7 @@ export const OPENING_REQUESTS: Record<string, Exception> = {
     reason:
       "Only a guest submitting the YouTube Music tab's search sends this request. Now Playing installs the listener. The host checks consent, connectivity, mobile data and the shared allowance before sending (#2445).",
   },
-  "catalog/songArtwork.ts#useSongArtwork": {
+  "catalog/songArtwork.ts#useShownCover": {
     kind: "opening",
     reason:
       "Visible artwork recovery (#2539) waits for screen settlement and a cancellable free turn, checks Android connectivity and YT Music consent before each request and uses the shared search allowance for missing recordings. Only qualifying songs and albums persist artwork.",
@@ -994,6 +985,11 @@ export const OPENING_REQUESTS: Record<string, Exception> = {
     reason:
       "Completed swipe or chosen menu action; sharing/downloading is never called by row mount.",
   },
+  "ytmusic/YtPlaylistHead.tsx#openYtPlaylistActions": {
+    kind: "gesture",
+    reason:
+      "A YT Music playlist's ⋯ opens its menu; Magic Queue and downloads start only from a chosen entry.",
+  },
   "ytmusic/YtAlbumActions.tsx#openFoundYtAlbumActions": {
     kind: "gesture",
     reason: "Album long-press/menu gesture reads the album to populate its action card.",
@@ -1034,7 +1030,7 @@ export const TASTE_SOURCE_SEEDS = [
 export const TASTE_SOURCES: Record<string, Exception> = {
   "playback/tasteDerivation.ts#tasteLibraryRows": {
     reason:
-      "Due picks/shared taste seek at most 128 songs and identity-only artists per turn; sorting/mapping of the copy uses canonical runSteps. Due Home is screen-settled; taste-source stamps discard writes. Covered by tasteDerivation.test.ts and magicQueueJob.test.ts.",
+      "The taste derivation seeks at most 128 songs and identity-only artists per turn; sorting/mapping of the copy uses canonical runSteps. Taste-source stamps discard writes. Covered by tasteDerivation.test.ts and tasteSnapshot.test.ts.",
     capabilities: [
       "library/LibraryStore.ts#mixSongsPage",
       "library/LibraryStore.ts#tasteArtistsPage",
@@ -1053,11 +1049,6 @@ export const TASTE_SOURCES: Record<string, Exception> = {
   "playback/tasteDerivation.ts#tasteSnapshot": {
     reason:
       "Constant-size before/after stamps of taste-source writes protect yielding source walks without holding a transaction across scheduler turns; after three discarded walks the last runs in one task (ti's synchronous read), so a write storm can't livelock it. Covered by tasteSnapshot.test.ts and tasteDerivation.test.ts.",
-    capabilities: ["library/LibraryStore.ts#tasteRevision"],
-  },
-  "playback/tasteDerivation.ts#stableTasteSnapshot": {
-    reason:
-      "The same constant-size stamps keep due picks current at publication, at most three attempts. Covered by tasteSnapshot.test.ts and magicQueueJob.test.ts.",
     capabilities: ["library/LibraryStore.ts#tasteRevision"],
   },
 };
@@ -1271,6 +1262,9 @@ export const OWN_PRESS: Record<string, Exception> = {
     reason:
       "A switch row, in Settings and on the Smart playlists card: the whole row toggles it and reads as one switch (#1681).",
   },
+  "party/PartyQr.tsx#PartyQrCover": {
+    reason: "The link field (#2616): the address cut to its width, with Copy at its end.",
+  },
   "party/PartyRequests.tsx#RequestRow": {
     reason:
       "The request artwork and title share a hold for Decline and both swipe actions for TalkBack. Approve has its own IconButton (#2443).",
@@ -1299,10 +1293,10 @@ export const OWN_PRESS: Record<string, Exception> = {
   "nowPlaying/PlayerView.tsx#MetaLink": {
     reason: "Now Playing's artist and album links: text with the link role.",
   },
-  "app/library/album/[id].tsx#AlbumHead": {
-    reason: "The album page's artist line is a link to the artist.",
+  "catalog/AlbumBackCover.tsx#ArtistLine": {
+    reason: "An album page's artist line is a link to the artist.",
   },
-  "app/library/playlist/[id].tsx#PlaylistHead": {
+  "catalog/PlaylistHead.tsx#PlaylistHead": {
     reason: "The playlist's cover opens its image card: the artwork is the control's face.",
   },
   "collaboration/CollaborationScreen.tsx#CollaborationScreen": {

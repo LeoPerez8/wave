@@ -43,9 +43,16 @@ export const writeViewPng = async (view: ImageSource, fileName: string): Promise
 /** Copies a shared image ([writeViewPng]) into the gallery, in Pictures/Wave. */
 export const saveImageToGallery = (path: string): Promise<void> => share().saveToGallery(path);
 
-/** Opens Android's share sheet with a shared image ([writeViewPng]). */
-export const openImageShareSheet = (path: string, title: string): Promise<void> =>
-  share().shareImage(path, title);
+/** Writes a PNG drawn without a view, in base64, as [writeViewPng] does. */
+export const writePng = async (base64: string, fileName: string): Promise<string> =>
+  share().writeImage(base64, fileName);
+
+/** Opens Android's share sheet with a shared image ([writeViewPng]), and [text] beside it. */
+export const openImageShareSheet = (
+  path: string,
+  title: string,
+  text: string | null = null,
+): Promise<void> => share().shareImage(path, title, text);
 
 /**
  * The Facebook App ID Instagram's Stories intent needs (app.config.ts extra);

@@ -896,7 +896,6 @@ export const pullPlaylistRows = async (
     ...(playlists?.rows ?? []).map((row) => ({ table: PLAYLISTS, row })),
     ...(entries?.rows ?? []).map((row) => ({ table: ENTRIES, row })),
   ];
-  // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array
   changed.sort((a, b) => Number(a.row.change_no) - Number(b.row.change_no));
   const page = changed.slice(0, pageSize);
   const of = (table: SyncTable) =>

@@ -374,7 +374,6 @@ export interface GenrePassCandidate {
 export const genrePassOrder = <C extends GenrePassCandidate>(candidates: readonly C[]): C[] =>
   candidates
     .map((candidate, at) => ({ candidate, at }))
-    // oxlint-disable-next-line unicorn/no-array-sort -- sorts the fresh array map made; Hermes lacks toSorted
     .sort(
       (a, b) =>
         b.candidate.countedPlays - a.candidate.countedPlays ||

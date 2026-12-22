@@ -41,7 +41,8 @@ test("an artist page's section heads are titles, not catalog lines", () => {
 
 test("both artist pages size a section slot by the title head at the font scale", () => {
   for (const path of ["app/library/artist/[id].tsx", "app/library/yt-artist/[id].tsx"])
-    assert.match(read(path), /<ArtistTabsList\b/, `${path} lists its tabs with ArtistTabsList`);
+    assert.match(read(path), /<ArtistPage\b/, `${path} draws the Artist page`);
+  assert.match(read("catalog/ArtistPage.tsx"), /<ArtistTabsList\b/);
   assert.match(
     read("library/ArtistTabsList.tsx"),
     /artistSlotSize\(\s*item\.type,\s*titleHeadHeight\(fontScale\)/,

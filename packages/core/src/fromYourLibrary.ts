@@ -59,7 +59,6 @@ export const playlistPlays = (
       latestPlayAt: Math.max(so?.latestPlayAt ?? startedAt, startedAt),
     });
   }
-  // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh copy; Hermes lacks toSorted
   return [...byPlaylist.values()].sort((a, b) => a.id - b.id);
 };
 
@@ -78,22 +77,19 @@ export const fromYourLibrary = <P extends { readonly id: number; readonly sort: 
   plays: readonly PlaylistPlays[],
 ): P[] => {
   const playsOf = new Map(plays.map((entry) => [entry.id, entry]));
-  return (
-    playlists
-      .flatMap((playlist) => {
-        const entry = playsOf.get(playlist.id);
-        return entry === undefined || entry.plays <= 0 ? [] : [{ playlist, entry }];
-      })
-      // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh copy; Hermes lacks toSorted
-      .sort(
-        (a, b) =>
-          b.entry.recentPlays - a.entry.recentPlays ||
-          b.entry.plays - a.entry.plays ||
-          b.entry.latestPlayAt - a.entry.latestPlayAt ||
-          (a.playlist.sort < b.playlist.sort ? -1 : a.playlist.sort > b.playlist.sort ? 1 : 0) ||
-          a.playlist.id - b.playlist.id,
-      )
-      .slice(0, FROM_YOUR_LIBRARY_PLAYLISTS)
-      .map(({ playlist }) => playlist)
-  );
+  return playlists
+    .flatMap((playlist) => {
+      const entry = playsOf.get(playlist.id);
+      return entry === undefined || entry.plays <= 0 ? [] : [{ playlist, entry }];
+    })
+    .sort(
+      (a, b) =>
+        b.entry.recentPlays - a.entry.recentPlays ||
+        b.entry.plays - a.entry.plays ||
+        b.entry.latestPlayAt - a.entry.latestPlayAt ||
+        (a.playlist.sort < b.playlist.sort ? -1 : a.playlist.sort > b.playlist.sort ? 1 : 0) ||
+        a.playlist.id - b.playlist.id,
+    )
+    .slice(0, FROM_YOUR_LIBRARY_PLAYLISTS)
+    .map(({ playlist }) => playlist);
 };

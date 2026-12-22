@@ -297,7 +297,6 @@ export const createSearchCatalog = <S extends string, E extends SearchEntry>(
           }
         }
       }
-      // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
       const added = [...rows].sort(order);
       const merged: unknown[] = [];
       let next = 0;

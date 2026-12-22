@@ -273,7 +273,6 @@ export const placeGeniusReferents = (
       return { referent, text: fragment.text };
     })
     .filter((each) => each.text !== "")
-    // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
     .sort((a, b) => b.text.length - a.text.length);
   for (const { referent, text } of wanted) {
     const inside = new Set<number>();
@@ -302,7 +301,6 @@ export const placeGeniusReferents = (
     }
   }
   return {
-    // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
     lines: highlights.map((spans) => spans.sort((a, b) => a.start - b.start)),
     unplaced: referents.filter((referent) => !placed.has(referent)),
   };
@@ -351,7 +349,6 @@ export const geniusLineSegments = (
     ]),
   ]
     .filter((cut) => cut >= 0 && cut <= text.length)
-    // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
     .sort((a, b) => a - b);
   return cuts.slice(0, -1).map((start, at) => {
     let word = -1;

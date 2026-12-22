@@ -57,7 +57,7 @@ Desktop verification uses Node and sql.js, not Hermes or Android SQLite. Targete
 cover candidate reads and every SQL sort; work-count tests cover completed-run coalescing,
 read failures and stale answers, focus registrations, shared finder identities and free-turn
 playlist reads. Core tests cover indexed settlement and unchanged fill order/pauses. Existing
-source guards retain exact owners and include the new `listSortedSongs` capability.
+source guards retain exact owners.
 
 ## Behavior kept and limits
 

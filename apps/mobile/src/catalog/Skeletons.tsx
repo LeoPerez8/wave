@@ -247,11 +247,13 @@ function ActionSkeleton() {
  * Play and Shuffle's stand-in, on a line as tall as theirs. Screen readers
  * skip it: the songs' skeleton below says the page is loading.
  */
-export function PlayShuffleSkeleton() {
+export function PlayShuffleSkeleton({ centred = false }: { centred?: boolean } = {}) {
   return (
     <View
       {...HIDDEN}
-      className="flex-row items-center"
+      className={
+        centred ? "flex-row items-center justify-center self-stretch" : "flex-row items-center"
+      }
       style={{ minHeight: 48, columnGap: CELL * 4 }}
     >
       <ActionSkeleton />

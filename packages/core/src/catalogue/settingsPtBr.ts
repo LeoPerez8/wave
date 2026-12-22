@@ -509,7 +509,7 @@ export const settingsPtBr: typeof settingsEn = {
       : beats > 0
         ? "Há uma pausa entre as músicas. "
         : "A próxima música entra na batida que viria a seguir. ") +
-    "Sem batida clara ou com ritmos muito diferentes, cada tempo vale meio segundo. Ao pular, a troca é imediata.",
+    "Sem batida clara ou com ritmos muito diferentes, o silêncio entre as músicas é cortado e elas se sobrepõem por 2 segundos, um a mais por tempo antes e um a menos por tempo depois. Ao pular, a troca é imediata.",
   asASongEndsOnItsOwn:
     "Quando uma música termina, a próxima entra gradualmente durante este período. Pular ou escolher uma música troca imediatamente. Desativado, as músicas tocam uma após a outra, sem intervalo.",
   dontPlayExplicit: "Não reproduzir conteúdo explícito",

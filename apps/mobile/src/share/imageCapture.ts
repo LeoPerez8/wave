@@ -39,7 +39,6 @@ export const useCapturedImage = (uri: string | null | undefined): (() => void) |
       if (!settled.current) capture.settle();
     };
     // `uri` isn't read in here: a new image loads afresh, so it registers again.
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies
   }, [capture, loading, uri]);
   if (!loading) return undefined;
   return () => {

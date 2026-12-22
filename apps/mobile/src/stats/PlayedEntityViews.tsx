@@ -20,18 +20,26 @@ import { showMessage } from "@/overlay/alert";
 import { openAlbumActions, openArtistActions } from "@/playback/ActionsMenu";
 import { ArtworkRow } from "@/search/ArtworkRow";
 import { useYtMusicEnabled, ytMusicEnabled } from "@/settings/ytMusic";
-import { openYtAlbum, openYtArtistNamed } from "@/ytmusic/routes";
+import { openPageFor } from "@/library/pageOpening";
 import { YtMusic } from "@/ytmusic/YtMusic";
 
 const openOnlineAlbum = async (album: OnlineAlbum): Promise<void> => {
+  // The Library may have it by now: its page opens before anything is asked online.
+  const tap = { kind: "album", title: album.title, artists: album.artists } as const;
+  if (await openPageFor({ ...tap, browseId: null })) return;
   if (!ytMusicEnabled()) return;
   try {
-    const result = await openPlayedRelease(album, ytMusicEnabled, searchYtAlbums, (id) =>
-      openYtAlbum(id, {
-        title: album.title,
-        line: album.albumArtist,
-        artworkUrl: album.artworkUrl,
-      }),
+    const result = await openPlayedRelease(
+      album,
+      ytMusicEnabled,
+      searchYtAlbums,
+      (id) =>
+        void openPageFor(
+          { ...tap, browseId: id },
+          {
+            album: { title: album.title, line: album.albumArtist, artworkUrl: album.artworkUrl },
+          },
+        ),
     );
     const { strings } = currentLocalisation();
     if (result === "missing")
@@ -105,7 +113,7 @@ export const usePlayedArtist = (artist: PlayedArtist) => {
       : artist,
     open: () => {
       if ("online" in artist) {
-        if (ytMusicEnabled()) openYtArtistNamed(artist.name);
+        void openPageFor({ kind: "artist", name: artist.name, browseId: null });
       } else openArtist(artist.id, artist);
     },
     menu: isOnlineArtist ? undefined : () => openArtistActions(artist),

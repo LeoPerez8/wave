@@ -33,9 +33,7 @@ const playlistIds = sql<string | null>`(SELECT group_concat(id) FROM (
   ORDER BY playlist_items.playlist_id))`;
 
 /** [ids] in order; a fresh array, sorted in place (Hermes lacks `toSorted`). */
-const sortedIds = (ids: readonly number[]): number[] =>
-  // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh copy; Hermes lacks toSorted
-  [...ids].sort((a, b) => a - b);
+const sortedIds = (ids: readonly number[]): number[] => [...ids].sort((a, b) => a - b);
 
 const readIds = (ids: string | null): number[] =>
   ids === null ? [] : sortedIds(ids.split(",").map(Number));

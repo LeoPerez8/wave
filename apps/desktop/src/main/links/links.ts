@@ -82,7 +82,8 @@ export interface LinksOptions {
   readonly start: (song: { readonly id: number } | YtAlbumSong) => Promise<void>;
   /** Keeps what Wave learnt about a streamed song after it started (its album). */
   readonly remember?: (song: YtAlbumSong) => void;
-  readonly writeClipboard: (text: string) => void;
+  /** Settles once the clipboard holds [text]; a link is said to be copied only then. */
+  readonly writeClipboard: (text: string) => Promise<void>;
   readonly changed: () => void;
   readonly fetch?: typeof globalThis.fetch;
   /** The streamed song a page or the queue brought, by its video id (Share's card and links). */
@@ -285,9 +286,9 @@ export const createDesktopLinks = (options: LinksOptions) => {
       return { ...card, items: desktopSongShareMenu(links, strings) };
     },
     /** Puts one of Share's song addresses on the clipboard; anything else is refused. */
-    copyShareLink: (url: string, language: AppLanguage): CopyLinkResult => {
+    copyShareLink: async (url: string, language: AppLanguage): Promise<CopyLinkResult> => {
       if (!isShareLink(url)) throw new Error("Refused a link Share doesn't give");
-      options.writeClipboard(url);
+      await options.writeClipboard(url);
       return { kind: "copied", message: catalogueOf(language, "desktop").share.linkCopied };
     },
     /** Share to Spotify: [account] asks Spotify, and the playlist's link goes to the clipboard. */
@@ -391,7 +392,7 @@ export const createDesktopLinks = (options: LinksOptions) => {
           playlist.playlist.name,
           matched.ids,
         );
-        options.writeClipboard(ytMusicPlaylistUrl(shared));
+        await options.writeClipboard(ytMusicPlaylistUrl(shared));
         return {
           kind: "copied",
           message: `${strings.share.linkCopied} · ${strings.share.found(matched.found, matched.total)}`,
@@ -458,7 +459,7 @@ export const createDesktopLinks = (options: LinksOptions) => {
             message: link.note ?? strings.share.linkNotes.failed,
           },
         };
-      options.writeClipboard(link.url);
+      await options.writeClipboard(link.url);
       return { kind: "copied", message: strings.share.linkCopied };
     },
     open: async (text: string, language: "en" | "pt-BR"): Promise<OpenLinkResult> => {

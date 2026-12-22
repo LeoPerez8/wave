@@ -27,7 +27,6 @@ export const listeningHistoryDays = <T extends { readonly startedAt: number }>(
   language: AppLanguage = "en",
 ): readonly ListeningHistoryDay<T>[] =>
   localDays(
-    // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh copy; Hermes lacks toSorted
     [...plays].sort((a, b) => b.startedAt - a.startedAt),
     (play) => play.startedAt,
     now,

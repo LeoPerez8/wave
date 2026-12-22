@@ -6,10 +6,10 @@ import {
 } from "@wave/core";
 
 import { AlbumCard } from "@/catalog/cards/AlbumCard";
+import { openPageFor } from "@/library/pageOpening";
 import { selectableRow } from "@/selection/selectableRow";
 import type { ListSelection } from "@/selection/useListSelection";
 
-import { openYtAlbum } from "./routes";
 import { openYtAlbumActions } from "./YtAlbumActions";
 
 /**
@@ -60,7 +60,17 @@ export function YtReleaseCard({
       {...selectableRow(
         album,
         selection,
-        () => openYtAlbum(album.browseId, head),
+        () =>
+          void openPageFor(
+            {
+              kind: "album",
+              title: album.title,
+              artists: album.artists,
+              year: album.year,
+              browseId: album.browseId,
+            },
+            { album: head },
+          ),
         (options) => openYtAlbumActions({ browseId: album.browseId, ...head }, options),
         undefined,
         // Its menu reads the album's page first: not on a tap (#1645).

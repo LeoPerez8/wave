@@ -86,7 +86,7 @@ describe("menuLayout", () => {
   });
 
   test("a Library collection: Play, Play Next, Add to Queue and Add to Playlist cards, Shuffle first in the list", () => {
-    for (const kind of ["album", "artist", "genre", "section"] as const) {
+    for (const kind of ["album", "artist", "genre"] as const) {
       const layout = menuLayout(kind, menu(kind, { artistIds: [3] }));
       assert.deepEqual(layout.cards, ["play", "playNext", "addToQueue", "addToPlaylist"], kind);
       assert.equal(layout.list[0]?.action, "shuffle", kind);
@@ -101,7 +101,8 @@ describe("menuLayout", () => {
       menu("playlist", { artistIds: [3] }, { selectable: true, onlineLookups: true }),
     );
     assert.deepEqual(layout.cards, ["play", "playNext", "addToQueue", "addToPlaylist"]);
-    assert.deepEqual(names(layout.list), ["shuffle", "magicQueue", "goToArtist"]);
+    // A playlist's menu is `playlistMenu`'s: it leads to no artist, whatever its songs credit.
+    assert.deepEqual(names(layout.list), ["shuffle", "magicQueue"]);
     assert.deepEqual(names(layout.more), [
       "renamePlaylist",
       "share",

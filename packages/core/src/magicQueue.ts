@@ -18,6 +18,7 @@ import {
   type DjRound,
 } from "./djRounds.ts";
 import { type GenreProfile, type GenreProfileOf, type GenreTagged } from "./genreAffinity.ts";
+import { GENRE_FITS, genreFit, type GenreFit } from "./genreFit.ts";
 import {
   commonStyle,
   songFamilies,
@@ -373,8 +374,38 @@ export const magicSessionOrbit = (
   return only !== null && isTasteAccount(only) ? only : null;
 };
 
+/**
+ * Where a Magic Queue can be started from: Home's Magic Queue section, In
+ * your orbit, Search, a long-press menu, a song link, Continue Queue, DJ, a
+ * Jam, or another account's orbit.
+ */
+export const MAGIC_STARTS = [
+  "home",
+  "in-your-orbit",
+  "search",
+  "menu",
+  "link",
+  "continue",
+  "dj",
+  "jam",
+  "other-orbit",
+] as const;
+
+export type MagicStartedFrom = (typeof MAGIC_STARTS)[number];
+
+/** Why a song is in a Magic Queue, and how its genre fits the seed's. */
+export interface MagicPick {
+  /** The song it started with, a batch's (batches and places from 1), or a late batch's stand-in. */
+  readonly at: "first" | "stand-in" | { readonly batch: number; readonly place: number };
+  readonly fit: GenreFit;
+}
+
 /** A Magic Queue under way: plain JSON saved with its queue. */
 export interface MagicSession {
+  /** Where it was started, for the app log (`magicPlay`). Sessions saved before have none. */
+  readonly startedFrom?: MagicStartedFrom;
+  /** The songs it picked, by queue track id, for the app log. Sessions saved before have none. */
+  readonly picks?: Readonly<Record<string, MagicPick>>;
   /**
    * Whose taste it follows, in order: one other account for Other orbits
    * (started from their orbit). None for a Magic Queue of the owner's own
@@ -565,6 +596,7 @@ export const startMagicQueue = (
   {
     id,
     random,
+    startedFrom,
     radio,
     ytShare = YT_SHARE_START,
     faithful = false,
@@ -576,6 +608,7 @@ export const startMagicQueue = (
   }: {
     readonly id: string;
     readonly random: RandomSource;
+    readonly startedFrom?: MagicStartedFrom;
     readonly radio?: MagicRadioSeed;
     readonly ytShare?: number;
     readonly faithful?: boolean;
@@ -604,6 +637,10 @@ export const startMagicQueue = (
   return {
     session: {
       id,
+      ...(startedFrom === undefined ? {} : { startedFrom }),
+      picks: {
+        [pick.trackId]: { at: "first", fit: genreFit(radio?.profile, () => null, pick, true, []) },
+      },
       ...(faithful ? { faithful: true } : {}),
       ...(plainPlay ? { plainPlay: true } : {}),
       ...(tasteMembers === undefined || tasteMembers.length === 0 ? {} : { tasteMembers }),
@@ -770,6 +807,7 @@ export const startStreamedMagicQueue = (
   song: YtSong,
   {
     id,
+    startedFrom,
     ytShare,
     faithful = false,
     plainPlay = false,
@@ -777,6 +815,7 @@ export const startStreamedMagicQueue = (
     tasteMembers,
   }: {
     readonly id: string;
+    readonly startedFrom?: MagicStartedFrom;
     readonly ytShare?: number;
     readonly faithful?: boolean;
     readonly plainPlay?: boolean;
@@ -793,6 +832,7 @@ export const startStreamedMagicQueue = (
     {
       id,
       random: () => 0,
+      ...(startedFrom === undefined ? {} : { startedFrom }),
       faithful,
       plainPlay,
       ...(tasteMembers === undefined ? {} : { tasteMembers }),
@@ -823,7 +863,6 @@ const MAX_SEED_SONGS = 200;
 /** Up to `MAX_SEED_SONGS` of [songs], the most played, in their order. */
 const mostPlayed = (songs: readonly MagicSeedSong[]): readonly MagicSeedSong[] => {
   if (songs.length <= MAX_SEED_SONGS) return songs;
-  // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
   const kept = new Set([...songs].sort((a, b) => b.plays - a.plays).slice(0, MAX_SEED_SONGS));
   return songs.filter((song) => kept.has(song));
 };
@@ -1316,7 +1355,6 @@ export const magicRadioArtists = (
   const counts = new Map<string, number>();
   for (const artist of seedArtists) counts.set(artist, (counts.get(artist) ?? 0) + 1);
   const ranked = [...counts.entries()];
-  // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
   ranked.sort((a, b) => b[1] - a[1]);
   return ranked.slice(0, RADIO_ARTISTS).map(([artist]) => artist);
 };
@@ -1422,6 +1460,20 @@ const parseTasteMembers = (
   return parsed.length === 0 ? undefined : parsed;
 };
 
+const GENRE_FIT_NAMES: ReadonlySet<unknown> = new Set(GENRE_FITS);
+const STARTS: ReadonlySet<unknown> = new Set(MAGIC_STARTS);
+
+/** Whether [value] is a saved `MagicPick`. */
+const isPick = (value: unknown): value is MagicPick => {
+  if (!isRecord(value) || !GENRE_FIT_NAMES.has(value["fit"])) return false;
+  const at = value["at"];
+  return (
+    at === "first" ||
+    at === "stand-in" ||
+    (isRecord(at) && Number.isInteger(at["batch"]) && Number.isInteger(at["place"]))
+  );
+};
+
 /**
  * [session] as it's saved, the JSON `parseMagicSession` reads: its DJ
  * choices as `storedDjSettings` keeps them, so an older build reads the
@@ -1474,6 +1526,8 @@ export const parseMagicSession = (value: unknown): MagicSession | null => {
     );
   const jamTurn = value["jamTurn"];
   const jamAttribution = value["jamAttribution"];
+  const startedFrom = value["startedFrom"];
+  const picks = value["picks"];
   const validSeedRadios =
     isRecord(seedRadios) &&
     typeof seedRadios["batch"] === "number" &&
@@ -1494,6 +1548,10 @@ export const parseMagicSession = (value: unknown): MagicSession | null => {
         (signal["song"]["style"] === null || typeof signal["song"]["style"] === "string"),
     );
   return {
+    ...(STARTS.has(startedFrom) ? { startedFrom: startedFrom as MagicStartedFrom } : {}),
+    ...(isRecord(picks) && Object.values(picks).every(isPick)
+      ? { picks: picks as Readonly<Record<string, MagicPick>> }
+      : {}),
     ...(validSeed ? { radioSeed: radioSeed as unknown as MagicSongRadioSeed } : {}),
     ...(value["continuation"] === true ? { continuation: true } : {}),
     ...(value["faithful"] === true ? { faithful: true } : {}),

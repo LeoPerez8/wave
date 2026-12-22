@@ -1,5 +1,5 @@
 import { currentLocalisation } from "@/localisation/localisation";
-import { playlistQueueItems, type LibrarySectionSlug, type QueueContext } from "@wave/core";
+import { playlistQueueItems, type QueueContext } from "@wave/core";
 
 import { playlistEntries } from "@/library/sectionSongs";
 import { showError } from "@/overlay/alert";
@@ -7,12 +7,6 @@ import { showToast } from "@/overlay/toast";
 
 import { targetEntries, type ActionItems } from "./actionTargets";
 import { playPlaylist, playSongs } from "./actions";
-
-/** The queue context of a Library entry, as its own list plays it (Songs, Favorites). */
-const sectionContext = (slug: LibrarySectionSlug): QueueContext =>
-  slug === "songs" || slug === "favorites"
-    ? { kind: slug, id: null }
-    : { kind: "librarySection", id: slug };
 
 /**
  * A collection menu's Play and Shuffle: replaces the queue with [target]'s
@@ -39,12 +33,10 @@ export const playTarget = (target: ActionItems, shuffle: boolean): void => {
       }
       case "album":
       case "artist":
-      case "genre":
-      case "section": {
+      case "genre": {
         const item = target.items[0];
         if (item === undefined) return;
-        const context: QueueContext =
-          "slug" in item ? sectionContext(item.slug) : { kind: target.kind, id: String(item.id) };
+        const context: QueueContext = { kind: target.kind, id: String(item.id) };
         const songs = (await targetEntries(target)).flatMap((entry) =>
           entry.source === "library" ? [entry.track] : [],
         );

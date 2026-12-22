@@ -342,7 +342,6 @@ export const createLibraryQueries = <V>(options: {
     const retained = [...entries.values()].filter(
       (entry) => entry.consumers.size === 0 && entry.keepers === 0,
     );
-    // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
     retained.sort((a, b) => a.releasedAt - b.releasedAt);
     for (const entry of retained.slice(0, Math.max(0, retained.length - limits.maxRetained))) {
       drop(entry);

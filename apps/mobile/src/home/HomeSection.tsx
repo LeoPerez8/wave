@@ -428,7 +428,7 @@ function DiscoverMixRow({
         const shows = [mix.id, caption.artworkUrl, caption.title, caption.artists, caption.line];
         const item = items[place]!;
         return (
-          // oxlint-disable-next-line react/no-array-index-key -- a place crossfades from the mix it had to the one it has now
+          // A place crossfades from the mix it had to the one it has now.
           <Crossfade key={place} swapKey={shows.join("\n")}>
             <PlaylistCard
               name={caption.title}
@@ -540,7 +540,7 @@ const MagicQueuePage = memo(function MagicQueuePage({
   return (
     <MagicQueueGrid width={width} minHeight={mounted < count ? height : undefined}>
       {tiles.slice(0, mounted).map(({ key, tile }, place) => (
-        // oxlint-disable-next-line react/no-array-index-key -- a place crossfades between its previous and next song
+        // A place crossfades between its previous and next song.
         <Crossfade key={place} swapKey={key}>
           {tile}
         </Crossfade>
@@ -722,7 +722,9 @@ function LibraryTile({
       size={size}
       label={strings.discover.startMagicQueue(song.title, song.artist, song.album)}
       checked={selection.selecting ? selection.isChecked(item) : undefined}
-      onPress={() => (selection.selecting ? selection.toggle(item) : startMagicQueueFrom(song))}
+      onPress={() =>
+        selection.selecting ? selection.toggle(item) : startMagicQueueFrom(song, "home")
+      }
       onLongPress={
         selection.selecting
           ? undefined

@@ -35,6 +35,7 @@ import { usePlayingTitleStyle, WavyUnderline } from "@/catalog/WavyUnderline";
 import { Press } from "@/motion/Press";
 import { useRenderCount } from "@/perf/perf";
 import { useThemeColor } from "@/theme/useThemeColor";
+import { useRowChecked } from "./rowChecks";
 import type { SongRowPresentation } from "./songListModel";
 import { VersionTitle } from "./VersionTitle";
 
@@ -133,6 +134,8 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
   const { rowKey, onPress, onLongPress, onSwipe, swipeRight, swipeLeft, removes } = props;
   const { extraActions = NO_ACTIONS, onExtraAction } = props;
   const { language } = useLocalisation();
+  // Its list's selection as it is now, so a check flipping renders this row alone (#2488).
+  const checked = useRowChecked(rowKey, props.checked);
   const press = useCallback(() => onPress(rowKey), [onPress, rowKey]);
   const preparesMenu = props.preparesMenu ?? true;
   // A menu prepared during the hold (#1611) gets its haptic from `Press`; any other at the delay.
@@ -185,7 +188,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
   );
   const check = props.selecting && (
     <View className="items-center" style={{ width: grid.stateCell }}>
-      {props.checked ? (
+      {checked ? (
         <IconCircleCheckFilled size={ICON.button.size} color={accent} />
       ) : (
         <IconCircle size={ICON.button.size} color={tertiary} strokeWidth={ICON.button.stroke} />
@@ -203,7 +206,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
       accessibilityHint={props.accessibilityHint}
       accessibilityState={
         props.selecting
-          ? { disabled: props.disabled, checked: props.checked }
+          ? { disabled: props.disabled, checked }
           : { disabled: props.disabled, selected: props.playing }
       }
       disabled={props.disabled}

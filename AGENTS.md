@@ -15,6 +15,11 @@ Code through `CLAUDE.md` and Gemini CLI through `.gemini/settings.json`. Skills 
   (`packages/core/src/catalogue/`) in English and Brazilian Portuguese, with the glossary in
   `docs/spec.md` › Language; a PR that adds UI text adds both. The untranslated-text check fails
   on literal UI text (`docs/untranslated-text-check.md` exempts a log line or id).
+- A screen is chosen by what it shows, never by where its data came from: one Album page, one
+  Artist page and one Playlist page, each filled by any source through a reader. What a playlist
+  allows comes from its model (Core's `playlistAbilities`) (`docs/spec.md` › Solution).
+- Where Wave picks songs, the goal is fewer early skips and more music discovered. A change there
+  says which of the two it should move and is checked against the app log (`docs/spec.md` › Goal).
 - `main` is the only working branch. Branch from the newest `origin/main` as
   `feat/<issue>-<slug>` (`fix/<issue>-<slug>` for a bug fix) and land through a PR. Its title is
   the patch-note line, one line a user understands; its body has the same line as `pt-BR: …` and
@@ -56,8 +61,8 @@ Code through `CLAUDE.md` and Gemini CLI through `.gemini/settings.json`. Skills 
   `C:/w` with its own install, and `scripts/lane.sh release <lane> <branch>` frees it once the
   branch has merged; it refuses a lane now on another branch or holding unpushed work. With 8 lanes taken, `take` opens a 9th and more (12 at most) only while the machine has
   room, and otherwise says which reading stopped it: wait or ask the owner, never get around it.
-  `take` records your session as the lane's holder and reuses only an empty lane (holder gone or
-  branch merged, nothing unpushed); `scripts/lane.sh list` shows each lane active, parked or
+  `take` records your session as the lane's holder and reuses only an empty lane (nothing
+  unpushed, and its holder gone or the branch it was taken for merged); `scripts/lane.sh list` shows each lane active, parked or
   empty. Commit and push before you stop: an empty lane can go to someone else, and `take` on
   your branch gets it back. The main checkout follows `main` (`scripts/lane.sh main`); read the
   current app there and edit nowhere but a lane. While working, run `pnpm test:affected` and the typecheck of each
@@ -67,10 +72,12 @@ Code through `CLAUDE.md` and Gemini CLI through `.gemini/settings.json`. Skills 
 - Diagnosing a bug on a phone: its app log via `scripts/fetch-logs.sh <email>`. Building the app
   locally: `docs/agents/android-build-windows.md`.
 - Subagents run on Claude Opus or Codex, never Fable.
-- **Merge rule (#2316).** After review and the lane checks above, open the PR. For a small
-  phone UI fix under `apps/mobile/src/`, affected tests and mobile typecheck once on that
-  candidate still suffice locally. CI selects work on the merge of the pinned base and head.
-  Broad or uncertain impact requires full PR checks.
+- **Merge rule (#2316).** After review and the lane checks above, run `pnpm lint` and
+  `pnpm fallow:check --base origin/main` (the PR's base) once on each reviewed candidate, a later
+  commit's included, then open the PR. For a small phone UI fix under `apps/mobile/src/`, those
+  two, affected tests and mobile typecheck once on that candidate still suffice locally. CI
+  selects work on the merge of the pinned base and head. Broad or uncertain impact requires full
+  PR checks.
   - Require a successful `PR checks` and all applicable jobs on that integration. Missing,
     cancelled, stale, failing or unexpectedly skipped checks block merging. Collect independent
     failures and fix them together. Use Actions' **Re-run failed jobs** only for a transient

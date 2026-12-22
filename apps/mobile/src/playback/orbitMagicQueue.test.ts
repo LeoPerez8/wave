@@ -13,6 +13,8 @@ const harness = {
   search: null as unknown,
   /** The queues started, by how. */
   started: [] as string[],
+  /** Where each queue said it was started from. */
+  startedFrom: [] as string[],
   /** The toasts shown. */
   toasts: [] as string[],
   /** This Library's songs with a file, by recording key. */
@@ -63,8 +65,8 @@ const [{ startOrbitMagicQueue }] = await loadWithStubs<[typeof import("./orbitMa
     ),
     "./MagicQueue": stubModule(
       `import * as Effect from ${effect};
-       export const startMagicQueue = (seed) => Effect.sync(() => { ${shared}.started.push("library " + seed.id); });
-       export const startStreamedMagicQueue = (song) => Effect.sync(() => { ${shared}.started.push("stream " + song.videoId); });`,
+       export const startMagicQueue = (seed, _songs, _streamed, _continuation, start) => Effect.sync(() => { ${shared}.started.push("library " + seed.id); ${shared}.startedFrom.push(start.startedFrom); });
+       export const startStreamedMagicQueue = (song, start) => Effect.sync(() => { ${shared}.started.push("stream " + song.videoId); ${shared}.startedFrom.push(start.startedFrom); });`,
     ),
   },
 );
@@ -99,6 +101,7 @@ beforeEach(() => {
   harness.ytMusic = true;
   harness.search = null;
   harness.started = [];
+  harness.startedFrom = [];
   harness.toasts = [];
   harness.library = new Map([["kept", 7]]);
 });
@@ -143,4 +146,11 @@ test("all 9 with nothing playable says why", async () => {
 
   assert.deepEqual(harness.started, []);
   assert.deepEqual(harness.toasts, ["YT Music is off", "Couldn't start the Magic Queue"]);
+});
+
+test("a queue from a song or from all of them names another account's orbit as its start", async () => {
+  await run(startOrbitMagicQueue(dani, 0));
+  await run(startOrbitMagicQueue(dani, 1));
+  await run(startOrbitMagicQueue(dani, "all"));
+  assert.deepEqual(harness.startedFrom, ["other-orbit", "other-orbit", "other-orbit"]);
 });

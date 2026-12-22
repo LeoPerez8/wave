@@ -688,14 +688,10 @@ export type {
   AutoTrackList,
   AutoTrackListKind,
 } from "./auto.ts";
-export { LIBRARY_SECTION_SLUGS, sectionSongs } from "./librarySections.ts";
+export { LIBRARY_SECTION_SLUGS } from "./librarySections.ts";
 export { nothingToShow, shownLibrarySections } from "./nothingToShow.ts";
 export type { ListenerHoldings } from "./nothingToShow.ts";
-export type {
-  LibrarySectionSlug,
-  LibrarySectionSource,
-  SectionCollection,
-} from "./librarySections.ts";
+export type { LibrarySectionSlug } from "./librarySections.ts";
 export {
   cardContentHeight,
   cardKeepsKeyboard,
@@ -1145,7 +1141,6 @@ export {
   playlistCoverActions,
   splitActionBar,
   songMenuKey,
-  ytAlbumMenu,
   ytSongActions,
   ytSongMenu,
   ytSongMenuKey,
@@ -1163,8 +1158,6 @@ export type {
   SongEditEntry,
   LibraryArtistRef,
   StreamedArtists,
-  YtAlbumActionEntry,
-  YtAlbumMenuOptions,
   YtSongActionEntry,
   YtSongActionOptions,
   YtSongMenuEntry,
@@ -1381,6 +1374,7 @@ export type { PlayerAt, QueueUndo } from "./queueUndo.ts";
 export {
   MAGIC_QUEUE_CONTEXT,
   MAGIC_SKIP_MS,
+  MAGIC_STARTS,
   isMagicQueue,
   magicArtistKey,
   magicDjFirstSong,
@@ -1425,6 +1419,7 @@ export type {
   SearchSongTap,
   MagicSeedSong,
   MagicSession,
+  MagicStartedFrom,
   MagicOwnerMember,
   MagicTasteAccount,
   MagicTasteMember,
@@ -1446,13 +1441,26 @@ export {
 export { magicPickEnded } from "./magicQueue.ts";
 export { magicBatchLine } from "./magicBatchReport.ts";
 export type { MagicBatchOutcome, MagicBatchReport, MagicSourceCount } from "./magicBatchReport.ts";
+export {
+  magicOpenedBy,
+  magicPlay,
+  magicPlayLine,
+  magicPlaySummary,
+  parseMagicPlayLine,
+} from "./magicPlayReport.ts";
+export type {
+  MagicPlay,
+  MagicPlayRates,
+  MagicPlayReport,
+  MagicPlaySummary,
+} from "./magicPlayReport.ts";
 export type { MagicPickEnd } from "./magicQueue.ts";
 export { artistRanking } from "./moreFromArtist.ts";
 export type { ArtistRankingInput, ArtistRankingSong } from "./moreFromArtist.ts";
 export { ytPopularReadDue } from "./ytPopularRead.ts";
 export type { YtPopularReadContext } from "./ytPopularRead.ts";
 export { rankPopular } from "./popularSongs.ts";
-export { artistSongOrder } from "./artistSongOrder.ts";
+export { artistSongLeading, artistSongOrder } from "./artistSongOrder.ts";
 export { artistLibraryRows, inLibraryFilter, ytArtistPageRanks } from "./artistSongOrder.ts";
 export type { InLibraryFilter, RankedArtistSong } from "./artistSongOrder.ts";
 export { ytArtistOpening, ytArtistOpeningState } from "./ytArtistOpening.ts";
@@ -1902,9 +1910,7 @@ export type {
 export {
   FAVORITES_ORIGIN,
   favoritesDownload,
-  favoritesDownloadable,
   favoritesDownloadButton,
-  favoritesMenuDownloads,
 } from "./favoritesDownload.ts";
 export type {
   FavoritesDownload,
@@ -2100,6 +2106,8 @@ export type {
   StreamedArtistLink,
   StreamedArtistTarget,
 } from "./streamedArtist.ts";
+export { pageDestination, pageLibrary } from "./pageDestination.ts";
+export type { PageContext, PageDestination, PageLibrary, PageTap } from "./pageDestination.ts";
 export {
   listPlay,
   pagePlayback,
@@ -2523,7 +2531,7 @@ export {
   MAX_TEMPO_DIFFERENCE,
   type DiscTrack,
   BEAT_OFFSET,
-  FALLBACK_BEAT_MS,
+  plainJoinMs,
   SMART_CROSSFADE_DEFAULT,
   beatJoinPicture,
   readBeatOffset,
@@ -3148,6 +3156,30 @@ export type {
 } from "./playingSongCard.ts";
 export { collectionFixable, isCollectionKind } from "./itemActions.ts";
 export { downloadSlot, orderMenuEntries, settleSlot } from "./collectionMenu.ts";
+export { albumMenu } from "./albumMenu.ts";
+export { artistMenu } from "./artistMenu.ts";
+export { playlistAbilities } from "./playlistAbilities.ts";
+export type { PlaylistAbilities } from "./playlistAbilities.ts";
+export { playlistMenu } from "./playlistMenu.ts";
+export type {
+  PlaylistMenuAction,
+  PlaylistMenuEntry,
+  PlaylistMenuFacts,
+  PlaylistMenuSource,
+} from "./playlistMenu.ts";
+export type {
+  ArtistMenuAction,
+  ArtistMenuEntry,
+  ArtistMenuFacts,
+  ArtistMenuSource,
+} from "./artistMenu.ts";
+export type {
+  AlbumMenuAction,
+  AlbumMenuEntry,
+  AlbumMenuFacts,
+  AlbumMenuSource,
+  LibraryAlbumDownloadAction,
+} from "./albumMenu.ts";
 export type { DownloadSlotAction, DownloadSlotFacts, SlotRow } from "./collectionMenu.ts";
 export type { CollectionKind } from "./itemActions.ts";
 export { mixSectionOfId, mixSeedArtists } from "./discoverMixes.ts";
@@ -3310,17 +3342,7 @@ export {
   withNetworkUse,
 } from "./networkUse.ts";
 export type { HostNetworkUse, NetworkHost, NetworkUse, NetworkUseRun } from "./networkUse.ts";
-export {
-  MAGIC_QUEUE_PICKS,
-  magicQueuePicks,
-  magicQueuePicksSteps,
-  magicQueuePicksDue,
-  parseMagicQueuePicks,
-  refreshedMagicQueuePicks,
-  storedMagicQueuePicks,
-  undoneMagicQueueRefresh,
-} from "./magicQueueSection.ts";
-export type { MagicQueuePicking, MagicQueuePicks } from "./magicQueueSection.ts";
+export { MAGIC_QUEUE_PICKS } from "./magicQueueSection.ts";
 export { randomMagicQueuePicks } from "./randomMagicQueuePicks.ts";
 export type { MagicQueuePool, MagicQueueSeedId } from "./randomMagicQueuePicks.ts";
 export {
@@ -3330,7 +3352,8 @@ export {
   magicQueuePages,
   magicQueueSampleAsks,
   magicQueuePopularitySteps,
-  redrawMagicQueuePage,
+  magicQueuePagesStand,
+  magicQueueShortlist,
 } from "./magicQueuePages.ts";
 export {
   MAGIC_QUEUE_MOODS_SETTING,
@@ -3340,7 +3363,9 @@ export {
 } from "./magicQueueMood.ts";
 export type {
   MagicQueuePagesDraw,
+  MagicQueuePagesPlan,
   MagicQueuePagesPool,
+  MagicQueueShortlist,
   MagicQueueVideoSample,
 } from "./magicQueuePages.ts";
 export {
@@ -3612,12 +3637,24 @@ export { rankPlaysSteps } from "./stats.ts";
 export * from "./ytAlbumOpening.ts";
 export {
   albumDiscHeads,
-  albumDiscSongs,
   discHeadText,
   type DiscHead,
   type DiscHeadText,
   type DiscHeadWords,
 } from "./albumDiscs.ts";
+export {
+  albumInfoLine,
+  albumPageCredit,
+  albumPageItems,
+  albumPageLengthMs,
+  joinedAlbumPageSongs,
+  libraryAlbumPageSongs,
+  ytAlbumPageSongs,
+  type AlbumInfo,
+  type AlbumInfoWords,
+  type AlbumPageItem,
+  type AlbumPageSong,
+} from "./albumPage.ts";
 export { ytArtistPageOpening } from "./ytArtistPageOpening.ts";
 
 export { reconcileScanSteps } from "./scanReconcile.ts";
@@ -4310,6 +4347,7 @@ export {
   magicStandIn,
   magicStandInDue,
   magicStandInHeld,
+  magicStandInPlaced,
   magicStandInSteps,
 } from "./magicStandIn.ts";
 export type { MagicStandIn, MagicStandInOptions } from "./magicStandIn.ts";

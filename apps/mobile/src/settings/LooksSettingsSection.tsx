@@ -15,7 +15,7 @@ import {
 } from "@wave/core";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
-import { ScrollView, View } from "react-native";
+import { View } from "react-native";
 
 import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL, grid } from "@/catalog/grid";
@@ -23,6 +23,7 @@ import { IconButton } from "@/components/IconButton";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
+import { HeldScrollView } from "@/motion/HeldScrollLock";
 import { pressedRect } from "@/motion/pressedRect";
 import { showAlert } from "@/overlay/alert";
 import { showToast } from "@/overlay/toast";
@@ -327,14 +328,14 @@ function ChangedNotice({ notice }: { notice: LookChangedNotice }) {
 /** A row of cards that scrolls sideways, edge to edge. */
 function CardRow({ children }: { children: ReactNode }) {
   return (
-    <ScrollView
+    <HeldScrollView
       horizontal
       showsHorizontalScrollIndicator={false}
       style={{ marginHorizontal: -grid.margin }}
       contentContainerStyle={{ paddingHorizontal: grid.margin, gap: CELL * 3 }}
     >
       {children}
-    </ScrollView>
+    </HeldScrollView>
   );
 }
 

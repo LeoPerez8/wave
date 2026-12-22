@@ -191,7 +191,6 @@ function* playlistFinderSteps<T>(
       if (!hasFindQuery(query)) return null;
       const results = search.search(query);
       const found = results.groups.flatMap((group) => group.items.map((entry) => entry.index));
-      // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
       return found.sort((a, b) => a - b);
     },
   };

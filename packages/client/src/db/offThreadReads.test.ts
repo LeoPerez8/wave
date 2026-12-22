@@ -611,3 +611,106 @@ test("a caller that asks once the read under way has begun reading replays its o
   assert.equal(one.value, 110);
   assert.equal(other.value.length, 110);
 });
+
+// The press that holds background jobs (#1652): finger down, then lifted.
+const press = () => {
+  let lift!: () => void;
+  const lifted = new Promise<void>((resolve) => (lift = resolve));
+  let down = true;
+  return {
+    wait: () => (down ? lifted : null),
+    lift: () => {
+      down = false;
+      lift();
+    },
+  };
+};
+const turns = async () => {
+  for (let at = 0; at < 30; at++) await new Promise((resolve) => setTimeout(resolve, 0));
+};
+
+test("a menu's read queued behind a job's running statement doesn't wait out the press with it (#2612)", async () => {
+  const db = await library();
+  // Every statement stays with SQLite until [answer]: the jobs are mid-statement as the finger
+  // goes down, so neither connection is parked yet when the menu asks.
+  let slowSqlite = true;
+  const running: (() => void)[] = [];
+  const connection = readConnections(async () => {
+    const client = asyncReadClient(db);
+    return {
+      ...client,
+      prepareAsync: async (sql) => {
+        const statement = await client.prepareAsync(sql);
+        const run = async () => {
+          if (slowSqlite) await new Promise<void>((resolve) => running.push(resolve));
+        };
+        return {
+          ...statement,
+          executeAsync: async (params) => (await run(), statement.executeAsync(params)),
+          executeForRawResultAsync: async (params) => (
+            await run(),
+            statement.executeForRawResultAsync(params)
+          ),
+        };
+      },
+    };
+  });
+  const replays = sharedReplays(connection, () => 0);
+  let finger: ReturnType<typeof press> | null = null;
+  const wait = () => finger?.wait() ?? null;
+  let jobsDone = 0;
+  const jobs = [listSongs, slowIds, selectLibraryGains, chained].map((read) =>
+    replays((d) => read(d), wait).then(() => jobsDone++),
+  );
+  await turns();
+  assert.equal(running.length, 2, "both connections run a job's statement");
+
+  finger = press();
+  let menu: number | null = null;
+  const reading = replays(countTracks).then(({ value }) => (menu = value));
+  await turns();
+  slowSqlite = false;
+  for (const answer of running.splice(0)) answer();
+  await turns();
+  assert.equal(menu, 120, "the menu has its read with the finger still down");
+  assert.equal(jobsDone, 0, "the jobs wait for the finger");
+
+  finger.lift();
+  await Promise.all([...jobs, reading]);
+});
+
+test("a job stopped between its passes gives way to a later read too (#2612)", async () => {
+  const db = await library();
+  // The finger goes down as the job's rows come back: it stops before its next pass, no longer
+  // at a statement.
+  let finger: ReturnType<typeof press> | null = null;
+  const reads = readConnections(async () => {
+    const client = asyncReadClient(db);
+    return {
+      ...client,
+      prepareAsync: async (sql) => {
+        const statement = await client.prepareAsync(sql);
+        return {
+          ...statement,
+          executeForRawResultAsync: async (params) => {
+            const result = await statement.executeForRawResultAsync(params);
+            return {
+              getAllAsync: () => {
+                finger ??= press();
+                return result.getAllAsync();
+              },
+            };
+          },
+        };
+      },
+    };
+  }, 1);
+  const replays = sharedReplays(reads, () => 0);
+  const job = replays(listSongs, () => finger?.wait() ?? null);
+  await turns();
+  assert.notEqual(finger, null);
+  const menu = await Promise.race([replays(countTracks), turns().then(() => null)]);
+  assert.equal(menu?.value, 120);
+  finger!.lift();
+  await job;
+});
