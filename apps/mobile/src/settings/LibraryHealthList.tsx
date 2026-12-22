@@ -16,6 +16,7 @@ import { View } from "react-native";
 import { AlbumCardRow } from "@/catalog/cards/AlbumCard";
 import { CELL, grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
+import { usePreviewBarRoom } from "@/chrome/previewBarRoom";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { useScreenContent } from "@/lib/screenTiming";
@@ -57,11 +58,16 @@ export function LibraryHealthList({
   useEffect(() => ensureLibraryHealth(), []);
   const health = count.status === "ready" ? count.health : null;
   useScreenContent(health !== null);
+  // The Look preview bar floats at the bottom: the last row scrolls clear of it.
+  const previewBarRoom = usePreviewBarRoom();
   return (
     <SettingsEditorScreen title={list === "left" ? h.left : h.problems[list]}>
       <HeldScrollView
         className="flex-1"
-        contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: SECTION_GAP }}
+        contentContainerStyle={{
+          paddingHorizontal: grid.margin,
+          paddingBottom: SECTION_GAP + previewBarRoom,
+        }}
       >
         {health === null ? null : list === "left" ? (
           <LeftList health={health} />

@@ -368,6 +368,8 @@ test("its name, summary, empty sentence, loading and offline lines read in both 
   assert.equal(ptBR.madeForYou.offlineCount(7), "Sem conexão: tocam só as 7 da Biblioteca");
   assert.equal(en.madeForYou.offlineCount(1), "No connection: only the 1 in your Library plays");
   assert.equal(ptBR.madeForYou.offlineCount(1), "Sem conexão: toca só a 1 da Biblioteca");
+  assert.equal(en.madeForYou.offlineCount(0), "None of these songs can play without a connection");
+  assert.equal(ptBR.madeForYou.offlineCount(0), "Nenhuma destas músicas toca sem conexão");
 });
 
 const keptRelease: FollowRelease = {

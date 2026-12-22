@@ -1,7 +1,7 @@
 import { useRenderCost } from "@/lib/renderCost";
 import { LibraryInvites } from "@/collaboration/LibraryInvites";
 import { useScreenContent } from "@/lib/screenTiming";
-import { libraryQueryHasContent } from "./sharedQueries";
+import { useLibraryQueryState } from "./sharedQueries";
 import IconPlaylist from "@tabler/icons-react-native/IconPlaylist";
 import { importProgressLine, importRing, type Catalogue, type PlaylistLayout } from "@wave/core";
 import { useCallback, useMemo, useLayoutEffect, type ReactNode } from "react";
@@ -226,7 +226,8 @@ export function PlaylistsList({ empty }: { empty: string }) {
   useRenderCost("PlaylistsList");
   const { strings } = useLocalisation();
   const playlists = useSortedPlaylists();
-  useScreenContent(libraryQueryHasContent("playlists"));
+  const read = useLibraryQueryState("playlists");
+  useScreenContent(read === "ready");
   const layout = usePlaylistLayout();
   const tile = useTileSize(layout);
   const { fontScale } = useWindowDimensions();
@@ -275,8 +276,8 @@ export function PlaylistsList({ empty }: { empty: string }) {
     [ids, layout, tile, selection, collaborations],
   );
 
-  if (playlists.length === 0 && !libraryQueryHasContent("playlists"))
-    return <LibraryReadFeedback queryKey="playlists" list="playlists" />;
+  if (playlists.length === 0 && read !== "ready")
+    return <LibraryReadFeedback queryKey="playlists" state={read} list="playlists" />;
 
   if (playlists.length === 0) {
     return (

@@ -35,7 +35,7 @@ import { songIdKey, useRowsNearScreen } from "./pagedSongRows";
 import { promptForMusicFolder } from "./promptForMusicFolder";
 import { songsWithIds } from "./sectionSongs";
 import { SongSortButton } from "./SongSortButton";
-import { libraryQueryState } from "./sharedQueries";
+import { useLibraryQueryState } from "./sharedQueries";
 import { useSongSort } from "./songSort";
 import { ListIntroLayout, songCount } from "./TrackList";
 import { SpineHead } from "./SpineHead";
@@ -63,9 +63,11 @@ export function SongsList() {
   const scanStatus = useScanStatus();
   const roots = useScanRoots();
   const { strings } = useLocalisation();
+  const queryKey = songOrderQueryKey(sort);
+  const orderState = useLibraryQueryState(queryKey);
 
   if (order === null)
-    return <LibraryReadFeedback queryKey={songOrderQueryKey(sort)} list="songs" scan />;
+    return <LibraryReadFeedback queryKey={queryKey} state={orderState} list="songs" scan />;
 
   if (order.ids.length === 0) {
     return (
@@ -94,11 +96,10 @@ export function SongsList() {
     );
   }
 
-  const queryKey = songOrderQueryKey(sort);
   return (
     <PagedSongList
       order={order}
-      orderError={read === null && libraryQueryState(queryKey) === "error" ? queryKey : undefined}
+      orderError={read === null && orderState === "error" ? queryKey : undefined}
     />
   );
 }
@@ -126,6 +127,7 @@ function PagedSongList({
   // Find in Songs: what finds each song is read once a query is first typed.
   const [findWanted, setFindWanted] = useState(false);
   const findTexts = useSongFindTexts(findWanted);
+  const findTextsState = useLibraryQueryState("songFindTexts");
   const describe = useCallback((id: number) => findTexts?.get(id) ?? null, [findTexts]);
   const find = useFindInLegendList(list, order.ids, describe, true);
   const { listProps, scroll, scrollRef } = useListScroll(find.initialOffset, true);
@@ -225,7 +227,9 @@ function PagedSongList({
   const header: ReactElement = (
     <View>
       <ScanProgressBanner />
-      {orderError !== undefined && <LibraryReadNote queryKey={orderError} list="songOrder" />}
+      {orderError !== undefined && (
+        <LibraryReadNote queryKey={orderError} state="error" list="songOrder" />
+      )}
       <ListIntroLayout
         line={songCount(order.ids.length, strings)}
         onPlay={() => void playTrackIds(order.ids, missing, undefined, SONGS_CONTEXT)}
@@ -269,7 +273,7 @@ function PagedSongList({
           <SpineHead spine={spine}>
             <FindHead find={find} header={header} of="songs" allRead={findTexts !== null} />
             {found !== null && findTexts === null && (
-              <LibraryReadNote queryKey="songFindTexts" list="songMatches" />
+              <LibraryReadNote queryKey="songFindTexts" state={findTextsState} list="songMatches" />
             )}
           </SpineHead>
         }

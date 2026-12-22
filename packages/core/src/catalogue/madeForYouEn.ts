@@ -84,7 +84,9 @@ export const madeForYouEn = {
   },
   /** Under the count line offline, when some of its songs only stream. */
   offlineCount: (count: number) =>
-    `No connection: only the ${count} in your Library ${count === 1 ? "plays" : "play"}`,
+    count === 0
+      ? "None of these songs can play without a connection"
+      : `No connection: only the ${count} in your Library ${count === 1 ? "plays" : "play"}`,
   /** A release's line before its songs: "Single · Dec 12". */
   releaseLine: (type: "single" | "ep" | "album", day: number, month: string) =>
     `${type === "single" ? "Single" : type === "ep" ? "EP" : "Album"} · ${month} ${day}`,

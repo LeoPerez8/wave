@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CELL, grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
+import { usePreviewBarRoom } from "@/chrome/previewBarRoom";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { useScreenContent } from "@/lib/screenTiming";
@@ -39,6 +40,8 @@ export function LibraryHealthVideos() {
   const ytMusicOn = useYtMusicEnabled();
   const canSwap = online && ytMusicOn;
   const insets = useSafeAreaInsets();
+  // The Look preview bar floats at the bottom: the button and the last row stay clear of it.
+  const previewBarRoom = usePreviewBarRoom();
   useEffect(() => void ensureLibraryHealth(), []);
   const ready = count.status === "ready" ? count : null;
   useScreenContent(ready !== null);
@@ -53,7 +56,10 @@ export function LibraryHealthVideos() {
     <SettingsEditorScreen title={h.problems.videos}>
       <ScrollView
         className="flex-1"
-        contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: SECTION_GAP }}
+        contentContainerStyle={{
+          paddingHorizontal: grid.margin,
+          paddingBottom: SECTION_GAP + previewBarRoom,
+        }}
       >
         <Text variant="body" tone="secondary" accessibilityLiveRegion="polite">
           {progress !== null ? v.progress(progress.done, progress.total) : v.listLine(rows.length)}
@@ -104,7 +110,7 @@ export function LibraryHealthVideos() {
           style={{
             paddingHorizontal: grid.margin,
             paddingTop: CELL,
-            paddingBottom: insets.bottom + CELL * 2,
+            paddingBottom: insets.bottom + previewBarRoom + CELL * 2,
           }}
         >
           <TextButton

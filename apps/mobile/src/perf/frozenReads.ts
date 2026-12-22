@@ -1,7 +1,8 @@
 /**
  * Desktop tests only; never imported by the app. Finds the store reads the React Compiler
- * freezes: a call with no arguments has nothing to key a memo on, so `online()` in a component's
- * render keeps its first answer until something else in the same memo changes (#2638).
+ * freezes: a call with no arguments, or only literal ones, has nothing to key a memo on, so
+ * `online()` or `state("albums")` in a component's render keeps its first answer until something
+ * else in the same memo changes (#2638, #2641).
  */
 import { compilerPlugins, presetRequire } from "./reactCompilerBuilds.ts";
 
@@ -72,7 +73,20 @@ const calledName = (call: Node): string => {
 /** Whether [call] is a hook's, which the compiler never memoizes. */
 const isHookCall = (call: Node): boolean => /^use[A-Z]/.test(calledName(call));
 
-const hasNoArguments = (call: Node): boolean => (call.arguments as Node[]).length === 0;
+/**
+ * Whether [call] is given nothing a memo could follow: no arguments, or only strings. A method of
+ * another call's answer (`rows().includes("a")`) with strings is left to that call.
+ */
+const hasFixedArguments = (call: Node): boolean => {
+  const given = call.arguments as Node[];
+  if (given.length === 0) return true;
+  let at = call.callee as Node;
+  while (isMember(at)) at = at.object as Node;
+  return !isCall(at) && given.every((argument) => argument.type === "StringLiteral");
+};
+
+/** Source with a call that could be such a read; the rest isn't parsed. */
+const MAY_READ = /\(\s*[)"']/;
 
 interface Read {
   readonly owner: string;
@@ -80,7 +94,7 @@ interface Read {
 }
 
 /**
- * The calls with no arguments of something at the module's top level that a component or hook
+ * The calls with fixed arguments of something at the module's top level that a component or hook
  * makes as it renders. One in a callback isn't the render's, and one in `useMemo` is kept on
  * purpose.
  */
@@ -93,7 +107,7 @@ const renderReads = (program: Node): readonly Read[] => {
       const name = nameOf(node.id) ?? assigned;
       inside = name !== undefined && /^(?:use)?[A-Z]/.test(name) ? name : undefined;
     }
-    if (inside !== undefined && isCall(node) && hasNoArguments(node) && !isHookCall(node)) {
+    if (inside !== undefined && isCall(node) && hasFixedArguments(node) && !isHookCall(node)) {
       const root = rootOf(node);
       if (root !== undefined && names.has(root)) reads.push({ owner: inside, call: node });
     }
@@ -118,11 +132,11 @@ const testsMemo = (node: Node): boolean =>
     (node.property as Node).type === "NumericLiteral") ||
   (!isFunction(node) && childrenOf(node).some(testsMemo));
 
-/** The calls with no arguments the compiled [program] makes only when a memo is made again. */
+/** The calls with fixed arguments the compiled [program] makes only when a memo is made again. */
 const memoizedCalls = (program: Node): readonly Node[] => {
   const calls: Node[] = [];
   const visit = (node: Node, memoized: boolean): void => {
-    if (memoized && isCall(node) && hasNoArguments(node)) calls.push(node);
+    if (memoized && isCall(node) && hasFixedArguments(node)) calls.push(node);
     const memo = node.type === "IfStatement" && testsMemo(node.test as Node);
     for (const child of childrenOf(node))
       visit(child, !isFunction(child) && (memoized || (memo && child === node.consequent)));
@@ -142,12 +156,12 @@ const isSameCall = (compiled: Node, read: Node): boolean =>
   compiled.loc.end.index >= read.loc!.end.index;
 
 /**
- * Every read with no arguments the React Compiler memoizes in a component's or hook's render, as
+ * Every read with fixed arguments the React Compiler memoizes in a component's or hook's render, as
  * `file#owner: call`. Only files with such a read are compiled, which keeps this to seconds.
  */
 export const frozenReads = (files: Readonly<Record<string, string>>): string[] =>
   Object.entries(files).flatMap(([filename, source]) => {
-    if (!source.includes("()")) return [];
+    if (!MAY_READ.test(source)) return [];
     const options = { filename, babelrc: false, configFile: false };
     const plugins = compilerPlugins(filename, "none");
     const parsed = babel.parseSync(source, { ...options, plugins: plugins.slice(0, 1) });

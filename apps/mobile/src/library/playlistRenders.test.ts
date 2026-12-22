@@ -131,7 +131,7 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, { setTypedRel
       ),
       "@/collaboration/LibraryInvites": stubModule("export const LibraryInvites=()=>null"),
       "@/lib/screenTiming": stubModule("export const useScreenContent=()=>null"),
-      "./sharedQueries": stubModule("export const libraryQueryHasContent=()=>null"),
+      "./sharedQueries": stubModule("export const useLibraryQueryState=()=>null"),
       "@tabler/icons-react-native/IconPlaylist": stubModule('export default "icon"'),
       "@/catalog/cards/PlaylistCard": stubModule(
         "export const PlaylistCard=()=>null,PlaylistCardRow=()=>null",

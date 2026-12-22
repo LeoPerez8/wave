@@ -330,11 +330,16 @@ function useDjPresentation() {
   );
   const playLabel = strings.dj.play;
   const hasSelection = jam !== null || remembered.length > 0;
-  const [done, setDone] = useState<DjDone>("idle");
-  const loading = done === "loading";
+  const [outcome, setOutcome] = useState<DjDone>("idle");
+  const loading = outcome === "loading";
+  // A failure is for what its start was asked with: other artists, people, settings or another
+  // mode take it off the card, also when they changed while it loaded.
+  const startKey = JSON.stringify([selectionKey, settings]);
+  const [askedKey, setAskedKey] = useState(startKey);
+  const done = loading || askedKey === startKey ? outcome : "idle";
   const runner = useRef<DjDoneRunner | null>(null);
   useEffect(() => {
-    const created = djDone(setDone, () => setDone("idle"));
+    const created = djDone(setOutcome, () => setOutcome("idle"));
     runner.current = created;
     return () => {
       created.cancel();
@@ -367,7 +372,8 @@ function useDjPresentation() {
         ? namesLine
         : strings.dj.cardDetail;
   const play = (): void => {
-    if (!hasSelection) return;
+    if (!hasSelection || loading) return;
+    setAskedKey(startKey);
     void runner.current?.run((signal) =>
       jam === null
         ? startDj(remembered, settings, signal)
