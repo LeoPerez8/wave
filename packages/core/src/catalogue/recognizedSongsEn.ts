@@ -7,7 +7,7 @@ export const recognizedSongsEn = {
   /** A row's long-press menu: takes that match off the list. */
   remove: "Remove",
   /** The toast after a match was removed, offering Undo. */
-  removed: "Removed from Recognized songs",
+  removed: "Removed from recognized songs",
   /** The screen's options: takes every match off the list, once confirmed. */
   clearHistory: "Clear history",
   /** The toast after Clear history, offering Undo. */

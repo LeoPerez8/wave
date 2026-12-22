@@ -4,7 +4,7 @@ import type { recognizedSongsEn } from "./recognizedSongsEn.ts";
 export const recognizedSongsPtBr: typeof recognizedSongsEn = {
   title: nativePtBr.recognizedSongs,
   remove: "Remover",
-  removed: "Removida das Músicas reconhecidas",
+  removed: "Removida das músicas reconhecidas",
   clearHistory: "Limpar histórico",
   historyCleared: "Histórico limpo",
   clearQuestion: "Limpar músicas reconhecidas?",

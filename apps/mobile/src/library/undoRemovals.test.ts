@@ -169,7 +169,7 @@ test("a removed match, and a cleared history, come back as they were", async () 
   assert.equal(before.length, 3);
 
   await recognized.removeRecognizedSong(before[1]!.id);
-  assert.deepEqual(shownToast(), ["Removida das Músicas reconhecidas", "Desfazer"]);
+  assert.deepEqual(shownToast(), ["Removida das músicas reconhecidas", "Desfazer"]);
   assert.deepEqual(await list(), [before[0], before[2]]);
   await undo();
   assert.deepEqual(await list(), before);

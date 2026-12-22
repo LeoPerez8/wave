@@ -431,14 +431,14 @@ const removedFromFavorites = async (count: number): Promise<void> => {
   await starSongs({ tracks, ytSongs: [] }, false, () => null, "selection");
 };
 
-/** Adds the newest [count] songs to a made-up playlist as its Add to Playlist card does. */
+/** Adds the newest [count] favorites to a made-up playlist as its Add to Playlist card does. */
 const addedToPlaylist = async (count: number): Promise<void> => {
   await releaseNoticeSaid();
   const { readLibrary } = await import("./libraryRead");
   const { createPlaylist } = await import("@/library/playlists");
   const { openAddToPlaylist } = await import("@/library/PlaylistSheets");
-  const songs = (await readLibrary((store) => store.listSongs)).slice(0, count);
-  // An empty Library has no songs to add: Songs shows its first run.
+  const songs = (await readLibrary((store) => store.listFavorites)).slice(0, count);
+  // An empty Library has none to add: Songs shows its first run.
   if (songs.length === 0) return;
   await createPlaylist("Na estrada", []);
   openAddToPlaylist({
@@ -458,16 +458,6 @@ const recentSearchesCleared = async (): Promise<void> => {
   await clearRecentSearches();
 };
 
-/** A made-up match, as Shazam names one. */
-const RECOGNIZED = {
-  title: "Harbor Lights",
-  artist: "Night Ferry",
-  album: null,
-  coverUrl: null,
-  isrc: null,
-  releaseYear: null,
-};
-
 /** Recognizes made-up songs, then takes the newest off the list, or all of them with [all]. */
 const recognizedRemoved = async (all: boolean): Promise<void> => {
   await releaseNoticeSaid();
@@ -477,7 +467,14 @@ const recognizedRemoved = async (all: boolean): Promise<void> => {
   await readLibrary((store) => store.clearRecognizedSongs);
   let newest = 0;
   for (const [at, title] of ["Harbor Lights", "Low Lamp", "Glass Tide"].entries()) {
-    const match = writeRecognizeMatch({ ...RECOGNIZED, title });
+    const match = writeRecognizeMatch({
+      title,
+      artist: "Night Ferry",
+      album: null,
+      coverUrl: null,
+      isrc: null,
+      releaseYear: null,
+    });
     const kept = await readLibrary((store) =>
       store.keepRecognizedSong(match, Date.now() - 60_000 * (3 - at), null),
     );
