@@ -4,7 +4,7 @@ import { eq, sql } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { beforeEach, describe, test } from "node:test";
 
-import { libraryCounts, sectionSongCounts } from "./counts.ts";
+import { libraryCounts } from "./counts.ts";
 import {
   homeSections,
   recentlyPlayedAlbumShelf,
@@ -215,7 +215,6 @@ describe("Favorites", () => {
     assert.deepEqual(selectFavoriteTrackIds(db), [b]);
     assert.deepEqual(homeSections(db).favorites.map(favoriteTitle), ["Bloom"]);
     assert.equal(libraryCounts(db).favorites, 1);
-    assert.equal(sectionSongCounts(db).favorites, 1);
   });
 
   test("starring a song again brings its star back, starred now", () => {

@@ -19,9 +19,6 @@ import {
   playlistDownloadOrigin,
   queuePlaylistPlace,
   ytPlaylistMenuDownloads,
-  FAVORITES_ORIGIN,
-  favoritesMenuDownloads,
-  type FavoriteEntry,
   type PlayingSongCardVersion,
 } from "@wave/core";
 import { toggleShuffle, cycleRepeat } from "./actions";
@@ -30,19 +27,11 @@ import { useContext, useEffect, useState, type ReactNode } from "react";
 import { ArtistImage } from "@/catalog/ArtistImage";
 import { CELL } from "@/catalog/grid";
 import { Mosaic } from "@/catalog/Mosaic";
-import type { LibrarySection } from "@/catalog/sections";
-import type { LibraryCounts } from "@wave/client/db/counts";
-import {
-  favoriteEntriesQuery,
-  playlistQuery,
-  readCollectionSongs,
-  useSectionSongCounts,
-} from "@/library/hooks";
+import { playlistQuery, readCollectionSongs } from "@/library/hooks";
 import type {
   AlbumRow,
   ArtistRow,
   GenreRow,
-  FavoriteRow,
   PlaylistEntryRow,
   PlaylistRow,
   SongRow,
@@ -62,9 +51,7 @@ import { useLoadedInLibrary, useLoadedLibraryFinder } from "@/ytmusic/libraryFin
 import { useDownloadGroupMenuEntries } from "@/ytmusic/DownloadGroupControls";
 import {
   downloadGroupControlsNow,
-  runFavoritesDownloadAction,
   runYtPlaylistDownloadAction,
-  useFavoritesDownload,
   useYtPlaylistDownload,
 } from "@/ytmusic/YtDownloads";
 
@@ -94,7 +81,6 @@ import { useMissingSongDownloadStatus, useYtDownloadStatus } from "@/ytmusic/YtD
 import { usePlayingSongAnswer } from "@/nowPlaying/playingSong";
 
 const NO_ENTRIES: readonly PlaylistEntryRow[] = [];
-const NO_FAVORITES: readonly FavoriteEntry<FavoriteRow>[] = [];
 const NO_SONGS: readonly SongRow[] = [];
 const NO_DOWNLOADS: readonly MenuChoice[] = [];
 const NO_SLOT: readonly DownloadSlotAction[] = [];
@@ -108,8 +94,6 @@ interface OpenedWith {
   readonly downloadSlot?: readonly DownloadSlotAction[] | undefined;
   /** An album's missing songs, one indexed read: its download entries show from the first frame. */
   readonly albumMissingSongs?: readonly (readonly number[])[] | undefined;
-  /** Favorites' songs, read as its Library entry's menu opened: its download entries. */
-  readonly favorites?: readonly FavoriteEntry<FavoriteRow>[] | undefined;
 }
 const OPENED_WITH_NOTHING: OpenedWith = {};
 
@@ -147,8 +131,7 @@ const openItemCard = (
   anchor = pressedRect(),
 ): void => {
   openOverlay({
-    label:
-      targetHeading(target, undefined)?.title ?? currentLocalisation().strings.playbackText.actions,
+    label: targetHeading(target)?.title ?? currentLocalisation().strings.playbackText.actions,
     anchor,
     sheet: true,
     render,
@@ -171,20 +154,17 @@ const openActions = (
     ? openSongActions(target, options, anchor)
     : openItemCard(
         target,
-        (close) =>
-          target.kind === "section" ? (
-            <SectionActionsMenu target={target} close={close} opened={opened} />
-          ) : (
-            <ActionsMenu
-              target={target}
-              close={close}
-              extraEntries={options.extraEntries}
-              lastEntries={options.lastEntries}
-              onSelect={options.onSelect}
-              playing={options.playing}
-              opened={opened}
-            />
-          ),
+        (close) => (
+          <ActionsMenu
+            target={target}
+            close={close}
+            extraEntries={options.extraEntries}
+            lastEntries={options.lastEntries}
+            onSelect={options.onSelect}
+            playing={options.playing}
+            opened={opened}
+          />
+        ),
         anchor,
       );
 
@@ -439,85 +419,6 @@ export const openGenreActions = (genre: GenreRow, options?: MenuOptions): void =
   openCollectionActions({ kind: "genre", items: [genre] }, options);
 
 /**
- * Opens the menu for a Library entry (Songs, Albums…): every song it holds, in its order.
- * Favorites' also has its Download (Core's `favoritesDownload`), in a slot (Core's
- * `downloadSlot`) from its songs, read as it opens: the screen's own query, kept ready.
- */
-export const openLibrarySectionActions = (section: LibrarySection): void => {
-  const target: ActionItems = { kind: "section", items: [section] };
-  if (section.slug !== "favorites") {
-    openActions(target);
-    return;
-  }
-  const anchor = pressedRect();
-  const allowed = pressedMenuAllowed();
-  void followUp(async () => {
-    const favorites = (await libraryQueryResult(favoriteEntriesQuery)) ?? NO_FAVORITES;
-    if (!allowed()) return;
-    const downloadable = favorites.some((entry) =>
-      entry.source === "library" ? !songHasFile(entry.track) : entry.source !== "unavailable",
-    );
-    const onItsWay = downloadGroupControlsNow(downloadGroupKey(FAVORITES_ORIGIN)) !== null;
-    openActions(target, {}, anchor, {
-      downloadSlot: downloadSlot({ downloadable, onItsWay }),
-      favorites,
-    });
-  });
-};
-
-/** A Library entry's menu, which says how many songs it acts on: the only menu that counts. */
-function SectionActionsMenu({
-  target,
-  close,
-  opened,
-}: {
-  target: ActionItems;
-  close: () => void;
-  opened: OpenedWith;
-}) {
-  const sectionSongs = useSectionSongCounts();
-  return (
-    <ActionsMenu
-      target={target}
-      close={close}
-      onSelect={undefined}
-      sectionSongs={sectionSongs}
-      opened={opened}
-    />
-  );
-}
-
-/**
- * Favorites' download entries (Core's `favoritesMenuDownloads`): Download Favorites, or Cancel
- * Favorites Download while its songs are on their way, then Retry Failed; none once every
- * favorite has a file. Pause Downloads or Resume Downloads comes first while they're on their
- * way.
- */
-function useFavoritesDownloadEntries(
-  entries: readonly FavoriteEntry<FavoriteRow>[],
-  close: () => void,
-): MenuChoice[] {
-  const { strings } = useLocalisation();
-  const inLibrary = useLoadedInLibrary();
-  const download = useFavoritesDownload(entries, inLibrary);
-  const pauseEntries = useDownloadGroupMenuEntries(
-    downloadGroupKey(FAVORITES_ORIGIN),
-    download.line !== null,
-    close,
-  );
-  const entryChoices = favoritesMenuDownloads(download).map((action): MenuChoice => ({
-    action,
-    label: strings.downloads.favoritesActions[action],
-    onPress: () => {
-      close();
-      runFavoritesDownloadAction(action, entries, inLibrary);
-    },
-    destructive: false,
-  }));
-  return [...pauseEntries, ...entryChoices];
-}
-
-/**
  * A playlist's download entries (Core's `ytPlaylistMenuDownloads`): Download
  * Playlist, or Cancel Playlist Download while its songs are on their way,
  * then Retry Failed, else Downloaded (a tap only says so); none without YT
@@ -635,20 +536,11 @@ function useDownloadSlotRows(
   slot: readonly DownloadSlotAction[],
   entries: readonly PlaylistEntryRow[] | null,
   origin: DownloadOrigin | null,
-  favorites: readonly FavoriteEntry<FavoriteRow>[] | undefined,
   close: () => void,
 ): MenuChoice[] {
   const { strings } = useLocalisation();
-  const playlistSettled = usePlaylistDownloadEntries(entries ?? NO_ENTRIES, origin, close);
-  // Favorites' songs were read as its menu opened: its rows settle at once.
-  const favoritesSettled = useFavoritesDownloadEntries(favorites ?? NO_FAVORITES, close);
-  const labels =
-    favorites === undefined
-      ? strings.downloads.playlistActions
-      : strings.downloads.favoritesActions;
-  const settled =
-    favorites !== undefined ? favoritesSettled : entries === null ? null : playlistSettled;
-  return settleSlot(slot, settled).map((row): MenuChoice =>
+  const settled = usePlaylistDownloadEntries(entries ?? NO_ENTRIES, origin, close);
+  return settleSlot(slot, entries === null ? null : settled).map((row): MenuChoice =>
     row.kind === "settled"
       ? row.entry
       : {
@@ -656,7 +548,7 @@ function useDownloadSlotRows(
           label:
             row.action === "pauseDownloads"
               ? strings.itemActions.labels.pauseDownloads
-              : labels[row.action],
+              : strings.downloads.playlistActions[row.action],
           onPress: waiting,
           waiting: true,
         },
@@ -756,7 +648,7 @@ function SongActionsMenu({
         },
       })),
     });
-    return <MenuCard heading={targetHeading(target, undefined)} cards={[]} {...sheet} />;
+    return <MenuCard heading={targetHeading(target)} cards={[]} {...sheet} />;
   }
   return (
     <ItemMenuCard
@@ -773,16 +665,14 @@ function SongActionsMenu({
 }
 
 /**
- * The long-press menu for a track, an album, an artist, a playlist, a genre or
- * a Library entry: what it is, then its play cards and one quiet line per
- * other action (the shared list in `itemActions`, which the selection bar
- * offers too). A glass sheet docked to the bottom edge, whatever row opened it.
+ * The long-press menu for a track, an album, an artist, a playlist or a genre:
+ * what it is, then its play cards and one quiet line per other action (the
+ * shared list in `itemActions`, which the selection bar offers too). A glass sheet docked to the bottom edge, whatever row opened it.
  */
 function ActionsMenu({
   target,
   close,
   onSelect,
-  sectionSongs,
   opened = OPENED_WITH_NOTHING,
   playing,
   extraEntries = [],
@@ -795,8 +685,6 @@ function ActionsMenu({
   onSelect: (() => void) | undefined;
   /** The song is the one playing: Core builds its playing-song card action plan. */
   playing?: boolean | undefined;
-  /** Each Library entry's song count, for a Library entry's heading (`SectionActionsMenu`). */
-  sectionSongs?: LibraryCounts | undefined;
   /** What a collection's menu opened from (`OpenedWith`). */
   opened?: OpenedWith | undefined;
 }) {
@@ -818,13 +706,11 @@ function ActionsMenu({
     slot,
     read.entries,
     playlist === undefined ? null : playlistDownloadOrigin(playlist),
-    opened.favorites,
     close,
   );
   return (
     <ItemMenuCard
       target={target}
-      sectionSongs={sectionSongs}
       actions={actions}
       downloads={downloads}
       extraEntries={closing(extraEntries, close)}
@@ -844,7 +730,6 @@ function ActionsMenu({
  */
 function ItemMenuCard({
   target,
-  sectionSongs,
   actions,
   downloads = NO_DOWNLOADS,
   extraEntries = NO_DOWNLOADS,
@@ -852,8 +737,6 @@ function ItemMenuCard({
   play,
 }: {
   target: ActionItems;
-  /** Each Library entry's song count, for a Library entry's heading. */
-  sectionSongs?: LibraryCounts | undefined;
   actions: readonly ActionEntry[];
   /** A playlist's download entries; none for other targets. */
   downloads?: readonly MenuChoice[];
@@ -875,14 +758,7 @@ function ItemMenuCard({
     },
   );
 
-  return (
-    <MenuCard
-      heading={targetHeading(target, sectionSongs)}
-      // A Library entry's heading counts the songs it acts on, which its row doesn't show.
-      alwaysHeading={target.kind === "section"}
-      {...sheet}
-    />
-  );
+  return <MenuCard heading={targetHeading(target)} {...sheet} />;
 }
 
 /**
@@ -891,14 +767,11 @@ function ItemMenuCard({
  */
 function MenuCard({
   heading: head,
-  alwaysHeading = false,
   cards,
   entries,
   more,
 }: {
   heading: Heading | undefined;
-  /** Shows the heading even under a highlight (`CardHeading`'s `always`). */
-  alwaysHeading?: boolean;
   cards: readonly MenuCardChoice[];
   entries: readonly MenuChoice[];
   more?: readonly MenuChoice[] | undefined;
@@ -906,7 +779,7 @@ function MenuCard({
   return (
     <>
       {head !== undefined && (
-        <CardHeading always={alwaysHeading}>
+        <CardHeading>
           {head.covers !== undefined && (
             <Mosaic paths={head.covers} size={CELL * 5} radius={RADIUS.badge} />
           )}

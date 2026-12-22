@@ -35,21 +35,20 @@ requires all ten touches and a matching native and app lift timestamp for the la
 Swipes and ambiguous matches stay unresolved. This does not relax the separate requirements for an
 actionable content timestamp, exact draw completion and matching presented surface token.
 
-| Control       | Candidate     | Difference under test                                              |
-| ------------- | ------------- | ------------------------------------------------------------------ |
-| react         | tabs          | JS vs UI tab switch with the React Library column on both          |
-| tabs          | library       | React vs native Library column                                     |
-| tabs          | menus         | Song and Magic Queue targets that honor the menu switch            |
-| library       | library-menus | Menu targets with the native Library column present                |
-| tabs          | list          | Playlists list viewport and its own scroll retention               |
-| list          | detail        | Detail viewport on eligible ordinary playlists                     |
-| tabs          | shows         | Upcoming Shows shelf only                                          |
-| tabs          | magic         | Magic Queue shelf only                                             |
-| tabs          | home          | Both native shelves within React Home                              |
-| old-threshold | tabs          | Visibility worklets with identical native code                     |
-| old-related   | tabs          | Mount on show vs pre-mounted Related content                       |
-| old-search    | tabs          | Previous search catalog, follower and scheduling vs indexed search |
-| old-dates     | tabs          | Previous KV reads vs SQLite migration and batched reads            |
+| Control       | Candidate | Difference under test                                              |
+| ------------- | --------- | ------------------------------------------------------------------ |
+| react         | tabs      | JS vs UI tab switch with the React Library column on both          |
+| tabs          | library   | React vs native Library column                                     |
+| tabs          | menus     | Song and Magic Queue targets that honor the menu switch            |
+| tabs          | list      | Playlists list viewport and its own scroll retention               |
+| list          | detail    | Detail viewport on eligible ordinary playlists                     |
+| tabs          | shows     | Upcoming Shows shelf only                                          |
+| tabs          | magic     | Magic Queue shelf only                                             |
+| tabs          | home      | Both native shelves within React Home                              |
+| old-threshold | tabs      | Visibility worklets with identical native code                     |
+| old-related   | tabs      | Mount on show vs pre-mounted Related content                       |
+| old-search    | tabs      | Previous search catalog, follower and scheduling vs indexed search |
+| old-dates     | tabs      | Previous KV reads vs SQLite migration and batched reads            |
 
 Every row compares two arms within the same experimental revision. The `react` arm contains
 other new code. Separately run the actual baseline and the combined candidate to measure total

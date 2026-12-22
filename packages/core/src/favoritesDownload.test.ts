@@ -6,7 +6,6 @@ import {
   FAVORITES_ORIGIN,
   favoritesDownload,
   favoritesDownloadButton,
-  favoritesMenuDownloads,
 } from "./index.ts";
 import type { FavoritesDownloadEntry, YtDownloadJournalJob, YtSong } from "./index.ts";
 
@@ -76,7 +75,6 @@ describe("the Favorites screen's Download", () => {
     });
     assert.deepEqual(view.actions, []);
     assert.equal(favoritesDownloadButton(view), null);
-    assert.deepEqual(favoritesMenuDownloads(view), []);
   });
 
   test("counts both kinds on the progress line, and Cancel stops both", () => {
@@ -88,7 +86,6 @@ describe("the Favorites screen's Download", () => {
     assert.equal(view.line, "Downloading · 0 of 3");
     assert.deepEqual(view.actions, ["cancelPlaylistDownload"]);
     assert.deepEqual([...view.toCancel].sort(), ["a", "missing:7", "missing:8"]);
-    assert.deepEqual(favoritesMenuDownloads(view), ["cancelPlaylistDownload"]);
     assert.equal(favoritesDownloadButton(view, "pt-BR")?.label, "Cancelar");
   });
 

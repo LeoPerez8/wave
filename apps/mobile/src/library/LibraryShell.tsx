@@ -23,7 +23,6 @@ import { promptForMusicFolder } from "@/library/promptForMusicFolder";
 import { RescanRefreshControl } from "@/library/RescanRefreshControl";
 import { useLocalisation } from "@/localisation/localisation";
 import { useRenderCount } from "@/perf/perf";
-import { openLibrarySectionActions } from "@/playback/ActionsMenu";
 import { openArmedAnchoredMenu } from "@/motion/menuRequest";
 import { useHomeSelection } from "@/selection/useHomeSelection";
 
@@ -55,10 +54,8 @@ export function useLibraryEntries() {
       ...LIBRARY_SECTIONS.filter((section) => shown.includes(section.slug)).map((section) => ({
         id: section.slug,
         label: strings.tabs[section.slug],
-        section,
         count: counts?.[section.slug],
         onPress: () => router.push(`/library/${section.slug}`),
-        onLongPress: () => openLibrarySectionActions(section),
         changed:
           section.slug === "playlists" && invitesWaiting
             ? strings.collaboration.waiting
