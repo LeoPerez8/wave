@@ -1,43 +1,21 @@
 {
   "build_parallel": 2,
-  "builds": [
-    {
-      "name": "too-many-aliases",
-      "ref": "v2.8.0-ti",
-      "ccache": 50950220297,
-      "extra_aliases": 4096
-    },
-    {
-      "name": "warm-1",
-      "ref": "v2.8.0-ti",
-      "ccache": 50950220297
-    },
-    {
-      "name": "warm-2",
-      "ref": "v2.8.0-ti",
-      "ccache": 50950220297
-    },
-    {
-      "name": "warm-3",
-      "ref": "v2.8.0-ti",
-      "ccache": 50950220297
-    },
-    {
-      "name": "repack-1",
-      "ref": "v2.8.0-ti",
-      "repack": 50950220297
-    },
-    {
-      "name": "repack-2",
-      "ref": "v2.8.0-ti",
-      "repack": 50950220297
-    },
-    {
-      "name": "repack-3",
-      "ref": "v2.8.0-ti",
-      "repack": 50950220297
-    }
-  ],
+  "builds": [],
   "smoke_parallel": 2,
-  "smokes": []
+  "smokes": [
+    {
+      "name": "dev-dead-37",
+      "image": "system-images;android-37.0;google_apis;x86_64",
+      "candidate": "dead-taps",
+      "candidate_run": 50950220297,
+      "previous_run": 50950220297
+    },
+    {
+      "name": "dev-dead-37-atd",
+      "image": "system-images;android-37.0;google_atd;x86_64",
+      "candidate": "dead-taps",
+      "candidate_run": 50950220297,
+      "previous_run": 50950220297
+    }
+  ]
 }
