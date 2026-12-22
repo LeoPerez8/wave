@@ -49,6 +49,7 @@ import { entryText, FindFrame, FindHead, useFindInLegendList } from "./FindInPla
 import { SpineHead } from "./SpineHead";
 import { useFavoriteEntries, useFavoritePlays } from "./hooks";
 import { LibraryReadFeedback } from "./LibraryReadFeedback";
+import { useLibraryQueryState } from "./sharedQueries";
 import { SongSortButton } from "./SongSortButton";
 import { useSongSort } from "./songSort";
 import { ListIntroLayout, songCount } from "./TrackList";
@@ -206,7 +207,9 @@ export function FavoritesList({ empty }: { empty: string }) {
   // missing song, under the Favorites group; there only while some favorite has no file.
   const download = useFavoritesDownloadButton(entries ?? NO_ENTRIES);
   useScreenContent(entries !== undefined);
-  if (entries === undefined) return <LibraryReadFeedback queryKey="favorites" list="favorites" />;
+  const read = useLibraryQueryState("favorites");
+  if (entries === undefined)
+    return <LibraryReadFeedback queryKey="favorites" state={read} list="favorites" />;
 
   if (entries.length === 0) {
     return (

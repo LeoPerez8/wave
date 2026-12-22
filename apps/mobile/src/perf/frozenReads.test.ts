@@ -17,6 +17,8 @@ const ALLOWED: Record<string, string> = {
     "DJ draws its grid once per opening, from the rows Home builds then",
   "home/DjCard.tsx#useSnapshotLibrary: homeRecommendationSnapshot.peek()":
     "the card keeps the artists it opened with; with none yet, its own read brings them",
+  'home/homeContent.ts#useHomeScreenContent: snapshotSection("content")':
+    "the last visit's lists, each replaced once its own read answers",
   "home/ytAlbumSongCounts.ts#useYtAlbumSongCounts: store()":
     "the store itself, made once; the hook subscribes to it",
   "library/FollowButton.tsx#FollowCard: showsNotificationsEnabled()":
@@ -31,6 +33,9 @@ const ALLOWED: Record<string, string> = {
     "a stand-in until the subscribed songs are read, or while the hook is told not to follow them",
 };
 
+/** Calls that work out their answer from their arguments alone, so they read no store. */
+const PURE = /: disabledTone\(/;
+
 test("no component or hook keeps the first answer of a store read", () => {
   // The canvas and the dev screens aren't what the phone shows.
   const sources = Object.entries(mobileSources(join(import.meta.dirname, ".."))).filter(
@@ -38,7 +43,7 @@ test("no component or hook keeps the first answer of a store read", () => {
   );
   const found = frozenReads(Object.fromEntries(sources));
   assert.deepEqual(
-    found.filter((read) => ALLOWED[read] === undefined),
+    found.filter((read) => ALLOWED[read] === undefined && !PURE.test(read)),
     [],
     "subscribe to the store (useSyncExternalStore), read it with useReadEachRender, or explain the read in ALLOWED",
   );
@@ -60,6 +65,16 @@ test("a read with no arguments is caught, in a hook or a component, on its own o
       "library/planted.tsx#Row: store.get()",
       "library/planted.tsx#useNeeded: online()",
     ],
+  );
+});
+
+test("a read with only constant arguments is caught; one keyed by a value isn't", () => {
+  assert.deepEqual(
+    frozen(`
+      import { hasContent } from "./sharedQueries";
+      export function AlbumsList() { useScreenContent(hasContent("albums")); return null; }
+      export function AnyList({ name }) { useScreenContent(hasContent(name)); return null; }`),
+    ['library/planted.tsx#AlbumsList: hasContent("albums")'],
   );
 });
 

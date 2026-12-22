@@ -32,6 +32,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CELL, grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
 import { SkeletonLine } from "@/catalog/SkeletonLine";
+import { usePreviewBarRoom } from "@/chrome/previewBarRoom";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { router } from "@/lib/timingRouter";
@@ -152,6 +153,8 @@ export function LibraryHealthPage() {
   const count = useHealthCount();
   const fixed = useHealthFixedCount();
   const insets = useSafeAreaInsets();
+  // The Look preview bar floats at the bottom: the button and the last row stay clear of it.
+  const previewBarRoom = usePreviewBarRoom();
   useEffect(() => {
     ensureLibraryHealth();
     ensurePlaylistHealth();
@@ -173,7 +176,10 @@ export function LibraryHealthPage() {
     <SettingsEditorScreen title={h.title}>
       <ScrollView
         className="flex-1"
-        contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: SECTION_GAP }}
+        contentContainerStyle={{
+          paddingHorizontal: grid.margin,
+          paddingBottom: SECTION_GAP + previewBarRoom,
+        }}
       >
         <Text variant="body" tone="secondary" accessibilityLiveRegion="polite">
           {count.status === "counting" && count.total !== null
@@ -241,7 +247,7 @@ export function LibraryHealthPage() {
         )}
       </ScrollView>
       {swapping && (
-        <BottomAction bottom={insets.bottom}>
+        <BottomAction bottom={insets.bottom + previewBarRoom}>
           <TextButton
             variant="pill"
             className="items-center"
@@ -251,7 +257,7 @@ export function LibraryHealthPage() {
         </BottomAction>
       )}
       {!swapping && (run !== null || (health !== null && lookupsOn && toFix.length > 0)) && (
-        <BottomAction bottom={insets.bottom}>
+        <BottomAction bottom={insets.bottom + previewBarRoom}>
           {run === null && (
             <Text variant="footnote" tone="secondary" className="mb-2">
               {h.fixAllNote}

@@ -15,6 +15,7 @@ import { useChromeInset } from "@/chrome/chrome";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { WaveSignInButton } from "@/sync/WaveSignInButton";
+import { openCommunityPlaylistActions } from "@/home/CommunityPlaylistActions";
 import { listedTrackItem, type TrackItem } from "@/playback/actionTargets";
 import { LibraryAlbumCardRow } from "@/library/LibraryAlbumCard";
 import {
@@ -330,6 +331,15 @@ const ResultSlot = memo(
             plainDetail={author === null}
             paths={playlist.artworkUrl === null ? NO_COVERS : [playlist.artworkUrl]}
             onPress={tap}
+            onLongPress={
+              selecting
+                ? ignore
+                : () =>
+                    openCommunityPlaylistActions({
+                      kind: "ytPlaylist",
+                      item: { ...playlist, author: author ?? "" },
+                    })
+            }
           />
         );
       }
