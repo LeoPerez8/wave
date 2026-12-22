@@ -1,49 +1,6 @@
 {
   "build_parallel": 2,
-  "builds": [
-    {
-      "name": "whole-1",
-      "ref": "v2.8.0-ti",
-      "ccache": 50950220297,
-      "previous_run": 50950220297,
-      "smoke_image": "system-images;android-37.0;google_apis;x86_64"
-    },
-    {
-      "name": "whole-atd-1",
-      "ref": "v2.8.0-ti",
-      "ccache": 50950220297,
-      "previous_run": 50950220297,
-      "smoke_image": "system-images;android-37.0;google_atd;x86_64"
-    },
-    {
-      "name": "whole-2",
-      "ref": "v2.8.0-ti",
-      "ccache": 50950220297,
-      "previous_run": 50950220297,
-      "smoke_image": "system-images;android-37.0;google_apis;x86_64"
-    },
-    {
-      "name": "whole-atd-2",
-      "ref": "v2.8.0-ti",
-      "ccache": 50950220297,
-      "previous_run": 50950220297,
-      "smoke_image": "system-images;android-37.0;google_atd;x86_64"
-    },
-    {
-      "name": "whole-3",
-      "ref": "v2.8.0-ti",
-      "ccache": 50950220297,
-      "previous_run": 50950220297,
-      "smoke_image": "system-images;android-37.0;google_apis;x86_64"
-    },
-    {
-      "name": "whole-atd-3",
-      "ref": "v2.8.0-ti",
-      "ccache": 50950220297,
-      "previous_run": 50950220297,
-      "smoke_image": "system-images;android-37.0;google_atd;x86_64"
-    }
-  ],
+  "builds": [],
   "smoke_parallel": 2,
   "smokes": []
 }
