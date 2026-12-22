@@ -58,6 +58,7 @@ import {
   type MagicSeedSong,
   type MagicSession,
   type MagicSignalKind,
+  type MagicStartedFrom,
   type QueueState,
   type MagicTasteMember,
   type YtSong,
@@ -89,6 +90,7 @@ import { MAGIC_SESSION_KEY, magicSession } from "./magicSessionStore";
 import { oneAtATime } from "@/lib/oneAtATime";
 import { captureCandidates, createCaptureWriter } from "./mobileQueueCapture";
 import { freeTurn, freeTurnEffect } from "@/lib/backgroundWork";
+import { asBackgroundReads } from "@/library/backgroundReads";
 import { type BackgroundWorkName, namedWork, runSteps } from "@/lib/stepped";
 import { dislikedSongsNow, onDislikesChanged } from "@/library/dislikes";
 import { onStarred, onYtSongSignal } from "@/library/libraryChanges";
@@ -114,7 +116,8 @@ import {
 import { MAGIC_RADIO_DEADLINE_MS } from "./songRadioSession";
 import { magicSignalsOf } from "./magicSongs";
 import { Player, playbackState, sleepTimerState, sleepTimerLoaded } from "./Player";
-import { onPlayEnded } from "./PlayHistory";
+import { createMagicPlayLog } from "./magicPlayLog";
+import { onPlayEnded, onPlayStarted } from "./PlayHistory";
 import { Queue, queueState, toQueueTrack, type QueueTrack } from "./Queue";
 import { queueTracks, toYtQueueTrack } from "./queueTracks";
 import { fillingPlay } from "./fillingPlay";
@@ -372,6 +375,8 @@ const continuationSeedNow = (state: QueueState) =>
 
 /** How a session starts, beyond its seed (Core's `MagicSession`). */
 export interface MagicStart {
+  /** Where it's started from, which the app log says of each of its plays (`magicPlayLog`). */
+  readonly startedFrom: MagicStartedFrom;
   /** It keeps to its seed's genres, whatever Discover's sliders say. */
   readonly faithful?: boolean;
   /** A plain play of the song began it (a Search tap, a song link): Up Next says Related. */
@@ -411,9 +416,10 @@ export interface MagicStart {
 export const startMagicQueue = (
   seed: MagicSeed,
   seedSongs: readonly SongRow[],
-  streamedSongs: readonly YtSong[] = [],
-  continuation?: QueueState,
+  streamedSongs: readonly YtSong[],
+  continuation: QueueState | undefined,
   {
+    startedFrom,
     faithful = false,
     plainPlay = false,
     tasteMembers,
@@ -422,7 +428,7 @@ export const startMagicQueue = (
     seedMembers,
     closed,
     startPositionMs,
-  }: MagicStart = {},
+  }: MagicStart,
 ) =>
   Effect.gen(function* () {
     // Another account's orbit plays from the Library alone with YT Music off.
@@ -493,6 +499,7 @@ export const startMagicQueue = (
     const started = startSession(seed, candidates, {
       id: String(Date.now()),
       random: Math.random,
+      startedFrom,
       radio: {
         artists: [
           ...playable.flatMap((song) => song.artistIds.flatMap((id) => names.get(id) ?? [])),
@@ -599,7 +606,7 @@ const withSeedMembers = (
  */
 export const startStreamedMagicQueue = (
   song: YtSong,
-  { faithful = false, plainPlay = false, tasteMembers, startPositionMs }: MagicStart = {},
+  { startedFrom, faithful = false, plainPlay = false, tasteMembers, startPositionMs }: MagicStart,
   libraryTrack?: SongRow,
 ) =>
   Effect.gen(function* () {
@@ -607,6 +614,7 @@ export const startStreamedMagicQueue = (
     const startedAt = Date.now();
     const { session } = startStreamedSession(song, {
       id: String(Date.now()),
+      startedFrom,
       ytShare: magicQueueShare(discoverLevel.get()),
       faithful,
       plainPlay,
@@ -1392,7 +1400,9 @@ export const layer = Layer.effectDiscard(
           );
           if (queueState.get() !== state) continue;
           if (input === null) return;
-          yield* startMagicQueue(input.seed, input.songs, input.streamed, state).pipe(
+          yield* startMagicQueue(input.seed, input.songs, input.streamed, state, {
+            startedFrom: "continue",
+          }).pipe(
             Effect.provideService(LibraryStore, store),
             Effect.provideService(Queue, queue),
             Effect.provideService(YtMusic, ytMusic),
@@ -1479,6 +1489,19 @@ export const layer = Layer.effectDiscard(
       );
     };
 
+    const playLog = createMagicPlayLog({
+      session: activeMagicSession,
+      countedPlays: (trackId) =>
+        Effect.runPromise(
+          Effect.andThen(freeTurnEffect, store.songCountedPlays([trackId])).pipe(
+            Effect.map((plays) => plays.get(trackId) ?? 0),
+            namedWork("Magic Queue play log"),
+            asBackgroundReads,
+          ),
+        ),
+      log: (level, message) => appLog(level, "MagicQueue", message),
+    });
+
     let previous = queueState.get();
     const onQueue = (): void => {
       const state = queueState.get();
@@ -1531,6 +1554,8 @@ export const layer = Layer.effectDiscard(
           picking.subscribe(onPickEnded),
           discoverSliders.subscribe(askAgain),
           magicQueueMoods.subscribe(askAgain),
+          onPlayStarted(playLog.started),
+          onPlayEnded(playLog.ended),
           onPlayEnded((end) => {
             const kind = magicPlaySignal(end);
             if (kind !== null) teach(kind, [end.play.trackId]);

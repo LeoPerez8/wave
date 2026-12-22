@@ -20,7 +20,7 @@ import type { ResultSong } from "./rows";
 const SEARCH_CONTEXT: QueueContext = { kind: "search", id: null };
 
 /** A tap's session keeps to the song's genres and is named Related, not Magic Queue. */
-const SEARCH_TAP = { faithful: true, plainPlay: true };
+const SEARCH_TAP = { startedFrom: "search", faithful: true, plainPlay: true } as const;
 
 /**
  * Plays what tapping [song] in Search plays (Core's `searchSongTap`), from

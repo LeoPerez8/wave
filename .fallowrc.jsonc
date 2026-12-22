@@ -36,6 +36,7 @@
     "scripts/genre-pilot/measure-profile-reach.ts",
     "scripts/genre-pilot/measure-usable-evidence.ts",
     "scripts/genre-pilot/replay.ts",
+    "scripts/queue-capture/magic-plays.ts",
     "scripts/queue-capture/replay.ts",
     "apps/desktop/scripts/sampleRadio.ts",
     "scripts/music-folder/organize.ts",

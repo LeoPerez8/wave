@@ -17,6 +17,7 @@ import {
   magicArtistKey,
   magicSongKeys,
   wantsMagicBatch,
+  type MagicPick,
   type MagicSession,
   type MagicSong,
 } from "./magicQueue.ts";
@@ -145,14 +146,21 @@ export const magicStandIn = (
  * [session] holding [trackIds] as its latest queued songs: each id once in
  * `used`, a replayed one moved to the end. The queue saves the session it
  * holds once the stand-ins are appended, so a session saved meanwhile keeps
- * what it learned.
+ * what it learned. The app log tells them from a batch's songs (`picks`).
  */
 export const magicStandInHeld = (
   session: MagicSession,
   trackIds: readonly string[],
 ): MagicSession => {
   const held = new Set(trackIds);
-  return { ...session, used: [...session.used.filter((id) => !held.has(id)), ...trackIds] };
+  const picks = Object.fromEntries(
+    trackIds.map((id): [string, MagicPick] => [id, { at: "stand-in", fit: "unknown" }]),
+  );
+  return {
+    ...session,
+    picks: { ...session.picks, ...picks },
+    used: [...session.used.filter((id) => !held.has(id)), ...trackIds],
+  };
 };
 
 /** `magicStandIn`, a step per Library song, for a background slice (#1448). */

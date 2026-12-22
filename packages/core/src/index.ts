@@ -1378,6 +1378,7 @@ export type { PlayerAt, QueueUndo } from "./queueUndo.ts";
 export {
   MAGIC_QUEUE_CONTEXT,
   MAGIC_SKIP_MS,
+  MAGIC_STARTS,
   isMagicQueue,
   magicArtistKey,
   magicDjFirstSong,
@@ -1422,6 +1423,7 @@ export type {
   SearchSongTap,
   MagicSeedSong,
   MagicSession,
+  MagicStartedFrom,
   MagicOwnerMember,
   MagicTasteAccount,
   MagicTasteMember,
@@ -1443,6 +1445,18 @@ export {
 export { magicPickEnded } from "./magicQueue.ts";
 export { magicBatchLine } from "./magicBatchReport.ts";
 export type { MagicBatchOutcome, MagicBatchReport, MagicSourceCount } from "./magicBatchReport.ts";
+export {
+  magicPlay,
+  magicPlayLine,
+  magicPlaySummary,
+  parseMagicPlayLine,
+} from "./magicPlayReport.ts";
+export type {
+  MagicPlay,
+  MagicPlayRates,
+  MagicPlayReport,
+  MagicPlaySummary,
+} from "./magicPlayReport.ts";
 export type { MagicPickEnd } from "./magicQueue.ts";
 export { artistRanking } from "./moreFromArtist.ts";
 export type { ArtistRankingInput, ArtistRankingSong } from "./moreFromArtist.ts";

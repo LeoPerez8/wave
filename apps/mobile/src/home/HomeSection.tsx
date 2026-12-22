@@ -722,7 +722,9 @@ function LibraryTile({
       size={size}
       label={strings.discover.startMagicQueue(song.title, song.artist, song.album)}
       checked={selection.selecting ? selection.isChecked(item) : undefined}
-      onPress={() => (selection.selecting ? selection.toggle(item) : startMagicQueueFrom(song))}
+      onPress={() =>
+        selection.selecting ? selection.toggle(item) : startMagicQueueFrom(song, "home")
+      }
       onLongPress={
         selection.selecting
           ? undefined
