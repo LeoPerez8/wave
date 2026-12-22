@@ -7,7 +7,7 @@ import { after, describe, it } from "node:test";
 import { FakeDevice } from "./fakeDevice.ts";
 import { summarize, type StepRecord } from "./metrics.ts";
 import { readResults } from "./results.ts";
-import { edgeDragCommand, runPerf, type RunOptions } from "./runner.ts";
+import { edgeDragCommand, runPerf, type Device, type RunOptions } from "./runner.ts";
 import { ALL_SCENARIOS, GLASS_SCENARIOS } from "./scenarios.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "wave-perf-"));
@@ -690,6 +690,31 @@ describe("runPerf on the simulated phone", () => {
     const { steps, errors } = readResults(readFileSync(out, "utf8"));
     assert.deepEqual(errors, []);
     assert.ok(steps.some((step) => step.scenario === "tab-switch"));
+  });
+
+  it("calls Wave idle under the CPU a second it's told, for a build that idles above 150 ms (#2407)", async () => {
+    // A Wave that always runs 200 ms of CPU a second, by the uptime it prints.
+    const reached = async (name: string, over: Partial<RunOptions>) => {
+      const fake = new FakeDevice();
+      let seconds = 0;
+      const device: Device = {
+        serial: fake.serial,
+        sleep: (ms) => fake.sleep(ms),
+        pull: (remote, local) => fake.pull(remote, local),
+        shell: (command, input) => {
+          if (!command.includes("schedstat")) return fake.shell(command, input);
+          seconds += 1;
+          return Promise.resolve(`pid 42\nup ${seconds}\n42 ${seconds * 200_000_000} main\n`);
+        },
+      };
+      const { out } = await runPerf(
+        device,
+        options(name, { scenarios: ["tab-switch"], quietBeforeTouch: true, ...over }),
+      );
+      return readResults(readFileSync(out, "utf8")).steps.map((step) => step.quiet?.reached);
+    };
+    assert.equal((await reached("idle-default", {})).includes(true), false);
+    assert.equal((await reached("idle-300", { idleMsPerS: 300 })).includes(false), false);
   });
 
   it("never reads an earlier screen's dump when uiautomator fails to write a new one (#2246)", async () => {

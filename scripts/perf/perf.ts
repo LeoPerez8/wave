@@ -14,11 +14,13 @@
 //        (--scenario glass runs the glass comparison's scenarios; --glass needs a perf build)
 //   node scripts/perf/perf.ts ab --a <apk> --b <apk> --scenario <a,b> [--rounds <n>] [--iterations <n>]
 //        [--a-label <l>] [--b-label <l>] [--compile <filter>] [--playing] [--busy-cores <n>]
-//        [--keep-busy] [--during-work] [--out <dir>] [--serial <s>] [--dry-run]
+//        [--keep-busy] [--during-work] [--idle-ms <n>] [--out <dir>] [--serial <s>] [--dry-run]
 //        (#2258: alternating A/B rounds on one emulator; per interaction the CPU work of the UI,
 //        render and JS threads and the time to first content, with median, spread and a call)
 //        (--during-work: no wait for an idle Wave before a touch, so the taps land while background
 //        work runs, e.g. a one-time re-read after an update, #2417; CPU then includes that work)
+//        (--idle-ms: the CPU a second, 150 ms by default, under which Wave counts as idle before a
+//        touch; the report says which. Set it before the first arm, above the build's own idle rate)
 //   run, ab and emulator-check queue: one measurement at a time on the PC (measureQueue.ts);
 //        the same command again waits for or shows the queued one's result, --again measures anew
 //   node scripts/perf/perf.ts emulator-check [--noise-ms <ms>] [--iterations <n>] [--apk <file>]
@@ -177,6 +179,7 @@ const { values, positionals } = parseArgs({
     "busy-cores": { type: "string" },
     "keep-busy": { type: "boolean", default: false },
     "during-work": { type: "boolean", default: false },
+    "idle-ms": { type: "string" },
     again: { type: "boolean", default: false },
   },
 });
@@ -667,6 +670,8 @@ const commands: Record<string, () => Promise<{ out: string; report: string } | v
     const rounds = Number(values.rounds);
     if (!Number.isInteger(rounds) || rounds < 1)
       fail(`--rounds takes a count, not ${values.rounds}`);
+    const idleMsPerS = values["idle-ms"] === undefined ? undefined : Number(values["idle-ms"]);
+    if (idleMsPerS !== undefined && !(idleMsPerS > 0)) fail("--idle-ms takes a number above 0.");
     const busyCores = values["busy-cores"] === undefined ? undefined : Number(values["busy-cores"]);
     const labels = {
       a: values["a-label"] ?? a.replace(/^.*[\\/]/, ""),
@@ -708,6 +713,7 @@ const commands: Record<string, () => Promise<{ out: string; report: string } | v
             out,
             // --during-work measures the taps over the background work an idle wait would skip.
             quietBeforeTouch: !values["during-work"],
+            ...(idleMsPerS === undefined ? {} : { idleMsPerS }),
             // What a phone runs: the APK compiled with the profile it ships.
             compile: values.compile ?? (dry ? null : "baseline"),
           }),
@@ -752,7 +758,8 @@ const commands: Record<string, () => Promise<{ out: string; report: string } | v
           }: ${busy.map((run) => `${run.arm}-r${run.round}`).join(", ")}.`,
       values["during-work"]
         ? "Idle: not waited for (--during-work): taps land while background work runs, and CPU includes it."
-        : idleLine(notIdleSteps(steps.A), notIdleSteps(steps.B)),
+        : idleLine(notIdleSteps(steps.A), notIdleSteps(steps.B)) +
+          (idleMsPerS === undefined ? "" : ` Idle: under ${idleMsPerS} ms of CPU a second.`),
       "",
       "Work is CPU time from the tap to the end of the step's window; cells are median (middle half, samples).",
       "",
