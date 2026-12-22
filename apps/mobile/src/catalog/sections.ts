@@ -31,7 +31,7 @@ const ICONS: Readonly<Record<LibrarySectionSlug, Icon>> = {
  * Their name and empty line read the catalogue when asked, so they're always in
  * the language Wave reads in; screens showing them re-render through `useLocalisation`.
  */
-export const LIBRARY_SECTIONS: readonly LibrarySection[] = LIBRARY_SECTION_SLUGS.map((slug) => ({
+const LIBRARY_SECTIONS: readonly LibrarySection[] = LIBRARY_SECTION_SLUGS.map((slug) => ({
   slug,
   icon: ICONS[slug],
   get label() {

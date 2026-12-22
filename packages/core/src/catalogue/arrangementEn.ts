@@ -12,6 +12,7 @@ export const arrangementEn = {
   done: "Done",
   home: { from: "from Home", to: "to Home" },
   discover: { from: "from Discover", to: "to Discover" },
+  library: { from: "from the Library screen", to: "to the Library screen" },
   tabBar: { from: "from the tab bar", to: "to the tab bar" },
   editTabBar: "Edit tab bar",
   notInTabBar: "Not in the tab bar",

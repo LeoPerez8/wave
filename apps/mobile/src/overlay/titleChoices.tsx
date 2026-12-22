@@ -207,17 +207,19 @@ export const openTitleChoiceGroups = ({
  * it from a `TitleLongPress`'s `open`), [current] checked. The finger that
  * long-pressed can slide onto a choice and lift, or the card stays open to
  * tap. Choosing one closes the card and hands it to [choose]. [label] names
- * the card for screen readers.
+ * the card for screen readers. [link] adds a last row that opens another card.
  */
 export const openTitleChoices = <T,>({
   label,
   choices,
   current,
   choose,
+  link,
 }: {
   label: string;
   choices: readonly TitleChoice<T>[];
   current: T;
   choose: (value: T) => void;
+  link?: TitleCardLink | undefined;
 }): void =>
-  openTitleChoiceGroups({ label, groups: [titleChoiceGroup({ choices, current, choose })] });
+  openTitleChoiceGroups({ label, groups: [titleChoiceGroup({ choices, current, choose })], link });

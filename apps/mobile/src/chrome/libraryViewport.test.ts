@@ -5,7 +5,12 @@ import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { loadWithStubs, nativeStubs, stubModule } from "../perf/renderHarness.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-const library = { shelf: "recent", count: 3, calls: [] as string[] };
+const library = {
+  shelf: "recent",
+  count: 3,
+  entries: ["playlists", "followed"],
+  calls: [] as string[],
+};
 Object.assign(globalThis, { __librarySurface: library });
 const [{ LibraryViewport }, { LibrarySurface }] = await loadWithStubs<
   [typeof import("./LibraryViewport.tsx"), typeof import("./LibrarySurface.tsx")]
@@ -21,7 +26,6 @@ const [{ LibraryViewport }, { LibrarySurface }] = await loadWithStubs<
     "export const router = {push: path => globalThis.__librarySurface.calls.push(path)}",
   ),
   "@/catalog/Hairline": stubModule("export const Hairline = 'line'"),
-  "@/catalog/sections": stubModule("export const LIBRARY_SECTIONS = [{slug:'playlists'}]"),
   "@/collaboration/invites": stubModule("export const useInvitesWaiting = () => false"),
   "@/components/EmptyState": stubModule("export const EmptyState = 'empty'"),
   "@/components/LargeTitleScreen": stubModule("export const LargeTitleScreen = 'scroll'"),
@@ -34,6 +38,9 @@ const [{ LibraryViewport }, { LibrarySurface }] = await loadWithStubs<
       useScanRoots = () => [], useScanStatus = () => "done";`),
   "@/library/nothingToShow": stubModule(
     "export const useNothingToShow = () => globalThis.__librarySurface.count === 0",
+  ),
+  "@/library/libraryEntriesSetting": stubModule(
+    "export const libraryEntries = {useValue: () => globalThis.__librarySurface.entries}",
   ),
   "@/library/libraryShelf": stubModule(
     `export const libraryShelfTitleLongPress = {open:()=>globalThis.__librarySurface.calls.push("title")}, useLibraryShelf = () => globalThis.__librarySurface.shelf`,
@@ -123,12 +130,18 @@ test("the live Library shell restores changed entries, empty state and shelf cho
   first.onAction({ nativeEvent: press });
   await act(() => tree.unmount());
   library.shelf = "none";
+  library.entries = ["followed", "albums", "playlists"];
   library.count = 0;
   await mount();
   try {
     first.onAction({ nativeEvent: { ...press, requestId: 3 } });
     assert.equal(tree.root.findAllByType("shelf" as never).length, 0);
-    assert.equal(JSON.parse(host("entries").snapshot).rows[0].detail, "0");
+    assert.equal(JSON.parse(host("entries").snapshot).rows.at(-1).detail, "0");
+    // The owner's order (Edit Library), Albums out while it counts nothing (#2452).
+    assert.deepEqual(
+      JSON.parse(host("entries").snapshot).rows.map(({ id }: { id: string }) => id),
+      ["followed", "playlists"],
+    );
     host("empty").action.props.onPress();
     const current = host("entries");
     current.onAction({
