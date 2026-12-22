@@ -65,7 +65,7 @@ const labels = (renderer: ReactTestRenderer) =>
 const icons = (renderer: ReactTestRenderer) =>
   renderer.root.findAll((node) => (node.type as unknown) === "ActionIcon");
 
-test(`mounting ${ROWS} swipeable rows draws only a static backdrop until one is touched`, async () => {
+test(`mounting ${ROWS} swipeable rows draws only a fill behind each until one is touched`, async () => {
   resetAnimationCounts();
   let renderer: ReactTestRenderer | undefined;
   const started = performance.now();
@@ -75,14 +75,18 @@ test(`mounting ${ROWS} swipeable rows draws only a static backdrop until one is 
   const mountMs = performance.now() - started;
   const atMount = { ...animationCounts() };
   console.log(
-    `[1423] ${ROWS} swipeable rows: ${atMount.sharedValues} shared values, ${atMount.animatedStyles} animated styles, ${labels(renderer!).length} uncovered labels, ${icons(renderer!).length} backdrop icons, mount ${mountMs.toFixed(1)} ms`,
+    `[1423] ${ROWS} swipeable rows: ${atMount.sharedValues} shared values, ${atMount.animatedStyles} animated styles, ${labels(renderer!).length} uncovered labels, ${icons(renderer!).length} icons, mount ${mountMs.toFixed(1)} ms`,
   );
   try {
     assert.equal(labels(renderer!).length, 0, "no row draws its swipe labels before a touch");
     assert.equal(
       icons(renderer!).length,
-      ROWS * 2,
-      "every row draws a static backdrop on both edges, so a swipe never slides over blank",
+      0,
+      "no row draws its swipe icons, unseen behind it, before a touch (#2624)",
+    );
+    assert.ok(
+      rowViews(renderer!).every((row) => row.props.className === "bg-fill"),
+      "every row is filled behind, so a swipe never slides over blank",
     );
     assert.deepEqual(atMount, { sharedValues: ROWS * 2, animatedStyles: ROWS });
     await act(() => rowViews(renderer!)[7]!.props.onTouchStart?.({ nativeEvent: {} }));
@@ -92,10 +96,11 @@ test(`mounting ${ROWS} swipeable rows draws only a static backdrop until one is 
       "the touched row is ready to swipe both ways",
     );
     assert.equal(animationCounts().animatedStyles, ROWS + 2);
+    assert.equal(icons(renderer!).length, 2, "the touched row alone draws its icons");
     assert.equal(
-      icons(renderer!).length,
-      ROWS * 2,
-      "the touched row swaps its backdrop for its edges",
+      rowViews(renderer!)[7]!.props.className,
+      undefined,
+      "the touched row's edges, faint until it arms, replace its fill",
     );
   } finally {
     await act(() => renderer?.unmount());
@@ -140,7 +145,7 @@ test("a demo swipe draws what it uncovers", async () => {
   });
   try {
     assert.equal(labels(renderer!).length, 0);
-    assert.equal(icons(renderer!).length, 2);
+    assert.equal(icons(renderer!).length, 0);
     await act(() => renderer!.update(row(1)));
     assert.equal(labels(renderer!).length, 2);
   } finally {
