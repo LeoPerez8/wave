@@ -109,7 +109,11 @@ export async function smokePartyGuest(browser: Browser, baseURL: string) {
               if (url.pathname === root + "/covers") {
                 const ids = url.searchParams.get("ids")!.split(",");
                 return route.fulfill({
-                  json: { covers: Object.fromEntries(ids.map((id) => [id, jpeg])), later: [] },
+                  json: {
+                    covers: Object.fromEntries(ids.map((id) => [id, jpeg])),
+                    later: [],
+                    held: [],
+                  },
                 });
               }
               return route.fulfill({ status: 404 });

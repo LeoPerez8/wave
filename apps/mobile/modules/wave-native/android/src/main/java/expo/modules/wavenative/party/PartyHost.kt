@@ -3,11 +3,13 @@ package expo.modules.wavenative.party
 import android.content.Context
 import expo.modules.wavenative.artwork.ArtworkUris
 import expo.modules.wavenative.player.JsRuntime
+import expo.modules.wavenative.player.PlayerMediaItems
 import expo.modules.wavenative.tags.CoverDownload
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.wifi.WifiManager
 import java.util.concurrent.Executors
+import androidx.media3.common.MediaItem
 import androidx.media3.common.Timeline
 import android.os.Handler
 import android.os.Looper
@@ -152,20 +154,19 @@ internal class PartyHost(private val context: Context, private val player: () ->
     val images = PartyCovers(
       files = thumbs,
       address = requests::cover,
-      mayDownload = { requests.downloadsCovers },
       read = { path -> PartyThumbnail.jpeg(File(path).readBytes()) },
-      download = { url -> PartyThumbnail.jpeg(CoverDownload.fetch(url, COVER_MS, COVER_BYTES, ArtworkUris::isYtMusicCover)) },
+      download = { url -> PartyThumbnail.jpeg(CoverDownload.fetchAllowed(url, COVER_MS, COVER_BYTES, ArtworkUris::isYtMusicCover)) },
     )
     val session = try {
       inbox = requests
       send = events
-      PartyServer(binding.lan, page, catalogue, expiredPage, images::answer, requests)
+      PartyServer(binding.lan, page, catalogue, expiredPage, images, requests)
     } catch (failure: Exception) {
       held.release()
       images.close()
       throw failure
     }
-    queue = PartyQueue(byPath, checkNotNull(inbox))
+    queue = PartyQueue(byPath, requests, images)
     worker = Executors.newSingleThreadExecutor()
     server = session
     covers = images
@@ -216,7 +217,7 @@ internal class PartyHost(private val context: Context, private val player: () ->
       if (checkNetwork != null && checkNetwork != partyNetwork(context)) {
         main.post { if (destination === server) end() }
       } else {
-        snapshot.update(timeline, index, audible, finished, destination)
+        snapshot.update(timeline, index, audible, finished, destination::update)
       }
     }
   }
@@ -275,8 +276,13 @@ internal class PartyPlayback {
 }
 
 /** Only the session's worker reads the timeline and encodes guest state. Decision 11
- * allows queue titles, but only catalogue entries get a guest id and recent play status. */
-private class PartyQueue(private val ids: Map<String, String>, private val inbox: PartyInbox) {
+ * allows queue titles, but only catalogue entries get a guest id and recent play status. Another
+ * song that plays gets an id for its cover alone. */
+internal class PartyQueue(
+  private val ids: Map<String, String>,
+  private val inbox: PartyInbox,
+  private val covers: PartyCovers,
+) {
   private var generation = 0L
   private val queuedStreams = mutableMapOf<String, String?>()
   private val cursor = PartyQueueCursor()
@@ -285,7 +291,7 @@ private class PartyQueue(private val ids: Map<String, String>, private val inbox
   private var selected: JSONObject? = null
   private var upNext = JSONArray()
 
-  fun update(timeline: Timeline, index: Int, audible: Boolean, finished: Boolean, server: PartyServer) {
+  fun update(timeline: Timeline, index: Int, audible: Boolean, finished: Boolean, publish: (String) -> Unit) {
     val version = inbox.generation
     // Searching for something unrelated never causes a Library-sized queue traversal.
     val moved = cursor.changed(timeline, index) ||
@@ -303,8 +309,11 @@ private class PartyQueue(private val ids: Map<String, String>, private val inbox
         } else ids[uri?.path]
         return JSONObject().put("title", media.mediaMetadata.title?.toString().orEmpty()).put("id", id)
       }
-      selected = if (index in 0 until timeline.windowCount) item(index) else null
-      key = if (selected == null) null else window.mediaItem.mediaId
+      val current = if (index in 0 until timeline.windowCount) item(index) else null
+      val media = if (current == null) null else window.mediaItem
+      key = media?.mediaId
+      val cover = covers.playing(key, media?.takeUnless { current?.has("id") == true }?.let(::artwork))
+      selected = current?.put("cover", cover)
       upNext = JSONArray()
       for (i in index + 1 until timeline.windowCount) upNext.put(item(i))
     }
@@ -312,7 +321,12 @@ private class PartyQueue(private val ids: Map<String, String>, private val inbox
     val changed = audio.observe(key, id, audible, finished, System.currentTimeMillis())
     if (!moved && !changed) return
     val playing = if (audio.playing != null) selected else null
-    server.update(JSONObject().put("playing", playing).put("upNext", upNext)
+    publish(JSONObject().put("playing", playing).put("upNext", upNext)
       .put("played", JSONObject(audio.played as Map<*, *>)).toString())
   }
+
+  /** The file or YouTube Music address the phone shows as [media]'s cover. */
+  private fun artwork(media: MediaItem): String? =
+    PlayerMediaItems.artworkPath(media.mediaMetadata)
+      ?.takeIf { !PlayerMediaItems.isAddress(it) || ArtworkUris.isYtMusicCover(it) }
 }

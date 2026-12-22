@@ -30,31 +30,27 @@ internal class PartyInbox(
   }
 
   private val searches = mutableMapOf<String, ArrayDeque<Long>>()
-  private val tracks = linkedMapOf<String, String>()
-  /** The cover's address by result token. */
-  private val covers = mutableMapOf<String, String>()
+  private class Stream(val token: String, val cover: String?)
+  /** The results offered, by track id. */
+  private val streams = linkedMapOf<String, Stream>()
   private val publicFields = setOf("id", "title", "credit", "album", "durationMs")
   private val unavailable = PartyReply("200 OK", """{"unavailable":true}""")
   @Volatile var enabled = false
     private set
-  /** Whether the owner's mobile data choice lets the phone download covers now. */
-  @Volatile var downloadsCovers = false
   @Volatile var generation = 0L
     private set
 
   @Synchronized fun allowSearch(on: Boolean) {
     if (on == enabled) return
     enabled = on
-    if (!on) {
-      tracks.clear()
-      covers.clear()
-    }
+    if (!on) streams.clear()
     generation++
   }
 
-  @Synchronized fun cover(id: String): String? = covers[id]
-  @Synchronized fun stream(trackId: String) = tracks[trackId]
-  @Synchronized private fun offered(id: String) = id in ids || (enabled && id in tracks.values)
+  /** The address of result [id]'s cover. */
+  @Synchronized fun cover(id: String): String? = streams.values.firstOrNull { it.token == id }?.cover
+  @Synchronized fun stream(trackId: String) = streams[trackId]?.token
+  @Synchronized private fun offered(id: String) = id in ids || (enabled && streams.values.any { it.token == id })
 
   @Synchronized private fun searchTurn(guest: String): Boolean {
     if (!enabled) return false
@@ -78,14 +74,9 @@ internal class PartyInbox(
         val song = it.jsonObject
         val track = song.getValue("trackId").jsonPrimitive.content
         val token = song.getValue("id").jsonPrimitive.content
-        val previous = tracks.remove(track)
-        if (previous != token) {
-          changed = true
-          previous?.let(covers::remove)
-        }
-        tracks[track] = token
-        (song["cover"] as? JsonPrimitive)?.takeIf { it.isString }?.let { covers[token] = it.content }
-        if (tracks.size > 4000) tracks.remove(tracks.keys.first())?.let(covers::remove)
+        if (streams.remove(track)?.token != token) changed = true
+        streams[track] = Stream(token, (song["cover"] as? JsonPrimitive)?.takeIf { it.isString }?.content)
+        if (streams.size > 4000) streams.remove(streams.keys.first())
         JsonObject(song.filterKeys { field -> field in publicFields })
       }
       if (changed) generation++

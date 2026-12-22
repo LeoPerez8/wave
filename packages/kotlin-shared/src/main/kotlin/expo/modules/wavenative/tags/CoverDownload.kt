@@ -3,6 +3,10 @@ package expo.modules.wavenative.tags
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.FutureTask
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 
 /**
  * A cover image from the network, for embedding in a song's file: a download's tags and Fix
@@ -15,32 +19,53 @@ object CoverDownload {
 
   private const val MAX_REDIRECTS = 3
 
-  /** With [allowed], every address asked must pass it, each redirect's included. */
-  fun fetch(
-    url: String,
-    timeoutMs: Int = 2_000,
-    maxBytes: Int = MAX_BYTES,
-    allowed: ((String) -> Boolean)? = null,
-  ): ByteArray {
+  fun fetch(url: String, timeoutMs: Int = 2_000): ByteArray {
+    val deadline = System.nanoTime() + timeoutMs * 1_000_000L
+    val connection = open(url, timeoutMs)
+    try {
+      return read(connection, deadline, timeoutMs, MAX_BYTES)
+    } finally {
+      connection.disconnect()
+    }
+  }
+
+  /**
+   * Like [fetch], but every address asked must pass [allowed], each redirect's included, and it
+   * never takes longer than [timeoutMs]. A socket's own timeouts can't promise that: they start
+   * again for the name, each address tried and each read. So the caller stops waiting, and what
+   * is left of the connection ends by those timeouts.
+   */
+  fun fetchAllowed(url: String, timeoutMs: Int, maxBytes: Int, allowed: (String) -> Boolean): ByteArray {
+    val download = FutureTask<ByteArray> { follow(url, timeoutMs, maxBytes, allowed) }
+    thread(name = "Wave-cover", isDaemon = true) { download.run() }
+    try {
+      return download.get(timeoutMs.toLong(), TimeUnit.MILLISECONDS)
+    } catch (failure: ExecutionException) {
+      throw failure.cause ?: failure
+    }
+  }
+
+  private fun follow(url: String, timeoutMs: Int, maxBytes: Int, allowed: (String) -> Boolean): ByteArray {
     val deadline = System.nanoTime() + timeoutMs * 1_000_000L
     var address = url
     repeat(MAX_REDIRECTS + 1) {
-      check(allowed == null || allowed(address)) { "The cover's address isn't allowed" }
+      check(allowed(address)) { "The cover's address isn't allowed" }
       val left = ((deadline - System.nanoTime()) / 1_000_000L).toInt()
       check(left > 0) { "The cover took longer than $timeoutMs ms" }
-      val connection = (URL(address).openConnection() as HttpURLConnection).apply {
-        connectTimeout = left
-        readTimeout = left
-        if (allowed != null) instanceFollowRedirects = false
-      }
+      val connection = open(address, left).apply { instanceFollowRedirects = false }
       try {
-        if (allowed == null || connection.responseCode !in REDIRECTS) return read(connection, deadline, timeoutMs, maxBytes)
+        if (connection.responseCode !in REDIRECTS) return read(connection, deadline, timeoutMs, maxBytes)
         address = URL(URL(address), checkNotNull(connection.getHeaderField("Location"))).toString()
       } finally {
         connection.disconnect()
       }
     }
     error("The cover redirects too many times")
+  }
+
+  private fun open(url: String, timeoutMs: Int) = (URL(url).openConnection() as HttpURLConnection).apply {
+    connectTimeout = timeoutMs
+    readTimeout = timeoutMs
   }
 
   private val REDIRECTS = setOf(301, 302, 303, 307, 308)

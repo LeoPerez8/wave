@@ -31,7 +31,7 @@ test("the owner's queue and notification share one fair writer, and guests see o
   });
   const notices: string[] = [];
   const cancelled: string[] = [];
-  const network = { covers: true, changed: () => {} };
+  const network = { covers: true, yt: true, changed: () => {} };
   let status = "";
   let event!: (data: Record<string, string>) => void;
   const replies = new Map<string, string>();
@@ -79,7 +79,7 @@ test("the owner's queue and notification share one fair writer, and guests see o
     ),
     "@/settings/dontPlayExplicit": stubModule("export const dontPlayExplicit=()=>false"),
     "@/settings/ytMusic": stubModule(
-      "export const ytMusicEnabled=()=>true; export const subscribeYtMusicEnabled=()=>()=>{}",
+      "export const ytMusicEnabled=()=>globalThis.partyFixture.network.yt; export const subscribeYtMusicEnabled=()=>()=>{}",
     ),
     "@/party/partySearch": stubModule(
       "export const searchPartySongs=async()=>[{videoId:'hidden',title:'Stream',artists:['Artist'],album:null,durationMs:null,artworkUrl:'https://lh3.googleusercontent.com/cover=w60-h60-l90-rj',explicit:false}]",
@@ -217,6 +217,11 @@ test("the owner's queue and notification share one fair writer, and guests see o
   network.covers = false;
   network.changed();
   assert.equal(JSON.parse(status).covers, false);
+  Object.assign(network, { covers: true, yt: false });
+  network.changed();
+  assert.equal(JSON.parse(status).covers, false, "nothing comes from YouTube Music while it's off");
+  network.yt = true;
+  network.changed();
   ask("online", "uno", "token");
   ask("vote2", "dos", "token");
   assert.equal(store.partyState.get()?.waiting[0]?.source, "ytMusic");

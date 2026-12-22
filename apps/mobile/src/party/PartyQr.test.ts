@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { beforeEach, test } from "node:test";
 import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
@@ -264,4 +266,27 @@ test("Show Cover brings the cover back, and each action has its name", () => {
   assert.ok(button(tree, "End"));
   button(tree, "Show Cover").onPress();
   assert.equal(store.partyState.get()!.qrShown, false);
+});
+
+test("the widths the card's text grows to hold in both languages", async () => {
+  const mobile = createRequire(import.meta.url);
+  const skia = createRequire(mobile.resolve("@shopify/react-native-skia/package.json"));
+  const kit = await skia("canvaskit-wasm")();
+  const inter = readFileSync(
+    mobile.resolve("@expo-google-fonts/inter/500Medium/Inter_500Medium.ttf"),
+  );
+  const face = kit.Typeface.MakeFreeTypeFaceFromData(new Uint8Array(inter).buffer);
+  // Widths are whole pixels, so a large size keeps the fractions of an em.
+  const font = new kit.Font(face, 1000);
+  const ems = (text: string): number =>
+    font
+      .getGlyphWidths(font.getGlyphIDs(text))
+      .reduce((sum: number, each: number) => sum + each / 1000, 0);
+  for (const language of ["en", "pt-BR"] as const) {
+    const { party, share } = catalogueOf(language);
+    const lead = ems(party.qrLead);
+    const row = [party.end, party.showCover, share.share].reduce((sum, word) => sum + ems(word), 0);
+    assert.ok(lead > 10 && lead <= qr.LEAD_EMS, `${language}: LEAD_EMS must be at least ${lead}`);
+    assert.ok(row > 5 && row <= qr.ROW_EMS, `${language}: ROW_EMS must be at least ${row}`);
+  }
 });

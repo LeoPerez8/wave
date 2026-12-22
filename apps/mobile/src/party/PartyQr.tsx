@@ -29,12 +29,12 @@ const INSET = CELL * 1.5;
 const ROW_FIXED = ICON.small.size + CELL * 0.75 + INSET * 2;
 
 /**
- * How wide the longest words are, in ems of Inter 500: "Aponte a câmera para pedir músicas", and
- * "Encerrar", "Ver capa" and "Compartilhar" together. The card is as big as the cover whatever the
+ * How wide the widest language's words are, in ems of Inter 500: the lead, and the last row's three
+ * labels together (`PartyQr.test.ts` measures them). The card is as big as the cover whatever the
  * system's font size, so its text grows only until these fill a line.
  */
-const LEAD_EMS = 18.2;
-const ROW_EMS = 14.9;
+export const LEAD_EMS = 18.2;
+export const ROW_EMS = 14.9;
 
 /** The QR code for [text], drawn as one path as large as its place, on the card's own paper. */
 function QrCode({ text, label }: { text: string; label: string }) {

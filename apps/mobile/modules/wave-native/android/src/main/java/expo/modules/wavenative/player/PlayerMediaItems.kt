@@ -101,6 +101,10 @@ object PlayerMediaItems {
    */
   const val ARTWORK_PATH = "expo.modules.wavenative.ARTWORK_PATH"
 
+  /** What [build] took as the item's artwork: a cached file, or the address of one that isn't cached. */
+  fun artworkPath(metadata: MediaMetadata): String? =
+    metadata.extras?.getString(ARTWORK_PATH) ?: metadata.artworkUri?.toString()?.takeIf(::isAddress)
+
   /**
    * The artwork URI the app shows for an item: its cached file, as the app's
    * other artwork, or the item's artwork URI when it carries no file.

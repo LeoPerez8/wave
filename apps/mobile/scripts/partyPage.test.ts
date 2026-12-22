@@ -15,6 +15,8 @@ class Element {
   className = "";
   value = "";
   hidden = false;
+  /** Focused in a way that brings it on screen. */
+  scrolledTo = false;
   open = false;
   style: Record<string, string> = {};
   private text = "";
@@ -73,8 +75,9 @@ class Element {
     this.focus();
     return this.fire("click");
   }
-  focus() {
+  focus(options?: { preventScroll?: boolean }) {
     this.page.activeElement = this;
+    if (!options?.preventScroll) this.scrolledTo = true;
   }
   blur() {
     if (this.page.activeElement === this) this.page.activeElement = null;
@@ -120,6 +123,8 @@ interface Setup {
   update?: Record<string, unknown>;
   search?: (query: string) => unknown;
   request?: (id: string) => unknown;
+  /** The songs whose covers the phone won't download now. */
+  held?: () => readonly string[];
 }
 
 /** The shipped page at a party the test hosts, on the test's own clock. */
@@ -131,6 +136,7 @@ const openPage = async ({
   update = {},
   search = () => ({ songs: [] }),
   request = () => ({ kind: "partyFull" }),
+  held = () => [],
 }: Setup) => {
   const dom: Element["page"] & Record<string, unknown> = { activeElement: null, root: null };
   const main = new Element("main", dom);
@@ -197,7 +203,12 @@ const openPage = async ({
       if (path.includes("/covers?ids=")) {
         const asked = path.split("=")[1]!.split(",");
         covers.push(asked);
-        return reply({ covers: Object.fromEntries(asked.map((id) => [id, "JPEG"])), later: [] });
+        const ready = asked.filter((id) => !held().includes(id));
+        return reply({
+          covers: Object.fromEntries(ready.map((id) => [id, "JPEG"])),
+          later: [],
+          held: held(),
+        });
       }
       if (path.endsWith("/search")) {
         const { guest, query } = JSON.parse(options.body!);
@@ -463,6 +474,7 @@ test("a request shows in the bar, which follows it and opens every request", asy
   assert.ok(page.dock()!.textContent.includes("Your requests · 1"));
   assert.ok(page.dock()!.textContent.includes("Sina · waiting"));
   assert.equal(page.focused()!.textContent, "Waiting");
+  assert.equal(page.focused()!.scrolledTo, false, "the guest may have scrolled away");
   await page.button(page.row("Get Lucky"))!.click();
   assert.ok(page.text().includes("Wait five seconds between requests."));
   await page.pass(5000);
@@ -568,4 +580,37 @@ test("searching through the catalogue asks for each cover once, inside the allow
   for (let i = 0; i < 70; i++) await page.type("Music " + i);
   assert.ok(page.covers.length <= 24);
   assert.equal(new Set(page.covers.flat()).size, page.covers.flat().length);
+});
+
+test("the playing song shows its cover even when the party doesn't offer it", async () => {
+  const page = await openPage({
+    songs: [song("a", "Sina")],
+    update: { state: { playing: { title: "Oceano", cover: "only-cover" } } },
+  });
+  const tile = () => {
+    const [now] = page.main.all((each) => each.className === "now");
+    return now!.all((each) => each.className === "art")[0]!;
+  };
+  assert.match(tile().style["backgroundImage"]!, /JPEG/);
+  assert.ok(page.covers.flat().includes("only-cover"));
+  assert.deepEqual(page.titles(), ["Sina"]);
+  await page.push({ state: { playing: { title: "Lilás", cover: "next-cover" } } });
+  assert.ok(page.covers.flat().includes("next-cover"));
+  await page.push({ state: { playing: { id: "a", title: "Sina" } } });
+  assert.match(tile().style["backgroundImage"]!, /JPEG/);
+  assert.equal(page.covers.flat().filter((id) => id === "a").length, 1);
+});
+
+test("covers held by the owner's mobile data choice load once the state allows them", async () => {
+  let held = ["yt"];
+  const page = await openPage({
+    update: { state: { playing: { title: "Oceano", cover: "yt" } }, covers: false },
+    held: () => held,
+  });
+  await page.push({ waiting: ["x"] });
+  assert.deepEqual(page.covers, [["yt"]]);
+  held = [];
+  await page.push({ covers: true });
+  await page.push({ waiting: [] });
+  assert.deepEqual(page.covers, [["yt"], ["yt"]]);
 });

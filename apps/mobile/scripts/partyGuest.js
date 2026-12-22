@@ -108,7 +108,8 @@ const now = node("section", "", "now", nowCover, node("div", "", "", nowLabel, n
 let nowId;
 function showPlaying() {
   const { playing, upNext } = state;
-  const id = playing?.id ?? null;
+  // A song the party doesn't offer has an id for its cover alone.
+  const id = playing?.id ?? playing?.cover ?? null;
   if (id !== nowId) nowCover.replaceChildren(covers.art(id, "now"));
   nowId = id;
   write(nowLabel, playing ? text.playing : "");
@@ -332,7 +333,8 @@ function songRow(song) {
         write(label, statusOf(status));
         label.className = statusStyle(status.status);
         label.hidden = false;
-        if (document.activeElement === button) label.focus();
+        // The guest may have scrolled away since.
+        if (document.activeElement === button) label.focus({ preventScroll: true });
         button.hidden = true;
         return;
       }
@@ -521,6 +523,7 @@ async function poll() {
     waiting = new Set(update.waiting ?? []);
     revision = update.revision;
     allowOnline(update.yt === true);
+    if (update.covers) covers.allowed();
     if (guest) {
       showPlaying();
       showRequests();

@@ -215,7 +215,7 @@ export function listenForRequests(songs: readonly Offered[]) {
     const status = {
       yt: ytMusicEnabled(),
       // Whether the phone may download YouTube Music covers for the guests now.
-      covers: ytOnlineAllowedNow(),
+      covers: ytMusicEnabled() && ytOnlineAllowedNow(),
       waiting: party.waiting.map((request) => request.token),
       byGuest,
     };

@@ -3,12 +3,12 @@ package expo.modules.wavenative.tags
 import com.sun.net.httpserver.HttpServer
 import java.net.InetAddress
 import java.net.InetSocketAddress
-import java.net.SocketTimeoutException
 import java.util.Collections
 import java.util.concurrent.Executors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CoverDownloadTest {
@@ -29,12 +29,19 @@ class CoverDownloadTest {
     serve("/private", 200, ByteArray(10))
     serve("/loop", 302, to = "/loop")
     serve("/slow", 200, ByteArray(10), delay = 1500)
+    server.createContext("/stalled") { call ->
+      Thread.sleep(400)
+      call.sendResponseHeaders(200, 10)
+      call.responseBody.flush()
+      Thread.sleep(3000)
+      call.close()
+    }
     server.executor = Executors.newCachedThreadPool()
     server.start()
     try {
       val base = "http://127.0.0.1:${server.address.port}"
       fun fetch(path: String, limit: Int = 100) =
-        CoverDownload.fetch(base + path, 500, limit) { it.startsWith(base) && !it.endsWith("/private") }
+        CoverDownload.fetchAllowed(base + path, 500, limit) { it.startsWith(base) && !it.endsWith("/private") }
       assertEquals(100, fetch("/image").size)
       assertEquals(100, fetch("/moved").size)
       assertThrows(IllegalStateException::class.java) { fetch("/image", 99) }
@@ -43,7 +50,11 @@ class CoverDownloadTest {
       assertFalse(asked.contains("/private"))
       assertThrows(IllegalStateException::class.java) { fetch("/loop") }
       assertEquals(4, asked.count { it == "/loop" })
-      assertThrows(SocketTimeoutException::class.java) { fetch("/slow") }
+      for (path in listOf("/slow", "/stalled")) {
+        val started = System.nanoTime()
+        assertThrows(Exception::class.java) { fetch(path) }
+        assertTrue("$path is given up at 500 ms", System.nanoTime() - started < 800_000_000L)
+      }
     } finally {
       server.stop(0)
     }

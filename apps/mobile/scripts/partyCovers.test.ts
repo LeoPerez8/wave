@@ -50,6 +50,7 @@ const browser = (t: TestContext) => {
 const everything = (ids: readonly string[]): CoverAnswer => ({
   covers: Object.fromEntries(ids.map((id) => [id, "IMAGE" + id])),
   later: [],
+  held: [],
 });
 
 test("scrolling through 100 songs takes five requests, each led by the rows on screen", async (t) => {
@@ -108,7 +109,9 @@ test("a late cover is asked for again a few times, one that doesn't exist only o
   const covers = createCovers(
     async (ids) => {
       asked.push([...ids]);
-      return up ? everything(ids) : { covers: {}, later: ids.filter((id) => id !== "none") };
+      return up
+        ? everything(ids)
+        : { covers: {}, later: ids.filter((id) => id !== "none"), held: [] };
     },
     () => 10,
   );
@@ -188,4 +191,117 @@ test("rows gone from the page are neither loaded ahead nor kept forever", async 
   await page.pass(1000);
   assert.notEqual(covers.art("first"), first);
   assert.equal(covers.art("s0"), tiles[0]);
+});
+
+test("covers the phone won't download now wait for its word, without a request or a try", async (t) => {
+  const page = browser(t);
+  const asked: string[][] = [];
+  let allowed = false;
+  const covers = createCovers(
+    async (ids) => {
+      asked.push([...ids]);
+      const online = ids.filter((id) => id.startsWith("yt"));
+      return allowed ? everything(ids) : { covers: {}, later: [], held: online };
+    },
+    () => 10,
+  );
+  const tiles = [covers.art("yt1"), covers.art("bare")];
+  await page.show(tiles);
+  await page.pass(300_000);
+  assert.deepEqual(asked, [["yt1", "bare"]]);
+  // A change of mind before the phone's word arrived holds them again, however often.
+  for (let i = 0; i < 6; i++) {
+    covers.allowed();
+    await page.pass(500);
+  }
+  assert.equal(asked.length, 7);
+  allowed = true;
+  covers.allowed();
+  await page.pass(500);
+  assert.deepEqual(
+    asked.slice(1),
+    Array.from({ length: 7 }, () => ["yt1"]),
+  );
+  assert.match(cover(tiles[0]), /IMAGEyt1/);
+});
+
+test("permission that arrives while a batch is on its way isn't missed", async (t) => {
+  const page = browser(t);
+  const answers: ((answer: CoverAnswer) => void)[] = [];
+  const covers = createCovers(
+    () => new Promise((resolve) => answers.push(resolve)),
+    () => 10,
+  );
+  const tile = covers.art("yt");
+  await page.show([tile]);
+  covers.allowed();
+  answers[0]!({ covers: {}, later: [], held: ["yt"] });
+  await page.pass(500);
+  assert.equal(answers.length, 2);
+  answers[1]!(everything(["yt"]));
+  await page.pass(500);
+  assert.match(cover(tile), /IMAGEyt/);
+});
+
+test("a long scroll keeps a bounded number of covers, and a row that lost its asks again", async (t) => {
+  const page = browser(t);
+  const asked: string[][] = [];
+  const covers = createCovers(
+    async (ids) => {
+      asked.push([...ids]);
+      return everything(ids);
+    },
+    () => 10,
+  );
+  const tiles = Array.from({ length: 3000 }, (_, i) => covers.art("s" + i));
+  const playing = covers.art("s0", "now");
+  await page.show([playing]);
+  const painted = () => tiles.filter((tile) => cover(tile)).length;
+  let most = 0;
+  const visit = async (top: number) => {
+    const screen = tiles.slice(top, top + 12);
+    await page.show(screen);
+    await page.pass(6000);
+    assert.ok(
+      screen.every((tile) => cover(tile)),
+      `row ${top} on screen has its cover`,
+    );
+    most = Math.max(most, painted());
+    return screen;
+  };
+  let screen: unknown[] = [];
+  for (let top = 0; top < 3000; top += 12) {
+    const next = await visit(top);
+    await page.show(screen, false);
+    screen = next;
+  }
+  assert.ok(most <= 330, `${most} covers kept`);
+  assert.match(cover(playing), /IMAGEs0/);
+  assert.equal(cover(tiles[600]), "");
+  assert.equal((tiles[600] as unknown as Tile).textContent, "\u266b");
+  // The rows just left are still there, without another request.
+  const before = asked.length;
+  await page.show(screen, false);
+  await visit(2900);
+  assert.equal(asked.length, before);
+  await visit(600);
+  assert.equal(asked.length, before + 1);
+});
+
+test("with only rows gone from the page near, nothing is asked for", async (t) => {
+  const page = browser(t);
+  let asked = 0;
+  const covers = createCovers(
+    async (ids) => {
+      asked++;
+      return everything(ids);
+    },
+    () => 10,
+  );
+  const gone = covers.art("gone");
+  covers.art("last");
+  (gone as unknown as Tile).isConnected = false;
+  await page.show([gone]);
+  await page.pass(5000);
+  assert.equal(asked, 0);
 });

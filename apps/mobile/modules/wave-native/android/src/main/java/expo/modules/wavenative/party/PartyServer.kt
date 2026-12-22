@@ -59,7 +59,7 @@ internal class PartyServer(
   page: String,
   catalogue: String,
   expiredPage: String,
-  private val covers: (List<String>) -> String,
+  private val covers: PartyCovers,
   private val inbox: PartyInbox? = null,
 ) : Closeable {
   val code: String = Base64.getUrlEncoder().withoutPadding().encodeToString(
@@ -86,12 +86,14 @@ internal class PartyServer(
     val open = snapshot.getValue("waiting").toString()
     val places = snapshot["queued"]?.jsonObject?.toString()
     val personal = snapshot.getValue("byGuest").jsonObject.mapValues { it.value.toString() }
-    inbox?.downloadsCovers = snapshot["covers"]?.toString() == "true"
+    val downloads = snapshot["covers"]?.toString() == "true"
     synchronized(monitor) {
       if (!ended && (waiting != open || byGuest != personal || yt != (inbox?.enabled == true) ||
+          downloads != covers.mayDownload ||
           (places != null && places != queued))) {
         if (places != null) queued = places
         inbox?.allowSearch(yt)
+        covers.mayDownload = downloads
         waiting = open
         byGuest = personal
         revision++
@@ -158,7 +160,7 @@ internal class PartyServer(
     if (!ended && revision == since) monitor.wait(25_000L)
     val receipts = byGuest[guest] ?: "{}"
     if (ended) """{"ended":true,"requests":$receipts}"""
-    else """{"revision":$revision,"state":$state,"yt":${inbox?.enabled == true},"waiting":$waiting,"queued":$queued,"requests":$receipts}"""
+    else """{"revision":$revision,"state":$state,"yt":${inbox?.enabled == true},"covers":${covers.mayDownload},"waiting":$waiting,"queued":$queued,"requests":$receipts}"""
   }
 
   private data class Route(val target: String, val post: PartyReply? = null, val guest: String? = null)
@@ -228,7 +230,7 @@ internal class PartyServer(
       path == "$root/catalogue" -> if (ended) reply("application/json", "[]".toByteArray())
         else reply("application/json", songs, true)
       !ended && path == "$root/covers" -> {
-        val answer = covers(coverIds(target) ?: return missing())
+        val answer = covers.answer(coverIds(target) ?: return missing())
         // The party can end while the covers are being read.
         if (ended) missing() else reply("application/json", answer.toByteArray())
       }

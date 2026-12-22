@@ -10,15 +10,22 @@ internal object PartyThumbnail {
   /** 56 px on a 3x screen (`partySession.ts` asks YouTube Music for this size). */
   const val SIDE = 168
 
+  /** The most pixels decoded. Only an image over four times longer than wide loses sharpness to it. */
+  private const val MAX_PIXELS = 4 * SIDE * SIDE * 4
+
   /** [image]'s centre square as a JPEG of [SIDE] px, never enlarged; null when it isn't an image. */
   fun jpeg(image: ByteArray): ByteArray? {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeByteArray(image, 0, image.size, bounds)
-    val shorter = minOf(bounds.outWidth, bounds.outHeight)
+    val (width, height) = bounds.outWidth to bounds.outHeight
+    val shorter = minOf(width, height)
     if (shorter <= 0) return null
     val options = BitmapFactory.Options().apply {
       inSampleSize = 1
-      while (shorter / inSampleSize / 2 >= SIDE) inSampleSize *= 2
+      while (
+        shorter / inSampleSize / 2 >= SIDE ||
+        (width / inSampleSize).toLong() * (height / inSampleSize) > MAX_PIXELS
+      ) inSampleSize *= 2
     }
     val bitmap = BitmapFactory.decodeByteArray(image, 0, image.size, options) ?: return null
     val side = minOf(bitmap.width, bitmap.height)

@@ -1,6 +1,8 @@
 package expo.modules.wavenative.party
 
+import expo.modules.wavenative.player.PlayerMediaItems
 import java.io.Closeable
+import java.security.SecureRandom
 import java.util.Base64
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.RejectedExecutionException
@@ -11,16 +13,16 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 /**
- * The covers of the songs a party offers. A Library song's comes from its cached thumbnail
- * ([files], read by [read]), a YouTube Music result's from its [address], fetched by [download]
- * on threads of its own while [mayDownload]. An answer waits for those only a moment, so a slow
- * image server doesn't hold a connection guests need: the page asks again for the late ones.
+ * The covers of the songs a party offers, and of the song [playing]. A Library song's comes from
+ * its cached thumbnail ([files], read by [read]), a YouTube Music result's from its [address],
+ * fetched by [download] on threads of its own while [mayDownload]. An answer waits for those only
+ * a moment, so a slow image server doesn't hold a connection guests need: the page asks again for
+ * the late ones.
  * Encoded covers stay in a bounded cache until [close].
  */
 internal class PartyCovers(
   private val files: Map<String, String>,
   private val address: (String) -> String?,
-  private val mayDownload: () -> Boolean,
   private val read: (String) -> ByteArray?,
   private val download: (String) -> ByteArray?,
   private val cacheBytes: Int = 8 * 1024 * 1024,
@@ -30,35 +32,63 @@ internal class PartyCovers(
   private var cached = 0
   private val loading = mutableSetOf<String>()
   private var closed = false
+  /** Whether the owner's mobile data choice lets the phone download covers now. */
+  @Volatile var mayDownload = false
+
+  private class Playing(val entry: String?, val artwork: String, val id: String)
+  @Volatile private var playing: Playing? = null
+
+  /**
+   * The id that gets the cover of the playing queue [entry], a song the party doesn't offer, and
+   * is good for nothing else. [artwork] is a file or an address. A null one, as another song's,
+   * withdraws the id given before.
+   */
+  fun playing(entry: String?, artwork: String?): String? = synchronized(lock) {
+    val before = playing
+    if (closed || artwork == null) playing = null
+    else if (before == null || before.entry != entry || before.artwork != artwork) {
+      val id = ByteArray(16).also { SecureRandom().nextBytes(it) }
+      playing = Playing(entry, artwork, Base64.getUrlEncoder().withoutPadding().encodeToString(id))
+    }
+    playing?.id
+  }
+
+  private fun source(id: String): String? =
+    files[id] ?: address(id) ?: playing?.takeIf { it.id == id }?.artwork
+
   private val downloads = ThreadPoolExecutor(THREADS, THREADS, 0L, TimeUnit.SECONDS, ArrayBlockingQueue(4 * BATCH))
 
   /**
-   * `{ covers: { id: base64 JPEG }, later: [id] }`. An id in neither has no cover, or isn't a song
-   * of this party.
+   * `{ covers: { id: base64 JPEG }, later: [id], held: [id] }`. The held ones wait until the phone
+   * [mayDownload]. An id in none has no cover, or isn't a song of this party.
    */
   fun answer(ids: List<String>): String {
-    val online = ids.filter { it !in files && address(it) != null }
-    val images = ids.filter(files::containsKey).associateWith { kept(it) ?: library(it) }.toMutableMap()
+    val sources = ids.mapNotNull { id -> source(id)?.let { id to it } }
+    val (addresses, paths) = sources.partition { (_, source) -> PlayerMediaItems.isAddress(source) }
+    val images = paths.associate { (id, path) -> id to (kept(id) ?: library(id, path)) }.toMutableMap()
+    val online = addresses.map { it.first }
     val missing = online.filter { kept(it) == null }
-    if (missing.isNotEmpty() && mayDownload()) {
+    if (missing.isNotEmpty() && mayDownload) {
       missing.forEach(::start)
       await(missing)
     }
-    // YouTube Music can be turned off during the wait.
-    for (id in online) if (address(id) != null) images[id] = kept(id)
+    // YouTube Music can be turned off, or the song change, during the wait.
+    for (id in online) if (source(id) != null) images[id] = kept(id)
+    val (held, later) = images.filterValues { it == null }.keys.partition { it in online && !mayDownload }
     val encoder = Base64.getEncoder()
     return JsonObject(
       mapOf(
         "covers" to JsonObject(
           images.mapNotNull { (id, image) -> image?.let { id to JsonPrimitive(encoder.encodeToString(it)) } }.toMap(),
         ),
-        "later" to JsonArray(images.filterValues { it == null }.keys.map(::JsonPrimitive)),
+        "later" to JsonArray(later.map(::JsonPrimitive)),
+        "held" to JsonArray(held.map(::JsonPrimitive)),
       ),
     ).toString()
   }
 
-  private fun library(id: String): ByteArray? =
-    runCatching { read(files.getValue(id)) }.getOrNull()?.also { keep(id, it) }
+  private fun library(id: String, path: String): ByteArray? =
+    runCatching { read(path) }.getOrNull()?.also { keep(id, it) }
 
   private fun kept(id: String): ByteArray? = synchronized(lock) { cache[id] }
 
@@ -77,8 +107,8 @@ internal class PartyCovers(
     try {
       downloads.execute {
         try {
-          val url = address(id)
-          if (url != null && mayDownload()) runCatching { download(url) }.getOrNull()?.let { keep(id, it) }
+          val url = source(id)
+          if (url != null && mayDownload) runCatching { download(url) }.getOrNull()?.let { keep(id, it) }
         } finally {
           loaded(id)
         }
@@ -105,6 +135,7 @@ internal class PartyCovers(
   override fun close() {
     synchronized(lock) {
       closed = true
+      playing = null
       cache.clear()
       cached = 0
       lock.notifyAll()

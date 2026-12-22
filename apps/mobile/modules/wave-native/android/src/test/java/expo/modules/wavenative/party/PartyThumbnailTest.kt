@@ -49,5 +49,10 @@ class PartyThumbnailTest {
     for (x in listOf(4, 84, 163)) assertTrue(Color.red(cover.getPixel(x, 84)) > 200)
   }
 
+  @Test fun anExtremelyLongImageIsNotDecodedWhole() {
+    // Halved, 4000 x 100 fits the limit. Whole, its centre square would be 168 px.
+    for ((width, height) in listOf(8000 to 200, 200 to 8000)) assertEquals(100, thumbnail(width, height).width)
+  }
+
   @Test fun somethingElseIsNoCover() = assertNull(PartyThumbnail.jpeg("<html>".toByteArray()))
 }
