@@ -43,6 +43,7 @@ import { hideRelease } from "./followReleases";
 import { playNewReleases } from "./playNewReleases";
 import { withReleaseLibraryAlbum } from "./releaseLibraryAlbum";
 import { useHomeFollow } from "./useHomeFollow";
+import { useLocalDay } from "./useLocalDay";
 import { followReleaseItem } from "@/playback/mixedItems";
 import { type HomeSelection, useHomeTiles } from "@/selection/useHomeSelection";
 import { TileCheck } from "@/catalog/CheckCell";
@@ -123,11 +124,14 @@ const resolve = (release: FollowRelease, artist: string): Promise<FollowReleaseO
 function ReleaseTile({
   release,
   follow,
+  now,
   refresh,
   selection,
 }: {
   release: FollowRelease;
   follow: FollowedArtist;
+  /** The day its date is told from: "Today" lasts until midnight. */
+  now: number;
   refresh: () => void;
   selection: HomeSelection;
 }) {
@@ -225,7 +229,6 @@ function ReleaseTile({
     );
   const tag =
     release.type === "ep" ? copy.ep : release.type === "single" ? copy.single : copy.album;
-  const [now] = useState(() => Date.now());
   const date = releaseDateLine(release.releaseDate, now, strings);
   return (
     <CardTile
@@ -286,6 +289,7 @@ function PlayReleases({ title, cards }: { title: string; cards: readonly FollowR
 
 export function NewReleases({ title, selection }: { title: string; selection: HomeSelection }) {
   const { releaseCards: cards, follows, refresh } = useHomeFollow();
+  const now = new Date(useLocalDay()).getTime();
   // A release the Library holds may be a one-song album, shown as its song (#1637).
   const counts = useAlbumSongCounts(
     cards.flatMap((release) => (release.libraryAlbumId ? [release.libraryAlbumId] : [])),
@@ -317,6 +321,7 @@ export function NewReleases({ title, selection }: { title: string; selection: Ho
               key={entry.card.key}
               release={entry.card}
               follow={follows.find((f) => f.key === entry.card.artistKey)!}
+              now={now}
               refresh={refresh}
               selection={selection}
             />

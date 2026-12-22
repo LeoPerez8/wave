@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CELL, grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
+import { usePreviewBarRoom } from "@/chrome/previewBarRoom";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { useScreenContent } from "@/lib/screenTiming";
@@ -61,6 +62,8 @@ export function PlaylistHealthList({ list }: { list: PlaylistList }) {
   const online = useHealthOnline();
   const ytMusicOn = useYtMusicEnabled();
   const insets = useSafeAreaInsets();
+  // The Look preview bar floats at the bottom: the button and the last row stay clear of it.
+  const previewBarRoom = usePreviewBarRoom();
   useEffect(() => {
     if (list === "swapped") ensureEntrySwaps();
     else ensurePlaylistHealth();
@@ -84,7 +87,10 @@ export function PlaylistHealthList({ list }: { list: PlaylistList }) {
     <SettingsEditorScreen title={title}>
       <ScrollView
         className="flex-1"
-        contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: SECTION_GAP }}
+        contentContainerStyle={{
+          paddingHorizontal: grid.margin,
+          paddingBottom: SECTION_GAP + previewBarRoom,
+        }}
       >
         {body}
         <Hairline />
@@ -95,7 +101,7 @@ export function PlaylistHealthList({ list }: { list: PlaylistList }) {
           style={{
             paddingHorizontal: grid.margin,
             paddingTop: CELL,
-            paddingBottom: insets.bottom + CELL * 2,
+            paddingBottom: insets.bottom + previewBarRoom + CELL * 2,
           }}
         >
           {bottom}

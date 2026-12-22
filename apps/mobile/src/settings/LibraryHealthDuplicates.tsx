@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CELL, grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
+import { usePreviewBarRoom } from "@/chrome/previewBarRoom";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { router } from "@/lib/timingRouter";
@@ -43,6 +44,8 @@ export function LibraryHealthDuplicates({ group }: { group: number | null }) {
   const view = useHealthView();
   const resolving = view.resolvingDuplicates;
   const insets = useSafeAreaInsets();
+  // The Look preview bar floats at the bottom: the button and the last row stay clear of it.
+  const previewBarRoom = usePreviewBarRoom();
   useEffect(() => ensureLibraryHealth(), []);
   // The copies' plays, stars and playlists were read with the count: nothing is read here.
   const groups = useMemo(
@@ -67,7 +70,10 @@ export function LibraryHealthDuplicates({ group }: { group: number | null }) {
     <SettingsEditorScreen title={h.problems.duplicates}>
       <ScrollView
         className="flex-1"
-        contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: SECTION_GAP }}
+        contentContainerStyle={{
+          paddingHorizontal: grid.margin,
+          paddingBottom: SECTION_GAP + previewBarRoom,
+        }}
       >
         <Text variant="body" tone="secondary">
           {h.listLine.duplicates(shown.length)}
@@ -96,7 +102,7 @@ export function LibraryHealthDuplicates({ group }: { group: number | null }) {
           style={{
             paddingHorizontal: grid.margin,
             paddingTop: CELL,
-            paddingBottom: insets.bottom + CELL * 2,
+            paddingBottom: insets.bottom + previewBarRoom + CELL * 2,
           }}
         >
           <TextButton
