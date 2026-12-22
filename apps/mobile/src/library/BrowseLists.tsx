@@ -40,6 +40,7 @@ import { ScanProgressBanner } from "@/components/ScanProgressBanner";
 import { openArtistActions, openGenreActions } from "@/playback/ActionsMenu";
 import type { ActionItems } from "@/playback/actionTargets";
 import { selectableRow } from "@/selection/selectableRow";
+import { useKeptItems } from "@/selection/useKeptItems";
 import { useListSelection, type ListSelection } from "@/selection/useListSelection";
 
 import {
@@ -268,7 +269,9 @@ function NameList<A>({
     [items, sortKey, alphabetical],
   );
   const spine = useSpine(sortKeys, list);
-  const selection = useListSelection({ items, keyOf, target });
+  // The Favorites pill hides checked items without unchecking them; the actions still take them.
+  const lookup = useKeptItems(items, keyOf);
+  const selection = useListSelection({ items, keyOf, target, lookup });
   const findable = findIn !== undefined;
   const find = useFindInLegendList(list, items, findIn?.by ?? unfindable, findable);
   const { legendProps } = useListScroll(find.initialOffset, true);
