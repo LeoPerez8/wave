@@ -82,6 +82,9 @@ import { useTopArtistSongs } from "@/search/topArtistSongs";
 import { SearchResultsList } from "@/search/SearchResultsList";
 import { useListSelection } from "@/selection/useListSelection";
 import { useSearchDownloads, useHeldYtSectionView, useSongsInPlace } from "@/ytmusic/songsInPlace";
+import { CardRow } from "@/catalog/cards/CardParts";
+import { openedRecents, RecentLead, useStored } from "@/library/round5";
+import { useThemeColor } from "@/theme/useThemeColor";
 import { PageTopGradient } from "@/pageGradient/PageGradient";
 
 const NO_YT_SONGS: readonly NativeYtSong[] = [];
@@ -93,6 +96,8 @@ const NO_FILTERS: readonly SearchFilter[] = [];
 function RecentSearches({ onPick }: { onPick: (query: string) => void }) {
   const { strings } = useLocalisation();
   const recent = useRecentSearches();
+  const opened = useStored(openedRecents);
+  const quiet = useThemeColor("secondary");
   const bottom = useChromeInset();
   if (recent.length === 0) {
     return (
@@ -121,10 +126,31 @@ function RecentSearches({ onPick }: { onPick: (query: string) => void }) {
           hitSlop={{ top: CELL * 3, bottom: CELL / 4 }}
         />
       </View>
+      {opened.map((item) => (
+        <View key={item.key} className="flex-row items-center">
+          <View className="flex-1">
+            <CardRow
+              lead={<RecentLead item={item} />}
+              title={item.title}
+              detail={item.detail}
+              onPress={() => {}}
+            />
+          </View>
+          <IconButton
+            icon={IconX}
+            tone="secondary"
+            label={`${strings.playbackText.clear}, ${item.title}`}
+            onPress={() => {}}
+          />
+        </View>
+      ))}
       {recent.map((query) => (
         <View key={query} className="flex-row items-center">
+          <View className="items-center" style={{ width: CELL * 5, marginRight: CELL * 1.5 }}>
+            <IconSearch size={20} color={quiet} strokeWidth={1.75} />
+          </View>
           <View className="flex-1">
-            <CardChoiceRow label={query} onPress={() => onPick(query)} />
+            <CardChoiceRow label={query} divider={false} onPress={() => onPick(query)} />
           </View>
           <IconButton
             icon={IconX}

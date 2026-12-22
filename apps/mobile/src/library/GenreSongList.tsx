@@ -4,7 +4,6 @@ import type { IndexEntry, LibrarySongSort } from "@wave/core";
 import * as Effect from "effect/Effect";
 import { useTabScrollToTop } from "@/lib/useTabScrollToTop";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { View } from "react-native";
 
 import { SongList } from "@/songs/SongList";
 import { songsListEntry } from "@/songs/songListSources";
@@ -40,6 +39,7 @@ import { songIdKey, useRowsNearScreen } from "./pagedSongRows";
 import { appRuntime } from "./runtime";
 import { genreOpeningQuery } from "./genreOpening";
 import { keepRecentlyOpened, useLibraryQuery } from "./sharedQueries";
+import { FindFrame, FindHead, useFindInLegendList } from "./FindInPlaylist";
 import { SpineHead } from "./SpineHead";
 import { ListIntroLayout, songCount } from "./TrackList";
 import { useLocalisation } from "@/localisation/localisation";
@@ -121,6 +121,9 @@ const NO_IDS: readonly number[] = [];
 const NO_SUMMARIES: readonly SongSummary[] = [];
 const NO_ROWS: ReadonlyMap<number, SongRow> = new Map();
 const NO_SPINE: readonly IndexEntry[] = [];
+
+const NO_FIND: readonly never[] = [];
+const noFindText = () => null;
 
 /**
  * A genre's songs (#601): the header from the list that opened it, then the
@@ -276,11 +279,12 @@ export function GenreSongList({
     want(nearScreen());
   }, [selection, load, want, nearScreen, opening]);
 
-  const { listProps } = useListScroll(0);
+  const find = useFindInLegendList(list, NO_FIND, noFindText, true);
+  const { listProps } = useListScroll(find.initialOffset);
   const source = useCallback((id: number) => songsListEntry(id, pages.rowOf(id)), [pages]);
 
   return (
-    <View className="flex-1">
+    <FindFrame find={find} of="genre">
       <SongList
         {...listProps}
         ref={list}
@@ -304,6 +308,7 @@ export function GenreSongList({
         }}
         ListHeaderComponent={
           <SpineHead spine={spine}>
+            <FindHead find={find} of="genre" header={null} />
             <ListIntroLayout
               line={songCount(opening?.genre.trackCount ?? genre.trackCount, strings)}
               onPlay={() => play(undefined)}
@@ -312,6 +317,6 @@ export function GenreSongList({
           </SpineHead>
         }
       />
-    </View>
+    </FindFrame>
   );
 }

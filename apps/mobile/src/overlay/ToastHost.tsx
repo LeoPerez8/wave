@@ -50,10 +50,16 @@ const ACTION_MIN_HEIGHT = CELL * 6;
  * Now Playing, open cards and menus. Render it at the app root, after the
  * cards and outside the backdrop its glass shows through: `OverlayHost` does.
  */
+import { CoverViewer } from "@/library/round5";
 export function ToastHost() {
   const toast = useSyncExternalStore(currentToast.subscribe, currentToast.get);
   // A newer toast mounts afresh, so it comes in instead of changing in place.
-  return toast === null ? null : <ToastPill key={toast.id} toast={toast} />;
+  return (
+    <>
+      <CoverViewer />
+      {toast !== null && <ToastPill key={toast.id} toast={toast} />}
+    </>
+  );
 }
 
 /**

@@ -68,6 +68,7 @@ import { queueState } from "./Queue";
 import { playTarget } from "./playTarget";
 import { queueTracks } from "./queueTracks";
 import { jamCardEntries } from "./saveJam";
+import { pinMenu } from "@/library/round5";
 import { useAllDownloaded } from "@/library/round4";
 import { songMenuTarget } from "./songMenuTarget";
 import { savedNowPlayingButtons } from "@/settings/nowPlayingButtons";
@@ -762,7 +763,16 @@ function ItemMenuCard({
   // comes after the extra entries. The layout then takes the cards and what waits behind More.
   const sheet = menuSheet(
     target.kind,
-    orderMenuEntries<MenuChoice>(actions, downloads, extraEntries),
+    orderMenuEntries<MenuChoice>(
+      actions,
+      pinMenu.get()
+        ? [
+            { action: "pinPlaylist" as never, label: "Fixar no topo", onPress: () => {} },
+            ...downloads,
+          ]
+        : downloads,
+      extraEntries,
+    ),
     {
       play: { run: play, shuffleLabel: strings.itemActions.playLabels.shuffle },
       last: lastEntries,

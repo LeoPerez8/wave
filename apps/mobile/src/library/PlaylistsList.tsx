@@ -30,6 +30,7 @@ import { usePlaylistLayout } from "./playlistLayout";
 import { moveShownPlaylist } from "./playlistOrder";
 import { emptyPlaylistRow } from "./playlists";
 import { newPlaylist } from "./PlaylistSheets";
+import { pinned, useStored } from "./round5";
 import { useSortedPlaylists } from "./playlistSort";
 import { openPlaylist } from "./routes";
 import { songCount } from "./TrackList";
@@ -151,7 +152,12 @@ function PlaylistView({
         : count
       : importProgressLine(progress, language));
   const ring = importRing(progress);
-  const marks = { collaborative, changed: collaboration?.unseen === true };
+  const pins = useStored(pinned);
+  const marks = {
+    pinned: pins.includes(playlist.id),
+    collaborative,
+    changed: collaboration?.unseen === true,
+  };
   const card =
     layout === "list" ? (
       <PlaylistCardRow
@@ -225,7 +231,15 @@ export function PlaylistsList({ empty }: { empty: string }) {
   useRenderCount("PlaylistsList");
   useRenderCost("PlaylistsList");
   const { strings } = useLocalisation();
-  const playlists = useSortedPlaylists();
+  const sorted = useSortedPlaylists();
+  const pins = useStored(pinned);
+  const playlists = useMemo(
+    () => [
+      ...sorted.filter((item) => pins.includes(item.id)),
+      ...sorted.filter((item) => !pins.includes(item.id)),
+    ],
+    [sorted, pins],
+  );
   useScreenContent(libraryQueryHasContent("playlists"));
   const layout = usePlaylistLayout();
   const tile = useTileSize(layout);

@@ -62,6 +62,7 @@ import { useThemeColor } from "@/theme/useThemeColor";
 const NO_LOCAL_ROWS: readonly never[] = [];
 const noLocalText = () => null;
 
+import { SwipedPlay, swipedPlay, useStored } from "@/library/round5";
 const HISTORY_CONTEXT = { kind: "history", id: null } as const;
 /** How long the play Go to this moment opens at stays tinted. */
 const MOMENT_TINT_MS = 3000;
@@ -221,10 +222,13 @@ export default function ListeningHistoryScreen() {
   // One button per play and label, kept so its row isn't drawn again.
   const goToMoment = strings.listeningHistory.goToMoment;
   const [momentButtons] = useState(() => new Map<string, ReactNode>());
+  const swiped = useStored(swipedPlay);
+  const firstPlay = plays[2]?.id;
   const decorateRow = useCallback(
     (row: ReactElement, item: Row): ReactNode => {
       if (item.kind !== "play") return row;
       const { id } = item.play;
+      if (swiped && id === firstPlay) return <SwipedPlay>{row}</SwipedPlay>;
       if (searching && !selecting) {
         const kept = `${goToMoment}:${id}`;
         let button = momentButtons.get(kept);
@@ -261,7 +265,7 @@ export default function ListeningHistoryScreen() {
         row
       );
     },
-    [searching, selecting, momentButtons, goToMoment, tinted, opening, accent],
+    [searching, selecting, momentButtons, goToMoment, tinted, opening, accent, swiped, firstPlay],
   );
 
   return (
@@ -330,7 +334,7 @@ export default function ListeningHistoryScreen() {
                 slotType={slotType}
                 slotSize={slotSize}
                 decorateRow={decorateRow}
-                extraData={tinted}
+                extraData={`${tinted}:${swiped}`}
                 onPlay={(row) => {
                   if (row.kind !== "play") return;
                   const { song, streamedSong } = row.play;

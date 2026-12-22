@@ -1,3 +1,4 @@
+import IconPin from "@tabler/icons-react-native/IconPin";
 import IconArrowForwardUp from "@tabler/icons-react-native/IconArrowForwardUp";
 import IconArrowsShuffle from "@tabler/icons-react-native/IconArrowsShuffle";
 import IconCalendarEvent from "@tabler/icons-react-native/IconCalendarEvent";
@@ -117,7 +118,6 @@ export type MenuAction =
  */
 export const ACTION_ICONS: { readonly [A in MenuAction]: ActionIcon } = {
   addedBy: IconUser,
-  // Library health's Leave as Is: the problem set aside, the file untouched.
   leaveAsIs: IconCircleCheck,
   applyLook: IconCheck,
   updateLook: IconRefresh,
@@ -129,7 +129,6 @@ export const ACTION_ICONS: { readonly [A in MenuAction]: ActionIcon } = {
   restoreGraveyard: IconArrowForwardUp,
   forgetGraveyard: IconTrashX,
   emptyGraveyard: IconTrash,
-  // Recognized songs' Remove (one match) and Clear history (all of them).
   removeRecognized: IconTrashX,
   clearRecognized: IconTrash,
   graveyard: IconTrash,
@@ -150,13 +149,13 @@ export const ACTION_ICONS: { readonly [A in MenuAction]: ActionIcon } = {
   editSong: IconPencil,
   favorite: IconStar,
   unfavorite: IconStarOff,
-  // The circle with a minus: outlined to dislike, filled on a disliked song.
   dislike: IconCircleMinus,
   removeDislike: DislikedIcon,
   removeFromPlaylist: IconPlaylistX,
   removeFromQueue: IconPlaylistX,
   goToAlbum: IconDisc,
   goToArtist: IconMicrophone2,
+  pinPlaylist: IconPin,
   renamePlaylist: IconPencil,
   changeImage: IconPhotoEdit,
   adjustImage: IconCrop,

@@ -1,6 +1,10 @@
 import { AnimatedLegendList } from "@legendapp/list/reanimated";
 import { useListScroll } from "@/lib/useListScroll";
 
+import { Artwork } from "@/catalog/Artwork";
+import { CardRow } from "@/catalog/cards/CardParts";
+import { dislikedCovers, useStored, type DislikedCover } from "@/library/round5";
+import { RADIUS } from "@wave/core";
 import type { DislikedSongRow } from "@wave/core";
 import { memo } from "react";
 import { View } from "react-native";
@@ -52,8 +56,30 @@ const DislikedSongItem = memo(function DislikedSongItem({ song }: { song: Dislik
   );
 });
 
+function CoverItem({ song }: { song: DislikedCover }) {
+  const { strings } = useLocalisation();
+  return (
+    <View className="flex-row items-center" style={{ gap: 16 }}>
+      <View className="flex-1">
+        <CardRow
+          lead={<Artwork uri={song.cover} size={40} radius={RADIUS.row} />}
+          title={song.title}
+          detail={song.artist}
+          onPress={() => {}}
+        />
+      </View>
+      <TextButton label={strings.settings.remove} onPress={() => {}} />
+    </View>
+  );
+}
+
 const keyOf = (song: DislikedSongRow): string => song.key;
-const renderItem = ({ item }: { item: DislikedSongRow }) => <DislikedSongItem song={item} />;
+const renderItem = ({ item }: { item: DislikedSongRow }) =>
+  "cover" in item ? (
+    <CoverItem song={item as unknown as DislikedCover} />
+  ) : (
+    <DislikedSongItem song={item} />
+  );
 
 /**
  * Settings › Disliked songs: every disliked song, the Library's and YT Music's
@@ -62,7 +88,9 @@ const renderItem = ({ item }: { item: DislikedSongRow }) => <DislikedSongItem so
  */
 export default function DislikedSongsSettingsScreen() {
   const { strings } = useLocalisation();
-  const songs = useDislikedSongList();
+  const own = useDislikedSongList();
+  const sample = useStored(dislikedCovers);
+  const songs = sample ?? own;
   // The Look preview bar floats at the bottom: the last row scrolls clear of it.
   const { legendProps } = useListScroll(0);
   const previewBarRoom = usePreviewBarRoom();

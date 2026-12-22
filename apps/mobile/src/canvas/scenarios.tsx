@@ -38,6 +38,7 @@ import {
   DRAG_SELECT_SCENARIOS,
   PLAYLIST_PRESENCE_SCENARIOS,
 } from "./selectionScenarios";
+import { ROUND5_SCENARIOS } from "./round5Scenarios";
 import { PARTY_SCENARIOS } from "./partyScenarios";
 import { waitForControl } from "./waitFor";
 
@@ -83,6 +84,7 @@ export const CANVAS_SCENARIOS: readonly CanvasScenario[] = [
   ...DRAG_SELECT_PAGE_SCENARIOS,
   ...SCREEN_SCENARIOS,
   ...ROUND4_SCENARIOS,
+  ...ROUND5_SCENARIOS,
   ...COLLABORATION_SCENARIOS,
   ...LYRIC_TIME_SCENARIOS,
   ...MADE_FOR_YOU_SCENARIOS,

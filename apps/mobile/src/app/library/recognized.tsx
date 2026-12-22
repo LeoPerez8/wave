@@ -30,6 +30,8 @@ import { PageTopGradient } from "@/pageGradient/PageGradient";
 import { openRecognize } from "@/recognize/RecognizeCard";
 import { SECTION_GAP } from "@/settings/SettingsPage";
 import { SongList } from "@/songs/SongList";
+import { recognizedSongs as roundSongs, useStored } from "@/library/round5";
+import { useListSelection } from "@/selection/useListSelection";
 import type { SongListEntry } from "@/songs/songListSources";
 
 type Row =
@@ -136,6 +138,26 @@ export default function RecognizedSongsScreen() {
       ]),
     [songs, language],
   );
+  const known = useStored(roundSongs);
+  const checkable = useMemo(() => rows.filter((row) => row.kind === "song"), [rows]);
+  const selection = useListSelection<Row>({
+    items: checkable,
+    keyOf: rowKey,
+    target: (selected) => ({
+      kind: "track",
+      items: selected.flatMap((row) => {
+        const song = row.kind === "song" ? known.get(row.song.match.song.title) : undefined;
+        return song === undefined ? [] : [{ song }];
+      }),
+    }),
+  });
+  const { start, toggle, selecting } = selection;
+  useEffect(() => {
+    if (known.size === 0 || selecting || checkable.length < 5) return;
+    start(checkable[0]!);
+    toggle(checkable[1]!);
+    toggle(checkable[3]!);
+  }, [known, selecting, checkable, start, toggle]);
   // With the last one gone the Library's entry hides, so the screen goes back to it.
   const empty = songs?.length === 0;
   useEffect(() => {
@@ -155,6 +177,7 @@ export default function RecognizedSongsScreen() {
         keyExtractor={rowKey}
         song={(row) => (row.kind === "song" ? songEntry(row.song, language) : null)}
         context={RECOGNIZED_CONTEXT}
+        selection={{ ...selection, checkable: (row) => row.kind === "song" }}
         renderSlot={({ item, index }) =>
           // A day's label sits 8dp over its songs, 40dp under the day before.
           item.kind === "day" ? (
