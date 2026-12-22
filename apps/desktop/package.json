@@ -17,7 +17,7 @@
     "test:e2e": "electron-vite build && playwright test",
     "test:perf": "electron-vite build && playwright test --config playwright.performance.config.ts",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.web.json",
-    "lint": "oxlint --quiet ."
+    "lint": "oxlint"
   },
   "dependencies": {
     "better-sqlite3": "13.2.0",
@@ -39,6 +39,7 @@
     "electron-builder": "26.18.0",
     "electron-vite": "6.0.0",
     "oxlint": "^1.0.0",
+    "oxlint-tsgolint": "7.0.2009",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "tailwindcss": "4.3.5",
