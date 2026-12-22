@@ -159,17 +159,11 @@ const nextPages = persistedSetting<NextPages | null>({
       return null;
     }
   },
-  write: (next) => (next === null ? null : JSON.stringify(next)),
+  write: (next) => JSON.stringify(next),
   asyncWrite: true,
 });
 
-/** The next start's pages, unless New music or Popularity has moved since they were drawn. */
-const nextPagesAt = ({ level, popularity }: MagicQueuePagesLevels): Pages => {
-  const next = nextPages.get();
-  return next?.level === level && next.popularity === popularity ? next.pages : null;
-};
-
-/** Takes the songs just [disliked] off the next start's pages (`prepareNext` fills their places). */
+/** Takes the songs just [disliked] off the stored pages, for a start before `prepareNext`'s. */
 const dropFromNext = (disliked: ReturnType<typeof useDislikedSongs>): void => {
   const next = nextPages.get();
   if (next === null) return;
@@ -186,8 +180,8 @@ let asks = 0;
 
 /**
  * Once Home has settled: derives the taste profile when there's none, then
- * draws the next start's pages by it, or brings those already drawn up to date.
- * A later ask takes over from one still under way.
+ * draws new pages by it for the next start. A later ask takes over from one
+ * still under way.
  */
 const prepareNext = (): void => {
   const ask = ++asks;
@@ -199,7 +193,7 @@ const prepareNext = (): void => {
       yield* settled;
       if (ask !== asks) return;
       const levels = levelsNow();
-      const read = magicQueuePagesRead(Math.random, planKeeping(nextPagesAt(levels)));
+      const read = magicQueuePagesRead(Math.random, { kind: "fresh" });
       const pages = yield* read.read(yield* LibraryStore, { ...sources, levels: () => levels });
       if (ask === asks) nextPages.set({ ...levels, pages });
     }).pipe(namedWork("Home Magic Queue next pages"), asBackgroundReads, Effect.ignore),
@@ -208,19 +202,21 @@ const prepareNext = (): void => {
 
 /**
  * The pages the row last showed this session: Home mounting again finds
- * them. Undefined until Home first opens; null then with nothing to show yet.
+ * them. Null with nothing to show yet.
  */
-let keptPages: Pages | undefined;
+let keptPages: Pages = null;
 
 /**
- * What Home opens on: this session's pages, else those the last start drew for
- * this one, used once. A start that ends before Home settles leaves none, so
- * the next one draws its own rather than show the same pages again.
+ * What Home opens on: this session's pages, else the stored ones, unless New
+ * music or Popularity has moved since they were drawn. They stay stored until
+ * the next are saved: a start that ends before Home settles shows them again
+ * the next time.
  */
 const openingPages = (): Pages => {
-  if (keptPages === undefined) {
-    keptPages = nextPagesAt(levelsNow());
-    nextPages.set(null);
+  if (keptPages === null) {
+    const next = nextPages.get();
+    const { level, popularity } = levelsNow();
+    if (next?.level === level && next.popularity === popularity) keptPages = next.pages;
   }
   return keptPages;
 };
@@ -258,8 +254,8 @@ const usePoolPages = (enabled: boolean) => {
   // A seed disliked while the row shows leaves it at once; the next draw fills its place.
   const disliked = useDislikedSongs(enabled);
   useEffect(() => {
-    if (!drawnOnce) return;
     dropFromNext(disliked);
+    if (!drawnOnce) return;
     prepareNext();
     const stops = [discoverLevel.subscribe(prepareNext), discoverSliders.subscribe(prepareNext)];
     return () => {

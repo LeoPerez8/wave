@@ -562,16 +562,51 @@ for (const build of Object.keys(builds) as Build[]) {
         assert.deepEqual(first, shown, "drawn in the first frame, and they stay");
     }));
 
-  test(`${build}: a start that ends before Home settles leaves the next one new pages (#2604)`, () =>
+  test(`${build}: a start that ends before Home settles leaves the next one its pages (#2604)`, () =>
     phone(200, async () => {
       (await openWave(build)).close();
       const killed = await openWave(build, true);
       assert.ok(killed.first !== null);
       killed.close();
       const next = await openWave(build);
-      assert.equal(next.first, null, "none drawn for it");
-      assert.notDeepEqual(next.ids(), killed.first);
+      assert.deepEqual(next.first, killed.first, "the same pages, in the first frame");
       next.close();
+      const later = await openWave(build);
+      assert.ok(later.first !== null);
+      assert.notDeepEqual(later.first, killed.first, "new ones once Home has settled");
+      later.close();
+    }));
+
+  test(`${build}: a song disliked in a start that ends before Home settles stays off the next one (#2604)`, () =>
+    phone(200, async () => {
+      (await openWave(build)).close();
+      const killed = await openWave(build, true);
+      const disliked = new Set(killed.first!.map((page) => page[0]!));
+      harness.disliked = new Set([...disliked].map(String));
+      harness.dislikesRead = true;
+      tell(harness.dislikeListeners);
+      await kill();
+      killed.close();
+      const next = await openWave(build);
+      assert.deepEqual(
+        next.first,
+        killed.first!.map((page) => page.filter((id) => !disliked.has(id))),
+      );
+      const shown = next.ids().flat();
+      assert.ok(shown.every((id) => !disliked.has(id)));
+      next.close();
+    }));
+
+  test(`${build}: a refresh draws new pages for the next start too (#2604)`, () =>
+    phone(200, async () => {
+      const stored = () => harness.storage.get("home.magicQueueNext");
+      const wave = await openWave(build);
+      const before = stored();
+      assert.ok(before !== undefined);
+      act(() => wave.section().refresh(0));
+      await settled();
+      assert.notEqual(stored(), before);
+      wave.close();
     }));
 
   for (const [when, settles] of [
