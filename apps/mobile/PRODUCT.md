@@ -20,7 +20,7 @@ First-run and empty states only need to work for someone who knows what the app 
 
 Wave is a music player for Android built on the owner's own files. It plays the folders the owner
 chooses with a BlackPlayer-grade engine (folder-based library, gapless playback, crossfade, lyrics,
-sleep timer, tag fixes) and records every play. Around that Library it adds YT Music (search,
+tag fixes) and records every play. Around that Library it adds YT Music (search,
 streaming, downloads, artist and album pages, Magic Queue, mixes and the DJ), followed artists with
 their new releases and shows, Stats and Recap built from the play history, and an optional Wave
 account that syncs the Library's metadata, playlists, favorites, plays and preferences between the

@@ -4,7 +4,7 @@ Status: approved by the owner on 2026-11-18 · Owner: @LeoPerez8
 
 This spec covers Wave on Windows and Linux. It is a companion to `docs/spec.md`, which stays the
 source for the glossary, the shared rules (queue, counted plays, search, sorting, scan
-reconciliation, lyrics, sleep timer, Magic Queue, Normalize Volume, sync), Build and CI, and
+reconciliation, lyrics, Magic Queue, Normalize Volume, sync), Build and CI, and
 Security. Where this file says "as on the phone", the phone's story or rule applies unchanged.
 The decisions were made in a planning effort on 2026-11-17 and 2026-11-18 and are recorded here
 and in `docs/adr/`.
@@ -70,7 +70,7 @@ Numbers are `docs/spec.md` User Stories.
 | First run and library (1–11)        | 1a account invitation; 2–11; 10a voice-note filter                                                                                                                                | 1b Bring your music card                                              | 1 all-files access; 1c, 1d Android link settings; 7 pull to refresh (a Refresh command and F5 instead) |
 | Browsing (12–20)                    | 12–17; 19 jump to a letter; 20 menus, opened by right-click, with their toasts                                                                                                    |                                                                       | 18 as worded (smooth scrolling); slide-to-choose                                                       |
 | Playback (21–34)                    | 21–29; 21a Undo; 22 gapless; 22a crossfade; 22b Buffer; 22c Normalize Volume; 29a Magic Queue with continuation; 30–31 system media controls and the tray; 34 restore             |                                                                       | Android Auto parts of 31; 32 unless the engine gives it free; 33 audio focus                           |
-| Mini player and Now Playing (35–46) | 38 cover, scrubber, transport; 39 tinted background; 40 star; 41; 42–43 synced lyrics; 44 Queue with History; 44a Related; 45–46 sleep timer; 46a Add to Playlist and Download    | 46b configurable slots (the synced preference is ignored)             | 35–37a mini player gestures; 38a double tap; 38b; 38c finger sizes                                     |
+| Mini player and Now Playing (35–46) | 38 cover, scrubber, transport; 39 tinted background; 40 star; 41; 42–43 synced lyrics; 44 Queue with History; 44a Related; 46a Add to Playlist and Download                       | 46b configurable slots (the synced preference is ignored)             | 35–37a mini player gestures; 38a double tap; 38b; 38c finger sizes                                     |
 | Search (47–50)                      | 47–50; local lyrics phrase search                                                                                                                                                 | Genius phrase search                                                  |                                                                                                        |
 | Playlists (51–56)                   | 51–56; playlist image; `.m3u` and `.m3u8` import; Graveyard                                                                                                                       |                                                                       |                                                                                                        |
 | Home and history (57–59)            | 57–59; Discover                                                                                                                                                                   | Recap, Stats, Listening History (plays are still recorded and synced) |                                                                                                        |
@@ -93,7 +93,7 @@ D5a. As a user, I want the Bring your music card after the invitation, with From
 #### The window
 
 D6. As a user, I want a sidebar with Search, Home, the Library's kinds, YT Music's pages, my playlists and Settings, so that everything is one click away.
-D7. As a user, I want a player bar always at the bottom with the song, the transport, the scrubber, the sleep timer, Lyrics, Queue and the volume, so that playback is always in reach.
+D7. As a user, I want a player bar always at the bottom with the song, the transport, the scrubber, Lyrics, Queue and the volume, so that playback is always in reach.
 D8. As a user, I want songs, albums, artists, playlists and genres as tables with 40 px rows, where a double-click or Enter plays a row and a single click selects it, so that the computer works the way I expect.
 D9. As a user, I want a play glyph over the thumbnail or track number when I hover, select or focus a row, so that I can see that a row plays without learning to double-click.
 D10. As a user, I want Lyrics and the Queue in a side panel next to what I'm browsing, so that I can read lyrics and keep browsing.
@@ -358,7 +358,7 @@ The prototype was approved on 2026-11-18 after an Impeccable critique; its decis
 
 - Player bar at the bottom, full width. Left: artwork, title, artists and album (artwork and
   title open Now Playing), the star. Centre: shuffle, previous, play/pause, next, repeat, and the
-  wavy scrubber with elapsed and remaining time. Right: sleep timer, Lyrics, Queue, the song
+  wavy scrubber with elapsed and remaining time. Right: Lyrics, Queue, the song
   menu, mute and volume.
 - Sidebar: Search field (Ctrl+F) and Home; Library (Playlists, Artists, Albums, Songs, Genres,
   Favorites, Stats, Listening History); YT Music (Discover, Magic Queue, Downloads, whose count shows the download
