@@ -84,10 +84,10 @@ const AGENT_RESTARTED =
 
 /**
  * A main checkout cloned from its own origin, with an empty lane root next to it. [lanes] and
- * [ceiling] lower the 8 lanes always there and the 12 at most; [readings] stand in for the
+ * [ceiling] lower the 8 lanes always there and the 20 at most; [readings] stand in for the
  * machine's, with no room by default.
  */
-const setup = async ({ lanes = 8, ceiling = 12, readings = NO_ROOM } = {}) => {
+const setup = async ({ lanes = 8, ceiling = 20, readings = NO_ROOM } = {}) => {
   const dir = await fresh();
   const main = `${dir}/main`;
   const root = `${dir}/w`;
