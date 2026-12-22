@@ -12,22 +12,22 @@ class SmartTransitionTest {
 
   @Test fun beatAlignmentAndRampsAtEveryOffset() {
     val attacks = listOf(8200L, 8600L, 9000L, 9400L, 9800L, 10200L, 10600L)
-    val fades = listOf(1200L, 800L, 400L, 0L, 0L, 0L, 0L)
-    val gaps = fades.reversed()
+    val fades = listOf(1250L, 850L, 450L, 50L, 0L, 0L, 0L)
+    val gaps = listOf(0L, 0L, 0L, 0L, 350L, 750L, 1150L)
     for ((i, target) in attacks.withIndex()) {
       val plan = smartTransition(null, null, 10000, i - 3, tail, head)
       assertTrue(plan.rule.startsWith("beat join"))
       assertEquals(target - 2050, plan.startAtMs)
       assertEquals(400L, plan.startFromMs)
-      assertEquals(target, plan.audibleAtMs)
+      assertEquals(target - 50, plan.audibleAtMs)
       assertEquals(9400L, plan.endMs)
       assertEquals(fades[i], plan.fadeInMs)
       assertEquals(fades[i], plan.fadeOutMs)
       assertEquals(gaps[i], plan.pauseMs)
     }
     val short = smartTransition(null, null, 10000, 0, tail, BeatEdge(100.0, 110.0, 410.0, .82))
-    assertEquals(9290L, short.startAtMs)
-    assertEquals(0L, short.startFromMs)
+    assertEquals(9390L, short.startAtMs)
+    assertEquals(100L, short.startFromMs)
     assertTrue(smartTransition(DiscTrack(1,1,1), DiscTrack(1,1,2), 10000,-3,tail,head).sameDisc)
   }
 
@@ -40,11 +40,11 @@ class SmartTransitionTest {
       head.copy(confidence=.7) to "no clear beat", head.copy(periodMs=461.0) to "tempos too far apart",
       head.copy(periodMs=610.0) to "tempos too far apart", head.copy(periodMs=921.0) to "tempos too far apart")) {
       val plan = smartTransition(null,null,10000,-2,tail,edge)
-      assertEquals("plain: $reason (0.5 s per beat, -2)", plan.rule)
-      assertEquals(8600L, plan.audibleAtMs)
+      assertEquals("plain: $reason (4 s overlap, -2)", plan.rule)
+      assertEquals(5600L, plan.audibleAtMs)
       assertEquals(9600L, plan.endMs)
-      assertEquals(1000L, plan.fadeOutMs)
-      assertEquals(if (edge == null) 0L else 400L, plan.startFromMs)
+      assertEquals(4000L, plan.fadeOutMs)
+      assertEquals(if (edge == null) 0L else 2400L, plan.startFromMs)
     }
   }
 }

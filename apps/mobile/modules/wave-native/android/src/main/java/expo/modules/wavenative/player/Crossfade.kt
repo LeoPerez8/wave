@@ -266,6 +266,7 @@ class Crossfade(private val host: CrossfadeHost) {
     var started = false
     var endedAt: Long? = null
     var fallback: TransitionPlan? = null
+    var retried = false
     var speed = 1f
     var route: Int? = null
     var error: Long? = null
@@ -610,9 +611,13 @@ class Crossfade(private val host: CrossfadeHost) {
       if (!wait.started && untilStart > 0) wait.route = main.output?.route
     }
     if (untilEnd <= 0) main.setVolume(0f)
-    if (untilStart > 0) return min(untilStart, untilEnd.takeIf { it > 0 } ?: untilStart).coerceIn(1L, POLL_MS)
+    if (untilStart > 0) {
+      // Look again halfway there: the output's position can step ahead of real time.
+      val look = if (untilStart > 20) untilStart / 2 else untilStart
+      return min(look, untilEnd.takeIf { it > 0 } ?: look).coerceIn(1L, POLL_MS)
+    }
     if (!wait.started) {
-      if (wait.fallback == null && -untilStart > 40) return plain(wait, join, "late start")
+      if (join.onBeat && -untilStart > 40) return missed(wait, join, position, "late start")
       wait.started = true
       if (ended == null) wait.route = main.output?.route
       if (remaining <= 0 && join.fadeInMs == 0L && join.startAtMs == join.audibleAtMs) incoming.setVolume(1f)
@@ -621,14 +626,14 @@ class Crossfade(private val host: CrossfadeHost) {
 
     val preroll = join.audibleAtMs - join.startAtMs
     if (preroll > 0) {
-      if (remaining < -40) return plain(wait, join, "late release")
+      if (remaining < -40) return missed(wait, join, position, "late release")
       val stamp = incoming.output
       val route = if (ended == null) main.output?.route else wait.route
       val reliable = stamp != null && route != null && route == stamp.route && (wait.route == null || wait.route == route)
       if (!reliable) {
         // AudioTrack needs a few buffers before its first presentation stamp.
         if (-untilStart < 200 && remaining > 0) return min(remaining, 10)
-        return plain(wait, join, "unreliable timestamps")
+        return missed(wait, join, position, "unreliable timestamps")
       }
       wait.route = route
       val error = -untilStart - stamp.elapsedMs
@@ -636,7 +641,7 @@ class Crossfade(private val host: CrossfadeHost) {
       val magnitude = kotlin.math.abs(error)
       // Two percent over at most two seconds recovers at most 40 ms.
       if (magnitude > 40 || magnitude > 20 + max(0L, remaining) / 50)
-        return plain(wait, join, "start outside recovery window")
+        return missed(wait, join, position, "start outside recovery window")
       val speed = if (join.onBeat && remaining > 10 && magnitude > 10)
         1f + (error / 500f).coerceIn(-.02f, .02f) else 1f
       if (speed != wait.speed) {
@@ -669,16 +674,29 @@ class Crossfade(private val host: CrossfadeHost) {
     return TICK_MS
   }
 
+  /** A beat join that missed its instant tries once more, whole beats later, before giving the beat up. */
+  private fun missed(wait: Waiting, join: TransitionPlan, position: Long, why: String): Long {
+    if (!join.onBeat || wait.retried) return plain(wait, join, why)
+    wait.retried = true
+    wait.fallback = join.laterFrom(position + if (wait.started) REOPEN_MS else TICK_MS)
+    if (wait.started) reopen(wait, join.startFromMs)
+    return 1L
+  }
+
+  private fun reopen(wait: Waiting, fromMs: Long) {
+    wait.started = false
+    wait.error = null
+    wait.speed = 1f
+    wait.next = host.openNext(fromMs)
+    wait.next.setVolume(0f)
+    wait.next.setPlaying(false)
+  }
+
   /** Discard a muted start that could not be aligned; never stretch audible audio. */
   private fun plain(wait: Waiting, join: TransitionPlan, why: String): Long {
     val plain = join.plain(why)
     wait.fallback = plain
-    wait.started = false
-    wait.error = null
-    wait.speed = 1f
-    wait.next = host.openNext(plain.startFromMs)
-    wait.next.setVolume(0f)
-    wait.next.setPlaying(false)
+    reopen(wait, plain.startFromMs)
     return 1L
   }
 
@@ -786,6 +804,9 @@ class Crossfade(private val host: CrossfadeHost) {
 
     /** How often a playing song is looked at while its overlap is far off. */
     const val POLL_MS = 1000L
+
+    /** What opening the next song again takes before it can start. */
+    const val REOPEN_MS = 600L
 
     /** How long past the overlap an outgoing song still not done is given before it's closed. */
     const val OVERDUE_MS = 1000L

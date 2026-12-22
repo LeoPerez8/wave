@@ -54,6 +54,47 @@ class BeatMeterTest {
     }
   }
 
+  @Test fun findsTheBeatUnderOffbeatsAndASyncopatedMelody() {
+    val rate = 16000
+    for (gap in listOf(430, 500, 610)) {
+      val random = java.util.Random(7)
+      val mix = DoubleArray(rate * 20)
+      fun note(atMs: Double, lengthMs: Int, level: Double, wave: (Double) -> Double) {
+        val start = (atMs * rate / 1000).toInt()
+        for (i in 0 until minOf(lengthMs * rate / 1000, mix.size - start)) {
+          val t = i.toDouble() / rate
+          mix[start + i] += level * wave(t) * kotlin.math.exp(-t * 4000 / lengthMs)
+        }
+      }
+      val beats = (18500 - 300) / gap
+      for (beat in 0..beats) {
+        val at = 300.0 + beat * gap
+        note(at, 150, .5) { kotlin.math.sin(2 * Math.PI * 60 * it) }
+        if (beat % 2 == 1) note(at, 120, .3) { random.nextGaussian() * .4 }
+        for (half in 0..1) note(at + half * gap / 2.0, 40, .1) { random.nextGaussian() * .4 }
+        // Notes between the beats: what made gaps between attacks useless on real songs.
+        if (random.nextInt(3) > 0) {
+          val pitch = 220.0 * (1 + random.nextInt(5) / 4.0)
+          note(at + gap * (1 + random.nextInt(3)) / 4.0, 300, .2) { kotlin.math.sin(2 * Math.PI * pitch * it) }
+        }
+      }
+      val pcm = ByteBuffer.allocate(mix.size * 2).order(ByteOrder.LITTLE_ENDIAN)
+      for (value in mix) pcm.putShort((value * 25000).toInt().coerceIn(-32768, 32767).toShort())
+      pcm.flip()
+      val meter = BeatMeter(rate, 1).apply { add(pcm, PcmEncoding.PCM_16BIT) }
+      val head = meter.edge(false, 0.0)
+      val tail = meter.edge(true, 0.0)
+      for (edge in listOf(head, tail)) {
+        assertTrue("$gap $edge", edge.confidence >= .75)
+        assertEquals(gap.toDouble(), edge.periodMs!!, 1.0)
+        val off = (edge.beatMs!! - 300) / gap
+        assertEquals("$gap $edge", kotlin.math.round(off) * gap, off * gap, 12.0)
+      }
+      assertTrue(head.beatMs!! - head.trimMs!! < gap)
+      assertTrue(tail.trimMs!! - tail.beatMs!! in 0.0..gap.toDouble())
+    }
+  }
+
   @Test fun silenceAndIrregularHitsProvideNoReliableGrid() {
     val meter = BeatMeter(8000, 1)
     meter.add(signal(listOf(500, 690, 301, 823, 472, 622, 750)), PcmEncoding.PCM_16BIT)
