@@ -16,6 +16,17 @@ v1 delivers the core player and library. v2 adds the advanced audio and library-
 
 **Where album and artist links lead (#2579).** Every tap that names an album or an artist (Search, an artist page's releases, a streamed song's Go to Album and Go to Artist, Now Playing, a shared link, New Releases, Stats, similar artists) opens the Library's page when the Library has it (an album by its title and a credited artist, an artist by name, as artist photos compare names), integrated while YT Music is on, so the Library album joins YouTube Music's songs. Anything else opens the YouTube Music page, which with YT Music off says it can't be read. Core's `pageDestination` decides, from the Library already in memory, so a tap never waits on a read before the page opens. Before the Library is in memory (the app just started), a tap reads only the rows under the names it carries, by index, and opens the YouTube Music page when that takes over 500 ms. If another tap comes or the screen is left meanwhile, that first tap opens nothing. An album matches only the same release: a deluxe or remastered edition is the album the Library has, but a re-recording ("(Taylor's Version)"), a single, an EP and a live album are releases of their own (Core's `sameReleaseTitle`, stricter than the `releaseTitle` that Search, artist pages and Stats group by), and so is a release with under half the songs the Library has of the album. A Various Artists compilation also needs the same year, or the same number of songs when a year isn't known; otherwise it opens the YouTube Music page. A tap that can't tell whose album it is (a shared album page's link carries no title, a guest's or a compilation's song doesn't name the album's artist) opens the YouTube Music page at once; when that page is read as an album the Library has, the Library's page takes its place, so Back doesn't return to it. Someone who has gone on to another screen isn't moved: it happens when they come back. A long press follows the same decision: an album the Library has opens the Library album's menu.
 
+## Goal: fewer skips, more discovery
+
+Wherever Wave picks the songs (Magic Queue, its Home section, DJ, Discover's mixes, playlist suggestions), it has one goal: **people skip less and discover more music**. This is the hill Wave climbs, one measured change at a time. Two numbers say whether a change went up:
+
+- **Early-skip rate**, which should fall: of the songs Wave picked and played, the share skipped with Next within their first 30 seconds (Core's `MAGIC_SKIP_MS`).
+- **Discovery rate**, which should rise: of the same songs, the share the listener had never played before and heard to the end.
+
+Read them together. Playing only old favorites lowers skips and discovers nothing; playing only new songs does the opposite. A change is an improvement when it moves one number the right way and doesn't make the other worse.
+
+A spec or PR that changes how Wave picks songs says which number it should move, then compares the app log from before and after its release. Until there are enough plays to compare, call the gain a hypothesis. #2600 adds both numbers to the app log for Magic Queue; the other places have no measure yet.
+
 ## Glossary
 
 - **Track** — one song in the library: an audio file on this device, or, while signed in to a Wave account, a missing song.
