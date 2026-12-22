@@ -29,6 +29,8 @@ The accepted ideas share a few patterns. New proposals that follow them land mor
 
 - **Textures over the ground.** Noise or grain of any kind, even film grain.
 - **Merging the bottom chrome.** The mini player and the tab bar stay separate.
+- **More rows in a song's menu.** The menu is a sheet that expands as it scrolls, so each new action
+  makes it longer. Reuse or merge an entry first (round 4 put file details inside Edit Song).
 - **Decoration without information.** Catalogue numbers on reorderable sections, ornaments that
   don't help find or play music.
 
@@ -118,6 +120,34 @@ Two lists of 25: Claude's (C#) and Astra's (A#), plus three new ideas (#47–#49
 | A25 Play just this one and come back                                                                 | Not taken |                                                                                                                                                            |
 | #47 Resume long tracks (over 20 min) from the saved position                                         | Not taken |                                                                                                                                                            |
 | #49 A note on a song, found by Search                                                                | Not taken |                                                                                                                                                            |
+
+## Round 4 (2026-12-22, small quality-of-life ideas)
+
+Two lists of ten, kept small and low-risk at the owner's request, then a grill. Specs: #2626, #2627, #2628 and #2629.
+The Sleep Timer itself is removed (#2626).
+
+| Idea                                                        | Verdict  | Notes                                                                                                                                   |
+| ----------------------------------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| #50 Undo after removing a song from Up Next                 | Accepted | Undo set.                                                                                                                               |
+| #51 Undo after unstarring a song, keeping its original date | Accepted | Undo set. Now Playing's star included.                                                                                                  |
+| #52 Undo after adding to a playlist                         | Accepted | Undo set. Removes only what was just added.                                                                                             |
+| #53 Save any queue as a playlist                            | Accepted | Songs and files set. After the playing song menu's first five actions, with a name given; the owner preferred it to the Queue's header. |
+| #54 Back to the playing song in a long playlist             | Accepted | Lists set.                                                                                                                              |
+| #55 Sort Albums by artist, year and date added              | Accepted | Lists set.                                                                                                                              |
+| #56 Index by year or month in lists sorted by date          | Accepted | Lists set.                                                                                                                              |
+| #57 +15 min on a running Sleep Timer                        | Rejected | The owner no longer uses the Sleep Timer and had it removed.                                                                            |
+| #58 Screen stays on in Lyrics with Karaoke                  | Accepted | Songs and files set. No setting.                                                                                                        |
+| #59 Remove one recent search                                | Accepted | Lists set.                                                                                                                              |
+| #60 The Sleep Timer remembers its last custom time          | Rejected | As #57.                                                                                                                                 |
+| #61 The Sleep Timer fades the volume out                    | Rejected | As #57.                                                                                                                                 |
+| #62 Sort Artists by most songs                              | Accepted | Lists set.                                                                                                                              |
+| #63 Search in Settings                                      | Accepted | Lists set.                                                                                                                              |
+| #64 A file's format, bitrate, size and folder               | Accepted | Songs and files set. Inside Edit Song, which every song menu gets in place of Fix Song and Release Date.                                |
+| #65 Undo after deleting a playlist                          | Accepted | Undo set. Collaborative playlists too: the others lose it once the toast is gone.                                                       |
+| #66 Remove a playlist's or album's downloads                | Accepted | Songs and files set. Only once all of it is downloaded; keeps songs in another playlist, in Favorites or not on YouTube Music.          |
+| #67 "On this phone" filter in playlists and Favorites       | Rejected | Dropped in the grill.                                                                                                                   |
+| #68 Go to a month in Listening History                      | Accepted | Lists set.                                                                                                                              |
+| #69 Copy a song's title and artist                          | Rejected |                                                                                                                                         |
 
 ## Ideas from @LeoPerez8 (2026-12-20, pending evaluation)
 
