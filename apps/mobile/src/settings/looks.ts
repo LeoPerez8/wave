@@ -220,6 +220,8 @@ const useLookStates = (): void => {
 
 /** The Look carrying the check; re-renders when a Look or any Appearance option changes. */
 export const useCheckedLookId = (): string | null => {
+  // The stores are read outside React, so the React Compiler would keep the first answer.
+  "use no memo";
   useLookStates();
   return checkedLookId();
 };
