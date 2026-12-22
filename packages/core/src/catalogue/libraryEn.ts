@@ -287,7 +287,12 @@ export const libraryEn = {
   },
   /** The Library's shelf, picked from its title's long press. */
   shelfUnderLibrary: "Shelf under the Library",
-  chooseShelf: "Choose the Library's shelf",
+  chooseShelf: "Choose what the Library shows",
+  /** The card that hides, shows and orders the Library's entries. */
+  edit: "Edit Library",
+  hiddenEntries: "Hidden",
+  /** Under an entry the Library leaves out while it counts 0. */
+  entryEmpty: "Shows once it has something",
   noShelf: "None",
   /** Following an artist from their page. */
   follow: "Follow",
