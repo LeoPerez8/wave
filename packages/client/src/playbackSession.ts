@@ -138,11 +138,6 @@ export interface PlaybackSession {
   /** Don't play explicit turned on: removes explicit songs from the active and borrowed queues. */
   readonly dropExplicit: () => Promise<void>;
   /**
-   * While on, each song ends paused: nothing is lined up after it, and once it ends the next
-   * song waits paused at its start (the sleep timer's End of track).
-   */
-  readonly pauseAtTrackEnd: (on: boolean) => Promise<void>;
-  /**
    * Borrows the player for a Recap's music: notes the queue as it is now and where the player
    * is in its current song, for the loan to give back.
    */
@@ -191,11 +186,6 @@ export interface PlaybackSessionDeps {
   /** The snapshot changed. */
   readonly changed?: () => void;
   readonly playEnded?: (play: PlayEvent, byNext: boolean) => void;
-  /**
-   * Playback stopped by itself: a song ended while `pauseAtTrackEnd` was on (`trackEnd`), or
-   * the queue played out (`queueEnd`).
-   */
-  readonly stopped?: (why: "trackEnd" | "queueEnd") => void;
   /** Normalize Volume's gain in dB for [entry] of [queue] (Core's `entryGain`, or typical gain). */
   readonly gainDb?: (queue: QueueState, entry: QueueEntry) => number | undefined;
   /**
@@ -227,7 +217,6 @@ export const createPlaybackSession = async (
   let lastSaved: QueuePersistenceState | null = null;
   let lane = Promise.resolve();
   let closed = false;
-  let holdNext = false;
   /** The queue a Recap's music borrowed the player from, until it is given back. */
   let lent:
     | (QueuePersistenceState & {
@@ -353,7 +342,7 @@ export const createPlaybackSession = async (
     const key = plannedKey();
     const entry = key === undefined ? null : currentEntry(planned.state);
     const path = entry === null ? undefined : pathOf(entry.trackId);
-    if (holdNext || path === undefined || entry === null || key === undefined) {
+    if (path === undefined || entry === null || key === undefined) {
       await audio.preload(undefined, undefined);
       return;
     }
@@ -581,17 +570,6 @@ export const createPlaybackSession = async (
           // The end of the queue stays paused at the start of its last song, as Core's stop says.
           await restart(true);
           save();
-          deps.stopped?.("queueEnd");
-          return;
-        }
-        if (holdNext) {
-          followPlan(now());
-          try {
-            await loadCurrent(0, false);
-          } catch {
-            accept({ state: "idle", positionMs: 0 });
-          }
-          deps.stopped?.("trackEnd");
           return;
         }
         // Nothing was preloaded (it failed, or the audio process restarted): load what Core planned.
@@ -601,12 +579,6 @@ export const createPlaybackSession = async (
         } catch {
           accept({ state: "idle", positionMs: 0 });
         }
-      }),
-    pauseAtTrackEnd: (on) =>
-      serial(async () => {
-        if (holdNext === on) return;
-        holdNext = on;
-        if (planned !== null) await prepare();
       }),
     gainsChanged: () =>
       serial(async () => {

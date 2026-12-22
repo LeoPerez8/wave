@@ -222,7 +222,6 @@ test("a streamed song gets a full-size cover, and the Related panel fits its wid
     muted: false,
     revision: 1,
     error: null,
-    sleepTimer: null,
   });
   await answer("yt.related", {
     status: "ok",

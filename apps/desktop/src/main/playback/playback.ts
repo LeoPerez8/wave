@@ -34,8 +34,6 @@ import {
   type PlayEvent,
   type QueueCommand,
   type QueueState,
-  type SleepTimer,
-  type SleepTimerChoice,
 } from "@wave/core";
 import { sql } from "drizzle-orm";
 import * as Context from "effect/Context";
@@ -71,7 +69,6 @@ import { streamedStarred } from "../yt/streamedSong.ts";
 import { streamedWithinBuffer } from "./bufferAhead.ts";
 import { outputSettings, readOutput, saveOutput } from "./outputDevice.ts";
 import { readPlaybackSettings, savePlaybackSettings } from "./playbackSettings.ts";
-import { createSleepTimer } from "./sleepTimer.ts";
 import { Downloads } from "../downloads/downloadsLayer.ts";
 
 export interface PlaybackShape extends PlaybackTransport {
@@ -140,12 +137,6 @@ export interface PlaybackShape extends PlaybackTransport {
    * default with null; the song goes on from where it is. Rejects an id the system doesn't have.
    */
   readonly setOutput: (id: string | null) => Promise<OutputSettings>;
-  /**
-   * Starts a sleep timer, replacing the running one; null cancels it. End of queue also means
-   * nothing adds songs to a queue that plays out.
-   */
-  readonly setSleepTimer: (choice: SleepTimerChoice | null) => Promise<SleepTimer | null>;
-  readonly sleepTimer: () => SleepTimer | null;
   /** The queue as Core holds it. */
   readonly queueState: () => QueueState;
   /** Whether the queue's current song is playing. */
@@ -235,7 +226,6 @@ export const playbackLayer = Layer.effect(
     let settings = readPlaybackSettings(db);
     /** Playback is shutting down: nothing more is measured, as the Library is closing. */
     let closing = false;
-    let stoppedBy: (why: "trackEnd" | "queueEnd") => void = () => {};
     const session = yield* Effect.promise(() =>
       createPlaybackSession({
         db,
@@ -249,21 +239,10 @@ export const playbackLayer = Layer.effect(
           tell("played");
           for (const watcher of watchers) watcher.playEnded(play, byNext);
         },
-        stopped: (why) => stoppedBy(why),
         gainDb: gains.gainDb,
         dontPlayExplicit: () => settings.dontPlayExplicit,
       }),
     );
-    const sleep = createSleepTimer({
-      now: Date.now,
-      pause: session.pause,
-      pauseAtTrackEnd: session.pauseAtTrackEnd,
-      schedule: (ms, run) => {
-        const handle = setTimeout(run, ms);
-        return () => clearTimeout(handle);
-      },
-    });
-    stoppedBy = (why) => void sleep.stopped(why).catch(failed);
     // Normalize Volume's measurements: the queue's songs with no value of their own, one at a
     // time, the song playing and the next ones first (Core's `songsToMeasure`).
     const measurements = createSongMeasurements({
@@ -357,7 +336,6 @@ export const playbackLayer = Layer.effect(
     yield* Effect.addFinalizer(() =>
       Effect.promise(async () => {
         closing = true;
-        sleep.close();
         stop();
         await session.close().catch(failed);
       }),
@@ -621,7 +599,6 @@ export const playbackLayer = Layer.effect(
         muted,
         revision,
         error,
-        sleepTimer: sleep.current(),
       };
     };
 
@@ -731,10 +708,7 @@ export const playbackLayer = Layer.effect(
         // Previous goes by the position the session holds when its turn comes.
         await moved(session.dispatch(command));
       },
-      play: async () => {
-        await session.play();
-        await sleep.resumed();
-      },
+      play: session.play,
       pause: () => {
         pending = undefined;
         return session.pause();
@@ -839,13 +813,6 @@ export const playbackLayer = Layer.effect(
         watchers.add(watcher);
         return () => void watchers.delete(watcher);
       },
-      setSleepTimer: async (choice) => {
-        await sleep.set(choice);
-        // Turning End of Queue off lets a waiting Magic Queue batch join at once.
-        for (const watcher of watchers) watcher.queueChanged();
-        return sleep.current();
-      },
-      sleepTimer: sleep.current,
     };
   }),
 );

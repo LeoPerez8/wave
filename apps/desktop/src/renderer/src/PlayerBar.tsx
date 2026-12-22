@@ -13,7 +13,6 @@ import type { PlaybackCommand, PlayerView } from "../../shared/playerView.ts";
 import { Icon } from "./Icon.tsx";
 import type { shuffleMenuEvents } from "./ShuffleKinds.tsx";
 import type { PanelTab } from "./SidePanel.tsx";
-import { SleepTimer } from "./SleepTimer.tsx";
 import { useSongDrop, type DraggedSongs } from "./songDrag.ts";
 import { useDesktopKeys } from "./keys.ts";
 import { albumName, artistName, labels, text } from "./text.ts";
@@ -316,7 +315,6 @@ export function PlayerBar({
           </div>
         </div>
         <div className="player-tools">
-          <SleepTimer timer={view?.sleepTimer ?? null} disabled={song === null} run={run} />
           {button("lyrics", labels.lyrics, () => onPanel("lyrics"), panel === "lyrics", !view)}
           {button(
             "queue",

@@ -14,9 +14,9 @@ import type { WaveBridge } from "../src/shared/bridge.ts";
 import type { PlayerView } from "../src/shared/playerView.ts";
 
 /**
- * The side panel's Lyrics and Queue, Now Playing and the sleep timer over the real engine and
- * JVM: a sidecar `.lrc` follows playback and seeks on a click, the queue moves and removes by
- * keyboard, and the sleep timer starts and stops. Screenshots of each in light and dark.
+ * The side panel's Lyrics and Queue and Now Playing over the real engine and JVM: a sidecar
+ * `.lrc` follows playback and seeks on a click, and the queue moves and removes by keyboard.
+ * Screenshots of each in light and dark.
  */
 const appFolder = join(import.meta.dirname, "..");
 const SECONDS = 10;
@@ -65,7 +65,7 @@ const shot = (page: Page, name: string) =>
     path: join(appFolder, "test-results", `now-playing-${process.platform}-${name}.png`),
   });
 
-test("lyrics follow and seek, the queue moves by keyboard, Now Playing tints, the sleep timer runs", async () => {
+test("lyrics follow and seek, the queue moves by keyboard, Now Playing tints, no sleep timer in the player bar", async () => {
   test.setTimeout(150_000);
   const data = mkdtempSync(join(tmpdir(), "wave-e2e-now-playing-"));
   const cover = join(
@@ -205,23 +205,7 @@ test("lyrics follow and seek, the queue moves by keyboard, Now Playing tints, th
     await page.keyboard.press("Enter");
     await expect.poll(async () => (await read(page)).current?.title).toBe("Song 1");
 
-    // Sleep timer: a custom duration shows its countdown; End of Track pauses at the end.
-    await page.getByRole("button", { name: "Sleep Timer", exact: true }).click();
-    await page.getByRole("menuitem", { name: "Custom…" }).click();
-    const custom = page.getByRole("dialog", { name: "Pause After" });
-    await expect(custom).toContainText("1 h 30 min");
-    await custom.getByRole("button", { name: "Longer" }).click();
-    await expect(custom).toContainText("1 h 45 min");
-    await custom.getByRole("button", { name: "Start Timer" }).click();
-    await expect(page.getByRole("button", { name: /^Sleep Timer · 1:4\d:\d\d$/ })).toBeVisible();
-    await page.getByRole("button", { name: /^Sleep Timer · / }).click();
-    await page.getByRole("menuitem", { name: "End of Track" }).click();
-    await expect(page.getByRole("button", { name: "Sleep Timer · End of track" })).toBeVisible();
-    // Pausing at the track's end is main's (sleepTimer.test.ts); here the timer turns off.
-    await page.getByRole("button", { name: "Sleep Timer · End of track" }).click();
-    await page.getByRole("menuitem", { name: "Turn Off Timer" }).click();
-    await expect(page.getByRole("button", { name: "Sleep Timer", exact: true })).toBeVisible();
-    expect((await read(page)).sleepTimer).toBeNull();
+    await expect(page.getByRole("button", { name: /sleep timer/i })).toHaveCount(0);
   } finally {
     await app.close();
     rmSync(data, { recursive: true, force: true });
