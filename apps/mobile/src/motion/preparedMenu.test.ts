@@ -10,10 +10,18 @@ import { loadWithStubs, nativeStubs } from "../perf/renderHarness.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
-const [{ Press }, overlay] = await loadWithStubs<
-  [typeof import("./Press.tsx"), typeof import("../overlay/overlay.ts")]
+const [{ Press }, overlay, { pressedRect }] = await loadWithStubs<
+  [
+    typeof import("./Press.tsx"),
+    typeof import("../overlay/overlay.ts"),
+    typeof import("./pressedRect.ts"),
+  ]
 >(
-  [import.meta.resolve("./Press.tsx"), import.meta.resolve("../overlay/overlay.ts")],
+  [
+    import.meta.resolve("./Press.tsx"),
+    import.meta.resolve("../overlay/overlay.ts"),
+    import.meta.resolve("./pressedRect.ts"),
+  ],
   nativeStubs(),
 );
 
@@ -191,6 +199,119 @@ test("a menu handler that opens nothing withdraws the preview before the deadlin
     await wait(45);
     assert.equal(armed, false);
     assert.equal(overlay.isOverlayOpen(), false);
+  } finally {
+    uninstall();
+  }
+});
+
+/**
+ * A row whose menu's read is answered by hand, held past the delay with the shell on screen, as
+ * `OverlayHost` shows it from the touch alone (#2612).
+ */
+const heldOverRead = async () => {
+  const shell = { up: false, atDelay: () => {} };
+  const uninstall = installMenuPreview(({ shown, touchAt, delayMs }) => {
+    shell.up = true;
+    shell.atDelay = () => shown(touchAt + delayMs);
+    return () => {
+      shell.up = false;
+    };
+  });
+  let answer!: (menu: (() => void) | null) => void;
+  let fail!: (error: Error) => void;
+  await act(() =>
+    renderer!.update(
+      createElement(Press, {
+        ...row(() => {}).props,
+        onLongPress: () => {
+          pressedRect();
+          const read = new Promise<(() => void) | null>((resolve, reject) => {
+            answer = resolve;
+            fail = reject;
+          });
+          void overlay.followUp(async () => (await read)?.()).catch(() => {});
+        },
+      }),
+    ),
+  );
+  press().props.onTouchStart(touch(100, 220));
+  await wait(45);
+  return {
+    shell,
+    uninstall,
+    answer: (menu: typeof openMenu | null) => answer(menu),
+    fail: () => fail(new Error("read failed")),
+  };
+};
+
+test("a menu whose read is slow opens once it's read, a finger that drifted since keeping it (#2612)", async () => {
+  const { shell, uninstall, answer } = await heldOverRead();
+  try {
+    await act(() => shell.atDelay());
+    await wait(3000);
+    assert.equal(shell.up, true);
+    await act(() => press().props.onTouchMove(touch(100, 245)));
+    await act(() => press().props.onPressOut(touch(100, 245)));
+    answer(openMenu);
+    await wait(0);
+    assert.equal(overlay.isOverlayOpen(), true);
+  } finally {
+    uninstall();
+  }
+});
+
+for (const [name, end] of [
+  ["fails", (held: Awaited<ReturnType<typeof heldOverRead>>) => held.fail()],
+  ["finds nothing to open", (held: Awaited<ReturnType<typeof heldOverRead>>) => held.answer(null)],
+] as const) {
+  test(`a menu whose read ${name} takes the shell away, the finger still down (#2612)`, async () => {
+    const held = await heldOverRead();
+    try {
+      await act(() => held.shell.atDelay());
+      end(held);
+      await wait(0);
+      assert.equal(held.shell.up, false);
+      assert.equal(overlay.isOverlayOpen(), false);
+    } finally {
+      held.uninstall();
+    }
+  });
+
+  test(`a menu whose read ${name} before the delay shows no shell at it (#2612)`, async () => {
+    const held = await heldOverRead();
+    try {
+      end(held);
+      await wait(0);
+      assert.equal(held.shell.up, false);
+    } finally {
+      held.uninstall();
+    }
+  });
+}
+
+test("a menu handler that throws takes the shell away (#2612)", async () => {
+  let up = false;
+  const uninstall = installMenuPreview(() => {
+    up = true;
+    return () => {
+      up = false;
+    };
+  });
+  try {
+    await act(() =>
+      renderer!.update(
+        createElement(Press, {
+          ...row(() => {}).props,
+          onLongPress: () => {
+            pressedRect();
+            throw new Error("no menu");
+          },
+        }),
+      ),
+    );
+    press().props.onTouchStart(touch(100, 220));
+    assert.throws(() => mock.timers.tick(45), /no menu/);
+    assert.equal(up, false);
   } finally {
     uninstall();
   }

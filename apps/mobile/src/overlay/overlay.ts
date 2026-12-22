@@ -211,13 +211,18 @@ export const presentOverlay = <T>(request: {
  * Runs async work that ends in a follow-up card (a name prompt after loading
  * names), keeping what the press or card that started it is about, so the
  * follow-up highlights the same element. Call it from the press or the card's
- * choice, before anything awaits.
+ * choice, before anything awaits. Work that ends, failed or not, with no card
+ * of that press open and none still coming tells the press (`nothingOpened`).
  */
 export const followUp = <T>(work: () => Promise<T>): Promise<T> => {
   const hold = { origin: originNow() };
   held = [...held, hold];
   const release = (): void => {
     held = held.filter((other) => other !== hold);
+    const { origin } = hold;
+    if (origin === undefined) return;
+    const cards = [prepared.get(), ...entries.get(), ...held];
+    if (!cards.some((card) => card?.origin?.key === origin.key)) origin.nothingOpened?.();
   };
   return work().finally(release);
 };

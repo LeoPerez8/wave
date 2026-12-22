@@ -17,6 +17,8 @@ export interface PressedElement {
   readonly menuAllowed?: (() => boolean) | undefined;
   /** Its long press is running its handler during the hold: a card it opens is prepared (#1611). */
   readonly hold?: PreparedHold | undefined;
+  /** Its handler's async work (`followUp`) is over, failed or not, and no card came of it (#2612). */
+  readonly nothingOpened?: (() => void) | undefined;
 }
 
 /**
@@ -75,12 +77,14 @@ export const runPressedAt = (
     radius,
     menuAllowed,
     hold,
+    nothingOpened,
   }: {
     key?: number;
     onChrome?: boolean;
     radius?: number | undefined;
     menuAllowed?: () => boolean;
     hold?: PreparedHold | undefined;
+    nothingOpened?: (() => void) | undefined;
   } = {},
 ): boolean => {
   current = {
@@ -90,6 +94,7 @@ export const runPressedAt = (
     radius,
     ...(menuAllowed ? { menuAllowed } : {}),
     ...(hold ? { hold } : {}),
+    ...(nothingOpened ? { nothingOpened } : {}),
   };
   read = false;
   try {

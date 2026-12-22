@@ -39,9 +39,9 @@
  * handing back its value) and before each statement goes out or hands back its
  * rows, it asks its wait, and while that holds (a finger down on a row with a
  * menu) it does none of them, its answers kept. Its connection
- * then counts as parked: other reads go to one that isn't, opened if need be,
- * so a read that doesn't wait (the menu's own, a tap's screen) never queues
- * behind one that does.
+ * then counts as parked. No read is tied to a connection until one is free for it
+ * (`readConnections`), so a read that doesn't wait (the menu's own, a tap's screen)
+ * never sits behind one that does, even one that parks after it asked (#2612).
  */
 import * as drizzleOrm from "drizzle-orm";
 import {
@@ -97,9 +97,13 @@ export type ReadPark = (waiting: Promise<void>) => Promise<void>;
 
 /** Where replayed reads fetch their rows. */
 export interface ReadConnection {
+  /** Runs [inSnapshot] in one transaction; [waits] tells whether its read may park (`ReplayWait`). */
   readonly snapshot: <A>(
     inSnapshot: (query: ReadSnapshot, park?: ReadPark) => Promise<A>,
+    waits?: () => boolean,
   ) => Promise<A>;
+  /** A snapshot still in line no longer waits (`waits`): it may have a connection now. */
+  readonly recheck?: () => void;
 }
 
 /**
@@ -616,51 +620,54 @@ export const replayRead = <A>(
   now: () => number,
   wait?: ReplayWait,
 ): Promise<ReplayedRead<A>> =>
-  connection.snapshot(async (query, park) => {
-    const rows = new Map<string, readonly unknown[]>();
-    const mapped = new Map<string, MappedRows>();
-    let heldMs = 0;
-    for (const [key, { statement, mapping }] of plans.get(read)?.ahead ?? []) {
-      // A statement fetched ahead that fails is left to the pass that asks for it, if any.
-      const fetched = await query(statement, wait).catch(() => null);
-      if (fetched === null) continue;
-      rows.set(key, fetched);
-      if (mapping === undefined || fetched.length <= MAPPED_IN_PASS) continue;
-      const done = await mapInSteps(fetched, mapping, now, wait, park);
-      heldMs += done.heldMs;
-      mapped.set(key, { print: mapping.print, rows: done.rows, ahead: true });
-    }
-    for (let pass = 0; pass < MAX_PASSES; pass++) {
-      // A pass runs in the task its last answer arrived in, and the caller's code after the last
-      // pass in that task too: a read that waits waits here, before either.
-      const waiting = waitedFor(wait, park);
-      if (waiting !== null) await waiting;
-      const start = now();
-      let stopped: Miss | Unmapped;
-      const asked = new Map<string, Asked>();
-      current = { rows, mapped, handed: new Set(), asked };
-      try {
-        const value = replayPass(() => read(replayDb()));
-        learn(read, asked);
-        return { value, heldMs: heldMs + now() - start, statements: asked.size };
-      } catch (error) {
-        const reason = replayReason(error);
-        if (reason === null) throw error;
-        if (reason instanceof NotReplayable) throw reason;
-        stopped = reason;
-      } finally {
-        current = null;
-        heldMs += now() - start;
-      }
-      if (stopped instanceof Miss) rows.set(stopped.key, await query(stopped.statement, wait));
-      else {
-        const done = await mapInSteps(stopped.rows, stopped.mapping, now, wait, park);
+  connection.snapshot(
+    async (query, park) => {
+      const rows = new Map<string, readonly unknown[]>();
+      const mapped = new Map<string, MappedRows>();
+      let heldMs = 0;
+      for (const [key, { statement, mapping }] of plans.get(read)?.ahead ?? []) {
+        // A statement fetched ahead that fails is left to the pass that asks for it, if any.
+        const fetched = await query(statement, wait).catch(() => null);
+        if (fetched === null) continue;
+        rows.set(key, fetched);
+        if (mapping === undefined || fetched.length <= MAPPED_IN_PASS) continue;
+        const done = await mapInSteps(fetched, mapping, now, wait, park);
         heldMs += done.heldMs;
-        mapped.set(stopped.key, { print: stopped.mapping.print, rows: done.rows });
+        mapped.set(key, { print: mapping.print, rows: done.rows, ahead: true });
       }
-    }
-    throw new NotReplayable(`a read didn't settle in ${MAX_PASSES} passes`);
-  });
+      for (let pass = 0; pass < MAX_PASSES; pass++) {
+        // A pass runs in the task its last answer arrived in, and the caller's code after the last
+        // pass in that task too: a read that waits waits here, before either.
+        const waiting = waitedFor(wait, park);
+        if (waiting !== null) await waiting;
+        const start = now();
+        let stopped: Miss | Unmapped;
+        const asked = new Map<string, Asked>();
+        current = { rows, mapped, handed: new Set(), asked };
+        try {
+          const value = replayPass(() => read(replayDb()));
+          learn(read, asked);
+          return { value, heldMs: heldMs + now() - start, statements: asked.size };
+        } catch (error) {
+          const reason = replayReason(error);
+          if (reason === null) throw error;
+          if (reason instanceof NotReplayable) throw reason;
+          stopped = reason;
+        } finally {
+          current = null;
+          heldMs += now() - start;
+        }
+        if (stopped instanceof Miss) rows.set(stopped.key, await query(stopped.statement, wait));
+        else {
+          const done = await mapInSteps(stopped.rows, stopped.mapping, now, wait, park);
+          heldMs += done.heldMs;
+          mapped.set(stopped.key, { print: stopped.mapping.print, rows: done.rows });
+        }
+      }
+      throw new NotReplayable(`a read didn't settle in ${MAX_PASSES} passes`);
+    },
+    () => wait !== undefined,
+  );
 
 /**
  * Replays reads on [connection] (`replayRead`), and lets callers that ask for the same read
@@ -692,7 +699,10 @@ export const sharedReplays = (connection: ReadConnection, now: () => number) => 
     const running = joinable.get(read);
     if (running !== undefined) {
       running.callers++;
-      if (wait === undefined) running.wait = undefined;
+      if (wait === undefined && running.wait !== undefined) {
+        running.wait = undefined;
+        connection.recheck?.();
+      }
       return running.replay.then((replayed) => own(running, replayed as ReplayedRead<A>, false));
     }
     let entry: UnderWay | undefined;
@@ -701,7 +711,13 @@ export const sharedReplays = (connection: ReadConnection, now: () => number) => 
       if (entry !== undefined && joinable.get(read) === entry) joinable.delete(read);
     };
     const replay = replayRead(
-      { snapshot: (inSnapshot) => connection.snapshot((query) => (close(), inSnapshot(query))) },
+      {
+        snapshot: (inSnapshot) =>
+          connection.snapshot(
+            (query, park) => (close(), inSnapshot(query, park)),
+            () => (entry === undefined ? wait : entry.wait) !== undefined,
+          ),
+      },
       read,
       now,
       wait === undefined ? undefined : () => entry?.wait?.() ?? null,
@@ -716,15 +732,18 @@ export const sharedReplays = (connection: ReadConnection, now: () => number) => 
 /** Statements kept prepared per connection. */
 const STATEMENTS_KEPT = 64;
 
-/** One connection, one snapshot at a time; it opens on its first read. */
-const lane = (open: () => Promise<AsyncSqlite>) => {
+/**
+ * One connection, one snapshot at a time (`readConnections` hands it the next); it opens on its
+ * first read. Calls [onPark] when its snapshot parks.
+ */
+const lane = (open: () => Promise<AsyncSqlite>, onPark: () => void) => {
   let opened: Promise<AsyncSqlite> | null = null;
-  let tail: Promise<unknown> = Promise.resolve();
-  let waiting = 0;
-  /** Waits the running snapshot is parked on: while any is pending, the lane takes no reads. */
+  let busy = false;
+  /** Waits the running snapshot is parked on. */
   let parked = 0;
   const park: ReadPark = (held) => {
     parked++;
+    onPark();
     return held.finally(() => {
       parked--;
     });
@@ -784,20 +803,21 @@ const lane = (open: () => Promise<AsyncSqlite>) => {
   };
 
   return {
-    get waiting() {
-      return waiting;
+    get busy() {
+      return busy;
     },
     get parked() {
       return parked > 0;
     },
-    snapshot: <A>(inSnapshot: (query: ReadSnapshot, park?: ReadPark) => Promise<A>): Promise<A> => {
-      waiting++;
-      const result = tail.then(() => run(inSnapshot));
-      tail = result.then(
-        () => (waiting--, undefined),
-        () => (waiting--, undefined),
-      );
-      return result;
+    snapshot: async <A>(
+      inSnapshot: (query: ReadSnapshot, park?: ReadPark) => Promise<A>,
+    ): Promise<A> => {
+      busy = true;
+      try {
+        return await run(inSnapshot);
+      } finally {
+        busy = false;
+      }
     },
   };
 };
@@ -806,29 +826,46 @@ const lane = (open: () => Promise<AsyncSqlite>) => {
 const SPARE_CONNECTIONS = 2;
 
 /**
- * [size] read connections, each opened by [open] on first use; a read goes to
- * the one with the fewest reads waiting, so a long read doesn't hold up the rest.
- * A connection whose read is parked (`ReadPark`) takes none: when every one is,
- * a spare opens, up to `SPARE_CONNECTIONS` of them, and stays for later reads.
+ * [size] read connections, each opened by [open] on first use. Reads wait in one line, in the
+ * order they asked, and each takes the first connection free for it, so a long read doesn't hold
+ * up the rest. When every connection is parked (`ReadPark`), a spare opens, up to
+ * `SPARE_CONNECTIONS` of them, and stays. Only reads that never park take a spare: whatever the
+ * jobs do, a read that doesn't wait has a connection to run on or to wait a turn for (#2612).
  */
 export const readConnections = (open: () => Promise<AsyncSqlite>, size = 2): ReadConnection => {
-  const lanes = Array.from({ length: size }, () => lane(open));
+  type Lane = ReturnType<typeof lane>;
+  const line: { readonly waits: () => boolean; readonly start: (on: Lane) => void }[] = [];
+  const freeFor = (waits: boolean): Lane | undefined => {
+    const free = lanes.find((candidate, at) => !candidate.busy && (at < size || !waits));
+    if (free !== undefined || waits || lanes.length >= size + SPARE_CONNECTIONS) return free;
+    if (!lanes.every((candidate) => candidate.parked)) return undefined;
+    const spare = lane(open, next);
+    lanes.push(spare);
+    return spare;
+  };
+  const next = (): void => {
+    for (let at = 0; at < line.length;) {
+      const { waits, start } = line[at]!;
+      const free = freeFor(waits());
+      if (free === undefined) {
+        at++;
+        continue;
+      }
+      line.splice(at, 1);
+      start(free);
+    }
+  };
+  const lanes: Lane[] = Array.from({ length: size }, () => lane(open, next));
   return {
-    snapshot: (inSnapshot) => {
-      let best: ReturnType<typeof lane> | null = null;
-      for (const candidate of lanes)
-        if (!candidate.parked && (best === null || candidate.waiting < best.waiting))
-          best = candidate;
-      if (best === null && lanes.length < size + SPARE_CONNECTIONS) {
-        best = lane(open);
-        lanes.push(best);
-      }
-      if (best === null) {
-        best = lanes[0]!;
-        for (const candidate of lanes) if (candidate.waiting < best.waiting) best = candidate;
-      }
-      return best.snapshot(inSnapshot);
-    },
+    snapshot: (inSnapshot, waits = () => false) =>
+      new Promise((resolve, reject) => {
+        line.push({
+          waits,
+          start: (on) => void on.snapshot(inSnapshot).then(resolve, reject).finally(next),
+        });
+        next();
+      }),
+    recheck: next,
   };
 };
 

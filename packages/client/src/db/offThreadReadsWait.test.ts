@@ -217,6 +217,23 @@ test("a shared read waits only when every caller's read waits", async () => {
   assert.deepEqual(one.value, two.value);
 });
 
+test("a screen joining a job's read still in line behind parked jobs has it now (#2612)", async () => {
+  const db = await library();
+  const replays = sharedReplays(
+    readConnections(async () => asyncReadClient(db), 1),
+    () => 0,
+  );
+  const held = gate();
+  const parked = replays(countTracks, held.wait);
+  await settle();
+  const job = replays(chained, held.wait);
+  const screen = await Promise.race([replays(chained), settle().then(() => null)]);
+  assert.deepEqual(screen?.value, chained(db));
+  assert.deepEqual((await job).value, chained(db));
+  held.release();
+  await parked;
+});
+
 /** [db]'s read client, counting the statements it was sent and the row sets it handed back. */
 const countingClient = (db: Awaited<ReturnType<typeof library>>) => {
   const inner = asyncReadClient(db);
