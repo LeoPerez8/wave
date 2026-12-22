@@ -30,14 +30,13 @@ Complexity and architecture checks are outside this integration's scope.
 
 Built-in plugins recognize Expo, Expo Router, React Native, package exports,
 package-script entry points, and Node tests. Core's public API comes from its
-`exports` map, while its internal modules remain checked. Maintenance commands run
-directly from the shell and their tests are declared as additional entry points.
+`exports` map, while its internal modules remain checked. Every file in the `scripts`
+and `bench` folders `.fallowrc.jsonc` names is an entry point, since those run by path: a new one
+needs no listing, and Fallow no longer reports an unused file or export there.
 The Smart Shuffle design review's JavaScript and CSS are also entry points,
 loaded directly by its standalone HTML page rather than the mobile app.
 The Android WebView asset is loaded from Kotlin and is marked as dynamically loaded.
-The `keptMixInputs`, `creditPasses` and `mixPools` benchmarks and the
-`moduleInitTiming` trace polyfill are also entry points: performance investigations
-run or load them directly by path, outside package scripts.
+The `moduleInitTiming` trace polyfill is also an entry point: a trace build loads it by path.
 
 The configuration excludes generated native projects, builds, dependencies, caches,
 scratch directories, and local worktrees. It documents its dependency exceptions:
