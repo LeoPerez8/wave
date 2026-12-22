@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { createElement, type ComponentType } from "react";
+import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
-import { selectionOf } from "@wave/core";
+import type { SongRow } from "@wave/client";
+import { playlistAbilities, selectionOf, type QueueContext } from "@wave/core";
 
+import type { ArtistPageSong, ArtistTabsKnown } from "../library/ArtistTabsList.tsx";
 import { loadWithStubs, stubModule } from "../perf/renderHarness.ts";
+import type { ActionItems } from "../playback/actionTargets.ts";
 import type { ListSelection } from "../selection/useListSelection.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -158,20 +161,29 @@ const [{ PlaylistItems }, { ArtistTabsList }, { songSelection }] = await loadWit
   ]
 >([at(REAL.playlist).href, at(REAL.artist).href, at(REAL.mixed).href], stubs);
 
-const song = (id: number) => ({ id, title: `Song ${id}`, artist: "Artist", album: "Album" });
+const song = (id: number) =>
+  ({ id, title: `Song ${id}`, artist: "Artist", album: "Album" }) as unknown as SongRow;
 
-const ENTRIES = [1, 2, 3].map((id) => ({ itemId: id, source: "library", track: song(id) }));
-const playlist = createElement(PlaylistItems as unknown as ComponentType<Record<string, unknown>>, {
+const ENTRIES = [1, 2, 3].map((id) => ({
+  itemId: id,
+  source: "library" as const,
+  track: song(id),
+}));
+const playlist = createElement(PlaylistItems, {
+  abilities: playlistAbilities("owned"),
   playlistId: 1,
-  canAddSongs: false,
-  items: ENTRIES,
-  header: null,
-  empty: null,
+  context: { kind: "playlist", id: "1" },
+  head: null,
+  entries: ENTRIES,
+  customOrder: true,
+  skeletons: null,
+  emptyNote: true,
+  restLine: null,
+  quiet: null,
 });
 
-const SONGS = [1, 2, 3].map((id) => ({ source: "library", track: song(id) }));
-const KNOWN = {
-  songs: SONGS,
+const KNOWN: ArtistTabsKnown<ArtistPageSong> = {
+  songs: [1, 2, 3].map((id) => ({ source: "library", track: song(id) })),
   popularKnown: false,
   settled: true,
   about: null,
@@ -180,12 +192,13 @@ const KNOWN = {
   inLibrary: { offered: false, rows: [] },
   libraryAlbums: false,
 };
-const CONTEXT = { kind: "artist", id: "1" };
+const CONTEXT: QueueContext = { kind: "artist", id: "1" };
 const NONE: readonly never[] = [];
-const entry = () => null;
-const target = () => null;
+/** No row is drawn here: the list's stub only takes its props. */
+const entry = () => assert.fail("no row is drawn");
+const target = (): ActionItems => ({ kind: "track", items: [] });
 const artist = (head: (() => null) | null) =>
-  createElement(ArtistTabsList as unknown as ComponentType<Record<string, unknown>>, {
+  createElement(ArtistTabsList<ArtistPageSong>, {
     known: KNOWN,
     head,
     context: CONTEXT,
