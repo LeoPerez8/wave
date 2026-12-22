@@ -170,7 +170,7 @@ export const MiniPlayer = memo(function MiniPlayer({ backdropId, onOpen }: Props
       return;
     }
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    skip(direction);
+    void skip(direction);
     if (reduceMotion) {
       offset.set(0);
       return;

@@ -48,7 +48,5 @@ export const linkHandlers = (validTarget: (value: unknown) => value is SongTarge
         )
       : refuse(),
   "links.copyShareLink": ([url]) =>
-    isShareLink(url)
-      ? run(async (links, language) => links.copyShareLink(url, language))
-      : refuse(),
+    isShareLink(url) ? run((links, language) => links.copyShareLink(url, language)) : refuse(),
 });

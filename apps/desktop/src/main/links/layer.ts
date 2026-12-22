@@ -15,7 +15,8 @@ export class DesktopLinks extends Context.Service<
 
 export const desktopLinksLayer = (options: {
   readonly online: () => boolean;
-  readonly writeClipboard: (text: string) => void;
+  /** Settles once the clipboard holds [text]; a link is said to be copied only then. */
+  readonly writeClipboard: (text: string) => Promise<void>;
   readonly fetch?: typeof globalThis.fetch;
 }) =>
   Layer.effect(

@@ -62,8 +62,10 @@ dependencies {
   testImplementation 'org.robolectric:robolectric:4.16.1'
 }
 
-// Print assertion messages in CI logs, which are all the PR comment shows.
 tasks.withType(Test).configureEach {
+  // ManifestComponentCreationTest reads it: without this, a manifest-only change reuses the old result.
+  inputs.file('src/main/AndroidManifest.xml').withPathSensitivity(PathSensitivity.RELATIVE)
+  // Print assertion messages in CI logs, which are all the PR comment shows.
   testLogging {
     events 'failed'
     exceptionFormat 'full'

@@ -121,7 +121,6 @@ const typing = time(() => {
 const reference = createSearchIndex(everything());
 const keystrokes = (search: (query: string) => void): string => {
   const times = KEYSTROKES.map((query) => time(() => search(query)));
-  // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array
   times.sort((a, b) => a - b);
   const at = (share: number) =>
     times[Math.min(times.length - 1, Math.floor(times.length * share))]!;

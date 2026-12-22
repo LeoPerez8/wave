@@ -1,5 +1,3 @@
-// The canvas runner loads this test by the WAVE_CANVAS_URL command below; Fallow can't see that runtime entry point.
-// fallow-ignore-file unused-file
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { canvasDevice, catalogueOf } from "@wave/core";

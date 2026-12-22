@@ -262,10 +262,7 @@ export const artistMixSeedPool = (pools: ArtistMixPools): DiscoverMixSeed[] => {
   const seeds = seedable(pools.played, seen).map((artist) => artistSeed(artist, "plays"));
   if (seeds.length >= ARTIST_MIX_COUNT) return seeds;
   const library = seedable(
-    [...(pools.library ?? [])]
-      // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh copy; Hermes lacks toSorted
-      .sort((a, b) => b.songCount - a.songCount)
-      .slice(0, LIBRARY_ARTISTS),
+    [...(pools.library ?? [])].sort((a, b) => b.songCount - a.songCount).slice(0, LIBRARY_ARTISTS),
     seen,
   );
   seeds.push(...library.map((artist) => artistSeed(artist, "library")));
@@ -301,7 +298,6 @@ export function* artistMixSimilarSourceSteps(
   // A refresh's avoided artists leave room: pages are read for others first.
   if ((yield* pickSeedsSteps(pools, () => 0, false)).seeds.length >= ARTIST_MIX_COUNT) return null;
   const read = new Set(similar.map((page) => identityKey(page.of)));
-  // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh copy; Hermes lacks toSorted
   const byMostSongs = yield* sortSteps(library, (a, b) => b.songCount - a.songCount);
   for (const source of [played, byMostSongs])
     for (const { id, name } of source) {

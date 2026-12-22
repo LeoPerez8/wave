@@ -116,7 +116,7 @@ export const startServices = (by: ServicesStarter): void => {
   }
   startedBy = by;
   console.log(`[wave] services started by the ${by}`);
-  connectPlayer();
+  void connectPlayer();
   // Each song that starts goes up while the profile is public, with the app or without it.
   startListeningNow();
   startPlayingSearches();

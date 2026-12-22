@@ -84,7 +84,6 @@ const readSummaries = (
   }
   setTimeout(() => {
     appRuntime
-      // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
       .runPromise(LibraryStore.use((store) => store.songSummaries(ids)))
       .then(settle, () => settle(null));
   }, 0);

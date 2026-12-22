@@ -121,7 +121,6 @@ export const listeningHistoryReads = <Row extends ListeningHistoryCursor>({
         const byId = new Map(previous.rows.map((row) => [row.id, row]));
         for (const row of result.rows) byId.set(row.id, row);
         result = {
-          // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh copy; Hermes lacks toSorted
           rows: [...byId.values()].sort((a, b) => b.startedAt - a.startedAt || b.id - a.id),
           next: read === "more" ? result.next : previous.next,
           newer: read === "newer" ? result.newer : previous.newer,

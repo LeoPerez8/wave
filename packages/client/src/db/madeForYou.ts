@@ -45,7 +45,6 @@ export const albumsSongs = (
     songs.push(row);
     albums.set(row.albumId, songs);
   }
-  // oxlint-disable-next-line unicorn/no-array-sort -- sorts the read's own arrays
   for (const songs of albums.values()) songs.sort(compareAlbumTracks);
   return albums;
 };

@@ -310,7 +310,7 @@ const ytSongMenuOnce = (
       })),
     finish,
     failed: (error: unknown) =>
-      showError(currentLocalisation().strings.playbackText.couldntLoadTheSong, error),
+      void showError(currentLocalisation().strings.playbackText.couldntLoadTheSong, error),
   });
   const press = (entry: Entry) => once.find((one) => one.entry === entry)?.press ?? nothing;
   // The sheet lays them out as cards, list and More (`menuSheet`).

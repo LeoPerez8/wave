@@ -54,6 +54,7 @@ export const smokeScenarios = async (
     } catch (error) {
       throw new Error(
         `Canvas scenario ${scenario.name} (${scenario.route}): ${String(error)}\n${errors.join("\n")}`,
+        { cause: error },
       );
     } finally {
       await context.close();

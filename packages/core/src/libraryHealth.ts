@@ -122,7 +122,6 @@ export const healthMarkBuckets = (marks: ReadonlySet<string>): Set<string>[] | n
 /** What a preference stores for [marks]: per recording, the problems left as is; null for none. */
 export const storedHealthMarkBucket = (marks: Iterable<string>): string | null => {
   const byRecording: Record<string, string[]> = {};
-  // oxlint-disable-next-line unicorn/no-array-sort -- sorts the fresh array built here
   for (const mark of [...marks].sort()) {
     const { problem, recording } = markParts(mark);
     (byRecording[recording] ??= []).push(problem);
@@ -204,7 +203,6 @@ export const duplicateGroups = (songs: readonly HealthSong[]): DuplicateGroup[] 
   const groups: DuplicateGroup[] = [];
   for (const list of byKey.values()) {
     if (list.length < 2) continue;
-    // oxlint-disable-next-line unicorn/no-array-sort -- sorts the map's own array; Hermes lacks toSorted
     list.sort((a, b) => a.durationMs - b.durationMs || a.id - b.id);
     let run: HealthSong[] = [];
     for (const song of list) {
@@ -217,7 +215,6 @@ export const duplicateGroups = (songs: readonly HealthSong[]): DuplicateGroup[] 
     }
     if (run.length > 1) groups.push({ ids: run.map((s) => s.id) });
   }
-  // oxlint-disable-next-line unicorn/no-array-sort -- sorts the fresh array built above
   return groups.sort((a, b) => (a.ids[0] ?? 0) - (b.ids[0] ?? 0));
 };
 
@@ -383,12 +380,9 @@ export const coverAlbums = (health: LibraryHealth, songs: readonly HealthSong[])
     const album = albumOf.get(id);
     if (album !== undefined) counts.set(album, (counts.get(album) ?? 0) + 1);
   }
-  return (
-    [...counts]
-      .map(([albumId, n]) => ({ albumId, songs: n }))
-      // oxlint-disable-next-line unicorn/no-array-sort -- sorts the fresh array built above
-      .sort((a, b) => b.songs - a.songs || a.albumId - b.albumId)
-  );
+  return [...counts]
+    .map(([albumId, n]) => ({ albumId, songs: n }))
+    .sort((a, b) => b.songs - a.songs || a.albumId - b.albumId);
 };
 
 /**

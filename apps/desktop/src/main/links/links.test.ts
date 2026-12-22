@@ -20,7 +20,7 @@ test("plain pasted text leaves playback and the clipboard alone", async () => {
       start: async () => {
         throw new Error("Must not replace the queue");
       },
-      writeClipboard: () => {
+      writeClipboard: async () => {
         throw new Error("Must not write clipboard");
       },
       changed: () => {},
@@ -69,7 +69,7 @@ test("Copy Link shares a playlist as the phone's unlisted YT Music copy", async 
         return "PLsharedplaylist" as never;
       },
       start: async () => {},
-      writeClipboard: (value) => {
+      writeClipboard: async (value) => {
         clipboard.push(value);
       },
       changed: () => {},
@@ -95,7 +95,7 @@ test("a playlist link previews its songs and Import makes a playlist using the p
           continuation: null,
         }) as never,
       start: async () => {},
-      writeClipboard: () => {},
+      writeClipboard: async () => {},
       changed: () => {},
     });
     const opened = await links.open("https://music.youtube.com/playlist?list=PLabcdefghijk", "en");
@@ -124,7 +124,7 @@ test("Copy Link writes the phone's song.link URL for a known video", async () =>
         throw new Error("Known videos need no search");
       },
       start: async () => {},
-      writeClipboard: (value) => {
+      writeClipboard: async (value) => {
         clipboard.push(value);
       },
       changed: () => {},
@@ -159,7 +159,7 @@ test("a pasted YT Music song starts the Library's matching recording and opens N
       start: async (song) => {
         started.push(song);
       },
-      writeClipboard: () => {},
+      writeClipboard: async () => {},
       changed: () => {},
     });
     assert.deepEqual(
@@ -181,7 +181,7 @@ test("a playlist link that can't be read shows why, and a link with YT Music off
       start: async () => {
         throw new Error("Must not replace the queue");
       },
-      writeClipboard: () => {},
+      writeClipboard: async () => {},
       changed: () => {},
     };
     const links = createDesktopLinks({
@@ -243,7 +243,7 @@ test("a pasted link looks its video up in the Library once, however many songs t
       start: async (song) => {
         started.push(song);
       },
-      writeClipboard: () => {},
+      writeClipboard: async () => {},
       changed: () => {},
     });
     const { result, queries } = traceQueries(db, () =>
@@ -274,7 +274,7 @@ test("Copy Link reads its one song, not the whole Library", async () => {
         throw new Error("A known video needs no search");
       },
       start: async () => {},
-      writeClipboard: (value) => {
+      writeClipboard: async (value) => {
         clipboard.push(value);
       },
       changed: () => {},
@@ -325,7 +325,7 @@ test("a pasted song whose radio names no album gets its album from a search for 
       },
       start: async () => {},
       remember: (found) => remembered.push(found),
-      writeClipboard: () => {},
+      writeClipboard: async () => {},
       changed: () => changes++,
     });
     assert.deepEqual(await links.open("https://music.youtube.com/watch?v=abcdefghijk", "en"), {
@@ -381,7 +381,7 @@ const shareLinks = (
     online: () => true,
     call: async () => ({ songs: [] }) as never,
     start: async () => {},
-    writeClipboard: () => {},
+    writeClipboard: async () => {},
     changed: () => {},
     ...fields,
   });
@@ -505,13 +505,20 @@ test("Share's link items copy only a song's own share addresses", async () => {
   const db = await openTestDatabase();
   try {
     const clipboard: string[] = [];
-    const links = shareLinks(db, { writeClipboard: (value) => clipboard.push(value) });
+    const links = shareLinks(db, {
+      writeClipboard: async (value) => {
+        clipboard.push(value);
+      },
+    });
     for (const url of [
       "https://song.link/y/abcdefghijk",
       "https://music.youtube.com/watch?v=abcdefghijk",
       "https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC",
     ])
-      assert.deepEqual(links.copyShareLink(url, "en"), { kind: "copied", message: "Link copied" });
+      assert.deepEqual(await links.copyShareLink(url, "en"), {
+        kind: "copied",
+        message: "Link copied",
+      });
     assert.equal(clipboard.length, 3);
     for (const url of [
       "https://example.com/",
@@ -519,8 +526,37 @@ test("Share's link items copy only a song's own share addresses", async () => {
       "https://open.spotify.com/track/x?y=1",
       "javascript:alert(1)",
     ])
-      assert.throws(() => links.copyShareLink(url, "en"));
+      await assert.rejects(links.copyShareLink(url, "en"), /Refused/);
     assert.equal(clipboard.length, 3);
+  } finally {
+    closeTestDatabase(db);
+  }
+});
+
+test("Copy Link says a link was copied only once the clipboard has it", async () => {
+  const db = await openTestDatabase();
+  try {
+    const url = "https://song.link/y/abcdefghijk";
+    const written = Promise.withResolvers<void>();
+    let answered = false;
+    const copying = shareLinks(db, { writeClipboard: () => written.promise })
+      .copyShareLink(url, "en")
+      .then((result) => {
+        answered = true;
+        return result;
+      });
+    await new Promise((done) => setImmediate(done));
+    assert.equal(answered, false);
+    written.resolve();
+    assert.equal((await copying).kind, "copied");
+
+    const locked = shareLinks(db, {
+      writeClipboard: async () => {
+        throw new Error("The clipboard is locked");
+      },
+    });
+    await assert.rejects(locked.copyShareLink(url, "en"), /clipboard is locked/);
+    await assert.rejects(locked.copySong("abcdefghijk", "en"), /clipboard is locked/);
   } finally {
     closeTestDatabase(db);
   }
@@ -547,7 +583,7 @@ test("a pasted smart link opens what its page points to: a Spotify album, on its
       start: async () => {
         throw new Error("An album link plays nothing");
       },
-      writeClipboard: () => {},
+      writeClipboard: async () => {},
       changed: () => {},
       fetch: async (input) => {
         const url = String(input);
@@ -588,7 +624,7 @@ test("a pasted smart link passes over the YT Music albums and artists the deskto
       start: async () => {
         throw new Error("Nothing plays");
       },
-      writeClipboard: () => {},
+      writeClipboard: async () => {},
       changed: () => {},
       fetch: async (input) => {
         const url = String(input);

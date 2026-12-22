@@ -411,7 +411,6 @@ const smartShuffled = (
   // Shuffled first, so songs with as many plays as each other split at random.
   const ranked = shuffled(entries, random)
     .map((entry, order) => ({ entry, order }))
-    // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh copy; Hermes lacks toSorted
     .sort((a, b) => playsOf(b.entry) - playsOf(a.entry) || a.order - b.order)
     .map(({ entry }) => entry);
   const played = ranked.filter((entry) => playsOf(entry) > 0).length;
@@ -949,7 +948,6 @@ const shuffleOff = (state: QueueState): QueueState => {
   if (current === null) return { ...state, shuffle: false };
   const context = upNext(state)
     .filter((entry) => !isQueued(entry))
-    // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh copy; Hermes lacks toSorted
     .sort((a, b) => a.contextIndex! - b.contextIndex!);
   return {
     ...state,
@@ -1006,8 +1004,7 @@ const wrapToStart = (
   const rest = lapEntries(state).filter((entry) => entry !== opening);
   const ordered = state.shuffle
     ? shuffleEntries(rest, random, shuffle, opening ?? currentEntry(state))
-    : // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh copy; Hermes lacks toSorted
-      rest.sort((a, b) => (a.contextIndex ?? 0) - (b.contextIndex ?? 0));
+    : rest.sort((a, b) => (a.contextIndex ?? 0) - (b.contextIndex ?? 0));
   return { ...state, entries: opening === null ? ordered : [opening, ...ordered], index: 0 };
 };
 

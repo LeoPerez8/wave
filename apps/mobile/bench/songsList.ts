@@ -67,7 +67,6 @@ const db = await openTestDatabase();
 addLibrary(db, { tracks, artists: Math.ceil(tracks / 25), albums: Math.ceil(tracks / 10) });
 
 const median = (values: number[]): number => {
-  // oxlint-disable-next-line unicorn/no-array-sort -- sorts its own copy
   const sorted = [...values].sort((a, b) => a - b);
   return sorted[Math.floor(sorted.length / 2)]!;
 };

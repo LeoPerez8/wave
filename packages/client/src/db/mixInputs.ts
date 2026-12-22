@@ -435,7 +435,6 @@ export const mixPlayTotalsOf = (
   now: number,
   trackIds: readonly number[],
 ): MixPlayTotal[] =>
-  // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
   inRuns(trackIds, (list) => db.all<MixPlayTotal>(playTotalsOf(now, songsOfFiles(list)))).sort(
     (a, b) => a.trackId - b.trackId,
   );
@@ -457,13 +456,10 @@ export const mixPlayedRecordingKeysOf = (
 
 /** `mixCredits`' rows for the songs of the Library files [trackIds] alone, by the id each goes by. */
 export const mixCreditsOf = (db: LibraryDatabase, trackIds: readonly number[]) =>
-  inRuns(
-    trackIds,
-    (list) =>
-      db.all<{ id: number; credits: string }>(
-        creditsOf(sql`t.song_id IN (${songsOfFiles(list)})`, null),
-      ),
-    // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
+  inRuns(trackIds, (list) =>
+    db.all<{ id: number; credits: string }>(
+      creditsOf(sql`t.song_id IN (${songsOfFiles(list)})`, null),
+    ),
   ).sort((a, b) => a.id - b.id);
 
 /** A `mixPlaylisted` entry with its row id (its place in that read) and its playlist. */

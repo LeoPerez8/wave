@@ -137,7 +137,6 @@ export interface MergedRows<R extends SyncRow> {
 }
 
 const sortedById = <R extends SyncRow>(rows: Iterable<R>): R[] =>
-  // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
   [...rows].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 
 const mergeBy = <R extends SyncRow>(

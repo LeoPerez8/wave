@@ -79,7 +79,6 @@ export const artistAlbums = <A extends ArtistAlbum>(
   artistId: number,
   albums: readonly A[],
 ): { readonly albums: readonly A[]; readonly appearsOn: readonly A[] } => {
-  // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh copy; Hermes lacks toSorted
   const sorted = [...albums].sort(compareByRelease);
   return {
     albums: sorted.filter((album) => album.albumArtistId === artistId),
