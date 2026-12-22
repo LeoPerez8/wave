@@ -289,7 +289,7 @@ function PlayReleases({ title, cards }: { title: string; cards: readonly FollowR
 
 export function NewReleases({ title, selection }: { title: string; selection: HomeSelection }) {
   const { releaseCards: cards, follows, refresh } = useHomeFollow();
-  const now = new Date(useLocalDay()).getTime();
+  const { time: now } = useLocalDay();
   // A release the Library holds may be a one-song album, shown as its song (#1637).
   const counts = useAlbumSongCounts(
     cards.flatMap((release) => (release.libraryAlbumId ? [release.libraryAlbumId] : [])),

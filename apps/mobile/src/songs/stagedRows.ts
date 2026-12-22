@@ -1,7 +1,7 @@
 import { listMounts } from "@wave/core";
 import { useMemo } from "react";
 
-import { grid } from "../catalog/grid.ts";
+import { twoLineRowHeight } from "../catalog/grid.ts";
 import { useStagedCount } from "../lib/stagedCount.ts";
 
 /**
@@ -17,15 +17,16 @@ const DRAW_DISTANCE = 250;
 /**
  * [data] as a pushed screen's list is given it (#1537): with [staged], four rows in the first
  * frame, under the screen's head, then four more a frame until the window and the draw distance
- * under it are full, then the rest, which the list leaves unmounted below the screen (Core's
- * `listMounts`, as Up Next's rows mount). Rows are added below those drawn, at their fixed
- * heights, so nothing drawn moves; a list that grows keeps every row it had. Unstaged, or once
- * whole, it is [data] itself.
+ * under it are full (at the row height [fontScale] gives), then the rest, which the list leaves
+ * unmounted below the screen (Core's `listMounts`, as Up Next's rows mount). Rows are added below
+ * those drawn, at their fixed heights, so nothing drawn moves; a list that grows keeps every row
+ * it had. Unstaged, or once whole, it is [data] itself.
  */
 export const useStagedRows = <T>(
   data: readonly T[],
   staged: boolean,
   windowHeight: number,
+  fontScale: number,
 ): readonly T[] => {
   const count = data.length;
   const plan = useMemo(
@@ -34,10 +35,10 @@ export const useStagedRows = <T>(
         ? listMounts({
             count,
             perFrame: STAGED_ROWS_PER_FRAME,
-            screen: Math.ceil((windowHeight + DRAW_DISTANCE) / grid.row),
+            screen: Math.ceil((windowHeight + DRAW_DISTANCE) / twoLineRowHeight(fontScale)),
           })
         : [count],
-    [staged, count, windowHeight],
+    [staged, count, windowHeight, fontScale],
   );
   const mounted = useStagedCount(plan);
   return useMemo(() => (mounted >= count ? data : data.slice(0, mounted)), [data, mounted, count]);

@@ -16,7 +16,6 @@ import { View } from "react-native";
 import { AlbumCardRow } from "@/catalog/cards/AlbumCard";
 import { CELL, grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
-import { usePreviewBarRoom } from "@/chrome/previewBarRoom";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { useScreenContent } from "@/lib/screenTiming";
@@ -39,7 +38,8 @@ import { SongPreview } from "@/songs/SongList";
 import { librarySongEntry, type SongListEntry } from "@/songs/songListSources";
 
 import { useHealthContext } from "./LibraryHealthPage";
-import { SECTION_GAP, SettingsEditorScreen } from "./SettingsPage";
+import { useListBottomRoom } from "./BottomAction";
+import { SettingsEditorScreen } from "./SettingsPage";
 
 /**
  * One problem's list: No Cover lists albums (a cover is an album's; a tap opens it), the others
@@ -58,15 +58,14 @@ export function LibraryHealthList({
   useEffect(() => ensureLibraryHealth(), []);
   const health = count.status === "ready" ? count.health : null;
   useScreenContent(health !== null);
-  // The Look preview bar floats at the bottom: the last row scrolls clear of it.
-  const previewBarRoom = usePreviewBarRoom();
+  const bottomRoom = useListBottomRoom();
   return (
     <SettingsEditorScreen title={list === "left" ? h.left : h.problems[list]}>
       <HeldScrollView
         className="flex-1"
         contentContainerStyle={{
           paddingHorizontal: grid.margin,
-          paddingBottom: SECTION_GAP + previewBarRoom,
+          paddingBottom: bottomRoom,
         }}
       >
         {health === null ? null : list === "left" ? (

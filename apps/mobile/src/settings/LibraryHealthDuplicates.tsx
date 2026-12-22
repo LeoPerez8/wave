@@ -1,11 +1,9 @@
 import { copyFormat, duplicateGroupKey, formatStorageSize, type DuplicateChoice } from "@wave/core";
 import { useEffect, useMemo } from "react";
 import { ScrollView, useWindowDimensions, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CELL, grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
-import { usePreviewBarRoom } from "@/chrome/previewBarRoom";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { router } from "@/lib/timingRouter";
@@ -22,7 +20,8 @@ import {
 import { useLocalisation } from "@/localisation/localisation";
 import { Press } from "@/motion/Press";
 
-import { SECTION_GAP, SettingsEditorScreen } from "./SettingsPage";
+import { BottomAction, useListBottomRoom } from "./BottomAction";
+import { SettingsEditorScreen } from "./SettingsPage";
 
 type Group = ReturnType<typeof duplicateChoices>[number];
 
@@ -43,9 +42,7 @@ export function LibraryHealthDuplicates({ group }: { group: number | null }) {
   const count = useHealthCount();
   const view = useHealthView();
   const resolving = view.resolvingDuplicates;
-  const insets = useSafeAreaInsets();
-  // The Look preview bar floats at the bottom: the button and the last row stay clear of it.
-  const previewBarRoom = usePreviewBarRoom();
+  const bottomRoom = useListBottomRoom();
   useEffect(() => ensureLibraryHealth(), []);
   // The copies' plays, stars and playlists were read with the count: nothing is read here.
   const groups = useMemo(
@@ -72,7 +69,7 @@ export function LibraryHealthDuplicates({ group }: { group: number | null }) {
         className="flex-1"
         contentContainerStyle={{
           paddingHorizontal: grid.margin,
-          paddingBottom: SECTION_GAP + previewBarRoom,
+          paddingBottom: bottomRoom,
         }}
       >
         <Text variant="body" tone="secondary">
@@ -97,14 +94,7 @@ export function LibraryHealthDuplicates({ group }: { group: number | null }) {
         <Hairline />
       </ScrollView>
       {shown.length > 0 && (
-        <View
-          className="bg-background"
-          style={{
-            paddingHorizontal: grid.margin,
-            paddingTop: CELL,
-            paddingBottom: insets.bottom + previewBarRoom + CELL * 2,
-          }}
-        >
+        <BottomAction>
           <TextButton
             variant="pill"
             className="items-center"
@@ -112,7 +102,7 @@ export function LibraryHealthDuplicates({ group }: { group: number | null }) {
             disabled={resolving}
             onPress={() => void resolve()}
           />
-        </View>
+        </BottomAction>
       )}
     </SettingsEditorScreen>
   );

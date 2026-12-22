@@ -1,6 +1,6 @@
 /**
  * Desktop tests only; never imported by the app. Finds the store reads the React Compiler
- * freezes: a call with no arguments, or only literal ones, has nothing to key a memo on, so
+ * freezes: a call with no arguments, or only strings, has nothing to key a memo on, so
  * `online()` or `state("albums")` in a component's render keeps its first answer until something
  * else in the same memo changes (#2638, #2641).
  */

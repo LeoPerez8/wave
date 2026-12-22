@@ -444,6 +444,7 @@ const SearchContent = memo(function SearchContent({
     keyOf: trackItemKey,
     target: tracksTarget,
     lookup,
+    allKeepsHidden: true,
   });
 
   // A tapped Genius result plays what its long press would, one at a time; its row shows

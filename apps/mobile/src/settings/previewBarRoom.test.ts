@@ -20,6 +20,7 @@ const MODULES = [
   "./LibraryHealthList.tsx",
   "./PlaylistHealthList.tsx",
   "../app/music-folders.tsx",
+  "./BottomAction.tsx",
 ].map((path) => import.meta.resolve(path));
 
 const FAKES = {
@@ -96,7 +97,11 @@ const [page, duplicates, videos, list, playlists, folders] = await loadWithStubs
 >(
   MODULES as never,
   {
-    ...stubImports(MODULES, /^(?:react|@wave\/core|\.\/LibraryHealthPage)$/, FAKES),
+    ...stubImports(
+      MODULES,
+      /^(?:react|@wave\/core|\.\/LibraryHealthPage|\.\/BottomAction)$/,
+      FAKES,
+    ),
     "react-native-reanimated": stubModule(`export default { ScrollView: "scroll" };`),
   },
   { compiled: true },

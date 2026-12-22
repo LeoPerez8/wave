@@ -1,11 +1,9 @@
 import { formatStorageSize, joinArtists } from "@wave/core";
 import { useEffect, type ReactNode } from "react";
 import { ScrollView, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CELL, grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
-import { usePreviewBarRoom } from "@/chrome/previewBarRoom";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { useScreenContent } from "@/lib/screenTiming";
@@ -25,7 +23,8 @@ import {
 import { useLocalisation } from "@/localisation/localisation";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
 
-import { SECTION_GAP, SettingsEditorScreen } from "./SettingsPage";
+import { BottomAction, useListBottomRoom } from "./BottomAction";
+import { SettingsEditorScreen } from "./SettingsPage";
 
 /** A Playlists row's list, or the entries swapped on their own. */
 export type PlaylistList = "not-found" | "unavailable" | "repeated" | "online-only" | "swapped";
@@ -61,9 +60,7 @@ export function PlaylistHealthList({ list }: { list: PlaylistList }) {
   const state = usePlaylistHealth();
   const online = useHealthOnline();
   const ytMusicOn = useYtMusicEnabled();
-  const insets = useSafeAreaInsets();
-  // The Look preview bar floats at the bottom: the button and the last row stay clear of it.
-  const previewBarRoom = usePreviewBarRoom();
+  const bottomRoom = useListBottomRoom();
   useEffect(() => {
     if (list === "swapped") ensureEntrySwaps();
     else ensurePlaylistHealth();
@@ -89,24 +86,13 @@ export function PlaylistHealthList({ list }: { list: PlaylistList }) {
         className="flex-1"
         contentContainerStyle={{
           paddingHorizontal: grid.margin,
-          paddingBottom: SECTION_GAP + previewBarRoom,
+          paddingBottom: bottomRoom,
         }}
       >
         {body}
         <Hairline />
       </ScrollView>
-      {bottom !== null && (
-        <View
-          className="bg-background"
-          style={{
-            paddingHorizontal: grid.margin,
-            paddingTop: CELL,
-            paddingBottom: insets.bottom + previewBarRoom + CELL * 2,
-          }}
-        >
-          {bottom}
-        </View>
-      )}
+      {bottom !== null && <BottomAction>{bottom}</BottomAction>}
     </SettingsEditorScreen>
   );
 }

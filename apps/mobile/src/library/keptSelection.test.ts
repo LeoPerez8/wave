@@ -37,7 +37,7 @@ interface Page {
   pill: { readonly on: boolean };
   readonly artists: readonly ArtistRow[];
   readonly albums: readonly AlbumRow[];
-  readonly favorites: readonly unknown[];
+  favorites: readonly unknown[];
 }
 const album = (id: number) =>
   ({
@@ -45,6 +45,7 @@ const album = (id: number) =>
     title: `Album ${id}`,
     titleSort: `album ${id}`,
     albumArtist: "Artist",
+    albumArtistIds: [id],
     year: 2000 + id,
   }) as unknown as AlbumRow;
 const artist = (id: number) =>
@@ -119,12 +120,14 @@ const [{ ArtistTabsList }, { ArtistsList, AlbumsList }, selection] = await loadW
 
 let bar: ActionItems | null = null;
 let count: number | null = null;
+let all: boolean | null = null;
 function Chrome() {
   const target = selection.useSelectedTarget();
   const summary = selection.useSelectionSummary();
   useLayoutEffect(() => {
     bar = target;
     count = summary?.count ?? null;
+    all = summary?.all ?? null;
   });
   return null;
 }
@@ -199,13 +202,16 @@ test("songs checked before Find stay in what the actions take, after the ones it
     assert.deepEqual(ids(bar), [3, 1]);
   }));
 
-test("All under Find checks only what Find shows", () =>
+test("All under Find checks only what Find shows, unchecking a song it hides", () =>
   onScreen(artistPage(true), async (redraw) => {
+    await act(() => page.list.selection.start(songRow(0)));
     page.found = [1, 2];
     await redraw();
-    await act(() => page.list.selection.start(songRow(0)));
+    assert.deepEqual(ids(bar), [1]);
+    assert.equal(all, false);
     await act(() => selection.selectAllInList());
     assert.equal(count, 2);
+    assert.equal(all, true);
     assert.deepEqual(ids(bar), [2, 3]);
   }));
 
@@ -257,5 +263,11 @@ for (const [name, List, listed, selectionOf] of [
         assert.equal(page.list.data.length, 0);
         assert.equal(count, 1);
         assert.deepEqual(ids(bar), [1]);
+        // The second item is a favorite: All checks it alone.
+        page.favorites = [{ source: "library", track: { albumId: 2, artistIds: [2] } }];
+        await redraw();
+        await act(() => selection.selectAllInList());
+        assert.equal(count, 1);
+        assert.deepEqual(ids(bar), [2]);
       },
     ));

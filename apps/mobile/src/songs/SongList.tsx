@@ -180,7 +180,7 @@ export function SongList<T>({
   // come from its state, not its screen's: named here, they were "untimed components" (#2399).
   useRenderCost("SongList");
   const { height: windowHeight, fontScale } = useWindowDimensions();
-  const given = useStagedRows(data, stagedRows, windowHeight);
+  const given = useStagedRows(data, stagedRows, windowHeight, fontScale);
   const selecting = selection?.selecting === true;
   // TalkBack's drag-select: "Select to here" on each row the list can check, while selecting.
   const selectToLabel =

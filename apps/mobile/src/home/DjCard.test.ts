@@ -149,6 +149,12 @@ test("a failed start's line goes when the settings, the artists or the mode chan
     change();
     act(() => renderer!.update(createElement(DjCard, { key: "card" })));
     assert.equal(failed(), false);
+    // Back as it was when it failed: that failure is over.
+    remembered.tiles = [tiles[0]];
+    remembered.settings = { newMusic: 0.6 };
+    jamModule.state.card = null;
+    act(() => renderer!.update(createElement(DjCard, { key: "card" })));
+    assert.equal(failed(), false);
     act(() => renderer!.unmount());
   };
   try {
