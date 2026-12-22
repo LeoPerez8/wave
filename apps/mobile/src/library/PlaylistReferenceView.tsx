@@ -244,6 +244,59 @@ function BoundTarget({
       scrim: processColor(scrim),
     },
   });
+  // Every read it waits for answers for itself when it fails.
+  const runCommand = async (e: Parameters<Props["onCommand"]>[0]["nativeEvent"]): Promise<void> => {
+    const shown = active.current;
+    const open = e.action === "open";
+    if (
+      shown === null ||
+      account !== waveAccountNow() ||
+      !Number.isSafeInteger(e.gesture) ||
+      e.gesture < latestMenu ||
+      (open
+        ? e.binding !== shown.item + "/" + shown.revision || e.gesture <= last.current
+        : !acceptsNativeMenuCommand(shown, last.current, {
+            item: e.item ?? "",
+            revision: e.revision ?? -1,
+            action: e.action,
+            gesture: e.gesture,
+          }))
+    )
+      return;
+    last.current = e.gesture;
+    perfMark(
+      id === undefined ? "song.command" : "playlist.command",
+      JSON.stringify({ gesture: e.gesture, atMs: e.atMs }),
+    );
+    const current = () =>
+      active.current === shown &&
+      last.current === e.gesture &&
+      e.gesture >= latestMenu &&
+      account === waveAccountNow();
+    if (id !== undefined) {
+      const rows = knownPlaylists() ?? (await currentPlaylists().catch(() => []));
+      if (!current() || !rows.some((row) => row.id === id)) return;
+    }
+    if (songId !== undefined && !open) {
+      const [[song], missingSound] = await Promise.all([
+        songsWithIds([songId]).catch(() => []),
+        e.action === "fixSong" ? readMenuSound([songId], []) : false,
+      ]);
+      if (!current() || song?.id !== songId) return;
+      // Planned again from the state at the tap (#1643): the entry runs as planned now.
+      songMenuActions(
+        { kind: "track", items: [{ song }] },
+        { finish: alreadyClosed, onSelect },
+        missingSound,
+        current,
+      )
+        .find((entry) => entry.action === e.action)
+        ?.onPress();
+      return;
+    }
+    if (open) onOpen();
+    else entries.find((entry) => entry.action === e.action)?.onPress?.();
+  };
   return (
     <View>
       <View pointerEvents="none" importantForAccessibility="no-hide-descendants">
@@ -256,58 +309,7 @@ function BoundTarget({
           if (e.phase === "open") latestMenu = Math.max(latestMenu, e.gesture);
           markLongPressMenu(e);
         }}
-        onCommand={async ({ nativeEvent: e }) => {
-          const shown = active.current;
-          const open = e.action === "open";
-          if (
-            shown === null ||
-            account !== waveAccountNow() ||
-            !Number.isSafeInteger(e.gesture) ||
-            e.gesture < latestMenu ||
-            (open
-              ? e.binding !== shown.item + "/" + shown.revision || e.gesture <= last.current
-              : !acceptsNativeMenuCommand(shown, last.current, {
-                  item: e.item ?? "",
-                  revision: e.revision ?? -1,
-                  action: e.action,
-                  gesture: e.gesture,
-                }))
-          )
-            return;
-          last.current = e.gesture;
-          perfMark(
-            id === undefined ? "song.command" : "playlist.command",
-            JSON.stringify({ gesture: e.gesture, atMs: e.atMs }),
-          );
-          const current = () =>
-            active.current === shown &&
-            last.current === e.gesture &&
-            e.gesture >= latestMenu &&
-            account === waveAccountNow();
-          if (id !== undefined) {
-            const rows = knownPlaylists() ?? (await currentPlaylists().catch(() => []));
-            if (!current() || !rows.some((row) => row.id === id)) return;
-          }
-          if (songId !== undefined && !open) {
-            const [[song], missingSound] = await Promise.all([
-              songsWithIds([songId]).catch(() => []),
-              e.action === "fixSong" ? readMenuSound([songId], []) : false,
-            ]);
-            if (!current() || song?.id !== songId) return;
-            // Planned again from the state at the tap (#1643): the entry runs as planned now.
-            songMenuActions(
-              { kind: "track", items: [{ song }] },
-              { finish: alreadyClosed, onSelect },
-              missingSound,
-              current,
-            )
-              .find((entry) => entry.action === e.action)
-              ?.onPress();
-            return;
-          }
-          if (open) onOpen();
-          else entries.find((entry) => entry.action === e.action)?.onPress?.();
-        }}
+        onCommand={({ nativeEvent }) => void runCommand(nativeEvent)}
       />
     </View>
   );

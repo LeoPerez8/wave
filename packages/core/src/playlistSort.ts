@@ -106,7 +106,6 @@ const customOrder = <P extends SortablePlaylist>(
     // An id stored twice keeps its first place.
     byId.delete(id);
   }
-  // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
   const unarranged = [...byId.values()].sort(newestFirst);
   return [...unarranged, ...arranged];
 };
@@ -124,7 +123,6 @@ export const sortPlaylists = <P extends SortablePlaylist>(
   const latestPlayFirst = (a: SortablePlaylist, b: SortablePlaylist): number =>
     playedAt(b) - playedAt(a) || byName(a, b);
   const compare = sort === "added" ? newestFirst : sort === "played" ? latestPlayFirst : byName;
-  // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
   return [...playlists].sort(compare);
 };
 

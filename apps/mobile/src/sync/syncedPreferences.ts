@@ -5,7 +5,6 @@
  */
 import { applySyncedSetting, syncedSettingValue } from "@/lib/persistedSetting";
 // Each setting registers itself when its module loads; these are every synced one.
-/* oxlint-disable import/no-unassigned-import */
 import "@/home/otherOrbitsChoice";
 import "@/library/healthMarks";
 import "@/library/playlistSongSetting";
@@ -34,7 +33,6 @@ import "@/settings/swipeActions";
 import "@/settings/tabBar";
 import "@/settings/theme";
 import "@/settings/ytMusic";
-/* oxlint-enable import/no-unassigned-import */
 
 import type { SyncPreferences } from "@wave/client/sync/syncCycle";
 

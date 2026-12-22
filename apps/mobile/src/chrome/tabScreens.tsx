@@ -344,7 +344,7 @@ const TabContent = memo(
     const previousProps = previous.current;
     // oxlint-disable-next-line react/refs -- compare only against the previous render's props.
     const changes = previousProps === null ? [] : changedTabContent(previousProps, props);
-    // oxlint-disable-next-line react/purity, react/refs -- keep the last props seen by this component render.
+    // oxlint-disable-next-line react/refs -- keep the last props seen by this component render.
     previous.current = props;
     const cause = changes.length === 0 ? undefined : `changed ${changes.join(", ")}`;
     return (

@@ -4,7 +4,6 @@ import { describe, test } from "node:test";
 import { compareRefIds, compareTrackRefs, type TrackRef } from "./index.ts";
 
 const sorted = <T>(items: readonly T[], compare: (a: T, b: T) => number): T[] =>
-  // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh copy
   [...items].sort(compare);
 
 describe("compareRefIds", () => {

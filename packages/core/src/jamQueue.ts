@@ -69,14 +69,11 @@ const topTaste = (
   { playableId, ownTaste }: JamSeedOptions,
 ): readonly TasteSong[] => {
   if (!isTasteAccount(member))
-    return (
-      [...(ownTaste?.songs ?? [])]
-        .filter(([, score]) => score > 0)
-        // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
-        .sort(([, a], [, b]) => b - a)
-        .slice(0, ORBIT_TASTE_SONGS)
-        .map(([trackId]): TasteSong => [trackId, null])
-    );
+    return [...(ownTaste?.songs ?? [])]
+      .filter(([, score]) => score > 0)
+      .sort(([, a], [, b]) => b - a)
+      .slice(0, ORBIT_TASTE_SONGS)
+      .map(([trackId]): TasteSong => [trackId, null]);
   const libraryId = playableId(member);
   return member.summary.taste.songs.flatMap(([key, score]): TasteSong[] => {
     if (score <= 0) return [];

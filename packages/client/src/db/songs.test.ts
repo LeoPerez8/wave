@@ -489,7 +489,6 @@ test("the upgrade gives every play its song, the tester's deleted songs' to thei
     sortedByKey(credited(db, { from: null, to: Number.MAX_SAFE_INTEGER })),
     creditedByFile(db, counted),
   );
-  // oxlint-disable-next-line no-console -- the test's record of the time it saw
   console.log(`the upgrade linked 700 songs and 6,000 plays in ${Math.round(took)} ms`);
 });
 

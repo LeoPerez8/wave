@@ -186,7 +186,6 @@ export const songSortLabel = songSortLabelFor("en");
 export const sortSongs = <S extends SortableSong>(songs: readonly S[], sort: SongSort): S[] => {
   const { primary, ties } = ORDERS[sort.key];
   const direction = sort.descending ? -1 : 1;
-  // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh copy; Hermes lacks toSorted
   return [...songs].sort((a, b) => direction * primary(a, b) || ties(a, b));
 };
 

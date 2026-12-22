@@ -118,9 +118,7 @@ type Phrases = readonly { readonly words: readonly string[]; readonly version: S
 const phrasesOf = (pick: (words: VersionWords) => readonly string[]): Phrases =>
   VERSIONS.flatMap((each) =>
     pick(each).map((phrase) => ({ words: phrase.split(" "), version: each.version })),
-  )
-    // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
-    .sort((a, b) => b.words.length - a.words.length);
+  ).sort((a, b) => b.words.length - a.words.length);
 
 /** Every word phrase that asks for a version in a query, longest first, with its version. */
 const QUERY_PHRASES = phrasesOf(({ anywhere, trailing, notes }) => [

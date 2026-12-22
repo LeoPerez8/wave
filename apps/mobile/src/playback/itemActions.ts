@@ -766,7 +766,7 @@ export const songMenuActions = (
       }),
     finish,
     failed: (error: unknown) =>
-      showError(currentLocalisation().strings.playbackText.couldntLoadTheSong, error),
+      void showError(currentLocalisation().strings.playbackText.couldntLoadTheSong, error),
   });
   const presses = new Map(once.map(({ entry, press }) => [entry, press]));
   const [only] = target.kind === "track" ? target.items : [];

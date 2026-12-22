@@ -21,7 +21,6 @@ export function GenrePodium({ genres }: { genres: readonly RecapGenre[] }) {
   const floor = EDGE + CELL + RANK_LINE * fontScale + CELL;
   const bars = statsGenrePodium(genres, width, floor, { foreground, background });
   const summary = [...bars]
-    // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh copy; Hermes lacks toSorted
     .sort((a, b) => a.rank - b.rank)
     .map((bar) =>
       strings.stats.genreBarLabel(
@@ -43,7 +42,6 @@ export function GenrePodium({ genres }: { genres: readonly RecapGenre[] }) {
           <View style={{ height: Math.max(0, ...bars.map((bar) => bar.height)) }}>
             {/* Drawn back to front, so #1 covers its neighbours' inner edges. */}
             {[...bars]
-              // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh copy; Hermes lacks toSorted
               .sort((a, b) => a.layer - b.layer)
               .map((bar) => (
                 <View

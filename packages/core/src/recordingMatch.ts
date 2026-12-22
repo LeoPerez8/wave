@@ -200,7 +200,6 @@ const keyedArtists = (
         strict ? artistPhotoName(name.replace(/\s+-\s+topic$/iu, "")) : aliasKey(name),
       ),
   );
-  // oxlint-disable-next-line unicorn/no-array-sort -- sorts the fresh array spread made; Hermes lacks toSorted
   return [...new Set(names.filter((name) => name.length > (strict ? 0 : 1)))].sort();
 };
 

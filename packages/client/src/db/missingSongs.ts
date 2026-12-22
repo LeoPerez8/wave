@@ -295,7 +295,6 @@ export const selectAlbumsMissingSongs = (
       .where(and(isNull(tracks.path), inArray(tracks.albumId, some)))
       .all(),
   );
-  // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
   rows.sort(compareAlbumTracks);
   return albumIds.map((albumId) =>
     rows.flatMap((row) => (row.albumId === albumId ? [row.id] : [])),

@@ -4,7 +4,6 @@ import { pageScreenLayout } from "@/pageGradient/PageGradient";
 import { startMediumCovers } from "@/library/mediumCovers";
 import "../../global.css";
 // Lays the chosen theme colours over global.css's, in the chosen appearance, before anything renders.
-// oxlint-disable-next-line import/no-unassigned-import
 import "@/settings/theme";
 
 import { Stack } from "expo-router";
