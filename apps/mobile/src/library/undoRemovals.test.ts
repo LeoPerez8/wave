@@ -1,6 +1,6 @@
 /**
  * Undo of what a list takes away (docs/spec.md, "Undo"), through the store and the toast: recent
- * searches, Recognized songs, Disliked songs and an add to a playlist.
+ * searches, Recognized songs, Disliked songs, an add to a playlist and deleted playlists.
  */
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { createElement } from "react";
 import { act, create } from "react-test-renderer";
 import * as Effect from "effect/Effect";
+import { sql } from "drizzle-orm";
 import type { RecognizedSong } from "@wave/core";
 import { closeTestDatabase, openTestDatabase, type TestDatabase } from "@wave/client/testing";
 
@@ -16,10 +17,17 @@ import { iconStubs, loadWithStubs, nativeStubs, stubModule } from "../perf/rende
 import type { LibraryStore } from "./LibraryStore.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-const harness: { store: LibraryStore["Service"] | null; errors: number; marked: unknown[] } = {
+const harness: {
+  store: LibraryStore["Service"] | null;
+  errors: number;
+  marked: unknown[];
+  /** The image files deleted. */
+  images: string[];
+} = {
   store: null,
   errors: 0,
   marked: [],
+  images: [],
 };
 Object.assign(globalThis, { __undoRemovalsTest: harness });
 
@@ -33,8 +41,10 @@ const urls = [
   "./playlists.ts",
   "./libraryChanges.ts",
   "../overlay/toast.ts",
+  // The same module again, as Wave starting anew has it: it remembers no toast.
+  "./playlists.ts?restarted",
 ].map((url) => import.meta.resolve(url));
-const [searches, recognized, { removeDislike }, dislikes, playlists, changes, toast] =
+const [searches, recognized, { removeDislike }, dislikes, playlists, changes, toast, restarted] =
   await loadWithStubs<
     [
       typeof import("../search/recentSearches.ts"),
@@ -44,6 +54,7 @@ const [searches, recognized, { removeDislike }, dislikes, playlists, changes, to
       typeof import("./playlists.ts"),
       typeof import("./libraryChanges.ts"),
       typeof import("../overlay/toast.ts"),
+      typeof import("./playlists.ts"),
     ]
   >(urls as never, {
     ...nativeStubs(),
@@ -74,7 +85,9 @@ const [searches, recognized, { removeDislike }, dislikes, playlists, changes, to
       `export const appLog = () => { globalThis.__undoRemovalsTest.errors++; };`,
     ),
     "@/native/waveNative": stubModule(
-      `export const WaveNative = { deletePlaylistImages: async () => {} };`,
+      `export const WaveNative = { deletePlaylistImages: async (paths) => {
+         globalThis.__undoRemovalsTest.images.push(...paths);
+       } };`,
     ),
     "@/overlay/alert": stubModule(
       `export const showError = async () => { globalThis.__undoRemovalsTest.errors++; };`,
@@ -133,6 +146,7 @@ beforeEach(async () => {
   db = await openTestDatabase();
   harness.errors = 0;
   harness.marked = [];
+  harness.images = [];
   harness.store = await loadLibraryStore(
     fileURLToPath(new URL("../../../../", import.meta.url)),
     db,
@@ -234,4 +248,145 @@ test("Undo of an add takes out its entries, and the queue stops offering to remo
     [],
   );
   assert.deepEqual(harness.marked, [[playlistId, added.itemIds, true]]);
+});
+
+/** "Drive", collaborative, and "Gym", the listener's own, each with a song and an image. */
+const twoPlaylists = async () => {
+  const song = {
+    source: "unsearched" as const,
+    song: {
+      title: "Low Lamp",
+      artists: ["Night Ferry"],
+      album: null,
+      durationMs: 1_000,
+      artworkUrl: null,
+    },
+  };
+  const make = async (name: string): Promise<number> => {
+    const { playlistId } = await playlists.createPlaylist(name, [song]);
+    const files = {
+      path: `/${name}.jpg`,
+      thumbPath: `/${name}_t.jpg`,
+      originalPath: `/${name}_o.jpg`,
+      framing: "{}",
+    };
+    read((store) => store.setPlaylistImage(playlistId, files));
+    return playlistId;
+  };
+  const drive = await make("Drive");
+  const gym = await make("Gym");
+  db.run(sql`INSERT INTO collaborations (playlist_sync_id, owned, members)
+    SELECT sync_id, 1, '[]' FROM playlists WHERE id = ${drive}`);
+  // As a sync left them: nothing waits to go up.
+  db.run(sql`UPDATE playlists SET pushed = 1`);
+  return { drive, gym, both: [drive, gym] };
+};
+const listed = () => read((store) => store.listPlaylists).map((row) => row.name);
+/** Whether "Drive"'s delete waits for the next sync. */
+const driveToSend = (): boolean =>
+  db.get<{ n: number }>(
+    sql`SELECT count(*) AS n FROM playlists WHERE name = 'Drive' AND deleted AND NOT pushed
+      AND id NOT IN (SELECT playlist_id FROM held_playlist_deletes)`,
+  )!.n === 1;
+const DRIVE_FILES = ["/Drive.jpg", "/Drive_t.jpg", "/Drive_o.jpg"];
+const GYM_FILES = ["/Gym.jpg", "/Gym_t.jpg", "/Gym_o.jpg"];
+
+test("deleted playlists leave with one toast, and its Undo brings all of them back whole", async () => {
+  const { both } = await twoPlaylists();
+  const pages = () => both.map((id) => read((store) => store.getPlaylist(id)));
+  const before = pages();
+  let finished = 0;
+  await playlists.deletePlaylists(both, () => finished++);
+  await settle();
+  assert.deepEqual(shownToast(), ["2 playlists apagadas", "Desfazer"]);
+  assert.deepEqual(listed(), []);
+  assert.deepEqual(harness.images, []);
+  await undo();
+  // The toast slides away after Undo: nothing is left to confirm.
+  toast.removeToast(toast.currentToast.get()!.id);
+  await settle();
+  assert.deepEqual(pages(), before);
+  assert.equal(driveToSend(), false);
+  assert.deepEqual(harness.images, []);
+  assert.equal(finished, 0);
+});
+
+const ENDS: Record<string, () => void> = {
+  "ends by itself, or is tapped or swiped away": () => {
+    const { id } = toast.currentToast.get()!;
+    toast.dismissToast(id);
+    // Still sliding away: nothing is confirmed yet, and it is too late for Undo.
+    assert.equal(driveToSend(), false);
+    toast.runToastAction(id);
+    toast.removeToast(id);
+  },
+  "is replaced by another toast": () => void toast.showToast("Saved Mix"),
+};
+for (const [how, end] of Object.entries(ENDS))
+  test(`a collaborative playlist's delete is confirmed once its toast ${how}`, async () => {
+    const { both } = await twoPlaylists();
+    let edits = 0;
+    let finished = 0;
+    await playlists.deletePlaylists(both, () => finished++);
+    await settle();
+    assert.equal(driveToSend(), false);
+    // A sync's pull while it shows, and the app priming its playlists again, confirm nothing.
+    playlists.playlistsChanged();
+    playlists.primePlaylists();
+    await settle();
+    assert.equal(driveToSend(), false);
+    assert.deepEqual(harness.images, []);
+    const stop = playlists.onPlaylistsEdited(() => edits++);
+    end();
+    await settle();
+    stop();
+    assert.equal(driveToSend(), true);
+    // The edit that starts a sync, once.
+    assert.equal(edits, 1);
+    assert.equal(finished, 1);
+    assert.deepEqual(listed(), []);
+    assert.deepEqual(harness.images.toSorted(), [...DRIVE_FILES, ...GYM_FILES].toSorted());
+  });
+
+test("a second delete's toast confirms the first and keeps its own Undo", async () => {
+  const { drive, gym } = await twoPlaylists();
+  await playlists.deletePlaylists([drive]);
+  await playlists.deletePlaylists([gym]);
+  await settle();
+  assert.equal(driveToSend(), true);
+  assert.deepEqual(harness.images.toSorted(), DRIVE_FILES.toSorted());
+  assert.deepEqual(shownToast(), ["Playlist apagada", "Desfazer"]);
+  await undo();
+  assert.deepEqual(listed(), ["Gym"]);
+  assert.equal(read((store) => store.getPlaylist(gym))?.playlist.hasImage, true);
+});
+
+test("Undo tapped just before the toast goes brings the playlist back", async () => {
+  const { drive } = await twoPlaylists();
+  await playlists.deletePlaylists([drive]);
+  const { id } = toast.currentToast.get()!;
+  // The tap, and another toast taking its place in the same turn.
+  toast.runToastAction(id);
+  void toast.showToast("Saved Mix");
+  await settle();
+  assert.deepEqual(listed(), ["Drive", "Gym"]);
+  assert.equal(driveToSend(), false);
+});
+
+test("Wave closed with the toast showing: the next start confirms the delete, once", async () => {
+  const { drive } = await twoPlaylists();
+  await playlists.deletePlaylists([drive]);
+  await settle();
+  let edits = 0;
+  const stop = restarted.onPlaylistsEdited(() => edits++);
+  restarted.primePlaylists();
+  await settle();
+  assert.equal(driveToSend(), true);
+  assert.equal(edits, 1);
+  assert.deepEqual(harness.images.toSorted(), DRIVE_FILES.toSorted());
+  restarted.primePlaylists();
+  await settle();
+  stop();
+  assert.equal(edits, 1);
+  assert.deepEqual(listed(), ["Gym"]);
 });

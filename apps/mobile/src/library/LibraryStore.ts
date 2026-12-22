@@ -431,10 +431,15 @@ import {
   type PlaylistImageOriginal,
 } from "@wave/client/db/playlistImages";
 import {
+  confirmHeldDeletes,
+  deletePlaylists,
+  undoPlaylistsDeletion,
+  type PlaylistsDeletion,
+} from "@wave/client/db/playlistDeletion";
+import {
   addToPlaylist,
   selectPlaylistPresence,
   createPlaylist,
-  deletePlaylist,
   movePlaylistItem,
   removePlaylistItems,
   undoPlaylistAdd,
@@ -1376,7 +1381,18 @@ export class LibraryStore extends Context.Service<
       songs: readonly PlaylistSong[],
     ) => Effect.Effect<PlaylistAddResult, LibraryStoreError>;
     readonly renamePlaylist: (id: number, name: string) => Effect.Effect<void, LibraryStoreError>;
-    readonly deletePlaylist: (id: number) => Effect.Effect<void, LibraryStoreError>;
+    /** Deletes playlists together, a collaborative one's delete held; what Undo needs comes back. */
+    readonly deletePlaylists: (
+      ids: readonly number[],
+    ) => Effect.Effect<PlaylistsDeletion, LibraryStoreError>;
+    /** Undo of a delete. */
+    readonly undoPlaylistsDeletion: (
+      deletion: PlaylistsDeletion,
+    ) => Effect.Effect<void, LibraryStoreError>;
+    /** Confirms the held deletes but those of [undoable]; returns the playlists they were of. */
+    readonly confirmHeldDeletes: (
+      undoable: ReadonlySet<number>,
+    ) => Effect.Effect<readonly number[], LibraryStoreError>;
     /**
      * Gives a playlist its own image (it stays on this phone); returns the
      * files nothing shows or keeps any more: its old image's (but an original
@@ -1394,8 +1410,10 @@ export class LibraryStore extends Context.Service<
     readonly removePlaylistImage: (
       id: number,
     ) => Effect.Effect<readonly string[], LibraryStoreError>;
-    /** Deleted playlists' image files, returned once to delete. */
-    readonly takeDeletedPlaylistImages: Effect.Effect<readonly string[], LibraryStoreError>;
+    /** Deleted playlists' image files, returned once to delete, but those of [undoable]. */
+    readonly takeDeletedPlaylistImages: (
+      undoable: ReadonlySet<number>,
+    ) => Effect.Effect<readonly string[], LibraryStoreError>;
     /** How many of [songs] each playlist already holds (Core's `playlistPresence`). */
     readonly playlistPresence: (
       songs: readonly PlaylistSong[],
@@ -3159,8 +3177,16 @@ const make = Effect.gen(function* () {
     renamePlaylist: (id, name) =>
       writeAttempt("rename the playlist", () => renamePlaylist(db, id, name, Date.now())),
 
-    deletePlaylist: (id) =>
-      writeAttempt("delete the playlist", () => deletePlaylist(db, id, Date.now())),
+    deletePlaylists: (ids) =>
+      writeAttempt("delete the playlists", () => deletePlaylists(db, ids, Date.now())),
+
+    undoPlaylistsDeletion: (deletion) =>
+      writeAttempt("restore the playlists", () => undoPlaylistsDeletion(db, deletion, Date.now())),
+
+    confirmHeldDeletes: (undoable) =>
+      writeAttempt("confirm the playlists' deletes", () =>
+        confirmHeldDeletes(db, undoable, Date.now()),
+      ),
 
     setPlaylistImage: (id, files) =>
       writeAttempt("change the playlist's image", () => setPlaylistImage(db, id, files)),
@@ -3171,9 +3197,8 @@ const make = Effect.gen(function* () {
     removePlaylistImage: (id) =>
       writeAttempt("remove the playlist's image", () => removePlaylistImage(db, id)),
 
-    takeDeletedPlaylistImages: writeAttempt("tidy deleted playlists' images", () =>
-      takeDeletedPlaylistImages(db),
-    ),
+    takeDeletedPlaylistImages: (undoable) =>
+      writeAttempt("tidy deleted playlists' images", () => takeDeletedPlaylistImages(db, undoable)),
 
     playlistPresence: (songs) =>
       attempt("check the playlists for the songs", (db) => selectPlaylistPresence(db, songs)),

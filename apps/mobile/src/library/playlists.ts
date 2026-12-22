@@ -20,11 +20,13 @@ import { WaveNative, type PlaylistPhoto } from "@/native/waveNative";
 
 import { showError } from "@/overlay/alert";
 import { showToast } from "@/overlay/toast";
+import { showUndoToast } from "@/overlay/undoToast";
 import { markQueuedPlaylistItems } from "@/playback/actions";
 
 import { countNotified } from "@wave/client/db/playlistWork";
 import { LibraryStore, type LibraryStoreError } from "./LibraryStore";
 import { type PlaylistAddResult, type PlaylistRow } from "@wave/client";
+import type { PlaylistsDeletion } from "@wave/client/db/playlistDeletion";
 import { publishLibraryChange } from "./libraryChanges";
 import { appRuntime } from "./runtime";
 
@@ -60,18 +62,20 @@ export const playlistsChanged = (playlistIds?: readonly number[], burst = false)
 
 /**
  * Runs a playlist edit, then announces it (for [playlistId] alone, when it
- * edits one playlist; as a burst with [burst]).
+ * edits one playlist or a known few; as a burst with [burst]).
  */
 const edit = <A>(
   run: (store: LibraryStore["Service"]) => Effect.Effect<A, LibraryStoreError>,
-  playlistId?: number,
+  playlistId?: number | readonly number[],
   burst = false,
 ): Promise<A> => {
   // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
   const edited = LibraryStore.use(run);
   return appRuntime
     .runPromise(edited)
-    .finally(() => playlistsChanged(playlistId === undefined ? undefined : [playlistId], burst));
+    .finally(() =>
+      playlistsChanged(typeof playlistId === "number" ? [playlistId] : playlistId, burst),
+    );
 };
 
 /** The playlists as last read, and the `playlistsVersion` they were read at. */
@@ -96,12 +100,11 @@ export const listPlaylistsRemembered: Effect.Effect<
 
 /**
  * Reads the playlists once at app start, so the first New Playlist prompt or
- * Add to Playlist card of the session opens at once too, and deletes images
- * a deletion left behind (Wave closed before it got to them). Safe to call
- * repeatedly.
+ * Add to Playlist card of the session opens at once too, and finishes the
+ * deletes Wave closed on (`finishDeletes`). Safe to call repeatedly.
  */
 export const primePlaylists = (): void => {
-  tidyDeletedPlaylistImages();
+  void finishDeletes();
   if (knownPlaylists() === undefined) {
     appRuntime.runPromise(listPlaylistsRemembered).catch(() => {});
   }
@@ -156,8 +159,60 @@ export const emptyPlaylistRow = (id: number, name: string): PlaylistRow => ({
 export const renamePlaylist = (id: number, name: string): Promise<void> =>
   edit((store) => store.renamePlaylist(id, name), id);
 
-export const deletePlaylist = (id: number): Promise<void> =>
-  edit((store) => store.deletePlaylist(id), id);
+/** The playlists deleted whose toast still offers Undo: their images and held deletes wait. */
+const undoable = new Set<number>();
+
+/**
+ * Finishes the deletes no toast offers to undo any more: a collaborative playlist's held one
+ * becomes a delete the next sync sends, and the deleted playlists' images go. At app start those
+ * are the ones Wave closed on. One that fails is tried again at the next.
+ */
+const finishDeletes = async (): Promise<void> => {
+  const confirmed = await appRuntime
+    // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
+    .runPromise(LibraryStore.use((store) => store.confirmHeldDeletes(undoable)))
+    .catch(() => []);
+  // Announced, a delete goes up with the next sync, and its images are tidied.
+  if (confirmed.length > 0) playlistsChanged(confirmed);
+  else tidyDeletedPlaylistImages();
+};
+
+/**
+ * Deletes the playlists [ids], with one toast whose Undo brings all of them back. A collaborative
+ * one leaves the screen now, and the others lose it only once the toast is gone, however it went
+ * (`@wave/client`'s `playlistDeletion.ts`). [onFinished] runs when the toast is gone without Undo.
+ */
+export const deletePlaylists = async (
+  ids: readonly number[],
+  onFinished?: () => void,
+): Promise<void> => {
+  for (const id of ids) undoable.add(id);
+  const settle = (): Promise<void> => {
+    for (const id of ids) undoable.delete(id);
+    return finishDeletes();
+  };
+  let deletion: PlaylistsDeletion;
+  try {
+    deletion = await edit((store) => store.deletePlaylists(ids), ids);
+  } catch (error) {
+    await settle();
+    throw error;
+  }
+  const text = currentLocalisation().strings.playlists;
+  let undone = false;
+  void showUndoToast(text.playlistsDeleted(ids.length), () => {
+    undone = true;
+    void edit((store) => store.undoPlaylistsDeletion(deletion), ids)
+      .catch((error: unknown) => {
+        void showError(text.couldntRestorePlaylists(ids.length), error);
+      })
+      .finally(() => void settle());
+  }).then(async () => {
+    if (undone) return;
+    await settle();
+    onFinished?.();
+  });
+};
 
 /** Deletes playlist image files nothing shows any more; one that won't go is left behind. */
 const deleteImageFiles = (paths: readonly string[]): Promise<void> =>
@@ -251,7 +306,7 @@ export const removePlaylistImage = (id: number): Promise<void> =>
 const tidyDeletedPlaylistImages = (): void => {
   appRuntime
     // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
-    .runPromise(LibraryStore.use((store) => store.takeDeletedPlaylistImages))
+    .runPromise(LibraryStore.use((store) => store.takeDeletedPlaylistImages(undoable)))
     .then(deleteImageFiles)
     .catch(() => {});
 };

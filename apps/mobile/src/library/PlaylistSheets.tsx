@@ -45,7 +45,7 @@ import {
   adjustPlaylistImage,
   createPlaylist,
   currentPlaylists,
-  deletePlaylist,
+  deletePlaylists,
   knownPlaylists,
   pickPlaylistImage,
   playlistNames,
@@ -54,7 +54,7 @@ import {
   renamePlaylist,
   undoAddToPlaylist,
 } from "./playlists";
-import { forgetDeletedYtLibraryPlaylists } from "./ytLibraryImport";
+import { currentYtLibraryOrigins, dropDeletedYtLibraryReads } from "./ytLibraryImport";
 
 /** The field's text: the title3 role in ink. */
 const FIELD = textStyle("title3").className;
@@ -478,7 +478,8 @@ export const removePlaylistImageFlow = (playlist: NamedPlaylist): Promise<void> 
   removePlaylistImage(playlist.id).catch(failed(() => text().couldntRemoveImage));
 
 /**
- * Asks once before deleting [playlists] ("Delete 3 playlists?"). `onConfirm`
+ * Asks once before deleting [playlists] ("Delete 3 playlists?"), then offers one Undo for all
+ * of them (`deletePlaylists`). `onConfirm`
  * runs once confirmed, before they go (the selection bar ends selection mode
  * there, so Cancel keeps it); `onDeleted` once they're gone (leave a deleted
  * playlist's screen).
@@ -500,11 +501,11 @@ export const confirmDeletePlaylists = (
       if (!confirmed) return;
       onConfirm?.();
       try {
-        for (const playlist of playlists) {
-          cancelPlaylistImport(playlist.id);
-          await deletePlaylist(playlist.id);
-        }
-        await forgetDeletedYtLibraryPlaylists(playlists.map((playlist) => playlist.id));
+        const ids = playlists.map((playlist) => playlist.id);
+        for (const id of ids) cancelPlaylistImport(id);
+        // Where they came from is forgotten only once Undo can't bring them back.
+        await deletePlaylists(ids, () => void currentYtLibraryOrigins());
+        dropDeletedYtLibraryReads(ids);
         onDeleted?.();
       } catch {
         failed(() => text().couldntDelete(playlists.length))();

@@ -52,6 +52,14 @@ const ACTION_MIN_HEIGHT = CELL * 6;
  */
 export function ToastHost() {
   const toast = useSyncExternalStore(currentToast.subscribe, currentToast.get);
+  // Wave closed while playback keeps its JavaScript alive: the toast showing is gone with it.
+  useEffect(
+    () => () => {
+      const showing = currentToast.get();
+      if (showing !== null) removeToast(showing.id);
+    },
+    [],
+  );
   // A newer toast mounts afresh, so it comes in instead of changing in place.
   return toast === null ? null : <ToastPill key={toast.id} toast={toast} />;
 }

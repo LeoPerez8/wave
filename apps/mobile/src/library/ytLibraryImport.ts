@@ -113,6 +113,7 @@ const origins = persistedSetting<YtLibraryOrigins>({
  * playlists not read, the kept ones stand: Import checks them again.
  */
 export const currentYtLibraryOrigins = async (): Promise<YtLibraryOrigins> => {
+  if (origins.get().size === 0) return origins.get();
   const playlists = await currentPlaylists().catch(() => null);
   if (playlists === null) return origins.get();
   const live = liveYtLibraryOrigins(origins.get(), playlists);
@@ -125,11 +126,9 @@ export const currentYtLibraryOrigins = async (): Promise<YtLibraryOrigins> => {
  * their phase, so its line counts them done. One waiting, being read or
  * matched drops its read (whose answer then goes to nothing) and its
  * progress; one whose songs were being added already ended its link import
- * (`cancelPlaylistImport`). They also forget where they came from.
+ * (`cancelPlaylistImport`).
  */
-export const forgetDeletedYtLibraryPlaylists = async (
-  deleted: readonly number[],
-): Promise<void> => {
+export const dropDeletedYtLibraryReads = (deleted: readonly number[]): void => {
   const gone = new Set(deleted);
   const current = ytLibraryBatch.get();
   const kept = current.reads.flatMap((read) =>
@@ -140,7 +139,6 @@ export const forgetDeletedYtLibraryPlaylists = async (
     for (const id of deleted) endImportProgress(id);
     ytLibraryBatch.set(pruned);
   }
-  if (origins.get().size > 0) await currentYtLibraryOrigins();
 };
 
 /** The batch, for a playlist page's line. */
@@ -374,7 +372,7 @@ const prune = async (): Promise<void> => {
  * or until a read finds Wave offline or YT Music off: the batch then waits
  * for its next turn (Wave starting again, coming back to the foreground, or
  * another Import). The playlists deleted are dropped as they are deleted here
- * (`forgetDeletedYtLibraryPlaylists`), and those deleted on another phone as it
+ * (`dropDeletedYtLibraryReads`), and those deleted on another phone as it
  * starts; a read under way when its playlist goes answers nothing. First, the
  * playlists Import & Download filled before Wave stopped queue their downloads.
  */

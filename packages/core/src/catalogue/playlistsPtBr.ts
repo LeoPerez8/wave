@@ -112,6 +112,12 @@ export const playlistsPtBr: typeof playlistsEn = {
     }),
   undo: "Desfazer",
   couldntRestore: "Não foi possível restaurar as músicas",
+  playlistsDeleted: (count: number): string =>
+    plural("pt-BR", count, { one: "Playlist apagada", other: `${n(count)} playlists apagadas` }),
+  couldntRestorePlaylists: (count: number): string =>
+    count === 1
+      ? "Não foi possível restaurar a playlist"
+      : "Não foi possível restaurar as playlists",
   songs,
   presence: {
     alreadyHere: "Já está aqui",

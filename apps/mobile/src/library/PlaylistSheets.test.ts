@@ -30,10 +30,10 @@ const playlistsStub = stubModule(`
     export const playlistNames = async () => [];
     export let addAnswer;
     export const setAddAnswer = answer => { addAnswer = answer; };
-    export const undone = [];
+    export const undone = [], deleted = [];
     export const undoAddToPlaylist = async (...undo) => { undone.push(undo); };
     export const addToPlaylist = async () => addAnswer, adjustPlaylistImage = () => {},
-      createPlaylist = () => {}, currentPlaylists = () => {}, deletePlaylist = () => {},
+      createPlaylist = () => {}, currentPlaylists = () => {}, deletePlaylists = async ids => { deleted.push(ids); },
       pickPlaylistImage = () => {}, removePlaylistImage = () => {}, renamePlaylist = () => {};
     export let presenceCalls = 0;
     export let answerPresence = async () => new Map();
@@ -45,6 +45,12 @@ const toasts = stubModule(`
   export const shown = [];
   export const showToast = text => { shown.push({ text }); };
   export const showUndoToast = (text, undo) => { shown.push({ text, undo }); };
+`);
+const alerts = stubModule(`
+  export const asked = [];
+  export let answer = false;
+  export const setAnswer = next => { answer = next; };
+  export const confirmAction = async spec => { asked.push(spec.title); return answer; };
 `);
 const stubs: Record<string, string> = {
   "react-native": stubModule(`
@@ -68,7 +74,7 @@ const stubs: Record<string, string> = {
     export const currentLocalisation = () => ({ language: "en", strings: catalogueOf("en") });
     export const useLocalisation = currentLocalisation;
   `),
-  "@/overlay/alert": stubModule("export const confirmAction = async () => false;"),
+  "@/overlay/alert": alerts,
   "@/overlay/CardEntries": stubModule('export const CardEntries = "section";'),
   "@/overlay/overlay": overlay,
   "@/overlay/toast": toasts,
@@ -81,7 +87,9 @@ const stubs: Record<string, string> = {
   "./playlistImports": stubModule("export const cancelPlaylistImport = () => {};"),
   "./PhotoCropperHost": stubModule("export const framePhoto = () => {};"),
   "./playlists": playlistsStub,
-  "./ytLibraryImport": stubModule("export const forgetDeletedYtLibraryPlaylists = () => {};"),
+  "./ytLibraryImport": stubModule(
+    "export const currentYtLibraryOrigins = () => {}, dropDeletedYtLibraryReads = () => {};",
+  ),
 };
 const expoRequire = createRequire(createRequire(import.meta.url).resolve("expo/package.json"));
 const presetRequire = createRequire(expoRequire.resolve("babel-preset-expo"));
@@ -124,7 +132,9 @@ let presenceStub: {
   setPresence: (answer: (songs: readonly unknown[]) => Promise<Map<number, unknown>>) => void;
   setAddAnswer: (answer: PlaylistAddResult) => void;
   undone: readonly unknown[];
+  deleted: readonly unknown[];
 };
+let alertStub: { asked: readonly string[]; setAnswer: (answer: boolean) => void };
 let toastStub: { shown: { text: string; undo?: () => void }[] };
 let host: {
   opened: { render: (close: () => void) => ReactElement; anchor?: unknown };
@@ -137,6 +147,7 @@ try {
   presenceStub = await import(playlistsStub);
   host = await import(overlay);
   toastStub = await import(toasts);
+  alertStub = await import(alerts);
 } finally {
   hooks.deregister();
 }
@@ -456,4 +467,26 @@ test("an add's toast has Undo for the entries it made, and none when the playlis
   const held = await add({ added: 0, alreadyIn: 1, itemIds: [] });
   assert.equal(held.text, "Already in Morning");
   assert.equal(held.undo, undefined);
+});
+
+test("a delete asks first: Cancel deletes nothing, and Delete takes all of them together", async () => {
+  const playlists = [
+    { id: 1, name: "Morning" },
+    { id: 2, name: "Na estrada" },
+  ];
+  const steps: string[] = [];
+  const press = async (answer: boolean) => {
+    alertStub.setAnswer(answer);
+    sheets.confirmDeletePlaylists(playlists, {
+      onConfirm: () => steps.push("confirmed"),
+      onDeleted: () => steps.push("deleted"),
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+  };
+  await press(false);
+  assert.deepEqual([presenceStub.deleted, steps], [[], []]);
+  await press(true);
+  assert.deepEqual(alertStub.asked, ["Delete 2 playlists?", "Delete 2 playlists?"]);
+  assert.deepEqual(presenceStub.deleted, [[1, 2]]);
+  assert.deepEqual(steps, ["confirmed", "deleted"]);
 });

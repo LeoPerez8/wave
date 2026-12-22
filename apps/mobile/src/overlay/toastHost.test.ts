@@ -69,6 +69,17 @@ test("a screen reader hears what happened and that Undo is there", async () => {
   assert.equal(shown.props["accessibilityLabel"], "Removed from Queue, Undo");
 });
 
+test("Wave closing with a toast showing ends it, so what waits on it goes on", async () => {
+  let ended = false;
+  void showToast("Playlist deleted", { label: "Undo", run: () => {} }).then(() => {
+    ended = true;
+  });
+  await pill();
+  await act(async () => host!.unmount());
+  assert.equal(ended, true);
+  assert.equal(currentToast.get(), null);
+});
+
 test("a toast without an action reads its line alone", async () => {
   void showToast("Saved Mix");
   const shown = await pill();

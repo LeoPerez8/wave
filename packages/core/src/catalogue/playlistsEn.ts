@@ -106,6 +106,11 @@ export const playlistsEn = {
     }),
   undo: "Undo",
   couldntRestore: "Couldn't restore the songs",
+  /** A delete's toast, with Undo. */
+  playlistsDeleted: (count: number): string =>
+    plural("en", count, { one: "Playlist deleted", other: `${n(count)} playlists deleted` }),
+  couldntRestorePlaylists: (count: number): string =>
+    count === 1 ? "Couldn't restore the playlist" : "Couldn't restore the playlists",
   /** "2,451 songs · 3 unavailable" under a playlist's name. */
   songs,
   /** Add to Playlist's mark: how many of the songs a playlist already has (Core's `playlistPresenceLine`). */
