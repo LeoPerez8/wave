@@ -122,9 +122,6 @@ export function RelatedView({
   pages: ScreenPages;
 }) {
   const { strings } = useLocalisation();
-  const { send } = pages;
-  const arrowBack = useCallback(() => void send({ type: "show", screen: "player" }), [send]);
-  const headerTap = useCallback(() => void send({ type: "headerTap" }), [send]);
   const { shown, retry } = useRelatedSongs(videoId, findAgain);
   const find = useLibraryFinder(shown.status === "loaded");
   const answered = shown.status === "loaded" ? shown.answer.songs : NO_SONGS;
@@ -220,46 +217,9 @@ export function RelatedView({
           }),
     [pluses, selecting],
   );
-  const from = strings.playbackText.fromSong(item.title ?? strings.playbackText.unknownTitle);
   return (
     <View className="flex-1">
-      <RelatedDragArea pages={pages} style={HEADER}>
-        {/* The selection's heading covers it, 8dp short: hidden, nothing shows under that. */}
-        <View
-          className="flex-row items-center"
-          style={{ minHeight: CELL * 8, gap: CELL / 2, opacity: selecting ? 0 : 1 }}
-          pointerEvents={selecting ? "none" : "auto"}
-          importantForAccessibility={selecting ? "no-hide-descendants" : "auto"}
-        >
-          <IconButton
-            icon={IconChevronDown}
-            tone="secondary"
-            style={ARROW}
-            label={strings.playbackText.showPlayer}
-            onPress={arrowBack}
-          />
-          <Press
-            accessibilityRole="button"
-            accessibilityLabel={`${strings.playbackText.related}, ${from}`}
-            accessibilityHint={strings.playbackText.showPlayer}
-            onPress={headerTap}
-            haptic="selection"
-            depth={0.015}
-            className="min-w-0 flex-1 flex-row items-center"
-            style={{ gap: CELL * 1.5 }}
-          >
-            <View className="flex-1">
-              <Text variant="title3" numberOfLines={1}>
-                {strings.playbackText.related}
-              </Text>
-              <Text variant="footnote" tone="secondary" numberOfLines={1}>
-                {from}
-              </Text>
-            </View>
-            <Artwork uri={item.artworkUri ?? undefined} size={CELL * 5.5} radius={RADIUS.row} />
-          </Press>
-        </View>
-      </RelatedDragArea>
+      <RelatedHeader item={item} pages={pages} covered={selecting} />
       {shown.status === "failed" ? (
         <RecommendationsFailed
           message={strings.playbackText.couldntLoadTheRelatedSongs}
@@ -324,6 +284,63 @@ export function RelatedView({
         </HeldScrollView>
       )}
     </View>
+  );
+}
+
+/**
+ * Related's one-row header: the arrow, the screen's title over the playing song's, and its cover.
+ * A tap or a drag down on it returns to the player. [covered] while a selection's heading lies
+ * over it: that is 8dp shorter, so the row hides or its foot would show under it.
+ */
+function RelatedHeader({
+  item,
+  pages,
+  covered,
+}: {
+  item: NonNullable<PlaybackState["item"]>;
+  pages: ScreenPages;
+  covered: boolean;
+}) {
+  const { strings } = useLocalisation();
+  const { send } = pages;
+  const from = strings.playbackText.fromSong(item.title ?? strings.playbackText.unknownTitle);
+  return (
+    <RelatedDragArea pages={pages} style={HEADER}>
+      <View
+        className="flex-row items-center"
+        style={{ minHeight: CELL * 8, gap: CELL / 2, opacity: covered ? 0 : 1 }}
+        pointerEvents={covered ? "none" : "auto"}
+        importantForAccessibility={covered ? "no-hide-descendants" : "auto"}
+      >
+        <IconButton
+          icon={IconChevronDown}
+          tone="secondary"
+          style={ARROW}
+          label={strings.playbackText.showPlayer}
+          onPress={() => void send({ type: "show", screen: "player" })}
+        />
+        <Press
+          accessibilityRole="button"
+          accessibilityLabel={`${strings.playbackText.related}, ${from}`}
+          accessibilityHint={strings.playbackText.showPlayer}
+          onPress={() => void send({ type: "headerTap" })}
+          haptic="selection"
+          depth={0.015}
+          className="min-w-0 flex-1 flex-row items-center"
+          style={{ gap: CELL * 1.5 }}
+        >
+          <View className="flex-1">
+            <Text variant="title3" numberOfLines={1}>
+              {strings.playbackText.related}
+            </Text>
+            <Text variant="footnote" tone="secondary" numberOfLines={1}>
+              {from}
+            </Text>
+          </View>
+          <Artwork uri={item.artworkUri ?? undefined} size={CELL * 5.5} radius={RADIUS.row} />
+        </Press>
+      </View>
+    </RelatedDragArea>
   );
 }
 
