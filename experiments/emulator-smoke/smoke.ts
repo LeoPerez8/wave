@@ -291,30 +291,37 @@ try {
   keepScreen("candidate");
 
   let screen = readScreen() ?? [];
-  for (const tab of ["Library", "Playlists", "Artists", "Search", "Home"] as const)
-    screen = await step(`tap ${tab}`, async () => {
-      const target = tabNode(screen, tab);
-      if (target === undefined) throw new Error(`No ${tab} tab on screen`);
+  /** Taps [target] once and waits until the screen it should open is there and isn't the one before. */
+  const tap = (
+    name: string,
+    target: Node | undefined,
+    there: (nodes: readonly Node[]) => boolean,
+  ) =>
+    step(`tap ${name}`, async () => {
+      if (target === undefined) throw new Error(`Nothing on screen to tap for ${name}`);
       const before = content(screen);
       shell(`input tap ${target.x} ${target.y}`);
-      const after = await waitFor(
-        `${tab} screen after its tap`,
+      screen = await waitFor(
+        `${name} screen after its tap`,
         TAP_MS,
-        (nodes) => onTab(tab)(nodes) && content(nodes) !== before,
+        (nodes) => there(nodes) && content(nodes) !== before,
       );
-      keepScreen(`tab-${tab}`);
-      return after;
+      keepScreen(`tap-${name}`);
     });
+  for (const tab of ["Library", "Playlists", "Artists", "Home"] as const)
+    await tap(tab, tabNode(screen, tab), onTab(tab));
   // A control on the page, not in the bar: the bar's taps take a path of their own.
-  await step("tap Settings", async () => {
-    const target = screen.find((node) => node.label === "Settings");
-    if (target === undefined) throw new Error("No Settings button on Home");
-    shell(`input tap ${target.x} ${target.y}`);
-    await waitFor("Settings after its tap", TAP_MS, (nodes) =>
-      shows(nodes, new RegExp(LANDMARK.Settings)),
-    );
-    keepScreen("settings");
+  await tap(
+    "Settings",
+    screen.find((node) => node.label === "Settings"),
+    (nodes) => shows(nodes, new RegExp(LANDMARK.Settings)),
+  );
+  await step("back to Home", async () => {
+    shell("input keyevent KEYCODE_BACK");
+    screen = await waitFor("Home after Back", TAP_MS, onTab("Home"));
   });
+  // Last: it opens the keyboard over the tab bar, which the hierarchy doesn't show.
+  await tap("Search", tabNode(screen, "Search"), onTab("Search"));
   await sleep(SETTLE_MS);
   if (pid() !== first) failures.push(`Wave restarted: process ${first} became ${pid() || "none"}`);
 } catch (error) {

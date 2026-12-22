@@ -1,7 +1,7 @@
 {
   "build_parallel": 2,
   "builds": [],
-  "smoke_parallel": 2,
+  "smoke_parallel": 3,
   "smokes": [
     {
       "name": "dev-37",
@@ -14,6 +14,13 @@
       "name": "dev-37-atd",
       "image": "system-images;android-37.0;google_atd;x86_64",
       "candidate": "candidate",
+      "candidate_run": 50950220297,
+      "previous_run": 50950220297
+    },
+    {
+      "name": "dev-closes-37",
+      "image": "system-images;android-37.0;google_apis;x86_64",
+      "candidate": "closes-on-open",
       "candidate_run": 50950220297,
       "previous_run": 50950220297
     }
