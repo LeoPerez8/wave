@@ -29,6 +29,9 @@ import {
 import { ActivityIndicator, Keyboard, View } from "react-native";
 import { Text } from "@/components/Text";
 
+import IconChevronDown from "@tabler/icons-react-native/IconChevronDown";
+import { openMonths } from "@/library/round4";
+import { Press } from "@/motion/Press";
 import { CatalogLine } from "@/catalog/CatalogLine";
 import { grid, CELL } from "@/catalog/grid";
 import { BACKDROP, useChromeInset } from "@/chrome/chrome";
@@ -172,6 +175,7 @@ export default function ListeningHistoryScreen() {
   useScreenContent(!loading || plays.length > 0);
   const bottom = useChromeInset();
   const accent = useThemeColor("accent");
+  const secondaryInk = useThemeColor("secondary");
   // Followed once for the list: whether each removed song's stream can still play.
   const ytMusic = useYtMusicEnabled();
   const refused = useSightedStore(
@@ -310,7 +314,16 @@ export default function ListeningHistoryScreen() {
                         paddingBottom: CELL,
                       }}
                     >
-                      <CatalogLine header>{item.title}</CatalogLine>
+                      <Press
+                        accessibilityLabel={item.title}
+                        accessibilityRole="button"
+                        onPress={openMonths}
+                      >
+                        <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
+                          <CatalogLine header>{item.title}</CatalogLine>
+                          <IconChevronDown size={16} color={secondaryInk} strokeWidth={2} />
+                        </View>
+                      </Press>
                     </View>
                   ) : null
                 }

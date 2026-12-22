@@ -244,6 +244,7 @@ export const libraryEn = {
     lastPlayed: "Last played",
     releaseDate: "Release date",
     name: "Name",
+    year: "Year",
     songCount: "Most songs",
   },
   sortDirections: {

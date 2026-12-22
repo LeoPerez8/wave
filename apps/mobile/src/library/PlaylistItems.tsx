@@ -58,6 +58,7 @@ import {
   type ScrollableList,
 } from "@/components/CompactTitle";
 import { router } from "@/lib/timingRouter";
+import { PlayingPill } from "./round4";
 import { FLOATING_PILL_ROOM } from "@/components/FloatingPill";
 import { afterPaint } from "@/lib/afterPaint";
 import { makeExternalStore } from "@wave/client/externalStore";
@@ -980,6 +981,7 @@ export function PlaylistItems({
                 onRowAction(entry, action);
             }}
           />
+          <PlayingPill bottom={bottomInset} />
           {recommending && (
             <GoToSuggestions
               visit={suggestions}
@@ -1062,6 +1064,7 @@ export function PlaylistItems({
             ) : null
           }
         />
+        <PlayingPill bottom={bottomInset} />
         {recommending && drag === null && (
           <GoToSuggestions
             visit={suggestions}

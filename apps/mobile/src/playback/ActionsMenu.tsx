@@ -68,6 +68,7 @@ import { queueState } from "./Queue";
 import { playTarget } from "./playTarget";
 import { queueTracks } from "./queueTracks";
 import { jamCardEntries } from "./saveJam";
+import { useAllDownloaded } from "@/library/round4";
 import { songMenuTarget } from "./songMenuTarget";
 import { savedNowPlayingButtons } from "@/settings/nowPlayingButtons";
 import { openPlayingLyrics } from "@/nowPlaying/openLyrics";
@@ -457,6 +458,16 @@ function usePlaylistDownloadEntries(
           destructive: false,
         },
   );
+  const removable = useAllDownloaded();
+  if (removable)
+    return [
+      {
+        action: "downloaded",
+        label: "Remover downloads",
+        line: "236 MB",
+        onPress: close,
+      },
+    ];
   return [...pauseEntries, ...entryChoices];
 }
 

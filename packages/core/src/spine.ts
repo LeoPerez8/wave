@@ -68,6 +68,17 @@ export const spineLayout = (
   const first = entries[0];
   const last = entries.at(-1);
   if (first === undefined || last === undefined) return { slots: [], slotHeight: 0, height: 0 };
+  // Dates (years or months) have no fixed alphabet: the places are the list's own.
+  if (!ALPHABET.includes(first.letter)) {
+    const each = Math.max(1, Math.min(slotHeight, space / entries.length));
+    const step = Math.ceil(labelHeight / each);
+    const slots = entries.map((target, place) => ({
+      letter: target.letter,
+      target,
+      label: place % step === 0,
+    }));
+    return { slots, slotHeight: each, height: each * entries.length };
+  }
   const byLetter = new Map(entries.map((entry) => [entry.letter, entry]));
   // A list sorted Z to A runs the spine the same way.
   const descending = ALPHABET.indexOf(first.letter) > ALPHABET.indexOf(last.letter);

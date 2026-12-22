@@ -1,5 +1,9 @@
 import type { SongEditAction } from "@wave/core";
 
+import { View } from "react-native";
+
+import { Text } from "@/components/Text";
+import { CELL } from "@/catalog/grid";
 import { CatalogLine } from "@/catalog/CatalogLine";
 import { currentLocalisation } from "@/localisation/localisation";
 import { pressedRect } from "@/motion/pressedRect";
@@ -40,6 +44,15 @@ export const openSongEdits = (
             },
           }))}
         />
+        <View style={{ paddingTop: CELL * 2, gap: CELL / 2 }}>
+          <Text variant="footnote" tone="secondary">
+            Arquivo
+          </Text>
+          <Text variant="subheadline">FLAC · 912 kbps · 32,4 MB</Text>
+          <Text variant="footnote" tone="secondary">
+            Music/Wave
+          </Text>
+        </View>
       </>
     ),
   });

@@ -3,6 +3,7 @@ import { useScreenContent } from "@/lib/screenTiming";
 import { type LegendListRef } from "@legendapp/list/react-native";
 import IconStar from "@tabler/icons-react-native/IconStar";
 import {
+  spineEntries,
   favoriteEntryKey,
   favoriteLastPlayed,
   favoriteLastPlayedLabel,
@@ -53,7 +54,8 @@ import { SongSortButton } from "./SongSortButton";
 import { useSongSort } from "./songSort";
 import { ListIntroLayout, songCount } from "./TrackList";
 import { explainUnavailable, openUnavailableEntryActions } from "./UnavailableEntry";
-import { useSpine } from "./useSpine";
+import { useSpineEntries } from "./useSpine";
+import { dateEntries } from "./round4";
 
 /** Tapping a favorite plays the Favorites list from it. */
 const FAVORITES_CONTEXT = { kind: "favorites", id: null } as const;
@@ -329,7 +331,19 @@ function FavoriteRows({
     keyOf: favoriteEntryKey,
     target: tracksOf,
   });
-  const spine = useSpine(spineKeys, list);
+  const sort = useSongSort("favorites");
+  const spineLetters = useMemo(
+    () =>
+      sort.key === "starred"
+        ? dateEntries(
+            entries.map((entry) =>
+              entry.source === "library" ? entry.track.starredAt : entry.starredAt,
+            ),
+          )
+        : spineEntries(spineKeys),
+    [entries, spineKeys, sort],
+  );
+  const spine = useSpineEntries(spineLetters, list);
   const find = useFindInLegendList(list, entries, entryText, true);
   const { listProps, scroll, scrollRef } = useListScroll(find.initialOffset, true);
   const { found, shown } = find;

@@ -29,6 +29,8 @@ import { ScrollView, TextInput, View } from "react-native";
 import Animated, { LayoutAnimationConfig, useReducedMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import IconX from "@tabler/icons-react-native/IconX";
+import { IconButton } from "@/components/IconButton";
 import { CatalogLine } from "@/catalog/CatalogLine";
 import { CardChoiceRow } from "@/catalog/CardChoiceRow";
 import { CELL, grid } from "@/catalog/grid";
@@ -120,7 +122,17 @@ function RecentSearches({ onPick }: { onPick: (query: string) => void }) {
         />
       </View>
       {recent.map((query) => (
-        <CardChoiceRow key={query} label={query} onPress={() => onPick(query)} />
+        <View key={query} className="flex-row items-center">
+          <View className="flex-1">
+            <CardChoiceRow label={query} onPress={() => onPick(query)} />
+          </View>
+          <IconButton
+            icon={IconX}
+            tone="secondary"
+            label={`${strings.playbackText.clear}, ${query}`}
+            onPress={() => {}}
+          />
+        </View>
       ))}
     </ScrollView>
   );

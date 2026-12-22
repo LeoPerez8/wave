@@ -11,6 +11,7 @@ import { IconButton } from "@/components/IconButton";
 import { useLocalisation } from "@/localisation/localisation";
 
 import { openSortMenu } from "./SortMenu";
+import { ALBUM_SORTS, ARTIST_SORTS, setBrowseSort, useBrowseSort } from "./browseSort";
 import { setGenreSort, useGenreSort } from "./genreSort";
 import { setSongSort, useSongSort } from "./songSort";
 
@@ -38,6 +39,21 @@ export function SongSortButton({ kind }: { kind: SongListKind }) {
     <SortButton
       sort={sort}
       onPress={() => openSortMenu(songSortsFor(kind), sort, (chosen) => setSongSort(kind, chosen))}
+    />
+  );
+}
+
+/** Library › Albums' and Artists' sort control, at the end of the count line. */
+export function BrowseSortButton({ list }: { list: "albums" | "artists" }) {
+  const sort = useBrowseSort(list);
+  return (
+    <SortButton
+      sort={sort}
+      onPress={() =>
+        openSortMenu(list === "albums" ? ALBUM_SORTS : ARTIST_SORTS, sort, (chosen) =>
+          setBrowseSort(list, chosen),
+        )
+      }
     />
   );
 }

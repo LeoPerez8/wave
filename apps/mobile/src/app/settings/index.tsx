@@ -2,7 +2,8 @@ import { useRenderCost } from "@/lib/renderCost";
 import { useScreenContent } from "@/lib/screenTiming";
 import { useLocalisation } from "@/localisation/localisation";
 import { settingsGroups, type SettingsIcon, type SettingsPage } from "@wave/core";
-import { memo } from "react";
+import { memo, useState } from "react";
+import { SearchField } from "@/search/SearchField";
 import { router } from "@/lib/timingRouter";
 import { View } from "react-native";
 import Animated from "react-native-reanimated";
@@ -52,6 +53,13 @@ const SettingsIndexRow = memo(function SettingsIndexRow({
     />
   );
 });
+
+/** Prototype: some settings, with the page each is on. */
+const FOUND: readonly (readonly [string, string, SettingsIcon])[] = [
+  ["Crossfade", "Reprodução", "play"],
+  ["Crossfade inteligente", "Reprodução", "play"],
+  ["Baixar só no Wi-Fi", "Downloads", "download"],
+];
 
 /** Room above the first group, under the large title (24dp), and above each later one (40dp). */
 const FIRST_GROUP_GAP = CELL * 3;
@@ -107,6 +115,8 @@ export default function SettingsScreen() {
   useScreenContent(true);
   useRenderCount("SettingsScreen");
   useRenderCost("SettingsScreen");
+  const [query, setQuery] = useState("");
+  const glyphColor = useThemeColor("secondary");
   const summaries = useSettingsSummaries();
   // Its scroll moves the page-top gradient.
   const { scrollRef } = useListScroll(0);
@@ -123,7 +133,30 @@ export default function SettingsScreen() {
           paddingBottom: 48 + previewBarRoom,
         }}
       >
-        <SettingsPageRows summaries={summaries} />
+        <SearchField
+          value={query}
+          onChange={setQuery}
+          placeholder="Buscar nos Ajustes"
+          accessibilityLabel="Buscar nos Ajustes"
+        />
+        {query === "" ? (
+          <SettingsPageRows summaries={summaries} />
+        ) : (
+          <View style={{ paddingTop: CELL * 2 }}>
+            {FOUND.filter(([name]) => name.toLowerCase().includes(query.toLowerCase())).map(
+              ([name, page, icon]) => (
+                <SettingsPageRow
+                  key={name}
+                  title={name}
+                  summary={page}
+                  icon={icon}
+                  glyphColor={glyphColor}
+                  onPress={() => {}}
+                />
+              ),
+            )}
+          </View>
+        )}
       </Animated.ScrollView>
     </View>
   );

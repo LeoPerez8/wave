@@ -6,7 +6,8 @@ import { heldAnimatedListScroll } from "@/motion/HeldScrollLock";
 import { libraryQueryHasContent } from "./sharedQueries";
 import { LineWithActions, ONE_LINE_ACTION_ROOM } from "@/catalog/PlayShuffle";
 import { useGenreSort } from "./genreSort";
-import { GenreSortButton } from "./SongSortButton";
+import { BrowseSortButton, GenreSortButton } from "./SongSortButton";
+import { orderAlbums, orderArtists, useBrowseSort } from "./browseSort";
 import { LibraryReadFeedback } from "./LibraryReadFeedback";
 import type { LegendListRef } from "@legendapp/list/react-native";
 import { useTabScrollToTop } from "@/lib/useTabScrollToTop";
@@ -18,6 +19,7 @@ import {
   favoriteOwners,
   genreBarShare,
   genreSortHasSpine,
+  spineEntries,
   largestGenre,
   narrowToFavorites,
   sortGenres,
@@ -62,7 +64,8 @@ import {
 import type { AlbumRow, ArtistRow, GenreRow } from "@wave/client";
 import { openArtist, openGenre } from "./routes";
 import { SpineHead, SpineRow } from "./SpineHead";
-import { useSpine, type Spine } from "./useSpine";
+import { useSpine, useSpineEntries, type Spine } from "./useSpine";
+import { yearEntries } from "./round4";
 
 /** A list's count line, with its count column's head at the end when it has one ([column]). */
 function ListHead({
@@ -367,7 +370,11 @@ export function ArtistsList({ empty }: { empty: string }) {
     }),
     [pill, owners, all.length, strings],
   );
-  const artists = useMemo(() => narrowToFavorites(all, favorites.owners), [all, favorites.owners]);
+  const sort = useBrowseSort("artists");
+  const artists = useMemo(
+    () => orderArtists(narrowToFavorites(all, favorites.owners), sort),
+    [all, favorites.owners, sort],
+  );
   useScreenContent(libraryQueryHasContent("artists"));
   if (!libraryQueryHasContent("artists"))
     return <LibraryReadFeedback queryKey="artists" list="artists" shape="artists" scan />;
@@ -381,6 +388,8 @@ export function ArtistsList({ empty }: { empty: string }) {
       keyOf={artistKey}
       target={artistsOf}
       renderRow={renderArtist}
+      sortControl={<BrowseSortButton list="artists" />}
+      alphabetical={sort.key === "name"}
       findIn={findArtists}
     />
   );
@@ -474,13 +483,30 @@ export function AlbumsList({ empty }: { empty: string }) {
     }),
     [pill, owners, all.length, strings],
   );
-  const albums = useMemo(() => narrowToFavorites(all, favorites.owners), [all, favorites.owners]);
+  const sort = useBrowseSort("albums");
+  const albums = useMemo(
+    () => orderAlbums(narrowToFavorites(all, favorites.owners), sort),
+    [all, favorites.owners, sort],
+  );
   useScreenContent(libraryQueryHasContent("albums"));
   const list = useRef<LegendListRef>(null);
   useTabScrollToTop(list);
   const bottomInset = useChromeInset();
-  const sortKeys = useMemo(() => albums.map((album) => album.titleSort), [albums]);
-  const spine = useSpine(sortKeys, list, pairRow);
+  const sortKeys = useMemo(
+    () => (sort.key === "name" ? albums.map((album) => album.titleSort) : NO_SORT_KEYS),
+    [albums, sort],
+  );
+  const years = useMemo(
+    () =>
+      sort.key === "year"
+        ? yearEntries(albums.map((album) => album.year)).map((entry) => ({
+            ...entry,
+            index: pairRow(entry.index),
+          }))
+        : spineEntries(sortKeys).map((entry) => ({ ...entry, index: pairRow(entry.index) })),
+    [albums, sortKeys, sort],
+  );
+  const spine = useSpineEntries(years, list);
   const tile = useAlbumTileSize(spine.paddingRight);
   const { fontScale } = useWindowDimensions();
   const rowHeight = albumCardRowHeight(tile, fontScale);
@@ -502,6 +528,7 @@ export function AlbumsList({ empty }: { empty: string }) {
   const head = (
     <CountHead
       line={strings.library.albumCount(albums.length)}
+      sortControl={<BrowseSortButton list="albums" />}
       shown={albums.length}
       favorites={favorites}
     />

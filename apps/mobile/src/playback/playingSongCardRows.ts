@@ -83,6 +83,13 @@ export const playingSongCardRows = ({
         ];
   });
   const ordered = [...leading, ...rows];
+  // Prototype: every queue can be saved, right after the five actions the card opens with.
+  if (leading.length === 0)
+    ordered.splice(COMPACT_ROWS, 0, {
+      action: "saveAsPlaylist",
+      label: "Salvar como playlist",
+      onPress: () => {},
+    });
   if (endParty)
     ordered.push({
       action: "endParty",

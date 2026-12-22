@@ -12,6 +12,7 @@ import {
   type SongSort,
 } from "@wave/core";
 import type { AlbumRow, ArtistRow, PlaylistRow, SongRow } from "@wave/client";
+import { ROUND4_SCENARIOS } from "./round4Scenarios";
 import { readLibrary as read } from "./libraryRead";
 import { openAlbumActions, openTrackActions } from "@/playback/ActionsMenu";
 import { queueState } from "@/playback/Queue";
@@ -81,6 +82,7 @@ export const CANVAS_SCENARIOS: readonly CanvasScenario[] = [
   ...DRAG_SELECT_SCENARIOS,
   ...DRAG_SELECT_PAGE_SCENARIOS,
   ...SCREEN_SCENARIOS,
+  ...ROUND4_SCENARIOS,
   ...COLLABORATION_SCENARIOS,
   ...LYRIC_TIME_SCENARIOS,
   ...MADE_FOR_YOU_SCENARIOS,

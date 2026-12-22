@@ -228,7 +228,7 @@ function ToastPill({ toast }: { toast: Toast }) {
               variant="body"
               weight={500}
               tone="accent"
-              style={{ marginLeft: ACTION_GAP }}
+              style={{ marginLeft: ACTION_GAP, flexShrink: 0 }}
             >
               {action.label}
             </Text>
