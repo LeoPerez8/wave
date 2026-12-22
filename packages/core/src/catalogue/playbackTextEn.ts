@@ -300,6 +300,9 @@ export const playbackTextEn = {
   clearUpNext: "Clear Up Next",
   /** The toast after Up Next's Clear, offering Undo. */
   queueCleared: "Queue cleared",
+  /** The toast after [count] songs were removed from Up Next, offering Undo. */
+  removedFromQueue: (count: number): string =>
+    count === 1 ? "Removed from Queue" : `${formatNumber("en", count)} songs removed from Queue`,
   /** The button under Now Playing's controls while a song waits for the network (Play Downloaded Songs). */
   playDownloadedSongs: "Play Downloaded Songs",
   undo: "Undo",

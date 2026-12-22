@@ -90,6 +90,9 @@ export const itemActionsEn = {
   /** A song's star toggled from a swipe, a menu or the selection bar. */
   addedToFavorites: "Added to Favorites",
   addedSongsToFavorites: (count: number): string => `Added ${count} songs to Favorites`,
+  /** [count] songs unstarred; the toast offers Undo. */
+  removedFromFavorites: (count: number): string =>
+    count === 1 ? "Removed from Favorites" : `${count} songs removed from Favorites`,
   /** A song disliked from a menu or the selection bar; the toast offers Undo. */
   dislikedSong: "Song disliked",
   dislikedSongsCount: (count: number): string => `${count} songs disliked`,

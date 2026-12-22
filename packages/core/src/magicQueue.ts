@@ -1292,7 +1292,11 @@ export const magicQueueEdits = (
   const beforeKeys = new Set(before.entries.map((entry) => entry.key));
   const afterKeys = new Set(after.entries.map((entry) => entry.key));
   const added = after.entries
-    .filter((entry) => !recommended(entry) && !beforeKeys.has(entry.key))
+    // An older key is an entry Undo put back, lined up before.
+    .filter(
+      (entry) =>
+        !recommended(entry) && !beforeKeys.has(entry.key) && Number(entry.key) >= before.nextKey,
+    )
     .map((entry) => entry.trackId);
   const removed = before.entries
     .slice(before.index + 1)

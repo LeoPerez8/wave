@@ -473,6 +473,12 @@ describe("A Magic Queue in the queue", () => {
     assert.deepEqual(magicQueueEdits(session, lined, noA), { added: [], removed: ["a"] });
     const noQ = run(lined, { type: "remove", key: keyOf(lined, "q") });
     assert.deepEqual(magicQueueEdits(session, lined, noQ), { added: [], removed: [] });
+    // Undo puts the lined-up song back; it isn't lined up a second time.
+    const keys = [keyOf(lined, "q")];
+    const taken = run(lined, { type: "removeEntries", keys });
+    const back = run(taken, { type: "undoRemoveEntries", keys, before: lined });
+    assert.equal(back.entries.length, lined.entries.length);
+    assert.deepEqual(magicQueueEdits(session, taken, back), { added: [], removed: [] });
     // Playing on past a song is no removal.
     assert.deepEqual(magicQueueEdits(session, lined, run(lined, { type: "next" })), {
       added: [],

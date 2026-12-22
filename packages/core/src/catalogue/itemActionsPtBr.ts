@@ -73,6 +73,10 @@ export const itemActionsPtBr: typeof itemActionsEn = {
   addedToFavorites: "Adicionada às Favoritas",
   addedSongsToFavorites: (count) =>
     `${formatNumber("pt-BR", count)} músicas adicionadas às Favoritas`,
+  removedFromFavorites: (count) =>
+    count === 1
+      ? "Removida das Favoritas"
+      : `${formatNumber("pt-BR", count)} músicas removidas das Favoritas`,
   dislikedSong: "Marcada como não gostei",
   dislikedSongsCount: (count) => `${formatNumber("pt-BR", count)} músicas marcadas como não gostei`,
   addedToQueue: "Adicionada à fila",
