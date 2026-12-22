@@ -10,7 +10,7 @@ before(async () => {
   browser = await chromium.launch();
 });
 
-test("the guest can return to Library after a YouTube Music search or a full allowance", async () => {
+test("the guest browses, searches and follows their requests, with a full allowance too", async () => {
   await smokePartyGuest(browser, "http://localhost");
 });
 

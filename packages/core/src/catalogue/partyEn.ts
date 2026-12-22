@@ -2,15 +2,22 @@
 export const partyEn = {
   timer: "Sleep Timer",
   queue: "Queue",
-  next: "Up Next",
   name: "Your name (optional)",
   join: "Join the party",
   search: "Search songs or artists",
-  searchOnline: "Search YouTube Music",
   searching: "Searching…",
-  library: "Library",
+  /** The guest's list before a search, and with one. */
+  suggestions: "Suggestions",
+  results: "Results",
+  nextSong: (title: string) => `Up next: ${title}`,
   mine: "Your requests",
+  /** The guest's bar: how many songs they asked for. */
+  mineCount: (count: number) => `Your requests · ${count}`,
+  close: "Close",
   ask: "Request",
+  /** The Request and +1 buttons, for screen readers. */
+  askSong: (title: string) => `Request ${title}`,
+  voteSong: (title: string) => `+1 for ${title}`,
   waiting: "Waiting",
   queuedAt: (position: number) => {
     const last = position % 100;
@@ -33,13 +40,10 @@ export const partyEn = {
   invalid: "This link has expired",
   scan: "Scan the current party’s QR code.",
   empty: "No matching songs",
-  quota: "YouTube Music search unavailable. Try later or use the Library.",
+  quota: "YouTube Music search unavailable now.",
   /** The request's own notification, with Decline and Approve. */
   notification: (name: string, title: string) => `Request from ${name}: ${title}`,
   intro: "Choose a song for the party.",
-  back: "Back",
-  addVote: "Add my vote",
-  none: "No pending requests",
   slot: "Now Playing buttons",
   title: "Party Requests",
   /** Under the playing song's menu entry. */
