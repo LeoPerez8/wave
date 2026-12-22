@@ -166,6 +166,15 @@ Ten more in the same spirit as round 4. Specs: #2631 and #2632, with the rest ad
 | #78 Undo after clearing recent searches, removing a recognized song or a dislike | Accepted | #2627.                                                                                            |
 | #79 Covers and a tap to play in Disliked Songs                                   | Accepted | #2631.                                                                                            |
 
+## Lone Top result (2026-12-22, #2675)
+
+| Idea                                                                                             | Verdict          | Notes                                    |
+| ------------------------------------------------------------------------------------------------ | ---------------- | ---------------------------------------- |
+| Text centred on the cover, the next section 32 dp under it                                       | Accepted (#2675) |                                          |
+| The same inside a card, 24 dp to the next section                                                | Not taken        |                                          |
+| Long title on three large lines, the credit wrapping                                             | Rejected         | It left a gap under the cover.           |
+| Long title: notes on a smaller line, or a smaller name on two lines, never taller than the cover | Accepted (#2675) | Long credits and guest lists end in "…". |
+
 ## Ideas from @LeoPerez8 (2026-12-20, pending evaluation)
 
 - Automatically sync liked songs and playlists with YouTube Music.
