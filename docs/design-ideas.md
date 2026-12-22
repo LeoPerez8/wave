@@ -149,6 +149,23 @@ The Sleep Timer itself is removed (#2626).
 | #68 Go to a month in Listening History                      | Accepted | Lists set.                                                                                                                              |
 | #69 Copy a song's title and artist                          | Rejected |                                                                                                                                         |
 
+## Round 5 (2026-12-22, more small quality-of-life ideas)
+
+Ten more in the same spirit as round 4. Specs: #2631 and #2632, with the rest added to #2627 and #2628.
+
+| Idea                                                                             | Verdict  | Notes                                                                                             |
+| -------------------------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------- |
+| #70 Search and Shuffle Favorites when holding Wave's icon                        | Accepted | #2631.                                                                                            |
+| #71 Recent searches keep the artist, album or song opened, with its cover        | Accepted | #2628.                                                                                            |
+| #72 Find a song inside a genre                                                   | Accepted | #2628. The desktop app already has it.                                                            |
+| #73 Pin playlists to the top                                                     | Accepted | #2631. Above any sort.                                                                            |
+| #74 A new playlist takes the name of the album or artist added to it             | Rejected | It sounded complex to the owner.                                                                  |
+| #75 Tap an album's cover to see it whole, with zoom                              | Accepted | #2631.                                                                                            |
+| #76 Select several recognized songs                                              | Accepted | #2631.                                                                                            |
+| #77 Remove a play from Listening History                                         | Accepted | #2632. By swipe or selection, never a row in the song's menu. Leaves Stats and the taste profile. |
+| #78 Undo after clearing recent searches, removing a recognized song or a dislike | Accepted | #2627.                                                                                            |
+| #79 Covers and a tap to play in Disliked Songs                                   | Accepted | #2631.                                                                                            |
+
 ## Ideas from @LeoPerez8 (2026-12-20, pending evaluation)
 
 - Automatically sync liked songs and playlists with YouTube Music.
