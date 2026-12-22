@@ -343,7 +343,7 @@ export const useYtArtistSection = (
   const always = useYtOnlineAllowed();
   // Opened from a streamed song or not, it goes online only where it may.
   const integratedOpening = openedIntegrated && always;
-  const { state, enabled, openedAt, find, asking, retry } = useDeferredArtistSection(
+  const { state, enabled, openedAt, connected, find, asking, retry } = useDeferredArtistSection(
     name,
     contentReady,
     integratedOpening,
@@ -352,7 +352,6 @@ export const useYtArtistSection = (
   const popular = artistPopularSongs(state);
   const findAlbum = useMemo(() => libraryAlbumFinder(artistId, albums), [artistId, albums]);
 
-  const connected = online();
   // The Library toggle needs no finder; online additions wait for its deferred read.
   // Memoized: it filters every song of the artist, and the page's memos key on it.
   const view = useMemo(() => {
@@ -487,7 +486,8 @@ const useDeferredArtistSection = (
     if (hold.current !== null) visit.update(hold.current, context);
   });
   const work = ytArtistOpening(state, { ...context, name, now: openedAt });
-  const needsFinder = work.finder && online();
+  const connected = useSyncExternalStore(subscribeConnectivity, online);
+  const needsFinder = work.finder && connected;
   const loadedFind = useLoadedLibraryFinder(needsFinder);
   const asking = useCallback(() => {
     const live = reader.snapshot();
@@ -498,6 +498,7 @@ const useDeferredArtistSection = (
     state,
     enabled,
     openedAt,
+    connected,
     find: needsFinder ? loadedFind : null,
     retry: reader.tryAgain,
   };

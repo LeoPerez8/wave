@@ -31,6 +31,11 @@ that measures it. #1433 ran the comparison on the emulator and turned the compil
   `perf/sourceAudit.mjs`). One memo is allowed: `useWholeOrder`'s `[key]`, which the compiler
   can't preserve and leaves as written. Effects keep their arrays as written (checked in the
   compiled output) and aren't checked.
+- **A render subscribes to the stores it reads.** A call with no arguments (`online()`) keeps its
+  first answer, or the one from the last time its memo's other values changed (#2638). Use
+  `useSyncExternalStore`, `useReadEachRender` for what can't be subscribed to, or `"use no memo"`.
+  `perf/frozenReads.test.ts` compiles the files with such reads and fails on one its `ALLOWED`
+  doesn't explain. It doesn't see a read with only constant arguments.
 - **Tests run the hooks both ways.** `perf/reactCompilerBuilds.ts` loads a module as written and
   as the compiler builds it (babel-preset-expo's compiler, `target: "19"`, failing on any function
   it can't build). `stats/hooks.test.ts` and `settings/searchOnline.test.ts` run each case on

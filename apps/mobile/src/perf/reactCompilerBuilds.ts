@@ -62,23 +62,28 @@ interface Babel {
 
 // Babel and the compiler babel-preset-expo runs; neither is a direct dependency.
 const expoRequire = createRequire(createRequire(import.meta.url).resolve("expo/package.json"));
-const presetRequire = createRequire(expoRequire.resolve("babel-preset-expo"));
+/** Resolves what babel-preset-expo itself loads. */
+export const presetRequire = createRequire(expoRequire.resolve("babel-preset-expo"));
 
-const compile = (path: string, mayOptOut: boolean): string => {
+/**
+ * The plugins that compile [path] with babel-preset-expo's release options. [panicThreshold] says
+ * what a function the compiler can't build does: "none", as a release has it, leaves it as
+ * written; "all_errors" throws.
+ */
+export const compilerPlugins = (path: string, panicThreshold: "none" | "all_errors") => [
+  [presetRequire.resolve("@babel/plugin-syntax-typescript"), { isTSX: path.endsWith(".tsx") }],
+  [presetRequire.resolve("babel-plugin-react-compiler"), { target: "19", panicThreshold }],
+];
+
+/** The source of [path] as the React Compiler builds it, its JSX and types as written. */
+export const compile = (path: string, mayOptOut: boolean): string => {
   const babel = presetRequire("@babel/core") as Babel;
   const output = babel.transformSync(readFileSync(path, "utf8"), {
     filename: path,
     babelrc: false,
     configFile: false,
-    plugins: [
-      [presetRequire.resolve("@babel/plugin-syntax-typescript"), { isTSX: path.endsWith(".tsx") }],
-      [
-        presetRequire.resolve("babel-plugin-react-compiler"),
-        // babel-preset-expo's release options, except that a function the compiler
-        // can't build fails the test instead of staying as written.
-        { target: "19", panicThreshold: "all_errors" },
-      ],
-    ],
+    // A function the compiler can't build fails the test instead of staying as written.
+    plugins: compilerPlugins(path, "all_errors"),
   });
   const code = output?.code ?? "";
   if (!mayOptOut) assert.ok(code.includes("react/compiler-runtime"), `the compiler built ${path}`);

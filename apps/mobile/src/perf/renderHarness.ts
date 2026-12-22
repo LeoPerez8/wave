@@ -9,7 +9,13 @@ import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 
-import { appSrc, iconStubs, registerStubHooks, stubModule } from "./reactCompilerBuilds.ts";
+import {
+  appSrc,
+  compilerPlugins,
+  iconStubs,
+  registerStubHooks,
+  stubModule,
+} from "./reactCompilerBuilds.ts";
 
 export { iconStubs, stubModule };
 
@@ -309,12 +315,13 @@ export const stubImports = (
 /**
  * Imports [urls] with [stubs] replacing imports by specifier; `@/` resolves
  * to `src/` and `.tsx` modules are transformed with Babel. Hooks are removed
- * once the modules are loaded.
+ * once the modules are loaded. With [options.compiled], the app's modules load as the React
+ * Compiler builds them for a release, so a test sees the reads it freezes (#2638).
  */
 export const loadWithStubs = async <M extends readonly unknown[]>(
   urls: { readonly [K in keyof M]: string },
   stubs: Readonly<Record<string, string>>,
-  options: { readonly worklets?: boolean } = {},
+  options: { readonly worklets?: boolean; readonly compiled?: boolean } = {},
 ): Promise<M> => {
   const hooks = registerStubHooks(stubs, "", {
     resolve: (specifier, context, nextResolve) => {
@@ -330,7 +337,8 @@ export const loadWithStubs = async <M extends readonly unknown[]>(
       return nextResolve(specifier, context);
     },
     load(url, context, nextLoad) {
-      if (url.startsWith(appSrc.href) && url.endsWith(".tsx")) {
+      if (url.startsWith(appSrc.href) && (options.compiled ? /\.tsx?$/ : /\.tsx$/).test(url)) {
+        const isTSX = url.endsWith(".tsx");
         return {
           format: "module",
           source: babel.transformSync(readFileSync(new URL(url), "utf8"), {
@@ -338,7 +346,8 @@ export const loadWithStubs = async <M extends readonly unknown[]>(
             babelrc: false,
             configFile: false,
             plugins: [
-              [presetRequire.resolve("@babel/plugin-transform-typescript"), { isTSX: true }],
+              ...(options.compiled ? compilerPlugins(fileURLToPath(url), "none") : []),
+              [presetRequire.resolve("@babel/plugin-transform-typescript"), { isTSX }],
               [
                 presetRequire.resolve("@babel/plugin-transform-react-jsx"),
                 { runtime: "automatic" },
