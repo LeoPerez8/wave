@@ -3,7 +3,7 @@ import { useListScroll } from "@/lib/useListScroll";
 import { useScreenContent } from "@/lib/screenTiming";
 import { useLocalisation } from "@/localisation/localisation";
 import { heldAnimatedListScroll } from "@/motion/HeldScrollLock";
-import { libraryQueryHasContent } from "./sharedQueries";
+import { useLibraryQueryState } from "./sharedQueries";
 import { LineWithActions, ONE_LINE_ACTION_ROOM } from "@/catalog/PlayShuffle";
 import { useGenreSort } from "./genreSort";
 import { GenreSortButton } from "./SongSortButton";
@@ -371,9 +371,12 @@ export function ArtistsList({ empty }: { empty: string }) {
     [pill, owners, all.length, strings],
   );
   const artists = useMemo(() => narrowToFavorites(all, favorites.owners), [all, favorites.owners]);
-  useScreenContent(libraryQueryHasContent("artists"));
-  if (!libraryQueryHasContent("artists"))
-    return <LibraryReadFeedback queryKey="artists" list="artists" shape="artists" scan />;
+  const read = useLibraryQueryState("artists");
+  useScreenContent(read === "ready");
+  if (read !== "ready")
+    return (
+      <LibraryReadFeedback queryKey="artists" state={read} list="artists" shape="artists" scan />
+    );
   return (
     <NameList
       items={artists}
@@ -431,9 +434,10 @@ export function GenresList({ empty }: { empty: string }) {
     ),
     [largest, rowHeight],
   );
-  useScreenContent(libraryQueryHasContent("genres"));
-  if (!libraryQueryHasContent("genres"))
-    return <LibraryReadFeedback queryKey="genres" list="genres" shape="genres" scan />;
+  const read = useLibraryQueryState("genres");
+  useScreenContent(read === "ready");
+  if (read !== "ready")
+    return <LibraryReadFeedback queryKey="genres" state={read} list="genres" shape="genres" scan />;
   return (
     <NameList
       items={genres}
@@ -478,7 +482,8 @@ export function AlbumsList({ empty }: { empty: string }) {
     [pill, owners, all.length, strings],
   );
   const albums = useMemo(() => narrowToFavorites(all, favorites.owners), [all, favorites.owners]);
-  useScreenContent(libraryQueryHasContent("albums"));
+  const read = useLibraryQueryState("albums");
+  useScreenContent(read === "ready");
   const list = useRef<LegendListRef>(null);
   useTabScrollToTop(list);
   const bottomInset = useChromeInset();
@@ -499,8 +504,8 @@ export function AlbumsList({ empty }: { empty: string }) {
     [tile, selection],
   );
 
-  if (!libraryQueryHasContent("albums"))
-    return <LibraryReadFeedback queryKey="albums" list="albums" shape="albums" scan />;
+  if (read !== "ready")
+    return <LibraryReadFeedback queryKey="albums" state={read} list="albums" shape="albums" scan />;
   if (all.length === 0) return <NothingYet message={empty} />;
   const head = (
     <CountHead
