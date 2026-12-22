@@ -4,11 +4,51 @@
   "smoke_parallel": 2,
   "smokes": [
     {
-      "name": "good-atd",
-      "count": 20,
-      "image": "system-images;android-37.0;google_atd;x86_64",
+      "name": "closes-on-open",
+      "count": 3,
+      "image": "system-images;android-37.0;google_apis;x86_64",
+      "candidate": "closes-on-open",
+      "candidate_run": 50950220297,
+      "previous_run": 50950220297
+    },
+    {
+      "name": "dead-taps",
+      "count": 3,
+      "image": "system-images;android-37.0;google_apis;x86_64",
+      "candidate": "dead-taps",
+      "candidate_run": 50950220297,
+      "previous_run": 50950220297
+    },
+    {
+      "name": "too-many-aliases-37",
+      "count": 1,
+      "image": "system-images;android-37.0;google_apis;x86_64",
+      "candidate": "too-many-aliases",
+      "candidate_run": 50955467806,
+      "previous_run": 50950220297
+    },
+    {
+      "name": "too-many-aliases-36",
+      "count": 1,
+      "image": "system-images;android-36;google_apis;x86_64",
+      "candidate": "too-many-aliases",
+      "candidate_run": 50955467806,
+      "previous_run": 50950220297
+    },
+    {
+      "name": "good-36",
+      "count": 1,
+      "image": "system-images;android-36;google_apis;x86_64",
       "candidate": "candidate",
       "candidate_run": 50950220297,
+      "previous_run": 50950220297
+    },
+    {
+      "name": "repacked",
+      "count": 1,
+      "image": "system-images;android-37.0;google_apis;x86_64",
+      "candidate": "repack-1",
+      "candidate_run": 50955467806,
       "previous_run": 50950220297
     }
   ]

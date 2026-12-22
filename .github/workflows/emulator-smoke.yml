@@ -195,6 +195,42 @@ jobs:
           path: ${{ runner.temp }}/seed.tar
           retention-days: 1
 
+      # The whole check in one job, as a PR would run it: this build, then the smoke check on it.
+      - name: Download the previous release
+        if: matrix.build.smoke_image
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ matrix.build.previous_run }}
+          name: apk-previous
+          path: ${{ runner.temp }}/previous
+      - name: Download the seed Library
+        if: matrix.build.smoke_image
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ matrix.build.previous_run }}
+          name: seed
+          path: ${{ runner.temp }}/seed-in
+      - name: Boot the emulator
+        if: matrix.build.smoke_image
+        env:
+          IMAGE: ${{ matrix.build.smoke_image }}
+        run: bash "$SMOKE/boot.sh" "$IMAGE" "$RUNNER_TEMP/results"
+      - name: Smoke check
+        if: matrix.build.smoke_image
+        run: |
+          mkdir -p "$RUNNER_TEMP/seed" && tar -C "$RUNNER_TEMP/seed" -xf "$RUNNER_TEMP/seed-in/seed.tar"
+          node "$SMOKE/smoke.ts" --prev "$RUNNER_TEMP/previous/app-release.apk" \
+            --candidate apps/mobile/android/app/build/outputs/apk/release/app-release.apk \
+            --seed "$RUNNER_TEMP/seed" --out "$RUNNER_TEMP/results"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always() && matrix.build.smoke_image
+        with:
+          name: results-${{ matrix.build.name }}
+          path: ${{ runner.temp }}/results
+          retention-days: 1
+
   smoke:
     name: Smoke ${{ matrix.smoke.name }} ${{ matrix.smoke.n }}
     permissions:
