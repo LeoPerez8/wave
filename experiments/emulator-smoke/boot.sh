@@ -19,12 +19,20 @@ start=$SECONDS
   exit 1
 }
 note image_seconds $((SECONDS - start))
+# The emulator links libpulse, which the runner's image lacks.
+sudo apt-get install -y -qq --no-install-recommends libpulse0 > /dev/null || {
+  sudo apt-get update -qq
+  sudo apt-get install -y -qq --no-install-recommends libpulse0 > /dev/null
+}
+ldd "$ANDROID_HOME"/emulator/qemu/linux-x86_64/qemu-system-x86_64 | grep 'not found' || true
 "$ANDROID_HOME/emulator/emulator" -accel-check
 note emulator "$("$ANDROID_HOME/emulator/emulator" -version | grep -m1 -oE 'version [0-9.]+' | cut -d' ' -f2)"
 
+export ANDROID_AVD_HOME="$HOME/.android/avd"
+mkdir -p "$ANDROID_AVD_HOME"
 start=$SECONDS
 echo no | "$tools/avdmanager" create avd --force -n smoke -k "$image" > /dev/null
-config="$(find "$HOME/.android/avd" "${XDG_CONFIG_HOME:-$HOME/.config}/.android/avd" -path '*smoke.avd/config.ini' 2> /dev/null | head -n 1)"
+config="$ANDROID_AVD_HOME/smoke.avd/config.ini"
 # A small phone: fewer pixels for the software GPU. A hardware keyboard keeps the soft one away
 # from the tab bar.
 cat >> "$config" <<INI
