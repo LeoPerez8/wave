@@ -557,14 +557,12 @@ import {
 import {
   keepLyricsSearchText,
   selectLyricsCandidates,
-  selectLyricsSearchChange,
   selectLyricsIndexPage,
   selectLyricsIndexTarget,
   selectStaleLyricsIndexPage,
   selectLyricsTrackIdAtPath,
   type LyricsCandidate,
   type LyricsIndexTarget,
-  type LyricsWordsChange,
 } from "@wave/client/db/lyricsSearchIndex";
 import { knownVideoRows, selectKnownAmong, selectPlaylistedSongs } from "@wave/client/db/mixKnown";
 import { uniqueVideosSteps, type VideoPage } from "@wave/client/db/videoPages";
@@ -1948,22 +1946,12 @@ export class LibraryStore extends Context.Service<
     /** Track id currently using a file path, if any. */
     readonly lyricsTrackIdAtPath: (path: string) => Effect.Effect<number | null, LibraryStoreError>;
     /**
-     * What indexing [lyrics] for [trackId] would change, read off the JS thread so the
-     * write holds it only for what's left (#2467).
-     */
-    readonly lyricsSearchChange: (
-      trackId: number,
-      lyrics: string | null,
-    ) => Effect.Effect<LyricsWordsChange, LibraryStoreError>;
-    /**
      * Stores timestamp-free lyrics and their searchable word positions, local to
      * this phone. Empty lyrics mark the file checked; null removes the song.
-     * [change] is `lyricsSearchChange`'s answer for the same lyrics, when read.
      */
     readonly keepLyricsSearchText: (
       trackId: number,
       lyrics: string | null,
-      change?: LyricsWordsChange,
     ) => Effect.Effect<void, LibraryStoreError>;
     /** Indexed phrase candidates; Core finds their matching line and highlight ranges. */
     readonly searchLyrics: (
@@ -3623,15 +3611,8 @@ const make = Effect.gen(function* () {
     lyricsTrackIdAtPath: (path) =>
       attempt("find lyrics index track", (db) => selectLyricsTrackIdAtPath(db, path)),
 
-    lyricsSearchChange: (trackId, lyrics) =>
-      attempt("read what indexing lyrics changes", (db) =>
-        selectLyricsSearchChange(db, trackId, lyrics),
-      ),
-
-    keepLyricsSearchText: (trackId, lyrics, change) =>
-      writeAttempt("index lyrics for Search", () =>
-        keepLyricsSearchText(db, trackId, lyrics, change),
-      ),
+    keepLyricsSearchText: (trackId, lyrics) =>
+      writeAttempt("index lyrics for Search", () => keepLyricsSearchText(db, trackId, lyrics)),
 
     searchLyrics: (query) =>
       attempt("search indexed lyrics", (db) => selectLyricsCandidates(db, query)),

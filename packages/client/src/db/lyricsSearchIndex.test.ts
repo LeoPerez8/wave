@@ -10,7 +10,6 @@ import { creditSplits } from "./credits.ts";
 import {
   keepLyricsSearchText,
   selectLyricsCandidates,
-  selectLyricsSearchChange,
   selectLyricsIndexPage,
   selectLyricsSearchText,
   selectStaleLyricsIndexPage,
@@ -241,49 +240,6 @@ describe("local lyrics search index", () => {
       selectLyricsCandidates(db, "three four").map(({ trackId }) => trackId),
       [longer],
     );
-  });
-
-  test("a read says what a write would change, and the write given it does just that (#2467)", () => {
-    const timed = saveTrack("Timed");
-    const reworded = saveTrack("Reworded");
-    const fresh = saveTrack("Fresh");
-    keepLyricsSearchText(db, timed, "Oh, a tarde cai\nQue amar é um deserto");
-    keepLyricsSearchText(db, reworded, "one two three");
-    db.run(sql`UPDATE lyrics_search_index SET version = 0`);
-    const lrc = "[00:12.400]Oh, a tarde cai\n[01:42.150]Que amar é um deserto";
-    const wordRows = () =>
-      db.all(sql`SELECT rowid, track_id, position, word FROM lyrics_search_words`);
-
-    assert.equal(selectLyricsSearchChange(db, timed, lrc), "text", "only line times were added");
-    assert.equal(selectLyricsSearchChange(db, reworded, "[00:01.00]one three two"), "all");
-    assert.equal(selectLyricsSearchChange(db, reworded, "[00:01.00]one two three four"), "all");
-    assert.equal(selectLyricsSearchChange(db, fresh, "new song"), "all", "not indexed yet");
-    assert.equal(selectLyricsSearchChange(db, timed, null), "all", "removing it");
-
-    const before = wordRows();
-    const { queries } = traceQueries(db, () => keepLyricsSearchText(db, timed, lrc, "text"));
-    assert.deepEqual(
-      queries.map((q) => q.sql.split(" ")[0]!.toUpperCase()),
-      ["UPDATE"],
-      "the write reads nothing and leaves the words alone",
-    );
-    assert.deepEqual(wordRows(), before);
-    assert.equal(selectLyricsSearchText(db, timed), lrc);
-    assert.equal(selectLyricsSearchChange(db, timed, lrc), "none", "written at this version");
-    assert.equal(selectLyricsSearchChange(db, timed, ` ${lrc}\n`), "none", "trimmed as written");
-
-    keepLyricsSearchText(db, reworded, "[00:01.00]one three two", "all");
-    assert.deepEqual(
-      selectLyricsCandidates(db, "three two").map(({ trackId }) => trackId),
-      [reworded],
-    );
-  });
-
-  test("a song with no words, read again with times, keeps its empty row", () => {
-    const id = saveTrack("Instrumental");
-    keepLyricsSearchText(db, id, "...");
-    db.run(sql`UPDATE lyrics_search_index SET version = 0`);
-    assert.equal(selectLyricsSearchChange(db, id, "[00:01.00]..."), "text");
   });
 
   test("a Library song that lost its file is found by the stale-index sweep", () => {

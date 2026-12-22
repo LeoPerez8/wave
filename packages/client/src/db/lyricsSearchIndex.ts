@@ -6,12 +6,8 @@ import {
   LYRICS_INDEX_VERSION,
   keepLyricsWords,
   selectLyricsWordCandidates,
-  selectLyricsWordsChange,
   type LyricsWordIndex,
-  type LyricsWordsChange,
 } from "./lyricsWordIndex.ts";
-
-export type { LyricsWordsChange } from "./lyricsWordIndex.ts";
 import * as schema from "./schema.ts";
 
 const LIBRARY_LYRICS: LyricsWordIndex = {
@@ -100,28 +96,16 @@ export const selectStaleLyricsIndexPage = (
 };
 
 /**
- * What indexing [lyrics] for [trackId] would change (`selectLyricsWordsChange`): a read, so
- * the background fill asks it off the JS thread and its write does only what's left.
- */
-export const selectLyricsSearchChange = (
-  db: LibraryDatabase,
-  trackId: number,
-  lyrics: string | null,
-): LyricsWordsChange => selectLyricsWordsChange(db, LIBRARY_LYRICS, trackId, lyrics);
-
-/**
  * Replaces [trackId]'s indexed lyrics (`keepLyricsWords`): LRC when synced
  * (Core's `lyricsIndexText`), plain text otherwise. Lyrics read as empty
  * keep an empty row, so the background fill reads the file once until a scan or
- * lyrics write refreshes it; null removes the song from the index. [change],
- * when given, is `selectLyricsSearchChange`'s answer for the same lyrics.
+ * lyrics write refreshes it; null removes the song from the index.
  */
 export const keepLyricsSearchText = (
   db: LibraryDatabase,
   trackId: number,
   lyrics: string | null,
-  change?: LyricsWordsChange,
-): void => keepLyricsWords(db, LIBRARY_LYRICS, trackId, lyrics, change);
+): void => keepLyricsWords(db, LIBRARY_LYRICS, trackId, lyrics);
 
 /** Library songs whose indexed lyrics hold [query]'s words in order (`selectLyricsWordCandidates`). */
 export const selectLyricsCandidates = (db: LibraryDatabase, query: string): LyricsCandidate[] =>
