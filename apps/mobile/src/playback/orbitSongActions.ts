@@ -120,6 +120,7 @@ const openPressedMenu = (read: () => Promise<(() => void) | null>): void => {
         onChrome: pressed?.onChrome ?? false,
         radius: pressed?.radius,
         ...(pressed?.menuAllowed ? { menuAllowed: pressed.menuAllowed } : {}),
+        nothingOpened: pressed?.nothingOpened,
       });
     }),
   );

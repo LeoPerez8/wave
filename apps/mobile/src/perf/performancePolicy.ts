@@ -696,7 +696,7 @@ export const OPENING_REQUESTS: Record<string, Exception> = {
     reason:
       "Only a guest submitting the YouTube Music tab's search sends this request. Now Playing installs the listener. The host checks consent, connectivity, mobile data and the shared allowance before sending (#2445).",
   },
-  "catalog/songArtwork.ts#useSongArtwork": {
+  "catalog/songArtwork.ts#useShownCover": {
     kind: "opening",
     reason:
       "Visible artwork recovery (#2539) waits for screen settlement and a cancellable free turn, checks Android connectivity and YT Music consent before each request and uses the shared search allowance for missing recordings. Only qualifying songs and albums persist artwork.",
