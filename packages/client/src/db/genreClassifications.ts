@@ -404,7 +404,7 @@ export const pendingGenreStreams = (
       FROM play_events e
       LEFT JOIN genre_copies c ON c.copy = 'video:' || e.video_id
       LEFT JOIN genre_classifications g ON g.recording = c.recording
-      WHERE e.video_id IS NOT NULL AND e.counted = 1
+      WHERE e.video_id IS NOT NULL AND e.counted = 1 AND NOT e.removed
         AND (g.rules IS NULL OR g.rules != ${version})
         AND 'video:' || e.video_id NOT IN (SELECT value FROM json_each(${JSON.stringify(skip)}))
       GROUP BY e.video_id
@@ -422,7 +422,7 @@ export const latestPendingGenreStream = (
   skip: readonly string[] = [],
 ): PendingGenreStream | null => {
   const latest = db.get<{ videoId: string | null } | undefined>(
-    sql`SELECT video_id AS "videoId" FROM play_events WHERE counted = 1
+    sql`SELECT video_id AS "videoId" FROM play_events WHERE counted = 1 AND NOT removed
       ORDER BY started_at DESC, id DESC LIMIT 1`,
   );
   if (latest?.videoId == null || skip.includes(videoGenreCopy(latest.videoId))) return null;
@@ -433,7 +433,7 @@ export const latestPendingGenreStream = (
         FROM play_events e
         LEFT JOIN genre_copies c ON c.copy = 'video:' || e.video_id
         LEFT JOIN genre_classifications g ON g.recording = c.recording
-        WHERE e.video_id = ${latest.videoId} AND e.counted = 1
+        WHERE e.video_id = ${latest.videoId} AND e.counted = 1 AND NOT e.removed
           AND (g.rules IS NULL OR g.rules != ${version})
         GROUP BY e.video_id`,
     ) ?? null

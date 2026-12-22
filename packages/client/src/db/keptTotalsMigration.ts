@@ -67,10 +67,23 @@ const ADD_CREDITED = `ON CONFLICT (kind, span, bucket, entity) DO UPDATE SET
     listened_ms = listened_ms + excluded.listened_ms,
     latest_play_at = max(latest_play_at, excluded.latest_play_at)`;
 
-/** Marks the day of the play [row] owed, when it is counted. */
-const oweDay = (row: string, key: (row: string) => string = fileSongKeySql) => `
+/** Whether the play [row] counts, as SQL: what the triggers below sum. */
+type Counts = (row: string) => string;
+
+/** A play counts when it was counted: the rule until plays could be removed. */
+const counted: Counts = (row) => `${row}.counted`;
+
+/** A play counts when it was counted and the owner hasn't removed it (`mKeptTotalsWithRemovals`). */
+const countedKept: Counts = (row) => `(${row}.counted AND NOT ${row}.removed)`;
+
+/** Marks the day of the play [row] owed, when it counts. */
+const oweDay = (
+  row: string,
+  key: (row: string) => string = fileSongKeySql,
+  counts: Counts = counted,
+) => `
   INSERT INTO owed_days (song, day) SELECT ${key(row)}, ${row}.started_at / ${DAY_MS}
-    WHERE ${row}.counted ON CONFLICT DO NOTHING;`;
+    WHERE ${counts(row)} ON CONFLICT DO NOTHING;`;
 
 /** Sums the credited buckets of [song]'s credits in one [span] and [bucket] again. */
 const creditAgain = (song: string, span: string, bucket: string) => `
@@ -102,31 +115,34 @@ const PLAY_COLUMNS = "track_id, video_id, recording_key, started_at, listened_ms
 const accounted = (id: string) => `(${id} > (SELECT seed_until FROM kept_totals_state)
   OR ${id} <= (SELECT seeded_through FROM kept_totals_state))`;
 
-/** Whether the play [row] was counted from a playlist. */
-const fromPlaylist = (row: string) =>
-  `(${row}.counted AND ${row}.context_type = 'playlist' AND ${row}.context_id IS NOT NULL)`;
+/** Whether the play [row] counts from a playlist. */
+const fromPlaylist = (row: string, counts: Counts = counted) =>
+  `(${counts(row)} AND ${row}.context_type = 'playlist' AND ${row}.context_id IS NOT NULL)`;
 
-/** Adds the playlist play [row], when it is one, to its playlist's day and block. */
-const addPlaylistPlay = (row: string) => `
+/**
+ * Adds the playlist play [row], when it is one, to its playlist's day and block. [latest] is the
+ * latest play kept so far: null once every play of the day was removed, which `max` would keep.
+ */
+const addPlaylistPlay = (row: string, counts: Counts = counted, latest = "latest_play_at") => `
   INSERT INTO playlist_play_buckets (context_id, span, bucket, counted_plays, latest_play_at)
     SELECT * FROM (${spans(row)
       .map(
         ({ span, bucket }) => `SELECT ${row}.context_id, ${span}, ${bucket}, 1, ${row}.started_at`,
       )
-      .join(" UNION ALL ")}) WHERE ${fromPlaylist(row)}
+      .join(" UNION ALL ")}) WHERE ${fromPlaylist(row, counts)}
     ON CONFLICT (context_id, span, bucket) DO UPDATE SET counted_plays = counted_plays + 1,
-      latest_play_at = max(latest_play_at, excluded.latest_play_at);`;
+      latest_play_at = max(${latest}, excluded.latest_play_at);`;
 
 /** Takes the playlist play [row], when it was one, out of its day and block, finding their latest again. */
-const removePlaylistPlay = (row: string) =>
+const removePlaylistPlay = (row: string, counts: Counts = counted) =>
   spans(row)
     .map(
       ({ span, bucket, size }) => `
   UPDATE playlist_play_buckets SET counted_plays = counted_plays - 1,
     latest_play_at = (SELECT max(e.started_at) FROM play_events AS e
-      WHERE e.context_type = 'playlist' AND e.context_id = ${row}.context_id AND e.counted
+      WHERE e.context_type = 'playlist' AND e.context_id = ${row}.context_id AND ${counts("e")}
         AND e.started_at BETWEEN (${bucket}) * ${size} AND (${bucket}) * ${size} + ${size - 1})
-  WHERE ${fromPlaylist(row)} AND context_id = ${row}.context_id AND span = ${span} AND bucket = ${bucket};`,
+  WHERE ${fromPlaylist(row, counts)} AND context_id = ${row}.context_id AND span = ${span} AND bucket = ${bucket};`,
     )
     .join("");
 
@@ -623,4 +639,70 @@ END;
 CREATE TRIGGER kept_album_insert AFTER INSERT ON albums BEGIN
   ${owe("song IN (SELECT 's:' || id FROM songs WHERE album_key = new.key)")}
   ${ONLINE_CHANGED}
+END;`;
+
+/**
+ * Part of migration `0096_play_removals` (#2671): the kept totals count the plays not removed.
+ * Only the triggers over the plays change. Removing a play or undoing it writes `removed` on its
+ * row, which owes its day and moves its recording's and playlist's counts as any other change to
+ * the play does. No play is removed yet, so the totals kept stand as they are.
+ */
+export const mKeptTotalsWithRemovals = `DROP TRIGGER kept_play_insert;
+--> statement-breakpoint
+DROP TRIGGER kept_play_change;
+--> statement-breakpoint
+DROP TRIGGER kept_play_delete;
+--> statement-breakpoint
+DROP TRIGGER kept_recording_change;
+--> statement-breakpoint
+DROP TRIGGER kept_recording_delete;
+--> statement-breakpoint
+DROP TRIGGER kept_playlist_change;
+--> statement-breakpoint
+DROP TRIGGER kept_playlist_delete;
+--> statement-breakpoint
+CREATE TRIGGER kept_play_insert AFTER INSERT ON play_events BEGIN
+  INSERT INTO played_songs (song, track_id, video_id, recording_key, state)
+    VALUES (${songKeySql("new")}, new.track_id, new.video_id, new.recording_key, 1)
+    ON CONFLICT (song) DO UPDATE SET state = 1 WHERE state = 2 AND excluded.video_id IS NOT NULL;
+${oweDay("new", songKeySql, countedKept)}
+${countRecording("new.recording_key", countedKept("new"))}
+${addPlaylistPlay("new", countedKept, "coalesce(latest_play_at, 0)")}
+END;
+--> statement-breakpoint
+CREATE TRIGGER kept_play_change
+AFTER UPDATE OF song_id, started_at, listened_ms, counted, removed ON play_events
+WHEN (${countedKept("old")} OR ${countedKept("new")}) AND (old.song_id IS NOT new.song_id
+  OR old.started_at <> new.started_at OR old.listened_ms <> new.listened_ms
+  OR old.counted <> new.counted OR old.removed <> new.removed) BEGIN
+${oweDay("old", songKeySql, countedKept)}
+${oweDay("new", songKeySql, countedKept)}
+END;
+--> statement-breakpoint
+CREATE TRIGGER kept_play_delete AFTER DELETE ON play_events WHEN ${countedKept("old")} BEGIN
+${oweDay("old", songKeySql, countedKept)}
+END;
+--> statement-breakpoint
+CREATE TRIGGER kept_recording_change AFTER UPDATE OF recording_key, counted, removed ON play_events
+WHEN ${accounted("new.id")} BEGIN
+${countRecording("old.recording_key", `-${countedKept("old")}`)}
+${countRecording("new.recording_key", countedKept("new"))}
+END;
+--> statement-breakpoint
+CREATE TRIGGER kept_recording_delete AFTER DELETE ON play_events
+WHEN ${countedKept("old")} AND ${accounted("old.id")} BEGIN
+${countRecording("old.recording_key", "-1")}
+END;
+--> statement-breakpoint
+CREATE TRIGGER kept_playlist_change
+AFTER UPDATE OF context_type, context_id, started_at, counted, removed ON play_events
+WHEN ${accounted("new.id")}
+  AND (${fromPlaylist("old", countedKept)} OR ${fromPlaylist("new", countedKept)}) BEGIN
+${removePlaylistPlay("old", countedKept)}
+${addPlaylistPlay("new", countedKept, "coalesce(latest_play_at, 0)")}
+END;
+--> statement-breakpoint
+CREATE TRIGGER kept_playlist_delete AFTER DELETE ON play_events
+WHEN ${fromPlaylist("old", countedKept)} AND ${accounted("old.id")} BEGIN
+${removePlaylistPlay("old", countedKept)}
 END;`;

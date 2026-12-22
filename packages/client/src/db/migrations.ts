@@ -9,6 +9,7 @@
 
 import type { LibraryDatabase } from "./database.ts";
 import { mKeptPlayTotals, mQuietKeptTriggers } from "./keptTotalsMigration.ts";
+import { mPlayRemovals } from "./playRemovalsMigration.ts";
 import { recoverLeftCredits } from "./leftCredits.ts";
 import { linkPlaylistItemSongs, mPlaylistItemSongs } from "./playlistItemSongs.ts";
 import { buildSongs, mSongs } from "./songsMigration.ts";
@@ -2068,6 +2069,7 @@ export default {
       { idx: 93, when: 1_799_841_600_000, tag: "0093_video_originals", breakpoints: true },
       { idx: 94, when: 1_799_928_000_000, tag: "0094_beat_edges", breakpoints: true },
       { idx: 95, when: 1_800_014_400_000, tag: "0095_recognized_songs", breakpoints: true },
+      { idx: 96, when: 1_800_100_800_000, tag: "0096_play_removals", breakpoints: true },
     ],
   },
   migrations: {
@@ -2167,5 +2169,6 @@ export default {
     m0093,
     m0094,
     m0095,
+    m0096: mPlayRemovals,
   },
 };

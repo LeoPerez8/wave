@@ -44,7 +44,7 @@ const UNKNOWN: PlaySnapshot = {
 
 const PAGE = 50;
 
-/** Counted plays in [order] by start, past [where]: the rows history shows. */
+/** Counted plays not removed in [order] by start, past [where]: the rows history shows. */
 const readPlays = (
   db: LibraryDatabase,
   where: SQL | undefined,
@@ -60,7 +60,7 @@ const readPlays = (
     sql`
     SELECT id, track_id, video_id, recording_key, streamed_song, started_at, snapshot, song_id, duration_ms
     FROM play_events ${index}
-    WHERE counted = 1 AND imported_from IS NULL ${where ? sql`AND ${where}` : sql.empty()}
+    WHERE counted = 1 AND imported_from IS NULL AND NOT removed ${where ? sql`AND ${where}` : sql.empty()}
     ORDER BY started_at ${by}, id ${by} LIMIT ${limit}`,
     historyPlay,
   );
@@ -144,7 +144,7 @@ export const newerListeningHistory = (
 /**
  * The plays around [playId], newest first: 25 newer than it, then it and 24
  * older, fewer newer near the newest play. A play history doesn't show
- * (uncounted, imported, gone) opens the newest page instead.
+ * (uncounted, imported, removed, gone) opens the newest page instead.
  */
 export const listeningHistoryAround = (
   db: LibraryDatabase,

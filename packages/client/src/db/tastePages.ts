@@ -173,10 +173,11 @@ const TASTE_WRITES: readonly string[] = [
   // Progress of a play that says nothing either side reads the same profile, whichever
   // listened time a page saw: the row keeps its place in the (started_at, id) walk.
   // A play's song is its song's file, or its video's, or the Library song with its video id or key.
-  `UPDATE OF track_id, video_id, recording_key, song_id, started_at, listened_ms, end_reason ON play_events
+  `UPDATE OF track_id, video_id, recording_key, song_id, started_at, listened_ms, end_reason, removed ON play_events
     WHEN NOT (
     OLD.track_id IS NEW.track_id AND OLD.video_id IS NEW.video_id AND OLD.song_id IS NEW.song_id
     AND OLD.recording_key IS NEW.recording_key AND OLD.started_at = NEW.started_at
+    AND OLD.removed = NEW.removed
     AND ${SAYS_NOTHING("OLD")} AND ${SAYS_NOTHING("NEW")})`,
 ];
 

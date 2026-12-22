@@ -82,6 +82,7 @@ import {
   selectStarredSong,
 } from "./favoritesWithoutFile.ts";
 import { storedMatchTitle } from "./playlistMatchTitles.ts";
+import { isRemovedPlay } from "./playRemovals.ts";
 import * as schema from "./schema.ts";
 import { songOfTrack } from "./songs.ts";
 import { songFavoriteId, songOfFavoriteId, starFiled } from "./stars.ts";
@@ -2270,6 +2271,8 @@ const applyPlay = (
           ? "streamed-counter"
           : row.importedFrom,
       ongoing: false,
+      // Its removal may have come first (`play_removals`).
+      removed: isRemovedPlay(row.id),
       pushed: true,
     })
     .run();

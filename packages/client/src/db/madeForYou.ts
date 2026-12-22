@@ -77,7 +77,7 @@ export const madeForYouListening = (
         c.last_counted_at AS "lastCountedAt",
         (c.last_counted_at IS NOT NULL AND (c.last_counted_at < ${today} OR EXISTS (
           SELECT 1 FROM play_events AS p WHERE p.song_id = f.song_id AND p.started_at < ${today}
-            AND p.counted = 1))) AS "countedBeforeToday",
+            AND p.counted = 1 AND NOT p.removed))) AS "countedBeforeToday",
         s.added_at AS "starredAt"
       FROM tracks AS t
       LEFT JOIN song_files AS f ON f.track_id = t.id
@@ -134,7 +134,7 @@ export const throwbackPlays = (
         p.started_at AS "at", p.imported_from = 'blackplayer' AS "imported"
       FROM play_events AS p
       LEFT JOIN tracks AS t ON t.id = ${songFileSql(sql`p.song_id`)}
-      WHERE p.counted = 1 AND (p.imported_from IS NULL OR p.imported_from = 'blackplayer')
+      WHERE p.counted = 1 AND NOT p.removed AND (p.imported_from IS NULL OR p.imported_from = 'blackplayer')
         AND (${inside})`,
   );
   const streams = streamedSongsOf(
@@ -153,5 +153,6 @@ export const throwbackPlays = (
 /** When the oldest counted play started (Throwbacks' last step), or null with none. */
 export const oldestCountedPlayAt = (db: LibraryDatabase): number | null =>
   db.get<{ at: number } | undefined>(
-    sql`SELECT started_at AS "at" FROM play_events WHERE counted = 1 ORDER BY started_at LIMIT 1`,
+    sql`SELECT started_at AS "at" FROM play_events WHERE counted = 1 AND NOT removed
+      ORDER BY started_at LIMIT 1`,
   )?.at ?? null;

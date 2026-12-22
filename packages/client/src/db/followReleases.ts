@@ -175,7 +175,7 @@ export const followReleaseListening = (db: LibraryDatabase, releases: readonly F
   if (counted !== null) for (const key of counted) played.add(key);
   else if (allKeys.size)
     for (const p of db.all<{ key: string | null }>(
-      sql`SELECT recording_key AS "key" FROM play_events WHERE counted = 1
+      sql`SELECT recording_key AS "key" FROM play_events WHERE counted = 1 AND NOT removed
         AND recording_key IN (SELECT value FROM json_each(${jsonList([...allKeys])}))`,
     ))
       if (p.key) played.add(p.key);
