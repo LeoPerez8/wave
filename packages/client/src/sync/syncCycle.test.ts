@@ -24,6 +24,7 @@ import {
   selectFavoriteTrackIds,
   setFavorites,
 } from "../db/playHistory.ts";
+import { deletePlaylists, undoPlaylistsDeletion } from "../db/playlistDeletion.ts";
 import { removeDislikes, restoreDislikes, selectDislikes, setDislikes } from "../db/dislikes.ts";
 import { stampLook, stampLooksKept, stampPreference } from "../db/sync.ts";
 import { countFollows, removeFollow, saveFollow, selectFollow } from "../db/follows.ts";
@@ -393,6 +394,40 @@ describe("syncCycle", () => {
     await a.sync();
     await b.sync();
     assert.deepEqual(playlistTitles(b.db), []);
+  });
+
+  test("Undo of a delete that already synced brings the playlist back on every phone", async () => {
+    const service = testSyncService();
+    const a = await phone(service);
+    const b = await phone(service);
+    const { playlistId } = createPlaylist(
+      a.db,
+      "Drive",
+      [
+        { source: "library", trackId: a.track("Airbag") },
+        { source: "library", trackId: a.track("Lucky") },
+        { source: "library", trackId: a.track("Paranoid Android") },
+      ],
+      a.now(),
+    );
+    const lucky = selectPlaylist(a.db, playlistId)?.items[1]?.itemId ?? -1;
+    removePlaylistItems(a.db, playlistId, [lucky], a.now());
+    await a.sync();
+    await b.sync();
+    const deletion = deletePlaylists(a.db, [playlistId], a.now());
+    await a.sync();
+    await b.sync();
+    assert.deepEqual(playlistTitles(b.db), []);
+
+    undoPlaylistsDeletion(a.db, deletion, a.now());
+    await a.sync();
+    await b.sync();
+    for (const { db } of [a, b]) {
+      assert.deepEqual(playlistTitles(db), [
+        { name: "Drive", songs: ["Airbag", "Paranoid Android"] },
+      ]);
+      assert.equal(selectPlaylistGraveyard(db, selectPlaylists(db)[0]!.id).length, 1);
+    }
   });
 
   test("two phones editing one playlist offline keep both edits", async () => {

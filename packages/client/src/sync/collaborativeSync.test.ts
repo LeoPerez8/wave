@@ -19,6 +19,11 @@ import {
 import { creditSplits } from "../db/credits.ts";
 import { removeTracks, signOut } from "../db/missingSongs.ts";
 import {
+  confirmHeldDeletes,
+  deletePlaylists,
+  undoPlaylistsDeletion,
+} from "../db/playlistDeletion.ts";
+import {
   addToPlaylist,
   deletePlaylist,
   createPlaylist,
@@ -356,6 +361,172 @@ describe("leaving and signing out", () => {
       selectCollaborations(ana.db).map((each) => each.owned),
       [true],
     );
+  });
+});
+
+describe("a delete held while its toast offers Undo", () => {
+  const NOBODY: ReadonlySet<number> = new Set();
+  const WITH_KARMA = {
+    name: "Night Drive",
+    songs: ["Airbag", "Lucky", "unsearched:Karma Police"],
+  };
+
+  /** Ana deleted "Drive", held; [deletes] counts the deletes of it her phone sent, [sent] every push. */
+  const held = async () => {
+    const all = await shared();
+    const { world, ana, bea, drive } = all;
+    await bea.sync();
+    await ana.sync();
+    const account = world.account("ana");
+    const { request } = account;
+    const pushes: string[] = [];
+    let offline = false;
+    Object.assign(account, {
+      request: async (method: "GET" | "POST", path: string, body: string | null) => {
+        if (offline) throw Object.assign(new Error("offline"), { code: "ERR_WAVE_OFFLINE" });
+        if (method === "POST") pushes.push(body ?? "");
+        return request(method, path, body);
+      },
+    });
+    const deletion = deletePlaylists(ana.db, [drive.id], ana.now());
+    assert.deepEqual(deletion, { deleted: [], held: [drive.id] });
+    /** Bea renames the playlist and adds a song to it. */
+    const beaEdits = async () => {
+      const { id } = bea.playlist("Drive");
+      renamePlaylist(bea.db, id, "Night Drive", bea.now());
+      const karma = { source: "library" as const, trackId: bea.track("Karma Police") };
+      addToPlaylist(bea.db, id, [karma], bea.now());
+      await bea.sync();
+    };
+    return {
+      ...all,
+      deletion,
+      beaEdits,
+      sent: () => pushes.length,
+      deletes: () =>
+        pushes
+          .flatMap(
+            (body) => (JSON.parse(body) as { playlists?: { deleted: boolean }[] }).playlists ?? [],
+          )
+          .filter((row) => row.deleted).length,
+      setOffline: (value: boolean) => {
+        offline = value;
+      },
+    };
+  };
+
+  test("a sync sends nothing of it, and no pull brings it back on screen", async () => {
+    const { ana, bea, beaEdits, sent } = await held();
+    await ana.sync();
+    assert.equal(sent(), 0);
+    await beaEdits();
+    await ana.sync();
+    await ana.sync();
+    assert.deepEqual(playlists(ana), []);
+    assert.equal(sent(), 0);
+    // The others still have it, still shared.
+    await bea.sync();
+    assert.equal(selectCollaborations(bea.db).length, 1);
+  });
+
+  test("Undo shows it again with what the others changed meanwhile, and sends nothing", async () => {
+    const { ana, beaEdits, deletion, sent } = await held();
+    await beaEdits();
+    await ana.sync();
+    undoPlaylistsDeletion(ana.db, deletion, ana.now());
+    assert.deepEqual(playlists(ana), [WITH_KARMA]);
+    assert.deepEqual(confirmHeldDeletes(ana.db, NOBODY, ana.now()), []);
+    await ana.sync();
+    assert.equal(sent(), 0);
+    assert.deepEqual(playlists(ana), [WITH_KARMA]);
+  });
+
+  test("an edit made before the delete waits with it, and goes up after Undo", async () => {
+    const { ana, bea, drive, deletion } = await held();
+    undoPlaylistsDeletion(ana.db, deletion, ana.now());
+    renamePlaylist(ana.db, drive.id, "Road", ana.now());
+    const again = deletePlaylists(ana.db, [drive.id], ana.now());
+    await ana.sync();
+    await bea.sync();
+    assert.equal(playlists(bea)[0]?.name, "Drive");
+    undoPlaylistsDeletion(ana.db, again, ana.now());
+    await ana.sync();
+    await bea.sync();
+    assert.equal(playlists(bea)[0]?.name, "Road");
+  });
+
+  test("confirmed, it is sent once, and the others keep a private copy", async () => {
+    const { ana, bea, drive, deletes } = await held();
+    await ana.sync();
+    assert.deepEqual(confirmHeldDeletes(ana.db, NOBODY, ana.now()), [drive.id]);
+    await ana.sync();
+    await ana.sync();
+    assert.equal(deletes(), 1);
+    assert.deepEqual(playlists(ana), []);
+    await bea.sync();
+    assert.equal(selectPrivateCopyNotices(bea.db).length, 1);
+    assert.deepEqual(playlists(bea), [{ name: "Drive", songs: ["Airbag", "unsearched:Lucky"] }]);
+  });
+
+  test("confirmed offline at the next start, it is sent once back online", async () => {
+    const { ana, drive, deletes, sent, setOffline } = await held();
+    setOffline(true);
+    await assert.rejects(ana.sync());
+    // Wave starts again: no toast offers Undo any more.
+    assert.deepEqual(confirmHeldDeletes(ana.db, NOBODY, ana.now()), [drive.id]);
+    await assert.rejects(ana.sync());
+    // And once more, still offline.
+    assert.deepEqual(confirmHeldDeletes(ana.db, NOBODY, ana.now()), []);
+    await assert.rejects(ana.sync());
+    assert.equal(sent(), 0);
+    setOffline(false);
+    await ana.sync();
+    await ana.sync();
+    assert.equal(deletes(), 1);
+    assert.deepEqual(playlists(ana), []);
+  });
+
+  test("signed out and in again, it stays hidden, and goes with the next sign-in once confirmed", async () => {
+    const { ana, bea, drive, deletes } = await held();
+    ana.signOut();
+    assert.deepEqual(playlists(ana), []);
+    // Signed in before it's confirmed: the whole account is pulled again.
+    await ana.sync();
+    assert.deepEqual(playlists(ana), []);
+    assert.equal(deletes(), 0);
+    ana.signOut();
+    assert.deepEqual(confirmHeldDeletes(ana.db, NOBODY, ana.now()), [drive.id]);
+    await ana.sync();
+    await ana.sync();
+    assert.equal(deletes(), 1);
+    assert.deepEqual(playlists(ana), []);
+    await bea.sync();
+    assert.equal(selectPrivateCopyNotices(bea.db).length, 1);
+  });
+
+  test("signed out, Undo keeps it as the owner's, and the next sign-in shares it again", async () => {
+    const { ana, deletion, deletes } = await held();
+    ana.signOut();
+    undoPlaylistsDeletion(ana.db, deletion, ana.now());
+    await ana.sync();
+    assert.deepEqual(playlists(ana), [{ name: "Drive", songs: ["Airbag", "Lucky"] }]);
+    assert.equal(selectCollaborations(ana.db).length, 1);
+    assert.equal(deletes(), 0);
+  });
+
+  test("deleted on another device of the owner meanwhile, it stays deleted, and nothing more is sent", async () => {
+    const { world, ana, deletion, deletes } = await held();
+    const tablet = await phone(world.account("ana"), [AIRBAG]);
+    await tablet.sync();
+    deletePlaylist(tablet.db, tablet.playlist("Drive").id, tablet.now() + 1_000_000);
+    await tablet.sync();
+    assert.equal(deletes(), 1);
+    await ana.sync();
+    undoPlaylistsDeletion(ana.db, deletion, ana.now());
+    assert.deepEqual(confirmHeldDeletes(ana.db, NOBODY, ana.now()), []);
+    await ana.sync();
+    assert.deepEqual(playlists(ana), []);
+    assert.equal(deletes(), 1);
   });
 });
 

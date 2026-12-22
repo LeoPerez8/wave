@@ -542,14 +542,14 @@ export const appendPlaylistSongs = (
 
 /**
  * Removes the entries [itemIds] of a playlist (all of them if not given), leaving tombstones the
- * Graveyard doesn't list. Returns how many went.
+ * Graveyard doesn't list. Returns those that went.
  */
 const tombstoneEntries = (
   db: LibraryDatabase,
   playlistId: number,
   itemIds: readonly number[] | undefined,
   now: number,
-): number => {
+): number[] => {
   const { playlistItems } = schema;
   return db
     .update(playlistItems)
@@ -562,7 +562,8 @@ const tombstoneEntries = (
       ),
     )
     .returning({ id: playlistItems.id })
-    .all().length;
+    .all()
+    .map((row) => row.id);
 };
 
 /**
@@ -577,7 +578,7 @@ export const undoPlaylistAdd = (
 ): void =>
   db.transaction((tx) => {
     const { playlists } = schema;
-    if (tombstoneEntries(tx, playlistId, itemIds, now) > 0)
+    if (tombstoneEntries(tx, playlistId, itemIds, now).length > 0)
       tx.update(playlists).set({ updatedAt: now }).where(eq(playlists.id, playlistId)).run();
   });
 
@@ -2113,15 +2114,19 @@ export const renamePlaylist = (db: LibraryDatabase, id: number, name: string, no
       .run();
   });
 
-/** Deletes a playlist: it and its entries stay as tombstones, which nothing lists. */
-export const deletePlaylist = (db: LibraryDatabase, id: number, now: number): void =>
+/**
+ * Deletes a playlist: it and its entries stay as tombstones, which nothing lists. Returns the
+ * entries that went with it, for Undo (`playlistDeletion.ts`).
+ */
+export const deletePlaylist = (db: LibraryDatabase, id: number, now: number): number[] =>
   db.transaction((tx) => {
     const { playlists } = schema;
-    tombstoneEntries(tx, id, undefined, now);
+    const itemIds = tombstoneEntries(tx, id, undefined, now);
     tx.update(playlists)
       .set({ deleted: true, updatedAt: now, ...stamped(playlists, now) })
       .where(and(eq(playlists.id, id), livePlaylist))
       .run();
+    return itemIds;
   });
 
 /** Appends the songs a playlist doesn't hold yet (Core's `planPlaylistSongs`); fails when it's gone. */
