@@ -180,7 +180,6 @@ export const catalogLeaving = (songs: readonly CatalogSeenSong[], now: number): 
     else staying.push(song);
   }
   if (staying.length > CATALOG_MOST) {
-    // oxlint-disable-next-line unicorn/no-array-sort -- sorts the fresh array the loop made; Hermes lacks toSorted
     const oldestFirst = staying.sort(
       (a, b) => a.lastSeenAt - b.lastSeenAt || (a.videoId < b.videoId ? -1 : 1),
     );

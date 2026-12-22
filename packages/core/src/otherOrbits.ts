@@ -102,12 +102,10 @@ export const otherOrbitsShown = ({
   const carousels = edit
     .flatMap((entry) => (entry.available && entry.served !== null ? [entry.served] : []))
     .map((orbit, place) => ({ orbit, line: lines.get(orbit.accountId) ?? null, place }))
-    // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
     .sort((a, b) => lineRank(a.line) - lineRank(b.line) || a.place - b.place)
     .map(({ orbit, line }): OtherOrbitCarousel => ({ orbit, line }));
   const others = [...byId.values()]
     .filter((orbit) => !picked.includes(orbit.accountId) && shows(orbit))
-    // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
     .sort((a, b) => a.name.localeCompare(b.name) || (a.accountId < b.accountId ? -1 : 1));
   for (const orbit of others)
     edit.push({ accountId: orbit.accountId, chosen: false, available: true, served: orbit });

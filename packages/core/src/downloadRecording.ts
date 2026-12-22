@@ -23,7 +23,6 @@ const editions = (text: string, album = false): string[] => {
     notes.push(text);
   const suffix = text.match(/\s+-\s+(.+)$/)?.[1];
   if (suffix !== undefined) notes.push(suffix);
-  // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
   return [...new Set(notes.filter((note) => editionMarker.test(note)).map(fold))].sort();
 };
 
@@ -67,9 +66,7 @@ const downloadRecording = (song: YtSong): DownloadRecording => ({
       ...song.artists.flatMap(featuredNames),
       ...featuredNames(song.title),
     ]),
-    // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
   ].sort(),
-  // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
   editions: [...new Set([...editions(song.title), ...editions(song.album ?? "", true)])].sort(),
   durationMs: positiveDuration(song.durationMs) ? song.durationMs : null,
 });

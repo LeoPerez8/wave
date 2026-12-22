@@ -38,7 +38,6 @@ export const recognizedSongDays = <T extends RecognizedSongTime>(
   now = Date.now(),
   language: AppLanguage = "en",
 ): readonly RecognizedSongDay<T>[] =>
-  // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh copy; Hermes lacks toSorted
   localDays([...songs].sort(newestFirst), (song) => song.at, now, language, false).map(
     ({ key, title, items }) => ({ key, title, songs: items }),
   );
@@ -49,7 +48,6 @@ export const recognizedSongsDropped = (
   kept = RECOGNIZED_SONGS_KEPT,
 ): readonly number[] => {
   if (songs.length <= kept) return [];
-  // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh copy; Hermes lacks toSorted
   const oldestFirst = [...songs].sort((a, b) => newestFirst(b, a));
   return oldestFirst.slice(0, songs.length - kept).map((song) => song.id);
 };

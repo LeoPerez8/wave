@@ -47,7 +47,6 @@ test("Home's selection takes the tiles Home shows now, each as last drawn", () =
     return createElement(
       Fragment,
       null,
-      // oxlint-disable-next-line react/no-array-index-key -- a test row stays in its place
       rows.map((items, place) => createElement(Row, { key: place, items, home })),
     );
   }
@@ -98,7 +97,6 @@ test("Home's tiles of different kinds, checked across rows, get the mixed bar an
     return createElement(
       Fragment,
       null,
-      // oxlint-disable-next-line react/no-array-index-key -- a test row stays in its place
       rows.map((items, place) => createElement(Row, { key: place, items, home })),
     );
   }
@@ -214,7 +212,6 @@ test("Home's tiles report themselves without computing a key until a selection s
     return createElement(
       Fragment,
       null,
-      // oxlint-disable-next-line react/no-array-index-key -- a test row stays in its place
       rows.map((items, place) => createElement(Row, { key: place, items, home })),
     );
   }

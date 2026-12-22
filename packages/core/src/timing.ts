@@ -224,7 +224,6 @@ const firstFrameText = (ms: number, jsMs: number | undefined): string =>
 /** "; renders over 30 ms: index 210 ms at +8 ms, …" in start order; nothing when there were none. */
 const rendersText = (renders: readonly TimingRender[] | undefined): string => {
   if (renders === undefined || renders.length === 0) return "";
-  // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh copy; Hermes lacks toSorted
   const sorted = [...renders].sort((a, b) => a.offsetMs - b.offsetMs);
   const names = sorted
     .map(
@@ -375,7 +374,6 @@ export const longPressMenuLine = (menu: TimingLongPressMenu): string => {
 
 /** Median averages the two middle values; p90 uses nearest rank (including one sample). */
 const distribution = (values: readonly number[]): string => {
-  // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh copy; Hermes lacks toSorted
   const sorted = [...values].sort((a, b) => a - b);
   const middle = Math.floor(sorted.length / 2);
   const median =

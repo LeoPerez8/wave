@@ -83,7 +83,6 @@ const jam = (members: readonly MagicTasteMember[], seedSongs?: readonly MagicSee
 
 /** The keys of [scores], strongest first. */
 const ranked = (scores: ReadonlyMap<string, number>): string[] =>
-  // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array
   [...scores].sort(([, a], [, b]) => b - a).map(([key]) => key);
 
 describe("a Jam's taste", () => {

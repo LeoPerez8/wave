@@ -107,11 +107,11 @@ function RenderEnd({
 }): null {
   "use no memo";
   const at = performance.now();
-  // oxlint-disable-next-line react/purity, react/refs -- the subtree's end is what this measures.
+  // The subtree's end is what this measures.
   atRef.current = at;
   if (span !== undefined) {
     closeSpan(span, at);
-    // oxlint-disable-next-line react/refs -- the span its commit reads the nested time from.
+    // The span its commit reads the nested time from.
     if (spanRef !== undefined) spanRef.current = span;
   }
   return null;

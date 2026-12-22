@@ -338,7 +338,6 @@ export const dismissOverlaysFrom = (key: number): void => {
  * leaves no card behind.
  */
 export const dismissAllOverlays = (): void => {
-  // oxlint-disable-next-line unicorn/no-array-reverse -- reverses a fresh array; Hermes lacks toReversed
   for (const entry of [...entries.get()].reverse()) dismissOverlay(entry);
 };
 

@@ -161,7 +161,6 @@ export const createLibraryDetails = <
     const album = albums.get(id);
     if (album === undefined) return undefined;
     const songs = albumSongs.get(id) ?? [];
-    // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh copy; Hermes lacks toSorted
     const tracks = [...songs].sort(compareAlbumTracks);
     return { album, genre: albumGenre(songs, genreSort), tracks };
   };
@@ -175,7 +174,6 @@ export const createLibraryDetails = <
     const theirs = new Set<S>(creditedSongs.get(id));
     for (const album of ownAlbums)
       for (const song of albumSongs.get(album.id) ?? []) theirs.add(song);
-    // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
     const songs = [...theirs].sort((a, b) => (position.get(a) ?? 0) - (position.get(b) ?? 0));
     // Albums filed or credited under them, and those their credited songs are on.
     const onAlbums = new Set<A>(ownAlbums);

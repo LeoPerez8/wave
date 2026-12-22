@@ -102,7 +102,7 @@ export const useFollowWhileShown = <T>(
   key?: unknown,
 ): T => {
   const held = useRef<{ value: T; key: unknown; generation: number } | null>(null);
-  // oxlint-disable-next-line react/refs -- a lazy first value, read once.
+  // A lazy first value, read once.
   if (held.current === null) held.current = { value: read(), key, generation };
   const later = useMemo(() => followLater(subscribe), [subscribe]);
   const value = useSyncExternalStore(shown ? subscribe : later, () => {

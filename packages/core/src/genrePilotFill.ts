@@ -173,9 +173,7 @@ export const genrePilotFill = (
           if (!albumFrom.has(from)) artistFrom.add(from);
     }
     const from = {
-      // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
       albumEdition: [...albumFrom].sort(ascending),
-      // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
       artist: [...artistFrom].sort(ascending),
     };
     const decision = decideGenre({

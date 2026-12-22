@@ -1,4 +1,3 @@
-/* oxlint-disable unicorn/no-array-sort -- Hermes lacks the copying array methods; the receiver is a fresh array. */
 /**
  * Settings › Followed Artists' Suggested section: the artists the owner plays
  * and doesn't follow, recent listening first.

@@ -45,13 +45,10 @@ export const recentlyPlayedAlbums = <Id extends number | string>(
     ([, playedAt]) => complete || lastRead === undefined || playedAt > lastRead,
   );
   if (!complete && settled.length < limit) return null;
-  return (
-    settled
-      // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
-      .sort(([a, aAt], [b, bAt]) => bAt - aAt || compareRefIds(a, b, "latest first"))
-      .slice(0, limit)
-      .map(([albumId]) => albumId)
-  );
+  return settled
+    .sort(([a, aAt], [b, bAt]) => bAt - aAt || compareRefIds(a, b, "latest first"))
+    .slice(0, limit)
+    .map(([albumId]) => albumId);
 };
 
 /** What a Recently played card is: where the owner played from. */
