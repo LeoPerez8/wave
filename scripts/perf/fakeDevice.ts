@@ -141,9 +141,6 @@ export class FakeDevice implements Device {
   screenOn = true;
   /** What Now Playing shows: the player, or its lyrics. */
   nowPlayingView: "player" | "lyrics" = "player";
-  /** The running sleep timer's menu entry, if any. */
-  sleepTimer: string | null = null;
-  private sleepMenu = false;
   /** Home's menu (its ⋯): Edit Home and Settings (#1696). */
   private homeMenu = false;
   private playlistMenu = false;
@@ -299,11 +296,9 @@ export class FakeDevice implements Device {
       this.related =
       this.keyboard =
       this.importCard =
-      this.sleepMenu =
       this.homeMenu =
         false;
     this.nowPlayingView = "player";
-    this.sleepTimer = null;
     this.jsSwitches = 0;
     this.searchQuery = "";
     this.frames = [];
@@ -470,14 +465,6 @@ export class FakeDevice implements Device {
       this.nowPlayingView = "lyrics";
       this.recorder?.render("SyncedLyrics");
       this.render(this.clock, 20);
-    } else if (label === "Sleep timer") {
-      this.sleepMenu = true;
-      this.render(this.clock, 12);
-    } else if (label === "60 Minutes") {
-      this.sleepMenu = false;
-      this.sleepTimer = label;
-      this.recorder?.render("SleepTimerLabel");
-      this.render(this.clock, 12);
     } else if (label === "Next track") {
       this.render(this.clock, 12);
       this.advance(30);
@@ -571,14 +558,11 @@ export class FakeDevice implements Device {
         { text: "Edit Home", desc: "Edit Home", bounds: [700, 330, 1400, 450] },
         { text: "Settings", desc: "Settings", bounds: [700, 450, 1400, 570] },
       ];
-    if (this.nowPlaying && this.sleepMenu)
-      return [{ text: "60 Minutes", desc: "60 Minutes", bounds: [800, 1800, 1300, 1900] }];
     if (this.nowPlaying)
       return [
         { desc: "Close Now Playing", bounds: [640, 120, 800, 260] },
         { desc: this.playing ? "Pause" : "Play", bounds: [640, 2500, 800, 2640] },
         { desc: "Lyrics", bounds: [100, 2800, 240, 2940] },
-        { desc: "Sleep timer", bounds: [400, 2800, 540, 2940] },
         ...(this.queue
           ? [{ desc: "Remove Airbag from Up Next", bounds: [1128, 828, 1272, 972] } as Node]
           : [{ desc: "Playback position", bounds: [96, 2200, 1344, 2296] } as Node]),

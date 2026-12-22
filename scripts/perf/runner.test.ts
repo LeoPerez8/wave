@@ -749,9 +749,8 @@ describe("runPerf on the simulated phone", () => {
       assert.ok((step.renders["away:js:player.playbackState"] ?? 0) > 0);
     }
     assert.ok(device.playing, "the soak plays music");
-    // The second soak leaves Now Playing open on its lyrics, with an hour's sleep timer.
+    // The second soak leaves Now Playing open on its lyrics.
     assert.equal(device.nowPlayingView, "lyrics");
-    assert.equal(device.sleepTimer, "60 Minutes");
     // Every window ends with the screen back on, so the next step and the run can go on.
     const sleeps = device.commands.filter((command) => command === "input keyevent KEYCODE_SLEEP");
     assert.equal(sleeps.length, 2 * 3, "one per iteration, warm-up included");

@@ -1220,13 +1220,8 @@ export const SCENARIOS: readonly Scenario[] = [
   {
     name: "screen-off-lyrics",
     summary:
-      "As screen-off, with Now Playing left open on its lyrics and a 60-minute sleep timer running. Play a song with synced lyrics.",
-    setup: [
-      ...OPEN_AND_PLAY,
-      { kind: "tap", target: { desc: "Lyrics" } },
-      { kind: "tap", target: { desc: "Sleep timer" } },
-      { kind: "tap", target: { text: "60 Minutes" } },
-    ],
+      "As screen-off, with Now Playing left open on its lyrics. Play a song with synced lyrics.",
+    setup: [...OPEN_AND_PLAY, { kind: "tap", target: { desc: "Lyrics" } }],
     steps: () => [SCREEN_OFF],
     iterations: 3,
     warmup: 1,
