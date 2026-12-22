@@ -21,7 +21,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
-import { ScrollView, View, type LayoutChangeEvent } from "react-native";
+import { View, type LayoutChangeEvent } from "react-native";
 
 import { ArtistCard } from "@/catalog/cards/ArtistCard";
 import { CoverRow } from "@/catalog/CoverRow";
@@ -33,6 +33,7 @@ import { IconButton } from "@/components/IconButton";
 import { RecommendationsFailed } from "@/components/RecommendationsFailed";
 import { chrome } from "@/chrome/chrome";
 import { Text } from "@/components/Text";
+import { HeldScrollView } from "@/motion/HeldScrollLock";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 import { playListedNow } from "@/playback/actions";
 import type { PlaybackState } from "@/playback/Player";
@@ -240,7 +241,7 @@ export function RelatedView({
           {artists.length > 0 && <RelatedArtists artists={artists} />}
         </View>
       ) : (
-        <ScrollView
+        <HeldScrollView
           className="flex-1"
           onLayout={measureSpace}
           showsVerticalScrollIndicator={false}
@@ -285,7 +286,7 @@ export function RelatedView({
               <RelatedArtists artists={artists} />
             </View>
           )}
-        </ScrollView>
+        </HeldScrollView>
       )}
     </View>
   );

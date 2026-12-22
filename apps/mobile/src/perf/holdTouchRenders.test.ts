@@ -188,3 +188,15 @@ test("Now Playing's queue stops scrolling in its scroll view while a finger is h
   const queue = readFileSync(join(SRC, "nowPlaying/QueueView.tsx"), "utf8");
   assert.match(queue, /<AnimatedLegendList[^>]*renderScrollComponent=\{heldAnimatedListScroll\}/s);
 });
+
+test("a page of rows with menus stops scrolling while a finger is held (#2612)", () => {
+  // As #1626's queue: a finger that drifted before the menu came scrolled Library Health's list,
+  // which took the touch from the row and called the menu off.
+  const unlocked = sources(SRC)
+    .filter((path) => {
+      const source = readFileSync(path, "utf8");
+      return /<ScrollView\b/.test(source) && /\bonMenu=|\bonLongPress=|<SongPreview\b/.test(source);
+    })
+    .map((path) => relative(SRC, path).replaceAll("\\", "/"));
+  assert.deepEqual(unlocked, []);
+});
