@@ -419,7 +419,7 @@ const run = (
       return;
     case "magicQueue":
       if (magicQueue !== undefined) magicQueue();
-      else startMagicQueueFromStream(song, find(song));
+      else startMagicQueueFromStream(song, find(song), "menu");
       return;
     case "addToPlaylist":
       openAddToPlaylist({

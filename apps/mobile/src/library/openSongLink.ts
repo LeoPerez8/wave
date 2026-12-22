@@ -234,10 +234,11 @@ export const openSongLink = async (
     openSongNotFound(ending.song);
     return;
   }
+  const how = { startedFrom: "link", plainPlay: true } as const;
   const start =
     ending.from === "library"
-      ? startMagicQueue(ending.seed, [ending.track], [], undefined, { plainPlay: true })
-      : startStreamedMagicQueue(ending.song, { plainPlay: true });
+      ? startMagicQueue(ending.seed, [ending.track], [], undefined, how)
+      : startStreamedMagicQueue(ending.song, how);
   try {
     await appRuntime.runPromise(start);
     openNowPlaying();

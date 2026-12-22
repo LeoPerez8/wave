@@ -147,10 +147,11 @@ export const queueContinuation = (
   return { kind: "track", id: last.trackId };
 };
 
-/** Continue after the existing songs, keeping them out of every later batch. */
+/** Continue after the existing songs, keeping them out of every later batch: it picked none of them. */
 export const continueMagicQueue = (session: MagicSession, state: QueueState): MagicSession => ({
   ...session,
   continuation: true,
   faithful: true,
+  picks: {},
   used: [...new Set(state.entries.map((entry) => entry.trackId))],
 });

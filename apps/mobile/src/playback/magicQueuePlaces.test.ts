@@ -1,0 +1,255 @@
+/**
+ * The place the app log gives the songs `MagicQueue.ts` queues itself (docs/spec.md, App log,
+ * Magic Queue plays): the song a DJ queue opens on, and a late batch's stand-ins.
+ */
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, test } from "node:test";
+import { setImmediate } from "node:timers/promises";
+
+import {
+  EMPTY_QUEUE,
+  MAGIC_QUEUE_CONTEXT,
+  djArtistTile,
+  magicArtistKey,
+  magicPlay,
+  rankRadioSongs,
+  recordedPlayContext,
+  reduceQueue,
+  startMagicQueue,
+  type MagicSession,
+  type PlayEnd,
+  type PlayEvent,
+  type QueueCommand,
+  type QueueState,
+} from "@wave/core";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as Layer from "effect/Layer";
+
+import { makeExternalStore } from "@wave/client/externalStore";
+
+import { loadWithStubs, stubImports } from "../perf/renderHarness.ts";
+
+const service = <A>(name: string, value: A) =>
+  Context.Reference<A>(`magicQueuePlaces/${name}`, { defaultValue: () => value });
+
+const row = (id: number) => ({
+  id,
+  title: `Invented ${id}`,
+  artist: "Someone",
+  artistIds: [1],
+  path: `/invented-${id}.flac`,
+});
+
+const queueState = makeExternalStore<QueueState>(EMPTY_QUEUE);
+const harness = {
+  queueState,
+  makeExternalStore,
+  lines: [] as string[],
+  started: (_play: PlayEvent): void => {},
+  ended: null as ((end: PlayEnd) => void) | null,
+  /** Runs once a command's songs are in the queue, before its dispatch ends, as the player does. */
+  queued: (): void => {},
+  failsToQueue: false,
+  snapshot: {
+    library: { songs: [row(1), row(2), row(3)], artists: [], topArtists: [] },
+    catalog: [],
+    graph: null,
+  },
+  candidates: [] as unknown[],
+  LibraryStore: service("LibraryStore", { songPlayedBefore: () => Effect.succeed(false) }),
+  YtMusic: service("YtMusic", {}),
+  Player: service("Player", {}),
+  Queue: service("Queue", {
+    dispatch: (command: QueueCommand) =>
+      Effect.gen(function* () {
+        if (harness.failsToQueue) return yield* Effect.fail("not queued");
+        queueState.set(reduceQueue(queueState.get(), command, () => 0).state);
+        harness.queued();
+      }),
+  }),
+};
+const HARNESS = "__magicQueuePlacesTest";
+Object.assign(globalThis, { [HARNESS]: harness });
+const shared = `globalThis.${HARNESS}`;
+const store = (value: string) => `${shared}.makeExternalStore(${value})`;
+
+const FAKES = {
+  "expo-sqlite/kv-store": {
+    Storage: `{ getItemSync: () => null, setItemSync: () => {} }`,
+  },
+  "@/home/recommendationSnapshot": {
+    recommendationSnapshot: `{
+      peek: () => ${shared}.snapshot,
+      library: Effect.succeed(${shared}.snapshot.library),
+      get: Effect.succeed(${shared}.snapshot),
+    }`,
+  },
+  "@/lib/discoverSettings": {
+    discoverSliders: store(`{ faithfulness: 2, popularity: 2 }`),
+    magicQueueMoods: store(`[]`),
+    magicSessionMoodsNow: `() => []`,
+  },
+  "@/lib/backgroundWork": { freeTurnEffect: `Effect.void` },
+  "@/library/dislikes": { dislikedSongsNow: `() => new Set()` },
+  "@/library/LibraryStore": { LibraryStore: `${shared}.LibraryStore` },
+  "@wave/client": { songHasFile: `(song) => song.path !== null` },
+  "@/dj/djDone": { djBatchReadMayResume: `() => false` },
+  "@/ytmusic/candidateCatalog": { whileBatchQueues: `(effect) => effect` },
+  "@/ytmusic/YtMusic": { YtMusic: `${shared}.YtMusic` },
+  "@/log/appLog": {
+    appLog: `(level, tag, message) => { if (tag === "MagicQueue") ${shared}.lines.push(message); }`,
+  },
+  "@/settings/continueQueue": { continueQueueOn: `() => false` },
+  "@/settings/ytMusic": { ytMusicEnabled: `() => true` },
+  "./magicQueueRadio": {
+    magicQueueDjLibraryRanking: `() => Effect.succeed({ matched: [], unknown: [] })`,
+    magicQueueFirstRadioSong: `() => Effect.succeed(null)`,
+    magicQueueYtCandidates: `() => Effect.succeed({ candidates: ${shared}.candidates, likedCandidates: [], refilled: null })`,
+    // A late batch: its radios never answer.
+    startMagicRadioRead: `() => Effect.never`,
+  },
+  "./Player": {
+    Player: `${shared}.Player`,
+    playbackState: store(`{ isPlaying: true, item: null }`),
+    sleepTimerState: store(`null`),
+    sleepTimerLoaded: store(`true`),
+  },
+  "./PlayHistory": {
+    onPlayStarted: `(listener) => { ${shared}.started = listener; return () => {}; }`,
+    // The play log listens first, then what the session learns.
+    onPlayEnded: `(listener) => { ${shared}.ended ??= listener; return () => {}; }`,
+  },
+  "./Queue": {
+    Queue: `${shared}.Queue`,
+    queueState: `${shared}.queueState`,
+    toQueueTrack: `(song) => ({ ...song, id: String(song.id) })`,
+  },
+  "./queueTracks": { queueTracks: store(`new Map()`) },
+  "./fillingPlay": { fillingPlay: store(`null`) },
+  "./queueLengths": { makeQueueLengths: `() => ({ of: () => null })` },
+  "./orbitLibrary": {
+    readSessionOrbitLibraries: `() => Effect.void`,
+    sessionOrbitLibraryId: `() => null`,
+  },
+  "./TasteProfile": {
+    latestTasteProfile: `() => null`,
+    tasteProfileForRecommendation: `() => Effect.void`,
+  },
+  "./ytQueueTracks": { cacheYtCoversInBackground: `() => Effect.void` },
+};
+
+const MODULES = ["./MagicQueue.ts", "./magicSessionStore.ts"].map((path) =>
+  import.meta.resolve(path),
+);
+/** Loaded for real: the session, its log and what runs them. */
+const REAL =
+  /^(react|effect\/.*|@wave\/core|@wave\/client\/externalStore|\.\/magic(SessionStore|PlayLog)|@\/lib\/(oneAtATime|stepped)|@\/library\/backgroundReads)$/;
+const [magicQueue, { magicSession }] = await loadWithStubs<
+  [typeof import("./MagicQueue.ts"), typeof import("./magicSessionStore.ts")]
+>(MODULES as never, stubImports(MODULES, REAL, FAKES));
+
+const candidates = (ids: readonly string[]) =>
+  rankRadioSongs(
+    { artists: ["Someone"] },
+    {
+      pages: [],
+      library: ids.map((trackId) => ({
+        trackId,
+        title: `Invented ${trackId}`,
+        artists: [magicArtistKey("Someone")],
+        genre: null,
+        style: null,
+      })),
+    },
+  );
+
+const playOf = (session: MagicSession, trackId: string): PlayEvent => ({
+  trackId,
+  context: recordedPlayContext({ kind: MAGIC_QUEUE_CONTEXT, id: session.id }, session),
+  startedAt: 1_000,
+  listenedMs: 200_000,
+  durationMs: 200_000,
+  endReason: "completed",
+  counted: true,
+  source: "phone",
+});
+
+const settled = async (): Promise<void> => {
+  for (let turn = 0; turn < 20; turn++) await setImmediate();
+};
+
+/** A Magic Queue playing its last song, "1", as the module picks it up at launch. */
+const lastSongPlaying = async (): Promise<MagicSession> => {
+  const { session } = startMagicQueue(
+    { kind: "track", id: "1", title: "Invented 1" },
+    [{ trackId: "1", artists: [magicArtistKey("Someone")], genre: null, style: null }],
+    { id: "session", random: () => 0, startedFrom: "home" },
+  )!;
+  const late = { ...session, batches: 1 };
+  magicSession.set(late);
+  queueState.set(
+    reduceQueue(EMPTY_QUEUE, {
+      type: "play",
+      trackIds: ["1"],
+      context: { kind: MAGIC_QUEUE_CONTEXT, id: late.id },
+    }).state,
+  );
+  running = Effect.runFork(Layer.launch(magicQueue.layer as Layer.Layer<never>));
+  await settled();
+  return late;
+};
+
+let running: Fiber.Fiber<unknown, unknown> | null = null;
+
+beforeEach(() => {
+  harness.lines = [];
+  harness.queued = () => {};
+  harness.failsToQueue = false;
+  harness.ended = null;
+  queueState.set(EMPTY_QUEUE);
+  magicSession.set(null);
+});
+
+afterEach(async () => {
+  if (running !== null) await Effect.runPromise(Fiber.interrupt(running));
+  running = null;
+});
+
+test("a DJ queue that opens on its batch's first song calls it the first", async () => {
+  harness.candidates = candidates(["1", "2"]);
+  const outcome = await Effect.runPromise(
+    magicQueue.startDjMagicQueue([djArtistTile("Someone")!], {} as never) as Effect.Effect<unknown>,
+  );
+  assert.equal(outcome, "started");
+  const session = magicSession.get()!;
+  assert.deepEqual(
+    queueState.get().entries.map(({ trackId }) => magicPlay(session, playOf(session, trackId))?.at),
+    ["first", { batch: 1, place: 2 }],
+  );
+});
+
+test("a stand-in that starts and ends as it's queued has its line", async () => {
+  harness.queued = () => {
+    const play = playOf(magicSession.get()!, queueState.get().entries[1]!.trackId);
+    harness.started({ ...play, listenedMs: 0, counted: false });
+    harness.ended!({ byNext: false, play });
+  };
+  await lastSongPlaying();
+  assert.deepEqual(
+    harness.lines.filter((line) => line.startsWith("Magic Queue play")),
+    [
+      "Magic Queue play: start=home place=stand-in source=file new=yes genre=unknown end=completed heard=200s",
+    ],
+  );
+});
+
+test("stand-ins that couldn't be queued aren't held as queued", async () => {
+  harness.failsToQueue = true;
+  const before = await lastSongPlaying();
+  assert.ok(harness.lines.some((line) => line.startsWith("Library stand-in failed")));
+  const { picks: _before, ...kept } = before;
+  const { picks: _after, ...after } = magicSession.get()!;
+  assert.deepEqual(after, kept);
+});

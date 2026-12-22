@@ -134,6 +134,7 @@ export const startJamMagicQueue = (
       streamed,
       undefined,
       {
+        startedFrom: "jam",
         tasteMembers: members,
         first: openers,
         dj: settings,
