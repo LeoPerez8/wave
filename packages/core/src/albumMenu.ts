@@ -3,7 +3,8 @@
  * (YT Music) one list the same entries in the same order. Only what depends on the source
  * differs: a streamed album's Download, a Library album's Download Missing Songs or Cancel
  * Download, and Fix Songs, which works on the Library's files. Either offers Remove Downloads once
- * all of it is downloaded. The menu is planned from the album's facts alone; the app wires each entry to what it does and lays it out (`menuLayout`).
+ * all of it is downloaded. The menu is planned from the album's facts alone; the app wires each
+ * entry to what it does and lays it out (`menuLayout`).
  * An artist menu can follow the same shape: its facts in, its entries out.
  */
 
