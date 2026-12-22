@@ -3,7 +3,7 @@ import { magicQueueTransitionOrder } from "./magicQueueTransitions.ts";
 import type { TransitionSound } from "./magicQueueTransitions.ts";
 import type { MagicSong } from "./magicQueue.ts";
 import { filterSteps, finishSteps } from "./buildSteps.ts";
-import { radioRankingBatchSteps, type RankedRadioSong } from "./radioRanking.ts";
+import { fitsGenre, radioRankingBatchSteps, type RankedRadioSong } from "./radioRanking.ts";
 import { djRoundGivenBack, type DjTurn } from "./djRounds.ts";
 import { jamSharedBatchSteps, jamSongMembers, type JamMemberTaste } from "./jamBatch.ts";
 import {
@@ -308,8 +308,10 @@ function smoothBatch(
 /**
  * Selects and commits a ranked batch against the latest session, including
  * recording aliases. A short batch fills its missing places from [fallback]'s
- * ranking, which is only asked for then (ranking is the slow part). The
- * chosen songs come back in order with their track ids.
+ * ranking, which is only asked for then (ranking is the slow part), and then
+ * from the files of another genre (`RankedRadioSong.outOfGenre`), which a
+ * faithful session takes only from its fallback. The chosen songs come back
+ * in order with their track ids.
  */
 export const completeMagicRadioBatch = (
   session: MagicSession,
@@ -349,11 +351,24 @@ export function* completeMagicRadioBatchSteps(
   jam?: readonly JamMemberTaste[],
   transition?: () => MagicBatchTransitions | null,
 ): Generator<void, CompletedMagicRadioBatch> {
-  const eligible = yield* magicRadioEligibleSteps(session, both(seed, liked));
-  const eligibleSeed = yield* filterSteps(seed, eligible);
-  const eligibleLiked = yield* filterSteps(liked, eligible);
+  const size = batchSize(session);
+  const fitting = {
+    seed: yield* filterSteps(seed, fitsGenre),
+    liked: yield* filterSteps(liked, fitsGenre),
+  };
+  // The files of another genre: a faithful session never takes them from its own ranking.
+  const outside = session.faithful
+    ? []
+    : yield* filterSteps(both(seed, liked), (song) => !fitsGenre(song));
+  const eligible = yield* magicRadioEligibleSteps(
+    session,
+    both(both(fitting.seed, fitting.liked), outside),
+  );
+  const eligibleSeed = yield* filterSteps(fitting.seed, eligible);
+  const eligibleLiked = yield* filterSteps(fitting.liked, eligible);
+  const files = yield* filterSteps(outside, eligible);
   let primary = yield* magicRadioBatchSteps(eligibleSeed, eligibleLiked, {
-    size: batchSize(session),
+    size,
     newMusicShare: session.ytShare,
   });
   const turns = session.djTurns?.batch === session.batches ? session.djTurns.turns : null;
@@ -362,8 +377,8 @@ export function* completeMagicRadioBatchSteps(
     const played = yield* djTurnsPlayedSteps(
       turns,
       (session.djArtistSeeds ?? []).map(magicArtistKey),
-      [primary, eligibleSeed, eligibleLiked],
-      batchSize(session),
+      [primary, eligibleSeed, eligibleLiked, files],
+      size,
     );
     // Turns past the batch's places wait for the next one; one with no song is let go.
     if (round !== undefined) round = djRoundGivenBack(round, played.givenBack);
@@ -374,12 +389,12 @@ export function* completeMagicRadioBatchSteps(
   // Everyone's share first, from the batch as ranked, then the rest of the ranking; a share
   // that can't be filled is given back below.
   // New music's places in the batch, which the shares and what fills them after keep.
-  const newPlaces = Math.round(batchSize(session) * Math.max(0, Math.min(1, session.ytShare)));
+  const newPlaces = Math.round(size * Math.max(0, Math.min(1, session.ytShare)));
   if (tastes !== null)
     primary = yield* jamSharedBatchSteps(
-      both(primary, both(eligibleSeed, eligibleLiked)),
+      both(primary, both(both(eligibleSeed, eligibleLiked), files)),
       tastes,
-      batchSize(session),
+      size,
       session.batches,
       { places: newPlaces, isNew: isStream },
     );
@@ -400,28 +415,32 @@ export function* completeMagicRadioBatchSteps(
         )
       );
     });
-  const isFill = (song: RankedRadioSong) =>
-    !selected.some((chosen) => chosen.trackId === song.trackId) && isNewRecording(song);
-  let remaining = batchSize(session) - selected.length;
   // A Jam's shares took part of the batch: what fills the rest makes up New music's share.
-  const fillShare = () =>
+  const fillShare = (places: number) =>
     tastes === null
       ? session.ytShare
-      : Math.max(0, Math.min(1, (newPlaces - selected.filter(isStream).length) / remaining));
-  if (remaining > 0) {
+      : Math.max(0, Math.min(1, (newPlaces - selected.filter(isStream).length) / places));
+  /** Fills the places still missing from [from], leaving out the recordings already selected. */
+  function* fill(
+    from: MagicRadioFallback,
+    allowed: (song: RankedRadioSong) => boolean,
+  ): Generator<void> {
+    const places = size - selected.length;
+    if (places <= 0) return;
+    const isFill = (song: RankedRadioSong) => allowed(song) && isNewRecording(song);
     selected.push(
       ...(yield* magicRadioBatchSteps(
-        yield* filterSteps(eligibleSeed, isFill),
-        yield* filterSteps(eligibleLiked, isFill),
-        { size: remaining, newMusicShare: fillShare() },
+        yield* filterSteps(from.seed, isFill),
+        yield* filterSteps(from.liked, isFill),
+        { size: places, newMusicShare: fillShare(places) },
       )),
     );
-    remaining = batchSize(session) - selected.length;
   }
+  yield* fill({ seed: eligibleSeed, liked: eligibleLiked }, () => true);
   const primaryCount = selected.length;
-  const fills = remaining > 0 ? fallback?.() : undefined;
-  if (fills !== undefined && remaining > 0) {
-    const eligibleFill = yield* magicRadioEligibleSteps(
+  if (selected.length < size) {
+    const late = fallback?.() ?? { seed: [], liked: [] };
+    const eligibleLate = yield* magicRadioEligibleSteps(
       {
         ...session,
         usedSongs: [
@@ -429,15 +448,13 @@ export function* completeMagicRadioBatchSteps(
           ...selected.flatMap((s) => magicSongKeys(s.song ?? s)),
         ],
       },
-      both(fills.seed, fills.liked),
+      both(both(late.seed, late.liked), files),
     );
-    const allowed = (song: RankedRadioSong) => eligibleFill(song) && isFill(song);
-    selected.push(
-      ...(yield* magicRadioBatchSteps(
-        yield* filterSteps(fills.seed, allowed),
-        yield* filterSteps(fills.liked, allowed),
-        { size: remaining, newMusicShare: fillShare() },
-      )),
+    // A faithful session's fallback, its ranking at Close, fills with every song left out alike.
+    yield* fill(late, (song) => eligibleLate(song) && (session.faithful || fitsGenre(song)));
+    yield* fill(
+      { seed: [...files, ...late.seed, ...late.liked], liked: [] },
+      (song) => eligibleLate(song) && !fitsGenre(song),
     );
   }
   if (selected.length === 0)
@@ -499,7 +516,7 @@ export function* completeMagicRadioBatchSteps(
  * first: a selected artist's turn takes their best-ranked song, a
  * neighbour's the best-ranked song by an artist nobody selected (of the
  * [selected] keys), one no other neighbour of the batch credits while
- * there is one. A song is
+ * there is one, and never a file of another genre. A song is
  * played once. Turns past [size] places are given back; a turn with no song
  * is let go.
  */
@@ -528,7 +545,8 @@ function* djTurnsPlayedSteps(
           if (taken.has(song.trackId)) continue;
           if (
             turn === null
-              ? song.artists.some(
+              ? !fitsGenre(song) ||
+                song.artists.some(
                   (artist) => picked.has(artist) || (fresh && neighbours.has(artist)),
                 )
               : !song.artists.includes(turn as MagicArtistKey)

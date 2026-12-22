@@ -96,7 +96,7 @@ test("unknown genres stay at every step; known incompatible genres get the selec
   assert.equal(score(5), 10);
 });
 
-test("faithful ranking excludes incompatible Library songs and fills only the shortfall at Close", () => {
+test("a faithful batch leaves out incompatible Library songs and fills only the shortfall at Close", () => {
   const profile = new Map([["reggae", 1]]);
   const make = (trackId: string, genre: string | null): import("./index.ts").MagicSong => ({
     trackId,
@@ -115,7 +115,6 @@ test("faithful ranking excludes incompatible Library songs and fills only the sh
   };
   const faithful = rankRadioSongs({ artists: ["Seed"], profile }, sources, {
     faithfulness: 1,
-    excludeIncompatible: true,
     libraryFallback: true,
   });
   const close = rankRadioSongs({ artists: ["Seed"], profile }, sources, {
@@ -123,9 +122,14 @@ test("faithful ranking excludes incompatible Library songs and fills only the sh
     libraryFallback: true,
   });
   assert.deepEqual(
-    faithful.map((candidate) => candidate.trackId),
-    ["same", "unknown"],
+    faithful.map((candidate) => [candidate.trackId, candidate.outOfGenre === true]),
+    [
+      ["same", false],
+      ["unknown", false],
+      ["metal", true],
+    ],
   );
+  assert.deepEqual(completeMagicRadioBatch(session, faithful, []).trackIds, ["same", "unknown"]);
   const batch = completeMagicRadioBatch(session, faithful, [], () => ({ seed: close, liked: [] }));
   assert.deepEqual(batch.trackIds, ["same", "unknown", "metal"]);
   assert.deepEqual(
@@ -153,7 +157,7 @@ test("a full faithful batch never ranks its Close fallback", () => {
       pages: [],
       library: Array.from({ length: 12 }, (_, n) => make(`song-${n}`)),
     },
-    { faithfulness: 1, excludeIncompatible: true, libraryFallback: true },
+    { faithfulness: 1, libraryFallback: true },
   );
   let ranked = 0;
   const batch = completeMagicRadioBatch(session, faithful, [], () => {
@@ -169,7 +173,7 @@ const librarySong = (trackId: string, artist: string) => ({
   genre: null,
   style: null,
 });
-test("faithfulness weights incompatible Library tags in radios and additions without excluding files", () => {
+test("faithfulness weights incompatible Library tags in radios and additions, marking them up to Balanced", () => {
   const local = { ...librarySong("1", "Seed"), genre: "metal" };
   const added = { ...local, trackId: "2" };
   const unknown = librarySong("3", "Seed");
@@ -185,6 +189,10 @@ test("faithfulness weights incompatible Library tags in radios and additions wit
       { faithfulness: faithfulness as 1 | 2 | 3 | 4 | 5 },
     );
     assert.equal(ranked.find((s) => s.trackId === "3")?.score, 5);
+    assert.deepEqual(
+      ranked.flatMap((s) => (s.outOfGenre ? [s.trackId] : [])),
+      faithfulness <= 3 ? ["1", "2"] : [],
+    );
     return ["1", "2"].map((id) => ranked.find((s) => s.trackId === id)?.score);
   });
   assert.deepEqual(scores, [

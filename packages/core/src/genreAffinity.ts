@@ -144,13 +144,11 @@ export const artistProfileDue = (
   return now - answer.lookedUpAt >= age;
 };
 
-/** Read a stored profile, optionally limited to records predating genre mix lookups. */
+/** Read a stored profile: null for an artist with no genre known, undefined for one never looked up. */
 export const artistProfilesKnown =
-  (profiles: ArtistProfiles, { legacyOnly = false } = {}): GenreProfileOf =>
-  (artist) => {
-    const answer = profiles.get(artistPhotoName(artist));
-    return legacyOnly && answer?.lookedUpAt !== null ? undefined : answer?.profile;
-  };
+  (profiles: ArtistProfiles): GenreProfileOf =>
+  (artist) =>
+    profiles.get(artistPhotoName(artist))?.profile;
 
 export const storedArtistProfiles = (profiles: ArtistProfiles): string =>
   JSON.stringify({

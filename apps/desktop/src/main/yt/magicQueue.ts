@@ -382,9 +382,7 @@ export const createMagicQueue = (deps: MagicQueueDeps): MagicQueueShape => {
             signals: live.radioSignals ?? [],
           },
           {
-            ...(live.faithful
-              ? { faithfulness: 1, popularity: 3, excludeIncompatible: true }
-              : sliders),
+            ...(live.faithful ? { faithfulness: 1, popularity: 3 } : sliders),
             exclude: magicRadioExclusions(
               live,
               pages.flatMap((page) => page.songs),

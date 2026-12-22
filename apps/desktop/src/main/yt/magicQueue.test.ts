@@ -355,6 +355,34 @@ test("a faithful queue weighs a stream by its own genre, and never leaves it out
   );
 });
 
+test("files of another genre join up to Balanced only when the radio is short of songs that fit", async () => {
+  const metal = Array.from({ length: 10 }, (_, n) => ({
+    ...librarySong(10 + n, `Heavy ${n}`),
+    genre: "Metal",
+  }));
+  const files = async (faithfulness: MixSliders["faithfulness"], radioSongs: number) => {
+    const { magic, queue } = setup({
+      library: [getLucky, ...metal],
+      sliders: { faithfulness, popularity: 3 },
+      songRadio: async () => ({ ...radioPage(0, radioSongs), continuation: null }) as YtRadioRead,
+    });
+    await magic.start({
+      seed: { kind: "track", id: "1", title: "Get Lucky" },
+      songs: [getLucky],
+      streamed: [],
+    });
+    await magic.settled();
+    const batch = queue().entries.slice(1);
+    assert.equal(batch.length, 9);
+    return batch.flatMap((entry, at) => (entry.trackId.startsWith("yt:") ? [] : [at]));
+  };
+  for (const step of [1, 2, 3] as const) {
+    assert.deepEqual(await files(step, 12), [], `step ${step}`);
+    assert.deepEqual(await files(step, 6), [6, 7, 8], `step ${step}, short radio`);
+  }
+  assert.ok((await files(4, 12)).length > 0);
+});
+
 test("a YT Music song starts a Magic Queue of its own radio", async () => {
   const { magic, queue, asked } = setup();
   const song = radioSong(900);
