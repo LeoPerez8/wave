@@ -65,8 +65,7 @@ pub struct Next<'a> {
     pub key: String,
     /// Its Normalize Volume gain in dB; none plays it as it is.
     pub gain_db: Option<f64>,
-    /// Whether ending on its own into it may crossfade: not with repeat one, nor an end-of-song
-    /// sleep timer.
+    /// Whether ending on its own into it may crossfade: not with repeat one.
     pub fade: bool,
 }
 

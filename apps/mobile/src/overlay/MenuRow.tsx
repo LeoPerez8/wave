@@ -67,7 +67,7 @@ export type MenuRowProps = {
     }
   | {
       action?: undefined;
-      /** A card's choice that is no menu action (a sleep timer's duration, a slot's None). */
+      /** A card's choice that is no menu action (a slot's None). */
       icon: ActionIcon;
     }
 );
@@ -76,7 +76,7 @@ export type MenuRowProps = {
  * One row of a long-press menu's list: the action's icon, then its label in
  * the list text size (Body, as a song row's title), both in the row's text
  * colour. At least a list row tall, taller where large text or a wrapping
- * label needs it. The Sleep timer, Shuffle and Change button cards draw their
+ * label needs it. The Shuffle and Change button cards draw their
  * choices with it too (#1708): the chosen one checked, a line under the label
  * where one says what a choice does or where it already sits.
  *

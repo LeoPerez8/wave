@@ -92,10 +92,3 @@ test("an import's left-out groups are labels 8dp over their songs, 40dp apart", 
   assert.match(card, /paddingTop: index === 0 \? CELL \* 2 : SECTION_GAP, gap: CELL/);
   assert.match(card, /<CatalogLine header>\{section\.heading\}/);
 });
-
-test("the sleep timer's Pause After is a label 8dp over its stepper", () => {
-  assert.match(
-    read("nowPlaying/SleepTimer.tsx"),
-    /<CatalogLine header className="mb-2">\s*\{strings\.playbackText\.pauseAfter\}/,
-  );
-});

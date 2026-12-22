@@ -16,10 +16,7 @@ import { lapEntries, queueHistory, upNext, type QueueEntry, type QueueState } fr
 export const DOWNLOADED_STAND_IN_SONGS = 10;
 
 /** What Play Downloaded Songs knows of the phone, the stalled song and the session. */
-export interface PlayDownloadedSongsOptions extends Omit<
-  MagicStandInOptions,
-  "picking" | "sleepTimer"
-> {
+export interface PlayDownloadedSongsOptions extends Omit<MagicStandInOptions, "picking"> {
   /**
    * The Track id the queue song [trackId] plays from on the phone: its own
    * for a Library song with its file, its Library copy's for a YT Music song

@@ -67,16 +67,8 @@ describe("the playing song's card entries", () => {
     );
   });
 
-  test("never lists Favorite, Play Next, Add to Queue, Related, Sleep Timer or Queue, in either card", () => {
-    const never = [
-      "favorite",
-      "unfavorite",
-      "playNext",
-      "addToQueue",
-      "related",
-      "sleepTimer",
-      "queue",
-    ];
+  test("never lists Favorite, Play Next, Add to Queue, Related or Queue, in either card", () => {
+    const never = ["favorite", "unfavorite", "playNext", "addToQueue", "related", "queue"];
     for (const card of ["full", "withoutSlots"] as const) {
       const listed = playingSongCard({
         actions: [...never, ...ALL],
@@ -96,7 +88,6 @@ describe("the playing song's card entries", () => {
     assert.deepEqual(
       playingSongCard({
         actions: [
-          "sleepTimer",
           "related",
           "queue",
           "favorite",

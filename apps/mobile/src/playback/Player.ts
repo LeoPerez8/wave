@@ -5,7 +5,6 @@ import {
   type RepeatMode,
   type SavedQueueParts,
   type SeekSource,
-  type SleepTimer,
   type SongChangeCause,
 } from "@wave/core";
 import * as Context from "effect/Context";
@@ -15,7 +14,6 @@ import * as Layer from "effect/Layer";
 import type * as Scope from "effect/Scope";
 
 import { askForNotifications } from "@/lib/askForNotifications";
-import { makeExternalStore } from "@wave/client/externalStore";
 import { perfCount } from "@/perf/perf";
 import { makePlaybackStores } from "./playbackStores";
 import type { SongGainUpdate } from "./songGains";
@@ -47,11 +45,6 @@ const stores = makePlaybackStores((requested) => {
   WavePlayer.setPositionReporting(requested).catch(() => undefined);
 });
 export const { playbackState, positionState } = stores;
-
-/** The sleep timer the playback service is running, if any (it enforces it natively). */
-export const sleepTimerState = makeExternalStore<SleepTimer | null>(null);
-/** Continuation waits for the service's timer on a resumed queue. */
-export const sleepTimerLoaded = makeExternalStore(false);
 
 /**
  * The native player as a typed service. JS owns the order (Core's queue
@@ -122,8 +115,6 @@ export class Player extends Context.Service<
     readonly pauseForSearch: Effect.Effect<void, PlayerError>;
     /** Seeks the current item; `source` names the seek in the app log's crossfade lines. */
     readonly seekTo: (positionMs: number, source: SeekSource) => Effect.Effect<void, PlayerError>;
-    /** Starts (or, with null, cancels) the sleep timer in the playback service. */
-    readonly setSleepTimer: (timer: SleepTimer | null) => Effect.Effect<void, PlayerError>;
   }
 >()("@wave/mobile/playback/Player") {}
 
@@ -134,7 +125,6 @@ const call = <A>(operation: string, run: () => Promise<A>): Effect.Effect<A, Pla
 const syncState = Effect.acquireRelease(
   Effect.sync(() => {
     let reported = false;
-    let timerReported = false;
     const subscriptions = [
       WavePlayer.addListener("onPlaybackState", (state) => {
         perfCount("player.playbackState");
@@ -146,11 +136,6 @@ const syncState = Effect.acquireRelease(
         stores.reportPosition(position);
       }),
       WavePlayer.addListener("onPlayerError", stores.reportError),
-      WavePlayer.addListener("onSleepTimer", (event) => {
-        timerReported = true;
-        sleepTimerState.set(event.timer);
-        sleepTimerLoaded.set(true);
-      }),
     ];
     // The service may already be playing (Wave was reopened from the notification).
     WavePlayer.getState()
@@ -158,12 +143,6 @@ const syncState = Effect.acquireRelease(
         if (!reported) stores.reportState(state);
       })
       .catch(() => undefined);
-    WavePlayer.getSleepTimer()
-      .then((timer) => {
-        if (!timerReported) sleepTimerState.set(timer);
-        sleepTimerLoaded.set(true);
-      })
-      .catch(() => sleepTimerLoaded.set(true));
     return subscriptions;
   }),
   (subscriptions) =>
@@ -241,12 +220,6 @@ export const layer = Layer.effect(
       pause: call("pause playback", () => WavePlayer.pause(false)),
       pauseForSearch: call("pause playback", () => WavePlayer.pause(true)),
       seekTo: (positionMs, source) => call("seek", () => WavePlayer.seekTo(positionMs, source)),
-      setSleepTimer: (timer) =>
-        timer === null
-          ? call("cancel the sleep timer", () => WavePlayer.cancelSleepTimer())
-          : call("set the sleep timer", () =>
-              WavePlayer.setSleepTimer(timer.type, timer.type === "deadline" ? timer.endsAt : null),
-            ),
     });
   }),
 );

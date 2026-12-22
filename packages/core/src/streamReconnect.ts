@@ -21,7 +21,7 @@ export type StreamReconnectEvent =
       /** Another app is playing audio right now; a resume would take it over. */
       readonly otherAudio: boolean;
     }
-  /** An owner command (pause, play, skip, seek or replace), sleep timer or service shutdown. */
+  /** An owner command (pause, play, skip, seek or replace) or service shutdown. */
   | { readonly type: "cancel" }
   /** The audio output went away (headphones unplugged, Bluetooth disconnected). */
   | { readonly type: "outputLost" }

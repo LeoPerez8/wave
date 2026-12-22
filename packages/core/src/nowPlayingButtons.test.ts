@@ -86,12 +86,12 @@ describe("the saved Now Playing slots", () => {
       "null",
       '"shuffle"',
       // The four slots of the row before: too few.
-      '["shuffle","repeat","share","sleepTimer"]',
-      '["shuffle","repeat","share","sleepTimer","lyrics","queue"]',
-      '["shuffle","repeat","share","sleepTimer","lyrics","queue","download",null]',
-      '["shuffle",1,"share","sleepTimer",null,null,null]',
-      '["shuffle","shuffle","share","sleepTimer",null,null,null]',
-      '["shuffle","repeat","share","sleepTimer",null,null,"shuffle"]',
+      '["shuffle","repeat","share","partyRequests"]',
+      '["shuffle","repeat","share","partyRequests","lyrics","queue"]',
+      '["shuffle","repeat","share","partyRequests","lyrics","queue","download",null]',
+      '["shuffle",1,"share","partyRequests",null,null,null]',
+      '["shuffle","shuffle","share","partyRequests",null,null,null]',
+      '["shuffle","repeat","share","partyRequests",null,null,"shuffle"]',
     ]) {
       assert.deepEqual(readNowPlayingButtons(stored), DEFAULT, stored);
     }
@@ -99,26 +99,35 @@ describe("the saved Now Playing slots", () => {
 
   test("a slot holding an action this Wave doesn't know (a newer Wave's) reads as empty, the others as saved", () => {
     assert.deepEqual(
-      readNowPlayingButtons('["shuffle","repeat","karaoke","sleepTimer",null,null,"lyrics"]'),
-      ["shuffle", "repeat", null, "sleepTimer", null, null, "lyrics"],
+      readNowPlayingButtons('["shuffle","repeat","karaoke","partyRequests",null,null,"lyrics"]'),
+      ["shuffle", "repeat", null, "partyRequests", null, null, "lyrics"],
     );
     assert.deepEqual(
-      readNowPlayingButtons('["karaoke","repeat","encore","sleepTimer",null,"karaoke",null]'),
-      [null, "repeat", null, "sleepTimer", null, null, null],
+      readNowPlayingButtons('["karaoke","repeat","encore","partyRequests",null,"karaoke",null]'),
+      [null, "repeat", null, "partyRequests", null, null, null],
     );
     // Related and Song menu were never actions of the seven slots.
     assert.deepEqual(
-      readNowPlayingButtons('["related","repeat","songMenu","sleepTimer",null,null,null]'),
-      [null, "repeat", null, "sleepTimer", null, null, null],
+      readNowPlayingButtons('["related","repeat","songMenu","partyRequests",null,null,null]'),
+      [null, "repeat", null, "partyRequests", null, null, null],
+    );
+  });
+
+  test("a slot that held the Sleep Timer is empty and the other six stay as saved", () => {
+    assert.deepEqual(
+      readNowPlayingButtons(
+        '["lyrics","sleepTimer","download","shuffle","repeat","queue","share"]',
+      ),
+      ["lyrics", null, "download", "shuffle", "repeat", "queue", "share"],
     );
   });
 });
 
 describe("a row edited before there were seven slots", () => {
   test("keeps its four slots in footer 1 to 4 and gets Queue in footer 5, the transport slots empty", () => {
-    assert.deepEqual(readNowPlayingButtons(null, '["share","sleepTimer","repeat","lyrics"]'), [
+    assert.deepEqual(readNowPlayingButtons(null, '["share","partyRequests","repeat","lyrics"]'), [
       "share",
-      "sleepTimer",
+      "partyRequests",
       "repeat",
       "lyrics",
       "queue",
@@ -141,9 +150,21 @@ describe("a row edited before there were seven slots", () => {
 
   test("a slot that held Related or Song menu is empty", () => {
     assert.deepEqual(
-      readNowPlayingButtons(null, '["related","sleepTimer","songMenu","download"]'),
-      [null, "sleepTimer", null, "download", "queue", null, null],
+      readNowPlayingButtons(null, '["related","partyRequests","songMenu","download"]'),
+      [null, "partyRequests", null, "download", "queue", null, null],
     );
+  });
+
+  test("a slot that held the Sleep Timer is empty, the others kept", () => {
+    assert.deepEqual(readNowPlayingButtons(null, '["share","sleepTimer","repeat","lyrics"]'), [
+      "share",
+      null,
+      "repeat",
+      "lyrics",
+      "queue",
+      null,
+      null,
+    ]);
   });
 
   test("with no row stored before, or one that isn't four known slots, each action once, the default shows", () => {
@@ -153,11 +174,11 @@ describe("a row edited before there were seven slots", () => {
       "not json",
       "{}",
       '["shuffle","repeat","share"]',
-      '["shuffle","repeat","share","sleepTimer","lyrics"]',
-      '["shuffle","repeat","karaoke","sleepTimer"]',
-      '["shuffle","shuffle","share","sleepTimer"]',
+      '["shuffle","repeat","share","partyRequests","lyrics"]',
+      '["shuffle","repeat","karaoke","partyRequests"]',
+      '["shuffle","shuffle","share","partyRequests"]',
       // Queue was a fixed button then, never a slot's.
-      '["shuffle","queue","share","sleepTimer"]',
+      '["shuffle","queue","share","partyRequests"]',
     ]) {
       assert.deepEqual(readNowPlayingButtons(null, before), DEFAULT, String(before));
     }
@@ -166,28 +187,28 @@ describe("a row edited before there were seven slots", () => {
   test("slots stored under the new key win over the row from before", () => {
     const edited = ["queue", null, "repeat", null, "lyrics", "shuffle", "share"] as const;
     assert.deepEqual(
-      readNowPlayingButtons(JSON.stringify(edited), '["share","sleepTimer","repeat","lyrics"]'),
+      readNowPlayingButtons(JSON.stringify(edited), '["share","partyRequests","repeat","lyrics"]'),
       edited,
     );
   });
 
   test("an unreadable value under the new key reads as the default, not the row from before", () => {
     assert.deepEqual(
-      readNowPlayingButtons("not json", '["share","sleepTimer","repeat","lyrics"]'),
+      readNowPlayingButtons("not json", '["share","partyRequests","repeat","lyrics"]'),
       DEFAULT,
     );
   });
 
   test("the converted row is stored as its seven slots", () => {
-    const before = '["share","sleepTimer","repeat","lyrics"]';
+    const before = '["share","partyRequests","repeat","lyrics"]';
     assert.equal(
       storedNowPlayingButtons(readNowPlayingButtons(null, before), before),
-      '["share","sleepTimer","repeat","lyrics","queue",null,null]',
+      '["share","partyRequests","repeat","lyrics","queue",null,null]',
     );
   });
 
   test("Reset to Default over it stores the default itself, so the row from before doesn't come back", () => {
-    const before = '["share","sleepTimer","repeat","lyrics"]';
+    const before = '["share","partyRequests","repeat","lyrics"]';
     const stored = storedNowPlayingButtons(DEFAULT, before);
     assert.notEqual(stored, null);
     assert.deepEqual(readNowPlayingButtons(stored, before), DEFAULT);
@@ -202,7 +223,6 @@ describe("the choices a Now Playing slot offers", () => {
     const choices = [
       "lyrics",
       "queue",
-      "sleepTimer",
       "partyRequests",
       "addToPlaylist",
       "download",
@@ -317,7 +337,15 @@ describe("where the Now Playing slots are stored", () => {
 });
 
 describe("setting the Now Playing slots", () => {
-  const slots = ["lyrics", "sleepTimer", "addToPlaylist", "download", "queue", null, null] as const;
+  const slots = [
+    "lyrics",
+    "partyRequests",
+    "addToPlaylist",
+    "download",
+    "queue",
+    null,
+    null,
+  ] as const;
 
   test("a slot set to an action no other slot holds takes it, the rest unchanged", () => {
     assert.deepEqual(editNowPlayingButtons(slots, { slot: 1, action: "shuffle" }), [
@@ -334,7 +362,7 @@ describe("setting the Now Playing slots", () => {
   test("an empty transport slot takes an action no slot holds", () => {
     assert.deepEqual(editNowPlayingButtons(slots, { slot: 5, action: "shuffle" }), [
       "lyrics",
-      "sleepTimer",
+      "partyRequests",
       "addToPlaylist",
       "download",
       "queue",
@@ -343,7 +371,7 @@ describe("setting the Now Playing slots", () => {
     ]);
     assert.deepEqual(editNowPlayingButtons(slots, { slot: 6, action: "repeat" }), [
       "lyrics",
-      "sleepTimer",
+      "partyRequests",
       "addToPlaylist",
       "download",
       "queue",
@@ -355,7 +383,7 @@ describe("setting the Now Playing slots", () => {
   test("a footer slot set to an action another footer slot holds swaps the two, so none shows twice", () => {
     assert.deepEqual(editNowPlayingButtons(slots, { slot: 0, action: "download" }), [
       "download",
-      "sleepTimer",
+      "partyRequests",
       "addToPlaylist",
       "lyrics",
       "queue",
@@ -367,7 +395,7 @@ describe("setting the Now Playing slots", () => {
   test("a transport slot set to an action a footer slot holds swaps the two, leaving the footer slot empty when it was", () => {
     assert.deepEqual(editNowPlayingButtons(slots, { slot: 6, action: "queue" }), [
       "lyrics",
-      "sleepTimer",
+      "partyRequests",
       "addToPlaylist",
       "download",
       null,
@@ -422,7 +450,7 @@ describe("setting the Now Playing slots", () => {
   test("Reset to Default brings back the default footer and empty transport slots", () => {
     assert.deepEqual(
       editNowPlayingButtons(
-        ["share", null, "repeat", "sleepTimer", "queue", "shuffle", "lyrics"],
+        ["share", null, "repeat", "partyRequests", "queue", "shuffle", "lyrics"],
         "reset",
       ),
       ["lyrics", "addToPlaylist", "download", "shuffle", "repeat", null, null],
@@ -432,7 +460,7 @@ describe("setting the Now Playing slots", () => {
   test("dragging a button onto a filled slot swaps them across the footer and transport", () => {
     const withTransport = [
       "lyrics",
-      "sleepTimer",
+      "partyRequests",
       "addToPlaylist",
       "download",
       "queue",
@@ -441,7 +469,7 @@ describe("setting the Now Playing slots", () => {
     ] as const;
     assert.deepEqual(moveNowPlayingButton(withTransport, 0, 6), [
       "repeat",
-      "sleepTimer",
+      "partyRequests",
       "addToPlaylist",
       "download",
       "queue",
@@ -457,7 +485,7 @@ describe("setting the Now Playing slots", () => {
       "addToPlaylist",
       "download",
       "queue",
-      "sleepTimer",
+      "partyRequests",
       null,
     ]);
   });
@@ -526,7 +554,7 @@ describe("how a Now Playing slot shows", () => {
     const shown = NOW_PLAYING_ACTIONS.filter(
       (action) => nowPlayingSlotShow(action, "nothing", SONG_MENU) !== "hidden",
     );
-    assert.deepEqual(shown, ["lyrics", "sleepTimer", "shuffle", "repeat"]);
+    assert.deepEqual(shown, ["lyrics", "shuffle", "repeat"]);
     assert.equal(nowPlayingSlotShow("delete", "nothing"), "hidden");
   });
 

@@ -201,7 +201,7 @@ JavaScript saw that key, not when it was pressed.
 | `soak-routes`         | a cycle: Library, Albums and back, Songs and back, the other tabs, Home, Settings and back   | `route`, `songs.rows`     |         20 |
 | `soak-player`         | a cycle: open Now Playing, Queue, Queue again, Close (`open`, `queue-open`, …, `close`)      | as `now-playing`, `queue` |         30 |
 | `screen-off`          | music playing, Now Playing closed: the screen off for 5 minutes (`screen-off`); by name      | -                         |          3 |
-| `screen-off-lyrics`   | the same with Now Playing open on lyrics and a 60-minute sleep timer; by name                | -                         |          3 |
+| `screen-off-lyrics`   | the same with Now Playing open on lyrics; by name                                            | -                         |          3 |
 | `reference-taps`      | #1347's baseline: tabs, Settings pages, DJ, Magic Queue, Library, Now Playing; by name       | `route`, `visible`        |          5 |
 
 `rescan-return` (#315) isn't part of `all` either: each iteration waits past Wave's 60 s rescan
@@ -244,7 +244,7 @@ after `skip-library` (or load the whole Library by hand) for a 12,000-song Up Ne
 
 `screen-off` and `screen-off-lyrics` (#712) measure what Wave does while nobody looks. Each opens
 Now Playing and taps Play (leave the player paused), then either closes the sheet or switches it
-to Lyrics and starts a 60-minute sleep timer. Each step turns the screen off (`KEYCODE_SLEEP`) for
+to Lyrics. Each step turns the screen off (`KEYCODE_SLEEP`) for
 five minutes, then on again (`KEYCODE_WAKEUP`, `wm dismiss-keyguard`). One warm-up window and
 three measured ones make about 20 minutes a scenario; `--iterations` changes the count. They need
 a lock screen without a PIN, and for `screen-off-lyrics` a song with synced lyrics.
@@ -458,8 +458,8 @@ MiniPlayerSong, the playing song's part, #1533), NowPlayingSheet,
 PlayerView, UpNextList, UpNextRow, HistoryRow, Scrubber, HomeScreen, LibraryScreen, SearchScreen,
 SettingsScreen, LargeTitleScreen (Home's and Library's), SongsList, PagedSongList, GenreSongList,
 TrackList, ArtistStatsBlock, PlaylistsList, PlaylistScreen and PlaylistImportLine, and in the
-three #712 watches: SongRow (every song row), SyncedLyrics (the lyrics' current line) and
-SleepTimerLabel (the sleep timer's time left). Gesture calls to JavaScript are counted as
+two #712 watches: SongRow (every song row) and SyncedLyrics (the lyrics' current line).
+Gesture calls to JavaScript are counted as
 `js:scrub.*` and `js:upNext.*` (#313). Other calls to JavaScript: `js:player.positionReport`,
 `js:player.playbackState`, `js:player.positionDemand.start` and `.stop` (#719), and `js:sync.run`,
 each Wave account sync started (#723). `docs/performance/712-budgets.md` says what each should
@@ -529,8 +529,8 @@ Things only a phone can confirm, to check on the first device run:
   `--glass` shows the asked probe in the run's `Glass:` line.
 - `uiautomator dump` finds each target. Labels: the tab labels, `Settings`, `Back`, `Albums`,
   `Songs`, `Artists`, the fixture's artist, `Developer`, `Now playing: …`, `Close Now Playing`,
-  `Queue`, `Next track`, `Import`, `Play` (Songs' head and Now Playing's transport), `Lyrics`,
-  `Sleep timer` and its `60 Minutes`. Targets are found anew in each scenario, so one label in two
+  `Queue`, `Next track`, `Import`, `Play` (Songs' head and Now Playing's transport), `Lyrics`.
+  Targets are found anew in each scenario, so one label in two
   places is fine.
 - The screen-off soaks: adb's shell reads `/proc/<pid>/task/*/status` (the step stops with an error
   if not), the JS thread is `mqt_v_js`, and `KEYCODE_SLEEP` puts Wave in the background.

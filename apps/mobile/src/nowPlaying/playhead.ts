@@ -5,15 +5,13 @@ import { makeMutable, useFrameCallback } from "react-native-reanimated";
 import { scheduleOnUI } from "react-native-worklets";
 
 import { makeExternalStore } from "@wave/client/externalStore";
-import { positionState, sleepTimerState } from "@/playback/Player";
+import { positionState } from "@/playback/Player";
 import { observePlayhead } from "./playheadSource";
 import { isNowPlayingShown, onNowPlayingShownChange } from "./sheet";
 
 /** One UI-thread source. Reading these in worklets never subscribes React to frames. */
 export const playhead = {
   positionMs: makeMutable(0),
-  durationMs: makeMutable<number | null>(null),
-  now: makeMutable(0),
   live: makeMutable(false),
 };
 const report = makeMutable<PositionReport>({
@@ -37,8 +35,6 @@ export const isPlayheadLive = (): boolean =>
 const resetReport = (next: PositionReport, now: number): void => {
   "worklet";
   report.set(next);
-  playhead.durationMs.set(next.durationMs);
-  playhead.now.set(now);
   playhead.positionMs.set(extrapolatePosition(next, now));
 };
 const setLive = (live: boolean): void => {
@@ -50,9 +46,7 @@ const setLive = (live: boolean): void => {
 export const usePlayheadSource = (): void => {
   const frame = useFrameCallback(() => {
     if (!playhead.live.get()) return;
-    const now = Date.now();
-    playhead.now.set(now);
-    playhead.positionMs.set(extrapolatePosition(report.get(), now));
+    playhead.positionMs.set(extrapolatePosition(report.get(), Date.now()));
   }, false);
 
   useEffect(
@@ -60,7 +54,6 @@ export const usePlayheadSource = (): void => {
       observePlayhead(
         {
           reports: positionState,
-          timer: sleepTimerState,
           shown: { get: isNowPlayingShown, subscribe: onNowPlayingShownChange },
           active: {
             get: () => AppState.currentState === "active",

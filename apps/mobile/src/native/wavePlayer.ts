@@ -6,7 +6,6 @@ import type {
   RepeatMode,
   SavedQueueParts,
   SeekSource,
-  SleepTimer,
   SongChangeCause,
 } from "@wave/core";
 import { NativeModule, requireNativeModule } from "expo";
@@ -118,11 +117,6 @@ export interface NativeItemIds {
   readonly currentKey: string | null;
 }
 
-/** The running sleep timer (Core's `SleepTimer`), or null, whenever it changes. */
-export interface SleepTimerEvent {
-  readonly timer: SleepTimer | null;
-}
-
 /**
  * A question from Android Auto, forwarded by the media library service. Answer
  * every one with `respondAuto` or `failAuto`: the service gives up after a few
@@ -200,7 +194,6 @@ type WavePlayerEvents = {
   onItemTransition: (event: ItemTransitionEvent) => void;
   onSeek: (event: SeekEvent) => void;
   onPlayerError: (event: PlayerErrorEvent) => void;
-  onSleepTimer: (event: SleepTimerEvent) => void;
   onAutoRequest: (event: AutoRequestEvent) => void;
   onAutoLyrics: (event: AutoLyricsEvent) => void;
 };
@@ -301,13 +294,6 @@ declare class WavePlayerModule extends NativeModule<WavePlayerEvents> {
   getState(): Promise<NativePlayerState>;
   /** Request 500 ms position reports while a JS consumer needs them. Events always report. */
   setPositionReporting(requested: boolean): Promise<void>;
-  /**
-   * Starts the sleep timer in the playback service, which enforces it even with
-   * Wave in the background. `endsAt` (wall-clock ms) is for `deadline` only.
-   */
-  setSleepTimer(type: SleepTimer["type"], endsAt: number | null): Promise<void>;
-  cancelSleepTimer(): Promise<void>;
-  getSleepTimer(): Promise<SleepTimer | null>;
   /**
    * Starts sending `onAutoRequest`, including the requests that queued up while
    * the runtime was starting. Call it once a listener is in place.

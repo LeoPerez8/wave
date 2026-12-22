@@ -67,9 +67,6 @@ import expo.modules.wavenative.yt.YtStreamFailure
  * notification shows Wave's two waves in the chosen primary
  * ([WaveNotificationProvider]).
  *
- * The sleep timer runs here too, so it pauses playback with Wave in the
- * background (the JS side may be suspended by then).
- *
  * It is a media library service so Android Auto can browse Wave: the root is
  * answered here, and other browse requests go to JS over [AutoLibrary.bridge],
  * starting the JS runtime headless first when Wave isn't running ([JsRuntime]).
@@ -99,61 +96,14 @@ class PlaybackService : MediaLibraryService() {
   private var exoPlayer: ExoPlayer? = null
   private val main = Handler(Looper.getMainLooper())
 
-  private val sleepCheck: Runnable = Runnable { sleepTimer.onCheck() }
-
-  private val sleepTimer: SleepTimer = SleepTimer(
-    object : SleepTimerHost {
-      override fun nowMs() = System.currentTimeMillis()
-
-      override fun pause() {
-        cancelSmartPause()
-        cancelReconnect()
-        PauseLog.causes.note("the sleep timer", SystemClock.elapsedRealtime())
-        exoPlayer?.pause()
-      }
-
-      override fun setPauseAtEndOfItems(enabled: Boolean) {
-        if (enabled) cancelSmartPause()
-        exoPlayer?.pauseAtEndOfMediaItems = enabled
-      }
-
-      // While playing, the player's wake lock keeps the CPU (and so this
-      // handler) running; while paused, a late check changes nothing.
-      override fun scheduleCheck(delayMs: Long) {
-        main.removeCallbacks(sleepCheck)
-        main.postDelayed(sleepCheck, delayMs)
-      }
-
-      override fun cancelCheck() {
-        main.removeCallbacks(sleepCheck)
-      }
-
-      override fun onChanged(mode: SleepTimerMode?) {
-        session?.setSessionExtras(SleepTimerSession.toBundle(mode))
-      }
-    },
-  )
-
-  /** Tells the sleep timer when a track finishes and when playback starts. */
-  private val sleepTimerListener = object : Player.Listener {
+  /** Answers a song that ended paused for a crossfade: its pause runs, or playback goes on. */
+  private val songEndListener = object : Player.Listener {
     override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
       noteLoading()
       if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) {
-        when {
-          smartPauseArmed -> crossfade.pausedAtEnd()
-          sleepTimer.mode == SleepTimerMode.EndOfTrack -> sleepTimer.onPausedAtEndOfItem()
-          // A crossfade asked for this stop and called it off too late.
-          else -> exoPlayer?.play()
-        }
+        // Not armed: a crossfade asked for this stop and called it off too late.
+        if (smartPauseArmed) crossfade.pausedAtEnd() else exoPlayer?.play()
       }
-    }
-
-    override fun onPlaybackStateChanged(playbackState: Int) {
-      if (playbackState == Player.STATE_ENDED) sleepTimer.onEnded()
-    }
-
-    override fun onIsPlayingChanged(isPlaying: Boolean) {
-      if (isPlaying) sleepTimer.onResumed()
     }
   }
 
@@ -468,7 +418,7 @@ class PlaybackService : MediaLibraryService() {
   /** The session's player's listeners, which move with the role at a crossfade's handoff. */
   private val sessionListeners: List<Player.Listener>
     get() = listOf(
-      sleepTimerListener, resumeListener, streamListener, crossfadeListener, runtimeListener, pauseListener,
+      songEndListener, resumeListener, streamListener, crossfadeListener, runtimeListener, pauseListener,
     )
 
   /**
@@ -556,9 +506,8 @@ class PlaybackService : MediaLibraryService() {
    * A crossfade's handoff: the second player, already playing the next song,
    * becomes the session's player with no seek. It gets the rest of the queue
    * around its song (inserting around the playing item doesn't interrupt it),
-   * the repeat mode and the end-of-song sleep timer, audio focus and the
-   * listeners; the media session, and so the notification, Auto and Wave's
-   * own controller, switch to it. The player it replaces keeps only the
+   * the repeat mode, audio focus and the listeners; the media session, and so
+   * the notification, Auto and Wave's own controller, switch to it. The player it replaces keeps only the
    * outgoing song, so it stops at its end, and becomes the second player.
    */
   private fun promoteNext(): ExoPlayer? {
@@ -657,8 +606,7 @@ class PlaybackService : MediaLibraryService() {
         get() {
           val player = exoPlayer ?: return false
           val next = player.nextMediaItemIndex
-          // An end-of-song sleep timer pauses there, with nothing of the next song.
-          return player.repeatMode != Player.REPEAT_MODE_ONE && sleepTimer.mode != SleepTimerMode.EndOfTrack &&
+          return player.repeatMode != Player.REPEAT_MODE_ONE &&
             next != C.INDEX_UNSET && next != player.currentMediaItemIndex
         }
 
@@ -677,7 +625,7 @@ class PlaybackService : MediaLibraryService() {
         set(value) {
           if (value == smartPauseArmed) return
           smartPauseArmed = value
-          exoPlayer?.pauseAtEndOfMediaItems = value || sleepTimer.mode == SleepTimerMode.EndOfTrack
+          exoPlayer?.pauseAtEndOfMediaItems = value
         }
 
       override val currentKey: String?
@@ -1146,7 +1094,6 @@ class PlaybackService : MediaLibraryService() {
     JsRuntime.release()
     JsRuntime.release(RESUME_JS_OWNER)
     runtimeHold.stop()
-    main.removeCallbacks(sleepCheck)
     main.removeCallbacks(resumePositionSave)
     main.removeCallbacks(crossfadeTick)
     BeatWindows.clear()
@@ -1180,9 +1127,8 @@ class PlaybackService : MediaLibraryService() {
   @OptIn(UnstableApi::class)
   private inner class SessionCallback : MediaLibrarySession.Callback {
     /**
-     * Wave's own controller (the JS module) may also start and cancel the sleep
-     * timer. Auto gets the default library commands, and its connection starts
-     * JS right away, ahead of its first browse request. Any other controller (a
+     * Auto gets the default library commands, and its connection starts JS
+     * right away, ahead of its first browse request. Any other controller (a
      * watch, another app's media controls) gets at least [RemoteControls]'
      * transport commands, and its first connection writes a line to the app log.
      */
@@ -1192,12 +1138,7 @@ class PlaybackService : MediaLibraryService() {
     ): MediaSession.ConnectionResult {
       val result = MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
       if (controller.packageName == packageName) {
-        result.setAvailableSessionCommands(
-          MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
-            .add(SleepTimerSession.START)
-            .add(SleepTimerSession.CANCEL)
-            .build(),
-        )
+        result.setAvailableSessionCommands(MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS)
       } else if (session.isAutoCompanionController(controller) || session.isAutomotiveController(controller)) {
         Log.i(JsRuntime.LOG_TAG, "Auto connected at ${SystemClock.elapsedRealtime()} ms")
         keepJsFor(controller)
@@ -1410,18 +1351,7 @@ class PlaybackService : MediaLibraryService() {
         }
         return answer
       }
-      val code = when (action) {
-        SleepTimerSession.START.customAction ->
-          SleepTimerSession.fromBundle(args)
-            ?.let { sleepTimer.start(it); SessionResult.RESULT_SUCCESS }
-            ?: SessionError.ERROR_BAD_VALUE
-        SleepTimerSession.CANCEL.customAction -> {
-          sleepTimer.cancel()
-          SessionResult.RESULT_SUCCESS
-        }
-        else -> SessionError.ERROR_NOT_SUPPORTED
-      }
-      return Futures.immediateFuture(SessionResult(code))
+      return Futures.immediateFuture(SessionResult(SessionError.ERROR_NOT_SUPPORTED))
     }
 
     /**

@@ -10,7 +10,6 @@ import {
   elapsedWavePath,
   formatDuration,
   formatRemaining,
-  formatSleepRemaining,
   framingView,
   goToSuggestionsPillAfter,
   goToSuggestionsPillShown,
@@ -27,8 +26,6 @@ import {
   scrubPosition,
   settleSheet,
   sheetTap,
-  sleepTimerLabelSeconds,
-  sleepTimerRemaining,
   stepNowPlayingSheet,
 } from "./index.ts";
 
@@ -52,7 +49,6 @@ const onUiThread = {
   elapsedWavePath,
   formatDuration,
   formatRemaining,
-  formatSleepRemaining,
   framingView,
   goToSuggestionsPillAfter,
   goToSuggestionsPillShown,
@@ -69,8 +65,6 @@ const onUiThread = {
   scrubPosition,
   settleSheet,
   sheetTap,
-  sleepTimerLabelSeconds,
-  sleepTimerRemaining,
   stepNowPlayingSheet,
 };
 

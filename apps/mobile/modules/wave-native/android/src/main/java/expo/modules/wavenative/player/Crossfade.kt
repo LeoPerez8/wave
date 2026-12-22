@@ -45,7 +45,7 @@ interface CrossfadeHost {
 
   /**
    * Whether the current song, ending on its own, moves on to another one: there
-   * is a next song, repeat one isn't on, and no end-of-song sleep timer waits for it.
+   * is a next song and repeat one isn't on.
    */
   val movesOnNaturally: Boolean
 
@@ -213,7 +213,7 @@ class Crossfade(private val host: CrossfadeHost) {
   var smartBeats: Int? = null
 
   // A pause uses the session player's end boundary. Nothing opens or advances
-  // on the second deck. The sleep timer always has priority over resumption.
+  // on the second deck.
   private var natural: TransitionPlan? = null
   private var plannedNext: String? = null
   private var resumeAt: Long? = null

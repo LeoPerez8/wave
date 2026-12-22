@@ -7,11 +7,11 @@ import * as ManagedRuntime from "effect/ManagedRuntime";
 
 // Keep the real Player service and permission helper; replace only the phone.
 let fixtureId = 0;
-const loadPlayer = async (version = 33, os = "android", waitForTimer = false) => {
+const loadPlayer = async (version = 33, os = "android") => {
   const id = ++fixtureId;
   const boundary = `data:text/javascript,${encodeURIComponent(`
     export const fixture = ${id};
-    export const phone = { requests: [], playing: false, muted: false, answer: null, appState: "active", timerAnswer: null };
+    export const phone = { requests: [], playing: false, muted: false, answer: null, appState: "active" };
     export const AppState = { get currentState() { return phone.appState; } };
     export const Platform = { OS: ${JSON.stringify(os)}, Version: ${version} };
     export const PermissionsAndroid = {
@@ -27,7 +27,6 @@ const loadPlayer = async (version = 33, os = "android", waitForTimer = false) =>
         status: "idle", isPlaying: false, playWhenReady: false, item: null,
         index: -1, positionMs: 0, durationMs: null, at: 0,
       }),
-      getSleepTimer: () => ${waitForTimer ? "new Promise(resolve => { phone.timerAnswer = resolve; })" : "Promise.resolve(null)"},
       setMuted: async muted => { phone.muted = muted; },
       play: async () => { phone.playing = true; },
       pause: async () => { phone.playing = false; },
@@ -52,7 +51,7 @@ const loadPlayer = async (version = 33, os = "android", waitForTimer = false) =>
     },
   });
   try {
-    const { Player, layer, sleepTimerLoaded, sleepTimerState } = (await import(
+    const { Player, layer } = (await import(
       `./Player.ts?fixture=${id}`
     )) as typeof import("./Player.ts");
     const { askForNotifications } = (await import(
@@ -65,7 +64,6 @@ const loadPlayer = async (version = 33, os = "android", waitForTimer = false) =>
         muted: boolean;
         answer: null | { resolve: (result: string) => void; reject: (error: Error) => void };
         appState: string;
-        timerAnswer: null | ((timer: { type: "endOfQueue" }) => void);
       };
     };
     const runtime = ManagedRuntime.make(layer);
@@ -80,8 +78,6 @@ const loadPlayer = async (version = 33, os = "android", waitForTimer = false) =>
       pause,
       setMuted,
       askForNotifications,
-      sleepTimerLoaded,
-      sleepTimerState,
     };
   } finally {
     hooks.deregister();
@@ -98,24 +94,6 @@ test("muting the player silences output without pausing playback", async () => {
     await setMuted(false);
     assert.equal(phone.muted, false);
     assert.equal(phone.playing, true);
-  } finally {
-    await runtime.dispose();
-  }
-});
-
-test("a restored queue can wait for the native sleep timer before deciding to continue", async () => {
-  const { phone, runtime, sleepTimerLoaded, sleepTimerState } = await loadPlayer(
-    33,
-    "android",
-    true,
-  );
-  try {
-    await runtime.runPromise(Effect.void);
-    assert.equal(sleepTimerLoaded.get(), false);
-    phone.timerAnswer!({ type: "endOfQueue" });
-    await Promise.resolve();
-    assert.equal(sleepTimerLoaded.get(), true);
-    assert.deepEqual(sleepTimerState.get(), { type: "endOfQueue" });
   } finally {
     await runtime.dispose();
   }

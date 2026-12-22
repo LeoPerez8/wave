@@ -98,7 +98,6 @@ test("the playing card renders rows in Core order, excluding never entries", () 
   const result = allRows({
     ...rowOptions(),
     actions: actions([
-      "sleepTimer",
       "related",
       "magicQueue",
       "addToPlaylist",
@@ -125,7 +124,7 @@ test("the playing card renders rows in Core order, excluding never entries", () 
     ],
   );
   assert.equal(
-    result.some(({ action }) => ["related", "sleepTimer", "queue"].includes(action)),
+    result.some(({ action }) => ["related", "queue"].includes(action)),
     false,
   );
 });

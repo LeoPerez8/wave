@@ -1307,54 +1307,6 @@ test("a song that won't open still leaves its new queue showing, stopped, with U
   });
 });
 
-test("the window sets a sleep timer, End of track holds the next song back, and cancelling lets it go", async () => {
-  await withFile(async (file) => {
-    const { runtime, exposed, engineCalls, handlers } = connect(file);
-    const wave = exposed.get("wave") as WaveBridge;
-    const call = (channel: string, ...args: unknown[]) => handlers.get(channel)!(trusted, ...args);
-    try {
-      await runtime.runPromise(
-        Effect.gen(function* () {
-          const db = (yield* Database) as unknown as TestDatabase;
-          for (const [n, title] of ["Parasite", "Pink Moon", "Road"].entries())
-            addTrack(db, { title, artist: "Nick Drake", album: "Pink Moon", trackNumber: n + 1 });
-        }),
-      );
-      const album = (await wave.library.browse({ kind: "albums" }, 0, 1)).items[0]!;
-      await wave.playback.start({ kind: "album", id: album.id }, 0);
-      const before = Date.now();
-      const timer = await wave.playback.setSleepTimer({ type: "minutes", minutes: 30 });
-      assert.equal(timer?.type, "deadline");
-      const endsAt = timer?.type === "deadline" ? timer.endsAt : 0;
-      assert.ok(endsAt >= before + 30 * 60_000 && endsAt <= Date.now() + 30 * 60_000);
-      assert.deepEqual((await wave.playback.view()).sleepTimer, timer);
-
-      await wave.playback.setSleepTimer({ type: "endOfTrack" });
-      assert.deepEqual((await wave.playback.view()).sleepTimer, { type: "endOfTrack" });
-      const held = engineCalls.length;
-      await wave.playback.command({ type: "next" });
-      assert.ok(
-        !engineCalls.slice(held).includes("preload /Music/Pink Moon/Road.mp3"),
-        "nothing is lined up after the song that ends the timer",
-      );
-      assert.equal(await wave.playback.setSleepTimer(null), null);
-      assert.equal((await wave.playback.view()).sleepTimer, null);
-      assert.ok(engineCalls.slice(held).includes("preload /Music/Pink Moon/Road.mp3"));
-
-      for (const bad of [
-        { type: "minutes", minutes: 0 },
-        { type: "minutes", minutes: 721 },
-        { type: "minutes", minutes: 1.5 },
-        { type: "never" },
-        "endOfTrack",
-      ])
-        await assert.rejects(call("playback.setSleepTimer", bad), /refused/i);
-    } finally {
-      await runtime.dispose();
-    }
-  });
-});
-
 test("the window reads a song's lyrics from its file, and a bad track id is refused", async () => {
   await withFile(async (file) => {
     const { runtime, exposed, handlers } = connect(file);
@@ -2655,15 +2607,10 @@ test("a Magic Queue, an artist page and Discover's row come through the bridge, 
         !(await wave.songs.actions(one, "menu")).entries.some((e) => e.action === "magicQueue"),
       );
       await wave.settings.setYtMusic(true);
-      // The sleep timer at End of Queue holds the recommendations back until it is turned off.
-      await wave.playback.setSleepTimer({ type: "endOfQueue" });
       assert.equal(
         await wave.magicQueue.start({ scope: { kind: "songs" }, ids: [pinkMoon] }),
         true,
       );
-      await new Promise((resolve) => setTimeout(resolve, 50));
-      assert.equal((await wave.playback.view()).length, 1, "the queue plays out");
-      await wave.playback.setSleepTimer(null);
       await until(async () => (await wave.playback.view()).length > 1);
       assert.equal((await wave.playback.view()).current?.title, "Pink Moon");
       assert.deepEqual(await wave.magicQueue.view(), { title: "Pink Moon", status: "idle" });

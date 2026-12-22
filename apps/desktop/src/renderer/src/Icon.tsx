@@ -25,7 +25,6 @@ const paths: Record<string, string> = {
   lyrics: "M3 3h18v15H8l-5 4ZM7 8h10M7 12h8",
   queue: "M3 5h18M3 10h18M3 15h10M17 14l5 4-5 4Z",
   volume: "M3 9h4l5-5v16l-5-5H3ZM16 8a7 7 0 0 1 0 8m3-12a12 12 0 0 1 0 16",
-  sleep: "M20 15a9 9 0 0 1-11-11 9 9 0 1 0 11 11",
   menu: "M5 11v2m7-2v2m7-2v2",
   folder: "M3 7V4h6l3 3h9v14H3Z",
   add: "M12 4v16M4 12h16",

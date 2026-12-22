@@ -43,7 +43,6 @@ export async function developmentBatch(
     online: enabled,
     playing: () => false,
     continueQueue: () => false,
-    sleepTimer: () => null,
     ahead: () => null,
     continuation: () => null,
     load: () => null,

@@ -52,7 +52,6 @@ import type { MenuOptions } from "@/playback/ActionsMenu";
 import type { RowSwipeOptions } from "@/playback/rowSwipe";
 import { showError } from "@/overlay/alert";
 import { openRelated } from "@/nowPlaying/openRelated";
-import { openSleepTimer } from "@/nowPlaying/SleepTimer";
 import { openParty } from "@/party/openParty";
 import { closeNowPlayingForLink, isNowPlayingShown } from "@/nowPlaying/sheet";
 import { swipeSettingsNow } from "@/settings/swipeActions";
@@ -129,7 +128,6 @@ type Entry =
         | "share"
         | "select"
         | "partyRequests"
-        | "sleepTimer"
         | "related";
     }
   | { readonly kind: "album"; readonly action: "goToAlbum"; readonly album: string }
@@ -447,12 +445,9 @@ const run = (
     case "select":
       onSelect?.();
       return;
-    // The playing song's card: the timer menu, as the Sleep timer slot's button opens it.
+    // The playing song's card: Party Requests' start card, or the party's QR code (#48).
     case "partyRequests":
       openParty();
-      return;
-    case "sleepTimer":
-      openSleepTimer();
       return;
     // The playing song's card: Now Playing on the Related view, as its slot shows it.
     case "related":

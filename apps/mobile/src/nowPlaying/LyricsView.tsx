@@ -858,7 +858,7 @@ function UnsyncedLyrics({
 /**
  * Translate, beside Share: turns translation into the phone's language on
  * and off, for every song until it's turned off. Teal while on, graphite
- * while off, as the sleep timer's glyph.
+ * while off.
  */
 function TranslateButton({ on, onPress }: { on: boolean; onPress: () => void }) {
   const { strings } = useLocalisation();

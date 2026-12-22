@@ -117,7 +117,7 @@ import {
 } from "./magicQueueRadio";
 import { MAGIC_RADIO_DEADLINE_MS } from "./songRadioSession";
 import { magicSignalsOf } from "./magicSongs";
-import { Player, playbackState, sleepTimerState, sleepTimerLoaded } from "./Player";
+import { Player, playbackState } from "./Player";
 import { createMagicPlayLog } from "./magicPlayLog";
 import { onPlayEnded, onPlayStarted } from "./PlayHistory";
 import { Queue, queueState, toQueueTrack, type QueueTrack } from "./Queue";
@@ -244,31 +244,19 @@ export const retryMagicBatch = (): void => {
 };
 
 const batchFailedNow = (): boolean =>
-  magicBatchFailed(
-    activeMagicSession(),
-    failedBatch.get(),
-    queueState.get(),
-    sleepTimerState.get(),
-    songLength,
-  );
-const subscribeBatchFailed = subscribeAll(queueState, magicSession, failedBatch, sleepTimerState);
+  magicBatchFailed(activeMagicSession(), failedBatch.get(), queueState.get(), songLength);
+const subscribeBatchFailed = subscribeAll(queueState, magicSession, failedBatch);
 
 export const useMagicBatchFailed = (): boolean =>
   useSyncExternalStore(subscribeBatchFailed, batchFailedNow);
 
 const emptySeedNow = (): string | null => {
   const session = activeMagicSession();
-  return magicBatchEmpty(
-    session,
-    emptyBatch.get(),
-    queueState.get(),
-    sleepTimerState.get(),
-    songLength,
-  )
+  return magicBatchEmpty(session, emptyBatch.get(), queueState.get(), songLength)
     ? (session?.seed.title ?? null)
     : null;
 };
-const subscribeBatchEmpty = subscribeAll(queueState, magicSession, emptyBatch, sleepTimerState);
+const subscribeBatchEmpty = subscribeAll(queueState, magicSession, emptyBatch);
 
 /**
  * The seed's title while Up Next says the Magic Queue under way found no
@@ -278,21 +266,14 @@ export const useMagicBatchEmptySeed = (): string | null =>
   useSyncExternalStore(subscribeBatchEmpty, emptySeedNow);
 
 const batchLoadingNow = (): boolean =>
-  magicBatchLoading(
-    activeMagicSession(),
-    picking.get(),
-    queueState.get(),
-    sleepTimerState.get(),
-    songLength,
-  );
+  magicBatchLoading(activeMagicSession(), picking.get(), queueState.get(), songLength);
 
-const subscribeBatchLoading = subscribeAll(queueState, magicSession, picking, sleepTimerState);
+const subscribeBatchLoading = subscribeAll(queueState, magicSession, picking);
 
 /**
  * Whether the Magic Queue under way is picking its next batch, which Up Next
  * still waits for (`magicBatchLoading`): false once the batch lands, the
- * picking ends, or something else plays, and while an End of Queue sleep
- * timer holds the batch back. Re-renders on change.
+ * picking ends, or something else plays. Re-renders on change.
  */
 export const useMagicBatchLoading = (): boolean =>
   useSyncExternalStore(subscribeBatchLoading, batchLoadingNow);
@@ -302,17 +283,9 @@ const footnoteNow = (): boolean =>
     activeMagicSession(),
     { picking: picking.get(), failed: failedBatch.get(), empty: emptyBatch.get() },
     queueState.get(),
-    sleepTimerState.get(),
     songLength,
   );
-const subscribeFootnote = subscribeAll(
-  queueState,
-  magicSession,
-  picking,
-  failedBatch,
-  emptyBatch,
-  sleepTimerState,
-);
+const subscribeFootnote = subscribeAll(queueState, magicSession, picking, failedBatch, emptyBatch);
 
 /**
  * Whether the footnote sits under Up Next's last song: the Magic Queue under
@@ -345,11 +318,7 @@ const SEED_VIDEO_IDS = 5;
 /** Whether the player has started [state]'s current entry, including after restoration. */
 const playingCurrentEntry = (state: QueueState): boolean => {
   const playback = playbackState.get();
-  return (
-    sleepTimerLoaded.get() &&
-    playback.isPlaying &&
-    playback.item?.id === state.entries[state.index]?.key
-  );
+  return playback.isPlaying && playback.item?.id === state.entries[state.index]?.key;
 };
 
 /**
@@ -369,7 +338,6 @@ const continuationSeedNow = (state: QueueState) =>
   playingCurrentEntry(state)
     ? queueContinuation(state, {
         enabled: continueQueueOn(),
-        sleepTimer: sleepTimerState.get(),
         ahead: timeAhead(),
         filling: fillingPlay.get(),
       })
@@ -1081,10 +1049,7 @@ export const layer = Layer.effectDiscard(
         // The radios' answer is handled on a free turn: their network wait isn't a slice.
         yield* freeTurnEffect;
         const session = activeMagicSession();
-        if (
-          session?.id !== wanted.id ||
-          !wantsMagicBatch(session, queueState.get(), sleepTimerState.get(), songLength)
-        )
+        if (session?.id !== wanted.id || !wantsMagicBatch(session, queueState.get(), songLength))
           return { kind: "dropped" } satisfies MagicBatchOutcome;
         const candidates = yt.candidates;
         const likedCandidates = yt.likedCandidates;
@@ -1215,9 +1180,9 @@ export const layer = Layer.effectDiscard(
       if (wanted?.id === pendingDjFirstBatch) return Effect.succeed(false);
       if (
         wanted === null ||
-        !magicPickDue(wanted, emptyBatch.get(), queueState.get(), sleepTimerState.get(), songLength)
+        !magicPickDue(wanted, emptyBatch.get(), queueState.get(), songLength)
       ) {
-        // Marked as picked when the session started, and held back since (an End of Queue timer).
+        // Marked as picked when the session started, and not wanted since.
         if (wanted !== null && picking.get() === wanted.id) picking.set(null);
         return Effect.succeed(false);
       }
@@ -1278,7 +1243,6 @@ export const layer = Layer.effectDiscard(
               picking.get(),
               activeMagicSession(),
               queueState.get(),
-              sleepTimerState.get(),
               songLength,
             );
             picking.set(ended.picking);
@@ -1309,7 +1273,6 @@ export const layer = Layer.effectDiscard(
       completing !== session.id &&
       magicStandInDue(session, queueState.get(), {
         picking: picking.get() === session.id,
-        sleepTimer: sleepTimerState.get(),
       });
 
     /**
@@ -1347,7 +1310,6 @@ export const layer = Layer.effectDiscard(
           const picked = yield* runSteps(
             magicStandInSteps(session, state, songs, {
               picking: picking.get() === session.id,
-              sleepTimer: sleepTimerState.get(),
               moodFeatures,
               moods,
               disliked: sessionDislikedNow(session),
@@ -1524,7 +1486,7 @@ export const layer = Layer.effectDiscard(
           state,
           Date.now(),
         );
-      if (wantsMagicBatch(session, state, null, songLength) && batchStart?.id !== session.id)
+      if (wantsMagicBatch(session, state, songLength) && batchStart?.id !== session.id)
         batchStart = { id: session.id, at: Date.now(), first: session.used.length <= 1 };
       const { added, removed } = magicQueueEdits(session, before, state);
       teach("added", added);
@@ -1543,10 +1505,7 @@ export const layer = Layer.effectDiscard(
         const stops = [
           queueState.subscribe(onQueue),
           magicSession.subscribe(onQueue),
-          sleepTimerLoaded.subscribe(onQueue),
           playbackState.subscribe(followQueueEnd),
-          // End of Queue turned off: a Magic Queue asks for the batch the timer held back.
-          sleepTimerState.subscribe(onQueue),
           subscribeStreamBuffer(followQueueEnd),
           onContinueQueue(followQueueEnd),
           // A play done adding its songs lets its queue continue.

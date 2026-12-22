@@ -41,8 +41,8 @@ Code through `CLAUDE.md` and Gemini CLI through `.gemini/settings.json`. Skills 
 - The repo is public. A PR that fixes a weakness uses a `fix/` branch, the title `Security patch`
   and the body line `pt-BR: Patch de segurança`; its commits, body and comments say what changed
   and leave out how it could be abused.
-- Decision-heavy logic (queue, counted plays, search, sorting, scan reconciliation, LRC, sleep
-  timer) goes in `packages/core`: **zero runtime dependencies**, erasable TypeScript only, `.ts`
+- Decision-heavy logic (queue, counted plays, search, sorting, scan reconciliation, LRC)
+  goes in `packages/core`: **zero runtime dependencies**, erasable TypeScript only, `.ts`
   import extensions, tested through its public API with `node:test`.
 - The app uses Effect for services, uniwind classes for styling (colour tokens in
   `apps/mobile/global.css`), and `useThemeColor` for native props that can't take a class.

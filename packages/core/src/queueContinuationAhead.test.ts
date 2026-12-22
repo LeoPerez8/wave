@@ -111,13 +111,12 @@ test("loose songs continued ahead are seeded from the queue as a list", () => {
   );
 });
 
-test("repeat, a sleep timer, the switch and a Magic Queue under way hold a continuation ahead back too", () => {
+test("repeat, the switch and a Magic Queue under way hold a continuation ahead back too", () => {
   const { state, durationMs } = album([3, 3], 0);
   const early = ahead(30, durationMs);
   assert.deepEqual(queueContinuation(state, early), SEED);
   assert.equal(queueContinuation({ ...state, repeat: "all" }, early), null);
   assert.equal(queueContinuation(state, { ...early, enabled: false }), null);
-  assert.equal(queueContinuation(state, { ...early, sleepTimer: { type: "endOfQueue" } }), null);
   assert.equal(
     queueContinuation({ ...state, context: { kind: "magic", id: "session" } }, early),
     null,

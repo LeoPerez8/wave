@@ -117,35 +117,31 @@ the run shows its effect in long tasks and frames after the settle.
 ### Screen off (JS wake-ups)
 
 `screen-off` plays music with Now Playing closed; `screen-off-lyrics` leaves Now Playing open on
-synced lyrics with a 60-minute sleep timer. Each window is five minutes with the screen off. The
+synced lyrics. Each window is five minutes with the screen off. The
 runner reads every thread's voluntary context switches from `/proc` before and after (any APK);
 a perf build adds what rendered while away, as `away:<name>` renders (see README, Screen-off
 soaks).
 
-| Scenario step                                                     | Metric                                                       | Budget                                   |
-| ----------------------------------------------------------------- | ------------------------------------------------------------ | ---------------------------------------- |
-| `screen-off/idle/screen-off`, `screen-off-lyrics/idle/screen-off` | JS wake-ups per minute, median                               | set from the first run                   |
-|                                                                   | process wake-ups per minute, median                          | set from the first run                   |
-|                                                                   | `away:` renders of any component                             | 0 (rule 1, Unseen is idle)               |
-|                                                                   | `away:js:player.positionReport`                              | 0 (#719: no reports without a consumer)  |
-|                                                                   | `away:js:sync.run`                                           | at most 1 per minute of play ends (#723) |
-| `screen-off-lyrics/idle/screen-off`                               | `away:SyncedLyrics`, `away:SleepTimerLabel`, `away:Scrubber` | 0 (#718)                                 |
-
-End of track isn't scripted: the timer stops the music inside the window. Check it by hand with
-`now-playing` steps: `SleepTimerLabel` must not count per second with End of track set.
+| Scenario step                                                     | Metric                               | Budget                                   |
+| ----------------------------------------------------------------- | ------------------------------------ | ---------------------------------------- |
+| `screen-off/idle/screen-off`, `screen-off-lyrics/idle/screen-off` | JS wake-ups per minute, median       | set from the first run                   |
+|                                                                   | process wake-ups per minute, median  | set from the first run                   |
+|                                                                   | `away:` renders of any component     | 0 (rule 1, Unseen is idle)               |
+|                                                                   | `away:js:player.positionReport`      | 0 (#719: no reports without a consumer)  |
+|                                                                   | `away:js:sync.run`                   | at most 1 per minute of play ends (#723) |
+| `screen-off-lyrics/idle/screen-off`                               | `away:SyncedLyrics`, `away:Scrubber` | 0 (#718)                                 |
 
 ### Render counters
 
 The counters #712 asked for are in place, each counting with `useRenderCount` (an empty function
 outside perf builds):
 
-| Counter           | Where                                       | Added by | What a run should show                                                                      |
-| ----------------- | ------------------------------------------- | -------- | ------------------------------------------------------------------------------------------- |
-| `SongRow`         | `apps/mobile/src/songs/SongRow.tsx`         | #715     | a song change renders the rows whose playing flag flipped; a star renders one row           |
-| `SyncedLyrics`    | `apps/mobile/src/nowPlaying/LyricsView.tsx` | #718     | one render per current-line change while shown; none while away                             |
-| `SleepTimerLabel` | `apps/mobile/src/nowPlaying/SleepTimer.tsx` | #718     | at most one render a second for a deadline timer while shown; none for End of track or away |
+| Counter        | Where                                       | Added by | What a run should show                                                            |
+| -------------- | ------------------------------------------- | -------- | --------------------------------------------------------------------------------- |
+| `SongRow`      | `apps/mobile/src/songs/SongRow.tsx`         | #715     | a song change renders the rows whose playing flag flipped; a star renders one row |
+| `SyncedLyrics` | `apps/mobile/src/nowPlaying/LyricsView.tsx` | #718     | one render per current-line change while shown; none while away                   |
 
-#713 adds none of its own: #715 and #718 added these three while it was waiting, and a second copy
+#713 adds none of its own: #715 and #718 added these while it was waiting, and a second copy
 would double-count. The counts tickets added for their own evidence are listed in README's
 Instrumentation section (`js:player.*` from #719, `js:sync.run` from #723).
 
@@ -184,4 +180,4 @@ the Android APK job's sticky comment and run summary. Over budget warns; it neve
   can on stock Android; the run stops the scenario with an error if not), that the JS thread is
   named `mqt_v_js`, that `KEYCODE_SLEEP` puts Wave in the background and `wm dismiss-keyguard`
   brings it back, and the labels the new scenarios tap: Songs' `Play`, Now Playing's `Play`,
-  `Lyrics`, `Sleep timer` and its `60 Minutes`.
+  `Lyrics`.

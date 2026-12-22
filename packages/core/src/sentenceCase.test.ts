@@ -121,9 +121,7 @@ for (const device of ["phone", "desktop"] as const) {
 test("Portuguese labels with values use sentence case and keep Biblioteca capitalized", () => {
   for (const device of ["phone", "desktop"] as const) {
     const text = catalogueOf("pt-BR", device);
-    assert.equal(text.playbackText.valueMinutes(15), "15 minutos");
     assert.equal(text.itemActions.releaseDateIs("2026"), "Data de lançamento · 2026");
-    assert.equal(text.itemActions.sleepTimerIs("15 min"), "Timer para dormir · 15 min");
     assert.equal(
       text.playbackText.nothingInYourLibraryMatchesValue("Example"),
       "Nenhum resultado na sua Biblioteca para “Example”.",
@@ -131,17 +129,13 @@ test("Portuguese labels with values use sentence case and keep Biblioteca capita
   }
 });
 
-test("timer and restore-default controls share one catalogue entry per label", () => {
+test("restore-default controls share one catalogue entry", () => {
   for (const language of ["en", "pt-BR"] as const) {
-    const { playbackText, settings } = catalogueOf(language);
-    assert.equal(playbackText.endOfTrack, language === "en" ? "End of Track" : "Fim da música");
+    const { settings } = catalogueOf(language);
     assert.equal(
       settings.resetToDefaults,
       language === "en" ? "Restore Defaults" : "Restaurar padrões",
     );
-    assert.ok(!("endOfTrack2" in playbackText));
-    assert.ok(!("endOfQueue2" in playbackText));
-    assert.ok(!("sleepTimer2" in playbackText));
     assert.ok(!("resetToDefault" in settings));
   }
 });

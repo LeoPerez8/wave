@@ -23,8 +23,7 @@ export const readCrossfade = (stored: string | null): number => {
  * The overlap, in ms, for songs ending on their own with the setting at
  * `seconds`; 0 switches at once (gapless). The playback service decides which
  * changes fade: only a song ending on its own into another, never with repeat
- * one or an end-of-song sleep timer, and skip, previous or picking a song
- * switch at once.
+ * one, and skip, previous or picking a song switch at once.
  */
 export const crossfadeDuration = (seconds: number): number => snapCrossfade(seconds) * 1000;
 

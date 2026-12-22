@@ -30,7 +30,6 @@ import type { MixSliders } from "./mixSliders.ts";
 import { parseOrbitSummary, type OrbitSummary } from "./orbitSummary.ts";
 import type { PlayEnd } from "./playEvents.ts";
 import type { QueueState } from "./queue.ts";
-import type { SleepTimer } from "./sleepTimer.ts";
 import { isRecord } from "./storedJson.ts";
 import { isTasteAccount } from "./tasteAccount.ts";
 import { jamSessionArtists } from "./jamTaste.ts";
@@ -1144,10 +1143,8 @@ const fewLeft = (state: QueueState, length: MagicSongLength | null): boolean => 
 export const wantsMagicBatch = (
   session: MagicSession,
   state: QueueState,
-  sleepTimer: SleepTimer | null = null,
   length: MagicSongLength | null = null,
 ): boolean =>
-  sleepTimer?.type !== "endOfQueue" &&
   state.upNextCleared !== true &&
   (!session.continuation || state.repeat === "off") &&
   isMagicQueue(session, state) &&
@@ -1159,18 +1156,14 @@ export const wantsMagicBatch = (
  * it will land): a batch is being picked for it ([picking] is the id of the
  * session one is picked for, null while none is) and [state] still wants it.
  * So the loading goes the moment the batch lands in Up Next, and the moment
- * something else plays, whenever the picking itself ends. An End of Queue
- * [sleepTimer] holds the batch back, so nothing loads, and neither line
- * below shows, until the timer is off.
+ * something else plays, whenever the picking itself ends.
  */
 export const magicBatchLoading = (
   session: MagicSession | null,
   picking: MagicSession["id"] | null,
   state: QueueState,
-  sleepTimer: SleepTimer | null = null,
   length: MagicSongLength | null = null,
-): boolean =>
-  session !== null && picking === session.id && wantsMagicBatch(session, state, sleepTimer, length);
+): boolean => session !== null && picking === session.id && wantsMagicBatch(session, state, length);
 
 /**
  * Whether Up Next shows that [session]'s next batch couldn't be picked (a
@@ -1183,10 +1176,8 @@ export const magicBatchFailed = (
   session: MagicSession | null,
   failed: MagicSession["id"] | null,
   state: QueueState,
-  sleepTimer: SleepTimer | null = null,
   length: MagicSongLength | null = null,
-): boolean =>
-  session !== null && failed === session.id && wantsMagicBatch(session, state, sleepTimer, length);
+): boolean => session !== null && failed === session.id && wantsMagicBatch(session, state, length);
 
 /**
  * Whether Up Next says that [session]'s last pick found no songs (a quiet
@@ -1198,18 +1189,16 @@ export const magicBatchEmpty = (
   session: MagicSession | null,
   empty: MagicSession["id"] | null,
   state: QueueState,
-  sleepTimer: SleepTimer | null = null,
   length: MagicSongLength | null = null,
-): boolean =>
-  session !== null && empty === session.id && wantsMagicBatch(session, state, sleepTimer, length);
+): boolean => session !== null && empty === session.id && wantsMagicBatch(session, state, length);
 
 /**
  * Whether the footnote "More songs arrive as the Magic Queue learns…" sits
  * under the last song of Up Next (#1376): [state] is [session]'s queue, Up
- * Next holds songs, and more batches can still come (no End of Queue
- * [sleepTimer], and no Repeat over a continuation). It gives way to the
- * loading rows, the failure line and the empty line ([marks]: the ids
- * `magicBatchLoading`, `magicBatchFailed` and `magicBatchEmpty` read).
+ * Next holds songs, and more batches can still come (no Repeat over a
+ * continuation). It gives way to the loading rows, the failure line and the
+ * empty line ([marks]: the ids `magicBatchLoading`, `magicBatchFailed` and
+ * `magicBatchEmpty` read).
  */
 export const magicQueueFootnote = (
   session: MagicSession | null,
@@ -1219,7 +1208,6 @@ export const magicQueueFootnote = (
     readonly empty: MagicSession["id"] | null;
   },
   state: QueueState,
-  sleepTimer: SleepTimer | null = null,
   length: MagicSongLength | null = null,
 ): boolean =>
   session !== null &&
@@ -1227,11 +1215,10 @@ export const magicQueueFootnote = (
   state.upNextCleared !== true &&
   state.index >= 0 &&
   state.index < state.entries.length - 1 &&
-  sleepTimer?.type !== "endOfQueue" &&
   (!session.continuation || state.repeat === "off") &&
-  !magicBatchLoading(session, marks.picking, state, sleepTimer, length) &&
-  !magicBatchFailed(session, marks.failed, state, sleepTimer, length) &&
-  !magicBatchEmpty(session, marks.empty, state, sleepTimer, length);
+  !magicBatchLoading(session, marks.picking, state, length) &&
+  !magicBatchFailed(session, marks.failed, state, length) &&
+  !magicBatchEmpty(session, marks.empty, state, length);
 
 /**
  * Whether [session] should pick its next batch now: it wants one
@@ -1244,9 +1231,8 @@ export const magicPickDue = (
   session: MagicSession,
   empty: MagicSession["id"] | null,
   state: QueueState,
-  sleepTimer: SleepTimer | null = null,
   length: MagicSongLength | null = null,
-): boolean => empty !== session.id && wantsMagicBatch(session, state, sleepTimer, length);
+): boolean => empty !== session.id && wantsMagicBatch(session, state, length);
 
 /** What follows a batch's picking once it ends (`magicPickEnded`). */
 export interface MagicPickEnd {
@@ -1272,12 +1258,10 @@ export const magicPickEnded = (
   picking: MagicSession["id"] | null,
   session: MagicSession | null,
   state: QueueState,
-  sleepTimer: SleepTimer | null = null,
   length: MagicSongLength | null = null,
 ): MagicPickEnd => ({
   picking: picking === ran ? null : picking,
-  again:
-    session !== null && session.id !== ran && wantsMagicBatch(session, state, sleepTimer, length),
+  again: session !== null && session.id !== ran && wantsMagicBatch(session, state, length),
 });
 
 /** What the owner did to a Magic Queue between two states of it, by track id. */

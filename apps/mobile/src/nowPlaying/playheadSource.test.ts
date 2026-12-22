@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { PositionReport, SleepTimer } from "@wave/core";
+import type { PositionReport } from "@wave/core";
 import { makeExternalStore } from "@wave/client/externalStore";
 import { observePlayhead } from "./playheadSource.ts";
 
@@ -13,13 +13,12 @@ const setup = () => {
   });
   const shown = makeExternalStore(false);
   const active = makeExternalStore(true);
-  const timer = makeExternalStore<SleepTimer | null>(null);
   const frames: { report: PositionReport; now: number }[] = [];
   let live = false;
   let ticking = false;
   let now = 1_500;
   const stop = observePlayhead(
-    { reports, shown, active, timer },
+    { reports, shown, active },
     {
       report: (report, at) => frames.push({ report, now: at }),
       live: (value) => {
@@ -35,7 +34,6 @@ const setup = () => {
     reports,
     shown,
     active,
-    timer,
     frames,
     stop,
     live: () => live,
@@ -73,28 +71,6 @@ test("the playhead follows reports only while Now Playing is shown and the app i
   assert.equal(h.shown.listenerCount(), 0);
 });
 
-test("a paused deadline still counts down; End of track and no timer need no frames", () => {
-  const h = setup();
-  h.reports.update((r) => ({ ...r, isPlaying: false }));
-  h.shown.set(true);
-  assert.equal(h.ticking(), false);
-  h.timer.set({ type: "deadline", endsAt: 61_500 });
-  assert.equal(h.ticking(), true);
-  h.timer.set({ type: "endOfTrack" });
-  assert.equal(h.ticking(), false);
-  h.timer.set(null);
-  assert.equal(h.ticking(), false);
-  h.active.set(false);
-  h.timer.set({ type: "deadline", endsAt: 61_500 });
-  assert.equal(h.ticking(), false);
-  assert.equal(h.timer.listenerCount(), 0);
-  h.active.set(true);
-  assert.equal(h.ticking(), true);
-  h.stop();
-  assert.equal(h.ticking(), false);
-  assert.equal(h.timer.listenerCount(), 0);
-});
-
 test("seek, pause, and a song change replace the report immediately without restarting the source", () => {
   const h = setup();
   h.shown.set(true);
@@ -124,10 +100,9 @@ test("visibility acquires native reporting demand while passive event snapshots 
   const { positionState: reports, reportPosition } = makePlaybackStores((on) => demand.push(on));
   const shown = makeExternalStore(false);
   const active = makeExternalStore(true);
-  const timer = makeExternalStore<SleepTimer | null>(null);
   const frames: PositionReport[] = [];
   const stop = observePlayhead(
-    { reports, shown, active, timer },
+    { reports, shown, active },
     {
       report: (report) => frames.push(report),
       live: () => {},

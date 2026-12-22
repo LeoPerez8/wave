@@ -10,7 +10,7 @@ export { CROSSFADE } from "@wave/core";
 /**
  * Tells the playback service how long songs ending on their own overlap (Core's
  * `crossfadeDuration`). The service skips the overlap where there's none to
- * play: repeat one, the last song, an end-of-song sleep timer.
+ * play: repeat one, the last song.
  */
 const send = (seconds: number): void => {
   WavePlayer.setCrossfadeDuration(crossfadeDuration(seconds)).catch((error: unknown) =>

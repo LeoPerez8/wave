@@ -1326,9 +1326,6 @@ export const OWN_PRESS: Record<string, Exception> = {
     reason:
       "The mini player's song (cover, title and artist) opens Now Playing, with its accessibility actions; its own part since #1533.",
   },
-  "nowPlaying/SleepTimer.tsx#SleepTimerButton": {
-    reason: "Its face is the sleep countdown drawn on the UI thread (#718), not a glyph.",
-  },
   "nowPlaying/SongButtons.tsx#DownloadButton": {
     reason:
       "While it waits or downloads it has no tap, only a slot's long press (#800), and its face is a progress bar.",
@@ -1388,9 +1385,6 @@ export const OWN_DEFERRALS: Record<string, { readonly reason: string }> = {
   "library/artistLookup.ts": {
     reason:
       "A tapped artist link's or menu's own lookup: the owner waits for it, so it yields between pages without queuing behind background work.",
-  },
-  "nowPlaying/SleepTimer.tsx": {
-    reason: "The sleep timer card's label clock: a UI timer reading the time, not work.",
   },
   "ytmusic/listDownloadProgressStore.ts": {
     reason:

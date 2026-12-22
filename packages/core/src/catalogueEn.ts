@@ -84,7 +84,6 @@ export const en = {
     mute: "Mute",
     unmute: "Unmute",
     seek: "Playback position",
-    sleep: "Sleep timer",
     menu: "Song menu",
     player: "Player bar",
     nothingPlaying: "Choose a song to play",

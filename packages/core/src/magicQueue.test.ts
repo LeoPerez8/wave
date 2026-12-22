@@ -419,19 +419,16 @@ describe("A Magic Queue in the queue", () => {
     });
     const minutes = (lengths: Record<string, number>) => (trackId: string) =>
       trackId in lengths ? lengths[trackId]! * 60_000 : null;
-    assert.equal(wantsMagicBatch(session, three, null, minutes({ a: 2, b: 2, c: 2 })), true);
-    assert.equal(wantsMagicBatch(session, three, null, minutes({ a: 2, b: 3, c: 3 })), false);
+    assert.equal(wantsMagicBatch(session, three, minutes({ a: 2, b: 2, c: 2 })), true);
+    assert.equal(wantsMagicBatch(session, three, minutes({ a: 2, b: 3, c: 3 })), false);
     // A song of unknown length counts as a typical song of three and a half minutes.
-    assert.equal(wantsMagicBatch(session, three, null, minutes({})), false);
-    assert.equal(wantsMagicBatch(session, three, null, minutes({ a: 1, b: 1 })), true);
+    assert.equal(wantsMagicBatch(session, three, minutes({})), false);
+    assert.equal(wantsMagicBatch(session, three, minutes({ a: 1, b: 1 })), true);
     // The song playing doesn't count, however long.
-    assert.equal(
-      wantsMagicBatch(session, three, null, minutes({ s1: 1, a: 3, b: 3, c: 3 })),
-      false,
-    );
+    assert.equal(wantsMagicBatch(session, three, minutes({ s1: 1, a: 3, b: 3, c: 3 })), false);
     // Nor do songs lined up by hand.
     const lined = run(three, { type: "playNext", trackIds: ["q"] });
-    assert.equal(wantsMagicBatch(session, lined, null, minutes({ q: 30, a: 2, b: 2, c: 2 })), true);
+    assert.equal(wantsMagicBatch(session, lined, minutes({ q: 30, a: 2, b: 2, c: 2 })), true);
   });
 
   test("is over once something else plays", () => {
@@ -549,24 +546,6 @@ describe("A Magic Queue in the queue", () => {
     assert.equal(magicBatchEmpty(session, "m1", other), false);
   });
 
-  test("holds its batch back while the sleep timer is End of Queue: no loading, no line, until the timer is off", () => {
-    const seedOnly = run(EMPTY_QUEUE, { type: "play", trackIds: ["s1"], startIndex: 0, context });
-    const timer = { type: "endOfQueue" } as const;
-    // A batch marked as picked when the session started is not on its way: the queue ends here.
-    assert.equal(magicBatchLoading(session, "m1", seedOnly, timer), false);
-    assert.equal(magicBatchFailed(session, "m1", seedOnly, timer), false);
-    assert.equal(magicBatchEmpty(session, "m1", seedOnly, timer), false);
-    assert.equal(magicPickEnded("m0", "m1", session, seedOnly, timer).again, false);
-    // Any other timer, or none, leaves the batch wanted.
-    for (const other of [null, { type: "endOfTrack" }, { type: "deadline", endsAt: 1 }] as const) {
-      assert.equal(magicBatchLoading(session, "m1", seedOnly, other), true);
-      assert.equal(magicBatchFailed(session, "m1", seedOnly, other), true);
-      assert.equal(magicBatchEmpty(session, "m1", seedOnly, other), true);
-      assert.equal(magicPickDue(session, null, seedOnly, other), true);
-      assert.equal(magicPickEnded("m0", "m1", session, seedOnly, other).again, true);
-    }
-  });
-
   test("its pick and Up Next's loading rows follow the songs' lengths too", () => {
     const three = run(EMPTY_QUEUE, {
       type: "play",
@@ -576,14 +555,14 @@ describe("A Magic Queue in the queue", () => {
     });
     const short = () => 60_000;
     assert.equal(magicPickDue(session, null, three), false);
-    assert.equal(magicPickDue(session, null, three, null, short), true);
-    assert.equal(magicBatchLoading(session, "m1", three, null, short), true);
-    assert.equal(magicBatchFailed(session, "m1", three, null, short), true);
-    assert.equal(magicBatchEmpty(session, "m1", three, null, short), true);
-    assert.equal(magicPickEnded("m0", null, session, three, null, short).again, true);
+    assert.equal(magicPickDue(session, null, three, short), true);
+    assert.equal(magicBatchLoading(session, "m1", three, short), true);
+    assert.equal(magicBatchFailed(session, "m1", three, short), true);
+    assert.equal(magicBatchEmpty(session, "m1", three, short), true);
+    assert.equal(magicPickEnded("m0", null, session, three, short).again, true);
     const none = { picking: "m1", failed: null, empty: null };
     assert.equal(magicQueueFootnote(session, none, three), true);
-    assert.equal(magicQueueFootnote(session, none, three, null, short), false);
+    assert.equal(magicQueueFootnote(session, none, three, short), false);
   });
 
   test("a footnote sits under its songs once they're loaded (#1376)", () => {
@@ -629,9 +608,6 @@ describe("A Magic Queue in the queue", () => {
     });
     assert.equal(magicQueueFootnote(session, none, other), false);
     assert.equal(magicQueueFootnote(null, none, playing), false);
-    // An End of Queue sleep timer holds the batches back: no more songs arrive.
-    assert.equal(magicQueueFootnote(session, none, playing, { type: "endOfQueue" }), false);
-    assert.equal(magicQueueFootnote(session, none, playing, { type: "endOfTrack" }), true);
     // A continuation under Repeat adds no batch.
     const continued: MagicSession = { ...session, continuation: true };
     assert.equal(magicQueueFootnote(continued, none, playing), true);

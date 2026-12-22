@@ -11,7 +11,6 @@ import {
   type MixSliders,
   type QueueCommand,
   type QueueState,
-  type SleepTimer,
   type SongSearchKey,
   type StreamGenres,
   type YtAlbumSong,
@@ -83,7 +82,6 @@ const setup = ({
     online,
     songRadio,
     playing: true,
-    sleepTimer: null as SleepTimer | null,
     continueQueue: true,
   };
   let warm = false;
@@ -129,7 +127,6 @@ const setup = ({
     online: () => world.online,
     continueQueue: () => world.continueQueue,
     playing: () => world.playing,
-    sleepTimer: () => world.sleepTimer,
     ahead: () => null,
     continuation,
     load: () => null,
@@ -473,46 +470,6 @@ test("with Continue with Magic Queue off a queue stops at its last song, and goe
   await magic.settled();
   assert.equal(queue().context?.kind, "magic");
   assert.equal(queue().entries.length, 2 + 10);
-});
-
-test("with the sleep timer at End of Queue no batch joins and no queue goes on, until it is off", async () => {
-  const { magic, queue, play, toLast, world, asked } = setup({
-    continuation: () => ({
-      seed: { kind: "album", id: "7", title: "Random Access Memories" },
-      songs: [getLucky],
-      streamed: [],
-    }),
-  });
-  await magic.start({
-    seed: { kind: "track", id: "1", title: "Get Lucky" },
-    songs: [getLucky],
-    streamed: [],
-  });
-  await magic.settled();
-  assert.equal(queue().entries.length, 1 + 9);
-
-  world.sleepTimer = { type: "endOfQueue" };
-  const read = asked.length;
-  await toLast();
-  assert.equal(queue().entries.length, 1 + 9, "the queue plays out");
-  assert.equal(asked.length, read, "and no radio is read for it");
-  assert.deepEqual(magic.view(), { title: "Get Lucky", status: "idle" });
-
-  // The timer turned off: playback tells the Magic Queue, and the batch joins.
-  world.sleepTimer = null;
-  magic.queueChanged();
-  await magic.settled();
-  assert.equal(queue().entries.length, 1 + 9 + 10);
-
-  // An ordinary queue at its last song doesn't go on either.
-  world.sleepTimer = { type: "endOfQueue" };
-  await play({ type: "play", trackIds: ["2"], context: { kind: "album", id: "7" } });
-  assert.equal(queue().context?.kind, "album");
-  assert.equal(queue().entries.length, 1);
-  world.sleepTimer = null;
-  magic.queueChanged();
-  await magic.settled();
-  assert.equal(queue().context?.kind, "magic");
 });
 
 test("Discover's Artist variety keeps a batch near the seed's artists by the artist graph (#1753)", async () => {

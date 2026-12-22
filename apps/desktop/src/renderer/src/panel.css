@@ -1,4 +1,4 @@
-/* The side panel, Now Playing and the sleep timer (docs/spec-desktop.md, Window and layout). */
+/* The side panel and Now Playing (docs/spec-desktop.md, Window and layout). */
 
 .desktop-shell[data-panel] {
   --panel-width: 320px;
@@ -54,15 +54,6 @@
   width: 52px;
   height: 52px;
   border-radius: 6px;
-}
-.sleep-button:has(.sleep-left) {
-  width: auto;
-  gap: 4px;
-  padding-inline: 6px;
-}
-.sleep-left {
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
 }
 
 .side-panel {
@@ -638,21 +629,4 @@
   .now-playing-song > .artwork {
     width: 96px;
   }
-}
-
-/* The custom sleep duration. */
-.sleep-stepper {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-.sleep-stepper button {
-  padding: 6px 12px;
-  border: 1px solid var(--color-separator);
-}
-.sleep-stepper output {
-  font-size: 22px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
 }

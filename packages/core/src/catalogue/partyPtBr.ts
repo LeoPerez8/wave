@@ -1,7 +1,6 @@
 import type { partyEn } from "./partyEn.ts";
 
 export const partyPtBr: typeof partyEn = {
-  timer: "Timer",
   queue: "Fila",
   name: "Seu nome (opcional)",
   join: "Entrar na festa",

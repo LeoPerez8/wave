@@ -10,7 +10,6 @@ import {
   validPlaybackCommand,
   validPlaybackSettings,
   validQueuePlace,
-  validSleepTimerChoice,
 } from "./playback/validation.ts";
 import { Player } from "./audio/player.ts";
 import type { AudioEngineError } from "./audio/supervisor.ts";
@@ -491,10 +490,6 @@ const createHandlers = (
       limit <= 200
         ? playbackCall((p) => p.queue(offset, limit))
         : refuse("playback.queue", "invalid page"),
-    "playback.setSleepTimer": ([choice]) =>
-      validSleepTimerChoice(choice)
-        ? playbackCall((p) => p.setSleepTimer(choice))
-        : refuse("playback.setSleepTimer", "invalid sleep timer"),
     "lyrics.song": ([trackId]) =>
       lyricTrackId(trackId)
         ? Effect.gen(function* () {
