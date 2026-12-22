@@ -67,14 +67,14 @@ import { readPlaylistMenuFacts, readPlaylistMenuSlots } from "./playlistMenuRead
 import { queueState } from "./Queue";
 import { playTarget } from "./playTarget";
 import { queueTracks } from "./queueTracks";
-import { jamCardEntries } from "./saveJam";
+import { saveQueueEntry } from "./saveQueue";
 import { songMenuTarget } from "./songMenuTarget";
 import { savedNowPlayingButtons } from "@/settings/nowPlayingButtons";
 import { openPlayingLyrics } from "@/nowPlaying/openLyrics";
 import { nowPlayingSongActions, songActionFailed } from "@/nowPlaying/playingSong";
 import { playingSongTarget } from "@/nowPlaying/songLookup";
 import { partyState } from "@/party/party";
-import { playingSongCardRows } from "./playingSongCardRows";
+import { playingSongCardRows, type SaveQueueEntry } from "./playingSongCardRows";
 import type { PlayingSongTarget } from "@wave/client";
 import { songHasFile } from "@wave/client";
 import { useMissingSongDownloadStatus, useYtDownloadStatus } from "@/ytmusic/YtDownloads";
@@ -113,6 +113,8 @@ export interface MenuOptions {
   readonly magicQueue?: (() => void) | undefined;
   /** The captured playing song, for entries that run the matching Now Playing slot action. */
   readonly playingTarget?: PlayingSongTarget | null | undefined;
+  /** The playing song's card offers Save as Playlist, which saves the queue. */
+  readonly saveAsPlaylist?: SaveQueueEntry | undefined;
   /** Which version of the playing song's card opens (`PlayingCard`); the full card by default. */
   readonly playingCard?: PlayingCard | undefined;
 }
@@ -207,6 +209,7 @@ const openSongActions = (
             playing={options.playing === true}
             playingTarget={options.playingTarget ?? null}
             playingCard={options.playingCard ?? "full"}
+            saveAsPlaylist={options.saveAsPlaylist}
             close={closeCard}
           />
         );
@@ -353,8 +356,7 @@ export const openPlayingActions = (card: PlayingCard): void => {
     ),
     playlistItem: queuePlaylistPlace(queue, current.key) ?? undefined,
     playingCard: card,
-    // While the queue is a Jam, Save as Playlist leads the card (spec #2118).
-    extraEntries: jamCardEntries(),
+    saveAsPlaylist: saveQueueEntry(),
   });
 };
 
@@ -580,6 +582,7 @@ function SongActionsMenu({
   playing = false,
   playingTarget,
   playingCard,
+  saveAsPlaylist,
   close,
 }: {
   target: ActionItems;
@@ -589,6 +592,7 @@ function SongActionsMenu({
   playing?: boolean | undefined;
   playingTarget: PlayingSongTarget | null;
   playingCard: PlayingCard;
+  saveAsPlaylist?: SaveQueueEntry | undefined;
   close: () => void;
 }) {
   const { strings } = useLocalisation();
@@ -640,13 +644,16 @@ function SongActionsMenu({
         if (playingTarget !== null)
           void nowPlayingSongActions.download(playingTarget).catch(songActionFailed);
       },
-      leading: extraEntries.map((entry) => ({
-        ...entry,
-        onPress: () => {
-          close();
-          entry.onPress();
+      saveAsPlaylist: saveAsPlaylist && {
+        ...saveAsPlaylist,
+        entry: {
+          ...saveAsPlaylist.entry,
+          onPress: () => {
+            close();
+            saveAsPlaylist.entry.onPress();
+          },
         },
-      })),
+      },
     });
     return <MenuCard heading={targetHeading(target)} cards={[]} {...sheet} />;
   }

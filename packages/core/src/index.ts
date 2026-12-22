@@ -3130,6 +3130,7 @@ export type {
   PlayingSongCardEntry,
   PlayingSongCardOptions,
   PlayingSongCardRepeat,
+  PlayingSongCardSavePlace,
   PlayingSongCardVersion,
 } from "./playingSongCard.ts";
 export { collectionFixable, isCollectionKind } from "./itemActions.ts";
@@ -4524,6 +4525,8 @@ export {
   type JamSeedOptions,
 } from "./jamQueue.ts";
 export { jamPlaylist } from "./jamPlaylist.ts";
+export { queuePlaylist } from "./queuePlaylist.ts";
+export type { QueuePlaylistOptions } from "./queuePlaylist.ts";
 export type { JamQueueSeed } from "./jamQueue.ts";
 export { jamEntryAdder, jamSongMembers, magicJamAttribution } from "./jamBatch.ts";
 export type { JamMemberTaste, JamOwnerLook } from "./jamBatch.ts";
