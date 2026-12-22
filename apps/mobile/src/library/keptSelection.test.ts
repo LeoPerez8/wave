@@ -173,7 +173,7 @@ const NONE: readonly never[] = [];
 const target = (items: readonly MixedItem[]): ActionItems =>
   ({
     kind: "mixed",
-    items: items.map((item) => ("id" in item.item ? item.item : item.item.song)),
+    items: items.map((item) => ("song" in item.item ? item.item.song : item.item)),
   }) as unknown as ActionItems;
 const artistPage = (songsOnly: boolean) => () =>
   createElement(ArtistTabsList<ArtistPageSong>, {
