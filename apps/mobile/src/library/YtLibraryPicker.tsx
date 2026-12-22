@@ -167,7 +167,7 @@ export function PickerSheet({
       await importYtLibrary(read.picker, { download });
       return true;
     } catch (error: unknown) {
-      showError(strings.imports.couldntImportPlaylists, error);
+      void showError(strings.imports.couldntImportPlaylists, error);
       return false;
     }
   };

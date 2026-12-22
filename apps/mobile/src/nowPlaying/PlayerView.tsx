@@ -568,7 +568,7 @@ export function PlayerView({ item, details }: Props) {
             unavailable: (error) => {
               if (timingId !== undefined) noteTimingLinkFailure(timingId, "target gone");
               failNowPlayingLink(timingId);
-              showError(
+              void showError(
                 strings.playbackText.couldntOpenTheArtist,
                 error ?? strings.playbackText.theSongIsNoLongerInTheLibrary,
               );

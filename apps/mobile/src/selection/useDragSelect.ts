@@ -220,7 +220,7 @@ export function useDragSelect<T>({
         const max = Math.max(0, state.contentLength - state.scrollLength);
         const next = Math.min(max, Math.max(f.floor, state.scroll + speed * seconds));
         if (next !== state.scroll) {
-          list.current?.scrollToOffset({ offset: next, animated: false });
+          void list.current?.scrollToOffset({ offset: next, animated: false });
           moveTo(f.y);
         }
       }

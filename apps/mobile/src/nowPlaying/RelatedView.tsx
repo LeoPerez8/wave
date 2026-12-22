@@ -304,7 +304,7 @@ const openRelatedArtist = (artist: YtArtistCandidate): void => {
       () => timingLinkNavigated(timingId),
       (error: unknown) => {
         failNowPlayingLink(timingId);
-        showError(currentLocalisation().strings.library.couldntOpenArtist, error);
+        void showError(currentLocalisation().strings.library.couldntOpenArtist, error);
       },
     );
   });
