@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Boots a disposable emulator on a hosted Linux runner (#2598).
+#   boot.sh <system image package> <results dir>
+set -euo pipefail
+image="$1"
+out="$2"
+mkdir -p "$out"
+tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+note() { echo "$1=$2" | tee -a "$out/boot.txt"; }
+
+echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules > /dev/null
+sudo udevadm control --reload-rules
+sudo udevadm trigger --name-match=kvm
+
+start=$SECONDS
+(yes || true) | "$tools/sdkmanager" --licenses > /dev/null 2>&1 || true
+"$tools/sdkmanager" --install emulator platform-tools "$image" > "$out/sdkmanager.txt" 2>&1 || {
+  tail -n 20 "$out/sdkmanager.txt"
+  exit 1
+}
+note image_seconds $((SECONDS - start))
+"$ANDROID_HOME/emulator/emulator" -accel-check
+note emulator "$("$ANDROID_HOME/emulator/emulator" -version | grep -m1 -oE 'version [0-9.]+' | cut -d' ' -f2)"
+
+start=$SECONDS
+echo no | "$tools/avdmanager" create avd --force -n smoke -k "$image" > /dev/null
+config="$(find "$HOME/.android/avd" "${XDG_CONFIG_HOME:-$HOME/.config}/.android/avd" -path '*smoke.avd/config.ini' 2> /dev/null | head -n 1)"
+# A small phone: fewer pixels for the software GPU. A hardware keyboard keeps the soft one away
+# from the tab bar.
+cat >> "$config" <<INI
+hw.lcd.width=720
+hw.lcd.height=1560
+hw.lcd.density=320
+hw.keyboard=yes
+hw.ramSize=4096
+disk.dataPartition.size=6G
+INI
+nohup "$ANDROID_HOME/emulator/emulator" -avd smoke -port 5554 -no-window -no-audio -no-snapshot \
+  -no-boot-anim -no-metrics -gpu swiftshader_indirect -cores 4 -memory 4096 > "$out/emulator.txt" 2>&1 &
+timeout 420 adb wait-for-device
+until [ "$(adb shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ]; do
+  if [ $((SECONDS - start)) -gt 420 ]; then
+    echo "The emulator didn't boot in 7 minutes."
+    tail -n 30 "$out/emulator.txt"
+    exit 1
+  fi
+  sleep 1
+done
+note boot_seconds $((SECONDS - start))
+adb shell getprop ro.build.fingerprint

@@ -1,0 +1,18 @@
+The 1.71.0 fault put back (#2223): the hidden player wins React Native's touch target again.
+diff --git a/apps/mobile/modules/wave-native/android/src/main/java/expo/modules/wavenative/TabSurface.kt b/apps/mobile/modules/wave-native/android/src/main/java/expo/modules/wavenative/TabSurface.kt
+index 82ae1eead..d75740333 100644
+--- a/apps/mobile/modules/wave-native/android/src/main/java/expo/modules/wavenative/TabSurface.kt
++++ b/apps/mobile/modules/wave-native/android/src/main/java/expo/modules/wavenative/TabSurface.kt
+@@ -155,10 +155,10 @@ class TabSurface(context: Context, appContext: AppContext) : ExpoView(context, a
+   // React Native picks the JS target independently of Android's dispatchTouchEvent.
+   // Exclude the entire hidden subtree so a closed player cannot win that hit test.
+   override val pointerEvents: PointerEvents
+-    get() = if (active && reachable) PointerEvents.AUTO else PointerEvents.NONE
++    get() = PointerEvents.AUTO
+ 
+   override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+-    if (pointerEvents == PointerEvents.NONE) return false
++    if (!active || !reachable) return false
+     if (event.actionMasked == MotionEvent.ACTION_DOWN) scroll?.interrupt()
+     return super.dispatchTouchEvent(event)
+   }

@@ -1,0 +1,8 @@
+{
+  "Home": "^Settings$",
+  "Library": ".",
+  "Playlists": ".",
+  "Artists": ".",
+  "Search": ".",
+  "Settings": "^Playback$"
+}

@@ -1,0 +1,23 @@
+The 2.5.0 fault put back (#2571): the reverse of eda895d91 in PlaybackService.
+diff --git a/apps/mobile/modules/wave-native/android/src/main/java/expo/modules/wavenative/player/PlaybackService.kt b/apps/mobile/modules/wave-native/android/src/main/java/expo/modules/wavenative/player/PlaybackService.kt
+index 9283b66d9..4ecae7777 100644
+--- a/apps/mobile/modules/wave-native/android/src/main/java/expo/modules/wavenative/player/PlaybackService.kt
++++ b/apps/mobile/modules/wave-native/android/src/main/java/expo/modules/wavenative/player/PlaybackService.kt
+@@ -94,8 +94,7 @@ class PlaybackService : MediaLibraryService() {
+ 
+   /** Controllers browsing the library (Auto); JS is kept running while there are any. */
+   private val browsers = mutableSetOf<MediaSession.ControllerInfo>()
+-  /** Built in [onCreate]: a Service has no context while its fields are built (#2571). */
+-  private lateinit var partyHost: expo.modules.wavenative.party.PartyHost
++  private val partyHost = expo.modules.wavenative.party.PartyHost(this) { exoPlayer }
+   private var exoPlayer: ExoPlayer? = null
+   private val main = Handler(Looper.getMainLooper())
+ 
+@@ -833,7 +832,6 @@ class PlaybackService : MediaLibraryService() {
+   @OptIn(UnstableApi::class)
+   override fun onCreate() {
+     super.onCreate()
+-    partyHost = expo.modules.wavenative.party.PartyHost(this) { exoPlayer }
+     expo.modules.wavenative.party.PartyHost.current = partyHost
+     ActiveWaveAudio.count = { listOf(exoPlayer, secondPlayer).count { it?.isPlaying == true } }
+     ResumeStore.init(this)

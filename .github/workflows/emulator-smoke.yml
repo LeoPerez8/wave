@@ -1,0 +1,263 @@
+# The experiment of #2598. It never merges, blocks nothing and publishes nothing: no secret, no
+# signing key (prebuild's public debug keystore signs), no saved cache, artifacts kept a day.
+# experiments/emulator-smoke/plan.json says what a push builds and checks.
+name: Emulator smoke experiment
+
+on:
+  push:
+    branches: [feat/2598-emulator-smoke]
+
+permissions: {}
+
+jobs:
+  plan:
+    name: Plan
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    outputs:
+      builds: ${{ steps.plan.outputs.builds }}
+      build_parallel: ${{ steps.plan.outputs.build_parallel }}
+      smokes: ${{ steps.plan.outputs.smokes }}
+      smoke_parallel: ${{ steps.plan.outputs.smoke_parallel }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+          sparse-checkout: experiments
+      - id: plan
+        run: |
+          jq -r '
+            "builds=\(.builds | tojson)",
+            "build_parallel=\(.build_parallel)",
+            "smokes=\([.smokes[] | . as $s | range(1; ($s.count // 1) + 1) | $s + {n: .}] | tojson)",
+            "smoke_parallel=\(.smoke_parallel)"
+          ' experiments/emulator-smoke/plan.json | tee -a "$GITHUB_OUTPUT"
+
+  build:
+    name: Build ${{ matrix.build.name }}
+    permissions:
+      contents: read
+    needs: plan
+    if: needs.plan.outputs.builds != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ fromJSON(needs.plan.outputs.build_parallel) }}
+      matrix:
+        build: ${{ fromJSON(needs.plan.outputs.builds) }}
+    env:
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_NOHASHDIR: "true"
+      CCACHE_COMPILERCHECK: content
+      CCACHE_INODECACHE: "true"
+      CCACHE_SLOPPINESS: pch_defines,time_macros,include_file_mtime,include_file_ctime
+      CCACHE_MAXSIZE: 1G
+      WAVE_CI_BUNDLE_MANIFEST: ${{ github.workspace }}/../wave-ci-bundle.json
+      SMOKE: ${{ github.workspace }}/.smoke/experiments/emulator-smoke
+      EXTRA_ALIASES: ${{ matrix.build.extra_aliases }}
+      FAULT: ${{ matrix.build.patch }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: ${{ matrix.build.ref }}
+          persist-credentials: false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          path: .smoke
+          persist-credentials: false
+          sparse-checkout: experiments
+      - name: Put the fault back
+        if: matrix.build.patch
+        run: git apply --verbose "$SMOKE/patches/$FAULT"
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - uses: ./.github/actions/pnpm-store
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Restore Metro's cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: /tmp/metro-cache
+          key: mobile-metro-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
+          restore-keys: mobile-metro-${{ hashFiles('pnpm-lock.yaml') }}-
+      - name: Restore launcher resources
+        id: launcher
+        uses: ./.github/actions/launcher-resources
+      - name: Prebuild and bundle
+        env:
+          WAVE_LAUNCHER_CACHE: ${{ steps.launcher.outputs.directory }}
+        run: scripts/ci/check.sh android-bundle
+
+      - name: Pass Android 17's alias limit
+        if: matrix.build.extra_aliases
+        run: python3 "$SMOKE/aliases.py" apps/mobile/android/app/src/main/AndroidManifest.xml "$EXTRA_ALIASES"
+
+      # A repack: the kept x86_64 APK takes this bundle, and no Gradle runs.
+      - name: Download the kept APK
+        if: matrix.build.repack
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ matrix.build.repack }}
+          name: apk-candidate
+          path: ${{ runner.temp }}/kept
+      - name: Repack
+        if: matrix.build.repack
+        env:
+          WAVE_RUNTIME_VERSION: smoke
+          WAVE_UPDATE_CHANNEL: ""
+        run: |
+          mkdir -p "$RUNNER_TEMP/base"
+          scripts/ci/unsigned-apk.sh "$RUNNER_TEMP/kept/app-release.apk" "$RUNNER_TEMP/base/app-release.apk"
+          scripts/ci/repack.sh "$RUNNER_TEMP/base" "$RUNNER_TEMP/unsigned.apk"
+          tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
+          mkdir -p apps/mobile/android/app/build/outputs/apk/release
+          "$tools/apksigner" sign --ks apps/mobile/android/app/debug.keystore --ks-pass pass:android \
+            --out apps/mobile/android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/unsigned.apk"
+
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        if: ${{ !matrix.build.repack }}
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+        if: ${{ !matrix.build.repack }}
+        with:
+          cache-disabled: true
+      - name: Restore Gradle's caches
+        if: ${{ !matrix.build.repack }}
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: mobile-gradle-android-${{ hashFiles('pnpm-lock.yaml', 'apps/mobile/app.config.ts', 'apps/mobile/plugins/**', 'apps/mobile/modules/*/android/**/*.gradle*', 'packages/kotlin-shared/**/*.gradle*', 'packages/kotlin-shared/**/gradle*.properties', 'scripts/ci/prebuilt-bundle.gradle') }}
+          restore-keys: mobile-gradle-android-
+      # main keeps arm64 objects only. A warm build takes an earlier build's x86_64 ones, as if
+      # main kept those too.
+      - name: Take an earlier build's x86_64 objects
+        if: matrix.build.ccache
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ matrix.build.ccache }}
+          name: ccache-x86_64
+          path: ${{ runner.temp }}/ccache-in
+      - name: Set up ccache
+        if: ${{ !matrix.build.repack }}
+        run: |
+          if [ -f "$RUNNER_TEMP/ccache-in/ccache.tar" ]; then mkdir -p ~/.cache && tar -C ~/.cache -xf "$RUNNER_TEMP/ccache-in/ccache.tar"; fi
+          scripts/ci/ccache.sh setup
+      - name: Build release APK
+        if: ${{ !matrix.build.repack }}
+        working-directory: apps/mobile/android
+        run: ./gradlew assembleRelease -PreactNativeArchitectures=x86_64 --init-script ../../../scripts/ci/prebuilt-bundle.gradle --no-daemon --console=plain --stacktrace
+      - name: ccache statistics
+        if: ${{ !matrix.build.repack }}
+        run: scripts/ci/ccache.sh stats
+      - name: Check the APK
+        run: |
+          apk=apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+          unzip -l "$apk" > "$RUNNER_TEMP/files.txt"
+          grep -c lib/x86_64/ "$RUNNER_TEMP/files.txt"
+          ls -l "$apk"
+          tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
+          "$tools/aapt2" dump badging "$apk" > "$RUNNER_TEMP/badging.txt"
+          grep '^package:' "$RUNNER_TEMP/badging.txt"
+          "$tools/apksigner" verify --print-certs "$apk" | grep -m1 'SHA-256'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: apk-${{ matrix.build.name }}
+          path: apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+          retention-days: 1
+
+      - name: Pack the x86_64 objects
+        if: matrix.build.keep_ccache
+        run: tar -C ~/.cache -cf "$RUNNER_TEMP/ccache.tar" ccache
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: matrix.build.keep_ccache
+        with:
+          name: ccache-x86_64
+          path: ${{ runner.temp }}/ccache.tar
+          retention-days: 1
+      - name: Make the seed Library
+        if: matrix.build.seed
+        run: bash "$SMOKE/seed.sh" "$RUNNER_TEMP/seed.tar"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: matrix.build.seed
+        with:
+          name: seed
+          path: ${{ runner.temp }}/seed.tar
+          retention-days: 1
+
+  smoke:
+    name: Smoke ${{ matrix.smoke.name }} ${{ matrix.smoke.n }}
+    permissions:
+      contents: read
+    needs: [plan, build]
+    if: >-
+      ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.smokes != '[]' &&
+      (needs.build.result == 'success' || needs.build.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ fromJSON(needs.plan.outputs.smoke_parallel) }}
+      matrix:
+        smoke: ${{ fromJSON(needs.plan.outputs.smokes) }}
+    env:
+      IMAGE: ${{ matrix.smoke.image }}
+      RESULTS: ${{ github.workspace }}/results
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+          sparse-checkout: experiments
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: matrix.smoke.candidate
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ matrix.smoke.candidate_run || github.run_id }}
+          name: apk-${{ matrix.smoke.candidate }}
+          path: apks/candidate
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: matrix.smoke.candidate
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ matrix.smoke.previous_run || github.run_id }}
+          name: apk-previous
+          path: apks/previous
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: matrix.smoke.candidate
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ matrix.smoke.previous_run || github.run_id }}
+          name: seed
+          path: apks/seed
+      - name: Boot the emulator
+        run: bash experiments/emulator-smoke/boot.sh "$IMAGE" "$RESULTS"
+      - name: Smoke check
+        if: matrix.smoke.candidate
+        run: |
+          mkdir -p seed && tar -C seed -xf apks/seed/seed.tar
+          sha256sum apks/*/app-release.apk
+          node experiments/emulator-smoke/smoke.ts --prev apks/previous/app-release.apk \
+            --candidate apks/candidate/app-release.apk --seed seed --out "$RESULTS"
+      - name: Print the result
+        if: always()
+        run: cat "$RESULTS/boot.txt" "$RESULTS/result.json" || true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: results-${{ matrix.smoke.name }}-${{ matrix.smoke.n }}
+          path: results
+          retention-days: 1

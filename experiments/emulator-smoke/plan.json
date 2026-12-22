@@ -1,0 +1,11 @@
+{
+  "build_parallel": 2,
+  "builds": [
+    { "name": "candidate", "ref": "v2.8.0-ti", "keep_ccache": true },
+    { "name": "previous", "ref": "v2.7.0-ti", "seed": true },
+    { "name": "closes-on-open", "ref": "v2.8.0-ti", "patch": "closes-on-open.patch" },
+    { "name": "dead-taps", "ref": "v2.8.0-ti", "patch": "dead-taps.patch" }
+  ],
+  "smoke_parallel": 2,
+  "smokes": []
+}
