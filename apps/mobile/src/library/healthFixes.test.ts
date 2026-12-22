@@ -24,6 +24,7 @@ test("Health retries a miss once and counts a successful file once across runs",
       lyrics:async id=>id==="words"?"Video lyrics":null,
     };
     export const lyricsAndGenreLookupsEnabled = () => true;
+    export const leaveNowPlayingFor = (go) => go();
     export const libraryEdited = () => {}, songsFilledIn = () => {}, toIndexedArtwork = () => {}, toIndexedTrack = () => {}, publishSavedStars = () => {}, lyricsWritten = () => {};
     export const writtenGenres = [];
     export const WaveNative = {writeLyricsAndGenre:async(path,lyrics,genre)=>{

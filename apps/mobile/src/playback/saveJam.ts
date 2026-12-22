@@ -3,7 +3,7 @@ import { isMagicQueue, jamPlaylist, magicSessionIsJam, type MagicSession } from 
 import { currentLocalisation } from "@/localisation/localisation";
 import { saveImportedPlaylist } from "@/library/importPlaylists";
 import { openPlaylist } from "@/library/routes";
-import { closeNowPlayingForLink, isNowPlayingShown } from "@/nowPlaying/sheet";
+import { leaveNowPlayingFor } from "@/nowPlaying/leaveNowPlaying";
 import { showError } from "@/overlay/alert";
 import type { MenuChoice } from "@/overlay/MenuChoices";
 import { followUp } from "@/overlay/overlay";
@@ -22,11 +22,7 @@ const playingJam = (): MagicSession | null => {
 };
 
 /** Opens the saved playlist, from under Now Playing when the toast shows over it. */
-const openSaved = (id: number): void => {
-  const go = () => openPlaylist(id);
-  if (isNowPlayingShown()) closeNowPlayingForLink(go);
-  else go();
-};
+const openSaved = (id: number): void => leaveNowPlayingFor(() => openPlaylist(id));
 
 /**
  * Saves [session] as an ordinary playlist (Core's `jamPlaylist`): the queue's songs, played

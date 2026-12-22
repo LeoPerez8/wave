@@ -13,6 +13,7 @@ import expo.modules.core.interfaces.Package
 import expo.modules.core.interfaces.ReactActivityLifecycleListener
 import expo.modules.wavenative.launch.LaunchIntents
 import expo.modules.wavenative.launch.LaunchSplashExit
+import expo.modules.wavenative.launch.OpenedLinkInbox
 import expo.modules.wavenative.log.NativeLog
 import expo.modules.wavenative.recognize.RecognizeInbox
 import expo.modules.wavenative.share.ShareShortcut
@@ -64,24 +65,26 @@ class WaveNativePackage : Package {
         LaunchSplashExit.install(activity)
         // A share that started Wave. A restored activity carries the same intent, already handled.
         val fromHistory = (activity.intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
-        if (LaunchIntents.shared.launchIsNew(activity, fromHistory)) receive(activity.intent)
+        if (LaunchIntents.shared.launchIsNew(activity, fromHistory)) receive(activity.intent, launch = true)
         // Expo drops a new intent until the app has loaded, as on a cold start from a notification.
-        (activity as? OnNewIntentProvider)?.addOnNewIntentListener { receive(it) }
+        (activity as? OnNewIntentProvider)?.addOnNewIntentListener { receive(it, launch = false) }
         // Wave in the share sheet's direct-share row, published again in case it's gone.
         ShareShortcut.publish(activity)
       }
 
       // A share with Wave already open (the main activity is singleTask).
       override fun onNewIntent(intent: Intent): Boolean {
-        receive(intent)
+        receive(intent, launch = false)
         return false
       }
     },
   )
 
-  private fun receive(intent: Intent) {
+  private fun receive(intent: Intent, launch: Boolean) {
     if (!LaunchIntents.shared.firstDelivery(intent)) return
     SharedTextInbox.receive(intent)
+    // expo-router reads the link that started Wave from the activity.
+    if (!launch) OpenedLinkInbox.shared.receive(intent.action, intent.dataString)
     receiveRecognize(intent)
   }
 

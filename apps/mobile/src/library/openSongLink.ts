@@ -19,6 +19,7 @@ import {
   songLinkKind,
   songLinkNotice,
   type Catalogue,
+  type PageTap,
   type PlaylistLink,
   type SongLink,
   type SongLinkFailure,
@@ -32,6 +33,7 @@ import * as Result from "effect/Result";
 
 import { currentLocalisation } from "@/localisation/localisation";
 import { online } from "@/native/waveNative";
+import { leaveNowPlayingFor } from "@/nowPlaying/leaveNowPlaying";
 import { openNowPlaying } from "@/nowPlaying/sheet";
 import { showError, showMessage } from "@/overlay/alert";
 import { currentToast, dismissToast, showToast } from "@/overlay/toast";
@@ -42,7 +44,7 @@ import { YtArtistPageNotFoundError, type YtMusic, type YtMusicError } from "@/yt
 import { withSearchTurn } from "@/ytmusic/searchAllowance";
 
 import { LibraryStore } from "./LibraryStore";
-import { openPageFor } from "./pageOpening";
+import { openPageFor, type PageHead } from "./pageOpening";
 import { type SongRow } from "@wave/client";
 import { appRuntime } from "./runtime";
 import { deezerTransport, followShortLink, spotifyTransport } from "@wave/client/serviceTransport";
@@ -160,6 +162,10 @@ const LINK_KINDS = {
   { readonly offline: SongLinkFailure; readonly finding: keyof Catalogue["imports"] }
 >;
 
+/** Opens the page a link leads to, in sight. */
+const openLinkedPage = (tap: PageTap, head?: PageHead): void =>
+  leaveNowPlayingFor(() => void openPageFor(tap, head));
+
 /**
  * Plays the song [link] names. Offline it says so and asks nothing. Else a
  * toast says "Finding song…" while the song is found: a Spotify or Deezer
@@ -203,7 +209,7 @@ export const openSongLink = async (
     const { read } = ending;
     // An album the Library has opens there. A YT Music album page's link names no title yet, so
     // its page opens and gives way to the Library's album once read (`useLibraryAlbumInstead`).
-    await openPageFor(
+    openLinkedPage(
       {
         kind: "album",
         title: read?.title ?? "",
@@ -223,7 +229,7 @@ export const openSongLink = async (
     return;
   }
   if ("artist" in ending) {
-    await openPageFor({ kind: "artist", name: ending.name ?? "", browseId: ending.artist });
+    openLinkedPage({ kind: "artist", name: ending.name ?? "", browseId: ending.artist });
     return;
   }
   if (ending.play === "failed") {

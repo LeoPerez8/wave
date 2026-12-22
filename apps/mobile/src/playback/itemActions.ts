@@ -74,7 +74,7 @@ import {
 } from "@/library/releaseSong";
 import { currentPath, openAlbum } from "@/library/routes";
 import { openRelated } from "@/nowPlaying/openRelated";
-import { closeNowPlayingForLink, isNowPlayingShown } from "@/nowPlaying/sheet";
+import { leaveNowPlayingFor } from "@/nowPlaying/leaveNowPlaying";
 import { openParty } from "@/party/openParty";
 import { showError } from "@/overlay/alert";
 import {
@@ -910,8 +910,7 @@ export const itemActionPress = ({
    * playing song's card, a Queue or Related row's), so the sheet leaves as the slots and the
    * artist line make it leave; else the page opens out of sight.
    */
-  const link = (navigate: () => void) =>
-    run(() => (isNowPlayingShown() ? closeNowPlayingForLink(navigate) : navigate()));
+  const link = (navigate: () => void) => run(() => leaveNowPlayingFor(navigate));
 
   /**
    * An action that asks first ([ask] passes on what runs once confirmed): in
