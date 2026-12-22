@@ -31,7 +31,7 @@ import { ytDownloadActions, type YtDownloadAction, type YtDownloadStatus } from 
  * songs, albums, artists and playlists): they get only Play Next, Add to
  * Queue and Add to Playlist.
  */
-export type ItemKind = "track" | "album" | "artist" | "playlist" | "genre" | "section" | "mixed";
+export type ItemKind = "track" | "album" | "artist" | "playlist" | "genre" | "mixed";
 
 /** The kind of items checked together: theirs when they're all one kind, otherwise `mixed`. */
 export const commonKind = (kinds: readonly Exclude<ItemKind, "mixed">[]): ItemKind => {

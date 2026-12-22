@@ -5,7 +5,7 @@ import { currentLocalisation } from "@/localisation/localisation";
  * play the song" for a song tapped in Search, `runSongPlay`). Its own
  * module because the runtime builds `MagicQueue.ts`'s layer.
  */
-import { streamedSongMagicStart, type YtSong } from "@wave/core";
+import { streamedSongMagicStart, type MagicStartedFrom, type YtSong } from "@wave/core";
 import type * as Effect from "effect/Effect";
 import type * as ManagedRuntime from "effect/ManagedRuntime";
 
@@ -41,11 +41,15 @@ export const runSongPlay = <A, E>(start: Effect.Effect<A, E, AppServices>): void
  * matching song) has a file it supplies playback, while the session stays
  * seeded by [song]; otherwise the stream supplies playback too.
  */
-export const startMagicQueueFromStream = (song: YtSong, found: SongRow | null): void => {
+export const startMagicQueueFromStream = (
+  song: YtSong,
+  found: SongRow | null,
+  startedFrom: MagicStartedFrom,
+): void => {
   const start = streamedSongMagicStart(found);
   runMagicQueueStart(
     start.from === "library"
-      ? startStreamedMagicQueue(song, {}, start.track)
-      : startStreamedMagicQueue(song),
+      ? startStreamedMagicQueue(song, { startedFrom }, start.track)
+      : startStreamedMagicQueue(song, { startedFrom }),
   );
 };

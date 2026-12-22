@@ -1,6 +1,6 @@
 /**
- * How many items each Library entry holds, for the counts on the Library tab,
- * and how many songs, for the heading of its long-press menu. Kept free of Expo so the store tests run it against a real SQLite
+ * How many items each Library entry holds, for the counts on the Library tab.
+ * Kept free of Expo so the store tests run it against a real SQLite
  * (`testDatabase.ts`).
  */
 import type { LibrarySectionSlug } from "@wave/core";
@@ -58,26 +58,3 @@ export const libraryScale = (db: LibraryDatabase): LibraryScale =>
       (SELECT coalesce(sum(size), 0) FROM sizes) AS "playlistItems",
       (SELECT coalesce(max(size), 0) FROM sizes) AS "largestPlaylist",
       (SELECT count(*) FROM play_events) AS "playEvents"`);
-
-/**
- * Counts the songs each Library entry's menu queues (Core `sectionSongs`)
- * without loading them: every track for Songs, Albums and Artists (a song
- * under two artists plays once); tracks with a genre; every playlist
- * item that is a Library song (a song in two playlists, or twice in one, plays
- * each time; YT Music entries aren't queued from here); the starred songs with a
- * Library file, each once (`listFavorites`; those without a file aren't queued from here).
- */
-export const sectionSongCounts = (db: LibraryDatabase): LibraryCounts =>
-  db.get<LibraryCounts>(sql`
-    SELECT
-      (SELECT count(*) FROM playlist_items
-        JOIN tracks ON tracks.id = playlist_items.track_id
-        JOIN playlists ON playlists.id = playlist_items.playlist_id
-        WHERE NOT playlist_items.deleted AND NOT playlists.deleted) AS "playlists",
-      (SELECT count(*) FROM tracks) AS "artists",
-      (SELECT count(*) FROM tracks) AS "albums",
-      (SELECT count(*) FROM tracks) AS "songs",
-      (SELECT count(*) FROM tracks WHERE genre_id IS NOT NULL) AS "genres",
-      (SELECT count(*) FROM song_stars AS s WHERE NOT s.deleted AND EXISTS (
-        SELECT 1 FROM song_files AS f JOIN tracks AS t ON t.id = f.track_id
-        WHERE f.song_id = s.song_id)) AS "favorites"`);

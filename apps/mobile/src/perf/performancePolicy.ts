@@ -24,7 +24,6 @@ export const LIBRARY_SEEDS = [
   "library/LibraryStore.ts#mixArtists",
   "library/LibraryStore.ts#mixSongsInOrder",
   "library/LibraryStore.ts#mixArtistsInOrder",
-  "library/LibraryStore.ts#listSortedSongs",
   "library/LibraryStore.ts#listArtists",
   "library/LibraryStore.ts#tasteHistory",
   "library/LibraryStore.ts#countedListening",
@@ -370,19 +369,6 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
     reason: "An explicit playlist import matches entries against the Library before saving.",
     capabilities: ["library/LibraryStore.ts#listSongs"],
   },
-  "library/sectionSongs.ts#collections": {
-    howOften:
-      "Once per explicit Library section menu or playback action requesting artist collection ids.",
-    reason:
-      "Explicit section actions read the selected section songs/artists for playback and menus.",
-    capabilities: ["library/LibraryStore.ts#listArtists"],
-  },
-  "library/sectionSongs.ts#librarySectionSongs": {
-    howOften: "Once per explicit Songs section menu or playback action, in its saved SQL sort.",
-    reason:
-      "Explicit section actions read the selected section songs/artists for playback and menus.",
-    capabilities: ["library/LibraryStore.ts#listSortedSongs"],
-  },
 
   "playback/ActionsMenu.tsx#usePlaylistDownloadEntries": {
     howOften: FOLLOWED_FINDER,
@@ -392,12 +378,6 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
       "ytmusic/libraryFinder.ts#useLoadedInLibrary",
       "ytmusic/libraryFinder.ts#useLoadedLibraryFinder",
     ],
-  },
-  "playback/ActionsMenu.tsx#useFavoritesDownloadEntries": {
-    howOften: FOLLOWED_FINDER,
-    reason:
-      "Visible Favorites entry menu checks which favorites without a file the Library already has; created for a user action.",
-    capabilities: ["ytmusic/libraryFinder.ts#useLoadedInLibrary"],
   },
   "playback/itemActions.ts#useStreamedSongFinder": {
     howOften: FOLLOWED_FINDER,

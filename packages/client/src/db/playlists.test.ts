@@ -23,7 +23,7 @@ import {
 import { eq, sql } from "drizzle-orm";
 
 import type { IndexedTrack } from "../types.ts";
-import { libraryCounts, sectionSongCounts } from "./counts.ts";
+import { libraryCounts } from "./counts.ts";
 import { finishReplaySteps, readConnections, replayRead } from "./offThreadReads.ts";
 import { creditSplits } from "./credits.ts";
 import { recordPlay } from "./playHistory.ts";
@@ -939,7 +939,6 @@ describe("tombstones", () => {
     );
     assert.deepEqual(titles(), ["Creep", "Airbag"]);
     assert.equal(selectPlaylistTotals(db, playlistId).get(playlistId)?.trackCount, 2);
-    assert.equal(sectionSongCounts(db).playlists, 2);
   });
 
   test("a song removed from a playlist can be added again", () => {
@@ -975,7 +974,6 @@ describe("tombstones", () => {
     );
     assert.equal(selectPlaylist(db, playlistId), null);
     assert.equal(libraryCounts(db).playlists, 0);
-    assert.equal(sectionSongCounts(db).playlists, 0);
     assert.throws(() => addToPlaylist(db, playlistId, [library("Bloom")], 1_001));
     const changes = selectChangesSince(db, 999);
     assert.deepEqual(

@@ -21,6 +21,7 @@ import {
   type MagicQueuePagesPlan,
   type MagicQueueSeed,
   type MagicQueueShown as CoreMagicQueueShown,
+  type MagicStartedFrom,
   type TasteProfile,
   type YtAlbumSong,
 } from "@wave/core";
@@ -347,15 +348,24 @@ export const useMagicQueueSection = (
   return useMemo(() => ({ shown, refresh }), [shown, refresh]);
 };
 
+/** The Home sections whose songs start a Magic Queue at a tap. */
+type HomeStart = Extract<MagicStartedFrom, "home" | "in-your-orbit">;
+
 /** Starts the same seeded Magic Queue as the song's long-press menu, including queue Undo. */
-export const startMagicQueueFrom = (song: PlayableSongRow): void =>
+export const startMagicQueueFrom = (song: PlayableSongRow, startedFrom: HomeStart): void =>
   runMagicQueueStart(
-    startMagicQueue({ kind: "track", id: String(song.id), title: song.title }, [song]),
+    startMagicQueue(
+      { kind: "track", id: String(song.id), title: song.title },
+      [song],
+      [],
+      undefined,
+      { startedFrom },
+    ),
   );
 
 /** Starts a Magic Queue from a streamed [song] (a mix's or a playlist's), as its long-press menu's Magic Queue does. */
-export const startStreamedMagicQueueFrom = (song: YtAlbumSong): void =>
+export const startStreamedMagicQueueFrom = (song: YtAlbumSong, startedFrom: HomeStart): void =>
   void startFromLibraryMatch(
     appRuntime.runPromise(Effect.flatMap(LibraryStore, (store) => store.matchingSong(song))),
-    (found) => startMagicQueueFromStream(song, found),
+    (found) => startMagicQueueFromStream(song, found, startedFrom),
   );

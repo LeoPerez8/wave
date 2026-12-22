@@ -56,7 +56,7 @@ export const startOrbitMagicQueue = (owner: MagicTasteAccount, which: number | "
       seeds.filter((seed) => seed.from !== "library").map(orbitSeedStream),
       { concurrency: "unbounded" },
     )).filter((song): song is YtSong => song !== null);
-    const start = { tasteMembers: [owner] };
+    const start = { startedFrom: "other-orbit", tasteMembers: [owner] } as const;
     if (which !== "all") {
       const seed = seeds[0];
       const row = rows[0];

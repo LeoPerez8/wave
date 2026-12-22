@@ -6,12 +6,12 @@ import { normalizeTrack, ytFavoriteWithoutFile, type YtSong } from "@wave/core";
 import { eq, sql } from "drizzle-orm";
 
 import type { IndexedTrack } from "../types.ts";
-import { libraryCounts, libraryScale, sectionSongCounts } from "./counts.ts";
+import { libraryCounts, libraryScale } from "./counts.ts";
 import { creditSplits } from "./credits.ts";
 import { listFavoriteEntries } from "./favoritesList.ts";
 import { addFavoritesWithoutFile, removeFavoritesWithoutFile } from "./favoritesWithoutFile.ts";
 import { removeSongs } from "./missingSongs.ts";
-import { listFavorites, setFavorites } from "./playHistory.ts";
+import { setFavorites } from "./playHistory.ts";
 import { saveBatch } from "./save.ts";
 import * as schema from "./schema.ts";
 import {
@@ -128,9 +128,6 @@ describe("the Favorites count", () => {
     removeSongs(db, creditSplits(), [trackOf("crush")], 1_000);
 
     assert.equal(favoritesCount(), 1);
-    // The long-press menu queues the Library's starred songs, and none is left.
-    assert.equal(sectionSongCounts(db).favorites, listFavorites(db).length);
-    assert.equal(sectionSongCounts(db).favorites, 0);
   });
 
   test("downloading it again counts it once", () => {
@@ -141,7 +138,6 @@ describe("the Favorites count", () => {
     save(download("Instant Crush", "crush"), 2_000);
 
     assert.equal(favoritesCount(), 1);
-    assert.equal(sectionSongCounts(db).favorites, 1);
   });
 
   test("counts favorites without a file as the list shows them", () => {
@@ -150,7 +146,6 @@ describe("the Favorites count", () => {
     addFavoritesWithoutFile(db, [ytFavoriteWithoutFile(ytSong("crush", "Instant Crush"))], 200);
     addFavoritesWithoutFile(db, [ytFavoriteWithoutFile(ytSong("beyond", "Beyond"))], 300);
     assert.equal(favoritesCount(), 3);
-    assert.equal(sectionSongCounts(db).favorites, 1);
   });
 
   test("a favorite without a file the Library's starred song already is counts once", () => {
@@ -184,7 +179,6 @@ describe("the Favorites count", () => {
     save(download("Instant Crush", "crush"), 200);
     setFavorites(db, [trackOf("crush")], true, 300);
     assert.equal(favoritesCount(), 1);
-    assert.equal(sectionSongCounts(db).favorites, 1);
   });
 
   test("an unsearched favorite without a file kept under a video counts", () => {
@@ -232,53 +226,6 @@ describe("the Favorites count", () => {
     assert.equal(favoritesCount(), 1);
     setFavorites(db, [touch], false, 400);
     assert.equal(favoritesCount(), 0);
-    assert.equal(sectionSongCounts(db).favorites, 0);
-  });
-});
-
-describe("sectionSongCounts", () => {
-  test("counts the songs each Library entry's menu acts on", () => {
-    const airbag = addTrack(db, { title: "Airbag", album: "OK Computer", artist: "Radiohead" });
-    addTrack(db, { title: "Karma Police", album: "OK Computer", artist: "Radiohead" });
-    const joga = addTrack(db, { title: "Jóga", album: "Homogenic", artist: "Björk", genre: "Pop" });
-    // Listed under Pixies and under Various, but queued once.
-    addTrack(db, { title: "Hey", album: "Compilation", artist: "Pixies", albumArtist: "Various" });
-    star(db, joga, 1);
-
-    const drive = db
-      .insert(schema.playlists)
-      .values({ name: "Drive", createdAt: 0, updatedAt: 0, changedAt: 0 })
-      .returning()
-      .get().id;
-    db.insert(schema.playlists)
-      .values({ name: "Empty", createdAt: 0, updatedAt: 0, changedAt: 0 })
-      .run();
-    // A playlist holding a song twice plays it twice.
-    for (const [position, trackId] of [airbag, airbag, joga].entries()) {
-      db.insert(schema.playlistItems)
-        .values({ playlistId: drive, trackId, orderKey: `a${position}`, addedAt: 0, changedAt: 0 })
-        .run();
-    }
-    // The section queues a playlist's Library songs only, so a YT Music entry isn't counted.
-    db.insert(schema.playlistItems)
-      .values({
-        playlistId: drive,
-        ytSong: JSON.stringify({ videoId: "a", title: "Lucky", artists: ["Radiohead"] }),
-        orderKey: "a3",
-        changedAt: 0,
-        addedAt: 0,
-      })
-      .run();
-
-    assert.deepEqual(sectionSongCounts(db), {
-      playlists: 3,
-      artists: 4,
-      albums: 4,
-      songs: 4,
-      // Only Jóga has a genre.
-      genres: 1,
-      favorites: 1,
-    });
   });
 });
 

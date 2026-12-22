@@ -163,12 +163,7 @@ import {
   recommendationEntriesPage,
   recommendationFeedbackPage,
 } from "@wave/client/db/recommendationPages";
-import {
-  catalogPruneDue,
-  djMoodFeaturesSteps,
-  favoritesDownloadable,
-  throwbackWindows,
-} from "@wave/core";
+import { catalogPruneDue, djMoodFeaturesSteps, throwbackWindows } from "@wave/core";
 import type {
   FavoriteEntry,
   FavoritePlays,
@@ -359,7 +354,6 @@ import {
 import {
   libraryCounts,
   libraryScale,
-  sectionSongCounts,
   type LibraryCounts,
   type LibraryScale,
 } from "@wave/client/db/counts";
@@ -400,6 +394,7 @@ import {
   recordPlay,
   selectFavoriteTrackIds,
   setFavorites,
+  songPlayedBefore,
   updatePlay,
   endPlay,
   type FavoriteRow,
@@ -640,7 +635,6 @@ import {
   selectSongSummaries,
   selectSongsWithIds,
   selectSongsWithVideos,
-  selectSortedSongs,
   type AlbumSongCount,
   type SongOrder,
   type SongSummary,
@@ -797,8 +791,6 @@ export class LibraryStore extends Context.Service<
     readonly countTracks: Effect.Effect<number, LibraryStoreError>;
     /** How many items each Library entry holds, for the Library tab. */
     readonly countLibrary: Effect.Effect<LibraryCounts, LibraryStoreError>;
-    /** How many songs each Library entry's menu acts on, for its heading. */
-    readonly countSectionSongs: Effect.Effect<LibraryCounts, LibraryStoreError>;
     /** How big the Library is, for a perf build's run metadata (docs/performance/README.md). */
     readonly measureScale: Effect.Effect<LibraryScale, LibraryStoreError>;
     /** Legacy complete input, retained for explicit desktop probes; production uses deferred pages. */
@@ -877,9 +869,6 @@ export class LibraryStore extends Context.Service<
      * missing songs, without the rows' details (`songSummaries` reads those
      * for the rows on screen).
      */
-    readonly listSortedSongs: (
-      sort: LibrarySongSort,
-    ) => Effect.Effect<readonly SongRow[], LibraryStoreError>;
     readonly listSongOrder: (sort: LibrarySongSort) => Effect.Effect<SongOrder, LibraryStoreError>;
     /** What finds each Library song by id (its title, artist and album), for Find in Songs. */
     readonly songFindTexts: Effect.Effect<ReadonlyMap<number, PlaylistFindText>, LibraryStoreError>;
@@ -1252,6 +1241,10 @@ export class LibraryStore extends Context.Service<
     readonly songCountedPlays: (
       trackIds: readonly string[],
     ) => Effect.Effect<ReadonlyMap<string, number>, LibraryStoreError>;
+    /** Whether [play]'s song had a counted play that started before it, however late it's read. */
+    readonly songPlayedBefore: (
+      play: Pick<PlayEvent, "trackId" | "startedAt">,
+    ) => Effect.Effect<boolean, LibraryStoreError>;
     /**
      * Each of the Library songs among [trackIds]' primary artist, genre and
      * album, by track id (those the Library has): what Even Shuffle orders by.
@@ -1527,14 +1520,6 @@ export class LibraryStore extends Context.Service<
      * ahead before Favorites opens; returns the stop.
      */
     readonly onCountedPlaysChanged: (listener: () => void) => () => void;
-    /**
-     * What the Favorites Library entry's menu opens from (#2251): whether anything starred lacks
-     * its file (Core's `favoritesDownloadable`), read once per change rather than per hold.
-     */
-    readonly favoritesMenuFacts: Effect.Effect<
-      { readonly downloadable: boolean },
-      LibraryStoreError
-    >;
     /**
      * Stars songs the Library hasn't as favorites without a file (Core's
      * `NewFavoriteWithoutFile`), synced with the Wave account; each star moves
@@ -2688,7 +2673,6 @@ const make = Effect.gen(function* () {
     countTracks: attempt("count tracks", (db) => countTracks(db)),
 
     countLibrary: attempt("count the library", (db) => libraryCounts(db)),
-    countSectionSongs: attempt("count the library's songs", (db) => sectionSongCounts(db)),
     measureScale: attempt("measure the library", (db) => libraryScale(db)),
 
     playlistRecommendationInput: (id) =>
@@ -2781,7 +2765,6 @@ const make = Effect.gen(function* () {
       ),
     madeForYouRows: (ids) => attempt("read Made for you's songs", (db) => madeForYouRows(db, ids)),
 
-    listSortedSongs: (sort) => attempt("list sorted songs", (db) => selectSortedSongs(db, sort)),
     listSongOrder: (sort) =>
       attempt(
         "order songs",
@@ -3037,6 +3020,8 @@ const make = Effect.gen(function* () {
       attempt("read the songs' counted plays", (db) => selectCountedPlays(db, ids)),
     songCountedPlays: (trackIds) =>
       attempt("read the songs' counted plays", (db) => songCountedPlays(db, trackIds)),
+    songPlayedBefore: (play) =>
+      attempt("read whether a song was played before", (db) => songPlayedBefore(db, play)),
     shuffleSongs: (trackIds) =>
       attempt("read the songs' artists, genres and albums", (db) => shuffleSongs(db, trackIds)),
     shuffleAdders: (itemIds) =>
@@ -3254,10 +3239,6 @@ const make = Effect.gen(function* () {
       countedPlaysListeners.add(listener);
       return () => countedPlaysListeners.delete(listener);
     },
-
-    favoritesMenuFacts: attempt("read the Favorites menu's facts", (db) => ({
-      downloadable: favoritesDownloadable(listFavoriteEntries(db)),
-    })),
 
     addFavoritesWithoutFile: (favorites) =>
       writeAttempt("keep favorites without a file", () =>

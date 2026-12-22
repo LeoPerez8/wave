@@ -202,6 +202,17 @@ const selectableItems = <S extends ArtistPageSong>(
     }
   });
 
+/** The covers' selection on the Songs page, which shows none. */
+const NO_COVERS_SELECTION: ListSelection<MixedItem> = {
+  selecting: false,
+  selection: null,
+  isChecked: () => false,
+  start: () => undefined,
+  toggle: () => undefined,
+  end: () => undefined,
+  set: () => undefined,
+};
+
 const selectedSong = <S extends ArtistPageSong>(item: Item<S>): MixedItem | null =>
   item.type === "song" ? songItem(item.song) : null;
 
@@ -374,8 +385,11 @@ export function ArtistTabsList<S extends ArtistPageSong>({
     shownTab.current = tab;
     clearFind();
   }, [tab, clearFind]);
-  const albumSelection = useMemo(() => albumSelectionOf(page), [page]);
-  const releaseSelection = useMemo(() => ytAlbumSelectionOf(page), [page]);
+  // The Songs page has no covers to check, so there a drag-select's step leaves the slots, and with
+  // them the list's extraData, as they are (#2488).
+  const covers = songsOnly ? NO_COVERS_SELECTION : page;
+  const albumSelection = useMemo(() => albumSelectionOf(covers), [covers]);
+  const releaseSelection = useMemo(() => ytAlbumSelectionOf(covers), [covers]);
   const rowSelection = useMemo(() => songSelection(page, selectedSong<S>), [page]);
   const { selecting } = page;
   // Drag-select (A3) on the artist's Songs page, a song list with no spine: only the edges
@@ -588,6 +602,8 @@ export function ArtistTabsList<S extends ArtistPageSong>({
       shelfHeight,
     ],
   );
+  // All a slot shows is in `renderSlot`, and all a song row shows but its state is in `source`.
+  const listExtra = useMemo(() => ({ renderSlot, source }), [renderSlot, source]);
   // Headings, Your albums and Fans might also like have fixed heights; About's other parts follow
   // their text, so the list measures them.
   const slotSize = useCallback(
@@ -623,16 +639,7 @@ export function ArtistTabsList<S extends ArtistPageSong>({
           renderSlot={renderSlot}
           slotType={(item) => item.type}
           slotSize={slotSize}
-          extraData={{
-            albumSelection,
-            releaseSelection,
-            integrated,
-            tile,
-            shelfHeight,
-            similarRow,
-            selecting,
-            stats,
-          }}
+          extraData={listExtra}
           selection={rowSelection}
           dragSelect={songsOnly ? dragSelect : undefined}
           onPlay={(item) => {

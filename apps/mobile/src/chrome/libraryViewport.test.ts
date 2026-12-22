@@ -3,7 +3,6 @@ import { test } from "node:test";
 import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { loadWithStubs, nativeStubs, stubModule } from "../perf/renderHarness.ts";
-import { pressedRect } from "../motion/pressedRect.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const library = { shelf: "recent", count: 3, calls: [] as string[] };
@@ -50,9 +49,6 @@ const [{ LibraryViewport }, { LibrarySurface }] = await loadWithStubs<
     `export const useLocalisation = () => ({language:"en",strings:{tabs:{library:"Library",playlists:"Playlists"}, settings:{followedArtists:"Followed"}, library:{noAudioIn:x=>x}}})`,
   ),
   "@/perf/perf": stubModule("export const useRenderCount = () => {}"),
-  "@/playback/ActionsMenu": stubModule(
-    "export const openLibrarySectionActions = ({slug}) => globalThis.__librarySurface.calls.push(slug)",
-  ),
   "@/motion/menuRequest": stubModule("export const openArmedAnchoredMenu = () => {}"),
   "@/selection/useHomeSelection": stubModule(
     "export const useHomeSelection = () => ({end:()=>globalThis.__librarySurface.calls.push('end')})",
@@ -60,11 +56,6 @@ const [{ LibraryViewport }, { LibrarySurface }] = await loadWithStubs<
   expo: stubModule('export const requireNativeView = () => "entries"'),
   "react-native": stubModule("export const processColor = () => 42"),
   "@/theme/useThemeColor": stubModule("export const useThemeColor = () => ['a','b','c','d']"),
-  "@/settings/longPressDelay": stubModule("export const useLongPressDelayMs = () => 110"),
-  "@/library/routes": stubModule("export const useCurrentPath = () => '/library'"),
-  "@/motion/pressedRect": stubModule(
-    `export * from ${JSON.stringify(import.meta.resolve("../motion/pressedRect.ts"))}`,
-  ),
 });
 
 test("one Library viewport keeps real entries on return and accepts current actions only once", async () => {
@@ -79,7 +70,6 @@ test("one Library viewport keeps real entries on return and accepts current acti
           count,
           changed: "Invite",
           onPress: () => calls.push(count),
-          onLongPress: () => calls.push(pressedRect()),
         },
         { id: "followed", label: "Followed artists", onPress: () => calls.push("followed") },
       ],
@@ -93,7 +83,6 @@ test("one Library viewport keeps real entries on return and accepts current acti
     const before = host.props.snapshot as string;
     const beforeContent = JSON.parse(before);
     assert.equal(beforeContent.rows[0].description, "Playlists, 3, Invite");
-    assert.equal(beforeContent.rows[1].hold, false);
     // 48 dp entry rows (#2367), drawn natively; the column holds that room until native measures.
     assert.equal(beforeContent.row, 48);
     assert.deepEqual(host.props.style, { height: 96 });
@@ -101,16 +90,13 @@ test("one Library viewport keeps real entries on return and accepts current acti
     assert.equal(host.props.snapshot, before);
     const old = host.props.onAction;
     await act(() => tree.update(screen(4)));
-    const rect = { left: 24, top: 100, right: 340, bottom: 156 };
-    const event = { revision: 2, id: "playlists", requestId: 2, action: "press", ...rect };
+    const event = { revision: 2, id: "playlists", requestId: 2 };
     old({ nativeEvent: { ...event, revision: 1 } });
     const send = (props: object) => host.props.onAction({ nativeEvent: { ...event, ...props } });
     send({});
     send({});
-    send({ requestId: 3, action: "hold" });
-    send({ requestId: 4, id: "followed", action: "hold" });
-    send({ requestId: 5, id: "followed" });
-    assert.deepEqual(calls, [4, rect, "followed"]);
+    send({ requestId: 3, id: "followed" });
+    assert.deepEqual(calls, [4, "followed"]);
   } finally {
     await act(() => tree.unmount());
   }
@@ -128,7 +114,6 @@ test("the live Library shell restores changed entries, empty state and shelf cho
   const press = {
     revision: 1,
     requestId: 1,
-    action: "press",
     id: "playlists",
   };
   assert.equal(host("scroll").refreshControl.type, "refresh");
@@ -136,7 +121,6 @@ test("the live Library shell restores changed entries, empty state and shelf cho
   assert.equal(host("shelf").compact, true);
   host("scroll").titleLongPress.open();
   first.onAction({ nativeEvent: press });
-  first.onAction({ nativeEvent: { ...press, requestId: 2, action: "hold" } });
   await act(() => tree.unmount());
   library.shelf = "none";
   library.count = 0;
@@ -157,7 +141,6 @@ test("the live Library shell restores changed entries, empty state and shelf cho
     assert.deepEqual(library.calls, [
       "title",
       "/library/playlists",
-      "playlists",
       "end",
       "folder",
       "/settings/followed-artists",

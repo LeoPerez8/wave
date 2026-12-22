@@ -192,7 +192,7 @@ export const NativeMagicQueuePage = memo(function NativeMagicQueuePage({
         revision: artworkRevision(artwork),
         accessible: strings.discover.startMagicQueue(song.title, song.artist, song.album),
         item: trackItem(song),
-        press: () => startMagicQueueFrom(song),
+        press: () => startMagicQueueFrom(song, "home"),
         library: song,
       });
     };
@@ -205,7 +205,7 @@ export const NativeMagicQueuePage = memo(function NativeMagicQueuePage({
         artwork: streamedSongCover(song) ?? null,
         accessible: strings.discover.startMagicQueue(song.title, artist, song.album),
         item: ytTrackItem(song),
-        press: () => startStreamedMagicQueueFrom(song),
+        press: () => startStreamedMagicQueueFrom(song, "home"),
         stream: song,
       });
     };
