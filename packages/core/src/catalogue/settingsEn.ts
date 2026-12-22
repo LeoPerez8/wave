@@ -541,7 +541,7 @@ export const settingsEn = {
       : beats > 0
         ? "A pause separates the songs. "
         : "The next song starts on the next beat of the current song. ") +
-    "If the beat is unclear or tempos differ too much, each beat counts as half a second. Skipping changes songs immediately.",
+    "If the beat is unclear or tempos differ too much, the silence between the songs is cut and they overlap for 2 seconds, one more for each beat early and one less for each beat late. Skipping changes songs immediately.",
   asASongEndsOnItsOwn:
     "As a song ends on its own, the next one fades in over it for this long. Skipping or picking a song switches at once. Off plays songs back to back, without a gap.",
   dontPlayExplicit: "Don't play explicit",

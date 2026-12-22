@@ -37,8 +37,13 @@ export const readBeatOffset = (stored: string | null): number => {
   return Number.isFinite(beats) ? snapBeatOffset(beats) : BEAT_OFFSET.default;
 };
 
-/** Without a clear beat, or with tempos too far apart, a beat counts as this long. */
-export const FALLBACK_BEAT_MS = 500;
+/**
+ * Without a clear beat, or with tempos too far apart: where the next song's
+ * sound starts, in ms from where the playing song's sound ends, silence left
+ * out. On the beat the two overlap for 2 s (negative); each beat on the slider
+ * moves that by a second, so +2 is back to back and +3 a 1 s pause.
+ */
+export const plainJoinMs = (beats: number): number => snapBeatOffset(beats) * 1000 - 2000;
 
 /** A span on the picture's timeline, in beats from its left edge. */
 export interface BeatSpan {
@@ -133,6 +138,8 @@ const clear = (edge: BeatEdge | null): edge is BeatEdge & { beatMs: number; peri
   edge.beatMs != null &&
   Number.isFinite(edge.beatMs) &&
   edge.beatMs >= 0;
+/** The shortest silence worth running muted: a player's first timing comes 100 to 200 ms after it starts. */
+const MIN_RUNWAY_MS = 400;
 export const smartTransition = (
   a: DiscTrack | null,
   b: DiscTrack | null,
@@ -162,18 +169,26 @@ export const smartTransition = (
           ? "no clear beat"
           : "tempos too far apart";
   const anchor = beat ? tail.beatMs + tail.periodMs : end;
-  const offsetMs = sameDisc ? 0 : snapBeatOffset(beats) * (beat ? tail.periodMs : FALLBACK_BEAT_MS);
+  // What sounds before the first beat (a pickup) is heard, over the outgoing song's last beat.
+  const pickup = beat ? head.beatMs - (head.trimMs ?? head.beatMs) : 0;
+  const offsetMs = sameDisc
+    ? 0
+    : beat
+      ? snapBeatOffset(beats) * tail.periodMs - pickup
+      : plainJoinMs(beats);
   const overlap = Math.min(Math.max(0, -Math.round(offsetMs)), Math.floor(anchor / 2));
   const pauseMs = Math.max(0, Math.round(offsetMs));
   const audibleAtMs = Math.round(anchor) - overlap + pauseMs;
-  // Up to two seconds of known silence can run muted before the first attack.
+  // Up to two seconds of known silence run muted before a beat join, to line the
+  // players up. With less than MIN_RUNWAY_MS of it there is no reading in time, and
+  // a plain join needs none: both start at the sound itself.
   const trim = sameDisc ? 0 : Math.round(head?.trimMs ?? 0);
-  const source = beat ? Math.round(head.beatMs) : trim;
-  const startFromMs = Math.max(0, trim - 2000, source - audibleAtMs);
+  const startFromMs =
+    beat && trim >= MIN_RUNWAY_MS ? Math.max(0, trim - 2000, trim - audibleAtMs) : trim;
   return {
     rule: sameDisc ? ("sameDisc" as const) : beat ? ("beat" as const) : ("plain" as const),
     reason,
-    startAtMs: audibleAtMs - (source - startFromMs),
+    startAtMs: audibleAtMs - (trim - startFromMs),
     startFromMs,
     audibleAtMs,
     endMs: Math.round(Math.min(anchor, end)),

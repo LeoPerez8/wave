@@ -236,6 +236,10 @@ class Crossfade(private val host: CrossfadeHost) {
   fun cancelPause() {
     if ((phase as? Waiting)?.endedAt != null) cancel()
     if (host.pauseAtEnd) host.pauseAtEnd = false
+    forgetPause()
+  }
+
+  private fun forgetPause() {
     resumeAt = null
     resuming = false
     natural = null
@@ -266,6 +270,9 @@ class Crossfade(private val host: CrossfadeHost) {
     var started = false
     var endedAt: Long? = null
     var fallback: TransitionPlan? = null
+    var retried = false
+    /** When the next song was opened again after a miss; 0 before that. */
+    var reopenedAt = 0L
     var speed = 1f
     var route: Int? = null
     var error: Long? = null
@@ -468,10 +475,15 @@ class Crossfade(private val host: CrossfadeHost) {
     current.outgoing?.setPlaying(host.mainWantsToPlay)
   }
 
-  private fun idle(): Long? {
+  /** Whatever [open] leaves without a pause or a waiting song must not stop at its end. */
+  private fun idle(): Long? = open().also {
+    if (phase == Idle && natural == null && host.pauseAtEnd) host.pauseAtEnd = false
+  }
+
+  private fun open(): Long? {
     resumeAt?.let { at ->
       if (host.mainPlayWhenReady || !host.movesOnNaturally) {
-        cancelPause()
+        forgetPause()
       } else {
         val left = at - host.nowMs
         if (left > 0 && host.nextKey == plannedNext && smartBeats != null) return left
@@ -482,7 +494,7 @@ class Crossfade(private val host: CrossfadeHost) {
       }
     }
     if (resuming) return POLL_MS
-    if (smartBeats == null || !host.movesOnNaturally || host.nextSearching || host.nextKey != plannedNext) cancelPause()
+    if (smartBeats == null || !host.movesOnNaturally || host.nextSearching || host.nextKey != plannedNext) forgetPause()
     if (smartBeats == null && overlapMs <= 0) return skip(CrossfadeSkip.Off, null)
     if (!host.main.isPlaying) return skip(notPlaying(), null)
     val durationMs = host.mainDurationMs ?: return skip(CrossfadeSkip.UnknownLength, POLL_MS)
@@ -510,13 +522,16 @@ class Crossfade(private val host: CrossfadeHost) {
       host.pauseAtEnd = join.pauseMs > 0
       return POLL_MS
     }
-    cancelPause()
+    forgetPause()
     if (positionMs >= (join?.audibleAtMs ?: handoffAt)) return skip(CrossfadeSkip.PastHandoff, POLL_MS)
     val nextKey = host.nextKey ?: return skip(CrossfadeSkip.NoNext, POLL_MS)
     givenUp = null
     val next = host.openNext(join?.startFromMs ?: 0L)
     next.setVolume(0f)
     next.setPlaying(false)
+    // Stops the outgoing player reading ahead into its own copy of the next song, seconds before
+    // the end: taking that copy away at the handoff would restart the sound of the outgoing song.
+    host.pauseAtEnd = join != null
     phase = Waiting(next, host.currentKey, nextKey, durationMs, handoffAt, overlap, join)
     return TICK_MS
   }
@@ -538,20 +553,26 @@ class Crossfade(private val host: CrossfadeHost) {
     if (current.endedAt != null && host.movesOnNaturally && !host.nextSearching && host.nextKey == current.nextKey) {
       return timed(current, current.fallback ?: checkNotNull(current.plan))
     }
+    if (current.endedAt != null) {
+      // The join is off and the song is over: the playlist goes on as it now stands.
+      giveUp(CrossfadeSkip.WhileWaiting)
+      cancel()
+      goOn()
+      return POLL_MS
+    }
     if (smartBeats == null && overlapMs <= 0) return callOff(CrossfadeEnd.Off)
     if (!host.movesOnNaturally || host.nextSearching || host.nextKey != current.nextKey || plan(current.durationMs) != current.plan) {
-      cancel()
+      // Told to stop at its end until [idle] knows better: letting go and asking again restarts its sound.
+      cancel(disarm = false)
       return tick()
     }
-    if (current.plan?.timed(current.durationMs) == true) return timed(current, current.fallback ?: current.plan)
+    if (current.plan != null) return timed(current, current.fallback ?: current.plan)
     if (!host.mainWantsToPlay) return null
     val positionMs = main.positionMs
     if (positionMs < current.handoffAtMs) return (current.handoffAtMs - positionMs).coerceIn(TICK_MS, POLL_MS)
     if (!main.isPlaying) return TICK_MS
     val leftMs = current.durationMs - positionMs
-    // The seconds slider's one-second late cutoff would drop every half-beat fade.
-    val overlap = if (current.plan != null && leftMs >= TICK_MS) min(current.overlapMs, leftMs)
-      else CrossfadeTiming.lateOverlap(current.overlapMs, leftMs)
+    val overlap = CrossfadeTiming.lateOverlap(current.overlapMs, leftMs)
     if (overlap <= 0) {
       giveUp(CrossfadeSkip.NotReady, lateMs = positionMs - current.handoffAtMs)
       cancel()
@@ -569,7 +590,7 @@ class Crossfade(private val host: CrossfadeHost) {
       endMs = current.durationMs,
       upToMs = overlap,
       fullMs = current.overlapMs,
-      rule = current.plan?.rule,
+      rule = null,
       leftMs = leftMs,
       startedAtMs = host.nowMs,
       playing = host.mainWantsToPlay,
@@ -594,41 +615,49 @@ class Crossfade(private val host: CrossfadeHost) {
     val remaining = join.audibleAtMs - position
     val untilEnd = join.endMs - position
     val incoming = wait.next
+    if (ended == null && !host.pauseAtEnd) host.pauseAtEnd = true
+    // A's output gives no more readings once its last samples are written, seconds before the end.
+    // Keep the route from the last one for comparison with B.
+    val pastEnd = join.audibleAtMs >= wait.durationMs - TICK_MS
+    if (ended == null && !wait.started) main.output?.let { wait.route = it.route }
     if (!incoming.ready) {
-      if (ended != null && host.nowMs - ended >= 500 || position >= wait.durationMs && ended == null) {
+      // At the end it is waited for only while it opens again or before a pause.
+      val patience = if (pastEnd || wait.reopenedAt > 0) REOPEN_MS else 0L
+      if (ended != null && host.nowMs - maxOf(ended, wait.reopenedAt) >= patience) {
         cancel()
-        if (ended != null) main.setPlaying(true)
+        goOn()
         giveUp(CrossfadeSkip.NotReady)
         return POLL_MS
       }
       return TICK_MS
     }
-    if (ended == null && join.audibleAtMs >= wait.durationMs - TICK_MS) {
-      host.pauseAtEnd = true
-      // B may start only after A's AudioTrack has paused and lost its clock.
-      // Keep the route from A's last playing tick for comparison with B.
-      if (!wait.started && untilStart > 0) wait.route = main.output?.route
-    }
     if (untilEnd <= 0) main.setVolume(0f)
-    if (untilStart > 0) return min(untilStart, untilEnd.takeIf { it > 0 } ?: untilStart).coerceIn(1L, POLL_MS)
+    if (untilStart > 0) {
+      // Often enough on the way there to catch the player's position fresh ([SongPosition]).
+      val look = when {
+        untilStart > APPROACH_MS -> untilStart - APPROACH_MS
+        untilStart > 20 -> min(untilStart / 2, 100L)
+        else -> untilStart
+      }
+      return min(look, untilEnd.takeIf { it > 0 } ?: look).coerceIn(1L, POLL_MS)
+    }
     if (!wait.started) {
-      if (wait.fallback == null && -untilStart > 40) return plain(wait, join, "late start")
+      if (join.onBeat && -untilStart > 40) return missed(wait, join, position, "start ${-untilStart} ms late")
       wait.started = true
-      if (ended == null) wait.route = main.output?.route
       if (remaining <= 0 && join.fadeInMs == 0L && join.startAtMs == join.audibleAtMs) incoming.setVolume(1f)
       incoming.setPlaying(true)
     } else if (!incoming.isPlaying) incoming.setPlaying(true)
 
     val preroll = join.audibleAtMs - join.startAtMs
     if (preroll > 0) {
-      if (remaining < -40) return plain(wait, join, "late release")
+      if (remaining < -40) return missed(wait, join, position, "late release")
       val stamp = incoming.output
-      val route = if (ended == null) main.output?.route else wait.route
+      val route = main.output?.route ?: wait.route
       val reliable = stamp != null && route != null && route == stamp.route && (wait.route == null || wait.route == route)
       if (!reliable) {
         // AudioTrack needs a few buffers before its first presentation stamp.
         if (-untilStart < 200 && remaining > 0) return min(remaining, 10)
-        return plain(wait, join, "unreliable timestamps")
+        return missed(wait, join, position, "unreliable timestamps")
       }
       wait.route = route
       val error = -untilStart - stamp.elapsedMs
@@ -636,7 +665,7 @@ class Crossfade(private val host: CrossfadeHost) {
       val magnitude = kotlin.math.abs(error)
       // Two percent over at most two seconds recovers at most 40 ms.
       if (magnitude > 40 || magnitude > 20 + max(0L, remaining) / 50)
-        return plain(wait, join, "start outside recovery window")
+        return missed(wait, join, position, "start outside recovery window")
       val speed = if (join.onBeat && remaining > 10 && magnitude > 10)
         1f + (error / 500f).coerceIn(-.02f, .02f) else 1f
       if (speed != wait.speed) {
@@ -646,8 +675,9 @@ class Crossfade(private val host: CrossfadeHost) {
       if (remaining > 0) return min(remaining, 10)
     }
     if (wait.speed != 1f) incoming.adjustSpeed(1f)
-    if (host.pauseAtEnd) host.pauseAtEnd = false
     val outgoing = host.promote() ?: return callOff(CrossfadeEnd.Stopped)
+    // The incoming player's; the outgoing one still stops at its end.
+    if (host.pauseAtEnd) host.pauseAtEnd = false
     movedTo = wait.nextKey
     prefetched = false
     if (preroll == 0L) direct = DirectStart(host.nowMs + remaining, wait.route, join.rule)
@@ -663,22 +693,41 @@ class Crossfade(private val host: CrossfadeHost) {
     }
     outgoing.setVolume(1f)
     host.main.setVolume(0f)
-    phase = Fading(outgoing, wait.nextKey, join.endMs, fade, join.fadeOutMs, rule,
-      host.main.positionMs, untilEnd, host.nowMs, host.mainWantsToPlay)
+    // The last beat can end after the song's own sound: what is over by then was never to overlap.
+    val full = min(join.fadeOutMs, join.endMs - join.audibleAtMs)
+    phase = Fading(outgoing, wait.nextKey, join.endMs, fade, full, rule,
+      // Its own position is fresh only after a few looks.
+      if (preroll > 0) join.startFromMs - untilStart else host.main.positionMs, untilEnd, host.nowMs, host.mainWantsToPlay)
     owed = true
     return TICK_MS
+  }
+
+  /** A beat join that missed its instant tries once more, on the same beat or a later one, before giving the beat up. */
+  private fun missed(wait: Waiting, join: TransitionPlan, position: Long, why: String): Long {
+    if (!join.onBeat || wait.retried) return plain(wait, join, why)
+    wait.retried = true
+    val reopens = wait.started || join.startAtMs < join.audibleAtMs
+    val later = join.laterFrom(position + if (reopens) REOPEN_MS else TICK_MS) ?: return plain(wait, join, why)
+    wait.fallback = later
+    if (reopens) reopen(wait, later.startFromMs)
+    return 1L
+  }
+
+  private fun reopen(wait: Waiting, fromMs: Long) {
+    wait.started = false
+    wait.reopenedAt = host.nowMs.coerceAtLeast(1L)
+    wait.error = null
+    wait.speed = 1f
+    wait.next = host.openNext(fromMs)
+    wait.next.setVolume(0f)
+    wait.next.setPlaying(false)
   }
 
   /** Discard a muted start that could not be aligned; never stretch audible audio. */
   private fun plain(wait: Waiting, join: TransitionPlan, why: String): Long {
     val plain = join.plain(why)
     wait.fallback = plain
-    wait.started = false
-    wait.error = null
-    wait.speed = 1f
-    wait.next = host.openNext(plain.startFromMs)
-    wait.next.setVolume(0f)
-    wait.next.setPlaying(false)
+    reopen(wait, plain.startFromMs)
     return 1L
   }
 
@@ -765,9 +814,15 @@ class Crossfade(private val host: CrossfadeHost) {
     host.fadeEnded()
   }
 
+  /** The song is over with no join: the playlist moves on by itself, and nothing opens until it has. */
+  private fun goOn() {
+    resuming = true
+    host.main.setPlaying(true)
+  }
+
   /** Closes a waiting next song. */
-  private fun cancel() {
-    if (host.pauseAtEnd) host.pauseAtEnd = false
+  private fun cancel(disarm: Boolean = true) {
+    if (disarm && host.pauseAtEnd) host.pauseAtEnd = false
     host.main.setVolume(1f)
     host.closeSecond()
     phase = Idle
@@ -786,6 +841,12 @@ class Crossfade(private val host: CrossfadeHost) {
 
     /** How often a playing song is looked at while its overlap is far off. */
     const val POLL_MS = 1000L
+
+    /** How long before its start a join watches the outgoing song closely. */
+    const val APPROACH_MS = 8000L
+
+    /** What opening the next song again takes before it can start. */
+    const val REOPEN_MS = 600L
 
     /** How long past the overlap an outgoing song still not done is given before it's closed. */
     const val OVERDUE_MS = 1000L

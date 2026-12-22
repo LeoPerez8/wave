@@ -139,7 +139,12 @@ class PlaybackService : MediaLibraryService() {
     override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
       noteLoading()
       if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) {
-        if (smartPauseArmed) crossfade.pausedAtEnd() else sleepTimer.onPausedAtEndOfItem()
+        when {
+          smartPauseArmed -> crossfade.pausedAtEnd()
+          sleepTimer.mode == SleepTimerMode.EndOfTrack -> sleepTimer.onPausedAtEndOfItem()
+          // A crossfade asked for this stop and called it off too late.
+          else -> exoPlayer?.play()
+        }
       }
     }
 
@@ -448,7 +453,14 @@ class PlaybackService : MediaLibraryService() {
       // Only the session's player holds audio focus ([takeSession]); the other follows it.
       .setAudioAttributes(MUSIC, /* handleAudioFocus = */ false)
       .setWakeMode(C.WAKE_MODE_NONE)
-      .build().also { clocks[it] = clock }
+      .build().also {
+        clocks[it] = clock
+        it.addListener(object : Player.Listener {
+          override fun onIsPlayingChanged(isPlaying: Boolean) = clock.song.reset()
+
+          override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) = clock.song.reset()
+        })
+      }
   }
 
   private val clocks = java.util.WeakHashMap<ExoPlayer, OutputClock>()
@@ -584,8 +596,17 @@ class PlaybackService : MediaLibraryService() {
   private fun deckOf(player: () -> ExoPlayer?): CrossfadeDeck =
     object : CrossfadeDeck {
       override val output get() = clocks[player()]?.sample()
-      override fun adjustSpeed(speed: Float) { player()?.setPlaybackSpeed(speed) }
-      override val positionMs get() = player()?.currentPosition ?: 0L
+      override fun adjustSpeed(speed: Float) {
+        player()?.setPlaybackSpeed(speed)
+        clocks[player()]?.song?.reset()
+      }
+      override val positionMs: Long
+        get() {
+          val playing = player() ?: return 0L
+          val clock = clocks[playing]
+          return clock?.song?.at(playing.currentPosition, clock.sample()?.elapsedMs, SystemClock.elapsedRealtime(), playing.isPlaying)
+            ?: playing.currentPosition
+        }
       override val isPlaying get() = player()?.isPlaying == true
       override val ended get() = player()?.playbackState == Player.STATE_ENDED
       override val ready get() = player()?.playbackState == Player.STATE_READY

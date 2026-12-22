@@ -1,4 +1,4 @@
-import { FALLBACK_BEAT_MS, readBeatOffset, readSmartCrossfade, snapBeatOffset } from "@wave/core";
+import { plainJoinMs, readBeatOffset, readSmartCrossfade, snapBeatOffset } from "@wave/core";
 
 import { persistedSetting } from "@/lib/persistedSetting";
 
@@ -52,4 +52,4 @@ export const applySmartCrossfade = (): void => {
   smartCrossfade.get();
 };
 export const smartOverlapMs = (): number | null =>
-  smartCrossfade.get() ? Math.max(0, -beatOffset.get() * FALLBACK_BEAT_MS) : null;
+  smartCrossfade.get() ? Math.max(0, -plainJoinMs(beatOffset.get())) : null;

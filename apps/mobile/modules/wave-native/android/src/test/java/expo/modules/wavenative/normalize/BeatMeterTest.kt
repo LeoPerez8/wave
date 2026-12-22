@@ -10,7 +10,7 @@ class BeatMeterTest {
     val pcm = ByteBuffer.allocate(8000 * 10 * 2).order(ByteOrder.LITTLE_ENDIAN)
     var time = 250
     for (gap in intervals) {
-      for (i in 0 until 80) pcm.putShort((time * 8 + i) * 2, 22000)
+      for (i in 0 until 320) pcm.putShort((time * 8 + i) * 2, 22000)
       time += gap
     }
     for (i in 72000 until 80000) pcm.putShort(i * 2, ((80000-i) / 20).toShort())
@@ -22,7 +22,7 @@ class BeatMeterTest {
     edges.correction = -11.0
     val block = ByteBuffer.allocate(8000 * 37 * 2).order(ByteOrder.LITTLE_ENDIAN)
     for (i in 0 until 12) {
-      for (sample in 0 until 80) {
+      for (sample in 0 until 320) {
         block.putShort(((250 + i * 400) * 8 + sample) * 2, 22000)
         block.putShort(((29000 + i * 500) * 8 + sample) * 2, 22000)
       }
@@ -48,9 +48,62 @@ class BeatMeterTest {
       assertEquals(250.0, head.trimMs!!, 2.0)
       assertEquals(250.0, head.beatMs!!, 2.0)
       assertEquals(1250.0 + 11 * gap, tail.beatMs!!, 2.0)
-      assertEquals(1260.0 + 11 * gap, tail.trimMs!!, 2.0)
+      assertEquals(1290.0 + 11 * gap, tail.trimMs!!, 2.0)
       assertEquals(gap.toDouble(), tail.periodMs!!, 2.0)
       assertTrue(tail.confidence >= 0.8)
+    }
+  }
+
+  @Test fun findsTheBeatUnderOffbeatsAndASyncopatedMelody() {
+    val rate = 16000
+    for (gap in listOf(430, 500, 610)) {
+      val random = java.util.Random(7)
+      val mix = DoubleArray(rate * 20)
+      fun note(atMs: Double, lengthMs: Int, level: Double, wave: (Double) -> Double) {
+        val start = (atMs * rate / 1000).toInt()
+        for (i in 0 until minOf(lengthMs * rate / 1000, mix.size - start)) {
+          val t = i.toDouble() / rate
+          mix[start + i] += level * wave(t) * kotlin.math.exp(-t * 4000 / lengthMs)
+        }
+      }
+      val beats = (18500 - 300) / gap
+      for (beat in 0..beats) {
+        val at = 300.0 + beat * gap
+        note(at, 150, .5) { kotlin.math.sin(2 * Math.PI * 60 * it) }
+        if (beat % 2 == 1) note(at, 120, .3) { random.nextGaussian() * .4 }
+        for (half in 0..1) note(at + half * gap / 2.0, 40, .1) { random.nextGaussian() * .4 }
+        // Notes between the beats: what made gaps between attacks useless on real songs.
+        if (random.nextInt(3) > 0) {
+          val pitch = 220.0 * (1 + random.nextInt(5) / 4.0)
+          note(at + gap * (1 + random.nextInt(3)) / 4.0, 300, .2) { kotlin.math.sin(2 * Math.PI * pitch * it) }
+        }
+      }
+      val pcm = ByteBuffer.allocate(mix.size * 2).order(ByteOrder.LITTLE_ENDIAN)
+      for (value in mix) pcm.putShort((value * 25000).toInt().coerceIn(-32768, 32767).toShort())
+      pcm.flip()
+      val meter = BeatMeter(rate, 1).apply { add(pcm, PcmEncoding.PCM_16BIT) }
+      val head = meter.edge(false, 0.0)
+      val tail = meter.edge(true, 0.0)
+      for (edge in listOf(head, tail)) {
+        assertTrue("$gap $edge", edge.confidence >= .75)
+        assertEquals(gap.toDouble(), edge.periodMs!!, 1.0)
+        val off = (edge.beatMs!! - 300) / gap
+        assertEquals("$gap $edge", kotlin.math.round(off) * gap, off * gap, 12.0)
+      }
+      assertTrue(head.beatMs!! - head.trimMs!! < gap)
+      assertTrue(tail.trimMs!! - tail.beatMs!! in 0.0..gap.toDouble())
+    }
+  }
+
+  @Test fun aSongCutOnTheBeatEndsWithTheBeatBeforeIt() {
+    for (extra in listOf(-3, 0, 3)) {
+      val pcm = ByteBuffer.allocate((250 + 12 * 500 + extra) * 8 * 2).order(ByteOrder.LITTLE_ENDIAN)
+      for (i in 250 * 8 until pcm.capacity() / 2) {
+        val into = (i - 250 * 8) % 4000
+        pcm.putShort(i * 2, (if (into < 320) 22000 else 2000).toShort())
+      }
+      val tail = BeatMeter(8000, 1).apply { add(pcm, PcmEncoding.PCM_16BIT) }.edge(true, 0.0)
+      assertEquals("$extra", 5750.0, tail.beatMs!!, 4.0)
     }
   }
 

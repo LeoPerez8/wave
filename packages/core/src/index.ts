@@ -2531,7 +2531,7 @@ export {
   MAX_TEMPO_DIFFERENCE,
   type DiscTrack,
   BEAT_OFFSET,
-  FALLBACK_BEAT_MS,
+  plainJoinMs,
   SMART_CROSSFADE_DEFAULT,
   beatJoinPicture,
   readBeatOffset,
