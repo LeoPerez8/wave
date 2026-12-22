@@ -6,6 +6,8 @@ packages:
 # pinned in the app's package.json by `expo install` instead.
 catalog:
   "@types/node": 24.12.4
+  # Built on one TypeScript version: change both together.
+  oxlint-tsgolint: 7.0.2009
   typescript: 7.0.2
 
 patchedDependencies:

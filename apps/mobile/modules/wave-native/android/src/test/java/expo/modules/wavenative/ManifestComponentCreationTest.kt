@@ -23,7 +23,8 @@ import org.w3c.dom.Element
  * Android builds a Service before it attaches the service's context, so a field that asks the
  * context for anything throws (2.5.0, #2571). A provider gets its context and its onCreate as the
  * process starts, so those run here too. A service's onCreate and a receiver's onReceive come
- * after creation and don't run.
+ * after creation and don't run. RecognizeTileService isn't covered: plugins/shareShortcut.ts adds
+ * it to the app's manifest at prebuild, not to this one.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], manifest = Config.NONE)

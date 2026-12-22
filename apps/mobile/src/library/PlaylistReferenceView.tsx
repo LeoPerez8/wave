@@ -244,7 +244,7 @@ function BoundTarget({
       scrim: processColor(scrim),
     },
   });
-  // Every read it waits for answers for itself when it fails.
+  // Each read below catches its own failure, so this never rejects.
   const runCommand = async (e: Parameters<Props["onCommand"]>[0]["nativeEvent"]): Promise<void> => {
     const shown = active.current;
     const open = e.action === "open";

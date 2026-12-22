@@ -8,8 +8,7 @@ finding fails it: a rule is an error or it is off, a rule set to warn fails too
 read the same `.oxlintrc.json`.
 
 The hook lints only the staged files, in one pass that also removes unused imports
-(`no-unused-vars` with `fix.imports`). It runs the promise rules too, which need the
-types of the package a file is in: about 0.6 s for a Core file and 2.4 s for a mobile one.
+(`no-unused-vars` with `fix.imports`). It runs the promise rules too.
 
 ## TypeScript
 
@@ -25,10 +24,10 @@ two declarations have local `no-empty-object-type` exceptions.
 
 `typescript/no-floating-promises` and `typescript/no-misused-promises` are errors
 outside tests. They need types, so oxlint runs in type-aware mode (`typeAware`) through
-`oxlint-tsgolint`. Its version follows TypeScript's: `7.0.2009` is built on 7.0.2. The
-root and the desktop both list it, because CI's desktop jobs install without the root;
-without it oxlint fails instead of skipping the rules. In `*.test.*` and `*.spec.ts`
-files both rules are off: `node:test`'s `test()` returns a promise nobody awaits.
+`oxlint-tsgolint`. Its version follows TypeScript's, so the two sit together in
+`pnpm-workspace.yaml`'s catalog. The root and the desktop both list it, because CI's
+desktop jobs install without the root; without it oxlint fails instead of skipping the
+rules. In `*.test.*` and `*.spec.ts` files both rules are off: `node:test`'s `test()` returns a promise nobody awaits.
 
 Fix a finding by what the promise means:
 

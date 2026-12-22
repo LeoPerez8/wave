@@ -39,7 +39,7 @@
     "electron-builder": "26.18.0",
     "electron-vite": "6.0.0",
     "oxlint": "^1.0.0",
-    "oxlint-tsgolint": "7.0.2009",
+    "oxlint-tsgolint": "catalog:",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "tailwindcss": "4.3.5",

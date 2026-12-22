@@ -30,7 +30,7 @@
     "@types/node": "catalog:",
     "fallow": "3.33.1",
     "oxlint": "^1.0.0",
-    "oxlint-tsgolint": "7.0.2009",
+    "oxlint-tsgolint": "catalog:",
     "prettier": "3.9.10",
     "react-doctor": "0.9.18",
     "typescript": "catalog:"
