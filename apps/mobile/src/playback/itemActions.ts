@@ -979,7 +979,7 @@ export const itemActionPress = ({
   const artist = target.kind === "artist" ? target.items[0] : undefined;
   const addTitle =
     surface === "menu"
-      ? (targetHeading(target, undefined)?.title ?? targetCount(target))
+      ? (targetHeading(target)?.title ?? targetCount(target))
       : targetCount(target);
 
   return (entry) => {

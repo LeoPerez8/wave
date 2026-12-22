@@ -63,7 +63,6 @@ export function useSelectionLength(target: ActionItems | null): SelectionLength 
     album: ({ id }) => index?.album(id) ?? UNKNOWN_LENGTH,
     artist: ({ id }) => index?.artist(id) ?? UNKNOWN_LENGTH,
     genre: ({ name }) => index?.genre(name) ?? UNKNOWN_LENGTH,
-    section: () => NO_LENGTH,
     mixed: (entry) => {
       switch (entry.kind) {
         case "track":

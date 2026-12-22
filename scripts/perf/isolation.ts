@@ -23,7 +23,6 @@ const arms = [
   "react",
   "tabs",
   "library",
-  "library-menus",
   "menus",
   "list",
   "detail",
@@ -75,7 +74,7 @@ export function isolatedArm(name: string, mode = "timing") {
       },
     );
   const active = (...names: string[]) => name === "combined" || names.includes(name);
-  if (!active("library", "library-menus"))
+  if (!active("library"))
     sources.push({
       path: tabs,
       replace: [
@@ -113,7 +112,7 @@ export function isolatedArm(name: string, mode = "timing") {
       EXPO_PUBLIC_WAVE_NATIVE_HOME: active("magic", "shows", "home") ? "1" : "0",
       EXPO_PUBLIC_WAVE_NATIVE_PLAYLIST_VIEWPORT: active("list", "detail") ? "1" : "0",
       EXPO_PUBLIC_WAVE_NATIVE_PLAYLIST: "0",
-      EXPO_PUBLIC_WAVE_NATIVE_MENUS: active("menus", "library-menus") ? "1" : "0",
+      EXPO_PUBLIC_WAVE_NATIVE_MENUS: active("menus") ? "1" : "0",
     },
   };
 }

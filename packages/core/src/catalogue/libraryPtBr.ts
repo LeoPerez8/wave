@@ -209,12 +209,6 @@ export const libraryPtBr: typeof libraryEn = {
         one: `${n(count)} gênero`,
         other: `${n(count)} gêneros`,
       }),
-    section: (count: number): string =>
-      plural("pt-BR", count, {
-        zero: `${n(count)} seções`,
-        one: `${n(count)} seção`,
-        other: `${n(count)} seções`,
-      }),
     item: (count: number): string =>
       plural("pt-BR", count, {
         zero: `${n(count)} itens`,
