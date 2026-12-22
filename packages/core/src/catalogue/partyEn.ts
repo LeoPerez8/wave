@@ -70,10 +70,12 @@ export const partyEn = {
   showCover: "Show Cover",
   qrLead: "Point a camera here to request songs",
   qrLabel: (address: string) => `QR code for ${address}`,
-  onWifi: (network: string | null) => (network === null ? "Wi-Fi" : `Wi-Fi ${network}`),
-  onHotspot: "This phone's hotspot",
-  /** Under the QR code: the network, then the address a guest can type. */
-  qrPlace: (network: string, address: string) => `${network} · ${address}`,
+  /** The link field under the QR code, for screen readers: what it copies, and who can open it. */
+  copyLinkOnWifi: (network: string | null) =>
+    `Copy the party's link for guests on ${network === null ? "this Wi-Fi" : `the Wi-Fi ${network}`}`,
+  copyLinkOnHotspot: "Copy the party's link for guests on this phone's hotspot",
+  /** The QR card's Share, for screen readers. */
+  shareQr: "Share the QR code and the party's link",
   end: "End",
   endTitle: "End the party?",
   endMessage: (waiting: number, approved: number) => {

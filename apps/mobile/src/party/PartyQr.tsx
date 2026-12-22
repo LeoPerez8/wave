@@ -1,30 +1,43 @@
-import { DEFAULT_THEME, qrModules, upNext } from "@wave/core";
+import IconCopy from "@tabler/icons-react-native/IconCopy";
+import IconShare from "@tabler/icons-react-native/IconShare";
+import { ICON, qrModules, upNext } from "@wave/core";
 import { queueState } from "@/playback/Queue";
 import { WaveNative } from "@/native/waveNative";
 import { useContext, useEffect, useMemo } from "react";
 import { Platform, View } from "react-native";
-import Svg, { Path, Rect } from "react-native-svg";
+import Svg, { Path } from "react-native-svg";
 
 import { CELL } from "@/catalog/grid";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
+import { Press } from "@/motion/Press";
 import { confirmAction } from "@/overlay/alert";
 
 import { PartyCoverScreen, partyState, showPartyQr, type PartyOn } from "./party";
 import { closePartyServer, finishParty } from "./partyServer";
+import { copyPartyLink, sharePartyQr } from "./partyShare";
+import { PAPER, QUIET } from "./qrImage";
 
-/** A QR code's quiet zone, in modules, as the standard asks. */
-const QUIET = 4;
+/** Below this side, a narrow phone's, the card's words take the role a size down. */
+const ROOMY = 300;
+
+/** The card's side padding. */
+const INSET = CELL * 1.5;
+
+/** Share's icon and its gap, then the gaps between the last row's three actions. */
+const ROW_FIXED = ICON.small.size + CELL * 0.75 + INSET * 2;
 
 /**
- * The scan surface is always light, in either theme: phone cameras read dark modules on a light
- * ground best, and the quiet zone needs it.
+ * How wide the longest words are, in ems of Inter 500: "Aponte a câmera para pedir músicas", and
+ * "Encerrar", "Ver capa" and "Compartilhar" together. The card is as big as the cover whatever the
+ * system's font size, so its text grows only until these fill a line.
  */
-const PAPER = DEFAULT_THEME.light;
+const LEAD_EMS = 18.2;
+const ROW_EMS = 14.9;
 
-/** The QR code for [text], drawn as one path. */
-function QrCode({ text, size, label }: { text: string; size: number; label: string }) {
+/** The QR code for [text], drawn as one path as large as its place, on the card's own paper. */
+function QrCode({ text, label }: { text: string; label: string }) {
   const matrix = useMemo(() => qrModules(text), [text]);
   if (matrix === null) return null;
   const side = matrix.length + QUIET * 2;
@@ -35,9 +48,8 @@ function QrCode({ text, size, label }: { text: string; size: number; label: stri
     }),
   );
   return (
-    <View accessible accessibilityRole="image" accessibilityLabel={label}>
-      <Svg width={size} height={size} viewBox={`0 0 ${side} ${side}`}>
-        <Rect width={side} height={side} fill={PAPER.background} />
+    <View accessible accessibilityRole="image" accessibilityLabel={label} className="w-full flex-1">
+      <Svg width="100%" height="100%" viewBox={`0 0 ${side} ${side}`}>
         <Path d={d} fill={PAPER.foreground} />
       </Svg>
     </View>
@@ -63,8 +75,8 @@ export const confirmEndParty = async (): Promise<void> => {
 };
 
 /**
- * Now Playing's cover while the party's QR code shows: the code on a light card the cover's size,
- * with what to do above it, the address and network under it, End and Show Cover.
+ * Now Playing's cover while the party's QR code shows: a light card the cover's size with what to
+ * do, the code in all the height left, the link that copies itself, then End, Show Cover and Share.
  */
 export function PartyQrCover({ party, size }: { party: PartyOn; size: number }) {
   const visible = useContext(PartyCoverScreen) === "player";
@@ -75,10 +87,16 @@ export function PartyQrCover({ party, size }: { party: PartyOn; size: number }) 
   }, [visible]);
   const { strings } = useLocalisation();
   const text = strings.party;
-  const network = party.network.kind === "wifi" ? text.onWifi(party.network.name) : text.onHotspot;
 
-  // The code keeps most of the card; the words and buttons share what's left.
-  const code = Math.round(size * 0.56);
+  const [variant, fontSize] =
+    size < ROOMY ? (["footnote", 13] as const) : (["subheadline", 15] as const);
+  const inner = size - INSET * 2;
+  const leadGrowth = Math.max(1, inner / (LEAD_EMS * fontSize));
+  const rowGrowth = Math.max(1, (inner - ROW_FIXED) / (ROW_EMS * fontSize));
+  const action = {
+    labelVariant: { variant, weight: 500 },
+    labelProps: { maxFontSizeMultiplier: rowGrowth, numberOfLines: 1 },
+  } as const;
   return (
     <View
       style={{
@@ -86,45 +104,89 @@ export function PartyQrCover({ party, size }: { party: PartyOn; size: number }) 
         height: size,
         backgroundColor: PAPER.background,
         borderRadius: CELL * 2,
-        padding: CELL * 2,
-        justifyContent: "space-between",
+        paddingHorizontal: INSET,
+        paddingTop: CELL * 2,
+        paddingBottom: CELL / 2,
         alignItems: "center",
       }}
     >
       <Text
-        variant="subheadline"
+        variant={variant}
         weight={500}
         tone="none"
         numberOfLines={2}
+        maxFontSizeMultiplier={leadGrowth}
         style={{ color: PAPER.foreground, textAlign: "center" }}
       >
         {text.qrLead}
       </Text>
-      <QrCode text={party.address} size={code} label={text.qrLabel(party.address)} />
-      <View className="w-full items-center">
-        {/* The address in full: a guest whose camera can't read the code types it. */}
+      <QrCode text={party.address} label={text.qrLabel(party.address)} />
+      <Press
+        accessibilityRole="button"
+        accessibilityLabel={
+          party.network.kind === "wifi"
+            ? text.copyLinkOnWifi(party.network.name)
+            : text.copyLinkOnHotspot
+        }
+        onPress={() => void copyPartyLink(party.address)}
+        haptic="selection"
+        depth={0.015}
+        className="w-full flex-row items-center"
+        style={{
+          minHeight: CELL * 6,
+          paddingHorizontal: INSET,
+          gap: CELL,
+          borderRadius: CELL * 1.5,
+          backgroundColor: PAPER.fill,
+        }}
+      >
         <Text
-          variant="footnote"
+          variant={variant}
+          weight={500}
           tone="none"
-          numberOfLines={2}
-          adjustsFontSizeToFit
-          style={{ color: PAPER.secondary, textAlign: "center" }}
+          numberOfLines={1}
+          className="flex-1"
+          style={{ color: PAPER.foreground }}
         >
-          {text.qrPlace(network, party.address)}
+          {party.address.replace("http://", "")}
         </Text>
-        <View className="flex-row items-center justify-center" style={{ gap: CELL * 3 }}>
-          <TextButton
-            label={text.end}
-            tone="destructive"
-            ink={PAPER.destructive}
-            onPress={() => void confirmEndParty()}
-          />
-          <TextButton
-            label={text.showCover}
-            ink={PAPER.accent}
-            onPress={() => showPartyQr(false)}
-          />
-        </View>
+        <IconCopy size={ICON.small.size} strokeWidth={ICON.small.stroke} color={PAPER.accent} />
+      </Press>
+      <View className="w-full flex-row items-center justify-evenly">
+        <TextButton
+          {...action}
+          label={text.end}
+          tone="destructive"
+          ink={PAPER.destructive}
+          onPress={() => void confirmEndParty()}
+        />
+        <TextButton
+          {...action}
+          label={text.showCover}
+          ink={PAPER.accent}
+          onPress={() => showPartyQr(false)}
+        />
+        <TextButton
+          label={strings.share.share}
+          accessibilityLabel={text.shareQr}
+          ink={PAPER.accent}
+          onPress={() => void sharePartyQr(party.address)}
+        >
+          {(color) => (
+            <View className="flex-row items-center" style={{ gap: CELL * 0.75 }}>
+              <IconShare size={ICON.small.size} strokeWidth={ICON.small.stroke} color={color} />
+              <Text
+                variant={variant}
+                weight={500}
+                tone="none"
+                {...action.labelProps}
+                style={{ color }}
+              >
+                {strings.share.share}
+              </Text>
+            </View>
+          )}
+        </TextButton>
       </View>
     </View>
   );

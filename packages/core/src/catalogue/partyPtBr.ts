@@ -61,10 +61,10 @@ export const partyPtBr: typeof partyEn = {
   showCover: "Ver capa",
   qrLead: "Aponte a câmera para pedir músicas",
   qrLabel: (address: string) => `QR de ${address}`,
-  onWifi: (network: string | null) => (network === null ? "Wi-Fi" : `Wi-Fi ${network}`),
-  onHotspot: "Roteador deste celular",
-  /** Under the QR code: the network, then the address a guest can type. */
-  qrPlace: (network: string, address: string) => `${network} · ${address}`,
+  copyLinkOnWifi: (network: string | null) =>
+    `Copiar o link da festa para quem está ${network === null ? "neste Wi-Fi" : `no Wi-Fi ${network}`}`,
+  copyLinkOnHotspot: "Copiar o link da festa para quem está no roteador deste celular",
+  shareQr: "Compartilhar o QR e o link da festa",
   end: "Encerrar",
   endTitle: "Encerrar a festa?",
   endMessage: (waiting: number, approved: number) => {

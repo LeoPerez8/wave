@@ -210,7 +210,7 @@ export const PARTY_SCENARIOS: readonly CanvasScenario[] = [
   ),
   pt(
     "party-qr",
-    "A party just started: the QR code in the cover's place, the address and network under it, End and Show Cover; the pill above.",
+    "A party just started: the QR code in the cover's place, the link field with its copy icon under it, then End, Show Cover and Share; the pill above.",
     withParty({ waiting: 0, approved: 0, qrShown: true }),
   ),
   pt(
