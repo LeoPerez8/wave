@@ -268,7 +268,7 @@ test("Show Cover brings the cover back, and each action has its name", () => {
   assert.equal(store.partyState.get()!.qrShown, false);
 });
 
-test("the widths the card's text grows to hold in both languages", async () => {
+test("the card's text grows only as far as its line holds it, in both languages", async () => {
   const mobile = createRequire(import.meta.url);
   const skia = createRequire(mobile.resolve("@shopify/react-native-skia/package.json"));
   const kit = await skia("canvaskit-wasm")();
@@ -282,11 +282,21 @@ test("the widths the card's text grows to hold in both languages", async () => {
     font
       .getGlyphWidths(font.getGlyphIDs(text))
       .reduce((sum: number, each: number) => sum + each / 1000, 0);
+  const tree = card();
+  const inner = 312 - 2 * 12;
+  // At this size the text is 15 dp, and the last row also holds Share's icon and three gaps.
+  const room = {
+    lead: inner / 15 / tree.root.findAllByType("text" as never)[0]!.props["maxFontSizeMultiplier"],
+    row:
+      (inner - 20 - 6 - 2 * 12) /
+      15 /
+      tree.root.findAllByType("button" as never)[0]!.props["labelProps"].maxFontSizeMultiplier,
+  };
   for (const language of ["en", "pt-BR"] as const) {
     const { party, share } = catalogueOf(language);
     const lead = ems(party.qrLead);
     const row = [party.end, party.showCover, share.share].reduce((sum, word) => sum + ems(word), 0);
-    assert.ok(lead > 10 && lead <= qr.LEAD_EMS, `${language}: LEAD_EMS must be at least ${lead}`);
-    assert.ok(row > 5 && row <= qr.ROW_EMS, `${language}: ROW_EMS must be at least ${row}`);
+    assert.ok(lead > 10 && lead <= room.lead, `${language}: LEAD_EMS must be at least ${lead}`);
+    assert.ok(row > 5 && row <= room.row, `${language}: ROW_EMS must be at least ${row}`);
   }
 });
