@@ -1,7 +1,6 @@
 import type { QueueContext, QueueState } from "./queue.ts";
 import { MAGIC_QUEUE_CONTEXT, type MagicSession } from "./magicQueue.ts";
 import { RECAP_PLAY_CONTEXT } from "./recapMusic.ts";
-import type { SleepTimer } from "./sleepTimer.ts";
 
 /** The source whose songs and name the app reads when a queue continues. */
 export type QueueContinuationSeed =
@@ -98,12 +97,10 @@ export const queueContinuation = (
   state: QueueState,
   {
     enabled = true,
-    sleepTimer = null,
     ahead = null,
     filling = null,
   }: {
     readonly enabled?: boolean;
-    readonly sleepTimer?: SleepTimer | null;
     readonly ahead?: QueueTimeAhead | null;
     readonly filling?: QueueContext | null;
   } = {},
@@ -111,8 +108,6 @@ export const queueContinuation = (
   if (
     !enabled ||
     state.upNextCleared === true ||
-    sleepTimer?.type === "endOfQueue" ||
-    sleepTimer?.type === "endOfTrack" ||
     state.repeat !== "off" ||
     state.context?.kind === MAGIC_QUEUE_CONTEXT ||
     state.context?.kind === RECAP_PLAY_CONTEXT.kind ||

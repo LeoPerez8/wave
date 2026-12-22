@@ -1,6 +1,5 @@
 /** Party requests: guests on the owner's Wi-Fi request songs through a QR code (`party.ts`). */
 export const partyEn = {
-  timer: "Sleep Timer",
   queue: "Queue",
   name: "Your name (optional)",
   join: "Join the party",

@@ -22,7 +22,6 @@ export const playbackTextPtBr: typeof playbackTextEn = {
   artistYouTubeMusic: "Artista · YouTube Music",
   artists: "Artistas",
   artistsTakeTurnsNeverTwiceInARow: "Artistas se alternam, nunca duas vezes seguidas",
-  back: "Voltar",
   backToCurrentSong: "Voltar à música atual",
   cancel: "Cancelar",
   changeButton: "Alterar botão",
@@ -54,15 +53,11 @@ export const playbackTextPtBr: typeof playbackTextEn = {
   couldntStartTheMagicQueue: "Não foi possível iniciar a Fila Mágica",
   cover: "Capa",
   currentSong: "Música atual",
-  custom: "Personalizado…",
   done: "OK",
   download: "Baixar",
   downloadFailed: "Falha no download",
   downloadedTapToDelete: "Baixada, toque para apagar",
   downloading: "Baixando",
-  endOfTrack: "Fim da música",
-  endOfQueue: "Fim da fila",
-  pausesWhenThisQueueEnds: "Pausa quando esta fila terminar.",
   evenShuffle: "Aleatório equilibrado",
   everythingFoundOnlineIsAlreadyInYourLibrary:
     "Tudo que foi encontrado online já está na sua Biblioteca.",
@@ -82,7 +77,6 @@ export const playbackTextPtBr: typeof playbackTextEn = {
   lyricsSizeAnnouncement: (percent: number) => `Tamanho da letra ${percent}%`,
   loadingOnlineResults: "Carregando resultados online",
   longPressForGeniussAnnotations: "Mantenha pressionado para ver as anotações do Genius",
-  longer: "Mais tempo",
   lyrics: "Letra",
   lyricsSearchSection: "Letras",
   geniusLyricsResult: (title: string, artist: string) => `${title}, ${artist}, no Genius`,
@@ -104,8 +98,6 @@ export const playbackTextPtBr: typeof playbackTextEn = {
   nothingOnlineMatches: "Nenhum resultado online.",
   nothingUpNext: "Nenhuma música a seguir.",
   nowPlaying: "Tocando agora",
-  off: "Desativado",
-  on: "Ativado",
   playingCardShuffle: (state: "on" | "off") =>
     `Aleatório · ${state === "on" ? "Ativado" : "Desativado"}`,
   playingCardRepeat: (state: "off" | "all" | "one") =>
@@ -114,11 +106,7 @@ export const playbackTextPtBr: typeof playbackTextEn = {
   opensTheAlbum: "Abre o álbum",
   opensTheArtist: "Abre o artista",
   pause: "Pausar",
-  pauseAfter: "Pausar após",
-  pausePlaybackAfterAWhileOrWhenThisTrackEnds:
-    "Pause a reprodução após um tempo ou ao fim desta música.",
   pausesTheSong: "Pausa a música",
-  pausesWhenThisTrackEnds: "Pausa ao fim desta música",
   play: "Reproduzir",
   playbackPosition: "Posição da reprodução",
   playlists: "Playlists",
@@ -150,7 +138,6 @@ export const playbackTextPtBr: typeof playbackTextEn = {
   share: "Compartilhar",
   shareLyrics: "Compartilhar letra",
   shareSong: "Compartilhar música",
-  shorter: "Menos tempo",
   showLess: "Mostrar menos",
   showPlayer: "Mostrar player",
   showsGeniussAnnotation: "Mostra a anotação do Genius",
@@ -158,7 +145,6 @@ export const playbackTextPtBr: typeof playbackTextEn = {
   showsAllOfIt: "Mostra tudo",
   showsLessOfIt: "Mostra menos",
   shuffle: "Aleatório",
-  sleepTimer: "Timer para dormir",
   smartShuffle: "Aleatório inteligente",
   song: "Música",
   songMenu: "Menu da música",
@@ -167,7 +153,6 @@ export const playbackTextPtBr: typeof playbackTextEn = {
   coversAndRemixes: "Covers e remixes",
   searchFilters: "Filtros da busca",
   searchMusic: "Buscar música",
-  startTimer: "Iniciar timer",
   startsListeningAgainFromThisSource: "Volta a ouvir a partir desta fonte",
   theSongIsNoLongerInTheLibrary: "A música não está mais na Biblioteca.",
   thisPhone: "Este celular",
@@ -175,7 +160,6 @@ export const playbackTextPtBr: typeof playbackTextEn = {
   translateLyrics: "Traduzir letra",
   triesTheDownloadAgain: "Tenta baixar novamente",
   tryAgain: "Tentar novamente",
-  turnOffTimer: "Desativar timer",
   turnOnFixSongsOnlineInSettingsLyricsAndTagsToFindThisSongsLyrics:
     "Ative Corrigir músicas online em Ajustes › Letras e tags para encontrar a letra desta música.",
   unknownAlbum: "Álbum desconhecido",
@@ -246,10 +230,6 @@ export const playbackTextPtBr: typeof playbackTextEn = {
   addValueToQueue: (value0: string | number) => `Adicionar à fila, ${value0}`,
   noSongsFoundLikeValue: (value0: string | number) =>
     `Nenhuma música parecida com ${value0} foi encontrada.`,
-  valueMinutes: (value0: string | number) => `${value0} minutos`,
-  pausesInValue: (value0: string | number) => `Pausa em ${value0}`,
-  pausesWhenThisTrackEndsInValue: (value0: string | number) =>
-    `Pausa ao fim desta música, em ${value0}`,
   nothingInYourLibraryMatchesValue: (value0: string | number) =>
     `Nenhum resultado na sua Biblioteca para “${value0}”.`,
   nowPlayingValueValue: (value0: string | number, value1: string | number) =>
@@ -319,8 +299,6 @@ export const playbackTextPtBr: typeof playbackTextEn = {
   explicitNotAdded: (title: string) => `"${title}" não foi adicionada: é explícita.`,
   allExplicitNotPlayed: "Nada foi reproduzido: todas as músicas são explícitas.",
   allExplicitNotAdded: "Nada foi adicionado: todas as músicas são explícitas.",
-  sleepDuration: (hours: number, minutes: number) =>
-    hours === 0 ? `${minutes} min` : minutes === 0 ? `${hours} h` : `${hours} h ${minutes} min`,
   lyricsOnline: "Letras online",
   restartTheSong: "Recomeçar",
   forwardFiveSeconds: "Avançar 5 segundos",

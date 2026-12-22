@@ -138,13 +138,6 @@ describe("Library stand-in while a Magic Queue batch is late", () => {
       magicStandInDue(session, run(state, { type: "setRepeat", mode: "all" }), { picking: true }),
       false,
     );
-    assert.equal(
-      magicStandInDue(session, state, {
-        picking: true,
-        sleepTimer: { type: "endOfQueue" },
-      }),
-      false,
-    );
     const other = run(EMPTY_QUEUE, {
       type: "play",
       trackIds: ["1"],

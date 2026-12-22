@@ -42,7 +42,6 @@ export const itemActionsPtBr: typeof itemActionsEn = {
     retryFailed: "Tentar falhas novamente",
     pauseDownloads: "Pausar Downloads",
     resumeDownloads: "Retomar Downloads",
-    sleepTimer: "Timer para dormir",
     partyRequests: "Pedidos da festa",
     related: playbackTextPtBr.related,
   },
@@ -71,7 +70,6 @@ export const itemActionsPtBr: typeof itemActionsEn = {
   moreHint: "Mostra mais ações",
   remove: "Remover",
   releaseDateIs: (date) => `Data de lançamento · ${date}`,
-  sleepTimerIs: (left) => `Timer para dormir · ${left}`,
   addedToFavorites: "Adicionada às Favoritas",
   addedSongsToFavorites: (count) =>
     `${formatNumber("pt-BR", count)} músicas adicionadas às Favoritas`,

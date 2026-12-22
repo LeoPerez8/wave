@@ -431,28 +431,6 @@ export type { LyricsFollow, LyricsFollowEvent, LyricsMove } from "./lyricsFollow
 export { AUTO_LYRIC_LINE_MAX, autoLyricLines } from "./autoLyricLines.ts";
 export type { AutoLyricLines, AutoLyricLinesInput, AutoLyricsText } from "./autoLyricLines.ts";
 export {
-  CUSTOM_SLEEP_MINUTES,
-  SLEEP_TIMER_PRESETS,
-  formatSleepMinutes,
-  formatSleepRemaining,
-  sleepTimerCheckIn,
-  sleepTimerEntryLabel,
-  sleepTimerLabelChangesIn,
-  sleepTimerLabelSeconds,
-  sleepTimerPausesAtTrackEnd,
-  sleepTimerRemaining,
-  startSleepTimer,
-  stepSleepMinutes,
-  stepSleepTimer,
-} from "./sleepTimer.ts";
-export type {
-  SleepTimer,
-  SleepTimerChoice,
-  SleepTimerClock,
-  SleepTimerEvent,
-  SleepTimerStep,
-} from "./sleepTimer.ts";
-export {
   RELOAD_RESUME_WINDOW_MS,
   UPDATE_APK_RETRY_INTERVAL_MS,
   UPDATE_CHECK_INTERVAL_MS,

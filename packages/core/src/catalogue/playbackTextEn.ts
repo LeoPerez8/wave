@@ -22,7 +22,6 @@ export const playbackTextEn = {
   artistYouTubeMusic: "Artist · YouTube Music",
   artists: "Artists",
   artistsTakeTurnsNeverTwiceInARow: "Artists take turns, never twice in a row",
-  back: "Back",
   backToCurrentSong: "Back to Current Song",
   cancel: "Cancel",
   changeButton: "Change Button",
@@ -57,15 +56,11 @@ export const playbackTextEn = {
   couldntStartTheMagicQueue: "Couldn't start the Magic Queue",
   cover: "Cover",
   currentSong: "Current Song",
-  custom: "Custom…",
   done: "Done",
   download: "Download",
   downloadFailed: "Download failed",
   downloadedTapToDelete: "Downloaded, tap to delete",
   downloading: "Downloading",
-  endOfTrack: "End of Track",
-  endOfQueue: "End of Queue",
-  pausesWhenThisQueueEnds: "Pauses when this queue ends.",
   evenShuffle: "Even Shuffle",
   everythingFoundOnlineIsAlreadyInYourLibrary:
     "Everything found online is already in your library.",
@@ -85,7 +80,6 @@ export const playbackTextEn = {
   loadingOnlineResults: "Loading online results",
   /** An unsynced lyric line with Genius highlights: a hold opens its annotations. */
   longPressForGeniussAnnotations: "Long press for Genius's annotations",
-  longer: "Longer",
   more: "More",
   /** The footnote under a Magic Queue's last song (#1376). */
   moreSongsArriveAsTheMagicQueueLearns:
@@ -103,8 +97,6 @@ export const playbackTextEn = {
   nothingOnlineMatches: "Nothing online matches.",
   nothingUpNext: "Nothing up next.",
   nowPlaying: "Now Playing",
-  off: "Off",
-  on: "On",
   playingCardShuffle: (state: "on" | "off") => `Shuffle · ${state === "on" ? "On" : "Off"}`,
   playingCardRepeat: (state: "off" | "all" | "one") =>
     `Repeat · ${state === "off" ? "Off" : state === "all" ? "All" : "One song"}`,
@@ -112,11 +104,7 @@ export const playbackTextEn = {
   opensTheAlbum: "Opens the album",
   opensTheArtist: "Opens the artist",
   pause: "Pause",
-  pauseAfter: "Pause After",
-  pausePlaybackAfterAWhileOrWhenThisTrackEnds:
-    "Pause playback after a while, or when this track ends.",
   pausesTheSong: "Pauses the song",
-  pausesWhenThisTrackEnds: "Pauses when this track ends",
   play: "Play",
   playbackPosition: "Playback position",
   playlists: "Playlists",
@@ -148,7 +136,6 @@ export const playbackTextEn = {
   share: "Share",
   shareLyrics: "Share Lyrics",
   shareSong: "Share Song",
-  shorter: "Shorter",
   showLess: "Show Less",
   showPlayer: "Show player",
   showsGeniussAnnotation: "Shows Genius's annotation",
@@ -157,7 +144,6 @@ export const playbackTextEn = {
   showsAllOfIt: "Shows all of it",
   showsLessOfIt: "Shows less of it",
   shuffle: "Shuffle",
-  sleepTimer: "Sleep Timer",
   smartShuffle: "Smart Shuffle",
   song: "Song",
   songMenu: "Song Menu",
@@ -176,7 +162,6 @@ export const playbackTextEn = {
   /** A Genius result's long-press menu entry: opens the song's page on genius.com. */
   openInGenius: "Open in Genius",
   searchMusic: "Search music",
-  startTimer: "Start Timer",
   startsListeningAgainFromThisSource: "Starts listening again from this source",
   theSongIsNoLongerInTheLibrary: "The song is no longer in the Library.",
   thisPhone: "This phone",
@@ -184,7 +169,6 @@ export const playbackTextEn = {
   translateLyrics: "Translate Lyrics",
   triesTheDownloadAgain: "Tries the download again",
   tryAgain: "Try Again",
-  turnOffTimer: "Turn Off Timer",
   turnOnFixSongsOnlineInSettingsLyricsAndTagsToFindThisSongsLyrics:
     "Turn on Fix songs online in Settings › Lyrics and tags to find this song's lyrics.",
   unknownAlbum: "Unknown Album",
@@ -253,10 +237,6 @@ export const playbackTextEn = {
   /** A related song's + button, as TalkBack reads it. */
   addValueToQueue: (value0: string | number) => `Add to Queue, ${value0}`,
   noSongsFoundLikeValue: (value0: string | number) => `No songs found like ${value0}.`,
-  valueMinutes: (value0: string | number) => `${value0} Minutes`,
-  pausesInValue: (value0: string | number) => `Pauses in ${value0}`,
-  pausesWhenThisTrackEndsInValue: (value0: string | number) =>
-    `Pauses when this track ends, in ${value0}`,
   nothingInYourLibraryMatchesValue: (value0: string | number) =>
     `Nothing in your library matches “${value0}”.`,
   nowPlayingValueValue: (value0: string | number, value1: string | number) =>
@@ -338,8 +318,6 @@ export const playbackTextEn = {
   explicitNotAdded: (title: string) => `Didn't add "${title}": it's explicit.`,
   allExplicitNotPlayed: "Didn't play: every song is explicit.",
   allExplicitNotAdded: "Didn't add: every song is explicit.",
-  sleepDuration: (hours: number, minutes: number) =>
-    hours === 0 ? `${minutes} min` : minutes === 0 ? `${hours} h` : `${hours} h ${minutes} min`,
   lyricsOnline: "Lyrics online",
   /** Hold actions of Now Playing's transport, as TalkBack offers them (story 38d). */
   restartTheSong: "Restart",

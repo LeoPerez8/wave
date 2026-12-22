@@ -82,7 +82,6 @@ export const ptBR: Catalogue = {
     mute: "Silenciar",
     unmute: "Ativar som",
     seek: "Posição de reprodução",
-    sleep: "Timer",
     menu: "Menu da música",
     player: "Barra de reprodução",
     nothingPlaying: "Escolha uma música para reproduzir",

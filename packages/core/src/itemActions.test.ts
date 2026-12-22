@@ -1162,7 +1162,6 @@ describe("ytSongActions", () => {
     ]);
     // Playing, it still does, as the playing Library song's menu does.
     assert.deepEqual(actions({ ytMusic: true, playing: true }), [
-      "sleepTimer",
       "partyRequests",
       "related",
       "magicQueue",
@@ -1349,13 +1348,11 @@ describe("the playing song's menu", () => {
       assert.ok(ytSongActions(undefined, { favorite }).some((entry) => entry.action === star));
     }
   });
-  test("a Library song that's playing keeps its links and sharing beside Sleep Timer and Edit Song", () => {
+  test("a Library song that's playing keeps its links and sharing beside Party Requests and Edit Song", () => {
     const menu = names(itemActions(tracks([song({ favorite: false })])));
     assert.ok(menu.includes("playNext") && menu.includes("addToQueue"));
-    assert.ok(!menu.includes("sleepTimer"));
     const playing = names(itemActions(tracks([song({ favorite: false })], { playing: true })));
     assert.deepEqual(playing, [
-      "sleepTimer",
       "partyRequests",
       "magicQueue",
       "addToPlaylist",
@@ -1370,13 +1367,12 @@ describe("the playing song's menu", () => {
       assert.ok(playing.includes(action), action);
   });
 
-  test("a YT Music song that's playing keeps its links and sharing beside Sleep Timer and Edit Song", () => {
+  test("a YT Music song that's playing keeps its links and sharing beside Party Requests and Edit Song", () => {
     const artists = { kind: "open", target: { kind: "yt", name: "Justice" } } as const;
     const options = { album: "MPREb_cross", ytMusic: true, favorite: false } as const;
     assert.deepEqual(
       ytSongActions(artists, { ...options, playing: true }).map((entry) => entry.action),
       [
-        "sleepTimer",
         "partyRequests",
         "related",
         "magicQueue",
@@ -1410,23 +1406,8 @@ describe("the playing song's menu", () => {
         favorite: false,
         surface: "desktop",
       }).map((entry) => entry.action),
-      ["sleepTimer", "partyRequests", "addToPlaylist", "favorite", "releaseDate", "share"],
+      ["partyRequests", "addToPlaylist", "favorite", "releaseDate", "share"],
     );
-  });
-});
-
-const offersSleepTimer = (entries: readonly { readonly action: string }[]) =>
-  entries.some((entry) => entry.action === "sleepTimer");
-
-describe("Sleep Timer", () => {
-  test("only the playing song's card offers it: no list's song menu, selection or other item does", () => {
-    assert.ok(offersSleepTimer(itemActions(tracks([song()], { playing: true }))));
-    assert.ok(offersSleepTimer(ytSongActions(undefined, { playing: true })));
-    assert.ok(!offersSleepTimer(itemActions(tracks([song()]))));
-    assert.ok(!offersSleepTimer(itemActions(tracks([song()], { selectable: true }))));
-    assert.ok(!offersSleepTimer(itemActions(tracks([song(), song()], { surface: "selection" }))));
-    assert.ok(!offersSleepTimer(itemActions({ ...albums([10]), surface: "menu" })));
-    assert.ok(!offersSleepTimer(ytSongActions(undefined, { selectable: true, ytMusic: true })));
   });
 });
 
@@ -1434,15 +1415,15 @@ const offersRelated = (entries: readonly { readonly action: string }[]) =>
   entries.some((entry) => entry.action === "related");
 
 describe("Related", () => {
-  test("the playing song's card opens it right after Sleep Timer, with YouTube Music on", () => {
+  test("the playing song's card opens it right after Party Requests, with YouTube Music on", () => {
     const playing = names(itemActions(tracks([song()], { playing: true, ytMusic: true })));
-    assert.deepEqual(playing.slice(0, 3), ["sleepTimer", "partyRequests", "related"]);
+    assert.deepEqual(playing.slice(0, 2), ["partyRequests", "related"]);
     const artists = { kind: "open", target: { kind: "yt", name: "Justice" } } as const;
     assert.deepEqual(
       ytSongActions(artists, { ytMusic: true, playing: true })
         .map((entry) => entry.action)
-        .slice(0, 3),
-      ["sleepTimer", "partyRequests", "related"],
+        .slice(0, 2),
+      ["partyRequests", "related"],
     );
   });
 
@@ -1622,9 +1603,8 @@ describe("ytSongMenu", () => {
     assert.equal(actions(undefined, {}, done, false).at(-1), "download");
   });
 
-  test("playing, from a list that selects, it keeps Sleep Timer first and Select before its download", () => {
+  test("playing, from a list that selects, it keeps Party Requests first and Select before its download", () => {
     assert.deepEqual(actions(undefined, { playing: true, selectable: true }, null, false), [
-      "sleepTimer",
       "partyRequests",
       "addToPlaylist",
       "editSong",

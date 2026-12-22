@@ -22,15 +22,12 @@ import {
   type MagicSong,
 } from "./magicQueue.ts";
 import type { QueueState } from "./queue.ts";
-import type { SleepTimer } from "./sleepTimer.ts";
 import { tasteWeight, type TasteProfile } from "./tasteProfile.ts";
 
 /** How [magicStandIn] is asked: what it knows of the session's batch and of the Library. */
 export interface MagicStandInOptions {
   /** Whether a pick of the session's batch is under way. */
   readonly picking: boolean;
-  /** The sleep timer running, if any: End of Queue holds every batch back, stand-ins too. */
-  readonly sleepTimer?: SleepTimer | null;
   /**
    * Library songs' features by Track id (`djMoodFit`), as a batch reads
    * them: their own video's stream features, else their file's ISRC tag's.
@@ -112,8 +109,7 @@ export const MAGIC_STAND_IN_SONGS = 2;
 /**
  * Whether [session]'s queue [state] wants Library songs to stand in for its
  * batch now: the queue's last song is playing with Repeat off, and its batch
- * hasn't landed though it's still wanted (`wantsMagicBatch`, so never under
- * an End of Queue [sleepTimer]). The first batch (none followed the first
+ * hasn't landed though it's still wanted (`wantsMagicBatch`). The first batch (none followed the first
  * song yet) gets its pick: a stand-in comes only once that pick ended
  * without songs, failed or found none. A later batch was asked for while a
  * few songs were left (`MAGIC_ASK_AHEAD`), so by the last song it's late,
@@ -122,13 +118,13 @@ export const MAGIC_STAND_IN_SONGS = 2;
 export const magicStandInDue = (
   session: MagicSession,
   state: QueueState,
-  { picking, sleepTimer = null }: Pick<MagicStandInOptions, "picking" | "sleepTimer">,
+  { picking }: Pick<MagicStandInOptions, "picking">,
 ): boolean =>
   state.repeat === "off" &&
   state.index >= 0 &&
   state.index === state.entries.length - 1 &&
   (session.batches > 0 || !picking) &&
-  wantsMagicBatch(session, state, sleepTimer);
+  wantsMagicBatch(session, state);
 
 /**
  * The Library songs of [library] (its playable songs) that stand in for
@@ -239,7 +235,7 @@ export interface LibraryStandInSeed {
 export function* libraryStandInSteps(
   seed: LibraryStandInSeed,
   library: readonly MagicSong[],
-  options: Omit<MagicStandInOptions, "picking" | "sleepTimer">,
+  options: Omit<MagicStandInOptions, "picking">,
 ): Generator<void, readonly string[]> {
   const { session, state, reach, inSelection } = seed;
   const {

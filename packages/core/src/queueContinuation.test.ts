@@ -127,7 +127,6 @@ test("continuing preserves the queue and appends ten fresh songs through the ord
     queueUndo(state, command, { key: state.entries[1]!.key, positionMs: 15_000 }, continued),
     null,
   );
-  assert.equal(magicPickDue(session, null, continued.state, { type: "endOfQueue" }), false);
   for (const repeat of ["all", "one"] as const)
     assert.equal(magicPickDue(session, null, { ...continued.state, repeat }), false);
   const candidates = rankRadioSongs(
@@ -175,7 +174,7 @@ test("a pending continuation cannot take over a queue edited or replaced while i
     assert.equal(reduceQueue(state, command).state, state);
 });
 
-test("repeat, a sleep timer, disabled continuation and an existing Magic Queue take precedence", () => {
+test("repeat, disabled continuation and an existing Magic Queue take precedence", () => {
   const last = reduceQueue(EMPTY_QUEUE, {
     type: "play",
     trackIds: ["1"],
@@ -185,8 +184,6 @@ test("repeat, a sleep timer, disabled continuation and an existing Magic Queue t
   for (const repeat of ["one", "all"] as const)
     assert.equal(queueContinuation({ ...last, repeat }), null);
   assert.equal(queueContinuation(last, { enabled: false }), null);
-  assert.equal(queueContinuation(last, { sleepTimer: { type: "endOfQueue" } }), null);
-  assert.equal(queueContinuation(last, { sleepTimer: { type: "endOfTrack" } }), null);
   assert.equal(
     queueContinuation({ ...last, context: { kind: MAGIC_QUEUE_CONTEXT, id: "session" } }),
     null,

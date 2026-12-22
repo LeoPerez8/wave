@@ -46,7 +46,6 @@ export const itemActionsEn = {
     retryFailed: "Retry Failed",
     pauseDownloads: "Pause Downloads",
     resumeDownloads: "Resume Downloads",
-    sleepTimer: "Sleep Timer",
     partyRequests: "Party Requests",
     // The playing song's card opens Now Playing's Related view, named as its slot is.
     related: playbackTextEn.related,
@@ -88,8 +87,6 @@ export const itemActionsEn = {
   remove: "Remove",
   /** Release Date's menu entry for a song with a date ([date], `formatReleaseDate`'s). */
   releaseDateIs: (date: string): string => `Release Date · ${date}`,
-  /** The playing song's card's Sleep Timer entry while a timer runs ([left]: `14:59`, End of track). */
-  sleepTimerIs: (left: string): string => `Sleep Timer · ${left}`,
   /** A song's star toggled from a swipe, a menu or the selection bar. */
   addedToFavorites: "Added to Favorites",
   addedSongsToFavorites: (count: number): string => `Added ${count} songs to Favorites`,

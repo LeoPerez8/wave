@@ -158,9 +158,9 @@ export interface ActionSubject<A extends LibraryArtistRef = LibraryArtistRef> {
   /**
    * The song is the one playing (its card from the mini player's long press
    * or Now Playing's Song menu): Play Next and Add to Queue don't apply to
-   * it, so its menu leaves them out and offers Sleep Timer in their place,
-   * then, with YouTube Music on ([ytMusic] true), Related, which opens Now
-   * Playing's Related view on it.
+   * it, so its menu leaves them out and offers Party Requests in their
+   * place, then, with YouTube Music on ([ytMusic] true), Related, which opens
+   * Now Playing's Related view on it.
    */
   readonly playing?: boolean | undefined;
   /**
@@ -216,7 +216,6 @@ export type ItemAction =
   | "retryFailed"
   | "pauseDownloads"
   | "resumeDownloads"
-  | "sleepTimer"
   | "partyRequests"
   | "related";
 
@@ -493,12 +492,10 @@ export const itemActions = <A extends LibraryArtistRef = LibraryArtistRef>(
     ...(surface === "selection" && kind === "track" && items.every((item) => item.upNext === true)
       ? [{ action: "removeFromQueue" } as const]
       : []),
-    // The playing song's card is the one that sets the sleep timer, where the queue entries were,
-    // and opens Now Playing's Related view, which shows the playing song's related songs.
+    // The playing song's card offers Party Requests where the queue entries were (ideas round 3,
+    // #48), and opens Now Playing's Related view, which shows the playing song's related songs.
     ...(subject.playing === true && surface === "menu" && kind === "track" && items.length === 1
       ? [
-          { action: "sleepTimer" } as const,
-          // Party requests come right after the timer (ideas round 3, #48).
           { action: "partyRequests" } as const,
           ...(subject.ytMusic === true ? [{ action: "related" } as const] : []),
         ]
@@ -671,7 +668,6 @@ export type YtSongActionEntry<A> =
         | "releaseDate"
         | "share"
         | "select"
-        | "sleepTimer"
         | "partyRequests"
         | "related";
     }
@@ -712,7 +708,7 @@ export interface YtSongActionOptions {
   /** The menu was opened from a list that can select: it offers Select. */
   readonly selectable?: boolean | undefined;
   /**
-   * The song is the one playing (its card): Sleep Timer instead of Play Next
+   * The song is the one playing (its card): Party Requests instead of Play Next
    * and Add to Queue, then Related with YT Music on.
    */
   readonly playing?: boolean | undefined;
@@ -732,7 +728,7 @@ export interface YtSongActionOptions {
  * only artist is the page you're on); Release Date, where the owner types
  * when it first came out; Share; last, Select, opened from a list that
  * can select ([selectable]). Playing ([playing]), it's the song already on,
- * so it has no Play Next or Add to Queue, and Sleep Timer leads instead, then, with
+ * so it has no Play Next or Add to Queue, and Party Requests leads instead, then, with
  * YT Music on, Related, which opens Now Playing's Related view. With YT Music on, it starts a
  * Magic Queue from its radio, as a Library song's menu does. The Library's
  * Delete requires a file. Fix Song can prepare a stream's missing sound.
@@ -755,11 +751,7 @@ export const ytSongActions = <A>(
   const playingCard = playing && surface === "phone";
   return [
     ...(playing
-      ? [
-          { action: "sleepTimer" } as const,
-          { action: "partyRequests" } as const,
-          ...(ytMusic ? [{ action: "related" } as const] : []),
-        ]
+      ? [{ action: "partyRequests" } as const, ...(ytMusic ? [{ action: "related" } as const] : [])]
       : [{ action: "playNext" } as const, { action: "addToQueue" } as const]),
     ...(ytMusic ? [{ action: "magicQueue" } as const] : []),
     { action: "addToPlaylist" },
