@@ -653,6 +653,7 @@ class WavePlayerModule : Module() {
       "status" to PlayerEvents.status(player.playbackState),
       "isPlaying" to player.isPlaying,
       "playWhenReady" to player.playWhenReady,
+      "playingSince" to PlayingSince.session.of(item?.mediaId)?.toDouble(),
       "waitingForConnection" to StreamReconnectLink.waitingForConnection,
       "waitRanOut" to StreamReconnectLink.waitRanOut,
       "errorCode" to YtStreamFailure.codeOf(player.playerError?.cause?.message),

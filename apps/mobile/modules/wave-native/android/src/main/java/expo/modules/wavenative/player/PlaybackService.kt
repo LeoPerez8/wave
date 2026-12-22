@@ -138,10 +138,15 @@ class PlaybackService : MediaLibraryService() {
     player.playWhenReady &&
       (player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_BUFFERING)
 
-  /** Tells [runtimeHold] when the session's player starts and stops playing. */
+  private fun notePlaying(player: Player, moved: Boolean) = PlayingSince.session.update(
+    player.currentMediaItem?.mediaId, player.isPlaying, moved, System.currentTimeMillis(),
+  )
+
+  /** Tells [runtimeHold] when the session's player starts and stops playing, and [PlayingSince] since when. */
   private val runtimeListener = object : Player.Listener {
     override fun onEvents(player: Player, events: Player.Events) {
       if (events.containsAny(*RUNTIME_EVENTS)) runtimeHold.update(playsOrWantsTo(player))
+      notePlaying(player, moved = events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION))
       partyHost.onPlayback(player, events)
     }
   }
@@ -441,6 +446,7 @@ class PlaybackService : MediaLibraryService() {
     // A crossfade's handoff gives the session a player that already plays.
     partyHost.onPlayback(player)
     runtimeHold.update(playsOrWantsTo(player))
+    notePlaying(player, moved = true)
     // A crossfade's handoff changes the song without a transition on this player.
     AutoModes.state.playing(player.currentMediaItem?.mediaId)
   }
