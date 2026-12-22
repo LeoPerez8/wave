@@ -584,8 +584,17 @@ class PlaybackService : MediaLibraryService() {
   private fun deckOf(player: () -> ExoPlayer?): CrossfadeDeck =
     object : CrossfadeDeck {
       override val output get() = clocks[player()]?.sample()
-      override fun adjustSpeed(speed: Float) { player()?.setPlaybackSpeed(speed) }
-      override val positionMs get() = player()?.currentPosition ?: 0L
+      override fun adjustSpeed(speed: Float) {
+        player()?.setPlaybackSpeed(speed)
+        clocks[player()]?.song?.reset()
+      }
+      override val positionMs: Long
+        get() {
+          val playing = player() ?: return 0L
+          val clock = clocks[playing]
+          return clock?.song?.at(playing.currentPosition, clock.sample()?.elapsedMs, SystemClock.elapsedRealtime(), playing.isPlaying)
+            ?: playing.currentPosition
+        }
       override val isPlaying get() = player()?.isPlaying == true
       override val ended get() = player()?.playbackState == Player.STATE_ENDED
       override val ready get() = player()?.playbackState == Player.STATE_READY

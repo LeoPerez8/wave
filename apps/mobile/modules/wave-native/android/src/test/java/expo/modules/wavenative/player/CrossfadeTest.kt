@@ -78,6 +78,9 @@ class CrossfadeTest {
     var second: Deck? = null
     val opened = mutableListOf<String?>()
     var promoted = 0
+
+    /** Whether the outgoing player was still told to stop at its end at the handoff. */
+    var stopsAtEnd = false
     var fadesEnded = 0
     var prefetches = 0
     var beatRequests = 0
@@ -104,6 +107,7 @@ class CrossfadeTest {
     override fun promote(): CrossfadeDeck? {
       if (!promotable) return null
       promoted++
+      stopsAtEnd = pauseAtEnd
       val outgoing = main
       main = second!!
       second = outgoing
@@ -330,6 +334,41 @@ class CrossfadeTest {
         assertTrue(service.main.wanted)
       }
     }
+  }
+
+  @Test fun theOutgoingPlayerStopsAtItsEndFromTheMomentTheNextSongOpens() {
+    // Overlaps on the beat, and one with nothing measured.
+    for (service in listOf(measured(), Service())) {
+      val fade = crossfade(service).apply { smartBeats = -2 }
+      fade.moved("a")
+      fade.playTo(service, 160000)
+      assertTrue(service.second != null && service.pauseAtEnd)
+      service.second!!.output = OutputStamp(1, 1995)
+      for (at in 176000L..179000L step 10) if (service.promoted == 0) {
+        service.second!!.output = OutputStamp(1, at - 176550)
+        fade.playTo(service, at)
+      }
+      assertEquals(1, service.promoted)
+      assertTrue(service.stopsAtEnd)
+      // Not the incoming one, which moves on by itself.
+      assertFalse(service.pauseAtEnd)
+    }
+  }
+
+  @Test fun aNextSongNotReadyAtTheEndLetsThePlaylistMoveOnAtOnce() {
+    val service = Service().apply { nextReady = false }
+    val fade = crossfade(service).apply { smartBeats = 0 }
+    fade.moved("a")
+    fade.playTo(service, 160000)
+    fade.playTo(service, 179950)
+    service.pause()
+    service.main.wanted = false
+    fade.pausedAtEnd()
+    service.nowMs = 1
+    fade.tick()
+    assertNull(service.second)
+    assertFalse(service.pauseAtEnd)
+    assertTrue(service.main.wanted)
   }
 
   @Test fun positiveJoinSilencesBothPlayersUntilThePlannedBeatEvenPastFileEnd() {
