@@ -25,6 +25,8 @@ stubs["@/library/routes"] = stubModule(`
   export const currentPath = () => "/";
   export const openAlbum = () => globalThis.__menuLinks.event("album page");
 `);
+// The rule itself runs for real, over the sheet below.
+delete stubs["@/nowPlaying/leaveNowPlaying"];
 stubs["@/nowPlaying/sheet"] = stubModule(`
   export const isNowPlayingShown = () => globalThis.__menuLinks.shown;
   export const closeNowPlayingForLink = (navigate) => {

@@ -35,6 +35,7 @@ import { makeExternalStore } from "@wave/client/externalStore";
 import { persistedSetting } from "@/lib/persistedSetting";
 import { appLog } from "@/log/appLog";
 import { WaveLibraryLookup } from "@/native/waveLibraryLookup";
+import { leaveNowPlayingFor } from "@/nowPlaying/leaveNowPlaying";
 import { showToast } from "@/overlay/toast";
 import { router } from "@/lib/timingRouter";
 
@@ -490,7 +491,7 @@ const showUnseenFixSongsSummary = async (): Promise<void> => {
     // See opens Library health, where what wasn't found is counted and can be left as is.
     await showToast(summary.toast, {
       label: currentLocalisation().strings.libraryHealth.actions.see,
-      run: () => router.push("/settings/library-health"),
+      run: () => leaveNowPlayingFor(() => router.push("/settings/library-health")),
     });
   } finally {
     showingSummary = false;
