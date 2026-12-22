@@ -10,7 +10,8 @@
  *
  * Sections kept on the phone already (Discover's mixes, Community playlists,
  * New releases and Upcoming shows) draw their own kept copy in the first
- * frame and aren't repeated here.
+ * frame and aren't repeated here. Nor is the Magic Queue, which opens on new
+ * pages (`magicQueueSection.ts`); only its page in sight is.
  *
  * Format and bounds: Core's `storedHomeSnapshot` (version 2, at most
  * `HOME_SNAPSHOT_MAX_LENGTH`). A missing, old-format or unreadable snapshot
@@ -58,8 +59,6 @@ export interface HomeSnapshotSections {
   /** Made for you's cards: each playlist's id, song count and mosaic. */
   readonly madeForYou: readonly MadeForYouCard[];
   readonly stats: StatsTotals;
-  /** The Magic Queue carousel's pages; the page in sight is the snapshot's `page`. */
-  readonly magicQueue: readonly Seeds[];
 }
 
 const KEY = "home.snapshot";
@@ -120,7 +119,6 @@ const CHECKS: HomeSnapshotChecks<HomeSnapshotSections> = {
       plays: "number",
       lastPlayedAt: "number?",
     })((value as StatsTotals).listening),
-  magicQueue: (value): value is readonly Seeds[] => isList(value) && value.every(seeds),
 };
 
 /** The snapshot as read at startup; sections leave it as their reads answer. */

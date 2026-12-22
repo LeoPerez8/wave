@@ -7,6 +7,8 @@ import org.junit.Test
 
 class PartyServerTest {
   private val address = InetAddress.getByName("127.0.0.1")
+  private fun covers(source: (String) -> String? = { null }) =
+    PartyCovers(emptyMap(), source, read = { null }, download = { null })
 
   @Test fun queueSnapshotIsReadOnceUntilItsTimelineOrPositionChanges() {
     val cursor = PartyQueueCursor()
@@ -44,10 +46,10 @@ class PartyServerTest {
       if (post.query == null) """{"request":"accepted"}""" else {
         searches++
         assertEquals("samba",post.query)
-        """{"songs":[{"id":"opaque","trackId":"yt:secret","title":"Song","credit":"Artist","album":"Record","durationMs":120000,"artworkUrl":"private"}]}"""
+        """{"songs":[{"id":"opaque","trackId":"yt:secret","title":"Song","credit":"Artist","album":"Record","durationMs":120000,"cover":"https://private"}]}"""
       }
     }
-    PartyServer(PartyLan(address, 24), "page", "[]", "expired", { null }, inbox).use { party ->
+    PartyServer(PartyLan(address, 24), "page", "[]", "expired", covers(), inbox).use { party ->
       fun post(route: String, data: String, who: String = "a") = Socket(address, party.port).use { client ->
         val body = """{"guest":"${who.repeat(32)}",$data}""".toByteArray()
         val head = "POST /f/${party.code}/$route HTTP/1.1\r\nHost: 127.0.0.1:${party.port}\r\nContent-Length: ${body.size}\r\n\r\n"
@@ -63,6 +65,8 @@ class PartyServerTest {
       assertTrue(first.contains("opaque"))
       assertFalse(first.contains("secret"))
       assertFalse(first.contains("private"))
+      assertEquals("https://private", inbox.cover("opaque"))
+      assertNull(inbox.cover("yt:secret"))
       assertTrue(post("request",""""id":"opaque"""").contains("accepted"))
       assertTrue(post("search",query).contains("unavailable"))
       val known = inbox.generation
@@ -77,6 +81,7 @@ class PartyServerTest {
       assertTrue(post("search",query).contains("opaque"))
       party.publish("""{"waiting":[],"byGuest":{},"yt":false}""")
       assertTrue(post("request",""""id":"opaque"""","c").contains("400 Bad Request"))
+      assertNull(inbox.cover("opaque"))
     }
   }
 
@@ -87,7 +92,7 @@ class PartyServerTest {
       received.add(post)
       """{"request":"a"}"""
     }
-    PartyServer(PartyLan(address, 24), "page", "[]", "expired", { null }, inbox).use { party ->
+    PartyServer(PartyLan(address, 24), "page", "[]", "expired", covers(), inbox).use { party ->
       fun post(id: String = "opaque", guest: String = "b", padding: Int = 0): String =
         Socket(address, party.port).use { client ->
           val body = ("""{"id":"$id","guest":"${guest.repeat(32)}","name":"Ca\u202eio"}""" + " ".repeat(padding)).toByteArray()
@@ -127,8 +132,26 @@ class PartyServerTest {
     assertTrue(gate.enter(address, 60000L))
   }
 
+  @Test fun guestsHearWhenThePhoneMayDownloadCovers() {
+    val covers = covers()
+    PartyServer(PartyLan(address, 24), "page", "[]", "expired", covers).use { party ->
+      fun state(since: Long) = Socket(address, party.port).use { client ->
+        client.soTimeout = 3000
+        client.getOutputStream().write("GET /f/${party.code}/state?since=$since HTTP/1.1\r\nHost: 127.0.0.1:${party.port}\r\n\r\n".toByteArray())
+        client.getInputStream().readBytes().toString(Charsets.ISO_8859_1)
+      }
+      assertTrue(state(-1).contains(""""covers":false"""))
+      party.publish("""{"waiting":[],"byGuest":{},"covers":true}""")
+      assertTrue(covers.mayDownload)
+      assertTrue("The revision moves, so a guest waiting on it is told", state(0).contains(""""covers":true"""))
+      party.publish("""{"waiting":[],"byGuest":{},"covers":false}""")
+      assertFalse(covers.mayDownload)
+      assertTrue(state(1).contains(""""covers":false"""))
+    }
+  }
+
   @Test fun unknownRoutesAndWrongHostsDoNotRevealTheParty() {
-    PartyServer(PartyLan(address, 24), "page", "[]", "expired", { null }).use { party ->
+    PartyServer(PartyLan(address, 24), "page", "[]", "expired", covers()).use { party ->
       val host = "127.0.0.1:${party.port}"
       val base = "/f/${party.code}"
       fun get(path: String, authority: String = host, headers: String = "") =
@@ -172,6 +195,33 @@ class PartyServerTest {
       assertFalse(final.contains("other"))
       assertTrue(get("$base/state").contains("ended"))
       assertEquals(missing, get("/f/other"))
+    }
+  }
+
+  @Test fun coversAreAnsweredInWellFormedBatchesUntilThePartyEnds() {
+    val asked = mutableListOf<String>()
+    var during = {}
+    PartyServer(PartyLan(address, 24), "page", "[]", "expired", covers { asked += it; during(); null }).use { party ->
+      fun get(path: String) = Socket(address, party.port).use { client ->
+        client.soTimeout = 3000
+        client.getOutputStream().write("GET $path HTTP/1.1\r\nHost: 127.0.0.1:${party.port}\r\n\r\n".toByteArray())
+        client.getInputStream().readBytes().toString(Charsets.ISO_8859_1)
+      }
+      val covers = "/f/${party.code}/covers"
+      val missing = get("/f/other")
+      val batch = List(24) { "song_-$it" }
+      assertTrue(get("$covers?ids=${batch.joinToString(",")}").endsWith("""{"covers":{},"later":[],"held":[]}"""))
+      get("$covers?ids=a,a")
+      assertEquals(batch + "a", asked)
+      for (bad in listOf(
+        covers, "$covers?ids=", "$covers?ids=a,,b", "$covers?ids=../a", "$covers?ids=${"a".repeat(65)}",
+        "$covers?ids=${batch.joinToString(",")},one", "$covers/a", "/f/${party.code}/cover/a", "/f/other/covers?ids=a",
+      )) assertEquals(bad, missing, get(bad))
+      assertEquals(25, asked.size)
+      during = party::end
+      assertEquals("The party ended while the covers were read", missing, get("$covers?ids=a"))
+      assertEquals(missing, get("$covers?ids=a"))
+      assertEquals(26, asked.size)
     }
   }
 }

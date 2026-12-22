@@ -696,7 +696,7 @@ export const OPENING_REQUESTS: Record<string, Exception> = {
     reason:
       "Only a guest submitting the YouTube Music tab's search sends this request. Now Playing installs the listener. The host checks consent, connectivity, mobile data and the shared allowance before sending (#2445).",
   },
-  "catalog/songArtwork.ts#useSongArtwork": {
+  "catalog/songArtwork.ts#useShownCover": {
     kind: "opening",
     reason:
       "Visible artwork recovery (#2539) waits for screen settlement and a cancellable free turn, checks Android connectivity and YT Music consent before each request and uses the shared search allowance for missing recordings. Only qualifying songs and albums persist artwork.",
@@ -1030,7 +1030,7 @@ export const TASTE_SOURCE_SEEDS = [
 export const TASTE_SOURCES: Record<string, Exception> = {
   "playback/tasteDerivation.ts#tasteLibraryRows": {
     reason:
-      "Due picks/shared taste seek at most 128 songs and identity-only artists per turn; sorting/mapping of the copy uses canonical runSteps. Due Home is screen-settled; taste-source stamps discard writes. Covered by tasteDerivation.test.ts and magicQueueJob.test.ts.",
+      "The taste derivation seeks at most 128 songs and identity-only artists per turn; sorting/mapping of the copy uses canonical runSteps. Taste-source stamps discard writes. Covered by tasteDerivation.test.ts and tasteSnapshot.test.ts.",
     capabilities: [
       "library/LibraryStore.ts#mixSongsPage",
       "library/LibraryStore.ts#tasteArtistsPage",
@@ -1049,11 +1049,6 @@ export const TASTE_SOURCES: Record<string, Exception> = {
   "playback/tasteDerivation.ts#tasteSnapshot": {
     reason:
       "Constant-size before/after stamps of taste-source writes protect yielding source walks without holding a transaction across scheduler turns; after three discarded walks the last runs in one task (ti's synchronous read), so a write storm can't livelock it. Covered by tasteSnapshot.test.ts and tasteDerivation.test.ts.",
-    capabilities: ["library/LibraryStore.ts#tasteRevision"],
-  },
-  "playback/tasteDerivation.ts#stableTasteSnapshot": {
-    reason:
-      "The same constant-size stamps keep due picks current at publication, at most three attempts. Covered by tasteSnapshot.test.ts and magicQueueJob.test.ts.",
     capabilities: ["library/LibraryStore.ts#tasteRevision"],
   },
 };
@@ -1266,6 +1261,9 @@ export const OWN_PRESS: Record<string, Exception> = {
   "components/SwitchPress.tsx#SwitchPress": {
     reason:
       "A switch row, in Settings and on the Smart playlists card: the whole row toggles it and reads as one switch (#1681).",
+  },
+  "party/PartyQr.tsx#PartyQrCover": {
+    reason: "The link field (#2616): the address cut to its width, with Copy at its end.",
   },
   "party/PartyRequests.tsx#RequestRow": {
     reason:

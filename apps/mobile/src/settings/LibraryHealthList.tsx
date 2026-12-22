@@ -11,7 +11,7 @@ import {
 import type { AlbumRow, SongRow as LibrarySong } from "@wave/client";
 import { artworkUri } from "@wave/client/artworkUri";
 import { useEffect, useMemo } from "react";
-import { ScrollView, View } from "react-native";
+import { View } from "react-native";
 
 import { AlbumCardRow } from "@/catalog/cards/AlbumCard";
 import { CELL, grid } from "@/catalog/grid";
@@ -30,6 +30,7 @@ import {
 } from "@/library/libraryHealth";
 import { openAlbum, prefetchAlbum } from "@/library/routes";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
+import { HeldScrollView } from "@/motion/HeldScrollLock";
 import { type MenuOptions, openAlbumActions, openTrackActions } from "@/playback/ActionsMenu";
 import { playSongs } from "@/playback/actions";
 import { showError } from "@/overlay/alert";
@@ -58,7 +59,7 @@ export function LibraryHealthList({
   useScreenContent(health !== null);
   return (
     <SettingsEditorScreen title={list === "left" ? h.left : h.problems[list]}>
-      <ScrollView
+      <HeldScrollView
         className="flex-1"
         contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: SECTION_GAP }}
       >
@@ -69,7 +70,7 @@ export function LibraryHealthList({
         ) : (
           <SongList health={health} problem={list} />
         )}
-      </ScrollView>
+      </HeldScrollView>
     </SettingsEditorScreen>
   );
 }

@@ -588,11 +588,11 @@ import {
   markVideoAlbumNotFound,
   selectPlayableSongs,
   selectPlayableSongIds,
-  hasPlayableSongOutside,
   selectSongGenres,
   selectSongWithVideo,
   selectOrbitTracks,
   selectRecordingTracks,
+  selectSongArtists,
   selectVideoIds,
   type SongGenres,
   type TrackScope,
@@ -1188,10 +1188,10 @@ export class LibraryStore extends Context.Service<
     readonly playlistEntrySongs: (
       videoIds: readonly string[],
     ) => Effect.Effect<readonly YtAlbumSong[], LibraryStoreError>;
-    /** Whether a short Home row has another playable song to fill it (one id at most). */
-    readonly hasPlayableSongOutside: (
+    /** The names of the artists each of the songs [ids] credits, by song id, for the same grid. */
+    readonly songArtists: (
       ids: readonly number[],
-    ) => Effect.Effect<boolean, LibraryStoreError>;
+    ) => Effect.Effect<ReadonlyMap<number, readonly string[]>, LibraryStoreError>;
     /**
      * The Library song [id] as it would leave the Library (Core's
      * `LeavingSong`: its video id, its credits split); null when it isn't there.
@@ -2959,9 +2959,6 @@ const make = Effect.gen(function* () {
         removeExcludedFolder(db, path);
       }),
 
-    hasPlayableSongOutside: (ids) =>
-      attempt("probe Home pick growth", (db) => hasPlayableSongOutside(db, ids)),
-
     playableSongIds: attempt("read Home seed ids", (db) => selectPlayableSongIds(db)),
     playlistEntryVideoIdsPage: (after) =>
       attempt("read a page of Home's playlist seed ids", (db) =>
@@ -2986,6 +2983,7 @@ const make = Effect.gen(function* () {
       ),
     playlistEntrySongs: (videoIds) =>
       attempt("read Home's playlist seeds", (db) => selectPlaylistEntrySongs(db, videoIds)),
+    songArtists: (ids) => attempt("read Home's seeds' artists", (db) => selectSongArtists(db, ids)),
 
     songsByIds: (ids) =>
       attempt("read queued songs", (db) => selectPlayableSongs(db, ids).filter(songHasFile)),

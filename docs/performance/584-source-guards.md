@@ -152,11 +152,11 @@ track/favorite invalidations. Live signals resolve only their credited artist
 IDs. Short lists alone use a one-ID growth probe, so adding a file can fill them.
 
 The original whole-source allowances for `readTasteLibrary` and `deriveTaste`
-have moved to the exact bounded-source inventory described below. Home gates its
-job on `useScreenSettled`; these readers wait on existing cancellable free
-turns and reuse one Library input for the shared live profile and the pick.
+have moved to the exact bounded-source inventory described below. Home asks for
+the profile once it has settled (`prepareNext`); these readers wait on existing
+cancellable free turns and reuse one Library input for the shared live profile.
 Mapping, scoring and ordered weighted draws consume cooperative iterator steps.
-`magicQueueRead.test.ts`, `magicQueueJob.test.ts`, `tasteDerivation.test.ts` and
+`magicQueuePagesRead.test.ts`, `tasteDerivation.test.ts` and
 `liveTaste.test.ts` exercise the real store/registry, timing session, scheduler
 cancellation and shared profile semantics. The route-observer policy is unchanged.
 Source SQL reads remain separately visible in the desktop evidence; allowing a
@@ -257,7 +257,7 @@ The former `readTasteLibrary` and `deriveTaste` whole-source allowances are
 retired. `TASTE_SOURCE_SEEDS` and `TASTE_SOURCES` retain exact bounded owners:
 `tasteLibraryRows` reads songs without mix genres and identity-only artists;
 `readTasteHistory` walks chronological plays and raw favorite/download cursors;
-`tasteSnapshot` and `stableTasteSnapshot` read constant-size stamps of writes to
+`tasteSnapshot` reads constant-size stamps of writes to
 the taste's own sources. The shared songs
 page also permits the exact `readMixInputs` and
 `sharePlaylistRecommendationInputs` declarations for deferred mix and playlist
@@ -273,9 +273,8 @@ don't. After three discarded walks the last runs in one task, as ti's synchronou
 read did, so a write storm can't livelock the profile. Cancellation retains signals
 absent from SQLite.
 Real-store plan/work-count/equivalence tests live in `db/mixInputs.test.ts`,
-`playback/tasteDerivation.test.ts`, `home/magicQueueJob.test.ts` and
-`playback/liveTaste.test.ts`. This bounded deferred seam promises neither a
-preemptible native SQL call nor a strict six-ms hardware deadline.
+`playback/tasteDerivation.test.ts` and `playback/liveTaste.test.ts`.
+This bounded deferred seam promises neither a preemptible native SQL call nor a strict six-ms hardware deadline.
 
 ## Playlist recommendation lifetime after #599
 

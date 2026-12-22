@@ -10,13 +10,13 @@ import { isDisliked, NO_DISLIKES, type DislikedSongs } from "./dislikes.ts";
 import type { GenreProfileOf } from "./genreAffinity.ts";
 import { magicArtistKey, type MagicSession } from "./magicQueue.ts";
 import type { MixSliders } from "./mixSliders.ts";
-import { finishSteps, sortSteps } from "./buildSteps.ts";
+import { filterSteps, finishSteps, sortSteps } from "./buildSteps.ts";
 import {
   magicLearnedExtrasSteps,
   magicRadioEligibleSteps,
   magicRadioExclusions,
 } from "./magicRadioLearning.ts";
-import type { RankedRadioSong } from "./radioRanking.ts";
+import { fitsGenre, type RankedRadioSong } from "./radioRanking.ts";
 import type { YtAlbumSong } from "./ytDiscover.ts";
 import { ytTrackId } from "./ytMusic.ts";
 
@@ -139,6 +139,9 @@ export const magicVarietySession = (
  * song ranks behind the others, and a farther fill behind a nearer one. So
  * a graph that knows few artists, or none (null), doesn't leave a batch
  * short. With no [size], nothing is filled.
+ *
+ * The files of another genre (`RankedRadioSong.outOfGenre`) count towards none of it: with a
+ * [size] they all come last, for the places no other song fills; a faithful session has none.
  */
 export const djVarietyCandidates = <S extends RankedRadioSong>(
   session: MagicSession,
@@ -234,11 +237,15 @@ export function* djVarietyMoodPoolsSteps<S extends RankedRadioSong>(
 function* varietySteps<S extends RankedRadioSong>(
   session: MagicSession,
   graph: ArtistGraph | null,
-  pools: DjCandidatePools<S>,
+  all: DjCandidatePools<S>,
   size: number,
   held: string[],
 ): Generator<void, DjCandidatePools<S>> {
-  if (session.dj === undefined) return pools;
+  if (session.dj === undefined) return all;
+  const pools = {
+    seed: yield* filterSteps(all.seed, fitsGenre),
+    liked: yield* filterSteps(all.liked, fitsGenre),
+  };
   const hopsOf = yield* artistHopsFromSteps(session.radioArtists, graph);
   const eligible = yield* magicRadioEligibleSteps(session, [...pools.seed, ...pools.liked]);
   const extras = new Set(yield* magicLearnedExtrasSteps(pools.seed, pools.liked));
@@ -324,7 +331,13 @@ function* varietySteps<S extends RankedRadioSong>(
     );
     return order.map(([index]) => each.songs[index]!);
   }
-  return { seed: yield* kept(seed), liked: yield* kept(liked) };
+  const varied = { seed: yield* kept(seed), liked: yield* kept(liked) };
+  // The files of another genre fill last, whoever sings them; a faithful session takes none here.
+  if (size === 0 || session.faithful) return varied;
+  const isFile = (song: S) => !fitsGenre(song);
+  varied.seed.push(...(yield* filterSteps(all.seed, isFile)));
+  varied.liked.push(...(yield* filterSteps(all.liked, isFile)));
+  return varied;
 }
 
 /**

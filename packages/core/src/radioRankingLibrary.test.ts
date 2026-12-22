@@ -3,6 +3,8 @@
  * exactly as the ranking that weighs the Library itself did before #1584. The
  * oracle below is that ranking, as it stood, so every prepared and unprepared
  * ranking is checked against it on random inputs from a fixed random source.
+ * Since #2603 files of another genre are left out up to Balanced and come after
+ * the others: `expected` runs the oracle once without them and once on them alone.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -10,6 +12,8 @@ import {
   artistGraph,
   artistNeighbourhood,
   completeMagicRadioBatch,
+  djVarietyCandidates,
+  magicVarietySession,
   magicRadioReadPlan,
   startMagicQueue,
   genreAffinity,
@@ -36,11 +40,17 @@ import {
   type YtAlbumSong,
 } from "./index.ts";
 
+/** What the oracle does with files of another genre: weigh them, leave them out, or rank only them. */
+type Files = "weigh" | "leaveOut" | "only";
+
 /** The ranking before #1584, kept as the oracle (dislikes left out: none are passed). */
 const todayRanking = (
   seed: RadioRankingSeed,
   sources: TodaySources,
   options: RadioRankingOptions = {},
+  files: Files = "weigh",
+  /** Every track that fits, before recordings are matched: filled by "leaveOut", read by "only". */
+  fits: Set<string> = new Set(),
 ): RankedRadioSong[] => {
   const ranked = new Map<string, RankedRadioSong>();
   const profileOf = sources.profileOf ?? (() => null);
@@ -68,12 +78,10 @@ const todayRanking = (
       Math.max(...profiles.map((profile) => genreAffinity(seed.profile!, profile))) <
         GENRE_AFFINITY_THRESHOLD;
     const step = options.faithfulness ?? 3;
-    if (
-      incompatible &&
-      step === 1 &&
-      (candidate.source === "stream" || options.excludeIncompatible)
-    )
-      return;
+    if (incompatible && step === 1 && candidate.source === "stream") return;
+    const otherFile = incompatible && candidate.source === "library";
+    if (!otherFile) fits.add(candidate.trackId);
+    if (files === "leaveOut" ? otherFile : files === "only" && !otherFile) return;
     const penalty = incompatible ? { 1: 8, 2: 8, 3: 5, 4: 2, 5: 0 }[step] : 0;
     let session = 0;
     for (const signal of sources.signals ?? []) {
@@ -128,7 +136,9 @@ const todayRanking = (
   const recordings = new Map<string, YtAlbumSong[]>();
   const kept: RankedRadioSong[] = [];
   for (const candidate of sorted) {
-    if (candidate.song === null) {
+    // A file one radio credits to an artist who fits isn't of another genre.
+    if (files === "only" && fits.has(candidate.trackId)) continue;
+    if (candidate.song === null || files === "only") {
       kept.push(candidate);
       continue;
     }
@@ -153,6 +163,19 @@ const todayRanking = (
     kept.push(candidate);
   }
   return kept;
+};
+
+/** The ranking since #2603, from the oracle: the songs that fit, then the files left out of them. */
+const expected = (
+  seed: RadioRankingSeed,
+  sources: TodaySources,
+  options: RadioRankingOptions = {},
+): RankedRadioSong[] => {
+  if ((options.faithfulness ?? 3) > 3) return todayRanking(seed, sources, options);
+  const fits = new Set<string>();
+  const fitting = todayRanking(seed, sources, options, "leaveOut", fits);
+  const files = todayRanking(seed, sources, options, "only", fits);
+  return [...fitting, ...files.map((file) => ({ ...file, outOfGenre: true as const }))];
 };
 
 /** A fixed random source (mulberry32), so every run draws the same inputs. */
@@ -265,15 +288,26 @@ const scenario = (random: () => number): Scenario => {
     options: {
       faithfulness: pick(STEPS),
       popularity: pick(STEPS),
-      excludeIncompatible: random() < 0.5,
       libraryFallback: random() < 0.3,
       exclude: new Set(library.filter(() => random() < 0.1).map((s) => s.trackId)),
     },
   };
 };
 
+/** [page] with its first few songs only, in half the draws. */
+const few = <P extends RadioRankingSources["pages"][number]>(page: P, random: () => number): P => ({
+  ...page,
+  songs: random() < 0.5 ? page.songs : page.songs.slice(0, 2),
+});
+
 const shape = (ranked: readonly RankedRadioSong[]) =>
-  ranked.map(({ trackId, source, score, radio }) => ({ trackId, source, score, radio }));
+  ranked.map(({ trackId, source, score, radio, outOfGenre }) => ({
+    trackId,
+    source,
+    score,
+    radio,
+    outOfGenre,
+  }));
 
 test("a ranking weighs the Library and the session's signals as it did before #1584", () => {
   const random = randomSource(1584);
@@ -281,7 +315,7 @@ test("a ranking weighs the Library and the session's signals as it did before #1
     const { seed, sources, options } = scenario(random);
     assert.deepEqual(
       shape(rankRadioSongs(seed, sources, options)),
-      shape(todayRanking(seed, sources, options)),
+      shape(expected(seed, sources, options)),
       `run ${run}`,
     );
   }
@@ -296,7 +330,7 @@ test("a Library half prepared once ranks every option set as an unprepared ranki
     for (const fallback of [options, { ...options, faithfulness: 2 as const }, {}])
       assert.deepEqual(
         shape(rankRadioSongs(seed, { ...sources, library: prepared }, fallback)),
-        shape(todayRanking(seed, sources, fallback)),
+        shape(expected(seed, sources, fallback)),
         `run ${run}`,
       );
   }
@@ -336,8 +370,8 @@ test("a batch plans its radio reads and completes as before #1584 for the same i
     // Today: every ranking weighs the Library itself. Now: one Library half for the batch.
     const prepared = radioRankingLibrary(seed, sources);
     const likedSources = { ...sources, pages: liked, library: [] };
-    const todaySeed = todayRanking(seed, sources, options);
-    const todayLiked = todayRanking(seed, likedSources, options);
+    const todaySeed = expected(seed, sources, options);
+    const todayLiked = expected(seed, likedSources, options);
     const nowSeed = rankRadioSongs(seed, { ...sources, library: prepared }, options);
     const nowLiked = rankRadioSongs(seed, likedSources, options);
     assert.deepEqual(
@@ -351,4 +385,78 @@ test("a batch plans its radio reads and completes as before #1584 for the same i
     };
     assert.deepEqual(batch(nowSeed, nowLiked), batch(todaySeed, todayLiked), `run ${run}`);
   }
+});
+
+/** A scenario with few songs in some runs, its session past [batches], and how the apps pick its batch. */
+const batchScenario = (random: () => number, faithful: boolean) => {
+  const { seed, sources: drawn, options } = scenario(random);
+  const sources = { ...drawn, pages: drawn.pages.map((page) => few(page, random)) };
+  const song = { id: "song:seed", title: "seed", artists: ["Seed"], durationMs: null };
+  const session = {
+    ...startMagicQueue(
+      { kind: "track", id: "seed", title: "seed" },
+      [{ trackId: "seed", artists: [magicArtistKey("Seed")], genre: null, style: null }],
+      {
+        id: "session",
+        random,
+        ytShare: random(),
+        faithful,
+        radio: { artists: ["Seed"], profile: null, song },
+      },
+    )!.session,
+    batches: Math.floor(random() * 3),
+  };
+  const sliders = { faithfulness: options.faithfulness!, popularity: 3 as const };
+  const pick = (own: readonly RankedRadioSong[], close?: readonly RankedRadioSong[]) => {
+    const pools = { seed: own, liked: [] };
+    const varied = magicVarietySession(session, sliders);
+    const { seed: songs } = djVarietyCandidates(varied, sources.graph ?? null, pools, 10);
+    const unfilled = djVarietyCandidates(varied, sources.graph ?? null, pools).seed;
+    return {
+      plan: magicRadioReadPlan(session, unfilled, [], false),
+      trackIds: completeMagicRadioBatch(
+        session,
+        songs,
+        [],
+        close === undefined ? undefined : () => ({ seed: close, liked: [] }),
+      ).trackIds,
+    };
+  };
+  return { seed, sources, options, pick };
+};
+
+test("a faithful batch reads and picks as before files of another genre were marked", () => {
+  const random = randomSource(2603);
+  let filled = 0;
+  for (let run = 0; run < 400; run += 1) {
+    const { seed, sources, options, pick } = batchScenario(random, true);
+    const at = (faithfulness: 1 | 2) => ({ ...options, popularity: 3 as const, faithfulness });
+    const own = todayRanking(seed, sources, at(1), "leaveOut");
+    const close = todayRanking(seed, sources, at(2));
+    const now = rankRadioSongs(seed, sources, at(1));
+    const nowClose = rankRadioSongs(seed, sources, at(2));
+    assert.deepEqual(pick(now, nowClose), pick(own, close), `run ${run}`);
+    // The desktop has no fallback.
+    assert.deepEqual(pick(now), pick(own), `run ${run}, no fallback`);
+    if (pick(now).trackIds.length < pick(now, nowClose).trackIds.length) filled += 1;
+  }
+  assert.ok(filled > 20, `only ${filled} batches filled from the fallback`);
+});
+
+test("leaving files of another genre for last never shortens a batch", () => {
+  const random = randomSource(26031);
+  let last = 0;
+  for (let run = 0; run < 400; run += 1) {
+    const { seed, sources, options, pick } = batchScenario(random, false);
+    const now = rankRadioSongs(seed, sources, options);
+    const before = pick(todayRanking(seed, sources, options)).trackIds;
+    const { trackIds } = pick(now);
+    assert.ok(trackIds.length >= before.length, `run ${run}`);
+    // Only the end of a batch holds them.
+    const left = trackIds.map((id) => now.find((song) => song.trackId === id)!.outOfGenre === true);
+    const first = left.indexOf(true);
+    assert.ok(first === -1 || left.slice(first).every(Boolean), `run ${run}`);
+    if (first !== -1) last += 1;
+  }
+  assert.ok(last > 20, `only ${last} batches took a file of another genre`);
 });

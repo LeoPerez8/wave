@@ -19,21 +19,11 @@ export const profileKey = (profile: TasteProfile) =>
       }),
     )
     .digest("hex");
-export const inputKey = (input: {
-  magic: readonly MagicSong[];
-  playable: readonly MagicSong[];
-  history: TasteHistory;
-}) =>
+export const inputKey = (input: { magic: readonly MagicSong[]; history: TasteHistory }) =>
   createHash("sha256")
     .update(
       JSON.stringify({
         magic: input.magic.map((song) => [song.trackId, song.artists, song.genre, song.style]),
-        playable: input.playable.map((song) => [
-          song.trackId,
-          song.artists,
-          song.genre,
-          song.style,
-        ]),
         history: {
           plays: input.history.plays.map((play) => [
             play.trackId,
@@ -85,7 +75,7 @@ export const bench: FastAgainBench = {
             Effect.gen(function* () {
               const library = yield* readTasteLibrary(store, turn);
               const history = yield* readTasteHistory(store, turn);
-              return { magic: library.magic, playable: library.playable, history };
+              return { magic: library.magic, history };
             }),
           inputKey,
         ),
@@ -112,7 +102,6 @@ export const bench: FastAgainBench = {
       const convert = core.magicLibrarySongs(Effect.runSync(store.listArtists));
       return {
         magic: songs.map(convert),
-        playable: songs.filter((song) => song.path !== null).map(convert),
         history,
       };
     };

@@ -301,9 +301,13 @@ export function Press({
     admit = () => true,
     menuAllowed?: () => boolean,
     hold?: PreparedHold,
+    nothingOpened?: () => void,
   ): boolean => {
     const { rect, radius } = place();
-    return admit() && runPressedAt(rect, handler, { key, onChrome, radius, menuAllowed, hold });
+    return (
+      admit() &&
+      runPressedAt(rect, handler, { key, onChrome, radius, menuAllowed, hold, nothingOpened })
+    );
   };
 
   // Keep anchored menu requests on the current handler and measured position.
@@ -343,6 +347,15 @@ export function Press({
     }
   };
 
+  // The menu's handler, or the read it went on to, is over and no card comes (#2612): the shell
+  // the touch alone put up goes. Before the delay, the long press still has to come and find that.
+  const nothingToOpen = (request: number): void => {
+    if (!intent.allows(request)) return;
+    stopPreview();
+    preparedOpened.current = false;
+    if (!intent.hidden(request)) openedNothing(request);
+  };
+
   // The finger rested (#1611): the menu's handler runs now, its card hidden until the delay.
   const prepare = (event: GestureResponderEvent): void => {
     prepareTimer.current = null;
@@ -352,7 +365,7 @@ export function Press({
     if (request === null) return;
     preparedOpened.current = null;
     const allowed = () => intent.allows(request);
-    const opened = runAnchored(() => onLongPress(event), allowed, allowed, {
+    const hold: PreparedHold = {
       touchAt: touchStamp.current,
       delayMs: delay,
       hidden: () => intent.hidden(request),
@@ -367,12 +380,22 @@ export function Press({
           menuPress.end(key);
         }
       },
-    });
-    if (!opened) stopPreview();
-    preparedOpened.current = opened;
-    traceLongPress(key, "prepare-ended", `request=${request} cardRequested=${opened}`);
-    // Past the delay already, and nothing to show.
-    if (!opened && intent.allows(request) && !intent.hidden(request)) openedNothing(request);
+    };
+    let opened = false;
+    try {
+      opened = runAnchored(
+        () => onLongPress(event),
+        allowed,
+        allowed,
+        hold,
+        () => nothingToOpen(request),
+      );
+    } finally {
+      // A handler that throws opens nothing either.
+      if (opened) preparedOpened.current = true;
+      else nothingToOpen(request);
+      traceLongPress(key, "prepare-ended", `request=${request} cardRequested=${opened}`);
+    }
   };
 
   // The finger stays down as a long-press menu opens and can slide onto an entry
@@ -411,32 +434,38 @@ export function Press({
       holding.current = true;
       holdTouch(point);
     }
-    const opened = runAnchored(
-      () => onLongPress(event),
-      () => {
-        const admitted = intent.open(request);
-        if (admitted)
-          beginLongPressTiming(key, touchStamp.current, delayLongPress ?? longPressDelay);
-        traceLongPress(
-          key,
-          admitted ? "measurement-admitted" : "measurement-discarded",
-          `request=${request}`,
-        );
-        return admitted;
-      },
-      () => {
-        const allowed = intent.allows(request);
-        if (!allowed) cancelLongPressTiming(key);
-        traceLongPress(
-          key,
-          allowed ? "async-menu-admitted" : "async-menu-discarded",
-          `request=${request}`,
-        );
-        return allowed;
-      },
-    );
-    traceLongPress(key, "handler-ended", `request=${request} cardRequested=${opened}`);
-    if (!opened) openedNothing(request);
+    let opened = false;
+    try {
+      opened = runAnchored(
+        () => onLongPress(event),
+        () => {
+          const admitted = intent.open(request);
+          if (admitted)
+            beginLongPressTiming(key, touchStamp.current, delayLongPress ?? longPressDelay);
+          traceLongPress(
+            key,
+            admitted ? "measurement-admitted" : "measurement-discarded",
+            `request=${request}`,
+          );
+          return admitted;
+        },
+        () => {
+          const allowed = intent.allows(request);
+          if (!allowed) cancelLongPressTiming(key);
+          traceLongPress(
+            key,
+            allowed ? "async-menu-admitted" : "async-menu-discarded",
+            `request=${request}`,
+          );
+          return allowed;
+        },
+        undefined,
+        () => nothingToOpen(request),
+      );
+    } finally {
+      traceLongPress(key, "handler-ended", `request=${request} cardRequested=${opened}`);
+      if (!opened) openedNothing(request);
+    }
   };
 
   // A tap of a press that prepares its menu: the UI thread may have opened the menu before JS

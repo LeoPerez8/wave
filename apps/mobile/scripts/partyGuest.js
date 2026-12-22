@@ -1,6 +1,17 @@
 import { createSearchIndex } from "../../../packages/core/src/search.ts";
+import { growingLibraryMatches } from "../../../packages/core/src/ytMusic.ts";
 import { partyEn } from "../../../packages/core/src/catalogue/partyEn.ts";
 import { partyPtBr } from "../../../packages/core/src/catalogue/partyPtBr.ts";
+import { createCovers } from "./partyCovers.ts";
+
+/** Songs added to the list each time the guest nears its end. */
+const PAGE = 30;
+/** A pause in typing this long sends the online search. */
+const PAUSE = 500;
+/** The phone takes a guest's search every 3 s and 20 a minute. The rest is the network's delay. */
+const SEARCH_GAP = 3300;
+/** A request's states that still matter, most relevant first. */
+const LIVE = ["playing", "queued", "waiting"];
 
 const pt = navigator.language.toLowerCase().startsWith("pt");
 const text = pt ? partyPtBr : partyEn;
@@ -12,94 +23,216 @@ document.documentElement.classList.toggle(
 document.title = text.title;
 const main = document.querySelector("main");
 const root = location.pathname;
-const node = (tag, value = "", style = "") => {
+
+const node = (tag, value = "", style = "", ...children) => {
   const el = document.createElement(tag);
-  el.textContent = value;
+  if (value) el.textContent = value;
   el.className = style;
+  el.append(...children);
   return el;
 };
-const notice = node("section");
-notice.setAttribute("role", "status");
-const name = node("input");
-name.maxLength = 24;
-name.autocomplete = "nickname";
-const search = node("input");
-search.type = "search";
-search.maxLength = 120;
-search.placeholder = text.search;
-search.setAttribute("aria-label", text.search);
-const results = node("section");
-const playing = node("section");
-const join = node("form");
-const nameLabel = node("label", text.name);
-nameLabel.append(name);
-join.append(node("h1", text.title), nameLabel, node("button", text.join, "primary"));
-main.append(notice, join);
+const write = (el, value) => {
+  if (el.textContent !== value) el.textContent = value;
+};
+const live = (el) => {
+  el.setAttribute("role", "status");
+  return el;
+};
+const icon = (name) => {
+  const el = node("i", "", "icon " + name);
+  el.setAttribute("aria-hidden", "true");
+  return el;
+};
+
 const storageKey = "wave-party:" + root;
-let guest;
+let stored = null;
 try {
-  guest = JSON.parse(localStorage.getItem(storageKey));
+  stored = localStorage.getItem(storageKey);
 } catch {
   /* Storage can be disabled. */
 }
-const mine = node("section");
-const feedback = node("p");
-feedback.setAttribute("role", "status");
-let requests = {};
-let waiting = new Set();
-let sending = false;
-let lastRequest = -Infinity;
+let guest;
+try {
+  guest = JSON.parse(stored);
+} catch {
+  /* Join again. */
+}
 function save() {
+  const next = JSON.stringify(guest);
+  if (next === stored) return;
+  stored = next;
   try {
-    localStorage.setItem(storageKey, JSON.stringify(guest));
+    localStorage.setItem(storageKey, next);
   } catch {
     /* Tab only. */
   }
 }
-function history(ended = false) {
-  mine.replaceChildren();
-  if (!guest?.history?.length) return;
-  mine.append(node("h2", text.mine));
-  for (const item of guest.history) {
-    const receipt = requests[item.id];
+
+let songs = [];
+let byId = new Map();
+let index;
+let state = {};
+let receipts = {};
+let waiting = new Set();
+let ytMusic = false;
+let ended = false;
+
+const read = async (route, timeout = 35000) => {
+  const response = await fetch(root + route, {
+    signal: AbortSignal.timeout(timeout),
+    headers: guest ? { "X-Wave-Guest": guest.id } : {},
+  });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error();
+  return response.json();
+};
+const post = (route, body) =>
+  fetch(root + route, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(12000),
+  });
+// State, catalogue and guest actions share the same 60/minute allowance.
+const covers = createCovers(
+  (ids) => read("/covers?ids=" + ids.join(","), 12000),
+  () => (ytMusic ? 10 : 24),
+);
+
+// Playing now.
+const nowCover = node("span");
+const nowLabel = node("small");
+const nowTitle = node("b", "", "t");
+const nowNext = node("span", "", "t");
+const now = node("section", "", "now", nowCover, node("div", "", "", nowLabel, nowTitle, nowNext));
+let nowId;
+function showPlaying() {
+  const { playing, upNext } = state;
+  // A song the party doesn't offer has an id for its cover alone.
+  const id = playing?.id ?? playing?.cover ?? null;
+  if (id !== nowId) nowCover.replaceChildren(covers.art(id, "now"));
+  nowId = id;
+  write(nowLabel, playing ? text.playing : "");
+  write(nowTitle, playing ? playing.title : text.title);
+  write(nowNext, upNext?.length ? text.nextSong(upNext[0].title) : "");
+}
+
+// The guest's requests: the bar at the bottom and the sheet it opens.
+const statusOf = (item) =>
+  item.status === "queued" ? text.queuedAt(item.position) : (text[item.status] ?? "");
+const statusStyle = (status) => (status === "playing" || status === "queued" ? "st on" : "st");
+const rank = (item) => (LIVE.includes(item.status) ? LIVE.indexOf(item.status) : LIVE.length);
+const stack = node("span", "", "stack");
+const mineCount = node("b", "", "t");
+const mineFirst = node("small", "", "t");
+const dock = node("button", "", "dock", stack, node("span", "", "dt", mineCount, mineFirst));
+dock.append(icon("up"));
+dock.setAttribute("aria-haspopup", "dialog");
+dock.hidden = true;
+const mine = node("ul");
+const close = node("button", "", "", icon("close"));
+close.setAttribute("aria-label", text.close);
+const sheetTitle = node("h2", text.mine);
+sheetTitle.id = "mine";
+const sheet = node(
+  "dialog",
+  "",
+  "",
+  node("div", "", "sheet", node("div", "", "sh", sheetTitle, close), mine),
+);
+sheet.setAttribute("aria-labelledby", "mine");
+dock.addEventListener("click", () => sheet.showModal());
+close.addEventListener("click", () => sheet.close());
+sheet.addEventListener("click", (event) => {
+  if (event.target === sheet) sheet.close();
+});
+// Safari doesn't focus a tapped button, so the dialog alone wouldn't give the focus back.
+sheet.addEventListener("close", () => dock.focus());
+
+const requestRows = new Map();
+let mineOrder = "";
+let stacked = "";
+function requestRow(item) {
+  const credit = node("small", "", "t");
+  const label = node("span");
+  const el = node(
+    "li",
+    "",
+    "row",
+    covers.art(item.token, "mine " + item.id),
+    node("div", "", "", node("b", item.title, "t"), credit),
+    label,
+  );
+  return {
+    el,
+    patch() {
+      write(credit, item.credit ?? byId.get(item.token)?.credit ?? "");
+      write(label, statusOf(item));
+      label.className = statusStyle(item.status);
+    },
+  };
+}
+function showRequests() {
+  const all = guest?.history ?? [];
+  if (!all.length) return;
+  for (const item of all) {
+    const receipt = receipts[item.id];
     if (receipt) {
       item.status = receipt.status;
       item.position = receipt.position;
     }
     if (ended && item.status === "waiting") item.status = "missed";
-    const row = node("div", "", "row");
-    row.append(
-      node("strong", item.title),
-      node(
-        "small",
-        item.status === "queued" ? text.queuedAt(item.position) : text[item.status],
-        "status",
-      ),
-    );
-    mine.append(row);
   }
   save();
+  const sorted = [...all].sort(
+    (a, b) => rank(a) - rank(b) || (a.status === "queued" ? a.position - b.position : 0),
+  );
+  const rows = sorted.map((item) => {
+    if (!requestRows.has(item.id)) requestRows.set(item.id, requestRow(item));
+    const row = requestRows.get(item.id);
+    row.patch();
+    return row.el;
+  });
+  const order = sorted.map((item) => item.id).join();
+  if (order !== mineOrder) mine.replaceChildren(...rows);
+  mineOrder = order;
+
+  const [first] = sorted;
+  dock.hidden = false;
+  write(mineCount, text.mineCount(all.length));
+  write(mineFirst, first.title + " · " + statusOf(first).toLowerCase());
+  const open = sorted.filter((item) => LIVE.includes(item.status));
+  const tokens = [...new Set((open.length ? open : sorted).map((item) => item.token))].slice(0, 3);
+  if (tokens.join() !== stacked)
+    stack.replaceChildren(...tokens.map((token) => covers.art(token, "dock")));
+  stacked = tokens.join();
 }
+
+// What the page has to say, over the bar so it's seen wherever the list is.
+const notice = live(node("div", "", "say"));
+const toast = live(node("p", "", "say"));
+let toastTimer;
+function say(message) {
+  clearTimeout(toastTimer);
+  toast.textContent = message;
+  if (message) toastTimer = setTimeout(() => say(""), 6000);
+}
+const foot = node("footer", "", "foot", notice, toast, dock);
+
+// Requesting a song.
+let sending = false;
+let lastRequest = -Infinity;
 async function request(song) {
+  // iOS keeps the keyboard open over the bar and its messages.
+  search.blur();
   if (sending) return;
-  if (Date.now() - lastRequest < 5000) {
-    feedback.textContent = text.cooldown;
-    return;
-  }
+  if (Date.now() - lastRequest < 5000) return say(text.cooldown);
   lastRequest = Date.now();
   sending = true;
-  feedback.textContent = "";
+  say("");
   try {
-    const response = await fetch(root + "/request", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: song.id, guest: guest.id, name: guest.name }),
-      signal: AbortSignal.timeout(12000),
-    });
-    if (response.status === 429) {
-      feedback.textContent = text.cooldown;
-      return;
-    }
+    const response = await post("/request", { id: song.id, guest: guest.id, name: guest.name });
+    if (response.status === 429) return say(text.cooldown);
     if (!response.ok) throw new Error();
     const result = await response.json();
     if (result.request) {
@@ -109,92 +242,241 @@ async function request(song) {
           id: result.request,
           token: song.id,
           title: song.title,
+          credit: song.credit,
           status: "waiting",
         });
-      history();
-      render();
-    } else {
-      feedback.textContent =
-        result.kind === "guestLimit"
-          ? text.limit(result.limit)
-          : result.kind === "queued"
-            ? text.queuedAt(result.position)
-            : text[result.kind];
-    }
+      showRequests();
+      patchRows();
+    } else if (result.kind === "guestLimit") say(text.limit(result.limit));
+    else say(result.kind === "queued" ? text.queuedAt(result.position) : text[result.kind]);
   } catch {
-    feedback.textContent = text.offline;
+    say(text.offline);
   } finally {
     sending = false;
   }
 }
-let enabled = false;
-let onlineTab = false;
-let onlineSongs = [];
-let onlineLine = "";
+
+// The list: suggestions, or the results of the search.
+const search = node("input");
+search.type = "search";
+search.maxLength = 120;
+search.placeholder = text.search;
+search.enterKeyHint = "search";
+search.setAttribute("aria-label", text.search);
+const find = node("form", "", "find", node("label", "", "", icon("search"), search));
+find.setAttribute("role", "search");
+const heading = node("h2");
+const list = node("ul");
+const loading = node(
+  "div",
+  "",
+  "loading",
+  ...[1, 2, 3].map(() =>
+    node(
+      "div",
+      "",
+      "row",
+      node("i", "", "sk"),
+      node("div", "", "", node("i", "", "sk"), node("i", "", "sk")),
+    ),
+  ),
+);
+loading.setAttribute("aria-hidden", "true");
+const note = live(node("p"));
+const end = node("div", "", "end");
+
+let query = "";
+let items = [];
+/** How many of `items` are the Library's. The online ones come after them. */
+let local = 0;
+let rows = [];
+
+/** What a song's row says, or null when the guest can request it. */
+function standing(song) {
+  // Playback may still be buffering at the native queue cursor. The owner's receipt
+  // is authoritative for this guest's own request.
+  const own = guest.history?.find((item) => item.token === song.id && LIVE.includes(item.status));
+  if (own) return own;
+  if (song.id === state.playing?.id) return { status: "playing" };
+  const position = state.queued?.[song.id];
+  return position > 0 ? { status: "queued", position } : null;
+}
+function songRow(song) {
+  const ago = node("span", "", "t ago");
+  const button = node("button", "", "ask");
+  button.addEventListener("click", () => request(song));
+  const label = node("span");
+  label.tabIndex = -1;
+  const el = node(
+    "li",
+    "",
+    "row",
+    covers.art(song.id),
+    node(
+      "div",
+      "",
+      "",
+      node("b", song.title, "t"),
+      node("small", "", "", node("span", song.credit, "t"), ago),
+    ),
+    button,
+    label,
+  );
+  return {
+    el,
+    patch() {
+      const status = standing(song);
+      const played = state.played?.[song.id];
+      const minutes = played ? Math.max(0, Math.floor((Date.now() - played) / 60000)) : 30;
+      write(ago, !status && minutes < 30 ? "\u00a0· " + text.playedAgo(minutes) : "");
+      if (status) {
+        write(label, statusOf(status));
+        label.className = statusStyle(status.status);
+        label.hidden = false;
+        // The guest may have scrolled away since.
+        if (document.activeElement === button) label.focus({ preventScroll: true });
+        button.hidden = true;
+        return;
+      }
+      const vote = waiting.has(song.id);
+      write(button, vote ? "+1" : text.ask);
+      button.setAttribute(
+        "aria-label",
+        vote ? text.voteSong(song.title) : text.askSong(song.title),
+      );
+      button.hidden = false;
+      label.hidden = true;
+    },
+  };
+}
+const patchRows = () => rows.forEach((row) => row.patch());
+function more() {
+  for (const song of items.slice(rows.length, rows.length + PAGE)) {
+    const row = songRow(song);
+    row.patch();
+    rows.push(row);
+    list.append(row.el);
+  }
+  // Observing it again reports whether the page just added was enough.
+  pager.unobserve(end);
+  if (rows.length < items.length) pager.observe(end);
+}
+const pager = new IntersectionObserver(
+  (entries) => {
+    if (entries.some((entry) => entry.isIntersecting)) more();
+  },
+  { rootMargin: "600px" },
+);
+
+// The online half of a search: "" (none), "turn" (waiting to ask), "asking", "done", "unavailable".
+let online = "";
+let turn;
 let lastSearch = -Infinity;
 let searchVersion = 0;
-function resetOnline() {
-  searchVersion++;
-  onlineSongs = [];
-  onlineLine = "";
+function setOnline(next) {
+  online = next;
+  const busy = !index || online === "turn" || online === "asking";
+  loading.hidden = !busy;
+  note.className = busy ? "sr" : "";
+  write(
+    note,
+    busy ? text.searching : online === "unavailable" ? text.quota : items.length ? "" : text.empty,
+  );
 }
-function tab(online) {
-  const button = node("button", online ? text.ytMusic : text.library);
-  button.setAttribute("aria-pressed", String(onlineTab === online));
-  button.addEventListener("click", () => {
-    if (onlineTab === online) return;
-    onlineTab = online;
-    resetOnline();
-    render();
-  });
-  return button;
+function stopOnline() {
+  clearTimeout(turn);
+  searchVersion++;
+}
+function askOnline(delay) {
+  stopOnline();
+  turn = setTimeout(findOnline, Math.max(delay, lastSearch + SEARCH_GAP - Date.now()));
+  setOnline("turn");
 }
 async function findOnline() {
-  const query = search.value.trim();
-  if (!enabled || !onlineTab || !query) return;
-  resetOnline();
   const version = searchVersion;
-  if (Date.now() - lastSearch < 3000) {
-    onlineLine = text.quota;
-    render();
-    return;
-  }
   lastSearch = Date.now();
-  onlineLine = text.searching;
-  render();
+  setOnline("asking");
+  let found = null;
   try {
-    const response = await fetch(root + "/search", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ guest: guest.id, query }),
-      signal: AbortSignal.timeout(12000),
-    });
-    if (!response.ok) throw new Error();
-    const answer = await response.json();
-    if (searchVersion !== version) return;
-    onlineSongs = answer.songs ?? [];
-    onlineLine = answer.unavailable ? text.quota : onlineSongs.length ? "" : text.empty;
+    const response = await post("/search", { guest: guest.id, query });
+    if (response.ok) found = (await response.json()).songs ?? null;
   } catch {
-    if (searchVersion !== version) return;
-    onlineLine = text.quota;
+    /* Unavailable, as a spent allowance is. */
   }
-  render();
+  if (searchVersion !== version) return;
+  if (found) {
+    items = [...items, ...notListed(found)];
+    more();
+  }
+  setOnline(found ? "done" : "unavailable");
 }
+function notListed(found) {
+  const known = growingLibraryMatches();
+  const add = ({ title, credit, durationMs }) => known.add({ title, artist: credit, durationMs });
+  items.forEach(add);
+  return found.filter((song) => {
+    if (known.matches({ ...song, artists: [song.credit] }).length) return false;
+    add(song);
+    return true;
+  });
+}
+function allowOnline(allowed) {
+  if (allowed === ytMusic) return;
+  ytMusic = allowed;
+  if (!guest || !index || !query) return;
+  if (allowed) return askOnline(PAUSE);
+  stopOnline();
+  items = items.slice(0, local);
+  for (const row of rows.splice(local)) row.el.remove();
+  setOnline("");
+}
+
+function showList() {
+  stopOnline();
+  heading.textContent = query ? text.results : text.suggestions;
+  items = !index ? [] : query ? (index.search(query).groups[0]?.items ?? []) : songs;
+  local = items.length;
+  rows = [];
+  list.replaceChildren();
+  more();
+  if (index && query && ytMusic) askOnline(PAUSE);
+  else setOnline("");
+  // A new search starts at its first result, just under the field.
+  const top = now.offsetTop + now.offsetHeight;
+  if (globalThis.scrollY > top) scrollTo(0, top);
+}
+search.addEventListener("input", () => {
+  const next = search.value.trim();
+  if (next === query) return;
+  query = next;
+  showList();
+});
+find.addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (online === "turn" || online === "unavailable") askOnline(0);
+  // Puts a phone's keyboard away, off the results. A computer's guest keeps typing.
+  if (matchMedia("(pointer: coarse)").matches) search.blur();
+});
+
 function enter() {
-  main.replaceChildren(notice, playing, search, results, mine);
-  history();
-  search.addEventListener("input", () => {
-    resetOnline();
-    render();
-  });
-  search.addEventListener("keydown", (event) => {
-    if (onlineTab && event.key === "Enter" && !event.isComposing) {
-      event.preventDefault();
-      void findOnline();
-    }
-  });
-  render();
+  main.className = "party";
+  main.replaceChildren(now, find, heading, list, loading, note, end, foot, sheet);
+  showPlaying();
+  showRequests();
+  showList();
 }
+
+const name = node("input");
+name.maxLength = 24;
+name.autocomplete = "nickname";
+const join = node(
+  "form",
+  "",
+  "",
+  node("h1", text.title),
+  node("label", text.name, "", name),
+  node("button", text.join, "primary"),
+);
 join.addEventListener("submit", (event) => {
   event.preventDefault();
   guest = {
@@ -203,178 +485,29 @@ join.addEventListener("submit", (event) => {
       byte.toString(16).padStart(2, "0"),
     ).join(""),
   };
-  try {
-    localStorage.setItem(storageKey, JSON.stringify(guest));
-  } catch {
-    /* Keep the tab's id. */
-  }
+  save();
   enter();
 });
-let songs;
-let index;
-let state = {};
+
+function finish(update) {
+  ended = true;
+  stopOnline();
+  main.className = "";
+  main.replaceChildren(node("h1", update ? text.closed : text.invalid));
+  if (!update) return main.append(node("p", text.scan));
+  receipts = update.requests ?? {};
+  showRequests();
+  if (guest?.history?.length) main.append(node("h2", text.mine), mine);
+}
+
 let revision = -1;
-// Leave room for state, catalogue and guest actions in the same 60/minute allowance.
-// Reuse image elements across searches and only load visible artwork.
-const artwork = new Map();
-const coverTimes = [];
-const visible = new Map();
-function loadVisible() {
-  const now = Date.now();
-  while (coverTimes.length && coverTimes[0] <= now - 60000) coverTimes.shift();
-  for (const [image, id] of visible) {
-    if (coverTimes.length >= (enabled ? 10 : 24)) break;
-    visible.delete(image);
-    observer?.unobserve(image);
-    if (image.loaded) continue;
-    coverTimes.push(now);
-    image.loaded = true;
-    image.src = root + "/cover/" + encodeURIComponent(id);
-  }
-}
-const observer =
-  typeof IntersectionObserver === "undefined"
-    ? null
-    : new IntersectionObserver((entries) => {
-        for (const { target, isIntersecting } of entries) {
-          if (isIntersecting && target.isConnected) visible.set(target, target.songId);
-          else visible.delete(target);
-        }
-        loadVisible();
-      });
-function cover(id) {
-  const image = artwork.get(id) ?? node("img", "", "art");
-  artwork.delete(id);
-  artwork.set(id, image);
-  if (artwork.size > 100) artwork.delete(artwork.keys().next().value);
-  if (!image.loaded) {
-    image.alt = "";
-    image.songId = id;
-    if (observer) observer.observe(image);
-    else visible.set(image, id);
-  }
-  return image;
-}
-
-let statuses = [];
-function refreshMinutes() {
-  const now = Date.now();
-  for (const { label, played } of statuses) {
-    const minutes = Math.max(0, Math.floor((now - played) / 60000));
-    label.textContent = minutes < 30 ? text.playedAgo(minutes) : "";
-  }
-  loadVisible();
-}
-
-function render() {
-  if (!guest || !index) return;
-  const next = state.upNext ?? [];
-  playing.replaceChildren();
-  if (state.playing) playing.append(node("h2", text.playing), node("p", state.playing.title));
-  if (next.length)
-    playing.append(
-      node("h2", text.next),
-      node(
-        "p",
-        next
-          .slice(0, 3)
-          .map((item) => item.title)
-          .join(" · "),
-      ),
-    );
-  const query = search.value.trim();
-  const matches = onlineTab
-    ? onlineSongs
-    : query
-      ? (index.search(query, { limit: 40 }).groups[0]?.items ?? [])
-      : songs.slice(0, 40);
-  observer?.disconnect();
-  visible.clear();
-  statuses = [];
-  if (enabled) {
-    const tabs = node("div", "", "tabs");
-    tabs.append(tab(false), tab(true));
-    results.replaceChildren(tabs);
-  } else results.replaceChildren(node("h2", text.library));
-  if (onlineTab) {
-    const submit = node("button", text.searchOnline, "ask");
-    submit.disabled = !query || onlineLine === text.searching;
-    submit.addEventListener("click", findOnline);
-    results.append(submit);
-    if (onlineLine) {
-      const note = node("p", onlineLine);
-      note.setAttribute("role", "status");
-      results.append(note);
-    }
-  }
-  playing.append(feedback);
-  if (!onlineTab && !matches.length) results.append(node("p", text.empty));
-  for (const song of matches) {
-    const row = node("div", "", "row");
-    const art = onlineTab ? node("i", "\u266b", "art") : cover(song.id);
-    if (onlineTab) art.setAttribute("aria-hidden", "true");
-    const details = node("div");
-    details.append(node("strong", song.title), node("small", song.credit));
-    const position = state.queued
-      ? state.queued[song.id]
-      : next.findIndex((item) => item.id === song.id) + 1;
-    const played = state.played?.[song.id];
-    const open = waiting.has(song.id);
-    const own = guest.history?.find(
-      (item) => item.token === song.id && ["waiting", "queued", "playing"].includes(item.status),
-    );
-    // Playback may still be buffering at the native queue cursor. The owner's receipt
-    // is authoritative for this guest's own request.
-    const status = own
-      ? own.status === "queued"
-        ? text.queuedAt(own.position)
-        : text[own.status]
-      : song.id === state.playing?.id
-        ? text.playing
-        : position > 0
-          ? text.queuedAt(position)
-          : "";
-    const label = node("small", status, "status");
-    row.append(art, details);
-    if (status) row.append(label);
-    else {
-      if (played) {
-        statuses.push({ label, played });
-        details.append(label);
-      }
-      const button = node("button", open ? "+1" : text.ask, "ask");
-      if (open) button.setAttribute("aria-label", text.addVote);
-      button.addEventListener("click", () => request(song));
-      row.append(button);
-    }
-    results.append(row);
-  }
-  refreshMinutes();
-}
-const read = async (route) => {
-  const response = await fetch(root + route, {
-    signal: AbortSignal.timeout(35000),
-    headers: guest ? { "X-Wave-Guest": guest.id } : {},
-  });
-  if (response.status === 404) return null;
-  if (!response.ok) throw new Error();
-  return response.json();
-};
+let offline = false;
 async function poll() {
   try {
     const update = await read("/state?since=" + revision);
-    if (!update || update.ended) {
-      resetOnline();
-      main.replaceChildren(node("h1", update ? text.closed : text.invalid));
-      if (!update) main.append(node("p", text.scan));
-      else {
-        requests = update.requests ?? {};
-        history(true);
-        main.append(mine);
-      }
-      return;
-    }
-    if (!index) {
+    if (!update || update.ended) return finish(update);
+    const first = !index;
+    if (first) {
       const tracks = await read("/catalogue");
       songs = tracks.map((track) => ({
         ...track,
@@ -382,28 +515,34 @@ async function poll() {
         name: track.title,
         also: [track.credit, track.album],
       }));
+      byId = new Map(songs.map((song) => [song.id, song]));
       index = createSearchIndex(songs);
     }
-    notice.replaceChildren();
     state = { ...update.state, queued: update.queued };
-    if (revision !== update.revision) {
-      enabled = update.yt === true;
-      if (!enabled && onlineTab) {
-        onlineTab = false;
-        resetOnline();
-      }
-      requests = update.requests ?? {};
-      waiting = new Set(update.waiting ?? []);
-      history();
-      render();
-    } else refreshMinutes();
+    receipts = update.requests ?? {};
+    waiting = new Set(update.waiting ?? []);
     revision = update.revision;
-    // With online search: 15 polls, 10 covers, 12 requests, 20 searches, plus initial assets.
-    setTimeout(poll, enabled ? 4000 : 3000);
+    allowOnline(update.yt === true);
+    if (update.covers) covers.allowed();
+    if (guest) {
+      showPlaying();
+      showRequests();
+      if (first) showList();
+      else patchRows();
+    }
+    // With online search: 15 polls, 10 cover batches, 12 requests, 19 searches, plus initial assets.
+    setTimeout(poll, ytMusic ? 4000 : 3000);
+    if (offline) {
+      covers.retry();
+      notice.replaceChildren();
+    }
+    offline = false;
   } catch {
-    notice.replaceChildren(node("h2", text.offline), node("p", text.retry));
+    if (!offline) notice.replaceChildren(node("b", text.offline), node("small", text.retry));
+    offline = true;
     setTimeout(poll, 10000);
   }
 }
 if (guest) enter();
+else main.append(join, foot);
 void poll();

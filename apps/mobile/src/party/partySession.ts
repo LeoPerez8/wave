@@ -5,6 +5,8 @@ import {
   partyGuestName,
   partySubmit,
   partyStreams,
+  sizedCoverUrls,
+  streamedSongCover,
   parseTrackId,
   ytTrackId,
   ytSongArtist,
@@ -14,9 +16,10 @@ import {
 } from "@wave/core";
 
 import { currentLocalisation } from "@/localisation/localisation";
-import { WaveNative } from "@/native/waveNative";
+import { subscribeConnectivity, WaveNative } from "@/native/waveNative";
 import { searchPartySongs } from "@/party/partySearch";
 import { dontPlayExplicit } from "@/settings/dontPlayExplicit";
+import { ytMobileData, ytOnlineAllowedNow } from "@/settings/ytMobileData";
 import { subscribeYtMusicEnabled, ytMusicEnabled } from "@/settings/ytMusic";
 import { queuePartyStream, queuePartySong } from "@/playback/actions";
 import { playbackState } from "@/playback/Player";
@@ -29,6 +32,9 @@ import {
   partyState,
   receivePartyRequest,
 } from "./party";
+
+/** A guest's cover: 56 px on a 3x screen (the phone's `PartyThumbnail.SIDE`). */
+const COVER_PIXELS = 168;
 
 // Reconnecting to the player after a failure may provide only its code.
 const failedPlayback = (playback: ReturnType<typeof playbackState.get>) =>
@@ -120,12 +126,18 @@ export function listenForRequests(songs: readonly Offered[]) {
       }
     }
     if (placesChanged) publish();
-    // The native host needs the track id for its player-to-token map. Only the public fields leave it.
+    // The native host needs the track id for its player-to-token map and the cover's address to
+    // download it. Only the public fields leave it.
     return {
-      songs: page.map((song) => ({
-        ...song,
-        trackId: ytTrackId(streams.sourceFor(song.id)!.videoId),
-      })),
+      songs: page.map((song) => {
+        const source = streams.sourceFor(song.id)!;
+        const cover = streamedSongCover(source);
+        return {
+          ...song,
+          trackId: ytTrackId(source.videoId),
+          cover: cover && sizedCoverUrls(cover, COVER_PIXELS)[0],
+        };
+      }),
     };
   };
   const catalogue = new Map(songs.map((song) => [song.id, song]));
@@ -202,6 +214,8 @@ export function listenForRequests(songs: readonly Offered[]) {
     }
     const status = {
       yt: ytMusicEnabled(),
+      // Whether the phone may download YouTube Music covers for the guests now.
+      covers: ytMusicEnabled() && ytOnlineAllowedNow(),
       waiting: party.waiting.map((request) => request.token),
       byGuest,
     };
@@ -318,6 +332,8 @@ export function listenForRequests(songs: readonly Offered[]) {
       }
       publish();
     }),
+    subscribeConnectivity(publish),
+    ytMobileData.subscribe(publish),
     partyState.subscribe(publish),
     queueState.subscribe(publish),
     playbackState.subscribe(publish),

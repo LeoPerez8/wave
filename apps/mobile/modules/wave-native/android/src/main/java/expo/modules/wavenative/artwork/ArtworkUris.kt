@@ -60,13 +60,20 @@ object ArtworkUris {
 
   private val HASH = Regex("^[0-9a-f]{40}$")
 
+  private const val YT_MUSIC_HOST = "[\\w.-]+\\.(?:googleusercontent|ggpht|ytimg)\\.com"
+
   /**
    * The image servers of YT Music and Spotify, the covers `yt_song` stores. A
    * Spotify song's cover is on `i.scdn.co` (docs/spotify-samples); `spotifycdn.com`
    * only has the playlist's own image, which an entry never stores.
    */
   private val ONLINE_COVER =
-    Regex("^https://(?:[\\w.-]+\\.(?:googleusercontent\\.com|ggpht\\.com|ytimg\\.com)|i\\.scdn\\.co)/\\S*$")
+    Regex("^https://(?:$YT_MUSIC_HOST|i\\.scdn\\.co)/\\S*$")
+
+  /** YT Music's image servers alone, which a party's guests get covers from through the phone. */
+  private val YT_MUSIC_COVER = Regex("^https://$YT_MUSIC_HOST/\\S*$")
+
+  fun isYtMusicCover(address: String): Boolean = YT_MUSIC_COVER.matches(address)
 
   /** The original's extensions, as [ArtworkStore.extensionOf] names them. */
   private val EXTENSIONS = listOf("jpg", "png", "webp", "gif", "bmp", "img")

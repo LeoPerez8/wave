@@ -8,7 +8,7 @@ import { artworkUri } from "@wave/client/artworkUri";
 import { useCapturedImage, useInCapture } from "@/share/imageCapture";
 import { useThemeColor } from "@/theme/useThemeColor";
 
-import { useSongArtwork, type CoverIdentity } from "./songArtwork";
+import { useShownCover, type CoverIdentity } from "./songArtwork";
 
 type Props = {
   identity?: CoverIdentity | undefined;
@@ -23,23 +23,33 @@ type Props = {
   sharp?: boolean | undefined;
 };
 
-/**
- * A sharper address of a cover, over the stored one: each of [addresses] in
- * turn until one loads, so a missing one uncovers nothing but the stored cover.
- */
 /** The note glyph's stroke on an empty cover: decorative art, finer than any icon role. */
 const PLACEHOLDER_STROKE = 1.25;
 
-function SharpCover({ addresses, radius }: { addresses: readonly string[]; radius: number }) {
-  const [failed, setFailed] = useState(0);
-  const uri = addresses[failed];
+/**
+ * A better address of a cover, over the stored one: each of [addresses] in
+ * turn until one loads, so a missing one uncovers nothing but the stored cover.
+ * What it drew stays while [addresses] change; another cover needs another `key`.
+ */
+function SharpCover({
+  addresses,
+  radius,
+  onLoad,
+}: {
+  addresses: readonly string[];
+  radius: number;
+  onLoad: (address: string) => void;
+}) {
+  const [failed, setFailed] = useState<readonly string[]>([]);
+  const uri = addresses.find((address) => !failed.includes(address));
   if (uri === undefined) return null;
   return (
     <Image
       source={{ uri }}
-      recyclingKey={uri}
-      cachePolicy="memory-disk"
-      onError={() => setFailed((count) => count + 1)}
+      // As the stored cover's below: a medium URI's fallback never stays on disk.
+      cachePolicy={uri.startsWith("content://") ? "memory" : "memory-disk"}
+      onLoad={() => onLoad(uri)}
+      onError={() => setFailed((before) => [...before, uri])}
       style={[StyleSheet.absoluteFill, { borderRadius: radius }]}
       contentFit="cover"
       accessibilityIgnoresInvertColors
@@ -61,7 +71,7 @@ export function Artwork({
   const inCapture = useInCapture();
   const pixels = PixelRatio.getPixelSizeForLayoutSize(size);
   const given = artworkUri(input, inCapture ? "original" : pixels);
-  const uri = useSongArtwork(given, identity, pixels, retry);
+  const { uri, stored } = useShownCover(given, identity, pixels, retry);
   const ready = useRef(onReady);
   useLayoutEffect(() => {
     ready.current = onReady;
@@ -86,28 +96,47 @@ export function Artwork({
     );
   }
   if (uri !== undefined) {
-    const sharper = sharp && !inCapture ? sizedCoverUrls(uri, pixels).slice(0, -1) : [];
+    // Which cover this is, whatever address or size of it shows (#2611): expo-image blanks the
+    // view when it changes, so it changes for another row's cover and not for this one's file.
+    const coverKey = JSON.stringify([artworkUri(input, "original") ?? given, identity]);
+    const sharper =
+      sharp && !inCapture && stored !== undefined
+        ? sizedCoverUrls(stored, pixels).slice(0, -1)
+        : [];
+    // Under a sharper cover the stored one stays put, and the kept file loads over both.
+    const under = sharper.length > 0 && stored !== undefined ? stored : uri;
+    const loaded = (address: string) => {
+      if (address === uri) onReady?.(uri);
+    };
     const cover = (
       <Image
-        source={{ uri }}
-        onLoad={() => onReady?.(uri)}
+        source={{ uri: under }}
+        onLoad={() => loaded(under)}
         // A medium URI may serve its original before migration. Never keep that fallback on disk.
         // Kept decoded in memory too: a recycled cell or a tab shown again draws it without
         // decoding it again (#1556). expo-image's default skips Glide's memory cache.
-        cachePolicy={uri.startsWith("content://") ? "memory" : "memory-disk"}
+        cachePolicy={under.startsWith("content://") ? "memory" : "memory-disk"}
         // List rows are recycled; the key stops the previous track's artwork flashing.
-        recyclingKey={uri}
+        recyclingKey={coverKey}
         style={{ width: size, height: size, borderRadius: radius, backgroundColor: fill }}
         contentFit="cover"
         accessibilityIgnoresInvertColors
       />
     );
-    if (sharper.length === 0) return cover;
+    // A sharp cover keeps this structure with nothing over it too: its album's cover may replace a
+    // video's, and a new parent would remount what is drawn. The parent only lays out, so Android
+    // makes no view for it.
+    if (!sharp) return cover;
     return (
       <View style={{ width: size, height: size }}>
         {cover}
-        {/* Mounted anew per cover: recycled rows don't inherit the failures of another. */}
-        <SharpCover key={sharper[0]} addresses={sharper} radius={radius} />
+        {/* Mounted anew per cover: recycled rows don't inherit another's picture or failures. */}
+        <SharpCover
+          key={coverKey}
+          addresses={under === uri ? sharper : [uri, ...sharper]}
+          radius={radius}
+          onLoad={loaded}
+        />
       </View>
     );
   }

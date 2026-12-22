@@ -67,7 +67,7 @@ import { useYtMusicEnabled } from "@/settings/ytMusic";
 
 import { currentHomeArrangement, useHomeArrangement } from "./homeArrangementSetting";
 import { useDiscoverFocus } from "./discoverFocus";
-import { knownGenreMixProfiles, lookedUpProfileOf } from "./artistGenres";
+import { lookedUpProfileOf } from "./artistGenres";
 import { artistMixPools } from "./artistMixPools";
 import {
   discoverSlidersNow,
@@ -317,7 +317,6 @@ const genreMixInputs = Effect.gen(function* () {
     libraryMixProfilesSteps(library),
     recommendationTurnEffect,
   );
-  const cachedProfileOf = knownGenreMixProfiles();
   const graph = recommendationSnapshot.peek().graph;
   const tags = new Map<string, string | null>();
   const hints = new Map<string, readonly string[]>();
@@ -350,7 +349,7 @@ const genreMixInputs = Effect.gen(function* () {
     library: {
       ...library,
       graph,
-      profileOf: (name: string) => libraryProfileOf(name) ?? cachedProfileOf(name),
+      profileOf: (name: string) => libraryProfileOf(name) ?? lookedUpProfileOf(name),
     },
     known: library.known,
     catalog,
