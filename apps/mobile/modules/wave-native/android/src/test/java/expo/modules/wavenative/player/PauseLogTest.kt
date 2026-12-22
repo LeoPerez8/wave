@@ -31,7 +31,7 @@ class PauseLogTest {
       PauseLog.pausedLine(Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST, null, null),
     )
     assertEquals(
-      "Paused at the song's end, for the sleep timer",
+      "Paused at the song's end",
       PauseLog.pausedLine(Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM, null, null),
     )
   }
@@ -73,7 +73,7 @@ class PauseLogTest {
     assertEquals("Wave", causes.take(nowMs = 1_100))
     // Spent: the next pause nobody asked for isn't Wave's.
     assertNull(causes.take(nowMs = 1_200))
-    causes.note("the sleep timer", nowMs = 2_000)
+    causes.note("the notification", nowMs = 2_000)
     assertNull(causes.take(nowMs = 4_500))
   }
 

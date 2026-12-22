@@ -163,7 +163,7 @@ describe("changes", () => {
   it("runs the native tests when wave-native changes", () => {
     assert.equal(
       changes([
-        "apps/mobile/modules/wave-native/android/src/main/java/expo/modules/wavenative/player/SleepTimer.kt",
+        "apps/mobile/modules/wave-native/android/src/main/java/expo/modules/wavenative/player/Crossfade.kt",
       ]).nativeTests,
       true,
     );

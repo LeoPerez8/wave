@@ -28,7 +28,7 @@ class AutoModesTest {
 
   @Test
   fun `other custom actions are not mode commands`() {
-    assertNull(AutoModes.request("expo.modules.wavenative.SLEEP_TIMER_START"))
+    assertNull(AutoModes.request("expo.modules.wavenative.UNKNOWN"))
   }
 
   @Test

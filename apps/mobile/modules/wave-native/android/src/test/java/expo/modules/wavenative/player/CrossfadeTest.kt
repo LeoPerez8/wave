@@ -403,7 +403,7 @@ class CrossfadeTest {
     assertFalse(service.pauseAtEnd)
   }
 
-  @Test fun aPauseByTheSleepTimerKeepsTheJoinItWaitsFor() {
+  @Test fun aCancelledPauseKeepsTheJoinItWaitsFor() {
     val service = measured()
     val fade = crossfade(service).apply { smartBeats = 1 }
     fade.moved("a")
@@ -687,7 +687,7 @@ class CrossfadeTest {
 
   @Test
   fun aSongThatDoesNotMoveOnNaturallyDoesNotFade() {
-    // Repeat one, the last song, or an end-of-song sleep timer.
+    // Repeat one, or the last song.
     val service = Service().apply { movesOnNaturally = false }
     val crossfade = crossfade(service)
     crossfade.playTo(service, 142_000)
@@ -697,7 +697,7 @@ class CrossfadeTest {
   }
 
   @Test
-  fun anEndOfSongSleepTimerSetWhileTheNextSongWaitsCancelsTheOverlap() {
+  fun repeatOneSetWhileTheNextSongWaitsCancelsTheOverlap() {
     val service = Service()
     val crossfade = crossfade(service)
     crossfade.playTo(service, 142_000)

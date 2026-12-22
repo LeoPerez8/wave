@@ -27,7 +27,7 @@ object PauseLog {
       Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY ->
         "Paused: the audio output went away (headphones unplugged or Bluetooth disconnected)"
       Player.PLAY_WHEN_READY_CHANGE_REASON_REMOTE -> "Paused by a remote device"
-      Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM -> "Paused at the song's end, for the sleep timer"
+      Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM -> "Paused at the song's end"
       Player.PLAY_WHEN_READY_CHANGE_REASON_SUPPRESSED_TOO_LONG -> "Paused: another app held the audio too long"
       else -> "Paused for an unknown reason ($reason)"
     }
@@ -90,8 +90,8 @@ object PauseLog {
 /**
  * Who asked for the player's next play or pause, until it makes it a moment later:
  * Wave (the JS module), a controller (the notification, a watch, Android Auto), a
- * media button (a headset) or the service itself (the sleep timer, a song that
- * can't stream). A note that never became a play or pause is forgotten after
+ * media button (a headset) or the service itself (a song that can't
+ * stream). A note that never became a play or pause is forgotten after
  * [WAIT_MS]. Times are elapsed-realtime ms.
  */
 class PauseCauses {
