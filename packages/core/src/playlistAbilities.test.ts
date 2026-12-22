@@ -7,14 +7,13 @@ const actions = (source: Parameters<typeof playlistMenu>[0]["source"]) =>
   playlistMenu({ source, ytMusic: true }).map(({ action }) => action);
 
 describe("playlistAbilities", () => {
-  test("a playlist Wave owns can be edited, sorted, renamed and made collaborative", () => {
+  test("a playlist Wave owns can be edited, sorted and made collaborative", () => {
     assert.deepEqual(playlistAbilities("owned"), {
       songActions: true,
       addSongs: true,
       reorder: true,
       remove: true,
       sort: true,
-      rename: true,
       changeImage: true,
       suggestions: true,
       collaboration: "start",
@@ -28,7 +27,6 @@ describe("playlistAbilities", () => {
       reorder: true,
       remove: true,
       sort: true,
-      rename: true,
       changeImage: true,
       suggestions: true,
       collaboration: "members",
@@ -42,7 +40,6 @@ describe("playlistAbilities", () => {
       reorder: false,
       remove: false,
       sort: false,
-      rename: false,
       changeImage: false,
       suggestions: false,
       collaboration: null,
@@ -56,7 +53,7 @@ describe("playlistAbilities", () => {
     assert.deepEqual([...new Set(Object.values(edits))], [false]);
   });
 
-  test("the menu offers Rename Playlist and its collaboration as the abilities say", () => {
+  test("the menu offers Rename Playlist and its collaboration for a playlist that can be edited", () => {
     const owned = actions({ kind: "owned", collaboration: undefined, fixSongs: false });
     const member = actions({ kind: "owned", collaboration: "member", fixSongs: false });
     const stream = actions({ kind: "stream", download: ["downloadPlaylist"] });

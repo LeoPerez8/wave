@@ -102,7 +102,8 @@ export function InvitePreviewScreen({
             entries={shown.entries}
             customOrder
             members={shown.members}
-            reading={false}
+            skeletons={null}
+            emptyNote={false}
             restLine={null}
             quiet={null}
           />

@@ -99,11 +99,12 @@ test("its songs keep their keys as pages arrive, a repeated song's copies apart"
   ]);
   assert.equal(loading!.entries, undefined);
   assert.ok(loading!.head, "the head's skeletons");
-  assert.equal(first!.reading, true);
+  assert.equal(loading!.skeletons, "page");
+  assert.equal(first!.skeletons, "rest");
   assert.equal(first!.title, "Mixtape");
   assert.equal(new Set(keys(whole!)).size, 5);
   assert.deepEqual(keys(whole!)?.slice(0, 3), keys(first!));
-  assert.equal(whole!.reading, false);
+  assert.equal(whole!.skeletons, null);
   assert.equal(whole!.restLine, null);
 });
 
@@ -118,6 +119,7 @@ test("a playlist that couldn't be read is quiet, with a way to try again", async
   const [model] = await models([{ status: "quiet", reason: "offline" }]);
   assert.equal(model!.entries, undefined);
   assert.equal(model!.head, null);
+  assert.equal(model!.skeletons, null);
   assert.equal(model!.quiet?.reason, "offline");
   assert.equal(typeof model!.quiet?.retry, "function");
 });

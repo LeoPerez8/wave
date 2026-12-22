@@ -17,7 +17,6 @@ export interface PlaylistAbilities {
   readonly reorder: boolean;
   readonly remove: boolean;
   readonly sort: boolean;
-  readonly rename: boolean;
   readonly changeImage: boolean;
   /** Song suggestions to add close its page. */
   readonly suggestions: boolean;
@@ -34,7 +33,6 @@ export const playlistAbilities = (standing: PlaylistStanding): PlaylistAbilities
     reorder: edits,
     remove: edits,
     sort: edits,
-    rename: edits,
     changeImage: edits,
     suggestions: edits,
     collaboration: standing === "owned" ? "start" : standing === "notOwned" ? null : "members",

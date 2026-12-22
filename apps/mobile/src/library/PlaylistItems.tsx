@@ -343,8 +343,14 @@ export interface PlaylistSongs {
   readonly releaseDates?: PlaylistDates | undefined;
   /** A collaborative playlist's members: each row ends with the initial of who added it. */
   readonly members?: readonly CollaborationMember[] | undefined;
-  /** More songs on their way: skeleton rows after the ones read. */
-  readonly reading: boolean;
+  /**
+   * Skeleton rows for songs still on their way online: the whole page's, or the rest after those
+   * read. Null when none are, and for a playlist kept on the phone, which draws only its own data
+   * (docs/spec.md, Fluidity).
+   */
+  readonly skeletons: "page" | "rest" | null;
+  /** A playlist with no songs says so; an invite's preview shows nothing instead. */
+  readonly emptyNote: boolean;
   /** The line under the songs when the rest didn't load. */
   readonly restLine: string | null;
   /** Nothing could be read: this takes the songs' place. */
@@ -412,8 +418,8 @@ export const playPlaylistEntries = (
  * unavailable entry can't be checked and does nothing.
  *
  * Which of these a playlist offers is its [abilities]' to say: one Wave doesn't own has no grip,
- * Add Songs, Remove or suggestions, and an invite's only shows its songs. While songs are read,
- * skeleton rows stand for those to come, and when none could be, a quiet state with Try Again.
+ * Add Songs, Remove or suggestions, and an invite's only shows its songs. While songs come from
+ * online, skeleton rows stand for them, and when none could be, a quiet state with Try Again.
  */
 export function PlaylistItems({
   abilities,
@@ -424,7 +430,8 @@ export function PlaylistItems({
   customOrder,
   releaseDates,
   members = NO_MEMBERS,
-  reading,
+  skeletons,
+  emptyNote,
   restLine,
   quiet,
 }: PlaylistSongs) {
@@ -674,18 +681,18 @@ export function PlaylistItems({
     [setOrder, playlistId],
   );
 
+  // No songs yet, once they're all in.
+  const noSongs = emptyNote && skeletons === null && restLine === null;
   const data = useMemo(
     (): readonly Item[] =>
       items === undefined
         ? []
         : [
             ...shown,
-            ...(found === null && order.length === 0 && !reading && restLine === null
-              ? [EMPTY]
-              : []),
+            ...(noSongs && found === null && order.length === 0 ? [EMPTY] : []),
             ...(recommending ? [RECOMMENDATIONS] : []),
           ],
-    [items, shown, found, order.length, reading, restLine, recommending],
+    [items, shown, noSongs, found, order.length, recommending],
   );
   const rowOf = useCallback(
     (entry: PlaylistPageEntry) => shownEntry(entry, abilities.remove),
@@ -881,7 +888,6 @@ export function PlaylistItems({
     }),
     [bottomInset, recommending, find.minHeight],
   );
-  const loading = items === undefined && quiet === null;
   const listHeader = useMemo(
     () => (
       <CompactTitleHead onLayout={(event) => setLead(event.nativeEvent.layout.height)}>
@@ -898,7 +904,7 @@ export function PlaylistItems({
             )
           }
           // Songs still on their way may match: no "No songs match" until they're all in.
-          allRead={!reading && !loading}
+          allRead={skeletons === null}
           of="playlist"
         />
         {abilities.addSongs && playlistId !== null && found === null && !selecting && (
@@ -906,7 +912,7 @@ export function PlaylistItems({
         )}
       </CompactTitleHead>
     ),
-    [find, head, quiet, reading, loading, abilities.addSongs, found, selecting, playlistId, path],
+    [find, head, quiet, skeletons, abilities.addSongs, found, selecting, playlistId, path],
   );
   const nativeItems = nativeRows ? keptRows(shown) : undefined;
   if (PlaylistDetailViewport && nativeItems !== undefined && playlistId !== null) {
@@ -1050,9 +1056,9 @@ export function PlaylistItems({
           initialScrollOffset={find.initialScrollOffset}
           ListHeaderComponent={listHeader}
           ListFooterComponent={
-            loading ? (
+            skeletons === "page" ? (
               <TrackSkeletons count={PAGE_SKELETON_ROWS} />
-            ) : reading ? (
+            ) : skeletons === "rest" ? (
               <TrackSkeletons />
             ) : restLine !== null ? (
               <QuietFooter line={restLine} retry={null} />

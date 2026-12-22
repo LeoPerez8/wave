@@ -85,7 +85,12 @@ export const useYtPlaylistPage = (id: string): PlaylistPageModel => {
       ),
     entries,
     customOrder: true,
-    reading: load.status === "loaded" && load.rest === "reading",
+    skeletons: loading
+      ? "page"
+      : load.status === "loaded" && load.rest === "reading"
+        ? "rest"
+        : null,
+    emptyNote: true,
     restLine: load.status === "loaded" ? ytPlaylistRestLine(load.rest, language) : null,
     quiet,
   };

@@ -71,7 +71,7 @@ export const playlistMenu = ({
   ytMusic,
   selectable = false,
 }: PlaylistMenuFacts): PlaylistMenuEntry[] => {
-  const { rename, collaboration } = playlistAbilities(
+  const { collaboration } = playlistAbilities(
     source.kind === "stream"
       ? "notOwned"
       : source.collaboration === undefined
@@ -81,7 +81,7 @@ export const playlistMenu = ({
   const own: PlaylistMenuEntry[] =
     source.kind === "owned"
       ? [
-          ...(rename ? [{ action: "renamePlaylist" } as const] : []),
+          { action: "renamePlaylist" },
           // Shared as a playlist on another service, from its menu alone (#483).
           { action: "share" },
           { action: collaboration === "start" ? "makeCollaborative" : "collaboration" },

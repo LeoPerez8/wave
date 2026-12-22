@@ -253,20 +253,6 @@ function PlaylistStatusDetails({
   );
 }
 
-/** Before anything is known of the playlist: the head's skeletons. */
-const LOADING_HEAD = (
-  <PlaylistHead
-    model={{
-      cover: undefined,
-      title: undefined,
-      furniture: null,
-      onMenu: null,
-      play: null,
-      loading: true,
-    }}
-  />
-);
-
 /**
  * The Library's reader of the Playlist page: the playlist [playlistId], which Wave owns (alone or
  * with its members), in the order its song sort shows. Opened from a list that knows the
@@ -331,20 +317,21 @@ export const useLibraryPlaylistPage = (playlistId: number): PlaylistPageModel =>
     playlistId,
     context,
     head:
-      playlist === undefined ? (
-        LOADING_HEAD
-      ) : (
+      playlist === undefined ? null : (
         <LibraryPlaylistHead
           shown={{ playlist, items }}
           abilities={abilities}
           collaboration={collaboration}
         />
       ),
-    entries: items,
+    // One known to be empty says so at once.
+    entries: items ?? (playlist?.trackCount === 0 ? NO_ENTRIES : undefined),
     customOrder: sort.key === "custom",
     releaseDates,
     members: collaboration?.members,
-    reading: false,
+    // Read from the phone: never a skeleton that its songs would then replace.
+    skeletons: null,
+    emptyNote: true,
     restLine: null,
     quiet: null,
   };

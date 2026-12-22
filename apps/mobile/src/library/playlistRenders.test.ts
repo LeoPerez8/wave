@@ -182,7 +182,8 @@ const songs = {
   head: createElement("header"),
   entries: [],
   customOrder: true,
-  reading: false,
+  skeletons: null,
+  emptyNote: true,
   restLine: null,
   quiet: null,
 } as const;
@@ -261,8 +262,12 @@ const streamedPage = (more: Partial<Parameters<typeof PlaylistItems>[0]>) =>
   listOf(playlistAbilities("notOwned"), { playlistId: null, entries: listed, ...more });
 
 test("skeleton rows stand for songs to come, then a line says the rest didn't load", async () => {
-  assert.equal((await streamedPage({ entries: undefined })).ListFooterComponent?.props.count, 6);
-  const reading = await streamedPage({ reading: true });
+  assert.equal(
+    (await streamedPage({ entries: undefined, skeletons: "page" })).ListFooterComponent?.props
+      .count,
+    6,
+  );
+  const reading = await streamedPage({ skeletons: "rest" });
   assert.ok(reading.ListFooterComponent);
   assert.equal(reading.data.length, 2);
   assert.equal(
@@ -270,6 +275,25 @@ test("skeleton rows stand for songs to come, then a line says the rest didn't lo
     "Offline",
   );
   assert.equal((await streamedPage({})).ListFooterComponent, null);
+});
+
+test("an owned playlist whose songs aren't read yet draws no skeleton rows (#2589)", async () => {
+  const list = await listOf(playlistAbilities("owned"), { entries: undefined });
+  assert.equal(list.ListFooterComponent, null);
+  assert.deepEqual(list.data, []);
+  const empty = await listOf(playlistAbilities("owned"), { entries: [] });
+  assert.deepEqual(empty.data, [{ kind: "empty" }]);
+});
+
+test("an invite's preview shows its songs with no skeletons, and nothing when it has none", async () => {
+  const preview = { playlistId: null, emptyNote: false };
+  const list = await listOf(playlistAbilities("invited"), { ...preview, entries: kept });
+  assert.equal(list.data.length, 2);
+  assert.equal(list.ListFooterComponent, null);
+  assert.equal(list.dragSelect, undefined);
+  const empty = await listOf(playlistAbilities("invited"), { ...preview, entries: [] });
+  assert.deepEqual(empty.data, []);
+  assert.equal(empty.ListFooterComponent, null);
 });
 
 test("only a visible playlist with a changed release date refreshes its rows", async () => {
