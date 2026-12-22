@@ -104,7 +104,7 @@ const fakeSpotify = (catalogue: readonly string[]) => {
   return { request, playlists, asked, state };
 };
 
-const sharing = (spotify: ReturnType<typeof fakeSpotify>) => {
+const sharing = (spotify: ReturnType<typeof fakeSpotify>, clipboardLocked = false) => {
   const memory = { id: undefined as string | undefined };
   const clipboard: string[] = [];
   const waits: number[] = [];
@@ -118,7 +118,10 @@ const sharing = (spotify: ReturnType<typeof fakeSpotify>) => {
       remember: (id) => {
         memory.id = id;
       },
-      writeClipboard: (text) => clipboard.push(text),
+      writeClipboard: async (text) => {
+        if (clipboardLocked) throw new Error("The clipboard is locked");
+        clipboard.push(text);
+      },
       sleep: async (ms) => {
         waits.push(ms);
       },
@@ -199,6 +202,12 @@ test("signed out, sharing asks for the sign-in and sends Spotify nothing", async
   spotify.state.status = "expired";
   assert.deepEqual(await share("Viagem", [song("Sol")]), { kind: "signIn", again: true });
   assert.deepEqual(spotify.asked, []);
+  assert.deepEqual(clipboard, []);
+});
+
+test("a link the clipboard refused isn't reported as shared", async () => {
+  const { share, clipboard } = sharing(fakeSpotify(["Sol"]), true);
+  assert.deepEqual(await share("Viagem", [song("Sol")]), { kind: "failed", reason: "failed" });
   assert.deepEqual(clipboard, []);
 });
 
