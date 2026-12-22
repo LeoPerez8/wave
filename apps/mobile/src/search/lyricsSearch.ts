@@ -1,13 +1,12 @@
 import { findLyricMatch } from "@wave/core";
 import * as Effect from "effect/Effect";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import type { SongRow } from "@wave/client";
 import { LibraryStore } from "@/library/LibraryStore";
 
 import { lyricsSearchIndexVersion } from "@/library/lyricsSearchVersion";
 import { appRuntime } from "@/library/runtime";
-import { useStoreWhile } from "@/lib/storeWhile";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 
 import { lyricsQueries } from "./lyricsQueries";
@@ -51,6 +50,10 @@ const lazily = <A>(build: () => A): (() => A) => {
   return () => (built ??= { value: build() }).value;
 };
 const NO_ANSWER: LyricsAnswer = { query: "", library: [], stream: [] };
+
+/** Whether two answers hold the same query and hits; a streamed song is compared by its fields. */
+const sameAnswer = (a: LyricsAnswer, b: LyricsAnswer): boolean =>
+  a === b || JSON.stringify(a) === JSON.stringify(b);
 
 /** Reads the word index for [query] and lets Core choose each hit's line and ranges. */
 const readLyrics = (query: string): Promise<LyricsAnswer> =>
@@ -106,29 +109,33 @@ export const useLocalLyricsSearch = (
   readonly submit: (query: string) => void;
 } => {
   const empty = query.trim() === "";
-  // A scan's index work bumps the version every 350 ms. An empty field has nothing to read
-  // again, so it doesn't follow the version and Search doesn't render for it (#1438).
-  const version = useStoreWhile(lyricsSearchIndexVersion, !empty, -1);
-  const [answer, setAnswer] = useState<LyricsAnswer>(NO_ANSWER);
-  const [queries] = useState(() =>
-    lyricsQueries<LyricsAnswer>({
+  const [answer, setShown] = useState<LyricsAnswer>(NO_ANSWER);
+  const [queries] = useState(() => {
+    let shown = NO_ANSWER;
+    // A read again that finds what is shown sets nothing, so Search doesn't render (#2467).
+    const setAnswer = (next: LyricsAnswer) => {
+      if (sameAnswer(shown, next)) return;
+      shown = next;
+      setShown(next);
+    };
+    return lyricsQueries<LyricsAnswer>({
       read: readLyrics,
       answer: (_query, next) => setAnswer(next),
       fail: () => setAnswer(NO_ANSWER),
       clear: () => setAnswer(NO_ANSWER),
-    }),
-  );
+    });
+  });
   useEffect(() => () => queries.dispose(), [queries]);
 
   useEffect(() => queries.type(query), [queries, query]);
   // The background fill bumps the index's version every few hundred ms: the settled query is
-  // read again, and its last answer stays meanwhile.
-  const seenVersion = useRef(version);
+  // read again, and its last answer stays meanwhile. A bump itself renders nothing, and an
+  // empty field doesn't follow it (#1438): during the re-read after an update, Search rendered
+  // on every bump though its results rarely changed (#2467).
   useEffect(() => {
-    if (seenVersion.current === version) return;
-    seenVersion.current = version;
-    queries.refresh();
-  }, [queries, version]);
+    if (empty) return;
+    return lyricsSearchIndexVersion.subscribe(queries.refresh);
+  }, [queries, empty]);
 
   // The Library's songs by id, made only once an answer has Library hits to join: the songs
   // change with every scan batch, mostly while nothing is typed.

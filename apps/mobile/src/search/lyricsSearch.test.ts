@@ -29,7 +29,6 @@ const boundary = `data:text/javascript,${encodeURIComponent(`
 `)}`;
 const hooks = registerHooks({
   resolve(specifier, context, next) {
-    if (specifier === "@/lib/storeWhile") return next("../lib/storeWhile.ts", context);
     if (specifier.startsWith("@/")) return { url: boundary, shortCircuit: true };
     if (specifier === "./lyricsQueries") return next("./lyricsQueries.ts", context);
     return next(specifier, context);
@@ -183,6 +182,35 @@ test("with nothing typed, the filling index changing renders nothing", async (t)
       io.bumpVersion();
     });
     assert.deepEqual(io.reads, ["love", "love"], "with a query, a bump reads it again");
+  } finally {
+    await view.unmount();
+  }
+});
+
+test("the index changing renders Lyrics only when its results changed", async (t) => {
+  // The re-read after an update bumps the version every 350 ms for its whole run, while most
+  // songs it rewrites aren't among the results (#2467).
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  io.reads.length = 0;
+  io.answerWith(() => Promise.resolve([{ trackId: 1, lyrics: "I love you" }]));
+  const view = await mount("love");
+  try {
+    await view.submit("love");
+    assert.deepEqual(view.lines(), ["I love you"]);
+    const before = view.renders();
+    for (let bump = 0; bump < 3; bump++)
+      await act(async () => {
+        io.bumpVersion();
+      });
+    assert.deepEqual(io.reads, ["love", "love", "love", "love"], "each bump reads it again");
+    assert.equal(view.renders(), before, "the same results render nothing");
+
+    io.answerWith(() => Promise.resolve([{ trackId: 1, lyrics: "[00:12.00]I love you" }]));
+    await act(async () => {
+      io.bumpVersion();
+    });
+    assert.equal(view.renders(), before + 1, "a hit that gained its line's time renders");
+    assert.deepEqual(view.lines(), ["I love you"]);
   } finally {
     await view.unmount();
   }
