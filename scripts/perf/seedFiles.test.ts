@@ -236,6 +236,10 @@ describe("seedAnsweredTour", () => {
     for (const card of FIRST_RUN_TOUR_CARDS) assert.equal(answers.get(`firstRun.${card}`), "done");
   });
 
+  it("answers the release dates notice, which would cover a run's page (#2483)", () => {
+    assert.equal(stored().get("releaseDates.notice"), "true");
+  });
+
   it("keeps expo-sqlite's key-value table, so Wave opens the file as its own", () => {
     const db = new DatabaseSync(":memory:");
     db.exec(answeredTourSql);

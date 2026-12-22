@@ -203,7 +203,9 @@ export const seedDatabases = (
  * `src/sync/signInInvitation.tsx` keeps them). The seed opens Wave with all-files access, which Wave
  * takes for a phone that used it before the tour, so it owes that phone the Open song links card
  * (`dueOnUpdate`). A snapshot keeps it owed on every run, and the card opened over Home before a
- * lane's first tap, which closed it instead of switching tabs (#1649).
+ * lane's first tap, which closed it instead of switching tabs (#1649). The release dates notice
+ * (`releaseDates.notice`, `src/library/releaseDates.ts`) is answered for the same reason: online,
+ * the first lookup opens it over the page a run is on (#2483).
  */
 export const answeredTourSql =
   "CREATE TABLE IF NOT EXISTS storage (key TEXT PRIMARY KEY NOT NULL, value TEXT);" +
@@ -211,6 +213,7 @@ export const answeredTourSql =
   ["signInInvitation", ...FIRST_RUN_TOUR_CARDS]
     .map((key) => `('firstRun.${key}', 'done')`)
     .join(", ") +
+  ", ('releaseDates.notice', 'true')" +
   ";";
 
 /** The root shell command that writes [answeredTourSql] into [pkg]'s key-value store. */

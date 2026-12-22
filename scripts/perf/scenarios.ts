@@ -187,6 +187,15 @@ const OPEN_LIBRARY_HEALTH: readonly Action[] = [
 ];
 /** A Library Health row, by its name: its label goes on with the count and where the fix comes from. */
 const healthRow = (name: string): Target => ({ descPrefix: `${name}, ` });
+/**
+ * Library Health with the header's Back already found: while a long problem list mounts its rows,
+ * the UI never idles and `uiautomator` can't look for it there (#2436).
+ */
+const OPEN_LIBRARY_HEALTH_BACK_KNOWN: readonly Action[] = [
+  ...OPEN_LIBRARY_HEALTH,
+  { kind: "tap", target: { desc: "Back" } },
+  { kind: "tap", target: LIBRARY_HEALTH },
+];
 /** Library Health scrolled to its end: the Playlists section and Swapped for You (#2483). */
 const OPEN_LIBRARY_HEALTH_END: readonly Action[] = [
   ...OPEN_LIBRARY_HEALTH,
@@ -211,6 +220,7 @@ const PT_BR: Readonly<Record<string, string>> = {
   "About Wave": "Sobre o Wave",
   Favorites: "Favoritas",
   "Library Health": "Saúde da biblioteca",
+  "No Cover": "Sem capa",
   "No Lyrics": "Sem letra",
   Duplicates: "Duplicadas",
   "Music Videos": "Videoclipes",
@@ -594,8 +604,18 @@ export const SCENARIOS: readonly Scenario[] = [
     readOnly: true,
     byName: true,
     summary: "Library Health › No Lyrics (every song of a seed without --lyrics) and back (#2436).",
-    setup: OPEN_LIBRARY_HEALTH,
+    setup: OPEN_LIBRARY_HEALTH_BACK_KNOWN,
     steps: () => pushPop(healthRow("No Lyrics")),
+    iterations: 10,
+    warmup: 1,
+  },
+  {
+    name: "push-health-cover",
+    readOnly: true,
+    byName: true,
+    summary: "Library Health › No Cover (every album of the seed) and back (#2436).",
+    setup: OPEN_LIBRARY_HEALTH_BACK_KNOWN,
+    steps: () => pushPop(healthRow("No Cover")),
     iterations: 10,
     warmup: 1,
   },

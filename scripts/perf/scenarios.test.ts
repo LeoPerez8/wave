@@ -44,8 +44,24 @@ describe("Library Health's pages (#2436)", () => {
     assert.deepEqual(pushed("push-settings-library"), [LIBRARY, BACK]);
     assert.deepEqual(findScenario("push-library-health")?.setup, [...OPEN_SETTINGS, LIBRARY]);
     assert.deepEqual(pushed("push-library-health"), [HEALTH, BACK]);
-    for (const name of ["push-health-list", "push-health-duplicates"])
-      assert.deepEqual(findScenario(name)?.setup, [...OPEN_SETTINGS, LIBRARY, HEALTH]);
+    assert.deepEqual(findScenario("push-health-duplicates")?.setup, [
+      ...OPEN_SETTINGS,
+      LIBRARY,
+      HEALTH,
+    ]);
+    // Back is found before a long list mounts, as uiautomator can't look for it meanwhile.
+    for (const name of ["push-health-list", "push-health-cover"])
+      assert.deepEqual(findScenario(name)?.setup, [
+        ...OPEN_SETTINGS,
+        LIBRARY,
+        HEALTH,
+        BACK,
+        HEALTH,
+      ]);
+    assert.deepEqual(pushed("push-health-cover"), [
+      { kind: "tap", target: { descPrefix: "No Cover, " } },
+      BACK,
+    ]);
     assert.deepEqual(pushed("push-health-list"), [
       { kind: "tap", target: { descPrefix: "No Lyrics, " } },
       BACK,
@@ -61,6 +77,7 @@ describe("Library Health's pages (#2436)", () => {
       "push-settings-library",
       "push-library-health",
       "push-health-list",
+      "push-health-cover",
       "push-health-duplicates",
       "scroll-health-list",
     ]) {
