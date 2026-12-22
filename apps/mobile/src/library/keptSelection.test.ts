@@ -100,6 +100,7 @@ const [{ ArtistTabsList }, { ArtistsList, AlbumsList }, selection] = await loadW
           shown, found: ${PAGE}.found, query: "", clear: () => {}, openingOffset: 0,
         })`,
       },
+      "./sharedQueries": { useLibraryQueryState: '() => "ready"' },
       "./useSpine": { useSpine: "() => ({ show: false, rowInset: 0 })" },
       "./favoritesFilter": { useFavoritesFilter: `() => ${PAGE}.pill` },
       "./hooks": {
