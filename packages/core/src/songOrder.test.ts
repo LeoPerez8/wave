@@ -70,7 +70,6 @@ describe("songOrderTerms", () => {
     const songs = library();
     for (const sort of SONG_SORTS) {
       const expected = sortSongs(songs, sort).map((song) => song.id);
-      // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh reversed copy
       const actual = songs.toReversed().sort(orderBy(songOrderTerms(sort)));
       assert.deepEqual(
         actual.map((song) => song.id),

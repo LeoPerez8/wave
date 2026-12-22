@@ -823,7 +823,6 @@ const MAX_SEED_SONGS = 200;
 /** Up to `MAX_SEED_SONGS` of [songs], the most played, in their order. */
 const mostPlayed = (songs: readonly MagicSeedSong[]): readonly MagicSeedSong[] => {
   if (songs.length <= MAX_SEED_SONGS) return songs;
-  // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
   const kept = new Set([...songs].sort((a, b) => b.plays - a.plays).slice(0, MAX_SEED_SONGS));
   return songs.filter((song) => kept.has(song));
 };
@@ -1316,7 +1315,6 @@ export const magicRadioArtists = (
   const counts = new Map<string, number>();
   for (const artist of seedArtists) counts.set(artist, (counts.get(artist) ?? 0) + 1);
   const ranked = [...counts.entries()];
-  // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
   ranked.sort((a, b) => b[1] - a[1]);
   return ranked.slice(0, RADIO_ARTISTS).map(([artist]) => artist);
 };

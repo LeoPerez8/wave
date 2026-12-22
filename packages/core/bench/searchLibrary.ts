@@ -38,7 +38,6 @@ export const searchLibrary = (songs: number) => {
     playlists: rows(200, 2),
     genres: rows(300, 1),
   };
-  // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array
   library.songs.sort(compareRows);
   return { library, name };
 };

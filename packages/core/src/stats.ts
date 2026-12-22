@@ -77,7 +77,6 @@ export const rankEntityPlays = <A extends EntityPlayTotals>(
 ): A[] =>
   totals
     .filter((entry) => entry.countedPlays > 0)
-    // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh copy; Hermes lacks toSorted
     .sort(compareEntities)
     .slice(0, limit);
 
@@ -140,7 +139,6 @@ const compareRanked = (a: PlayTotals, b: PlayTotals): number => compareTotals(a,
 export const rankPlays = <A extends PlayTotals>(totals: readonly A[], limit: number): A[] =>
   totals
     .filter((entry) => entry.countedPlays > 0)
-    // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh copy; Hermes lacks toSorted
     .sort(compareRanked)
     .slice(0, limit);
 
@@ -160,7 +158,6 @@ export interface SongPlayTotals extends Totals {
 export const rankSongPlays = <A extends SongPlayTotals>(totals: readonly A[], limit: number): A[] =>
   totals
     .filter((entry) => entry.countedPlays > 0)
-    // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh copy; Hermes lacks toSorted
     .sort((a, b) => compareTotals(a, b) || compareTrackRefs(a.song, b.song))
     .slice(0, limit);
 

@@ -9,9 +9,10 @@
 //   --list                    print the selection instead of running it
 // Each package runs its own "test" script's node options in its own folder, with the selected
 // files in place of its patterns. A test is reached when it imports a changed file, directly or
-// through other files and @wave/* packages; a test that reads files or runs programs (a scanner)
-// runs whenever its package, or a workspace package it depends on, changed. A change to a
-// package.json, the lockfile, a tsconfig, a patch or this script runs everything.
+// through other files and @wave/* packages; a test that reads files or runs programs, or imports a
+// helper that lists a folder (a scanner), runs whenever its package, or a workspace package it
+// depends on, changed. A change to a package.json, the lockfile, a tsconfig, a patch or this
+// script runs everything.
 //   --times                   print every test file's time
 //   --jobs 8                  optionally share a test process limit across suites
 // Every run records each test file's time for diagnostics; shards are balanced by historical times.
@@ -80,6 +81,34 @@ const scannerSource =
 
 /** A test that reads files or runs programs can depend on files no import names. */
 export const isScanner = (source: string): boolean => scannerSource.test(source);
+
+const readSource = (file: string): string => readFileSync(abs(file), "utf8");
+
+const listsFolder = /\b(?:readdirSync|globSync|readdir|glob|opendir)\s*\(/;
+
+/**
+ * The scanners among `tests`, each with the source that says what it reads: its own, plus the
+ * modules it imports directly that list a folder. Reading a named file or running a program
+ * doesn't count in a helper: shared harnesses do that, and they would make scanners of hundreds
+ * of ordinary tests. Nor does a module further down, which is mostly the code under test.
+ */
+export const findScanners = (
+  tests: string[],
+  imports: Map<string, string[]>,
+  read: (file: string) => string = readSource,
+): Map<string, string> => {
+  const scanners = new Map<string, string>();
+  for (const test of tests) {
+    const source = read(test);
+    const helpers = (imports.get(test) ?? [])
+      .filter((file) => codeFile.test(file))
+      .map(read)
+      .filter((helper) => listsFolder.test(helper));
+    if (isScanner(source) || helpers.length > 0)
+      scanners.set(test, [source, ...helpers].join("\n"));
+  }
+  return scanners;
+};
 
 /** Files that change what every test sees. */
 export const isGlobalChange = (file: string): boolean =>
@@ -543,15 +572,11 @@ const main = async () => {
   let selected = new Set(suites.flatMap((s) => s.tests));
   if (flag("--affected")) {
     const tests = [...selected];
-    const scanners = new Map<string, string>();
-    for (const test of tests) {
-      const source = readFileSync(abs(test), "utf8");
-      if (isScanner(source)) scanners.set(test, source);
-    }
+    const imports = importGraph(tests);
     const result = selectAffected({
       suites,
-      imports: importGraph(tests),
-      scanners,
+      imports,
+      scanners: findScanners(tests, imports),
       changed: changedSince(value("--affected") ?? "origin/main"),
     });
     selected = result.tests;

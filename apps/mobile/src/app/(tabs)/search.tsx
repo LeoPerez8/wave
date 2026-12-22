@@ -453,14 +453,16 @@ const SearchContent = memo(function SearchContent({
   // A tapped Genius result plays what its long press would, one at a time; its row shows
   // it's being looked up meanwhile. One found nowhere shows a toast and stays in Search.
   const [pendingGeniusHit, setPendingGeniusHit] = useState<number | null>(null);
-  const [openGeniusHit] = useState(() =>
-    geniusHitOpener(geniusHitLookup, {
+  const [openGeniusHit] = useState(() => {
+    const open = geniusHitOpener(geniusHitLookup, {
       play: (song) => void playSearchSong(song),
       notFound: () =>
         void showToast(currentLocalisation().strings.playbackText.couldntFindThisSong),
       pending: (hit) => setPendingGeniusHit(hit?.id ?? null),
-    }),
-  );
+    });
+    // A lookup that fails counts as found nowhere, so this never rejects.
+    return (hit: GeniusLyricsHit) => void open(hit);
+  });
 
   // The search key asks the lyrics and remembers the search; with results shown for the query as
   // typed, it also runs the tap of the first result row Core picks (#1953), which remembers it.

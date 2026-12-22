@@ -1,0 +1,131 @@
+import IconDots from "@tabler/icons-react-native/IconDots";
+import { largeCoverRadius } from "@wave/core";
+import type { ReactNode } from "react";
+import { useWindowDimensions, View } from "react-native";
+
+import { Artwork } from "@/catalog/Artwork";
+import { CELL, grid } from "@/catalog/grid";
+import { Mosaic } from "@/catalog/Mosaic";
+import { LineWithActions, PlayShuffle } from "@/catalog/PlayShuffle";
+import { HiddenSkeletonBox, HiddenSkeletonLine, PlayShuffleSkeleton } from "@/catalog/Skeletons";
+import { CompactTitleMark } from "@/components/CompactTitle";
+import { IconButton } from "@/components/IconButton";
+import { Text } from "@/components/Text";
+import { useLocalisation } from "@/localisation/localisation";
+import { Press } from "@/motion/Press";
+
+/** A playlist's cover: its songs' mosaic (a Library playlist's) or its own artwork. */
+export type PlaylistHeadCover =
+  | { readonly kind: "mosaic"; readonly paths: readonly string[] }
+  | { readonly kind: "artwork"; readonly url: string | null };
+
+/**
+ * What the Playlist page's head shows, whatever the playlist was read from (spec #2577): the
+ * Library and YouTube Music fill it in, and the head never asks which.
+ */
+export interface PlaylistHeadModel {
+  /** Its cover; none (a skeleton) while nothing is known yet. */
+  readonly cover: PlaylistHeadCover | undefined;
+  /** Tapping the cover opens its image card (a playlist Wave owns). */
+  readonly onCoverPress?: (() => void) | undefined;
+  /** Drawn over the cover (an import's ring). */
+  readonly coverOverlay?: ReactNode;
+  /** Its title; none (a skeleton) while nothing is known yet. */
+  readonly title: string | undefined;
+  /** Who made it, under the title ("" or none: no line). */
+  readonly maker?: string | undefined;
+  /** A collaborative playlist's members, under the title. */
+  readonly members?: ReactNode;
+  /** Its count and length; none while it loads (a skeleton). */
+  readonly furniture: string | null;
+  /** Opens the ⋯ menu: the entries this playlist allows (Core's `playlistMenu`). */
+  readonly onMenu: (() => void) | null;
+  /** Its status line under the furniture (a download's progress, an import's…). */
+  readonly status?: ReactNode;
+  /** Play and Shuffle; none with nothing to play. */
+  readonly play: ((shuffle: boolean) => void) | null;
+  /** Still being read: skeletons for the furniture and Play / Shuffle. */
+  readonly loading?: boolean | undefined;
+}
+
+/**
+ * The Playlist page's head, one for every playlist: cover, title, maker or members, count and
+ * length with ⋯ at their end, its status line, then Play / Shuffle.
+ */
+export function PlaylistHead({ model }: { model: PlaylistHeadModel }) {
+  const { strings } = useLocalisation();
+  const { width } = useWindowDimensions();
+  const size = width - grid.margin * 2;
+  const radius = largeCoverRadius(size);
+  const { cover, onCoverPress, title, maker, onMenu, play, loading = false } = model;
+  const art =
+    cover === undefined ? (
+      <HiddenSkeletonBox width={size} height={size} radius={radius} />
+    ) : cover.kind === "mosaic" ? (
+      <Mosaic paths={cover.paths} size={size} radius={radius} />
+    ) : (
+      <Artwork uri={cover.url ?? undefined} size={size} radius={radius} />
+    );
+  const menu = onMenu !== null && (
+    <IconButton
+      icon={IconDots}
+      label={strings.playlists.playlistActions}
+      opensMenu
+      onPress={onMenu}
+    />
+  );
+  return (
+    <View style={{ gap: CELL * 2, paddingBottom: CELL }}>
+      {onCoverPress === undefined ? (
+        <View>
+          {art}
+          {model.coverOverlay}
+        </View>
+      ) : (
+        <Press
+          accessibilityRole="button"
+          accessibilityLabel={strings.playlists.playlistImage}
+          haptic="selection"
+          depth={0.02}
+          opensMenu
+          onPress={onCoverPress}
+        >
+          {art}
+          {model.coverOverlay}
+        </Press>
+      )}
+      <View style={{ gap: CELL / 2 }}>
+        {title === undefined ? (
+          <HiddenSkeletonLine lineHeight={34} width="70%" />
+        ) : (
+          <CompactTitleMark>
+            <Text variant="title1" accessibilityRole="header">
+              {title}
+            </Text>
+          </CompactTitleMark>
+        )}
+        {maker !== undefined && maker !== "" && (
+          <Text variant="body" weight={500} tone="secondary">
+            {maker}
+          </Text>
+        )}
+        {model.members}
+        {model.furniture === null ? (
+          loading && <HiddenSkeletonLine lineHeight={18} width="40%" />
+        ) : (
+          <LineWithActions actions={menu}>
+            <Text variant="catalog" tone="secondary" tabular>
+              {model.furniture}
+            </Text>
+          </LineWithActions>
+        )}
+        {model.status}
+      </View>
+      {loading ? (
+        <PlayShuffleSkeleton />
+      ) : (
+        play !== null && <PlayShuffle onPlay={() => play(false)} onShuffle={() => play(true)} />
+      )}
+    </View>
+  );
+}

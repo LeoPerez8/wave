@@ -78,11 +78,10 @@ export const libraryEn = {
   loading: "Loading…",
   loadingSongs: "Loading songs",
   loadingDetail: {
-    album: "Loading album",
     artist: "Loading artist",
     genre: "Loading genre",
     playlist: "Loading playlist",
-  } satisfies Record<DetailNoun, string>,
+  } satisfies Record<Exclude<DetailNoun, "album">, string>,
   gone: {
     album: "This album is gone",
     artist: "This artist is gone",
@@ -337,10 +336,8 @@ export const libraryEn = {
   ytPlaylistRestOffline: "You're offline, so the rest of this playlist didn't load.",
   ytPlaylistRestFailed:
     "The rest of this playlist didn't load. Go back and open it again to try once more.",
-  /** What a YT Music list page is, before its count and length ("Album · 2013"). */
+  /** What a YT Music playlist's result, or a Discover mix's page before its count, says it is. */
   pageKind: {
-    album: "Album",
-    albumOf: (year: number): string => `Album · ${year}`,
     playlist: "Playlist",
     mix: "Mix",
   },

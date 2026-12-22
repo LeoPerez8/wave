@@ -3,60 +3,17 @@
   "minimumVersion": "3.33.1",
   // Manifests and built-in Expo, Expo Router, React Native, and node:test
   // plugins discover app routes, config plugins, package exports, and tests.
-  // These maintenance CLIs are invoked directly, outside package scripts.
   "entry": [
     // The standalone design review HTML loads these browser assets directly.
     "docs/design/smart-shuffle/review.js",
     "docs/design/smart-shuffle/review.css",
-    // The offline guest preview runs by path (docs/canvas.md, Party Requests).
-    "apps/mobile/scripts/canvas/party.mjs",
-    // Metro invokes partyPage.cjs, which gives this guest page entry to esbuild.
-    "apps/mobile/scripts/partyGuest.js",
-    "apps/mobile/scripts/check-release-tag.ts",
-    "apps/sync/scripts/retire-legacy-accounts.ts",
-    "scripts/ci/step-durations-cli.ts",
-    "scripts/ci/kept-apk.ts",
-    "scripts/ci/next-version.ts",
-    "scripts/ci/apk-version.ts",
-    "scripts/ci/update-config.ts",
-    "apps/updates/scripts/publish.ts",
-    // The one-off desktop cleanup runs by path (apps/updates/README.md, What R2 holds).
-    "apps/updates/scripts/desktop-retention.ts",
-    // The notes answer's backfill and its CPU bench run by path (apps/updates/README.md, Notes).
-    "apps/updates/scripts/notes-answer.ts",
-    "apps/updates/scripts/notes-cpu.ts",
-    "scripts/ci/previous-tag.ts",
-    "scripts/ci/merged-prs.ts",
-    "scripts/genre-pilot/audit-profile-coverage.ts",
-    "scripts/genre-pilot/audit-recordings.mjs",
-    "scripts/genre-pilot/baseline.ts",
-    "scripts/genre-pilot/fill.ts",
-    "scripts/genre-pilot/measure-direct-reach.ts",
-    "scripts/genre-pilot/measure-library-baseline.ts",
-    "scripts/genre-pilot/measure-profile-reach.ts",
-    "scripts/genre-pilot/measure-usable-evidence.ts",
-    "scripts/genre-pilot/replay.ts",
-    "scripts/queue-capture/replay.ts",
-    "apps/desktop/scripts/sampleRadio.ts",
-    "scripts/music-folder/organize.ts",
-    "scripts/release-lookup/sample.ts",
-    // #608's tap bench runs by path (docs/verification/602-608.md).
-    "apps/mobile/bench/playlistRecommendationTap.ts",
-    // #1432's benches and emulator seed run by path (docs/performance/1436-scan-js.md,
-    // docs/agents/emulator-checks.md).
-    "apps/mobile/bench/replayReads.ts",
-    "apps/mobile/bench/scanEnd.ts",
-    // #1984's CPU bench runs by path (apps/sync/README.md, CPU per request).
-    "apps/sync/scripts/cpu-bench.ts",
-    "scripts/perf/seed.ts",
-    // These manual measurements and trace builds are run directly by path, not package scripts.
-    "apps/mobile/bench/keptMixInputs.ts",
+    // Everything in these folders counts as run by path. `*` also matches `/`, so
+    // `apps/*/scripts/**` would cover a scripts folder inside an app's src: name each package.
+    "scripts/**",
+    "apps/{desktop,mobile,sync,updates}/scripts/**",
+    "{apps/mobile,packages/client,packages/core}/bench/**",
+    // A trace build loads this polyfill first; nothing imports it.
     "apps/mobile/moduleInitTiming.js",
-    "packages/core/bench/creditPasses.ts",
-    "packages/core/bench/mixPools.ts",
-    // #2249's release-answer read bench runs by path (docs/performance/2245-experiment-log.md).
-    "packages/client/bench/releaseAnswers.ts",
-    "scripts/**/*.test.ts",
     // electron-vite builds the desktop from these: main, the audio process, the preload and the window.
     "apps/desktop/src/main/index.ts",
     "apps/desktop/src/main/audio/process.ts",
@@ -69,12 +26,6 @@
   // Android loads this WebView asset through Kotlin rather than a JS import.
   "dynamicallyLoaded": [
     "apps/mobile/modules/wave-native/android/src/main/assets/wave_po_token.html",
-    // The desktop store loader substitutes these exports for platform imports.
-    "apps/mobile/bench/fastAgain/platformDatabase.ts",
-    // runner.ts discovers each module and reads its bench export at runtime.
-    "apps/mobile/bench/fastAgain/benches/*.ts",
-    // run-tests.ts hands this reporter to node --test by URL.
-    "scripts/ci/file-times-reporter.mjs",
   ],
   "ignorePatterns": [
     "**/node_modules/**",
@@ -99,9 +50,6 @@
     "apps/mobile/expo-env.d.ts",
     "apps/mobile/uniwind-types.d.ts",
   ],
-  // A frozen copy of Search before #2248, kept as searchWriteTax.ts's baseline
-  // (docs/performance/2248-indexed-search.md): it keeps the API it had, used or not.
-  "ignoreFindings": ["packages/core/bench/before2248/**"],
   "ignoreDependencies": [
     // app.config.ts embeds these font assets at native prebuild time.
     "@expo-google-fonts/inter",

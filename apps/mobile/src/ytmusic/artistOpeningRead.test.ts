@@ -118,3 +118,27 @@ test("back online on mobile data with the switch off, or after the page left, it
   await flush();
   assert.equal(network.requests, 0);
 });
+
+test("Try Again under a Library artist's quiet line asks once more, and offline says so again", async () => {
+  const { reader, network } = phone([
+    () => Promise.reject({ reason: "failed" }),
+    async () => found,
+  ]);
+  reader.open("Justice");
+  reader.update(phonePage);
+  await flush();
+  assert.equal(network.requests, 1);
+
+  network.connected = false;
+  reader.tryAgain();
+  await flush();
+  assert.equal(network.requests, 1);
+  assert.deepEqual(reader.snapshot().state, { status: "ready", saved: null, failure: "offline" });
+
+  network.connected = true;
+  reader.tryAgain();
+  await flush();
+  assert.equal(network.requests, 2);
+  assert.deepEqual(reader.snapshot().state, { status: "ready", saved: found, failure: null });
+  reader.close();
+});

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createElement } from "react";
-import { releaseAnswerKey } from "@wave/core";
+import { createElement, isValidElement, type ReactElement, type ReactNode } from "react";
+import { playlistAbilities, releaseAnswerKey, type PlaylistAbilities } from "@wave/core";
 import { useStoreInSight } from "../lib/sight.ts";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { NavigationContext } from "expo-router/build/react-navigation/core/NavigationContext";
@@ -87,7 +87,7 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, { setTypedRel
         "export const CELL=8,grid={margin:8,row:44,gutter:8,stateCell:32}",
       ),
       "@/localisation/localisation": stubModule(
-        "export const useLocalisation=()=>({strings:{playlists:{}}})",
+        "export const useLocalisation=()=>({strings:{playlists:{},library:{}}})",
       ),
       "@/catalog/rowDrag": stubModule(
         "export const ROW=48,useDraggedRow=()=>{},useRowDrag=()=>({drag:null})",
@@ -105,11 +105,14 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, { setTypedRel
       "@/selection/useDragSelect": stubModule("export const useDragSelect=()=>({})"),
       "@/settings/ytMusic": stubModule("export const useYtMusicEnabled=()=>null"),
       "@/songs/SongList": stubModule(
-        'export const SongList=()=>{globalThis.playlistRenderTest.count("SongList");return null}',
+        'export const SongList=props=>{globalThis.playlistRenderTest.count("SongList");globalThis.playlistRenderTest.list=props;return null}',
       ),
-      "@/songs/songListSources": stubModule("export const librarySongEntry=()=>null"),
+      "@/songs/songListSources": stubModule("export const librarySongEntry=()=>({})"),
       "@/theme/useThemeColor": stubModule("export const useThemeColor=()=>null"),
       "@/overlay/toast": stubModule("export const showToast=()=>null"),
+      "@/catalog/QuietFooter": stubModule("export const QuietFooter=()=>null"),
+      "@/catalog/QuietState": stubModule("export const QuietState=()=>null"),
+      "@/catalog/Skeletons": stubModule("export const TrackSkeletons=()=>null"),
       "@/ytmusic/YtSongActions": stubModule(
         "export const openYtSongActions=()=>null,runYtSongSwipe=()=>null",
       ),
@@ -172,18 +175,136 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, { setTypedRel
     },
   );
 
+/** A playlist's songs as its page takes them, with none to show yet. */
+const songs = {
+  playlistId: 1,
+  context: { kind: "playlist", id: "1" },
+  head: createElement("header"),
+  entries: [],
+  customOrder: true,
+  skeletons: null,
+  emptyNote: true,
+  restLine: null,
+  quiet: null,
+} as const;
+
+interface ListProps {
+  readonly data: readonly unknown[];
+  readonly keyExtractor: (item: unknown) => string;
+  readonly song: (item: unknown) => { readonly facts?: { readonly inPlaylist?: boolean } };
+  readonly decorateRow: (row: ReactElement, item: unknown, index: number) => ReactNode;
+  readonly rowActions: (item: unknown, index: number) => readonly { readonly name: string }[];
+  readonly onSongRemove?: unknown;
+  readonly dragSelect?: unknown;
+  readonly ListHeaderComponent: ReactElement<{ readonly children: ReactNode }>;
+  readonly ListFooterComponent: ReactElement<{
+    readonly count?: number;
+    readonly line?: string;
+  }> | null;
+}
+
+/** What the page's list is given for a playlist that allows [abilities]. */
+const listOf = async (
+  abilities: PlaylistAbilities,
+  more: Partial<Parameters<typeof PlaylistItems>[0]>,
+): Promise<ListProps> => {
+  let tree: ReactTestRenderer | undefined;
+  await act(() => {
+    tree = create(createElement(PlaylistItems, { ...songs, abilities, ...more }));
+  });
+  await act(() => tree!.unmount());
+  return (globalThis as unknown as { playlistRenderTest: { list: ListProps } }).playlistRenderTest
+    .list;
+};
+
+type Entries = NonNullable<Parameters<typeof PlaylistItems>[0]["entries"]>;
+const streamed = (place: object) => ({ source: "stream", song: { videoId: "same" }, ...place });
+const kept = [{ itemId: 1 }, { itemId: 2 }].map(streamed) as unknown as Entries;
+const listed = [{ key: "a" }, { key: "b" }].map(streamed) as unknown as Entries;
+
+/** Whether the Add Songs tile follows the head. */
+const addsSongs = (list: ListProps): boolean => {
+  const { children } = list.ListHeaderComponent.props;
+  return Array.isArray(children) && children.slice(1).some((child) => isValidElement(child));
+};
+
+test("an owned playlist's songs move and leave it, under Add Songs", async () => {
+  const list = await listOf(playlistAbilities("owned"), { entries: kept });
+  const row = createElement("row");
+  assert.notEqual(list.decorateRow(row, list.data[0], 0), row, "a grip wraps the row");
+  assert.deepEqual(
+    list.rowActions(list.data[0], 0).map(({ name }) => name),
+    ["moveDown"],
+  );
+  assert.equal(list.song(list.data[0]).facts?.inPlaylist, true);
+  assert.ok(list.onSongRemove);
+  assert.ok(addsSongs(list));
+  assert.ok(list.dragSelect);
+});
+
+test("a playlist Wave doesn't own keeps selection and leaves no edit behind", async () => {
+  const list = await listOf(playlistAbilities("notOwned"), { playlistId: null, entries: listed });
+  const row = createElement("row");
+  assert.equal(list.decorateRow(row, list.data[0], 0), row, "no grip, nor its room");
+  assert.deepEqual(list.rowActions(list.data[0], 0), []);
+  assert.equal(list.song(list.data[0]).facts?.inPlaylist, false);
+  assert.equal(list.onSongRemove, undefined);
+  assert.ok(!addsSongs(list));
+  assert.deepEqual(
+    list.data.map((item) => list.keyExtractor(item)),
+    ["a", "b"],
+  );
+  assert.ok(list.dragSelect);
+});
+
+/** What the list of a playlist Wave doesn't own is given: two songs unless [more] says otherwise. */
+const streamedPage = (more: Partial<Parameters<typeof PlaylistItems>[0]>) =>
+  listOf(playlistAbilities("notOwned"), { playlistId: null, entries: listed, ...more });
+
+test("skeleton rows stand for songs to come, then a line says the rest didn't load", async () => {
+  assert.equal(
+    (await streamedPage({ entries: undefined, skeletons: "page" })).ListFooterComponent?.props
+      .count,
+    6,
+  );
+  const reading = await streamedPage({ skeletons: "rest" });
+  assert.ok(reading.ListFooterComponent);
+  assert.equal(reading.data.length, 2);
+  assert.equal(
+    (await streamedPage({ restLine: "Offline" })).ListFooterComponent?.props.line,
+    "Offline",
+  );
+  assert.equal((await streamedPage({})).ListFooterComponent, null);
+});
+
+test("an owned playlist whose songs aren't read yet draws no skeleton rows (#2589)", async () => {
+  const list = await listOf(playlistAbilities("owned"), { entries: undefined });
+  assert.equal(list.ListFooterComponent, null);
+  assert.deepEqual(list.data, []);
+  const empty = await listOf(playlistAbilities("owned"), { entries: [] });
+  assert.deepEqual(empty.data, [{ kind: "empty" }]);
+});
+
+test("an invite's preview shows its songs with no skeletons, and nothing when it has none", async () => {
+  const preview = { playlistId: null, emptyNote: false };
+  const list = await listOf(playlistAbilities("invited"), { ...preview, entries: kept });
+  assert.equal(list.data.length, 2);
+  assert.equal(list.ListFooterComponent, null);
+  assert.equal(list.dragSelect, undefined);
+  const empty = await listOf(playlistAbilities("invited"), { ...preview, entries: [] });
+  assert.deepEqual(empty.data, []);
+  assert.equal(empty.ListFooterComponent, null);
+});
+
 test("only a visible playlist with a changed release date refreshes its rows", async () => {
   const props = {
-    playlistId: 1,
-    items: [],
-    canAddSongs: false,
-    header: createElement("header"),
-    empty: createElement("empty"),
+    ...songs,
+    abilities: playlistAbilities("owned"),
   };
   const song = { title: "One", artist: "Band", album: "Album" };
   const entries = [{ source: "library", track: song }] as unknown as Parameters<
-    typeof PlaylistItems
-  >[0]["items"];
+    typeof usePlaylistDates
+  >[0];
   function Screen({ enabled }: { enabled: boolean }) {
     const releaseDates = usePlaylistDates(enabled ? entries : undefined);
     return createElement(PlaylistItems, { ...props, releaseDates });

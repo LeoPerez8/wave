@@ -99,11 +99,9 @@ export const streamedArtistLink = <A extends { readonly id: number; readonly nam
     }
     if (seen.has(key)) continue;
     seen.add(key);
-    targets.push(
-      artist !== null
-        ? { kind: "library", artist }
-        : { kind: matched === undefined ? "unread" : "yt", name },
-    );
+    if (matched === undefined) targets.push({ kind: "unread", name });
+    // As `pageDestination` decides it: the Library's page when it has them.
+    else targets.push(artist === null ? { kind: "yt", name } : { kind: "library", artist });
   }
   const [first] = targets;
   if (first === undefined) return here ? { kind: "here" } : undefined;

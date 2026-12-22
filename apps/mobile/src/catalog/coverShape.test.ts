@@ -69,8 +69,8 @@ describe("cover shape", () => {
 
   test("large heads round in proportion to their side", () => {
     for (const path of [
-      "app/library/album/[id].tsx",
-      "app/library/playlist/[id].tsx",
+      "catalog/AlbumBackCover.tsx",
+      "catalog/PlaylistHead.tsx",
       "ytmusic/YtSongList.tsx",
       "recognize/RecognizeCard.tsx",
     ])
@@ -92,9 +92,17 @@ describe("cover shape", () => {
     assert.match(read("catalog/cards/PlaylistCard.tsx"), /radius=\{RADIUS\.badge\}/);
   });
 
+  test("a Library playlist and a YT Music playlist draw the one Playlist page and head", () => {
+    for (const page of ["app/library/yt-playlist/[id].tsx", "app/library/playlist/[id].tsx"])
+      assert.match(read(page), /<PlaylistPage\b/, `${page} draws the Playlist page`);
+    for (const head of ["library/libraryPlaylistPage.tsx", "ytmusic/YtPlaylistHead.tsx"])
+      assert.match(read(head), /<PlaylistHead\b/, head);
+  });
+
   test("the YT Music artist page draws its covers with the Library artist page's album card", () => {
     for (const page of ["app/library/yt-artist/[id].tsx", "app/library/artist/[id].tsx"])
-      assert.match(read(page), /<ArtistTabsList\b/, `${page} draws its tabs with ArtistTabsList`);
+      assert.match(read(page), /<ArtistPage\b/, `${page} draws the Artist page`);
+    assert.match(read("catalog/ArtistPage.tsx"), /<ArtistTabsList\b/);
     const list = read("library/ArtistTabsList.tsx");
     for (const card of ["LibraryAlbumCard", "YtReleaseCard"])
       assert.match(list, new RegExp(`<${card}\\b`));

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { albumDiscHeads, albumDiscSongs, catalogueOf, discHeadText } from "./index.ts";
+import { albumDiscHeads, catalogueOf, discHeadText } from "./index.ts";
 
 test("a two-disc album has a head before each disc's first track", () => {
   assert.deepEqual(albumDiscHeads([1, 1, 1, 2, 2]), [
@@ -37,19 +37,6 @@ const song = (discNumber: number | null, minutes: number, id: number) => ({
   id,
   discNumber,
   durationMs: minutes * 60_000,
-});
-
-test("a disc's songs are its Library tracks in album order, an untagged one on disc 1", () => {
-  const tracks = [song(null, 3, 1), song(1, 4, 2), song(2, 5, 3), song(2, 6, 4)];
-  assert.deepEqual(
-    albumDiscSongs(tracks, 1).map((track) => track.id),
-    [1, 2],
-  );
-  assert.deepEqual(
-    albumDiscSongs(tracks, 2).map((track) => track.id),
-    [3, 4],
-  );
-  assert.deepEqual(albumDiscSongs(tracks, 3), []);
 });
 
 test("a disc's head reads its number and length, and how TalkBack says them", () => {

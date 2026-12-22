@@ -294,7 +294,6 @@ const habitsOf = (listening: readonly CountedListening[]): RecapHabits | null =>
     // A day number from the local date, so a DST change doesn't break a run.
     days.add(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / DAY_MS);
   }
-  // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh copy; Hermes lacks toSorted
   const ordered = [...days].sort((a, b) => a - b);
   let longest = 0;
   let run = 0;
@@ -330,17 +329,14 @@ export const genrePlayShares = (
       families.set(family.key, entry);
     }
   }
-  return (
-    [...families.values()]
-      // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh copy; Hermes lacks toSorted
-      .sort(
-        (a, b) =>
-          b.plays - a.plays ||
-          (a.family.name < b.family.name ? -1 : a.family.name > b.family.name ? 1 : 0),
-      )
-      .slice(0, RECAP_TOP_GENRES)
-      .map(({ family, plays }) => ({ family, share: plays / total }))
-  );
+  return [...families.values()]
+    .sort(
+      (a, b) =>
+        b.plays - a.plays ||
+        (a.family.name < b.family.name ? -1 : a.family.name > b.family.name ? 1 : 0),
+    )
+    .slice(0, RECAP_TOP_GENRES)
+    .map(({ family, plays }) => ({ family, share: plays / total }));
 };
 
 /** `period`'s Recap from its plays. */
@@ -411,15 +407,10 @@ export const availableRecaps = (
     add(month, entry.listenedMs);
     add({ kind: "year", year: month.year }, entry.listenedMs);
   }
-  return (
-    [...sums.values()]
-      .filter(
-        ({ period, listenedMs }) => periodOut(period) <= now && listenedMs >= minimumMs(period),
-      )
-      .map(({ period }) => period)
-      // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh copy; Hermes lacks toSorted
-      .sort(newestFirst)
-  );
+  return [...sums.values()]
+    .filter(({ period, listenedMs }) => periodOut(period) <= now && listenedMs >= minimumMs(period))
+    .map(({ period }) => period)
+    .sort(newestFirst);
 };
 
 type PeriodSums = Map<string, { period: RecapPeriod; listenedMs: number }>;

@@ -143,6 +143,24 @@ describe("a collection menu's entry order", () => {
     );
   });
 
+  test("an extra the menu brings itself (a new release's Go to Artist) takes the planned one's place", () => {
+    const own = { action: "goToArtist", own: true };
+    assert.deepEqual(
+      orderMenuEntries(
+        entries("playNext", "addToPlaylist", "goToArtist", "select"),
+        [],
+        [own, { action: "removeFromLibrary" }],
+      ),
+      [
+        { action: "playNext" },
+        { action: "addToPlaylist" },
+        own,
+        { action: "removeFromLibrary" },
+        { action: "select" },
+      ],
+    );
+  });
+
   test("without Add to Playlist there is nowhere for download entries", () => {
     assert.deepEqual(
       names(orderMenuEntries(entries("playNext", "select"), entries("downloadPlaylist"), [])),

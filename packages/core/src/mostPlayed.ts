@@ -67,17 +67,14 @@ export const rankMostPlayed = (
       sum(`yt:${plays.videoId}`, { kind: "yt", videoId: plays.videoId }, plays);
     else sum(String(plays.trackId), { kind: "library", id: plays.trackId }, plays);
   }
-  return (
-    [...songs.values()]
-      .filter((song) => song.countedPlays > 0)
-      // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh copy; Hermes lacks toSorted
-      .sort(
-        (a, b) =>
-          b.countedPlays - a.countedPlays ||
-          (b.lastCountedAt ?? 0) - (a.lastCountedAt ?? 0) ||
-          // Library songs first, the latest added first; streamed songs by video id.
-          compareTrackRefs(a.song, b.song, "latest first"),
-      )
-      .slice(0, limit)
-  );
+  return [...songs.values()]
+    .filter((song) => song.countedPlays > 0)
+    .sort(
+      (a, b) =>
+        b.countedPlays - a.countedPlays ||
+        (b.lastCountedAt ?? 0) - (a.lastCountedAt ?? 0) ||
+        // Library songs first, the latest added first; streamed songs by video id.
+        compareTrackRefs(a.song, b.song, "latest first"),
+    )
+    .slice(0, limit);
 };

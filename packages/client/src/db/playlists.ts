@@ -1803,7 +1803,6 @@ export const selectPlaylistPlays = (db: LibraryDatabase, now: number): PlaylistP
       latestPlayAt: Math.max(so?.latestPlayAt ?? latestPlayAt, latestPlayAt),
     });
   }
-  // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh copy; Hermes lacks toSorted
   return [...byPlaylist.values()].sort((a, b) => a.id - b.id);
 };
 
@@ -1815,10 +1814,8 @@ export const selectPlaylistPlays = (db: LibraryDatabase, now: number): PlaylistP
  */
 export const selectPlaylists = (db: LibraryDatabase): PlaylistRow[] => {
   countListRead();
-  return (
-    playlistRows(db, livePlaylist, true)
-      // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
-      .sort((a, b) => compareStrings(a.sort, b.sort) || a.id - b.id)
+  return playlistRows(db, livePlaylist, true).sort(
+    (a, b) => compareStrings(a.sort, b.sort) || a.id - b.id,
   );
 };
 

@@ -101,7 +101,8 @@ describe("menuLayout", () => {
       menu("playlist", { artistIds: [3] }, { selectable: true, onlineLookups: true }),
     );
     assert.deepEqual(layout.cards, ["play", "playNext", "addToQueue", "addToPlaylist"]);
-    assert.deepEqual(names(layout.list), ["shuffle", "magicQueue", "goToArtist"]);
+    // A playlist's menu is `playlistMenu`'s: it leads to no artist, whatever its songs credit.
+    assert.deepEqual(names(layout.list), ["shuffle", "magicQueue"]);
     assert.deepEqual(names(layout.more), [
       "renamePlaylist",
       "share",

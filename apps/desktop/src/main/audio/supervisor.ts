@@ -217,7 +217,7 @@ export const superviseAudio = (options: AudioSupervisorOptions): AudioSupervisor
       }
       const target = current;
       if (target === undefined) {
-        held.push({ run: () => send(call, args, restoring).then(resolve, reject), reject });
+        held.push({ run: () => void send(call, args, restoring).then(resolve, reject), reject });
         return;
       }
       const id = nextId++;

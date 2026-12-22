@@ -22,7 +22,7 @@ import { CardEntries } from "@/overlay/CardEntries";
 import { followUp, openOverlay } from "@/overlay/overlay";
 import { resolveStreamedArtistTap } from "@/ytmusic/streamedArtist";
 import { followStreamedArtistTap } from "@/ytmusic/streamedArtistTap";
-import { openYtArtistNamed } from "@/ytmusic/routes";
+import { openPage } from "./pageOpening";
 
 import { LibraryStore } from "./LibraryStore";
 import { type ArtistRow } from "@wave/client";
@@ -59,8 +59,14 @@ export const followArtistLink = (link: ArtistLink, known?: ArtistRow | null): vo
 
 /** Opens [target]'s page integrated: the Library artist's, or the YouTube Music artist page. */
 const openStreamedArtist = (target: StreamedArtistTarget<ArtistRow>): void => {
-  if (target.kind === "library") openArtist(target.artist.id, target.artist, { integrated: true });
-  else if (target.kind === "yt") openYtArtistNamed(target.name, target.offline);
+  // Core's `streamedArtistLink` decided each read name, as `pageDestination` does.
+  if (target.kind === "library")
+    openPage({ kind: "artist", artist: target.artist, integrated: true });
+  else if (target.kind === "yt")
+    openPage(
+      { kind: "yt-artist", name: target.name, browseId: null },
+      { offline: target.offline === true },
+    );
 };
 
 /** A YouTube Music artist has no Library image: the row shows their initial. */
@@ -104,7 +110,7 @@ export const followStreamedArtistLink = (link: StreamedArtistLink<ArtistRow>): v
     if (resolved === undefined) {
       failNowPlayingLink(timingId);
       const { library } = currentLocalisation().strings;
-      showError(library.couldntOpenArtist, library.ytMusicTurnedOff);
+      void showError(library.couldntOpenArtist, library.ytMusicTurnedOff);
       return;
     }
     if (resolved?.kind === "open") openStreamedArtist(resolved.target);
@@ -117,7 +123,7 @@ export const followStreamedArtistLink = (link: StreamedArtistLink<ArtistRow>): v
   void followStreamedArtistTap(link, { resolve: resolveStreamedArtistTap, deliver }).catch(
     (error: unknown) => {
       failNowPlayingLink(timingId);
-      showError(currentLocalisation().strings.library.couldntOpenArtist, error);
+      void showError(currentLocalisation().strings.library.couldntOpenArtist, error);
     },
   );
 };
@@ -162,7 +168,7 @@ const openArtistChoice = (artistIds: readonly number[], timingId?: number): void
       },
       (error: unknown) => {
         failNowPlayingLink(timingId);
-        showError(currentLocalisation().strings.library.couldntReadArtists, error);
+        void showError(currentLocalisation().strings.library.couldntReadArtists, error);
       },
     ),
   );

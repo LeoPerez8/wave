@@ -24,6 +24,13 @@ const PILL_PADDING = CELL * 1.5;
 /** How far a 48dp icon target reaches past a line of text above and below, so the line keeps its height. */
 const TARGET_OVERHANG = -CELL * 1.5;
 
+/**
+ * The centred line's (an album's back cover): the target gives up all of its height in layout, so
+ * the head stands level with and without a download icon. It reaches 24dp from the line's middle,
+ * which only that head has the room under it for; elsewhere it would cover the row below.
+ */
+const CENTRED_TARGET_OVERHANG = -TITLE_CONTROL / 2;
+
 /** How far a line's actions reach into the page margin, so the last glyph ends on it. */
 const ACTIONS_OUTDENT = CELL * 1.5;
 
@@ -157,7 +164,10 @@ export function LineWithActions({
       <View className="flex-1">{children}</View>
       <View
         className="flex-row items-center"
-        style={{ marginVertical: TARGET_OVERHANG, marginRight: -ACTIONS_OUTDENT }}
+        style={{
+          marginVertical: centred ? CENTRED_TARGET_OVERHANG : TARGET_OVERHANG,
+          marginRight: -ACTIONS_OUTDENT,
+        }}
         onLayout={
           centred
             ? (event) => {

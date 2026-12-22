@@ -151,7 +151,6 @@ const sessionEvidence = (
   };
   const heard = plays
     .filter((play) => tastePlaySignal(play) !== "skip")
-    // oxlint-disable-next-line unicorn/no-array-sort -- sorts the fresh array filter made; Hermes lacks toSorted
     .sort((a, b) => a.startedAt - b.startedAt);
   let before: { readonly endedAt: number; readonly artists: ReadonlySet<string> } | null = null;
   for (const play of heard) {

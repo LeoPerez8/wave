@@ -198,7 +198,7 @@ function SleepTimerMenu({ close }: { close: () => void }) {
   };
 
   const turnOff = () => {
-    cancelSleepTimer();
+    void cancelSleepTimer();
     close();
   };
 

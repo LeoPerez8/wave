@@ -48,7 +48,6 @@ export function useCardCover(
   } = useCoverCapture();
   const uri = useSongArtwork(content.artworkUri, content, pixels, lead.retry);
   // Invalidate the previous bitmap when a sharper image replaces it.
-  // oxlint-disable-next-line react/exhaustive-effect-dependencies
   useLayoutEffect(() => lead.onReady(undefined), [lead, uri]);
   return { uri, prepare, retry: lead.retry, onReady: () => lead.onReady(uri) };
 }

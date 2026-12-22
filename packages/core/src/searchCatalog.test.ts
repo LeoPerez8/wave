@@ -535,7 +535,6 @@ test("after many edits in place, a patch prepares the source afresh and still fi
     catalog.patch("songs", [row], compareSongReadOrder, [id]);
     if (catalog.work(1)) afresh++;
     finish(catalog, 250);
-    // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array
     rows = rows.map((song) => (song.id === id ? row : song)).sort(compareSongReadOrder);
   }
   // Edits in place pile up in the lookup until one patch starts it again.
@@ -573,7 +572,6 @@ test("a scan batch goes in place: only its rows are prepared and filed, earlier 
   assert.equal(catalog.stats().prepared - prepared, 5);
   assert.equal(catalog.stats().filed - filed, 5);
   const changed = new Set([10, 500, 501, 900]);
-  // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array
   const expected = [...rows.filter((row) => !changed.has(row.id)), ...retitled, ...landed].sort(
     compareSongReadOrder,
   );
@@ -602,7 +600,6 @@ test("batches packed into one gap until its ranks run out still find what a full
     );
     catalog.patch("songs", added, compareSongReadOrder);
     finish(catalog, 250);
-    // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array
     rows = [...rows, ...added].sort(compareSongReadOrder);
   }
   assert.deepEqual(catalog.rows("songs"), rows);

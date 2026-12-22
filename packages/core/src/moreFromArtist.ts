@@ -43,7 +43,6 @@ export const artistRanking = (input: ArtistRankingInput): string[] => {
     albumOrder.get(song.albumId) ?? Number.MAX_SAFE_INTEGER;
   const unplayed = input.songs
     .filter((song) => !playedIds.has(song.id))
-    // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
     .sort(
       (a, b) => pageIndex(a) - pageIndex(b) || a.albumId - b.albumId || compareAlbumTracks(a, b),
     );

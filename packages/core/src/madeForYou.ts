@@ -320,19 +320,16 @@ const forgottenPick = (
   inputs: Pick<MadeForYouInputs<MadeForYouSong>, "now" | "listening" | "disliked">,
 ): MadeForYouListening[] => {
   const before = forgottenFavoritesBefore(inputs.now);
-  return (
-    inputs.listening
-      .flatMap((song) => {
-        const last = lastActivity(song);
-        return song.starredAt === null || last === null || last >= before || inputs.disliked(song)
-          ? []
-          : [{ song, last }];
-      })
-      // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh copy; Hermes lacks toSorted
-      .sort((a, b) => a.last - b.last || byAdded(a.song, b.song))
-      .slice(0, LIST_LIMIT)
-      .map(({ song }) => song)
-  );
+  return inputs.listening
+    .flatMap((song) => {
+      const last = lastActivity(song);
+      return song.starredAt === null || last === null || last >= before || inputs.disliked(song)
+        ? []
+        : [{ song, last }];
+    })
+    .sort((a, b) => a.last - b.last || byAdded(a.song, b.song))
+    .slice(0, LIST_LIMIT)
+    .map(({ song }) => song);
 };
 
 /** A Throwbacks step: that many months or years before today. */
@@ -487,7 +484,6 @@ const throwbackSteps = <Y extends MadeForYouStream>(
           ? !inputs.disliked(track.track)
           : inputs.ytMusic !== false && inputs.dislikedStream?.(track.song) !== true,
       )
-      // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh copy; Hermes lacks toSorted
       .sort((a, b) => b.plays - a.plays || b.latest - a.latest || throwbackTie(a.track, b.track));
     return ranked.length >= THROWBACK_MINIMUM || shown.includes(window.id)
       ? [{ window, ranked }]
@@ -525,20 +521,17 @@ const neverPlayedPick = (
 ): MadeForYouListening[] => {
   const today = madeForYouToday(inputs.now);
   const seed = daySeed(inputs.now);
-  return (
-    inputs.listening
-      .filter(
-        (song) =>
-          (song.lastCountedAt === null ||
-            (song.lastCountedAt >= today && !song.countedBeforeToday)) &&
-          !inputs.disliked(song),
-      )
-      .map((song) => ({ song, score: hash(seed + (song.recordingKey ?? `#${song.id}`)) }))
-      // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh copy; Hermes lacks toSorted
-      .sort((a, b) => a.score - b.score || byAdded(a.song, b.song))
-      .slice(0, LIST_LIMIT)
-      .map(({ song }) => song)
-  );
+  return inputs.listening
+    .filter(
+      (song) =>
+        (song.lastCountedAt === null ||
+          (song.lastCountedAt >= today && !song.countedBeforeToday)) &&
+        !inputs.disliked(song),
+    )
+    .map((song) => ({ song, score: hash(seed + (song.recordingKey ?? `#${song.id}`)) }))
+    .sort((a, b) => a.score - b.score || byAdded(a.song, b.song))
+    .slice(0, LIST_LIMIT)
+    .map(({ song }) => song);
 };
 
 /**
@@ -617,7 +610,6 @@ const justArrived = <S extends MadeForYouSong, Y>(
   const from = justArrivedFrom(inputs.now);
   const songs = inputs.arrived
     .filter((song) => song.addedAt >= from && !inputs.disliked(song))
-    // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh copy; Hermes lacks toSorted
     .sort(byAdded)
     .map((song) => library<S, Y>(song));
   return { id: "just-arrived", status: "ready", songs };
@@ -752,7 +744,6 @@ const releasesForYou = <S extends MadeForYouSong, Y extends MadeForYouStream>(
         ? []
         : [{ release, releasedAt }];
     })
-    // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh copy; Hermes lacks toSorted
     .sort((a, b) => b.releasedAt - a.releasedAt || a.release.key.localeCompare(b.release.key));
   // A release by several artists the lookup followed is one release, by all of them.
   const byKey = new Map<
