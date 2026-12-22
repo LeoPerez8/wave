@@ -158,12 +158,8 @@ declare class WaveYtMusicModule extends NativeModule<WaveYtMusicEvents> {
    * read signed out, without a country, so YouTube Music picks one.
    */
   chartArtists(meter?: string): Promise<readonly YtArtistCandidate[]>;
-  /**
-   * YouTube Music's weekly global chart (its songs chart, else its
-   * music-videos chart), read signed out: each row with its place, in the
-   * chart's order. A row it can't play is left out and keeps its place.
-   */
-  globalChart(meter?: string): Promise<readonly NativeYtChartEntry[]>;
+  /** One national weekly chart, signed out, with original positions. */
+  globalChart(playlistId: string, meter?: string): Promise<readonly NativeYtChartEntry[]>;
   /**
    * The shelves of playlists on the signed-in account's YouTube Music home
    * (`FEmusic_home`, its first pages), in its order, and the account they

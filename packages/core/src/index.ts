@@ -2937,6 +2937,9 @@ export {
   parseYtGlobalChart,
   storedYtGlobalChart,
   withYtGlobalChartRead,
+  WESTERN_CHARTS,
+  westernTop,
+  chartAlbum,
   ytGlobalChartReadDue,
 } from "./ytGlobalChart.ts";
 export type { YtGlobalChartEntry, YtGlobalChartKept } from "./ytGlobalChart.ts";

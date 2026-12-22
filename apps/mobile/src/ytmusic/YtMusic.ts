@@ -106,11 +106,10 @@ export class YtMusic extends Context.Service<
      * signed out and without a country (YouTube Music picks one).
      */
     readonly chartArtists: Effect.Effect<readonly YtArtistCandidate[], YtMusicError>;
-    /**
-     * YouTube Music's weekly global chart, each row with its place, read
-     * signed out (Made for you's Global top).
-     */
-    readonly globalChart: Effect.Effect<readonly NativeYtChartEntry[], YtMusicError>;
+    /** One signed-out national songs chart. */
+    readonly globalChart: (
+      playlistId: string,
+    ) => Effect.Effect<readonly NativeYtChartEntry[], YtMusicError>;
     /**
      * The shelves of playlists on the connected account's YouTube Music home,
      * in its order, for Home's Community playlists, with the account they
@@ -229,7 +228,7 @@ export const layer = Layer.succeed(YtMusic, {
       }),
     ),
   chartArtists: metered((meter) => WaveYtMusic.chartArtists(meter)),
-  globalChart: metered((meter) => WaveYtMusic.globalChart(meter)),
+  globalChart: (id) => metered((meter) => WaveYtMusic.globalChart(id, meter)),
   homePlaylistShelves: metered((meter) => WaveYtMusic.homePlaylistShelves(meter)),
   // Album pages are read by the downloads module (a download's tags come from them), once a session.
   album: (browseId) => Effect.tryPromise({ try: () => readYtAlbum(browseId), catch: fromNative }),

@@ -20,14 +20,14 @@ export const madeForYouPtBr: typeof madeForYouEn = {
   names: {
     throwback: (unit, count) => `Lembranças · há\u00a0${passo(unit, count)}`,
     releasesForYou: "Lançamentos pra você",
-    globalTop: "Top global",
+    globalTop: "Top ocidental",
     forgottenFavorites: "Favoritas esquecidas",
     justArrived: "Chegaram há pouco",
     neverPlayed: "Nunca tocadas",
   },
   summary: {
     releasesForYou: "Todo dia · dos seus 20 artistas",
-    globalTop: "Toda semana · parada do YouTube Music",
+    globalTop: "Toda semana · paradas do YouTube Music",
     forgottenFavorites: "Sem tocar há 6 meses ou mais",
     justArrived: "Adicionadas nos últimos 30 dias",
     neverPlayed: "Todo dia · 50 nunca tocadas",

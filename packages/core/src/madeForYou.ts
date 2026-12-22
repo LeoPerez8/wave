@@ -7,7 +7,7 @@
  * Everything here is pure: the app reads the inputs and draws the result.
  * Each playlist is a rule over [MadeForYouInputs]; a later one adds its id,
  * its inputs and its rule, and takes its place in Home's order:
- * Throwbacks' steps, New releases for you, Global top, Forgotten favorites,
+ * Throwbacks' steps, New releases for you, Western top, Forgotten favorites,
  * Just arrived, Never played.
  */
 
@@ -134,7 +134,7 @@ export interface MadeForYouThrowbacks<Y = YtAlbumSong> {
   readonly plays: readonly ThrowbackPlay<Y>[];
 }
 
-/** A song YouTube Music lists (Global top's chart): its video is what the rules know it by. */
+/** A song YouTube Music lists (Western top's chart): its video is what the rules know it by. */
 export interface MadeForYouStream {
   readonly videoId: string;
 }
@@ -222,7 +222,7 @@ export interface MadeForYouInputs<S extends MadeForYouSong, Y = never> {
   /** New releases for you's releases; null before the release lookup first answered. */
   readonly releases: MadeForYouReleases<S, Y> | null;
   /**
-   * Global top's kept global chart, its top 50 places in chart order, each
+   * Western top's kept global chart, its top 50 places in chart order, each
    * with the place the chart gave it; null before the first read answered.
    */
   readonly chart: readonly MadeForYouChartEntry<Y>[] | null;
@@ -243,7 +243,7 @@ export type MadeForYouEntry<S, Y> = MadeForYouTrack<S, Y> & {
   readonly release?: MadeForYouReleaseMark;
   /** A Throwbacks step's counted plays of it that week ("9×"). */
   readonly plays?: number;
-  /** Global top: its place on the chart. */
+  /** Western top: its place on the chart. */
   readonly position?: number;
 };
 
@@ -567,7 +567,7 @@ const withRows = <S extends MadeForYouSong, Y>(
   });
 
 /**
- * Global top: the chart's places 1 to 50 in its order, each with its place. A
+ * Western top: the chart's places 1 to 50 in its order, each with its place. A
  * row the Library has is the Library's song (the song downloaded from its
  * video first, else the same recording), so it plays the file. A disliked one
  * leaves without a stand-in: the others keep their places. With YT Music off
