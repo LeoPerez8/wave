@@ -117,6 +117,11 @@ export interface RunOptions {
    */
   readonly quietBeforeTouch?: boolean;
   /**
+   * CPU a second, in ms, under which that wait calls Wave idle; [QUIET_MS_PER_S] when unset. A perf
+   * build's own idle rate moves with the PC (about 200 ms a second measured for #2407).
+   */
+  readonly idleMsPerS?: number;
+  /**
    * The phone holds a real user's data (the weak reference phone, #1550): Wave is never
    * killed or restarted, the phone's log is never cleared, nothing is installed or
    * compiled, and only scenarios marked `readOnly` run. A launch brings the running
@@ -628,7 +633,7 @@ export const runPerf = async (
             };
       const msPerS = idle === null ? Infinity : idle.processMs;
       const waitedMs = elapsedMs(readings[0] ?? null, to) ?? polls * QUIET_POLL_MS;
-      if (span === QUIET_SPAN_POLLS && msPerS < QUIET_MS_PER_S)
+      if (span === QUIET_SPAN_POLLS && msPerS < (options.idleMsPerS ?? QUIET_MS_PER_S))
         return { reached: true, waitedMs, msPerS: Math.round(msPerS), idle };
       if (waitedMs >= QUIET_TIMEOUT_MS)
         return {

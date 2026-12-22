@@ -217,7 +217,9 @@ It saves Wave's data once (as root) and turns the network off and the charger of
 rounds: A then B in odd rounds, B then A in even ones, each arm installed (a downgrade too), its
 data put back, compiled with the profile it ships, and its scenarios run. Before each tap it waits
 until Wave's threads ran under 150 ms of CPU a second over 3 seconds (30 s at most, then flagged
-`NOT IDLE`), so launch work stays out; a perf build idles at about 100 ms a second. A `NOT IDLE`
+`NOT IDLE`), so launch work stays out; a perf build idled at about 100 ms a
+second when that limit was set and at 200 on 22 December, so check it (`top -H`) and pass
+`--idle-ms 300` when it idles above the limit. A `NOT IDLE`
 step is left out of the comparison, and the report counts them per arm: a Wave that never idles
 (Normalize Volume left on, playback running) has nothing to compare. Per interaction (`<scenario>/<measure>`) it reports:
 
