@@ -6,6 +6,8 @@ image="$1"
 out="$2"
 mkdir -p "$out"
 tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+export PATH="$ANDROID_HOME/platform-tools:$PATH"
+echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
 note() { echo "$1=$2" | tee -a "$out/boot.txt"; }
 
 echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules > /dev/null
