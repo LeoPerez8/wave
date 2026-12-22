@@ -1,9 +1,9 @@
 package expo.modules.wavenative.party
 
 import android.content.Context
+import expo.modules.wavenative.artwork.ArtworkUris
 import expo.modules.wavenative.player.JsRuntime
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
+import expo.modules.wavenative.tags.CoverDownload
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.wifi.WifiManager
@@ -13,7 +13,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import androidx.media3.common.Player
-import java.io.ByteArrayOutputStream
+import java.io.File
 import java.net.Inet4Address
 import java.net.NetworkInterface
 import org.json.JSONArray
@@ -78,6 +78,9 @@ internal class PartyQueueCursor {
 internal class PartyHost(private val context: Context, private val player: () -> Player?) {
   companion object {
     @Volatile var current: PartyHost? = null
+    /** What one YouTube Music cover may take: a 168 px image is about 10 KB. */
+    private const val COVER_MS = 4000
+    private const val COVER_BYTES = 2 * 1024 * 1024
   }
 
   private val notes = PartyNotifications(context)
@@ -115,6 +118,7 @@ internal class PartyHost(private val context: Context, private val player: () ->
   private var inbox: PartyInbox? = null
   private val main = Handler(Looper.getMainLooper())
   private var server: PartyServer? = null
+  private var covers: PartyCovers? = null
   private var lock: WifiManager.WifiLock? = null
   private var network: PartyNetwork? = null
   private var started = 0L
@@ -143,19 +147,28 @@ internal class PartyHost(private val context: Context, private val player: () ->
     val wifi = context.applicationContext.getSystemService(WifiManager::class.java)
     val held = wifi.createWifiLock(WifiManager.WIFI_MODE_FULL_LOW_LATENCY, "Wave:party")
     held.acquire()
+    lateinit var requests: PartyInbox
+    requests = PartyInbox(byPath.values.toSet(), SystemClock::elapsedRealtime) { deliver(it, requests) }
+    val images = PartyCovers(
+      files = thumbs,
+      address = requests::cover,
+      mayDownload = { requests.downloadsCovers },
+      read = { path -> PartyThumbnail.jpeg(File(path).readBytes()) },
+      download = { url -> PartyThumbnail.jpeg(CoverDownload.fetch(url, COVER_MS, COVER_BYTES, ArtworkUris::isYtMusicCover)) },
+    )
     val session = try {
-      lateinit var requests: PartyInbox
-      requests = PartyInbox(byPath.values.toSet(), SystemClock::elapsedRealtime) { deliver(it, requests) }
       inbox = requests
       send = events
-      PartyServer(binding.lan, page, catalogue, expiredPage, { id -> thumbs[id]?.let(::thumbnail) }, requests)
+      PartyServer(binding.lan, page, catalogue, expiredPage, images::answer, requests)
     } catch (failure: Exception) {
       held.release()
+      images.close()
       throw failure
     }
     queue = PartyQueue(byPath, checkNotNull(inbox))
     worker = Executors.newSingleThreadExecutor()
     server = session
+    covers = images
     network = binding
     lock = held
     started = SystemClock.elapsedRealtime()
@@ -164,16 +177,6 @@ internal class PartyHost(private val context: Context, private val player: () ->
     main.post(tick)
     return mapOf("code" to session.code, "port" to session.port)
   }
-
-  private fun thumbnail(path: String): ByteArray? = runCatching {
-    val bitmap = BitmapFactory.decodeFile(path) ?: return null
-    val small = Bitmap.createScaledBitmap(bitmap, 96, 96, true)
-    if (bitmap !== small) bitmap.recycle()
-    val output = ByteArrayOutputStream()
-    small.compress(Bitmap.CompressFormat.JPEG, 80, output)
-    small.recycle()
-    output.toByteArray()
-  }.getOrNull()
 
   /** Player events catch even songs that start and finish between network checks. */
   fun onPlayback(player: Player, events: Player.Events? = null) {
@@ -224,6 +227,8 @@ internal class PartyHost(private val context: Context, private val player: () ->
     main.post { JsRuntime.release("party") }
     network = null
     server?.end()
+    covers?.close()
+    covers = null
     notes.clear()
     inbox = null
     send = null

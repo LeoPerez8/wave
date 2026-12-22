@@ -4,7 +4,9 @@ import expo.modules.wavenative.Fixtures
 import java.io.File
 import java.util.Base64
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ArtworkUrisTest {
@@ -223,4 +225,23 @@ class ArtworkUrisTest {
     assertEquals(ArtworkRequest.Thumbnail(a), ArtworkUris.parse(authority, "content://$authority/thumbnail/$a"))
   }
 
+
+  @Test
+  fun `a party cover comes over https from YouTube Music's image servers alone`() {
+    for (address in listOf(
+      "https://lh3.googleusercontent.com/cover=w168-h168-l90-rj",
+      "https://yt3.ggpht.com/cover=s168",
+      "https://i.ytimg.com/vi/id/mqdefault.jpg",
+    )) assertTrue(address, ArtworkUris.isYtMusicCover(address))
+    for (address in listOf(
+      "http://i.ytimg.com/vi/id/mqdefault.jpg",
+      "https://i.scdn.co/image/ab",
+      "https://192.168.0.1/i.ytimg.com/",
+      "https://ytimg.com.example.com/a",
+      "https://example.com@i.ytimg.com/a",
+      "https://i.ytimg.com:8443/a",
+      "https://i.ytimg.com@example.com/a",
+      "file:///data/i.ytimg.com/a",
+    )) assertFalse(address, ArtworkUris.isYtMusicCover(address))
+  }
 }

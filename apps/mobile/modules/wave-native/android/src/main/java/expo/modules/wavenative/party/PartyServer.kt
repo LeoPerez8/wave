@@ -59,7 +59,7 @@ internal class PartyServer(
   page: String,
   catalogue: String,
   expiredPage: String,
-  private val cover: (String) -> ByteArray?,
+  private val covers: (List<String>) -> String,
   private val inbox: PartyInbox? = null,
 ) : Closeable {
   val code: String = Base64.getUrlEncoder().withoutPadding().encodeToString(
@@ -86,6 +86,7 @@ internal class PartyServer(
     val open = snapshot.getValue("waiting").toString()
     val places = snapshot["queued"]?.jsonObject?.toString()
     val personal = snapshot.getValue("byGuest").jsonObject.mapValues { it.value.toString() }
+    inbox?.downloadsCovers = snapshot["covers"]?.toString() == "true"
     synchronized(monitor) {
       if (!ended && (waiting != open || byGuest != personal || yt != (inbox?.enabled == true) ||
           (places != null && places != queued))) {
@@ -226,12 +227,23 @@ internal class PartyServer(
       path == "$root/state" -> reply("application/json", poll(route.guest, target.substringAfter("?since=", "").toLongOrNull()).toByteArray())
       path == "$root/catalogue" -> if (ended) reply("application/json", "[]".toByteArray())
         else reply("application/json", songs, true)
-      !ended && path.startsWith("$root/cover/") -> {
-        val image = cover(path.removePrefix("$root/cover/")) ?: return missing()
-        reply("image/jpeg", image)
+      !ended && path == "$root/covers" -> {
+        val answer = covers(coverIds(target) ?: return missing())
+        // The party can end while the covers are being read.
+        if (ended) missing() else reply("application/json", answer.toByteArray())
       }
       else -> missing()
     }
+  }
+
+  /** The songs a batch asks for; null when it isn't a well-formed one. */
+  private fun coverIds(target: String): List<String>? =
+    target.substringAfter("?ids=", "").split(',').takeIf { ids ->
+      ids.size <= PartyCovers.BATCH && ids.all(SONG_ID::matches)
+    }?.distinct()
+
+  private companion object {
+    val SONG_ID = Regex("[A-Za-z0-9_-]{1,64}")
   }
 
   private fun gzip(text: String): ByteArray = ByteArrayOutputStream().apply {

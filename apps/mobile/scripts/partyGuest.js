@@ -1,6 +1,7 @@
 import { createSearchIndex } from "../../../packages/core/src/search.ts";
 import { partyEn } from "../../../packages/core/src/catalogue/partyEn.ts";
 import { partyPtBr } from "../../../packages/core/src/catalogue/partyPtBr.ts";
+import { createCovers } from "./partyCovers.ts";
 
 const pt = navigator.language.toLowerCase().startsWith("pt");
 const text = pt ? partyPtBr : partyEn;
@@ -214,47 +215,12 @@ let songs;
 let index;
 let state = {};
 let revision = -1;
-// Leave room for state, catalogue and guest actions in the same 60/minute allowance.
-// Reuse image elements across searches and only load visible artwork.
-const artwork = new Map();
-const coverTimes = [];
-const visible = new Map();
-function loadVisible() {
-  const now = Date.now();
-  while (coverTimes.length && coverTimes[0] <= now - 60000) coverTimes.shift();
-  for (const [image, id] of visible) {
-    if (coverTimes.length >= (enabled ? 10 : 24)) break;
-    visible.delete(image);
-    observer?.unobserve(image);
-    if (image.loaded) continue;
-    coverTimes.push(now);
-    image.loaded = true;
-    image.src = root + "/cover/" + encodeURIComponent(id);
-  }
-}
-const observer =
-  typeof IntersectionObserver === "undefined"
-    ? null
-    : new IntersectionObserver((entries) => {
-        for (const { target, isIntersecting } of entries) {
-          if (isIntersecting && target.isConnected) visible.set(target, target.songId);
-          else visible.delete(target);
-        }
-        loadVisible();
-      });
-function cover(id) {
-  const image = artwork.get(id) ?? node("img", "", "art");
-  artwork.delete(id);
-  artwork.set(id, image);
-  if (artwork.size > 100) artwork.delete(artwork.keys().next().value);
-  if (!image.loaded) {
-    image.alt = "";
-    image.songId = id;
-    if (observer) observer.observe(image);
-    else visible.set(image, id);
-  }
-  return image;
-}
+let offline = false;
+// State, catalogue and guest actions share the same 60/minute allowance.
+const covers = createCovers(
+  (ids) => read("/covers?ids=" + ids.join(","), 12000),
+  () => (enabled ? 10 : 24),
+);
 
 let statuses = [];
 function refreshMinutes() {
@@ -263,7 +229,6 @@ function refreshMinutes() {
     const minutes = Math.max(0, Math.floor((now - played) / 60000));
     label.textContent = minutes < 30 ? text.playedAgo(minutes) : "";
   }
-  loadVisible();
 }
 
 function render() {
@@ -288,8 +253,6 @@ function render() {
     : query
       ? (index.search(query, { limit: 40 }).groups[0]?.items ?? [])
       : songs.slice(0, 40);
-  observer?.disconnect();
-  visible.clear();
   statuses = [];
   if (enabled) {
     const tabs = node("div", "", "tabs");
@@ -311,8 +274,6 @@ function render() {
   if (!onlineTab && !matches.length) results.append(node("p", text.empty));
   for (const song of matches) {
     const row = node("div", "", "row");
-    const art = onlineTab ? node("i", "\u266b", "art") : cover(song.id);
-    if (onlineTab) art.setAttribute("aria-hidden", "true");
     const details = node("div");
     details.append(node("strong", song.title), node("small", song.credit));
     const position = state.queued
@@ -335,7 +296,7 @@ function render() {
           ? text.queuedAt(position)
           : "";
     const label = node("small", status, "status");
-    row.append(art, details);
+    row.append(covers.art(song.id), details);
     if (status) row.append(label);
     else {
       if (played) {
@@ -351,9 +312,9 @@ function render() {
   }
   refreshMinutes();
 }
-const read = async (route) => {
+const read = async (route, timeout = 35000) => {
   const response = await fetch(root + route, {
-    signal: AbortSignal.timeout(35000),
+    signal: AbortSignal.timeout(timeout),
     headers: guest ? { "X-Wave-Guest": guest.id } : {},
   });
   if (response.status === 404) return null;
@@ -398,9 +359,12 @@ async function poll() {
       render();
     } else refreshMinutes();
     revision = update.revision;
-    // With online search: 15 polls, 10 covers, 12 requests, 20 searches, plus initial assets.
+    // With online search: 15 polls, 10 cover batches, 12 requests, 20 searches, plus initial assets.
     setTimeout(poll, enabled ? 4000 : 3000);
+    if (offline) covers.retry();
+    offline = false;
   } catch {
+    offline = true;
     notice.replaceChildren(node("h2", text.offline), node("p", text.retry));
     setTimeout(poll, 10000);
   }

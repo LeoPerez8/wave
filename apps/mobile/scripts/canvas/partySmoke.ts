@@ -22,6 +22,10 @@ export async function smokePartyGuest(browser: Browser, baseURL: string) {
       });
       try {
         const page = await context.newPage();
+        // Stands in for the phone's thumbnails, which are JPEGs too.
+        const jpeg = (
+          await page.screenshot({ type: "jpeg", clip: { x: 0, y: 0, width: 8, height: 8 } })
+        ).toString("base64");
         const root = "/f/canvas";
         await page.route("**/*", async (route) => {
           const url = new URL(route.request().url());
@@ -66,6 +70,12 @@ export async function smokePartyGuest(browser: Browser, baseURL: string) {
                       ),
                     },
             });
+          if (url.pathname === root + "/covers") {
+            const ids = url.searchParams.get("ids")!.split(",");
+            return route.fulfill({
+              json: { covers: Object.fromEntries(ids.map((id) => [id, jpeg])), later: [] },
+            });
+          }
           return route.fulfill({ status: 404 });
         });
         await page.goto(baseURL + root);
@@ -77,7 +87,13 @@ export async function smokePartyGuest(browser: Browser, baseURL: string) {
         await page
           .getByText(state === "quota" ? text.quota : "Abracadabra", { exact: true })
           .waitFor();
-        if (state === "yt") await page.getByRole("button", { name: text.addVote }).waitFor();
+        if (state === "yt") {
+          await page.getByRole("button", { name: text.addVote }).waitFor();
+          await page.waitForFunction(() => {
+            const tiles = [...document.querySelectorAll<HTMLElement>(".art")];
+            return tiles.length === 4 && tiles.every((tile) => tile.style.backgroundImage);
+          });
+        }
         assert.ok(
           await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
         );

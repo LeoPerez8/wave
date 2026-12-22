@@ -10,6 +10,8 @@ class Element {
   textContent = "";
   value = "";
   listeners = new Map<string, () => void>();
+  isConnected = true;
+  style: Record<string, string> = {};
   setAttribute() {}
   append(...nodes: Element[]) {
     this.children.push(...nodes);
@@ -25,6 +27,18 @@ class Element {
   }
 }
 
+/** Every watched row is on screen, reported after the draw as a browser does. */
+class IntersectionObserver {
+  private readonly report: (entries: { target: Element; isIntersecting: boolean }[]) => void;
+  constructor(report: IntersectionObserver["report"]) {
+    this.report = report;
+  }
+  observe(target: Element) {
+    queueMicrotask(() => this.report([{ target, isIntersecting: true }]));
+  }
+  unobserve() {}
+}
+
 test("the bundled guest page searches locally and keeps the query through connection loss", async () => {
   const main = new Element();
   const calls: string[] = [];
@@ -32,19 +46,14 @@ test("the bundled guest page searches locally and keeps the query through connec
   const answerPost = { request: "r1" };
   let stored = "";
   let now = 120000;
-  const covers: string[] = [];
-  class ImageElement extends Element {
-    set src(url: string) {
-      covers.push(url);
-    }
-  }
+  const covers: string[][] = [];
   let next!: () => Promise<void>;
   let delay = 0;
   runInNewContext(page.split("<script>")[1]!.split("</script>")[0]!, {
     document: {
       documentElement: { classList: { toggle() {} } },
       querySelector: () => main,
-      createElement: (tag: string) => (tag === "img" ? new ImageElement() : new Element()),
+      createElement: () => new Element(),
     },
     navigator: { language: "pt-BR" },
     matchMedia: () => ({ matches: false }),
@@ -57,6 +66,8 @@ test("the bundled guest page searches locally and keeps the query through connec
     },
     Date: { now: () => now },
     AbortSignal,
+    IntersectionObserver,
+    clearTimeout() {},
     setTimeout: (fn: typeof next, ms: number) => {
       next = fn;
       delay = ms;
@@ -67,6 +78,14 @@ test("the bundled guest page searches locally and keeps the query through connec
         return { ok: true, json: () => answerPost };
       }
       if (path.includes("/state?")) assert.equal(options.headers?.["X-Wave-Guest"], "guest");
+      if (path.includes("/covers?ids=")) {
+        const ids = path.split("=")[1]!.split(",");
+        covers.push(ids);
+        return {
+          ok: true,
+          json: () => ({ covers: Object.fromEntries(ids.map((id) => [id, "JPEG"])), later: [] }),
+        };
+      }
       calls.push(path);
       if (status === "offline") throw new Error();
       const answer = path.endsWith("/catalogue")
@@ -112,11 +131,18 @@ test("the bundled guest page searches locally and keeps the query through connec
   await new Promise<void>((resolve) => setImmediate(resolve));
   const search = main.children[2]!;
   assert.ok(main.words().some((word) => word.includes("1 min")));
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  assert.deepEqual(
+    covers.map((ids) => ids.length),
+    [24, 16],
+  );
   for (let i = 0; i < 70; i++) {
     search.value = "Music " + i;
     search.listeners.get("input")!();
+    await new Promise<void>((resolve) => setImmediate(resolve));
   }
-  assert.ok(covers.length <= 36);
+  assert.ok(covers.length <= 24);
+  assert.equal(new Set(covers.flat()).size, covers.flat().length);
   assert.ok(main.words().some((word) => word.startsWith("Na fila") && word.includes("105")));
   search.value = "art";
   search.listeners.get("input")!();
@@ -124,7 +150,8 @@ test("the bundled guest page searches locally and keeps the query through connec
   assert.ok(!main.words().includes("Other"));
   assert.ok(main.words().some((word) => word.startsWith("Na fila")));
   assert.deepEqual(calls, ["/f/party/state?since=-1", "/f/party/catalogue"]);
-  assert.equal(covers.filter((url) => url.endsWith("/a")).length, 1);
+  const art = main.children[3]!.children[1]!.children[0]!;
+  assert.equal(art.style["backgroundImage"], 'url("data:image/jpeg;base64,JPEG")');
   search.value = "Other";
   search.listeners.get("input")!();
   now += 60000;
@@ -180,6 +207,8 @@ test("the online tab follows consent, searches on submit and leaves Library usab
     localStorage: { getItem: () => '{"id":"guest"}' },
     Date: { now: () => now },
     AbortSignal,
+    IntersectionObserver,
+    clearTimeout() {},
     setTimeout: (fn: typeof next) => {
       next = fn;
     },
@@ -194,6 +223,10 @@ test("the online tab follows consent, searches on submit and leaves Library usab
             ? { songs: [{ id: "token", title: "Online song", credit: "Band" }] }
             : { unavailable: true },
         );
+      }
+      if (path.includes("/covers?ids=")) {
+        const ids = path.split("=")[1]!.split(",");
+        return reply({ covers: Object.fromEntries(ids.map((id) => [id, "JPEG"])), later: [] });
       }
       if (path.endsWith("/catalogue"))
         return reply([{ id: "local", title: "Local song", credit: "Band", album: "Album" }]);
@@ -215,6 +248,9 @@ test("the online tab follows consent, searches on submit and leaves Library usab
   await results.children[1]!.listeners.get("click")!();
   assert.deepEqual(searches, ["Band"]);
   assert.ok(main.words().includes("Online song"));
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  const online = results.children.at(-1)!;
+  assert.match(online.children[0]!.style["backgroundImage"]!, /^url\("data:image\/jpeg/);
   assert.ok(main.words().includes("+1"));
   now += 3000;
   await results.children[1]!.listeners.get("click")!();

@@ -1,0 +1,51 @@
+package expo.modules.wavenative.tags
+
+import com.sun.net.httpserver.HttpServer
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.SocketTimeoutException
+import java.util.Collections
+import java.util.concurrent.Executors
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
+import org.junit.Test
+
+class CoverDownloadTest {
+  @Test fun aDownloadChecksEveryAddressItIsSentToAndItsSizeAndTime() {
+    val server = HttpServer.create(InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), 0)
+    val asked = Collections.synchronizedList(mutableListOf<String>())
+    fun serve(path: String, status: Int, body: ByteArray = ByteArray(0), to: String? = null, delay: Long = 0) =
+      server.createContext(path) { call ->
+        asked += path
+        Thread.sleep(delay)
+        to?.let { call.responseHeaders.add("Location", it) }
+        call.sendResponseHeaders(status, if (body.isEmpty()) -1 else body.size.toLong())
+        call.responseBody.use { out -> out.write(body) }
+      }
+    serve("/image", 200, ByteArray(100) { 1 })
+    serve("/moved", 302, to = "/image")
+    serve("/away", 302, to = "/private")
+    serve("/private", 200, ByteArray(10))
+    serve("/loop", 302, to = "/loop")
+    serve("/slow", 200, ByteArray(10), delay = 1500)
+    server.executor = Executors.newCachedThreadPool()
+    server.start()
+    try {
+      val base = "http://127.0.0.1:${server.address.port}"
+      fun fetch(path: String, limit: Int = 100) =
+        CoverDownload.fetch(base + path, 500, limit) { it.startsWith(base) && !it.endsWith("/private") }
+      assertEquals(100, fetch("/image").size)
+      assertEquals(100, fetch("/moved").size)
+      assertThrows(IllegalStateException::class.java) { fetch("/image", 99) }
+      assertThrows(IllegalStateException::class.java) { fetch("/private") }
+      assertThrows(IllegalStateException::class.java) { fetch("/away") }
+      assertFalse(asked.contains("/private"))
+      assertThrows(IllegalStateException::class.java) { fetch("/loop") }
+      assertEquals(4, asked.count { it == "/loop" })
+      assertThrows(SocketTimeoutException::class.java) { fetch("/slow") }
+    } finally {
+      server.stop(0)
+    }
+  }
+}
