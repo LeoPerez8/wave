@@ -145,6 +145,13 @@ const commitIn = async (lane: string, branch: string) => {
   await git(lane, "push", "-q", "origin", branch);
 };
 
+/** Lands [branch] on origin's main with a merge commit, as a PR does. */
+const land = async (main: string, branch: string) => {
+  await git(main, "fetch", "-q", "origin");
+  await git(main, "merge", "-q", "--no-ff", "-m", `Merge ${branch}`, `origin/${branch}`);
+  await git(main, "push", "-q", "origin", "main");
+};
+
 describe("lane.sh", { concurrency: true }, () => {
   describe("take", () => {
     it("commits formatted source without unused imports and protects unstaged edits", async () => {
@@ -389,6 +396,18 @@ describe("lane.sh", { concurrency: true }, () => {
       assert.equal((await run("list")).stdout, "lane-1  free\n");
     });
 
+    it("refuses a branch the lane's live holder only switched to", async () => {
+      const { root, run, runWith, machine } = await setup({ lanes: 1, ceiling: 1 });
+      await run("take", "feat/1-a");
+      await git(`${root}/lane-1`, "switch", "-q", "-c", "feat/2-b");
+      machine.processes = OTHER_AGENT;
+      const { status, stderr } = await runWith({ thread: "thread-2" }, "release", "1", "feat/2-b");
+      assert.notEqual(status, 0);
+      assert.match(stderr, /lane-1 is held by another session/);
+      machine.processes = AGENT_ALIVE;
+      assert.equal((await run("release", "1", "feat/2-b")).status, 0);
+    });
+
     it("lets the same T3 Code thread release its lane after its process restarted", async () => {
       const { run, machine } = await setup({ lanes: 1, ceiling: 1 });
       await run("take", "feat/1-a");
@@ -511,7 +530,7 @@ describe("lane.sh", { concurrency: true }, () => {
       const gitDir = await git(`${root}/lane-1`, "rev-parse", "--absolute-git-dir");
       assert.equal(
         readFileSync(`${gitDir}/wave-lane-holder`, "utf8"),
-        `100 500 ${base} thread-1\n`,
+        `100 500 ${base} thread-1\nfeat/1-a\n`,
       );
     });
 
@@ -618,12 +637,86 @@ describe("lane.sh", { concurrency: true }, () => {
       await run("take", "feat/1-a");
       await commitIn(`${root}/lane-1`, "feat/1-a");
       assert.match((await run("list")).stdout, / active /);
-      await git(main, "fetch", "-q", "origin");
-      await git(main, "merge", "-q", "--ff-only", "origin/feat/1-a");
-      await git(main, "push", "-q", "origin", "main");
+      await land(main, "feat/1-a");
       const { status, stderr } = await run("take", "feat/2-b");
       assert.equal(status, 0, stderr);
       assert.match(stderr, /reusing lane-1/);
+    });
+
+    it("keeps a lane whose live holder is on a detached main commit", async () => {
+      const { dir, root, run, runWith, changeLockfile, machine } = await setup({
+        lanes: 1,
+        ceiling: 1,
+      });
+      await changeLockfile();
+      await run("take", "feat/1-a");
+      const lane = `${root}/lane-1`;
+      await git(lane, "switch", "-q", "--detach", "HEAD~1");
+      const old = await git(lane, "rev-parse", "HEAD");
+      const other = { owner: "chat 2", thread: "thread-2" };
+      const staysHeld = async () => {
+        assert.match((await runWith(other, "list")).stdout, / active /);
+        assert.match((await runWith(other, "take", "feat/2-b")).stderr, /all 1 lanes are taken/);
+        assert.match((await runWith(other, "release", "1")).stderr, /held by another session/);
+        assert.equal(await git(lane, "rev-parse", "HEAD"), old);
+      };
+      machine.processes = OTHER_AGENT;
+      await staysHeld();
+      // Its process gone, its T3 Code thread still open.
+      machine.processes = AGENT_GONE;
+      writeFileSync(`${dir}/open-threads`, "thread-1\n");
+      await staysHeld();
+    });
+
+    it("keeps a live holder's lane after its branch merged once it moves off that branch", async () => {
+      const { root, run, main } = await setup({ lanes: 1, ceiling: 1 });
+      await run("take", "feat/1-a");
+      await commitIn(`${root}/lane-1`, "feat/1-a");
+      await land(main, "feat/1-a");
+      for (const to of [["--detach"], ["-c", "feat/9-z"]]) {
+        await git(`${root}/lane-1`, "switch", "-q", ...to);
+        assert.match((await run("take", "feat/2-b")).stderr, /all 1 lanes are taken/);
+      }
+    });
+
+    it("keeps a live holder's lane whose branch only caught up with main", async () => {
+      const { root, run, changeLockfile } = await setup({ lanes: 1, ceiling: 1 });
+      await run("take", "feat/1-a");
+      await changeLockfile();
+      await git(`${root}/lane-1`, "fetch", "-q", "origin");
+      await git(`${root}/lane-1`, "merge", "-q", "--ff-only", "origin/main");
+      assert.match((await run("list")).stdout, / active /);
+      assert.match((await run("take", "feat/2-b")).stderr, /all 1 lanes are taken/);
+    });
+
+    it("keeps a live holder's lane recorded without its branch, and reuses it once the holder is gone", async () => {
+      const { root, run, main, machine } = await setup({ lanes: 1, ceiling: 1 });
+      await run("take", "feat/1-a");
+      const gitDir = await git(`${root}/lane-1`, "rev-parse", "--absolute-git-dir");
+      const holder = `${gitDir}/wave-lane-holder`;
+      writeFileSync(holder, `${readFileSync(holder, "utf8").split("\n")[0]}\n`);
+      await commitIn(`${root}/lane-1`, "feat/1-a");
+      await land(main, "feat/1-a");
+      assert.match((await run("take", "feat/2-b")).stderr, /all 1 lanes are taken/);
+      machine.processes = AGENT_GONE;
+      assert.equal((await run("take", "feat/2-b")).status, 0);
+    });
+
+    it("leaves a lane whose holder comes back while it is being reused", async () => {
+      const { dir, root, run, runWith, machine } = await setup({ lanes: 1, ceiling: 1 });
+      await runWith({ owner: "chat 1" }, "take", "feat/1-a");
+      machine.processes = AGENT_GONE;
+      // Settled when first asked, open from then on.
+      const cli = `${dir}/bin/t3-reopens`;
+      writeFileSync(
+        cli,
+        `#!/bin/sh\n"${dir}/bin/t3" "$@"\necho thread-1 > "${dir}/open-threads"\n`,
+      );
+      chmodSync(cli, 0o755);
+      const result = await runWith({ thread: "thread-2", cli }, "take", "feat/2-b");
+      assert.notEqual(result.status, 0);
+      assert.equal(await git(`${root}/lane-1`, "branch", "--show-current"), "feat/1-a");
+      assert.equal((await run("list")).stdout, "lane-1  feat/1-a  active  chat 1\n");
     });
 
     it("reuses a lane taken before holders only once git left it alone for a day", async () => {
