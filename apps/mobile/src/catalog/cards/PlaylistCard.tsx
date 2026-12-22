@@ -4,7 +4,7 @@ import { ICON, type ImportRing } from "@wave/core";
 import { useColorScheme, View, type PressableProps } from "react-native";
 
 import { CoverRing } from "../CoverRing";
-import { CELL } from "../grid";
+import { CELL, grid } from "../grid";
 import { Mosaic } from "../Mosaic";
 import { TileCheck } from "../CheckCell";
 import { useLocalisation } from "@/localisation/localisation";
@@ -14,8 +14,8 @@ import { useThemeColor } from "@/theme/useThemeColor";
 import { CAPTION_TOP, CardDetail, CardRow, CardTile, CardTitle, ChangedDot } from "./CardParts";
 import { coverTop, ROW_SLEEVES, TILE_SLEEVES } from "./sleeves";
 
-/** The playlist's mosaic in a row: 40dp. */
-const THUMB = CELL * 5;
+/** The playlist's mosaic in a row: 48dp. */
+const THUMB = grid.rowCover;
 
 /** The room a tile's sleeves take above its cover: two bars, each with its gap. */
 export const SLEEVE_ROOM = coverTop({ sleeves: true });
@@ -178,7 +178,7 @@ export function PlaylistCard({
 }
 
 /**
- * A playlist in a list: a 40dp mosaic with 3dp corners and smaller sleeves
+ * A playlist in a list: a 48dp mosaic with 3dp corners and smaller sleeves
  * (unless [sleeves] is false), then "Playlist · <count>".
  */
 export function PlaylistCardRow({
