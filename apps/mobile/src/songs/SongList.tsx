@@ -16,7 +16,7 @@ import { AlphabetSpine } from "@/catalog/AlphabetSpine";
 import { IconButton } from "@/components/IconButton";
 import { Text } from "@/components/Text";
 import { Press } from "@/motion/Press";
-import { BODY_LINE, CELL, grid, songRowHeight } from "@/catalog/grid";
+import { BODY_LINE, CELL, songRowHeight, twoLineRowHeight } from "@/catalog/grid";
 import { SpineRow } from "@/library/SpineHead";
 import type { Spine } from "@/library/useSpine";
 import { heldAnimatedListScroll, heldListScroll } from "@/motion/HeldScrollLock";
@@ -283,7 +283,7 @@ export function SongList<T>({
       renderItem={row}
       extraData={state}
       recycleItems
-      estimatedItemSize={songHeight ?? grid.row}
+      estimatedItemSize={songHeight ?? twoLineRowHeight(fontScale)}
       getItemType={(item) => {
         const entry = song(item);
         if (entry === null) return `slot:${slotType?.(item) ?? "custom"}`;
@@ -296,7 +296,7 @@ export function SongList<T>({
         const entry = song(item);
         return entry === null
           ? slotSize === undefined
-            ? grid.row
+            ? twoLineRowHeight(fontScale)
             : slotSize(item)
           : entry.source.kind === "discHeader"
             ? discHeadHeight(index, fontScale)

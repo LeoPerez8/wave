@@ -22,7 +22,7 @@ import { Text } from "@/components/Text";
 import { textStyle } from "@/components/textVariants";
 
 import { CatalogLine } from "@/catalog/CatalogLine";
-import { CELL, grid } from "@/catalog/grid";
+import { CELL, grid, twoLineRowHeight } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
 import { PlaylistEntry } from "@/catalog/PlaylistEntry";
 import { TextButton } from "@/components/TextButton";
@@ -239,7 +239,7 @@ function AddCard({ subject, close }: { subject: AddSubject; close: () => void })
     searching: search.searching,
     maxHeight,
     fixedHeight: headingHeight + subjectHeight + CELL / 2 + CELL * 2 + StyleSheet.hairlineWidth,
-    entryHeight: grid.row * Math.max(1, fontScale),
+    entryHeight: twoLineRowHeight(fontScale),
   });
   const subjectLine = (
     <Text

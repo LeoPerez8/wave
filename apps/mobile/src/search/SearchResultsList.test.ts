@@ -29,7 +29,8 @@ const [{ SearchResultsList }] = await loadWithStubs<[typeof import("./SearchResu
     "@/catalog/cards/PlaylistCard": stubModule("export const PlaylistCardRow = null;"),
     "@/catalog/CatalogLine": stubModule("export const CatalogLine = null, SECTION_HEAD = 64;"),
     "@/catalog/grid": stubModule(
-      "export const CELL = 8, grid = { row: 64, margin: 16 }, lyricRowHeight = scale => 72 * scale;",
+      `export * from ${JSON.stringify(import.meta.resolve("../catalog/grid.ts"))};
+       export const lyricRowHeight = scale => 72 * scale;`,
     ),
     "@/catalog/NameRow": stubModule("export const NameRow = null;"),
     "@/catalog/Skeletons": stubModule("export const TrackSkeletons = null, SKELETON_ROWS = 3;"),
@@ -104,7 +105,7 @@ test("a recycled artist ignores unrelated arrivals and taps use the latest query
   }
 });
 
-test("lyric rows take their height at the current font scale; other rows keep theirs (#2400)", () => {
+test("result rows take their height at the current font scale (#2400, #2637)", () => {
   const props = {
     rows: [{ type: "hit", key: "artist", hit: { kind: "artist", name: "Ana", artist: { id: 1 } } }],
     onOpen: ignore,
@@ -133,6 +134,8 @@ test("lyric rows take their height at the current font scale; other rows keep th
       });
       assert.equal(sizeOf("lyric"), 72 * scale);
       assert.equal(sizeOf("geniusLyric"), 72 * scale);
+      for (const type of ["hit", "ytSong", "ytArtist", "ytAlbum", "ytPlaylist"])
+        assert.equal(sizeOf(type), scale === 1 ? 56 : 100, type);
       assert.equal(sizeOf("more"), 48);
     } finally {
       seen.fontScale = 1;

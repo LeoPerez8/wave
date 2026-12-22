@@ -21,12 +21,12 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
-import { View, type LayoutChangeEvent } from "react-native";
+import { useWindowDimensions, View, type LayoutChangeEvent } from "react-native";
 
 import { ArtistCard } from "@/catalog/cards/ArtistCard";
 import { CoverRow } from "@/catalog/CoverRow";
 import { CatalogLine } from "@/catalog/CatalogLine";
-import { CELL, grid } from "@/catalog/grid";
+import { CELL, grid, twoLineRowHeight } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
 import { TrackSkeletons } from "@/catalog/Skeletons";
 import { IconButton } from "@/components/IconButton";
@@ -119,6 +119,7 @@ export function RelatedView({
   const { send } = pages;
   const arrowBack = useCallback(() => void send({ type: "show", screen: "player" }), [send]);
   const headerTap = useCallback(() => void send({ type: "headerTap" }), [send]);
+  const { fontScale } = useWindowDimensions();
   const { shown, retry } = useRelatedSongs(videoId, findAgain);
   const find = useLibraryFinder(shown.status === "loaded");
   const answered = shown.status === "loaded" ? shown.answer.songs : NO_SONGS;
@@ -165,7 +166,7 @@ export function RelatedView({
       ? null
       : relatedRowsThatFit(
           space.height - (songsHeadingHeight ?? 0) - under - RELATED_DOTS_HEIGHT - BOTTOM,
-          grid.row,
+          twoLineRowHeight(fontScale),
         );
   const { pageSize, shown: songsShown } = relatedPages(songs.length, fit ?? 0);
   const paged = useMemo(() => songs.slice(0, songsShown), [songs, songsShown]);

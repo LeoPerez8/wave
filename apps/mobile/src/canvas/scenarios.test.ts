@@ -29,7 +29,7 @@ const [{ CANVAS_SCENARIOS, canvasScenario }] = await loadWithStubs<
   "@/home/DiscoverSettings": stubModule(`export const openDiscoverSettings = () => {};`),
   "@/lib/discoverSettings": stubModule(`export const magicQueueMoods = { set: () => {} };`),
   "@/search/queryRequest": stubModule(`export const openSearch = () => {};`),
-  "@/catalog/grid": stubModule(`export const grid = { row: 64 };`),
+  "@/catalog/grid": stubModule(`export const twoLineRowHeight = () => 64;`),
   "expo-router": stubModule(`export const router = {};`),
   "effect/Effect": none,
 });

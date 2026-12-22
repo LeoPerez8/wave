@@ -1,9 +1,10 @@
 import { inLibraryStack, tabOfPath } from "@wave/core";
 import { usePathname } from "expo-router";
 import { createContext, useContext, useSyncExternalStore, type ReactNode } from "react";
+import { useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { CELL } from "@/catalog/grid";
+import { CELL, twoLineRowHeight } from "@/catalog/grid";
 import { useNowPlayingShown } from "@/nowPlaying/sheet";
 import { playbackState } from "@/playback/Player";
 import { useIsSelecting } from "@/selection/selection";
@@ -18,11 +19,9 @@ import { PREVIEW_BAR_HEIGHT, usePreviewBarRoom } from "./previewBarRoom";
 export const chrome = {
   /** Height of the tab bar pill and the Search pill. */
   tabBar: CELL * 8,
-  /** Height of the mini player pill. */
-  miniPlayer: CELL * 7,
   /** Height of the selection bar, which stands in for the tab bar and mini player while selecting. */
   selectionBar: CELL * 8,
-  /** Height of the Look preview bar (#1839): the mini player's, so the two read as one stack. */
+  /** Height of the Look preview bar (#1839): the mini player's at font scale 1, so the two read as one stack. */
   previewBar: PREVIEW_BAR_HEIGHT,
   /** Gap between the pills, and between the lowest pill and the system inset. */
   gap: CELL,
@@ -60,6 +59,9 @@ export function ChromeProvider({ tabBar, children }: { tabBar: boolean; children
 const useHasNowPlaying = (): boolean =>
   useSyncExternalStore(playbackState.subscribe, () => playbackState.get().item !== null);
 
+/** Height of the mini player pill: its title and artist's row, taller at larger text (#2637). */
+export const useMiniPlayerHeight = (): number => twoLineRowHeight(useWindowDimensions().fontScale);
+
 /** Distance from the bottom of the screen to the top of the tab bar, or to the inset without one. */
 export const useTabBarTop = (): number => {
   const insets = useSafeAreaInsets();
@@ -79,7 +81,11 @@ export const useFloatingChromeHeight = ({ previewBar = true } = {}): number => {
   const selecting = useIsSelecting();
   const nowPlaying = useNowPlayingShown();
   const room = usePreviewBarRoom();
-  return (previewBar ? room : 0) + chromeUnder(pathname, { playing, selecting, nowPlaying });
+  const miniPlayerHeight = useMiniPlayerHeight();
+  return (
+    (previewBar ? room : 0) +
+    chromeUnder(pathname, { playing, selecting, nowPlaying, miniPlayerHeight })
+  );
 };
 
 const chromeUnder = (
@@ -88,7 +94,13 @@ const chromeUnder = (
     playing,
     selecting,
     nowPlaying,
-  }: { readonly playing: boolean; readonly selecting: boolean; readonly nowPlaying: boolean },
+    miniPlayerHeight,
+  }: {
+    readonly playing: boolean;
+    readonly selecting: boolean;
+    readonly nowPlaying: boolean;
+    readonly miniPlayerHeight: number;
+  },
 ): number => {
   if (nowPlaying) return 0;
   if (selecting) return chrome.gap + chrome.selectionBar;
@@ -96,7 +108,7 @@ const chromeUnder = (
   const tabBar = tabOfPath(pathname) !== null;
   const miniPlayer = playing && (tabBar || inLibraryStack(pathname));
   return (
-    (tabBar ? chrome.gap + chrome.tabBar : 0) + (miniPlayer ? chrome.gap + chrome.miniPlayer : 0)
+    (tabBar ? chrome.gap + chrome.tabBar : 0) + (miniPlayer ? chrome.gap + miniPlayerHeight : 0)
   );
 };
 
@@ -107,6 +119,7 @@ export const useChromeInset = (): number => {
   const playing = useHasNowPlaying();
   const selecting = useIsSelecting();
   const room = usePreviewBarRoom();
+  const miniPlayerHeight = useMiniPlayerHeight();
   if (selecting) return insets.bottom + chrome.gap + chrome.selectionBar + room + CELL * 3;
-  return tabBarTop + (playing ? chrome.miniPlayer + chrome.gap : 0) + room + CELL * 3;
+  return tabBarTop + (playing ? miniPlayerHeight + chrome.gap : 0) + room + CELL * 3;
 };

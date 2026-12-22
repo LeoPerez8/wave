@@ -23,7 +23,7 @@ import { useCallback, useMemo, useRef, useState, type ReactElement } from "react
 import { useWindowDimensions, View } from "react-native";
 
 import { CatalogLine } from "@/catalog/CatalogLine";
-import { CELL, favoriteRowHeight, grid } from "@/catalog/grid";
+import { CELL, grid, twoLineRowHeight } from "@/catalog/grid";
 import { SECTION_HEAD } from "@/catalog/sectionHead";
 import { useChromeInset } from "@/chrome/chrome";
 import { EmptyState } from "@/components/EmptyState";
@@ -411,7 +411,7 @@ function FavoriteRows({
         data={rows}
         keyExtractor={itemKey}
         song={songRow}
-        songHeight={favoriteRowHeight(fontScale)}
+        songHeight={twoLineRowHeight(fontScale)}
         // A row's "ago" changes with the plays, not with anything SongList follows: it re-renders
         // its rows when the labels do, so a song that just played says "just now" in its place.
         extraData={songRow}

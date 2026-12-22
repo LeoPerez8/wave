@@ -234,6 +234,7 @@ export const nativeStubs = (
     export const ActivityIndicator = "activityIndicator";
     export const StyleSheet = { hairlineWidth: 1, absoluteFill: {}, create: styles => styles };
     export const AppState = { currentState: "active", addEventListener: () => ({ remove() {} }) };
+    export const useWindowDimensions = () => ({ width: 400, height: 800, fontScale: globalThis.waveFontScale ?? 1 });
     export const PixelRatio = { getPixelSizeForLayoutSize: size => size * 3 };
     export const Image = "softwareImage";
     export const AccessibilityInfo = {

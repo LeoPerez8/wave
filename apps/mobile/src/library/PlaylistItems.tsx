@@ -4,7 +4,7 @@ import {
   GoToSuggestions,
   PlaylistRecommendations,
   usePlaylistRecommendationsSelection,
-  SUGGESTIONS_SECTION_HEIGHT,
+  suggestionsSectionHeight,
   usePlaylistSuggestionsVisit,
 } from "./PlaylistRecommendations";
 import { useGoToSuggestionsPill } from "./useGoToSuggestionsPill";
@@ -40,7 +40,7 @@ import {
   type ReactElement,
   type RefObject,
 } from "react";
-import { View, type AccessibilityActionInfo } from "react-native";
+import { useWindowDimensions, View, type AccessibilityActionInfo } from "react-native";
 
 import { Text } from "@/components/Text";
 import { GestureDetector } from "react-native-gesture-handler";
@@ -63,12 +63,12 @@ import { afterPaint } from "@/lib/afterPaint";
 import { makeExternalStore } from "@wave/client/externalStore";
 import { useRenderCost } from "@/lib/renderCost";
 import { usePositions } from "@/lib/usePositions";
-import { CELL, grid } from "@/catalog/grid";
+import { CELL, grid, twoLineRowHeight } from "@/catalog/grid";
 import { QuietFooter } from "@/catalog/QuietFooter";
 import { QuietState } from "@/catalog/QuietState";
 import { TrackSkeletons } from "@/catalog/Skeletons";
 import { useLocalisation } from "@/localisation/localisation";
-import { ROW, useDraggedRow, useRowDrag, type DragRows } from "@/catalog/rowDrag";
+import { useDraggedRow, useRowDrag, type DragRows } from "@/catalog/rowDrag";
 import { useChromeInset } from "@/chrome/chrome";
 import { useCurrentPath } from "@/library/routes";
 import { playPlaylist } from "@/playback/actions";
@@ -204,13 +204,13 @@ const NO_MOVES: readonly AccessibilityActionInfo[] = [];
 const GRIP_WIDTH = grid.stateCell + CELL * 2;
 
 /** The grip, 48dp of target drawn in the 32dp state cell. */
-function Grip({ shown, color }: { shown: boolean; color: string }) {
+function Grip({ shown, color, height }: { shown: boolean; color: string; height: number }) {
   return (
     <View
       accessible={false}
       importantForAccessibility="no-hide-descendants"
       className="items-end justify-center"
-      style={{ width: GRIP_WIDTH, height: ROW, marginLeft: -CELL * 2 }}
+      style={{ width: GRIP_WIDTH, height, marginLeft: -CELL * 2 }}
     >
       {/* Hidden, not removed, while selecting or finding: the rows keep their width. */}
       {shown && (
@@ -230,6 +230,7 @@ function Grip({ shown, color }: { shown: boolean; color: string }) {
  */
 function AddSongsTile({ playlistId, from }: { playlistId: number; from: string }) {
   const { strings } = useLocalisation();
+  const { fontScale } = useWindowDimensions();
   const secondary = useThemeColor("secondary");
   return (
     <Press
@@ -237,7 +238,10 @@ function AddSongsTile({ playlistId, from }: { playlistId: number; from: string }
       accessibilityLabel={strings.playlists.addSongs}
       onPress={() => router.push(playlistAddSongsPath(from, playlistId))}
     >
-      <View className="flex-row items-center" style={{ height: ROW, gap: CELL * 1.5 }}>
+      <View
+        className="flex-row items-center"
+        style={{ height: twoLineRowHeight(fontScale), gap: CELL * 1.5 }}
+      >
         <View
           className="items-center justify-center bg-fill"
           style={{ width: CELL * 5, height: CELL * 5 }}
@@ -279,13 +283,13 @@ const DraggableEntry = memo(function DraggableEntry({
   const accessory = useMemo(
     () => (
       <GestureDetector gesture={pan}>
-        <Grip shown={grip} color={secondary} />
+        <Grip shown={grip} color={secondary} height={drag.rowHeight} />
       </GestureDetector>
     ),
-    [pan, grip, secondary],
+    [pan, grip, secondary, drag.rowHeight],
   );
   return (
-    <Animated.View style={[{ height: ROW, opacity: lifted ? 0 : 1 }, style]}>
+    <Animated.View style={[{ height: drag.rowHeight, opacity: lifted ? 0 : 1 }, style]}>
       {cloneElement(row, { accessory, handleWidth: grip ? GRIP_WIDTH : 0 })}
     </Animated.View>
   );
@@ -535,11 +539,14 @@ export function PlaylistItems({
 
   // The rows start under the head (the Find field and the playlist's head).
   const [lead, setLead] = useState(0);
+  const { fontScale } = useWindowDimensions();
+  const rowHeight = twoLineRowHeight(fontScale);
   // Filtered rows cannot be dragged. Keep the full order until dragging resumes.
   const draggable = abilities.reorder && !nativeRows;
   const keys = useMemo(() => (draggable ? order.map(entryKey) : NO_KEYS), [draggable, order]);
   const { drag, rowDrag, liftedStyle, height, scroll, scrollRef } = useRowDrag({
     keys,
+    rowHeight,
     bottomInset,
     lead,
     scrollFloor: 0,
@@ -637,7 +644,7 @@ export function PlaylistItems({
     () => ({ drag, recommendations: recommendationSelection }),
     [drag, recommendationSelection],
   );
-  const suggestionsTop = lead + shown.length * ROW;
+  const suggestionsTop = lead + shown.length * rowHeight;
   useLayoutEffect(() => {
     // Before the head's height is known the section's place would read too high, as in sight.
     recommendationsTop.set(recommending && lead > 0 ? suggestionsTop : Number.POSITIVE_INFINITY);
@@ -667,7 +674,7 @@ export function PlaylistItems({
     // Its real height replaces this on mounting; the native list takes the room in a frame.
     handle.setItemSize(itemKey(RECOMMENDATIONS), {
       width: 0,
-      height: SUGGESTIONS_SECTION_HEIGHT,
+      height: suggestionsSectionHeight(fontScale),
     });
     void afterPaint().then(() => list.current?.scrollToOffset(going));
   };
@@ -1043,10 +1050,15 @@ export function PlaylistItems({
               : {
                   key: drag.key,
                   style: [
-                    { height: ROW, left: grid.margin, right: grid.margin, backgroundColor: fill },
+                    {
+                      height: rowHeight,
+                      left: grid.margin,
+                      right: grid.margin,
+                      backgroundColor: fill,
+                    },
                     liftedStyle,
                   ],
-                  accessory: <Grip shown color={secondary} />,
+                  accessory: <Grip shown color={secondary} height={rowHeight} />,
                 }
           }
           contentContainerStyle={contentContainerStyle}

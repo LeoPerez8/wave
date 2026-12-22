@@ -9,7 +9,7 @@ import { useWindowDimensions, View, type AccessibilityActionEvent } from "react-
 
 import { PlaylistCard, PlaylistCardRow } from "@/catalog/cards/PlaylistCard";
 import { CatalogLine } from "@/catalog/CatalogLine";
-import { CELL, grid } from "@/catalog/grid";
+import { CELL, grid, twoLineRowHeight } from "@/catalog/grid";
 import { playlistCardRowHeight } from "@/catalog/playlistTileSize";
 import { EmptyState } from "@/components/EmptyState";
 import { TextButton } from "@/components/TextButton";
@@ -208,7 +208,7 @@ const useTileSize = (layout: PlaylistLayout): number => {
 
 /** A row's height in [layout] with [tile] covers, at the font scale: plain covers, no sleeves. */
 const rowHeight = (layout: PlaylistLayout, tile: number, fontScale: number): number =>
-  layout === "list" ? grid.row : playlistCardRowHeight(tile, fontScale, false);
+  layout === "list" ? twoLineRowHeight(fontScale) : playlistCardRowHeight(tile, fontScale, false);
 
 /**
  * The Playlists list (Library › Playlists and the Playlists tab): every
