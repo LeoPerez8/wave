@@ -5,8 +5,9 @@ import { test } from "node:test";
 
 import { MONOGRAM_VARIANTS, monogramVariant } from "./monogramType.ts";
 
-test("a row's 40dp circle takes Body", () => {
+test("a menu's 40dp circle takes Body and a list row's 48dp one Title 3", () => {
   assert.equal(monogramVariant(40), "body");
+  assert.equal(monogramVariant(48), "title3");
 });
 
 test("DJ's 52dp mark takes a step up, not Body", () => {

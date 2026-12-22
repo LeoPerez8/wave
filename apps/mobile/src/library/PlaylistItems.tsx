@@ -244,7 +244,7 @@ function AddSongsTile({ playlistId, from }: { playlistId: number; from: string }
       >
         <View
           className="items-center justify-center bg-fill"
-          style={{ width: CELL * 5, height: CELL * 5 }}
+          style={{ width: grid.rowCover, height: grid.rowCover }}
         >
           <IconPlus size={ICON.button.size} color={secondary} strokeWidth={ICON.button.stroke} />
         </View>

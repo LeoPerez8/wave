@@ -8,7 +8,7 @@ export const RADIUS = {
   none: 0,
   /** The explicit E badge and a playlist row's mosaic. */
   badge: 3,
-  /** Row covers (40 dp thumbnails). */
+  /** Row covers (48 dp in lists, 40 dp in menus). */
   row: 4,
   /** Tile covers and DJ's square tiles; also the smallest large cover's corner. */
   tile: 6,
