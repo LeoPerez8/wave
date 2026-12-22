@@ -18,12 +18,12 @@ type Props<A> = {
   actions?: (detail: A) => ReactNode;
   title?: (detail: A) => string;
   /** The title the content scrolls away, for beside Back; its list runs `useCompactTitleList`. */
-  compactTitle?: (detail: A) => string;
+  compactTitle?: (detail: A) => string | undefined;
   /**
-   * Its cover's artwork path (null without one), for the page-top gradient's colours; a page
-   * without it takes the playing song's.
+   * Its cover's artwork path (null without one, "loading" until known), for the page-top
+   * gradient's colours; a page without it takes the playing song's.
    */
-  cover?: (detail: A) => string | null;
+  cover?: (detail: A) => string | null | undefined;
   /** The gone state's message, when "its files are gone" isn't why (a deleted playlist). */
   goneMessage?: string;
   children: (detail: A) => ReactNode;

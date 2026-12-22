@@ -3149,6 +3149,8 @@ export { collectionFixable, isCollectionKind } from "./itemActions.ts";
 export { downloadSlot, orderMenuEntries, settleSlot } from "./collectionMenu.ts";
 export { albumMenu } from "./albumMenu.ts";
 export { artistMenu } from "./artistMenu.ts";
+export { playlistAbilities } from "./playlistAbilities.ts";
+export type { PlaylistAbilities } from "./playlistAbilities.ts";
 export { playlistMenu } from "./playlistMenu.ts";
 export type {
   PlaylistMenuAction,

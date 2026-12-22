@@ -92,10 +92,11 @@ describe("cover shape", () => {
     assert.match(read("catalog/cards/PlaylistCard.tsx"), /radius=\{RADIUS\.badge\}/);
   });
 
-  test("a Library playlist and a YT Music playlist draw the one Playlist head", () => {
-    assert.match(read("app/library/playlist/[id].tsx"), /<PlaylistHead\b/);
-    assert.match(read("app/library/yt-playlist/[id].tsx"), /<YtPlaylistHead\b/);
-    assert.match(read("ytmusic/YtPlaylistHead.tsx"), /<PlaylistHead\b/);
+  test("a Library playlist and a YT Music playlist draw the one Playlist page and head", () => {
+    for (const page of ["app/library/yt-playlist/[id].tsx", "app/library/playlist/[id].tsx"])
+      assert.match(read(page), /<PlaylistPage\b/, `${page} draws the Playlist page`);
+    for (const head of ["library/libraryPlaylistPage.tsx", "ytmusic/YtPlaylistHead.tsx"])
+      assert.match(read(head), /<PlaylistHead\b/, head);
   });
 
   test("the YT Music artist page draws its covers with the Library artist page's album card", () => {

@@ -29,9 +29,10 @@ import { useInLibraryBetweenFrames } from "./libraryFinder";
 import type { YtListHead } from "./routes";
 import { useStreamedMenu } from "./useStreamedMenu";
 import { runYtPlaylistDownloadAction, useYtPlaylistDownload } from "./YtDownloads";
-import { totalMinutes, useYtPlaylistDownloadButton, type YtListHeadView } from "./YtSongList";
+import { totalMinutes, useYtPlaylistDownloadButton } from "./YtSongList";
 
-type Song = MixedSong<NativeYtSong, SongRow>;
+/** A YT Music playlist's song: the Library's file when it has it, else streamed. */
+export type YtPlaylistSong = MixedSong<NativeYtSong, SongRow>;
 
 /** A YT Music playlist's downloads, grouped by its own id (Settings › Downloads names it). */
 const ytPlaylistOrigin = (id: string, title: string): DownloadOrigin => ({
@@ -40,7 +41,7 @@ const ytPlaylistOrigin = (id: string, title: string): DownloadOrigin => ({
   name: title,
 });
 
-const NO_SONGS: readonly Song[] = [];
+const NO_SONGS: readonly YtPlaylistSong[] = [];
 
 /**
  * A YT Music playlist's head: the Playlist page's head every playlist has (`PlaylistHead`),
@@ -55,7 +56,15 @@ export function YtPlaylistHead({
   loading,
   songs: read,
   play,
-}: YtListHeadView & { readonly id: string }) {
+}: {
+  readonly id: string;
+  /** What the tapped cover or the page knows of it. */
+  readonly head: YtListHead | undefined;
+  readonly loading: boolean;
+  /** Its songs, the pages read so far; null while none is read (loading, or it couldn't be). */
+  readonly songs: readonly YtPlaylistSong[] | null;
+  readonly play: (shuffle: boolean) => void;
+}) {
   const songs = read ?? NO_SONGS;
   const { strings } = useLocalisation();
   const title = head?.title;
@@ -92,7 +101,7 @@ export function YtPlaylistHead({
 interface YtPlaylistTarget {
   readonly id: string;
   readonly head: YtListHead;
-  readonly songs: readonly Song[];
+  readonly songs: readonly YtPlaylistSong[];
   readonly origin: DownloadOrigin;
 }
 

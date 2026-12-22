@@ -11,7 +11,7 @@ import { ScreenHeader } from "@/components/ScreenHeader";
 import { useChromeInset } from "@/chrome/chrome";
 import { newSongsOf, useDiscoverMix, useLibraryTracks } from "@/home/discoverMixes";
 import { useLibraryFinder } from "@/ytmusic/libraryFinder";
-import { YtSongList, type YtListLoad } from "@/ytmusic/YtSongList";
+import { YtSongList } from "@/ytmusic/YtSongList";
 import { PageTopGradient } from "@/pageGradient/PageGradient";
 import { TAB_PATH } from "@wave/core";
 import { discoverMixDestination } from "@/ytmusic/discoverMixDestination";
@@ -36,27 +36,21 @@ function DiscoverMixScreen({ mixId }: { readonly mixId: string }) {
   const tracks = useLibraryTracks();
   const mix = useDiscoverMix(mixId, tracks);
   const find = useLibraryFinder();
-  const load = useMemo<YtListLoad | null>(() => {
+  const shown = useMemo(() => {
     if (mix === null) return null;
     const caption = discoverMixCaption(mix, strings);
     return {
-      status: "loaded",
-      page: {
-        head: { title: caption.title, line: caption.artists, artworkUrl: caption.artworkUrl },
-        kind: { type: "mix" },
-        songs: newSongsOf(mix),
-        listed: placeDiscoverMixSongs(mix, {
-          find,
-          track: (trackId) => tracks?.get(trackId) ?? null,
-        }),
-      },
-      rest: "read",
+      head: { title: caption.title, line: caption.artists, artworkUrl: caption.artworkUrl },
+      songs: newSongsOf(mix),
+      listed: placeDiscoverMixSongs(mix, {
+        find,
+        track: (trackId) => tracks?.get(trackId) ?? null,
+      }),
     };
   }, [mix, find, tracks, strings]);
-  const context = useMemo(() => ({ kind: "discoverMix", id: mixId }) as const, [mixId]);
 
-  if (load === null) return <GoneMix />;
-  return <YtSongList known={undefined} load={load} context={context} albumDownload="mix" />;
+  if (shown === null) return <GoneMix />;
+  return <YtSongList id={mixId} {...shown} />;
 }
 
 /** Keep the message reachable in a short window and above the floating player. */

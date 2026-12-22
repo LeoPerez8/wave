@@ -127,9 +127,20 @@ test("each hook a screen draws keeps its data in memory as its entry says", () =
   }
 });
 
+/** What fills a route that only draws its kind's one page (#2577): held to the route's own rule. */
+const PAGE_READERS: ReadonlySet<string> = new Set([
+  "library/libraryAlbumPage.ts",
+  "library/libraryArtistPage.ts",
+  "library/libraryPlaylistPage.tsx",
+]);
+
 test("a covered route reads the Library only from a reviewed press", () => {
-  const reading = Object.keys(SCREENS_FROM_MEMORY).filter((path) =>
-    /\.runPromise\(|LibraryStore\.use\(/.test(textOf(path)),
+  const reading = Object.entries(SCREENS_FROM_MEMORY).flatMap(([path, { via = [] }]) =>
+    [path, ...via.filter((file) => PAGE_READERS.has(file))].some((file) =>
+      /\.runPromise\(|LibraryStore\.use\(/.test(textOf(file)),
+    )
+      ? [path]
+      : [],
   );
   assert.deepEqual(
     reading.filter((path) => SCREEN_PRESS_READS[path] === undefined),
