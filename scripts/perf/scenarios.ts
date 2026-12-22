@@ -356,6 +356,7 @@ export const FROM_YOUR_LIBRARY_PLAYLIST = "Night Drive 4";
 const SMART_PLAYLISTS: readonly (readonly [string, string])[] = [
   ["throwback", "Throwbacks"],
   ["releases", "New releases for you, "],
+  ["global", "Global top, "],
   ["forgotten", "Forgotten favorites, "],
   ["arrived", "Just arrived, "],
   ["never", "Never played, "],
@@ -602,7 +603,7 @@ export const SCENARIOS: readonly Scenario[] = [
     readOnly: true,
     byName: true,
     summary:
-      "Playlists › each smart playlist seed.ts --smart-shown shows with songs (Throwbacks' first step, New releases for you, Forgotten favorites, Just arrived, Never played), to its page and back (#2435).",
+      "Playlists › each smart playlist seed.ts --smart-shown shows with songs (Throwbacks' first step, New releases for you, Global top, Forgotten favorites, Just arrived, Never played), to its page and back (#2435).",
     setup: [{ kind: "tap", target: tab("Playlists") }],
     steps: () =>
       SMART_PLAYLISTS.flatMap(([slug, label]) =>
