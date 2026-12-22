@@ -8,10 +8,11 @@ import {
   type LibraryHealth,
   type QueueContext,
 } from "@wave/core";
+import { LegendList } from "@legendapp/list/react-native";
 import type { AlbumRow, SongRow as LibrarySong } from "@wave/client";
 import { artworkUri } from "@wave/client/artworkUri";
-import { useEffect, useMemo } from "react";
-import { View } from "react-native";
+import { memo, useEffect, useMemo } from "react";
+import { StyleSheet, useWindowDimensions, View } from "react-native";
 
 import { AlbumCardRow } from "@/catalog/cards/AlbumCard";
 import { CELL, grid } from "@/catalog/grid";
@@ -30,12 +31,13 @@ import {
 } from "@/library/libraryHealth";
 import { openAlbum, prefetchAlbum } from "@/library/routes";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
-import { HeldScrollView } from "@/motion/HeldScrollLock";
+import { heldListScroll, HeldScrollView } from "@/motion/HeldScrollLock";
 import { type MenuOptions, openAlbumActions, openTrackActions } from "@/playback/ActionsMenu";
 import { playSongs } from "@/playback/actions";
 import { showError } from "@/overlay/alert";
 import { SongPreview } from "@/songs/SongList";
 import { librarySongEntry, type SongListEntry } from "@/songs/songListSources";
+import { useStagedRows } from "@/songs/stagedRows";
 
 import { useHealthContext } from "./LibraryHealthPage";
 import { SECTION_GAP, SettingsEditorScreen } from "./SettingsPage";
@@ -59,18 +61,20 @@ export function LibraryHealthList({
   useScreenContent(health !== null);
   return (
     <SettingsEditorScreen title={list === "left" ? h.left : h.problems[list]}>
-      <HeldScrollView
-        className="flex-1"
-        contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: SECTION_GAP }}
-      >
-        {health === null ? null : list === "left" ? (
-          <LeftList health={health} />
-        ) : list === "cover" ? (
-          <CoverList health={health} />
-        ) : (
-          <SongList health={health} problem={list} />
-        )}
-      </HeldScrollView>
+      {health === null ? null : list === "cover" ? (
+        <CoverList health={health} />
+      ) : (
+        <HeldScrollView
+          className="flex-1"
+          contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: SECTION_GAP }}
+        >
+          {list === "left" ? (
+            <LeftList health={health} />
+          ) : (
+            <SongList health={health} problem={list} />
+          )}
+        </HeldScrollView>
+      )}
     </SettingsEditorScreen>
   );
 }
@@ -121,67 +125,105 @@ const rowsOf = <R,>(ids: readonly number[], rows: ReadonlyMap<number, R>): R[] =
 
 const NO_FILES: readonly HealthFile[] = [];
 
-/** No Cover: the albums whose songs have no cover, with how many each has. */
+/** An album without a cover, with how many of its songs are counted. */
+interface CoverRow {
+  readonly album: AlbumRow;
+  readonly songs: number;
+}
+
+/** A row of No Cover: its rule over the album's row (`CardRow`), one height for every album. */
+const COVER_ROW = grid.row + StyleSheet.hairlineWidth;
+const coverRowKey = ({ album }: CoverRow): string => String(album.id);
+const renderCoverRow = ({ item }: { item: CoverRow }) => <CoverAlbumRow {...item} />;
+
+/**
+ * No Cover: the albums whose songs have no cover, with how many each has. A virtualized list: a
+ * Library without embedded covers lists every album here, and drawing them all before the first
+ * frame held it for seconds (#2625).
+ */
 function CoverList({ health }: { health: LibraryHealth }) {
   const { strings } = useLocalisation();
   const h = strings.libraryHealth;
   const count = useHealthCount();
   const files = count.status === "ready" ? count.files : NO_FILES;
+  const albumRows = count.status === "ready" ? count.rows.albums : null;
   const albums = useMemo(() => coverAlbums(health, files), [health, files]);
-  const rows =
-    count.status === "ready"
-      ? rowsOf(
-          albums.map((album) => album.albumId),
-          count.rows.albums,
-        )
-      : null;
-  const songsOf = new Map(albums.map((album) => [album.albumId, album.songs]));
+  const rows = useMemo(
+    () =>
+      albums.flatMap(({ albumId, songs }): CoverRow[] => {
+        const album = albumRows?.get(albumId);
+        return album === undefined ? [] : [{ album, songs }];
+      }),
+    [albums, albumRows],
+  );
+  const { height } = useWindowDimensions();
+  const shown = useStagedRows(rows, true, height);
   const ids = health.counts.cover.ids;
-  const albumOf = useMemo(() => new Map(files.map((file) => [file.id, file.albumId])), [files]);
   return (
-    <>
-      <ListHead
-        problem="cover"
-        health={health}
-        ids={ids}
-        line={h.listLine.cover(ids.length, albums.length)}
-      />
-      {rows?.map((album: AlbumRow) => {
-        // Long press: the album's menu, ending with Leave as Is for its songs without a cover.
-        const menu = () =>
-          openAlbumActions(album, {
-            lastEntries: [
-              {
-                action: "leaveAsIs",
-                label: h.leaveAsIs,
-                onPress: () =>
-                  leaveAsIs(
-                    "cover",
-                    ids.filter((id) => albumOf.get(id) === album.id),
-                  ),
-              },
-            ],
-          });
-        return (
-          <View key={album.id}>
-            <Hairline />
-            <AlbumCardRow
-              title={album.title}
-              artist={album.albumArtist}
-              line={h.albumLine(album.albumArtist, songsOf.get(album.id) ?? 0)}
-              artworkUri={artworkUri(album, "thumbnail")}
-              // A tap opens the album, as an album row does everywhere else.
-              onPress={() => openAlbum(album.id, album)}
-              onLongPress={menu}
-              onIntent={() => prefetchAlbum(album.id, album)}
-            />
-          </View>
-        );
-      })}
-      <Hairline />
-    </>
+    <LegendList
+      className="flex-1"
+      renderScrollComponent={heldListScroll}
+      data={shown}
+      keyExtractor={coverRowKey}
+      renderItem={renderCoverRow}
+      estimatedItemSize={COVER_ROW}
+      getFixedItemSize={() => COVER_ROW}
+      recycleItems
+      contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: SECTION_GAP }}
+      ListHeaderComponent={
+        <ListHead
+          problem="cover"
+          health={health}
+          ids={ids}
+          line={h.listLine.cover(ids.length, albums.length)}
+        />
+      }
+      ListFooterComponent={shown === rows ? <Hairline /> : null}
+    />
   );
 }
+
+/** One album without a cover: a tap opens it, as an album row does everywhere else. */
+const CoverAlbumRow = memo(function CoverAlbumRow({ album, songs }: CoverRow) {
+  const { strings } = useLocalisation();
+  return (
+    <View>
+      <Hairline />
+      <AlbumCardRow
+        title={album.title}
+        artist={album.albumArtist}
+        line={strings.libraryHealth.albumLine(album.albumArtist, songs)}
+        artworkUri={artworkUri(album, "thumbnail")}
+        onPress={() => openAlbum(album.id, album)}
+        onLongPress={() => openHealthAlbumMenu(album)}
+        onIntent={() => prefetchAlbum(album.id, album)}
+      />
+    </View>
+  );
+});
+
+/**
+ * An album's long-press menu in No Cover: its usual entries, ending with Leave as Is for its songs
+ * without a cover. From the count in memory.
+ */
+const openHealthAlbumMenu = (album: AlbumRow): void =>
+  openAlbumActions(album, {
+    lastEntries: [
+      {
+        action: "leaveAsIs",
+        label: currentLocalisation().strings.libraryHealth.leaveAsIs,
+        onPress: () => {
+          const state = healthCountStore.get();
+          if (state.status !== "ready") return;
+          const albumOf = new Map(state.files.map((file) => [file.id, file.albumId]));
+          leaveAsIs(
+            "cover",
+            state.health.counts.cover.ids.filter((id) => albumOf.get(id) === album.id),
+          );
+        },
+      },
+    ],
+  });
 
 /** No Genre, No Lyrics, No Year or Track: the songs, each with its usual menu. */
 function SongList({
