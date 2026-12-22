@@ -13,7 +13,7 @@ import { beforeEach, describe, test } from "node:test";
 import type { IndexedTrack } from "../types.ts";
 import { creditSplits } from "./credits.ts";
 import { listeningHistory } from "./listeningHistory.ts";
-import { homePlays, recordPlay, type MostPlayedRow } from "./playHistory.ts";
+import { homePlays, recordPlay, songPlayedBefore, type MostPlayedRow } from "./playHistory.ts";
 import { listeningSums, songCountedPlays, songTotalsDrift } from "./playTotals.ts";
 import { removeTracks, saveBatch } from "./save.ts";
 import { creditedPlayTotals, songPlayTotals } from "./stats.ts";
@@ -360,6 +360,27 @@ describe("the counted plays Smart Shuffle and Magic Queue weigh songs by", () =>
     const track = download("Airbag", { videoId: "v-airbag" });
     for (let i = 0; i < 2; i++) recordPlay(db, play(track, 1_000 + i));
     assert.deepEqual(songCountedPlays(db, ["yt:v-airbag"]), new Map([["yt:v-airbag", 2]]));
+  });
+
+  test("a song was played before a play by its earlier counted plays, streamed or from its file", () => {
+    stream(airbag, 1_000, { counted: false, listenedMs: 5_000, endReason: "skipped" });
+    stream(airbag, 2_000);
+    const track = String(download("Airbag", { videoId: "v-airbag" }));
+    recordPlay(db, play(track, 3_000));
+    for (const trackId of [track, "yt:v-airbag"]) {
+      const before = (startedAt: number) => songPlayedBefore(db, { trackId, startedAt });
+      assert.equal(before(2_000), false, "neither a skip, the play itself nor a later one");
+      assert.equal(before(3_000), true);
+    }
+    assert.equal(songPlayedBefore(db, { trackId: "yt:v-never", startedAt: 9_000 }), false);
+    const { queries } = traceQueries(db, () =>
+      songPlayedBefore(db, { trackId: track, startedAt: 3_000 }),
+    );
+    assert.equal(queries.length, 1);
+    assert.deepEqual(
+      queries[0]!.plan.filter((step) => step.startsWith("SCAN")),
+      [],
+    );
   });
 
   test("read the kept totals, never the play history", () => {

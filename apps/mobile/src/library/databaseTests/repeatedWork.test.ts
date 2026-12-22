@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import * as Effect from "effect/Effect";
-import { SONG_SORTS, ytDownloadsToForget, type YtDownloadJournalJob } from "@wave/core";
+import { ytDownloadsToForget, type YtDownloadJournalJob } from "@wave/core";
 import { loadLibraryStore } from "../../../bench/fastAgain/store.ts";
 import {
   addLibrary,
@@ -51,29 +51,6 @@ test("download recovery reads only matching files, including moved songs and ali
     assert.ok(
       measured.queries.some((q) => q.plan.some((p) => p.includes("tracks_match_title_idx"))),
     );
-  } finally {
-    closeTestDatabase(db);
-  }
-});
-
-test("Queue section songs use the Songs tab SQL order for every saved sort", async () => {
-  const db = await openTestDatabase();
-  try {
-    addLibrary(db, { tracks: 90, artists: 6, albums: 9 });
-    addMissingSong(db, { title: "Écho", artist: "The Artist", album: "The Album" });
-    addTrack(db, { title: "Echo", artist: "Artist", album: "Album" });
-    const store = await loadLibraryStore(root, db);
-    for (const sort of SONG_SORTS) {
-      const expected = Effect.runSync(store.listSongOrder(sort)).ids;
-      const measured = traceQueries(db, () => Effect.runSync(store.listSortedSongs(sort)));
-      assert.deepEqual(
-        measured.result.map((song) => song.id),
-        expected,
-        JSON.stringify(sort),
-      );
-      assert.equal(measured.queries.length, 1);
-      assert.match(measured.queries[0]!.sql, /order by/i);
-    }
   } finally {
     closeTestDatabase(db);
   }

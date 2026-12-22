@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
-  favoritesDownloadable,
   itemActions,
   menuMissingSound,
   songMenuKey,
@@ -197,30 +196,5 @@ test("a list's song menus offer Fix Song for missing sound as the React menu rea
   assert.equal(
     streamed("heard"),
     "playNext,addToQueue,addToPlaylist,removeFromPlaylist,releaseDate,share,select,download",
-  );
-});
-
-test("Favorites has something to download while a favorite lacks its file", () => {
-  const song = {
-    videoId: "v",
-    title: "t",
-    artists: [],
-    album: null,
-    durationMs: null,
-    artworkUrl: null,
-    explicit: false,
-  };
-  assert.equal(favoritesDownloadable([]), false);
-  assert.equal(
-    favoritesDownloadable([{ source: "library", track: { id: 1, path: "/a.m4a" } }]),
-    false,
-  );
-  assert.equal(favoritesDownloadable([{ source: "library", track: { id: 1, path: null } }]), true);
-  assert.equal(favoritesDownloadable([{ source: "stream", song }]), true);
-  assert.equal(
-    favoritesDownloadable([
-      { source: "unavailable", song: { ...song, reason: "notFound" } },
-    ] as never),
-    false,
   );
 });

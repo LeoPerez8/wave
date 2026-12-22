@@ -17,8 +17,6 @@ type Props = {
   /** Item count, when known; the column stays reserved either way. */
   count?: number | undefined;
   onPress: () => void;
-  /** Opens the entry's menu, where it has one. */
-  onLongPress?: (() => void) | undefined;
   /** The hairline under the entry; the last entry in a card goes without. */
   divider?: boolean;
   /** Looks pressed: the entry a finger sliding across its menu would run. */
@@ -51,7 +49,6 @@ export function EntryRow({
   label,
   count,
   onPress,
-  onLongPress,
   divider = true,
   highlighted = false,
   selected = false,
@@ -72,7 +69,6 @@ export function EntryRow({
       accessibilityLabel={lineInLabel ? `${named}, ${line}` : named}
       accessibilityHint={lineInLabel ? undefined : line}
       onPress={onPress}
-      onLongPress={onLongPress}
       accessibilityState={{ selected }}
       haptic="selection"
       highlighted={highlighted}

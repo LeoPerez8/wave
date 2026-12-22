@@ -688,14 +688,10 @@ export type {
   AutoTrackList,
   AutoTrackListKind,
 } from "./auto.ts";
-export { LIBRARY_SECTION_SLUGS, sectionSongs } from "./librarySections.ts";
+export { LIBRARY_SECTION_SLUGS } from "./librarySections.ts";
 export { nothingToShow, shownLibrarySections } from "./nothingToShow.ts";
 export type { ListenerHoldings } from "./nothingToShow.ts";
-export type {
-  LibrarySectionSlug,
-  LibrarySectionSource,
-  SectionCollection,
-} from "./librarySections.ts";
+export type { LibrarySectionSlug } from "./librarySections.ts";
 export {
   cardContentHeight,
   cardKeepsKeyboard,
@@ -1378,6 +1374,7 @@ export type { PlayerAt, QueueUndo } from "./queueUndo.ts";
 export {
   MAGIC_QUEUE_CONTEXT,
   MAGIC_SKIP_MS,
+  MAGIC_STARTS,
   isMagicQueue,
   magicArtistKey,
   magicDjFirstSong,
@@ -1422,6 +1419,7 @@ export type {
   SearchSongTap,
   MagicSeedSong,
   MagicSession,
+  MagicStartedFrom,
   MagicOwnerMember,
   MagicTasteAccount,
   MagicTasteMember,
@@ -1443,6 +1441,19 @@ export {
 export { magicPickEnded } from "./magicQueue.ts";
 export { magicBatchLine } from "./magicBatchReport.ts";
 export type { MagicBatchOutcome, MagicBatchReport, MagicSourceCount } from "./magicBatchReport.ts";
+export {
+  magicOpenedBy,
+  magicPlay,
+  magicPlayLine,
+  magicPlaySummary,
+  parseMagicPlayLine,
+} from "./magicPlayReport.ts";
+export type {
+  MagicPlay,
+  MagicPlayRates,
+  MagicPlayReport,
+  MagicPlaySummary,
+} from "./magicPlayReport.ts";
 export type { MagicPickEnd } from "./magicQueue.ts";
 export { artistRanking } from "./moreFromArtist.ts";
 export type { ArtistRankingInput, ArtistRankingSong } from "./moreFromArtist.ts";
@@ -1899,9 +1910,7 @@ export type {
 export {
   FAVORITES_ORIGIN,
   favoritesDownload,
-  favoritesDownloadable,
   favoritesDownloadButton,
-  favoritesMenuDownloads,
 } from "./favoritesDownload.ts";
 export type {
   FavoritesDownload,
@@ -4345,6 +4354,7 @@ export {
   magicStandIn,
   magicStandInDue,
   magicStandInHeld,
+  magicStandInPlaced,
   magicStandInSteps,
 } from "./magicStandIn.ts";
 export type { MagicStandIn, MagicStandInOptions } from "./magicStandIn.ts";

@@ -21,14 +21,11 @@ import * as Result from "effect/Result";
 
 import type { ArtistImageSource } from "@/catalog/ArtistImage";
 import { currentLocalisation } from "@/localisation/localisation";
-import type { LibrarySection } from "@/catalog/sections";
-import type { LibraryCounts } from "@wave/client/db/counts";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 import type { AlbumRow, ArtistRow, GenreRow, PlaylistRow, SongRow } from "@wave/client";
 import {
   collectionSongIds,
   itemSongs,
-  librarySectionSongs,
   playlistEntries,
   songsWithIds,
 } from "@/library/sectionSongs";
@@ -128,7 +125,6 @@ export interface ItemOf {
   readonly artist: ArtistRow;
   readonly playlist: PlaylistRow;
   readonly genre: GenreRow;
-  readonly section: LibrarySection;
   readonly mixed: MixedItem;
 }
 
@@ -153,8 +149,8 @@ export interface Heading {
 interface KindInfo<T> {
   /** An item's songs, in the order its own screen plays them. */
   readonly songs: (item: T) => Promise<readonly SongRow[]>;
-  /** What a menu says it's about; `sectionSongs` counts each Library entry's songs, once known. */
-  readonly heading: (item: T, sectionSongs: LibraryCounts | undefined) => Heading;
+  /** What a menu says it's about. */
+  readonly heading: (item: T) => Heading;
   /**
    * What Core's `itemActions` needs to know about it; [find] tells whether a
    * YT Music song is the Library's file by now, and [pending] which YT Music
@@ -285,19 +281,6 @@ const KINDS: { readonly [K in ItemKind]: KindInfo<ItemOf[K]> } = {
     facts: () => NO_FACTS,
     count: (count) => library().kindCounts.genre(count),
   },
-  section: {
-    songs: (section) => librarySectionSongs(section.slug),
-    heading: (section, sectionSongs) => {
-      const count = sectionSongs?.[section.slug];
-      return {
-        title: section.label,
-        subtitle: count === undefined ? "" : songCount(count),
-        covers: undefined,
-      };
-    },
-    facts: () => NO_FACTS,
-    count: (count) => library().kindCounts.section(count),
-  },
   // Kinds checked together (albums and songs, Home's tiles): each acts as its own kind would.
   mixed: {
     // `targetEntries` reads mixed targets itself (`resolveMixedEntries`); online collections have
@@ -308,9 +291,9 @@ const KINDS: { readonly [K in ItemKind]: KindInfo<ItemOf[K]> } = {
         : mixed.kind === "artist"
           ? KINDS.artist.songs(mixed.item)
           : Promise.resolve([]),
-    heading: (mixed, sectionSongs) =>
+    heading: (mixed) =>
       mixed.kind === "artist"
-        ? KINDS.artist.heading(mixed.item, sectionSongs)
+        ? KINDS.artist.heading(mixed.item)
         : mixed.kind === "ytAlbum"
           ? {
               title: mixed.item.title,
@@ -324,7 +307,7 @@ const KINDS: { readonly [K in ItemKind]: KindInfo<ItemOf[K]> } = {
                 covers: cover(mixed.item.artworkUrl),
               }
             : mixed.kind === "track" || mixed.kind === "album"
-              ? asOwnKind(mixed, (kind, item) => kind.heading(item, sectionSongs))
+              ? asOwnKind(mixed, (kind, item) => kind.heading(item))
               : mixed.kind === "playlist"
                 ? {
                     title: mixed.item.name,
@@ -532,12 +515,9 @@ export const collectionSongFacts = (songs: readonly SongRow[]): ActionItem[] =>
   songs.map((song) => ({ missing: song.path === null, fixable: canFixSong(song) }));
 
 /** A menu's heading: what its one item is. */
-export const targetHeading = (
-  target: ActionItems,
-  sectionSongs: LibraryCounts | undefined,
-): Heading | undefined => {
+export const targetHeading = (target: ActionItems): Heading | undefined => {
   const first = itemsOf(target)[0];
-  return first === undefined ? undefined : kindInfo(target).heading(first, sectionSongs);
+  return first === undefined ? undefined : kindInfo(target).heading(first);
 };
 
 /** "12 songs", "3 albums": what a count of the target's items is called. */

@@ -188,7 +188,7 @@ describe("Portuguese counts at zero", () => {
     assert.equal(library.selected(0), "0 selecionadas");
     assert.deepEqual(
       Object.values(library.kindCounts).map((count) => count(0)),
-      ["0 álbuns", "0 artistas", "0 playlists", "0 gêneros", "0 seções", "0 itens"],
+      ["0 álbuns", "0 artistas", "0 playlists", "0 gêneros", "0 itens"],
     );
     assert.equal(library.kindCounts.artist(1), "1 artista");
   });

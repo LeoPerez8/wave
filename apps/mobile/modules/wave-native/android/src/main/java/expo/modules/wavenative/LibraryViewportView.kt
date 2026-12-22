@@ -15,11 +15,6 @@ import com.facebook.react.common.assets.ReactFontManager
 import expo.modules.kotlin.AppContext
 import expo.modules.kotlin.viewevent.EventDispatcher
 import expo.modules.kotlin.views.ExpoView
-import expo.modules.wavenative.menu.NativeMenuCommand
-import expo.modules.wavenative.menu.NativeMenuPlan
-import expo.modules.wavenative.menu.NativeMenuRequest
-import expo.modules.wavenative.menu.NativeMenuTheme
-import expo.modules.wavenative.menu.NativeMenus
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import org.json.JSONObject
@@ -38,15 +33,10 @@ class LibraryViewportView(context: Context, appContext: AppContext) : ExpoView(c
   private var revision = 0L
   private var sequence = 0L
   private var measured = 0
-  private var delay = 0L
-  private var theme = NativeMenuTheme.DEFAULT
 
   init { addView(column, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)) }
 
   private fun dp(value: Int) = (density * value).roundToInt()
-
-  /** The Activity window's one menu host (React Native's views may wrap their Activity's context). */
-  private fun menus(view: View) = NativeMenus.hostOf(view, appContext.currentActivity)
 
   fun setSnapshot(json: String?) {
     if (json == snapshot) return
@@ -55,9 +45,6 @@ class LibraryViewportView(context: Context, appContext: AppContext) : ExpoView(c
     if (rows.length() !in 1..16) return
     snapshot = json
     revision++
-    delay = data.getLong("delay")
-    theme = NativeMenuTheme(data.optInt("surface", NativeMenuTheme.DEFAULT.surface), data.getInt("ink"),
-      data.optInt("danger", data.getInt("ink")), data.getInt("divider"), data.optInt("scrim", NativeMenuTheme.DEFAULT.scrim))
     for (i in 0 until rows.length()) {
       val item = rows.getJSONObject(i)
       val id = item.getString("id")
@@ -93,14 +80,6 @@ class LibraryViewportView(context: Context, appContext: AppContext) : ExpoView(c
     private val body = LinearLayout(context)
     private var xDown = 0f
     private var yDown = 0f
-    /** Core's plan for this entry's menu, published with the column (#2251); null opens it in JS. */
-    private var menu: NativeMenuPlan? = null
-    private val hold = Runnable {
-      if (isPressed && isShown) {
-        cancel()
-        performLongClick()
-      }
-    }
 
     private fun text(size: Int) = TextView(context).apply {
       typeface = font
@@ -124,9 +103,8 @@ class LibraryViewportView(context: Context, appContext: AppContext) : ExpoView(c
       addView(line, LayoutParams(LayoutParams.MATCH_PARENT, 1))
       setOnClickListener {
         performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-        emit("press")
+        emit()
       }
-      setOnLongClickListener { if (!showMenu()) emit("hold"); true }
     }
 
     override fun getAccessibilityClassName(): CharSequence = Button::class.java.name
@@ -135,10 +113,6 @@ class LibraryViewportView(context: Context, appContext: AppContext) : ExpoView(c
       cancel()
       // The row's height comes from JS (`grid.libraryEntry`); larger text grows it.
       body.minimumHeight = dp(data.getInt("row")) - 1
-      menu = item.optJSONObject("menu")?.let(NativeMenuPlan::fromJson)
-      // A menu open from this entry follows its newer plan; another item closes it.
-      menus(this)?.follow(this, menu)
-      isLongClickable = item.getBoolean("hold")
       contentDescription = item.getString("description")
       label.text = item.getString("label")
       count.text = item.getString("detail")
@@ -149,32 +123,12 @@ class LibraryViewportView(context: Context, appContext: AppContext) : ExpoView(c
       dotDrawable.setColor(data.getInt("accent"))
     }
 
-    /** Opens this entry's published plan in the Activity's one menu host, on the UI thread. */
-    private fun showMenu(): Boolean {
-      val plan = menu ?: return false
-      if (!isShown || !isAttachedToWindow) return false
-      return menus(this)?.show(NativeMenuRequest(this, plan, theme, current = { menu },
-        onAction = { command -> emit("menu", command) })) ?: false
-    }
-
-    private fun emit(action: String, command: NativeMenuCommand? = null) {
-      if (!isShown || !isAttachedToWindow) return
-      val location = IntArray(2)
-      getLocationInWindow(location)
-      val event = mutableMapOf<String, Any>("revision" to revision, "requestId" to ++sequence, "id" to slug,
-        "action" to action, "left" to location[0] / density, "top" to location[1] / density,
-        "right" to (location[0] + width) / density, "bottom" to (location[1] + height) / density)
-      if (command != null) {
-        event["menuAction"] = command.action
-        event["item"] = command.item
-        event["menuRevision"] = command.revision.toDouble()
-        event["gesture"] = command.gesture.toDouble()
-      }
-      onAction(event)
+    private fun emit() {
+      if (isShown && isAttachedToWindow)
+        onAction(mapOf("revision" to revision, "requestId" to ++sequence, "id" to slug))
     }
 
     private fun cancel() {
-      removeCallbacks(hold)
       isPressed = false
       alpha = 1f
     }
@@ -196,7 +150,6 @@ class LibraryViewportView(context: Context, appContext: AppContext) : ExpoView(c
           yDown = event.y
           isPressed = true
           alpha = 0.65f
-          if (isLongClickable) postDelayed(hold, delay)
         }
         MotionEvent.ACTION_MOVE -> if (abs(event.x - xDown) > slop || abs(event.y - yDown) > slop) cancel()
         MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> cancel()
