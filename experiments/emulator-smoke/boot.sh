@@ -56,5 +56,15 @@ until [ "$(adb shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 
   fi
   sleep 1
 done
+# adbd drops connections for a moment after boot.
+tries=0
+until [ "$(adb shell id -u 2> /dev/null | tr -d '\r')" = 0 ]; do
+  tries=$((tries + 1))
+  [ "$tries" -le 30 ] || { echo "adb root didn't take."; exit 1; }
+  timeout 20 adb root || true
+  timeout 20 adb wait-for-device || true
+  sleep 1
+done
+note root_tries "$tries"
 note boot_seconds $((SECONDS - start))
 adb shell getprop ro.build.fingerprint

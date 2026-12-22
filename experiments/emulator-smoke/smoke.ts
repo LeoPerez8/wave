@@ -199,6 +199,11 @@ const seed = (): void => {
     ownership: string;
   };
   adb("shell", settings);
+  // Notices Wave shows once, some time after a start: answered, as on a phone in use.
+  adb(
+    "shell",
+    `sqlite3 ${DATABASE}/ExpoSQLiteStorage "INSERT OR REPLACE INTO storage (key,value) VALUES ('releaseDates.notice','true')"`,
+  );
   adb("shell", ownership.replaceAll("OWNER", owner));
   shell(`appops set ${PKG} MANAGE_EXTERNAL_STORAGE allow`);
   shell(`pm grant ${PKG} android.permission.POST_NOTIFICATIONS`);
@@ -255,14 +260,16 @@ const faults = (since: string): string[] => {
 let since = "";
 try {
   await step("prepare", async () => {
-    adb("root");
-    adb("wait-for-device");
-    for (let tries = 0; shell("id -u").trim() !== "0"; tries += 1) {
-      if (tries > 30) throw new Error("adb root didn't take");
+    // Offline, so no provider or slow network decides a run.
+    shell("cmd connectivity airplane-mode enable");
+    for (
+      let tries = 0;
+      !/Active default network: none/.test(shell("dumpsys connectivity"));
+      tries += 1
+    ) {
+      if (tries > 30) throw new Error("The emulator stayed online");
       await sleep(500);
     }
-    // Offline, so no provider or slow network decides a run.
-    shell("svc wifi disable; svc data disable");
     shell("svc power stayon true; input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard");
     // An ANR elsewhere in the system must not cover Wave. Wave's own is still in the logs.
     shell("settings put global hide_error_dialogs 1");

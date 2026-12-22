@@ -4,15 +4,15 @@
   "smoke_parallel": 2,
   "smokes": [
     {
-      "name": "dev-36",
-      "image": "system-images;android-36;google_apis;x86_64",
+      "name": "dev-37",
+      "image": "system-images;android-37.0;google_apis;x86_64",
       "candidate": "candidate",
       "candidate_run": 50950220297,
       "previous_run": 50950220297
     },
     {
-      "name": "dev-37",
-      "image": "system-images;android-37.0;google_apis;x86_64",
+      "name": "dev-37-atd",
+      "image": "system-images;android-37.0;google_atd;x86_64",
       "candidate": "candidate",
       "candidate_run": 50950220297,
       "previous_run": 50950220297

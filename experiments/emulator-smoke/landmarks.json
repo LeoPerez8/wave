@@ -1,8 +1,8 @@
 {
-  "Home": "^Settings$",
-  "Library": ".",
-  "Playlists": ".",
-  "Artists": ".",
-  "Search": ".",
+  "Home": "^Adjust recommendations$",
+  "Library": "^Songs, [0-9]",
+  "Playlists": "^New Playlist$",
+  "Artists": "^[0-9]+ ARTISTS$",
+  "Search": "^Search filters$",
   "Settings": "^Playback$"
 }
