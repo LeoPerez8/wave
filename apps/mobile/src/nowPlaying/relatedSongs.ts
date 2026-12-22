@@ -43,7 +43,11 @@ export const useRelatedSongs = (
   videoId: string | null | undefined,
   findAgain: () => void,
 ): { readonly shown: RelatedSongsShown<NativeYtRelated>; readonly retry: () => void } => {
-  const shown = useSyncExternalStore(relatedSongs.subscribe, () => relatedSongs.shown(videoId));
+  // Prototype only: the canvas's sample answer.
+  const fixture = (globalThis as { relatedFixture?: RelatedSongsShown<NativeYtRelated> })
+    .relatedFixture;
+  const read_ = useSyncExternalStore(relatedSongs.subscribe, () => relatedSongs.shown(videoId));
+  const shown = fixture ?? read_;
   const read = useCallback(() => {
     if (typeof videoId === "string") relatedSongs.read(videoId);
   }, [videoId]);

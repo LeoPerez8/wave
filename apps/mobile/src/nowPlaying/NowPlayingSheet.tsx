@@ -125,6 +125,15 @@ import {
   usePreparePlayingSong,
 } from "./playingSong";
 
+/** Prototype only: colours like the sample song's cover. */
+const SAMPLE_PALETTE = {
+  dominant: "#a86c8f",
+  vibrant: "#c7569a",
+  darkVibrant: "#5a1f45",
+  muted: "#8a6a7c",
+  darkMuted: "#3d2a35",
+};
+
 /** What fills the player's space above the controls. The Queue and Related are screens of their own. */
 type NowPlayingView = "player" | "lyrics";
 
@@ -302,7 +311,11 @@ export function NowPlayingSheet() {
   const songTarget = usePlayingSongTarget(trackId, ytSong);
   const settled = useNowPlayingSettled();
   usePreparePlayingSong(songTarget, shown, settled);
-  const palette = useNowPlayingPalette(trackId, details, shown);
+  const readPalette = useNowPlayingPalette(trackId, details, shown);
+  // Prototype only: the canvas's snapshot has no palettes.
+  const palette = /state=related/.test(globalThis.location?.search ?? "")
+    ? SAMPLE_PALETTE
+    : readPalette;
   const [view, setView] = useState<NowPlayingView>("player");
   const ytMusic = useYtMusicEnabled();
   const showPlayer = useCallback(() => setView("player"), []);

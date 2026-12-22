@@ -1,5 +1,5 @@
 import { fullRadius } from "@wave/core";
-import { Fragment, useCallback, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   View,
   type AccessibilityActionEvent,
@@ -12,14 +12,14 @@ import { useReducedMotion } from "react-native-reanimated";
 import { CELL, grid } from "@/catalog/grid";
 import { HeldScrollView } from "@/motion/HeldScrollLock";
 import { ClearRowsContext } from "@/catalog/SwipeableRow";
+import { Text } from "@/components/Text";
 import { useLocalisation } from "@/localisation/localisation";
 import { useSongRows, type SongRowsOptions } from "@/songs/useSongRows";
 
 /** How much of the next page shows at the right edge, past the gap between pages. */
-const PEEK = CELL * 3;
-const GAP = grid.gutter;
-/** The dots' strip under the pages, kept as room with one page: the fit counts it either way. */
-export const RELATED_DOTS_HEIGHT = CELL * 3;
+const PEEK = CELL * 1.5;
+/** The margin's width, so nothing of the page before shows beside the one in sight. */
+const GAP = grid.margin;
 const DOT = 6;
 
 const ADJUST = [{ name: "increment" }, { name: "decrement" }] as const;
@@ -39,10 +39,12 @@ const ADJUST = [{ name: "increment" }, { name: "decrement" }] as const;
 export function RelatedCarousel<T>({
   pageSize,
   width,
+  heading,
   ...options
 }: Omit<SongRowsOptions<T>, "onSongSwipe" | "onSongRemove"> & {
   pageSize: number;
   width: number;
+  heading: string;
 }) {
   const { strings } = useLocalisation();
   const still = useReducedMotion();
@@ -56,7 +58,8 @@ export function RelatedCarousel<T>({
     [data, pageSize],
   );
   const many = pages.length > 1;
-  const pageWidth = many ? width - GAP - PEEK : width;
+  // The next page starts past the gap; its sliver takes the rest of the screen's side margin.
+  const pageWidth = many ? width + grid.margin - GAP - PEEK : width;
   const interval = pageWidth + GAP;
   const [page, setPage] = useState(0);
   const scroll = useRef<ScrollViewInstance>(null);
@@ -78,6 +81,33 @@ export function RelatedCarousel<T>({
   );
   return (
     <ClearRowsContext value>
+      <RelatedHeading label={heading}>
+        {many && (
+          <View
+            accessible
+            accessibilityRole="adjustable"
+            accessibilityLabel={strings.playbackText.pageValueOfValue(page + 1, pages.length)}
+            accessibilityLiveRegion="polite"
+            accessibilityActions={ADJUST}
+            onAccessibilityAction={adjust}
+            className="flex-row items-center"
+            style={{ height: CELL * 3, gap: DOT }}
+          >
+            {pages.map((_, index) => (
+              <View
+                key={index}
+                className="bg-foreground"
+                style={{
+                  width: index === page ? DOT * 3 : DOT,
+                  height: DOT,
+                  borderRadius: fullRadius(DOT),
+                  opacity: index === page ? 1 : 0.4,
+                }}
+              />
+            ))}
+          </View>
+        )}
+      </RelatedHeading>
       <HeldScrollView
         ref={scroll}
         horizontal
@@ -90,15 +120,14 @@ export function RelatedCarousel<T>({
         onScroll={scrolled}
         scrollEventThrottle={16}
         style={{ marginHorizontal: -grid.margin, flexGrow: 0 }}
-        // The last page rests where the first does, on the left margin.
         contentContainerStyle={{
           paddingLeft: grid.margin,
-          paddingRight: grid.margin + (many ? GAP + PEEK : 0),
+          paddingRight: grid.margin,
           gap: GAP,
         }}
       >
         {pages.map((songs, index) => (
-          <View key={index} style={{ width: pageWidth }}>
+          <View key={index} style={{ width: index === last ? width : pageWidth }}>
             {songs.map((song, row) => {
               const at = index * pageSize + row;
               return <Fragment key={keyExtractor(song, at)}>{render(song, at)}</Fragment>;
@@ -106,33 +135,21 @@ export function RelatedCarousel<T>({
           </View>
         ))}
       </HeldScrollView>
-      {/* One page keeps the dots' strip as room, so Related artists stands 40dp under the songs. */}
-      {!many && <View style={{ height: RELATED_DOTS_HEIGHT }} />}
-      {many && (
-        <View
-          accessible
-          accessibilityRole="adjustable"
-          accessibilityLabel={strings.playbackText.pageValueOfValue(page + 1, pages.length)}
-          accessibilityLiveRegion="polite"
-          accessibilityActions={ADJUST}
-          onAccessibilityAction={adjust}
-          className="flex-row items-center justify-center"
-          style={{ height: RELATED_DOTS_HEIGHT, gap: DOT }}
-        >
-          {pages.map((_, index) => (
-            <View
-              key={index}
-              className="bg-foreground"
-              style={{
-                width: DOT,
-                height: DOT,
-                borderRadius: fullRadius(DOT),
-                opacity: index === page ? 1 : 0.3,
-              }}
-            />
-          ))}
-        </View>
-      )}
     </ClearRowsContext>
+  );
+}
+
+/** A Related section's heading, with the pages' dots at its right. */
+export function RelatedHeading({ label, children }: { label: string; children?: ReactNode }) {
+  return (
+    <View
+      className="flex-row items-center justify-between"
+      style={{ paddingTop: CELL * 2.5, paddingBottom: CELL }}
+    >
+      <Text variant="body" weight={500} accessibilityRole="header">
+        {label}
+      </Text>
+      {children}
+    </View>
   );
 }

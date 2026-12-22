@@ -46,6 +46,8 @@ const nativeMenus =
 
 export interface SongRowActions {
   readonly songHeight?: number | undefined;
+  /** Related's row: no length or star cell, so names get their room; the star joins the credit. */
+  readonly compact?: boolean | undefined;
   readonly summaryMenu?:
     | {
         id: number;
@@ -238,7 +240,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
               <Artwork
                 identity={coverIdentity(props)}
                 uri={props.artworkUri}
-                size={CELL * 5}
+                size={props.compact ? CELL * 5.5 : CELL * 5}
                 radius={RADIUS.row}
               />
             )
@@ -269,7 +271,15 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
                 {props.downloadedMark === "secondLine" && (
                   <IconCircleArrowDownFilled size={STATE_MARK} color={glyph(accent)} />
                 )}
-                <Text variant="body" tone="secondary" numberOfLines={1} className="flex-1">
+                {props.compact && props.starred && (
+                  <IconStarFilled size={STATE_MARK} color={glyph(highlight)} />
+                )}
+                <Text
+                  variant={props.compact ? "footnote" : "body"}
+                  tone="secondary"
+                  numberOfLines={1}
+                  className="flex-1"
+                >
                   {props.secondLine}
                 </Text>
               </View>
@@ -284,7 +294,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
               {fileIcon}
             </View>
           )}
-          {props.trailing && (
+          {props.trailing && !props.compact && (
             <View className="items-center" style={{ width: CELL * 3 }}>
               {props.starred && <IconStarFilled size={STATE_MARK} color={glyph(highlight)} />}
             </View>
@@ -304,7 +314,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
           ) : (
             props.reservesAddedBy === true && <View style={{ width: MEMBER_CIRCLE_ROW }} />
           )}
-          {props.trailing && (
+          {props.trailing && !props.compact && (
             <Text
               variant="footnote"
               tone="secondary"
@@ -402,11 +412,12 @@ function SongTitle({
   fadedCover,
   dimmed,
   lead = false,
+  compact = false,
   mark,
 }: Pick<
   SongRowPresentation,
   "title" | "playing" | "explicit" | "fileNotFound" | "fadedCover" | "dimmed"
-> & { lead?: boolean; mark?: ReactNode }) {
+> & { lead?: boolean; compact?: boolean | undefined; mark?: ReactNode }) {
   const tone = fileNotFound || fadedCover || dimmed ? "secondary" : "foreground";
   return (
     <View
@@ -430,7 +441,13 @@ function SongTitle({
               playing ? (
                 <PlayingTitle title={text} style={style} />
               ) : (
-                <Text variant="body" weight={500} tone={tone} numberOfLines={1} style={style}>
+                <Text
+                  variant={compact ? "subheadline" : "body"}
+                  weight={500}
+                  tone={tone}
+                  numberOfLines={1}
+                  style={style}
+                >
                   {text}
                 </Text>
               )

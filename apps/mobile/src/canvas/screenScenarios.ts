@@ -588,6 +588,55 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
       await press(currentLocalisation().strings.playbackText.queue);
     },
   },
+  ...(["", "-last", "-one", "-loading"] as const).map((kind): CanvasScenario => ({
+    ...screen(`related${kind}`, "/", "Now Playing's Related with sample songs."),
+    target: "playing-song",
+    open: async () => {
+      await releaseNoticeSaid();
+      const { RELATED_FIXTURE } = await import("./relatedFixture");
+      const { songs, artists } = RELATED_FIXTURE;
+      Object.assign(globalThis, {
+        relatedFixture:
+          kind === "-loading"
+            ? { status: "loading" }
+            : {
+                status: "loaded",
+                answer: { songs: kind === "-one" ? songs.slice(0, 5) : songs, artists },
+              },
+      });
+      const { setYtMusicEnabled } = await import("@/settings/ytMusic");
+      setYtMusicEnabled(true);
+      const { openRelated } = await import("@/nowPlaying/openRelated");
+      const { currentLocalisation } = await import("@/localisation/localisation");
+      const { related, holdAButtonToEditThisScreen } = currentLocalisation().strings.playbackText;
+      const says = (text: string) =>
+        [...document.querySelectorAll<HTMLElement>("div")].find(
+          (node) => node.childElementCount === 0 && node.textContent === text,
+        );
+      // The sheet listens once it is mounted: ask until Related is there.
+      await waitFor(() => {
+        const node = says(related);
+        const { top, height } = node?.getBoundingClientRect() ?? { top: -1, height: 0 };
+        if (height > 0 && top >= 0 && top < 100) return node;
+        openRelated();
+        return null;
+      });
+      // The first open's hint sits over the header for a moment.
+      await new Promise((done) => setTimeout(done, 1000));
+      await waitFor(() => (says(holdAButtonToEditThisScreen) === undefined ? true : null));
+      if (kind !== "-last") return;
+      const title = songs[0]!.title;
+      const label = currentLocalisation().strings.playbackText.addValueToQueue(title);
+      await waitFor(() => {
+        let row = document.querySelector<HTMLElement>(`[aria-label="${label}"]`)?.parentElement;
+        while (row && !(row.scrollWidth > row.clientWidth + 100)) row = row.parentElement;
+        if (!row) return null;
+        if (row.scrollLeft > 100) return true;
+        row.scrollLeft = row.scrollWidth;
+        return null;
+      });
+    },
+  })),
   screen("library", "/library", "The Library's sections."),
   ...["songs", "albums", "artists", "genres", "favorites"].map((section) =>
     screen(`library-${section}`, `/library/${section}`, `The Library's ${section} page.`),
