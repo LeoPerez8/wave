@@ -445,7 +445,9 @@ const addedToPlaylist = async (count: number): Promise<void> => {
     title: songs[0]!.title,
     songs: async () => songs.map((song) => ({ source: "library", trackId: song.id })),
   });
-  await press("Na estrada");
+  const { currentLocalisation } = await import("@/localisation/localisation");
+  // A playlist's row is named with its song count.
+  await press(`Na estrada, ${currentLocalisation().strings.playlists.songs(0)}`);
 };
 
 /** Keeps made-up searches in place of the snapshot's, then clears them as Clear does. */
