@@ -688,14 +688,10 @@ export type {
   AutoTrackList,
   AutoTrackListKind,
 } from "./auto.ts";
-export { LIBRARY_SECTION_SLUGS, sectionSongs } from "./librarySections.ts";
+export { LIBRARY_SECTION_SLUGS } from "./librarySections.ts";
 export { nothingToShow, shownLibrarySections } from "./nothingToShow.ts";
 export type { ListenerHoldings } from "./nothingToShow.ts";
-export type {
-  LibrarySectionSlug,
-  LibrarySectionSource,
-  SectionCollection,
-} from "./librarySections.ts";
+export type { LibrarySectionSlug } from "./librarySections.ts";
 export {
   cardContentHeight,
   cardKeepsKeyboard,
@@ -1899,9 +1895,7 @@ export type {
 export {
   FAVORITES_ORIGIN,
   favoritesDownload,
-  favoritesDownloadable,
   favoritesDownloadButton,
-  favoritesMenuDownloads,
 } from "./favoritesDownload.ts";
 export type {
   FavoritesDownload,

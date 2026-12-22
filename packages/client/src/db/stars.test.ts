@@ -11,7 +11,7 @@ import {
 import { sql } from "drizzle-orm";
 
 import type { IndexedTrack } from "../types.ts";
-import { libraryCounts, sectionSongCounts } from "./counts.ts";
+import { libraryCounts } from "./counts.ts";
 import { creditSplits } from "./credits.ts";
 import { listFavoriteEntries } from "./favoritesList.ts";
 import { addFavoritesWithoutFile, selectFavoritesWithoutFile } from "./favoritesWithoutFile.ts";
@@ -107,18 +107,15 @@ describe("a favorite stars the song", () => {
       [100],
     );
     assert.deepEqual(selectFavoritesWithoutFile(db), []);
-    assert.equal(sectionSongCounts(db).favorites, 1);
   });
 
   test("a streaming-only favorite is listed and counted, and its download is the same song", () => {
     addFavoritesWithoutFile(db, [ytFavoriteWithoutFile(crush)], 100);
     assert.deepEqual(titles(), ["Glass Tide"]);
-    assert.equal(sectionSongCounts(db).favorites, 0);
 
     save([file("/Music/crush.m4a", "Glass Tide", "crush")]);
 
     assert.equal(count(), 1);
-    assert.equal(sectionSongCounts(db).favorites, 1);
     assert.deepEqual(
       listFavorites(db).map((row) => row.starredAt),
       [100],

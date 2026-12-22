@@ -682,14 +682,12 @@ describe("itemActions", () => {
     assert.equal(ITEM_ACTION_LABELS.deletePlaylists, "Delete Playlists");
   });
 
-  test("a genre, artist or Library entry: queue it and add it to a playlist", () => {
-    for (const kind of ["genre", "section"] as const) {
-      assert.deepEqual(names(itemActions({ kind, items: [{}], here: "/" })), [
-        "playNext",
-        "addToQueue",
-        "addToPlaylist",
-      ]);
-    }
+  test("a genre or artist: queue it and add it to a playlist", () => {
+    assert.deepEqual(names(itemActions({ kind: "genre", items: [{}], here: "/" })), [
+      "playNext",
+      "addToQueue",
+      "addToPlaylist",
+    ]);
     // An artist's menu is the one every artist has (`artistMenu`): Magic Queue and Follow too.
     assert.deepEqual(names(itemActions({ kind: "artist", items: [{}], here: "/" })), [
       "playNext",
@@ -1476,12 +1474,12 @@ describe("Related", () => {
 });
 
 describe("isCollectionKind", () => {
-  test("albums, artists, playlists and genres hold songs; tracks, Library entries and mixed checks don't", () => {
+  test("albums, artists, playlists and genres hold songs; tracks and mixed checks don't", () => {
     // A playlist's menu shares it as a playlist (below).
     for (const kind of ["album", "artist", "genre"] as const) {
       assert.equal(isCollectionKind(kind), true, kind);
     }
-    for (const kind of ["track", "section", "mixed"] as const) {
+    for (const kind of ["track", "mixed"] as const) {
       assert.equal(isCollectionKind(kind), false, kind);
     }
   });

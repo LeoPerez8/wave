@@ -1,11 +1,9 @@
-import { sectionSongs, type LibrarySectionSlug, type SectionCollection } from "@wave/core";
 import * as Effect from "effect/Effect";
 
 import { LibraryStore, type LibraryStoreError } from "./LibraryStore";
 import { type PlaylistEntryRow, type SongRow } from "@wave/client";
-import { sortedPlaylists } from "./playlistOrder";
 import { appRuntime } from "./runtime";
-import { songsSortNow, sortedForKind } from "./songSort";
+import { sortedForKind } from "./songSort";
 
 type Store = LibraryStore["Service"];
 type Query<A> = (store: Store) => Effect.Effect<A, LibraryStoreError>;
@@ -28,42 +26,32 @@ export const playlistEntries = (id: number): Promise<readonly PlaylistEntryRow[]
 export const songsWithIds = (ids: readonly number[]): Promise<readonly SongRow[]> =>
   run((store) => store.songsWithIds(ids));
 
-/** A section's items in its order, each with its songs as its own screen lists them. */
-const collection = <D>(
-  list: Query<readonly { readonly id: number }[]>,
-  detail: (store: Store, id: number) => Effect.Effect<D | null, LibraryStoreError>,
-  songsOf: (detail: D) => readonly SongRow[],
-): SectionCollection<SongRow> => ({
-  ids: () => run(list).then((items) => items.map((item) => item.id)),
-  songs: (id) =>
+/** One item's songs, as its own screen lists them; none once it's gone. */
+const songsOf =
+  <D>(
+    detail: (store: Store, id: number) => Effect.Effect<D | null, LibraryStoreError>,
+    songs: (detail: D) => readonly SongRow[],
+  ) =>
+  (id: number): Promise<readonly SongRow[]> =>
     run((store) =>
-      detail(store, id).pipe(Effect.map((found) => (found === null ? [] : songsOf(found)))),
-    ),
-});
+      detail(store, id).pipe(Effect.map((found) => (found === null ? [] : songs(found)))),
+    );
 
-/**
- * The sections made of items (albums, artists…), each item's songs as its screen
- * lists them: artists' and genres' in the sort chosen for their kind.
- */
+/** Each kind's songs: artists' and genres' in the sort chosen for their kind. */
 const collections = {
-  albums: collection(
-    (store) => store.listAlbums,
+  albums: songsOf(
     (store, id) => store.getAlbum(id),
     (album) => album.tracks,
   ),
-  artists: collection(
-    (store) => store.listArtists,
+  artists: songsOf(
     (store, id) => store.getArtist(id),
     (artist) => sortedForKind("artist", artist.songs),
   ),
-  genres: collection(
-    (store) => store.listGenres,
+  genres: songsOf(
     (store, id) => store.getGenre(id),
     (genre) => sortedForKind("genre", genre.songs),
   ),
-  playlists: collection(
-    // In the order the Playlists list shows them, the sort chosen there.
-    sortedPlaylists,
+  playlists: songsOf(
     (store, id) => store.getPlaylist(id),
     // Its Library songs; a playlist's own menu also takes its YT Music entries (`playlistEntries`).
     (playlist) => playlistLibrarySongs(playlist.items),
@@ -83,17 +71,4 @@ export const collectionSongIds = (
 export const itemSongs = (
   section: keyof typeof collections,
   id: number,
-): Promise<readonly SongRow[]> => collections[section].songs(id);
-
-/**
- * Every song a Library entry holds, in the order its section lists them: what
- * its long-press menu queues or adds to a playlist.
- */
-export const librarySectionSongs = (section: LibrarySectionSlug): Promise<readonly SongRow[]> =>
-  sectionSongs(section, {
-    // As Library › Songs shows them, in the sort chosen there.
-    songs: () => run((store) => store.listSortedSongs(songsSortNow())),
-    favorites: () =>
-      run((store) => store.listFavorites).then((songs) => sortedForKind("favorites", songs)),
-    ...collections,
-  });
+): Promise<readonly SongRow[]> => collections[section](id);
