@@ -5,7 +5,6 @@ import IconPlaylistAdd from "@tabler/icons-react-native/IconPlaylistAdd";
 import IconQuote from "@tabler/icons-react-native/IconQuote";
 import IconRepeat from "@tabler/icons-react-native/IconRepeat";
 import IconShare3 from "@tabler/icons-react-native/IconShare3";
-import IconZzz from "@tabler/icons-react-native/IconZzz";
 import IconQrcode from "@tabler/icons-react-native/IconQrcode";
 import type { NowPlayingAction } from "@wave/core";
 
@@ -20,7 +19,6 @@ export const SLOT_ICONS: Readonly<Record<Exclude<NowPlayingAction, "shuffle">, A
   lyrics: IconQuote,
   queue: IconListNumbers,
   partyRequests: IconQrcode,
-  sleepTimer: IconZzz,
   addToPlaylist: IconPlaylistAdd,
   download: IconDownload,
   repeat: IconRepeat,

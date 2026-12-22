@@ -29,7 +29,6 @@ const [{ MenuChoices }] = await loadWithStubs<[typeof import("./MenuChoices.tsx"
         return { icon: "smart", label: "Smart Shuffle" };
       };
     `),
-    "@/nowPlaying/SleepTimer": stubModule(`export const useSleepTimerEntryLabel = () => "Sleep";`),
     "./MenuRow": stubModule(`
       import { createElement } from ${JSON.stringify(import.meta.resolve("react"))};
       export const MenuRow = (props) =>

@@ -113,8 +113,6 @@ const FAKES = {
   "./Player": {
     Player: `${shared}.Player`,
     playbackState: store(`{ isPlaying: true, item: null }`),
-    sleepTimerState: store(`null`),
-    sleepTimerLoaded: store(`true`),
   },
   "./PlayHistory": {
     onPlayStarted: `(listener) => { ${shared}.started = listener; return () => {}; }`,

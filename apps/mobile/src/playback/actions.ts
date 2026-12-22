@@ -12,7 +12,6 @@ import {
   skipMissingSongs,
   tappedMissingSong,
   type UpNextMove,
-  startSleepTimer,
   type QueueCommand,
   type QueueContext,
   type QueueContextItem,
@@ -20,7 +19,6 @@ import {
   type RepeatMode,
   type SeekSource,
   type ShuffleKind,
-  type SleepTimerChoice,
   type YtSong,
   ytTrackId,
 } from "@wave/core";
@@ -602,26 +600,3 @@ export const streamPlayingInstead = (trackId: string, song: YtSong): Promise<voi
     }),
   );
 };
-
-/**
- * Starts the sleep timer, replacing a running one. The playback service
- * enforces it, and `sleepTimerState` follows it from there.
- */
-export const setSleepTimer = (choice: SleepTimerChoice): void => {
-  const timer = startSleepTimer(choice, Date.now());
-  if (timer === null) return;
-  void run(
-    Effect.gen(function* () {
-      const player = yield* Player;
-      yield* player.setSleepTimer(timer);
-    }),
-  );
-};
-
-export const cancelSleepTimer = (): Promise<void> =>
-  run(
-    Effect.gen(function* () {
-      const player = yield* Player;
-      yield* player.setSleepTimer(null);
-    }),
-  );

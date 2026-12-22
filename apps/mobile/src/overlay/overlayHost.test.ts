@@ -160,7 +160,6 @@ const [
       export const useFloatingChromeHeight = () => 0;
     `),
     "@/nowPlaying/ShuffleMenu": stubModule("export const useShuffleControl = () => ({})"),
-    "@/nowPlaying/SleepTimer": stubModule('export const useSleepTimerEntryLabel = () => ""'),
     "@/playback/actionIcons": stubModule("export const ACTION_ICONS = {}"),
     "@/components/IconButton": stubModule('export const IconButton = "icon-button"'),
     "@tabler/icons-react-native/IconDots": stubModule('export default "dots"'),
@@ -275,7 +274,7 @@ test("a menu opened from a row dims the window around the row with views, drawin
 test("a card opened without a press dims the whole window", async () => {
   const host = await mount();
   await act(() => {
-    overlay.openOverlay({ label: "Sleep timer", render: () => createElement("text", null, "x") });
+    overlay.openOverlay({ label: "Shuffle", render: () => createElement("text", null, "x") });
   });
   assert.equal(host.root.findAll((node) => (node.type as unknown) === "svg").length, 0);
   const veil = host.root.findAll(

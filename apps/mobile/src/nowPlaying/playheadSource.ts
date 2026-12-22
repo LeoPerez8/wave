@@ -1,4 +1,4 @@
-import type { PositionReport, SleepTimer } from "@wave/core";
+import type { PositionReport } from "@wave/core";
 
 interface Source<T> {
   readonly get: () => T;
@@ -10,7 +10,6 @@ export interface PlayheadSources {
   readonly reports: Source<PositionReport>;
   readonly shown: Source<boolean>;
   readonly active: Source<boolean>;
-  readonly timer: Source<SleepTimer | null>;
 }
 
 interface PlayheadOutput {
@@ -26,10 +25,9 @@ export const observePlayhead = (
   now: () => number = Date.now,
 ): (() => void) => {
   let stopReports: (() => void) | undefined;
-  let stopTimer: (() => void) | undefined;
   const update = (): void => {
     output.report(sources.reports.get(), now());
-    output.ticking(sources.reports.get().isPlaying || sources.timer.get()?.type === "deadline");
+    output.ticking(sources.reports.get().isPlaying);
   };
   const visibility = (): void => {
     const live = sources.shown.get() && sources.active.get();
@@ -37,12 +35,9 @@ export const observePlayhead = (
       output.live(false);
       output.ticking(false);
       stopReports?.();
-      stopTimer?.();
       stopReports = undefined;
-      stopTimer = undefined;
     } else if (stopReports === undefined) {
       stopReports = sources.reports.subscribe(update);
-      stopTimer = sources.timer.subscribe(update);
       update();
       output.live(true);
     }
@@ -54,7 +49,6 @@ export const observePlayhead = (
     output.live(false);
     output.ticking(false);
     stopReports?.();
-    stopTimer?.();
     stopShown();
     stopActive();
   };

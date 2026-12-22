@@ -75,7 +75,6 @@ import {
 import { currentPath, openAlbum } from "@/library/routes";
 import { openRelated } from "@/nowPlaying/openRelated";
 import { closeNowPlayingForLink, isNowPlayingShown } from "@/nowPlaying/sheet";
-import { openSleepTimer } from "@/nowPlaying/SleepTimer";
 import { openParty } from "@/party/openParty";
 import { showError } from "@/overlay/alert";
 import {
@@ -172,7 +171,7 @@ export interface ActionOptions {
   readonly songsInSlot?: boolean | undefined;
   /** An album menu's missing songs, read as it opened: nothing here reads them again. */
   readonly albumMissingSongs?: readonly (readonly number[])[] | undefined;
-  /** The song is the one playing: Core's `itemActions` offers Sleep Timer instead of Play Next and Add to Queue. */
+  /** The song is the one playing: Core's `itemActions` offers Party Requests instead of Play Next and Add to Queue. */
   readonly playing?: boolean | undefined;
   /** The menu's Magic Queue runs this instead (an Other orbits song's, the orbit's queue). */
   readonly magicQueue?: (() => void) | undefined;
@@ -1170,12 +1169,9 @@ export const itemActionPress = ({
             runMissingSongsDownloadAction(action, trackIds, albumDownloadOrigin(album));
           });
         });
-      // The playing song's card: the timer menu, as the Sleep timer slot's button opens it.
       // The playing song's card: Party Requests' start card, or the party's QR code (#48).
       case "partyRequests":
         return run(openParty);
-      case "sleepTimer":
-        return run(openSleepTimer);
       // The playing song's card: Now Playing on the Related view, as its slot shows it.
       case "related":
         return run(openRelated);

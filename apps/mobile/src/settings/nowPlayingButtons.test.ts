@@ -79,8 +79,8 @@ test("a row edited before the update shows as seven slots with Queue fifth, and 
 
 test("an edit is stored under the new key, kept across a restart, and synced; the row's key is not written", async () => {
   const phone = await loadPhone({ [ROW_KEY]: ROW });
-  phone.buttons.editSavedNowPlayingButtons({ slot: 6, action: "sleepTimer" });
-  const edited = JSON.stringify(["shuffle", "repeat", "share", null, "queue", null, "sleepTimer"]);
+  phone.buttons.editSavedNowPlayingButtons({ slot: 6, action: "download" });
+  const edited = JSON.stringify(["shuffle", "repeat", "share", null, "queue", null, "download"]);
   assert.equal(phone.Storage.getItemSync(KEY), edited);
   assert.equal(phone.Storage.getItemSync(ROW_KEY), ROW);
   assert.deepEqual(phone.changed, [KEY]);

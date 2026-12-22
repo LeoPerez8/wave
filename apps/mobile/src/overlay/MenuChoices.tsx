@@ -10,7 +10,6 @@ import { CELL, grid } from "@/catalog/grid";
 import { useLocalisation } from "@/localisation/localisation";
 import { IconButton } from "@/components/IconButton";
 import { useShuffleControl } from "@/nowPlaying/ShuffleMenu";
-import { useSleepTimerEntryLabel } from "@/nowPlaying/SleepTimer";
 import { ACTION_ICONS, type MenuAction } from "@/playback/actionIcons";
 
 import { CardEntries } from "./CardEntries";
@@ -102,8 +101,7 @@ function MenuCardButton({
 /**
  * What a long-press menu offers under its heading: its [cards] in one row of
  * equal-width cards, then its [entries] as list rows (Shuffle drawn as the
- * shuffle kind chosen names it, Sleep Timer with the time a running timer has
- * left), then the [more] entries revealed by pulling the sheet up. A menu's sheet runs them top to bottom; a floating card
+ * shuffle kind chosen names it), then the [more] entries revealed by pulling the sheet up. A menu's sheet runs them top to bottom; a floating card
  * opened above its button runs them up from its bottom edge, nearest the
  * finger. A long press opens the menu and lifting the finger leaves it open
  * to tap. [accessibilityHint] follows every choice's label for screen
@@ -151,14 +149,7 @@ export function MenuChoices({
       style={entry.waiting === true ? { opacity: WAITING_OPACITY } : undefined}
       pointerEvents={entry.waiting === true ? "none" : "auto"}
     >
-      {entry.action === "sleepTimer" ? (
-        <SleepTimerRow
-          action={entry.action}
-          onPress={entry.onPress}
-          divider={entryDivider(index, rows, flow)}
-          accessibilityHint={accessibilityHint}
-        />
-      ) : entry.action === "shuffle" ? (
+      {entry.action === "shuffle" ? (
         <ShuffleRow
           action={entry.action}
           label={entry.label.includes(" · ") ? entry.label : undefined}
@@ -261,15 +252,6 @@ type EntryProps = Pick<MenuRowProps, "onPress" | "divider" | "accessibilityHint"
   action: MenuAction;
   label?: string | undefined;
 };
-
-/**
- * The playing song's card's Sleep Timer entry: its label says how long a
- * running timer has left (`useSleepTimerEntryLabel`). The clock ticks in this
- * row alone, so the rest of the card isn't drawn again each second.
- */
-function SleepTimerRow(props: EntryProps) {
-  return <MenuRow {...props} label={useSleepTimerEntryLabel()} />;
-}
 
 /**
  * A collection's Shuffle entry, drawn as the shuffle kind chosen names it. Only a collection's

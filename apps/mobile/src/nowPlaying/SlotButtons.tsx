@@ -33,7 +33,6 @@ import { openChangeSlotMenu, slotEdit, type SlotChange } from "./ChangeSlotMenu"
 import { repeatLabel } from "./QueueView";
 import { openShuffleMenu, useShuffleControl } from "./ShuffleMenu";
 import { SLOT_ICONS } from "./slotIcons";
-import { SleepTimerButton } from "./SleepTimer";
 import { AddToPlaylistButton, DeleteButton, DislikeButton, DownloadButton } from "./SongButtons";
 import { useSlotDragGesture, type useNowPlayingSlotDrag } from "./slotDrag";
 import type { SongMenuSlotAction } from "./songMenuSlots";
@@ -202,8 +201,6 @@ export function SlotButton({
       return <QueueSlot context={context} change={change} label={strings.playbackText.queue} />;
     case "partyRequests":
       return <PartySlot change={change} label={strings.party.title} />;
-    case "sleepTimer":
-      return <SleepTimerButton change={change} />;
     case "addToPlaylist":
       return (
         <AddToPlaylistButton

@@ -14,7 +14,7 @@ import { cancelHeldTouch } from "@/motion/heldTouchState";
  * can't see through). Open one from anywhere, React or not.
  */
 export interface OverlayRequest {
-  /** What a screen reader calls the card when it takes focus, e.g. "Sleep timer". */
+  /** What a screen reader calls the card when it takes focus, e.g. "Shuffle". */
   readonly label: string;
   /** The card's content. `close` fades the card out; call it once a choice is made. */
   readonly render: (close: () => void) => ReactNode;
