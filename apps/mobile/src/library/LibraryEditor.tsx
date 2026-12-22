@@ -20,7 +20,7 @@ import { useRecognizedSongs } from "./recognizedSongs";
 /**
  * Edit Library: the entries the Library shows (drag a handle to reorder, a
  * button hides one), then the hidden ones (a button brings one back at the
- * bottom). An entry holding nothing says it shows once it does. The edits
+ * bottom). A shown entry holding nothing says it appears once it does. The edits
  * stay in the card until Done hands them to [done].
  */
 function LibraryEditorCard({ done }: { done: (shown: readonly LibraryEntryId[]) => void }) {
@@ -38,7 +38,9 @@ function LibraryEditorCard({ done }: { done: (shown: readonly LibraryEntryId[]) 
       hidden={hiddenLibraryEntries(shown)}
       title={(id) => libraryEntryLabel(id, strings)}
       detail={(id) =>
-        libraryEntryHolds(id, { counts, recognized }) ? null : strings.library.entryEmpty
+        shown.includes(id) && !libraryEntryHolds(id, { counts, recognized })
+          ? strings.library.entryEmpty
+          : null
       }
       place={strings.arrangement.library}
       hiddenHeading={strings.library.hiddenEntries}

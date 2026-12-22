@@ -9,6 +9,7 @@ import { currentLocalisation } from "@/localisation/localisation";
 import { pressedRect, runPressedAt } from "@/motion/pressedRect";
 
 import type { UntargetedScenario } from "./scenarios";
+import { releaseNoticeSaid } from "./screenScenarios";
 import { waitForControl } from "./waitFor";
 
 const ARRANGED: readonly LibraryEntryId[] = [
@@ -66,6 +67,9 @@ export const LIBRARY_EDITOR_SCENARIOS: readonly UntargetedScenario[] = [
     shows: "The Library with those five entries, in that order.",
     route: "/library",
     target: null,
-    open: arrange,
+    open: async () => {
+      await releaseNoticeSaid();
+      await arrange();
+    },
   },
 ];
