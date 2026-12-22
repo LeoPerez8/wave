@@ -12,9 +12,6 @@ import {
   magicLibrarySongs,
   magicYtSong,
   tasteProfile,
-  magicQueuePicks,
-  refreshedMagicQueuePicks,
-  seededRandom,
   tasteLearned,
   ytFavoriteWithoutFile,
   ytTrackId,
@@ -26,7 +23,6 @@ import { addTrack, openTestDatabase, traceQueries, observeSqlTasks } from "@wave
 import { recordPlay, writeFavorites } from "@wave/client/db/playHistory";
 import { deleteTracksById } from "@wave/client/db/tracks";
 import { keepGenreClassification, videoGenreCopy } from "@wave/client/db/genreClassifications";
-import { buildHomeMagicQueue } from "../home/magicQueueJob.ts";
 import {
   readTasteLibrary,
   readTasteHistory,
@@ -35,7 +31,7 @@ import {
 } from "./tasteDerivation.ts";
 import { makeLiveTaste } from "./liveTaste.ts";
 
-test("sparse/deleted/tied/collaborative/multi-genre sources retain ti's complete ordered profile and picks", async () => {
+test("sparse/deleted/tied/collaborative/multi-genre sources retain ti's complete ordered profile", async () => {
   const fixture = await createFastAgainFixture();
   try {
     const db = fixture.db;
@@ -80,9 +76,7 @@ test("sparse/deleted/tied/collaborative/multi-genre sources retain ti's complete
     );
     deleteTracksById(db, fixture.songIds.slice(600, 620));
     const convert = magicLibrarySongs(runTestSync(store.listArtists));
-    const songs = runTestSync(store.listSongs);
-    const magic = songs.map(convert);
-    const playable = songs.filter((song) => song.path !== null).map(convert);
+    const magic = runTestSync(store.listSongs).map(convert);
     const byId = new Map(magic.map((song) => [song.trackId, song]));
     const history = runTestSync(store.tasteHistory);
     const expected = tasteProfile(history, (id) => byId.get(id), fixture.now);
@@ -92,30 +86,6 @@ test("sparse/deleted/tied/collaborative/multi-genre sources retain ti's complete
     const profile = runTestSync(deriveTaste(store, Effect.void, fixture.now, library));
     for (const key of ["songs", "artists", "genres"] as const)
       assert.deepEqual([...profile[key]], [...expected[key]]);
-    const saved = {
-      day: "yesterday",
-      trackIds: ["gone", ...playable.slice(0, 8).map((song) => song.trackId)],
-      shownToday: [],
-    };
-    for (const refresh of [false, true]) {
-      const picked = runTestSync(
-        buildHomeMagicQueue(store, saved, {
-          now: fixture.now,
-          random: seededRandom("sparse"),
-          turn: Effect.void,
-          refresh,
-          taste: (snapshot) => deriveTaste(store, Effect.void, fixture.now, snapshot),
-        }),
-      );
-      assert.deepEqual(
-        picked,
-        (refresh ? refreshedMagicQueuePicks : magicQueuePicks)(saved, playable, {
-          now: fixture.now,
-          taste: expected,
-          random: seededRandom("sparse"),
-        }),
-      );
-    }
   } finally {
     fixture.close();
   }
@@ -235,7 +205,7 @@ test("SQL bench observation covers actual taste statements and cleans up indepen
     fixture.close();
   }
 });
-test("due Home's real store snapshot is read once and reused for the same full taste as ti", async () => {
+test("a Library read ahead is reused for the same full taste as ti, and the live profile answers again from memory", async () => {
   const fixture = await createFastAgainFixture();
   try {
     const store = await loadLibraryStore(root, fixture.db);
@@ -279,37 +249,28 @@ test("due Home's real store snapshot is read once and reused for the same full t
       songsOf: () => Effect.succeed([]),
       between: turn,
     });
-    const due = traceQueries(fixture.db, () =>
+    const cold = traceQueries(fixture.db, () =>
       runTestSync(
-        buildHomeMagicQueue(store, null, {
-          now: fixture.now,
-          random: () => 0.5,
-          turn,
-          taste: (library) =>
-            live.profileUsing((snapshot) =>
-              deriveTaste(store, turn, fixture.now, library, snapshot),
-            ),
-        }),
+        Effect.flatMap(readTasteLibrary(store, turn), (library) =>
+          live.profileUsing((snapshot) => deriveTaste(store, turn, fixture.now, library, snapshot)),
+        ),
       ),
     );
     assert.equal(
-      due.queries.filter((q) => q.sql.includes('"tracks"."title"')).reduce((n, q) => n + q.rows, 0),
+      cold.queries
+        .filter((q) => q.sql.includes('"tracks"."title"'))
+        .reduce((n, q) => n + q.rows, 0),
       1000,
     );
-    assert.ok(due.queries.every((q) => q.rows <= 128 && !/OFFSET/i.test(q.sql)));
+    assert.ok(cold.queries.every((q) => q.rows <= 128 && !/OFFSET/i.test(q.sql)));
     const warm = traceQueries(fixture.db, () => runTestSync(live.profile));
     assert.deepEqual(warm.result, expected);
-    assert.equal(warm.queries.length, 0, "mixes reuse Home's live profile without source reads");
-    assert.deepEqual(
-      due.result,
-      magicQueuePicks(
-        null,
-        expectedSongs.filter((song) =>
-          result.library.playable.some((s) => s.trackId === song.trackId),
-        ),
-        { now: fixture.now, taste: expected, random: () => 0.5 },
-      ),
+    assert.equal(
+      warm.queries.length,
+      0,
+      "the next ask reuses the live profile without source reads",
     );
+    assert.deepEqual(cold.result, expected);
     assert.ok(turns >= 5);
   } finally {
     fixture.close();

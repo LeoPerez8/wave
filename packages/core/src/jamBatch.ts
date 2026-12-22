@@ -70,10 +70,13 @@ export interface JamNewMusic<S> {
  * `shares`), and counted for each of them, so a shared song fills several
  * shares at once. With [newMusic], new songs take no more than its places
  * and the others no more than the rest, so the shares keep New music's share.
- * What's left of the shares is left for the ranking to fill.
+ * The songs in [lastResort] come after them, only for the members whose taste
+ * scores none of [ranked], taken or not. What's left of the shares is left for
+ * the ranking to fill.
  */
 export function* jamSharedBatchSteps<S extends MagicSong>(
   ranked: Iterable<S>,
+  lastResort: Iterable<S>,
   tastes: readonly JamMemberTaste[],
   size: number,
   batch: number,
@@ -83,23 +86,29 @@ export function* jamSharedBatchSteps<S extends MagicSong>(
   const at = new Map(tastes.map(({ member }, index) => [member, index]));
   const picked: S[] = [];
   const seen = new Set<string>();
+  // The members whose taste scores a song of [ranked].
+  const served = new Set<number>();
   // Places left for new songs and for the others.
   const room = { new: newMusic?.places ?? size, other: size - (newMusic?.places ?? 0) };
-  for (const song of ranked) {
-    yield;
-    if (picked.length >= size || left.every((places) => places <= 0)) break;
-    if (seen.has(song.trackId)) continue;
-    seen.add(song.trackId);
-    const kind = newMusic === undefined || newMusic.isNew(song) ? "new" : "other";
-    if (newMusic !== undefined && room[kind] <= 0) continue;
-    const due = jamSongMembers(song, tastes)
-      .map((member) => at.get(member)!)
-      .filter((index) => left[index]! > 0);
-    if (due.length === 0) continue;
-    picked.push(song);
-    room[kind] -= 1;
-    for (const index of due) left[index]! -= 1;
+  function* take(songs: Iterable<S>, last: boolean): Generator<void> {
+    for (const song of songs) {
+      yield;
+      if (picked.length >= size || left.every((places) => places <= 0)) return;
+      if (seen.has(song.trackId)) continue;
+      seen.add(song.trackId);
+      const members = jamSongMembers(song, tastes).map((member) => at.get(member)!);
+      if (!last) for (const index of members) served.add(index);
+      const kind = newMusic === undefined || newMusic.isNew(song) ? "new" : "other";
+      if (newMusic !== undefined && room[kind] <= 0) continue;
+      const due = members.filter((index) => left[index]! > 0 && !(last && served.has(index)));
+      if (due.length === 0) continue;
+      picked.push(song);
+      room[kind] -= 1;
+      for (const index of due) left[index]! -= 1;
+    }
   }
+  yield* take(ranked, false);
+  yield* take(lastResort, true);
   return picked;
 }
 

@@ -16,7 +16,7 @@
  * and the counted plays inside its steps' weeks; 25 full rows a step, read
  * once picked), each one query for today's local day. The Magic Queue's pages are kept for the
  * session where they're drawn (`keptPages`, three pages of nine) and are the
- * snapshot's at a cold start.
+ * ones the last start drew at a cold start.
  */
 import { localDay } from "@wave/core";
 

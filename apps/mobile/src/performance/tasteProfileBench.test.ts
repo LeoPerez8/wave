@@ -8,7 +8,6 @@ test("taste input evidence preserves every field and array order while ignoring 
       { trackId: "1", artists: [], genre: "rock", style: null },
       { trackId: "2", artists: [], genre: null, style: "metal" },
     ],
-    playable: [{ trackId: "1", artists: [], genre: "rock", style: null }],
     history: {
       plays: [{ trackId: "1", startedAt: 10, listenedMs: 20, endReason: "completed" as const }],
       favorites: [{ trackId: "2", changedAt: 30 }],
@@ -33,7 +32,6 @@ test("taste input evidence preserves every field and array order while ignoring 
     }),
   );
   assert.notEqual(inputKey(input), inputKey({ ...input, magic: input.magic.toReversed() }));
-  assert.notEqual(inputKey(input), inputKey({ ...input, playable: [] }));
   for (const history of [
     { ...input.history, plays: [{ ...input.history.plays[0]!, listenedMs: 21 }] },
     { ...input.history, plays: [{ ...input.history.plays[0]!, endReason: "skipped" as const }] },

@@ -11,7 +11,6 @@ import {
   type TasteHistory,
 } from "@wave/core";
 import * as Effect from "effect/Effect";
-import * as Result from "effect/Result";
 
 import { BackgroundWorkName, namedWork, runSteps, type Turn } from "../lib/stepped.ts";
 import { byTitleArtistPath } from "../library/binaryOrder.ts";
@@ -19,11 +18,10 @@ import { withSyncLibraryReads } from "../library/syncLibraryReads.ts";
 import type { LibraryStore, LibraryStoreError } from "../library/LibraryStore.ts";
 import type { SongRow } from "@wave/client";
 
-/** One input snapshot shared by the live profile and Home's due pick. Not an Artist graph. */
+/** The Library as the taste profile weighs it, read at one taste revision. Not an Artist graph. */
 export interface TasteLibrary {
   readonly revision: string;
   readonly magic: readonly MagicSong[];
-  readonly playable: readonly MagicSong[];
   readonly byId: ReadonlyMap<string, MagicSong>;
 }
 
@@ -33,16 +31,14 @@ function* mapSongs(
   revision: string,
 ): Generator<void, TasteLibrary> {
   const magic: MagicSong[] = [];
-  const playable: MagicSong[] = [];
   const byId = new Map<string, MagicSong>();
   for (const song of songs) {
     const mapped = convert(song);
     magic.push(mapped);
     byId.set(mapped.trackId, mapped);
-    if (song.path !== null) playable.push(mapped);
     yield;
   }
-  return { magic, playable, byId, revision };
+  return { magic, byId, revision };
 }
 
 /** Checked attempts before the last one, which walks its sources in a single task. */
@@ -93,41 +89,6 @@ const tasteSnapshot = <S>(
         return { revision, rows: yield* walk(revision, Effect.void) };
       }),
     );
-  });
-
-/** An attempt [stableTasteSnapshot]'s read gave up on, to try again. */
-class Discarded extends Error {}
-const discard = () => Effect.fail(new Discarded());
-
-/**
- * Retries [read] while a taste write lands during it, for a result that's current when it's
- * published; [read] can ask [unchanged] whether the revision is still the one it read at,
- * and returns `discard()` to try again before spending more on a stale input. The last of
- * TASTE_SNAPSHOT_ATTEMPTS stands as it is: each part [read] reads comes from a snapshot of
- * its own (`tasteSnapshot`), so the last one is stale at worst, never mixed.
- */
-export const stableTasteSnapshot = <A, E, R>(
-  store: LibraryStore["Service"],
-  turn: Turn,
-  read: (
-    unchanged: (revision: string) => Effect.Effect<boolean, LibraryStoreError>,
-    discard: () => Effect.Effect<never, Discarded>,
-  ) => Effect.Effect<A, E | Discarded, R>,
-) =>
-  Effect.gen(function* () {
-    for (let attempt = 1; ; attempt++) {
-      const last = attempt === TASTE_SNAPSHOT_ATTEMPTS;
-      yield* turn;
-      const revision = yield* store.tasteRevision;
-      const unchanged = (at: string) =>
-        last ? Effect.succeed(true) : Effect.map(store.tasteRevision, (now) => now === at);
-      const result = yield* Effect.result(read(unchanged, discard));
-      if (Result.isFailure(result)) {
-        if (result.failure instanceof Discarded) continue;
-        return yield* Effect.fail(result.failure as E);
-      }
-      if (yield* unchanged(revision)) return result.success;
-    }
   });
 
 interface TasteLibraryRows {

@@ -131,7 +131,7 @@ describe("Magic Queue reads genre hints", () => {
     const ranked = rankRadioSongs(
       seed,
       { pages: [], library: [hinted("1", "metal")], profileOf: () => null },
-      { faithfulness: 1, excludeIncompatible: true, libraryFallback: true },
+      { faithfulness: 1, libraryFallback: true },
     );
     assert.deepEqual(
       ranked.map((song) => [song.trackId, song.score]),

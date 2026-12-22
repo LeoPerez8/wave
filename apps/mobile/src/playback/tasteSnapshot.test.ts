@@ -11,8 +11,6 @@ import * as Effect from "effect/Effect";
 import { runTestSync } from "../lib/steppedTesting.ts";
 import {
   magicLibrarySongs,
-  magicQueuePicks,
-  seededRandom,
   tasteProfile,
   tastePlaySignal,
   type PlayEvent,
@@ -22,8 +20,7 @@ import { loadLibraryStore } from "../../bench/fastAgain/store.ts";
 import { createFastAgainFixture } from "@wave/client/testing/fastAgainFixture";
 import type { LibraryStore } from "../library/LibraryStore.ts";
 
-import { buildHomeMagicQueue } from "../home/magicQueueJob.ts";
-import { deriveTaste, readTasteLibrary } from "./tasteDerivation.ts";
+import { deriveTaste } from "./tasteDerivation.ts";
 
 const root = fileURLToPath(new URL("../../../../", import.meta.url));
 /** Writers stop after this many turns, so a derivation that restarts on every write ends too. */
@@ -197,42 +194,6 @@ test("a storm of taste writes ends after the checked attempts with one consisten
         }
       }),
       "the profile is one the history actually had",
-    );
-  } finally {
-    fixture.close();
-  }
-});
-
-test("Home's due pick under a write storm still saves picks after the checked attempts", async () => {
-  const fixture = await createFastAgainFixture();
-  try {
-    const store = await loadLibraryStore(root, fixture.db);
-    let reads = 0;
-    const picked = runTestSync(
-      buildHomeMagicQueue(store, null, {
-        now: fixture.now,
-        random: seededRandom("storm"),
-        turn: Effect.void,
-        taste: (library) =>
-          Effect.gen(function* () {
-            // A write that changes nothing the pick sees, yet moves the taste revision.
-            if (++reads <= 10)
-              fixture.db.run(
-                sql`UPDATE tracks SET title = title WHERE id = ${fixture.songIds[0]!}`,
-              );
-            return yield* deriveTaste(store, Effect.void, fixture.now, library);
-          }),
-      }),
-    );
-    assert.equal(reads, CHECKED_ATTEMPTS);
-    const library = runTestSync(readTasteLibrary(store, Effect.void));
-    assert.deepEqual(
-      picked,
-      magicQueuePicks(null, library.playable, {
-        now: fixture.now,
-        taste: tiProfile(store, fixture.now),
-        random: seededRandom("storm"),
-      }),
     );
   } finally {
     fixture.close();

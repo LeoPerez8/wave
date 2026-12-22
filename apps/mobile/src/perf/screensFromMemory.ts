@@ -103,7 +103,8 @@ export const MEMORY_SOURCES: Record<string, InMemory> = {
   // Home's Made for you read, kept from startup with Home's own (`homeReady.ts`).
   "madeForYou/madeForYou.ts#useMadeForYou": { kind: "kept", name: "madeForYouQuery" },
   "library/hooks.ts#useStatsFacts": { kind: "snapshot", name: "readListeningSums" },
-  "home/magicQueueSection.ts#useMagicQueueSection": { kind: "snapshot", name: "keptPages" },
+  // Its pages for a cold start are stored by the start before (`openingPages`).
+  "home/magicQueueSection.ts#useMagicQueueSection": { kind: "session", name: "keptPages" },
   // Kept on the phone as last built or read, and read from storage in the first frame.
   "home/discoverMixes.ts#useDiscoverMixes": { kind: "store" },
   "home/communityPlaylists.ts#useCommunityPlaylists": { kind: "store" },

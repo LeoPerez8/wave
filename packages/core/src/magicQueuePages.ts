@@ -4,21 +4,29 @@
  * (`MagicQueuePool`: the Library's songs with a file and the playlists' YT
  * Music entries): Discover's New music level sets each page's share of songs
  * never played, and its Popularity slider leans the pick towards hits or deep
- * cuts. No taste profile, and no song twice across the pages. A refresh draws
- * one page again and leaves the others as they are.
+ * cuts. The taste profile leans it towards the songs the listener enjoys lately
+ * and new ones by artists they like. No song comes twice across the pages, nor
+ * an artist twice on one while others can fill it. A refresh draws one page
+ * again and leaves the others as they are.
+ *
+ * A draw runs in two steps, so the pool's songs are never all read: the pool's
+ * ids give a shortlist of fixed size (`magicQueueShortlist`), and the pages are
+ * picked from it once its songs' artists are read (`magicQueuePages`).
  */
 
 import type { CatalogSong } from "./candidateCatalog.ts";
 import { interleave, type DiscoverMixLevel } from "./discoverMixLevels.ts";
 import { NO_DISLIKES, withoutDisliked, type DislikedSongs } from "./dislikes.ts";
 import { CAROUSEL_PAGE_MIN_SONGS } from "./magicQueueCarousel.ts";
+import { magicArtistKey, type MagicArtistKey } from "./magicQueue.ts";
 import { MAGIC_QUEUE_PICKS } from "./magicQueueSection.ts";
 import type { MixSliderStep } from "./mixSliders.ts";
 import { popularityWanted } from "./radioPopularity.ts";
 import type { MagicQueuePool, MagicQueueSeedId } from "./randomMagicQueuePicks.ts";
-import { pickWeighted, type RandomSource } from "./weightedPick.ts";
+import { tasteLean, type TasteProfile } from "./tasteProfile.ts";
+import type { RandomSource } from "./weightedPick.ts";
 import type { YtAlbumSong } from "./ytDiscover.ts";
-import { parseTrackId } from "./ytMusic.ts";
+import { parseTrackId, ytTrackId } from "./ytMusic.ts";
 
 /** How many pages the row draws. */
 export const MAGIC_QUEUE_PAGES = 3;
@@ -36,7 +44,7 @@ export interface MagicQueuePagesPool extends MagicQueuePool {
    * The playlists' other videos, when they aren't all listed in `videoIds`:
    * how many there are, and some of them drawn at random, each as likely, in
    * the order drawn (at least `MAGIC_QUEUE_SAMPLE`, or all when fewer). None
-   * of them played, disliked, on a kept page or in `videoIds`
+   * of them played, disliked, on a page shown or in `videoIds`
    * (`magicQueueSampleAsks`). Only for a draw `magicQueueDrawsEvenly` holds,
    * which weighs every song the same.
    */
@@ -64,8 +72,21 @@ const LEVELS = 5;
 /** How much more a hit weighs than a deep cut at each step away from the middle. */
 const POPULARITY_LEAN = 4;
 
-/** How many songs a draw takes at most: every page full. */
-export const MAGIC_QUEUE_SAMPLE = MAGIC_QUEUE_PAGES * MAGIC_QUEUE_PICKS;
+/**
+ * How many songs a draw shortlists of each kind, never played and played:
+ * four times what the pages can take, whatever the pool's size.
+ */
+export const MAGIC_QUEUE_SAMPLE = 4 * MAGIC_QUEUE_PAGES * MAGIC_QUEUE_PICKS;
+
+/** What the pages are drawn as: fresh, keeping the pages shown, or the page at [index] drawn again. */
+export type MagicQueuePagesPlan =
+  | { readonly kind: "fresh" }
+  | { readonly kind: "keep"; readonly pages: readonly (readonly MagicQueueSeedId[])[] }
+  | {
+      readonly kind: "redraw";
+      readonly pages: readonly (readonly MagicQueueSeedId[])[];
+      readonly index: number;
+    };
 
 /**
  * Whether a draw at Popularity [step] weighs every song the same: it then
@@ -73,23 +94,24 @@ export const MAGIC_QUEUE_SAMPLE = MAGIC_QUEUE_PAGES * MAGIC_QUEUE_PICKS;
  */
 export const magicQueueDrawsEvenly = (step: MixSliderStep): boolean => !popularityWanted(step);
 
+const shownPages = (plan: MagicQueuePagesPlan): readonly (readonly MagicQueueSeedId[])[] =>
+  plan.kind === "fresh" ? [] : plan.pages;
+
 /**
  * What to ask the playlists before drawing from a `videoSample`: which of the
- * [played] videos and those on [pages] they hold ([among], to list them in
- * `videoIds`), and the videos the sample leaves out ([leftOut]: those, the
- * disliked and the [unreadable]).
+ * [played] videos and those on [plan]'s pages they hold ([among], to list them in
+ * `videoIds`), and the videos the sample leaves out ([leftOut]: those and
+ * the disliked).
  */
 export const magicQueueSampleAsks = (input: {
   readonly played: ReadonlySet<MagicQueueSeedId>;
   readonly disliked: DislikedSongs;
-  readonly pages: readonly (readonly MagicQueueSeedId[])[];
-  readonly unreadable: ReadonlySet<string>;
+  readonly plan: MagicQueuePagesPlan;
 }): { readonly among: string[]; readonly leftOut: string[] } => {
   const among = new Set<string>();
   for (const id of input.played) if (typeof id === "string") among.add(id);
-  for (const page of input.pages) for (const id of page) if (typeof id === "string") among.add(id);
-  for (const id of input.unreadable) among.delete(id);
-  const leftOut = new Set([...among, ...input.unreadable]);
+  for (const id of shownPages(input.plan).flat()) if (typeof id === "string") among.add(id);
+  const leftOut = new Set(among);
   for (const key of input.disliked) {
     const ref = parseTrackId(key);
     if (ref?.kind === "yt") leftOut.add(ref.videoId);
@@ -98,53 +120,85 @@ export const magicQueueSampleAsks = (input: {
 };
 
 /**
- * Songs a page can take: the [ids] listed, then [unlisted] more, of which
- * [sample] holds the next ones from [next] on, in a random order.
+ * A shortlisted song and its turn: a draw takes the lowest turns first. A turn
+ * is exponential at the rate the song weighs, which draws each song in
+ * proportion to its weight; dividing it by a factor weighs the song that much
+ * more, so the taste can count after the shortlist is made.
  */
-interface Bucket {
-  readonly ids: MagicQueueSeedId[];
-  unlisted: number;
-  readonly sample: readonly string[];
-  next: number;
+interface Turn {
+  readonly id: MagicQueueSeedId;
+  readonly turn: number;
 }
 
-/** What a page is filled from: the songs no page holds yet, never played and played. */
+/** What a page is filled from: songs never played and played, in the order of their turns. */
 interface Left {
-  readonly fresh: Bucket;
-  readonly familiar: Bucket;
+  readonly fresh: readonly Turn[];
+  readonly familiar: readonly Turn[];
 }
 
-const bucket = (ids: MagicQueueSeedId[], sample?: MagicQueueVideoSample): Bucket => ({
-  ids,
-  unlisted: sample === undefined ? 0 : Math.max(0, sample.size),
-  sample: sample?.videoIds ?? [],
-  next: 0,
-});
+/** What `magicQueuePages` picks from: a few songs of the pool, whatever its size. */
+export interface MagicQueueShortlist {
+  /** Every song it holds, the pages' included: `magicQueuePages` asks for their artists. */
+  readonly ids: readonly MagicQueueSeedId[];
+  readonly left: Left;
+  /** The songs of the page drawn again, which it takes back when [left] runs short. */
+  readonly back: Left;
+  /** The pages shown, null in the place of a song that left the pool. */
+  readonly pages: readonly (readonly (MagicQueueSeedId | null)[])[];
+  /** The page drawn again, or null when every place left empty is filled. */
+  readonly index: number | null;
+  readonly level: DiscoverMixLevel;
+  readonly isNew: (id: MagicQueueSeedId) => boolean;
+}
 
-const sizeOf = (from: Bucket): number => from.ids.length + from.unlisted;
+/** An exponential draw at rate 1. */
+const exponential = (random: RandomSource): number => -Math.log(1 - random());
 
 /**
- * Up to [count] songs of [from], each as likely, taken out of it: by index,
- * one random number a pick, a listed one swapped with the last (a partial
- * Fisher-Yates), an unlisted one the sample's next.
+ * The first `MAGIC_QUEUE_SAMPLE` turns of [ids] and [sample]'s videos, each
+ * song as likely: by index, a listed one swapped with the last (a partial
+ * Fisher-Yates), an unlisted one the sample's next. [ids] is used up.
  */
-const takeEvenly = (from: Bucket, count: number, random: RandomSource): MagicQueueSeedId[] => {
-  const picked: MagicQueueSeedId[] = [];
-  while (picked.length < count && sizeOf(from) > 0) {
-    const at = Math.floor(random() * sizeOf(from));
-    if (at < from.ids.length) {
-      picked.push(from.ids[at]!);
-      from.ids[at] = from.ids[from.ids.length - 1]!;
-      from.ids.pop();
+const evenTurns = (
+  ids: MagicQueueSeedId[],
+  sample: MagicQueueVideoSample | undefined,
+  random: RandomSource,
+): Turn[] => {
+  const turns: Turn[] = [];
+  let unlisted = sample?.size ?? 0;
+  let next = 0;
+  let turn = 0;
+  while (turns.length < MAGIC_QUEUE_SAMPLE && ids.length + unlisted > 0) {
+    const size = ids.length + unlisted;
+    // The first of [size] turns still to come.
+    turn += exponential(random) / size;
+    const at = Math.floor(random() * size);
+    if (at < ids.length) {
+      turns.push({ id: ids[at]!, turn });
+      ids[at] = ids[ids.length - 1]!;
+      ids.pop();
       continue;
     }
-    from.unlisted--;
-    const video = from.sample[from.next++];
+    unlisted--;
+    const video = sample?.videoIds[next++];
     // A sample shorter than it should be: what it lacks can't be drawn.
-    if (video === undefined) from.unlisted = 0;
-    else picked.push(video);
+    if (video === undefined) unlisted = 0;
+    else turns.push({ id: video, turn });
   }
-  return picked;
+  return turns;
+};
+
+/** The first `MAGIC_QUEUE_SAMPLE` turns of [ids], each song weighing [weight]. */
+const weightedTurns = (
+  ids: readonly MagicQueueSeedId[],
+  weight: (id: MagicQueueSeedId) => number,
+  random: RandomSource,
+): Turn[] => {
+  const turns = Float64Array.from(ids, (id) => exponential(random) / weight(id));
+  const last = turns.slice().sort()[MAGIC_QUEUE_SAMPLE - 1] ?? Infinity;
+  return ids
+    .flatMap((id, at) => (turns[at]! <= last ? [{ id, turn: turns[at]! }] : []))
+    .sort((a, b) => a.turn - b.turn);
 };
 
 const poolIds = (pool: MagicQueuePagesPool): MagicQueueSeedId[] => [
@@ -157,60 +211,65 @@ const poolIds = (pool: MagicQueuePagesPool): MagicQueueSeedId[] => [
   ),
 ];
 
-const isNew = (pool: MagicQueuePagesPool, id: MagicQueueSeedId): boolean =>
-  !(pool.played?.has(id) ?? false);
-
-const leftOf = (
+/**
+ * Whether [plan] keeps three full pages of songs all still in [pool] (which
+ * needs no `videoSample` to tell): they stand as they are, with nothing to draw.
+ */
+export const magicQueuePagesStand = (
   pool: MagicQueuePagesPool,
-  ids: readonly MagicQueueSeedId[],
-  sample?: MagicQueueVideoSample,
-): Left => {
-  const fresh: MagicQueueSeedId[] = [];
-  const familiar: MagicQueueSeedId[] = [];
-  for (const id of ids) (isNew(pool, id) ? fresh : familiar).push(id);
-  return { fresh: bucket(fresh, sample), familiar: bucket(familiar) };
+  plan: MagicQueuePagesPlan,
+): plan is Extract<MagicQueuePagesPlan, { kind: "keep" }> => {
+  if (plan.kind !== "keep") return false;
+  const shown = new Set(plan.pages.flat());
+  return (
+    shown.size === MAGIC_QUEUE_PAGES * MAGIC_QUEUE_PICKS &&
+    poolIds(pool).filter((id) => shown.has(id)).length === shown.size
+  );
 };
 
 /**
- * One page: [before]'s songs still in [available] in their places, the other
- * places and the rest up to nine filled from [left] (which loses what's taken)
- * so the page's never-played share is New music's as far as the songs allow,
- * each pick weighed by Popularity.
+ * The songs a draw picks the pages from (`magicQueuePages`): up to
+ * `MAGIC_QUEUE_SAMPLE` never played and as many played, none on the pages
+ * [plan] shows, each drawn as Popularity weighs it.
  */
-const fillPage = (
+export const magicQueueShortlist = (
   pool: MagicQueuePagesPool,
   draw: MagicQueuePagesDraw,
-  left: Left,
-  before: readonly MagicQueueSeedId[],
-  available: ReadonlySet<MagicQueueSeedId>,
-  room: number = MAGIC_QUEUE_PICKS,
-): MagicQueueSeedId[] => {
-  const kept = before.filter((id) => available.has(id)).slice(0, room);
-  const size = Math.min(room, kept.length + sizeOf(left.fresh) + sizeOf(left.familiar));
-  const share = Math.round((size * draw.level) / LEVELS);
-  const want = Math.max(0, share - kept.filter((id) => isNew(pool, id)).length);
+  plan: MagicQueuePagesPlan,
+): MagicQueueShortlist => {
+  const ids = poolIds(pool);
+  const available = new Set(ids);
+  const shown = new Set<MagicQueueSeedId>();
+  const pages = shownPages(plan).map((page) =>
+    page
+      .slice(0, MAGIC_QUEUE_PICKS)
+      .map((id) => (available.has(id) && !shown.has(id) ? (shown.add(id), id) : null)),
+  );
+  const isNew = (id: MagicQueueSeedId): boolean => !(pool.played?.has(id) ?? false);
   const lean = 3 - draw.popularity;
   const weight = (id: MagicQueueSeedId): number =>
     POPULARITY_LEAN ** (lean * (Math.min(1, Math.max(0, pool.popularityOf?.(id) ?? 0)) - 0.5));
-  const take = (from: Bucket, count: number): MagicQueueSeedId[] => {
-    if (magicQueueDrawsEvenly(draw.popularity)) return takeEvenly(from, count, draw.random);
-    const picked = pickWeighted(from.ids, Math.max(0, count), weight, draw.random);
-    const taken = new Set(picked);
-    let stays = 0;
-    for (const id of from.ids) if (!taken.has(id)) from.ids[stays++] = id;
-    from.ids.length = stays;
-    return picked;
+  const leftOf = (from: readonly MagicQueueSeedId[], sample?: MagicQueueVideoSample): Left => {
+    const fresh = from.filter(isNew);
+    const familiar = from.filter((id) => !isNew(id));
+    return magicQueueDrawsEvenly(draw.popularity)
+      ? {
+          fresh: evenTurns(fresh, sample, draw.random),
+          familiar: evenTurns(familiar, undefined, draw.random),
+        }
+      : {
+          fresh: weightedTurns(fresh, weight, draw.random),
+          familiar: weightedTurns(familiar, weight, draw.random),
+        };
   };
-  const open = size - kept.length;
-  const fresh = take(left.fresh, Math.min(want, open));
-  const familiar = take(left.familiar, open - fresh.length);
-  fresh.push(...take(left.fresh, open - fresh.length - familiar.length));
-  const added = interleave(fresh, familiar);
-  let next = 0;
-  const placed = before.flatMap((id) =>
-    available.has(id) && kept.includes(id) ? [id] : next < added.length ? [added[next++]!] : [],
+  const index = plan.kind === "redraw" ? plan.index : null;
+  const left = leftOf(
+    ids.filter((id) => !shown.has(id)),
+    pool.videoSample,
   );
-  return [...placed, ...added.slice(next)].slice(0, room);
+  const back = leftOf(index === null ? [] : (pages[index] ?? []).filter((id) => id !== null));
+  const drawn = [...left.fresh, ...left.familiar].map(({ id }) => id);
+  return { ids: [...shown, ...drawn], left, back, pages, index, level: draw.level, isNew };
 };
 
 /** Whether the row leaves out the page at [place]: empty, or after the first and under three. */
@@ -234,80 +293,98 @@ const shown = (pages: MagicQueueSeedId[][]): MagicQueueSeedId[][] => {
   return pages.filter((page, place) => !leftOut(page, place));
 };
 
-/**
- * The row's pages from [pool]: up to three of nine, no song twice, each page
- * as many never-played songs as New music's share of it ([draw]'s level
- * fifths, rounded), the played ones filling in when there are too few and the
- * other way round, each pick leaning to hits or deep cuts by Popularity. A
- * pool too small for three fills the pages in order, and a page after the
- * first with fewer than three songs is left out. Pass the pages the row shows
- * ([kept]) to keep their songs still in the pool in their places, refilling
- * the others by the same rule; omit it for a fresh draw. A kept page the pool
- * no longer fills takes the later pages' songs before any page is left out,
- * so the pages that stay keep their places.
- */
-export const magicQueuePages = (
-  pool: MagicQueuePagesPool,
-  draw: MagicQueuePagesDraw,
-  kept: readonly (readonly MagicQueueSeedId[])[] = [],
-): MagicQueueSeedId[][] => {
-  const ids = poolIds(pool);
-  const available = new Set(ids);
-  const before = kept.slice(0, MAGIC_QUEUE_PAGES).map((page) => {
-    const seen = new Set<MagicQueueSeedId>();
-    return page.filter((id) => !seen.has(id) && (seen.add(id), true));
-  });
-  const reserved = new Set(before.flat().filter((id) => available.has(id)));
-  const left = leftOf(
-    pool,
-    ids.filter((id) => !reserved.has(id)),
-    pool.videoSample,
-  );
-  const pages = Array.from({ length: MAGIC_QUEUE_PAGES }, (_, place) =>
-    fillPage(pool, draw, left, before[place] ?? [], available),
-  );
-  return shown(pages);
-};
+/** A shortlisted song as a page takes it. */
+interface Candidate {
+  readonly id: MagicQueueSeedId;
+  readonly artists: readonly MagicArtistKey[];
+}
 
 /**
- * [pages] with the page at [index] drawn again by `magicQueuePages`' rule
- * and the levels of [draw], from the pool's songs no page shows; with too few
- * of those, the page takes its own songs back to stay full. The other pages
- * stay as they are.
+ * [count] of [from], taken out of it in order: the songs by artists not in
+ * [onPage], which gains each one's, then the others.
  */
-export const redrawMagicQueuePage = (
-  pool: MagicQueuePagesPool,
-  draw: MagicQueuePagesDraw,
-  pages: readonly (readonly MagicQueueSeedId[])[],
-  index: number,
+const takeApart = (
+  from: Candidate[],
+  count: number,
+  onPage: Set<MagicArtistKey>,
+): MagicQueueSeedId[] =>
+  Array.from({ length: count }, () => {
+    const apart = from.findIndex(({ artists }) => !artists.some((artist) => onPage.has(artist)));
+    const [song] = from.splice(Math.max(0, apart), 1);
+    for (const artist of song!.artists) onPage.add(artist);
+    return song!.id;
+  });
+
+/**
+ * The row's pages from [shortlist]: up to three of nine, no song twice, each
+ * page as many never-played songs as New music's share of it (the level's
+ * fifths, rounded), the played ones filling in when there are too few and the
+ * other way round. No artist repeats among a page's never-played or played
+ * songs while another of the shortlist can take the place. A pool too small for
+ * three fills the pages in order, and a page after the first with fewer than
+ * three songs is left out. The pages the row shows keep their songs still in
+ * the pool in their places, the others refilled by the same rule. A kept page
+ * the pool no longer fills takes the later pages' songs before any page is left
+ * out, so the pages that stay keep their places. A page drawn again takes songs
+ * no page shows, then its own back to stay full; the other pages stay as they
+ * are. [artistsOf] names the artists of the shortlist's songs (its `ids`); a
+ * song it lacks couldn't be read and is on no page. [taste] leans the pick
+ * (`tasteLean`); without one, a draw goes by Popularity alone.
+ */
+export const magicQueuePages = (
+  { level, isNew, index, left, back, pages }: MagicQueueShortlist,
+  artistsOf: ReadonlyMap<MagicQueueSeedId, readonly string[]>,
+  taste: TasteProfile | null = null,
 ): MagicQueueSeedId[][] => {
-  const own = new Set(pages[index] ?? []);
-  const others = new Set(pages.flatMap((page, place) => (place === index ? [] : page)));
-  const ids = poolIds(pool).filter((id) => !others.has(id));
-  const none = new Set<MagicQueueSeedId>();
-  const fresh = fillPage(
-    pool,
-    draw,
-    leftOf(
-      pool,
-      ids.filter((id) => !own.has(id)),
-      pool.videoSample,
-    ),
-    [],
-    none,
-  );
-  const back = fillPage(
-    pool,
-    draw,
-    leftOf(
-      pool,
-      ids.filter((id) => own.has(id)),
-    ),
-    [],
-    none,
-    MAGIC_QUEUE_PICKS - fresh.length,
-  );
-  return pages.map((page, place) => (place === index ? [...fresh, ...back] : [...page]));
+  const keysOf = (id: MagicQueueSeedId) => (artistsOf.get(id) ?? []).map(magicArtistKey);
+  const candidates = (from: Left) => {
+    const inOrder = (turns: readonly Turn[], played: boolean): Candidate[] =>
+      turns
+        .flatMap(({ id, turn }) => {
+          if (!artistsOf.has(id)) return [];
+          const artists = keysOf(id);
+          const trackId = typeof id === "number" ? String(id) : ytTrackId(id);
+          const lean = taste === null ? 1 : tasteLean(taste, { trackId, artists }, played);
+          return [{ id, artists, turn: turn / lean }];
+        })
+        .sort((a, b) => a.turn - b.turn);
+    return { fresh: inOrder(from.fresh, false), familiar: inOrder(from.familiar, true) };
+  };
+  const others = candidates(left);
+  /** [before] with its empty places, and those up to nine, filled from [from], which loses them. */
+  const fill = (
+    before: readonly (MagicQueueSeedId | null)[],
+    from = others,
+  ): MagicQueueSeedId[] => {
+    const held = before.map((id) => (id !== null && artistsOf.has(id) ? id : null));
+    const kept = held.filter((id) => id !== null);
+    const size = Math.min(
+      MAGIC_QUEUE_PICKS,
+      kept.length + from.fresh.length + from.familiar.length,
+    );
+    const open = size - kept.length;
+    const share = Math.round((size * level) / LEVELS) - kept.filter(isNew).length;
+    const wanted = Math.min(Math.max(0, share), open, from.fresh.length);
+    const familiar = Math.min(open - wanted, from.familiar.length);
+    const counts = { fresh: open - familiar, familiar };
+    const onPage = new Set(kept.flatMap(keysOf));
+    const artists = (songs: readonly Candidate[]) => new Set(songs.flatMap((song) => song.artists));
+    // The kind with fewer artists picks first, before the other takes them.
+    const order: readonly (keyof Left)[] =
+      artists(from.fresh).size < artists(from.familiar).size
+        ? ["fresh", "familiar"]
+        : ["familiar", "fresh"];
+    const took: Record<keyof Left, MagicQueueSeedId[]> = { fresh: [], familiar: [] };
+    for (const kind of order) took[kind] = takeApart(from[kind], counts[kind], onPage);
+    const added = interleave(took.fresh, took.familiar);
+    const placed = held.flatMap((id) => id ?? added.shift() ?? []);
+    return [...placed, ...added];
+  };
+  if (index === null)
+    return shown(Array.from({ length: MAGIC_QUEUE_PAGES }, (_, place) => fill(pages[place] ?? [])));
+  // The page's own songs back are filled after the others', so they only make up a shortfall.
+  const again = fill(fill([]), candidates(back));
+  return pages.map((page, place) => (place === index ? again : page.filter((id) => id !== null)));
 };
 
 /**

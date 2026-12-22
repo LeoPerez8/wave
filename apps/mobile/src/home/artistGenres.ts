@@ -29,9 +29,7 @@ const profiles = persistedSetting<ArtistProfiles>({
 
 /** An outside artist's profile as looked up so far: undefined when never looked up. */
 export const lookedUpProfileOf: GenreProfileOf = (artist) =>
-  artistProfilesKnown(profiles.get(), { legacyOnly: true })(artist);
-
-export const knownGenreMixProfiles = (): GenreProfileOf => artistProfilesKnown(profiles.get());
+  artistProfilesKnown(profiles.get())(artist);
 
 export const genreMixArtistDue = (artist: string): boolean =>
   artistProfileDue(profiles.get(), artist, Date.now());
