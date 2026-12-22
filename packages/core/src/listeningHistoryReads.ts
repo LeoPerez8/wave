@@ -90,9 +90,10 @@ export const listeningHistoryReads = <Row extends ListeningHistoryCursor>({
       if (previous.newer === null) return;
       from = { after: previous.newer };
     } else if (previous.newer !== null) {
-      // Below the newest play: no head to join, and a refresh keeps the rows from the top one.
-      if (read === "head" || top === undefined) return;
-      from = { before: startingAt(top) };
+      // Below the newest play: no head to join, and a refresh keeps the rows from where the
+      // list starts, whose play may have been removed (and come back by Undo).
+      if (read === "head") return;
+      from = { before: startingAt(previous.newer) };
     } else
       from =
         read === "refresh" && top === undefined && around !== undefined
@@ -103,7 +104,7 @@ export const listeningHistoryReads = <Row extends ListeningHistoryCursor>({
     onError(false);
     try {
       let result = await readPage(from);
-      if (read === "refresh" && top !== undefined) {
+      if (read === "refresh" && (top !== undefined || previous.newer !== null)) {
         // Yield between pages when a Library edit revalidates a long, already opened list.
         while (result.next !== null && result.rows.length < previous.rows.length) {
           await new Promise((resolve) => setTimeout(resolve, 0));

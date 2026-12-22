@@ -135,3 +135,27 @@ test("newer pages asked for during another read are read once it ends, and not p
   assert.equal(asked.length, 2);
   reads.stop();
 });
+
+test("a refresh from a moment starts where the list does, after its first play was removed and back", async () => {
+  const { asked, readPage } = heldReads();
+  const shown: ListeningHistoryPage[] = [];
+  const reads = listeningHistoryReads({
+    initial: { rows: [row(6), row(5)], next: null, newer: row(6) },
+    around: 5,
+    readPage,
+    onPage: (page) => shown.push(page),
+    onLoading: () => {},
+    onError: () => {},
+  });
+  const from = { before: { startedAt: 6000, id: 7 } };
+  // Each read's answer: the first play removed, then every one, then both back.
+  for (const rows of [[row(5)], [], [row(6), row(5)]]) {
+    reads.request("refresh");
+    const read = asked.at(-1)!;
+    assert.deepEqual(read.from, from);
+    read.resolve({ rows, next: null, newer: null });
+    await settle();
+    assert.deepEqual(shown.at(-1), { rows, next: null, newer: row(6) });
+  }
+  reads.stop();
+});
