@@ -135,13 +135,19 @@ From the playing song's menu after Share, or an optional Now Playing slot, start
 
 The page and Core search ship with the JS bundle. The phone builds the catalogue once, omitting hidden folders, missing files and, when Don't play explicit is on, explicit songs. Guests search in the browser by title, artist and album. Each song has a party-local id, title, credit, album, duration and cover. The optional name and guest id stay in browser storage. A dropped connection keeps the search and retries every ten seconds. The phone serves the current title and Up Next over a long poll.
 
+The page shows what plays now with its cover and the next song, then one search that stays at the top while the list scrolls (#2617). Without a search the list is Suggestions, the whole catalogue in its own order; with one it is Results. It grows as the guest nears its end. A state update changes the rows in place, so it never moves the list or drops a loaded page. The guest's requests stay in a bar at the bottom: Your requests with their count, up to three covers and the state of the most relevant one (playing, then the nearest in the queue, then waiting). It opens a sheet with every request, its credit and its state. Without requests there is no bar. The ended page lists the requests.
+
 Covers travel in batches (#2615). One request names up to 24 songs by their party ids and gets back the covers that are ready, 168 px squares (56 px on a 3x screen), and the ids to ask for again. The page asks for the rows near the screen first and tops the batch up with the rows after them, one request at a time and at most 10 a minute with YouTube Music on, 24 without it. It asks for a late or failed cover up to four times, two seconds apart and then twice as long each time, and again after a lost connection. A song without a cover shows a note. YouTube Music covers go through the phone: it downloads each one with a 4-second and 2 MB limit, only while Use mobile data for YT Music allows it, and an answer waits at most a second for them. The phone keeps up to 8 MB of covers until the party ends.
 
-With YouTube Music enabled, guests can also submit a search through the host's client.
-Each guest can search every three seconds and at most 20 times a minute, inside the shared
-search allowance. A full allowance leaves Library search available. Stream results have the
-same public fields and opaque ids as Library songs. Votes, approvals and turns follow the same
-rules. A stream that fails before playback shows Declined to the guest.
+Library matches follow each keystroke. With YouTube Music enabled, a pause in typing or Enter
+also sends the search through the host's client. Its results go under the Library ones, without
+the recordings already listed and without moving what is on screen. Each guest can search every
+three seconds and at most 20 times a minute, inside the shared search allowance. A search typed
+too early waits its turn, and the answer to an older one is dropped. A full allowance leaves the
+Library matches, with a line saying YouTube Music is unavailable. With YouTube Music off the page
+doesn't mention it. Stream results have the same public fields and opaque ids as Library songs.
+Votes, approvals and turns follow the same rules. A stream that fails before playback shows
+Declined to the guest.
 
 ### Playback
 
