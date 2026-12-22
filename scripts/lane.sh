@@ -12,7 +12,7 @@
 #                                           lockfile changed since its last install
 #   scripts/lane.sh list                    each lane with its branch, state and owner, or free
 #   scripts/lane.sh main                    put the main checkout on the newest origin/main
-# Lanes 1 to 8 are always there to take. With all 8 taken, take opens lane 9 and up, to 12 at
+# Lanes 1 to 8 are always there to take. With all 8 taken, take opens lane 9 and up, to 20 at
 # most, only while the machine has room for another (room_problems): free memory, committed
 # memory, CPU load and free disk, read at that moment. A refusal names each reading out of range.
 # A taken lane is active, parked or empty. take records its holder: the agent session's process
@@ -29,7 +29,7 @@
 # take on a branch already in a lane nobody holds any more gives that lane back as it is.
 # WAVE_LANE_ROOT (default C:/w) says where the lanes live, and WAVE_LANE_OWNER who takes one
 # (default: the time it was taken). For tests only: WAVE_LANES and WAVE_LANE_CEILING can lower the
-# 8 and the 12, never raise them, WAVE_LANE_READINGS stands in for the machine's readings, and
+# 8 and the 20, never raise them, WAVE_LANE_READINGS stands in for the machine's readings, and
 # WAVE_LANE_PROCESSES and WAVE_LANE_SELF for the process table and the calling process
 # (T3CODE_CLI_PATH, set by T3 Code, is the CLI that answers whether a thread is open).
 set -euo pipefail
@@ -37,7 +37,7 @@ set -euo pipefail
 lane_root="${WAVE_LANE_ROOT:-C:/w}"
 # The lanes always there, and the most there can be. The environment can only lower them.
 base_lanes=8
-ceiling=12
+ceiling=20
 [[ "${WAVE_LANES:-}" =~ ^[1-9][0-9]*$ ]] && [ "$WAVE_LANES" -lt "$base_lanes" ] && base_lanes="$WAVE_LANES"
 [[ "${WAVE_LANE_CEILING:-}" =~ ^[1-9][0-9]*$ ]] && [ "$WAVE_LANE_CEILING" -lt "$ceiling" ] &&
   ceiling="$WAVE_LANE_CEILING"
