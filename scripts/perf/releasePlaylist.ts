@@ -65,7 +65,6 @@ export async function buildReleasePlaylist(source: string, directory: string) {
         [archive.sync_id]: storedPlaylistSongSort({ key: "releaseDate", descending: false })!,
       }),
     );
-    put.run("releaseDates.notice", "true");
     // The oldest song is last in Custom order. All answers override the files' ordinary Year.
     for (const [i, key] of keys.entries()) {
       const date = new Date(Date.UTC(1999, 0, COUNT - i)).toISOString().slice(0, 10);
