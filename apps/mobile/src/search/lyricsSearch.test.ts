@@ -29,7 +29,6 @@ const boundary = `data:text/javascript,${encodeURIComponent(`
 `)}`;
 const hooks = registerHooks({
   resolve(specifier, context, next) {
-    if (specifier === "@/lib/storeWhile") return next("../lib/storeWhile.ts", context);
     if (specifier.startsWith("@/")) return { url: boundary, shortCircuit: true };
     if (specifier === "./lyricsQueries") return next("./lyricsQueries.ts", context);
     return next(specifier, context);
