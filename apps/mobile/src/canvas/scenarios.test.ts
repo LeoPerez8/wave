@@ -135,3 +135,10 @@ test("Adjust recommendations' card has its Mood states on Home (#2088)", () => {
   for (const name of ["discover-card-open", "discover-card-moods"])
     assert.equal(canvasScenario(name)?.route, "/", name);
 });
+
+test("Remove Downloads has its menu, question and nothing-to-remove states (#2657)", () => {
+  for (const name of ["menu", "ask", "ask-offline", "nothing-menu", "nothing"])
+    assert.equal(canvasScenario(`remove-downloads-${name}`)?.route, "/library/playlists", name);
+  for (const name of ["album-menu", "album-ask"])
+    assert.equal(canvasScenario(`remove-downloads-${name}`)?.route, "/library/albums", name);
+});

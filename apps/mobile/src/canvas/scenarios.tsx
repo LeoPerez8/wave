@@ -40,6 +40,7 @@ import {
   PLAYLIST_PRESENCE_SCENARIOS,
 } from "./selectionScenarios";
 import { PARTY_SCENARIOS } from "./partyScenarios";
+import { removeDownloadsScenarios } from "./removeDownloadsScenarios";
 import { waitForControl } from "./waitFor";
 
 /** The Library row each target rule picks; a rule without its row type fails to compile. */
@@ -88,6 +89,7 @@ export const CANVAS_SCENARIOS: readonly CanvasScenario[] = [
   ...MADE_FOR_YOU_SCENARIOS,
   ...LIBRARY_HEALTH_SCENARIOS,
   ...PARTY_SCENARIOS,
+  ...removeDownloadsScenarios((album) => openAlbumMenu(album)),
   {
     name: "song-card-open",
     shows: "A plain song's menu sheet, its measured row highlighted in Songs.",
@@ -155,10 +157,7 @@ export const CANVAS_SCENARIOS: readonly CanvasScenario[] = [
     shows: "The album with the most songs, with its menu sheet open over Albums.",
     route: "/library/albums",
     target: "album",
-    open: async (album) => {
-      const element = await findItem(album.title, album.albumArtist);
-      await anchored(element, () => openAlbumActions(album, { onSelect: () => {} }));
-    },
+    open: (album) => openAlbumMenu(album),
   },
   {
     name: "sort-card-open",
@@ -465,6 +464,12 @@ const anchored = async (element: HTMLElement, open: () => void): Promise<void> =
   const { x, y, width, height } = element.getBoundingClientRect();
   if (width === 0 || height === 0) throw new Error("Canvas scenario anchor is not laid out");
   runPressedAt({ left: x, top: y, right: x + width, bottom: y + height }, open);
+};
+
+/** An album's long-press menu over its tile, as Albums opens it. */
+const openAlbumMenu = async (album: AlbumRow): Promise<void> => {
+  const element = await findItem(album.title, album.albumArtist);
+  await anchored(element, () => openAlbumActions(album, { onSelect: () => {} }));
 };
 
 const targetFor = async <Rule extends CanvasTargetRule>(
