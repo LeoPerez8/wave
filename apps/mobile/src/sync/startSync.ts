@@ -31,10 +31,10 @@ const changed = (songs: boolean) => (): void => {
   void appRuntime.runPromise(WaveSync.use((sync) => sync.changed({ songs }))).catch(() => {});
 };
 
-/** A play's start or end goes up with the next batch of play ends; imported plays as an edit does. */
+/** A play's start or end goes up with the next batch of play ends; plays imported, removed or brought back as an edit does. */
 const recorded = (what: PlaysRecorded): void => {
   if (!syncing) return;
-  if (what === "imported") return changed(false)();
+  if (what === "imported" || what === "edited") return changed(false)();
   // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
   void appRuntime.runPromise(WaveSync.use((sync) => sync.played(what))).catch(() => {});
 };

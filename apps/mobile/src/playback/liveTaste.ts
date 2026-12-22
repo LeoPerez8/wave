@@ -35,6 +35,9 @@ export interface LiveTasteDeps<R> {
   ) => Effect.Effect<readonly MagicSong[], unknown, R>;
 }
 
+/** The signals a play teaches (`tastePlaySignal`), all of them on record in the history. */
+const PLAY_SIGNALS: ReadonlySet<TasteSignalKind> = new Set(["playedThrough", "skip"]);
+
 /** Derivations a forgotten profile restarts before the last answers anyway (`invalidate`). */
 const DERIVATION_ATTEMPTS = 3;
 
@@ -156,11 +159,17 @@ export const makeLiveTaste = <R>({
    * added can't be taken back alone, when it was given not being known here.
    * A derivation going on isn't kept.
    */
-  const forget = (kind: TasteSignalKind, trackIds?: readonly string[]): void => {
+  const forget = (kind: TasteSignalKind, trackIds?: readonly string[]): void =>
+    forgetSignals(
+      (signal) =>
+        signal.kind === kind && (trackIds === undefined || trackIds.includes(signal.song.trackId)),
+    );
+
+  /** Forgets the profile and the signals [gone] picks (`forget`). */
+  const forgetSignals = (gone: (signal: TasteSignal) => boolean): void => {
     generation += 1;
     known = null;
-    const stays = ({ signal }: OrderedSignal): boolean =>
-      signal.kind !== kind || (trackIds !== undefined && !trackIds.includes(signal.song.trackId));
+    const stays = ({ signal }: OrderedSignal): boolean => !gone(signal);
     streamed = streamed.filter(stays);
     if (held !== null) held = held.filter(stays);
   };
@@ -275,6 +284,14 @@ export const makeLiveTaste = <R>({
      * the next ask derives it again without them.
      */
     undisliked: (trackIds: readonly string[]): void => forget("dislike", trackIds),
+
+    /**
+     * Plays left the history or came back to it: the profile is forgotten, so the next ask
+     * derives it again from the plays there are. Every play is in that history, so those held
+     * for a derivation going on are dropped with it.
+     */
+    playsEdited: (): void => forgetSignals(({ kind }) => PLAY_SIGNALS.has(kind)),
+
     /** Metadata changed: an in-flight snapshot must not become the shared answer. */
     invalidate: (): void => {
       generation += 1;

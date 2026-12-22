@@ -1519,7 +1519,8 @@ export const layer = Layer.effectDiscard(
           onPlayStarted(playLog.started),
           onPlayEnded(playLog.ended),
           onPlayEnded((end) => {
-            const kind = magicPlaySignal(end);
+            // Removed from Listening History while it went on: it teaches nothing.
+            const kind = end.removed ? null : magicPlaySignal(end);
             if (kind !== null) teach(kind, [end.play.trackId]);
           }),
           onYtSongSignal((kind, videoIds) => teach(kind, videoIds.map(ytTrackId))),

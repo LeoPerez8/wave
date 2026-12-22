@@ -35,7 +35,7 @@ export const readListeningHistoryHead = (): Promise<void> =>
 
 /**
  * Pages history only while shown. Play progress refreshes its head; Library
- * edits refresh loaded rows. Opened at the play [around] (Go to This Moment),
+ * edits and plays removed or brought back refresh loaded rows. Opened at the play [around] (Go to This Moment),
  * the full history starts with the plays around it; a search starts at the newest.
  */
 export const useListeningHistory = (query = "", around?: number) => {
@@ -80,8 +80,11 @@ export const useListeningHistory = (query = "", around?: number) => {
       const { schedule } = reads;
       request.current = reads.request;
       reads.request("refresh");
-      const stop = onLibraryChange(({ kind }) => {
+      const stop = onLibraryChange(({ kind, burst }) => {
         if (kind === "tracks") schedule("refresh", 0);
+        // Not a burst: plays were removed or brought back, a loaded row among them. Read at
+        // once, not with the head read the write itself scheduled.
+        else if (kind === "plays" && burst !== true) reads.request("refresh");
         else if (kind === "plays") schedule("head", 1500);
       });
       // Progress writes cross the counted threshold before a play ends; they don't publish a plays change.

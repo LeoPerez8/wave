@@ -32,7 +32,8 @@ import { onPlayEnded } from "./PlayHistory";
  * first time it's asked for, and keeps it up to date as signals come from
  * playback anywhere in the app (`makeLiveTaste`): plays ending (streamed ones
  * too, weighed as `magicSongsOf` weighs them live), stars and unstars, YT
- * Music stars and downloads, dislikes and their removal.
+ * Music stars and downloads, dislikes and their removal. Removing plays
+ * derives it again without them.
  */
 const derive = (snapshotTaken: (history: TasteHistory) => void) =>
   Effect.gen(function* () {
@@ -110,7 +111,10 @@ export const layer = Layer.effectDiscard(
 
     yield* Effect.acquireRelease(
       Effect.sync(() => [
-        onPlayEnded(({ play }) => run(live.played(play))),
+        // A play removed while it went on is out of the history the profile is derived from.
+        onPlayEnded(({ play, removed }) => {
+          if (!removed) run(live.played(play));
+        }),
         onStarred((trackIds) => run(live.marked("favorite", trackIds.map(String), Date.now()))),
         onUnstarred((ids) => live.unstarred(ids)),
         onDisliked((songs) => {
@@ -120,6 +124,8 @@ export const layer = Layer.effectDiscard(
         onUndisliked((keys) => live.undisliked(keys)),
         onLibraryChange((change) => {
           if (change.kind === "tracks") live.invalidate();
+          // A burst only adds plays, which `onPlayEnded` taught; an edit may take some out.
+          else if (change.kind === "plays" && change.burst !== true) live.playsEdited();
         }),
         onYtSongSignal((kind, videoIds) =>
           run(live.marked(kind, videoIds.map(ytTrackId), Date.now())),

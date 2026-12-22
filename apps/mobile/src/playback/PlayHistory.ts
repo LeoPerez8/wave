@@ -59,13 +59,26 @@ export const playHistoryChanged = (
   });
 };
 
-/** What went into the play history: a play started or ended here, or plays were imported. */
-export type PlaysRecorded = "started" | "ended" | "imported";
+/**
+ * Plays on record left the history or came back to it (removed, undone): every screen over plays
+ * reads again at once, unlike `playHistoryChanged`'s burst, and the taste profile learned from
+ * the plays is derived again (`TasteProfile.ts`).
+ */
+export const playHistoryEdited = (): void => {
+  playHistoryVersion.update((version) => version + 1);
+  publishLibraryChange({ kind: "plays" });
+};
+
+/**
+ * What changed the play history here: a play started or ended, plays were imported, or plays
+ * were removed or brought back (`edited`).
+ */
+export type PlaysRecorded = "started" | "ended" | "imported" | "edited";
 
 const recordedListeners = new Set<(what: PlaysRecorded) => void>();
 
 /**
- * Calls [listener] each time plays go into the history here (not those
+ * Calls [listener] each time the history changes here (not by plays
  * pulled from the Wave account): `WaveSync` sends them up. Returns how to stop.
  */
 export const onPlaysRecorded = (listener: (what: PlaysRecorded) => void): (() => void) => {
@@ -79,6 +92,12 @@ export const onPlaysRecorded = (listener: (what: PlaysRecorded) => void): (() =>
 export const playsImported = (): void => {
   playHistoryChanged();
   for (const listener of recordedListeners) listener("imported");
+};
+
+/** Plays were removed or brought back here: the history changed, and the change goes up. */
+export const playsEdited = (): void => {
+  playHistoryEdited();
+  for (const listener of recordedListeners) listener("edited");
 };
 
 const playStartListeners = new Set<(play: PlayEvent) => void>();
@@ -95,15 +114,20 @@ export const onPlayStarted = (listener: (play: PlayEvent) => void): (() => void)
   };
 };
 
-const playEndListeners = new Set<(end: PlayEnd) => void>();
+/** A play that ended, and whether the owner removed it from Listening History while it went on. */
+export interface EndedPlay extends PlayEnd {
+  readonly removed: boolean;
+}
+
+const playEndListeners = new Set<(end: EndedPlay) => void>();
 
 /**
  * Calls [listener] with every play as it ends (how long it was listened
  * to, how it ended, whether by Next), including streamed songs:
  * the Magic Queue learns skips and songs played through
- * from them. Returns how to stop.
+ * from them, unless the play was removed. Returns how to stop.
  */
-export const onPlayEnded = (listener: (end: PlayEnd) => void): (() => void) => {
+export const onPlayEnded = (listener: (end: EndedPlay) => void): (() => void) => {
   playEndListeners.add(listener);
   return () => {
     playEndListeners.delete(listener);
@@ -197,9 +221,9 @@ export const layer = Layer.effectDiscard(
           for (const listener of playStartListeners) listener(step.play);
         } else {
           rowId = rowIds.get(identity(step.play));
-          if (rowId !== undefined) write(store.endPlay(rowId, step.play));
+          const removed = rowId !== undefined && write(store.endPlay(rowId, step.play)) === true;
           rowIds.delete(identity(step.play));
-          for (const listener of playEndListeners) listener(step);
+          for (const listener of playEndListeners) listener({ ...step, removed });
         }
         if (rowId === null || rowId === undefined) continue;
         // Only a Library song has an id to name; a streamed play (`yt:<videoId>`) has none.

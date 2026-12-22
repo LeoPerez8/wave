@@ -409,3 +409,37 @@ describe("A dislike in the live taste profile", () => {
     assert.equal(await artistScore(live, "8"), -3);
   });
 });
+
+describe("Plays removed from Listening History", () => {
+  test("the profile is derived again from the plays that stay", async () => {
+    let history: TasteHistory = {
+      ...NO_HISTORY,
+      plays: [{ ...playedThrough("7"), context: null }] as unknown as TasteHistory["plays"],
+    };
+    const { live } = liveTaste(() => history);
+    const before = await songScore(live, "7");
+    assert.ok(before > 0);
+    history = NO_HISTORY;
+    live.playsEdited();
+    assert.equal(await songScore(live, "7"), 0);
+    // A play that ended before the first ask, then removed, leaves nothing behind either.
+    await runTestPromise(live.played(playedThrough("8")));
+    assert.ok((await songScore(live, "8")) > 0);
+    live.playsEdited();
+    assert.equal(await songScore(live, "8"), 0);
+  });
+
+  test("removed while the profile is being derived, a play isn't learned after all", async () => {
+    const { live, holdDerivation } = liveTaste();
+    const release = holdDerivation();
+    const first = runTestPromise(live.profile);
+    await runTestPromise(live.played(playedThrough("7")));
+    // A streamed song's star is on no record: it stays.
+    await runTestPromise(live.marked("favorite", [ytTrackId("abc")], NOW));
+    live.playsEdited();
+    release();
+    await first;
+    assert.equal(await songScore(live, "7"), 0);
+    assert.ok((await songScore(live, ytTrackId("abc"))) > 0);
+  });
+});
