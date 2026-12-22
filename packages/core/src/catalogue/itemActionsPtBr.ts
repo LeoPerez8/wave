@@ -42,6 +42,7 @@ export const itemActionsPtBr: typeof itemActionsEn = {
     retryFailed: "Tentar falhas novamente",
     pauseDownloads: "Pausar Downloads",
     resumeDownloads: "Retomar Downloads",
+    removeDownloads: "Remover downloads",
     partyRequests: "Pedidos da festa",
     related: playbackTextPtBr.related,
   },

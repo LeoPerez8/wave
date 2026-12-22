@@ -113,6 +113,8 @@ export interface ActionItem {
    * paused Resume Downloads (`albumMenu`).
    */
   readonly downloads?: "running" | "paused" | undefined;
+  /** An album all of which is downloaded: it offers Remove Downloads (`albumMenu`). */
+  readonly allDownloaded?: boolean | undefined;
   /** An artist the account follows: its menu's Follow reads Following (`artistMenu`). */
   readonly followed?: boolean | undefined;
   /**
@@ -216,6 +218,7 @@ export type ItemAction =
   | "retryFailed"
   | "pauseDownloads"
   | "resumeDownloads"
+  | "removeDownloads"
   | "partyRequests"
   | "related";
 
@@ -462,6 +465,7 @@ export const itemActions = <A extends LibraryArtistRef = LibraryArtistRef>(
         fixSongs: collectionOffersFixSongs(subject),
       },
       downloads: one.downloads,
+      downloaded: one.allDownloaded,
       artists: artistLink(one.artistIds ?? [], here),
       ytMusic: subject.ytMusic !== false,
       selectable: subject.selectable,
@@ -488,7 +492,7 @@ export const itemActions = <A extends LibraryArtistRef = LibraryArtistRef>(
       // An owned playlist's download entries are its menu's reserved slot's (`downloadSlot`).
       action === "downloadPlaylist" ||
       action === "cancelPlaylistDownload" ||
-      action === "downloaded"
+      action === "removeDownloads"
         ? []
         : [{ action }],
     );

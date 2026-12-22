@@ -46,6 +46,8 @@ export const itemActionsEn = {
     retryFailed: "Retry Failed",
     pauseDownloads: "Pause Downloads",
     resumeDownloads: "Resume Downloads",
+    // A fully downloaded playlist or album (`removeDownloads.ts`), with the space it frees under it.
+    removeDownloads: "Remove Downloads",
     partyRequests: "Party Requests",
     // The playing song's card opens Now Playing's Related view, named as its slot is.
     related: playbackTextEn.related,

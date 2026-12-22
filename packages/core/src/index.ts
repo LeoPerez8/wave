@@ -1107,6 +1107,15 @@ export {
 export { shownTiles, type ShownTiles } from "./shownTiles.ts";
 export { songFileLines, type SongFile, type SongFileLines } from "./songFile.ts";
 export { groupSongs } from "./groupSongs.ts";
+export {
+  confirmedRemoval,
+  downloadsRemoval,
+  removeDownloadsAlert,
+  removeDownloadsLine,
+  type DownloadedSong,
+  type DownloadsList,
+  type DownloadsRemoval,
+} from "./removeDownloads.ts";
 export { selectionEntries, type MatchedTrack } from "./selectionEntries.ts";
 export {
   commonKind,

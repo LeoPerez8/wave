@@ -11,23 +11,28 @@ import type { YtPlaylistDownloadAction } from "./ytSongsDownload.ts";
 export interface DownloadSlotFacts {
   /** It holds YT Music or unsearched entries: something it could download. */
   readonly downloadable: boolean;
+  /** Every entry is a file here and one was downloaded from YouTube Music: all of it is downloaded. */
+  readonly removable?: boolean | undefined;
   /** Songs of its download group are waiting or downloading (the journal, in memory). */
   readonly onItsWay: boolean;
 }
 
 /** The entry a reserved download row stands for until it settles. */
-export type DownloadSlotAction = YtPlaylistDownloadAction | "pauseDownloads";
+export type DownloadSlotAction = YtPlaylistDownloadAction | "pauseDownloads" | "removeDownloads";
 
 /**
  * The rows a playlist's menu reserves for its download entries, each as the entry it most
  * likely settles to: Pause and Cancel while its songs are on their way, else the one row
- * Download Playlist, Retry Failed or Downloaded takes; none with nothing to download.
+ * Download Playlist, Retry Failed or Remove Downloads takes; none with nothing to download or
+ * remove.
  */
 export const downloadSlot = ({
   downloadable,
+  removable = false,
   onItsWay,
 }: DownloadSlotFacts): readonly DownloadSlotAction[] => {
   if (onItsWay) return ["pauseDownloads", "cancelPlaylistDownload"];
+  if (removable) return ["removeDownloads"];
   return downloadable ? ["downloadPlaylist"] : [];
 };
 
