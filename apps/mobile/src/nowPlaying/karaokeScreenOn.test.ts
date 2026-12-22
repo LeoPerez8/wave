@@ -19,7 +19,7 @@ const fixture = {
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, screenOnFixture: fixture });
 
 const react = JSON.stringify(import.meta.resolve("react"));
-const [{ KaraokeScreenOn }, { keepScreenOn }] = await loadWithStubs<
+const [{ KaraokeScreenOn }, { useKeepScreenOn }] = await loadWithStubs<
   [typeof import("./KaraokeScreenOn.tsx"), typeof import("../lib/keepScreenOn.ts")]
 >([import.meta.resolve("./KaraokeScreenOn.tsx"), import.meta.resolve("../lib/keepScreenOn.ts")], {
   "react-native": stubModule(`
@@ -130,17 +130,28 @@ test("a pause outside Wave still holds when Wave comes back", () => {
 });
 
 test("Party Requests and Karaoke hold the screen independently", () => {
-  let releaseParty = keepScreenOn();
-  const opened = openLyrics();
-  act(() => opened.unmount());
+  // Holds the screen as the party's QR code does.
+  const Party = () => {
+    useKeepScreenOn(true);
+    return null;
+  };
+  const startParty = (): ReactTestRenderer => {
+    let party!: ReactTestRenderer;
+    act(() => {
+      party = create(createElement(Party));
+    });
+    return party;
+  };
+
+  let party = startParty();
+  const lyrics = openLyrics();
+  act(() => lyrics.unmount());
   assert.equal(fixture.flag, true, "Karaoke ending leaves the party's hold");
-  releaseParty();
+  act(() => party.unmount());
   assert.equal(fixture.flag, false);
 
-  releaseParty = keepScreenOn();
+  party = startParty();
   openLyrics();
-  releaseParty();
-  // A second release of the same hold takes nobody else's.
-  releaseParty();
+  act(() => party.unmount());
   assert.equal(fixture.flag, true, "the party ending leaves Karaoke's hold");
 });

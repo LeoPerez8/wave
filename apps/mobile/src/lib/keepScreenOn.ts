@@ -21,21 +21,15 @@ const apply = (): void => {
 
 if (Platform.OS === "android") AppState.addEventListener("change", apply);
 
-/** Holds the screen on until the returned function is called. */
-export const keepScreenOn = (): (() => void) => {
-  if (Platform.OS !== "android") return () => {};
-  let held = true;
-  holders++;
-  apply();
-  return () => {
-    if (!held) return;
-    held = false;
-    holders--;
-    apply();
-  };
-};
-
 /** Holds the screen on while [active], until the component leaves or is hidden. */
 export const useKeepScreenOn = (active: boolean): void => {
-  useEffect(() => (active ? keepScreenOn() : undefined), [active]);
+  useEffect(() => {
+    if (!active || Platform.OS !== "android") return undefined;
+    holders++;
+    apply();
+    return () => {
+      holders--;
+      apply();
+    };
+  }, [active]);
 };
