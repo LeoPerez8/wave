@@ -454,9 +454,10 @@ const addedToPlaylist = async (count: number): Promise<void> => {
 const recentSearchesCleared = async (): Promise<void> => {
   await releaseNoticeSaid();
   const { readLibrary } = await import("./libraryRead");
-  const { clearRecentSearches, rememberSearch } = await import("@/search/recentSearches");
+  const { clearRecentSearches } = await import("@/search/recentSearches");
   await readLibrary((store) => store.clearRecentSearches);
-  for (const query of ["night ferry", "harbor lights"]) rememberSearch(query);
+  for (const query of ["night ferry", "harbor lights"])
+    await readLibrary((store) => store.rememberSearch(query));
   await clearRecentSearches();
 };
 
