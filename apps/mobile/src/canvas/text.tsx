@@ -61,6 +61,9 @@ const useScaledStyle = (props: ScalingProps) => {
   return { unscaled, scaled };
 };
 
+/** One line keeps the space it opens with, as on Android; RNW's `nowrap` drops it (" (Live)"). */
+const ONE_LINE = { whiteSpace: "pre" } as unknown as TextStyle;
+
 /** RNW ignores Android's font scale. Resolve class typography and scale text, never its box. */
 export const CanvasText = forwardRef<ComponentRef<typeof Text>, TextProps>((props, ref) => {
   const { unscaled, scaled } = useScaledStyle(props);
@@ -78,7 +81,16 @@ export const CanvasText = forwardRef<ComponentRef<typeof Text>, TextProps>((prop
   }, [onTextLayout, children, scaled.fontSize, scaled.lineHeight]);
   return (
     <Typography.Provider value={unscaled}>
-      <Text {...props} ref={element} style={[classStyle(props.className), props.style, scaled]} />
+      <Text
+        {...props}
+        ref={element}
+        style={[
+          classStyle(props.className),
+          props.style,
+          scaled,
+          props.numberOfLines === 1 && ONE_LINE,
+        ]}
+      />
     </Typography.Provider>
   );
 });
