@@ -15,7 +15,7 @@ import {
 import { selectFavoriteTrackIds, setFavorites } from "./playHistory.ts";
 import * as schema from "./schema.ts";
 import { linkToSong, streamCandidate } from "./songs.ts";
-import { addTrack, openTestDatabase, type TestDatabase } from "./testDatabase.ts";
+import { addTrack, openTestDatabase, traceQueries, type TestDatabase } from "./testDatabase.ts";
 
 let db: TestDatabase;
 
@@ -256,6 +256,46 @@ describe("the dislikes Disliked songs lists", () => {
     assert.deepEqual(
       listed().map(({ artworkUrl }) => artworkUrl),
       ["https://img.example/played", "https://img.example/candidate"],
+    );
+  });
+
+  /** Plays of a stream, the oldest first, each with its cover. */
+  const streams = (videoId: string, ...covers: readonly (string | null)[]) => {
+    for (const [at, url] of covers.entries())
+      db.run(sql`INSERT INTO play_events
+        (video_id, counted, started_at, listened_ms, end_reason, streamed_song)
+        VALUES (${videoId}, 1, ${at}, 1000, 'completed', ${JSON.stringify(streamed(videoId, url))})`);
+  };
+  const downloaded = (videoId: string, artworkHash?: string) => {
+    const track = addTrack(db, { title: "Contact", ...(artworkHash && { artworkHash }) });
+    db.update(schema.tracks).set({ videoId }).where(eq(schema.tracks.id, track)).run();
+    return track;
+  };
+
+  test("a Library song with no artwork has the cover it last streamed with, however often its file played", () => {
+    link("abc", null);
+    const track = downloaded("abc");
+    streams("abc", "https://img.example/older", "https://img.example/played", "", null);
+    for (let at = 10; at < 40; at++)
+      db.run(sql`INSERT INTO play_events
+        (track_id, counted, started_at, listened_ms, end_reason, snapshot)
+        VALUES (${track}, 1, ${at}, 1000, 'completed', '{"title":"Contact","artist":"Daft Punk"}')`);
+    setDislikes(db, [song("yt:abc", "Contact")], 1_000);
+    assert.deepEqual(listed(), [
+      { key: "yt:abc", track, artworkUrl: "https://img.example/played" },
+    ]);
+  });
+
+  test("plays are searched only for a song with no artwork otherwise", () => {
+    link("own", null);
+    link("saved", "https://img.example/song");
+    downloaded("own", "contact");
+    for (const video of ["own", "saved"]) streams(video, "https://img.example/played");
+    setDislikes(db, [song("yt:own", "Contact"), song("yt:saved", "Contact")], 1_000);
+    const { queries } = traceQueries(db, () => selectListedDislikes(db));
+    assert.deepEqual(
+      queries.filter((query) => query.sql.includes("play_events")),
+      [],
     );
   });
 
