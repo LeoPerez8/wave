@@ -818,7 +818,8 @@ export const startGenrePass = (options: GenrePassOptions): GenrePass => {
           continue;
         }
         tried.add(next.copy);
-        await classifier.classify(next, work);
+        // A copy that fails waits for the next wake (`tried`); the ones after it go on.
+        await classifier.classify(next, work).catch((cause) => options.failed?.(cause));
         // A decision from cached answers asks nothing: the next one waits a turn anyway.
         await sleep(0);
       } catch (cause) {

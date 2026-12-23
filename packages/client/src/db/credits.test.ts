@@ -203,7 +203,7 @@ describe("credits", () => {
       VALUES (1, ${boyfriend}, 0, 0), (1, ${rings}, 1, 0)`);
     const collab = v7.get<{ id: number }>(
       sql`SELECT id FROM artists WHERE name = 'Ariana Grande, Social House'`,
-    ).id;
+    )!.id;
     // A play of a song since deleted, which kept its whole-credit artist.
     v7.run(sql`INSERT INTO play_events (track_id, started_at, listened_ms, duration_ms, end_reason, counted, album_id, artist_id)
       VALUES (${boyfriend}, 1, 180000, 180000, 'completed', 1, NULL, NULL), (999, 2, 180000, 180000, 'completed', 1, (SELECT album_id FROM tracks WHERE id = ${boyfriend}), ${collab})`);
@@ -244,7 +244,7 @@ describe("credits", () => {
     // song goes by its id, negated.
     const deleted = -db.get<{ id: number }>(
       sql`SELECT song_id AS "id" FROM song_files WHERE track_id = 999`,
-    ).id;
+    )!.id;
     assert.deepEqual(
       songListening(db)
         .map((song) => [song.trackId, song.artistIds])

@@ -279,7 +279,7 @@ test("migration 0038 fills the genre order of a Library that shipped without it,
   await migrateTestDatabase(old);
   assert.equal(readStoredGenreOrder(old).length, 100);
   assert.deepEqual(readStoredGenreOrder(old), expectedStoredGenreOrder(old));
-  const genreId = old.get<{ id: number }>(sql`SELECT id FROM genres LIMIT 1`).id;
+  const genreId = old.get<{ id: number }>(sql`SELECT id FROM genres LIMIT 1`)!.id;
   const store = await loadLibraryStore(root, old);
   const all = (db: TestDatabase) => {
     const first = Effect.runSync(store.openGenre(genreId, TITLE))!;

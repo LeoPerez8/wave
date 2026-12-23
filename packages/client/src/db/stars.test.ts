@@ -147,7 +147,7 @@ describe("a favorite stars the song", () => {
       listFavorites(db).map((row) => ({ title: row.title, starredAt: row.starredAt })),
       [{ title: "Glass Tide", starredAt: 100 }],
     );
-    assert.equal(db.get<{ n: number }>(sql`SELECT count(*) AS n FROM song_stars`).n, 1);
+    assert.equal(db.get<{ n: number }>(sql`SELECT count(*) AS n FROM song_stars`)!.n, 1);
   });
 });
 
@@ -196,7 +196,7 @@ describe("migration 0088", () => {
     );
     assert.equal(
       old.get<{ n: number }>(sql`SELECT count(*) AS n FROM sqlite_master
-        WHERE name IN ('star_migration_files', 'star_migration_kept')`).n,
+        WHERE name IN ('star_migration_files', 'star_migration_kept')`)!.n,
       0,
     );
   });

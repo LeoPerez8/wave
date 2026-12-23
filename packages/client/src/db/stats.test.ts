@@ -478,7 +478,7 @@ const byTrack = (rows: readonly SongListening[]) => rows.toSorted((a, b) => a.tr
 
 /** The id a song with no file left goes by in its listening: its song's, negated. */
 const noFileId = (trackId: number): number =>
-  -db.get<{ id: number }>(sql`SELECT song_id AS "id" FROM song_files WHERE track_id = ${trackId}`)
+  -db.get<{ id: number }>(sql`SELECT song_id AS "id" FROM song_files WHERE track_id = ${trackId}`)!
     .id;
 
 describe("Per-song listening over all time", () => {
