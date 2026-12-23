@@ -152,7 +152,7 @@ export const throwbackPlays = (
 
 /** When the oldest counted play started (Throwbacks' last step), or null with none. */
 export const oldestCountedPlayAt = (db: LibraryDatabase): number | null =>
-  db.get<{ at: number } | undefined>(
+  db.get<{ at: number }>(
     sql`SELECT started_at AS "at" FROM play_events WHERE counted = 1 AND NOT removed
       ORDER BY started_at LIMIT 1`,
   )?.at ?? null;

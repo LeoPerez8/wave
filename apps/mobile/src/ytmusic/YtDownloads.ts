@@ -45,7 +45,8 @@ import {
   settleUnsearched,
   unsearchedDownload,
   unsearchedJobSong,
-  ytAlbumDownload,
+  type AppLanguage,
+  ytAlbumDownloadView,
   ytAudioRejection,
   ytAudioTrack,
   ytDownloadDestination,
@@ -57,6 +58,7 @@ import {
   ytDownloadTags,
   ytDownloadsFromJournal,
   ytPlaylistDownload,
+  ytPlaylistDownloadView,
   ytSongsDownload,
   type DownloadFailurePlan,
   type VideoType,
@@ -82,6 +84,8 @@ import {
   type YtAlbumDownloadAction,
   type YtPlaylistDownload,
   type YtPlaylistDownloadAction,
+  type YtSongsDownload,
+  type YtSongsDownloadView,
   type YtDownloadFailure,
   type YtDownloadStatus,
   type YtDownloadTags,
@@ -95,8 +99,8 @@ import {
   type DownloadRequest,
   downloadGroupKey,
   favoritesDownload,
+  favoritesDownloadView,
   FAVORITES_ORIGIN,
-  type FavoritesDownload,
   type FavoritesDownloadEntry,
 } from "@wave/core";
 import * as Cause from "effect/Cause";
@@ -1343,7 +1347,7 @@ const cancelYtSongs = (songs: readonly NativeYtSong[], inLibrary: InLibrary): vo
     .catch(() => undefined);
 };
 
-/** An album's or a playlist's download entry (Core's `ytAlbumDownload`, `ytPlaylistDownload`). */
+/** An album's or a playlist's download entry (Core's `ytAlbumDownloadView`, `ytPlaylistDownloadView`). */
 export type YtListDownloadAction = YtAlbumDownloadAction | YtPlaylistDownloadAction;
 
 /**
@@ -1372,10 +1376,10 @@ export const runYtDownloadAction = (
 };
 
 /**
- * A list's download view, equal while it shows the same (its line, entries and songs): the
+ * A list's download view, equal while it shows the same (its line and entries): the
  * journal changes with every bit of progress, which the list's page doesn't show (#1423).
  */
-const sameListDownload = equalToDepth(3);
+const sameListDownload = equalToDepth(2);
 
 /** What the owner paused (#1474, #1475): every download, and the groups paused on their own. */
 export const useOwnerPause = (): OwnerPause =>
@@ -1390,8 +1394,21 @@ const useDownloadGroupPaused = (key: string | null): boolean => {
   return key !== null && (pause.all || pause.groups.includes(key));
 };
 
+/** A list's download [view] following the journal, its line in [language]. */
+const useListDownload = <A extends string>(
+  view: YtSongsDownloadView<A>,
+  language: AppLanguage,
+  paused: boolean,
+): YtSongsDownload<A> => {
+  const select = useCallback(
+    (jobs: readonly NativeDownloadJob[]) => view(jobs, { language, paused }),
+    [view, language, paused],
+  );
+  return useStoreSelector(journal, select, sameListDownload);
+};
+
 /**
- * Where a YT Music album's download stands (Core's `ytAlbumDownload`), from
+ * Where a YT Music album's download stands (Core's `ytAlbumDownloadView`), from
  * its [songs], the Library ([inLibrary]) and the journal, following both. Its
  * line says Paused while its [group] (Core's `downloadGroupKey`) is paused.
  */
@@ -1399,15 +1416,11 @@ export const useYtAlbumDownload = (
   songs: readonly NativeYtSong[],
   inLibrary: InLibrary,
   group: string | null = null,
-): YtAlbumDownload<NativeYtSong> => {
+): YtAlbumDownload => {
   const { language } = useLocalisation();
   const paused = useDownloadGroupPaused(group);
-  const select = useCallback(
-    (jobs: readonly NativeDownloadJob[]) =>
-      ytAlbumDownload(songs, { inLibrary, jobs, language, paused }),
-    [songs, inLibrary, language, paused],
-  );
-  return useStoreSelector(journal, select, sameListDownload);
+  const view = useMemo(() => ytAlbumDownloadView(songs, inLibrary), [songs, inLibrary]);
+  return useListDownload(view, language, paused);
 };
 
 /**
@@ -1455,7 +1468,7 @@ export const runYtPlaylistDownloadAction = (
 };
 
 /**
- * Where a playlist's download stands (Core's `ytPlaylistDownload`), from its
+ * Where a playlist's download stands (Core's `ytPlaylistDownloadView`), from its
  * [entries], the Library ([inLibrary]) and the journal, following both. Its
  * line says Paused while its [group] (Core's `downloadGroupKey`) is paused.
  */
@@ -1463,15 +1476,11 @@ export const useYtPlaylistDownload = (
   entries: readonly PlaylistEntry[],
   inLibrary: InLibrary,
   group: string | null = null,
-): YtPlaylistDownload<NativeYtSong> => {
+): YtPlaylistDownload => {
   const { language } = useLocalisation();
   const paused = useDownloadGroupPaused(group);
-  const select = useCallback(
-    (jobs: readonly NativeDownloadJob[]) =>
-      ytPlaylistDownload(entries, { inLibrary, jobs, language, paused }),
-    [entries, inLibrary, language, paused],
-  );
-  return useStoreSelector(journal, select, sameListDownload);
+  const view = useMemo(() => ytPlaylistDownloadView(entries, inLibrary), [entries, inLibrary]);
+  return useListDownload(view, language, paused);
 };
 
 /**
@@ -1521,22 +1530,18 @@ export const runFavoritesDownloadAction = (
 };
 
 /**
- * Where the Favorites Download stands (Core's `favoritesDownload`), from the favorites
+ * Where the Favorites Download stands (Core's `favoritesDownloadView`), from the favorites
  * [entries], the Library ([inLibrary]) and the journal, following both. Its line says Paused
  * while the Favorites group is paused.
  */
 export const useFavoritesDownload = (
   entries: readonly FavoritesDownloadEntry<NativeYtSong>[],
   inLibrary: InLibrary,
-): FavoritesDownload<NativeYtSong> => {
+): YtPlaylistDownload => {
   const { language } = useLocalisation();
   const paused = useDownloadGroupPaused(downloadGroupKey(FAVORITES_ORIGIN));
-  const select = useCallback(
-    (jobs: readonly NativeDownloadJob[]) =>
-      favoritesDownload(entries, { inLibrary, jobs, language, paused }),
-    [entries, inLibrary, language, paused],
-  );
-  return useStoreSelector(journal, select, sameListDownload);
+  const view = useMemo(() => favoritesDownloadView(entries, inLibrary), [entries, inLibrary]);
+  return useListDownload(view, language, paused);
 };
 
 /**

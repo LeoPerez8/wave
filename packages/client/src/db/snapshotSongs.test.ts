@@ -51,7 +51,7 @@ const addSong = (db: TestDatabase, title: string, artworkHash?: string): number 
 };
 
 const songOf = (db: TestDatabase, trackId: number): number =>
-  db.get<{ id: number }>(sql`SELECT song_id AS "id" FROM song_files WHERE track_id = ${trackId}`)
+  db.get<{ id: number }>(sql`SELECT song_id AS "id" FROM song_files WHERE track_id = ${trackId}`)!
     .id;
 
 const deleteSongs = (db: TestDatabase, ...ids: number[]): void =>
@@ -162,7 +162,7 @@ test("a found video another song already has merges the two, their plays adding 
   recordPlay(db, play("yt:vid-tide", 6_000), false, stream("vid-tide", "Tide (Live Session)"));
   const streamed = db.get<{ id: number }>(
     sql`SELECT song_id AS "id" FROM play_events WHERE video_id = 'vid-tide'`,
-  ).id;
+  )!.id;
   assert.notEqual(streamed, song);
 
   const survivor = linkSongVideo(db, song, "vid-tide");

@@ -109,17 +109,17 @@ export const releaseAnswerKey = (song: ReleaseKeySong): string =>
 const albumName = (album: string | null | undefined): string =>
   album === null || album === undefined || album === UNKNOWN_ALBUM ? "" : titleName(album);
 
+/** The typed date's key: [answerKey]'s JSON array (`releaseAnswerKey`) with [album] added. */
+const typedKeyOf = (answerKey: string, album: string): string =>
+  `${answerKey.slice(0, -1)},${JSON.stringify(album)}]`;
+
 /**
  * The key the date the owner typed for [song] is kept under: its title, artist and album,
  * loosely matched (an album's version notes, such as "(Deluxe)", ignored), so "Intro" on two
  * albums keeps two dates. A song whose album isn't known keys it with none.
  */
 export const typedReleaseKey = (song: ReleaseKeySong): string =>
-  JSON.stringify([
-    artistPhotoName(song.title),
-    artistPhotoName(song.artist),
-    albumName(song.album),
-  ]);
+  typedKeyOf(releaseAnswerKey(song), albumName(song.album));
 
 /** Album-independent lookup key for a synced typed date. Ignore unrecognized keys. */
 export const typedReleaseAnswerKey = (key: string): string | null => {
@@ -144,50 +144,63 @@ export interface TypedReleaseEntry {
   readonly date: ReleaseDate;
 }
 
-const findersByDates = new WeakMap<
+/** Each set of typed dates' keys, by the title and artist they're for (`typedReleaseAnswerKey`). */
+const keysByAnswer = new WeakMap<
   Readonly<Record<string, string>>,
-  (song: ReleaseKeySong) => TypedReleaseEntry | null
+  ReadonlyMap<string, readonly string[]>
 >();
+
+const typedKeysByAnswer = (typed: Readonly<Record<string, string>>) => {
+  const known = keysByAnswer.get(typed);
+  if (known !== undefined) return known;
+  const keys = new Map<string, string[]>();
+  for (const key of Object.keys(typed)) {
+    const answerKey = typedReleaseAnswerKey(key);
+    if (answerKey === null) continue;
+    const group = keys.get(answerKey);
+    if (group === undefined) keys.set(answerKey, [key]);
+    else group.push(key);
+  }
+  keysByAnswer.set(typed, keys);
+  return keys;
+};
 
 /**
  * The typed date [song] has among [typed] (by `typedReleaseKey`), and the key that holds it:
  * the one typed for its title, artist and album; else, for a song with an album, the one typed
  * for a song with none of the same title and artist; else, for a song with no album, the one
  * date typed for its title and artist on any album, when only one album has one.
+ *
+ * [answerKey] is [song]'s `releaseAnswerKey`, from a caller that has it: normalising names is the
+ * cost here, and most songs have no typed date.
  */
 export const typedReleaseEntry = (
   typed: Readonly<Record<string, string>>,
   song: ReleaseKeySong,
+  answerKey?: string,
 ): TypedReleaseEntry | null => {
-  let find = findersByDates.get(typed);
-  if (find === undefined) {
-    const byTitleAndArtist = new Map<string, string[]>();
-    for (const key of Object.keys(typed)) {
-      const loose = typedReleaseAnswerKey(key);
-      if (loose === null) continue;
-      byTitleAndArtist.set(loose, [...(byTitleAndArtist.get(loose) ?? []), key]);
-    }
-    const entry = (key: string): TypedReleaseEntry | null => {
-      const date = typed[key];
-      return date === undefined ? null : { key, date };
-    };
-    find = (wanted) => {
-      const exact = entry(typedReleaseKey(wanted));
-      if (exact !== null) return exact;
-      if (albumName(wanted.album) !== "") return entry(typedReleaseKey({ ...wanted, album: null }));
-      const keys = byTitleAndArtist.get(releaseAnswerKey(wanted)) ?? [];
-      return keys.length === 1 && keys[0] !== undefined ? entry(keys[0]) : null;
-    };
-    findersByDates.set(typed, find);
-  }
-  return find(song);
+  const byAnswer = typedKeysByAnswer(typed);
+  if (byAnswer.size === 0) return null;
+  const loose = answerKey ?? releaseAnswerKey(song);
+  const keys = byAnswer.get(loose);
+  if (keys === undefined) return null;
+  const entry = (key: string): TypedReleaseEntry | null => {
+    const date = typed[key];
+    return date === undefined ? null : { key, date };
+  };
+  const album = albumName(song.album);
+  const exact = entry(typedKeyOf(loose, album));
+  if (exact !== null) return exact;
+  if (album !== "") return entry(typedKeyOf(loose, ""));
+  return keys.length === 1 && keys[0] !== undefined ? entry(keys[0]) : null;
 };
 
 /** The typed date [song] has among [typed] (`typedReleaseEntry`), null for none. */
 export const typedReleaseDateOf = (
   typed: Readonly<Record<string, string>>,
   song: ReleaseKeySong,
-): ReleaseDate | null => typedReleaseEntry(typed, song)?.date ?? null;
+  answerKey?: string,
+): ReleaseDate | null => typedReleaseEntry(typed, song, answerKey)?.date ?? null;
 
 /** [date] (`1985`, `1985-06` or `1985-06-21`) as [language] says it, as precise as it's known. */
 export const formatReleaseDate = (date: string, language: AppLanguage): string => {

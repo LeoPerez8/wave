@@ -552,7 +552,7 @@ const wholeHistoryReads = (queries: ReturnType<typeof traceQueries>["queries"]):
 
 describe("a long history", () => {
   test("removing and Undo read the plays' own days, not the history", async () => {
-    const db = await openTestDatabase({ through: "0096_held_playlist_deletes" });
+    const db = await openTestDatabase({ through: "0097_deleted_genre_copies" });
     addPlays(db, 5_000, 60);
     await migrateTestDatabase(db);
     settle(db);
@@ -571,7 +571,7 @@ describe("a long history", () => {
   });
 
   test("removing many plays at once leaves the totals right", async () => {
-    const db = await openTestDatabase({ through: "0096_held_playlist_deletes" });
+    const db = await openTestDatabase({ through: "0097_deleted_genre_copies" });
     addPlays(db, 5_000, 60);
     await migrateTestDatabase(db);
     settle(db);
@@ -592,7 +592,7 @@ describe("a long history", () => {
   });
 
   test("a play removed while an upgrade's totals are still being summed leaves them right", async () => {
-    const db = await openTestDatabase({ through: "0096_held_playlist_deletes" });
+    const db = await openTestDatabase({ through: "0097_deleted_genre_copies" });
     addPlays(db, 5_000, 60);
     await migrateTestDatabase(db);
     settleKeptTotals(db, { songs: 1 });

@@ -4,6 +4,7 @@ import test from "node:test";
 import { sql } from "drizzle-orm";
 
 import { createPlaylist } from "./playlists.ts";
+import { tracks } from "./schema.ts";
 import { songsOfTracks } from "./songs.ts";
 import {
   addTrack,
@@ -37,6 +38,22 @@ const assertNewInstall = (copy: TestDatabase, from: TestDatabase): void => {
   const favorite = copy.get<{ phone_id: string }>(sql`SELECT phone_id FROM favorites`);
   assert.equal(favorite?.phone_id, "another-install");
 };
+
+test("a raw get with no row answers null, as on the phone, in transactions too", async () => {
+  const db = await openTestDatabase();
+  try {
+    const none = sql`SELECT id FROM tracks`;
+    assert.equal(db.get(none), null);
+    db.transaction((tx) => {
+      assert.equal(tx.get(none), null);
+      tx.transaction((inner) => assert.equal(inner.get(none), null));
+    });
+    assert.deepEqual(db.get(sql`SELECT ${1} AS n, NULL AS empty`), { n: 1, empty: null });
+    assert.equal(db.select().from(tracks).get(), undefined);
+  } finally {
+    closeTestDatabase(db);
+  }
+});
 
 test("two test databases are two installs", async () => {
   const one = await openTestDatabase();

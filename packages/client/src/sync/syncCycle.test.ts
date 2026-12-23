@@ -2492,7 +2492,7 @@ describe("removed plays", () => {
   });
 
   test("the update that brings removed plays pulls the account from the start once", async () => {
-    const db = await openTestDatabase({ through: "0096_held_playlist_deletes" });
+    const db = await openTestDatabase({ through: "0097_deleted_genre_copies" });
     db.update(schema.syncState).set({ account: "ana@example.com", cursor: "90" }).run();
     await migrateTestDatabase(db);
     assert.equal(selectSyncCursor(db), null);

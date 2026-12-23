@@ -45,7 +45,7 @@ export interface YtAlbumTarget extends YtListHead {
  * Opens a YT Music album's long-press menu: the album menu every album has (Core's `albumMenu`,
  * as a Library album's `openAlbumActions`), its download entries a streamed album's (Download
  * Album, or Cancel Album Download while its songs are on their way, then Pause or Resume
- * Downloads, or Retry Failed after; Core's `ytAlbumDownload`). The album's page is read first
+ * Downloads, or Retry Failed after; Core's `ytAlbumDownloadView`). The album's page is read first
  * (once a session, see `readYtAlbum`), so the card opens with every entry it will have.
  */
 export interface ReleaseMenuOptions extends MenuOptions {

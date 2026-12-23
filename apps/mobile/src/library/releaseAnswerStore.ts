@@ -39,7 +39,6 @@ export interface ReleaseAnswerBackend {
 export const MOVE_CHUNK = 2_000;
 
 const MIGRATION_MARKER = "\0release-answer-migration-v1";
-const MAX_MEMO = 2_000;
 const same = (a: ReleaseAnswer | undefined, b: ReleaseAnswer) =>
   a !== undefined &&
   a.date === b.date &&
@@ -50,8 +49,9 @@ const same = (a: ReleaseAnswer | undefined, b: ReleaseAnswer) =>
 /** A memory snapshot over durable SQLite answers; legacy storage is only read during startup. */
 export const releaseAnswerStore = (storage: AnswerStorage) => {
   // Cache keys are Core releaseAnswerKey values and remain valid across account/Library changes:
-  // answers are device-local lookup data. Update/remove invalidate that key. This bounded LRU is
-  // only a memo; playlist warming reloads misses with one batched SQLite read.
+  // answers are device-local lookup data. Update/remove replace that key. Nothing is evicted: a
+  // missing key reads as a song never asked, so a limit below the Library's size made every run
+  // ask the services again about the songs it dropped (#2692).
   const values = new Map<string, ReleaseAnswer | undefined>();
   let current: Record<string, ReleaseAnswer> | undefined;
   let backend: ReleaseAnswerBackend | undefined;
@@ -59,20 +59,11 @@ export const releaseAnswerStore = (storage: AnswerStorage) => {
   const listeners = new Set<(key: string) => void>();
 
   const publish = (key: string, answer: ReleaseAnswer | undefined) => {
-    remember(key, answer);
+    values.set(key, answer);
     current = undefined;
     for (const listener of listeners) listener(key);
   };
-  const remember = (key: string, answer: ReleaseAnswer | undefined) => {
-    values.delete(key);
-    values.set(key, answer);
-    while (values.size > MAX_MEMO) values.delete(values.keys().next().value!);
-  };
-  const read = (key: string): ReleaseAnswer | undefined => {
-    const answer = values.get(key);
-    if (values.has(key)) remember(key, answer);
-    return answer;
-  };
+  const read = (key: string): ReleaseAnswer | undefined => values.get(key);
   const attach = (database: ReleaseAnswerBackend): Promise<void> => {
     backend = database;
     ready = (async () => {
@@ -151,32 +142,37 @@ export const releaseAnswerStore = (storage: AnswerStorage) => {
     attach,
     get,
     read,
-    peek: (key: string) => values.get(key),
-    warm: async (keys: readonly string[], active: () => boolean, _turn?: () => Promise<void>) => {
+    /** Loads [keys]' stored answers for `read`. False when it couldn't: they aren't unanswered. */
+    warm: async (
+      keys: readonly string[],
+      active: () => boolean,
+      _turn?: () => Promise<void>,
+    ): Promise<boolean> => {
       try {
         await ready;
       } catch {
-        return;
+        return false;
       }
-      if (!active() || keys.length === 0 || !backend) return;
+      if (!active() || !backend) return false;
       const pending = [...new Set(keys)].filter((key) => !values.has(key));
-      if (!pending.length) return;
+      if (!pending.length) return true;
       const found = await backend.read(pending);
-      if (!active()) return;
+      if (!active()) return false;
       const byKey = new Map(found.map(({ key, answer }) => [key, answer]));
       for (const key of pending) {
         if (values.has(key)) continue;
         const answer = byKey.get(key);
-        remember(key, answer);
+        values.set(key, answer);
         if (answer !== undefined) {
           current = undefined;
           for (const listener of listeners) listener(key);
         }
       }
+      return true;
     },
     put: (key: string, answer: ReleaseAnswer): void => {
       if (!backend) {
-        remember(key, answer);
+        values.set(key, answer);
         return;
       }
       const old = read(key);
@@ -186,12 +182,12 @@ export const releaseAnswerStore = (storage: AnswerStorage) => {
     },
     remove: (key: string): void => {
       if (!backend) {
-        remember(key, undefined);
+        values.set(key, undefined);
         return;
       }
       backend.remove(key);
       if (values.get(key) !== undefined) publish(key, undefined);
-      else remember(key, undefined);
+      else values.set(key, undefined);
     },
     subscribe: (listener: (key: string) => void): (() => void) => {
       listeners.add(listener);

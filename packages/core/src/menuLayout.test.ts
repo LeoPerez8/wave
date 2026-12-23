@@ -11,7 +11,7 @@ import {
   menuLayout,
   PLAY_ACTION_LABELS,
   unavailableEntryActions,
-  ytAlbumDownload,
+  ytAlbumDownloadView,
   ytSongActions,
   type ActionSubject,
   type YtAlbumSong,
@@ -171,7 +171,7 @@ describe("menuLayout", () => {
 
   test("a Discover mix, a YT Music album or a YT Music artist: the play cards, then Shuffle and their own entries", () => {
     const songs = [ytSong("a"), ytSong("b")];
-    const download = ytAlbumDownload(songs, { inLibrary: () => false, jobs: [] });
+    const download = ytAlbumDownloadView(songs, () => false)([]);
     const mix = menuLayout("discoverMix", discoverMixActions(download));
     assert.deepEqual(mix.cards, ["play", "playNext", "addToQueue"]);
     assert.deepEqual(names(mix.list), ["shuffle", "saveAsPlaylist", "downloadAlbum"]);
@@ -206,7 +206,7 @@ describe("menuLayout", () => {
       more: [],
     });
     const songs = [ytSong("a")];
-    const download = ytAlbumDownload(songs, { inLibrary: () => false, jobs: [] });
+    const download = ytAlbumDownloadView(songs, () => false)([]);
     const albumEntries = download.actions.map((action) => ({ action }));
     assert.deepEqual(menuLayout("ytAlbum", albumEntries, { empty: true }), {
       cards: [],

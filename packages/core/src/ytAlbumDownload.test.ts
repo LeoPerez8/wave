@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { ytAlbumDownload, ytAlbumDownloadButton } from "./index.ts";
+import { ytAlbumDownloadButton, ytAlbumDownloadView, ytSongsDownload } from "./index.ts";
 import type { YtDownloadJournalJob, YtSong } from "./index.ts";
 
 const song = (videoId: string, title = `Song ${videoId}`): YtSong => ({
@@ -35,18 +35,30 @@ const allBut =
   ({ videoId }: YtSong): boolean =>
     videoId !== missing;
 
-const queued = (view: ReturnType<typeof ytAlbumDownload>) =>
+/** Where [songs]' download stands and what acting on it does. */
+const albumDownload = (
+  songs: readonly YtSong[],
+  input: {
+    readonly inLibrary: (song: YtSong) => boolean;
+    readonly jobs: readonly YtDownloadJournalJob[];
+  },
+) => ({
+  ...ytAlbumDownloadView(songs, input.inLibrary)(input.jobs),
+  ...ytSongsDownload(songs, input),
+});
+
+const queued = (view: ReturnType<typeof albumDownload>) =>
   view.toDownload.map(({ song: { videoId }, sharedJob }) => [videoId, sharedJob]);
-const retried = (view: ReturnType<typeof ytAlbumDownload>) =>
+const retried = (view: ReturnType<typeof albumDownload>) =>
   view.toRetry.map(({ song: { videoId }, sharedJob }) => [videoId, sharedJob]);
 
 /** The album page's button for [album], given the journal's [jobs]. */
 const button = (jobs: YtDownloadJournalJob[], inLibrary = nothingInLibrary) =>
-  ytAlbumDownloadButton(ytAlbumDownload(album, { inLibrary, jobs }));
+  ytAlbumDownloadButton(albumDownload(album, { inLibrary, jobs }));
 
 describe("downloading a YT Music album", () => {
   test("an album the Library has none of offers Download Album, queueing every song in order", () => {
-    const view = ytAlbumDownload(album, { inLibrary: nothingInLibrary, jobs: [] });
+    const view = albumDownload(album, { inLibrary: nothingInLibrary, jobs: [] });
     assert.deepEqual(view.actions, ["downloadAlbum"]);
     assert.deepEqual(queued(view), [
       ["a", null],
@@ -58,7 +70,7 @@ describe("downloading a YT Music album", () => {
   });
 
   test("songs the Library already has are left out of the queue", () => {
-    const view = ytAlbumDownload(album, {
+    const view = albumDownload(album, {
       inLibrary: only("b", "d"),
       jobs: [],
     });
@@ -69,7 +81,7 @@ describe("downloading a YT Music album", () => {
   });
 
   test("songs already queued or downloading keep their job instead of joining the queue again", () => {
-    const view = ytAlbumDownload(album, {
+    const view = albumDownload(album, {
       inLibrary: nothingInLibrary,
       jobs: [
         job("b"),
@@ -86,7 +98,7 @@ describe("downloading a YT Music album", () => {
   test("a song that is the same recording as one already on its way shares that job", () => {
     // Search found the same recording under another video id and it's downloading.
     const elsewhere = { ...song("z", "Song c"), album: null };
-    const view = ytAlbumDownload(album, {
+    const view = albumDownload(album, {
       inLibrary: nothingInLibrary,
       jobs: [{ id: "z", song: elsewhere, phase: "transferring" }],
     });
@@ -100,7 +112,7 @@ describe("downloading a YT Music album", () => {
 
   test("the same recording twice on the album shares the job the first one starts", () => {
     const twice = [song("a"), song("b", "Song a"), song("c")];
-    const view = ytAlbumDownload(twice, { inLibrary: nothingInLibrary, jobs: [] });
+    const view = albumDownload(twice, { inLibrary: nothingInLibrary, jobs: [] });
     assert.deepEqual(queued(view), [
       ["a", null],
       ["b", "a"],
@@ -115,7 +127,7 @@ describe("downloading a YT Music album", () => {
       job("c", { phase: "transferring", received: 10, total: 100 }),
       job("d"),
     ];
-    const view = ytAlbumDownload([...album, song("e")], {
+    const view = albumDownload([...album, song("e")], {
       inLibrary: only("a", "e"),
       jobs,
     });
@@ -126,7 +138,7 @@ describe("downloading a YT Music album", () => {
   });
 
   test("a song shared with a job under another video id counts and cancels as the album's", () => {
-    const view = ytAlbumDownload(album, {
+    const view = albumDownload(album, {
       inLibrary: allBut("c"),
       jobs: [{ id: "z", song: song("z", "Song c"), aliases: [song("c")], phase: "preparing" }],
     });
@@ -136,7 +148,7 @@ describe("downloading a YT Music album", () => {
 
   test("once the batch ends, the songs that failed are retried together with Retry Failed", () => {
     const done = { phase: "completed", acknowledged: true, saved: { path: "/x.mp3" } } as const;
-    const view = ytAlbumDownload(album, {
+    const view = albumDownload(album, {
       inLibrary: only("a", "d"),
       jobs: [
         job("a", done),
@@ -155,7 +167,7 @@ describe("downloading a YT Music album", () => {
   });
 
   test("Retry Failed waits for the batch to end; a failed song keeps its own Retry meanwhile", () => {
-    const view = ytAlbumDownload(album, {
+    const view = albumDownload(album, {
       inLibrary: only("a", "d"),
       jobs: [job("b", { phase: "failed", reason: "unavailable" }), job("c")],
     });
@@ -164,7 +176,7 @@ describe("downloading a YT Music album", () => {
   });
 
   test("a song downloaded this session and since deleted from the Library can be downloaded again", () => {
-    const view = ytAlbumDownload(album, {
+    const view = albumDownload(album, {
       inLibrary: allBut("b"),
       jobs: [job("b", { phase: "completed", acknowledged: true, saved: { path: "/b.mp3" } })],
     });
@@ -173,7 +185,7 @@ describe("downloading a YT Music album", () => {
   });
 
   test("a cancelled song leaves the batch and can be downloaded again; one the Library couldn't import failed", () => {
-    const view = ytAlbumDownload(album, {
+    const view = albumDownload(album, {
       inLibrary: only("c", "d"),
       jobs: [
         job("a", { phase: "cancelled" }),
@@ -187,7 +199,7 @@ describe("downloading a YT Music album", () => {
 
   test("a failed song retried shares the job of the same recording already on its way", () => {
     const elsewhere = { ...song("z", "Song b"), album: null };
-    const view = ytAlbumDownload(album, {
+    const view = albumDownload(album, {
       inLibrary: only("a", "d"),
       jobs: [
         job("b", { phase: "failed", reason: "unavailable" }),
@@ -203,7 +215,7 @@ describe("downloading a YT Music album", () => {
 
   test("the same recording failing twice on the album is retried as one job", () => {
     const twice = [song("a"), song("b", "Song a")];
-    const view = ytAlbumDownload(twice, {
+    const view = albumDownload(twice, {
       inLibrary: nothingInLibrary,
       jobs: [
         job("a", { phase: "failed", reason: "unavailable" }),
@@ -217,7 +229,7 @@ describe("downloading a YT Music album", () => {
   });
 
   test("an album the Library has every song of no longer offers Download Album", () => {
-    const view = ytAlbumDownload(album, { inLibrary: () => true, jobs: [] });
+    const view = albumDownload(album, { inLibrary: () => true, jobs: [] });
     assert.deepEqual(view.actions, []);
     assert.deepEqual(view.toDownload, []);
   });
@@ -245,7 +257,7 @@ describe("downloading a YT Music album", () => {
     // The last song is being saved: nothing to cancel, nothing downloaded yet.
     assert.equal(button([job("a", { phase: "publishing" })], allBut("a")), null);
     assert.equal(
-      ytAlbumDownloadButton(ytAlbumDownload([], { inLibrary: () => true, jobs: [] })),
+      ytAlbumDownloadButton(albumDownload([], { inLibrary: () => true, jobs: [] })),
       null,
     );
   });
