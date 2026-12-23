@@ -72,7 +72,7 @@ const openRemove = (song: RecognizedSongEntry): void => {
             destructive: true,
             onPress: () => {
               close();
-              removeRecognizedSong(song.id);
+              void removeRecognizedSong(song.id);
             },
           },
         ]}
@@ -106,7 +106,7 @@ const recognizedOptions: TitleLongPress = {
                   message: text.clearMessage,
                   action: { label: text.clearHistory, destructive: true },
                 }).then((confirmed) => {
-                  if (confirmed) clearRecognizedSongs();
+                  if (confirmed) void clearRecognizedSongs();
                 });
               },
             },

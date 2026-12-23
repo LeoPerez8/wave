@@ -19,7 +19,6 @@ const WRITES = new Set([
   "linkPlaylistEntries",
   "clearRecentSearches",
   "clearRecognizedSongs",
-  "takeDeletedPlaylistImages",
   "clearArtistPhotos",
   "leaveAccount",
   "keptTotalsSteps",
