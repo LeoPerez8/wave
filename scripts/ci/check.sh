@@ -131,7 +131,7 @@ local_base() {
 # Helpers a step runs; step.sh is another process, so they're exported.
 prebuild() (cd apps/mobile && EXPO_NO_GIT_STATUS=1 pnpm exec expo prebuild --platform android --no-install)
 gradle_in() (
-  cd "$1" && shift && ./gradlew "$@" --offline --no-daemon --console=plain
+  cd "$1" && shift && ./gradlew "$@" --no-daemon --console=plain
 )
 fallow_regressions() {
   git rev-parse --verify --quiet "$1^{commit}" > /dev/null || {
@@ -244,6 +244,10 @@ job_react_doctor() {
 # debug variant, which needs no JS bundle and no signing key. A push compiles it only when it is
 # about to save Gradle's cache, so that the cache PRs restore holds the libraries it needs (#2718).
 job_native_tests() {
+  if [ -n "${GITHUB_ACTIONS:-}" ]; then
+    echo "127.0.0.1 repo.maven.apache.org repo1.maven.org" | sudo tee -a /etc/hosts
+    ! curl -sS -m 5 https://repo.maven.apache.org/maven2/ || exit 1
+  fi
   step "Shared Kotlin" gradle_in packages/kotlin-shared build
   step "Prebuild" prebuild
   # AGP 9 only creates unit-test tasks for the tested build type (debug) in libraries.
