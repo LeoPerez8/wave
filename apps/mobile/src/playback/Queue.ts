@@ -192,7 +192,10 @@ export class Queue extends Context.Service<
 export interface QueueLoan {
   /** Plays [track] on its own, in place of the queue, offering no Undo and kept off the play history. */
   readonly play: (track: QueueTrack) => Effect.Effect<void, PlayerError>;
-  /** Puts the queue back as it was borrowed, paused where it was in its current song. */
+  /**
+   * Puts the queue back as it was borrowed, paused where it was in its current song; not over
+   * something else played meanwhile.
+   */
   readonly giveBack: Effect.Effect<void, PlayerError>;
 }
 
@@ -853,7 +856,14 @@ export const layer = Layer.effect(
             };
             return walkOut(start(command, [track]), apply(songChangeCause(command)));
           },
-          giveBack: lane.withPermit(putBack(lent)),
+          // Something else played since (a shortcut of Wave's icon, Android Auto) keeps playing.
+          giveBack: lane.withPermit(
+            Effect.suspend(() => {
+              const now = queueState.get();
+              const ours = now.context?.kind === RECAP_PLAY_CONTEXT.kind || now === lent.undo.state;
+              return ours ? putBack(lent) : Effect.void;
+            }),
+          ),
         };
       }),
     );

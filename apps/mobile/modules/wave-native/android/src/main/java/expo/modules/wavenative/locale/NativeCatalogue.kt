@@ -4,6 +4,8 @@ package expo.modules.wavenative.locale
 object NativeCatalogue {
   val en = mapOf(
     "recognize" to "Recognize Song",
+    "search" to "Search",
+    "shuffleFavorites" to "Shuffle Favorites",
     "listeningToPhone" to "Listening to audio from this phone",
     "listening" to "Listening…",
     "recognizedSongs" to "Recognized songs",
@@ -46,6 +48,8 @@ object NativeCatalogue {
   )
   val pt = mapOf(
     "recognize" to "Reconhecer música",
+    "search" to "Buscar",
+    "shuffleFavorites" to "Favoritas no aleatório",
     "listeningToPhone" to "Ouvindo o áudio deste celular",
     "listening" to "Ouvindo…",
     "recognizedSongs" to "Músicas reconhecidas",

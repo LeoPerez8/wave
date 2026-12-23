@@ -18,7 +18,7 @@ const app = {
 Object.assign(globalThis, { __pagesOver: app });
 const event = (name: string) =>
   `(value) => { globalThis.__pagesOver.events.push(["${name}", value]); }`;
-const router = `{ push: ${event("push")}, navigate: ${event("navigate")} }`;
+const router = `{ push: ${event("push")}, navigate: ${event("navigate")}, dismissTo: ${event("dismissTo")} }`;
 
 const urls = [
   "../search/queryRequest.ts",
@@ -27,7 +27,16 @@ const urls = [
   "../library/importPlaylistLink.tsx",
   "../library/openSongLink.ts",
   "./leaveNowPlaying.ts",
-].map((file) => import.meta.resolve(file)) as [string, string, string, string, string, string];
+  "../chrome/openTab.ts",
+].map((file) => import.meta.resolve(file)) as [
+  string,
+  string,
+  string,
+  string,
+  string,
+  string,
+  string,
+];
 
 const [search, recognize, fixSongs, imports, links] = await loadWithStubs<
   [
@@ -37,12 +46,13 @@ const [search, recognize, fixSongs, imports, links] = await loadWithStubs<
     typeof import("../library/importPlaylistLink.tsx"),
     typeof import("../library/openSongLink.ts"),
     typeof import("./leaveNowPlaying.ts"),
+    typeof import("../chrome/openTab.ts"),
   ]
 >(
   urls,
   stubImports(
     urls,
-    /^(@wave\/core|react|effect\/.*|@\/nowPlaying\/leaveNowPlaying|@\/search\/queryRequest)$/,
+    /^(@wave\/core|react|effect\/.*|@\/nowPlaying\/leaveNowPlaying|@\/search\/queryRequest|@\/chrome\/openTab)$/,
     {
       "@/nowPlaying/sheet": {
         isNowPlayingShown: "() => globalThis.__pagesOver.shown",
@@ -85,6 +95,12 @@ test("with Now Playing closed, a page only opens", () => {
   app.shown = false;
   search.openSearch("Le Freak Chic");
   assert.deepEqual(app.events, [["navigate", "/search"]]);
+});
+
+test("Search in Wave from a page over the tabs goes back to them, not to a second set (#2670)", () => {
+  Object.assign(app, { shown: false, path: "/library/playlist/4" });
+  search.openSearch("Le Freak Chic");
+  assert.deepEqual(app.events, [["dismissTo", "/search"]]);
 });
 
 test("See recognized songs opens their page in sight, or uncovers it when it is already there", () => {
