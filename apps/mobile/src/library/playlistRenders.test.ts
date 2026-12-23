@@ -109,7 +109,7 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, { setTypedRel
         "export const useLocalisation=()=>({strings:{playlists:{},library:{}}})",
       ),
       "@/catalog/rowDrag": stubModule(
-        "export const useDraggedRow=()=>{},useRowDrag=()=>({drag:null})",
+        "export const useDraggedRow=()=>({}),useRowDrag=()=>({drag:globalThis.playlistRenderTest.drag??null,rowDrag:{rowHeight:48}})",
       ),
       "@/chrome/chrome": stubModule("export const useChromeInset=()=>null"),
       "@/library/routes": stubModule("export const useCurrentPath=()=>null"),
@@ -214,6 +214,7 @@ interface ListProps {
   readonly rowActions: (item: unknown, index: number) => readonly { readonly name: string }[];
   readonly onSongRemove?: unknown;
   readonly dragSelect?: unknown;
+  readonly lifted: { readonly key: string; readonly decorated: Record<string, unknown> } | null;
   readonly ListHeaderComponent: ReactElement<{ readonly children: ReactNode }>;
   readonly ListFooterComponent: ReactElement<{
     readonly count?: number;
@@ -258,6 +259,28 @@ test("an owned playlist's songs move and leave it, under Add Songs", async () =>
   assert.ok(list.onSongRemove);
   assert.ok(addsSongs(list));
   assert.ok(list.dragSelect);
+});
+
+test("a lifted row leaves its title the room its own row does (#2741)", async () => {
+  const shared = (globalThis as unknown as { playlistRenderTest: { drag?: { key: string } } })
+    .playlistRenderTest;
+  shared.drag = { key: "1" };
+  const entries = kept.map((entry) => ({ ...entry, addedBy: "m" })) as unknown as Entries;
+  const members = [{ accountId: "m", name: "Marina", photoUrl: null }] as never;
+  try {
+    const list = await listOf(playlistAbilities("collaborative"), { entries, members });
+    let tree: ReactTestRenderer | undefined;
+    act(() => {
+      tree = create(list.decorateRow(createElement("row"), list.data[0], 0) as ReactElement);
+    });
+    const { accessoryWidth, addedByInitial } = tree!.root.findByType("row" as never).props;
+    act(() => tree!.unmount());
+    assert.deepEqual([accessoryWidth, addedByInitial], [32, "M"]);
+    assert.equal(list.lifted?.decorated["accessoryWidth"], accessoryWidth);
+    assert.equal(list.lifted?.decorated["addedByInitial"], addedByInitial);
+  } finally {
+    delete shared.drag;
+  }
 });
 
 test("the sort picks the native list, never how many songs the date index has places for", () => {

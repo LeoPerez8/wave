@@ -9,34 +9,45 @@ import { iconStubs, loadWithStubs, nativeStubs, stubModule } from "../perf/rende
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
-const [{ SongRow }, { createSongListModel }] = await loadWithStubs<
-  [typeof import("./SongRow.tsx"), typeof import("./songListModel.ts")]
->([import.meta.resolve("./SongRow.tsx"), import.meta.resolve("./songListModel.ts")], {
-  ...nativeStubs(),
-  ...iconStubs({
-    IconCircle: "i",
-    IconCircleArrowDownFilled: "i",
-    IconCircleCheckFilled: "i",
-    IconCloudDownload: "i",
-    IconFileOff: "i",
-    IconStarFilled: "i",
-  }),
-  "@/localisation/localisation": stubModule(
-    `export const useLocalisation = () => ({ language: "en", strings: {} });`,
-  ),
-  "@/motion/Press": stubModule(`export const Press = ({ children }) => children;`),
-  "@/theme/useThemeColor": stubModule(`export const useThemeColor = (names) => names;`),
-  "@/catalog/MemberCircle": stubModule(
-    `export const MemberCircle = () => null, MEMBER_CIRCLE_ROW = 24;`,
-  ),
-  "@/catalog/Artwork": stubModule(`export const Artwork = () => null;`),
-  "@/catalog/WavyUnderline": stubModule(
-    `export const WavyUnderline = () => null, usePlayingTitleStyle = () => ({});`,
-  ),
-  "@/catalog/SwipeableRow": stubModule(
-    `export const SwipeableRow = ({ children }) => children, swipeAccessibility = () => ({});`,
-  ),
-});
+const [{ SongRow }, { createSongListModel }, { RowInsetContext }] = await loadWithStubs<
+  [
+    typeof import("./SongRow.tsx"),
+    typeof import("./songListModel.ts"),
+    typeof import("./rowInset.ts"),
+  ]
+>(
+  [
+    import.meta.resolve("./SongRow.tsx"),
+    import.meta.resolve("./songListModel.ts"),
+    import.meta.resolve("./rowInset.ts"),
+  ],
+  {
+    ...nativeStubs(),
+    ...iconStubs({
+      IconCircle: "i",
+      IconCircleArrowDownFilled: "i",
+      IconCircleCheckFilled: "i",
+      IconCloudDownload: "i",
+      IconFileOff: "i",
+      IconStarFilled: "i",
+    }),
+    "@/localisation/localisation": stubModule(
+      `export const useLocalisation = () => ({ language: "en", strings: { library: {}, playbackText: {} } });`,
+    ),
+    "@/motion/Press": stubModule(`export const Press = ({ children }) => children;`),
+    "@/theme/useThemeColor": stubModule(`export const useThemeColor = (names) => names;`),
+    "@/catalog/MemberCircle": stubModule(
+      `export const MemberCircle = () => null, MEMBER_CIRCLE_ROW = 24;`,
+    ),
+    "@/catalog/Artwork": stubModule(`export const Artwork = () => null;`),
+    "@/catalog/WavyUnderline": stubModule(
+      `export const WavyUnderline = () => null, usePlayingTitleStyle = () => ({});`,
+    ),
+    "@/catalog/SwipeableRow": stubModule(
+      `export const SwipeableRow = ({ children }) => children, swipeAccessibility = () => ({});`,
+    ),
+  },
+);
 
 const song = {
   kind: "history",
@@ -50,14 +61,15 @@ const song = {
 const flat = (style: unknown): Record<string, unknown> =>
   Object.assign({}, ...[style].flat(9).filter(Boolean));
 
-test("a song row and its length's cell grow with the text", () => {
+test("a song row grows with the text, and its length's cell until it moves under the title", () => {
   const phone = globalThis as { waveFontScale?: number };
   const shown = createSongListModel().row(song, {}, "song");
   try {
     for (const [scale, height, width] of [
       [1, 56, 40],
-      [1.3, 70, 52],
-      [2, 100, 80],
+      [1.15, 63, 46],
+      [1.3, 70, undefined],
+      [2, 100, undefined],
     ] as const) {
       phone.waveFontScale = scale;
       let tree: ReactTestRenderer | undefined;
@@ -75,4 +87,149 @@ test("a song row and its length's cell grow with the text", () => {
   } finally {
     delete phone.waveFontScale;
   }
+});
+
+const phone = globalThis as { waveFontScale?: number; waveWindowWidth?: number };
+const rendered = (
+  state: object,
+  {
+    scale = 1,
+    title = "Song",
+    props = {},
+    width = 400,
+    inset = 0,
+  }: { scale?: number; title?: string; props?: object; width?: number; inset?: number },
+  read: (root: ReactTestRenderer["root"]) => void,
+) => {
+  phone.waveFontScale = scale;
+  phone.waveWindowWidth = width;
+  const shown = createSongListModel().row({ ...(song as object), title } as never, state, "song");
+  let tree: ReactTestRenderer | undefined;
+  try {
+    act(() => {
+      tree = create(
+        createElement(
+          RowInsetContext,
+          { value: inset },
+          createElement(SongRow, { ...shown, ...props, onPress: () => {} }),
+        ),
+      );
+    });
+    read(tree!.root);
+  } finally {
+    act(() => tree?.unmount());
+    delete phone.waveFontScale;
+    delete phone.waveWindowWidth;
+  }
+};
+type Node = ReactTestRenderer["root"];
+const textNode = (root: Node, text: string): Node =>
+  root.find((node) => (node.type as unknown) === "text" && node.props.children === text);
+/** The nearest drawn view around [node]. */
+const viewOf = (node: Node): Node => {
+  let at = node.parent!;
+  while ((at.type as unknown) !== "view") at = at.parent!;
+  return at;
+};
+const elements = (root: Node): number => root.findAll(() => true).length;
+
+test("a row without a star mounts nothing for it, and the length stays the row's last (#2741)", () => {
+  let plain = 0;
+  let cells: unknown[] = [];
+  const cellsOf = (root: Node) => viewOf(textNode(root, "4:09")).children;
+  rendered({}, {}, (root) => {
+    plain = elements(root);
+    cells = [...cellsOf(root)];
+  });
+  rendered({ starred: true }, {}, (root) => {
+    // The star alone is new: no cell around it.
+    assert.equal(elements(root), plain + 1);
+    assert.equal(cellsOf(root).length, cells.length + 1);
+  });
+});
+
+test("from 1.3 times the text, the length ends the second line, selecting or not (#2741)", () => {
+  for (const state of [{}, { starred: true }, { selection: "unchecked" }])
+    for (const [scale, together] of [
+      [1.15, false],
+      // Android's 1.3, a 32-bit float.
+      [Math.fround(1.3), true],
+      [1.5, true],
+      [2, true],
+    ] as const)
+      rendered(state, { scale }, (root) => {
+        const line = viewOf(textNode(root, "Artist"));
+        assert.equal(viewOf(textNode(root, "4:09")) === line, together, `${scale}`);
+      });
+});
+
+test("a note with no room for its first letters is left out, for the name (#2741)", () => {
+  const title = "Comfortably Awake (Live In Lisbon)";
+  const texts = (root: Node) =>
+    root
+      .findAll((node) => (node.type as unknown) === "text")
+      .map((node) => String(node.props.children));
+  rendered({}, { title }, (root) => assert.ok(texts(root).includes(" (Live In Lisbon)")));
+  // Both hands full: a grip, an adder and the check, at the largest text.
+  const props = { accessory: createElement("i"), addedByInitial: "M" };
+  rendered({ selection: "unchecked" }, { title, scale: 2, props }, (root) =>
+    assert.ok(texts(root).includes("Comfortably Awake…")),
+  );
+});
+
+test("a short note that fits shows, but for a list whose rows end short of the margin (#2741)", () => {
+  const drawn = (state: object, options: object): string[] => {
+    let texts: string[] = [];
+    rendered(state, { title: "Angel (Live)", ...options }, (root) => {
+      texts = root
+        .findAll((node) => (node.type as unknown) === "text")
+        .map((node) => String(node.props.children));
+    });
+    return texts;
+  };
+  const selecting = { selection: "unchecked" };
+  for (const [state, options] of [
+    [selecting, { width: 360, scale: 2 }],
+    [selecting, { width: 360, scale: 1.8 }],
+    [selecting, { width: 320, scale: 1.5 }],
+    [{}, { width: 360, scale: 2, props: { explicit: true } }],
+  ] as const)
+    assert.ok(drawn(state, options).includes(" (Live)"), JSON.stringify([state, options]));
+  // Beside an A–Z spine there is no room for it.
+  assert.ok(drawn(selecting, { width: 360, scale: 2, inset: 48 }).includes("Angel…"));
+  // Up Next's two cells, then a grip that says it takes one.
+  const accessory = createElement("i");
+  const at = { width: 360, scale: 2 };
+  assert.ok(drawn(selecting, { ...at, props: { accessory } }).includes("Angel…"));
+  assert.ok(drawn({}, { ...at, props: { accessory, accessoryWidth: 32 } }).includes(" (Live)"));
+});
+
+test("at large text the length ends its line beside an adder too, in its own cell (#2741)", () => {
+  const props = { addedByInitial: "M" };
+  rendered({}, { scale: 2, props }, (root) => {
+    const length = textNode(root, "4:09");
+    assert.equal(viewOf(length), viewOf(textNode(root, "Artist")));
+    assert.equal(viewOf(length).children.at(-1), length.parent);
+    assert.equal(flat(length.props.style).width, 80);
+  });
+});
+
+test("a title's name keeps its floor and the note gives way by its length (#2741)", () => {
+  const styles = (title: string, name: string, note: string) => {
+    let found: Record<string, unknown>[] = [];
+    rendered({}, { scale: 2, title }, (root) => {
+      found = [name, note].map((text) => flat(textNode(root, text).props.style));
+    });
+    return found as [Record<string, number>, Record<string, number>];
+  };
+  const [name, short] = styles("Comfortably Awake (Live)", "Comfortably Awake", " (Live)");
+  assert.equal(name.minWidth, 2.8 * 16 * 2);
+  assert.ok(name.flexShrink! > short.flexShrink! * 100);
+  const [whole, long] = styles(
+    "Comfortably Awake (Live In Lisbon)",
+    "Comfortably Awake",
+    " (Live In Lisbon)",
+  );
+  assert.ok(long.flexShrink! > whole.flexShrink! * 100);
+  assert.ok(long.minWidth! > 0);
 });

@@ -57,6 +57,7 @@ import {
   closeOverlay,
   OverlayId,
   OverlayContentHeight,
+  OverlayContentWidth,
   dismissOverlay,
   dismissTopOverlay,
   hostCards,
@@ -66,6 +67,7 @@ import {
   type HostCards,
   type OverlayEntry,
 } from "./overlay";
+import { followCardFocus } from "./cardFocus";
 import { CardHeadingContext } from "./CardHeading";
 import { OverlayFlowContext } from "./flow";
 import { OverlayFill } from "./OverlayFill";
@@ -162,6 +164,7 @@ export function OverlayHost({
   // Hiding the screens behind a card is for a screen reader only: without one, opening a menu
   // leaves the screens' views alone (#1642).
   const screenReader = useScreenReader();
+  useLayoutEffect(followCardFocus, []);
 
   useEffect(() => {
     if (entries.length === 0) return undefined;
@@ -913,7 +916,9 @@ function OverlayCard({
                       <OverlayContentHeight
                         value={Math.max(0, frame.maxHeight - paddingTop - paddingBottom)}
                       >
-                        {contentIn ? content : null}
+                        <OverlayContentWidth value={frame.width - OVERLAY_PADDING.horizontal * 2}>
+                          {contentIn ? content : null}
+                        </OverlayContentWidth>
                       </OverlayContentHeight>
                     </OverlayId>
                   </SheetExpansionContext>

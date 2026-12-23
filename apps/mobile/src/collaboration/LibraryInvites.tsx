@@ -55,6 +55,7 @@ function InviteRow({ invite }: { invite: InvitePreview }) {
   return (
     <View style={{ paddingTop: CELL }}>
       <Press
+        verbatim
         accessibilityRole="button"
         accessibilityLabel={`${invite.playlistName}, ${line}`}
         haptic="selection"
@@ -65,7 +66,7 @@ function InviteRow({ invite }: { invite: InvitePreview }) {
       >
         <Mosaic paths={invite.artworkPaths} size={THUMB} radius={RADIUS.badge} />
         <View className="flex-1">
-          <Text variant="body" weight={500} numberOfLines={1}>
+          <Text verbatim variant="body" weight={500} numberOfLines={1}>
             {invite.playlistName}
           </Text>
           <Text variant="body" tone="secondary" numberOfLines={1}>

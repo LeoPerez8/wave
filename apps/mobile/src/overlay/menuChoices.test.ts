@@ -13,50 +13,50 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, __menuChoicesShuffle
 const shuffles = () =>
   (globalThis as unknown as { __menuChoicesShuffles: number }).__menuChoicesShuffles;
 
-const [{ MenuChoices }] = await loadWithStubs<[typeof import("./MenuChoices.tsx")]>(
-  [import.meta.resolve("./MenuChoices.tsx")],
-  {
-    ...nativeStubs(),
-    "react-native-gesture-handler": stubModule(
-      'export const ScrollView = "gesture-scroll", GestureDetector = "detector", usePanGesture = value => value;',
-    ),
-    "react-native": stubModule(
-      `export const View = "view", ScrollView = "scroll-view", Text = "text";`,
-    ),
-    "@/nowPlaying/ShuffleMenu": stubModule(`
+const [{ MenuChoices }, { OverlayContentWidth }] = await loadWithStubs<
+  [typeof import("./MenuChoices.tsx"), typeof import("./overlay.ts")]
+>([import.meta.resolve("./MenuChoices.tsx"), import.meta.resolve("./overlay.ts")], {
+  ...nativeStubs(),
+  "react-native-gesture-handler": stubModule(
+    'export const ScrollView = "gesture-scroll", GestureDetector = "detector", usePanGesture = value => value;',
+  ),
+  "react-native": stubModule(
+    `export const View = "view", ScrollView = "scroll-view", Text = "text";
+       export const useWindowDimensions = () => ({ width: 360, height: 800, fontScale: globalThis.waveFontScale ?? 1 });`,
+  ),
+  "@/nowPlaying/ShuffleMenu": stubModule(`
       export const useShuffleControl = () => {
         globalThis.__menuChoicesShuffles++;
         return { icon: "smart", label: "Smart Shuffle" };
       };
     `),
-    "./MenuRow": stubModule(`
+  "./MenuRow": stubModule(`
       import { createElement } from ${JSON.stringify(import.meta.resolve("react"))};
       export const MenuRow = (props) =>
         createElement("row", { label: props.label, hint: props.accessibilityHint, onPress: props.onPress });
     `),
-    "react-native-svg": stubModule(`export default "svg"; export const Path = "path";`),
-    "@/playback/actionIcons": stubModule(`export const ACTION_ICONS = {};`),
-    "@/components/IconButton": stubModule(`
+  "react-native-svg": stubModule(`export default "svg"; export const Path = "path";`),
+  "@/playback/actionIcons": stubModule(`export const ACTION_ICONS = {};`),
+  "@/components/IconButton": stubModule(`
       import { createElement } from ${JSON.stringify(import.meta.resolve("react"))};
       export const IconButton = (props) =>
-        createElement("card", { label: props.label, caption: props.caption });
+        createElement("card", { label: props.label, caption: props.caption, captionProps: props.captionProps });
     `),
-    "@tabler/icons-react-native/IconDots": stubModule(`export default "dots";`),
-    "@/localisation/localisation": stubModule(`
+  "@tabler/icons-react-native/IconDots": stubModule(`export default "dots";`),
+  "@/localisation/localisation": stubModule(`
       export const useLocalisation = () => ({
+        language: "en",
         strings: {
           library: { more: "More" },
           itemActions: {
             moreHint: "Shows more actions",
             playLabels: { playNext: "Play Next" },
             labels: { favorite: "Favorite" },
-            cardLabels: { playNext: "Next", addToPlaylist: "Playlist", favorite: "Favorite" },
           },
         },
       });
     `),
-  },
-);
+});
 
 const draw = async (actions: readonly ("addToQueue" | "shuffle")[]) => {
   let host: ReturnType<typeof create> | undefined;
@@ -104,6 +104,43 @@ test("cards caption with their short label, and screen readers read the full one
     ["Add to Playlist", "Playlist"],
     ["Favorite", "Favorite"],
   ]);
+});
+
+test("cards share one caption size: the font's where it fits, less in a narrow sheet", async () => {
+  const phone = globalThis as { waveFontScale?: number };
+  const cards = (["playNext", "addToQueue", "addToPlaylist", "unfavorite"] as const).map(
+    (action) => ({ action, onPress: () => {} }),
+  );
+  const sizes = async (width: number) => {
+    let host: ReturnType<typeof create> | undefined;
+    await act(() => {
+      host = create(
+        createElement(
+          OverlayContentWidth,
+          { value: width },
+          createElement(MenuChoices, { cards, entries: [] }),
+        ),
+      );
+    });
+    const found = host!.root
+      .findAll((node) => (node.type as unknown) === "card")
+      .map(
+        (card) =>
+          (card.props.captionProps as { style?: { fontSize: number } }).style?.fontSize ?? null,
+      );
+    await act(() => host!.unmount());
+    return found;
+  };
+  phone.waveFontScale = 1.3;
+  try {
+    assert.deepEqual(await sizes(600), [null, null, null, null]);
+    // "Unfavorite" at 1.3 is about 83 dp wide; each of these cards has 76 for it.
+    const [size, ...others] = await sizes(360);
+    assert.ok(size! < 13 * 1.3 && size! >= 13 * 1.3 * 0.85, String(size));
+    assert.deepEqual(others, [size, size, size]);
+  } finally {
+    delete phone.waveFontScale;
+  }
 });
 
 test("a waiting card is drawn faded, and a finger on it chooses nothing, as a waiting row is", async () => {

@@ -458,7 +458,7 @@ function YtSongActionsMenu({
           size={CELL * 5}
           radius={RADIUS.row}
         />
-        <CardHeadingLines title={song.title} subtitle={ytSongCredit(song)} />
+        <CardHeadingLines verbatim title={song.title} subtitle={ytSongCredit(song)} />
       </CardHeading>
       <MenuChoices
         {...menuSheet("ytSong", [

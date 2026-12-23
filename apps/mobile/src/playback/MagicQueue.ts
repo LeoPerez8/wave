@@ -55,6 +55,7 @@ import {
   startMagicQueue as startSession,
   startStreamedMagicQueue as startStreamedSession,
   storedMagicSession,
+  streamedTrackId,
   wantsMagicBatch,
   type DjSettings,
   type DjTile,
@@ -63,6 +64,7 @@ import {
   type MagicSeedSong,
   type MagicSession,
   type MagicSignalKind,
+  type MagicSongLength,
   type MagicStartedFrom,
   type QueueState,
   type MagicTasteMember,
@@ -232,9 +234,10 @@ const queueLengths = makeQueueLengths();
 /**
  * A queue song's length, as far as it's known, for how early the Magic Queue
  * asks for its next batch (Core's `MAGIC_ASK_AHEAD`): from its queue track,
- * else as `queueLengths` read it.
+ * else as `queueLengths` read it. A streamed song can't play with YT Music off.
  */
-const songLength = (trackId: string): number | null => {
+const songLength: MagicSongLength = (trackId) => {
+  if (!ytMusicEnabled() && streamedTrackId(trackId)) return "cantPlay";
   const tracks = queueTracks.get();
   const known = tracks.get(trackId)?.durationMs;
   return known != null && known > 0 ? known : queueLengths.of(trackId, tracks);
@@ -1351,6 +1354,7 @@ export const layer = Layer.effectDiscard(
       completing !== session.id &&
       magicStandInDue(session, queueState.get(), {
         picking: picking.get() === session.id,
+        length: songLength,
       });
 
     /**
@@ -1388,6 +1392,7 @@ export const layer = Layer.effectDiscard(
           const picked = yield* runSteps(
             magicStandInSteps(session, state, songs, {
               picking: picking.get() === session.id,
+              length: songLength,
               moodFeatures,
               moods,
               disliked: sessionDislikedNow(session),

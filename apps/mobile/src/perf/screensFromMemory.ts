@@ -326,6 +326,8 @@ export const NOT_LOCAL_SCREENS: Record<string, string> = {
   "app/library/discover-mix/[id].tsx":
     "A saved Artist mix's page, drawn from the mixes saved on the phone; Genre mix links lead to Home.",
   "app/library/discover.tsx": "A redirect to Home, which draws nothing itself.",
+  "app/+not-found.tsx":
+    "A link that names no page: a redirect to Home, which draws nothing itself.",
   "app/recap/[id].tsx":
     "A Recap's stories over everything, built from Stats; not one of the ticket's screens.",
   "app/access.tsx":

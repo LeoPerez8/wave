@@ -115,6 +115,23 @@ describe("Library stand-in while a Magic Queue batch is late", () => {
     );
   });
 
+  test("songs after the one playing that can't play now don't hold a stand-in back", () => {
+    const session = queued(djSession(), ["1", "yt:a", "yt:b"]);
+    const state = run(lastPlaying(session, ["1", "yt:a", "yt:b"]), {
+      type: "previous",
+      positionMs: 0,
+      streamsOff: true,
+    });
+    assert.equal(state.index, 0);
+    const length = (trackId: string) => (trackId.startsWith("yt:") ? "cantPlay" : null);
+    assert.equal(magicStandInDue(session, state, { picking: true }), false);
+    assert.equal(magicStandInDue(session, state, { picking: true, length }), true);
+    assert.deepEqual(magicStandIn(session, state, library, { picking: true, length })?.trackIds, [
+      "2",
+      "3",
+    ]);
+  });
+
   test("gives the first batch its pick, and stands in once that pick ends without songs", () => {
     const session = { ...djSession(), used: ["1"] };
     const state = lastPlaying(session, ["1"]);

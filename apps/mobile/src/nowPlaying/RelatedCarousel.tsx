@@ -15,6 +15,7 @@ import { HeldScrollView } from "@/motion/HeldScrollLock";
 import { ClearRowsContext } from "@/catalog/SwipeableRow";
 import { Text } from "@/components/Text";
 import { useLocalisation } from "@/localisation/localisation";
+import { RowInsetContext } from "@/songs/rowInset";
 import { useSongRows, type SongRowsOptions } from "@/songs/useSongRows";
 
 const DOT = 6;
@@ -124,10 +125,13 @@ export function RelatedCarousel<T>({
       >
         {pages.map((songs, index) => (
           <View key={index} style={{ width: places[index]!.width }}>
-            {songs.map((song, row) => {
-              const at = index * pageSize + row;
-              return <Fragment key={keyExtractor(song, at)}>{render(song, at)}</Fragment>;
-            })}
+            {/* Every page but the last is short of the margins, showing the next one's edge. */}
+            <RowInsetContext value={screenWidth - grid.margin * 2 - places[index]!.width}>
+              {songs.map((song, row) => {
+                const at = index * pageSize + row;
+                return <Fragment key={keyExtractor(song, at)}>{render(song, at)}</Fragment>;
+              })}
+            </RowInsetContext>
           </View>
         ))}
       </HeldScrollView>

@@ -60,8 +60,10 @@ class PlayerEventsTest {
 
   @Test
   fun theMovePastAFileThatWontOpenIsNamedError() {
-    assertEquals("error", PlayerEvents.transitionReason(Player.MEDIA_ITEM_TRANSITION_REASON_SEEK, passedOver = true))
-    assertEquals("auto", PlayerEvents.transitionReason(Player.MEDIA_ITEM_TRANSITION_REASON_AUTO, passedOver = true))
+    assertEquals("error", PlayerEvents.transitionReason(Player.MEDIA_ITEM_TRANSITION_REASON_SEEK, passedOver = "error"))
+    // The song before the broken file had played to its end.
+    assertEquals("auto", PlayerEvents.transitionReason(Player.MEDIA_ITEM_TRANSITION_REASON_SEEK, passedOver = "auto"))
+    assertEquals("auto", PlayerEvents.transitionReason(Player.MEDIA_ITEM_TRANSITION_REASON_AUTO, passedOver = "error"))
   }
 
   @Test

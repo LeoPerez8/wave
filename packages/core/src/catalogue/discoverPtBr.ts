@@ -1,6 +1,7 @@
 import { plural } from "../plural.ts";
 import { formatNumber } from "../formatting.ts";
 import type { discoverEn } from "./discoverEn.ts";
+import { albumPtBr, artistPtBr } from "./untaggedPtBr.ts";
 
 export const discoverPtBr: typeof discoverEn = {
   rows: {
@@ -18,7 +19,7 @@ export const discoverPtBr: typeof discoverEn = {
   updating: "Atualizando…",
   buildingMixes: "Criando seus mixes",
   findingSongs: "Procurando músicas",
-  mixTitle: (name: string) => `Mix de ${name}`,
+  mixTitle: (name: string) => `Mix de ${artistPtBr(name)}`,
   brazilianFunk: "Funk Brasileiro",
   mpb: "MPB",
   sambaPagode: "Samba e Pagode",
@@ -31,7 +32,7 @@ export const discoverPtBr: typeof discoverEn = {
       other: `${formatNumber("pt-BR", count)} músicas`,
     }),
   startMagicQueue: (title: string, artist: string, album: string | null) =>
-    `${title}, de ${artist}${album ? `, ${album}` : ""}, iniciar Fila Mágica`,
+    `${title}, de ${artistPtBr(artist)}${album ? `, ${albumPtBr(album)}` : ""}, iniciar Fila Mágica`,
   newMixes: "Novos mixes",
   refreshShort: "Atualizar",
   newSongs: "Novas músicas",

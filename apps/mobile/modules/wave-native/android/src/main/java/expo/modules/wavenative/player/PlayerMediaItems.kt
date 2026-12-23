@@ -37,6 +37,7 @@ object PlayerMediaItems {
       .setTrackNumber(disc?.trackNumber)
       .artworkOf(artworkPath, disc?.albumId)
       .build()
+      .withShownLines()
     return MediaItem.Builder()
       .setMediaId(id)
       .setUri(uri)

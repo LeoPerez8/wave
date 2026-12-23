@@ -105,12 +105,16 @@ export function textStyle<V extends TextVariant>(
 
 /** Footnote's size at font scale 1 (`--text-footnote`), for widths measured ahead of layout. */
 export const FOOTNOTE_SIZE = 13;
+/** Body's (`--text-body`), for the same. */
+export const BODY_SIZE = 16;
 /** Title 3's (`--text-title3`), for the same. */
 export const TITLE3_SIZE = 20;
 
 /** The size and line height, at font scale 1, of the roles `heldText` holds back (global.css). */
 const HELD_SIZES = {
   title3: { fontSize: TITLE3_SIZE, lineHeight: 26 },
+  body: { fontSize: BODY_SIZE, lineHeight: 22 },
+  footnote: { fontSize: FOOTNOTE_SIZE, lineHeight: 18 },
   caption: { fontSize: 12, lineHeight: 16 },
 } as const;
 

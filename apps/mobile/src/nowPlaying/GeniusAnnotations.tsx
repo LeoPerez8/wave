@@ -132,6 +132,7 @@ export function HighlightedLine({
   if (highlights.length === 0 && wordStarts === undefined) return text;
   return geniusLineSegments(text, highlights, wordStarts).map((segment) => (
     <TextSpan
+      verbatim
       key={segment.start}
       tone={lit?.(segment.word) ? "foreground" : "none"}
       style={segment.referents.length > 0 ? { backgroundColor: fill } : undefined}

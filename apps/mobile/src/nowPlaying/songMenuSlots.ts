@@ -81,6 +81,7 @@ const runLibraryEntry = (
 ): void => {
   switch (entry.action) {
     case "goToAlbum": {
+      if (!("albumId" in entry)) return;
       const { albumId } = entry;
       beginTiming("albumLink", "Album");
       closeNowPlayingForLink(() => openAlbum(albumId, links.album));
@@ -173,7 +174,7 @@ export const usePlayingSongMenu = (
   let albumId: number | undefined;
   let artistId: number | undefined;
   for (const entry of library) {
-    if (entry.action === "goToAlbum") albumId = entry.albumId;
+    if (entry.action === "goToAlbum" && "albumId" in entry) albumId = entry.albumId;
     if (entry.action === "goToArtist" && "artists" in entry && entry.artists.kind === "open")
       artistId = entry.artists.artistId;
   }

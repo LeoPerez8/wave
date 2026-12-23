@@ -135,6 +135,7 @@ function ExportRow({ row, toggle }: { row: YtExportRow<PlaylistRow>; toggle: () 
     .join(", ");
   return (
     <Press
+      verbatim
       accessibilityRole="checkbox"
       accessibilityState={{ checked: row.ticked }}
       accessibilityLabel={label}
@@ -162,7 +163,7 @@ function ExportRow({ row, toggle }: { row: YtExportRow<PlaylistRow>; toggle: () 
           </View>
         )}
         <View className="flex-1" style={{ gap: CELL / 4 }}>
-          <Text variant="body" numberOfLines={1}>
+          <Text verbatim variant="body" numberOfLines={1}>
             {name}
           </Text>
           <Text variant="subheadline" tone="secondary" numberOfLines={1}>

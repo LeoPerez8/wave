@@ -21,6 +21,8 @@ import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.provider.Settings
 import androidx.core.view.WindowInsetsControllerCompat
+import com.facebook.react.bridge.LifecycleEventListener
+import com.facebook.react.bridge.ReactContext
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.events.OnActivityResultPayload
 import expo.modules.kotlin.exception.Exceptions
@@ -30,6 +32,7 @@ import expo.modules.kotlin.modules.ModuleDefinition
 import expo.modules.kotlin.records.Field
 import expo.modules.kotlin.records.Record
 import expo.modules.wavenative.appearance.AppearanceMode
+import expo.modules.wavenative.appearance.TextSizeObserver
 import expo.modules.wavenative.artwork.AndroidArtworkProcessor
 import expo.modules.wavenative.artwork.ArtistPhotoStore
 import expo.modules.wavenative.artwork.ArtworkInfo
@@ -138,6 +141,7 @@ class WaveNativeModule : Module() {
     LyricsReader(AudioTagReader(primary = JAudioTaggerReader(), fallback = MediaRetrieverTagReader()))
   }
   private var preferredLanguages: PreferredLanguageObserver? = null
+  private var textSize: TextSizeObserver? = null
   private var stopConnectivity: (() -> Unit)? = null
   /** Only touched on the main thread, where the pickers start and their results arrive. */
   private var pendingFolderPick: Promise? = null
@@ -175,6 +179,11 @@ class WaveNativeModule : Module() {
     OnCreate {
       expo.modules.wavenative.locale.NativeLanguage.init(context)
       preferredLanguages = PreferredLanguageObserver(context) { sendEvent("onPreferredLanguagesChanged") }
+      // React Native's own resume check, run now: it sends JS the new size if it changed.
+      textSize = TextSizeObserver(context) {
+        ((appContext.reactContext as? ReactContext)?.getNativeModule("DeviceInfo") as? LifecycleEventListener)
+          ?.onHostResume()
+      }
       SharedTextInbox.onReceived = { sendEvent("onShareReceived") }
       OpenedLinkInbox.shared.onReceived = { sendEvent("onLinkOpened") }
       LauncherShortcutInbox.shared.onReceived = { sendEvent("onLauncherShortcut") }
@@ -853,6 +862,8 @@ class WaveNativeModule : Module() {
       if (mediumCovers.isInitialized()) mediumCovers.value.close()
       preferredLanguages?.close()
       preferredLanguages = null
+      textSize?.close()
+      textSize = null
       SharedTextInbox.onReceived = null
       OpenedLinkInbox.shared.onReceived = null
       LauncherShortcutInbox.shared.onReceived = null

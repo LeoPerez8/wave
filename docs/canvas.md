@@ -27,6 +27,8 @@ This file is both the spec and the guide for agents. `docs/spec.md` › Canvas p
     results;
   - the native player, a fake one that plays the snapshot's saved queue;
   - native views: WaveGlass is drawn as a CSS blur;
+  - a switch that is on takes its thumb colour (`src/canvas/switchExport.tsx`), which
+    react-native-web ignores;
   - `react-native-worklets`' `createSynchronizable`;
   - react-native-web's style preprocessing, which learns React Native's structured
     `backgroundImage` gradients;
@@ -47,6 +49,8 @@ This file is both the spec and the guide for agents. `docs/spec.md` › Canvas p
   - App files under `src/` get the stand-ins for `expo` and `react-native-worklets`.
   - `expo-sqlite/kv-store` resolves to the in-memory store.
   - uniwind's InputAccessoryView wrapper is bypassed on web, because it makes an import cycle.
+  - Routes load at once, as Android loads them (`asyncRoutes` in `app.config.ts`), so a page opened
+    by its URL has the tabs under it and back leads Home.
   - Android resolution is untouched. A guard fails when an Android bundle reaches any file under
     `src/canvas/` or any `.web.ts` file.
 - **Skia.** `index.web.ts` waits for `LoadSkiaWeb` (CanvasKit, from `canvaskit-wasm`, which
@@ -222,6 +226,9 @@ The registry today:
 | `search-field-filled`             | `/search`            | `longest-title-song` | Search's field filled with that title, unfocused                               |
 | `search-field-focused`            | `/search`            | `longest-title-song` | Search's field focused, the title longer than the field                        |
 | `kind-cards`                      | `/search`            | none                 | Albums, artists, songs and playlists as shared tiles and rows, alone and mixed |
+| `song-rows`                       | `/search`            | none                 | Made-up song rows: long names and version notes, stars, who added them         |
+| `song-rows-selecting`             | `/search`            | none                 | The same rows being selected, the second checked                               |
+| `song-rows-no-spine`              | `/search`            | none                 | The same rows being selected in a list with no letter spine                    |
 | `discover-card-open`              | `/`                  | none                 | Adjust recommendations' card from Home's title, Mood with none on              |
 | `discover-card-moods`             | `/`                  | none                 | The same card with Relaxing and Upbeat on in Magic Queue's Mood                |
 | `library-card-open`               | `/library`           | none                 | The Library title's card: its shelves, then Edit Library                       |
@@ -286,6 +293,8 @@ registry. Open them with `?state=<name>`:
 | `now-playing`, `now-playing-lyrics`, `up-next`                                                                                                        | `/`                                                             | The saved queue's player, lyrics and Up Next                                                                                                                      |
 | `related`, `related-last`, `related-one`, `related-loading`, `related-failed`, `related-selecting`                                                    | `/`                                                             | Related over the playing song, its songs and artists made up: first page, last page, one page, loading, offline, selecting                                        |
 | `mini-player-menu`, `now-playing-menu`, `now-playing-menu-expanded`                                                                                   | `/`                                                             | Playing song sheets, compact and expanded                                                                                                                         |
+| `mini-player-menu-streamed`                                                                                                                           | `/`                                                             | The same card, expanded, for a made-up streamed song: Go to Album names its YT Music album                                                                        |
+| `yt-song-menu`                                                                                                                                        | `/search`                                                       | The same song's long-press menu, as Search opens it                                                                                                               |
 | `library`                                                                                                                                             | `/library`                                                      | Library                                                                                                                                                           |
 | `library-songs`, `library-albums`, `library-artists`, `library-genres`, `library-favorites`                                                           | `/library/<section>`                                            | Each Library list                                                                                                                                                 |
 | `up-next-removed`, `up-next-removed-several`                                                                                                          | `/`                                                             | One song, or three together, just removed from Up Next: the toast with Undo                                                                                       |

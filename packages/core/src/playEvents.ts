@@ -7,6 +7,7 @@
 
 import { RESTART_THRESHOLD_MS, type QueueCommand, type QueueState } from "./queue.ts";
 import { RECAP_PLAY_CONTEXT } from "./recapMusic.ts";
+import { streamedTrackId } from "./ytQueue.ts";
 
 /**
  * Listening longer than this counts a play; a song this long or shorter
@@ -327,16 +328,22 @@ export const playEndPending = (state: PlayTrackerState, currentKey: string | nul
 /**
  * Whether going from entry [fromKey] to [toKey] of [queue] moved on to the
  * entry right after the one left, as Next does. Moving back, jumping
- * further on, or leaving an entry no longer queued isn't.
+ * further on, or leaving an entry no longer queued isn't. With YT Music off
+ * ([streamsOff]), Next passes over the streamed songs in between.
  */
 export const movedToFollowing = (
   queue: QueueState,
   fromKey: string | null,
   toKey: string | null,
+  streamsOff = false,
 ): boolean => {
   if (fromKey === null || toKey === null) return false;
   const from = queue.entries.findIndex((entry) => entry.key === fromKey);
-  return from >= 0 && queue.entries[from + 1]?.key === toKey;
+  if (from < 0) return false;
+  const following = queue.entries.find(
+    ({ trackId }, at) => at > from && !(streamsOff && streamedTrackId(trackId)),
+  );
+  return following?.key === toKey;
 };
 
 const sameContext = (a: PlayContext | null, b: PlayContext | null): boolean =>

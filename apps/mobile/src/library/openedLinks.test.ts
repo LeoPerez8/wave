@@ -10,6 +10,7 @@ const phone = {
   pending: null as string | null,
   listeners: new Set<() => void>(),
   playerShown: false,
+  showing: "/",
   events: [] as string[],
 };
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, __openedLinks: phone });
@@ -18,7 +19,11 @@ const [{ useOpenedLinks }] = await loadWithStubs<[typeof import("./openedLinks.t
   [import.meta.resolve("./openedLinks.ts")],
   {
     "expo-router": stubModule(`
-      export const router = { navigate: (href) => globalThis.__openedLinks.events.push(href) };
+      const { events } = globalThis.__openedLinks;
+      export const router = {
+        push: (href) => events.push(href),
+        navigate: (href) => events.push("in place " + href),
+      };
     `),
     "@/native/waveNative": stubModule(`
       const phone = globalThis.__openedLinks;
@@ -31,6 +36,10 @@ const [{ useOpenedLinks }] = await loadWithStubs<[typeof import("./openedLinks.t
         },
       };
     `),
+    "@/chrome/openTab": stubModule(`
+      export const openTab = (tab) => globalThis.__openedLinks.events.push("tab " + tab);
+    `),
+    "./routes": stubModule(`export const currentPath = () => globalThis.__openedLinks.showing;`),
     "@/nowPlaying/sheet": stubModule(`
       const phone = globalThis.__openedLinks;
       export const isNowPlayingShown = () => phone.playerShown;
@@ -76,4 +85,23 @@ test("a link reaching an open Wave opens at once, with Now Playing out of its wa
   assert.deepEqual(phone.events, ["/settings/library", "player leaves", "/playlist-invite/a"]);
   act(() => tree.unmount());
   assert.equal(phone.listeners.size, 0);
+});
+
+test("a link opens over another page of its kind, and the page showing doesn't open twice", () => {
+  phone.events.length = 0;
+  phone.playerShown = false;
+  const tree = render(true);
+  phone.showing = "/library/album/5";
+  arrives("wave://library/album/7");
+  phone.showing = "/settings/history";
+  arrives("wave://settings/history?at=12");
+  arrives("wave://albums/album/7");
+  arrives("wave://search");
+  assert.deepEqual(phone.events, [
+    "/library/album/7",
+    "in place /settings/history?at=12",
+    "/library/album/7",
+    "tab search",
+  ]);
+  act(() => tree.unmount());
 });

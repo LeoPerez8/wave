@@ -5,6 +5,7 @@
  */
 
 import type { QueueState } from "./queue.ts";
+import { streamedTrackId } from "./ytQueue.ts";
 
 export interface RestoredPlayback {
   readonly state: QueueState;
@@ -16,9 +17,28 @@ export interface RestoredPlayback {
  * Restores [saved] with only the tracks [isAvailable] accepts. The current
  * entry keeps [positionMs]; when its track is gone, the next remaining entry
  * (or else the one before) becomes current from the top. Null when nothing is
- * left to play.
+ * left to play. With YT Music off ([streamsOff]) streamed songs stay in the
+ * queue, and one that was current gives way to the next song that can play
+ * (round to the first, with Repeat All); with none, it stays current.
  */
 export const restorePlayback = (
+  saved: QueueState,
+  positionMs: number,
+  isAvailable: (trackId: string) => boolean,
+  streamsOff = false,
+): RestoredPlayback | null => {
+  const restored = availablePlayback(saved, positionMs, isAvailable);
+  if (restored === null || !streamsOff) return restored;
+  const { entries, index, repeat } = restored.state;
+  if (!streamedTrackId(entries[index]!.trackId)) return restored;
+  const plays = entries.map(({ trackId }) => !streamedTrackId(trackId));
+  const ahead = plays.indexOf(true, index);
+  const to = ahead < 0 && repeat === "all" ? plays.indexOf(true) : ahead;
+  return to < 0 ? restored : { state: { ...restored.state, index: to }, positionMs: 0 };
+};
+
+/** [saved] with only the tracks [isAvailable] accepts. */
+const availablePlayback = (
   saved: QueueState,
   positionMs: number,
   isAvailable: (trackId: string) => boolean,

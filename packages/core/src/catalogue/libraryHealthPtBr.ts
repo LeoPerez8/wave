@@ -1,6 +1,7 @@
 import { formatNumber } from "../formatting.ts";
 import { plural } from "../plural.ts";
 import type { libraryHealthEn } from "./libraryHealthEn.ts";
+import { artistPtBr } from "./untaggedPtBr.ts";
 
 const count = (n: number): string => formatNumber("pt-BR", n);
 const songs = (n: number): string =>
@@ -57,7 +58,9 @@ export const libraryHealthPtBr: typeof libraryHealthEn = {
   undo: "Desfazer",
   undoFor: (title) => `Desfazer Deixar como está de “${title}”`,
   leftLine: (problems, artist) =>
-    [...problems.map((problem) => libraryHealthPtBr.problems[problem]), artist].join(" · "),
+    [...problems.map((problem) => libraryHealthPtBr.problems[problem]), artistPtBr(artist)].join(
+      " · ",
+    ),
   listLine: {
     cover: (n, albums) =>
       `${songs(n)} em ${count(albums)} ${plural("pt-BR", albums, { one: "álbum", other: "álbuns" })}`,
@@ -67,7 +70,7 @@ export const libraryHealthPtBr: typeof libraryHealthEn = {
       `${count(n)} ${plural("pt-BR", n, { one: "música", other: "músicas" })} com mais de um arquivo`,
   },
   fixCount: (n) => `Corrigir ${count(n)}`,
-  albumLine: (artist, n) => `${artist} · ${songs(n)}`,
+  albumLine: (artist, n) => `${artistPtBr(artist)} · ${songs(n)}`,
   leaveAsIs: "Deixar como está",
   leaveAlbumAsIs: "Deixar como está no álbum",
   mergeNote:
@@ -113,7 +116,7 @@ export const libraryHealthPtBr: typeof libraryHealthEn = {
       see: "Ver",
       download: "Baixar",
     },
-    entryLine: (artist, playlist) => `${artist} · ${playlist}`,
+    entryLine: (artist, playlist) => `${artistPtBr(artist)} · ${playlist}`,
     remove: "Tirar",
     removeFor: (title, playlist) => `Tirar “${title}” de ${playlist}`,
     searchAllAgain: (n) => `Buscar ${count(n)} de novo`,
@@ -146,7 +149,8 @@ export const libraryHealthPtBr: typeof libraryHealthEn = {
         ? "Nenhum videoclipe com a original encontrada"
         : `${count(n)} ${plural("pt-BR", n, { one: "videoclipe", other: "videoclipes" })} · original encontrada`,
     note: "O Wave baixa a original direto do YouTube Music, passa para ela as reproduções, a favorita e as playlists do videoclipe e manda o videoclipe para a lixeira.",
-    line: (artist, video, original) => `${artist} · videoclipe ${video} · original ${original}`,
+    line: (artist, video, original) =>
+      `${artistPtBr(artist)} · videoclipe ${video} · original ${original}`,
     swap: "Trocar",
     swapFor: (title) => `Trocar “${title}” pela original`,
     swapAll: (n) => `Trocar ${count(n)} pela original`,
@@ -161,7 +165,7 @@ export const libraryHealthPtBr: typeof libraryHealthEn = {
     title: "Trocadas sozinhas",
     count: (n) => (n === 0 ? "Nenhuma música" : songs(n)),
     note: "Entradas de playlist que tocavam um videoclipe agora tocam a original da música. Desfazer traz o videoclipe de volta, e ele não é trocado de novo.",
-    line: (artist, playlist) => `${artist} · ${playlist}`,
+    line: (artist, playlist) => `${artistPtBr(artist)} · ${playlist}`,
     undoFor: (title) => `Desfazer a troca de “${title}”`,
   },
 };

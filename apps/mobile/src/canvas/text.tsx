@@ -92,4 +92,8 @@ export const CanvasTextInput = forwardRef<
   );
 });
 CanvasTextInput.displayName = "CanvasTextInput";
-Object.assign(CanvasTextInput, { State: TextInput.State });
+// react-native-web still names it as React Native once did.
+const webState = TextInput.State as unknown as { currentlyFocusedField: () => HTMLElement | null };
+Object.assign(CanvasTextInput, {
+  State: { ...webState, currentlyFocusedInput: () => webState.currentlyFocusedField() },
+});

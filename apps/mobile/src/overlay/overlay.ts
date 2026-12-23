@@ -96,6 +96,9 @@ export const OverlayId = createContext<number | undefined>(undefined);
 /** Height available to card content after the host's vertical padding, in dp. */
 export const OverlayContentHeight = createContext(Infinity);
 
+/** Width available to card content between the host's side paddings, in dp. */
+export const OverlayContentWidth = createContext(Infinity);
+
 /** Async measurements must not run choices on dismissed or covered cards. */
 const isOverlayInteractive = (id: number): boolean =>
   entries.get().findLast((entry) => !entry.closing)?.id === id;

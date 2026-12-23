@@ -27,7 +27,7 @@ import { useSongListDownloads } from "@/ytmusic/YtDownloads";
 import { online, subscribeConnectivity } from "@/native/waveNative";
 
 import { createRowChecks } from "./rowChecks";
-import { SongRow } from "./SongRow";
+import { SongRow, type SongRowActions } from "./SongRow";
 import { createSongListModel, type SongRowPresentation } from "./songListModel";
 import type { SongListEntry } from "./songListSources";
 import { songRowState, type SongListSnapshot } from "./songRowState";
@@ -365,16 +365,14 @@ export function useSongRows<T>({
   );
   /**
    * The row of the item keyed [key] as it shows, without its actions or
-   * swipes: the copy a drag lifts over the list, with [accessory] (its grip).
+   * swipes: the copy a drag lifts over the list, with what [decorated] its row (its grip).
    */
   const still = useCallback(
-    (key: string, accessory?: ReactNode): ReactNode | null => {
+    (key: string, decorated?: Partial<SongRowActions>): ReactNode | null => {
       const item = items.get(key);
       if (item === undefined) return null;
       const row = shownOf(item, data.indexOf(item));
-      return row === null ? null : (
-        <SongRow {...row.shown} onPress={ignore} accessory={accessory} />
-      );
+      return row === null ? null : <SongRow {...row.shown} {...decorated} onPress={ignore} />;
     },
     [items, data, shownOf],
   );

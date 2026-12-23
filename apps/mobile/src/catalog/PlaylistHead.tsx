@@ -99,7 +99,7 @@ export function PlaylistHead({ model }: { model: PlaylistHeadModel }) {
           <HiddenSkeletonLine lineHeight={34} width="70%" />
         ) : (
           <CompactTitleMark>
-            <Text variant="title1" accessibilityRole="header">
+            <Text verbatim variant="title1" accessibilityRole="header">
               {title}
             </Text>
           </CompactTitleMark>

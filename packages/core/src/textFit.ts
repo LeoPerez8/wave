@@ -12,6 +12,7 @@ const ADVANCES: readonly (readonly [em: number, characters: string])[] = [
   [0.32, "·.,"],
   [0.36, "t"],
   [0.39, "f"],
+  [0.38, "()[]"],
   [0.4, "r"],
   [0.43, "1"],
   [0.47, "-"],
@@ -38,9 +39,10 @@ const ADVANCES: readonly (readonly [em: number, characters: string])[] = [
   [0.84, "w"],
   [0.91, "m"],
   [0.93, "M"],
+  [0.96, "…"],
   [1.03, "W"],
 ];
-/** The widest of the rest (an ellipsis). */
+/** The widest of the rest. */
 const WIDEST = 1.04;
 const ADVANCE = new Map(
   ADVANCES.flatMap(([em, characters]) => [...characters].map((c) => [c, em])),
@@ -54,6 +56,19 @@ export const textEm = (text: string): number => {
     em += ADVANCE.get(character) ?? WIDEST;
   }
   return em;
+};
+
+/** Medium's advances over SemiBold's, a little under. */
+const LIGHTER = 0.93;
+/** The narrowest letters', for one of unknown width. */
+const NARROWEST = 0.27;
+
+/** A width, in em, [text] draws at least, in Inter Medium: room kept for it leaves no gap. */
+export const textEmAtLeast = (text: string): number => {
+  let em = 0;
+  for (const character of text.normalize("NFD"))
+    if (!/\p{M}|\u00ad/u.test(character)) em += ADVANCE.get(character) ?? NARROWEST;
+  return em * LIGHTER;
 };
 
 /**

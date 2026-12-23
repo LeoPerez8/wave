@@ -12,6 +12,8 @@ type Props = {
   tone?: "secondary" | "accent" | "highlight";
   className?: string;
   header?: boolean;
+  /** Drawn as given: a playlist's name. */
+  verbatim?: boolean;
 };
 
 /** A label's catalog line: small, tracked caps. Section heads and cover captions. */
@@ -20,9 +22,11 @@ export function CatalogLine({
   tone = "secondary",
   className = "",
   header = false,
+  verbatim = false,
 }: Props) {
   return (
     <Text
+      verbatim={verbatim}
       variant="catalog"
       tone={tone}
       numberOfLines={1}

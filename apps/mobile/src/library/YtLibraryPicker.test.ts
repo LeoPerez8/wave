@@ -23,13 +23,13 @@ const core = JSON.stringify(import.meta.resolve("@wave/core"));
 const result = JSON.stringify(import.meta.resolve("effect/Result"));
 const stubs: Record<string, string> = {
   "react-native": stubModule(`
-    export const ActivityIndicator = "spinner", FlatList = "list", Switch = "switch",
-      Text = "text", View = "view";
+    export const ActivityIndicator = "spinner", FlatList = "list", Text = "text", View = "view";
   `),
   "@/catalog/Artwork": stubModule('export const Artwork = "artwork";'),
   "@/catalog/CheckCell": stubModule('export const CheckCell = "check";'),
   "@/components/Text": stubModule('export const Text = "text";'),
   "@/components/TextButton": stubModule('export const TextButton = "button";'),
+  "@/components/ThemedSwitch": stubModule('export const ThemedSwitch = "switch";'),
   "@/localisation/localisation": stubModule(`
     import { catalogueOf } from ${core};
     export const currentLocalisation = () => ({ language: "en", strings: catalogueOf("en") });

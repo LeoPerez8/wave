@@ -832,7 +832,7 @@ function MenuCard({
             <Mosaic paths={head.covers} size={CELL * 5} radius={RADIUS.badge} />
           )}
           {head.artist !== undefined && <ArtistImage artist={head.artist} size={CELL * 5} />}
-          <CardHeadingLines title={head.title} subtitle={head.subtitle} />
+          <CardHeadingLines title={head.title} subtitle={head.subtitle} verbatim={head.verbatim} />
         </CardHeading>
       )}
       <MenuChoices cards={cards} entries={entries} more={more} />

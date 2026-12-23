@@ -39,13 +39,17 @@ export function CardTitle({
   children,
   centred = false,
   middle = false,
+  verbatim,
 }: {
   children: string;
   centred?: boolean;
   middle?: boolean;
+  /** A song's own title, or a playlist's name, drawn exactly as given. */
+  verbatim?: boolean | undefined;
 }) {
   return (
     <Text
+      verbatim={verbatim}
       variant="body"
       weight={500}
       numberOfLines={1}
@@ -116,9 +120,12 @@ export function CardRow({
   detailLead,
   trail,
   extraLabel,
+  verbatim,
 }: {
   lead: ReactNode;
   title: string;
+  /** The title and what is said are as given: a playlist's name. */
+  verbatim?: boolean | undefined;
   /** The second line; none leaves the title alone, centred at the same height. */
   detail?: string | undefined;
   /** A glyph before the detail line's text. */
@@ -140,6 +147,7 @@ export function CardRow({
   const selecting = checked !== undefined;
   return (
     <Press
+      verbatim={verbatim}
       onIntent={selecting ? undefined : onIntent}
       accessibilityRole={selecting ? "checkbox" : "button"}
       accessibilityLabel={[title, detail, extraLabel]
@@ -160,7 +168,7 @@ export function CardRow({
         {selecting && <CheckCell checked={checked} />}
         {lead}
         <View className="flex-1 justify-center">
-          <CardTitle>{title}</CardTitle>
+          <CardTitle verbatim={verbatim}>{title}</CardTitle>
           {detail !== undefined && (
             <CardDetail size="body" lead={detailLead}>
               {detail}
@@ -188,10 +196,13 @@ export function CardTile({
   unavailable = false,
   accessibilityActions,
   onAccessibilityAction,
+  verbatim,
   children,
 }: {
   width: number;
   label: string;
+  /** [label] is said as given: it has a playlist's name. */
+  verbatim?: boolean | undefined;
   onPress: () => void;
   onLongPress?: (() => void) | undefined;
   /** What the finger resting on it starts (`Press`'s `onIntent`). */
@@ -207,6 +218,7 @@ export function CardTile({
   const selecting = checked !== undefined;
   return (
     <Press
+      verbatim={verbatim}
       onIntent={selecting || unavailable ? undefined : onIntent}
       accessibilityRole={selecting ? "checkbox" : "button"}
       accessibilityLabel={label}

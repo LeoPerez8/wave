@@ -54,6 +54,7 @@ export function PlaylistEntry({
   const [secondary] = useThemeColor(["secondary"]);
   return (
     <Press
+      verbatim
       accessibilityRole={selecting ? "checkbox" : "button"}
       accessibilityLabel={`${name}, ${spokenDetail ?? detail}`}
       accessibilityState={selecting ? { checked } : undefined}
@@ -78,7 +79,7 @@ export function PlaylistEntry({
         {selecting && <CheckCell checked={checked} />}
         <Mosaic paths={paths} size={CELL * 5} radius={RADIUS.badge} />
         <View className="flex-1">
-          <Text variant="body" weight={500} numberOfLines={1}>
+          <Text verbatim variant="body" weight={500} numberOfLines={1}>
             {name}
           </Text>
           <Text

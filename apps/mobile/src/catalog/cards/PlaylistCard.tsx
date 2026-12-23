@@ -176,6 +176,7 @@ export function PlaylistCard({
   const marks = markLabels({ pinned, changed }, strings);
   return (
     <CardTile
+      verbatim
       width={size}
       label={marks === undefined ? said : `${said}, ${marks}`}
       onPress={onPress}
@@ -196,7 +197,9 @@ export function PlaylistCard({
       <View style={{ paddingTop: CAPTION_TOP, paddingRight: nameInset }}>
         <View className="flex-row items-center" style={{ gap: CELL }}>
           <View className="flex-1">
-            <CardTitle middle={nameMiddle}>{name}</CardTitle>
+            <CardTitle verbatim middle={nameMiddle}>
+              {name}
+            </CardTitle>
           </View>
           {changed && <ChangedDot />}
         </View>
@@ -239,6 +242,7 @@ export function PlaylistCardRow({
   const { strings } = useLocalisation();
   return (
     <CardRow
+      verbatim
       lead={
         <StackedMosaic
           paths={paths}

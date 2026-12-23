@@ -40,6 +40,8 @@ type ViewHandle = ComponentRef<typeof View>;
 interface CompactTitleState {
   /** The title, undefined until the page knows it (nothing shows). */
   readonly title: string | undefined;
+  /** The title is drawn as given: a playlist's name. */
+  readonly verbatim: boolean;
   readonly shown: SharedValue<boolean>;
   /** The large title's bottom in the list's content. */
   readonly titleBottom: SharedValue<number>;
@@ -64,9 +66,12 @@ const CompactTitleContext = createContext<CompactTitleState | null>(null);
  */
 export function CompactTitleFrame({
   title,
+  verbatim = false,
   children,
 }: {
   title: string | undefined;
+  /** The title is drawn as given: a playlist's name. */
+  verbatim?: boolean;
   children: ReactNode;
 }) {
   const shown = useSharedValue(false);
@@ -87,8 +92,18 @@ export function CompactTitleFrame({
     );
   }, [titleBottom]);
   const state = useMemo(
-    (): CompactTitleState => ({ title, shown, titleBottom, head, mark, measure, goUp, setGoUp }),
-    [title, shown, titleBottom, measure, goUp, setGoUp],
+    (): CompactTitleState => ({
+      title,
+      verbatim,
+      shown,
+      titleBottom,
+      head,
+      mark,
+      measure,
+      goUp,
+      setGoUp,
+    }),
+    [title, verbatim, shown, titleBottom, measure, goUp, setGoUp],
   );
   return <CompactTitleContext value={state}>{children}</CompactTitleContext>;
 }
@@ -229,7 +244,7 @@ export function CompactTitleGround() {
 export function CompactTitle() {
   const state = use(CompactTitleContext);
   if (state === null || state.title === undefined) return null;
-  return <CompactTitleLine title={state.title} shown={state.shown} goUp={state.goUp} />;
+  return <CompactTitleLine {...state} title={state.title} />;
 }
 
 /**
@@ -239,13 +254,10 @@ export function CompactTitle() {
  */
 function CompactTitleLine({
   title,
+  verbatim,
   shown,
   goUp,
-}: {
-  title: string;
-  shown: SharedValue<boolean>;
-  goUp: () => void;
-}) {
+}: Pick<CompactTitleState, "verbatim" | "shown" | "goUp"> & { title: string }) {
   const { strings } = useLocalisation();
   const [visible, setVisible] = useState(false);
   useAnimatedReaction(
@@ -266,6 +278,7 @@ function CompactTitleLine({
       style={fade}
     >
       <Press
+        verbatim={verbatim}
         className="justify-center"
         style={{ height: grid.row }}
         accessibilityRole="button"
@@ -273,7 +286,13 @@ function CompactTitleLine({
         accessibilityHint={strings.library.compactTitleHint}
         onPress={goUp}
       >
-        <Text numberOfLines={1} ellipsizeMode="tail" variant="body" weight={500}>
+        <Text
+          verbatim={verbatim}
+          numberOfLines={1}
+          ellipsizeMode="tail"
+          variant="body"
+          weight={500}
+        >
           {title}
         </Text>
       </Press>

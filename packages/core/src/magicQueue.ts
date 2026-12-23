@@ -1,6 +1,7 @@
 import { en, type Catalogue } from "./catalogueEn.ts";
 import { artistPhotoName } from "./artistPhoto.ts";
 import type { DislikedSongs } from "./dislikes.ts";
+import { displayTagIn } from "./displayTag.ts";
 import type { DiscoverMixLevel } from "./discoverMixLevels.ts";
 import type { DiscoverLibrarySong, DiscoverRadioSong } from "./discoverMixes.ts";
 import {
@@ -1163,8 +1164,11 @@ export const isMagicQueue = (session: Pick<MagicSession, "id">, state: QueueStat
 /** A recommendation: a context entry of a Magic Queue (songs lined up by hand have none). */
 const recommended = (entry: QueueState["entries"][number]): boolean => entry.contextIndex !== null;
 
-/** A song's length by track id, null while it isn't known. */
-export type MagicSongLength = (trackId: string) => number | null;
+/**
+ * A song's length by track id: null while it isn't known, `cantPlay` for one
+ * that can't play now (streamed, with YT Music off).
+ */
+export type MagicSongLength = (trackId: string) => number | null | "cantPlay";
 
 /**
  * How early a Magic Queue asks for its next batch, so a slow batch (a slow
@@ -1182,14 +1186,17 @@ export const MAGIC_ASK_AHEAD = {
 /**
  * Whether the recommendations after the song playing in [state] are few
  * enough, or short enough, to ask for the next batch (`MAGIC_ASK_AHEAD`).
+ * Only those that can play now count.
  */
 const fewLeft = (state: QueueState, length: MagicSongLength | null): boolean => {
   let songs = 0;
   let ms = 0;
   for (const entry of state.entries.slice(state.index + 1)) {
     if (!recommended(entry)) continue;
+    const known = length?.(entry.trackId) ?? MAGIC_ASK_AHEAD.unknownSongMs;
+    if (known === "cantPlay") continue;
     songs += 1;
-    ms += length?.(entry.trackId) ?? MAGIC_ASK_AHEAD.unknownSongMs;
+    ms += known;
     if (songs > MAGIC_ASK_AHEAD.songs && ms >= MAGIC_ASK_AHEAD.ms) return false;
   }
   return true;
@@ -1419,6 +1426,10 @@ export const magicRadioArtists = (
 /** A YouTube Music candidate of a Magic Queue: a song it weighs, with the radio's [song] it is. */
 export type MagicYtCandidate<S extends DiscoverRadioSong> = MagicSong & { readonly song: S };
 
+/** [seed]'s name as a line says it: an untagged song's artist or album in the app's language. */
+export const magicSeedTitle = ({ kind, title }: MagicSeed, catalogue: Catalogue): string =>
+  kind === "album" || kind === "artist" ? displayTagIn(title, kind, catalogue) : title;
+
 /**
  * What Up Next says over a Magic Queue: "Magic Queue · from <seed>", "from DJ"
  * for a DJ seed, "Related · from <song>" over one a plain play of a song
@@ -1428,6 +1439,7 @@ export type MagicYtCandidate<S extends DiscoverRadioSong> = MagicSong & { readon
  */
 export const magicQueueLabel = (session: MagicSession, catalogue: Catalogue = en): string => {
   const orbit = magicSessionOrbit(session);
+  const title = magicSeedTitle(session.seed, catalogue);
   if (magicSessionIsJam(session))
     return catalogue.playbackText.magicQueueJam(
       (session.tasteMembers ?? []).map((member) =>
@@ -1439,8 +1451,8 @@ export const magicQueueLabel = (session: MagicSession, catalogue: Catalogue = en
     : session.seed.kind === "dj"
       ? catalogue.dj.magicQueueFromDj
       : session.plainPlay === true
-        ? catalogue.playbackText.relatedFrom(session.seed.title)
-        : catalogue.playbackText.magicQueueFrom(session.seed.title);
+        ? catalogue.playbackText.relatedFrom(title)
+        : catalogue.playbackText.magicQueueFrom(title);
 };
 
 /**
