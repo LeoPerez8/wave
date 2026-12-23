@@ -88,6 +88,21 @@ describe("the related songs a session keeps", () => {
     assert.deepEqual(youtube.asked, ["song-a", "song-a"]);
   });
 
+  test("an answer kept for a song shows without a read, and a kept loading stays", () => {
+    const youtube = reads();
+    const session = createRelatedSongsSession(youtube.read);
+    let changes = 0;
+    session.subscribe(() => (changes += 1));
+    session.keep("song-a", { status: "loaded", answer: ["x"] });
+    session.keep("song-b", { status: "loading" });
+    session.read("song-a");
+    session.read("song-b");
+    assert.deepEqual(youtube.asked, []);
+    assert.equal(changes, 2);
+    assert.deepEqual(session.shown("song-a"), { status: "loaded", answer: ["x"] });
+    assert.deepEqual(session.shown("song-b"), { status: "loading" });
+  });
+
   test("a song with no video id shows the error; one whose id isn't known yet shows loading", () => {
     const session = createRelatedSongsSession(reads().read);
     assert.deepEqual(session.shown(null), { status: "failed" });

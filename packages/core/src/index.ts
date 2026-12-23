@@ -3995,11 +3995,13 @@ export {
 export type { LongPressFill } from "./touchSample.ts";
 export {
   RELATED_PAGE_ROWS,
+  relatedCarousel,
   relatedHeadings,
+  relatedPageAt,
   relatedPages,
   relatedRowsThatFit,
 } from "./relatedPages.ts";
-export type { RelatedPages } from "./relatedPages.ts";
+export type { RelatedCarouselPage, RelatedPages } from "./relatedPages.ts";
 export {
   createRelatedSearches,
   createRelatedSongsSession,
