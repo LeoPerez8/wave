@@ -168,13 +168,23 @@ describe("what Remove Downloads says", () => {
       /You're offline, so they won't play until you're back online\.$/,
     );
     assert.match(message({ online: false, ytMusic: true }, "pt-BR"), /Você está offline: /);
-    for (const online of [true, false]) {
-      assert.match(
-        message({ online, ytMusic: false }, "en"),
-        /YT Music is off, so they won't play until you turn it on in Settings\.$/,
-      );
-      assert.match(message({ online, ytMusic: false }, "pt-BR"), /O YT Music está desativado: /);
-    }
+    assert.match(
+      message({ online: true, ytMusic: false }, "en"),
+      /YT Music is off, so they won't play until you turn it on in Settings\.$/,
+    );
+    assert.match(
+      message({ online: true, ytMusic: false }, "pt-BR"),
+      /O YT Music está desativado: /,
+    );
+    // Both at once: turning YT Music on alone wouldn't bring them back.
+    assert.match(
+      message({ online: false, ytMusic: false }, "en"),
+      /YT Music is off and you're offline, so they won't play until you turn it on in Settings and you're back online\.$/,
+    );
+    assert.match(
+      message({ online: false, ytMusic: false }, "pt-BR"),
+      /O YT Music está desativado e você está offline: elas só voltam a tocar quando você o ativar nos Ajustes e a conexão voltar\.$/,
+    );
   });
 
   test("with nothing to remove it is a message, not a question, and the entry says so", () => {

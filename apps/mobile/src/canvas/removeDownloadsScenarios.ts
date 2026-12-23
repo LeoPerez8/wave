@@ -166,6 +166,20 @@ export const removeDownloadsScenarios = (
     },
   },
   {
+    name: "remove-downloads-ask-offline-off",
+    shows: "The question offline with YT Music off: both have to change before the songs play.",
+    route: PLAYLISTS,
+    target: "playlist",
+    open: async (playlist) => {
+      const { setCanvasOnline } = await import("./canvasConnectivity");
+      const { setYtMusicEnabled } = await import("@/settings/ytMusic");
+      setCanvasOnline(false);
+      setYtMusicEnabled(false);
+      await openDownloaded(playlist, SOME);
+      await ask();
+    },
+  },
+  {
     name: "remove-downloads-nothing-menu",
     shows: "A downloaded playlist whose songs are all starred: the entry says nothing goes.",
     route: PLAYLISTS,

@@ -29,10 +29,14 @@ export const removeDownloadsPtBr: typeof removeDownloadsEn = {
       `${n(count)} que ${p(count, "está", "estão")} em uma playlist ou nas Favoritas`,
   },
   onlyHere: (count) => `${n(count)} que não ${p(count, "existe", "existem")} no YouTube Music`,
-  offline: (count) =>
-    `Você está offline: ${p(count, "ela só volta", "elas só voltam")} a tocar quando a conexão voltar.`,
-  ytMusicOff: (count) =>
-    `O YT Music está desativado: ${p(count, "ela só volta", "elas só voltam")} a tocar quando você o ativar nos Ajustes.`,
+  wontPlay: {
+    offline: (count) =>
+      `Você está offline: ${p(count, "ela só volta", "elas só voltam")} a tocar quando a conexão voltar.`,
+    ytMusicOff: (count) =>
+      `O YT Music está desativado: ${p(count, "ela só volta", "elas só voltam")} a tocar quando você o ativar nos Ajustes.`,
+    ytMusicOffAndOffline: (count) =>
+      `O YT Music está desativado e você está offline: ${p(count, "ela só volta", "elas só voltam")} a tocar quando você o ativar nos Ajustes e a conexão voltar.`,
+  },
   remove: "Remover",
   nothing: "Nada para remover",
   noDownloads: "Nenhuma dessas músicas tem arquivo no seu celular.",

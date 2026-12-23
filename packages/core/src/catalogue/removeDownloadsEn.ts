@@ -34,10 +34,15 @@ export const removeDownloadsEn = {
   },
   onlyHere: (count: number): string =>
     `${n(count)} that ${p(count, "isn't", "aren't")} on YouTube Music`,
-  offline: (count: number): string =>
-    `You're offline, so ${p(count, "it", "they")} won't play until you're back online.`,
-  ytMusicOff: (count: number): string =>
-    `YT Music is off, so ${p(count, "it", "they")} won't play until you turn it on in Settings.`,
+  /** Why the songs that go won't play for now, and until when. */
+  wontPlay: {
+    offline: (count: number): string =>
+      `You're offline, so ${p(count, "it", "they")} won't play until you're back online.`,
+    ytMusicOff: (count: number): string =>
+      `YT Music is off, so ${p(count, "it", "they")} won't play until you turn it on in Settings.`,
+    ytMusicOffAndOffline: (count: number): string =>
+      `YT Music is off and you're offline, so ${p(count, "it", "they")} won't play until you turn it on in Settings and you're back online.`,
+  },
   remove: "Remove",
   nothing: "Nothing to remove",
   noDownloads: "None of these songs has a file on your phone.",

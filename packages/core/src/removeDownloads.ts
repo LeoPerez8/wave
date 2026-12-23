@@ -89,6 +89,7 @@ export const removeDownloadsAlert = (
     ...(onlyHere > 0 ? [text.onlyHere(onlyHere)] : []),
   ];
   const staying = stays.length === 0 ? [] : [text.staying(kept + onlyHere, stays)];
+  const blocked = online ? "ytMusicOff" : ytMusic ? "offline" : "ytMusicOffAndOffline";
   if (goes.length === 0) return { title: text.nothing, message: staying[0] ?? text.noDownloads };
   return {
     title: text.title(goes.length),
@@ -96,7 +97,7 @@ export const removeDownloadsAlert = (
       text.frees(formatStorageSize(removal.bytes, language)),
       (list === "album" ? text.leaveLibrary : text.stayInPlaylist)(goes.length),
       ...staying,
-      ...(ytMusic ? (online ? [] : [text.offline(goes.length)]) : [text.ytMusicOff(goes.length)]),
+      ...(online && ytMusic ? [] : [text.wontPlay[blocked](goes.length)]),
     ].join(" "),
     action: { label: text.remove, destructive: true },
   };

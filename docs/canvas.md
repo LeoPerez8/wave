@@ -228,8 +228,8 @@ The registry today:
 | `favorites-sort-card-open`        | `/library/favorites` | none                 | Favorites' Sort card: Last played after Date starred, Oldest leading           |
 | `favorites-sort-card-last-played` | `/library/favorites` | none                 | The same card with Last played, Oldest checked                                 |
 
-Remove Downloads' states (`remove-downloads-menu`, `-ask`, `-ask-offline`, `-nothing-menu`,
-`-nothing`, `-album-menu`, `-album-ask`) are in `src/canvas/removeDownloadsScenarios.ts`. They give
+Remove Downloads' states (`remove-downloads-menu`, `-ask`, `-ask-offline`, `-ask-offline-off`,
+`-nothing-menu`, `-nothing`, `-album-menu`, `-album-ask`) are in `src/canvas/removeDownloadsScenarios.ts`. They give
 every song of the playlist or album with the most songs a made-up file and video in the page's
 database, star some, put some in another playlist and leave some without a video, then press the
 app's own controls.
