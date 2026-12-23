@@ -22,14 +22,15 @@ export const CAPTION_INSET = 2;
 export interface ActionBarFit<T> {
   readonly bar: readonly { readonly entry: T; readonly caption: string }[];
   readonly more: readonly T[];
-  /** What the captions scale by: the font scale, or as much of it as fits. */
+  /** What the captions scale by: `fontScale`, or as much of it as fits. */
   readonly captionScale: number;
 }
 
 /**
  * Fits [entries] into a bar [width] wide with [slots] buttons (`splitActionBar`), so no caption
  * breaks inside a word but at a syllable's hyphen, or takes over two lines. Judged from the
- * words' widths, before layout. When the full captions don't fit at [fontScale], in this order:
+ * words' widths, before layout. [fontScale] is how many times its size the phone draws a caption
+ * at (`drawnTextScale`). When the full captions don't fit at it, in this order:
  * every caption shortens ("A seguir"), then the actions that aren't primary move to More from
  * the last one, then the text gives up what it grew with the font, never going under its size at
  * font scale 1.

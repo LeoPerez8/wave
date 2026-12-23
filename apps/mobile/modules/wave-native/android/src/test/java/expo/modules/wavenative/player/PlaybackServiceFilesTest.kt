@@ -168,6 +168,39 @@ class PlaybackServiceFilesTest {
   }
 
   /**
+   * YT Music going off or on turns Repeat off and on for a repeated stream (#2748): the lap loaded
+   * ahead goes, the one playing goes on to its end, and only then does the next, opened again, fail.
+   */
+  @Test fun aLapLoadedAheadIsOpenedAgainAsRepeatGoesOffAndOn() {
+    load("good", playing = false, repeat = Player.REPEAT_MODE_ONE)
+    untilOn("good")
+    player.seekTo(59_050)
+    until("the next lap loads") { player.currentPosition == 59_050L && player.totalBufferedDuration > 1_500 }
+    val controller = hearReasons().first
+    val heard = mutableListOf<String>()
+    player.addListener(object : Player.Listener {
+      override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
+        heard += "from ${old.positionMs}"
+      }
+
+      override fun onPlayerError(error: PlaybackException) {
+        heard += "fails"
+      }
+    })
+    File(folder.root, "good").writeText("not music ".repeat(500))
+    controller.repeatMode = Player.REPEAT_MODE_OFF
+    controller.repeatMode = Player.REPEAT_MODE_ONE
+    until("the lap loaded ahead goes") { player.totalBufferedDuration <= 1_000 }
+    assertEquals(59_050L, player.currentPosition)
+    assertEquals(Player.REPEAT_MODE_ONE, player.repeatMode)
+    assertEquals(emptyList<String>(), heard)
+    player.play()
+    until("the next lap fails") { player.playerError != null }
+    assertEquals(listOf("from 60000", "fails"), heard)
+    controller.release()
+  }
+
+  /**
    * The song playing stops as a stream does once YT Music is off. The failure is told to the
    * service's listener: the YouTube client that raises it doesn't load on the tests' Java 17.
    */

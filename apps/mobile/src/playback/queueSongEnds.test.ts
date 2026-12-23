@@ -73,9 +73,15 @@ class Playlist {
       this.ended = after < 0;
     } else if (this.at >= to) this.at -= to - from;
   }
+  /** The item after this one as Repeat has it: this one again, with Repeat One. */
+  get next(): string | undefined {
+    if (this.repeat === "one") return this.keys[this.at];
+    return this.keys[this.at + 1] ?? (this.repeat === "all" ? this.keys[0] : undefined);
+  }
   /** On to the next item: this one played through, or a headset skipped it. */
   advance(reason: Reason): void {
     if (this.at < 0 || this.ended) return;
+    if (this.repeat === "one" && reason === "auto") return;
     if (this.at + 1 < this.keys.length) this.go(this.at + 1, reason);
     else if (this.repeat === "all") this.go(0, reason);
     else if (reason === "auto") this.ended = true;
@@ -145,7 +151,7 @@ class FakeNative {
   }
   /** The player loads its next song ahead. */
   loadsAhead(): void {
-    const key = this.player.keys[this.player.at + 1];
+    const key = this.player.next;
     if (key !== undefined && this.ahead?.key !== key) this.ahead = { key, plays: this.opens(key) };
   }
   /** The song ends; the next one plays what was loaded ahead of it, or is opened now. */
@@ -228,7 +234,13 @@ class FakeNative {
         }
       }),
     setRepeatMode: (mode: string) =>
-      this.call(() => this.command((list) => void (list.repeat = mode))),
+      this.call(() =>
+        this.command((list) => {
+          list.repeat = mode;
+          // The player lets go of what it loaded for a song no longer next.
+          if (list === this.player && this.ahead?.key !== list.next) this.ahead = null;
+        }),
+      ),
     play: () => this.call(() => void (this.playWhenReady = true)),
     resumeReplaced: (failedKey: string) =>
       this.call(() => {
@@ -551,6 +563,59 @@ test("a stream that failed to load ahead with YT Music off plays once it's on ag
   assert.deepEqual(shown(), [`1 [${yt("A")}] ${yt("B")}`, yt("A")]);
   assert.equal(native.playWhenReady, true);
 });
+
+for (const [mode, album] of [
+  ["one", [yt("A"), "2"]],
+  ["all", [yt("A")]],
+] as const) {
+  const repeated = async (): Promise<void> => {
+    await playAlbum(album);
+    give({ type: "setRepeat", mode });
+    await settle();
+    native.playWhenReady = true;
+  };
+
+  test(`turning YT Music off drops a repeated stream's next lap: playback pauses as this one ends (${mode}) (#2748)`, async () => {
+    await repeated();
+    native.loadsAhead();
+    await setYtMusic(false);
+    assert.equal(native.playWhenReady, true);
+    assert.equal(native.player.repeat, mode);
+    native.loadsAhead();
+    native.ends();
+    assert.equal(native.playWhenReady, false);
+    await settle();
+    assert.equal(shown()[1], yt("A"));
+    assert.equal(player.playbackState.get().errorCode, "ytDisabled");
+  });
+
+  test(`turning YT Music off with a repeated stream's next lap loaded: its download goes on (${mode}) (#2748)`, async () => {
+    await repeated();
+    native.loadsAhead();
+    const copy = { ...track("7"), id: 7, durationMs: 1000, explicit: null, albumless: true };
+    shared.copies = new Map([["A".repeat(11), copy]]);
+    await setYtMusic(false);
+    assert.equal(shown()[1], yt("A"));
+    native.loadsAhead();
+    native.ends();
+    await settle();
+    assert.equal(shown()[1], "7");
+    assert.equal(native.playWhenReady, true);
+    assert.equal(native.player.repeat, mode);
+  });
+
+  test(`a repeated stream's lap that failed to load plays once YT Music is on again (${mode}) (#2748)`, async () => {
+    await repeated();
+    await setYtMusic(false);
+    native.loadsAhead();
+    await setYtMusic(true);
+    native.loadsAhead();
+    native.ends();
+    await settle();
+    assert.equal(shown()[1], yt("A"));
+    assert.equal(native.playWhenReady, true);
+  });
+}
 
 for (const paused of [false, true]) {
   const how = paused ? "stays paused on" : "goes on from";
