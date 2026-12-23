@@ -277,6 +277,7 @@ export const libraryEn = {
     artist: "Find in artist",
     favorites: "Find in Favorites",
     genre: "Find in genre",
+    settings: "Search Settings",
   },
   noMatch: {
     history: "No plays match",
@@ -289,6 +290,7 @@ export const libraryEn = {
     artist: "No songs match",
     favorites: "No songs match",
     genre: "No songs match",
+    settings: "No settings match",
   },
   /** The Library's shelf, picked from its title's long press. */
   shelfUnderLibrary: "Shelf under the Library",

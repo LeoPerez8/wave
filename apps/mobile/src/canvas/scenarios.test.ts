@@ -178,3 +178,8 @@ test("Remove Downloads has its menu, question and nothing-to-remove states (#265
   for (const name of ["album-menu", "album-ask"])
     assert.equal(canvasScenario(`remove-downloads-${name}`)?.route, "/library/albums", name);
 });
+
+test("Search in Settings has its found and no-match states (#2664)", () => {
+  for (const name of ["settings-search", "settings-search-none"])
+    assert.equal(canvasScenario(name)?.route, "/settings", name);
+});

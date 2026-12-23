@@ -35,6 +35,7 @@ import { GENRE_FIND_SCENARIOS } from "./genreFindScenarios";
 import { LYRIC_TIME_SCENARIOS } from "./lyricTimeScenarios";
 import { releaseNoticeSaid, SCREEN_SCENARIOS } from "./screenScenarios";
 import { HISTORY_SCENARIOS } from "./historyScenarios";
+import { SETTINGS_SEARCH_SCENARIOS } from "./settingsSearchScenarios";
 import { MADE_FOR_YOU_SCENARIOS } from "./madeForYouScenarios";
 import { LIBRARY_EDITOR_SCENARIOS } from "./libraryEditorScenarios";
 import { LIBRARY_HEALTH_SCENARIOS } from "./libraryHealthScenarios";
@@ -91,6 +92,7 @@ export const CANVAS_SCENARIOS: readonly CanvasScenario[] = [
   ...DRAG_SELECT_PAGE_SCENARIOS,
   ...SCREEN_SCENARIOS,
   ...HISTORY_SCENARIOS,
+  ...SETTINGS_SEARCH_SCENARIOS,
   ...COLLABORATION_SCENARIOS,
   ...GENRE_FIND_SCENARIOS,
   ...LYRIC_TIME_SCENARIOS,
