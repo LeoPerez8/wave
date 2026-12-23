@@ -21,10 +21,10 @@ export const saveReleaseAnswer = (
   answer: ReleaseAnswer,
 ): void => {
   db.insert(releaseAnswerRows)
-    .values({ key, ...answer, version: answer.version ?? null })
+    .values({ key, ...answer })
     .onConflictDoUpdate({
       target: releaseAnswerRows.key,
-      set: { ...answer, version: answer.version ?? null },
+      set: { ...answer, version: answer.version ?? null, failures: answer.failures ?? null },
     })
     .run();
 };
@@ -82,14 +82,14 @@ export const selectReleaseAnswers = (
     : decodedValues(
         db,
         sql`SELECT ${releaseAnswerRows.key}, ${releaseAnswerRows.date}, ${releaseAnswerRows.source},
-          ${releaseAnswerRows.retryAt}, ${releaseAnswerRows.version}
+          ${releaseAnswerRows.retryAt}, ${releaseAnswerRows.version}, ${releaseAnswerRows.failures}
         FROM ${releaseAnswerRows}
         WHERE ${releaseAnswerRows.key} IN (SELECT value FROM json_each(${JSON.stringify(keys)}))`,
         decodeAnswer,
       );
 
-const decodeAnswer = ([key, date, source, retryAt, version]: readonly unknown[]) =>
-  toStoredReleaseAnswer({ key, date, source, retryAt, version } as Parameters<
+const decodeAnswer = ([key, date, source, retryAt, version, failures]: readonly unknown[]) =>
+  toStoredReleaseAnswer({ key, date, source, retryAt, version, failures } as Parameters<
     typeof toStoredReleaseAnswer
   >[0]);
 
@@ -107,6 +107,7 @@ const releaseAnswerSelection = (db: LibraryDatabase) =>
       source: releaseAnswerRows.source,
       retryAt: releaseAnswerRows.retryAt,
       version: releaseAnswerRows.version,
+      failures: releaseAnswerRows.failures,
     })
     .from(releaseAnswerRows);
 
@@ -116,15 +117,23 @@ const toStoredReleaseAnswer = ({
   source,
   retryAt,
   version,
+  failures,
 }: {
   readonly key: string;
   readonly date: string | null;
   readonly source: ReleaseAnswer["source"];
   readonly retryAt: number | null;
   readonly version: number | null;
+  readonly failures: number | null;
 }): StoredReleaseAnswer => ({
   key,
-  answer: { date, source, retryAt, ...(version === null ? {} : { version }) },
+  answer: {
+    date,
+    source,
+    retryAt,
+    ...(version === null ? {} : { version }),
+    ...(failures === null ? {} : { failures }),
+  },
 });
 
 export const selectReleaseAnswer = (

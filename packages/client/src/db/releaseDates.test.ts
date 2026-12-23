@@ -42,6 +42,7 @@ import {
   markReleaseAnswerMigrationComplete,
   releaseAnswerMigrationComplete,
   saveReleaseAnswer,
+  selectReleaseAnswer,
   selectReleaseAnswers,
 } from "./releaseDates.ts";
 
@@ -131,6 +132,17 @@ test("release answers persist, update, clear, and read a playlist's keys in one 
   }
 });
 
+test("an answer keeps its failures in a row until a request answers (#2712)", async () => {
+  const db = await openTestDatabase();
+  const failed = { date: null, source: "failed", retryAt: 1, version: 3, failures: 2 } as const;
+  const found = { date: "1990", source: "first-release", retryAt: null, version: 3 } as const;
+  for (const answer of [failed, found]) {
+    saveReleaseAnswer(db, "song", answer);
+    assert.deepEqual(selectReleaseAnswer(db, "song"), answer);
+    assert.deepEqual(selectReleaseAnswers(db, ["song"]), [{ key: "song", answer }]);
+  }
+});
+
 test("legacy imports are idempotent and never replace an already saved answer", async () => {
   const db = await openTestDatabase();
   try {
@@ -193,11 +205,11 @@ test("an imported answer keeps every column of the schema's release answers", as
     importReleaseAnswers(db, [
       {
         key: "song",
-        answer: { date: "1985-06-02", source: "first-release", retryAt: 1234, version: 3 },
+        answer: { date: "1985-06-02", source: "album", retryAt: 1234, version: 3, failures: 2 },
       },
     ]);
     assert.deepEqual(db.select().from(releaseAnswerRows).all(), [
-      { key: "song", date: "1985-06-02", source: "first-release", retryAt: 1234, version: 3 },
+      { key: "song", date: "1985-06-02", source: "album", retryAt: 1234, version: 3, failures: 2 },
     ]);
   } finally {
     closeTestDatabase(db);

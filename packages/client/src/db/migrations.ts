@@ -1976,6 +1976,9 @@ BEGIN
     (CASE WHEN json_valid(OLD.yt_song) THEN json_extract(OLD.yt_song, '$.videoId') END);
 END;`;
 
+// #2712: how many times in a row a song's release date requests failed.
+const m0104 = `ALTER TABLE release_answers ADD failures integer;`;
+
 /** A migration's step, run in its transaction. */
 type Step = (db: LibraryDatabase) => void;
 
@@ -2145,6 +2148,7 @@ export default {
       },
       { idx: 102, when: 1_800_619_200_000, tag: "0102_sent_with_song", breakpoints: true },
       { idx: 103, when: 1_800_705_600_000, tag: "0103_release_videos", breakpoints: true },
+      { idx: 104, when: 1_800_792_000_000, tag: "0104_release_failures", breakpoints: true },
     ],
   },
   migrations: {
@@ -2252,5 +2256,6 @@ export default {
     m0101,
     m0102,
     m0103,
+    m0104,
   },
 };

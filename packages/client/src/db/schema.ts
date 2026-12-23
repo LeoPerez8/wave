@@ -1522,6 +1522,8 @@ export const releaseAnswers = sqliteTable("release_answers", {
   }).notNull(),
   retryAt: integer("retry_at"),
   version: integer("version"),
+  /** Its failed requests in a row (#2712); null for none. */
+  failures: integer("failures"),
 });
 
 /**

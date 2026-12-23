@@ -148,9 +148,13 @@ export interface ReleaseAnswer {
   readonly retryAt: number | null;
   /** The lookup's version that gave it (`RELEASE_LOOKUP_VERSION`); absent before versions, 1. */
   readonly version?: number;
+  /** How many times in a row its requests have failed; absent once they answer. */
+  readonly failures?: number;
 }
 
 const RETRY_FAILED_MS = 60_000;
+/** The longest wait after repeated failures: a service back up answers within the hour. */
+const RETRY_FAILED_MOST_MS = 3_600_000;
 const RETRY_UNKNOWN_MS = 30 * 86_400_000;
 
 /**
@@ -387,7 +391,10 @@ const judgesKey = (): ((song: ReleaseLookupSong) => boolean) => {
   };
 };
 
-/** The songs due at [at], one per key (`judgesKey`) in input order, and how many keys there are. */
+/**
+ * The songs due at [at], one per key (`judgesKey`), those that failed least first, else in
+ * input order; and how many keys there are.
+ */
 function* dueReleaseSteps(songs: readonly ReleaseLookupSong[], at: number) {
   const keys = new Set<string>();
   const judges = judgesKey();
@@ -397,6 +404,8 @@ function* dueReleaseSteps(songs: readonly ReleaseLookupSong[], at: number) {
     if (judges(song) && releaseDue(song, song.held, song.answer, at)) due.push(song);
     yield;
   }
+  // A song whose own request keeps failing would stop every run before the songs after it.
+  due.sort((a, b) => (a.answer?.failures ?? 0) - (b.answer?.failures ?? 0));
   return { due, total: keys.size };
 }
 
@@ -410,7 +419,8 @@ function* dueReleaseSteps(songs: readonly ReleaseLookupSong[], at: number) {
  * [answered] as it's known, and [progress] follows them (null once nothing is left to show).
  *
  * A request that fails stops the run: that song, or the songs of a MusicBrainz query, get a
- * `failed` answer (a minute's retry, keeping a fallback date they had), songs already searched
+ * `failed` answer (a minute's retry, twice as long each time in a row, keeping a fallback date
+ * they had), songs already searched
  * are still asked about, and the rest wait for the next run. Nothing new starts once [going] is
  * false, and a request it stopped answers no song.
  */
@@ -454,7 +464,13 @@ export const lookUpReleaseDates = async ({
   const fail = async (song: ReleaseLookupSong) => {
     failed = true;
     if (song.answer?.source === "first-release") return;
-    const found = releaseAnswer([], [], song.year, null, now(), true);
+    const failures = (song.answer?.failures ?? 0) + 1;
+    const wait = Math.min(RETRY_FAILED_MS * 2 ** (failures - 1), RETRY_FAILED_MOST_MS);
+    const found = {
+      ...releaseAnswer([], [], song.year, null, now(), true),
+      retryAt: now() + wait,
+      failures,
+    };
     // A failure learnt nothing: a date the song had stays, whatever its Year says.
     const { date, source } = song.answer ?? found;
     await answer(song, date === null ? found : { ...found, date, source });

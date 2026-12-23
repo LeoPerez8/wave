@@ -560,7 +560,7 @@ const run = async (): Promise<void> => {
       });
       looking = null;
       if (end === "failed") {
-        // Every failed song retries in a minute: so does the run.
+        // The run retries in a minute; a song that keeps failing waits longer (Core's `lookUpReleaseDates`).
         next = earlier(next, Date.now() + 60_000);
         failed = true;
         return null;
