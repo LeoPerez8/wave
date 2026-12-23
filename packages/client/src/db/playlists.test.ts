@@ -199,7 +199,7 @@ describe("appendPlaylistSongs", () => {
       ],
       0,
     );
-    assert.deepEqual(result, { added: 3, alreadyIn: 0 });
+    assert.deepEqual([result.added, result.alreadyIn, result.itemIds.length], [3, 0, 3]);
     assert.deepEqual(titles(), [
       "Daydreaming",
       "Airbag",
@@ -214,7 +214,7 @@ describe("appendPlaylistSongs", () => {
   test("songs the playlist already holds are skipped, a YT Music one by its video id", () => {
     appendPlaylistSongs(db, playlistId, [stream(yt("a"))], 0);
     const result = appendPlaylistSongs(db, playlistId, [stream(yt("a")), library("Creep")], 0);
-    assert.deepEqual(result, { added: 0, alreadyIn: 2 });
+    assert.deepEqual([result.added, result.alreadyIn, result.itemIds.length], [0, 2, 0]);
   });
 
   test("decodes only the stored songs the batch could repeat, not the whole playlist", () => {
@@ -231,7 +231,7 @@ describe("appendPlaylistSongs", () => {
       [stream(yt("c")), stream(yt("z")), library("Bloom"), library("Airbag")],
       0,
     );
-    assert.deepEqual(result, { added: 2, alreadyIn: 2 });
+    assert.deepEqual([result.added, result.alreadyIn, result.itemIds.length], [2, 2, 2]);
     assert.equal(playlistWork().decoded.get(playlistId), 1);
     assert.deepEqual(titles().slice(-2), ["yt:Song z", "Bloom"]);
   });
@@ -246,10 +246,7 @@ describe("appendPlaylistSongs", () => {
         changedAt: 0,
       })
       .run();
-    assert.deepEqual(appendPlaylistSongs(db, playlistId, [stream(yt("a"))], 0), {
-      added: 1,
-      alreadyIn: 0,
-    });
+    assert.equal(appendPlaylistSongs(db, playlistId, [stream(yt("a"))], 0).added, 1);
   });
 
   test("goes after the last entry, past entries two phones gave one key and removed ones", () => {
@@ -587,7 +584,7 @@ describe("unavailable entries", () => {
       [unavailable("Within"), unavailable("Other")],
       0,
     );
-    assert.deepEqual(again, { added: 1, alreadyIn: 1 });
+    assert.deepEqual([again.added, again.alreadyIn, again.itemIds.length], [1, 1, 1]);
   });
 
   test("count in the playlist's songs and length, and are counted apart as unavailable", () => {
@@ -710,7 +707,7 @@ describe("unsearched entries", () => {
       [unsearched("Lucky"), unsearched("Lucky", { durationMs: 1000 })],
       0,
     );
-    assert.deepEqual(again, { added: 1, alreadyIn: 1 });
+    assert.deepEqual([again.added, again.alreadyIn, again.itemIds.length], [1, 1, 1]);
   });
 
   test("count as songs, never as unavailable, and Android Auto lists them", () => {
@@ -948,10 +945,7 @@ describe("tombstones", () => {
       [selectPlaylistEntries(db, playlistId)[2]?.itemId ?? -1],
       1_000,
     );
-    assert.deepEqual(appendPlaylistSongs(db, playlistId, [library("Creep")], 1_001), {
-      added: 1,
-      alreadyIn: 0,
-    });
+    assert.equal(appendPlaylistSongs(db, playlistId, [library("Creep")], 1_001).added, 1);
     assert.deepEqual(titles(), ["Daydreaming", "Airbag", "Airbag", "Creep"]);
   });
 

@@ -74,7 +74,9 @@ import {
 
 import { chunks } from "./chunks.ts";
 import { dropMemberPlaylists } from "./collaborations.ts";
+import { selectStarredDislikes } from "./dislikes.ts";
 import type { LibraryDatabase } from "./database.ts";
+import { isHeld, notHeld, releaseHeld } from "./heldDeletes.ts";
 import { leavingSong, leavingSongColumns, stayingTracks } from "./leavingSong.ts";
 import {
   linkFavoriteSong,
@@ -632,7 +634,9 @@ export function* selectUnpushedSteps(
   const playlistRows = db
     .select()
     .from(playlists)
-    .where(and(eq(playlists.pushed, false), notMemberPlaylist(playlists.syncId)))
+    .where(
+      and(eq(playlists.pushed, false), notMemberPlaylist(playlists.syncId), notHeld(playlists.id)),
+    )
     .orderBy(asc(playlists.id))
     .limit(limit)
     .all()
@@ -646,9 +650,11 @@ export function* selectUnpushedSteps(
       mark(table, id, from);
       if (from.table === "entries") ids.push(from.id);
     };
-    return unpushedEntries(db, notMemberPlaylist(playlists.syncId), count, marking, after ?? 0).map(
-      (row, n) => ({ after: ids[n] ?? 0, row }),
-    );
+    const where = sql`${notMemberPlaylist(playlists.syncId)} AND ${notHeld(playlists.id)}`;
+    return unpushedEntries(db, where, count, marking, after ?? 0).map((row, n) => ({
+      after: ids[n] ?? 0,
+      row,
+    }));
   });
 
   yield;
@@ -1701,9 +1707,19 @@ const applyPlaylist = (
   if (held !== undefined && place.collaborativeIds.has(held.id) && row.phoneId !== place.phoneId)
     place.changedElsewhere.add(held.id);
   const live = row.deleted ? {} : { name: row.name };
+  // A delete held for Undo keeps the playlist hidden, its changes applied under it; deleted on
+  // another device, there is nothing left to hold.
+  const hidden = held?.deleted === true && isHeld(tx, held.id);
+  if (hidden && row.deleted) releaseHeld(tx, held.id);
   if (held !== undefined) {
     tx.update(playlists)
-      .set({ ...live, ...stamp(row), pushed: true, updatedAt: now })
+      .set({
+        ...live,
+        ...stamp(row),
+        ...(hidden ? { deleted: true } : {}),
+        pushed: true,
+        updatedAt: now,
+      })
       .where(eq(playlists.id, held.id))
       .run();
   } else {
@@ -2000,25 +2016,7 @@ type Removed = ReturnType<typeof settleMarks>["removal"] & { deleted: boolean; p
  */
 const settlePulledMarks = (tx: LibraryDatabase, changed: Changed): void => {
   if (!changed.favorites && !changed.dislikes) return;
-  const both = tx.all<{
-    songKey: string;
-    songId: number;
-    dislikedAt: number;
-    dislikedBy: string;
-    starredAt: number;
-    starredBy: string;
-  }>(sql`SELECT d.song_key AS "songKey", s.song_id AS "songId", d.changed_at AS "dislikedAt",
-      d.phone_id AS "dislikedBy", s.changed_at AS "starredAt", s.phone_id AS "starredBy"
-    FROM dislikes AS d
-    JOIN song_files AS f ON f.track_id = CAST(d.song_key AS INTEGER)
-    JOIN song_stars AS s ON s.song_id = f.song_id
-    WHERE NOT d.deleted AND NOT s.deleted AND d.song_key NOT LIKE ${YT_DISLIKES}
-    UNION
-    SELECT d.song_key, s.song_id, d.changed_at, d.phone_id, s.changed_at, s.phone_id
-    FROM dislikes AS d
-    JOIN song_aliases AS a ON a.alias = 'v:' || substr(d.song_key, 4)
-    JOIN song_stars AS s ON s.song_id = a.song_id
-    WHERE NOT d.deleted AND NOT s.deleted AND d.song_key LIKE ${YT_DISLIKES}`);
+  const both = selectStarredDislikes(tx);
   const { dislikes, songStars } = schema;
   const unstarred = new Set<number>();
   const gone = new Set<string>();

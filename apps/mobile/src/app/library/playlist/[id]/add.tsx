@@ -27,7 +27,7 @@ import { usePlaylist } from "@/library/hooks";
 import { parseId } from "@/library/routes";
 import { addToPlaylist, undoAddToPlaylist } from "@/library/playlists";
 import { showError } from "@/overlay/alert";
-import { showToast } from "@/overlay/toast";
+import { showUndoToast } from "@/overlay/undoToast";
 import { mixedSongEntry } from "@/songs/mixedSongs";
 import { librarySongEntry } from "@/songs/songListSources";
 import { SongList, type SongListSelection } from "@/songs/SongList";
@@ -100,6 +100,8 @@ export default function AddPlaylistSongsScreen() {
   const [visit, setVisit] = useState<PlaylistAddVisit | null>(null);
   // The visit every tap and settled write reads and updates, ahead of renders.
   const visitRef = useRef<PlaylistAddVisit | null>(null);
+  /** The entries each song this visit added went in as, for its Undo. */
+  const addedItems = useRef(new Map<string, readonly number[]>());
   const initialVisit = useMemo(() => {
     if (detail?.items === undefined) return null;
     return playlistAddVisit(
@@ -120,13 +122,14 @@ export default function AddPlaylistSongsScreen() {
   }, []);
 
   const toggle = useCallback(
-    async (song: AddSong) => {
+    async function toggleSong(song: AddSong): Promise<void> {
       const current = visitRef.current ?? initialVisit;
       if (current === null) return;
       const playlistSong = asPlaylistSong(song);
       const step = stepPlaylistAddVisit(current, playlistSong);
       if (step.action === "none") return;
       updateVisit(step.visit);
+      const key = playlistSongKey(playlistSong);
       const settle = (outcome: "done" | "failed" | "held") => {
         const now = visitRef.current;
         if (now !== null) updateVisit(settlePlaylistAddVisit(now, playlistSong, outcome));
@@ -135,16 +138,24 @@ export default function AddPlaylistSongsScreen() {
         if (step.action === "add") {
           const answer = await addToPlaylist(playlistId, [playlistSong]);
           if (answer.added > 0) {
+            addedItems.current.set(key, answer.itemIds);
             settle("done");
-            void showToast(strings.playlists.addedToPlaylist(playlist?.name ?? ""));
+            void showUndoToast(strings.playlists.addedToPlaylist(playlist?.name ?? ""), () => {
+              // The same as tapping the song again; nothing once it was, even if added anew.
+              if (addedItems.current.get(key) === answer.itemIds) void toggleSong(song);
+            });
           } else settle("held");
         } else {
-          await undoAddToPlaylist(playlistId, playlistSong);
+          await undoAddToPlaylist(playlistId, addedItems.current.get(key) ?? []);
+          addedItems.current.delete(key);
           settle("done");
         }
       } catch (error) {
         settle("failed");
-        void showError(strings.playlists.couldntAdd, error);
+        void showError(
+          step.action === "add" ? strings.playlists.couldntAdd : strings.playlists.couldntUndoAdd,
+          error,
+        );
       }
     },
     [initialVisit, playlistId, playlist, strings, updateVisit],

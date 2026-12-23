@@ -1,5 +1,5 @@
 import { ArtistImage, type ArtistImageSource } from "./ArtistImage";
-import { CELL } from "./grid";
+import { grid } from "./grid";
 import { UnavailableRow } from "./UnavailableRow";
 
 type Props = {
@@ -21,7 +21,7 @@ type Props = {
 };
 
 /** The artist circle in a row: a track row's thumbnail size. */
-const ARTIST_THUMB = CELL * 5;
+const ARTIST_THUMB = grid.rowCover;
 /**
  * An artist or genre in a list: the name over a graphite detail line,
  * at one size like a track row, 56dp so long lists lay out by index. Artists

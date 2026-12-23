@@ -1,7 +1,7 @@
 import { RADIUS } from "@wave/core";
 
 import { Artwork } from "@/catalog/Artwork";
-import { CELL } from "@/catalog/grid";
+import { grid } from "@/catalog/grid";
 import { UnavailableRow } from "@/catalog/UnavailableRow";
 
 type Props = {
@@ -21,7 +21,7 @@ type Props = {
   checked?: boolean | undefined;
 };
 
-const THUMB = CELL * 5;
+const THUMB = grid.rowCover;
 /** An album in search results or a ranking: a track row's thumbnail and two lines, without track cells. */
 export function ArtworkRow({
   title,

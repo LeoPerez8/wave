@@ -1913,8 +1913,13 @@ const m0095 = `CREATE TABLE \`recognized_songs\` (
 --> statement-breakpoint
 CREATE INDEX \`recognized_songs_recognized_at_idx\` ON \`recognized_songs\` (\`recognized_at\`);`;
 
+// Collaborative playlists' deletes held while Undo shows (`schema.ts`'s `heldPlaylistDeletes`).
+const m0096 = `CREATE TABLE held_playlist_deletes (
+  playlist_id integer PRIMARY KEY NOT NULL REFERENCES playlists(id) ON DELETE CASCADE
+);`;
+
 // Deleted songs left their genre copies behind (#2642); `deleteTracks` takes them along now.
-const m0096 = `DELETE FROM genre_copies WHERE substr(copy, 1, 6) = 'track:'
+const m0097 = `DELETE FROM genre_copies WHERE substr(copy, 1, 6) = 'track:'
   AND CAST(substr(copy, 7) AS integer) NOT IN (SELECT id FROM tracks);`;
 
 /** A migration's step, run in its transaction. */
@@ -2072,7 +2077,8 @@ export default {
       { idx: 93, when: 1_799_841_600_000, tag: "0093_video_originals", breakpoints: true },
       { idx: 94, when: 1_799_928_000_000, tag: "0094_beat_edges", breakpoints: true },
       { idx: 95, when: 1_800_014_400_000, tag: "0095_recognized_songs", breakpoints: true },
-      { idx: 96, when: 1_800_100_800_000, tag: "0096_deleted_genre_copies", breakpoints: true },
+      { idx: 96, when: 1_800_100_800_000, tag: "0096_held_playlist_deletes", breakpoints: true },
+      { idx: 97, when: 1_800_187_200_000, tag: "0097_deleted_genre_copies", breakpoints: true },
     ],
   },
   migrations: {
@@ -2173,5 +2179,6 @@ export default {
     m0094,
     m0095,
     m0096,
+    m0097,
   },
 };

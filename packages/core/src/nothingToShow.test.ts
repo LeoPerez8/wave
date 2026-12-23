@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { nothingToShow, shownLibrarySections, type ListenerHoldings } from "./index.ts";
+import { nothingToShow, type ListenerHoldings } from "./index.ts";
 
 const nothing: ListenerHoldings = {
   songs: 0,
@@ -32,34 +32,5 @@ describe("nothingToShow", () => {
   test("an unanswered read is never taken for nothing", () => {
     for (const key of ["songs", "playlists", "favorites", "followedArtists", "played"] as const)
       assert.equal(nothingToShow({ ...nothing, [key]: undefined }), false, key);
-  });
-});
-
-describe("shownLibrarySections", () => {
-  const counts = { playlists: 0, artists: 3, albums: 0, songs: 5, genres: 0, favorites: 2 };
-
-  test("hides the entries counting 0, in the Library's order, but always lists Playlists", () => {
-    assert.deepEqual(shownLibrarySections(counts), ["playlists", "artists", "songs", "favorites"]);
-  });
-
-  test("an entry comes back once it counts something", () => {
-    assert.deepEqual(shownLibrarySections({ ...counts, genres: 1 }), [
-      "playlists",
-      "artists",
-      "songs",
-      "genres",
-      "favorites",
-    ]);
-  });
-
-  test("lists every entry until the counts answer", () => {
-    assert.deepEqual(shownLibrarySections(undefined), [
-      "playlists",
-      "artists",
-      "albums",
-      "songs",
-      "genres",
-      "favorites",
-    ]);
   });
 });

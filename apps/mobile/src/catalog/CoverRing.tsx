@@ -16,7 +16,7 @@ import { useThemeColor } from "@/theme/useThemeColor";
 
 import { CELL } from "./grid";
 
-/** A cover up to this side (a list row's 40dp mosaic) takes the ring over its centre. */
+/** A cover up to this side (a list row's 48dp mosaic) takes the ring over its centre. */
 const SMALL_COVER = CELL * 8;
 
 /** The disc behind the ring: over a small cover's centre, else in a larger cover's corner. */

@@ -124,6 +124,13 @@ const FAKES = {
     queueState: `${shared}.queueState`,
     toQueueTrack: `(song) => ({ ...song, id: String(song.id) })`,
   },
+  "./magicSongs": {
+    // Slower than the queue's change, as reading the songs is.
+    magicSignalsOf: `(kind, ids) => Effect.as(Effect.sleep(1), ids.map((trackId) => ({
+      kind,
+      song: { trackId, artists: [], genre: null, style: null },
+    })))`,
+  },
   "./queueTracks": { queueTracks: store(`new Map()`) },
   "./fillingPlay": { fillingPlay: store(`null`) },
   "./queueLengths": { makeQueueLengths: `() => ({ of: () => null })` },
@@ -250,4 +257,32 @@ test("stand-ins that couldn't be queued aren't held as queued", async () => {
   const { picks: _before, ...kept } = before;
   const { picks: _after, ...after } = magicSession.get()!;
   assert.deepEqual(after, kept);
+});
+
+test("Undo of a removal takes back what it taught, even before it was learned", async () => {
+  await lastSongPlaying();
+  const signals = () =>
+    (magicSession.get()?.radioSignals ?? []).map(({ kind, song }) => `${kind} ${song.trackId}`);
+  const send = (command: QueueCommand) =>
+    queueState.set(reduceQueue(queueState.get(), command, () => 0).state);
+  const learned = () => new Promise((resolve) => setTimeout(resolve, 30));
+  send({ type: "append", trackIds: ["5", "6"] });
+  const before = queueState.get();
+  const keyOf = (trackId: string) => before.entries.find((entry) => entry.trackId === trackId)!.key;
+
+  send({ type: "removeEntries", keys: [keyOf("5"), keyOf("6")] });
+  await learned();
+  assert.deepEqual(signals(), ["removed 5", "removed 6"]);
+  send({ type: "addToQueue", trackIds: ["7"] });
+  await learned();
+  send({ type: "undoRemoveEntries", keys: [keyOf("5"), keyOf("6")], before });
+  await learned();
+  assert.deepEqual(signals(), ["added 7"]);
+
+  // Undone at once, the removal's own signal still on its way.
+  const again = queueState.get();
+  send({ type: "removeEntries", keys: [keyOf("5")] });
+  send({ type: "undoRemoveEntries", keys: [keyOf("5")], before: again });
+  await learned();
+  assert.deepEqual(signals(), ["added 7"]);
 });

@@ -81,6 +81,7 @@ export const playlistsPtBr: typeof playlistsEn = {
   created: (name: string): string => `${name} criada`,
   couldntList: "Não foi possível listar as playlists",
   couldntAdd: "Não foi possível adicionar à playlist",
+  couldntUndoAdd: "Não foi possível remover da playlist",
   couldntCreate: "Não foi possível criar a playlist",
   couldntRename: "Não foi possível renomear a playlist",
   couldntChangeImage: "Não foi possível alterar a imagem",
@@ -111,6 +112,12 @@ export const playlistsPtBr: typeof playlistsEn = {
     }),
   undo: "Desfazer",
   couldntRestore: "Não foi possível restaurar as músicas",
+  playlistsDeleted: (count: number): string =>
+    plural("pt-BR", count, { one: "Playlist apagada", other: `${n(count)} playlists apagadas` }),
+  couldntRestorePlaylists: (count: number): string =>
+    count === 1
+      ? "Não foi possível restaurar a playlist"
+      : "Não foi possível restaurar as playlists",
   songs,
   presence: {
     alreadyHere: "Já está aqui",

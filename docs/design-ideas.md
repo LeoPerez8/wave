@@ -166,6 +166,22 @@ Ten more in the same spirit as round 4. Specs: #2631 and #2632, with the rest ad
 | #78 Undo after clearing recent searches, removing a recognized song or a dislike | Accepted | #2627.                                                                                            |
 | #79 Covers and a tap to play in Disliked Songs                                   | Accepted | #2631.                                                                                            |
 
+## Lone Top result (2026-12-22, #2675)
+
+| Idea                                                                                             | Verdict          | Notes                                    |
+| ------------------------------------------------------------------------------------------------ | ---------------- | ---------------------------------------- |
+| Text centred on the cover, the next section 32 dp under it                                       | Accepted (#2675) |                                          |
+| The same inside a card, 24 dp to the next section                                                | Not taken        |                                          |
+| Long title on three large lines, the credit wrapping                                             | Rejected         | It left a gap under the cover.           |
+| Long title: notes on a smaller line, or a smaller name on two lines, never taller than the cover | Accepted (#2675) | Long credits and guest lists end in "…". |
+
+## Round 6 (2026-12-22, row covers)
+
+| Idea                                       | Verdict   | Notes                                              |
+| ------------------------------------------ | --------- | -------------------------------------------------- |
+| Covers at 48 dp in the same 56 dp song row | Accepted  | #2674. Up from 40 dp; as many songs fit on screen. |
+| Covers at 52 dp in a 64 dp song row        | Not taken | Fits about 12% fewer songs.                        |
+
 ## Ideas from @LeoPerez8 (2026-12-20, pending evaluation)
 
 - Automatically sync liked songs and playlists with YouTube Music.

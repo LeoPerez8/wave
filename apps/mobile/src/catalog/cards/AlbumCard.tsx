@@ -3,14 +3,14 @@ import { View } from "react-native";
 
 import { Artwork } from "../Artwork";
 import { TileCheck } from "../CheckCell";
-import { CELL } from "../grid";
+import { grid } from "../grid";
 import { useLocalisation } from "@/localisation/localisation";
 import type { RestIntent } from "@/motion/restIntent";
 
 import { CAPTION_TOP, CardDetail, CardRow, CardTile, CardTitle } from "./CardParts";
 
-/** The album's cover in a row: 40dp, 4dp corners. */
-const THUMB = CELL * 5;
+/** The album's cover in a row: 48dp, 4dp corners. */
+const THUMB = grid.rowCover;
 
 type Props = {
   title: string;
@@ -73,7 +73,7 @@ export function AlbumCard({
 }
 
 /**
- * An album in a list: its cover at 40dp with 4dp corners, then "Album · <artist>",
+ * An album in a list: its cover at 48dp with 4dp corners, then "Album · <artist>",
  * or [line] alone while the album downloads.
  */
 export function AlbumCardRow({

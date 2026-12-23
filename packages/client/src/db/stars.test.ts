@@ -14,10 +14,15 @@ import type { IndexedTrack } from "../types.ts";
 import { libraryCounts } from "./counts.ts";
 import { creditSplits } from "./credits.ts";
 import { listFavoriteEntries } from "./favoritesList.ts";
-import { addFavoritesWithoutFile, selectFavoritesWithoutFile } from "./favoritesWithoutFile.ts";
+import {
+  addFavoritesWithoutFile,
+  removeFavoritesWithoutFile,
+  selectFavoritesWithoutFile,
+} from "./favoritesWithoutFile.ts";
 import { removeSongs } from "./missingSongs.ts";
 import { listFavorites, selectFavoriteTrackIds, setFavorites } from "./playHistory.ts";
 import { saveBatch } from "./save.ts";
+import { restoreStars } from "./stars.ts";
 import { selectUnpushed } from "./syncRows.ts";
 import {
   addTrack,
@@ -116,6 +121,64 @@ describe("a favorite stars the song", () => {
     save([file("/Music/crush.m4a", "Glass Tide", "crush")]);
 
     assert.equal(count(), 1);
+    assert.deepEqual(
+      listFavorites(db).map((row) => row.starredAt),
+      [100],
+    );
+  });
+
+  test("Undo of an unstar brings the star back at its date, a newer change than the unstar", () => {
+    const { trackIds } = save([file("/Music/crush.m4a", "Glass Tide", "crush")]);
+    setFavorites(db, trackIds, true, 100);
+    const { unstarred } = setFavorites(db, trackIds, false, 200);
+    const changed = () =>
+      db.get<{ changedAt: number; pushed: number }>(
+        sql`SELECT changed_at AS "changedAt", pushed FROM song_stars`,
+      );
+    db.run(sql`UPDATE song_stars SET pushed = 1`);
+
+    // The clock may not have moved since: the change is still a later one.
+    assert.deepEqual(restoreStars(db, unstarred, 200), { trackIds, videoIds: [] });
+
+    assert.deepEqual(
+      listFavorites(db).map((row) => row.starredAt),
+      [100],
+    );
+    assert.deepEqual(changed(), { changedAt: 201, pushed: 0 });
+  });
+
+  test("Undo of an unstar brings back a favorite without a file, in its place in Favorites", () => {
+    const later = { ...crush, videoId: "later", title: "Low Lamp" };
+    addFavoritesWithoutFile(db, [ytFavoriteWithoutFile(crush)], 100);
+    addFavoritesWithoutFile(db, [ytFavoriteWithoutFile(later)], 200);
+    const unstarred = removeFavoritesWithoutFile(db, ["yt:crush"], 300);
+    assert.deepEqual(titles(), ["Low Lamp"]);
+
+    assert.deepEqual(restoreStars(db, unstarred, 400), { trackIds: [], videoIds: ["crush"] });
+
+    assert.deepEqual(titles(), ["Low Lamp", "Glass Tide"]);
+  });
+
+  test("Undo of an unstar stars only the songs it unstarred", () => {
+    const { trackIds } = save([
+      file("/Music/crush.m4a", "Glass Tide"),
+      file("/Music/lamp.m4a", "Low Lamp"),
+    ]);
+    // One was unstarred long before the other.
+    setFavorites(db, trackIds, true, 100);
+    setFavorites(db, [trackIds[0]!], false, 150);
+    const { unstarred } = setFavorites(db, trackIds, false, 200);
+
+    assert.deepEqual(restoreStars(db, unstarred, 300).trackIds, [trackIds[1]]);
+    assert.deepEqual(selectFavoriteTrackIds(db), [trackIds[1]]);
+  });
+
+  test("Undo after the song was starred again still brings its first date back", () => {
+    const { trackIds } = save([file("/Music/crush.m4a", "Glass Tide")]);
+    setFavorites(db, trackIds, true, 100);
+    const { unstarred } = setFavorites(db, trackIds, false, 200);
+    setFavorites(db, trackIds, true, 250);
+    restoreStars(db, unstarred, 300);
     assert.deepEqual(
       listFavorites(db).map((row) => row.starredAt),
       [100],

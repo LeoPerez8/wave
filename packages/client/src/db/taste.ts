@@ -47,14 +47,14 @@ export const tasteHistory = (db: LibraryDatabase): TasteHistory => {
           : [],
     );
   const starred = db
-    .select({ trackId: favorites.trackId, changedAt: favorites.changedAt })
+    .select({ trackId: favorites.trackId, starredAt: favorites.addedAt })
     .from(favorites)
     .where(eq(favorites.deleted, false))
     .orderBy(favorites.songId, favorites.trackId)
     .all()
     .map((star) => ({ ...star, trackId: String(star.trackId) }))
     .concat(
-      tasteFavoritesWithoutFile(db).map(({ trackId, changedAt }) => ({ trackId, changedAt })),
+      tasteFavoritesWithoutFile(db).map(({ trackId, starredAt }) => ({ trackId, starredAt })),
     );
   const downloads = db
     .select({

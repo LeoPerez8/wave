@@ -21,6 +21,8 @@ export const grid = {
   gutter: CELL * 2,
   /** Height of a track or entry row. */
   row: CELL * 7,
+  /** Side of a row's cover, artist circle or mosaic in a list of songs, albums, artists or playlists (#2674). */
+  rowCover: CELL * 6,
   /** Height of one of the Library tab's entry rows (Playlists … Followed artists), denser (#2367). */
   libraryEntry: CELL * 6,
   /** Height of a one-line track row: an album's track credited as the album (Core's `oneLine`). */
@@ -47,6 +49,9 @@ export const grid = {
 } as const;
 
 /** The width a layout pass gave a view. */
+/** Room over and under Search's lead song's cover, which its text's outer lines reach into (#2675). */
+export const LEAD_INSET = 5;
+
 /** Body text's line height at font scale 1: a song row's title and its second line. */
 export const BODY_LINE = 22;
 /** A request keeps two lines plus the same vertical breathing room at larger type. */
