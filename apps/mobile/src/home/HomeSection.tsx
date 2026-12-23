@@ -869,16 +869,17 @@ function InYourOrbit({ title, selection }: SectionProps) {
     <TitledSection title={title} selecting={selection.selecting}>
       <View onLayout={(event) => setAvailable(event.nativeEvent.layout.width)}>
         <MagicQueueGrid width={available} minHeight={shown < count ? height : undefined}>
-          {songs.slice(0, shown).map((seed, index) => {
+          {songs.slice(0, shown).map((seed, place) => {
             const key =
               seed.source === "library" ? String(seed.song.id) : ytTrackId(seed.song.videoId);
             return (
-              <Crossfade key={key} swapKey={key}>
+              // A place crossfades between its previous and next song.
+              <Crossfade key={place} swapKey={key}>
                 <OrbitTile
                   seed={seed}
                   size={size}
                   ytMusic={ytMusic}
-                  onPress={() => tapInYourOrbit(songs, index)}
+                  onPress={() => tapInYourOrbit(songs, place)}
                   selection={selection}
                 />
               </Crossfade>
