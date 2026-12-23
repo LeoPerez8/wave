@@ -79,7 +79,7 @@ const deleteSongs = (db: TestDatabase, ...ids: number[]): void =>
 
 /** The song of the Library file [trackId]. */
 const songOf = (db: TestDatabase, trackId: number): number =>
-  db.get<{ id: number }>(sql`SELECT song_id AS "id" FROM song_files WHERE track_id = ${trackId}`)
+  db.get<{ id: number }>(sql`SELECT song_id AS "id" FROM song_files WHERE track_id = ${trackId}`)!
     .id;
 
 /** Each song's counted plays, by song id. */
@@ -263,7 +263,7 @@ test("pulled plays link to songs once the pull settles, and none goes up again",
   const file = addSong(db, "Low Tide");
   const key = db.get<{ key: string }>(
     sql`SELECT recording_key AS "key" FROM tracks WHERE id = ${file}`,
-  ).key;
+  )!.key;
   const pulled = (id: string, at: number, row: Partial<SyncPlayRow>): SyncPlayRow => ({
     id,
     songId: key,
@@ -455,7 +455,7 @@ const songState = (db: TestDatabase) => ({
 
 test("the upgrade gives every play its song, the tester's deleted songs' to their downloads again", async () => {
   const { db, tracks, counted } = await testerPhone();
-  assert.equal(db.get<{ n: number }>(sql`SELECT count(*) AS "n" FROM play_events`).n, 6_000);
+  assert.equal(db.get<{ n: number }>(sql`SELECT count(*) AS "n" FROM play_events`)!.n, 6_000);
 
   const started = performance.now();
   await migrateTestDatabase(db);
@@ -466,11 +466,11 @@ test("the upgrade gives every play its song, the tester's deleted songs' to thei
 
   assert.deepEqual(songState(db), once);
   assert.equal(
-    db.get<{ n: number }>(sql`SELECT count(*) AS "n" FROM play_events WHERE song_id IS NULL`).n,
+    db.get<{ n: number }>(sql`SELECT count(*) AS "n" FROM play_events WHERE song_id IS NULL`)!.n,
     0,
   );
   const songOfPlay = (syncId: string) =>
-    db.get<{ id: number }>(sql`SELECT song_id AS "id" FROM play_events WHERE sync_id = ${syncId}`)
+    db.get<{ id: number }>(sql`SELECT song_id AS "id" FROM play_events WHERE sync_id = ${syncId}`)!
       .id;
   tracks.forEach((track, index) => {
     const song = songOf(db, track.id);
@@ -478,7 +478,7 @@ test("the upgrade gives every play its song, the tester's deleted songs' to thei
     if (index % 7 === 3) {
       const old = db.get<{ id: number }>(
         sql`SELECT song_id AS "id" FROM play_events WHERE track_id = ${2_000_000 + track.id}`,
-      ).id;
+      )!.id;
       assert.equal(old, song, `before keys ${track.id}`);
     }
     if (index % 7 === 4) assert.equal(songOfPlay(`u-${track.id}`), song, `pulled ${track.id}`);
@@ -515,7 +515,7 @@ test("linking a history reads by index: no statement scans a table once per song
   );
   assert.ok(scans.size <= 2, [...scans.keys()].join("\n"));
   // A bounded number of statements a song: one linking each, and a write per song's plays.
-  const songs = db.get<{ n: number }>(sql`SELECT count(*) AS "n" FROM songs`).n;
+  const songs = db.get<{ n: number }>(sql`SELECT count(*) AS "n" FROM songs`)!.n;
   assert.ok(queries.length < songs * 12, `${queries.length} statements for ${songs} songs`);
 });
 

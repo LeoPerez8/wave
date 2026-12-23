@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { stripTypeScriptTypes } from "node:module";
 import { followReleaseEligibility } from "./releaseEligibility.ts";
+import { releaseAnswerStore } from "./releaseAnswerStore.ts";
 import * as core from "../../../../packages/core/src/index.ts";
 
 const harness = () => {
@@ -101,7 +102,7 @@ const harness = () => {
     LibraryStore: { use: (fn: (value: typeof store) => unknown) => fn(store) },
     appRuntime: { runPromise: async (value: unknown) => value },
     releaseAnswers: {
-      warm: async (_keys: readonly string[], _active: () => boolean) => {},
+      warm: async (_keys: readonly string[], _active: () => boolean) => true,
       get: () => answers,
       read: (key: string) => answers[key],
       put: (key: string, value: core.ReleaseAnswer) => {
@@ -226,6 +227,28 @@ test("a cached date is saved once per matching Library file, on separate turns",
     { id: 2, date: "1998" },
   ]);
   assert.equal(new Set(h.writeTurns).size, 2);
+});
+
+test("two copies of a song, the first with a date of its own, are looked up once and settle", async () => {
+  const h = harness();
+  h.songs.push({ ...h.songs[0]!, id: 2 });
+  h.streamedSongs.length = 0;
+  h.deps.heldReleaseDate = (song) => ((song as { id: number }).id === 1 ? "1984" : null);
+  h.deps.lookUpReleaseDates = core.lookUpReleaseDates;
+  let searches = 0;
+  h.deps.releaseLookupClient = () => ({
+    search: async () => {
+      searches++;
+      return { data: [] };
+    },
+    titled: async () => ({ recordings: [] }),
+  });
+  h.start();
+  for (let i = 0; i < 5; i++) await h.settle();
+  assert.equal(searches, 1);
+  assert.equal(h.answers[core.releaseAnswerKey(h.songs[1]!)]?.source, "unknown");
+  // Nothing is due before the answer's own retry, days from now.
+  assert.ok([...h.timers.keys()].every((ms) => ms > 60_000));
 });
 
 test("idle eligibility and typed-date triggers reuse songs without reads", async () => {
@@ -492,6 +515,7 @@ test("losing eligibility during warm-up stops before synchronous reads or file s
     warmed += keys.length;
     h.eligible = false;
     assert.equal(active(), false);
+    return false;
   };
   h.deps.releaseAnswers.read = () => {
     reads++;
@@ -553,4 +577,70 @@ test("an unknown change during a patch discards it and rebuilds on retry", async
   await h.settle();
   assert.equal(h.fullReads, 2);
   assert.ok(h.answers[core.releaseAnswerKey(h.songs[0]!)]);
+});
+
+test("a run over 5,000 answered songs asks no service and sleeps until the earliest retry", async () => {
+  const h = harness();
+  const count = 5_000;
+  const day = 86_400_000;
+  const start = Date.now();
+  h.songs.length = 0;
+  h.streamedSongs.length = 0;
+  const stored = new Map<string, core.ReleaseAnswer>();
+  for (let id = 1; id <= count; id++) {
+    const song = { id, title: `Song ${id}`, artist: "Artist", year: null, original: null };
+    h.songs.push(song);
+    stored.set(core.releaseAnswerKey(song), {
+      date: null,
+      source: "unknown",
+      retryAt: start + (id === 1 ? 2 : 20) * day,
+      version: core.RELEASE_LOOKUP_VERSION,
+    });
+  }
+  let saves = 0;
+  const store = releaseAnswerStore({
+    readLegacyAsync: async () => [],
+    removeLegacyAsync: async () => {},
+  });
+  await store.attach({
+    read: async (keys) => keys.map((key) => ({ key, answer: stored.get(key)! })),
+    migrationComplete: () => true,
+    markMigrationComplete: () => {},
+    save: () => saves++,
+    remove: () => {},
+    import: () => {},
+  });
+  h.deps.releaseAnswers = store;
+  h.deps.sliceOf =
+    () =>
+    <A>(steps: Iterator<void, A>) =>
+      core.runStepSlice(steps, { now: () => 0, maxSteps: 1_000, sliceMs: 6 });
+  let asked = 0;
+  h.deps.lookUpReleaseDates = async ({ songs }) => {
+    asked += songs.filter((song) =>
+      core.releaseDue(song, song.held, song.answer, Date.now()),
+    ).length;
+    return "done";
+  };
+  h.start();
+  for (let i = 0; i < 5; i++) await h.settle();
+  assert.equal(asked, 0);
+  assert.equal(saves, 0);
+  const waits = [...h.timers.keys()];
+  assert.equal(waits.length, 1);
+  assert.ok(waits[0]! > day && waits[0]! <= 2 * day);
+});
+
+test("songs aren't asked about while their stored answers can't be read", async () => {
+  const h = harness();
+  h.deps.releaseAnswers.warm = async () => false;
+  let runs = 0;
+  h.deps.lookUpReleaseDates = async () => {
+    runs++;
+    return "done";
+  };
+  h.start();
+  await h.settle();
+  assert.equal(runs, 0);
+  assert.ok([...h.timers.keys()].some((ms) => ms > 2000 && ms <= 60_000));
 });

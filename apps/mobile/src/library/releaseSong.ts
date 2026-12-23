@@ -76,23 +76,25 @@ export const entryReleaseSong = (entry: PlaylistItem<YtSong, SongRow>): ReleaseD
 
 /**
  * The date [song] shows and sorts by (Core's `releaseShownDate`). [answers] and [typed] default
- * to the stored ones; a memo passes the values it re-renders on.
+ * to the stored ones; a memo passes the values it re-renders on. [key] is its `releaseAnswerKey`,
+ * from a caller that has it.
  */
 export const releaseSongDate = (
   song: ReleaseDateSong,
   answers?: Readonly<Record<string, ReleaseAnswer>>,
   typed: Readonly<Record<string, string>> = typedReleaseDates.get(),
+  key: string = releaseAnswerKey(song),
 ): ReleaseDate | null =>
   releaseShownDate({
-    typed: typedReleaseDateOf(typed, song),
+    typed: typedReleaseDateOf(typed, song, key),
     original: song.original,
-    answer:
-      answers === undefined
-        ? releaseAnswers.read(releaseAnswerKey(song))
-        : answers[releaseAnswerKey(song)],
+    answer: answers === undefined ? releaseAnswers.read(key) : answers[key],
     year: song.year,
   });
 
-/** The date [song] holds that no lookup replaces: one the owner typed, or its original-date tag. */
-export const heldReleaseDate = (song: ReleaseDateSong): ReleaseDate | null =>
-  typedReleaseDateOf(typedReleaseDates.get(), song) ?? song.original;
+/**
+ * The date [song], whose `releaseAnswerKey` is [key], holds that no lookup replaces: one the owner
+ * typed, or its original-date tag.
+ */
+export const heldReleaseDate = (song: ReleaseDateSong, key: string): ReleaseDate | null =>
+  typedReleaseDateOf(typedReleaseDates.get(), song, key) ?? song.original;

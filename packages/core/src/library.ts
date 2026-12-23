@@ -12,6 +12,7 @@
  *   don't start with a letter (digits, symbols) sort after Z.
  */
 
+import { tableFolder } from "./nameFolding.ts";
 import { readReleaseDate, type ReleaseDate } from "./releaseDate.ts";
 
 export const UNKNOWN_ARTIST = "Unknown Artist";
@@ -136,15 +137,28 @@ const SPECIAL_LETTERS: Readonly<Record<string, string>> = {
 const BEYOND_ASCII = /[^\u0000-\u007f]/;
 
 /** Lower-cases and strips accents (`Émilie` → `emilie`, `Straße` → `strasse`); collapses whitespace. */
-export const foldAccentsAndCase = (value: string): string =>
+export const foldAccentsAndCase = tableFolder((value) =>
   (BEYOND_ASCII.test(value) ? value.normalize("NFKD").replace(/\p{M}/gu, "") : value)
     .toLowerCase()
     .replace(/[ßæœøđðłþı]/g, (letter) => SPECIAL_LETTERS[letter] ?? letter)
     .replace(/\s+/g, " ")
-    .trim();
+    .trim(),
+);
 
 const LEADING_NON_ALPHANUMERIC = /^[^\p{L}\p{N}]+/u;
-const LEADING_ARTICLE = /^(?:the|a|an) (?=\S)/;
+
+/** Whether [key] starts with a letter from a to z, the common case, told without `\p{L}`. */
+const startsAtoZ = (key: string): boolean => {
+  const first = key.charCodeAt(0);
+  return first >= 97 && first <= 122;
+};
+
+/** [key] (folded, so its spaces are single and none ends it) without its leading article. */
+const withoutArticle = (key: string): string => {
+  for (const article of ["the ", "a ", "an "])
+    if (key.startsWith(article)) return key.slice(article.length);
+  return key;
+};
 
 /** Prefix that makes names starting with a digit or symbol sort after every letter. */
 const NON_LETTER_PREFIX = "~";
@@ -157,10 +171,9 @@ const NON_LETTER_PREFIX = "~";
  */
 export const sortKey = (name: string): string => {
   let key = foldAccentsAndCase(name);
-  const withoutLeadingSymbols = key.replace(LEADING_NON_ALPHANUMERIC, "");
-  if (withoutLeadingSymbols.length > 0) key = withoutLeadingSymbols;
-  key = key.replace(LEADING_ARTICLE, "");
-  return /^\p{L}/u.test(key) ? key : `${NON_LETTER_PREFIX}${key}`;
+  if (!startsAtoZ(key)) key = key.replace(LEADING_NON_ALPHANUMERIC, "") || key;
+  key = withoutArticle(key);
+  return startsAtoZ(key) || /^\p{L}/u.test(key) ? key : `${NON_LETTER_PREFIX}${key}`;
 };
 
 /**

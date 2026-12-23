@@ -174,7 +174,7 @@ test("the Library artist's Stats block includes stream credits, skips and downlo
   const db = await openTestDatabase();
   const id = addTrack(db, { title: "Local", artist: "A", album: "Album" });
   relinkCredits(db, creditSplits());
-  const artistId = db.get<{ id: number }>(sql`SELECT id FROM artists WHERE name = 'A'`).id;
+  const artistId = db.get<{ id: number }>(sql`SELECT id FROM artists WHERE name = 'A'`)!.id;
   recordPlay(db, play("yt:collaboration", 1_000), false, song);
   recordPlay(db, { ...play("yt:collaboration", 2_000, false), listenedMs: 30_000 }, false, song);
   const before = playedArtistSongs(db, artistId, 10_000);
@@ -200,7 +200,7 @@ test("the shared artist query returns the artist totals with ranked Library song
   relinkCredits(db, creditSplits());
   db.run(sql`UPDATE tracks SET path='/Music/Shared Song.flac' WHERE id=${id}`);
   recordPlay(db, play(String(id), 1_000));
-  const artistId = db.get<{ id: number }>(sql`SELECT id FROM artists WHERE name = 'A'`).id;
+  const artistId = db.get<{ id: number }>(sql`SELECT id FROM artists WHERE name = 'A'`)!.id;
   const stats = await Effect.runPromise(
     artistListeningStats(statsDatabaseReads(db), artistId, catalogueOf("en"), () => 10_000),
   );
@@ -219,7 +219,7 @@ test("the artist's Stats block reads the streamed totals once, unless a stream i
   const db = await openTestDatabase();
   addTrack(db, { title: "Local", artist: "A", album: "Album" });
   relinkCredits(db, creditSplits());
-  const artistId = db.get<{ id: number }>(sql`SELECT id FROM artists WHERE name = 'A'`).id;
+  const artistId = db.get<{ id: number }>(sql`SELECT id FROM artists WHERE name = 'A'`)!.id;
   recordPlay(db, play("yt:collaboration", 1_000), false, song);
   const streamedReads = () =>
     traceQueries(db, () => playedArtistSongs(db, artistId, 10_000)).queries.filter((query) =>

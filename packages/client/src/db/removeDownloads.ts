@@ -40,7 +40,7 @@ export const playlistAllDownloaded = (db: LibraryDatabase, playlistId: number): 
     sql`SELECT ${allDownloaded} AS "all" FROM playlist_items AS i
       LEFT JOIN tracks AS t ON t.id = i.track_id
       WHERE i.playlist_id = ${playlistId} AND i.deleted = 0`,
-  ).all === 1;
+  )!.all === 1;
 
 /** Every playlist that is all downloaded (`playlistAllDownloaded`), in one grouped read. */
 export const selectAllDownloadedPlaylists = (db: LibraryDatabase): number[] =>
@@ -56,7 +56,7 @@ export const selectAllDownloadedPlaylists = (db: LibraryDatabase): number[] =>
 export const albumAllDownloaded = (db: LibraryDatabase, albumId: number): boolean =>
   db.get<{ all: number }>(
     sql`SELECT ${allDownloaded} AS "all" FROM tracks AS t WHERE t.album_id = ${albumId}`,
-  ).all === 1;
+  )!.all === 1;
 
 const trackIdsOf = (db: LibraryDatabase, list: DownloadsOf): readonly number[] => {
   switch (list.kind) {

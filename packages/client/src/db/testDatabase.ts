@@ -69,6 +69,8 @@ const LATER_TABLES = {
   song_artists: `(song_id integer NOT NULL, position integer NOT NULL, artist_key text NOT NULL,
     name text NOT NULL, PRIMARY KEY (song_id, position))`,
   song_files: "(track_id integer PRIMARY KEY, song_id integer NOT NULL)",
+  // Migration `0078_genre_classifications`: a deleted track takes its genre copies along.
+  genre_copies: "(copy text PRIMARY KEY, recording text NOT NULL)",
 } as const;
 
 /** Lends an older database the tables and trigger today's store needs, as temporary ones. */
@@ -275,10 +277,10 @@ export const migrateTestDatabase = async (db: TestDatabase): Promise<void> => {
  * the credits a write settles.
  */
 export const withSettlingHeld = <A>(db: TestDatabase, write: () => A): A => {
-  const state = db.get<{ seedUntil: number } | undefined>(
+  const state = db.get<{ seedUntil: number }>(
     sql`SELECT seed_until AS "seedUntil" FROM kept_totals_state WHERE id = 1`,
   );
-  if (state === undefined) return write();
+  if (state == null) return write();
   // A write settles nothing while the totals' seed is unfinished (`settlePlayWrite`).
   db.run(sql`UPDATE kept_totals_state SET seed_until = seeded_through + 1 WHERE id = 1`);
   try {
@@ -603,12 +605,12 @@ export const addHistory = (
   // Each deleted song keeps its credit on its song (`song_files`, `song_artists`).
   const artist = db.get<{ key: string; name: string }>(
     sql`SELECT key AS "key", name AS "name" FROM artists WHERE id = ${artistId}`,
-  );
+  )!;
   for (let n = 0; n < 10; n++) {
     const { id } = db.get<{ id: number }>(
       sql`INSERT INTO songs (credit_source, title, artist)
         VALUES ('file', ${`${options.artist} deleted ${n}`}, ${artist.name}) RETURNING id AS "id"`,
-    );
+    )!;
     db.run(sql`INSERT INTO song_artists (song_id, position, artist_key, name)
       VALUES (${id}, 0, ${artist.key}, ${artist.name})`);
     db.run(sql`INSERT INTO song_files (track_id, song_id) VALUES (${deleted + n}, ${id})`);
@@ -675,7 +677,7 @@ export const addTrack = (db: TestDatabase, track: FixtureTrack): number => {
         // Drizzle's insert names every column of today's schema.
         db.get<{ id: number }>(
           sql`INSERT INTO artists (key, name, sort) VALUES (${identityKey(name)}, ${name}, ${name.toLowerCase()}) RETURNING id`,
-        ),
+        )!,
     );
   if (track.artworkHash !== undefined) {
     db.insert(artwork)
@@ -703,7 +705,7 @@ export const addTrack = (db: TestDatabase, track: FixtureTrack): number => {
           VALUES (${albumKey}, ${albumTitle}, ${albumTitle.toLowerCase()},
             ${artistId(albumArtistName)}, ${track.year ?? null}, ${track.artworkHash ?? null})
           RETURNING id`,
-      ),
+      )!,
   );
   const folderId = upsertId(db.select().from(folders).all()[0], () =>
     db.insert(folders).values({ path: "/Music", name: "Music" }).returning().get(),
@@ -753,7 +755,7 @@ export const addTrack = (db: TestDatabase, track: FixtureTrack): number => {
       columns.map((column) => sql`${values[column]}`),
       sql`, `,
     )}) RETURNING id`,
-  ).id;
+  )!.id;
   if (track.hasLyrics !== undefined)
     db.update(tracks).set({ hasLyrics: track.hasLyrics }).where(eq(tracks.id, id)).run();
   if (track.explicit !== undefined)
@@ -798,7 +800,7 @@ const linkCopies = (db: TestDatabase, from: number): void => {
   const unlinked = sql`t.id >= ${from} AND NOT EXISTS (SELECT 1 FROM song_files AS f WHERE f.track_id = t.id)`;
   const base = db.get<{ n: number }>(
     sql`SELECT coalesce(max(id), 0) - ${from} + 1 AS n FROM songs`,
-  ).n;
+  )!.n;
   db.run(sql`INSERT INTO songs (id, credit_source, title, artist, album, duration_ms)
     SELECT ${base} + t.id, 'file', t.title, coalesce(t.artist_credit, ''), a.title, t.duration_ms
     FROM tracks AS t LEFT JOIN albums AS a ON a.id = t.album_id WHERE ${unlinked}`);
@@ -836,8 +838,10 @@ export const addLibrary = (
   });
   const firstArtist = db.get<{ n: number }>(
     sql`SELECT coalesce(max(id), 0) + 1 AS n FROM artists`,
-  ).n;
-  const firstAlbum = db.get<{ n: number }>(sql`SELECT coalesce(max(id), 0) + 1 AS n FROM albums`).n;
+  )!.n;
+  const firstAlbum = db.get<{ n: number }>(
+    sql`SELECT coalesce(max(id), 0) + 1 AS n FROM albums`,
+  )!.n;
   db.run(
     sql.raw(`${count(options.artists)} INSERT INTO artists (key, name, sort)
       SELECT 'library-artist-' || x, upper(${letter("x * 7")}) || 'rtist ' || x,
@@ -894,13 +898,13 @@ export const addMissingSong = (db: TestDatabase, track: FixtureTrack): number =>
 const hasColumn = (db: TestDatabase, table: string, column: string): boolean =>
   db.get<{ n: number }>(
     sql`SELECT count(*) AS n FROM pragma_table_info(${table}) WHERE name = ${column}`,
-  ).n > 0;
+  )!.n > 0;
 
 /** Whether [table] is in the database's schema. */
 const hasTable = (db: TestDatabase, table: string): boolean =>
   db.get<{ n: number }>(
     sql`SELECT count(*) AS n FROM sqlite_master WHERE type = 'table' AND name = ${table}`,
-  ).n > 0;
+  )!.n > 0;
 
 /** Whether the database has credit links (migration 0012). */
 const hasCredits = (db: TestDatabase): boolean => hasTable(db, "track_artists");

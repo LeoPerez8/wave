@@ -4,17 +4,23 @@
  */
 
 import { foldAccentsAndCase } from "./library.ts";
+import { tableFolder } from "./nameFolding.ts";
+
+const nameWords = tableFolder((name) =>
+  foldAccentsAndCase(name)
+    .replace(/&/g, " and ")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim(),
+);
 
 /**
  * An artist's name as photo matching compares it: case, accents, a leading
  * "The", punctuation and "&" versus "and" don't count.
  */
-export const artistPhotoName = (name: string): string =>
-  foldAccentsAndCase(name)
-    .replace(/&/g, " and ")
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
-    .trim()
-    .replace(/^the (?=\S)/, "");
+export const artistPhotoName = (name: string): string => {
+  const words = nameWords(name);
+  return words.startsWith("the ") ? words.slice(4) : words;
+};
 
 /** Stand-ins tags use where there is no single artist (as `artistPhotoName` reads them). */
 const NOT_AN_ARTIST = new Set([

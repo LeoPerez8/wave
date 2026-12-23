@@ -54,7 +54,7 @@ export const listeningSums = (db: LibraryDatabase): ListeningSums =>
         OR EXISTS (SELECT 1 FROM song_aliases AS a WHERE a.song_id = song_totals.song_id
           AND a.alias >= 'v:' AND a.alias < 'v;'))), 0) AS "songsListened",
       max(last_played_at) AS "lastPlayedAt"
-    FROM song_totals`);
+    FROM song_totals`)!;
 
 /**
  * Each of the songs [trackIds]' counted plays over all time, by queue track id (a Library
