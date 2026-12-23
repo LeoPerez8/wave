@@ -15,12 +15,15 @@ const SRC = dirname(fileURLToPath(import.meta.url));
 
 type Rule = { readonly name: string; readonly pattern: RegExp; readonly text: boolean };
 
+/** Text drawn past components/Text.tsx would show an untagged song's names untranslated (#2739). */
+const RAW_TEXT: Rule = {
+  name: "imports React Native's Text (use components/Text)",
+  pattern: /import\s*\{[^}]*\bText\b(?!Input)[^}]*\}\s*from\s*"react-native"|\bAnimated\.Text\b/,
+  text: true,
+};
+
 const RULES: readonly Rule[] = [
-  {
-    name: "imports React Native's Text (use components/Text)",
-    pattern: /import\s*\{[^}]*\bText\b(?!Input)[^}]*\}\s*from\s*"react-native"|\bAnimated\.Text\b/,
-    text: true,
-  },
+  RAW_TEXT,
   {
     name: "sets a text size or weight class (use Text's variant and weight)",
     pattern:
@@ -46,7 +49,7 @@ const KEPT_FILES: readonly { readonly path: RegExp; readonly why: string }[] = [
   { path: /^canvas\//, why: "the design canvas's web harness, not drawn in the app" },
   {
     path: /^share\/(SongCard|LyricCardArtwork)\.tsx$/,
-    why: "share images are pictures: their words are sized to the picture, not the type scale",
+    why: "share images are pictures: their words (a `PlainText`) are sized to the picture, not the type scale",
   },
 ];
 
@@ -56,16 +59,6 @@ const KEPT_LINES: readonly {
   readonly line: RegExp;
   readonly why: string;
 }[] = [
-  {
-    file: "components/TextButton.tsx",
-    line: /from "react-native"/,
-    why: "its label takes a role from textStyle, as Text does, and its colour from the button",
-  },
-  {
-    file: "components/IconButton.tsx",
-    line: /from "react-native"/,
-    why: "its caption takes a role from textStyle, as Text does, and its colour from the button",
-  },
   {
     file: "catalog/ArtistImage.tsx",
     line: /./,
@@ -110,12 +103,10 @@ const sources = (dir: string): string[] =>
 /**
  * Recap's experience voice (DESIGN.md › Recap experience voice: bold type in `on-recap` ink)
  * has weights and display sizes no `Text` variant has. A text element inked `text-on-recap`
- * keeps its classes, and a file drawing one keeps React Native's Text for it, as
- * settings/settingsAreaStyle.test.ts allows.
+ * keeps its classes, on the shared `PlainText`.
  */
 const inRecapVoice = (source: string, at: number, rule: Rule): boolean => {
-  if (!rule.text || !source.includes("text-on-recap")) return false;
-  if (rule === RULES[0]) return true;
+  if (!rule.text || rule === RAW_TEXT || !source.includes("text-on-recap")) return false;
   const tag = source.slice(source.lastIndexOf("<", at), source.indexOf(">", at));
   return tag.includes("text-on-recap");
 };
@@ -124,10 +115,11 @@ const isComment = (line: string): boolean => /^\s*(\*|\/\/|\/\*)/.test(line);
 
 /** Every place in [path]'s [source] a rule rejects, as `file:line rule: text`. */
 const offences = (path: string, source: string): string[] => {
-  if (KEPT_FILES.some((kept) => kept.path.test(path))) return [];
+  const kept = KEPT_FILES.some((file) => file.path.test(path));
+  if (kept && !path.startsWith("share/")) return [];
   const lines = source.split("\n");
   const found: string[] = [];
-  for (const rule of RULES) {
+  for (const rule of kept ? [RAW_TEXT] : RULES) {
     for (const match of source.matchAll(new RegExp(rule.pattern.source, "g"))) {
       const number = source.slice(0, match.index).split("\n").length;
       const line = lines[number - 1] ?? "";

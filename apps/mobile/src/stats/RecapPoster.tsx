@@ -1,5 +1,7 @@
 import { useContext } from "react";
-import { Image, PixelRatio, Text, View } from "react-native";
+import { Image, PixelRatio, View } from "react-native";
+
+import { PlainText } from "@/components/Text";
 import {
   formatNumber,
   ytSongArtist,
@@ -93,7 +95,7 @@ function posterLayout(
     right = false,
     spoken?: string,
   ) => (
-    <Text
+    <PlainText
       accessibilityLabel={spoken}
       allowFontScaling={false}
       adjustsFontSizeToFit
@@ -114,7 +116,7 @@ function posterLayout(
       }}
     >
       {value}
-    </Text>
+    </PlainText>
   );
   const stat = (label: string, value: string, x: number) => (
     <View style={box(x, 484, 150, 76)}>

@@ -1,11 +1,12 @@
 import { fullRadius } from "@wave/core";
 import type { ComponentProps, ReactNode } from "react";
-import { Text, type TextProps } from "react-native";
+import type { TextProps } from "react-native";
 
 import { CELL } from "@/catalog/grid";
 import { Press } from "@/motion/Press";
 import { useThemeColor } from "@/theme/useThemeColor";
 
+import { PlainText } from "./Text";
 import { textStyle } from "./textVariants";
 import { textButtonAppearance, type ButtonTone, type TextButtonVariant } from "./buttonAppearance";
 
@@ -80,7 +81,7 @@ export function TextButton({
       ? undefined
       : textStyle(labelVariant.variant, { weight: labelVariant.weight ?? 500, tone: "none" });
   const content = (typeof children === "function" ? children(color) : children) ?? (
-    <Text
+    <PlainText
       {...labelProps}
       className={
         role !== undefined
@@ -90,7 +91,7 @@ export function TextButton({
       style={[role?.style, { color }, labelProps?.style]}
     >
       {label}
-    </Text>
+    </PlainText>
   );
   const state = {
     disabled,

@@ -115,7 +115,7 @@ export function SongCard({
       />
       {checked !== undefined && <TileCheck checked={checked} />}
       <View style={{ paddingTop: captionTop }}>
-        <CardTitle>{title}</CardTitle>
+        <CardTitle verbatim>{title}</CardTitle>
         <CardDetail size="footnote">{artist}</CardDetail>
       </View>
     </CardTile>
