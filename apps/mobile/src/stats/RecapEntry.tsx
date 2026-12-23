@@ -12,6 +12,8 @@ import { useState } from "react";
 import { Image, ScrollView, useWindowDimensions, View } from "react-native";
 
 import { PlainText } from "@/components/Text";
+import { titleLine } from "@/components/textVariants";
+import { useDrawnTextSizes } from "@/native/drawnTextSizes";
 import { CELL, grid } from "@/catalog/grid";
 import { openRecap } from "@/library/routes";
 import { useLocalisation } from "@/localisation/localisation";
@@ -104,6 +106,7 @@ function FieldCrop({
  */
 export function RecapCard({ period }: { period: RecapPeriod }) {
   const { strings } = useLocalisation();
+  const sizes = useDrawnTextSizes();
   const { fontScale } = useWindowDimensions();
   const { ink } = useRecapTint(recapEntryField(period.kind));
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -138,7 +141,7 @@ export function RecapCard({ period }: { period: RecapPeriod }) {
         adjustsFontSizeToFit
         minimumFontScale={0.6}
         className="font-sans text-index font-bold text-on-recap"
-        style={{ color: ink, letterSpacing: -1, marginTop: CELL / 2 }}
+        style={[titleLine("index", sizes), { color: ink, letterSpacing: -1, marginTop: CELL / 2 }]}
       >
         {headline}
       </PlainText>
@@ -152,7 +155,7 @@ export function RecapCard({ period }: { period: RecapPeriod }) {
       >
         <PlainText
           className="font-sans text-title3 font-bold text-on-recap"
-          style={{ color: ink, opacity: QUIET }}
+          style={[titleLine("title3", sizes), { color: ink, opacity: QUIET }]}
         >
           {rest.join(" ")}
         </PlainText>
@@ -193,6 +196,7 @@ export function RecapsRow({ recaps }: { recaps: readonly RecapPeriod[] }) {
 
 function RecapTile({ period, side }: { period: RecapPeriod; side: number }) {
   const { strings } = useLocalisation();
+  const sizes = useDrawnTextSizes();
   const { ink } = useRecapTint(recapEntryField(period.kind));
   const year = period.kind === "year";
   const width = year ? side * 2 + TILE_GAP : side;
@@ -225,7 +229,7 @@ function RecapTile({ period, side }: { period: RecapPeriod; side: number }) {
       </PlainText>
       <PlainText
         className="font-sans text-title3 font-bold text-on-recap"
-        style={{ color: ink, marginTop: 2 }}
+        style={[titleLine("title3", sizes), { color: ink, marginTop: 2 }]}
       >
         {recapTileLines(period, strings).join("\n")}
       </PlainText>

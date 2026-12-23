@@ -5,7 +5,7 @@ import IconPlayerPlayFilled from "@tabler/icons-react-native/IconPlayerPlayFille
 import IconPlayerTrackNextFilled from "@tabler/icons-react-native/IconPlayerTrackNextFilled";
 import IconPlayerTrackPrevFilled from "@tabler/icons-react-native/IconPlayerTrackPrevFilled";
 import { useSyncExternalStore, type ReactNode } from "react";
-import { View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
 
 import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL } from "@/catalog/grid";
@@ -25,6 +25,8 @@ export const EDITING_OPACITY = 0.45;
 
 /** The play button's size. */
 const PLAY = CELL * 9;
+/** Previous's and Next's. */
+const SKIP = CELL * 7;
 /** How strong the teal disc behind the play button is once the internet is back after the wait. */
 const ASK_FILL = 0.22;
 
@@ -54,6 +56,12 @@ const DOWNLOADED_SLOP = { top: CELL * 3, bottom: 0 } as const;
 
 /** A transport slot's place: the size of a slot's button, kept while the slot is empty. */
 const SLOT = CELL * 6;
+
+/** The space between the three buttons, less where the row would run off a narrow screen (#2750). */
+const buttonGap = (width: number): number =>
+  Math.min(CELL * 3, Math.max(0, (width - SLOT * 2 - SKIP * 2 - PLAY) / 2));
+/** Holds the slots at the row's ends; without room to, the row overflows as much on each side. */
+const SPACER = { flexGrow: 1 } as const;
 
 /**
  * A transport slot: its button ([children]), or nothing. Empty, it draws
@@ -93,6 +101,7 @@ export function Transport({
   editing: boolean;
 }) {
   const { strings } = useLocalisation();
+  const { width } = useWindowDimensions();
   const playing = useSyncExternalStore(
     playbackState.subscribe,
     () => playbackState.get().playWhenReady,
@@ -110,11 +119,12 @@ export function Transport({
   const coverHolds = useCoverGestures();
   return (
     <View style={BAND_REACH}>
-      <View className="flex-row items-center justify-between">
+      <View className="flex-row items-center justify-center">
         <TransportSlot>{left}</TransportSlot>
+        <View style={SPACER} />
         <View
           className="flex-row items-center justify-center"
-          style={{ gap: CELL * 3, opacity: editing ? EDITING_OPACITY : 1 }}
+          style={{ gap: buttonGap(width), opacity: editing ? EDITING_OPACITY : 1 }}
           pointerEvents={editing ? "none" : "auto"}
           importantForAccessibility={editing ? "no-hide-descendants" : "auto"}
           accessibilityElementsHidden={editing}
@@ -133,7 +143,7 @@ export function Transport({
               ]}
               onAccessibilityAction={() => back.once()}
               iconSize={CELL * 4}
-              size={CELL * 7}
+              size={SKIP}
             />
           </View>
           <IconButton
@@ -164,10 +174,11 @@ export function Transport({
               ]}
               onAccessibilityAction={() => forward.once()}
               iconSize={CELL * 4}
-              size={CELL * 7}
+              size={SKIP}
             />
           </View>
         </View>
+        <View style={SPACER} />
         <TransportSlot>{right}</TransportSlot>
       </View>
       {downloaded && !editing ? (

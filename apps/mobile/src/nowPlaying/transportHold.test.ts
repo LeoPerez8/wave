@@ -127,3 +127,30 @@ test("with Cover gestures on, Play/Pause has no hold: the cover opens the menu (
     await act(() => renderer?.unmount());
   }
 });
+
+test("the transport is centred on a phone too narrow for it, its buttons nearer (#2750)", async () => {
+  const phone = globalThis as unknown as { waveWindowWidth?: number };
+  const gapAt = async (width: number) => {
+    phone.waveWindowWidth = width;
+    let renderer: ReturnType<typeof create> | undefined;
+    await act(() => {
+      renderer = create(createElement(Transport, { left: null, right: null, editing: false }));
+    });
+    const styles = renderer!.root
+      .findAll((node) => (node.type as unknown) === "view")
+      .map((node) => node.props as { className?: string; style?: { gap?: number } });
+    await act(() => renderer?.unmount());
+    const row = styles.findIndex(({ style }) => style?.gap !== undefined);
+    // What the row can't fit it runs over by as much on each side.
+    assert.match(styles[row - 3]!.className ?? "", /justify-center/);
+    return styles[row]!.style!.gap!;
+  };
+  try {
+    for (const width of [360, 384, 412]) assert.equal(await gapAt(width), 24, `${width} dp`);
+    // Two slots of 48 dp, two buttons of 56 dp and Play's 72 dp, in the window.
+    const gap = await gapAt(309);
+    assert.ok(gap > 0 && 2 * 48 + 2 * 56 + 72 + 2 * gap <= 309, `${gap}`);
+  } finally {
+    delete phone.waveWindowWidth;
+  }
+});

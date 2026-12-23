@@ -1,4 +1,4 @@
-import { artistInitial, fullRadius } from "@wave/core";
+import { artistInitial, displayTag, fullRadius } from "@wave/core";
 import IconUser from "@tabler/icons-react-native/IconUser";
 import { Image } from "expo-image";
 import { Image as SoftwareImage, PixelRatio, View } from "react-native";
@@ -6,6 +6,7 @@ import { Image as SoftwareImage, PixelRatio, View } from "react-native";
 import { artworkUri } from "@wave/client/artworkUri";
 import { Text } from "@/components/Text";
 import { useArtistPhoto } from "@/library/artistPhotos";
+import { useLocalisation } from "@/localisation/localisation";
 import { useCapturedImage, useInCapture } from "@/share/imageCapture";
 import { useThemeColor } from "@/theme/useThemeColor";
 
@@ -124,7 +125,9 @@ function ArtistMonogram({
   square?: boolean;
 }) {
   const secondary = useThemeColor("secondary");
-  const initial = artistInitial(name);
+  const { language } = useLocalisation();
+  // Of the name as it is shown: an untagged artist's is translated.
+  const initial = artistInitial(displayTag(name, "artist", language));
   const variant = monogramVariant(size);
   return (
     <View

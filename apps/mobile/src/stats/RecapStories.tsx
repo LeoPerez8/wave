@@ -10,6 +10,8 @@ import { useRef, useState } from "react";
 import { ActivityIndicator, ScrollView, View, type ScrollViewInstance } from "react-native";
 
 import { PlainText } from "@/components/Text";
+import { titleLine } from "@/components/textVariants";
+import { useDrawnTextSizes } from "@/native/drawnTextSizes";
 import { useReducedMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg";
@@ -52,6 +54,7 @@ export function RecapStories({
   const music = useRecapMusic(recap, sharing);
   const scroll = useRef<ScrollViewInstance>(null);
   const still = useReducedMotion();
+  const sizes = useDrawnTextSizes();
   const ink = useThemeColor("on-recap");
   const backdrop = TONES[11];
   const pages = posterPages(recap?.slides.map((slide) => slide.kind) ?? []);
@@ -166,7 +169,10 @@ export function RecapStories({
               className="text-center font-sans text-title2 font-bold text-on-recap"
               numberOfLines={2}
               adjustsFontSizeToFit
-              style={{ color: tint, paddingVertical: CELL, paddingHorizontal: grid.margin }}
+              style={[
+                titleLine("title2", sizes),
+                { color: tint, paddingVertical: CELL, paddingHorizontal: grid.margin },
+              ]}
             >
               {titles[selected]}
             </PlainText>
@@ -273,7 +279,10 @@ export function RecapStories({
         ) : (
           <View className="flex-1 items-center justify-center" style={{ padding: grid.margin }}>
             {recap === null ? (
-              <PlainText className="font-sans text-title3 text-on-recap">
+              <PlainText
+                className="font-sans text-title3 text-on-recap"
+                style={titleLine("title3", sizes)}
+              >
                 {copy.unavailable}
               </PlainText>
             ) : (

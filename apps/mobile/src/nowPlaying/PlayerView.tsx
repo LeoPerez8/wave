@@ -21,7 +21,6 @@ import {
   parseTrackId,
   playingStarSubject,
   spokenWithAdder,
-  streamedSongCover,
 } from "@wave/core";
 import { Image } from "expo-image";
 import { useEffect, useMemo, useRef, useState, type ReactNode, lazy, Suspense } from "react";
@@ -59,6 +58,7 @@ import { playbackState, type PlaybackState } from "@/playback/Player";
 import { playerTrouble } from "@/playback/playbackStores";
 import { queueState } from "@/playback/Queue";
 import { queueTracks, type QueueTrack } from "@/playback/queueTracks";
+import { useStreamedAlbumCover } from "@/playback/streamedAlbumCover";
 import { useCoverGestures } from "@/settings/coverGestures";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
 import { useThemeColor } from "@/theme/useThemeColor";
@@ -438,22 +438,9 @@ const useStreamedCover = (itemKey: string, shown: boolean): StreamedCover | null
     itemKey,
   );
   const streamed = track !== null;
-  const cover = track?.ytSong === undefined ? undefined : streamedSongCover(track.ytSong);
   const thumb = track === null ? null : (track.thumbPath ?? null);
   // A song known by its video shows its album's square cover once found, as the rows do.
-  const albumCover = useSongArtwork(
-    shown ? cover : undefined,
-    shown && track
-      ? {
-          title: track.title,
-          artist: track.artist,
-          album: track.album,
-          videoId: track.ytSong?.videoId,
-        }
-      : undefined,
-    1200,
-  );
-  const album = albumCover && albumCover !== cover ? albumCover : null;
+  const album = useStreamedAlbumCover(shown ? track : null);
   return useMemo(
     () => (streamed ? { key: itemKey, thumb, album } : null),
     [streamed, itemKey, thumb, album],

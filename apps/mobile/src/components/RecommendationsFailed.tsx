@@ -1,10 +1,14 @@
+import { drawnTextSize, textEm } from "@wave/core";
+
 import { useLocalisation } from "@/localisation/localisation";
 import { View, type StyleProp, type ViewStyle } from "react-native";
 
 import { CELL } from "@/catalog/grid";
+import { useDrawnTextSizes } from "@/native/drawnTextSizes";
 
 import { Text } from "./Text";
 import { TextButton } from "./TextButton";
+import { SUBHEADLINE_SIZE } from "./textVariants";
 
 /**
  * The quiet line a recommendation surface shows when its read failed, with
@@ -21,15 +25,19 @@ export function RecommendationsFailed({
   message?: string;
 }) {
   const { strings } = useLocalisation();
+  const sizes = useDrawnTextSizes();
+  const text = message ?? strings.playbackText.couldntLoadRecommendations;
+  // Room for its longest word, without which Try Again goes under it.
+  const longest = Math.max(...text.split(" ").map(textEm)) * drawnTextSize(sizes, SUBHEADLINE_SIZE);
   return (
-    <View className="flex-row items-center" style={[{ gap: CELL }, style]}>
+    <View className="flex-row flex-wrap items-center" style={[{ columnGap: CELL }, style]}>
       <Text
         accessibilityLiveRegion="polite"
         variant="subheadline"
         tone="secondary"
-        className="flex-1"
+        style={{ flexGrow: 1, flexShrink: 1, flexBasis: longest }}
       >
-        {message ?? strings.playbackText.couldntLoadRecommendations}
+        {text}
       </Text>
       <TextButton label={strings.playbackText.tryAgain} onPress={onRetry} />
     </View>

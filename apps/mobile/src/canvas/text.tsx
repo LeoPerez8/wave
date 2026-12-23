@@ -9,9 +9,10 @@ import {
 } from "react";
 import { StyleSheet, type TextProps, type TextStyle } from "react-native";
 import { useResolveClassNames } from "uniwind";
+import { drawnTextSizes } from "@/native/drawnTextSizes";
 import { getCanvasParams } from "./params";
 import { textLayout } from "./textLayout";
-import { textScale } from "./textScale";
+import { drawnText } from "./textScale";
 
 const Text = require("react-native-web/dist/exports/Text")
   .default as typeof import("react-native").Text;
@@ -47,14 +48,15 @@ const useScaledStyle = (props: ScalingProps) => {
   const lineHeight = inline?.lineHeight ?? length(classes.lineHeight) ?? parent.lineHeight;
   const allowFontScaling = props.allowFontScaling ?? parent.allowFontScaling ?? true;
   const cap = props.maxFontSizeMultiplier ?? parent.maxFontSizeMultiplier;
-  const scale = textScale(getCanvasParams().fontScale, {
-    allowFontScaling,
-    maxFontSizeMultiplier: cap,
-  });
   const unscaled = { fontSize, lineHeight, allowFontScaling, maxFontSizeMultiplier: cap };
+  const drawn = drawnText(
+    { fontSize, lineHeight },
+    drawnTextSizes(getCanvasParams().fontScale),
+    unscaled,
+  );
   const scaled = {
-    fontSize: fontSize * scale,
-    ...(lineHeight === undefined ? {} : { lineHeight: lineHeight * scale }),
+    fontSize: drawn.fontSize,
+    ...(drawn.lineHeight === undefined ? {} : { lineHeight: drawn.lineHeight }),
   };
   return { unscaled, scaled };
 };

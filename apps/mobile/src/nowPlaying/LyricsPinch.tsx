@@ -1,4 +1,5 @@
 import {
+  keptLineHeight,
   lyricsPinchScroll,
   lyricsScale,
   lyricsScalePercent,
@@ -23,6 +24,7 @@ import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 
 import { CELL } from "@/catalog/grid";
 import { BACKDROP } from "@/chrome/chrome";
+import { useDrawnTextSizes } from "@/native/drawnTextSizes";
 import { setLyricsScale, useLyricsScale } from "@/settings/lyricsScale";
 
 import { LyricsSizePill, type LyricsSizePillState } from "./LyricsSizePill";
@@ -66,10 +68,13 @@ export function useLyricsScaleValue(): SharedValue<number> {
  * between stanzas.
  */
 export function useLyricsScaleStyles(scale: SharedValue<number>) {
-  const words = useAnimatedStyle(() => ({
-    fontSize: LINE_FONT.fontSize * scale.get(),
-    lineHeight: LINE_FONT.lineHeight * scale.get(),
-  }));
+  const sizes = useDrawnTextSizes();
+  const words = useAnimatedStyle(() => {
+    const fontSize = LINE_FONT.fontSize * scale.get();
+    const lineHeight = LINE_FONT.lineHeight * scale.get();
+    // As a title's: large text keeps room for its letters' feet.
+    return { fontSize, lineHeight: keptLineHeight(sizes, { fontSize, lineHeight }) };
+  });
   const translation = useAnimatedStyle(() => ({
     fontSize: TRANSLATION_FONT.fontSize * scale.get(),
     lineHeight: TRANSLATION_FONT.lineHeight * scale.get(),
