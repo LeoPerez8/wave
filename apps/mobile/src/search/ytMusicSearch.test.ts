@@ -83,8 +83,9 @@ for (const [build, { useYtMusicSection, useYtMusicSongsSection }] of Object.entr
     asked.length = 0;
     endpoints.length = 0;
     setOnline(false);
+    const states: ReturnType<typeof useYtMusicSongsSection>[] = [];
     function View() {
-      useYtMusicSongsSection("daft punk");
+      states.push(useYtMusicSongsSection("daft punk"));
       return createElement("view");
     }
 
@@ -95,11 +96,16 @@ for (const [build, { useYtMusicSection, useYtMusicSongsSection }] of Object.entr
       });
       await pause();
       assert.equal(asked.length, 0);
+      // Offline there is nothing to wait for: the Library's answer is the whole one.
+      assert.deepEqual([states.at(-1)!.searching, states.at(-1)!.block], [false, "offline"]);
 
+      states.length = 0;
       await act(async () => setOnline(true));
       await pause();
       assert.equal(asked.length, 1);
       assert.deepEqual(endpoints, ["searchSongs"]);
+      // Searching from the first render online, before the section hears of the query.
+      assert.ok(states.every(({ searching, block }) => searching && block === null));
     } finally {
       await act(() => renderer?.unmount());
       setOnline(true);

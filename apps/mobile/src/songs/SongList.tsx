@@ -16,7 +16,7 @@ import { AlphabetSpine } from "@/catalog/AlphabetSpine";
 import { IconButton } from "@/components/IconButton";
 import { Text } from "@/components/Text";
 import { Press } from "@/motion/Press";
-import { BODY_LINE, CELL, grid, songRowHeight } from "@/catalog/grid";
+import { BODY_LINE, CELL, songRowHeight, twoLineRowHeight } from "@/catalog/grid";
 import { SpineRow } from "@/library/SpineHead";
 import type { Spine } from "@/library/useSpine";
 import { heldAnimatedListScroll, heldListScroll } from "@/motion/HeldScrollLock";
@@ -153,7 +153,6 @@ export function SongList<T>({
   data,
   keyExtractor,
   song,
-  songHeight,
   context,
   onPlay,
   onMenu,
@@ -181,12 +180,11 @@ export function SongList<T>({
   // come from its state, not its screen's: named here, they were "untimed components" (#2399).
   useRenderCost("SongList");
   const { height: windowHeight, fontScale } = useWindowDimensions();
-  const given = useStagedRows(data, stagedRows, windowHeight);
+  const given = useStagedRows(data, stagedRows, windowHeight, fontScale);
+  const selecting = selection?.selecting === true;
   // TalkBack's drag-select: "Select to here" on each row the list can check, while selecting.
   const selectToLabel =
-    dragSelect !== undefined && selection?.selecting === true
-      ? dragSelect.selectToLabel
-      : undefined;
+    dragSelect !== undefined && selecting ? dragSelect.selectToLabel : undefined;
   const checkable = selection?.checkable;
   const listedActions = useMemo(
     () =>
@@ -215,7 +213,6 @@ export function SongList<T>({
     data,
     keyExtractor,
     song,
-    songHeight,
     context,
     onPlay,
     onMenu,
@@ -236,7 +233,8 @@ export function SongList<T>({
       if (entry.source.kind === "discHeader") {
         const key = keyExtractor(item, index);
         const shown = model.row(entry.source, {}, key);
-        const { menuLabel } = entry.source;
+        // The menu does nothing while selecting, so neither its button nor its long press shows.
+        const menuLabel = selecting ? undefined : entry.source.menuLabel;
         return (
           <DiscHead
             height={discHeadHeight(index, fontScale)}
@@ -249,7 +247,7 @@ export function SongList<T>({
       }
       return render(item, index);
     },
-    [song, renderSlot, model, keyExtractor, render, menu, fontScale],
+    [song, renderSlot, model, keyExtractor, render, menu, fontScale, selecting],
   );
   const row = useCallback(
     (props: LegendListRenderItemProps<T>) => <SpineRow inset={inset}>{placed(props)}</SpineRow>,
@@ -283,7 +281,7 @@ export function SongList<T>({
       renderItem={row}
       extraData={state}
       recycleItems
-      estimatedItemSize={songHeight ?? grid.row}
+      estimatedItemSize={twoLineRowHeight(fontScale)}
       getItemType={(item) => {
         const entry = song(item);
         if (entry === null) return `slot:${slotType?.(item) ?? "custom"}`;
@@ -296,14 +294,13 @@ export function SongList<T>({
         const entry = song(item);
         return entry === null
           ? slotSize === undefined
-            ? grid.row
+            ? twoLineRowHeight(fontScale)
             : slotSize(item)
           : entry.source.kind === "discHeader"
             ? discHeadHeight(index, fontScale)
             : isLead(entry)
               ? undefined
-              : (songHeight ??
-                songRowHeight(model.shape(entry.source, entry.state).oneLine, fontScale));
+              : songRowHeight(model.shape(entry.source, entry.state).oneLine, fontScale);
       }}
     />
   );

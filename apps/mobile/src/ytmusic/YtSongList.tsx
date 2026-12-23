@@ -71,6 +71,7 @@ import { occurrenceKeys } from "@/songs/songRowState";
 
 import { artistOpeningRequest } from "@wave/client/ytArtistFetch";
 import { askYtMusic } from "./askYtMusic";
+import { useBeenOnline } from "./beenOnline";
 import { DownloadProgressLine } from "./DownloadGroupControls";
 import { keepYtList, keptYtList } from "./knownYtPages";
 import {
@@ -177,7 +178,7 @@ const readPage =
  */
 export const useYtListPage = (screen: YtListScreen, id: string) => {
   const settled = useScreenSettled();
-  const connected = online();
+  const connected = useBeenOnline();
   const [attempt, setAttempt] = useState(0);
   const retry = useCallback(() => setAttempt((value) => value + 1), []);
   const key = `${screen}/${id}/${attempt}`;

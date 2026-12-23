@@ -41,7 +41,7 @@ export const mostListenedRecentlyQuery = (day: string, explicit: boolean) =>
 export const useMostListenedRecently = (
   enabled: boolean,
 ): readonly MagicQueueSeed<PlayableSongRow>[] | undefined => {
-  const day = useLocalDay();
+  const { day } = useLocalDay();
   const explicit = useDontPlayExplicit();
   const query = useMemo(() => mostListenedRecentlyQuery(day, explicit), [day, explicit]);
   const songs = useLastDefined(

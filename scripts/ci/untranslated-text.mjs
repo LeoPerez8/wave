@@ -146,6 +146,10 @@ export function findUntranslatedText(file, source) {
     (ts.getLeadingCommentRanges(source, node.getFullStart()) ?? []).some(({ pos, end }) =>
       NOT_UI.test(source.slice(pos, end)),
     );
+  /** `accessibilityValue={{ text }}`, which TalkBack reads; `text` elsewhere may be anything. */
+  const isSpokenValue = (node) =>
+    node.name.getText(tree) === "text" &&
+    /^accessibilityValue\b/.test(ts.findAncestor(node, ts.isJsxAttribute)?.getText(tree) ?? "");
   const visit = (node) => {
     if (ts.isThrowStatement(node) || ts.isNewExpression(node) || marked(node)) return;
     if (ts.isCallExpression(node)) {
@@ -162,7 +166,7 @@ export function findUntranslatedText(file, source) {
       value(node.initializer);
     if (
       ts.isPropertyAssignment(node) &&
-      UI_PROPERTIES.has(node.name.getText(tree).replace(/["']/g, ""))
+      (UI_PROPERTIES.has(node.name.getText(tree).replace(/["']/g, "")) || isSpokenValue(node))
     )
       value(node.initializer);
     if (ts.isJsxElement(node) && textComponent(node)) {

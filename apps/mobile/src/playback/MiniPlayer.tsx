@@ -6,6 +6,7 @@ import IconPlayerPlayFilled from "@tabler/icons-react-native/IconPlayerPlayFille
 import IconPlayerTrackNextFilled from "@tabler/icons-react-native/IconPlayerTrackNextFilled";
 import {
   concentricRadius,
+  fullRadius,
   playerTouchAllowed,
   resolveSkipSwipe,
   RETURN_SPRINGS,
@@ -36,7 +37,7 @@ import { scheduleOnRN } from "react-native-worklets";
 
 import { Artwork } from "@/catalog/Artwork";
 import { CELL, grid } from "@/catalog/grid";
-import { chrome, useTabBarTop } from "@/chrome/chrome";
+import { useMiniPlayerHeight, useTabBarTop } from "@/chrome/chrome";
 import { OnFloatingChrome } from "@/chrome/onFloatingChrome";
 import { IconButton } from "@/components/IconButton";
 import { Text } from "@/components/Text";
@@ -66,16 +67,14 @@ import { playerTrouble } from "./playbackStores";
 import { holdPlayingActions } from "./holdPlayingActions";
 import { useRenderCount } from "@/perf/perf";
 
-const RADIUS = chrome.miniPlayer / 2;
-
 const ART = CELL * 5;
 /** Gap between the artwork and the pill's leading edge. */
 const ART_INSET = CELL * 1.5;
-/** Artwork corners concentric with the pill's, worked out from its dimensions. */
+/** Artwork corners concentric with the pill's, worked out from its dimensions at font scale 1. */
 const ART_RADIUS = concentricRadius({
-  outerRadius: RADIUS,
+  outerRadius: fullRadius(grid.row),
   insetX: ART_INSET,
-  insetY: (chrome.miniPlayer - ART) / 2,
+  insetY: (grid.row - ART) / 2,
   size: ART,
 });
 
@@ -131,6 +130,8 @@ export const MiniPlayer = memo(function MiniPlayer({ backdropId, onOpen }: Props
   const heldUp = networkSignalHoldsUp(signal);
   const accent = useThemeColor("accent");
   const bottom = useTabBarTop();
+  const height = useMiniPlayerHeight();
+  const radius = fullRadius(height);
   const reduceMotion = useReducedMotion();
   // A swipe let go short springs back as far past rest as the Bounce amount says.
   const spring = useBounceSpring(RETURN_SPRINGS.miniPlayer);
@@ -260,20 +261,21 @@ export const MiniPlayer = memo(function MiniPlayer({ backdropId, onOpen }: Props
             pointerEvents="box-none"
             className="absolute"
             ref={pill}
-            style={{ left: grid.margin, right: grid.margin, bottom, height: chrome.miniPlayer }}
+            style={{ left: grid.margin, right: grid.margin, bottom, height }}
             onLayout={(event) => {
               const measured = Math.max(1, event.nativeEvent.layout.width);
               widthRef.current = measured;
               width.set(measured);
             }}
           >
-            <Glass backdropId={backdropId} cornerRadius={RADIUS} />
-            <View className="flex-1 overflow-hidden" style={{ borderRadius: RADIUS }}>
+            <Glass backdropId={backdropId} cornerRadius={radius} />
+            <View className="flex-1 overflow-hidden" style={{ borderRadius: radius }}>
               <GestureDetector gesture={pan}>
                 <Animated.View className="flex-1 flex-row items-center" style={contentStyle}>
                   <MiniPlayerSong
                     onOpen={onOpen}
                     pill={pill}
+                    radius={radius}
                     heldUp={heldUp}
                     tapEnabled={pansEnabled}
                   />
@@ -311,6 +313,8 @@ type SongProps = {
   onOpen: () => void;
   /** The pill, which the song's card (on a long press) floats beside and highlights. */
   pill: RefObject<ComponentRef<typeof View> | null>;
+  /** The pill's corner radius, which that highlight follows. */
+  radius: number;
   /** Whether the network holds the song up: its thumbnail loses its colour. */
   heldUp: boolean;
   /** Off while a long-press menu owns the touch. */
@@ -331,6 +335,7 @@ const tapOpen = (): void => {
 const MiniPlayerSong = memo(function MiniPlayerSong({
   onOpen,
   pill,
+  radius,
   heldUp,
   tapEnabled,
 }: SongProps) {
@@ -369,7 +374,7 @@ const MiniPlayerSong = memo(function MiniPlayerSong({
             if (!pressFollowsUiTap("miniPlayer", event.nativeEvent.timestamp)) onOpen();
           }}
           onLongPress={holdPlayingActions}
-          highlightAs={{ view: pill, radius: RADIUS }}
+          highlightAs={{ view: pill, radius }}
           haptic="selection"
           depth={0.015}
           className="flex-1 flex-row items-center self-stretch"
@@ -398,7 +403,7 @@ const MiniPlayerSong = memo(function MiniPlayerSong({
           onPress={togglePlayPause}
           // The same card as holding the song: anchored to the pill and highlighted with it.
           onLongPress={holdPlayingActions}
-          highlightAs={{ view: pill, radius: RADIUS }}
+          highlightAs={{ view: pill, radius }}
         />
         <NextButton />
       </View>

@@ -58,6 +58,7 @@ import { albumSelectionOf, ytAlbumSelectionOf } from "@/selection/mixedSelection
 import { dragRowsThrough } from "@/selection/dragRows";
 import { selectableRow } from "@/selection/selectableRow";
 import { useDragSelect } from "@/selection/useDragSelect";
+import { useKeptItems } from "@/selection/useKeptItems";
 import { useListSelection, type ListSelection } from "@/selection/useListSelection";
 import { mixedPageSongHandlers, songSelection } from "@/songs/mixedSongs";
 import { occurrenceKeys } from "@/songs/songRowState";
@@ -357,7 +358,9 @@ export function ArtistTabsList<S extends ArtistPageSong>({
   );
   // Selection is over the open tab's items: its covers, its Your albums or its songs, in its order.
   const selectable = useMemo(() => selectableItems(items, yourAlbums), [items, yourAlbums]);
-  const page = useListSelection({ items: selectable, keyOf: mixedItemKey, target });
+  // Find or a kind pill hides checked items without unchecking them, and the actions still take them.
+  const lookup = useKeptItems(selectable, mixedItemKey);
+  const page = useListSelection({ items: selectable, keyOf: mixedItemKey, target, lookup });
   const { end: endSelection } = page;
   const { query, clear: clearFind } = findInArtist;
   // Another tab (a tap on the bar, pinned or not, or a swipe) opens with Find empty and ends a

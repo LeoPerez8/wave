@@ -267,7 +267,6 @@ export function RelatedView({
               screenWidth={space.width}
               heading={strings.playbackText.songs}
               compact
-              songHeight={rowHeight}
               data={paged}
               keyExtractor={keyOf}
               song={entry}

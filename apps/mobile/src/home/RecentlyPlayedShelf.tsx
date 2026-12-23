@@ -29,6 +29,7 @@ import { openSmartPlaylistActions } from "@/madeForYou/SmartPlaylistCards";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 import { showError } from "@/overlay/alert";
 import { openSelectOnlyMenu } from "@/overlay/selectOnlyMenu";
+import { showToast } from "@/overlay/toast";
 import { openOnlineAlbumActions } from "@/stats/onlineAlbumActions";
 import { menuLongPress } from "@/motion/menuLongPress";
 import { playPlaylist } from "@/playback/actions";
@@ -48,6 +49,7 @@ import {
   type MixedItem,
 } from "@/playback/mixedItems";
 import { type HomeSelection, useHomeTiles } from "@/selection/useHomeSelection";
+import { useYtMusicEnabled } from "@/settings/ytMusic";
 import { PlayedAlbumCard, PlayedArtistCard } from "@/stats/PlayedEntityViews";
 import { openYtPlaylist, type YtListHead } from "@/ytmusic/routes";
 import { openYtSongActions } from "@/ytmusic/YtSongActions";
@@ -75,15 +77,24 @@ const songCover = (song: RecentSong | null): string | undefined =>
 const songItem = (song: RecentSong): MixedItem =>
   streamed(song) ? ytTrackItem(song as NativeYtSong) : trackItem(song);
 
-/** Plays [songs] from the top under [context], a streamed one streaming, a missing one left out. */
-const playRecent = (songs: readonly RecentSong[], context: PlayContext): Promise<unknown> =>
-  playPlaylist(
+/** Whether [song] can't play now: it streams, and YT Music is off. Its remote cover isn't asked for either. */
+const unplayable = (song: RecentSong | null, ytMusic: boolean): boolean =>
+  !ytMusic && song !== null && streamed(song);
+
+/**
+ * Plays [songs] from the top under [context], a streamed one streaming, a missing one left out.
+ * When nothing can play, a toast says why.
+ */
+const playRecent = async (songs: readonly RecentSong[], context: PlayContext): Promise<void> => {
+  const notice = await playPlaylist(
     songs.map((song) =>
       streamed(song) ? { source: "stream", song } : { source: "library", track: song },
     ),
     0,
     context,
   );
+  if (notice !== null) void showToast(notice);
+};
 
 /** Plays the mix [context] again: the songs played in it, under its replay context. */
 const playMixAgain = async (context: PlayContext): Promise<void> => {
@@ -170,6 +181,8 @@ function SmartPlaylistRecentCard({ id, selecting }: { id: MadeForYouId; selectin
  * album, artist or smart playlist card opens its page; a song's card plays
  * the song; a mix's plays it again. Each long-press opens the menu its kind has elsewhere. A
  * Library or YT Music album holding one song shows as that song, once (Core's `homeCardsShown`).
+ * With YT Music off, a streamed song's card and a mix's whose latest song streams are dimmed, and
+ * a tap that plays nothing says why.
  */
 export function RecentlyPlayedShelf({
   entries,
@@ -180,6 +193,7 @@ export function RecentlyPlayedShelf({
 }) {
   const { strings } = useLocalisation();
   const words = strings.home.recentlyPlayed;
+  const ytMusic = useYtMusicEnabled();
   const active = selection?.enabled ? selection : undefined;
   const selecting = active?.selecting ?? false;
   const albums = useMemo(
@@ -310,6 +324,7 @@ export function RecentlyPlayedShelf({
           }
           case "song": {
             const { song } = entry;
+            const unavailable = unplayable(song, ytMusic);
             const context: PlayContext = { kind: SONG_PLAY_CONTEXT, id: entry.context.id };
             return (
               <View key={key} style={{ paddingTop: SLEEVE_ROOM }}>
@@ -326,8 +341,9 @@ export function RecentlyPlayedShelf({
                         }
                       : song
                   }
-                  artworkUri={songCover(song)}
+                  artworkUri={unavailable ? undefined : songCover(song)}
                   size={COVER_ROW_TILE}
+                  unavailable={unavailable}
                   checked={checked(item)}
                   onPress={press(item, () => void playRecent([song], context))}
                   onLongPress={
@@ -348,16 +364,17 @@ export function RecentlyPlayedShelf({
             ) : null;
           }
           case "mix": {
+            const unavailable = unplayable(entry.song, ytMusic);
             const name = words.mixes[entry.context.kind] ?? words.mixes.mix!;
             return (
               <View key={key} style={{ paddingTop: SLEEVE_ROOM }}>
                 <SongCard
                   title={name}
                   artist={entry.song === null ? "" : entry.song.title}
-                  artworkUri={songCover(entry.song)}
+                  artworkUri={unavailable ? undefined : songCover(entry.song)}
                   size={COVER_ROW_TILE}
                   label={words.playAgain(name)}
-                  unavailable={selecting}
+                  unavailable={selecting || unavailable}
                   onPress={() => {
                     if (!selecting) void playMixAgain(entry.context);
                   }}

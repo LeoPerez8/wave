@@ -29,7 +29,14 @@ import { Artwork } from "@/catalog/Artwork";
 import { Text } from "@/components/Text";
 import { TITLE3_SIZE } from "@/components/textVariants";
 import { ExplicitBadge } from "@/catalog/ExplicitBadge";
-import { CELL, grid, LEAD_INSET, songRowHeight } from "@/catalog/grid";
+import {
+  CELL,
+  compactRowHeight,
+  grid,
+  LEAD_INSET,
+  songRowHeight,
+  twoLineRowHeight,
+} from "@/catalog/grid";
 import { MEMBER_CIRCLE_ROW, MemberCircle } from "@/catalog/MemberCircle";
 import { useLocalisation } from "@/localisation/localisation";
 import { RankNumber } from "@/catalog/RankNumber";
@@ -48,7 +55,6 @@ const nativeMenus =
     : null;
 
 export interface SongRowActions {
-  readonly songHeight?: number | undefined;
   readonly summaryMenu?:
     | {
         id: number;
@@ -101,14 +107,15 @@ const STATE_MARK = 14;
 
 const NO_ACTIONS: readonly AccessibilityActionInfo[] = [];
 /**
- * The trailing column: the length's width; a ranking's compact plays ("5×") from that width,
+ * The trailing column: the length's width, which grows with its text; a ranking's compact plays ("5×") from that width,
  * growing for a long count or a large font instead of clipping; or a wider label.
  */
 const TRAILING = {
-  length: { width: CELL * 5, textAlign: "right" },
-  count: { minWidth: CELL * 5, textAlign: "right" },
-  wide: { minWidth: CELL * 9, textAlign: "right" },
-} as const;
+  length: (fontScale: number) =>
+    ({ width: CELL * 5 * Math.max(1, fontScale), textAlign: "right" }) as const,
+  count: () => ({ minWidth: CELL * 5, textAlign: "right" }) as const,
+  wide: () => ({ minWidth: CELL * 9, textAlign: "right" }) as const,
+};
 /** Search's lead song's cover (#2372): 72dp. */
 const LEAD_COVER = CELL * 9;
 const LEAD_GAP = CELL * 2;
@@ -195,13 +202,15 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
         accessible
         accessibilityLabel={props.accessibilityLabel}
         className="flex-row items-center"
-        style={{ height: props.songHeight ?? grid.row }}
+        style={{ height: twoLineRowHeight(fontScale) }}
       >
         <Artwork uri={undefined} size={grid.rowCover} radius={RADIUS.row} />
       </View>
     );
   const cover = props.compact ? grid.compactCover : grid.rowCover;
-  const rowHeight = props.songHeight ?? songRowHeight(props.oneLine, fontScale);
+  const rowHeight = props.compact
+    ? compactRowHeight(fontScale)
+    : songRowHeight(props.oneLine, fontScale);
   const fileIcon = (
     <IconFileOff size={FILE_MARK} color={tertiary} strokeWidth={ICON.button.stroke} />
   );
@@ -337,7 +346,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
               tone="secondary"
               tabular
               numberOfLines={1}
-              style={TRAILING[props.trailingWidth]}
+              style={TRAILING[props.trailingWidth](fontScale)}
             >
               {props.trailingText}
             </Text>

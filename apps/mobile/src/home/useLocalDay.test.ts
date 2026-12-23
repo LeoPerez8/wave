@@ -12,7 +12,9 @@ test("the Home recent-list day changes just after local midnight while mounted",
   t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: midnight - 60_000 });
   const days: string[] = [];
   function Reader() {
-    days.push(useLocalDay());
+    const { day, time } = useLocalDay();
+    days.push(day);
+    assert.equal(new Date(time).toDateString(), day);
     return null;
   }
   let renderer: ReactTestRenderer | undefined;

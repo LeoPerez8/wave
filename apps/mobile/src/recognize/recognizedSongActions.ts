@@ -15,9 +15,12 @@ import {
 import type { ArtistRow, SongRow } from "@wave/client";
 
 import { readMenuSound } from "@/library/findLyricsAndGenre";
+import { RECOGNIZED_SONGS_PATH } from "@/library/recognizedSongs";
 import { currentPath } from "@/library/routes";
+import { router } from "@/lib/timingRouter";
 import { currentLocalisation } from "@/localisation/localisation";
 import type { NativeYtSong } from "@/native/waveYtMusic";
+import { leaveNowPlayingFor } from "@/nowPlaying/leaveNowPlaying";
 import { openRelated } from "@/nowPlaying/openRelated";
 import { showError } from "@/overlay/alert";
 import { targetFacts, tracksTarget } from "@/playback/actionTargets";
@@ -106,6 +109,12 @@ export const recognizedGoTo = (result: Result): { album: boolean; artist: boolea
     artist: entries.some(({ action }) => action === "goToArtist"),
   };
 };
+
+/** See recognized songs: their page, in sight, and not again over itself. */
+export const openRecognizedSongs = (): void =>
+  leaveNowPlayingFor(() => {
+    if (currentPath() !== RECOGNIZED_SONGS_PATH) router.push(RECOGNIZED_SONGS_PATH);
+  });
 
 /** Runs [action] for [result]; whoever offered it has closed what needs closing. */
 export const runRecognizedSongAction = (action: RecognizedSongAction, result: Result): void => {

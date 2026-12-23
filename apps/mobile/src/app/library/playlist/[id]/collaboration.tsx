@@ -9,7 +9,7 @@ import { parseId } from "@/library/routes";
 
 /** A collaborative playlist's Collaboration screen: its members, invites and way out. */
 export default function CollaborationRoute() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, overPlaylist } = useLocalSearchParams<{ id: string; overPlaylist?: string }>();
   const playlistId = parseId(id);
   const detail = usePlaylist(playlistId);
   const collaboration = useShownCollaborations().get(playlistId);
@@ -21,6 +21,7 @@ export default function CollaborationRoute() {
       playlist={detail.playlist}
       items={detail.items}
       collaboration={collaboration}
+      overPlaylist={overPlaylist === "1"}
     />
   );
 }

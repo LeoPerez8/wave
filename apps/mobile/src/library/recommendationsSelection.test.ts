@@ -90,6 +90,7 @@ const [{ PlaylistRecommendations, usePlaylistRecommendationsSelection }, selecti
       "@/catalog/grid": stubModule(`
         export const CELL = 4;
         export const grid = { row: 56, margin: 16 };
+        export const twoLineRowHeight = () => 56;
       `),
       "@/catalog/Skeletons": stubModule(nothing("ControlledTrackRowSkeleton SkeletonGroup")),
       "@/catalog/TitledSection": stubModule(`
