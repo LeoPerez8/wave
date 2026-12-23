@@ -84,7 +84,7 @@ import {
   cycleRepeat,
   moveQueueEntry,
   playQueueEntry,
-  removeQueueEntry,
+  removeQueueEntries,
   toggleShuffle,
 } from "@/playback/actions";
 import { openQueuedSongActions } from "@/playback/ActionsMenu";
@@ -430,7 +430,7 @@ const UpNextRow = memo(function UpNextRow({
           size={grid.upNextCell}
           tone="secondary"
           label={strings.playbackText.removeValueFromUpNext(title)}
-          onPress={() => removeQueueEntry(key)}
+          onPress={() => void removeQueueEntries([key])}
         />
         <GestureDetector gesture={pan}>
           <View
@@ -891,7 +891,7 @@ export const UpNextList = memo(function UpNextList({
         const index = onScreen.current.entries.findIndex((entry) => entry.key === key);
         if (name === "longpress") openMenu(key);
         else if (anySelecting()) return;
-        else if (name === "remove") void removeQueueEntry(key);
+        else if (name === "remove") void removeQueueEntries([key]);
         else if (name === "moveUp")
           void moveQueueEntry(upNextMove(queueState.get(), key, index - 1));
         else if (name === "moveDown")

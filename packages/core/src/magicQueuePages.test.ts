@@ -421,10 +421,10 @@ describe("the draw leans towards what the listener plays", () => {
         ...[...skipped].flatMap((id) => [2, 5, 9].map((ago) => ended(id, ago, "skipped"))),
       ],
       favorites: [
-        ...[...starred].map((id) => ({ trackId: String(id), changedAt: NOW - 10 * DAY })),
+        ...[...starred].map((id) => ({ trackId: String(id), starredAt: NOW - 10 * DAY })),
         ...longAgo.map((artist) => ({
           trackId: String(songOf(artist, 2)),
-          changedAt: NOW - 350 * DAY,
+          starredAt: NOW - 350 * DAY,
         })),
       ],
       downloads: [],

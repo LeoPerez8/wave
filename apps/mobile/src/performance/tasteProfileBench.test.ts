@@ -10,7 +10,7 @@ test("taste input evidence preserves every field and array order while ignoring 
     ],
     history: {
       plays: [{ trackId: "1", startedAt: 10, listenedMs: 20, endReason: "completed" as const }],
-      favorites: [{ trackId: "2", changedAt: 30 }],
+      favorites: [{ trackId: "2", starredAt: 30 }],
       downloads: [{ trackId: "3", downloadedAt: 40 }],
     },
   };
@@ -26,7 +26,7 @@ test("taste input evidence preserves every field and array order while ignoring 
       })),
       history: {
         plays: [{ startedAt: 10, listenedMs: 20, endReason: "completed", trackId: "1" }],
-        favorites: [{ changedAt: 30, trackId: "2" }],
+        favorites: [{ starredAt: 30, trackId: "2" }],
         downloads: [{ downloadedAt: 40, trackId: "3" }],
       },
     }),
@@ -35,7 +35,7 @@ test("taste input evidence preserves every field and array order while ignoring 
   for (const history of [
     { ...input.history, plays: [{ ...input.history.plays[0]!, listenedMs: 21 }] },
     { ...input.history, plays: [{ ...input.history.plays[0]!, endReason: "skipped" as const }] },
-    { ...input.history, favorites: [{ trackId: "2", changedAt: 31 }] },
+    { ...input.history, favorites: [{ trackId: "2", starredAt: 31 }] },
     { ...input.history, downloads: [{ trackId: "3", downloadedAt: 41 }] },
     {
       ...input.history,
