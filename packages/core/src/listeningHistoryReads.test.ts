@@ -205,6 +205,26 @@ test("plays removed leave a long loaded list with no read, and Undo reads them a
   reads.stop();
 });
 
+test("without a read of plays alone, plays put back come with the rows shown read again", async () => {
+  const { asked, readPage } = heldReads();
+  const shown: (readonly number[])[] = [];
+  const reads = listeningHistoryReads({
+    initial: { rows: newestFirst(50, 1), next: null, newer: null },
+    readPage,
+    onPage: ({ rows }) => shown.push(ids(rows)),
+    onLoading: () => {},
+    onError: () => {},
+  });
+  reads.remove([49]);
+  assert.ok(!shown.at(-1)!.includes(49));
+  reads.restore([49]);
+  assert.deepEqual(asked[0]?.from, { before: undefined });
+  asked[0]!.resolve({ rows: newestFirst(50, 1), next: null, newer: null });
+  await settle();
+  assert.deepEqual(shown.at(-1), ids(newestFirst(50, 1)));
+  reads.stop();
+});
+
 test("a removal that leaves few rows reads the next page, so the list doesn't end early", async () => {
   const rows = newestFirst(60, 11);
   const { asked, reads, shown } = loaded({ rows, next: row(11), newer: null });

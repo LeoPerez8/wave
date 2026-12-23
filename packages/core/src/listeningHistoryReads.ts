@@ -101,8 +101,11 @@ export const listeningHistoryReads = <Row extends ListeningHistoryCursor>({
   readonly initial: ListeningHistoryPageOf<Row>;
   readonly around?: number | undefined;
   readonly readPage: (from: ListeningHistoryFrom) => Promise<ListeningHistoryPageOf<Row>>;
-  /** The plays [ids] the history lists, in any order. */
-  readonly readPlays: (ids: readonly number[]) => Promise<readonly Row[]>;
+  /**
+   * The plays [ids] the history lists, in any order. A client that removes no plays itself leaves
+   * it out: `restore` then reads the rows shown again.
+   */
+  readonly readPlays?: (ids: readonly number[]) => Promise<readonly Row[]>;
   /** [edited]: rows shown may have left or come back, rather than a page or a new play joining. */
   readonly onPage: (page: ListeningHistoryPageOf<Row>, edited: boolean) => void;
   readonly onLoading: (loading: boolean) => void;
@@ -148,6 +151,7 @@ export const listeningHistoryReads = <Row extends ListeningHistoryCursor>({
   const bringBack = async (): Promise<void> => {
     const ids = restoring;
     restoring = [];
+    if (readPlays === undefined) return run("refresh");
     busy = true;
     removedMeanwhile.clear();
     try {
