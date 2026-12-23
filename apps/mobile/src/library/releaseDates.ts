@@ -71,7 +71,7 @@ export const releaseStatus = persistedSetting<Readonly<Record<number, ReleasePro
 const keepReleaseDate = async (track: LookupInput, answer: ReleaseAnswer): Promise<void> => {
   if (answer.source !== "first-release" || !answer.date) return;
   const { date } = answer;
-  const held = heldReleaseDate(track.song);
+  const held = heldReleaseDate(track.song, track.key);
   if (held !== null || track.trackId === null) return;
   const id = track.trackId;
   const saved = await appRuntime.runPromise(
@@ -149,7 +149,7 @@ function* prepareLookup(input: Iterable<LookupInput>) {
   const songs: ReleaseLookupSong[] = [];
   for (const track of input) {
     const { song, trackId, key } = track;
-    const held = heldReleaseDate(song);
+    const held = heldReleaseDate(song, key);
     if (held === null) {
       keys.push(key);
       if (trackId !== null) {
@@ -359,9 +359,12 @@ const run = async (): Promise<void> => {
         const input = await job.input(job.selected);
         if (!job.selected()) continue;
         const { songs, tracksByReleaseKey, keys } = await steps(prepareLookup(input));
-        if (keys.length)
-          await releaseAnswers.warm(keys, job.selected, () => startupTurn(releaseWork));
+        const warmed =
+          keys.length === 0 ||
+          (await releaseAnswers.warm(keys, job.selected, () => startupTurn(releaseWork)));
         if (!job.selected()) continue;
+        // Unread answers would look never asked, and their songs be asked again: retry later.
+        if (!warmed) throw new Error("Release answers not read");
         const chosen = job.playlistId !== null && sortChosen.has(job.playlistId);
         const toKeep = await steps(applyAnswers(songs, chosen, tracksByReleaseKey));
         if (chosen && job.playlistId !== null) sortChosen.delete(job.playlistId);

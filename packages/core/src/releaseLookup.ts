@@ -438,8 +438,9 @@ export const lookUpReleaseDates = async ({
   const fail = async (song: ReleaseLookupSong) => {
     failed = true;
     if (song.answer?.source === "first-release") return;
-    const fallback = song.answer?.source === "album" ? song.answer.date : null;
-    await answer(song, releaseAnswer([], [], song.year, fallback, now(), true));
+    const found = releaseAnswer([], [], song.year, null, now(), true);
+    const { date, source } = song.answer ?? found;
+    await answer(song, found.date === null && date !== null ? { ...found, date, source } : found);
   };
   const earliestAlbumDate = async (candidates: readonly ReleaseCandidate[]) => {
     const dates: ReleaseDate[] = [];

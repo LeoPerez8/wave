@@ -752,6 +752,18 @@ describe("a playlist's lookup run", () => {
     });
   });
 
+  test("a failed request keeps the Year another copy of the song gave", async () => {
+    // The key's answer came from a file with a Year; this copy, a streamed one, has none.
+    const before: ReleaseAnswer = { date: "1999", source: "year", retryAt: 0 };
+    const { end, answers } = await run([song(1, { answer: before })], {
+      search: async () => {
+        throw new Error("Release lookup HTTP 503");
+      },
+    });
+    assert.equal(end, "failed");
+    assert.deepEqual(answers.get("song 1"), { ...before, retryAt: 60_000, version });
+  });
+
   test("one album Deezer refuses fails that song, not the others in its query", async () => {
     const { end, answers } = await run([song(1), song(2)], {
       // Only song 2's recordings have a first release.
