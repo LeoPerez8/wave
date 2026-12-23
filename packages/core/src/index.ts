@@ -315,11 +315,13 @@ export { pixelPalette } from "./pixelPalette.ts";
 export { pressAfterUiTap, settleSheet, sheetTap } from "./sheet.ts";
 export type { PressAfterUiTap, SheetDrag, SheetState, SheetTouch } from "./sheet.ts";
 export {
+  dragInGroup,
   reorderGridShift,
   reorderGridTarget,
   reorderScrollSpeed,
   reorderShift,
   reorderTarget,
+  withinDragGroup,
 } from "./reorder.ts";
 export type { ReorderDrag, ReorderEdge, ReorderGridDrag, ReorderRow } from "./reorder.ts";
 export {
@@ -771,19 +773,27 @@ export type { PlaylistLayout } from "./playlistLayout.ts";
 export { keepAddToPlaylistOrder, sortPlaylistsForAdd } from "./addToPlaylistOrder.ts";
 export type { AddToPlaylistChoice } from "./addToPlaylistOrder.ts";
 export {
+  PINNED_PLAYLISTS_SETTING,
   PLAYLIST_ORDER_SETTING,
   PLAYLIST_SORTS,
   choosePlaylistSort,
+  keepPinnedPlaylists,
   movePlaylist,
+  moveShownPlaylist,
+  parsePinnedPlaylists,
   parsePlaylistOrder,
+  pinPlaylist,
   samePlaylistOrder,
+  showPlaylists,
   sortPlaylists,
+  storedPinnedPlaylists,
   storedPlaylistOrder,
 } from "./playlistSort.ts";
 export type {
   PlaylistOrder,
   PlaylistOrdering,
   PlaylistSort,
+  ShownPlaylists,
   SortablePlaylist,
 } from "./playlistSort.ts";
 export {

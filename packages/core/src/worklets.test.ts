@@ -6,6 +6,7 @@ import {
   currentLyricIndex,
   currentLyricWordIndex,
   dragCover,
+  dragInGroup,
   edgeScrollSpeed,
   extrapolatePosition,
   elapsedWavePath,
@@ -29,6 +30,7 @@ import {
   settleSheet,
   sheetTap,
   stepNowPlayingSheet,
+  withinDragGroup,
 } from "./index.ts";
 
 // The app calls these on the UI thread, inside Reanimated worklets: the
@@ -47,6 +49,7 @@ const onUiThread = {
   currentLyricIndex,
   currentLyricWordIndex,
   dragCover,
+  dragInGroup,
   edgeScrollSpeed,
   extrapolatePosition,
   elapsedWavePath,
@@ -70,6 +73,7 @@ const onUiThread = {
   settleSheet,
   sheetTap,
   stepNowPlayingSheet,
+  withinDragGroup,
 };
 
 const startsWithWorkletDirective = (fn: (...args: never[]) => unknown): boolean =>

@@ -4,7 +4,7 @@
  * What the playlist allows decides the rest: only an owned playlist is renamed, shared, made
  * collaborative, fixed or deleted; a YT Music playlist offers its download entries. An owned
  * playlist's download entries wait in the menu's reserved slot (`downloadSlot`), placed after
- * Add to Playlist by `orderMenuEntries`, since its menu opens before its entries are read.
+ * Add to Playlist and its pin by `orderMenuEntries`, since its menu opens before its entries are read.
  */
 
 import { playlistAbilities } from "./playlistAbilities.ts";
@@ -18,6 +18,8 @@ export type PlaylistMenuSource =
       readonly collaboration: "owner" | "member" | undefined;
       /** Fix Songs has something to do: online lookups are on and a song needs it. */
       readonly fixSongs: boolean;
+      /** Whether it's pinned to the top of the Playlists list; none where that list has no pins. */
+      readonly pinned?: boolean | undefined;
     }
   | {
       readonly kind: "stream";
@@ -42,6 +44,8 @@ export type PlaylistMenuAction =
   | "addToQueue"
   | "magicQueue"
   | "addToPlaylist"
+  | "pinPlaylist"
+  | "unpinPlaylist"
   | YtPlaylistDownloadAction
   | "removeDownloads"
   | "pauseDownloads"
@@ -61,7 +65,7 @@ export interface PlaylistMenuEntry {
 
 /**
  * A playlist's menu entries, in order: Play Next, Add to Queue, Magic Queue (YT Music on), Add to
- * Playlist; a YT Music playlist's Pause or Resume Downloads then its download entries; an owned
+ * Playlist; an owned playlist's Pin to Top or Unpin; a YT Music playlist's Pause or Resume Downloads then its download entries; an owned
  * playlist's Rename Playlist, Share, its Collaboration (or Make Collaborative), Fix Songs, then
  * Leave Playlist (a member's) or Delete Playlist; Select. Play and Shuffle are the layout's.
  */
@@ -81,6 +85,9 @@ export const playlistMenu = ({
   const own: PlaylistMenuEntry[] =
     source.kind === "owned"
       ? [
+          ...(source.pinned === undefined
+            ? []
+            : [{ action: source.pinned ? "unpinPlaylist" : "pinPlaylist" } as const]),
           { action: "renamePlaylist" },
           // Shared as a playlist on another service, from its menu alone (#483).
           { action: "share" },

@@ -160,3 +160,57 @@ export const reorderGridShift = ({
     y: Math.floor(place / columns) - Math.floor(index / columns),
   };
 };
+
+/**
+ * [to] kept in the group of the item dragged from [from], in a list whose first [boundary]
+ * items are a group of their own (0: one group).
+ */
+export const withinDragGroup = (from: number, to: number, boundary: number): number => {
+  "worklet";
+  return from < boundary ? Math.min(to, boundary - 1) : Math.max(to, boundary);
+};
+
+/**
+ * How far a dragged tile moves when it stops where its group ends (`withinDragGroup`): the
+ * travel nearest to [dx], [dy] that keeps it over its group's cells. In a grid the two groups
+ * can share a row, each keeping to its side of it. The list's outer edges stop nothing.
+ */
+export const dragInGroup = ({
+  from,
+  dx,
+  dy,
+  cellWidth,
+  cellHeight,
+  columns,
+  count,
+  boundary,
+}: ReorderGridDrag & { readonly boundary: number }): {
+  readonly dx: number;
+  readonly dy: number;
+} => {
+  "worklet";
+  if (boundary <= 0 || boundary >= count) return { dx, dy };
+  const first = from < boundary;
+  const column = from % columns;
+  const row = Math.floor(from / columns);
+  const y = row + dy / cellHeight;
+  // The row the second group starts in, and how many of the first group's tiles share it.
+  const edgeRow = Math.floor(boundary / columns);
+  const shared = boundary % columns;
+  // Over the rows its group has to itself.
+  const ownRow = first ? edgeRow - 1 : shared === 0 ? edgeRow : edgeRow + 1;
+  const ownY = first ? Math.min(y, ownRow) : Math.max(y, ownRow);
+  const own = { dx, dy: ownY === y ? dy : (ownY - row) * cellHeight };
+  if (shared === 0) return own;
+  // Over those and its side of the shared row.
+  const x = column + dx / cellWidth;
+  const sideX = first ? Math.min(x, shared - 1) : Math.max(x, shared);
+  const sideY = first ? Math.min(y, edgeRow) : Math.max(y, edgeRow);
+  const side = {
+    dx: sideX === x ? dx : (sideX - column) * cellWidth,
+    dy: sideY === y ? dy : (sideY - row) * cellHeight,
+  };
+  const hasOwnRows = first ? edgeRow > 0 : count > (edgeRow + 1) * columns;
+  if (!hasOwnRows) return side;
+  return Math.abs(own.dy - dy) <= Math.hypot(side.dx - dx, side.dy - dy) ? own : side;
+};

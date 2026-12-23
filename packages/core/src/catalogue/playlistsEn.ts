@@ -99,6 +99,8 @@ export const playlistsEn = {
   importPlaylists: "Import Playlists",
   moveUp: "Move up",
   moveDown: "Move down",
+  /** Said after a pinned playlist's name and count, for its pin. */
+  pinned: "Pinned",
   removed: (count: number): string =>
     plural("en", count, {
       one: "Song removed from playlist",

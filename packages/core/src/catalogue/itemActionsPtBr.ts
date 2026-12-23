@@ -8,6 +8,8 @@ export const itemActionsPtBr: typeof itemActionsEn = {
     addToQueue: "Adicionar à fila",
     magicQueue: "Fila Mágica",
     addToPlaylist: "Adicionar à playlist",
+    pinPlaylist: "Fixar no topo",
+    unpinPlaylist: "Desafixar",
     favorite: "Favoritar",
     unfavorite: "Remover das Favoritas",
     dislike: "Não gostei",

@@ -2,11 +2,13 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
+  dragInGroup,
   reorderGridShift,
   reorderGridTarget,
   reorderScrollSpeed,
   reorderShift,
   reorderTarget,
+  withinDragGroup,
 } from "./index.ts";
 
 // Track rows are 56 dp tall.
@@ -185,5 +187,77 @@ describe("reorderGridShift", () => {
       { x: 0, y: -1 },
       { x: 0, y: 0 },
     ]);
+  });
+});
+
+describe("a drag inside its group", () => {
+  const list = { dx: 0, cellWidth: 1, cellHeight: 50, columns: 1, count: 6, boundary: 2 };
+
+  test("lands inside it, at its edge at most", () => {
+    assert.equal(withinDragGroup(0, 4, 2), 1);
+    assert.equal(withinDragGroup(4, 0, 2), 2);
+    assert.equal(withinDragGroup(4, 5, 2), 5);
+    assert.equal(withinDragGroup(3, 0, 0), 0);
+  });
+
+  test("in a list, stops over its last place, either way", () => {
+    assert.equal(dragInGroup({ ...list, from: 0, dy: 400 }).dy, 50);
+    assert.equal(dragInGroup({ ...list, from: 0, dy: 30 }).dy, 30);
+    assert.equal(dragInGroup({ ...list, from: 4, dy: -400 }).dy, -100);
+    assert.equal(dragInGroup({ ...list, from: 4, dy: 400 }).dy, 400);
+  });
+
+  test("one group, or every item in the first, stops nothing", () => {
+    for (const boundary of [0, 6])
+      assert.deepEqual(dragInGroup({ ...list, boundary, from: 1, dy: 900 }), { dx: 0, dy: 900 });
+  });
+
+  const grid = { cellWidth: 100, cellHeight: 100, columns: 2, count: 7 };
+
+  test("in a grid whose groups end with a row, stops at that row", () => {
+    assert.deepEqual(dragInGroup({ ...grid, boundary: 2, from: 0, dx: 90, dy: 200 }), {
+      dx: 90,
+      dy: 0,
+    });
+    assert.deepEqual(dragInGroup({ ...grid, boundary: 2, from: 4, dx: 0, dy: -200 }), {
+      dx: 0,
+      dy: -100,
+    });
+  });
+
+  test("in a grid whose groups share a row, each keeps to its side of it", () => {
+    // Three pinned: 0 1 / 2 [3] / 4 5 / 6.
+    const shared = { ...grid, boundary: 3 };
+    assert.deepEqual(dragInGroup({ ...shared, from: 0, dx: 0, dy: 100 }), { dx: 0, dy: 100 });
+    assert.deepEqual(dragInGroup({ ...shared, from: 1, dx: 0, dy: 40 }), { dx: 0, dy: 0 });
+    assert.deepEqual(dragInGroup({ ...shared, from: 2, dx: 60, dy: 0 }), { dx: 0, dy: 0 });
+    assert.deepEqual(dragInGroup({ ...shared, from: 3, dx: -40, dy: 0 }), { dx: 0, dy: 0 });
+    assert.deepEqual(dragInGroup({ ...shared, from: 5, dx: 0, dy: -100 }), { dx: 0, dy: -100 });
+  });
+
+  test("a lone tile sharing the only row its group has doesn't leave its place", () => {
+    assert.deepEqual(dragInGroup({ ...grid, boundary: 1, from: 0, dx: 100, dy: 0 }), {
+      dx: 0,
+      dy: 0,
+    });
+    assert.deepEqual(dragInGroup({ ...grid, count: 2, boundary: 1, from: 1, dx: -100, dy: 0 }), {
+      dx: 0,
+      dy: 0,
+    });
+  });
+
+  test("wherever the finger goes, the tile lands in its group without a jump after the drop", () => {
+    for (const boundary of [1, 2, 3, 4, 5])
+      for (let from = 0; from < grid.count; from++)
+        for (let dx = -250; dx <= 250; dx += 50)
+          for (let dy = -450; dy <= 450; dy += 50) {
+            const kept = dragInGroup({ ...grid, boundary, from, dx, dy });
+            const to = reorderGridTarget({ ...grid, from, ...kept });
+            assert.equal(
+              withinDragGroup(from, to, boundary),
+              to,
+              JSON.stringify({ boundary, from, dx, dy }),
+            );
+          }
   });
 });

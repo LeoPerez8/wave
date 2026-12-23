@@ -72,6 +72,8 @@ export interface ActionItem {
   readonly download?: YtDownloadStatus | null | undefined;
   /** A playlist shown with an image of its own instead of its mosaic. */
   readonly hasImage?: boolean | undefined;
+  /** A playlist of the Playlists list, and whether it's pinned to its top; none where pins don't exist. */
+  readonly pinned?: boolean | undefined;
   /**
    * A collaborative playlist (docs/spec.md, "Collaborative playlists"): the account signed in
    * owns it, or is another member.
@@ -184,6 +186,8 @@ export type ItemAction =
   | "addToQueue"
   | "magicQueue"
   | "addToPlaylist"
+  | "pinPlaylist"
+  | "unpinPlaylist"
   | "favorite"
   | "unfavorite"
   | "dislike"
@@ -485,6 +489,7 @@ export const itemActions = <A extends LibraryArtistRef = LibraryArtistRef>(
         kind: "owned",
         collaboration: one.collaboration,
         fixSongs: collectionOffersFixSongs(subject),
+        pinned: one.pinned,
       },
       ytMusic: subject.ytMusic !== false,
       selectable: subject.selectable,
