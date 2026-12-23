@@ -160,6 +160,29 @@ class FreezeWatchdogTest {
   }
 
   @Test
+  fun aWatchdogThatFailedSaysNothingOfAPause() {
+    watchdog.watch(FreezeWatch("JS", 3_000, { now }, { throw IllegalStateException("no queue") }))
+    watchdog.activityStarted()
+    seconds(1)
+    assertNull(ticking)
+    now += 10_000
+    assertEquals(0L, watchdog.pausedMs(0, now))
+
+    // Another of Wave's screens starts it again: Wave was on screen all along.
+    watchdog.activityStarted()
+    assertEquals(0L, watchdog.pausedMs(0, now))
+    seconds(1)
+    now += 5_000
+    watchdog.activityStopped()
+    watchdog.activityStopped()
+    val left = now
+    now += 4_000
+    assertEquals(4_000L, watchdog.pausedMs(0, now))
+    watchdog.activityStarted()
+    assertEquals(4_000L, watchdog.pausedMs(0, left + 4_000))
+  }
+
+  @Test
   fun offScreenNothingSaysTheProcessRan() {
     watchdog.activityStarted()
     seconds(3)

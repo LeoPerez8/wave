@@ -18,8 +18,10 @@ class FreezeWatchdog(private val clock: () -> Long, private val repeat: (Runnabl
   private var startedActivities = 0
   private var stop: (() -> Unit)? = null
 
-  /** The last tick, or when Wave left the screen: from then on nothing says the process ran. */
+  /** The last tick, or the ticking's start. */
   private var heardAt = 0L
+  /** When Wave left the screen; null while it's on it ([startedActivities]) or never was. */
+  private var leftAt: Long? = null
   /** The latest spans the process is known not to have run, oldest first. */
   private val silences = ArrayDeque<LongRange>()
 
@@ -32,11 +34,12 @@ class FreezeWatchdog(private val clock: () -> Long, private val repeat: (Runnabl
   /** One of Wave's activities started: Wave is on screen. */
   @Synchronized
   fun activityStarted() {
-    startedActivities++
-    if (stop != null) return
-    // Off screen until now: nothing says the process ran.
     val now = clock()
-    silent(heardAt..now)
+    startedActivities++
+    // Off screen until now: nothing says the process ran.
+    leftAt?.let { silent(it..now) }
+    leftAt = null
+    if (stop != null) return
     heardAt = now
     stop = repeat(Runnable(::tick))
   }
@@ -44,8 +47,11 @@ class FreezeWatchdog(private val clock: () -> Long, private val repeat: (Runnabl
   /** One of Wave's activities stopped: once none is started, Wave is in the background. */
   @Synchronized
   fun activityStopped() {
-    if (startedActivities > 0) startedActivities--
-    if (startedActivities == 0) halt()
+    if (startedActivities == 0) return
+    startedActivities--
+    if (startedActivities > 0) return
+    halt()
+    leftAt = clock()
   }
 
   @Synchronized
@@ -84,7 +90,8 @@ class FreezeWatchdog(private val clock: () -> Long, private val repeat: (Runnabl
   fun pausedMs(from: Long, to: Long): Long {
     val now = clock()
     // Asked before the first tick after a pause, that silence is still open.
-    val open = if (stop == null) heardAt..now else late(now)
+    // A watchdog that failed ([tick]) knows of no pause: only leaving the screen counts then.
+    val open = leftAt?.let { it..now } ?: if (stop == null) null else late(now)
     return (silences + listOfNotNull(open)).sumOf { maxOf(0L, minOf(it.last, to) - maxOf(it.first, from)) }
   }
 
