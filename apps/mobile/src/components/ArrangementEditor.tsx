@@ -296,6 +296,14 @@ export type ArrangementEditorProps<Id extends string> = {
 const PAGE_CONTENT = { paddingHorizontal: grid.margin, paddingBottom: CELL * 6 } as const;
 
 /**
+ * A row's last button hangs 12dp past the row so its glyph lines up with the edge. In a card the
+ * list reaches that far too: otherwise it cuts the button's touch area, and a browser scrolls
+ * sideways to a pressed one, cutting every title.
+ */
+const CARD_SCROLL = { marginRight: -CELL * 1.5 } as const;
+const CARD_CONTENT = { paddingRight: CELL * 1.5 } as const;
+
+/**
  * An editor for an ordered set of items (Home's sections, the tab bar's
  * tabs), in a card or on a Settings page: the items shown (drag a handle to
  * reorder, a button removes one), then those not shown (a button adds one).
@@ -392,7 +400,8 @@ export function ArrangementEditor<Id extends string>({
           bounces={false}
           overScrollMode="never"
           scrollEnabled={!reorder.dragging && !nestedDragging}
-          contentContainerStyle={onDone === undefined ? PAGE_CONTENT : undefined}
+          style={onDone === undefined ? undefined : CARD_SCROLL}
+          contentContainerStyle={onDone === undefined ? PAGE_CONTENT : CARD_CONTENT}
         >
           {rows}
         </ScrollView>

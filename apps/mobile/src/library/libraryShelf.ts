@@ -12,6 +12,8 @@ import { currentLocalisation } from "@/localisation/localisation";
 import { openTitleChoices } from "@/overlay/titleChoices";
 import type { ChoiceSetting } from "@/settings/ChoiceRow";
 
+import { openLibraryEditor } from "./LibraryEditor";
+
 const libraryShelf = persistedSetting<LibraryShelf>({
   key: "settings.libraryShelf",
   read: parseLibraryShelf,
@@ -43,7 +45,8 @@ export const libraryShelfChoice: ChoiceSetting<LibraryShelf> = {
 /**
  * The Library title's long press: a card of the shelves Home's catalogue
  * offers, then None, the current one checked. Picking one swaps the shelf at
- * once and keeps it across restarts.
+ * once and keeps it across restarts. Its last row, Edit Library, opens the
+ * entries' editor in its place.
  */
 export const libraryShelfTitleLongPress: TitleLongPress = {
   requestId: "layout-library",
@@ -56,5 +59,6 @@ export const libraryShelfTitleLongPress: TitleLongPress = {
       choices: libraryShelfChoice.choices,
       current: libraryShelf.get(),
       choose: libraryShelf.set,
+      link: { label: currentLocalisation().strings.library.edit, open: openLibraryEditor },
     }),
 };

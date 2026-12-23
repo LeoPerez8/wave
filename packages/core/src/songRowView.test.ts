@@ -420,27 +420,28 @@ test("Library rows read in Portuguese: unavailable entries, song cards and loadi
   );
 });
 
-test("Search's lead song keeps its credit and says under it whether it's downloaded, then its length", () => {
+test("Search's lead song keeps its credit and says under it its kind, whether it isn't downloaded, then its length", () => {
   const lead = { leading: { kind: "lead" }, kindLine: true } as const;
   const saved = songRowView({ kind: "library", song: librarySong }, lead);
-  assert.equal(saved.secondLine, "Song · Daft Punk");
-  assert.equal(saved.leadLine, "Downloaded · 5:20");
+  assert.equal(saved.secondLine, "Daft Punk");
+  assert.equal(saved.leadLine, "Song · 5:20");
+  assert.equal(saved.accessibilityLabel, "One More Time, Song · Daft Punk, downloaded");
   const missing = songRowView(
     { kind: "library", song: { ...librarySong, path: null } },
     { ...lead, language: "pt-BR" },
   );
-  assert.equal(missing.secondLine, "Música · Daft Punk");
-  assert.equal(missing.leadLine, "Não baixada · 5:20");
+  assert.equal(missing.secondLine, "Daft Punk");
+  assert.equal(missing.leadLine, "Música · Não baixada · 5:20");
   assert.equal(missing.dimmed, true);
   const fetching = songRowView(
     { kind: "ytMusic", song: { ...ytSong, durationMs: 320000 } },
     { ...lead, download: { kind: "downloading", received: 25, total: 100 } },
   );
-  assert.equal(fetching.secondLine, "Song · Daft Punk & Guest · Discovery");
-  assert.equal(fetching.leadLine, "Downloading · 25% · 5:20");
+  assert.equal(fetching.secondLine, "Daft Punk & Guest · Discovery");
+  assert.equal(fetching.leadLine, "Song · Downloading · 25% · 5:20");
   assert.equal(
     songRowView({ kind: "library", song: librarySong }, { ...lead, fileNotFound: true }).leadLine,
-    "File not found · 5:20",
+    "Song · File not found · 5:20",
   );
 });
 

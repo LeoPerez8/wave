@@ -667,7 +667,15 @@ export type {
   AutoTrackListKind,
 } from "./auto.ts";
 export { LIBRARY_SECTION_SLUGS } from "./librarySections.ts";
-export { nothingToShow, shownLibrarySections } from "./nothingToShow.ts";
+export { nothingToShow } from "./nothingToShow.ts";
+export {
+  editLibraryEntries,
+  hiddenLibraryEntries,
+  libraryEntryHolds,
+  parseLibraryEntries,
+  storedLibraryEntries,
+} from "./libraryEntries.ts";
+export type { LibraryEntriesEdit, LibraryEntryId } from "./libraryEntries.ts";
 export type { ListenerHoldings } from "./nothingToShow.ts";
 export type { LibrarySectionSlug } from "./librarySections.ts";
 export {
@@ -693,6 +701,8 @@ export {
 } from "./tabBar.ts";
 export type { TabBar, TabBarEdit, TabBarTab } from "./tabBar.ts";
 export { searchKeyRow } from "./searchKey.ts";
+export { leadNameFits, leadTitle } from "./leadTitle.ts";
+export type { LeadTitle } from "./leadTitle.ts";
 export { searchLeadSong, searchSongGroups } from "./searchLeadSong.ts";
 export type { SearchKeyInput, SearchKeyRowKind } from "./searchKey.ts";
 export { acceptedLanguages, catalogueOf, resolveAppLanguage } from "./localisation.ts";
@@ -2475,6 +2485,7 @@ export {
   HOME_ARRANGEMENT_SETTING,
   HOME_SECTIONS,
   editHomeArrangement,
+  sameOrder,
   hiddenHomeSections,
   homeItems,
   homeSectionTitle,

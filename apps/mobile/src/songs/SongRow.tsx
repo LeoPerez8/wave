@@ -12,6 +12,8 @@ import {
   type RowSwipeSide,
   DISABLED_COVER_OPACITY,
   disabledTone,
+  leadNameFits,
+  leadTitle,
 } from "@wave/core";
 import * as Haptics from "expo-haptics";
 import { memo, useCallback, useMemo, type ReactNode } from "react";
@@ -25,8 +27,9 @@ import {
 
 import { Artwork } from "@/catalog/Artwork";
 import { Text } from "@/components/Text";
+import { TITLE3_SIZE } from "@/components/textVariants";
 import { ExplicitBadge } from "@/catalog/ExplicitBadge";
-import { CELL, grid, songRowHeight, twoLineRowHeight } from "@/catalog/grid";
+import { CELL, grid, LEAD_INSET, songRowHeight, twoLineRowHeight } from "@/catalog/grid";
 import { MEMBER_CIRCLE_ROW, MemberCircle } from "@/catalog/MemberCircle";
 import { useLocalisation } from "@/localisation/localisation";
 import { RankNumber } from "@/catalog/RankNumber";
@@ -108,6 +111,21 @@ const TRAILING = {
 };
 /** Search's lead song's cover (#2372): 72dp. */
 const LEAD_COVER = CELL * 9;
+const LEAD_GAP = CELL * 2;
+/** The empty part of a line above its capitals and under its last baseline. */
+const LINE_TRIM = LEAD_INSET;
+/**
+ * The lead's text beside its cover: centred on it when shorter. The trim hangs past the cover into the row's own inset (a list clips past the row), so
+ * the capitals line up with its top edge when the text is as tall or taller.
+ */
+const LEAD_TEXT = { minHeight: LEAD_COVER + LINE_TRIM * 2, marginVertical: -LINE_TRIM } as const;
+/** A title's tone: quieter on a row that can't play as it stands. */
+const titleTone = (
+  props: Pick<SongRowPresentation, "fileNotFound" | "fadedCover" | "dimmed">,
+): "secondary" | "foreground" =>
+  props.fileNotFound || props.fadedCover || props.dimmed ? "secondary" : "foreground";
+/** How the lead's name is set: Title 3, or Body for one that needs more room. */
+type LeadName = { readonly variant: "title3" | "body"; readonly lines: number };
 
 /** One memoized song leaf. Its list owns all changing stores and menu planning. */
 const coverIdentity = (props: SongRowPresentation) =>
@@ -367,21 +385,21 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
 /** The playing row's title: ember, easing to the secondary colour while the network holds it up. */
 function PlayingTitle({
   title,
-  lead = false,
+  lead,
   style,
 }: {
   title: string;
-  lead?: boolean;
+  lead?: LeadName | undefined;
   style?: TextStyle | undefined;
 }) {
   const colour = usePlayingTitleStyle();
   return (
     <Text
       animated
-      variant={lead ? "title3" : "body"}
+      variant={lead?.variant ?? "body"}
       weight={500}
       tone="none"
-      numberOfLines={lead ? 3 : 1}
+      numberOfLines={lead?.lines ?? 1}
       style={style === undefined ? colour : [colour, style]}
     >
       {title}
@@ -392,7 +410,7 @@ function PlayingTitle({
 /**
  * A song row's title and explicit badge: ember and underlined while playing, else in the
  * secondary tone when the row is faded (its file is gone, its cover faded or the row dimmed).
- * The lead's title is larger and wraps to three lines.
+ * The lead's name takes the size and lines [lead] gives it.
  */
 function SongTitle({
   title,
@@ -401,29 +419,26 @@ function SongTitle({
   fileNotFound,
   fadedCover,
   dimmed,
-  lead = false,
+  lead,
   mark,
 }: Pick<
   SongRowPresentation,
   "title" | "playing" | "explicit" | "fileNotFound" | "fadedCover" | "dimmed"
-> & { lead?: boolean; mark?: ReactNode }) {
-  const tone = fileNotFound || fadedCover || dimmed ? "secondary" : "foreground";
+> & { lead?: LeadName; mark?: ReactNode }) {
+  const tone = titleTone({ fileNotFound, fadedCover, dimmed });
   return (
-    <View
-      className={lead ? "flex-row items-start" : "flex-row items-center"}
-      style={{ gap: CELL / 2 }}
-    >
+    <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
       <View style={{ flexShrink: 1 }}>
         {lead ? (
           playing ? (
-            <PlayingTitle title={title} lead />
+            <PlayingTitle title={title} lead={lead} />
           ) : (
-            <Text variant="title3" weight={500} tone={tone} numberOfLines={3}>
+            <Text variant={lead.variant} weight={500} tone={tone} numberOfLines={lead.lines}>
               {title}
             </Text>
           )
         ) : (
-          // One line keeps a version note in sight; the lead's three lines show it whole.
+          // One line keeps a version note in sight; the lead shows its notes on their own line.
           <VersionTitle
             title={title}
             line={(text, style) =>
@@ -456,9 +471,10 @@ function ProgressBar({ progress, flush = false }: { progress: number; flush?: bo
 
 /**
  * Search's lone song shown once as its top result (Core's `searchLeadSong`, #2372): a 72dp
- * cover (a cloud where a song not on the phone has none), its title on up to three lines, the
- * credit, then whether it's downloaded and its length. Sizes itself: text wraps at large font
- * scales rather than clipping.
+ * cover (a cloud where a song not on the phone has none), its name, the title's notes, the
+ * credit, then its kind, state and length. The text is centred on the cover and no taller than
+ * it at font scale 1 (#2675): a name too long for one large line steps down to Body, on two
+ * lines when no notes follow it. The row sizes itself, so larger text grows past the cover.
  */
 function LeadSong({
   check,
@@ -472,6 +488,16 @@ function LeadSong({
   downloadedColor: string;
 }) {
   const secondary = useThemeColor("secondary");
+  const { width, fontScale } = useWindowDimensions();
+  const { name, note } = useMemo(() => leadTitle(props.title), [props.title]);
+  const room =
+    width -
+    grid.margin * 2 -
+    LEAD_COVER -
+    LEAD_GAP -
+    (props.selecting ? grid.stateCell + LEAD_GAP : 0) -
+    (props.explicit ? CELL / 2 + STATE_MARK * fontScale : 0);
+  const large = leadNameFits(name, room, TITLE3_SIZE * fontScale);
   const cover =
     props.artworkUri === undefined && !props.downloaded ? (
       <View
@@ -489,15 +515,21 @@ function LeadSong({
       />
     );
   return (
-    <View
-      className="flex-row items-start"
-      style={{ gap: CELL * 2, paddingTop: CELL, paddingBottom: CELL * 2 }}
-    >
+    <View className="flex-row items-start" style={{ gap: LEAD_GAP, paddingVertical: LEAD_INSET }}>
       {check}
       {props.dimmed ? <View style={{ opacity: DISABLED_COVER_OPACITY }}>{cover}</View> : cover}
-      <View className="flex-1">
-        <SongTitle {...props} lead />
-        <Text variant="body" tone="secondary" style={{ marginVertical: CELL }}>
+      <View className="flex-1 justify-center" style={LEAD_TEXT}>
+        <SongTitle
+          {...props}
+          title={name}
+          lead={{ variant: large ? "title3" : "body", lines: large || note !== null ? 1 : 2 }}
+        />
+        {note !== null && (
+          <Text variant="footnote" tone={titleTone(props)} numberOfLines={1}>
+            {note}
+          </Text>
+        )}
+        <Text variant="subheadline" tone="secondary" numberOfLines={1}>
           {props.secondLine}
         </Text>
         <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
@@ -509,7 +541,7 @@ function LeadSong({
           </Text>
           {props.starred && <IconStarFilled size={STATE_MARK} color={star} />}
         </View>
-        {props.progress !== null && <ProgressBar progress={props.progress} />}
+        {props.progress !== null && <ProgressBar progress={props.progress} flush />}
       </View>
     </View>
   );

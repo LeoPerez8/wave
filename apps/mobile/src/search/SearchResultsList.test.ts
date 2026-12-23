@@ -34,7 +34,7 @@ const [{ SearchResultsList }] = await loadWithStubs<[typeof import("./SearchResu
       };
     `),
     "@/catalog/cards/PlaylistCard": stubModule('export const PlaylistCardRow = "playlist";'),
-    "@/catalog/CatalogLine": stubModule("export const CatalogLine = null, SECTION_HEAD = 64;"),
+    "@/catalog/CatalogLine": stubModule('export const CatalogLine = "catalog", SECTION_HEAD = 64;'),
     "@/catalog/grid": stubModule(
       `export * from ${JSON.stringify(import.meta.resolve("../catalog/grid.ts"))};
        export const lyricRowHeight = scale => 72 * scale;`,
@@ -181,5 +181,37 @@ test("result rows take their height at the current font scale (#2400, #2637)", (
       seen.fontScale = 1;
       act(() => tree?.unmount());
     }
+  }
+});
+
+test("a head already on screen moves closer once the lead song is above it (#2675)", () => {
+  const heading = { type: "heading", key: "heading:album", label: "Albums" };
+  let tree: ReactTestRenderer | undefined;
+  const heightOf = (row: object) => {
+    const props = {
+      rows: [row],
+      onOpen: ignore,
+      onGeniusHit: ignore,
+      onShowAll: ignore,
+      onShowAllLyrics: ignore,
+      onRetryGenius: ignore,
+      pendingGeniusHit: null,
+      integrated: false,
+      selection: { selecting: false, selection: null, start: ignore, toggle: ignore },
+    } as unknown as ComponentProps<typeof SearchResultsList>;
+    act(() => {
+      const element = createElement(SearchResultsList, props);
+      if (tree) tree.update(element);
+      else tree = create(element);
+    });
+    const drawn = tree!.root.findByProps({ className: "justify-end" }).props.style.height;
+    assert.equal((seen.slotSize as unknown as (row: object) => number)(row), drawn);
+    return drawn;
+  };
+  try {
+    assert.deepEqual([heightOf(heading), heightOf({ ...heading, underLead: true })], [64, 51]);
+    assert.equal(heightOf(heading), 64);
+  } finally {
+    act(() => tree?.unmount());
   }
 });

@@ -60,7 +60,13 @@ export type PlacedYtSongs = Pick<SongsInPlace<NativeYtSong, SongRow, number>, "s
 
 /** One row of the results list: a section head, a result, or a group's "Show all". */
 export type ResultRow =
-  | { readonly type: "heading"; readonly key: string; readonly label: string }
+  | {
+      readonly type: "heading";
+      readonly key: string;
+      readonly label: string;
+      /** It follows the lead song, which sits closer to the next section (#2675). */
+      readonly underLead?: true;
+    }
   | {
       readonly type: "lyric";
       readonly lead?: true;
@@ -730,6 +736,13 @@ export const searchLayout = (
     rows.splice(afterTopResult, 0, ...lyricSection());
   if (yt !== null && yt.playlists.length > 0)
     rows.push(...ytNoteRows(yt, language), ...communityPlaylistRows(yt.playlists, language));
+  const [, first, under] = rows;
+  if (
+    (first?.type === "hit" || first?.type === "ytSong") &&
+    first.lead === true &&
+    under?.type === "heading"
+  )
+    rows[2] = { ...under, underLead: true };
   return { rows, selectable };
 };
 
