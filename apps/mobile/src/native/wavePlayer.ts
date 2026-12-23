@@ -84,6 +84,8 @@ export interface ItemTransitionEvent {
    * the item list changed, or Wave's own queue sync moved it.
    */
   readonly reason: "auto" | "repeat" | "seek" | "playlist" | "sync" | "crossfade";
+  /** The number of the last sync (`applySync`) the player had when it moved; 0 before any. */
+  readonly sync: number;
 }
 
 /**
@@ -246,12 +248,15 @@ declare class WavePlayerModule extends NativeModule<WavePlayerEvents> {
   /**
    * Edits the item list per the plan; `items` holds only the keys new to the player.
    * `cause` names a song change the plan makes in the app log's crossfade lines.
+   * `number` goes on every item transition from here on. Resolves with the key
+   * the player is on after the plan.
    */
   applySync(
     steps: readonly NativeSyncStep[],
     items: readonly PlayerItem[],
     cause: SongChangeCause,
-  ): Promise<void>;
+    number: number,
+  ): Promise<string | null>;
   setRepeatMode(mode: RepeatMode): Promise<void>;
   /**
    * The queue's shuffle and whether the playing song is a favorite, for the shuffle and
@@ -292,8 +297,11 @@ declare class WavePlayerModule extends NativeModule<WavePlayerEvents> {
    */
   takeResumed(): boolean;
   play(): Promise<void>;
-  /** `forSearch`: paused while the song to play is searched, as the app log's crossfade lines say. */
-  pause(forSearch: boolean): Promise<void>;
+  /**
+   * `forSearch`: paused while the song to play is searched, as the app log's crossfade lines say.
+   * `number` is a sync's (`applySync`), or null to leave it. Resolves with the key it paused on.
+   */
+  pause(forSearch: boolean, number: number | null): Promise<string | null>;
   /** `source` is where the seek came from, for the app log's crossfade lines. */
   seekTo(positionMs: number, source: SeekSource): Promise<void>;
   getState(): Promise<NativePlayerState>;

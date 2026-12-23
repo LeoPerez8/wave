@@ -79,7 +79,12 @@ export const createPlayer = (emit: Emit) => {
     savedQueue: async () => savedQueue(),
     getState: async () => getState(),
     getItemIds: async () => start(),
-    applySync: async (steps: readonly NativeSyncStep[], added: readonly PlayerItem[]) => {
+    applySync: async (
+      steps: readonly NativeSyncStep[],
+      added: readonly PlayerItem[],
+      _cause: string,
+      sync: number,
+    ) => {
       const before = start();
       for (const item of added)
         items.set(item.id, {
@@ -115,9 +120,10 @@ export const createPlayer = (emit: Emit) => {
       if (before.currentKey !== list.currentKey || startAt.length > 0)
         positionMs = startAt.at(-1) ?? 0;
       if (before.currentKey !== list.currentKey) {
-        emit("onItemTransition", { itemId: list.currentKey, reason: "playlist" });
+        emit("onItemTransition", { itemId: list.currentKey, reason: "sync", sync });
       }
       emit("onPlaybackState", getState());
+      return list.currentKey;
     },
   };
 };

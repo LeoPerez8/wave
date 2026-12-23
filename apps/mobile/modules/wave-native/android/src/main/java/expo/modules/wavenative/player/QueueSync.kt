@@ -127,8 +127,10 @@ object QueueSync {
             "Edit at ${step.at} removing ${step.removeCount} doesn't fit $size items"
           }
           val inserted = items(step.insertKeys)
+          // The new items go in first: a player already on a removed one then goes on to them,
+          // where an empty end of the list would have stopped it.
+          if (inserted.isNotEmpty()) editor.insert(step.at + step.removeCount, inserted)
           if (step.removeCount > 0) editor.remove(step.at, step.at + step.removeCount)
-          if (inserted.isNotEmpty()) editor.insert(step.at, inserted)
         }
       }
     }
