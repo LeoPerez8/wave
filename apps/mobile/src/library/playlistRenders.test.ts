@@ -62,8 +62,9 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, { setTypedRel
         "const h=globalThis.playlistRenderTest; export const useSightedStore=(subscribe,get)=>h.useStoreInSight(h.sight,subscribe,get)",
       ),
       "./PlaylistRecommendations": stubModule(
-        "export const GoToSuggestions=null, PlaylistRecommendations=null, usePlaylistRecommendationsSelection=()=>({end:()=>{}}), SUGGESTIONS_SECTION_HEIGHT=1, usePlaylistSuggestionsVisit=()=>null",
+        "export const PlaylistRecommendations=null, usePlaylistRecommendationsSelection=()=>({end:()=>{}}), SUGGESTIONS_SECTION_HEIGHT=1, usePlaylistSuggestionsVisit=()=>null",
       ),
+      "./PlaylistPill": stubModule("export const PlaylistPill=()=>null"),
       "./useGoToSuggestionsPill": stubModule("export const useGoToSuggestionsPill=()=>({})"),
       "@tabler/icons-react-native/IconGripVertical": stubModule('export default "icon"'),
       "@tabler/icons-react-native/IconPlus": stubModule('export default "icon"'),

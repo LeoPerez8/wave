@@ -16,7 +16,7 @@ import {
   type LookRow,
   type PageGradientMode,
 } from "@wave/core";
-import type { ArtistRow, SongRow } from "@wave/client";
+import type { ArtistRow, PlaylistRow, SongRow } from "@wave/client";
 import { readLibrary } from "./libraryRead";
 import { getCanvasParams } from "./params";
 import type { RelatedFixture } from "./relatedFixture";
@@ -121,9 +121,9 @@ export const releaseNoticeSaid = async (): Promise<void> => {
 const tabOn = (tab: HTMLElement): Promise<true> =>
   waitFor(() => (tab.querySelector(".bg-fill") === null ? null : true));
 
-/** Scrolls the list around [element] past its page's head, once it's taller than the screen. */
-const scrollPast = async (element: HTMLElement): Promise<void> => {
-  const list = await waitFor(() => {
+/** The list [element] is in, once it's tall enough to scroll past its head. */
+const scrollingList = (element: HTMLElement): Promise<HTMLElement> =>
+  waitFor(() => {
     let node: HTMLElement | null = element.parentElement;
     while (
       node !== null &&
@@ -135,10 +135,47 @@ const scrollPast = async (element: HTMLElement): Promise<void> => {
       node = node.parentElement;
     return node;
   });
+
+/** Scrolls the list around [element] past its page's head, once it's taller than the screen. */
+const scrollPast = async (element: HTMLElement): Promise<void> => {
+  const list = await scrollingList(element);
   await waitFor(() => {
     list.scrollTop = 640;
     return list.scrollTop >= 640 ? true : null;
   });
+};
+
+/** A finger takes [list] and stays, so what its scrolling shows stays too. */
+const touchList = (list: HTMLElement): void => {
+  list.dispatchEvent(new Event("touchstart"));
+};
+
+/** A playlist page's Add Songs tile, right over its first song. */
+const addSongsTile = async (): Promise<HTMLElement> => {
+  const { currentLocalisation } = await import("@/localisation/localisation");
+  const { addSongs } = currentLocalisation().strings.playlists;
+  return waitFor(() => document.querySelector<HTMLElement>(`[aria-label="${addSongs}"]`));
+};
+
+/** Opens [playlist] by Release date, newest first; its Add Songs tile. */
+const playlistByReleaseDate = async (playlist: PlaylistRow): Promise<HTMLElement> => {
+  const { openPlaylist } = await import("@/library/routes");
+  const { playlistSongSetting } = await import("@/library/playlistSongSetting");
+  playlistSongSetting(playlist.syncId ?? String(playlist.id)).set({
+    key: "releaseDate",
+    descending: true,
+  });
+  openPlaylist(playlist.id, playlist);
+  await releaseNoticeSaid();
+  return addSongsTile();
+};
+
+/** Has the queue play playlist [playlistId] from its Library song number [start], or its last. */
+const playInPlaylist = async (playlistId: number, start: number): Promise<void> => {
+  const { queuePlaylist, queueRestored } = await import("./playlistQueue");
+  const detail = await readLibrary((store) => store.getPlaylist(playlistId));
+  await queueRestored();
+  await queuePlaylist(playlistId, detail?.items ?? [], start);
 };
 
 /**
@@ -1083,19 +1120,39 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
     ),
     target: "playlist",
     open: async (target) => {
+      await scrollPast(await playlistByReleaseDate(target));
+    },
+  },
+  {
+    ...screen(
+      "playlist-current-song",
+      "/library/playlists",
+      "The playlist with the most songs playing its last song, as a finger takes the list: Current Song's pill, pointing down.",
+    ),
+    target: "playlist",
+    open: async (target) => {
       const { openPlaylist } = await import("@/library/routes");
-      const { playlistSongSetting } = await import("@/library/playlistSongSetting");
-      playlistSongSetting(target.syncId ?? String(target.id)).set({
-        key: "releaseDate",
-        descending: true,
-      });
       openPlaylist(target.id, target);
       await releaseNoticeSaid();
-      const { currentLocalisation } = await import("@/localisation/localisation");
-      const { addSongs } = currentLocalisation().strings.playlists;
-      await scrollPast(
-        await waitFor(() => document.querySelector<HTMLElement>(`[aria-label="${addSongs}"]`)),
-      );
+      await playInPlaylist(target.id, Number.POSITIVE_INFINITY);
+      touchList(await scrollingList(await addSongsTile()));
+    },
+  },
+  {
+    ...screen(
+      "playlist-current-song-by-date",
+      "/library/playlists",
+      "The same playlist by Release date at its end, a song further up playing: the pill points up, beside the years.",
+    ),
+    target: "playlist",
+    open: async (target) => {
+      const list = await scrollingList(await playlistByReleaseDate(target));
+      await playInPlaylist(target.id, 0);
+      await waitFor(() => {
+        list.scrollTop = list.scrollHeight;
+        return list.scrollTop > 1280 ? true : null;
+      });
+      touchList(list);
     },
   },
   {

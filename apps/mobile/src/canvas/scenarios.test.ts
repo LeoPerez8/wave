@@ -117,6 +117,8 @@ test("the main screens and every Settings route have named scenarios", () => {
     artist: "/library/artists",
     playlist: "/library/playlists",
     "playlist-by-release-date": "/library/playlists",
+    "playlist-current-song": "/library/playlists",
+    "playlist-current-song-by-date": "/library/playlists",
     settings: "/settings",
     "share-lyrics": "/",
     "share-song": "/",

@@ -133,10 +133,11 @@ const stubs = {
   ),
   "./PlaylistRecommendations": stubModule(
     `const none = { end: () => {} };
-     export const GoToSuggestions = () => null, PlaylistRecommendations = () => null;
+     export const PlaylistRecommendations = () => null;
      export const SUGGESTIONS_SECTION_HEIGHT = 8, usePlaylistSuggestionsVisit = () => null;
      export const usePlaylistRecommendationsSelection = () => none;`,
   ),
+  "./PlaylistPill": stubModule("export const PlaylistPill = () => null;"),
   "./useGoToSuggestionsPill": stubModule(
     "const none = {}; export const useGoToSuggestionsPill = () => none;",
   ),

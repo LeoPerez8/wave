@@ -40,6 +40,8 @@ interface PlaylistViewportEvents {
   fun anchor(anchor: PlaylistAnchor)
   /** The scroll offset in pixels: when a scroll ends, or crosses one of the mode's marks. */
   fun offset(pixels: Int)
+  /** The scroll's state each time it changes: "dragging" (a finger), "settling" or "idle". */
+  fun scrollState(state: String)
   /** Rows [first]..[last] (row positions) show or are touched without their menu plans. */
   fun needMenus(first: Int, last: Int)
 }
@@ -98,6 +100,13 @@ class PlaylistViewportHost(
     list.addOnScrollListener(object : RecyclerView.OnScrollListener() {
       override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
         if (newState == RecyclerView.SCROLL_STATE_IDLE) settled()
+        events.scrollState(
+          when (newState) {
+            RecyclerView.SCROLL_STATE_DRAGGING -> "dragging"
+            RecyclerView.SCROLL_STATE_SETTLING -> "settling"
+            else -> "idle"
+          },
+        )
       }
 
       override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) = crossMarks()

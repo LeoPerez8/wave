@@ -10,6 +10,7 @@ import type { CollaborationMember, InviteAccount } from "@wave/core";
 
 import { Storage } from "./kvStore";
 import { readLibrary as read } from "./libraryRead";
+import { queuePlaylist } from "./playlistQueue";
 import type { CanvasScenario } from "./scenarios";
 import { waitForControl } from "./waitFor";
 
@@ -194,34 +195,14 @@ const ROUTE = "/library/playlists";
 
 /**
  * Plays [playlist], made collaborative, from its first song, and opens Now Playing; false when
- * the playlist can't be read. The canvas's player holds its saved queue: the playlist's queue is
- * set as a play sets it, each entry keeping its place in the playlist.
+ * the playlist can't be read.
  */
 const playCollaborative = async (playlist: PlaylistRow): Promise<boolean> => {
   await dismissNotice();
   await seedCollaboration(playlist);
   const detail = await read((store) => store.getPlaylist(playlist.id));
   if (detail === null) return false;
-  const { queueState } = await import("@/playback/Queue");
-  const entries = detail.items.flatMap((entry, index) =>
-    entry.source === "library"
-      ? [
-          {
-            key: `canvas-${index}`,
-            trackId: String(entry.track.id),
-            contextIndex: index,
-            itemId: entry.itemId,
-          },
-        ]
-      : [],
-  );
-  queueState.set({
-    ...queueState.get(),
-    context: { kind: "playlist", id: String(playlist.id) },
-    entries,
-    index: 0,
-    nextKey: entries.length,
-  });
+  await queuePlaylist(playlist.id, detail.items, 0);
   await pause(800);
   const { openNowPlaying } = await import("@/nowPlaying/sheet");
   openNowPlaying();

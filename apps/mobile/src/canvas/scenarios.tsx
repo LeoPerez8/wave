@@ -2,7 +2,6 @@ import {
   canvasScenarios,
   canvasTarget,
   currentEntry,
-  savedQueueState,
   songSortLabelFor,
   songSortsFor,
   type CanvasParams,
@@ -42,6 +41,7 @@ import {
   PLAYLIST_PRESENCE_SCENARIOS,
 } from "./selectionScenarios";
 import { PARTY_SCENARIOS } from "./partyScenarios";
+import { queueRestored } from "./playlistQueue";
 import { removeDownloadsScenarios } from "./removeDownloadsScenarios";
 import { waitForControl } from "./waitFor";
 
@@ -467,13 +467,6 @@ const anchored = async (element: HTMLElement, open: () => void): Promise<void> =
   const { x, y, width, height } = element.getBoundingClientRect();
   if (width === 0 || height === 0) throw new Error("Canvas scenario anchor is not laid out");
   runPressedAt({ left: x, top: y, right: x + width, bottom: y + height }, open);
-};
-
-/** The app puts the saved queue back after its first screen: until then no song reads as playing. */
-const queueRestored = async (): Promise<void> => {
-  const saved = (await import("./player")).savedQueue();
-  if (saved === null || savedQueueState(saved) === null) return;
-  await waitFor(() => currentEntry(queueState.get()));
 };
 
 /** An album's long-press menu over its tile, as Albums opens it. */
