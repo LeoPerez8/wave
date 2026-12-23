@@ -70,8 +70,11 @@ interface Harness {
   scrollViewsMounted: number;
   scrollViewsUnmounted: number;
   homeTilesCalls: number;
+  crossfadesMounted: number;
+  orbit: readonly MagicQueueSeed<PlayableSongRow>[];
   artistRenders: number;
   redrawPlaylists?: () => void;
+  redrawOrbit?: () => void;
   lastScrollHandler: ((event: { contentOffset: { x: number } }) => void) | null;
 }
 
@@ -90,6 +93,8 @@ const harness: Harness = {
   scrollViewsMounted: 0,
   scrollViewsUnmounted: 0,
   homeTilesCalls: 0,
+  crossfadesMounted: 0,
+  orbit: [],
   artistRenders: 0,
   lastScrollHandler: null,
 };
@@ -196,7 +201,13 @@ const [{ HomeDiscoverRowsProvider, HomeSection }] = await loadWithStubs<
   "@/components/RecommendationsFailed": host("RecommendationsFailed"),
   "@/library/routes": noop("currentPath", "openPlaylist", "openStatsSeeAll", "prefetchPlaylist"),
   "@/library/TrackList": stubModule(`export const songCount = () => "";`),
-  "@/motion/Crossfade": stubModule(`export const Crossfade = ({ children }) => children;`),
+  "@/motion/Crossfade": stubModule(`
+    import { createElement, useEffect } from ${reactModule};
+    export const Crossfade = (props) => {
+      useEffect(() => { ${shared}.crossfadesMounted += 1; }, []);
+      return createElement("Crossfade", props, props.children);
+    };
+  `),
   "@/motion/HeldScrollLock": stubModule(`
     import { createElement, useEffect } from ${reactModule};
     export const HeldAnimatedScrollView = (props) => {
@@ -288,9 +299,15 @@ const [{ HomeDiscoverRowsProvider, HomeSection }] = await loadWithStubs<
   "./homeArrangement": stubModule(
     `export const useHomeArrangement = () => ({ discoverRows: ["magic-queue"] });`,
   ),
-  "./inYourOrbit": stubModule(
-    `export const tapInYourOrbit = () => {}; export const useInYourOrbit = () => [];`,
-  ),
+  "./inYourOrbit": stubModule(`
+    import { useReducer } from ${reactModule};
+    export const tapInYourOrbit = () => {};
+    export const useInYourOrbit = () => {
+      const [, redraw] = useReducer(x => x + 1, 0);
+      ${shared}.redrawOrbit = redraw;
+      return ${shared}.orbit;
+    };
+  `),
   "./OtherOrbits": noop("OtherOrbitsSection"),
   "./mostPlayedOfAllTime": stubModule(`export const useMostPlayedOfAllTime = () => undefined;`),
   "./HomeSections": noop("AlbumShelf", "ArtistShelf", "MixedSongRows", "MostPlayedRows"),
@@ -446,6 +463,37 @@ test("MagicQueueRow stages first-frame tiles, ignores subpixel onLayout rounding
   } finally {
     act(() => renderer?.unmount());
     clock.restore();
+  }
+});
+
+test("a new In your orbit list crossfades each place, mounting no new Crossfade over the old song", () => {
+  const clock = frameClock();
+  const before = makePage(0);
+  // The same songs a place later, and a new one first: most only move.
+  const after = [makePage(1)[0]!, ...before.slice(0, 8)];
+  Object.assign(harness, { orbit: before, crossfadesMounted: 0 });
+  let renderer: ReactTestRenderer | undefined;
+  try {
+    act(() => {
+      renderer = create(createElement(HomeSection, { id: "in-your-orbit", home }));
+    });
+    clock.drain();
+    const swapKeys = () =>
+      renderer!.root
+        .findAllByType("Crossfade" as never)
+        .map((place) => place.props.swapKey as string);
+    const first = swapKeys();
+    assert.equal(first.length, 9);
+    assert.equal(harness.crossfadesMounted, 9);
+
+    harness.orbit = after;
+    act(() => harness.redrawOrbit!());
+    assert.deepEqual(swapKeys().slice(1), first.slice(0, 8), "each place shows its new song");
+    assert.equal(harness.crossfadesMounted, 9, "every place keeps its Crossfade");
+  } finally {
+    act(() => renderer?.unmount());
+    clock.restore();
+    harness.orbit = [];
   }
 });
 
