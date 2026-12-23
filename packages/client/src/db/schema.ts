@@ -889,6 +889,15 @@ export const syncState = sqliteTable("sync_state", {
   cursor: text("cursor"),
 });
 
+/** One row (id 1): how far a sync went over the song list (`songListRevision.ts`). */
+export const songListState = sqliteTable("song_list_state", {
+  id: integer("id").primaryKey(),
+  /** Raised by triggers on every write that can change what going over the song list finds. */
+  revision: integer("revision").notNull().default(0),
+  /** The revision, and the Wave version, the last sync that finished it began at; null: owed one. */
+  settled: text("settled"),
+});
+
 /**
  * One row per time a track started playing (Core's `PlayEvent`). Append-only:
  * a row is written when the play starts and updated until it ends, never
@@ -981,6 +990,10 @@ export const playEvents = sqliteTable(
     index("play_events_ongoing_idx")
       .on(t.ongoing)
       .where(sql`${t.ongoing} = 1`),
+    // The plays with no song on this phone, which a sync looks for one for.
+    index("play_events_detached_idx")
+      .on(t.trackId, t.videoId)
+      .where(sql`${t.trackId} IS NULL AND ${t.videoId} IS NULL`),
     // When each playlist was last played (the Playlists list's Recently Played).
     index("play_events_context_idx").on(t.contextType, t.contextId, t.startedAt, t.trackId),
   ],

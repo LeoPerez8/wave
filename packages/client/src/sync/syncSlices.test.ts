@@ -227,6 +227,13 @@ describe("a sync of the 3,000-song seed in slices", { timeout: 600_000 }, () => 
       assertBounded("second phone's first sync", second.stretches);
       assertBounded("a new phone's first sync", newPhone.stretches);
       assertBounded("a sync after a scan", afterScan.stretches);
+      // Nothing changed since (#2734): the next goes over no song, whoever asks.
+      await measuredSync(a, service, { songsChanged: true, sliced: true });
+      const quiet = await measuredSync(a, service, { songsChanged: true, sliced: true });
+      const all = (key: "statements" | "rows") =>
+        quiet.stretches.reduce((sum, each) => sum + each[key], 0);
+      report("a sync with nothing to do", quiet.stretches);
+      assert.ok(all("rows") < 50 && all("statements") < 50);
 
       assert.deepEqual(slicedEnd, await wholeSyncEnd());
     } finally {

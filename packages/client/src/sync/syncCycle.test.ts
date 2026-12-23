@@ -4,6 +4,7 @@ import { describe, test } from "node:test";
 
 import {
   albumVersionDuplicates,
+  finishSteps,
   missingSongTrack,
   normalizeTrack,
   recordingKey,
@@ -17,7 +18,8 @@ import { eq, inArray, sql } from "drizzle-orm";
 import type { IndexedTrack } from "../index.ts";
 import { selectAlbumDetail, selectAlbums } from "../db/albums.ts";
 import { creditSplits } from "../db/credits.ts";
-import { filesGone, removeSongs, signOut } from "../db/missingSongs.ts";
+import { claimAccountSongsSteps } from "../db/claimAccountSongs.ts";
+import { filesGone, removeSongs, signOut, syncMissingSongs } from "../db/missingSongs.ts";
 import {
   addFavoritesWithoutFile,
   removeFavoritesWithoutFile,
@@ -66,12 +68,14 @@ import { fixReplacementDuplicate, selectDuplicateCheckFiles } from "../db/replac
 import { trackPlayTotals } from "../db/stats.ts";
 import {
   addTrack,
+  countStatements,
   migrateTestDatabase,
   openTestDatabase,
   type FixtureTrack,
   type TestDatabase,
 } from "../db/testDatabase.ts";
-import { selectJoinedAccount, selectSyncCursor } from "../db/syncRows.ts";
+import { planSongs, selectJoinedAccount, selectSyncCursor } from "../db/syncRows.ts";
+import { songListDue } from "../db/songListRevision.ts";
 import { songOfTrack } from "../db/songs.ts";
 import { restoreStars } from "../db/stars.ts";
 import {
@@ -281,6 +285,7 @@ const phone = async (service: TestSyncService, songs: readonly Song[] = OK_COMPU
         readonly to?: SyncTransport;
         readonly account?: string;
         readonly turn?: () => Promise<void>;
+        readonly release?: string;
         /** False for a Wave that keeps no Looks (the desktop). */
         readonly looks?: boolean;
       } = {},
@@ -296,6 +301,7 @@ const phone = async (service: TestSyncService, songs: readonly Song[] = OK_COMPU
         songsChanged: options.songsChanged ?? false,
         wait: async () => {},
         ...(options.turn === undefined ? {} : { turn: options.turn }),
+        ...(options.release === undefined ? {} : { release: options.release }),
       }),
   };
 };
@@ -4090,5 +4096,280 @@ describe("removed plays", () => {
     await migrateTestDatabase(db);
     assert.equal(selectSyncCursor(db), null);
     assert.equal(selectJoinedAccount(db), "ana@example.com");
+  });
+});
+
+describe("a sync does work only for what changed (#2734)", () => {
+  /** Whether the song list needs no going over, though a scan asks. */
+  const songListSettled = (db: TestDatabase): boolean =>
+    songListDue(db, { asked: true, release: "" }) === null;
+
+  /** Everything going over the song list may write, as it stands. */
+  const dump = (db: TestDatabase): string =>
+    JSON.stringify(
+      ["tracks", "account_songs", "song_files", "song_stars", "playlist_items", "dislikes"].map(
+        (table) => db.all(sql.raw(`SELECT * FROM ${table} ORDER BY 1`)),
+      ),
+    );
+
+  /** Goes over the song list whether it's settled or not, and says whether that changed anything. */
+  const goingOverChanges = (db: TestDatabase, now: number): boolean => {
+    const before = dump(db);
+    finishSteps(claimAccountSongsSteps(db, creditSplits(), now));
+    planSongs(db, now);
+    syncMissingSongs(db, creditSplits(), now);
+    return dump(db) !== before;
+  };
+
+  /** Rows a sync of [each] after a scan steps through. */
+  const rowsOfSync = async (each: Phone, options: Parameters<Phone["sync"]>[0] = {}) => {
+    const counter = countStatements(each.db);
+    await each.sync({ songsChanged: true, ...options }).finally(counter.stop);
+    return counter.counted().rows;
+  };
+
+  test("what the songs are read from raises the revision, and what they aren't doesn't", async () => {
+    const service = testSyncService();
+    const a = await phone(service, [...OK_COMPUTER, { ...EXIT_MUSIC, genre: "Rock" } as Song]);
+    await settled(a);
+    const { db } = a;
+    const id = a.track("Lucky");
+    db.run(sql`INSERT INTO genres (id, key, name, sort) VALUES (900, 'k', 'K', 'k')`);
+    db.run(sql`UPDATE tracks SET genre_id = 900 WHERE id = ${id}`);
+    const revision = () =>
+      db.get<{ revision: number }>(sql`SELECT revision FROM song_list_state`)!.revision;
+    const raises = (statement: string): boolean => {
+      const before = revision();
+      db.run(sql.raw(statement));
+      return revision() > before;
+    };
+    const song = songOfTrack(db, id) ?? -1;
+    for (const statement of [
+      `UPDATE tracks SET title = 'Lucky (Live)' WHERE id = ${id}`,
+      `UPDATE tracks SET artist_credit = 'On a Friday' WHERE id = ${id}`,
+      `UPDATE tracks SET disc_number = 2 WHERE id = ${id}`,
+      `UPDATE tracks SET track_number = 9 WHERE id = ${id}`,
+      `UPDATE tracks SET duration_ms = 5 WHERE id = ${id}`,
+      `UPDATE tracks SET release_date = '1997-05-21' WHERE id = ${id}`,
+      `UPDATE tracks SET year = 1801 WHERE id = ${id}`,
+      `UPDATE tracks SET video_id = 'v' WHERE id = ${id}`,
+      `UPDATE tracks SET added_at = 7 WHERE id = ${id}`,
+      `UPDATE tracks SET size_bytes = 0 WHERE id = ${id}`,
+      `UPDATE tracks SET recording_key = 'other' WHERE id = ${id}`,
+      `UPDATE tracks SET path = CASE WHEN path IS NULL THEN '/a' END WHERE id = ${id}`,
+      `UPDATE genres SET name = 'Rock' WHERE id = 900`,
+      `UPDATE tracks SET genre_id = NULL WHERE id = ${id}`,
+      `UPDATE albums SET title = 'OK' WHERE title = 'OK Computer'`,
+      `UPDATE albums SET album_artist_credit = 'R'`,
+      `UPDATE account_songs SET deleted = 1`,
+      `UPDATE account_songs SET song = NULL`,
+      `UPDATE account_songs SET local = NULL`,
+      `INSERT INTO song_aliases (alias, song_id) VALUES ('v:new', ${song})`,
+      `DELETE FROM song_aliases WHERE alias = 'v:new'`,
+      `DELETE FROM song_files WHERE track_id = ${id}`,
+      `INSERT INTO song_files (track_id, song_id) VALUES (${id}, ${song})`,
+      `DELETE FROM account_songs`,
+    ])
+      assert.equal(raises(statement), true, statement);
+    for (const statement of [
+      `UPDATE tracks SET title = title, year = year WHERE id = ${id}`,
+      `UPDATE tracks SET modified_at = 99, title_sort = 'z' WHERE id = ${id}`,
+      `UPDATE albums SET compilation = 1, title = title`,
+      `UPDATE playlist_items SET pushed = 0`,
+      `INSERT INTO song_aliases (alias, song_id) VALUES ('v:stream', 12345)`,
+    ])
+      assert.equal(raises(statement), false, statement);
+  });
+
+  test("a sync with nothing to send or bring reads no song, on the phone with the files and on the one without", async () => {
+    const service = testSyncService();
+    const songs = Array.from({ length: 60 }, (_, n) => ({ ...EXIT_MUSIC, title: `Song ${n}` }));
+    const a = await phone(service, songs);
+    const b = await phone(service, []);
+    await settled(a, b);
+    for (const each of [a, b]) {
+      await each.sync({ songsChanged: true });
+      assert.ok((await rowsOfSync(each)) < 30);
+      assert.equal(goingOverChanges(each.db, each.now()), false);
+    }
+    // An update may find what the last version's rules didn't.
+    assert.ok((await rowsOfSync(a, { release: "2.24.0" })) > 200);
+    assert.ok((await rowsOfSync(a, { release: "2.24.0" })) < 30);
+  });
+
+  test("a song list gone over before the push failed isn't gone over again", async () => {
+    const service = testSyncService();
+    const songs = Array.from({ length: 60 }, (_, n) => ({ ...EXIT_MUSIC, title: `Song ${n}` }));
+    const a = await phone(service, songs);
+    await settled(a);
+    await a.sync({ songsChanged: true });
+    a.retag(songs[0] as Song, { trackNumber: 9 });
+    await a.sync({ songsChanged: true });
+    setFavorites(a.db, [a.track("Song 1")], true, a.now());
+    const noPush: SyncTransport = {
+      request: async (method, path, body) => {
+        if (method === "POST") throw new Error("no answer");
+        return service.request(method, path, body);
+      },
+    };
+    await assert.rejects(a.sync({ songsChanged: true, to: noPush }), /no answer/u);
+    assert.ok((await rowsOfSync(a)) < 60);
+    assert.equal(service.rows().favorites.length, 1);
+  });
+
+  test("songs a sync pulled before it was cut short come in with the next, whatever asks for it", async () => {
+    const service = testSyncService({ pageSize: 3 });
+    const a = await phone(service, []);
+    const b = await phone(service, []);
+    await settled(a, b);
+    a.addFile(OK_COMPUTER[0] as Song);
+    a.addFile(OK_COMPUTER[1] as Song);
+    a.addFile(OK_COMPUTER[2] as Song);
+    // The page after the songs' brings none, so it doesn't ask for them itself.
+    createPlaylist(a.db, "Drive", [{ source: "library", trackId: a.track("Lucky") }], a.now());
+    await a.sync({ songsChanged: true });
+    let pulls = 0;
+    const secondPageFails: SyncTransport = {
+      request: async (method, path, body) => {
+        if (++pulls === 2) throw new Error("no answer");
+        return service.request(method, path, body);
+      },
+    };
+    await assert.rejects(b.sync({ to: secondPageFails }), /no answer/u);
+    await b.sync();
+    assert.deepEqual(
+      files(b.db)
+        .map(([title]) => title)
+        .toSorted(),
+      ["Airbag", "Lucky", "Paranoid Android"],
+    );
+  });
+
+  test("a sync cut short at any step or request, then the next, ends where an uncut one does", async () => {
+    /** Phone A removes a song that B retags, stars and lists; both add one. [cut] stops B's sync. */
+    const scenario = async (cut: { readonly turn?: number; readonly request?: number }) => {
+      const service = testSyncService({ pageSize: 3 });
+      const a = await phone(service, OK_COMPUTER);
+      const b = await phone(service, OK_COMPUTER);
+      await settled(a, b);
+      createPlaylist(b.db, "Drive", [{ source: "library", trackId: b.track("Lucky") }], b.now());
+      setFavorites(b.db, [b.track("Lucky")], true, b.now());
+      b.retag(OK_COMPUTER[2] as Song, { trackNumber: 12 });
+      b.addFile({ ...EXIT_MUSIC });
+      a.remove("Airbag");
+      a.addFile({ ...EXIT_MUSIC, title: "Karma Police", trackNumber: 6 });
+      await a.sync({ songsChanged: true });
+      let turns = 0;
+      let requests = 0;
+      let fired = false;
+      const stop = () => {
+        fired = true;
+        throw new Error("cut");
+      };
+      await b
+        .sync({
+          songsChanged: true,
+          turn: async () => void (++turns === cut.turn && stop()),
+          to: {
+            request: async (method, path, body) => {
+              // Cut after the service took it: its answer never arrives.
+              const answer = await service.request(method, path, body);
+              if (++requests === cut.request) stop();
+              return answer;
+            },
+          },
+        })
+        .catch((error: unknown) => assert.match(String(error), /cut/u));
+      await settled(b, a);
+      const end = [a, b].map(({ db }) => ({
+        files: files(db).toSorted(),
+        entries: entries(db),
+        favorites: favoriteTitles(db),
+        pending: db.all(sql`SELECT count(*) AS n FROM sync_pending`),
+      }));
+      return { fired, end: { end, songs: liveSongs(service), rows: service.rows().songs.length } };
+    };
+    const { end } = await scenario({});
+    for (const kind of ["turn", "request"] as const) {
+      let at = 1;
+      for (; ; at++) {
+        const cut = await scenario({ [kind]: at });
+        assert.deepEqual(cut.end, end, `${kind} ${at}`);
+        if (!cut.fired) break;
+      }
+      assert.ok(at > 3, `${kind}s were cut`);
+    }
+  });
+
+  test("signing in to another account, or to the same one again, gets and gives every song", async () => {
+    const ana = testSyncService();
+    const a = await phone(ana);
+    await settled(a);
+    const b = await phone(ana, []);
+    await settled(b);
+    assert.equal(files(b.db).length, 3);
+    await b.sync({ songsChanged: true });
+    assert.ok(songListSettled(b.db));
+    b.signOut();
+    assert.equal(files(b.db).length, 0);
+    await b.sync();
+    assert.equal(files(b.db).length, 3, "the same account's songs come back");
+    const bea = testSyncService();
+    await a.sync({ to: bea, account: "bea@example.com" });
+    assert.equal(liveSongs(bea).length, 3, "the other account gets the phone's");
+    b.signOut();
+    await b.sync({ to: bea, account: "bea@example.com" });
+    assert.equal(files(b.db).length, 3);
+  });
+
+  test("whatever two phones do, a song list held as settled has nothing to go over", async () => {
+    let checked = 0;
+    for (let seed = 1; seed <= 6; seed++) {
+      let state = seed * 7919;
+      const pick = (below: number): number => {
+        state = (Math.imul(state, 1103515245) + 12345) & 0x7fffffff;
+        return (state >>> 8) % below;
+      };
+      const service = testSyncService({ pageSize: 5 });
+      const songs: Song[] = [...OK_COMPUTER, { ...EXIT_MUSIC, videoId: "exit-video" }];
+      const phones = [await phone(service, songs), await phone(service, songs.slice(0, 2))];
+      await settled(...phones);
+      const did: string[] = [];
+      for (let step = 0; step < 30; step++) {
+        const at = pick(2);
+        const on = phones[at] as Phone;
+        const song = songs[pick(songs.length)] as Song;
+        const what = pick(9);
+        did.push(`${at}:${what}:${song.title}`);
+        const here = files(on.db).some(([title]) => title === song.title);
+        if (what === 0) on.addFile(song);
+        else if (what === 1) on.retag(song, { trackNumber: 1 + pick(12) });
+        else if (what === 2) on.loseFiles([song.title]);
+        else if (what === 3 && here)
+          removeSongs(
+            on.db,
+            creditSplits(),
+            on.db
+              .select({ id: schema.tracks.id })
+              .from(schema.tracks)
+              .where(eq(schema.tracks.title, song.title))
+              .all()
+              .map((row) => row.id),
+            on.now(),
+          );
+        else if (what === 4) await on.sync();
+        else await on.sync({ songsChanged: true });
+        for (const each of phones) {
+          if (!songListSettled(each.db)) continue;
+          checked += 1;
+          assert.equal(
+            goingOverChanges(each.db, each.now()),
+            false,
+            `seed ${seed}: ${did.join(" ")}`,
+          );
+        }
+      }
+    }
+    assert.ok(checked > 100, `${checked} settled song lists`);
   });
 });

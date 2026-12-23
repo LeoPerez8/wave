@@ -462,6 +462,7 @@ else {
     });
     const runtime = ManagedRuntime.make(
       accountLayer({
+        release: app.getVersion(),
         account,
         preferredLanguages,
         languageChanged: (view) => {

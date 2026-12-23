@@ -13,6 +13,7 @@ import { mPlayRemovals } from "./playRemovalsMigration.ts";
 import { recoverLeftCredits } from "./leftCredits.ts";
 import { repairMergedDuplicates } from "./duplicateSongs.ts";
 import { linkPlaylistItemSongs, mPlaylistItemSongs } from "./playlistItemSongs.ts";
+import { mSongListRevision } from "./songListRevision.ts";
 import { buildSongs, mSongs } from "./songsMigration.ts";
 import { buildSongStars, mSongStars } from "./starsMigration.ts";
 import { recoverStreams } from "./streamedCounter.ts";
@@ -2129,6 +2130,7 @@ export default {
         breakpoints: true,
       },
       { idx: 102, when: 1_800_619_200_000, tag: "0102_sent_with_song", breakpoints: true },
+      { idx: 103, when: 1_800_705_600_000, tag: "0103_song_list_revision", breakpoints: true },
     ],
   },
   migrations: {
@@ -2235,5 +2237,6 @@ export default {
     m0100,
     m0101,
     m0102,
+    m0103: mSongListRevision,
   },
 };

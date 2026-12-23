@@ -89,6 +89,7 @@ import {
 import { storedMatchTitle } from "./playlistMatchTitles.ts";
 import { isRemovedPlay } from "./playRemovals.ts";
 import * as schema from "./schema.ts";
+import { oweSongList } from "./songListRevision.ts";
 import { songOfTrack } from "./songs.ts";
 import {
   dropLiveStarRemovals,
@@ -157,6 +158,7 @@ export const joinAccount = (db: LibraryDatabase, account: string): boolean => {
     tx.delete(schema.accountSongs).run();
     tx.delete(schema.syncPending).run();
     tx.delete(schema.syncRemovals).run();
+    oweSongList(tx);
   });
   return true;
 };
@@ -566,6 +568,35 @@ export const selectUnpushed = (
   takesPlayRemovals = true,
 ): UnpushedRows =>
   finishSteps(selectUnpushedSteps(db, limit, preferenceValue, look, takesPlayRemovals));
+
+/** The tables whose rows `selectUnpushed` reads while they aren't `pushed`. */
+const PUSHED_TABLES = [
+  schema.accountSongs,
+  schema.playlists,
+  schema.playlistItems,
+  schema.songStars,
+  schema.preferenceChanges,
+  schema.playRemovals,
+  schema.playEvents,
+  schema.follows,
+  schema.hiddenFollowReleases,
+  schema.notifiedFollowShows,
+  schema.dismissedFollowSuggestions,
+  schema.dislikes,
+  schema.lookChanges,
+] as const;
+
+/**
+ * Whether any row may wait to go up, in one indexed read: when none does, a push needn't read
+ * its tables one by one (`selectUnpushed`, which also leaves out rows that can't go up yet).
+ */
+export const mayHaveUnpushed = (db: LibraryDatabase): boolean => {
+  const waiting = [
+    ...PUSHED_TABLES.map((table) => sql`EXISTS (SELECT 1 FROM ${table} WHERE pushed = 0)`),
+    sql`EXISTS (SELECT 1 FROM ${schema.syncRemovals})`,
+  ];
+  return db.all(sql`SELECT 1 WHERE ${sql.join(waiting, sql` OR `)}`).length > 0;
+};
 
 /** Rows one step of a push's read reads (#1450). */
 const UNPUSHED_AT_ONCE = 250;
@@ -2349,7 +2380,7 @@ const applyPlay = (
   tx: LibraryDatabase,
   row: SyncPlayRow,
   trackIds: ReadonlyMap<string, number>,
-  split: (credit: string) => readonly string[],
+  splitter: () => Splitter,
 ): boolean => {
   const { playEvents } = schema;
   const held = tx
@@ -2399,7 +2430,7 @@ const applyPlay = (
       : {
           videoId,
           title: snapshot?.title ?? UNKNOWN_SONG_TITLE,
-          artists: split(snapshot?.artist ?? ""),
+          artists: splitter()(snapshot?.artist ?? ""),
           album: snapshot?.album ?? null,
           artworkUrl: snapshot?.artworkUrl ?? null,
           durationMs: row.durationMs,
@@ -2477,9 +2508,8 @@ const applyRows = (
   settlePulledMarks(tx, changed);
   if (changed.favorites || rows.dislikes.length > 0) settleWaitingDislikes(tx, changed);
   if (rows.plays.length > 0) {
-    const split = splitter();
     for (const row of rows.plays) {
-      if (applyPlay(tx, row, trackIds, split)) changed.plays = true;
+      if (applyPlay(tx, row, trackIds, splitter)) changed.plays = true;
     }
   }
 };
@@ -2539,6 +2569,19 @@ const selectRowTrackIds = (db: LibraryDatabase, rows: SyncTables): Map<string, n
 };
 
 /**
+ * Whether [plays] hold a streamed one this phone lacks, whose credit is split by the Library's
+ * artists. After a push the service sends the phone's own plays back, and those need none of it.
+ */
+const hasNewStreams = (db: LibraryDatabase, plays: readonly SyncPlayRow[]): boolean => {
+  const streams = plays.flatMap((play) => (play.videoId == null ? [] : [play.id]));
+  if (streams.length === 0) return false;
+  return (
+    db.all(sql`SELECT 1 FROM json_each(${JSON.stringify(streams)}) AS p
+      WHERE NOT EXISTS (SELECT 1 FROM play_events WHERE sync_id = p.value) LIMIT 1`).length > 0
+  );
+};
+
+/**
  * `applyPulledPage` as steps for work that runs in slices (#1450): the page applied
  * `PULLED_AT_ONCE` rows a step (Core's `pullPagePieces`), each piece one transaction that
  * reads only the Tracks its rows name, and the page's cursor kept with the last piece. A sync
@@ -2552,7 +2595,7 @@ export function* applyPulledPageSteps(
   applied: (changes: PulledChanges) => void,
 ): Generator<void, void> {
   let split: Splitter | null = null;
-  if (page.plays.length > 0) {
+  if (hasNewStreams(db, page.plays)) {
     const names = selectArtistNames(db);
     yield;
     split = yield* creditSplitterSteps(names);
@@ -2593,6 +2636,7 @@ const applyPulledRows = (
   for (const row of rows.songs) {
     if (applySong(tx, row)) changed.songs = true;
   }
+  if (changed.songs) oweSongList(tx);
   for (const row of rows.playlists) {
     if (applyPlaylist(tx, row, now, place)) changed.playlists = true;
   }
