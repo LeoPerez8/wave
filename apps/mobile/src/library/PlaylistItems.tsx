@@ -6,6 +6,7 @@ import {
   suggestionsSectionHeight,
   usePlaylistSuggestionsVisit,
 } from "./PlaylistRecommendations";
+import { drawsNativeRows } from "./drawsNativeRows";
 import { useGoToSuggestionsPill } from "./useGoToSuggestionsPill";
 import IconGripVertical from "@tabler/icons-react-native/IconGripVertical";
 import IconPlus from "@tabler/icons-react-native/IconPlus";
@@ -351,7 +352,10 @@ export interface PlaylistSongs {
   readonly customOrder: boolean;
   /** Sorted by release date: each row shows its year. */
   readonly releaseDates?: PlaylistDates | undefined;
-  /** Sorted by a date: the spine's years or months, each with the song it starts on (#2660). */
+  /**
+   * Sorted by a date: the spine's years or months, each with the song it starts on (#2660), none
+   * with too few songs to index. Undefined under any other sort.
+   */
   readonly spine?: readonly IndexEntry[] | undefined;
   /** A collaborative playlist's members: each row ends with the initial of who added it. */
   readonly members?: readonly CollaborationMember[] | undefined;
@@ -443,8 +447,8 @@ export function PlaylistItems({
   entries: items,
   customOrder,
   releaseDates,
-  spine: datePlaces = NO_SPINE,
-  members = NO_MEMBERS,
+  spine: datePlaces,
+  members: shownMembers,
   skeletons,
   emptyNote,
   restLine,
@@ -454,6 +458,7 @@ export function PlaylistItems({
   useRenderCost("PlaylistItems");
   const path = useCurrentPath();
   const read = items ?? NO_ITEMS;
+  const members = shownMembers ?? NO_MEMBERS;
   const bottomInset = useChromeInset();
   const fill = useThemeColor("fill");
   const secondary = useThemeColor("secondary");
@@ -511,11 +516,13 @@ export function PlaylistItems({
   const list = useRef<LegendListRef>(null);
   const nativeRows =
     PlaylistDetailViewport !== null &&
-    read.length > 0 &&
-    abilities.reorder &&
-    !releaseDates &&
-    datePlaces.length === 0 &&
-    members === NO_MEMBERS;
+    drawsNativeRows({
+      abilities,
+      entries: items,
+      releaseDates,
+      spine: datePlaces,
+      members: shownMembers,
+    });
   const find = useFindInLegendList(list, order, entryText, true, false, !nativeRows);
   const [viewportHeight, setViewportHeight] = useState(0);
   // The rows shown: the whole playlist, or the songs the query finds, in playlist order.
@@ -568,7 +575,7 @@ export function PlaylistItems({
     onDrop: (_key, from, to) => void reorder(from, to),
   });
   // The cover leaves the spine little room under the head, so it goes up with it.
-  const spine = useSpineEntries(datePlaces, list, scroll);
+  const spine = useSpineEntries(datePlaces ?? NO_SPINE, list, scroll);
   const pill = useGoToSuggestionsPill(scrollRef);
   // The native list (#2252) keeps Find's place itself; the title's Go Up scrolls it as it would
   // Legend List.
@@ -592,8 +599,6 @@ export function PlaylistItems({
     }),
     [nativeRows, nativeList],
   );
-  // The title's scroll is a tap's: it doesn't keep the pill.
-  useCompactTitleList({ list: titleList, find, scroll, onGoUp: pill.tapped });
 
   // Recommendations hold their screen position only while some of them are in sight: an Add
   // grows the list above them without pushing them down, and someone reading the rows above
@@ -603,6 +608,15 @@ export function PlaylistItems({
   // Stores: the section and the pill hear where it is without a render of the list.
   const [sectionSight] = useState(() => makeExternalStore<number | null>(null));
   const [pillShown] = useState(() => makeExternalStore<PlaylistPillShown | null>(null));
+  // The title's scroll is a tap's: it keeps Go to Suggestions for its wait, and ends the song's
+  // pill, which Go to Suggestions would follow as the song comes into sight on the way up.
+  const { tapped, wentToSong } = pill;
+  const goingUp = useCallback(() => {
+    const now = pillShown.get();
+    if (now === "songUp" || now === "songDown") wentToSong();
+    else tapped();
+  }, [pillShown, tapped, wentToSong]);
+  useCompactTitleList({ list: titleList, find, scroll, onGoUp: goingUp });
   const placeChanged = useCallback(
     (place: ReturnType<typeof playlistSuggestionsPlace>, at: number) => {
       const inSight = place === "inSight";

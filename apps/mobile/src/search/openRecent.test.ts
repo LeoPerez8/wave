@@ -53,6 +53,8 @@ const [{ openRecentResult }] = await loadWithStubs<[typeof import("./openRecent.
     "@/library/LibraryStore": stubModule(
       `export const LibraryStore = { use: (f) => f({
          songsWithIds: (ids) => ${W}.songs.filter((song) => ids.includes(song.id)),
+         songsWritten: ({ title, artist }) =>
+           ${W}.songs.filter((song) => song.title === title && song.artist === artist),
        }) };`,
     ),
     "@/library/runtime": stubModule(
@@ -127,7 +129,12 @@ const lowLamp = (id: number): Song => ({
   artist: "Night Ferry",
   durationMs: 200_000,
 });
-const glassTide = (id: number): Song => ({ ...lowLamp(id), title: "Glass Tide" });
+/** Another song: its file has a length of its own. */
+const glassTide = (id: number): Song => ({
+  ...lowLamp(id),
+  title: "Glass Tide",
+  durationMs: 240_000,
+});
 
 test("an album in the Library opens its page and moves up, before the tap returns", () => {
   const row = harbor(7);
@@ -136,9 +143,9 @@ test("an album in the Library opens its page and moves up, before the tap return
   assert.deepEqual(world.calls, [["openAlbum", 7, row, { integrated: true }]]);
 });
 
-test("an album whose id a scan gave to another opens by its names", async () => {
+test("an album that left and came back under another id opens by its names", async () => {
   const row = harbor(9);
-  world.named = { artists: [FERRY], albums: [harbor(7, "Glass Tide"), row] };
+  world.named = { artists: [FERRY], albums: [harbor(8, "Glass Tide"), row] };
   assert.deepEqual(await tap(album), [
     ["openAlbum", 9, row, { integrated: true }],
     ["rememberOpened", album],
@@ -179,7 +186,7 @@ test("an artist opens in the Library, or on YouTube Music once they left it", as
   ]);
 });
 
-test("a song plays as its search result does; one whose id is another's now is found by name", async () => {
+test("a song plays as its search result does; one whose file is another song's now is found by name", async () => {
   world.songs = [lowLamp(5)];
   assert.deepEqual(await tap(song), [
     ["rememberOpened", { now: 5 }],
@@ -190,6 +197,42 @@ test("a song plays as its search result does; one whose id is another's now is f
     "playSearchSong",
     { source: "library", track: lowLamp(8) },
   ]);
+});
+
+test("a song still in the Library plays from it: untagged, named in symbols, or edited since", async () => {
+  for (const [title, artist] of [
+    ["Track 01", "Unknown Artist"],
+    ["÷", "Ed Sheeran"],
+    ["Heart", "!!!"],
+  ] as const) {
+    const kept = { ...song, title, artist, artists: [artist] };
+    for (const id of [5, 8]) {
+      const row = { id, title, artist, durationMs: 200_000 };
+      world.songs = [row];
+      assert.deepEqual((await tap(kept))[1], ["playSearchSong", { source: "library", track: row }]);
+    }
+  }
+  const edited = { ...lowLamp(5), title: "Low Lamp, Slowly", artist: "Harbor" };
+  world.songs = [edited];
+  // Its video is known, and still the Library's file plays.
+  assert.deepEqual(await tap({ ...song, videoId: "v1" }), [
+    ["rememberOpened", { now: 5 }],
+    ["playSearchSong", { source: "library", track: edited }],
+  ]);
+});
+
+test("an album or artist named in symbols, or untagged, opens its Library page", async () => {
+  for (const [title, artist] of [
+    ["÷", "Ed Sheeran"],
+    ["Myth Takes", "!!!"],
+    ["( )", "Unknown Artist"],
+  ] as const) {
+    const owner = { id: 4, name: artist };
+    world.named = { artists: [owner], albums: [harbor(7, title)] };
+    assert.equal((await tap({ ...album, title, artist, artists: [artist] }))[0]![0], "openAlbum");
+    const opened = await tap({ kind: "artist", name: artist, browseId: null, ...NO_COVER });
+    assert.deepEqual(opened[0], ["openArtist", 4, owner, { integrated: true }]);
+  }
 });
 
 test("a song gone from the Library streams when its video is known, else its row leaves", async () => {
@@ -208,7 +251,7 @@ test("a song still being looked for gives way to the next tap", async () => {
   world.calls = [];
   await Promise.all([
     openRecentResult(entryOf(song)),
-    openRecentResult(entryOf({ ...song, title: "Glass Tide", libraryId: 6 })),
+    openRecentResult(entryOf({ ...song, title: "Glass Tide", libraryId: 6, durationMs: 240_000 })),
   ]);
   assert.deepEqual(world.calls, [
     ["rememberOpened", { now: 6 }],

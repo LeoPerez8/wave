@@ -86,17 +86,18 @@ const sortedDate = (song: PlaylistSortableSong): string | null =>
 
 /**
  * The date spine of a playlist's songs (already in [sort]'s order) under Date added or Release
- * date (`dateSpineEntries`); none under the others, whose playlists have no spine.
+ * date (`dateSpineEntries`), empty with too few songs to index; undefined under the others, whose
+ * playlists have no spine.
  */
 export const playlistSpineEntries = (
   songs: readonly PlaylistSortableSong[],
   sort: PlaylistSongSort,
-): readonly IndexEntry[] =>
+): readonly IndexEntry[] | undefined =>
   sort.key === "added"
     ? dateSpineEntries(songs.map((song) => song.addedAt))
     : sort.key === "releaseDate"
       ? dateSpineEntries(songs.map(sortedDate))
-      : [];
+      : undefined;
 
 /**
  * [entries] in [sort]'s order. Equal keys keep Custom order, and under Release date songs with

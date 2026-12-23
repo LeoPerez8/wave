@@ -98,6 +98,23 @@ describe("selectNamedRows", () => {
     );
   });
 
+  test("reads an album kept by its id too, whatever its artists' names find", () => {
+    const named = (names: readonly string[], albumId: number) =>
+      selectNamedRows(db, names, albumId).albums.map((album) => album.title);
+    assert.deepEqual(named(["Nobody"], airbag.albumId), ["OK Computer"]);
+    assert.deepEqual(named([], airbag.albumId), ["OK Computer"]);
+    assert.deepEqual(named(["Radiohead"], airbag.albumId), ["Kid A", "OK Computer"]);
+    assert.deepEqual(named(["Nobody"], 9999), []);
+  });
+
+  test("reads an artist whose name is only symbols", () => {
+    addTrack(db, { title: "Heart", album: "Myth Takes", artist: "!!!" });
+    assert.deepEqual(
+      selectNamedRows(db, ["!!!"]).artists.map((artist) => artist.name),
+      ["!!!"],
+    );
+  });
+
   test("reads Various Artists' compilations", () => {
     addTrack(db, {
       title: "Hit",

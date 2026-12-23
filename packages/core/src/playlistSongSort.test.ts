@@ -191,13 +191,15 @@ test("a playlist by Release date or Date added has a date spine, and no other so
   }));
   const spine = (key: "releaseDate" | "added" | "title" | "custom", descending: boolean) => {
     const sort = { key, descending };
-    return playlistSpineEntries(sortPlaylistSongs(songs, sort), sort).map(
+    return playlistSpineEntries(sortPlaylistSongs(songs, sort), sort)?.map(
       ({ letter, index }) => `${letter}@${index}`,
     );
   };
   assert.deepEqual(spine("releaseDate", false), ["1985@0", "1991@10"]);
   assert.deepEqual(spine("releaseDate", true), ["1991@0", "1985@10"]);
   assert.deepEqual(spine("added", true), ["2026-05@0", "2026-01@15"]);
-  assert.deepEqual(spine("title", false), []);
-  assert.deepEqual(spine("custom", false), []);
+  assert.equal(spine("title", false), undefined);
+  assert.equal(spine("custom", false), undefined);
+  // A date sort is one however few songs there are to index.
+  assert.deepEqual(playlistSpineEntries(songs.slice(0, 1), { key: "added", descending: true }), []);
 });

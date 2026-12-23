@@ -1,9 +1,9 @@
 /**
  * What a tap on an opened result among the recent searches does (docs/spec.md, story 50): an
- * artist or album opens its page, a song plays as its search result does. Each is found by its
- * names (Core's `openedPageTap`, `isOpenedSong`), since a scan may have given its Library id to
- * something else. What left the Library goes to YouTube Music when known there; otherwise its row
- * leaves the list.
+ * artist or album opens its page, a song plays as its search result does. A song or album still in
+ * the Library is found by its id, and one that left and came back by its names (Core's
+ * `openedPageTap`, `isOpenedSong`). What left the Library goes to YouTube Music when known there;
+ * otherwise its row leaves the list.
  */
 import {
   isOpenedSong,
@@ -30,14 +30,22 @@ import type { ResultSong } from "./rows";
 
 type Opened = Extract<RecentSearch, { readonly kind: "opened" }>;
 
-/** The song as it plays now: the Library's, found under its old id or by its names, else its stream. */
+/** The song as it plays now: the Library's, found by its id or else its names, or its stream. */
 const librarySongNow = async (song: OpenedLibrarySong): Promise<ResultSong | null> => {
   const [row] = await appRuntime.runPromise(
     // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
     LibraryStore.use((store) => store.songsWithIds([song.libraryId])),
   );
   if (row !== undefined && isOpenedSong(song, row)) return { source: "library", track: row };
-  const track = (await currentLibraryFinder())(song);
+  const track =
+    (await currentLibraryFinder())(song) ??
+    (
+      await appRuntime.runPromise(
+        // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
+        LibraryStore.use((store) => store.songsWritten(song)),
+      )
+    ).find((written) => isOpenedSong(song, written)) ??
+    null;
   if (track !== null) return { source: "library", track };
   const stream = openedStream(song);
   return stream === null ? null : { source: "stream", song: { ...stream, albumId: null } };

@@ -153,11 +153,11 @@ describe("rememberRecent: opened results", () => {
     for (const [first, second] of [
       [artist("Night Ferry", "UC-one"), artist("Night Ferry", "UC-two")],
       [artist("Harbor"), album({ artists: ["Harbor"] })],
-      [album(), album({ title: "Harbor (Deluxe)" })],
-      [album(), album({ artists: ["Glass Tide"] })],
-      [album(), album({ year: 2020 })],
+      [album(), album({ libraryId: 8, title: "Harbor (Deluxe)" })],
+      [album(), album({ libraryId: 8, artists: ["Glass Tide"] })],
+      [album(), album({ libraryId: 8, year: 2020 })],
       [song(), song({ durationMs: 320_000 })],
-      [song(), song({ artist: "Glass Tide" })],
+      [song(), song({ libraryId: 6, artist: "Glass Tide" })],
     ] as const)
       assert.equal(listOf(opened(first), opened(second)).length, 2, JSON.stringify(second));
   });
@@ -177,36 +177,141 @@ test("Undo puts what was cleared after what was made since, each once, no more t
   assert.deepEqual([back.length, back[0], back.at(-1)], [RECENT_SEARCHES, "new", "q1"]);
 });
 
-test("a row under the song's old id is that song only when title, artist and length agree", () => {
-  const row = { title: "Low Lamp", artist: "Night Ferry", durationMs: 200_400 };
-  assert.equal(isOpenedSong(song(), row), true);
-  assert.equal(isOpenedSong(song(), { ...row, title: "Glass Tide" }), false);
-  assert.equal(isOpenedSong(song(), { ...row, artist: "Glass Tide" }), false);
-  assert.equal(isOpenedSong(song(), { ...row, durationMs: 320_000 }), false);
-  assert.equal(isOpenedSong(song({ title: "???" }), { ...row, title: "???" }), true);
+const at = (id: number, facts: object = {}) => ({
+  id,
+  title: "Low Lamp",
+  artist: "Night Ferry",
+  durationMs: 200_000,
+  ...facts,
 });
 
-test("an opened album goes by its names; the id it had only picks among them", () => {
-  const artists = [{ id: 1, name: "Night Ferry" }];
-  const shelf = (id: number, title: string) => ({
+test("the row under the song's id is that song: under its names, or edited with its length kept", () => {
+  assert.equal(isOpenedSong(song(), at(5, { durationMs: 200_400 })), true);
+  // Edit Song and Fix Song change the tags, never the audio.
+  assert.equal(isOpenedSong(song(), at(5, { title: "Glass Tide" })), true);
+  assert.equal(isOpenedSong(song(), at(5, { title: "Glass Tide", artist: "Harbor" })), true);
+  for (const [title, artist] of [
+    ["Track 01", "Unknown Artist"],
+    ["÷", "Ed Sheeran"],
+    ["Heart", "!!!"],
+    ["( )", "Unknown Artist"],
+  ] as const)
+    assert.equal(
+      isOpenedSong(song({ title, artist }), at(5, { title, artist, durationMs: 200_400 })),
+      true,
+      title,
+    );
+});
+
+test("a file another song's took the place of keeps the id, and is another song", () => {
+  assert.equal(isOpenedSong(song(), at(5, { title: "Glass Tide", durationMs: 200_001 })), false);
+  assert.equal(isOpenedSong(song(), at(5, { durationMs: 320_000 })), false);
+  const untagged = { title: "Track 01", artist: "Unknown Artist" };
+  assert.equal(isOpenedSong(song(untagged), at(5, { ...untagged, durationMs: 320_000 })), false);
+  // No length to go by: its names have to agree.
+  const unread = song({ durationMs: 0 });
+  assert.equal(isOpenedSong(unread, at(5, { title: "Glass Tide", durationMs: 0 })), false);
+  assert.equal(isOpenedSong(unread, at(5, { durationMs: 0 })), true);
+});
+
+test("under another id only its names find it; an untagged one needs its exact length", () => {
+  assert.equal(isOpenedSong(song(), at(8)), true);
+  assert.equal(isOpenedSong(song(), at(8, { title: "Glass Tide" })), false);
+  const untagged = { title: "Track 01", artist: "Unknown Artist" };
+  assert.equal(isOpenedSong(song(untagged), at(8, untagged)), true);
+  assert.equal(isOpenedSong(song(untagged), at(8, { ...untagged, durationMs: 200_400 })), false);
+  assert.equal(isOpenedSong(song({ title: "÷" }), at(8, { title: "÷" })), true);
+  assert.equal(isOpenedSong(song({ title: "÷" }), at(8, { title: "×" })), false);
+});
+
+test("a song opened again after its tags changed, or with none, takes one row", () => {
+  for (const [first, again] of [
+    [song(), song({ title: "Low Lamp (Live)" })],
+    [
+      song({ title: "Track 01", artist: "Unknown Artist" }),
+      song({ title: "Track 01", artist: "Unknown Artist" }),
+    ],
+    [song({ artist: "!!!" }), song({ artist: "!!!" })],
+    [album(), album({ title: "HARBOR", artists: ["Someone"] })],
+  ] as const)
+    assert.equal(listOf(opened(first), opened(again)).length, 1, JSON.stringify(again));
+  const other = song({ title: "Glass Tide", durationMs: 90_000 });
+  assert.equal(listOf(opened(song()), opened(other)).length, 2, "another song in its file's place");
+});
+
+describe("an opened album or artist finds its page", () => {
+  const artists = [
+    { id: 1, name: "Night Ferry" },
+    { id: 2, name: "!!!" },
+    { id: 3, name: "???" },
+    { id: 4, name: "Unknown Artist" },
+    { id: 5, name: "Beyonce" },
+    { id: 6, name: "Beyoncé" },
+  ];
+  const shelf = (id: number, title: string, artistId = 1) => ({
     id,
     title,
-    albumArtistIds: [1],
+    albumArtistIds: [artistId],
     year: 2014,
     trackCount: 10,
   });
-  const opens = (result: OpenedAlbum, albums: readonly ReturnType<typeof shelf>[]) => {
+  const opens = (
+    result: OpenedAlbum | OpenedArtist,
+    albums: readonly ReturnType<typeof shelf>[] = [],
+  ) => {
     const page = pageDestination(openedPageTap(result), {
       library: pageLibrary(artists, albums),
       enabled: true,
     });
-    return page?.kind === "album" ? page.album.id : page?.kind;
+    return page?.kind === "album"
+      ? page.album.id
+      : page?.kind === "artist"
+        ? page.artist.id
+        : page?.kind;
   };
-  assert.equal(opens(album(), [shelf(3, "Harbor (Deluxe)"), shelf(7, "Harbor")]), 7);
-  // A scan gave its id to another album, and the album another id.
-  assert.equal(opens(album(), [shelf(7, "Glass Tide"), shelf(9, "Harbor")]), 9);
-  assert.equal(opens(album(), [shelf(7, "Glass Tide")]), undefined);
-  assert.equal(opens(album({ browseId: "MPREb_h" }), []), "yt-album");
+
+  test("an album by its id, whatever its names say to matching", () => {
+    assert.equal(opens(album(), [shelf(3, "Harbor (Deluxe)"), shelf(7, "Harbor")]), 7);
+    for (const [title, artist, artistId] of [
+      ["÷", "Night Ferry", 1],
+      ["( )", "Unknown Artist", 4],
+      ["Myth Takes", "!!!", 2],
+    ] as const)
+      assert.equal(
+        opens(album({ title, artist, artists: [artist] }), [shelf(7, title, artistId)]),
+        7,
+        title,
+      );
+  });
+
+  test("an album that left and came back under another id by its names, as written if need be", () => {
+    assert.equal(opens(album(), [shelf(9, "Harbor")]), 9);
+    assert.equal(opens(album({ title: "÷" }), [shelf(8, "×"), shelf(9, "÷")]), 9);
+    assert.equal(opens(album({ title: "÷" }), [shelf(8, "×")]), undefined);
+    assert.equal(opens(album({ artists: ["!!!"] }), [shelf(8, "Harbor", 3)]), undefined);
+    assert.equal(opens(album({ artists: ["!!!"] }), [shelf(9, "Harbor", 2)]), 9);
+    // Nobody's name tells no namesakes apart: the year has to agree too.
+    const untagged = album({ artists: ["Unknown Artist"] });
+    assert.equal(opens(untagged, [shelf(9, "Harbor", 4)]), 9);
+    assert.equal(opens({ ...untagged, year: 1999 }, [shelf(9, "Harbor", 4)]), undefined);
+  });
+
+  test("one that left opens on YouTube Music when known", () => {
+    assert.equal(opens(album(), [shelf(9, "Glass Tide")]), undefined);
+    assert.equal(opens(album({ browseId: "MPREb_h" })), "yt-album");
+  });
+
+  test("an artist by the name as written, then as matching reads it", () => {
+    assert.equal(opens(artist("!!!")), 2);
+    assert.equal(opens(artist("???")), 3);
+    assert.equal(opens(artist("$$$")), "yt-artist");
+    assert.equal(opens(artist("Unknown Artist")), 4);
+    assert.equal(opens(artist("Beyoncé")), 6);
+    assert.equal(opens(artist("Beyonce")), 5);
+    assert.equal(opens(artist("night ferry")), 1);
+    // YouTube Music's stand-in is not the Library's.
+    assert.equal(opens(artist("Unknown Artist", "UC_u")), "yt-artist");
+  });
 });
 
 test("a song that left streams from the video it was downloaded from, when known", () => {

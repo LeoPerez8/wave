@@ -12,7 +12,7 @@ Object.assign(globalThis, {
   IS_REACT_ACT_ENVIRONMENT: true,
   requestAnimationFrame: () => 0,
   cancelAnimationFrame: () => {},
-  settingsSearchTest: { pushed, strings: catalogueOf("pt-BR"), pinned: true },
+  settingsSearchTest: { pushed, strings: catalogueOf("pt-BR"), pinned: true, needs: () => true },
 });
 const localisation = {
   "@/localisation/localisation": {
@@ -56,7 +56,10 @@ const [{ default: SettingsScreen }] = await loadWithStubs<
     "@/settings/keepFindVisible": {
       useKeepFindVisible: "() => globalThis.settingsSearchTest.pinned",
     },
-    "@/settings/settingsSummaries": { useSettingsSummaries: "() => ({})" },
+    "@/settings/settingsSummaries": {
+      useSettingsSummaries: "() => ({ summaries: {}, signedIn: {} })",
+    },
+    "@/settings/settingNeeds": { useSettingNeeds: "() => globalThis.settingsSearchTest.needs" },
     "@/theme/useThemeColor": { useThemeColor: '() => "grey"' },
   }),
   "react-native-reanimated": stubModule('export default { ScrollView: "scroll" };'),
@@ -104,4 +107,16 @@ test("unless it's kept visible, the field waits above the page until it's pulled
   // Tall enough to hide the field however few rows are found.
   assert.equal(waiting["contentContainerStyle"].minHeight, 856);
   assert.deepEqual((await open(true)).scroll().props["contentOffset"], { x: 0, y: 0 });
+});
+
+test("a setting its page hides now isn't found", async () => {
+  const state = (globalThis as never as Record<string, object>)["settingsSearchTest"]!;
+  Object.assign(state, { needs: (need: string) => need !== "ytMusic" });
+  const screen = await open(true);
+  await screen.type("recomendacoes");
+  assert.deepEqual(screen.rows(), []);
+  Object.assign(state, { needs: () => true });
+  const back = await open(true);
+  await back.type("recomendacoes");
+  assert.deepEqual(back.rows(), [["Ajustar recomendações", "Reprodução"]]);
 });

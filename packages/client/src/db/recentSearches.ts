@@ -97,7 +97,8 @@ export const rememberSearch = (
 /**
  * [result] with what the Library knows of it beyond its row: each artist an album credits, and the
  * video a song was downloaded from. Both are what finds it again once it has left. A result opened
- * again from this list may carry an id that is another's by now, so its title has to agree.
+ * again from this list may be older than its song's row, whose file can be another song's by now,
+ * so its title has to agree.
  */
 const withLibraryFacts = (db: LibraryDatabase, result: OpenedResult): OpenedResult => {
   if (result.kind === "album" && result.libraryId !== null) {

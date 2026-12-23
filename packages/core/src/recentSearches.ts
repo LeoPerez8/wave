@@ -2,14 +2,17 @@
  * Search's recent searches (docs/spec.md, story 50): the texts searched and the artists, albums
  * and songs opened from the results (#2662), in one list, newest first.
  *
- * An opened result keeps what its row draws and what finds it again: its names, its YouTube Music
- * id, and the Library id it had, which is only a hint. A scan can drop a row and give its id to
- * another, so a tap goes by the names and the id picks among what they find.
+ * An opened result keeps what its row draws and what finds it again: the Library id it had, its
+ * names and its YouTube Music id. The Library never gives an id to another row, so the id finds it
+ * first, and the names find it if it left and came back. An album's id is its title and artist's
+ * for good. A song's is its file's, and a file can be replaced by another song's under the same
+ * path, so its row is checked (`isOpenedSong`).
  */
 import { followArtistKey } from "./followedArtists.ts";
+import { UNKNOWN_ARTIST } from "./library.ts";
 import type { PageTap } from "./pageDestination.ts";
 import { normalizeSearchText } from "./search.ts";
-import { recordingMatches, type LibrarySongKey, type YtSong } from "./ytMusic.ts";
+import { recordingMatches, SAME_LENGTH_MS, type LibrarySongKey, type YtSong } from "./ytMusic.ts";
 
 /** The cover an opened result's row showed: its files on this phone, or an address online. */
 export interface OpenedCover {
@@ -80,22 +83,34 @@ const artistKey = (name: string): string => followArtistKey(name) || name;
 /** A song as matching sees it, whichever side it came from. */
 const songKey = (
   song: OpenedSong,
-): Pick<YtSong, "title" | "artists" | "durationMs"> & { readonly videoId: string | null } =>
-  song.source === "stream" ? song.song : { ...song, artists: [song.artist] };
+): Pick<YtSong, "title" | "artists" | "durationMs"> & {
+  readonly libraryId: number | null;
+  readonly videoId: string | null;
+} =>
+  song.source === "stream"
+    ? { ...song.song, libraryId: null }
+    : { ...song, artists: [song.artist] };
 
 /**
- * Whether the Library's [row] is the song that was opened: its title, an artist and its length
- * agree. The row an id names now may be another song's.
+ * Whether the Library's [row] is the song that was opened. Its names say so as matching compares
+ * them, or as written where matching reads nothing (no artist tag, a name of symbols), with its
+ * length: exactly the same when an untagged song is under another id, as its names say little. The
+ * row still under its id is also that song with its length untouched, whatever its names: Edit
+ * Song and Fix Song change the tags and never the audio, while another song's file in its place
+ * has a length of its own.
  */
-export const isOpenedSong = (song: OpenedSong, row: LibrarySongKey): boolean => {
-  const key = songKey(song);
-  return (
-    recordingMatches(row, key) ||
-    // A title with no letters or digits has no match key: it is compared as written.
-    (normalizeSearchText(key.title) === "" &&
-      row.title === key.title &&
-      row.artist === key.artists.join(", "))
-  );
+export const isOpenedSong = (
+  song: OpenedSong,
+  row: LibrarySongKey & { readonly id: number | null },
+): boolean => {
+  const { libraryId, title, artists, durationMs } = songKey(song);
+  const sameId = libraryId !== null && libraryId === row.id;
+  const known = durationMs !== null && durationMs > 0 && row.durationMs > 0;
+  if (sameId && known && durationMs === row.durationMs) return true;
+  if (recordingMatches(row, { title, artists, durationMs })) return true;
+  if (row.title !== title || row.artist !== artists.join(", ")) return false;
+  if (!sameId && row.artist === UNKNOWN_ARTIST) return known && durationMs === row.durationMs;
+  return !known || Math.abs(durationMs - row.durationMs) <= SAME_LENGTH_MS;
 };
 
 /** Whether [a] and [b] are the same thing opened twice, from the Library or online. */
@@ -105,6 +120,7 @@ const sameResult = (a: OpenedResult, b: OpenedResult): boolean => {
       ? a.browseId === b.browseId
       : artistKey(a.name) === artistKey(b.name);
   if (a.kind === "album" && b.kind === "album") {
+    if (a.libraryId !== null && a.libraryId === b.libraryId) return true;
     if (a.browseId !== null && b.browseId !== null) return a.browseId === b.browseId;
     const credited = new Set(a.artists.map(artistKey));
     return (
@@ -117,6 +133,7 @@ const sameResult = (a: OpenedResult, b: OpenedResult): boolean => {
     const [one, other] = [songKey(a), songKey(b)];
     if (one.videoId !== null && one.videoId === other.videoId) return true;
     return isOpenedSong(b, {
+      id: one.libraryId,
       title: one.title,
       artist: one.artists.join(", "),
       durationMs: one.durationMs ?? 0,
@@ -166,7 +183,13 @@ export const restoreRecent = <E extends RecentEntry>(
 /** The tap on an opened artist or album, for `pageDestination` to say which page it opens now. */
 export const openedPageTap = (result: OpenedArtist | OpenedAlbum): PageTap =>
   result.kind === "artist"
-    ? { kind: "artist", name: result.name, browseId: result.browseId }
+    ? {
+        kind: "artist",
+        name: result.name,
+        browseId: result.browseId,
+        // Only a Library row has no YouTube Music page of its own.
+        ofLibrary: result.browseId === null,
+      }
     : {
         kind: "album",
         title: result.title,

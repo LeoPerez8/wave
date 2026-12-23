@@ -98,9 +98,10 @@ export const openHistoryMonths = (
 
 /**
  * A day's heading in Listening History, 8dp over its plays and 40dp under the day before ([first]:
- * 24dp under the Find field). A tap opens the months to go to (#2665). While plays are being
- * checked it is a plain heading, as a result's Go to this moment leaves its row then: going to a
- * month would leave the selection behind.
+ * 24dp under the Find field). A tap opens the months to go to (#2665). It is a heading to a screen
+ * reader too, so days can be moved between: Android gives a pressable header both, in one stop,
+ * and its label says what the tap does. While plays are being checked it is a plain heading, as a
+ * result's Go to this moment leaves its row then: going to a month would leave the selection behind.
  */
 export const HistoryDayHead = memo(function HistoryDayHead({
   title,
@@ -134,7 +135,7 @@ export const HistoryDayHead = memo(function HistoryDayHead({
     );
   return (
     <Press
-      accessibilityRole="button"
+      accessibilityRole="header"
       accessibilityLabel={strings.listeningHistory.goToMonth(title)}
       haptic="selection"
       opensMenu

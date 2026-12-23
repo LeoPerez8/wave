@@ -103,7 +103,9 @@ export type PlaylistPill = "songUp" | "songDown" | "suggestions";
 /**
  * Which pill shows, one at most: both wait for the owner's scroll ([phase],
  * `goToSuggestionsPillAfter`), and the playing song's wins while it's [away]
- * (`playingSongAway`'s direction). Runs on the UI thread, with the scroll.
+ * (`playingSongAway`'s direction). A tap's scroll ("tapped") isn't the owner's: Go to Suggestions
+ * may stay for what's left of its wait, but the song's never comes, or it would take the other's
+ * place under the finger. Runs on the UI thread, with the scroll.
  */
 export const playlistPillShown = (
   phase: GoToSuggestionsPill,
@@ -112,7 +114,7 @@ export const playlistPillShown = (
 ): PlaylistPill | null => {
   "worklet";
   if (phase === "hidden") return null;
-  if (away !== null) return away === "up" ? "songUp" : "songDown";
+  if (away !== null) return phase === "tapped" ? null : away === "up" ? "songUp" : "songDown";
   return goToSuggestionsPillShown(phase, suggestions) ? "suggestions" : null;
 };
 

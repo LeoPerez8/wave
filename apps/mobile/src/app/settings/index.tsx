@@ -23,6 +23,7 @@ import { StagedSections } from "@/components/StagedSections";
 import { useRenderCount } from "@/perf/perf";
 import { SettingsPageRow } from "@/settings/SettingsPage";
 import { FindFrame, FindHead, useFindInList } from "@/library/FindInPlaylist";
+import { useSettingNeeds } from "@/settings/settingNeeds";
 import { useSettingsSummaries } from "@/settings/settingsSummaries";
 import { InstallNowButton } from "@/updates/InstallNowButton";
 import { PageTopGradient } from "@/pageGradient/PageGradient";
@@ -128,7 +129,8 @@ function FoundSettings({ settings }: { settings: readonly SettingEntry[] }) {
 
 /**
  * Settings: its pages in Core's groups (`settingsGroups`), with a line on some, and About Wave
- * last. The Find field over them searches every setting (Core's `settingsIndex`), placed as the
+ * last. The Find field over them searches every setting whose page shows it (Core's
+ * `settingsIndex`), placed as the
  * Library's lists place theirs. Version History's pull checks for updates (#1799); this page has
  * none.
  */
@@ -139,8 +141,9 @@ export default function SettingsScreen() {
   useScreenContent(true);
   useRenderCount("SettingsScreen");
   useRenderCost("SettingsScreen");
-  const summaries = useSettingsSummaries();
-  const settings = useMemo(() => settingsIndex(strings), [strings]);
+  const { summaries, signedIn } = useSettingsSummaries();
+  const has = useSettingNeeds(signedIn);
+  const settings = useMemo(() => settingsIndex(strings, has), [strings, has]);
   // The scroll handles Find keeps the page's place with, once the page has them.
   const scrolling = useRef<{ offset: () => number; view: () => ScrollViewInstance | null } | null>(
     null,

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
+  SETTING_NEEDS,
   SETTINGS_PAGES,
   catalogueOf,
   createFindableList,
@@ -10,6 +11,7 @@ import {
   settingFindText,
   settingsIndex,
   type AppLanguage,
+  type SettingNeed,
 } from "./index.ts";
 
 /** What a search for [query] shows in [language]: each setting, then its page. */
@@ -49,6 +51,47 @@ describe("Search in Settings", () => {
     assert.deepEqual(first("dark mode"), ["Appearance", null]);
     assert.deepEqual(first("loudness"), ["Normalize Volume", "Playback"]);
     assert.deepEqual(first("modo escuro", "pt-BR"), ["Aparência", null]);
+  });
+
+  test("a setting whose row its page hides isn't found", () => {
+    const titles = (...has: readonly SettingNeed[]) =>
+      new Set(
+        settingsIndex(catalogueOf("en"), (need) => has.includes(need)).map(({ title }) => title),
+      );
+    const hidden = (...has: readonly SettingNeed[]) => {
+      const shown = titles(...has);
+      return settingsIndex()
+        .map(({ title }) => title)
+        .filter((title) => !shown.has(title));
+    };
+    assert.deepEqual(hidden(...SETTING_NEEDS), []);
+    assert.deepEqual(hidden(...SETTING_NEEDS.filter((need) => need !== "ytMusic")), [
+      "Adjust recommendations",
+      "Use mobile data for YT Music",
+      "Export to YT Music",
+    ]);
+    assert.deepEqual(hidden(...SETTING_NEEDS.filter((need) => need !== "ytAccount")), [
+      "Export to YT Music",
+    ]);
+    assert.deepEqual(hidden(...SETTING_NEEDS.filter((need) => need !== "waveAccount")), [
+      "Public profile",
+      "Missing songs",
+      "Sign Out on All Phones",
+      "Delete Account",
+    ]);
+    assert.deepEqual(hidden(...SETTING_NEEDS.filter((need) => need !== "waveService")), [
+      "Community Looks",
+      "Country",
+    ]);
+    assert.deepEqual(hidden(...SETTING_NEEDS.filter((need) => need !== "songLinks")), [
+      "Open song links in Wave",
+      "Offer copied links",
+    ]);
+    assert.deepEqual(hidden(...SETTING_NEEDS.filter((need) => need !== "copiedLinks")), [
+      "Offer copied links",
+    ]);
+    // Either Crossfade shows by which is on: both are found.
+    assert.ok(titles().has("Crossfade") && titles().has("Smart Crossfade"));
   });
 
   test("a page is found by its own name, with no second line, and opens itself", () => {

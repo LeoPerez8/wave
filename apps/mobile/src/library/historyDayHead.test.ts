@@ -84,7 +84,10 @@ test("a tap reads the months then, and the one chosen goes to its latest play", 
   const screen = await head(false, (id) => gone.push(id));
   const [press] = all(screen, "press");
   assert.equal(press!.props["accessibilityLabel"], "December 14, go to a month");
-  assert.equal(press!.props["accessibilityRole"], "button");
+  // A heading to move between, which its label and tap still open: Android marks a pressable
+  // header as both, so the day is one stop.
+  assert.equal(press!.props["accessibilityRole"], "header");
+  assert.equal(all(screen, "line")[0]!.props["header"], undefined);
   assert.equal(phone.reads, 0, "drawing the heading reads nothing");
 
   await act(async () => press!.props["onPress"]());

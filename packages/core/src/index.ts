@@ -767,8 +767,8 @@ export type {
   SettingsGroupEntry,
   SettingsIcon,
 } from "./settingsPages.ts";
-export { settingFindText, settingsIndex } from "./settingsSearch.ts";
-export type { SettingEntry, SettingRoute } from "./settingsSearch.ts";
+export { SETTING_NEEDS, settingFindText, settingsIndex } from "./settingsSearch.ts";
+export type { SettingEntry, SettingNeed, SettingRoute } from "./settingsSearch.ts";
 export {
   SONG_LINK_SAMPLES,
   songLinkHandling,

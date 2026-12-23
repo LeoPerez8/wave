@@ -4,19 +4,28 @@
  * page. Every opener of an album or artist page asks this one decision.
  */
 
-import { artistPhotoName } from "./artistPhoto.ts";
-import { VARIOUS_ARTISTS } from "./library.ts";
+import { artistPhotoName, namesAnArtist } from "./artistPhoto.ts";
+import { identityKey, VARIOUS_ARTISTS } from "./library.ts";
 import { libraryArtistFinder, sameReleaseTitle, type LibraryAlbumKey } from "./ytArtist.ts";
 
 const VARIOUS_ARTISTS_NAME = artistPhotoName(VARIOUS_ARTISTS);
 const isVarious = (name: string): boolean => artistPhotoName(name) === VARIOUS_ARTISTS_NAME;
+
+/** Whether [name] stands in for an artist ("Unknown Artist"); a name of symbols is one's own. */
+const isStandIn = (name: string): boolean => {
+  const compared = artistPhotoName(name);
+  return compared !== "" && !namesAnArtist(compared);
+};
+
+/** A release's title as a tap compares it: as written when it has no letters or digits ("÷"). */
+const titleKey = (title: string): string => sameReleaseTitle(title) || identityKey(title);
 
 /** An album as a tap on it knows it. */
 export interface TappedRelease {
   readonly title: string;
   /** The artists the release credits. */
   readonly artists: readonly string[];
-  /** The Library album it was when it was kept: that one wins among the albums its names find. */
+  /** The Library album it was when it was kept: an album's id is its for good, so it goes first. */
   readonly libraryId?: number | null;
   /** Its year and how many songs it has, when they're known. */
   readonly year?: number | null;
@@ -38,10 +47,10 @@ const canBe = (album: PageAlbum, { songCount }: TappedRelease): boolean =>
   songCount == null || album.trackCount === undefined || songCount * 2 >= album.trackCount;
 
 /**
- * Whether the Library's compilation [album] is [release] of the same title. Various Artists tells
+ * Whether the Library's [album] by a stand-in is [release] of the same title. Various Artists tells
  * no namesakes apart, so another fact has to agree: the year, or the song count without one.
  */
-const isCompilation = (album: PageAlbum, { year, songCount }: TappedRelease): boolean =>
+const isStandInsAlbum = (album: PageAlbum, { year, songCount }: TappedRelease): boolean =>
   year != null && album.year != null
     ? year === album.year
     : songCount != null && songCount === album.trackCount;
@@ -50,8 +59,11 @@ const isCompilation = (album: PageAlbum, { year, songCount }: TappedRelease): bo
 export interface PageLibrary<Al, Ar> {
   /** The Library album a release is, or null. */
   readonly album: (release: TappedRelease) => Al | null;
-  /** The Library artist a name is (`libraryArtistFinder`), or null. */
-  readonly artist: (name: string) => Ar | null;
+  /**
+   * The Library artist a name is, or null: the one written so, else as `libraryArtistFinder`
+   * compares names. A stand-in ("Unknown Artist") is one only for a tap [ofLibrary].
+   */
+  readonly artist: (name: string, ofLibrary?: boolean) => Ar | null;
 }
 
 /**
@@ -69,22 +81,31 @@ export const pageLibrary = <
   albums: readonly Al[],
 ): PageLibrary<Al, Ar> => {
   let artistNamed: ((name: string) => Ar | null) | null = null;
-  const artist = (name: string): Ar | null => (artistNamed ??= libraryArtistFinder(artists))(name);
+  let written: ReadonlyMap<string, Ar> | null = null;
+  const artist = (name: string, ofLibrary = false): Ar | null => {
+    if (isStandIn(name) && !ofLibrary) return null;
+    written ??= new Map(artists.map((known) => [known.name, known]));
+    return written.get(name) ?? (artistNamed ??= libraryArtistFinder(artists))(name);
+  };
   const album = (release: TappedRelease): Al | null => {
-    const title = sameReleaseTitle(release.title);
+    const ofLibrary = release.libraryId != null;
+    const kept = ofLibrary ? albums.find((known) => known.id === release.libraryId) : undefined;
+    if (kept !== undefined) return kept;
+    const title = titleKey(release.title);
     if (title === "") return null;
     for (const name of release.artists) {
       // Various Artists has no artist page, but its albums are the Library's compilations.
       const various = isVarious(name);
-      const credited = various ? artists.find((known) => isVarious(known.name)) : artist(name);
+      const credited = various
+        ? artists.find((known) => isVarious(known.name))
+        : artist(name, ofLibrary);
       if (credited == null) continue;
       const named = albums.filter(
-        (known) =>
-          known.albumArtistIds.includes(credited.id) && sameReleaseTitle(known.title) === title,
+        (known) => known.albumArtistIds.includes(credited.id) && titleKey(known.title) === title,
       );
-      const found =
-        named.find((known) => release.libraryId != null && known.id === release.libraryId) ??
-        named.find((known) => (various ? isCompilation(known, release) : canBe(known, release)));
+      const found = named.find((known) =>
+        isStandIn(name) ? isStandInsAlbum(known, release) : canBe(known, release),
+      );
       if (found !== undefined) return found;
     }
     return null;
@@ -104,6 +125,8 @@ export type PageTap =
       readonly name: string;
       /** Their YouTube Music page (`UC…`), null to find them by name. */
       readonly browseId: string | null;
+      /** It was a Library artist's row, so even a stand-in's name ("Unknown Artist") is theirs. */
+      readonly ofLibrary?: boolean;
     };
 
 /** The page a tap opens. */
@@ -139,7 +162,7 @@ export const pageDestination = <Al, Ar>(
     if (album !== null) return { kind: "album", album, integrated: enabled };
     return tap.browseId === null ? undefined : { kind: "yt-album", browseId: tap.browseId };
   }
-  const artist = library?.artist(tap.name) ?? null;
+  const artist = library?.artist(tap.name, tap.ofLibrary) ?? null;
   if (artist !== null) return { kind: "artist", artist, integrated: enabled };
   return { kind: "yt-artist", name: tap.name, browseId: tap.browseId };
 };

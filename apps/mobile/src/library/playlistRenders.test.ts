@@ -9,6 +9,7 @@ import { NavigationRouteContext } from "expo-router/build/react-navigation/core/
 import { NavigatorStateContext } from "expo-router/build/react-navigation/core/useNavigationState";
 import { makeExternalStore } from "@wave/client/externalStore";
 import { loadWithStubs, nativeStubs, stubModule } from "../perf/renderHarness.ts";
+import { drawsNativeRows } from "./drawsNativeRows.ts";
 
 const answers = makeExternalStore<Record<string, unknown>>({});
 const shown = makeExternalStore(true);
@@ -243,6 +244,17 @@ test("an owned playlist's songs move and leave it, under Add Songs", async () =>
   assert.ok(list.onSongRemove);
   assert.ok(addsSongs(list));
   assert.ok(list.dragSelect);
+});
+
+test("the sort picks the native list, never how many songs the date index has places for", () => {
+  const owned = { ...songs, abilities: playlistAbilities("owned"), entries: kept };
+  assert.equal(drawsNativeRows(owned), true);
+  const place = { letter: "2026", index: 0 } as never;
+  assert.equal(drawsNativeRows({ ...owned, spine: [] }), false);
+  assert.equal(drawsNativeRows({ ...owned, spine: [place] }), false);
+  assert.equal(drawsNativeRows({ ...owned, entries: [] }), false);
+  assert.equal(drawsNativeRows({ ...owned, members: [] }), false);
+  assert.equal(drawsNativeRows({ ...owned, abilities: playlistAbilities("notOwned") }), false);
 });
 
 test("a playlist Wave doesn't own keeps selection and leaves no edit behind", async () => {

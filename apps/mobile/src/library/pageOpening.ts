@@ -6,7 +6,7 @@
  * The Library is asked in memory (`libraryRows`, kept by Search's index for
  * the session), so a tap reads nothing before it navigates. Before those rows
  * are in memory (the app just started), a tap reads only the rows under the
- * names it carries, by index.
+ * names and the album id it carries, by index.
  */
 import {
   pageDestination,
@@ -41,17 +41,18 @@ const libraryNow = (): PageLibrary<AlbumRow, ArtistRow> | null => {
 };
 
 /**
- * What the Library has under [tap]'s names, read from the database; null when
+ * What the Library has under [tap]'s names and id, read from the database; null when
  * it can't be read, or not within the menus' short deadline.
  */
 const libraryUnder = async (tap: PageTap): Promise<PageLibrary<AlbumRow, ArtistRow> | null> => {
   const names = tap.kind === "album" ? tap.artists : [tap.name];
-  if (names.length === 0) return null;
+  const albumId = tap.kind === "album" ? (tap.libraryId ?? null) : null;
+  if (names.length === 0 && albumId === null) return null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<null>((resolve) => {
     timer = setTimeout(() => resolve(null), STREAMED_ARTIST_WAIT_MS);
   });
-  const rows = await Promise.race([readNamedRows(names).catch(() => null), late]);
+  const rows = await Promise.race([readNamedRows(names, albumId).catch(() => null), late]);
   clearTimeout(timer);
   return rows === null ? null : pageLibrary(rows.artists, rows.albums);
 };

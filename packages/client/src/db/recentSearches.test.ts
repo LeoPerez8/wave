@@ -3,6 +3,7 @@ import { afterEach, beforeEach, test } from "node:test";
 import { RECENT_SEARCHES, type OpenedAlbum, type OpenedLibrarySong } from "@wave/core";
 import { eq, sql } from "drizzle-orm";
 
+import { backfillRecordingTitles, selectSongsWritten } from "./matchingSong.ts";
 import {
   clearRecentSearches,
   listRecentSearches,
@@ -166,6 +167,39 @@ test("a result kept again takes nothing from another that has its id by now", ()
   db.update(schema.tracks).set({ videoId: "other" }).where(eq(schema.tracks.id, id)).run();
   const [kept] = rememberOpened(db, song(id, "Low Lamp"), 1);
   assert.deepEqual((kept as { result: unknown }).result, song(id, "Low Lamp"));
+});
+
+test("the Library never gives a song's, album's or artist's id to another", () => {
+  const added = (title: string) => {
+    const id = addTrack(db, { title, artist: `${title} Artist`, album: `${title} Album` });
+    const row = db.select().from(schema.tracks).where(eq(schema.tracks.id, id)).get()!;
+    return [row.id, row.albumId, row.artistId] as const;
+  };
+  added("Harbor");
+  const last = added("Low Lamp");
+  // The newest of each leaves, whose ids SQLite would otherwise hand out again.
+  db.delete(schema.trackArtists).where(eq(schema.trackArtists.trackId, last[0])).run();
+  db.delete(schema.tracks).where(eq(schema.tracks.id, last[0])).run();
+  db.delete(schema.albumArtists).where(eq(schema.albumArtists.albumId, last[1])).run();
+  db.delete(schema.albums).where(eq(schema.albums.id, last[1])).run();
+  db.delete(schema.artists).where(eq(schema.artists.id, last[2])).run();
+  const next = added("Glass Tide");
+  for (const [at, id] of next.entries()) assert.ok(id > last[at]!, `${id} after ${last[at]}`);
+});
+
+test("a song matching reads nothing in is found by its names exactly as written", async () => {
+  const put = (title: string, artist: string) =>
+    addTrack(db, { title, artist, album: `${artist} ${title}` });
+  const divide = put("÷", "Ed Sheeran");
+  put("×", "Ed Sheeran");
+  put("÷", "Someone");
+  const untagged = put("Track 01", "Unknown Artist");
+  await backfillRecordingTitles(db);
+  const ids = (title: string, artist: string) =>
+    selectSongsWritten(db, { title, artist }).map(({ id }) => id);
+  assert.deepEqual(ids("÷", "Ed Sheeran"), [divide]);
+  assert.deepEqual(ids("Track 01", "Unknown Artist"), [untagged]);
+  assert.deepEqual(ids("=", "Ed Sheeran"), []);
 });
 
 /** What the release before #2662 runs on its table: its read, and its rewrite for a new search. */

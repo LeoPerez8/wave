@@ -21,28 +21,44 @@ const SIGNED_OUT: AccountSessions = {
   spotify: { status: "signedOut" },
 };
 
+/** Which accounts are signed in, for what shows only with one. */
+export interface SignedIn {
+  readonly yt: boolean;
+  readonly wave: boolean;
+}
+
+/** The Accounts row's line, null with none signed in, and the accounts it names. */
+interface AccountsSummary {
+  readonly line: string | null;
+  readonly signedIn: SignedIn;
+}
+
+const summaryOf = ({ yt, wave, spotify }: AccountSessions): AccountsSummary => ({
+  line: accountsSummary(yt, wave, spotify),
+  signedIn: { yt: yt.status === "signedIn", wave: wave.status === "signedIn" },
+});
+
 /**
  * The accounts this phone is signed into (Core's `accountsSummary`), from the
  * sessions the native modules hold, without asking YouTube or Wave's server.
  * Read again each time Settings shows, so a sign-in on Accounts is there on
- * the way back. Only the line is state (#1558): the three reads answer one by
- * one during a push's transition, each with a new object, and a session that
- * leaves the line as it was renders nothing.
+ * the way back. The state changes with the line only (#1558), which names every
+ * account signed in: the three reads answer one by one during a push's
+ * transition, each with a new object, and a session that leaves the line as
+ * it was renders nothing.
  */
-export const useAccountsSummary = (): string | null => {
+export const useAccountsSummary = (): AccountsSummary => {
   const sessions = useRef<AccountSessions>(SIGNED_OUT);
-  const [line, setLine] = useState(() =>
-    accountsSummary(SIGNED_OUT.yt, SIGNED_OUT.wave, SIGNED_OUT.spotify),
-  );
+  const [summary, setSummary] = useState(() => summaryOf(SIGNED_OUT));
   // The line last set: React runs a component again for a state set to what it holds.
-  const shown = useRef(line);
+  const shown = useRef(summary.line);
   const heard = useCallback((change: Partial<AccountSessions>) => {
     const next = { ...sessions.current, ...change };
     sessions.current = next;
-    const nextLine = accountsSummary(next.yt, next.wave, next.spotify);
-    if (nextLine === shown.current) return;
-    shown.current = nextLine;
-    setLine(nextLine);
+    const nextSummary = summaryOf(next);
+    if (nextSummary.line === shown.current) return;
+    shown.current = nextSummary.line;
+    setSummary(nextSummary);
   }, []);
 
   useEffect(() => {
@@ -79,5 +95,5 @@ export const useAccountsSummary = (): string | null => {
     }, [heard]),
   );
 
-  return line;
+  return summary;
 };

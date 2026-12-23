@@ -189,6 +189,7 @@ import {
   backfillRecordingTitles,
   selectMatchingSong,
   selectMatchingSongs,
+  selectSongsWritten,
 } from "@wave/client/db/matchingSong";
 import {
   tastePlaysPage,
@@ -919,6 +920,11 @@ export class LibraryStore extends Context.Service<
     readonly songsWithIds: (
       ids: readonly number[],
     ) => Effect.Effect<readonly SongRow[], LibraryStoreError>;
+    /** The songs of exactly this title and artist credit (`db/matchingSong.ts`). */
+    readonly songsWritten: (names: {
+      readonly title: string;
+      readonly artist: string;
+    }) => Effect.Effect<readonly SongRow[], LibraryStoreError>;
     /**
      * Every song with what a lyrics and genre lookup sends, its genre and
      * whether it has lyrics, for the whole-Library run.
@@ -1854,8 +1860,14 @@ export class LibraryStore extends Context.Service<
     ) => Effect.Effect<readonly ArtistRow[], LibraryStoreError>;
     /** The album and artist rows behind links to them, read ahead of a tap (`db/links.ts`). */
     readonly linkRows: (ids: LinkIds) => Effect.Effect<LinkRows, LibraryStoreError>;
-    /** The artists of [names] and the albums credited to them, found by index (`db/links.ts`). */
-    readonly namedRows: (names: readonly string[]) => Effect.Effect<NamedRows, LibraryStoreError>;
+    /**
+     * The artists of [names] and the albums credited to them, found by index, and the album
+     * [albumId] when given (`db/links.ts`).
+     */
+    readonly namedRows: (
+      names: readonly string[],
+      albumId?: number | null,
+    ) => Effect.Effect<NamedRows, LibraryStoreError>;
     /**
      * The whole history's listening summed in one row, from the all-time play
      * totals (`play_totals`); Core's `summedListeningTotals` reads it.
@@ -2914,6 +2926,8 @@ const make = Effect.gen(function* () {
 
     songsWithIds: (ids) => attempt("read songs", (db) => selectSongsWithIds(db, ids)),
 
+    songsWritten: (names) => attempt("read songs", (db) => selectSongsWritten(db, names)),
+
     listLibraryLookupSongs: attempt("list songs to look up", (db) => selectLibraryLookupSongs(db)),
 
     listLibraryHealthSongs: attempt("count Library health", (db) => selectLibraryHealthSongs(db)),
@@ -3598,10 +3612,10 @@ const make = Effect.gen(function* () {
         (result) => Number(result.album !== null) + Number(result.artist !== null),
       ),
 
-    namedRows: (names) =>
+    namedRows: (names, albumId) =>
       attempt(
         "read the rows of tapped names",
-        (db) => selectNamedRows(db, names),
+        (db) => selectNamedRows(db, names, albumId),
         (result) => result.artists.length + result.albums.length,
       ),
 

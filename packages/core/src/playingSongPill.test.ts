@@ -132,6 +132,13 @@ test("the playing song's pill wins, and Go to Suggestions returns once it's gone
   assert.equal(playlistPillShown("hidden", "up", "away"), null, "only after a scroll");
 });
 
+test("once Go to Suggestions or the title is tapped, the song's pill never takes its place", () => {
+  for (const away of ["up", "down"] as const)
+    assert.equal(playlistPillShown("tapped", away, "away"), null);
+  assert.equal(playlistPillShown("tapped", null, "away"), "suggestions", "it stays for its wait");
+  assert.equal(playlistPillShown("tapped", null, "inSight"), null);
+});
+
 test("a tap on the song's pill leaves none, and its own scroll brings none back", () => {
   const gone = goToSuggestionsPillAfter("gliding", "wentToSong");
   assert.equal(gone, "hidden");
