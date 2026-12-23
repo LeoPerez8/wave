@@ -132,7 +132,7 @@ export function LyricResultRow({
         <View className="flex-1">
           {!lead && (
             <>
-              <VersionTitle title={title} line={titleLine} />
+              <VersionTitle title={title} fontScale={fontScale} line={titleLine} />
               <Text numberOfLines={1} variant="footnote" tone="secondary">
                 {artist}
               </Text>
@@ -234,7 +234,7 @@ export function GeniusLyricResultRow({
     >
       <Artwork uri={hit.artworkUrl ?? undefined} size={grid.rowCover} radius={RADIUS.row} />
       <View className="flex-1">
-        <VersionTitle title={hit.title} line={titleLine} />
+        <VersionTitle title={hit.title} fontScale={fontScale} line={titleLine} />
         <Text numberOfLines={1} variant="footnote" tone="secondary">
           {hit.artist}
         </Text>

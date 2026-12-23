@@ -76,6 +76,15 @@ export const songRowHeight = (oneLine: boolean, fontScale: number): number =>
     ? grid.lineRow
     : twoLineRowHeight(fontScale);
 
+/** The largest font scale at which a song row's length has a column of its own. */
+const LENGTH_COLUMN_MAX_SCALE = 1.3;
+/**
+ * Whether a song row's star and length end up on its second line, so larger text leaves the title
+ * at least half of the row, being selected or not (#2741). Every row of a list agrees, so its
+ * lengths stay aligned.
+ */
+export const lengthUnderTitle = (fontScale: number): boolean => fontScale > LENGTH_COLUMN_MAX_SCALE;
+
 /** Subheadline text's line height at font scale 1: a compact row's title. */
 const SUBHEADLINE_LINE = 20;
 /** Footnote text's line height at font scale 1: a lyric result's credit and matched line, a compact row's credit. */

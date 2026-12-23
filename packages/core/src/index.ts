@@ -3928,8 +3928,14 @@ export {
   isOriginalTrack,
   keptVersionNote,
   songVersionsOf,
+  versionTitleFit,
 } from "./songVersion.ts";
-export type { KeptVersionNote, SongVersion, VersionedSong } from "./songVersion.ts";
+export type {
+  KeptVersionNote,
+  SongVersion,
+  VersionedSong,
+  VersionTitleFit,
+} from "./songVersion.ts";
 export { GENIUS_LOADING_NOTE_DELAY_MS, geniusLoadingNote } from "./geniusLoading.ts";
 export type { GeniusInsightState } from "./geniusLoading.ts";
 export {

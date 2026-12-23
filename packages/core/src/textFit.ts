@@ -56,6 +56,19 @@ export const textEm = (text: string): number => {
   return em;
 };
 
+/** Medium's advances over SemiBold's, a little under. */
+const LIGHTER = 0.93;
+/** The narrowest letters', for one of unknown width. */
+const NARROWEST = 0.27;
+
+/** A width, in em, [text] draws at least, in Inter Medium: room kept for it leaves no gap. */
+export const textEmAtLeast = (text: string): number => {
+  let em = 0;
+  for (const character of text.normalize("NFD"))
+    if (!/\p{M}|\u00ad/u.test(character)) em += ADVANCE.get(character) ?? NARROWEST;
+  return em * LIGHTER;
+};
+
 /**
  * How many lines [text] takes in [width] at [fontSize], filling each line as the phone does and
  * breaking at spaces and at soft hyphens (which then draw a hyphen); Infinity when a piece that
