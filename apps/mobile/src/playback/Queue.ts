@@ -178,9 +178,12 @@ export class Queue extends Context.Service<
       command: PlayCommand,
       tracks: readonly QueueTrack[],
     ) => Effect.Effect<QueueHandOver, PlayerError>;
-    /** Serialises a queue change still settling right away (Wave is leaving the foreground). */
+    /**
+     * Serialises right away a queue change still settling, or one whose save failed (Wave is
+     * leaving the foreground).
+     */
     readonly flush: Effect.Effect<void>;
-    /** A settled change didn't get written: the next one writes the queue whole. */
+    /** A settled change didn't get written: the next one, or `flush`, writes the queue whole. */
     readonly saveFailed: Effect.Effect<void>;
     /**
      * Borrows the player for a Recap's music: notes the queue as it is now,
@@ -415,15 +418,16 @@ export const layer = Layer.effect(
         yield* player.setSongGains(gains.changes(entries, loudness, { state, album }));
       }).pipe(Effect.ignore);
 
-    // The queue as the library and the player both last kept it, which the next save writes only
-    // the changed parts of; null after a write that failed.
+    // The queue as last sent to the library and the player, which the next save writes only the
+    // changed parts of; null before the first and after a write that failed.
     let lastSaved: QueuePersistenceState | null = null;
-    let failedSaves = 0;
+    /** A write failed and the queue hasn't been sent whole since: `flush` sends it. */
+    let unsaved = false;
     let savedSource: PlaySource | null = null;
 
     const saveFailed = Effect.sync(() => {
-      failedSaves++;
       lastSaved = null;
+      unsaved = true;
     });
 
     /** Saves the parts of the queue that changed, for the player and the library (`settledQueue`). */
@@ -432,10 +436,10 @@ export const layer = Layer.effect(
       settleTimer = null;
       const next = { state: queueState.get(), positionMs: currentPositionMs() };
       const write = queueWrite(lastSaved, next);
-      const failedBefore = failedSaves;
-      const saved = Effect.sync(() => {
-        if (failedSaves === failedBefore) lastSaved = next;
-      });
+      // Before the writes: the library can say at once that its own failed (`saveFailed`), and a
+      // change made while the player still saves is compared with what it was sent.
+      lastSaved = next;
+      unsaved = false;
       // The library first: its songs' details are saved before the player can keep a queue of them.
       settledQueue.set(write);
       const source = queueSource.get();
@@ -443,13 +447,8 @@ export const layer = Layer.effect(
         write.queue !== undefined || write.metadata !== undefined || write.index !== undefined;
       if (forPlayer || source !== savedSource) {
         savedSource = source;
-        Effect.runFork(
-          player.saveQueue(write, source).pipe(
-            Effect.andThen(saved),
-            Effect.catch(() => saveFailed),
-          ),
-        );
-      } else Effect.runSync(saved);
+        Effect.runFork(player.saveQueue(write, source).pipe(Effect.catch(() => saveFailed)));
+      }
     };
 
     const queueChanged = (): void => {
@@ -457,7 +456,7 @@ export const layer = Layer.effect(
     };
 
     const flush = Effect.sync(() => {
-      if (settleTimer !== null) settle();
+      if (settleTimer !== null || unsaved) settle();
     });
 
     /** Brings the player in line with [state]; [cause] names a song change it makes in the app log. */

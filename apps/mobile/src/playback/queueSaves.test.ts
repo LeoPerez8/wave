@@ -30,7 +30,10 @@ const EARLIER_KEY = "playback.ytTracks";
 let db: Awaited<ReturnType<typeof openTestDatabase>>;
 const store = {
   songsByIds: () => Effect.succeed([]),
-  loadPlayback: Effect.sync(() => loadPlayback(db)),
+  loadPlayback: Effect.try(() => {
+    if (phone.loadFails) throw new Error("database is locked");
+    return loadPlayback(db);
+  }),
   saveQueue: (write: QueueWrite, songs?: QueueSongRows) =>
     Effect.try(() => savePlayback(db, write, 1, songs)),
   savedQueueSongs: Effect.sync(() => loadQueueSongs(db)),
@@ -53,6 +56,9 @@ const phone = {
   /** The queue writes the player was given, and whether it refuses them. */
   playerWrites: [] as { queue: string | null; index: number | null }[],
   playerFails: false,
+  /** While set, the player's answer to a write waits for it. */
+  playerHolds: null as Promise<void> | null,
+  loadFails: false,
   wavePlayer: null as unknown,
 };
 phone.wavePlayer = new Proxy(
@@ -64,8 +70,10 @@ phone.wavePlayer = new Proxy(
     savedQueueSource: () => null,
     takeResumed: () => false,
     saveQueue: async (queue: string | null, _metadata: string | null, index: number | null) => {
-      if (phone.playerFails) throw new Error("no room");
-      phone.playerWrites.push({ queue, index });
+      const fails = phone.playerFails;
+      if (!fails) phone.playerWrites.push({ queue, index });
+      await phone.playerHolds;
+      if (fails) throw new Error("no room");
     },
   },
   { get: (target, key) => Reflect.get(target, key) ?? (async () => null) },
@@ -220,6 +228,8 @@ beforeEach(async () => {
   phone.copies = 0;
   phone.playerWrites = [];
   phone.playerFails = false;
+  phone.playerHolds = null;
+  phone.loadFails = false;
 });
 afterEach(() => {
   kill();
@@ -329,4 +339,72 @@ test("a queue the player couldn't keep goes whole with the next change", async (
     ["yt:c", "yt:d"],
   );
   assert.equal(index, 1);
+});
+
+test("a change taken back while the player still saves it is saved too", async () => {
+  const wave = await startProcess();
+  await wave.play("a", "b");
+  await wave.settle();
+  const held = Promise.withResolvers<void>();
+  phone.playerHolds = held.promise;
+  await wave.play("c", "d");
+  await wave.settle();
+  await wave.undo();
+  await wave.settle();
+  held.resolve();
+  await settled();
+  assert.deepEqual(library().songs, ["a", "b"]);
+  assert.match(phone.playerWrites.at(-1)!.queue ?? "", /"yt:a"/);
+});
+
+test("a save that fails after a newer one was sent has the next write the queue whole", async () => {
+  const wave = await startProcess();
+  await wave.play("a", "b", "c");
+  await wave.settle();
+  const held = Promise.withResolvers<void>();
+  phone.playerHolds = held.promise;
+  phone.playerFails = true;
+  await wave.play("d", "e", "f");
+  await wave.settle();
+  phone.playerFails = false;
+  phone.playerHolds = null;
+  await wave.skip();
+  await wave.settle();
+  held.resolve();
+  await settled();
+  await wave.skip();
+  await wave.settle();
+  const { queue, index } = phone.playerWrites.at(-1)!;
+  assert.match(queue ?? "", /"yt:d"/);
+  assert.equal(index, 2);
+});
+
+test("a save that failed is made again as Wave leaves, once", async () => {
+  const wave = await startProcess();
+  await wave.play("a", "b");
+  await wave.settle();
+  db.run(
+    "CREATE TRIGGER full BEFORE INSERT ON queue_songs BEGIN SELECT RAISE(ABORT, 'full'); END" as never,
+  );
+  await wave.play("c", "d");
+  await wave.settle();
+  db.run("DROP TRIGGER full" as never);
+  await leave();
+  assert.deepEqual(library().songs, ["c", "d"]);
+  assert.deepEqual(rolledBack(), ["c", "d"]);
+  const writes = phone.playerWrites.length;
+  await appIs("active");
+  await leave();
+  assert.equal(phone.playerWrites.length, writes);
+});
+
+test("leaving before anything was saved keeps the stored queue", async () => {
+  const wave = await startProcess();
+  await wave.play("a", "b");
+  await wave.settle();
+  phone.loadFails = true;
+  const next = await startProcess();
+  assert.deepEqual(next.entries(), []);
+  await leave();
+  assert.deepEqual(library().songs, ["a", "b"]);
 });

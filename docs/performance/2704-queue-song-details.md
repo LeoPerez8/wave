@@ -29,6 +29,9 @@ Undo all read that shape, and an entry is a fraction of a song's details.
 3. After the player's copy: both have the new queue. Only the copy for earlier versions is behind,
    and the next time Wave leaves the screen writes it, even in a new process that saved nothing.
 
+A save that fails, the Library's or the player's, sends the queue whole with the next change, or as
+Wave leaves the screen when none comes first.
+
 A rolled back update reads `playback.ytTracks`. The copy is written when the queue's songs or their
 details differ from the last copy: as Wave leaves the screen, before Install Now's reload, and with
 each save made while Wave isn't on screen (Android Auto, the notification). On screen it waits, since
