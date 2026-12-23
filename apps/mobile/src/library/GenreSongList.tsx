@@ -196,7 +196,6 @@ export function GenreSongList({
   // A query needs the whole order now, not once the screen settles.
   const [orderFailed, setOrderFailed] = useState<GenreOrderLoad | null>(null);
   const readWhole = useCallback(() => {
-    setOrderFailed(null);
     void load?.whole().then((order) => {
       if (order === null && !load.disposed()) setOrderFailed(load);
     });
@@ -391,7 +390,10 @@ export function GenreSongList({
                 list="songMatches"
                 onRetry={() => {
                   if (findTextsState === "error") retryLibraryQuery(textsQuery.key);
-                  if (whole === null) readWhole();
+                  if (whole === null) {
+                    setOrderFailed(null);
+                    readWhole();
+                  }
                 }}
               />
             )}
