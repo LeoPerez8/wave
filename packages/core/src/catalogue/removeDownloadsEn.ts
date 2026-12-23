@@ -14,8 +14,8 @@ export const removeDownloadsEn = {
   stayInPlaylist: (count: number): string =>
     p(
       count,
-      "The song stays in the playlist and plays online.",
-      "The songs stay in the playlist and play online.",
+      "The song leaves your Library, but stays in the playlist and plays online.",
+      "The songs leave your Library, but stay in the playlist and play online.",
     ),
   leaveLibrary: (count: number): string =>
     p(
