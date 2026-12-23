@@ -113,6 +113,8 @@ export const TITLE3_SIZE = 20;
 /** The size and line height, at font scale 1, of the roles `heldText` holds back (global.css). */
 const HELD_SIZES = {
   title3: { fontSize: TITLE3_SIZE, lineHeight: 26 },
+  body: { fontSize: 16, lineHeight: 22 },
+  footnote: { fontSize: FOOTNOTE_SIZE, lineHeight: 18 },
   caption: { fontSize: 12, lineHeight: 16 },
 } as const;
 

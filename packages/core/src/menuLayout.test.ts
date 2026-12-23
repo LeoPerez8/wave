@@ -235,7 +235,9 @@ describe("menuLayout", () => {
       (Object.keys(MENU_CARD_LABELS) as (keyof typeof MENU_CARD_LABELS)[]).filter(isPlayCard),
       ["play", "playNext", "addToQueue"],
     );
-    assert.deepEqual(MENU_CARD_LABELS, {
+    const spelled = (labels: object) =>
+      JSON.parse(JSON.stringify(labels).replaceAll("\u00ad", "")) as unknown;
+    assert.deepEqual(spelled(MENU_CARD_LABELS), {
       play: "Play",
       playNext: "Next",
       addToQueue: "Queue",
@@ -243,7 +245,7 @@ describe("menuLayout", () => {
       favorite: "Favorite",
       unfavorite: "Unfavorite",
     });
-    assert.deepEqual(catalogueOf("pt-BR").itemActions.cardLabels, {
+    assert.deepEqual(spelled(catalogueOf("pt-BR").itemActions.cardLabels), {
       play: "Reproduzir",
       playNext: "A seguir",
       addToQueue: "Fila",
