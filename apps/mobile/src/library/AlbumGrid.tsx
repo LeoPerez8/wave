@@ -6,6 +6,7 @@ import { CELL, grid } from "@/catalog/grid";
 import { openAlbumActions } from "@/playback/ActionsMenu";
 import type { ActionItems } from "@/playback/actionTargets";
 import { selectableRow } from "@/selection/selectableRow";
+import { useKeptItems } from "@/selection/useKeptItems";
 import { useListSelection, type ListSelection } from "@/selection/useListSelection";
 
 import { LibraryAlbumCard } from "./LibraryAlbumCard";
@@ -61,9 +62,14 @@ const albumKey = (album: AlbumRow): string => String(album.id);
 /** In selection mode the actions act on the checked albums (their songs, by Core's `groupSongs`). */
 const albumsOf = (albums: readonly AlbumRow[]): ActionItems => ({ kind: "album", items: albums });
 
-/** Makes an album grid selectable; [albums] in the order the grid shows them. */
-export const useAlbumSelection = (albums: readonly AlbumRow[]): ListSelection<AlbumRow> =>
-  useListSelection({ items: albums, keyOf: albumKey, target: albumsOf });
+/**
+ * Makes an album grid selectable; [albums] in the order the grid shows them. The Favorites pill
+ * hides checked albums without unchecking them; the actions still take them.
+ */
+export const useAlbumSelection = (albums: readonly AlbumRow[]): ListSelection<AlbumRow> => {
+  const lookup = useKeptItems(albums, albumKey);
+  return useListSelection({ items: albums, keyOf: albumKey, target: albumsOf, lookup });
+};
 
 /**
  * One row of a two-column album grid. Tap opens the album; long-press opens its

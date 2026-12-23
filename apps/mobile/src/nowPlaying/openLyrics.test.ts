@@ -37,6 +37,7 @@ test("a Lyrics request from Queue shows the player page before opening Lyrics", 
   let view = "player";
   showPlayingLyrics(
     "queue",
+    false,
     () => {
       screen = "player";
       events.push("show player");
@@ -49,4 +50,20 @@ test("a Lyrics request from Queue shows the player page before opening Lyrics", 
   assert.deepEqual(events, ["show player", "toggle Lyrics"]);
   assert.equal(screen, "player");
   assert.equal(view, "lyrics");
+});
+
+test("a Lyrics request from Queue keeps Lyrics open when they already are", () => {
+  const events: string[] = [];
+  const request = (screen: "player" | "queue") =>
+    showPlayingLyrics(
+      screen,
+      true,
+      () => events.push("show player"),
+      () => events.push("toggle Lyrics"),
+    );
+  request("queue");
+  assert.deepEqual(events, ["show player"]);
+  // On the player they are in sight: there the entry still closes them.
+  request("player");
+  assert.deepEqual(events, ["show player", "toggle Lyrics"]);
 });

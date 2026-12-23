@@ -21,7 +21,7 @@ import { SettingsNote, SettingsPageScreen } from "@/settings/SettingsPage";
  * (by how many different people applied it), then newest. A tap previews one across the app (the floating
  * preview bar, `LookPreviewHost`): Apply keeps it, Cancel restores what was there, and leaving
  * the page keeps it showing. Offline, it shows what it last loaded, or says
- * it can't load.
+ * it can't load. A next page that can't load says so under the Looks shown, with Try Again.
  */
 export default function CommunityLooksScreen() {
   useScreenContent(true);
@@ -34,6 +34,8 @@ export default function CommunityLooksScreen() {
     void reloadCommunityLooks();
   }, []);
   const unreachable = gallery.status === "failed" || gallery.status === "offline";
+  // The first page again, or the next one, is on its way: Load More waits for it.
+  const loading = gallery.status === "loading" || gallery.nextPage === "loading";
   const note = unreachable
     ? strings.looks.galleryOffline
     : gallery.status === "loaded" && gallery.looks.length === 0
@@ -67,7 +69,20 @@ export default function CommunityLooksScreen() {
             <TextButton label={strings.looks.retry} onPress={() => void reloadCommunityLooks()} />
           </View>
         ) : null}
-        {gallery.more ? (
+        {gallery.more && gallery.nextPage === "failed" ? (
+          <>
+            <SettingsNote accessibilityLiveRegion="polite">
+              {strings.looks.galleryOffline}
+            </SettingsNote>
+            <View className="mt-2 items-start">
+              <TextButton
+                label={strings.looks.retry}
+                onPress={() => void loadMoreCommunityLooks()}
+              />
+            </View>
+          </>
+        ) : null}
+        {gallery.more && gallery.nextPage !== "failed" && !loading ? (
           <View className="mt-4 items-start">
             <TextButton
               label={strings.looks.loadMore}
@@ -75,7 +90,7 @@ export default function CommunityLooksScreen() {
             />
           </View>
         ) : null}
-        {gallery.status === "loading" && gallery.looks.length === 0 ? (
+        {loading && (gallery.more || gallery.looks.length === 0) ? (
           <Text variant="footnote" tone="secondary" className="mt-3">
             {strings.looks.loading}
           </Text>

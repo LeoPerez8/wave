@@ -118,7 +118,7 @@ trace for an extra `deliverInputEvent`, and drop the trace if there is one.
 
 A VIEW intent with one of Wave's own routes navigates as a tap on its tab or row would, and needs
 no injected input, and Wave's router handles it like any other `wave://` link
-(`library/systemPath.ts`):
+(`library/openedLinks.ts`):
 
 ```sh
 adb -s <ip:port> shell "am start -a android.intent.action.VIEW -d 'wave:///library' dev.leoperez.wave"

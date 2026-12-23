@@ -75,9 +75,11 @@ const [{ MiniPlayer }] = await loadWithStubs<[typeof import("./MiniPlayer.tsx")]
     "@/catalog/Artwork": stubModule(`
       export const Artwork = ({ uri }) => { ${count(`"Artwork"`)}; ${shared}.shown.artwork = uri; return null; };
     `),
-    "@/catalog/grid": stubModule(`export const CELL = 8; export const grid = { margin: 16 };`),
+    "@/catalog/grid": stubModule(
+      `export const CELL = 8; export const grid = { margin: 16, row: 56 };`,
+    ),
     "@/chrome/chrome": stubModule(`
-      export const chrome = { miniPlayer: 64 };
+      export const useMiniPlayerHeight = () => 56;
       export const useTabBarTop = () => 80;
     `),
     "@/chrome/onFloatingChrome": stubModule(

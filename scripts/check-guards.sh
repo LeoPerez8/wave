@@ -14,7 +14,8 @@ if [ -d apps/mobile/node_modules ]; then
   (
     cd apps/mobile
     node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \
-      src/hermes.test.ts src/perf/memoDependencies.test.ts src/untranslatedText.test.ts \
+      src/hermes.test.ts src/perf/memoDependencies.test.ts src/perf/frozenReads.test.ts \
+      src/untranslatedText.test.ts \
       src/home/handStyling.test.ts src/library/sharedStyling.test.ts \
       src/nowPlaying/sharedTextAndTokens.test.ts src/settings/settingsAreaStyle.test.ts \
       src/appStyling.test.ts >/dev/null

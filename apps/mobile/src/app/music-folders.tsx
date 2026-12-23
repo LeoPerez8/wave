@@ -12,6 +12,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CELL, grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
+import { usePreviewBarRoom } from "@/chrome/previewBarRoom";
 import { IconButton } from "@/components/IconButton";
 import { ScanProgressBanner } from "@/components/ScanProgressBanner";
 import { ScreenHeader } from "@/components/ScreenHeader";
@@ -95,6 +96,8 @@ function FolderRow({ path, detail, removeLabel, removable, onRemove }: FolderRow
 export default function MusicFoldersScreen() {
   const { strings } = useLocalisation();
   const insets = useSafeAreaInsets();
+  // The Look preview bar floats at the bottom: the last row scrolls clear of it.
+  const previewBarRoom = usePreviewBarRoom();
   const roots = useLoadedScanRoots();
   const excluded = useLoadedExcludedFolders();
   // Both lists, or neither: a list not read yet isn't an empty one, and edits wait for both.
@@ -111,7 +114,7 @@ export default function MusicFoldersScreen() {
         scrollEventThrottle={16}
         contentContainerStyle={{
           paddingHorizontal: grid.margin,
-          paddingBottom: insets.bottom + 48,
+          paddingBottom: insets.bottom + 48 + previewBarRoom,
         }}
       >
         <ScanProgressBanner />

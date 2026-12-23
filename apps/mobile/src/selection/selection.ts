@@ -22,6 +22,8 @@ import type { ActionItems } from "@/playback/actionTargets";
 export interface SelectionSource<T> {
   /** The list's items, in the order it shows them now (read when needed). */
   readonly items: () => readonly T[];
+  /** What Select All checks, when it isn't all of `items` (checked ones a filter hides). */
+  readonly all?: (() => readonly T[]) | undefined;
   /** An item's key: stable across sorts (its id). */
   readonly keyOf: (item: T) => string;
   /**
@@ -135,11 +137,14 @@ export const setSelectionOf = (
   );
 };
 
-/** Checks every item of the selecting list. */
+/** The items Select All checks. */
+const allOf = <T>(source: SelectionSource<T>): readonly T[] => (source.all ?? source.items)();
+
+/** Checks every item Select All covers, and nothing else. */
 export const selectAllInList = (): void => {
   const { owner, source } = state.get();
   if (owner === null || source === null) return;
-  state.update((current) => ({ ...current, selection: selectAll(source.items(), source.keyOf) }));
+  state.update((current) => ({ ...current, selection: selectAll(allOf(source), source.keyOf) }));
 };
 
 /**
@@ -219,7 +224,7 @@ export const useSelectionSummary = (): {
     count: selectedCount(selection),
     selectAll,
     // Without Select All, nothing reads the list to answer it.
-    all: selectAll && allSelected(selection, source.items(), source.keyOf),
+    all: selectAll && allSelected(selection, allOf(source), source.keyOf),
   };
 };
 

@@ -1,12 +1,12 @@
 import { DISABLED_COVER_OPACITY, disabledTone } from "@wave/core";
 import type { ReactNode } from "react";
-import { View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
 
 import { Text } from "@/components/Text";
 import { Press } from "@/motion/Press";
 
 import { CheckCell } from "./CheckCell";
-import { CELL, grid } from "./grid";
+import { CELL, twoLineRowHeight } from "./grid";
 import { RankNumber } from "./RankNumber";
 
 const UNAVAILABLE_PICTURE = { opacity: DISABLED_COVER_OPACITY } as const;
@@ -37,6 +37,7 @@ export function UnavailableRow({
   centerText,
   tabularDetail,
 }: Props) {
+  const { fontScale } = useWindowDimensions();
   const selecting = checked !== undefined;
   return (
     <Press
@@ -51,7 +52,10 @@ export function UnavailableRow({
       haptic="selection"
       depth={0.015}
     >
-      <View className="flex-row items-center" style={{ height: grid.row, gap: CELL * 1.5 }}>
+      <View
+        className="flex-row items-center"
+        style={{ height: twoLineRowHeight(fontScale), gap: CELL * 1.5 }}
+      >
         {selecting && <CheckCell checked={checked} />}
         {rank !== undefined && <RankNumber rank={rank.number} top={rank.top && !unavailable} />}
         {leading !== undefined && (

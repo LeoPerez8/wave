@@ -107,6 +107,59 @@ test("a Look the next page repeats, as the sort moved, is shown once", async () 
   );
 });
 
+test("a next page says it's loading, then that it failed, and trying again goes on from there", async () => {
+  let answer: { ok: (text: string) => void; fail: () => void } | null = null;
+  const store = communityLooksStore({
+    fetchPage: (cursor) =>
+      cursor === null
+        ? Promise.resolve(page(["a"], "24"))
+        : new Promise((ok, fail) => (answer = { ok, fail: () => fail(new Error("offline")) })),
+    kept: keptValue(),
+  });
+  await store.load();
+  assert.equal(store.get().nextPage, "idle");
+
+  const failing = store.loadMore();
+  assert.equal(store.get().nextPage, "loading");
+  answer!.fail();
+  await failing;
+  assert.equal(store.get().nextPage, "failed");
+  assert.equal(store.get().more, true);
+  assert.equal(store.get().status, "loaded");
+  assert.deepEqual(
+    store.get().looks.map((each) => each.id),
+    ["a"],
+  );
+
+  const again = store.loadMore();
+  assert.equal(store.get().nextPage, "loading");
+  answer!.ok(page(["b"], null));
+  await again;
+  assert.equal(store.get().nextPage, "idle");
+  assert.deepEqual(
+    store.get().looks.map((each) => each.id),
+    ["a", "b"],
+  );
+});
+
+test("loading the first page again clears a next page's failure", async () => {
+  let online = true;
+  const store = communityLooksStore({
+    fetchPage: async () => {
+      if (!online) throw new Error("offline");
+      return page(["a"], "24");
+    },
+    kept: keptValue(),
+  });
+  await store.load();
+  online = false;
+  await store.loadMore();
+  assert.equal(store.get().nextPage, "failed");
+  online = true;
+  await store.load();
+  assert.equal(store.get().nextPage, "idle");
+});
+
 /** A page fetch that waits until the test lets it answer. */
 const held = () => {
   const waiting: { readonly cursor: string | null; readonly answer: (text: string) => void }[] = [];

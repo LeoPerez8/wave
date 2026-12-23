@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { View, type PressableProps } from "react-native";
+import { useWindowDimensions, View, type PressableProps } from "react-native";
 
 import { Text } from "@/components/Text";
 
@@ -7,7 +7,7 @@ import { Press } from "@/motion/Press";
 import type { RestIntent } from "@/motion/restIntent";
 
 import { CheckCell } from "../CheckCell";
-import { CELL, grid } from "../grid";
+import { CELL, twoLineRowHeight } from "../grid";
 
 /** Space between a card's cover and its caption. */
 export const CAPTION_TOP = CELL * 1.5;
@@ -99,7 +99,7 @@ export function ChangedDot() {
 
 /**
  * A card in a list: its lead (a cover, a circle) and a title over a detail
- * line, at the list's row height (`grid.row`, 56dp, so long lists lay out by
+ * line, at the list's row height (`twoLineRowHeight`, 56dp at font scale 1, so long lists lay out by
  * index). Taps and long presses run [onPress] and [onLongPress]. In selection
  * mode ([checked] given) it leads with a check cell and reads as a checkbox.
  */
@@ -135,6 +135,7 @@ export function CardRow({
   accessibilityActions?: PressableProps["accessibilityActions"];
   onAccessibilityAction?: PressableProps["onAccessibilityAction"];
 }) {
+  const { fontScale } = useWindowDimensions();
   const selecting = checked !== undefined;
   return (
     <Press
@@ -149,7 +150,10 @@ export function CardRow({
       haptic="selection"
       depth={0.015}
     >
-      <View className="flex-row items-center" style={{ height: grid.row, gap: CELL * 1.5 }}>
+      <View
+        className="flex-row items-center"
+        style={{ height: twoLineRowHeight(fontScale), gap: CELL * 1.5 }}
+      >
         {selecting && <CheckCell checked={checked} />}
         {lead}
         <View className="flex-1 justify-center">

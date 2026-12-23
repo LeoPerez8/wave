@@ -30,6 +30,7 @@ import Animated, {
 
 import { Text } from "@/components/Text";
 import { NativeFadeEdges, WaveGlass } from "@/glass/waveGlass";
+import { useReadEachRender } from "@/lib/readEachRender";
 import { playheadVisibility } from "./playhead";
 
 /**
@@ -68,7 +69,7 @@ export const useMarqueeGroup = (texts: readonly (string | null)[]): MarqueeGroup
   const live = useSyncExternalStore(playheadVisibility.subscribe, playheadVisibility.get);
   const reduceMotion = useReducedMotion();
   const [sizes, setSizes] = useState<readonly (MarqueeLineSize | null)[]>([]);
-  const scale = WaveGlass.animatorDurationScale();
+  const scale = useReadEachRender(() => WaveGlass.animatorDurationScale());
   const still = marqueeStill({ reduceMotion, animatorScale: scale });
   const shown = texts.map((text) => (text === null ? "0" : "1")).join("");
   const plan = useMemo(

@@ -2,22 +2,23 @@ import { localDay } from "@wave/core";
 import { useEffect, useState } from "react";
 
 /**
- * The local calendar day (Core's `localDay`), changing just after midnight
- * while the caller stays mounted. Home's 14-day lists put it in their query
- * key, so they are read again when the day changes and at no other time.
+ * The local calendar day (Core's `localDay`) and a time in it, changing just
+ * after midnight while the caller stays mounted. Home's 14-day lists put the
+ * day in their query key, so they are read again when it changes and at no
+ * other time.
  */
-export const useLocalDay = (): string => {
-  const [day, setDay] = useState(() => localDay(Date.now()));
+export const useLocalDay = (): { readonly day: string; readonly time: number } => {
+  const [time, setTime] = useState(() => Date.now());
 
   useEffect(() => {
     const now = Date.now();
     const next = new Date(now);
     next.setHours(24, 0, 1, 0);
-    const timer = setTimeout(() => setDay(localDay(Date.now())), next.getTime() - now);
+    const timer = setTimeout(() => setTime(Date.now()), next.getTime() - now);
     return () => clearTimeout(timer);
-  }, [day]);
+  }, [time]);
 
-  return day;
+  return { day: localDay(time), time };
 };
 
 /**

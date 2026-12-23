@@ -2,7 +2,7 @@ import { ICON, RADIUS, fullRadius } from "@wave/core";
 import type { ReactNode } from "react";
 import { useWindowDimensions, View } from "react-native";
 
-import { CELL, compactRowHeight, grid } from "./grid";
+import { BODY_LINE, CELL, compactRowHeight, grid, twoLineRowHeight } from "./grid";
 import { useLocalisation } from "@/localisation/localisation";
 import { SkeletonLine as Line } from "./SkeletonLine";
 
@@ -63,6 +63,9 @@ function TrackRowSkeleton({
   leading?: TrackLeading;
   trailing?: SkeletonTrailing;
 }) {
+  const { fontScale } = useWindowDimensions();
+  const rowHeight = twoLineRowHeight(fontScale);
+  const scale = Math.max(1, fontScale);
   const start = (
     <>
       {leading === "rankedCard" && (
@@ -98,15 +101,15 @@ function TrackRowSkeleton({
         </View>
       )}
       <View className="flex-1">
-        <Line lineHeight={22} width="60%" />
-        <Line lineHeight={22} width="40%" />
+        <Line lineHeight={BODY_LINE * scale} width="60%" />
+        <Line lineHeight={BODY_LINE * scale} width="40%" />
       </View>
     </>
   );
   if (trailing === "queue")
     // As an Up Next row: the gap only runs between cover and lines, its end cells sit flush.
     return (
-      <View className="flex-row items-center" style={{ height: grid.row }}>
+      <View className="flex-row items-center" style={{ height: rowHeight }}>
         <View className="flex-1 flex-row items-center" style={{ gap: ROW_GAP }}>
           {start}
         </View>
@@ -114,11 +117,11 @@ function TrackRowSkeleton({
       </View>
     );
   return (
-    <View className="flex-row items-center" style={{ height: grid.row, gap: ROW_GAP }}>
+    <View className="flex-row items-center" style={{ height: rowHeight, gap: ROW_GAP }}>
       {start}
       <View style={{ width: CELL * 3 }} />
-      <View style={{ width: CELL * 5 }}>
-        <Line lineHeight={18} width="70%" />
+      <View style={{ width: CELL * 5 * scale }}>
+        <Line lineHeight={18 * scale} width="70%" />
       </View>
     </View>
   );
@@ -135,8 +138,13 @@ const CONTROL = 48;
  * it; its container says what is busy.
  */
 export function ControlledTrackRowSkeleton({ controls }: { controls: number }) {
+  const { fontScale } = useWindowDimensions();
   return (
-    <View {...HIDDEN} className="flex-row items-center" style={{ height: grid.row }}>
+    <View
+      {...HIDDEN}
+      className="flex-row items-center"
+      style={{ height: twoLineRowHeight(fontScale) }}
+    >
       <View className="flex-1">
         <TrackRowSkeleton />
       </View>

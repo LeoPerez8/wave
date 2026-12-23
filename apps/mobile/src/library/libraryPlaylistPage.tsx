@@ -11,6 +11,7 @@ import {
   playlistDownloadOrigin,
   playlistSongsLine,
   playlistStatusDetailsOffered,
+  type DownloadOrigin,
   type PlaylistAbilities,
   type QueueContext,
 } from "@wave/core";
@@ -75,6 +76,12 @@ interface Shown {
 // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
 const readPlaylist = (id: number) => LibraryStore.use((store) => store.getPlaylist(id));
 
+/** Playlist [id]'s release-date lookup while it runs and its sort ([sortId]) shows the dates. */
+const useReleaseProgress = (id: number, sortId: string) => {
+  const status = releaseStatus.useValue()[id];
+  return usePlaylistSongSort(sortId).key === "releaseDate" ? status : undefined;
+};
+
 function LibraryPlaylistHead({
   shown,
   abilities,
@@ -116,9 +123,7 @@ function LibraryPlaylistHead({
   );
   const download = useYtPlaylistDownloadButton(items ?? NO_ENTRIES, origin);
   const importProgress = useImportProgress(playlist.id);
-  const status = releaseStatus.useValue()[playlist.id];
-  const releaseSort = usePlaylistSongSort(sortId);
-  const release = releaseSort.key === "releaseDate" ? status : undefined;
+  const release = useReleaseProgress(playlist.id, sortId);
   const count = items?.length ?? playlist.trackCount;
   const copyNotice = usePrivateCopyNotice(playlist.id);
   const ytMusic = useYtMusicEnabled();
@@ -157,10 +162,8 @@ function LibraryPlaylistHead({
                   render: (finish) => (
                     <PlaylistStatusDetails
                       playlistId={playlist.id}
-                      items={items}
-                      release={release}
-                      download={download}
-                      copyNotice={copyNotice}
+                      sortId={sortId}
+                      origin={origin}
                       finish={() => finish(undefined)}
                     />
                   ),
@@ -214,23 +217,26 @@ function LibraryPlaylistHead({
   );
 }
 
-/** All playlist statuses stay available from its three-dots card when one has the head line. */
+/**
+ * All playlist statuses stay available from its three-dots card when one has the head line. The
+ * card is drawn outside the page, so it follows each status itself.
+ */
 function PlaylistStatusDetails({
   playlistId,
-  items,
-  release,
-  download,
-  copyNotice,
+  sortId,
+  origin,
   finish,
 }: {
   playlistId: number;
-  items: readonly PlaylistEntryRow[] | undefined;
-  release: { readonly offline: boolean; readonly done: number; readonly total: number } | undefined;
-  download: { readonly progress: string | null; readonly group: string | null };
-  copyNotice: boolean;
+  sortId: string;
+  origin: DownloadOrigin;
   finish: () => void;
 }) {
   const { strings } = useLocalisation();
+  const items = usePlaylist(playlistId)?.items;
+  const release = useReleaseProgress(playlistId, sortId);
+  const download = useYtPlaylistDownloadButton(items ?? NO_ENTRIES, origin);
+  const copyNotice = usePrivateCopyNotice(playlistId);
   return (
     <View style={{ gap: CELL * 2, paddingTop: CELL, paddingBottom: CELL }}>
       {release && (

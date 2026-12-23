@@ -1,4 +1,5 @@
 import { useListScroll } from "@/lib/useListScroll";
+import { router } from "@/lib/timingRouter";
 import IconDots from "@tabler/icons-react-native/IconDots";
 import { IconButton } from "@/components/IconButton";
 import { restoreGraveyardItem, forgetGraveyardItems } from "@/library/playlists";
@@ -10,7 +11,7 @@ import { pressedRect } from "@/motion/pressedRect";
 import { formatDate } from "@wave/core";
 import { useChromeInset } from "@/chrome/chrome";
 import { grid } from "@/catalog/grid";
-import { useLocalSearchParams } from "expo-router";
+import { useFocusEffect, useLocalSearchParams } from "expo-router";
 import { cloneElement, useCallback, type ReactElement } from "react";
 import { View } from "react-native";
 import { usePlaylistGraveyard } from "@/library/hooks";
@@ -53,11 +54,20 @@ const emptyGraveyard = async (playlistId: number) => {
 export default function GraveyardScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const playlistId = parseId(id);
-  const items = usePlaylistGraveyard(playlistId) ?? EMPTY;
+  const read = usePlaylistGraveyard(playlistId);
+  const items = read ?? EMPTY;
   const { language, strings } = useLocalisation();
   const bottom = useChromeInset();
   const context = { kind: "playlist", id: String(playlistId) } as const;
   const { listProps } = useListScroll(0);
+  // With the last one gone the playlist's Graveyard entry hides, so the screen goes back. Only in
+  // front: emptied under a screen a song's menu opened, it goes once that one closes.
+  const empty = read?.length === 0;
+  useFocusEffect(
+    useCallback(() => {
+      if (empty && router.canGoBack()) router.back();
+    }, [empty]),
+  );
   const decorate = useCallback(
     (row: ReactElement, entry: Entry) => {
       const date = formatDate(language, entry.removedAt, {
