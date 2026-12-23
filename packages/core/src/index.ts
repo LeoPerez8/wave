@@ -4219,6 +4219,7 @@ export {
   typedReleaseDateOf,
   typedReleaseEntry,
   typedReleaseAnswerKey,
+  typedReleaseHolds,
   typedReleaseKey,
 } from "./typedReleaseDate.ts";
 export type {
@@ -4227,6 +4228,7 @@ export type {
   TypedReleaseDateFields,
   TypedReleaseDateRead,
   TypedReleaseEntry,
+  TypedReleaseHolds,
 } from "./typedReleaseDate.ts";
 export {
   FIRST_RUN_TOUR_CARDS,

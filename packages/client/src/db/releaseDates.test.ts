@@ -7,6 +7,9 @@ import {
   readPlaylistYtSong,
   releaseAnswerKey,
   releaseDue,
+  typedReleaseDateOf,
+  typedReleaseHolds,
+  typedReleaseKey,
   type ReleaseAnswer,
   type YtAlbumSong,
 } from "@wave/core";
@@ -234,13 +237,18 @@ test("a typed date replaces the song's date, and clearing it leaves none for the
   assert.equal(saveTypedReleaseDate(db, 999, "1990"), null);
 });
 
-const streamedSong = (videoId: string, title: string, artworkUrl: string | null = null) => ({
+const streamedSong = (
+  videoId: string,
+  title: string,
+  artworkUrl: string | null = null,
+  album = "Album",
+) => ({
   source: "stream" as const,
   song: {
     videoId,
     title,
     artists: ["Artist"],
-    album: "Album",
+    album,
     albumId: "MPRE_1",
     durationMs: 210_000,
     artworkUrl,
@@ -333,8 +341,13 @@ test("the videos to key are the distinct undated streamed entries, read by index
   }
 });
 
-const keyOf = (song: YtAlbumSong) =>
-  releaseAnswerKey({ title: song.title, artist: joinArtists(song.artists) });
+const asReleaseSong = (song: YtAlbumSong) => ({
+  title: song.title,
+  artist: joinArtists(song.artists),
+  album: song.album,
+});
+const keyOf = (song: YtAlbumSong) => releaseAnswerKey(asReleaseSong(song));
+const NONE = typedReleaseHolds({});
 
 /** Keys every video as the app does, a page at a time; how many it keyed. */
 const keyVideos = (db: Parameters<typeof keepReleaseVideos>[0]): number => {
@@ -344,7 +357,11 @@ const keyVideos = (db: Parameters<typeof keepReleaseVideos>[0]): number => {
     if (page.length === 0) return keyed;
     keepReleaseVideos(
       db,
-      page.map(({ video, entry, song }) => ({ video, entry, key: song && keyOf(song) })),
+      page.map(({ video, entry, song }) =>
+        song === null || song.title.trim() === ""
+          ? { video, entry, key: null, typedKey: null }
+          : { video, entry, key: keyOf(song), typedKey: typedReleaseKey(asReleaseSong(song)) },
+      ),
     );
     keyed += page.length;
     after = page.at(-1)!.video;
@@ -352,11 +369,11 @@ const keyVideos = (db: Parameters<typeof keepReleaseVideos>[0]): number => {
 };
 
 /** Every due song, page after page. */
-const dueSongs = (db: Parameters<typeof keepReleaseVideos>[0], now: number) => {
+const dueSongs = (db: Parameters<typeof keepReleaseVideos>[0], now: number, typed = NONE) => {
   const songs: YtAlbumSong[] = [];
   let nextAt: number | null = null;
   for (let after: string | null = ""; after !== null;) {
-    const page = selectDueStreamedSongs(db, { now, after });
+    const page = selectDueStreamedSongs(db, { now, after, typed });
     songs.push(...page.songs);
     ({ after, nextAt } = page);
   }
@@ -374,7 +391,12 @@ test("SQLite finds the songs, progress and next retry that reading every song fo
       Array.from({ length: count }, (_, i) => {
         const id = from + i;
         // Some videos are the same recording, one key between them, and some repeat.
-        return streamedSong(`v${id - (random(9) === 0 ? 1 : 0)}`, `Song ${id % 400}`);
+        return streamedSong(
+          `v${id - (random(9) === 0 ? 1 : 0)}`,
+          id % 50 === 7 ? " " : `Song ${id % 400}`,
+          null,
+          id % 3 === 0 ? "Other Album" : "Album",
+        );
       });
     createPlaylist(db, "One", entries(0, 700), 1);
     createPlaylist(db, "Two", entries(500, 300), 2);
@@ -402,6 +424,16 @@ test("SQLite finds the songs, progress and next retry that reading every song fo
       stored.set(key, answer);
       saveReleaseAnswer(db, key, answer);
     }
+    // Dates typed for one album's copy, for a copy with no album, and for a song nobody has.
+    const typed: Record<string, string> = {};
+    for (let i = 0; i < 400; i += 5)
+      typed[
+        typedReleaseKey({
+          title: `Song ${i}`,
+          artist: "Artist",
+          album: i % 2 === 0 ? "Album" : null,
+        })
+      ] = "1984";
     const besides = [...stored.keys()].slice(0, 20);
     /** The rule before: every undated streamed song read, keyed and judged in JS. */
     const before = () => {
@@ -412,36 +444,53 @@ test("SQLite finds the songs, progress and next retry that reading every song fo
             AND t.video_id = json_extract(yt_song, '$.videoId'))
         GROUP BY json_extract(yt_song, '$.videoId')`);
       const songs = rows.map(({ yt }) => readPlaylistYtSong(yt)!);
-      const judged = songs.map((song) => {
+      // A song with no title is never asked about, so it isn't counted either.
+      const named = songs.filter((song) => song.title.trim() !== "");
+      const judging = named.map((song) => {
         const key = keyOf(song);
         const answer = stored.get(key) ?? null;
         return {
           song,
           key,
           answer,
-          due: releaseDue({ title: song.title, artist: "Artist" }, null, answer, now),
+          held: typedReleaseDateOf(typed, asReleaseSong(song)),
         };
       });
-      const waits = judged.flatMap(({ due, answer }) =>
-        due || answer === null || answer.retryAt === null ? [] : [answer.retryAt],
+      const judged = judging.map((row) => ({
+        ...row,
+        due: releaseDue(asReleaseSong(row.song), row.held, row.answer, now),
+      }));
+      const waits = judged.flatMap(({ due, held, answer }) =>
+        due || held !== null || answer === null || answer.retryAt === null ? [] : [answer.retryAt],
       );
       const other = judged.filter(({ key }) => !besides.includes(key));
       return {
         due: judged.filter(({ due }) => due).map(({ song }) => song),
         nextAt: waits.length === 0 ? null : Math.min(...waits),
         total: new Set(other.map(({ key }) => key)).size,
-        settled: new Set(other.filter(({ due }) => !due).map(({ key }) => key)).size,
+        settled: new Set(
+          other
+            .filter(({ key }) => !other.some((row) => row.due && row.key === key))
+            .map(({ key }) => key),
+        ).size,
       };
     };
     const check = () => {
       const expected = before();
-      const { songs, nextAt } = dueSongs(db, now);
+      const { songs, nextAt } = dueSongs(db, now, typedReleaseHolds(typed));
       assert.deepEqual(songs, expected.due);
       assert.equal(nextAt, expected.nextAt);
-      assert.deepEqual(countStreamedReleaseKeys(db, { now, besides: JSON.stringify(besides) }), {
-        total: expected.total,
-        settled: expected.settled,
-      });
+      assert.deepEqual(
+        countStreamedReleaseKeys(db, {
+          now,
+          besides: JSON.stringify(besides),
+          typed: typedReleaseHolds(typed),
+        }),
+        {
+          total: expected.total,
+          settled: expected.settled,
+        },
+      );
     };
     assert.ok(before().due.length > 50 && before().settled > 50);
     assert.ok(keyVideos(db) > RELEASE_DUE_PAGE);
@@ -473,7 +522,10 @@ test("a first lookup's due songs come a page at a time, each once", async () => 
       1,
     );
     keyVideos(db);
-    assert.equal(selectDueStreamedSongs(db, { now: 1, after: "" }).songs.length, RELEASE_DUE_PAGE);
+    assert.equal(
+      selectDueStreamedSongs(db, { now: 1, after: "", typed: NONE }).songs.length,
+      RELEASE_DUE_PAGE,
+    );
     assert.equal(new Set(dueSongs(db, 1).songs.map((song) => song.videoId)).size, count);
   } finally {
     closeTestDatabase(db);

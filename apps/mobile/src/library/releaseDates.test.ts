@@ -28,6 +28,9 @@ const harness = () => {
   const patches: number[][] = [];
   const revisions = new Map(playlists.map(({ id }) => [id, 1]));
   let duePage = 500;
+  const unkeyed: { video: string; entry: number; song: core.ReleaseKeySong | null }[] = [];
+  const keyed: unknown[] = [];
+  const typedAsked: core.TypedReleaseHolds[] = [];
   const stored = new Map<string, unknown>();
   let fullReads = 0;
   const store = {
@@ -52,9 +55,20 @@ const harness = () => {
       return songs;
     },
     // The client's tests hold SQL to these rules; here every song comes, `duePage` at a time.
-    unkeyedReleaseVideos: () => [],
-    keepReleaseVideos: () => {},
-    dueStreamedSongs: ({ now, after }: { now: number; after: string }) => {
+    unkeyedReleaseVideos: (after: string) => (after === "" ? unkeyed : []),
+    keepReleaseVideos: (rows: readonly unknown[]) => {
+      keyed.push(...rows);
+    },
+    dueStreamedSongs: ({
+      now,
+      after,
+      typed,
+    }: {
+      now: number;
+      after: string;
+      typed: core.TypedReleaseHolds;
+    }) => {
+      typedAsked.push(typed);
       reads++;
       if (failRead) throw Error("read");
       const answerOf = (song: core.ReleaseKeySong) => answers[core.releaseAnswerKey(song)] ?? null;
@@ -137,7 +151,7 @@ const harness = () => {
     },
     libraryReleaseSong: (song: unknown) => song,
     streamedReleaseSong: (song: unknown) => song,
-    typedReleaseDates: { get: () => ({}) },
+    typedReleaseDates: { get: (): Record<string, string> => ({}) },
     entryReleaseSong: (entry: { song: unknown }) => entry.song,
     heldReleaseDate: (_song: unknown): string | null => null,
     releaseLookupClient: () => ({}),
@@ -172,6 +186,9 @@ const harness = () => {
   };
   return {
     revisions,
+    unkeyed,
+    keyed,
+    typedAsked,
     stored,
     set duePage(size: number) {
       duePage = size;
@@ -820,4 +837,32 @@ test("a song changed just before Wave is killed has its settled playlists read a
   assert.ok(h.answers[core.releaseAnswerKey(h.songs[0]!)]);
   await launch();
   assert.deepEqual(h.playlistOpens, [1, 4, 1, 4], "the change was seen");
+});
+
+test("streamed songs no lookup asks about are left to SQLite: the unnamed have no key, the typed are told", async () => {
+  const h = harness();
+  const song = { title: "Song", artist: "Artist", album: "Album" };
+  h.unkeyed.push(
+    { video: "a", entry: 1, song },
+    { video: "b", entry: 2, song: { ...song, title: " " } },
+    { video: "c", entry: 3, song: { ...song, artist: "" } },
+    { video: "d", entry: 4, song: null },
+  );
+  const typed = { [core.typedReleaseKey(song)]: "1984" };
+  h.deps.typedReleaseDates = { get: () => typed };
+  h.start();
+  await h.settle();
+  const none = { key: null, typedKey: null };
+  assert.deepEqual(h.keyed, [
+    {
+      video: "a",
+      entry: 1,
+      key: core.releaseAnswerKey(song),
+      typedKey: core.typedReleaseKey(song),
+    },
+    { video: "b", entry: 2, ...none },
+    { video: "c", entry: 3, ...none },
+    { video: "d", entry: 4, ...none },
+  ]);
+  assert.deepEqual(h.typedAsked[0], core.typedReleaseHolds(typed));
 });

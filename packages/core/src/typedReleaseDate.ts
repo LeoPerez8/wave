@@ -195,6 +195,27 @@ export const typedReleaseEntry = (
   return keys.length === 1 && keys[0] !== undefined ? entry(keys[0]) : null;
 };
 
+/**
+ * `typedReleaseEntry` for a store that matches keys alone: a song has a typed date when its
+ * `typedReleaseKey` is among [songs], or its `releaseAnswerKey` among [anyAlbum].
+ */
+export interface TypedReleaseHolds {
+  readonly songs: readonly string[];
+  readonly anyAlbum: readonly string[];
+}
+
+export const typedReleaseHolds = (typed: Readonly<Record<string, string>>): TypedReleaseHolds => {
+  const songs: string[] = [];
+  const anyAlbum: string[] = [];
+  for (const [answerKey, keys] of typedKeysByAnswer(typed)) {
+    const noAlbum = typedKeyOf(answerKey, "");
+    songs.push(...keys);
+    if (keys.includes(noAlbum)) anyAlbum.push(answerKey);
+    else if (keys.length === 1) songs.push(noAlbum);
+  }
+  return { songs, anyAlbum };
+};
+
 /** The typed date [song] has among [typed] (`typedReleaseEntry`), null for none. */
 export const typedReleaseDateOf = (
   typed: Readonly<Record<string, string>>,

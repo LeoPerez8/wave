@@ -1550,6 +1550,8 @@ export const releaseVideos = sqliteTable("release_videos", {
   /** The playlist entry keyed. No foreign key: a stale one is keyed again. */
   entryId: integer("entry_id").notNull(),
   key: text("key"),
+  /** The key a date the owner typed for it has (Core's `typedReleaseKey`): such a song is never due. */
+  typedKey: text("typed_key"),
 });
 
 /**

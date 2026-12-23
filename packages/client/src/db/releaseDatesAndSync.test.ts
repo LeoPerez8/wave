@@ -115,7 +115,12 @@ test("a date the lookup or the owner gives a file brings a sync back to the song
     );
     const videos = selectUnkeyedReleaseVideos(db, "");
     assert.equal(videos.length, 2);
-    const keyed = videos.map(({ video, entry }) => ({ video, entry, key: video }));
+    const keyed = videos.map(({ video, entry }) => ({
+      video,
+      entry,
+      key: video,
+      typedKey: video,
+    }));
     assert.equal(
       makesDue(db, () => keepReleaseVideos(db, keyed)),
       false,

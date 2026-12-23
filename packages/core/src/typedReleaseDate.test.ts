@@ -15,6 +15,7 @@ import {
   typedReleaseDateOf,
   typedReleaseEntry,
   typedReleaseAnswerKey,
+  typedReleaseHolds,
   typedReleaseKey,
   withSyncedBucketEntry,
 } from "./index.ts";
@@ -22,6 +23,29 @@ import {
 const TODAY = "2026-11-02";
 
 describe("a typed release date", () => {
+  test("the keys that hold typed dates say the same as asking about each song", () => {
+    const random = seededRandom("2735");
+    const pick = <A>(list: readonly A[]): A => list[Math.floor(random() * list.length)]!;
+    const song = () => ({
+      title: pick(["Intro", "Song"]),
+      artist: pick(["Artist", "Other"]),
+      album: pick([null, "One", "One (Deluxe)", "Two"]),
+    });
+    let held = 0;
+    for (let round = 0; round < 300; round++) {
+      const typed: Record<string, string> = { legacy: "1990" };
+      for (let n = Math.floor(random() * 5); n > 0; n--) typed[typedReleaseKey(song())] = "1984";
+      const holds = typedReleaseHolds(typed);
+      const asked = song();
+      const byKeys =
+        holds.songs.includes(typedReleaseKey(asked)) ||
+        holds.anyAlbum.includes(releaseAnswerKey(asked));
+      assert.equal(byKeys, typedReleaseDateOf(typed, asked) !== null);
+      if (byKeys) held++;
+    }
+    assert.ok(held > 50 && held < 250);
+  });
+
   test("synced album keys map to their song while malformed and older keys are ignored", () => {
     const song = { title: "Água", artist: "  An Artist ", album: "Live (Deluxe)" };
     const key = typedReleaseKey(song);

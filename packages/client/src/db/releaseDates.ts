@@ -1,4 +1,9 @@
-import { RELEASE_LOOKUP_VERSION, readPlaylistYtSong, type YtAlbumSong } from "@wave/core";
+import {
+  RELEASE_LOOKUP_VERSION,
+  readPlaylistYtSong,
+  type TypedReleaseHolds,
+  type YtAlbumSong,
+} from "@wave/core";
 import { and, eq, getTableColumns, isNull, sql } from "drizzle-orm";
 import type { ReleaseAnswer } from "@wave/core";
 import { decodedValues } from "./offThreadReads.ts";
@@ -244,26 +249,40 @@ export const selectUnkeyedReleaseVideos = (
     decodeUnkeyed,
   );
 
-/** Keeps each video's key (null: an entry no lookup can ask about) for its entry, in one statement. */
+/** Keeps each video's keys (null: an entry no lookup can ask about) for its entry, in one statement. */
 export const keepReleaseVideos = (
   db: LibraryDatabase,
-  rows: readonly (Pick<UnkeyedReleaseVideo, "video" | "entry"> & { readonly key: string | null })[],
+  rows: readonly (Pick<UnkeyedReleaseVideo, "video" | "entry"> & {
+    readonly key: string | null;
+    readonly typedKey: string | null;
+  })[],
 ): void => {
   if (rows.length === 0) return;
-  const values = JSON.stringify(rows.map(({ video, entry, key }) => [video, entry, key]));
-  db.run(sql`INSERT INTO ${releaseVideos} (video_id, entry_id, key)
-    SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]'), json_extract(value, '$[2]')
+  const values = JSON.stringify(
+    rows.map(({ video, entry, key, typedKey }) => [video, entry, key, typedKey]),
+  );
+  db.run(sql`INSERT INTO ${releaseVideos} (video_id, entry_id, key, typed_key)
+    SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]'), json_extract(value, '$[2]'),
+      json_extract(value, '$[3]')
     FROM json_each(${values})
-    WHERE true ON CONFLICT (video_id) DO UPDATE SET entry_id = excluded.entry_id, key = excluded.key`);
+    WHERE true ON CONFLICT (video_id) DO UPDATE SET entry_id = excluded.entry_id,
+      key = excluded.key, typed_key = excluded.typed_key`);
 };
 
 /** Core's `releaseDue` of a stored answer [a], or of none. */
 const answerDue = (now: number) => sql`(a.key IS NULL OR (a.retry_at IS NOT NULL
   AND (a.retry_at <= ${now} OR (a.source <> 'failed' AND coalesce(a.version, 1) < ${RELEASE_LOOKUP_VERSION}))))`;
 
+const among = (keys: readonly string[]) =>
+  sql`(SELECT value FROM json_each(${JSON.stringify(keys)}))`;
+
+/** Whether the owner typed a date for keyed video [r]: no lookup replaces it. */
+const typedHeld = (typed: TypedReleaseHolds) =>
+  sql`(r.typed_key IN ${among(typed.songs)} OR r.key IN ${among(typed.anyAlbum)})`;
+
 /** A streamed video a lookup may ask about now. One keyed since for another entry counts too. */
-const videoDue = (now: number) =>
-  sql`(r.entry_id IS NOT u.entry OR (r.key IS NOT NULL AND ${answerDue(now)}))`;
+const videoDue = (now: number, typed: TypedReleaseHolds) =>
+  sql`(r.entry_id IS NOT u.entry OR (r.key IS NOT NULL AND ${answerDue(now)} AND NOT ${typedHeld(typed)}))`;
 
 const answeredVideos = (after?: string) => sql`(${undatedVideos(after)}) u
   LEFT JOIN ${releaseVideos} r ON r.video_id = u.video
@@ -290,21 +309,29 @@ export interface DueStreamedSongs {
   readonly nextAt: number | null;
 }
 
-/** The playlists' undated streamed songs due for a lookup at [now], after the video [after]. */
+/**
+ * The playlists' undated streamed songs due for a lookup at [now], after the video
+ * [after], but those with a date the owner [typed].
+ */
 export const selectDueStreamedSongs = (
   db: LibraryDatabase,
-  { now, after }: { readonly now: number; readonly after: string },
+  {
+    now,
+    after,
+    typed,
+  }: { readonly now: number; readonly after: string; readonly typed: TypedReleaseHolds },
 ): DueStreamedSongs => {
   const rows = decodedValues(
     db,
     sql`SELECT u.video, pi.yt_song FROM ${answeredVideos(after)}
       JOIN playlist_items pi ON pi.id = u.entry
-      WHERE ${videoDue(now)} ORDER BY u.video LIMIT ${RELEASE_DUE_PAGE}`,
+      WHERE ${videoDue(now, typed)} ORDER BY u.video LIMIT ${RELEASE_DUE_PAGE}`,
     decodeDue,
   );
   const next = db.all<{ at: number | null }>(
     sql`SELECT min(a.retry_at) AS at FROM ${answeredVideos()}
-      WHERE r.entry_id IS u.entry AND a.retry_at IS NOT NULL AND NOT ${answerDue(now)}`,
+      WHERE r.entry_id IS u.entry AND a.retry_at IS NOT NULL AND NOT ${answerDue(now)}
+        AND NOT ${typedHeld(typed)}`,
   );
   return {
     songs: rows.flatMap(({ song }) => (song === null ? [] : [song])),
@@ -320,11 +347,15 @@ export const selectDueStreamedSongs = (
  */
 export const countStreamedReleaseKeys = (
   db: LibraryDatabase,
-  { now, besides }: { readonly now: number; readonly besides: string },
+  {
+    now,
+    besides,
+    typed,
+  }: { readonly now: number; readonly besides: string; readonly typed: TypedReleaseHolds },
 ): { readonly total: number; readonly settled: number } =>
   db.all<{ total: number; settled: number }>(
     sql`SELECT count(DISTINCT r.key) AS total,
-        count(DISTINCT CASE WHEN NOT ${videoDue(now)} THEN r.key END) AS settled
+        count(DISTINCT r.key) - count(DISTINCT CASE WHEN ${videoDue(now, typed)} THEN r.key END) AS settled
       FROM ${answeredVideos()}
       WHERE r.key IS NOT NULL AND r.key NOT IN (SELECT value FROM json_each(${besides}))`,
   )[0] ?? { total: 0, settled: 0 };

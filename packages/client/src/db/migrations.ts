@@ -1967,7 +1967,8 @@ WHERE NOT deleted AND pushed AND track_id IN (
 const m0103 = `CREATE TABLE release_videos (
   video_id text PRIMARY KEY NOT NULL,
   entry_id integer NOT NULL,
-  key text
+  key text,
+  typed_key text
 );
 --> statement-breakpoint
 CREATE TRIGGER release_videos_stale AFTER UPDATE OF yt_song ON playlist_items

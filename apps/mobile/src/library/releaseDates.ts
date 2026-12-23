@@ -5,9 +5,12 @@ import {
   releaseBackgroundAllowed,
   readStoredRecord,
   releaseAnswerKey,
+  releaseDue,
   releaseNextDueSteps,
   releaseSortChosen,
   releaseTagDate,
+  typedReleaseHolds,
+  typedReleaseKey,
   type ReleaseAnswer,
   type ReleaseLookupSong,
   type ReleaseProgress,
@@ -252,11 +255,13 @@ const keyStreamedSongs = async (active: () => boolean): Promise<void> => {
       LibraryStore.use((store) => store.unkeyedReleaseVideos(from)),
     );
     const rows = await releaseSteps(
-      mapSteps(page, ({ video, entry, song }) => ({
-        video,
-        entry,
-        key: song === null ? null : releaseAnswerKey(streamedReleaseSong(song)),
-      })),
+      mapSteps(page, ({ video, entry, song }) => {
+        const named = song === null ? null : streamedReleaseSong(song);
+        // A song with no title or artist is never asked about.
+        return named !== null && releaseDue(named, null, null, 0)
+          ? { video, entry, key: releaseAnswerKey(named), typedKey: typedReleaseKey(named) }
+          : { video, entry, key: null, typedKey: null };
+      }),
       active,
     );
     after = page.at(-1)?.video;
@@ -307,9 +312,10 @@ const generalInput = async (active: () => boolean, after: string): Promise<JobIn
   }
   await keyStreamedSongs(active);
   const now = Date.now();
+  const typed = typedReleaseHolds(typedReleaseDates.get());
   const due = await appRuntime.runPromise(
     // oxlint-disable-next-line react-hooks/rules-of-hooks -- Effect Service.use resolves a service.
-    LibraryStore.use((store) => store.dueStreamedSongs({ now, after })),
+    LibraryStore.use((store) => store.dueStreamedSongs({ now, after, typed })),
   );
   const streamed = await releaseSteps(
     mapSteps(due.songs, (song) => lookupInput(streamedReleaseSong(song), null)),
@@ -329,7 +335,7 @@ const generalInput = async (active: () => boolean, after: string): Promise<JobIn
       appRuntime.runPromise(
         // oxlint-disable-next-line react-hooks/rules-of-hooks -- Effect Service.use resolves a service.
         LibraryStore.use((store) =>
-          store.streamedReleaseKeys({ now, besides: JSON.stringify([...keys]) }),
+          store.streamedReleaseKeys({ now, besides: JSON.stringify([...keys]), typed }),
         ),
       ),
   };

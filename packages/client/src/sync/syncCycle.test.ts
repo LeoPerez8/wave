@@ -4206,7 +4206,7 @@ describe("a sync does work only for what changed (#2734)", () => {
     assert.equal(videos.length, 1);
     keepReleaseVideos(
       a.db,
-      videos.map(({ video, entry }) => ({ video, entry, key: "exit" })),
+      videos.map(({ video, entry }) => ({ video, entry, key: "exit", typedKey: "exit" })),
     );
     saveReleaseAnswer(a.db, "exit", {
       date: null,
