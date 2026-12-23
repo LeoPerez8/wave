@@ -2572,6 +2572,22 @@ describe("a favorite between devices (#2649)", () => {
     for (const each of [a, b]) assert.deepEqual(starred(each), []);
   });
 
+  test("retagged and then its file lost before a sync, it stays starred", async () => {
+    for (const videoId of [undefined, LUCKY_STREAMED.videoId]) {
+      const service = testSyncService();
+      const a = await phone(service, []);
+      const b = await phone(service, []);
+      await settle(a, b);
+      const song: Song = { ...LUCKY, trackNumber: undefined, videoId };
+      b.addFile(song);
+      setFavorites(b.db, [b.track("Lucky")], true, b.now());
+      b.retag(song, { trackNumber: 11 });
+      b.loseFiles(["Lucky"]);
+      await settle(b, a);
+      for (const each of [a, b]) assert.deepEqual(starred(each), ["Lucky"], `video: ${videoId}`);
+    }
+  });
+
   test("starred on two phones under two keys, a later unstar leaves neither on the account", async () => {
     // b starred its file under the key it took from the account before a's star, on the old one.
     const service = testSyncService();

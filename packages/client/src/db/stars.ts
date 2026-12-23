@@ -232,18 +232,29 @@ export const readStarFileKey = (db: LibraryDatabase, songId: number): string | n
     sql`SELECT ${starFileKey} AS "key" FROM song_stars AS s WHERE s.song_id = ${songId}`,
   )[0]?.key ?? null;
 
+/** The first alias of the starred song `s` with [prefix], without it, as SQL. */
+export const starAlias = (prefix: "v:" | "k:") =>
+  sql`(SELECT substr(alias, 3) FROM song_aliases WHERE song_id = s.song_id
+    AND substr(alias, 1, 2) = ${prefix} ORDER BY alias LIMIT 1)`;
+
 /**
  * Forgets the waiting removals of ids a star here is live under: a file retagged and back, or
- * given the account's key, left the id and came back to it, and the removal, stamped like the
- * star, would take it.
+ * given the account's key, or gone since, left the id and came back to it, and the removal,
+ * stamped like the star, would take it.
  */
 export const dropLiveStarRemovals = (db: LibraryDatabase): void => {
+  const id = sql`sync_removals.id`;
+  // The id it goes up under (Core's `starWireId`).
+  const wireId = sql`coalesce(${starFileKey}, s.sync_id, 'yt:' || ${starAlias("v:")},
+    ${starAlias("k:")})`;
   db.run(sql`DELETE FROM sync_removals WHERE kind = 'favorites' AND EXISTS (
     SELECT 1 FROM song_stars AS s WHERE NOT s.deleted
-      AND s.song_id IN (SELECT song_id FROM song_stars WHERE sync_id = sync_removals.id
+      AND s.song_id IN (SELECT song_id FROM song_stars WHERE sync_id = ${id}
         UNION SELECT f.song_id FROM tracks AS t JOIN song_files AS f ON f.track_id = t.id
-          WHERE t.recording_key = sync_removals.id)
-      AND coalesce(${starFileKey}, s.sync_id) = sync_removals.id)`);
+          WHERE t.recording_key = ${id}
+        UNION SELECT song_id FROM song_aliases WHERE alias IN ('k:' || ${id},
+          'v:' || substr(${id}, 4)))
+      AND ${wireId} = ${id})`);
 };
 
 /** The recording keys of the song `song_stars.song_id`'s Library files, as SQL. */

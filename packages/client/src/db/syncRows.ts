@@ -97,6 +97,7 @@ import {
   songFavoriteId,
   songOfFavoriteId,
   readStarFileKey,
+  starAlias,
   starFileKey,
   starFiled,
 } from "./stars.ts";
@@ -1013,11 +1014,6 @@ interface UnpushedStar {
   /** Whether the account removed the song with [fileKey]. */
   readonly songGone: number;
 }
-
-/** The first alias of the starred song `s` with [prefix], without it (`unpushedStars`). */
-const starAlias = (prefix: string) =>
-  sql`(SELECT substr(alias, 3) FROM song_aliases WHERE song_id = s.song_id
-    AND substr(alias, 1, 2) = ${prefix} ORDER BY alias LIMIT 1)`;
 
 /**
  * Up to [count] songs' stars waiting to go up, after the song [after], each one favorite on
