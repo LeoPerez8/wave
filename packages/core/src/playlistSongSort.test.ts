@@ -6,6 +6,7 @@ import {
   PLAYLIST_SONG_SORTS,
   playlistReorders,
   playlistSongSortLabelFor,
+  playlistSpineEntries,
   PLAYLIST_SONG_SORT_BUCKETS,
   readPlaylistSongSort,
   readPlaylistSongSorts,
@@ -176,4 +177,27 @@ test("a playlist's sort reads as the phone's control names it", () => {
 test("only Custom order can be rearranged", () => {
   assert.equal(playlistReorders(CUSTOM_SONG_SORT), true);
   assert.equal(playlistReorders({ key: "title", descending: false }), false);
+});
+
+test("a playlist by Release date or Date added has a date spine, and no other sort has one", () => {
+  const songs = Array.from({ length: 30 }, (_, at) => ({
+    title: `Song ${at}`,
+    artist: "Artist",
+    album: "Album",
+    addedAt: new Date(2026, at < 15 ? 0 : 4, 10).getTime(),
+    // Ten by their release date, ten by their Year, ten with neither.
+    releaseDate: at < 10 ? "1985-06-21" : null,
+    year: at < 20 ? 1991 : null,
+  }));
+  const spine = (key: "releaseDate" | "added" | "title" | "custom", descending: boolean) => {
+    const sort = { key, descending };
+    return playlistSpineEntries(sortPlaylistSongs(songs, sort), sort).map(
+      ({ letter, index }) => `${letter}@${index}`,
+    );
+  };
+  assert.deepEqual(spine("releaseDate", false), ["1985@0", "1991@10"]);
+  assert.deepEqual(spine("releaseDate", true), ["1991@0", "1985@10"]);
+  assert.deepEqual(spine("added", true), ["2026-05@0", "2026-01@15"]);
+  assert.deepEqual(spine("title", false), []);
+  assert.deepEqual(spine("custom", false), []);
 });

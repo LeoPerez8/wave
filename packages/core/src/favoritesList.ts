@@ -10,9 +10,16 @@
 import { playedAgo } from "./artistStats.ts";
 import type { Catalogue } from "./catalogueEn.ts";
 import type { FavoriteWithoutFile } from "./favoritesWithoutFile.ts";
+import type { IndexEntry } from "./browse.ts";
 import { sortKey } from "./library.ts";
 import type { StoredPlaylistSong } from "./playlistEntries.ts";
-import { songSpineKeys, sortSongs, type SongSort, type SortableSong } from "./songSort.ts";
+import {
+  songSpineEntries,
+  songSpineKeys,
+  sortSongs,
+  type SongSort,
+  type SortableSong,
+} from "./songSort.ts";
 import { recordingKey } from "./sync.ts";
 
 /** A starred Library song as the list sorts it: its track and when it was starred. */
@@ -239,3 +246,9 @@ export const favoriteSpineKeys = <L extends StarredSong>(
   entries: readonly FavoriteEntry<L>[],
   sort: SongSort,
 ): readonly string[] | undefined => songSpineKeys(entries.map(sortable), sort);
+
+/** The spine of [entries] (already in [sort]'s order), both kinds alike (Core's `songSpineEntries`). */
+export const favoriteSpineEntries = <L extends StarredSong>(
+  entries: readonly FavoriteEntry<L>[],
+  sort: SongSort,
+): readonly IndexEntry[] => songSpineEntries(entries.map(sortable), sort);

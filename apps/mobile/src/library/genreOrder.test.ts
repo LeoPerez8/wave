@@ -6,9 +6,8 @@ import {
   selectAll,
   selectedInOrder,
   skipMissingSongs,
-  songSpineKeys,
+  songSpineEntries,
   sortSongs,
-  spineEntries,
 } from "@wave/core";
 import { sql } from "drizzle-orm";
 import * as Effect from "effect/Effect";
@@ -59,7 +58,7 @@ test("a genre's whole order arrives a slice a turn, with every song for Play, Sh
         expected.map((song) => song.id),
         label,
       );
-      assert.deepEqual(order.spine, spineEntries(songSpineKeys(expected, sort) ?? []), label);
+      assert.deepEqual(order.spine, songSpineEntries(expected, sort), label);
       assert.equal(turns, Math.ceil((334 - 50) / 40), label);
       assert.ok(read.queries.every((query) => query.rows <= 40));
 

@@ -202,8 +202,13 @@ export const libraryEn = {
     unavailable: "unavailable",
     nowPlaying: "now playing",
   },
-  alphabetIndex: "Alphabet index",
-  alphabetHint: "Swipe up or down to jump to a letter",
+  /** The spine beside a long list, as TalkBack names it, by what its places are. */
+  spineLabels: { letters: "Alphabet index", years: "Date index", months: "Date index" },
+  spineHints: {
+    letters: "Swipe up or down to jump to a letter",
+    years: "Swipe up or down to jump to a year",
+    months: "Swipe up or down to jump to a month",
+  },
   compactTitleHint: "Goes back to the top",
   /** Selection mode's header and bar. */
   selected: (count: number): string => `${n(count)} selected`,

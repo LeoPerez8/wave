@@ -173,8 +173,17 @@ export const libraryPtBr: typeof libraryEn = {
     unavailable: "indisponível",
     nowPlaying: "tocando agora",
   },
-  alphabetIndex: "Índice alfabético",
-  alphabetHint: "Deslize para cima ou para baixo para ir a uma letra",
+  /** The spine beside a long list, as TalkBack names it, by what its places are. */
+  spineLabels: {
+    letters: "Índice alfabético",
+    years: "Índice por data",
+    months: "Índice por data",
+  },
+  spineHints: {
+    letters: "Deslize para cima ou para baixo para ir a uma letra",
+    years: "Deslize para cima ou para baixo para ir a um ano",
+    months: "Deslize para cima ou para baixo para ir a um mês",
+  },
   compactTitleHint: "Volta ao topo",
   selected: (count: number): string =>
     plural("pt-BR", count, {

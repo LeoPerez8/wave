@@ -22,6 +22,7 @@ import {
   playlistSuggestionsPlace,
   type PlaylistPlace,
   type CollaborationMember,
+  type IndexEntry,
   type PlaylistAbilities,
   type PlaylistItem,
   type QueueContext,
@@ -92,6 +93,7 @@ import type { PlaylistEntryRow, SongRow } from "@wave/client";
 import { useDragSelectPreview } from "./dragSelectPreview.ts";
 import { entryText, FindFrame, FindHead, useFindInLegendList } from "./FindInPlaylist";
 import { movePlaylistItem, removePlaylistItems } from "./playlists";
+import { useSpineEntries } from "./useSpine";
 import { Press } from "@/motion/Press";
 
 /** What the list holds besides the entries: the empty note, then the recommendations. */
@@ -341,6 +343,8 @@ export interface PlaylistSongs {
   readonly customOrder: boolean;
   /** Sorted by release date: each row shows its year. */
   readonly releaseDates?: PlaylistDates | undefined;
+  /** Sorted by a date: the spine's years or months, each with the song it starts on (#2660). */
+  readonly spine?: readonly IndexEntry[] | undefined;
   /** A collaborative playlist's members: each row ends with the initial of who added it. */
   readonly members?: readonly CollaborationMember[] | undefined;
   /**
@@ -370,6 +374,7 @@ const keepRecommendations = {
 };
 const NO_ITEMS: readonly PlaylistEntryRow[] = [];
 const NO_KEYS: readonly string[] = [];
+const NO_SPINE: readonly IndexEntry[] = [];
 /** The suggestions' playlist where there is none to suggest for; nothing is read for it. */
 const NO_PLAYLIST = -1;
 
@@ -429,6 +434,7 @@ export function PlaylistItems({
   entries: items,
   customOrder,
   releaseDates,
+  spine: datePlaces = NO_SPINE,
   members = NO_MEMBERS,
   skeletons,
   emptyNote,
@@ -499,6 +505,7 @@ export function PlaylistItems({
     read.length > 0 &&
     abilities.reorder &&
     !releaseDates &&
+    datePlaces.length === 0 &&
     members === NO_MEMBERS;
   const find = useFindInLegendList(list, order, entryText, true, false, !nativeRows);
   const [viewportHeight, setViewportHeight] = useState(0);
@@ -548,6 +555,8 @@ export function PlaylistItems({
     counter: "playlist",
     onDrop: (_key, from, to) => void reorder(from, to),
   });
+  // The cover leaves the spine little room under the head, so it goes up with it.
+  const spine = useSpineEntries(datePlaces, list, scroll);
   const pill = useGoToSuggestionsPill(scrollRef);
   // The native list (#2252) keeps Find's place itself; the title's Go Up scrolls it as it would
   // Legend List.
@@ -724,7 +733,7 @@ export function PlaylistItems({
     }),
     [selecting, listSelection],
   );
-  // Drag-select (A3): no spine here, so only the edges scroll during a drag. The grip hides
+  // Drag-select (A3): only the edges scroll during a drag. The grip hides
   // then (`decorateRow`), and rows don't swipe, so neither competes with the drag.
   const dragSelect = useDragSelect({
     list,
@@ -776,8 +785,9 @@ export function PlaylistItems({
           secondLine: year ? `${dated.artist} · ${year}` : dated.artist,
         });
       }
-      // No grip, nor its room, in a playlist whose songs can't be moved.
-      if (!abilities.reorder) return row;
+      // No grip, nor its room, in a playlist whose songs can't be moved, or beside the date
+      // spine: a sorted playlist can't be dragged, and the spine takes that room.
+      if (!abilities.reorder || spine.show) return row;
       return (
         <DraggableEntry
           row={row as ReactElement<SongRowActions>}
@@ -789,7 +799,7 @@ export function PlaylistItems({
         />
       );
     },
-    [abilities.reorder, rowDrag, drag, selecting, reorderable, dates, typed, members],
+    [abilities.reorder, spine.show, rowDrag, drag, selecting, reorderable, dates, typed, members],
   );
   const renderSlot = useCallback(
     ({ item }: { item: Item }) =>
@@ -885,9 +895,15 @@ export function PlaylistItems({
     }),
     [bottomInset, recommending, find.minHeight],
   );
+  const { onHeadLayout } = spine;
   const listHeader = useMemo(
     () => (
-      <CompactTitleHead onLayout={(event) => setLead(event.nativeEvent.layout.height)}>
+      <CompactTitleHead
+        onLayout={(event) => {
+          setLead(event.nativeEvent.layout.height);
+          onHeadLayout(event);
+        }}
+      >
         <FindHead
           find={find}
           header={
@@ -909,7 +925,18 @@ export function PlaylistItems({
         )}
       </CompactTitleHead>
     ),
-    [find, head, quiet, skeletons, abilities.addSongs, found, selecting, playlistId, path],
+    [
+      onHeadLayout,
+      find,
+      head,
+      quiet,
+      skeletons,
+      abilities.addSongs,
+      found,
+      selecting,
+      playlistId,
+      path,
+    ],
   );
   const nativeItems = nativeRows ? keptRows(shown) : undefined;
   if (PlaylistDetailViewport && nativeItems !== undefined && playlistId !== null) {
@@ -1022,6 +1049,7 @@ export function PlaylistItems({
           onMenu={abilities.songActions ? menu : ignoreMenu}
           onSongSwipe={abilities.songActions ? swipe : undefined}
           onSongRemove={abilities.remove ? onSongRemove : undefined}
+          spine={found === null ? spine : undefined}
           rowActions={rowActions}
           onRowAction={onRowAction}
           decorateRow={decorateRow}

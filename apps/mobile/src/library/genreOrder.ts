@@ -4,7 +4,13 @@
  * slice of ids a turn, never on the opening's path. Kept free of Expo and
  * React so it runs under plain Node tests.
  */
-import { PAGED_ROWS_LIMITS, spineEntries, type LibrarySongSort } from "@wave/core";
+import {
+  dateSpineEntries,
+  PAGED_ROWS_LIMITS,
+  songSortHasDates,
+  spineEntries,
+  type LibrarySongSort,
+} from "@wave/core";
 import * as Effect from "effect/Effect";
 
 import type { GenreOrderSlice } from "@wave/client/db/genrePages";
@@ -49,11 +55,16 @@ export const readGenreOrder = (
     const ids: number[] = [];
     const missing: number[] = [];
     const letters: string[] = [];
+    const times: number[] = [];
     for (;;) {
       ids.push(...slice.ids);
       missing.push(...slice.missing);
       letters.push(...slice.letters);
-      if (slice.next === null) return { ids, missing, spine: spineEntries(letters) };
+      times.push(...slice.times);
+      if (slice.next === null) {
+        const spine = songSortHasDates(sort) ? dateSpineEntries(times) : spineEntries(letters);
+        return { ids, missing, spine };
+      }
       yield* turn;
       const next = yield* store.genreOrderSlice(genreId, sort, slice.next);
       if (next !== null) {
@@ -64,6 +75,7 @@ export const readGenreOrder = (
       ids.length = 0;
       missing.length = 0;
       letters.length = 0;
+      times.length = 0;
       slice = (yield* store.genreOrderSlice(genreId, sort, null))!;
     }
   });

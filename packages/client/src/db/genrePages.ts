@@ -7,6 +7,7 @@
  */
 import {
   songOrderTerms,
+  songSortHasDates,
   songSpineField,
   type LibrarySongSort,
   type SongOrderField,
@@ -49,6 +50,8 @@ export interface GenreOrderSlice {
   readonly missing: readonly number[];
   /** Each id's sort key's first character, for the A–Z spine; none for the date sorts. */
   readonly letters: readonly string[];
+  /** Each id's time, for a date sort's spine; none for the others. */
+  readonly times: readonly number[];
   /** Where the order goes on, or null after its last song. */
   readonly next: GenreCursor | null;
 }
@@ -198,13 +201,17 @@ const sliceOf = (
   revision: number,
 ): GenreOrderSlice => {
   const spine = songSpineField(sort) !== undefined;
+  const dated = songSortHasDates(sort);
   const ids: number[] = [];
   const missing: number[] = [];
   const letters: string[] = [];
+  const times: number[] = [];
   for (const row of rows) {
     ids.push(row.id);
     if (!row.hasFile) missing.push(row.id);
     if (spine) letters.push(row.letter);
+    // A date sort's first term is its time.
+    if (dated) times.push(row.k0 as number);
   }
   const lastRow = rows.at(-1);
   const terms = termsOf(sort).length;
@@ -212,6 +219,7 @@ const sliceOf = (
     ids,
     missing,
     letters,
+    times,
     next:
       lastRow === undefined || rows.length < limit
         ? null

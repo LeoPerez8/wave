@@ -120,6 +120,26 @@ export const releaseNoticeSaid = async (): Promise<void> => {
 const tabOn = (tab: HTMLElement): Promise<true> =>
   waitFor(() => (tab.querySelector(".bg-fill") === null ? null : true));
 
+/** Scrolls the list around [element] past its page's head, once it's taller than the screen. */
+const scrollPast = async (element: HTMLElement): Promise<void> => {
+  const list = await waitFor(() => {
+    let node: HTMLElement | null = element.parentElement;
+    while (
+      node !== null &&
+      !(
+        node.scrollHeight > node.clientHeight + 640 &&
+        ["auto", "scroll"].includes(getComputedStyle(node).overflowY)
+      )
+    )
+      node = node.parentElement;
+    return node;
+  });
+  await waitFor(() => {
+    list.scrollTop = 640;
+    return list.scrollTop >= 640 ? true : null;
+  });
+};
+
 /**
  * [artist]'s page and its tabs: mixed with YouTube Music's songs and with an About
  * (`artistInLibraryFixture`) when [online], else the Library's alone. [tab] is pressed when
@@ -150,22 +170,7 @@ const artistTabs = async (
   await tabOn(pressed);
   if (scrolled) {
     // The page's own list, once it's taller than the screen: the scroller around its tab bar.
-    const list = await waitFor(() => {
-      let node: HTMLElement | null = pressed.parentElement;
-      while (
-        node !== null &&
-        !(
-          node.scrollHeight > node.clientHeight + 640 &&
-          ["auto", "scroll"].includes(getComputedStyle(node).overflowY)
-        )
-      )
-        node = node.parentElement;
-      return node;
-    });
-    await waitFor(() => {
-      list.scrollTop = 640;
-      return list.scrollTop >= 640 ? true : null;
-    });
+    await scrollPast(pressed);
   }
   await releaseNoticeSaid();
 };
@@ -825,6 +830,18 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
       setFavoritesFilter(section, true);
     },
   })),
+  {
+    ...screen(
+      "library-songs-by-date",
+      "/library/songs",
+      "Library › Songs by Date added, newest first, with its years or months on the spine.",
+    ),
+    open: async () => {
+      await releaseNoticeSaid();
+      const { setSongSort } = await import("@/library/songSort");
+      setSongSort("songs", { key: "added", descending: true });
+    },
+  },
   sortedList("albums", { key: "year", descending: true }, false),
   sortedList("albums", { key: "year", descending: true }, true),
   sortedList("artists", { key: "songCount", descending: true }, false),
@@ -975,6 +992,29 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
       const { openPlaylist } = await import("@/library/routes");
       openPlaylist(target.id, target);
       await releaseNoticeSaid();
+    },
+  },
+  {
+    ...screen(
+      "playlist-by-release-date",
+      "/library/playlists",
+      "The playlist with the most songs by Release date, newest first, scrolled past its head: its years on the spine.",
+    ),
+    target: "playlist",
+    open: async (target) => {
+      const { openPlaylist } = await import("@/library/routes");
+      const { playlistSongSetting } = await import("@/library/playlistSongSetting");
+      playlistSongSetting(target.syncId ?? String(target.id)).set({
+        key: "releaseDate",
+        descending: true,
+      });
+      openPlaylist(target.id, target);
+      await releaseNoticeSaid();
+      const { currentLocalisation } = await import("@/localisation/localisation");
+      const { addSongs } = currentLocalisation().strings.playlists;
+      await scrollPast(
+        await waitFor(() => document.querySelector<HTMLElement>(`[aria-label="${addSongs}"]`)),
+      );
     },
   },
   {

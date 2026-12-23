@@ -205,7 +205,7 @@ export type {
   LibraryDetails,
 } from "./libraryDetails.ts";
 export {
-  albumSpineKeys,
+  albumSpineEntries,
   browseSortHasSpine,
   browseSortsFor,
   readBrowseSort,
@@ -215,8 +215,12 @@ export {
 } from "./browseSort.ts";
 export type { BrowseList, BrowseSort, SortableAlbum, SortableName } from "./browseSort.ts";
 export {
+  dateSpineEntries,
   spineEntries,
+  spineKind,
+  spineLabel,
   spineLayout,
+  spineName,
   spinePlacement,
   spineSection,
   spineSlotAt,
@@ -1067,6 +1071,8 @@ export {
   songSortLabel,
   songSortLabelFor,
   songSortsFor,
+  songSortHasDates,
+  songSpineEntries,
   songSpineKeys,
   sortSongs,
   writeSongSort,
@@ -2855,6 +2861,7 @@ export {
   favoriteLastPlayed,
   favoriteLastPlayedLabel,
   favoritePlayKey,
+  favoriteSpineEntries,
   favoriteSpineKeys,
   lastPlayedGroups,
   sortFavoriteEntries,
@@ -4043,6 +4050,7 @@ export {
   sortPlaylistSongs,
   storedPlaylistSongSort,
   PLAYLIST_SONG_SORTS,
+  playlistSpineEntries,
   playlistReorders,
   playlistSongSortLabelFor,
 } from "./playlistSongSort.ts";

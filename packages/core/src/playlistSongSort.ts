@@ -4,10 +4,12 @@
  * sort only changes what shows; the arrangement stays stored as Custom.
  */
 
+import type { IndexEntry } from "./browse.ts";
 import { compareStrings, sortKey } from "./library.ts";
 import type { AppLanguage } from "./localisation.ts";
 import { SONG_SORTS } from "./songSort.ts";
 import { sortLabelFor } from "./sortMenu.ts";
+import { dateSpineEntries } from "./spine.ts";
 import type { ReleaseDate } from "./releaseDate.ts";
 import { readSyncedBucket } from "./syncedBuckets.ts";
 
@@ -81,6 +83,20 @@ export interface PlaylistSortableSong {
 /** The date [song] sorts by under Release date: its release date, else its Year. */
 const sortedDate = (song: PlaylistSortableSong): string | null =>
   song.releaseDate || (song.year ? String(song.year) : null);
+
+/**
+ * The date spine of a playlist's songs (already in [sort]'s order) under Date added or Release
+ * date (`dateSpineEntries`); none under the others, whose playlists have no spine.
+ */
+export const playlistSpineEntries = (
+  songs: readonly PlaylistSortableSong[],
+  sort: PlaylistSongSort,
+): readonly IndexEntry[] =>
+  sort.key === "added"
+    ? dateSpineEntries(songs.map((song) => song.addedAt))
+    : sort.key === "releaseDate"
+      ? dateSpineEntries(songs.map(sortedDate))
+      : [];
 
 /**
  * [entries] in [sort]'s order. Equal keys keep Custom order, and under Release date songs with

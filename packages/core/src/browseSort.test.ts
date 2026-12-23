@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
-  albumSpineKeys,
+  albumSpineEntries,
   browseSortHasSpine,
   browseSortsFor,
   readBrowseSort,
@@ -179,15 +179,28 @@ test("the order Genres saved before Albums and Artists had one still reads", () 
   assert.deepEqual(readBrowseSort("genres", '{"key":"songCount","descending":true}'), MOST_SONGS);
 });
 
-test("the A–Z spine follows names: a list's own, or an album's artist", () => {
+test("only a list by name has the A–Z spine among artists and genres", () => {
   assert.equal(browseSortHasSpine(BY_NAME), true);
   assert.equal(browseSortHasSpine(MOST_SONGS), false);
-  const keys = (key: BrowseSort["key"]) =>
-    albumSpineKeys(albums.slice(0, 2), { key, descending: true });
-  assert.deepEqual(keys("name"), ["tides", "anthem"]);
-  assert.deepEqual(keys("artist"), ["moss", "zephyr"]);
-  assert.deepEqual(keys("year"), []);
-  assert.deepEqual(keys("added"), []);
+});
+
+test("the albums' spine follows the sort: letters by name or artist, years by year or date added", () => {
+  const added = (year: number) => new Date(year, 5, 15).getTime();
+  const many = [1999, null, 2011].flatMap((year, group) =>
+    Array.from({ length: 10 }, (_, at) =>
+      album(`${"TAH"[group]} ${at}`, "MZC"[group]!, year, added(2022 + group)),
+    ),
+  );
+  const spine = (key: BrowseSort["key"], descending: boolean) => {
+    const sort = { key, descending };
+    return albumSpineEntries(sortAlbums(many, sort), sort).map((e) => `${e.letter}@${e.index}`);
+  };
+  assert.deepEqual(spine("name", false), ["A@0", "H@10", "T@20"]);
+  assert.deepEqual(spine("artist", true), ["Z@0", "M@10", "C@20"]);
+  // The albums without a year are last either way, with no place of their own.
+  assert.deepEqual(spine("year", true), ["2011@0", "1999@10"]);
+  assert.deepEqual(spine("year", false), ["1999@0", "2011@10"]);
+  assert.deepEqual(spine("added", true), ["2024@0", "2023@10", "2022@20"]);
 });
 
 test("the sort button and the menu read each order in both languages", () => {

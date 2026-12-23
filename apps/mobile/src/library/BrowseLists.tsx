@@ -13,7 +13,7 @@ import { useTabScrollToTop } from "@/lib/useTabScrollToTop";
 import IconStack2 from "@tabler/icons-react-native/IconStack2";
 import {
   albumFindText,
-  albumSpineKeys,
+  albumSpineEntries,
   artistFindText,
   browseSortHasSpine,
   genreFindText,
@@ -64,7 +64,7 @@ import {
 import type { AlbumRow, ArtistRow, GenreRow } from "@wave/client";
 import { openArtist, openGenre } from "./routes";
 import { SpineHead, SpineRow } from "./SpineHead";
-import { useSpine, type Spine } from "./useSpine";
+import { useSpine, useSpineEntries, type Spine } from "./useSpine";
 
 /** A list's count line, with its count column's head at the end when it has one ([column]). */
 function ListHead({
@@ -468,7 +468,7 @@ const pairRow = (index: number): number => Math.floor(index / 2);
 
 /**
  * Library › Albums: a two-column artwork grid by title, artist, year or date added (#2659), with
- * the A–Z spine while it goes by a name.
+ * its spine of letters, or of years or months (#2660).
  * Find in Albums waits above the head until the grid is pulled down, and
  * narrows it by title and album artist as you type; the Favorites pill
  * beside it leaves the albums with a favorite song.
@@ -497,8 +497,12 @@ export function AlbumsList({ empty }: { empty: string }) {
   const list = useRef<LegendListRef>(null);
   useTabScrollToTop(list);
   const bottomInset = useChromeInset();
-  const sortKeys = useMemo(() => albumSpineKeys(albums, sort), [albums, sort]);
-  const spine = useSpine(sortKeys, list, pairRow);
+  const places = useMemo(
+    () =>
+      albumSpineEntries(albums, sort).map((entry) => ({ ...entry, index: pairRow(entry.index) })),
+    [albums, sort],
+  );
+  const spine = useSpineEntries(places, list);
   const tile = useAlbumTileSize(spine.paddingRight);
   const { fontScale } = useWindowDimensions();
   const rowHeight = albumCardRowHeight(tile, fontScale);

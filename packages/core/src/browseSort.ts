@@ -5,6 +5,8 @@
  */
 
 import { compareStrings } from "./library.ts";
+import type { IndexEntry } from "./browse.ts";
+import { dateSpineEntries, spineEntries } from "./spine.ts";
 import { readStoredRecord } from "./storedJson.ts";
 
 /** The Library's lists with an order of their own. */
@@ -121,14 +123,25 @@ export const sortAlbums = <A extends SortableAlbum>(
 export const browseSortHasSpine = (sort: BrowseSort): boolean =>
   sort.key === "name" || sort.key === "artist";
 
-/** The sort key each of [albums] (already in [sort]'s order) is filed under on the A–Z spine; none by year or date. */
-export const albumSpineKeys = (
+/**
+ * The spine of [albums] (already in [sort]'s order): letters by name or artist, years or months
+ * by year or date added (`dateSpineEntries`).
+ */
+export const albumSpineEntries = (
   albums: readonly SortableAlbum[],
   sort: BrowseSort,
-): readonly string[] =>
-  browseSortHasSpine(sort)
-    ? albums.map(sort.key === "artist" ? (album) => album.artistSort : (album) => album.titleSort)
-    : [];
+): readonly IndexEntry[] => {
+  switch (sort.key) {
+    case "year":
+      return dateSpineEntries(albums.map((album) => (album.year ? String(album.year) : null)));
+    case "added":
+      return dateSpineEntries(albums.map((album) => album.addedAt));
+    case "artist":
+      return spineEntries(albums.map((album) => album.artistSort));
+    default:
+      return spineEntries(albums.map((album) => album.titleSort));
+  }
+};
 
 /** How one of these orders is kept on this phone. */
 export const writeBrowseSort = (sort: BrowseSort): string =>
