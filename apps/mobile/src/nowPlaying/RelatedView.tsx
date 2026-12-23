@@ -68,6 +68,8 @@ const NO_ARTISTS: readonly YtArtistCandidate[] = [];
 const ARTIST_TILE = CELL * 10.5;
 /** Its cell at font scale 1, wider than the circle so the name under it stays whole. */
 const ARTIST_CELL = CELL * 12.5;
+/** Footnote text's line height at font scale 1. */
+const ARTIST_NAME_LINE = 18;
 
 /** Where a related song plays from: Play Now keeps the queue's own context. */
 const RELATED: QueueContext = { kind: "related", id: null };
@@ -326,7 +328,8 @@ function RelatedHeader({
           onPress={() => void send({ type: "headerTap" })}
           haptic="selection"
           depth={0.015}
-          className="min-w-0 flex-1 flex-row items-center"
+          // The whole row takes the tap, not just the text and the cover.
+          className="min-w-0 flex-1 flex-row items-center self-stretch"
           style={{ gap: CELL * 1.5 }}
         >
           <View className="flex-1">
@@ -373,6 +376,8 @@ function RelatedArtists({ artists }: { artists: readonly YtArtistCandidate[] }) 
   const { strings } = useLocalisation();
   const { fontScale } = useWindowDimensions();
   const cell = Math.round(ARTIST_CELL * Math.max(1, fontScale));
+  // Two lines of name, always: the row keeps its height as the song changes, and so do the pages.
+  const names = Math.ceil(ARTIST_NAME_LINE * 2 * fontScale);
   // The first circle, not its wider cell, stands on the margin, while its name clears the edge.
   const first = Math.max(-grid.margin, (ARTIST_TILE - cell) / 2);
   return (
@@ -398,7 +403,11 @@ function RelatedArtists({ artists }: { artists: readonly YtArtistCandidate[] }) 
                   size={ARTIST_TILE}
                   large
                 />
-                <Text variant="footnote" numberOfLines={2} style={{ textAlign: "center" }}>
+                <Text
+                  variant="footnote"
+                  numberOfLines={2}
+                  style={{ textAlign: "center", minHeight: names }}
+                >
                   {artist.name}
                 </Text>
               </View>
