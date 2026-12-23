@@ -12,7 +12,7 @@ const { createRoot } = require("react-dom/client") as {
 
 const noop = () => {};
 
-/** Made-up songs: a name and a note of each length, then what else ends a row. */
+// not UI text: made-up songs, a name and a note of each length, then what else ends a row.
 const SONGS: readonly {
   readonly title: string;
   readonly artist: string;
