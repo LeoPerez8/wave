@@ -8,7 +8,8 @@
  * block than any slice did, and beats running work; a frozen screen shown again without a render
  * (#1490) names it the same way, as "showing <name> again". A block that spans Wave
  * leaving the screen (#1446) is the phone pausing the process, not work: it is
- * written apart, as "JS paused", so no total of blocks counts it. A block is named when it's
+ * written apart, as "JS paused", so no total of blocks counts it, and so is one in which no thread
+ * of Wave's ran (#2735): Android suspended the process with the screen still Wave's. A block is named when it's
  * judged, so a render whose commit is reported after the long task still names it (#1449).
  * Each block gets one line (#1432): a slice that wrote its own keeps its long task from adding
  * another, however much background work ran before that task was reported or judged. A startup
@@ -56,6 +57,20 @@ export const TURN_WORK_MS = 1000;
  */
 export const PAUSE_HEARD_MS = 250;
 
+/**
+ * A shorter block isn't asked about: the watchdog that hears Android suspend the process ticks once
+ * a second, and takes a tick this late for a pause (`FreezeWatch.PAUSED_TICK_MS`).
+ */
+export const SUSPENSION_HEARD_MS = 1500;
+
+/**
+ * Whether a long task of [durationMs] was the process suspended (Android's app freezer, or the
+ * phone asleep) rather than JS at work (#2735): no thread of Wave's ran for [pausedMs] of it,
+ * most of the task.
+ */
+export const wasSuspended = (durationMs: number, pausedMs: number): boolean =>
+  pausedMs * 2 >= durationMs;
+
 export interface JsBlockLogPorts {
   readonly write: (line: string) => void;
   /** The screen shown, or null while none is (Wave in the background). */
@@ -65,6 +80,8 @@ export interface JsBlockLogPorts {
    * after its long task is missed.
    */
   readonly later?: (ms: number, run: () => void) => void;
+  /** How long no thread of the process ran between two moments, asked for long blocks alone. */
+  readonly pausedMs?: (from: number, to: number) => number;
 }
 
 export interface JsBlockLog {
@@ -156,6 +173,13 @@ export const jsPausedLine = (block: {
 }): string =>
   `JS paused ${timingDuration(block.durationMs)} on ${block.screen} (Wave left the screen meanwhile); not a block`;
 
+// not UI text: the app log's line
+export const jsSuspendedLine = (block: {
+  readonly durationMs: number;
+  readonly screen: string;
+}): string =>
+  `JS paused ${timingDuration(block.durationMs)} on ${block.screen} (Android suspended Wave meanwhile); not a block`;
+
 interface Span {
   readonly name: string;
   readonly from: number;
@@ -218,7 +242,12 @@ const renderWithin = (
   return { name: named.name, held };
 };
 
-export const createJsBlockLog = ({ write, screen, later }: JsBlockLogPorts): JsBlockLog => {
+export const createJsBlockLog = ({
+  write,
+  screen,
+  later,
+  pausedMs,
+}: JsBlockLogPorts): JsBlockLog => {
   const slices: Span[] = [];
   const renders: Span[] = [];
   const works: Span[] = [];
@@ -247,7 +276,9 @@ export const createJsBlockLog = ({ write, screen, later }: JsBlockLogPorts): JsB
       write(
         pausedMeanwhile
           ? jsPausedLine({ durationMs, screen: shown })
-          : jsBlockLine({ durationMs, screen: shown, work: named }),
+          : durationMs >= SUSPENSION_HEARD_MS && wasSuspended(durationMs, pausedMs?.(from, to) ?? 0)
+            ? jsSuspendedLine({ durationMs, screen: shown })
+            : jsBlockLine({ durationMs, screen: shown, work: named }),
       );
     };
     if (later === undefined) judge();

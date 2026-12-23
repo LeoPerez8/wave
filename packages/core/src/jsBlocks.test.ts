@@ -541,3 +541,41 @@ describe("a long task no named work held says which kind of work it was (#1531)"
     ]);
   });
 });
+
+describe("a long task in which no thread of Wave's ran is a pause, not a block (#2735)", () => {
+  const suspendable = (pausedMs: (from: number, to: number) => number) => {
+    const lines: string[] = [];
+    const log = createJsBlockLog({
+      write: (line) => lines.push(line),
+      screen: () => "/",
+      pausedMs,
+    });
+    log.firstSettled(0);
+    return { log, lines };
+  };
+
+  test("the process suspended with Home shown isn't put down to the work whose turn came last", () => {
+    const { log, lines } = suspendable((from, to) => {
+      assert.deepEqual([from, to], [1000, 34_900]);
+      return 33_100;
+    });
+    log.turnTaken("release date lookup", 1000);
+    log.longTask(1000, 33_900);
+    assert.deepEqual(lines, [
+      "JS paused 33.9 s on / (Android suspended Wave meanwhile); not a block",
+    ]);
+  });
+
+  test("a long task the rest of Wave ran through is still a block, whole", () => {
+    const { log, lines } = suspendable(() => 1600);
+    log.turnTaken("release date lookup", 1000);
+    log.longTask(1000, 33_900);
+    assert.deepEqual(lines, ["JS blocked 33.9 s on / by release date lookup"]);
+  });
+
+  test("a block too short for the watchdog to judge isn't asked about", () => {
+    const { log, lines } = suspendable(() => assert.fail("asked"));
+    log.sliceRan("scan", 1000, 1400);
+    assert.deepEqual(lines, ["JS blocked 1.4 s on / by scan"]);
+  });
+});

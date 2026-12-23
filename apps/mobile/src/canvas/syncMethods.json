@@ -5,6 +5,7 @@
   "WaveAppLog.crash",
   "WaveAppLog.device",
   "WaveAppLog.markTimingFrames",
+  "WaveAppLog.pausedMs",
   "WaveAppLog.reportHermesHeap",
   "WaveAppLog.setScreen",
   "WaveAppLog.startTimingFrames",

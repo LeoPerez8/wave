@@ -1380,6 +1380,8 @@ export {
   createJsBlockLog,
   jsBlockLine,
   jsPausedLine,
+  SUSPENSION_HEARD_MS,
+  wasSuspended,
 } from "./jsBlocks.ts";
 export type { JsBlockLog, JsBlockLogPorts } from "./jsBlocks.ts";
 export type {
