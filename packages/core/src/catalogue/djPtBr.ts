@@ -1,4 +1,5 @@
 import type { djEn } from "./djEn.ts";
+import { albumPtBr, artistPtBr, namePtBr } from "./untaggedPtBr.ts";
 
 export const djPtBr: typeof djEn = {
   title: "DJ",
@@ -9,8 +10,8 @@ export const djPtBr: typeof djEn = {
   close: "Fechar",
   clear: "Limpar",
   starting: "Iniciando sua fila",
-  artistTile: (name: string) => `Artista, ${name}`,
-  albumTile: (title: string, artist: string) => `Álbum, ${title}, ${artist}`,
+  artistTile: (name: string) => `Artista, ${artistPtBr(name)}`,
+  albumTile: (title: string, artist: string) => `Álbum, ${albumPtBr(title)}, ${artistPtBr(artist)}`,
   genreTile: (name: string) => `Gênero, ${name}`,
   loadingArtists: "Carregando artistas",
   nothingToPick: "Nada para escolher ainda. Ouça algumas músicas e volte depois.",
@@ -38,7 +39,7 @@ export const djPtBr: typeof djEn = {
     `Você escolheu ${max}, o máximo para iniciar uma fila. Desmarque um para adicionar outro.`,
   selection: (count: number) => `Sua seleção · ${count}`,
   selectionEmpty: "Toque em artistas para começar",
-  removeFromSelection: (name: string) => `Remover ${name}`,
+  removeFromSelection: (name: string) => `Remover ${namePtBr(name)}`,
   newToYou: "Novo para você",
   adjustSummary: (summary: string) => `Ajustar, ${summary}`,
   magicQueueFromDj: "Fila Mágica · de DJ",

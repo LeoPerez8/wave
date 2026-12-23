@@ -1,4 +1,5 @@
 import type { partyEn } from "./partyEn.ts";
+import { artistPtBr } from "./untaggedPtBr.ts";
 
 export const partyPtBr: typeof partyEn = {
   queue: "Fila",
@@ -84,7 +85,7 @@ export const partyPtBr: typeof partyEn = {
   requestedByMore: (name: string, more: number) => `por ${name} +${more}`,
   /** A waiting request's line in the Queue: who asked (and how many joined), then the credit. */
   requestLine: (guest: string, more: number, credit: string) =>
-    `${more === 0 ? guest : `${guest} +${more}`} · ${credit}`,
+    `${more === 0 ? guest : `${guest} +${more}`} · ${artistPtBr(credit)}`,
   playedAgo: (minutes: number) => `tocou há ${minutes} min`,
   ytMusic: "YouTube Music",
   decline: "Recusar",

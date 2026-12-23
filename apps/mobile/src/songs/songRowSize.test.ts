@@ -9,34 +9,45 @@ import { iconStubs, loadWithStubs, nativeStubs, stubModule } from "../perf/rende
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
-const [{ SongRow }, { createSongListModel }] = await loadWithStubs<
-  [typeof import("./SongRow.tsx"), typeof import("./songListModel.ts")]
->([import.meta.resolve("./SongRow.tsx"), import.meta.resolve("./songListModel.ts")], {
-  ...nativeStubs(),
-  ...iconStubs({
-    IconCircle: "i",
-    IconCircleArrowDownFilled: "i",
-    IconCircleCheckFilled: "i",
-    IconCloudDownload: "i",
-    IconFileOff: "i",
-    IconStarFilled: "i",
-  }),
-  "@/localisation/localisation": stubModule(
-    `export const useLocalisation = () => ({ language: "en", strings: {} });`,
-  ),
-  "@/motion/Press": stubModule(`export const Press = ({ children }) => children;`),
-  "@/theme/useThemeColor": stubModule(`export const useThemeColor = (names) => names;`),
-  "@/catalog/MemberCircle": stubModule(
-    `export const MemberCircle = () => null, MEMBER_CIRCLE_ROW = 24;`,
-  ),
-  "@/catalog/Artwork": stubModule(`export const Artwork = () => null;`),
-  "@/catalog/WavyUnderline": stubModule(
-    `export const WavyUnderline = () => null, usePlayingTitleStyle = () => ({});`,
-  ),
-  "@/catalog/SwipeableRow": stubModule(
-    `export const SwipeableRow = ({ children }) => children, swipeAccessibility = () => ({});`,
-  ),
-});
+const [{ SongRow }, { createSongListModel }, { RowInsetContext }] = await loadWithStubs<
+  [
+    typeof import("./SongRow.tsx"),
+    typeof import("./songListModel.ts"),
+    typeof import("./rowInset.ts"),
+  ]
+>(
+  [
+    import.meta.resolve("./SongRow.tsx"),
+    import.meta.resolve("./songListModel.ts"),
+    import.meta.resolve("./rowInset.ts"),
+  ],
+  {
+    ...nativeStubs(),
+    ...iconStubs({
+      IconCircle: "i",
+      IconCircleArrowDownFilled: "i",
+      IconCircleCheckFilled: "i",
+      IconCloudDownload: "i",
+      IconFileOff: "i",
+      IconStarFilled: "i",
+    }),
+    "@/localisation/localisation": stubModule(
+      `export const useLocalisation = () => ({ language: "en", strings: { library: {}, playbackText: {} } });`,
+    ),
+    "@/motion/Press": stubModule(`export const Press = ({ children }) => children;`),
+    "@/theme/useThemeColor": stubModule(`export const useThemeColor = (names) => names;`),
+    "@/catalog/MemberCircle": stubModule(
+      `export const MemberCircle = () => null, MEMBER_CIRCLE_ROW = 24;`,
+    ),
+    "@/catalog/Artwork": stubModule(`export const Artwork = () => null;`),
+    "@/catalog/WavyUnderline": stubModule(
+      `export const WavyUnderline = () => null, usePlayingTitleStyle = () => ({});`,
+    ),
+    "@/catalog/SwipeableRow": stubModule(
+      `export const SwipeableRow = ({ children }) => children, swipeAccessibility = () => ({});`,
+    ),
+  },
+);
 
 const song = {
   kind: "history",
@@ -78,23 +89,37 @@ test("a song row grows with the text, and its length's cell until it moves under
   }
 });
 
-const phone = globalThis as { waveFontScale?: number };
+const phone = globalThis as { waveFontScale?: number; waveWindowWidth?: number };
 const rendered = (
   state: object,
-  { scale = 1, title = "Song", props = {} }: { scale?: number; title?: string; props?: object },
+  {
+    scale = 1,
+    title = "Song",
+    props = {},
+    width = 400,
+    inset = 0,
+  }: { scale?: number; title?: string; props?: object; width?: number; inset?: number },
   read: (root: ReactTestRenderer["root"]) => void,
 ) => {
   phone.waveFontScale = scale;
+  phone.waveWindowWidth = width;
   const shown = createSongListModel().row({ ...(song as object), title } as never, state, "song");
   let tree: ReactTestRenderer | undefined;
   try {
     act(() => {
-      tree = create(createElement(SongRow, { ...shown, ...props, onPress: () => {} }));
+      tree = create(
+        createElement(
+          RowInsetContext,
+          { value: inset },
+          createElement(SongRow, { ...shown, ...props, onPress: () => {} }),
+        ),
+      );
     });
     read(tree!.root);
   } finally {
     act(() => tree?.unmount());
     delete phone.waveFontScale;
+    delete phone.waveWindowWidth;
   }
 };
 type Node = ReactTestRenderer["root"];
@@ -150,6 +175,33 @@ test("a note with no room for its first letters is left out, for the name (#2741
   rendered({ selection: "unchecked" }, { title, scale: 2, props }, (root) =>
     assert.ok(texts(root).includes("Comfortably Awake…")),
   );
+});
+
+test("a short note that fits shows, but for a list whose rows end short of the margin (#2741)", () => {
+  const drawn = (state: object, options: object): string[] => {
+    let texts: string[] = [];
+    rendered(state, { title: "Angel (Live)", ...options }, (root) => {
+      texts = root
+        .findAll((node) => (node.type as unknown) === "text")
+        .map((node) => String(node.props.children));
+    });
+    return texts;
+  };
+  const selecting = { selection: "unchecked" };
+  for (const [state, options] of [
+    [selecting, { width: 360, scale: 2 }],
+    [selecting, { width: 360, scale: 1.8 }],
+    [selecting, { width: 320, scale: 1.5 }],
+    [{}, { width: 360, scale: 2, props: { explicit: true } }],
+  ] as const)
+    assert.ok(drawn(state, options).includes(" (Live)"), JSON.stringify([state, options]));
+  // Beside an A–Z spine there is no room for it.
+  assert.ok(drawn(selecting, { width: 360, scale: 2, inset: 48 }).includes("Angel…"));
+  // Up Next's two cells, then a grip that says it takes one.
+  const accessory = createElement("i");
+  const at = { width: 360, scale: 2 };
+  assert.ok(drawn(selecting, { ...at, props: { accessory } }).includes("Angel…"));
+  assert.ok(drawn({}, { ...at, props: { accessory, accessoryWidth: 32 } }).includes(" (Live)"));
 });
 
 test("at large text the length ends its line beside an adder too, in its own cell (#2741)", () => {

@@ -19,7 +19,7 @@ export type { TextTone, TextVariant } from "./textVariants";
 const AnimatedText = createAnimatedComponent(NativeText);
 
 interface Verbatim {
-  /** Draws the words exactly as given: a song's own title, or lyrics. */
+  /** Draws the words exactly as given: a song's own title, a playlist's name, or lyrics. */
   verbatim?: boolean | undefined;
 }
 
@@ -42,7 +42,10 @@ const useShownWords = ({
   const { language } = useLocalisation();
   return {
     children: verbatim ? children : shownNames(children, language),
-    accessibilityLabel: accessibilityLabel && displayNames(accessibilityLabel, language),
+    accessibilityLabel:
+      verbatim || !accessibilityLabel
+        ? accessibilityLabel
+        : displayNames(accessibilityLabel, language),
   };
 };
 
@@ -104,7 +107,7 @@ export function Text<V extends TextVariant>({
 export function TextSpan({
   tone = "none",
   ...props
-}: Omit<TextProps, "className"> & { tone?: TextTone }) {
+}: Omit<TextProps, "className"> & Verbatim & { tone?: TextTone }) {
   const className = toneClass(tone);
   return <PlainText {...props} className={className === "" ? undefined : className} />;
 }

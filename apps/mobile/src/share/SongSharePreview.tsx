@@ -4,6 +4,7 @@ import IconBrandSpotify from "@tabler/icons-react-native/IconBrandSpotify";
 import IconBrandYoutube from "@tabler/icons-react-native/IconBrandYoutube";
 import IconLink from "@tabler/icons-react-native/IconLink";
 import {
+  displayTag,
   songCardColours,
   songCardFileName,
   songLinkView,
@@ -132,7 +133,7 @@ function StoryGround({
  * it. Close (or Back) closes it.
  */
 export function SongSharePreview({ content }: { content: SongShareContent }) {
-  const { strings } = useLocalisation();
+  const { strings, language } = useLocalisation();
   const colours = useMemo(() => songCardColours(content.palette), [content.palette]);
   const cover = useCardCover(content, EXPORT_PX * 0.86);
   const card: ImageSource = useRef(null);
@@ -183,7 +184,7 @@ export function SongSharePreview({ content }: { content: SongShareContent }) {
         return (
           <View
             accessible
-            accessibilityLabel={`${content.title}, ${content.artist}`}
+            accessibilityLabel={`${content.title}, ${displayTag(content.artist, "artist", language)}`}
             className="items-center justify-center"
             style={{
               width: storyWidth,

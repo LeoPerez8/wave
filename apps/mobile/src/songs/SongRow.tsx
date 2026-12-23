@@ -82,6 +82,8 @@ export interface SongRowActions {
    * grip, Up Next's remove and grip). Keep the node stable, or the row renders again.
    */
   readonly accessory?: ReactNode;
+  /** The width [accessory] takes off the row, in dp; Up Next's two cells when left out. */
+  readonly accessoryWidth?: number | undefined;
   /** How much of the row's end its drag handle takes, in dp: no swipe begins there. */
   readonly handleWidth?: number | undefined;
   /** In a collaborative playlist, the initial of who added the song, at the row's end. */
@@ -136,12 +138,13 @@ const titleTone = (
   props.fileNotFound || props.fadedCover || props.dimmed ? "secondary" : "foreground";
 /** How the lead's name is set: Title 3, or Body for one that needs more room. */
 type LeadName = { readonly variant: "title3" | "body"; readonly lines: number };
+/** What `VersionTitle` judges a one-line title by. */
+type TitleRoom = { readonly fontScale: number; readonly room: number };
 
 const ROW_GAP = CELL * 1.5;
 /**
- * The least width a row's title has in a window [width] wide, from what the row draws beside it.
- * A row doesn't know its list's inset, so it counts the widest: a spine's, or its [accessory]'s
- * two cells where it doesn't say its handle's width.
+ * The width a row's title has in a window [width] wide, from what the row draws beside it, in a
+ * row between the page's margins; `VersionTitle` takes off the list's own inset (`RowInsetContext`).
  */
 const titleRoom = (
   props: SongRowPresentation & SongRowActions,
@@ -151,10 +154,8 @@ const titleRoom = (
   const numbered =
     props.leading !== "artwork" && props.leading !== "cover" && props.leading !== "rankedCover";
   let taken =
-    grid.margin +
-    (props.accessory === undefined
-      ? grid.spineHit + grid.spineInset
-      : grid.margin + (props.handleWidth ?? grid.upNextTrailing));
+    grid.margin * 2 +
+    (props.accessory === undefined ? 0 : (props.accessoryWidth ?? grid.upNextTrailing));
   taken +=
     (numbered ? grid.stateCell : props.compact ? grid.compactCover : grid.rowCover) + ROW_GAP;
   if (props.leading === "rankedCover") taken += grid.rankCell + ROW_GAP;
@@ -354,8 +355,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
           <View className="flex-1">
             <SongTitle
               {...props}
-              fontScale={fontScale}
-              room={titleRoom(props, width, fontScale)}
+              line={{ fontScale, room: titleRoom(props, width, fontScale) }}
               // A one-line row with no second line keeps its downloaded mark beside the title.
               mark={
                 props.downloadedMark === "title" && (
@@ -476,7 +476,8 @@ function PlayingTitle({
 /**
  * A song row's title and explicit badge: ember and underlined while playing, else in the
  * secondary tone when the row is faded (its file is gone, its cover faded or the row dimmed).
- * The lead's name takes the size and lines [lead] gives it; a compact row's title is smaller.
+ * [line] is the lead's name's size and lines, or the room any other title keeps its version note
+ * in; a compact row's title is smaller.
  */
 function SongTitle({
   title,
@@ -486,30 +487,22 @@ function SongTitle({
   fadedCover,
   dimmed,
   compact = false,
-  lead,
+  line: set,
   mark,
-  fontScale,
-  room,
 }: Pick<
   SongRowPresentation,
   "title" | "playing" | "explicit" | "fileNotFound" | "fadedCover" | "dimmed" | "compact"
-> & { lead?: LeadName; mark?: ReactNode; fontScale: number; room: number }) {
+> & { line: LeadName | TitleRoom; mark?: ReactNode }) {
   const tone = titleTone({ fileNotFound, fadedCover, dimmed });
   const variant = compact ? "subheadline" : "body";
   return (
     <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
       <View style={{ flexShrink: 1 }}>
-        {lead ? (
+        {"lines" in set ? (
           playing ? (
-            <PlayingTitle title={title} variant={lead.variant} lines={lead.lines} />
+            <PlayingTitle title={title} variant={set.variant} lines={set.lines} />
           ) : (
-            <Text
-              verbatim
-              variant={lead.variant}
-              weight={500}
-              tone={tone}
-              numberOfLines={lead.lines}
-            >
+            <Text verbatim variant={set.variant} weight={500} tone={tone} numberOfLines={set.lines}>
               {title}
             </Text>
           )
@@ -517,8 +510,7 @@ function SongTitle({
           // One line keeps a version note in sight; the lead shows its notes on their own line.
           <VersionTitle
             title={title}
-            fontScale={fontScale}
-            room={room}
+            {...set}
             line={(text, style) =>
               playing ? (
                 <PlayingTitle title={text} variant={variant} style={style} />
@@ -607,9 +599,7 @@ function LeadSong({
         <SongTitle
           {...props}
           title={name}
-          fontScale={fontScale}
-          room={room}
-          lead={{ variant: large ? "title3" : "body", lines: large || note !== null ? 1 : 2 }}
+          line={{ variant: large ? "title3" : "body", lines: large || note !== null ? 1 : 2 }}
         />
         {note !== null && (
           <Text variant="footnote" tone={titleTone(props)} numberOfLines={1}>

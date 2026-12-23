@@ -1,6 +1,7 @@
 import { en, type Catalogue } from "./catalogueEn.ts";
 import { artistPhotoName } from "./artistPhoto.ts";
 import type { DislikedSongs } from "./dislikes.ts";
+import { displayTagIn } from "./displayTag.ts";
 import type { DiscoverMixLevel } from "./discoverMixLevels.ts";
 import type { DiscoverLibrarySong, DiscoverRadioSong } from "./discoverMixes.ts";
 import {
@@ -1425,6 +1426,10 @@ export const magicRadioArtists = (
 /** A YouTube Music candidate of a Magic Queue: a song it weighs, with the radio's [song] it is. */
 export type MagicYtCandidate<S extends DiscoverRadioSong> = MagicSong & { readonly song: S };
 
+/** [seed]'s name as a line says it: an untagged song's artist or album in the app's language. */
+export const magicSeedTitle = ({ kind, title }: MagicSeed, catalogue: Catalogue): string =>
+  kind === "album" || kind === "artist" ? displayTagIn(title, kind, catalogue) : title;
+
 /**
  * What Up Next says over a Magic Queue: "Magic Queue · from <seed>", "from DJ"
  * for a DJ seed, "Related · from <song>" over one a plain play of a song
@@ -1434,6 +1439,7 @@ export type MagicYtCandidate<S extends DiscoverRadioSong> = MagicSong & { readon
  */
 export const magicQueueLabel = (session: MagicSession, catalogue: Catalogue = en): string => {
   const orbit = magicSessionOrbit(session);
+  const title = magicSeedTitle(session.seed, catalogue);
   if (magicSessionIsJam(session))
     return catalogue.playbackText.magicQueueJam(
       (session.tasteMembers ?? []).map((member) =>
@@ -1445,8 +1451,8 @@ export const magicQueueLabel = (session: MagicSession, catalogue: Catalogue = en
     : session.seed.kind === "dj"
       ? catalogue.dj.magicQueueFromDj
       : session.plainPlay === true
-        ? catalogue.playbackText.relatedFrom(session.seed.title)
-        : catalogue.playbackText.magicQueueFrom(session.seed.title);
+        ? catalogue.playbackText.relatedFrom(title)
+        : catalogue.playbackText.magicQueueFrom(title);
 };
 
 /**

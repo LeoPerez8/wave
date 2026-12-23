@@ -37,7 +37,7 @@ const ignore = (): void => undefined;
 
 /** One line of a lyric result's title, in a song row's type. */
 const titleLine = (text: string, style?: TextStyle) => (
-  <Text numberOfLines={1} variant="body" weight={500} style={style}>
+  <Text verbatim numberOfLines={1} variant="body" weight={500} style={style}>
     {text}
   </Text>
 );
@@ -159,7 +159,12 @@ export function LyricResultRow({
           )}
           <Text numberOfLines={1} variant="footnote" tone="secondary">
             {parts.map((part, index) => (
-              <Text key={index} variant="footnote" tone={part.highlighted ? "accent" : "secondary"}>
+              <Text
+                key={index}
+                verbatim
+                variant="footnote"
+                tone={part.highlighted ? "accent" : "secondary"}
+              >
                 {part.text}
               </Text>
             ))}

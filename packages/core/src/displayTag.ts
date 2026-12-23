@@ -1,21 +1,30 @@
 import { UNKNOWN_ALBUM, UNKNOWN_ARTIST } from "./library.ts";
-import { catalogueOf, type AppLanguage } from "./localisation.ts";
+import { catalogueOf, type AppLanguage, type Catalogue } from "./localisation.ts";
 
 /** Translate stored stand-ins only when shown. Library identity and tags stay as stored. */
 export const displayTag = (
   value: string,
   kind: "album" | "artist",
   language: AppLanguage,
+): string => displayTagIn(value, kind, catalogueOf(language));
+
+/** `displayTag` where a line is written from its [catalogue]. */
+export const displayTagIn = (
+  value: string,
+  kind: "album" | "artist",
+  { playbackText: strings }: Catalogue,
 ): string => {
-  const strings = catalogueOf(language).playbackText;
   if (kind === "album" && value === UNKNOWN_ALBUM) return strings.unknownAlbum;
   if (kind === "artist" && value === UNKNOWN_ARTIST) return strings.unknownArtist;
   return value;
 };
 
-/** A stand-in that is a whole part of a line: between separators, or after a sentence's preposition. */
+/**
+ * A stand-in that is a whole part of a line, between its separators. Inside a sentence nothing
+ * tells it from a playlist's own name: the sentence translates it (`untaggedPtBr.ts`).
+ */
 const STAND_IN = new RegExp(
-  `(?<=^|, | · |\\n|[“"]|(?:^|\\s)(?:de|em|para) )(?:${UNKNOWN_ALBUM}|${UNKNOWN_ARTIST})(?=$|, | · |\\n|[”".?])`,
+  `(?<=^|, | · |\\n)(?:${UNKNOWN_ALBUM}|${UNKNOWN_ARTIST})(?=$|, | · |\\n)`,
   "gu",
 );
 

@@ -1,6 +1,7 @@
 import { formatNumber } from "../formatting.ts";
 import { plural } from "../plural.ts";
 import type { libraryEn } from "./libraryEn.ts";
+import { albumPtBr, artistPtBr, namePtBr } from "./untaggedPtBr.ts";
 
 const n = (count: number): string => formatNumber("pt-BR", count);
 
@@ -103,7 +104,7 @@ export const libraryPtBr: typeof libraryEn = {
   discLength: (disc: number, length: string): string => `Disco ${n(disc)} · ${length}`,
   discLengthSpoken: (disc: number, length: string): string => `Disco ${n(disc)}, ${length}`,
   discOptions: (disc: number): string => `Opções do disco ${n(disc)}`,
-  discOfAlbum: (disc: number, album: string): string => `Disco ${n(disc)} de ${album}`,
+  discOfAlbum: (disc: number, album: string): string => `Disco ${n(disc)} de ${albumPtBr(album)}`,
   minutesSpoken: (count: number): string =>
     plural("pt-BR", count, { one: `${n(count)} minuto`, other: `${n(count)} minutos` }),
   hoursSpoken: (hours: number, minutes: number): string =>
@@ -118,7 +119,7 @@ export const libraryPtBr: typeof libraryEn = {
             }),
           ]),
     ].join(" e "),
-  goTo: (name: string): string => `Ir para ${name}`,
+  goTo: (name: string): string => `Ir para ${namePtBr(name)}`,
   goToArtist: "Ir para o artista",
   albums: "Álbuns",
   singlesAndEps: "Singles e EPs",
@@ -151,17 +152,18 @@ export const libraryPtBr: typeof libraryEn = {
   album: "Álbum",
   single: "Single",
   albumYear: (year: number): string => `Álbum · ${year}`,
-  artistLabel: (name: string): string => `${name}, artista`,
-  albumLabel: (title: string, artist: string): string => `${title}, álbum de ${artist}`,
-  songLabel: (title: string, artist: string): string => `${title}, música de ${artist}`,
+  artistLabel: (name: string): string => `${artistPtBr(name)}, artista`,
+  albumLabel: (title: string, artist: string): string =>
+    `${albumPtBr(title)}, álbum de ${artistPtBr(artist)}`,
+  songLabel: (title: string, artist: string): string => `${title}, música de ${artistPtBr(artist)}`,
   coverLabel: (title: string, byline: string, detail: string): string =>
-    `${title} de ${byline}, ${detail}`,
-  viewCover: (title: string): string => `Ver capa de ${title}`,
-  coverOf: (title: string): string => `Capa de ${title}`,
+    `${namePtBr(title)} de ${artistPtBr(byline)}, ${detail}`,
+  viewCover: (title: string): string => `Ver capa de ${albumPtBr(title)}`,
+  coverOf: (title: string): string => `Capa de ${albumPtBr(title)}`,
   playlistLabel: (name: string, detail: string): string => `${name}, playlist, ${detail}`,
   artistRow: "Artista",
-  albumRow: (artist: string): string => `Álbum · ${artist}`,
-  songRow: (artist: string): string => `Música · ${artist}`,
+  albumRow: (artist: string): string => `Álbum · ${artistPtBr(artist)}`,
+  songRow: (artist: string): string => `Música · ${artistPtBr(artist)}`,
   playlistRow: (detail: string): string => `Playlist · ${detail}`,
   row: {
     loadingSong: "Carregando música",
@@ -294,9 +296,9 @@ export const libraryPtBr: typeof libraryEn = {
   noShelf: "Nenhuma",
   follow: "Seguir",
   following: "Seguindo",
-  followArtist: (name: string): string => `Seguir ${name}`,
+  followArtist: (name: string): string => `Seguir ${artistPtBr(name)}`,
   followState: (name: string, level: string | null): string =>
-    level === null ? `${name}, Seguir` : `${name}, Seguindo, ${level}`,
+    level === null ? `${artistPtBr(name)}, Seguir` : `${artistPtBr(name)}, Seguindo, ${level}`,
   unfollow: "Deixar de seguir",
   couldntFollow: "Não foi possível seguir o artista",
   couldntUnfollow: "Não foi possível deixar de seguir o artista",

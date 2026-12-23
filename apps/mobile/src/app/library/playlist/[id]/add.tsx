@@ -182,7 +182,7 @@ export default function AddPlaylistSongsScreen() {
   return (
     <View className="flex-1 bg-background">
       <View style={{ paddingTop: insets.top + 16, paddingHorizontal: grid.margin, gap: CELL }}>
-        <Text variant="title1" accessibilityRole="header">
+        <Text verbatim variant="title1" accessibilityRole="header">
           {playlist?.name ?? strings.playlists.addSongs}
         </Text>
         <SearchField

@@ -1,6 +1,7 @@
 import { plural } from "../plural.ts";
 import { formatNumber } from "../formatting.ts";
 import type { showsEn } from "./showsEn.ts";
+import { artistPtBr } from "./untaggedPtBr.ts";
 export const showsPtBr: typeof showsEn = {
   country: "País",
   phoneRegion: "Região do celular",
@@ -15,12 +16,12 @@ export const showsPtBr: typeof showsEn = {
   newReleases: "Novos lançamentos",
   newReleasesAndShows: "Novos lançamentos e shows",
   newReleasesAndShowsIn: (country) => `Novos lançamentos e shows em ${country}`,
-  iconFor: (option, artist) => `${option}, ${artist}`,
-  unfollowed: (artist) => `Você deixou de seguir ${artist}`,
+  iconFor: (option, artist) => `${option}, ${artistPtBr(artist)}`,
+  unfollowed: (artist) => `Você deixou de seguir ${artistPtBr(artist)}`,
   undo: "Desfazer",
   suggested: "Sugestões",
   showMore: "Mostrar mais",
-  dismissSuggestion: (artist) => `Dispensar a sugestão ${artist}`,
+  dismissSuggestion: (artist) => `Dispensar a sugestão ${artistPtBr(artist)}`,
   suggestionDismissed: "Sugestão dispensada",
   playsInLast90Days: (count) =>
     plural("pt-BR", count, {

@@ -468,6 +468,9 @@ const UpNextRow = memo(function UpNextRow({
   );
 }, sameUpNextRow);
 
+/** What a lifted row leaves in place of its X and handle, so its title is its own row's. */
+const LIFTED_END = <View style={{ width: grid.upNextTrailing }} />;
+
 /**
  * A History row: an Up Next row's song, its cover and title faded, with no X
  * and no drag handle. A tap jumps back to it; a long press opens the song's menu. While
@@ -1158,22 +1161,20 @@ export const UpNextList = memo(function UpNextList({
           pointerEvents="none"
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
-          className="absolute left-0 right-0 top-0 flex-row items-center bg-surface"
+          className="absolute left-0 right-0 top-0 bg-surface"
           style={[{ height: rowHeight }, liftedStyle]}
         >
-          <View className="flex-1">
-            {lifted !== null && (
-              <SongRow
-                {...lifted}
-                onPress={ignore}
-                addedByInitial={liftedAdder?.initial}
-                addedByPhotoUrl={liftedAdder?.photoUrl}
-                addedByMore={liftedAdder?.more}
-                reservesAddedBy={adders.reserved}
-              />
-            )}
-          </View>
-          <View style={{ width: grid.upNextTrailing }} />
+          {lifted !== null && (
+            <SongRow
+              {...lifted}
+              onPress={ignore}
+              accessory={LIFTED_END}
+              addedByInitial={liftedAdder?.initial}
+              addedByPhotoUrl={liftedAdder?.photoUrl}
+              addedByMore={liftedAdder?.more}
+              reservesAddedBy={adders.reserved}
+            />
+          )}
         </Animated.View>
       )}
     </View>

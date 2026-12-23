@@ -128,7 +128,7 @@ function GeniusHitActionsMenu({
     <>
       <CardHeading>
         <Artwork uri={hit.artworkUrl ?? undefined} size={CELL * 5} radius={RADIUS.row} />
-        <CardHeadingLines title={hit.title} subtitle={hit.artist} />
+        <CardHeadingLines verbatim title={hit.title} subtitle={hit.artist} />
       </CardHeading>
       <MenuChoices cards={[]} entries={entries} />
     </>

@@ -94,7 +94,7 @@ function CommunityPlaylistActions({
     <>
       <CardHeading>
         <Artwork uri={artworkUrl ?? undefined} size={CELL * 5} radius={RADIUS.row} />
-        <CardHeadingLines title={title} subtitle={author} />
+        <CardHeadingLines verbatim title={title} subtitle={author} />
       </CardHeading>
       <MenuChoices
         cards={[]}

@@ -12,27 +12,31 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const url = import.meta.resolve("./SongList.tsx");
 const [{ SongList }] = await loadWithStubs<[typeof import("./SongList.tsx")]>([url], {
   ...nativeStubs(),
-  ...stubImports([url], /^react$|^@wave\/|^\.\/rowChecks$|^@\/selection\/selectToHere$/, {
-    "react-native": {
-      View: '"view"',
-      useWindowDimensions: "() => ({ height: 800, fontScale: 1 })",
-    },
-    "@legendapp/list/react-native": {
-      LegendList: "({ data, renderItem }) => renderItem({ item: data[0], index: 0 })",
-    },
-    "@/catalog/grid": { CELL: "8", BODY_LINE: "22", grid: "{ row: 56 }" },
-    "@/components/IconButton": { IconButton: '"iconButton"' },
-    "@/components/Text": { Text: '"text"' },
-    "@/motion/Press": { Press: '"press"' },
-    "@/library/SpineHead": { SpineRow: "({ children }) => children" },
-    "./stagedRows": { useStagedRows: "(data) => data" },
-    "./useSongRows": {
-      useSongRows: `() => ({
+  ...stubImports(
+    [url],
+    /^react$|^@wave\/|^\.\/rowChecks$|^\.\/rowInset$|^@\/selection\/selectToHere$/,
+    {
+      "react-native": {
+        View: '"view"',
+        useWindowDimensions: "() => ({ height: 800, fontScale: 1 })",
+      },
+      "@legendapp/list/react-native": {
+        LegendList: "({ data, renderItem }) => renderItem({ item: data[0], index: 0 })",
+      },
+      "@/catalog/grid": { CELL: "8", BODY_LINE: "22", grid: "{ row: 56 }" },
+      "@/components/IconButton": { IconButton: '"iconButton"' },
+      "@/components/Text": { Text: '"text"' },
+      "@/motion/Press": { Press: '"press"' },
+      "@/library/SpineHead": { SpineRow: "({ children }) => children" },
+      "./stagedRows": { useStagedRows: "(data) => data" },
+      "./useSongRows": {
+        useSongRows: `() => ({
         render: () => null, menu: () => {}, checks: undefined, state: null,
         model: { row: () => ({ title: "Disc 2", accessibilityLabel: "Disc 2" }) },
       })`,
+      },
     },
-  }),
+  ),
 });
 
 const entry = () =>
