@@ -42,7 +42,8 @@ export const queuePersistence = (
 
 /**
  * What a change writes; omitted parts keep their saved value. [queue] is the
- * whole `QueueState` as JSON, written only when the entries change; the
+ * whole `QueueState` as JSON but what Undo of a removal keeps (`removed`, gone on
+ * a restart), written only when the entries change; the
  * others overlay it (see `savedQueueState`).
  */
 export interface QueueWrite {
@@ -59,9 +60,10 @@ export const queueWrite = (
   next: QueuePersistenceState,
 ): QueueWrite => {
   const parts = queuePersistence(previous, next);
-  const { context, shuffle, repeat, nextKey } = next.state;
+  const { removed: _removed, ...kept } = next.state;
+  const { context, shuffle, repeat, nextKey } = kept;
   return {
-    ...(parts.entries ? { queue: JSON.stringify(next.state) } : {}),
+    ...(parts.entries ? { queue: JSON.stringify(kept) } : {}),
     ...(parts.metadata ? { metadata: JSON.stringify({ context, shuffle, repeat, nextKey }) } : {}),
     ...(parts.index ? { index: next.state.index } : {}),
     ...(parts.position ? { positionMs: Math.round(next.positionMs) } : {}),

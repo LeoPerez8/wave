@@ -6,13 +6,15 @@ import {
   type RecognizedSong,
 } from "@wave/core";
 import type { SongRow } from "@wave/client";
-import type { RecognizedSongRow } from "@wave/client/db/recognizedSongs";
+import type { RecognizedSongRow, RemovedRecognizedSong } from "@wave/client/db/recognizedSongs";
 import { makeExternalStore } from "@wave/client/externalStore";
 import * as Effect from "effect/Effect";
 import { useEffect, useSyncExternalStore } from "react";
 
 import { appLog } from "@/log/appLog";
+import { currentLocalisation } from "@/localisation/localisation";
 import type { NativeYtSong } from "@/native/waveYtMusic";
+import { showUndoToast } from "@/overlay/undoToast";
 
 import { LibraryStore, type LibraryStoreError } from "./LibraryStore";
 import { appRuntime } from "./runtime";
@@ -86,24 +88,48 @@ export const keepRecognizedMatch = (
   );
 };
 
-/** Takes match [id] off the list (a row's Remove). */
-export const removeRecognizedSong = (id: number): void => {
-  kept.update((list) => list?.filter((entry) => entry.id !== id) ?? null);
-  void run(
-    "remove",
+/** Takes matches off the list with [take], then says [text] on a toast whose Undo puts them back. */
+const takeOff = async (
+  what: string,
+  text: string,
+  take: (
+    store: LibraryStore["Service"],
+  ) => Effect.Effect<readonly RemovedRecognizedSong[], LibraryStoreError>,
+): Promise<void> => {
+  let removed: readonly RemovedRecognizedSong[] = [];
+  await run(
+    what,
     // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
-    LibraryStore.use((store) => store.removeRecognizedSong(id)),
+    LibraryStore.use((store) =>
+      take(store).pipe(
+        Effect.tap((taken) => Effect.sync(() => (removed = taken))),
+        Effect.andThen(store.listRecognizedSongs),
+      ),
+    ),
+  );
+  if (removed.length === 0) return;
+  void showUndoToast(
+    text,
+    () =>
+      void run(
+        "restore",
+        LibraryStore.use((store) => store.restoreRecognizedSongs(removed)),
+      ),
   );
 };
 
-/** Takes every match off the list (Clear history, once confirmed). */
-export const clearRecognizedSongs = (): void => {
+/** Takes match [id] off the list (a row's Remove), with Undo. */
+export const removeRecognizedSong = (id: number): Promise<void> => {
+  kept.update((list) => list?.filter((entry) => entry.id !== id) ?? null);
+  const text = currentLocalisation().strings.recognizedSongs.removed;
+  return takeOff("remove", text, (store) => store.removeRecognizedSong(id));
+};
+
+/** Takes every match off the list (Clear history, once confirmed), with Undo. */
+export const clearRecognizedSongs = (): Promise<void> => {
   kept.set([]);
-  void run(
-    "clear",
-    // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
-    LibraryStore.use((store) => store.clearRecognizedSongs),
-  );
+  const text = currentLocalisation().strings.recognizedSongs.historyCleared;
+  return takeOff("clear", text, (store) => store.clearRecognizedSongs);
 };
 
 /** The kept matches, newest first, read first if they haven't been; null until they are. */

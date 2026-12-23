@@ -19,7 +19,7 @@ import { sql, type SQL } from "drizzle-orm";
 
 import type { LibraryDatabase } from "./database.ts";
 import { linkToSong, snapshotCandidate, streamCandidate } from "./songs.ts";
-import { songFavoriteId, songOfFavoriteId, starSongs } from "./stars.ts";
+import { songFavoriteId, songOfFavoriteId, starSongs, type UnstarredSong } from "./stars.ts";
 
 /** The song [favorite] stars, linked (Core's `linkSong`) and made when no song is it yet. */
 export const linkFavoriteSong = (db: LibraryDatabase, favorite: NewFavoriteWithoutFile): number => {
@@ -68,23 +68,24 @@ export const addFavoritesWithoutFile = (
 
 /**
  * Unstars the songs the favorite ids [ids] name (`songOfFavoriteId`): each star stays as a
- * tombstone that goes up to the Wave account. Ids no starred song has are left alone.
+ * tombstone that goes up to the Wave account. Ids no starred song has are left alone. Returns
+ * the stars it took off, for Undo (`restoreStars`).
  */
 export const removeFavoritesWithoutFile = (
   db: LibraryDatabase,
   ids: readonly string[],
   now: number,
-): void => {
+): UnstarredSong[] => {
   const unique = [...new Set(ids)];
-  if (unique.length === 0) return;
-  db.transaction((tx) => {
+  if (unique.length === 0) return [];
+  return db.transaction((tx) =>
     starSongs(
       tx,
       unique.flatMap((id) => songOfFavoriteId(tx, id) ?? []),
       false,
       now,
-    );
-  });
+    ),
+  );
 };
 
 /** A starred song without a file, as read. */
@@ -92,7 +93,6 @@ interface StarredRow {
   readonly songId: number;
   readonly syncId: string | null;
   readonly addedAt: number;
-  readonly changedAt: number;
   readonly title: string;
   readonly artist: string;
   readonly album: string | null;
@@ -118,7 +118,7 @@ const aliasOf = (songId: SQL, prefix: string): SQL =>
 const starredSongs = (db: LibraryDatabase, where: SQL, limit?: number): StarredRow[] =>
   db.all<StarredRow>(
     sql`SELECT * FROM (SELECT s.song_id AS "songId", s.sync_id AS "syncId",
-        s.added_at AS "addedAt", s.changed_at AS "changedAt", so.title AS "title", so.artist AS "artist", so.album AS "album",
+        s.added_at AS "addedAt", so.title AS "title", so.artist AS "artist", so.album AS "album",
         so.duration_ms AS "durationMs", so.artwork_url AS "artworkUrl",
         ${aliasOf(sql`s.song_id`, "v:")} AS "videoId",
         ${aliasOf(sql`s.song_id`, "k:")} AS "recordingKey",
@@ -171,15 +171,6 @@ const favoriteOf = (row: StarredRow): FavoriteWithoutFile => ({
 /** Every starred song without a file (not the unstarred), newest star first. */
 export const selectFavoritesWithoutFile = (db: LibraryDatabase): FavoriteWithoutFile[] =>
   starredWithoutFile(db, sql`1`).map(favoriteOf);
-
-/** Every starred song without a file, with when its star last changed, newest star first. */
-export const selectFavoritesWithoutFileChanged = (
-  db: LibraryDatabase,
-): { readonly favorite: FavoriteWithoutFile; readonly changedAt: number }[] =>
-  starredWithoutFile(db, sql`1`).map((row) => ({
-    favorite: favoriteOf(row),
-    changedAt: row.changedAt,
-  }));
 
 /** The newest [limit] starred songs without a file that stream (they have a video). */
 export const selectStreamedFavorites = (

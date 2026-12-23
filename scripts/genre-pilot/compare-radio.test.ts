@@ -39,7 +39,7 @@ test("song preference uses only pre-study evidence for the same video", () => {
   try {
     db.exec(`
  CREATE TABLE tracks (id INTEGER, video_id TEXT);
- CREATE TABLE favorites (track_id INTEGER, deleted INTEGER, changed_at INTEGER);
+ CREATE TABLE favorites (track_id INTEGER, deleted INTEGER, added_at INTEGER);
  CREATE TABLE play_events(track_id INTEGER, video_id TEXT, started_at INTEGER, listened_ms INTEGER, end_reason TEXT, context_type TEXT,context_id TEXT, ongoing INTEGER);
  INSERT INTO tracks VALUES(1,'one'),(2,'two'),(3,'three');
  INSERT INTO favorites VALUES(1,0,90000),(2,1,90000),(3,0,100000);

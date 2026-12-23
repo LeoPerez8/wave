@@ -7,12 +7,19 @@ import {
   type FavoriteSource,
 } from "@wave/core";
 
+import { currentLocalisation } from "@/localisation/localisation";
 import type { NativeYtSong } from "@/native/waveYtMusic";
+import { showError } from "@/overlay/alert";
 import { showFavoriteToast } from "@/overlay/favoriteToast";
 import type { FindInLibrary } from "@/ytmusic/libraryFinder";
 
 import { dislikedSongsNow, forgetDislikes, loadDislikes } from "./dislikes";
-import { setFavorites, setFavoritesWithoutFile, unstarFavoritesWithoutFile } from "./favorites";
+import {
+  restoreStars,
+  setFavorites,
+  setFavoritesWithoutFile,
+  unstarFavoritesWithoutFile,
+} from "./favorites";
 import { publishUnstarred, publishYtSongSignal } from "./libraryChanges";
 import type { SongRow } from "@wave/client";
 
@@ -43,7 +50,8 @@ export interface SongsToStar {
 
 /**
  * Stars ([on]) or unstars [songs], the Library's and YT Music's.
- * Menus, swipes and selection pass their source for a confirmation toast; Now Playing is silent.
+ * [source] says whether a toast confirms it (Core's `favoriteToast`). An unstar's has Undo, which
+ * stars the songs it unstarred again since when they were; nothing learns of it as a new star.
  */
 export const starSongs = (
   { tracks, ytSongs, withoutFile: ids = [] }: SongsToStar,
@@ -91,11 +99,19 @@ export const starSongs = (
     (on ? streamed : ytSongs).map((song) => ytFavoriteWithoutFile(song)),
     on,
   );
-  const byId = on ? undefined : unstarFavoritesWithoutFile(ids);
+  const byId = on ? [] : unstarFavoritesWithoutFile(ids);
+  const undo = (): void => {
+    void Promise.all([stars, withoutFile, byId])
+      .then((unstarred) => restoreStars(unstarred.flat()))
+      .catch((error: unknown) =>
+        showError(currentLocalisation().strings.playbackText.couldntUpdateTheSong, error),
+      );
+  };
   showFavoriteToast(
     source,
     on,
     library.size + new Set(streamed.map((song) => song.videoId)).size + (on ? 0 : ids.length),
+    undo,
   );
   return Promise.all([stars, withoutFile, byId, undisliked]).then(() => undefined);
 };

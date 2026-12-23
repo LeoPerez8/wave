@@ -1586,6 +1586,9 @@ export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
     bound: "one query declaration per song sort, a fixed dozen",
   },
   "library/playlistImports.ts#finishing": { bound: "imports running now, removed when done" },
+  "library/playlists.ts#undoable": {
+    bound: "the playlists of the deletes whose toast shows, gone with it",
+  },
   "library/releaseDates.ts#sortedIds": { bound: "the playlists sorted by Release date" },
   "library/releaseDates.ts#sortChosen": {
     bound: "playlists put on Release date since, removed once looked up",

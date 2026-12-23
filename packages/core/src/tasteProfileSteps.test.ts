@@ -50,7 +50,7 @@ test("taste derivation pauses between signals and keeps ti's full scores and ins
         { trackId: "1", startedAt: 0, listenedMs: 1, endReason: "skipped" },
         { trackId: "1", startedAt: 0, listenedMs: 40000, endReason: "skipped" },
       ],
-      favorites: [{ trackId: "1", changedAt: 0 }],
+      favorites: [{ trackId: "1", starredAt: 0 }],
       downloads: [{ trackId: "1", downloadedAt: 0 }],
     },
     (id) => {
@@ -105,7 +105,7 @@ test("stepped taste equals ti's tasteProfile, decay and map order included, over
         Math.floor(random() * 4)
       ]!,
     })),
-    favorites: Array.from({ length: 20 }, () => ({ trackId: id(), changedAt: random() * now })),
+    favorites: Array.from({ length: 20 }, () => ({ trackId: id(), starredAt: random() * now })),
     downloads: Array.from({ length: 20 }, () => ({ trackId: id(), downloadedAt: random() * now })),
   };
   const steps = tasteProfileSteps(history, (trackId) => songs.get(trackId), now);

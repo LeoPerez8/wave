@@ -281,6 +281,8 @@ export interface PlaylistAddResult {
   readonly name: string;
   readonly added: number;
   readonly alreadyIn: number;
+  /** The entries it made, for Undo (`undoPlaylistAdd`). */
+  readonly itemIds: readonly number[];
 }
 
 /** The song captured by a render/gesture, even if playback moves on while it resolves. */
