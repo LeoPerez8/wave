@@ -70,6 +70,7 @@ const [
         import { opened } from ${openedSpecifier};
         export const openTitleChoices = ({ label }) => { opened.push(label); };
       `),
+    "./LibraryEditor": stubModule(`export const openLibraryEditor = () => {};`),
     "./DiscoverSettings": stubModule(`
         import { opened } from ${openedSpecifier};
         export const openDiscoverSettings = () => { opened.push("discover"); };

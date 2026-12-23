@@ -33,6 +33,7 @@ import type { LastPlayedHistory } from "./lastPlayedFixture";
 import { LYRIC_TIME_SCENARIOS } from "./lyricTimeScenarios";
 import { releaseNoticeSaid, SCREEN_SCENARIOS } from "./screenScenarios";
 import { MADE_FOR_YOU_SCENARIOS } from "./madeForYouScenarios";
+import { LIBRARY_EDITOR_SCENARIOS } from "./libraryEditorScenarios";
 import { LIBRARY_HEALTH_SCENARIOS } from "./libraryHealthScenarios";
 import {
   DRAG_SELECT_PAGE_SCENARIOS,
@@ -87,6 +88,7 @@ export const CANVAS_SCENARIOS: readonly CanvasScenario[] = [
   ...COLLABORATION_SCENARIOS,
   ...LYRIC_TIME_SCENARIOS,
   ...MADE_FOR_YOU_SCENARIOS,
+  ...LIBRARY_EDITOR_SCENARIOS,
   ...LIBRARY_HEALTH_SCENARIOS,
   ...PARTY_SCENARIOS,
   ...removeDownloadsScenarios((album) => openAlbumMenu(album)),

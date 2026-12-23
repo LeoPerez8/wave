@@ -3,11 +3,10 @@ import { useScreenContent } from "@/lib/screenTiming";
 import { useFocusEffect } from "expo-router";
 import { useCallback, type ReactNode } from "react";
 import IconStack2 from "@tabler/icons-react-native/IconStack2";
-import { shownLibrarySections, type HomeSectionId } from "@wave/core";
+import { libraryEntryHolds, type HomeSectionId, type LibraryEntryId } from "@wave/core";
 import { router } from "@/lib/timingRouter";
 
 import { Hairline } from "@/catalog/Hairline";
-import { LIBRARY_SECTIONS } from "@/catalog/sections";
 import { useInvitesWaiting } from "@/collaboration/invites";
 import { EmptyState } from "@/components/EmptyState";
 import { LargeTitleScreen } from "@/components/LargeTitleScreen";
@@ -16,6 +15,8 @@ import { TextButton } from "@/components/TextButton";
 import { HomeSection } from "@/home/HomeSection";
 import { folderPhrase } from "@/library/folderPhrase";
 import { useHome, useLibraryCounts, useScanRoots, useScanStatus } from "@/library/hooks";
+import { libraryEntries } from "@/library/libraryEntriesSetting";
+import { libraryEntryLabel } from "@/library/libraryEntryLabel";
 import { libraryShelfTitleLongPress, useLibraryShelf } from "@/library/libraryShelf";
 import { useNothingToShow } from "@/library/nothingToShow";
 import { RECOGNIZED_SONGS_PATH, useRecognizedSongs } from "@/library/recognizedSongs";
@@ -41,43 +42,29 @@ function LibraryShelfSection({ id }: { id: HomeSectionId }) {
   );
 }
 
+const entryPath = (id: LibraryEntryId) => {
+  if (id === "recognized") return RECOGNIZED_SONGS_PATH;
+  if (id === "followed") return "/settings/followed-artists";
+  return `/library/${id}` as const;
+};
+
 export function useLibraryEntries() {
   const { strings, language } = useLocalisation();
   const counts = useLibraryCounts();
   const invitesWaiting = useInvitesWaiting();
   const recognized = useRecognizedSongs()?.length ?? 0;
-  // Entries counting 0 stay hidden until they hold something; Playlists always shows (#2452).
-  const shown = shownLibrarySections(counts);
+  const arranged = libraryEntries.useValue();
+  // In the owner's order (Edit Library); an entry counting 0 stays out until it holds something (#2452).
+  const shown = arranged.filter((id) => libraryEntryHolds(id, { counts, recognized }));
   return {
     language,
-    entries: [
-      ...LIBRARY_SECTIONS.filter((section) => shown.includes(section.slug)).map((section) => ({
-        id: section.slug,
-        label: strings.tabs[section.slug],
-        count: counts?.[section.slug],
-        onPress: () => router.push(`/library/${section.slug}`),
-        changed:
-          section.slug === "playlists" && invitesWaiting
-            ? strings.collaboration.waiting
-            : undefined,
-      })),
-      // Recognize's matches on this phone, after Favorites; hidden while there are none.
-      ...(recognized === 0
-        ? []
-        : [
-            {
-              id: "recognized",
-              label: strings.recognizedSongs.title,
-              count: recognized,
-              onPress: () => router.push(RECOGNIZED_SONGS_PATH),
-            },
-          ]),
-      {
-        id: "followed",
-        label: strings.settings.followedArtists,
-        onPress: () => router.push("/settings/followed-artists"),
-      },
-    ],
+    entries: shown.map((id) => ({
+      id,
+      label: libraryEntryLabel(id, strings),
+      count: id === "followed" ? undefined : id === "recognized" ? recognized : counts?.[id],
+      onPress: () => router.push(entryPath(id)),
+      changed: id === "playlists" && invitesWaiting ? strings.collaboration.waiting : undefined,
+    })),
   };
 }
 
