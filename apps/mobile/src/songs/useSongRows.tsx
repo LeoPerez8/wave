@@ -48,6 +48,11 @@ export interface SongRowsOptions<T> {
   readonly keyExtractor: (item: T, index: number) => string;
   /** Null delegates a typed non-song slot to the list's renderSlot. */
   readonly song: (item: T) => SongListEntry | null;
+  /**
+   * Rows without a length or star cell, their names in the room those took (Related's). Fixed for
+   * the list's life.
+   */
+  readonly compact?: boolean | undefined;
   readonly context: QueueContext;
   readonly onPlay: (item: T, context: QueueContext) => void;
   readonly onMenu: (item: T, options: MenuOptions) => void;
@@ -96,6 +101,7 @@ export function useSongRows<T>({
   data,
   keyExtractor,
   song,
+  compact = false,
   context,
   onPlay,
   onMenu,
@@ -119,7 +125,7 @@ export function useSongRows<T>({
     unavailableStreamedVideos.get,
   );
   const offline = !useSightedStore(subscribeConnectivity, online);
-  const [model] = useState(createSongListModel);
+  const [model] = useState(() => createSongListModel(undefined, compact));
   const [elements] = useState(() => new Map<string, Kept>());
   const [interned] = useState(() => new Map<string, readonly AccessibilityActionInfo[]>());
   const [checks] = useState(createRowChecks);

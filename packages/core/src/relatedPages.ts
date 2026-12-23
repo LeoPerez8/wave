@@ -53,3 +53,47 @@ export const relatedPages = (count: number, fit: number): RelatedPages => {
   }
   return best;
 };
+
+/** How much of the next page shows at the screen's right edge, in dp. */
+const PEEK = 12;
+
+/** One page of Related's carousel, in dp. */
+export interface RelatedCarouselPage {
+  readonly width: number;
+  /** The scroll offset where it rests, its left edge on the left margin. */
+  readonly offset: number;
+}
+
+/**
+ * The [count] pages of Related's carousel on a screen [screenWidth] dp wide
+ * with [margin] dp at each side. The scroller reaches the screen's sides, with
+ * the margins as its padding and [gap] between pages. Every page but the last
+ * leaves the gap and a sliver of the next one in sight; the last, or the only
+ * one, fills the space between the margins, so it rests at the end of the
+ * scroll with both edges on them. The gap is the margin's width, so nothing of
+ * the page before shows beside the one at rest.
+ */
+export const relatedCarousel = (
+  count: number,
+  screenWidth: number,
+  margin: number,
+): { readonly gap: number; readonly pages: readonly RelatedCarouselPage[] } => {
+  const gap = margin;
+  const full = screenWidth - margin * 2;
+  const width = screenWidth - margin - gap - PEEK;
+  return {
+    gap,
+    pages: Array.from({ length: count }, (_, page) => ({
+      width: page === count - 1 ? full : width,
+      offset: page * (width + gap),
+    })),
+  };
+};
+
+/** The index of the page of [pages] resting nearest the scroll offset [x]; 0 with no pages. */
+export const relatedPageAt = (pages: readonly RelatedCarouselPage[], x: number): number =>
+  pages.reduce(
+    (nearest, page, index) =>
+      Math.abs(page.offset - x) < Math.abs(pages[nearest]!.offset - x) ? index : nearest,
+    0,
+  );

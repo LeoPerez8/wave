@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { grid, lyricRowHeight, songRowHeight, twoLineRowHeight } from "./grid.ts";
+import { compactRowHeight, grid, lyricRowHeight, songRowHeight, twoLineRowHeight } from "./grid.ts";
 
 test("a one-line row is 48 dp while its title, a download's line and its bar fit", () => {
   assert.equal(songRowHeight(true, 1), grid.lineRow);
@@ -34,4 +34,10 @@ test("a lyric result row grows with its title and two footnote lines at larger t
   assert.equal(lyricRowHeight(1.3), 90);
   assert.equal(lyricRowHeight(2), 130);
   for (const scale of [1.3, 2]) assert.ok(lyricRowHeight(scale) - (22 + 18 * 2) * scale >= 14);
+});
+
+test("a compact row is 56dp up to font 1.3, then grows with its two lines and a download's bar", () => {
+  for (const scale of [0.85, 1, 1.3]) assert.equal(compactRowHeight(scale), 56);
+  assert.equal(compactRowHeight(1.5), 63);
+  assert.equal(compactRowHeight(2), 82);
 });

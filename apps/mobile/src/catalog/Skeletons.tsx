@@ -1,8 +1,8 @@
-import { ICON, fullRadius } from "@wave/core";
+import { ICON, RADIUS, fullRadius } from "@wave/core";
 import type { ReactNode } from "react";
 import { useWindowDimensions, View } from "react-native";
 
-import { BODY_LINE, CELL, grid, twoLineRowHeight } from "./grid";
+import { BODY_LINE, CELL, compactRowHeight, grid, twoLineRowHeight } from "./grid";
 import { useLocalisation } from "@/localisation/localisation";
 import { SkeletonLine as Line } from "./SkeletonLine";
 
@@ -165,6 +165,33 @@ export function ControlledTrackRowSkeleton({ controls }: { controls: number }) {
         </View>
       ))}
     </View>
+  );
+}
+
+/** Related's rows' stand-in, as a compact `SongRow`: a 44dp cover and two lines, no length. */
+export function CompactTrackSkeletons({ count }: { count: number }) {
+  const { strings } = useLocalisation();
+  const { fontScale } = useWindowDimensions();
+  const cover = grid.compactCover;
+  return (
+    <SkeletonGroup label={strings.library.loadingSongs}>
+      {Array.from({ length: count }, (_, index) => (
+        <View
+          key={index}
+          className="flex-row items-center"
+          style={{ height: compactRowHeight(fontScale), gap: ROW_GAP }}
+        >
+          <View
+            className="bg-fill"
+            style={{ width: cover, height: cover, borderRadius: RADIUS.row }}
+          />
+          <View className="flex-1">
+            <Line lineHeight={20 * fontScale} width="60%" />
+            <Line lineHeight={18 * fontScale} width="40%" />
+          </View>
+        </View>
+      ))}
+    </SkeletonGroup>
   );
 }
 

@@ -86,7 +86,7 @@ describe("cover shape", () => {
   test("row covers take the row corner, a playlist row's mosaic the badge corner", () => {
     assert.match(
       read("songs/SongRow.tsx"),
-      /<Artwork[^>]*\suri=\{props\.artworkUri\}\s+size=\{grid\.rowCover\}\s+radius=\{RADIUS\.row\}/,
+      /<Artwork[^>]*\suri=\{props\.artworkUri\}\s+size=\{cover\}\s+radius=\{RADIUS\.row\}/,
     );
     assert.match(read("catalog/PlaylistEntry.tsx"), /<Mosaic[^>]*radius=\{RADIUS\.badge\}/);
     assert.match(read("catalog/cards/PlaylistCard.tsx"), /radius=\{RADIUS\.badge\}/);
