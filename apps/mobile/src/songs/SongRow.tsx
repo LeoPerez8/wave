@@ -34,6 +34,7 @@ import {
   compactRowHeight,
   grid,
   LEAD_INSET,
+  lengthUnderTitle,
   songRowHeight,
   twoLineRowHeight,
 } from "@/catalog/grid";
@@ -136,6 +137,41 @@ const titleTone = (
 /** How the lead's name is set: Title 3, or Body for one that needs more room. */
 type LeadName = { readonly variant: "title3" | "body"; readonly lines: number };
 
+const ROW_GAP = CELL * 1.5;
+/**
+ * The least width a row's title has in a window [width] wide, from what the row draws beside it.
+ * A row doesn't know its list's inset, so it counts the widest: a spine's, or its [accessory]'s
+ * two cells where it doesn't say its handle's width.
+ */
+const titleRoom = (
+  props: SongRowPresentation & SongRowActions,
+  width: number,
+  fontScale: number,
+): number => {
+  const numbered =
+    props.leading !== "artwork" && props.leading !== "cover" && props.leading !== "rankedCover";
+  let taken =
+    grid.margin +
+    (props.accessory === undefined
+      ? grid.spineHit + grid.spineInset
+      : grid.margin + (props.handleWidth ?? grid.upNextTrailing));
+  taken +=
+    (numbered ? grid.stateCell : props.compact ? grid.compactCover : grid.rowCover) + ROW_GAP;
+  if (props.leading === "rankedCover") taken += grid.rankCell + ROW_GAP;
+  if (props.selecting) taken += grid.stateCell + ROW_GAP;
+  if (props.fileNotFoundIcon === "trailing") taken += CELL * 3 + ROW_GAP;
+  if (props.explicit) taken += CELL / 2 + STATE_MARK * fontScale;
+  if (props.downloadedMark === "title") taken += CELL / 2 + STATE_MARK;
+  if (props.trailing && lengthUnderTitle(fontScale)) return width - taken;
+  if (props.addedByInitial !== undefined || props.reservesAddedBy)
+    taken += MEMBER_CIRCLE_ROW * (1 + (props.addedByMore?.length ?? 0)) + ROW_GAP;
+  if (props.trailing) {
+    taken += CELL * (props.trailingWidth === "wide" ? 9 : 5) * Math.max(1, fontScale) + ROW_GAP;
+    if (props.starred) taken += STATE_MARK + ROW_GAP;
+  }
+  return width - taken;
+};
+
 /** One memoized song leaf. Its list owns all changing stores and menu planning. */
 const coverIdentity = (props: SongRowPresentation) =>
   props.coverArtist
@@ -149,7 +185,7 @@ const coverIdentity = (props: SongRowPresentation) =>
 
 export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRowActions) {
   useRenderCount("SongRow");
-  const { fontScale } = useWindowDimensions();
+  const { width, fontScale } = useWindowDimensions();
   const [highlight, tertiary, accent, disabledGlyph] = useThemeColor([
     "highlight",
     "tertiary",
@@ -227,6 +263,36 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
       )}
     </View>
   );
+  // At large text the row's end goes on the second line, the title over all of it (#2741).
+  const under = props.trailing && lengthUnderTitle(fontScale);
+  const star = props.starred && <IconStarFilled size={STATE_MARK} color={glyph(highlight)} />;
+  const length = props.trailing && (
+    <Text
+      variant="footnote"
+      tone="secondary"
+      tabular
+      numberOfLines={1}
+      // Under the title it needs its cell only to keep the adders' column.
+      style={
+        under && props.addedByInitial === undefined
+          ? undefined
+          : TRAILING[props.trailingWidth](fontScale)
+      }
+    >
+      {props.trailingText}
+    </Text>
+  );
+  const adder =
+    props.addedByInitial !== undefined ? (
+      <View className="flex-row items-center">
+        <MemberCircle initial={props.addedByInitial} photoUrl={props.addedByPhotoUrl} />
+        {props.addedByMore?.map((person, at) => (
+          <MemberCircle key={at} initial={person.initial} photoUrl={person.photoUrl} stacked />
+        ))}
+      </View>
+    ) : (
+      props.reservesAddedBy === true && <View style={{ width: MEMBER_CIRCLE_ROW }} />
+    );
   const content =
     props.leading === "lead" ? (
       <LeadSong {...props} check={check} star={glyph(highlight)} downloadedColor={glyph(accent)} />
@@ -249,7 +315,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
       depth={0.015}
     >
       {content ?? (
-        <View className="flex-row items-center" style={{ height: rowHeight, gap: CELL * 1.5 }}>
+        <View className="flex-row items-center" style={{ height: rowHeight, gap: ROW_GAP }}>
           {check}
           {props.leading === "rankedCover" && (
             <RankNumber rank={props.number} top={props.top} width={grid.rankCell} />
@@ -288,6 +354,8 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
           <View className="flex-1">
             <SongTitle
               {...props}
+              fontScale={fontScale}
+              room={titleRoom(props, width, fontScale)}
               // A one-line row with no second line keeps its downloaded mark beside the title.
               mark={
                 props.downloadedMark === "title" && (
@@ -295,15 +363,13 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
                 )
               }
             />
-            {/* A one-line row's second line shows only a download or a missing file. */}
-            {props.secondLine !== "" || !props.oneLine ? (
+            {/* A one-line row's second line shows only a download, a missing file or, at large text, its length. */}
+            {props.secondLine !== "" || !props.oneLine || under ? (
               <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
                 {props.downloadedMark === "secondLine" && (
                   <IconCircleArrowDownFilled size={STATE_MARK} color={glyph(accent)} />
                 )}
-                {props.compact && props.starred && (
-                  <IconStarFilled size={STATE_MARK} color={glyph(highlight)} />
-                )}
+                {(props.compact || under) && star}
                 <Text
                   variant={props.compact ? "footnote" : "body"}
                   tone="secondary"
@@ -312,6 +378,8 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
                 >
                   {props.secondLine}
                 </Text>
+                {under && adder}
+                {under && length}
               </View>
             ) : null}
             {props.progress !== null && (
@@ -324,37 +392,10 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
               {fileIcon}
             </View>
           )}
-          {props.trailing && (
-            <View className="items-center" style={{ width: CELL * 3 }}>
-              {props.starred && <IconStarFilled size={STATE_MARK} color={glyph(highlight)} />}
-            </View>
-          )}
-          {props.addedByInitial !== undefined ? (
-            <View className="flex-row items-center">
-              <MemberCircle initial={props.addedByInitial} photoUrl={props.addedByPhotoUrl} />
-              {props.addedByMore?.map((person, at) => (
-                <MemberCircle
-                  key={at}
-                  initial={person.initial}
-                  photoUrl={person.photoUrl}
-                  stacked
-                />
-              ))}
-            </View>
-          ) : (
-            props.reservesAddedBy === true && <View style={{ width: MEMBER_CIRCLE_ROW }} />
-          )}
-          {props.trailing && (
-            <Text
-              variant="footnote"
-              tone="secondary"
-              tabular
-              numberOfLines={1}
-              style={TRAILING[props.trailingWidth](fontScale)}
-            >
-              {props.trailingText}
-            </Text>
-          )}
+          {/* Bare, so a row that isn't a favorite gives its text the star's room. */}
+          {props.trailing && !under && star}
+          {!under && adder}
+          {!under && length}
         </View>
       )}
     </Press>
@@ -447,10 +488,12 @@ function SongTitle({
   compact = false,
   lead,
   mark,
+  fontScale,
+  room,
 }: Pick<
   SongRowPresentation,
   "title" | "playing" | "explicit" | "fileNotFound" | "fadedCover" | "dimmed" | "compact"
-> & { lead?: LeadName; mark?: ReactNode }) {
+> & { lead?: LeadName; mark?: ReactNode; fontScale: number; room: number }) {
   const tone = titleTone({ fileNotFound, fadedCover, dimmed });
   const variant = compact ? "subheadline" : "body";
   return (
@@ -474,6 +517,8 @@ function SongTitle({
           // One line keeps a version note in sight; the lead shows its notes on their own line.
           <VersionTitle
             title={title}
+            fontScale={fontScale}
+            room={room}
             line={(text, style) =>
               playing ? (
                 <PlayingTitle title={text} variant={variant} style={style} />
@@ -562,6 +607,8 @@ function LeadSong({
         <SongTitle
           {...props}
           title={name}
+          fontScale={fontScale}
+          room={room}
           lead={{ variant: large ? "title3" : "body", lines: large || note !== null ? 1 : 2 }}
         />
         {note !== null && (

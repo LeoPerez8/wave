@@ -7,6 +7,7 @@
 
 import { titleName } from "./lyricsAndGenre.ts";
 import { normalizeSearchText } from "./search.ts";
+import { textEm, textEmAtLeast } from "./textFit.ts";
 
 /** What makes a song a cover or remix rather than the original track. */
 export type SongVersion =
@@ -249,9 +250,9 @@ export const isAskedVersion = (query: string, song: VersionedSong): boolean => {
   return asked.size === 0 ? marked.length === 0 : [...asked].every((v) => marked.includes(v));
 };
 
-/** A title split so its version note stays in sight: [head] truncates, [keptNote] doesn't. */
+/** A title split so its version note stays in sight (`versionTitleFit` says which is cut first). */
 export interface KeptVersionNote {
-  /** The title before the note, ending in no space: what truncates when the title doesn't fit. */
+  /** The title before the note, ending in no space. */
   readonly head: string;
   /** The rest of the title from the note's opening, with the space before it (" (Live)"). */
   readonly keptNote: string;
@@ -308,7 +309,7 @@ const keptStartOf = (title: string, start: number, end: number): number | null =
 /**
  * [title] split where a song row keeps its version in sight (#2392): its last bracketed or
  * dashed note naming a version Core recognises (live, acoustic, remix, cover, slowed…) and
- * whatever follows it stay whole, the rest ellipsises ("Oceano (Ao Vivo no Rio… – Acústico)").
+ * whatever follows it draw apart from the rest, which ellipsises ("Oceano (Ao Vivo no Rio… – Acústico)").
  * Null when no note names one: remaster, deluxe and years aren't versions, nor words in the main
  * title ("Live and Let Die"), and a title that is all note has no head to truncate.
  */
@@ -328,3 +329,31 @@ export const keptVersionNote = (title: string): KeptVersionNote | null => {
   }
   return null;
 };
+
+/** The room a row keeps for a title's name, in em: about three letters and an ellipsis. */
+const NAME_FLOOR = 2.8;
+/** The widest note that is short, in em: " (Acústico)" is, " (Live In Berlin)" isn't. */
+const SHORT_NOTE = 6.5;
+
+/** A note's opening and its first letters: less than that says nothing. */
+const NOTE_OPENS = /^[^\p{L}\p{N}]*[\p{L}\p{N}\p{M}]{1,3}/u;
+
+/** How a title too long for its line shares it between its name and its version note. */
+export interface VersionTitleFit {
+  /** The least the name gets, in em, never more than it draws in. */
+  readonly nameFloor: number;
+  /** The least room, in em, in which the note still says something: " (Liv…", or all of it. */
+  readonly noteFloor: number;
+  /** A long note is cut before the name; a short one stays whole until the name is at its floor. */
+  readonly noteYields: boolean;
+}
+
+/** Decides, before layout, what gives way in a title split by `keptVersionNote` (#2741). */
+export const versionTitleFit = ({ head, keptNote }: KeptVersionNote): VersionTitleFit => ({
+  nameFloor: Math.min(NAME_FLOOR, textEmAtLeast(head)),
+  noteFloor: Math.min(
+    textEm(`${NOTE_OPENS.exec(keptNote)?.[0] ?? keptNote}…`),
+    textEmAtLeast(keptNote),
+  ),
+  noteYields: textEmAtLeast(keptNote) > SHORT_NOTE,
+});

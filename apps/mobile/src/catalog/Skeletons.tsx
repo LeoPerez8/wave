@@ -2,7 +2,14 @@ import { ICON, RADIUS, fullRadius } from "@wave/core";
 import type { ReactNode } from "react";
 import { useWindowDimensions, View } from "react-native";
 
-import { BODY_LINE, CELL, compactRowHeight, grid, twoLineRowHeight } from "./grid";
+import {
+  BODY_LINE,
+  CELL,
+  compactRowHeight,
+  grid,
+  lengthUnderTitle,
+  twoLineRowHeight,
+} from "./grid";
 import { useLocalisation } from "@/localisation/localisation";
 import { SkeletonLine as Line } from "./SkeletonLine";
 
@@ -40,7 +47,7 @@ const ROW_GAP = CELL * 1.5;
 const DISC = CELL * 2.5;
 
 /**
- * What ends a track row: `SongRow`'s favorite cell and length, or an Up Next
+ * What ends a track row: `SongRow`'s length, or an Up Next
  * row's two cells (remove and the drag handle, `nowPlaying/QueueView.tsx`).
  */
 type SkeletonTrailing = "length" | "queue";
@@ -53,8 +60,8 @@ type TrackLeading = "artwork" | "card" | "number" | "rankedCard";
 
 /**
  * A track row's stand-in, laid out as `SongRow` is: the leading cover square
- * (or a numbered list's number), two lines (body), the favorite cell and the
- * length; or as an Up Next row is, ending in the space of its two cells.
+ * (or a numbered list's number), two lines (body) and the
+ * length, which large text takes off the end as `SongRow` does; or as an Up Next row is, ending in the space of its two cells.
  */
 function TrackRowSkeleton({
   leading = "artwork",
@@ -119,10 +126,11 @@ function TrackRowSkeleton({
   return (
     <View className="flex-row items-center" style={{ height: rowHeight, gap: ROW_GAP }}>
       {start}
-      <View style={{ width: CELL * 3 }} />
-      <View style={{ width: CELL * 5 * scale }}>
-        <Line lineHeight={18 * scale} width="70%" />
-      </View>
+      {!lengthUnderTitle(fontScale) && (
+        <View style={{ width: CELL * 5 * scale }}>
+          <Line lineHeight={18 * scale} width="70%" />
+        </View>
+      )}
     </View>
   );
 }
