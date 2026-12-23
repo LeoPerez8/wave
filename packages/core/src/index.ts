@@ -3575,6 +3575,7 @@ export type {
 } from "./playlistRecommendations.ts";
 export * from "./playlistRecommendationSession.ts";
 export * from "./goToSuggestions.ts";
+export * from "./playingSongPill.ts";
 export { compactTitleScroll, compactTitleShown } from "./compactTitle.ts";
 export { HEADER_TITLE_SHRINK_DISTANCE, headerTitleScale } from "./headerTitle.ts";
 export * from "./playlistSuggestionsSight.ts";

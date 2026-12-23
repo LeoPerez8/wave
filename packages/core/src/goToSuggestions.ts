@@ -40,11 +40,13 @@ export const GO_TO_SUGGESTIONS_WAIT_MS = 1000;
 export type GoToSuggestionsPill = "hidden" | "dragging" | "gliding" | "tapped";
 
 export type GoToSuggestionsPillEvent =
-  "dragStarted" | "dragEnded" | "scrolled" | "waited" | "tapped";
+  "dragStarted" | "dragEnded" | "scrolled" | "waited" | "tapped" | "wentToSong";
 
 /**
  * The phase after [event]. Only a drag starts it: the list moving on its own (the
- * opening, a tap's scroll) never shows the pill. Runs on the UI thread, with the scroll.
+ * opening, a tap's scroll) never shows the pill. A tap on the playing song's pill, which
+ * shares this phase (`playlistPillShown`), ends it at once, or Go to Suggestions would show
+ * where the list lands. Runs on the UI thread, with the scroll.
  */
 export const goToSuggestionsPillAfter = (
   phase: GoToSuggestionsPill,
@@ -54,7 +56,7 @@ export const goToSuggestionsPillAfter = (
   if (event === "dragStarted") return "dragging";
   if (event === "dragEnded") return phase === "dragging" ? "gliding" : phase;
   if (event === "tapped") return phase === "gliding" ? "tapped" : phase;
-  if (event === "waited") return phase === "dragging" ? phase : "hidden";
+  if (event === "waited" || event === "wentToSong") return phase === "dragging" ? phase : "hidden";
   return phase;
 };
 
