@@ -126,10 +126,10 @@ test("a download's entries link off the JS thread: the main connection never rea
       db,
       "Night",
       [streamed("c", "Nude"), streamed("d", "Reckoner")],
-      0,
+      1,
     );
     const store = await loadLibraryStore(root, db, { offThreadReads: true });
-    // The download lands: its song is in the Library, and Night already holds it too.
+    // The download lands: its song is in the Library, and Night held it before its streamed copy.
     const reckoner = addTrack(db, { title: "Reckoner", artist: "Radiohead", durationMs: 180_000 });
     appendPlaylistSongs(db, night.playlistId, [{ source: "library", trackId: reckoner }], 0);
 
