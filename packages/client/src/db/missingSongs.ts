@@ -22,6 +22,7 @@ import {
 import { and, asc, eq, gt, inArray, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 
 import { decodedValues } from "./offThreadReads.ts";
+import { selectSharedSongFiles } from "./accountSongFiles.ts";
 import { chunks } from "./chunks.ts";
 import { readCredits, type CreditSplits } from "./credits.ts";
 import type { LibraryDatabase } from "./database.ts";
@@ -29,10 +30,10 @@ import { leavingSong, leavingSongColumns } from "./leavingSong.ts";
 import { storedMatchTitle } from "./playlistMatchTitles.ts";
 import { pruneOrphans, saveMissingSongs } from "./save.ts";
 import * as schema from "./schema.ts";
-import { restampStars, starredFiles } from "./stars.ts";
+import { resendStars, starredFiles } from "./stars.ts";
 import { leavingFileSongs, leavingPlaySource } from "./songItems.ts";
 import { stamped } from "./sync.ts";
-import { leaveAccount, leaveKeys, selectJoinedAccount } from "./syncRows.ts";
+import { keepOneEntryPerSong, leaveAccount, leaveKeys, selectJoinedAccount } from "./syncRows.ts";
 import { deleteTracks, deleteTracksById } from "./tracks.ts";
 
 /**
@@ -47,6 +48,8 @@ export const syncMissingSongs = (db: LibraryDatabase, splits: CreditSplits, now:
 /** Rows one step of `syncMissingSongsSteps` reads, and songs it saves or deletes a step. */
 const READ_AT_ONCE = 250;
 const WRITE_AT_ONCE = 10;
+/** Account songs one step looks for among the files here, a few statements each. */
+const LOOK_AT_ONCE = 20;
 
 /** The account's live songs, `READ_AT_ONCE` a step. */
 function* selectAccountSongsSteps(
@@ -146,7 +149,8 @@ function* selectShownMissingSteps(db: LibraryDatabase) {
  * the Library's read a few hundred rows a step, then planned, then saved and deleted
  * `WRITE_AT_ONCE` songs a step, each step one transaction. What a scan changed meanwhile
  * stays: a song a Track now holds with its file isn't saved or deleted as a missing one.
- * The albums, artists and genres left empty go in one last step (`pruneOrphans`).
+ * The albums, artists and genres left empty go in one last step (`pruneOrphans`). An account
+ * song that is a file's here under other tags (`selectSharedSongFiles`) isn't missing.
  */
 export function* syncMissingSongsSteps(
   db: LibraryDatabase,
@@ -162,6 +166,11 @@ export function* syncMissingSongsSteps(
   const plan = yield* planMissingSongsSteps({ account, held, missing });
   if (plan.save.length === 0 && plan.leave.length === 0) return false;
   const { tracks } = schema;
+  let changed = plan.leave.length > 0;
+  const ofFiles = yield* selectSongsOfFilesSteps(
+    db,
+    plan.save.flatMap((song) => (song.trackId === null ? [song.recordingKey] : [])),
+  );
   for (let start = 0; start < plan.save.length; start += WRITE_AT_ONCE) {
     yield;
     const piece = plan.save.slice(start, start + WRITE_AT_ONCE);
@@ -189,8 +198,11 @@ export function* syncMissingSongsSteps(
               .map((row) => row.key),
       );
       const save = piece.filter((song) =>
-        song.trackId === null ? !heldNow.has(song.recordingKey) : stillMissing.has(song.trackId),
+        song.trackId === null
+          ? !heldNow.has(song.recordingKey) && !ofFiles.has(song.recordingKey)
+          : stillMissing.has(song.trackId),
       );
+      changed ||= save.length > 0;
       saveMissingSongs(tx, splits, save, now);
     });
   }
@@ -204,6 +216,7 @@ export function* syncMissingSongsSteps(
         .where(and(inArray(tracks.id, piece), isNull(tracks.path)))
         .all()
         .map((row) => row.id);
+      keepLeavingEntries(tx, leaving, now);
       keepStars(tx, leaving, "carry");
       deleteTracksById(tx, leaving);
     });
@@ -212,7 +225,60 @@ export function* syncMissingSongsSteps(
     yield;
     db.transaction((tx) => pruneOrphans(tx, splits));
   }
-  return true;
+  return changed;
+}
+
+/**
+ * Keeps the playlist entries of the missing songs [trackIds] the account doesn't have (removed on
+ * another phone, or gone before they went up), about to leave the Library, as `keepPlaylistEntries`
+ * does (#2648). An entry another phone changed since waits in `sync_pending`: that change is
+ * applied next, so the entry isn't stamped, and a removal takes it out with its song. Another
+ * account's collaborative playlist keeps its own (`deleteTracksById`). A playlist left with two
+ * entries of one song keeps the first.
+ */
+const keepLeavingEntries = (
+  tx: LibraryDatabase,
+  trackIds: readonly number[],
+  now: number,
+): void => {
+  const { playlistItems } = schema;
+  const playlists = tx
+    .selectDistinct({ id: playlistItems.playlistId })
+    .from(playlistItems)
+    .where(inArray(playlistItems.trackId, [...trackIds]))
+    .all()
+    .map((row) => row.id);
+  if (playlists.length === 0) return;
+  const waiting = sql`SELECT id FROM sync_pending WHERE kind = 'playlistEntries'`;
+  const ours = sql`${playlistItems.playlistId} NOT IN (SELECT p.id FROM playlists AS p
+    JOIN collaborations AS c ON c.playlist_sync_id = p.sync_id WHERE NOT c.owned)`;
+  keepPlaylistEntries(
+    tx,
+    trackIds,
+    now,
+    sql`${ours} AND ${playlistItems.syncId} NOT IN (${waiting})`,
+  );
+  keepPlaylistEntries(
+    tx,
+    trackIds,
+    "carry",
+    sql`${ours} AND ${playlistItems.syncId} IN (${waiting} AND NOT json_extract(row, '$.deleted'))`,
+  );
+  keepOneEntryPerSong(tx, new Set(playlists), now);
+};
+
+/** Those of [keys], which no Track has, that are a file's here (`selectSharedSongFiles`). */
+function* selectSongsOfFilesSteps(
+  db: LibraryDatabase,
+  keys: readonly string[],
+): Generator<void, Set<string>> {
+  const found = new Set<string>();
+  for (let start = 0; start < keys.length; start += LOOK_AT_ONCE) {
+    yield;
+    for (const key of selectSharedSongFiles(db, keys.slice(start, start + LOOK_AT_ONCE)).keys())
+      found.add(key);
+  }
+  return found;
 }
 
 /**
@@ -359,7 +425,7 @@ export const leaveFiles = (tx: LibraryDatabase, paths: readonly string[], now: n
         .map((row) => row.id),
     );
     keepPlaylistEntries(tx, ids, now);
-    keepStars(tx, ids, now);
+    keepStars(tx, ids, "send");
     deleteTracks(tx, paths);
     return;
   }
@@ -375,15 +441,18 @@ export const leaveFiles = (tx: LibraryDatabase, paths: readonly string[], now: n
  * else the entry a song without a file is (Core's `leavingSongEntry`: a YT
  * Music entry of the video the song was downloaded or streamed from, else an
  * unsearched entry), removed ones and the Graveyard's too, each stamped at
- * [now] so the Wave account carries it to the other phones. Run it in the
- * transaction that removes the Tracks, before they go.
+ * [now] so the Wave account carries it to the other phones ("carry": not
+ * stamped). With [which], only those entries. Run it in the transaction that
+ * removes the Tracks, before they go.
  */
 const keepPlaylistEntries = (
   tx: LibraryDatabase,
   trackIds: readonly number[],
-  now: number,
+  now: number | "carry",
+  which?: SQL,
 ): void => {
   const { tracks, albums, playlistItems } = schema;
+  const stamp = now === "carry" ? {} : stamped(playlistItems, now);
   const kept = leavingFileSongs(tx, trackIds);
   for (const ids of chunks(trackIds)) {
     const songs = tx
@@ -402,8 +471,8 @@ const keepPlaylistEntries = (
       const plays = leavingPlaySource(leaving, kept.get(song.id));
       if (plays.kind === "file") {
         tx.update(playlistItems)
-          .set({ trackId: plays.trackId, ...stamped(playlistItems, now) })
-          .where(eq(playlistItems.trackId, song.id))
+          .set({ trackId: plays.trackId, ...stamp })
+          .where(and(eq(playlistItems.trackId, song.id), which))
           .run();
         continue;
       }
@@ -415,9 +484,9 @@ const keepPlaylistEntries = (
           trackId: null,
           ytSong,
           matchTitle: storedMatchTitle(ytSong),
-          ...stamped(playlistItems, now),
+          ...stamp,
         })
-        .where(eq(playlistItems.trackId, song.id))
+        .where(and(eq(playlistItems.trackId, song.id), which))
         .run();
     }
   }
@@ -427,17 +496,17 @@ const keepPlaylistEntries = (
  * The stars of the Tracks [trackIds], about to leave the Library, stay with their songs
  * (`stars.ts`): only Remove from Favorites unstars. A starred song left with no file goes up to
  * the Wave account again, now carrying the song it streams, so other phones keep it too: a
- * leave this phone chose (Delete, Remove from Library, a scan) stamps it at [now]; one that
- * came from the account (a missing song it no longer has) or goes nowhere (signing out) passes
- * "carry", the account having it already. Run it in the transaction that removes the Tracks,
- * before they go.
+ * leave this phone chose (Delete, Remove from Library, a scan) sends it again ("send"), which
+ * isn't a change to the favorite (`resendStars`); one that came from the account (a missing song
+ * it no longer has) or goes nowhere (signing out) passes "carry", the account having it already.
+ * Run it in the transaction that removes the Tracks, before they go.
  */
 const keepStars = (
   tx: LibraryDatabase,
   trackIds: readonly number[],
-  now: number | "carry",
+  how: "send" | "carry",
 ): void => {
-  if (now === "carry") return;
+  if (how === "carry") return;
   const leaving = new Set(trackIds);
   const starred = [...new Set(starredFiles(tx, trackIds).map((file) => file.songId))];
   const fileless = starred.filter((songId) =>
@@ -448,7 +517,7 @@ const keepStars = (
       )
       .every((file) => leaving.has(file.trackId)),
   );
-  restampStars(tx, fileless, now);
+  resendStars(tx, fileless);
 };
 
 /**
@@ -485,7 +554,7 @@ export const removeTracks = (
 ): void => {
   if (trackIds.length === 0) return;
   if (entries === "stay") keepPlaylistEntries(tx, trackIds, now);
-  keepStars(tx, trackIds, now);
+  keepStars(tx, trackIds, "send");
   const { tracks } = schema;
   const leaving = chunks(trackIds).flatMap((ids) =>
     tx

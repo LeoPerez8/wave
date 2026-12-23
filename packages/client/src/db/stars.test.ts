@@ -22,6 +22,7 @@ import {
 import { removeSongs } from "./missingSongs.ts";
 import { listFavorites, selectFavoriteTrackIds, setFavorites } from "./playHistory.ts";
 import { saveBatch } from "./save.ts";
+import * as schema from "./schema.ts";
 import { restoreStars } from "./stars.ts";
 import { selectUnpushed } from "./syncRows.ts";
 import {
@@ -29,6 +30,7 @@ import {
   migrateTestDatabase,
   openTestDatabase,
   star,
+  withLaterColumns,
   type TestDatabase,
 } from "./testDatabase.ts";
 
@@ -283,5 +285,31 @@ describe("migration 0088", () => {
 
     assert.deepEqual(titles(old), ["Bright Hour"]);
     assert.equal(count(old), 1);
+  });
+
+  test("names only the columns it has, on a schema that has grown since", async () => {
+    const old = await openTestDatabase({ through: "0086_songs" });
+    const lucky = addTrack(old, { title: "Bright Hour", artist: "Paper Lanterns" });
+    old.run(sql`UPDATE tracks SET video_id = 'lucky' WHERE id = ${lucky}`);
+    star(old, lucky, 100);
+    // The same song starred as a stream too, so the two stars merge.
+    old.run(sql`INSERT INTO favorites_without_file
+        (favorite_id, song, added_at, changed_at, phone_id, deleted, pushed)
+      VALUES ('yt:lucky', ${stream({
+        ...crush,
+        videoId: "lucky",
+        title: "Bright Hour",
+        artists: ["Paper Lanterns"],
+      })}, 50, 150, (SELECT phone_id FROM phone), 0, 1)`);
+
+    await withLaterColumns(async () => {
+      await migrateTestDatabase(old);
+      assert.throws(() => old.select().from(schema.songStars).all(), "the schema has grown");
+    });
+
+    assert.deepEqual(
+      listFavorites(old).map((row) => [row.title, row.starredAt]),
+      [["Bright Hour", 50]],
+    );
   });
 });

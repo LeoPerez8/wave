@@ -30,6 +30,7 @@ import {
   planSongSync,
   playlistEntrySong,
   readPlaylistEntrySong,
+  recordingKeyAlias,
   recordingMatchTitle,
   settleMarks,
   starLeftId,
@@ -73,6 +74,7 @@ import {
   type SQL,
 } from "drizzle-orm";
 
+import { selectSharedSongFiles } from "./accountSongFiles.ts";
 import { chunks } from "./chunks.ts";
 import { dropMemberPlaylists } from "./collaborations.ts";
 import { selectStarredDislikes } from "./dislikes.ts";
@@ -88,9 +90,19 @@ import { storedMatchTitle } from "./playlistMatchTitles.ts";
 import { isRemovedPlay } from "./playRemovals.ts";
 import * as schema from "./schema.ts";
 import { songOfTrack } from "./songs.ts";
-import { songFavoriteId, songOfFavoriteId, starFiled } from "./stars.ts";
+import {
+  dropLiveStarRemovals,
+  removeAccountStar,
+  resendStars,
+  songFavoriteId,
+  songOfFavoriteId,
+  readStarFileKey,
+  starAlias,
+  starFileKey,
+  starFiled,
+} from "./stars.ts";
 import { STREAM_IMPORT_PREFIX } from "./streamedCounter.ts";
-import { selectPhoneId, selectTrackIdentities, stamped } from "./sync.ts";
+import { selectPhoneId, selectTrackIdentities, stamped, stampedOnItsOwn } from "./sync.ts";
 import { hasFile, trackQuery } from "./tracks.ts";
 
 // --- The account the Library is joined with ---------------------------------
@@ -903,6 +915,7 @@ export function* selectUnpushedSteps(
 
   const entryRemovals = removals("playlistEntries");
   yield;
+  dropLiveStarRemovals(db);
   const starRemovals = removals("favorites");
   return {
     rows: {
@@ -998,19 +1011,17 @@ interface UnpushedStar {
   readonly fileKey: string | null;
   readonly videoId: string | null;
   readonly recordingKey: string | null;
+  /** Whether the account removed the song with [fileKey]. */
+  readonly songGone: number;
 }
-
-/** The first alias of the starred song `s` with [prefix], without it (`unpushedStars`). */
-const starAlias = (prefix: string) =>
-  sql`(SELECT substr(alias, 3) FROM song_aliases WHERE song_id = s.song_id
-    AND substr(alias, 1, 2) = ${prefix} ORDER BY alias LIMIT 1)`;
 
 /**
  * Up to [count] songs' stars waiting to go up, after the song [after], each one favorite on
  * the account (Core's `starWireId`): a song with a Library file under a file's recording key
- * (a Library favorite; the one it's held under when a file has it, else its first file's); one without, under the id the account holds it under, carrying the
+ * (a Library favorite; the one it's held under when a file has it or the account still has that
+ * song, else its first file's); one without, under the id the account holds it under, carrying the
  * song it streams (`selectFavoriteWithoutFile`). A `yt:` id it no longer goes up under goes
- * up removed (Core's `starLeftId`). A star with no id stays on this phone, marked pushed.
+ * up removed (Core's `starLeftId`), as does any other once it's unstarred. A star with no id stays on this phone, marked pushed.
  */
 const unpushedStars = (
   db: LibraryDatabase,
@@ -1019,16 +1030,14 @@ const unpushedStars = (
   mark: Mark,
 ): { after: number; row: SyncFavorite[] }[] => {
   const stars = db.all<UnpushedStar>(
-    sql`SELECT s.song_id AS "songId", s.sync_id AS "syncId", s.added_at AS "addedAt",
+    sql`SELECT *, EXISTS (SELECT 1 FROM account_songs WHERE recording_key = "fileKey" AND deleted)
+        AS "songGone"
+      FROM (SELECT s.song_id AS "songId", s.sync_id AS "syncId", s.added_at AS "addedAt",
         s.changed_at AS "changedAt", s.phone_id AS "phoneId", s.deleted AS "deleted",
-        coalesce((SELECT t.recording_key FROM song_files AS f JOIN tracks AS t ON t.id = f.track_id
-          WHERE f.song_id = s.song_id AND t.recording_key = s.sync_id LIMIT 1),
-          (SELECT t.recording_key FROM song_files AS f JOIN tracks AS t ON t.id = f.track_id
-          WHERE f.song_id = s.song_id AND t.recording_key IS NOT NULL ORDER BY t.id LIMIT 1))
-          AS "fileKey",
+        ${starFileKey} AS "fileKey",
         ${starAlias("v:")} AS "videoId", ${starAlias("k:")} AS "recordingKey"
       FROM song_stars AS s WHERE NOT s.pushed AND s.song_id > ${after}
-      ORDER BY s.song_id LIMIT ${count}`,
+      ORDER BY s.song_id LIMIT ${count}) ORDER BY "songId"`,
   );
   return stars.map((star) => ({ after: star.songId, row: starRows(db, star, mark) }));
 };
@@ -1057,14 +1066,19 @@ const starRows = (db: LibraryDatabase, star: UnpushedStar, mark: Mark): SyncFavo
     });
     const changed = { changedAt: star.changedAt, phoneId: star.phoneId };
     const left = starLeftId(star.syncId, id);
-    const gone: SyncFavorite[] = left === null ? [] : [{ id: left, ...changed, deleted: true }];
-    if (star.deleted !== 0) return [...gone, { id, ...changed, deleted: true }];
+    const removal = (from: string): SyncFavorite => ({ id: from, ...changed, deleted: true });
+    // Unstarred, it leaves every id the account holds it under: another phone may hold it under
+    // the key a file here had before a retag.
+    if (star.deleted !== 0) return [...new Set([star.syncId ?? id, id])].map(removal);
+    const gone = left === null ? [] : [removal(left)];
     // A Library favorite clears the song the account may hold for it, but one leaving a `yt:` id
-    // (its song downloaded) carries the song: a phone without the file finds it by its video.
+    // (its song downloaded) carries the song: a phone without the file finds it by its video. So
+    // does one whose song the account removed (Remove from Library on another phone, which this
+    // phone's file outlives), as its playlist entries do (`leftSong`): no song will come for it.
     const song =
       star.fileKey === null
         ? (selectFavoriteWithoutFile(db, songFavoriteId(star.songId))?.song ?? null)
-        : left === null
+        : left === null && star.songGone === 0
           ? null
           : selectStarredSong(db, star.songId);
     const row: SyncFavorite = {
@@ -1451,8 +1465,9 @@ export const leaveKeys = (
   if (removed) return;
   // Retagged: the star and the entries stay with the Track, and go up again under its new key.
   for (const some of chunks(ids)) {
+    // The star's old key goes as a removal stamped alike (`songsLeaving`): a retag is no change to it.
     tx.update(schema.songStars)
-      .set(stamped(schema.songStars, now))
+      .set(stampedOnItsOwn(schema.songStars))
       .where(
         and(
           inArray(
@@ -1716,7 +1731,62 @@ const applySong = (tx: LibraryDatabase, row: SyncSong): boolean => {
     .values({ recordingKey: row.id, ...values })
     .onConflictDoUpdate({ target: accountSongs.recordingKey, set: values })
     .run();
+  if (row.deleted) {
+    resendStarsOf(tx, row.id);
+    resendEntriesOf(tx, row.id);
+  }
   return true;
+};
+
+/**
+ * The account removed the song with the recording key [key]: its star, up there without its
+ * song, goes up again with it (`starRows`), or a phone that never had the song could show no
+ * favorite. A phone that has its file sends it, and the one that last changed the star.
+ */
+const resendStarsOf = (tx: LibraryDatabase, key: string): void =>
+  resendStars(
+    tx,
+    tx
+      .all<{ songId: number }>(
+        sql`SELECT f.song_id AS "songId" FROM tracks AS t JOIN song_files AS f ON f.track_id = t.id
+            JOIN song_stars AS s ON s.song_id = f.song_id
+          WHERE t.recording_key = ${key}
+            AND (t.path IS NOT NULL OR s.phone_id = ${selectPhoneId(tx)})`,
+      )
+      .map((file) => file.songId),
+  );
+
+/**
+ * As `resendStarsOf`, for the playlist entries of the file here with the recording key [key]:
+ * they go up again carrying their song (`leftSong`), or a phone without it, the one that removed
+ * it included, waits for it and never shows an entry added meanwhile. Stamped just after their
+ * last change, so what another phone did with them wins.
+ */
+const resendEntriesOf = (tx: LibraryDatabase, key: string): void => {
+  const { playlistItems, playlists, tracks } = schema;
+  tx.update(playlistItems)
+    .set(stampedOnItsOwn(playlistItems))
+    .where(
+      and(
+        inArray(
+          playlistItems.trackId,
+          tx
+            .select({ id: tracks.id })
+            .from(tracks)
+            .where(and(eq(tracks.recordingKey, key), hasFile)),
+        ),
+        eq(playlistItems.deleted, false),
+        // A collaborative playlist's entry carries its song's fields already.
+        inArray(
+          playlistItems.playlistId,
+          tx
+            .select({ id: playlists.id })
+            .from(playlists)
+            .where(sql`${playlists.syncId} NOT IN (SELECT playlist_sync_id FROM collaborations)`),
+        ),
+      ),
+    )
+    .run();
 };
 
 const applyPlaylist = (
@@ -1840,6 +1910,16 @@ const applyEntry = (
       ? { trackId: null, ytSong: row.ytSong, libraryEntry: null }
       : placeLibraryEntry(row, row.songId, place);
   const { trackId } = song;
+  // Removed there under a key no song here has (retagged here since, or gone): the entry leaves
+  // with the song it has here, as nothing would come to wait for.
+  if (held !== undefined && row.deleted && trackId === undefined) {
+    tx.update(playlistItems)
+      .set({ ...stamp(row), removedAt: row.removedAt ?? null, pushed: true })
+      .where(eq(playlistItems.id, held.id))
+      .run();
+    elsewhere(held.playlistId);
+    return true;
+  }
   if (playlist === undefined || trackId === undefined) {
     pend(tx, "playlistEntries", row, {
       songKey: trackId === undefined ? row.songId : null,
@@ -1878,7 +1958,7 @@ const applyEntry = (
  * playlist already holds (Core's `duplicatePlaylistEntries`): the one added
  * later goes, as a removal that skips the Graveyard and goes up.
  */
-const keepOneEntryPerSong = (
+export const keepOneEntryPerSong = (
   tx: LibraryDatabase,
   playlists: ReadonlySet<number>,
   now: number,
@@ -1922,13 +2002,21 @@ const keepOneEntryPerSong = (
   }
 };
 
+/** Whether two changes carry one stamp: a star's move sends the id it leaves and the one it takes so. */
+const alike = (
+  a: Pick<SyncRow, "changedAt" | "phoneId">,
+  b: Pick<SyncRow, "changedAt" | "phoneId"> | undefined,
+): boolean => a.changedAt === b?.changedAt && a.phoneId === b.phoneId;
+
 /**
  * A star from the account, on its song (`stars.ts`): the song of the phone's Track of its
  * recording key, else the song its id names (`songOfFavoriteId`), else the song it carries,
  * linked (Core's `linkSong`), so a file of it this phone has or downloads later is that song.
  * A Library favorite of a song this phone has nothing of waits in `sync_pending` until it
- * has. Kept when newer than the song's star; a removal reaches the star only under the id the
- * account holds it under, another phone's file being starred under another.
+ * has. Kept when newer than the song's star, the older one's id leaving the account when it's
+ * another (one star, one id). A removal reaches the star only under the id the account holds it
+ * under, or it goes up under now, or under the song's key while the star is still under the `yt:`
+ * id it leaves for one (`starFiled`); under any other it waits until it does.
  */
 const applyFavorite = (
   tx: LibraryDatabase,
@@ -1938,17 +2026,13 @@ const applyFavorite = (
   if (!beatsPending(tx, "favorites", row)) return false;
   const trackId = trackIds.get(row.id);
   const yt = parseTrackId(row.id)?.kind === "yt";
-  // A Library favorite of a song this phone has no Track of waits for one.
-  if (trackId === undefined && !row.deleted && row.ytSong == null && !yt) {
-    pend(tx, "favorites", row, { songKey: row.id });
-    return false;
-  }
   let songId = trackId === undefined ? songOfFavoriteId(tx, row.id) : songOfTrack(tx, trackId);
   if (songId === null && !row.deleted && row.ytSong != null) {
     const song = readPlaylistEntrySong(row.ytSong);
     if (song !== null && song.source !== "unavailable")
       songId = linkFavoriteSong(tx, { id: row.id, song });
   }
+  // A Library favorite of a song this phone knows nothing of waits for it.
   if (songId === null) {
     if (!yt) pend(tx, "favorites", row, { songKey: row.id });
     return false;
@@ -1961,23 +2045,52 @@ const applyFavorite = (
     held !== undefined &&
     held.deleted &&
     !row.deleted &&
-    row.changedAt === held.changedAt &&
-    row.phoneId === held.phoneId &&
+    alike(row, held) &&
     row.id !== held.syncId;
-  if (held !== undefined && !wins(row, held) && !moved) return false;
-  if (row.deleted && (held === undefined || (held.syncId !== null && held.syncId !== row.id)))
+  if (held !== undefined && !wins(row, held) && !moved) {
+    if (row.deleted) return false;
+    // Changed here since, and never up: it goes up in place of the one the account holds (one
+    // under the key of a file here goes up under that).
+    if (held.syncId === null && trackId === undefined)
+      tx.update(t).set({ syncId: row.id, pushed: false }).where(eq(t.songId, songId)).run();
+    // Held under another id: the account has the star under this one too (the song downloaded, or
+    // tagged otherwise, on another phone), and it leaves, or it would outlive the song's unstar.
+    if (row.id !== held.syncId && (held.deleted || held.syncId !== null))
+      removeAccountStar(tx, row.id, held);
     return false;
+  }
+  const syncId = held?.syncId ?? null;
+  // Another id than the one it's held under, or goes up under now (its file's key since a retag).
+  const elsewhere =
+    row.deleted && syncId !== null && syncId !== row.id && readStarFileKey(tx, songId) !== row.id;
+  // Leaving its `yt:` id for the song's key, which another phone starred and unstarred it under.
+  const moving = elsewhere && starLeftId(syncId, row.id) !== null && !yt;
+  if (elsewhere && !moving) {
+    // It waits for the star to go up under that key, unstarred there: a file here may take it, or
+    // be about to with the account's songs (`claimAccountSongsSteps`). Stamped as the star is, the
+    // star only left that key: nothing to wait for.
+    if (!yt && !alike(row, held)) pend(tx, "favorites", row, { songKey: row.id });
+    return false;
+  }
+  // The star moved to that key and back: stamped alike, it isn't the listener's unstar.
+  if (row.deleted && syncId !== row.id && alike(row, held)) return false;
   const values = {
     ...(row.deleted ? {} : { addedAt: row.addedAt }),
     ...stamp(row),
-    pushed: true,
-    syncId: row.id,
+    // One moving still goes up, unstarred under the `yt:` id it leaves as well.
+    pushed: !moving,
+    syncId: moving ? syncId : row.id,
   };
+  // The id it was held under leaves the account, as above.
+  if (!row.deleted && syncId !== null && syncId !== row.id && !moved)
+    removeAccountStar(tx, syncId, row);
   if (held !== undefined) tx.update(t).set(values).where(eq(t.songId, songId)).run();
   else
     tx.insert(t)
       .values({ songId, addedAt: row.changedAt, ...values })
       .run();
+  // An unstar of a song never starred here is kept, as a merge may bring it a star, and shows nothing.
+  if (row.deleted && held === undefined) return false;
   // On a phone with the song's file, it goes up again under a file's key (`starFiled`): one held
   // under its Track's key is already.
   if (!row.deleted && trackId === undefined) starFiled(tx, songId);
@@ -2399,13 +2512,31 @@ const PULLED_AT_ONCE = 25;
 
 /** The recording keys [rows] place their songs by (`selectAccountTrackIds`). */
 const songKeys = (rows: SyncTables): string[] => [
+  ...markKeys(rows),
+  ...rows.plays.map((row) => row.songId),
+];
+
+/** Those of `songKeys` that entries, favorites and dislikes name. */
+const markKeys = (rows: SyncTables): string[] => [
   ...rows.playlistEntries.flatMap((row) =>
     "playlistId" in row && row.songId !== null ? [row.songId] : [],
   ),
   ...rows.favorites.map((row) => row.id),
   ...rows.dislikes.map((row) => row.id),
-  ...rows.plays.map((row) => row.songId),
 ];
+
+/**
+ * The Track each key [rows] name is: the one with the key, else, for an entry, favorite or
+ * dislike, the file here of the same song under another key (`selectSharedSongFiles`). A play
+ * finds its song by itself (`linkSongsSteps`).
+ */
+const selectRowTrackIds = (db: LibraryDatabase, rows: SyncTables): Map<string, number> => {
+  const keys = songKeys(rows);
+  if (keys.length === 0) return new Map();
+  const trackIds = selectAccountTrackIds(db, keys);
+  const without = markKeys(rows).filter((key) => !trackIds.has(key));
+  return new Map([...trackIds, ...selectSharedSongFiles(db, without)]);
+};
 
 /**
  * `applyPulledPage` as steps for work that runs in slices (#1450): the page applied
@@ -2428,10 +2559,8 @@ export function* applyPulledPageSteps(
   }
   for (const piece of pullPagePieces(page, PULLED_AT_ONCE)) {
     yield;
-    const keys = songKeys(piece.rows);
     const changes = db.transaction((tx) => {
-      const trackIds =
-        keys.length === 0 ? new Map<string, number>() : selectAccountTrackIds(tx, keys);
+      const trackIds = selectRowTrackIds(tx, piece.rows);
       const changed = applyPulledRows(
         tx,
         piece.rows,
@@ -2503,13 +2632,41 @@ const applyPulledRows = (
   return changed;
 };
 
-/** The rows waiting in `sync_pending` whose song and playlist the phone now has. */
-const isReady = (tx: LibraryDatabase): SQL | undefined => {
+/** The songs waiting rows name that a file here is under another key (`selectSharedSongFiles`). */
+function* sharedPendingKeysSteps(db: LibraryDatabase): Generator<void, string[]> {
+  const waiting = db
+    .all<{ key: string }>(
+      sql`SELECT DISTINCT p.song_key AS "key" FROM sync_pending AS p
+        JOIN account_songs AS a ON a.recording_key = p.song_key AND NOT a.deleted
+        WHERE p.kind <> 'plays'
+          AND NOT EXISTS (SELECT 1 FROM tracks AS t WHERE t.recording_key = p.song_key)`,
+    )
+    .map((row) => row.key);
+  const shared: string[] = [];
+  for (let start = 0; start < waiting.length; start += PULLED_AT_ONCE) {
+    yield;
+    shared.push(...selectSharedSongFiles(db, waiting.slice(start, start + PULLED_AT_ONCE)).keys());
+  }
+  return shared;
+}
+
+/**
+ * The rows waiting in `sync_pending` whose song and playlist the phone now has: its Track, or for
+ * a favorite the song alone, known by its key since before it left the Library; [shared] are
+ * songs it has under another key.
+ */
+const isReady = (tx: LibraryDatabase, shared: readonly string[] = []): SQL | undefined => {
   const { syncPending, tracks, playlists } = schema;
   return and(
     or(
       isNull(syncPending.songKey),
       inArray(syncPending.songKey, tx.select({ key: tracks.recordingKey }).from(tracks)),
+      and(
+        eq(syncPending.kind, "favorites"),
+        sql`${recordingKeyAlias("")} || ${syncPending.songKey} IN (SELECT alias FROM song_aliases)`,
+      ),
+      sql`${syncPending.kind} <> 'plays' AND ${syncPending.songKey} IN
+        (SELECT value FROM json_each(${JSON.stringify(shared)}))`,
       // A collaborative playlist's entry finds its song by its fields, or streams.
       and(
         eq(syncPending.kind, "playlistEntries"),
@@ -2608,13 +2765,15 @@ export function* applyPendingSteps(
   applied: (changes: PulledChanges) => void,
 ): Generator<void, void> {
   const { syncPending, playEvents } = schema;
+  const shared = yield* sharedPendingKeysSteps(db);
+  yield;
   for (let after: { kind: string; id: string } | null = null; ;) {
     const ready: (typeof syncPending.$inferSelect)[] = db
       .select()
       .from(syncPending)
       .where(
         and(
-          isReady(db),
+          isReady(db, shared),
           after === null
             ? undefined
             : sql`(${syncPending.kind}, ${syncPending.id}) > (${after.kind}, ${after.id})`,
@@ -2630,7 +2789,7 @@ export function* applyPendingSteps(
         db.transaction((tx) => {
           const rows = pendingRows(tx, piece);
           const changed = nothingChanged();
-          const trackIds = selectAccountTrackIds(tx, songKeys({ ...EMPTY_SYNC_TABLES, ...rows }));
+          const trackIds = selectRowTrackIds(tx, { ...EMPTY_SYNC_TABLES, ...rows });
           const place = placing(tx, trackIds, rows.playlistEntries);
           applyRows(tx, rows, place, changed, now, splitterOf(tx));
           markUnseen(tx, place);

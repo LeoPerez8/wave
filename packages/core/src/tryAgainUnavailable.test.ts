@@ -95,6 +95,10 @@ describe("tryAgainSettles", () => {
   if (giorgio === undefined || fragments === undefined || within === undefined)
     throw new Error("three searches");
 
+  /** The entries [added] says (item id to when it was added) are unavailable still. */
+  const waiting = (added: Record<number, number>) =>
+    new Map(Object.entries(added).map(([id, addedAt]) => [Number(id), { id: `r${id}`, addedAt }]));
+
   test("found, the entry becomes the YT Music song that is the recording, in its place", () => {
     const original = yt("orig", "Giorgio by Moroder", { durationMs: 544_000 });
     const settled = tryAgainSettles(
@@ -107,6 +111,7 @@ describe("tryAgainSettles", () => {
           },
         },
       ],
+      waiting({ 2: 5 }),
       [],
     );
     assert.deepEqual(settled, {
@@ -124,30 +129,51 @@ describe("tryAgainSettles", () => {
         { search: fragments, answer: { ok: false, reason: "failed" } },
         { search: within, answer: { ok: false, reason: "offline" } },
       ],
+      waiting({ 2: 5, 4: 5, 5: 5 }),
       [],
     );
     assert.deepEqual(settled, { replace: [], drops: [], found: 0, failed: 2 });
   });
 
-  test("found as a song the playlist holds, or that an earlier entry just became, it's removed", () => {
+  test("found as a song another entry is or became, only the one added first stays", () => {
     const original = yt("orig", "Giorgio by Moroder", { durationMs: 544_000 });
     const fragment = yt("frag", "Fragments of Time", { durationMs: 279_000 });
     const [again] = tryAgainSearches([missing(9, "Fragments of Time", { durationMs: 279_500 })]);
     if (again === undefined) throw new Error("a search");
-    const settled = tryAgainSettles(
-      [
-        { search: giorgio, answer: { ok: true, songs: [original] } },
-        { search: fragments, answer: { ok: true, songs: [fragment] } },
-        { search: again, answer: { ok: true, songs: [fragment] } },
-      ],
-      [{ source: "stream", song: original }],
-    );
-    assert.deepEqual(settled, {
-      replace: [{ itemId: 4, song: fragment }],
-      drops: [2, 9],
+    const answered = [
+      { search: giorgio, answer: { ok: true, songs: [original] } },
+      { search: fragments, answer: { ok: true, songs: [fragment] } },
+      { search: again, answer: { ok: true, songs: [fragment] } },
+    ] as const;
+    const held = [
+      { itemId: 7, id: "r7", addedAt: 5, song: { source: "stream", song: original } },
+      { itemId: 8, id: "r8", addedAt: 1, song: { source: "library", trackId: 3 } },
+    ] as const;
+    assert.deepEqual(tryAgainSettles(answered, waiting({ 2: 6, 4: 3, 9: 2 }), held), {
+      replace: [{ itemId: 9, song: fragment }],
+      drops: [2, 4],
       found: 3,
       failed: 0,
     });
+    assert.deepEqual(tryAgainSettles(answered, waiting({ 2: 4, 4: 3, 9: 3 }), held), {
+      replace: [
+        { itemId: 2, song: original },
+        { itemId: 4, song: fragment },
+      ],
+      drops: [9, 7],
+      found: 3,
+      failed: 0,
+    });
+  });
+
+  test("an entry removed or linked meanwhile was found and takes no other's place", () => {
+    const original = yt("orig", "Giorgio by Moroder", { durationMs: 544_000 });
+    const settled = tryAgainSettles(
+      [{ search: giorgio, answer: { ok: true, songs: [original] } }],
+      waiting({}),
+      [{ itemId: 7, id: "r7", addedAt: 5, song: { source: "stream", song: original } }],
+    );
+    assert.deepEqual(settled, { replace: [], drops: [], found: 1, failed: 0 });
   });
 });
 

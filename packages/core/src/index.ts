@@ -2310,6 +2310,7 @@ export type {
   PlayingWalk,
 } from "./unsearchedPlaying.ts";
 export type {
+  HeldPlaylistEntry,
   PlaylistEntryPlace,
   UnsearchedSettlement,
   UnsearchedSettles,
@@ -2475,6 +2476,8 @@ export type {
   TrackEntry,
   VanishedFileFate,
 } from "./sync.ts";
+export { fileOfAccountSong } from "./accountSongFile.ts";
+export type { AccountSong, AccountSongFile, FoundAccountSong } from "./accountSongFile.ts";
 export {
   accountTrackIds,
   blackPlayerPlayId,
@@ -2922,8 +2925,8 @@ export type {
   FavoriteWithoutFileSong,
   NewFavoriteWithoutFile,
 } from "./favoritesWithoutFile.ts";
-export { mergeSongStars, starLeftId, starWireId } from "./songStars.ts";
-export type { MergedStars, SongStar, StarWire } from "./songStars.ts";
+export { joinSongStars, mergeSongStars, starLeftId, starWireId } from "./songStars.ts";
+export type { JoinedStarRule, JoinedStars, MergedStars, SongStar, StarWire } from "./songStars.ts";
 export {
   favoriteEntries,
   favoriteEntryKey,
@@ -3293,6 +3296,7 @@ export {
   downloadDuplicatesSteps,
   albumVersionDuplicates,
   albumVersionDuplicatesSteps,
+  couldHaveMerged,
   replacementsUnderway,
   storedDuplicateCheck,
   duplicateCheckOpened,
@@ -3300,6 +3304,7 @@ export {
 } from "./replacementDuplicates.ts";
 export type {
   DuplicateCheckFile,
+  DuplicateSong,
   DuplicateKind,
   DuplicateCheckWhen,
   DuplicateFix,

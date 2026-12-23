@@ -83,32 +83,36 @@ describe("an unsearched song settled, in every playlist that holds it", () => {
   const cut = yt("cut", "Giorgio by Moroder");
   const found = { source: "stream", song: cut } as const;
 
+  /** Entry [itemId] of playlist [playlistId], added at [addedAt]. */
+  const entry = (itemId: number, playlistId: number, addedAt: number) => ({
+    itemId,
+    playlistId,
+    id: `r${itemId}`,
+    addedAt,
+  });
+
   test("each entry holding it becomes what it settled as, in its place", () => {
-    const holders = [
-      { itemId: 10, playlistId: 1 },
-      { itemId: 20, playlistId: 2 },
-    ];
+    const holders = [entry(10, 1, 5), entry(20, 2, 5)];
     assert.deepEqual(unsearchedSettles(holders, found, []), { rewrites: [10, 20], drops: [] });
   });
 
-  test("a playlist that already holds the song it became loses the entry instead", () => {
-    const holders = [
-      { itemId: 10, playlistId: 1 },
-      { itemId: 20, playlistId: 2 },
-    ];
+  test("a playlist that already holds the song it became keeps the entry added first", () => {
+    const holders = [entry(10, 1, 5), entry(20, 2, 5), entry(30, 3, 5), entry(31, 3, 9)];
     const held = [
-      { playlistId: 2, song: { source: "stream", song: yt("cut", "Giorgio by Moroder") } },
-      { playlistId: 3, song: { source: "stream", song: cut } },
+      { ...entry(21, 2, 4), song: { source: "stream", song: yt("cut", "Giorgio by Moroder") } },
+      { ...entry(32, 3, 6), song: found },
+      { ...entry(33, 3, 1), song: { source: "stream", song: yt("other", "Touch") } },
+      { ...entry(40, 4, 1), song: found },
     ] as const;
-    assert.deepEqual(unsearchedSettles(holders, found, held), { rewrites: [10], drops: [20] });
+    assert.deepEqual(unsearchedSettles(holders, found, held), {
+      rewrites: [10, 30],
+      drops: [20, 31, 32],
+    });
   });
 
-  test("two entries of one playlist that settle as one song keep only the first", () => {
-    const holders = [
-      { itemId: 10, playlistId: 1 },
-      { itemId: 11, playlistId: 1 },
-    ];
-    assert.deepEqual(unsearchedSettles(holders, found, []), { rewrites: [10], drops: [11] });
+  test("two entries of one playlist that settle as one song keep the one added first, wherever it is", () => {
+    const holders = [entry(10, 1, 7), entry(11, 1, 5)];
+    assert.deepEqual(unsearchedSettles(holders, found, []), { rewrites: [11], drops: [10] });
   });
 
   test("not found, it's unavailable in its place, unless the playlist has that unavailable song", () => {
@@ -116,11 +120,8 @@ describe("an unsearched song settled, in every playlist that holds it", () => {
     const settled = settleUnsearched(song, { ok: true, songs: [] });
     assert.equal(settled.kind, "notFound");
     if (settled.kind !== "notFound") return;
-    const holders = [
-      { itemId: 10, playlistId: 1 },
-      { itemId: 20, playlistId: 2 },
-    ];
-    const held = [{ playlistId: 2, song: settled.becomes }];
+    const holders = [entry(10, 1, 5), entry(20, 2, 5)];
+    const held = [{ ...entry(21, 2, 4), song: settled.becomes }];
     assert.deepEqual(unsearchedSettles(holders, settled.becomes, held), {
       rewrites: [10],
       drops: [20],

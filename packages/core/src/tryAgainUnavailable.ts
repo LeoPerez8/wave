@@ -6,7 +6,9 @@
 
 import { catalogueOf, type AppLanguage } from "./localisation.ts";
 import {
+  firstAdded,
   playlistSongKey,
+  type AddedEntry,
   type PlaylistItem,
   type PlaylistSong,
   type UnavailableSong,
@@ -53,28 +55,28 @@ export interface TryAgainAnswered<S extends YtSong> {
 export interface TryAgainSettled<S extends YtSong> {
   /** Entries found: each becomes its YT Music song in its place. */
   readonly replace: readonly { readonly itemId: number; readonly song: S }[];
-  /** Entries found as a song their playlist already holds: removed rather than doubled. */
+  /** The entries of a song found that were added later than its first one: removed rather than doubled. */
   readonly drops: readonly number[];
   readonly found: number;
   readonly failed: number;
 }
 
 /**
- * What [answered] settles in a playlist holding [held]: an entry whose
- * answer has a result that is the recording (the first, by the rules imports
- * use, `spotifyYtMatch`) becomes that YT Music song in its place, unless the
- * playlist holds that song already or an earlier entry just became it: a
- * playlist never holds a song twice, so it's removed instead. An entry not
- * found stays unavailable, and so does one whose search failed (offline,
- * refused, YT Music off), counted as failed.
+ * What [answered] settles in a playlist: an entry whose answer has a result that is the
+ * recording (the first, by the rules imports use, `spotifyYtMatch`) becomes that YT Music song in
+ * its place. A playlist never holds a song twice, so of those that become one song and the
+ * entries that are it already ([held]), only the one added first stays (`firstAdded`). An entry
+ * no longer [waiting] (by item id: removed meanwhile, or the Library's song) counts as found and
+ * changes nothing. An entry not found stays unavailable, and so does one whose search failed
+ * (offline, refused, YT Music off), counted as failed.
  */
 export const tryAgainSettles = <S extends YtSong>(
   answered: readonly TryAgainAnswered<S>[],
-  held: readonly PlaylistSong[],
+  waiting: ReadonlyMap<number, AddedEntry>,
+  held: readonly (AddedEntry & { readonly itemId: number; readonly song: PlaylistSong })[],
 ): TryAgainSettled<S> => {
-  const holds = new Set(held.map(playlistSongKey));
-  const replace: { itemId: number; song: S }[] = [];
-  const drops: number[] = [];
+  const matches: { itemId: number; song: S; key: string; added: AddedEntry }[] = [];
+  let found = 0;
   let failed = 0;
   for (const { search, answer } of answered) {
     if (!answer.ok) {
@@ -83,15 +85,31 @@ export const tryAgainSettles = <S extends YtSong>(
     }
     const song = spotifyYtMatch(search.song, answer.songs);
     if (song === null) continue;
+    found += 1;
+    const added = waiting.get(search.itemId);
+    if (added === undefined) continue;
     const key = playlistSongKey({ source: "stream", song });
-    if (holds.has(key)) {
-      drops.push(search.itemId);
-      continue;
-    }
-    holds.add(key);
-    replace.push({ itemId: search.itemId, song });
+    matches.push({ itemId: search.itemId, song, key, added });
   }
-  return { replace, drops, found: replace.length + drops.length, failed };
+  const keys = new Set(matches.map(({ key }) => key));
+  const already = held.flatMap(({ itemId, song, ...added }) => {
+    const key = playlistSongKey(song);
+    return keys.has(key) ? [{ itemId, key, added }] : [];
+  });
+  const first = new Map<string, { readonly itemId: number; readonly added: AddedEntry }>();
+  for (const { itemId, key, added } of [...matches, ...already]) {
+    const before = first.get(key);
+    if (before === undefined || firstAdded(added, before.added) < 0)
+      first.set(key, { itemId, added });
+  }
+  const stays = ({ itemId, key }: { readonly itemId: number; readonly key: string }) =>
+    first.get(key)?.itemId === itemId;
+  return {
+    replace: matches.filter(stays).map(({ itemId, song }) => ({ itemId, song })),
+    drops: [...matches, ...already].filter((entry) => !stays(entry)).map(({ itemId }) => itemId),
+    found,
+    failed,
+  };
 };
 
 /**
