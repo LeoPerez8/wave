@@ -9,8 +9,9 @@ class FreezeWatchdogTest {
   /** What the watchdog runs about once a second while it ticks; null while it doesn't. */
   private var ticking: Runnable? = null
   private var started = 0
+  private var now = 0L
 
-  private val watchdog = FreezeWatchdog { tick ->
+  private val watchdog = FreezeWatchdog({ now }) { tick ->
     ticking = tick
     started++
     ({ ticking = null })
@@ -18,7 +19,6 @@ class FreezeWatchdogTest {
 
   /** Pings posted to the watched thread, which answers each at once. */
   private var pings = 0
-  private var now = 0L
 
   init {
     watchdog.watch(FreezeWatch("main", 3_000, { now }, { ping -> pings++; ping.run(); true }))
@@ -116,4 +116,37 @@ class FreezeWatchdogTest {
     assertNull(ticking)
   }
 
+  @Test
+  fun aStuckThreadIsNoPauseWhileTheWatchdogTicks() {
+    watchdog.activityStarted()
+    seconds(40)
+
+    assertEquals(0L, watchdog.pausedMs(1_000, 35_000))
+  }
+
+  @Test
+  fun aSuspendedProcessIsAPauseBeforeAndAfterTheNextTick() {
+    watchdog.activityStarted()
+    seconds(3)
+    now += 33_900
+
+    assertEquals(33_700L, watchdog.pausedMs(3_200, 36_900))
+    ticking?.run()
+    seconds(5)
+    assertEquals(33_700L, watchdog.pausedMs(3_200, 36_900))
+    assertEquals(0L, watchdog.pausedMs(37_000, 41_000))
+  }
+
+  @Test
+  fun offScreenNothingSaysTheProcessRan() {
+    watchdog.activityStarted()
+    seconds(3)
+    watchdog.activityStopped()
+    now += 10_000
+    assertEquals(9_000L, watchdog.pausedMs(4_000, 13_000))
+
+    watchdog.activityStarted()
+    seconds(3)
+    assertEquals(9_000L, watchdog.pausedMs(4_000, 13_000))
+  }
 }

@@ -121,6 +121,8 @@ class AppLogModule : Module() {
           "motion" to motion?.let { mapOf("count" to it.count, "longestGapMs" to it.longestGapMs) }))
       }
     }
+    /** How much of [fromMs]..[toMs] (performance.now()'s clock) Wave's process was suspended or off screen. */
+    Function("pausedMs") { fromMs: Double, toMs: Double -> NativeLog.pausedMs(fromMs.toLong(), toMs.toLong()).toDouble() }
     Function("takeTimingHitches") { NativeLog.takeTimingHitches() }
 
     /** JS's answer to hermesHeapWanted: the Hermes heap in bytes. */

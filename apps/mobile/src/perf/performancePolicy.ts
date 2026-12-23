@@ -1644,6 +1644,10 @@ export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
   "library/releaseDates.ts#playlistInputs": {
     bound: "the playlists on Release date; cleared or trimmed on each playlist change",
   },
+  "library/releaseDates.ts#playlistTracks": {
+    bound:
+      "patchLimit (256) changed tracks; past it none is kept and every sorted playlist is read",
+  },
   "library/sharedQueries.ts#definitions": {
     bound: "the queries the registry holds: kept screens, RECENT_SCREENS_KEPT (8) pushed ones",
   },

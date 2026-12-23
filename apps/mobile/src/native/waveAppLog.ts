@@ -51,6 +51,11 @@ declare class WaveAppLogModule extends NativeModule<WaveAppLogEvents> {
    */
   awaitTimingUiFrame?(id: number, atMs: number): void;
   takeTimingHitches?(): number[];
+  /**
+   * How many ms of [fromMs]..[toMs] (performance.now()'s clock) Wave's process was suspended or off
+   * screen, by the freeze watchdog's own thread (#2735). Missing in older builds.
+   */
+  pausedMs?(fromMs: number, toMs: number): number;
   append(text: string): Promise<number>;
   /** Appends at once, on the JS thread, for a fatal error; returns the log's size in bytes. */
   appendNow(text: string): number;

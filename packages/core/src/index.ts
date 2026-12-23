@@ -1380,6 +1380,8 @@ export {
   createJsBlockLog,
   jsBlockLine,
   jsPausedLine,
+  SUSPENSION_HEARD_MS,
+  wasSuspended,
 } from "./jsBlocks.ts";
 export type { JsBlockLog, JsBlockLogPorts } from "./jsBlocks.ts";
 export type {
@@ -2190,6 +2192,7 @@ export {
   playlistSongsLine,
   playlistUnplayableNotice,
   readPlaylistEntrySong,
+  readPlaylistEntrySongValue,
   UNAVAILABLE_ENTRY_ACTION_LABELS,
   unavailableEntryActionLabel,
   unavailableEntryActions,
@@ -5080,3 +5083,4 @@ export type {
   PartySummary,
 } from "./party.ts";
 export { qrModules } from "./qrCode.ts";
+export { readStoredRecord } from "./storedJson.ts";

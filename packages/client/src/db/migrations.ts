@@ -1961,6 +1961,24 @@ WHERE NOT deleted AND pushed AND track_id IN (
   AND playlist_id IN (SELECT id FROM playlists
     WHERE sync_id NOT IN (SELECT playlist_sync_id FROM collaborations));`;
 
+// #2735: each streamed video's release answer key (\`schema.ts\`'s \`releaseVideos\`), filled in pages
+// by the release date lookup. An entry whose stored song changes in place is keyed again.
+const m0103 = `CREATE TABLE release_videos (
+  video_id text PRIMARY KEY NOT NULL,
+  entry_id integer NOT NULL,
+  key text
+);
+--> statement-breakpoint
+CREATE TRIGGER release_videos_stale AFTER UPDATE OF yt_song ON playlist_items
+WHEN NEW.yt_song IS NOT OLD.yt_song
+BEGIN
+  DELETE FROM release_videos WHERE entry_id = NEW.id AND video_id =
+    (CASE WHEN json_valid(OLD.yt_song) THEN json_extract(OLD.yt_song, '$.videoId') END);
+END;`;
+
+// #2712: how many times in a row a song's release date requests failed.
+const m0104 = `ALTER TABLE release_answers ADD failures integer;`;
+
 /** A migration's step, run in its transaction. */
 type Step = (db: LibraryDatabase) => void;
 
@@ -2129,6 +2147,8 @@ export default {
         breakpoints: true,
       },
       { idx: 102, when: 1_800_619_200_000, tag: "0102_sent_with_song", breakpoints: true },
+      { idx: 103, when: 1_800_705_600_000, tag: "0103_release_videos", breakpoints: true },
+      { idx: 104, when: 1_800_792_000_000, tag: "0104_release_failures", breakpoints: true },
     ],
   },
   migrations: {
@@ -2235,5 +2255,7 @@ export default {
     m0100,
     m0101,
     m0102,
+    m0103,
+    m0104,
   },
 };

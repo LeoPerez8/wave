@@ -52,10 +52,13 @@ object NativeLog {
     Executors.newSingleThreadScheduledExecutor { tick -> Thread(tick, "WaveFreezeWatch").apply { isDaemon = true } }
   }
 
-  private val watchdog = FreezeWatchdog { tick ->
+  private val watchdog = FreezeWatchdog(SystemClock::uptimeMillis) { tick ->
     val ticking = ticker.scheduleWithFixedDelay(tick, TICK_MS, TICK_MS, TimeUnit.MILLISECONDS)
     ({ ticking.cancel(false) })
   }
+
+  /** How long Wave's process was suspended or off screen between two uptime moments (`FreezeWatchdog`). */
+  fun pausedMs(from: Long, to: Long): Long = watchdog.pausedMs(from, to)
 
   private var started = false
   private val timingHitches = mutableListOf<Long>()

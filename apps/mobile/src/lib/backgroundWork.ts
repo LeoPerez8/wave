@@ -9,7 +9,13 @@
  */
 import { createWorkTurn } from "./workTurn";
 import { runReplayPassesWith, yieldReplaysWith } from "@wave/client/db/offThreadReads";
-import { BACKGROUND_WORK_LIMITS, createBackgroundWork, createJsBlockLog } from "@wave/core";
+import {
+  BACKGROUND_WORK_LIMITS,
+  createBackgroundWork,
+  createJsBlockLog,
+  SUSPENSION_HEARD_MS,
+  wasSuspended,
+} from "@wave/core";
 import * as Effect from "effect/Effect";
 import { AppState, type GestureResponderEvent } from "react-native";
 
@@ -35,6 +41,14 @@ import { openWhileBackgrounded, settledTurn } from "./settledWork";
 
 import { perfMark, registerPerfMeta } from "@/perf/perf";
 
+const pausedMs = (from: number, to: number): number => {
+  try {
+    return WaveAppLog?.pausedMs?.(from, to) ?? 0;
+  } catch {
+    return 0;
+  }
+};
+
 /**
  * A JS block over 50 ms while a screen is shown writes one app log line
  * naming the work (#1350, #1359): the slice it ran in, else the named work
@@ -49,6 +63,7 @@ const blocks = createJsBlockLog({
   later: (ms, run) => {
     setTimeout(run, ms);
   },
+  pausedMs,
 });
 // A block nothing named held says what kind of work it was: a timer, a native event, Effect
 // work, or React rendering or running its effects (#1531).
@@ -195,7 +210,11 @@ if (Observer?.supportedEntryTypes?.includes("longtask")) {
   const observer = new Observer((list) => {
     for (const entry of list.getEntries()) {
       blocks.longTask(entry.startTime, entry.duration);
-      timingJsBlock(entry.startTime, entry.duration);
+      const { startTime, duration } = entry;
+      const suspended =
+        duration >= SUSPENSION_HEARD_MS &&
+        wasSuspended(duration, pausedMs(startTime, startTime + duration));
+      if (!suspended) timingJsBlock(startTime, duration);
     }
   });
   try {
