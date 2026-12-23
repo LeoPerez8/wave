@@ -140,7 +140,7 @@ describe("local lyrics search index", () => {
     const id = saveTrack("Same");
     const lyrics = "Every word of a long verse\nand the chorus again";
     keepLyricsSearchText(db, id, lyrics);
-    const changes = () => db.get<{ n: number }>(sql`SELECT total_changes() AS n`).n;
+    const changes = () => db.get<{ n: number }>(sql`SELECT total_changes() AS n`)!.n;
     const before = changes();
 
     keepLyricsSearchText(db, id, `${lyrics}\n`);

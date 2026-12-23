@@ -20,7 +20,7 @@ import {
   type GenreSourceAnswer,
   type KnownSong,
 } from "@wave/core";
-import { eq, sql, type SQL } from "drizzle-orm";
+import { eq, inArray, sql, type SQL } from "drizzle-orm";
 import type { LibraryDatabase } from "./database.ts";
 import { genreClassifications, genreCopies, genreSourceAnswers } from "./schema.ts";
 
@@ -28,6 +28,13 @@ import { genreClassifications, genreCopies, genreSourceAnswers } from "./schema.
 export const trackGenreCopy = (trackId: number): string => `track:${trackId}`;
 /** A stream's copy name. */
 export const videoGenreCopy = (videoId: string): string => `video:${videoId}`;
+
+/** Forgets which recordings the Library songs [trackIds], now gone, were classified under. */
+export const forgetTrackGenreCopies = (db: LibraryDatabase, trackIds: readonly number[]): void => {
+  db.delete(genreCopies)
+    .where(inArray(genreCopies.copy, trackIds.map(trackGenreCopy)))
+    .run();
+};
 
 /** What a copy name (`trackGenreCopy`, `videoGenreCopy`) names; null for anything else. */
 export const parseGenreCopy = (
@@ -140,7 +147,7 @@ export const moveGenreCopy = (db: LibraryDatabase, copy: string, key: string): v
       ON CONFLICT (recording) DO NOTHING`);
     tx.run(sql`UPDATE genre_copies SET recording = ${key} WHERE copy = ${copy}`);
     if (
-      tx.get<{ n: number }>(sql`SELECT count(*) AS n FROM genre_copies WHERE recording = ${old}`)
+      tx.get<{ n: number }>(sql`SELECT count(*) AS n FROM genre_copies WHERE recording = ${old}`)!
         .n === 0
     ) {
       tx.run(sql`DELETE FROM genre_source_answers WHERE recording = ${old}`);
@@ -154,11 +161,11 @@ const sameGenres = (a: readonly string[], b: readonly string[]): boolean =>
 
 /** A Library song's genres as the Library files them: its genre, then each tag value. */
 const trackGenres = (db: LibraryDatabase, trackId: number): string[] | null => {
-  const row = db.get<{ genre: string | null; genres: string | null } | undefined>(
+  const row = db.get<{ genre: string | null; genres: string | null }>(
     sql`SELECT g.name AS genre, t.genres FROM tracks t LEFT JOIN genres g ON g.id = t.genre_id
       WHERE t.id = ${trackId}`,
   );
-  if (row === undefined) return null;
+  if (row == null) return null;
   const values = readStoredGenres(row.genres);
   return values.length > 0 ? values : row.genre === null ? [] : [row.genre];
 };
@@ -179,7 +186,7 @@ export const trackGenreTag = (
 
 /** Files the Library song [trackId] under [genres] (none: no genre), as a scan would. */
 const fileTrackUnder = (db: LibraryDatabase, trackId: number, genres: readonly string[]): void => {
-  const before = db.get<{ genreId: number | null } | undefined>(
+  const before = db.get<{ genreId: number | null }>(
     sql`SELECT genre_id AS "genreId" FROM tracks WHERE id = ${trackId}`,
   );
   const [first] = genres;
@@ -248,7 +255,11 @@ export const keepGenreClassification = (
     let written = false;
     for (const trackId of genreCopiesApart(linked).trackIds) {
       const own = trackGenres(tx, trackId);
-      if (own === null) continue;
+      if (own === null) {
+        // Deleted while its classification was under way.
+        forgetTrackGenreCopies(tx, [trackId]);
+        continue;
+      }
       const ours = before?.shown != null && sameGenres(own, before.shown);
       if (own.length > 0 && !ours) continue;
       if (shown.length > 0) {
@@ -421,13 +432,13 @@ export const latestPendingGenreStream = (
   version: string,
   skip: readonly string[] = [],
 ): PendingGenreStream | null => {
-  const latest = db.get<{ videoId: string | null } | undefined>(
+  const latest = db.get<{ videoId: string | null }>(
     sql`SELECT video_id AS "videoId" FROM play_events WHERE counted = 1
       ORDER BY started_at DESC, id DESC LIMIT 1`,
   );
   if (latest?.videoId == null || skip.includes(videoGenreCopy(latest.videoId))) return null;
   return (
-    db.get<PendingGenreStream | undefined>(
+    db.get<PendingGenreStream>(
       sql`SELECT e.video_id AS "videoId", count(*) AS "countedPlays",
           max(e.started_at) AS "lastCountedAt"
         FROM play_events e

@@ -48,7 +48,7 @@ export const keepLyricsWords = (
   const text = lyrics?.trim() ?? null;
   // A rescan refreshes every touched file; one whose lyrics didn't change keeps its rows, since
   // writing a song's words again held the JS thread for 50-150 ms on the emulator (#1436).
-  const kept = db.get<{ lyrics?: string; version?: number } | undefined>(
+  const kept = db.get<{ lyrics?: string; version?: number }>(
     sql`SELECT lyrics, version FROM ${texts} WHERE ${column} = ${key}`,
   );
   if (text !== null && kept?.lyrics === text && kept.version === LYRICS_INDEX_VERSION) return;

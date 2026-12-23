@@ -91,7 +91,7 @@ const download = (
     ...(videoId === undefined ? {} : { videoId }),
   };
   saveBatch(db, creditSplits(), [track], [], [], 0);
-  return db.get<{ id: number }>(sql`SELECT id FROM tracks WHERE path = ${track.path}`).id;
+  return db.get<{ id: number }>(sql`SELECT id FROM tracks WHERE path = ${track.path}`)!.id;
 };
 
 const ALL = { from: null, to: 1_000_000 };

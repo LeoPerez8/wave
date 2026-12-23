@@ -31,7 +31,7 @@ export const recommendationEntriesPage = (
   after: RecommendationEntryCursor,
   includeTracks = false,
 ) => {
-  if (db.get(sql`SELECT 1 FROM playlists WHERE id = ${id} AND NOT deleted`) === undefined)
+  if (db.get(sql`SELECT 1 FROM playlists WHERE id = ${id} AND NOT deleted`) == null)
     throw new Error("The playlist no longer exists");
   const entries = db.all<{
     id: number;

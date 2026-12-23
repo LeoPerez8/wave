@@ -133,7 +133,7 @@ const pieceOf = (db: TestDatabase): string => {
   const owed = db.get<{ sum: number; days: number; credit: number }>(sql`SELECT
     EXISTS (SELECT 1 FROM played_songs WHERE state = 0) AS sum,
     EXISTS (SELECT 1 FROM owed_days) AS days,
-    EXISTS (SELECT 1 FROM played_songs WHERE state = 1) AS credit`);
+    EXISTS (SELECT 1 FROM played_songs WHERE state = 1) AS credit`)!;
   return owed.sum ? "sum" : owed.days ? "count days" : owed.credit ? "credit" : "last";
 };
 

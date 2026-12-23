@@ -28,7 +28,7 @@ export const libraryCounts = (db: LibraryDatabase): LibraryCounts =>
       (SELECT count(DISTINCT album_id) FROM tracks) AS "albums",
       (SELECT count(*) FROM tracks) AS "songs",
       (SELECT count(DISTINCT genre_id) FROM tracks) AS "genres",
-      (SELECT count(*) FROM song_stars WHERE NOT deleted) AS "favorites"`);
+      (SELECT count(*) FROM song_stars WHERE NOT deleted) AS "favorites"`)!;
 
 /** How big the Library is, as a performance run records it (docs/performance/README.md). */
 export interface LibraryScale {
@@ -57,4 +57,4 @@ export const libraryScale = (db: LibraryDatabase): LibraryScale =>
       (SELECT count(*) FROM sizes) AS "playlists",
       (SELECT coalesce(sum(size), 0) FROM sizes) AS "playlistItems",
       (SELECT coalesce(max(size), 0) FROM sizes) AS "largestPlaylist",
-      (SELECT count(*) FROM play_events) AS "playEvents"`);
+      (SELECT count(*) FROM play_events) AS "playEvents"`)!;

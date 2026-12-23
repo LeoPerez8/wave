@@ -177,7 +177,7 @@ const buildFixture = async (size: FastAgainSize): Promise<FastAgainFixture> => {
       targets: { small: target(small), large: target(large) },
       songIds,
       albumId: albums[0]!.id,
-      genreId: db.get<{ id: number }>(sql`SELECT id FROM genres ORDER BY id LIMIT 1`).id,
+      genreId: db.get<{ id: number }>(sql`SELECT id FROM genres ORDER BY id LIMIT 1`)!.id,
       playlistId,
       close: () => closeTestDatabase(db),
     };
@@ -205,7 +205,7 @@ export const addStreamedPlays = (db: TestDatabase, videos: number, now: number):
         ${now} - x * 60000, 180000, 180000, 'completed', 1, 'phone',
         'online-recording-' || (x % ${videos}), 'fast-again-stream-' || x FROM n`);
   // Each video a streamed song of its own, as recording the plays links them (`linkToSong`).
-  const base = db.get<{ n: number }>(sql`SELECT coalesce(max(id), 0) + 1 AS n FROM songs`).n;
+  const base = db.get<{ n: number }>(sql`SELECT coalesce(max(id), 0) + 1 AS n FROM songs`)!.n;
   const missing = sql`WITH RECURSIVE n(x) AS (VALUES(0) UNION ALL SELECT x + 1 FROM n
       WHERE x < ${videos - 1})
     SELECT x FROM n WHERE NOT EXISTS (SELECT 1 FROM song_aliases
