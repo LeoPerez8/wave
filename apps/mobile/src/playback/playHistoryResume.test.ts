@@ -20,6 +20,7 @@ import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 
 import type { ItemTransitionEvent, NativePlayerState } from "../native/wavePlayer.ts";
+import { queueStubs } from "../perf/queueStubs.ts";
 import { loadWithStubs, stubModule } from "../perf/renderHarness.ts";
 
 /** When Wave's JS first hears from the player. */
@@ -108,46 +109,15 @@ const [playHistory, queue, player, persistence, tracks] = await loadWithStubs<
     new URL("queueTracks.ts", base).href,
   ],
   {
+    ...queueStubs,
     "@/native/wavePlayer": stubModule(
       `export const WavePlayer = globalThis.__playHistoryResume.wavePlayer;`,
     ),
-    "@/native/waveNative": stubModule(`
-      export const WaveNative = new Proxy({}, {
-        get: (_, key) => key === "addListener" ? () => ({ remove() {} }) : async () => null,
-      });`),
     "@/library/LibraryStore": stubModule(
       `export const LibraryStore = globalThis.__playHistoryResume.LibraryStore;`,
     ),
-    "@/library/libraryChanges": stubModule(`
-      export const onLibraryChange = () => () => {}, onScanFinished = () => () => {};
-      export const publishLibraryChange = () => {};`),
-    "@/library/goneVideos": stubModule(
-      `export const videoGone = () => {}, videoStreamed = () => {};`,
-    ),
-    "@/library/syncLibraryReads": stubModule(
-      `export const withSyncLibraryReads = effect => effect;`,
-    ),
-    "@/lib/backgroundWork": stubModule(`export const afterFirstSettled = () => () => {};`),
-    "@/lib/askForNotifications": stubModule(`export const askForNotifications = () => {};`),
     "@/localisation/localisation": stubModule(
       `export const currentLocalisation = () => ({ language: "en", strings: {} });`,
-    ),
-    "@/log/appLog": stubModule(`export const appLog = () => {};`),
-    "@/overlay/queuedToast": stubModule(`export const showQueuedToast = () => {};`),
-    "@/overlay/toast": stubModule(`
-      export const currentToast = { get: () => null };
-      export const dismissToast = () => {}, showToast = async () => {};`),
-    "@/perf/perf": stubModule(`export const perfMark = () => {}, perfCount = () => {};`),
-    "@/settings/dontPlayExplicit": stubModule(
-      `export const dontPlayExplicit = () => false, onDontPlayExplicit = () => () => {};`,
-    ),
-    "@/settings/normalizeVolume": stubModule(
-      `export const normalizeVolumeOn = () => false, onNormalizeVolume = () => () => {};`,
-    ),
-    "@/settings/shuffleKind": stubModule(`export const shuffleKind = () => "real";`),
-    "@/settings/ytMusic": stubModule(`export const ytMusicEnabled = () => true;`),
-    "./notificationStarState": stubModule(
-      `export const notificationStarred = { get: () => false, subscribe: () => () => {} };`,
     ),
     "./reloadResume": stubModule(
       `export const onSavePlaceForReload = () => () => {}, takePlayingAtReload = () => null;`,
@@ -156,9 +126,6 @@ const [playHistory, queue, player, persistence, tracks] = await loadWithStubs<
     "./savedYtTracks": stubModule(`
       export const savedYtQueueTracks = () => globalThis.__playHistoryResume.savedYtTracks;
       export const saveYtQueueTracks = () => {};`),
-    "react-native": stubModule(
-      `export const AppState = { currentState: "active", addEventListener: () => ({ remove() {} }) };`,
-    ),
   },
 );
 const idle = player.playbackState.get();
@@ -193,7 +160,7 @@ const report = (key: string, change: Partial<NativePlayerState> = {}): void => {
   emit("onPlaybackState", native.state);
 };
 const moveTo = (key: string, reason: ItemTransitionEvent["reason"]): void => {
-  emit("onItemTransition", { itemId: key, reason });
+  emit("onItemTransition", { itemId: key, reason, sync: 0 });
   report(key, { positionMs: 0 });
 };
 const pass = (ms: number): void => mock.timers.setTime(Date.now() + ms);
@@ -416,7 +383,7 @@ test("a file the player passed over has no play, and the queue follows to the ne
   await queueBack();
   pass(130_000);
   // The second song's file won't open: the player moves on from it by itself.
-  emit("onItemTransition", { itemId: second, reason: "auto" });
+  emit("onItemTransition", { itemId: second, reason: "auto", sync: 0 });
   report(second!, { status: "idle", isPlaying: false, positionMs: 0, durationMs: null });
   await settled();
   moveTo(third!, "error");

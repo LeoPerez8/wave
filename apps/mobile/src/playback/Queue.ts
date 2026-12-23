@@ -352,6 +352,10 @@ export const layer = Layer.effect(
     // can't tell whether it did (Auto may have given up waiting, or couldn't
     // read the answer), so the next sync reads what the player holds first.
     let nativeKnown = true;
+    // The number of the last command given to the player that can change its song or its list.
+    // Native puts it on each move it reports, which tells the moves made before a command from
+    // those made after it (`followPlayer`).
+    let lastSync = 0;
     let appliedRepeat: RepeatMode | null = null;
     let settleTimer: ReturnType<typeof setTimeout> | null = null;
     // Normalize Volume: the gains the player was given for the entries it holds.
@@ -449,8 +453,13 @@ export const layer = Layer.effect(
           savedYtQueueTracks,
         );
         const items = yield* itemsFor(entries, state);
-        yield* player.applySync(steps.map(toNative), items, cause);
+        const number = ++lastSync;
+        const landed = yield* player.applySync(steps.map(toNative), items, cause, number);
         native = applyPlayerSync(native, steps);
+        // The player had moved on before the sync reached it: the queue follows it from here.
+        if (landed !== null && landed !== native.currentKey) {
+          Effect.runFork(reported(followPlayer(landed, number)));
+        }
         // The player loaded the song at its start position: the queue no longer holds it pending.
         // Cleared on the queue as it is now, so a later sync never seeks back to it.
         const now = queueState.get();
@@ -571,13 +580,21 @@ export const layer = Layer.effect(
         switch (step.kind) {
           case "search": {
             queueState.set(step.state);
+            let walk = step.walk;
             if (!pausedForSearch && playbackState.get().playWhenReady) {
-              yield* player.pauseForSearch;
+              const landed = yield* player.pauseForSearch(++lastSync);
               pausedForSearch = true;
+              // The player had moved on before it paused: that's the song to go back to.
+              if (landed !== null && landed !== native.currentKey) {
+                native = { ...native, currentKey: landed };
+                const moved = { type: "playerMoved", key: landed } as const;
+                const { state: before } = yield* reduce(walk.before, moved, passOverNow());
+                walk = { ...walk, before };
+              }
             }
             const answer =
               rejoin?.trackId === step.trackId ? rejoin.answer : askPlaying(step.trackId);
-            waiting = { walk: step.walk, trackId: step.trackId, answer, knownBefore, takeBack };
+            waiting = { walk, trackId: step.trackId, answer, knownBefore, takeBack };
             return { kind: "wait", waiting } satisfies Outcome;
           }
           case "stay":
@@ -843,6 +860,20 @@ export const layer = Layer.effect(
         apply(songChangeCause(command), command),
       );
 
+    /**
+     * The queue goes to [key], where the player moved after the command numbered [sync]. A newer
+     * command took the player elsewhere, or told where it found it, so the move is old news then.
+     */
+    const followPlayer = (key: string, sync: number) => {
+      const command = { type: "playerMoved", key } as const;
+      return walkOut(
+        Effect.suspend((): Effect.Effect<Outcome, PlayerError> =>
+          sync < lastSync ? Effect.succeed({ kind: "superseded" }) : start(command, []),
+        ),
+        apply(songChangeCause(command), command),
+      );
+    };
+
     // An unsearched song played from Auto is searched first, as on the phone.
     const handOver = (command: PlayCommand, added: readonly QueueTrack[]) =>
       walkOut(start(command, added), (done) =>
@@ -1102,14 +1133,10 @@ export const layer = Layer.effect(
         Effect.runFork(lane.withPermit(restore));
         return;
       }
-      if (
-        event.reason !== "auto" &&
-        event.reason !== "seek" &&
-        event.reason !== "crossfade" &&
-        event.reason !== "error"
-      )
-        return;
-      Effect.runFork(reported(dispatch({ type: "playerMoved", key: event.itemId })));
+      // A repeat stays on its song, and a sync says itself where it left the player. "playlist" is
+      // the player going on by itself from a song a sync removed just as it started.
+      if (event.reason === "repeat" || event.reason === "sync") return;
+      Effect.runFork(reported(followPlayer(event.itemId, event.sync)));
     });
 
     const restoreSaved = (saved: QueueState, added: readonly QueueTrack[], positionMs: number) =>
