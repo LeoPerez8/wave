@@ -1027,7 +1027,20 @@ export interface MagicSignal {
   readonly song: MagicSong;
   /** Recording metadata for a favorite, download or hand addition's song radio. */
   readonly radio?: MagicSongRadioSeed;
+  /**
+   * The play that taught it, by its id in this phone's history: a `skip` or `playedThrough`
+   * whose play is on record. Sessions saved before #2632 have none.
+   */
+  readonly play?: number;
+  /** Its play is removed from Listening History: it counts for nothing until Undo. */
+  readonly playRemoved?: true;
 }
+
+/** The signals of [signals] that count: all but those whose play is removed. */
+export const countedMagicSignals = (signals: readonly MagicSignal[]): readonly MagicSignal[] =>
+  signals.some((signal) => signal.playRemoved)
+    ? signals.filter((signal) => !signal.playRemoved)
+    : signals;
 
 /** A downloaded Library track and its streamed recording share one radio. */
 const sameRadio = (a: MagicSongRadioSeed, b: MagicSongRadioSeed): boolean =>
@@ -1047,7 +1060,7 @@ const sameRadio = (a: MagicSongRadioSeed, b: MagicSongRadioSeed): boolean =>
  */
 export const magicSignal = (
   learning: MagicSession,
-  { kind, song, radio }: MagicSignal,
+  { kind, song, radio, play }: MagicSignal,
 ): MagicSession => {
   const session = {
     ...learning,
@@ -1059,7 +1072,10 @@ export const magicSignal = (
     ].some((seed) => sameRadio(seed, radio))
       ? { likedRadios: [...(learning.likedRadios ?? []), radio] }
       : {}),
-    radioSignals: [...(learning.radioSignals ?? []), { kind, song }],
+    radioSignals: [
+      ...(learning.radioSignals ?? []),
+      { kind, song, ...(play === undefined ? {} : { play }) },
+    ],
   };
   const used = session.used.includes(song.trackId) ? session.used : [...session.used, song.trackId];
   const keys = magicSongKeys(radio !== undefined && radio.kind !== "artist" ? radio : song);
@@ -1088,6 +1104,33 @@ export const magicRemovalUndone = (
   }
   if (kept.length === radioSignals.length) return session;
   return kept.length === 0 ? rest : { ...rest, radioSignals: kept };
+};
+
+/** The plays [session]'s signals came from, each once: those whose removal it follows. */
+export const magicSignalPlays = (session: MagicSession): readonly number[] => [
+  ...new Set(
+    (session.radioSignals ?? []).flatMap(({ play }) => (play === undefined ? [] : [play])),
+  ),
+];
+
+/**
+ * [session] with what the plays [removed] taught set aside, and what any other play taught
+ * counting: Undo makes a signal count again in its place. A signal is told by its play, not its
+ * song, which another play may have taught about too. The same session when nothing changes.
+ */
+export const magicPlaysRemoved = (
+  session: MagicSession,
+  removed: ReadonlySet<number>,
+): MagicSession => {
+  let changed = false;
+  const radioSignals = (session.radioSignals ?? []).map((signal): MagicSignal => {
+    const gone = signal.play !== undefined && removed.has(signal.play);
+    if (gone === (signal.playRemoved === true)) return signal;
+    changed = true;
+    const { playRemoved: _was, ...counts } = signal;
+    return gone ? { ...counts, playRemoved: true } : counts;
+  });
+  return changed ? { ...session, radioSignals } : session;
 };
 
 /** Tapping Next before this much of a song played is a skip; later, it's neutral. */
