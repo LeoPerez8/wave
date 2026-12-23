@@ -1307,6 +1307,7 @@ export {
 } from "./libraryQueries.ts";
 export type {
   LibraryChange,
+  PlaysEdit,
   LibraryDataKind,
   LibraryQueries,
   LibraryQueryConsumer,
@@ -1406,7 +1407,10 @@ export {
   OWNER_MEMBER_ID,
   OWNER_TASTE_MEMBER,
   magicQueueKeepsPlayingSong,
+  countedMagicSignals,
+  magicPlaysRemoved,
   magicRemovalUndone,
+  magicSignalPlays,
   magicSignal,
   parseMagicSession,
   storedMagicSession,
@@ -2473,6 +2477,7 @@ export type {
   SyncPullPage,
   SyncPushAnswer,
   SyncPlayEnd,
+  SyncPlayRemoval,
   SyncPlayRow,
   SyncPlaylist,
   SyncPlaylistEntry,
@@ -3517,6 +3522,7 @@ export {
   swipeActionLabels,
   swipeActionTone,
   swipesChoose,
+  playRowSwipeDirections,
 } from "./swipeActions.ts";
 export type { RowMenuAction, RowSwipeActions, SwipeChoice, SwipeSettings } from "./swipeActions.ts";
 export { BACK_EXIT_WINDOW_MS, createBackExitConfirmation } from "./backExit.ts";
@@ -3770,6 +3776,8 @@ export {
   type PlaySnapshot,
 } from "./listeningHistory.ts";
 export {
+  historyWithoutPlays,
+  historyWithPlays,
   listeningHistoryReads,
   startingAt,
   type ListeningHistoryCursor,

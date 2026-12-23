@@ -35,6 +35,9 @@ export interface LiveTasteDeps<R> {
   ) => Effect.Effect<readonly MagicSong[], unknown, R>;
 }
 
+/** The signals a play teaches (`tastePlaySignal`), all of them on record in the history. */
+const PLAY_SIGNALS: ReadonlySet<TasteSignalKind> = new Set(["playedThrough", "skip"]);
+
 /** Derivations a forgotten profile restarts before the last answers anyway (`invalidate`). */
 const DERIVATION_ATTEMPTS = 3;
 
@@ -123,6 +126,10 @@ export const makeLiveTaste = <R>({
 
   /** Bumped when the profile is forgotten: a derivation started before it isn't kept. */
   let generation = 0;
+  /** Bumped when signals were taken back or plays edited (`forgetSignals`). */
+  let edits = 0;
+  /** Signals were taken back or plays edited since the last profile kept. */
+  let outdated = false;
 
   /** Teaches the profile [kind] about each of [trackIds], at [at]. */
   const learn = (kind: TasteSignalKind, trackIds: readonly string[], at: number) =>
@@ -156,11 +163,19 @@ export const makeLiveTaste = <R>({
    * added can't be taken back alone, when it was given not being known here.
    * A derivation going on isn't kept.
    */
-  const forget = (kind: TasteSignalKind, trackIds?: readonly string[]): void => {
+  const forget = (kind: TasteSignalKind, trackIds?: readonly string[]): void =>
+    forgetSignals(
+      (signal) =>
+        signal.kind === kind && (trackIds === undefined || trackIds.includes(signal.song.trackId)),
+    );
+
+  /** Forgets the profile and the signals [gone] picks (`forget`). */
+  const forgetSignals = (gone: (signal: TasteSignal) => boolean): void => {
     generation += 1;
+    edits += 1;
+    outdated = true;
     known = null;
-    const stays = ({ signal }: OrderedSignal): boolean =>
-      signal.kind !== kind || (trackIds !== undefined && !trackIds.includes(signal.song.trackId));
+    const stays = ({ signal }: OrderedSignal): boolean => !gone(signal);
     streamed = streamed.filter(stays);
     if (held !== null) held = held.filter(stays);
   };
@@ -170,16 +185,21 @@ export const makeLiveTaste = <R>({
       // Keep signals on failure/interruption: streamed signals cannot be recovered
       // from SQLite on the next ask. Only a successful publication consumes them.
       held ??= [];
-      for (let attempt = 1; ; attempt++) {
+      for (let attempt = 1, edited = edits; ; attempt++) {
+        // An edit starts the count again: no answer may hold what the owner took back.
+        if (edits !== edited) {
+          edited = edits;
+          attempt = 1;
+        }
         // The last answers its caller even when forgotten meanwhile, unkept: a scan's
         // batches mustn't keep a Magic Queue or a mix waiting for as long as they land.
-        const last = attempt === DERIVATION_ATTEMPTS;
+        const last = () => attempt === DERIVATION_ATTEMPTS && edits === edited;
         let snapshot: TasteHistory | null = null;
         const started = generation;
         const profile = yield* read((history) => {
           snapshot = history;
         });
-        if (started !== generation && !last) continue;
+        if (started !== generation && !last()) continue;
         let kept = profile;
         if (held.length > 0 || streamed.length > 0) {
           const includes = yield* runSteps(historyMembership(snapshot), between);
@@ -206,10 +226,11 @@ export const makeLiveTaste = <R>({
           );
         }
         if (started !== generation) {
-          if (last) return kept;
+          if (last()) return kept;
           continue;
         }
         known = kept;
+        outdated = false;
         held = null;
         return kept;
       }
@@ -226,6 +247,11 @@ export const makeLiveTaste = <R>({
     profileUsing,
     /** Last derived profile; no derivation or waiting. */
     peek: () => known,
+    /**
+     * Whether the profile was forgotten because plays were edited or marks taken back, and none
+     * was derived since: `peek` has none, and a pick that ranks by it waits for the next one.
+     */
+    outdated: () => outdated,
     /**
      * The profile, derived the first time it's asked for, then as signals
      * have kept it; null when the history can't be read.
@@ -275,6 +301,14 @@ export const makeLiveTaste = <R>({
      * the next ask derives it again without them.
      */
     undisliked: (trackIds: readonly string[]): void => forget("dislike", trackIds),
+
+    /**
+     * Plays left the history or came back to it: the profile is forgotten, so the next ask
+     * derives it again from the plays there are. Every play is in that history, so those held
+     * for a derivation going on are dropped with it.
+     */
+    playsEdited: (): void => forgetSignals(({ kind }) => PLAY_SIGNALS.has(kind)),
+
     /** Metadata changed: an in-flight snapshot must not become the shared answer. */
     invalidate: (): void => {
       generation += 1;

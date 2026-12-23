@@ -15,7 +15,7 @@ export interface GraphPage<A, C> {
 export type GraphPlayCursor = readonly [number, number];
 
 /**
- * The plays after [after] in (started_at, id) order, at most a page: [columns] read from
+ * The plays not removed after [after] in (started_at, id) order, at most a page: [columns] read from
  * `play_events pe` and what [joins] adds, each row with its id and start for the next cursor.
  * [whole] reads every play in one statement instead, in the same order (#1351).
  */
@@ -29,7 +29,7 @@ export const playEventsPage = <R extends { readonly id: number; readonly started
   const read = (where: SQL, limit: number) =>
     db.all<R>(sql`SELECT ${columns}
     FROM play_events pe INDEXED BY play_events_started_at_idx ${joins}
-    WHERE ${where} ORDER BY pe.started_at, pe.id LIMIT ${limit}`);
+    WHERE NOT pe.removed AND ${where} ORDER BY pe.started_at, pe.id LIMIT ${limit}`);
   if (whole) return { rows: read(sql`1`, -1), next: null };
   // A row-value predicate only seeks started_at in SQLite, rescanning equal-time prefixes.
   // Equality on the first key makes the implicit rowid a real second seek key.
@@ -233,13 +233,13 @@ export interface GraphPlaysAfter {
   readonly sealAfter: GraphPlaysSeal;
 }
 
-/** The seal's sums over the plays [where] picks. */
+/** The seal's sums over the plays not removed [where] picks. */
 const sealSums = (db: LibraryDatabase, where: SQL): number[] => {
   const [row] = db.all<Record<string, number | null>>(sql`SELECT count(*) AS n,
       total(listened_ms) AS listened, total(coalesce(track_id, 0)) AS tracks,
       total(video_id IS NOT NULL) AS videos, total(length(end_reason)) AS reasons,
       total(length(recording_key)) AS keys
-    FROM play_events INDEXED BY play_events_started_at_idx WHERE ${where}`);
+    FROM play_events INDEXED BY play_events_started_at_idx WHERE NOT removed AND ${where}`);
   return [row?.n, row?.listened, row?.tracks, row?.videos, row?.reasons, row?.keys].map(
     (value) => value ?? 0,
   );
@@ -282,7 +282,7 @@ export const graphPlaysAfter = (db: LibraryDatabase, after: GraphPlayCursor): Gr
         ${streamedTrack(sql`pe.video_id`, sql`pe.recording_key`)} END)
       LEFT JOIN artists a ON a.id = t.artist_id
       LEFT JOIN albums al ON al.id = t.album_id
-    WHERE ${pastIt(after, sql`pe`)}
+    WHERE NOT pe.removed AND ${pastIt(after, sql`pe`)}
     ORDER BY pe.started_at, pe.id`);
   const settledUntil =
     ongoing === undefined

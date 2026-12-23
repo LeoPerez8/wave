@@ -23,10 +23,11 @@ test("legacy credential requests can fail twice without losing sessions or sync 
     })),
   };
   await push(service, phone, changes);
+  // A deploy migrates before the Worker serves: a pull reads every synced table.
+  await migrate(db);
   const before = await pull(service, phone);
   assert.equal(before.favorites.length, 1);
   assert.equal(before.preferences.length, 2);
-  await migrate(db);
   assert.deepEqual(await migrate(db), []);
   const desktop = await service.signIn({ aud: "desktop-oauth-test-audience" });
   for (const session of [phone, desktop]) {

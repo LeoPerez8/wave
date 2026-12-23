@@ -157,6 +157,7 @@ Changed rows in, by table. Every table is optional.
   "playlistEntries": [PlaylistEntry],
   "favorites": [Favorite],
   "preferences": [Preference],
+  "playRemovals": [PlayRemoval],
   "plays": [Play],
   "follows": [Follow],
   "hiddenReleases": [HiddenRelease],
@@ -185,6 +186,7 @@ already held is ignored.
 | `playlistEntries`      | entry id                         | `playlistId`, `orderKey` (Core's `orderKeyBetween`), `songId?` (recording key), `ytSong?` (the YT Music song as the app stores it, text), `addedAt`, `title?`, `credit?`, `album?`, `durationMs?`, `videoId?` (a Library song's own fields), `addedBy?` (see below). Exactly one of `songId` and `ytSong` is set. |
 | `favorites`            | recording key, or `yt:<videoId>` | `addedAt`, `ytSong?` (a favorite without a file: its song as a playlist entry stores it, text; `null` for a Library favorite, whose id is a recording key)                                                                                                                                                        |
 | `preferences`          | preference key                   | `value?` (text: what the app's key-value store holds, `null` for nothing)                                                                                                                                                                                                                                         |
+| `playRemovals`         | the play's id                    | none (a play removed from Listening History; Undo is a tombstone)                                                                                                                                                                                                                                                 |
 | `plays`                | play id (made on the device)     | `songId` (recording key), `startedAt`, `listenedMs`, `durationMs?`, `endReason` (`completed`, `skipped`, `stopped`, `interrupted`), `counted` (boolean), `contextType?`, `contextId?`, `source` (`phone`, `auto`, `desktop`), `importedFrom?` (`blackplayer`)                                                     |
 | `follows`              | artist name key                  | `name`, `level` (`releases`, `shows`), `followedAt`, `deezerId?`, `ytBrowseId?`                                                                                                                                                                                                                                   |
 | `hiddenReleases`       | release key                      | none                                                                                                                                                                                                                                                                                                              |
@@ -222,6 +224,14 @@ by the app (Core's `settleMarks`), which pushes the removal. Deploy it before an
 sends dislikes: an older service refuses a push naming them, so a phone with a dislike would
 push nothing until it's deployed.
 
+Migration `0031_play_removals` adds `play_removals`, the plays the owner removed from Listening
+History, by the play's id. The play's row stays in `plays`, which only ever grows, and a removal
+may come before it: the service checks neither against the other, and the app leaves the play
+out. An app from before it pushes without the table and drops it from a pull, so it keeps showing
+the play. A pull from this service always names `playRemovals`, an empty list included, which is
+how an app knows it may send them (Core's `takesPlayRemovals`): against an older service, which
+would refuse the whole push, it keeps them unpushed and syncs the rest.
+
 Migration `0021_looks` adds `looks`, the Looks the owner saved (docs/spec.md, Looks). The
 service keeps a Look's `snapshot` as the text the app sends, so a field a newer Wave adds to it
 passes through an older one. Deploy it before an app that sends Looks: an older service
@@ -249,6 +259,7 @@ change time than the one pushed:
     "playlistEntries": 1,
     "favorites": 0,
     "preferences": 1,
+    "playRemovals": 0,
     "plays": 1,
     "follows": 0,
     "hiddenReleases": 0,
@@ -285,6 +296,7 @@ The rows changed after `since`, oldest change first, at most 50 a page. Leave `s
   "playlistEntries": [PlaylistEntry],
   "favorites": [Favorite],
   "preferences": [Preference],
+  "playRemovals": [PlayRemoval],
   "plays": [Play],
   "follows": [Follow],
   "hiddenReleases": [HiddenRelease],
@@ -861,6 +873,7 @@ wrong clock changes nothing. One query on `started_at`'s index; the answer is `n
 | `maxFavorites`                            | 100,000   |                                                      |
 | `maxPreferences`                          | 200       |                                                      |
 | `maxPlays`                                | 1,000,000 |                                                      |
+| `maxPlayRemovals`                         | 50,000    |                                                      |
 | `maxFollows`                              | 5,000     |                                                      |
 | `maxHiddenReleases`                       | 50,000    |                                                      |
 | `maxNotifiedShows`                        | 50,000    |                                                      |
@@ -1277,6 +1290,14 @@ service answers them `404`, and a phone then sends no summary and shows no one.
 Deploy it with the Listening now routes (`POST`/`GET /v1/listening`, migration
 `0028_listening`) before the app release that sends starts: an older service answers them `404`,
 and the phone drops the start.
+
+For removed plays (#2672, migration `0031_play_removals`), deploy before the app release that
+sends them. The migration goes first, as the `deploy` script runs it: the Worker from before
+works with the table there, while the new one without it answers every pull `500`. After a
+rollback, phones keep their new removals until a pull names the table again. The older Worker
+also passes over the removals the account holds, so a phone that pulls then misses those until
+they change again, and an account deleted then leaves its `play_removals` rows behind. Prefer
+rolling forward with a fix.
 
 ### The owner's machine
 

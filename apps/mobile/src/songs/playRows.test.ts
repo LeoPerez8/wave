@@ -1,0 +1,135 @@
+/**
+ * A play's row in Listening History (#2673): the real `useSongRows` and `useRowDirections`, with
+ * the row itself and the stores around them stubbed.
+ */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { createElement } from "react";
+import { act, create } from "react-test-renderer";
+import { DEFAULT_SWIPE_SETTINGS, type SwipeSettings } from "@wave/core";
+
+import { loadWithStubs, stubImports } from "../perf/renderHarness.ts";
+import type { SongRowActions } from "./SongRow.tsx";
+import type { SongListEntry } from "./songListSources.ts";
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+const around: { settings: SwipeSettings } = { settings: DEFAULT_SWIPE_SETTINGS };
+Object.assign(globalThis, { playRowsTest: around });
+
+const modules = [
+  import.meta.resolve("./useSongRows.tsx"),
+  import.meta.resolve("./useRowDirections.ts"),
+] as const;
+const none = "() => new Set()";
+const [{ useSongRows }] = await loadWithStubs<[typeof import("./useSongRows.tsx"), unknown]>(
+  modules,
+  stubImports(
+    modules,
+    /^(react$|@wave\/|\.\/(useRowDirections|rowChecks|songListModel|songRowState)$)/,
+    {
+      "./SongRow": { SongRow: `"songRow"` },
+      "@/settings/swipeActions": { useSwipeSettings: "() => globalThis.playRowsTest.settings" },
+      "@/library/favorites": { useFavoriteIds: none, useFavoriteWithoutFileVideos: none },
+      "@/library/dislikes": { useDislikedSongs: none },
+      "@/library/routes": { useCurrentPath: `() => "/settings/history"` },
+      "@/lib/screenSight": { useSightedStore: "(_, get) => get()" },
+      "@/playback/hooks": { useCurrentPlayingIds: none },
+      "@/playback/PlayHistory": {
+        unavailableStreamedVideos: "{ get: () => new Set(), subscribe: () => () => {} }",
+      },
+      "@/native/waveNative": { online: "() => true", subscribeConnectivity: "() => () => {}" },
+      "@/settings/ytMusic": { ytMusicEnabled: "() => true", useYtMusicEnabled: "() => true" },
+      "@/settings/lyricsAndGenre": { lyricsAndGenreLookupsEnabled: "() => true" },
+      "@/ytmusic/YtDownloads": { useSongListDownloads: "() => ({ jobs: [] })" },
+      "@/ytmusic/libraryFinder": { knownLibraryFinder: "() => null" },
+      "@/localisation/localisation": { useLocalisation: `() => ({ language: "en" })` },
+    },
+  ),
+);
+
+const streamed = {
+  videoId: "video1",
+  title: "Night Ferry",
+  artists: ["The Harbor Lights"],
+  album: null,
+  durationMs: 180_000,
+  artworkUrl: null,
+};
+const song = { source: { kind: "ytMusic", song: streamed } } as unknown as SongListEntry;
+/** The row of a play of [of], or of a song that's gone, which nothing can play. */
+const playOf = (of: SongListEntry | null): SongListEntry => ({
+  source: {
+    kind: "history",
+    id: 7,
+    trackId: undefined,
+    title: "Night Ferry",
+    artist: "The Harbor Lights",
+    album: null,
+    durationMs: null,
+    explicit: false,
+    artwork: null,
+    missing: of === null,
+    unavailable: false,
+    disabled: of === null,
+  } as unknown as SongListEntry["source"],
+  play: { song: of },
+});
+
+const rowOf = async (entry: SongListEntry, settings: SwipeSettings) => {
+  around.settings = settings;
+  const ran: string[] = [];
+  const Rows = () => {
+    const { render } = useSongRows<number>({
+      data: [7],
+      keyExtractor: (id) => `play:${id}`,
+      song: () => entry,
+      context: { kind: "history", id: null },
+      onPlay: () => {},
+      onMenu: () => {},
+      onSongSwipe: (id, action) => ran.push(`${action} ${id}`),
+      onSongRemove: (id) => {
+        ran.push(`removed ${id}`);
+        return undefined;
+      },
+    });
+    return render(7, 0);
+  };
+  let screen!: ReturnType<typeof create>;
+  await act(async () => {
+    screen = create(createElement(Rows));
+  });
+  const props = screen.root.findByType("songRow" as never).props as SongRowActions;
+  props.onSwipe?.("play:7", "left", props.swipeLeft!);
+  if (props.swipeRight != null) props.onSwipe?.("play:7", "right", props.swipeRight);
+  await act(async () => screen.unmount());
+  return { left: props.swipeLeft, right: props.swipeRight, ran };
+};
+
+test("left removes the play and right runs its setting, whatever left is set to", async () => {
+  assert.deepEqual(
+    await rowOf(playOf(song), { enabled: true, left: "favorite", right: "playNext" }),
+    { left: "removeFromHistory", right: "playNext", ran: ["removed 7", "playNext 7"] },
+  );
+});
+
+test("a play whose song is gone, with nothing to tap, still swipes left alone", async () => {
+  assert.deepEqual(await rowOf(playOf(null), DEFAULT_SWIPE_SETTINGS), {
+    left: "removeFromHistory",
+    right: null,
+    ran: ["removed 7"],
+  });
+});
+
+test("with swipes off a play's row doesn't swipe", async () => {
+  const { left, right } = await rowOf(playOf(song), { ...DEFAULT_SWIPE_SETTINGS, enabled: false });
+  assert.deepEqual([left, right], [null, null]);
+});
+
+test("the same song's row in another list keeps its own swipes", async () => {
+  const { left, right } = await rowOf(song, {
+    enabled: true,
+    left: "playNext",
+    right: "addToQueue",
+  });
+  assert.deepEqual([left, right], ["playNext", "addToQueue"]);
+});

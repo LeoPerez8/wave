@@ -91,22 +91,22 @@ const seed = (db: LibraryDatabase, kept: KeptState, rows: number) => {
       ON CONFLICT (song) DO UPDATE SET state = 0`);
     tx.run(sql`INSERT INTO played_recordings (recording_key, counted_plays)
       SELECT recording_key, count(*) FROM play_events
-      WHERE id > ${kept.seededThrough} AND id <= ${to} AND counted AND recording_key IS NOT NULL
+      WHERE id > ${kept.seededThrough} AND id <= ${to} AND counted AND NOT removed AND recording_key IS NOT NULL
       GROUP BY recording_key
       ON CONFLICT (recording_key) DO UPDATE SET counted_plays = counted_plays + excluded.counted_plays`);
     tx.run(sql`INSERT INTO playlist_play_buckets (context_id, span, bucket, counted_plays, latest_play_at)
       SELECT * FROM (
         SELECT context_id, 0, started_at / ${sql.raw(String(DAY_MS))} AS bucket, count(*), max(started_at)
-        FROM play_events WHERE id > ${kept.seededThrough} AND id <= ${to} AND counted
+        FROM play_events WHERE id > ${kept.seededThrough} AND id <= ${to} AND counted AND NOT removed
           AND context_type = 'playlist' AND context_id IS NOT NULL GROUP BY context_id, bucket
         UNION ALL
         SELECT context_id, 1, started_at / ${sql.raw(String(BLOCK_MS))} AS bucket, count(*), max(started_at)
-        FROM play_events WHERE id > ${kept.seededThrough} AND id <= ${to} AND counted
+        FROM play_events WHERE id > ${kept.seededThrough} AND id <= ${to} AND counted AND NOT removed
           AND context_type = 'playlist' AND context_id IS NOT NULL GROUP BY context_id, bucket
       ) WHERE true
       ON CONFLICT (context_id, span, bucket) DO UPDATE SET
         counted_plays = counted_plays + excluded.counted_plays,
-        latest_play_at = max(latest_play_at, excluded.latest_play_at)`);
+        latest_play_at = max(coalesce(latest_play_at, 0), excluded.latest_play_at)`);
     tx.run(sql`UPDATE kept_totals_state SET seeded_through = ${to} WHERE id = 1`);
   });
 };
@@ -126,10 +126,10 @@ const sumSongs = (db: LibraryDatabase, songs: readonly string[]) => {
       tx.run(sql`DELETE FROM owed_days WHERE song = ${song}`);
       tx.run(sql`INSERT INTO play_buckets (song, span, bucket, counted_plays, listened_ms, latest_play_at)
         SELECT ${song}, 0, e.started_at / ${sql.raw(String(DAY_MS))}, count(*), sum(e.listened_ms), max(e.started_at)
-        FROM play_events AS e WHERE e.counted AND ${playsOf(song)} GROUP BY 3
+        FROM play_events AS e WHERE e.counted AND NOT e.removed AND ${playsOf(song)} GROUP BY 3
         UNION ALL
         SELECT ${song}, 1, e.started_at / ${sql.raw(String(BLOCK_MS))}, count(*), sum(e.listened_ms), max(e.started_at)
-        FROM play_events AS e WHERE e.counted AND ${playsOf(song)} GROUP BY 3`);
+        FROM play_events AS e WHERE e.counted AND NOT e.removed AND ${playsOf(song)} GROUP BY 3`);
     }
     tx.run(sql`UPDATE played_songs SET state = 1 WHERE state = 0
       AND song IN (SELECT value FROM json_each(${JSON.stringify(songs)}))`);
@@ -205,7 +205,7 @@ const recountDays = (db: LibraryDatabase, limit: number): number => {
     const days = sums(
       owed.map(({ song, day }) => ({ song, bucket: day })),
       ({ song, bucket }) => sql`SELECT count(*) AS plays, sum(e.listened_ms) AS listened,
-        max(e.started_at) AS latest FROM play_events AS e WHERE e.counted AND ${playsOf(song)}
+        max(e.started_at) AS latest FROM play_events AS e WHERE e.counted AND NOT e.removed AND ${playsOf(song)}
         AND e.started_at BETWEEN ${bucket * DAY_MS} AND ${bucket * DAY_MS + DAY_MS - 1}`,
     );
     writeBuckets(tx, 0, days.kept, days.gone);
@@ -596,6 +596,8 @@ const keepsTotals = (db: LibraryDatabase): boolean => {
 const WRITE_SONGS = 8;
 /** How many owed days a play's write counts itself (its own is one). */
 const WRITE_DAYS = 8;
+/** How many a write to many plays (a removal) counts itself at most: as many as a step of the job. */
+const MOST_WRITE_DAYS = 200;
 
 /**
  * Counts the days a play's write marked owed (and their blocks) and credits a few of
@@ -603,13 +605,14 @@ const WRITE_DAYS = 8;
  * write, when that needs no whole-Library read. What's left, past
  * [WRITE_DAYS] and [WRITE_SONGS] or a streamed song that needs Core's
  * resolver built again, the startup job settles in its slices: the play's
- * Library change wakes it.
+ * Library change wakes it. A write to [plays] plays counts as many days, within
+ * [MOST_WRITE_DAYS].
  */
-export const settlePlayWrite = (db: LibraryDatabase): void => {
+export const settlePlayWrite = (db: LibraryDatabase, plays = 1): void => {
   if (!keepsTotals(db)) return;
   const kept = keptState(db);
   if (kept.seededThrough < kept.seedUntil) return;
-  recountDays(db, WRITE_DAYS);
+  recountDays(db, Math.min(Math.max(plays, WRITE_DAYS), MOST_WRITE_DAYS));
   const resolver = builtResolver(db, kept.generation);
   // Without the resolver a streamed song may need it and waits (`creditSongs`): songs played
   // from a file come first.
@@ -673,7 +676,7 @@ export const keptPlaylistPlays = (
   for (const plays of plan.plays)
     // The partial days' plays, through their start (not every playlist play through the context's index).
     recent.push(sql`SELECT context_id, 1 FROM play_events
-      WHERE started_at BETWEEN ${plays.from} AND ${plays.to} AND counted
+      WHERE started_at BETWEEN ${plays.from} AND ${plays.to} AND counted AND NOT removed
         AND +context_type = 'playlist' AND context_id IS NOT NULL`);
   const inWindow =
     recent.length === 0 ? sql`SELECT NULL, 0 WHERE false` : sql.join(recent, sql` UNION ALL `);
@@ -725,7 +728,7 @@ const creditedTotalsSql = (kind: CreditKind, plan: KeptTotalsPlan, limit?: numbe
       FROM play_events AS e
       -- The partial days' plays lead: each finds its song's credits by key.
       CROSS JOIN play_credits AS c ON c.song = ${sql.raw(songKeySql("e"))} AND c.kind = ${kind}
-      WHERE e.counted AND e.started_at BETWEEN ${plays.from} AND ${plays.to}`);
+      WHERE e.counted AND NOT e.removed AND e.started_at BETWEEN ${plays.from} AND ${plays.to}`);
   if (parts.length === 0) return null;
   const totals = sql`WITH totals (entity, plays, listened, latest) AS (
       ${sql.join(parts, sql` UNION ALL `)})
