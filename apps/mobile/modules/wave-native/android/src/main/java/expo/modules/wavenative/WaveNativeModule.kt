@@ -33,6 +33,7 @@ import expo.modules.kotlin.records.Field
 import expo.modules.kotlin.records.Record
 import expo.modules.wavenative.appearance.AppearanceMode
 import expo.modules.wavenative.appearance.TextSizeObserver
+import expo.modules.wavenative.appearance.drawnTextSizes
 import expo.modules.wavenative.artwork.AndroidArtworkProcessor
 import expo.modules.wavenative.artwork.ArtistPhotoStore
 import expo.modules.wavenative.artwork.ArtworkInfo
@@ -434,6 +435,10 @@ class WaveNativeModule : Module() {
     }
     /** The phone's preferred languages, in order: Wave's per-app language when set, else the system's. */
     Function("preferredLanguages") { PreferredLanguages.read(context) }
+    /** What Android draws text at, by size, at a font scale. */
+    Function("drawnTextSizes") { fontScale: Double, largest: Int ->
+      drawnTextSizes(context, fontScale.toFloat(), largest)
+    }
 
     Function("getDefaultMusicFolder") {
       @Suppress("DEPRECATION")

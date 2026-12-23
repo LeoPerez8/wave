@@ -223,6 +223,11 @@ declare class WaveNativeModule extends NativeModule<WaveNativeEvents> {
    * Absent from an APK built before it (a JS-only repack).
    */
   preferredLanguages?(): string[];
+  /**
+   * The size in dp Android draws each whole sp at from 0 to [largest], at [fontScale] (Core's
+   * `DrawnTextSizes`). Absent from an APK built before it.
+   */
+  drawnTextSizes?(fontScale: number, largest: number): number[];
   phoneCountry?(): string;
   showCountries?(language: string): { code: string; name: string }[];
   showNotificationsEnabled?(): boolean;

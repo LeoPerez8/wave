@@ -12,6 +12,7 @@ import {
   type RowSwipeSide,
   DISABLED_COVER_OPACITY,
   disabledTone,
+  drawnTextSize,
   leadNameFits,
   leadTitle,
 } from "@wave/core";
@@ -28,6 +29,7 @@ import {
 import { Artwork } from "@/catalog/Artwork";
 import { Text } from "@/components/Text";
 import { TITLE3_SIZE } from "@/components/textVariants";
+import { drawnTextSizes } from "@/native/drawnTextSizes";
 import { ExplicitBadge } from "@/catalog/ExplicitBadge";
 import {
   CELL,
@@ -574,7 +576,7 @@ function LeadSong({
     LEAD_GAP -
     (props.selecting ? grid.stateCell + LEAD_GAP : 0) -
     (props.explicit ? CELL / 2 + STATE_MARK * fontScale : 0);
-  const large = leadNameFits(name, room, TITLE3_SIZE * fontScale);
+  const large = leadNameFits(name, room, drawnTextSize(drawnTextSizes(fontScale), TITLE3_SIZE));
   const cover =
     props.artworkUri === undefined && !props.downloaded ? (
       <View

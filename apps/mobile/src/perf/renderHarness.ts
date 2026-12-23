@@ -260,6 +260,11 @@ export const nativeStubs = (
     export const currentLocalisation = () => localisation;
     export const subscribeLocalisation = () => () => {};
   `),
+  // A phone that enlarges every size alike, or by the curve in `waveDrawnTextSizes`.
+  "@/native/drawnTextSizes": stubModule(`
+    export const drawnTextSizes = fontScale => globalThis.waveDrawnTextSizes ?? [0, fontScale];
+    export const useDrawnTextSizes = () => drawnTextSizes(globalThis.waveFontScale ?? 1);
+  `),
   "@/native/waveAppLog": stubModule(`export const WaveAppLog = {};`),
   "@/log/appLog": stubModule(`export const appLog = () => {};`),
   "expo-haptics": stubModule(`

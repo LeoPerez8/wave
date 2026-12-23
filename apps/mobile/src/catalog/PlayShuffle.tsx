@@ -1,10 +1,17 @@
 import IconPlayerPlay from "@tabler/icons-react-native/IconPlayerPlay";
-import { ICON, playShuffleScale, shuffleLabelForm, type PlayShuffleRoom } from "@wave/core";
+import {
+  drawnTextScale,
+  ICON,
+  playShuffleScale,
+  shuffleLabelForm,
+  type PlayShuffleRoom,
+} from "@wave/core";
 import { useState, type ComponentType, type ReactNode } from "react";
 import { useWindowDimensions, View, type LayoutChangeEvent } from "react-native";
 
 import { Text } from "@/components/Text";
-import { heldText, textStyle } from "@/components/textVariants";
+import { BODY_SIZE, heldText, textStyle } from "@/components/textVariants";
+import { drawnTextSizes } from "@/native/drawnTextSizes";
 
 import { IconButton } from "@/components/IconButton";
 import { useShuffleControl } from "@/nowPlaying/ShuffleMenu";
@@ -219,16 +226,17 @@ export function PlayShuffle({ onPlay, onShuffle, pills = false, centred = false 
   const gap = pills ? CELL + 4 * PILL_PADDING : GAP;
   const form = shuffle.label === plain ? "named" : shuffleLabelForm({ ...measured, gap });
   const { width, fontScale } = useWindowDimensions();
+  const grown = drawnTextScale(drawnTextSizes(fontScale), BODY_SIZE);
   // Until the line is measured, Play shows alone, at the size a line between the margins gives it.
   const line = measured.line ?? width - grid.margin * 2;
   const scale =
     form === "named" && shuffle.label !== plain
-      ? fontScale
+      ? grown
       : playShuffleScale([strings.library.play, plain], {
           room: line - gap - 2 * (ICON.button.size + CELL),
-          fontScale,
+          fontScale: grown,
         });
-  const held = heldText("body", scale, fontScale);
+  const held = heldText("body", scale, grown);
 
   return (
     <View
