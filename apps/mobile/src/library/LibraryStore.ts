@@ -2719,8 +2719,8 @@ const make = Effect.gen(function* () {
       );
     }),
 
-    // A download's link reads every streamed entry to find the few its songs are: off the JS
-    // thread and in steps, as the scan's, with only the write on it (#1650). Inside the save's
+    // A download's link reads the entries sharing a title with its songs, and those not keyed
+    // yet: off the JS thread and in steps, as the scan's, with only the write on it (#1650). Inside the save's
     // transaction it held the thread for seconds on the weak phone. It doesn't mark the
     // playlists linked: the rest of the Library wasn't matched.
     linkDownloadedEntries: (trackIds) =>

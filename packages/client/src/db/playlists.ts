@@ -865,8 +865,10 @@ export interface PlaylistLinkRead {
 
 /**
  * What `linkPlaylistEntries` reads, for the Library tracks [trackIds] (the
- * whole Library when not given); null when no playlist holds a YT Music or
- * unavailable entry (one small query).
+ * whole Library when not given): only the entries whose match title one of
+ * those songs has, and the ones not keyed yet (#2702). Null when no playlist
+ * holds such an entry (one small query while none holds a YT Music or
+ * unavailable one).
  */
 export const readPlaylistLinks = (
   db: LibraryDatabase,
@@ -891,17 +893,29 @@ export const readPlaylistLinks = (
         .all(),
     );
   }
-  // A few songs (a download's) read only the entries with their match titles, by index, and the
-  // ones not keyed yet (#1661): an entry is a song only when their match titles are equal.
-  const keyed = trackIds !== undefined && library.length <= LINK_CHUNK;
-  const titles = keyed
-    ? [...new Set(library.map((song) => recordingMatchTitle(song.title)))].filter(
-        (title) => title !== "",
-      )
-    : [];
-  if (keyed && titles.length === 0) return null;
+  // Only the entries with these songs' match titles are read, by index, and the ones not keyed
+  // yet (#1661, #2702): an entry is a song only when their match titles are equal. The whole
+  // Library's titles stay in SQLite, but for songs saved before the column, whose title is
+  // worked out here.
+  const titles = [
+    ...new Set(
+      (trackIds === undefined
+        ? db
+            .select({ title: tracks.title })
+            .from(tracks)
+            .where(and(isNull(tracks.matchTitle), hasFile))
+            .all()
+        : library
+      ).map((song) => recordingMatchTitle(song.title)),
+    ),
+  ].filter((title) => title !== "");
+  if (trackIds !== undefined && titles.length === 0) return null;
+  const libraryTitles =
+    trackIds === undefined
+      ? sql`UNION ALL SELECT match_title FROM tracks WHERE path IS NOT NULL AND match_title <> ''`
+      : sql``;
   if (
-    !keyed &&
+    trackIds === undefined &&
     db
       .select({ id: playlistItems.id })
       .from(playlistItems)
@@ -923,13 +937,12 @@ export const readPlaylistLinks = (
         live,
         // By the match titles' index: the entries' rowids first, so SQLite doesn't walk the
         // playlists' order index over every entry to save a sort of a few rows.
-        keyed
-          ? sql`${playlistItems.id} IN (
+        sql`${playlistItems.id} IN (
               SELECT id FROM playlist_items WHERE yt_song IS NOT NULL
-                AND match_title IN (SELECT value FROM json_each(${JSON.stringify(titles)}))
+                AND match_title IN (
+                  SELECT value FROM json_each(${JSON.stringify(titles)}) ${libraryTitles})
               UNION ALL
-              SELECT id FROM playlist_items WHERE yt_song IS NOT NULL AND match_title IS NULL)`
-          : undefined,
+              SELECT id FROM playlist_items WHERE yt_song IS NOT NULL AND match_title IS NULL)`,
       ),
     )
     .orderBy(asc(playlistItems.playlistId), ...IN_ORDER)
