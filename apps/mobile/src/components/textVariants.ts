@@ -108,6 +108,26 @@ export const FOOTNOTE_SIZE = 13;
 /** Title 3's (`--text-title3`), for the same. */
 export const TITLE3_SIZE = 20;
 
+/** The size and line height, at font scale 1, of the roles `heldText` holds back (global.css). */
+const HELD_SIZES = {
+  title3: { fontSize: TITLE3_SIZE, lineHeight: 26 },
+  caption: { fontSize: 12, lineHeight: 16 },
+} as const;
+
+/**
+ * A role's text at [scale] where it has no room to grow by the whole [fontScale]; nothing to set
+ * while it has. It sets both sizes itself: Android's `maxFontSizeMultiplier` holds back the
+ * letters and lets the line height grow on.
+ */
+export function heldText(role: keyof typeof HELD_SIZES, scale: number, fontScale: number) {
+  if (scale === fontScale) return undefined;
+  const { fontSize, lineHeight } = HELD_SIZES[role];
+  return {
+    allowFontScaling: false,
+    style: { fontSize: fontSize * scale, lineHeight: lineHeight * scale },
+  } as const;
+}
+
 /** Large Title to Body 500, matching global.css at both ends of the scroll. */
 const LARGE_TITLE_SIZE = 26;
 export const COMPACT_TITLE_SCALE = 16 / LARGE_TITLE_SIZE;

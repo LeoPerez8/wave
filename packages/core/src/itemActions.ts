@@ -889,6 +889,15 @@ export const actionBarLabel = (action: ItemAction, language: AppLanguage = "en")
   return (barLabels as { readonly [A in ItemAction]?: string })[action] ?? labels[action];
 };
 
+/** The caption for [action] on a bar with no room for `actionBarLabel`'s (`fitActionBar`). */
+export const actionBarShortLabel = (action: ItemAction, language: AppLanguage = "en"): string => {
+  const { barShortLabels } = catalogueOf(language).itemActions;
+  return (
+    (barShortLabels as { readonly [A in ItemAction]?: string })[action] ??
+    actionBarLabel(action, language)
+  );
+};
+
 /**
  * Fits entries into a bar of [slots] buttons: all of them when they fit,
  * otherwise a More button (the last slot) holding the rest. The primary

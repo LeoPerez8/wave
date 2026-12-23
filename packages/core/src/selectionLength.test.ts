@@ -7,10 +7,12 @@ import {
   listLength,
   NO_LENGTH,
   selectionHeading as headingOf,
+  selectionHeadingScale,
   songLength,
   sumLengths,
   UNKNOWN_LENGTH,
 } from "./index.ts";
+import { linesOf, textEm } from "./textFit.ts";
 
 const MIN = 60_000;
 const en = catalogueOf("en").library;
@@ -146,5 +148,36 @@ describe("createLibraryLengths", () => {
     assert.equal(lengths.album(99), undefined);
     assert.equal(lengths.artist(99), undefined);
     assert.equal(lengths.genre("Jazz"), undefined);
+  });
+});
+
+describe("the heading's size", () => {
+  const scaleOf = (text: string, width: number, fontScale: number, buttons = ["Tudo", "OK"]) =>
+    selectionHeadingScale(text, { width: width - 48, buttons, gaps: 24, fontScale });
+  const heading = (count: string, minutes: number, partial = false) =>
+    headingOf(count, { ms: minutes * MIN, partial }, pt).text;
+
+  test("one line grows with the font, as far as the header's row is tall", () => {
+    assert.equal(scaleOf("3 selecionados", 412, 1.3), 1.3);
+    assert.equal(scaleOf("3 selected", 360, 1.3, ["All", "Done"]), 1.3);
+    assert.equal(scaleOf("3", 412, 2), 1.8);
+    assert.equal(scaleOf("3", 412, 0.85), 0.85);
+  });
+
+  test("two lines keep the size they have at font 1, whose height the header has", () => {
+    for (const width of [360, 412])
+      assert.equal(scaleOf(heading("3 selecionadas", 9), width, 1.3), 1);
+    assert.equal(scaleOf(heading("3 selecionadas", 9), 360, 1), 1);
+  });
+
+  test("it never takes a third line", () => {
+    const text = heading("1.227 selecionadas", 6942, true);
+    for (const width of [360, 412])
+      for (const fontScale of [1, 1.3]) {
+        const scale = scaleOf(text, width, fontScale);
+        assert.ok(scale < 1 && scale >= 0.7, `${width} ${fontScale}: ${scale}`);
+        const room = width - 48 - 24 - Math.max(48, textEm("Tudo") * 16 * fontScale) - 48;
+        assert.ok(linesOf(text, room, 20 * scale) <= 2, `${width} ${fontScale}: ${scale}`);
+      }
   });
 });

@@ -75,6 +75,7 @@ import { useLocalResults } from "@/search/useLocalResults";
 import { useSearchIndex } from "@/search/searchIndex";
 import { useTopArtistSongs } from "@/search/topArtistSongs";
 import { SearchResultsList } from "@/search/SearchResultsList";
+import { HiddenWhileSelecting } from "@/selection/HiddenWhileSelecting";
 import { useKeptItems } from "@/selection/useKeptItems";
 import { useListSelection } from "@/selection/useListSelection";
 import { useSearchDownloads, useHeldYtSectionView, useSongsInPlace } from "@/ytmusic/songsInPlace";
@@ -156,9 +157,11 @@ export default function SearchScreen() {
       <View
         style={{ paddingTop: insets.top + CELL * 2, paddingHorizontal: grid.margin, gap: CELL * 2 }}
       >
-        <Text accessibilityRole="header" variant="largeTitle">
-          {strings.playbackText.search}
-        </Text>
+        <HiddenWhileSelecting>
+          <Text accessibilityRole="header" variant="largeTitle">
+            {strings.playbackText.search}
+          </Text>
+        </HiddenWhileSelecting>
         <SearchField
           ref={field}
           value={query}

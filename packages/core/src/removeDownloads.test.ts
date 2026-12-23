@@ -126,13 +126,13 @@ describe("what Remove Downloads says", () => {
     assert.deepEqual(removeDownloadsAlert(mixed, online, "pt-BR"), {
       title: "Remover 59 downloads?",
       message:
-        "Libera 236 MB. As músicas continuam na playlist e tocam online. Ficam no celular 11 que estão em outra playlist ou nas Favoritas e 3 que não existem no YouTube Music.",
+        "Libera 236 MB. As músicas saem da Biblioteca, mas continuam na playlist e tocam online. Ficam no celular 11 que estão em outra playlist ou nas Favoritas e 3 que não existem no YouTube Music.",
       action: { label: "Remover", destructive: true },
     });
     assert.deepEqual(removeDownloadsAlert(mixed, online, "en"), {
       title: "Remove 59 downloads?",
       message:
-        "Frees 236 MB. The songs stay in the playlist and play online. Staying on your phone: 11 that are in another playlist or in Favorites and 3 that aren't on YouTube Music.",
+        "Frees 236 MB. The songs leave your Library, but stay in the playlist and play online. Staying on your phone: 11 that are in another playlist or in Favorites and 3 that aren't on YouTube Music.",
       action: { label: "Remove", destructive: true },
     });
     assert.equal(removeDownloadsLine(mixed, "pt-BR"), "236 MB");
@@ -143,7 +143,12 @@ describe("what Remove Downloads says", () => {
     assert.equal(removeDownloadsAlert(one, online, "en").title, "Remove 1 download?");
     assert.equal(
       removeDownloadsAlert(one, online, "pt-BR").message,
-      "Libera 4 MB. A música continua na playlist e toca online.",
+      "Libera 4 MB. A música sai da Biblioteca, mas continua na playlist e toca online.",
+    );
+    // A YouTube Music playlist asks as a Library one does.
+    assert.equal(
+      removeDownloadsAlert(one, { ...online, list: "ytPlaylist" }, "en").message,
+      "Frees 4 MB. The song leaves your Library, but stays in the playlist and plays online.",
     );
     const staying = downloadsRemoval([song(1), song(2, { onYouTubeMusic: false })]);
     assert.match(
@@ -157,7 +162,10 @@ describe("what Remove Downloads says", () => {
     assert.match(message, /The songs leave your Library and play online\./);
     assert.match(message, /11 that are in a playlist or in Favorites/);
     const streamed = removeDownloadsAlert(mixed, { ...online, list: "ytPlaylist" }, "en").message;
-    assert.match(streamed, /stay in the playlist .* 11 that are in a playlist or in Favorites/);
+    assert.match(
+      streamed,
+      /leave your Library, but stay in the playlist .* 11 that are in a playlist or in Favorites/,
+    );
   });
 
   test("offline or with YT Music off it also says they won't play until that changes", () => {

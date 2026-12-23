@@ -1,9 +1,16 @@
-import { formatNumber, fullRadius, selectionHeading } from "@wave/core";
+import {
+  CAPTION_INSET,
+  entryDivider,
+  fitActionBar,
+  formatNumber,
+  fullRadius,
+  selectionHeading,
+  selectionHeadingScale,
+} from "@wave/core";
 import { useLocalisation } from "@/localisation/localisation";
 import IconDots from "@tabler/icons-react-native/IconDots";
-import { actionBarLabel, entryDivider, splitActionBar } from "@wave/core";
 import { memo } from "react";
-import { View, type StyleProp, type ViewStyle } from "react-native";
+import { useWindowDimensions, View, type StyleProp, type ViewStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { grid } from "@/catalog/grid";
@@ -11,7 +18,7 @@ import { chrome } from "@/chrome/chrome";
 import { OnFloatingChrome } from "@/chrome/onFloatingChrome";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
-import { textStyle } from "@/components/textVariants";
+import { heldText, textStyle } from "@/components/textVariants";
 import { Glass } from "@/glass/Glass";
 import { IconButton } from "@/components/IconButton";
 import { pressedRect } from "@/motion/pressedRect";
@@ -36,11 +43,14 @@ import { useSelectionLength } from "./useSelectionLength";
 
 /**
  * Buttons the bar has room for, More included. Primary actions and Delete may
- * take more (Core's `splitActionBar`): a playlist's songs need seven, about
- * 52dp each on a ~412dp phone, where every caption fits on up to two lines at
- * full size ("Unfavorite" breaks at its soft hyphen).
+ * take more: a playlist's songs need seven, about 52dp each on a ~412dp phone.
+ * Core's `fitActionBar` picks captions and a text size that fit them.
  */
 const BAR_SLOTS = 5;
+
+/** The heading row's gaps: before its buttons, and between them. */
+const HEADING_GAP = grid.margin / 1.5;
+const BUTTON_GAP = grid.margin / 3;
 
 const CORNER = fullRadius(chrome.selectionBar);
 
@@ -51,6 +61,7 @@ function BarButton({
   icon: Icon,
   label,
   caption = label,
+  held,
   onPress,
   opensMenu = false,
   destructive = false,
@@ -59,6 +70,8 @@ function BarButton({
   label: string;
   /** What the button says under its icon, when shorter than [label]. */
   caption?: string;
+  /** The captions' size when they can't grow with the font (`fitActionBar`). */
+  held: ReturnType<typeof heldText>;
   onPress: () => void;
   opensMenu?: boolean;
   destructive?: boolean;
@@ -72,12 +85,11 @@ function BarButton({
       onPress={onPress}
       opensMenu={opensMenu}
       className="flex-1"
-      style={{ width: "auto", height: "auto", gap: 2, paddingHorizontal: 2 }}
+      style={{ width: "auto", height: "auto", gap: 2, paddingHorizontal: CAPTION_INSET }}
       captionProps={{
         numberOfLines: 2,
         android_hyphenationFrequency: "normal",
-        adjustsFontSizeToFit: true,
-        minimumFontScale: 0.85,
+        ...held,
         className: `text-center ${CAPTION.className}`,
       }}
     />
@@ -118,7 +130,14 @@ function ActionBar({
   const { language, strings } = useLocalisation();
   const insets = useSafeAreaInsets();
   const entries = useItemActions(target, { surface: "selection", finish: endSelection });
-  const { bar, more } = splitActionBar(entries, BAR_SLOTS);
+  const { width, fontScale } = useWindowDimensions();
+  const { bar, more, captionScale } = fitActionBar(entries, {
+    slots: BAR_SLOTS,
+    width: width - grid.margin * 2,
+    fontScale,
+    language,
+  });
+  const held = heldText("caption", captionScale, fontScale);
   // Drag-select's bottom edge zone starts above it.
   const { ref: barRef, onLayout: onBarLayout } = useSelectionChromeEdge("barTop");
   return (
@@ -138,12 +157,13 @@ function ActionBar({
         }}
       >
         <Glass backdropId={backdropId} cornerRadius={CORNER} />
-        {bar.map((entry) => (
+        {bar.map(({ entry, caption }) => (
           <BarButton
             key={entry.action}
             icon={ACTION_ICONS[entry.action]}
             label={entry.label}
-            caption={actionBarLabel(entry.action, language)}
+            caption={caption}
+            held={held}
             onPress={entry.onPress}
             destructive={entry.destructive}
           />
@@ -152,6 +172,7 @@ function ActionBar({
           <BarButton
             icon={IconDots}
             label={strings.settings.more}
+            held={held}
             opensMenu
             onPress={() =>
               openOverlay({
@@ -192,6 +213,7 @@ export function SelectionHeaderRow({ style }: { style?: StyleProp<ViewStyle> }) 
   const summary = useSelectionSummary();
   const target = useSelectedTarget();
   const length = useSelectionLength(target);
+  const { width, fontScale } = useWindowDimensions();
   if (summary === null) return null;
   // Songs say "12 selected" ("12 selecionadas"); a mix (songs with albums) counts in the masculine
   // ("12 selecionados"), álbum being masculine; other kinds name themselves ("3 albums").
@@ -202,15 +224,22 @@ export function SelectionHeaderRow({ style }: { style?: StyleProp<ViewStyle> }) 
         ? strings.settings.selected(formatNumber(language, summary.count), summary.count)
         : strings.library.kindCounts[target.kind](target.items.length);
   const heading = selectionHeading(count, length, strings.library);
+  const buttons = [strings.settings.done];
+  if (summary.selectAll) buttons.push(strings.library.selectAllShort);
+  const scale = selectionHeadingScale(heading.text, {
+    width: width - grid.margin * 2,
+    buttons,
+    gaps: HEADING_GAP + BUTTON_GAP * (buttons.length - 1),
+    fontScale,
+  });
+  const held = heldText("title3", scale, fontScale);
   return (
     // One line: the heading takes what All and Done leave and wraps under itself (the length
-    // drops below the count), so Done never leaves the row at large text.
+    // drops below the count), so Done never leaves the row at large text. Two lines keep their size
+    // at font scale 1, so the row stays within the header it covers (Core's `selectionHeadingScale`).
     <View
       className="flex-row items-center"
-      style={[
-        { minHeight: 48, paddingHorizontal: grid.margin, columnGap: grid.margin / 1.5 },
-        style,
-      ]}
+      style={[{ minHeight: 48, paddingHorizontal: grid.margin, columnGap: HEADING_GAP }, style]}
     >
       <Text
         accessibilityRole="header"
@@ -218,11 +247,12 @@ export function SelectionHeaderRow({ style }: { style?: StyleProp<ViewStyle> }) 
         accessibilityLabel={heading.label}
         variant="title3"
         weight={500}
-        style={{ flex: 1, minWidth: 0 }}
+        allowFontScaling={held?.allowFontScaling}
+        style={[{ flex: 1, minWidth: 0 }, held?.style]}
       >
         {heading.text}
       </Text>
-      <View className="flex-row items-center" style={{ columnGap: grid.margin / 3 }}>
+      <View className="flex-row items-center" style={{ columnGap: BUTTON_GAP }}>
         {summary.selectAll && (
           <TextButton
             label={strings.library.selectAllShort}

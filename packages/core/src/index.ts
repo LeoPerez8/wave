@@ -67,6 +67,7 @@ export {
   listLength,
   NO_LENGTH,
   selectionHeading,
+  selectionHeadingScale,
   songLength,
   sumLengths,
   UNKNOWN_LENGTH,
@@ -1180,6 +1181,7 @@ export {
   type DownloadsRemoval,
 } from "./removeDownloads.ts";
 export { selectionEntries, type MatchedTrack } from "./selectionEntries.ts";
+export { CAPTION_INSET, fitActionBar, type ActionBarFit } from "./actionBarFit.ts";
 export {
   commonKind,
   actionBarLabel,

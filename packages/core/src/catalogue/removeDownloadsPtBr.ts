@@ -12,8 +12,8 @@ export const removeDownloadsPtBr: typeof removeDownloadsEn = {
   stayInPlaylist: (count) =>
     p(
       count,
-      "A música continua na playlist e toca online.",
-      "As músicas continuam na playlist e tocam online.",
+      "A música sai da Biblioteca, mas continua na playlist e toca online.",
+      "As músicas saem da Biblioteca, mas continuam na playlist e tocam online.",
     ),
   leaveLibrary: (count) =>
     p(

@@ -6,6 +6,7 @@
  * least 31 min".
  */
 
+import { linesOf, textEm } from "./textFit.ts";
 import { listDuration, type ListDurationText } from "./time.ts";
 
 /** A selection's known length, and whether any of its songs' is unknown (`partial`). */
@@ -94,6 +95,48 @@ export const selectionHeading = (
  * a word.
  */
 const unbroken = (length: string): string => length.replace(/(\d) /g, "$1\u00a0");
+
+/** The heading's size at font scale 1 (Title 3), and its buttons' (Body). */
+const HEADING_SIZE = 20;
+const BUTTON_SIZE = 16;
+/** A header button's least width, its touch target. */
+const BUTTON_TARGET = 48;
+/** The most one line of the heading grows: it fills the header's 48dp row. */
+const LINE_MAX_SCALE = 1.8;
+/** The least a heading shrinks to, as it would to stay within two lines. */
+const LEAST_SCALE = 0.7;
+
+/**
+ * What the heading [text] scales by at [fontScale], judged before layout, so it stays within the
+ * header it covers: as the font does while it takes one line, and no more than at font scale 1
+ * once it needs two (their height then is the header's), less when two aren't enough. It has the
+ * row [width] wide less its [buttons] (All and Done, by their labels) and the [gaps] between.
+ */
+export const selectionHeadingScale = (
+  text: string,
+  {
+    width,
+    buttons,
+    gaps,
+    fontScale,
+  }: {
+    readonly width: number;
+    readonly buttons: readonly string[];
+    readonly gaps: number;
+    readonly fontScale: number;
+  },
+): number => {
+  const taken = buttons.reduce(
+    (sum, label) => sum + Math.max(BUTTON_TARGET, textEm(label) * BUTTON_SIZE * fontScale),
+    gaps,
+  );
+  const lines = (scale: number): number => linesOf(text, width - taken, HEADING_SIZE * scale);
+  const line = Math.min(fontScale, LINE_MAX_SCALE);
+  if (lines(line) === 1) return line;
+  let scale = Math.min(fontScale, 1);
+  while (scale > LEAST_SCALE && lines(scale) > 2) scale -= 0.05;
+  return scale;
+};
 
 /** What the lengths need to know about a song (the client's `SongRow`). */
 export interface LengthSong {
