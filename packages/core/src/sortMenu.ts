@@ -19,7 +19,8 @@ export type SortMenuKey =
   | "custom"
   | "releaseDate"
   | "name"
-  | "songCount";
+  | "songCount"
+  | "year";
 
 /** A sort the menu offers: a criterion, and which way. */
 export interface MenuSort {
@@ -44,9 +45,11 @@ const DIRECTIONS: Record<SortMenuKey, readonly [Direction, Direction] | null> = 
   releaseDate: BY_DATE,
   popular: null,
   custom: null,
-  // Genres (#2388): by name, A to Z, or most songs first.
+  // Artists and Genres (#2388, #2659): by name, A to Z, or most songs first; Albums by name both ways.
   name: ALPHABETICAL,
   songCount: null,
+  // Albums (#2659): the album's release year.
+  year: BY_DATE,
 };
 
 const directionOf = (sort: MenuSort): Direction | null =>

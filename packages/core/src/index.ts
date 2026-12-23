@@ -205,13 +205,15 @@ export type {
   LibraryDetails,
 } from "./libraryDetails.ts";
 export {
-  GENRE_SORTS,
-  genreSortHasSpine,
-  readGenreSort,
-  sortGenres,
-  writeGenreSort,
-} from "./genreSort.ts";
-export type { GenreSort, SortableGenre } from "./genreSort.ts";
+  albumSpineKeys,
+  browseSortHasSpine,
+  browseSortsFor,
+  readBrowseSort,
+  sortAlbums,
+  sortNames,
+  writeBrowseSort,
+} from "./browseSort.ts";
+export type { BrowseList, BrowseSort, SortableAlbum, SortableName } from "./browseSort.ts";
 export {
   spineEntries,
   spineLayout,

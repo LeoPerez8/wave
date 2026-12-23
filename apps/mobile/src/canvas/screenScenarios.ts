@@ -7,13 +7,16 @@ import {
   communityLookRow,
   lookSnapshot,
   lyricCardColours,
+  sortLabelFor,
   writeGlassSettings,
   writeLookSnapshot,
+  type BrowseSort,
   type GlassSettings,
   type LookRow,
   type PageGradientMode,
 } from "@wave/core";
 import type { ArtistRow } from "@wave/client";
+import { readLibrary } from "./libraryRead";
 import { getCanvasParams } from "./params";
 import type { CanvasScenario, UntargetedScenario } from "./scenarios";
 import { waitForControl } from "./waitFor";
@@ -29,6 +32,34 @@ const screen = (name: string, route: string, shows: string): UntargetedScenario 
 
 const waitFor = <T>(read: () => T | null | undefined): Promise<T> =>
   waitForControl(read, "Canvas screen");
+
+/** Library › Albums or Artists in [sort]'s order (#2659), with its Sort card open when [card]. */
+function sortedList(
+  list: "albums" | "artists",
+  sort: BrowseSort,
+  card: boolean,
+): UntargetedScenario {
+  const label = sortLabelFor("en")(sort);
+  return {
+    ...screen(
+      `library-${list}-${card ? "sort-card" : "sorted"}`,
+      `/library/${list}`,
+      card
+        ? `The Sort card of the Library's ${list}, on "${label}".`
+        : `The Library's ${list} sorted by "${label}".`,
+    ),
+    open: async () => {
+      await releaseNoticeSaid();
+      const { setBrowseSort } = await import("@/library/browseSort");
+      setBrowseSort(list, sort);
+      // An empty Library shows its first run, which has no Sort button.
+      if (!card || (await readLibrary((store) => store.listAlbums)).length === 0) return;
+      const { currentLocalisation } = await import("@/localisation/localisation");
+      const { language, strings } = currentLocalisation();
+      await press(strings.library.sortButton(sortLabelFor(language)(sort)));
+    },
+  };
+}
 
 /** Press a rendered slot (a button, or a toggle such as Lyrics) so its component-local state opens. */
 export const press = async (label: string): Promise<void> => {
@@ -603,6 +634,10 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
       setFavoritesFilter(section, true);
     },
   })),
+  sortedList("albums", { key: "year", descending: true }, false),
+  sortedList("albums", { key: "year", descending: true }, true),
+  sortedList("artists", { key: "songCount", descending: true }, false),
+  sortedList("artists", { key: "songCount", descending: true }, true),
   screen("music-folders", "/music-folders", "Music Folders: scan roots and excluded folders."),
   screen("playlists", "/playlists", "The Playlists tab with its saved layout."),
   {

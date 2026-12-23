@@ -245,6 +245,7 @@ export const libraryEn = {
     releaseDate: "Release date",
     name: "Name",
     songCount: "Most songs",
+    year: "Year",
   },
   sortDirections: {
     aToZ: "A to Z",

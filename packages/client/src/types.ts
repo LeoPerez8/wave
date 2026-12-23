@@ -157,7 +157,11 @@ export interface AlbumRow {
   readonly albumArtistId: number;
   /** Every artist [albumArtist] credits, primary first: Go to Artist offers them. */
   readonly albumArtistIds: readonly number[];
+  /** The sort key of the artist it is filed under. */
+  readonly artistSort: string;
   readonly year: number | null;
+  /** When its newest song entered the Library (epoch ms), as Home's Recently added orders albums. */
+  readonly addedAt: number;
   readonly compilation: boolean;
   readonly trackCount: number;
   readonly durationMs: number;

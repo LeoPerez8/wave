@@ -36,7 +36,7 @@ export const selectAlbums = (
     sql`SELECT albums.id, albums.title, albums.title_sort,
       albums.album_artist_credit, albums.album_artist_id, ${albumArtistIds},
       albums.year, albums.compilation, count(tracks.id), coalesce(sum(tracks.duration_ms),0),
-      artwork.thumb_path, artwork.path
+      artwork.thumb_path, artwork.path, artists.sort, max(tracks.added_at)
     FROM albums
     JOIN artists ON albums.album_artist_id = artists.id
     JOIN tracks ON ${inScope(eq(tracks.albumId, albums.id), scope)}
@@ -61,6 +61,8 @@ const albumRow = (row: readonly unknown[]): AlbumRow => ({
   durationMs: row[9] as number,
   thumbPath: row[10] as string | null,
   artworkPath: row[11] as string | null,
+  artistSort: row[12] as string,
+  addedAt: row[13] as number,
 });
 
 /**
