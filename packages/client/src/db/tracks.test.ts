@@ -18,6 +18,7 @@ import {
   selectOrbitTracks,
   selectRecordingTracks,
   markVideoAlbumNotFound,
+  selectSongFile,
   selectSongGenres,
   selectSongWithVideo,
   selectVideoIds,
@@ -149,6 +150,23 @@ test("a party reads local files with only the fields needed for the catalogue an
     "thumbPath",
     "title",
   ]);
+});
+
+test("a song's file is read with its bitrate and size; a missing song has none", async () => {
+  const db = await openTestDatabase();
+  const flac = { ...scanned("Alright", "unknown"), bitrateKbps: 912, sizeBytes: 32_400_000 };
+  saveBatch(db, creditSplits(), [scanned("Money Trees", "unknown"), flac], [], [], 1_000);
+  const { id } = trackQuery(db)
+    .all()
+    .find(({ title }) => title === "Alright")!;
+  assert.deepEqual(selectSongFile(db, id), {
+    path: "/Music/Alright.m4a",
+    bitrateKbps: 912,
+    sizeBytes: 32_400_000,
+  });
+  db.run(sql`UPDATE tracks SET path = NULL WHERE id = ${id}`);
+  assert.equal(selectSongFile(db, id), null);
+  assert.equal(selectSongFile(db, 9_999), null);
 });
 
 describe("selectLibraryHealthSongs", () => {

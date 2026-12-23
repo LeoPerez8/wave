@@ -71,6 +71,7 @@ import {
 import { keptPlaylistPlays } from "./keptPlayTotals.ts";
 import { songsOfItems, songsTakeVideo } from "./playlistItemSongs.ts";
 import { storedMatchTitle } from "./playlistMatchTitles.ts";
+import { playlistAllDownloaded, selectAllDownloadedPlaylists } from "./removeDownloads.ts";
 import * as schema from "./schema.ts";
 import { stamped } from "./sync.ts";
 import { filePath, hasFile, inScope, songColumns, type TrackScope } from "./tracks.ts";
@@ -2254,16 +2255,24 @@ export const selectPlaylistHasGraveyard = (db: LibraryDatabase, playlistId: numb
   return graveyardHasSongs(held, removed);
 };
 
+/** What a playlist's long-press menu knows as it opens, without reading its entries (#1644). */
+export interface PlaylistMenuFactsRow {
+  readonly graveyard: boolean;
+  /** It holds a YT Music or unsearched entry: its download entries have a reserved row. */
+  readonly downloadable: boolean;
+  /** It is all downloaded (`playlistAllDownloaded`): the row is Remove Downloads'. */
+  readonly allDownloaded: boolean;
+}
+
 /**
- * What a playlist's long-press menu knows as it opens, without reading its entries (#1644):
- * whether it has a Graveyard (`selectPlaylistHasGraveyard`), and whether it holds a YT Music
- * or unsearched entry, which its download entries' reserved rows wait for. One indexed row
- * answers each.
+ * Playlist [playlistId]'s menu facts: whether it has a Graveyard (`selectPlaylistHasGraveyard`),
+ * and what its download entries' reserved rows wait for. One indexed row answers each, but for
+ * a playlist with nothing left to download, whose entries' files are checked in one read.
  */
 export const selectPlaylistMenuFacts = (
   db: LibraryDatabase,
   playlistId: number,
-): { readonly graveyard: boolean; readonly downloadable: boolean } => {
+): PlaylistMenuFactsRow => {
   const { playlistItems } = schema;
   const streamed = db
     .select({ id: playlistItems.id })
@@ -2281,17 +2290,19 @@ export const selectPlaylistMenuFacts = (
   return {
     graveyard: selectPlaylistHasGraveyard(db, playlistId),
     downloadable: streamed !== undefined,
+    allDownloaded: streamed === undefined && playlistAllDownloaded(db, playlistId),
   };
 };
 
 /**
  * Every playlist's menu facts at once (#2252), for a list that publishes each playlist's whole
- * menu ahead of a hold: one grouped read for what each could download, and the Graveyard check
- * only for playlists with a removed entry. Playlists with neither fact are left out.
+ * menu ahead of a hold: one grouped read for what each could download, one for those all
+ * downloaded, and the Graveyard check only for playlists with a removed entry. Playlists with
+ * none of these facts are left out.
  */
 export const selectPlaylistsMenuFacts = (
   db: LibraryDatabase,
-): ReadonlyMap<number, { readonly graveyard: boolean; readonly downloadable: boolean }> => {
+): ReadonlyMap<number, PlaylistMenuFactsRow> => {
   const { playlistItems } = schema;
   const downloadable = db
     .selectDistinct({ playlistId: playlistItems.playlistId })
@@ -2305,11 +2316,14 @@ export const selectPlaylistsMenuFacts = (
     .where(and(eq(playlistItems.deleted, true), isNotNull(playlistItems.removedAt)))
     .all()
     .map((row) => row.playlistId);
-  const facts = new Map<number, { readonly graveyard: boolean; readonly downloadable: boolean }>();
-  for (const id of downloadable) facts.set(id, { graveyard: false, downloadable: true });
+  const facts = new Map<number, PlaylistMenuFactsRow>();
+  const none = { graveyard: false, downloadable: false, allDownloaded: false };
+  for (const id of downloadable) facts.set(id, { ...none, downloadable: true });
+  for (const id of selectAllDownloadedPlaylists(db))
+    facts.set(id, { ...none, allDownloaded: true });
   for (const id of removed) {
     if (!selectPlaylistHasGraveyard(db, id)) continue;
-    facts.set(id, { graveyard: true, downloadable: facts.get(id)?.downloadable ?? false });
+    facts.set(id, { ...(facts.get(id) ?? none), graveyard: true });
   }
   return facts;
 };

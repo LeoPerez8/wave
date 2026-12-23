@@ -19,6 +19,50 @@ const ALL = [
 ] as const;
 
 describe("the playing song's card entries", () => {
+  test("Save as Playlist is the sixth entry, so the first five stay where they are", () => {
+    const plan = (options: Partial<Parameters<typeof playingSongCard>[0]> = {}) =>
+      playingSongCard({
+        actions: ALL,
+        card: "full",
+        slots: [],
+        downloadKind: "download",
+        saveAsPlaylist: "sixth",
+        ...options,
+      }).map(({ action }) => action);
+    assert.deepEqual(plan().slice(0, 7), [
+      "addToPlaylist",
+      "lyrics",
+      "magicQueue",
+      "shuffle",
+      "repeat",
+      "saveAsPlaylist",
+      "download",
+    ]);
+    // Without Magic Queue (YT Music off), Download is the fifth and stays there.
+    assert.deepEqual(
+      plan({ actions: ALL.filter((action) => action !== "magicQueue") }).slice(3, 7),
+      ["repeat", "download", "saveAsPlaylist", "goToArtist"],
+    );
+    // A shorter card ends with it.
+    assert.deepEqual(plan({ actions: ["lyrics", "share"] }), [
+      "lyrics",
+      "share",
+      "editSong",
+      "saveAsPlaylist",
+    ]);
+  });
+
+  test("a Jam's Save as Playlist leads the card, once", () => {
+    const plan = playingSongCard({
+      actions: ALL,
+      card: "full",
+      slots: [],
+      downloadKind: "download",
+      saveAsPlaylist: "first",
+    }).map(({ action }) => action);
+    assert.deepEqual(plan, ["saveAsPlaylist", ...ALL]);
+  });
+
   test("Party Requests follows Share except when its button already occupies a slot on the reduced card", () => {
     const plan = (card: "full" | "withoutSlots") =>
       playingSongCard({

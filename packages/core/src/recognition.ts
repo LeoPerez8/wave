@@ -131,7 +131,7 @@ export type RecognizeResultAction =
   | "goToAlbum"
   | "goToArtist"
   | "related"
-  | "releaseDate"
+  | "editSong"
   | "share"
   | "searchInWave"
   | YtDownloadAction
@@ -188,7 +188,7 @@ export const recognizeResultActions = (
   if (album && playable) actions.push("goToAlbum");
   if (artist && playable) actions.push("goToArtist");
   if (playable && ytMusic) actions.push("related");
-  actions.push("releaseDate", "share", "searchInWave");
+  actions.push("editSong", "share", "searchInWave");
   if (!library && ytMusic) actions.push(...ytDownloadActions(status, { inLibrary }));
   actions.push("listenAgain");
   return actions;
@@ -276,7 +276,7 @@ const songActionLabels = (
     goToAlbum: text.goToAlbum,
     goToArtist: labels.goToArtist,
     related: labels.related,
-    releaseDate: labels.releaseDate,
+    editSong: labels.editSong,
     share: labels.share,
     download: text.download,
     cancelDownload: text.cancelDownload,

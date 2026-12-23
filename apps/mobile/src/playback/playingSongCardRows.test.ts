@@ -226,11 +226,33 @@ test("Lyrics, Shuffle, Repeat and Download rows call the matching slot handlers"
   assert.deepEqual(ran, ["lyrics", "shuffle", "repeat", "download"]);
 });
 
-test("a queue-wide entry (a Jam's Save as Playlist) leads the card, the rest in Core order", () => {
+test("Save as Playlist is the card's sixth row, the first behind the five it opens with", () => {
+  const options = rowOptions({ card: "full" });
+  const plain = playingSongCardRows(options);
+  const entry = { action: "saveAsPlaylist" as const, label: "Save as Playlist", onPress: () => {} };
+  const { entries, more } = playingSongCardRows({
+    ...options,
+    saveAsPlaylist: { place: "sixth", entry },
+  });
+  assert.deepEqual(
+    entries.map(({ action }) => action),
+    plain.entries.map(({ action }) => action),
+  );
+  assert.deepEqual(more[0], entry);
+  assert.deepEqual(
+    more.slice(1).map(({ action }) => action),
+    plain.more.map(({ action }) => action),
+  );
+});
+
+test("a Jam's Save as Playlist leads the card, the rest in Core order", () => {
   const options = rowOptions();
   const plain = allRows(options);
   const save = { action: "saveAsPlaylist" as const, label: "Save as Playlist", onPress: () => {} };
-  const { entries, more } = playingSongCardRows({ ...options, leading: [save] });
+  const { entries, more } = playingSongCardRows({
+    ...options,
+    saveAsPlaylist: { place: "first", entry: save },
+  });
   assert.equal(entries.length, 5);
   const result = [...entries, ...more];
   assert.deepEqual(result[0], save);

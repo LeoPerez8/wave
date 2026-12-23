@@ -29,9 +29,11 @@ import {
   songChangeCause,
   startApplied,
   startPlayingWalk,
+  swappedKeys,
   typicalGain,
   undoneQueue,
   withHeldCurrent,
+  withOutdated,
   type LibraryChange,
   type PassOver,
   type PlayerList,
@@ -357,6 +359,9 @@ export const layer = Layer.effect(
     // Native puts it on each move it reports, which tells the moves made before a command from
     // those made after it (`followPlayer`).
     let lastCommand = 0;
+    // The keys whose entries play another track than the item the player may hold for them (a
+    // removed download's stream): the next sync that goes through loads them again.
+    let outdated: ReadonlySet<string> = new Set();
     let appliedRepeat: RepeatMode | null = null;
     let settleTimer: ReturnType<typeof setTimeout> | null = null;
     // Normalize Volume: the gains the player was given for the entries it holds.
@@ -441,11 +446,13 @@ export const layer = Layer.effect(
         const list = playerQueueWindow(state);
         if (list === null) return;
         // A play's start position goes with the step that loads its song (Core's pending start).
-        const steps = planPlayerSync(native, list, state.pendingStart ?? null);
+        const reloading = outdated;
+        const held = withOutdated(native, reloading);
+        const steps = planPlayerSync(held, list, state.pendingStart ?? null);
         if (state.context?.kind === "album") yield* refreshGains(state);
         if (steps.length === 0) return;
         // A skip sends no items, so it doesn't look through the whole queue.
-        const toLoad = new Set(keysToLoad(native, steps));
+        const toLoad = new Set(keysToLoad(held, steps));
         const entries = toLoad.size === 0 ? [] : state.entries.filter((e) => toLoad.has(e.key));
         // A queue picked back up from the player comes without its tracks.
         yield* learnTracksToLoad(
@@ -456,7 +463,9 @@ export const layer = Layer.effect(
         const items = yield* itemsFor(entries, state);
         const commandNumber = ++lastCommand;
         const landed = yield* player.applySync(steps.map(toNative), items, cause, commandNumber);
-        native = applyPlayerSync(native, steps);
+        native = applyPlayerSync(held, steps);
+        // One swapped while this sync loaded its items waits for the next.
+        outdated = new Set([...outdated].filter((key) => !reloading.has(key)));
         // The player had moved on before the sync reached it: the queue follows it from here.
         if (landed !== null && landed !== native.currentKey) {
           Effect.runFork(reported(followPlayer(landed, commandNumber)));
@@ -646,6 +655,8 @@ export const layer = Layer.effect(
         if (command.type === "playerMoved") native = { ...native, currentKey: command.key };
         const before = queueState.get();
         const reduced = yield* reduce(before, command, passOver);
+        if (command.type === "filesStreamed")
+          outdated = new Set([...outdated, ...swappedKeys(before, reduced.state)]);
         // A play offers going back to the queue the player holds (a walk's
         // goes back there too) and withdraws an earlier Undo; a command
         // taking a walk's place keeps its Undo.
@@ -897,6 +908,7 @@ export const layer = Layer.effect(
           // sync checks it did (`nativeKnown`) before planning from it.
           native = { keys: list.keys, currentKey: list.keys[list.index] ?? null };
           nativeKnown = false;
+          outdated = new Set();
           yield* applyRepeat(state);
           return { items, startIndex: Math.max(0, list.index) };
         }),

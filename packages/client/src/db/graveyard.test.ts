@@ -276,10 +276,18 @@ test("a playlist's menu reads whether it has a Graveyard and anything to downloa
   const db = await openTestDatabase();
   const trackId = addTrack(db, { title: "Airbag", artist: "Radiohead" });
   const library = createPlaylist(db, "Mine", [{ source: "library", trackId }], 100).playlistId;
-  assert.deepEqual(selectPlaylistMenuFacts(db, library), { graveyard: false, downloadable: false });
+  assert.deepEqual(selectPlaylistMenuFacts(db, library), {
+    graveyard: false,
+    downloadable: false,
+    allDownloaded: false,
+  });
   // An unavailable entry has nothing to download.
   const lost = createPlaylist(db, "Lost", [listed("A")], 100).playlistId;
-  assert.deepEqual(selectPlaylistMenuFacts(db, lost), { graveyard: false, downloadable: false });
+  assert.deepEqual(selectPlaylistMenuFacts(db, lost), {
+    graveyard: false,
+    downloadable: false,
+    allDownloaded: false,
+  });
   const imported = createPlaylist(
     db,
     "Imported",
@@ -289,6 +297,7 @@ test("a playlist's menu reads whether it has a Graveyard and anything to downloa
   assert.deepEqual(selectPlaylistMenuFacts(db, imported), {
     graveyard: false,
     downloadable: true,
+    allDownloaded: false,
   });
   // Removed by hand, the unsearched entry leaves a Graveyard and nothing to download.
   const removed = selectPlaylistEntries(db, imported)[1]!.itemId;
@@ -296,6 +305,7 @@ test("a playlist's menu reads whether it has a Graveyard and anything to downloa
   assert.deepEqual(selectPlaylistMenuFacts(db, imported), {
     graveyard: true,
     downloadable: false,
+    allDownloaded: false,
   });
 });
 
@@ -356,9 +366,17 @@ test("every playlist's menu facts are read at once, naming only playlists with o
   const facts = selectPlaylistsMenuFacts(db);
   assert.equal(facts.has(library), false);
   assert.equal(facts.has(lost), false);
-  assert.deepEqual(facts.get(imported), { graveyard: false, downloadable: true });
+  assert.deepEqual(facts.get(imported), {
+    graveyard: false,
+    downloadable: true,
+    allDownloaded: false,
+  });
   assert.deepEqual(facts.get(trimmed), selectPlaylistMenuFacts(db, trimmed));
-  assert.deepEqual(facts.get(trimmed), { graveyard: true, downloadable: true });
+  assert.deepEqual(facts.get(trimmed), {
+    graveyard: true,
+    downloadable: true,
+    allDownloaded: false,
+  });
 });
 
 test("Undo of an add takes out the entries it made and nothing else, past the Graveyard", async () => {

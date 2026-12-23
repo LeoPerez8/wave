@@ -45,7 +45,7 @@ describe("menuLayout", () => {
     const layout = menuLayout("track", menu("track", { albumId: 1, artistIds: [3] }));
     assert.deepEqual(layout.cards, ["playNext", "addToQueue", "addToPlaylist", "favorite"]);
     assert.deepEqual(names(layout.list), ["magicQueue", "goToAlbum", "goToArtist"]);
-    assert.deepEqual(names(layout.more), ["dislike", "releaseDate", "share", "delete"]);
+    assert.deepEqual(names(layout.more), ["dislike", "editSong", "share", "delete"]);
   });
 
   test("entries asked to come last end the list, after a lone rare entry, and never go behind More", () => {
@@ -63,7 +63,7 @@ describe("menuLayout", () => {
       "leaveAsIs",
       "leaveAlbumAsIs",
     ]);
-    assert.deepEqual(names(rare.more), ["dislike", "releaseDate", "share", "delete"]);
+    assert.deepEqual(names(rare.more), ["dislike", "editSong", "share", "delete"]);
   });
 
   test("Settings' sample menu is laid out as a song's: its three entries are all cards", () => {
@@ -82,7 +82,7 @@ describe("menuLayout", () => {
     );
     assert.deepEqual(layout.cards, ["addToPlaylist", "favorite"]);
     assert.deepEqual(names(layout.list), ["download", "goToAlbum", "goToArtist"]);
-    assert.deepEqual(names(layout.more), ["dislike", "releaseDate", "share", "removeFromLibrary"]);
+    assert.deepEqual(names(layout.more), ["dislike", "editSong", "share", "removeFromLibrary"]);
   });
 
   test("a Library collection: Play, Play Next, Add to Queue and Add to Playlist cards, Shuffle first in the list", () => {
@@ -139,11 +139,11 @@ describe("menuLayout", () => {
     );
     assert.deepEqual(layout.cards, ["playNext", "addToQueue", "addToPlaylist", "favorite"]);
     assert.deepEqual(layout.list, []);
-    assert.deepEqual(names(layout.more), ["dislike", "releaseDate", "share", "select"]);
+    assert.deepEqual(names(layout.more), ["dislike", "editSong", "share", "select"]);
 
     const plain = menuLayout("ytSong", ytSongActions());
     assert.deepEqual(plain.cards, ["playNext", "addToQueue", "addToPlaylist"]);
-    assert.deepEqual(names(plain.more), ["releaseDate", "share"]);
+    assert.deepEqual(names(plain.more), ["editSong", "share"]);
   });
 
   test("every rare entry waits behind More; every other entry stays in the list", () => {
