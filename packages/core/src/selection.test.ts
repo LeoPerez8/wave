@@ -11,6 +11,7 @@ import {
   selectedCount,
   selectedInOrder,
   selectionOf,
+  selectionWithin,
   toggleSelected,
   withSelectedKept,
   type Selection,
@@ -149,5 +150,19 @@ describe("checked items that left the list (a search query changed)", () => {
     const checked = selectionOf(["gone", "a"]);
     const list = withSelectedKept([song("b")], checked, byId, lookup);
     assert.deepEqual(list.map(byId), ["b", "a"]);
+  });
+});
+
+describe("checked items whose rows are gone (a match removed while selecting)", () => {
+  test("are unchecked, the others staying in the order they were checked", () => {
+    const checked = selectionOf(["d", "a", "gone"]);
+    const left = selectionWithin(checked, ["a", "b", "d"]);
+    assert.deepEqual([...left.keys], ["d", "a"]);
+    assert.equal(selectedCount(selectionWithin(checked, [])), 0);
+  });
+
+  test("with every checked row still there the selection is the same one", () => {
+    const checked = selectionOf(["a", "b"]);
+    assert.equal(selectionWithin(checked, ["new", "a", "b", "c"]), checked);
   });
 });

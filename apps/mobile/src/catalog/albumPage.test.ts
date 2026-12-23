@@ -54,6 +54,7 @@ const [{ AlbumPage }, { useLibraryAlbumPage }] = await loadWithStubs<
     "TrackSkeletons",
   ),
   "@/catalog/Artwork": nothing("Artwork"),
+  "@/catalog/CoverViewer": nothing("openCoverViewer"),
   "@/components/CompactTitle": stubModule(`
     export const CompactTitleFrame = ({ children }) => children;
     export const CompactTitleHead = CompactTitleFrame, CompactTitleMark = CompactTitleFrame;

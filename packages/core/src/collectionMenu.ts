@@ -63,7 +63,8 @@ export const settleSlot = <A, E>(
 
 /**
  * A collection menu's entries in the order its sheet lists them: [actions] (Core's
- * `itemActions`, `albumMenu`), its [downloads] right after Add to Playlist (none without it),
+ * `itemActions`, `albumMenu`), its [downloads] right after Add to Playlist (none without it) and
+ * a playlist's Pin to Top or Unpin,
  * then [extras] (a playlist's Graveyard, a new release's Go to Artist and Hide), and Select
  * last. An extra takes the place of the planned entry of the same action, so a new release's
  * own Go to Artist is its only one. The React menu and the native host's plan (#2252) list them
@@ -75,8 +76,10 @@ export const orderMenuEntries = <E extends { readonly action: string }>(
   extras: readonly E[],
 ): E[] => {
   const own = new Set(extras.map((entry) => entry.action));
+  const pin = actions.find(({ action }) => action === "pinPlaylist" || action === "unpinPlaylist");
+  const before = pin?.action ?? "addToPlaylist";
   const withDownloads = actions.flatMap((entry) =>
-    own.has(entry.action) ? [] : entry.action === "addToPlaylist" ? [entry, ...downloads] : [entry],
+    own.has(entry.action) ? [] : entry.action === before ? [entry, ...downloads] : [entry],
   );
   return [
     ...withDownloads.filter((entry) => entry.action !== "select"),

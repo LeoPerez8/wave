@@ -270,6 +270,7 @@ import {
   type FavoriteWithoutFile,
   type NewFavoriteWithoutFile,
   type DislikedSong,
+  type ListedDislike,
   type CountedListening,
   type RecapSongGenre,
   type CreditedPlayTotals,
@@ -501,10 +502,14 @@ import {
 } from "@wave/client/db/videoOriginals";
 import {
   markEntriesVideoGone,
+  playlistHealthSteps,
   replaceGoneEntry,
   searchEntriesAgain,
+  selectPlaylistCountMarks,
   selectPlaylistHealthRows,
+  selectPlaylistsHolding,
   unmarkEntriesVideoGone,
+  type PlaylistHealthPart,
   type PlaylistHealthWritten,
 } from "@wave/client/db/playlistHealth";
 import {
@@ -530,6 +535,7 @@ import {
   restoreDislikes,
   selectDislikedTracks,
   selectDislikes,
+  selectListedDislikes,
   setDislikes,
   type DislikedTrack,
 } from "@wave/client/db/dislikes";
@@ -948,11 +954,23 @@ export class LibraryStore extends Context.Service<
       syncId: string,
       ytSong: string,
     ) => Effect.Effect<EntrySwapsWritten, LibraryStoreError>;
-    /** Every live playlist entry, as Library Health's Playlists section counts it. */
-    readonly listPlaylistHealthRows: Effect.Effect<
-      ReturnType<typeof selectPlaylistHealthRows>,
+    /** Every live playlist's name and entries' revision: which changed since they were counted. */
+    readonly playlistCountMarks: Effect.Effect<
+      ReturnType<typeof selectPlaylistCountMarks>,
       LibraryStoreError
     >;
+    /** The playlists holding one of the Library's [trackIds] (null: any Library song). */
+    readonly playlistsHolding: (
+      trackIds: readonly number[] | null,
+    ) => Effect.Effect<readonly number[], LibraryStoreError>;
+    /**
+     * The playlists [playlistIds] as Library Health's Playlists section counts them, in steps;
+     * [marked]: only their entries whose video is marked gone.
+     */
+    readonly countPlaylists: (
+      playlistIds: readonly number[],
+      options?: { readonly marked?: boolean },
+    ) => Effect.Effect<readonly PlaylistHealthPart[], LibraryStoreError>;
     /** YouTube said [videoId] is gone: the entries holding it are marked so, stamped to sync. */
     readonly markVideoGone: (
       videoId: string,
@@ -1624,6 +1642,8 @@ export class LibraryStore extends Context.Service<
     ) => Effect.Effect<void, LibraryStoreError>;
     /** Every dislike kept, the newest first. */
     readonly listDislikes: Effect.Effect<readonly DislikedSong[], LibraryStoreError>;
+    /** Every dislike with its Library song and saved cover, as Disliked songs lists them. */
+    readonly listedDislikes: Effect.Effect<readonly ListedDislike<SongRow>[], LibraryStoreError>;
     /** The Library's songs the dislikes are about, each with its video (Core's `dislikedSongs` reads them). */
     readonly dislikedTracks: Effect.Effect<readonly DislikedTrack[], LibraryStoreError>;
     /** Song [trackId]'s file with its bitrate and size; null when gone or without a file. */
@@ -2715,8 +2735,8 @@ const make = Effect.gen(function* () {
       );
     }),
 
-    // A download's link reads every streamed entry to find the few its songs are: off the JS
-    // thread and in steps, as the scan's, with only the write on it (#1650). Inside the save's
+    // A download's link reads the entries sharing a title with its songs, and those not keyed
+    // yet: off the JS thread and in steps, as the scan's, with only the write on it (#1650). Inside the save's
     // transaction it held the thread for seconds on the weak phone. It doesn't mark the
     // playlists linked: the rest of the Library wasn't matched.
     linkDownloadedEntries: (trackIds) =>
@@ -2909,7 +2929,24 @@ const make = Effect.gen(function* () {
         undoEntrySwapWrite(db, syncId, ytSong, Date.now()),
       ),
 
-    listPlaylistHealthRows: attempt("count playlist health", (db) => selectPlaylistHealthRows(db)),
+    playlistCountMarks: attempt("read the playlists' revisions", (db) =>
+      selectPlaylistCountMarks(db),
+    ),
+
+    playlistsHolding: (trackIds) =>
+      attempt("find the playlists holding songs", (db) => selectPlaylistsHolding(db, trackIds)),
+
+    // Off the JS thread, each entry decoded in a step of its own (#2701).
+    countPlaylists: (playlistIds, options) =>
+      playlistIds.length === 0
+        ? Effect.succeed([])
+        : attemptStepped(
+            "count playlist health",
+            "playlistHealth",
+            (db) => selectPlaylistHealthRows(db, playlistIds, options),
+            playlistHealthSteps,
+            (parts) => parts.reduce((sum, part) => sum + part.items.length, 0),
+          ),
 
     markVideoGone: (videoId) =>
       writeAttempt("mark a gone video's entries", () =>
@@ -3388,6 +3425,7 @@ const make = Effect.gen(function* () {
       writeAttempt("restore dislikes", () => restoreDislikes(db, removed, Date.now())),
 
     listDislikes: attempt("read dislikes", (db) => selectDislikes(db)),
+    listedDislikes: attempt("read listed dislikes", (db) => selectListedDislikes(db)),
     dislikedTracks: attempt("read the disliked songs' tracks", (db) => selectDislikedTracks(db)),
 
     songFile: (trackId) => attempt("read a song's file", (db) => selectSongFile(db, trackId)),

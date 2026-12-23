@@ -1,6 +1,6 @@
 /**
- * Tapping the Search tab asks for the search field, so the keyboard comes up
- * without a second tap. The request waits for the screen when the tap is what
+ * Tapping the Search tab, or the Search shortcut of Wave's icon, asks for the
+ * search field, so the keyboard comes up without a second tap. The request waits for the screen when the tap is what
  * brings it up, and reaches it straight away when it's already mounted.
  * Arriving any other way (Back from a result) doesn't ask. How long a request
  * may wait, and how the field is focused, is Core's `stepSearchFocus`.

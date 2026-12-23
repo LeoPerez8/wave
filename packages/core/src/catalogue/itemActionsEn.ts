@@ -10,6 +10,9 @@ export const itemActionsEn = {
     addToQueue: "Add to Queue",
     magicQueue: "Magic Queue",
     addToPlaylist: "Add to Playlist",
+    // Keeps a playlist above the others in the Playlists list, whatever its sort.
+    pinPlaylist: "Pin to Top",
+    unpinPlaylist: "Unpin",
     favorite: "Favorite",
     unfavorite: "Remove from Favorites",
     dislike: "Dislike",

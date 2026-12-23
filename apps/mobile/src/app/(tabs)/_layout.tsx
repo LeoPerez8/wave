@@ -3,7 +3,15 @@ import { TAB_PATH, tabOfPath, type TabBar as TabBarTabs, type TabBarTab } from "
 import { usePathname } from "expo-router";
 import { router } from "@/lib/timingRouter";
 import { TabList, TabSlot, TabTrigger, Tabs } from "expo-router/ui";
-import { memo, useEffect, useLayoutEffect, useMemo, useState, type ComponentProps } from "react";
+import {
+  memo,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentProps,
+} from "react";
 import { View } from "react-native";
 import Animated from "react-native-reanimated";
 
@@ -96,11 +104,17 @@ function FollowTab({
   useLayoutEffect(() => {
     onAttached(attached);
   }, [attached, onAttached]);
-  // The tab showing was taken off the bar: Home, which can't go, takes over.
-  const gone = tab !== null && !bar.includes(tab);
+  // The tab showing was taken off the bar, now or while a page covered it: Home, which can't go,
+  // takes over. One opened while it's off the bar (Search, from Wave's icon or a song not found)
+  // stays.
+  const last = useRef({ tab, bar });
   useEffect(() => {
-    if (gone) router.navigate(TAB_PATH.index);
-  }, [gone]);
+    if (tab === null) return;
+    const before = last.current;
+    last.current = { tab, bar };
+    if (before.tab === tab && before.bar.includes(tab) && !bar.includes(tab))
+      router.navigate(TAB_PATH.index);
+  }, [tab, bar]);
   return null;
 }
 

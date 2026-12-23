@@ -22,6 +22,16 @@ import { learnUnknownQueueTracks, queueTracks, type QueueTrack } from "./queueTr
 import { onSavePlaceForReload, takePlayingAtReload } from "./reloadResume";
 import { savedYtQueueTracks, saveYtQueueTracks } from "./savedYtTracks";
 
+let restoreDone = (): void => {};
+
+/**
+ * Settles once the launch's restore is over, with a saved queue or without: what starts a queue
+ * by itself at launch waits for it, so the last session's is there for Undo and never comes after.
+ */
+export const savedQueueSettled = new Promise<void>((resolve) => {
+  restoreDone = resolve;
+});
+
 /** Saving is best effort: a failed write must never disturb playback. */
 const run = (effect: Effect.Effect<void, unknown>): void => {
   Effect.runFork(effect.pipe(Effect.ignore));
@@ -141,6 +151,7 @@ export const layer = Layer.effectDiscard(
           Effect.sync(() => {
             restored = true;
             saves.start();
+            restoreDone();
           }),
         ),
         Effect.andThen(resumeAfterReload),

@@ -144,6 +144,8 @@ type WaveNativeEvents = {
   onShareReceived: () => void;
   /** A `wave://` link reached Wave; `takeOpenedLink` has it. */
   onLinkOpened: () => void;
+  /** A shortcut of Wave's icon was picked; `takeLauncherShortcut` has it. */
+  onLauncherShortcut: () => void;
   /** The default network changed what `connectivity` answers. */
   onConnectivityChanged: (event: Connectivity) => void;
   /** Android changed Wave's per-app or system language. */
@@ -291,6 +293,12 @@ declare class WaveNativeModule extends NativeModule<WaveNativeEvents> {
    * when there is none, or Android recreated the screen with a link already taken.
    */
   takeOpenedLink(): string | null;
+  /**
+   * The latest shortcut picked from Wave's icon, once ("search", "shuffleFavorites"; Recognize
+   * Song has its own way in). Null when there is none, or Android brought back a screen whose
+   * shortcut already ran.
+   */
+  takeLauncherShortcut(): string | null;
   /**
    * Starts scan [scanId], cancelling any running one. JS numbers its scans
    * in order: a start that arrives after a newer scan's never runs. The

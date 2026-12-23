@@ -5,6 +5,8 @@ import {
   compactTitleShown,
   currentLyricIndex,
   currentLyricWordIndex,
+  dragCover,
+  dragInGroup,
   edgeScrollSpeed,
   extrapolatePosition,
   elapsedWavePath,
@@ -16,6 +18,7 @@ import {
   headerTitleScale,
   panFraming,
   pinchFraming,
+  pinchCover,
   playerTouchAllowed,
   reorderGridShift,
   reorderGridTarget,
@@ -27,11 +30,12 @@ import {
   settleSheet,
   sheetTap,
   stepNowPlayingSheet,
+  withinDragGroup,
 } from "./index.ts";
 
 // The app calls these on the UI thread, inside Reanimated worklets: the
 // scrubber while a finger drags it, the crop screen while fingers frame a
-// photo, the Lyrics view's karaoke while a line is sung, the mini player's
+// photo or move an album's large cover, the Lyrics view's karaoke while a line is sung, the mini player's
 // pans while a long-press menu may own the touch, a playlist's Go to Suggestions pill
 // while the list scrolls, and Up Next or the
 // Playlists list while a row or tile is dragged, a song list's edge while a drag-select holds
@@ -44,6 +48,8 @@ const onUiThread = {
   compactTitleShown,
   currentLyricIndex,
   currentLyricWordIndex,
+  dragCover,
+  dragInGroup,
   edgeScrollSpeed,
   extrapolatePosition,
   elapsedWavePath,
@@ -55,6 +61,7 @@ const onUiThread = {
   headerTitleScale,
   panFraming,
   pinchFraming,
+  pinchCover,
   playerTouchAllowed,
   reorderGridShift,
   reorderGridTarget,
@@ -66,6 +73,7 @@ const onUiThread = {
   settleSheet,
   sheetTap,
   stepNowPlayingSheet,
+  withinDragGroup,
 };
 
 const startsWithWorkletDirective = (fn: (...args: never[]) => unknown): boolean =>

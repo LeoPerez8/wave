@@ -8,6 +8,7 @@
 import { en } from "./catalogueEn.ts";
 import { compareStrings } from "./library.ts";
 import { moveItem } from "./playlists.ts";
+import { withinDragGroup } from "./reorder.ts";
 import { readStoredRecord } from "./storedJson.ts";
 
 /** A way to order playlists. */
@@ -158,4 +159,96 @@ export const movePlaylist = (
   const inList = (index: number) => index >= 0 && index < shown.length;
   if (from === to || !inList(from) || !inList(to)) return null;
   return { sort: "custom", order: moveItem(shown, from, to) };
+};
+
+/** Where the pinned playlists are kept, beside the order: on this phone, never synced. */
+export const PINNED_PLAYLISTS_SETTING = "settings.pinnedPlaylists";
+
+/** The pinned playlists' ids a stored value holds; anything unreadable is none. */
+export const parsePinnedPlaylists = (stored: string | null): readonly number[] => {
+  const { pinned } = readStoredRecord(stored);
+  return Array.isArray(pinned)
+    ? [...new Set(pinned.filter((id): id is number => Number.isSafeInteger(id)))]
+    : [];
+};
+
+/** What to store for [pinned]: null (nothing) for none. */
+export const storedPinnedPlaylists = (pinned: readonly number[]): string | null =>
+  pinned.length === 0 ? null : JSON.stringify({ pinned });
+
+/** [pinned] with the playlist [id] pinned, or unpinned; the same array when it already is. */
+export const pinPlaylist = (
+  pinned: readonly number[],
+  id: number,
+  pin: boolean,
+): readonly number[] => {
+  if (pinned.includes(id) === pin) return pinned;
+  return pin ? [...pinned, id] : pinned.filter((other) => other !== id);
+};
+
+/**
+ * [pinned] without the playlists that are gone: neither listed ([playlists]) nor deleted with
+ * Undo still offered ([undoable]). The same array when none is.
+ */
+export const keepPinnedPlaylists = (
+  pinned: readonly number[],
+  playlists: readonly { readonly id: number }[],
+  undoable: ReadonlySet<number>,
+): readonly number[] => {
+  if (pinned.length === 0) return pinned;
+  const listed = new Set(playlists.map((playlist) => playlist.id));
+  const kept = pinned.filter((id) => listed.has(id) || undoable.has(id));
+  return kept.length === pinned.length ? pinned : kept;
+};
+
+/** The Playlists list as it shows. */
+export interface ShownPlaylists<P extends { readonly id: number } = SortablePlaylist> {
+  /** In the order on screen: the pinned ones, then the rest, each group in the current sort. */
+  readonly playlists: readonly P[];
+  /** In the current sort alone, pins aside: what Find in Playlists narrows. */
+  readonly sorted: readonly P[];
+  /** How many are pinned: the first ones of [playlists]. */
+  readonly pinnedCount: number;
+}
+
+/** [playlists] as the list shows them under [ordering], those of [pinned] on top. */
+export const showPlaylists = <P extends SortablePlaylist>(
+  playlists: readonly P[],
+  ordering: PlaylistOrdering,
+  pinned: readonly number[],
+): ShownPlaylists<P> => {
+  const sorted = sortPlaylists(playlists, ordering);
+  if (pinned.length === 0) return { playlists: sorted, sorted, pinnedCount: 0 };
+  const pins = new Set(pinned);
+  const onTop = sorted.filter((playlist) => pins.has(playlist.id));
+  const rest = sorted.filter((playlist) => !pins.has(playlist.id));
+  return { playlists: [...onTop, ...rest], sorted, pinnedCount: onTop.length };
+};
+
+/**
+ * The order after the playlist at [from] of the list [shown] is moved to [to], inside its own
+ * group (the pinned ones, or the rest). Its group trades places in the order without pins, so
+ * the other group keeps its own and an unpinned playlist goes back to where the order has it.
+ * Null when it moves nothing, or would leave its group.
+ */
+export const moveShownPlaylist = (
+  { playlists, sorted, pinnedCount }: ShownPlaylists<{ readonly id: number }>,
+  from: number,
+  to: number,
+): PlaylistOrder | null => {
+  if (withinDragGroup(from, to, pinnedCount) !== to) return null;
+  const moved = movePlaylist(
+    playlists.map((playlist) => playlist.id),
+    from,
+    to,
+  );
+  if (moved === null) return null;
+  const group =
+    from < pinnedCount ? moved.order.slice(0, pinnedCount) : moved.order.slice(pinnedCount);
+  const members = new Set(group);
+  let next = 0;
+  return {
+    sort: moved.sort,
+    order: sorted.map(({ id }) => (members.has(id) ? (group[next++] ?? id) : id)),
+  };
 };
