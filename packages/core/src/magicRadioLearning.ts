@@ -3,7 +3,13 @@ import { magicQueueTransitionOrder } from "./magicQueueTransitions.ts";
 import type { TransitionSound } from "./magicQueueTransitions.ts";
 import type { MagicSong } from "./magicQueue.ts";
 import { filterSteps, finishSteps } from "./buildSteps.ts";
-import { fitsGenre, radioRankingBatchSteps, type RankedRadioSong } from "./radioRanking.ts";
+import {
+  countArtistShares,
+  fitsGenre,
+  radioRankingBatchSteps,
+  type ArtistCounts,
+  type RankedRadioSong,
+} from "./radioRanking.ts";
 import { djRoundGivenBack, type DjTurn } from "./djRounds.ts";
 import { jamSharedBatchSteps, jamSongMembers, type JamMemberTaste } from "./jamBatch.ts";
 import {
@@ -199,17 +205,25 @@ export const magicRadioBatch = (
 function* magicRadioBatchSteps(
   seed: readonly RankedRadioSong[],
   liked: readonly RankedRadioSong[],
-  options: { readonly size: number; readonly newMusicShare: number },
+  options: {
+    readonly size: number;
+    readonly newMusicShare: number;
+    /** What the batch holds of each artist; null lets artists go past their shares. */
+    readonly counts?: ArtistCounts | null;
+  },
 ): Generator<void, RankedRadioSong[]> {
+  const counts = options.counts === undefined ? new Map<string, number>() : options.counts;
   const extra = yield* magicLearnedExtrasSteps(seed, liked);
   const learned = yield* radioRankingBatchSteps(extra, {
     ...options,
+    counts,
     size: Math.max(Math.round(options.size / 3), options.size - seed.length),
   });
   const remaining = options.size - learned.length;
   const streams = Math.round(options.size * Math.max(0, Math.min(1, options.newMusicShare)));
   const original = yield* radioRankingBatchSteps(seed, {
     size: remaining,
+    counts,
     newMusicShare:
       remaining === 0
         ? 0
@@ -426,28 +440,39 @@ export function* completeMagicRadioBatchSteps(
         )
       );
     });
-  // A Jam's shares took part of the batch: what fills the rest makes up New music's share.
-  const fillShare = (places: number) =>
-    tastes === null
+  // A Jam's shares, or the artists', took part of the batch: what fills the rest makes up New
+  // music's share.
+  const fillShare = (places: number, pastShares: boolean) =>
+    tastes === null && !pastShares
       ? session.ytShare
       : Math.max(0, Math.min(1, (newPlaces - selected.filter(isStream).length) / places));
   /** Fills the places still missing from [from], leaving out the recordings already selected. */
   function* fill(
     from: MagicRadioFallback,
     allowed: (song: RankedRadioSong) => boolean,
+    pastShares = false,
   ): Generator<void> {
     const places = size - selected.length;
     if (places <= 0) return;
     const isFill = (song: RankedRadioSong) => allowed(song) && isNewRecording(song);
+    const counts: ArtistCounts = new Map();
+    countArtistShares(counts, selected);
     selected.push(
       ...(yield* magicRadioBatchSteps(
         yield* filterSteps(from.seed, isFill),
         yield* filterSteps(from.liked, isFill),
-        { size: places, newMusicShare: fillShare(places) },
+        {
+          size: places,
+          newMusicShare: fillShare(places, pastShares),
+          counts: pastShares ? null : counts,
+        },
       )),
     );
   }
-  yield* fill({ seed: eligibleSeed, liked: eligibleLiked }, () => true);
+  const original = { seed: eligibleSeed, liked: eligibleLiked };
+  yield* fill(original, () => true);
+  // An artist goes past their share only when no other song of the ranking can play.
+  yield* fill(original, () => true, true);
   const primaryCount = selected.length;
   if (selected.length < size) {
     const late = fallback?.() ?? { seed: [], liked: [] };

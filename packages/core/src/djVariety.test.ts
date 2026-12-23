@@ -164,8 +164,8 @@ describe("Artist variety in a DJ session", () => {
       ...songsBy(3, "Near A", "Near B", "Far A"),
     ]);
     assert.equal(artists.length, 10);
-    // Ten songs over Close's three artists at least: four each at most.
-    assert.equal(count(artists, "Picked"), 4);
+    // Ten songs over Close's three artists at least: three by the selected one at most (#2708).
+    assert.equal(count(artists, "Picked"), 3);
     assert.equal(new Set(artists).size, 4);
   });
 
@@ -615,5 +615,76 @@ describe("a Magic Queue that isn't DJ's keeps to Discover's Artist variety (#175
 
   test("a DJ session keeps its own Artist variety", () => {
     assert.equal(new Set(allowed(session({ variety: "low" }), 5)).size, 2);
+  });
+});
+
+describe("an artist's share of a batch with Library files (#2708)", () => {
+  const { dj: _dj, ...plain } = session();
+  const picked = magicArtistKey("Picked");
+  const files = (count: number, artist: string): RankedRadioSong[] =>
+    songsBy(count, artist).map((song) => ({ ...song, song: null, source: "library" as const }));
+
+  /** Four batches of a Magic Queue at [step], each song's artist and source. */
+  const batches = (
+    step: 1 | 3 | 5,
+    ytShare: number,
+    candidates: readonly RankedRadioSong[],
+  ): RankedRadioSong[][] => {
+    let current = { ...plain, ytShare };
+    return Array.from({ length: 4 }, () => {
+      const pools = djVarietyCandidates(
+        magicVarietySession(current, { faithfulness: step, popularity: 3 }),
+        wideGraph,
+        { seed: candidates, liked: [] },
+        10,
+      );
+      const batch = completeMagicRadioBatch(current, pools.seed, pools.liked);
+      current = { ...batch.session, ytShare };
+      return [...batch.songs];
+    });
+  };
+  const byPicked = (songs: readonly RankedRadioSong[]) =>
+    songs.filter((song) => song.artists.includes(picked)).length;
+  const fromLibrary = (songs: readonly RankedRadioSong[]) =>
+    songs.filter((song) => song.source === "library").length;
+  const streams = () => songsBy(8, "Picked", ...others);
+
+  for (const ytShare of [0, 0.4, 0.6, 0.8, 1])
+    test(`Wander plays the seed artist at most once a batch with New music at ${ytShare * 100}%`, () => {
+      for (const songs of batches(5, ytShare, [...files(30, "Picked"), ...streams()])) {
+        assert.equal(songs.length, 10);
+        assert.ok(byPicked(songs) <= 1, `${byPicked(songs)} by the seed artist`);
+        assert.ok(new Set(songs.map((song) => song.artists[0])).size >= 9);
+      }
+    });
+
+  test("Balanced plays the seed artist at most twice a batch", () => {
+    for (const songs of batches(3, 0.6, [...files(30, "Picked"), ...streams()])) {
+      assert.equal(songs.length, 10);
+      assert.ok(byPicked(songs) <= 2);
+    }
+  });
+
+  test("other artists' files keep the familiar places, however far down they rank", () => {
+    const candidates = [
+      ...files(30, "Picked"),
+      ...streams(),
+      ...["Other 7", "Other 8", "Other 9", "Other 10"].flatMap((artist) => files(6, artist)),
+    ];
+    for (const songs of batches(5, 0.6, candidates)) {
+      assert.equal(fromLibrary(songs), 4);
+      assert.ok(byPicked(songs) <= 1);
+    }
+  });
+
+  test("the seed artist goes past the limit when nothing else can play", () => {
+    const [first] = batches(5, 0.6, [...files(30, "Picked"), ...songsBy(1, "Other 0")]);
+    assert.equal(first!.length, 10);
+    assert.equal(byPicked(first!), 9);
+  });
+
+  test("Same artists keeps the seed artist's files unlimited", () => {
+    const [first] = batches(1, 0, [...files(30, "Picked"), ...streams()]);
+    assert.equal(byPicked(first!), 10);
   });
 });

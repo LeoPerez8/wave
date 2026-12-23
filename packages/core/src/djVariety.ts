@@ -10,13 +10,13 @@ import { isDisliked, NO_DISLIKES, type DislikedSongs } from "./dislikes.ts";
 import type { GenreProfileOf } from "./genreAffinity.ts";
 import { magicArtistKey, type MagicSession } from "./magicQueue.ts";
 import type { MixSliders } from "./mixSliders.ts";
-import { filterSteps, finishSteps, sortSteps } from "./buildSteps.ts";
+import { filterSteps, finishSteps, mapSteps, sortSteps } from "./buildSteps.ts";
 import {
   magicLearnedExtrasSteps,
   magicRadioEligibleSteps,
   magicRadioExclusions,
 } from "./magicRadioLearning.ts";
-import { fitsGenre, type RankedRadioSong } from "./radioRanking.ts";
+import { fitsGenre, type ArtistShare, type RankedRadioSong } from "./radioRanking.ts";
 import type { YtAlbumSong } from "./ytDiscover.ts";
 import { ytTrackId } from "./ytMusic.ts";
 
@@ -127,18 +127,24 @@ export const magicVarietySession = (
  * (the session's radio artists) is in, however many; the others come in by
  * their hops from the selected ones in [graph], then by their best song's
  * rank, until the batch holds the step's count.
+ * Given a [size], an artist with nothing for New music's familiar places (or
+ * its new ones) gives way to the next one that has, while those places need it.
  * Each of them leads with their best song, then their songs come in ranked
- * order, an artist at most a batch's share of the step's least count each
- * (10 songs over 3 artists: 4) before their remaining ones. Only an artist
- * with a song a batch can take counts: not played or learned from yet, and
- * in the liked pool not a recording the seed's radios brought too.
+ * order up to their share, then their remaining ones. A share is a batch's
+ * songs over the step's least count, rounded up (10 over 3 artists: 4), and
+ * rounded down for a selected artist, whose song often opened the queue (10
+ * over 9: 1). Songs carry it (`RankedRadioSong.artistShare`), so New music's
+ * share can't fill a batch with one artist's files (#2708). Same artists has
+ * no such limit. Only an artist with a song a batch can take counts: not
+ * played or learned from yet, and in the liked pool not a recording the
+ * seed's radios brought too.
  *
- * With fewer of those songs than [size], the rest is filled with the other
- * artists' songs, nearest first: the selected artists', then the next hop
- * out, then the one after, then artists outside the neighbourhood. A filled
- * song ranks behind the others, and a farther fill behind a nearer one. So
- * a graph that knows few artists, or none (null), doesn't leave a batch
- * short. With no [size], nothing is filled.
+ * With fewer songs within those shares than [size], the rest is filled with
+ * the other artists' songs, nearest first: the next hop out, then the one
+ * after, then artists outside the neighbourhood. A filled song ranks behind
+ * the others, and a farther fill behind a nearer one. So a graph that knows
+ * few artists, or none (null), doesn't leave a batch short. With no [size],
+ * nothing is filled.
  *
  * The files of another genre (`RankedRadioSong.outOfGenre`) count towards none of it: with a
  * [size] they all come last, for the places no other song fills; a faithful session has none.
@@ -171,7 +177,25 @@ export function* djVarietyCandidatesSteps<S extends RankedRadioSong>(
   pools: DjCandidatePools<S>,
   size = 0,
 ): Generator<void, DjCandidatePools<S>> {
-  return yield* varietySteps(session, graph, pools, size, []);
+  const shares: SongShares<S> = new Map();
+  const varied = yield* varietySteps(session, graph, pools, size, [], shares);
+  return yield* withSharesSteps(varied, shares);
+}
+
+/** The share each song counts towards, by the song as it was ranked. */
+type SongShares<S> = Map<S, ArtistShare>;
+
+/** [pools] with each song carrying its share, a step per song. */
+function* withSharesSteps<S extends RankedRadioSong>(
+  pools: DjCandidatePools<S>,
+  shares: SongShares<S>,
+): Generator<void, DjCandidatePools<S>> {
+  if (shares.size === 0) return pools;
+  const marked = (song: S): S => {
+    const artistShare = shares.get(song);
+    return artistShare === undefined ? song : { ...song, artistShare };
+  };
+  return { seed: yield* mapSteps(pools.seed, marked), liked: yield* mapSteps(pools.liked, marked) };
 }
 
 /** A mood's matched and unknown candidates, each as the pools a batch is picked from. */
@@ -210,11 +234,12 @@ export function* djVarietyMoodPoolsSteps<S extends RankedRadioSong>(
   fits: ReadonlyMap<S, readonly DjMood[]> = new Map(),
 ): Generator<void, DjVarietyMoodPools<S>> {
   const held: string[] = [];
-  const varied = yield* varietySteps(session, graph, matched, size, held);
+  const shares: SongShares<S> = new Map();
+  const varied = yield* varietySteps(session, graph, matched, size, held, shares);
   const unknownPools =
     unknown.seed.length + unknown.liked.length === 0
       ? unknown
-      : yield* varietySteps(session, graph, unknown, size, held);
+      : yield* varietySteps(session, graph, unknown, size, held, shares);
   const moods = session.dj?.mood ?? [];
   const turns = (songs: readonly S[]) =>
     djMoodTurnsSteps(
@@ -227,12 +252,15 @@ export function* djVarietyMoodPoolsSteps<S extends RankedRadioSong>(
     moods.length < 2
       ? varied
       : { seed: yield* turns(varied.seed), liked: yield* turns(varied.liked) };
-  return { matched: matchedPools, unknown: unknownPools };
+  return {
+    matched: yield* withSharesSteps(matchedPools, shares),
+    unknown: yield* withSharesSteps(unknownPools, shares),
+  };
 }
 
 /**
  * `djVarietyCandidatesSteps`, counting the artists in [held] as already in
- * the batch; the artists it picks join [held].
+ * the batch; the artists it picks join [held], and its songs' limits [shares].
  */
 function* varietySteps<S extends RankedRadioSong>(
   session: MagicSession,
@@ -240,6 +268,7 @@ function* varietySteps<S extends RankedRadioSong>(
   all: DjCandidatePools<S>,
   size: number,
   held: string[],
+  shares: SongShares<S>,
 ): Generator<void, DjCandidatePools<S>> {
   if (session.dj === undefined) return all;
   const pools = {
@@ -251,7 +280,12 @@ function* varietySteps<S extends RankedRadioSong>(
   const extras = new Set(yield* magicLearnedExtrasSteps(pools.seed, pools.liked));
   const { least, most } = VARIETY_ARTISTS[session.dj.variety];
   const wanted = session.batches % 2 === 0 ? most : least;
-  const share = Math.ceil((size > 0 ? size : BATCH_SONGS) / least);
+  const places = size > 0 ? size : BATCH_SONGS;
+  const share = Math.ceil(places / least);
+  const selectedShare = Math.max(1, Math.floor(places / least));
+  // Same artists is asked for the selected artists' songs: it limits none of them.
+  const limited = session.dj.variety !== "low";
+  const shareOf = (hops: number): number => (limited && hops === 0 ? selectedShare : share);
   function* pool(
     songs: readonly S[],
     usable: (song: S) => boolean,
@@ -295,6 +329,52 @@ function* varietySteps<S extends RankedRadioSong>(
     if (hops > 0 && picked.size >= wanted) break;
     picked.add(artist);
   }
+  if (limited && size > 0) {
+    // How many songs of each source an artist can give the batch without going past their share.
+    const gives = { library: new Map<string, number>(), stream: new Map<string, number>() };
+    for (const each of [seed, liked])
+      for (const [index, artist] of each.artists.entries()) {
+        yield;
+        if (!each.usable[index]) continue;
+        const from = gives[each.songs[index]!.source];
+        from.set(artist, Math.min(selectedShare, (from.get(artist) ?? 0) + 1));
+      }
+    const streams = Math.round(size * Math.max(0, Math.min(1, session.ytShare)));
+    const wantedOf = { library: size - streams, stream: streams };
+    const given = { library: 0, stream: 0 };
+    const count = (artist: string, by: 1 | -1) => {
+      for (const source of ["library", "stream"] as const)
+        given[source] += by * (gives[source].get(artist) ?? 0);
+    };
+    for (const artist of picked) count(artist, 1);
+    for (const [source, other] of [
+      ["library", "stream"],
+      ["stream", "library"],
+    ] as const) {
+      // The farthest first; each leaves at most once.
+      const leaving = ordered
+        .filter(
+          ([artist, { hops }]) =>
+            hops > 0 && picked.has(artist) && !held.includes(artist) && !gives[source].has(artist),
+        )
+        .map(([artist, { hops }]) => ({ artist, hops }));
+      for (const [artist, { hops }] of ordered) {
+        yield;
+        if (given[source] >= wantedOf[source]) break;
+        if (picked.has(artist) || !gives[source].has(artist)) continue;
+        const last = leaving.pop();
+        // An artist outside the neighbourhood only takes the place of another one outside it.
+        if (last === undefined || (hops === OUTSIDE && last.hops < OUTSIDE)) break;
+        const out = last.artist;
+        const left = given[other] - gives[other].get(out)! + (gives[other].get(artist) ?? 0);
+        if (left < wantedOf[other]) break;
+        picked.delete(out);
+        count(out, -1);
+        picked.add(artist);
+        count(artist, 1);
+      }
+    }
+  }
   for (const artist of picked) if (!held.includes(artist)) held.push(artist);
   let pass = 0;
   let count = 0;
@@ -320,8 +400,17 @@ function* varietySteps<S extends RankedRadioSong>(
   // Each picked artist's best song, then their songs up to a batch's share each, then the rest.
   yield* take((artist, _, usable) => usable && picked.has(artist) && !counts.has(artist));
   yield* take(
-    (artist, _, usable) => picked.has(artist) && (!usable || counts.get(artist)! < share),
+    (artist, hops, usable) =>
+      picked.has(artist) && (!usable || counts.get(artist)! < shareOf(hops)),
   );
+  // Other artists come in before a picked one goes past their share.
+  if (limited)
+    for (let hop = 1; hop <= OUTSIDE; hop++)
+      yield* take(
+        (artist, hops, usable) =>
+          hops === hop && usable && (counts.get(artist) ?? 0) < shareOf(hops),
+        size,
+      );
   yield* take((artist) => picked.has(artist));
   for (let hop = 0; hop <= OUTSIDE; hop++) yield* take((_, hops) => hops === hop, size);
   function* kept(each: VarietyPool<S>): Generator<void, S[]> {
@@ -331,6 +420,15 @@ function* varietySteps<S extends RankedRadioSong>(
     );
     return order.map(([index]) => each.songs[index]!);
   }
+  if (limited)
+    for (const each of [seed, liked])
+      for (const index of each.taken.keys()) {
+        yield;
+        shares.set(each.songs[index]!, {
+          artist: each.artists[index]!,
+          most: shareOf(each.distances[index]!),
+        });
+      }
   const varied = { seed: yield* kept(seed), liked: yield* kept(liked) };
   // The files of another genre fill last, whoever sings them; a faithful session takes none here.
   if (size === 0 || session.faithful) return varied;

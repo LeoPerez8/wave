@@ -281,7 +281,54 @@ export interface RankedRadioSong extends MagicSong {
    * only for a place no other song fills (`completeMagicRadioBatch`).
    */
   readonly outOfGenre?: true;
+  /**
+   * Artist variety's limit on the song (`djVarietyCandidates`): the artist it counts by, and how
+   * many songs of theirs a batch holds while any other song can take the place.
+   */
+  readonly artistShare?: ArtistShare;
 }
+
+export interface ArtistShare {
+  readonly artist: string;
+  readonly most: number;
+}
+
+/** How many songs a batch already holds of each artist Artist variety limits. */
+export type ArtistCounts = Map<string, number>;
+
+/** Counts [songs] towards their artists' shares in [counts]. */
+export const countArtistShares = (
+  counts: ArtistCounts,
+  songs: readonly RankedRadioSong[],
+): void => {
+  for (const { artistShare } of songs)
+    if (artistShare !== undefined)
+      counts.set(artistShare.artist, (counts.get(artistShare.artist) ?? 0) + 1);
+};
+
+/**
+ * The first [size] of [songs] their artists' shares leave room for beside [counts], in order:
+ * artists the batch doesn't hold yet go before a second song by one it does. The songs taken
+ * join [counts]. With no counts, the first [size] as they are.
+ */
+const takeWithinShares = (
+  songs: readonly RankedRadioSong[],
+  size: number,
+  counts: ArtistCounts | null,
+): RankedRadioSong[] => {
+  if (counts === null) return songs.slice(0, size);
+  const taken = new Set<RankedRadioSong>();
+  for (const first of [true, false])
+    for (const song of songs) {
+      if (taken.size >= size) break;
+      const share = song.artistShare;
+      const held = share === undefined ? 0 : (counts.get(share.artist) ?? 0);
+      if (taken.has(song) || held >= (first ? 1 : (share?.most ?? Infinity))) continue;
+      taken.add(song);
+      countArtistShares(counts, [song]);
+    }
+  return songs.filter((song) => taken.has(song));
+};
 
 /** Whether nothing known says [song] is a file of another genre (`RankedRadioSong.outOfGenre`). */
 export const fitsGenre = (song: RankedRadioSong): boolean => song.outOfGenre !== true;
@@ -449,7 +496,16 @@ export const radioRankingBatch = (
 /** `radioRankingBatch`, a step per ranked song, for a background slice (#1448). */
 export function* radioRankingBatchSteps(
   ranked: readonly RankedRadioSong[],
-  { size, newMusicShare }: { readonly size: number; readonly newMusicShare: number },
+  {
+    size,
+    newMusicShare,
+    counts = new Map(),
+  }: {
+    readonly size: number;
+    readonly newMusicShare: number;
+    /** What the batch already holds of each artist, which the songs picked join; null for no limit. */
+    readonly counts?: ArtistCounts | null;
+  },
 ): Generator<void, RankedRadioSong[]> {
   const fresh: RankedRadioSong[] = [];
   const library: RankedRadioSong[] = [];
@@ -459,8 +515,8 @@ export function* radioRankingBatchSteps(
     yield;
   }
   const target = Math.round(size * Math.max(0, Math.min(1, newMusicShare)));
-  const local = library.slice(0, size - Math.min(fresh.length, target));
-  const streams = fresh.slice(0, size - local.length);
+  const local = takeWithinShares(library, size - Math.min(fresh.length, target), counts);
+  const streams = takeWithinShares(fresh, size - local.length, counts);
   const result: RankedRadioSong[] = [];
   let at = 0;
   for (const [index, song] of streams.entries()) {
