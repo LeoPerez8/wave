@@ -769,16 +769,8 @@ const streamedSong = async (): Promise<NativeYtSong> => {
   await releaseNoticeSaid();
   const { setYtMusicEnabled } = await import("@/settings/ytMusic");
   setYtMusicEnabled(true);
-  return {
-    videoId: "canvas-streamed",
-    title: "Paper Moonrise",
-    artists: ["Night Ferry"],
-    album: "Harbor Lights",
-    albumId: "MPREb_canvasHarbor",
-    durationMs: 214_000,
-    artworkUrl: null,
-    explicit: false,
-  };
+  const [, { song }] = madeUpMatch("Paper Moonrise", 0);
+  return { ...song, album: "Harbor Lights", albumId: "MPREb_canvasHarbor" };
 };
 
 /** The streamed song plays alone, as the queue keeps it, with its card open from the mini player. */
