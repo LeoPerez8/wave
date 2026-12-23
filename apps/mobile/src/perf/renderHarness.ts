@@ -267,7 +267,6 @@ export const nativeStubs = (
   `),
   uniwind: stubModule(`
     export const withUniwind = component => component;
-    export const UniwindRoot = ({ children }) => children;
     export const useCSSVariable = names => names.map(() => "#ffffff");
   `),
   ...iconStubs({
