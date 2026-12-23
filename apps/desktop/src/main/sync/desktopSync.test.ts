@@ -7,7 +7,8 @@ import { Database } from "@wave/client";
 import { creditSplits } from "@wave/client/db/credits";
 import type { LibraryDatabase } from "@wave/client/db/database";
 import { listeningHistory } from "@wave/client/db/listeningHistory";
-import { endPlay, recordPlay } from "@wave/client/db/playHistory";
+import { endPlay, homePlays, recordPlay } from "@wave/client/db/playHistory";
+import { removePlays, restorePlays } from "@wave/client/db/playRemovals";
 import { addFavoritesWithoutFile } from "@wave/client/db/favoritesWithoutFile";
 import { createPlaylist } from "@wave/client/db/playlists";
 import { countedListening } from "@wave/client/db/stats";
@@ -241,6 +242,53 @@ test("a play on the desktop goes up with source desktop and shows in the phone's
     countedListening(desktop.phone.db).reduce((sum, row) => sum + row.listenedMs, 0),
     200_000,
   );
+});
+
+test("a play removed on the phone leaves the desktop's history, Home and counts, and Undo brings it back", async () => {
+  const desktop = await desktopApp();
+  const { phone } = desktop;
+  addTrack(desktop.db, { title: "Airbag", ...OK_COMPUTER });
+  const track = addTrack(phone.db, { title: "Airbag", ...OK_COMPUTER });
+  const play: PlayEvent = {
+    trackId: String(track),
+    startedAt: Date.UTC(2026, 10, 18, 20),
+    listenedMs: 200_000,
+    durationMs: 284_000,
+    counted: true,
+    endReason: "completed",
+    context: null,
+    source: "phone",
+  };
+  const id = recordPlay(phone.db, play);
+  endPlay(phone.db, id, play);
+  await phone.sync();
+  desktop.sync.start();
+  await desktop.account.signIn();
+  await desktop.sync.idle();
+
+  const heard = () => ({
+    history: listeningHistory(desktop.db).rows.length,
+    counted: countedListening(desktop.db).length,
+    home: homePlays(desktop.db),
+  });
+  const before = heard();
+  assert.deepEqual([before.history, before.counted], [1, 1]);
+
+  removePlays(phone.db, [id], Date.now());
+  await phone.sync();
+  const revision = desktop.sync.revision();
+  await desktop.pass(DESKTOP_SYNC_PERIOD_MS);
+  await desktop.sync.idle();
+  assert.ok(desktop.sync.revision() > revision, "the window reads its lists again");
+  const removed = heard();
+  assert.deepEqual([removed.history, removed.counted], [0, 0]);
+  assert.notDeepEqual(removed.home, before.home);
+
+  restorePlays(phone.db, [id], Date.now());
+  await phone.sync();
+  await desktop.pass(DESKTOP_SYNC_PERIOD_MS);
+  await desktop.sync.idle();
+  assert.deepEqual(heard(), before);
 });
 
 test("the desktop pulls every 15 minutes, and on focus once 5 minutes passed", async () => {

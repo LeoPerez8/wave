@@ -7,19 +7,13 @@ import { keepRelatedSongs } from "@/nowPlaying/relatedSongs";
 
 import { canvasDatabase } from "./canvasDatabase";
 import { setCanvasOnline } from "./canvasConnectivity";
+import { madeUpPicture } from "./madeUpPicture";
 
 /** What Related answers: its pages of songs, one page, still loading, or nothing offline. */
 export type RelatedFixture = "pages" | "one" | "loading" | "failed";
 
 /** The made-up video the playing song was downloaded from, whose Related tab this is. */
 const PLAYING_VIDEO = "canvas-related-playing";
-
-/** A made-up picture: two colours of the wheel and a disc, different for each [index]. */
-const picture = (index: number): string => {
-  const hue = (index * 67 + 12) % 360;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240"><rect width="240" height="240" fill="hsl(${hue} 45% 32%)"/><path d="M0 240L240 ${40 + ((index * 53) % 160)}V240Z" fill="hsl(${(hue + 40) % 360} 60% 52%)"/><circle cx="${70 + ((index * 41) % 100)}" cy="90" r="${28 + ((index * 17) % 30)}" fill="hsl(${(hue + 180) % 360} 55% 72%)"/></svg>`;
-  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
-};
 
 // not UI text: made-up songs and artists, their names as long and as short as real ones run.
 const SONGS: readonly (readonly [title: string, artist: string])[] = [
@@ -52,14 +46,14 @@ const songs = SONGS.map(([title, artist], index): NativeYtSong => ({
   album: null,
   albumId: null,
   durationMs: (170 + ((index * 37) % 120)) * 1000,
-  artworkUrl: picture(index),
+  artworkUrl: madeUpPicture(index),
   explicit: index === 3,
 }));
 const artists = ARTISTS.map((name, index): YtArtistCandidate => ({
   name,
   browseId: `UCcanvas${index}`,
   audience: null,
-  artworkUrl: picture(index + SONGS.length),
+  artworkUrl: madeUpPicture(index + SONGS.length),
 }));
 
 /**

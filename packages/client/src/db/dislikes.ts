@@ -227,7 +227,8 @@ const COVER_PLAYS = 10;
 /**
  * The online covers [songIds] were last streamed with. Only a streamed play has one, so they are
  * found by the song's videos and its Library file's plays are never read, however many. A video
- * has the same cover on every play: when its newest ones have none, older ones aren't searched.
+ * has the same cover on every play: when its newest ones have none, older ones aren't searched. A
+ * play removed from Listening History still tells its song's cover, as `songArtwork` reads it.
  */
 const selectPlayedCovers = (
   db: LibraryDatabase,

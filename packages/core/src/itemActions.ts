@@ -172,6 +172,11 @@ export interface ActionSubject<A extends LibraryArtistRef = LibraryArtistRef> {
    * person's taste): Magic Queue is offered for any one song, a streamed or unsearched one too.
    */
   readonly ownMagicQueue?: boolean | undefined;
+  /**
+   * The items are plays checked in Listening History: the bar offers Remove from History, alone
+   * when none of the plays has a song to act on ([items] is empty).
+   */
+  readonly plays?: boolean | undefined;
   /** The current route, so Go to doesn't lead to the page you're on. */
   readonly here: string;
   /**
@@ -194,6 +199,7 @@ export type ItemAction =
   | "removeDislike"
   | "removeFromPlaylist"
   | "removeFromQueue"
+  | "removeFromHistory"
   | "goToAlbum"
   | "goToArtist"
   | "follow"
@@ -457,7 +463,11 @@ export const itemActions = <A extends LibraryArtistRef = LibraryArtistRef>(
   subject: ActionSubject<A>,
 ): ItemActionEntry<A>[] => {
   const { kind, items, here } = subject;
-  if (items.length === 0) return [];
+  const removePlays =
+    subject.plays === true && subject.surface === "selection"
+      ? [{ action: "removeFromHistory" } as const]
+      : [];
+  if (items.length === 0) return removePlays;
   const surface = subject.surface ?? "menu";
   // One album's menu is the one every album has, whatever its source (`albumMenu`).
   const [one] = items;
@@ -520,6 +530,7 @@ export const itemActions = <A extends LibraryArtistRef = LibraryArtistRef>(
     ...(surface === "selection" && kind === "track" && items.every((item) => item.upNext === true)
       ? [{ action: "removeFromQueue" } as const]
       : []),
+    ...removePlays,
     // The playing song's card offers Party Requests where the queue entries were (ideas round 3,
     // #48), and opens Now Playing's Related view, which shows the playing song's related songs.
     ...(subject.playing === true && surface === "menu" && kind === "track" && items.length === 1
@@ -862,6 +873,7 @@ const KEPT_ON_BAR: ReadonlySet<ItemAction> = new Set<ItemAction>([
   "unfavorite",
   "removeFromPlaylist",
   "removeFromQueue",
+  "removeFromHistory",
   "delete",
   "removeFromLibrary",
   "downloadMissingSongs",

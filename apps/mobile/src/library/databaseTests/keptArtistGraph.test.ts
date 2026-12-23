@@ -22,6 +22,7 @@ import {
 import { sql } from "drizzle-orm";
 import { addCandidates } from "@wave/client/db/candidateCatalog";
 import { endPlay, recordPlay, updatePlay } from "@wave/client/db/playHistory";
+import { removePlays, restorePlays } from "@wave/client/db/playRemovals";
 import { deleteTracksById } from "@wave/client/db/tracks";
 import { withSettlingHeld } from "@wave/client/testing";
 import {
@@ -178,9 +179,12 @@ test("after each write, the kept artist graph and catalog equal a read from scra
     recordPlay(fixture.db, play(String(first), now - 5 * DAY));
     wrote("plays");
     check("a play written back in time");
-    fixture.db.run(sql`DELETE FROM play_events WHERE id = ${id}`);
+    removePlays(fixture.db, [id], later);
     wrote("plays");
     check("a play removed");
+    restorePlays(fixture.db, [id], later);
+    wrote("plays");
+    check("a removed play brought back");
   } finally {
     fixture.close();
   }

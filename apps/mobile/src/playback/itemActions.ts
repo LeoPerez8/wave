@@ -67,6 +67,7 @@ import {
 } from "@/library/PlaylistSheets";
 import { pinnedPlaylists, setPlaylistPinned } from "@/library/playlistOrder";
 import { removePlaylistItems } from "@/library/playlists";
+import { removePlaysWithUndo } from "@/library/removedPlays";
 import { openReleaseDate } from "@/library/ReleaseDateSheet";
 import { openSongEdits } from "@/library/SongEdits";
 import {
@@ -394,6 +395,7 @@ function usePlan(
     selectable,
     onlineLookups,
     missingSound,
+    plays: target.plays !== undefined,
     here,
     streamedArtists,
     playing,
@@ -1019,6 +1021,8 @@ export const itemActionPress = ({
         return run(
           () => void removeQueueEntries(allTracks.flatMap(({ queueKey }) => queueKey ?? [])),
         );
+      case "removeFromHistory":
+        return run(() => void removePlaysWithUndo(target.plays ?? []));
       case "goToAlbum": {
         const { albumId } = entry;
         return link(() => openAlbum(albumId, links.album));

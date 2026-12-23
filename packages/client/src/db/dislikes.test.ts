@@ -286,6 +286,14 @@ describe("the dislikes Disliked songs lists", () => {
     ]);
   });
 
+  test("a play removed from Listening History still tells its song's cover", () => {
+    link("abc", null);
+    streams("abc", "https://img.example/played");
+    db.run(sql`UPDATE play_events SET removed = 1`);
+    setDislikes(db, [song("yt:abc", "Contact")], 1_000);
+    assert.equal(listed()[0]?.artworkUrl, "https://img.example/played");
+  });
+
   test("plays are searched only for a song with no artwork otherwise", () => {
     link("own", null);
     link("saved", "https://img.example/song");

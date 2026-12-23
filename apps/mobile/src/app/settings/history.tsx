@@ -12,6 +12,7 @@ import {
   withOpacity,
   type AppLanguage,
   type ListeningHistoryRowState,
+  type RowMenuAction,
 } from "@wave/core";
 import type { LegendListRef } from "@legendapp/list/react-native";
 import IconClockPin from "@tabler/icons-react-native/IconClockPin";
@@ -36,7 +37,9 @@ import { IconButton } from "@/components/IconButton";
 import { TextButton } from "@/components/TextButton";
 import type { ListeningHistoryRow } from "@wave/client/db/listeningHistory";
 import { FindFrame, FindHead, useFindInLegendList } from "@/library/FindInPlaylist";
+import { useDragSelectPreview } from "@/library/dragSelectPreview";
 import { historyArtwork } from "@/library/historyArtwork";
+import { removePlaysWithUndo } from "@/library/removedPlays";
 import { useListeningHistory } from "@/library/useListeningHistory";
 import { useSightedStore } from "@/lib/screenSight";
 import { useScreenContent } from "@/lib/screenTiming";
@@ -46,10 +49,12 @@ import { useYtMusicEnabled } from "@/settings/ytMusic";
 import { openYtSongActions } from "@/ytmusic/YtSongActions";
 import { playYtSongs, playSongs } from "@/playback/actions";
 import { playRankedSongs } from "@/playback/snapshotSongs";
-import { historyCheckable, historyTarget } from "@/settings/historySelection";
+import { historyTarget } from "@/settings/historySelection";
+import { useSwipeSettings } from "@/settings/swipeActions";
 import { SECTION_GAP, SettingsEditorScreen } from "@/settings/SettingsPage";
 import { SelectionChrome } from "@/selection/SelectionChrome";
 import { useListSelection } from "@/selection/useListSelection";
+import { mixedSongEntry, runMixedSongSwipe, type ListedSong } from "@/songs/mixedSongs";
 import { SongList } from "@/songs/SongList";
 import type { SongRowActions } from "@/songs/SongRow";
 import type { SongListEntry } from "@/songs/songListSources";
@@ -70,13 +75,29 @@ type Row =
 const rowKey = (row: Row): string => row.key;
 type PlayRow = Extract<Row, { kind: "play" }>;
 const isPlay = (row: Row): row is PlayRow => row.kind === "play";
-/** A day heading, or a play whose song is gone with no stream, can't be checked. */
-const checkable = (row: Row): boolean => isPlay(row) && historyCheckable(row.play);
+/** Every play can be checked, one whose song is gone too: the bar's Remove takes it out. */
+const checkable = isPlay;
 const historyRowsTarget = (selected: readonly Row[]) =>
   historyTarget(selected.filter(isPlay).map((row) => row.play));
 const slotType = (row: Row): string => row.kind;
 /** Day headings size themselves. */
 const slotSize = (): undefined => undefined;
+/** Rows leaving or coming back above those in sight move the scroll with them. */
+const KEEP_PLACE = { data: true } as const;
+const REMOVE_ACTION = "removeFromHistory";
+const removeRow = (row: Row): Promise<boolean> | undefined =>
+  isPlay(row) ? removePlaysWithUndo([row.play.id]) : undefined;
+/** [play]'s song as its own row has it: the Library's, else its stream; null once it's gone. */
+const songOf = ({ song, streamedSong }: ListeningHistoryRow): ListedSong | null =>
+  song !== null
+    ? { source: "library", track: song }
+    : streamedSong !== null
+      ? { source: "stream", song: streamedSong }
+      : null;
+const swipeSong = (row: Row, action: RowMenuAction): void => {
+  const song = isPlay(row) ? songOf(row.play) : null;
+  if (song !== null) runMixedSongSwipe(song, action);
+};
 
 /** [play] as its row state reads it: a play saved with no title has no song to search for. */
 const searchedPlay = (play: ListeningHistoryRow): ListeningHistoryRow =>
@@ -106,14 +127,16 @@ const snapshotRow = (play: ListeningHistoryRow, songId: number) =>
  * its start time in place of the length, no star or playing mark. A removed
  * song is dimmed and its stream replays while it can; with neither, a tap
  * searches YouTube Music for it (`playRankedSongs`), and with no song to
- * search for it does nothing.
+ * search for it does nothing, but it swipes and, while [selecting], checks as any play.
  */
 const historyEntry = (
   play: ListeningHistoryRow,
   state: ListeningHistoryRowState,
   language: AppLanguage,
+  selecting: boolean,
 ): SongListEntry => {
   const { snapshot, song } = play;
+  const listed = songOf(play);
   const cover = {
     videoId: play.videoId ?? (play.songId == null ? undefined : snapshotSongVideoId(play.songId)),
     album: snapshot.album,
@@ -134,7 +157,7 @@ const historyEntry = (
       artwork: historyArtwork(play, state.replays === "stream"),
       missing: state.missing,
       unavailable: state.unavailable,
-      disabled: state.disabled,
+      disabled: state.disabled && !selecting,
     },
     state: {
       playing: false,
@@ -144,6 +167,7 @@ const historyEntry = (
     },
     // A missing song shows its download as it goes.
     facts: song === null ? undefined : { missing: song.path === null },
+    play: { song: listed === null ? null : mixedSongEntry(listed) },
   };
 };
 
@@ -168,7 +192,8 @@ export default function ListeningHistoryScreen() {
     loadMore,
     loadNewer,
     refresh,
-  } = useListeningHistory(find.query, around);
+    keepsPlace,
+  } = useListeningHistory(find.query, around, () => (list.current?.getState().start ?? 0) > 0);
   useScreenContent(!loading || plays.length > 0);
   const bottom = useChromeInset();
   const accent = useThemeColor("accent");
@@ -202,6 +227,20 @@ export default function ListeningHistoryScreen() {
   });
   const selection = useMemo(() => ({ ...listSelection, checkable }), [listSelection]);
   const { selecting } = listSelection;
+  useDragSelectPreview({
+    rows: checkableRows,
+    keyOf: rowKey,
+    start: listSelection.start,
+    selection: listSelection,
+    ready: checkableRows.length > 0,
+  });
+  // The swipe is TalkBack's Remove from History too; with swipes off, the row offers it itself.
+  const swipes = useSwipeSettings().enabled;
+  const removeLabel = strings.itemActions.labels[REMOVE_ACTION];
+  const rowActions = useMemo(() => {
+    const actions = [{ name: REMOVE_ACTION, label: removeLabel }];
+    return swipes || selecting ? undefined : () => actions;
+  }, [swipes, selecting, removeLabel]);
   // The moment's row: where the list opens, tinted for a few seconds.
   const momentIndex =
     around === undefined || searching
@@ -276,7 +315,7 @@ export default function ListeningHistoryScreen() {
                   momentIndex === -1 ? undefined : { index: momentIndex, viewPosition: 0.5 }
                 }
                 maintainVisibleContentPosition={
-                  around !== undefined && !searching ? { data: true } : undefined
+                  keepsPlace || (around !== undefined && !searching) ? KEEP_PLACE : undefined
                 }
                 ListHeaderComponent={
                   <FindHead
@@ -297,10 +336,16 @@ export default function ListeningHistoryScreen() {
                 data={rows}
                 keyExtractor={rowKey}
                 song={(row) =>
-                  row.kind === "play" ? historyEntry(row.play, stateOf(row.play), language) : null
+                  row.kind === "play"
+                    ? historyEntry(row.play, stateOf(row.play), language, selecting)
+                    : null
                 }
                 context={HISTORY_CONTEXT}
                 selection={selection}
+                onSongSwipe={swipeSong}
+                onSongRemove={removeRow}
+                rowActions={rowActions}
+                onRowAction={(row) => void removeRow(row)}
                 renderSlot={({ item, index }) =>
                   // A day's label sits 8dp over its plays, 40dp under the day before (the first under the find field).
                   item.kind === "day" ? (

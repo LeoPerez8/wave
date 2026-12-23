@@ -13,7 +13,7 @@ import {
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
-const [{ SwipeableRow, ClearRowsContext }] = await loadWithStubs<
+const [{ SwipeableRow, ClearRowsContext, swipeAccessibility }] = await loadWithStubs<
   [typeof import("./SwipeableRow.tsx")]
 >([import.meta.resolve("./SwipeableRow.tsx")], {
   ...nativeStubs(),
@@ -183,7 +183,11 @@ interface PanConfig {
     canceled: boolean;
   }) => void;
 }
-const scope = globalThis as unknown as { __wavePan?: PanConfig; __waveTicks?: number };
+const scope = globalThis as unknown as {
+  __wavePan?: PanConfig;
+  __waveTicks?: number;
+  __waveTimingDone?: (finished: boolean) => void;
+};
 
 test("a swipe ticks once each time it arms, and again after it backs off and arms again", async () => {
   let renderer: ReactTestRenderer | undefined;
@@ -217,4 +221,102 @@ test("a swipe ticks once each time it arms, and again after it backs off and arm
   } finally {
     await act(() => renderer?.unmount());
   }
+});
+
+// Lists recycle their rows: the view a removed play slid out of shows another one next (#2673).
+test("a row that slid out to leave is back in place once another takes its view", async () => {
+  let renderer: ReactTestRenderer | undefined;
+  const leaving = { right: null, left: { ...side("Remove"), leaves: true } };
+  const row = (rowKey: string) =>
+    createElement(
+      SwipeableRow,
+      { swipe: leaving, rowKey } as unknown as RowProps,
+      createElement("text", null, rowKey),
+    );
+  // The content is the last view to hold a style: its transform, read afresh, is where it stands.
+  const place = () =>
+    renderer!.root
+      .findAll((node) => node.type === "view" && node.props.style?.transform !== undefined)
+      .at(-1)!.props.style.transform[0].translateX;
+  await act(() => {
+    renderer = create(row("play:1"));
+  });
+  try {
+    await act(() =>
+      rowViews(renderer!)[0]!.props.onLayout({ nativeEvent: { layout: { width: 300 } } }),
+    );
+    await act(() =>
+      scope.__wavePan!.onDeactivate({ translationX: -200, velocityX: 0, canceled: false }),
+    );
+    await act(() => renderer!.update(row("play:1")));
+    assert.equal(place(), -300, "it stays out until its play leaves the list");
+    await act(() => renderer!.update(row("play:2")));
+    assert.equal(place(), 0);
+  } finally {
+    await act(() => renderer?.unmount());
+  }
+});
+
+test("a row that couldn't leave slides back, and one that did stays out", async () => {
+  for (const left of [true, false]) {
+    let renderer: ReactTestRenderer | undefined;
+    const leaving = {
+      right: null,
+      left: { ...side("Remove"), leaves: true, run: async () => left },
+    };
+    const place = () =>
+      renderer!.root
+        .findAll((node) => node.type === "view" && node.props.style?.transform !== undefined)
+        .at(-1)!.props.style.transform[0].translateX;
+    const row = () =>
+      createElement(
+        SwipeableRow,
+        { swipe: leaving, rowKey: "play:1" } as unknown as RowProps,
+        createElement("text", null, "x"),
+      );
+    await act(() => {
+      renderer = create(row());
+    });
+    try {
+      await act(() =>
+        rowViews(renderer!)[0]!.props.onLayout({ nativeEvent: { layout: { width: 300 } } }),
+      );
+      await act(() =>
+        scope.__wavePan!.onDeactivate({ translationX: -200, velocityX: 0, canceled: false }),
+      );
+      assert.equal(place(), -300);
+      await act(async () => scope.__waveTimingDone!(true));
+      await act(() => renderer!.update(row()));
+      assert.equal(place(), left ? -300 : 0);
+    } finally {
+      await act(() => renderer?.unmount());
+    }
+  }
+});
+
+test("TalkBack is offered an action both sides run once", () => {
+  const remove = { ...side("Remove from History"), action: "removeFromHistory" as never };
+  const ran: string[] = [];
+  const both = swipeAccessibility(
+    { right: { ...remove, run: () => void ran.push("removed") }, left: remove },
+    undefined,
+    undefined,
+  );
+  assert.deepEqual(
+    both.accessibilityActions.map(({ label }) => label),
+    ["Remove from History"],
+  );
+  const [{ name: actionName }] = both.accessibilityActions as [{ name: string }];
+  both.onAccessibilityAction({ nativeEvent: { actionName } } as never);
+  assert.deepEqual(ran, ["removed"]);
+  assert.equal(
+    swipeAccessibility({ right: side("Queue"), left: remove }, undefined, undefined)
+      .accessibilityActions.length,
+    2,
+  );
+  assert.equal(
+    swipeAccessibility({ right: null, left: remove }, undefined, undefined).accessibilityActions
+      .length,
+    1,
+  );
 });
