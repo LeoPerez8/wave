@@ -52,7 +52,7 @@ export type PlaylistSong = (
 
 const hasStoredEntries = (db: LibraryDatabase, id: number) =>
   db.get(sql`SELECT 1 FROM playlist_items WHERE playlist_id=${id}
-    AND deleted=0 AND yt_song IS NOT NULL LIMIT 1`) !== undefined;
+    AND deleted=0 AND yt_song IS NOT NULL LIMIT 1`) != null;
 
 // Match Core's readPlaylistYtSong shape so malformed, unsearched and unavailable entries
 // do not occupy positions. Decode full song metadata only for rows returned by SQLite.
@@ -226,7 +226,7 @@ export const playlistSongs = (
 const hasFavoritesWithoutFile = (db: LibraryDatabase) =>
   db.get(sql`SELECT 1 FROM song_stars s WHERE s.deleted=0 AND NOT EXISTS (
     SELECT 1 FROM song_files f JOIN tracks t ON t.id=f.track_id WHERE f.song_id=s.song_id)
-    LIMIT 1`) !== undefined;
+    LIMIT 1`) != null;
 
 /**
  * Favorites with starred songs without a file among its songs (docs/spec.md, Favorites): both

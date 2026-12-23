@@ -130,7 +130,7 @@ const linkRows = (db: LibraryDatabase, table: LinkTable) =>
 export const readLibraryCredits = (db: LibraryDatabase): LibraryCreditsRead => {
   const stamp = db.get<{ revision: number; verified: number | null }>(
     sql`SELECT revision, verified FROM credit_revision`,
-  );
+  )!;
   const verified = stamp.verified === stamp.revision;
   return {
     revision: stamp.revision,
@@ -609,7 +609,7 @@ export const relinkCreditsIfUnlinked = (db: LibraryDatabase, splits: CreditSplit
   const unlinked = db.get<{ unlinked: number }>(sql`SELECT
     EXISTS (SELECT 1 FROM tracks WHERE id NOT IN (SELECT track_id FROM track_artists))
     OR EXISTS (SELECT 1 FROM albums WHERE id NOT IN (SELECT album_id FROM album_artists))
-    AS "unlinked"`);
+    AS "unlinked"`)!;
   if (!unlinked.unlinked) return;
   db.transaction((tx) => {
     splits.stale = true;

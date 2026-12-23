@@ -248,7 +248,7 @@ export const createPlaylists = (options: PlaylistOptions) => {
       const row = db.get<{ name: string; hasImage: number }>(
         sql`SELECT name, image_path IS NOT NULL AS hasImage FROM playlists WHERE id=${playlistId} AND deleted=0`,
       );
-      return row === undefined
+      return row == null
         ? null
         : {
             name: row.name,

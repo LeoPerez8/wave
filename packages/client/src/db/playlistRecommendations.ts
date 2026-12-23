@@ -27,7 +27,7 @@ const selectPlaylistRecommendationTracks = (
   if (
     offer === undefined
       ? selectPlaylist(db, playlistId) === null
-      : db.get(sql`SELECT 1 FROM playlists WHERE id = ${playlistId} AND NOT deleted`) === undefined
+      : db.get(sql`SELECT 1 FROM playlists WHERE id = ${playlistId} AND NOT deleted`) == null
   )
     throw new Error("The playlist no longer exists");
   const entries = selectPlaylistEntries(db, playlistId);
@@ -167,7 +167,7 @@ export const dismissPlaylistRecommendation = (
   now: number,
 ): boolean => {
   // One indexed row: `selectPlaylist` would also read every entry and the mosaic covers.
-  if (db.get(sql`SELECT 1 FROM playlists WHERE id = ${playlistId} AND NOT deleted`) === undefined)
+  if (db.get(sql`SELECT 1 FROM playlists WHERE id = ${playlistId} AND NOT deleted`) == null)
     throw new Error("The playlist no longer exists");
   return (
     db

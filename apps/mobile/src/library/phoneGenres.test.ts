@@ -152,7 +152,7 @@ test("a streamed and a downloaded song with no genre get a classification with e
   assert.deepEqual(streamedSongGenres(db, ["v1"]), [], "a provisional genre isn't shown");
   const filed = db.get<{ genreId: number | null }>(
     sql`SELECT genre_id AS "genreId" FROM tracks WHERE title = 'Downloaded Song'`,
-  );
+  )!;
   assert.equal(filed.genreId, null, "a provisional genre doesn't reach the synced genre");
 });
 
@@ -247,7 +247,7 @@ test("Apple's strict match confirms a downloaded song's genre, written to the so
   const filed = db.get<{ genre: string | null }>(
     sql`SELECT g.name AS genre FROM tracks t LEFT JOIN genres g ON g.id = t.genre_id
       WHERE t.id = ${trackId}`,
-  );
+  )!;
   assert.equal(filed.genre, "Rock", "a confirmed genre reaches the synced genre");
   assert.ok(asked.some((url) => url.startsWith("https://itunes.apple.com/")));
 });

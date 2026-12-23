@@ -52,7 +52,7 @@ before(async () => {
   // What no fixture writes: a disc, an original date, and a credit naming two artists.
   db.run(sql`UPDATE tracks SET disc_number = 2, release_date = '1997-05-21' WHERE id = ${lyrics}`);
   db.run(sql`INSERT OR IGNORE INTO artists (key, name, sort) VALUES ('sza', 'SZA', 'sza')`);
-  const sza = db.get<{ id: number }>(sql`SELECT id FROM artists WHERE key = 'sza'`).id;
+  const sza = db.get<{ id: number }>(sql`SELECT id FROM artists WHERE key = 'sza'`)!.id;
   db.run(sql`DELETE FROM track_artists WHERE track_id = ${shared}`);
   db.run(sql`INSERT INTO track_artists (track_id, artist_id, position)
     SELECT id, artist_id, 0 FROM tracks WHERE id = ${shared}

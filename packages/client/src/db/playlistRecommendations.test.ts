@@ -23,13 +23,19 @@ import {
   star,
   traceQueries,
 } from "./testDatabase.ts";
-import { addToPlaylist, createPlaylist, selectPlaylistEntries } from "./playlists.ts";
+import {
+  addToPlaylist,
+  createPlaylist,
+  deletePlaylist,
+  selectPlaylistEntries,
+} from "./playlists.ts";
 import { addCandidates, selectCandidateCatalog } from "./candidateCatalog.ts";
 import {
   acceptPlaylistRecommendation,
   dismissPlaylistRecommendation,
   selectPlaylistRecommendationInput,
 } from "./playlistRecommendations.ts";
+import { recommendationEntriesPage } from "./recommendationPages.ts";
 
 /** A seed's radio bringing [songs], or every Library song of the input, in order. */
 const radio = (songs: readonly YtAlbumSong[]) => [
@@ -709,4 +715,20 @@ test("Add and Dismiss of a Library offer read rows bounded by the playlist, not 
   assert.deepEqual(large, small);
   // Dismiss: the playlist's own row and the feedback row it wrote.
   assert.equal(small.dismiss, 2);
+});
+
+test("a deleted playlist takes no offer, no dismissal and gives no entries", async () => {
+  const db = await openTestDatabase();
+  const seed = addTrack(db, { title: "Seed", artist: "Radiohead", genre: "Rock" });
+  addTrack(db, { title: "Next", artist: "Radiohead", genre: "Rock" });
+  const { playlistId } = createPlaylist(db, "Gone", [{ source: "library", trackId: seed }], 1);
+  const track = selectPlaylistRecommendationInput(db, playlistId).library.find(
+    (it) => it.id !== String(seed),
+  )!;
+  deletePlaylist(db, playlistId, 2);
+  const offer = { key: "offer", track };
+  const gone = /The playlist no longer exists/;
+  assert.throws(() => acceptPlaylistRecommendation(db, playlistId, offer, 3), gone);
+  assert.throws(() => dismissPlaylistRecommendation(db, playlistId, offer, 3), gone);
+  assert.throws(() => recommendationEntriesPage(db, playlistId, null), gone);
 });

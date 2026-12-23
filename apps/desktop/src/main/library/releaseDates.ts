@@ -64,7 +64,7 @@ export const libraryReleaseSong = (
     sql`SELECT t.title, t.artist_credit AS artist, a.title AS album, t.release_date AS original,
       t.year FROM tracks t LEFT JOIN albums a ON a.id = t.album_id WHERE t.id = ${trackId}`,
   );
-  return song === undefined ? undefined : { ...song, trackId };
+  return song == null ? undefined : { ...song, trackId };
 };
 
 /**
