@@ -7,6 +7,7 @@ import android.os.SystemClock
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.session.MediaController
 import androidx.media3.session.MediaSession
 import expo.modules.wavenative.yt.YtStreamFailure
@@ -16,6 +17,7 @@ import java.time.Duration
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -141,34 +143,28 @@ class PlaybackServiceFilesTest {
     controller.release()
   }
 
-  /** YT Music going off loads a stream held next again (#2748): what was loaded of it before, on either player, never plays. */
-  private fun nextLoadedAgain(overlapMs: Long) {
-    CrossfadeLink.setOverlap(overlapMs)
-    try {
-      load("good", "good2")
-      player.seekTo(52_000)
-      untilOn("good")
-      val second = PlaybackService::class.java.getDeclaredField("secondPlayer").apply { isAccessible = true }
-      if (overlapMs > 0) {
-        until("the next song opens") { (second.get(service.get()) as Player?)?.playbackState == Player.STATE_READY }
-      } else {
-        until("the next song loads") { player.totalBufferedDuration > 9_000 }
-      }
-      File(folder.root, "good2").writeText("not music ".repeat(500))
-      player.addMediaItem(2, songFile(folder.root, "good2"))
-      player.removeMediaItem(1)
-      until("pauses") { !player.playWhenReady }
-      assertEquals("good2", player.currentMediaItem?.mediaId)
-      assertTrue(player.playerError != null)
-      assertEquals(0L, player.currentPosition)
-    } finally {
-      CrossfadeLink.setOverlap(0)
-    }
+  /**
+   * YT Music going off loads a stream held next again (#2748): what was loaded of it goes, and the
+   * crossfade tells it from the one it opened (`CrossfadeHost.nextLoaded`), which a new cover isn't.
+   */
+  @Test fun aNextSongLoadedAgainDropsWhatWasLoaded() {
+    load("good", "good2", playing = false)
+    untilOn("good")
+    player.seekTo(57_000)
+    until("the next song loads") { player.currentPosition == 57_000L && player.totalBufferedDuration > 4_000 }
+    fun next() = player.currentTimeline.getWindow(1, Timeline.Window()).uid
+    val loaded = next()
+    val item = songFile(folder.root, "good2")
+    player.replaceMediaItem(1, PlayerMediaItems.withArtwork(item, "/cover.jpg"))
+    assertEquals(loaded, next())
+    assertTrue(player.totalBufferedDuration > 4_000)
+    File(folder.root, "good2").writeText("not music ".repeat(500))
+    player.addMediaItem(2, item)
+    player.removeMediaItem(1)
+    assertNotEquals(loaded, next())
+    until("what was loaded goes") { player.totalBufferedDuration <= 3_000 }
+    assertEquals("good", player.currentMediaItem?.mediaId)
   }
-
-  @Test fun aNextSongLoadedAgainDropsWhatWasLoaded() = nextLoadedAgain(overlapMs = 0)
-
-  @Test fun aNextSongLoadedAgainDropsTheOneWaitingToFadeIn() = nextLoadedAgain(overlapMs = 3_000)
 
   /**
    * The song playing stops as a stream does once YT Music is off. The failure is told to the

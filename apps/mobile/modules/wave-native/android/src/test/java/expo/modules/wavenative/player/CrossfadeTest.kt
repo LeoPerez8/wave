@@ -237,9 +237,10 @@ class CrossfadeTest {
       val stale = service.second!!
       service.nextLoaded = 1
       service.nextReady = false
-      fade.playTo(service, 179_000)
+      fade.playTo(service, 170_500)
       assertEquals(listOf<String?>("b", "b"), service.opened)
       assertFalse(service.second === stale)
+      fade.playTo(service, 179_000)
       assertEquals(0, service.promoted)
     }
   }
