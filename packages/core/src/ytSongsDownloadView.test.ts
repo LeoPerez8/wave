@@ -4,16 +4,19 @@ import { describe, test } from "node:test";
 import {
   favoritesDownload,
   favoritesDownloadView,
-  indexListDownloads,
   missingSongJobId,
+  seededRandom,
   unsearchedSongJob,
-  ytAlbumDownload,
   ytAlbumDownloadView,
+  ytDownloadsFromJournal,
   ytPlaylistDownload,
   ytPlaylistDownloadView,
+  ytSongsDownload,
 } from "./index.ts";
+import { listDownloadLine } from "./listDownloadProgress.ts";
+import { ytDownloadStatuses } from "./ytDownloads.ts";
 import type {
-  DownloadListMember,
+  AppLanguage,
   FavoritesDownloadEntry,
   YtDownloadJournalJob,
   YtDownloadJournalPhase,
@@ -29,14 +32,6 @@ const song = (videoId: string, title = `Song ${videoId}`): YtSong => ({
   artworkUrl: null,
   explicit: false,
 });
-
-/** A repeatable random number source (mulberry32). */
-const random = (seed: number) => (): number => {
-  seed = (seed + 0x6d2b79f5) | 0;
-  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-  return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296;
-};
 
 const PHASES: readonly YtDownloadJournalPhase[] = [
   "queued",
@@ -129,7 +124,7 @@ interface Lists {
   readonly toCancel: readonly unknown[];
 }
 
-/** The entries a list offers, as its download requests decide them: what the view must agree with. */
+/** The entries a list offers as its download requests decide them: a tap has to find what the view offers. */
 const offered = (
   lists: Lists,
   line: string | null,
@@ -140,58 +135,102 @@ const offered = (
   ...(lists.toCancel.length > 0 ? [cancel] : []),
 ];
 
-/** What a list's row in Playlists counts of [entries]: the page's line has to say the same. */
-const members = (entries: readonly FavoritesDownloadEntry[]): DownloadListMember[] =>
-  entries.flatMap((entry): DownloadListMember[] => {
-    if (entry.source === "stream") return [{ kind: "song", videoId: entry.song.videoId }];
-    if (entry.source !== "library")
-      return [{ kind: "song", videoId: unsearchedSongJob(entry.song).videoId }];
-    return entry.track.path === null ? [] : [{ kind: "file", path: entry.track.path }];
+/**
+ * What a list's page showed before the view was built without its requests (#2695): the
+ * reference the view must match. [entries] as the playlist's rule took them.
+ */
+const oldView = (
+  entries: readonly FavoritesDownloadEntry[],
+  jobs: readonly YtDownloadJournalJob[],
+  inLibrary: (song: YtSong) => boolean,
+  shown: { readonly language: AppLanguage; readonly paused: boolean },
+  [download, cancel]: readonly [string, string],
+) => {
+  const downloads = ytDownloadsFromJournal(jobs);
+  const statusOf = ytDownloadStatuses(downloads);
+  const saved = downloads.jobs.flatMap(({ status }) =>
+    status.kind === "done" ? [status.path] : [],
+  );
+  const listed = entries.flatMap((entry) => {
+    if (entry.source === "library") return [];
+    const one = entry.source === "stream" ? entry.song : unsearchedSongJob(entry.song);
+    const status = statusOf(one.videoId);
+    return entry.source === "unavailable" && status === null
+      ? []
+      : [{ kind: status?.kind, status, missing: !inLibrary(one) }];
   });
+  const landed = entries.filter(
+    (entry) => entry.source === "library" && saved.includes(entry.track.path ?? ""),
+  ).length;
+  const waiting = listed.some(({ kind }) => kind === "queued" || kind === "downloading");
+  const onItsWay = waiting || listed.some(({ kind }) => kind === "saving");
+  const toDownload = listed.some(
+    ({ kind, missing }) => missing && (kind === undefined || kind === "done"),
+  );
+  const toRetry = listed.some(({ kind, missing }) => missing && kind === "failed");
+  return {
+    actions: [
+      ...(toDownload ? [download] : []),
+      ...(toRetry && !onItsWay ? ["retryFailed"] : []),
+      ...(waiting ? [cancel] : []),
+    ],
+    line: listDownloadLine(
+      listed.map(({ status }) => status),
+      landed,
+      shown.language,
+      shown.paused,
+    ),
+    downloaded:
+      (landed > 0 || entries.some((entry) => entry.source === "stream")) &&
+      entries.every((entry) =>
+        entry.source === "library"
+          ? entry.track.path !== null
+          : entry.source === "stream" && inLibrary(entry.song),
+      ),
+  };
+};
+
+/** The favorites [entries] as the old rule took them: a missing song as one the Library lacks. */
+const oldFavorites = (entries: readonly FavoritesDownloadEntry[]) =>
+  entries.map((entry): FavoritesDownloadEntry =>
+    entry.source === "library" && entry.track.path === null
+      ? { source: "stream", song: song(missingSongJobId(entry.track.id), "") }
+      : entry,
+  );
 
 describe("a list's download view", () => {
-  test("it offers exactly what the list's requests would do, in any state, as the journal changes", () => {
-    const next = random(2695);
+  test("it shows what it did before, and offers exactly what a tap would do, as the journal changes", () => {
+    const next = seededRandom("2695");
     const seen = new Set<string>();
+    const names = ["downloadPlaylist", "cancelPlaylistDownload"] as const;
+    const albumNames = ["downloadAlbum", "cancelAlbumDownload"] as const;
     for (let round = 0; round < 1500; round++) {
       const { entries, journals, inLibrary, ...shown } = randomCase(next);
-      const songs = entries.flatMap((entry) => (entry.source === "stream" ? [entry.song] : []));
+      const streams = entries.filter((entry) => entry.source === "stream");
+      const songs = streams.map((entry) => entry.song);
+      const missing = oldFavorites(entries);
       const playlist = ytPlaylistDownloadView(entries, inLibrary);
       const album = ytAlbumDownloadView(songs, inLibrary);
       const favorites = favoritesDownloadView(entries, inLibrary);
       for (const jobs of journals) {
-        const input = { inLibrary, jobs, ...shown };
-        const names = ["downloadPlaylist", "cancelPlaylistDownload"] as const;
+        const input = { inLibrary, jobs };
 
         const playlistView = playlist(jobs, shown);
-        const whole = ytPlaylistDownload(entries, input);
-        assert.deepEqual(playlistView.actions, offered(whole, playlistView.line, names));
-        const index = indexListDownloads(jobs);
-        assert.equal(playlistView.line, index.line(members(entries), shown.language, shown.paused));
-        const landed = entries.some(
-          (entry) =>
-            entry.source === "library" && index.savedPaths.includes(entry.track.path ?? ""),
-        );
-        assert.equal(
-          playlistView.downloaded,
-          (landed || songs.length > 0) &&
-            entries.every((entry) =>
-              entry.source === "library"
-                ? entry.track.path !== null
-                : entry.source === "stream" && inLibrary(entry.song),
-            ),
-        );
+        assert.deepEqual(playlistView, oldView(entries, jobs, inLibrary, shown, names));
+        const tapped = ytPlaylistDownload(entries, input);
+        assert.deepEqual(playlistView.actions, offered(tapped, playlistView.line, names));
         seen.add(`${playlistView.actions.join()} ${playlistView.downloaded}`);
 
         const albumView = album(jobs, shown);
-        const wholeAlbum = ytAlbumDownload(songs, input);
-        assert.deepEqual(
-          albumView.actions,
-          offered(wholeAlbum, albumView.line, ["downloadAlbum", "cancelAlbumDownload"]),
-        );
-        assert.equal(albumView.downloaded, songs.length > 0 && songs.every(inLibrary));
+        assert.deepEqual(albumView, oldView(streams, jobs, inLibrary, shown, albumNames));
+        const tappedAlbum = ytSongsDownload(songs, input);
+        assert.deepEqual(albumView.actions, offered(tappedAlbum, albumView.line, albumNames));
 
         const favoritesView = favorites(jobs, shown);
+        assert.deepEqual(favoritesView, {
+          ...oldView(missing, jobs, inLibrary, shown, names),
+          downloaded: false,
+        });
         const all = favoritesDownload(entries, input);
         assert.deepEqual(
           favoritesView.actions,
@@ -205,7 +244,6 @@ describe("a list's download view", () => {
             names,
           ),
         );
-        assert.equal(favoritesView.downloaded, false);
       }
     }
     // The random lists reached every state a button can show.
@@ -263,29 +301,23 @@ describe("a list's download view", () => {
 
   test("it names an unsearched song's job only when the journal holds one of its title", () => {
     let named = 0;
-    const listed = (title: string) => ({
+    const listed = (title: string, artist: string) => ({
       title,
       // Only the job's name takes what Spotify listed of a song beyond its title.
       get artists(): string[] {
         named++;
-        return ["Artist"];
+        return [artist];
       },
       album: null,
       durationMs: 1000,
       artworkUrl: null,
+      reason: "notFound" as const,
     });
-    const wanted = unsearchedSongJob(listed("Title 7"));
+    const wanted = unsearchedSongJob(listed("Title 7", "Artist"));
     const entries = Array.from({ length: 50 }, (_, n) => ({
       source: "unavailable" as const,
-      song: { ...listed(`Title ${n}`), reason: "notFound" as const },
+      song: listed(`Title ${n}`, n === 7 ? "Artist" : "Another"),
     }));
-    for (const [n, entry] of entries.entries())
-      Object.defineProperty(entry.song, "artists", {
-        get: () => {
-          named++;
-          return [n === 7 ? "Artist" : "Another"];
-        },
-      });
     named = 0;
     const view = ytPlaylistDownloadView(entries, () => false);
     assert.deepEqual(view([]).actions, []);

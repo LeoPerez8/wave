@@ -6,8 +6,14 @@ import {
   FAVORITES_ORIGIN,
   favoritesDownload,
   favoritesDownloadButton,
+  favoritesDownloadView,
 } from "./index.ts";
-import type { FavoritesDownloadEntry, YtDownloadJournalJob, YtSong } from "./index.ts";
+import type {
+  FavoritesDownloadEntry,
+  FavoritesDownloadInput,
+  YtDownloadJournalJob,
+  YtSong,
+} from "./index.ts";
 
 const song = (videoId: string): YtSong & { readonly albumId: null } => ({
   videoId,
@@ -38,6 +44,15 @@ const library = (id: number, path: string | null): FavoritesDownloadEntry => ({
 
 const nothingInLibrary = (): boolean => false;
 
+/** Where the Favorites Download stands and what acting on it does. */
+const favoritesDownloadBoth = (
+  entries: readonly FavoritesDownloadEntry[],
+  input: FavoritesDownloadInput<YtSong>,
+) => ({
+  ...favoritesDownloadView(entries, input.inLibrary)(input.jobs),
+  ...favoritesDownload(entries, input),
+});
+
 describe("the Favorites screen's Download", () => {
   test("queues every favorite without a file and every starred missing song, nothing else", () => {
     const entries: FavoritesDownloadEntry[] = [
@@ -57,7 +72,7 @@ describe("the Favorites screen's Download", () => {
       },
       stream("b"),
     ];
-    const view = favoritesDownload(entries, { inLibrary: nothingInLibrary, jobs: [] });
+    const view = favoritesDownloadBoth(entries, { inLibrary: nothingInLibrary, jobs: [] });
     assert.deepEqual(view.actions, ["downloadPlaylist"]);
     assert.deepEqual(
       view.toDownload.map(({ song: { videoId } }) => videoId),
@@ -69,7 +84,7 @@ describe("the Favorites screen's Download", () => {
   });
 
   test("is hidden once every favorite has a file, not Downloaded", () => {
-    const view = favoritesDownload([library(1, "/one.mp3"), library(2, "/two.mp3")], {
+    const view = favoritesDownloadBoth([library(1, "/one.mp3"), library(2, "/two.mp3")], {
       inLibrary: nothingInLibrary,
       jobs: [],
     });
@@ -79,7 +94,7 @@ describe("the Favorites screen's Download", () => {
 
   test("counts both kinds on the progress line, and Cancel stops both", () => {
     const entries = [stream("a"), library(7, null), library(8, null)];
-    const view = favoritesDownload(entries, {
+    const view = favoritesDownloadBoth(entries, {
       inLibrary: nothingInLibrary,
       jobs: [job("a", { phase: "transferring" }), job("missing:7"), job("missing:8")],
     });
@@ -91,7 +106,7 @@ describe("the Favorites screen's Download", () => {
 
   test("a missing song filled in counts as saved; Retry Failed asks for both kinds again", () => {
     const entries = [stream("a"), library(7, "/seven.mp3"), library(8, null)];
-    const view = favoritesDownload(entries, {
+    const view = favoritesDownloadBoth(entries, {
       inLibrary: nothingInLibrary,
       jobs: [
         job("a", { phase: "failed", reason: "account" }),
@@ -107,7 +122,7 @@ describe("the Favorites screen's Download", () => {
     assert.deepEqual(view.missingToRetry, [8]);
     assert.deepEqual(view.missingToDownload, []);
 
-    const going = favoritesDownload(entries, {
+    const going = favoritesDownloadBoth(entries, {
       inLibrary: nothingInLibrary,
       jobs: [
         job("a"),
@@ -118,7 +133,7 @@ describe("the Favorites screen's Download", () => {
   });
 
   test("a favorite without a file the Library already has isn't asked for", () => {
-    const view = favoritesDownload([stream("a")], {
+    const view = favoritesDownloadBoth([stream("a")], {
       inLibrary: ({ videoId }) => videoId === "a",
       jobs: [],
     });

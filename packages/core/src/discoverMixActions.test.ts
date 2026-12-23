@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { catalogueOf, discoverMixActions, discoverMixPlaylist, ytAlbumDownload } from "./index.ts";
+import {
+  catalogueOf,
+  discoverMixActions,
+  discoverMixPlaylist,
+  ytAlbumDownloadView,
+} from "./index.ts";
 import type { YtAlbumSong, YtDownloadJournalJob } from "./index.ts";
 
 const song = (videoId: string): YtAlbumSong => ({
@@ -18,7 +23,7 @@ const song = (videoId: string): YtAlbumSong => ({
 test("a mix menu queues and saves its songs, and follows the album download through cancel and retry", () => {
   const songs = [song("b"), song("a")];
   const menu = (jobs: readonly YtDownloadJournalJob[]) =>
-    discoverMixActions(ytAlbumDownload(songs, { inLibrary: () => false, jobs }));
+    discoverMixActions(ytAlbumDownloadView(songs, () => false)(jobs));
   assert.deepEqual(menu([]), [
     { action: "playNext", label: "Play Next" },
     { action: "addToQueue", label: "Add to Queue" },
@@ -40,14 +45,11 @@ test("a mix menu queues and saves its songs, and follows the album download thro
     ).at(-1),
     { action: "retryFailed", label: "Retry Failed" },
   );
-  assert.deepEqual(
-    discoverMixActions(ytAlbumDownload(songs, { inLibrary: () => true, jobs: [] })),
-    [
-      { action: "playNext", label: "Play Next" },
-      { action: "addToQueue", label: "Add to Queue" },
-      { action: "saveAsPlaylist", label: "Save as Playlist" },
-    ],
-  );
+  assert.deepEqual(discoverMixActions(ytAlbumDownloadView(songs, () => true)([])), [
+    { action: "playNext", label: "Play Next" },
+    { action: "addToQueue", label: "Add to Queue" },
+    { action: "saveAsPlaylist", label: "Save as Playlist" },
+  ]);
 });
 
 test("a mix name is kept within the imported playlist name limit", () => {
@@ -82,10 +84,9 @@ test("Save as Playlist keeps the mix's name and song order as independent YT Mus
 test("a mix menu reads in Portuguese", () => {
   const songs = [song("b"), song("a")];
   const menu = (jobs: readonly YtDownloadJournalJob[]) =>
-    discoverMixActions(
-      ytAlbumDownload(songs, { inLibrary: () => false, jobs }),
-      catalogueOf("pt-BR"),
-    ).map(({ label }) => label);
+    discoverMixActions(ytAlbumDownloadView(songs, () => false)(jobs), catalogueOf("pt-BR")).map(
+      ({ label }) => label,
+    );
   assert.deepEqual(menu([]), [
     "Reproduzir a seguir",
     "Adicionar à fila",

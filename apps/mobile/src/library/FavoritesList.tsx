@@ -208,7 +208,7 @@ export function FavoritesList({ empty }: { empty: string }) {
         : null,
     [byLastPlayed, sort, orderPlays, plays],
   );
-  // Download (Core's `favoritesDownload`): every favorite without a file and every starred
+  // Download (Core's `favoritesDownloadView`): every favorite without a file and every starred
   // missing song, under the Favorites group; there only while some favorite has no file.
   const download = useFavoritesDownloadButton(entries ?? NO_ENTRIES);
   useScreenContent(entries !== undefined);

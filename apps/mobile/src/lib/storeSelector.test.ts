@@ -4,7 +4,7 @@ import { createElement } from "react";
 import { act, create } from "react-test-renderer";
 
 import { makeExternalStore } from "@wave/client/externalStore";
-import { ytAlbumDownload, type YtDownloadJournalJob } from "@wave/core";
+import { ytAlbumDownloadView, type YtDownloadJournalJob } from "@wave/core";
 
 import { reactCompilerBuilds } from "../perf/reactCompilerBuilds.ts";
 import { equalToDepth, selectFrom, shallowEqual, useStoreSelector } from "./storeSelector.ts";
@@ -129,8 +129,7 @@ test("a download progress tick leaves an album's download view, and its page, un
     total: 100,
   });
   const journal = makeExternalStore<readonly YtDownloadJournalJob[]>([job("a", 0)]);
-  const select = (jobs: readonly YtDownloadJournalJob[]) =>
-    ytAlbumDownload(album, { inLibrary: () => false, jobs });
+  const select = ytAlbumDownloadView(album, () => false);
   let renders = 0;
   const Page = () => {
     renders++;
