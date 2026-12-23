@@ -12,7 +12,7 @@ import {
   type PlayEvent,
   type SyncSongFields,
 } from "@wave/core";
-import { eq, inArray } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 
 import type { IndexedTrack } from "../index.ts";
 import { selectAlbumDetail, selectAlbums } from "../db/albums.ts";
@@ -2690,6 +2690,47 @@ describe("a favorite between devices (#2649)", () => {
       assert.deepEqual(starred(b), again ? ["Lucky"] : []);
       assert.deepEqual(b.db.select().from(schema.syncPending).all(), []);
     }
+  });
+
+  test("the update sends again the playlist entries of files whose song left the account, and only those", async () => {
+    const db = await openTestDatabase({ through: "0101_merged_duplicate_songs" });
+    const songs = ["Lucky", "Airbag", "Paranoid Android", "Exit Music", "Let Down"];
+    const ids = songs.map((title) => addTrack(db, { ...EXIT_MUSIC, title }));
+    // A playlist another account owns keeps its entries as they came.
+    for (const [playlist, shared] of [
+      [1, false],
+      [2, true],
+    ] as const) {
+      db.run(sql`INSERT INTO playlists (id, name, created_at, updated_at, sync_id, changed_at, phone_id)
+        VALUES (${playlist}, 'Drive', 1, 1, ${`list${playlist}`}, 1, 'other')`);
+      if (shared)
+        db.run(sql`INSERT INTO collaborations (playlist_sync_id, owned, members)
+          VALUES (${`list${playlist}`}, 0, '[]')`);
+      for (const [i, trackId] of ids.entries())
+        db.run(sql`INSERT INTO playlist_items (playlist_id, track_id, order_key, sync_id, added_at,
+            changed_at, phone_id, deleted, pushed)
+          VALUES (${playlist}, ${trackId}, ${`a${i}`}, ${`${playlist}-${i}`}, 5000, 5000, 'other',
+            ${songs[i] === "Paranoid Android" ? 1 : 0}, 1)`);
+    }
+    // Airbag's song is still there; Exit Music has no file here; the others left the account.
+    for (const [i, title] of songs.entries())
+      db.run(sql`INSERT INTO account_songs (recording_key, song, changed_at, phone_id, deleted, pushed)
+        SELECT recording_key, NULL, 6000, 'other', ${title === "Airbag" ? 0 : 1}, 1 FROM tracks
+        WHERE id = ${ids[i]}`);
+    db.run(sql`UPDATE tracks SET path = NULL WHERE title = 'Exit Music'`);
+    await migrateTestDatabase(db);
+    assert.deepEqual(
+      db
+        .all<{ id: string; at: number }>(
+          sql`SELECT sync_id AS "id", changed_at AS "at" FROM playlist_items
+            WHERE NOT pushed AND phone_id = (SELECT phone_id FROM phone) ORDER BY sync_id`,
+        )
+        .map(({ id, at }) => [id, at]),
+      [
+        ["1-0", 5_001],
+        ["1-4", 5_001],
+      ],
+    );
   });
 
   test("a phone on an older Wave, which stamps a download's move now, keeps syncing", async () => {

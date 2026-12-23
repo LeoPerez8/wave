@@ -1943,14 +1943,23 @@ const m0101 = `DELETE FROM songs WHERE 0;`;
 // Stars of files whose song another phone took out of the account went up without the song
 // (#2649), so a phone that never had it shows no favorite: they go up again, carrying it now
 // (`syncRows.ts`'s `starRows`), from a phone with the file and from the one that last changed the
-// star, stamped just after their last change so a later unstar wins.
+// star, stamped just after their last change so a later unstar wins. Playlist entries of those
+// files waited in the same way (#2648), and go up again as `resendEntriesOf` sends them.
 const m0102 = `UPDATE song_stars SET changed_at = changed_at + 1,
   phone_id = (SELECT phone_id FROM phone), pushed = 0
 WHERE NOT deleted AND pushed AND (song_id IN (
   SELECT f.song_id FROM account_songs AS a JOIN tracks AS t ON t.recording_key = a.recording_key
   JOIN song_files AS f ON f.track_id = t.id WHERE a.deleted AND t.path IS NOT NULL)
   OR (phone_id = (SELECT phone_id FROM phone)
-    AND sync_id IN (SELECT recording_key FROM account_songs WHERE deleted)));`;
+    AND sync_id IN (SELECT recording_key FROM account_songs WHERE deleted)));
+--> statement-breakpoint
+UPDATE playlist_items SET changed_at = changed_at + 1,
+  phone_id = (SELECT phone_id FROM phone), pushed = 0
+WHERE NOT deleted AND pushed AND track_id IN (
+  SELECT t.id FROM account_songs AS a JOIN tracks AS t ON t.recording_key = a.recording_key
+  WHERE a.deleted AND t.path IS NOT NULL)
+  AND playlist_id IN (SELECT id FROM playlists
+    WHERE sync_id NOT IN (SELECT playlist_sync_id FROM collaborations));`;
 
 /** A migration's step, run in its transaction. */
 type Step = (db: LibraryDatabase) => void;
@@ -2119,7 +2128,7 @@ export default {
         tag: "0101_merged_duplicate_songs",
         breakpoints: true,
       },
-      { idx: 102, when: 1_800_619_200_000, tag: "0102_stars_with_song", breakpoints: true },
+      { idx: 102, when: 1_800_619_200_000, tag: "0102_sent_with_song", breakpoints: true },
     ],
   },
   migrations: {
