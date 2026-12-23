@@ -552,7 +552,7 @@ const wholeHistoryReads = (queries: ReturnType<typeof traceQueries>["queries"]):
 
 describe("a long history", () => {
   test("removing and Undo read the plays' own days, not the history", async () => {
-    const db = await openTestDatabase({ through: "0095_recognized_songs" });
+    const db = await openTestDatabase({ through: "0096_held_playlist_deletes" });
     addPlays(db, 5_000, 60);
     await migrateTestDatabase(db);
     settle(db);
@@ -571,7 +571,7 @@ describe("a long history", () => {
   });
 
   test("removing many plays at once leaves the totals right", async () => {
-    const db = await openTestDatabase({ through: "0095_recognized_songs" });
+    const db = await openTestDatabase({ through: "0096_held_playlist_deletes" });
     addPlays(db, 5_000, 60);
     await migrateTestDatabase(db);
     settle(db);
@@ -592,7 +592,7 @@ describe("a long history", () => {
   });
 
   test("a play removed while an upgrade's totals are still being summed leaves them right", async () => {
-    const db = await openTestDatabase({ through: "0095_recognized_songs" });
+    const db = await openTestDatabase({ through: "0096_held_playlist_deletes" });
     addPlays(db, 5_000, 60);
     await migrateTestDatabase(db);
     settleKeptTotals(db, { songs: 1 });
@@ -605,6 +605,22 @@ describe("a long history", () => {
     );
     assert.deepEqual(songTotalsDrift(db), []);
     closeTestDatabase(db);
+  });
+
+  test("an upgrade from before held playlist deletes too ends as a new install does", async () => {
+    const schemaOf = (db: TestDatabase) =>
+      db.all(sql`SELECT type, name, sql AS body FROM sqlite_master ORDER BY type, name`);
+    const db = await openTestDatabase({ through: "0095_recognized_songs" });
+    addPlays(db, 20, 4);
+    await migrateTestDatabase(db);
+    const fresh = await openTestDatabase();
+    assert.deepEqual(schemaOf(db), schemaOf(fresh));
+    assert.deepEqual(db.all(sql`SELECT * FROM held_playlist_deletes`), []);
+    settle(db);
+    assert.deepEqual(removePlays(db, [3], NOW), [3]);
+    assert.equal(listeningHistory(db).rows.length, 19);
+    closeTestDatabase(db);
+    closeTestDatabase(fresh);
   });
 
   test("the upgrade reads and rewrites no play", async () => {

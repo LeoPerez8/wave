@@ -2,7 +2,7 @@
 import { favoriteWithoutFileVideo, ytTrackId, type TasteHistory } from "@wave/core";
 import { sql } from "drizzle-orm";
 import type { LibraryDatabase } from "./database.ts";
-import { selectFavoritesWithoutFileChanged } from "./favoritesWithoutFile.ts";
+import { selectFavoritesWithoutFile } from "./favoritesWithoutFile.ts";
 import { songFileSql } from "./songs.ts";
 import { streamedTrack } from "./stats.ts";
 import {
@@ -80,8 +80,8 @@ export const tasteFavoritesPage = (
   after: number,
 ): GraphPage<TasteHistory["favorites"][number], number> => {
   // A page of songs' stars, by song, and each live one's Library files (`stars.ts`).
-  const stars = db.all<{ songId: number; changedAt: number; deleted: number }>(sql`
-    SELECT song_id AS songId, changed_at AS changedAt, deleted
+  const stars = db.all<{ songId: number; starredAt: number; deleted: number }>(sql`
+    SELECT song_id AS songId, added_at AS starredAt, deleted
     FROM song_stars WHERE song_id > ${after} ORDER BY song_id LIMIT ${GRAPH_PAGE_SIZE}`);
   const live = stars.filter((star) => star.deleted === 0);
   const files =
@@ -92,11 +92,11 @@ export const tasteFavoritesPage = (
           JOIN tracks AS t ON t.id = f.track_id
           WHERE f.song_id IN (SELECT value FROM json_each(${JSON.stringify(live.map((star) => star.songId))}))
           ORDER BY f.track_id`);
-  const changed = new Map(live.map((star) => [star.songId, star.changedAt]));
+  const starredAt = new Map(live.map((star) => [star.songId, star.starredAt]));
   return {
     rows: files.map(({ songId, trackId }) => ({
       trackId: String(trackId),
-      changedAt: changed.get(songId) ?? 0,
+      starredAt: starredAt.get(songId) ?? 0,
     })),
     next: stars.at(-1)?.songId ?? null,
   };
@@ -105,21 +105,21 @@ export const tasteFavoritesPage = (
 /** A starred song without a file as the taste profile weighs it: a star, with the artists its song credits. */
 export interface TasteFavoriteWithoutFile {
   readonly trackId: string;
-  readonly changedAt: number;
+  readonly starredAt: number;
   readonly artists: readonly string[];
 }
 
 /**
  * The starred songs without a file, each by its queue id (its video's, or its own id for an
- * unsearched song), with when its star changed and its song's artists: the Library has no
+ * unsearched song), with when it was starred and its song's artists: the Library has no
  * file to tell them. At most the account's favorites, so one read.
  */
 export const tasteFavoritesWithoutFile = (db: LibraryDatabase): TasteFavoriteWithoutFile[] =>
-  selectFavoritesWithoutFileChanged(db).map(({ favorite, changedAt }) => {
+  selectFavoritesWithoutFile(db).map((favorite) => {
     const videoId = favoriteWithoutFileVideo(favorite);
     return {
       trackId: videoId === null ? favorite.id : ytTrackId(videoId),
-      changedAt,
+      starredAt: favorite.addedAt,
       artists: favorite.song.song.artists,
     };
   });
@@ -164,7 +164,7 @@ const TASTE_WRITES: readonly string[] = [
   "UPDATE OF id ON albums",
   "INSERT ON song_stars",
   "DELETE ON song_stars",
-  "UPDATE OF song_id, changed_at, deleted ON song_stars",
+  "UPDATE OF song_id, added_at, deleted ON song_stars",
   "INSERT ON dislikes",
   "DELETE ON dislikes",
   "UPDATE OF song_key, artists, disliked_at, deleted ON dislikes",

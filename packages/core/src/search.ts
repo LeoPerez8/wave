@@ -566,3 +566,18 @@ export const rememberSearch = (recent: readonly string[], query: string): readon
   const others = recent.filter((search) => normalizeSearchText(search) !== key);
   return [query.replace(/\s+/g, " ").trim(), ...others].slice(0, RECENT_SEARCHES);
 };
+
+/**
+ * The recent searches once Undo puts [cleared] back: after those made [since], each search once
+ * (as `rememberSearch` compares them) and no more than are kept. Both come newest first.
+ */
+export const restoreSearches = <S extends { readonly query: string }>(
+  since: readonly S[],
+  cleared: readonly S[],
+): readonly S[] => {
+  const again = new Set(since.map(({ query }) => normalizeSearchText(query)));
+  return [...since, ...cleared.filter(({ query }) => !again.has(normalizeSearchText(query)))].slice(
+    0,
+    RECENT_SEARCHES,
+  );
+};

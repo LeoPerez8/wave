@@ -35,7 +35,7 @@ import {
   songVideoSql,
   streamCandidate,
 } from "./songs.ts";
-import { starSongs } from "./stars.ts";
+import { starSongs, type UnstarredSong } from "./stars.ts";
 import { playRecordingKey } from "./sync.ts";
 import { selectAlbums } from "./albums.ts";
 import { streamedSongsOf } from "./streamedSongs.ts";
@@ -535,7 +535,8 @@ const BATCH = 500;
 
 /**
  * The stars alone, as [setFavorites] writes them, in [tx]: on the songs of the tracks
- * [trackIds] (`stars.ts`), so every file of a starred song is starred.
+ * [trackIds] (`stars.ts`), so every file of a starred song is starred. Returns the stars an
+ * unstar took off.
  */
 export const writeFavorites = (
   tx: LibraryDatabase,
@@ -543,9 +544,15 @@ export const writeFavorites = (
   on: boolean,
   now: number,
   addedAt: number = now,
-): void => {
-  starSongs(tx, songsOfTracks(tx, trackIds), on, now, addedAt);
-};
+): UnstarredSong[] => starSongs(tx, songsOfTracks(tx, trackIds), on, now, addedAt);
+
+/** What `setFavorites` changed besides the stars asked for. */
+export interface FavoritesSet {
+  /** The keys of the dislikes a star removed. */
+  readonly undisliked: readonly string[];
+  /** The stars an unstar took off, for Undo (`restoreStars`). */
+  readonly unstarred: readonly UnstarredSong[];
+}
 
 /**
  * Removes the dislikes of the tracks just starred, in [tx]: a favorite isn't
@@ -596,7 +603,7 @@ const removeStarredDislikes = (
  * stamping each star that changes (`changeStamp`). Songs starred already keep when they were
  * starred; unstarring leaves the star as a tombstone, and starring again brings it back,
  * starred at [addedAt]. A star removes its song's dislike, whoever sets it (a menu, an
- * import); unstarring leaves the dislikes alone. Returns the keys of the dislikes removed.
+ * import); unstarring leaves the dislikes alone.
  */
 export const setFavorites = (
   db: LibraryDatabase,
@@ -604,10 +611,10 @@ export const setFavorites = (
   on: boolean,
   now: number,
   addedAt: number = now,
-): string[] =>
+): FavoritesSet =>
   db.transaction((tx) => {
-    writeFavorites(tx, trackIds, on, now, addedAt);
-    return on ? removeStarredDislikes(tx, trackIds, now) : [];
+    const unstarred = writeFavorites(tx, trackIds, on, now, addedAt);
+    return { undisliked: on ? removeStarredDislikes(tx, trackIds, now) : [], unstarred };
   });
 
 /** Home's sections that follow plays: they change as songs are played, nothing else does. */

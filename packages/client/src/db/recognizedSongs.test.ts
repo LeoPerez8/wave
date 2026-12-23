@@ -10,6 +10,7 @@ import {
   keepRecognizedSong,
   listRecognizedSongs,
   removeRecognizedSong,
+  restoreRecognizedSongs,
 } from "./recognizedSongs.ts";
 import { tracks } from "./schema.ts";
 
@@ -74,4 +75,35 @@ test("Remove takes one match off; Clear history takes them all", async () => {
   );
   clearRecognizedSongs(db);
   assert.deepEqual(listRecognizedSongs(db), []);
+});
+
+test("Undo puts a removed match, and a cleared list, back as they were", async () => {
+  const db = await openTestDatabase();
+  const id = addTrack(db, { title: "Song", artworkHash: "abc" });
+  // Two at the same time are told apart by their ids.
+  keepRecognizedSong(db, "a", 1000, id);
+  keepRecognizedSong(db, "b", 1000, null);
+  keepRecognizedSong(db, "c", 3000, null);
+  const before = listRecognizedSongs(db);
+  restoreRecognizedSongs(db, removeRecognizedSong(db, before[1]!.id));
+  assert.deepEqual(listRecognizedSongs(db), before);
+  assert.deepEqual(removeRecognizedSong(db, -1), []);
+
+  const cleared = clearRecognizedSongs(db);
+  keepRecognizedSong(db, "since", 4000, null);
+  restoreRecognizedSongs(db, cleared);
+  restoreRecognizedSongs(db, cleared);
+  assert.deepEqual(listRecognizedSongs(db).slice(1), before);
+  assert.equal(listRecognizedSongs(db)[0]?.match, "since");
+});
+
+test("Undo of a full list's clear keeps the newest 500", async () => {
+  const db = await openTestDatabase();
+  for (let i = 0; i < RECOGNIZED_SONGS_KEPT; i++) keepRecognizedSong(db, `m${i}`, 1000 + i, null);
+  const cleared = clearRecognizedSongs(db);
+  keepRecognizedSong(db, "since", 5000, null);
+  restoreRecognizedSongs(db, cleared);
+  const kept = listRecognizedSongs(db);
+  assert.equal(kept.length, RECOGNIZED_SONGS_KEPT);
+  assert.deepEqual([kept[0]?.match, kept.at(-1)?.match], ["since", "m1"]);
 });

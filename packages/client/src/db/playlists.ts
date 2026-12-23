@@ -335,21 +335,26 @@ const INSERT_CHUNK = 200;
 
 /**
  * Inserts playlist entries [rows] (any number), in inserts of a size SQLite takes, each streamed
- * one with its match title (#1661).
+ * one with its match title (#1661). Returns the entries' ids.
  */
 const insertPlaylistItems = (
   db: LibraryDatabase,
   rows: readonly (typeof schema.playlistItems.$inferInsert)[],
-): void => {
+): number[] => {
+  const itemIds: number[] = [];
   for (let i = 0; i < rows.length; i += INSERT_CHUNK) {
-    db.insert(schema.playlistItems)
+    const inserted = db
+      .insert(schema.playlistItems)
       .values(
         rows
           .slice(i, i + INSERT_CHUNK)
           .map((row) => ({ ...row, matchTitle: storedMatchTitle(row.ytSong ?? null) })),
       )
-      .run();
+      .returning({ id: schema.playlistItems.id })
+      .all();
+    for (const { id } of inserted) itemIds.push(id);
   }
+  return itemIds;
 };
 
 /**
@@ -386,7 +391,7 @@ const rekey = (db: LibraryDatabase, rekeyed: readonly OrderedEntry[], now: numbe
 
 /**
  * Inserts [songs] as entries of a playlist at [index] of its [entries], in
- * the order given, each with its order key (Core's `placeEntries`).
+ * the order given, each with its order key (Core's `placeEntries`). Returns the entries' ids.
  */
 const placeSongs = (
   db: LibraryDatabase,
@@ -395,11 +400,11 @@ const placeSongs = (
   index: number,
   songs: readonly PlaylistSong[],
   now: number,
-): void => {
-  if (songs.length === 0) return;
+): number[] => {
+  if (songs.length === 0) return [];
   const { keys, rekeyed } = placeEntries(entries, index, songs.length);
   rekey(db, rekeyed, now);
-  insertPlaylistItems(
+  return insertPlaylistItems(
     db,
     songs.map((song, i) => ({
       playlistId,
@@ -518,43 +523,65 @@ const lastEntry = (db: LibraryDatabase, playlistId: number): OrderedEntry | null
 /**
  * Appends [songs] to a playlist, Library tracks and YT Music songs alike,
  * except those it already holds (Core's `planPlaylistSongs`); returns how many
- * went in and how many were skipped. Run it inside the caller's transaction.
+ * went in, as which entries, and how many were skipped. Run it inside the caller's transaction.
  */
 export const appendPlaylistSongs = (
   db: LibraryDatabase,
   playlistId: number,
   songs: readonly PlaylistSong[],
   now: number,
-): { readonly added: number; readonly alreadyIn: number } => {
+): Pick<PlaylistAddResult, "added" | "alreadyIn" | "itemIds"> => {
   countAppend(playlistId);
-  if (songs.length === 0) return { added: 0, alreadyIn: 0 };
+  if (songs.length === 0) return { added: 0, alreadyIn: 0, itemIds: [] };
   const plan = planPlaylistSongs(heldAmong(db, playlistId, songs), songs);
   // At the end, the new keys only depend on the last entry's (Core's `placeEntries`).
   const last = lastEntry(db, playlistId);
   const entries = last === null ? [] : [last];
-  placeSongs(db, playlistId, entries, entries.length, plan.add, now);
-  return { added: plan.add.length, alreadyIn: plan.alreadyIn };
+  const itemIds = placeSongs(db, playlistId, entries, entries.length, plan.add, now);
+  return { added: plan.add.length, alreadyIn: plan.alreadyIn, itemIds };
 };
 
-/** Removes the entries [itemIds] of a playlist (all of them if not given), leaving tombstones. */
+/**
+ * Removes the entries [itemIds] of a playlist (all of them if not given), leaving tombstones the
+ * Graveyard doesn't list. Returns those that went.
+ */
 const tombstoneEntries = (
   db: LibraryDatabase,
   playlistId: number,
   itemIds: readonly number[] | undefined,
   now: number,
-): void => {
+): number[] => {
   const { playlistItems } = schema;
-  db.update(playlistItems)
+  return db
+    .update(playlistItems)
     .set({ deleted: true, ...stamped(playlistItems, now) })
     .where(
       and(
         eq(playlistItems.playlistId, playlistId),
         live,
-        itemIds === undefined ? undefined : inArray(playlistItems.id, [...itemIds]),
+        itemIds === undefined ? undefined : sql`${playlistItems.id} IN ${jsonList(itemIds)}`,
       ),
     )
-    .run();
+    .returning({ id: playlistItems.id })
+    .all()
+    .map((row) => row.id);
 };
+
+/**
+ * Undo of an add: the entries [itemIds] it made (`PlaylistAddResult`) leave the playlist, for
+ * every member of a collaborative one, and skip the Graveyard. One removed since stays as it is.
+ */
+export const undoPlaylistAdd = (
+  db: LibraryDatabase,
+  playlistId: number,
+  itemIds: readonly number[],
+  now: number,
+): void =>
+  db.transaction((tx) => {
+    const { playlists } = schema;
+    if (tombstoneEntries(tx, playlistId, itemIds, now).length > 0)
+      tx.update(playlists).set({ updatedAt: now }).where(eq(playlists.id, playlistId)).run();
+  });
 
 /**
  * Makes a playlist hold exactly [songs], in that order (an import's
@@ -2089,15 +2116,19 @@ export const renamePlaylist = (db: LibraryDatabase, id: number, name: string, no
       .run();
   });
 
-/** Deletes a playlist: it and its entries stay as tombstones, which nothing lists. */
-export const deletePlaylist = (db: LibraryDatabase, id: number, now: number): void =>
+/**
+ * Deletes a playlist: it and its entries stay as tombstones, which nothing lists. Returns the
+ * entries that went with it, for Undo (`playlistDeletion.ts`).
+ */
+export const deletePlaylist = (db: LibraryDatabase, id: number, now: number): number[] =>
   db.transaction((tx) => {
     const { playlists } = schema;
-    tombstoneEntries(tx, id, undefined, now);
+    const itemIds = tombstoneEntries(tx, id, undefined, now);
     tx.update(playlists)
       .set({ deleted: true, updatedAt: now, ...stamped(playlists, now) })
       .where(and(eq(playlists.id, id), livePlaylist))
       .run();
+    return itemIds;
   });
 
 /** Appends the songs a playlist doesn't hold yet (Core's `planPlaylistSongs`); fails when it's gone. */

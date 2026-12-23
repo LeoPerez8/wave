@@ -46,6 +46,7 @@ import {
   magicQueueKeepsPlayingSong,
   magicQueueShare,
   magicSessionSliders,
+  magicRemovalUndone,
   magicSignal,
   sliderStepLabel,
   startDjQueue as startDjSession,
@@ -989,6 +990,20 @@ export const layer = Layer.effectDiscard(
       });
     };
 
+    /** Takes back what removing [trackIds] taught, now that Undo put them back in Up Next. */
+    const unteachRemoved = (sessionId: string, trackIds: readonly string[]): void => {
+      if (trackIds.length === 0) return;
+      // The removal's own signal may still be on its way.
+      const undone = Promise.all(pendingSignals).then(() => {
+        const session = activeMagicSession();
+        if (session?.id !== sessionId) return;
+        const without = magicRemovalUndone(session, trackIds);
+        if (without !== session) save(without);
+      });
+      pendingSignals.add(undone);
+      void undone.finally(() => pendingSignals.delete(undone));
+    };
+
     /** The session whose batch is being completed and queued, past its radios' wait. */
     let completing: MagicSession["id"] | null = null;
 
@@ -1488,9 +1503,10 @@ export const layer = Layer.effectDiscard(
         );
       if (wantsMagicBatch(session, state, songLength) && batchStart?.id !== session.id)
         batchStart = { id: session.id, at: Date.now(), first: session.used.length <= 1 };
-      const { added, removed } = magicQueueEdits(session, before, state);
+      const { added, removed, restored } = magicQueueEdits(session, before, state);
       teach("added", added);
       teach("removed", removed);
+      unteachRemoved(session.id, restored);
       fork(fill);
       if (standInDue(session)) fork(standIn, "Magic Queue stand-in");
     };

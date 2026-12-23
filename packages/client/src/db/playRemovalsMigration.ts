@@ -1,5 +1,5 @@
 /**
- * Migration `0096_play_removals` (#2632, #2671): the owner can remove a play from Listening
+ * Migration `0097_play_removals` (#2632, #2671): the owner can remove a play from Listening
  * History. `play_removals` says which plays are removed, by the play's id on every phone, and
  * `play_events.removed` repeats it on the play's row, where every total and list leaves the play
  * out. Triggers keep the two equal whichever comes first, the removal or the play's id; a play

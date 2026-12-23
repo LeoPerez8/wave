@@ -5,11 +5,14 @@ import {
   listRoots,
   addRoot,
   removeRootSync,
+  clearRecentSearches,
   rememberSearchSync,
+  restoreRecentSearches,
   listRecentSearchesSync,
   countTracks,
   artworkPalette,
 } from "./libraryQueries.ts";
+import * as schema from "./schema.ts";
 import { creditSplits } from "./credits.ts";
 import { addTrack, closeTestDatabase, openTestDatabase, traceQueries } from "./testDatabase.ts";
 
@@ -65,6 +68,28 @@ test("a cover's colours are read by the artwork table's key, not a scan", async 
       queries.flatMap((query) => query.plan).filter((step) => /^SCAN artwork\b/u.test(step)),
       [],
     );
+  } finally {
+    closeTestDatabase(db);
+  }
+});
+
+test("Undo of a clear puts the recent searches back at their times, after those made since", async () => {
+  const db = await openTestDatabase();
+  try {
+    for (const [at, query] of ["Low Lamp", "Night Ferry", "Harbor"].entries())
+      rememberSearchSync(db, query, 1_000 * (at + 1));
+    const stored = () => db.select().from(schema.recentSearches).all();
+    const byQuery = (a: { query: string }, b: { query: string }) => a.query.localeCompare(b.query);
+    const before = stored().toSorted(byQuery);
+
+    const list = restoreRecentSearches(db, clearRecentSearches(db));
+    assert.deepEqual(list, ["Harbor", "Night Ferry", "Low Lamp"]);
+    assert.deepEqual(stored().toSorted(byQuery), before);
+
+    const cleared = clearRecentSearches(db);
+    rememberSearchSync(db, "night ferry", 9_000);
+    assert.deepEqual(restoreRecentSearches(db, cleared), ["night ferry", "Harbor", "Low Lamp"]);
+    assert.deepEqual(listRecentSearchesSync(db), ["night ferry", "Harbor", "Low Lamp"]);
   } finally {
     closeTestDatabase(db);
   }

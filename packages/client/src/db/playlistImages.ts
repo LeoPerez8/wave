@@ -7,9 +7,10 @@
  * delete. Kept free of Expo so the store tests run it against a real SQLite
  * (`testDatabase.ts`).
  */
-import { and, eq, isNotNull, or } from "drizzle-orm";
+import { and, eq, isNotNull, notInArray, or } from "drizzle-orm";
 
 import type { LibraryDatabase } from "./database.ts";
+import { notHeld } from "./heldDeletes.ts";
 import * as schema from "./schema.ts";
 
 /**
@@ -121,13 +122,19 @@ export const removePlaylistImage = (db: LibraryDatabase, id: number): string[] =
 /**
  * The image files of deleted playlists (here or on another phone, through the
  * Wave account), originals included, handed back once to delete: the
- * playlists keep no image.
+ * playlists keep no image. Those Undo can still bring back keep theirs: the ones of [undoable],
+ * and the held deletes (`playlistDeletion.ts`).
  */
-export const takeDeletedPlaylistImages = (db: LibraryDatabase): string[] =>
+export const takeDeletedPlaylistImages = (
+  db: LibraryDatabase,
+  undoable: ReadonlySet<number> = new Set(),
+): string[] =>
   db.transaction((tx) => {
     const { playlists } = schema;
     const gone = and(
       eq(playlists.deleted, true),
+      notInArray(playlists.id, [...undoable]),
+      notHeld(playlists.id),
       or(
         isNotNull(playlists.imagePath),
         isNotNull(playlists.imageThumbPath),

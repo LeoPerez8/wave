@@ -228,7 +228,7 @@ ${mKeptTotalsBySong}
 `;
 
 /**
- * Part of migration `0096_play_removals` (#2671): `song_totals` leaves removed plays out. A
+ * Part of migration `0097_play_removals` (#2671): `song_totals` leaves removed plays out. A
  * removal takes the play's own difference and its Undo adds it again, never the song summed anew.
  */
 export const mSongTotalsWithRemovals = `DROP TRIGGER song_totals_insert;
@@ -294,7 +294,7 @@ export const buildSongs = (db: LibraryDatabase): void => {
   // One pass sums every song's totals; the kept totals seed theirs in the app's steps, so what
   // linking owed them is moot.
   db.run(sql`DELETE FROM song_totals`);
-  // The history as it stands here: plays can't be removed before `0096_play_removals`.
+  // The history as it stands here: plays can't be removed before `0097_play_removals`.
   db.run(
     sql.raw(
       `INSERT INTO song_totals (${SONG_TOTALS_COLUMNS}) ${songTotalsOf("song_id IS NOT NULL")}`,

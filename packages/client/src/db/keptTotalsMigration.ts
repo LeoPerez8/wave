@@ -642,7 +642,7 @@ CREATE TRIGGER kept_album_insert AFTER INSERT ON albums BEGIN
 END;`;
 
 /**
- * Part of migration `0096_play_removals` (#2671): the kept totals count the plays not removed.
+ * Part of migration `0097_play_removals` (#2671): the kept totals count the plays not removed.
  * Only the triggers over the plays change. Removing a play or undoing it writes `removed` on its
  * row, which owes its day and moves its recording's and playlist's counts as any other change to
  * the play does. No play is removed yet, so the totals kept stand as they are.

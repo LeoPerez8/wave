@@ -154,7 +154,7 @@ describe("The live taste profile", () => {
   });
 
   test("unstarring a song takes its favorite back at once", async () => {
-    let history: TasteHistory = { ...NO_HISTORY, favorites: [{ trackId: "7", changedAt: NOW }] };
+    let history: TasteHistory = { ...NO_HISTORY, favorites: [{ trackId: "7", starredAt: NOW }] };
     const { live } = liveTaste(() => history);
     assert.equal(await songScore(live, "7"), 3);
     history = NO_HISTORY;
@@ -163,7 +163,7 @@ describe("The live taste profile", () => {
   });
 
   test("an unstar while the profile is being derived isn't lost", async () => {
-    let history: TasteHistory = { ...NO_HISTORY, favorites: [{ trackId: "7", changedAt: NOW }] };
+    let history: TasteHistory = { ...NO_HISTORY, favorites: [{ trackId: "7", starredAt: NOW }] };
     const { live, holdDerivation } = liveTaste(() => history);
     const release = holdDerivation();
     const first = runTestPromise(live.profile);
@@ -287,7 +287,7 @@ test("due Home and mixes keep one live profile; a later history snapshot counts 
   history = {
     ...NO_HISTORY,
     plays: [playedThrough("8")],
-    favorites: [{ trackId: "7", changedAt: NOW }],
+    favorites: [{ trackId: "7", starredAt: NOW }],
   };
   await runTestPromise(live.marked("favorite", ["7"], NOW));
   await runTestPromise(live.played(playedThrough("8")));

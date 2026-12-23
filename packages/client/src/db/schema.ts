@@ -846,6 +846,17 @@ export const privateCopyNotices = sqliteTable("private_copy_notices", {
     .references(() => playlists.id, { onDelete: "cascade" }),
 });
 
+/**
+ * Collaborative playlists deleted here whose toast still offers Undo (`playlistDeletion.ts`):
+ * hidden as deleted (`playlists.deleted`), with nothing of them sent, until the delete is
+ * confirmed. This device only.
+ */
+export const heldPlaylistDeletes = sqliteTable("held_playlist_deletes", {
+  playlistId: integer("playlist_id")
+    .primaryKey()
+    .references(() => playlists.id, { onDelete: "cascade" }),
+});
+
 /** Where syncing with the Wave account stands. A single row, id 1. */
 export const syncState = sqliteTable("sync_state", {
   id: integer("id").primaryKey(),
