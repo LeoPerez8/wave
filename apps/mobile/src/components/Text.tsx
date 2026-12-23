@@ -5,6 +5,7 @@ import { createAnimatedComponent } from "react-native-reanimated";
 
 import { useLocalisation } from "@/localisation/localisation";
 
+import { useTextDensity } from "./textDensity";
 import {
   textStyle,
   toneClass,
@@ -55,7 +56,8 @@ const useShownWords = ({
  * Artist" and "Unknown Album" are translated where they are drawn, and nowhere else (#2739).
  */
 export function PlainText({ verbatim, ...props }: TextProps & Verbatim) {
-  return <NativeText {...props} {...useShownWords({ ...props, verbatim })} />;
+  const words = useShownWords({ ...props, verbatim });
+  return <NativeText key={useTextDensity()} {...props} {...words} />;
 }
 
 type Props<V extends TextVariant> = Omit<TextProps, "style"> &
@@ -91,12 +93,20 @@ export function Text<V extends TextVariant>({
   ...props
 }: Props<V>) {
   const words = useShownWords({ ...props, verbatim });
+  const density = useTextDensity();
   const set = textStyle(variant, { weight, tone, tabular });
   const classes = className === undefined ? set.className : `${set.className} ${className}`;
   const styles = style === undefined ? set.style : [set.style, style];
-  if (animated) return <AnimatedText {...props} {...words} className={classes} style={styles} />;
+  if (animated)
+    return <AnimatedText key={density} {...props} {...words} className={classes} style={styles} />;
   return (
-    <NativeText {...props} {...words} className={classes} style={styles as TextProps["style"]} />
+    <NativeText
+      key={density}
+      {...props}
+      {...words}
+      className={classes}
+      style={styles as TextProps["style"]}
+    />
   );
 }
 
