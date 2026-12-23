@@ -347,6 +347,21 @@ describe("trackPlays", () => {
     assert.equal(state.play, null);
   });
 
+  test("the player passing over a file that broke interrupts its play, never a skip by Next", () => {
+    const passOver = moved(10_000, "2", "error", true);
+    // A 12-second song that broke before its end doesn't count.
+    const start = trackPlays(EMPTY_PLAY_TRACKER, playing(0, "1", "a", { durationMs: 12_000 }));
+    const { state, steps } = trackPlays(start.state, passOver);
+    assert.deepEqual(
+      steps.map((step) => [step.type, step.play.endReason, step.play.counted]),
+      [["ended", "interrupted", false]],
+    );
+    assert.equal(steps[0]?.type === "ended" && steps[0].byNext, false);
+    assert.equal(state.play, null);
+    // A file that never opened has no play to end.
+    assert.deepEqual(trackPlays(EMPTY_PLAY_TRACKER, passOver).steps, []);
+  });
+
   test("the player stopping after a pause ends the play as stopped", () => {
     const { ended } = run([
       playing(0, "1", "a"),

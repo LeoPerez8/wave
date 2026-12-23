@@ -1102,7 +1102,12 @@ export const layer = Layer.effect(
         Effect.runFork(lane.withPermit(restore));
         return;
       }
-      if (event.reason !== "auto" && event.reason !== "seek" && event.reason !== "crossfade")
+      if (
+        event.reason !== "auto" &&
+        event.reason !== "seek" &&
+        event.reason !== "crossfade" &&
+        event.reason !== "error"
+      )
         return;
       Effect.runFork(reported(dispatch({ type: "playerMoved", key: event.itemId })));
     });

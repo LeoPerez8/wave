@@ -410,6 +410,24 @@ test("a play started here starts when the player reports it, and has one row", a
   ]);
 });
 
+test("a file the player passed over has no play, and the queue follows to the next song", async () => {
+  const [first, second, third] = await startJs(albumQueue(["11", "12", "13"]));
+  report(first!, { playingSince: HEARD_AT });
+  await queueBack();
+  pass(130_000);
+  // The second song's file won't open: the player moves on from it by itself.
+  emit("onItemTransition", { itemId: second, reason: "auto" });
+  report(second!, { status: "idle", isPlaying: false, positionMs: 0, durationMs: null });
+  await settled();
+  moveTo(third!, "error");
+  await settled();
+  assert.deepEqual(history(), [
+    ["11", 0, 130, "completed"],
+    ["13", 130_000, 0, "going on"],
+  ]);
+  assert.equal(queue.queueState.get().index, 2);
+});
+
 test("what the player reported of a queue that never came back starts no play in the next", async () => {
   native.resumed = true;
   const saved = albumQueue(["11", "12"]);
