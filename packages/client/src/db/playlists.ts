@@ -71,7 +71,7 @@ import {
 import { keptPlaylistPlays } from "./keptPlayTotals.ts";
 import { songsOfItems, songsTakeVideo } from "./playlistItemSongs.ts";
 import { storedMatchTitle } from "./playlistMatchTitles.ts";
-import { playlistDownloaded, selectDownloadedPlaylists } from "./removeDownloads.ts";
+import { playlistAllDownloaded, selectAllDownloadedPlaylists } from "./removeDownloads.ts";
 import * as schema from "./schema.ts";
 import { stamped } from "./sync.ts";
 import { filePath, hasFile, inScope, songColumns, type TrackScope } from "./tracks.ts";
@@ -2229,8 +2229,8 @@ export interface PlaylistMenuFactsRow {
   readonly graveyard: boolean;
   /** It holds a YT Music or unsearched entry: its download entries have a reserved row. */
   readonly downloadable: boolean;
-  /** It is all downloaded (`playlistDownloaded`): the row is Remove Downloads'. */
-  readonly removable: boolean;
+  /** It is all downloaded (`playlistAllDownloaded`): the row is Remove Downloads'. */
+  readonly allDownloaded: boolean;
 }
 
 /**
@@ -2259,7 +2259,7 @@ export const selectPlaylistMenuFacts = (
   return {
     graveyard: selectPlaylistHasGraveyard(db, playlistId),
     downloadable: streamed !== undefined,
-    removable: streamed === undefined && playlistDownloaded(db, playlistId),
+    allDownloaded: streamed === undefined && playlistAllDownloaded(db, playlistId),
   };
 };
 
@@ -2286,9 +2286,10 @@ export const selectPlaylistsMenuFacts = (
     .all()
     .map((row) => row.playlistId);
   const facts = new Map<number, PlaylistMenuFactsRow>();
-  const none = { graveyard: false, downloadable: false, removable: false };
+  const none = { graveyard: false, downloadable: false, allDownloaded: false };
   for (const id of downloadable) facts.set(id, { ...none, downloadable: true });
-  for (const id of selectDownloadedPlaylists(db)) facts.set(id, { ...none, removable: true });
+  for (const id of selectAllDownloadedPlaylists(db))
+    facts.set(id, { ...none, allDownloaded: true });
   for (const id of removed) {
     if (!selectPlaylistHasGraveyard(db, id)) continue;
     facts.set(id, { ...(facts.get(id) ?? none), graveyard: true });

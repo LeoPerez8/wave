@@ -36,7 +36,7 @@ import { runYtPlaylistDownloadAction } from "@/ytmusic/YtDownloads";
 export interface PlaylistRowFacts {
   readonly graveyard: boolean;
   readonly downloadable: boolean;
-  readonly removable: boolean;
+  readonly allDownloaded: boolean;
 }
 
 /** What every playlist's menu is planned under. */
@@ -94,7 +94,7 @@ export const playlistRowMenuEntries = (
   const paused = group !== null && context.paused.has(group);
   const downloads = downloadSlot({
     downloadable: facts?.downloadable === true,
-    removable: facts?.removable === true,
+    allDownloaded: facts?.allDownloaded === true,
     onItsWay,
   }).map((action): NativeMenuEntry =>
     action === "pauseDownloads"

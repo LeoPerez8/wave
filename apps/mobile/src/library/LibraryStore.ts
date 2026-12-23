@@ -230,7 +230,7 @@ import {
   type GraphPlay,
   type GraphPlayCursor,
 } from "@wave/client/db/artistGraph";
-import { selectLeavingSong } from "@wave/client/db/leavingSong";
+import { selectLeavingSong, selectLeavingSongs } from "@wave/client/db/leavingSong";
 import {
   saveMeasurement,
   saveMeasurements,
@@ -542,10 +542,10 @@ import {
   recordFileDeletions,
 } from "@wave/client/db/fileDeletions";
 import {
-  albumDownloaded,
+  albumAllDownloaded,
   selectListDownloads,
+  type DownloadedFile,
   type DownloadsOf,
-  type ListDownloads,
 } from "@wave/client/db/removeDownloads";
 import {
   fixReplacementDuplicate,
@@ -1206,6 +1206,10 @@ export class LibraryStore extends Context.Service<
      * `LeavingSong`: its video id, its credits split); null when it isn't there.
      */
     readonly leavingSong: (id: number) => Effect.Effect<LeavingSong | null, LibraryStoreError>;
+    /** Each of the songs [ids] as it leaves the Library (`leavingSong`), by song id. */
+    readonly leavingSongs: (
+      ids: readonly number[],
+    ) => Effect.Effect<ReadonlyMap<number, LeavingSong>, LibraryStoreError>;
     /** The YouTube video id each of the songs [ids] was downloaded from, by song id (those with one). */
     readonly videoIds: (
       ids: readonly number[],
@@ -1344,9 +1348,11 @@ export class LibraryStore extends Context.Service<
       id: number,
     ) => Effect.Effect<PlaylistMenuFactsRow, LibraryStoreError>;
     /** Whether every song of an album is a file here and one was downloaded: its menu's Remove Downloads. */
-    readonly albumDownloaded: (id: number) => Effect.Effect<boolean, LibraryStoreError>;
+    readonly albumAllDownloaded: (id: number) => Effect.Effect<boolean, LibraryStoreError>;
     /** A list's files, each with the reasons it could have to stay (Core's `downloadsRemoval`). */
-    readonly listDownloads: (list: DownloadsOf) => Effect.Effect<ListDownloads, LibraryStoreError>;
+    readonly listDownloads: (
+      list: DownloadsOf,
+    ) => Effect.Effect<readonly DownloadedFile[], LibraryStoreError>;
     /** Every playlist's menu facts (#2252): only playlists with a Graveyard or downloads. */
     readonly playlistsMenuFacts: Effect.Effect<
       ReadonlyMap<number, PlaylistMenuFactsRow>,
@@ -3016,6 +3022,7 @@ const make = Effect.gen(function* () {
       writeAttempt("save the songs' measurements", () => saveMeasurements(db, measured)),
 
     leavingSong: (id) => attempt("read the song leaving", (db) => selectLeavingSong(db, id)),
+    leavingSongs: (ids) => attempt("read the songs leaving", (db) => selectLeavingSongs(db, ids)),
     videoIds: (ids) => attempt("read the songs' video ids", (db) => selectVideoIds(db, ids)),
     songWithVideo: (videoId) =>
       attempt("read the song of a video", (db) => {
@@ -3105,8 +3112,8 @@ const make = Effect.gen(function* () {
     playlistMenuFacts: (id) =>
       attempt("read the playlist menu's facts", (db) => selectPlaylistMenuFacts(db, id)),
 
-    albumDownloaded: (id) =>
-      attempt("read whether an album is downloaded", (db) => albumDownloaded(db, id)),
+    albumAllDownloaded: (id) =>
+      attempt("read whether an album is downloaded", (db) => albumAllDownloaded(db, id)),
     listDownloads: (list) =>
       attempt("read a list's downloads", (db) => selectListDownloads(db, list)),
 

@@ -12,7 +12,7 @@ export interface DownloadSlotFacts {
   /** It holds YT Music or unsearched entries: something it could download. */
   readonly downloadable: boolean;
   /** Every entry is a file here and one was downloaded from YouTube Music: all of it is downloaded. */
-  readonly removable?: boolean | undefined;
+  readonly allDownloaded?: boolean | undefined;
   /** Songs of its download group are waiting or downloading (the journal, in memory). */
   readonly onItsWay: boolean;
 }
@@ -28,11 +28,11 @@ export type DownloadSlotAction = YtPlaylistDownloadAction | "pauseDownloads" | "
  */
 export const downloadSlot = ({
   downloadable,
-  removable = false,
+  allDownloaded = false,
   onItsWay,
 }: DownloadSlotFacts): readonly DownloadSlotAction[] => {
   if (onItsWay) return ["pauseDownloads", "cancelPlaylistDownload"];
-  if (removable) return ["removeDownloads"];
+  if (allDownloaded) return ["removeDownloads"];
   return downloadable ? ["downloadPlaylist"] : [];
 };
 

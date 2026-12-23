@@ -3,23 +3,22 @@
  * question, then a song's own Delete on the files that go. What stays is Core's
  * (`downloadsRemoval`), decided at the tap and again once confirmed, so a song starred or added to
  * another playlist while the question was open stays. When either read fails nothing is deleted.
+ * With YT Music on, the queue goes on as it was, the songs whose files went as their streams.
  */
 import {
   confirmedRemoval,
   downloadsRemoval,
   removeDownloadsAlert,
+  streamedAfterDelete,
   type AlertSpec,
   type AppLanguage,
   type DownloadsList,
   type DownloadsRemoval,
+  type LeavingSong,
 } from "@wave/core";
 import type { DownloadedFile, DownloadsOf } from "@wave/client/db/removeDownloads";
 
-import {
-  createDeletePlayingSong,
-  type DeletePlayingSongPorts,
-} from "../nowPlaying/deletePlayingSong.ts";
-
+import type { StreamedInstead } from "../playback/actions";
 import type { FilesGone } from "./deleteSongs";
 
 /** The stars as shown now, their writes still in flight included. */
@@ -29,25 +28,27 @@ export interface StarsNow {
   readonly videos: ReadonlySet<string>;
 }
 
-export interface RemoveDownloadsPorts extends Omit<
-  DeletePlayingSongPorts<DownloadedFile>,
-  "confirmDelete"
-> {
+export interface RemoveDownloadsPorts {
   /** The list's files with their reasons to stay, read from the store now. */
   readonly read: (list: DownloadsOf) => Promise<readonly DownloadedFile[]>;
   readonly stars: () => Promise<StarsNow>;
   readonly online: () => boolean;
+  readonly ytMusicOn: () => boolean;
   readonly language: () => AppLanguage;
   /** Shows the question, or the message without an action; whether it was confirmed. */
   readonly ask: (alert: AlertSpec) => Promise<boolean>;
   /** Says the songs couldn't be read. */
   readonly failed: (error: unknown) => Promise<void>;
-  /** The playing song's track id. */
-  readonly playing: () => string | null;
+  /** The track ids in the queue now, History's too. */
+  readonly queued: () => ReadonlySet<string>;
+  /** Each of the songs [ids] as it leaves the Library, by id. */
+  readonly leaving: (ids: readonly number[]) => Promise<ReadonlyMap<number, LeavingSong>>;
+  /** The queue's entries of [songs] go on as their streams in place (`streamQueuedInstead`). */
+  readonly streamQueued: (songs: readonly StreamedInstead[]) => Promise<void>;
   /** A song's Delete, once confirmed (`deleteConfirmedSongs`): it says which files stayed. */
   readonly deleteSongs: (
     songs: readonly DownloadedFile[],
-    options: { readonly filesGone?: FilesGone<DownloadedFile> | undefined },
+    options: { readonly filesGone: FilesGone<DownloadedFile> },
   ) => Promise<unknown>;
 }
 
@@ -63,6 +64,30 @@ export const readRemoval = async (
     return starred.ids.has(id) || (videoId !== null && starred.videos.has(videoId)) ? true : saved;
   };
   return downloadsRemoval(songs.map((song) => ({ ...song, starred: starOf(song) })));
+};
+
+/**
+ * The queued songs of [gone], whose files went, go on streamed, read only now so a song change
+ * meanwhile doesn't matter. With YT Music off none does, and the delete takes them all out.
+ */
+const streamQueuedOf = async (
+  gone: readonly DownloadedFile[],
+  ports: RemoveDownloadsPorts,
+): Promise<void> => {
+  const ytMusicOn = ports.ytMusicOn();
+  const queued = ports.queued();
+  const files = gone.filter(({ id }) => queued.has(String(id)));
+  if (!ytMusicOn || files.length === 0) return;
+  const leaving = await ports.leaving(files.map(({ id }) => id));
+  const streams = files.flatMap(({ id, videoId }) => {
+    const trackId = String(id);
+    const song = leaving.get(id);
+    if (song === undefined) return [];
+    // The video that let its file go, which may be known only through its song's other names.
+    const streamed = streamedAfterDelete(trackId, { ...song, id, videoId }, { ytMusicOn });
+    return streamed === null ? [] : [{ trackId, song: streamed }];
+  });
+  if (streams.length > 0) await ports.streamQueued(streams);
 };
 
 /** Remove Downloads, for the files of [list], shown as a [kind]. */
@@ -92,15 +117,5 @@ export const createRemoveDownloads =
       await say({ ...now, goes: [], bytes: 0 });
       return;
     }
-    const trackId = ports.playing();
-    const playing = songs.find((song) => String(song.id) === trackId);
-    if (trackId === null || playing === undefined) {
-      await ports.deleteSongs(songs, {});
-      return;
-    }
-    // The playing song goes on streamed, as when it alone is deleted from Now Playing.
-    await createDeletePlayingSong<DownloadedFile>({
-      ...ports,
-      confirmDelete: (_, options) => ports.deleteSongs(songs, options),
-    })({ trackId }, playing);
+    await ports.deleteSongs(songs, { filesGone: (gone) => streamQueuedOf(gone, ports) });
   };

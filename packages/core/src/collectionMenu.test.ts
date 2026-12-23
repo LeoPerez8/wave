@@ -22,7 +22,7 @@ describe("a collection menu's download slot (#1644)", () => {
   });
 
   test("a playlist all downloaded reserves its Remove Downloads row, unless songs are on their way", () => {
-    const downloaded = { downloadable: false, removable: true };
+    const downloaded = { downloadable: false, allDownloaded: true };
     assert.deepEqual(downloadSlot({ ...downloaded, onItsWay: false }), ["removeDownloads"]);
     assert.deepEqual(downloadSlot({ ...downloaded, onItsWay: true }), [
       "pauseDownloads",

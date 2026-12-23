@@ -50,16 +50,27 @@ export const leavingSong = (row: LeavingSongRow): LeavingSong => ({
   videoType: row.videoType ?? null,
 });
 
+/** Each of the Library songs [ids] as it would leave the Library, by id; those that are there. */
+export const selectLeavingSongs = (
+  db: LibraryDatabase,
+  ids: readonly number[],
+): Map<number, LeavingSong> =>
+  new Map(
+    chunks([...new Set(ids)])
+      .flatMap((some) =>
+        db
+          .select({ id: schema.tracks.id, ...leavingSongColumns })
+          .from(schema.tracks)
+          .innerJoin(schema.albums, eq(schema.tracks.albumId, schema.albums.id))
+          .where(inArray(schema.tracks.id, some))
+          .all(),
+      )
+      .map((row) => [row.id, leavingSong(row)]),
+  );
+
 /** The Library song [id] as it would leave the Library; null when it isn't there. */
-export const selectLeavingSong = (db: LibraryDatabase, id: number): LeavingSong | null => {
-  const row = db
-    .select(leavingSongColumns)
-    .from(schema.tracks)
-    .innerJoin(schema.albums, eq(schema.tracks.albumId, schema.albums.id))
-    .where(eq(schema.tracks.id, id))
-    .get();
-  return row === undefined ? null : leavingSong(row);
-};
+export const selectLeavingSong = (db: LibraryDatabase, id: number): LeavingSong | null =>
+  selectLeavingSongs(db, [id]).get(id) ?? null;
 
 /**
  * The Tracks that stay under [keys] (recording keys) once the Tracks in

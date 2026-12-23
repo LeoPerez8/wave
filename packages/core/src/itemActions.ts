@@ -465,7 +465,7 @@ export const itemActions = <A extends LibraryArtistRef = LibraryArtistRef>(
         fixSongs: collectionOffersFixSongs(subject),
       },
       downloads: one.downloads,
-      downloaded: one.allDownloaded,
+      allDownloaded: one.allDownloaded,
       artists: artistLink(one.artistIds ?? [], here),
       ytMusic: subject.ytMusic !== false,
       selectable: subject.selectable,

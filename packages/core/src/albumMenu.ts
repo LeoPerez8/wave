@@ -39,7 +39,7 @@ export interface AlbumMenuFacts<L> {
    */
   readonly downloads?: "running" | "paused" | null | undefined;
   /** All of it is downloaded (`removeDownloads.ts`): it offers Remove Downloads. */
-  readonly downloaded?: boolean | undefined;
+  readonly allDownloaded?: boolean | undefined;
   /** Where Go to Artist leads; none on its artist's own page, or with no artist known. */
   readonly artists?: L | undefined;
   /** YT Music is on: Magic Queue grows from the album. */
@@ -82,7 +82,7 @@ const LIBRARY_DOWNLOADS = {
 export const albumMenu = <L>({
   source,
   downloads = null,
-  downloaded = false,
+  allDownloaded = false,
   artists,
   ytMusic,
   selectable = false,
@@ -100,7 +100,7 @@ export const albumMenu = <L>({
     ...(downloads === null
       ? []
       : [{ action: downloads === "paused" ? "resumeDownloads" : "pauseDownloads" } as const]),
-    ...(downloaded && download.length === 0 && downloads === null
+    ...(allDownloaded && download.length === 0 && downloads === null
       ? [{ action: "removeDownloads" } as const]
       : []),
     ...(artists === undefined ? [] : [{ action: "goToArtist", artists } as const]),

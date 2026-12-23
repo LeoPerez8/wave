@@ -1,4 +1,4 @@
-import { currentEntry, removeDownloadsLine } from "@wave/core";
+import { removeDownloadsLine } from "@wave/core";
 import type { DownloadsOf } from "@wave/client/db/removeDownloads";
 import { useContext, useEffect, useState } from "react";
 
@@ -7,7 +7,7 @@ import { online } from "@/native/waveNative";
 import { afterCardDrawn } from "@/overlay/afterCardDrawn";
 import { showAlert, showError } from "@/overlay/alert";
 import { OverlayId } from "@/overlay/overlay";
-import { streamPlayingInstead } from "@/playback/actions";
+import { streamQueuedInstead } from "@/playback/actions";
 import { queueState } from "@/playback/Queue";
 import { ytMusicEnabled } from "@/settings/ytMusic";
 
@@ -21,8 +21,7 @@ const reads: Pick<RemoveDownloadsPorts, "read" | "stars"> = {
   read: (list) =>
     appRuntime
       // oxlint-disable-next-line react/rules-of-hooks -- Effect service access.
-      .runPromise(LibraryStore.use((store) => store.listDownloads(list)))
-      .then(({ songs }) => songs),
+      .runPromise(LibraryStore.use((store) => store.listDownloads(list))),
   stars: () =>
     Promise.all([currentFavoriteIds(), currentFavoriteWithoutFileVideos()]).then(
       ([ids, videos]) => ({ ids, videos }),
@@ -38,14 +37,12 @@ export const removeListDownloads = createRemoveDownloads({
   ask: async (alert) => (await showAlert(alert)) === "action",
   failed: (error) =>
     showError(currentLocalisation().strings.playbackText.couldntLoadTheSongs, error),
-  playing: () => currentEntry(queueState.get())?.trackId ?? null,
-  leaving: (track) =>
-    appRuntime
-      // oxlint-disable-next-line react/rules-of-hooks -- Effect service access.
-      .runPromise(LibraryStore.use((store) => store.leavingSong(track.id)))
-      .catch(() => null),
+  queued: () => new Set(queueState.get().entries.map((entry) => entry.trackId)),
+  leaving: (ids) =>
+    // oxlint-disable-next-line react/rules-of-hooks -- Effect service access.
+    appRuntime.runPromise(LibraryStore.use((store) => store.leavingSongs(ids))),
   deleteSongs: deleteConfirmedSongs,
-  streamInstead: streamPlayingInstead,
+  streamQueued: streamQueuedInstead,
 });
 
 /** Holds the line's height until it's read, so the rows under it never move (#1644). */

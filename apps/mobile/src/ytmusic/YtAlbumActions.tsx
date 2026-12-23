@@ -198,7 +198,7 @@ function YtAlbumActionsMenu({
   const planned = albumMenu({
     source: { kind: "stream", download: download.actions },
     downloads,
-    downloaded: removal !== null,
+    allDownloaded: removal !== null,
     artists: artists === undefined || artists.kind === "here" ? undefined : artists,
     ytMusic: ytMusicEnabled(),
     selectable: onSelect !== undefined,

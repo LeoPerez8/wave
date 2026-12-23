@@ -94,7 +94,7 @@ interface OpenedWith {
   /** The rows a playlist's download entries settle into (Core's `downloadSlot`). */
   readonly downloadSlot?: readonly DownloadSlotAction[] | undefined;
   /** All of an album is downloaded: its menu offers Remove Downloads. */
-  readonly albumDownloaded?: boolean | undefined;
+  readonly allDownloaded?: boolean | undefined;
   /** An album's missing songs, one indexed read: its download entries show from the first frame. */
   readonly albumMissingSongs?: readonly (readonly number[])[] | undefined;
 }
@@ -245,9 +245,9 @@ const readAlbumsMissingSongs = (ids: readonly number[]) =>
   // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
   appRuntime.runPromise(LibraryStore.use((store) => store.albumsMissingSongs(ids)));
 
-const readAlbumDownloaded = (id: number) =>
+const readAlbumAllDownloaded = (id: number) =>
   // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
-  appRuntime.runPromise(LibraryStore.use((store) => store.albumDownloaded(id)));
+  appRuntime.runPromise(LibraryStore.use((store) => store.albumAllDownloaded(id)));
 
 /**
  * Opens the menu for an album, artist or genre without reading its songs (#1644): an artist's
@@ -264,14 +264,14 @@ const openCollectionActions = (target: ActionItems, options?: MenuOptions): void
   const allowed = pressedMenuAllowed();
   void followUp(async () => {
     const [only] = target.items;
-    const [missing, downloaded] = await Promise.all([
+    const [missing, allDownloaded] = await Promise.all([
       readAlbumsMissingSongs(target.items.map((album) => album.id)).catch(() => undefined),
-      only === undefined ? false : readAlbumDownloaded(only.id).catch(() => false),
+      only === undefined ? false : readAlbumAllDownloaded(only.id).catch(() => false),
     ]);
     if (!allowed()) return;
     openActions(target, options, anchor, {
       albumMissingSongs: missing,
-      albumDownloaded: downloaded,
+      allDownloaded,
     });
   });
 };
@@ -384,7 +384,7 @@ export const openPlaylistActions = (playlist: PlaylistRow, options?: MenuOptions
   const allowed = pressedMenuAllowed();
   const target: ActionItems = { kind: "playlist", items: [playlist] };
   void followUp(async () => {
-    const { graveyard, downloadable, removable } = await readPlaylistMenuFacts(playlist.id, {
+    const { graveyard, downloadable, allDownloaded } = await readPlaylistMenuFacts(playlist.id, {
       facts: (id) =>
         // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
         appRuntime.runPromise(LibraryStore.use((store) => store.playlistMenuFacts(id))),
@@ -415,7 +415,7 @@ export const openPlaylistActions = (playlist: PlaylistRow, options?: MenuOptions
         ],
       },
       anchor,
-      { downloadSlot: downloadSlot({ downloadable, removable, onItsWay }) },
+      { downloadSlot: downloadSlot({ downloadable, allDownloaded, onItsWay }) },
     );
   });
 };
@@ -436,14 +436,14 @@ export const openGenreActions = (genre: GenreRow, options?: MenuOptions): void =
  * A playlist's download entries (Core's `ytPlaylistMenuDownloads`): Download
  * Playlist, or Cancel Playlist Download while its songs are on their way,
  * then Retry Failed, else Remove Downloads once all of it is downloaded
- * ([allFiles]: as the menu opened). The songs they queue remember [origin], the
+ * ([allDownloaded]: as the menu opened). The songs they queue remember [origin], the
  * playlist. Pause Downloads or Resume Downloads comes first while its songs are on their way
  * (#1475).
  */
 function usePlaylistDownloadEntries(
   entries: readonly PlaylistEntryRow[],
   origin: DownloadOrigin | null,
-  allFiles: boolean,
+  allDownloaded: boolean,
   playlistId: number | undefined,
   close: () => void,
 ): MenuChoice[] {
@@ -453,7 +453,7 @@ function usePlaylistDownloadEntries(
   const group = origin === null ? null : downloadGroupKey(origin);
   const download = useYtPlaylistDownload(entries, inLibrary, group);
   const pauseEntries = useDownloadGroupMenuEntries(group, download.line !== null, close);
-  const entryChoices = ytPlaylistMenuDownloads(download, libraryRead, allFiles).map(
+  const entryChoices = ytPlaylistMenuDownloads(download, libraryRead, allDownloaded).map(
     (action): MenuChoice =>
       action === "removeDownloads"
         ? {
@@ -743,7 +743,7 @@ function ActionsMenu({
     collectionSongs: read.songs,
     songsInSlot,
     albumMissingSongs: opened.albumMissingSongs,
-    albumDownloaded: opened.albumDownloaded,
+    allDownloaded: opened.allDownloaded,
     playing,
   });
   const playlist = target.kind === "playlist" ? target.items[0] : undefined;

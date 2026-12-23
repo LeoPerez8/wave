@@ -15,7 +15,7 @@ const state = {
   published: [] as ViewportUpdate[],
   ran: [] as string[],
   menus: [] as string[],
-  facts: new Map([[2, { graveyard: false, downloadable: true, removable: false }]]),
+  facts: new Map([[2, { graveyard: false, downloadable: true, allDownloaded: false }]]),
   marks: [] as [string, Record<string, unknown>][],
 };
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, viewportTest: state });

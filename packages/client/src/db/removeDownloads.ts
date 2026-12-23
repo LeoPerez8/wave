@@ -24,46 +24,39 @@ export interface DownloadedFile extends DownloadedSong {
   readonly videoId: string | null;
 }
 
-export interface ListDownloads {
-  /** Every song of the list is a file here, and one of them was downloaded from YouTube Music. */
-  readonly downloaded: boolean;
-  readonly songs: readonly DownloadedFile[];
-}
-
 const json = (values: readonly unknown[]) =>
   sql`(SELECT value FROM json_each(${JSON.stringify(values)}))`;
 
 /**
- * Whether playlist [playlistId] is all downloaded: each live entry plays a file here, and one was
- * downloaded from YouTube Music (a playlist of the owner's own files offers no download entry).
+ * Whether the tracks [t] of a group are all downloaded: each a file here, and one downloaded from
+ * YouTube Music (the owner's own files alone offer no download entry). False with no tracks.
  */
-export const playlistDownloaded = (db: LibraryDatabase, playlistId: number): boolean =>
-  db
-    .all<{ whole: number | null; some: number | null }>(
-      sql`SELECT min(t.path IS NOT NULL) AS "whole", max(t.video_id IS NOT NULL) AS "some"
-      FROM playlist_items AS i LEFT JOIN tracks AS t ON t.id = i.track_id
-      WHERE i.playlist_id = ${playlistId} AND i.deleted = 0`,
-    )
-    .every((row) => row.whole === 1 && row.some === 1);
+const allDownloaded = sql`(coalesce(min(t.path IS NOT NULL), 0) = 1
+  AND max(t.video_id IS NOT NULL) = 1)`;
 
-/** Every playlist that is all downloaded (`playlistDownloaded`), in one grouped read. */
-export const selectDownloadedPlaylists = (db: LibraryDatabase): number[] =>
+/** Whether playlist [playlistId] is all downloaded (`allDownloaded`), by its live entries. */
+export const playlistAllDownloaded = (db: LibraryDatabase, playlistId: number): boolean =>
+  db.get<{ all: number }>(
+    sql`SELECT ${allDownloaded} AS "all" FROM playlist_items AS i
+      LEFT JOIN tracks AS t ON t.id = i.track_id
+      WHERE i.playlist_id = ${playlistId} AND i.deleted = 0`,
+  ).all === 1;
+
+/** Every playlist that is all downloaded (`playlistAllDownloaded`), in one grouped read. */
+export const selectAllDownloadedPlaylists = (db: LibraryDatabase): number[] =>
   db
     .all<{ id: number }>(
       sql`SELECT i.playlist_id AS "id" FROM playlist_items AS i
         LEFT JOIN tracks AS t ON t.id = i.track_id WHERE i.deleted = 0 GROUP BY i.playlist_id
-        HAVING min(t.path IS NOT NULL) = 1 AND max(t.video_id IS NOT NULL) = 1`,
+        HAVING ${allDownloaded}`,
     )
     .map((row) => row.id);
 
-/** Whether album [albumId] is all downloaded, as `playlistDownloaded` tells it. */
-export const albumDownloaded = (db: LibraryDatabase, albumId: number): boolean =>
-  db
-    .all<{ whole: number | null; some: number | null }>(
-      sql`SELECT min(path IS NOT NULL) AS "whole", max(video_id IS NOT NULL) AS "some"
-      FROM tracks WHERE album_id = ${albumId}`,
-    )
-    .every((row) => row.whole === 1 && row.some === 1);
+/** Whether album [albumId] is all downloaded (`allDownloaded`). */
+export const albumAllDownloaded = (db: LibraryDatabase, albumId: number): boolean =>
+  db.get<{ all: number }>(
+    sql`SELECT ${allDownloaded} AS "all" FROM tracks AS t WHERE t.album_id = ${albumId}`,
+  ).all === 1;
 
 const trackIdsOf = (db: LibraryDatabase, list: DownloadsOf): readonly number[] => {
   switch (list.kind) {
@@ -119,16 +112,20 @@ interface FileRow {
 /**
  * [list]'s files here. A file is in another playlist when a live entry of a live playlist, other
  * than the list itself, holds it, its song or its video; an entry no song is linked to yet (one a
- * sync just brought) counts by its title. It is on YouTube Music when its entries would stream
+ * sync just brought), or one not searched yet, counts by its title: which recording it is isn't known. It is on YouTube Music when its entries would stream
  * once it's gone (`leavingPlaySource`), unless YouTube said that video is gone.
  */
-export const selectListDownloads = (db: LibraryDatabase, list: DownloadsOf): ListDownloads => {
+export const selectListDownloads = (
+  db: LibraryDatabase,
+  list: DownloadsOf,
+): readonly DownloadedFile[] => {
   const ids = trackIdsOf(db, list);
   const own = list.kind === "playlist" ? list.id : -1;
   const elsewhere = sql`SELECT 1 FROM playlist_items AS playlist_items
     JOIN playlists AS p ON p.id = playlist_items.playlist_id
     WHERE playlist_items.deleted = 0 AND p.deleted = 0 AND playlist_items.playlist_id <> ${own}`;
   const video = schema.videoIdIn(schema.playlistItems.ytSong);
+  const unsearched = schema.unsearchedSongIn(schema.playlistItems.ytSong);
   const rows = chunks(ids).flatMap((some) =>
     db.all<FileRow>(
       sql`SELECT t.id AS "id", t.path AS "path", t.title AS "title", t.artist_credit AS "artist",
@@ -139,7 +136,8 @@ export const selectListDownloads = (db: LibraryDatabase, list: DownloadsOf): Lis
             OR EXISTS (${elsewhere} AND playlist_items.song_id = f.song_id)
             OR EXISTS (${elsewhere} AND playlist_items.yt_song IS NOT NULL AND ${video} = t.video_id)
             OR EXISTS (${elsewhere} AND playlist_items.yt_song IS NOT NULL
-              AND playlist_items.song_id IS NULL AND playlist_items.match_title = t.match_title))
+              AND (playlist_items.song_id IS NULL OR ${unsearched})
+              AND playlist_items.match_title = t.match_title))
             AS "held"
         FROM tracks AS t LEFT JOIN song_files AS f ON f.track_id = t.id
         WHERE t.path IS NOT NULL AND t.id IN ${json(some)}`,
@@ -158,23 +156,15 @@ export const selectListDownloads = (db: LibraryDatabase, list: DownloadsOf): Lis
     db,
     files.flatMap(({ videoId }) => (videoId === null ? [] : [videoId])),
   );
-  return {
-    downloaded:
-      list.kind === "playlist"
-        ? playlistDownloaded(db, list.id)
-        : list.kind === "album"
-          ? albumDownloaded(db, list.id)
-          : rows.length === ids.length && rows.some((row) => row.videoId !== null),
-    songs: files.map(({ row, videoId }) => ({
-      id: row.id,
-      path: row.path,
-      title: row.title,
-      sizeBytes: row.sizeBytes,
-      videoId,
-      // Without its song, neither its star nor the entries on its other copies can be told.
-      inAnotherPlaylist: row.held === 1 ? true : row.songId === null ? null : false,
-      starred: row.songId === null ? null : row.starred === 1,
-      onYouTubeMusic: videoId !== null && videoId !== "" && !gone.has(videoId),
-    })),
-  };
+  return files.map(({ row, videoId }) => ({
+    id: row.id,
+    path: row.path,
+    title: row.title,
+    sizeBytes: row.sizeBytes,
+    videoId,
+    // Without its song, neither its star nor the entries on its other copies can be told.
+    inAnotherPlaylist: row.held === 1 ? true : row.songId === null ? null : false,
+    starred: row.songId === null ? null : row.starred === 1,
+    onYouTubeMusic: videoId !== null && videoId !== "" && !gone.has(videoId),
+  }));
 };

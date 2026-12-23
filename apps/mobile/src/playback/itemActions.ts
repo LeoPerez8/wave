@@ -173,7 +173,7 @@ export interface ActionOptions {
   /** An album menu's missing songs, read as it opened: nothing here reads them again. */
   readonly albumMissingSongs?: readonly (readonly number[])[] | undefined;
   /** An album menu's album is all downloaded, read as it opened: it offers Remove Downloads. */
-  readonly albumDownloaded?: boolean | undefined;
+  readonly allDownloaded?: boolean | undefined;
   /** The song is the one playing: Core's `itemActions` offers Party Requests instead of Play Next and Add to Queue. */
   readonly playing?: boolean | undefined;
   /** The menu's Magic Queue runs this instead (an Other orbits song's, the orbit's queue). */
@@ -260,7 +260,7 @@ interface PlanOptions {
   readonly songsInSlot?: boolean | undefined;
   /** An album menu's missing songs, read as it opened. */
   readonly albumMissingSongs?: readonly (readonly number[])[] | undefined;
-  readonly albumDownloaded?: boolean | undefined;
+  readonly allDownloaded?: boolean | undefined;
   readonly playing?: boolean | undefined;
 }
 
@@ -278,7 +278,7 @@ function usePlan(
     collectionSongs: readFirst,
     songsInSlot = false,
     albumMissingSongs,
-    albumDownloaded,
+    allDownloaded,
     playing,
   }: PlanOptions,
 ): {
@@ -378,7 +378,7 @@ function usePlan(
               ...item,
               missingSongs: albumStatuses(index),
               downloads: albumDownloads ?? undefined,
-              allDownloaded: albumDownloaded,
+              allDownloaded,
               songs: songFacts,
               songsUnread: songsInSlot,
             }
@@ -502,7 +502,7 @@ export function useItemActions(
     collectionSongs: readFirst,
     songsInSlot,
     albumMissingSongs,
-    albumDownloaded,
+    allDownloaded,
     playing,
   }: ActionOptions,
 ): readonly ActionEntry[] {
@@ -521,7 +521,7 @@ export function useItemActions(
       collectionSongs: readFirst,
       songsInSlot,
       albumMissingSongs,
-      albumDownloaded,
+      allDownloaded,
       playing,
     },
   );

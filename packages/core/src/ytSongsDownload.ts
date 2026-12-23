@@ -352,14 +352,14 @@ export const ytPlaylistDownloadButton = (
  * menu among them: [view]'s entries, else Remove Downloads once every song is
  * downloaded and the Library has had its first read ([libraryRead]; before it,
  * every song counts as in it), or once every entry is a file here and one was
- * downloaded from YouTube Music, this session or before ([allFiles], the
- * playlist menu's `removable` fact); none when there is nothing to download.
+ * downloaded from YouTube Music, this session or before ([allDownloaded], the
+ * playlist menu's fact); none when there is nothing to download.
  */
 export const ytPlaylistMenuDownloads = (
   view: YtPlaylistDownload,
   libraryRead: boolean,
-  allFiles = false,
+  allDownloaded = false,
 ): readonly (YtPlaylistDownloadAction | "removeDownloads")[] => {
   if (view.actions.length > 0) return view.actions;
-  return allFiles || (view.downloaded && libraryRead) ? ["removeDownloads"] : [];
+  return allDownloaded || (view.downloaded && libraryRead) ? ["removeDownloads"] : [];
 };

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import { test } from "node:test";
-import type { AlertSpec, LeavingSong } from "@wave/core";
-import { catalogueOf } from "@wave/core";
+import type { AlertSpec, LeavingSong, QueueCommand, QueueState } from "@wave/core";
+import { catalogueOf, EMPTY_QUEUE, reduceQueue, ytTrackId } from "@wave/core";
 import type { DownloadedFile, DownloadsOf } from "@wave/client/db/removeDownloads";
 
 import { createRemoveDownloads, type RemoveDownloadsPorts } from "./removeDownloads.ts";
@@ -21,8 +21,8 @@ const file = (id: number, patch: Partial<DownloadedFile> = {}): DownloadedFile =
 const LIST: DownloadsOf = { kind: "playlist", id: 1 };
 const NO_STARS = { ids: new Set<number>(), videos: new Set<string>() };
 const leaving: LeavingSong = {
-  videoId: "v1",
-  title: "Song 1",
+  videoId: null,
+  title: "Song",
   artist: "Artist",
   artists: ["Artist"],
   album: "Album",
@@ -30,11 +30,32 @@ const leaving: LeavingSong = {
   explicit: false,
 };
 
+/** A queue the flow's deletes and swaps reach, as the app's reducer changes it. */
+const queueOf = (trackIds: string, startIndex: number) => {
+  let state = reduceQueue(EMPTY_QUEUE, {
+    type: "play",
+    trackIds: trackIds.split(" "),
+    startIndex,
+    context: { kind: "playlist", id: "1" },
+    contextItems: trackIds.split(" ").map((trackId, i) => ({ trackId, itemId: 100 + i })),
+  }).state;
+  return {
+    now: (): QueueState => state,
+    run: (command: QueueCommand) => void (state = reduceQueue(state, command).state),
+    /** The songs in order, the playing one in brackets. */
+    show: () =>
+      state.entries
+        .map(({ trackId }, i) => (i === state.index ? `[${trackId}]` : trackId))
+        .join(" "),
+  };
+};
+
 /** The flow over [songs], answering the question with [answer]; [reads] replaces each read in turn. */
 const setUp = (
   reads: readonly (readonly DownloadedFile[] | Error)[],
   patch: Partial<RemoveDownloadsPorts> = {},
   answer = true,
+  queue = queueOf("90 91", 0),
 ) => {
   const log: string[] = [];
   const alerts: AlertSpec[] = [];
@@ -54,14 +75,18 @@ const setUp = (
       return alert.action !== undefined && answer;
     },
     failed: async (error) => void log.push(`failed: ${(error as Error).message}`),
-    playing: () => null,
-    leaving: async () => leaving,
+    queued: () => new Set(queue.now().entries.map(({ trackId }) => trackId)),
+    leaving: async (ids) => new Map(ids.map((id) => [id, leaving])),
     deleteSongs: async (songs, { filesGone }) => {
       log.push(`delete ${songs.map(({ id }) => id).join()}`);
-      await filesGone?.(songs);
-      log.push("left the queue");
+      await filesGone(songs);
+      queue.run({ type: "removeTracks", trackIds: songs.map(({ id }) => String(id)) });
     },
-    streamInstead: async (trackId, song) => void log.push(`${trackId} streams ${song.videoId}`),
+    streamQueued: async (songs) =>
+      queue.run({
+        type: "filesStreamed",
+        becomes: new Map(songs.map(({ trackId, song }) => [trackId, ytTrackId(song.videoId)])),
+      }),
     ...patch,
   });
   return { remove, log, alerts };
@@ -79,7 +104,7 @@ test("only what goes is deleted, once confirmed", async () => {
   const { remove, log, alerts } = setUp([songs]);
   await remove(LIST, "playlist");
   assert.equal(alerts[0]?.title, "Remove 2 downloads?");
-  assert.deepEqual(log, ["delete 1,6", "left the queue"]);
+  assert.deepEqual(log, ["delete 1,6"]);
 
   const cancelled = setUp([songs], {}, false);
   await cancelled.remove(LIST, "playlist");
@@ -102,7 +127,7 @@ test("a song starred or added to another playlist while the question was open st
     [file(1, { starred: true }), file(2, { inAnotherPlaylist: true }), file(3), file(4)],
   ]);
   await remove(LIST, "playlist");
-  assert.deepEqual(log, ["delete 3", "left the queue"]);
+  assert.deepEqual(log, ["delete 3"]);
 });
 
 test("a star still being saved when the question is confirmed keeps its song", async () => {
@@ -112,7 +137,7 @@ test("a star still being saved when the question is confirmed keeps its song", a
     stars: async () => (reads++ === 0 ? NO_STARS : { ids: new Set([1]), videos: new Set(["v2"]) }),
   });
   await remove(LIST, "playlist");
-  assert.deepEqual(log, ["delete 3", "left the queue"]);
+  assert.deepEqual(log, ["delete 3"]);
 });
 
 test("everything kept meanwhile: it says why, and deletes nothing", async () => {
@@ -152,14 +177,66 @@ test("the question says the songs won't play offline or with YT Music off", asyn
   assert.match(off.alerts[0]!.message, /YT Music is off/);
 });
 
-test("the playing song goes on streamed before the others leave the queue; a kept one plays on", async () => {
-  const { remove, log } = setUp([[file(1), file(2)]], { playing: () => "1" });
-  await remove(LIST, "playlist");
-  assert.deepEqual(log, ["delete 1,2", "1 streams v1", "left the queue"]);
+test("with YT Music on the queue goes on as it was, every song whose file went as its stream", async () => {
+  for (const online of [true, false]) {
+    const queue = queueOf("1 2 9 3 1", 2);
+    queue.run({ type: "playNext", trackIds: ["2"] });
+    const before = queue.now();
+    const { remove } = setUp(
+      [[file(1), file(2), file(3, { starred: true })]],
+      { online: () => online },
+      true,
+      queue,
+    );
+    await remove(LIST, "playlist");
+    assert.equal(queue.show(), "yt:v1 yt:v2 [9] yt:v2 3 yt:v1");
+    const places = ({ entries }: QueueState) =>
+      entries.map(({ key, contextIndex, itemId }) => ({ key, contextIndex, itemId }));
+    assert.deepEqual(places(queue.now()), places(before));
+  }
+});
 
-  const kept = setUp([[file(1, { starred: true }), file(2)]], { playing: () => "1" });
-  await kept.remove(LIST, "playlist");
-  assert.deepEqual(kept.log, ["delete 2", "left the queue"]);
+test("the playing song goes on streamed too, by the video its song is known by", async () => {
+  // `leaving` has no video: its track names none, only its song does (the file's `videoId`).
+  const queue = queueOf("1 2 3", 0);
+  const { remove } = setUp([[file(1), file(2)]], {}, true, queue);
+  await remove(LIST, "playlist");
+  assert.equal(queue.show(), "[yt:v1] yt:v2 3");
+});
+
+test("a song that starts playing while the files go streams on as the others do", async () => {
+  const queue = queueOf("1 2 3", 0);
+  const songs = [file(1), file(2)];
+  const { remove } = setUp(
+    [songs],
+    {
+      deleteSongs: async (gone, { filesGone }) => {
+        queue.run({ type: "next" });
+        await filesGone(gone);
+        queue.run({ type: "removeTracks", trackIds: ["1", "2"] });
+      },
+    },
+    true,
+    queue,
+  );
+  await remove(LIST, "playlist");
+  assert.equal(queue.show(), "yt:v1 [yt:v2] 3");
+});
+
+test("with YT Music off the removed songs leave the queue, the playing one moving on", async () => {
+  const queue = queueOf("1 2 3", 0);
+  const { remove } = setUp([[file(1), file(2)]], { ytMusicOn: () => false }, true, queue);
+  await remove(LIST, "playlist");
+  assert.equal(queue.show(), "[3]");
+});
+
+test("songs that aren't in the queue are neither read nor swapped", async () => {
+  const { remove, log } = setUp([[file(1)]], {
+    leaving: async () => assert.fail("read"),
+    streamQueued: async () => assert.fail("swapped"),
+  });
+  await remove(LIST, "playlist");
+  assert.deepEqual(log, ["delete 1"]);
 });
 
 // The songs' own Delete (`deleteSongs.ts`) with Android's answers for each file.
@@ -208,16 +285,20 @@ test("a refused permission changes nothing; a delete that fails halfway loses on
   const songs = [file(1), file(2), file(3)];
 
   state.outcomes = ["denied", "denied", "denied"];
-  const refused = setUp([songs], { deleteSongs: deleteConfirmedSongs, playing: () => "1" });
+  const queue = queueOf("1 2 3", 0);
+  const untouched = queue.now();
+  const refused = setUp([songs], { deleteSongs: deleteConfirmedSongs }, true, queue);
   await refused.remove(LIST, "playlist");
   assert.deepEqual(state.paths, ["/Music/1.m4a", "/Music/2.m4a", "/Music/3.m4a"]);
   assert.deepEqual([state.removed, state.queue, refused.log], [[], [], []]);
+  assert.equal(queue.now(), untouched);
   assert.equal(state.messages.length, 1);
 
   state.outcomes = ["deleted", "failed", "denied"];
-  const halfway = setUp([songs], { deleteSongs: deleteConfirmedSongs, playing: () => "2" });
+  const halfway = setUp([songs], { deleteSongs: deleteConfirmedSongs }, true, queue);
   await halfway.remove(LIST, "playlist");
-  // Song 2, playing, kept its file: it plays on from it.
+  // Songs 2 and 3 kept their files: only song 1 streams.
+  assert.equal(queue.show(), "[yt:v1] 2 3");
   assert.deepEqual([state.removed, state.queue, halfway.log], [[1], ["1"], []]);
   assert.equal(state.messages.length, 2);
 });

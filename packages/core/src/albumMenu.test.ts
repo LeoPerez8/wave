@@ -98,7 +98,7 @@ describe("albumMenu", () => {
   test("an album all downloaded offers Remove Downloads where its download was, whatever its source", () => {
     for (const source of [library(), stream()])
       assert.deepEqual(
-        names(albumMenu({ source, downloaded: true, artists: artist, ytMusic: false })),
+        names(albumMenu({ source, allDownloaded: true, artists: artist, ytMusic: false })),
         ["playNext", "addToQueue", "addToPlaylist", "removeDownloads", "goToArtist"],
       );
     // Partly downloaded, or with songs on their way, it offers its download as before.
@@ -108,7 +108,7 @@ describe("albumMenu", () => {
       { source: library(), downloads: "running" },
     ] as const)
       assert.ok(
-        !names(albumMenu({ ...facts, downloaded: true, ytMusic: false })).includes(
+        !names(albumMenu({ ...facts, allDownloaded: true, ytMusic: false })).includes(
           "removeDownloads",
         ),
       );

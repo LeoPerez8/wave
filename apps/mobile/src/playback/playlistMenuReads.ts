@@ -12,7 +12,7 @@ export interface PlaylistMenuFacts {
   /** It holds YT Music or unsearched entries: its download entries have a reserved row. */
   readonly downloadable: boolean;
   /** All of it is downloaded: its Remove Downloads has a reserved row. */
-  readonly removable: boolean;
+  readonly allDownloaded: boolean;
 }
 
 export interface PlaylistMenuSlots {
@@ -23,7 +23,7 @@ export interface PlaylistMenuSlots {
 
 const NO_ENTRIES: readonly PlaylistEntryRow[] = [];
 const NO_SONGS: readonly SongRow[] = [];
-const NO_FACTS: PlaylistMenuFacts = { graveyard: false, downloadable: false, removable: false };
+const NO_FACTS: PlaylistMenuFacts = { graveyard: false, downloadable: false, allDownloaded: false };
 
 /** A playlist's Library songs, in its order: a YT Music or unsearched entry has no file. */
 export const librarySongsOf = (entries: readonly PlaylistEntryRow[]): readonly SongRow[] =>

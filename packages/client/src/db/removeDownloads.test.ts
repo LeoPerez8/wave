@@ -23,7 +23,12 @@ import {
   selectPlaylistMenuFacts,
   selectPlaylistsMenuFacts,
 } from "./playlists.ts";
-import { selectListDownloads, type DownloadsOf } from "./removeDownloads.ts";
+import {
+  albumAllDownloaded,
+  playlistAllDownloaded,
+  selectListDownloads,
+  type DownloadsOf,
+} from "./removeDownloads.ts";
 import * as schema from "./schema.ts";
 import { linkSongs } from "./songs.ts";
 import { selectFavoritesWithoutFile } from "./favoritesWithoutFile.ts";
@@ -69,11 +74,11 @@ const playlist = (db: TestDatabase, name: string, songs: readonly PlaylistSong[]
   createPlaylist(db, name, songs, 100).playlistId;
 
 const goes = (db: TestDatabase, list: DownloadsOf): string[] =>
-  downloadsRemoval(selectListDownloads(db, list).songs)
+  downloadsRemoval(selectListDownloads(db, list))
     .goes.map((song) => song.title)
     .sort();
 const factsOf = (db: TestDatabase, list: DownloadsOf, title: string) => {
-  const found = selectListDownloads(db, list).songs.find((song) => song.title === title);
+  const found = selectListDownloads(db, list).find((song) => song.title === title);
   assert.ok(found !== undefined);
   const { inAnotherPlaylist, starred, onYouTubeMusic } = found;
   return { inAnotherPlaylist, starred, onYouTubeMusic };
@@ -85,9 +90,8 @@ describe("a list's downloads", () => {
     withDatabase((db) => {
       const a = addDownload(db, { title: "A" });
       const list = { kind: "playlist", id: playlist(db, "Mine", [file(a)]) } as const;
-      const { downloaded, songs } = selectListDownloads(db, list);
-      assert.equal(downloaded, true);
-      assert.deepEqual(songs, [
+      assert.equal(playlistAllDownloaded(db, list.id), true);
+      assert.deepEqual(selectListDownloads(db, list), [
         {
           id: a,
           path: "/Music/A (single)/A.mp3",
@@ -140,7 +144,7 @@ describe("a list's downloads", () => {
       assert.equal(factsOf(db, list, "B").inAnotherPlaylist, true);
     }));
 
-  test("an entry elsewhere that no song is linked to yet keeps the songs of its title", () =>
+  test("an unsearched entry elsewhere keeps the songs of its title, linked to a song or not", () =>
     withDatabase((db) => {
       const a = addDownload(db, { title: "A" });
       const list = { kind: "playlist", id: playlist(db, "Mine", [file(a)]) } as const;
@@ -160,6 +164,17 @@ describe("a list's downloads", () => {
       db.run(sql`UPDATE playlist_items SET song_id = NULL, match_title = 'a'
         WHERE playlist_id = ${other}`);
       assert.equal(factsOf(db, list, "A").inAnotherPlaylist, true);
+      // Linked to a song of its own, it still isn't known which recording it will find.
+      db.run(
+        sql`INSERT INTO songs (credit_source, title, artist) VALUES ('stream', 'A', 'Artist')`,
+      );
+      db.run(sql`UPDATE playlist_items SET song_id = (SELECT max(id) FROM songs)
+        WHERE playlist_id = ${other}`);
+      assert.equal(factsOf(db, list, "A").inAnotherPlaylist, true);
+      // A stream linked to another song is known to be that one.
+      const stream = writePlaylistYtSong(ytSong("A", "v-cover"));
+      db.run(sql`UPDATE playlist_items SET yt_song = ${stream} WHERE playlist_id = ${other}`);
+      assert.equal(factsOf(db, list, "A").inAnotherPlaylist, false);
     }));
 
   test("a star keeps a song, and an unstarred one goes", () =>
@@ -223,9 +238,9 @@ describe("a list's downloads", () => {
         sql`SELECT album_id AS "id" FROM tracks WHERE id = ${a}`,
       ).id;
       assert.deepEqual(goes(db, { kind: "album", id: albumId }), ["B"]);
-      assert.equal(selectListDownloads(db, { kind: "album", id: albumId }).downloaded, true);
+      assert.equal(albumAllDownloaded(db, albumId), true);
       addMissingSong(db, { title: "C", album: "Record" });
-      assert.equal(selectListDownloads(db, { kind: "album", id: albumId }).downloaded, false);
+      assert.equal(albumAllDownloaded(db, albumId), false);
     }));
 
   test("a streamed list's songs are judged by every playlist; one gone from the Library isn't listed", () =>
@@ -240,7 +255,7 @@ describe("a list's downloads", () => {
     withDatabase((db) => {
       const id = playlist(db, "Mine", [file(addDownload(db, { title: "A" }))]);
       deletePlaylist(db, id, 200);
-      assert.deepEqual(selectListDownloads(db, { kind: "playlist", id }).songs, []);
+      assert.deepEqual(selectListDownloads(db, { kind: "playlist", id }), []);
     }));
 });
 
@@ -255,15 +270,15 @@ test("a playlist's menu offers Remove Downloads once every entry is a file and o
     const partly = playlist(db, "Partly", [file(a), { source: "stream", song: ytSong("B") }]);
     const missing = playlist(db, "Missing", [file(a), file(addMissingSong(db, { title: "C" }))]);
     const all = selectPlaylistsMenuFacts(db);
-    for (const [id, removable] of [
+    for (const [id, allDownloaded] of [
       [whole, true],
       [own, false],
       [empty, false],
       [partly, false],
       [missing, false],
     ] as const) {
-      assert.equal(selectPlaylistMenuFacts(db, id).removable, removable, String(id));
-      assert.equal(all.get(id)?.removable ?? false, removable, String(id));
+      assert.equal(selectPlaylistMenuFacts(db, id).allDownloaded, allDownloaded, String(id));
+      assert.equal(all.get(id)?.allDownloaded ?? false, allDownloaded, String(id));
     }
   }));
 
