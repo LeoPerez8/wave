@@ -27,6 +27,7 @@ import { LibraryStore, type LibraryStoreError } from "./LibraryStore";
 import { type PlaylistAddResult, type PlaylistRow } from "@wave/client";
 import type { PlaylistsDeletion } from "@wave/client/db/playlistDeletion";
 import { publishLibraryChange } from "./libraryChanges";
+import { dropGonePins } from "./playlistOrder";
 import { appRuntime } from "./runtime";
 
 /** Bumped after every playlist edit, for what follows it (`onPlaylistsEdited`). */
@@ -77,6 +78,9 @@ const edit = <A>(
     );
 };
 
+/** The playlists deleted whose toast still offers Undo: their images, pins and held deletes wait. */
+const undoable = new Set<number>();
+
 /** The playlists as last read, and the `playlistsVersion` they were read at. */
 let remembered: { readonly version: number; readonly rows: readonly PlaylistRow[] } | undefined;
 
@@ -94,6 +98,8 @@ export const listPlaylistsRemembered: Effect.Effect<
   const store = yield* LibraryStore;
   const rows = yield* store.listPlaylists;
   remembered = { version, rows };
+  // A deleted playlist's pin goes with it; a read an edit made stale leaves that to the next.
+  if (version === playlistsVersion.get()) dropGonePins(rows, undoable);
   return rows;
 });
 
@@ -158,9 +164,6 @@ export const emptyPlaylistRow = (id: number, name: string): PlaylistRow => ({
 export const renamePlaylist = (id: number, name: string): Promise<void> =>
   edit((store) => store.renamePlaylist(id, name), id);
 
-/** The playlists deleted whose toast still offers Undo: their images and held deletes wait. */
-const undoable = new Set<number>();
-
 /** The deleted playlists Undo can still bring back. */
 export const undoablePlaylists = (): ReadonlySet<number> => undoable;
 
@@ -175,8 +178,14 @@ const finishDeletes = async (): Promise<void> => {
     .runPromise(LibraryStore.use((store) => store.confirmHeldDeletes(undoable)))
     .catch(() => []);
   // Announced, a delete goes up with the next sync, and its images are tidied.
-  if (confirmed.length > 0) playlistsChanged(confirmed);
-  else tidyDeletedPlaylistImages();
+  if (confirmed.length > 0) {
+    playlistsChanged(confirmed);
+    return;
+  }
+  tidyDeletedPlaylistImages();
+  // Undo is over and the list as read still stands: their pins go now.
+  const known = knownPlaylists();
+  if (known !== undefined) dropGonePins(known, undoable);
 };
 
 /**

@@ -16,6 +16,9 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const harness = {
   pathname: "/",
   listeners: new Set<() => void>(),
+  bar: ["index", "library", "albums", "search"] as readonly string[],
+  /** Where the layout itself sent the owner. */
+  sentTo: [] as string[],
   tabsRenders: 0,
   chromeRenders: 0,
   layoutRenders: 0,
@@ -93,7 +96,9 @@ const [{ default: TabsLayout }, { useRememberedPathReads }] = await loadWithStub
     `export const useRenderCost = () => {};
        export const PerfProfiler = ({ children }) => children;`,
   ),
-  "@/lib/timingRouter": stubModule(`export const router = { navigate: () => {} };`),
+  "@/lib/timingRouter": stubModule(
+    `export const router = { navigate: (href) => ${t}.sentTo.push(href) };`,
+  ),
   "@/home/homeTitleHint": stubModule(`export const followTabForHomeTitleHint = () => {};`),
   "@/chrome/chrome": stubModule(
     `export const BACKDROP = { tabs: "tabs" };
@@ -133,8 +138,12 @@ const [{ default: TabsLayout }, { useRememberedPathReads }] = await loadWithStub
   "@/selection/selection": stubModule(`export const useIsSelecting = () => false;`),
   "@/selection/SelectionChrome": nothing("SelectionChrome"),
   "@/settings/tabBar": stubModule(
-    `const bar = ["index", "library", "albums", "search"];
-       export const useTabBar = () => bar;`,
+    `import { useSyncExternalStore } from ${react};
+       const subscribe = (listener) => {
+         ${t}.listeners.add(listener);
+         return () => ${t}.listeners.delete(listener);
+       };
+       export const useTabBar = () => useSyncExternalStore(subscribe, () => ${t}.bar);`,
   ),
   "@/theme/useThemeColor": stubModule(`export const useThemeColor = () => "#000000";`),
   "@/updates/UpdatePill": nothing("UpdatePill"),
@@ -272,6 +281,54 @@ test("switching through kept tabs again reads no tab's route from the router (#1
     assert.ok(harness.tabsRenders > 0);
     assert.deepEqual(harness.routerReads.slice(before), []);
   } finally {
+    await layout.close();
+  }
+});
+
+const setBar = (bar: readonly string[]) =>
+  act(() => {
+    harness.bar = bar;
+    for (const listener of harness.listeners) listener();
+  });
+
+test("the tab showing goes to Home when it leaves the bar; one opened off the bar stays (#2670)", async () => {
+  const layout = await drawn();
+  const all = harness.bar;
+  try {
+    harness.sentTo.length = 0;
+    await act(() => go("/search"));
+    await setBar(["index", "library", "albums"]);
+    assert.deepEqual(harness.sentTo, ["/"]);
+    await act(() => go("/"));
+    await act(() => go("/search"));
+    assert.deepEqual(harness.sentTo, ["/"]);
+  } finally {
+    await setBar(all);
+    await layout.close();
+  }
+});
+
+test("a tab taken off the bar under another page goes to Home on Back; Search opened then stays", async () => {
+  const layout = await drawn();
+  const all = harness.bar;
+  try {
+    harness.sentTo.length = 0;
+    await act(() => go("/albums"));
+    await act(() => go("/settings/layout"));
+    await setBar(["index", "library"]);
+    assert.deepEqual(harness.sentTo, []);
+    // The Search shortcut of Wave's icon, from that page.
+    await act(() => go("/search"));
+    assert.deepEqual(harness.sentTo, []);
+
+    await setBar(all);
+    await act(() => go("/albums"));
+    await act(() => go("/settings/layout"));
+    await setBar(["index", "library"]);
+    await act(() => go("/albums"));
+    assert.deepEqual(harness.sentTo, ["/"]);
+  } finally {
+    await setBar(all);
     await layout.close();
   }
 });

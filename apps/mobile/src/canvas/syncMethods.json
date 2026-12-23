@@ -37,6 +37,7 @@
   "WaveNative.showNotificationsEnabled",
   "WaveNative.songLinkHandling",
   "WaveNative.songLinkOpeners",
+  "WaveNative.takeLauncherShortcut",
   "WaveNative.takeOpenedLink",
   "WaveNative.takeSharedText",
   "WavePlayer.attachAuto",

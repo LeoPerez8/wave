@@ -1,6 +1,7 @@
 import { RADIUS } from "@wave/core";
+import IconPin from "@tabler/icons-react-native/IconPin";
 import IconUsers from "@tabler/icons-react-native/IconUsers";
-import { ICON, type ImportRing } from "@wave/core";
+import { ICON, type Catalogue, type ImportRing } from "@wave/core";
 import { useColorScheme, View, type PressableProps } from "react-native";
 
 import { CoverRing } from "../CoverRing";
@@ -99,20 +100,51 @@ type Props = {
   onAccessibilityAction?: PressableProps["onAccessibilityAction"];
   /** A collaborative playlist: the people glyph before its detail ("Collaborative · 42 songs"). */
   collaborative?: boolean | undefined;
+  /** Pinned to the top of the Playlists list: the pin before its detail. */
+  pinned?: boolean | undefined;
   /** Another device changed it since it was last opened here: the dot. */
   changed?: boolean | undefined;
   /** Whether sleeves show above the cover: on Home and in Search, not on the Playlists page. */
   sleeves?: boolean | undefined;
 };
 
-/** The people glyph's size beside each detail line's type: a tile's Footnote, a row's Body. */
-const PEOPLE_GLYPH = { footnote: 13, body: 15 } as const;
+/** A detail glyph's size beside each detail line's type: a tile's Footnote, a row's Body. */
+const DETAIL_GLYPH = { footnote: 13, body: 15 } as const;
 
-/** A collaborative playlist's people glyph, in the detail line's colour. */
-function PeopleGlyph({ line }: { line: keyof typeof PEOPLE_GLYPH }) {
-  const secondary = useThemeColor("secondary");
-  return <IconUsers size={PEOPLE_GLYPH[line]} color={secondary} strokeWidth={ICON.menu.stroke} />;
+/**
+ * What a playlist is, before its detail line: a pinned one's pin, in the accent, and a
+ * collaborative one's people glyph, in the line's colour.
+ */
+function DetailGlyphs({
+  line,
+  pinned,
+  collaborative,
+}: {
+  line: keyof typeof DETAIL_GLYPH;
+  pinned: boolean;
+  collaborative: boolean;
+}) {
+  const [accent, secondary] = useThemeColor(["accent", "secondary"]);
+  const glyph = { size: DETAIL_GLYPH[line], strokeWidth: ICON.menu.stroke };
+  return (
+    <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
+      {pinned && <IconPin {...glyph} color={accent} />}
+      {collaborative && <IconUsers {...glyph} color={secondary} />}
+    </View>
+  );
 }
+
+/** What screen readers say after a playlist's name and count, for its marks; undefined for none. */
+const markLabels = (
+  { pinned, changed }: { readonly pinned: boolean; readonly changed: boolean },
+  strings: Catalogue,
+): string | undefined => {
+  const said = [
+    ...(pinned ? [strings.playlists.pinned] : []),
+    ...(changed ? [strings.collaborativePage.changed] : []),
+  ];
+  return said.length === 0 ? undefined : said.join(", ");
+};
 
 /**
  * A playlist on a shelf or in a grid: its mosaic at [size] with sleeves above
@@ -136,14 +168,16 @@ export function PlaylistCard({
   sleeves = true,
   nameInset,
   collaborative = false,
+  pinned = false,
   changed = false,
 }: Props & { size: number; nameInset?: number | undefined }) {
   const { strings } = useLocalisation();
   const said = label ?? strings.library.playlistLabel(name, detail);
+  const marks = markLabels({ pinned, changed }, strings);
   return (
     <CardTile
       width={size}
-      label={changed ? `${said}, ${strings.collaborativePage.changed}` : said}
+      label={marks === undefined ? said : `${said}, ${marks}`}
       onPress={onPress}
       onLongPress={onLongPress}
       onIntent={onIntent}
@@ -168,7 +202,11 @@ export function PlaylistCard({
         </View>
         <CardDetail
           size="footnote"
-          lead={collaborative ? <PeopleGlyph line="footnote" /> : undefined}
+          lead={
+            pinned || collaborative ? (
+              <DetailGlyphs line="footnote" pinned={pinned} collaborative={collaborative} />
+            ) : undefined
+          }
         >
           {detail}
         </CardDetail>
@@ -194,6 +232,7 @@ export function PlaylistCardRow({
   accessibilityActions,
   onAccessibilityAction,
   collaborative = false,
+  pinned = false,
   changed = false,
   sleeves = true,
 }: Props & { plainDetail?: boolean }) {
@@ -212,9 +251,13 @@ export function PlaylistCardRow({
       }
       title={name}
       detail={plainDetail ? detail : strings.library.playlistRow(detail)}
-      detailLead={collaborative ? <PeopleGlyph line="body" /> : undefined}
+      detailLead={
+        pinned || collaborative ? (
+          <DetailGlyphs line="body" pinned={pinned} collaborative={collaborative} />
+        ) : undefined
+      }
       trail={changed ? <ChangedDot /> : undefined}
-      extraLabel={changed ? strings.collaborativePage.changed : undefined}
+      extraLabel={markLabels({ pinned, changed }, strings)}
       onPress={onPress}
       onLongPress={onLongPress}
       onIntent={onIntent}

@@ -68,6 +68,7 @@ import {
 } from "./overlay";
 import { CardHeadingContext } from "./CardHeading";
 import { OverlayFlowContext } from "./flow";
+import { OverlayFill } from "./OverlayFill";
 import { SheetExpansionContext, SheetDragContext, type SheetDrag } from "./sheetDrag";
 import { useKeyboardHeight } from "./keyboard";
 import { useOverlayCardFrame } from "./useOverlayCardFrame";
@@ -198,16 +199,20 @@ export function OverlayHost({
         </View>
       )}
       {/* One list, so a prepared card keeps its mount (and its rendered content) as it opens. */}
-      {cards.map((entry) => (
-        <OverlayCard
-          key={entry.hosted ? "menu" : entry.id}
-          entry={entry}
-          acceptsPreview={entry === IDLE_MENU && cards.length === 1}
-          hidden={entry === prepared || entry === IDLE_MENU}
-          frontmost={entry === frontmost || entry === prepared}
-          screenReader={screenReader}
-        />
-      ))}
+      {cards.map((entry) =>
+        entry.request.fills === true ? (
+          <OverlayFill key={entry.id} entry={entry} frontmost={entry === frontmost} />
+        ) : (
+          <OverlayCard
+            key={entry.hosted ? "menu" : entry.id}
+            entry={entry}
+            acceptsPreview={entry === IDLE_MENU && cards.length === 1}
+            hidden={entry === prepared || entry === IDLE_MENU}
+            frontmost={entry === frontmost || entry === prepared}
+            screenReader={screenReader}
+          />
+        ),
+      )}
       <ToastHost />
     </>
   );

@@ -1,0 +1,234 @@
+import assert from "node:assert/strict";
+import { afterEach, test } from "node:test";
+import { createElement } from "react";
+import { act, create, type ReactTestInstance, type ReactTestRenderer } from "react-test-renderer";
+
+import { iconStubs, loadWithStubs, nativeStubs, stubModule } from "../perf/renderHarness.ts";
+
+// The Album page's cover opened at the screen's width (#2666): drawn by the page's real head and
+// the overlay's real entries, with the covers' loading and the fingers driven by the test.
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+type Handlers = Record<string, (event: Record<string, unknown>) => void>;
+/** Whether TalkBack runs, what it was moved to, and the viewer's gestures. */
+const phone: { reader: boolean; focused: unknown[]; pan: Handlers; pinch: Handlers } = {
+  reader: false,
+  focused: [],
+  pan: {},
+  pinch: {},
+};
+Object.assign(globalThis, { __coverViewer: phone });
+
+const core = JSON.stringify(import.meta.resolve("@wave/core"));
+const react = JSON.stringify(import.meta.resolve("react"));
+
+const [{ AlbumBackCover }, overlay, { OverlayFill }] = await loadWithStubs<
+  [
+    typeof import("./AlbumBackCover.tsx"),
+    typeof import("../overlay/overlay.ts"),
+    typeof import("../overlay/OverlayFill.tsx"),
+  ]
+>(
+  [
+    import.meta.resolve("./AlbumBackCover.tsx"),
+    import.meta.resolve("../overlay/overlay.ts"),
+    import.meta.resolve("../overlay/OverlayFill.tsx"),
+  ],
+  {
+    ...nativeStubs(),
+    ...iconStubs({ IconX: "x" }),
+    "react-native": stubModule(`
+      export const View = "view";
+      export const StyleSheet = { absoluteFill: {}, create: styles => styles };
+      export const useWindowDimensions = () => ({ width: 400, height: 800, fontScale: 1 });
+      export const AccessibilityInfo = {
+        sendAccessibilityEvent: (view, event) => globalThis.__coverViewer.focused.push([view, event]),
+      };
+    `),
+    // An animation ends at once, as under reduce motion.
+    "react-native-reanimated": stubModule(`
+      import { useState } from ${react};
+      export const Easing = { out: value => value, exp: value => value };
+      export const useSharedValue = initial => useState(() => {
+        let value = initial;
+        return { get: () => value, set: next => { value = next; } };
+      })[0];
+      export const useAnimatedStyle = read => read;
+      export const withTiming = (value, _config, done) => { done?.(true); return value; };
+      export default { View: "view" };
+    `),
+    "react-native-gesture-handler": stubModule(`
+      export const GestureDetector = ({ children }) => children;
+      export const usePanGesture = config => (globalThis.__coverViewer.pan = config);
+      export const usePinchGesture = config => (globalThis.__coverViewer.pinch = config);
+      export const useSimultaneousGestures = () => null;
+    `),
+    "react-native-worklets": stubModule(
+      "export const scheduleOnRN = (run, ...args) => run(...args);",
+    ),
+    "react-native-safe-area-context": stubModule(
+      "export const useSafeAreaInsets = () => ({ top: 36, bottom: 16, left: 0, right: 0 });",
+    ),
+    "expo-status-bar": stubModule("export const StatusBar = 'status-bar';"),
+    "@/lib/screenReader": stubModule(
+      "export const useScreenReader = () => globalThis.__coverViewer.reader;",
+    ),
+    "@/localisation/localisation": stubModule(`
+      import { catalogueOf } from ${core};
+      const localisation = { language: "en", strings: catalogueOf("en") };
+      export const useLocalisation = () => localisation;
+      export const currentLocalisation = () => localisation;
+    `),
+    "@/catalog/Artwork": stubModule("export const Artwork = 'artwork';"),
+    "@/motion/Press": stubModule("export const Press = 'press';"),
+    "@/components/IconButton": stubModule("export const IconButton = 'icon-button';"),
+    "@/components/Text": stubModule("export const Text = 'text';"),
+    "@/components/CompactTitle": stubModule(
+      "export const CompactTitleMark = ({ children }) => children;",
+    ),
+    "@/catalog/PlayShuffle": stubModule(
+      "export const PlayShuffle = () => null, LineWithActions = PlayShuffle, HeadActionButton = PlayShuffle;",
+    ),
+    "@/catalog/Skeletons": stubModule(
+      "export const HiddenSkeletonBox = () => null, HiddenSkeletonLine = HiddenSkeletonBox, PlayShuffleSkeleton = HiddenSkeletonBox;",
+    ),
+    "@/ytmusic/DownloadGroupControls": stubModule(
+      "export const DownloadProgressLine = () => null;",
+    ),
+  },
+);
+
+const COVER = "https://lh3.googleusercontent.com/transa=w544-h544";
+
+/** The Album page's head, with the overlay's entries over it as the host draws them. */
+function Page({ cover }: { cover: string | undefined }) {
+  const entries = overlay.useOverlayEntries();
+  return [
+    createElement(AlbumBackCover, {
+      key: "page",
+      title: "Transa",
+      artworkUri: cover,
+      artist: null,
+      furniture: null,
+      download: null,
+      progress: { progress: null, group: null },
+      onPlay: null,
+    }),
+    ...entries.map((entry) =>
+      createElement(OverlayFill, { key: entry.id, entry, frontmost: !entry.closing }),
+    ),
+  ];
+}
+
+let tree: ReactTestRenderer | undefined;
+const mount = async (cover: string | null = COVER): Promise<ReactTestInstance> => {
+  await act(() => {
+    tree = create(createElement(Page, { cover: cover ?? undefined }), {
+      createNodeMock: (element) =>
+        (element.props as { accessibilityRole?: string }).accessibilityRole,
+    });
+  });
+  return tree!.root;
+};
+afterEach(async () => {
+  await act(() => tree?.unmount());
+  for (const entry of overlay.hostCards().entries) overlay.removeOverlay(entry.id);
+  Object.assign(phone, { reader: false, focused: [] });
+});
+
+const all = (root: ReactTestInstance, type: string) =>
+  root.findAll((node) => (node.type as unknown) === type);
+const viewer = (root: ReactTestInstance) =>
+  root.findAll((node) => (node.type as unknown) === "view" && node.props.testID === "overlay-fill");
+/** Taps the page's cover; the button it came from is "page cover". */
+const tapCover = (root: ReactTestInstance) =>
+  act(() => all(root, "press")[0]!.props.onPress({ currentTarget: "page cover" }));
+
+/** A one-finger drag [dy] dp down, let go at [velocityY]. */
+const drag = (dy: number, velocityY = 0) =>
+  act(() => {
+    phone.pan.onUpdate!({ changeX: 0, changeY: dy });
+    phone.pan.onDeactivate!({ velocityY, canceled: false });
+    phone.pan.onFinalize!({});
+  });
+
+test("the page's cover is a button named for what it opens, with nothing mounted until the tap", async () => {
+  const root = await mount();
+  const [button] = all(root, "press");
+  assert.equal(button?.props.accessibilityRole, "button");
+  assert.equal(button.props.accessibilityLabel, "View cover of Transa");
+  assert.equal(viewer(root).length, 0);
+  assert.equal(all(root, "artwork").length, 1);
+  await tapCover(root);
+  assert.equal(viewer(root).length, 1);
+});
+
+test("an album without a cover isn't tappable", async () => {
+  const root = await mount(null);
+  assert.equal(all(root, "press").length, 0);
+  assert.equal(all(root, "artwork").length, 1);
+});
+
+test("the page's cover shows first, and the larger one over it only once it has loaded", async () => {
+  const root = await mount();
+  const [onPage] = all(root, "artwork");
+  await tapCover(root);
+  const [first, larger] = viewer(root).flatMap((node) => all(node, "artwork"));
+  // The same picture at the same size: the one the page has in memory.
+  assert.equal(first?.props.uri, onPage?.props.uri);
+  assert.equal(first?.props.size, onPage?.props.size);
+  assert.equal(larger?.props.uri, COVER);
+  assert.equal(larger.props.sharp, true);
+  const opacity = () => Object.assign({}, ...[larger.parent!.props.style].flat()).opacity;
+  assert.equal(opacity(), 0);
+  await act(() => larger.props.onReady(undefined));
+  assert.equal(opacity(), 0, "not loaded, or never: the first stays");
+  await act(() => larger.props.onReady(COVER));
+  assert.equal(opacity(), 1);
+  await act(() => larger.props.onReady(undefined));
+  assert.equal(opacity(), 1, "a file kept meanwhile never uncovers the first");
+});
+
+for (const how of ["Back", "×", "a drag down"] as const)
+  test(`${how} closes the viewer and leaves the page`, async () => {
+    const root = await mount();
+    await tapCover(root);
+    if (how === "Back") await act(() => assert.equal(overlay.dismissTopOverlay(), true));
+    else if (how === "×") {
+      const [close] = all(root, "icon-button");
+      assert.equal(close?.props.label, "Close");
+      await act(() => close.props.onPress());
+    } else await drag(300);
+    assert.equal(viewer(root).length, 0);
+    assert.equal(overlay.dismissTopOverlay(), false, "the next Back is the page's");
+    assert.equal(all(root, "artwork").length, 1);
+  });
+
+test("a short drag down settles back", async () => {
+  const root = await mount();
+  await tapCover(root);
+  await drag(30);
+  assert.equal(viewer(root).length, 1);
+});
+
+test("zoomed in, a drag down moves the cover instead of closing it", async () => {
+  const root = await mount();
+  await tapCover(root);
+  await act(() => phone.pinch.onUpdate!({ scaleChange: 3, focalX: 200, focalY: 400 }));
+  await drag(300, 3000);
+  await drag(300, 3000);
+  assert.equal(viewer(root).length, 1);
+});
+
+test("TalkBack moves onto the large cover, and back to the page's once it closes", async () => {
+  phone.reader = true;
+  const root = await mount();
+  await tapCover(root);
+  assert.deepEqual(phone.focused, [["image", "focus"]]);
+  const [picture] = root.findAll((node) => node.props.accessibilityRole === "image");
+  assert.equal(picture?.props.accessibilityLabel, "Cover of Transa");
+  await act(() => void overlay.dismissTopOverlay());
+  assert.deepEqual(phone.focused.at(-1), ["page cover", "focus"]);
+  assert.equal(phone.focused.length, 2);
+});

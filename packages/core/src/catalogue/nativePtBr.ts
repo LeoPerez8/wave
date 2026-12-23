@@ -1,6 +1,8 @@
 import type { nativeEn } from "./nativeEn.ts";
 export const nativePtBr: typeof nativeEn = {
   recognize: "Reconhecer música",
+  search: "Buscar",
+  shuffleFavorites: "Favoritas no aleatório",
   listeningToPhone: "Ouvindo o áudio deste celular",
   listening: "Ouvindo…",
   recognizedSongs: "Músicas reconhecidas",

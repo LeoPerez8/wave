@@ -332,6 +332,13 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
       "Following an artist searches the Library's artists by name before Deezer answers (#808). It shares the Artists list's query and builds one finder per list version; typing only asks the finder.",
     capabilities: ["library/hooks.ts#useArtists"],
   },
+  "library/recognizedSelection.ts#useRecognizedSelection": {
+    howOften:
+      "Only while Recognized songs is selecting: the shared songs query, followed until the selection ends. Opening the page or a row's menu reads nothing.",
+    reason:
+      "A selected match acts as its Library song when there is one (#2668), so the bar needs the Library's songs and its finder once rows are checked. It shares the Songs list's query and the finder kept for those rows. recognizedSelection.test.ts covers that nothing is read before selecting.",
+    capabilities: ["library/hooks.ts#songs"],
+  },
   "library/hooks.ts#listArtists": {
     howOften:
       "Once per shared query source version while followed; all active readers share the result.",
@@ -1300,6 +1307,9 @@ export const OWN_PRESS: Record<string, Exception> = {
   },
   "catalog/AlbumBackCover.tsx#ArtistLine": {
     reason: "An album page's artist line is a link to the artist.",
+  },
+  "catalog/AlbumBackCover.tsx#PageCover": {
+    reason: "An album's cover opens it at full width: the artwork is the control's face.",
   },
   "catalog/PlaylistHead.tsx#PlaylistHead": {
     reason: "The playlist's cover opens its image card: the artwork is the control's face.",
