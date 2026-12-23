@@ -191,6 +191,7 @@ const ytFacts = (
 ): ActionItem => ({
   streamed: true,
   artistNames: item.ytSong.artists ?? [],
+  ytAlbum: item.ytSong.albumId,
   inPlaylist: item.playlistItem !== undefined,
   upNext: item.queueKey !== undefined,
   downloaded: track?.path != null,

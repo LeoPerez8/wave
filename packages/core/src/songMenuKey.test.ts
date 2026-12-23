@@ -63,10 +63,11 @@ test("one song's menu key plans alike wherever it repeats, and a playlist's song
     fixable: [false, true],
     needsSound: [false, true],
     source: ["file", "streamed", "unsearched"] as const,
-  }).map(({ source, download: kind, ...fields }): ActionItem => ({
+    ytAlbum: [null, "MPREb_a"],
+  }).map(({ source, download: kind, ytAlbum, ...fields }): ActionItem => ({
     ...fields,
     download: download(kind),
-    ...(source === "file" ? {} : { streamed: true, artistNames: ["Kate Bush"] }),
+    ...(source === "file" ? {} : { streamed: true, artistNames: ["Kate Bush"], ytAlbum }),
     ...(source === "unsearched" ? { unsearched: true } : {}),
   }));
   const subjects = combos({
