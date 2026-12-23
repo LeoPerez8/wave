@@ -160,7 +160,12 @@ const [
     ),
     "@/chrome/chrome": stubModule(`
       export const BACKDROP = { root: "backdrop" };
-      export const useFloatingChromeHeight = () => 0;
+      import { useSyncExternalStore } from ${JSON.stringify(import.meta.resolve("react"))};
+      const listeners = new Set();
+      let height = 0;
+      globalThis.__setChromeHeight = (next) => { height = next; for (const run of listeners) run(); };
+      export const useFloatingChromeHeight = () => useSyncExternalStore(
+        (run) => { listeners.add(run); return () => listeners.delete(run); }, () => height);
     `),
     "@/nowPlaying/ShuffleMenu": stubModule("export const useShuffleControl = () => ({})"),
     "@/playback/actionIcons": stubModule("export const ACTION_ICONS = {}"),
@@ -318,6 +323,39 @@ test("a menu is placed by one render after its hidden layout, before its first f
   assert.equal(probe().shown, shown + 1);
   // The hidden, unbounded layout, then the card placed where it settles: nothing in between.
   assert.equal(commits - before, 2);
+});
+
+test("the idle menu shell renders for no change of the floating chrome; an open card follows it", async () => {
+  const { __setChromeHeight: setChrome } = globalThis as unknown as {
+    __setChromeHeight: (height: number) => void;
+  };
+  const host = await mount();
+  try {
+    probe().costs = [];
+    // A push, a pop, Now Playing closing: the chrome under the menus changes height.
+    await act(() => setChrome(136));
+    await act(() => setChrome(72));
+    assert.deepEqual(probe().costs, []);
+    // The row reaches under the chrome: what shows of it ends where the chrome starts.
+    const low = { left: 0, top: 800, right: 412, bottom: 856 };
+    await act(() => {
+      runPressedAt(
+        low,
+        () => overlay.openOverlay({ label: "Song", anchor: low, render: () => null }),
+        { key: 9 },
+      );
+    });
+    const holeHeight = () => {
+      const [ring] = host.root.findAll((node) => flatStyle(node).borderWidth === 1004);
+      return Number(flatStyle(ring!).height) - 2 * 1004;
+    };
+    const covered = holeHeight();
+    assert.ok(covered < 56);
+    await act(() => setChrome(0));
+    assert.equal(holeHeight(), 56);
+  } finally {
+    await act(() => setChrome(0));
+  }
 });
 
 test("a veil taller than the window that shows the row drops the heading before the card is placed", async () => {

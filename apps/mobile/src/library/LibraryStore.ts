@@ -79,10 +79,12 @@ import type {
   TrackDetails,
 } from "@wave/client";
 import {
+  countStreamedReleaseKeys,
+  keepReleaseVideos,
   saveReleaseDate,
   saveTypedReleaseDate,
-  undatedStreamedPlaylistRows,
-  undatedStreamedPlaylistSteps,
+  selectDueStreamedSongs,
+  selectUnkeyedReleaseVideos,
 } from "@wave/client/db/releaseDates";
 import { streamGenres, streamedSongGenres } from "@wave/client/db/streamedGenres";
 import { streamGenreHints } from "@wave/client/db/genreClassifications";
@@ -483,6 +485,8 @@ import {
   type OpenedPlaylist,
   markPlaylistsLinked,
   selectPlaylistEntriesRevision,
+  selectPlaylistRevisions,
+  selectPlaylistsWithTracks,
   selectPlaylistLinkRevisions,
   linkPlaylistEntries,
   playlistLinkSteps,
@@ -1412,8 +1416,27 @@ export class LibraryStore extends Context.Service<
       id: number,
       date: string | null,
     ) => Effect.Effect<{ readonly path: string | null } | null, LibraryStoreError>;
-    /** Distinct undated streamed YT Music songs held by live playlists, for background release lookups. */
-    readonly undatedStreamedPlaylistSongs: Effect.Effect<readonly YtAlbumSong[], LibraryStoreError>;
+    /** A page of the playlists' undated streamed videos whose release answer's key isn't kept yet. */
+    readonly unkeyedReleaseVideos: (
+      after: string,
+    ) => Effect.Effect<ReturnType<typeof selectUnkeyedReleaseVideos>, LibraryStoreError>;
+    readonly keepReleaseVideos: (
+      rows: Parameters<typeof keepReleaseVideos>[1],
+    ) => Effect.Effect<void, LibraryStoreError>;
+    /** A page of the playlists' undated streamed songs due for a release lookup. */
+    readonly dueStreamedSongs: (
+      at: Parameters<typeof selectDueStreamedSongs>[1],
+    ) => Effect.Effect<ReturnType<typeof selectDueStreamedSongs>, LibraryStoreError>;
+    /** What a release lookup's progress counts of the streamed songs it didn't read. */
+    readonly streamedReleaseKeys: (
+      at: Parameters<typeof countStreamedReleaseKeys>[1],
+    ) => Effect.Effect<ReturnType<typeof countStreamedReleaseKeys>, LibraryStoreError>;
+    /** The playlists with an entry of one of these files, or of its song. */
+    readonly playlistsWithTracks: (
+      trackIds: readonly number[],
+    ) => Effect.Effect<readonly number[], LibraryStoreError>;
+    /** Each playlist's revision, by id: it moves with every write to its entries. */
+    readonly playlistRevisions: Effect.Effect<ReadonlyMap<number, number>, LibraryStoreError>;
     /** Every playlist by name, with its mosaic. */
     readonly listPlaylists: Effect.Effect<readonly PlaylistRow[], LibraryStoreError>;
     /** When a song last played from each playlist, by playlist id (never played: absent). */
@@ -3289,11 +3312,24 @@ const make = Effect.gen(function* () {
       writeAttempt("save release date", () => saveReleaseDate(db, id, date)),
     saveTypedReleaseDate: (id, date) =>
       writeAttempt("save typed release date", () => saveTypedReleaseDate(db, id, date)),
-    undatedStreamedPlaylistSongs: attemptStepped(
-      "read undated streamed playlist songs",
-      LIBRARY_READ_REPLAY,
-      undatedStreamedPlaylistRows,
-      undatedStreamedPlaylistSteps,
+    unkeyedReleaseVideos: (after) =>
+      attempt("read streamed songs to key for release dates", (db) =>
+        selectUnkeyedReleaseVideos(db, after),
+      ),
+    keepReleaseVideos: (rows) =>
+      writeAttempt("key streamed songs for release dates", () => keepReleaseVideos(db, rows)),
+    dueStreamedSongs: (at) =>
+      attempt(
+        "read streamed songs due for a release date",
+        (db) => selectDueStreamedSongs(db, at),
+        (due) => due.songs.length,
+      ),
+    streamedReleaseKeys: (at) =>
+      attempt("count streamed songs' release dates", (db) => countStreamedReleaseKeys(db, at)),
+    playlistsWithTracks: (trackIds) =>
+      attempt("read the playlists of songs", (db) => selectPlaylistsWithTracks(db, trackIds)),
+    playlistRevisions: attempt("read the playlists' revisions", (db) =>
+      selectPlaylistRevisions(db),
     ),
     listPlaylists: attempt("list playlists", (db) => selectPlaylists(db)),
 

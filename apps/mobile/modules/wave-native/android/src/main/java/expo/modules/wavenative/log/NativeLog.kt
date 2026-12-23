@@ -34,7 +34,6 @@ import kotlin.system.exitProcess
 object NativeLog {
   /** How long a thread may not respond before it's a freeze. */
   private const val FREEZE_MS = 3_000L
-  private const val TICK_MS = 1_000L
 
   private const val MEMORY_TAG = "WaveMemory"
 
@@ -52,10 +51,13 @@ object NativeLog {
     Executors.newSingleThreadScheduledExecutor { tick -> Thread(tick, "WaveFreezeWatch").apply { isDaemon = true } }
   }
 
-  private val watchdog = FreezeWatchdog { tick ->
-    val ticking = ticker.scheduleWithFixedDelay(tick, TICK_MS, TICK_MS, TimeUnit.MILLISECONDS)
+  private val watchdog = FreezeWatchdog(SystemClock::uptimeMillis) { tick ->
+    val ticking = ticker.scheduleWithFixedDelay(tick, FreezeWatchdog.TICK_MS, FreezeWatchdog.TICK_MS, TimeUnit.MILLISECONDS)
     ({ ticking.cancel(false) })
   }
+
+  /** How long Wave's process was suspended or off screen between two uptime moments (`FreezeWatchdog`). */
+  fun pausedMs(from: Long, to: Long): Long = watchdog.pausedMs(from, to)
 
   private var started = false
   private val timingHitches = mutableListOf<Long>()

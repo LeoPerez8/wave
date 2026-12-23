@@ -1223,7 +1223,7 @@ export type {
 } from "./itemActions.ts";
 export { RADIUS, concentricRadius, fullRadius, largeCoverRadius } from "./corners.ts";
 export type { InsetSquare } from "./corners.ts";
-export { LOGO_WAVES, logoIconPaths, logoWaveY } from "./logo.ts";
+export { LOGO_WAVES, logoFlowPaths, logoIconPaths, logoWaveY } from "./logo.ts";
 export {
   HOME_SIGHT_START,
   homeInSight,
@@ -1369,6 +1369,8 @@ export type {
   LibraryQueryTraits,
   LibraryReads,
 } from "./libraryQueries.ts";
+export { compareNames } from "./compareNames.ts";
+export { keepSame } from "./keepSame.ts";
 export { BACKGROUND_WORK_LIMITS, createBackgroundWork, runStepSlice } from "./backgroundWork.ts";
 export { HOME_WORK_QUIET, homeWorkOpensAt } from "./homeWorkQuiet.ts";
 export type { HomeWorkQuiet, HomeWorkQuietLimits } from "./homeWorkQuiet.ts";
@@ -1384,6 +1386,8 @@ export {
   createJsBlockLog,
   jsBlockLine,
   jsPausedLine,
+  SUSPENSION_HEARD_MS,
+  suspendedMs,
 } from "./jsBlocks.ts";
 export type { JsBlockLog, JsBlockLogPorts } from "./jsBlocks.ts";
 export type {
@@ -2458,6 +2462,7 @@ export {
   mergeTableRows,
   recordingKey,
   signOutPlan,
+  RETIRED_PREFERENCES,
   syncsPreference,
   vanishedFile,
   withinServiceClock,
@@ -4129,6 +4134,7 @@ export * from "./followSuggestions.ts";
 
 export { releaseTitle } from "./ytArtist.ts";
 export { formatNumber, formatTime, formatDate, formatDateParts } from "./formatting.ts";
+export type { DateShape } from "./formatting.ts";
 export { showCardDate } from "./showCard.ts";
 export type { ShowCardDate } from "./showCard.ts";
 export * from "./homeFollow.ts";
@@ -4223,6 +4229,7 @@ export {
   typedReleaseDateOf,
   typedReleaseEntry,
   typedReleaseAnswerKey,
+  typedReleaseHolds,
   typedReleaseKey,
 } from "./typedReleaseDate.ts";
 export type {
@@ -4231,6 +4238,7 @@ export type {
   TypedReleaseDateFields,
   TypedReleaseDateRead,
   TypedReleaseEntry,
+  TypedReleaseHolds,
 } from "./typedReleaseDate.ts";
 export {
   FIRST_RUN_TOUR_CARDS,
@@ -5090,3 +5098,4 @@ export type {
   PartySummary,
 } from "./party.ts";
 export { qrModules } from "./qrCode.ts";
+export { readStoredRecord } from "./storedJson.ts";

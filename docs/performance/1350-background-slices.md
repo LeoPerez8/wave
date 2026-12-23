@@ -26,6 +26,9 @@
   line, and the long task the runtime reports for it adds none. A long task inside a slice or
   starting on a turn the scheduler gave (an awaited turn's continuation, such as a sync database
   step) gets that work's name. Any other block reads `by no background work`.
+  When the native freeze watchdog fell silent too, over 2 s past its next tick, Android suspended
+  the process: that part writes `JS paused … during <work> …; not a block`, and the rest of the
+  task stays a block (#2735). A shorter silence is a busy phone's, and counts as work.
 - **Names.** A fiber's work is named by `namedWork` (an Effect `Context.Reference`), and
   `withNetworkLog` runs name their own. Named: Magic Queue batch, DJ batch, scan, sync, Home mix
   builds (by row), Home mix inputs and catalog, Home Magic Queue seeds, taste profile,

@@ -64,6 +64,7 @@ const database = (initial: readonly StoredAnswer[] = []) => {
         return answer === undefined ? [] : [{ key, answer }];
       });
     },
+    readNow: (key: string) => rows.get(key),
     migrationComplete: () => migrated,
     markMigrationComplete: () => {
       migrated = true;

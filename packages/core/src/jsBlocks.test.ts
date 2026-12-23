@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { PAUSE_HEARD_MS, createJsBlockLog } from "./index.ts";
+import {
+  PAUSE_HEARD_MS,
+  SUSPENSION_HEARD_MS,
+  UNSEEN_WORK,
+  createJsBlockLog,
+  suspendedMs,
+} from "./index.ts";
 
 const setup = (screen: string | null = "/search") => {
   const lines: string[] = [];
@@ -539,5 +545,68 @@ describe("a long task no named work held says which kind of work it was (#1531)"
     assert.deepEqual(lines, [
       "JS blocked 90 ms on /search by unseen work (a native callback or GC)",
     ]);
+  });
+});
+
+describe("a long task in which no thread of Wave's ran is a pause, not a block (#2735)", () => {
+  const suspendable = (pausedMs: (from: number, to: number) => number) => {
+    const lines: string[] = [];
+    const log = createJsBlockLog({
+      write: (line) => lines.push(line),
+      screen: () => "/",
+      pausedMs,
+    });
+    log.firstSettled(0);
+    return { log, lines };
+  };
+
+  test("the process suspended with Home shown isn't put down to the work whose turn came last", () => {
+    const { log, lines } = suspendable((from, to) => {
+      assert.deepEqual([from, to], [1000, 34_900]);
+      return 32_900;
+    });
+    log.turnTaken("release date lookup", 1000);
+    log.longTask(1000, 33_900);
+    assert.deepEqual(lines, [
+      "JS paused 32.9 s on / during release date lookup (Android suspended Wave meanwhile); not a block",
+      // What the watchdog can't prove was a pause stays a block.
+      "JS blocked 1.0 s on / by release date lookup",
+    ]);
+  });
+
+  test("work before a suspension stays a block, and a slice says both too", () => {
+    const { log, lines } = suspendable(() => 10_000);
+    log.longTask(1000, 14_000);
+    log.sliceRan("scan", 20_000, 10_040);
+    assert.deepEqual(lines, [
+      `JS paused 10.0 s on / during ${UNSEEN_WORK} (Android suspended Wave meanwhile); not a block`,
+      `JS blocked 4.0 s on / by ${UNSEEN_WORK}`,
+      "JS paused 10.0 s on / during scan (Android suspended Wave meanwhile); not a block",
+    ]);
+  });
+
+  test("a pause never takes more than the block, nor less than the watchdog can tell", () => {
+    assert.equal(
+      suspendedMs(1000, 5000, () => 9000),
+      5000,
+    );
+    assert.equal(
+      suspendedMs(1000, 5000, () => SUSPENSION_HEARD_MS - 1),
+      0,
+    );
+    assert.equal(suspendedMs(1000, 5000, undefined), 0);
+  });
+
+  test("a long task the rest of Wave ran through is still a block, whole", () => {
+    const { log, lines } = suspendable(() => 1600);
+    log.turnTaken("release date lookup", 1000);
+    log.longTask(1000, 33_900);
+    assert.deepEqual(lines, ["JS blocked 33.9 s on / by release date lookup"]);
+  });
+
+  test("a block too short for the watchdog to judge isn't asked about", () => {
+    const { log, lines } = suspendable(() => assert.fail("asked"));
+    log.sliceRan("scan", 1000, 1400);
+    assert.deepEqual(lines, ["JS blocked 1.4 s on / by scan"]);
   });
 });

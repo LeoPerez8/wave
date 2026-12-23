@@ -5,6 +5,8 @@
  * number of results nobody shows for a quick return.
  */
 
+import { keepSame } from "./keepSame.ts";
+
 /** The kinds of Library data a change can touch, and a query can read. */
 export type LibraryDataKind =
   /** Tracks, and what's derived from them: albums, artists, genres, counts, missing songs. */
@@ -140,6 +142,12 @@ export interface LibraryQueryTraits<V> {
    * `throttleMs` it changes nothing. Edits don't wait for it.
    */
   burstPace?(value: V): number;
+  /**
+   * A short result of plain data (Home's lists): a read that finds the same keeps the last result,
+   * so nothing showing it renders again, and one that finds a change keeps what didn't
+   * (`keepSame`). A play going on announces itself every few seconds and rarely changes a list.
+   */
+  readonly keepsSame?: boolean;
 }
 
 /** How a read ended: its result, or a failure (the last result stands). */
@@ -414,7 +422,13 @@ export const createLibraryQueries = <V>(options: {
     else {
       entry.failed = !outcome.ok;
       if (outcome.ok) {
-        entry.result = { value: outcome.value };
+        const last = entry.result;
+        const value =
+          last !== undefined && entry.traits.keepsSame === true
+            ? keepSame(last.value, outcome.value)
+            : outcome.value;
+        if (last === undefined || entry.traits.keepsSame !== true || value !== last.value)
+          entry.result = { value };
         tell(entry, entry.forEdit);
       }
       tellState(entry);

@@ -36,6 +36,7 @@ import {
   starLeftId,
   starWireId,
   songsLeaving,
+  RETIRED_PREFERENCES,
   syncsPreference,
   type AccountSongState,
   type PhoneSong,
@@ -63,12 +64,14 @@ import {
   and,
   asc,
   eq,
+  exists,
   getTableColumns,
   gt,
   inArray,
   isNotNull,
   isNull,
   like,
+  notInArray,
   or,
   sql,
   type SQL,
@@ -89,6 +92,7 @@ import {
 import { storedMatchTitle } from "./playlistMatchTitles.ts";
 import { isRemovedPlay } from "./playRemovals.ts";
 import * as schema from "./schema.ts";
+import { oweSongList } from "./songListRevision.ts";
 import { songOfTrack } from "./songs.ts";
 import {
   dropLiveStarRemovals,
@@ -157,6 +161,7 @@ export const joinAccount = (db: LibraryDatabase, account: string): boolean => {
     tx.delete(schema.accountSongs).run();
     tx.delete(schema.syncPending).run();
     tx.delete(schema.syncRemovals).run();
+    oweSongList(tx);
   });
   return true;
 };
@@ -452,19 +457,7 @@ const unpushedEntries = (
     .leftJoin(albums, eq(tracks.albumId, albums.id))
     .leftJoin(accountSongs, eq(accountSongs.recordingKey, tracks.recordingKey))
     .leftJoin(collaborations, eq(collaborations.playlistSyncId, playlists.syncId))
-    .where(
-      and(
-        eq(playlistItems.pushed, false),
-        gt(playlistItems.id, after),
-        where,
-        // A Track not keyed yet can't be named to the account: its entry waits.
-        or(
-          isNull(playlistItems.trackId),
-          isNotNull(tracks.recordingKey),
-          isNotNull(playlistItems.libraryEntry),
-        ),
-      ),
-    )
+    .where(and(waiting.entries(where), gt(playlistItems.id, after)))
     .orderBy(asc(playlistItems.id))
     .limit(limit)
     .all()
@@ -567,6 +560,99 @@ export const selectUnpushed = (
 ): UnpushedRows =>
   finishSteps(selectUnpushedSteps(db, limit, preferenceValue, look, takesPlayRemovals));
 
+/**
+ * Which rows of a table wait to go up, for the tables where some that aren't `pushed` don't:
+ * the push's read (`selectUnpushedSteps`) and the check before it (`hasUnpushed`) share each.
+ */
+const waiting = {
+  /** The account's own playlists, but one whose deletion is held. */
+  playlists: () =>
+    and(
+      eq(schema.playlists.pushed, false),
+      notMemberPlaylist(schema.playlists.syncId),
+      notHeld(schema.playlists.id),
+    ),
+  /** Those playlists' entries. A Track not keyed yet can't be named to the account: its entry waits. */
+  entries: (ofPlaylist: SQL = ownPlaylist()) =>
+    and(
+      eq(schema.playlistItems.pushed, false),
+      ofPlaylist,
+      or(
+        isNull(schema.playlistItems.trackId),
+        isNotNull(schema.tracks.recordingKey),
+        isNotNull(schema.playlistItems.libraryEntry),
+      ),
+    ),
+  /** Retired stamps stay stored, and never go up. */
+  preferences: () =>
+    and(
+      eq(schema.preferenceChanges.pushed, false),
+      notInArray(schema.preferenceChanges.key, [...RETIRED_PREFERENCES]),
+    ),
+  /** The play going on goes up once it ends, and one with no id or key can't be named. */
+  plays: () =>
+    and(
+      eq(schema.playEvents.pushed, false),
+      eq(schema.playEvents.ongoing, false),
+      isNotNull(schema.playEvents.syncId),
+      isNotNull(schema.playEvents.recordingKey),
+    ),
+  /**
+   * A Library song's dislike is named by its Track's recording key: one whose Track is gone or
+   * not keyed yet waits. A YT Music song's goes up as it's kept.
+   */
+  dislikes: () =>
+    and(
+      eq(schema.dislikes.pushed, false),
+      or(like(schema.dislikes.songKey, YT_DISLIKES), isNotNull(schema.tracks.recordingKey)),
+    ),
+};
+
+/** An entry's playlist goes up with the account's push. */
+const ownPlaylist = (): SQL =>
+  sql`${notMemberPlaylist(schema.playlists.syncId)} AND ${notHeld(schema.playlists.id)}`;
+
+/**
+ * Whether `selectUnpushed` would read any row, in one indexed read: when it wouldn't, a push
+ * needn't read its tables one by one. Saved Looks are asked for only when one waits.
+ */
+export const hasUnpushed = (
+  db: LibraryDatabase,
+  look: LookFieldsReader | null,
+  takesPlayRemovals: boolean,
+): boolean => {
+  const { playlists, playlistItems, tracks, preferenceChanges, playEvents, dislikes } = schema;
+  const one = { one: sql`1` };
+  const rows = [
+    ...[
+      schema.accountSongs,
+      schema.songStars,
+      schema.follows,
+      schema.hiddenFollowReleases,
+      schema.notifiedFollowShows,
+      schema.dismissedFollowSuggestions,
+      ...(takesPlayRemovals ? [schema.playRemovals] : []),
+    ].map((table) => db.select(one).from(table).where(eq(table.pushed, false))),
+    db.select(one).from(schema.syncRemovals),
+    db.select(one).from(playlists).where(waiting.playlists()),
+    db
+      .select(one)
+      .from(playlistItems)
+      .innerJoin(playlists, eq(playlistItems.playlistId, playlists.id))
+      .leftJoin(tracks, eq(playlistItems.trackId, tracks.id))
+      .where(waiting.entries()),
+    db.select(one).from(preferenceChanges).where(waiting.preferences()),
+    db.select(one).from(playEvents).where(waiting.plays()),
+    db.select(one).from(dislikes).leftJoin(tracks, libraryDislike).where(waiting.dislikes()),
+  ];
+  const looks = db.select(one).from(schema.lookChanges).where(eq(schema.lookChanges.pushed, false));
+  const [found] = db.all<{ any: number; looks: number }>(
+    sql`SELECT ${or(...rows.map((each) => exists(each)))} AS "any", ${exists(looks)} AS "looks"`,
+  );
+  if (found === undefined || found.any !== 0) return true;
+  return found.looks !== 0 && look !== null && unpushedLooks(db, 1, look, () => {}).length > 0;
+};
+
 /** Rows one step of a push's read reads (#1450). */
 const UNPUSHED_AT_ONCE = 250;
 
@@ -654,9 +740,7 @@ export function* selectUnpushedSteps(
   const playlistRows = db
     .select()
     .from(playlists)
-    .where(
-      and(eq(playlists.pushed, false), notMemberPlaylist(playlists.syncId), notHeld(playlists.id)),
-    )
+    .where(waiting.playlists())
     .orderBy(asc(playlists.id))
     .limit(limit)
     .all()
@@ -670,8 +754,7 @@ export function* selectUnpushedSteps(
       mark(table, id, from);
       if (from.table === "entries") ids.push(from.id);
     };
-    const where = sql`${notMemberPlaylist(playlists.syncId)} AND ${notHeld(playlists.id)}`;
-    return unpushedEntries(db, where, count, marking, after ?? 0).map((row, n) => ({
+    return unpushedEntries(db, ownPlaylist(), count, marking, after ?? 0).map((row, n) => ({
       after: ids[n] ?? 0,
       row,
     }));
@@ -686,12 +769,10 @@ export function* selectUnpushedSteps(
   const preferences = db
     .select()
     .from(preferenceChanges)
-    .where(eq(preferenceChanges.pushed, false))
+    .where(waiting.preferences())
     .orderBy(asc(preferenceChanges.key))
+    .limit(limit)
     .all()
-    // Retired stamps stay stored, but must not fill a batch ahead of active preferences.
-    .filter((row) => syncsPreference(row.key))
-    .slice(0, limit)
     .map((row): SyncPreference => {
       mark("preferences", row.key, {
         table: "preferences",
@@ -722,15 +803,7 @@ export function* selectUnpushedSteps(
       .from(playEvents)
       .leftJoin(tracks, eq(playEvents.trackId, tracks.id))
       .leftJoin(schema.albums, eq(tracks.albumId, schema.albums.id))
-      .where(
-        and(
-          eq(playEvents.pushed, false),
-          eq(playEvents.ongoing, false),
-          isNotNull(playEvents.syncId),
-          isNotNull(playEvents.recordingKey),
-          after === null ? undefined : gt(playEvents.id, after),
-        ),
-      )
+      .where(and(waiting.plays(), after === null ? undefined : gt(playEvents.id, after)))
       .orderBy(asc(playEvents.id))
       .limit(count)
       .all();
@@ -882,14 +955,7 @@ export function* selectUnpushedSteps(
     })
     .from(dislikes)
     .leftJoin(tracks, libraryDislike)
-    // A Library song's dislike is named by its Track's recording key: one whose
-    // Track is gone or not keyed yet waits. A YT Music song's goes up as it's kept.
-    .where(
-      and(
-        eq(dislikes.pushed, false),
-        or(like(dislikes.songKey, YT_DISLIKES), isNotNull(tracks.recordingKey)),
-      ),
-    )
+    .where(waiting.dislikes())
     .orderBy(asc(dislikes.songKey))
     .limit(limit)
     .all()
@@ -2349,7 +2415,7 @@ const applyPlay = (
   tx: LibraryDatabase,
   row: SyncPlayRow,
   trackIds: ReadonlyMap<string, number>,
-  split: (credit: string) => readonly string[],
+  splitter: () => Splitter,
 ): boolean => {
   const { playEvents } = schema;
   const held = tx
@@ -2399,7 +2465,7 @@ const applyPlay = (
       : {
           videoId,
           title: snapshot?.title ?? UNKNOWN_SONG_TITLE,
-          artists: split(snapshot?.artist ?? ""),
+          artists: splitter()(snapshot?.artist ?? ""),
           album: snapshot?.album ?? null,
           artworkUrl: snapshot?.artworkUrl ?? null,
           durationMs: row.durationMs,
@@ -2477,9 +2543,8 @@ const applyRows = (
   settlePulledMarks(tx, changed);
   if (changed.favorites || rows.dislikes.length > 0) settleWaitingDislikes(tx, changed);
   if (rows.plays.length > 0) {
-    const split = splitter();
     for (const row of rows.plays) {
-      if (applyPlay(tx, row, trackIds, split)) changed.plays = true;
+      if (applyPlay(tx, row, trackIds, splitter)) changed.plays = true;
     }
   }
 };
@@ -2539,6 +2604,19 @@ const selectRowTrackIds = (db: LibraryDatabase, rows: SyncTables): Map<string, n
 };
 
 /**
+ * Whether [plays] hold a streamed one this phone lacks, whose credit is split by the Library's
+ * artists. After a push the service sends the phone's own plays back, and those need none of it.
+ */
+const hasNewStreams = (db: LibraryDatabase, plays: readonly SyncPlayRow[]): boolean => {
+  const streams = plays.flatMap((play) => (play.videoId == null ? [] : [play.id]));
+  if (streams.length === 0) return false;
+  return (
+    db.all(sql`SELECT 1 FROM json_each(${JSON.stringify(streams)}) AS p
+      WHERE NOT EXISTS (SELECT 1 FROM play_events WHERE sync_id = p.value) LIMIT 1`).length > 0
+  );
+};
+
+/**
  * `applyPulledPage` as steps for work that runs in slices (#1450): the page applied
  * `PULLED_AT_ONCE` rows a step (Core's `pullPagePieces`), each piece one transaction that
  * reads only the Tracks its rows name, and the page's cursor kept with the last piece. A sync
@@ -2552,22 +2630,18 @@ export function* applyPulledPageSteps(
   applied: (changes: PulledChanges) => void,
 ): Generator<void, void> {
   let split: Splitter | null = null;
-  if (page.plays.length > 0) {
+  if (hasNewStreams(db, page.plays)) {
     const names = selectArtistNames(db);
     yield;
     split = yield* creditSplitterSteps(names);
   }
+  // Once a page, should a play held above be gone by the time its piece is applied.
+  const splitter = () => (split ??= splitterOf(db)());
   for (const piece of pullPagePieces(page, PULLED_AT_ONCE)) {
     yield;
     const changes = db.transaction((tx) => {
       const trackIds = selectRowTrackIds(tx, piece.rows);
-      const changed = applyPulledRows(
-        tx,
-        piece.rows,
-        trackIds,
-        now,
-        () => split ?? splitterOf(tx)(),
-      );
+      const changed = applyPulledRows(tx, piece.rows, trackIds, now, splitter);
       if (piece.cursor !== null) keepCursor(tx, piece.cursor);
       return changed;
     });
@@ -2593,6 +2667,7 @@ const applyPulledRows = (
   for (const row of rows.songs) {
     if (applySong(tx, row)) changed.songs = true;
   }
+  if (changed.songs) oweSongList(tx);
   for (const row of rows.playlists) {
     if (applyPlaylist(tx, row, now, place)) changed.playlists = true;
   }

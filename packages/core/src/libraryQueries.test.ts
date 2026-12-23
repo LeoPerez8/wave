@@ -46,6 +46,39 @@ describe("which changes a kept query waits out while Wave is on screen (#1489)",
   });
 });
 
+test("a result that keepsSame is told of only when it changed (#2705)", () => {
+  const settles: ((outcome: LibraryQueryOutcome<{ list: { id: number }[] }>) => void)[] = [];
+  const queries = createLibraryQueries<{ list: { id: number }[] }>({
+    now: () => 0,
+    schedule: () => () => {},
+    read: (_, settle) => void settles.push(settle),
+  });
+  const told = { kept: 0, plain: 0 };
+  const show = (key: "kept" | "plain") =>
+    queries.attach(
+      key,
+      { tracks: true },
+      { visible: true, keepsSame: key === "kept", onChange: () => void told[key]++ },
+    );
+  show("kept");
+  show("plain");
+  const answer = (...ids: number[]) => {
+    for (const settle of settles.splice(0))
+      settle({ ok: true, value: { list: ids.map((id) => ({ id })) } });
+  };
+  answer(1, 2);
+  const first = queries.current("kept");
+  queries.change({ kind: "tracks" });
+  answer(1, 2);
+  assert.equal(queries.current("kept"), first);
+  assert.deepEqual(told, { kept: 1, plain: 2 });
+  queries.change({ kind: "tracks" });
+  answer(1, 3);
+  assert.deepEqual(told, { kept: 2, plain: 3 });
+  assert.equal(queries.current("kept")?.value.list[0], first?.value.list[0]);
+  assert.deepEqual(queries.current("kept")?.value, { list: [{ id: 1 }, { id: 3 }] });
+});
+
 /** A registry on a virtual clock whose reads wait until the test settles them. */
 const setup = (limits: Partial<LibraryQueryLimits> = {}) => {
   let time = 0;

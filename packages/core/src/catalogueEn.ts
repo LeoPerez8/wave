@@ -1,3 +1,4 @@
+import { formatNumber } from "./formatting.ts";
 import { looksEn } from "./catalogue/looksEn.ts";
 import { desktopShortcutsEn } from "./catalogue/desktopShortcutsEn.ts";
 import { desktopWindowEn } from "./catalogue/desktopWindowEn.ts";
@@ -104,7 +105,7 @@ export const en = {
     minutes: (n: number) => `${n} min`,
     jump: "Jump to a letter",
     open: "Open",
-    songCount: (n: number) => `${n.toLocaleString("en-US")} ${n === 1 ? "song" : "songs"}`,
+    songCount: (n: number) => `${formatNumber("en", n)} ${n === 1 ? "song" : "songs"}`,
     ytMusic: "YT Music",
     discover: "Discover",
     magicQueue: "Magic Queue",

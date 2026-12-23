@@ -7,7 +7,11 @@ import type { OrbitSong, ServedOrbit } from "@wave/core";
 
 import { loadWithStubs, nativeStubs, stubModule } from "../perf/renderHarness.ts";
 
-Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+Object.assign(globalThis, {
+  IS_REACT_ACT_ENVIRONMENT: true,
+  requestAnimationFrame: (run: () => void) => (run(), 0),
+  cancelAnimationFrame: () => {},
+});
 
 const HARNESS = "__otherOrbitsTest";
 const shared = `globalThis.${HARNESS}`;
@@ -50,6 +54,7 @@ Object.assign(globalThis, {
     shownTiles: [] as unknown[],
     reduceMotion: false,
     repeats: [] as unknown[],
+    flows: [] as unknown[],
     cancels: 0,
     played: [] as unknown[],
     songMenus: [] as unknown[],
@@ -59,6 +64,7 @@ Object.assign(globalThis, {
 });
 
 interface Harness {
+  flows: unknown[];
   shown: unknown;
   covers: Map<string, { library: string }>;
   cards: string[];
@@ -107,7 +113,10 @@ const [{ OtherOrbitsSection }] = await loadWithStubs<[typeof import("./OtherOrbi
        export const withRepeat = (animation, times, reverse) => { ${shared}.repeats.push({ animation, times, reverse }); return 0; };
        export const cancelAnimation = () => { ${shared}.cancels += 1; };`,
     ),
-    "@/components/WaveMark": host("WaveMark"),
+    "@/components/WaveMark": stubModule(
+      `import { createElement } from ${reactModule};
+       export const WaveMark = (props) => { ${shared}.flows.push(props.flow?.running); return createElement("WaveMark", props); };`,
+    ),
     "@/theme/useThemeColor": stubModule(`export const useThemeColor = (name) => "colour:" + name;`),
     "@/catalog/CoverRow": stubModule(
       `import { createElement } from ${reactModule};
@@ -385,8 +394,9 @@ test("without a line, the head has no line button", async () => {
 });
 
 test("the listening line flows Wave's waves at its text size in the accent colour, on repeat", async () => {
-  Object.assign(harness, { reduceMotion: false, repeats: [] });
+  Object.assign(harness, { reduceMotion: false, repeats: [], flows: [] });
   const renderer = await renderWithLine({ kind: "listening", song: playing });
+  assert.deepEqual(harness.flows, [false, true], "still first: its frames are drawn after (#2705)");
   const [mark] = renderer.root.findAllByType("WaveMark" as never);
   assert.equal(mark!.props.size, 13 * 2, "the footnote's size at the font scale");
   assert.equal(mark!.props.colour, "colour:accent");

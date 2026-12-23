@@ -736,6 +736,7 @@ describe("a playlist's lookup run", () => {
       source: "year",
       retryAt: 60_000,
       version,
+      failures: 1,
     });
   });
 
@@ -754,9 +755,61 @@ describe("a playlist's lookup run", () => {
       source: "failed",
       retryAt: 60_000,
       version,
+      failures: 1,
     });
     assert.equal(answers.has("song 3"), false);
     assert.deepEqual(shown.at(-1), { done: 2, total: 3, offline: true });
+  });
+
+  test("a song that failed is asked after the due songs that didn't", async () => {
+    const failed: ReleaseAnswer = { date: null, source: "failed", retryAt: 0, failures: 1 };
+    const { log } = await run([song(1, { answer: failed }), song(2), song(3)]);
+    assert.deepEqual(
+      log.filter((line) => line.startsWith("search")),
+      ["search Song 2", "search Song 3", "search Song 1"],
+    );
+  });
+
+  test("a song failing again and again waits longer each time, to an hour, until it answers", async () => {
+    const refuse = {
+      search: async () => {
+        throw new Error("Release lookup refused");
+      },
+    };
+    let answer: ReleaseAnswer | null = null;
+    const waits: (number | null)[] = [];
+    for (let n = 0; n < 8; n++) {
+      // The run's clock stands at 0; the song is made due again for it.
+      const due: ReleaseAnswer | null = answer && { ...(answer as ReleaseAnswer), retryAt: 0 };
+      answer = (await run([song(1, { answer: due })], refuse)).answers.get("song 1") ?? null;
+      waits.push(answer?.retryAt ?? null);
+    }
+    assert.deepEqual(
+      waits,
+      [1, 2, 4, 8, 16, 32, 60, 60].map((minutes) => minutes * 60_000),
+    );
+    const { answers } = await run([song(1, { answer: { ...answer!, retryAt: 0 } })]);
+    assert.equal(answers.get("song 1")?.source, "first-release");
+    assert.equal(answers.get("song 1")?.failures, undefined);
+  });
+
+  test("with the service down, each run asks about one song and stops", async () => {
+    const answers = new Map<string, ReleaseAnswer>();
+    for (let n = 0; n < 3; n++) {
+      const songs = [1, 2, 3].map((id) => {
+        const answer = answers.get(`song ${id}`);
+        return song(id, { answer: answer ? { ...answer, retryAt: 0 } : null });
+      });
+      const ended = await run(songs, {
+        search: async () => {
+          throw new Error("offline");
+        },
+      });
+      assert.equal(ended.end, "failed");
+      assert.equal(ended.answers.size, 1);
+      for (const [key, answer] of ended.answers) answers.set(key, answer);
+    }
+    assert.deepEqual([...answers.keys()], ["song 1", "song 2", "song 3"]);
   });
 
   test("a failed MusicBrainz query fails its songs, keeping a fallback date", async () => {
@@ -772,12 +825,14 @@ describe("a playlist's lookup run", () => {
       source: "album",
       retryAt: 60_000,
       version,
+      failures: 1,
     });
     assert.deepEqual(answers.get("song 2"), {
       date: "1999",
       source: "year",
       retryAt: 60_000,
       version,
+      failures: 1,
     });
   });
 
@@ -790,7 +845,7 @@ describe("a playlist's lookup run", () => {
       },
     });
     assert.equal(end, "failed");
-    assert.deepEqual(answers.get("song 1"), { ...before, retryAt: 60_000, version });
+    assert.deepEqual(answers.get("song 1"), { ...before, retryAt: 60_000, version, failures: 1 });
   });
 
   test("a failed request keeps the album's date a song with a Year already had", async () => {
@@ -801,7 +856,7 @@ describe("a playlist's lookup run", () => {
       },
     });
     assert.equal(end, "failed");
-    assert.deepEqual(answers.get("song 1"), { ...before, retryAt: 60_000, version });
+    assert.deepEqual(answers.get("song 1"), { ...before, retryAt: 60_000, version, failures: 1 });
   });
 
   test("one album Deezer refuses fails that song, not the others in its query", async () => {

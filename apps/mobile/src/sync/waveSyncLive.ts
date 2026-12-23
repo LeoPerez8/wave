@@ -8,6 +8,7 @@ import { LibraryStore } from "@/library/LibraryStore";
 
 import { WaveAccount, waveAccountErrorCode, type WaveAccountErrorCode } from "@/native/waveAccount";
 import { perfCount } from "@/perf/perf";
+import { RUNNING_VERSION } from "@/updates/runningVersion";
 
 import { collaborations } from "./collaborations";
 import { accountNameBeforePull } from "./accountNameBeforePull";
@@ -49,6 +50,7 @@ export const make = Effect.gen(function* () {
         account,
         now: Date.now,
         songsChanged: songs,
+        release: RUNNING_VERSION,
         wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
         // Each database step waits until the owner's taps are through.
         turn: () => freeTurn("sync"),
@@ -86,6 +88,7 @@ export const make = Effect.gen(function* () {
             account,
             now: Date.now,
             songsChanged: false,
+            release: RUNNING_VERSION,
             wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
             turn: () => freeTurn("collaborative playlist sync"),
             slice: sliceOf("collaborative playlist sync"),

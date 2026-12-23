@@ -1,3 +1,5 @@
+import { compareNames } from "./compareNames.ts";
+import { compareStrings } from "./library.ts";
 import { releaseTitle } from "./ytArtist.ts";
 import { en, type Catalogue } from "./catalogueEn.ts";
 import { deezerFollowArtists } from "./followArtistSearch.ts";
@@ -247,7 +249,7 @@ const feedReleases = (input: FeedInput): FollowRelease[] => {
         ![...r.videoIds, ...r.recordingKeys].some((id) => played.has(id))
       );
     })
-    .sort((a, b) => b.releaseDate.localeCompare(a.releaseDate) || a.key.localeCompare(b.key));
+    .sort((a, b) => compareStrings(b.releaseDate, a.releaseDate) || compareNames(a.key, b.key));
 };
 /** Whether the owner can play [release]: it's in the Library, or matched on YT Music while it's on. */
 const playable = (release: FollowRelease, ytMusic: boolean): boolean =>
@@ -289,7 +291,7 @@ export const followFeed = (
             return eligible;
           })
           .sort(
-            (a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt) || a.id.localeCompare(b.id),
+            (a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt) || compareNames(a.id, b.id),
           );
   const byArtist = new Map<string, FollowShow[]>();
   for (const show of eligibleShows) {
@@ -354,7 +356,7 @@ export const recentArtistReleases = (input: {
         Date.parse(r.releaseDate) <= input.now &&
         !hidden.has(r.key),
     )
-    .sort((a, b) => b.releaseDate.localeCompare(a.releaseDate) || a.key.localeCompare(b.key));
+    .sort((a, b) => compareStrings(b.releaseDate, a.releaseDate) || compareNames(a.key, b.key));
 };
 /**
  * The releases a release lookup for any artist looks for on YT Music, in the order it asks: the

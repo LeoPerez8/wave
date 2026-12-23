@@ -64,6 +64,8 @@ export const accountLayer = (options: {
   readonly focused: () => boolean;
   /** The time and timers; the system's by default. */
   readonly clock?: SyncClock;
+  /** The Wave version running (`SyncCycleInput.release`). */
+  readonly release?: string;
   readonly preferredLanguages?: () => readonly string[];
   readonly languageChanged?: (view: LanguageView) => void;
   /** The account's theme changed, here or in a pull: its stored value. */
@@ -110,6 +112,7 @@ export const accountLayer = (options: {
               );
         },
         ...(options.clock === undefined ? {} : { clock: options.clock }),
+        ...(options.release === undefined ? {} : { release: options.release }),
       });
       // A scan that ended before this layer was built counts as the first.
       let scanned = library.status().status === "done";

@@ -19,6 +19,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ComponentRef,
   type ReactNode,
 } from "react";
@@ -42,6 +43,7 @@ import Animated, {
 import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 import { useSafeAreaFrame, useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { makeExternalStore } from "@wave/client/externalStore";
 import { CELL, grid } from "@/catalog/grid";
 import { OnOverlayCard } from "@/catalog/Hairline";
 import { BACKDROP, useFloatingChromeHeight } from "@/chrome/chrome";
@@ -201,6 +203,7 @@ export function OverlayHost({
           {floating}
         </View>
       )}
+      <ChromeHeight />
       {/* One list, so a prepared card keeps its mount (and its rendered content) as it opens. */}
       {cards.map((entry) =>
         entry.request.fills === true ? (
@@ -236,6 +239,20 @@ const useHostCards = (): HostCards => {
   }, []);
   return cards;
 };
+
+/**
+ * How far the floating chrome reaches up, for the cards (`useFloatingChromeHeight`). It follows the
+ * route, Now Playing and the selection, so the menu's shell, mounted all session, rendered inside
+ * every push, pop and Now Playing close when it asked for itself (#2705).
+ */
+const chromeHeight = makeExternalStore(0);
+
+/** Keeps `chromeHeight`: a leaf, the only part of the host those changes render. */
+function ChromeHeight(): null {
+  const height = useFloatingChromeHeight();
+  useLayoutEffect(() => chromeHeight.set(height), [height]);
+  return null;
+}
 
 const EASE = Easing.out(Easing.exp);
 
@@ -296,7 +313,11 @@ function OverlayCard({
   );
   const measured = cardHeight !== null;
   const anchor = entry.request.anchor;
-  const chromeBottom = useFloatingChromeHeight();
+  // The idle shell draws nothing over the chrome: it renders for none of its changes, and reads
+  // it as a touch previews a menu.
+  const chromeBottom = useSyncExternalStore(chromeHeight.subscribe, () =>
+    idle ? 0 : chromeHeight.get(),
+  );
   const origin = {
     insets,
     chromeBottom,
@@ -654,7 +675,7 @@ function OverlayCard({
         const row = visibleHighlight({
           window: area,
           insets: { bottom },
-          chromeBottom,
+          chromeBottom: chromeHeight.get(),
           rect,
           onChrome,
         });
@@ -692,7 +713,7 @@ function OverlayCard({
       clock.set(0);
       preview.set(null);
     };
-  }, [acceptsPreview, width, height, bottom, chromeBottom, clock, preview]);
+  }, [acceptsPreview, width, height, bottom, clock, preview]);
   const layerStyle = useAnimatedStyle(() => ({
     display: idle && preview.get() === null ? ("none" as const) : ("flex" as const),
   }));

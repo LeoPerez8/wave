@@ -37,6 +37,7 @@ import { AppState } from "react-native";
 import { fingerDown } from "@/lib/backgroundWork";
 import { useReadEachRender } from "@/lib/readEachRender";
 import { isMadeForYouCard, type MadeForYouCard } from "@/madeForYou/madeForYouCard";
+import { useKeptSame } from "@/lib/useKeptSame";
 import { registerPerfMeta } from "@/perf/perf";
 
 import type { HomeContent } from "./homeOpening";
@@ -180,7 +181,8 @@ export const useSnapshotted = <K extends keyof HomeSnapshotSections>(
     if (cold?.sections[name] !== undefined)
       cold = { ...cold, sections: { ...cold.sections, [name]: undefined } };
   }, [name, value, showsRead]);
-  return shown;
+  // The first read mostly finds what the snapshot holds: the section has nothing to draw again.
+  return useKeptSame(shown);
 };
 
 /** The carousel's page in sight at the last save, until the carousel shows one this session. */

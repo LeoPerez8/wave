@@ -36,13 +36,22 @@ import { setTypedReleaseDate, typedReleaseDates } from "./typedReleaseDates";
 /** The field's text: the title3 role in ink. */
 const FIELD = textStyle("title3").className;
 
+/** The date [song] shows, its stored answer read when no list loaded it. */
+const shownDate = (
+  song: ReleaseDateSong,
+  typed?: Readonly<Record<string, string>>,
+): string | null => {
+  releaseAnswers.readOne(releaseAnswerKey(song));
+  return releaseSongDate(song, undefined, typed);
+};
+
 /** Release Date's menu entry for [song]: with the date it has, when it has one. */
 export const releaseDateMenuLabel = (
   song: ReleaseDateSong,
   { language, strings }: Localisation = currentLocalisation(),
   typed?: Readonly<Record<string, string>>,
 ): string => {
-  const date = releaseSongDate(song, undefined, typed);
+  const date = shownDate(song, typed);
   return date === null
     ? strings.itemActions.labels.releaseDate
     : strings.itemActions.releaseDateIs(formatReleaseDate(date, language));
@@ -178,12 +187,13 @@ const saveTypedDate = async (song: ReleaseDateSong, date: string | null): Promis
  */
 export const openReleaseDate = (song: ReleaseDateSong): void => {
   const typed = typedReleaseDateOf(typedReleaseDates.get(), song);
+  const initial = shownDate(song);
   void presentOverlay<ReleaseDateChoice>({
     label: currentLocalisation().strings.playlists.releaseDateTitle,
     align: "top",
     dismissed: null,
     render: (finish) => (
-      <ReleaseDateCard initial={releaseSongDate(song)} typed={typed !== null} finish={finish} />
+      <ReleaseDateCard initial={initial} typed={typed !== null} finish={finish} />
     ),
   }).then((choice) => {
     if (choice !== null) void saveTypedDate(song, choice.date);

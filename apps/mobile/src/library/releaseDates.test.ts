@@ -26,6 +26,12 @@ const harness = () => {
   const writeTurns: number[] = [];
   const savedDates: { id: number; date: string }[] = [];
   const patches: number[][] = [];
+  const revisions = new Map(playlists.map(({ id }) => [id, 1]));
+  let duePage = 500;
+  const unkeyed: { video: string; entry: number; song: core.ReleaseKeySong | null }[] = [];
+  const keyed: unknown[] = [];
+  const typedAsked: core.TypedReleaseHolds[] = [];
+  const stored = new Map<string, unknown>();
   let fullReads = 0;
   const store = {
     songsWithIds: (ids: readonly number[]) => {
@@ -48,11 +54,44 @@ const harness = () => {
       if (failRead) throw Error("read");
       return songs;
     },
-    get undatedStreamedPlaylistSongs() {
+    // The client's tests hold SQL to these rules; here every song comes, `duePage` at a time.
+    unkeyedReleaseVideos: (after: string) => (after === "" ? unkeyed : []),
+    keepReleaseVideos: (rows: readonly unknown[]) => {
+      keyed.push(...rows);
+    },
+    dueStreamedSongs: ({
+      now,
+      after,
+      typed,
+    }: {
+      now: number;
+      after: string;
+      typed: core.TypedReleaseHolds;
+    }) => {
+      typedAsked.push(typed);
       reads++;
       if (failRead) throw Error("read");
-      return streamedSongs;
+      const answerOf = (song: core.ReleaseKeySong) => answers[core.releaseAnswerKey(song)] ?? null;
+      const from = after === "" ? 0 : Number(after) + 1;
+      const page = streamedSongs
+        .map((song, at) => ({ song, at }))
+        .filter(({ song, at }) => at >= from && core.releaseDue(song, null, answerOf(song), now))
+        .slice(0, duePage);
+      const waits = streamedSongs.flatMap((song) => {
+        const at = answerOf(song)?.retryAt;
+        return at == null || at <= now ? [] : [at];
+      });
+      return {
+        songs: page.map(({ song }) => song),
+        after: page.length < duePage ? null : String(page.at(-1)!.at),
+        nextAt: waits.length === 0 ? null : Math.min(...waits),
+      };
     },
+    streamedReleaseKeys: () => ({ settled: 0, total: 0 }),
+    get playlistRevisions() {
+      return revisions;
+    },
+    playlistsWithTracks: (ids: readonly number[]) => (ids.includes(1) ? [4] : []),
     getPlaylist: (id: number) => {
       reads++;
       playlistOpens.push(id);
@@ -61,7 +100,7 @@ const harness = () => {
           id === 1
             ? []
             : id === 4
-              ? [{ source: "library", track: songs[0], song: songs[0] }]
+              ? songs.map((song) => ({ source: "library", track: song, song }))
               : [{ source: "stream", song: songs[0] }],
       };
     },
@@ -81,8 +120,9 @@ const harness = () => {
         core.runStepSlice(steps, { now: () => 0, maxSteps: 4, sliceMs: 6 }),
     ...core,
     persistedSetting: ({ key }: { key: string }) => ({
-      get: () => (key.endsWith("notice") ? true : null),
+      get: () => (key.endsWith("notice") ? true : (stored.get(key) ?? null)),
       set: (value: unknown) => {
+        if (!/notice|rogress$/.test(key)) stored.set(key, value);
         if (key.endsWith("backgroundProgress")) status = value;
       },
     }),
@@ -111,6 +151,7 @@ const harness = () => {
     },
     libraryReleaseSong: (song: unknown) => song,
     streamedReleaseSong: (song: unknown) => song,
+    typedReleaseDates: { get: (): Record<string, string> => ({}) },
     entryReleaseSong: (entry: { song: unknown }) => entry.song,
     heldReleaseDate: (_song: unknown): string | null => null,
     releaseLookupClient: () => ({}),
@@ -144,6 +185,14 @@ const harness = () => {
     for (let i = 0; i < 80; i++) await Promise.resolve();
   };
   return {
+    revisions,
+    unkeyed,
+    keyed,
+    typedAsked,
+    stored,
+    set duePage(size: number) {
+      duePage = size;
+    },
     patches,
     get fullReads() {
       return fullReads;
@@ -251,16 +300,22 @@ test("two copies of a song, the first with a date of its own, are looked up once
   assert.ok([...h.timers.keys()].every((ms) => ms > 60_000));
 });
 
-test("idle eligibility and typed-date triggers reuse songs without reads", async () => {
+test("idle eligibility reads nothing again, and a typed date only asks which songs are due", async () => {
   const h = harness();
   h.start();
   await h.settle();
   const reads = h.reads;
   h.listeners.connectivity!();
+  await h.settle();
+  h.listeners.connectivity!();
+  await h.settle();
+  assert.equal(h.reads, reads);
   h.listeners.typed!();
   h.timers.get(2000)?.();
   await h.settle();
-  assert.equal(h.reads, reads);
+  assert.equal(h.reads, reads + 1);
+  assert.equal(h.fullReads, 1);
+  assert.deepEqual(h.playlistOpens, [1]);
 });
 
 test("unsorted playlist edits do not interrupt general lookup", async () => {
@@ -326,6 +381,11 @@ test("scan batches reopen only date-sorted playlists containing changed tracks",
   }
   assert.deepEqual(h.playlistOpens, [1, 4, 4]);
   h.listeners.library!({ kind: "tracks", ids: [20] });
+  h.timers.get(2000)?.();
+  await h.settle();
+  // No sorted playlist holds song 20 (`playlistsWithTracks`); a change that names none may touch any.
+  assert.deepEqual(h.playlistOpens, [1, 4, 4]);
+  h.listeners.library!({ kind: "tracks" });
   h.timers.get(2000)?.();
   await h.settle();
   assert.deepEqual(h.playlistOpens, [1, 4, 4, 1, 4]);
@@ -502,7 +562,8 @@ test("a scan coalesces changed ids and drops deleted files without rereading the
   await h.settle();
   assert.deepEqual(h.patches, [[1, 2]]);
   assert.equal(h.fullReads, 1);
-  assert.equal(h.reads, reads);
+  // This lookup answers nothing, so its streamed song is still due and read again.
+  assert.equal(h.reads, reads + 1);
   assert.deepEqual(titles, ["Changed", "Streamed"]);
 });
 
@@ -512,6 +573,8 @@ test("losing eligibility during warm-up stops before synchronous reads or file s
   let warmed = 0;
   let reads = 0;
   h.deps.releaseAnswers.warm = async (keys, active) => {
+    // The due songs are read once the stored answers are there.
+    if (keys.length === 0) return true;
     warmed += keys.length;
     h.eligible = false;
     assert.equal(active(), false);
@@ -604,6 +667,7 @@ test("a run over 5,000 answered songs asks no service and sleeps until the earli
   });
   await store.attach({
     read: async (keys) => keys.map((key) => ({ key, answer: stored.get(key)! })),
+    readNow: () => undefined,
     migrationComplete: () => true,
     markMigrationComplete: () => {},
     save: () => saves++,
@@ -643,4 +707,162 @@ test("songs aren't asked about while their stored answers can't be read", async 
   await h.settle();
   assert.equal(runs, 0);
   assert.ok([...h.timers.keys()].some((ms) => ms > 2000 && ms <= 60_000));
+});
+
+const DAY = 86_400_000;
+/** Answers every song asked about as unknown, due again in 30 days. */
+const answersUnknown =
+  (asked: string[]) =>
+  async ({ songs, answered }: Parameters<typeof core.lookUpReleaseDates>[0]) => {
+    const now = Date.now();
+    for (const song of songs) {
+      if (!core.releaseDue(song, song.held, song.answer, now)) continue;
+      asked.push(song.title);
+      await answered(song, {
+        date: null,
+        source: "unknown",
+        retryAt: now + 30 * DAY,
+        version: core.RELEASE_LOOKUP_VERSION,
+      });
+    }
+    return "done" as const;
+  };
+
+test("streamed songs due come a page at a time until each was asked about once", async () => {
+  const h = harness();
+  h.duePage = 2;
+  for (let id = 2; id <= 5; id++)
+    h.streamedSongs.push({ ...h.streamedSongs[0]!, title: `Streamed ${id}` });
+  const asked: string[] = [];
+  h.deps.lookUpReleaseDates = answersUnknown(asked);
+  h.start();
+  for (let i = 0; i < 5; i++) await h.settle();
+  assert.deepEqual(asked.toSorted(), [
+    "Song",
+    "Streamed",
+    "Streamed 2",
+    "Streamed 3",
+    "Streamed 4",
+    "Streamed 5",
+  ]);
+});
+
+test("a sorted playlist with nothing due isn't opened again at the next launch until it changes", async () => {
+  const first = harness();
+  first.sorts["2"] = "releaseDate";
+  first.deps.lookUpReleaseDates = answersUnknown([]);
+  first.start();
+  await first.settle();
+  assert.deepEqual(first.playlistOpens, [1, 2]);
+
+  /** A launch after [first], with what it kept. */
+  const launch = async (change: (h: ReturnType<typeof harness>) => void) => {
+    const h = harness();
+    h.sorts["2"] = "releaseDate";
+    Object.assign(h.answers, first.answers);
+    for (const [key, value] of first.stored) h.stored.set(key, value);
+    h.deps.lookUpReleaseDates = answersUnknown([]);
+    change(h);
+    h.start();
+    await h.settle();
+    return h;
+  };
+  const same = await launch(() => {});
+  assert.deepEqual(same.playlistOpens, []);
+  // It still wakes for the playlists' own retries.
+  assert.ok([...same.timers.keys()].some((ms) => ms > 1_000_000));
+  assert.deepEqual((await launch((h) => h.revisions.set(2, 2))).playlistOpens, [2]);
+
+  // Within a session: an edit reopens the playlist edited, a file's change those that hold it.
+  same.revisions.set(1, 2);
+  same.listeners.library!({ kind: "playlists", ids: [1] });
+  same.timers.get(2000)?.();
+  await same.settle();
+  assert.deepEqual(same.playlistOpens, [1]);
+  // Choosing the sort asks again, whatever was settled.
+  same.sorts["2"] = "custom";
+  same.listeners.sort!();
+  same.sorts["2"] = "releaseDate";
+  same.listeners.sort!();
+  same.timers.get(2000)?.();
+  await same.settle();
+  assert.deepEqual(same.playlistOpens, [1, 2]);
+});
+
+test("a typed date cleared while its playlist is looked up leaves the song due", async () => {
+  const h = harness();
+  h.eligible = false;
+  h.sorts["4"] = "releaseDate";
+  h.songs.push({ ...h.songs[0]!, id: 2, title: "Typed" });
+  let typed = true;
+  h.deps.heldReleaseDate = (song) =>
+    typed && (song as { title: string }).title === "Typed" ? "1984" : null;
+  h.deps.lookUpReleaseDates = core.lookUpReleaseDates;
+  const searched: string[] = [];
+  h.deps.releaseLookupClient = () => ({
+    search: async (title: string) => {
+      searched.push(title);
+      if (typed) {
+        typed = false;
+        h.listeners.typed!();
+      }
+      return { data: [] };
+    },
+    titled: async () => ({ recordings: [] }),
+  });
+  h.start();
+  for (let i = 0; i < 5; i++) await h.settle();
+  assert.deepEqual(searched, ["Song"]);
+  // Killed or not, the next run asks about it.
+  h.timers.get(2000)?.();
+  for (let i = 0; i < 5; i++) await h.settle();
+  assert.deepEqual(searched, ["Song", "Typed"]);
+});
+
+test("a song changed just before Wave is killed has its settled playlists read at the next launch", async () => {
+  const h = harness();
+  h.sorts["4"] = "releaseDate";
+  const launch = async () => {
+    h.start();
+    for (let i = 0; i < 3; i++) await h.settle();
+  };
+  await launch();
+  assert.deepEqual(h.playlistOpens, [1, 4]);
+  await launch();
+  assert.deepEqual(h.playlistOpens, [1, 4], "nothing changed");
+  h.songs[0]!.title = "Retagged";
+  h.listeners.library!({ kind: "tracks", ids: [1] });
+  await launch();
+  assert.deepEqual(h.playlistOpens, [1, 4, 1, 4]);
+  assert.ok(h.answers[core.releaseAnswerKey(h.songs[0]!)]);
+  await launch();
+  assert.deepEqual(h.playlistOpens, [1, 4, 1, 4], "the change was seen");
+});
+
+test("streamed songs no lookup asks about are left to SQLite: the unnamed have no key, the typed are told", async () => {
+  const h = harness();
+  const song = { title: "Song", artist: "Artist", album: "Album" };
+  h.unkeyed.push(
+    { video: "a", entry: 1, song },
+    { video: "b", entry: 2, song: { ...song, title: " " } },
+    { video: "c", entry: 3, song: { ...song, artist: "" } },
+    { video: "d", entry: 4, song: null },
+  );
+  const typed = { [core.typedReleaseKey(song)]: "1984" };
+  h.deps.typedReleaseDates = { get: () => typed };
+  h.start();
+  await h.settle();
+  const none = { key: null, typedKey: null };
+  assert.deepEqual(h.keyed, [
+    {
+      video: "a",
+      entry: 1,
+      key: core.releaseAnswerKey(song),
+      typedKey: core.typedReleaseKey(song),
+    },
+    { video: "b", entry: 2, ...none },
+    { video: "c", entry: 3, ...none },
+    { video: "d", entry: 4, ...none },
+  ]);
+  assert.deepEqual(h.typedAsked[0], core.typedReleaseHolds(typed));
 });

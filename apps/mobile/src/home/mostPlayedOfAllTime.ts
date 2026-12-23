@@ -16,6 +16,7 @@ export const readMostPlayed = libraryQuery(
   { tracks: true, plays: true },
   // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
   LibraryStore.use((store) => topAlbumsAndArtists(store, "all", STATS_TOP, MOST_PLAYED_ARTISTS)),
+  { keepsSame: true },
 );
 
 /**

@@ -29,6 +29,8 @@ export interface DesktopSyncDeps {
   readonly account: Pick<WaveAccountService, "session" | "subscribe" | "request">;
   /** The time and timers; the system's by default. */
   readonly clock?: SyncClock;
+  /** The Wave version running (`SyncCycleInput.release`). */
+  readonly release?: string;
   /** Whether a Wave window has focus: a play's end then goes up within seconds. */
   readonly focused: () => boolean;
   /** Waits [ms] when the service asks to slow down. */
@@ -124,6 +126,7 @@ export const createDesktopSync = (deps: DesktopSyncDeps): DesktopSync => {
         account: signedIn,
         now: clock.now,
         songsChanged: songs,
+        release: deps.release ?? null,
         wait: deps.wait ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms))),
         historyChanged: () => void revision++,
         // The desktop shows collaborative playlists and edits none: it pulls each one and

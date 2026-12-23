@@ -15,6 +15,7 @@ import {
   releaseAnswerMigrationComplete,
   markReleaseAnswerMigrationComplete,
   saveReleaseAnswer,
+  selectReleaseAnswer,
   selectReleaseAnswers,
 } from "@wave/client/db/releaseDates";
 import type { LibraryDatabase } from "@wave/client";
@@ -78,6 +79,7 @@ export const initializeReleaseAnswers = async (db: LibraryDatabase, reads: ReadC
             () => performance.now(),
           )
         ).value,
+      readNow: (key) => selectReleaseAnswer(db, key),
       migrationComplete: () => releaseAnswerMigrationComplete(db),
       markMigrationComplete: () => markReleaseAnswerMigrationComplete(db),
       save: (key, answer) => saveReleaseAnswer(db, key, answer),
@@ -99,6 +101,6 @@ export const downloadReleaseDate = (song: ReleaseKeySong): string | null => {
   const key = releaseAnswerKey(song);
   return (
     typedReleaseDateOf(typedReleaseDates.get(), song, key) ??
-    releaseTagDate({ answer: releaseAnswers.read(key), held: null, hasFile: true })
+    releaseTagDate({ answer: releaseAnswers.readOne(key), held: null, hasFile: true })
   );
 };
