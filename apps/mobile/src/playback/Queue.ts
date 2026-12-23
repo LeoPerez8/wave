@@ -202,10 +202,10 @@ export interface QueueLoan {
 }
 
 /** Starting playback of a list: the only command a session request hands over. */
-export type PlayCommand = Extract<QueueCommand, { readonly type: "play" }>;
+type PlayCommand = Extract<QueueCommand, { readonly type: "play" }>;
 
 /** The player list a session request gets (see `Queue.handOver`). */
-export interface QueueHandOver {
+interface QueueHandOver {
   readonly items: readonly PlayerItem[];
   readonly startIndex: number;
 }
