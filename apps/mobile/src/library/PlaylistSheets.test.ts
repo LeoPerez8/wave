@@ -54,7 +54,7 @@ const alerts = stubModule(`
 `);
 const stubs: Record<string, string> = {
   "react-native": stubModule(`
-    export const Text = "text", TextInput = "input", View = "view";
+    export const Text = "text", View = "view";
     export const Keyboard = { dismiss() {}, addListener: () => ({ remove() {} }) };
     export const StyleSheet = { hairlineWidth: 1 };
     export const useWindowDimensions = () => ({ width: 412, height: 915, fontScale: 1 });
@@ -64,6 +64,7 @@ const stubs: Record<string, string> = {
   "@/catalog/Hairline": stubModule('export const Hairline = "hairline";'),
   "@/catalog/PlaylistEntry": stubModule('export const PlaylistEntry = "article";'),
   "@/components/Text": stubModule('export const Text = "text";'),
+  "@/components/TextField": stubModule('export const TextField = "input";'),
   "@/components/TextButton": stubModule(`
     import { createElement } from ${react};
     export const TextButton = ({ children, ...props }) => createElement("button", props);
@@ -82,7 +83,6 @@ const stubs: Record<string, string> = {
   "@/perf/perf": stubModule(
     "export const PERF_ENABLED = false;\nexport const perfMark = () => {};",
   ),
-  "@/theme/useThemeColor": stubModule('export const useThemeColor = () => ["red", "gray"];'),
   "./hooks": rows,
   "./playlistImports": stubModule("export const cancelPlaylistImport = () => {};"),
   "./PhotoCropperHost": stubModule("export const framePhoto = () => {};"),

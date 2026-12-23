@@ -1,13 +1,13 @@
 import IconSearch from "@tabler/icons-react-native/IconSearch";
 import IconX from "@tabler/icons-react-native/IconX";
-import { TextInput, View } from "react-native";
+import { View } from "react-native";
 
 import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL } from "@/catalog/grid";
 import { IconButton } from "@/components/IconButton";
+import { TextField } from "@/components/TextField";
 import { textStyle } from "@/components/textVariants";
 import { useLocalisation } from "@/localisation/localisation";
-import { useThemeColor } from "@/theme/useThemeColor";
 
 import { usePlaylistPickerSearch } from "./usePlaylistPickerSearch";
 
@@ -21,20 +21,16 @@ const FIELD = textStyle("body").className;
 /** Search replaces the heading in the same line. */
 export function PlaylistPickerHeading({ search }: { search: Search }) {
   const { strings } = useLocalisation();
-  const [accent, secondary] = useThemeColor(["accent", "secondary"]);
   return (
     <View className="flex-row items-center">
       {search.searching ? (
-        <TextInput
+        <TextField
           autoFocus
           disableFullscreenUI
           value={search.query ?? ""}
           onChangeText={search.setQuery}
           placeholder={strings.library.find.playlists}
           accessibilityLabel={strings.library.find.playlists}
-          placeholderTextColor={secondary}
-          selectionColor={accent}
-          cursorColor={accent}
           autoCapitalize="none"
           autoCorrect={false}
           returnKeyType="search"

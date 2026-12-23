@@ -155,14 +155,23 @@ const TEXT = 4.5;
 const NON_TEXT = 3;
 
 /**
- * The tokens a Settings switch is drawn in, on and off. Android lays the track
- * at its own low opacity, so the off state shows by its opaque thumb, which
- * `CONTRAST_REQUIREMENTS` holds 3:1 off every ground it sits on.
+ * The tokens a switch is drawn in, on and off. The track is laid at
+ * `SWITCH_TRACK_OPACITY`, so either state shows by its opaque thumb, 3:1 off
+ * the track and every ground it sits on.
  */
 export const SWITCH_COLOURS = {
-  on: { track: "accent", thumb: "surface" },
+  on: { track: "accent", thumb: "foreground" },
   off: { track: "tertiary", thumb: "secondary" },
 } as const satisfies Record<"on" | "off", { track: Token; thumb: Token }>;
+
+/**
+ * How strongly a switch's track is drawn. Opaque, it takes the thumb's contrast away: no single
+ * thumb stands out from both a white track and a black ground.
+ */
+export const SWITCH_TRACK_OPACITY = 0.4;
+
+/** How strongly the accent lies over selected text, which Android draws in its own ink on top. */
+export const SELECTION_OPACITY = 0.3;
 
 /** Every pair the app draws, with the contrast it needs. */
 export const CONTRAST_REQUIREMENTS: readonly {

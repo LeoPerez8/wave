@@ -841,7 +841,9 @@ export {
   themeContrastIssues,
   RECAP_COLOURS,
   RECAP_INK,
+  SELECTION_OPACITY,
   SWITCH_COLOURS,
+  SWITCH_TRACK_OPACITY,
 } from "./theme.ts";
 export { createThemeColourBook, THEME_COLOUR_NAMES } from "./themeColourBook.ts";
 export type { ThemeColourBook } from "./themeColourBook.ts";
