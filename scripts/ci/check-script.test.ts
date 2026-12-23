@@ -195,6 +195,12 @@ describe("scripts/ci/check.sh", { concurrency: true }, () => {
       ],
       ["react-doctor", push, ["React Doctor report tests", "React Doctor full diagnostics"]],
       ["native-tests", push, ["Shared Kotlin", "Prebuild", "Native unit tests"]],
+      // The push that saves Gradle's cache also resolves what a PR compiles the app with.
+      [
+        "native-tests",
+        { ...push, SAVES_GRADLE_CACHE: "true" },
+        ["Shared Kotlin", "Prebuild", "Native unit tests", "Compile the app's native code"],
+      ],
       ["android-bundle", push, ["Prebuild", "Bundle JavaScript"]],
       [
         "android-apk",
