@@ -87,7 +87,10 @@ const rowOf = async (entry: SongListEntry, settings: SwipeSettings) => {
       onPlay: () => {},
       onMenu: () => {},
       onSongSwipe: (id, action) => ran.push(`${action} ${id}`),
-      onSongRemove: (id) => ran.push(`removed ${id}`),
+      onSongRemove: (id) => {
+        ran.push(`removed ${id}`);
+        return undefined;
+      },
     });
     return render(7, 0);
   };

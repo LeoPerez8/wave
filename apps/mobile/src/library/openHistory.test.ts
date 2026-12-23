@@ -32,8 +32,9 @@ interface Phone {
   store?: LibraryStore["Service"];
   pulled?: (changes: SyncedChanges) => void;
   readonly toasts: { readonly text: string; readonly undo: () => void }[];
+  readonly lines: string[];
 }
-const around: Phone = { toasts: [] };
+const around: Phone = { toasts: [], lines: [] };
 Object.assign(globalThis, {
   openHistoryTest: { around, useEffect, strings: catalogueOf("en") },
 });
@@ -66,6 +67,9 @@ const [{ useListeningHistory }, { removePlaysWithUndo }, { startSync }] = await 
       "@/library/runtime": runtime,
       "@/localisation/localisation": {
         currentLocalisation: "() => ({ strings: globalThis.openHistoryTest.strings })",
+      },
+      "@/log/appLog": {
+        appLog: "(...line) => void globalThis.openHistoryTest.around.lines.push(line.join(' '))",
       },
       "@/overlay/undoToast": {
         showUndoToast:
@@ -123,6 +127,7 @@ const openHistory = async (db: TestDatabase, query = "") => {
     },
   });
   around.toasts.length = 0;
+  around.lines.length = 0;
   const view: { shown?: Shown; scrolled: boolean } = { scrolled: false };
   const History = ({ find }: { find: string }) => {
     const shown = useListeningHistory(find, undefined, () => view.scrolled);
@@ -209,7 +214,7 @@ test("a hundred plays removed from a long history leave at once with one Undo, a
     db.get<{ n: number }>(sql`SELECT count(*) AS n FROM play_removals WHERE NOT deleted`)!.n;
 
   history.asked();
-  await act(() => removePlaysWithUndo(chosen));
+  await act(async () => void (await removePlaysWithUndo(chosen)));
   assert.deepEqual(history.asked(), ["removePlays"]);
   assert.equal(writes(), 100);
   assert.deepEqual(history.ids(), [...down(600, 561), ...down(460, 201)]);
@@ -223,6 +228,10 @@ test("a hundred plays removed from a long history leave at once with one Undo, a
   await act(async () => {});
   assert.deepEqual(history.asked(), ["restorePlays", "listeningHistoryPlays"]);
   assert.equal(writes(), 0);
+  assert.deepEqual(around.lines, [
+    "info ListeningHistory Removed 100 plays",
+    "info ListeningHistory Brought back 100 plays",
+  ]);
   assert.deepEqual(history.ids(), down(600, 201));
   assert.equal(history.view.shown!.keepsPlace, true);
   await history.close();
@@ -234,7 +243,7 @@ test("in search, plays leave and return among the matches, and the full history 
   await settle();
   const matches = down(10, 1).map((i) => i * 3);
   assert.deepEqual(history.ids(), matches);
-  await act(() => removePlaysWithUndo([27, 26]));
+  await act(async () => void (await removePlaysWithUndo([27, 26])));
   assert.deepEqual(
     around.toasts.map(({ text }) => text),
     ["2 plays removed"],

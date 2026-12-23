@@ -85,9 +85,8 @@ const slotSize = (): undefined => undefined;
 /** Rows leaving or coming back above those in sight move the scroll with them. */
 const KEEP_PLACE = { data: true } as const;
 const REMOVE_ACTION = "removeFromHistory";
-const removeRow = (row: Row): void => {
-  if (isPlay(row)) void removePlaysWithUndo([row.play.id]);
-};
+const removeRow = (row: Row): Promise<boolean> | undefined =>
+  isPlay(row) ? removePlaysWithUndo([row.play.id]) : undefined;
 /** [play]'s song as its own row has it: the Library's, else its stream; null once it's gone. */
 const songOf = ({ song, streamedSong }: ListeningHistoryRow): ListedSong | null =>
   song !== null
@@ -346,7 +345,7 @@ export default function ListeningHistoryScreen() {
                 onSongSwipe={swipeSong}
                 onSongRemove={removeRow}
                 rowActions={rowActions}
-                onRowAction={removeRow}
+                onRowAction={(row) => void removeRow(row)}
                 renderSlot={({ item, index }) =>
                   // A day's label sits 8dp over its plays, 40dp under the day before (the first under the find field).
                   item.kind === "day" ? (

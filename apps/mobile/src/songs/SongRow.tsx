@@ -65,7 +65,9 @@ export interface SongRowActions {
   readonly onPress: (key: string) => void;
   readonly onLongPress?: ((key: string) => void) | undefined;
   /** [action] is the direction's entry, as the row offered it. */
-  readonly onSwipe?: ((key: string, side: RowSwipeSide, action: RowMenuAction) => void) | undefined;
+  readonly onSwipe?:
+    | ((key: string, side: RowSwipeSide, action: RowMenuAction) => ReturnType<SwipeSide["run"]>)
+    | undefined;
   readonly swipeRight?: RowMenuAction | null | undefined;
   readonly swipeLeft?: RowMenuAction | null | undefined;
   /** Remove from Playlist, or from History, takes the row out at once: it slides out as it goes. */

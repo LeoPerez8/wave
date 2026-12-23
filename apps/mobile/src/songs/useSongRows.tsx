@@ -57,8 +57,11 @@ export interface SongRowsOptions<T> {
   readonly onPlay: (item: T, context: QueueContext) => void;
   readonly onMenu: (item: T, options: MenuOptions) => void;
   readonly onSongSwipe?: ((item: T, shown: RowMenuAction) => void) | undefined;
-  /** A swipe to Remove from Playlist or from History runs this instead, and the row slides out as it goes. */
-  readonly onSongRemove?: ((item: T) => void) | undefined;
+  /**
+   * A swipe to Remove from Playlist or from History runs this instead, and the row slides out as
+   * it goes; resolving false (it couldn't) brings the row back.
+   */
+  readonly onSongRemove?: ((item: T) => Promise<boolean> | undefined) | undefined;
   readonly selection?: SongListSelection<T> | undefined;
   /** Screen-reader actions besides the swipes' (Move up / Move down in a playlist). */
   readonly rowActions?:
@@ -212,8 +215,8 @@ export function useSongRows<T>({
       (action === "removeFromPlaylist" || action === "removeFromHistory") &&
       current.onSongRemove !== undefined
     )
-      current.onSongRemove(item);
-    else current.onSongSwipe?.(item, action);
+      return current.onSongRemove(item);
+    current.onSongSwipe?.(item, action);
   }, []);
   const extra = useCallback((key: string, name: string) => {
     const current = latest.current;
