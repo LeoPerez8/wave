@@ -225,8 +225,8 @@ const rowHeight = (layout: PlaylistLayout, tile: number, fontScale: number): num
 
 /**
  * The Playlists list (Library › Playlists and the Playlists tab): every
- * playlist in the order picked under Sort by, the pinned ones on top, in the layout picked from the
- * title's long press, with Import Playlists and New Playlist above them
+ * playlist in the order picked under Sort by, the pinned ones on top, in
+ * the layout picked from the title's long press, with Import Playlists and New Playlist above them
  * whatever the order. Each playlist's handle drags it to a new place, which
  * under another sort switches the list to Custom from the order on screen.
  * Find in Playlists, above them all, narrows the list by name (see
