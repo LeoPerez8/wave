@@ -7,7 +7,7 @@
  */
 
 import type { LibraryEntryFields } from "./collaborativeEntry.ts";
-import { readPlaylistEntrySong } from "./playlistEntries.ts";
+import { firstAdded, readPlaylistEntrySong, type AddedEntry } from "./playlistEntries.ts";
 import { joinArtists, recordingMatchTitle, recordingMatches } from "./ytMusic.ts";
 
 /** What an entry says of its song, as the rule compares it. */
@@ -65,10 +65,8 @@ export const playlistEntrySong = (
 };
 
 /** An entry as the rule reads it. */
-export interface DuplicateCandidate {
-  readonly id: string;
+export interface DuplicateCandidate extends AddedEntry {
   readonly playlistId: string;
-  readonly addedAt: number;
   /** A removed entry is never compared. */
   readonly deleted: boolean;
   readonly song: EntrySong;
@@ -94,9 +92,6 @@ export const sameEntrySong = (a: EntrySong, b: EntrySong): boolean =>
   (a.videoId !== null && a.videoId === b.videoId) ||
   (a.recordingKey !== null && a.recordingKey === b.recordingKey) ||
   sameByTags(a, b);
-
-const firstAdded = (a: DuplicateCandidate, b: DuplicateCandidate): number =>
-  a.addedAt !== b.addedAt ? a.addedAt - b.addedAt : a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 
 /** What a playlist holds so far, indexed for the comparisons. */
 interface Kept {

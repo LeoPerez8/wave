@@ -79,18 +79,18 @@ test("a download's link reads only the entries whose match title is its song's, 
     );
     unrelated(db, "B", 1500);
     const reckoner = addTrack(db, { title: "Reckoner", artist: "Radiohead", durationMs: 180_000 });
-    appendPlaylistSongs(db, night.playlistId, [{ source: "library", trackId: reckoner }], 0);
+    appendPlaylistSongs(db, night.playlistId, [{ source: "library", trackId: reckoner }], 1);
 
     const { result: linked, queries } = traceQueries(db, () =>
-      db.transaction((tx) => linkPlaylistEntries(tx, 1, [reckoner])),
+      db.transaction((tx) => linkPlaylistEntries(tx, 2, [reckoner])),
     );
 
-    assert.equal(linked, 2);
+    assert.equal(linked, 3);
     assert.deepEqual(
       selectPlaylistEntries(db, drive.playlistId).map((entry) => entry.source),
       ["stream", "library"],
     );
-    // Night already holds the song: its YT Music copy goes rather than doubling it.
+    // Night's YT Music entry was added first: it becomes the song, and the later copy goes.
     assert.deepEqual(
       selectPlaylistEntries(db, night.playlistId).map((entry) => entry.source),
       ["stream", "library"],

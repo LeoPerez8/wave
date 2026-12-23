@@ -3007,3 +3007,238 @@ describe("one song per device, whatever its tags on another (#2647)", () => {
     }
   });
 });
+
+const lastAdded = (each: Phone) => selectPlaylists(each.db)[0]?.id ?? -1;
+
+const streamedSong = (videoId: string, song: FixtureTrack) => ({
+  source: "stream" as const,
+  song: {
+    videoId,
+    title: song.title,
+    artists: [song.artist ?? ""],
+    album: song.album ?? null,
+    durationMs: song.durationMs ?? 0,
+    artworkUrl: null,
+    explicit: false,
+  },
+});
+
+/** The live entries' account ids of [each]'s playlists. */
+const liveEntryIds = (each: Phone): string[] =>
+  each.db
+    .select()
+    .from(schema.playlistItems)
+    .all()
+    .flatMap((row) => (row.deleted ? [] : [row.syncId]))
+    .toSorted();
+
+describe("one song added as a stream on one phone and as a file on another (#2648)", () => {
+  /** a has Lucky's file; each phone added the song before it pulled the other's entry. */
+  const addedOnBoth = async (first: "stream" | "file") => {
+    const service = testSyncService();
+    const a = await phone(service, [LUCKY]);
+    const b = await phone(service, []);
+    createPlaylist(a.db, "Drive", [], a.now());
+    await a.sync();
+    await b.sync();
+    const later = first === "stream" ? a : b;
+    for (let tick = 0; tick < 20; tick++) later.now();
+    addToPlaylist(
+      b.db,
+      lastAdded(b),
+      [streamedSong("vLucky", LUCKY), streamedSong("vAirbag", AIRBAG)],
+      b.now(),
+    );
+    addToPlaylist(a.db, lastAdded(a), [{ source: "library", trackId: a.track("Lucky") }], a.now());
+    const added = (first === "stream" ? b : a).db
+      .select()
+      .from(schema.playlistItems)
+      .all()
+      .toSorted((x, y) => x.addedAt - y.addedAt || x.id - y.id)[0];
+    assert.ok(added);
+    return { a, b, first: added.syncId };
+  };
+
+  for (const first of ["stream", "file"] as const) {
+    test(`whatever the order of scans and syncs, both keep the ${first} added first, playing the file`, async () => {
+      // Every order that can end differently: a scan or a download on one phone and anything on
+      // the other can swap.
+      const orders = [
+        ["a scans", "a syncs", "b downloads", "b syncs"],
+        ["a scans", "a syncs", "b syncs", "b downloads"],
+        ["a syncs", "a scans", "b downloads", "b syncs"],
+        ["a syncs", "a scans", "b syncs", "b downloads"],
+        ["b downloads", "b syncs", "a scans", "a syncs"],
+        ["b downloads", "b syncs", "a syncs", "a scans"],
+        ["b syncs", "b downloads", "a scans", "a syncs"],
+        ["b syncs", "b downloads", "a syncs", "a scans"],
+      ] as const;
+      for (const order of orders) {
+        const { a, b, first: kept } = await addedOnBoth(first);
+        // b sent its entries up first, as in the report.
+        await b.sync();
+        await a.sync({ songsChanged: true });
+        for (const step of order) {
+          if (step === "a syncs") await a.sync();
+          else if (step === "a scans") a.scanEnds();
+          else if (step === "b syncs") await b.sync();
+          else b.addFile({ ...LUCKY, videoId: "vLucky" });
+        }
+        await settled(a, b);
+        a.scanEnds();
+        b.scanEnds();
+        await settled(a, b);
+        const why = order.join(", ");
+        for (const each of [a, b]) {
+          assert.deepEqual(
+            entries(each.db).toSorted(),
+            [
+              ["Airbag", false],
+              ["Lucky", true],
+            ],
+            why,
+          );
+          assert.ok(liveEntryIds(each).includes(kept), why);
+          assert.deepEqual(selectPlaylistGraveyard(each.db, lastAdded(each)), [], why);
+        }
+        assert.deepEqual(liveEntryIds(a), liveEntryIds(b), why);
+      }
+    });
+  }
+});
+
+describe("playlist entries of songs whose files are gone for a while (#2648)", () => {
+  const drive = (each: Phone, titles: readonly string[]) =>
+    createPlaylist(
+      each.db,
+      "Drive",
+      titles.map((title) => ({ source: "library" as const, trackId: each.track(title) })),
+      each.now(),
+    );
+
+  test("a song added offline, its file gone before the account had it, keeps its place and plays again", async () => {
+    const service = testSyncService();
+    const a = await phone(service, []);
+    await a.sync();
+    a.addFile(LUCKY);
+    a.addFile(AIRBAG);
+    drive(a, ["Lucky", "Airbag"]);
+    const ids = liveEntryIds(a);
+    a.loseFiles(["Lucky"]);
+    await settled(a);
+    assert.deepEqual(entries(a.db), [
+      ["Lucky", false],
+      ["Airbag", true],
+    ]);
+    // Another phone gets it too, in its place.
+    const b = await phone(service, []);
+    await settled(b, a);
+    assert.deepEqual(
+      entries(b.db).map(([title]) => title),
+      ["Lucky", "Airbag"],
+    );
+
+    a.addFile(LUCKY);
+    a.scanEnds();
+    await settled(a, b);
+    assert.deepEqual(entries(a.db), [
+      ["Lucky", true],
+      ["Airbag", true],
+    ]);
+    assert.deepEqual(liveEntryIds(a), ids);
+    assert.deepEqual(liveEntryIds(b), ids);
+  });
+
+  test("songs another phone took out of the Library keep their entries while the files here are gone", async () => {
+    const service = testSyncService();
+    const a = await phone(service, UNNUMBERED);
+    const b = await phone(service, []);
+    drive(a, ["Lucky", "Airbag"]);
+    await settled(a, b);
+    const ids = liveEntryIds(a);
+    b.remove("Lucky");
+    await settled(b, a);
+    a.scanEnds();
+    await settled(a, b);
+
+    a.loseFiles(["Lucky", "Airbag"]);
+    await settled(a, b);
+    for (const each of [a, b]) {
+      assert.deepEqual(entries(each.db), [
+        ["Lucky", false],
+        ["Airbag", false],
+      ]);
+    }
+    // The song itself left the Library, as its removal asked.
+    assert.deepEqual(files(a.db), [["Airbag", false]]);
+
+    a.addFile(LUCKY);
+    a.addFile(AIRBAG);
+    a.scanEnds();
+    await settled(a, b);
+    assert.deepEqual(entries(a.db), [
+      ["Lucky", true],
+      ["Airbag", true],
+    ]);
+    for (const each of [a, b]) assert.deepEqual(liveEntryIds(each), ids);
+  });
+
+  test("a song retagged elsewhere while its file is gone here keeps the entry the other phone sent", async () => {
+    const service = testSyncService();
+    const a = await phone(service, [LUCKY]);
+    const b = await phone(service, [LUCKY]);
+    drive(a, ["Lucky"]);
+    await settled(a, b);
+    const ids = liveEntryIds(a);
+    a.loseFiles(["Lucky"]);
+    await settled(a, b);
+    b.retag(LUCKY, { trackNumber: 11 });
+    await settled(b, a);
+    // Still the Library's song on both, under its new tags: a's isn't turned into a search.
+    const [item] = selectPlaylist(a.db, lastAdded(a))?.items ?? [];
+    assert.equal(item?.source, "library");
+    assert.deepEqual(entries(b.db), [["Lucky", true]]);
+    for (const each of [a, b]) assert.deepEqual(liveEntryIds(each), ids);
+  });
+
+  test("a song taken out of a playlist elsewhere stays out while its file is gone, and once it's back", async () => {
+    const service = testSyncService();
+    const a = await phone(service, UNNUMBERED);
+    const b = await phone(service, UNNUMBERED);
+    drive(a, ["Lucky", "Airbag"]);
+    await settled(a, b);
+    a.loseFiles(["Lucky"]);
+    await settled(a, b);
+    // b retags the song and takes it out of the playlist, then it leaves the account: the removal
+    // names a key a never gets a song for.
+    b.retag(LUCKY, { trackNumber: 11 });
+    const [lucky] = selectPlaylist(b.db, lastAdded(b))?.items ?? [];
+    removePlaylistItems(b.db, lastAdded(b), [lucky?.itemId ?? -1], b.now());
+    await b.sync({ songsChanged: true });
+    const key = keyOf(b.db, "Lucky") ?? "";
+    service.pushTables({
+      songs: [{ id: key, changedAt: b.now() + 1_000, phoneId: "another", deleted: true }],
+    });
+    await a.sync();
+    assert.ok(a.db.select().from(schema.syncPending).all().length > 0, "the removal waits");
+    await settled(b, a);
+    for (const each of [a, b]) assert.deepEqual(entries(each.db), [["Airbag", true]]);
+    a.addFile(LUCKY);
+    a.scanEnds();
+    await settled(a, b);
+    for (const each of [a, b]) assert.deepEqual(entries(each.db), [["Airbag", true]]);
+  });
+
+  test("a playlist holding a song's two copies keeps one entry when the one whose file is gone leaves", async () => {
+    const service = testSyncService();
+    const a = await phone(service, []);
+    a.addFile(LUCKY);
+    await a.sync({ songsChanged: true });
+    const copy = { ...LUCKY, title: "Lucky (Remastered)" };
+    a.addFile(copy);
+    drive(a, ["Lucky (Remastered)", "Lucky"]);
+    a.loseFiles(["Lucky (Remastered)"]);
+    await settled(a);
+    assert.deepEqual(entries(a.db), [["Lucky", true]]);
+  });
+});
