@@ -57,6 +57,17 @@ export interface LibraryChange {
    * those (their totals, recording keys and credits) stays as it is.
    */
   readonly streamedOnly?: boolean;
+  /**
+   * `plays` the owner just removed from Listening History, or Undo brought back (#2673): a list
+   * of plays takes out or puts back these alone. Absent: any play may have changed.
+   */
+  readonly edited?: PlaysEdit;
+}
+
+/** Plays that left the history (`removed`) or came back to it, by their ids in it. */
+export interface PlaysEdit {
+  readonly removed: boolean;
+  readonly plays: readonly number[];
 }
 
 /**

@@ -1288,6 +1288,7 @@ export {
 } from "./libraryQueries.ts";
 export type {
   LibraryChange,
+  PlaysEdit,
   LibraryDataKind,
   LibraryQueries,
   LibraryQueryConsumer,
@@ -3495,6 +3496,7 @@ export {
   swipeActionLabels,
   swipeActionTone,
   swipesChoose,
+  playRowSwipeDirections,
 } from "./swipeActions.ts";
 export type { RowMenuAction, RowSwipeActions, SwipeChoice, SwipeSettings } from "./swipeActions.ts";
 export { BACK_EXIT_WINDOW_MS, createBackExitConfirmation } from "./backExit.ts";
@@ -3748,6 +3750,8 @@ export {
   type PlaySnapshot,
 } from "./listeningHistory.ts";
 export {
+  historyWithoutPlays,
+  historyWithPlays,
   listeningHistoryReads,
   startingAt,
   type ListeningHistoryCursor,

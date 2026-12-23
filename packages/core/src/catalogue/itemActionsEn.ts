@@ -16,6 +16,7 @@ export const itemActionsEn = {
     removeDislike: "Remove dislike",
     removeFromPlaylist: "Remove from Playlist",
     removeFromQueue: "Remove from Queue",
+    removeFromHistory: "Remove from History",
     goToAlbum: "Go to Album",
     goToArtist: "Go to Artist",
     // An artist's menu (`artistMenu`): opens the follow card; Following once followed.
@@ -58,6 +59,7 @@ export const itemActionsEn = {
     unfavorite: "Un­favorite",
     removeFromPlaylist: "Remove",
     removeFromQueue: "Remove",
+    removeFromHistory: "Remove",
     downloadMissingSongs: "Download",
   } satisfies Partial<Record<ItemAction, string>>,
   /** The play actions, on a menu's cards and its Shuffle row. */
