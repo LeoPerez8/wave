@@ -1,6 +1,7 @@
 import {
   findListeningHistory,
   hasFindQuery,
+  historyMonthsBetween,
   startingAt,
   UNKNOWN_SONG_TITLE,
   type ListeningHistoryCursor,
@@ -175,6 +176,41 @@ export const listeningHistoryAround = (
     newer: newer.length > half ? cursorOf(newest) : null,
     rows: hydrate(db, shown),
   };
+};
+
+/** A month with plays in Listening History: when it starts here, and its latest play. */
+export interface ListeningHistoryMonth {
+  readonly start: number;
+  readonly latestPlayId: number;
+}
+
+const LISTED_PLAYS = sql`play_events INDEXED BY play_events_history_idx
+  WHERE counted = 1 AND imported_from IS NULL AND NOT removed`;
+
+/**
+ * The months with plays history lists, newest first, by the phone's local calendar. It reads the
+ * newest and the oldest play, then each month's latest one, all by the history's index: the cost
+ * follows the months, not the plays.
+ */
+export const listeningHistoryMonths = (db: LibraryDatabase): readonly ListeningHistoryMonth[] => {
+  const [ends] = decodedValues(
+    db,
+    sql`SELECT (SELECT started_at FROM ${LISTED_PLAYS} ORDER BY started_at ASC, id ASC LIMIT 1),
+      (SELECT started_at FROM ${LISTED_PLAYS} ORDER BY started_at DESC, id DESC LIMIT 1)`,
+    (row) => ({ oldest: row[0] as number | null, newest: row[1] as number | null }),
+  );
+  if (ends === undefined || ends.oldest === null || ends.newest === null) return [];
+  const months = historyMonthsBetween(ends.oldest, ends.newest);
+  return decodedValues(
+    db,
+    sql`SELECT value ->> 'start', (SELECT id FROM ${LISTED_PLAYS}
+        AND started_at >= value ->> 'start' AND started_at < value ->> 'end'
+        ORDER BY started_at DESC, id DESC LIMIT 1)
+      FROM json_each(${JSON.stringify(months)})`,
+    (row) => ({ start: row[0] as number, latestPlayId: row[1] as number | null }),
+  )
+    .flatMap(({ start, latestPlayId }) => (latestPlayId === null ? [] : [{ start, latestPlayId }]))
+    .sort((a, b) => b.start - a.start);
 };
 
 /** [shown] plays with the Library songs they replay now, read in one query for the page. */

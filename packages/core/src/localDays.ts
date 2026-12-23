@@ -5,8 +5,8 @@ import { catalogueOf, type AppLanguage } from "./localisation.ts";
 const calendarDay = (date: Date): number =>
   Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86_400_000;
 
-// Portuguese writes weekdays and months in lower case; a header starts with a capital.
-const header = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
+// Portuguese writes weekdays and months in lower case; a heading starts with a capital.
+export const capitalized = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** A local calendar day's items, in the order they were given. */
 export interface LocalDay<T> {
@@ -42,8 +42,8 @@ export const localDays = <T>(
           : age === 1
             ? strings.yesterday
             : weekdays && age > 1 && age < 7
-              ? header(formatDate(language, date, { weekday: "long" }))
-              : header(
+              ? capitalized(formatDate(language, date, { weekday: "long" }))
+              : capitalized(
                   formatDate(language, date, {
                     month: "long",
                     day: "numeric",

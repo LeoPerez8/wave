@@ -6,7 +6,9 @@
  */
 import {
   canFixSong,
+  dateSpineEntries,
   songOrderTerms,
+  songSortHasDates,
   songSpineField,
   spineEntries,
   type ExplicitFlag,
@@ -23,11 +25,11 @@ import type { LibraryDatabase } from "./database.ts";
 import * as schema from "./schema.ts";
 import { trackAlbumless, trackGenre, trackQuery, type TrackRow } from "./tracks.ts";
 
-/** The Songs list in one sort: every Track's place, its A–Z spine and its missing songs. */
+/** The Songs list in one sort: every Track's place, its spine and its missing songs. */
 export interface SongOrder {
   /** Every Track id, in the sort's order. */
   readonly ids: readonly number[];
-  /** The spine's letters, each with its first row (Core's `spineEntries`); none for date sorts. */
+  /** The spine's letters, or a date sort's years or months, each with its first row (Core's `spineEntries`). */
   readonly spine: readonly IndexEntry[];
   /** The ids of the missing songs (no file on this phone): taps download them, plays skip them. */
   readonly missing: readonly number[];
@@ -65,6 +67,9 @@ const ORDER_COLUMNS: Record<SongOrderField, SQLiteColumn> = {
   id: schema.tracks.id,
 };
 
+/** One minute, in ms. */
+const MINUTE = 60_000;
+
 /** A null as the term reads it: numbers inline (an integer, as the column holds), text bound. */
 const orNull = (column: SQLiteColumn, nullAs: number | string): SQL =>
   typeof nullAs === "number"
@@ -81,20 +86,22 @@ const orderBy = (sort: LibrarySongSort): SQL[] =>
 
 /**
  * The whole Songs list in [sort]'s order (the order `sortSongs` gives, ending
- * on the id), each row reduced to its id, whether it has a file and its spine
- * letter. Read as one string ("12:a,-7:b,…": a missing song's id negated) so
+ * on the id), each row reduced to its id, whether it has a file and what the
+ * spine files it under (a letter, or a date sort's time in minutes). Read as one string ("12:a,-7:b,…": a missing song's id negated) so
  * that 10,000 songs cross into JavaScript as one value, not 10,000 row objects.
  * `group_concat(… ORDER BY …)` needs SQLite 3.44 (expo-sqlite bundles 3.53).
  */
 export const selectSongOrder = (db: LibraryDatabase, sort: LibrarySongSort): SongOrder => {
   const { tracks, artists, albums } = schema;
   const spineField = songSpineField(sort);
+  const dated = songSortHasDates(sort);
   const signedId = sql`CASE WHEN ${tracks.path} IS NULL THEN -${tracks.id} ELSE ${tracks.id} END`;
-  // The spine reads only a key's first character (Core's `indexLetter`).
-  const row =
-    spineField === undefined
-      ? signedId
-      : sql`${signedId} || ':' || substr(${ORDER_COLUMNS[spineField]}, 1, 1)`;
+  // The spine reads only a key's first character (Core's `indexLetter`), and a time only by its
+  // month, which a minute tells with 5 digits fewer a row.
+  const filed = dated
+    ? sql`(${tracks.addedAt} / ${sql.raw(String(MINUTE))})`
+    : spineField && sql`substr(${ORDER_COLUMNS[spineField]}, 1, 1)`;
+  const row = filed === undefined ? signedId : sql`${signedId} || ':' || ${filed}`;
   const { rows } = db.get<{ rows: string | null }>(
     sql`SELECT group_concat(${row}, ',' ORDER BY ${sql.join(orderBy(sort), sql`, `)}) AS rows
       FROM ${tracks}
@@ -103,16 +110,19 @@ export const selectSongOrder = (db: LibraryDatabase, sort: LibrarySongSort): Son
   )!;
   const parts = rows === null ? [] : rows.split(",");
   const ids: number[] = Array.from({ length: parts.length });
-  const letters: string[] = spineField === undefined ? [] : Array.from({ length: parts.length });
+  const places: string[] = filed === undefined ? [] : Array.from({ length: parts.length });
   const missing: number[] = [];
   parts.forEach((part, index) => {
-    const colon = spineField === undefined ? part.length : part.indexOf(":");
+    const colon = filed === undefined ? part.length : part.indexOf(":");
     const id = Number(part.slice(0, colon));
     ids[index] = Math.abs(id);
     if (id < 0) missing.push(-id);
-    if (spineField !== undefined) letters[index] = part.slice(colon + 1);
+    if (filed !== undefined) places[index] = part.slice(colon + 1);
   });
-  return { ids, spine: spineEntries(letters), missing };
+  const spine = dated
+    ? dateSpineEntries(places.map((minutes) => Number(minutes) * MINUTE))
+    : spineEntries(places);
+  return { ids, spine, missing };
 };
 
 /** Each of [ids] that is in the Library, keyed by id, as [read] reads a statement's worth. */
@@ -266,6 +276,20 @@ export const selectSongsWithVideos = (db: LibraryDatabase, videoIds: readonly st
   );
 };
 
+/** What a song's find text is read from, its album joined. */
+export const songFindColumns = {
+  id: schema.tracks.id,
+  title: schema.tracks.title,
+  artist: schema.tracks.artistCredit,
+  album: schema.albums.title,
+};
+
+/** A row of `songFindColumns` as its Track id and what finds it. */
+export const songFindEntry = ({
+  id,
+  ...text
+}: PlaylistFindText & { readonly id: number }): readonly [number, PlaylistFindText] => [id, text];
+
 /**
  * What finds each song of the Library, missing songs included, by Track id:
  * its title, artist credit and album (Find in Songs, #530). Read only once a
@@ -274,14 +298,9 @@ export const selectSongsWithVideos = (db: LibraryDatabase, videoIds: readonly st
 export const selectSongFindTexts = (db: LibraryDatabase): ReadonlyMap<number, PlaylistFindText> => {
   const { tracks, albums } = schema;
   const rows = db
-    .select({
-      id: tracks.id,
-      title: tracks.title,
-      artist: tracks.artistCredit,
-      album: albums.title,
-    })
+    .select(songFindColumns)
     .from(tracks)
     .innerJoin(albums, eq(tracks.albumId, albums.id))
     .all();
-  return new Map(rows.map(({ id, title, artist, album }) => [id, { title, artist, album }]));
+  return new Map(rows.map(songFindEntry));
 };

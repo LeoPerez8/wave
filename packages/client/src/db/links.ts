@@ -57,11 +57,15 @@ export interface NamedRows {
 }
 
 /**
- * What the Library has under [names], found by index: enough for a tap on one
- * of their pages to be decided (Core's `pageDestination`) before the whole
+ * What the Library has under [names], found by index, with the album [albumId] when it's asked for:
+ * enough for a tap on one of their pages to be decided (Core's `pageDestination`) before the whole
  * Library is in memory.
  */
-export const selectNamedRows = (db: LibraryDatabase, names: readonly string[]): NamedRows => {
+export const selectNamedRows = (
+  db: LibraryDatabase,
+  names: readonly string[],
+  albumId?: number | null,
+): NamedRows => {
   const { artists, albums, albumArtists } = schema;
   const keys = new Set(names.map(followArtistKey));
   const ids = db
@@ -72,18 +76,16 @@ export const selectNamedRows = (db: LibraryDatabase, names: readonly string[]): 
     .orderBy(artists.sort, artists.id)
     .all()
     .flatMap(({ id, name }) => (keys.has(followArtistKey(name)) ? [id] : []));
-  if (ids.length === 0) return { artists: [], albums: [] };
+  if (ids.length === 0 && albumId == null) return { artists: [], albums: [] };
+  const credited = inArray(
+    albums.id,
+    db
+      .select({ id: albumArtists.albumId })
+      .from(albumArtists)
+      .where(inArray(albumArtists.artistId, ids)),
+  );
   return {
     artists: ids.flatMap((id) => selectArtistRow(db, id) ?? []),
-    albums: selectAlbums(
-      db,
-      inArray(
-        albums.id,
-        db
-          .select({ id: albumArtists.albumId })
-          .from(albumArtists)
-          .where(inArray(albumArtists.artistId, ids)),
-      ),
-    ),
+    albums: selectAlbums(db, albumId == null ? credited : or(credited, eq(albums.id, albumId))),
   };
 };

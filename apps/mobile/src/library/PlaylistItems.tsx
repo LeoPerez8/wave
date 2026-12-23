@@ -1,12 +1,12 @@
 import type { PlaylistDates } from "./usePlaylistDates";
 import { entryReleaseSong, releaseSongDate } from "./releaseSong";
 import {
-  GoToSuggestions,
   PlaylistRecommendations,
   usePlaylistRecommendationsSelection,
   suggestionsSectionHeight,
   usePlaylistSuggestionsVisit,
 } from "./PlaylistRecommendations";
+import { drawsNativeRows } from "./drawsNativeRows";
 import { useGoToSuggestionsPill } from "./useGoToSuggestionsPill";
 import IconGripVertical from "@tabler/icons-react-native/IconGripVertical";
 import IconPlus from "@tabler/icons-react-native/IconPlus";
@@ -14,14 +14,19 @@ import type { LegendListRef } from "@legendapp/list/react-native";
 import {
   ICON,
   entryAdder,
-  goToSuggestionsPillShown,
   goToSuggestionsScroll,
   moveItem,
+  playingSongAway,
+  playingSongMarks,
+  playingSongScroll,
   playlistAddSongsPath,
+  playlistPillShown,
   playlistQueueItems,
   playlistSuggestionsPlace,
+  type PlaylistPill as PlaylistPillShown,
   type PlaylistPlace,
   type CollaborationMember,
+  type IndexEntry,
   type PlaylistAbilities,
   type PlaylistItem,
   type QueueContext,
@@ -91,7 +96,9 @@ import { explainUnavailable, openUnavailableEntryActions } from "./UnavailableEn
 import type { PlaylistEntryRow, SongRow } from "@wave/client";
 import { useDragSelectPreview } from "./dragSelectPreview.ts";
 import { entryText, FindFrame, FindHead, useFindInLegendList } from "./FindInPlaylist";
+import { PlaylistPill } from "./PlaylistPill";
 import { movePlaylistItem, removePlaylistItems } from "./playlists";
+import { useSpineEntries } from "./useSpine";
 import { Press } from "@/motion/Press";
 
 /** What the list holds besides the entries: the empty note, then the recommendations. */
@@ -345,6 +352,11 @@ export interface PlaylistSongs {
   readonly customOrder: boolean;
   /** Sorted by release date: each row shows its year. */
   readonly releaseDates?: PlaylistDates | undefined;
+  /**
+   * Sorted by a date: the spine's years or months, each with the song it starts on (#2660), none
+   * with too few songs to index. Undefined under any other sort.
+   */
+  readonly spine?: readonly IndexEntry[] | undefined;
   /** A collaborative playlist's members: each row ends with the initial of who added it. */
   readonly members?: readonly CollaborationMember[] | undefined;
   /**
@@ -374,6 +386,8 @@ const keepRecommendations = {
 };
 const NO_ITEMS: readonly PlaylistEntryRow[] = [];
 const NO_KEYS: readonly string[] = [];
+const NO_SPINE: readonly IndexEntry[] = [];
+const NO_TOPS: readonly number[] = [];
 /** The suggestions' playlist where there is none to suggest for; nothing is read for it. */
 const NO_PLAYLIST = -1;
 
@@ -433,7 +447,8 @@ export function PlaylistItems({
   entries: items,
   customOrder,
   releaseDates,
-  members = NO_MEMBERS,
+  spine: datePlaces,
+  members: shownMembers,
   skeletons,
   emptyNote,
   restLine,
@@ -443,6 +458,7 @@ export function PlaylistItems({
   useRenderCost("PlaylistItems");
   const path = useCurrentPath();
   const read = items ?? NO_ITEMS;
+  const members = shownMembers ?? NO_MEMBERS;
   const bottomInset = useChromeInset();
   const fill = useThemeColor("fill");
   const secondary = useThemeColor("secondary");
@@ -500,10 +516,13 @@ export function PlaylistItems({
   const list = useRef<LegendListRef>(null);
   const nativeRows =
     PlaylistDetailViewport !== null &&
-    read.length > 0 &&
-    abilities.reorder &&
-    !releaseDates &&
-    members === NO_MEMBERS;
+    drawsNativeRows({
+      abilities,
+      entries: items,
+      releaseDates,
+      spine: datePlaces,
+      members: shownMembers,
+    });
   const find = useFindInLegendList(list, order, entryText, true, false, !nativeRows);
   const [viewportHeight, setViewportHeight] = useState(0);
   // The rows shown: the whole playlist, or the songs the query finds, in playlist order.
@@ -555,6 +574,8 @@ export function PlaylistItems({
     counter: "playlist",
     onDrop: (_key, from, to) => void reorder(from, to),
   });
+  // The cover leaves the spine little room under the head, so it goes up with it.
+  const spine = useSpineEntries(datePlaces ?? NO_SPINE, list, scroll);
   const pill = useGoToSuggestionsPill(scrollRef);
   // The native list (#2252) keeps Find's place itself; the title's Go Up scrolls it as it would
   // Legend List.
@@ -578,8 +599,6 @@ export function PlaylistItems({
     }),
     [nativeRows, nativeList],
   );
-  // The title's scroll is a tap's: it doesn't keep the pill.
-  useCompactTitleList({ list: titleList, find, scroll, onGoUp: pill.tapped });
 
   // Recommendations hold their screen position only while some of them are in sight: an Add
   // grows the list above them without pushing them down, and someone reading the rows above
@@ -588,7 +607,16 @@ export function PlaylistItems({
   const [anchored, setAnchored] = useState(false);
   // Stores: the section and the pill hear where it is without a render of the list.
   const [sectionSight] = useState(() => makeExternalStore<number | null>(null));
-  const [pillWanted] = useState(() => makeExternalStore(false));
+  const [pillShown] = useState(() => makeExternalStore<PlaylistPillShown | null>(null));
+  // The title's scroll is a tap's: it keeps Go to Suggestions for its wait, and ends the song's
+  // pill, which Go to Suggestions would follow as the song comes into sight on the way up.
+  const { tapped, wentToSong } = pill;
+  const goingUp = useCallback(() => {
+    const now = pillShown.get();
+    if (now === "songUp" || now === "songDown") wentToSong();
+    else tapped();
+  }, [pillShown, tapped, wentToSong]);
+  useCompactTitleList({ list: titleList, find, scroll, onGoUp: goingUp });
   const placeChanged = useCallback(
     (place: ReturnType<typeof playlistSuggestionsPlace>, at: number) => {
       const inSight = place === "inSight";
@@ -615,13 +643,38 @@ export function PlaylistItems({
     },
     [placeChanged],
   );
-  const setPillWanted = useCallback((wanted: boolean) => pillWanted.set(wanted), [pillWanted]);
-  useAnimatedReaction(
-    () => goToSuggestionsPillShown(pill.phase.get(), place.get()),
-    (now, previous) => {
-      if (now !== previous) scheduleOnRN(setPillWanted, now);
+  // Where the playing song's rows are (#2661), which `PlaylistPill` follows. Only the native list
+  // needs them in a render, for its marks.
+  const songTops = useSharedValue(NO_TOPS);
+  const songTopsNow = useRef(NO_TOPS);
+  const [markedTops, setMarkedTops] = useState(NO_TOPS);
+  const placeSong = useCallback(
+    (tops: readonly number[]) => {
+      songTopsNow.current = tops;
+      songTops.set(tops);
+      if (nativeRows) setMarkedTops(tops);
     },
-    [setPillWanted],
+    [songTops, nativeRows],
+  );
+  const setPillShown = useCallback(
+    (shows: PlaylistPillShown | null) => pillShown.set(shows),
+    [pillShown],
+  );
+  useAnimatedReaction(
+    () => {
+      const away = playingSongAway({
+        tops: songTops.get(),
+        rowHeight,
+        listHeight: height.get(),
+        bottomInset,
+        scroll: scroll.get(),
+      });
+      return playlistPillShown(pill.phase.get(), away?.direction ?? null, place.get());
+    },
+    (now, previous) => {
+      if (now !== previous) scheduleOnRN(setPillShown, now);
+    },
+    [bottomInset, rowHeight, setPillShown],
   );
   // Suggestions come from YouTube Music radios: with YT Music off there are none.
   const ytMusic = useYtMusicEnabled();
@@ -677,6 +730,36 @@ export function PlaylistItems({
       height: suggestionsSectionHeight(fontScale),
     });
     void afterPaint().then(() => list.current?.scrollToOffset(going));
+  };
+
+  const goToSong = () => {
+    const handle = titleList.current;
+    if (handle === null) return;
+    const { scroll: from, scrollLength } = handle.getState();
+    const view = { rowHeight, listHeight: scrollLength, bottomInset, scroll: from };
+    const song = playingSongAway({ ...view, tops: songTopsNow.current });
+    if (song === null) return;
+    pill.wentToSong();
+    void handle.scrollToOffset(
+      playingSongScroll({
+        ...view,
+        top: song.top,
+        floor: find.pinned ? 0 : find.openingOffset,
+        reduceMotion,
+      }),
+    );
+  };
+  const pillProps = {
+    shown: pillShown,
+    hidden: found !== null || selecting || drag !== null,
+    entries: order,
+    playlistId,
+    lead,
+    rowHeight,
+    onPlaces: placeSong,
+    visit: suggestions,
+    bottom: bottomInset,
+    onSong: goToSong,
   };
 
   const onRemove = useCallback(
@@ -738,7 +821,7 @@ export function PlaylistItems({
     }),
     [selecting, listSelection],
   );
-  // Drag-select (A3): no spine here, so only the edges scroll during a drag. The grip hides
+  // Drag-select (A3): only the edges scroll during a drag. The grip hides
   // then (`decorateRow`), and rows don't swipe, so neither competes with the drag.
   const dragSelect = useDragSelect({
     list,
@@ -790,8 +873,9 @@ export function PlaylistItems({
           secondLine: year ? `${dated.artist} · ${year}` : dated.artist,
         });
       }
-      // No grip, nor its room, in a playlist whose songs can't be moved.
-      if (!abilities.reorder) return row;
+      // No grip, nor its room, in a playlist whose songs can't be moved, or beside the date
+      // spine: a sorted playlist can't be dragged, and the spine takes that room.
+      if (!abilities.reorder || spine.show) return row;
       return (
         <DraggableEntry
           row={row as ReactElement<SongRowActions>}
@@ -803,7 +887,7 @@ export function PlaylistItems({
         />
       );
     },
-    [abilities.reorder, rowDrag, drag, selecting, reorderable, dates, typed, members],
+    [abilities.reorder, spine.show, rowDrag, drag, selecting, reorderable, dates, typed, members],
   );
   const renderSlot = useCallback(
     ({ item }: { item: Item }) =>
@@ -899,9 +983,15 @@ export function PlaylistItems({
     }),
     [bottomInset, recommending, find.minHeight],
   );
+  const { onHeadLayout } = spine;
   const listHeader = useMemo(
     () => (
-      <CompactTitleHead onLayout={(event) => setLead(event.nativeEvent.layout.height)}>
+      <CompactTitleHead
+        onLayout={(event) => {
+          setLead(event.nativeEvent.layout.height);
+          onHeadLayout(event);
+        }}
+      >
         <FindHead
           find={find}
           header={
@@ -923,13 +1013,24 @@ export function PlaylistItems({
         )}
       </CompactTitleHead>
     ),
-    [find, head, quiet, skeletons, abilities.addSongs, found, selecting, playlistId, path],
+    [
+      onHeadLayout,
+      find,
+      head,
+      quiet,
+      skeletons,
+      abilities.addSongs,
+      found,
+      selecting,
+      playlistId,
+      path,
+    ],
   );
   const nativeItems = nativeRows ? keptRows(shown) : undefined;
   if (PlaylistDetailViewport && nativeItems !== undefined && playlistId !== null) {
     // One native list (#2252): the head, the rows and Recommendations scroll as one, with no
     // scroll view around it. Its offset reaches the title and the pill only when it crosses the
-    // head's or the suggestions' marks, or settles.
+    // head's, the suggestions' or the playing song's marks, or settles.
     const step = 8;
     const marks = [
       ...Array.from({ length: Math.ceil(lead / step) + 1 }, (_, at) => at * step),
@@ -939,6 +1040,12 @@ export function PlaylistItems({
             (_, at) => Math.max(0, suggestionsTop - viewportHeight) + at * step * 3,
           )
         : []),
+      ...playingSongMarks({
+        tops: markedTops,
+        rowHeight,
+        listHeight: viewportHeight,
+        bottomInset,
+      }),
     ];
     return (
       <FindFrame find={find} of="playlist">
@@ -957,6 +1064,7 @@ export function PlaylistItems({
             minHeight={find.minHeight}
             marks={marks}
             onOffset={(offset) => scroll.set(offset)}
+            onScrollState={pill.scrollState}
             head={<View style={{ paddingHorizontal: grid.margin }}>{listHeader}</View>}
             foot={
               <View
@@ -994,17 +1102,13 @@ export function PlaylistItems({
                 onRowAction(entry, action);
             }}
           />
-          {recommending && (
-            <GoToSuggestions
-              visit={suggestions}
-              wanted={pillWanted}
-              bottom={bottomInset}
-              onPress={() => {
-                pill.tapped();
-                void viewport.current?.scrollToFoot(!reduceMotion);
-              }}
-            />
-          )}
+          <PlaylistPill
+            {...pillProps}
+            onSuggestions={() => {
+              pill.tapped();
+              void viewport.current?.scrollToFoot(!reduceMotion);
+            }}
+          />
         </View>
       </FindFrame>
     );
@@ -1036,6 +1140,7 @@ export function PlaylistItems({
           onMenu={abilities.songActions ? menu : ignoreMenu}
           onSongSwipe={abilities.songActions ? swipe : undefined}
           onSongRemove={abilities.remove ? onSongRemove : undefined}
+          spine={found === null ? spine : undefined}
           rowActions={rowActions}
           onRowAction={onRowAction}
           decorateRow={decorateRow}
@@ -1081,14 +1186,7 @@ export function PlaylistItems({
             ) : null
           }
         />
-        {recommending && drag === null && (
-          <GoToSuggestions
-            visit={suggestions}
-            wanted={pillWanted}
-            bottom={bottomInset}
-            onPress={goToSuggestions}
-          />
-        )}
+        <PlaylistPill {...pillProps} onSuggestions={goToSuggestions} />
       </View>
     </FindFrame>
   );

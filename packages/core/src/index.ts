@@ -212,16 +212,22 @@ export type {
   LibraryDetails,
 } from "./libraryDetails.ts";
 export {
-  GENRE_SORTS,
-  genreSortHasSpine,
-  readGenreSort,
-  sortGenres,
-  writeGenreSort,
-} from "./genreSort.ts";
-export type { GenreSort, SortableGenre } from "./genreSort.ts";
+  albumSpineEntries,
+  browseSortHasSpine,
+  browseSortsFor,
+  readBrowseSort,
+  sortAlbums,
+  sortNames,
+  writeBrowseSort,
+} from "./browseSort.ts";
+export type { BrowseList, BrowseSort, SortableAlbum, SortableName } from "./browseSort.ts";
 export {
+  dateSpineEntries,
   spineEntries,
+  spineKind,
+  spineLabel,
   spineLayout,
+  spineName,
   spinePlacement,
   spineSection,
   spineSlotAt,
@@ -325,7 +331,24 @@ export {
 } from "./reorder.ts";
 export type { ReorderDrag, ReorderEdge, ReorderGridDrag, ReorderRow } from "./reorder.ts";
 export {
+  isOpenedSong,
+  openedPageTap,
+  openedStream,
+  readOpenedResult,
   RECENT_SEARCHES,
+  rememberRecent,
+  restoreRecent,
+} from "./recentSearches.ts";
+export type {
+  OpenedAlbum,
+  OpenedArtist,
+  OpenedCover,
+  OpenedLibrarySong,
+  OpenedResult,
+  OpenedSong,
+  RecentEntry,
+} from "./recentSearches.ts";
+export {
   createSearchIndex,
   findLyricMatch,
   lyricJumpStart,
@@ -334,8 +357,6 @@ export {
   lyricSnippetStart,
   LYRIC_JUMP_LEAD_MS,
   normalizeSearchText,
-  rememberSearch,
-  restoreSearches,
   prepareSearchEntry,
   searchIndexOverParts,
   searchKindOrder,
@@ -746,6 +767,8 @@ export type {
   SettingsGroupEntry,
   SettingsIcon,
 } from "./settingsPages.ts";
+export { SETTING_NEEDS, settingFindText, settingsIndex } from "./settingsSearch.ts";
+export type { SettingEntry, SettingNeed, SettingRoute } from "./settingsSearch.ts";
 export {
   SONG_LINK_SAMPLES,
   songLinkHandling,
@@ -1091,6 +1114,8 @@ export {
   songSortLabel,
   songSortLabelFor,
   songSortsFor,
+  songSortHasDates,
+  songSpineEntries,
   songSpineKeys,
   sortSongs,
   writeSongSort,
@@ -2905,6 +2930,7 @@ export {
   favoriteLastPlayed,
   favoriteLastPlayedLabel,
   favoritePlayKey,
+  favoriteSpineEntries,
   favoriteSpineKeys,
   lastPlayedGroups,
   sortFavoriteEntries,
@@ -3601,6 +3627,7 @@ export type {
 } from "./playlistRecommendations.ts";
 export * from "./playlistRecommendationSession.ts";
 export * from "./goToSuggestions.ts";
+export * from "./playingSongPill.ts";
 export { compactTitleScroll, compactTitleShown } from "./compactTitle.ts";
 export { HEADER_TITLE_SHRINK_DISTANCE, headerTitleScale } from "./headerTitle.ts";
 export * from "./playlistSuggestionsSight.ts";
@@ -3800,6 +3827,8 @@ export {
   type ListeningHistoryRowState,
   type PlaySnapshot,
 } from "./listeningHistory.ts";
+export { historyMonthOf, historyMonthTitle, historyMonthsBetween } from "./historyMonths.ts";
+export type { HistoryMonth } from "./historyMonths.ts";
 export {
   historyWithoutPlays,
   historyWithPlays,
@@ -4104,6 +4133,7 @@ export {
   sortPlaylistSongs,
   storedPlaylistSongSort,
   PLAYLIST_SONG_SORTS,
+  playlistSpineEntries,
   playlistReorders,
   playlistSongSortLabelFor,
 } from "./playlistSongSort.ts";

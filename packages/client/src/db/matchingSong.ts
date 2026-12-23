@@ -1,6 +1,6 @@
 /** Targeted recording candidates, preserving Core's finder and Library ordering. */
 import { recordingMatches, recordingMatchTitle, type YtSong } from "@wave/core";
-import { eq, isNull, sql, type SQL } from "drizzle-orm";
+import { and, eq, isNull, sql, type SQL } from "drizzle-orm";
 import type { LibraryDatabase } from "./database.ts";
 import { tracks } from "./schema.ts";
 import { BY_TITLE, trackQuery } from "./tracks.ts";
@@ -42,6 +42,21 @@ export const selectMatchingSongs = (db: LibraryDatabase, songs: readonly YtSong[
         ?.find((candidate) => recordingMatches(candidate, song)) ?? null,
   );
 };
+
+/**
+ * The songs of exactly this title and artist credit, by index: what finds a song whose names
+ * matching reads nothing in (no artist tag, symbols alone). The caller tells them apart.
+ */
+export const selectSongsWritten = (
+  db: LibraryDatabase,
+  { title, artist }: { readonly title: string; readonly artist: string },
+) =>
+  trackQuery(db)
+    .where(
+      and(matchingSongWhere({ title }), eq(tracks.title, title), eq(tracks.artistCredit, artist)),
+    )
+    .orderBy(...BY_TITLE)
+    .all();
 
 /** One-time upgrade, bounded reads and writes with a task yield between pages. */
 export const backfillRecordingTitles = async (db: LibraryDatabase): Promise<void> => {

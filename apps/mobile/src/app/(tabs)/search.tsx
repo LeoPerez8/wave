@@ -8,6 +8,7 @@ import {
   searchKeyRow,
   toggleSearchFilter,
   type GeniusLyricsHit,
+  type OpenedResult,
   type SearchFilter,
   type SearchKind,
 } from "@wave/core";
@@ -24,21 +25,18 @@ import {
   useRef,
   useState,
 } from "react";
-import { ScrollView, TextInput, View } from "react-native";
+import { TextInput, View } from "react-native";
 import Animated, { LayoutAnimationConfig, useReducedMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { CatalogLine } from "@/catalog/CatalogLine";
-import { CardChoiceRow } from "@/catalog/CardChoiceRow";
 import { CELL, grid } from "@/catalog/grid";
-import { useChromeInset } from "@/chrome/chrome";
 import { EmptyState } from "@/components/EmptyState";
 import { Text } from "@/components/Text";
 import { showToast } from "@/overlay/toast";
-import { TextButton } from "@/components/TextButton";
 import { rise, riseReduced } from "@/motion/entry";
 import { perfMark, useRenderCount } from "@/perf/perf";
-import { clearRecentSearches, rememberSearch, useRecentSearches } from "@/search/recentSearches";
+import { RecentSearchList } from "@/search/RecentSearchList";
+import { rememberOpened, rememberSearch } from "@/search/recentSearches";
 import type { SongRow } from "@wave/client";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 import {
@@ -64,7 +62,7 @@ import { useLocalLyricsSearch } from "@/search/lyricsSearch";
 import { expansionAfterTyping, NO_EXPANSION, showAllLyricsOf, showAllOf } from "@/search/expansion";
 import { useGeniusLyricsSearch } from "@/search/geniusLyricsSearch";
 import { playSearchSong } from "@/search/playSearchSong";
-import { songOf, tapResultRow } from "@/search/resultTap";
+import { openedSong, songOf, tapResultRow } from "@/search/resultTap";
 import { geniusHitLookup } from "@/search/GeniusHitActions";
 import { geniusHitOpener } from "@wave/client/geniusHitMenu";
 import { openRecognize, recognizeAvailable } from "@/recognize/RecognizeCard";
@@ -87,44 +85,6 @@ const NO_SONG_ROWS: readonly SongRow[] = [];
 const NO_ITEMS: readonly TrackItem[] = [];
 const NO_GENIUS_HITS: readonly GeniusLyricsHit[] = [];
 const NO_FILTERS: readonly SearchFilter[] = [];
-
-function RecentSearches({ onPick }: { onPick: (query: string) => void }) {
-  const { strings } = useLocalisation();
-  const recent = useRecentSearches();
-  const bottom = useChromeInset();
-  if (recent.length === 0) {
-    return (
-      <EmptyState
-        icon={IconSearch}
-        title={strings.playbackText.searchYourLibrary}
-        message={strings.playbackText.findSongsAlbumsArtistsGenresAndPlaylists}
-      />
-    );
-  }
-  return (
-    <ScrollView
-      className="flex-1"
-      keyboardShouldPersistTaps="handled"
-      keyboardDismissMode="on-drag"
-      contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottom }}
-    >
-      {/* The label sits 8dp over its first row; Clear shares its bottom edge and keeps a 48dp target through slop. */}
-      <View className="mb-2 flex-row items-end justify-between" style={{ paddingTop: CELL * 1.5 }}>
-        <CatalogLine header>{strings.playbackText.recentSearches}</CatalogLine>
-        <TextButton
-          label={strings.playbackText.clear}
-          tone="secondary"
-          onPress={() => void clearRecentSearches()}
-          style={{ minHeight: 0 }}
-          hitSlop={{ top: CELL * 3, bottom: CELL / 4 }}
-        />
-      </View>
-      {recent.map((query) => (
-        <CardChoiceRow key={query} label={query} onPress={() => onPick(query)} />
-      ))}
-    </ScrollView>
-  );
-}
 
 /** Search's Recognize Song button opens the listening card; none in a build without Recognize. */
 const recognizeSong = recognizeAvailable ? () => openRecognize() : undefined;
@@ -169,7 +129,13 @@ export default function SearchScreen() {
     setQuery(text);
     setExpansion((current) => expansionAfterTyping(current, text));
   }, []);
-  const remember = useCallback(() => rememberSearch(typed.current), []);
+  // What a result opened is kept in place of the text typed for it; a result the list doesn't
+  // keep (a playlist, a genre) keeps the text.
+  const remember = useCallback(
+    (opened: OpenedResult | null) =>
+      opened === null ? rememberSearch(typed.current) : rememberOpened(opened),
+    [],
+  );
   const pickRecent = useCallback((recent: string) => {
     typed.current = recent;
     setQuery(recent);
@@ -245,7 +211,7 @@ const SearchContent = memo(function SearchContent({
   libraryWanted: boolean;
   filters: readonly SearchFilter[];
   expansion: typeof NO_EXPANSION;
-  remember: () => void;
+  remember: (opened: OpenedResult | null) => void;
   pickRecent: (query: string) => void;
   showAll: (kind: SearchKind) => void;
   showAllLyrics: () => void;
@@ -448,14 +414,24 @@ const SearchContent = memo(function SearchContent({
   });
 
   // A tapped Genius result plays what its long press would, one at a time; its row shows
-  // it's being looked up meanwhile. One found nowhere shows a toast and stays in Search.
+  // it's being looked up meanwhile. One found nowhere shows a toast and stays in Search, which
+  // keeps the text typed for it; the song found is kept in its place.
   const [pendingGeniusHit, setPendingGeniusHit] = useState<number | null>(null);
   const [openGeniusHit] = useState(() => {
+    let searched = "";
     const open = geniusHitOpener(geniusHitLookup, {
-      play: (song) => void playSearchSong(song),
-      notFound: () =>
-        void showToast(currentLocalisation().strings.playbackText.couldntFindThisSong),
-      pending: (hit) => setPendingGeniusHit(hit?.id ?? null),
+      play: (song) => {
+        rememberOpened(openedSong(song));
+        void playSearchSong(song);
+      },
+      notFound: () => {
+        rememberSearch(searched);
+        void showToast(currentLocalisation().strings.playbackText.couldntFindThisSong);
+      },
+      pending: (hit) => {
+        if (hit !== null) searched = typed.current;
+        setPendingGeniusHit(hit?.id ?? null);
+      },
     });
     // A lookup that fails counts as found nowhere, so this never rejects.
     return (hit: GeniusLyricsHit) => void open(hit);
@@ -523,7 +499,7 @@ const SearchContent = memo(function SearchContent({
         style={{ flex: 1 }}
       >
         {content === "recents" ? (
-          <RecentSearches onPick={pickRecent} />
+          <RecentSearchList onPick={pickRecent} />
         ) : content === "preparing" ? (
           <Text
             accessibilityLiveRegion="polite"

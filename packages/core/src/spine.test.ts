@@ -3,9 +3,13 @@ import { describe, test } from "node:test";
 
 import {
   alphabetIndex,
+  dateSpineEntries,
   sortKey,
   spineEntries,
+  spineKind,
+  spineLabel,
   spineLayout,
+  spineName,
   spinePlacement,
   spineSection,
   spineSlotAt,
@@ -228,5 +232,147 @@ describe("alphabet steps in a two-column album grid", () => {
     assert.deepEqual(spineStep(reverse, 0, 1, "#"), { letter: "Z", index: 0 });
     assert.deepEqual(spineStep(reverse, 1, -1, "M"), { letter: "Z", index: 0 });
     assert.deepEqual(spineStep(reverse, 0, -1, "Z"), { letter: "#", index: 0 });
+  });
+});
+
+/** Midday on the first of a month, in the phone's timezone. */
+const time = (year: number, month: number, day = 1) => new Date(year, month - 1, day, 12).getTime();
+const each = <T>(count: number, place: (at: number) => T): T[] =>
+  Array.from({ length: count }, (_, at) => place(at));
+const places = (entries: ReturnType<typeof dateSpineEntries>) =>
+  entries.map(({ letter, index }) => `${letter}@${index}`);
+
+describe("dateSpineEntries", () => {
+  test("a list over several years has its years, each with its first row, in either direction", () => {
+    const times = [
+      ...each(10, () => time(2023, 5)),
+      ...each(10, () => time(2024, 2)),
+      ...each(10, () => time(2026, 11)),
+    ];
+    assert.deepEqual(places(dateSpineEntries(times)), ["2023@0", "2024@10", "2026@20"]);
+    assert.deepEqual(places(dateSpineEntries(times.toReversed())), [
+      "2026@0",
+      "2024@10",
+      "2023@20",
+    ]);
+  });
+
+  test("a list within one year has its months, in either direction", () => {
+    const times = [...each(20, () => time(2026, 3)), ...each(20, (at) => time(2026, 12, at + 1))];
+    assert.deepEqual(places(dateSpineEntries(times)), ["2026-03@0", "2026-12@20"]);
+    assert.deepEqual(places(dateSpineEntries(times.toReversed())), ["2026-12@0", "2026-03@20"]);
+  });
+
+  test("a time belongs to the month it falls in on this phone, to the last millisecond", () => {
+    const next = new Date(2026, 6, 1).getTime();
+    const times = [...each(12, () => next - 1), ...each(12, () => next)];
+    assert.deepEqual(places(dateSpineEntries(times)), ["2026-06@0", "2026-07@12"]);
+    const year = new Date(2026, 0, 1).getTime();
+    assert.deepEqual(
+      places(dateSpineEntries([...each(12, () => year - 1), ...each(12, () => year)])),
+      ["2025@0", "2026@12"],
+    );
+  });
+
+  test("release dates count by their year, or their month within one year", () => {
+    const dates = [
+      ...each(12, () => "1985"),
+      ...each(12, () => "1985-06"),
+      ...each(9, () => "1991-02-03"),
+    ];
+    assert.deepEqual(places(dateSpineEntries(dates)), ["1985@0", "1991@24"]);
+    // Known only by its year among one year's months: no month to go to.
+    assert.deepEqual(
+      places(
+        dateSpineEntries([...each(12, () => "1985"), "1985-06", ...each(12, () => "1985-09-21")]),
+      ),
+      ["1985-06@12", "1985-09@13"],
+    );
+  });
+
+  test("rows without a date have no place, at either end", () => {
+    const dated = [...each(12, () => time(2020, 1)), ...each(12, () => time(2021, 1))];
+    assert.deepEqual(places(dateSpineEntries([null, undefined, 0, ...dated])), [
+      "2020@3",
+      "2021@15",
+    ]);
+    assert.deepEqual(places(dateSpineEntries([...dated, null])), ["2020@0", "2021@12"]);
+    assert.deepEqual(dateSpineEntries(each(40, () => null)), []);
+  });
+
+  test("a single month or year, or a short list, goes without", () => {
+    assert.deepEqual(dateSpineEntries(each(40, () => time(2026, 3))), []);
+    assert.deepEqual(dateSpineEntries(each(40, () => "1999")), []);
+    assert.deepEqual(dateSpineEntries(each(23, (at) => time(2000 + at, 1))), []);
+    assert.equal(dateSpineEntries(each(24, (at) => time(2000 + at, 1))).length, 24);
+  });
+});
+
+describe("a date spine's layout", () => {
+  const years = (count: number) =>
+    dateSpineEntries(each(count * 24, (at) => String(1950 + Math.floor(at / 24))));
+
+  test("few places take their full height, all drawn, and only the list's own", () => {
+    const layout = spineLayout(years(3), ROOMY);
+    assert.deepEqual(
+      layout.slots.map((slot) => [slot.letter, slot.label]),
+      [
+        ["1950", true],
+        ["1951", true],
+        ["1952", true],
+      ],
+    );
+    assert.equal(layout.height, 3 * 16);
+  });
+
+  test("many places thin evenly, and a drag still reaches every one", () => {
+    for (const [count, every] of [
+      [60, 2],
+      [76, 3],
+    ] as const) {
+      const entries = years(count);
+      const layout = spineLayout(entries, { space: 500, slotHeight: 16, labelHeight: 14 });
+      assert.ok(layout.height <= 500 + 1e-6);
+      assert.deepEqual(
+        layout.slots.flatMap((slot, place) => (slot.label ? [place] : [])),
+        each(Math.ceil(count / every), (at) => at * every),
+      );
+      const reached = new Set(each(500, (y) => spineSlotAt(layout, y)?.target.letter));
+      assert.deepEqual(
+        [...reached],
+        entries.map((entry) => entry.letter),
+      );
+    }
+  });
+
+  test("a screen reader steps through the years", () => {
+    const entries = years(3);
+    assert.equal(spineStep(entries, 0, 1)?.letter, "1951");
+    assert.equal(spineStep(entries, 60, -1)?.letter, "1951");
+  });
+});
+
+describe("a place's words", () => {
+  test("a month is short on the spine and in full beside the finger, in both languages", () => {
+    const words = (language: "en" | "pt-BR") => [
+      spineLabel("2026-12", language),
+      spineName("2026-12", language),
+    ];
+    assert.deepEqual(words("en"), ["Dec", "December 2026"]);
+    assert.deepEqual(words("pt-BR"), ["dez", "Dezembro de 2026"]);
+  });
+
+  test("a year and a letter read as they are", () => {
+    for (const place of ["2024", "M", "#"]) {
+      assert.equal(spineLabel(place, "pt-BR"), place);
+      assert.equal(spineName(place, "pt-BR"), place);
+    }
+  });
+
+  test("the spine knows what its places are", () => {
+    assert.equal(spineKind([]), "letters");
+    assert.equal(spineKind([{ letter: "#", index: 0 }]), "letters");
+    assert.equal(spineKind([{ letter: "2024", index: 0 }]), "years");
+    assert.equal(spineKind([{ letter: "2024-06", index: 0 }]), "months");
   });
 });

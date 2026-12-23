@@ -4,9 +4,6 @@ import { describe, test } from "node:test";
 
 import {
   createSearchIndex,
-  RECENT_SEARCHES,
-  rememberSearch,
-  restoreSearches,
   searchKindOrder,
   type SearchEntry,
   type SearchKind,
@@ -410,61 +407,6 @@ describe("searchKindOrder", () => {
       ]),
       order,
     );
-  });
-});
-
-describe("restoreSearches", () => {
-  const searches = (...queries: string[]) => queries.map((query) => ({ query }));
-
-  test("puts the cleared searches after those made since, each once", () => {
-    assert.deepEqual(
-      restoreSearches(searches("Björk"), searches("radiohead", "bjork")),
-      searches("Björk", "radiohead"),
-    );
-  });
-
-  test("keeps no more than the recent searches hold", () => {
-    const cleared = searches(...Array.from({ length: RECENT_SEARCHES }, (_, at) => `q${at}`));
-    const back = restoreSearches(searches("new"), cleared);
-    assert.equal(back.length, RECENT_SEARCHES);
-    assert.deepEqual([back[0], back.at(-1)], [{ query: "new" }, { query: "q8" }]);
-  });
-});
-
-describe("rememberSearch", () => {
-  test("puts the newest search first", () => {
-    assert.deepEqual(rememberSearch(["bjork", "radiohead"], "beyonce"), [
-      "beyonce",
-      "bjork",
-      "radiohead",
-    ]);
-  });
-
-  test("searching again moves it to the top, ignoring case, accents and punctuation, with the newest spelling", () => {
-    assert.deepEqual(rememberSearch(["bjork", "radiohead", "AC/DC"], "Björk"), [
-      "Björk",
-      "radiohead",
-      "AC/DC",
-    ]);
-    assert.deepEqual(rememberSearch(["bjork", "AC/DC"], "ac dc"), ["ac dc", "bjork"]);
-  });
-
-  test("keeps the search as typed, without surrounding or repeated spaces", () => {
-    assert.deepEqual(rememberSearch([], "  massive   attack "), ["massive attack"]);
-  });
-
-  test("ignores a search with no letters or digits", () => {
-    const recent = ["bjork"];
-    assert.equal(rememberSearch(recent, "   "), recent);
-    assert.equal(rememberSearch(recent, "?!"), recent);
-  });
-
-  test("keeps the 10 most recent searches", () => {
-    const recent = Array.from({ length: 10 }, (_, i) => `search ${i + 1}`);
-    const next = rememberSearch(recent, "newest");
-    assert.equal(next.length, 10);
-    assert.equal(next[0], "newest");
-    assert.equal(next[9], "search 9");
   });
 });
 

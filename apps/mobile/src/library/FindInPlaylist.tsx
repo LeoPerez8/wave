@@ -7,6 +7,7 @@ import {
   findScrollOnPin,
   hasFindQuery,
   joinArtists,
+  type FindableList,
   type FindableListKind,
   type PlaylistFindText,
 } from "@wave/core";
@@ -74,8 +75,19 @@ export const entryText = (
 ): PlaylistFindText =>
   entry.source === "library" ? librarySongText(entry.track) : creditedText(entry.song);
 
+/**
+ * How a list's Find index is built. "atOnce": between frames from the field's
+ * first focus, or in one go when a query comes first. "inTurns", for a list of
+ * thousands: only ever between frames, a query waiting for it while the list
+ * shows what it did. "notYet": as "inTurns", but what finds the songs is still
+ * being read, so nothing is built.
+ */
+export type FindIndexing = "atOnce" | "inTurns" | "notYet";
+
 export interface FindInList<T = unknown> {
   readonly query: string;
+  /** The field is focused or holds a query: what Find reads is wanted now. */
+  readonly wanted: boolean;
   readonly onFocusChange: (focused: boolean) => void;
   readonly onChange: (query: string) => void;
   /**
@@ -130,6 +142,7 @@ export interface FindInList<T = unknown> {
  * false), nothing is prepared and the list shows whole. [inTab]: the field
  * sits in the list under a page's tabs (the artist page's), not over its head,
  * so the list opens at its top and Keep Find Field Visible doesn't pin it.
+ * [indexing] says when the index may be built (`FindIndexing`).
  */
 export function useFindInList<T>(
   songs: readonly T[],
@@ -139,6 +152,7 @@ export function useFindInList<T>(
   findable = true,
   inTab = false,
   deferFilter = false,
+  indexing: FindIndexing = "atOnce",
 ): FindInList<T> {
   const { height } = useWindowDimensions();
   const keepVisible = useKeepFindVisible();
@@ -159,10 +173,22 @@ export function useFindInList<T>(
   // Keep the input responsive. Clearing must restore the full list before its saved scroll.
   const deferred = useDeferredValue(deferFilter ? query : "");
   const filter = deferFilter && hasFindQuery(query) ? deferred : query;
-  const { found, songs: shown, placeOf } = useMemo(() => list.show(filter), [list, filter]);
+  // Built between frames only: the last list whose index is in answers until this one's is.
+  const inTurns = indexing !== "atOnce";
+  const [indexed, setIndexed] = useState<FindableList<T> | null>(null);
+  const answering = inTurns && hasFindQuery(filter) ? indexed : list;
+  const {
+    found,
+    songs: shown,
+    placeOf,
+  } = useMemo(
+    () => (answering === null ? list.show("") : answering.show(filter)),
+    [answering, list, filter],
+  );
   // Hidden lists never ask for a turn. A focused field prepares between keystrokes.
   const [focused, onFocusChange] = useState(false);
-  const preparingFind = findable && (focused || hasFindQuery(query));
+  const wanted = findable && (focused || hasFindQuery(query));
+  const preparingFind = wanted && indexing !== "notYet";
   useEffect(() => {
     if (!preparingFind) return;
     const preparing = new AbortController();
@@ -170,9 +196,14 @@ export function useFindInList<T>(
       .runPromise(runSteps(list.prepare(), freeTurnEffect).pipe(namedWork("Find in list")), {
         signal: preparing.signal,
       })
-      .catch(() => {});
+      .then(
+        () => {
+          if (inTurns && !preparing.signal.aborted) setIndexed(list);
+        },
+        () => {},
+      );
     return () => preparing.abort();
-  }, [list, preparingFind]);
+  }, [list, preparingFind, inTurns]);
   // The list's latest scroll handles, for a change made after the render that passed them.
   const scroll = useRef({ offset, scrollTo });
   useLayoutEffect(() => {
@@ -219,6 +250,7 @@ export function useFindInList<T>(
   return useMemo(
     () => ({
       query,
+      wanted,
       onFocusChange,
       onChange,
       clear,
@@ -233,6 +265,7 @@ export function useFindInList<T>(
     }),
     [
       query,
+      wanted,
       onFocusChange,
       onChange,
       clear,
@@ -251,7 +284,7 @@ export function useFindInList<T>(
 /**
  * Find in Playlist over a LegendList's [songs] (Favorites, a YT Music
  * playlist). Off ([enabled] false), nothing is prepared and the list shows whole;
- * [inTab] as `useFindInList`'s.
+ * [inTab] and [indexing] as `useFindInList`'s.
  */
 export function useFindInLegendList<T>(
   list: RefObject<LegendListRef | null>,
@@ -260,6 +293,7 @@ export function useFindInLegendList<T>(
   enabled: boolean,
   inTab = false,
   deferFilter = false,
+  indexing: FindIndexing = "atOnce",
 ): FindInList<T> {
   return useFindInList(
     songs,
@@ -269,6 +303,7 @@ export function useFindInLegendList<T>(
     enabled,
     inTab,
     deferFilter,
+    indexing,
   );
 }
 

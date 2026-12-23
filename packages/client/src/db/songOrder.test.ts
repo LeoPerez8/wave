@@ -1,5 +1,5 @@
 /// <reference types="node" />
-import { songSpineKeys, spineEntries, SONG_SORTS, sortSongs } from "@wave/core";
+import { songSpineEntries, SONG_SORTS, sortSongs } from "@wave/core";
 import { eq } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
@@ -40,7 +40,8 @@ const seed = async (): Promise<TestDatabase> => {
       album: albums[(i * 5) % albums.length]!,
       albumArtist: i % 2 === 0 ? "Various" : "Other",
       ...(i % 7 === 0 ? {} : { trackNumber: (i % 4) + 1 }),
-      addedAt: (i % 6) * 1_000,
+      // Added together in six batches over three years, for the date spine.
+      addedAt: Date.UTC(2023, 1 + (i % 6) * 5, 10, 12, 0, i % 3),
     };
     const id = i % 11 === 0 ? addMissingSong(db, track) : addTrack(db, track);
     db.update(schema.tracks)
@@ -68,7 +69,7 @@ describe("selectSongOrder", () => {
         sorted.map((song) => song.id),
         label,
       );
-      assert.deepEqual(order.spine, spineEntries(songSpineKeys(sorted, sort) ?? []), label);
+      assert.deepEqual(order.spine, songSpineEntries(sorted, sort), label);
       assert.deepEqual(
         [...order.missing].toSorted((a, b) => a - b),
         songs

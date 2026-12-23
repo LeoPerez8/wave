@@ -321,6 +321,7 @@ export function SongList<T>({
           onJump={spine.onJump}
           topRow={spine.topRow}
           headHeight={spine.headHeight}
+          scroll={spine.scroll}
         />
       )}
       {lifted != null && (

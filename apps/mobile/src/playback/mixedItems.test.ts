@@ -40,6 +40,8 @@ test("an action uses a Library release's songs and matches a streamed release on
     albumArtist: "Artist",
     albumArtistId: 1,
     albumArtistIds: [1],
+    artistSort: "artist",
+    addedAt: 0,
     year: null,
     compilation: false,
     trackCount: 1,

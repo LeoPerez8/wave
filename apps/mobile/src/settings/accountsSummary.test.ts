@@ -74,8 +74,11 @@ const yt = (name: string) => ({
 
 const mount = async () => {
   const lines: (string | null)[] = [];
+  const signedIn: unknown[] = [];
   function Row() {
-    lines.push(useAccountsSummary());
+    const accounts = useAccountsSummary();
+    lines.push(accounts.line);
+    signedIn.push(accounts.signedIn);
     return null;
   }
   let renderer: ReactTestRenderer | undefined;
@@ -85,7 +88,7 @@ const mount = async () => {
   // The three reads answer one by one, as the native modules do.
   const state = sessions();
   while (state.pending.length > 0) await act(async () => state.pending.shift()!());
-  return { lines, unmount: () => act(() => renderer?.unmount()) };
+  return { lines, signedIn: () => signedIn.at(-1), unmount: () => act(() => renderer?.unmount()) };
 };
 
 test("Settings' sessions read again on a push render nothing when they say what they said (#1558)", async () => {
@@ -95,6 +98,7 @@ test("Settings' sessions read again on a push render nothing when they say what 
   try {
     // The mount, then the YT Music answer that changed the line: none for the two unchanged.
     assert.deepEqual(first.lines, [null, "YT Music: Ana"]);
+    assert.deepEqual(first.signedIn(), { yt: true, wave: false });
   } finally {
     await first.unmount();
   }

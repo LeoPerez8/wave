@@ -26,11 +26,20 @@ const [{ default: SettingsScreen }] = await loadWithStubs<
       "@/components/StagedSections": { StagedSections: "() => null" },
       "@/components/ScreenHeader": { ScreenHeader: `"header"` },
       "@/pageGradient/PageGradient": { PageTopGradient: `"gradient"` },
-      "@/lib/useListScroll": { useListScroll: "() => ({ scrollRef: null })" },
+      "@/lib/useListScroll": {
+        useListScroll: "() => ({ scrollRef: { current: null }, scroll: { get: () => 0 } })",
+      },
+      "@/library/FindInPlaylist": {
+        FindFrame: `"frame"`,
+        FindHead: `"head"`,
+        useFindInList: "() => ({ initialOffset: 0, minHeight: 0, found: null, shown: [] })",
+      },
       "@/library/playlistHealth": {
         ensurePlaylistHealth: "() => { globalThis.__settingsRoot.counts++; }",
       },
-      "@/settings/settingsSummaries": { useSettingsSummaries: "() => ({})" },
+      "@/settings/settingsSummaries": {
+        useSettingsSummaries: "() => ({ summaries: {}, signedIn: false })",
+      },
       "@/theme/useThemeColor": { useThemeColor: `() => "grey"` },
     }),
     "react-native-reanimated": stubModule(`export default { ScrollView: "scroll" };`),

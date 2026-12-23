@@ -447,10 +447,24 @@ export const queueSongs = sqliteTable("queue_songs", {
   details: text("details").notNull(),
 });
 
-/** The owner's recent searches, as Core's `rememberSearch` keeps them; the newest has the latest time. */
+/**
+ * The texts of the recent searches, as Core's `rememberRecent` keeps them; the newest has the
+ * latest time. `openedResults` holds the list's other rows.
+ */
 export const recentSearches = sqliteTable("recent_searches", {
   query: text("query").primaryKey(),
   searchedAt: integer("searched_at").notNull(),
+});
+
+/**
+ * The artists, albums and songs opened from Search, the recent searches' other rows (#2662): each
+ * is Core's `OpenedResult` as JSON and when it was opened. A table of its own, so a Wave from before
+ * it, which rewrites `recentSearches` whole, still reads its texts and leaves these alone.
+ */
+export const openedResults = sqliteTable("opened_results", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  result: text("result").notNull(),
+  openedAt: integer("opened_at").notNull(),
 });
 
 /**

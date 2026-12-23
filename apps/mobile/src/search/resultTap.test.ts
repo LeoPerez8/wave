@@ -50,12 +50,18 @@ try {
 
 type Row = Parameters<typeof tap.tapResultRow>[0];
 
+/** What the last tap gave to keep among the recent searches; null for the text typed. */
+let kept: unknown;
+
 /** Taps [row] and returns what it started, "open" for the search being remembered. */
 const tapped = (row: Row, integrated = false): unknown[][] => {
   started.length = 0;
   tap.tapResultRow(row, {
     integrated,
-    onOpen: () => void started.push(["open"]),
+    onOpen: (opened) => {
+      kept = opened;
+      started.push(["open"]);
+    },
     onGeniusHit: (hit) => void started.push(["geniusHit", hit]),
   });
   return [...started];
@@ -161,10 +167,68 @@ test("a lyric plays its song; a Genius lyric goes to the Genius lookup", () => {
   ]);
   const hit = { id: 8, title: "Teardrop" };
   const genius = { type: "geniusLyric", key: "genius-lyrics:8", hit };
-  assert.deepEqual(tapped(genius as unknown as Row), [["open"], ["geniusHit", hit]]);
+  // The search is kept once the lookup says what the hit is.
+  assert.deepEqual(tapped(genius as unknown as Row), [["geniusHit", hit]]);
 });
 
 test("a section head or a quiet line does nothing", () => {
   assert.deepEqual(tapped({ type: "heading", key: "heading:top", label: "Top" }), []);
   assert.deepEqual(tapped({ type: "note", key: "note", text: "Offline" }), []);
+});
+
+test("an artist, album or song opened is kept with its cover; a playlist or genre keeps the text", () => {
+  const local = { thumbPath: "/art/a_thumb.jpg", artworkPath: "/art/a.jpg" };
+  const hit = (value: object) => ({ type: "hit", key: "hit", hit: value }) as unknown as Row;
+  const keptOf = (row: Row) => {
+    tapped(row);
+    return kept;
+  };
+  assert.deepEqual(
+    keptOf(hit({ kind: "artist", artist: { id: 4, name: "Massive Attack", ...local } })),
+    { kind: "artist", name: "Massive Attack", browseId: null, ...local, imageUrl: null },
+  );
+  assert.deepEqual(
+    keptOf(hit({ kind: "album", album: { ...album, year: 1998, trackCount: 11, ...local } })),
+    {
+      kind: "album",
+      title: "Mezzanine",
+      artist: "Massive Attack",
+      artists: ["Massive Attack"],
+      year: 1998,
+      songCount: 11,
+      libraryId: 7,
+      browseId: null,
+      ...local,
+      imageUrl: null,
+    },
+  );
+  const track = { ...song, durationMs: 330_000, explicit: "clean", ...local };
+  const librarySong = {
+    kind: "song",
+    source: "library",
+    libraryId: 5,
+    title: "Teardrop",
+    artist: "Massive Attack",
+    artists: ["Massive Attack"],
+    album: "Mezzanine",
+    durationMs: 330_000,
+    explicit: false,
+    videoId: null,
+    ...local,
+    imageUrl: null,
+  };
+  assert.deepEqual(keptOf(hit({ kind: "song", song: track })), librarySong);
+  const lyric = { type: "lyric", key: "lyrics:5", hit: { source: "library", song: track } };
+  assert.deepEqual(keptOf(lyric as unknown as Row), librarySong);
+  const ytArtist = { name: "Massive Attack", browseId: "UC-ma", artworkUrl: "https://a/ma.jpg" };
+  assert.deepEqual(keptOf({ type: "ytArtist", artist: ytArtist } as unknown as Row), {
+    kind: "artist",
+    name: "Massive Attack",
+    browseId: "UC-ma",
+    thumbPath: null,
+    artworkPath: null,
+    imageUrl: "https://a/ma.jpg",
+  });
+  assert.equal(keptOf(hit({ kind: "playlist", playlist: { id: 1, name: "Drive" } })), null);
+  assert.equal(keptOf(hit({ kind: "genre", genre: { id: 1, name: "Trip hop" } })), null);
 });

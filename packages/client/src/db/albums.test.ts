@@ -2,8 +2,10 @@
 import assert from "node:assert/strict";
 import { beforeEach, describe, test } from "node:test";
 
+import { sql } from "drizzle-orm";
+
 import { selectAlbumDetail, selectAlbumSongIds, selectAlbums } from "./albums.ts";
-import { addTrack, openTestDatabase, type TestDatabase } from "./testDatabase.ts";
+import { addTrack, openTestDatabase, traceQueries, type TestDatabase } from "./testDatabase.ts";
 
 let db: TestDatabase;
 
@@ -30,6 +32,18 @@ describe("selectAlbums", () => {
       "The King of Limbs / Radiohead",
     ]);
     assert.equal(selectAlbums(db, undefined)[3]?.trackCount, 2);
+  });
+
+  test("carries what Albums sorts by: its artist's sort key and its newest song's date", () => {
+    db.run(sql`UPDATE tracks SET added_at = 100`);
+    db.run(sql`UPDATE tracks SET added_at = 300 WHERE title = 'Airbag'`);
+    const read = traceQueries(db, () => selectAlbums(db, undefined));
+    const added = read.result.map((album) => [album.title, album.artistSort, album.addedAt]);
+    assert.deepEqual(added.slice(2, 4), [
+      ["Kid A", "radiohead", 100],
+      ["OK Computer", "radiohead", 300],
+    ]);
+    assert.equal(read.queries.length, 1);
   });
 
   test("a page is a window of that order", () => {

@@ -6,7 +6,7 @@
  * The Library is asked in memory (`libraryRows`, kept by Search's index for
  * the session), so a tap reads nothing before it navigates. Before those rows
  * are in memory (the app just started), a tap reads only the rows under the
- * names it carries, by index.
+ * names and the album id it carries, by index.
  */
 import {
   pageDestination,
@@ -41,31 +41,32 @@ const libraryNow = (): PageLibrary<AlbumRow, ArtistRow> | null => {
 };
 
 /**
- * What the Library has under [tap]'s names, read from the database; null when
+ * What the Library has under [tap]'s names and id, read from the database; null when
  * it can't be read, or not within the menus' short deadline.
  */
 const libraryUnder = async (tap: PageTap): Promise<PageLibrary<AlbumRow, ArtistRow> | null> => {
   const names = tap.kind === "album" ? tap.artists : [tap.name];
-  if (names.length === 0) return null;
+  const albumId = tap.kind === "album" ? (tap.libraryId ?? null) : null;
+  if (names.length === 0 && albumId === null) return null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<null>((resolve) => {
     timer = setTimeout(() => resolve(null), STREAMED_ARTIST_WAIT_MS);
   });
-  const rows = await Promise.race([readNamedRows(names).catch(() => null), late]);
+  const rows = await Promise.race([readNamedRows(names, albumId).catch(() => null), late]);
   clearTimeout(timer);
   return rows === null ? null : pageLibrary(rows.artists, rows.albums);
 };
 
 /**
- * Runs [then] with where [tap] leads (Core's `pageDestination`): before this
- * returns while the Library is in memory, else once the tap's names are read.
+ * Runs [then] with where [tap] leads (Core's `pageDestination`), and whether the Library could be
+ * asked: before this returns while the Library is in memory, else once the tap's names are read.
  */
 export const withPageDestination = async <A>(
   tap: PageTap,
-  then: (destination: LibraryPageDestination | undefined) => A,
+  then: (destination: LibraryPageDestination | undefined, libraryRead: boolean) => A,
 ): Promise<Awaited<A>> => {
   const library = libraryNow() ?? (await libraryUnder(tap));
-  return await then(pageDestination(tap, { library, enabled: ytMusicEnabled() }));
+  return await then(pageDestination(tap, { library, enabled: ytMusicEnabled() }), library !== null);
 };
 
 /** What the opener drew, heading the page until it's read. */
@@ -102,20 +103,33 @@ export const openPage = (destination: LibraryPageDestination, head: PageHead = {
 let lastTap: PageTap | null = null;
 
 /**
- * Opens the page [tap] leads to (`withPageDestination`), and gives whether the
- * tap is settled: not for an album whose YouTube Music page isn't known yet,
- * which the opener finds. A tap that had to read opens nothing once another
- * tap came after it or its screen was left.
+ * How a tap ended (`openPageOf`): its page opened; another tap or screen came first; there is no
+ * page to open, the Library read (`none`) or not (`unread`).
  */
-export const openPageFor = (tap: PageTap, head?: PageHead): Promise<boolean> => {
+export type PageOpened = "opened" | "passed" | "none" | "unread";
+
+/**
+ * Opens the page [tap] leads to (`withPageDestination`), and gives how it ended. A tap that had
+ * to read opens nothing once another tap came after it or its screen was left.
+ */
+export const openPageOf = (tap: PageTap, head?: PageHead): Promise<PageOpened> => {
   lastTap = tap;
   const from = currentPath();
-  return withPageDestination(tap, (destination) => {
-    if (lastTap !== tap || currentPath() !== from) return true;
-    if (destination === undefined) return false;
+  return withPageDestination(tap, (destination, libraryRead) => {
+    if (lastTap !== tap || currentPath() !== from) return "passed";
+    if (destination === undefined) return libraryRead ? "none" : "unread";
     openPage(destination, head);
-    return true;
+    return "opened";
   });
+};
+
+/**
+ * `openPageOf`, giving whether the tap is settled: not for an album whose YouTube Music page isn't
+ * known yet, which the opener finds.
+ */
+export const openPageFor = async (tap: PageTap, head?: PageHead): Promise<boolean> => {
+  const ended = await openPageOf(tap, head);
+  return ended === "opened" || ended === "passed";
 };
 
 /**

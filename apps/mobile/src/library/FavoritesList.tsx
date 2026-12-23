@@ -5,7 +5,7 @@ import IconStar from "@tabler/icons-react-native/IconStar";
 import {
   favoriteEntryKey,
   favoriteLastPlayedLabel,
-  favoriteSpineKeys,
+  favoriteSpineEntries,
   formatNumber,
   lastPlayedGroups,
   sameSongSort,
@@ -52,7 +52,7 @@ import { useSongSort } from "./songSort";
 import { ListIntroLayout, songCount } from "./TrackList";
 import { openUnavailableEntryActions } from "./UnavailableEntry";
 import { starSongs } from "./starSongs";
-import { useSpine } from "./useSpine";
+import { useSpineEntries } from "./useSpine";
 
 type Entry = FavoriteEntry<FavoriteRow>;
 
@@ -76,7 +76,6 @@ const groupHeadHeight = (first: boolean): number =>
 const itemKey = (item: Item): string =>
   isHead(item) ? `group:${item.head.kind}` : favoriteEntryKey(item);
 
-const NO_KEYS: readonly string[] = [];
 const NO_ENTRIES: readonly Entry[] = [];
 
 const shownRows = new WeakMap<Entry, SongListEntry>();
@@ -204,7 +203,7 @@ export function FavoritesList({ empty }: { empty: string }) {
     <FavoriteRows
       entries={entries}
       lastPlayed={lastPlayed}
-      spineKeys={favoriteSpineKeys(entries, sort) ?? NO_KEYS}
+      sort={sort}
       header={
         <>
           <FavoritesExportLine />
@@ -284,16 +283,16 @@ const useLabelledRows = (view: LastPlayedView | null): ((item: Item) => SongList
   }, [view, strings]);
 };
 
-/** The favorites' rows, with Find in Playlist above the head and the A–Z spine for name sorts. */
+/** The favorites' rows, with Find in Playlist above the head and the spine for name and date sorts. */
 function FavoriteRows({
   entries,
   lastPlayed,
-  spineKeys,
+  sort,
   header,
 }: {
   entries: readonly Entry[];
   lastPlayed: LastPlayedView | null;
-  spineKeys: readonly string[];
+  sort: SongSort;
   header: ReactElement;
 }) {
   const { strings, language } = useLocalisation();
@@ -306,7 +305,8 @@ function FavoriteRows({
     keyOf: favoriteEntryKey,
     target: tracksOf,
   });
-  const spine = useSpine(spineKeys, list);
+  const spinePlaces = useMemo(() => favoriteSpineEntries(entries, sort), [entries, sort]);
+  const spine = useSpineEntries(spinePlaces, list);
   const find = useFindInLegendList(list, entries, entryText, true);
   const { listProps, scroll, scrollRef } = useListScroll(find.initialOffset, true);
   const { found, shown } = find;

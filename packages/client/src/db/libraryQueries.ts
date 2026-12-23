@@ -1,5 +1,5 @@
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
-import { filesLeavingWithRoot, rememberSearch, restoreSearches } from "@wave/core";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { filesLeavingWithRoot } from "@wave/core";
 import type { LibraryDatabase } from "./database.ts";
 import type { ArtistRow, GenreDetail } from "../types.ts";
 import type { CreditSplits } from "./credits.ts";
@@ -78,27 +78,6 @@ export const getGenreSync = (db: Database, id: number): GenreDetail | null => {
   const songs = selectGenreSongs(db, id);
   return { genre: { ...genre, trackCount: songs.length }, songs };
 };
-
-export const listRecentSearchesSync = (db: Pick<Database, "select">): string[] =>
-  db
-    .select({ query: schema.recentSearches.query })
-    .from(schema.recentSearches)
-    .orderBy(desc(schema.recentSearches.searchedAt))
-    .all()
-    .map((row) => row.query);
-
-/** Rewrites the list Core's `rememberSearch` returns, newest with the latest time. */
-export const rememberSearchSync = (db: Database, query: string, now: number): readonly string[] =>
-  db.transaction((tx) => {
-    const recent = listRecentSearchesSync(tx);
-    const next = rememberSearch(recent, query);
-    if (next === recent) return recent;
-    tx.delete(schema.recentSearches).run();
-    tx.insert(schema.recentSearches)
-      .values(next.map((search, i) => ({ query: search, searchedAt: now - i })))
-      .run();
-    return next;
-  });
 
 export const ensureDefaultRoot = (db: Database, path: string) => {
   const existing = db.select().from(schema.scanRoots).all();
@@ -225,32 +204,6 @@ export const markScanned = (db: Database, roots: readonly string[], at: number):
 export const removeExcludedFolder = (db: Database, path: string): void => {
   db.delete(schema.excludedFolders).where(eq(schema.excludedFolders.path, path)).run();
 };
-/** A recent search as it was stored: what Undo puts back (`restoreRecentSearches`). */
-export type ClearedSearch = typeof schema.recentSearches.$inferSelect;
-
-/** Clears the recent searches, and gives them for Undo. */
-export const clearRecentSearches = (db: Database): ClearedSearch[] =>
-  db.delete(schema.recentSearches).returning().all();
-
-/**
- * Undo of a clear: the searches [cleared] come back with their times, after any made since (Core's
- * `restoreSearches`). Returns the list, newest first.
- */
-export const restoreRecentSearches = (
-  db: Database,
-  cleared: readonly ClearedSearch[],
-): readonly string[] =>
-  db.transaction((tx) => {
-    const since = tx.select().from(schema.recentSearches).all();
-    const newestFirst = (a: ClearedSearch, b: ClearedSearch) => b.searchedAt - a.searchedAt;
-    const next = restoreSearches(since.toSorted(newestFirst), cleared.toSorted(newestFirst));
-    tx.delete(schema.recentSearches).run();
-    if (next.length > 0)
-      tx.insert(schema.recentSearches)
-        .values([...next])
-        .run();
-    return next.map(({ query }) => query);
-  });
 export const albumsByIds = (db: Database, ids: readonly number[]) =>
   ids.length === 0 ? [] : selectAlbums(db, inArray(schema.albums.id, [...ids]));
 export const linkEntries = (db: Database, at: number) =>

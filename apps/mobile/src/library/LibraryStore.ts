@@ -14,8 +14,6 @@ import {
   removeRootSync,
   listArtistsSync,
   getGenreSync,
-  listRecentSearchesSync,
-  rememberSearchSync,
   ensureDefaultRoot,
   listRoots,
   addRoot,
@@ -28,11 +26,18 @@ import {
   databaseWrites,
   markScanned,
   removeExcludedFolder,
-  clearRecentSearches,
-  restoreRecentSearches,
-  type ClearedSearch,
   albumsByIds,
 } from "@wave/client/db/libraryQueries";
+import {
+  clearRecentSearches,
+  listRecentSearches,
+  rememberOpened,
+  rememberSearch,
+  removeRecentSearch,
+  restoreRecentSearches,
+  type RecentSearch,
+} from "@wave/client/db/recentSearches";
+import type { OpenedResult } from "@wave/core";
 import {
   songHasFile,
   Database as ClientDatabase,
@@ -184,6 +189,7 @@ import {
   backfillRecordingTitles,
   selectMatchingSong,
   selectMatchingSongs,
+  selectSongsWritten,
 } from "@wave/client/db/matchingSong";
 import {
   tastePlaysPage,
@@ -371,10 +377,12 @@ import {
 } from "@wave/client/db/credits";
 import {
   selectGenreOpening,
+  selectGenreFindTexts,
   selectGenreOrderSlice,
   type GenreCursor,
   type GenreOpening,
   type GenreOrderSlice,
+  type GenreFindTexts,
 } from "@wave/client/db/genrePages";
 
 import { songArtwork } from "@wave/client/db/songArtwork";
@@ -427,9 +435,11 @@ import { shuffleSongs } from "@wave/client/db/shuffleSongs";
 import {
   listeningHistory,
   listeningHistoryAround,
+  listeningHistoryMonths,
   listeningHistoryPlays,
   newerListeningHistory,
   type ListeningHistoryCursor,
+  type ListeningHistoryMonth,
   type ListeningHistoryPage,
   type ListeningHistoryRow,
 } from "@wave/client/db/listeningHistory";
@@ -921,6 +931,11 @@ export class LibraryStore extends Context.Service<
     readonly songsWithIds: (
       ids: readonly number[],
     ) => Effect.Effect<readonly SongRow[], LibraryStoreError>;
+    /** The songs of exactly this title and artist credit (`db/matchingSong.ts`). */
+    readonly songsWritten: (names: {
+      readonly title: string;
+      readonly artist: string;
+    }) => Effect.Effect<readonly SongRow[], LibraryStoreError>;
     /**
      * Every song with what a lyrics and genre lookup sends, its genre and
      * whether it has lyrics, for the whole-Library run.
@@ -1085,6 +1100,11 @@ export class LibraryStore extends Context.Service<
       sort: LibrarySongSort,
       cursor: GenreCursor | null,
     ) => Effect.Effect<GenreOrderSlice | null, LibraryStoreError>;
+    /** What finds the next stretch of a genre's songs after the Track [after] (from the first without one). */
+    readonly genreFindTexts: (
+      id: number,
+      after: number | null,
+    ) => Effect.Effect<GenreFindTexts, LibraryStoreError>;
 
     /** The indexed files under [roots], for an incremental scan to skip the unchanged ones. */
     readonly knownFiles: (
@@ -1335,15 +1355,25 @@ export class LibraryStore extends Context.Service<
       path: string,
     ) => Effect.Effect<ArtworkPalette | null, LibraryStoreError>;
     /** The recent searches, newest first. */
-    readonly listRecentSearches: Effect.Effect<readonly string[], LibraryStoreError>;
-    /** Adds a search to the recent ones (see Core's `rememberSearch`); returns them, newest first. */
-    readonly rememberSearch: (query: string) => Effect.Effect<readonly string[], LibraryStoreError>;
+    readonly listRecentSearches: Effect.Effect<readonly RecentSearch[], LibraryStoreError>;
+    /** Keeps a text searched (see Core's `rememberRecent`); returns the list, newest first. */
+    readonly rememberSearch: (
+      query: string,
+    ) => Effect.Effect<readonly RecentSearch[], LibraryStoreError>;
+    /** Keeps an artist, album or song opened from Search; returns the list, newest first. */
+    readonly rememberOpened: (
+      result: OpenedResult,
+    ) => Effect.Effect<readonly RecentSearch[], LibraryStoreError>;
+    /** Takes one row off the recent searches; returns the list, newest first. */
+    readonly removeRecentSearch: (
+      entry: RecentSearch,
+    ) => Effect.Effect<readonly RecentSearch[], LibraryStoreError>;
     /** Clears the recent searches; returns them for `restoreRecentSearches`. */
-    readonly clearRecentSearches: Effect.Effect<readonly ClearedSearch[], LibraryStoreError>;
+    readonly clearRecentSearches: Effect.Effect<readonly RecentSearch[], LibraryStoreError>;
     /** Undo of a clear; returns the recent searches after it, newest first. */
     readonly restoreRecentSearches: (
-      cleared: readonly ClearedSearch[],
-    ) => Effect.Effect<readonly string[], LibraryStoreError>;
+      cleared: readonly RecentSearch[],
+    ) => Effect.Effect<readonly RecentSearch[], LibraryStoreError>;
     /** Recognized songs, newest first: Recognize's matches, on this phone only. */
     readonly listRecognizedSongs: Effect.Effect<readonly RecognizedSongRow[], LibraryStoreError>;
     /** Keeps a match (Core's `writeRecognizeMatch` text); returns Recognized songs after it. */
@@ -1780,6 +1810,11 @@ export class LibraryStore extends Context.Service<
     readonly listeningHistoryAround: (
       playId: number,
     ) => Effect.Effect<ListeningHistoryPage, LibraryStoreError>;
+    /** The months with plays in history, newest first, each with its latest play. */
+    readonly listeningHistoryMonths: Effect.Effect<
+      readonly ListeningHistoryMonth[],
+      LibraryStoreError
+    >;
     /** The plays [ids] history lists, for those an Undo brought back. */
     readonly listeningHistoryPlays: (
       ids: readonly number[],
@@ -1856,8 +1891,14 @@ export class LibraryStore extends Context.Service<
     ) => Effect.Effect<readonly ArtistRow[], LibraryStoreError>;
     /** The album and artist rows behind links to them, read ahead of a tap (`db/links.ts`). */
     readonly linkRows: (ids: LinkIds) => Effect.Effect<LinkRows, LibraryStoreError>;
-    /** The artists of [names] and the albums credited to them, found by index (`db/links.ts`). */
-    readonly namedRows: (names: readonly string[]) => Effect.Effect<NamedRows, LibraryStoreError>;
+    /**
+     * The artists of [names] and the albums credited to them, found by index, and the album
+     * [albumId] when given (`db/links.ts`).
+     */
+    readonly namedRows: (
+      names: readonly string[],
+      albumId?: number | null,
+    ) => Effect.Effect<NamedRows, LibraryStoreError>;
     /**
      * The whole history's listening summed in one row, from the all-time play
      * totals (`play_totals`); Core's `summedListeningTotals` reads it.
@@ -2923,6 +2964,8 @@ const make = Effect.gen(function* () {
 
     songsWithIds: (ids) => attempt("read songs", (db) => selectSongsWithIds(db, ids)),
 
+    songsWritten: (names) => attempt("read songs", (db) => selectSongsWritten(db, names)),
+
     listLibraryLookupSongs: attempt("list songs to look up", (db) => selectLibraryLookupSongs(db)),
 
     listLibraryHealthSongs: attempt("count Library health", (db) => selectLibraryHealthSongs(db)),
@@ -3051,6 +3094,12 @@ const make = Effect.gen(function* () {
         "order the genre",
         (db) => selectGenreOrderSlice(db, id, sort, cursor),
         (result) => result?.ids.length ?? 0,
+      ),
+    genreFindTexts: (id, after) =>
+      attempt(
+        "read the genre's songs to find",
+        (db) => selectGenreFindTexts(db, id, after),
+        (result) => result.texts.length,
       ),
 
     getGenre: (id) =>
@@ -3201,10 +3250,16 @@ const make = Effect.gen(function* () {
         savePlayback(db, { positionMs }, Date.now()),
       ),
 
-    listRecentSearches: attempt("read recent searches", (db) => listRecentSearchesSync(db)),
+    listRecentSearches: attempt("read recent searches", (db) => listRecentSearches(db)),
 
     rememberSearch: (query) =>
-      writeAttempt("save the search", () => rememberSearchSync(db, query, Date.now())),
+      writeAttempt("save the search", () => rememberSearch(db, query, Date.now())),
+
+    rememberOpened: (result) =>
+      writeAttempt("save the opened result", () => rememberOpened(db, result, Date.now())),
+
+    removeRecentSearch: (entry) =>
+      writeAttempt("remove the recent search", () => removeRecentSearch(db, entry)),
 
     clearRecentSearches: writeAttempt("clear recent searches", () => clearRecentSearches(db)),
 
@@ -3561,6 +3616,9 @@ const make = Effect.gen(function* () {
       attempt("read newer listening history", (db) => newerListeningHistory(db, after)),
     listeningHistoryAround: (playId) =>
       attempt("read listening history around a play", (db) => listeningHistoryAround(db, playId)),
+    listeningHistoryMonths: attempt("read listening history's months", (db) =>
+      listeningHistoryMonths(db),
+    ),
     listeningHistoryPlays: (ids) =>
       attempt("read plays brought back", (db) => listeningHistoryPlays(db, ids)),
 
@@ -3611,10 +3669,10 @@ const make = Effect.gen(function* () {
         (result) => Number(result.album !== null) + Number(result.artist !== null),
       ),
 
-    namedRows: (names) =>
+    namedRows: (names, albumId) =>
       attempt(
         "read the rows of tapped names",
-        (db) => selectNamedRows(db, names),
+        (db) => selectNamedRows(db, names, albumId),
         (result) => result.artists.length + result.albums.length,
       ),
 

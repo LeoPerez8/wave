@@ -123,6 +123,9 @@ export const playbackTextEn = {
   recentSearches: "Recent searches",
   /** The toast after Clear in the recent searches, offering Undo. */
   recentSearchesCleared: "Recent searches cleared",
+  /** The × on a recent search, as TalkBack reads it. */
+  removeValueFromRecentSearches: (value0: string | number) =>
+    `Remove ${value0} from recent searches`,
   recognizeSong: "Recognize Song",
   related: "Related",
   removeFromUpNext: "Remove from Up Next",

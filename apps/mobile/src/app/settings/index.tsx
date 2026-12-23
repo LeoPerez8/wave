@@ -1,11 +1,18 @@
 import { useRenderCost } from "@/lib/renderCost";
 import { useScreenContent } from "@/lib/screenTiming";
 import { useLocalisation } from "@/localisation/localisation";
-import { settingsGroups, type SettingsIcon, type SettingsPage } from "@wave/core";
+import {
+  settingFindText,
+  settingsGroups,
+  settingsIndex,
+  type SettingEntry,
+  type SettingsIcon,
+  type SettingsPage,
+} from "@wave/core";
 import { useFocusEffect } from "expo-router";
-import { memo, useCallback } from "react";
+import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { router } from "@/lib/timingRouter";
-import { View } from "react-native";
+import { Keyboard, View, type ScrollViewInstance } from "react-native";
 import Animated from "react-native-reanimated";
 
 import { CatalogLine } from "@/catalog/CatalogLine";
@@ -17,6 +24,8 @@ import { StagedSections } from "@/components/StagedSections";
 import { ensurePlaylistHealth } from "@/library/playlistHealth";
 import { useRenderCount } from "@/perf/perf";
 import { SettingsPageRow } from "@/settings/SettingsPage";
+import { FindFrame, FindHead, useFindInList } from "@/library/FindInPlaylist";
+import { useSettingNeeds } from "@/settings/settingNeeds";
 import { useSettingsSummaries } from "@/settings/settingsSummaries";
 import { InstallNowButton } from "@/updates/InstallNowButton";
 import { PageTopGradient } from "@/pageGradient/PageGradient";
@@ -98,9 +107,34 @@ function SettingsPageRows({ summaries }: { summaries: Record<SettingsPage, strin
   );
 }
 
+/** The settings a search found: each with the page it is on, which a tap opens. */
+function FoundSettings({ settings }: { settings: readonly SettingEntry[] }) {
+  const glyphColor = useThemeColor("secondary");
+  return (
+    <View style={{ paddingTop: CELL }}>
+      {settings.map(({ key, title, pageTitle, icon, route }) => (
+        <SettingsPageRow
+          key={key}
+          title={title}
+          summary={pageTitle}
+          icon={icon}
+          glyphColor={glyphColor}
+          onPress={() => {
+            Keyboard.dismiss();
+            router.push(route);
+          }}
+        />
+      ))}
+    </View>
+  );
+}
+
 /**
  * Settings: its pages in Core's groups (`settingsGroups`), with a line on some, and About Wave
- * last. Version History's pull checks for updates (#1799); this page has none.
+ * last. The Find field over them searches every setting whose page shows it (Core's
+ * `settingsIndex`), placed as the
+ * Library's lists place theirs. Version History's pull checks for updates (#1799); this page has
+ * none.
  */
 export default function SettingsScreen() {
   const { strings } = useLocalisation();
@@ -109,27 +143,55 @@ export default function SettingsScreen() {
   useScreenContent(true);
   useRenderCount("SettingsScreen");
   useRenderCost("SettingsScreen");
-  const summaries = useSettingsSummaries();
   // Library Health's Playlists counts are then in memory two pages on: on a free turn, once this
   // page has drawn, and on focus because startup builds it before anyone opens it.
   useFocusEffect(useCallback(() => ensurePlaylistHealth(), []));
+  const { summaries, signedIn } = useSettingsSummaries();
+  const has = useSettingNeeds(signedIn);
+  const settings = useMemo(() => settingsIndex(strings, has), [strings, has]);
+  // The scroll handles Find keeps the page's place with, once the page has them.
+  const scrolling = useRef<{ offset: () => number; view: () => ScrollViewInstance | null } | null>(
+    null,
+  );
+  const find = useFindInList(
+    settings,
+    settingFindText,
+    () => scrolling.current?.offset() ?? 0,
+    (y) => scrolling.current?.view()?.scrollTo({ y, animated: false }),
+  );
   // Its scroll moves the page-top gradient.
-  const { scrollRef } = useListScroll(0);
+  const { scrollRef, scroll } = useListScroll(find.initialOffset);
+  useLayoutEffect(() => {
+    scrolling.current = {
+      offset: () => scroll.get(),
+      view: () => scrollRef.current as ScrollViewInstance | null,
+    };
+  }, [scroll, scrollRef]);
+  // One object for the page's life: Android scrolls to a changed one.
+  const [contentOffset] = useState(() => ({ x: 0, y: find.initialOffset }));
 
   return (
     <View className="flex-1 bg-background">
       <PageTopGradient />
       <ScreenHeader title={strings.settings.settings} />
-      <Animated.ScrollView
-        ref={scrollRef}
-        scrollEventThrottle={16}
-        contentContainerStyle={{
-          paddingHorizontal: grid.margin,
-          paddingBottom: 48 + previewBarRoom,
-        }}
-      >
-        <SettingsPageRows summaries={summaries} />
-      </Animated.ScrollView>
+      <FindFrame find={find} of="settings">
+        <Animated.ScrollView
+          ref={scrollRef}
+          className="flex-1"
+          scrollEventThrottle={16}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          contentOffset={contentOffset}
+          contentContainerStyle={{
+            paddingHorizontal: grid.margin,
+            paddingBottom: 48 + previewBarRoom,
+            minHeight: find.minHeight,
+          }}
+        >
+          <FindHead find={find} of="settings" header={<SettingsPageRows summaries={summaries} />} />
+          {find.found !== null && <FoundSettings settings={find.shown} />}
+        </Animated.ScrollView>
+      </FindFrame>
     </View>
   );
 }

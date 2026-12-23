@@ -1923,7 +1923,14 @@ const m0096 = `CREATE TABLE held_playlist_deletes (
 const m0097 = `DELETE FROM genre_copies WHERE substr(copy, 1, 6) = 'track:'
   AND CAST(substr(copy, 7) AS integer) NOT IN (SELECT id FROM tracks);`;
 
-const m0099 = `CREATE TABLE queue_songs (
+// The results opened from Search, in its recent searches (`schema.ts`'s `openedResults`).
+const m0099 = `CREATE TABLE \`opened_results\` (
+	\`id\` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+	\`result\` text NOT NULL,
+	\`opened_at\` integer NOT NULL
+);`;
+
+const m0100 = `CREATE TABLE queue_songs (
 	track_id text PRIMARY KEY NOT NULL,
 	details text NOT NULL
 );`;
@@ -2086,7 +2093,8 @@ export default {
       { idx: 96, when: 1_800_100_800_000, tag: "0096_held_playlist_deletes", breakpoints: true },
       { idx: 97, when: 1_800_187_200_000, tag: "0097_deleted_genre_copies", breakpoints: true },
       { idx: 98, when: 1_800_273_600_000, tag: "0098_play_removals", breakpoints: true },
-      { idx: 99, when: 1_800_360_000_000, tag: "0099_queue_songs", breakpoints: true },
+      { idx: 99, when: 1_800_360_000_000, tag: "0099_opened_results", breakpoints: true },
+      { idx: 100, when: 1_800_446_400_000, tag: "0100_queue_songs", breakpoints: true },
     ],
   },
   migrations: {
@@ -2190,5 +2198,6 @@ export default {
     m0097,
     m0098: mPlayRemovals,
     m0099,
+    m0100,
   },
 };
