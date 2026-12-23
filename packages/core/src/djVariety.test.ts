@@ -730,6 +730,23 @@ describe("an artist's share of a batch with Library files (#2708)", () => {
     assert.equal(byPicked(songs), 1);
   });
 
+  test("it keeps it with no song by the seed artist in the session's own ranking", () => {
+    const fallback = [...songsBy(10, "Picked"), ...byOthers(5)];
+    const songs = wander(0.6, songsBy(1, "Other 0"), [], fallback, true);
+    assert.equal(songs.length, 10);
+    assert.ok(byPicked(songs) <= 1);
+  });
+
+  test("a radio with enough artists isn't read on for the limit's sake", () => {
+    const candidates = [...songsBy(20, "Picked"), ...songsBy(1, ...others)];
+    for (const batches of [0, 1]) {
+      const current = { ...plain, batches };
+      const varied = magicVarietySession(current, { faithfulness: 5, popularity: 3 });
+      const pools = djVarietyCandidates(varied, wideGraph, { seed: candidates, liked: [] });
+      assert.equal(magicRadioReadPlan(current, pools.seed, pools.liked, false).seedLow, false);
+    }
+  });
+
   test("a radio with only the seed artist's songs to spare is read on", () => {
     const varied = magicVarietySession(plain, { faithfulness: 5, popularity: 3 });
     const low = (candidates: readonly RankedRadioSong[]) => {

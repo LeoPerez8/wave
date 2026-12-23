@@ -484,7 +484,11 @@ export function* completeMagicRadioBatchSteps(
   yield* fill(original, all);
   const primaryCount = selected.length;
   if (selected.length < size) {
-    const late = yield* lateSharesSteps(fallback?.() ?? { seed: [], liked: [] }, original);
+    const late = yield* lateSharesSteps(
+      session.radioArtists,
+      fallback?.() ?? { seed: [], liked: [] },
+      original,
+    );
     const eligibleLate = yield* magicRadioEligibleSteps(
       {
         ...session,
@@ -574,9 +578,10 @@ export function* completeMagicRadioBatchSteps(
 
 /**
  * [late], a fallback ranking Artist variety hasn't seen, with each song by an artist it limits in
- * [original] carrying the same share.
+ * [original] carrying the same share. The [selected] artists are limited even with no song there.
  */
 function* lateSharesSteps(
+  selected: readonly string[],
   late: MagicRadioFallback,
   original: MagicRadioFallback,
 ): Generator<void, MagicRadioFallback> {
@@ -585,10 +590,16 @@ function* lateSharesSteps(
     if (artistShare !== undefined) shares.set(artistShare.artist, artistShare);
     yield;
   }
-  if (shares.size === 0) return late;
+  const [known] = shares.values();
+  if (known === undefined) return late;
+  const { selectedMost } = known;
+  const chosen = new Set(selected.map(magicArtistKey));
+  for (const artist of chosen) shares.set(artist, { artist, most: selectedMost, selectedMost });
   const marked = (song: RankedRadioSong): RankedRadioSong => {
     if (song.artistShare !== undefined) return song;
-    const artist = song.artists.find((each) => shares.has(each));
+    const artist =
+      song.artists.find((each) => chosen.has(each)) ??
+      song.artists.find((each) => shares.has(each));
     return artist === undefined ? song : { ...song, artistShare: shares.get(artist)! };
   };
   return { seed: yield* mapSteps(late.seed, marked), liked: yield* mapSteps(late.liked, marked) };

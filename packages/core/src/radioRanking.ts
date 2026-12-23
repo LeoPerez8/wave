@@ -291,6 +291,8 @@ export interface RankedRadioSong extends MagicSong {
 export interface ArtistShare {
   readonly artist: string;
   readonly most: number;
+  /** The limit of a selected artist in the same batch, whoever [artist] is. */
+  readonly selectedMost: number;
 }
 
 /** How many songs a batch already holds of each artist Artist variety limits. */

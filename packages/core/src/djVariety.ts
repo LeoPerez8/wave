@@ -420,13 +420,16 @@ function* varietySteps<S extends RankedRadioSong>(
     );
     return order.map(([index]) => each.songs[index]!);
   }
-  if (limited)
+  // Unfilled pools decide whether to read a radio on: with enough artists in reach, the others fill
+  // what the picked ones' shares leave, and another page wouldn't raise those shares.
+  if (limited && (size > 0 || ordered.length < wanted))
     for (const each of [seed, liked])
       for (const index of each.taken.keys()) {
         yield;
         shares.set(each.songs[index]!, {
           artist: each.artists[index]!,
           most: shareOf(each.distances[index]!),
+          selectedMost: selectedShare,
         });
       }
   const varied = { seed: yield* kept(seed), liked: yield* kept(liked) };
