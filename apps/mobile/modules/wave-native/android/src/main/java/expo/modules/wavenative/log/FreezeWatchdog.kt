@@ -7,7 +7,7 @@ import java.util.concurrent.CopyOnWriteArrayList
  * of its activities is started), and not otherwise: in the background, with
  * music playing and the screen off, nothing wakes up for them.
  *
- * [repeat] runs the tick about once a second, off the watched threads, until the
+ * [repeat] runs the tick [TICK_MS] after the last one ended, off the watched threads, until the
  * function it returns is called. [clock] is the watches' (`SystemClock.uptimeMillis`).
  *
  * Its ticks also say when Wave's process ran at all (#2735): a thread that works or waits leaves
@@ -20,7 +20,7 @@ class FreezeWatchdog(private val clock: () -> Long, private val repeat: (Runnabl
 
   /** The last tick, or when Wave left the screen: from then on nothing says the process ran. */
   private var heardAt = 0L
-  /** The latest spans with no tick, oldest first. */
+  /** The latest spans the process is known not to have run, oldest first. */
   private val silences = ArrayDeque<LongRange>()
 
   /** Watches [watch] until the returned function is called. */
@@ -34,7 +34,10 @@ class FreezeWatchdog(private val clock: () -> Long, private val repeat: (Runnabl
   fun activityStarted() {
     startedActivities++
     if (stop != null) return
-    heard(0)
+    // Off screen until now: nothing says the process ran.
+    val now = clock()
+    silent(heardAt..now)
+    heardAt = now
     stop = repeat(Runnable(::tick))
   }
 
@@ -47,39 +50,48 @@ class FreezeWatchdog(private val clock: () -> Long, private val repeat: (Runnabl
 
   @Synchronized
   private fun halt() {
-    if (stop != null) heard(FreezeWatch.PAUSED_TICK_MS)
+    if (stop != null) heard()
     stop?.invoke()
     stop = null
     for (watch in watches) watch.reset()
   }
 
-  /** The process runs now; the span since it was last heard is a silence from [leastMs] on. */
-  private fun heard(leastMs: Long) {
+  /** The process runs now. */
+  private fun heard() {
     val now = clock()
-    if (now - heardAt >= leastMs) {
-      silences.addLast(heardAt..now)
-      if (silences.size > KEPT_SILENCES) silences.removeFirst()
-    }
+    late(now)?.let(::silent)
     heardAt = now
   }
 
   /**
-   * How much of [from]..[to] (the watches' clock) passed with no tick: the process was suspended,
-   * or Wave was off screen. A tick over [FreezeWatch.PAUSED_TICK_MS] late counts, so ordinary
-   * lateness doesn't.
+   * The suspension a tick missing until [now] proves, or null. Its thread waits [TICK_MS] anyway, so
+   * only what follows counts; and a busy phone also runs a tick late, so one counts from [LATE_MS] on.
+   */
+  private fun late(now: Long): LongRange? =
+    if (now - heardAt >= TICK_MS + LATE_MS) heardAt + TICK_MS..now else null
+
+  private fun silent(span: LongRange) {
+    silences.addLast(span)
+    if (silences.size > KEPT_SILENCES) silences.removeFirst()
+  }
+
+  /**
+   * How much of [from]..[to] (the watches' clock) the process is known not to have run: Android
+   * suspended it ([late]), or Wave was off screen. In doubt it counts as run, so a real freeze is
+   * never taken for a pause (#2735).
    */
   @Synchronized
   fun pausedMs(from: Long, to: Long): Long {
     val now = clock()
     // Asked before the first tick after a pause, that silence is still open.
-    val open = if (stop == null || now - heardAt >= FreezeWatch.PAUSED_TICK_MS) listOf(heardAt..now) else emptyList()
-    return (silences + open).sumOf { maxOf(0L, minOf(it.last, to) - maxOf(it.first, from)) }
+    val open = if (stop == null) heardAt..now else late(now)
+    return (silences + listOfNotNull(open)).sumOf { maxOf(0L, minOf(it.last, to) - maxOf(it.first, from)) }
   }
 
   @Synchronized
   private fun tick() {
     if (startedActivities == 0) return
-    heard(FreezeWatch.PAUSED_TICK_MS)
+    heard()
     try {
       for (watch in watches) watch.tick()
     } catch (error: Exception) {
@@ -88,7 +100,11 @@ class FreezeWatchdog(private val clock: () -> Long, private val repeat: (Runnabl
     }
   }
 
-  private companion object {
-    const val KEPT_SILENCES = 16
+  companion object {
+    const val TICK_MS = 1_000L
+
+    /** Later than a busy phone runs a tick. */
+    private const val LATE_MS = 2_000L
+    private const val KEPT_SILENCES = 16
   }
 }

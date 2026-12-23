@@ -8,10 +8,10 @@
  * block than any slice did, and beats running work; a frozen screen shown again without a render
  * (#1490) names it the same way, as "showing <name> again". A block that spans Wave
  * leaving the screen (#1446) is the phone pausing the process, not work: it is
- * written apart, as "JS paused", so no total of blocks counts it, and so is one in which no thread
- * of Wave's ran (#2735): Android suspended the process with the screen still Wave's. A block is named when it's
+ * written apart, as "JS paused", so no total of blocks counts it. So is the part of a block in which
+ * Android suspended the process with the screen still Wave's (#2735); the rest of it is a block. A block is named when it's
  * judged, so a render whose commit is reported after the long task still names it (#1449).
- * Each block gets one line (#1432): a slice that wrote its own keeps its long task from adding
+ * Each block gets one line (#1432), a suspension in it aside: a slice that wrote its own keeps its long task from adding
  * another, however much background work ran before that task was reported or judged. A startup
  * start is "startup <name>" only during startup; one that waited minutes is just <name>.
  * A block none of these names says which kind of work held it (#1531): React rendering or running
@@ -58,18 +58,24 @@ export const TURN_WORK_MS = 1000;
 export const PAUSE_HEARD_MS = 250;
 
 /**
- * A shorter block isn't asked about: the watchdog that hears Android suspend the process ticks once
- * a second, and takes a tick this late for a pause (`FreezeWatch.PAUSED_TICK_MS`).
+ * A shorter pause isn't one: the watchdog that hears Android suspend the process proves none under
+ * this (`FreezeWatchdog.LATE_MS`), and less is the edge of one outside the block.
  */
-export const SUSPENSION_HEARD_MS = 1500;
+export const SUSPENSION_HEARD_MS = 2000;
 
 /**
- * Whether a long task of [durationMs] was the process suspended (Android's app freezer, or the
- * phone asleep) rather than JS at work (#2735): no thread of Wave's ran for [pausedMs] of it,
- * most of the task.
+ * How much of the [durationMs] from [from] Android had the process suspended (its app freezer, or
+ * the phone asleep), by [pausedMs] (#2735). The rest is JS at work, and stays a block.
  */
-export const wasSuspended = (durationMs: number, pausedMs: number): boolean =>
-  pausedMs * 2 >= durationMs;
+export const suspendedMs = (
+  from: number,
+  durationMs: number,
+  pausedMs: JsBlockLogPorts["pausedMs"],
+): number => {
+  if (durationMs < SUSPENSION_HEARD_MS) return 0;
+  const paused = Math.min(durationMs, pausedMs?.(from, from + durationMs) ?? 0);
+  return paused < SUSPENSION_HEARD_MS ? 0 : paused;
+};
 
 export interface JsBlockLogPorts {
   readonly write: (line: string) => void;
@@ -174,8 +180,12 @@ export const jsPausedLine = (block: {
   `JS paused ${timingDuration(block.durationMs)} on ${block.screen} (Wave left the screen meanwhile); not a block`;
 
 // not UI text: the app log's line
-const jsSuspendedLine = (block: { readonly durationMs: number; readonly screen: string }): string =>
-  `JS paused ${timingDuration(block.durationMs)} on ${block.screen} (Android suspended Wave meanwhile); not a block`;
+const jsSuspendedLine = (block: {
+  readonly durationMs: number;
+  readonly screen: string;
+  readonly work: string | null;
+}): string =>
+  `JS paused ${timingDuration(block.durationMs)} on ${block.screen} during ${block.work ?? UNSEEN_WORK} (Android suspended Wave meanwhile); not a block`;
 
 interface Span {
   readonly name: string;
@@ -270,13 +280,15 @@ export const createJsBlockLog = ({
       if (named === false) return;
       const to = from + durationMs;
       const pausedMeanwhile = away.some((span) => within(span, from, to + PAUSE_HEARD_MS));
-      write(
-        pausedMeanwhile
-          ? jsPausedLine({ durationMs, screen: shown })
-          : durationMs >= SUSPENSION_HEARD_MS && wasSuspended(durationMs, pausedMs?.(from, to) ?? 0)
-            ? jsSuspendedLine({ durationMs, screen: shown })
-            : jsBlockLine({ durationMs, screen: shown, work: named }),
-      );
+      if (pausedMeanwhile) {
+        write(jsPausedLine({ durationMs, screen: shown }));
+        return;
+      }
+      const suspended = suspendedMs(from, durationMs, pausedMs);
+      const block = { screen: shown, work: named };
+      if (suspended > 0) write(jsSuspendedLine({ ...block, durationMs: suspended }));
+      const worked = durationMs - suspended;
+      if (worked > JS_BLOCK_MS) write(jsBlockLine({ ...block, durationMs: worked }));
     };
     if (later === undefined) judge();
     else later(PAUSE_HEARD_MS, judge);

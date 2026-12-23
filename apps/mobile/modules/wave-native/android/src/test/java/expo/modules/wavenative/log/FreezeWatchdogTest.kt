@@ -124,16 +124,38 @@ class FreezeWatchdogTest {
     assertEquals(0L, watchdog.pausedMs(1_000, 35_000))
   }
 
+  /** The next tick comes [ms] after the last one. */
+  private fun tickAfter(ms: Long) {
+    now += ms
+    ticking?.run()
+  }
+
   @Test
-  fun aSuspendedProcessIsAPauseBeforeAndAfterTheNextTick() {
+  fun aBusyPhonesLateTicksAreNoPause() {
+    watchdog.activityStarted()
+    seconds(3)
+    // JS works for 2.9 s from here; one tick comes 500 ms late, the next 1.9 s late.
+    tickAfter(1_500)
+    tickAfter(2_900)
+    seconds(1)
+
+    assertEquals(0L, watchdog.pausedMs(3_050, 5_950))
+    assertEquals(0L, watchdog.pausedMs(0, now))
+    now += 2_900
+    assertEquals(0L, watchdog.pausedMs(0, now))
+  }
+
+  @Test
+  fun onlyWhatPassesTheNormalWaitForATickIsAPause() {
     watchdog.activityStarted()
     seconds(3)
     now += 33_900
 
-    assertEquals(33_700L, watchdog.pausedMs(3_200, 36_900))
+    // The tick was due at 4,000: until then nothing says the process had stopped.
+    assertEquals(32_900L, watchdog.pausedMs(3_200, 36_900))
     ticking?.run()
     seconds(5)
-    assertEquals(33_700L, watchdog.pausedMs(3_200, 36_900))
+    assertEquals(32_900L, watchdog.pausedMs(3_200, 36_900))
     assertEquals(0L, watchdog.pausedMs(37_000, 41_000))
   }
 

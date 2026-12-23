@@ -13,8 +13,7 @@ import {
   BACKGROUND_WORK_LIMITS,
   createBackgroundWork,
   createJsBlockLog,
-  SUSPENSION_HEARD_MS,
-  wasSuspended,
+  suspendedMs,
 } from "@wave/core";
 import * as Effect from "effect/Effect";
 import { AppState, type GestureResponderEvent } from "react-native";
@@ -211,10 +210,8 @@ if (Observer?.supportedEntryTypes?.includes("longtask")) {
     for (const entry of list.getEntries()) {
       blocks.longTask(entry.startTime, entry.duration);
       const { startTime, duration } = entry;
-      const suspended =
-        duration >= SUSPENSION_HEARD_MS &&
-        wasSuspended(duration, pausedMs(startTime, startTime + duration));
-      if (!suspended) timingJsBlock(startTime, duration);
+      const worked = duration - suspendedMs(startTime, duration, pausedMs);
+      if (worked > 0) timingJsBlock(startTime, worked);
     }
   });
   try {
