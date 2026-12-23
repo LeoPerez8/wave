@@ -118,6 +118,14 @@ for (const [build, snapshot] of Object.entries(builds)) {
       assert.deepEqual(orbit.shown(), kept, "the rows under the finger stay");
       act(() => harness.finger.ended());
       assert.deepEqual(orbit.shown(), read, "the read shows once the finger lifts");
+      act(() => harness.finger.started());
+      assert.deepEqual(
+        orbit.shown(),
+        read,
+        "a later touch doesn't bring the snapshot back (#2733)",
+      );
+      act(() => harness.finger.ended());
+      assert.deepEqual(orbit.shown(), read);
       goToBackground();
       assert.deepEqual(JSON.parse(harness.saved.at(-1)!).sections.orbit, read);
     } finally {

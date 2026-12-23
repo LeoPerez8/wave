@@ -35,6 +35,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 
 import { fingerDown } from "@/lib/backgroundWork";
+import { useReadEachRender } from "@/lib/readEachRender";
 import { isMadeForYouCard, type MadeForYouCard } from "@/madeForYou/madeForYouCard";
 import { registerPerfMeta } from "@/perf/perf";
 
@@ -160,7 +161,9 @@ export const useSnapshotted = <K extends keyof HomeSnapshotSections>(
   name: K,
   value: HomeSnapshotSections[K] | undefined,
 ): HomeSnapshotSections[K] | undefined => {
-  const snapshot = snapshotSection(name);
+  // Read each render: called straight here, the React Compiler would keep the snapshot's copy after
+  // the section let it go, and every later touch would bring it back (#2733).
+  const snapshot = useReadEachRender(() => snapshotSection(name));
   // Only a read waiting on a snapshot in sight cares where the finger is: any
   // other section would be drawn again on every touch for nothing (#1439).
   const holds = value !== undefined && snapshot !== undefined;
