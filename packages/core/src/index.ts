@@ -212,16 +212,22 @@ export type {
   LibraryDetails,
 } from "./libraryDetails.ts";
 export {
-  GENRE_SORTS,
-  genreSortHasSpine,
-  readGenreSort,
-  sortGenres,
-  writeGenreSort,
-} from "./genreSort.ts";
-export type { GenreSort, SortableGenre } from "./genreSort.ts";
+  albumSpineEntries,
+  browseSortHasSpine,
+  browseSortsFor,
+  readBrowseSort,
+  sortAlbums,
+  sortNames,
+  writeBrowseSort,
+} from "./browseSort.ts";
+export type { BrowseList, BrowseSort, SortableAlbum, SortableName } from "./browseSort.ts";
 export {
+  dateSpineEntries,
   spineEntries,
+  spineKind,
+  spineLabel,
   spineLayout,
+  spineName,
   spinePlacement,
   spineSection,
   spineSlotAt,
@@ -274,6 +280,14 @@ export {
   readFraming,
 } from "./imageFraming.ts";
 export type { FramingSquare, FramingView, ImageFraming, ImageSize } from "./imageFraming.ts";
+export {
+  COVER_AT_REST,
+  COVER_SHAPE,
+  coverDropCloses,
+  dragCover,
+  pinchCover,
+} from "./coverViewer.ts";
+export type { CoverTouch } from "./coverViewer.ts";
 export { elapsedWavePath } from "./elapsedWave.ts";
 export type { ElapsedWave } from "./elapsedWave.ts";
 export {
@@ -307,15 +321,34 @@ export { pixelPalette } from "./pixelPalette.ts";
 export { pressAfterUiTap, settleSheet, sheetTap } from "./sheet.ts";
 export type { PressAfterUiTap, SheetDrag, SheetState, SheetTouch } from "./sheet.ts";
 export {
+  dragInGroup,
   reorderGridShift,
   reorderGridTarget,
   reorderScrollSpeed,
   reorderShift,
   reorderTarget,
+  withinDragGroup,
 } from "./reorder.ts";
 export type { ReorderDrag, ReorderEdge, ReorderGridDrag, ReorderRow } from "./reorder.ts";
 export {
+  isOpenedSong,
+  openedPageTap,
+  openedStream,
+  readOpenedResult,
   RECENT_SEARCHES,
+  rememberRecent,
+  restoreRecent,
+} from "./recentSearches.ts";
+export type {
+  OpenedAlbum,
+  OpenedArtist,
+  OpenedCover,
+  OpenedLibrarySong,
+  OpenedResult,
+  OpenedSong,
+  RecentEntry,
+} from "./recentSearches.ts";
+export {
   createSearchIndex,
   findLyricMatch,
   lyricJumpStart,
@@ -324,8 +357,6 @@ export {
   lyricSnippetStart,
   LYRIC_JUMP_LEAD_MS,
   normalizeSearchText,
-  rememberSearch,
-  restoreSearches,
   prepareSearchEntry,
   searchIndexOverParts,
   searchKindOrder,
@@ -736,6 +767,8 @@ export type {
   SettingsGroupEntry,
   SettingsIcon,
 } from "./settingsPages.ts";
+export { SETTING_NEEDS, settingFindText, settingsIndex } from "./settingsSearch.ts";
+export type { SettingEntry, SettingNeed, SettingRoute } from "./settingsSearch.ts";
 export {
   SONG_LINK_SAMPLES,
   songLinkHandling,
@@ -764,19 +797,27 @@ export type { PlaylistLayout } from "./playlistLayout.ts";
 export { keepAddToPlaylistOrder, sortPlaylistsForAdd } from "./addToPlaylistOrder.ts";
 export type { AddToPlaylistChoice } from "./addToPlaylistOrder.ts";
 export {
+  PINNED_PLAYLISTS_SETTING,
   PLAYLIST_ORDER_SETTING,
   PLAYLIST_SORTS,
   choosePlaylistSort,
+  keepPinnedPlaylists,
   movePlaylist,
+  moveShownPlaylist,
+  parsePinnedPlaylists,
   parsePlaylistOrder,
+  pinPlaylist,
   samePlaylistOrder,
+  showPlaylists,
   sortPlaylists,
+  storedPinnedPlaylists,
   storedPlaylistOrder,
 } from "./playlistSort.ts";
 export type {
   PlaylistOrder,
   PlaylistOrdering,
   PlaylistSort,
+  ShownPlaylists,
   SortablePlaylist,
 } from "./playlistSort.ts";
 export {
@@ -1073,6 +1114,8 @@ export {
   songSortLabel,
   songSortLabelFor,
   songSortsFor,
+  songSortHasDates,
+  songSpineEntries,
   songSpineKeys,
   sortSongs,
   writeSongSort,
@@ -1099,6 +1142,7 @@ export {
   selectedCount,
   selectedInOrder,
   selectionOf,
+  selectionWithin,
   toggleSelected,
   withSelectedKept,
 } from "./selection.ts";
@@ -2804,6 +2848,12 @@ export {
   videoCoverUrl,
 } from "./streamedCover.ts";
 export type { VideoAlbumCovers } from "./streamedCover.ts";
+export {
+  keepComposedMosaic,
+  readComposedMosaics,
+  storedComposedMosaics,
+} from "./composedMosaics.ts";
+export type { ComposedMosaics } from "./composedMosaics.ts";
 export { advisoryTag, explicitFromAdvisory, isExplicit, showsExplicitBadge } from "./explicit.ts";
 export type { ExplicitFlag } from "./explicit.ts";
 export {
@@ -2883,6 +2933,7 @@ export {
   favoriteLastPlayed,
   favoriteLastPlayedLabel,
   favoritePlayKey,
+  favoriteSpineEntries,
   favoriteSpineKeys,
   lastPlayedGroups,
   sortFavoriteEntries,
@@ -3562,7 +3613,7 @@ export type {
 } from "./dislikes.ts";
 export { dislikeSkipsPlaying } from "./dislikeSkip.ts";
 export { dislikedSongRows } from "./dislikedSongsPage.ts";
-export type { DislikedSongRow } from "./dislikedSongsPage.ts";
+export type { DislikedSongRow, ListedDislike } from "./dislikedSongsPage.ts";
 export { queuedToast } from "./queuedToast.ts";
 export type { FavoriteSource } from "./favoriteToast.ts";
 
@@ -3581,6 +3632,7 @@ export type {
 } from "./playlistRecommendations.ts";
 export * from "./playlistRecommendationSession.ts";
 export * from "./goToSuggestions.ts";
+export * from "./playingSongPill.ts";
 export { compactTitleScroll, compactTitleShown } from "./compactTitle.ts";
 export { HEADER_TITLE_SHRINK_DISTANCE, headerTitleScale } from "./headerTitle.ts";
 export * from "./playlistSuggestionsSight.ts";
@@ -3780,6 +3832,8 @@ export {
   type ListeningHistoryRowState,
   type PlaySnapshot,
 } from "./listeningHistory.ts";
+export { historyMonthOf, historyMonthTitle, historyMonthsBetween } from "./historyMonths.ts";
+export type { HistoryMonth } from "./historyMonths.ts";
 export {
   historyWithoutPlays,
   historyWithPlays,
@@ -3949,7 +4003,9 @@ export {
   RECOGNIZED_SONGS_KEPT,
   recognizedSongArtwork,
   recognizedSongDays,
+  recognizedSongsActedOn,
   recognizedSongsDropped,
+  type RecognizedLibrary,
   type RecognizedSongDay,
   type RecognizedSongTime,
 } from "./recognizedSongs.ts";
@@ -4079,6 +4135,7 @@ export {
   sortPlaylistSongs,
   storedPlaylistSongSort,
   PLAYLIST_SONG_SORTS,
+  playlistSpineEntries,
   playlistReorders,
   playlistSongSortLabelFor,
 } from "./playlistSongSort.ts";

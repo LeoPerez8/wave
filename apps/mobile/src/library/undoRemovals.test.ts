@@ -158,20 +158,46 @@ afterEach(() => {
   closeTestDatabase(db);
 });
 
-test("cleared recent searches come back in order; clearing none says nothing", async () => {
+/** The recent searches shown: a text's words, an opened artist's name. */
+const recentShown = async (): Promise<string[]> =>
+  (await shown(searches.useRecentSearches)).map((entry) =>
+    entry.kind === "text"
+      ? entry.query
+      : `opened ${entry.result.kind === "artist" ? entry.result.name : entry.result.kind}`,
+  );
+
+test("cleared recent searches come back in order, opened results too; clearing none says nothing", async () => {
   await searches.clearRecentSearches();
   assert.equal(toast.currentToast.get(), null);
-  for (const query of ["night ferry", "harbor lights"])
-    read((store) => store.rememberSearch(query));
+  searches.rememberSearch("night ferry");
+  searches.rememberOpened({
+    kind: "artist",
+    name: "Glass Tide",
+    browseId: null,
+    thumbPath: null,
+    artworkPath: null,
+    imageUrl: null,
+  });
+  searches.rememberSearch("harbor lights");
+  await settle();
+  const all = ["harbor lights", "opened Glass Tide", "night ferry"];
+  assert.deepEqual(await recentShown(), all);
   await searches.clearRecentSearches();
   assert.deepEqual(shownToast(), ["Buscas recentes limpas", "Desfazer"]);
-  assert.deepEqual(await shown(searches.useRecentSearches), []);
+  assert.deepEqual(await recentShown(), []);
   await undo();
-  assert.deepEqual(await shown(searches.useRecentSearches), ["harbor lights", "night ferry"]);
-  assert.deepEqual(
-    read((store) => store.listRecentSearches),
-    ["harbor lights", "night ferry"],
-  );
+  assert.deepEqual(await recentShown(), all);
+
+  // × takes one row off at once, and says nothing.
+  toast.currentToast.set(null);
+  const [, opened, text] = await shown(searches.useRecentSearches);
+  searches.removeRecentSearch(opened!);
+  searches.removeRecentSearch(text!);
+  assert.deepEqual(await recentShown(), ["harbor lights"]);
+  await settle();
+  assert.deepEqual(await recentShown(), ["harbor lights"]);
+  assert.equal(read((store) => store.listRecentSearches).length, 1);
+  assert.equal(toast.currentToast.get(), null);
 });
 
 test("a removed match, and a cleared history, come back as they were", async () => {

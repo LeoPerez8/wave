@@ -120,6 +120,9 @@ const stubs = {
   "./useRowDirections": stubModule(
     "const none = { directionsOf: () => ({ right: null, left: null }), settings: null, here: null, disliked: null }; export const useRowDirections = () => none;",
   ),
+  "./useSpine": stubModule(
+    "const none = { show: false }; export const useSpineEntries = () => none;",
+  ),
   "./FindInPlaylist": stubModule(
     `import { useMemo } from ${react};
      export const FindFrame = "frame", FindHead = "head", FindField = "field", NoMatch = "none";
@@ -130,10 +133,11 @@ const stubs = {
   ),
   "./PlaylistRecommendations": stubModule(
     `const none = { end: () => {} };
-     export const GoToSuggestions = () => null, PlaylistRecommendations = () => null;
+     export const PlaylistRecommendations = () => null;
      export const suggestionsSectionHeight = () => 8, usePlaylistSuggestionsVisit = () => null;
      export const usePlaylistRecommendationsSelection = () => none;`,
   ),
+  "./PlaylistPill": stubModule("export const PlaylistPill = () => null;"),
   "./useGoToSuggestionsPill": stubModule(
     "const none = {}; export const useGoToSuggestionsPill = () => none;",
   ),

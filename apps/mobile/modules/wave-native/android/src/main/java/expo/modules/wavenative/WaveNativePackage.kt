@@ -13,6 +13,7 @@ import expo.modules.core.interfaces.Package
 import expo.modules.core.interfaces.ReactActivityLifecycleListener
 import expo.modules.wavenative.launch.LaunchIntents
 import expo.modules.wavenative.launch.LaunchSplashExit
+import expo.modules.wavenative.launch.LauncherShortcutInbox
 import expo.modules.wavenative.launch.OpenedLinkInbox
 import expo.modules.wavenative.log.NativeLog
 import expo.modules.wavenative.recognize.RecognizeInbox
@@ -84,6 +85,10 @@ class WaveNativePackage : Package {
     if (!LaunchIntents.shared.firstDelivery(intent)) return
     SharedTextInbox.receive(intent)
     OpenedLinkInbox.shared.receive(intent.action, intent.dataString)
+    LauncherShortcutInbox.shared.receive(
+      intent.action,
+      fromHistory = (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0,
+    )
     receiveRecognize(intent)
   }
 

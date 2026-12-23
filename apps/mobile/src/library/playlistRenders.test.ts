@@ -8,7 +8,13 @@ import { NavigationContext } from "expo-router/build/react-navigation/core/Navig
 import { NavigationRouteContext } from "expo-router/build/react-navigation/core/NavigationProvider";
 import { NavigatorStateContext } from "expo-router/build/react-navigation/core/useNavigationState";
 import { makeExternalStore } from "@wave/client/externalStore";
-import { loadWithStubs, nativeStubs, stubModule } from "../perf/renderHarness.ts";
+import {
+  countingReanimated,
+  loadWithStubs,
+  nativeStubs,
+  stubModule,
+} from "../perf/renderHarness.ts";
+import { drawsNativeRows } from "./drawsNativeRows.ts";
 
 const answers = makeExternalStore<Record<string, unknown>>({});
 const shown = makeExternalStore(true);
@@ -29,6 +35,9 @@ Object.assign(globalThis, {
       subscribe: (tell: (key: string) => void) => answers.subscribe(() => tell(changed)),
     },
     count,
+    playlists: [{ id: 1 }],
+    /** The first frame's paint, which the tests let happen. */
+    painted: Promise.resolve(),
     sight,
     useStoreInSight,
   },
@@ -59,29 +68,39 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, { setTypedRel
         "export const persistedSetting=({onValue})=>{let value={}; onValue(value); return {get:()=>value,set:next=>{value=next; onValue(next)}}}",
       ),
       "@/lib/screenSight": stubModule(
-        "const h=globalThis.playlistRenderTest; export const useSightedStore=(subscribe,get)=>h.useStoreInSight(h.sight,subscribe,get)",
+        "const h=globalThis.playlistRenderTest; export const useScreenSight=()=>globalThis.playlistRenderTest.sight,useSightedStore=(subscribe,get)=>h.useStoreInSight(h.sight,subscribe,get)",
       ),
       "./PlaylistRecommendations": stubModule(
-        "export const GoToSuggestions=null, PlaylistRecommendations=null, usePlaylistRecommendationsSelection=()=>({end:()=>{}}), suggestionsSectionHeight=()=>1, usePlaylistSuggestionsVisit=()=>null",
+        "export const PlaylistRecommendations=null, usePlaylistRecommendationsSelection=()=>({end:()=>{}}), suggestionsSectionHeight=()=>1, usePlaylistSuggestionsVisit=()=>null",
       ),
+      "./PlaylistPill": stubModule("export const PlaylistPill=()=>null"),
       "./useGoToSuggestionsPill": stubModule("export const useGoToSuggestionsPill=()=>({})"),
       "@tabler/icons-react-native/IconGripVertical": stubModule('export default "icon"'),
       "@tabler/icons-react-native/IconPlus": stubModule('export default "icon"'),
       "react-native": stubModule(
-        'export const View="view",useWindowDimensions=()=>({width:400,fontScale:1})',
+        'export const View="view",useWindowDimensions=()=>({width:400,height:800,fontScale:1})',
       ),
       "@/components/Text": stubModule("export const Text=()=>null"),
-      "react-native-gesture-handler": stubModule("export const GestureDetector=()=>null"),
-      "react-native-reanimated": stubModule(
-        "export const useDerivedValue=()=>null,useAnimatedReaction=()=>{},useSharedValue=()=>({set:()=>{}}),useReducedMotion=()=>false;export default {}",
+      "react-native-gesture-handler": stubModule(
+        "export const GestureDetector=()=>null,usePanGesture=()=>({})",
       ),
+      "react-native-reanimated": stubModule(`
+        export * from ${JSON.stringify(countingReanimated)};
+        export { default } from ${JSON.stringify(countingReanimated)};
+        export const useDerivedValue=()=>null,useAnimatedReaction=()=>{},useScrollOffset=()=>{};
+        export const useAnimatedRef=()=>({current:null}),useFrameCallback=()=>({setActive:()=>{}});
+        export const measure=()=>null,scrollTo=()=>{};
+      `),
+      "@/motion/handleHold": stubModule("export const handleHold={}"),
       "react-native-worklets": stubModule("export const scheduleOnRN=()=>null"),
       "@/components/CompactTitle": stubModule(
         "export const CompactTitleHead=()=>null,useCompactTitleList=()=>null",
       ),
       "@/lib/timingRouter": stubModule("export const router=()=>null"),
       "@/components/FloatingPill": stubModule("export const FLOATING_PILL_ROOM=()=>null"),
-      "@/lib/afterPaint": stubModule("export const afterPaint=()=>null"),
+      "@/lib/afterPaint": stubModule(
+        "export const afterPaint=()=>globalThis.playlistRenderTest.painted",
+      ),
       "@/lib/usePositions": stubModule("export const usePositions=()=>null"),
       "@/catalog/grid": stubModule(
         "export const CELL=8,grid={margin:8,row:44,gutter:8,stateCell:32},twoLineRowHeight=()=>48",
@@ -134,7 +153,7 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, { setTypedRel
       "./sharedQueries": stubModule("export const useLibraryQueryState=()=>null"),
       "@tabler/icons-react-native/IconPlaylist": stubModule('export default "icon"'),
       "@/catalog/cards/PlaylistCard": stubModule(
-        "export const PlaylistCard=()=>null,PlaylistCardRow=()=>null",
+        "export const PlaylistCard=()=>null,PlaylistCardRow='playlist-row'",
       ),
       "@/catalog/CatalogLine": stubModule("export const CatalogLine=()=>null"),
       "@/catalog/playlistTileSize": stubModule("export const playlistCardRowHeight=()=>null"),
@@ -151,10 +170,12 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, { setTypedRel
       "./importPlaylistLink": stubModule("export const openPlaylistImport=()=>null"),
       "./importProgress": stubModule("export const useImportProgress=()=>null"),
       "./playlistLayout": stubModule('export const usePlaylistLayout=()=>"list"'),
-      "./playlistOrder": stubModule("export const moveShownPlaylist=()=>null"),
+      "./playlistOrder": stubModule(
+        "const pins=[]; export const moveShownPlaylist=()=>null,pinnedPlaylists={useValue:()=>pins}",
+      ),
       "./PlaylistSheets": stubModule("export const newPlaylist=()=>null"),
       "./playlistSort": stubModule(
-        "export const playlists=[{id:1}],useSortedPlaylists=()=>playlists",
+        "const h=globalThis.playlistRenderTest; let list; export const useShownPlaylists=()=>list?.playlists===h.playlists?list:(list={playlists:h.playlists,sorted:h.playlists,pinnedCount:0})",
       ),
       "./routes": stubModule("export const openPlaylist=()=>null,prefetchPlaylist=()=>null"),
       "./TrackList": stubModule("export const songCount=()=>null"),
@@ -169,9 +190,6 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, { setTypedRel
         "export const CAPTION_TOP=()=>null,titleLineHeight=()=>null",
       ),
       "@/motion/HeldScrollLock": stubModule('export const HeldAnimatedScrollView="scroll"'),
-      "./listDrag": stubModule(
-        "export const useDragCell=()=>null,useListDrag=()=>({drag:{},indices:[]})",
-      ),
     },
   );
 
@@ -240,6 +258,17 @@ test("an owned playlist's songs move and leave it, under Add Songs", async () =>
   assert.ok(list.onSongRemove);
   assert.ok(addsSongs(list));
   assert.ok(list.dragSelect);
+});
+
+test("the sort picks the native list, never how many songs the date index has places for", () => {
+  const owned = { ...songs, abilities: playlistAbilities("owned"), entries: kept };
+  assert.equal(drawsNativeRows(owned), true);
+  const place = { letter: "2026", index: 0 } as never;
+  assert.equal(drawsNativeRows({ ...owned, spine: [] }), false);
+  assert.equal(drawsNativeRows({ ...owned, spine: [place] }), false);
+  assert.equal(drawsNativeRows({ ...owned, entries: [] }), false);
+  assert.equal(drawsNativeRows({ ...owned, members: [] }), false);
+  assert.equal(drawsNativeRows({ ...owned, abilities: playlistAbilities("notOwned") }), false);
 });
 
 test("a playlist Wave doesn't own keeps selection and leaves no edit behind", async () => {
@@ -419,5 +448,33 @@ test("a push onto the Playlists stack renders neither the list nor its grid agai
     assert.equal(counts.get("ArrangeablePlaylists"), grid);
   } finally {
     await act(() => tree?.unmount());
+  }
+});
+
+test("opening Playlists draws the visible rows, then the rest in one more render", async () => {
+  const scope = globalThis as unknown as {
+    playlistRenderTest: { playlists: { id: number }[]; painted: Promise<void> };
+  };
+  const { playlists: before, painted } = scope.playlistRenderTest;
+  const paint = Promise.withResolvers<void>();
+  scope.playlistRenderTest.playlists = Array.from({ length: 60 }, (_, index) => ({ id: index }));
+  scope.playlistRenderTest.painted = paint.promise;
+  const opened = counts.get("ArrangeablePlaylists") ?? 0;
+  const renders = () => counts.get("ArrangeablePlaylists")! - opened;
+  let tree: ReactTestRenderer | undefined;
+  await act(() => {
+    tree = create(list());
+  });
+  const rows = () => tree!.root.findAllByType("playlist-row" as never).length;
+  try {
+    // 800 dp of screen, 48 dp to a row.
+    assert.equal(rows(), 17);
+    assert.equal(renders(), 1);
+    await act(async () => paint.resolve());
+    assert.equal(rows(), 34, "a screen more to scroll into");
+    assert.equal(renders(), 2);
+  } finally {
+    await act(() => tree?.unmount());
+    Object.assign(scope.playlistRenderTest, { playlists: before, painted });
   }
 });

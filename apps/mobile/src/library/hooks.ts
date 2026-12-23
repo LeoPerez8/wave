@@ -494,7 +494,7 @@ export const playlistQuery = (id: number): LibraryQuery<PlaylistDetail | null> =
   );
 
 /** Library › Favorites' query: re-read when a star or a song changes. */
-const favoriteEntriesQuery = storeQuery(
+export const favoriteEntriesQuery = storeQuery(
   "favorites",
   { favorites: true, tracks: true },
   (store) => store.listFavoriteEntries,
@@ -518,7 +518,7 @@ export const useFavoriteEntries = (
  * only while that sort is chosen. The store keeps the history's part (`favoritePlays`), so it
  * reads the history again only after a counted play ended or plays came in.
  */
-const favoritePlaysQuery = storeQuery(
+export const favoritePlaysQuery = storeQuery(
   "favoritePlays",
   { plays: true, tracks: true },
   (store) => store.favoritePlays,

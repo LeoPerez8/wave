@@ -35,6 +35,7 @@ import expo.modules.wavenative.artwork.ArtistPhotoStore
 import expo.modules.wavenative.artwork.ArtworkInfo
 import expo.modules.wavenative.artwork.ArtworkProvider
 import expo.modules.wavenative.artwork.ArtworkStore
+import expo.modules.wavenative.launch.LauncherShortcutInbox
 import expo.modules.wavenative.launch.OpenedLinkInbox
 import expo.modules.wavenative.log.WaveLog
 import expo.modules.wavenative.artwork.MediumCoverBackfill
@@ -164,6 +165,7 @@ class WaveNativeModule : Module() {
       "onScanError",
       "onShareReceived",
       "onLinkOpened",
+      "onLauncherShortcut",
       "onConnectivityChanged",
       "onPreferredLanguagesChanged",
       "onLibraryMeasured",
@@ -175,6 +177,7 @@ class WaveNativeModule : Module() {
       preferredLanguages = PreferredLanguageObserver(context) { sendEvent("onPreferredLanguagesChanged") }
       SharedTextInbox.onReceived = { sendEvent("onShareReceived") }
       OpenedLinkInbox.shared.onReceived = { sendEvent("onLinkOpened") }
+      LauncherShortcutInbox.shared.onReceived = { sendEvent("onLauncherShortcut") }
       // The charging job kept a result: JS takes it into the Library store.
       LibraryMeasurements.onKept = libraryMeasured
       // JS keeps its own copy of the cache (`connectivityStore`), pushed on each change.
@@ -217,7 +220,7 @@ class WaveNativeModule : Module() {
     View(PlaylistViewportView::class) {
       Name("PlaylistViewportView")
       Prop("timing") { view: PlaylistViewportView, enabled: Boolean -> view.timed = enabled }
-      Events("onCommand", "onTiming", "onAnchor", "onOffset", "onNeedMenus")
+      Events("onCommand", "onTiming", "onAnchor", "onOffset", "onScrollState", "onNeedMenus")
       Prop("source") { view: PlaylistViewportView, key: String? -> view.setSource(key) }
       // React's children are the list's head and foot, carried as cells of its one RecyclerView.
       GroupView<PlaylistViewportView> {
@@ -542,6 +545,9 @@ class WaveNativeModule : Module() {
     /** The latest `wave://` link opened since Wave started, once; null when there is none. */
     Function("takeOpenedLink") { OpenedLinkInbox.shared.take() }
 
+    /** The latest Search or Shuffle Favorites picked from Wave's icon, once; null when there is none. */
+    Function("takeLauncherShortcut") { LauncherShortcutInbox.shared.take() }
+
     OnActivityResult { _, payload ->
       when (payload.requestCode) {
         PICK_FOLDER_REQUEST -> onFolderPicked(payload)
@@ -849,6 +855,7 @@ class WaveNativeModule : Module() {
       preferredLanguages = null
       SharedTextInbox.onReceived = null
       OpenedLinkInbox.shared.onReceived = null
+      LauncherShortcutInbox.shared.onReceived = null
       if (LibraryMeasurements.onKept === libraryMeasured) LibraryMeasurements.onKept = null
       stopConnectivity?.invoke()
       stopConnectivity = null

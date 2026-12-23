@@ -2,7 +2,6 @@ import {
   canvasScenarios,
   canvasTarget,
   currentEntry,
-  savedQueueState,
   songSortLabelFor,
   songSortsFor,
   type CanvasParams,
@@ -32,9 +31,11 @@ import { router } from "expo-router";
 import { twoLineRowHeight } from "@/catalog/grid";
 import { COLLABORATION_SCENARIOS } from "./collaborationScenarios";
 import type { LastPlayedHistory } from "./lastPlayedFixture";
+import { GENRE_FIND_SCENARIOS } from "./genreFindScenarios";
 import { LYRIC_TIME_SCENARIOS } from "./lyricTimeScenarios";
 import { releaseNoticeSaid, SCREEN_SCENARIOS } from "./screenScenarios";
 import { HISTORY_SCENARIOS } from "./historyScenarios";
+import { SETTINGS_SEARCH_SCENARIOS } from "./settingsSearchScenarios";
 import { MADE_FOR_YOU_SCENARIOS } from "./madeForYouScenarios";
 import { LIBRARY_EDITOR_SCENARIOS } from "./libraryEditorScenarios";
 import { LIBRARY_HEALTH_SCENARIOS } from "./libraryHealthScenarios";
@@ -44,7 +45,10 @@ import {
   PLAYLIST_PRESENCE_SCENARIOS,
 } from "./selectionScenarios";
 import { PARTY_SCENARIOS } from "./partyScenarios";
+import { PINNED_PLAYLIST_SCENARIOS } from "./pinnedPlaylistScenarios";
+import { queueRestored } from "./playlistQueue";
 import { removeDownloadsScenarios } from "./removeDownloadsScenarios";
+import { typeInto } from "./typeInto";
 import { waitForControl } from "./waitFor";
 
 /** The Library row each target rule picks; a rule without its row type fails to compile. */
@@ -89,12 +93,15 @@ export const CANVAS_SCENARIOS: readonly CanvasScenario[] = [
   ...DRAG_SELECT_PAGE_SCENARIOS,
   ...SCREEN_SCENARIOS,
   ...HISTORY_SCENARIOS,
+  ...SETTINGS_SEARCH_SCENARIOS,
   ...COLLABORATION_SCENARIOS,
+  ...GENRE_FIND_SCENARIOS,
   ...LYRIC_TIME_SCENARIOS,
   ...MADE_FOR_YOU_SCENARIOS,
   ...LIBRARY_EDITOR_SCENARIOS,
   ...LIBRARY_HEALTH_SCENARIOS,
   ...PARTY_SCENARIOS,
+  ...PINNED_PLAYLIST_SCENARIOS,
   ...removeDownloadsScenarios((album) => openAlbumMenu(album)),
   {
     name: "song-card-open",
@@ -381,10 +388,7 @@ const playedHeadShown = async (): Promise<void> => {
  */
 const findInFavorites = async (query: string): Promise<void> => {
   await playedHeadShown();
-  const input = await waitFor(() => document.querySelector("input") ?? undefined);
-  input.focus();
-  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, query);
-  input.dispatchEvent(new Event("input", { bubbles: true }));
+  typeInto(await waitFor(() => document.querySelector("input") ?? undefined), query);
 };
 
 /** Favorites' Sort card under its button, as a tap opens it. */
@@ -470,13 +474,6 @@ const anchored = async (element: HTMLElement, open: () => void): Promise<void> =
   const { x, y, width, height } = element.getBoundingClientRect();
   if (width === 0 || height === 0) throw new Error("Canvas scenario anchor is not laid out");
   runPressedAt({ left: x, top: y, right: x + width, bottom: y + height }, open);
-};
-
-/** The app puts the saved queue back after its first screen: until then no song reads as playing. */
-const queueRestored = async (): Promise<void> => {
-  const saved = (await import("./player")).savedQueue();
-  if (saved === null || savedQueueState(saved) === null) return;
-  await waitFor(() => currentEntry(queueState.get()));
 };
 
 /** An album's long-press menu over its tile, as Albums opens it. */

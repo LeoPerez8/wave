@@ -17,6 +17,13 @@ export interface ArtworkSource {
     | undefined;
 }
 
+/** A cover kept on the device: its original, or a size made from it. Not a playlist's own image. */
+const KEPT_COVER =
+  /^(?:file:\/\/)?\/(?:[^/]+\/)*artwork\/([0-9a-f]{40})(?:_(thumb|medium)\.jpg|\.(?:jpg|png|webp|gif|bmp|img))$/;
+/** The same cover as the artwork provider serves it. */
+const SERVED_COVER =
+  /^content:\/\/dev\.leoperez\.wave\.artwork\/(?:(thumbnail|medium)\/)?([0-9a-f]{40})$/;
+
 /** The size covering a display's long side in physical pixels. */
 const artworkSize = (pixels: number): ArtworkSize =>
   pixels <= 300 ? "thumbnail" : pixels <= 640 ? "medium" : "original";
@@ -40,12 +47,8 @@ export function artworkUri(
   if (playlistImage != null)
     return fileUri(`${playlistImage[1]}${requested === "thumbnail" ? "_thumb" : ""}.jpg`);
   // Only embedded artwork uses derived sizes. Photos keep their own files.
-  const local = cachedPath?.match(
-    /^(?:file:\/\/)?\/(?:[^/]+\/)*artwork\/([0-9a-f]{40})(?:_(thumb|medium)\.jpg|\.(?:jpg|png|webp|gif|bmp|img))$/,
-  );
-  const served = cachedPath?.match(
-    /^content:\/\/dev\.leoperez\.wave\.artwork\/(?:(thumbnail|medium)\/)?([0-9a-f]{40})$/,
-  );
+  const local = cachedPath?.match(KEPT_COVER);
+  const served = cachedPath?.match(SERVED_COVER);
   const hash = local?.[1] ?? served?.[2];
   const sameLocalSize =
     local !== null &&
@@ -72,4 +75,24 @@ export function artworkUri(
       ? (source.photo?.thumbPath ?? source.photo?.path)
       : source.photo?.path;
   return fileUri(photo ?? path ?? source.imageUrl);
+}
+
+/** The sizes the provider draws a mosaic at (`ArtworkUris.MOSAIC_SIDES` in Kotlin), in pixels. */
+const MOSAIC_SIDES = [192, 384, 768, 1536];
+
+/**
+ * One image of four [covers] in a 2×2 square, shown [pixels] physical pixels wide: Android's
+ * artwork provider draws it once and keeps it (`MosaicStore`). Undefined unless all four are kept
+ * on the device, or when it shows larger than any size the provider draws.
+ */
+export function mosaicUri(
+  covers: readonly (string | undefined)[],
+  pixels: number,
+): string | undefined {
+  const side = MOSAIC_SIDES.find((size) => size >= pixels);
+  const hashes = covers.flatMap(
+    (cover) => cover?.match(KEPT_COVER)?.[1] ?? cover?.match(SERVED_COVER)?.[2] ?? [],
+  );
+  if (side === undefined || covers.length !== 4 || hashes.length !== 4) return undefined;
+  return `content://dev.leoperez.wave.artwork/mosaic/${side}/${hashes.join("/")}`;
 }

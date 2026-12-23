@@ -1,5 +1,7 @@
 export const nativeEn = {
   recognize: "Recognize Song",
+  search: "Search",
+  shuffleFavorites: "Shuffle Favorites",
   listeningToPhone: "Listening to audio from this phone",
   listening: "Listening…",
   recognizedSongs: "Recognized songs",

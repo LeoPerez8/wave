@@ -44,9 +44,17 @@ let rows: Row[] = [];
 /** The play on record as Wave's JS starts. */
 let onRecord: PlayEvent | null = null;
 
+/** The last session's queue as the Library kept it. */
+let session: QueueState | null = null;
+
 const store = {
-  songsByIds: () => Effect.succeed([]),
-  loadPlayback: Effect.succeed(null),
+  songsByIds: (ids: readonly number[]) =>
+    Effect.succeed(ids.map((id) => ({ id, title: `${id}`, path: `/${id}.flac` }))),
+  loadPlayback: Effect.sync(() =>
+    session === null
+      ? null
+      : { parts: { queue: JSON.stringify(session), metadata: null, index: null }, positionMs: 0 },
+  ),
   saveQueue: () => Effect.void,
   savePosition: () => Effect.void,
   latestPlay: Effect.sync(() => (onRecord === null ? null : { id: 0, play: onRecord })),
@@ -116,9 +124,9 @@ const [playHistory, queue, player, persistence, tracks] = await loadWithStubs<
     "@/library/LibraryStore": stubModule(
       `export const LibraryStore = globalThis.__playHistoryResume.LibraryStore;`,
     ),
-    "@/localisation/localisation": stubModule(
-      `export const currentLocalisation = () => ({ language: "en", strings: {} });`,
-    ),
+    "@/localisation/localisation": stubModule(`
+      import { catalogueOf } from ${JSON.stringify(import.meta.resolve("@wave/core"))};
+      export const currentLocalisation = () => ({ language: "en", strings: catalogueOf("en") });`),
     "./reloadResume": stubModule(
       `export const onSavePlaceForReload = () => () => {}, takePlayingAtReload = () => null;`,
     ),
@@ -189,6 +197,8 @@ const queueBack = async (): Promise<void> => {
   assert.ok(queue.queueState.get().entries.length > 0, "the queue is back");
 };
 
+const songs = (): readonly string[] => queue.queueState.get().entries.map(({ trackId }) => trackId);
+
 /** Each play as the history has it: song, start (from HEARD_AT), seconds heard, end. */
 const history = () =>
   rows.map((row) => [
@@ -216,6 +226,29 @@ afterEach(async () => {
   await runtime?.dispose();
   runtime = null;
   mock.timers.reset();
+});
+
+// First in the file: a launch's restore settles once in a process.
+test("a queue started by itself at launch waits for the last session's, then replaces it (#2670)", async () => {
+  session = albumQueue(["11", "12"]);
+  runtime = ManagedRuntime.make(layer as unknown as Layer.Layer<unknown>);
+  await runtime.runPromise(Effect.void);
+  let before: readonly string[] | null = null;
+  const started = persistence.savedQueueSettled.then(() => {
+    before = songs();
+    const play = { type: "play", trackIds: ["21", "22"], startIndex: 0, context: album } as const;
+    return runtime!.runPromise(
+      queue.Queue.use((service) => service.dispatch(play)) as Effect.Effect<void>,
+    );
+  });
+  await settled();
+  assert.equal(before, null);
+  native.gate.resolve();
+  await started;
+  await settled();
+  assert.deepEqual(before, ["11", "12"]);
+  assert.deepEqual(songs(), ["21", "22"]);
+  session = null;
 });
 
 test("a song the player resumed has its play once the queue is back, from when it started", async () => {

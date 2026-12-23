@@ -18,6 +18,7 @@ import {
   ytDownloadStatus,
   type NativeMenuRow,
   type RowMenuAction,
+  type ShownPlaylists,
 } from "@wave/core";
 
 import { useCollaborations } from "@/collaboration/collaborativePlaylists";
@@ -55,7 +56,8 @@ import { useListDownloadLines } from "@/ytmusic/listDownloadProgress";
 import { ytSongMenuChoices } from "@/ytmusic/YtSongActions";
 
 import { FindFrame, FindHead, useFindInList } from "./FindInPlaylist";
-import { moveShownPlaylist } from "./playlistOrder";
+import type { NativeScrollState } from "./followOwnerScroll";
+import { moveShownPlaylist, pinnedPlaylists } from "./playlistOrder";
 import {
   menuRowsCache,
   playlistRowMenuEntries,
@@ -114,6 +116,7 @@ type NativeProps = ViewProps & {
   }) => void;
   onAnchor: (event: { nativeEvent: ViewportAnchor }) => void;
   onOffset: (event: { nativeEvent: { offset: number } }) => void;
+  onScrollState: (event: { nativeEvent: { state: NativeScrollState } }) => void;
   onNeedMenus: (event: { nativeEvent: { first: number; last: number; scope: string } }) => void;
   ref?: Ref<NativeHandle>;
 };
@@ -188,6 +191,7 @@ function Viewport({
   dispatch,
   onNeedMenus,
   onOffset,
+  onScrollState,
   handle,
 }: {
   rows: readonly ViewportRow[];
@@ -199,6 +203,7 @@ function Viewport({
   dispatch: (command: Command, published: PublishedViewport) => void;
   onNeedMenus?: ((first: number, last: number) => void) | undefined;
   onOffset?: ((offset: number) => void) | undefined;
+  onScrollState?: ((state: NativeScrollState) => void) | undefined;
   handle?: Ref<ViewportHandle> | undefined;
 }) {
   const [source] = useState(() => "playlist-viewport-" + ++nextSource);
@@ -208,9 +213,9 @@ function Viewport({
   const last = useRef(0);
   const offset = useRef(0);
   const native = useRef<NativeHandle>(null);
-  const latest = useRef({ dispatch, onNeedMenus, onOffset });
+  const latest = useRef({ dispatch, onNeedMenus, onOffset, onScrollState });
   useLayoutEffect(() => {
-    latest.current = { dispatch, onNeedMenus, onOffset };
+    latest.current = { dispatch, onNeedMenus, onOffset, onScrollState };
   });
   useEffect(() => {
     const sub = WaveAccount.addListener("onSessionChanged", () => setSession(String(++nextSource)));
@@ -296,6 +301,7 @@ function Viewport({
         offset.current = nativeEvent.offset;
         latest.current.onOffset?.(nativeEvent.offset);
       }}
+      onScrollState={({ nativeEvent }) => latest.current.onScrollState?.(nativeEvent.state)}
       onNeedMenus={({ nativeEvent }) => {
         if (nativeEvent.scope === published.current?.scope)
           latest.current.onNeedMenus?.(nativeEvent.first, nativeEvent.last);
@@ -352,7 +358,7 @@ const NO_FACTS = new Map();
  * ahead of any hold, its download line, and Find's field and the list's head as its first cell.
  */
 export function PlaylistViewportExperiment({
-  playlists,
+  list,
   collaborations,
   header,
   lead,
@@ -364,7 +370,7 @@ export function PlaylistViewportExperiment({
   selection?: Checks<PlaylistRow>;
   header: ReactNode;
   lead: ReactNode;
-  playlists: readonly PlaylistRow[];
+  list: ShownPlaylists<PlaylistRow>;
   collaborations?: ReadonlyMap<number, { readonly unseen: boolean }>;
   layout: "list" | "grid";
   onOpen: (playlist: PlaylistRow) => void;
@@ -372,13 +378,14 @@ export function PlaylistViewportExperiment({
 }) {
   const { strings, language } = useLocalisation();
   const find = useFindInList(
-    playlists,
+    list.sorted,
     describe,
     () => 0,
     () => {},
   );
-  const shown = find.shown;
   const finding = find.found !== null;
+  const shown = finding ? find.shown : list.playlists;
+  const pins = pinnedPlaylists.useValue();
   const selecting = selection?.selecting === true;
   const onlineCovers = useYtMusicEnabled();
   const here = useCurrentPath();
@@ -399,8 +406,9 @@ export function PlaylistViewportExperiment({
       // Read as the lines change: they change as the journal does.
       onItsWay: (group) => lines !== undefined && downloadGroupControlsNow(group) !== null,
       paused: new Set(pause.groups),
+      pinned: pins,
     }),
-    [here, language, strings, onlineLookups, onlineCovers, owned, lines, pause],
+    [here, language, strings, onlineLookups, onlineCovers, owned, lines, pause, pins],
   );
   const rows = useMemo(
     () =>
@@ -417,6 +425,7 @@ export function PlaylistViewportExperiment({
           description: [
             name,
             detail,
+            ...(pins.includes(id) ? [strings.playlists.pinned] : []),
             ...(shared?.unseen ? [strings.collaborativePage.changed] : []),
           ].join(", "),
           trailing: "",
@@ -435,7 +444,7 @@ export function PlaylistViewportExperiment({
           ),
         };
       }),
-    [shown, strings, language, onlineCovers, collaborations, lines, facts, context, menuRows],
+    [shown, strings, language, onlineCovers, collaborations, lines, facts, context, menuRows, pins],
   );
   const base = useModeBase();
   const mode = useMemo(
@@ -471,12 +480,7 @@ export function PlaylistViewportExperiment({
                 command,
                 shown,
                 (row) => row.id,
-                (from, to) =>
-                  moveShownPlaylist(
-                    shown.map((row) => row.id),
-                    from,
-                    to,
-                  ),
+                (from, to) => moveShownPlaylist(list, from, to),
               );
             return;
           }
@@ -494,11 +498,7 @@ export function PlaylistViewportExperiment({
             const from = shown.indexOf(playlist);
             const to = from + (command.action === "moveUp" ? -1 : 1);
             if (!finding && from >= 0 && to >= 0 && to < shown.length)
-              moveShownPlaylist(
-                shown.map((row) => row.id),
-                from,
-                to,
-              );
+              moveShownPlaylist(list, from, to);
           } else if (command.action === "open") onOpen(playlist);
           else if (command.action !== "hold")
             runPlaylistRowMenu(playlist, command.action, context, () => onSelect(playlist));
@@ -561,6 +561,7 @@ export function PlaylistDetailViewport({
   minHeight,
   marks,
   onOffset,
+  onScrollState,
   handle,
 }: {
   onMove?: (from: number, to: number) => void;
@@ -583,6 +584,8 @@ export function PlaylistDetailViewport({
   minHeight?: number | undefined;
   marks?: readonly number[];
   onOffset?: (offset: number) => void;
+  /** Hears a finger take the list, let it go, and the list rest. */
+  onScrollState?: (state: NativeScrollState) => void;
   handle?: Ref<ViewportHandle>;
 }) {
   const playing = useCurrentPlayingIds();
@@ -762,6 +765,7 @@ export function PlaylistDetailViewport({
       foot={foot}
       handle={handle}
       onOffset={onOffset}
+      onScrollState={onScrollState}
       dispatch={(event) => {
         if (event.action === "move") {
           if (onMove && reorderable && !finding && !selection?.selecting)

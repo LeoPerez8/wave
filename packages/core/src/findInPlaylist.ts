@@ -56,7 +56,7 @@ export const FIND_IN_PLAYLIST_NO_MATCH = en.library.noMatch.playlist;
 
 /**
  * A list Find narrows: a playlist (Favorites too), the Library's Songs,
- * Artists, Albums, Genres or Playlists, or an artist page's songs.
+ * Artists, Albums, Genres or Playlists, an artist page's songs, or Settings.
  */
 export type FindableListKind =
   | "playlist"
@@ -68,7 +68,8 @@ export type FindableListKind =
   | "artist"
   | "history"
   | "favorites"
-  | "genre";
+  | "genre"
+  | "settings";
 
 /** What [list]'s field says before anything is typed ("Find in Songs"). */
 export const findPlaceholder = (list: FindableListKind, language: AppLanguage = "en"): string =>

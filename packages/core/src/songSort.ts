@@ -5,7 +5,9 @@
  * date starred, an artist's Popular: YouTube Music's order of their songs).
  */
 
+import type { IndexEntry } from "./browse.ts";
 import type { AppLanguage } from "./localisation.ts";
+import { dateSpineEntries, spineEntries } from "./spine.ts";
 import { sortLabelFor } from "./sortMenu.ts";
 import { readStoredRecord } from "./storedJson.ts";
 import { compareAlbumTracks, compareByTitle, compareStrings } from "./library.ts";
@@ -75,6 +77,8 @@ interface Order {
   readonly ties: Compare;
   /** The sort key the A–Z spine files a song under, when the sort has a spine. */
   readonly spineKey?: (song: SortableSong) => string;
+  /** The time a date sort files a song under on the date spine. */
+  readonly spineTime?: (song: SortableSong) => number | undefined;
 }
 
 /** The most recently starred first, then by song name: how Last played breaks its ties. */
@@ -104,10 +108,12 @@ const ORDERS: Record<SongSortKey, Order> = {
   added: {
     primary: (a, b) => a.addedAt - b.addedAt,
     ties: compareByTitle,
+    spineTime: (song) => song.addedAt,
   },
   starred: {
     primary: (a, b) => (a.starredAt ?? 0) - (b.starredAt ?? 0),
     ties: compareByTitle,
+    spineTime: (song) => song.starredAt,
   },
   popular: {
     // Offered one way only: its label reads the name alone (`songSortLabel`).
@@ -200,6 +206,23 @@ export const songSpineKeys = (
   const { spineKey } = ORDERS[sort.key];
   return spineKey === undefined ? undefined : songs.map(spineKey);
 };
+
+/**
+ * The spine of [songs] (already in [sort]'s order): letters for a name sort, years or months for
+ * date added or starred (`dateSpineEntries`); none for the other sorts.
+ */
+export const songSpineEntries = (
+  songs: readonly SortableSong[],
+  sort: SongSort,
+): readonly IndexEntry[] => {
+  const { spineKey, spineTime } = ORDERS[sort.key];
+  if (spineTime !== undefined) return dateSpineEntries(songs.map(spineTime));
+  return spineKey === undefined ? [] : spineEntries(songs.map(spineKey));
+};
+
+/** Whether [sort] files its list under dates on the spine (date added, date starred). */
+export const songSortHasDates = (sort: SongSort): boolean =>
+  ORDERS[sort.key].spineTime !== undefined;
 
 /** Whether the list is filed under names for letter jumps. */
 export const songSortHasSpine = (sort: SongSort): boolean =>

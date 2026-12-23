@@ -1,6 +1,7 @@
 import {
   PLAYLIST_SONG_SORTS,
   playlistSongSortLabelFor,
+  playlistSpineEntries,
   sortPlaylistSongs,
   type PlaylistSongSort,
   type ReleaseAnswer,
@@ -18,15 +19,16 @@ import { entryReleaseSong, releaseSongDate } from "./releaseSong";
 /**
  * [entries] in [sort]'s order (Core's `sortPlaylistSongs`), each read as release dates read it
  * (`entryReleaseSong`). [answers] and [typed] default to the stored ones; a memo passes the
- * values it re-renders on.
+ * values it re-renders on. Under a date sort they come with their date spine
+ * (`playlistSpineEntries`), from the dates the sort just read.
  */
 export const orderPlaylistEntries = (
   entries: readonly PlaylistEntryRow[],
   sort: PlaylistSongSort,
   answers?: Readonly<Record<string, ReleaseAnswer>>,
   typed?: Readonly<Record<string, string>>,
-) =>
-  sortPlaylistSongs(
+) => {
+  const sorted = sortPlaylistSongs(
     entries.map((entry) => {
       const song = entryReleaseSong(entry);
       return {
@@ -38,7 +40,9 @@ export const orderPlaylistEntries = (
       };
     }),
     sort,
-  ).map(({ entry }) => entry);
+  );
+  return { items: sorted.map(({ entry }) => entry), spine: playlistSpineEntries(sorted, sort) };
+};
 
 export function PlaylistSongSortButton({ id }: { id: string }) {
   const setting = playlistSongSetting(id);

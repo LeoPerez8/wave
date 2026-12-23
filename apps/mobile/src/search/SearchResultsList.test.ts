@@ -58,7 +58,7 @@ const [{ SearchResultsList }] = await loadWithStubs<[typeof import("./SearchResu
     ),
     "./playFromLyricLine": stubModule("export const playFromLyricLine = null;"),
     "./resultTap": stubModule(
-      "export const songOf = null, ytAlbumHead = null, tapResultRow = (_, actions) => actions.onOpen();",
+      "export const openedOf = null, songOf = null, ytAlbumHead = null, tapResultRow = (_, actions) => actions.onOpen();",
     ),
     "@/ytmusic/YtAlbumActions": stubModule("export const openYtAlbumActions = null;"),
     "@/ytmusic/YtArtistActions": stubModule("export const openYtArtistActions = null;"),

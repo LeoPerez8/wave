@@ -30,9 +30,11 @@ type PillProps = {
 
 /**
  * A pill over a screen's list, which the update pill waits for while that screen is in front (a
- * playlist's Go to Suggestions). It has to sit inside a navigator's screen.
+ * playlist's Go to Suggestions and Current Song). It has to sit inside a navigator's screen.
  */
-export function FloatingPill(props: Pick<PillProps, "icon" | "label" | "bottom" | "onPress">) {
+export function FloatingPill(
+  props: Pick<PillProps, "icon" | "label" | "accessibilityLabel" | "bottom" | "onPress">,
+) {
   useListPillOnScreen();
   return <FloatingPillLook {...props} />;
 }

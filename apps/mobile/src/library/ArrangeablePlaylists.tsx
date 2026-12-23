@@ -1,6 +1,12 @@
 import { usePageListOffset } from "@/lib/useListScroll";
 import IconGripVertical from "@tabler/icons-react-native/IconGripVertical";
-import { ICON, playlistFindText, type PlaylistFindText, type PlaylistLayout } from "@wave/core";
+import {
+  ICON,
+  playlistFindText,
+  type PlaylistFindText,
+  type PlaylistLayout,
+  type ShownPlaylists,
+} from "@wave/core";
 import { useTabScrollToTop } from "@/lib/useTabScrollToTop";
 import {
   memo,
@@ -163,8 +169,8 @@ const ArrangeableCell = memo(function ArrangeableCell({
 });
 
 type Props = {
-  /** In the order the list shows them. */
-  playlists: readonly PlaylistRow[];
+  /** In the order the list shows them, the pinned ones on top. */
+  list: ShownPlaylists<PlaylistRow>;
   layout: PlaylistLayout;
   /** The cover's side in this layout's tiles. */
   tile: number;
@@ -196,14 +202,14 @@ const playlistFind = (playlist: PlaylistRow): PlaylistFindText => playlistFindTe
 /**
  * The Playlists list in any layout and any sort: each playlist has a handle
  * that drags it to a new place (scrolling the list near its edges), across a
- * grid's columns as well as down. A drop keeps the new order at once,
+ * grid's columns as well as down, inside its own group (the pinned ones, or the rest). A drop keeps the new order at once,
  * everywhere, switching to Custom from the order on screen under another sort.
  * Find in Playlists waits above the head until the list is pulled down; a
- * query narrows the list to the playlists found, in the list's order, and
- * nothing drags until it's cleared.
+ * query narrows the list to the playlists found, in the list's sort with the
+ * pinned ones among the rest, and nothing drags until it's cleared.
  */
 export const ArrangeablePlaylists = memo(function ArrangeablePlaylists({
-  playlists,
+  list,
   layout,
   tile,
   rowHeight,
@@ -239,7 +245,7 @@ export const ArrangeablePlaylists = memo(function ArrangeablePlaylists({
   // The scroll handles Find keeps the list's place with, once the drag machinery has them.
   const scrolling = useRef<ListDrag | null>(null);
   const find = useFindInList(
-    playlists,
+    list.sorted,
     playlistFind,
     () => scrolling.current?.drag.scroll.get() ?? 0,
     (y) => scrolling.current?.scrollRef.current?.scrollTo({ y, animated: false }),
@@ -247,17 +253,15 @@ export const ArrangeablePlaylists = memo(function ArrangeablePlaylists({
   // One object for the list's life: a new one on a re-render (Keep Find Field Visible
   // toggled) would snap the list back to where it opened.
   const [contentOffset] = useState(() => ({ x: 0, y: find.initialOffset }));
-  const shown = find.shown;
+  const shown = find.found === null ? list.playlists : find.shown;
   const arrangeable = !selecting && find.found === null;
-  const idsRef = useRef<readonly number[]>([]);
-  useLayoutEffect(() => {
-    idsRef.current = shown.map((playlist) => playlist.id);
-  });
   const listDrag = useListDrag({
     count: shown.length,
     cells,
     bottomInset,
-    move: (from, to) => moveShownPlaylist(idsRef.current, from, to),
+    initialOffset: find.initialOffset,
+    boundary: list.pinnedCount,
+    move: (from, to) => moveShownPlaylist(list, from, to),
   });
   useLayoutEffect(() => {
     scrolling.current = listDrag;

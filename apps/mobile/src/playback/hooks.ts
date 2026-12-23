@@ -1,11 +1,12 @@
 import {
   currentEntry,
+  playingPlaylistItem,
   type MixedSong,
   type QueueContext,
   type QueueState,
   type YtSong,
 } from "@wave/core";
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 
 import type { SongRow } from "@wave/client";
 
@@ -15,7 +16,7 @@ import { queueState, upNextReshuffles } from "./Queue";
 import { queuedYtSong, queueTracks } from "./queueTracks";
 import * as Effect from "effect/Effect";
 import { subscribeAll } from "@wave/client/externalStore";
-import { useSightedStore } from "@/lib/screenSight";
+import { useSightedSelector, useSightedStore } from "@/lib/screenSight";
 import { useStoreSelector } from "@/lib/storeSelector";
 import { LibraryStore } from "@/library/LibraryStore";
 
@@ -81,6 +82,18 @@ const playingIds = createPlayingIds({
  */
 export const useCurrentPlayingIds = (): ReadonlySet<string> =>
   useSightedStore(playingIds.subscribe, playingIds.get);
+
+/**
+ * The item of playlist [playlistId] now playing (Core's `playingPlaylistItem`), null when the
+ * queue plays none of its own; other queue changes don't re-render, nor any while out of sight.
+ */
+export const useCurrentPlaylistItem = (playlistId: number | null): number | null => {
+  const itemOf = useCallback(
+    (queue: QueueState) => playingPlaylistItem(queue, playlistId),
+    [playlistId],
+  );
+  return useSightedSelector(queueState, itemOf);
+};
 
 /**
  * Play / Shuffle for a screen's songs, which may still be loading (a screen

@@ -53,7 +53,7 @@ export interface LibrarySongKey {
 }
 
 /** Lengths this close are one recording: YouTube rounds to the second, and masters differ slightly. */
-const SAME_LENGTH_MS = 3000;
+export const SAME_LENGTH_MS = 3000;
 
 const FEATURING = String.raw`(?:feat\.?|ft\.?|featuring|with)`;
 const BRACKETED_FEATURE = new RegExp(String.raw`\s*[([]${FEATURING}\s[^)\]]*[)\]]`, "giu");

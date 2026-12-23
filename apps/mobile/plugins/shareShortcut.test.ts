@@ -124,17 +124,63 @@ describe("shareShortcutFiles", () => {
     );
   });
 
-  test("Recognize Song forwards its action without clearing Wave's existing task", () => {
-    const entries = [...shortcuts.matchAll(/<shortcut\s([^>]*?)>([\s\S]*?)<\/shortcut>/g)];
-    assert.equal(entries.length, 1);
-    assert.match(entries[0]![1]!, /android:shortcutId="recognize_song"/);
-    assert.match(entries[0]![1]!, /android:shortcutShortLabel="@string\/recognize_song"/);
-    assert.match(entries[0]![2]!, /android:action="dev\.leoperez\.wave\.action\.RECOGNIZE"/);
-    assert.match(entries[0]![2]!, /android:targetPackage="dev\.leoperez\.wave"/);
-    assert.match(
-      entries[0]![2]!,
-      /android:targetClass="expo\.modules\.wavenative\.recognize\.RecognizeShortcutActivity"/,
+  /** The shortcuts of Wave's icon as the resource declares them, in order. */
+  const launcherShortcuts = () =>
+    [...shortcuts.matchAll(/<shortcut\s([^>]*?)>([\s\S]*?)<\/shortcut>/g)].map(
+      ([, attributes, body]) => ({
+        id: /android:shortcutId="([^"]*)"/.exec(attributes!)?.[1],
+        label: /android:shortcutShortLabel="@string\/([^"]*)"/.exec(attributes!)?.[1] ?? "",
+        icon: /android:icon="([^"]*)"/.exec(attributes!)?.[1] ?? "",
+        action: /android:action="([^"]*)"/.exec(body!)?.[1],
+        opens: [
+          /android:targetPackage="([^"]*)"/.exec(body!)?.[1],
+          /android:targetClass="([^"]*)"/.exec(body!)?.[1],
+        ],
+      }),
     );
+
+  test("Wave's icon has Recognize Song, Search and Shuffle Favorites, each labelled in both languages", () => {
+    const files = shareShortcutFiles("dev.leoperez.wave");
+    /** String [name] in every file of the resource folder [folder]. */
+    const text = (folder: string, name: string) =>
+      Object.entries(files).flatMap(([path, xml]) =>
+        path.startsWith(`${folder}/`)
+          ? [...xml.matchAll(new RegExp(`<string name="${name}">([^<]*)</string>`, "g"))].map(
+              ([, value]) => value,
+            )
+          : [],
+      );
+    assert.deepEqual(
+      launcherShortcuts().map(({ id, label, action }) => [
+        id,
+        action,
+        text("values", label),
+        text("values-pt", label),
+      ]),
+      [
+        [
+          "recognize_song",
+          "dev.leoperez.wave.action.RECOGNIZE",
+          ["Recognize Song"],
+          ["Reconhecer música"],
+        ],
+        ["search", "dev.leoperez.wave.action.SEARCH", ["Search"], ["Buscar"]],
+        [
+          "shuffle_favorites",
+          "dev.leoperez.wave.action.SHUFFLE_FAVORITES",
+          ["Shuffle Favorites"],
+          ["Favoritas no aleatório"],
+        ],
+      ],
+    );
+  });
+
+  test("every shortcut forwards its action without clearing Wave's existing task", () => {
+    for (const { opens } of launcherShortcuts())
+      assert.deepEqual(opens, [
+        "dev.leoperez.wave",
+        "expo.modules.wavenative.recognize.RecognizeShortcutActivity",
+      ]);
     const manifest = addShareShortcuts(addShareShortcuts(prebuildManifest()));
     const forwarders = application(manifest).activity!.filter(
       (activity) =>
@@ -149,13 +195,9 @@ describe("shareShortcutFiles", () => {
       "android:excludeFromRecents": "true",
       "android:noHistory": "true",
     });
-    assert.match(
-      shareShortcutFiles("dev.leoperez.wave")["values/recognize.xml"]!,
-      />Recognize Song</,
-    );
   });
 
-  test("the app icon shortcut shows the audio bars on a coloured ground; the tile keeps the white glyph Android tints", () => {
+  test("each shortcut shows its white glyph on the same coloured ground; the tile keeps the glyph Android tints", () => {
     const files = shareShortcutFiles("dev.leoperez.wave");
     /** The file a `@type/name` reference resolves to, whatever its qualifiers. */
     const resource = (reference: string): string => {
@@ -166,31 +208,34 @@ describe("shareShortcutFiles", () => {
       assert.ok(path, `no file for ${reference}`);
       return files[path]!;
     };
-    const shortcutIcon = /<shortcut\s[^>]*android:icon="([^"]*)"/.exec(shortcuts)?.[1] ?? "";
     const tile = (application(addShareShortcuts(prebuildManifest())).service ?? []).find(
       (service) =>
         service.$["android:name"] === "expo.modules.wavenative.recognize.RecognizeTileService",
     );
     // Expo omits service icons from its manifest attribute type.
     const tileIcon = (tile?.$ as Record<string, string> | undefined)?.["android:icon"] ?? "";
-    assert.notEqual(shortcutIcon, tileIcon);
-
-    const adaptive = resource(shortcutIcon);
-    assert.match(adaptive, /<adaptive-icon/);
-    const background = /<background android:drawable="@color\/(\w+)"/.exec(adaptive)?.[1];
-    const colour = new RegExp(`<color name="${background}">(#[0-9A-Fa-f]{6})</color>`).exec(
-      files["values/recognize.xml"]!,
-    )?.[1];
-    assert.ok(colour, "the background is a colour resource");
-    assert.notEqual(colour.toUpperCase(), "#FFFFFF");
-    const foreground = /<foreground android:drawable="([^"]*)"/.exec(adaptive)?.[1] ?? "";
-    assert.match(resource(foreground), /android:viewportWidth="108"/);
-    // Recognize's glyph: five round-capped white bars, growing towards the middle.
-    for (const glyph of [resource(foreground), resource(tileIcon)]) {
-      assert.match(glyph, /android:pathData="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4"/);
-      assert.match(glyph, /android:strokeColor="#FFFFFFFF"/);
-      assert.match(glyph, /android:strokeWidth="2"/);
-      assert.match(glyph, /android:strokeLineCap="round"/);
+    const bars = "M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4";
+    const glyphs = [bars, "M3 10a7 7 0 1 0 14 0", "M18 4l3 3l-3 3"];
+    const drawn = (xml: string, path: string) => {
+      assert.ok(xml.includes(`android:pathData="${path}`), path);
+      assert.match(xml, /android:strokeColor="#FFFFFFFF"/);
+      assert.match(xml, /android:strokeWidth="2"/);
+      assert.match(xml, /android:strokeLineCap="round"/);
+    };
+    drawn(resource(tileIcon), bars);
+    const icons = launcherShortcuts().map(({ icon }) => icon);
+    assert.equal(new Set([...icons, tileIcon]).size, 4);
+    for (const [index, icon] of icons.entries()) {
+      const adaptive = resource(icon);
+      assert.match(adaptive, /<adaptive-icon/);
+      const background = /<background android:drawable="@color\/(\w+)"/.exec(adaptive)?.[1];
+      const colour = new RegExp(`<color name="${background}">(#[0-9A-Fa-f]{6})</color>`).exec(
+        files["values/recognize.xml"]!,
+      )?.[1];
+      assert.equal(colour, "#006A5F");
+      const foreground = /<foreground android:drawable="([^"]*)"/.exec(adaptive)?.[1] ?? "";
+      assert.match(resource(foreground), /android:viewportWidth="108"/);
+      drawn(resource(foreground), glyphs[index]!);
     }
   });
 });

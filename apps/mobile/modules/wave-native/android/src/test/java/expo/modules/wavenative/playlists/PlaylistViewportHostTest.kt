@@ -35,6 +35,7 @@ class PlaylistViewportHostTest {
   private val commands = mutableListOf<Map<String, Any>>()
   private val needed = mutableListOf<IntRange>()
   private val anchors = mutableListOf<PlaylistAnchor>()
+  private val scrollStates = mutableListOf<String>()
   private val covers = object : PlaylistCovers {
     override fun create(context: Context) = View(context)
     override fun bind(view: View, uri: String?, size: Int) { coverBinds += uri to size }
@@ -44,6 +45,7 @@ class PlaylistViewportHostTest {
     override fun timing(event: Map<String, Any>) = Unit
     override fun anchor(anchor: PlaylistAnchor) { anchors += anchor }
     override fun offset(pixels: Int) = Unit
+    override fun scrollState(state: String) { scrollStates += state }
     override fun needMenus(first: Int, last: Int) { needed += first..last }
   }
   private val host = PlaylistViewportHost(activity, covers, events)
@@ -335,6 +337,24 @@ class PlaylistViewportHostTest {
     host.scrollToOffset(100, false)
     settle()
     assertEquals(0, host.offsetNow())
+  }
+
+  @Test fun aFingersScrollIsToldApartFromTheListsOwn() {
+    rows(200)
+    host.scrollToOffset(400, false)
+    settle()
+    assertEquals("a jump has no states", emptyList<String>(), scrollStates)
+    host.scrollToOffset(800, true)
+    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
+    assertEquals(listOf("settling", "idle"), scrollStates)
+    scrollStates.clear()
+    val down = SystemClock.uptimeMillis()
+    touch(host.list, MotionEvent.ACTION_DOWN, 100f, 500f, down)
+    touch(host.list, MotionEvent.ACTION_MOVE, 100f, 300f, down)
+    touch(host.list, MotionEvent.ACTION_MOVE, 100f, 200f, down)
+    assertEquals(listOf("dragging"), scrollStates)
+    touch(host.list, MotionEvent.ACTION_CANCEL, 100f, 200f, down)
+    assertEquals(listOf("dragging", "idle"), scrollStates)
   }
 
   @Test fun farRowsHoldTheirWholePlan() {

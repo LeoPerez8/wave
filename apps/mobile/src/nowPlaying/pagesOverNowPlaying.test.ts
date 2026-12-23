@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
+import { createElement } from "react";
+import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import type { SongLink } from "@wave/core";
 
 import { loadWithStubs, stubImports } from "../perf/renderHarness.ts";
@@ -15,7 +17,7 @@ const app = {
   toast: null as { run: () => void } | null,
   events: [] as unknown[],
 };
-Object.assign(globalThis, { __pagesOver: app });
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, __pagesOver: app });
 const event = (name: string) =>
   `(value) => { globalThis.__pagesOver.events.push(["${name}", value]); }`;
 const router = `{ push: ${event("push")}, navigate: ${event("navigate")} }`;
@@ -85,6 +87,42 @@ test("with Now Playing closed, a page only opens", () => {
   app.shown = false;
   search.openSearch("Le Freak Chic");
   assert.deepEqual(app.events, [["navigate", "/search"]]);
+});
+
+test("Search in Wave from a page over the tabs opens over it, so Back returns to that page", () => {
+  Object.assign(app, { shown: false, path: "/library/playlist/4" });
+  search.openSearch("Le Freak Chic");
+  assert.deepEqual(app.events, [["navigate", "/search"]]);
+});
+
+/** A mounted Search screen, which keeps the queries it's asked for. */
+const searchScreen = async () => {
+  const asked: string[] = [];
+  const onQuery = (query: string) => void asked.push(query);
+  function Screen() {
+    search.useSearchRequests(onQuery);
+    return null;
+  }
+  let tree!: ReactTestRenderer;
+  await act(async () => {
+    tree = create(createElement(Screen));
+  });
+  return { asked, close: () => act(async () => tree.unmount()) };
+};
+
+test("the query goes to the Search that shows: the kept tab, or the one opened over a page", async () => {
+  // A Search opened by the tests above takes the query they left waiting.
+  await (await searchScreen()).close();
+  const kept = await searchScreen();
+  search.openSearch("Le Freak Chic");
+  assert.deepEqual(kept.asked, ["Le Freak Chic"]);
+  app.path = "/library/playlist/4";
+  search.openSearch("Good Times Chic");
+  const over = await searchScreen();
+  assert.deepEqual(over.asked, ["Good Times Chic"]);
+  assert.deepEqual(kept.asked, ["Le Freak Chic"]);
+  await over.close();
+  await kept.close();
 });
 
 test("See recognized songs opens their page in sight, or uncovers it when it is already there", () => {

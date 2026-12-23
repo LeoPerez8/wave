@@ -33,6 +33,7 @@ class PlaylistViewportSourceTest {
     override fun timing(event: Map<String, Any>) { timings += event }
     override fun anchor(anchor: PlaylistAnchor) = Unit
     override fun offset(pixels: Int) = Unit
+    override fun scrollState(state: String) = Unit
     override fun needMenus(first: Int, last: Int) = Unit
   }
   /** The worker's runs happen at once; what they post waits here until [deliver]. */

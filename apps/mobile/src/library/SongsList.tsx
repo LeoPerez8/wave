@@ -9,8 +9,6 @@ import { View } from "react-native";
 
 import { SongList } from "@/songs/SongList";
 import { songsListEntry } from "@/songs/songListSources";
-import { openTrackActionsById } from "@/playback/ActionsMenu";
-import { runSummarySwipe } from "@/playback/rowSwipe";
 import { grid } from "@/catalog/grid";
 import { useChromeInset } from "@/chrome/chrome";
 import { EmptyState } from "@/components/EmptyState";
@@ -25,6 +23,7 @@ import { useDragSelectPreview } from "./dragSelectPreview.ts";
 import { useDragSelect } from "@/selection/useDragSelect";
 import { useListSelection } from "@/selection/useListSelection";
 
+import { findableSongListProps } from "./findableSongList";
 import { FindFrame, FindHead, useFindInLegendList } from "./FindInPlaylist";
 import { folderPhrase } from "./folderPhrase";
 import { useScanRoots, useScanStatus } from "./hooks";
@@ -245,30 +244,16 @@ function PagedSongList({
     <FindFrame find={find} of="songs">
       <SongList
         {...listProps}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
+        {...findableSongListProps(find, spine, bottomInset)}
         ref={list}
         className="flex-1"
-        data={shownIds}
-        keyExtractor={songIdKey}
         song={source}
         extraData={version}
         context={SONGS_CONTEXT}
         selection={listSelection}
         dragSelect={dragSelect}
         onPlay={(id) => void playTrackIds(order.ids, missing, order.ids.indexOf(id), SONGS_CONTEXT)}
-        onMenu={(id, options) => openTrackActionsById(id, options)}
-        onSongSwipe={(id, shown) => runSummarySwipe(id, shown)}
-        spine={found === null ? spine : undefined}
         onViewableItemsChanged={onViewableItemsChanged}
-        contentContainerStyle={{
-          paddingLeft: grid.margin,
-          paddingRight: grid.margin,
-          // Lets the last row scroll out from under the floating mini player (or selection bar).
-          paddingBottom: bottomInset,
-          minHeight: find.minHeight,
-        }}
-        initialScrollOffset={find.initialScrollOffset}
         ListHeaderComponent={
           <SpineHead spine={spine}>
             <FindHead find={find} header={header} of="songs" allRead={findTexts !== null} />

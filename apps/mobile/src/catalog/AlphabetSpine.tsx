@@ -1,13 +1,24 @@
-import { spinePlacement, spineStep, type IndexEntry, MOTION_MS } from "@wave/core";
+import {
+  spineKind,
+  spineLabel,
+  spineName,
+  spinePlacement,
+  spineStep,
+  type IndexEntry,
+  MOTION_MS,
+} from "@wave/core";
 import * as Haptics from "expo-haptics";
 import { memo, useCallback, useMemo, useState } from "react";
 import { AccessibilityInfo, StyleSheet, useWindowDimensions, View } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, {
   ReduceMotion,
+  type SharedValue,
   useAnimatedStyle,
+  useDerivedValue,
   useReducedMotion,
   useSharedValue,
+  withDelay,
   withTiming,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
@@ -25,8 +36,12 @@ import { useLocalisation } from "@/localisation/localisation";
 const LABEL_HEIGHT = 14;
 /** Spine letters grow with the system font size up to this, then thin out instead. */
 const MAX_FONT_SCALE = 1.3;
-/** The letter plate beside the finger. */
+/** A place's width, for a drawn year or month at that size: it reaches past the letters' column on both sides. */
+const PLACE_WIDTH = CELL * 5;
+/** The plate beside the finger: a letter's square, as wide as a date needs. */
 const PLATE = CELL * 10;
+/** The plate's type: a month in full takes a smaller one than a year. */
+const PLATE_TEXT = { letters: "index", years: "title1", months: "title2" } as const;
 /** The plate sits this far left of the spine's touch target, clear of the thumb. */
 const PLATE_GAP = CELL * 2;
 /** How small the plate starts as it grows in. */
@@ -38,7 +53,7 @@ const PLATE_FROM = 0.92;
 const FADE = { easing: ENTRY.ease, reduceMotion: ReduceMotion.Never } as const;
 
 type Props = {
-  /** The list's letters (Core `spineEntries`), each with the row it starts on. */
+  /** The list's letters, years or months (Core `spineEntries`, `dateSpineEntries`), each with the row it starts on. */
   entries: readonly IndexEntry[];
   /** Called once per letter change; jump the list to that row. */
   onJump: (entry: IndexEntry) => void;
@@ -49,19 +64,27 @@ type Props = {
    * margin: the spine starts right under it (Core's `spinePlacement`, #2384).
    */
   headHeight?: number | undefined;
+  /**
+   * The list's scroll, for a head that leaves too little room under it (a playlist's cover): the
+   * spine then goes up with the head and stops at the list's top, with that whole height to fill.
+   */
+  scroll?: SharedValue<number> | undefined;
 };
 
-/** What the spine shows: the letter last chosen, and whether a finger still holds it. */
+/** Nothing holds the spine in place: it follows its head. */
+const LOOSE = -1;
+
+/** What the spine shows: the place last chosen, and whether a finger still holds it. */
 type Chosen = { readonly letter: string | null; readonly held: boolean };
 
 /**
  * Wave's signature move: a thin, tracked A–Z spine on the right edge, every
- * letter in a fixed place. Dragging it sets the letter in a plate beside the
+ * letter in a fixed place; a list sorted by date has its years or months there (#2660). Dragging it sets the letter in a plate beside the
  * finger, jumps the list there with a haptic tick per letter, and leaves the
  * list in view underneath.
  */
-export function AlphabetSpine({ entries, onJump, topRow, headHeight = 0 }: Props) {
-  const { strings } = useLocalisation();
+export function AlphabetSpine({ entries, onJump, topRow, headHeight = 0, scroll }: Props) {
+  const { strings, language } = useLocalisation();
   const reduceMotion = useReducedMotion();
   const chromeInset = useChromeInset();
   const { fontScale } = useWindowDimensions();
@@ -74,15 +97,28 @@ export function AlphabetSpine({ entries, onJump, topRow, headHeight = 0 }: Props
       spinePlacement(entries, {
         space,
         padding: CELL * 2,
-        head: headHeight,
+        head: scroll === undefined ? headHeight : 0,
         slotHeight: grid.spineSlot,
         labelHeight: LABEL_HEIGHT * Math.min(fontScale, MAX_FONT_SCALE),
       }),
-    [entries, space, fontScale, headHeight],
+    [entries, space, fontScale, headHeight, scroll],
+  );
+  const kind = spineKind(entries);
+  const labels = useMemo(
+    () => layout.slots.map((slot) => (slot.label ? spineLabel(slot.letter, language) : null)),
+    [layout, language],
   );
   // The plate follows the finger without crossing to JavaScript.
   const fingerY = useSharedValue(0);
   const shown = useSharedValue(0);
+  // Where a finger took the spine: a jump scrolls the head away, and the places stay under the
+  // finger until it lifts.
+  const heldAt = useSharedValue(LOOSE);
+  const followed = useDerivedValue(() => {
+    if (scroll === undefined) return 0;
+    return heldAt.get() === LOOSE ? Math.max(0, headHeight - scroll.get()) : heldAt.get();
+  }, [scroll, headHeight]);
+  const followStyle = useAnimatedStyle(() => ({ transform: [{ translateY: followed.get() }] }));
   const move = useCallback(
     (entry: IndexEntry) => {
       setChosen({ letter: entry.letter, held: true });
@@ -109,6 +145,7 @@ export function AlphabetSpine({ entries, onJump, topRow, headHeight = 0 }: Props
       "worklet";
       const y = event.y - CELL;
       heldLetter.set(null);
+      heldAt.set(followed.get());
       shown.set(withTiming(1, { duration: MOTION_MS.tap, ...FADE }));
       moveOnUI(y);
     },
@@ -122,6 +159,14 @@ export function AlphabetSpine({ entries, onJump, topRow, headHeight = 0 }: Props
       // Out in half the time it came in, so the rows it lands on are clear at once.
       shown.set(withTiming(0, { duration: MOTION_MS.tap / 2, ...FADE }));
       heldLetter.set(null);
+      // Once the plate is gone, so it never moves with the spine.
+      heldAt.set(
+        withDelay(
+          MOTION_MS.tap / 2,
+          withTiming(LOOSE, { duration: 0, reduceMotion: ReduceMotion.Never }),
+          ReduceMotion.Never,
+        ),
+      );
       scheduleOnRN(release);
     },
   });
@@ -147,10 +192,11 @@ export function AlphabetSpine({ entries, onJump, topRow, headHeight = 0 }: Props
     if (entry === undefined) return;
     setChosen({ letter: entry.letter, held: false });
     onJump(entry);
-    AccessibilityInfo.announceForAccessibility(entry.letter);
+    AccessibilityInfo.announceForAccessibility(spineName(entry.letter, language));
   };
 
   const active = chosen.held ? chosen.letter : null;
+  const current = chosen.letter ?? entries[0]?.letter ?? "";
 
   return (
     <View
@@ -159,28 +205,29 @@ export function AlphabetSpine({ entries, onJump, topRow, headHeight = 0 }: Props
       style={{ top: 0, bottom: chromeInset, right: grid.spineInset, left: 0, paddingTop: top }}
       onLayout={(event) => setSpace(event.nativeEvent.layout.height)}
     >
-      <View pointerEvents="box-none" style={{ height: railHeight }}>
+      <Animated.View pointerEvents="box-none" style={[{ height: railHeight }, followStyle]}>
         <Animated.View
           pointerEvents="none"
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
           className="absolute items-center justify-center bg-fill"
           style={[
-            { top: 0, right: grid.spineHit + PLATE_GAP, width: PLATE, height: PLATE },
+            { top: 0, right: grid.spineHit + PLATE_GAP, minWidth: PLATE, height: PLATE },
+            kind !== "letters" && styles.datePlate,
             plateStyle,
           ]}
         >
-          <Text variant="index" allowFontScaling={false}>
-            {chosen.letter}
+          <Text variant={PLATE_TEXT[kind]} allowFontScaling={false} numberOfLines={1}>
+            {chosen.letter === null ? null : spineName(chosen.letter, language)}
           </Text>
         </Animated.View>
         <GestureDetector gesture={pan}>
           <View
             accessible
             accessibilityRole="adjustable"
-            accessibilityLabel={strings.library.alphabetIndex}
-            accessibilityHint={strings.library.alphabetHint}
-            accessibilityValue={{ text: chosen.letter ?? entries[0]?.letter ?? "" }}
+            accessibilityLabel={strings.library.spineLabels[kind]}
+            accessibilityHint={strings.library.spineHints[kind]}
+            accessibilityValue={{ text: spineName(current, language) }}
             accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
             onAccessibilityAction={(event) =>
               step(event.nativeEvent.actionName === "increment" ? 1 : -1)
@@ -188,44 +235,41 @@ export function AlphabetSpine({ entries, onJump, topRow, headHeight = 0 }: Props
             // The touch target is wider than the drawn spine (48dp minimum).
             style={[styles.rail, { width: grid.spineHit, paddingLeft: grid.spineHit - grid.spine }]}
           >
-            {layout.slots.map((slot) => (
+            {layout.slots.map((slot, place) => (
               <Mark
                 key={slot.letter}
-                letter={slot.letter}
-                label={slot.label}
+                label={labels[place] ?? null}
                 active={slot.letter === active}
                 height={layout.slotHeight}
               />
             ))}
           </View>
         </GestureDetector>
-      </View>
+      </Animated.View>
     </View>
   );
 }
 
-/** One place on the spine: its letter, or a dot when it isn't drawn. */
+/** One place on the spine: its letter or date, or a dot when it isn't drawn. */
 const Mark = memo(function Mark({
-  letter,
   label,
   active,
   height,
 }: {
-  letter: string;
-  label: boolean;
+  label: string | null;
   active: boolean;
   height: number;
 }) {
   return (
-    <View className="items-center justify-center" style={{ height }}>
-      {label ? (
+    <View className="items-center justify-center" style={[styles.place, { height }]}>
+      {label !== null ? (
         <Text
           variant="spine"
           tone={active ? "accent" : "secondary"}
           maxFontSizeMultiplier={MAX_FONT_SCALE}
           className="text-center"
         >
-          {letter}
+          {label}
         </Text>
       ) : (
         <View className={active ? "bg-accent" : "bg-secondary"} style={styles.dot} />
@@ -236,5 +280,7 @@ const Mark = memo(function Mark({
 
 const styles = StyleSheet.create({
   rail: { paddingVertical: CELL, alignSelf: "flex-end" },
+  place: { width: PLACE_WIDTH, alignSelf: "center" },
+  datePlate: { paddingHorizontal: CELL * 2 },
   dot: { width: CELL / 4, height: CELL / 4 },
 });

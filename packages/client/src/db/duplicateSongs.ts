@@ -40,7 +40,7 @@ const fileKeyOf = (db: LibraryDatabase, songId: number, syncId: string | null): 
  * (`joinSongStars`); the other phones tell by the removal, stamped alike, that the star moved
  * (`joinMovedStars`).
  *
- * Migration 0099 runs it, so its SQL names its columns: Drizzle's inserts and whole-row reads
+ * Migration 0100 runs it, so its SQL names its columns: Drizzle's inserts and whole-row reads
  * name every column of today's schema, a later migration's too.
  */
 const joinStars = (db: LibraryDatabase, into: number, gone: number, rule: JoinedStarRule): void => {

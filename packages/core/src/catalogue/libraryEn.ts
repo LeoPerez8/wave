@@ -183,6 +183,9 @@ export const libraryEn = {
   songLabel: (title: string, artist: string): string => `${title}, song by ${artist}`,
   coverLabel: (title: string, byline: string, detail: string): string =>
     `${title} by ${byline}, ${detail}`,
+  /** TalkBack's on an album page's cover, a button, and on the cover it opens. */
+  viewCover: (title: string): string => `View cover of ${title}`,
+  coverOf: (title: string): string => `Cover of ${title}`,
   playlistLabel: (name: string, detail: string): string => `${name}, playlist, ${detail}`,
   artistRow: "Artist",
   albumRow: (artist: string): string => `Album · ${artist}`,
@@ -202,8 +205,13 @@ export const libraryEn = {
     unavailable: "unavailable",
     nowPlaying: "now playing",
   },
-  alphabetIndex: "Alphabet index",
-  alphabetHint: "Swipe up or down to jump to a letter",
+  /** The spine beside a long list, as TalkBack names it, by what its places are. */
+  spineLabels: { letters: "Alphabet index", years: "Date index", months: "Date index" },
+  spineHints: {
+    letters: "Swipe up or down to jump to a letter",
+    years: "Swipe up or down to jump to a year",
+    months: "Swipe up or down to jump to a month",
+  },
   compactTitleHint: "Goes back to the top",
   /** Selection mode's header and bar. */
   selected: (count: number): string => `${n(count)} selected`,
@@ -244,6 +252,7 @@ export const libraryEn = {
     releaseDate: "Release date",
     name: "Name",
     songCount: "Most songs",
+    year: "Year",
   },
   sortDirections: {
     aToZ: "A to Z",
@@ -271,6 +280,7 @@ export const libraryEn = {
     artist: "Find in artist",
     favorites: "Find in Favorites",
     genre: "Find in genre",
+    settings: "Search Settings",
   },
   noMatch: {
     history: "No plays match",
@@ -283,6 +293,7 @@ export const libraryEn = {
     artist: "No songs match",
     favorites: "No songs match",
     genre: "No songs match",
+    settings: "No settings match",
   },
   /** The Library's shelf, picked from its title's long press. */
   shelfUnderLibrary: "Shelf under the Library",

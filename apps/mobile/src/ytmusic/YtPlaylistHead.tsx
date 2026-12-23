@@ -170,7 +170,9 @@ function YtPlaylistActionsMenu({
       case "pauseDownloads":
       case "resumeDownloads":
         return [menu.downloadsChoice(entry.action, group)];
-      // A playlist Wave owns alone: one it doesn't isn't renamed, shared, fixed or deleted.
+      // A playlist Wave owns alone: one it doesn't isn't pinned, renamed, shared, fixed or deleted.
+      case "pinPlaylist":
+      case "unpinPlaylist":
       case "renamePlaylist":
       case "share":
       case "collaboration":

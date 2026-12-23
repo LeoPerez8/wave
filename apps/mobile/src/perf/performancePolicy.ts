@@ -332,6 +332,13 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
       "Following an artist searches the Library's artists by name before Deezer answers (#808). It shares the Artists list's query and builds one finder per list version; typing only asks the finder.",
     capabilities: ["library/hooks.ts#useArtists"],
   },
+  "library/recognizedSelection.ts#useRecognizedSelection": {
+    howOften:
+      "Only while Recognized songs is selecting: the shared songs query, followed until the selection ends. Opening the page or a row's menu reads nothing.",
+    reason:
+      "A selected match acts as its Library song when there is one (#2668), so the bar needs the Library's songs and its finder once rows are checked. It shares the Songs list's query and the finder kept for those rows. recognizedSelection.test.ts covers that nothing is read before selecting.",
+    capabilities: ["library/hooks.ts#songs"],
+  },
   "library/hooks.ts#listArtists": {
     howOften:
       "Once per shared query source version while followed; all active readers share the result.",
@@ -424,6 +431,20 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
       "Once per streamed song tapped in Search; finder reads are shared per Library version.",
     reason:
       "A tap on a streamed result asks whether the Library has it as a file, so its Magic Queue starts from the file (#958). Nothing follows the finder while rows render.",
+    capabilities: ["ytmusic/libraryFinder.ts#currentLibraryFinder"],
+  },
+  "search/openRecent.ts#librarySongNow": {
+    howOften:
+      "Once per tap on a Library song among the recent searches whose saved id no longer names it; finder reads are shared per Library version.",
+    reason:
+      "A song a scan gave another id is found again by its names, so the tap plays it and never the song that has its id now (#2662). Showing the list reads nothing.",
+    capabilities: ["ytmusic/libraryFinder.ts#currentLibraryFinder"],
+  },
+  "search/openRecent.ts#playRecentSong": {
+    howOften:
+      "Once per tap on a streamed song among the recent searches while YT Music is off; finder reads are shared per Library version.",
+    reason:
+      "With YT Music off the tap plays the Library's file of the song when it has one, as search does (#2662). Showing the list reads nothing.",
     capabilities: ["ytmusic/libraryFinder.ts#currentLibraryFinder"],
   },
   "search/playFromLyricLine.ts#isCurrent": {
@@ -1154,6 +1175,12 @@ export const ARTWORK_URI_BUILDERS: Record<string, Exception> = {
       "The one artwork helper (#726): picks thumbnail, medium or original and builds the URI, with one fallback order.",
   },
 };
+/** Beside that helper, in its module: what names an image the provider draws, not a file. */
+export const DRAWN_ARTWORK_URI_BUILDERS: Record<string, Exception> = {
+  "@wave/client/artworkUri.ts#mosaicUri": {
+    reason: "A playlist's four covers as the one image the artwork provider draws (#2699).",
+  },
+};
 
 /** Press targets: Wave's animated Press, and React Native's and Gesture Handler's own. */
 export const PRESS_SEEDS = [
@@ -1191,6 +1218,10 @@ export const OWN_PRESS: Record<string, Exception> = {
   "library/ArtistAwards.tsx#ArtistAwards": {
     reason:
       "Its own face: an award's two-line row with a chevron that opens and closes its wins in place.",
+  },
+  "library/HistoryDayHead.tsx#HistoryDayHead": {
+    reason:
+      "Its own face: a day's catalog line with a chevron, which opens the months to go to under it.",
   },
   "library/PlaylistItems.tsx#AddSongsTile": {
     reason: "Its own face: a cover-sized square plus an Add Songs row label.",
@@ -1300,6 +1331,9 @@ export const OWN_PRESS: Record<string, Exception> = {
   },
   "catalog/AlbumBackCover.tsx#ArtistLine": {
     reason: "An album page's artist line is a link to the artist.",
+  },
+  "catalog/AlbumBackCover.tsx#PageCover": {
+    reason: "An album's cover opens it at full width: the artwork is the control's face.",
   },
   "catalog/PlaylistHead.tsx#PlaylistHead": {
     reason: "The playlist's cover opens its image card: the artwork is the control's face.",
@@ -1516,6 +1550,9 @@ export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
   },
   "playback/mixedItems.ts#ownKinds": { bound: "the four item kinds, fixed" },
   "home/mixPreDownload.ts#shown": { bound: "one entry per Home mix section, a fixed few" },
+  "catalog/composedMosaics.ts#composing": {
+    bound: "one per playlist mosaic being drawn, removed once drawn or failed",
+  },
   "catalog/songArtwork.ts#pending": {
     bound: "one per distinct visible cover and size being resolved, removed on settlement",
   },

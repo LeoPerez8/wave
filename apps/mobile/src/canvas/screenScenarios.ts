@@ -7,14 +7,18 @@ import {
   communityLookRow,
   lookSnapshot,
   lyricCardColours,
+  sortLabelFor,
   upNext,
   writeGlassSettings,
   writeLookSnapshot,
+  type BrowseSort,
   type GlassSettings,
   type LookRow,
   type PageGradientMode,
 } from "@wave/core";
-import type { ArtistRow, SongRow } from "@wave/client";
+import type { ArtistRow, PlaylistRow, SongRow } from "@wave/client";
+import type { NativeYtSong } from "@/native/waveYtMusic";
+import { readLibrary } from "./libraryRead";
 import { getCanvasParams } from "./params";
 import type { RelatedFixture } from "./relatedFixture";
 import type { CanvasScenario, UntargetedScenario } from "./scenarios";
@@ -31,6 +35,34 @@ const screen = (name: string, route: string, shows: string): UntargetedScenario 
 
 const waitFor = <T>(read: () => T | null | undefined): Promise<T> =>
   waitForControl(read, "Canvas screen");
+
+/** Library › Albums or Artists in [sort]'s order (#2659), with its Sort card open when [card]. */
+function sortedList(
+  list: "albums" | "artists",
+  sort: BrowseSort,
+  card: boolean,
+): UntargetedScenario {
+  const label = sortLabelFor("en")(sort);
+  return {
+    ...screen(
+      `library-${list}-${card ? "sort-card" : "sorted"}`,
+      `/library/${list}`,
+      card
+        ? `The Sort card of the Library's ${list}, on "${label}".`
+        : `The Library's ${list} sorted by "${label}".`,
+    ),
+    open: async () => {
+      await releaseNoticeSaid();
+      const { setBrowseSort } = await import("@/library/browseSort");
+      setBrowseSort(list, sort);
+      // An empty Library shows its first run, which has no Sort button.
+      if (!card || (await readLibrary((store) => store.listAlbums)).length === 0) return;
+      const { currentLocalisation } = await import("@/localisation/localisation");
+      const { language, strings } = currentLocalisation();
+      await press(strings.library.sortButton(sortLabelFor(language)(sort)));
+    },
+  };
+}
 
 /** Press a rendered slot (a button, or a toggle such as Lyrics) so its component-local state opens. */
 export const press = async (label: string): Promise<void> => {
@@ -86,9 +118,73 @@ export const releaseNoticeSaid = async (): Promise<void> => {
   await waitFor(() => (okButton() === undefined ? true : null));
 };
 
+/** Taps the cover on the page of the album called [title], once nothing covers it. */
+const openCover = async (title: string): Promise<void> => {
+  const { currentLocalisation } = await import("@/localisation/localisation");
+  await releaseNoticeSaid();
+  await press(currentLocalisation().strings.library.viewCover(title));
+};
+
 /** Waits for [tab] to be the one on, after it was pressed: its pill is filled. */
 const tabOn = (tab: HTMLElement): Promise<true> =>
   waitFor(() => (tab.querySelector(".bg-fill") === null ? null : true));
+
+/** The list [element] is in, once it's tall enough to scroll past its head. */
+const scrollingList = (element: HTMLElement): Promise<HTMLElement> =>
+  waitFor(() => {
+    let node: HTMLElement | null = element.parentElement;
+    while (
+      node !== null &&
+      !(
+        node.scrollHeight > node.clientHeight + 640 &&
+        ["auto", "scroll"].includes(getComputedStyle(node).overflowY)
+      )
+    )
+      node = node.parentElement;
+    return node;
+  });
+
+/** Scrolls the list around [element] past its page's head, once it's taller than the screen. */
+const scrollPast = async (element: HTMLElement): Promise<void> => {
+  const list = await scrollingList(element);
+  await waitFor(() => {
+    list.scrollTop = 640;
+    return list.scrollTop >= 640 ? true : null;
+  });
+};
+
+/** A finger takes [list] and stays, so what its scrolling shows stays too. */
+const touchList = (list: HTMLElement): void => {
+  list.dispatchEvent(new Event("touchstart"));
+};
+
+/** A playlist page's Add Songs tile, right over its first song. */
+const addSongsTile = async (): Promise<HTMLElement> => {
+  const { currentLocalisation } = await import("@/localisation/localisation");
+  const { addSongs } = currentLocalisation().strings.playlists;
+  return waitFor(() => document.querySelector<HTMLElement>(`[aria-label="${addSongs}"]`));
+};
+
+/** Opens [playlist] by Release date, newest first; its Add Songs tile. */
+const playlistByReleaseDate = async (playlist: PlaylistRow): Promise<HTMLElement> => {
+  const { openPlaylist } = await import("@/library/routes");
+  const { playlistSongSetting } = await import("@/library/playlistSongSetting");
+  playlistSongSetting(playlist.syncId ?? String(playlist.id)).set({
+    key: "releaseDate",
+    descending: true,
+  });
+  openPlaylist(playlist.id, playlist);
+  await releaseNoticeSaid();
+  return addSongsTile();
+};
+
+/** Has the queue play playlist [playlistId] from its Library song number [start], or its last. */
+const playInPlaylist = async (playlistId: number, start: number): Promise<void> => {
+  const { queuePlaylist, queueRestored } = await import("./playlistQueue");
+  const detail = await readLibrary((store) => store.getPlaylist(playlistId));
+  await queueRestored();
+  await queuePlaylist(playlistId, detail?.items ?? [], start);
+};
 
 /**
  * [artist]'s page and its tabs: mixed with YouTube Music's songs and with an About
@@ -120,22 +216,7 @@ const artistTabs = async (
   await tabOn(pressed);
   if (scrolled) {
     // The page's own list, once it's taller than the screen: the scroller around its tab bar.
-    const list = await waitFor(() => {
-      let node: HTMLElement | null = pressed.parentElement;
-      while (
-        node !== null &&
-        !(
-          node.scrollHeight > node.clientHeight + 640 &&
-          ["auto", "scroll"].includes(getComputedStyle(node).overflowY)
-        )
-      )
-        node = node.parentElement;
-      return node;
-    });
-    await waitFor(() => {
-      list.scrollTop = 640;
-      return list.scrollTop >= 640 ? true : null;
-    });
+    await scrollPast(pressed);
   }
   await releaseNoticeSaid();
 };
@@ -521,43 +602,150 @@ const recentSearchesCleared = async (): Promise<void> => {
   await clearRecentSearches();
 };
 
-/** Recognizes made-up songs, then takes the newest off the list, or all of them with [all]. */
-const recognizedRemoved = async (all: boolean): Promise<void> => {
+/** Made-up recent searches in place of the snapshot's: an artist, an album and a song opened, over two texts. */
+const recentSearchesKept = async (): Promise<void> => {
+  await releaseNoticeSaid();
+  const { madeUpPicture } = await import("./madeUpPicture");
+  const { rememberOpened } = await import("@/search/recentSearches");
+  const cover = (index: number) => ({
+    thumbPath: null,
+    artworkPath: null,
+    imageUrl: madeUpPicture(index),
+  });
+  await readLibrary((store) => store.clearRecentSearches);
+  for (const query of ["ao vivo", "trilha sonora"])
+    await readLibrary((store) => store.rememberSearch(query));
+  await readLibrary((store) =>
+    store.rememberOpened({
+      kind: "song",
+      source: "library",
+      libraryId: -1,
+      // not UI text: a made-up song
+      title: "Marés",
+      artist: "Os Faróis",
+      artists: ["Os Faróis"],
+      album: null,
+      durationMs: 200_000,
+      explicit: false,
+      videoId: null,
+      ...cover(0),
+    }),
+  );
+  await readLibrary((store) =>
+    store.rememberOpened({
+      kind: "album",
+      // not UI text: a made-up album
+      title: "Someone Like Anyone (Live in Porto)",
+      artist: "Kings of Nowhere",
+      artists: ["Kings of Nowhere"],
+      year: null,
+      songCount: null,
+      libraryId: -1,
+      browseId: null,
+      ...cover(11),
+    }),
+  );
+  rememberOpened({ kind: "artist", name: "Night Ferry", browseId: null, ...cover(5) });
+  const { currentLocalisation } = await import("@/localisation/localisation");
+  const { removeValueFromRecentSearches } = currentLocalisation().strings.playbackText;
+  const remove = removeValueFromRecentSearches("Night Ferry");
+  await waitFor(() => document.querySelector(`[aria-label="${remove}"]`));
+};
+
+/** Match number [at], made up: [title] as Shazam names it, found on YT Music, with no cover. */
+const madeUpMatch = (title: string, at: number) => {
+  const heard = {
+    title,
+    artist: "Night Ferry",
+    album: null,
+    coverUrl: null,
+    isrc: null,
+    releaseYear: null,
+  };
+  const song: NativeYtSong = {
+    videoId: `canvas-${at}`,
+    title,
+    artists: ["Night Ferry"],
+    album: null,
+    durationMs: 200_000 + at * 15_000,
+    artworkUrl: null,
+    albumId: null,
+    explicit: false,
+  };
+  return [heard, { kind: "stream", song }] as const;
+};
+
+/** Fills Recognized songs with made-up matches of [titles], the last one newest. */
+const recognize = async (titles: readonly string[]): Promise<void> => {
   await releaseNoticeSaid();
   const { writeRecognizeMatch } = await import("@wave/core");
   const { readLibrary } = await import("./libraryRead");
-  const { clearRecognizedSongs, removeRecognizedSong } = await import("@/library/recognizedSongs");
   await readLibrary((store) => store.clearRecognizedSongs);
-  let newest = 0;
-  for (const [at, title] of ["Harbor Lights", "Low Lamp", "Glass Tide"].entries()) {
-    const match = writeRecognizeMatch({
-      title,
-      artist: "Night Ferry",
-      album: null,
-      coverUrl: null,
-      isrc: null,
-      releaseYear: null,
-    });
-    const kept = await readLibrary((store) =>
-      store.keepRecognizedSong(match, Date.now() - 60_000 * (3 - at), null),
+  for (const [at, title] of titles.entries()) {
+    const match = writeRecognizeMatch(...madeUpMatch(title, at));
+    await readLibrary((store) =>
+      store.keepRecognizedSong(match, Date.now() - 60_000 * (titles.length - at), null),
     );
-    newest = kept[0]!.id;
   }
-  await (all ? clearRecognizedSongs() : removeRecognizedSong(newest));
 };
 
-/** Dislikes made-up songs, then removes one as Disliked songs' Remove does. */
-const dislikeRemoved = async (): Promise<void> => {
+/** Keeps made-up matches, then removes the newest, or all, as Recognized songs does. */
+const recognizedRemoved = async (all: boolean): Promise<void> => {
+  await recognize(["Harbor Lights", "Low Lamp", "Glass Tide"]);
+  const { readLibrary } = await import("./libraryRead");
+  const { clearRecognizedSongs, removeRecognizedSong } = await import("@/library/recognizedSongs");
+  const [newest] = await readLibrary((store) => store.listRecognizedSongs);
+  await (all ? clearRecognizedSongs() : removeRecognizedSong(newest!.id));
+};
+
+const RECOGNIZED = ["Harbor Lights", "Low Lamp", "Glass Tide", "Paper Moonrise"];
+
+/** Recognized songs with made-up matches on screen; answers how to check its rows. */
+const recognizedShown = async (): Promise<(indexes: readonly number[]) => void> => {
+  await recognize(RECOGNIZED);
+  const { keepRecognizedMatch } = await import("@/library/recognizedSongs");
+  // The newest is kept as Recognize keeps it, which draws the list again.
+  keepRecognizedMatch(...madeUpMatch("Slow Ferry Home", RECOGNIZED.length));
+  return waitForControl(() => window.waveCanvasSelect, "recognized songs");
+};
+
+/** Recognized songs selecting, its three newest matches checked. */
+const recognizedSelecting = async (): Promise<void> => {
+  (await recognizedShown())([0, 1, 2]);
+};
+
+/** The newest match's long-press menu. */
+const recognizedMenu = async (): Promise<void> => {
+  await recognizedShown();
+  const { readRecognizeMatch } = await import("@wave/core");
+  const { readLibrary } = await import("./libraryRead");
+  const { openRecognizedSongMenu } = await import("@/library/recognizedSongMenu");
+  const [newest] = await readLibrary((store) => store.listRecognizedSongs);
+  const match = readRecognizeMatch<NativeYtSong>(newest!.match)!;
+  const { runPressedAt } = await import("@/motion/pressedRect");
+  const row = await waitFor(() =>
+    document.querySelector<HTMLElement>(`[aria-label^="${match.song.title}"]`),
+  );
+  const { left, top, right, bottom } = row.getBoundingClientRect();
+  runPressedAt({ left, top, right, bottom }, () =>
+    openRecognizedSongMenu({ id: newest!.id, at: newest!.at, match, files: null }, {}),
+  );
+};
+
+/** Dislikes made-up songs of [titles], which have no cover, the last one newest. */
+const dislike = async (titles: readonly string[]): Promise<void> => {
   await releaseNoticeSaid();
   const { keepDislikes } = await import("@/library/dislikes");
+  for (const [at, title] of titles.entries())
+    await keepDislikes([
+      { key: `yt:canvas-${at + 1}`, title, artists: ["Night Ferry"], durationMs: 200_000 },
+    ]);
+};
+
+/** Removes a made-up song's dislike as Disliked songs' Remove does. */
+const dislikeRemoved = async (): Promise<void> => {
+  await dislike(["Low Lamp", "Glass Tide"]);
   const { removeDislike } = await import("@/library/dislikeSongs");
-  const song = (key: string, title: string) => ({
-    key,
-    title,
-    artists: ["Night Ferry"],
-    durationMs: 200_000,
-  });
-  await keepDislikes([song("yt:canvas-1", "Low Lamp"), song("yt:canvas-2", "Glass Tide")]);
   await removeDislike("yt:canvas-1");
 };
 
@@ -833,6 +1021,14 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
     open: () => deletedPlaylists(3),
   },
   {
+    ...screen(
+      "recent-searches",
+      "/search",
+      "Recent searches: an artist, an album and a song opened from Search, over two texts, each with its ×.",
+    ),
+    open: recentSearchesKept,
+  },
+  {
     ...screen("recent-searches-cleared", "/search", "Recent searches just cleared, with Undo."),
     open: recentSearchesCleared,
   },
@@ -854,11 +1050,40 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
   },
   {
     ...screen(
+      "recognized-selecting",
+      "/library/recognized",
+      "Recognized songs selecting, three matches checked and the selection's bar up.",
+    ),
+    open: recognizedSelecting,
+  },
+  {
+    ...screen(
+      "recognized-menu",
+      "/library/recognized",
+      "A recognized song's long-press menu: Select, then Remove.",
+    ),
+    open: recognizedMenu,
+  },
+  {
+    ...screen(
       "dislike-removed",
       "/settings/disliked-songs",
       "A dislike just removed in Disliked songs, with Undo.",
     ),
     open: dislikeRemoved,
+  },
+  {
+    ...screen(
+      "dislikes-listed",
+      "/settings/disliked-songs",
+      "Disliked songs with their covers and Remove, one title longer than its row.",
+    ),
+    open: () =>
+      dislike([
+        "Low Lamp",
+        "Paper Moonrise Over the Harbor at the End of the Longest Summer",
+        "Glass Tide",
+      ]),
   },
   screen("library", "/library", "The Library's sections."),
   ...["songs", "albums", "artists", "genres", "favorites"].map((section) =>
@@ -875,6 +1100,22 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
       setFavoritesFilter(section, true);
     },
   })),
+  {
+    ...screen(
+      "library-songs-by-date",
+      "/library/songs",
+      "Library › Songs by Date added, newest first, with its years or months on the spine.",
+    ),
+    open: async () => {
+      await releaseNoticeSaid();
+      const { setSongSort } = await import("@/library/songSort");
+      setSongSort("songs", { key: "added", descending: true });
+    },
+  },
+  sortedList("albums", { key: "year", descending: true }, false),
+  sortedList("albums", { key: "year", descending: true }, true),
+  sortedList("artists", { key: "songCount", descending: true }, false),
+  sortedList("artists", { key: "songCount", descending: true }, true),
   screen("music-folders", "/music-folders", "Music Folders: scan roots and excluded folders."),
   screen("playlists", "/playlists", "The Playlists tab with its saved layout."),
   {
@@ -914,6 +1155,34 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
       const { openYtAlbum } = await import("@/ytmusic/routes");
       openYtAlbum(CANVAS_YT_ALBUM, head);
       await releaseNoticeSaid();
+    },
+  },
+  {
+    ...screen(
+      "album-cover",
+      "/library/albums",
+      "The cover of the album with the most songs, tapped on its page: at the screen's width.",
+    ),
+    target: "album",
+    open: async (target) => {
+      const { openAlbum } = await import("@/library/routes");
+      openAlbum(target.id, target);
+      await openCover(target.title);
+    },
+  },
+  {
+    ...screen(
+      "yt-album-cover",
+      "/library/albums",
+      "The same cover tapped on YouTube Music's page for the album (fixture-fed): the same viewer.",
+    ),
+    target: "album",
+    open: async (target) => {
+      const { CANVAS_YT_ALBUM, ytAlbumFixture } = await import("./ytAlbumFixture");
+      const head = await ytAlbumFixture(target);
+      const { openYtAlbum } = await import("@/ytmusic/routes");
+      openYtAlbum(CANVAS_YT_ALBUM, head);
+      await openCover(head.title);
     },
   },
   {
@@ -1021,6 +1290,49 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
       const { openPlaylist } = await import("@/library/routes");
       openPlaylist(target.id, target);
       await releaseNoticeSaid();
+    },
+  },
+  {
+    ...screen(
+      "playlist-by-release-date",
+      "/library/playlists",
+      "The playlist with the most songs by Release date, newest first, scrolled past its head: its years on the spine.",
+    ),
+    target: "playlist",
+    open: async (target) => {
+      await scrollPast(await playlistByReleaseDate(target));
+    },
+  },
+  {
+    ...screen(
+      "playlist-current-song",
+      "/library/playlists",
+      "The playlist with the most songs playing its last song, as a finger takes the list: Current Song's pill, pointing down.",
+    ),
+    target: "playlist",
+    open: async (target) => {
+      const { openPlaylist } = await import("@/library/routes");
+      openPlaylist(target.id, target);
+      await releaseNoticeSaid();
+      await playInPlaylist(target.id, Number.POSITIVE_INFINITY);
+      touchList(await scrollingList(await addSongsTile()));
+    },
+  },
+  {
+    ...screen(
+      "playlist-current-song-by-date",
+      "/library/playlists",
+      "The same playlist by Release date at its end, a song further up playing: the pill points up, beside the years.",
+    ),
+    target: "playlist",
+    open: async (target) => {
+      const list = await scrollingList(await playlistByReleaseDate(target));
+      await playInPlaylist(target.id, 0);
+      await waitFor(() => {
+        list.scrollTop = list.scrollHeight;
+        return list.scrollTop > 1280 ? true : null;
+      });
+      touchList(list);
     },
   },
   {

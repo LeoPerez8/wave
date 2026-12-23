@@ -12,6 +12,7 @@ import {
 } from "./sourceAudit.mjs";
 import {
   ARTWORK_URI_BUILDERS,
+  DRAWN_ARTWORK_URI_BUILDERS,
   type Exception,
   FILE_URI,
   isRow,
@@ -328,6 +329,7 @@ const sharedReport = (files: Record<string, string>) => {
         scanned.library.filter((use) => seeds.includes(use.capability)).map((use) => use.owner),
       ),
     ].toSorted();
+  const artwork = handBuiltArtwork(files);
   return {
     missingSeeds: scanned.missingSeeds,
     songRowSites: users([SONG_ROW]),
@@ -341,8 +343,15 @@ const sharedReport = (files: Record<string, string>) => {
       stores: WHOLE_STORES,
     }).map((use) => use.via.join(" > ")),
     fileUriCallers: users([FILE_URI]),
-    handBuiltArtwork: handBuiltArtwork(files)
-      .filter((use) => !(use.capability === "literal" && use.owner in ARTWORK_URI_BUILDERS))
+    drawnArtwork: Object.keys(DRAWN_ARTWORK_URI_BUILDERS)
+      .filter((builder) => artwork.some(({ owner }) => owner === builder))
+      .toSorted(),
+    handBuiltArtwork: artwork
+      .filter(
+        ({ capability, owner }) =>
+          capability !== "literal" ||
+          !(owner in ARTWORK_URI_BUILDERS || owner in DRAWN_ARTWORK_URI_BUILDERS),
+      )
       .map((use) => `${use.owner}: ${use.via[0]}`),
     ownPress: [
       ...new Set([...users(PRESS_SEEDS), ...pressedText(files).map((use) => use.owner)]),
@@ -415,6 +424,11 @@ test("no list follows its navigator's state to scroll to the top on a re-tap (#2
 
 test("artwork URIs come from the one helper (#726)", () => {
   assert.deepEqual(shared.fileUriCallers, listed(ARTWORK_URI_BUILDERS));
+  assert.deepEqual(
+    shared.drawnArtwork,
+    listed(DRAWN_ARTWORK_URI_BUILDERS),
+    "A listed builder no longer names an image the provider draws: remove it from performancePolicy.ts.",
+  );
   assert.deepEqual(
     shared.handBuiltArtwork,
     [],

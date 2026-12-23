@@ -38,6 +38,11 @@ export const router: typeof expoRouter = {
     start("tab", destination(args[0]));
     navigateAdopting(hrefKey(args[0]), () => expoRouter.navigate(...args));
   },
+  dismissTo: (...args) => {
+    start("tab", destination(args[0]));
+    abandonRest();
+    expoRouter.dismissTo(...args);
+  },
   back: () => {
     start("pop", "Back");
     abandonRest();

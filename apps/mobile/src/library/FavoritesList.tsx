@@ -4,9 +4,8 @@ import { type LegendListRef } from "@legendapp/list/react-native";
 import IconStar from "@tabler/icons-react-native/IconStar";
 import {
   favoriteEntryKey,
-  favoriteLastPlayed,
   favoriteLastPlayedLabel,
-  favoriteSpineKeys,
+  favoriteSpineEntries,
   formatNumber,
   lastPlayedGroups,
   sameSongSort,
@@ -29,8 +28,6 @@ import { useChromeInset } from "@/chrome/chrome";
 import { EmptyState } from "@/components/EmptyState";
 import { useLocalisation, currentLocalisation } from "@/localisation/localisation";
 import type { MenuChoice } from "@/overlay/MenuChoices";
-import { showToast } from "@/overlay/toast";
-import { playPlaylist } from "@/playback/actions";
 import { openTrackActions, openUnsearchedActions, type MenuOptions } from "@/playback/ActionsMenu";
 import type { ActionItems, TrackItem } from "@/playback/actionTargets";
 import { runTrackSwipe } from "@/playback/rowSwipe";
@@ -48,16 +45,14 @@ import { entryText, FindFrame, FindHead, useFindInLegendList } from "./FindInPla
 import { SpineHead } from "./SpineHead";
 import { useFavoriteEntries, useFavoritePlays } from "./hooks";
 import { LibraryReadFeedback } from "./LibraryReadFeedback";
+import { FAVORITES_CONTEXT, lastPlayedFrom, playFavorites } from "./playFavorites";
 import { useLibraryQueryState } from "./sharedQueries";
 import { SongSortButton } from "./SongSortButton";
 import { useSongSort } from "./songSort";
 import { ListIntroLayout, songCount } from "./TrackList";
-import { explainUnavailable, openUnavailableEntryActions } from "./UnavailableEntry";
+import { openUnavailableEntryActions } from "./UnavailableEntry";
 import { starSongs } from "./starSongs";
-import { useSpine } from "./useSpine";
-
-/** Tapping a favorite plays the Favorites list from it. */
-const FAVORITES_CONTEXT = { kind: "favorites", id: null } as const;
+import { useSpineEntries } from "./useSpine";
 
 type Entry = FavoriteEntry<FavoriteRow>;
 
@@ -81,7 +76,6 @@ const groupHeadHeight = (first: boolean): number =>
 const itemKey = (item: Item): string =>
   isHead(item) ? `group:${item.head.kind}` : favoriteEntryKey(item);
 
-const NO_KEYS: readonly string[] = [];
 const NO_ENTRIES: readonly Entry[] = [];
 
 const shownRows = new WeakMap<Entry, SongListEntry>();
@@ -117,26 +111,6 @@ const tracksOf = (selected: readonly Entry[]): ActionItems => ({
           : [],
   ),
 });
-
-/**
- * Plays Favorites from [startIndex] (or from the top, or shuffled) as a
- * playlist plays (`playPlaylist`): the Library's files, the rest streamed;
- * an unavailable song tapped says why it doesn't play.
- */
-const playFavorites = (
-  entries: readonly Entry[],
-  startIndex: number | undefined,
-  shuffle = false,
-): void => {
-  const tapped = startIndex === undefined ? undefined : entries[startIndex];
-  if (tapped?.source === "unavailable") {
-    explainUnavailable(tapped.song);
-    return;
-  }
-  void playPlaylist(entries, startIndex, FAVORITES_CONTEXT, { shuffle }).then((notice) => {
-    if (notice !== null) void showToast(notice);
-  });
-};
 
 /** Remove from Favorites, for a favorite without a file whose menu has no star of its own. */
 const unstarEntry = (favoriteId: string): MenuChoice => ({
@@ -229,14 +203,14 @@ export function FavoritesList({ empty }: { empty: string }) {
     <FavoriteRows
       entries={entries}
       lastPlayed={lastPlayed}
-      spineKeys={favoriteSpineKeys(entries, sort) ?? NO_KEYS}
+      sort={sort}
       header={
         <>
           <FavoritesExportLine />
           <ListIntroLayout
             line={songCount(entries.length, strings)}
-            onPlay={() => playFavorites(entries, undefined)}
-            onShuffle={() => playFavorites(entries, undefined, true)}
+            onPlay={() => void playFavorites(entries, undefined)}
+            onShuffle={() => void playFavorites(entries, undefined, true)}
             sortControl={<SongSortButton kind="favorites" />}
             last={listDownloadAction(download.button)}
             status={<DownloadProgressLine download={download} />}
@@ -246,12 +220,6 @@ export function FavoritesList({ empty }: { empty: string }) {
     />
   );
 }
-
-/** [plays] read for each favorite (Core's `favoriteLastPlayed`); none when there are none. */
-const lastPlayedFrom =
-  (plays: FavoritePlays | undefined) =>
-  (entry: Entry): number | undefined =>
-    plays === undefined ? undefined : favoriteLastPlayed(entry, plays);
 
 /**
  * The plays the list's order comes from: those read when the sort was chosen or the screen
@@ -315,16 +283,16 @@ const useLabelledRows = (view: LastPlayedView | null): ((item: Item) => SongList
   }, [view, strings]);
 };
 
-/** The favorites' rows, with Find in Playlist above the head and the A–Z spine for name sorts. */
+/** The favorites' rows, with Find in Playlist above the head and the spine for name and date sorts. */
 function FavoriteRows({
   entries,
   lastPlayed,
-  spineKeys,
+  sort,
   header,
 }: {
   entries: readonly Entry[];
   lastPlayed: LastPlayedView | null;
-  spineKeys: readonly string[];
+  sort: SongSort;
   header: ReactElement;
 }) {
   const { strings, language } = useLocalisation();
@@ -337,7 +305,8 @@ function FavoriteRows({
     keyOf: favoriteEntryKey,
     target: tracksOf,
   });
-  const spine = useSpine(spineKeys, list);
+  const spinePlaces = useMemo(() => favoriteSpineEntries(entries, sort), [entries, sort]);
+  const spine = useSpineEntries(spinePlaces, list);
   const find = useFindInLegendList(list, entries, entryText, true);
   const { listProps, scroll, scrollRef } = useListScroll(find.initialOffset, true);
   const { found, shown } = find;
@@ -380,7 +349,7 @@ function FavoriteRows({
   );
   const onPlay = useCallback(
     (item: Item) => {
-      if (!isHead(item)) playFavorites(entries, places.get(item));
+      if (!isHead(item)) void playFavorites(entries, places.get(item));
     },
     [entries, places],
   );

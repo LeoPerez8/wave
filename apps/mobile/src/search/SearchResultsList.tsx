@@ -1,5 +1,11 @@
 import { useLocalisation } from "@/localisation/localisation";
-import { formatNumber, type QueueContext, type GeniusLyricsHit, type SearchKind } from "@wave/core";
+import {
+  formatNumber,
+  type GeniusLyricsHit,
+  type OpenedResult,
+  type QueueContext,
+  type SearchKind,
+} from "@wave/core";
 import { memo, useCallback, useLayoutEffect, useMemo, useRef } from "react";
 import { useWindowDimensions, View } from "react-native";
 
@@ -27,7 +33,7 @@ import {
 
 import { GeniusLyricResultRow, LyricResultRow } from "./LyricResultRows";
 import { playFromLyricLine } from "./playFromLyricLine";
-import { songOf, tapResultRow, ytAlbumHead } from "./resultTap";
+import { openedOf, songOf, tapResultRow, ytAlbumHead } from "./resultTap";
 import type { ResultRow } from "./rows";
 import type { SearchHit } from "./searchIndex";
 import type { ListSelection } from "@/selection/useListSelection";
@@ -105,8 +111,8 @@ const songItem = (row: ResultRow): TrackItem | null => {
 
 type Props = {
   rows: readonly ResultRow[];
-  /** Called when a result opens, so the search is kept among the recent ones. */
-  onOpen: () => void;
+  /** Called when a result opens, to keep it among the recent searches (`ResultTapContext`). */
+  onOpen: (opened: OpenedResult | null) => void;
   onShowAll: (kind: SearchKind) => void;
   onShowAllLyrics: () => void;
   onGeniusHit: (hit: GeniusLyricsHit) => void;
@@ -223,7 +229,7 @@ const ResultSlot = memo(
             selecting={selecting}
             onPress={tap}
             onPlayFrom={(timeMs) => {
-              onOpen();
+              onOpen(openedOf(item));
               void playFromLyricLine(item.hit, timeMs);
             }}
           />

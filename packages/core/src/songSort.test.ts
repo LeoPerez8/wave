@@ -13,6 +13,7 @@ import {
   SONG_SORTS,
   songSortsFor,
   songSortLabel,
+  songSpineEntries,
   songSpineKeys,
   sortKey,
   songSortHasSpine,
@@ -206,6 +207,33 @@ describe("songSpineKeys", () => {
 
   test("has no spine for date added", () => {
     assert.equal(letters({ key: "added", descending: true }), undefined);
+  });
+});
+
+describe("songSpineEntries", () => {
+  const spine = (songs: readonly SortableSong[], sort: SongSort) =>
+    songSpineEntries(sortSongs(songs, sort), sort).map(({ letter, index }) => `${letter}@${index}`);
+  const june = (year: number) => new Date(year, 5, 15).getTime();
+  const songs = Array.from({ length: 30 }, (_, at) => ({
+    ...song(`${"BCD"[at % 3]} ${at}`),
+    addedAt: june(at < 10 ? 2025 : 2026),
+    starredAt: at < 5 ? undefined : june(at < 20 ? 2023 : 2024),
+  }));
+
+  test("a name sort has letters", () => {
+    assert.deepEqual(spine(songs, { key: "title", descending: false }), ["B@0", "C@10", "D@20"]);
+  });
+
+  test("date added and date starred have years both ways; a song never starred has none", () => {
+    assert.deepEqual(spine(songs, { key: "added", descending: true }), ["2026@0", "2025@20"]);
+    assert.deepEqual(spine(songs, { key: "added", descending: false }), ["2025@0", "2026@10"]);
+    assert.deepEqual(spine(songs, { key: "starred", descending: true }), ["2024@0", "2023@10"]);
+    assert.deepEqual(spine(songs, { key: "starred", descending: false }), ["2023@5", "2024@20"]);
+  });
+
+  test("Popular and Last played have none", () => {
+    assert.deepEqual(spine(songs, { key: "popular", descending: false }), []);
+    assert.deepEqual(spine(songs, { key: "lastPlayed", descending: true }), []);
   });
 });
 

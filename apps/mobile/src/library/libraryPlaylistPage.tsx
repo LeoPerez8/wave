@@ -108,7 +108,7 @@ function LibraryPlaylistHead({
     void appRuntime.runPromise(readPlaylist(playlist.id)).then((detail) => {
       if (detail !== null && detail.items.length > 0)
         playPlaylistEntries(
-          orderPlaylistEntries(detail.items, playlistSongSetting(sortId).get()),
+          orderPlaylistEntries(detail.items, playlistSongSetting(sortId).get()).items,
           undefined,
           context,
           { shuffle, ownEntries: true },
@@ -268,21 +268,16 @@ export const useLibraryPlaylistPage = (playlistId: number): PlaylistPageModel =>
   const rawDetail = usePlaylist(playlistId);
   const sort = usePlaylistSongSort(rawDetail?.playlist.syncId ?? String(playlistId));
   const releaseDates = usePlaylistDates(sort.key === "releaseDate" ? rawDetail?.items : undefined);
-  const detail = useMemo(
-    () =>
-      rawDetail == null || sort.key === "custom"
-        ? rawDetail
-        : {
-            ...rawDetail,
-            items: orderPlaylistEntries(
-              rawDetail.items,
-              sort,
-              releaseDates?.dates,
-              releaseDates?.typed,
-            ),
-          },
-    [rawDetail, sort, releaseDates],
-  );
+  const { detail, spine } = useMemo(() => {
+    if (rawDetail == null || sort.key === "custom") return { detail: rawDetail, spine: undefined };
+    const ordered = orderPlaylistEntries(
+      rawDetail.items,
+      sort,
+      releaseDates?.dates,
+      releaseDates?.typed,
+    );
+    return { detail: { ...rawDetail, items: ordered.items }, spine: ordered.spine };
+  }, [rawDetail, sort, releaseDates]);
   useScreenContent(detail !== undefined);
   useLayoutEffect(() => {
     // The benchmark has one distinct cached answer per row. This marks the sorted React
@@ -334,6 +329,7 @@ export const useLibraryPlaylistPage = (playlistId: number): PlaylistPageModel =>
     entries: items ?? (playlist?.trackCount === 0 ? NO_ENTRIES : undefined),
     customOrder: sort.key === "custom",
     releaseDates,
+    spine,
     members: collaboration?.members,
     // Read from the phone: never a skeleton that its songs would then replace.
     skeletons: null,

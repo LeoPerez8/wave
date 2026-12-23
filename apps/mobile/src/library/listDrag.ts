@@ -1,16 +1,18 @@
 import {
   MOTION_MS,
+  dragInGroup,
   reorderGridShift,
   reorderGridTarget,
   reorderScrollSpeed,
   reorderTarget,
   rowWindow,
   windowRows,
+  withinDragGroup,
   type RowView,
   type RowWindow,
 } from "@wave/core";
 import * as Haptics from "expo-haptics";
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useWindowDimensions, type LayoutChangeEvent } from "react-native";
 import { usePanGesture } from "react-native-gesture-handler";
 import Animated, {
@@ -30,6 +32,8 @@ import Animated, {
 import { scheduleOnRN } from "react-native-worklets";
 
 import { CELL, grid } from "@/catalog/grid";
+import { afterPaint } from "@/lib/afterPaint";
+import { useScreenSight } from "@/lib/screenSight";
 import { handleHold } from "@/motion/handleHold";
 
 /**
@@ -55,7 +59,8 @@ export interface DragState {
   /** How far it has moved across and down, scrolling included. */
   readonly dragX: SharedValue<number>;
   readonly dragY: SharedValue<number>;
-  /** The finger's travel down since the drag began, scrolling not included. */
+  /** The finger's travel across (0 with one column) and down since the drag began, scrolling not included. */
+  readonly fingerX: SharedValue<number>;
   readonly translation: SharedValue<number>;
   readonly fingerY: SharedValue<number>;
   readonly startScroll: SharedValue<number>;
@@ -77,8 +82,8 @@ export interface DragCells {
 export interface DragHandlers {
   readonly onDragBegin: (index: number) => void;
   /**
-   * A worklet, on the UI thread: finds where the item would land and calls JS
-   * only when that changes (Performance rule 7).
+   * A worklet, on the UI thread: moves the item by the finger's travel, as far as its group
+   * goes, finds where it would land and calls JS only when that changes (Performance rule 7).
    */
   readonly onDragMove: (dx: number, dy: number) => void;
   readonly onDrop: (canceled: boolean) => void;
@@ -110,6 +115,8 @@ interface Shown {
   readonly top: number;
   readonly rows: RowWindow;
   readonly keep: number;
+  /** How many of the window's rows are mounted: a screenful in the first commit, then all. */
+  readonly limit: number;
 }
 
 /** Where an item dragged from [start] by (dx, dy) lands: the same choice on the UI thread and in JS. */
@@ -119,52 +126,65 @@ const dropTarget = (
   dx: number,
   dy: number,
   count: number,
+  boundary: number,
 ): number => {
   "worklet";
-  return columns === 1
-    ? reorderTarget({ from: start, distance: dy, rowHeight: height, count })
-    : reorderGridTarget({
-        from: start,
-        dx,
-        dy,
-        cellWidth: width,
-        cellHeight: height,
-        columns,
-        count,
-      });
+  const target =
+    columns === 1
+      ? reorderTarget({ from: start, distance: dy, rowHeight: height, count })
+      : reorderGridTarget({
+          from: start,
+          dx,
+          dy,
+          cellWidth: width,
+          cellHeight: height,
+          columns,
+          count,
+        });
+  return withinDragGroup(start, target, boundary);
 };
 
 /**
  * The drag machinery of a list of [count] items laid out in [cells]: [move]
  * takes a drop (from, to), true once it reorders the items, which then land
  * in place in the frame the new order renders. [bottomInset] is the chrome
- * the list scrolls under. The first window mounts in one render, so a first
- * visit draws the list once (#1591; it took a few rows a frame before, #1440,
- * re-rendering the list for each).
+ * the list scrolls under, and it opens scrolled to [initialOffset]. The first [boundary] items
+ * are a group of their own (0: none): a drag stops where its item's group ends. A first visit
+ * draws the list twice: the rows that fit the screen, then the rest of the window once painted,
+ * or at the first scroll (#2700). It never takes a few rows a frame, which re-rendered the list
+ * for each (#1440, #1591).
  */
 export const useListDrag = ({
   count,
   cells,
   bottomInset,
+  initialOffset,
+  boundary,
   move,
 }: {
   count: number;
   cells: DragCells;
+  boundary: number;
   bottomInset: number;
+  initialOffset: number;
   move: (from: number, to: number) => boolean;
 }): ListDrag => {
   const { columns, width: cellWidth } = cells;
   const rowHeight = cells.height;
   const rowCount = Math.ceil(count / columns);
   const countRef = useRef(count);
+  const boundaryRef = useRef(boundary);
   const moveRef = useRef(move);
-  // The item count as the UI thread reads it, and the place it last told JS of (-1 between drags).
+  // The item count and boundary as the UI thread reads them, and the place it last told JS of (-1 between drags).
   const itemCount = useSharedValue(count);
+  const groupEnd = useSharedValue(boundary);
   const told = useSharedValue(-1);
   useLayoutEffect(() => {
     countRef.current = count;
+    boundaryRef.current = boundary;
     moveRef.current = move;
     itemCount.set(count);
+    groupEnd.set(boundary);
   });
 
   const scrollRef = useAnimatedRef<Animated.ScrollView>();
@@ -172,10 +192,11 @@ export const useListDrag = ({
   const hover = useSharedValue(-1);
   const dragX = useSharedValue(0);
   const dragY = useSharedValue(0);
+  const fingerX = useSharedValue(0);
   const translation = useSharedValue(0);
   const fingerY = useSharedValue(0);
   const startScroll = useSharedValue(0);
-  const scrolled = useSharedValue(0);
+  const scrolled = useSharedValue(initialOffset);
   const reduceMotion = useReducedMotion();
   // Shared values keep their identity, so this is made once (again only if Reduce Motion changes).
   const drag: DragState = useMemo(
@@ -184,13 +205,25 @@ export const useListDrag = ({
       hover,
       dragX,
       dragY,
+      fingerX,
       translation,
       fingerY,
       startScroll,
       scroll: scrolled,
       reduceMotion,
     }),
-    [active, hover, dragX, dragY, translation, fingerY, startScroll, scrolled, reduceMotion],
+    [
+      active,
+      hover,
+      dragX,
+      dragY,
+      fingerX,
+      translation,
+      fingerY,
+      startScroll,
+      scrolled,
+      reduceMotion,
+    ],
   );
   useScrollOffset(scrollRef, drag.scroll);
   const contentHeight = useSharedValue(0);
@@ -205,12 +238,16 @@ export const useListDrag = ({
   const from = useRef(-1);
   // The window as of the last scroll or layout that moved it, the layout then, and the dragged
   // item's row then.
+  const sight = useScreenSight();
   const [shown, setShown] = useState<Shown>(() => ({
     scroll: 0,
     viewport: screenHeight,
     top: 0,
     rows: { start: 0, end: 0 },
     keep: -1,
+    // A tab built before its first visit may freeze before a second commit, which would then run
+    // on the tap that shows it: out of sight, everything mounts at once.
+    limit: sight.visible() ? Math.ceil(screenHeight / rowHeight) : Number.POSITIVE_INFINITY,
   }));
   const viewOf = useCallback(
     (scroll: number, { viewport, top }: { viewport: number; top: number }): RowView => ({
@@ -224,24 +261,45 @@ export const useListDrag = ({
   );
   // A length change applies at once; scrolling and layout move the window in `follow`.
   const rows = rowWindow(viewOf(shown.scroll, shown), shown.rows);
-  // Moves the window to [scroll] under the latest layout, rendering only if it moved.
+  // The first commit left rows of the window out: mount them once it is painted.
+  const partial = rows.end - rows.start > shown.limit;
+  useEffect(() => {
+    if (!partial) return;
+    let mounted = true;
+    void afterPaint().then(() => {
+      if (mounted) setShown((previous) => ({ ...previous, limit: Number.POSITIVE_INFINITY }));
+    });
+    return () => {
+      mounted = false;
+    };
+  }, [partial]);
+  // Moves the window to [scroll] under the latest layout, rendering only if it moved or, once
+  // [scrolling], if the first commit left rows out: the list may be about to show them.
   const follow = useCallback(
-    (scroll: number) =>
+    (scroll: number, scrolling = false) =>
       setShown((previous) => {
         const current = rowWindow(viewOf(previous.scroll, previous), previous.rows);
         const next = rowWindow(viewOf(scroll, layout.current), current);
         const keep = from.current < 0 ? -1 : Math.floor(from.current / columns);
-        return next === current ? previous : { scroll, ...layout.current, rows: next, keep };
+        const whole = current.end - current.start <= previous.limit;
+        if (next === current && (whole || !scrolling)) return previous;
+        // A window that moved before the first one was whole mounts whole, whatever it left out.
+        const limit = Number.POSITIVE_INFINITY;
+        return { scroll, ...layout.current, rows: next, keep, limit };
       }),
     [viewOf, columns],
   );
-  // Checked every row scrolled; the window moves only now and then.
+  // Checked as the list leaves where it opened and every row scrolled; the window moves only now
+  // and then.
   useAnimatedReaction(
-    () => Math.round(drag.scroll.get() / rowHeight),
-    (step, previous) => {
-      if (previous !== null && step !== previous) scheduleOnRN(follow, drag.scroll.get());
+    () => {
+      const scroll = drag.scroll.get();
+      return Math.abs(scroll - initialOffset) <= 1 ? -1 : Math.round(scroll / rowHeight);
     },
-    [follow, rowHeight],
+    (step, previous) => {
+      if (previous !== null && step !== previous) scheduleOnRN(follow, drag.scroll.get(), true);
+    },
+    [follow, rowHeight, initialOffset],
   );
   const target = useRef(-1);
   const resetAfterRender = useRef(false);
@@ -263,7 +321,7 @@ export const useListDrag = ({
 
   const landOn = (dx: number, dy: number) => {
     if (from.current < 0) return;
-    const next = dropTarget(cells, from.current, dx, dy, countRef.current);
+    const next = dropTarget(cells, from.current, dx, dy, countRef.current, boundaryRef.current);
     if (next === target.current) return;
     target.current = next;
     drag.hover.set(next);
@@ -277,17 +335,30 @@ export const useListDrag = ({
     return {
       onDragBegin: (index) => latest.current.onDragBegin(index),
       onDrop: (canceled) => latest.current.onDrop(canceled),
-      onDragMove: (dx, dy) => {
+      onDragMove: (fingerX, fingerY) => {
         "worklet";
         const start = active.get();
         if (start === -1) return;
-        const next = dropTarget(shape, start, dx, dy, itemCount.get());
+        const count = itemCount.get();
+        const { dx, dy } = dragInGroup({
+          from: start,
+          dx: fingerX,
+          dy: fingerY,
+          cellWidth: shape.width,
+          cellHeight: shape.height,
+          columns: shape.columns,
+          count,
+          boundary: groupEnd.get(),
+        });
+        dragX.set(dx);
+        dragY.set(dy);
+        const next = dropTarget(shape, start, dx, dy, count, groupEnd.get());
         if (next === (told.get() === -1 ? start : told.get())) return;
         told.set(next);
         scheduleOnRN(landOnLatest, dx, dy);
       },
     };
-  }, [columns, cellWidth, rowHeight, active, itemCount, told]);
+  }, [columns, cellWidth, rowHeight, active, dragX, dragY, itemCount, groupEnd, told]);
   const { onDragMove } = handlers;
 
   // Near the top or bottom edge, the dragged item scrolls the list, faster the
@@ -305,13 +376,15 @@ export const useListDrag = ({
       maxSpeed: SCROLL_STEP,
     });
     if (step === 0) return;
+    // Stopped where its group ends, the item doesn't scroll the list on without it.
+    const past = drag.translation.get() + drag.scroll.get() - drag.startScroll.get();
+    if ((past - drag.dragY.get()) * step > 0) return;
     const max = Math.max(0, contentHeight.get() - box.height);
     const next = Math.min(max, Math.max(0, drag.scroll.get() + step));
     if (next === drag.scroll.get()) return;
     scrollTo(scrollRef, 0, next, false);
     drag.scroll.set(next);
-    drag.dragY.set(drag.translation.get() + next - drag.startScroll.get());
-    onDragMove(drag.dragX.get(), drag.dragY.get());
+    onDragMove(drag.fingerX.get(), drag.translation.get() + next - drag.startScroll.get());
   }, false);
 
   const onDragBegin = (index: number) => {
@@ -337,7 +410,7 @@ export const useListDrag = ({
   });
 
   // The dragged item's row stays mounted however far auto-scroll takes the list.
-  const indices = windowRows(rows, shown.keep).flatMap((row) =>
+  const indices = windowRows(rows, shown.keep, shown.limit).flatMap((row) =>
     Array.from({ length: columns }, (_, column) => row * columns + column),
   );
 
@@ -379,8 +452,18 @@ export const useDragCell = ({
   liftedColor: string | undefined;
   handlers: DragHandlers;
 }) => {
-  const { active, hover, dragX, dragY, translation, fingerY, startScroll, scroll, reduceMotion } =
-    drag;
+  const {
+    active,
+    hover,
+    dragX,
+    dragY,
+    fingerX,
+    translation,
+    fingerY,
+    startScroll,
+    scroll,
+    reduceMotion,
+  } = drag;
   const { columns, width, height } = cells;
 
   // Other items make way for the dragged one.
@@ -424,6 +507,7 @@ export const useDragCell = ({
       "worklet";
       startScroll.set(scroll.get());
       translation.set(0);
+      fingerX.set(0);
       dragX.set(0);
       dragY.set(0);
       fingerY.set(event.absoluteY);
@@ -435,9 +519,8 @@ export const useDragCell = ({
       "worklet";
       translation.set(event.translationY);
       fingerY.set(event.absoluteY);
-      dragX.set(columns > 1 ? event.translationX : 0);
-      dragY.set(event.translationY + scroll.get() - startScroll.get());
-      onDragMove(dragX.get(), dragY.get());
+      fingerX.set(columns > 1 ? event.translationX : 0);
+      onDragMove(fingerX.get(), event.translationY + scroll.get() - startScroll.get());
     },
     onDeactivate: (event) => {
       "worklet";

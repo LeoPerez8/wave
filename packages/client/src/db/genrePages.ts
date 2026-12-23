@@ -7,14 +7,17 @@
  */
 import {
   songOrderTerms,
+  songSortHasDates,
   songSpineField,
   type LibrarySongSort,
+  type PlaylistFindText,
   type SongOrderField,
 } from "@wave/core";
-import { sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, gt, sql, type SQL } from "drizzle-orm";
 
 import type { LibraryDatabase } from "./database.ts";
-import { toSongSummary, type SongSummary } from "./songOrder.ts";
+import { albums, tracks } from "./schema.ts";
+import { songFindColumns, songFindEntry, toSongSummary, type SongSummary } from "./songOrder.ts";
 import { albumlessSql } from "./tracks.ts";
 
 /** Rows the genre screen opens on: a screen and a half (Core's `PAGED_ROWS_LIMITS`). */
@@ -22,6 +25,9 @@ const GENRE_FIRST_PAGE = 50;
 
 /** Ids each later read of the order takes: a few milliseconds of SQLite, then a turn back. */
 const GENRE_ORDER_SLICE = 500;
+
+/** Songs each read of a genre's find texts takes, sized as the order's slices are. */
+const GENRE_FIND_SLICE = 500;
 
 /** A genre, as its list and its header show it. */
 export interface GenreHeader {
@@ -49,6 +55,8 @@ export interface GenreOrderSlice {
   readonly missing: readonly number[];
   /** Each id's sort key's first character, for the A–Z spine; none for the date sorts. */
   readonly letters: readonly string[];
+  /** Each id's time, for a date sort's spine; none for the others. */
+  readonly times: readonly number[];
   /** Where the order goes on, or null after its last song. */
   readonly next: GenreCursor | null;
 }
@@ -198,13 +206,17 @@ const sliceOf = (
   revision: number,
 ): GenreOrderSlice => {
   const spine = songSpineField(sort) !== undefined;
+  const dated = songSortHasDates(sort);
   const ids: number[] = [];
   const missing: number[] = [];
   const letters: string[] = [];
+  const times: number[] = [];
   for (const row of rows) {
     ids.push(row.id);
     if (!row.hasFile) missing.push(row.id);
     if (spine) letters.push(row.letter);
+    // A date sort's first term is its time.
+    if (dated) times.push(row.k0 as number);
   }
   const lastRow = rows.at(-1);
   const terms = termsOf(sort).length;
@@ -212,6 +224,7 @@ const sliceOf = (
     ids,
     missing,
     letters,
+    times,
     next:
       lastRow === undefined || rows.length < limit
         ? null
@@ -299,4 +312,38 @@ export const selectGenreOrderSlice = (
     sort,
     revision,
   );
+};
+
+/** What finds a stretch of a genre's songs. */
+export interface GenreFindTexts {
+  /** Each song's title, artist credit and album, by Track id. */
+  readonly texts: readonly (readonly [number, PlaylistFindText])[];
+  /** The Track id the next stretch goes on from, or null after the last song. */
+  readonly next: number | null;
+}
+
+/**
+ * What finds the next [limit] songs of [genreId] after the song [after] (from
+ * the first without one), missing songs included (Find in Genre, #2663). It
+ * goes by Track id, not in the page's order, so no change of sort or of the
+ * order's revision ever starts it again.
+ */
+export const selectGenreFindTexts = (
+  db: LibraryDatabase,
+  genreId: number,
+  after: number | null,
+  limit: number = GENRE_FIND_SLICE,
+): GenreFindTexts => {
+  const rows = db
+    .select(songFindColumns)
+    .from(tracks)
+    .innerJoin(albums, eq(tracks.albumId, albums.id))
+    .where(and(eq(tracks.genreId, genreId), after === null ? undefined : gt(tracks.id, after)))
+    .orderBy(asc(tracks.id))
+    .limit(limit)
+    .all();
+  return {
+    texts: rows.map(songFindEntry),
+    next: rows.length < limit ? null : rows.at(-1)!.id,
+  };
 };
