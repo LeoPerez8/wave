@@ -19,6 +19,9 @@ sealed interface ArtworkRequest {
 
   /** A playlist's 2×2 mosaic of four covers (Core's `playlistMosaic`), in reading order. */
   data class Mosaic(val tiles: List<ArtworkTile>) : ArtworkRequest
+
+  /** That mosaic for Wave's own screens, [side] pixels wide: only of covers kept on the device. */
+  data class ScreenMosaic(val hashes: List<String>, val side: Int) : ArtworkRequest
 }
 
 /** A mosaic's tile: a cached cover, or an online one. */
@@ -33,7 +36,8 @@ sealed interface ArtworkTile {
  * notification) can read where app file paths can't be:
  * `content://<package>.artwork/<hash>` for an original,
  * `content://<package>.artwork/medium/<hash>` and `/thumbnail/<hash>` for sized covers, and
- * `content://<package>.artwork/mosaic/<h1>/<h2>/<h3>/<h4>` for a mosaic. A
+ * `content://<package>.artwork/mosaic/<h1>/<h2>/<h3>/<h4>` for a mosaic
+ * (`mosaic/<side>/<h1>/…` for Wave's screens, built by `mosaicUri` in JS). A
  * hash is [ArtworkStore]'s 40 lowercase hex chars; anything else is rejected,
  * so the provider never serves a file outside its folders. In place of a
  * hash, `o.<base64url>` is an online cover's addresses: Auto only takes
@@ -50,6 +54,9 @@ object ArtworkUris {
   /** The ending of an online cover's cached file. */
   const val ONLINE_FILE = ".img"
   const val MOSAIC_TILES = 4
+
+  /** The sizes Wave's screens ask for a mosaic at (`mosaicUri` in JS), in pixels. */
+  private val MOSAIC_SIDES = setOf("192", "384", "768", "1536")
 
   /**
    * The artwork folder's subfolder of playlists' own images
@@ -129,6 +136,9 @@ object ArtworkUris {
     return text?.split('\n')?.takeIf { addresses -> addresses.all(ONLINE_COVER::matches) }
   }
 
+  private fun mosaic(segments: List<String>): ArtworkRequest? =
+    segments.map(::tile).takeIf { null !in it }?.let { ArtworkRequest.Mosaic(it.filterNotNull()) }
+
   /** What [uri] asks for, or null when it isn't a well-formed artwork URI of [authority]. */
   fun parse(authority: String, uri: String): ArtworkRequest? {
     val prefix = "$SCHEME$authority/"
@@ -144,7 +154,9 @@ object ArtworkUris {
           null -> null
         }
       segments.size == MOSAIC_TILES + 1 && segments[0] == MOSAIC ->
-        segments.drop(1).map(::tile).takeIf { null !in it }?.let { ArtworkRequest.Mosaic(it.filterNotNull()) }
+        mosaic(segments.drop(1))
+      segments.size == MOSAIC_TILES + 2 && segments[0] == MOSAIC && segments[1] in MOSAIC_SIDES ->
+        segments.drop(2).takeIf { it.all(::isHash) }?.let { ArtworkRequest.ScreenMosaic(it, segments[1].toInt()) }
       else -> null
     }
   }
@@ -172,13 +184,15 @@ object ArtworkUris {
   }
 
   /**
-   * Deletes the oldest of [folder]'s [ONLINE_FILE] files until the rest take up to
-   * [maxBytes]. Never [keep], the one just written.
+   * Deletes the oldest of [folder]'s files ending in [ending] until the rest take up to
+   * [maxBytes]. Never [keep], the one just written. Each time is read once, before sorting:
+   * another thread may mark a file as used meanwhile, and a sort whose times move throws.
    */
-  fun trimOnlineCovers(folder: File, keep: File, maxBytes: Long) {
-    val files = folder.listFiles { file -> file.name.endsWith(ONLINE_FILE) }.orEmpty()
+  fun trimCache(folder: File, keep: File, maxBytes: Long, ending: String) {
+    val files = folder.listFiles { file -> file.name.endsWith(ending) }.orEmpty()
     var total = files.sumOf { it.length() }
-    for (file in files.sortedBy { it.lastModified() }) {
+    if (total <= maxBytes) return
+    for ((file) in files.map { it to it.lastModified() }.sortedBy { (_, used) -> used }) {
       if (total <= maxBytes) return
       if (file == keep) continue
       total -= file.length()

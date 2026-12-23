@@ -12,7 +12,7 @@ import {
   type RowWindow,
 } from "@wave/core";
 import * as Haptics from "expo-haptics";
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useWindowDimensions, type LayoutChangeEvent } from "react-native";
 import { usePanGesture } from "react-native-gesture-handler";
 import Animated, {
@@ -32,6 +32,8 @@ import Animated, {
 import { scheduleOnRN } from "react-native-worklets";
 
 import { CELL, grid } from "@/catalog/grid";
+import { afterPaint } from "@/lib/afterPaint";
+import { useScreenSight } from "@/lib/screenSight";
 import { handleHold } from "@/motion/handleHold";
 
 /**
@@ -113,6 +115,8 @@ interface Shown {
   readonly top: number;
   readonly rows: RowWindow;
   readonly keep: number;
+  /** How many of the window's rows are mounted: a screenful in the first commit, then all. */
+  readonly limit: number;
 }
 
 /** Where an item dragged from [start] by (dx, dy) lands: the same choice on the UI thread and in JS. */
@@ -144,15 +148,17 @@ const dropTarget = (
  * The drag machinery of a list of [count] items laid out in [cells]: [move]
  * takes a drop (from, to), true once it reorders the items, which then land
  * in place in the frame the new order renders. [bottomInset] is the chrome
- * the list scrolls under. The first [boundary] items are a group of their own (0: none):
- * a drag stops where its item's group ends. The first window mounts in one render, so a first
- * visit draws the list once (#1591; it took a few rows a frame before, #1440,
- * re-rendering the list for each).
+ * the list scrolls under, and it opens scrolled to [initialOffset]. The first [boundary] items
+ * are a group of their own (0: none): a drag stops where its item's group ends. A first visit
+ * draws the list twice: the rows that fit the screen, then the rest of the window once painted,
+ * or at the first scroll (#2700). It never takes a few rows a frame, which re-rendered the list
+ * for each (#1440, #1591).
  */
 export const useListDrag = ({
   count,
   cells,
   bottomInset,
+  initialOffset,
   boundary,
   move,
 }: {
@@ -160,6 +166,7 @@ export const useListDrag = ({
   cells: DragCells;
   boundary: number;
   bottomInset: number;
+  initialOffset: number;
   move: (from: number, to: number) => boolean;
 }): ListDrag => {
   const { columns, width: cellWidth } = cells;
@@ -189,7 +196,7 @@ export const useListDrag = ({
   const translation = useSharedValue(0);
   const fingerY = useSharedValue(0);
   const startScroll = useSharedValue(0);
-  const scrolled = useSharedValue(0);
+  const scrolled = useSharedValue(initialOffset);
   const reduceMotion = useReducedMotion();
   // Shared values keep their identity, so this is made once (again only if Reduce Motion changes).
   const drag: DragState = useMemo(
@@ -231,12 +238,16 @@ export const useListDrag = ({
   const from = useRef(-1);
   // The window as of the last scroll or layout that moved it, the layout then, and the dragged
   // item's row then.
+  const sight = useScreenSight();
   const [shown, setShown] = useState<Shown>(() => ({
     scroll: 0,
     viewport: screenHeight,
     top: 0,
     rows: { start: 0, end: 0 },
     keep: -1,
+    // A tab built before its first visit may freeze before a second commit, which would then run
+    // on the tap that shows it: out of sight, everything mounts at once.
+    limit: sight.visible() ? Math.ceil(screenHeight / rowHeight) : Number.POSITIVE_INFINITY,
   }));
   const viewOf = useCallback(
     (scroll: number, { viewport, top }: { viewport: number; top: number }): RowView => ({
@@ -250,24 +261,45 @@ export const useListDrag = ({
   );
   // A length change applies at once; scrolling and layout move the window in `follow`.
   const rows = rowWindow(viewOf(shown.scroll, shown), shown.rows);
-  // Moves the window to [scroll] under the latest layout, rendering only if it moved.
+  // The first commit left rows of the window out: mount them once it is painted.
+  const partial = rows.end - rows.start > shown.limit;
+  useEffect(() => {
+    if (!partial) return;
+    let mounted = true;
+    void afterPaint().then(() => {
+      if (mounted) setShown((previous) => ({ ...previous, limit: Number.POSITIVE_INFINITY }));
+    });
+    return () => {
+      mounted = false;
+    };
+  }, [partial]);
+  // Moves the window to [scroll] under the latest layout, rendering only if it moved or, once
+  // [scrolling], if the first commit left rows out: the list may be about to show them.
   const follow = useCallback(
-    (scroll: number) =>
+    (scroll: number, scrolling = false) =>
       setShown((previous) => {
         const current = rowWindow(viewOf(previous.scroll, previous), previous.rows);
         const next = rowWindow(viewOf(scroll, layout.current), current);
         const keep = from.current < 0 ? -1 : Math.floor(from.current / columns);
-        return next === current ? previous : { scroll, ...layout.current, rows: next, keep };
+        const whole = current.end - current.start <= previous.limit;
+        if (next === current && (whole || !scrolling)) return previous;
+        // A window that moved before the first one was whole mounts whole, whatever it left out.
+        const limit = Number.POSITIVE_INFINITY;
+        return { scroll, ...layout.current, rows: next, keep, limit };
       }),
     [viewOf, columns],
   );
-  // Checked every row scrolled; the window moves only now and then.
+  // Checked as the list leaves where it opened and every row scrolled; the window moves only now
+  // and then.
   useAnimatedReaction(
-    () => Math.round(drag.scroll.get() / rowHeight),
-    (step, previous) => {
-      if (previous !== null && step !== previous) scheduleOnRN(follow, drag.scroll.get());
+    () => {
+      const scroll = drag.scroll.get();
+      return Math.abs(scroll - initialOffset) <= 1 ? -1 : Math.round(scroll / rowHeight);
     },
-    [follow, rowHeight],
+    (step, previous) => {
+      if (previous !== null && step !== previous) scheduleOnRN(follow, drag.scroll.get(), true);
+    },
+    [follow, rowHeight, initialOffset],
   );
   const target = useRef(-1);
   const resetAfterRender = useRef(false);
@@ -378,7 +410,7 @@ export const useListDrag = ({
   });
 
   // The dragged item's row stays mounted however far auto-scroll takes the list.
-  const indices = windowRows(rows, shown.keep).flatMap((row) =>
+  const indices = windowRows(rows, shown.keep, shown.limit).flatMap((row) =>
     Array.from({ length: columns }, (_, column) => row * columns + column),
   );
 

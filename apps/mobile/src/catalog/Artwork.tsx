@@ -21,6 +21,10 @@ type Props = {
   radius?: number | undefined;
   /** Ask for a stored online cover at the size it shows (Core's `sizedCoverUrls`). */
   sharp?: boolean | undefined;
+  /** Told the online address of the cover once it shows from there, as sharp as it gets. */
+  onDrawn?: ((address: string) => void) | undefined;
+  /** Leave it drawn from that address: its file kept on the device would load the same picture. */
+  hold?: boolean | undefined;
 };
 
 /** The note glyph's stroke on an empty cover: decorative art, finer than any icon role. */
@@ -66,12 +70,15 @@ export function Artwork({
   size,
   radius = RADIUS.none,
   sharp = false,
+  onDrawn,
+  hold = false,
 }: Props) {
   const [tertiary, fill] = useThemeColor(["tertiary", "fill"]);
   const inCapture = useInCapture();
   const pixels = PixelRatio.getPixelSizeForLayoutSize(size);
   const given = artworkUri(input, inCapture ? "original" : pixels);
-  const { uri, stored } = useShownCover(given, identity, pixels, retry);
+  const found = useShownCover(given, identity, pixels, retry);
+  const { uri, stored } = hold ? { uri: found.address, stored: found.address } : found;
   const ready = useRef(onReady);
   useLayoutEffect(() => {
     ready.current = onReady;
@@ -107,6 +114,7 @@ export function Artwork({
     const under = sharper.length > 0 && stored !== undefined ? stored : uri;
     const loaded = (address: string) => {
       if (address === uri) onReady?.(uri);
+      if (uri === stored && address === (sharper[0] ?? uri)) onDrawn?.(uri);
     };
     const cover = (
       <Image

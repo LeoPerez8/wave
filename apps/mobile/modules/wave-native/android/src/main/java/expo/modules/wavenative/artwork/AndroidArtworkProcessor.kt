@@ -70,13 +70,9 @@ class AndroidArtworkProcessor(private val thumbSize: Int = 300) : ArtworkProcess
   }
 
   private fun writeJpeg(bitmap: Bitmap, target: File) {
-    // Scanner and backfill may meet on this cover. Each writer owns its temp file.
-    val temp = File.createTempFile(".${target.name}", ".tmp", target.parentFile)
-    try {
+    ArtworkStore.writeAtomically(target) { temp ->
       val saved = temp.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 85, it) }
-      if (!saved || !temp.renameTo(target)) throw IOException("Could not write ${target.path}")
-    } finally {
-      temp.delete()
+      if (!saved) throw IOException("Could not write ${target.path}")
     }
   }
 }
