@@ -62,7 +62,7 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, { setTypedRel
         "const h=globalThis.playlistRenderTest; export const useSightedStore=(subscribe,get)=>h.useStoreInSight(h.sight,subscribe,get)",
       ),
       "./PlaylistRecommendations": stubModule(
-        "export const GoToSuggestions=null, PlaylistRecommendations=null, usePlaylistRecommendationsSelection=()=>({end:()=>{}}), SUGGESTIONS_SECTION_HEIGHT=1, usePlaylistSuggestionsVisit=()=>null",
+        "export const GoToSuggestions=null, PlaylistRecommendations=null, usePlaylistRecommendationsSelection=()=>({end:()=>{}}), suggestionsSectionHeight=()=>1, usePlaylistSuggestionsVisit=()=>null",
       ),
       "./useGoToSuggestionsPill": stubModule("export const useGoToSuggestionsPill=()=>({})"),
       "@tabler/icons-react-native/IconGripVertical": stubModule('export default "icon"'),
@@ -84,13 +84,13 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, { setTypedRel
       "@/lib/afterPaint": stubModule("export const afterPaint=()=>null"),
       "@/lib/usePositions": stubModule("export const usePositions=()=>null"),
       "@/catalog/grid": stubModule(
-        "export const CELL=8,grid={margin:8,row:44,gutter:8,stateCell:32}",
+        "export const CELL=8,grid={margin:8,row:44,gutter:8,stateCell:32},twoLineRowHeight=()=>48",
       ),
       "@/localisation/localisation": stubModule(
         "export const useLocalisation=()=>({strings:{playlists:{},library:{}}})",
       ),
       "@/catalog/rowDrag": stubModule(
-        "export const ROW=48,useDraggedRow=()=>{},useRowDrag=()=>({drag:null})",
+        "export const useDraggedRow=()=>{},useRowDrag=()=>({drag:null})",
       ),
       "@/chrome/chrome": stubModule("export const useChromeInset=()=>null"),
       "@/library/routes": stubModule("export const useCurrentPath=()=>null"),
@@ -131,7 +131,7 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, { setTypedRel
       ),
       "@/collaboration/LibraryInvites": stubModule("export const LibraryInvites=()=>null"),
       "@/lib/screenTiming": stubModule("export const useScreenContent=()=>null"),
-      "./sharedQueries": stubModule("export const libraryQueryHasContent=()=>null"),
+      "./sharedQueries": stubModule("export const useLibraryQueryState=()=>null"),
       "@tabler/icons-react-native/IconPlaylist": stubModule('export default "icon"'),
       "@/catalog/cards/PlaylistCard": stubModule(
         "export const PlaylistCard=()=>null,PlaylistCardRow=()=>null",

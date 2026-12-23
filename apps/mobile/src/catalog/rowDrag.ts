@@ -39,12 +39,10 @@ import { perfCount } from "@/perf/perf";
  * (the move). Each is one call, not one per movement.
  */
 
-export const ROW = grid.row;
-
 /** Distance from the list's top or bottom edge where a dragged row starts scrolling it, in dp. */
-const AUTOSCROLL_EDGE = ROW;
+const AUTOSCROLL_EDGE = grid.row;
 /** Auto-scroll speed at the very edge, in dp per second. */
-const AUTOSCROLL_SPEED = ROW * 12;
+const AUTOSCROLL_SPEED = grid.row * 12;
 
 const EASE_OUT = Easing.out(Easing.exp);
 /** Rows stepping aside. Like every `withTiming`, it jumps under the system's reduce-motion setting. */
@@ -110,6 +108,8 @@ type Drag = { readonly key: string };
 
 /** What a row needs to be dragged and to step aside. */
 export type DragRows = {
+  /** Every row's height as drawn (`twoLineRowHeight`). */
+  readonly rowHeight: number;
   readonly session: SharedValue<Session | null>;
   readonly aside: SharedValue<Aside>;
   readonly lifted: SharedValue<string | null>;
@@ -131,8 +131,8 @@ export type DragRows = {
 };
 
 /**
- * The list's side of the drag. [keys] are the draggable rows' keys in order;
- * [onDrop] hears a drop that moved one (its key, from, to). The first of them
+ * The list's side of the drag. [keys] are the draggable rows' keys in order, each
+ * [rowHeight] tall as drawn; [onDrop] hears a drop that moved one (its key, from, to). The first of them
  * starts [lead] into the list's content (a head, or History and the sticky
  * bar above Up Next), and a bar [bar] tall stays over the list's top while
  * the rows scroll under it. [keepLifted] keeps the lifted row inside the
@@ -143,6 +143,7 @@ export type DragRows = {
  */
 export function useRowDrag({
   keys,
+  rowHeight,
   bottomInset,
   lead,
   bar = 0,
@@ -153,6 +154,7 @@ export function useRowDrag({
   onDrop: dropped,
 }: {
   keys: readonly string[];
+  rowHeight: number;
   bottomInset: number;
   lead: number;
   bar?: number;
@@ -168,13 +170,13 @@ export function useRowDrag({
   const floorAt = useSharedValue(scrollFloor);
   const height = useSharedValue(0);
   const count = useSharedValue(keys.length);
-  const extent = useSharedValue(keys.length * ROW + bottomInset);
+  const extent = useSharedValue(keys.length * rowHeight + bottomInset);
   useLayoutEffect(() => {
     count.set(keys.length);
-    extent.set(keys.length * ROW + bottomInset);
+    extent.set(keys.length * rowHeight + bottomInset);
     leadAt.set(lead);
     floorAt.set(scrollFloor);
-  }, [count, extent, leadAt, floorAt, keys.length, bottomInset, lead, scrollFloor]);
+  }, [count, extent, leadAt, floorAt, keys.length, rowHeight, bottomInset, lead, scrollFloor]);
   const scrolled = useCallback(() => {
     "worklet";
     return listScroll.get() - leadAt.get();
@@ -239,7 +241,7 @@ export function useRowDrag({
       const to = canceled ? from : current.to;
       if (to !== current.to) aside.set({ from, to, live: true });
       // The lifted row settles into the gap it was dropped on, then the drop lands.
-      const slot = to * ROW;
+      const slot = to * rowHeight;
       liftedY.set(withTiming(slot, SETTLE));
       translation.set(
         withTiming(slot - scrolled() - anchor.get(), SETTLE, () => {
@@ -247,7 +249,7 @@ export function useRowDrag({
         }),
       );
     },
-    [session, aside, liftedY, translation, scrolled, anchor, onDrop],
+    [session, aside, liftedY, translation, scrolled, anchor, onDrop, rowHeight],
   );
 
   // The dragged row left the list (it started playing, or was removed): its drag ends where it began.
@@ -277,9 +279,9 @@ export function useRowDrag({
   const follow = useCallback(() => {
     "worklet";
     liftedY.set(
-      liftedTop(anchor.get() + translation.get(), height.get(), floor(), ROW) + scrolled(),
+      liftedTop(anchor.get() + translation.get(), height.get(), floor(), rowHeight) + scrolled(),
     );
-  }, [liftedY, anchor, translation, height, scrolled, floor]);
+  }, [liftedY, anchor, translation, height, scrolled, floor, rowHeight]);
 
   const retarget = useCallback(() => {
     "worklet";
@@ -288,14 +290,14 @@ export function useRowDrag({
     const to = reorderTarget({
       from: current.start,
       distance: translation.get() + scrolled() - current.startScroll,
-      rowHeight: ROW,
+      rowHeight,
       count: count.get(),
     });
     if (to === current.to) return;
     session.set({ ...current, to });
     aside.set({ from: current.from, to, live: true });
     scheduleOnRN(onTarget);
-  }, [session, translation, scrolled, count, aside, onTarget]);
+  }, [session, translation, scrolled, count, aside, onTarget, rowHeight]);
 
   const begin = useCallback(
     (key: string, index: number, base: number) => {
@@ -304,13 +306,13 @@ export function useRowDrag({
       session.set({ key, start: index, startScroll: at, base, from: index, to: index });
       aside.set({ from: index, to: index, live: true });
       translation.set(0);
-      anchor.set(index * ROW - at);
+      anchor.set(index * rowHeight - at);
       lifted.set(key);
-      liftedY.set(index * ROW);
+      liftedY.set(index * rowHeight);
       waiting.set(null);
       scheduleOnRN(onBegin, key);
     },
-    [scrolled, session, aside, translation, anchor, lifted, liftedY, waiting, onBegin],
+    [scrolled, session, aside, translation, anchor, lifted, liftedY, waiting, onBegin, rowHeight],
   );
 
   const move = useCallback(
@@ -331,7 +333,7 @@ export function useRowDrag({
     // Counted below the sticky bar, which covers the list's top edge.
     const speed = reorderScrollSpeed({
       top: anchor.get() + translation.get() - bar,
-      rowHeight: ROW,
+      rowHeight,
       viewport: height.get() - bar,
       edge: AUTOSCROLL_EDGE,
       maxSpeed: AUTOSCROLL_SPEED,
@@ -412,6 +414,7 @@ export function useRowDrag({
 
   const rowDrag = useMemo<DragRows>(
     () => ({
+      rowHeight,
       session,
       aside,
       lifted,
@@ -426,6 +429,7 @@ export function useRowDrag({
       placeRow,
     }),
     [
+      rowHeight,
       session,
       aside,
       lifted,
@@ -444,7 +448,7 @@ export function useRowDrag({
   // The lifted copy, drawn over the list once JavaScript knows the drag.
   const liftedStyle = useAnimatedStyle(() => ({
     transform: [
-      { translateY: liftedTop(anchor.get() + translation.get(), height.get(), floor(), ROW) },
+      { translateY: liftedTop(anchor.get() + translation.get(), height.get(), floor(), rowHeight) },
     ],
   }));
 
@@ -464,6 +468,7 @@ export function useRowDrag({
  */
 export function useDraggedRow(rowDrag: DragRows, key: string, index: number, enabled = true) {
   const {
+    rowHeight,
     session,
     aside,
     lifted,
@@ -492,12 +497,12 @@ export function useDraggedRow(rowDrag: DragRows, key: string, index: number, ena
         const current = aside.get();
         offset.set(
           current.live
-            ? reorderShift({ index: next, from: current.from, to: current.to }) * ROW
+            ? reorderShift({ index: next, from: current.from, to: current.to }) * rowHeight
             : 0,
         );
       });
     },
-    [rowIndex, aside, offset],
+    [rowIndex, aside, offset, rowHeight],
   );
   // [index] as the row last rendered (a row mounting mid-drag steps aside at once); after that
   // the list moves it as its keys change (`placeRow`), whether or not the row renders again.
@@ -514,7 +519,7 @@ export function useDraggedRow(rowDrag: DragRows, key: string, index: number, ena
     },
     (shift, before) => {
       if (shift === null || shift === before) return;
-      offset.set(withTiming(shift * ROW, STEP_ASIDE));
+      offset.set(withTiming(shift * rowHeight, STEP_ASIDE));
     },
   );
 
@@ -536,7 +541,8 @@ export function useDraggedRow(rowDrag: DragRows, key: string, index: number, ena
   const style = useAnimatedStyle(() => ({
     transform: [
       {
-        translateY: lifted.get() === key ? liftedY.get() - rowIndex.get() * ROW : offset.get(),
+        translateY:
+          lifted.get() === key ? liftedY.get() - rowIndex.get() * rowHeight : offset.get(),
       },
     ],
   }));

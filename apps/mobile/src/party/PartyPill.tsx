@@ -7,17 +7,30 @@ import { TextButton } from "@/components/TextButton";
 import { useLocalisation } from "@/localisation/localisation";
 
 import { showPartyQr, useParty } from "./party";
+import { revealPartyQr } from "./revealPartyQr";
 
 /**
  * Now Playing's header while a party runs: "Party · 2 requests", a pill filled with the accent
- * while any wait. A tap opens waiting requests, or switches between the cover and QR code.
+ * while any wait. A tap opens waiting requests, or switches between the cover and QR code. The QR
+ * is on the cover, so with Queue or Lyrics [showing] it brings the QR into view.
  */
-export function PartyPill({ ink, openQueue }: { ink?: string | undefined; openQueue: () => void }) {
+export function PartyPill({
+  ink,
+  showing,
+  openQueue,
+}: {
+  ink?: string | undefined;
+  showing: "cover" | "lyrics" | "queue";
+  openQueue: () => void;
+}) {
   const { strings } = useLocalisation();
   const party = useParty();
   if (party === null) return null;
   const waiting = party.waiting.length > 0;
   const label = strings.party.pill(party.waiting.length);
+  // The requests are on the Queue: there, the pill has only the QR to show.
+  const opensQueue = waiting && showing !== "queue";
+  const hidesQr = showing === "cover" && party.qrShown;
   return (
     <TextButton
       label={label}
@@ -25,13 +38,9 @@ export function PartyPill({ ink, openQueue }: { ink?: string | undefined; openQu
       selected={waiting}
       ink={waiting ? undefined : ink}
       accessibilityHint={
-        waiting
-          ? strings.party.queue
-          : party.qrShown
-            ? strings.party.showCover
-            : strings.party.showQr
+        opensQueue ? strings.party.queue : hidesQr ? strings.party.showCover : strings.party.showQr
       }
-      onPress={waiting ? openQueue : () => showPartyQr(!party.qrShown)}
+      onPress={opensQueue ? openQueue : hidesQr ? () => showPartyQr(false) : revealPartyQr}
     >
       {(color) => (
         <View className="flex-row items-center" style={{ gap: CELL * 0.75 }}>

@@ -42,6 +42,7 @@ import { LookPreviewHost } from "@/settings/LookPreviewBar";
 import { AndroidBack } from "@/overlay/AndroidBack";
 import { FollowCurrentRoute } from "@/library/routes";
 import { useCopiedLinkToasts } from "@/library/copiedLinkOffer";
+import { useOpenedLinks } from "@/library/openedLinks";
 import { useOpenSharedText } from "@/library/sharedText";
 import { YtLibraryPickerHost } from "@/library/YtLibraryPickerHost";
 import { launchScanDone } from "@/library/replacementDuplicates";
@@ -101,6 +102,8 @@ export default function RootLayout() {
   // A playlist link shared from YT Music or a browser opens its import card, once Wave can
   // read the Library (the import matches against it).
   useOpenSharedText(granted);
+  // A wave:// link opens its page, one that came while Wave was starting too.
+  useOpenedLinks(granted);
   // A song link copied in another app is offered in a toast on the way back to Wave.
   useCopiedLinkToasts(granted);
   useRecognizeRequests(granted);

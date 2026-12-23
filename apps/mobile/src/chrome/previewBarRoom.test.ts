@@ -21,7 +21,7 @@ const [{ chrome, useChromeInset, useFloatingChromeHeight }, { previewBarUp }] = 
   ),
   "@/nowPlaying/sheet": stubModule(`export const useNowPlayingShown = () => false;`),
   "@/playback/Player": stubModule(
-    `export const playbackState = { subscribe: () => () => {}, get: () => ({ item: null }) };`,
+    `export const playbackState = { subscribe: () => () => {}, get: () => ({ item: globalThis.waveItem ?? null }) };`,
   ),
   "@/selection/selection": stubModule(`export const useIsSelecting = () => false;`),
 });
@@ -59,5 +59,26 @@ test("while the preview bar shows, lists and root menus make room for it", () =>
     assert.equal(withBar.underBar, without.floating, "the bar itself sits on the chrome under it");
   } finally {
     previewBarUp.set(false);
+  }
+});
+
+test("lists and root menus clear a mini player that grows with its text (#2637)", () => {
+  const phone = globalThis as { waveItem?: object; waveFontScale?: number };
+  const without = read();
+  try {
+    phone.waveItem = {};
+    for (const [scale, height] of [
+      [1, 56],
+      [1.3, 70],
+      [2, 100],
+    ] as const) {
+      phone.waveFontScale = scale;
+      const playing = read();
+      assert.equal(playing.inset, without.inset + height + chrome.gap);
+      assert.equal(playing.floating, without.floating + height + chrome.gap);
+    }
+  } finally {
+    delete phone.waveItem;
+    delete phone.waveFontScale;
   }
 });

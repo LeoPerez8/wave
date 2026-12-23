@@ -52,9 +52,11 @@ export const madeForYouPtBr: typeof madeForYouEn = {
     globalTop: "Buscando a parada…",
   },
   offlineCount: (count) =>
-    count === 1
-      ? "Sem conexão: toca só a 1 da Biblioteca"
-      : `Sem conexão: tocam só as ${count} da Biblioteca`,
+    count === 0
+      ? "Nenhuma destas músicas toca sem conexão"
+      : count === 1
+        ? "Sem conexão: toca só a 1 da Biblioteca"
+        : `Sem conexão: tocam só as ${count} da Biblioteca`,
   releaseLine: (type, day, month) =>
     `${type === "single" ? "Single" : type === "ep" ? "EP" : "Álbum"} · ${day} ${month}`,
   gone: {

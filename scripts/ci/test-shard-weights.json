@@ -141,6 +141,7 @@
   "apps/mobile/src/nowPlaying/queueMoveRenders.test.ts": 7,
   "apps/mobile/src/nowPlaying/transportHold.test.ts": 6,
   "apps/mobile/src/overlay/overlayHost.test.ts": 8,
+  "apps/mobile/src/perf/frozenReads.test.ts": 7,
   "apps/mobile/src/perf/holdTouchRenders.test.ts": 7,
   "apps/mobile/src/perf/memoDependencies.test.ts": 9,
   "apps/mobile/src/perf/performanceGuards.test.ts": 63,

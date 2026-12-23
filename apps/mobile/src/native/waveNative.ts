@@ -142,6 +142,8 @@ type WaveNativeEvents = {
   onScanError: (event: ScanErrorEvent) => void;
   /** Text was shared to Wave; `takeSharedText` has it. */
   onShareReceived: () => void;
+  /** A `wave://` link reached Wave; `takeOpenedLink` has it. */
+  onLinkOpened: () => void;
   /** The default network changed what `connectivity` answers. */
   onConnectivityChanged: (event: Connectivity) => void;
   /** Android changed Wave's per-app or system language. */
@@ -284,6 +286,11 @@ declare class WaveNativeModule extends NativeModule<WaveNativeEvents> {
    * share that started Wave or one since. Null when nothing new was shared.
    */
   takeSharedText(): string | null;
+  /**
+   * The latest `wave://` link opened in Wave, once: the one that started it or one since. Null
+   * when there is none, or Android recreated the screen with a link already taken.
+   */
+  takeOpenedLink(): string | null;
   /**
    * Starts scan [scanId], cancelling any running one. JS numbers its scans
    * in order: a start that arrives after a newer scan's never runs. The

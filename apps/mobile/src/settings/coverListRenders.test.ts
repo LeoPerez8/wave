@@ -4,6 +4,7 @@ import { libraryHealth, type HealthSong } from "@wave/core";
 import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
+import { twoLineRowHeight } from "../catalog/grid.ts";
 import { loadWithStubs, nativeStubs, stubModule } from "../perf/renderHarness.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -19,16 +20,26 @@ interface Row {
   readonly line: string;
   readonly onLongPress: () => void;
 }
-/** What the stubs keep: the count shown, the rows drawn, the frames asked for, the menu opened. */
+/** What the stubs keep: the count shown, the rows drawn, the frames asked for, the menu opened, the font scale and the list's row height. */
 interface Scope {
   state: unknown;
   rows: Row[];
   frames: (() => void)[];
   menu: Menu | null;
   left: unknown[];
+  fontScale: number;
+  rowHeight: number;
 }
 const SCOPE_KEY = "__waveCoverList";
-const scope: Scope = { state: null, rows: [], frames: [], menu: null, left: [] };
+const scope: Scope = {
+  state: null,
+  rows: [],
+  frames: [],
+  menu: null,
+  left: [],
+  fontScale: 1,
+  rowHeight: 0,
+};
 Object.assign(globalThis, {
   [SCOPE_KEY]: scope,
   requestAnimationFrame: (frame: () => void) => scope.frames.push(frame),
@@ -45,14 +56,19 @@ const [{ LibraryHealthList }] = await loadWithStubs<[typeof import("./LibraryHea
     "react-native": stubModule(`
       export const View = "view";
       export const StyleSheet = { hairlineWidth: 1 };
-      export const useWindowDimensions = () => ({ width: 400, height: 800, fontScale: 1 });
+      export const useWindowDimensions = () => ({ width: 400, height: 800, fontScale: globalThis.${SCOPE_KEY}.fontScale });
+    `),
+    "react-native-safe-area-context": stubModule(`
+      export const useSafeAreaInsets = () => ({ bottom: 0 });
     `),
     "@legendapp/list/react-native": stubModule(`
       import { createElement, Fragment } from ${react};
       // What Legend List draws of the rows it's given: a window of them, not all.
-      export const LegendList = ({ data, keyExtractor, renderItem, ListHeaderComponent }) =>
-        createElement("view", null, ListHeaderComponent, data.slice(0, 20).map(item =>
+      export const LegendList = ({ data, keyExtractor, renderItem, getFixedItemSize, ListHeaderComponent }) => {
+        globalThis.${SCOPE_KEY}.rowHeight = getFixedItemSize();
+        return createElement("view", null, ListHeaderComponent, data.slice(0, 20).map(item =>
           createElement(Fragment, { key: keyExtractor(item) }, renderItem({ item }))));
+      };
     `),
     "@/localisation/localisation": stubModule(`
       import { catalogueOf } from ${core};
@@ -160,5 +176,28 @@ test("No Cover draws a few rows in its first frame, however many albums it lists
     assert.deepEqual(scope.left, [["cover", [6, 7]]]);
   } finally {
     await act(() => renderer?.unmount());
+  }
+});
+
+test("No Cover's rows are as tall as an album's row at the font size, and its rule", async () => {
+  const health = libraryHealth(songs.slice(0, 2), new Set());
+  scope.state = {
+    status: "ready",
+    files: songs.slice(0, 2),
+    health,
+    rows: { albums: new Map([[0, album(0)]]) },
+  };
+  try {
+    for (const fontScale of [1, 2]) {
+      scope.fontScale = fontScale;
+      let renderer: ReactTestRenderer | undefined;
+      await act(() => {
+        renderer = create(createElement(LibraryHealthList, { list: "cover" }));
+      });
+      assert.equal(scope.rowHeight, twoLineRowHeight(fontScale) + 1);
+      await act(() => renderer?.unmount());
+    }
+  } finally {
+    scope.fontScale = 1;
   }
 });

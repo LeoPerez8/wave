@@ -31,7 +31,7 @@ export const fromYourLibraryQuery = (day: string) =>
  * snapshot's until the first read answers.
  */
 export const useFromYourLibrary = (): readonly PlaylistRow[] | undefined => {
-  const day = useLocalDay();
+  const { day } = useLocalDay();
   const query = useMemo(() => fromYourLibraryQuery(day), [day]);
   return useSnapshotted(
     "fromYourLibrary",

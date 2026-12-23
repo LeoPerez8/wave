@@ -34,8 +34,8 @@ test("Clear beside Recent searches and beside Your selection is in the secondary
 
 test("a search result head is its 40dp lead-in (32dp under the lead song), its 16dp line and 8dp over its group", () => {
   const list = read("search/SearchResultsList.tsx");
-  assert.match(list, /heading: SECTION_HEAD,/);
-  assert.match(list, /HEIGHT\.heading - \(row\.underLead === true \? CELL \+ LEAD_INSET : 0\)/);
+  assert.match(list, /SECTION_HEAD - \(row\.underLead === true \? CELL \+ LEAD_INSET : 0\)/);
+  assert.match(list, /case "heading":\s+return headingHeight\(row\);/);
   assert.doesNotMatch(list, /const HEADING =/, "no copy of the label head's height");
   assert.match(list, /height: headingHeight\(item\), paddingBottom: CELL \}/);
 });

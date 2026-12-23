@@ -116,7 +116,7 @@ const ArrangeableCell = memo(function ArrangeableCell({
         className="items-end justify-center"
         style={
           list
-            ? { width: GRIP_TARGET, height: grid.row, marginLeft: -CELL * 2 }
+            ? { width: GRIP_TARGET, height: cells.height, marginLeft: -CELL * 2 }
             : {
                 position: "absolute",
                 right: 0,

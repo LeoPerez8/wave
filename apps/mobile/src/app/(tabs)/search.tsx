@@ -17,7 +17,6 @@ import {
   type ComponentRef,
   type RefObject,
   useImperativeHandle,
-  useLayoutEffect,
   useCallback,
   useDeferredValue,
   useEffect,
@@ -78,6 +77,7 @@ import { useLocalResults } from "@/search/useLocalResults";
 import { useSearchIndex } from "@/search/searchIndex";
 import { useTopArtistSongs } from "@/search/topArtistSongs";
 import { SearchResultsList } from "@/search/SearchResultsList";
+import { useKeptItems } from "@/selection/useKeptItems";
 import { useListSelection } from "@/selection/useListSelection";
 import { useSearchDownloads, useHeldYtSectionView, useSongsInPlace } from "@/ytmusic/songsInPlace";
 import { PageTopGradient } from "@/pageGradient/PageGradient";
@@ -437,17 +437,14 @@ const SearchContent = memo(function SearchContent({
   ]);
   // Song results can be selected. The selection lives here, not in the list,
   // so a new query (or none matching) keeps it: checked songs that drop out of
-  // the results stay checked, found again among every song shown since.
-  const [seen] = useState(() => new Map<string, TrackItem>());
-  useLayoutEffect(() => {
-    for (const song of songs) seen.set(trackItemKey(song), song);
-  }, [songs, seen]);
-  const lookup = useCallback((key: string) => seen.get(key), [seen]);
+  // the results stay checked, as they were last shown.
+  const lookup = useKeptItems(songs, trackItemKey);
   const selection = useListSelection({
     items: songs,
     keyOf: trackItemKey,
     target: tracksTarget,
     lookup,
+    allKeepsHidden: true,
   });
 
   // A tapped Genius result plays what its long press would, one at a time; its row shows

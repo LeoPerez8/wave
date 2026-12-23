@@ -1,7 +1,7 @@
 import { useRenderCost } from "@/lib/renderCost";
 import { LibraryInvites } from "@/collaboration/LibraryInvites";
 import { useScreenContent } from "@/lib/screenTiming";
-import { libraryQueryHasContent } from "./sharedQueries";
+import { useLibraryQueryState } from "./sharedQueries";
 import IconPlaylist from "@tabler/icons-react-native/IconPlaylist";
 import {
   importProgressLine,
@@ -16,7 +16,7 @@ import { useWindowDimensions, View, type AccessibilityActionEvent } from "react-
 
 import { PlaylistCard, PlaylistCardRow } from "@/catalog/cards/PlaylistCard";
 import { CatalogLine } from "@/catalog/CatalogLine";
-import { CELL, grid } from "@/catalog/grid";
+import { CELL, grid, twoLineRowHeight } from "@/catalog/grid";
 import { playlistCardRowHeight } from "@/catalog/playlistTileSize";
 import { EmptyState } from "@/components/EmptyState";
 import { TextButton } from "@/components/TextButton";
@@ -221,7 +221,7 @@ const useTileSize = (layout: PlaylistLayout): number => {
 
 /** A row's height in [layout] with [tile] covers, at the font scale: plain covers, no sleeves. */
 const rowHeight = (layout: PlaylistLayout, tile: number, fontScale: number): number =>
-  layout === "list" ? grid.row : playlistCardRowHeight(tile, fontScale, false);
+  layout === "list" ? twoLineRowHeight(fontScale) : playlistCardRowHeight(tile, fontScale, false);
 
 /**
  * The Playlists list (Library › Playlists and the Playlists tab): every
@@ -241,7 +241,8 @@ export function PlaylistsList({ empty }: { empty: string }) {
   const list = useShownPlaylists();
   const { playlists } = list;
   const pins = pinnedPlaylists.useValue();
-  useScreenContent(libraryQueryHasContent("playlists"));
+  const read = useLibraryQueryState("playlists");
+  useScreenContent(read === "ready");
   const layout = usePlaylistLayout();
   const tile = useTileSize(layout);
   const { fontScale } = useWindowDimensions();
@@ -284,8 +285,8 @@ export function PlaylistsList({ empty }: { empty: string }) {
     [list, pins, layout, tile, selection, collaborations],
   );
 
-  if (playlists.length === 0 && !libraryQueryHasContent("playlists"))
-    return <LibraryReadFeedback queryKey="playlists" list="playlists" />;
+  if (playlists.length === 0 && read !== "ready")
+    return <LibraryReadFeedback queryKey="playlists" state={read} list="playlists" />;
 
   if (playlists.length === 0) {
     return (
