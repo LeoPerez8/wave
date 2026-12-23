@@ -9,6 +9,7 @@ export const arrangementPtBr: typeof arrangementEn = {
   done: "OK",
   home: { from: "do Início", to: "ao Início" },
   discover: { from: "de Descobrir", to: "a Descobrir" },
+  library: { from: "da tela da Biblioteca", to: "à tela da Biblioteca" },
   tabBar: { from: "da barra de abas", to: "à barra de abas" },
   editTabBar: "Editar barra de abas",
   notInTabBar: "Fora da barra de abas",
