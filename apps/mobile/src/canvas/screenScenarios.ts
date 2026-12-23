@@ -609,18 +609,20 @@ const recognizedMenu = async (): Promise<void> => {
   );
 };
 
-/** Dislikes made-up songs, then removes one as Disliked songs' Remove does. */
-const dislikeRemoved = async (): Promise<void> => {
+/** Dislikes made-up songs of [titles], which have no cover, the last one newest. */
+const dislike = async (titles: readonly string[]): Promise<void> => {
   await releaseNoticeSaid();
   const { keepDislikes } = await import("@/library/dislikes");
+  for (const [at, title] of titles.entries())
+    await keepDislikes([
+      { key: `yt:canvas-${at + 1}`, title, artists: ["Night Ferry"], durationMs: 200_000 },
+    ]);
+};
+
+/** Removes a made-up song's dislike as Disliked songs' Remove does. */
+const dislikeRemoved = async (): Promise<void> => {
+  await dislike(["Low Lamp", "Glass Tide"]);
   const { removeDislike } = await import("@/library/dislikeSongs");
-  const song = (key: string, title: string) => ({
-    key,
-    title,
-    artists: ["Night Ferry"],
-    durationMs: 200_000,
-  });
-  await keepDislikes([song("yt:canvas-1", "Low Lamp"), song("yt:canvas-2", "Glass Tide")]);
   await removeDislike("yt:canvas-1");
 };
 
@@ -938,6 +940,19 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
       "A dislike just removed in Disliked songs, with Undo.",
     ),
     open: dislikeRemoved,
+  },
+  {
+    ...screen(
+      "dislikes-listed",
+      "/settings/disliked-songs",
+      "Disliked songs with their covers and Remove, one title longer than its row.",
+    ),
+    open: () =>
+      dislike([
+        "Low Lamp",
+        "Paper Moonrise Over the Harbor at the End of the Longest Summer",
+        "Glass Tide",
+      ]),
   },
   screen("library", "/library", "The Library's sections."),
   ...["songs", "albums", "artists", "genres", "favorites"].map((section) =>

@@ -270,6 +270,7 @@ import {
   type FavoriteWithoutFile,
   type NewFavoriteWithoutFile,
   type DislikedSong,
+  type ListedDislike,
   type CountedListening,
   type RecapSongGenre,
   type CreditedPlayTotals,
@@ -527,6 +528,7 @@ import {
   restoreDislikes,
   selectDislikedTracks,
   selectDislikes,
+  selectListedDislikes,
   setDislikes,
   type DislikedTrack,
 } from "@wave/client/db/dislikes";
@@ -1621,6 +1623,8 @@ export class LibraryStore extends Context.Service<
     ) => Effect.Effect<void, LibraryStoreError>;
     /** Every dislike kept, the newest first. */
     readonly listDislikes: Effect.Effect<readonly DislikedSong[], LibraryStoreError>;
+    /** Every dislike with its Library song and saved cover, as Disliked songs lists them. */
+    readonly listedDislikes: Effect.Effect<readonly ListedDislike<SongRow>[], LibraryStoreError>;
     /** The Library's songs the dislikes are about, each with its video (Core's `dislikedSongs` reads them). */
     readonly dislikedTracks: Effect.Effect<readonly DislikedTrack[], LibraryStoreError>;
     /** Song [trackId]'s file with its bitrate and size; null when gone or without a file. */
@@ -3360,6 +3364,7 @@ const make = Effect.gen(function* () {
       writeAttempt("restore dislikes", () => restoreDislikes(db, removed, Date.now())),
 
     listDislikes: attempt("read dislikes", (db) => selectDislikes(db)),
+    listedDislikes: attempt("read listed dislikes", (db) => selectListedDislikes(db)),
     dislikedTracks: attempt("read the disliked songs' tracks", (db) => selectDislikedTracks(db)),
 
     songFile: (trackId) => attempt("read a song's file", (db) => selectSongFile(db, trackId)),
