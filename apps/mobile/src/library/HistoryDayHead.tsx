@@ -1,7 +1,7 @@
 import { entryDivider, historyMonthOf, historyMonthTitle } from "@wave/core";
 import IconChevronDown from "@tabler/icons-react-native/IconChevronDown";
 import type { ListeningHistoryMonth } from "@wave/client/db/listeningHistory";
-import { memo } from "react";
+import { memo, useRef, type ComponentRef } from "react";
 import { View } from "react-native";
 
 import { CardChoiceRow } from "@/catalog/CardChoiceRow";
@@ -9,7 +9,7 @@ import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL } from "@/catalog/grid";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import { Press } from "@/motion/Press";
-import { pressedRect } from "@/motion/pressedRect";
+import { measureRectNow } from "@/motion/measureRect";
 import { showError } from "@/overlay/alert";
 import { CardEntries } from "@/overlay/CardEntries";
 import { useOverlayFlow } from "@/overlay/flow";
@@ -55,11 +55,14 @@ function Months({
 }
 
 /**
- * Opens the card of months with plays next to the day pressed, the month of the play at [time]
+ * Opens the card of months with plays next to the day at [anchor], the month of the play at [time]
  * checked. They are read here, on the press. The month chosen hands its latest play to [goTo].
  */
-export const openHistoryMonths = (time: number, goTo: (playId: number) => void): void => {
-  const anchor = pressedRect();
+export const openHistoryMonths = (
+  time: number,
+  goTo: (playId: number) => void,
+  anchor: OverlayRect | undefined,
+): void => {
   void followUp(async () => {
     const { strings } = currentLocalisation();
     try {
@@ -109,12 +112,13 @@ export const HistoryDayHead = memo(function HistoryDayHead({
 }) {
   const { strings } = useLocalisation();
   const secondary = useThemeColor("secondary");
+  // The card sits under the title, which stays veiled: the press around it is mostly empty room.
+  const line = useRef<ComponentRef<typeof View>>(null);
   // The press takes in 24dp of the room over the title, so it is 48dp tall.
   const room = {
     marginTop: first ? 0 : CELL * 2,
     paddingTop: CELL * 3,
     paddingBottom: CELL,
-    gap: CELL / 2,
   };
   if (selecting)
     return (
@@ -129,12 +133,19 @@ export const HistoryDayHead = memo(function HistoryDayHead({
       haptic="selection"
       opensMenu
       menuHighlight={false}
-      onPress={() => openHistoryMonths(time, goTo)}
-      className="flex-row items-center self-start"
+      onPress={() => openHistoryMonths(time, goTo, measureRectNow(line.current))}
+      className="self-start"
       style={room}
     >
-      <CatalogLine>{title}</CatalogLine>
-      <IconChevronDown size={CHEVRON} color={secondary} strokeWidth={2} />
+      <View
+        ref={line}
+        collapsable={false}
+        className="flex-row items-center"
+        style={{ gap: CELL / 2 }}
+      >
+        <CatalogLine>{title}</CatalogLine>
+        <IconChevronDown size={CHEVRON} color={secondary} strokeWidth={2} />
+      </View>
     </Press>
   );
 });

@@ -94,7 +94,13 @@ const history = (
   shows,
   open: async () => {
     await releaseNoticeSaid();
-    await open(await madeUpPlays(monthsBack));
+    const ids = await madeUpPlays(monthsBack);
+    // What the page read before them is gone: what opens next acts on these plays.
+    await waitForControl(
+      () => (document.body.textContent?.includes(SONGS[0]![0]) === true ? true : null),
+      name,
+    );
+    await open(ids);
   },
 });
 
@@ -112,12 +118,11 @@ const openMonths = async (): Promise<void> => {
   // The list settles before the heading is measured.
   await new Promise((resolve) => setTimeout(resolve, 200));
   const { openHistoryMonths } = await import("@/library/HistoryDayHead");
-  const { runPressedAt } = await import("@/motion/pressedRect");
-  const { left, top, right, bottom } = head.getBoundingClientRect();
-  runPressedAt({ left, top, right, bottom }, () =>
-    openHistoryMonths(Date.now(), (id) =>
-      router.push({ pathname: "/settings/history", params: { at: String(id) } }),
-    ),
+  const { left, top, right, bottom } = head.firstElementChild!.getBoundingClientRect();
+  openHistoryMonths(
+    Date.now(),
+    (id) => router.push({ pathname: "/settings/history", params: { at: String(id) } }),
+    { left, top, right, bottom },
   );
 };
 

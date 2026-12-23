@@ -10,6 +10,7 @@ import { loadWithStubs, stubImports } from "../perf/renderHarness.ts";
 
 interface Card {
   readonly label: string;
+  readonly anchor: unknown;
   readonly render: (close: () => void) => ReactElement;
 }
 const phone = {
@@ -35,6 +36,7 @@ const [{ HistoryDayHead }] = await loadWithStubs<[typeof import("./HistoryDayHea
       openOverlay: "(card) => void globalThis.historyDayHeadTest.cards.push(card)",
     },
     "@/motion/Press": { Press: '"press"' },
+    "@/motion/measureRect": { measureRectNow: '() => "the title"' },
     "@/theme/useThemeColor": { useThemeColor: '() => "grey"' },
     "@/localisation/localisation": {
       useLocalisation: '() => ({ language: "en", strings: globalThis.historyDayHeadTest.strings })',
@@ -88,7 +90,7 @@ test("a tap reads the months then, and the one chosen goes to its latest play", 
   await act(async () => press!.props["onPress"]());
   assert.equal(phone.reads, 1);
   const card = phone.cards.pop()!;
-  assert.equal(card.label, "Go to");
+  assert.deepEqual([card.label, card.anchor], ["Go to", "the title"]);
   let closed = 0;
   const shown = await draw(card.render(() => closed++));
   assert.deepEqual(
