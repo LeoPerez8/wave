@@ -414,7 +414,14 @@ import { restoreStars, type RestoredStars, type UnstarredSong } from "@wave/clie
 import { contextSongs, type RecentSong } from "@wave/client/db/recentlyPlayed";
 import { listeningSums, selectCountedPlays, songCountedPlays } from "@wave/client/db/playTotals";
 import { keptTotalsSteps } from "@wave/client/db/keptPlayTotals";
-import { loadPlayback, savePlayback, type SavedPlayback } from "@wave/client/db/playback";
+import {
+  loadPlayback,
+  loadQueueSongs,
+  savePlayback,
+  type QueueSongRow,
+  type QueueSongRows,
+  type SavedPlayback,
+} from "@wave/client/db/playback";
 import { shuffleAdders } from "@wave/client/db/shuffleAdders";
 import { shuffleSongs } from "@wave/client/db/shuffleSongs";
 import {
@@ -1291,8 +1298,16 @@ export class LibraryStore extends Context.Service<
       itemIds: readonly number[],
     ) => Effect.Effect<ReadonlyMap<number, string>, LibraryStoreError>;
     readonly loadPlayback: Effect.Effect<SavedPlayback | null, LibraryStoreError>;
-    /** Saves the parts of the queue a change touched (Core's `queueWrite`). */
-    readonly saveQueue: (write: QueueWrite) => Effect.Effect<void, LibraryStoreError>;
+    /**
+     * Saves the parts of the queue a change touched (Core's `queueWrite`), with what changed of
+     * its [songs]' details (Core's `queueSongsWrite`), all of it or none.
+     */
+    readonly saveQueue: (
+      write: QueueWrite,
+      songs?: QueueSongRows,
+    ) => Effect.Effect<void, LibraryStoreError>;
+    /** The details saved with the queue of its songs the Library hasn't. */
+    readonly savedQueueSongs: Effect.Effect<readonly QueueSongRow[], LibraryStoreError>;
     readonly savePosition: (positionMs: number) => Effect.Effect<void, LibraryStoreError>;
     /** The playing track's links and artwork palette, for Now Playing; null once it's gone. */
     readonly nowPlayingSong: (
@@ -3144,7 +3159,9 @@ const make = Effect.gen(function* () {
 
     loadPlayback: attempt("read the saved queue", (db) => loadPlayback(db)),
 
-    saveQueue: (write) => writeAttempt("save the queue", () => savePlayback(db, write, Date.now())),
+    saveQueue: (write, songs) =>
+      writeAttempt("save the queue", () => savePlayback(db, write, Date.now(), songs)),
+    savedQueueSongs: attempt("read the queue's saved songs", loadQueueSongs),
 
     savePosition: (positionMs) =>
       writeAttempt("save the playback position", () =>

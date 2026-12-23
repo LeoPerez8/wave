@@ -1,4 +1,5 @@
-import { parseQueueState, type QueueState } from "./queue.ts";
+import { parseQueueState, type QueueEntry, type QueueState } from "./queue.ts";
+import { streamedTrackId } from "./ytQueue.ts";
 
 /** A queue with where its current entry is, as last saved or about to be. */
 export interface QueuePersistenceState {
@@ -76,6 +77,55 @@ export interface SavedQueueParts {
   readonly metadata: string | null;
   readonly index: number | null;
 }
+
+/**
+ * What's saved of the queue's songs the Library hasn't (YT Music and unsearched ones), by track
+ * id: the details as last saved, compared by reference (undefined: saved, but not read back).
+ */
+export interface SavedQueueSongs<T> {
+  readonly songs: ReadonlyMap<string, T | undefined>;
+  /** The songs of the queue as last saved; null until this process saves one. */
+  readonly queued: ReadonlySet<string> | null;
+}
+
+/** What a queue change writes of its songs' details, and what's saved once it's written. */
+export interface QueueSongsWrite<T> {
+  /** The new and changed songs' details, by track id. */
+  readonly changed: readonly (readonly [string, T])[];
+  /** The songs to drop. */
+  readonly gone: readonly string[];
+  readonly saved: SavedQueueSongs<T>;
+}
+
+/**
+ * The details to write for a queue of [entries] over what's [saved]: those of [known] that are
+ * new or changed. A song that left stays saved until the queue is saved once more, since the
+ * player keeps its own copy of the queue and may come back with the one before. An entry whose
+ * details aren't known keeps what's saved of it.
+ */
+export const queueSongsWrite = <T>(
+  saved: SavedQueueSongs<T>,
+  entries: readonly QueueEntry[],
+  known: ReadonlyMap<string, T>,
+): QueueSongsWrite<T> => {
+  const queued = new Set<string>();
+  const changed: [string, T][] = [];
+  for (const { trackId } of entries) {
+    if (queued.has(trackId) || !streamedTrackId(trackId)) continue;
+    queued.add(trackId);
+    const details = known.get(trackId);
+    if (details !== undefined && saved.songs.get(trackId) !== details)
+      changed.push([trackId, details]);
+  }
+  const before = saved.queued;
+  const gone =
+    before === null
+      ? []
+      : [...saved.songs.keys()].filter((trackId) => !queued.has(trackId) && !before.has(trackId));
+  const songs = new Map([...saved.songs, ...changed]);
+  for (const trackId of gone) songs.delete(trackId);
+  return { changed, gone, saved: { songs, queued } };
+};
 
 const parseJson = (text: string): unknown => {
   try {
