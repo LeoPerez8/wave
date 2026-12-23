@@ -106,7 +106,7 @@ const seed = (db: LibraryDatabase, kept: KeptState, rows: number) => {
       ) WHERE true
       ON CONFLICT (context_id, span, bucket) DO UPDATE SET
         counted_plays = counted_plays + excluded.counted_plays,
-        latest_play_at = max(latest_play_at, excluded.latest_play_at)`);
+        latest_play_at = max(coalesce(latest_play_at, 0), excluded.latest_play_at)`);
     tx.run(sql`UPDATE kept_totals_state SET seeded_through = ${to} WHERE id = 1`);
   });
 };

@@ -63,7 +63,7 @@ import {
   songPlayedBefore,
   updatePlay,
 } from "./playHistory.ts";
-import { removedPlayIds, removePlays, restorePlays } from "./playRemovals.ts";
+import { removedPlayIds, removedPlaysAmong, removePlays, restorePlays } from "./playRemovals.ts";
 import { createPlaylist, selectPlaylistPlays, selectPlaylistsLastPlayed } from "./playlists.ts";
 import {
   listeningSums,
@@ -604,6 +604,34 @@ describe("a long history", () => {
       bySong(summedSongPlayTotals(db, window)),
     );
     assert.deepEqual(songTotalsDrift(db), []);
+    closeTestDatabase(db);
+  });
+
+  test("a playlist's older play brought back by Undo before an upgrade's plays are summed keeps its date", async () => {
+    const db = await openTestDatabase({ through: "0068_collaborative_playlists" });
+    const from: PlayContext = { kind: "playlist", id: "7" };
+    const track = addTrack(db, { title: "Kept", artist: "Kept Artist" });
+    const older = recordPlay(db, play(track, TODAY + HOUR, from));
+    await migrateTestDatabase(db);
+    const newer = listen(db, play(track, TODAY + 2 * HOUR, from));
+    // The day keeps no play for now, so no latest one either.
+    removePlays(db, [older, newer], NOW);
+    restorePlays(db, [older], NOW + 1);
+    settle(db);
+    assert.deepEqual(keptPlaylistPlays(db, statsWindow("all", NOW)), [
+      { contextId: "7", recentPlays: 1, plays: 1, latestPlayAt: TODAY + HOUR },
+    ]);
+    closeTestDatabase(db);
+  });
+
+  test("which of some plays are removed now", async () => {
+    const db = await openTestDatabase();
+    const track = addTrack(db, { title: "Kept", artist: "Kept Artist" });
+    const [first, second, third] = [1, 2, 3].map((at) => listen(db, play(track, TODAY + at)));
+    removePlays(db, [first!, third!], NOW);
+    assert.deepEqual(removedPlaysAmong(db, [first!, second!]), [first]);
+    restorePlays(db, [first!], NOW + 1);
+    assert.deepEqual(removedPlaysAmong(db, [first!, second!]), []);
     closeTestDatabase(db);
   });
 

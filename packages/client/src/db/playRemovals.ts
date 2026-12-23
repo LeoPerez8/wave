@@ -72,6 +72,17 @@ export const removePlays = (db: LibraryDatabase, ids: readonly number[], now: nu
     return removed;
   });
 
+/** Those of the plays [ids] that are removed now, here or by the Wave account. */
+export const removedPlaysAmong = (db: LibraryDatabase, ids: readonly number[]): number[] =>
+  chunks(ids).flatMap((some) =>
+    db
+      .select({ id: schema.playEvents.id })
+      .from(schema.playEvents)
+      .where(and(inArray(schema.playEvents.id, some), eq(schema.playEvents.removed, true)))
+      .all()
+      .map(({ id }) => id),
+  );
+
 /** Brings the removed plays [ids] back at [now] (Undo): each removal stays as a tombstone. */
 export const restorePlays = (db: LibraryDatabase, ids: readonly number[], now: number): void =>
   db.transaction((tx) => {
