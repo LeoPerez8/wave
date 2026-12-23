@@ -1372,7 +1372,7 @@ describe("migration 0016", () => {
     const b = addTrack(old, { title: "Bloom", album: "Mix", artist: "Radiohead" });
     const id = old.get<{ id: number }>(
       sql`INSERT INTO playlists (name, created_at, updated_at) VALUES ('Old', 0, 0) RETURNING id`,
-    ).id;
+    )!.id;
     for (const [trackId, position] of [
       [b, 0],
       [a, 3],

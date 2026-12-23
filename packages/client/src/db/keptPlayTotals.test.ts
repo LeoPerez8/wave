@@ -237,8 +237,8 @@ test("plays pulled from another phone are in the kept totals once settled", asyn
 test("a write to the history only marks its plays' days owed, for the settler to count", async () => {
   const { db, solo } = await library();
   settle(db);
-  const owed = () => db.get<{ n: number }>(sql`SELECT count(*) AS n FROM owed_days`).n;
-  const buckets = () => db.get<{ n: number }>(sql`SELECT count(*) AS n FROM play_buckets`).n;
+  const owed = () => db.get<{ n: number }>(sql`SELECT count(*) AS n FROM owed_days`)!.n;
+  const buckets = () => db.get<{ n: number }>(sql`SELECT count(*) AS n FROM play_buckets`)!.n;
   const before = buckets();
   // Plays written as a pull or an import writes them: no play write of the player's.
   for (const [index, startedAt] of [
@@ -392,7 +392,7 @@ test("a play credits a few owed songs within its write and leaves the rest owed,
       )}))`,
   );
   const owed = () =>
-    db.get<{ owed: number }>(sql`SELECT count(*) AS owed FROM played_songs WHERE state = 1`).owed;
+    db.get<{ owed: number }>(sql`SELECT count(*) AS owed FROM played_songs WHERE state = 1`)!.owed;
   assert.equal(owed(), 12);
   recordPlay(db, play(more[0]!, NOW - 600_000), false);
   assert.equal(owed(), 4);

@@ -128,7 +128,7 @@ test("Made for you's listening read has each song's latest counted play, its sta
     madeForYouListening(db, TODAY, FORGOTTEN_BEFORE).map((row) => [row.id, row]),
   );
   const key = (id: number) =>
-    db.get<{ key: string | null }>(sql`SELECT recording_key AS "key" FROM tracks WHERE id = ${id}`)
+    db.get<{ key: string | null }>(sql`SELECT recording_key AS "key" FROM tracks WHERE id = ${id}`)!
       .key;
   assert.deepEqual(read.get(never), {
     id: never,

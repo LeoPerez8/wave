@@ -23,6 +23,7 @@ import {
   deezerGenreSource,
   genreBatch,
   startGenrePass,
+  type GenreCopy,
   type GenreHostQueues,
   type GenreRequest,
   type GenreSource,
@@ -38,15 +39,17 @@ import {
   trackGenreTag,
   videoGenreCopy,
 } from "./db/genreClassifications.ts";
-import { playEvents } from "./db/schema.ts";
+import { genreCopies, playEvents } from "./db/schema.ts";
 import { linkFileSongs } from "./db/songs.ts";
 import { streamedSongGenres } from "./db/streamedGenres.ts";
 import {
   addTrack,
+  migrateTestDatabase,
   openTestDatabase,
   reopenTestDatabase,
   type TestDatabase,
 } from "./db/testDatabase.ts";
+import { deleteTracksById } from "./db/tracks.ts";
 
 const SOURCES = [DEEZER_GENRE_SOURCE];
 const VERSION = genreClassificationVersion(SOURCES);
@@ -84,7 +87,7 @@ const askThrough = (
 const genreOf = (db: TestDatabase, trackId: number) =>
   db.get<{ genre: string | null }>(
     sql`SELECT g.name AS genre FROM tracks t LEFT JOIN genres g ON g.id = t.genre_id WHERE t.id = ${trackId}`,
-  ).genre;
+  )!.genre;
 
 const recordingOf = (title: string, credit = "Aurora Lane"): GenreRecording => ({
   title,
@@ -344,6 +347,25 @@ describe("createGenreClassifier", () => {
 });
 
 describe("keepGenreClassification", () => {
+  test("an update forgets the copies of deleted songs only, and touches no genre", async () => {
+    const db = await openTestDatabase({ through: "0095_recognized_songs" });
+    const written = addTrack(db, { title: "Night Drive", artist: "Aurora Lane" });
+    const tagged = addTrack(db, { title: "Tagged Song", artist: "Aurora Lane", genre: "Jazz" });
+    const copies = [written, 9_999].map(trackGenreCopy).concat(videoGenreCopy("v1"));
+    keepGenreClassification(db, "night", copies.slice(0, 1), reliable(["Rock"]), VERSION, 1);
+    keepGenreClassification(db, "tagged", [trackGenreCopy(tagged)], reliable([]), VERSION, 1);
+    for (const copy of copies.slice(1))
+      db.insert(genreCopies).values({ copy, recording: "night" }).run();
+    await migrateTestDatabase(db);
+    assert.deepEqual(
+      copies.map((copy) => recordingOfCopy(db, copy)),
+      ["night", null, "night"],
+    );
+    assert.equal(recordingOfCopy(db, trackGenreCopy(tagged)), "tagged");
+    assert.deepEqual([genreOf(db, written), genreOf(db, tagged)], ["Rock", "Jazz"]);
+    assert.deepEqual(genreClassification(db, "night")?.shown, ["Rock"]);
+  });
+
   test("only confirmed genres reach the Library copy and Stats' streams, and leave once unconfirmed", async () => {
     const db = await openTestDatabase();
     const id = addTrack(db, { title: "Night Drive", artist: "Aurora Lane" });
@@ -449,6 +471,82 @@ describe("startGenrePass", () => {
     for (let turn = 0; turn < 50; turn++) await new Promise((resolve) => setImmediate(resolve));
     await pass.stop();
     assert.deepEqual(deezer.asked, ["Loved Song", "Quiet Song"]);
+  });
+
+  /** A pass over [db]'s Library that is always idle; gives what failed too. */
+  const idlePass = (
+    db: TestDatabase,
+    source: GenreSource,
+    classify?: (copy: GenreCopy) => void,
+  ) => {
+    const failed: unknown[] = [];
+    const classifier = createGenreClassifier({ db, sources: [source], queues: queues() });
+    const pass = startGenrePass({
+      db,
+      classifier: {
+        classify: async (copy, batch) => {
+          classify?.(copy);
+          return classifier.classify(copy, batch);
+        },
+      },
+      sources: SOURCES,
+      streamedSongs: () => new Map(),
+      enabled: () => true,
+      idle: () => true,
+      sleep: async () => {},
+      failed: (cause) => failed.push(cause),
+    });
+    return { pass, failed };
+  };
+
+  const settle = async () => {
+    for (let turn = 0; turn < 100; turn++) await new Promise((resolve) => setImmediate(resolve));
+  };
+
+  test("a song deleted and back again is classified, and so are the ones after it", async () => {
+    const db = await openTestDatabase();
+    const first = addTrack(db, { title: "Song A", artist: "Aurora Lane" });
+    const deezer = fakeDeezer();
+    let run = idlePass(db, deezer.source);
+    await settle();
+    await run.pass.stop();
+    deleteTracksById(db, [first]);
+    assert.equal(recordingOfCopy(db, trackGenreCopy(first)), null);
+    // As an older Wave left it: the recording still linked to the Track that is gone.
+    const key = genreRecordingKey(recordingOf("Song A"))!;
+    db.insert(genreCopies)
+      .values({ copy: trackGenreCopy(first), recording: key })
+      .run();
+    const back = ["Song A", "Song B", "Song C"].map((title) =>
+      addTrack(db, { title, artist: "Aurora Lane" }),
+    );
+    run = idlePass(db, deezer.source);
+    await settle();
+    await run.pass.stop();
+    assert.deepEqual(run.failed, []);
+    assert.deepEqual(deezer.asked, ["Song A", "Song B", "Song C"]);
+    for (const id of back) assert.notEqual(recordingOfCopy(db, trackGenreCopy(id)), null);
+    assert.equal(recordingOfCopy(db, trackGenreCopy(first)), null);
+  });
+
+  test("a song that fails is tried once a wake, and the ones after it go on", async () => {
+    const db = await openTestDatabase();
+    const bad = addTrack(db, { title: "Bad Song", artist: "Aurora Lane" });
+    countPlays(db, { trackId: bad }, 5);
+    addTrack(db, { title: "Song B", artist: "Aurora Lane" });
+    addTrack(db, { title: "Song C", artist: "Aurora Lane" });
+    const deezer = fakeDeezer();
+    const { pass, failed } = idlePass(db, deezer.source, ({ copy }) => {
+      if (copy === trackGenreCopy(bad)) throw new Error("bad song");
+    });
+    await settle();
+    assert.deepEqual(deezer.asked, ["Song B", "Song C"]);
+    assert.equal(failed.length, 1);
+    pass.wake();
+    await settle();
+    await pass.stop();
+    assert.equal(failed.length, 2);
+    assert.deepEqual(deezer.asked, ["Song B", "Song C"]);
   });
 
   test("the Library waits for idle; a counted stream goes at once", async () => {

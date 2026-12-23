@@ -78,7 +78,7 @@ export function songArtwork(db: LibraryDatabase, input: CoverRequest) {
       max(video) AS videoId,
       (SELECT coalesce(path, url) FROM covers WHERE path IS NOT NULL OR url IS NOT NULL
         ORDER BY own DESC, path IS NOT NULL DESC LIMIT 1) AS artworkUrl
-    FROM covers`);
+    FROM covers`)!;
   return {
     eligible: row.eligible === 1,
     videoId: video ?? row.videoId,
