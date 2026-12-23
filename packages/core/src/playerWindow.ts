@@ -7,9 +7,8 @@
  */
 
 import type { QueueList } from "./playerSync.ts";
-import { isUnsearchedTrackId } from "./playlistEntries.ts";
 import { lapEntries, type QueueEntry, type QueueState, type RepeatMode } from "./queue.ts";
-import { playerQueueList, withHeldCurrent } from "./unsearchedPlaying.ts";
+import { playerCanHold, playerQueueList, withHeldCurrent } from "./unsearchedPlaying.ts";
 
 /** The most songs the player holds; a queue this short or shorter loads whole. */
 const PLAYER_WINDOW_SIZE = 100;
@@ -20,9 +19,9 @@ const PLAYER_WINDOW_BEHIND = 30;
 /** How many songs the window keeps after the playing one, which takes the last of its 100 places. */
 const PLAYER_WINDOW_AHEAD = PLAYER_WINDOW_SIZE - PLAYER_WINDOW_BEHIND - 1;
 
-/** Whether the queue holds more songs the player can hold than fit the window (unsearched ones it can't). */
-const longerThanWindow = (state: QueueState): boolean =>
-  state.entries.filter((entry) => !isUnsearchedTrackId(entry.trackId)).length > PLAYER_WINDOW_SIZE;
+/** Whether the queue holds more songs the player can hold (`playerCanHold`) than fit the window. */
+const longerThanWindow = (state: QueueState, streamsOff: boolean): boolean =>
+  state.entries.filter(playerCanHold(streamsOff)).length > PLAYER_WINDOW_SIZE;
 
 /**
  * The window around the playing song of a queue with Repeat All: past the
@@ -57,11 +56,11 @@ const wrappedWindow = (list: QueueList, state: QueueState): QueueList => {
 /**
  * The part of the queue the player should hold (`playerQueueList`, whose
  * songs it narrows to the window), or null while the playing song is being
- * searched and the player waits.
+ * searched and the player waits. [streamsOff]: YT Music is off.
  */
-export const playerQueueWindow = (state: QueueState): QueueList | null => {
-  const list = playerQueueList(state);
-  if (list === null || list.index < 0 || !longerThanWindow(state)) return list;
+export const playerQueueWindow = (state: QueueState, streamsOff = false): QueueList | null => {
+  const list = playerQueueList(state, streamsOff);
+  if (list === null || list.index < 0 || !longerThanWindow(state, streamsOff)) return list;
   if (state.repeat === "all") return wrappedWindow(list, state);
   const from = Math.max(0, list.index - PLAYER_WINDOW_BEHIND);
   return {
@@ -87,8 +86,8 @@ export const playerListEntries = (state: QueueState, list: QueueList): QueueEntr
  * than the window stays off there, since the player would only repeat its
  * window; the window wraps through the queue's start instead.
  */
-export const playerRepeatMode = (state: QueueState): RepeatMode =>
-  state.repeat === "all" && longerThanWindow(state) ? "off" : state.repeat;
+export const playerRepeatMode = (state: QueueState, streamsOff = false): RepeatMode =>
+  state.repeat === "all" && longerThanWindow(state, streamsOff) ? "off" : state.repeat;
 
 /**
  * The queue to pick back up when JS restarts while the player kept going:
@@ -97,15 +96,20 @@ export const playerRepeatMode = (state: QueueState): RepeatMode =>
  * however little of it the player holds. The player's list ([playerKeys]) must
  * be the queue's whole list, or, for a queue longer than the window, songs of
  * the queue that fit a window; the window itself can be some songs behind, so
- * where it starts doesn't count. Null when the player holds something else.
+ * where it starts doesn't count. With YT Music off ([streamsOff]) the player holds
+ * only some of the queue's songs too. Null when the player holds something else.
  */
-export const keptQueue = (saved: QueueState, playerKeys: readonly string[]): QueueState | null => {
+export const keptQueue = (
+  saved: QueueState,
+  playerKeys: readonly string[],
+  streamsOff = false,
+): QueueState | null => {
   const state = withHeldCurrent(saved);
   const keys = playerQueueList(state)?.keys ?? [];
   if (keys.length === playerKeys.length && keys.every((key, i) => key === playerKeys[i])) {
     return state;
   }
-  if (keys.length <= PLAYER_WINDOW_SIZE) return null;
+  if (keys.length <= PLAYER_WINDOW_SIZE && !streamsOff) return null;
   if (playerKeys.length === 0 || playerKeys.length > PLAYER_WINDOW_SIZE) return null;
   const queued = new Set(keys);
   return playerKeys.every((key) => queued.has(key)) ? state : null;

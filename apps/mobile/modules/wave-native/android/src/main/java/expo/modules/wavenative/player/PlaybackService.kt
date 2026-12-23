@@ -399,10 +399,10 @@ class PlaybackService : MediaLibraryService() {
         main.post(block)
       }
 
-      override fun passingTo(key: String) {
+      override fun passingTo(key: String, failed: String?, arrived: Arrival) {
         val now = SystemClock.elapsedRealtime()
         WaveLog.i(PauseLog.LOG_TAG, "Passed over: ${exoPlayer?.playerError?.errorCodeName}")
-        PassedOver.moves.mark(key, now)
+        PassedOver.moves.mark(key, failed, arrived, now)
         CrossfadeLink.causes.notePassedOver(now)
         crossfade.passedOver(key)
       }

@@ -28,7 +28,9 @@ export const queueStubs: Readonly<Record<string, string>> = {
     `export const normalizeVolumeOn = () => false, onNormalizeVolume = () => () => {};`,
   ),
   "@/settings/shuffleKind": stubModule(`export const shuffleKind = () => "real";`),
-  "@/settings/ytMusic": stubModule(`export const ytMusicEnabled = () => true;`),
+  "@/settings/ytMusic": stubModule(
+    `export const ytMusicEnabled = () => true, subscribeYtMusicEnabled = () => () => {};`,
+  ),
   "./notificationStarState": stubModule(
     `export const notificationStarred = { get: () => false, subscribe: () => () => {} };`,
   ),

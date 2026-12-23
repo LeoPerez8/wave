@@ -26,7 +26,7 @@ import {
 import type { SearchAsker, SearchFailure } from "./searchAllowance.ts";
 import { unsearchedSearchQuery, type UnsearchedSettlement } from "./unsearchedEntries.ts";
 import { ytTrackId, type YtSong } from "./ytMusic.ts";
-import { playerErrorNotice, type PlayerErrorCode } from "./ytQueue.ts";
+import { playerErrorNotice, streamedTrackId, type PlayerErrorCode } from "./ytQueue.ts";
 
 /** How many songs of the queue are searched ahead: the playing one and the next 3. */
 export const PLAYING_SEARCHES = 4;
@@ -60,16 +60,36 @@ export interface PlayingSearching {
  * joins the player under its own key). The player passes over one still
  * unsearched, as it plays along. Null while the playing entry is unsearched:
  * the player waits for its search.
+ *
+ * With YT Music off ([streamsOff]) it leaves the streamed songs out too, so whatever moves the
+ * player (a song's end, a crossfade, the notification, a headset, Android Auto) goes to one that
+ * can play, without JS. It still holds the playing one, and, when none after it can play and
+ * Repeat All has none to go round to, the next streamed one: the player stops there and says why.
  */
-export const playerQueueList = (state: QueueState): QueueList | null => {
+export const playerQueueList = (state: QueueState, streamsOff = false): QueueList | null => {
   const current = state.entries[state.index];
   if (current !== undefined && isUnsearchedTrackId(current.trackId)) return null;
-  const holds = state.entries.filter(held);
+  const plays = playerCanHold(streamsOff);
+  const goesOn =
+    state.entries.some((entry, at) => at > state.index && plays(entry)) ||
+    (state.repeat === "all" && state.entries.some(plays));
+  const stopsOn = goesOn
+    ? undefined
+    : state.entries.find((entry, at) => at > state.index && held(entry));
+  const holds = state.entries.filter(
+    (entry) => plays(entry) || entry === current || entry === stopsOn,
+  );
   return {
     keys: holds.map((entry) => entry.key),
     index: current === undefined ? -1 : holds.indexOf(current),
   };
 };
+
+/** The entries the player can hold and play: with YT Music off, no streamed one either. */
+export const playerCanHold =
+  (streamsOff: boolean) =>
+  (entry: QueueEntry): boolean =>
+    streamsOff ? !streamedTrackId(entry.trackId) : held(entry);
 
 /** Whether the player can hold [entry]: anything but an unsearched song. */
 const held = (entry: QueueEntry): boolean => !isUnsearchedTrackId(entry.trackId);

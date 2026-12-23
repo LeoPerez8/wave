@@ -149,6 +149,9 @@ class WavePlayerModule : Module() {
    */
   private var lastCommand = 0
 
+  /** The entry the controller last reported the player on. Main thread only. */
+  private var heard: String? = null
+
   private val context: Context
     get() = appContext.reactContext ?: throw Exceptions.ReactContextLost()
 
@@ -177,11 +180,12 @@ class WavePlayerModule : Module() {
             reason,
             duringSync = syncing,
             crossfade = crossfade,
-            passedOver = PassedOver.moves.take(mediaItem?.mediaId, SystemClock.elapsedRealtime()),
+            passedOver = PassedOver.moves.take(mediaItem?.mediaId, heard, SystemClock.elapsedRealtime()),
           ),
           "commandNumber" to lastCommand,
         ),
       )
+      heard = mediaItem?.mediaId
     }
 
     override fun onPositionDiscontinuity(
@@ -623,6 +627,7 @@ class WavePlayerModule : Module() {
         val connected = runCatching { future.get() }.getOrNull() ?: return@addListener
         connected.addListener(listener)
         controller = connected
+        heard = connected.currentMediaItem?.mediaId
         StreamReconnectLink.onCheck?.invoke()
         stopReconnect = StreamReconnectLink.listen { resuming ->
           // The service has just prepared the song again, but the controller still shows the

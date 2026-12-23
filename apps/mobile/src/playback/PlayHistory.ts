@@ -28,6 +28,7 @@ import { videoGone, videoStreamed } from "@/library/goneVideos";
 import { publishLibraryChange } from "@/library/libraryChanges";
 import { LibraryStore } from "@/library/LibraryStore";
 import { withSyncLibraryReads } from "@/library/syncLibraryReads";
+import { ytMusicEnabled } from "@/settings/ytMusic";
 
 import { Player, playbackState, positionState, type PlaybackState } from "./Player";
 import { observePlayCheckpoints } from "@wave/client/playCheckpoints";
@@ -364,7 +365,12 @@ export const layer = Layer.effectDiscard(
           key: event.itemId,
           reason: event.reason,
           // Next, from Wave, the notification or a headset: on to the entry after the one left.
-          toFollowing: movedToFollowing(queueState.get(), tracker.play?.key ?? null, event.itemId),
+          toFollowing: movedToFollowing(
+            queueState.get(),
+            tracker.play?.key ?? null,
+            event.itemId,
+            !ytMusicEnabled(),
+          ),
         }),
       );
     });
