@@ -17,9 +17,15 @@ catalogs:
       version: 7.0.2
 
 patchedDependencies:
+  '@tabler/icons-react-native@3.49.0':
+    hash: e352fc44a7b8894c942dd7cd7139b9dcd2a247e387267f2b3f0ed31dc5d9eb76
+    path: patches/@tabler__icons-react-native@3.49.0.patch
   expo-updates@58.0.20:
     hash: 7e67df80a320ca79bb08d7b6d6809b8ff1b58360aa06ea5609102462ae3ba42e
     path: patches/expo-updates@58.0.20.patch
+  react-native-svg@15.15.5:
+    hash: df608a9bb578a650131ba74173b2c38907085f2617d34b791bb6f569e922ed24
+    path: patches/react-native-svg@15.15.5.patch
 
 importers:
 
@@ -139,7 +145,7 @@ importers:
         version: 2.13.1(react-native-reanimated@4.7.0(react-native-worklets@0.13.0(@babel/core@7.29.7)(@react-native/metro-config@0.88.0-rc.4(@babel/core@7.29.7))(react-native@0.88.0-rc.4(@babel/core@7.29.7)(@react-native/metro-config@0.88.0-rc.4(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0-rc.4(@babel/core@7.29.7)(@react-native/metro-config@0.88.0-rc.4(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native-worklets@0.13.0(@babel/core@7.29.7)(@react-native/metro-config@0.88.0-rc.4(@babel/core@7.29.7))(react-native@0.88.0-rc.4(@babel/core@7.29.7)(@react-native/metro-config@0.88.0-rc.4(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.0-rc.4(@babel/core@7.29.7)(@react-native/metro-config@0.88.0-rc.4(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
       '@tabler/icons-react-native':
         specifier: ^3.44.0
-        version: 3.49.0(react-native-svg@15.15.5(react-native@0.88.0-rc.4(@babel/core@7.29.7)(@react-native/metro-config@0.88.0-rc.4(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react@19.3.0)
+        version: 3.49.0(patch_hash=e352fc44a7b8894c942dd7cd7139b9dcd2a247e387267f2b3f0ed31dc5d9eb76)(react-native-svg@15.15.5(patch_hash=df608a9bb578a650131ba74173b2c38907085f2617d34b791bb6f569e922ed24)(react-native@0.88.0-rc.4(@babel/core@7.29.7)(@react-native/metro-config@0.88.0-rc.4(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react@19.3.0)
       '@wave/client':
         specifier: workspace:*
         version: link:../../packages/client
@@ -217,7 +223,7 @@ importers:
         version: 4.28.0(react-native@0.88.0-rc.4(@babel/core@7.29.7)(@react-native/metro-config@0.88.0-rc.4(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
       react-native-svg:
         specifier: 15.15.5
-        version: 15.15.5(react-native@0.88.0-rc.4(@babel/core@7.29.7)(@react-native/metro-config@0.88.0-rc.4(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
+        version: 15.15.5(patch_hash=df608a9bb578a650131ba74173b2c38907085f2617d34b791bb6f569e922ed24)(react-native@0.88.0-rc.4(@babel/core@7.29.7)(@react-native/metro-config@0.88.0-rc.4(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
       react-native-worklets:
         specifier: 0.13.0
         version: 0.13.0(@babel/core@7.29.7)(@react-native/metro-config@0.88.0-rc.4(@babel/core@7.29.7))(react-native@0.88.0-rc.4(@babel/core@7.29.7)(@react-native/metro-config@0.88.0-rc.4(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
@@ -8445,11 +8451,11 @@ snapshots:
     dependencies:
       defer-to-connect: 2.0.1
 
-  '@tabler/icons-react-native@3.49.0(react-native-svg@15.15.5(react-native@0.88.0-rc.4(@babel/core@7.29.7)(@react-native/metro-config@0.88.0-rc.4(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react@19.3.0)':
+  '@tabler/icons-react-native@3.49.0(patch_hash=e352fc44a7b8894c942dd7cd7139b9dcd2a247e387267f2b3f0ed31dc5d9eb76)(react-native-svg@15.15.5(patch_hash=df608a9bb578a650131ba74173b2c38907085f2617d34b791bb6f569e922ed24)(react-native@0.88.0-rc.4(@babel/core@7.29.7)(@react-native/metro-config@0.88.0-rc.4(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react@19.3.0)':
     dependencies:
       '@tabler/icons': 3.49.0
       react: 19.3.0
-      react-native-svg: 15.15.5(react-native@0.88.0-rc.4(@babel/core@7.29.7)(@react-native/metro-config@0.88.0-rc.4(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
+      react-native-svg: 15.15.5(patch_hash=df608a9bb578a650131ba74173b2c38907085f2617d34b791bb6f569e922ed24)(react-native@0.88.0-rc.4(@babel/core@7.29.7)(@react-native/metro-config@0.88.0-rc.4(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
 
   '@tabler/icons@3.49.0': {}
 
@@ -11404,7 +11410,7 @@ snapshots:
 
   react-native-skia-apple-tvos@154.0.0: {}
 
-  react-native-svg@15.15.5(react-native@0.88.0-rc.4(@babel/core@7.29.7)(@react-native/metro-config@0.88.0-rc.4(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0):
+  react-native-svg@15.15.5(patch_hash=df608a9bb578a650131ba74173b2c38907085f2617d34b791bb6f569e922ed24)(react-native@0.88.0-rc.4(@babel/core@7.29.7)(@react-native/metro-config@0.88.0-rc.4(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0):
     dependencies:
       css-select: 5.2.2
       css-tree: 1.1.3

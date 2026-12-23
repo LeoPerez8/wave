@@ -1,0 +1,67 @@
+diff --git a/src/elements/Shape.tsx b/src/elements/Shape.tsx
+index 69f6576ad7fc08ea1eadcfd0c621b12b6deadc24..32e2ef7e808a990ffc6ca05b377f8ff309cbc513 100644
+--- a/src/elements/Shape.tsx
++++ b/src/elements/Shape.tsx
+@@ -1,6 +1,6 @@
+ /* eslint-disable @typescript-eslint/no-var-requires */
+ import { Component } from 'react';
+-import SvgTouchableMixin from '../lib/SvgTouchableMixin';
++import { touchableInitialState } from '../lib/SvgTouchableMixin';
+ import extractBrush from '../lib/extract/extractBrush';
+ import type { ColorValue, NativeMethods } from 'react-native';
+ import { findNodeHandle } from 'react-native';
+@@ -249,7 +249,8 @@ export default class Shape<P> extends Component<P> {
+   root: (Shape<P> & NativeMethods) | null = null;
+   constructor(props: Readonly<P> | P) {
+     super(props);
+-    SvgTouchableMixin(this);
++    // Wave: a shape binds its touch handlers once it has a press prop (extractResponder).
++    this.state = touchableInitialState();
+   }
+ 
+   refMethod: (instance: (Shape<P> & NativeMethods) | null) => void = (
+diff --git a/src/lib/SvgTouchableMixin.ts b/src/lib/SvgTouchableMixin.ts
+index 41cd2eb5dabc09d03a346eb9025c0b62bd8134a7..39310cd0e4f38943b181e25065948c8238d26209 100644
+--- a/src/lib/SvgTouchableMixin.ts
++++ b/src/lib/SvgTouchableMixin.ts
+@@ -120,7 +120,9 @@ const touchKeys = Object.keys(SvgTouchableMixin);
+ const touchVals = touchKeys.map((key) => SvgTouchableMixin[key]);
+ const numTouchKeys = touchKeys.length;
+ 
+-export default (target: { [x: string]: unknown; state: unknown }) => {
++export const touchableInitialState = (): unknown => touchableGetInitialState();
++
++export const bindTouchHandlers = (target: { [x: string]: unknown }) => {
+   for (let i = 0; i < numTouchKeys; i++) {
+     const key = touchKeys[i];
+     const val = touchVals[i];
+@@ -130,5 +132,9 @@ export default (target: { [x: string]: unknown; state: unknown }) => {
+       target[key] = val;
+     }
+   }
++};
++
++export default (target: { [x: string]: unknown; state: unknown }) => {
++  bindTouchHandlers(target);
+   target.state = touchableGetInitialState();
+ };
+diff --git a/src/lib/extract/extractResponder.ts b/src/lib/extract/extractResponder.ts
+index 59314b1ebea69fcaf71d1d05deae79392be16bb7..b8504e83cc2e0dc9e05899926391df84a0d81028 100644
+--- a/src/lib/extract/extractResponder.ts
++++ b/src/lib/extract/extractResponder.ts
+@@ -1,4 +1,5 @@
+ import { PanResponder } from 'react-native';
++import { bindTouchHandlers } from '../SvgTouchableMixin';
+ import type {
+   extractedProps,
+   ResponderInstanceProps,
+@@ -52,6 +53,9 @@ export default function extractResponder(
+ 
+   if (hasTouchableProperty) {
+     responsible = true;
++    if (!ref.touchableHandleResponderMove) {
++      bindTouchHandlers(ref as unknown as { [x: string]: unknown });
++    }
+     o.onResponderMove = ref.touchableHandleResponderMove;
+     o.onResponderGrant = ref.touchableHandleResponderGrant;
+     o.onResponderRelease = ref.touchableHandleResponderRelease;
