@@ -62,7 +62,7 @@ const timeWidth = (time: string, fontScale: number): number =>
 const LEAD_ROOM = grid.rowCover + CELL * 1.5;
 
 /** The width beside the artwork in a window [width] wide, inside the page's margins. */
-const textRoom = (width: number): number => width - grid.margin * 2 - LEAD_ROOM;
+const textRoom = (width: number): number => width - CELL * 6 - LEAD_ROOM;
 
 /**
  * How many characters of the found line fit beside the artwork (and the [time], when there is
