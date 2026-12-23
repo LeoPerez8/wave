@@ -15,6 +15,7 @@ import {
   releaseTitle,
   sortKey,
   streamedCreditResolverSteps,
+  type ArtistFirstPlay,
   type CreditedPlayTotals,
   type KeptTotalsPlan,
   type SongPlayTotals,
@@ -882,6 +883,30 @@ export const keptPlayedTotals = (
     albums: rankEntityPlays(albums, albumBound ?? Infinity),
     artists,
   };
+};
+
+/**
+ * When each of the artists [ids] had their first counted play ever, in no order, from the songs
+ * credited to them (`play_credits`) and each song's first play through the plays' song index.
+ * Null while the kept totals owe anything.
+ */
+export const keptArtistFirstPlays = (
+  db: LibraryDatabase,
+  ids: readonly (number | string)[],
+): ArtistFirstPlay[] | null => {
+  if (!keptTotalsSettled(db)) return null;
+  const wanted = new Map(ids.map((id) => [String(id), id]));
+  return db
+    .all<{ entity: string; firstPlayAt: number }>(
+      sql`SELECT entity, min(first) AS "firstPlayAt" FROM (
+        SELECT c.entity, (SELECT e.started_at FROM play_events AS e
+          WHERE e.song_id = CAST(substr(c.song, 3) AS integer) AND e.counted AND NOT e.removed
+          ORDER BY e.started_at LIMIT 1) AS first
+        FROM play_credits AS c WHERE c.kind = 'artist'
+          AND c.entity IN (SELECT value FROM json_each(${JSON.stringify([...wanted.keys()])}))
+      ) WHERE first IS NOT NULL GROUP BY entity`,
+    )
+    .map(({ entity, firstPlayAt }) => ({ id: wanted.get(entity)!, firstPlayAt }));
 };
 
 /**

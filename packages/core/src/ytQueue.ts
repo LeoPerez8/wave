@@ -9,11 +9,10 @@
 
 import { en, type Catalogue } from "./catalogueEn.ts";
 import { isUnsearchedTrackId } from "./playlistEntries.ts";
-import type { QueueEntry } from "./queue.ts";
 import { parseTrackId } from "./ytMusic.ts";
 
 /** Whether [trackId] isn't the Library's: a YT Music song, or an unsearched one (`unsearchedTrackId`). */
-const streamedTrackId = (trackId: string): boolean =>
+export const streamedTrackId = (trackId: string): boolean =>
   parseTrackId(trackId)?.kind === "yt" || isUnsearchedTrackId(trackId);
 
 /** The Library tracks among [trackIds] (a queue's), each once, for looking them up. */
@@ -24,24 +23,6 @@ export const libraryTrackIds = (trackIds: readonly string[]): number[] => {
     if (track?.kind === "library") ids.add(track.id);
   }
   return [...ids];
-};
-
-/**
- * The details to keep with a queue for a cold start: those of its YT Music
- * and unsearched songs (the Library has the others), each once, in queue
- * order. Songs whose details aren't in [known] are skipped.
- */
-export const queuedYtTracks = <T>(
-  entries: readonly QueueEntry[],
-  known: ReadonlyMap<string, T>,
-): T[] => {
-  const kept = new Map<string, T>();
-  for (const { trackId } of entries) {
-    if (kept.has(trackId) || !streamedTrackId(trackId)) continue;
-    const track = known.get(trackId);
-    if (track !== undefined) kept.set(trackId, track);
-  }
-  return [...kept.values()];
 };
 
 /**

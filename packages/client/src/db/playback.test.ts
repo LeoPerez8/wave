@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { EMPTY_QUEUE, queueWrite, reduceQueue, savedQueueState } from "@wave/core";
 import { sql } from "drizzle-orm";
 
-import { loadPlayback, savePlayback } from "./playback.ts";
+import { loadPlayback, loadQueueSongs, savePlayback } from "./playback.ts";
 import {
   migrateTestDatabase,
   openTestDatabase,
@@ -61,4 +61,75 @@ test("a queue an earlier Wave saved whole still resumes", async () => {
   assert.deepEqual(saved.parts, { queue: JSON.stringify(state), metadata: null, index: null });
   assert.deepEqual(savedQueueState(saved.parts), state);
   assert.equal(saved.positionMs, 4200);
+});
+
+const songRows = (...trackIds: string[]) =>
+  trackIds.map((trackId) => ({ trackId, details: JSON.stringify({ id: trackId }) }));
+
+test("a save killed at any of its writes leaves the queue before it or the one after, whole", async () => {
+  const before = reduceQueue(EMPTY_QUEUE, {
+    type: "play",
+    trackIds: ["yt:a", "yt:b"],
+    context: { kind: "songs", id: null },
+  }).state;
+  const after = reduceQueue(before, { type: "addToQueue", trackIds: ["yt:c"] }).state;
+  const write = queueWrite(
+    { state: before, positionMs: 5_000 },
+    { state: after, positionMs: 9_000 },
+  );
+  const songs = { changed: songRows("yt:c"), gone: ["yt:old"] };
+  const queueOf = (db: Awaited<ReturnType<typeof openTestDatabase>>) => {
+    const saved = loadPlayback(db)!;
+    return {
+      state: savedQueueState(saved.parts),
+      positionMs: saved.positionMs,
+      songs: loadQueueSongs(db)
+        .map(({ trackId }) => trackId)
+        .toSorted(),
+    };
+  };
+  // Each write of the save in turn, as the one the kill comes at.
+  for (const at of [
+    "INSERT ON queue_songs",
+    "DELETE ON queue_songs",
+    "UPDATE ON playback_state",
+    null,
+  ]) {
+    let db = await openTestDatabase();
+    savePlayback(db, queueWrite(null, { state: before, positionMs: 5_000 }), 1, {
+      changed: songRows("yt:a", "yt:b", "yt:old"),
+      gone: [],
+    });
+    const kept = queueOf(db);
+    if (at !== null) {
+      db.run(sql.raw(`CREATE TRIGGER killed AFTER ${at} BEGIN SELECT RAISE(ABORT, 'killed'); END`));
+      assert.throws(() => savePlayback(db, write, 2, songs));
+      db = await reopenTestDatabase(db);
+      assert.deepEqual(queueOf(db), kept, at);
+      continue;
+    }
+    savePlayback(db, write, 2, songs);
+    db = await reopenTestDatabase(db);
+    assert.deepEqual(queueOf(db), {
+      state: after,
+      positionMs: 9_000,
+      songs: ["yt:a", "yt:b", "yt:c"],
+    });
+  }
+});
+
+test("a song's details are replaced by its newer ones", async () => {
+  const db = await openTestDatabase();
+  savePlayback(db, {}, 1, { changed: songRows("yt:a"), gone: [] });
+  const newer = { trackId: "yt:a", details: JSON.stringify({ id: "yt:a", title: 'A "quote"' }) };
+  savePlayback(db, {}, 2, { changed: [newer], gone: [] });
+  assert.deepEqual(loadQueueSongs(db), [newer]);
+});
+
+test("the upgrade leaves the saved queue as it was", async () => {
+  const db = await openTestDatabase({ through: "0098_play_removals" });
+  savePlayback(db, queueWrite(null, { state, positionMs: 4_200 }), 1);
+  await migrateTestDatabase(db);
+  assert.deepEqual(savedQueueState(loadPlayback(db)!.parts), state);
+  assert.deepEqual(loadQueueSongs(db), []);
 });

@@ -8,7 +8,7 @@
 import {
   createQueueCoverBatcher,
   isExplicit,
-  isUnsearchedTrackId,
+  streamedTrackId,
   joinArtists,
   libraryTrackIds,
   withQueueCovers,
@@ -377,15 +377,15 @@ export const lookupFailed = (ids: readonly string[]): void => {
 export const learnTracksToLoad = <E, R>(
   trackIds: readonly string[],
   songsByIds: (ids: readonly number[]) => Effect.Effect<readonly PlayableSongRow[], E, R>,
-  savedYtTracks: () => readonly QueueTrack[],
+  savedYtTracks: (ids: readonly string[]) => readonly QueueTrack[],
 ): Effect.Effect<void, never, R> =>
   Effect.suspend(() => {
     const known = queueTracks.get();
     const missing = trackIds.filter((id) => !known.has(id));
     if (missing.length === 0) return Effect.void;
-    const wanted = new Set(missing);
-    if (missing.some((id) => parseTrackId(id)?.kind === "yt")) {
-      learnQueueTracks(savedYtTracks().filter((track) => wanted.has(track.id)));
+    const streamed = new Set(missing.filter(streamedTrackId));
+    if (streamed.size > 0) {
+      learnQueueTracks(savedYtTracks([...streamed]).filter((track) => streamed.has(track.id)));
     }
     const libraryIds = libraryTrackIds(missing);
     if (libraryIds.length === 0) return Effect.void;
@@ -406,16 +406,14 @@ export const learnTracksToLoad = <E, R>(
 export const learnUnknownQueueTracks = <E, R>(
   entries: readonly QueueEntry[],
   songsByIds: (ids: readonly number[]) => Effect.Effect<readonly PlayableSongRow[], E, R>,
-  savedYtTracks: () => readonly QueueTrack[] = () => [],
+  savedYtTracks: (ids: readonly string[]) => readonly QueueTrack[] = () => [],
 ): Effect.Effect<void, never, R> =>
   Effect.suspend(() => {
     const missing = tracksToLookUp(entries);
     if (missing.length === 0) return Effect.void;
-    const streamed = new Set(
-      missing.filter((id) => parseTrackId(id)?.kind === "yt" || isUnsearchedTrackId(id)),
-    );
+    const streamed = new Set(missing.filter(streamedTrackId));
     if (streamed.size > 0) {
-      learnQueueTracks(savedYtTracks().filter((track) => streamed.has(track.id)));
+      learnQueueTracks(savedYtTracks([...streamed]).filter((track) => streamed.has(track.id)));
     }
     const libraryIds = libraryTrackIds(missing);
     if (libraryIds.length === 0) return Effect.void;

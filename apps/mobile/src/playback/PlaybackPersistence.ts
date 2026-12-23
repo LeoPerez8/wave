@@ -5,6 +5,7 @@ import {
   restorePlayback,
   resumesAfterReload,
   savedQueueState,
+  streamedTrackId,
 } from "@wave/core";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -20,7 +21,7 @@ import { Queue, currentPositionMs, queueState, settledQueue, toQueueTrack } from
 import { observeQueueSaves } from "@wave/client/queueSaves";
 import { learnUnknownQueueTracks, queueTracks, type QueueTrack } from "./queueTracks";
 import { onSavePlaceForReload, takePlayingAtReload } from "./reloadResume";
-import { savedYtQueueTracks, saveYtQueueTracks } from "./savedYtTracks";
+import { copyForEarlierVersions, savedYtQueueTracks, saveQueueWithTracks } from "./savedYtTracks";
 
 let restoreDone = (): void => {};
 
@@ -72,7 +73,10 @@ export const layer = Layer.effectDiscard(
       const songs = yield* store.songsByIds(
         libraryTrackIds(state.entries.map((entry) => entry.trackId)),
       );
-      const ytTracks = savedYtQueueTracks();
+      const ytTracks = savedYtQueueTracks(
+        state.entries.map((entry) => entry.trackId).filter(streamedTrackId),
+        store,
+      );
       const restored = restorePlayback(
         state,
         saved.positionMs,
@@ -104,11 +108,19 @@ export const layer = Layer.effectDiscard(
             // Its YT Music songs aren't in the Library: their details go with it, when
             // its entries or their details (a cover cached later) changed.
             const tracks = queueTracks.get();
-            if (write.queue !== undefined || tracks !== savedTracks) {
-              savedTracks = tracks;
-              run(Effect.sync(() => saveYtQueueTracks(queueState.get().entries)));
+            if (write.queue === undefined && tracks === savedTracks) {
+              run(store.saveQueue(write));
+              return;
             }
-            run(store.saveQueue(write));
+            run(
+              saveQueueWithTracks(write, queueState.get().entries, store).pipe(
+                Effect.tap(() =>
+                  Effect.sync(() => {
+                    savedTracks = tracks;
+                  }),
+                ),
+              ),
+            );
           },
           savePosition: (positionMs) => run(store.savePosition(positionMs)),
         });
@@ -116,18 +128,22 @@ export const layer = Layer.effectDiscard(
         // read them as soon as it's there, before Up Next is opened.
         const stopLearning = queueState.subscribe(() => {
           Effect.runFork(
-            learnUnknownQueueTracks(queueState.get().entries, store.songsByIds, savedYtQueueTracks),
+            learnUnknownQueueTracks(queueState.get().entries, store.songsByIds, (ids) =>
+              savedYtQueueTracks(ids, store),
+            ),
           );
         });
         const leaving = AppState.addEventListener("change", (next) => {
           if (next === "active") return;
           Effect.runSync(queue.flush);
           saves.savePositionNow();
+          copyForEarlierVersions(store);
         });
         // Install Now's reload waits for this, in case the player doesn't play through it.
         const stopReloadSaves = onSavePlaceForReload(() => {
           if (!restored) return Promise.resolve();
           Effect.runSync(queue.flush);
+          copyForEarlierVersions(store);
           return Effect.runPromise(store.savePosition(currentPositionMs()).pipe(Effect.ignore));
         });
         return {

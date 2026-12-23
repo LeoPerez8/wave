@@ -6,7 +6,6 @@ import {
   libraryTrackIds,
   playerErrorNotice,
   playerNotice,
-  queuedYtTracks,
   restorePlayback,
   restorableTrack,
   type QueueEntry,
@@ -85,26 +84,6 @@ describe("libraryTrackIds", () => {
       libraryTrackIds(["11", "yt:dQw4w9WgXcQ", "12", "11", "yt:x", "song"]),
       [11, 12],
     );
-  });
-});
-
-describe("queuedYtTracks", () => {
-  test("the details to keep with a queue: its YT Music songs', each once, in queue order", () => {
-    const known = new Map([
-      ["11", { id: "11", title: "Library song" }],
-      ["yt:a", { id: "yt:a", title: "First" }],
-      ["yt:b", { id: "yt:b", title: "Second" }],
-      ["yt:c", { id: "yt:c", title: "Not queued any more" }],
-    ]);
-    const entries = [entry("1", "yt:b"), entry("2", "11"), entry("3", "yt:a"), entry("4", "yt:b")];
-    assert.deepEqual(
-      queuedYtTracks(entries, known).map((track) => track.title),
-      ["Second", "First"],
-    );
-  });
-
-  test("a YT Music song whose details aren't known is skipped", () => {
-    assert.deepEqual(queuedYtTracks([entry("1", "yt:unknown")], new Map()), []);
   });
 });
 

@@ -424,6 +424,8 @@ export const layer = Layer.effect(
       const next = { state: queueState.get(), positionMs: currentPositionMs() };
       const write = queueWrite(lastSaved, next);
       lastSaved = next;
+      // The library first: its songs' details are saved before the player can keep a queue of them.
+      settledQueue.set(write);
       const source = queueSource.get();
       const forPlayer =
         write.queue !== undefined || write.metadata !== undefined || write.index !== undefined;
@@ -431,7 +433,6 @@ export const layer = Layer.effect(
         savedSource = source;
         Effect.runFork(Effect.ignore(player.saveQueue(write, source)));
       }
-      settledQueue.set(write);
     };
 
     const queueChanged = (): void => {
@@ -461,7 +462,7 @@ export const layer = Layer.effect(
         yield* learnTracksToLoad(
           entries.map((entry) => entry.trackId),
           store.songsByIds,
-          savedYtQueueTracks,
+          (ids) => savedYtQueueTracks(ids, store),
         );
         const items = yield* itemsFor(entries, state);
         const commandNumber = ++lastCommand;
