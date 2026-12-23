@@ -1,5 +1,6 @@
 import {
   CAPTION_INSET,
+  drawnTextScale,
   entryDivider,
   fitActionBar,
   formatNumber,
@@ -18,10 +19,11 @@ import { chrome } from "@/chrome/chrome";
 import { OnFloatingChrome } from "@/chrome/onFloatingChrome";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
-import { heldText, textStyle } from "@/components/textVariants";
+import { CAPTION_SIZE, heldText, textStyle, TITLE3_SIZE } from "@/components/textVariants";
 import { Glass } from "@/glass/Glass";
 import { IconButton } from "@/components/IconButton";
 import { pressedRect } from "@/motion/pressedRect";
+import { useDrawnTextSizes } from "@/native/drawnTextSizes";
 import { CardEntries } from "@/overlay/CardEntries";
 import { useOverlayFlow } from "@/overlay/flow";
 import { MenuRow } from "@/overlay/MenuRow";
@@ -130,14 +132,15 @@ function ActionBar({
   const { language, strings } = useLocalisation();
   const insets = useSafeAreaInsets();
   const entries = useItemActions(target, { surface: "selection", finish: endSelection });
-  const { width, fontScale } = useWindowDimensions();
+  const { width } = useWindowDimensions();
+  const grown = drawnTextScale(useDrawnTextSizes(), CAPTION_SIZE);
   const { bar, more, captionScale } = fitActionBar(entries, {
     slots: BAR_SLOTS,
     width: width - grid.margin * 2,
-    fontScale,
+    fontScale: grown,
     language,
   });
-  const held = heldText("caption", captionScale, fontScale);
+  const held = heldText("caption", captionScale, grown);
   // Drag-select's bottom edge zone starts above it.
   const { ref: barRef, onLayout: onBarLayout } = useSelectionChromeEdge("barTop");
   return (
@@ -213,7 +216,8 @@ export function SelectionHeaderRow({ style }: { style?: StyleProp<ViewStyle> }) 
   const summary = useSelectionSummary();
   const target = useSelectedTarget();
   const length = useSelectionLength(target);
-  const { width, fontScale } = useWindowDimensions();
+  const { width } = useWindowDimensions();
+  const sizes = useDrawnTextSizes();
   if (summary === null) return null;
   // Songs say "12 selected" ("12 selecionadas"); a mix (songs with albums) counts in the masculine
   // ("12 selecionados"), álbum being masculine; other kinds name themselves ("3 albums").
@@ -230,9 +234,9 @@ export function SelectionHeaderRow({ style }: { style?: StyleProp<ViewStyle> }) 
     width: width - grid.margin * 2,
     buttons,
     gaps: HEADING_GAP + BUTTON_GAP * (buttons.length - 1),
-    fontScale,
+    sizes,
   });
-  const held = heldText("title3", scale, fontScale);
+  const held = heldText("title3", scale, drawnTextScale(sizes, TITLE3_SIZE));
   return (
     // One line: the heading takes what All and Done leave and wraps under itself (the length
     // drops below the count), so Done never leaves the row at large text. Two lines keep their size
