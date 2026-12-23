@@ -2454,6 +2454,7 @@ export {
   mergeTableRows,
   recordingKey,
   signOutPlan,
+  RETIRED_PREFERENCES,
   syncsPreference,
   vanishedFile,
   withinServiceClock,

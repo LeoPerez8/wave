@@ -6,6 +6,8 @@ import {
   albumVersionDuplicates,
   finishSteps,
   missingSongTrack,
+  readPullPage,
+  RETIRED_PREFERENCES,
   normalizeTrack,
   recordingKey,
   replacementDuplicateFix,
@@ -71,12 +73,18 @@ import {
   countStatements,
   migrateTestDatabase,
   openTestDatabase,
+  traceQueries,
   type FixtureTrack,
   type TestDatabase,
 } from "../db/testDatabase.ts";
-import { planSongs, selectJoinedAccount, selectSyncCursor } from "../db/syncRows.ts";
+import {
+  applyPulledPageSteps,
+  planSongs,
+  selectJoinedAccount,
+  selectSyncCursor,
+} from "../db/syncRows.ts";
 import { songListDue } from "../db/songListRevision.ts";
-import { songOfTrack } from "../db/songs.ts";
+import { linkSongs, songOfTrack } from "../db/songs.ts";
 import { restoreStars } from "../db/stars.ts";
 import {
   syncCycle,
@@ -4127,6 +4135,73 @@ describe("a sync does work only for what changed (#2734)", () => {
     await each.sync({ songsChanged: true, ...options }).finally(counter.stop);
     return counter.counted().rows;
   };
+
+  /** What an empty sync after a scan runs. */
+  const costOfSync = async (each: Phone) => {
+    const counter = countStatements(each.db);
+    const { pushed } = await each.sync({ songsChanged: true }).finally(counter.stop);
+    return { ...counter.counted(), pushed };
+  };
+
+  test("a song playing, or a row that can't go up, costs a sync nothing, and the play goes up once it ends", async () => {
+    const service = testSyncService();
+    const a = await phone(service);
+    // A file's first play gives it its song here, which the app's start does: a song changed.
+    linkSongs(a.db);
+    for (const title of ["Lucky", "Airbag"])
+      endPlay(a.db, recordPlay(a.db, played(a.track(title), 1_000)), played(a.track(title), 1_000));
+    await settled(a);
+    await a.sync({ songsChanged: true });
+    const quiet = await costOfSync(a);
+    assert.ok(quiet.statements < 40, `${quiet.statements} statements`);
+
+    const lucky = played(a.track("Lucky"), 5_000);
+    const playing = recordPlay(a.db, lucky);
+    // As `recordPlay` leaves it: one row waiting, still going on.
+    assert.deepEqual(a.db.all(sql`SELECT ongoing, pushed FROM play_events WHERE id = ${playing}`), [
+      { ongoing: 1, pushed: 0 },
+    ]);
+    assert.deepEqual(await costOfSync(a), quiet, "a song playing");
+
+    for (const key of RETIRED_PREFERENCES) a.setPreference(key, "1");
+    assert.deepEqual(await costOfSync(a), quiet, "retired stamps");
+
+    a.db.run(sql`INSERT INTO play_events (track_id, started_at, listened_ms, end_reason, counted,
+      source, sync_id) VALUES (${a.track("Airbag")}, 1, 1, 'skipped', 0, 'phone', 'unkeyed')`);
+    a.db.run(sql`UPDATE play_events SET recording_key = NULL WHERE sync_id = 'unkeyed'`);
+    setDislikes(a.db, [disliked(987_654, "Gone")], a.now());
+    assert.equal(a.db.all(sql`SELECT 1 FROM dislikes WHERE NOT pushed`).length, 1);
+    assert.deepEqual(await costOfSync(a), quiet, "a play and a dislike no song names");
+
+    endPlay(a.db, playing, lucky);
+    assert.equal((await costOfSync(a)).pushed, 1);
+    assert.deepEqual(
+      service.rows().plays.map((play) => play.startedAt),
+      [1_000, 1_000, 5_000],
+    );
+  });
+
+  test("a page whose plays leave while it waits builds the credit splitter once", async () => {
+    const service = testSyncService();
+    const a = await phone(service);
+    for (const n of [1, 2, 3]) {
+      const play = { ...played(1, n * 1_000), trackId: `yt:video-${n}` };
+      const { song } = streamedSong(`video-${n}`, EXIT_MUSIC);
+      endPlay(a.db, recordPlay(a.db, play, false, { ...song, albumId: null }), play);
+    }
+    await a.sync();
+    const page = readPullPage(JSON.stringify(service.pullTables(0)));
+    assert.ok(page !== null && page.plays.length === 3);
+    const steps = applyPulledPageSteps(a.db, page, a.now(), () => {});
+    steps.next();
+    a.db.run(sql`DELETE FROM play_events`);
+    const { queries } = traceQueries(a.db, () => finishSteps(steps));
+    assert.equal(a.db.all(sql`SELECT 1 FROM play_events`).length, 3);
+    assert.equal(
+      queries.filter((query) => query.sql.startsWith('select "name" from "artists"')).length,
+      1,
+    );
+  });
 
   test("what the songs are read from raises the revision, and what they aren't doesn't", async () => {
     const service = testSyncService();

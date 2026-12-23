@@ -44,7 +44,7 @@ import {
   applyPulledPageSteps,
   joinAccount,
   markPushedSteps,
-  mayHaveUnpushed,
+  hasUnpushed,
   planSongsSteps,
   pushMarkKey,
   selectJoinedAccount,
@@ -486,7 +486,7 @@ const pushAll = async (input: SyncCycleInput, takesPlayRemovals: boolean): Promi
   let pushed = 0;
   for (let round = 0; round < MAX_ROUNDS; round++) {
     await freeTurn(input);
-    if (!mayHaveUnpushed(db)) break;
+    if (!hasUnpushed(db, input.looks?.look ?? null, takesPlayRemovals)) break;
     const unpushed = await inTurns(
       input,
       selectUnpushedSteps(
