@@ -1,4 +1,5 @@
 import { Text } from "@/components/Text";
+import { TextField } from "@/components/TextField";
 import { textStyle } from "@/components/textVariants";
 import { currentLocalisation } from "@/localisation/localisation";
 import { useLocalisation } from "@/localisation/localisation";
@@ -33,7 +34,7 @@ import {
   type PageTopTint,
 } from "@wave/core";
 import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { TextInput, View } from "react-native";
+import { View } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 
 import { SettingsSectionHeading } from "@/settings/SettingsPage";
@@ -47,7 +48,6 @@ import { showAlert } from "@/overlay/alert";
 import { showToast } from "@/overlay/toast";
 import { CardEntries } from "@/overlay/CardEntries";
 import { presentOverlay } from "@/overlay/overlay";
-import { useThemeColor } from "@/theme/useThemeColor";
 
 import {
   cancelCustomInk,
@@ -299,8 +299,6 @@ function ColourFields({
   pastes: ExternalStore<{ readonly hex: string } | null>;
 }) {
   const { strings } = useLocalisation();
-  const accent = useThemeColor("accent");
-  const secondary = useThemeColor("secondary");
   const [hsv, setHsv] = useState<Hsv>(() => hexToHsv(initial));
   const [text, setText] = useState(initial.slice(1));
   const hex = pickerColour(group, hsv);
@@ -356,7 +354,7 @@ function ColourFields({
         <Text variant="title3" tone="secondary">
           #
         </Text>
-        <TextInput
+        <TextField
           value={text}
           onChangeText={typed}
           maxLength={TYPED_MAX}
@@ -365,9 +363,6 @@ function ColourFields({
           returnKeyType="done"
           accessibilityLabel={strings.settings.hexColour}
           placeholder={strings.settings.hexPlaceholder}
-          placeholderTextColor={secondary}
-          selectionColor={accent}
-          cursorColor={accent}
           className={`flex-1 ${HEX_TEXT.className}`}
           style={[HEX_TEXT.style, { padding: 0, marginLeft: CELL / 2 }]}
         />

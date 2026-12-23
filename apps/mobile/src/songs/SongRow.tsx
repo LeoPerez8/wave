@@ -424,6 +424,7 @@ function PlayingTitle({
   const colour = usePlayingTitleStyle();
   return (
     <Text
+      verbatim
       animated
       variant={variant}
       weight={500}
@@ -465,7 +466,13 @@ function SongTitle({
           playing ? (
             <PlayingTitle title={title} variant={lead.variant} lines={lead.lines} />
           ) : (
-            <Text variant={lead.variant} weight={500} tone={tone} numberOfLines={lead.lines}>
+            <Text
+              verbatim
+              variant={lead.variant}
+              weight={500}
+              tone={tone}
+              numberOfLines={lead.lines}
+            >
               {title}
             </Text>
           )
@@ -478,7 +485,14 @@ function SongTitle({
               playing ? (
                 <PlayingTitle title={text} variant={variant} style={style} />
               ) : (
-                <Text variant={variant} weight={500} tone={tone} numberOfLines={1} style={style}>
+                <Text
+                  verbatim
+                  variant={variant}
+                  weight={500}
+                  tone={tone}
+                  numberOfLines={1}
+                  style={style}
+                >
                   {text}
                 </Text>
               )

@@ -1,15 +1,13 @@
-import { SWITCH_COLOURS } from "@wave/core";
 import type { ReactNode } from "react";
-import { Switch } from "react-native";
 
 import { Press } from "@/motion/Press";
-import { useThemeColor } from "@/theme/useThemeColor";
+
+import { ThemedSwitch } from "./ThemedSwitch";
 
 /**
  * A switch row's press: the whole row toggles the switch, and screen readers hear the row as one
  * switch with its state, its line as the hint. [children] lays the row out around [control], the
- * switch in Core's switch tokens (`SWITCH_COLOURS`), whose off thumb stands out on every ground;
- * the native switch stays out of screen readers' way. Settings' switches and a card's draw on it.
+ * native switch, which stays out of screen readers' way. Settings' switches and a card's draw on it.
  */
 export function SwitchPress({
   label,
@@ -26,12 +24,6 @@ export function SwitchPress({
   disabled?: boolean;
   children: (control: ReactNode) => ReactNode;
 }) {
-  const [onTrack, offTrack, onThumb, offThumb] = useThemeColor([
-    SWITCH_COLOURS.on.track,
-    SWITCH_COLOURS.off.track,
-    SWITCH_COLOURS.on.thumb,
-    SWITCH_COLOURS.off.thumb,
-  ]);
   return (
     <Press
       accessibilityRole="switch"
@@ -43,14 +35,12 @@ export function SwitchPress({
       haptic="selection"
     >
       {children(
-        <Switch
+        <ThemedSwitch
           importantForAccessibility="no-hide-descendants"
           accessibilityElementsHidden
           value={value}
           disabled={disabled}
           onValueChange={onValueChange}
-          trackColor={{ false: offTrack, true: onTrack }}
-          thumbColor={value ? onThumb : offThumb}
         />,
       )}
     </Press>

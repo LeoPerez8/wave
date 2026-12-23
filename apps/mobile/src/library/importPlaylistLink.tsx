@@ -21,9 +21,10 @@ import {
 } from "@wave/core";
 import * as Result from "effect/Result";
 import { useEffect, useState } from "react";
-import { TextInput, View } from "react-native";
+import { View } from "react-native";
 
 import { Text } from "@/components/Text";
+import { TextField } from "@/components/TextField";
 import { textStyle } from "@/components/textVariants";
 
 import { Artwork } from "@/catalog/Artwork";
@@ -43,7 +44,6 @@ import { useOverlayFlow } from "@/overlay/flow";
 import { dismissAllOverlays, followUp, openOverlay, presentOverlay } from "@/overlay/overlay";
 import { ytMusicEnabled } from "@/settings/ytMusic";
 import { openSmartLink } from "./openSmartLink";
-import { useThemeColor } from "@/theme/useThemeColor";
 import { askYtMusic } from "@/ytmusic/askYtMusic";
 
 import { importPlaylists, saveImportedPlaylist, type ImportedPlaylist } from "./importPlaylists";
@@ -308,8 +308,6 @@ function LinkCard({
   initial: string;
   finish: (link: PlaylistLink | null) => void;
 }) {
-  const accent = useThemeColor("accent");
-  const secondary = useThemeColor("secondary");
   const [value, setValue] = useState(initial);
   const { language, strings } = useLocalisation();
   const check = recognisePlaylistLink(value);
@@ -323,7 +321,7 @@ function LinkCard({
       <CatalogLine header className="mb-2">
         {strings.imports.importFromLink}
       </CatalogLine>
-      <TextInput
+      <TextField
         value={value}
         onChangeText={setValue}
         autoFocus
@@ -335,9 +333,6 @@ function LinkCard({
         onSubmitEditing={confirm}
         accessibilityLabel={strings.imports.playlistLink}
         placeholder={strings.imports.linkPlaceholder}
-        placeholderTextColor={secondary}
-        selectionColor={accent}
-        cursorColor={accent}
         numberOfLines={1}
         className={FIELD}
         style={{ height: grid.row, padding: 0 }}

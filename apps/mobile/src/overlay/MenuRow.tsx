@@ -1,5 +1,5 @@
 import IconCheck from "@tabler/icons-react-native/IconCheck";
-import { ICON, RADIUS } from "@wave/core";
+import { displayNames, ICON, RADIUS } from "@wave/core";
 import * as Haptics from "expo-haptics";
 import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
@@ -10,6 +10,7 @@ import { CELL, grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
 import { Mosaic } from "@/catalog/Mosaic";
 import { Text } from "@/components/Text";
+import { useLocalisation } from "@/localisation/localisation";
 import { useThemeColor } from "@/theme/useThemeColor";
 import { ACTION_ICONS, type ActionIcon, type MenuAction } from "@/playback/actionIcons";
 import type { MenuDestination } from "@/playback/menuDestinations";
@@ -107,7 +108,8 @@ export function MenuRow({
   const where = destination?.line ?? null;
   const thumb = destination?.thumb ?? null;
   const named = where === null ? label : `${label}, ${where}`;
-  const spoken = detail === undefined ? named : `${named}, ${detail}`;
+  const { language } = useLocalisation();
+  const spoken = displayNames(detail === undefined ? named : `${named}, ${detail}`, language);
   const row = (
     <Pressable
       accessibilityRole="button"

@@ -100,6 +100,6 @@ test("off, the switch is drawn in Core's off tokens; on, in its on tokens", () =
   const on = drawn({ label: "Crossfade", value: true, onValueChange: () => {} });
   const onSwitch = on.root.findByType("switch" as never);
   assert.equal(onSwitch.props.trackColor.true, "accent");
-  assert.equal(onSwitch.props.thumbColor, "surface");
+  assert.equal(onSwitch.props.thumbColor, "foreground");
   act(() => on.unmount());
 });

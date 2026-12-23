@@ -41,4 +41,6 @@ export const nativeEn = {
   noInternet: "No internet",
   slowConnection: "Slow connection",
   startingPlayback: "Starting playback…",
+  unknownAlbum: "Unknown Album",
+  unknownArtist: "Unknown Artist",
 };
