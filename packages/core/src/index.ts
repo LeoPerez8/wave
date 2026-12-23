@@ -3566,7 +3566,7 @@ export type {
 } from "./dislikes.ts";
 export { dislikeSkipsPlaying } from "./dislikeSkip.ts";
 export { dislikedSongRows } from "./dislikedSongsPage.ts";
-export type { DislikedSongRow } from "./dislikedSongsPage.ts";
+export type { DislikedSongRow, ListedDislike } from "./dislikedSongsPage.ts";
 export { queuedToast } from "./queuedToast.ts";
 export type { FavoriteSource } from "./favoriteToast.ts";
 

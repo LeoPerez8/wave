@@ -6,12 +6,14 @@
  * dislike stays as a tombstone until the account has it (`syncRows.ts`).
  * Kept free of Expo for the store tests.
  */
-import { ytTrackId, type DislikedSong } from "@wave/core";
+import { ytTrackId, type DislikedSong, type ListedDislike } from "@wave/core";
 import { and, desc, eq, inArray, like, notLike, sql } from "drizzle-orm";
 
 import type { LibraryDatabase } from "./database.ts";
 import * as schema from "./schema.ts";
+import { selectSongsWithIds } from "./songOrder.ts";
 import { stamped } from "./sync.ts";
+import type { TrackRow } from "./tracks.ts";
 
 /** SQLite caps the variables in one statement; batches stay well under it. */
 const BATCH = 200;
@@ -217,4 +219,58 @@ export const selectDislikedTracks = (db: LibraryDatabase): DislikedTrack[] => {
     )
     .all();
   return [...new Map([...byVideo, ...byTrack].map((track) => [track.id, track])).values()];
+};
+
+/**
+ * Every dislike kept, the newest first, as Settings › Disliked songs lists it: with the Library's
+ * song it is about (by its video, its Track id, or another file of the same song, one with a file
+ * first) and the online cover saved with the song, its plays or the candidate catalog.
+ */
+export const selectListedDislikes = (db: LibraryDatabase): ListedDislike<TrackRow>[] => {
+  const found = new Map(
+    db
+      .all<{ songKey: string; trackId: number | null; artworkUrl: string | null }>(
+        sql`WITH disliked AS (
+          SELECT song_key,
+            CASE WHEN song_key LIKE ${`${YT_KEY}%`} THEN substr(song_key, ${YT_KEY.length + 1}) END AS video,
+            CASE WHEN song_key NOT LIKE ${`${YT_KEY}%`} THEN CAST(song_key AS INTEGER) END AS track
+          FROM dislikes WHERE NOT deleted
+        ), linked AS (
+          SELECT *, coalesce(
+            (SELECT song_id FROM song_aliases WHERE alias = 'v:' || disliked.video LIMIT 1),
+            (SELECT song_id FROM song_files WHERE track_id = disliked.track)
+          ) AS song FROM disliked
+        )
+        SELECT song_key AS "songKey",
+          coalesce(
+            (SELECT id FROM tracks WHERE video_id = linked.video ORDER BY path IS NULL, id LIMIT 1),
+            (SELECT id FROM tracks WHERE id = linked.track),
+            (SELECT t.id FROM song_files AS f JOIN tracks AS t ON t.id = f.track_id
+              WHERE f.song_id = linked.song ORDER BY t.path IS NULL, t.id LIMIT 1)
+          ) AS "trackId",
+          coalesce(
+            (SELECT nullif(artwork_url, '') FROM songs WHERE id = linked.song),
+            (SELECT coalesce(nullif(json_extract(p.streamed_song, '$.artworkUrl'), ''),
+                nullif(json_extract(p.snapshot, '$.artworkUrl'), ''))
+              FROM play_events AS p WHERE p.song_id = linked.song
+                AND (json_extract(p.streamed_song, '$.artworkUrl') <> ''
+                  OR json_extract(p.snapshot, '$.artworkUrl') <> '')
+              ORDER BY p.started_at DESC LIMIT 1),
+            (SELECT nullif(json_extract(c.song, '$.artworkUrl'), '')
+              FROM candidate_songs AS c WHERE c.video_id = linked.video)
+          ) AS "artworkUrl"
+        FROM linked`,
+      )
+      .map((row) => [row.songKey, row]),
+  );
+  const ids = [...found.values()].flatMap(({ trackId }) => trackId ?? []);
+  const tracks = new Map(selectSongsWithIds(db, ids).map((track) => [track.id, track]));
+  return selectDislikes(db).map((song) => {
+    const { trackId = null, artworkUrl = null } = found.get(song.key) ?? {};
+    return {
+      ...song,
+      track: trackId === null ? null : (tracks.get(trackId) ?? null),
+      artworkUrl,
+    };
+  });
 };
