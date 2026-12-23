@@ -105,9 +105,9 @@ export const sortPlaylistSongs = <T extends PlaylistSortableSong>(
         (a.trackNumber ?? Number.MAX_SAFE_INTEGER) - (b.trackNumber ?? Number.MAX_SAFE_INTEGER)
       );
     });
-  return [...entries].sort(
-    (a, b) =>
-      direction *
-      (key === "added" ? a.addedAt - b.addedAt : compareStrings(sortKey(a[key]), sortKey(b[key]))),
-  );
+  if (key === "added") return [...entries].sort((a, b) => direction * (a.addedAt - b.addedAt));
+  return entries
+    .map((entry) => ({ entry, name: sortKey(entry[key]) }))
+    .sort((a, b) => direction * compareStrings(a.name, b.name))
+    .map(({ entry }) => entry);
 };
