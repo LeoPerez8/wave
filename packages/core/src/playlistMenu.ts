@@ -22,7 +22,7 @@ export type PlaylistMenuSource =
   | {
       readonly kind: "stream";
       /** Its download entries, where its songs' download stands (`ytPlaylistMenuDownloads`). */
-      readonly download: readonly (YtPlaylistDownloadAction | "downloaded")[];
+      readonly download: readonly (YtPlaylistDownloadAction | "removeDownloads")[];
     };
 
 /** What a playlist's menu is planned from. */
@@ -43,7 +43,7 @@ export type PlaylistMenuAction =
   | "magicQueue"
   | "addToPlaylist"
   | YtPlaylistDownloadAction
-  | "downloaded"
+  | "removeDownloads"
   | "pauseDownloads"
   | "resumeDownloads"
   | "renamePlaylist"

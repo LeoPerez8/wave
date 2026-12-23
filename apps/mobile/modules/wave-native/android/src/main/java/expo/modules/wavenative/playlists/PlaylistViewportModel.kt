@@ -9,8 +9,7 @@ import expo.modules.wavenative.menu.NativeMenuTheme
  * One row of a native Playlists list or playlist (#2252), typed and immutable: decoded once off
  * the UI thread from the list's delta, never parsed while binding. [menu] is the list's shared
  * plan rows the row's hold shows (null when it has none), under [menuRevision]: rows alike share
- * one, and [releaseLabel] is the row's own Release Date entry ("Released 4 Mar 2021"; empty for
- * the catalogue's), so a far row's hold has its whole plan too.
+ * one, and a far row's hold has its whole plan too.
  */
 data class PlaylistViewportRow(
   val id: Long,
@@ -30,7 +29,6 @@ data class PlaylistViewportRow(
   val right: PlaylistSwipeAction? = null,
   val menu: List<NativeMenuRow>? = null,
   val menuRevision: Long = 0,
-  val releaseLabel: String = "",
 ) {
   fun enabled(selecting: Boolean) = !selecting || checkable
 }
@@ -66,7 +64,7 @@ class PlaylistRowChange(val bits: Int) {
       if (old.progress != new.progress) bits = bits or PROGRESS
       if (old.dimmed != new.dimmed) bits = bits or DIMMED
       if (old.checkable != new.checkable || old.left != new.left || old.right != new.right ||
-        old.menu != new.menu || old.menuRevision != new.menuRevision || old.releaseLabel != new.releaseLabel)
+        old.menu != new.menu || old.menuRevision != new.menuRevision)
         bits = bits or TARGET
       return bits
     }
@@ -136,9 +134,7 @@ class PlaylistViewportState(
   /** The plan a hold on the row at [position] opens, as Core's `nativeRowMenuPlan` builds it. */
   fun planFor(position: Int): NativeMenuPlan? {
     val row = rows.getOrNull(position) ?: return null
-    val planned = row.menu ?: return null
-    val menu = if (row.releaseLabel.isEmpty()) planned
-      else planned.map { if (it.action == RELEASE_DATE) it.copy(label = row.releaseLabel) else it }
+    val menu = row.menu ?: return null
     val moves = ArrayList<NativeMenuRow>(2)
     if (movable && position > 0 && mode.moveUp.isNotBlank()) moves += NativeMenuRow("moveUp", mode.moveUp, false)
     if (movable && position < rows.size - 1 && mode.moveDown.isNotBlank()) moves += NativeMenuRow("moveDown", mode.moveDown, false)
@@ -149,8 +145,6 @@ class PlaylistViewportState(
 
   companion object {
     val EMPTY = PlaylistViewportState(0, emptyList(), emptyMap(), PlaylistViewportMode(), null)
-    /** The entry a row's [PlaylistViewportRow.releaseLabel] names. */
-    const val RELEASE_DATE = "releaseDate"
   }
 }
 

@@ -234,7 +234,7 @@ import {
   type GraphPlay,
   type GraphPlayCursor,
 } from "@wave/client/db/artistGraph";
-import { selectLeavingSong } from "@wave/client/db/leavingSong";
+import { selectLeavingSong, selectLeavingSongs } from "@wave/client/db/leavingSong";
 import {
   saveMeasurement,
   saveMeasurements,
@@ -292,6 +292,7 @@ import {
   type NoBetterCopy,
   type QualityDirection,
   type QualityFile,
+  type SongFile,
   type ReplacedTrack,
   type MixPlaylistEntry,
   type DuplicateCheckFile,
@@ -456,6 +457,7 @@ import {
   selectPlaylistEntries,
   selectPlaylistGraveyard,
   selectPlaylistMenuFacts,
+  type PlaylistMenuFactsRow,
   selectPlaylistsMenuFacts,
   type OpenedPlaylist,
   markPlaylistsLinked,
@@ -553,6 +555,12 @@ import {
   recordFileDeletions,
 } from "@wave/client/db/fileDeletions";
 import {
+  albumAllDownloaded,
+  selectListDownloads,
+  type DownloadedFile,
+  type DownloadsOf,
+} from "@wave/client/db/removeDownloads";
+import {
   fixReplacementDuplicate,
   mergeDuplicateGroups,
   selectDuplicateCheckFiles,
@@ -609,6 +617,7 @@ import {
   selectVideoIds,
   type SongGenres,
   type TrackScope,
+  selectSongFile,
 } from "@wave/client/db/tracks";
 import {
   artistFirstPlays,
@@ -1210,6 +1219,10 @@ export class LibraryStore extends Context.Service<
      * `LeavingSong`: its video id, its credits split); null when it isn't there.
      */
     readonly leavingSong: (id: number) => Effect.Effect<LeavingSong | null, LibraryStoreError>;
+    /** Each of the songs [ids] as it leaves the Library (`leavingSong`), by song id. */
+    readonly leavingSongs: (
+      ids: readonly number[],
+    ) => Effect.Effect<ReadonlyMap<number, LeavingSong>, LibraryStoreError>;
     /** The YouTube video id each of the songs [ids] was downloaded from, by song id (those with one). */
     readonly videoIds: (
       ids: readonly number[],
@@ -1358,13 +1371,16 @@ export class LibraryStore extends Context.Service<
     /** What a playlist's menu opens from (#1644): its Graveyard, and whether it has anything to download. */
     readonly playlistMenuFacts: (
       id: number,
-    ) => Effect.Effect<
-      { readonly graveyard: boolean; readonly downloadable: boolean },
-      LibraryStoreError
-    >;
-    /** Every playlist's menu facts (#2252): only playlists with a Graveyard or a download. */
+    ) => Effect.Effect<PlaylistMenuFactsRow, LibraryStoreError>;
+    /** Whether every song of an album is a file here and one was downloaded: its menu's Remove Downloads. */
+    readonly albumAllDownloaded: (id: number) => Effect.Effect<boolean, LibraryStoreError>;
+    /** A list's files, each with the reasons it could have to stay (Core's `downloadsRemoval`). */
+    readonly listDownloads: (
+      list: DownloadsOf,
+    ) => Effect.Effect<readonly DownloadedFile[], LibraryStoreError>;
+    /** Every playlist's menu facts (#2252): only playlists with a Graveyard or downloads. */
     readonly playlistsMenuFacts: Effect.Effect<
-      ReadonlyMap<number, { readonly graveyard: boolean; readonly downloadable: boolean }>,
+      ReadonlyMap<number, PlaylistMenuFactsRow>,
       LibraryStoreError
     >;
     readonly getPlaylist: (
@@ -1607,6 +1623,8 @@ export class LibraryStore extends Context.Service<
     readonly listDislikes: Effect.Effect<readonly DislikedSong[], LibraryStoreError>;
     /** The Library's songs the dislikes are about, each with its video (Core's `dislikedSongs` reads them). */
     readonly dislikedTracks: Effect.Effect<readonly DislikedTrack[], LibraryStoreError>;
+    /** Song [trackId]'s file with its bitrate and size; null when gone or without a file. */
+    readonly songFile: (trackId: number) => Effect.Effect<SongFile | null, LibraryStoreError>;
     /** Every Library file with its length, bitrate and size (Core's `qualityDowngradeSongs` weighs them). */
     readonly qualityFiles: Effect.Effect<readonly QualityFile[], LibraryStoreError>;
     /** The Tracks recorded as having no better copy in [direction]. This phone only. */
@@ -3061,6 +3079,7 @@ const make = Effect.gen(function* () {
       writeAttempt("save the songs' measurements", () => saveMeasurements(db, measured)),
 
     leavingSong: (id) => attempt("read the song leaving", (db) => selectLeavingSong(db, id)),
+    leavingSongs: (ids) => attempt("read the songs leaving", (db) => selectLeavingSongs(db, ids)),
     videoIds: (ids) => attempt("read the songs' video ids", (db) => selectVideoIds(db, ids)),
     songWithVideo: (videoId) =>
       attempt("read the song of a video", (db) => {
@@ -3150,6 +3169,11 @@ const make = Effect.gen(function* () {
 
     playlistMenuFacts: (id) =>
       attempt("read the playlist menu's facts", (db) => selectPlaylistMenuFacts(db, id)),
+
+    albumAllDownloaded: (id) =>
+      attempt("read whether an album is downloaded", (db) => albumAllDownloaded(db, id)),
+    listDownloads: (list) =>
+      attempt("read a list's downloads", (db) => selectListDownloads(db, list)),
 
     playlistsMenuFacts: attempt("read the playlists' menu facts", (db) =>
       selectPlaylistsMenuFacts(db),
@@ -3338,6 +3362,7 @@ const make = Effect.gen(function* () {
     listDislikes: attempt("read dislikes", (db) => selectDislikes(db)),
     dislikedTracks: attempt("read the disliked songs' tracks", (db) => selectDislikedTracks(db)),
 
+    songFile: (trackId) => attempt("read a song's file", (db) => selectSongFile(db, trackId)),
     qualityFiles: attempt("read the files' quality", (db) => selectQualityFiles(db)),
     noBetterCopies: (direction) =>
       attempt("read the songs with no better copy", (db) => selectNoBetterCopies(db, direction)),

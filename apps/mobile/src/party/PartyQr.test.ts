@@ -37,7 +37,7 @@ const [qr, store] = await loadWithStubs<
 >([import.meta.resolve("./PartyQr.tsx"), import.meta.resolve("./party.ts")], {
   ...nativeStubs("android"),
   "react-native": stubModule(
-    'export const View="view", Platform=globalThis.partyQrFixture.platform;',
+    'export const View="view", Platform=globalThis.partyQrFixture.platform, AppState={currentState:"active",addEventListener:()=>({remove(){}})};',
   ),
   "@/native/waveNative": stubModule(`
     const fixture = globalThis.partyQrFixture;

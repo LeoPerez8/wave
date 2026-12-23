@@ -1114,7 +1114,7 @@ export const magicPlaySignal = ({
  * Whether [state] is [session]'s queue: started by it (its context) and not
  * replaced since. Playing something else ends the session.
  */
-export const isMagicQueue = (session: MagicSession, state: QueueState): boolean =>
+export const isMagicQueue = (session: Pick<MagicSession, "id">, state: QueueState): boolean =>
   state.context?.kind === MAGIC_QUEUE_CONTEXT && state.context.id === session.id;
 
 /** A recommendation: a context entry of a Magic Queue (songs lined up by hand have none). */

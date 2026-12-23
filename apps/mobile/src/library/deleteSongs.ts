@@ -167,6 +167,19 @@ export const confirmDeleteSongs = async <S extends DeletableSong>(
   );
   if (!(await confirmAction(confirmation))) return [];
   onConfirm?.();
+  return deleteConfirmedSongs(songs, { filesGone });
+};
+
+/**
+ * Deletes songs whose deletion was confirmed (`confirmDeleteSongs`, and Remove Downloads after
+ * its own question), then says how many couldn't be deleted, in one error. Resolves with the
+ * songs deleted.
+ */
+export const deleteConfirmedSongs = async <S extends DeletableSong>(
+  songs: readonly S[],
+  { filesGone }: { readonly filesGone?: FilesGone<S> | undefined } = {},
+): Promise<readonly S[]> => {
+  const { strings } = currentLocalisation();
   try {
     const { deleted, failed } = await deleteSongs(songs, { filesGone });
     const error = songDeletionFailure(
