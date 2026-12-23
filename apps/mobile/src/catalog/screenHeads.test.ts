@@ -10,7 +10,7 @@ const read = (path: string): string => readFileSync(new URL(`../${path}`, import
 
 test("every label head on these screens is a heading to TalkBack", () => {
   assert.match(
-    read("app/(tabs)/search.tsx"),
+    read("search/RecentSearchList.tsx"),
     /<CatalogLine header>\{strings\.playbackText\.recentSearches\}/,
   );
   assert.match(read("search/SearchResultsList.tsx"), /<CatalogLine header>\{item\.label\}/);
@@ -26,7 +26,7 @@ test("every label head on these screens is a heading to TalkBack", () => {
 
 test("Clear beside Recent searches and beside Your selection is in the secondary tone", () => {
   assert.match(
-    read("app/(tabs)/search.tsx"),
+    read("search/RecentSearchList.tsx"),
     /label=\{strings\.playbackText\.clear\}\s+tone="secondary"/,
   );
   assert.match(read("dj/DjSelection.tsx"), /label=\{strings\.dj\.clear\}\s+tone="secondary"/);

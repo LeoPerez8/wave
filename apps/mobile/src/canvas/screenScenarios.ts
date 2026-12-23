@@ -594,6 +594,54 @@ const recentSearchesCleared = async (): Promise<void> => {
   await clearRecentSearches();
 };
 
+/** Made-up recent searches in place of the snapshot's: an artist, an album and a song opened, over two texts. */
+const recentSearchesKept = async (): Promise<void> => {
+  await releaseNoticeSaid();
+  const { picture } = await import("./relatedFixture");
+  const { rememberOpened } = await import("@/search/recentSearches");
+  const cover = (index: number) => ({
+    thumbPath: null,
+    artworkPath: null,
+    imageUrl: picture(index),
+  });
+  await readLibrary((store) => store.clearRecentSearches);
+  for (const query of ["ao vivo", "trilha sonora"])
+    await readLibrary((store) => store.rememberSearch(query));
+  await readLibrary((store) =>
+    store.rememberOpened({
+      kind: "song",
+      source: "library",
+      libraryId: -1,
+      title: "Marés",
+      artist: "Os Faróis",
+      artists: ["Os Faróis"],
+      album: null,
+      durationMs: 200_000,
+      explicit: false,
+      videoId: null,
+      ...cover(0),
+    }),
+  );
+  await readLibrary((store) =>
+    store.rememberOpened({
+      kind: "album",
+      title: "Someone Like Anyone (Live in Porto)",
+      artist: "Kings of Nowhere",
+      artists: ["Kings of Nowhere"],
+      year: null,
+      songCount: null,
+      libraryId: -1,
+      browseId: null,
+      ...cover(11),
+    }),
+  );
+  rememberOpened({ kind: "artist", name: "Night Ferry", browseId: null, ...cover(5) });
+  const { currentLocalisation } = await import("@/localisation/localisation");
+  const { removeValueFromRecentSearches } = currentLocalisation().strings.playbackText;
+  const remove = removeValueFromRecentSearches("Night Ferry");
+  await waitFor(() => document.querySelector(`[aria-label="${remove}"]`));
+};
+
 /** Recognizes made-up songs, then takes the newest off the list, or all of them with [all]. */
 const recognizedRemoved = async (all: boolean): Promise<void> => {
   await releaseNoticeSaid();
@@ -904,6 +952,14 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
       "Three playlists deleted together: one toast that counts them, with one Undo.",
     ),
     open: () => deletedPlaylists(3),
+  },
+  {
+    ...screen(
+      "recent-searches",
+      "/search",
+      "Recent searches: an artist, an album and a song opened from Search, over two texts, each with its ×.",
+    ),
+    open: recentSearchesKept,
   },
   {
     ...screen("recent-searches-cleared", "/search", "Recent searches just cleared, with Undo."),

@@ -16,6 +16,8 @@ export interface TappedRelease {
   readonly title: string;
   /** The artists the release credits. */
   readonly artists: readonly string[];
+  /** The Library album it was when it was kept: that one wins among the albums its names find. */
+  readonly libraryId?: number | null;
   /** Its year and how many songs it has, when they're known. */
   readonly year?: number | null;
   readonly songCount?: number | null;
@@ -23,6 +25,7 @@ export interface TappedRelease {
 
 /** A Library album as a tap finds it. */
 export interface PageAlbum extends LibraryAlbumKey {
+  readonly id?: number;
   readonly year?: number | null;
   readonly trackCount?: number;
 }
@@ -75,12 +78,13 @@ export const pageLibrary = <
       const various = isVarious(name);
       const credited = various ? artists.find((known) => isVarious(known.name)) : artist(name);
       if (credited == null) continue;
-      const found = albums.find(
+      const named = albums.filter(
         (known) =>
-          known.albumArtistIds.includes(credited.id) &&
-          sameReleaseTitle(known.title) === title &&
-          (various ? isCompilation(known, release) : canBe(known, release)),
+          known.albumArtistIds.includes(credited.id) && sameReleaseTitle(known.title) === title,
       );
+      const found =
+        named.find((known) => release.libraryId != null && known.id === release.libraryId) ??
+        named.find((known) => (various ? isCompilation(known, release) : canBe(known, release)));
       if (found !== undefined) return found;
     }
     return null;

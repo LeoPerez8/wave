@@ -321,7 +321,24 @@ export {
 } from "./reorder.ts";
 export type { ReorderDrag, ReorderEdge, ReorderGridDrag, ReorderRow } from "./reorder.ts";
 export {
+  isOpenedSong,
+  openedPageTap,
+  openedStream,
+  readOpenedResult,
   RECENT_SEARCHES,
+  rememberRecent,
+  restoreRecent,
+} from "./recentSearches.ts";
+export type {
+  OpenedAlbum,
+  OpenedArtist,
+  OpenedCover,
+  OpenedLibrarySong,
+  OpenedResult,
+  OpenedSong,
+  RecentEntry,
+} from "./recentSearches.ts";
+export {
   createSearchIndex,
   findLyricMatch,
   lyricJumpStart,
@@ -330,8 +347,6 @@ export {
   lyricSnippetStart,
   LYRIC_JUMP_LEAD_MS,
   normalizeSearchText,
-  rememberSearch,
-  restoreSearches,
   prepareSearchEntry,
   searchIndexOverParts,
   searchKindOrder,

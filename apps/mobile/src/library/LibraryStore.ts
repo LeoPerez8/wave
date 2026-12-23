@@ -14,8 +14,6 @@ import {
   removeRootSync,
   listArtistsSync,
   getGenreSync,
-  listRecentSearchesSync,
-  rememberSearchSync,
   ensureDefaultRoot,
   listRoots,
   addRoot,
@@ -28,11 +26,18 @@ import {
   databaseWrites,
   markScanned,
   removeExcludedFolder,
-  clearRecentSearches,
-  restoreRecentSearches,
-  type ClearedSearch,
   albumsByIds,
 } from "@wave/client/db/libraryQueries";
+import {
+  clearRecentSearches,
+  listRecentSearches,
+  rememberOpened,
+  rememberSearch,
+  removeRecentSearch,
+  restoreRecentSearches,
+  type RecentSearch,
+} from "@wave/client/db/recentSearches";
+import type { OpenedResult } from "@wave/core";
 import {
   songHasFile,
   Database as ClientDatabase,
@@ -1299,15 +1304,25 @@ export class LibraryStore extends Context.Service<
       path: string,
     ) => Effect.Effect<ArtworkPalette | null, LibraryStoreError>;
     /** The recent searches, newest first. */
-    readonly listRecentSearches: Effect.Effect<readonly string[], LibraryStoreError>;
-    /** Adds a search to the recent ones (see Core's `rememberSearch`); returns them, newest first. */
-    readonly rememberSearch: (query: string) => Effect.Effect<readonly string[], LibraryStoreError>;
+    readonly listRecentSearches: Effect.Effect<readonly RecentSearch[], LibraryStoreError>;
+    /** Keeps a text searched (see Core's `rememberRecent`); returns the list, newest first. */
+    readonly rememberSearch: (
+      query: string,
+    ) => Effect.Effect<readonly RecentSearch[], LibraryStoreError>;
+    /** Keeps an artist, album or song opened from Search; returns the list, newest first. */
+    readonly rememberOpened: (
+      result: OpenedResult,
+    ) => Effect.Effect<readonly RecentSearch[], LibraryStoreError>;
+    /** Takes one row off the recent searches; returns the list, newest first. */
+    readonly removeRecentSearch: (
+      entry: RecentSearch,
+    ) => Effect.Effect<readonly RecentSearch[], LibraryStoreError>;
     /** Clears the recent searches; returns them for `restoreRecentSearches`. */
-    readonly clearRecentSearches: Effect.Effect<readonly ClearedSearch[], LibraryStoreError>;
+    readonly clearRecentSearches: Effect.Effect<readonly RecentSearch[], LibraryStoreError>;
     /** Undo of a clear; returns the recent searches after it, newest first. */
     readonly restoreRecentSearches: (
-      cleared: readonly ClearedSearch[],
-    ) => Effect.Effect<readonly string[], LibraryStoreError>;
+      cleared: readonly RecentSearch[],
+    ) => Effect.Effect<readonly RecentSearch[], LibraryStoreError>;
     /** Recognized songs, newest first: Recognize's matches, on this phone only. */
     readonly listRecognizedSongs: Effect.Effect<readonly RecognizedSongRow[], LibraryStoreError>;
     /** Keeps a match (Core's `writeRecognizeMatch` text); returns Recognized songs after it. */
@@ -3112,10 +3127,16 @@ const make = Effect.gen(function* () {
         savePlayback(db, { positionMs }, Date.now()),
       ),
 
-    listRecentSearches: attempt("read recent searches", (db) => listRecentSearchesSync(db)),
+    listRecentSearches: attempt("read recent searches", (db) => listRecentSearches(db)),
 
     rememberSearch: (query) =>
-      writeAttempt("save the search", () => rememberSearchSync(db, query, Date.now())),
+      writeAttempt("save the search", () => rememberSearch(db, query, Date.now())),
+
+    rememberOpened: (result) =>
+      writeAttempt("save the opened result", () => rememberOpened(db, result, Date.now())),
+
+    removeRecentSearch: (entry) =>
+      writeAttempt("remove the recent search", () => removeRecentSearch(db, entry)),
 
     clearRecentSearches: writeAttempt("clear recent searches", () => clearRecentSearches(db)),
 

@@ -124,6 +124,8 @@ export const playbackTextPtBr: typeof playbackTextEn = {
   shuffleKind: "Tipo de aleatório",
   recentSearches: "Buscas recentes",
   recentSearchesCleared: "Buscas recentes limpas",
+  removeValueFromRecentSearches: (value0: string | number) =>
+    `Remover ${value0} das buscas recentes`,
   recognizeSong: "Reconhecer música",
   related: "Relacionadas",
   removeFromUpNext: "Remover de A seguir",
