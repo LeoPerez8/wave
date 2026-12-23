@@ -10,11 +10,16 @@ import { leaveNowPlayingFor } from "@/nowPlaying/leaveNowPlaying";
 import { dismissAllOverlays } from "@/overlay/overlay";
 import { savedQueueSettled } from "@/playback/PlaybackPersistence";
 import { requestSearchFocus } from "@/search/focusRequest";
+import { endSelection } from "@/selection/selection";
 import { getTabBar } from "@/settings/tabBar";
 import { closeSongShare } from "@/share/songShare";
 
-/** Runs [navigate] with nothing left over the page it opens: no card, share sheet or Now Playing. */
+/**
+ * Runs [navigate] with nothing left over the page it opens: no card, share sheet, Now Playing or
+ * selection bar, whose songs would be in the tab left behind.
+ */
 const openInSight = (navigate: () => void): void => {
+  endSelection();
   dismissAllOverlays();
   closeSongShare();
   leaveNowPlayingFor(navigate);

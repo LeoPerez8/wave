@@ -14,6 +14,8 @@ const phone = {
   path: "/",
   tabs: ["index", "search"],
   playerShown: false,
+  /** Whether a list has songs checked. */
+  selecting: false,
   /** Whether Favorites has a song that can play. */
   playable: true,
   restored: Promise.withResolvers<void>(),
@@ -66,6 +68,9 @@ const load = () =>
         closeNowPlayingForLink: `(go) => { ${p}.events.push("player leaves"); go(); }`,
       },
       "@/overlay/overlay": { dismissAllOverlays: says("cards close") },
+      "@/selection/selection": {
+        endSelection: `() => { if (${p}.selecting) ${p}.events.push("selection ends"); ${p}.selecting = false; }`,
+      },
       "@/share/songShare": { closeSongShare: "() => {}" },
       "@/playback/PlaybackPersistence": {
         savedQueueSettled: `{ then: (...on) => ${p}.restored.promise.then(...on) }`,
@@ -109,6 +114,7 @@ beforeEach(() => {
     path: "/",
     tabs: ["index", "search"],
     playerShown: false,
+    selecting: false,
     playable: true,
     restored: Promise.withResolvers<void>(),
     shuffled: Promise.withResolvers<void>(),
@@ -146,6 +152,26 @@ test("Search comes into sight from a page over the tabs and from under Now Playi
   Object.assign(phone, { path: "/search", playerShown: true });
   pick("search");
   assert.deepEqual(await heard(), ["cards close", "player leaves", "keyboard", "go /search"]);
+  act(() => tree.unmount());
+});
+
+test("a selection ends before Search or Favorites opens over it, and stays while songs only start", async () => {
+  const tree = render(true);
+  phone.selecting = true;
+  pick("search");
+  assert.deepEqual(await heard(), ["selection ends", "cards close", "keyboard", "go /search"]);
+  phone.selecting = true;
+  pick("shuffleFavorites");
+  assert.deepEqual(await heard(), ["shuffle"]);
+  clock += 5_000;
+  phone.playable = false;
+  pick("shuffleFavorites");
+  assert.deepEqual(await heard(), [
+    "shuffle",
+    "selection ends",
+    "cards close",
+    "go /library/favorites",
+  ]);
   act(() => tree.unmount());
 });
 
