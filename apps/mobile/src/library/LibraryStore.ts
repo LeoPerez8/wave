@@ -2407,6 +2407,13 @@ const make = Effect.gen(function* () {
       (db) =>
         playedTotalsRead(db, window, albums, limit, limit),
   );
+  const recapRead = keptReads(
+    (input: { window: StatsWindow; includeStreamedGenres: boolean }) =>
+      `${input.window.from}:${input.window.to}:${input.includeStreamedGenres}`,
+    ({ window, includeStreamedGenres }) =>
+      (db) =>
+        recapPlays(db, window, includeStreamedGenres),
+  );
   // Home and Stats can start the same ranking a few ticks apart. Only a running read
   // can absorb that clock skew. A completed sliding window may already have lost a play.
   const JOIN_SKEW_MS = 1_000;
@@ -3537,7 +3544,7 @@ const make = Effect.gen(function* () {
         (read) => playedArtistSongsSteps(read, artistId, now),
       ),
     recapPlays: (window, includeStreamedGenres = true) =>
-      attempt("sum up a Recap's plays", (db) => recapPlays(db, window, includeStreamedGenres)),
+      attempt("sum up a Recap's plays", recapRead({ window, includeStreamedGenres })),
     creditedPlayTotals: (window) =>
       attempt("sum up album and artist plays", (db) => creditedPlayTotals(db, window)),
     keptTotalsSteps: Effect.sync(() => keptTotalsSteps(db, KEPT_TOTALS_STEP)),
