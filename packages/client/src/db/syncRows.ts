@@ -72,6 +72,7 @@ import {
   type SQL,
 } from "drizzle-orm";
 
+import { selectSharedSongFiles } from "./accountSongFiles.ts";
 import { chunks } from "./chunks.ts";
 import { dropMemberPlaylists } from "./collaborations.ts";
 import { selectStarredDislikes } from "./dislikes.ts";
@@ -984,7 +985,8 @@ const starAlias = (prefix: string) =>
 /**
  * Up to [count] songs' stars waiting to go up, after the song [after], each one favorite on
  * the account (Core's `starWireId`): a song with a Library file under a file's recording key
- * (a Library favorite; the one it's held under when a file has it, else its first file's); one without, under the id the account holds it under, carrying the
+ * (a Library favorite; the one it's held under when a file has it or the account still has that
+ * song, else its first file's); one without, under the id the account holds it under, carrying the
  * song it streams (`selectFavoriteWithoutFile`). A `yt:` id it no longer goes up under goes
  * up removed (Core's `starLeftId`). A star with no id stays on this phone, marked pushed.
  */
@@ -999,6 +1001,9 @@ const unpushedStars = (
         s.changed_at AS "changedAt", s.phone_id AS "phoneId", s.deleted AS "deleted",
         coalesce((SELECT t.recording_key FROM song_files AS f JOIN tracks AS t ON t.id = f.track_id
           WHERE f.song_id = s.song_id AND t.recording_key = s.sync_id LIMIT 1),
+          (SELECT a.recording_key FROM account_songs AS a WHERE a.recording_key = s.sync_id
+            AND NOT a.deleted AND EXISTS (SELECT 1 FROM song_files AS f JOIN tracks AS t
+              ON t.id = f.track_id WHERE f.song_id = s.song_id)),
           (SELECT t.recording_key FROM song_files AS f JOIN tracks AS t ON t.id = f.track_id
           WHERE f.song_id = s.song_id AND t.recording_key IS NOT NULL ORDER BY t.id LIMIT 1))
           AS "fileKey",
@@ -1854,7 +1859,7 @@ const applyEntry = (
  * playlist already holds (Core's `duplicatePlaylistEntries`): the one added
  * later goes, as a removal that skips the Graveyard and goes up.
  */
-const keepOneEntryPerSong = (
+export const keepOneEntryPerSong = (
   tx: LibraryDatabase,
   playlists: ReadonlySet<number>,
   now: number,
@@ -2349,13 +2354,31 @@ const PULLED_AT_ONCE = 25;
 
 /** The recording keys [rows] place their songs by (`selectAccountTrackIds`). */
 const songKeys = (rows: SyncTables): string[] => [
+  ...markKeys(rows),
+  ...rows.plays.map((row) => row.songId),
+];
+
+/** Those of `songKeys` that entries, favorites and dislikes name. */
+const markKeys = (rows: SyncTables): string[] => [
   ...rows.playlistEntries.flatMap((row) =>
     "playlistId" in row && row.songId !== null ? [row.songId] : [],
   ),
   ...rows.favorites.map((row) => row.id),
   ...rows.dislikes.map((row) => row.id),
-  ...rows.plays.map((row) => row.songId),
 ];
+
+/**
+ * The Track each key [rows] name is: the one with the key, else, for an entry, favorite or
+ * dislike, the file here of the same song under another key (`selectSharedSongFiles`). A play
+ * finds its song by itself (`linkSongsSteps`).
+ */
+const selectRowTrackIds = (db: LibraryDatabase, rows: SyncTables): Map<string, number> => {
+  const keys = songKeys(rows);
+  if (keys.length === 0) return new Map();
+  const trackIds = selectAccountTrackIds(db, keys);
+  const without = markKeys(rows).filter((key) => !trackIds.has(key));
+  return new Map([...trackIds, ...selectSharedSongFiles(db, without)]);
+};
 
 /**
  * `applyPulledPage` as steps for work that runs in slices (#1450): the page applied
@@ -2378,10 +2401,8 @@ export function* applyPulledPageSteps(
   }
   for (const piece of pullPagePieces(page, PULLED_AT_ONCE)) {
     yield;
-    const keys = songKeys(piece.rows);
     const changes = db.transaction((tx) => {
-      const trackIds =
-        keys.length === 0 ? new Map<string, number>() : selectAccountTrackIds(tx, keys);
+      const trackIds = selectRowTrackIds(tx, piece.rows);
       const changed = applyPulledRows(
         tx,
         piece.rows,
@@ -2449,13 +2470,36 @@ const applyPulledRows = (
   return changed;
 };
 
-/** The rows waiting in `sync_pending` whose song and playlist the phone now has. */
-const isReady = (tx: LibraryDatabase): SQL | undefined => {
+/** The songs waiting rows name that a file here is under another key (`selectSharedSongFiles`). */
+function* sharedPendingKeysSteps(db: LibraryDatabase): Generator<void, string[]> {
+  const waiting = db
+    .all<{ key: string }>(
+      sql`SELECT DISTINCT p.song_key AS "key" FROM sync_pending AS p
+        JOIN account_songs AS a ON a.recording_key = p.song_key AND NOT a.deleted
+        WHERE p.kind <> 'plays'
+          AND NOT EXISTS (SELECT 1 FROM tracks AS t WHERE t.recording_key = p.song_key)`,
+    )
+    .map((row) => row.key);
+  const shared: string[] = [];
+  for (let start = 0; start < waiting.length; start += PULLED_AT_ONCE) {
+    yield;
+    shared.push(...selectSharedSongFiles(db, waiting.slice(start, start + PULLED_AT_ONCE)).keys());
+  }
+  return shared;
+}
+
+/**
+ * The rows waiting in `sync_pending` whose song and playlist the phone now has; [shared] are
+ * songs it has under another key.
+ */
+const isReady = (tx: LibraryDatabase, shared: readonly string[] = []): SQL | undefined => {
   const { syncPending, tracks, playlists } = schema;
   return and(
     or(
       isNull(syncPending.songKey),
       inArray(syncPending.songKey, tx.select({ key: tracks.recordingKey }).from(tracks)),
+      sql`${syncPending.kind} <> 'plays' AND ${syncPending.songKey} IN
+        (SELECT value FROM json_each(${JSON.stringify(shared)}))`,
       // A collaborative playlist's entry finds its song by its fields, or streams.
       and(
         eq(syncPending.kind, "playlistEntries"),
@@ -2554,13 +2598,15 @@ export function* applyPendingSteps(
   applied: (changes: PulledChanges) => void,
 ): Generator<void, void> {
   const { syncPending, playEvents } = schema;
+  const shared = yield* sharedPendingKeysSteps(db);
+  yield;
   for (let after: { kind: string; id: string } | null = null; ;) {
     const ready: (typeof syncPending.$inferSelect)[] = db
       .select()
       .from(syncPending)
       .where(
         and(
-          isReady(db),
+          isReady(db, shared),
           after === null
             ? undefined
             : sql`(${syncPending.kind}, ${syncPending.id}) > (${after.kind}, ${after.id})`,
@@ -2576,7 +2622,7 @@ export function* applyPendingSteps(
         db.transaction((tx) => {
           const rows = pendingRows(tx, piece);
           const changed = nothingChanged();
-          const trackIds = selectAccountTrackIds(tx, songKeys({ ...EMPTY_SYNC_TABLES, ...rows }));
+          const trackIds = selectRowTrackIds(tx, { ...EMPTY_SYNC_TABLES, ...rows });
           const place = placing(tx, trackIds, rows.playlistEntries);
           applyRows(tx, rows, place, changed, now, splitterOf(tx));
           markUnseen(tx, place);

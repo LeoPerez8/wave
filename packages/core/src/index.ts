@@ -2427,6 +2427,8 @@ export type {
   TrackEntry,
   VanishedFileFate,
 } from "./sync.ts";
+export { fileOfAccountSong } from "./accountSongFile.ts";
+export type { AccountSongFile, FoundAccountSong } from "./accountSongFile.ts";
 export {
   accountTrackIds,
   blackPlayerPlayId,
