@@ -16,9 +16,10 @@ import {
   type PlaylistSong,
 } from "@wave/core";
 import { Fragment, useContext, useEffect, useRef, useState } from "react";
-import { StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
+import { StyleSheet, View, useWindowDimensions } from "react-native";
 
 import { Text } from "@/components/Text";
+import { TextField } from "@/components/TextField";
 import { textStyle } from "@/components/textVariants";
 
 import { CatalogLine } from "@/catalog/CatalogLine";
@@ -33,7 +34,6 @@ import { followUp, openOverlay, OverlayContentHeight, presentOverlay } from "@/o
 import { showToast } from "@/overlay/toast";
 import { showUndoToast } from "@/overlay/undoToast";
 import { PERF_ENABLED, perfMark } from "@/perf/perf";
-import { useThemeColor } from "@/theme/useThemeColor";
 
 import { usePlaylists } from "./hooks";
 import type { PlaylistRow } from "@wave/client";
@@ -118,7 +118,6 @@ function NameCard({
   request: NameRequest;
   finish: (name: string | null) => void;
 }) {
-  const [accent, secondary] = useThemeColor(["accent", "secondary"]);
   const [value, setValue] = useState(request.initial);
   const { strings } = useLocalisation();
   const check = checkPlaylistName(value, request.otherNames);
@@ -132,7 +131,7 @@ function NameCard({
       <CatalogLine header className="mb-2">
         {request.title}
       </CatalogLine>
-      <TextInput
+      <TextField
         value={value}
         onChangeText={setValue}
         autoFocus
@@ -141,9 +140,6 @@ function NameCard({
         onSubmitEditing={confirm}
         accessibilityLabel={strings.playlists.playlistName}
         placeholder={strings.playlists.playlistName}
-        placeholderTextColor={secondary}
-        selectionColor={accent}
-        cursorColor={accent}
         className={FIELD}
         style={{ height: grid.row, padding: 0 }}
       />

@@ -1,4 +1,5 @@
 import {
+  displayNames,
   MARQUEE,
   marqueeOffset,
   marqueePlan,
@@ -31,6 +32,7 @@ import Animated, {
 import { Text } from "@/components/Text";
 import { NativeFadeEdges, WaveGlass } from "@/glass/waveGlass";
 import { useReadEachRender } from "@/lib/readEachRender";
+import { useLocalisation } from "@/localisation/localisation";
 import { playheadVisibility } from "./playhead";
 
 /**
@@ -166,6 +168,7 @@ export function MarqueeText(props: MarqueeTextProps) {
   if (group.still) {
     return (
       <Text
+        verbatim={kind === "title"}
         {...LOOKS[kind]}
         animated
         numberOfLines={1}
@@ -189,6 +192,7 @@ function ScrollingLine({
   fill = false,
   textStyle,
 }: MarqueeTextProps) {
+  const { language } = useLocalisation();
   const rtl = readsRightToLeft(text);
   const [textWidth, setTextWidth] = useState<number | null>(null);
   const [box, setBox] = useState<number | null>(null);
@@ -218,7 +222,9 @@ function ScrollingLine({
       onLayout={(event) => setBox(event.nativeEvent.layout.width)}
       accessible={standalone}
       accessibilityRole={standalone ? role : undefined}
-      accessibilityLabel={standalone ? text : undefined}
+      accessibilityLabel={
+        standalone ? (kind === "title" ? text : displayNames(text, language)) : undefined
+      }
       style={{
         // Hugs the text, as a plain one-line text does, up to the line's width.
         width: textWidth ?? undefined,
@@ -235,6 +241,7 @@ function ScrollingLine({
         style={[{ width: STRIP_WIDTH, flexDirection: direction }, moveStyle]}
       >
         <Text
+          verbatim={kind === "title"}
           {...LOOKS[kind]}
           animated
           numberOfLines={1}
@@ -245,7 +252,13 @@ function ScrollingLine({
         </Text>
         {overflows ? (
           <View style={rtl ? { marginRight: MARQUEE.gap } : { marginLeft: MARQUEE.gap }}>
-            <Text {...LOOKS[kind]} animated numberOfLines={1} style={textStyle}>
+            <Text
+              verbatim={kind === "title"}
+              {...LOOKS[kind]}
+              animated
+              numberOfLines={1}
+              style={textStyle}
+            >
               {text}
             </Text>
           </View>

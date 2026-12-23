@@ -44,6 +44,7 @@ type AnyArtistLink = ArtistLink | StreamedLibraryArtistLink;
 export type GoToEntry =
   | { readonly action: string }
   | { readonly action: "goToAlbum"; readonly albumId: number }
+  /** A YT Music album, by its browse id, which never shows: the song says its name. */
   | { readonly action: "goToAlbum"; readonly album: string }
   | { readonly action: "goToArtist"; readonly artists: AnyArtistLink }
   | { readonly action: "goToArtist"; readonly streamedArtists: StreamedLibraryArtistLink };
@@ -62,8 +63,7 @@ const albumDestination = <I>(
   { album }: GoToLookups<I>,
 ): GoToDestination<I> => {
   const row = "albumId" in entry ? album(entry.albumId) : undefined;
-  const title = "albumId" in entry ? (row?.title ?? song.album) : entry.album;
-  return { line: named(title), thumb: shown("cover", row?.cover ?? song.cover) };
+  return { line: named(row?.title ?? song.album), thumb: shown("cover", row?.cover ?? song.cover) };
 };
 
 const artistDestination = <I>(

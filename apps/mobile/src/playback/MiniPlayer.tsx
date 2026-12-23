@@ -385,7 +385,7 @@ const MiniPlayerSong = memo(function MiniPlayerSong({
             <Artwork uri={item.artworkUri ?? undefined} size={ART} radius={ART_RADIUS} />
           </View>
           <View className="flex-1">
-            <Text numberOfLines={1} variant="body" weight={500}>
+            <Text verbatim numberOfLines={1} variant="body" weight={500}>
               {title}
             </Text>
             <Text numberOfLines={1} variant="body" tone="secondary">

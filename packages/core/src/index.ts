@@ -826,6 +826,7 @@ export {
   detailPath,
   inLibraryStack,
   isDetailPath,
+  linkPath,
   playlistAddSongsPath,
   tabOfPath,
 } from "./navigation.ts";
@@ -841,7 +842,9 @@ export {
   themeContrastIssues,
   RECAP_COLOURS,
   RECAP_INK,
+  SELECTION_OPACITY,
   SWITCH_COLOURS,
+  SWITCH_TRACK_OPACITY,
 } from "./theme.ts";
 export { createThemeColourBook, THEME_COLOUR_NAMES } from "./themeColourBook.ts";
 export type { ThemeColourBook } from "./themeColourBook.ts";
@@ -4292,7 +4295,7 @@ export {
   chosenAppLanguage,
   type LanguageChoice,
 } from "./languageChoice.ts";
-export { displayTag } from "./displayTag.ts";
+export { displayNames, displayTag } from "./displayTag.ts";
 export { duplicatePlaylistEntries, playlistEntrySong, sameEntrySong } from "./oneEntryPerSong.ts";
 export type { DuplicateCandidate, EntrySong } from "./oneEntryPerSong.ts";
 export { collaborativeEntryMatcher, libraryEntryFields } from "./collaborativeEntry.ts";

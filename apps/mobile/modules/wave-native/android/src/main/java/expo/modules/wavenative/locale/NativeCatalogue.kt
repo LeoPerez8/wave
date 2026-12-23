@@ -45,6 +45,8 @@ object NativeCatalogue {
     "noInternet" to "No internet",
     "slowConnection" to "Slow connection",
     "startingPlayback" to "Starting playback…",
+    "unknownAlbum" to "Unknown Album",
+    "unknownArtist" to "Unknown Artist",
   )
   val pt = mapOf(
     "recognize" to "Reconhecer música",
@@ -89,5 +91,7 @@ object NativeCatalogue {
     "noInternet" to "Sem internet",
     "slowConnection" to "Conexão lenta",
     "startingPlayback" to "Iniciando a reprodução…",
+    "unknownAlbum" to "Álbum desconhecido",
+    "unknownArtist" to "Artista desconhecido",
   )
 }

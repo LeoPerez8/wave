@@ -30,9 +30,10 @@ import {
 } from "@wave/core";
 import * as Result from "effect/Result";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, FlatList, Switch, View } from "react-native";
+import { ActivityIndicator, FlatList, View } from "react-native";
 
 import { Text } from "@/components/Text";
+import { ThemedSwitch } from "@/components/ThemedSwitch";
 
 import { Artwork } from "@/catalog/Artwork";
 import { CheckCell } from "@/catalog/CheckCell";
@@ -303,10 +304,7 @@ function FavoritesSwitch({
   favorites: YtLibraryPickerView["favorites"];
   toggle: () => void;
 }) {
-  const accent = useThemeColor("accent");
   const favoritesLabel = useLocalisation().strings.imports.alsoFavorites;
-  const fill = useThemeColor("fill");
-  const surface = useThemeColor("surface");
   return (
     <View
       className="flex-row items-center"
@@ -319,13 +317,11 @@ function FavoritesSwitch({
       >
         {favoritesLabel}
       </Text>
-      <Switch
+      <ThemedSwitch
         accessibilityLabel={favoritesLabel}
         value={on}
         disabled={!enabled}
         onValueChange={toggle}
-        trackColor={{ false: fill, true: accent }}
-        thumbColor={surface}
       />
     </View>
   );

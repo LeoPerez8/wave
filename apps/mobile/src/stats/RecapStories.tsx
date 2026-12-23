@@ -7,7 +7,9 @@ import IconX from "@tabler/icons-react-native/IconX";
 import { ICON, TONES, recapPosterField, recapTitle } from "@wave/core";
 import { StatusBar } from "expo-status-bar";
 import { useRef, useState } from "react";
-import { ActivityIndicator, ScrollView, Text, View, type ScrollViewInstance } from "react-native";
+import { ActivityIndicator, ScrollView, View, type ScrollViewInstance } from "react-native";
+
+import { PlainText } from "@/components/Text";
 import { useReducedMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg";
@@ -124,7 +126,7 @@ export function RecapStories({
                 ))}
               </View>
             )}
-            <Text
+            <PlainText
               numberOfLines={1}
               className="shrink font-sans text-footnote font-bold text-on-recap"
             >
@@ -137,10 +139,10 @@ export function RecapStories({
               ) : (
                 <>
                   {music.song.title}
-                  <Text className="font-sans font-medium text-on-recap/70">{` · ${music.song.artist}`}</Text>
+                  <PlainText className="font-sans font-medium text-on-recap/70">{` · ${music.song.artist}`}</PlainText>
                 </>
               )}
-            </Text>
+            </PlainText>
           </View>
           {recap && music.canMute ? (
             <IconButton
@@ -158,7 +160,7 @@ export function RecapStories({
         </View>
         {recap ? (
           <>
-            <Text
+            <PlainText
               accessibilityRole="header"
               accessibilityLiveRegion="polite"
               className="text-center font-sans text-title2 font-bold text-on-recap"
@@ -167,7 +169,7 @@ export function RecapStories({
               style={{ color: tint, paddingVertical: CELL, paddingHorizontal: grid.margin }}
             >
               {titles[selected]}
-            </Text>
+            </PlainText>
             <View
               className="flex-1 justify-center"
               onLayout={({
@@ -249,14 +251,14 @@ export function RecapStories({
                   strokeWidth={ICON.small.stroke}
                   color={backdrop}
                 />
-                <Text
+                <PlainText
                   numberOfLines={1}
                   adjustsFontSizeToFit
                   className="shrink font-sans text-subheadline font-bold text-on-recap"
                   style={{ color: backdrop }}
                 >
                   {copy.sharePoster}
-                </Text>
+                </PlainText>
               </TextButton>
               <IconButton
                 className="rounded-full bg-on-recap/10"
@@ -271,7 +273,9 @@ export function RecapStories({
         ) : (
           <View className="flex-1 items-center justify-center" style={{ padding: grid.margin }}>
             {recap === null ? (
-              <Text className="font-sans text-title3 text-on-recap">{copy.unavailable}</Text>
+              <PlainText className="font-sans text-title3 text-on-recap">
+                {copy.unavailable}
+              </PlainText>
             ) : (
               <ActivityIndicator
                 color={ink}

@@ -1,6 +1,7 @@
 package expo.modules.waveglass
 
 import android.content.Context
+import android.content.res.Configuration
 import android.view.ViewTreeObserver
 import expo.modules.kotlin.AppContext
 import expo.modules.kotlin.views.ExpoView
@@ -23,7 +24,8 @@ import kotlin.math.min
  * (it fits, or [travel] is 0) listens to nothing.
  */
 class WaveFadeEdgesView(context: Context, appContext: AppContext) : ExpoView(context, appContext) {
-  private val density = resources.displayMetrics.density
+  /** Read as it is used: Android's display size can change under a view that stays. */
+  private val density get() = resources.displayMetrics.density
 
   /** "left", "right" or "none" (a line that fits fades nowhere). */
   var fixedEdge = "none"
@@ -70,7 +72,15 @@ class WaveFadeEdgesView(context: Context, appContext: AppContext) : ExpoView(con
 
   override fun onAttachedToWindow() {
     super.onAttachedToWindow()
+    // The display size may have changed while a hidden screen was off the window.
+    setFadingEdgeLength((fadeLengthDp * density).toInt())
     followOffset()
+  }
+
+  override fun onConfigurationChanged(newConfig: Configuration) {
+    super.onConfigurationChanged(newConfig)
+    setFadingEdgeLength((fadeLengthDp * density).toInt())
+    invalidate()
   }
 
   override fun onDetachedFromWindow() {

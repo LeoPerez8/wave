@@ -1,8 +1,9 @@
 import IconMusic from "@tabler/icons-react-native/IconMusic";
 import { LYRIC_CARD_LAYOUT, lyricCardInk, lyricCardLayout, withOpacity } from "@wave/core";
 import type { ComponentRef, Ref } from "react";
-import { Image, Text, View } from "react-native";
+import { Image, View } from "react-native";
 
+import { PlainText } from "@/components/Text";
 import { WaveMark } from "@/components/WaveMark";
 
 import type { LyricCardContent } from "./lyricCard";
@@ -76,28 +77,30 @@ export function LyricCard({ content, colour, width, cornerRadius = 0, onReady, r
           />
         )}
         <View className="flex-1">
-          <Text
+          <PlainText
+            verbatim
             allowFontScaling={false}
             numberOfLines={2}
             className="font-sans font-bold"
             style={{ color: ink, fontSize: unit * 4.6, lineHeight: unit * 5.8 }}
           >
             {content.title}
-          </Text>
-          <Text
+          </PlainText>
+          <PlainText
             allowFontScaling={false}
             numberOfLines={1}
             className="font-sans font-medium"
             style={{ color: faded, fontSize: unit * 4, lineHeight: unit * 5.4 }}
           >
             {content.artist}
-          </Text>
+          </PlainText>
         </View>
       </View>
 
       <View style={{ marginTop: width * headerGap, gap: textSize * lineGap }}>
         {content.lines.map((line, at) => (
-          <Text
+          <PlainText
+            verbatim
             // Lines never reorder while the card shows.
             key={at}
             allowFontScaling={false}
@@ -110,20 +113,20 @@ export function LyricCard({ content, colour, width, cornerRadius = 0, onReady, r
             }}
           >
             {line}
-          </Text>
+          </PlainText>
         ))}
       </View>
 
       <View className="flex-1" style={{ minHeight: width * footerGap }} />
       <View className="flex-row items-center" style={{ height: width * footer, gap: unit * 1.5 }}>
         <WaveMark size={unit * 6} colour={faded} />
-        <Text
+        <PlainText
           allowFontScaling={false}
           className="font-sans font-semibold"
           style={{ color: faded, fontSize: unit * 3.6 }}
         >
           Wave
-        </Text>
+        </PlainText>
       </View>
     </View>
   );

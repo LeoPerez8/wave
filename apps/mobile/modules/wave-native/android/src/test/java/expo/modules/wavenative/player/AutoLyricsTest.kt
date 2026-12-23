@@ -1,6 +1,7 @@
 package expo.modules.wavenative.player
 
 import androidx.media3.common.MediaMetadata
+import expo.modules.wavenative.locale.NativeText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -173,5 +174,36 @@ class AutoLyricsTest {
   fun `with no wait the session shows the lyrics or the song as it is`() {
     assertEquals("Mais real ainda", real.sessionMetadata(sung, false).title.toString())
     assertEquals(real, real.sessionMetadata(null, false))
+  }
+
+  private fun untagged() =
+    MediaMetadata.Builder().setTitle("Track 01").setArtist("Unknown Artist").setAlbumTitle("Unknown Album").build()
+
+  @Test
+  fun `a song without tags shows its artist and album in Wave's language`() {
+    try {
+      NativeText.publish("pt-BR")
+      val shown = untagged().sessionMetadata(null, false)
+      assertEquals("Track 01", shown.title.toString())
+      assertEquals("Artista desconhecido", shown.artist.toString())
+      assertEquals("Artista desconhecido", shown.subtitle.toString())
+      assertEquals("Álbum desconhecido", shown.albumTitle.toString())
+      assertEquals("Artista desconhecido", untagged().sessionMetadata(null, true).artist.toString())
+    } finally { NativeText.publish("en") }
+  }
+
+  @Test
+  fun `a queued song keeps its stored names and follows a language change`() {
+    try {
+      NativeText.publish("pt-BR")
+      val queued = untagged().withShownLines()
+      assertEquals("Unknown Artist", queued.artist.toString())
+      assertEquals("Unknown Album", queued.albumTitle.toString())
+      assertEquals("Track 01", queued.displayTitle.toString())
+      assertEquals("Artista desconhecido", queued.subtitle.toString())
+
+      NativeText.publish("en")
+      assertEquals("Unknown Artist", queued.sessionMetadata(null, false).subtitle.toString())
+    } finally { NativeText.publish("en") }
   }
 }

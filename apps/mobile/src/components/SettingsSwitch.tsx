@@ -3,9 +3,8 @@ import { SettingsRow } from "./SettingsRow";
 import { SwitchPress } from "./SwitchPress";
 
 /**
- * Settings' switch: a label, then the switch in Core's switch tokens, whose off thumb stands out
- * on every ground. The whole row toggles it, and screen readers hear the row as one switch with
- * its state; the native switch inside stays out of their way.
+ * Settings' switch: a label, then the switch. The whole row toggles it, and screen readers hear
+ * the row as one switch with its state; the native switch inside stays out of their way.
  */
 export function SettingsSwitch({
   label,

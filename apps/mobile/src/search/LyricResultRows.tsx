@@ -1,5 +1,12 @@
 import IconPlayerPlayFilled from "@tabler/icons-react-native/IconPlayerPlayFilled";
-import { disabledTone, formatDuration, ICON, lyricSnippetStart, RADIUS } from "@wave/core";
+import {
+  disabledTone,
+  displayNames,
+  formatDuration,
+  ICON,
+  lyricSnippetStart,
+  RADIUS,
+} from "@wave/core";
 import type { GeniusLyricsHit } from "@wave/core";
 import { joinArtists } from "@wave/core";
 import {
@@ -96,6 +103,7 @@ export function LyricResultRow({
   const parts: { text: string; highlighted: boolean }[] = [];
   // A long lead-in would push the match past the line's end: the line then starts as late as it
   // must for the match to fit, after "… ". TalkBack still reads the complete line.
+  const { language } = useLocalisation();
   const { width, fontScale } = useWindowDimensions();
   let cursor = lyricSnippetStart(
     hit.line,
@@ -122,7 +130,7 @@ export function LyricResultRow({
     <View className="flex-row items-center" style={{ height }}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${title}, ${artist}. ${hit.line}`}
+        accessibilityLabel={`${title}, ${displayNames(artist, language)}. ${hit.line}`}
         className="flex-1 flex-row items-center"
         style={{ height, gap: CELL * 1.5 }}
         onPress={selecting ? ignore : onPress}

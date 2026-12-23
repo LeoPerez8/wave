@@ -50,6 +50,20 @@ export type DetailScreen = "album" | "artist" | "genre" | "playlist";
 export const detailPath = (from: string, screen: DetailScreen, id: number): string =>
   `${TAB_PATH[sectionTabOf(from) ?? "library"]}/${screen}/${id}`;
 
+/**
+ * Where a link to `path` opens over the page at `from`. One into a section tab opens as the app's own
+ * links do (`detailPath`): switching tabs, or opening them again over a pushed page, would keep back
+ * from returning to `from`.
+ */
+export const linkPath = (from: string, path: string): string => {
+  const section = sectionTabOf(path);
+  if (section === undefined || path === from) return path;
+  const inside = path.slice(TAB_PATH[section].length);
+  return inside === ""
+    ? `${TAB_PATH.library}${path}`
+    : `${TAB_PATH[sectionTabOf(from) ?? "library"]}${inside}`;
+};
+
 /** The Add Songs child route on the same stack as the playlist page. */
 // not UI text: a route path
 export const playlistAddSongsPath = (from: string, id: number): string =>

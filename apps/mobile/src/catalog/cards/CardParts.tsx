@@ -39,13 +39,17 @@ export function CardTitle({
   children,
   centred = false,
   middle = false,
+  verbatim,
 }: {
   children: string;
   centred?: boolean;
   middle?: boolean;
+  /** A song's own title, drawn exactly as tagged. */
+  verbatim?: boolean;
 }) {
   return (
     <Text
+      verbatim={verbatim}
       variant="body"
       weight={500}
       numberOfLines={1}

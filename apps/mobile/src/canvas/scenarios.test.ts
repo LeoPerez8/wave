@@ -77,6 +77,8 @@ test("the main screens and every Settings route have named scenarios", () => {
     "mini-player-menu": "/",
     "now-playing-menu": "/",
     "now-playing-menu-expanded": "/",
+    "mini-player-menu-streamed": "/",
+    "yt-song-menu": "/search",
     "now-playing-lyrics": "/",
     "up-next": "/",
     related: "/",

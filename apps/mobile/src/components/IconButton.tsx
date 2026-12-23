@@ -1,10 +1,11 @@
 import { withOpacity } from "@wave/core";
 import type { ComponentProps, ComponentType, ReactNode } from "react";
-import { Text, type TextProps } from "react-native";
+import type { TextProps } from "react-native";
 
 import { Press } from "@/motion/Press";
 import { useThemeColor } from "@/theme/useThemeColor";
 
+import { PlainText } from "./Text";
 import { textStyle } from "./textVariants";
 import { iconButtonAppearance, type IconButtonAppearance } from "./buttonAppearance";
 
@@ -102,7 +103,7 @@ export function IconButton({
       {(typeof children === "function" ? children(color) : children) ??
         (Icon && <Icon size={look.iconSize} color={color} strokeWidth={look.strokeWidth} />)}
       {caption !== undefined && (
-        <Text
+        <PlainText
           {...captionProps}
           className={
             captionVariant !== undefined
@@ -116,7 +117,7 @@ export function IconButton({
           ]}
         >
           {caption}
-        </Text>
+        </PlainText>
       )}
     </Press>
   );

@@ -128,9 +128,10 @@ uniwind.resolver.resolveRequest = (context, moduleName, platform) => {
   });
   if (moduleName === "expo-sqlite/kv-store") return stand("kvStore.ts");
   if (moduleName === "@wave/client/artworkUri") return stand("artworkUri.ts");
-  if (/\/exports\/(Text|TextInput)$/.test(moduleName)) {
+  if (/\/exports\/(Text|TextInput|Switch)$/.test(moduleName)) {
     if (relative.startsWith(`${path.join("src", "canvas")}${path.sep}`))
       return context.resolveRequest(context, moduleName, platform);
+    if (moduleName.endsWith("/Switch")) return stand("switchExport.tsx");
     return stand(moduleName.endsWith("/Text") ? "textExport.ts" : "textInputExport.ts");
   }
   if (
