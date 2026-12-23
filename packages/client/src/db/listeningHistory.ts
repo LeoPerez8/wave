@@ -12,6 +12,7 @@ import { and, asc, eq, inArray, min, sql, type SQL } from "drizzle-orm";
 
 import type { SongRow } from "../types.ts";
 import type { LibraryDatabase } from "./database.ts";
+import { chunks } from "./chunks.ts";
 import { decodedValues } from "./offThreadReads.ts";
 import { playEvents, tracks } from "./schema.ts";
 import { hasFile, trackQuery } from "./tracks.ts";
@@ -44,23 +45,24 @@ const UNKNOWN: PlaySnapshot = {
 
 const PAGE = 50;
 
-/** Counted plays in [order] by start, past [where]: the rows history shows. */
+/** Counted plays not removed in [order] by start, past [where]: the rows history shows. */
 const readPlays = (
   db: LibraryDatabase,
   where: SQL | undefined,
   order: "newest" | "oldest",
   limit: number,
+  byId = false,
 ) => {
   const by = order === "newest" ? sql`DESC` : sql`ASC`;
   // The Home index includes skips. Walk only counted plays on history pages,
-  // leaving a single play opened by id to its primary key.
-  const index = limit === 1 ? sql.empty() : sql`INDEXED BY play_events_history_idx`;
+  // leaving plays read by id to their primary key.
+  const index = byId ? sql.empty() : sql`INDEXED BY play_events_history_idx`;
   return decodedValues(
     db,
     sql`
     SELECT id, track_id, video_id, recording_key, streamed_song, started_at, snapshot, song_id, duration_ms
     FROM play_events ${index}
-    WHERE counted = 1 AND imported_from IS NULL ${where ? sql`AND ${where}` : sql.empty()}
+    WHERE counted = 1 AND imported_from IS NULL AND NOT removed ${where ? sql`AND ${where}` : sql.empty()}
     ORDER BY started_at ${by}, id ${by} LIMIT ${limit}`,
     historyPlay,
   );
@@ -141,16 +143,25 @@ export const newerListeningHistory = (
   };
 };
 
+/** The plays [ids] history lists, newest first: those an Undo brought back, read alone. */
+export const listeningHistoryPlays = (
+  db: LibraryDatabase,
+  ids: readonly number[],
+): ListeningHistoryRow[] =>
+  chunks(ids).flatMap((some) =>
+    hydrate(db, readPlays(db, inArray(playEvents.id, some), "newest", some.length, true)),
+  );
+
 /**
  * The plays around [playId], newest first: 25 newer than it, then it and 24
  * older, fewer newer near the newest play. A play history doesn't show
- * (uncounted, imported, gone) opens the newest page instead.
+ * (uncounted, imported, removed, gone) opens the newest page instead.
  */
 export const listeningHistoryAround = (
   db: LibraryDatabase,
   playId: number,
 ): ListeningHistoryPage => {
-  const target = readPlays(db, eq(playEvents.id, playId), "newest", 1)[0];
+  const target = readPlays(db, eq(playEvents.id, playId), "newest", 1, true)[0];
   if (target === undefined) return listeningHistory(db);
   const half = PAGE / 2;
   const newer = readPlays(db, newerThan(target), "oldest", half + 1);

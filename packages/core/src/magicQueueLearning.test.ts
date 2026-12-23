@@ -1,14 +1,19 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  countedMagicSignals,
   magicArtistKey,
+  magicPlaysRemoved,
   magicRemovalUndone,
   magicSignal,
+  magicSignalPlays,
   magicRadioBatch,
   magicRadioExclusions,
   rankRadioSongs,
   parseMagicSession,
   startMagicQueue,
+  storedMagicSession,
+  type MagicSignal,
   type MagicSongRadioSeed,
   type YtAlbumSong,
 } from "./index.ts";
@@ -179,4 +184,48 @@ test("an undone removal leaves the signals as they were, with those that came si
   const first = magicSignal(start(), { kind: "removed", song });
   assert.equal("radioSignals" in magicRemovalUndone(first, ["yt:liked"]), false);
   assert.equal(magicRemovalUndone(before, ["yt:other"]), before);
+});
+
+test("a removed play's signal alone stops counting, and Undo puts it back in its place", () => {
+  const played = { kind: "playedThrough", song } as const;
+  const twice = [
+    { ...played, play: 11 },
+    { ...played, play: 12 },
+    { kind: "skip", song, play: 13 } as const,
+    { kind: "favorite", song } as const,
+  ].reduce(magicSignal, start());
+  assert.deepEqual(magicSignalPlays(twice), [11, 12, 13]);
+
+  const removed = magicPlaysRemoved(twice, new Set([12]));
+  assert.deepEqual(
+    countedMagicSignals(removed.radioSignals ?? []).map(({ kind, play }) => [kind, play]),
+    [
+      ["playedThrough", 11],
+      ["skip", 13],
+      ["favorite", undefined],
+    ],
+  );
+  assert.deepEqual(removed.used, twice.used, "its songs were queued all the same");
+  // It holds after a restart, and says so to nobody twice.
+  const restarted = parseMagicSession(JSON.parse(storedMagicSession(removed)))!;
+  assert.deepEqual(restarted.radioSignals, removed.radioSignals);
+  assert.equal(magicPlaysRemoved(removed, new Set([12])), removed);
+  assert.deepEqual(magicPlaysRemoved(restarted, new Set()).radioSignals, twice.radioSignals);
+});
+
+test("a removed play's signal weighs nothing in the ranking", () => {
+  const library = [{ ...song, trackId: "1" }];
+  const score = (signals: readonly MagicSignal[]) =>
+    rankRadioSongs({ artists: song.artists }, { pages: [], library, signals })[0]!.score;
+  const taught = magicSignal(start(), { kind: "skip", song: library[0]!, play: 5 });
+  assert.ok(score(taught.radioSignals!) < score([]));
+  assert.equal(score(magicPlaysRemoved(taught, new Set([5])).radioSignals!), score([]));
+});
+
+test("signals saved before they named their play still load, and no removal reaches them", () => {
+  const before = magicSignal(start(), { kind: "skip", song });
+  const loaded = parseMagicSession(JSON.parse(storedMagicSession(before)))!;
+  assert.deepEqual(loaded.radioSignals, [{ kind: "skip", song }]);
+  assert.deepEqual(magicSignalPlays(loaded), []);
+  assert.equal(magicPlaysRemoved(loaded, new Set([1])), loaded);
 });

@@ -9,6 +9,7 @@
 
 import type { LibraryDatabase } from "./database.ts";
 import { mKeptPlayTotals, mQuietKeptTriggers } from "./keptTotalsMigration.ts";
+import { mPlayRemovals } from "./playRemovalsMigration.ts";
 import { recoverLeftCredits } from "./leftCredits.ts";
 import { linkPlaylistItemSongs, mPlaylistItemSongs } from "./playlistItemSongs.ts";
 import { buildSongs, mSongs } from "./songsMigration.ts";
@@ -1923,7 +1924,7 @@ const m0097 = `DELETE FROM genre_copies WHERE substr(copy, 1, 6) = 'track:'
   AND CAST(substr(copy, 7) AS integer) NOT IN (SELECT id FROM tracks);`;
 
 // The results opened from Search, in its recent searches (`schema.ts`'s `openedResults`).
-const m0098 = `CREATE TABLE \`opened_results\` (
+const m0099 = `CREATE TABLE \`opened_results\` (
 	\`id\` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
 	\`result\` text NOT NULL,
 	\`opened_at\` integer NOT NULL
@@ -2086,7 +2087,8 @@ export default {
       { idx: 95, when: 1_800_014_400_000, tag: "0095_recognized_songs", breakpoints: true },
       { idx: 96, when: 1_800_100_800_000, tag: "0096_held_playlist_deletes", breakpoints: true },
       { idx: 97, when: 1_800_187_200_000, tag: "0097_deleted_genre_copies", breakpoints: true },
-      { idx: 98, when: 1_800_273_600_000, tag: "0098_opened_results", breakpoints: true },
+      { idx: 98, when: 1_800_273_600_000, tag: "0098_play_removals", breakpoints: true },
+      { idx: 99, when: 1_800_360_000_000, tag: "0099_opened_results", breakpoints: true },
     ],
   },
   migrations: {
@@ -2188,6 +2190,7 @@ export default {
     m0095,
     m0096,
     m0097,
-    m0098,
+    m0098: mPlayRemovals,
+    m0099,
   },
 };

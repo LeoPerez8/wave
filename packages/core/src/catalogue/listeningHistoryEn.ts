@@ -1,3 +1,5 @@
+import { formatNumber } from "../formatting.ts";
+
 /** Listening History: its day headers and states. */
 export const listeningHistoryEn = {
   today: "Today",
@@ -11,4 +13,12 @@ export const listeningHistoryEn = {
   goToMoment: "Go to this moment",
   /** The desktop table's column for when each play started. */
   timeColumn: "Time",
+  /** The toast after [count] plays were removed, offering Undo. */
+  playsRemoved: (count: number): string =>
+    count === 1 ? "Play removed" : `${formatNumber("en", count)} plays removed`,
+  /** Alert titles: a removal, or its Undo, that couldn't be saved. */
+  couldntRemove: (count: number): string =>
+    count === 1 ? "Couldn't remove the play" : "Couldn't remove the plays",
+  couldntRestore: (count: number): string =>
+    count === 1 ? "Couldn't bring the play back" : "Couldn't bring the plays back",
 };

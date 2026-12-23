@@ -190,21 +190,30 @@ export const recordPlay = (
     return id;
   });
 
-/** Brings a recorded play up to date: listened time, length, how it ended (so far), counted. */
+/**
+ * Brings a recorded play up to date: listened time, length, how it ended (so far), counted. One
+ * removed from Listening History stays removed.
+ */
 export const updatePlay = (db: LibraryDatabase, id: number, play: PlayEvent): void =>
   db.transaction((tx) => {
     tx.update(schema.playEvents).set(progress(play)).where(eq(schema.playEvents.id, id)).run();
     settlePlayWrite(tx);
   });
 
-/** Records how a play ended: it no longer changes, so it can go to the Wave account. */
-export const endPlay = (db: LibraryDatabase, id: number, play: PlayEvent): void =>
+/**
+ * Records how a play ended: it no longer changes, so it can go to the Wave account. Returns
+ * whether the owner removed it from Listening History meanwhile: its end then teaches nothing.
+ */
+export const endPlay = (db: LibraryDatabase, id: number, play: PlayEvent): boolean =>
   db.transaction((tx) => {
-    tx.update(schema.playEvents)
+    const ended = tx
+      .update(schema.playEvents)
       .set({ ...progress(play), ongoing: false })
       .where(eq(schema.playEvents.id, id))
-      .run();
+      .returning({ removed: schema.playEvents.removed })
+      .all();
     settlePlayWrite(tx);
+    return ended.some((row) => row.removed);
   });
 
 /**
@@ -224,8 +233,8 @@ export const songPlayedBefore = (
       : sql`SELECT song_id FROM song_aliases WHERE alias = ${`v:${ref.videoId}`}`;
   return (
     db.all(sql`SELECT 1 FROM play_events
-      WHERE song_id IN (${songs}) AND started_at < ${play.startedAt} AND counted = 1 LIMIT 1`)
-      .length > 0
+      WHERE song_id IN (${songs}) AND started_at < ${play.startedAt} AND counted = 1
+        AND NOT removed LIMIT 1`).length > 0
   );
 };
 
@@ -511,7 +520,13 @@ export const playedRecordingKeys = (db: LibraryDatabase): string[] =>
   db
     .selectDistinct({ key: schema.playEvents.recordingKey })
     .from(schema.playEvents)
-    .where(and(isNotNull(schema.playEvents.recordingKey), isNotNull(schema.playEvents.trackId)))
+    .where(
+      and(
+        isNotNull(schema.playEvents.recordingKey),
+        isNotNull(schema.playEvents.trackId),
+        eq(schema.playEvents.removed, false),
+      ),
+    )
     .all()
     .flatMap((row) => (row.key === null ? [] : [row.key]));
 

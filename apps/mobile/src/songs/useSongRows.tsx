@@ -57,8 +57,11 @@ export interface SongRowsOptions<T> {
   readonly onPlay: (item: T, context: QueueContext) => void;
   readonly onMenu: (item: T, options: MenuOptions) => void;
   readonly onSongSwipe?: ((item: T, shown: RowMenuAction) => void) | undefined;
-  /** A swipe to Remove from Playlist runs this instead, and the row slides out as it goes. */
-  readonly onSongRemove?: ((item: T) => void) | undefined;
+  /**
+   * A swipe to Remove from Playlist or from History runs this instead, and the row slides out as
+   * it goes; resolving false (it couldn't) brings the row back.
+   */
+  readonly onSongRemove?: ((item: T) => Promise<boolean> | undefined) | undefined;
   readonly selection?: SongListSelection<T> | undefined;
   /** Screen-reader actions besides the swipes' (Move up / Move down in a playlist). */
   readonly rowActions?:
@@ -118,7 +121,7 @@ export function useSongRows<T>({
   const pending = useFavoriteWithoutFileVideos();
   const downloads = useSongListDownloads();
   const ytMusic = useYtMusicEnabled();
-  const { directionsOf, settings, here, disliked } = useRowDirections(ytMusic);
+  const { directionsOf, playDirectionsOf, settings, here, disliked } = useRowDirections(ytMusic);
   const { language } = useLocalisation();
   const unplayable = useSightedStore(
     unavailableStreamedVideos.subscribe,
@@ -208,9 +211,12 @@ export function useSongRows<T>({
     const current = latest.current;
     const item = current.items.get(key);
     if (item === undefined || current.selection?.selecting) return;
-    if (action === "removeFromPlaylist" && current.onSongRemove !== undefined)
-      current.onSongRemove(item);
-    else current.onSongSwipe?.(item, action);
+    if (
+      (action === "removeFromPlaylist" || action === "removeFromHistory") &&
+      current.onSongRemove !== undefined
+    )
+      return current.onSongRemove(item);
+    current.onSongSwipe?.(item, action);
   }, []);
   const extra = useCallback((key: string, name: string) => {
     const current = latest.current;
@@ -247,9 +253,13 @@ export function useSongRows<T>({
       if (row === null) return null;
       const { entry, key, state, shown } = row;
       const directions =
-        onSongSwipe === undefined || selection?.selecting || shown.disabled
+        onSongSwipe === undefined || selection?.selecting
           ? NO_SWIPE
-          : directionsOf(entry, state.starred === true, state);
+          : entry.play !== undefined
+            ? playDirectionsOf(entry.play.song, key, snapshot)
+            : shown.disabled
+              ? NO_SWIPE
+              : directionsOf(entry, state.starred === true, state);
       const listed = rowActions?.(item, index) ?? NO_ACTIONS;
       const names = listed.map((action) => `${action.name}:${action.label ?? ""}`).join("|");
       const extras = names === "" ? NO_ACTIONS : (interned.get(names) ?? listed);
@@ -315,6 +325,8 @@ export function useSongRows<T>({
       onSongSwipe,
       onSongRemove,
       directionsOf,
+      playDirectionsOf,
+      snapshot,
       rowActions,
       interned,
       elements,

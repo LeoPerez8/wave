@@ -943,6 +943,12 @@ export const playEvents = sqliteTable(
      * the Wave account only once it ends, or once a newer play starts.
      */
     ongoing: integer("ongoing", { mode: "boolean" }).notNull().default(false),
+    /**
+     * Whether the owner removed the play from Listening History: every total and list leaves it
+     * out (`playRemovals.ts`). Triggers keep it as `play_removals` says; nothing else writes it,
+     * but a pulled play's insert, whose removal may have come first.
+     */
+    removed: integer("removed", { mode: "boolean" }).notNull().default(false),
     ...pushedFlag(),
   },
   (t) => [
@@ -971,9 +977,24 @@ export const playEvents = sqliteTable(
   ],
 );
 
+/**
+ * The plays the owner removed from Listening History (#2632), each by the play's id on every
+ * phone (`play_events.sync_id`), so a play's own row is never deleted: plays are only ever added,
+ * and a deleted one would come back at the next pull. A live row is a removal and an undone one
+ * is a tombstone (`deleted`). A removal may be here before its play is.
+ */
+export const playRemovals = sqliteTable(
+  "play_removals",
+  {
+    playId: text("play_id").primaryKey(),
+    ...changeStamp(),
+  },
+  (t) => [index("play_removals_pushed_idx").on(t.pushed)],
+);
+
 /** Listening totals over a whole history, as `song_totals` keeps them. */
 const listeningTotalsColumns = () => ({
-  /** Every play event, counted or not. */
+  /** Every play event not removed, counted or not. */
   plays: integer("plays").notNull(),
   countedPlays: integer("counted_plays").notNull(),
   /** Time listened over every play, skipped and uncounted ones included. */

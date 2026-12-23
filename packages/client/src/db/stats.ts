@@ -60,12 +60,12 @@ export const songPlaysIn = (window: StatsWindow, songs?: SQL): SQL => {
   UNION ALL
   SELECT e.song_id, count(*), sum(e.listened_ms), max(e.started_at)
   FROM song_totals AS kept CROSS JOIN play_events AS e ON e.song_id = kept.song_id
-  WHERE kept.last_counted_at > ${window.to} AND e.counted AND e.started_at <= ${window.to}
+  WHERE kept.last_counted_at > ${window.to} AND e.counted AND NOT e.removed AND e.started_at <= ${window.to}
     ${only(sql`kept.song_id`)}
   GROUP BY e.song_id`
     : sql`
   SELECT song_id, count(*) AS plays, sum(listened_ms) AS listened, max(started_at) AS latest
-  FROM play_events WHERE counted AND started_at BETWEEN ${window.from} AND ${window.to}
+  FROM play_events WHERE counted AND NOT removed AND started_at BETWEEN ${window.from} AND ${window.to}
     AND song_id IS NOT NULL ${only(sql`play_events.song_id`)}
   GROUP BY song_id`;
 };
@@ -383,7 +383,7 @@ export const artistFirstPlays = (
   for (const some of chunks([...songs.keys()]))
     for (const row of db.all<{ songId: number; firstPlayAt: number | null }>(
       sql`SELECT value AS "songId", (SELECT started_at FROM play_events
-          WHERE song_id = value AND counted ORDER BY started_at LIMIT 1) AS "firstPlayAt"
+          WHERE song_id = value AND counted AND NOT removed ORDER BY started_at LIMIT 1) AS "firstPlayAt"
         FROM json_each(${JSON.stringify(some)})`,
     )) {
       if (row.firstPlayAt === null) continue;
@@ -417,7 +417,7 @@ export const countedListening = (db: LibraryDatabase): CountedListening[] => {
   return db
     .select({ startedAt: quarter, listenedMs: sql<number>`sum(${playEvents.listenedMs})` })
     .from(playEvents)
-    .where(and(eq(playEvents.counted, true), libraryOrStreamed))
+    .where(and(eq(playEvents.counted, true), eq(playEvents.removed, false), libraryOrStreamed))
     .groupBy(quarter)
     .all();
 };
@@ -429,6 +429,7 @@ export interface CountedListeningPage {
 }
 
 export const countedListeningPage = (db: LibraryDatabase, after: number): CountedListeningPage => {
+  // A removed play keeps its place in its page, so removing one moves no page's bounds.
   // Materialization bounds the aggregate itself: no grouped whole-history scan or OFFSET.
   const rows = db.all<{
     startedAt: number | null;
@@ -437,12 +438,12 @@ export const countedListeningPage = (db: LibraryDatabase, after: number): Counte
     size: number;
   }>(sql`
     WITH page AS MATERIALIZED (
-      SELECT id, started_at, listened_ms, counted FROM play_events
+      SELECT id, started_at, listened_ms, counted AND NOT removed AS counts FROM play_events
       WHERE id > ${after} AND ${libraryOrStreamed} ORDER BY id LIMIT 512
     )
     SELECT (started_at / ${QUARTER_HOUR_MS}) * ${QUARTER_HOUR_MS} AS "startedAt",
       sum(listened_ms) AS "listenedMs", NULL AS next, 0 AS size
-    FROM page WHERE counted GROUP BY (started_at / ${QUARTER_HOUR_MS}) * ${QUARTER_HOUR_MS}
+    FROM page WHERE counts GROUP BY (started_at / ${QUARTER_HOUR_MS}) * ${QUARTER_HOUR_MS}
     UNION ALL SELECT NULL, 0, max(id), count(*) FROM page`);
   const cursor = rows.pop()!;
   return {

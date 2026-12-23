@@ -6,9 +6,11 @@ import type { PlayEvent } from "@wave/core";
 import {
   listeningHistory,
   listeningHistoryAround,
+  listeningHistoryPlays,
   newerListeningHistory,
 } from "./listeningHistory.ts";
 import { endPlay, latestPlay, recordPlay, updatePlay } from "./playHistory.ts";
+import { removePlays, restorePlays } from "./playRemovals.ts";
 import * as schema from "./schema.ts";
 import {
   addMissingSong,
@@ -489,4 +491,22 @@ test("a moment opens centred on its play and pages newer and older plays from th
   // A play that isn't in history opens the newest page.
   assert.deepEqual(listeningHistoryAround(db, skipped), listeningHistory(db));
   assert.deepEqual(listeningHistoryAround(db, 9999), listeningHistory(db));
+});
+
+test("plays Undo brings back are read by their ids alone, however many", async () => {
+  const db = await openTestDatabase();
+  const track = addTrack(db, { title: "Airbag" });
+  const ids = Array.from({ length: 1200 }, (_, i) => recordPlay(db, play(track, i)));
+  const skipped = recordPlay(db, play(track, 5000, false));
+  removePlays(db, ids, 1);
+  assert.deepEqual(listeningHistoryPlays(db, ids), [], "a removed play isn't in history");
+  restorePlays(db, ids, 2);
+  const back = listeningHistoryPlays(db, [...ids, skipped]);
+  assert.deepEqual(new Set(back.map((row) => row.id)), new Set(ids));
+  assert.equal(back.length, ids.length);
+  assert.deepEqual(
+    listeningHistoryPlays(db, ids.slice(-50)),
+    listeningHistory(db).rows,
+    "as the page reads them",
+  );
 });

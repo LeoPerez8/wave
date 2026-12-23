@@ -415,6 +415,7 @@ import {
   type HomeSections,
   type RecordedPlay,
 } from "@wave/client/db/playHistory";
+import { removedPlaysAmong, removePlays, restorePlays } from "@wave/client/db/playRemovals";
 import { restoreStars, type RestoredStars, type UnstarredSong } from "@wave/client/db/stars";
 import { contextSongs, type RecentSong } from "@wave/client/db/recentlyPlayed";
 import { listeningSums, selectCountedPlays, songCountedPlays } from "@wave/client/db/playTotals";
@@ -425,9 +426,11 @@ import { shuffleSongs } from "@wave/client/db/shuffleSongs";
 import {
   listeningHistory,
   listeningHistoryAround,
+  listeningHistoryPlays,
   newerListeningHistory,
   type ListeningHistoryCursor,
   type ListeningHistoryPage,
+  type ListeningHistoryRow,
 } from "@wave/client/db/listeningHistory";
 import { tasteHistory } from "@wave/client/db/taste";
 import {
@@ -1586,7 +1589,7 @@ export class LibraryStore extends Context.Service<
     /**
      * When each song last played, counted plays only, for Favorites' Last played (Core's
      * `FavoritePlays`). The history's part is kept between reads (#2406) and read again only
-     * after a counted play ended, plays were imported or plays were written elsewhere
+     * after a counted play ended, plays were removed, brought back, imported or written elsewhere
      * (`playsWrittenElsewhere`).
      */
     readonly favoritePlays: Effect.Effect<FavoritePlays, LibraryStoreError>;
@@ -1602,7 +1605,7 @@ export class LibraryStore extends Context.Service<
     readonly playsWrittenElsewhere: Effect.Effect<void>;
     /**
      * Calls [listener] each time `favoritePlays` has to read the history again (a counted play
-     * ended, plays were imported, written elsewhere or moved between songs), so the read can run
+     * ended, plays were removed, imported, written elsewhere or moved between songs), so the read can run
      * ahead before Favorites opens; returns the stop.
      */
     readonly onCountedPlaysChanged: (listener: () => void) => () => void;
@@ -1718,8 +1721,24 @@ export class LibraryStore extends Context.Service<
     ) => Effect.Effect<number, LibraryStoreError>;
     /** Brings a recorded play up to date: listened time, how it ended (so far), counted. */
     readonly updatePlay: (id: number, play: PlayEvent) => Effect.Effect<void, LibraryStoreError>;
-    /** Records how a play ended; it no longer changes, so it can go to the Wave account. */
-    readonly endPlay: (id: number, play: PlayEvent) => Effect.Effect<void, LibraryStoreError>;
+    /**
+     * Records how a play ended; it no longer changes, so it can go to the Wave account. Returns
+     * whether the owner removed it from Listening History while it went on.
+     */
+    readonly endPlay: (id: number, play: PlayEvent) => Effect.Effect<boolean, LibraryStoreError>;
+    /**
+     * Removes the plays [ids] from Listening History and every total and list over plays
+     * (#2632), and returns those removed. `library/removedPlays.ts` also tells the screens.
+     */
+    readonly removePlays: (
+      ids: readonly number[],
+    ) => Effect.Effect<readonly number[], LibraryStoreError>;
+    /** Brings the removed plays [ids] back as they were (Undo). */
+    readonly restorePlays: (ids: readonly number[]) => Effect.Effect<void, LibraryStoreError>;
+    /** Those of the plays [ids] that are removed now, for what learned from them. */
+    readonly removedPlaysAmong: (
+      ids: readonly number[],
+    ) => Effect.Effect<readonly number[], LibraryStoreError>;
     /**
      * The Home tab: Recently Added, Recently Played, Most Played and
      * Favorites, of the songs in [scope] (Auto's: those with a file).
@@ -1748,6 +1767,10 @@ export class LibraryStore extends Context.Service<
     readonly listeningHistoryAround: (
       playId: number,
     ) => Effect.Effect<ListeningHistoryPage, LibraryStoreError>;
+    /** The plays [ids] history lists, for those an Undo brought back. */
+    readonly listeningHistoryPlays: (
+      ids: readonly number[],
+    ) => Effect.Effect<readonly ListeningHistoryRow[], LibraryStoreError>;
     /**
      * Each track's counted plays within [window] (tracks still in the library),
      * in no order; with [trackIds], only those tracks'.
@@ -2573,8 +2596,13 @@ const make = Effect.gen(function* () {
       Effect.tap((result) => Effect.sync(() => historyChanged(from(result)))),
     );
 
+  /** The lowest of the plays [ids]; past every play when there are none. */
+  const lowestPlay = (ids: readonly number[]): number =>
+    ids.reduce((lowest, id) => Math.min(lowest, id), Number.MAX_SAFE_INTEGER);
+
   // Favorites' Last played (#2406): the history's part of the last read, kept while
-  // [playsVersion] stands. A counted play's end, an import and plays written elsewhere (a pull) move it on.
+  // [playsVersion] stands. A counted play's end, a removal, an import and plays written elsewhere
+  // (a pull) move it on.
   let playsVersion = 0;
   let countedPlays: { readonly version: number; readonly plays: FavoritePlays } | null = null;
   let lastFavoritePlays: FavoritePlays | undefined;
@@ -3456,6 +3484,18 @@ const make = Effect.gen(function* () {
         () => endPlay(db, id, play),
         () => id,
       ).pipe(Effect.tap(() => Effect.sync(() => play.counted && countedPlaysChanged()))),
+    removePlays: (ids) =>
+      historyWrite("remove plays", () => removePlays(db, ids, Date.now()), lowestPlay).pipe(
+        Effect.tap((removed) => Effect.sync(() => removed.length > 0 && countedPlaysChanged())),
+      ),
+    restorePlays: (ids) =>
+      historyWrite(
+        "bring removed plays back",
+        () => restorePlays(db, ids, Date.now()),
+        () => lowestPlay(ids),
+      ).pipe(Effect.tap(() => Effect.sync(countedPlaysChanged))),
+    removedPlaysAmong: (ids) =>
+      attempt("read which plays are removed", (db) => removedPlaysAmong(db, ids)),
 
     home: (scope) =>
       attempt(
@@ -3493,6 +3533,8 @@ const make = Effect.gen(function* () {
       attempt("read newer listening history", (db) => newerListeningHistory(db, after)),
     listeningHistoryAround: (playId) =>
       attempt("read listening history around a play", (db) => listeningHistoryAround(db, playId)),
+    listeningHistoryPlays: (ids) =>
+      attempt("read plays brought back", (db) => listeningHistoryPlays(db, ids)),
 
     trackPlayTotals: (window, trackIds) =>
       attempt("sum up song plays", (db) => trackPlayTotals(db, window, trackIds)),

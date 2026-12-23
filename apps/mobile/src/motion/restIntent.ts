@@ -10,10 +10,18 @@ import type { GestureResponderEvent } from "react-native";
  */
 export type RestIntent = () => (() => void) | void;
 
-const pointOf = ({ nativeEvent }: GestureResponderEvent): TouchPoint | undefined =>
-  Number.isFinite(nativeEvent.pageX) && Number.isFinite(nativeEvent.pageY)
-    ? { x: nativeEvent.pageX, y: nativeEvent.pageY }
+/**
+ * Where a touch event's finger is in the window, if it carries one. A browser's event (the
+ * canvas) says it on its touches alone, not on itself.
+ */
+export const pointOf = ({ nativeEvent }: GestureResponderEvent): TouchPoint | undefined => {
+  const at = Number.isFinite(nativeEvent.pageX)
+    ? nativeEvent
+    : (nativeEvent.touches?.[0] ?? nativeEvent.changedTouches?.[0]);
+  return at !== undefined && Number.isFinite(at.pageX) && Number.isFinite(at.pageY)
+    ? { x: at.pageX, y: at.pageY }
     : undefined;
+};
 
 /** `Press`'s hold on [onIntent]: its touch handlers call these. Without one, each does nothing. */
 export const useRestIntent = (onIntent: RestIntent | undefined) => {

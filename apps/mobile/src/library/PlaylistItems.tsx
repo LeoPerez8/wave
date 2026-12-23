@@ -749,10 +749,17 @@ export function PlaylistItems({
   };
 
   const onRemove = useCallback(
-    (item: PlaylistPageEntry) => {
-      if (playlistId === null || item.itemId === undefined) return;
+    (item: PlaylistPageEntry): Promise<boolean> | undefined => {
+      if (playlistId === null || item.itemId === undefined) return undefined;
       setOrder((current) => current.filter((row) => row.itemId !== item.itemId));
-      void removePlaylistItems(playlistId, [item.itemId]);
+      // A write that failed is read again too, which lists the entry as it was.
+      return removePlaylistItems(playlistId, [item.itemId]).then(
+        () => true,
+        (error: unknown) => {
+          console.warn("[wave] Couldn't remove from the playlist", error);
+          return false;
+        },
+      );
     },
     [setOrder, playlistId],
   );
@@ -939,7 +946,7 @@ export function PlaylistItems({
   const onSongRemove = useCallback(
     (item: Item) => {
       const entry = entryOf(item);
-      if (entry !== null) onRemove(entry);
+      return entry === null ? undefined : onRemove(entry);
     },
     [onRemove],
   );

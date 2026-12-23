@@ -597,12 +597,12 @@ const recentSearchesCleared = async (): Promise<void> => {
 /** Made-up recent searches in place of the snapshot's: an artist, an album and a song opened, over two texts. */
 const recentSearchesKept = async (): Promise<void> => {
   await releaseNoticeSaid();
-  const { picture } = await import("./relatedFixture");
+  const { madeUpPicture } = await import("./madeUpPicture");
   const { rememberOpened } = await import("@/search/recentSearches");
   const cover = (index: number) => ({
     thumbPath: null,
     artworkPath: null,
-    imageUrl: picture(index),
+    imageUrl: madeUpPicture(index),
   });
   await readLibrary((store) => store.clearRecentSearches);
   for (const query of ["ao vivo", "trilha sonora"])

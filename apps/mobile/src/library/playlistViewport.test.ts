@@ -428,7 +428,10 @@ test("mixed rows keep their marks and swipes while streamed playback loses conne
                 : { kind: "unavailable", song: item.song },
         facts: { inPlaylist: true },
       }),
-      onSongRemove: (item) => calls.push("undo" + item.itemId),
+      onSongRemove: (item) => {
+        calls.push("undo" + item.itemId);
+        return undefined;
+      },
       onSongSwipe: (item, action) => calls.push(action + item.itemId),
     });
   let tree!: ReactTestRenderer;

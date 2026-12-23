@@ -185,6 +185,7 @@ describe("DELETE /v1/account", () => {
       ],
       favorites: [favorite("song-1", 1)],
       preferences: [{ id: "glass", changedAt: 1, phoneId: "phone-a", deleted: false, value: "on" }],
+      playRemovals: [{ id: "play-1", changedAt: 1, phoneId: "phone-a", deleted: false }],
       plays: [play("play-1")],
       follows: [
         {
@@ -384,9 +385,10 @@ describe("DELETE /v1/account", () => {
         pulled.favorites,
         pulled.preferences,
         pulled.plays,
+        pulled.playRemovals,
         pulled.looks,
       ],
-      [[], [], [], [], [], [], []],
+      [[], [], [], [], [], [], [], []],
     );
     const bosPull = await pull(service, bo);
     assert.equal(bosPull.plays.length, 1);

@@ -68,11 +68,11 @@ const SECOND = [
 const openHarborPop = async (): Promise<void> => {
   await releaseNoticeSaid();
   const { normalizeTrack } = await import("@wave/core");
-  const { picture } = await import("./relatedFixture");
+  const { madeUpPicture } = await import("./madeUpPicture");
   const covers = ARTISTS.map((_, index) => ({
     hash: `canvas-genre-${index}`,
-    path: picture(index),
-    thumbPath: picture(index),
+    path: madeUpPicture(index),
+    thumbPath: madeUpPicture(index),
     palette: {},
   }));
   const tracks = FIRST.flatMap((first, row) =>

@@ -188,7 +188,7 @@ export interface MixHistoryRow {
 export const mixHistoryPage = (db: LibraryDatabase, after: number): MixHistoryRow[] =>
   db.all<MixHistoryRow>(sql`
   SELECT id, track_id AS trackId, recording_key AS recordingKey, counted, started_at AS startedAt, listened_ms AS listenedMs
-  FROM play_events WHERE id > ${after} AND track_id IS NOT NULL ORDER BY id LIMIT 128`);
+  FROM play_events WHERE id > ${after} AND track_id IS NOT NULL AND NOT removed ORDER BY id LIMIT 128`);
 
 /**
  * A song's counted plays that started by a moment, as the play history adds them up: by the
@@ -215,6 +215,7 @@ const playTotalsOf = (now: number, songs?: SQL): SQL => sql`
   WITH sums AS (
     SELECT song_id, count(*) AS plays, sum(listened_ms) AS listened, max(started_at) AS latest
     FROM play_events WHERE song_id IS NOT NULL AND video_id IS NULL AND counted
+      AND NOT removed
       AND started_at <= ${now} ${songs === undefined ? sql`` : sql`AND song_id IN (${songs})`}
     GROUP BY song_id)
   SELECT ${shownId(sql`sums.song_id`)} AS "trackId", plays AS "countedPlays",
@@ -233,7 +234,7 @@ export const mixPlayedRecordingKeys = (db: LibraryDatabase): string[] =>
   db
     .all<{ key: string }>(
       sql`SELECT DISTINCT recording_key AS key FROM play_events
-        WHERE video_id IS NULL AND recording_key IS NOT NULL`,
+        WHERE video_id IS NULL AND recording_key IS NOT NULL AND NOT removed`,
     )
     .map((row) => row.key);
 
@@ -301,7 +302,7 @@ const creditsJson = (songId: SQL, file: SQL, source: SQL): SQL => sql`coalesce(C
 export const mixStreamedPlaysPage = (db: LibraryDatabase, after: number, limit: Rows = 128) => {
   const stream = (column: string, rest = sql``) =>
     sql`(SELECT ${sql.raw(column)} FROM play_events
-      WHERE song_id = t.song_id AND video_id IS NOT NULL ${rest})`;
+      WHERE song_id = t.song_id AND video_id IS NOT NULL AND NOT removed ${rest})`;
   const latest = sql`ORDER BY started_at DESC LIMIT 1`;
   // One statement walking the totals by song id: each column an indexed lookup of its song's.
   const track = songFileSql(sql`t.song_id`);
@@ -317,7 +318,8 @@ export const mixStreamedPlaysPage = (db: LibraryDatabase, after: number, limit: 
       ${creditsJson(sql`t.song_id`, track, sql`s.credit_source`)} AS credits
     FROM song_totals AS t JOIN songs AS s ON s.id = t.song_id
     WHERE t.song_id > ${after}
-      AND EXISTS (SELECT 1 FROM play_events WHERE song_id = t.song_id AND video_id IS NOT NULL)
+      AND EXISTS (SELECT 1 FROM play_events WHERE song_id = t.song_id AND video_id IS NOT NULL
+        AND NOT removed)
     ORDER BY t.song_id ${limited(limit)}`,
     streamedPlaysRow,
   );
@@ -448,7 +450,8 @@ export const mixPlayedRecordingKeysOf = (
     inRuns(trackIds, (list) =>
       db.all<{ key: string }>(
         sql`SELECT DISTINCT recording_key AS key FROM play_events
-        WHERE song_id IN (${songsOfFiles(list)}) AND video_id IS NULL AND recording_key IS NOT NULL`,
+        WHERE song_id IN (${songsOfFiles(list)}) AND video_id IS NULL
+          AND recording_key IS NOT NULL AND NOT removed`,
       ),
     ).map((row) => row.key),
   ),
