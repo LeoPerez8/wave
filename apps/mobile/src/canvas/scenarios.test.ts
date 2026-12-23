@@ -93,6 +93,11 @@ test("the main screens and every Settings route have named scenarios", () => {
     "library-artists": "/library/artists",
     "library-albums-favorites": "/library/albums",
     "library-artists-favorites": "/library/artists",
+    "library-songs-by-date": "/library/songs",
+    "library-albums-sorted": "/library/albums",
+    "library-albums-sort-card": "/library/albums",
+    "library-artists-sorted": "/library/artists",
+    "library-artists-sort-card": "/library/artists",
     "library-genres": "/library/genres",
     "library-favorites": "/library/favorites",
     "library-favorites-removed": "/library/favorites",
@@ -101,6 +106,7 @@ test("the main screens and every Settings route have named scenarios", () => {
     "playlist-added-several": "/library/songs",
     "playlist-deleted": "/playlists",
     "playlist-deleted-several": "/playlists",
+    "recent-searches": "/search",
     "recent-searches-cleared": "/search",
     "recognized-removed": "/library/recognized",
     "recognized-cleared": "/library/recognized",
@@ -125,6 +131,9 @@ test("the main screens and every Settings route have named scenarios", () => {
     "yt-album-cover": "/library/albums",
     artist: "/library/artists",
     playlist: "/library/playlists",
+    "playlist-by-release-date": "/library/playlists",
+    "playlist-current-song": "/library/playlists",
+    "playlist-current-song-by-date": "/library/playlists",
     settings: "/settings",
     "share-lyrics": "/",
     "share-song": "/",
@@ -168,9 +177,19 @@ test("Adjust recommendations' card has its Mood states on Home (#2088)", () => {
     assert.equal(canvasScenario(name)?.route, "/", name);
 });
 
+test("a genre's page has its Find field, matches and no-match states (#2663)", () => {
+  for (const name of ["genre", "genre-find", "genre-find-none"])
+    assert.equal(canvasScenario(name)?.route, "/library/genres", name);
+});
+
 test("Remove Downloads has its menu, question and nothing-to-remove states (#2657)", () => {
   for (const name of ["menu", "ask", "ask-offline", "ask-offline-off", "nothing-menu", "nothing"])
     assert.equal(canvasScenario(`remove-downloads-${name}`)?.route, "/library/playlists", name);
   for (const name of ["album-menu", "album-ask"])
     assert.equal(canvasScenario(`remove-downloads-${name}`)?.route, "/library/albums", name);
+});
+
+test("Search in Settings has its found and no-match states (#2664)", () => {
+  for (const name of ["settings-search", "settings-search-none"])
+    assert.equal(canvasScenario(name)?.route, "/settings", name);
 });

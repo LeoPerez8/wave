@@ -8,6 +8,7 @@ import {
   favoriteLastPlayed,
   favoriteLastPlayedLabel,
   favoritePlayKey,
+  favoriteSpineEntries,
   favoriteSpineKeys,
   lastPlayedGroups,
   recordingKey,
@@ -153,7 +154,23 @@ describe("The Favorites list's A–Z spine", () => {
     ]);
   });
 
-  test("has none in star order", () => {
+  test("has years in star order, a favorite without a file counting by its star", () => {
+    const starred = (year: number) => new Date(year, 5, 15).getTime();
+    const sort = { key: "starred", descending: true } as const;
+    const entries = sortFavoriteEntries(
+      favoriteEntries(
+        Array.from({ length: 24 }, (_, at) => track(at + 1, `song ${at}`, starred(2025))),
+        [withoutFile(ytSong("game", "The Game"), starred(2026))],
+      ),
+      sort,
+    );
+    assert.deepEqual(favoriteSpineEntries(entries, sort), [
+      { letter: "2026", index: 0 },
+      { letter: "2025", index: 1 },
+    ]);
+  });
+
+  test("has no letters in star order", () => {
     assert.equal(
       favoriteSpineKeys(favoriteEntries([], []), { key: "starred", descending: true }),
       undefined,

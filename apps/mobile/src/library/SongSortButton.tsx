@@ -1,8 +1,9 @@
 import IconArrowsSort from "@tabler/icons-react-native/IconArrowsSort";
 import {
-  GENRE_SORTS,
+  browseSortsFor,
   sortLabelFor,
   songSortsFor,
+  type BrowseList,
   type MenuSort,
   type SongListKind,
 } from "@wave/core";
@@ -11,7 +12,7 @@ import { IconButton } from "@/components/IconButton";
 import { useLocalisation } from "@/localisation/localisation";
 
 import { openSortMenu } from "./SortMenu";
-import { setGenreSort, useGenreSort } from "./genreSort";
+import { setBrowseSort, useBrowseSort } from "./browseSort";
 import { setSongSort, useSongSort } from "./songSort";
 
 /** The sort glyph, its label telling screen readers [sort]; its press opens a card. */
@@ -42,8 +43,15 @@ export function SongSortButton({ kind }: { kind: SongListKind }) {
   );
 }
 
-/** Library › Genres' sort control, at the end of its count line: Name or Most songs (#2388). */
-export function GenreSortButton() {
-  const sort = useGenreSort();
-  return <SortButton sort={sort} onPress={() => openSortMenu(GENRE_SORTS, sort, setGenreSort)} />;
+/** Library › Albums', Artists' or Genres' sort control, at the end of its count line (#2388, #2659). */
+export function BrowseSortButton({ list }: { list: BrowseList }) {
+  const sort = useBrowseSort(list);
+  return (
+    <SortButton
+      sort={sort}
+      onPress={() =>
+        openSortMenu(browseSortsFor(list), sort, (chosen) => setBrowseSort(list, chosen))
+      }
+    />
+  );
 }

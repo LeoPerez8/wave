@@ -219,6 +219,32 @@ describe("pageDestination: artists", () => {
     });
   });
 
+  test("a name or title of symbols opens the Library's page of just that, from any opener", () => {
+    const symbols = pageLibrary(
+      [
+        { id: 1, name: "???" },
+        { id: 2, name: "!!!" },
+        { id: 3, name: "Ed Sheeran" },
+      ],
+      [
+        { id: 10, title: "×", albumArtistIds: [3] },
+        { id: 11, title: "÷", albumArtistIds: [3] },
+      ],
+    );
+    const on = { library: symbols, enabled: true };
+    const artist = pageDestination({ kind: "artist", name: "!!!", browseId: "UC_c" }, on);
+    assert.equal(artist?.kind === "artist" && artist.artist.id, 2);
+    const nobody = pageDestination({ kind: "artist", name: "$$$", browseId: "UC_d" }, on);
+    assert.equal(nobody?.kind, "yt-artist");
+    const album = (title: string) =>
+      pageDestination({ kind: "album", title, artists: ["Ed Sheeran"], browseId: "MPREb_e" }, on);
+    const divide = album("÷");
+    assert.equal(divide?.kind === "album" && divide.album.id, 11);
+    assert.equal(album("=")?.kind, "yt-album");
+    // A streamed song that names no album has no Library page to open.
+    assert.equal(album("")?.kind, "yt-album");
+  });
+
   test("a name that isn't an artist's opens nobody's Library page", () => {
     const unknown = pageLibrary([{ id: 9, name: "Unknown Artist" }], []);
     assert.deepEqual(

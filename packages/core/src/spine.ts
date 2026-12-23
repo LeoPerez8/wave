@@ -1,9 +1,13 @@
 /**
- * The A–Z spine's rules: where each letter sits on it, which row a finger at
- * any height jumps to, and how screen-reader steps move through it.
+ * The spine's rules: where each letter (A to Z) or date (years, or one year's months, #2660)
+ * sits on it, which row a finger at any height jumps to, and how screen-reader steps move
+ * through it.
  */
 
 import { alphabetIndex, type IndexEntry } from "./browse.ts";
+import { formatDate } from "./formatting.ts";
+import { catalogueOf, type AppLanguage } from "./localisation.ts";
+import type { ReleaseDate } from "./releaseDate.ts";
 
 /** Every place on the spine, in the order `sortKey` files names: A to Z, then `#`. */
 const ALPHABET: readonly string[] = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ", "#"];
@@ -21,9 +25,73 @@ export const spineEntries = (sortKeys: readonly string[]): readonly IndexEntry[]
   return entries.length > 1 ? entries : [];
 };
 
+/** What a list sorted by date files a row under: a time (epoch ms) or a release date; none for an undated row. */
+export type SpineDate = number | ReleaseDate | null | undefined;
+
+/**
+ * The places of a list ordered by date (either way), each with its first row: its years
+ * (`2024`), or the months of the one year it falls in (`2024-06`). A row without a date has no
+ * place, nor does one known only by its year among months. None for a short list or a single
+ * place, as with letters. The places name no language: `spineLabel` and `spineName` do.
+ */
+export const dateSpineEntries = (dates: readonly SpineDate[]): readonly IndexEntry[] => {
+  if (dates.length < SPINE_MIN_ROWS) return [];
+  const years: IndexEntry[] = [];
+  const months: IndexEntry[] = [];
+  // The month the last time read falls in: its other rows cost two comparisons, not a calendar.
+  let from = 0;
+  let until = 0;
+  dates.forEach((date, index) => {
+    if (!date) return;
+    let place: string;
+    if (typeof date === "number") {
+      if (date >= from && date < until) return;
+      const day = new Date(date);
+      const year = day.getFullYear();
+      const month = day.getMonth();
+      from = new Date(year, month, 1).getTime();
+      until = new Date(year, month + 1, 1).getTime();
+      place = `${year}-${String(month + 1).padStart(2, "0")}`;
+    } else place = date.slice(0, 7);
+    const year = place.slice(0, 4);
+    if (years.at(-1)?.letter !== year) years.push({ letter: year, index });
+    if (place !== year && months.at(-1)?.letter !== place) months.push({ letter: place, index });
+  });
+  const entries = years.length > 1 ? years : months;
+  return entries.length > 1 ? entries : [];
+};
+
+/** Whether a spine's place is a month (`2024-06`) rather than a year or a letter. */
+const isMonth = (letter: string): boolean => letter.length > 4;
+
+/** What a spine's places are, which its label and hint say: letters, years or months. */
+export const spineKind = (entries: readonly IndexEntry[]): "letters" | "years" | "months" => {
+  const letter = entries[0]?.letter;
+  return letter === undefined || ALPHABET.includes(letter)
+    ? "letters"
+    : isMonth(letter)
+      ? "months"
+      : "years";
+};
+
+/** How a place is drawn on the spine: the letter, the year, or the month cut short ("Jun", "jun"). */
+export const spineLabel = (letter: string, language: AppLanguage): string => {
+  if (!isMonth(letter)) return letter;
+  const [year, month] = letter.split("-").map(Number);
+  return formatDate(language, new Date(year!, month! - 1, 1), { month: "short" }).replace(".", "");
+};
+
+/** A place in full, for the plate beside the finger and screen readers: "June 2024", "Junho de 2024". */
+export const spineName = (letter: string, language: AppLanguage): string => {
+  if (!isMonth(letter)) return letter;
+  const [year, month] = letter.split("-").map(Number);
+  const name = catalogueOf(language).playlists.releaseDate(year!, month!, null);
+  return name.charAt(0).toUpperCase() + name.slice(1);
+};
+
 /** One fixed place on the spine. */
 export interface SpineSlot {
-  /** The letter this place stands for, present in the list or not. */
+  /** The letter or date this place stands for; a letter may be missing from the list. */
   readonly letter: string;
   /**
    * Where a finger here jumps: this letter's first row when the list has it,
@@ -58,8 +126,9 @@ export interface SpineSpace {
 }
 
 /**
- * The spine for a list's letters (`alphabetIndex`): every letter in a fixed
- * place. A list without letters has no places.
+ * The spine for a list's letters (`alphabetIndex`), every letter in a fixed place, or for its
+ * dates (`dateSpineEntries`), whose places are the list's own. A list without either has no
+ * places.
  */
 export const spineLayout = (
   entries: readonly IndexEntry[],
@@ -70,8 +139,12 @@ export const spineLayout = (
   if (first === undefined || last === undefined) return { slots: [], slotHeight: 0, height: 0 };
   const byLetter = new Map(entries.map((entry) => [entry.letter, entry]));
   // A list sorted Z to A runs the spine the same way.
-  const descending = ALPHABET.indexOf(first.letter) > ALPHABET.indexOf(last.letter);
-  const count = ALPHABET.length;
+  const letters = !ALPHABET.includes(first.letter)
+    ? entries.map((entry) => entry.letter)
+    : ALPHABET.indexOf(first.letter) > ALPHABET.indexOf(last.letter)
+      ? [...ALPHABET].reverse()
+      : ALPHABET;
+  const count = letters.length;
   const height = Math.max(0, Math.min(slotHeight, space / count));
   // How many places one drawn letter needs.
   const every = height > 0 ? Math.ceil(labelHeight / height) : count;
@@ -79,7 +152,7 @@ export const spineLayout = (
   let next = last;
   // Walk from the end so each missing letter knows the next one present.
   for (let place = count - 1; place >= 0; place--) {
-    const letter = ALPHABET[descending ? count - 1 - place : place]!;
+    const letter = letters[place]!;
     const present = byLetter.get(letter);
     next = present ?? next;
     slots.unshift({ letter, target: next, label: present !== undefined && place % every === 0 });

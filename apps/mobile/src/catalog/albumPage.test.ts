@@ -88,7 +88,7 @@ const [{ AlbumPage }, { useLibraryAlbumPage }] = await loadWithStubs<
   "./Queue": stubModule("export const queueState = {}, upNextReshuffles = {};"),
   "./queueTracks": nothing("queuedYtSong", "queueTracks"),
   "./playingIds": stubModule("export const createPlayingIds = () => ({});"),
-  "@/lib/screenSight": nothing("useSightedStore"),
+  "@/lib/screenSight": nothing("useSightedStore", "useSightedSelector"),
   "@/lib/storeSelector": nothing("useStoreSelector"),
   "@/library/LibraryStore": nothing("LibraryStore"),
   "@/library/runtime": stubModule("export const appRuntime = {};"),

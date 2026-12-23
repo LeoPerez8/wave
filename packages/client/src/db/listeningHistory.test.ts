@@ -6,6 +6,7 @@ import type { PlayEvent } from "@wave/core";
 import {
   listeningHistory,
   listeningHistoryAround,
+  listeningHistoryMonths,
   listeningHistoryPlays,
   newerListeningHistory,
 } from "./listeningHistory.ts";
@@ -508,5 +509,76 @@ test("plays Undo brings back are read by their ids alone, however many", async (
     listeningHistoryPlays(db, ids.slice(-50)),
     listeningHistory(db).rows,
     "as the page reads them",
+  );
+});
+
+test("the months are those with plays history lists, newest first, each with its latest play (#2665)", async () => {
+  const db = await openTestDatabase();
+  const track = addTrack(db, { title: "Airbag" });
+  assert.deepEqual(listeningHistoryMonths(db), []);
+  const at = (month: number, day: number, hour = 12) =>
+    new Date(2026, month - 1, day, hour).getTime();
+  recordPlay(db, play(track, at(3, 31, 23)));
+  const march = recordPlay(db, play(track, at(4, 1, 0) - 1));
+  recordPlay(db, play(track, at(5, 10), false));
+  const imported = recordPlay(db, play(track, at(6, 10)));
+  db.update(schema.playEvents)
+    .set({ importedFrom: "blackplayer" })
+    .where(eq(schema.playEvents.id, imported))
+    .run();
+  const first = recordPlay(db, play(track, at(8, 1, 0)));
+  // Two plays that started together: the later one, as the page orders them.
+  recordPlay(db, play(track, at(9, 2)));
+  const september = recordPlay(db, play(track, at(9, 2)));
+  const months = () =>
+    listeningHistoryMonths(db).map(({ start, latestPlayId }) => [
+      new Date(start).getMonth() + 1,
+      latestPlayId,
+    ]);
+  assert.deepEqual(months(), [
+    [9, september],
+    [8, first],
+    [3, march],
+  ]);
+  // The only play of August removed takes the month with it, and Undo brings it back.
+  const removed = removePlays(db, [first, march], at(10, 1));
+  assert.deepEqual(months(), [
+    [9, september],
+    [3, march - 1],
+  ]);
+  restorePlays(db, removed, at(10, 2));
+  assert.deepEqual(months(), [
+    [9, september],
+    [8, first],
+    [3, march],
+  ]);
+  // Opened from there, the history starts with that play in it, as Go to this moment does.
+  assert.ok(listeningHistoryAround(db, first).rows.some(({ id }) => id === first));
+});
+
+test("reading the months follows the index, whatever the history's length (#2665)", async () => {
+  const db = await openTestDatabase();
+  const track = addTrack(db, { title: "Airbag" });
+  // 10,000 plays, one every 3 hours: about 41 months.
+  const start = new Date(2023, 0, 1).getTime();
+  db.run(sql`WITH RECURSIVE n(x) AS (VALUES(0) UNION ALL SELECT x + 1 FROM n WHERE x < 9999)
+    INSERT INTO play_events (track_id, started_at, listened_ms, counted, end_reason)
+    SELECT ${track}, ${start} + x * 10800000, 20000, 1, 'stopped' FROM n`);
+  const { result, queries } = traceQueries(db, () => listeningHistoryMonths(db));
+  assert.ok(result.length >= 41 && result.length <= 42);
+  assert.equal(queries.length, 2);
+  for (const { plan } of queries) {
+    const steps = plan.filter((step) => step.includes("play_events"));
+    assert.ok(steps.length > 0);
+    assert.ok(
+      steps.every((step) => step.includes("play_events_history_idx")),
+      steps.join("\n"),
+    );
+    assert.ok(!plan.some((step) => step.includes("TEMP B-TREE")), plan.join("\n"));
+  }
+  const months = queries.at(-1)!.plan.filter((step) => step.includes("play_events"));
+  assert.ok(
+    months.every((step) => step.includes("started_at>? AND started_at<?")),
+    months.join("\n"),
   );
 });

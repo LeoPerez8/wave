@@ -14,6 +14,7 @@ import {
   nativeStubs,
   stubModule,
 } from "../perf/renderHarness.ts";
+import { drawsNativeRows } from "./drawsNativeRows.ts";
 
 const answers = makeExternalStore<Record<string, unknown>>({});
 const shown = makeExternalStore(true);
@@ -70,8 +71,9 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, { setTypedRel
         "const h=globalThis.playlistRenderTest; export const useScreenSight=()=>globalThis.playlistRenderTest.sight,useSightedStore=(subscribe,get)=>h.useStoreInSight(h.sight,subscribe,get)",
       ),
       "./PlaylistRecommendations": stubModule(
-        "export const GoToSuggestions=null, PlaylistRecommendations=null, usePlaylistRecommendationsSelection=()=>({end:()=>{}}), suggestionsSectionHeight=()=>1, usePlaylistSuggestionsVisit=()=>null",
+        "export const PlaylistRecommendations=null, usePlaylistRecommendationsSelection=()=>({end:()=>{}}), suggestionsSectionHeight=()=>1, usePlaylistSuggestionsVisit=()=>null",
       ),
+      "./PlaylistPill": stubModule("export const PlaylistPill=()=>null"),
       "./useGoToSuggestionsPill": stubModule("export const useGoToSuggestionsPill=()=>({})"),
       "@tabler/icons-react-native/IconGripVertical": stubModule('export default "icon"'),
       "@tabler/icons-react-native/IconPlus": stubModule('export default "icon"'),
@@ -256,6 +258,17 @@ test("an owned playlist's songs move and leave it, under Add Songs", async () =>
   assert.ok(list.onSongRemove);
   assert.ok(addsSongs(list));
   assert.ok(list.dragSelect);
+});
+
+test("the sort picks the native list, never how many songs the date index has places for", () => {
+  const owned = { ...songs, abilities: playlistAbilities("owned"), entries: kept };
+  assert.equal(drawsNativeRows(owned), true);
+  const place = { letter: "2026", index: 0 } as never;
+  assert.equal(drawsNativeRows({ ...owned, spine: [] }), false);
+  assert.equal(drawsNativeRows({ ...owned, spine: [place] }), false);
+  assert.equal(drawsNativeRows({ ...owned, entries: [] }), false);
+  assert.equal(drawsNativeRows({ ...owned, members: [] }), false);
+  assert.equal(drawsNativeRows({ ...owned, abilities: playlistAbilities("notOwned") }), false);
 });
 
 test("a playlist Wave doesn't own keeps selection and leaves no edit behind", async () => {

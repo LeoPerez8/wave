@@ -56,6 +56,7 @@ import { useListDownloadLines } from "@/ytmusic/listDownloadProgress";
 import { ytSongMenuChoices } from "@/ytmusic/YtSongActions";
 
 import { FindFrame, FindHead, useFindInList } from "./FindInPlaylist";
+import type { NativeScrollState } from "./followOwnerScroll";
 import { moveShownPlaylist, pinnedPlaylists } from "./playlistOrder";
 import {
   menuRowsCache,
@@ -115,6 +116,7 @@ type NativeProps = ViewProps & {
   }) => void;
   onAnchor: (event: { nativeEvent: ViewportAnchor }) => void;
   onOffset: (event: { nativeEvent: { offset: number } }) => void;
+  onScrollState: (event: { nativeEvent: { state: NativeScrollState } }) => void;
   onNeedMenus: (event: { nativeEvent: { first: number; last: number; scope: string } }) => void;
   ref?: Ref<NativeHandle>;
 };
@@ -189,6 +191,7 @@ function Viewport({
   dispatch,
   onNeedMenus,
   onOffset,
+  onScrollState,
   handle,
 }: {
   rows: readonly ViewportRow[];
@@ -200,6 +203,7 @@ function Viewport({
   dispatch: (command: Command, published: PublishedViewport) => void;
   onNeedMenus?: ((first: number, last: number) => void) | undefined;
   onOffset?: ((offset: number) => void) | undefined;
+  onScrollState?: ((state: NativeScrollState) => void) | undefined;
   handle?: Ref<ViewportHandle> | undefined;
 }) {
   const [source] = useState(() => "playlist-viewport-" + ++nextSource);
@@ -209,9 +213,9 @@ function Viewport({
   const last = useRef(0);
   const offset = useRef(0);
   const native = useRef<NativeHandle>(null);
-  const latest = useRef({ dispatch, onNeedMenus, onOffset });
+  const latest = useRef({ dispatch, onNeedMenus, onOffset, onScrollState });
   useLayoutEffect(() => {
-    latest.current = { dispatch, onNeedMenus, onOffset };
+    latest.current = { dispatch, onNeedMenus, onOffset, onScrollState };
   });
   useEffect(() => {
     const sub = WaveAccount.addListener("onSessionChanged", () => setSession(String(++nextSource)));
@@ -297,6 +301,7 @@ function Viewport({
         offset.current = nativeEvent.offset;
         latest.current.onOffset?.(nativeEvent.offset);
       }}
+      onScrollState={({ nativeEvent }) => latest.current.onScrollState?.(nativeEvent.state)}
       onNeedMenus={({ nativeEvent }) => {
         if (nativeEvent.scope === published.current?.scope)
           latest.current.onNeedMenus?.(nativeEvent.first, nativeEvent.last);
@@ -556,6 +561,7 @@ export function PlaylistDetailViewport({
   minHeight,
   marks,
   onOffset,
+  onScrollState,
   handle,
 }: {
   onMove?: (from: number, to: number) => void;
@@ -578,6 +584,8 @@ export function PlaylistDetailViewport({
   minHeight?: number | undefined;
   marks?: readonly number[];
   onOffset?: (offset: number) => void;
+  /** Hears a finger take the list, let it go, and the list rest. */
+  onScrollState?: (state: NativeScrollState) => void;
   handle?: Ref<ViewportHandle>;
 }) {
   const playing = useCurrentPlayingIds();
@@ -757,6 +765,7 @@ export function PlaylistDetailViewport({
       foot={foot}
       handle={handle}
       onOffset={onOffset}
+      onScrollState={onScrollState}
       dispatch={(event) => {
         if (event.action === "move") {
           if (onMove && reorderable && !finding && !selection?.selecting)

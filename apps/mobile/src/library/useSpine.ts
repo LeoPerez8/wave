@@ -2,17 +2,16 @@ import type { LegendListRef } from "@legendapp/list/react-native";
 import { spineEntries, type IndexEntry } from "@wave/core";
 import { useCallback, useMemo, useState, type RefObject } from "react";
 import type { LayoutChangeEvent } from "react-native";
+import type { SharedValue } from "react-native-reanimated";
 
 import { grid } from "@/catalog/grid";
-
-const sameRow = (index: number): number => index;
 
 /** What a list needs to draw the spine and follow it. */
 export interface Spine {
   readonly show: boolean;
-  /** The spine's letters, each with the list row it starts on. */
+  /** The spine's letters, years or months, each with the list row it starts on. */
   readonly entries: readonly IndexEntry[];
-  /** Jumps the list to a letter's first row. */
+  /** Jumps the list to a place's first row. */
   readonly onJump: (entry: IndexEntry) => void;
   /** The row at the top of the list on screen. */
   readonly topRow: () => number;
@@ -26,32 +25,31 @@ export interface Spine {
   /** The list head's height as laid out (`SpineHead`): the spine keeps below it. */
   readonly headHeight: number;
   readonly onHeadLayout: (event: LayoutChangeEvent) => void;
+  /** The list's scroll, when the spine goes up with a tall head (`AlphabetSpine`). */
+  readonly scroll?: SharedValue<number> | undefined;
 }
 
 /**
- * Wires the A–Z spine to a list ordered by Core sort key. `toRow` maps an item
- * index to the list row holding it (album grids put two items on a row).
+ * Wires the A–Z spine to a list ordered by Core sort key.
  */
 export const useSpine = (
   sortKeys: readonly string[],
   list: RefObject<LegendListRef | null>,
-  toRow: (index: number) => number = sameRow,
 ): Spine => {
-  const entries = useMemo(
-    () => spineEntries(sortKeys).map((entry) => ({ ...entry, index: toRow(entry.index) })),
-    [sortKeys, toRow],
-  );
+  const entries = useMemo(() => spineEntries(sortKeys), [sortKeys]);
   return useSpineEntries(entries, list);
 };
 
 /**
- * Wires the A–Z spine to a list whose letters are known already (Core's
- * `spineEntries`, each with the list row it starts on): a paged list reads
- * them with its order, without every row's sort key.
+ * Wires the spine to a list whose places are known already: letters, or the years or months of
+ * a list sorted by date (Core's `spineEntries`, `dateSpineEntries`), each with the list row it
+ * starts on. A paged list reads them with its order, without every row's sort key. With its
+ * [scroll], the spine follows the head up instead of staying under it.
  */
 export const useSpineEntries = (
   entries: readonly IndexEntry[],
   list: RefObject<LegendListRef | null>,
+  scroll?: SharedValue<number>,
 ): Spine => {
   const onJump = useCallback(
     (entry: IndexEntry) => {
@@ -77,5 +75,6 @@ export const useSpineEntries = (
     rowInset: show ? grid.spineHit + grid.spineInset - grid.margin : 0,
     headHeight,
     onHeadLayout,
+    scroll,
   };
 };

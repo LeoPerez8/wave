@@ -106,9 +106,10 @@ import { Recognize } from "./recognize/recognizeLayer.ts";
 import { runStreamedAction } from "./yt/streamedSong.ts";
 import {
   clearRecentSearches,
-  listRecentSearchesSync,
-  rememberSearchSync,
-} from "@wave/client/db/libraryQueries";
+  listRecentSearches,
+  recentTexts,
+  rememberSearch,
+} from "@wave/client/db/recentSearches";
 
 const validScope = (value: unknown): value is BrowseScope => {
   if (typeof value !== "object" || value === null) return false;
@@ -987,12 +988,12 @@ const createHandlers = (
         : refuse("search.library", "invalid query"),
     "search.recent": () =>
       Effect.gen(function* () {
-        return allOf(listRecentSearchesSync(yield* Database));
+        return allOf(recentTexts(listRecentSearches(yield* Database)));
       }),
     "search.remember": ([query]) =>
       searchQuery(query)
         ? Effect.gen(function* () {
-            return allOf(rememberSearchSync(yield* Database, query, Date.now()));
+            return allOf(recentTexts(rememberSearch(yield* Database, query, Date.now())));
           })
         : refuse("search.remember", "invalid query"),
     "search.clearRecent": () =>

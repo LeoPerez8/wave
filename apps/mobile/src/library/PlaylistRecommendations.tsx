@@ -1,12 +1,6 @@
-import IconArrowDown from "@tabler/icons-react-native/IconArrowDown";
 import IconPlus from "@tabler/icons-react-native/IconPlus";
 import IconX from "@tabler/icons-react-native/IconX";
-import {
-  goToSuggestionsOffered,
-  PLAYLIST_SHOWN_OFFERS,
-  type PlaylistRecommendationSlot,
-  MOTION_MS,
-} from "@wave/core";
+import { PLAYLIST_SHOWN_OFFERS, type PlaylistRecommendationSlot, MOTION_MS } from "@wave/core";
 import { useCallback, useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { AccessibilityInfo, useWindowDimensions, View } from "react-native";
 
@@ -22,7 +16,6 @@ import { CELL, grid, twoLineRowHeight } from "@/catalog/grid";
 import { useLocalisation } from "@/localisation/localisation";
 import { ControlledTrackRowSkeleton, SkeletonGroup } from "@/catalog/Skeletons";
 import { TitledSection } from "@/catalog/TitledSection";
-import { FloatingPill } from "@/components/FloatingPill";
 import { IconButton } from "@/components/IconButton";
 import { TextButton } from "@/components/TextButton";
 import { makeExternalStore, type ExternalStore } from "@wave/client/externalStore";
@@ -135,32 +128,6 @@ export const usePlaylistSuggestionsVisit = (
   );
   return visit;
 };
-
-/**
- * The pill that takes a long playlist to its suggestions, while the list's scrolling [wanted] it
- * and the section has something to go to (offers, a load or a failure line). Following both
- * renders only this.
- */
-export function GoToSuggestions({
-  visit,
-  wanted,
-  bottom,
-  onPress,
-}: {
-  visit: PlaylistSuggestionsVisit;
-  wanted: ExternalStore<boolean>;
-  bottom: number;
-  onPress: () => void;
-}) {
-  const { session } = visit;
-  const label = useLocalisation().strings.playlists.goToSuggestions;
-  const offered = useSyncExternalStore(session.subscribe, () =>
-    goToSuggestionsOffered(session.get()),
-  );
-  const isWanted = useSyncExternalStore(wanted.subscribe, wanted.get);
-  if (!offered || !isWanted) return null;
-  return <FloatingPill icon={IconArrowDown} label={label} bottom={bottom} onPress={onPress} />;
-}
 
 /**
  * The section showing a [visit]'s offers: it holds nothing of its own, so the list can

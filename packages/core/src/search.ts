@@ -550,33 +550,3 @@ export const searchKindOrder = (
     .groups.map((group) => group.kind);
   return [...new Set([...matched, ...candidates.map((candidate) => candidate.kind)])];
 };
-
-/** How many recent searches are kept. */
-export const RECENT_SEARCHES = 10;
-
-/**
- * Adds a search to the recent searches, newest first. A search made again
- * (ignoring case, accents and punctuation) moves to the top with its newest
- * spelling; searches without letters or digits aren't kept.
- */
-export const rememberSearch = (recent: readonly string[], query: string): readonly string[] => {
-  const key = normalizeSearchText(query);
-  if (key === "") return recent;
-  const others = recent.filter((search) => normalizeSearchText(search) !== key);
-  return [query.replace(/\s+/g, " ").trim(), ...others].slice(0, RECENT_SEARCHES);
-};
-
-/**
- * The recent searches once Undo puts [cleared] back: after those made [since], each search once
- * (as `rememberSearch` compares them) and no more than are kept. Both come newest first.
- */
-export const restoreSearches = <S extends { readonly query: string }>(
-  since: readonly S[],
-  cleared: readonly S[],
-): readonly S[] => {
-  const again = new Set(since.map(({ query }) => normalizeSearchText(query)));
-  return [...since, ...cleared.filter(({ query }) => !again.has(normalizeSearchText(query)))].slice(
-    0,
-    RECENT_SEARCHES,
-  );
-};

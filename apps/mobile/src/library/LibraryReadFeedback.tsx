@@ -100,11 +100,14 @@ export function LibraryReadNote({
   state,
   list,
   shape = "songs",
+  onRetry = () => retryLibraryQuery(queryKey),
 }: {
   queryKey: string;
   state: LibraryQueryState;
   list: ReadList;
   shape?: Shape;
+  /** What Try Again does, when more than [queryKey]'s read may have failed. */
+  onRetry?: () => void;
 }) {
   const { strings } = useLocalisation();
   return state === "error" ? (
@@ -112,7 +115,7 @@ export function LibraryReadNote({
       <Text variant="subheadline" tone="secondary" accessibilityLiveRegion="polite">
         {strings.library.couldntLoadList[list]}
       </Text>
-      <TextButton label={strings.library.tryAgain} onPress={() => retryLibraryQuery(queryKey)} />
+      <TextButton label={strings.library.tryAgain} onPress={onRetry} />
     </View>
   ) : (
     <LoadingList list={list} shape={shape} />

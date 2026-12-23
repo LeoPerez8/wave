@@ -13,7 +13,7 @@ import { useScanRoots, useScanStatus } from "@/library/hooks";
 import { useVersionHistorySummary } from "@/updates/versionHistory";
 import { useDownloadCounts } from "@/ytmusic/YtDownloads";
 
-import { useAccountsSummary } from "./accountsSummary";
+import { useAccountsSummary, type SignedIn } from "./accountsSummary";
 import { useSwipeSettings } from "./swipeActions";
 
 /**
@@ -21,21 +21,24 @@ import { useSwipeSettings } from "./swipeActions";
  * lookup while it runs, how many music folders there are, how many songs are disliked, how many songs are
  * downloading and waiting and how many songs' downloads failed, the accounts
  * signed into, the running version or how far its update's download is. Null
- * leaves a row with its title alone.
+ * leaves a row with its title alone. With them, which accounts are signed in.
  */
-export const useSettingsSummaries = (): Record<SettingsPage, string | null> => {
+export const useSettingsSummaries = (): {
+  readonly summaries: Record<SettingsPage, string | null>;
+  readonly signedIn: SignedIn;
+} => {
   const { strings } = useLocalisation();
   const follows = useFollowCount();
   const disliked = useDislikeCount();
   const roots = useScanRoots();
   const scanning = useScanStatus() === "scanning";
   const lookup = useFixSongsRun();
-  const accounts = useAccountsSummary();
+  const { line: accounts, signedIn } = useAccountsSummary();
   // Counts only: building the failed or queued lists here froze Settings with hundreds of songs.
   const downloads = useDownloadCounts();
   const swipes = useSwipeSettings().enabled;
   const versionHistory = useVersionHistorySummary();
-  return {
+  const summaries = {
     library: scanning
       ? strings.settings.scanning
       : roots.length === 0
@@ -59,4 +62,5 @@ export const useSettingsSummaries = (): Record<SettingsPage, string | null> => {
     // About Wave, which opens Version History, carries the running version and its download.
     about: versionHistory,
   };
+  return { summaries, signedIn };
 };
