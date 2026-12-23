@@ -53,7 +53,7 @@ class PlaybackServiceFilesTest {
   private fun until(what: String, done: () -> Boolean) {
     val deadline = System.nanoTime() + 10_000_000_000
     while (!done()) {
-      assertTrue("$what; on ${player.currentMediaItem?.mediaId}, state ${player.playbackState}, ${player.playerError?.cause}", System.nanoTime() < deadline)
+      assertTrue("$what; on ${player.currentMediaItem?.mediaId}, state ${player.playbackState} at ${player.currentPosition} ms with ${player.totalBufferedDuration} ms loaded, ${player.playerError?.cause}", System.nanoTime() < deadline)
       shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10))
       Thread.sleep(2)
     }
@@ -150,19 +150,20 @@ class PlaybackServiceFilesTest {
   @Test fun aNextSongLoadedAgainDropsWhatWasLoaded() {
     load("good", "good2", playing = false)
     untilOn("good")
-    player.seekTo(57_000)
-    until("the next song loads") { player.currentPosition == 57_000L && player.totalBufferedDuration > 4_000 }
+    // A local song loads the next one only with under a second of its own left.
+    player.seekTo(59_500)
+    until("the next song loads") { player.currentPosition == 59_500L && player.totalBufferedDuration > 1_500 }
     fun next() = player.currentTimeline.getWindow(1, Timeline.Window()).uid
     val loaded = next()
     val item = songFile(folder.root, "good2")
     player.replaceMediaItem(1, PlayerMediaItems.withArtwork(item, "/cover.jpg"))
     assertEquals(loaded, next())
-    assertTrue(player.totalBufferedDuration > 4_000)
+    assertTrue(player.totalBufferedDuration > 1_500)
     File(folder.root, "good2").writeText("not music ".repeat(500))
     player.addMediaItem(2, item)
     player.removeMediaItem(1)
     assertNotEquals(loaded, next())
-    until("what was loaded goes") { player.totalBufferedDuration <= 3_000 }
+    until("what was loaded goes") { player.totalBufferedDuration <= 500 }
     assertEquals("good", player.currentMediaItem?.mediaId)
   }
 
