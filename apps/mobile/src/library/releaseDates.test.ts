@@ -86,7 +86,7 @@ const harness = () => {
           id === 1
             ? []
             : id === 4
-              ? [{ source: "library", track: songs[0], song: songs[0] }]
+              ? songs.map((song) => ({ source: "library", track: song, song }))
               : [{ source: "stream", song: songs[0] }],
       };
     },
@@ -108,7 +108,7 @@ const harness = () => {
     persistedSetting: ({ key }: { key: string }) => ({
       get: () => (key.endsWith("notice") ? true : (stored.get(key) ?? null)),
       set: (value: unknown) => {
-        if (key.endsWith("settled")) stored.set(key, value);
+        if (!/notice|rogress$/.test(key)) stored.set(key, value);
         if (key.endsWith("backgroundProgress")) status = value;
       },
     }),
@@ -770,4 +770,54 @@ test("a sorted playlist with nothing due isn't opened again at the next launch u
   same.timers.get(2000)?.();
   await same.settle();
   assert.deepEqual(same.playlistOpens, [1, 2]);
+});
+
+test("a typed date cleared while its playlist is looked up leaves the song due", async () => {
+  const h = harness();
+  h.eligible = false;
+  h.sorts["4"] = "releaseDate";
+  h.songs.push({ ...h.songs[0]!, id: 2, title: "Typed" });
+  let typed = true;
+  h.deps.heldReleaseDate = (song) =>
+    typed && (song as { title: string }).title === "Typed" ? "1984" : null;
+  h.deps.lookUpReleaseDates = core.lookUpReleaseDates;
+  const searched: string[] = [];
+  h.deps.releaseLookupClient = () => ({
+    search: async (title: string) => {
+      searched.push(title);
+      if (typed) {
+        typed = false;
+        h.listeners.typed!();
+      }
+      return { data: [] };
+    },
+    titled: async () => ({ recordings: [] }),
+  });
+  h.start();
+  for (let i = 0; i < 5; i++) await h.settle();
+  assert.deepEqual(searched, ["Song"]);
+  // Killed or not, the next run asks about it.
+  h.timers.get(2000)?.();
+  for (let i = 0; i < 5; i++) await h.settle();
+  assert.deepEqual(searched, ["Song", "Typed"]);
+});
+
+test("a song changed just before Wave is killed has its settled playlists read at the next launch", async () => {
+  const h = harness();
+  h.sorts["4"] = "releaseDate";
+  const launch = async () => {
+    h.start();
+    for (let i = 0; i < 3; i++) await h.settle();
+  };
+  await launch();
+  assert.deepEqual(h.playlistOpens, [1, 4]);
+  await launch();
+  assert.deepEqual(h.playlistOpens, [1, 4], "nothing changed");
+  h.songs[0]!.title = "Retagged";
+  h.listeners.library!({ kind: "tracks", ids: [1] });
+  await launch();
+  assert.deepEqual(h.playlistOpens, [1, 4, 1, 4]);
+  assert.ok(h.answers[core.releaseAnswerKey(h.songs[0]!)]);
+  await launch();
+  assert.deepEqual(h.playlistOpens, [1, 4, 1, 4], "the change was seen");
 });

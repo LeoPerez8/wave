@@ -344,6 +344,15 @@ type PlaylistRevisions = ReadonlyMap<number, number>;
 const playlistInputs = new Map<number, { input: LookupInput[]; revision: number | undefined }>();
 /** The tracks changed since the playlists' inputs were last checked; null when any may have. */
 let playlistTracks: Set<number> | null = new Set();
+/**
+ * Whether a track changed since `checkPlaylists` last ran, kept between launches: Android can kill
+ * Wave before the next run, whose settled playlists would then miss the change.
+ */
+const tracksPending = persistedSetting<boolean>({
+  key: "releaseDates.tracksPending",
+  read: (stored) => stored === "true",
+  write: (pending) => (pending ? "true" : null),
+});
 
 /** A sorted playlist found with nothing due: at which revision, and until when (null: for good). */
 type Settled = {
@@ -402,6 +411,8 @@ const checkPlaylists = async (): Promise<PlaylistRevisions> => {
       for (const id of ids) playlistInputs.delete(id);
       unsettle(ids);
     }
+    // A change that came meanwhile waits for the next run.
+    if (playlistTracks?.size === 0) tracksPending.set(false);
     return await appRuntime.runPromise(
       // oxlint-disable-next-line react-hooks/rules-of-hooks -- Effect Service.use resolves a service.
       LibraryStore.use((store) => store.playlistRevisions),
@@ -533,7 +544,8 @@ const run = async (): Promise<void> => {
       /** Nothing is due before [at]: the next run waits for it, and a playlist isn't opened until. */
       const wait = (at: number | null) => {
         if (at !== null) next = earlier(next, at);
-        if (playlistId !== null && (at === null || at > Date.now()))
+        // A change since the job began, such as a typed date cleared, may have made a song due.
+        if (playlistId !== null && jobVersion === inputVersion && (at === null || at > Date.now()))
           settle(playlistId, revision, at);
       };
       const at = await steps(releaseNextDueSteps(songs, Date.now()));
@@ -630,6 +642,7 @@ const runSoon = (ms = CHANGE_DEBOUNCE_MS): void => {
 export const startReleaseDates = (): void => {
   if (started) return;
   started = true;
+  if (tracksPending.get()) playlistTracks = null;
   const rememberSorts = () => {
     const selected = new Set(
       (cachedPlaylists ?? [])
@@ -690,6 +703,7 @@ export const startReleaseDates = (): void => {
       if (!changedTracks) localRows = null;
       // Only the playlists holding these tracks' songs are opened again (`checkPlaylists`).
       playlistTracks = addChanges(playlistTracks, change.ids);
+      tracksPending.set(true);
       inputVersion++;
       runSoon(change.burst ? BURST_DEBOUNCE_MS : CHANGE_DEBOUNCE_MS);
     }
