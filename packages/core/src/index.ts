@@ -174,7 +174,14 @@ export type {
   ShuffleSong,
 } from "./queue.ts";
 export { queuePlaylistPlace, queuePlaylistPlaces } from "./queuePlaylistPlace.ts";
-export { applyPlayerSync, keysToLoad, planPlayerSync, startApplied } from "./playerSync.ts";
+export {
+  applyPlayerSync,
+  keysToLoad,
+  planPlayerSync,
+  startApplied,
+  swappedKeys,
+  withOutdated,
+} from "./playerSync.ts";
 export {
   keptQueue,
   playerListEntries,

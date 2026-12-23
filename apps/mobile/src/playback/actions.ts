@@ -578,25 +578,57 @@ export const seekTo = (positionMs: number, source: SeekSource): void => {
   );
 };
 
+/** A queued song whose file was deleted, and the YT Music song it goes on as. */
+export interface StreamedInstead {
+  readonly trackId: string;
+  readonly song: YtSong;
+}
+
+/**
+ * Runs [command], which swaps [songs]' entries for their streams once their files were deleted.
+ * When the playing one is among them, it goes on from where it was.
+ */
+const goOnStreamed = (command: QueueCommand, songs: readonly StreamedInstead[]): Promise<void> => {
+  const positionMs = currentPositionMs();
+  const playing = currentEntry(queueState.get())?.trackId;
+  const streams = songs.map(({ song }) => song);
+  return run(
+    Effect.gen(function* () {
+      const queue = yield* Queue;
+      const player = yield* Player;
+      yield* queue.dispatch(
+        command,
+        streams.map((song) => toYtQueueTrack(song, null)),
+      );
+      const becomes = songs.find(({ trackId }) => trackId === playing)?.song.videoId;
+      if (becomes !== undefined && currentEntry(queueState.get())?.trackId === ytTrackId(becomes)) {
+        positionState.update((state) => ({ ...state, positionMs, at: Date.now() }));
+        yield* player.seekTo(positionMs, "streamed");
+      }
+      yield* cacheYtCoversInBackground(streams);
+    }),
+  );
+};
+
 /**
  * The playing song [trackId] goes on as YT Music song [song] once its file
  * was deleted (Core's `streamPlaying`), from where it was. Nothing changes
  * once another song plays.
  */
-export const streamPlayingInstead = (trackId: string, song: YtSong): Promise<void> => {
-  const positionMs = currentPositionMs();
-  return run(
-    Effect.gen(function* () {
-      const queue = yield* Queue;
-      const player = yield* Player;
-      const becomes = ytTrackId(song.videoId);
-      yield* queue.dispatch({ type: "streamPlaying", trackId, becomes }, [
-        toYtQueueTrack(song, null),
-      ]);
-      if (currentEntry(queueState.get())?.trackId !== becomes) return;
-      positionState.update((state) => ({ ...state, positionMs, at: Date.now() }));
-      yield* player.seekTo(positionMs, "streamed");
-      yield* cacheYtCoversInBackground([song]);
-    }),
+export const streamPlayingInstead = (trackId: string, song: YtSong): Promise<void> =>
+  goOnStreamed({ type: "streamPlaying", trackId, becomes: ytTrackId(song.videoId) }, [
+    { trackId, song },
+  ]);
+
+/**
+ * Every queue entry of [songs], whose files were deleted, goes on as its YT Music song in its
+ * place (Core's `filesStreamed`), the playing one from where it was.
+ */
+export const streamQueuedInstead = (songs: readonly StreamedInstead[]): Promise<void> =>
+  goOnStreamed(
+    {
+      type: "filesStreamed",
+      becomes: new Map(songs.map(({ trackId, song }) => [trackId, ytTrackId(song.videoId)])),
+    },
+    songs,
   );
-};
