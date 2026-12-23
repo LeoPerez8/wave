@@ -94,7 +94,12 @@ import { LibraryStore } from "./LibraryStore";
 
 import { listLibrary } from "./playlistImports";
 import { cancelPlaylistImport, settlePlaylistImport, startLinkImport } from "./playlistImports";
-import { createPlaylist, currentPlaylists, replacePlaylistSongs } from "./playlists";
+import {
+  createPlaylist,
+  currentPlaylists,
+  replacePlaylistSongs,
+  undoablePlaylists,
+} from "./playlists";
 import { appRuntime } from "./runtime";
 import { ytLibraryBatch, ytLibraryBatchPause } from "./ytLibraryBatchStore";
 
@@ -109,16 +114,18 @@ const origins = persistedSetting<YtLibraryOrigins>({
 
 /**
  * The origins of the playlists that still exist, for the picker; those of
- * playlists deleted (here or on another phone) are forgotten. Should the
+ * playlists deleted (here or on another phone) are forgotten, once Undo
+ * can't bring them back. Should the
  * playlists not read, the kept ones stand: Import checks them again.
  */
 export const currentYtLibraryOrigins = async (): Promise<YtLibraryOrigins> => {
   if (origins.get().size === 0) return origins.get();
   const playlists = await currentPlaylists().catch(() => null);
   if (playlists === null) return origins.get();
-  const live = liveYtLibraryOrigins(origins.get(), playlists);
-  if (live.size !== origins.get().size) origins.set(live);
-  return live;
+  const undoable = [...undoablePlaylists()].map((id) => ({ id }));
+  const kept = liveYtLibraryOrigins(origins.get(), [...playlists, ...undoable]);
+  if (kept.size !== origins.get().size) origins.set(kept);
+  return liveYtLibraryOrigins(kept, playlists);
 };
 
 /**

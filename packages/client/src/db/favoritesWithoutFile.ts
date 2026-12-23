@@ -93,7 +93,6 @@ interface StarredRow {
   readonly songId: number;
   readonly syncId: string | null;
   readonly addedAt: number;
-  readonly changedAt: number;
   readonly title: string;
   readonly artist: string;
   readonly album: string | null;
@@ -119,7 +118,7 @@ const aliasOf = (songId: SQL, prefix: string): SQL =>
 const starredSongs = (db: LibraryDatabase, where: SQL, limit?: number): StarredRow[] =>
   db.all<StarredRow>(
     sql`SELECT * FROM (SELECT s.song_id AS "songId", s.sync_id AS "syncId",
-        s.added_at AS "addedAt", s.changed_at AS "changedAt", so.title AS "title", so.artist AS "artist", so.album AS "album",
+        s.added_at AS "addedAt", so.title AS "title", so.artist AS "artist", so.album AS "album",
         so.duration_ms AS "durationMs", so.artwork_url AS "artworkUrl",
         ${aliasOf(sql`s.song_id`, "v:")} AS "videoId",
         ${aliasOf(sql`s.song_id`, "k:")} AS "recordingKey",
@@ -172,15 +171,6 @@ const favoriteOf = (row: StarredRow): FavoriteWithoutFile => ({
 /** Every starred song without a file (not the unstarred), newest star first. */
 export const selectFavoritesWithoutFile = (db: LibraryDatabase): FavoriteWithoutFile[] =>
   starredWithoutFile(db, sql`1`).map(favoriteOf);
-
-/** Every starred song without a file, with when its star last changed, newest star first. */
-export const selectFavoritesWithoutFileChanged = (
-  db: LibraryDatabase,
-): { readonly favorite: FavoriteWithoutFile; readonly changedAt: number }[] =>
-  starredWithoutFile(db, sql`1`).map((row) => ({
-    favorite: favoriteOf(row),
-    changedAt: row.changedAt,
-  }));
 
 /** The newest [limit] starred songs without a file that stream (they have a video). */
 export const selectStreamedFavorites = (

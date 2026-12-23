@@ -58,7 +58,7 @@ describe("A dislike in the taste profile", () => {
     assert.equal(artist(profile, "Ana"), -3);
     assert.equal(artist(profile, "Bruno"), -3);
     const starred = tasteProfile(
-      { ...NONE, favorites: [{ trackId: "duet", changedAt: NOW }] },
+      { ...NONE, favorites: [{ trackId: "duet", starredAt: NOW }] },
       songOf,
       NOW,
     );

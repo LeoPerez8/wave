@@ -19,7 +19,6 @@ import { currentLocalisation } from "@/localisation/localisation";
 import { WaveNative, type PlaylistPhoto } from "@/native/waveNative";
 
 import { showError } from "@/overlay/alert";
-import { showToast } from "@/overlay/toast";
 import { showUndoToast } from "@/overlay/undoToast";
 import { markQueuedPlaylistItems } from "@/playback/actions";
 
@@ -161,6 +160,9 @@ export const renamePlaylist = (id: number, name: string): Promise<void> =>
 
 /** The playlists deleted whose toast still offers Undo: their images and held deletes wait. */
 const undoable = new Set<number>();
+
+/** The deleted playlists Undo can still bring back. */
+export const undoablePlaylists = (): ReadonlySet<number> => undoable;
 
 /**
  * Finishes the deletes no toast offers to undo any more: a collaborative playlist's held one
@@ -389,13 +391,10 @@ export const removePlaylistItems = (
       const removedIds = removal.entries.map((entry) => entry.itemId);
       markQueuedPlaylistItems(playlistId, removedIds, true);
       const text = currentLocalisation().strings.playlists;
-      void showToast(text.removed(count), {
-        label: text.undo,
-        run: () => {
-          void edit((store) => store.restorePlaylistItems(removal), playlistId)
-            .then(() => markQueuedPlaylistItems(playlistId, removedIds, false))
-            .catch((error: unknown) => showError(text.couldntRestore, error));
-        },
+      void showUndoToast(text.removed(count), () => {
+        void edit((store) => store.restorePlaylistItems(removal), playlistId)
+          .then(() => markQueuedPlaylistItems(playlistId, removedIds, false))
+          .catch((error: unknown) => showError(text.couldntRestore, error));
       });
     },
   );
