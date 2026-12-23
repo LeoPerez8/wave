@@ -157,7 +157,7 @@ const [{ UpNextList }, { useSelectedTarget, currentSelection, startSelection, en
       const scope = ${shared};
       export const cycleRepeat = () => {}, toggleShuffle = () => {};
       export const playQueueEntry = (key) => void (scope.played ??= []).push(key);
-      export const removeQueueEntry = () => {}, moveQueueEntry = async () => {};
+      export const removeQueueEntries = () => {}, moveQueueEntry = async () => {};
       export const clearUpNext = async () => { scope.cleared = (scope.cleared ?? 0) + 1; };
     `),
     "@/playback/ActionsMenu": stubModule(`

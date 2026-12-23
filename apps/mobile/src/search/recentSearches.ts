@@ -4,17 +4,17 @@ import { useEffect, useSyncExternalStore } from "react";
 import { LibraryStore } from "@/library/LibraryStore";
 
 import { appRuntime } from "@/library/runtime";
+import { currentLocalisation } from "@/localisation/localisation";
+import { showUndoToast } from "@/overlay/undoToast";
 import { makeExternalStore } from "@wave/client/externalStore";
 
 /** The recent searches, newest first; null until read from the store. */
 const recent = makeExternalStore<readonly string[] | null>(null);
 
-const run = (effect: Effect.Effect<readonly string[] | void, unknown, LibraryStore>): void => {
+const run = (effect: Effect.Effect<readonly string[], unknown, LibraryStore>): void => {
   void appRuntime
     .runPromise(effect)
-    .then((list) => {
-      if (list !== undefined) recent.set(list);
-    })
+    .then(recent.set)
     .catch(() => {
       // Recent searches are a convenience; a failed write keeps the list on screen as it was.
     });
@@ -28,10 +28,22 @@ export const rememberSearch = (query: string): void =>
   // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
   run(LibraryStore.use((store) => store.rememberSearch(query)));
 
-export const clearRecentSearches = (): void => {
+/** Clears the recent searches, and says so on a toast whose Undo puts them back. */
+export const clearRecentSearches = async (): Promise<void> => {
   recent.set([]);
-  // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
-  run(LibraryStore.use((store) => store.clearRecentSearches));
+  try {
+    const cleared = await appRuntime.runPromise(
+      // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
+      LibraryStore.use((store) => store.clearRecentSearches),
+    );
+    if (cleared.length === 0) return;
+    void showUndoToast(currentLocalisation().strings.playbackText.recentSearchesCleared, () =>
+      run(LibraryStore.use((store) => store.restoreRecentSearches(cleared))),
+    );
+  } catch {
+    // They weren't cleared: the list shows them again.
+    load();
+  }
 };
 
 /** The recent searches, newest first (empty until they've been read). */

@@ -114,7 +114,7 @@ function RecentSearches({ onPick }: { onPick: (query: string) => void }) {
         <TextButton
           label={strings.playbackText.clear}
           tone="secondary"
-          onPress={clearRecentSearches}
+          onPress={() => void clearRecentSearches()}
           style={{ minHeight: 0 }}
           hitSlop={{ top: CELL * 3, bottom: CELL / 4 }}
         />

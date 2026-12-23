@@ -296,8 +296,8 @@ describe("Magic Queue reads streamed songs' genres and hints", () => {
       {
         plays: [],
         favorites: [
-          { trackId: "yt:own", changedAt: 0 },
-          { trackId: "yt:hinted", changedAt: 0 },
+          { trackId: "yt:own", starredAt: 0 },
+          { trackId: "yt:hinted", starredAt: 0 },
         ],
         downloads: [],
       },

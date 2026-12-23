@@ -17,11 +17,18 @@ import { currentLocalisation } from "@/localisation/localisation";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 import { showError } from "@/overlay/alert";
 import { showDislikeToast } from "@/overlay/dislikeToast";
+import { showUndoToast } from "@/overlay/undoToast";
 import { skipToNext } from "@/playback/actions";
 import { queueState } from "@/playback/Queue";
 import type { FindInLibrary } from "@/ytmusic/libraryFinder";
 
-import { dislikedSongsNow, forgetDislikes, keepDislikes, loadDislikes } from "./dislikes";
+import {
+  dislikedSongsNow,
+  forgetDislikes,
+  keepDislikes,
+  loadDislikes,
+  restoreDislikes,
+} from "./dislikes";
 import { currentFavoriteIds, knownStarNow, ytSongStarredNow } from "./favorites";
 import { LibraryStore } from "./LibraryStore";
 import { appRuntime } from "./runtime";
@@ -149,13 +156,13 @@ const write = async (changes: MarkChanges<Subject>, find: FindInLibrary): Promis
     ),
   ]);
   await Promise.all([
-    // Now Playing's source: the star changes without a toast of its own.
+    // The star changes without a toast of its own: the dislike's has the Undo.
     changes.unfavorite.length === 0
       ? undefined
-      : starSongs(stars(changes.unfavorite), false, find, "nowPlaying"),
+      : starSongs(stars(changes.unfavorite), false, find, "dislike"),
     changes.favorite.length === 0
       ? undefined
-      : starSongs(stars(changes.favorite), true, find, "nowPlaying"),
+      : starSongs(stars(changes.favorite), true, find, "dislike"),
   ]);
 };
 
@@ -165,10 +172,27 @@ export const dislikeFailed = (error: unknown): void => {
 };
 
 /**
+ * Remove in Settings › Disliked songs: forgets the dislike kept under [key], and says so on a
+ * toast whose Undo puts it back at its date. It leaves the star alone.
+ */
+export const removeDislike = async (key: string): Promise<void> => {
+  try {
+    const removed = await forgetDislikes([key]);
+    if (removed.length === 0) return;
+    void showUndoToast(
+      currentLocalisation().strings.itemActions.dislikeRemoved,
+      () => void restoreDislikes(removed).catch(dislikeFailed),
+    );
+  } catch (error) {
+    dislikeFailed(error);
+  }
+};
+
+/**
  * Dislikes ([on]) or removes the dislike of [songs], the Library's and YT
  * Music's ([find] says which YT Music songs the Library has). A dislike
  * unstars the song and is confirmed by a toast whose Undo puts back what was
- * there, the star included; removing one says nothing, as unstarring does.
+ * there, the star included; removing one says nothing.
  * Once the changes are saved, a dislike of the song that is playing skips to
  * the next one, in any queue, as the Next button does (Core's
  * `dislikeSkipsPlaying`); removing a dislike never skips, and Undo doesn't go
