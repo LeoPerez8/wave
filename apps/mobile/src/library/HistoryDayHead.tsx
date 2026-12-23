@@ -1,4 +1,10 @@
-import { entryDivider, historyMonthOf, historyMonthTitle } from "@wave/core";
+import {
+  entryDivider,
+  historyMonthOf,
+  historyMonthTitle,
+  ICON,
+  type OverlayRect,
+} from "@wave/core";
 import IconChevronDown from "@tabler/icons-react-native/IconChevronDown";
 import type { ListeningHistoryMonth } from "@wave/client/db/listeningHistory";
 import { memo, useRef, type ComponentRef } from "react";
@@ -20,7 +26,7 @@ import { LibraryStore } from "./LibraryStore";
 import { appRuntime } from "./runtime";
 
 /** The chevron after a day's title: as tall as its line, so the rows stay put as it comes and goes. */
-const CHEVRON = 16;
+const CHEVRON = { size: 16, stroke: ICON.caption.stroke } as const;
 
 /** The card's months, the one [shown] checked. */
 function Months({
@@ -144,7 +150,7 @@ export const HistoryDayHead = memo(function HistoryDayHead({
         style={{ gap: CELL / 2 }}
       >
         <CatalogLine>{title}</CatalogLine>
-        <IconChevronDown size={CHEVRON} color={secondary} strokeWidth={2} />
+        <IconChevronDown size={CHEVRON.size} color={secondary} strokeWidth={CHEVRON.stroke} />
       </View>
     </Press>
   );

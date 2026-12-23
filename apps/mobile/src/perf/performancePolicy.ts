@@ -1213,6 +1213,10 @@ export const OWN_PRESS: Record<string, Exception> = {
     reason:
       "Its own face: an award's two-line row with a chevron that opens and closes its wins in place.",
   },
+  "library/HistoryDayHead.tsx#HistoryDayHead": {
+    reason:
+      "Its own face: a day's catalog line with a chevron, which opens the months to go to under it.",
+  },
   "library/PlaylistItems.tsx#AddSongsTile": {
     reason: "Its own face: a cover-sized square plus an Add Songs row label.",
   },
