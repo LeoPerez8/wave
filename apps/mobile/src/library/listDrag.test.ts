@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
+import { createRequire } from "node:module";
 import { test } from "node:test";
-import { createElement } from "react";
+import { createElement, type ComponentType, type ReactNode } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
 import { countingReanimated, loadWithStubs, stubModule } from "../perf/renderHarness.ts";
@@ -8,7 +9,8 @@ import { countingReanimated, loadWithStubs, stubModule } from "../perf/renderHar
 // The Playlists list's drag machinery mounts only the rows around the screen. Its first
 // window is worked out from the screen's height before layout, which over-estimates it,
 // so the layouts that follow leave it as it is and render nothing (#1591). The first commit
-// mounts the screen's rows, and one more after the paint adds the window's rest (#2700).
+// mounts the screen's rows, and one more after the paint adds the window's rest (#2700). A list
+// built out of sight mounts whole: its tab freezes before a second commit, which a tap would run.
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -28,6 +30,15 @@ const paint = () =>
     await Promise.resolve();
   });
 
+/** What `react-native-screens`' DelayedFreeze freezes a hidden tab with. */
+const { Freeze } = createRequire(
+  createRequire(import.meta.url).resolve("react-native-screens/package.json"),
+)("react-freeze") as { Freeze: ComponentType<{ freeze: boolean; children?: ReactNode }> };
+
+/** Whether the list's screen is in sight, and the reactions Reanimated runs each UI frame. */
+const phone: { inSight: boolean; reactions: (() => void)[] } = { inSight: true, reactions: [] };
+Object.assign(globalThis, { __listDragPhone: phone });
+
 const SCREEN = 800;
 const ROW = 80;
 
@@ -38,11 +49,26 @@ const [{ useListDrag }] = await loadWithStubs<[typeof import("./listDrag.ts")]>(
       `export const useWindowDimensions = () => ({ width: 400, height: ${SCREEN}, fontScale: 1 });`,
     ),
     "react-native-reanimated": stubModule(`
+      import { useEffect, useRef } from ${JSON.stringify(import.meta.resolve("react"))};
       export * from ${JSON.stringify(countingReanimated)};
       export { default } from ${JSON.stringify(countingReanimated)};
       export const useAnimatedRef = () => ({ current: null });
       export const useScrollOffset = () => {};
-      export const useAnimatedReaction = () => {};
+      export const useAnimatedReaction = (read, react) => {
+        const phone = globalThis.__listDragPhone;
+        const box = useRef({ previous: null }).current;
+        Object.assign(box, { read, react });
+        useEffect(() => {
+          const run = () => {
+            const next = box.read();
+            if (next !== box.previous) box.react(next, box.previous);
+            box.previous = next;
+          };
+          run();
+          phone.reactions.push(run);
+          return () => { phone.reactions.splice(phone.reactions.indexOf(run), 1); };
+        }, []);
+      };
       export const useFrameCallback = () => ({ setActive: () => {} });
       export const measure = () => null;
       export const scrollTo = () => {};
@@ -56,6 +82,9 @@ const [{ useListDrag }] = await loadWithStubs<[typeof import("./listDrag.ts")]>(
       export const impactAsync = async () => {};
       export const ImpactFeedbackStyle = { Light: "light" };
     `),
+    "@/lib/screenSight": stubModule(
+      `export const useScreenSight = () => ({ visible: () => globalThis.__listDragPhone.inSight });`,
+    ),
     "@/catalog/grid": stubModule(`export const CELL = 8; export const grid = { row: 64 };`),
     "@/motion/handleHold": stubModule(
       `export const handleHold = { activateAfterLongPress: 300, minDistance: 0 };`,
@@ -72,8 +101,12 @@ const layoutEvent = (height: number) =>
 
 const upTo = (count: number) => Array.from({ length: count }, (_, index) => index);
 
-const mountList = (count: number) => {
+/** Where the list opens: past Find in Playlists' field, which waits above the rows. */
+const OPENS_AT = 56;
+
+const mountList = (count: number, { hidden = false } = {}) => {
   frames = [];
+  phone.inSight = !hidden;
   const renders: Drag[] = [];
   function List() {
     renders.push(
@@ -81,16 +114,28 @@ const mountList = (count: number) => {
         count,
         cells: { columns: 1, width: 0, height: ROW },
         bottomInset: 0,
+        initialOffset: OPENS_AT,
         move: () => false,
       }),
     );
     return null;
   }
+  const screen = (freeze: boolean) => createElement(Freeze, { freeze }, createElement(List));
   let renderer: ReactTestRenderer | undefined;
   act(() => {
-    renderer = create(createElement(List));
+    renderer = create(screen(false));
   });
-  return { renders, unmount: () => act(() => renderer!.unmount()) };
+  return {
+    renders,
+    freeze: (frozen: boolean) => act(() => renderer!.update(screen(frozen))),
+    /** The finger or a fling moves the list to [offset], and the next UI frame sees it. */
+    scrollTo: (offset: number) =>
+      act(() => {
+        renders.at(-1)!.drag.scroll.set(offset);
+        for (const run of phone.reactions) run();
+      }),
+    unmount: () => act(() => renderer!.unmount()),
+  };
 };
 
 test("a first mount draws the screen's rows, then the screen below in one more render", async () => {
@@ -138,19 +183,39 @@ test("a list taller than the screen widens the window to cover it, still in two 
   try {
     act(() => list.renders.at(-1)!.onLayout(layoutEvent(SCREEN * 1.5)));
     await paint();
-    assert.equal(list.renders.at(-1)!.indices.length, (SCREEN * 1.5 * 2) / ROW);
+    assert.equal(
+      list.renders.at(-1)!.indices.length,
+      Math.ceil((OPENS_AT + SCREEN * 1.5 * 2) / ROW),
+    );
     assert.equal(list.renders.length, 2);
   } finally {
     list.unmount();
   }
 });
 
-test("a fling before the rest is there mounts the whole window where it went", async () => {
+test("any scroll before the paint mounts the rest at once, still in two renders", async () => {
+  // A nudge, a short scroll that needs 13 rows, and most of a screen.
+  for (const distance of [2, 240, SCREEN / 2]) {
+    const list = mountList(60);
+    try {
+      list.scrollTo(OPENS_AT + distance);
+      assert.deepEqual(
+        list.renders.at(-1)!.indices.slice(0, (SCREEN * 2) / ROW),
+        upTo((SCREEN * 2) / ROW),
+        `the whole window after ${distance} dp`,
+      );
+      await paint();
+      assert.equal(list.renders.length, 2);
+    } finally {
+      list.unmount();
+    }
+  }
+});
+
+test("a fling past the window before the paint mounts the whole window where it went", async () => {
   const list = mountList(60);
   try {
-    const { drag, onLayout } = list.renders.at(-1)!;
-    drag.scroll.set(SCREEN * 2);
-    act(() => onLayout(layoutEvent(SCREEN)));
+    list.scrollTo(SCREEN * 2);
     const rows = Array.from({ length: (SCREEN * 3) / ROW }, (_, index) => index + SCREEN / ROW);
     assert.deepEqual(list.renders.at(-1)!.indices, rows);
     await paint();
@@ -158,4 +223,52 @@ test("a fling before the rest is there mounts the whole window where it went", a
   } finally {
     list.unmount();
   }
+});
+
+test("opening past Find's field isn't a scroll: the rest still waits for the paint", () => {
+  const list = mountList(60);
+  try {
+    list.scrollTo(OPENS_AT);
+    act(() => list.renders.at(-1)!.onLayout(layoutEvent(SCREEN - 140)));
+    assert.equal(list.renders.length, 1);
+  } finally {
+    list.unmount();
+  }
+});
+
+test("a list built out of sight mounts whole, so the tap that shows it adds no rows", async () => {
+  const whole = upTo((SCREEN * 2) / ROW);
+  const list = mountList(60, { hidden: true });
+  try {
+    assert.equal(list.renders.length, 1);
+    assert.deepEqual(list.renders[0]!.indices, whole);
+    list.freeze(true);
+    await paint();
+    phone.inSight = true;
+    list.freeze(false);
+    const shown = list.renders.length;
+    assert.deepEqual(list.renders.at(-1)!.indices, whole);
+    await paint();
+    assert.equal(list.renders.length, shown, "nothing left for after the tap");
+  } finally {
+    list.unmount();
+  }
+});
+
+test("a list gone before the paint adds nothing after it", async () => {
+  const list = mountList(60);
+  const errors: unknown[] = [];
+  const { error } = console;
+  console.error = (...said: unknown[]) => errors.push(said);
+  try {
+    list.unmount();
+    await paint();
+  } finally {
+    console.error = error;
+  }
+  assert.equal(list.renders.length, 1);
+  assert.deepEqual(
+    errors.filter((said) => !String(said).includes("deprecated")),
+    [],
+  );
 });

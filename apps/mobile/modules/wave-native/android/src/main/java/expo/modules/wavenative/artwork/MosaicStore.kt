@@ -8,50 +8,28 @@ import android.graphics.Rect
 import expo.modules.wavenative.log.WaveLog
 import java.io.File
 import java.io.IOException
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.Executor
 
 /**
  * Playlist mosaics drawn as one image into [mosaics], from the covers in [artwork]. A mosaic's
  * file is named by its covers and size, so changed covers make another file; the ones unused
  * longest go once the folder takes over [maxBytes].
- *
- * [cached] finds an online cover's file already on the device, [download] also fetches it.
+ * [download] finds an online cover's file, fetching it if needed: only Android Auto's mosaics have one.
  */
 class MosaicStore(
   private val artwork: File,
   private val mosaics: File,
-  private val cached: (List<String>) -> File?,
   private val download: (List<String>) -> File?,
-  private val background: Executor,
   private val maxBytes: Long = MAX_BYTES,
 ) {
-  /** The mosaics being drawn in the background, by file name. */
-  private val drawing = ConcurrentHashMap.newKeySet<String>()
-
   /**
-   * The mosaic of [tiles] at [side] pixels, for Wave's own screens; null when it can't be drawn
-   * now, and the screen shows the four covers. It never waits for the network, since the caller
-   * holds one of the few threads every cover loads on: with an online cover missing, the mosaic is
-   * drawn in the [background] for the next time it's asked for.
+   * The mosaic of covers [hashes] at [side] pixels, for Wave's own screens; null when it can't be
+   * drawn, and the screen shows the four covers.
    */
-  fun forApp(tiles: List<ArtworkTile>, side: Int): File? {
-    val target = target(tiles, side)
+  fun forApp(hashes: List<String>, side: Int): File? {
+    val target = target("$side $hashes")
     if (used(target)) return target
-    val files = tiles.map { file(it, side / 2, cached) }
-    if (null !in files) return draw(files.filterNotNull(), side / 2, target)
-    val fetchable = tiles.zip(files).all { (tile, file) -> file != null || tile is ArtworkTile.Online }
-    if (fetchable && drawing.add(target.name)) {
-      background.execute {
-        try {
-          val fetched = tiles.map { file(it, side / 2, download) }
-          if (null !in fetched) draw(fetched.filterNotNull(), side / 2, target)
-        } finally {
-          drawing.remove(target.name)
-        }
-      }
-    }
-    return null
+    val files = hashes.map { cover(it, side / 2) }
+    return if (null in files) null else draw(files.filterNotNull(), side / 2, target)
   }
 
   /**
@@ -60,7 +38,7 @@ class MosaicStore(
    * the mosaic is drawn once they all load.
    */
   fun forAuto(tiles: List<ArtworkTile>): File? {
-    val target = target(tiles, null)
+    val target = target(tiles.toString())
     if (used(target)) return target
     val files = tiles.map { tile ->
       when (tile) {
@@ -73,23 +51,18 @@ class MosaicStore(
     return draw(files.filterNotNull(), sides.filterNotNull().max(), target)
   }
 
-  private fun target(tiles: List<ArtworkTile>, side: Int?): File {
-    val key = if (side == null) tiles.toString() else "$side $tiles"
-    return File(mosaics, "${ArtworkStore.hash(key.toByteArray(Charsets.UTF_8))}$MOSAIC_FILE")
-  }
+  private fun target(key: String) =
+    File(mosaics, "${ArtworkStore.hash(key.toByteArray(Charsets.UTF_8))}$MOSAIC_FILE")
 
   /** Whether [target] is there, marking it as used now so it outlives the ones that aren't. */
   private fun used(target: File): Boolean = target.isFile.also { if (it) target.setLastModified(System.currentTimeMillis()) }
 
-  /** The smallest file of [tile] sharp at [half] pixels. */
-  private fun file(tile: ArtworkTile, half: Int, online: (List<String>) -> File?): File? =
-    when (tile) {
-      is ArtworkTile.Online -> online(tile.addresses)
-      is ArtworkTile.Cached -> when {
-        half <= THUMBNAIL_SIDE -> ArtworkUris.thumbnailFile(artwork, tile.hash)
-        half <= ArtworkDimensions.MEDIUM_SIZE -> ArtworkUris.mediumFile(artwork, tile.hash)
-        else -> ArtworkUris.coverFile(artwork, tile.hash)
-      }
+  /** The smallest file of cover [hash] sharp at [half] pixels. */
+  private fun cover(hash: String, half: Int): File? =
+    when {
+      half <= THUMBNAIL_SIDE -> ArtworkUris.thumbnailFile(artwork, hash)
+      half <= ArtworkDimensions.MEDIUM_SIZE -> ArtworkUris.mediumFile(artwork, hash)
+      else -> ArtworkUris.coverFile(artwork, hash)
     }
 
   /** Draws [files] in reading order, each [half] pixels wide, one decoded at a time. */
@@ -122,13 +95,9 @@ class MosaicStore(
 
   private fun write(bitmap: Bitmap, target: File) {
     mosaics.mkdirs()
-    // Two screens may draw the same mosaic at once: each writes its own temp file.
-    val temp = File.createTempFile(".${target.name}", ".tmp", mosaics)
-    try {
+    ArtworkStore.writeAtomically(target) { temp ->
       val saved = temp.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, QUALITY, it) }
-      if (!saved || !temp.renameTo(target)) throw IOException("Could not write ${target.path}")
-    } finally {
-      temp.delete()
+      if (!saved) throw IOException("Could not write ${target.path}")
     }
   }
 
@@ -165,7 +134,11 @@ class MosaicStore(
     private const val THUMBNAIL_SIDE = 300
     private const val QUALITY = 90
 
-    /** Over a thousand list mosaics, or about a hundred of a playlist page's size. */
-    private const val MAX_BYTES = 32L * 1024 * 1024
+    /**
+     * Over three thousand list mosaics, or about three hundred of a playlist page's size, Android
+     * Auto's included: a large Library's stay drawn. It can be this much because it is `cacheDir`,
+     * which Android clears when the phone runs short of space.
+     */
+    private const val MAX_BYTES = 96L * 1024 * 1024
   }
 }

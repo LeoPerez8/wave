@@ -26,17 +26,13 @@ class MosaicStoreTest {
   private val hashes = listOf("a", "b", "c", "d").map { it.repeat(40) }
   private val tiles = hashes.map(ArtworkTile::Cached)
 
-  /** Online covers on the device, those the network has, and the work waiting for its thread. */
-  private val onDevice = mutableMapOf<String, File>()
+  /** The online covers the network has. */
   private val network = mutableMapOf<String, File>()
-  private val background = ArrayDeque<Runnable>()
 
   private fun store(maxBytes: Long = 1_000_000) = MosaicStore(
     artwork,
     mosaics,
-    cached = { it.firstNotNullOfOrNull(onDevice::get) },
-    download = { it.firstNotNullOfOrNull { address -> onDevice[address] ?: network[address]?.also { file -> onDevice[address] = file } } },
-    background = background::add,
+    download = { it.firstNotNullOfOrNull(network::get) },
     maxBytes = maxBytes,
   )
 
@@ -58,12 +54,12 @@ class MosaicStoreTest {
 
   @Test fun fourCoversAreDrawnOnceInReadingOrderAtTheSizeAsked() {
     thumbnails()
-    val drawn = store().forApp(tiles, 192)!!
+    val drawn = store().forApp(hashes, 192)!!
     assertEquals(192, BitmapFactory.decodeFile(drawn.path).width)
     assertEquals(colours, quarters(drawn))
     // Kept: served again with its covers gone.
     artwork.listFiles()!!.forEach(File::delete)
-    assertEquals(drawn, store().forApp(tiles, 192))
+    assertEquals(drawn, store().forApp(hashes, 192))
     assertEquals(listOf(drawn.name), mosaics.list()!!.toList())
   }
 
@@ -73,61 +69,43 @@ class MosaicStoreTest {
       image("${hash}_medium.jpg", Color.YELLOW, 640)
       image("$hash.png", Color.CYAN, 1000)
     }
-    assertEquals(colours, quarters(store().forApp(tiles, 384)!!))
-    assertEquals(List(4) { Color.YELLOW }, quarters(store().forApp(tiles, 768)!!))
-    val page = store().forApp(tiles, 1536)!!
+    assertEquals(colours, quarters(store().forApp(hashes, 384)!!))
+    assertEquals(List(4) { Color.YELLOW }, quarters(store().forApp(hashes, 768)!!))
+    val page = store().forApp(hashes, 1536)!!
     assertEquals(List(4) { Color.CYAN }, quarters(page))
     assertEquals(1536, BitmapFactory.decodeFile(page.path).width)
   }
 
   @Test fun changedCoversAreAnotherMosaic() {
     thumbnails()
-    val before = store().forApp(tiles, 192)!!
-    val after = store().forApp(tiles.reversed(), 192)!!
+    val before = store().forApp(hashes, 192)!!
+    val after = store().forApp(hashes.reversed(), 192)!!
     assertNotEquals(before, after)
     assertEquals(colours.reversed(), quarters(after))
   }
 
   @Test fun aMissingCoverLeavesTheScreenItsFourCovers() {
     thumbnails().first().delete()
-    assertNull(store().forApp(tiles, 192))
-    assertTrue("nothing to fetch", background.isEmpty())
+    assertNull(store().forApp(hashes, 192))
     assertFalse(mosaics.exists())
   }
 
   @Test fun anUnreadableCoverKeepsNothing() {
     thumbnails().first().writeText("not an image")
-    assertNull(store().forApp(tiles, 192))
+    assertNull(store().forApp(hashes, 192))
     assertTrue(mosaics.list().isNullOrEmpty())
-  }
-
-  @Test fun anOnlineCoverIsFetchedInTheBackgroundForTheNextTime() {
-    thumbnails()
-    val address = "https://i.ytimg.com/vi/abc/hq720.jpg"
-    val mixed = tiles.dropLast(1) + ArtworkTile.Online(listOf(address))
-    val store = store()
-    // Offline: the answer comes at once, and nothing is kept.
-    assertNull(store.forApp(mixed, 192))
-    assertNull(store.forApp(mixed, 192))
-    assertEquals("asked for once", 1, background.size)
-    background.removeFirst().run()
-    assertNull(store.forApp(mixed, 192))
-    network[address] = image("online.img", Color.MAGENTA, 320, 180)
-    background.removeFirst().run()
-    assertEquals(colours.dropLast(1) + Color.MAGENTA, quarters(store.forApp(mixed, 192)!!))
-    assertTrue(background.isEmpty())
   }
 
   @Test fun theMosaicUnusedLongestGoesPastTheCap() {
     thumbnails()
     val store = store()
-    val old = store.forApp(tiles, 192)!!
-    val other = store.forApp(tiles.reversed(), 192)!!
+    val old = store.forApp(hashes, 192)!!
+    val other = store.forApp(hashes.reversed(), 192)!!
     old.setLastModified(1_000)
     other.setLastModified(2_000)
     // Shown again, the older one is now the newest.
-    assertEquals(old, store.forApp(tiles, 192))
-    val latest = store(maxBytes = old.length() * 5 / 2).forApp(listOf(1, 0, 2, 3).map(tiles::get), 192)!!
+    assertEquals(old, store.forApp(hashes, 192))
+    val latest = store(maxBytes = old.length() * 5 / 2).forApp(listOf(1, 0, 2, 3).map(hashes::get), 192)!!
     assertEquals(setOf(old.name, latest.name), mosaics.list()!!.toSet())
   }
 

@@ -67,7 +67,7 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, { setTypedRel
         "export const persistedSetting=({onValue})=>{let value={}; onValue(value); return {get:()=>value,set:next=>{value=next; onValue(next)}}}",
       ),
       "@/lib/screenSight": stubModule(
-        "const h=globalThis.playlistRenderTest; export const useSightedStore=(subscribe,get)=>h.useStoreInSight(h.sight,subscribe,get)",
+        "const h=globalThis.playlistRenderTest; export const useScreenSight=()=>globalThis.playlistRenderTest.sight,useSightedStore=(subscribe,get)=>h.useStoreInSight(h.sight,subscribe,get)",
       ),
       "./PlaylistRecommendations": stubModule(
         "export const GoToSuggestions=null, PlaylistRecommendations=null, usePlaylistRecommendationsSelection=()=>({end:()=>{}}), suggestionsSectionHeight=()=>1, usePlaylistSuggestionsVisit=()=>null",

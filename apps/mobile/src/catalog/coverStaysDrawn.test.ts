@@ -38,24 +38,25 @@ const [{ Mosaic }, { Artwork }] = await loadWithStubs<
   // expo-image 58's `rerenderIfNeeded`: a new source loads while the drawn one stays, unless
   // `recyclingKey` changed with it (`clearViewBeforeChangingSource`). A new view starts blank.
   "expo-image": stubModule(`
-    import { useLayoutEffect, useRef } from ${react};
+    import { createElement, useLayoutEffect, useState } from ${react};
     const phone = globalThis.__phone;
-    export const Image = ({ source: { uri }, recyclingKey: key, onError, onLoad }) => {
-      const view = useRef(null);
+    export const Image = ({ source: { uri }, recyclingKey: key, onError, onLoad, style }) => {
+      const [image] = useState(() => ({}));
       useLayoutEffect(() => {
-        const image = (view.current ??= {});
         phone.images.add(image);
-        return () => { phone.images.delete(image); view.current = null; };
+        return () => { phone.images.delete(image); };
       }, []);
       useLayoutEffect(() => {
-        const image = view.current;
         if (image.uri !== uri) {
           if (image.key !== key) image.drawn = undefined;
           phone.loads.push(uri);
+          // Glide's memory cache: what another view shows is drawn without loading it.
+          for (const other of phone.images)
+            if (other !== image && other.drawn === uri) image.drawn = uri;
         }
         Object.assign(image, { uri, key, onError, onLoad });
       });
-      return null;
+      return createElement("image", { image, style });
     };
   `),
   "expo-sqlite/kv-store": stubModule(`
@@ -99,7 +100,11 @@ const [{ Mosaic }, { Artwork }] = await loadWithStubs<
 
 const url = (name: string, side = 120) =>
   `https://lh3.googleusercontent.com/${name}=w${side}-h${side}`;
-const file = (name: string) => `file:///data/covers/${name}.jpg`;
+const hash = (name: string) => name.charCodeAt(0).toString(16).repeat(20);
+/** A cover's original on the phone, as a playlist's `artworkPaths` hold it. */
+const path = (name: string) => `/data/user/0/dev.leoperez.wave/files/artwork/${hash(name)}.jpg`;
+/** The same file as cover recovery answers it. */
+const file = (name: string) => `file://${path(name)}`;
 
 /** What each view shows, in drawing order: undefined is blank. */
 const drawn = () => Array.from(phone.images, (image) => image.drawn);
@@ -137,90 +142,194 @@ beforeEach(() => {
   phone.ytMusic = true;
 });
 afterEach(async () => {
-  await act(() => screen.unmount());
+  await act(() => screen?.unmount());
   screen = undefined as never;
 });
 
 const NAMES = ["a", "b", "c", "d"];
-const provided = (name: string) =>
-  `content://dev.leoperez.wave.artwork/${name.charCodeAt(0).toString(16).repeat(20)}`;
 const mosaicOf = (paths: readonly string[], size = 40) => createElement(Mosaic, { paths, size });
 const views = () => Array.from(phone.images);
+const mosaicFor = (names: readonly string[], side = 192) =>
+  `content://dev.leoperez.wave.artwork/mosaic/${side}/${names.map(hash).join("/")}`;
 const isMosaic = ({ uri }: NativeImage) => uri.includes("/mosaic/");
 
-test("a playlist's cover is one image, from its first frame", async () => {
-  await show(mosaicOf(NAMES.map(provided)));
-  assert.equal(phone.images.size, 1);
-  assert.ok(isMosaic(views()[0]!));
-  arrive();
-  await settle();
-  assert.equal(phone.loads.length, 1);
+interface Host {
+  readonly props: { readonly image?: NativeImage; readonly style?: unknown; className?: string };
+  readonly children: readonly Host[] | null;
+}
+interface Box {
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
+}
+const flat = (style: unknown): Partial<Box> & { overflow?: string; backgroundColor?: string } =>
+  Array.isArray(style) ? Object.assign({}, ...style.map(flat)) : (style ?? {});
+
+/** The cover on top at each quarter of the mosaic shown, by name; undefined is the plain fill. */
+const quarters = (size = 40): (string | undefined)[] => {
+  const seen: (string | undefined)[] = [undefined, undefined, undefined, undefined];
+  const centres = seen.map((_, at) => [
+    ((at % 2) + 0.5) * (size / 2),
+    ((at >> 1) + 0.5) * (size / 2),
+  ]);
+  const inside = ({ left, top, width, height }: Box, [x, y]: readonly number[]) =>
+    x! > left && x! < left + width && y! > top && y! < top + height;
+  const draw = (host: Host, parent: Box, clips: readonly Box[], at: number) => {
+    const { className = "", image } = host.props;
+    const style = flat(host.props.style);
+    const { width = parent.width, height = parent.height } = style;
+    // The four tiles wrap in a row of two; anything else sits where its style says.
+    const box = {
+      left: parent.left + (style.left ?? (at % 2) * width),
+      top: parent.top + (style.top ?? (at >> 1) * height),
+      width,
+      height,
+    };
+    for (const [quarter, centre] of centres.entries()) {
+      if (![box, ...clips].every((each) => inside(each, centre))) continue;
+      if (image?.drawn !== undefined) {
+        const hashes = image.drawn.match(/[0-9a-f]{40}/g);
+        const part = isMosaic({ ...image, uri: image.drawn })
+          ? Number(centre[0]! > box.left + width / 2) +
+            2 * Number(centre[1]! > box.top + height / 2)
+          : 0;
+        seen[quarter] = hashes
+          ? String.fromCharCode(Number.parseInt(hashes[part]!.slice(0, 2), 16))
+          : new URL(image.drawn).pathname.slice(1).split("=")[0];
+      } else if (style.backgroundColor !== undefined || className.includes("bg-fill"))
+        seen[quarter] = undefined;
+    }
+    const within = style.overflow === "hidden" ? [box, ...clips] : clips;
+    for (const [index, child] of (host.children ?? []).entries())
+      draw(child, box, within, className.includes("flex-wrap") ? index : 0);
+  };
+  const root = screen.toJSON() as unknown as Host;
+  draw(root, { left: 0, top: 0, width: size, height: size }, [], 0);
+  return seen;
+};
+
+test("a playlist's cover is one image, from its first frame, in a row and on its page", async () => {
+  for (const [size, side] of [
+    [40, 192],
+    [240, 768],
+  ] as const) {
+    phone.loads.length = 0;
+    // The page's `artworkPaths` are originals; rows get thumbnails.
+    await show(mosaicOf(NAMES.map(path), size));
+    assert.deepEqual(phone.loads, [mosaicFor(NAMES, side)]);
+    await act(() => arrive());
+    await settle();
+    assert.equal(phone.loads.length, 1);
+    assert.deepEqual(quarters(size), NAMES);
+  }
 });
 
-test("a mosaic stays drawn while its covers move to the files kept on the device", async () => {
-  for (const name of NAMES) phone.kept.set(url(name), provided(name));
-  await show(mosaicOf(NAMES.map((name) => url(name))));
-  arrive();
-  const [before] = drawn();
-  assert.ok(before);
-  await settle();
-  assert.equal(phone.images.size, 1);
-  assert.notEqual(views()[0]!.uri, before, "it asked for the mosaic of the files");
-  assert.deepEqual(drawn(), [before], "and shows the one it has until that arrives");
-  assert.ok(phone.loads.length <= 5, "no more loads than a mosaic and its files");
+test("online covers show as four until the phone keeps them all, then the image takes over", async () => {
+  for (const visit of ["first", "second"]) {
+    phone.loads.length = 0;
+    await show(mosaicOf(NAMES.map((name) => url(name))));
+    assert.deepEqual(
+      phone.loads,
+      NAMES.map((name) => url(name)),
+      `${visit} visit: its own images, as they always were`,
+    );
+    await act(() => arrive());
+    for (const name of NAMES) phone.kept.set(url(name), file(name));
+    await settle();
+    assert.ok(phone.loads.includes(mosaicFor(NAMES)), `${visit} visit: the kept files as one`);
+    assert.deepEqual(quarters(), NAMES, "the covers stay while it loads");
+    await act(() => arrive());
+    assert.deepEqual(
+      views().map(({ uri }) => uri),
+      [mosaicFor(NAMES)],
+    );
+    assert.deepEqual(quarters(), NAMES);
+    await act(() => screen.unmount());
+    screen = undefined as never;
+  }
 });
 
-test("a mosaic that can't be drawn shows its four covers, which leave only once it is", async () => {
-  await show(mosaicOf(NAMES.map((name) => url(name))));
-  const [mosaic] = views();
-  await fail(mosaic!.uri);
-  const tiles = () => views().filter((image) => !isMosaic(image));
-  assert.deepEqual(
-    tiles().map(({ uri }) => uri),
-    NAMES.map((name) => url(name)),
-  );
-  for (const tile of tiles()) tile.drawn = tile.uri;
-  // The device's files are found, and make a mosaic that can be drawn.
-  for (const name of NAMES) phone.kept.set(url(name), provided(name));
-  await settle();
-  assert.equal(tiles().length, 4, "the covers stay while it loads");
-  assert.ok(tiles().every((tile) => tile.drawn !== undefined));
+test("a mosaic with one cover online or missing never asks for the image", async () => {
+  const mixed = [...NAMES.slice(0, 3).map(path), url("d")];
+  await show(mosaicOf(mixed));
   await act(() => arrive());
-  assert.equal(phone.images.size, 1);
-  assert.equal(drawn()[0], views()[0]!.uri);
+  await settle();
+  assert.deepEqual(quarters(), NAMES);
+  phone.ytMusic = false;
+  await show(mosaicOf([...mixed]));
+  assert.deepEqual(quarters(), ["a", "b", "c", undefined]);
+  assert.ok(!phone.loads.some((uri) => uri.includes("/mosaic/")));
 });
 
-test("a mosaic missing a cover shows the ones it has, then one image when it turns up", async () => {
-  phone.ytMusic = false;
-  phone.kept.set(url("d"), provided("d"));
-  await show(mosaicOf([...NAMES.slice(0, 3).map(provided), url("d")]));
+test("a mosaic that can't be drawn shows its four covers", async () => {
+  await show(mosaicOf(NAMES.map(path)));
+  await fail(mosaicFor(NAMES));
+  await act(() => arrive());
+  assert.deepEqual(quarters(), NAMES);
+});
+
+/** Each edit of the mosaic a, b, c, d: the covers after it. */
+const EDITS = {
+  "one replaced": ["a", "b", "c", "e"],
+  "two replaced": ["a", "e", "c", "f"],
+  "one added first": ["e", "a", "b", "c"],
+  "two added first": ["e", "f", "a", "b"],
+  "the first removed": ["b", "c", "d", "e"],
+  reordered: ["d", "c", "b", "a"],
+};
+for (const [edit, after] of Object.entries(EDITS))
+  test(`${edit}: the covers it still has stay, and no other playlist's shows`, async () => {
+    await show(mosaicOf(NAMES.map(path)));
+    await act(() => arrive());
+    await show(mosaicOf(after.map(path)));
+    const kept = after.map((name) => (NAMES.includes(name) ? name : undefined));
+    assert.deepEqual(quarters(), kept, "at once, as when each cover was its own image");
+    // The new image fails: nothing of the old one covers the right tiles.
+    await fail(mosaicFor(after));
+    assert.deepEqual(quarters(), kept);
+    for (const image of views()) if (!isMosaic(image)) image.drawn = image.uri;
+    await act(() => {
+      for (const image of views()) if (!isMosaic(image)) image.onLoad?.();
+    });
+    assert.deepEqual(quarters(), after);
+  });
+
+test("an edited mosaic is one image again once the new one has loaded", async () => {
+  await show(mosaicOf(NAMES.map(path)));
+  await act(() => arrive());
+  const after = ["e", "a", "b", "c"];
+  await show(mosaicOf(after.map(path)));
+  await act(() => arrive());
   assert.deepEqual(
     views().map(({ uri }) => uri),
-    NAMES.slice(0, 3).map((name) => provided(name).replace("artwork/", "artwork/thumbnail/")),
-    "no address is asked for with YT Music off",
+    [mosaicFor(after)],
   );
-  await act(() => arrive());
-  await settle();
-  assert.equal(views().filter(isMosaic).length, 1);
-  assert.equal(phone.images.size, 5, "the covers stay under it");
-  await act(() => arrive());
-  assert.equal(phone.images.size, 1);
+  assert.deepEqual(quarters(), after);
 });
 
-test("an edit that swaps one cover keeps the mosaic drawn, another playlist's starts blank", async () => {
-  await show(mosaicOf(NAMES.map(provided)));
-  arrive();
-  const before = drawn();
-  await show(mosaicOf(["e", "a", "b", "c"].map(provided)));
-  assert.equal(phone.loads.length, 2);
-  assert.deepEqual(drawn(), before);
-  arrive();
-  await show(mosaicOf(["f", "g", "h", "i"].map(provided)));
-  assert.deepEqual(drawn(), [undefined]);
+test("an online cover added to a drawn mosaic leaves the others drawn", async () => {
+  await show(mosaicOf(NAMES.map(path)));
+  await act(() => arrive());
+  await show(mosaicOf([url("e"), ...NAMES.slice(0, 3).map(path)]));
+  assert.deepEqual(quarters(), [undefined, "a", "b", "c"]);
+  await act(() => arrive());
+  assert.deepEqual(quarters(), ["e", "a", "b", "c"]);
+});
+
+test("a recycled row with no cover in common starts blank", async () => {
+  await show(mosaicOf(NAMES.map(path)));
+  await act(() => arrive());
+  const next = ["f", "g", "h", "i"];
+  await show(mosaicOf(next.map(path)));
+  assert.deepEqual(quarters(), [undefined, undefined, undefined, undefined]);
+  assert.equal(phone.images.size, 1);
+  await act(() => arrive());
+  assert.deepEqual(quarters(), next);
 });
 
 test("a mosaic larger than any the device draws shows its four covers", async () => {
-  await show(mosaicOf(NAMES.map(provided), 600));
+  await show(mosaicOf(NAMES.map(path), 600));
   assert.equal(phone.images.size, 4);
   assert.ok(!views().some(isMosaic));
 });

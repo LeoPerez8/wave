@@ -1,4 +1,4 @@
-import { fileUri, sizedCoverUrls } from "@wave/core";
+import { fileUri } from "@wave/core";
 
 export type ArtworkSize = "thumbnail" | "medium" | "original";
 
@@ -16,6 +16,13 @@ export interface ArtworkSource {
     | null
     | undefined;
 }
+
+/** A cover kept on the device: its original, or a size made from it. Not a playlist's own image. */
+const KEPT_COVER =
+  /^(?:file:\/\/)?\/(?:[^/]+\/)*artwork\/([0-9a-f]{40})(?:_(thumb|medium)\.jpg|\.(?:jpg|png|webp|gif|bmp|img))$/;
+/** The same cover as the artwork provider serves it. */
+const SERVED_COVER =
+  /^content:\/\/dev\.leoperez\.wave\.artwork\/(?:(thumbnail|medium)\/)?([0-9a-f]{40})$/;
 
 /** The size covering a display's long side in physical pixels. */
 const artworkSize = (pixels: number): ArtworkSize =>
@@ -40,12 +47,8 @@ export function artworkUri(
   if (playlistImage != null)
     return fileUri(`${playlistImage[1]}${requested === "thumbnail" ? "_thumb" : ""}.jpg`);
   // Only embedded artwork uses derived sizes. Photos keep their own files.
-  const local = cachedPath?.match(
-    /^(?:file:\/\/)?\/(?:[^/]+\/)*artwork\/([0-9a-f]{40})(?:_(thumb|medium)\.jpg|\.(?:jpg|png|webp|gif|bmp|img))$/,
-  );
-  const served = cachedPath?.match(
-    /^content:\/\/dev\.leoperez\.wave\.artwork\/(?:(thumbnail|medium)\/)?([0-9a-f]{40})$/,
-  );
+  const local = cachedPath?.match(KEPT_COVER);
+  const served = cachedPath?.match(SERVED_COVER);
   const hash = local?.[1] ?? served?.[2];
   const sameLocalSize =
     local !== null &&
@@ -77,33 +80,19 @@ export function artworkUri(
 /** The sizes the provider draws a mosaic at (`ArtworkUris.MOSAIC_SIDES` in Kotlin), in pixels. */
 const MOSAIC_SIDES = [192, 384, 768, 1536];
 
-const PROVIDER_COVER =
-  /^content:\/\/dev\.leoperez\.wave\.artwork\/(?:(?:thumbnail|medium)\/)?([0-9a-f]{40})$/;
-
-/** A cover as a segment of a mosaic's URI, [half] pixels wide; undefined when the provider can't read it. */
-const mosaicSegment = (cover: string | undefined, half: number): string | undefined => {
-  const hash = cover?.match(PROVIDER_COVER)?.[1];
-  if (hash !== undefined) return hash;
-  if (cover === undefined || !/^https:\/\/[\x21-\x7e]+$/.test(cover)) return undefined;
-  const addresses = sizedCoverUrls(cover, half);
-  // The last of several only stands in for the sharp ones, and a mosaic is kept as it was drawn.
-  const sharp = addresses.length > 1 ? addresses.slice(0, -1) : addresses;
-  const encoded = btoa(sharp.join("\n"));
-  return `o.${encoded.replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "")}`;
-};
-
 /**
  * One image of four [covers] in a 2×2 square, shown [pixels] physical pixels wide: Android's
- * artwork provider draws it once and keeps it (`MosaicStore`). Undefined when a cover is missing or
- * isn't one the provider reads, or when it shows larger than any size it draws.
+ * artwork provider draws it once and keeps it (`MosaicStore`). Undefined unless all four are kept
+ * on the device, or when it shows larger than any size the provider draws.
  */
 export function mosaicUri(
   covers: readonly (string | undefined)[],
   pixels: number,
 ): string | undefined {
   const side = MOSAIC_SIDES.find((size) => size >= pixels);
-  if (side === undefined || covers.length !== 4) return undefined;
-  const segments = covers.map((cover) => mosaicSegment(cover, side / 2));
-  if (segments.includes(undefined)) return undefined;
-  return `content://dev.leoperez.wave.artwork/mosaic/${side}/${segments.join("/")}`;
+  const hashes = covers.flatMap(
+    (cover) => cover?.match(KEPT_COVER)?.[1] ?? cover?.match(SERVED_COVER)?.[2] ?? [],
+  );
+  if (side === undefined || covers.length !== 4 || hashes.length !== 4) return undefined;
+  return `content://dev.leoperez.wave.artwork/mosaic/${side}/${hashes.join("/")}`;
 }

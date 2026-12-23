@@ -139,35 +139,43 @@ test("a mosaic is one image named by its covers and the smallest size sharp enou
   assert.equal(mosaicUri(kept, 1537), undefined, "none is that sharp");
 });
 
-test("an online cover is named by its addresses at the size it shows, never its stand-in", () => {
-  const with4th = (address: string, pixels: number) =>
-    mosaicUri([...kept.slice(0, 3), address], pixels)
-      ?.split("/")
-      .at(-1);
-  // The same literal as `ArtworkUrisTest`, which reads it.
-  assert.equal(
-    with4th("https://i.scdn.co/image/ab67616d00001e02abc", 384),
-    "o.aHR0cHM6Ly9pLnNjZG4uY28vaW1hZ2UvYWI2NzYxNmQwMDAwMWUwMmFiYw",
+test("a cover kept on the device is named by its hash, whichever address of it is given", () => {
+  const files = "/data/user/0/dev.leoperez.wave/files/artwork";
+  const mosaic = `${provider}/mosaic/384/${a}/${b}/${c}/${d}`;
+  // As cover recovery answers (`cacheArtwork`'s path), and a playlist's `artworkPaths`.
+  const originals = [`${a}.jpg`, `${b}.png`, `${c}.webp`, `${d}.img`].map(
+    (name) => `${files}/${name}`,
   );
-  const addresses = (segment: string | undefined) =>
-    Buffer.from(segment!.slice(2), "base64url").toString().split("\n");
-  const album = "https://lh3.googleusercontent.com/x?a=1=w120-h120";
-  assert.deepEqual(addresses(with4th(album, 192)), [album]);
-  assert.deepEqual(addresses(with4th(album, 768)), [
-    "https://lh3.googleusercontent.com/x?a=1=w384-h384",
-  ]);
-  assert.deepEqual(addresses(with4th("https://i.ytimg.com/vi/abc/mqdefault.jpg", 768)), [
-    "https://i.ytimg.com/vi/abc/hq720.jpg",
-    "https://i.ytimg.com/vi/abc/maxresdefault.jpg",
-  ]);
+  assert.equal(
+    mosaicUri(
+      originals.map((path) => artworkUri(path, "original")),
+      384,
+    ),
+    mosaic,
+  );
+  assert.equal(mosaicUri(originals, 384), mosaic);
+  assert.equal(
+    mosaicUri(
+      [
+        `file://${files}/${a}_thumb.jpg`,
+        `file://${files}/${b}_medium.jpg`,
+        `${provider}/thumbnail/${c}`,
+        `${provider}/medium/${d}`,
+      ],
+      384,
+    ),
+    mosaic,
+  );
 });
 
-test("a mosaic with a cover the provider can't read has no single image", () => {
+test("a mosaic with a cover online, missing or outside the kept covers has no single image", () => {
   assert.equal(mosaicUri(kept.slice(0, 3), 144), undefined);
-  assert.equal(mosaicUri([...kept.slice(0, 3), undefined], 144), undefined);
-  assert.equal(mosaicUri([...kept.slice(0, 3), "file:///photos/x.jpg"], 144), undefined);
-  assert.equal(
-    mosaicUri([...kept.slice(0, 3), "https://lh3.googleusercontent.com/é"], 144),
+  for (const other of [
     undefined,
-  );
+    "file:///photos/x.jpg",
+    `file:///data/user/0/dev.leoperez.wave/files/artwork/playlists/${d}.jpg`,
+    "https://lh3.googleusercontent.com/x=w120-h120",
+    `https://covers.example/artwork/${d}.jpg`,
+  ])
+    assert.equal(mosaicUri([...kept.slice(0, 3), other], 144), undefined, other);
 });

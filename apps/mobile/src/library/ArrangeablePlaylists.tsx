@@ -257,6 +257,7 @@ export const ArrangeablePlaylists = memo(function ArrangeablePlaylists({
     count: shown.length,
     cells,
     bottomInset,
+    initialOffset: find.initialOffset,
     move: (from, to) => moveShownPlaylist(idsRef.current, from, to),
   });
   useLayoutEffect(() => {

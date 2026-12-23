@@ -8,7 +8,6 @@ import android.os.ParcelFileDescriptor
 import expo.modules.wavenative.log.WaveLog
 import java.io.File
 import java.io.FileNotFoundException
-import java.util.concurrent.Executors
 import kotlin.concurrent.thread
 
 /**
@@ -28,14 +27,7 @@ class ArtworkProvider : ContentProvider() {
     MosaicStore(
       artwork = File(context.filesDir, ARTWORK_DIR),
       mosaics = File(context.cacheDir, MOSAIC_DIR),
-      cached = { addresses -> addresses.map { onlineFile(online, it) }.firstOrNull(File::isFile) },
       download = { addresses -> onlineCover(online, addresses) },
-      background = Executors.newSingleThreadExecutor { work ->
-        Thread(work, "WaveMosaics").apply {
-          isDaemon = true
-          priority = Thread.MIN_PRIORITY
-        }
-      },
     )
   }
 
@@ -60,8 +52,8 @@ class ArtworkProvider : ContentProvider() {
       is ArtworkRequest.Medium -> ArtworkUris.mediumFile(directory, request.hash)
       is ArtworkRequest.Thumbnail -> ArtworkUris.thumbnailFile(directory, request.hash)
       is ArtworkRequest.Online -> onlineCover(File(context.cacheDir, ONLINE_DIR), request.addresses)
-      is ArtworkRequest.Mosaic ->
-        if (request.side == null) mosaics.forAuto(request.tiles) else mosaics.forApp(request.tiles, request.side)
+      is ArtworkRequest.Mosaic -> mosaics.forAuto(request.tiles)
+      is ArtworkRequest.ScreenMosaic -> mosaics.forApp(request.hashes, request.side)
       null -> null
     } ?: throw FileNotFoundException(uri.toString())
     return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
@@ -72,11 +64,8 @@ class ArtworkProvider : ContentProvider() {
       null -> null
       // Covers keep their original format; image decoders sniff it anyway.
       is ArtworkRequest.Cover, is ArtworkRequest.Medium, is ArtworkRequest.Thumbnail, is ArtworkRequest.Online -> "image/*"
-      is ArtworkRequest.Mosaic -> "image/jpeg"
+      is ArtworkRequest.Mosaic, is ArtworkRequest.ScreenMosaic -> "image/jpeg"
     }
-
-  private fun onlineFile(cache: File, address: String) =
-    File(cache, "${ArtworkStore.hash(address.toByteArray(Charsets.UTF_8))}${ArtworkUris.ONLINE_FILE}")
 
   /**
    * The first of [addresses] that has an image, from [cache] or downloaded
@@ -86,7 +75,7 @@ class ArtworkProvider : ContentProvider() {
    */
   private fun onlineCover(cache: File, addresses: List<String>): File? =
     addresses.firstNotNullOfOrNull { address ->
-      val target = onlineFile(cache, address)
+      val target = File(cache, "${ArtworkStore.hash(address.toByteArray(Charsets.UTF_8))}${ArtworkUris.ONLINE_FILE}")
       if (target.isFile) return@firstNotNullOfOrNull target
       runCatching {
         val image = ArtistPhotoStore.httpGet(address)

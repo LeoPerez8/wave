@@ -2,6 +2,7 @@ package expo.modules.wavenative.artwork
 
 import expo.modules.wavenative.Fixtures
 import java.io.File
+import java.io.FileFilter
 import java.util.Base64
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -153,16 +154,17 @@ class ArtworkUrisTest {
     )
   }
 
-  /** The same literal as `mosaicUri`'s test in packages/client: JS writes it, this reads it. */
+  /** The same shape as `mosaicUri`'s in packages/client: JS writes it, this reads it. */
   @Test
-  fun aScreensMosaicCarriesItsSize() {
-    val online = "o.aHR0cHM6Ly9pLnNjZG4uY28vaW1hZ2UvYWI2NzYxNmQwMDAwMWUwMmFiYw"
-    val uri = "content://$authority/mosaic/384/$a/$b/$c/$online"
-    val tiles = listOf(a, b, c).map(ArtworkTile::Cached) + ArtworkTile.Online(listOf("https://i.scdn.co/image/ab67616d00001e02abc"))
-    assertEquals(ArtworkRequest.Mosaic(tiles, side = 384), ArtworkUris.parse(authority, uri))
+  fun aScreensMosaicCarriesItsSizeAndOnlyCoversOnTheDevice() {
+    val uri = "content://$authority/mosaic/384/$a/$b/$c/$d"
+    assertEquals(ArtworkRequest.ScreenMosaic(listOf(a, b, c, d), side = 384), ArtworkUris.parse(authority, uri))
     // Other sizes would let another app fill the cache.
     assertNull(ArtworkUris.parse(authority, uri.replace("/384/", "/385/")))
     assertNull(ArtworkUris.parse(authority, "content://$authority/mosaic/384/$a/$b/$c"))
+    // An online cover would be downloaded here and by the cover's own image.
+    val online = "o.aHR0cHM6Ly9pLnNjZG4uY28vaW1hZ2UvYWI2NzYxNmQwMDAwMWUwMmFiYw"
+    assertNull(ArtworkUris.parse(authority, "content://$authority/mosaic/384/$a/$b/$c/$online"))
   }
 
   @Test
@@ -194,6 +196,26 @@ class ArtworkUrisTest {
     val partial = File(dir, ".partial.img.tmp").apply { writeBytes(ByteArray(10)) }
     ArtworkUris.trimCache(dir, new, maxBytes = 20, ending = ArtworkUris.ONLINE_FILE)
     assertEquals(listOf(false, true, true, true), listOf(old, middle, new, partial).map(File::exists))
+  }
+
+  /** [name] in [folder], counting how often its time is read. */
+  private class TimedFile(folder: File, name: String, private val reads: MutableList<String>) : File(folder, name) {
+    override fun lastModified(): Long = super.lastModified().also { reads += name }
+  }
+
+  @Test
+  fun trimmingReadsNoTimeUnderTheCapAndEachOnceOverIt() {
+    val dir = Fixtures.tempDir()
+    val reads = mutableListOf<String>()
+    val files = List(5) { index -> TimedFile(dir, "$index.img", reads).apply { writeBytes(ByteArray(10)) } }
+    val folder = object : File(dir.path) {
+      override fun listFiles(filter: FileFilter?): Array<File> = files.filter { it.exists() }.toTypedArray()
+    }
+    ArtworkUris.trimCache(folder, files[0], maxBytes = 50, ending = ArtworkUris.ONLINE_FILE)
+    assertEquals(emptyList<String>(), reads)
+    ArtworkUris.trimCache(folder, files[0], maxBytes = 20, ending = ArtworkUris.ONLINE_FILE)
+    assertEquals(files.map(File::getName), reads.sorted())
+    assertEquals(2, files.count(File::exists))
   }
 
   @Test

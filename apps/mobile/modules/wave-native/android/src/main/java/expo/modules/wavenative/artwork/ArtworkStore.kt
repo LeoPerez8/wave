@@ -119,15 +119,25 @@ class ArtworkStore(private val directory: File, private val processor: ArtworkPr
         else -> "img"
       }
 
-    /** Writes through a temp file and a rename, so a crash never leaves a half-written image behind. */
-    fun writeAtomically(target: File, bytes: ByteArray) {
-      // Two threads may fetch the same cover: each writes its own temp file.
-      val temp = File.createTempFile(".${target.name}", ".tmp", target.parentFile)
-      try {
-        temp.writeBytes(bytes)
-        if (!temp.renameTo(target)) throw IOException("Could not write ${target.path}")
-      } finally {
-        temp.delete()
+    /** One per group of targets, so writes of the same one take turns and most others don't wait. */
+    private val writing = Array(16) { Any() }
+
+    fun writeAtomically(target: File, bytes: ByteArray) = writeAtomically(target) { it.writeBytes(bytes) }
+
+    /**
+     * Has [write] fill a temp file, then renames it, so a crash never leaves a half-written image
+     * behind. The temp file's name is the target's own: one a killed write left is written over
+     * by the next. Two threads may write the same image, so they take turns.
+     */
+    fun writeAtomically(target: File, write: (File) -> Unit) {
+      synchronized(writing[target.path.hashCode() and (writing.size - 1)]) {
+        val temp = File(target.parentFile, ".${target.name}.tmp")
+        try {
+          write(temp)
+          if (!temp.renameTo(target)) throw IOException("Could not write ${target.path}")
+        } finally {
+          temp.delete()
+        }
       }
     }
   }

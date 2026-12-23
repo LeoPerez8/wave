@@ -17,8 +17,11 @@ sealed interface ArtworkRequest {
   /** A tile-sized embedded cover, falling back to the original while migration is pending. */
   data class Medium(val hash: String) : ArtworkRequest
 
-  /** A playlist's 2×2 mosaic of four covers (Core's `playlistMosaic`), in reading order; for Wave's own screens, [side] pixels wide. */
-  data class Mosaic(val tiles: List<ArtworkTile>, val side: Int? = null) : ArtworkRequest
+  /** A playlist's 2×2 mosaic of four covers (Core's `playlistMosaic`), in reading order. */
+  data class Mosaic(val tiles: List<ArtworkTile>) : ArtworkRequest
+
+  /** That mosaic for Wave's own screens, [side] pixels wide: only of covers kept on the device. */
+  data class ScreenMosaic(val hashes: List<String>, val side: Int) : ArtworkRequest
 }
 
 /** A mosaic's tile: a cached cover, or an online one. */
@@ -133,8 +136,8 @@ object ArtworkUris {
     return text?.split('\n')?.takeIf { addresses -> addresses.all(ONLINE_COVER::matches) }
   }
 
-  private fun mosaic(segments: List<String>, side: Int?): ArtworkRequest? =
-    segments.map(::tile).takeIf { null !in it }?.let { ArtworkRequest.Mosaic(it.filterNotNull(), side) }
+  private fun mosaic(segments: List<String>): ArtworkRequest? =
+    segments.map(::tile).takeIf { null !in it }?.let { ArtworkRequest.Mosaic(it.filterNotNull()) }
 
   /** What [uri] asks for, or null when it isn't a well-formed artwork URI of [authority]. */
   fun parse(authority: String, uri: String): ArtworkRequest? {
@@ -151,9 +154,9 @@ object ArtworkUris {
           null -> null
         }
       segments.size == MOSAIC_TILES + 1 && segments[0] == MOSAIC ->
-        mosaic(segments.drop(1), null)
+        mosaic(segments.drop(1))
       segments.size == MOSAIC_TILES + 2 && segments[0] == MOSAIC && segments[1] in MOSAIC_SIDES ->
-        mosaic(segments.drop(2), segments[1].toInt())
+        segments.drop(2).takeIf { it.all(::isHash) }?.let { ArtworkRequest.ScreenMosaic(it, segments[1].toInt()) }
       else -> null
     }
   }
@@ -182,12 +185,14 @@ object ArtworkUris {
 
   /**
    * Deletes the oldest of [folder]'s files ending in [ending] until the rest take up to
-   * [maxBytes]. Never [keep], the one just written.
+   * [maxBytes]. Never [keep], the one just written. Each time is read once, before sorting:
+   * another thread may mark a file as used meanwhile, and a sort whose times move throws.
    */
   fun trimCache(folder: File, keep: File, maxBytes: Long, ending: String) {
     val files = folder.listFiles { file -> file.name.endsWith(ending) }.orEmpty()
     var total = files.sumOf { it.length() }
-    for (file in files.sortedBy { it.lastModified() }) {
+    if (total <= maxBytes) return
+    for ((file) in files.map { it to it.lastModified() }.sortedBy { (_, used) -> used }) {
       if (total <= maxBytes) return
       if (file == keep) continue
       total -= file.length()

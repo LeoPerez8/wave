@@ -50,8 +50,8 @@ export const rowWindow = (
 /**
  * The indices to mount for [window], in order, plus [keep] (the row being
  * dragged, or -1) when it has scrolled out of it: unmounting it would end the drag.
- * [limit] caps how many of the window's rows mount, from its start, while a
- * first mount is spread over frames (#1440); a dragged row stays mounted past it.
+ * [limit] caps how many of the window's rows mount, from its start, in a list's
+ * first commit (#2700); a dragged row stays mounted past it.
  */
 export const windowRows = (
   window: RowWindow,
