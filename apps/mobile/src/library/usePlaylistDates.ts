@@ -47,8 +47,8 @@ const playlistDates = (entries: readonly PlaylistEntryRow[]) => {
       if (!visible)
         visible = group.some(
           (song) =>
-            releaseSongDate(song, shown.dates, shown.typed) !==
-            releaseSongDate(song, changed ?? shown.dates, typed),
+            releaseSongDate(song, shown.dates, shown.typed, key) !==
+            releaseSongDate(song, changed ?? shown.dates, typed, key),
         );
     }
     if (visible) shown = { dates: changed ?? shown.dates, typed };

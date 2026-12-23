@@ -223,6 +223,85 @@ describe("which song a typed date is for", () => {
     assert.equal(typedReleaseEntry(dates, { ...intro(null), title: "Outro" }), null);
   });
 
+  /** [song], counting the reads of the names a lookup would have to normalise. */
+  const counted = (song: ReturnType<typeof intro>) => {
+    const read = { title: 0, artist: 0, album: 0 };
+    return {
+      read,
+      song: {
+        get title() {
+          read.title++;
+          return song.title;
+        },
+        get artist() {
+          read.artist++;
+          return song.artist;
+        },
+        get album() {
+          read.album++;
+          return song.album;
+        },
+      },
+    };
+  };
+
+  test("with no typed dates, no name is read", () => {
+    const { song, read } = counted(intro("xx"));
+    assert.equal(typedReleaseEntry({}, song), null);
+    assert.deepEqual(read, { title: 0, artist: 0, album: 0 });
+  });
+
+  test("given the song's answer key, only a song sharing a typed date's reads its album", () => {
+    const dates = typed([intro("xx"), "2009"]);
+    const other = { ...intro("xx"), title: "Outro" };
+    const missed = counted(other);
+    assert.equal(typedReleaseEntry(dates, missed.song, releaseAnswerKey(other)), null);
+    assert.deepEqual(missed.read, { title: 0, artist: 0, album: 0 });
+    const found = counted(intro("xx"));
+    assert.equal(typedReleaseDateOf(dates, found.song, releaseAnswerKey(intro("xx"))), "2009");
+    assert.equal(found.read.title + found.read.artist, 0);
+  });
+
+  test("finds what the rule that normalised every name found, on random songs and dates", () => {
+    // The old rule, written with the public keys.
+    const old = (dates: Readonly<Record<string, string>>, song: ReturnType<typeof intro>) => {
+      const entry = (key: string) => (dates[key] === undefined ? null : { key, date: dates[key] });
+      const exact = entry(typedReleaseKey(song));
+      if (exact !== null) return exact;
+      if (JSON.parse(typedReleaseKey(song))[2] !== "")
+        return entry(typedReleaseKey({ ...song, album: null }));
+      const keys = Object.keys(dates).filter(
+        (key) => typedReleaseAnswerKey(key) === releaseAnswerKey(song),
+      );
+      return keys.length === 1 ? entry(keys[0]!) : null;
+    };
+    let seed = 2693;
+    const pick = <A>(values: readonly A[]): A => {
+      seed = (Math.imul(seed, 1_664_525) + 1_013_904_223) >>> 0;
+      return values[Math.floor((seed / 2 ** 32) * values.length)]!;
+    };
+    const randomSong = () => ({
+      title: pick(["Intro", "INTRO", "Água", "agua", 'Say "Hi"', "東京", ""]),
+      artist: pick(["The xx", "xx", "Björk", "bjork", "A\\B"]),
+      album: pick([null, "", "Unknown Album", "xx", "XX (Deluxe Edition)", "Coexist", 'A "B"']),
+    });
+    let found = 0;
+    for (let round = 0; round < 400; round++) {
+      const dates: Record<string, string> = {};
+      for (let size = pick([0, 1, 3, 12]); size > 0; size--)
+        dates[pick([typedReleaseKey(randomSong()), typedReleaseKey(randomSong()), "legacy"])] =
+          pick(["1985", "1991-06", "2009-08-17"]);
+      for (let index = 0; index < 20; index++) {
+        const song = randomSong();
+        const expected = old(dates, song);
+        if (expected !== null) found++;
+        assert.deepEqual(typedReleaseEntry(dates, song), expected);
+        assert.deepEqual(typedReleaseEntry(dates, song, releaseAnswerKey(song)), expected);
+      }
+    }
+    assert.ok(found > 500);
+  });
+
   test("the lookup's answers are kept by title and artist alone", () => {
     assert.equal(releaseAnswerKey(intro("xx")), releaseAnswerKey(intro("Coexist")));
     assert.notEqual(typedReleaseKey(intro("xx")), typedReleaseKey(intro("Coexist")));
