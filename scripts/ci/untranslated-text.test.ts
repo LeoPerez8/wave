@@ -72,6 +72,16 @@ test("report mode lists findings per file; strict mode rejects the same findings
   assert.doesNotThrow(() => checkTextFindings([], true));
 });
 
+test("finds what TalkBack reads as a control's value, and leaves other text properties", () => {
+  assert.deepEqual(
+    findUntranslatedText(
+      "apps/mobile/src/example.tsx",
+      '<View accessibilityValue={{ text: `${hue} degrees` }} sample={{ text: "WAVE" }} />;',
+    ).map(({ text }) => text),
+    ["${hue} degrees"],
+  );
+});
+
 test("handles JSX expressions, conditional labels, multiline alerts and confirm actions", () => {
   const source = [
     '<BodyText>{count === 1 ? "One song" : `${count} songs`}</BodyText>;',

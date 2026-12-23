@@ -30,7 +30,8 @@ const remembered = stubModule(`
 const starts = stubModule(`
   export const calls = [];
   export const jamCalls = [];
-  export const startDj = (...args) => { calls.push(args); return Promise.resolve("started"); };
+  export const outcome = { next: "started" };
+  export const startDj = (...args) => { calls.push(args); return Promise.resolve(outcome.next); };
   export const startJam = (...args) => { jamCalls.push(args); return Promise.resolve("started"); };
 `);
 const jamCard = stubModule(`
@@ -43,7 +44,7 @@ const [{ DjCard }, { ran }, rememberedModule, startsModule, jamModule] = await l
     typeof import("./DjCard.tsx"),
     { ran: unknown[] },
     { state: { tiles: unknown[]; settings: unknown } },
-    { calls: unknown[][]; jamCalls: unknown[][] },
+    { calls: unknown[][]; jamCalls: unknown[][]; outcome: { next: string } },
     { state: { card: unknown } },
   ]
 >([import.meta.resolve("./DjCard.tsx"), runtime, remembered, starts, jamCard], {
@@ -126,6 +127,55 @@ test("a remembered selection gives Play the only action and starts the remembere
   rememberedState.tiles = [];
 });
 
+test("a failed start's line goes when the settings, the artists or the mode change", async () => {
+  const { djArtistTile } = await import("@wave/core");
+  const tiles = ["Deftones", "Linkin Park"].map((name) => djArtistTile(name));
+  const remembered = rememberedModule.state;
+  let renderer: ReturnType<typeof create> | undefined;
+  const failed = () => renderer!.root.findAllByType("failed" as never).length > 0;
+  /** Play fails with DJ as it's now; then [change] and a redraw. */
+  const failThen = async (change: () => void) => {
+    remembered.tiles = [tiles[0]];
+    remembered.settings = { newMusic: 0.6 };
+    jamModule.state.card = null;
+    startsModule.outcome.next = "failed";
+    act(() => {
+      renderer = create(createElement(DjCard, { key: "card" }));
+    });
+    await act(async () => {
+      await renderer!.root.findByType("textButton" as never).props.onPress();
+    });
+    assert.equal(failed(), true);
+    change();
+    act(() => renderer!.update(createElement(DjCard, { key: "card" })));
+    assert.equal(failed(), false);
+    // Back as it was when it failed: that failure is over.
+    remembered.tiles = [tiles[0]];
+    remembered.settings = { newMusic: 0.6 };
+    jamModule.state.card = null;
+    act(() => renderer!.update(createElement(DjCard, { key: "card" })));
+    assert.equal(failed(), false);
+    act(() => renderer!.unmount());
+  };
+  try {
+    await failThen(() => (remembered.settings = { newMusic: 0.2 }));
+    await failThen(() => (remembered.tiles = tiles));
+    await failThen(() => {
+      const people = ["Marina", "Caio"].map((name) => ({
+        id: name,
+        owner: false,
+        orbit: { accountId: name, name, photo: null },
+      }));
+      jamModule.state.card = { people, faces: people, members: [] };
+    });
+  } finally {
+    startsModule.outcome.next = "started";
+    remembered.tiles = [];
+    jamModule.state.card = null;
+    startsModule.calls.length = 0;
+  }
+});
+
 test("left in Jam, the card shows the people picked and its Play starts their Jam", async () => {
   const person = (id: string, name: string) => ({
     id,
@@ -160,7 +210,7 @@ test("left in Jam, the card shows the people picked and its Play starts their Ja
     await buttons[0]!.props.onPress();
   });
   assert.deepEqual(startsModule.jamCalls[0]?.slice(0, 2), [members, { newMusic: 0.2 }]);
-  assert.equal(startsModule.calls.length, 1);
+  assert.equal(startsModule.calls.length, 0);
   act(() => renderer!.unmount());
   jamModule.state.card = null;
 });

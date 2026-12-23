@@ -10,7 +10,7 @@ import { currentLocalisation } from "@/localisation/localisation";
 import { saveImportedPlaylist } from "@/library/importPlaylists";
 import { createPlaylist, playlistNames } from "@/library/playlists";
 import { openPlaylist } from "@/library/routes";
-import { closeNowPlayingForLink, isNowPlayingShown } from "@/nowPlaying/sheet";
+import { leaveNowPlayingFor } from "@/nowPlaying/leaveNowPlaying";
 import { showError } from "@/overlay/alert";
 import { followUp } from "@/overlay/overlay";
 import { showToast } from "@/overlay/toast";
@@ -29,11 +29,7 @@ const playingJam = (): MagicSession | null => {
 };
 
 /** Opens the saved playlist, from under Now Playing when the toast shows over it. */
-const openSaved = (id: number): void => {
-  const go = () => openPlaylist(id);
-  if (isNowPlayingShown()) closeNowPlayingForLink(go);
-  else go();
-};
+const openSaved = (id: number): void => leaveNowPlayingFor(() => openPlaylist(id));
 
 /** The queue's streamed songs as they are now, by queue track id. */
 const streamedNow = (): ((trackId: string) => QueuedYtSong | null) => {

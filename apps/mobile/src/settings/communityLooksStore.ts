@@ -11,6 +11,8 @@ export interface CommunityLooks {
   readonly looks: readonly GalleryLook[];
   /** Whether another page waits. */
   readonly more: boolean;
+  /** The page after the ones shown, while it's on its way or once it couldn't be loaded. */
+  readonly nextPage: "idle" | "loading" | "failed";
 }
 
 export interface CommunityLooksStore extends Pick<
@@ -19,7 +21,7 @@ export interface CommunityLooksStore extends Pick<
 > {
   /** Loads the first page again; offline, shows the one last loaded. */
   readonly load: () => Promise<void>;
-  /** Loads the page after the ones shown, when one waits. */
+  /** Loads the page after the ones shown, when one waits, and again after it failed. */
   readonly loadMore: () => Promise<void>;
   /**
    * The Wave account changed: drops the pages shown, any on their way and the kept one, and
@@ -42,7 +44,12 @@ export const communityLooksStore = ({
     readonly set: (page: string | null) => void;
   };
 }): CommunityLooksStore => {
-  const store = makeExternalStore<CommunityLooks>({ status: "idle", looks: [], more: false });
+  const store = makeExternalStore<CommunityLooks>({
+    status: "idle",
+    looks: [],
+    more: false,
+    nextPage: "idle",
+  });
   let next: string | null = null;
   let loading: Promise<void> | null = null;
   // Moves on when the account changes, so a page asked for before is dropped when it answers.
@@ -68,14 +75,19 @@ export const communityLooksStore = ({
   const load = () =>
     once(async () => {
       const asked = generation;
-      store.update((shown) => ({ ...shown, status: "loading" }));
+      store.update((shown) => ({ ...shown, status: "loading", nextPage: "idle" }));
       const text = await fetchPage(null).catch(() => null);
       if (asked !== generation) return;
       const page = text === null ? null : readLookGalleryPage(text);
       if (page !== null && text !== null) {
         kept.set(text);
         next = page.next;
-        store.set({ status: "loaded", looks: page.looks, more: next !== null });
+        store.set({
+          status: "loaded",
+          looks: page.looks,
+          more: next !== null,
+          nextPage: "idle",
+        });
         return;
       }
       const last = kept.get();
@@ -83,8 +95,8 @@ export const communityLooksStore = ({
       next = null;
       store.set(
         keptPage === null
-          ? { status: "failed", looks: [], more: false }
-          : { status: "offline", looks: keptPage.looks, more: false },
+          ? { status: "failed", looks: [], more: false, nextPage: "idle" }
+          : { status: "offline", looks: keptPage.looks, more: false, nextPage: "idle" },
       );
     });
 
@@ -93,8 +105,13 @@ export const communityLooksStore = ({
       const cursor = next;
       if (cursor === null) return;
       const asked = generation;
+      store.update((shown) => ({ ...shown, nextPage: "loading" }));
       const page = await ask(cursor);
-      if (page === null || asked !== generation) return;
+      if (asked !== generation) return;
+      if (page === null) {
+        store.update((shown) => ({ ...shown, nextPage: "failed" }));
+        return;
+      }
       next = page.next;
       // Pages follow a sort that moves as Looks are published and applied, so the next one can
       // repeat a Look shown already: it stays where it is.
@@ -104,6 +121,7 @@ export const communityLooksStore = ({
           status: "loaded",
           looks: [...shown.looks, ...page.looks.filter((each) => !ids.has(each.id))],
           more: next !== null,
+          nextPage: "idle",
         };
       });
     });
@@ -114,7 +132,7 @@ export const communityLooksStore = ({
     next = null;
     kept.set(null);
     const shown = store.get().status !== "idle";
-    store.set({ status: "idle", looks: [], more: false });
+    store.set({ status: "idle", looks: [], more: false, nextPage: "idle" });
     return shown ? load() : Promise.resolve();
   };
 

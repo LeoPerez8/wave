@@ -15,9 +15,9 @@ import {
   type StatsPeriod,
 } from "@wave/core";
 import { useCallback, useMemo, type ReactElement } from "react";
-import { View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
 
-import { CELL, grid } from "@/catalog/grid";
+import { CELL, grid, twoLineRowHeight } from "@/catalog/grid";
 import { useChromeInset } from "@/chrome/chrome";
 import { EmptyState } from "@/components/EmptyState";
 import { SegmentedControl } from "@/components/SegmentedControl";
@@ -274,6 +274,7 @@ function RankedEntityList<A extends { readonly id: number | string }>({
   header?: ReactElement | undefined;
 }) {
   const bottomInset = useChromeInset();
+  const rowHeight = twoLineRowHeight(useWindowDimensions().fontScale);
   const { legendProps } = useListScroll(0);
   const renderItem = useCallback(
     ({ item, index }: { item: Ranked<A>; index: number }) => renderRow(item, index),
@@ -288,8 +289,8 @@ function RankedEntityList<A extends { readonly id: number | string }>({
       keyExtractor={rankedKey}
       renderItem={renderItem}
       extraData={checkedKeys}
-      estimatedItemSize={grid.row}
-      getFixedItemSize={() => grid.row}
+      estimatedItemSize={rowHeight}
+      getFixedItemSize={() => rowHeight}
       recycleItems
       contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottomInset }}
       ListHeaderComponent={header}

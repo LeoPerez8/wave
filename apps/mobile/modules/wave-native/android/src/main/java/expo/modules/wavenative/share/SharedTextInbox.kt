@@ -1,6 +1,7 @@
 package expo.modules.wavenative.share
 
 import android.content.Intent
+import expo.modules.wavenative.launch.LatestInbox
 
 /**
  * Text shared to Wave from another app's share sheet (the `text/plain` SEND intent filter in
@@ -9,19 +10,9 @@ import android.content.Intent
  * activity's intents arrive here from [expo.modules.wavenative.WaveNativePackage]: the one that
  * started it and any later one (a share with Wave already open). Only the latest share is kept.
  */
-object SharedTextInbox {
-  private var pending: String? = null
-
-  /** Told when a share arrives; WaveNativeModule sends `onShareReceived` to JS. */
-  @Volatile var onReceived: (() -> Unit)? = null
-
+object SharedTextInbox : LatestInbox() {
   /** Keeps [intent]'s text when it's a share of text or a tapped web link; anything else is ignored. */
   fun receive(intent: Intent?) {
-    val text = SharedText.of(intent) ?: return
-    synchronized(this) { pending = text }
-    onReceived?.invoke()
+    keep(SharedText.of(intent) ?: return)
   }
-
-  /** The latest shared text, once; null when nothing new was shared. */
-  fun take(): String? = synchronized(this) { pending.also { pending = null } }
 }

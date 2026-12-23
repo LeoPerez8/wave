@@ -27,7 +27,6 @@ import {
 } from "@wave/core";
 import { useEffect, type ReactNode } from "react";
 import { ScrollView, View, useWindowDimensions } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CELL, grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
@@ -64,6 +63,7 @@ import {
 } from "@/settings/lyricsAndGenre";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
 
+import { BottomAction, useListBottomRoom } from "./BottomAction";
 import {
   SECTION_GAP,
   SettingsEditorScreen,
@@ -151,7 +151,7 @@ export function LibraryHealthPage() {
   const h = strings.libraryHealth;
   const count = useHealthCount();
   const fixed = useHealthFixedCount();
-  const insets = useSafeAreaInsets();
+  const bottomRoom = useListBottomRoom();
   useEffect(() => {
     ensureLibraryHealth();
     ensurePlaylistHealth();
@@ -173,7 +173,10 @@ export function LibraryHealthPage() {
     <SettingsEditorScreen title={h.title}>
       <ScrollView
         className="flex-1"
-        contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: SECTION_GAP }}
+        contentContainerStyle={{
+          paddingHorizontal: grid.margin,
+          paddingBottom: bottomRoom,
+        }}
       >
         <Text variant="body" tone="secondary" accessibilityLiveRegion="polite">
           {count.status === "counting" && count.total !== null
@@ -241,7 +244,7 @@ export function LibraryHealthPage() {
         )}
       </ScrollView>
       {swapping && (
-        <BottomAction bottom={insets.bottom}>
+        <BottomAction>
           <TextButton
             variant="pill"
             className="items-center"
@@ -251,7 +254,7 @@ export function LibraryHealthPage() {
         </BottomAction>
       )}
       {!swapping && (run !== null || (health !== null && lookupsOn && toFix.length > 0)) && (
-        <BottomAction bottom={insets.bottom}>
+        <BottomAction>
           {run === null && (
             <Text variant="footnote" tone="secondary" className="mb-2">
               {h.fixAllNote}
@@ -283,18 +286,6 @@ function ShareBar({ percent }: { percent: number }) {
       importantForAccessibility="no-hide-descendants"
     >
       <View className="bg-accent rounded-full" style={{ height: BAR, width: `${percent}%` }} />
-    </View>
-  );
-}
-
-/** The bottom action, fixed under the list on the page's ground. */
-function BottomAction({ bottom, children }: { bottom: number; children: ReactNode }) {
-  return (
-    <View
-      className="bg-background"
-      style={{ paddingHorizontal: grid.margin, paddingTop: CELL, paddingBottom: bottom + CELL * 2 }}
-    >
-      {children}
     </View>
   );
 }

@@ -1,6 +1,7 @@
 import {
   createLibraryQueries,
   createRecentKeeps,
+  type LibraryQueryState,
   type LibraryQueryTraits,
   type LibraryReads,
 } from "@wave/core";
@@ -9,6 +10,7 @@ import { useCallback, useContext, useEffect, useSyncExternalStore } from "react"
 import { AppState } from "react-native";
 
 import { firstContentShown, inSlice } from "@/lib/backgroundWork";
+import { useReadEachRender } from "@/lib/readEachRender";
 import { CoveredByNowPlaying, useScreenSight } from "@/lib/screenSight";
 import { attachInSight } from "@/lib/sight";
 import { registerPerfMeta } from "@/perf/perf";
@@ -206,11 +208,13 @@ export const libraryQueryResult = <A>(query: LibraryQuery<A>): Promise<A | undef
     finish();
   });
 
-/** Readiness of a main screen query that initially returns an empty-list placeholder. */
-export const libraryQueryHasContent = (key: string): boolean => registry.current(key) !== undefined;
-
-/** First-read feedback, read alongside the owning useLibraryQuery subscription. */
-export const libraryQueryState = (key: string) => registry.state(key);
+/**
+ * Whether the calling screen's query [key] is still in its first read, failed it, or has a result
+ * (an empty list may only stand for one not read yet). The screen's own `useLibraryQuery`
+ * re-renders it as this changes; a child showing it is given the state, not the key (#2641).
+ */
+export const useLibraryQueryState = (key: string): LibraryQueryState =>
+  useReadEachRender(() => registry.state(key));
 
 /** Explicit recovery for just this failed first read. Existing content stays on screen. */
 export const retryLibraryQuery = (key: string): void => registry.retry(key);

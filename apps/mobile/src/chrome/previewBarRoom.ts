@@ -4,7 +4,7 @@ import { makeExternalStore } from "@wave/client/externalStore";
 
 import { CELL } from "@/catalog/grid";
 
-/** Height of the Look preview bar (#1839): the mini player's, so the two read as one stack. */
+/** Height of the Look preview bar (#1839): the mini player's at font scale 1, so the two read as one stack. */
 export const PREVIEW_BAR_HEIGHT = CELL * 7;
 
 /** Whether the Look preview bar floats over the screens now (src/settings/LookPreviewBar.tsx). */

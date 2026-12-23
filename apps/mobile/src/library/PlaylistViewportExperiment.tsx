@@ -27,6 +27,7 @@ import { useCurrentPath } from "@/library/routes";
 import { useLocalisation } from "@/localisation/localisation";
 import { WaveAccount } from "@/native/waveAccount";
 import { WaveNative, online, subscribeConnectivity } from "@/native/waveNative";
+import { useReadEachRender } from "@/lib/readEachRender";
 import { useSightedStore } from "@/lib/screenSight";
 import { PERF_ENABLED, PERF_PAYLOAD_BYTES, perfMark } from "@/perf/perf";
 import { useCurrentPlayingIds } from "@/playback/hooks";
@@ -599,7 +600,7 @@ export function PlaylistDetailViewport({
   const { directionsOf, settings } = useRowDirections(ytMusic);
   const selecting = !!selection?.selecting;
   const disliked = useDislikedSongs();
-  const find = knownLibraryFinder();
+  const find = useReadEachRender(knownLibraryFinder);
   const [planner] = useState(songRowMenuPlanner);
   const onlineLookups = useLyricsAndGenreLookupsEnabled();
   const gaps = useMenuSoundGaps(items, onlineLookups);
