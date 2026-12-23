@@ -378,8 +378,9 @@ test("the owner is a light listener while no artist has more than 10 counted pla
 test("an owner's whole listening ranks in about the time it takes to key each name once", () => {
   // 2,000 played artists, most with as many plays as several others (ties go by name),
   // 800 of them in the last 90 days and 300 followed: Settings › Followed Artists ranks
-  // them on the JS thread, where working a name's keys out is what costs.
-  const names = Array.from({ length: 2_000 }, (_, i) => `Ártist ${i} & The Band`);
+  // them on the JS thread, where working a name's keys out is what costs. The `’` keeps the
+  // names off the folding table (#2694), so keying stays the larger cost this compares with.
+  const names = Array.from({ length: 2_000 }, (_, i) => `Ártist’s ${i} & The Band`);
   const allTime = names.map((name, i) => played(name, 11 + (i % 40)));
   const recent = allTime.slice(0, 800).map((artist, i) => played(artist.name, 1 + (i % 12)));
   const excluded = names.slice(0, 300).map(followArtistKey);
