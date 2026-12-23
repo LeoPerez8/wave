@@ -209,6 +209,10 @@ const NO_MOVES: readonly AccessibilityActionInfo[] = [];
 
 /** The grip's target. */
 const GRIP_WIDTH = grid.stateCell + CELL * 2;
+/** How far the grip's target reaches over the row's end, so the row gives it the state cell alone. */
+const GRIP_OVERLAP = CELL * 2;
+/** What a row with a grip, shown or not, and its lifted copy leave it. */
+const GRIP_ROOM = { accessoryWidth: GRIP_WIDTH - GRIP_OVERLAP } as const;
 
 /** The grip, 48dp of target drawn in the 32dp state cell. */
 function Grip({ shown, color, height }: { shown: boolean; color: string; height: number }) {
@@ -217,7 +221,7 @@ function Grip({ shown, color, height }: { shown: boolean; color: string; height:
       accessible={false}
       importantForAccessibility="no-hide-descendants"
       className="items-end justify-center"
-      style={{ width: GRIP_WIDTH, height, marginLeft: -CELL * 2 }}
+      style={{ width: GRIP_WIDTH, height, marginLeft: -GRIP_OVERLAP }}
     >
       {/* Hidden, not removed, while selecting or finding: the rows keep their width. */}
       {shown && (
@@ -297,7 +301,7 @@ const DraggableEntry = memo(function DraggableEntry({
   );
   return (
     <Animated.View style={[{ height: drag.rowHeight, opacity: lifted ? 0 : 1 }, style]}>
-      {cloneElement(row, { accessory, handleWidth: grip ? GRIP_WIDTH : 0 })}
+      {cloneElement(row, { accessory, ...GRIP_ROOM, handleWidth: grip ? GRIP_WIDTH : 0 })}
     </Animated.View>
   );
 });
@@ -855,17 +859,21 @@ export function PlaylistItems({
     [selecting, reorderable, count, moves],
   );
   const { dates, typed } = releaseDates ?? {};
+  /** Who added [item], as its row and its lifted copy show it. */
+  const adderOf = useCallback(
+    (item: Item | undefined): Partial<SongRowActions> | null => {
+      const entry = item === undefined ? null : entryOf(item);
+      const adder = entry === null ? null : entryAdder(entry.addedBy, members);
+      return adder && { addedByInitial: adder.initial, addedByPhotoUrl: adder.photoUrl };
+    },
+    [members],
+  );
   const decorateRow = useCallback(
     (row: ReactElement, item: Item, index: number) => {
       const key = itemKey(item);
       const entry = entryOf(item);
-      const adder = entry === null ? null : entryAdder(entry.addedBy, members);
-      if (adder !== null) {
-        row = cloneElement(row as ReactElement<SongRowActions>, {
-          addedByInitial: adder.initial,
-          addedByPhotoUrl: adder.photoUrl,
-        });
-      }
+      const adder = adderOf(item);
+      if (adder !== null) row = cloneElement(row as ReactElement<SongRowActions>, adder);
       if (dates && typed && entry) {
         const dated = entryReleaseSong(entry);
         const year = releaseSongDate(dated, dates, typed)?.slice(0, 4);
@@ -887,7 +895,7 @@ export function PlaylistItems({
         />
       );
     },
-    [abilities.reorder, spine.show, rowDrag, drag, selecting, reorderable, dates, typed, members],
+    [abilities.reorder, spine.show, rowDrag, drag, selecting, reorderable, dates, typed, adderOf],
   );
   const renderSlot = useCallback(
     ({ item }: { item: Item }) =>
@@ -1170,7 +1178,11 @@ export function PlaylistItems({
                     },
                     liftedStyle,
                   ],
-                  accessory: <Grip shown color={secondary} height={rowHeight} />,
+                  decorated: {
+                    ...adderOf(data.find((item) => itemKey(item) === drag.key)),
+                    ...GRIP_ROOM,
+                    accessory: <Grip shown color={secondary} height={rowHeight} />,
+                  },
                 }
           }
           contentContainerStyle={contentContainerStyle}

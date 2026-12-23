@@ -13,17 +13,19 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const setLanguage = (language: "en" | "pt-BR") =>
   Object.assign(globalThis, { __language: language });
 
-const [{ PlainText, Text }, { TextButton }, { Press }] = await loadWithStubs<
+const [{ PlainText, Text }, { TextButton }, { Press }, { CardRow, CardTile }] = await loadWithStubs<
   [
     typeof import("./Text.tsx"),
     typeof import("./TextButton.tsx"),
     typeof import("../motion/Press.tsx"),
+    typeof import("../catalog/cards/CardParts.tsx"),
   ]
 >(
   [
     import.meta.resolve("./Text.tsx"),
     import.meta.resolve("./TextButton.tsx"),
     import.meta.resolve("../motion/Press.tsx"),
+    import.meta.resolve("../catalog/cards/CardParts.tsx"),
   ],
   {
     ...nativeStubs(),
@@ -75,6 +77,37 @@ test("TalkBack hears what the row shows", () => {
     drawn(row).root.findAll(
       (node) => node.props.accessibilityLabel === "Faixa 1, Artista desconhecido, 3:12",
     ).length > 0,
+  );
+});
+
+test("a playlist called Unknown Album is drawn and said as its owner wrote it", () => {
+  setLanguage("pt-BR");
+  const onPress = () => {};
+  const says = (element: Parameters<typeof create>[0], label: string) =>
+    drawn(element).root.findAll(
+      (node) => typeof node.type === "string" && node.props.accessibilityLabel === label,
+    ).length > 0;
+  const row = (verbatim: boolean) =>
+    createElement(CardRow, {
+      lead: null,
+      title: "Unknown Album",
+      detail: "12 músicas",
+      onPress,
+      verbatim,
+    });
+  assert.equal(words(row(true)), "Unknown Album12 músicas");
+  assert.ok(says(row(true), "Unknown Album, 12 músicas"));
+  assert.ok(says(row(false), "Álbum desconhecido, 12 músicas"));
+  const label = "Unknown Album, playlist, 12 músicas";
+  assert.ok(
+    says(
+      createElement(
+        CardTile,
+        { width: 1, label, onPress, verbatim: true } as ComponentProps<typeof CardTile>,
+        "tile",
+      ),
+      label,
+    ),
   );
 });
 

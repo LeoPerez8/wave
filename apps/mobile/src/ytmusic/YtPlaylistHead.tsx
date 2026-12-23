@@ -191,7 +191,11 @@ function YtPlaylistActionsMenu({
     <>
       <CardHeading>
         <Artwork uri={head.artworkUrl ?? undefined} size={CELL * 5} radius={RADIUS.row} />
-        <CardHeadingLines title={head.title} subtitle={head.line === "" ? undefined : head.line} />
+        <CardHeadingLines
+          verbatim
+          title={head.title}
+          subtitle={head.line === "" ? undefined : head.line}
+        />
       </CardHeading>
       <MenuChoices {...sheet} />
     </>

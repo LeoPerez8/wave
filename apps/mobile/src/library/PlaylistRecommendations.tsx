@@ -1,7 +1,14 @@
 import IconPlus from "@tabler/icons-react-native/IconPlus";
 import IconX from "@tabler/icons-react-native/IconX";
 import { PLAYLIST_SHOWN_OFFERS, type PlaylistRecommendationSlot, MOTION_MS } from "@wave/core";
-import { useCallback, useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
+import {
+  use,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { AccessibilityInfo, useWindowDimensions, View } from "react-native";
 
 import { Text } from "@/components/Text";
@@ -29,6 +36,7 @@ import {
   runMixedSongSwipe,
   type ListedSong,
 } from "@/songs/mixedSongs";
+import { RowInsetContext } from "@/songs/rowInset";
 import { useSongRows } from "@/songs/useSongRows";
 
 import type { PlaylistEntryRow } from "@wave/client";
@@ -97,6 +105,8 @@ export const suggestionsSectionHeight = (fontScale: number): number =>
 
 /** Add and Dismiss: the controls each offer row ends with. */
 const CONTROLS = 2;
+/** The width they take off an offer, each a 48dp target. */
+const CONTROLS_ROOM = CONTROLS * CELL * 6;
 
 /** Heard by TalkBack without moving its focus. */
 const announce = (message: string): void => AccessibilityInfo.announceForAccessibility(message);
@@ -169,6 +179,7 @@ export function PlaylistRecommendations({
   const songs = state.slots.filter((song) => song !== null);
   const listedOf = (song: PlaylistRecommendationSlot): ListedSong | null =>
     listedOffer(song, libraryById);
+  const listInset = use(RowInsetContext);
   const offers = useSongRows({
     data: songs,
     keyExtractor: offerKey,
@@ -248,7 +259,11 @@ export function PlaylistRecommendations({
     if (selecting) return <View style={{ minHeight: grid.row }}>{offers.render(song, 0)}</View>;
     return (
       <View className="flex-row items-center" style={{ minHeight: grid.row }}>
-        <View className="flex-1">{offers.render(song, 0)}</View>
+        <View className="flex-1">
+          <RowInsetContext value={listInset + CONTROLS_ROOM}>
+            {offers.render(song, 0)}
+          </RowInsetContext>
+        </View>
         <IconButton
           icon={IconPlus}
           label={text.addRecommendation(song.track.title)}

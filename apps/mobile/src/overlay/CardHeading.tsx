@@ -51,10 +51,19 @@ export function CardHeading({
  * A heading's words beside its artwork: the item's title in Body 500 ink over
  * its subtitle in Body graphite, one line each.
  */
-export function CardHeadingLines({ title, subtitle }: { title: string; subtitle?: string }) {
+export function CardHeadingLines({
+  title,
+  subtitle,
+  verbatim,
+}: {
+  title: string;
+  subtitle?: string;
+  /** The title is drawn as given: a playlist's name or a song's own title. */
+  verbatim?: boolean | undefined;
+}) {
   return (
     <View className="flex-1">
-      <Text variant="body" weight={500} numberOfLines={1}>
+      <Text verbatim={verbatim} variant="body" weight={500} numberOfLines={1}>
         {title}
       </Text>
       {subtitle !== undefined && (

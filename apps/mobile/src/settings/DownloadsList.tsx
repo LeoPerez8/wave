@@ -216,7 +216,13 @@ function DownloadGroupHeader({
           accessibilityActions={moveActions(index, count)}
           onAccessibilityAction={onAccessibilityAction}
         >
-          <Text numberOfLines={1} variant="body" weight={600} className="flex-1">
+          <Text
+            verbatim={group.origin?.kind === "playlist"}
+            numberOfLines={1}
+            variant="body"
+            weight={600}
+            className="flex-1"
+          >
             {group.name}
           </Text>
           <Text variant="footnote" tone="secondary" tabular>

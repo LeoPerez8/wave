@@ -258,8 +258,11 @@ object AutoLibrary {
     artwork: List<List<String>> = emptyList(),
   ): MediaItem {
     val metadata = MediaMetadata.Builder()
-      // An untagged song's artist and album read in Wave's language; a song's own title as tagged.
-      .setTitle(if (browsable) NativeText.shownName(title) else title)
+      // An untagged song's artist and album read in Wave's language; a song's own title and a
+      // playlist's name as written.
+      .setTitle(
+        if (browsable && !mediaId.startsWith("playlist/")) NativeText.shownName(title) else title,
+      )
       .setSubtitle(NativeText.shownName(subtitle))
       .setIsBrowsable(browsable)
       .setIsPlayable(playable)

@@ -29,6 +29,8 @@ import { useStagedCount } from "@/lib/stagedCount";
 import { listMounts } from "@wave/core";
 
 import { RowChecksContext } from "./rowChecks";
+import { RowInsetContext } from "./rowInset";
+import type { SongRowActions } from "./SongRow";
 import { useSongRows, type SongRowsOptions } from "./useSongRows";
 import { useStagedRows } from "./stagedRows";
 import type { SongListEntry } from "./songListSources";
@@ -52,13 +54,13 @@ export type SongListProps<T> = Omit<
      */
     readonly animated?: boolean;
     /**
-     * A dragged row's lifted copy, drawn over the list with [accessory] (its
-     * grip), placed by [style]; its own row stays mounted as a gap.
+     * A dragged row's lifted copy, drawn over the list with what `decorateRow` gives its row
+     * ([decorated]: its grip, who added it), placed by [style]; its own row stays mounted as a gap.
      */
     readonly lifted?: {
       readonly key: string;
       readonly style: ComponentProps<typeof Animated.View>["style"];
-      readonly accessory?: ReactNode;
+      readonly decorated?: Partial<SongRowActions>;
     } | null;
     /**
      * A pushed screen's list (#1537): its first frame draws the head and a few rows, and the
@@ -310,15 +312,17 @@ export function SongList<T>({
   );
   return (
     <RowChecksContext value={checks}>
-      {dragSelect === undefined ? (
-        listView
-      ) : (
-        <GestureDetector gesture={dragSelect.gesture}>
-          <View ref={frameRef} className="flex-1" collapsable={false} onLayout={onFrameLayout}>
-            {listView}
-          </View>
-        </GestureDetector>
-      )}
+      <RowInsetContext value={inset}>
+        {dragSelect === undefined ? (
+          listView
+        ) : (
+          <GestureDetector gesture={dragSelect.gesture}>
+            <View ref={frameRef} className="flex-1" collapsable={false} onLayout={onFrameLayout}>
+              {listView}
+            </View>
+          </GestureDetector>
+        )}
+      </RowInsetContext>
       {spine?.show && (
         <AlphabetSpine
           entries={spine.entries}
@@ -336,7 +340,7 @@ export function SongList<T>({
           className="absolute left-0 right-0 top-0"
           style={lifted.style}
         >
-          {still(lifted.key, lifted.accessory)}
+          {still(lifted.key, lifted.decorated)}
         </Animated.View>
       )}
     </RowChecksContext>

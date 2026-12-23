@@ -413,7 +413,7 @@ function ImportCard({ link, close }: { link: PlaylistLink; close: () => void }) 
             )}
             <View className="flex-1" style={{ gap: CELL / 2 }}>
               {view.name !== null && (
-                <Text variant="title3" numberOfLines={2}>
+                <Text verbatim variant="title3" numberOfLines={2}>
                   {view.name}
                 </Text>
               )}

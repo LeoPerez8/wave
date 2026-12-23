@@ -16,11 +16,9 @@ test("a drawn line shows its missing-tag names in the app's language", () => {
   assert.equal(pt("Unknown Album"), "Álbum desconhecido");
   assert.equal(pt("Unknown Artist · Unknown Album"), "Artista desconhecido · Álbum desconhecido");
   assert.equal(pt("Track 01, Unknown Artist, 3:12"), "Track 01, Artista desconhecido, 3:12");
-  assert.equal(pt("Ir para Unknown Album"), "Ir para Álbum desconhecido");
-  assert.equal(
-    pt("Faixa, de Unknown Artist, Unknown Album, iniciar Fila Mágica"),
-    "Faixa, de Artista desconhecido, Álbum desconhecido, iniciar Fila Mágica",
-  );
+  // Inside a sentence it may be a playlist's own name: the sentence translates an artist or album.
+  assert.equal(pt("Adicionada a Unknown Album"), "Adicionada a Unknown Album");
+  assert.equal(pt("Apagar “Unknown Album”?"), "Apagar “Unknown Album”?");
   assert.equal(displayNames("Unknown Artist · 2019", "en"), "Unknown Artist · 2019");
 });
 

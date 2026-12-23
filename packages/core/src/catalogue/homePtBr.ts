@@ -1,6 +1,7 @@
 import type { ListeningLine } from "../listeningNow.ts";
 import type { homeEn } from "./homeEn.ts";
 import { plural } from "../plural.ts";
+import { artistPtBr, namePtBr } from "./untaggedPtBr.ts";
 
 export const homePtBr: typeof homeEn = {
   title: "Wave",
@@ -46,7 +47,7 @@ export const homePtBr: typeof homeEn = {
     selection: (names: readonly string[], more: number) =>
       names.length === 0 && more > 0
         ? `${more} ${plural("pt-BR", more, { one: "seleção", other: "seleções" })}`
-        : names.join(", ") + (more > 0 ? ` e mais ${more}` : ""),
+        : names.map(namePtBr).join(", ") + (more > 0 ? ` e mais ${more}` : ""),
     jam: (names: readonly string[], more: number) =>
       names.length === 0
         ? `Jam com ${more} ${plural("pt-BR", more, { one: "pessoa", other: "pessoas" })}`
@@ -58,7 +59,7 @@ export const homePtBr: typeof homeEn = {
     edit: "Editar",
     play: (name: string) => `Tocar a órbita de ${name} como Fila Mágica`,
     startFrom: (title: string, artist: string, name: string) =>
-      `${title}, ${artist}. Começa uma Fila Mágica guiada pelo gosto de ${name}`,
+      `${title}, ${artistPtBr(artist)}. Começa uma Fila Mágica guiada pelo gosto de ${name}`,
     invitationTitle: "Ouça pelo gosto de alguém",
     invitation:
       "Escolha pessoas com perfil público. A órbita delas aparece aqui, e um toque toca uma Fila Mágica guiada pelo gosto delas.",
@@ -71,11 +72,11 @@ export const homePtBr: typeof homeEn = {
       "Só aparecem perfis públicos com uma órbita. Quem estiver indisponível volta sozinho.",
     line: (line: ListeningLine) =>
       line.kind === "listening"
-        ? `Ouvindo · ${line.song.title} — ${line.song.credit}`
-        : `Ouviu há ${line.minutes} min · ${line.song.title} — ${line.song.credit}`,
+        ? `Ouvindo · ${line.song.title} — ${artistPtBr(line.song.credit)}`
+        : `Ouviu há ${line.minutes} min · ${line.song.title} — ${artistPtBr(line.song.credit)}`,
     lineLabel: (name: string, line: ListeningLine) =>
       line.kind === "listening"
-        ? `${name} está ouvindo ${line.song.title}, de ${line.song.credit}. Toca a música`
-        : `${name} ouviu ${line.song.title}, de ${line.song.credit}, há ${line.minutes} ${line.minutes === 1 ? "minuto" : "minutos"}. Toca a música`,
+        ? `${name} está ouvindo ${line.song.title}, de ${artistPtBr(line.song.credit)}. Toca a música`
+        : `${name} ouviu ${line.song.title}, de ${artistPtBr(line.song.credit)}, há ${line.minutes} ${line.minutes === 1 ? "minuto" : "minutos"}. Toca a música`,
   },
 };

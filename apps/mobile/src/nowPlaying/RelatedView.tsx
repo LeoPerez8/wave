@@ -88,6 +88,8 @@ const HEADER = { marginHorizontal: -grid.margin, paddingHorizontal: grid.margin 
 const ARROW = { marginLeft: -12 } as const;
 /** The +'s glyph, not its 48dp target, ends at the page's right edge. */
 const PLUS = { marginRight: -12 } as const;
+/** What the + takes off its row: its 48dp target less what hangs into the margin. */
+const PLUS_ROOM = CELL * 6 - 12;
 /** Under the songs and the artists, so the last of them clears the screen's bottom edge. */
 const BOTTOM = CELL * 2;
 
@@ -216,6 +218,7 @@ export function RelatedView({
         ? row
         : cloneElement(row as ReactElement<SongRowActions>, {
             accessory: pluses.get(song),
+            accessoryWidth: PLUS_ROOM,
           }),
     [pluses, selecting],
   );

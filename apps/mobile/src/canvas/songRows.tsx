@@ -1,5 +1,6 @@
 import { ScrollView, View } from "react-native";
 import { CELL, grid } from "@/catalog/grid";
+import { RowInsetContext } from "@/songs/rowInset";
 import { SongRow } from "@/songs/SongRow";
 import { songRowPresentation } from "@/songs/songListModel";
 import type { SongRowState } from "@wave/core";
@@ -30,6 +31,7 @@ const SONGS: readonly {
   { title: "Harbour (Live In Lisbon)", artist: "North Pier" },
   { title: "Garden of Small Machines (Acústico)", artist: "Marina Vale", minutes: 12 },
   { title: "Garden of Small Machines (Live at the Old Harbour Theatre)", artist: "Marina Vale" },
+  { title: "Angel (Live)", artist: "Marina Vale" },
   { title: "Tide (Live)", artist: "North Pier", state: { playing: true, starred: true } },
   {
     title: "Nothing Between the Two of Us",
@@ -53,8 +55,12 @@ const SONGS: readonly {
   },
 ];
 
-/** Made-up song rows (#2741) in the narrowest list, for judging how a row shares its width. */
-export const showSongRows = (selecting: boolean): void => {
+/**
+ * Made-up song rows (#2741), for judging how a row shares its width: in a list with a letter or
+ * date spine ([spine]), the narrowest its rows get, or without one.
+ */
+export const showSongRows = (selecting: boolean, spine: boolean): void => {
+  const inset = spine ? grid.spineHit + grid.spineInset - grid.margin : 0;
   const host = document.createElement("div");
   host.dataset.canvasSongRows = "true";
   host.style.cssText = "position:absolute;inset:0;display:flex;z-index:1";
@@ -62,31 +68,35 @@ export const showSongRows = (selecting: boolean): void => {
   createRoot(host).render(
     <ScrollView
       className="flex-1 bg-background"
-      // The list's room beside a letter or date spine: the narrowest its rows get.
       contentContainerStyle={{
         paddingLeft: grid.margin,
-        paddingRight: grid.spineHit + CELL,
+        paddingRight: grid.margin + inset,
         paddingVertical: CELL * 5,
       }}
     >
-      {SONGS.map(({ title, artist, minutes = 3, state, adder }, at) => (
-        <View key={at} testID={`song-row-${at}`}>
-          <SongRow
-            {...songRowPresentation(
-              {
-                kind: "history",
-                id: String(at),
-                title,
-                artist,
-                durationMs: (minutes * 60 + 20) * 1000,
-              },
-              { ...state, ...(selecting ? { selection: at === 1 ? "checked" : "unchecked" } : {}) },
-            )}
-            addedByInitial={adder}
-            onPress={noop}
-          />
-        </View>
-      ))}
+      <RowInsetContext value={inset}>
+        {SONGS.map(({ title, artist, minutes = 3, state, adder }, at) => (
+          <View key={at} testID={`song-row-${at}`}>
+            <SongRow
+              {...songRowPresentation(
+                {
+                  kind: "history",
+                  id: String(at),
+                  title,
+                  artist,
+                  durationMs: (minutes * 60 + 20) * 1000,
+                },
+                {
+                  ...state,
+                  ...(selecting ? { selection: at === 1 ? "checked" : "unchecked" } : {}),
+                },
+              )}
+              addedByInitial={adder}
+              onPress={noop}
+            />
+          </View>
+        ))}
+      </RowInsetContext>
     </ScrollView>,
   );
 };

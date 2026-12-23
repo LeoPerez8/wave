@@ -1,7 +1,7 @@
 import { formatDate } from "./formatting.ts";
 import { catalogueOf, type AppLanguage } from "./localisation.ts";
 import { importedPlaylistName, importNameClash, keepBothName } from "./m3u.ts";
-import { isMagicQueue, type MagicSession } from "./magicQueue.ts";
+import { isMagicQueue, magicSeedTitle, type MagicSession } from "./magicQueue.ts";
 import { readUnsearchedTrackId, type PlaylistSong } from "./playlistEntries.ts";
 import { currentEntry, upNext, type QueueState } from "./queue.ts";
 import { parseTrackId, type YtSong } from "./ytMusic.ts";
@@ -59,7 +59,7 @@ export const queuePlaylist = <S extends YtSong>({
   const text = catalogueOf(language).playbackText;
   const seed =
     session !== null && session.plainPlay !== true && isMagicQueue(session, queue)
-      ? session.seed.title
+      ? magicSeedTitle(session.seed, catalogueOf(language))
       : null;
   const name = importedPlaylistName(
     seed === null

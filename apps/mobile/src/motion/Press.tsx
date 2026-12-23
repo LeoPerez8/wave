@@ -68,6 +68,8 @@ type Props = Omit<PressableProps, "children" | "style"> & {
   className?: string;
   style?: StyleProp<ViewStyle>;
   children: ReactNode;
+  /** Its label is said exactly as given, as `Text`'s `verbatim` draws words. */
+  verbatim?: boolean | undefined;
   /** Haptic on press: `selection` for light taps, `impact` for actions like play/favorite. */
   haptic?: "selection" | "impact";
   /** How far the target sinks on press; large tiles sink less than small buttons. */
@@ -217,6 +219,7 @@ export function Press({
   children,
   accessibilityState,
   accessibilityLabel,
+  verbatim = false,
   onIntent,
   ...rest
 }: Props) {
@@ -495,7 +498,11 @@ export function Press({
     <AnimatedPressable
       {...rest}
       // A label names songs' artists and albums as `Text` draws them (#2739).
-      accessibilityLabel={accessibilityLabel && displayNames(accessibilityLabel, language)}
+      accessibilityLabel={
+        verbatim || !accessibilityLabel
+          ? accessibilityLabel
+          : displayNames(accessibilityLabel, language)
+      }
       accessibilityState={origin ? { ...accessibilityState, selected: true } : accessibilityState}
       ref={view}
       onPress={

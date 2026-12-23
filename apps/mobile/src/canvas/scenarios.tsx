@@ -329,14 +329,21 @@ export const CANVAS_SCENARIOS: readonly CanvasScenario[] = [
       "Made-up song rows: long names and version notes, stars, who added them, a track number.",
     route: "/search",
     target: null,
-    open: async () => (await import("./songRows")).showSongRows(false),
+    open: async () => (await import("./songRows")).showSongRows(false, true),
   },
   {
     name: "song-rows-selecting",
     shows: "The same made-up song rows being selected, the second checked.",
     route: "/search",
     target: null,
-    open: async () => (await import("./songRows")).showSongRows(true),
+    open: async () => (await import("./songRows")).showSongRows(true, true),
+  },
+  {
+    name: "song-rows-no-spine",
+    shows: "The same song rows being selected in a list with no letter spine, so wider.",
+    route: "/search",
+    target: null,
+    open: async () => (await import("./songRows")).showSongRows(true, false),
   },
 ];
 
