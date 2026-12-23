@@ -1,0 +1,36 @@
+diff --git a/Libraries/Renderer/implementations/ReactFabric-dev.js b/Libraries/Renderer/implementations/ReactFabric-dev.js
+index 615eb91..e4d2ad5 100644
+--- a/Libraries/Renderer/implementations/ReactFabric-dev.js
++++ b/Libraries/Renderer/implementations/ReactFabric-dev.js
+@@ -1586,7 +1586,12 @@ __DEV__ &&
+     ) {
+       var previouslyPendingLanes = root.pendingLanes;
+       root.pendingLanes = remainingLanes;
+-      root.suspendedLanes = 0;
++      // Wave: a retry's commit keeps the other retries suspended. Two boundaries that never
++      // resolve (frozen screens) otherwise retry in turns for ever (#2751).
++      root.suspendedLanes =
++        0 === updatedLanes && (finishedLanes & 62914560) === finishedLanes
++          ? root.suspendedLanes & ~root.pingedLanes & remainingLanes & 62914560
++          : 0;
+       root.pingedLanes = 0;
+       root.warmLanes = 0;
+       root.expiredLanes &= remainingLanes;
+diff --git a/Libraries/Renderer/implementations/ReactFabric-prod.js b/Libraries/Renderer/implementations/ReactFabric-prod.js
+index bf3cacd..a3dc14f 100644
+--- a/Libraries/Renderer/implementations/ReactFabric-prod.js
++++ b/Libraries/Renderer/implementations/ReactFabric-prod.js
+@@ -1597,7 +1597,12 @@ function markRootFinished(
+ ) {
+   var previouslyPendingLanes = root.pendingLanes;
+   root.pendingLanes = remainingLanes;
+-  root.suspendedLanes = 0;
++  // Wave: a retry's commit keeps the other retries suspended. Two boundaries that never
++  // resolve (frozen screens) otherwise retry in turns for ever (#2751).
++  root.suspendedLanes =
++    0 === updatedLanes && (finishedLanes & 62914560) === finishedLanes
++      ? root.suspendedLanes & ~root.pingedLanes & remainingLanes & 62914560
++      : 0;
+   root.pingedLanes = 0;
+   root.warmLanes = 0;
+   root.expiredLanes &= remainingLanes;
