@@ -486,32 +486,18 @@ const heldEntriesAmong = (
     for (const { trackId, ...row } of rows)
       held.push({ ...row, playlistId, song: { source: "library", trackId } });
   }
-  if (videoIds.length > 0) {
+  for (const [stored, values] of [
+    [storedVideoId, videoIds],
+    [storedUnavailableTitle, unavailableTitles],
+    [storedUnsearchedTitle, unsearchedTitles],
+  ] as const) {
+    if (values.length === 0) continue;
     const rows = db
       .select({ ...entry, ytSong: sql<string>`${playlistItems.ytSong}` })
       .from(playlistItems)
       .where(
-        and(
-          inPlaylist,
-          isNotNull(playlistItems.ytSong),
-          sql`${storedVideoId} IN ${jsonList(videoIds)}`,
-        ),
+        and(inPlaylist, isNotNull(playlistItems.ytSong), sql`${stored} IN ${jsonList(values)}`),
       )
-      .all();
-    for (const { ytSong, ...row } of rows) {
-      const song = decode(playlistId, ytSong);
-      if (song !== null) held.push({ ...row, playlistId, song });
-    }
-  }
-  for (const [stored, titles] of [
-    [storedUnavailableTitle, unavailableTitles],
-    [storedUnsearchedTitle, unsearchedTitles],
-  ] as const) {
-    if (titles.length === 0) continue;
-    const rows = db
-      .select({ ...entry, ytSong: sql<string>`${playlistItems.ytSong}` })
-      .from(playlistItems)
-      .where(and(inPlaylist, sql`${stored} IN ${jsonList(titles)}`))
       .all();
     for (const { ytSong, ...row } of rows) {
       const song = decode(playlistId, ytSong);
