@@ -280,7 +280,7 @@ export const withSettlingHeld = <A>(db: TestDatabase, write: () => A): A => {
   const state = db.get<{ seedUntil: number }>(
     sql`SELECT seed_until AS "seedUntil" FROM kept_totals_state WHERE id = 1`,
   );
-  if (state === null) return write();
+  if (state == null) return write();
   // A write settles nothing while the totals' seed is unfinished (`settlePlayWrite`).
   db.run(sql`UPDATE kept_totals_state SET seed_until = seeded_through + 1 WHERE id = 1`);
   try {
