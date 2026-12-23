@@ -1,22 +1,3 @@
-/** The account's songs no Track has, the song list read `READ_AT_ONCE` rows a step. */
-function* selectUnheldSteps(
-  db: LibraryDatabase,
-): Generator<void, { readonly key: string; readonly id: null }[]> {
-  const unheld: { readonly key: string; readonly id: null }[] = [];
-  for (let after = ""; ;) {
-    const rows = db.all<{ key: string; live: number }>(sql`
-      SELECT recording_key AS "key", NOT deleted AND song IS NOT NULL AND NOT EXISTS (
-        SELECT 1 FROM tracks AS t WHERE t.recording_key = account_songs.recording_key) AS "live"
-      FROM account_songs WHERE recording_key > ${after}
-      ORDER BY recording_key LIMIT ${READ_AT_ONCE}`);
-    for (const { key, live } of rows) if (live !== 0) unheld.push({ key, id: null });
-    const last = rows[rows.length - 1];
-    if (last === undefined || rows.length < READ_AT_ONCE) return unheld;
-    after = last.key;
-    yield;
-  }
-}
-
 /**
  * Gives the account's songs to the files here that are them under other tags (#2647), before a
  * sync plans the song lists (`syncCycle.ts`). `accountSongFiles.ts` says which files those are.
@@ -38,6 +19,25 @@ import { deleteTracksById } from "./tracks.ts";
 const CLAIM_AT_ONCE = 3;
 /** Account songs one step reads to find those no Track has. */
 const READ_AT_ONCE = 1_000;
+
+/** The account's songs no Track has, the song list read `READ_AT_ONCE` rows a step. */
+function* selectUnheldSteps(
+  db: LibraryDatabase,
+): Generator<void, { readonly key: string; readonly id: null }[]> {
+  const unheld: { readonly key: string; readonly id: null }[] = [];
+  for (let after = ""; ;) {
+    const rows = db.all<{ key: string; live: number }>(sql`
+      SELECT recording_key AS "key", NOT deleted AND song IS NOT NULL AND NOT EXISTS (
+        SELECT 1 FROM tracks AS t WHERE t.recording_key = account_songs.recording_key) AS "live"
+      FROM account_songs WHERE recording_key > ${after}
+      ORDER BY recording_key LIMIT ${READ_AT_ONCE}`);
+    for (const { key, live } of rows) if (live !== 0) unheld.push({ key, id: null });
+    const last = rows[rows.length - 1];
+    if (last === undefined || rows.length < READ_AT_ONCE) return unheld;
+    after = last.key;
+    yield;
+  }
+}
 
 /**
  * Gives the account's songs to the files here that are them under other tags (#2647; Core's

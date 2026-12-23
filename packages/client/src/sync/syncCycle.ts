@@ -301,7 +301,8 @@ const take = (seen: Seen, changes: PulledChanges): void => {
 
 /** The account's collaborative playlists as a pull page states them (`applyMembership`). */
 const keepMembership = (input: SyncCycleInput, seen: Seen, membership: PullMembership): void => {
-  seen.playlists ||= applyMembership(input.db, membership);
+  // Always run: `||=` would pass over it once the cycle has seen a playlist change.
+  if (applyMembership(input.db, membership)) seen.playlists = true;
 };
 
 /**
@@ -409,7 +410,8 @@ function* settleSteps(
       yield* planSongsSteps(db, input.now());
       yield;
     }
-    seen.library ||= yield* syncMissingSongsSteps(db, input.splits, input.now());
+    // Always run: `||=` would pass over it once the cycle has seen the Library change.
+    if (yield* syncMissingSongsSteps(db, input.splits, input.now())) seen.library = true;
     yield;
   }
   if (pulled || songs) yield* applyPendingSteps(db, input.now(), applied);

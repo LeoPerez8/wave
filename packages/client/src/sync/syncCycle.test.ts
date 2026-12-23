@@ -2982,6 +2982,54 @@ describe("one song per device, whatever its tags on another (#2647)", () => {
     }
   });
 
+  test("a song and its entry pulled with a retag arrive in that sync", async () => {
+    const { a, b } = await fixedOnOne();
+    const karma: Song = { ...AIRBAG, title: "Karma Police", trackNumber: 6, durationMs: 264_000 };
+    a.addFile(karma);
+    addToPlaylist(
+      a.db,
+      lastAdded(a),
+      [{ source: "library", trackId: a.track("Karma Police") }],
+      a.now(),
+    );
+    await a.sync({ songsChanged: true });
+    // Nothing changed on b, so no later sync looks at its songs again.
+    await b.sync();
+    assert.deepEqual(entries(b.db), [
+      ["Lucky", true],
+      ["Airbag", true],
+      ["Karma Police", false],
+    ]);
+  });
+
+  test("a song that reaches the account while a phone sends its own arrives in that sync", async () => {
+    const service = testSyncService();
+    const a = await phone(service, []);
+    const b = await phone(service, []);
+    await settled(a, b);
+    a.addFile(LUCKY);
+    await a.sync({ songsChanged: true });
+    b.addFile({ ...AIRBAG, title: "Karma Police" });
+    let sent = false;
+    const to: SyncTransport = {
+      request: async (method, path, body) => {
+        if (method === "POST" && !sent) {
+          sent = true;
+          a.addFile(AIRBAG);
+          await a.sync({ songsChanged: true });
+        }
+        return service.request(method, path, body);
+      },
+    };
+    await b.sync({ songsChanged: true, to });
+    assert.deepEqual(
+      files(b.db)
+        .map(([title]) => title)
+        .toSorted(),
+      ["Airbag", "Karma Police", "Lucky"],
+    );
+  });
+
   test("an entry and a star made on the old tags while the other phone retagged still arrive", async () => {
     const service = testSyncService();
     const a = await phone(service, UNNUMBERED);
