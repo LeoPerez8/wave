@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { EMPTY_QUEUE, currentEntry, parseQueueState, reduceQueue, upNext } from "./index.ts";
+import {
+  EMPTY_QUEUE,
+  currentEntry,
+  parseQueueState,
+  reduceQueue,
+  seededRandom,
+  upNext,
+} from "./index.ts";
 import type { QueueCommand, QueueState } from "./index.ts";
 
 const ON: QueueCommand = { type: "setShuffle", on: true };
@@ -145,6 +152,82 @@ describe("Undo on a cleared Up Next", () => {
     const shuffled = apply(album, ON);
     assert.equal(ahead(apply(shuffled, clear, OFF, undo(shuffled))), "5 6 7 b c");
     assert.equal(ahead(apply(album, clear, ON, undo(album), OFF)), "5 6 7 b c");
+  });
+});
+
+describe("Undo on a removal", () => {
+  const remove = (state: QueueState, ...trackIds: string[]): QueueCommand => ({
+    type: "removeEntries",
+    keys: trackIds.map((trackId) => keyOf(state, trackId)),
+  });
+  const undo = (before: QueueState, ...trackIds: string[]): QueueCommand => ({
+    type: "undoRemoveEntries",
+    keys: trackIds.map((trackId) => keyOf(before, trackId)),
+    before,
+  });
+
+  test("keeps the order when shuffle turned on since", () => {
+    const back = apply(album, remove(album, "7"), ON, undo(album, "7"));
+    assert.equal(ahead(apply(back, OFF)), "5 6 7 b c");
+  });
+
+  test("puts a lined-up song back among its own when shuffle turned off since", () => {
+    const shuffled = apply(album, ON);
+    for (const id of ["5", "6", "7"]) {
+      const back = apply(shuffled, remove(shuffled, id), OFF, undo(shuffled, id));
+      assert.equal(show(back), "[a] 5 6 7 b c", id);
+      assert.equal(ahead(apply(back, ON, OFF)), "5 6 7 b c", id);
+    }
+  });
+
+  test("puts it back in Up Next though songs played since", () => {
+    const shuffled = apply(loose, ON);
+    const last = upNext(shuffled).at(-1)!.trackId;
+    const back = apply(shuffled, remove(shuffled, last), NEXT, OFF, undo(shuffled, last));
+    const playing = currentEntry(back)!.trackId;
+    const rest = ["2", "3", "4", "5", "6"].filter((id) => id !== playing);
+    assert.equal(ahead(back), rest.join(" "));
+  });
+
+  test("keeps the places of songs lined up and moved since", () => {
+    const shuffled = apply(album, ON);
+    const back = apply(shuffled, remove(shuffled, "6"), playNext("n"), add("8"));
+    assert.equal(ahead(apply(back, undo(shuffled, "6"), OFF)), "n 5 6 7 8 b c");
+    const off = apply(shuffled, remove(shuffled, "6"), OFF);
+    const moved = apply(off, toTop(off, "7"), undo(shuffled, "6"));
+    assert.equal(ahead(moved), ahead(apply(moved, ON, OFF)));
+  });
+
+  // One run again: QUEUE_SEED=<seed>.
+  test("whatever is removed and undone, and however shuffle turns, the order is the same", () => {
+    const only = process.env["QUEUE_SEED"];
+    const seeds = only ? [Number(only)] : Array.from({ length: 500 }, (_, i) => i + 1);
+    for (const seed of seeds) {
+      const random = seededRandom(`${seed}`);
+      const run = (state: QueueState, command: QueueCommand): QueueState =>
+        reduceQueue(state, command, random).state;
+      let state = album;
+      const undos: QueueCommand[] = [];
+      const done: string[] = [];
+      const undoOne = (): void => {
+        const command = undos.pop();
+        if (command !== undefined) state = run(state, command);
+      };
+      for (let step = 0; step < 12; step++) {
+        const kind = Math.floor(random() * 3);
+        done.push(["shuffle", "remove", "undo"][kind]!);
+        const coming = upNext(state);
+        if (kind === 0) state = run(state, { type: "setShuffle", on: !state.shuffle });
+        else if (kind === 1 && coming.length > 0) {
+          const { trackId } = coming[Math.floor(random() * coming.length)]!;
+          undos.push(undo(state, trackId));
+          state = run(state, remove(state, trackId));
+        } else undoOne();
+      }
+      while (undos.length > 0) undoOne();
+      state = run(run(state, ON), OFF);
+      assert.equal(show(state), "[a] 5 6 7 b c", `seed ${seed}: ${done.join(", ")}`);
+    }
   });
 });
 
