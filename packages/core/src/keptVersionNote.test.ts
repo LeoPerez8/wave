@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { keptVersionNote } from "./index.ts";
+import { keptVersionNote, versionTitleFit } from "./index.ts";
 
 const split = (title: string): [string, string] | null => {
   const kept = keptVersionNote(title);
@@ -107,4 +107,37 @@ test("words after a closing bracket go on with the title: they aren't a note", (
     "Song (feat. Someone) Remix",
     " - Acoustic",
   ]);
+});
+
+const fit = (title: string) => versionTitleFit(keptVersionNote(title)!);
+
+test("a long note gives way before the name, a short one stays whole (#2741)", () => {
+  for (const title of ["Oceano (Live)", "Oceano (Ao Vivo)", "Oceano (Acústico)", "Oceano - Remix"])
+    assert.equal(fit(title).noteYields, false, title);
+  for (const title of [
+    "Comfortably Awake (Live In Lisbon)",
+    "Oceano (Versão Acústica)",
+    "Oceano (Live) [2011 Remaster]",
+  ])
+    assert.equal(fit(title).noteYields, true, title);
+});
+
+test("a note needs room for its first letters, or for all of a short one (#2741)", () => {
+  const long = fit("Comfortably Awake (Live In Lisbon)").noteFloor;
+  assert.ok(long > 2.8 && long < 3.4, String(long));
+  assert.equal(fit("Oceano (Live at Wembley)").noteFloor, long);
+  // Selecting at font scale 1 leaves 108 dp beside a spine: the note still shows.
+  const acoustic = fit("Garden of Small Machines (Acústico)");
+  assert.ok((acoustic.nameFloor + acoustic.noteFloor) * 16 < 108);
+  // " 8D)" is narrower than three letters and an ellipsis.
+  assert.ok(fit("Oceano (8D)").noteFloor < 2.5);
+});
+
+test("the name keeps about three letters, and never more room than it draws in (#2741)", () => {
+  assert.equal(fit("Comfortably Awake (Live)").nameFloor, 2.8);
+  // "Ill" draws in about 0.8 em: a wider floor would leave a gap before its note.
+  const narrow = fit("Ill (Live)").nameFloor;
+  assert.ok(narrow > 0.6 && narrow < 0.82, String(narrow));
+  // Letters of unknown width count as narrow ones.
+  assert.ok(fit("夜に (Live)").nameFloor < 1);
 });

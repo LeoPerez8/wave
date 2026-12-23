@@ -88,6 +88,8 @@ export interface ActionItem {
   readonly streamed?: boolean | undefined;
   /** A streamed song's artists, as YouTube Music credits them. */
   readonly artistNames?: readonly string[] | undefined;
+  /** The browse id (`MPREb_…`) of a streamed song's YT Music album, when it has one. */
+  readonly ytAlbum?: string | null | undefined;
   /** A streamed song the Library has a file of since it was listed: nothing left to download. */
   readonly downloaded?: boolean | undefined;
   /**
@@ -179,6 +181,8 @@ export interface ActionSubject<A extends LibraryArtistRef = LibraryArtistRef> {
   readonly plays?: boolean | undefined;
   /** The current route, so Go to doesn't lead to the page you're on. */
   readonly here: string;
+  /** The browse id of the YT Music album page you're on, so Go to Album doesn't lead to it. */
+  readonly ytAlbumHere?: string | null | undefined;
   /**
    * How streamed songs' artists resolve, so Go to Artist can offer the
    * artists they share with the other items; without it, they offer none.
@@ -249,6 +253,8 @@ export type ItemActionEntry<A extends LibraryArtistRef = LibraryArtistRef> =
   | { readonly action: Exclude<ItemAction, "goToAlbum" | "goToArtist" | "editSong"> }
   | SongEditEntry
   | { readonly action: "goToAlbum"; readonly albumId: number }
+  /** A streamed song's YT Music album page, by its browse id (`MPREb_…`). */
+  | { readonly action: "goToAlbum"; readonly album: string }
   | { readonly action: "goToArtist"; readonly artists: ArtistLink }
   | {
       readonly action: "goToArtist";
@@ -375,6 +381,31 @@ const streamedGoToArtist = <A extends LibraryArtistRef>(
     ? undefined
     : { action: "goToArtist", streamedArtists: link };
 };
+
+/**
+ * The YT Music album page Go to Album opens for a streamed song: its [album], with YT Music on;
+ * none for a song without one, or on that page ([here]).
+ */
+const ytAlbumLink = (
+  album: string | null | undefined,
+  here: string | null | undefined,
+  ytMusic: boolean | undefined,
+): string | undefined =>
+  ytMusic === true && album !== undefined && album !== null && album !== "" && album !== here
+    ? album
+    : undefined;
+
+/** Where one song's menu leads for a streamed song's YT Music album (`ytAlbumLink`). */
+const menuYtAlbum = <A extends LibraryArtistRef>({
+  kind,
+  items,
+  surface = "menu",
+  ytAlbumHere,
+  ytMusic,
+}: ActionSubject<A>): string | undefined =>
+  kind === "track" && surface === "menu" && items.length === 1 && items[0]?.streamed === true
+    ? ytAlbumLink(items[0].ytAlbum, ytAlbumHere, ytMusic)
+    : undefined;
 
 /** An album's download entries, by what each stands for in Settings' Download All. */
 const ALBUM_DOWNLOAD_ACTIONS: {
@@ -575,6 +606,8 @@ export const itemActions = <A extends LibraryArtistRef = LibraryArtistRef>(
   const albumId = shared(items.map((item) => item.albumId));
   if (albumId !== undefined && !isDetailPath(here, "album", albumId))
     entries.push({ action: "goToAlbum", albumId });
+  const ytAlbum = menuYtAlbum(subject);
+  if (ytAlbum !== undefined) entries.push({ action: "goToAlbum", album: ytAlbum });
   if (streamed > 0) {
     const goToArtist = streamedGoToArtist(items, subject);
     if (goToArtist !== undefined) entries.push(goToArtist);
@@ -650,6 +683,7 @@ export const songMenuKey = <A extends LibraryArtistRef>(
     +(only.unsearched === true),
     +fixableSong(only),
     +(only.albumId !== undefined && !isDetailPath(here, "album", only.albumId)),
+    +(menuYtAlbum(subject) !== undefined),
     +goToArtist,
   ].join("");
 };
@@ -781,6 +815,7 @@ export const ytSongActions = <A>(
   }: YtSongActionOptions = {},
 ): YtSongActionEntry<A>[] => {
   const playingCard = playing && surface === "phone";
+  const albumLink = ytAlbumLink(album, ytAlbumHere, ytMusic);
   return [
     ...(playing
       ? [{ action: "partyRequests" } as const, ...(ytMusic ? [{ action: "related" } as const] : [])]
@@ -794,9 +829,7 @@ export const ytSongActions = <A>(
       ? []
       : [{ action: disliked ? "removeDislike" : "dislike" } as const]),
     ...(inPlaylist ? [{ action: "removeFromPlaylist" } as const] : []),
-    ...(ytMusic && album !== undefined && album !== null && album !== "" && album !== ytAlbumHere
-      ? [{ action: "goToAlbum", album } as const]
-      : []),
+    ...(albumLink === undefined ? [] : [{ action: "goToAlbum", album: albumLink } as const]),
     ...(artists === undefined || artists.kind === "here"
       ? []
       : [{ action: "goToArtist", artists } as const]),
@@ -851,7 +884,7 @@ export const ytSongMenuKey = <A>(
     +inPlaylist,
     favorite === undefined ? "u" : +favorite,
     disliked === undefined ? "u" : +disliked,
-    +(ytMusic && album !== undefined && album !== null && album !== "" && album !== ytAlbumHere),
+    +(ytAlbumLink(album, ytAlbumHere, ytMusic) !== undefined),
     +ytMusic,
     +selectable,
     +playing,

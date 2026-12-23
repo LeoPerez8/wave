@@ -372,6 +372,7 @@ const SyncedLine = memo(function SyncedLine({
         <View ref={sungMark} collapsable={false} pointerEvents="none" style={SUNG_MARK_STYLE} />
       )}
       <Press
+        verbatim
         accessibilityRole="button"
         accessibilityLabel={
           line.text === ""
@@ -402,12 +403,20 @@ const SyncedLine = memo(function SyncedLine({
           ) : karaoke && current && !picking ? (
             <KaraokeText line={line} highlights={highlights} dimTone={dimTone} sizes={sizes} />
           ) : (
-            <Text variant="title2" weight={500} tone="none" animated style={[sizes.words, tint]}>
+            <Text
+              verbatim
+              variant="title2"
+              weight={500}
+              tone="none"
+              animated
+              style={[sizes.words, tint]}
+            >
               <HighlightedLine text={line.text} highlights={highlights} />
             </Text>
           )}
           {translation !== null && (
             <Text
+              verbatim
               variant="body"
               tone="none"
               animated
@@ -781,11 +790,11 @@ function UnsyncedLyrics({
           const style = [LINE_INSET, under.translation !== null && { paddingBottom: CELL }];
           const shown = (
             <>
-              <Text variant="title2" weight={500} animated style={sizes.words}>
+              <Text verbatim variant="title2" weight={500} animated style={sizes.words}>
                 <HighlightedLine text={line} highlights={highlights} />
               </Text>
               {under.translation !== null && (
-                <Text variant="body" tone="secondary" animated style={sizes.translation}>
+                <Text verbatim variant="body" tone="secondary" animated style={sizes.translation}>
                   {under.translation}
                 </Text>
               )}
@@ -803,6 +812,7 @@ function UnsyncedLyrics({
           return (
             <Press
               key={at}
+              verbatim
               accessibilityLabel={
                 under.translation === null ? line : `${line}. ${under.translation}`
               }
@@ -819,6 +829,7 @@ function UnsyncedLyrics({
         return (
           <Press
             key={at}
+            verbatim
             accessibilityRole="button"
             accessibilityLabel={line}
             accessibilityHint={strings.playbackText.selectsThisLineToShare}
@@ -833,6 +844,7 @@ function UnsyncedLyrics({
             ]}
           >
             <Text
+              verbatim
               variant="title2"
               weight={500}
               tone={selected ? "foreground" : "secondary"}
@@ -842,7 +854,7 @@ function UnsyncedLyrics({
               {line}
             </Text>
             {under.translation !== null && (
-              <Text variant="body" tone="secondary" animated style={sizes.translation}>
+              <Text verbatim variant="body" tone="secondary" animated style={sizes.translation}>
                 {under.translation}
               </Text>
             )}

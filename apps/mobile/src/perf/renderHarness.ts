@@ -242,7 +242,7 @@ export const nativeStubs = (
     export const ActivityIndicator = "activityIndicator";
     export const StyleSheet = { hairlineWidth: 1, absoluteFill: {}, create: styles => styles };
     export const AppState = { currentState: "active", addEventListener: () => ({ remove() {} }) };
-    export const useWindowDimensions = () => ({ width: 400, height: 800, fontScale: globalThis.waveFontScale ?? 1 });
+    export const useWindowDimensions = () => ({ width: globalThis.waveWindowWidth ?? 400, height: 800, fontScale: globalThis.waveFontScale ?? 1 });
     export const PixelRatio = { getPixelSizeForLayoutSize: size => size * 3 };
     export const Image = "softwareImage";
     export const AccessibilityInfo = {
@@ -252,6 +252,14 @@ export const nativeStubs = (
     export const Platform = { OS: ${JSON.stringify(platform)} };
   `),
   "react-native-reanimated": countingReanimated,
+  // Every text and press reads the language (#2739); the phone's own needs the native module.
+  "@/localisation/localisation": stubModule(`
+    import { catalogueOf } from ${JSON.stringify(import.meta.resolve("@wave/core"))};
+    const localisation = { language: "en", strings: catalogueOf("en") };
+    export const useLocalisation = () => localisation;
+    export const currentLocalisation = () => localisation;
+    export const subscribeLocalisation = () => () => {};
+  `),
   "@/native/waveAppLog": stubModule(`export const WaveAppLog = {};`),
   "@/log/appLog": stubModule(`export const appLog = () => {};`),
   "expo-haptics": stubModule(`

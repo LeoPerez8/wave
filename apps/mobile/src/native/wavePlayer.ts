@@ -306,6 +306,11 @@ declare class WavePlayerModule extends NativeModule<WavePlayerEvents> {
   pause(searchCommand: number | null): Promise<string | null>;
   /** `source` is where the seek came from, for the app log's crossfade lines. */
   seekTo(positionMs: number, source: SeekSource): Promise<void>;
+  /**
+   * The playing song's file took the place of entry `failedKey`, whose stream failed: it plays if
+   * that failure is what paused the player.
+   */
+  resumeReplaced(failedKey: string): Promise<void>;
   getState(): Promise<NativePlayerState>;
   /** Request 500 ms position reports while a JS consumer needs them. Events always report. */
   setPositionReporting(requested: boolean): Promise<void>;

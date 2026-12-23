@@ -1,4 +1,4 @@
-import { formatStorageSize, joinArtists } from "@wave/core";
+import { displayTag, formatStorageSize, joinArtists } from "@wave/core";
 import { useEffect, type ReactNode } from "react";
 import { ScrollView, View } from "react-native";
 
@@ -78,7 +78,7 @@ export function PlaylistHealthList({ list }: { list: PlaylistList }) {
   const { body, bottom }: ListBody =
     list === "swapped"
       ? { body: <SwappedRows strings={strings} />, bottom: null }
-      : listBody(list, state, strings, size, network);
+      : listBody(list, state, { strings, language }, size, network);
 
   return (
     <SettingsEditorScreen title={title}>
@@ -101,7 +101,7 @@ export function PlaylistHealthList({ list }: { list: PlaylistList }) {
 const listBody = (
   list: Exclude<PlaylistList, "swapped">,
   state: PlaylistHealthState,
-  strings: Strings,
+  { strings, language }: ReturnType<typeof useLocalisation>,
   size: (bytes: number) => string,
   network: { readonly search: boolean; readonly download: boolean },
 ): ListBody => {
@@ -159,7 +159,7 @@ const listBody = (
                 <EntryRow
                   key={item.id}
                   title={item.title}
-                  line={`${item.artist} · ${p.repeatedLine(group.ids.length, item.playlistName)}`}
+                  line={`${displayTag(item.artist, "artist", language)} · ${p.repeatedLine(group.ids.length, item.playlistName)}`}
                   action={p.keepOne}
                   actionLabel={p.keepOneFor(item.title, item.playlistName)}
                   onAction={() => keepOne([group])}
@@ -279,10 +279,10 @@ function EntryRow({
       <Hairline />
       <View className="flex-row items-center py-2" style={{ minHeight: grid.row, gap: CELL }}>
         <View className="flex-1" accessible>
-          <Text numberOfLines={1} variant="body" weight={500}>
+          <Text verbatim numberOfLines={1} variant="body" weight={500}>
             {title}
           </Text>
-          <Text numberOfLines={2} variant="footnote" tone="secondary">
+          <Text verbatim numberOfLines={2} variant="footnote" tone="secondary">
             {line}
           </Text>
         </View>

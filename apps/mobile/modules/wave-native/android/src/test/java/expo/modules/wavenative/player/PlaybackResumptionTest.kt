@@ -57,4 +57,20 @@ class PlaybackResumptionTest {
     assertEquals("auto", PlaybackResumption.plan(snapshot.copy(source = "auto"), byAuto = false) { it.id }?.source)
     assertEquals("phone", PlaybackResumption.plan(snapshot, byAuto = false) { it.id }?.source)
   }
+
+  @Test
+  fun `with YT Music off, a streamed song gives way to the next that can play`() {
+    val streamed = snapshot.copy(items = listOf(item("a"), item("b").copy(path = "yt:BBBBBBBBBBB"), item("c")))
+    fun start(snapshot: ResumeSnapshot, streamsOff: Boolean = true) =
+      PlaybackResumption.plan(snapshot, byAuto = false, streamsOff = streamsOff) { it.id }!!.let { it.startIndex to it.positionMs }
+
+    assertEquals(2 to 0L, start(streamed))
+    assertEquals(1 to 42_000L, start(streamed, streamsOff = false))
+    // A Library song goes on where it was.
+    assertEquals(0 to 42_000L, start(streamed.copy(index = 0)))
+    // With none ahead it stays, unless Repeat All goes round to one.
+    val last = streamed.copy(items = streamed.items.take(2))
+    assertEquals(1 to 42_000L, start(last))
+    assertEquals(0 to 0L, start(last.copy(repeat = "all")))
+  }
 }

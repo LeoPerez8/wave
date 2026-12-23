@@ -431,6 +431,21 @@ describe("A Magic Queue in the queue", () => {
     assert.equal(wantsMagicBatch(session, lined, minutes({ q: 30, a: 2, b: 2, c: 2 })), true);
   });
 
+  test("songs that can't play now don't hold a batch back (#2743)", () => {
+    const five = run(EMPTY_QUEUE, {
+      type: "play",
+      trackIds: ["s1", "a", "yt:b", "yt:c", "yt:d", "yt:e"],
+      startIndex: 0,
+      context,
+    });
+    const off = (trackId: string) => (trackId.startsWith("yt:") ? "cantPlay" : null);
+    assert.equal(wantsMagicBatch(session, five), false);
+    assert.equal(wantsMagicBatch(session, five, off), true);
+    // The Library songs of a batch that landed after them do.
+    const landed = run(five, { type: "append", trackIds: ["f", "g"] });
+    assert.equal(wantsMagicBatch(session, landed, off), false);
+  });
+
   test("is over once something else plays", () => {
     const other = run(playing, {
       type: "play",

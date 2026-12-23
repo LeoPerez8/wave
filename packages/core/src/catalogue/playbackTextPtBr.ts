@@ -1,6 +1,7 @@
 import { plural } from "../plural.ts";
 import { formatNumber } from "../formatting.ts";
 import type { playbackTextEn } from "./playbackTextEn.ts";
+import { artistPtBr, namePtBr, UNTAGGED_PT_BR } from "./untaggedPtBr.ts";
 export const playbackTextPtBr: typeof playbackTextEn = {
   aboutGenius: "Sobre · Genius",
   loadingGeniusInsights: "Carregando informações do Genius…",
@@ -79,7 +80,8 @@ export const playbackTextPtBr: typeof playbackTextEn = {
   longPressForGeniussAnnotations: "Mantenha pressionado para ver as anotações do Genius",
   lyrics: "Letra",
   lyricsSearchSection: "Letras",
-  geniusLyricsResult: (title: string, artist: string) => `${title}, ${artist}, no Genius`,
+  geniusLyricsResult: (title: string, artist: string) =>
+    `${title}, ${artistPtBr(artist)}, no Genius`,
   playFromLyricTime: (time: string) => `Tocar a partir de ${time}`,
   openInGenius: "Abrir no Genius",
   more: "Mais",
@@ -125,7 +127,7 @@ export const playbackTextPtBr: typeof playbackTextEn = {
   recentSearches: "Buscas recentes",
   recentSearchesCleared: "Buscas recentes limpas",
   removeValueFromRecentSearches: (value0: string | number) =>
-    `Remover ${value0} das buscas recentes`,
+    `Remover ${namePtBr(String(value0))} das buscas recentes`,
   recognizeSong: "Reconhecer música",
   related: "Relacionadas",
   removeFromUpNext: "Remover de A seguir",
@@ -163,8 +165,8 @@ export const playbackTextPtBr: typeof playbackTextEn = {
   tryAgain: "Tentar novamente",
   turnOnFixSongsOnlineInSettingsLyricsAndTagsToFindThisSongsLyrics:
     "Ative Corrigir músicas online em Ajustes › Letras e tags para encontrar a letra desta música.",
-  unknownAlbum: "Álbum desconhecido",
-  unknownArtist: "Artista desconhecido",
+  unknownAlbum: UNTAGGED_PT_BR.album,
+  unknownArtist: UNTAGGED_PT_BR.artist,
   unknownTitle: "Título desconhecido",
   unreviewed: "Não revisada",
   upNext: "A seguir",
@@ -234,7 +236,7 @@ export const playbackTextPtBr: typeof playbackTextEn = {
   nothingInYourLibraryMatchesValue: (value0: string | number) =>
     `Nenhum resultado na sua Biblioteca para “${value0}”.`,
   nowPlayingValueValue: (value0: string | number, value1: string | number) =>
-    `Tocando agora: ${value0}, ${value1}`,
+    `Tocando agora: ${value0}, ${artistPtBr(String(value1))}`,
   pauseValue: (value0: string | number) => `Pausar ${value0}`,
   playValue: (value0: string | number) => `Reproduzir ${value0}`,
   showAllValue: (value0: string | number) => `Ver tudo (${value0})`,

@@ -10,6 +10,7 @@ const library = {
   count: 3,
   entries: ["playlists", "followed"],
   calls: [] as string[],
+  window: { fontScale: 1, scale: 3 },
 };
 Object.assign(globalThis, { __librarySurface: library });
 const [{ LibraryViewport }, { LibrarySurface }] = await loadWithStubs<
@@ -61,7 +62,8 @@ const [{ LibraryViewport }, { LibrarySurface }] = await loadWithStubs<
     "export const useHomeSelection = () => ({end:()=>globalThis.__librarySurface.calls.push('end')})",
   ),
   expo: stubModule('export const requireNativeView = () => "entries"'),
-  "react-native": stubModule("export const processColor = () => 42"),
+  "react-native": stubModule(`export const processColor = () => 42;
+    export const useWindowDimensions = () => ({ ...globalThis.__librarySurface.window });`),
   "@/theme/useThemeColor": stubModule("export const useThemeColor = () => ['a','b','c','d']"),
 });
 
@@ -158,6 +160,32 @@ test("the live Library shell restores changed entries, empty state and shelf cho
       "folder",
       "/settings/followed-artists",
     ]);
+  } finally {
+    await act(() => tree.unmount());
+  }
+});
+
+test("a new text or display size makes the native rows again, and their taps still count", async () => {
+  Object.assign(library, { count: 3, entries: ["playlists", "followed"], shelf: "recent" });
+  let tree!: ReactTestRenderer;
+  await act(() => {
+    tree = create(createElement(LibrarySurface));
+  });
+  const rows = () => tree.root.findByType("entries" as never);
+  try {
+    for (const window of [
+      { fontScale: 1.3, scale: 3 },
+      { fontScale: 1.3, scale: 3.5 },
+    ]) {
+      const before = rows();
+      library.window = window;
+      await act(() => tree.update(createElement(LibrarySurface)));
+      assert.notEqual(rows(), before);
+      library.calls.length = 0;
+      // A view just made counts its revisions and taps from one.
+      rows().props.onAction({ nativeEvent: { revision: 1, requestId: 1, id: "playlists" } });
+      assert.equal(library.calls.length, 1);
+    }
   } finally {
     await act(() => tree.unmount());
   }

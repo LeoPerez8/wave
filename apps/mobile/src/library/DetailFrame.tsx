@@ -79,7 +79,10 @@ export function DetailFrame<A>({
   return compactTitle === undefined ? (
     frame
   ) : (
-    <CompactTitleFrame title={detail == null ? undefined : compactTitle(detail)}>
+    <CompactTitleFrame
+      title={detail == null ? undefined : compactTitle(detail)}
+      verbatim={noun === "playlist"}
+    >
       {frame}
     </CompactTitleFrame>
   );

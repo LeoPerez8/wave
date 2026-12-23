@@ -30,7 +30,7 @@ export const openPlaylistCoverCard = (playlist: PlaylistRow): void => {
     label: playlist.name,
     render: (close) => (
       <>
-        <CatalogLine>{playlist.name}</CatalogLine>
+        <CatalogLine verbatim>{playlist.name}</CatalogLine>
         {actions.map((action, index) => (
           <CardChoiceRow
             key={action}

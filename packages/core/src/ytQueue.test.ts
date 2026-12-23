@@ -36,7 +36,6 @@ describe("restorableTrack", () => {
       restorableTrack({
         libraryIds: new Set([11, 12]),
         savedYtTracks: new Set(["yt:dQw4w9WgXcQ"]),
-        ytMusicOn: true,
       }),
     );
     assert.deepEqual(
@@ -46,22 +45,22 @@ describe("restorableTrack", () => {
     assert.equal(restored?.positionMs, 42_000);
   });
 
-  test("with YT Music off, its songs are left out and the Library's play on", () => {
+  test("with YT Music off, its songs keep their places and the next Library song is up", () => {
     const restored = restorePlayback(
       saved,
       42_000,
       restorableTrack({
         libraryIds: new Set([11, 12]),
         savedYtTracks: new Set(["yt:dQw4w9WgXcQ"]),
-        ytMusicOn: false,
       }),
+      true,
     );
     assert.deepEqual(
       restored?.state.entries.map((kept) => kept.trackId),
-      ["11", "12"],
+      ["11", "yt:dQw4w9WgXcQ", "12"],
     );
-    // The current song went, so the next one starts from the top.
-    assert.equal(restored?.state.index, 1);
+    // The current song can't play now, so the next one starts from the top.
+    assert.equal(restored?.state.index, 2);
     assert.equal(restored?.positionMs, 0);
   });
 
@@ -69,7 +68,6 @@ describe("restorableTrack", () => {
     const available = restorableTrack({
       libraryIds: new Set([11]),
       savedYtTracks: new Set(),
-      ytMusicOn: true,
     });
     assert.equal(available("11"), true);
     assert.equal(available("13"), false);

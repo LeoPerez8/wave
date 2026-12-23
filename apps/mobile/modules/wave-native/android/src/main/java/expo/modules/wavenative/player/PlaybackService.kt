@@ -219,6 +219,17 @@ class PlaybackService : MediaLibraryService() {
   /** Whether playback paused because a YT Music song couldn't stream; moving on plays again. */
   private var pausedOnStreamFailure = false
 
+  /** The entry that was playing when its stream failed, until something plays, moves on or the owner pauses: its file goes on by itself ([playReplaced]). */
+  private var stoppedEntry: String? = null
+
+  private fun playReplaced(failedKey: String) {
+    if (stoppedEntry != failedKey) return
+    stoppedEntry = null
+    // The pause let audio focus go, so an app that plays since keeps it.
+    if (otherAudioPlaying()) return
+    exoPlayer?.play()
+  }
+
   private var reconnectWait: ReconnectWait? = null
   /** Keeps the first deadline while preparation is trying to get this same listen going. */
   private var reconnectAttempt: ReconnectWait? = null
@@ -346,6 +357,7 @@ class PlaybackService : MediaLibraryService() {
       ))
       if (code == null) return
       pausedOnStreamFailure = true
+      if (player.playWhenReady) stoppedEntry = player.currentMediaItem?.mediaId
       PauseLog.causes.note("Wave: the song couldn't stream ($code)", SystemClock.elapsedRealtime())
       player.pause()
       // The network may have returned during ExoPlayer's retries, before the final error arrived.
@@ -359,6 +371,7 @@ class PlaybackService : MediaLibraryService() {
       if ((reconnectWait ?: reconnectAttempt)?.key != mediaItem?.mediaId) cancelReconnect()
       noteLoading(newItem = true)
       player.setWakeMode(if (streams(mediaItem)) C.WAKE_MODE_NETWORK else C.WAKE_MODE_LOCAL)
+      if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK) stoppedEntry = null
       if (pausedOnStreamFailure && reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK) {
         pausedOnStreamFailure = false
         if (player.playbackState == Player.STATE_IDLE) player.prepare()
@@ -369,6 +382,7 @@ class PlaybackService : MediaLibraryService() {
     override fun onIsPlayingChanged(isPlaying: Boolean) {
       if (isPlaying) {
         pausedOnStreamFailure = false
+        stoppedEntry = null
         cancelReconnect()
       }
     }
@@ -399,10 +413,10 @@ class PlaybackService : MediaLibraryService() {
         main.post(block)
       }
 
-      override fun passingTo(key: String) {
+      override fun passingTo(key: String, failed: String?, arrived: Arrival) {
         val now = SystemClock.elapsedRealtime()
         WaveLog.i(PauseLog.LOG_TAG, "Passed over: ${exoPlayer?.playerError?.errorCodeName}")
-        PassedOver.moves.mark(key, now)
+        PassedOver.moves.mark(key, failed, arrived, now)
         CrossfadeLink.causes.notePassedOver(now)
         crossfade.passedOver(key)
       }
@@ -860,10 +874,12 @@ class PlaybackService : MediaLibraryService() {
       }
       if (!moving) {
         pausedOnStreamFailure = false
+        stoppedEntry = null
         unplayableFiles.ownerPlayedOrPaused()
       }
       cancelReconnect()
     }
+    StreamReconnectLink.onReplaced = ::playReplaced
     StreamReconnectLink.onCheck = ::checkReconnectDeadline
     stopWaitingLine = StreamReconnectLink.listen { _ ->
       shown?.refresh()
@@ -1118,6 +1134,7 @@ class PlaybackService : MediaLibraryService() {
     stopConnectivity?.invoke()
     stopConnectivity = null
     StreamReconnectLink.onOwnerCommand = null
+    StreamReconnectLink.onReplaced = null
     StreamReconnectLink.onCheck = null
     stopWaitingLine?.invoke()
     stopWaitingLine = null
@@ -1420,7 +1437,9 @@ class PlaybackService : MediaLibraryService() {
       return Futures.transform(
         ResumeStore.load(),
         { snapshot ->
-          val resumption = PlaybackResumption.plan(snapshot, byAuto) {
+          val resumption = PlaybackResumption.plan(
+            snapshot, byAuto, streamsOff = !AndroidYtClient.get(this@PlaybackService).enabled,
+          ) {
             PlayerMediaItems.build(it.id, it.path, it.title, it.artist, it.album, it.artworkPath, it.disc)
           } ?: throw UnsupportedOperationException("Nothing to resume")
           if (isForPlayback) {

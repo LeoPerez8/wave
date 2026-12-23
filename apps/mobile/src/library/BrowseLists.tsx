@@ -1,4 +1,5 @@
 import { AnimatedLegendList } from "@legendapp/list/reanimated";
+import { useLegendListRef } from "@/lib/legendListRef";
 import { useListScroll } from "@/lib/useListScroll";
 import { useScreenContent } from "@/lib/screenTiming";
 import { useLocalisation } from "@/localisation/localisation";
@@ -8,7 +9,6 @@ import { LineWithActions, ONE_LINE_ACTION_ROOM } from "@/catalog/PlayShuffle";
 import { useBrowseSort } from "./browseSort";
 import { BrowseSortButton } from "./SongSortButton";
 import { LibraryReadFeedback } from "./LibraryReadFeedback";
-import type { LegendListRef } from "@legendapp/list/react-native";
 import { useTabScrollToTop } from "@/lib/useTabScrollToTop";
 import IconStack2 from "@tabler/icons-react-native/IconStack2";
 import {
@@ -26,7 +26,7 @@ import {
   type FindableListKind,
   type PlaylistFindText,
 } from "@wave/core";
-import { useCallback, useMemo, useRef, type ReactElement, type ReactNode } from "react";
+import { useCallback, useMemo, type ReactElement, type ReactNode } from "react";
 import { useWindowDimensions, View } from "react-native";
 
 import { AlphabetSpine } from "@/catalog/AlphabetSpine";
@@ -265,7 +265,7 @@ function NameList<A>({
   const { strings } = useLocalisation();
   const { fontScale } = useWindowDimensions();
   const rowHeight = ownHeight ?? twoLineRowHeight(fontScale);
-  const list = useRef<LegendListRef>(null);
+  const list = useLegendListRef();
   useTabScrollToTop(list);
   const bottomInset = useChromeInset();
   const sortKeys = useMemo(
@@ -504,7 +504,7 @@ export function AlbumsList({ empty }: { empty: string }) {
   );
   const read = useLibraryQueryState("albums");
   useScreenContent(read === "ready");
-  const list = useRef<LegendListRef>(null);
+  const list = useLegendListRef();
   useTabScrollToTop(list);
   const bottomInset = useChromeInset();
   const places = useMemo(

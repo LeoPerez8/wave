@@ -139,7 +139,7 @@ function ImportSummaryCard({ summary, finish }: { summary: M3uImportSummary; fin
           <View style={{ gap: CELL * 2, paddingBottom: CELL * 2 }}>
             {summary.sections.map((section, i) => (
               <View key={i} style={{ gap: CELL / 2 }}>
-                <Text variant="body" weight={500}>
+                <Text verbatim variant="body" weight={500}>
                   {section.heading}
                 </Text>
                 <Text variant="subheadline" tone="secondary">

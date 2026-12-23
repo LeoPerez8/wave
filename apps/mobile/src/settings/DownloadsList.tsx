@@ -1,6 +1,7 @@
+import { useLegendListRef } from "@/lib/legendListRef";
 import { Text } from "@/components/Text";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
-import { LegendList, type LegendListRef } from "@legendapp/list/react-native";
+import { LegendList } from "@legendapp/list/react-native";
 import {
   downloadListRows,
   downloadRunGroupLine,
@@ -215,7 +216,13 @@ function DownloadGroupHeader({
           accessibilityActions={moveActions(index, count)}
           onAccessibilityAction={onAccessibilityAction}
         >
-          <Text numberOfLines={1} variant="body" weight={600} className="flex-1">
+          <Text
+            verbatim={group.origin?.kind === "playlist"}
+            numberOfLines={1}
+            variant="body"
+            weight={600}
+            className="flex-1"
+          >
             {group.name}
           </Text>
           <Text variant="footnote" tone="secondary" tabular>
@@ -473,7 +480,7 @@ export function DownloadsList({ header }: { header: ReactElement }) {
   );
   const summary = useMemo(() => queuedDownloadsSummary(list.counts, strings), [list, strings]);
   const pauseNotice = useYoutubePauseNotice();
-  const listRef = useRef<LegendListRef>(null);
+  const listRef = useLegendListRef();
   const { drag, rowDrag, moveSong, moveGroup, liftedStyle, scrollRef, container, onLayout } =
     useDownloadsDrag({ list, rows, listRef });
 

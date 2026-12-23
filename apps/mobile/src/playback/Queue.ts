@@ -4,6 +4,7 @@ import {
   RECAP_PLAY_CONTEXT,
   answerPlayingWalk,
   applyPlayerSync,
+  currentEntry,
   explicitPassOver,
   explicitPlayNotice,
   extrapolatePosition,
@@ -12,6 +13,7 @@ import {
   libraryTrackIds,
   newQueueToast,
   noticeLine,
+  parseTrackId,
   passedOverNotice,
   planPlayerSync,
   playerListEntries,
@@ -29,11 +31,13 @@ import {
   songChangeCause,
   startApplied,
   startPlayingWalk,
+  streamedTrackId,
   swappedKeys,
   typicalGain,
   undoneQueue,
   withHeldCurrent,
   withOutdated,
+  ytTrackId,
   type LibraryChange,
   type PassOver,
   type PlayerList,
@@ -62,6 +66,7 @@ import * as Layer from "effect/Layer";
 import * as Semaphore from "effect/Semaphore";
 
 import { afterFirstSettled } from "@/lib/backgroundWork";
+import { songHasFile, type SongRow } from "@wave/client";
 import { makeExternalStore, subscribeAll } from "@wave/client/externalStore";
 import { onLibraryChange, onScanFinished } from "@/library/libraryChanges";
 import { LibraryStore } from "@/library/LibraryStore";
@@ -75,6 +80,7 @@ import { perfMark } from "@/perf/perf";
 import { dontPlayExplicit, onDontPlayExplicit } from "@/settings/dontPlayExplicit";
 import { normalizeVolumeOn, onNormalizeVolume } from "@/settings/normalizeVolume";
 import { shuffleKind } from "@/settings/shuffleKind";
+import { subscribeYtMusicEnabled, ytMusicEnabled } from "@/settings/ytMusic";
 
 import { createLibraryMeasurements } from "./libraryMeasurements";
 import { notificationStarred } from "./notificationStarState";
@@ -87,6 +93,7 @@ import {
   learnQueueTracksForUndo,
   learnTracksToLoad,
   queueTracks,
+  toQueueTrack,
   type QueueTrack,
 } from "./queueTracks";
 import { savedYtQueueTracks } from "./savedYtTracks";
@@ -332,6 +339,9 @@ const learnTracks = (
   passOver: PassOver,
 ): void => learnQueueTracksForPlay(command, added, passOver);
 
+/** YT Music is off in Settings: the queue and the player pass over streamed songs (Core's `streamsOff`). */
+const streamsOff = (): boolean => !ytMusicEnabled();
+
 /** A song's title for a notice, from what the queue knows of it. */
 const titleOf = (trackId: string): string =>
   queueTracks.get().get(trackId)?.title ?? currentLocalisation().strings.playbackText.thisSong;
@@ -463,7 +473,7 @@ export const layer = Layer.effect(
     const applyPlan = (state: QueueState, cause: SongChangeCause) =>
       Effect.gen(function* () {
         // The player holds no unsearched entry, and waits while the playing one is searched.
-        const list = playerQueueWindow(state);
+        const list = playerQueueWindow(state, streamsOff());
         if (list === null) return;
         // A play's start position goes with the step that loads its song (Core's pending start).
         const reloading = outdated;
@@ -527,7 +537,7 @@ export const layer = Layer.effect(
     // The player's own repeat, which stays off for a queue longer than its window.
     const applyRepeat = (state: QueueState) =>
       Effect.gen(function* () {
-        const mode = playerRepeatMode(state);
+        const mode = playerRepeatMode(state, streamsOff());
         if (mode === appliedRepeat) return;
         yield* player.setRepeatMode(mode);
         appliedRepeat = mode;
@@ -570,12 +580,16 @@ export const layer = Layer.effect(
 
     /**
      * [command] applied to [state], shuffling the way the owner chose and
-     * passing over the songs [passOver] does.
+     * passing over the songs [passOver] does, and streamed ones with YT Music off.
      */
-    const reduce = (state: QueueState, command: QueueCommand, passOver: PassOver) =>
-      Effect.map(shuffleFor(state, command), (shuffle) =>
+    const reduce = (state: QueueState, given: QueueCommand, passOver: PassOver) => {
+      const moves =
+        given.type === "next" || given.type === "previous" || given.type === "playerMoved";
+      const command = moves ? { ...given, streamsOff: streamsOff() } : given;
+      return Effect.map(shuffleFor(state, command), (shuffle) =>
         reduceQueue(state, command, Math.random, shuffle, passOver),
       );
+    };
 
     // The command waiting for its playing song's search, if any: the next
     // command takes its place (Core's `startPlayingWalk`).
@@ -707,7 +721,8 @@ export const layer = Layer.effect(
         }
         const step = startPlayingWalk(before, command, reduced, pending?.walk ?? null);
         // The player went on past songs still unsearched: they're skipped, as a failed search skips them.
-        if (command.type === "playerMoved" && step.kind === "go") {
+        // With YT Music off none is searched, and they're passed over unnamed, as streamed ones are.
+        if (command.type === "playerMoved" && step.kind === "go" && !streamsOff()) {
           const notice = passedOverNotice(before, step.state, currentLocalisation().strings);
           if (notice !== null) void showToast(notice);
         }
@@ -924,7 +939,7 @@ export const layer = Layer.effect(
             );
           }
           const { state } = done;
-          const list = playerQueueWindow(state) ?? { keys: [], index: -1 };
+          const list = playerQueueWindow(state, streamsOff()) ?? { keys: [], index: -1 };
           // The session builds these items itself, their gains included (`AutoLibrary`).
           const items = yield* itemsFor(playerListEntries(state, list), state);
           gains.retain(list.keys);
@@ -950,7 +965,7 @@ export const layer = Layer.effect(
       const parts = yield* player.savedQueue;
       const parsed = parts === null ? null : savedQueueState(parts);
       // Saved while its playing song was searched, it goes on from a song the player holds.
-      const saved = parsed === null ? null : keptQueue(parsed, native.keys);
+      const saved = parsed === null ? null : keptQueue(parsed, native.keys, streamsOff());
       if (saved === null) return;
       const resumedByPlayer = yield* player.takeResumed;
       const source = yield* player.savedQueueSource;
@@ -1013,6 +1028,75 @@ export const layer = Layer.effect(
       Effect.sync(() => onDontPlayExplicit(dropExplicit)),
       (stop) => Effect.sync(stop),
     );
+
+    /**
+     * The queue's streamed songs downloaded since they were queued become their Library files,
+     * which play with YT Music off; the current one only when [current].
+     */
+    const playDownloads = (current: boolean) =>
+      Effect.gen(function* () {
+        const videoIds = queueState.get().entries.flatMap(({ trackId }) => {
+          const ref = parseTrackId(trackId);
+          return ref?.kind === "yt" ? [ref.videoId] : [];
+        });
+        if (videoIds.length === 0) return;
+        const copies = yield* store
+          .songsWithVideos([...new Set(videoIds)])
+          .pipe(Effect.orElseSucceed((): ReadonlyMap<string, SongRow> => new Map()));
+        const playing = currentEntry(queueState.get())?.trackId;
+        const files = [...copies].flatMap(([videoId, song]) => {
+          const trackId = ytTrackId(videoId);
+          return songHasFile(song) && (current || trackId !== playing)
+            ? [{ trackId, track: toQueueTrack(song) }]
+            : [];
+        });
+        if (files.length === 0) return;
+        yield* dispatch(
+          {
+            type: "filesStreamed",
+            becomes: new Map(files.map(({ trackId, track }) => [trackId, track.id])),
+          },
+          files.map(({ track }) => track),
+        );
+      });
+
+    // YT Music going off or on: the player lets the queue's streamed songs go, or takes them back.
+    const followYtMusic = Effect.gen(function* () {
+      yield* lane.withPermit(
+        Effect.suspend(() => {
+          const state = queueState.get();
+          return Effect.andThen(sync(state, "queue"), applyRepeat(state));
+        }),
+      );
+      if (streamsOff()) yield* playDownloads(false);
+    });
+    yield* Effect.acquireRelease(
+      Effect.sync(() =>
+        subscribeYtMusicEnabled(() => void Effect.runFork(reported(followYtMusic))),
+      ),
+      (stop) => Effect.sync(stop),
+    );
+    // The current song stopped as YT Music is off: its download, if any, goes on from there,
+    // paused if it was.
+    yield* player.onPlayerError(({ code, itemId }) => {
+      if (code !== "ytDisabled" || itemId === null) return;
+      if (itemId !== currentEntry(queueState.get())?.key) return;
+      const positionMs = currentPositionMs();
+      Effect.runFork(
+        reported(
+          Effect.gen(function* () {
+            yield* playDownloads(true);
+            const state = queueState.get();
+            const now = currentEntry(state);
+            // A download takes the song's place under a new key. One no longer current kept its own.
+            if (now === null || state.entries.some(({ key }) => key === itemId)) return;
+            if (streamedTrackId(now.trackId)) return;
+            yield* player.seekTo(positionMs, "streamed");
+            yield* player.resumeReplaced(itemId);
+          }),
+        ),
+      );
+    });
 
     /**
      * Normalize Volume: gives the entries the player holds the gains learned

@@ -57,8 +57,9 @@ describe("goToDestination", () => {
   test("a YT Music album is named by the song's album", () => {
     assert.deepEqual(
       goToDestination(
-        { action: "goToAlbum", album: "Hybrid Theory" },
+        { action: "goToAlbum", album: "MPREb_hybrid" },
         {
+          album: "Hybrid Theory",
           credit: "Linkin Park",
           cover: "https://yt/cover",
         },
@@ -66,6 +67,18 @@ describe("goToDestination", () => {
       ),
       { line: "Hybrid Theory", thumb: { kind: "cover", image: "https://yt/cover" } },
     );
+  });
+
+  test("a YT Music album whose name isn't known gets no line, never its browse id", () => {
+    for (const album of [undefined, null, ""])
+      assert.deepEqual(
+        goToDestination(
+          { action: "goToAlbum", album: "MPREb_hybrid" },
+          { album, credit: "Linkin Park" },
+          lookups(),
+        ),
+        { line: null, thumb: null },
+      );
   });
 
   test("Go to Artist with one artist names them and shows their portrait", () => {

@@ -4,6 +4,7 @@ import { describe, test } from "node:test";
 import {
   TAB_PATH,
   detailPath,
+  linkPath,
   inLibraryStack,
   isDetailPath,
   playlistAddSongsPath,
@@ -46,6 +47,22 @@ describe("inLibraryStack", () => {
     assert.equal(inLibraryStack("/library"), false);
     assert.equal(inLibraryStack("/albums/album/1"), false);
     assert.equal(inLibraryStack("/settings"), false);
+  });
+});
+
+describe("linkPath", () => {
+  test("a link into a section tab opens in the stack showing, so back returns to its page", () => {
+    assert.equal(linkPath("/settings", "/albums/album/7"), "/library/album/7");
+    assert.equal(linkPath("/", "/albums/artist/3/songs"), "/library/artist/3/songs");
+    assert.equal(linkPath("/playlists/playlist/2", "/albums/album/7"), "/playlists/album/7");
+    assert.equal(linkPath("/playlists/playlist/2", "/albums"), "/library/albums");
+  });
+
+  test("any other link, and one to the page showing, opens as it is", () => {
+    assert.equal(linkPath("/albums", "/albums"), "/albums");
+    assert.equal(linkPath("/albums/album/7", "/albums/album/7"), "/albums/album/7");
+    assert.equal(linkPath("/albums", "/settings/history?at=12"), "/settings/history?at=12");
+    assert.equal(linkPath("/albums", "/library/album/7"), "/library/album/7");
   });
 });
 

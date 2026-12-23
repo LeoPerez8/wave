@@ -826,6 +826,7 @@ export {
   detailPath,
   inLibraryStack,
   isDetailPath,
+  linkPath,
   playlistAddSongsPath,
   tabOfPath,
 } from "./navigation.ts";
@@ -841,7 +842,9 @@ export {
   themeContrastIssues,
   RECAP_COLOURS,
   RECAP_INK,
+  SELECTION_OPACITY,
   SWITCH_COLOURS,
+  SWITCH_TRACK_OPACITY,
 } from "./theme.ts";
 export { createThemeColourBook, THEME_COLOUR_NAMES } from "./themeColourBook.ts";
 export type { ThemeColourBook } from "./themeColourBook.ts";
@@ -1181,6 +1184,7 @@ export {
   type DownloadsRemoval,
 } from "./removeDownloads.ts";
 export { selectionEntries, type MatchedTrack } from "./selectionEntries.ts";
+export { fitMenuCards, playShuffleScale, tabNameScale, type MenuCardsFit } from "./captionFit.ts";
 export { CAPTION_INSET, fitActionBar, type ActionBarFit } from "./actionBarFit.ts";
 export {
   commonKind,
@@ -3933,8 +3937,14 @@ export {
   isOriginalTrack,
   keptVersionNote,
   songVersionsOf,
+  versionTitleFit,
 } from "./songVersion.ts";
-export type { KeptVersionNote, SongVersion, VersionedSong } from "./songVersion.ts";
+export type {
+  KeptVersionNote,
+  SongVersion,
+  VersionedSong,
+  VersionTitleFit,
+} from "./songVersion.ts";
 export { GENIUS_LOADING_NOTE_DELAY_MS, geniusLoadingNote } from "./geniusLoading.ts";
 export type { GeniusInsightState } from "./geniusLoading.ts";
 export {
@@ -4299,7 +4309,7 @@ export {
   chosenAppLanguage,
   type LanguageChoice,
 } from "./languageChoice.ts";
-export { displayTag } from "./displayTag.ts";
+export { displayNames, displayTag } from "./displayTag.ts";
 export { duplicatePlaylistEntries, playlistEntrySong, sameEntrySong } from "./oneEntryPerSong.ts";
 export type { DuplicateCandidate, EntrySong } from "./oneEntryPerSong.ts";
 export { collaborativeEntryMatcher, libraryEntryFields } from "./collaborativeEntry.ts";

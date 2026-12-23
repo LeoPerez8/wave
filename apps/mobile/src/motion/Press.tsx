@@ -1,4 +1,4 @@
-import { createLongPressIntent, longPressPrepareWaitMs, MOTION_MS } from "@wave/core";
+import { createLongPressIntent, displayNames, longPressPrepareWaitMs, MOTION_MS } from "@wave/core";
 import * as Haptics from "expo-haptics";
 import {
   memo,
@@ -31,6 +31,7 @@ import {
 import { withUniwind } from "uniwind";
 
 import { OnFloatingChrome } from "@/chrome/onFloatingChrome";
+import { useLocalisation } from "@/localisation/localisation";
 import { menuPress } from "@/lib/menuPress";
 import {
   dismissOverlaysFrom,
@@ -67,6 +68,8 @@ type Props = Omit<PressableProps, "children" | "style"> & {
   className?: string;
   style?: StyleProp<ViewStyle>;
   children: ReactNode;
+  /** Its label is said exactly as given, as `Text`'s `verbatim` draws words. */
+  verbatim?: boolean | undefined;
   /** Haptic on press: `selection` for light taps, `impact` for actions like play/favorite. */
   haptic?: "selection" | "impact";
   /** How far the target sinks on press; large tiles sink less than small buttons. */
@@ -215,6 +218,8 @@ export function Press({
   onTouchCancel,
   children,
   accessibilityState,
+  accessibilityLabel,
+  verbatim = false,
   onIntent,
   ...rest
 }: Props) {
@@ -223,6 +228,7 @@ export function Press({
   // A handler marked as only opening a menu prepares it too (#1645).
   const preparesMenu = preparesMenuProp || opensOnlyMenu(onLongPress);
   const reduceMotion = useReducedMotion();
+  const { language } = useLocalisation();
   // The animation mounts on the first touch or highlight and stays (`PressMotionSlot`).
   const armMotion = useRef<(() => void) | null>(null);
   const [onArm] = useState(() => (arm: (() => void) | null) => {
@@ -491,6 +497,12 @@ export function Press({
   return (
     <AnimatedPressable
       {...rest}
+      // A label names songs' artists and albums as `Text` draws them (#2739).
+      accessibilityLabel={
+        verbatim || !accessibilityLabel
+          ? accessibilityLabel
+          : displayNames(accessibilityLabel, language)
+      }
       accessibilityState={origin ? { ...accessibilityState, selected: true } : accessibilityState}
       ref={view}
       onPress={

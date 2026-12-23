@@ -7,6 +7,7 @@
  * entries. The app pushes the resulting ordered list to the native player.
  */
 
+import { streamedTrackId } from "./ytQueue.ts";
 import { isRecord } from "./storedJson.ts";
 
 export type RepeatMode = "off" | "all" | "one";
@@ -93,6 +94,14 @@ export interface PendingStart {
   readonly positionMs: number;
 }
 
+/**
+ * YT Music is off: the command passes over streamed songs (and those still to be searched), which
+ * stay in the queue. Absent, they play in their turn.
+ */
+interface StreamsOff {
+  readonly streamsOff?: boolean | undefined;
+}
+
 export type QueueCommand =
   | {
       readonly type: "play";
@@ -118,8 +127,8 @@ export type QueueCommand =
        */
       readonly startPositionMs?: number | undefined;
     }
-  | { readonly type: "next" }
-  | { readonly type: "previous"; readonly positionMs: number }
+  | ({ readonly type: "next" } & StreamsOff)
+  | ({ readonly type: "previous"; readonly positionMs: number } & StreamsOff)
   | { readonly type: "trackEnded" }
   | {
       readonly type: "jumpTo";
@@ -131,7 +140,7 @@ export type QueueCommand =
       readonly becomes?: string | undefined;
     }
   /** The native player moved to this entry on its own: auto-advance, notification or Bluetooth. */
-  | { readonly type: "playerMoved"; readonly key: string }
+  | ({ readonly type: "playerMoved"; readonly key: string } & StreamsOff)
   | { readonly type: "setShuffle"; readonly on: boolean }
   /**
    * Shuffles again by the kind of shuffle given (a kind chosen on the shuffle
@@ -235,6 +244,7 @@ export type QueueCommand =
    * These files were deleted and their songs go on streamed (Remove Downloads): every entry of
    * theirs, History's too, becomes the YT Music song [becomes] names for its track, in its place.
    * Each keeps its key but the current one, which gets a new one as `streamPlaying` gives it.
+   * Streamed songs become their downloads the same way, the other way round (YT Music went off).
    */
   | { readonly type: "filesStreamed"; readonly becomes: ReadonlyMap<string, string> }
   /**
@@ -830,9 +840,12 @@ export const shufflesQueue = (state: QueueState, command: QueueCommand): boolean
       return true;
     case "next":
     case "trackEnded":
-      return shuffledLapNext(state);
+      return shuffledLapNext(state, command.type === "next" && command.streamsOff);
     case "playerMoved":
-      return shuffledLapNext(state) && lapOpening(state)?.key === command.key;
+      return (
+        shuffledLapNext(state, command.streamsOff) &&
+        lapOpening(state, command.streamsOff)?.key === command.key
+      );
     case "removeTracks":
       return state.shuffle && state.repeat === "all" && removalWraps(state, command.trackIds);
     case "settled":
@@ -860,11 +873,23 @@ export const reshuffledUpNext = (
 ): boolean => (command.type === "setShuffle" || command.type === "reshuffle") && after !== before;
 
 /** Whether [state] plays its last entry with shuffle and Repeat All on: a shuffled lap comes next. */
-const shuffledLapNext = (state: QueueState): boolean =>
-  state.shuffle &&
-  state.repeat === "all" &&
-  state.index >= 0 &&
-  state.index === state.entries.length - 1;
+const shuffledLapNext = (state: QueueState, streamsOff?: boolean): boolean =>
+  state.shuffle && state.repeat === "all" && lapOver(state, streamsOff);
+
+/** Whether an entry can play: with YT Music off ([streamsOff]), a streamed song can't. */
+const canPlay =
+  (streamsOff: boolean | undefined) =>
+  (entry: QueueEntry): boolean =>
+    streamsOff !== true || !streamedTrackId(entry.trackId);
+
+/** Whether [state] plays the last entry of its lap that can play, while the lap after has one. */
+const lapOver = (state: QueueState, streamsOff: boolean | undefined): boolean => {
+  if (state.index < 0) return false;
+  if (state.index === state.entries.length - 1) return true;
+  if (streamsOff !== true) return false;
+  const plays = canPlay(streamsOff);
+  return !upNext(state).some(plays) && lapEntries(state).some(plays);
+};
 
 /** Whether removing [trackIds] takes the current entry and all after it, so Repeat All wraps. */
 const removalWraps = (state: QueueState, trackIds: readonly string[]): boolean => {
@@ -1055,9 +1080,29 @@ const setShuffle = (
   return result(on ? shuffleOn(state, random, shuffle) : shuffleOff(state));
 };
 
-/** Moves to the next entry; past the end it stops, or Repeat All starts the next lap. */
-const advance = (state: QueueState, random: () => number, shuffle: Shuffle): QueueResult => {
+/**
+ * Moves to the next entry; past the end it stops, or Repeat All starts the next lap. With YT
+ * Music off ([streamsOff]) it goes to the nearest entry that can play, a lap on included; with
+ * none, to the next entry all the same, where the player says why it doesn't play.
+ */
+const advance = (
+  state: QueueState,
+  random: () => number,
+  shuffle: Shuffle,
+  streamsOff?: boolean,
+): QueueResult => {
   if (state.index < 0) return result(state);
+  if (streamsOff === true) {
+    const plays = canPlay(streamsOff);
+    const ahead = state.entries.findIndex((entry, at) => at > state.index && plays(entry));
+    if (ahead >= 0) return result({ ...state, index: ahead });
+    if (state.repeat === "all" && lapEntries(state).some(plays)) {
+      const lap = wrapToStart(state, random, shuffle);
+      const to = { ...lap, index: lap.entries.findIndex(plays) };
+      // The only one that can play goes round to itself.
+      return result(to, currentEntry(to)?.key === currentEntry(state)?.key ? "restart" : "keep");
+    }
+  }
   if (state.index + 1 < state.entries.length) return result({ ...state, index: state.index + 1 });
   if (state.repeat === "all") return result(wrapToStart(state, random, shuffle));
   return result(state, "stop");
@@ -1071,9 +1116,11 @@ export const lapEntries = (state: QueueState): readonly QueueEntry[] => {
 
 /**
  * The entry the player goes on to when it wraps by itself with Repeat All:
- * the first it holds of the lap, which is History's first context entry.
+ * the first it holds of the lap, which is History's first context entry (that
+ * can play, with YT Music off).
  */
-const lapOpening = (state: QueueState): QueueEntry | null => lapEntries(state)[0] ?? null;
+const lapOpening = (state: QueueState, streamsOff?: boolean): QueueEntry | null =>
+  lapEntries(state).find(canPlay(streamsOff)) ?? null;
 
 /**
  * Repeat All's next lap: the queue starts over, its lined-up entries dropped,
@@ -1106,10 +1153,22 @@ export const nextRepeatMode = (mode: RepeatMode): RepeatMode => NEXT_REPEAT[mode
 /** Past this much of a track, previous restarts it instead (as Apple Music and Media3 do). */
 export const RESTART_THRESHOLD_MS = 3000;
 
-/** Restarts the current entry after 3 s, otherwise goes to the previous one. */
-const back = (state: QueueState, positionMs: number): QueueResult => {
+/**
+ * Restarts the current entry after 3 s, otherwise goes to the previous one: with YT Music off
+ * ([streamsOff]), the nearest before it that can play, or the current one's start with none.
+ */
+const back = (state: QueueState, positionMs: number, streamsOff?: boolean): QueueResult => {
   if (state.index < 0) return result(state);
   if (positionMs > RESTART_THRESHOLD_MS) return result(state, "restart");
+  if (streamsOff === true) {
+    const plays = canPlay(streamsOff);
+    const before = state.entries.findLastIndex((entry, at) => at < state.index && plays(entry));
+    const index =
+      before < 0 && state.repeat === "all" ? state.entries.findLastIndex(plays) : before;
+    return index < 0 || index === state.index
+      ? result(state, "restart")
+      : result({ ...state, index });
+  }
   if (state.index > 0) return result({ ...state, index: state.index - 1 });
   if (state.repeat === "all") return result({ ...state, index: state.entries.length - 1 });
   return result(state, "restart");
@@ -1239,13 +1298,16 @@ const playerMoved = (
   key: string,
   random: () => number,
   shuffle: Shuffle,
+  streamsOff?: boolean,
 ): QueueResult => {
   if (currentEntry(state)?.key === key) return result(state);
   const at = indexOfKey(state, key);
   if (at >= 0 && at === state.index + 1) return result({ ...state, index: at });
-  const atEnd = state.index >= 0 && state.index === state.entries.length - 1;
-  const opening = lapOpening(state);
-  if (state.repeat === "all" && atEnd && opening?.key === key) {
+  const opening = lapOpening(state, streamsOff);
+  if (state.repeat === "all" && lapOver(state, streamsOff) && opening?.key === key) {
+    // Streamed songs it passed over at the lap's start keep their places before it.
+    if (!state.shuffle && opening !== lapOpening(state))
+      return result(select(wrapToStart(state, random, shuffle), key));
     return result(wrapToStart(state, random, shuffle, opening));
   }
   return result(select(state, key));
@@ -1646,11 +1708,11 @@ const reduceCommand = (
     case "reshuffle":
       return result(shuffleOn(state, random, shuffle));
     case "next":
-      return advance(state, random, shuffle);
+      return advance(state, random, shuffle, command.streamsOff);
     case "trackEnded":
       return state.repeat === "one" ? result(state) : advance(state, random, shuffle);
     case "previous":
-      return back(state, command.positionMs);
+      return back(state, command.positionMs, command.streamsOff);
     case "setRepeat":
       return result({ ...state, repeat: command.mode });
     case "playNext":
@@ -1679,7 +1741,7 @@ const reduceCommand = (
     case "jumpTo":
       return jumpTo(state, command.key, command.becomes);
     case "playerMoved":
-      return playerMoved(state, command.key, random, shuffle);
+      return playerMoved(state, command.key, random, shuffle, command.streamsOff);
     case "move":
       return move(state, command);
     case "remove":

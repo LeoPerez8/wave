@@ -76,6 +76,7 @@ import {
   type ReleaseDateSong,
 } from "@/library/releaseSong";
 import { currentPath, openAlbum } from "@/library/routes";
+import { openStreamedSongAlbum } from "@/library/pageOpening";
 import { openRelated } from "@/nowPlaying/openRelated";
 import { leaveNowPlayingFor } from "@/nowPlaying/leaveNowPlaying";
 import { openParty } from "@/party/openParty";
@@ -110,6 +111,7 @@ import {
   type FindInLibrary,
 } from "@/ytmusic/libraryFinder";
 import { toggleDownloadGroup, useDownloadGroupState } from "@/ytmusic/DownloadGroupControls";
+import { ytAlbumPageHere } from "@/ytmusic/routes";
 import { streamedArtistContextNow, useStreamedArtistContext } from "@/ytmusic/streamedArtist";
 
 import {
@@ -442,7 +444,7 @@ const goToTargets = (
   let goAlbumId: number | undefined;
   let goArtistId: number | undefined;
   for (const entry of planned) {
-    if (entry.action === "goToAlbum") goAlbumId = entry.albumId;
+    if (entry.action === "goToAlbum" && "albumId" in entry) goAlbumId = entry.albumId;
     if (entry.action === "goToArtist" && "artists" in entry && entry.artists.kind === "open")
       goArtistId = entry.artists.artistId;
   }
@@ -660,6 +662,7 @@ export const songMenuSubjectNow = (
     onlineLookups: lyricsAndGenreLookupsEnabled(),
     missingSound,
     here,
+    ytAlbumHere: ytAlbumPageHere(here),
     streamedArtists:
       streamedArtists && hasStreamedSongs(target) ? streamedArtistContextNow() : undefined,
     playing,
@@ -1024,6 +1027,13 @@ export const itemActionPress = ({
       case "removeFromHistory":
         return run(() => void removePlaysWithUndo(target.plays ?? []));
       case "goToAlbum": {
+        if ("album" in entry) {
+          const { album } = entry;
+          return link(() => {
+            const [only] = allTracks;
+            if (only !== undefined && "ytSong" in only) openStreamedSongAlbum(only.ytSong, album);
+          });
+        }
         const { albumId } = entry;
         return link(() => openAlbum(albumId, links.album));
       }

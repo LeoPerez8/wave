@@ -689,15 +689,6 @@ const recognize = async (titles: readonly string[]): Promise<void> => {
   }
 };
 
-/** Keeps made-up matches, then removes the newest, or all, as Recognized songs does. */
-const recognizedRemoved = async (all: boolean): Promise<void> => {
-  await recognize(["Harbor Lights", "Low Lamp", "Glass Tide"]);
-  const { readLibrary } = await import("./libraryRead");
-  const { clearRecognizedSongs, removeRecognizedSong } = await import("@/library/recognizedSongs");
-  const [newest] = await readLibrary((store) => store.listRecognizedSongs);
-  await (all ? clearRecognizedSongs() : removeRecognizedSong(newest!.id));
-};
-
 const RECOGNIZED = ["Harbor Lights", "Low Lamp", "Glass Tide", "Paper Moonrise"];
 
 /** Recognized songs with made-up matches on screen; answers how to check its rows. */
@@ -706,7 +697,22 @@ const recognizedShown = async (): Promise<(indexes: readonly number[]) => void> 
   const { keepRecognizedMatch } = await import("@/library/recognizedSongs");
   // The newest is kept as Recognize keeps it, which draws the list again.
   keepRecognizedMatch(...madeUpMatch("Slow Ferry Home", RECOGNIZED.length));
-  return waitForControl(() => window.waveCanvasSelect, "recognized songs");
+  const { router } = await import("expo-router");
+  const { RECOGNIZED_SONGS_PATH } = await import("@/library/recognizedSongs");
+  return waitForControl(() => {
+    // The page leaves for Home while it has no match, as it does when read before these were kept.
+    if (location.pathname !== RECOGNIZED_SONGS_PATH) router.navigate(RECOGNIZED_SONGS_PATH);
+    return window.waveCanvasSelect;
+  }, "recognized songs");
+};
+
+/** Keeps made-up matches, then removes the newest, or all, as Recognized songs does. */
+const recognizedRemoved = async (all: boolean): Promise<void> => {
+  await recognizedShown();
+  const { readLibrary } = await import("./libraryRead");
+  const { clearRecognizedSongs, removeRecognizedSong } = await import("@/library/recognizedSongs");
+  const [newest] = await readLibrary((store) => store.listRecognizedSongs);
+  await (all ? clearRecognizedSongs() : removeRecognizedSong(newest!.id));
 };
 
 /** Recognized songs selecting, its three newest matches checked. */
@@ -754,6 +760,51 @@ export const nowPlayingMenu = async (): Promise<void> => {
   await nowPlaying();
   const { currentLocalisation } = await import("@/localisation/localisation");
   await press(currentLocalisation().strings.playbackText.songMenu);
+};
+
+/** Reveals the rest of an open menu's actions. */
+const expandMenu = async (): Promise<void> => {
+  const handle = await waitFor(() =>
+    document.querySelector<HTMLElement>('[data-testid="menu-expansion"]'),
+  );
+  handle.click();
+};
+
+/** A made-up YT Music song on an album YouTube Music has a page for, with YT Music on. */
+const streamedSong = async (): Promise<NativeYtSong> => {
+  await releaseNoticeSaid();
+  const { setYtMusicEnabled } = await import("@/settings/ytMusic");
+  setYtMusicEnabled(true);
+  const [, { song }] = madeUpMatch("Paper Moonrise", 0);
+  return { ...song, album: "Harbor Lights", albumId: "MPREb_canvasHarbor" };
+};
+
+/** The streamed song plays alone, as the queue keeps it, with its card open from the mini player. */
+const streamedPlayingMenu = async (): Promise<void> => {
+  const song = await streamedSong();
+  const { queueRestored } = await import("./playlistQueue");
+  await queueRestored();
+  const { learnQueueTracks, toYtQueueTrack } = await import("@/playback/queueTracks");
+  const { queueState } = await import("@/playback/Queue");
+  const track = toYtQueueTrack(song, null);
+  learnQueueTracks([track]);
+  queueState.set({
+    ...queueState.get(),
+    context: null,
+    entries: [{ key: "canvas-streamed", trackId: track.id, contextIndex: 0 }],
+    index: 0,
+    nextKey: 1,
+  });
+  const { holdPlayingActions } = await import("@/playback/holdPlayingActions");
+  holdPlayingActions();
+  await expandMenu();
+};
+
+/** The streamed song's long-press menu, as Search's results open it. */
+const streamedMenu = async (): Promise<void> => {
+  const song = await streamedSong();
+  const { openYtSongActions } = await import("@/ytmusic/YtSongActions");
+  openYtSongActions(song);
 };
 
 export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
@@ -904,11 +955,24 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
     target: "playing-song",
     open: async () => {
       await nowPlayingMenu();
-      const handle = await waitFor(() =>
-        document.querySelector<HTMLElement>('[data-testid="menu-expansion"]'),
-      );
-      handle.click();
+      await expandMenu();
     },
+  },
+  {
+    ...screen(
+      "mini-player-menu-streamed",
+      "/",
+      "A playing streamed song's menu, expanded: Go to Album names its YT Music album.",
+    ),
+    open: streamedPlayingMenu,
+  },
+  {
+    ...screen(
+      "yt-song-menu",
+      "/search",
+      "A streamed song's long-press menu, as Search opens it: Go to Album names its album.",
+    ),
+    open: streamedMenu,
   },
   {
     ...screen(

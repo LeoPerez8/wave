@@ -293,7 +293,10 @@ export default function ListeningHistoryScreen() {
           );
           momentButtons.set(kept, button);
         }
-        return cloneElement(row as ReactElement<SongRowActions>, { accessory: button });
+        return cloneElement(row as ReactElement<SongRowActions>, {
+          accessory: button,
+          accessoryWidth: grid.upNextCell,
+        });
       }
       return id === tinted && !opening ? (
         <View

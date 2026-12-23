@@ -143,6 +143,8 @@ export type ActionItems = {
 
 export interface Heading {
   readonly title: string;
+  /** The title is drawn as given: a playlist's name or a song's own title. */
+  readonly verbatim?: true;
   readonly subtitle: string;
   /** Artwork beside the title; undefined for a text-only heading. */
   readonly covers: readonly string[] | undefined;
@@ -191,6 +193,7 @@ const ytFacts = (
 ): ActionItem => ({
   streamed: true,
   artistNames: item.ytSong.artists ?? [],
+  ytAlbum: item.ytSong.albumId,
   inPlaylist: item.playlistItem !== undefined,
   upNext: item.queueKey !== undefined,
   downloaded: track?.path != null,
@@ -200,8 +203,9 @@ const ytFacts = (
 const KIND_TRACK: KindInfo<TrackItem> = {
   // A YT Music song has no Library songs: the queue and playlist actions take it as it is (`targetEntries`).
   songs: (item) => Promise.resolve(isLibraryTrack(item) ? [item.song] : []),
-  heading: (item) =>
-    isLibraryTrack(item)
+  heading: (item) => ({
+    verbatim: true,
+    ...(isLibraryTrack(item)
       ? { title: item.song.title, subtitle: item.song.artist, covers: cover(item.song.thumbPath) }
       : isUnsearchedTrack(item)
         ? {
@@ -209,7 +213,8 @@ const KIND_TRACK: KindInfo<TrackItem> = {
             subtitle: joinArtists(item.unsearched.artists),
             covers: [],
           }
-        : { title: item.ytSong.title, subtitle: ytSongCredit(item.ytSong), covers: [] },
+        : { title: item.ytSong.title, subtitle: ytSongCredit(item.ytSong), covers: [] }),
+  }),
   facts: (item, favorites, find, pending) =>
     isLibraryTrack(item)
       ? {
@@ -270,6 +275,7 @@ const KINDS: { readonly [K in ItemKind]: KindInfo<ItemOf[K]> } = {
     songs: (playlist) => itemSongs("playlists", playlist.id),
     heading: (playlist) => ({
       title: playlist.name,
+      verbatim: true,
       subtitle: songCount(playlist.trackCount),
       covers: playlist.thumbPaths,
     }),

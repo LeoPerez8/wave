@@ -1398,6 +1398,22 @@ describe("the playing song's menu", () => {
       assert.ok(playing.includes(action), action);
   });
 
+  test("a streamed song's card leads to its YT Music album, when it has one and YT Music is on", () => {
+    const streamed = { streamed: true, artistNames: ["Justice"], ytAlbum: "MPREb_cross" };
+    const toAlbum = (
+      item: ActionSubject["items"][number],
+      rest: Parameters<typeof tracks>[1] = {},
+    ) =>
+      itemActions(tracks([item], { playing: true, ytMusic: true, ...rest })).filter(
+        ({ action }) => action === "goToAlbum",
+      );
+    assert.deepEqual(toAlbum(streamed), [{ action: "goToAlbum", album: "MPREb_cross" }]);
+    for (const ytAlbum of [undefined, null, ""])
+      assert.deepEqual(toAlbum({ ...streamed, ytAlbum }), []);
+    assert.deepEqual(toAlbum(streamed, { ytMusic: false }), []);
+    assert.deepEqual(toAlbum(streamed, { ytAlbumHere: "MPREb_cross" }), []);
+  });
+
   test("a YT Music song that's playing keeps its links and sharing beside Party Requests and Edit Song", () => {
     const artists = { kind: "open", target: { kind: "yt", name: "Justice" } } as const;
     const options = { album: "MPREb_cross", ytMusic: true, favorite: false } as const;

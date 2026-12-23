@@ -6,9 +6,10 @@ import {
   type TypedReleaseDateFields,
 } from "@wave/core";
 import { useState } from "react";
-import { TextInput, View } from "react-native";
+import { View } from "react-native";
 
 import { Text } from "@/components/Text";
+import { TextField } from "@/components/TextField";
 import { textStyle } from "@/components/textVariants";
 
 import { CatalogLine } from "@/catalog/CatalogLine";
@@ -22,7 +23,6 @@ import {
 } from "@/localisation/localisation";
 import { presentOverlay } from "@/overlay/overlay";
 import { showToast } from "@/overlay/toast";
-import { useThemeColor } from "@/theme/useThemeColor";
 
 import { publishLibraryChange } from "./libraryChanges";
 import { LibraryStore } from "./LibraryStore";
@@ -83,7 +83,6 @@ function ReleaseDateCard({
   typed: boolean;
   finish: (choice: ReleaseDateChoice) => void;
 }) {
-  const [accent, secondary] = useThemeColor(["accent", "secondary"]);
   const { strings } = useLocalisation();
   const text = strings.playlists;
   const [fields, setFields] = useState(() => fieldsOf(initial));
@@ -96,7 +95,7 @@ function ReleaseDateCard({
       <Text variant="footnote" tone="secondary">
         {label}
       </Text>
-      <TextInput
+      <TextField
         value={fields[name]}
         onChangeText={(value) => setFields((before) => ({ ...before, [name]: value }))}
         autoFocus={name === "year"}
@@ -106,9 +105,6 @@ function ReleaseDateCard({
         returnKeyType="done"
         onSubmitEditing={save}
         accessibilityLabel={label}
-        placeholderTextColor={secondary}
-        selectionColor={accent}
-        cursorColor={accent}
         className={FIELD}
         style={{ height: grid.row, padding: 0 }}
       />

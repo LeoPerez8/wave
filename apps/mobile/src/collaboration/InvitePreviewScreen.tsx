@@ -129,7 +129,7 @@ function PreviewHead({ invite }: { invite: InvitePreview }) {
       <Mosaic paths={invite.artworkPaths} size={cover} radius={largeCoverRadius(cover)} />
       <View style={{ gap: CELL / 2 }}>
         <CompactTitleMark>
-          <Text variant="title1" accessibilityRole="header">
+          <Text verbatim variant="title1" accessibilityRole="header">
             {invite.playlistName}
           </Text>
         </CompactTitleMark>

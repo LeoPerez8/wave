@@ -22,6 +22,8 @@ interface Probe {
   keyboard: string[];
   /** Whether the keyboard is up as a card opens. */
   keyboardUp: boolean;
+  /** The field that has the focus. */
+  input?: { readonly blur: () => void } | undefined;
   /** Whether a screen reader runs. */
   reader: boolean;
   /** Accessibility focus events sent to cards. */
@@ -99,6 +101,7 @@ const [
         metrics() { probe().keyboard.push("metrics"); return undefined; },
         addListener() { probe().keyboard.push("listen"); return { remove() {} }; },
       };
+      export const TextInput = { State: { currentlyFocusedInput: () => probe().input } };
       export const useWindowDimensions = () => (${JSON.stringify(WINDOW)});
     `),
     "react-native-reanimated": countingReanimated,
@@ -137,7 +140,7 @@ const [
       export const Path = "path";
     `),
     "@/localisation/localisation": stubModule(
-      `export const useLocalisation = () => ({ strings: { settings: { close: "Close" }, library: { more: "More" }, itemActions: { expandMenu: "Expand menu", collapseMenu: "Collapse menu" } } });`,
+      `export const useLocalisation = () => ({ language: "en", strings: { settings: { close: "Close" }, library: { more: "More" }, itemActions: { expandMenu: "Expand menu", collapseMenu: "Collapse menu" } } });`,
     ),
     "@/glass/Glass": stubModule(`export const Glass = "glass";`),
     "@/lib/screenReader": stubModule(
@@ -648,6 +651,23 @@ test("a card someone types into still follows the keyboard's height (#1642)", as
   });
   assert.ok(probe().keyboard.includes("listen"));
   assert.ok(!probe().keyboard.includes("dismiss"));
+});
+
+test("closing a card someone types into takes the focus off its field (#2740)", async () => {
+  await mount();
+  let handle: ReturnType<typeof overlay.openOverlay> | undefined;
+  await act(() => {
+    handle = overlay.openOverlay({
+      label: "Rename",
+      align: "top",
+      render: () => createElement("text", null, "Field"),
+    });
+  });
+  let blurred = 0;
+  probe().input = { blur: () => blurred++ };
+  await act(() => handle!.close());
+  probe().input = undefined;
+  assert.equal(blurred, 1);
 });
 
 test("with no screen reader a menu sends no focus and leaves the screens' flag alone (#1642)", async () => {
