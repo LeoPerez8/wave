@@ -65,6 +65,7 @@ import {
   removePlaylistImageFlow,
   renamePlaylistFlow,
 } from "@/library/PlaylistSheets";
+import { pinnedPlaylists, setPlaylistPinned } from "@/library/playlistOrder";
 import { removePlaylistItems } from "@/library/playlists";
 import { openReleaseDate } from "@/library/ReleaseDateSheet";
 import { openSongEdits } from "@/library/SongEdits";
@@ -362,7 +363,8 @@ function usePlan(
     find,
     disliked,
   );
-  const facts = playlistCollaborationFacts(target, markedFacts, collaborations);
+  const pinned = pinnedPlaylists.useValue();
+  const facts = playlistFacts(target, markedFacts, collaborations, pinned);
   // One artist's menu reads Follow or Following (Core's `artistMenu`), as the follow store says.
   const [onlyArtist] =
     target.kind === "artist" && target.items.length === 1 && surface === "menu" ? target.items : [];
@@ -446,13 +448,14 @@ const goToTargets = (
 };
 
 /**
- * [facts] of a playlist target with what its collaborative entries need: whether the account
- * owns each playlist or is another member.
+ * [facts] of a playlist target with whether each is pinned, and what its collaborative entries
+ * need: whether the account owns it or is another member.
  */
-const playlistCollaborationFacts = (
+const playlistFacts = (
   target: ActionItems,
   facts: readonly ActionItem[],
   collaborations: ReadonlyMap<number, CollaborativePlaylist>,
+  pinned: readonly number[],
 ): readonly ActionItem[] => {
   if (target.kind !== "playlist") return facts;
   return facts.map((item, index) => {
@@ -461,6 +464,7 @@ const playlistCollaborationFacts = (
     const collaboration = collaborations.get(playlist.id);
     return {
       ...item,
+      pinned: pinned.includes(playlist.id),
       ...(collaboration === undefined
         ? {}
         : { collaboration: collaboration.owned ? "owner" : "member" }),
@@ -1031,6 +1035,13 @@ export const itemActionPress = ({
       case "following":
         // The follow card, where following is set or changed: the menu closes first.
         return () => artist !== undefined && followMenuPress(artist, finish);
+      case "pinPlaylist":
+      case "unpinPlaylist":
+        return run(
+          () =>
+            playlist !== undefined &&
+            setPlaylistPinned(playlist.id, entry.action === "pinPlaylist"),
+        );
       case "renamePlaylist":
         return run(() => playlist !== undefined && void renamePlaylistFlow(playlist));
       case "changeImage":

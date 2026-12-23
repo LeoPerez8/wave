@@ -151,10 +151,12 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, { setTypedRel
       "./importPlaylistLink": stubModule("export const openPlaylistImport=()=>null"),
       "./importProgress": stubModule("export const useImportProgress=()=>null"),
       "./playlistLayout": stubModule('export const usePlaylistLayout=()=>"list"'),
-      "./playlistOrder": stubModule("export const moveShownPlaylist=()=>null"),
+      "./playlistOrder": stubModule(
+        "const pins=[]; export const moveShownPlaylist=()=>null,pinnedPlaylists={useValue:()=>pins}",
+      ),
       "./PlaylistSheets": stubModule("export const newPlaylist=()=>null"),
       "./playlistSort": stubModule(
-        "export const playlists=[{id:1}],useSortedPlaylists=()=>playlists",
+        "const playlists=[{id:1}],list={playlists,sorted:playlists,pinnedCount:0}; export const useShownPlaylists=()=>list",
       ),
       "./routes": stubModule("export const openPlaylist=()=>null,prefetchPlaylist=()=>null"),
       "./TrackList": stubModule("export const songCount=()=>null"),

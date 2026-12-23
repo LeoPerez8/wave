@@ -93,7 +93,7 @@ const [{ PlaylistViewportExperiment, PlaylistDetailViewport }] = await loadWithS
     'export const FindFrame="frame",FindHead="header",useFindInList=rows=>({shown:rows,found:globalThis.viewportTest.finding?[0]:null,query:"",initialOffset:0})',
   ),
   "./playlistOrder": stubModule(
-    "export const moveShownPlaylist=(ids,a,b)=>globalThis.viewportTest.moves.push([...ids,a,b])",
+    "const pins=[]; export const moveShownPlaylist=(list,a,b)=>globalThis.viewportTest.moves.push([...list.playlists.map(p=>p.id),a,b]),pinnedPlaylists={useValue:()=>pins}",
   ),
   "./playlistsMenuFacts": stubModule(
     "export const usePlaylistsMenuFacts=()=>globalThis.viewportTest.facts",
@@ -124,13 +124,18 @@ const playlist = (id: number): PlaylistRow => ({
   thumbPaths: ["https://example.com/private", "/local"],
 });
 
+const listed = (ids: number[]) => {
+  const playlists = ids.map(playlist);
+  return { playlists, sorted: playlists, pinnedCount: 0 };
+};
+
 const sharedList = (ids: number[]) =>
   createElement(PlaylistViewportExperiment, {
     collaborations: new Map([[3, { unseen: true }]]),
     header: null,
     lead: null,
     layout: "list",
-    playlists: ids.map(playlist),
+    list: listed(ids),
     onSelect: () => {},
     onOpen: () => {},
   });
@@ -175,7 +180,7 @@ test("a menu row runs only on the plan the native host drew, and moves only in d
       header: null,
       lead: null,
       layout: "list",
-      playlists: ids.map(playlist),
+      list: listed(ids),
       onSelect: () => {},
       onOpen: (p) => opened.push(p.id),
     });

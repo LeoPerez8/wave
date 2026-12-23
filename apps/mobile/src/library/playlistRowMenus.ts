@@ -49,6 +49,8 @@ export interface PlaylistMenuContext {
   readonly collaborations: ReadonlyMap<number, CollaborativePlaylist>;
   /** Download groups with songs on their way (Core's `downloadGroupControls`). */
   readonly onItsWay: (group: string) => boolean;
+  /** The playlists pinned to the top of the list. */
+  readonly pinned: readonly number[];
   /** Download groups their owner paused. */
   readonly paused: ReadonlySet<string>;
 }
@@ -66,6 +68,7 @@ const planOf = (playlist: PlaylistRow, context: PlaylistMenuContext) => {
     items: [
       {
         hasImage: playlist.hasImage,
+        pinned: context.pinned.includes(playlist.id),
         // Its songs are read only once a menu opens (#1644): Fix Songs waits in its place.
         songsUnread: true,
         ...(collaboration === undefined

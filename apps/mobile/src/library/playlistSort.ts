@@ -1,9 +1,10 @@
 import {
   PLAYLIST_SORTS,
   choosePlaylistSort,
-  sortPlaylists,
+  showPlaylists,
   type PlaylistOrder,
   type PlaylistSort,
+  type ShownPlaylists,
 } from "@wave/core";
 import * as Effect from "effect/Effect";
 import { useMemo } from "react";
@@ -14,7 +15,7 @@ import type { ChoiceSetting } from "@/settings/ChoiceRow";
 import { usePlaylists } from "./hooks";
 import { LibraryStore } from "./LibraryStore";
 import { type PlaylistRow } from "@wave/client";
-import { NEVER_PLAYED, playlistOrder } from "./playlistOrder";
+import { NEVER_PLAYED, pinnedPlaylists, playlistOrder } from "./playlistOrder";
 import { knownPlaylists } from "./playlists";
 import { appRuntime } from "./runtime";
 import { libraryQuery, useLibraryQuery } from "./sharedQueries";
@@ -35,12 +36,10 @@ export const playlistsLastPlayedQuery = libraryQuery(
   }),
 );
 
-/**
- * Every playlist in the order the owner picked, both Playlists lists alike:
- * re-sorted at once when the sort or the custom order changes, and after
- * plays under Recently Played.
- */
-export const useSortedPlaylists = (): readonly PlaylistRow[] => {
+const NO_PINS: readonly number[] = [];
+
+/** Every playlist in the order the owner picked, those of [pinned] on top. */
+const usePlaylistsShownWith = (pinned: readonly number[]): ShownPlaylists<PlaylistRow> => {
   const playlists = usePlaylists();
   const { sort, order } = playlistOrder.useValue();
   const lastPlayed = useLibraryQuery(
@@ -48,10 +47,22 @@ export const useSortedPlaylists = (): readonly PlaylistRow[] => {
     NEVER_PLAYED,
   );
   return useMemo(
-    () => sortPlaylists(playlists, { sort, order, lastPlayed }),
-    [playlists, sort, order, lastPlayed],
+    () => showPlaylists(playlists, { sort, order, lastPlayed }, pinned),
+    [playlists, sort, order, lastPlayed, pinned],
   );
 };
+
+/**
+ * Every playlist as both Playlists lists show them: the pinned ones, then the rest, each in
+ * the order the owner picked. Worked out again at once when the sort, the custom order or the
+ * pins change, and after plays under Recently Played.
+ */
+export const useShownPlaylists = (): ShownPlaylists<PlaylistRow> =>
+  usePlaylistsShownWith(pinnedPlaylists.useValue());
+
+/** Every playlist in the order the owner picked, pins aside (Export to YT Music's list). */
+export const useSortedPlaylists = (): readonly PlaylistRow[] =>
+  usePlaylistsShownWith(NO_PINS).playlists;
 
 /**
  * The order once the owner picks [sort] (Core's `choosePlaylistSort`): read

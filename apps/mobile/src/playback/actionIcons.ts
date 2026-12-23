@@ -19,6 +19,8 @@ import IconMusicSearch from "@tabler/icons-react-native/IconMusicSearch";
 import IconPencil from "@tabler/icons-react-native/IconPencil";
 import IconPhotoEdit from "@tabler/icons-react-native/IconPhotoEdit";
 import IconPhotoOff from "@tabler/icons-react-native/IconPhotoOff";
+import IconPin from "@tabler/icons-react-native/IconPin";
+import IconPinnedOff from "@tabler/icons-react-native/IconPinnedOff";
 import IconPlayerPause from "@tabler/icons-react-native/IconPlayerPause";
 import IconPlayerPlay from "@tabler/icons-react-native/IconPlayerPlay";
 import IconPlaylist from "@tabler/icons-react-native/IconPlaylist";
@@ -144,6 +146,8 @@ export const ACTION_ICONS: { readonly [A in MenuAction]: ActionIcon } = {
   addToQueue: IconRowInsertBottom,
   magicQueue: IconSparkles,
   addToPlaylist: IconPlaylistAdd,
+  pinPlaylist: IconPin,
+  unpinPlaylist: IconPinnedOff,
   releaseDate: IconCalendarEvent,
   editSong: IconPencil,
   favorite: IconStar,

@@ -53,15 +53,20 @@ const layoutEvent = (height: number) =>
     Drag["onLayout"]
   >[0];
 
-const mountList = (count: number) => {
+const mountList = (count: number, boundary = 0) => {
   const renders: Drag[] = [];
+  const moves: number[][] = [];
   function List() {
     renders.push(
       useListDrag({
         count,
         cells: { columns: 1, width: 0, height: ROW },
         bottomInset: 0,
-        move: () => false,
+        boundary,
+        move: (from, to) => {
+          moves.push([from, to]);
+          return false;
+        },
       }),
     );
     return null;
@@ -70,7 +75,7 @@ const mountList = (count: number) => {
   act(() => {
     renderer = create(createElement(List));
   });
-  return { renders, unmount: () => act(() => renderer!.unmount()) };
+  return { renders, moves, unmount: () => act(() => renderer!.unmount()) };
 };
 
 test("a first mount renders once, with the screen and the screen below it, from the screen's height", () => {
@@ -107,6 +112,31 @@ test("a list taller than the screen widens the window to cover it", () => {
   try {
     act(() => list.renders.at(-1)!.onLayout(layoutEvent(SCREEN * 1.5)));
     assert.equal(list.renders.at(-1)!.indices.length, (SCREEN * 1.5 * 2) / ROW);
+  } finally {
+    list.unmount();
+  }
+});
+
+test("a drag stops where its item's group ends, and drops there", () => {
+  const list = mountList(6, 2);
+  try {
+    const { drag, handlers } = list.renders.at(-1)!;
+    const dragBy = (from: number, dy: number) => {
+      drag.active.set(from);
+      handlers.onDragBegin(from);
+      handlers.onDragMove(0, dy);
+      const stopped = drag.dragY.get();
+      handlers.onDrop(false);
+      return stopped;
+    };
+    // The first of the two pinned, pulled to the foot of the list.
+    assert.equal(dragBy(0, ROW * 5), ROW);
+    // The last of the rest, pulled above the pinned ones.
+    assert.equal(dragBy(5, -ROW * 5), -ROW * 3);
+    assert.deepEqual(list.moves, [
+      [0, 1],
+      [5, 2],
+    ]);
   } finally {
     list.unmount();
   }

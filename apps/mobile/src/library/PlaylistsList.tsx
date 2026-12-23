@@ -3,7 +3,14 @@ import { LibraryInvites } from "@/collaboration/LibraryInvites";
 import { useScreenContent } from "@/lib/screenTiming";
 import { libraryQueryHasContent } from "./sharedQueries";
 import IconPlaylist from "@tabler/icons-react-native/IconPlaylist";
-import { importProgressLine, importRing, type Catalogue, type PlaylistLayout } from "@wave/core";
+import {
+  importProgressLine,
+  importRing,
+  withinDragGroup,
+  type Catalogue,
+  type PlaylistLayout,
+  type ShownPlaylists,
+} from "@wave/core";
 import { useCallback, useMemo, useLayoutEffect, type ReactNode } from "react";
 import { useWindowDimensions, View, type AccessibilityActionEvent } from "react-native";
 
@@ -27,10 +34,10 @@ import { openPlaylistImport } from "./importPlaylistLink";
 import { useImportProgress } from "./importProgress";
 import type { PlaylistRow } from "@wave/client";
 import { usePlaylistLayout } from "./playlistLayout";
-import { moveShownPlaylist } from "./playlistOrder";
+import { moveShownPlaylist, pinnedPlaylists } from "./playlistOrder";
 import { emptyPlaylistRow } from "./playlists";
 import { newPlaylist } from "./PlaylistSheets";
-import { useSortedPlaylists } from "./playlistSort";
+import { useShownPlaylists } from "./playlistSort";
 import { openPlaylist } from "./routes";
 import { songCount } from "./TrackList";
 import { useLocalisation } from "@/localisation/localisation";
@@ -80,27 +87,30 @@ const playlistPress = (playlist: PlaylistRow, selection: ListSelection<PlaylistR
   );
 
 /**
- * Move up and Move down for screen readers, on the playlist at [index] of
- * [ids] (the list's order on screen): they arrange the list by hand, so under
- * another sort they switch it to Custom from the order shown. None unless
+ * Move up and Move down for screen readers, on the playlist at [index] of the
+ * [list] on screen, inside its own group (the pinned ones, or the rest): they
+ * arrange the list by hand, so under another sort they switch it to Custom from
+ * the order shown. None unless
  * [arrangeable] (not while selecting, nor while Find narrows the list).
  */
 const moveActions = (
   index: number,
-  ids: readonly number[],
+  list: ShownPlaylists<PlaylistRow>,
   arrangeable: boolean,
   strings: Catalogue,
 ) => {
   if (!arrangeable) return {};
+  const moves = (to: number): boolean =>
+    to >= 0 && to < list.playlists.length && withinDragGroup(index, to, list.pinnedCount) === to;
   return {
     accessibilityActions: [
-      ...(index > 0 ? [{ name: "moveUp", label: strings.playlists.moveUp }] : []),
-      ...(index < ids.length - 1 ? [{ name: "moveDown", label: strings.playlists.moveDown }] : []),
+      ...(moves(index - 1) ? [{ name: "moveUp", label: strings.playlists.moveUp }] : []),
+      ...(moves(index + 1) ? [{ name: "moveDown", label: strings.playlists.moveDown }] : []),
     ],
     onAccessibilityAction: (event: AccessibilityActionEvent) => {
       const action = event.nativeEvent.actionName;
-      if (action === "moveUp") moveShownPlaylist(ids, index, index - 1);
-      else if (action === "moveDown") moveShownPlaylist(ids, index, index + 1);
+      if (action === "moveUp") moveShownPlaylist(list, index, index - 1);
+      else if (action === "moveDown") moveShownPlaylist(list, index, index + 1);
     },
   };
 };
@@ -114,7 +124,8 @@ const moveActions = (
 function PlaylistView({
   playlist,
   index,
-  ids,
+  list,
+  pinned,
   layout,
   tile,
   selection,
@@ -124,9 +135,11 @@ function PlaylistView({
   playlist: PlaylistRow;
   /** Collaborative here: the mark before its count, and whether another device changed it. */
   collaboration?: { readonly unseen: boolean } | undefined;
-  /** Its place in the list: an index of [ids], the order on screen. */
+  /** Its place in the [list] on screen (among what's found while Find narrows it). */
   index: number;
-  ids: readonly number[];
+  list: ShownPlaylists<PlaylistRow>;
+  /** Pinned to the top of the list: the pin before its count. */
+  pinned: boolean;
   /** Whether it can be moved: not while selecting, nor while Find narrows the list. */
   arrangeable: boolean;
   layout: PlaylistLayout;
@@ -136,7 +149,7 @@ function PlaylistView({
 }) {
   const { language, strings } = useLocalisation();
   const press = playlistPress(playlist, selection);
-  const moves = moveActions(index, ids, arrangeable, strings);
+  const moves = moveActions(index, list, arrangeable, strings);
   // An importing playlist says what its import is doing instead of its count, and shows a
   // ring over its cover (Core's `importProgressLine`, `importRing`).
   const progress = useImportProgress(playlist.id);
@@ -151,7 +164,7 @@ function PlaylistView({
         : count
       : importProgressLine(progress, language));
   const ring = importRing(progress);
-  const marks = { collaborative, changed: collaboration?.unseen === true };
+  const marks = { pinned, collaborative, changed: collaboration?.unseen === true };
   const card =
     layout === "list" ? (
       <PlaylistCardRow
@@ -188,7 +201,7 @@ function PlaylistView({
         moves.accessibilityActions?.map(({ name, label }) => ({
           action: name,
           label,
-          onPress: () => moveShownPlaylist(ids, index, index + (name === "moveUp" ? -1 : 1)),
+          onPress: () => moveShownPlaylist(list, index, index + (name === "moveUp" ? -1 : 1)),
         })) ?? []
       }
       onOpen={press.onPress}
@@ -212,7 +225,7 @@ const rowHeight = (layout: PlaylistLayout, tile: number, fontScale: number): num
 
 /**
  * The Playlists list (Library › Playlists and the Playlists tab): every
- * playlist in the order picked under Sort by, in the layout picked from the
+ * playlist in the order picked under Sort by, the pinned ones on top, in the layout picked from the
  * title's long press, with Import Playlists and New Playlist above them
  * whatever the order. Each playlist's handle drags it to a new place, which
  * under another sort switches the list to Custom from the order on screen.
@@ -225,7 +238,9 @@ export function PlaylistsList({ empty }: { empty: string }) {
   useRenderCount("PlaylistsList");
   useRenderCost("PlaylistsList");
   const { strings } = useLocalisation();
-  const playlists = useSortedPlaylists();
+  const list = useShownPlaylists();
+  const { playlists } = list;
+  const pins = pinnedPlaylists.useValue();
   useScreenContent(libraryQueryHasContent("playlists"));
   const layout = usePlaylistLayout();
   const tile = useTileSize(layout);
@@ -251,20 +266,14 @@ export function PlaylistsList({ empty }: { empty: string }) {
     [playlists.length, layout, tile, selection.selecting],
   );
   const lead = useMemo(() => <ImportBatchLine />, []);
-  const ids = useMemo(
-    () =>
-      PlaylistViewportExperiment && (layout === "list" || layout === "grid")
-        ? []
-        : playlists.map((playlist) => playlist.id),
-    [playlists, layout],
-  );
   const collaborations = useShownCollaborations();
   const renderPlaylist = useCallback(
     (playlist: PlaylistRow, index: number, arrangeable: boolean) => (
       <PlaylistView
         playlist={playlist}
         index={index}
-        ids={ids}
+        list={list}
+        pinned={pins.includes(playlist.id)}
         layout={layout}
         tile={tile}
         selection={selection}
@@ -272,7 +281,7 @@ export function PlaylistsList({ empty }: { empty: string }) {
         collaboration={collaborations.get(playlist.id)}
       />
     ),
-    [ids, layout, tile, selection, collaborations],
+    [list, pins, layout, tile, selection, collaborations],
   );
 
   if (playlists.length === 0 && !libraryQueryHasContent("playlists"))
@@ -307,7 +316,7 @@ export function PlaylistsList({ empty }: { empty: string }) {
           selection={selection}
           header={header}
           lead={lead}
-          playlists={playlists}
+          list={list}
           layout={layout}
           onOpen={(playlist) => openPlaylist(playlist.id, playlist)}
           onSelect={(playlist) => selection.start(playlist)}
@@ -320,7 +329,7 @@ export function PlaylistsList({ empty }: { empty: string }) {
     <ArrangeablePlaylists
       // A new layout lays the list out afresh: its cells change size and shape.
       key={layout}
-      playlists={playlists}
+      list={list}
       layout={layout}
       tile={tile}
       rowHeight={rowHeight(layout, tile, fontScale)}
