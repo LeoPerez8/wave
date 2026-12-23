@@ -83,8 +83,8 @@ export const layer = Layer.effectDiscard(
         restorableTrack({
           libraryIds: new Set(songs.map((song) => song.id)),
           savedYtTracks: new Set(ytTracks.map((track) => track.id)),
-          ytMusicOn: ytMusicEnabled(),
         }),
+        !ytMusicEnabled(),
       );
       if (restored === null) return;
       yield* queue.restore(
