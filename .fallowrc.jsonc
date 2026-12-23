@@ -21,6 +21,8 @@
     "apps/desktop/src/renderer/src/main.tsx",
     // Metro's web build starts here: the canvas boot (docs/canvas.md).
     "apps/mobile/index.web.ts",
+    // Metro puts these in react-native-web's place (metro.config.js); nothing imports them by path.
+    "apps/mobile/src/canvas/{text,textInput,switch}Export.{ts,tsx}",
   ],
   // Core's exports map preserves its public API; internal modules remain checked.
   // Android loads this WebView asset through Kotlin rather than a JS import.
