@@ -10,6 +10,7 @@
 import type { LibraryDatabase } from "./database.ts";
 import { mKeptPlayTotals, mQuietKeptTriggers } from "./keptTotalsMigration.ts";
 import { recoverLeftCredits } from "./leftCredits.ts";
+import { repairMergedDuplicates } from "./duplicateSongs.ts";
 import { linkPlaylistItemSongs, mPlaylistItemSongs } from "./playlistItemSongs.ts";
 import { buildSongs, mSongs } from "./songsMigration.ts";
 import { buildSongStars, mSongStars } from "./starsMigration.ts";
@@ -1922,6 +1923,10 @@ const m0096 = `CREATE TABLE held_playlist_deletes (
 const m0097 = `DELETE FROM genre_copies WHERE substr(copy, 1, 6) = 'track:'
   AND CAST(substr(copy, 7) AS integer) NOT IN (SELECT id FROM tracks);`;
 
+// The duplicate check left a merged song's own song behind (#2650): its step merges those a merge
+// left traces of (`duplicateSongs.ts`). A migration needs a statement: this one changes nothing.
+const m0098 = `DELETE FROM songs WHERE 0;`;
+
 /** A migration's step, run in its transaction. */
 type Step = (db: LibraryDatabase) => void;
 
@@ -1935,6 +1940,7 @@ const steps: Readonly<Record<string, { readonly before?: Step; readonly after?: 
   "0086_songs": { after: buildSongs },
   "0087_playlist_item_songs": { after: linkPlaylistItemSongs },
   "0088_song_stars": { after: buildSongStars },
+  "0098_merged_duplicate_songs": { after: (db) => void repairMergedDuplicates(db) },
 };
 
 export default {
@@ -2079,6 +2085,12 @@ export default {
       { idx: 95, when: 1_800_014_400_000, tag: "0095_recognized_songs", breakpoints: true },
       { idx: 96, when: 1_800_100_800_000, tag: "0096_held_playlist_deletes", breakpoints: true },
       { idx: 97, when: 1_800_187_200_000, tag: "0097_deleted_genre_copies", breakpoints: true },
+      {
+        idx: 98,
+        when: 1_800_273_600_000,
+        tag: "0098_merged_duplicate_songs",
+        breakpoints: true,
+      },
     ],
   },
   migrations: {
@@ -2180,5 +2192,6 @@ export default {
     m0095,
     m0096,
     m0097,
+    m0098,
   },
 };

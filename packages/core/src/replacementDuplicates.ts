@@ -59,7 +59,7 @@ const sameArtists = (a: readonly string[], b: readonly string[]): boolean =>
  * Whether [a] and [b] are one recording: the same recording key, or the same
  * title and artists (case, accents and punctuation aside) and lengths within 3 seconds.
  */
-const sameRecording = (a: DuplicateCheckFile, b: DuplicateCheckFile): boolean =>
+const sameRecording = (a: DuplicateSong, b: DuplicateSong): boolean =>
   (a.recordingKey !== null && a.recordingKey === b.recordingKey) ||
   (normalizeSearchText(a.title) === normalizeSearchText(b.title) &&
     sameArtists(a.artists, b.artists) &&
@@ -90,8 +90,8 @@ export const replacementDuplicates = <F extends DuplicateCheckFile>(
 
 /**
  * The bare-or-not Track that goes hands what it has to the one kept: its star
- * when the kept one has none, its plays, and its playlist entries (those in a
- * playlist already holding the kept Track go, so no playlist names it twice).
+ * when the kept one has none, its plays, and its playlist entries (a playlist
+ * holding both keeps the one added first, so no playlist names it twice).
  */
 export interface DuplicateMerge {
   /** Star the kept Track: the one that goes is starred and it isn't. */
@@ -100,7 +100,7 @@ export interface DuplicateMerge {
   readonly movePlays: boolean;
   /** Playlists whose entries of the Track that goes now name the kept one. */
   readonly repoint: readonly number[];
-  /** Playlists already holding the kept Track: the entries of the one that goes leave them. */
+  /** Playlists already holding the kept Track: of both entries, the one added first stays. */
   readonly remove: readonly number[];
 }
 
@@ -507,16 +507,33 @@ export function* downloadDuplicatesSteps<F extends DuplicateCheckFile>(
   return pairs;
 }
 
-const hasAlbum = (file: DuplicateCheckFile): boolean => (file.album ?? "").trim() !== "";
+/** What a song is compared by, once its file may be gone. */
+export type DuplicateSong = Pick<
+  DuplicateCheckFile,
+  "title" | "artists" | "durationMs" | "album" | "recordingKey"
+>;
+
+const hasAlbum = (file: DuplicateSong): boolean => (file.album ?? "").trim() !== "";
 
 /** [file] as `musicVideoAudioTrack` reads a song: its title, artists, length and album. */
-const asSong = <F extends DuplicateCheckFile>(file: F) => ({
+const asSong = <F extends DuplicateSong>(file: F) => ({
   file,
   title: file.title,
   artists: file.artists,
   durationMs: file.durationMs > 0 ? file.durationMs : null,
   album: file.album ?? null,
 });
+
+/**
+ * Whether the check could have merged the song [gone] into [kept]: one recording by the rules its
+ * pairs are found by (`sameRecording`, or a music video and its album's song). It says they can
+ * be one song, never that they were merged: the store's repair asks for a merge's traces too.
+ */
+export const couldHaveMerged = (gone: DuplicateSong, kept: DuplicateSong): boolean =>
+  sameRecording(gone, kept) ||
+  (!hasAlbum(gone) &&
+    hasAlbum(kept) &&
+    musicVideoAudioTrack(asSong(gone), [asSong(kept)]) !== null);
 
 /**
  * The music videos Wave downloaded that the Library also has on an album (docs/spec.md, "YT

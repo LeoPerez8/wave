@@ -3237,6 +3237,7 @@ export {
   downloadDuplicatesSteps,
   albumVersionDuplicates,
   albumVersionDuplicatesSteps,
+  couldHaveMerged,
   replacementsUnderway,
   storedDuplicateCheck,
   duplicateCheckOpened,
@@ -3244,6 +3245,7 @@ export {
 } from "./replacementDuplicates.ts";
 export type {
   DuplicateCheckFile,
+  DuplicateSong,
   DuplicateKind,
   DuplicateCheckWhen,
   DuplicateFix,
