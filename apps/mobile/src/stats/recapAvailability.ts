@@ -1,6 +1,22 @@
 import { nextRecapCalendarStep, recapCalendarStep } from "@wave/core";
 import type { RecapPeriod } from "@wave/core";
 
+/** Years back whose months mark the zone: two zones that agree this far are taken as one. */
+const ZONE_YEARS = 10;
+
+/**
+ * The local time zone as Recap counts in it: its offset at the start of each month, which is where
+ * a month's plays begin and end. Never its name, which only `Intl` gives: on Android each ask
+ * builds a formatter in Java, on Home's first render (#2705).
+ */
+export const monthZone = (now: number): string => {
+  const year = new Date(now).getFullYear();
+  const offsets: number[] = [];
+  for (let month = -12 * ZONE_YEARS; month <= 12; month++)
+    offsets.push(new Date(year, month, 1).getTimezoneOffset());
+  return offsets.join();
+};
+
 export interface RecapHistoryVersion {
   readonly get: () => number;
   readonly subscribe: (changed: () => void) => () => void;
@@ -33,7 +49,7 @@ export const shareRecapAvailability = (options: {
 }): RecapAvailability => {
   const now = options.now ?? Date.now;
   const monotonic = options.monotonic ?? (() => performance.now());
-  const zone = options.zone ?? (() => Intl.DateTimeFormat().resolvedOptions().timeZone);
+  const zone = options.zone ?? (() => monthZone(now()));
   const clients = new Set<{ active: boolean; changed: () => void }>();
   let value: readonly RecapPeriod[] | undefined = options.retained?.get();
   let cachedFor: string | undefined;

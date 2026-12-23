@@ -123,3 +123,45 @@ export const logoIconPaths = ({ size, inset, phase = 0 }: LogoIconBox): LogoIcon
     cubicPathData(logoWaveCubics(wave, -1, 1, SEGMENTS, slide), point);
   return { top: path("top"), bottom: path("bottom"), stroke: LOGO_WAVES.stroke * scale };
 };
+
+/**
+ * A flow's [count] frames, evenly through its phase: the paths `logoIconPaths` gives each of them
+ * with no inset, drawn together for less (#2705). A wave slides under points that keep their x, so
+ * those are written once, and each curve starts from the height and slope the last one ended at.
+ */
+export const logoFlowPaths = (
+  size: number,
+  count: number,
+): { readonly top: readonly string[]; readonly bottom: readonly string[] } => {
+  const scale = size / (2 + LOGO_WAVES.stroke);
+  const step = 2 / SEGMENTS;
+  const across = (x: number): string => formatPathNumber(size / 2 + x * scale);
+  const down = (y: number): string => formatPathNumber(size / 2 + y * scale);
+  const start = `M${across(-1)} `;
+  const curves = Array.from({ length: SEGMENTS }, (_, i) => {
+    const x0 = -1 + i * step;
+    const x1 = x0 + step;
+    return {
+      x1,
+      first: `C${across(x0 + step / 3)} `,
+      second: ` ${across(x1 - step / 3)} `,
+      end: ` ${across(x1)} `,
+    };
+  });
+  const frames = (wave: LogoWave): string[] =>
+    Array.from({ length: count }, (_, frame) => {
+      const slide = (frame / count) * LOGO_WAVES.period;
+      let y = logoWaveY(wave, -1 + slide);
+      let rise = (logoWaveSlope(wave, -1 + slide) * step) / 3;
+      let d = start + down(y);
+      for (const { x1, first, second, end } of curves) {
+        const y1 = logoWaveY(wave, x1 + slide);
+        const rise1 = (logoWaveSlope(wave, x1 + slide) * step) / 3;
+        d += first + down(y + rise) + second + down(y1 - rise1) + end + down(y1);
+        y = y1;
+        rise = rise1;
+      }
+      return d;
+    });
+  return { top: frames("top"), bottom: frames("bottom") };
+};

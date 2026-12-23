@@ -1,4 +1,4 @@
-import { logoIconPaths, type LogoIconPaths } from "@wave/core";
+import { logoFlowPaths, logoIconPaths, type LogoIconPaths } from "@wave/core";
 import { useEffect } from "react";
 import {
   createAnimatedComponent,
@@ -59,13 +59,7 @@ const KEPT_SIZES = 4;
 const flowFrames = (size: number): FlowFrames => {
   const before = kept.get(size);
   if (before !== undefined) return before;
-  const drawn = Array.from({ length: FLOW_FRAMES }, (_, i) =>
-    logoIconPaths({ size, inset: 0, phase: i / FLOW_FRAMES }),
-  );
-  const frames = {
-    top: drawn.map((frame) => frame.top),
-    bottom: drawn.map((frame) => frame.bottom),
-  };
+  const frames = logoFlowPaths(size, FLOW_FRAMES);
   if (kept.size >= KEPT_SIZES) kept.delete(kept.keys().next().value!);
   kept.set(size, frames);
   return frames;

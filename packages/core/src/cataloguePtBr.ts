@@ -1,3 +1,4 @@
+import { formatNumber } from "./formatting.ts";
 import { looksPtBr } from "./catalogue/looksPtBr.ts";
 import { desktopShortcutsPtBr } from "./catalogue/desktopShortcutsPtBr.ts";
 import { desktopWindowPtBr } from "./catalogue/desktopWindowPtBr.ts";
@@ -102,7 +103,7 @@ export const ptBR: Catalogue = {
     minutes: (n: number) => `${n} min`,
     jump: "Ir para uma letra",
     open: "Abrir",
-    songCount: (n: number) => `${n.toLocaleString("pt-BR")} ${n === 1 ? "música" : "músicas"}`,
+    songCount: (n: number) => `${formatNumber("pt-BR", n)} ${n === 1 ? "música" : "músicas"}`,
     ytMusic: "YT Music",
     discover: "Descobrir",
     magicQueue: "Fila Mágica",

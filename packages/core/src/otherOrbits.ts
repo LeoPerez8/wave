@@ -4,6 +4,7 @@
  * list of the people to choose from.
  */
 
+import { compareNames } from "./compareNames.ts";
 import { sameOrder } from "./homeSections.ts";
 import { listeningLines, type KeptListening, type ListeningLine } from "./listeningNow.ts";
 import { IN_YOUR_ORBIT_SONGS } from "./magicQueueCarousel.ts";
@@ -106,7 +107,7 @@ export const otherOrbitsShown = ({
     .map(({ orbit, line }): OtherOrbitCarousel => ({ orbit, line }));
   const others = [...byId.values()]
     .filter((orbit) => !picked.includes(orbit.accountId) && shows(orbit))
-    .sort((a, b) => a.name.localeCompare(b.name) || (a.accountId < b.accountId ? -1 : 1));
+    .sort((a, b) => compareNames(a.name, b.name) || (a.accountId < b.accountId ? -1 : 1));
   for (const orbit of others)
     edit.push({ accountId: orbit.accountId, chosen: false, available: true, served: orbit });
   return {

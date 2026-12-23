@@ -1,3 +1,4 @@
+import { formatNumber } from "./formatting.ts";
 import { TIMING_BUDGETS, timingDuration } from "./timing.ts";
 
 /** Maximum synchronous Library read time before it is named in the app log. */
@@ -15,7 +16,7 @@ export interface SlowRead {
 export const slowReadLine = (read: SlowRead): string | null => {
   if (!(read.durationMs > SLOW_READ_BUDGET_MS)) return null;
   const duration = timingDuration(read.durationMs);
-  return `Read ${JSON.stringify(read.operation)} held JS ${duration} (${read.rows.toLocaleString("en-US")} ${read.rows === 1 ? "row" : "rows"}) on ${read.route}`;
+  return `Read ${JSON.stringify(read.operation)} held JS ${duration} (${formatNumber("en", read.rows)} ${read.rows === 1 ? "row" : "rows"}) on ${read.route}`;
 };
 
 /** One app-log entry for consecutive slow reads, without losing their details. */

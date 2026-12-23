@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 
+import { useKeptSame } from "@/lib/useKeptSame";
 import { useHomeContent } from "@/library/hooks";
 
 import { homeOpeningState, type HomeContent } from "./homeOpening";
@@ -16,5 +17,8 @@ export const useHomeScreenContent = (): HomeContent => {
   const cold = snapshotSection("content");
   useSnapshotted("content", homeOpeningState(read).settled ? read : undefined);
   // One object per read, so the memoized sections it reaches keep their props (#1423).
-  return useMemo(() => (cold === undefined ? read : { ...cold, ...read }), [cold, read]);
+  // A list that reads as the snapshot had it keeps its object too, so its section stands.
+  return useKeptSame(
+    useMemo(() => (cold === undefined ? read : { ...cold, ...read }), [cold, read]),
+  );
 };

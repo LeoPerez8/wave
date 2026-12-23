@@ -11,6 +11,7 @@
  * Just arrived, Never played.
  */
 
+import { compareNames } from "./compareNames.ts";
 import type { Catalogue } from "./catalogueEn.ts";
 import type { FollowRelease, ReleaseSong, ReleaseType } from "./followedArtists.ts";
 import { formatDateParts } from "./formatting.ts";
@@ -744,7 +745,7 @@ const releasesForYou = <S extends MadeForYouSong, Y extends MadeForYouStream>(
         ? []
         : [{ release, releasedAt }];
     })
-    .sort((a, b) => b.releasedAt - a.releasedAt || a.release.key.localeCompare(b.release.key));
+    .sort((a, b) => b.releasedAt - a.releasedAt || compareNames(a.release.key, b.release.key));
   // A release by several artists the lookup followed is one release, by all of them.
   const byKey = new Map<
     string,

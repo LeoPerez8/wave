@@ -8,7 +8,7 @@ import {
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { makeExternalStore } from "@wave/client/externalStore";
-import { shareRecapAvailability } from "./recapAvailability.ts";
+import { monthZone, shareRecapAvailability } from "./recapAvailability.ts";
 
 const flush = async () => {
   for (let i = 0; i < 12; i++) await Promise.resolve();
@@ -379,4 +379,25 @@ test("a calendar boundary crossed before the deferred start needs only one curre
   assert.deepEqual(cache.get(), []);
   assert.equal(reads, 1, "the queued refresh captures the key at its actual start");
   home.detach();
+});
+
+test("the zone's mark changes with the zone, not with the day, and asks nothing of Intl (#2705)", (t) => {
+  const zone = process.env.TZ;
+  const mark = (name: string, at = Date.UTC(2026, 5, 10)) => {
+    process.env.TZ = name;
+    return monthZone(at);
+  };
+  t.mock.method(Intl, "DateTimeFormat", () => {
+    throw new Error("built an Intl object");
+  });
+  try {
+    const home = mark("America/Sao_Paulo");
+    assert.equal(mark("America/Sao_Paulo", Date.UTC(2026, 10, 3)), home);
+    assert.notEqual(mark("Pacific/Kiritimati"), home);
+    // The same offset today, with another past: Buenos Aires had no summer time in these years.
+    assert.notEqual(mark("America/Argentina/Buenos_Aires"), home);
+  } finally {
+    if (zone === undefined) delete process.env.TZ;
+    else process.env.TZ = zone;
+  }
 });

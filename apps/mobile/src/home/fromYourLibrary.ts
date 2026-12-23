@@ -20,6 +20,7 @@ export const fromYourLibraryQuery = (day: string) =>
       if (plays.length === 0) return [] as readonly PlaylistRow[];
       return fromYourLibrary(yield* store.listPlaylists, plays);
     }),
+    { keepsSame: true },
   );
 
 /**

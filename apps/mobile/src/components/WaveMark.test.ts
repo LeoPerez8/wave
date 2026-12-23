@@ -13,14 +13,14 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const core = JSON.stringify(import.meta.resolve("@wave/core"));
 
 const counting = stubModule(`
-  import { logoIconPaths as draw } from ${core};
+  import { logoFlowPaths as draw } from ${core};
   export * from ${core};
   export const drawn = [];
-  export const logoIconPaths = (box) => { drawn.push(box); return draw(box); };
+  export const logoFlowPaths = (size, count) => { drawn.push(count); return draw(size, count); };
 `);
 
 const [{ WaveMark }, { drawn }] = await loadWithStubs<
-  [typeof import("./WaveMark.tsx"), { drawn: { size: number; phase?: number }[] }]
+  [typeof import("./WaveMark.tsx"), { drawn: number[] }]
 >([import.meta.resolve("./WaveMark.tsx"), counting], {
   "@wave/core": counting,
   "react-native-svg": stubModule(`export default "svg"; export const Path = "path";`),
@@ -30,9 +30,9 @@ const [{ WaveMark }, { drawn }] = await loadWithStubs<
   `),
 });
 
-/** Flow frames drawn since the last call (logo paths drawn at a phase). */
+/** Flow frames drawn since the last call. */
 const framesDrawn = (): number => {
-  const count = drawn.filter((box) => box.phase !== undefined).length;
+  const count = drawn.reduce((sum, frames) => sum + frames, 0);
   drawn.length = 0;
   return count;
 };

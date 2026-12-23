@@ -171,6 +171,19 @@ for (const [build, snapshot] of Object.entries(builds)) {
     assert.deepEqual(snapshot.snapshotSection("content"), content);
   });
 
+  test(`${build}: a first read that finds what the snapshot holds draws the same rows (#2705)`, () => {
+    const lists = draw(snapshot, "content");
+    try {
+      const drawn = lists.shown();
+      assert.deepEqual(drawn, content);
+      lists.answer(structuredClone(drawn)!);
+      assert.equal(snapshot.snapshotSection("content"), undefined, "the read took over");
+      assert.equal(lists.shown(), drawn);
+    } finally {
+      lists.close();
+    }
+  });
+
   test(`${build}: Stats are kept as totals, for the language of the next start`, () => {
     assert.deepEqual(snapshot.snapshotSection("stats"), totals);
     const stats = draw(snapshot, "stats");
