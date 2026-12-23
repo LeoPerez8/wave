@@ -22,7 +22,7 @@ The mobile check includes `.web.ts` and `.web.tsx` files, the web entry and ever
 
 The AST scanner (`scripts/ci/untranslated-text.mjs`) checks Text-like children, the children
 of every DOM element (the desktop's React DOM), visible property values (`accessibilityLabel`,
-`aria-label`, `alt`, `title`, `label`, `placeholder`, `message`…), and the
+`aria-label`, `alt`, `title`, `label`, `placeholder`, `message`…), the `text` of an `accessibilityValue`, and the
 arguments of toast, alert, confirm, `confirmAction`, `showMessage`, `showError`, `showAlert` and announce
 calls. In Core it also checks English-shaped literals in return statements and arrow
 expressions. It follows conditional and concatenated values, but doesn't trace identifiers,

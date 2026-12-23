@@ -27,7 +27,6 @@ const [{ PlaylistPill }] = await loadWithStubs<[typeof import("./PlaylistPill.ts
     ...nativeStubs(),
     "@tabler/icons-react-native/IconArrowDown": stubModule('export default "down"'),
     "@tabler/icons-react-native/IconArrowUp": stubModule('export default "up"'),
-    "@/catalog/rowDrag": stubModule("export const ROW = 50;"),
     "@/components/FloatingPill": stubModule(
       `const t = globalThis.playlistPillTest;
        export const FloatingPill = (props) => { t.renders++; t.drawn = props; return null; };`,
@@ -78,6 +77,7 @@ const open = async () => {
     entries,
     playlistId: 1,
     lead: 100,
+    rowHeight: 50,
     onPlaces: (tops) => places.push(tops),
     visit,
     bottom: 0,
@@ -138,6 +138,12 @@ test("a song change, a move and a removal each place the song again", () =>
       state.playing.set(new Set(["9"]));
     });
     assert.deepEqual(places.at(-1), [], "a song the playlist doesn't hold");
+  }));
+
+test("rows grown by larger text move the places with them", () =>
+  mounted(async ({ places, update }) => {
+    await update({ rowHeight: 60 });
+    assert.deepEqual(places.at(-1), [160, 220]);
   }));
 
 test("no place is told before the head is laid out", () =>

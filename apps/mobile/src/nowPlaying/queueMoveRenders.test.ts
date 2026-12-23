@@ -63,8 +63,8 @@ const [{ UpNextList }, { useSelectedTarget, currentSelection, startSelection, en
     "react-native": stubModule(`
       export const Text = "text", View = "view", Pressable = "pressable";
       export const StyleSheet = { hairlineWidth: 1, absoluteFill: {}, create: styles => styles };
-      const window = { width: 400, height: 800 };
-      export const useWindowDimensions = () => window;
+      const window = { width: 400, height: 800 }, large = { ...window, fontScale: 2 };
+      export const useWindowDimensions = () => (globalThis.waveFontScale === 2 ? large : window);
     `),
     "react-native-reanimated": stubModule(`
       export * from ${reanimated};
@@ -856,6 +856,37 @@ test("leaving a warm Queue ends Up Next and History selection even while the pag
     assert.ok(currentSelection().keys.has("song"), "Related keeps its own selection");
   } finally {
     await act(() => endSelectionOf(related));
+    await act(() => renderer?.unmount());
+  }
+});
+
+test("Queue rows, their list slots and where it opens share one height at font scale 2 (#2637)", async () => {
+  const phone = globalThis as { waveFontScale?: number };
+  phone.waveFontScale = 2;
+  show(queueAt(3));
+  let renderer: ReactTestRenderer | undefined;
+  try {
+    await act(() => {
+      renderer = create(
+        createElement(UpNextList, { bottomInset: 0, ground: {} as never, paneTop: 0 }),
+      );
+    });
+    await drawAll();
+    const list = scope().list!;
+    const size = list.getFixedItemSize as (row: { kind: string }) => number;
+    assert.equal(size({ kind: "upNext" }), 100);
+    assert.equal(size({ kind: "history" }), 100);
+    assert.equal(list.initialScrollOffset, 64 + 3 * 100, "it opens past History as drawn");
+    const drawn = renderer!.root.findAll(
+      (node) =>
+        typeof node.type === "string" &&
+        Array.isArray(node.props.style) &&
+        node.props.style[0]?.opacity === 1,
+    );
+    assert.equal(drawn.length, 6, "one box for each Up Next row");
+    for (const row of drawn) assert.equal(row.props.style[0].height, 100);
+  } finally {
+    delete phone.waveFontScale;
     await act(() => renderer?.unmount());
   }
 });

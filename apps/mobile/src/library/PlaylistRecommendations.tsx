@@ -2,7 +2,7 @@ import IconPlus from "@tabler/icons-react-native/IconPlus";
 import IconX from "@tabler/icons-react-native/IconX";
 import { PLAYLIST_SHOWN_OFFERS, type PlaylistRecommendationSlot, MOTION_MS } from "@wave/core";
 import { useCallback, useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
-import { AccessibilityInfo, View } from "react-native";
+import { AccessibilityInfo, useWindowDimensions, View } from "react-native";
 
 import { Text } from "@/components/Text";
 import Animated, {
@@ -12,7 +12,7 @@ import Animated, {
   useReducedMotion,
 } from "react-native-reanimated";
 
-import { CELL, grid } from "@/catalog/grid";
+import { CELL, grid, twoLineRowHeight } from "@/catalog/grid";
 import { useLocalisation } from "@/localisation/localisation";
 import { ControlledTrackRowSkeleton, SkeletonGroup } from "@/catalog/Skeletons";
 import { TitledSection } from "@/catalog/TitledSection";
@@ -92,7 +92,8 @@ const arrive = FadeIn.duration(MOTION_MS.tileCrossfade).reduceMotion(ReduceMotio
  * The section's height with its heading and five offers: what a list that never mounted it
  * should expect, so a tap can scroll the section up rather than stop at its first line.
  */
-export const SUGGESTIONS_SECTION_HEIGHT = CELL * 12.5 + PLAYLIST_SHOWN_OFFERS * grid.row;
+export const suggestionsSectionHeight = (fontScale: number): number =>
+  CELL * 12.5 + PLAYLIST_SHOWN_OFFERS * twoLineRowHeight(fontScale);
 
 /** Add and Dismiss: the controls each offer row ends with. */
 const CONTROLS = 2;
@@ -147,6 +148,7 @@ export function PlaylistRecommendations({
 }) {
   const { selecting } = selection;
   const text = useLocalisation().strings.playlists;
+  const { fontScale } = useWindowDimensions();
   const { session, libraryRows, busyLabels: labels } = visit;
   const libraryById = useSyncExternalStore(libraryRows.subscribe, libraryRows.get);
   const state = useSyncExternalStore(session.subscribe, session.get);
@@ -290,7 +292,7 @@ export function PlaylistRecommendations({
         node: (
           <View
             className="flex-row items-center justify-between"
-            style={{ height: grid.row, gap: CELL * 2 }}
+            style={{ height: twoLineRowHeight(fontScale), gap: CELL * 2 }}
           >
             <Text
               variant="subheadline"

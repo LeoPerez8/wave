@@ -2,6 +2,8 @@ import { TAB_PATH } from "@wave/core";
 import { router } from "@/lib/timingRouter";
 import { useEffect } from "react";
 
+import { leaveNowPlayingFor } from "@/nowPlaying/leaveNowPlaying";
+
 /**
  * Search opened with a query from elsewhere (an unavailable playlist entry's
  * Search, Recognize's Search in Wave). The query waits for the screen when
@@ -20,7 +22,7 @@ export function openSearch(query: string): void {
     pending = null;
     for (const listener of listeners) listener(query);
   }
-  router.navigate(TAB_PATH.search);
+  leaveNowPlayingFor(() => router.navigate(TAB_PATH.search));
 }
 
 /** Calls [onQuery] with each query Search is opened with, a pending one first. */

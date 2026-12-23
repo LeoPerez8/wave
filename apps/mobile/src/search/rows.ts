@@ -794,6 +794,24 @@ export const ytFooterRows = (
 };
 
 /**
+ * What Add Songs says under "No results" once its searches settled with no song for [query]:
+ * the lines Search shows then, the Library's and why there is nothing online.
+ */
+export const noSongsMessage = (
+  query: string,
+  view: YtSectionView<NativeYtSong> | null,
+  block: YtOnlineBlock | null,
+  language: AppLanguage = "en",
+): string =>
+  [
+    noLibraryResultsRow(query, language),
+    ...ytFooterRows(view, language),
+    ...ytBlockRows(block, language),
+  ]
+    .flatMap((row) => (row.type === "note" ? [row.text] : []))
+    .join("\n");
+
+/**
  * What a row is to Search's search key (Core's `searchKeyRow`): a result a tap
  * acts on, a placeholder for online results still loading, or neither.
  */

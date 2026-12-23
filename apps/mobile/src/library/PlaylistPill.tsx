@@ -8,7 +8,6 @@ import {
 import type { ExternalStore } from "@wave/client/externalStore";
 import { useEffect, useSyncExternalStore } from "react";
 
-import { ROW } from "@/catalog/rowDrag";
 import { FloatingPill } from "@/components/FloatingPill";
 import { useLocalisation } from "@/localisation/localisation";
 import { useCurrentPlayingIds, useCurrentPlaylistItem } from "@/playback/hooks";
@@ -28,6 +27,7 @@ export function PlaylistPill({
   entries,
   playlistId,
   lead,
+  rowHeight,
   onPlaces,
   visit,
   bottom,
@@ -42,6 +42,8 @@ export function PlaylistPill({
   playlistId: number | null;
   /** Where the first row starts; 0 until the head is laid out. */
   lead: number;
+  /** Every row's height as drawn: larger text makes them taller. */
+  rowHeight: number;
   /** Hears the top of each row the playing song is at; keep it stable. */
   onPlaces: (tops: readonly number[]) => void;
   visit: PlaylistSuggestionsVisit;
@@ -55,8 +57,8 @@ export function PlaylistPill({
   // After the paint: opening a page doesn't wait to know where its playing song is.
   useEffect(() => {
     const rows = lead > 0 ? playingSongRows(entries, { itemId, playingIds }) : [];
-    onPlaces(rows.map((row) => lead + row * ROW));
-  }, [entries, itemId, playingIds, lead, onPlaces]);
+    onPlaces(rows.map((row) => lead + row * rowHeight));
+  }, [entries, itemId, playingIds, lead, rowHeight, onPlaces]);
   const { session } = visit;
   const offered = useSyncExternalStore(session.subscribe, () =>
     goToSuggestionsOffered(session.get()),

@@ -326,6 +326,8 @@ export const settingsEn = {
   lightBackgroundRangeError: "Choose a pale colour with a light tint.",
   darkBackgroundRangeError: "Choose a deep colour with a light tint.",
   hue: "Hue",
+  /** Where the colour ring is, as TalkBack reads it. */
+  hueDegrees: (degrees: number) => `${degrees} ${degrees === 1 ? "degree" : "degrees"}`,
   /** Desktop's background picker: how strongly the hue tints the colour, and how bright it is. */
   pickerTint: "Tint",
   pickerBrightness: "Brightness",

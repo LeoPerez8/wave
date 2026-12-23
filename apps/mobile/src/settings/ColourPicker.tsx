@@ -575,7 +575,7 @@ function HueAndShade({
           accessibilityRole="adjustable"
           accessibilityLabel={strings.settings.hue}
           accessibilityHint={strings.settings.dragTheRingForTheHueAnd}
-          accessibilityValue={{ text: `${Math.round(hsv.h)} degrees` }}
+          accessibilityValue={{ text: strings.settings.hueDegrees(Math.round(hsv.h)) }}
           accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
           onAccessibilityAction={(event) =>
             onStep({

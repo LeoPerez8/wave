@@ -303,6 +303,7 @@ export const settingsPtBr: typeof settingsEn = {
   lightBackgroundRangeError: "Escolha uma cor clara com um tom suave.",
   darkBackgroundRangeError: "Escolha uma cor escura com um tom suave.",
   hue: "Matiz",
+  hueDegrees: (degrees) => `${degrees} ${degrees === 1 ? "grau" : "graus"}`,
   pickerTint: "Tom",
   pickerBrightness: "Brilho",
   dragTheRingForTheHueAnd:

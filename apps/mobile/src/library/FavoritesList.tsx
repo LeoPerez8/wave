@@ -20,10 +20,10 @@ import {
 import type { FavoriteRow } from "@wave/client";
 import { useTabScrollToTop } from "@/lib/useTabScrollToTop";
 import { useCallback, useMemo, useRef, useState, type ReactElement } from "react";
-import { useWindowDimensions, View } from "react-native";
+import { View } from "react-native";
 
 import { CatalogLine } from "@/catalog/CatalogLine";
-import { CELL, favoriteRowHeight, grid } from "@/catalog/grid";
+import { CELL, grid } from "@/catalog/grid";
 import { SECTION_HEAD } from "@/catalog/sectionHead";
 import { useChromeInset } from "@/chrome/chrome";
 import { EmptyState } from "@/components/EmptyState";
@@ -48,6 +48,7 @@ import { entryText, FindFrame, FindHead, useFindInLegendList } from "./FindInPla
 import { SpineHead } from "./SpineHead";
 import { useFavoriteEntries, useFavoritePlays } from "./hooks";
 import { LibraryReadFeedback } from "./LibraryReadFeedback";
+import { useLibraryQueryState } from "./sharedQueries";
 import { SongSortButton } from "./SongSortButton";
 import { useSongSort } from "./songSort";
 import { ListIntroLayout, songCount } from "./TrackList";
@@ -211,7 +212,9 @@ export function FavoritesList({ empty }: { empty: string }) {
   // missing song, under the Favorites group; there only while some favorite has no file.
   const download = useFavoritesDownloadButton(entries ?? NO_ENTRIES);
   useScreenContent(entries !== undefined);
-  if (entries === undefined) return <LibraryReadFeedback queryKey="favorites" list="favorites" />;
+  const read = useLibraryQueryState("favorites");
+  if (entries === undefined)
+    return <LibraryReadFeedback queryKey="favorites" state={read} list="favorites" />;
 
   if (entries.length === 0) {
     return (
@@ -324,7 +327,6 @@ function FavoriteRows({
   header: ReactElement;
 }) {
   const { strings, language } = useLocalisation();
-  const { fontScale } = useWindowDimensions();
   const list = useRef<LegendListRef>(null);
   useTabScrollToTop(list);
   const bottomInset = useChromeInset();
@@ -417,7 +419,6 @@ function FavoriteRows({
         data={rows}
         keyExtractor={itemKey}
         song={songRow}
-        songHeight={favoriteRowHeight(fontScale)}
         // A row's "ago" changes with the plays, not with anything SongList follows: it re-renders
         // its rows when the labels do, so a song that just played says "just now" in its place.
         extraData={songRow}

@@ -19,7 +19,7 @@ export const grid = {
   margin: CELL * 3,
   /** Gap between album tiles. */
   gutter: CELL * 2,
-  /** Height of a track or entry row. */
+  /** Height of a track or entry row at font scale 1 (`twoLineRowHeight` grows it). */
   row: CELL * 7,
   /** Side of a row's cover, artist circle or mosaic in a list of songs, albums, artists or playlists (#2674). */
   rowCover: CELL * 6,
@@ -56,25 +56,25 @@ export const LEAD_INSET = 5;
 
 /** Body text's line height at font scale 1: a song row's title and its second line. */
 export const BODY_LINE = 22;
-/** A request keeps two lines plus the same vertical breathing room at larger type. */
-export const partyRowHeight = (fontScale: number): number =>
-  grid.row + Math.ceil(2 * BODY_LINE * (Math.max(1, fontScale) - 1));
+/**
+ * The height at [fontScale] of a row with a title and a second line, both body text: every list's
+ * rows, their drags and their stand-ins (#2637). `grid.row` at scale 1; larger text grows it by
+ * what the two lines grow, so the 12 dp around them stay.
+ */
+export const twoLineRowHeight = (fontScale: number): number =>
+  grid.row + Math.ceil(BODY_LINE * 2 * (Math.max(1, fontScale) - 1));
 /** A download's progress bar under a row's second line. */
 const PROGRESS_BAR = 2;
 
 /**
  * A song row's height at [fontScale]: a one-line row (Core's `oneLine`) is `grid.lineRow` while
  * its title, a download's or a missing file's line and the progress bar fit in it, and two-line
- * height once larger text no longer does, so nothing under the title clips.
+ * height (`twoLineRowHeight`) once larger text no longer does, so nothing under the title clips.
  */
 export const songRowHeight = (oneLine: boolean, fontScale: number): number =>
   oneLine && BODY_LINE * 2 * Math.max(1, fontScale) + PROGRESS_BAR <= grid.lineRow
     ? grid.lineRow
-    : grid.row;
-
-/** Favorites always shows two body lines. Keep their combined vertical padding at every scale. */
-export const favoriteRowHeight = (fontScale: number): number =>
-  grid.row + Math.ceil(BODY_LINE * 2 * (Math.max(1, fontScale) - 1));
+    : twoLineRowHeight(fontScale);
 
 /** Subheadline text's line height at font scale 1: a compact row's title. */
 const SUBHEADLINE_LINE = 20;

@@ -1,9 +1,9 @@
-import type { Catalogue } from "@wave/core";
+import type { Catalogue, LibraryQueryState } from "@wave/core";
 import { ScrollView, useWindowDimensions, View } from "react-native";
 
 import { Text } from "@/components/Text";
 
-import { CELL, grid } from "@/catalog/grid";
+import { BODY_LINE, CELL, grid, twoLineRowHeight } from "@/catalog/grid";
 import { SkeletonLine } from "@/catalog/SkeletonLine";
 import { AlbumCardSkeleton, SkeletonGroup, TrackSkeletons } from "@/catalog/Skeletons";
 import { useChromeInset } from "@/chrome/chrome";
@@ -12,7 +12,7 @@ import { TextButton } from "@/components/TextButton";
 import { useScreenContent } from "@/lib/screenTiming";
 import { useLocalisation } from "@/localisation/localisation";
 
-import { libraryQueryState, retryLibraryQuery } from "./sharedQueries";
+import { retryLibraryQuery } from "./sharedQueries";
 
 type Shape = "songs" | "albums" | "artists" | "genres";
 
@@ -37,7 +37,7 @@ function LoadingList({ list, shape }: { list: ReadList; shape: Shape }) {
           <View
             key={index}
             className="flex-row items-center"
-            style={{ height: grid.row, gap: CELL * 1.5 }}
+            style={{ height: twoLineRowHeight(fontScale), gap: CELL * 1.5 }}
           >
             {shape === "artists" && (
               <View
@@ -50,8 +50,8 @@ function LoadingList({ list, shape }: { list: ReadList; shape: Shape }) {
               />
             )}
             <View className="flex-1">
-              <SkeletonLine lineHeight={22} width="60%" />
-              <SkeletonLine lineHeight={22} width="40%" />
+              <SkeletonLine lineHeight={BODY_LINE * Math.max(1, fontScale)} width="60%" />
+              <SkeletonLine lineHeight={BODY_LINE * Math.max(1, fontScale)} width="40%" />
             </View>
           </View>
         ))
@@ -66,17 +66,19 @@ function LoadingList({ list, shape }: { list: ReadList; shape: Shape }) {
  */
 export function LibraryReadFeedback({
   queryKey,
+  state,
   list,
   shape = "songs",
   scan = false,
 }: {
   queryKey: string;
+  /** Where its first read is (`useLibraryQueryState`), read by the screen that asks for it. */
+  state: LibraryQueryState;
   /** The list being read, which its loading and failure lines name. */
   list: ReadList;
   shape?: Shape;
   scan?: boolean;
 }) {
-  const state = libraryQueryState(queryKey);
   const bottomInset = useChromeInset();
   useScreenContent(state === "error");
   return (
@@ -87,7 +89,7 @@ export function LibraryReadFeedback({
       contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottomInset }}
     >
       {scan && <ScanProgressBanner />}
-      <LibraryReadNote queryKey={queryKey} list={list} shape={shape} />
+      <LibraryReadNote queryKey={queryKey} state={state} list={list} shape={shape} />
     </ScrollView>
   );
 }
@@ -95,15 +97,16 @@ export function LibraryReadFeedback({
 /** Inline feedback keeps Find's field, query and keyboard reachable during a read or retry. */
 export function LibraryReadNote({
   queryKey,
+  state,
   list,
   shape = "songs",
 }: {
   queryKey: string;
+  state: LibraryQueryState;
   list: ReadList;
   shape?: Shape;
 }) {
   const { strings } = useLocalisation();
-  const state = libraryQueryState(queryKey);
   return state === "error" ? (
     <View style={{ gap: CELL, paddingTop: CELL * 3 }}>
       <Text variant="subheadline" tone="secondary" accessibilityLiveRegion="polite">

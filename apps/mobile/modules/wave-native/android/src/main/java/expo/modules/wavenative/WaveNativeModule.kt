@@ -35,6 +35,7 @@ import expo.modules.wavenative.artwork.ArtistPhotoStore
 import expo.modules.wavenative.artwork.ArtworkInfo
 import expo.modules.wavenative.artwork.ArtworkProvider
 import expo.modules.wavenative.artwork.ArtworkStore
+import expo.modules.wavenative.launch.OpenedLinkInbox
 import expo.modules.wavenative.log.WaveLog
 import expo.modules.wavenative.artwork.MediumCoverBackfill
 import expo.modules.wavenative.download.AndroidMediaScans
@@ -162,6 +163,7 @@ class WaveNativeModule : Module() {
       "onScanComplete",
       "onScanError",
       "onShareReceived",
+      "onLinkOpened",
       "onConnectivityChanged",
       "onPreferredLanguagesChanged",
       "onLibraryMeasured",
@@ -172,6 +174,7 @@ class WaveNativeModule : Module() {
       expo.modules.wavenative.locale.NativeLanguage.init(context)
       preferredLanguages = PreferredLanguageObserver(context) { sendEvent("onPreferredLanguagesChanged") }
       SharedTextInbox.onReceived = { sendEvent("onShareReceived") }
+      OpenedLinkInbox.shared.onReceived = { sendEvent("onLinkOpened") }
       // The charging job kept a result: JS takes it into the Library store.
       LibraryMeasurements.onKept = libraryMeasured
       // JS keeps its own copy of the cache (`connectivityStore`), pushed on each change.
@@ -536,6 +539,9 @@ class WaveNativeModule : Module() {
     /** The latest text shared to Wave from another app, once; null when nothing new was shared. */
     Function("takeSharedText") { SharedTextInbox.take() }
 
+    /** The latest `wave://` link opened since Wave started, once; null when there is none. */
+    Function("takeOpenedLink") { OpenedLinkInbox.shared.take() }
+
     OnActivityResult { _, payload ->
       when (payload.requestCode) {
         PICK_FOLDER_REQUEST -> onFolderPicked(payload)
@@ -842,6 +848,7 @@ class WaveNativeModule : Module() {
       preferredLanguages?.close()
       preferredLanguages = null
       SharedTextInbox.onReceived = null
+      OpenedLinkInbox.shared.onReceived = null
       if (LibraryMeasurements.onKept === libraryMeasured) LibraryMeasurements.onKept = null
       stopConnectivity?.invoke()
       stopConnectivity = null

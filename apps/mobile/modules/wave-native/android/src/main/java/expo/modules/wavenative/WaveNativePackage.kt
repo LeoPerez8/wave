@@ -13,6 +13,7 @@ import expo.modules.core.interfaces.Package
 import expo.modules.core.interfaces.ReactActivityLifecycleListener
 import expo.modules.wavenative.launch.LaunchIntents
 import expo.modules.wavenative.launch.LaunchSplashExit
+import expo.modules.wavenative.launch.OpenedLinkInbox
 import expo.modules.wavenative.log.NativeLog
 import expo.modules.wavenative.recognize.RecognizeInbox
 import expo.modules.wavenative.share.ShareShortcut
@@ -62,7 +63,7 @@ class WaveNativePackage : Package {
       // splash handling, so the launch splash leaves the way LaunchSplashExit times it.
       override fun onCreate(activity: Activity, savedInstanceState: Bundle?) {
         LaunchSplashExit.install(activity)
-        // A share that started Wave. A restored activity carries the same intent, already handled.
+        // A share or link that started Wave. A restored activity carries the same intent, already handled.
         val fromHistory = (activity.intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
         if (LaunchIntents.shared.launchIsNew(activity, fromHistory)) receive(activity.intent)
         // Expo drops a new intent until the app has loaded, as on a cold start from a notification.
@@ -82,6 +83,7 @@ class WaveNativePackage : Package {
   private fun receive(intent: Intent) {
     if (!LaunchIntents.shared.firstDelivery(intent)) return
     SharedTextInbox.receive(intent)
+    OpenedLinkInbox.shared.receive(intent.action, intent.dataString)
     receiveRecognize(intent)
   }
 

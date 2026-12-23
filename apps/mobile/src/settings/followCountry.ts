@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from "react";
 import { persistedSetting } from "@/lib/persistedSetting";
 import { useLocalisation } from "@/localisation/localisation";
 import { WaveNative } from "@/native/waveNative";
@@ -17,10 +18,12 @@ export const showCountries = (language: string) => {
   return result;
 };
 export const currentFollowCountry = () => followCountry.get() ?? WaveNative.phoneCountry?.() ?? "";
+/** `currentFollowCountry`; re-renders when the choice changes. */
+export const useFollowCountry = (): string =>
+  useSyncExternalStore(followCountry.subscribe, currentFollowCountry);
 /** The country shows are looked for in, named in the app's language (its code when unnamed). */
 export const useFollowCountryName = (): string => {
-  followCountry.useValue();
   const { language } = useLocalisation();
-  const code = currentFollowCountry();
+  const code = useFollowCountry();
   return showCountries(language).find((c) => c.code === code)?.name ?? code;
 };
