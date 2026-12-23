@@ -17,6 +17,9 @@ const native = stubModule(`
   export const AppState = { addEventListener: () => ({ remove() {} }) };
 `);
 const stubs: Record<string, string> = {
+  "@/native/drawnTextSizes": stubModule(
+    "export const drawnTextSizes = (scale) => [0, scale], useDrawnTextSizes = () => [0, 1];",
+  ),
   "react-native": native,
   "@/native/waveAppLog": stubModule(`export const WaveAppLog = {};`),
   ...iconStubs({ IconCheck: "IconCheck" }),
