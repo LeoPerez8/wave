@@ -108,11 +108,13 @@ export const layer = Layer.effectDiscard(
             // Its YT Music songs aren't in the Library: their details go with it, when
             // its entries or their details (a cover cached later) changed.
             const tracks = queueTracks.get();
+            const save = (effect: Effect.Effect<void, unknown>) =>
+              run(Effect.tapError(effect, () => queue.saveFailed));
             if (write.queue === undefined && tracks === savedTracks) {
-              run(store.saveQueue(write));
+              save(store.saveQueue(write));
               return;
             }
-            run(
+            save(
               saveQueueWithTracks(write, queueState.get().entries, store).pipe(
                 Effect.tap(() =>
                   Effect.sync(() => {

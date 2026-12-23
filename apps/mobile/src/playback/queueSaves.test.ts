@@ -98,13 +98,15 @@ const startProcess = async ({ headless = false } = {}) => {
   phone.appState = headless ? "background" : "active";
   const life = processes++;
   const own = (name: string) => new URL(`${name}.ts?life=${life}`, import.meta.url).href;
-  const names = ["Queue", "Player", "PlaybackPersistence", "reloadResume"] as const;
   const [queue, player, persistence, reload] = await loadWithStubs<Modules>(
-    names.map(own) as { [K in keyof Modules]: string },
+    [own("Queue"), own("Player"), own("PlaybackPersistence"), own("reloadResume")],
     {
       ...queueStubs,
       ...Object.fromEntries(
-        [...names, "queueTracks", "savedYtTracks"].map((name) => [`./${name}`, own(name)]),
+        ["Queue", "Player", "reloadResume", "queueTracks", "savedYtTracks"].map((name) => [
+          `./${name}`,
+          own(name),
+        ]),
       ),
       "@/native/wavePlayer": stubModule(
         `export const WavePlayer = globalThis.__queueSaves.wavePlayer;`,
@@ -289,4 +291,42 @@ test("on screen no save writes the copy, and leaving again with the same songs d
   await appIs("active");
   await leave();
   assert.equal(phone.copies, 1);
+});
+
+test("a queue the library couldn't save goes whole with the next change", async () => {
+  const wave = await startProcess();
+  await wave.play("a", "b", "c");
+  await wave.settle();
+  db.run(
+    "CREATE TRIGGER full BEFORE INSERT ON queue_songs BEGIN SELECT RAISE(ABORT, 'full'); END" as never,
+  );
+  await wave.play("d", "e", "f");
+  await wave.settle();
+  assert.deepEqual(library(), { songs: ["a", "b", "c"], index: 0 });
+  db.run("DROP TRIGGER full" as never);
+  await wave.skip();
+  await wave.settle();
+  assert.deepEqual(library(), { songs: ["d", "e", "f"], index: 1 });
+  // Saved, the next skip writes its place alone.
+  await wave.skip();
+  await wave.settle();
+  assert.deepEqual(phone.playerWrites.at(-1), { queue: null, index: 2 });
+});
+
+test("a queue the player couldn't keep goes whole with the next change", async () => {
+  const wave = await startProcess();
+  await wave.play("a", "b");
+  await wave.settle();
+  phone.playerFails = true;
+  await wave.play("c", "d");
+  await wave.settle();
+  phone.playerFails = false;
+  await wave.skip();
+  await wave.settle();
+  const { queue, index } = phone.playerWrites.at(-1)!;
+  assert.deepEqual(
+    savedQueueState({ queue: queue!, metadata: null, index })?.entries.map((e) => e.trackId),
+    ["yt:c", "yt:d"],
+  );
+  assert.equal(index, 1);
 });

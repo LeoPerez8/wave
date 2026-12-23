@@ -180,6 +180,8 @@ export class Queue extends Context.Service<
     ) => Effect.Effect<QueueHandOver, PlayerError>;
     /** Serialises a queue change still settling right away (Wave is leaving the foreground). */
     readonly flush: Effect.Effect<void>;
+    /** A settled change didn't get written: the next one writes the queue whole. */
+    readonly saveFailed: Effect.Effect<void>;
     /**
      * Borrows the player for a Recap's music: notes the queue as it is now,
      * where the player is in its current song, for the loan to give back.
@@ -413,9 +415,16 @@ export const layer = Layer.effect(
         yield* player.setSongGains(gains.changes(entries, loudness, { state, album }));
       }).pipe(Effect.ignore);
 
-    // The queue as last saved, which the next save writes only the changed parts of.
+    // The queue as the library and the player both last kept it, which the next save writes only
+    // the changed parts of; null after a write that failed.
     let lastSaved: QueuePersistenceState | null = null;
+    let failedSaves = 0;
     let savedSource: PlaySource | null = null;
+
+    const saveFailed = Effect.sync(() => {
+      failedSaves++;
+      lastSaved = null;
+    });
 
     /** Saves the parts of the queue that changed, for the player and the library (`settledQueue`). */
     const settle = (): void => {
@@ -423,7 +432,10 @@ export const layer = Layer.effect(
       settleTimer = null;
       const next = { state: queueState.get(), positionMs: currentPositionMs() };
       const write = queueWrite(lastSaved, next);
-      lastSaved = next;
+      const failedBefore = failedSaves;
+      const saved = Effect.sync(() => {
+        if (failedSaves === failedBefore) lastSaved = next;
+      });
       // The library first: its songs' details are saved before the player can keep a queue of them.
       settledQueue.set(write);
       const source = queueSource.get();
@@ -431,8 +443,13 @@ export const layer = Layer.effect(
         write.queue !== undefined || write.metadata !== undefined || write.index !== undefined;
       if (forPlayer || source !== savedSource) {
         savedSource = source;
-        Effect.runFork(Effect.ignore(player.saveQueue(write, source)));
-      }
+        Effect.runFork(
+          player.saveQueue(write, source).pipe(
+            Effect.andThen(saved),
+            Effect.catch(() => saveFailed),
+          ),
+        );
+      } else Effect.runSync(saved);
     };
 
     const queueChanged = (): void => {
@@ -1193,6 +1210,6 @@ export const layer = Layer.effect(
 
     yield* Effect.addFinalizer(() => flush);
 
-    return Queue.of({ dispatch, handOver, restore: restoreSaved, flush, borrow });
+    return Queue.of({ dispatch, handOver, restore: restoreSaved, flush, saveFailed, borrow });
   }),
 );
