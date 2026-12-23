@@ -150,8 +150,8 @@ export const searchEntriesAgain = (
 /**
  * Find found [song], another version of the recording the entry [itemId] held, whose video is
  * gone ([from], its stored song when read): the entry holds it in its place from now on, which
- * drops the mark. Where its playlist holds that song already, the entry is removed instead, as
- * Try Again does: a playlist never holds a song twice. Nothing changes when the entry changed
+ * drops the mark. Where its playlist holds that song already, the entry is removed instead: a
+ * playlist never holds a song twice. Nothing changes when the entry changed
  * since it was read.
  */
 export const replaceGoneEntry = (

@@ -53,7 +53,7 @@ describe("fileOfAccountSong", () => {
     );
   });
 
-  test("another place or title is a retag only for the same video, which one phone took out before", () => {
+  test("another place, title or album is a retag only for the same video", () => {
     const video = { videoId: "lucky" };
     const numbered = song(key("Lucky", 11), video);
     const before = [
@@ -67,14 +67,19 @@ describe("fileOfAccountSong", () => {
       assert.equal(fileOfAccountSong(song(numbered.recordingKey), [each]), null);
       assert.equal(fileOfAccountSong(numbered, [{ ...each, videoId: null }]), null);
       assert.equal(fileOfAccountSong(numbered, [{ ...each, videoId: "other" }]), null);
-      // By another phone, after the song was put in, or still in the account: not a retag.
+      // By another phone, after the song was put in, or still in the account: not a retag, so
+      // only the album tells.
+      const sameAlbum = each.recordingKey.startsWith(key("", null).slice(0, -1));
       for (const account of [
         { ...removedByA, phoneId: "b" },
         { ...removedByA, changedAt: 3_000 },
         heldByB,
         null,
       ])
-        assert.equal(fileOfAccountSong(numbered, [{ ...each, account }]), null);
+        assert.deepEqual(
+          fileOfAccountSong(numbered, [{ ...each, account }]),
+          sameAlbum ? { ids: [1], takesKey: account?.deleted === true } : null,
+        );
     }
     // One local song (Core's `linkSong`) or not, two songs of a title have two places.
     const intro = file(key("Intro", 1), { sameSong: true, account: removedByA });
