@@ -13,8 +13,8 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, __phone: phone });
 const react = JSON.stringify(import.meta.resolve("react"));
 
 const [{ PlainText, Text }, { TextDensityProvider }] = await loadWithStubs<
-  [typeof import("./Text.tsx"), typeof import("./textDensity.ts")]
->([import.meta.resolve("./Text.tsx"), import.meta.resolve("./textDensity.ts")], {
+  [typeof import("./Text.tsx"), typeof import("./TextDensityProvider.ts")]
+>([import.meta.resolve("./Text.tsx"), import.meta.resolve("./TextDensityProvider.ts")], {
   ...nativeStubs(),
   "react-native": stubModule(`
     import { createElement, useEffect, useSyncExternalStore } from ${react};

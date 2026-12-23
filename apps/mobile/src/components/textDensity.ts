@@ -1,12 +1,7 @@
-import { createContext, createElement, useContext, type ReactNode } from "react";
-import { useWindowDimensions } from "react-native";
+import { createContext, useContext } from "react";
 
-const TextDensity = createContext(0);
-
-/** Tells every text inside it the screen's density, which Android's display size changes. */
-export function TextDensityProvider({ children }: { children?: ReactNode }) {
-  return createElement(TextDensity.Provider, { value: useWindowDimensions().scale }, children);
-}
+/** The screen's density, from `TextDensityProvider`. */
+export const TextDensity = createContext(0);
 
 /**
  * The key of a native text. React Native gives a mounted text to Android again only when its words

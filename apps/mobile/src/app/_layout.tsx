@@ -36,7 +36,7 @@ import { useAllFilesAccess } from "@/library/hooks";
 import { resumePlaylistImports } from "@/library/playlistImports";
 import { resumeYtLibraryImport } from "@/library/ytLibraryImport";
 import { primePlaylists } from "@/library/playlists";
-import { TextDensityProvider } from "@/components/textDensity";
+import { TextDensityProvider } from "@/components/TextDensityProvider";
 import { LocalisationProvider } from "@/localisation/localisation";
 import { OverlayHost } from "@/overlay/OverlayHost";
 import { LookPreviewHost } from "@/settings/LookPreviewBar";
