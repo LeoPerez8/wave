@@ -49,6 +49,9 @@ export const grid = {
 } as const;
 
 /** The width a layout pass gave a view. */
+/** Room over and under Search's lead song's cover, which its text's outer lines reach into (#2675). */
+export const LEAD_INSET = 5;
+
 /** Body text's line height at font scale 1: a song row's title and its second line. */
 export const BODY_LINE = 22;
 /** A request keeps two lines plus the same vertical breathing room at larger type. */

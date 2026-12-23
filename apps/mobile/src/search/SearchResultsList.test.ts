@@ -27,9 +27,9 @@ const [{ SearchResultsList }] = await loadWithStubs<[typeof import("./SearchResu
       };
     `),
     "@/catalog/cards/PlaylistCard": stubModule("export const PlaylistCardRow = null;"),
-    "@/catalog/CatalogLine": stubModule("export const CatalogLine = null, SECTION_HEAD = 64;"),
+    "@/catalog/CatalogLine": stubModule('export const CatalogLine = "catalog", SECTION_HEAD = 64;'),
     "@/catalog/grid": stubModule(
-      "export const CELL = 8, grid = { row: 64, margin: 16 }, lyricRowHeight = scale => 72 * scale;",
+      "export const CELL = 8, grid = { row: 64, margin: 16 }, LEAD_INSET = 5, lyricRowHeight = scale => 72 * scale;",
     ),
     "@/catalog/NameRow": stubModule("export const NameRow = null;"),
     "@/catalog/Skeletons": stubModule("export const TrackSkeletons = null, SKELETON_ROWS = 3;"),
@@ -138,5 +138,37 @@ test("lyric rows take their height at the current font scale; other rows keep th
       seen.fontScale = 1;
       act(() => tree?.unmount());
     }
+  }
+});
+
+test("a head already on screen moves closer once the lead song is above it (#2675)", () => {
+  const heading = { type: "heading", key: "heading:album", label: "Albums" };
+  let tree: ReactTestRenderer | undefined;
+  const heightOf = (row: object) => {
+    const props = {
+      rows: [row],
+      onOpen: ignore,
+      onGeniusHit: ignore,
+      onShowAll: ignore,
+      onShowAllLyrics: ignore,
+      onRetryGenius: ignore,
+      pendingGeniusHit: null,
+      integrated: false,
+      selection: { selecting: false, selection: null, start: ignore, toggle: ignore },
+    } as unknown as ComponentProps<typeof SearchResultsList>;
+    act(() => {
+      const element = createElement(SearchResultsList, props);
+      if (tree) tree.update(element);
+      else tree = create(element);
+    });
+    const drawn = tree!.root.findByProps({ className: "justify-end" }).props.style.height;
+    assert.equal((seen.slotSize as unknown as (row: object) => number)(row), drawn);
+    return drawn;
+  };
+  try {
+    assert.deepEqual([heightOf(heading), heightOf({ ...heading, underLead: true })], [64, 51]);
+    assert.equal(heightOf(heading), 64);
+  } finally {
+    act(() => tree?.unmount());
   }
 });

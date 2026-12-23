@@ -124,7 +124,7 @@ export type SongRowArtwork =
  * draws. `artwork` is the plain cover. `rankedCover` is a ranking that shows covers (the artist
  * page's Popular): the rank in its own cell, left empty for a song without one, then the cover.
  * `lead` is Search's lone song shown once as its Top Result (Core's `searchLeadSong`, #2372): a
- * large cover, the title on up to three lines, the credit, then the `leadLine`.
+ * large cover, the title and its notes (Core's `leadTitle`), the credit, then the `leadLine`.
  */
 export type SongRowLeading =
   | { readonly kind: "artwork" | "cover" | "lead" }
@@ -203,8 +203,8 @@ export interface SongRowView {
   readonly disabled: boolean;
   readonly downloadLine: string | null;
   /**
-   * Search's lead song's third line (`lead`): whether it's on the phone (or its download's
-   * stage), then its length. Null for every other row.
+   * Search's lead song's last line (`lead`): its kind, whether it isn't on the phone (or its
+   * download's stage; its mark says a downloaded one is), then its length. Null for every other row.
    */
   readonly leadLine: string | null;
   readonly progress: number | null;
@@ -465,7 +465,7 @@ export const songRowView = (source: SongListRowSource, state: SongRowState = {})
     trackRowTrailing({ durationMs: row.durationMs, countedPlays: state.countedPlays }, language);
   const disabled =
     row.disabled || state.disabled === true || fileNotFound || selection === "disabled";
-  // The lead keeps its credit on the second line and says its availability on the third.
+  // The lead keeps its credit on the second line; its kind and availability go on the last.
   const lead = leading.kind === "lead";
   const availability =
     downloadLine ??
@@ -474,11 +474,11 @@ export const songRowView = (source: SongListRowSource, state: SongRowState = {})
       : fileNotFound
         ? text.row.fileNotFound
         : downloaded
-          ? text.row.downloadedLine
+          ? null
           : text.row.notDownloadedLine);
   const oneLine = oneLineOf(source, state, () => row);
   const secondLine = lead
-    ? shownKindCredit
+    ? baseCredit
     : fileNotFound
       ? text.row.fileNotFound
       : (downloadLine ?? (oneLine ? "" : shownCredit));
@@ -498,11 +498,7 @@ export const songRowView = (source: SongListRowSource, state: SongRowState = {})
     dimmed: row.missing || unavailable || (queue && source.history === true),
     disabled,
     downloadLine,
-    leadLine: lead
-      ? trailingText === ""
-        ? availability
-        : `${availability} · ${trailingText}`
-      : null,
+    leadLine: lead ? [text.row.song, availability, trailingText].filter(Boolean).join(" · ") : null,
     progress: ytDownloadProgress(download),
     fileNotFound,
     fileNotFoundIcon: !fileNotFound
