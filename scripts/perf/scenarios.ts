@@ -535,6 +535,30 @@ export const SCENARIOS: readonly Scenario[] = [
     needsPlaylist: true,
   },
   {
+    name: "push-playlists",
+    readOnly: true,
+    byName: true,
+    summary: "Library › Playlists and back (#2691): its rows and their covers.",
+    setup: [{ kind: "tap", target: tab("Library") }],
+    steps: () => pushPop({ text: "Playlists" }),
+    iterations: 10,
+    warmup: 1,
+  },
+  {
+    name: "playlists-visits",
+    byName: true,
+    summary:
+      "The Playlists tab after a launch, then again from Home (#2724). On data where it was never opened, iteration 1's first visit is the one with no cover composed yet.",
+    coldEachIteration: true,
+    steps: () => [
+      tabStep("first", tab("Playlists")),
+      tabStep("leave", tab("Home")),
+      tabStep("again", tab("Playlists")),
+    ],
+    iterations: 3,
+    warmup: 0,
+  },
+  {
     name: "push-release-playlist",
     byName: true,
     summary:
