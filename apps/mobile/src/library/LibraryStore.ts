@@ -408,7 +408,7 @@ import {
   type HomeSections,
   type RecordedPlay,
 } from "@wave/client/db/playHistory";
-import { removePlays, restorePlays } from "@wave/client/db/playRemovals";
+import { removedPlaysAmong, removePlays, restorePlays } from "@wave/client/db/playRemovals";
 import { restoreStars, type RestoredStars, type UnstarredSong } from "@wave/client/db/stars";
 import { contextSongs, type RecentSong } from "@wave/client/db/recentlyPlayed";
 import { listeningSums, selectCountedPlays, songCountedPlays } from "@wave/client/db/playTotals";
@@ -1713,6 +1713,10 @@ export class LibraryStore extends Context.Service<
     ) => Effect.Effect<readonly number[], LibraryStoreError>;
     /** Brings the removed plays [ids] back as they were (Undo). */
     readonly restorePlays: (ids: readonly number[]) => Effect.Effect<void, LibraryStoreError>;
+    /** Those of the plays [ids] that are removed now, for what learned from them. */
+    readonly removedPlaysAmong: (
+      ids: readonly number[],
+    ) => Effect.Effect<readonly number[], LibraryStoreError>;
     /**
      * The Home tab: Recently Added, Recently Played, Most Played and
      * Favorites, of the songs in [scope] (Auto's: those with a file).
@@ -3456,6 +3460,8 @@ const make = Effect.gen(function* () {
         () => restorePlays(db, ids, Date.now()),
         () => lowestPlay(ids),
       ).pipe(Effect.tap(() => Effect.sync(countedPlaysChanged))),
+    removedPlaysAmong: (ids) =>
+      attempt("read which plays are removed", (db) => removedPlaysAmong(db, ids)),
 
     home: (scope) =>
       attempt(

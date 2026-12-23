@@ -40,6 +40,7 @@ import {
   magicSessionTaste,
   magicOpenedBy,
   magicPlaySignal,
+  magicPlaysRemoved,
   magicQueueEdits,
   magicQueueFootnote,
   magicQueueLabel,
@@ -48,6 +49,7 @@ import {
   magicSessionSliders,
   magicRemovalUndone,
   magicSignal,
+  magicSignalPlays,
   sliderStepLabel,
   startDjQueue as startDjSession,
   startMagicQueue as startSession,
@@ -96,7 +98,7 @@ import { freeTurn, freeTurnEffect } from "@/lib/backgroundWork";
 import { asBackgroundReads } from "@/library/backgroundReads";
 import { type BackgroundWorkName, namedWork, runSteps } from "@/lib/stepped";
 import { dislikedSongsNow, onDislikesChanged } from "@/library/dislikes";
-import { onStarred, onYtSongSignal } from "@/library/libraryChanges";
+import { onLibraryChange, onStarred, onYtSongSignal } from "@/library/libraryChanges";
 import { LibraryStore } from "@/library/LibraryStore";
 import { songHasFile, type SongRow, type ArtistRow } from "@wave/client";
 import { djBatchReadMayResume, djStartWhileOpen } from "@/dj/djDone";
@@ -128,7 +130,11 @@ import { readQueueContinuationSeed } from "./queueContinuationSeed";
 import { savedDiscoverMixForContinuation } from "../home/discoverMixes";
 import { makeQueueLengths } from "./queueLengths";
 import { readSessionOrbitLibraries, sessionOrbitLibraryId } from "./orbitLibrary";
-import { latestTasteProfile, tasteProfileForRecommendation } from "./TasteProfile";
+import {
+  latestTasteProfile,
+  tasteProfileForBatch,
+  tasteProfileForRecommendation,
+} from "./TasteProfile";
 import { cacheYtCoversInBackground, ytQueueTrack } from "./ytQueueTracks";
 
 /**
@@ -961,7 +967,12 @@ export const layer = Layer.effectDiscard(
     const waitForSignals = () => Effect.promise(() => Promise.all(pendingSignals));
 
     /** Teaches the session that was active when the owner acted. */
-    const learn = (sessionId: string, kind: MagicSignalKind, trackIds: readonly string[]) =>
+    const learn = (
+      sessionId: string,
+      kind: MagicSignalKind,
+      trackIds: readonly string[],
+      play: number | null,
+    ) =>
       Effect.gen(function* () {
         if (activeMagicSession() === null) return;
         const signals = yield* magicSignalsOf(kind, trackIds).pipe(
@@ -969,15 +980,22 @@ export const layer = Layer.effectDiscard(
         );
         const session = activeMagicSession();
         if (session?.id !== sessionId || signals.length === 0) return;
-        save(signals.reduce((learned, signal) => magicSignal(learned, signal), session));
+        const of = play === null ? {} : { play };
+        save(
+          signals.reduce((learned, signal) => magicSignal(learned, { ...signal, ...of }), session),
+        );
       });
 
-    /** Learns [kind] about [trackIds] for the next available ranking. */
-    const teach = (kind: MagicSignalKind, trackIds: readonly string[]): void => {
+    /** Learns [kind] about [trackIds] for the next available ranking; [play]: the play that taught it. */
+    const teach = (
+      kind: MagicSignalKind,
+      trackIds: readonly string[],
+      play: number | null = null,
+    ): void => {
       const session = activeMagicSession();
       if (trackIds.length === 0 || session === null) return;
       const learned = Effect.runPromise(
-        learn(session.id, kind, trackIds).pipe(
+        learn(session.id, kind, trackIds, play).pipe(
           Effect.catchCause(() => Effect.void),
           namedWork("Magic Queue signals"),
         ),
@@ -1004,6 +1022,44 @@ export const layer = Layer.effectDiscard(
       void undone.finally(() => pendingSignals.delete(undone));
     };
 
+    /** Sets aside what the plays removed now taught the session, and counts the others' again. */
+    const applyRemovals = Effect.gen(function* () {
+      const asked = activeMagicSession();
+      const plays = asked === null ? [] : magicSignalPlays(asked);
+      if (plays.length === 0) return;
+      const removed = yield* store.removedPlaysAmong(plays);
+      const session = activeMagicSession();
+      if (session === null || session.id !== asked?.id) return;
+      const without = magicPlaysRemoved(session, new Set(removed));
+      if (without !== session) save(without);
+    });
+
+    /**
+     * Plays were removed or brought back, here or by the Wave account: the session follows, once
+     * the signals on their way are learned, and the next batch waits for it.
+     */
+    const followRemovals = (): void => {
+      if (activeMagicSession() === null) return;
+      const followed = Promise.all(pendingSignals).then(() =>
+        Effect.runPromise(
+          applyRemovals.pipe(
+            Effect.catchCause((cause) =>
+              Effect.sync(() =>
+                appLog(
+                  "warn",
+                  "MagicQueue",
+                  `Removed plays not followed: ${String(Cause.squash(cause))}`,
+                ),
+              ),
+            ),
+            namedWork("Magic Queue signals"),
+          ),
+        ),
+      );
+      pendingSignals.add(followed);
+      void followed.finally(() => pendingSignals.delete(followed));
+    };
+
     /** The session whose batch is being completed and queued, past its radios' wait. */
     let completing: MagicSession["id"] | null = null;
 
@@ -1026,7 +1082,6 @@ export const layer = Layer.effectDiscard(
         const graph = latest.graph;
         // A session that follows another account ranks with their taste, on this Library.
         yield* readSessionOrbitLibraries(wanted).pipe(Effect.provideService(LibraryStore, store));
-        const taste = sessionTasteNow(wanted);
         // A DJ session ranks with its own choices, whatever Discover's sliders say.
         const sliders = magicSessionSliders(wanted, discoverSliders.get());
         // This batch's radios, drawn once for it and saved before they're read.
@@ -1042,10 +1097,13 @@ export const layer = Layer.effectDiscard(
           Effect.provideService(LibraryStore, store),
           Effect.provideService(YtMusic, ytMusic),
         );
-        const yt = yield* Effect.gen(function* () {
+        const { yt, ownTaste } = yield* Effect.gen(function* () {
+          // Beside the radios' read: only a profile the owner's edits put out of date is waited for.
+          const ownTaste = yield* tasteProfileForBatch(latest.library);
+          const taste = magicSessionTaste(wanted, ownTaste, sessionOrbitLibraryId(wanted));
           // Built over the whole Library, so in slices too (#1448).
           const profileOf = yield* runSteps(magicProfileOfSteps(library), freeTurnEffect);
-          return yield* magicQueueYtCandidates(drawn.session, drawn.seeds, library, {
+          const yt = yield* magicQueueYtCandidates(drawn.session, drawn.seeds, library, {
             catalog,
             graph,
             taste,
@@ -1054,6 +1112,7 @@ export const layer = Layer.effectDiscard(
             sessionNow,
             radio,
           });
+          return { yt, ownTaste };
         }).pipe(
           // A batch stopped before its plan leaves no continuation read waiting for one.
           Effect.ensuring(releaseMagicRadioRead(radio)),
@@ -1094,7 +1153,11 @@ export const layer = Layer.effectDiscard(
             likedCandidates,
             yt.fallback,
             // A Jam shares the batch's places among its members (`jamSharedBatchSteps`).
-            magicSessionMemberTastes(session, latestTasteProfile(), sessionOrbitLibraryId(session)),
+            magicSessionMemberTastes(
+              session,
+              latestTasteProfile() ?? ownTaste,
+              sessionOrbitLibraryId(session),
+            ),
             MAGIC_QUEUE_TRANSITIONS_EXPERIMENT ? () => transitions(queueState.get()) : undefined,
           ),
           freeTurnEffect,
@@ -1537,12 +1600,17 @@ export const layer = Layer.effectDiscard(
           onPlayEnded((end) => {
             // Removed from Listening History while it went on: it teaches nothing.
             const kind = end.removed ? null : magicPlaySignal(end);
-            if (kind !== null) teach(kind, [end.play.trackId]);
+            if (kind !== null) teach(kind, [end.play.trackId], end.playId);
           }),
           onYtSongSignal((kind, videoIds) => teach(kind, videoIds.map(ytTrackId))),
           onStarred((trackIds) => teach("favorite", trackIds.map(String))),
           onDislikesChanged(dropDisliked),
+          onLibraryChange(({ edited }) => {
+            if (edited !== undefined) followRemovals();
+          }),
         ];
+        // Plays removed while this session wasn't followed.
+        followRemovals();
         // Dislikes read before this ran: a queue picked back up may hold one.
         dropDisliked();
         // A Magic Queue picked back up at launch may want its batch already.
