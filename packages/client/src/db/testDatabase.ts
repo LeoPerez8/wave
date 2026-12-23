@@ -5,7 +5,8 @@
  * seed fixture tracks.
  */
 import { albumKey as coreAlbumKey, identityKey } from "@wave/core";
-import { eq, sql } from "drizzle-orm";
+import { eq, getTableColumns, is, sql } from "drizzle-orm";
+import { SQLiteTable, sqliteTable, text } from "drizzle-orm/sqlite-core";
 import { migrateDatabase } from "../database.ts";
 
 import type { AsyncSqlite } from "./offThreadReads.ts";
@@ -963,4 +964,21 @@ export const asyncReadClient = (db: TestDatabase): AsyncSqlite => {
         finalizeAsync: () => Promise.resolve(),
       })),
   };
+};
+
+/**
+ * Runs [run] with a column in every table of the live schema that the database lacks, as a
+ * later migration would leave a phone upgrading past both it and the one under test.
+ */
+export const withLaterColumns = async (run: () => void | Promise<void>): Promise<void> => {
+  const { later } = getTableColumns(sqliteTable("later", { later: text("later_column") }));
+  const columns = (Object.values(schema) as unknown[]).flatMap((each) =>
+    is(each, SQLiteTable) ? [getTableColumns(each) as Record<string, unknown>] : [],
+  );
+  for (const each of columns) each["later"] = later;
+  try {
+    await run();
+  } finally {
+    for (const each of columns) delete each["later"];
+  }
 };

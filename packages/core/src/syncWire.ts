@@ -81,7 +81,7 @@ interface SyncPlaylistEntryFields {
 
 /**
  * A star. A Library favorite's id is the song's recording key, and it has no
- * [ytSong]. A favorite without a file (Core's `FavoriteWithoutFile`) carries
+ * [ytSong] unless the song left the account or its star left a `yt:` id. A favorite without a file (Core's `FavoriteWithoutFile`) carries
  * its song as a playlist entry stores one (`writePlaylistEntrySong`), under
  * `yt:<videoId>` for a YT Music song starred, or under the recording key of
  * a song that left the Library. An app from before favorites without a file

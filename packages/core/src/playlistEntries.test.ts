@@ -344,11 +344,20 @@ describe("playlistEntryLinks", () => {
     artist,
     durationMs,
   });
-  /** Entry [itemId] of playlist [playlistId]. */
-  const entry = (itemId: number, song: YtAlbumSong, playlistId = 1) => ({
-    itemId,
+  /** Entry [itemId] of playlist [playlistId], added at [addedAt] (in the entries' order). */
+  const entry = (
+    itemId: number,
+    song: Pick<YtAlbumSong, "title" | "artists" | "durationMs">,
+    playlistId = 1,
+    addedAt = itemId,
+  ) => ({ itemId, playlistId, song, addedAt, id: `entry-${itemId}` });
+  /** Entry [itemId] of playlist [playlistId], Library track [trackId], added at [addedAt]. */
+  const holding = (playlistId: number, trackId: number, addedAt = 0, itemId = 1) => ({
     playlistId,
-    song,
+    trackId,
+    itemId,
+    addedAt,
+    id: `entry-${itemId}`,
   });
   const linked = (...links: { itemId: number; trackId: number }[]) => ({ links, drops: [] });
 
@@ -378,12 +387,37 @@ describe("playlistEntryLinks", () => {
       entry(42, yt("a", { title: "Genesis" }), 2),
     ];
     assert.deepEqual(
-      playlistEntryLinks(
-        entries,
-        [track(1, "Genesis", "Justice")],
-        [{ playlistId: 1, trackId: 1 }],
-      ),
+      playlistEntryLinks(entries, [track(1, "Genesis", "Justice")], [holding(1, 1)]),
       { links: [{ itemId: 42, trackId: 1 }], drops: [10] },
+    );
+  });
+
+  test("an entry added before its playlist's Library song takes its place, as a sync decides", () => {
+    const songs = [track(1, "Genesis", "Justice")];
+    const genesis = yt("a", { title: "Genesis" });
+    assert.deepEqual(playlistEntryLinks([entry(10, genesis, 1, 5)], songs, [holding(1, 1, 6)]), {
+      links: [{ itemId: 10, trackId: 1, replaces: [1] }],
+      drops: [],
+    });
+    // Added at once, the lower entry id stays, on every device.
+    assert.deepEqual(
+      playlistEntryLinks([entry(10, genesis, 1, 6)], songs, [holding(1, 1, 6, 11)]),
+      {
+        links: [{ itemId: 10, trackId: 1, replaces: [11] }],
+        drops: [],
+      },
+    );
+    assert.deepEqual(
+      playlistEntryLinks([entry(12, genesis, 1, 6)], songs, [holding(1, 1, 6, 11)]),
+      {
+        links: [],
+        drops: [12],
+      },
+    );
+    // Whatever the playlist's order (a song moved up).
+    assert.deepEqual(
+      playlistEntryLinks([entry(10, genesis, 1, 9), entry(11, genesis, 1, 5)], songs, []),
+      { links: [{ itemId: 11, trackId: 1 }], drops: [10] },
     );
   });
 
@@ -432,8 +466,8 @@ describe("playlistEntryLinks", () => {
 
   test("an unavailable entry the Library now has becomes that Library song in its place", () => {
     const entries = [
-      { itemId: 10, playlistId: 1, song: unavailable("Within").song },
-      { itemId: 11, playlistId: 1, song: unavailable("Untitled", { artists: [] }).song },
+      entry(10, unavailable("Within").song, 1),
+      entry(11, unavailable("Untitled", { artists: [] }).song, 1),
     ];
     const songs = [
       track(1, "Within", "Daft Punk", 229_000),
@@ -448,16 +482,12 @@ describe("playlistEntryLinks", () => {
 
   test("an unavailable entry whose song its playlist holds already is removed, not doubled", () => {
     const entries = [
-      { itemId: 10, playlistId: 1, song: unavailable("Within").song },
-      { itemId: 11, playlistId: 2, song: unavailable("Within").song },
-      {
-        itemId: 12,
-        playlistId: 2,
-        song: yt("w", { title: "Within", artists: ["Daft Punk"], durationMs: 228_000 }),
-      },
+      entry(10, unavailable("Within").song, 1),
+      entry(11, unavailable("Within").song, 2),
+      entry(12, yt("w", { title: "Within", artists: ["Daft Punk"], durationMs: 228_000 }), 2),
     ];
     const songs = [track(1, "Within", "Daft Punk", 228_000)];
-    assert.deepEqual(playlistEntryLinks(entries, songs, [{ playlistId: 1, trackId: 1 }]), {
+    assert.deepEqual(playlistEntryLinks(entries, songs, [holding(1, 1)]), {
       links: [{ itemId: 11, trackId: 1 }],
       drops: [10, 12],
     });
@@ -475,7 +505,7 @@ describe("playlistEntryLinks", () => {
       entry(12, yt("a", { title: "Genesis" }), 2),
     ];
     const songs = [track(1, "Genesis", "Justice"), track(2, "Phantom", "Justice")];
-    const held = [{ playlistId: 2, trackId: 1 }];
+    const held = [holding(2, 1)];
     const steps = playlistEntryLinkSteps(entries, songs, held);
     let yielded = 0;
     let next = steps.next();

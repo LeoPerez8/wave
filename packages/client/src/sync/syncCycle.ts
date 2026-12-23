@@ -29,8 +29,10 @@ import {
   selectCollaborations,
   selectMemberPlaylists,
 } from "../db/collaborations.ts";
+import { claimAccountSongsSteps } from "../db/claimAccountSongs.ts";
 import type { CreditSplits } from "../db/credits.ts";
 import type { LibraryDatabase } from "../db/database.ts";
+import { joinMovedStars } from "../db/duplicateSongs.ts";
 import { syncMissingSongsSteps } from "../db/missingSongs.ts";
 import { linkPlaylistItemSongsSteps } from "../db/playlistItemSongs.ts";
 import { keepReceivedInvites } from "../db/receivedInvites.ts";
@@ -299,7 +301,8 @@ const take = (seen: Seen, changes: PulledChanges): void => {
 
 /** The account's collaborative playlists as a pull page states them (`applyMembership`). */
 const keepMembership = (input: SyncCycleInput, seen: Seen, membership: PullMembership): void => {
-  seen.playlists ||= applyMembership(input.db, membership);
+  // Always run: `||=` would pass over it once the cycle has seen a playlist change.
+  if (applyMembership(input.db, membership)) seen.playlists = true;
 };
 
 /**
@@ -397,11 +400,18 @@ function* settleSteps(
 ): Generator<void, void> {
   const { db } = input;
   if (songs) {
+    // First, so a file that takes the account's song isn't sent up again under its old key.
+    if (yield* claimAccountSongsSteps(db, input.splits, input.now())) {
+      seen.library = true;
+      seen.playlists = true;
+    }
+    yield;
     if (plan) {
       yield* planSongsSteps(db, input.now());
       yield;
     }
-    seen.library ||= yield* syncMissingSongsSteps(db, input.splits, input.now());
+    // Always run: `||=` would pass over it once the cycle has seen the Library change.
+    if (yield* syncMissingSongsSteps(db, input.splits, input.now())) seen.library = true;
     yield;
   }
   if (pulled || songs) yield* applyPendingSteps(db, input.now(), applied);
@@ -410,6 +420,10 @@ function* settleSteps(
     yield* linkSongsSteps(db);
     // The pulled entries' songs a trigger couldn't find (#2475).
     yield* linkPlaylistItemSongsSteps(db);
+    yield;
+    // Two songs another phone merged are one here too (#2650).
+    if (joinMovedStars(db, input.now()))
+      applied({ ...nothingSeen(), playlists: true, favorites: true, plays: true });
   }
 }
 

@@ -241,16 +241,17 @@ job_react_doctor() {
 
 # The shared Kotlin, with no Android dependency, and the JVM tests of the local native modules.
 # A run that builds no APK (a PR's, or a local one) compiles the app's native code here, in the
-# debug variant, which needs no JS bundle and no signing key.
+# debug variant, which needs no JS bundle and no signing key. A push compiles it only when it is
+# about to save Gradle's cache, so that the cache PRs restore holds the libraries it needs (#2718).
 job_native_tests() {
   step "Shared Kotlin" gradle_in packages/kotlin-shared build
   step "Prebuild" prebuild
   # AGP 9 only creates unit-test tasks for the tested build type (debug) in libraries.
   step "Native unit tests" gradle_in apps/mobile/android :wave-native:testDebugUnitTest :wave-glass:testDebugUnitTest
   case "${GITHUB_EVENT_NAME:-}" in
-    push | workflow_dispatch) ;;
-    *) step "Compile the app's native code" gradle_in apps/mobile/android :app:compileDebugJavaWithJavac ;;
+    push | workflow_dispatch) [ "${SAVES_GRADLE_CACHE:-}" = true ] || return 0 ;;
   esac
+  step "Compile the app's native code" gradle_in apps/mobile/android :app:compileDebugJavaWithJavac
 }
 
 # The release bundle, Expo and Hermes, as the Android APK job builds it (scripts/ci/bundle.sh).

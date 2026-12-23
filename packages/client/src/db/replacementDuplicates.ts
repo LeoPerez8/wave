@@ -11,10 +11,11 @@ import { chunks } from "./chunks.ts";
 import { readCredits, type CreditSplits } from "./credits.ts";
 import type { LibraryDatabase } from "./database.ts";
 import { recordFileDeletions } from "./fileDeletions.ts";
+import { joinSongs, songsBefore, splitSongs, type MovedHistory } from "./duplicateSongs.ts";
 import { pruneOrphans } from "./save.ts";
 import * as schema from "./schema.ts";
-import { songsOfTracks } from "./songs.ts";
-import { starSongs } from "./stars.ts";
+import { mergeSongItems } from "./songItems.ts";
+import { linkFileSongs, songOfTrack } from "./songs.ts";
 import { stamped } from "./sync.ts";
 import { leaveKeys } from "./syncRows.ts";
 import { deleteTracksById } from "./tracks.ts";
@@ -84,6 +85,8 @@ export const selectDuplicateCheckFiles = (db: LibraryDatabase): DuplicateCheckFi
     );
 };
 
+export type { MovedHistory } from "./duplicateSongs.ts";
+
 /** A Track as the check read it: its file, star and playlists. */
 interface CheckedTrack {
   readonly id: number;
@@ -109,7 +112,8 @@ export interface DuplicateFixToApply {
 /**
  * Puts a pair back to one song, in one transaction: [drop] hands [keep] its
  * history as Core planned it ([fix] `merge`: the star, the plays, its playlist
- * entries moved to [keep] or, in a playlist already holding [keep], removed);
+ * entries moved to [keep], a playlist holding both keeping the one added first)
+ * and its song, the two being one from then on (`joinSongs`);
  * then it goes (and, signed in, a recording no Track keeps leaves the account:
  * `leaveKeys`); the kept Track takes [drop]'s file when [fix] says so (its file
  * columns: where it is, its size, length, bitrate and lyrics flag; its tags
@@ -156,7 +160,7 @@ export const fixReplacementDuplicate = (
     const kept = fileOf(fix.keep);
     const dropped = fileOf(fix.drop);
     if (!asChecked(kept, fix.keep) || !asChecked(dropped, fix.drop)) return false;
-    if (fix.merge !== null) mergeHistory(tx, fix.keep.id, fix.drop.id, fix.merge, now);
+    mergeHistory(tx, fix.keep.id, fix.drop.id, fix.merge, now);
     const { recordingKey, favorite: _favorite, playlists: _playlists, ...file } = dropped;
     if (recordingKey !== null)
       leaveKeys(tx, [{ trackId: fix.drop.id, recordingKey }], { removed: true, now });
@@ -166,111 +170,51 @@ export const fixReplacementDuplicate = (
         .set({ ...file, path: fix.drop.path })
         .where(eq(t.id, fix.keep.id))
         .run();
+    // The song showed the leaving file's album last (`keepLeavingCredits`): it shows the kept one's.
+    linkFileSongs(tx, [fix.keep.id]);
     recordFileDeletions(tx, [fix.deleted], now);
     pruneOrphans(tx, splits);
     return true;
   });
 };
 
-/** What one Track's hand-over moved, by row, so it can be put back exactly. */
-export interface MovedHistory {
-  /** The Track that handed it over. */
-  readonly from: number;
-  /**
-   * Songs the hand-over starred (none was live before), with the date of the star they had
-   * once and lost (null: never starred), which the undo puts back.
-   */
-  readonly starred: readonly { readonly songId: number; readonly addedAt: number | null }[];
-  /** Its plays, now the kept Track's. */
-  readonly plays: readonly number[];
-  /** Its playlist entries, now naming the kept Track. */
-  readonly repointed: readonly number[];
-  /** Its playlist entries that left a playlist already holding the kept Track. */
-  readonly removed: readonly number[];
-}
-
 /**
- * Track [from] hands Track [to] its history ([merge]). Its entries keep their
- * ids on every phone: moved ones name [to] from now on, removed ones go as
- * tombstones naming [to], so they outlive [from] and the account drops them too.
- * Returns what moved, row by row.
+ * Track [from] hands Track [to] its history ([merge], null when the Track has none), then its song
+ * becomes [to]'s (`joinSongs`), with what the song has beyond the file: its streamed plays, its
+ * videos and its star. Its entries keep their ids on every phone and name [to] from now on; in a
+ * playlist holding both songs, the entry added first stays and the other goes as a tombstone
+ * naming [to] (`mergeSongItems`), so it outlives [from] and the account drops it too. Returns
+ * both songs as they were, for the undo.
  */
 const mergeHistory = (
   tx: LibraryDatabase,
   to: number,
   from: number,
-  merge: DuplicateMerge,
+  merge: DuplicateMerge | null,
   now: number,
 ): MovedHistory => {
-  const { favorites, playEvents, playlistItems, songStars } = schema;
-  let starred: { songId: number; addedAt: number | null }[] = [];
-  if (merge.star) {
-    const addedAt =
-      tx
-        .select({ addedAt: favorites.addedAt })
-        .from(favorites)
-        .where(eq(favorites.trackId, from))
-        .get()?.addedAt ?? now;
-    // The kept file's song takes the star (`stars.ts`): the same song when both are linked as one.
-    const songs = songsOfTracks(tx, [to]);
-    const had = new Map(
-      tx
-        .select({
-          songId: songStars.songId,
-          addedAt: songStars.addedAt,
-          deleted: songStars.deleted,
-        })
-        .from(songStars)
-        .where(inArray(songStars.songId, songs))
-        .all()
-        .map((star) => [star.songId, star]),
-    );
-    // A live star keeps its date (`starSongs`); a lost one's date is rewritten, so it's kept.
-    starred = songs.flatMap((songId) => {
-      const star = had.get(songId);
-      if (star !== undefined && !star.deleted) return [];
-      return [{ songId, addedAt: star?.addedAt ?? null }];
-    });
-    starSongs(tx, songs, true, now, addedAt);
-  }
-  let plays: number[] = [];
-  if (merge.movePlays) {
-    plays = tx
-      .select({ id: playEvents.id })
-      .from(playEvents)
-      .where(eq(playEvents.trackId, from))
-      .all()
-      .map((play) => play.id);
+  const { playEvents, playlistItems } = schema;
+  const into = songOfTrack(tx, to);
+  const gone = songOfTrack(tx, from);
+  if (into === null || gone === null) throw new Error("a merged Track has no song");
+  const undo = songsBefore(tx, { from, into, gone });
+  if (merge?.movePlays === true)
     tx.update(playEvents).set({ trackId: to }).where(eq(playEvents.trackId, from)).run();
-  }
-  const entriesIn = (playlists: readonly number[]) =>
-    and(
-      eq(playlistItems.trackId, from),
-      eq(playlistItems.deleted, false),
-      inArray(playlistItems.playlistId, [...playlists]),
-    );
-  const idsIn = (playlists: readonly number[]): number[] =>
-    playlists.length === 0
-      ? []
-      : tx
-          .select({ id: playlistItems.id })
-          .from(playlistItems)
-          .where(entriesIn(playlists))
-          .all()
-          .map((entry) => entry.id);
-  const repointed = idsIn(merge.repoint);
-  const removed = idsIn(merge.remove);
-  for (const some of chunks(repointed))
+  // In a playlist holding both, the entry added first stays, as a sync decides it on every phone.
+  for (const some of chunks([...(merge?.repoint ?? []), ...(merge?.remove ?? [])]))
     tx.update(playlistItems)
       .set({ trackId: to, ...stamped(playlistItems, now) })
-      .where(inArray(playlistItems.id, some))
+      .where(
+        and(
+          eq(playlistItems.trackId, from),
+          eq(playlistItems.deleted, false),
+          inArray(playlistItems.playlistId, some),
+        ),
+      )
       .run();
-  for (const some of chunks(removed))
-    tx.update(playlistItems)
-      .set({ trackId: to, deleted: true, ...stamped(playlistItems, now) })
-      .where(inArray(playlistItems.id, some))
-      .run();
-  return { from, starred, plays, repointed, removed };
+  if (into === gone) mergeSongItems(tx, into, [gone], now);
+  else joinSongs(tx, { into, gone, star: "either", now });
+  return undo();
 };
 
 /** A duplicate group as Library Health resolves it (Core's `bestCopy`), as the page read it. */
@@ -319,16 +263,15 @@ export const mergeDuplicateGroups = (
       if (!asRead(group.keep) || !group.drop.every((d) => asRead(d.copy))) return;
       merged.push(index);
       for (const { copy, merge } of group.drop)
-        if (merge !== null) moved.push(mergeHistory(tx, group.keep.id, copy.id, merge, now));
+        moved.push(mergeHistory(tx, group.keep.id, copy.id, merge, now));
     });
     return { merged, moved };
   });
 
 /**
- * Puts back what `mergeDuplicateGroups` moved ([moved]), when Android kept the files: the plays
- * and playlist entries name their own Track again (the removed ones live again), and a song the
- * merge starred is unstarred, with the date of the star it once had. One transaction: all of it
- * or nothing.
+ * Puts back what `mergeDuplicateGroups` moved ([moved]), when Android kept the files: both songs
+ * of each pair as they were, with their plays, playlist entries and stars (`splitSongs`). One
+ * transaction: all of it or nothing.
  */
 export const undoDuplicateMerges = (
   db: LibraryDatabase,
@@ -336,37 +279,6 @@ export const undoDuplicateMerges = (
   now: number,
 ): void =>
   db.transaction((tx) => {
-    const { playEvents, playlistItems, songStars } = schema;
     // The last hand-over first, so each row ends as it was before the first.
-    for (const history of [...moved].reverse()) {
-      for (const some of chunks(history.plays))
-        tx.update(playEvents)
-          .set({ trackId: history.from })
-          .where(inArray(playEvents.id, some))
-          .run();
-      for (const [ids, deleted] of [
-        [history.repointed, null],
-        [history.removed, false],
-      ] as const)
-        for (const some of chunks(ids))
-          tx.update(playlistItems)
-            .set({
-              trackId: history.from,
-              ...(deleted === null ? {} : { deleted }),
-              ...stamped(playlistItems, now),
-            })
-            .where(inArray(playlistItems.id, some))
-            .run();
-      if (history.starred.length > 0) {
-        starSongs(
-          tx,
-          history.starred.map((star) => star.songId),
-          false,
-          now,
-        );
-        for (const { songId, addedAt } of history.starred)
-          if (addedAt !== null)
-            tx.update(songStars).set({ addedAt }).where(eq(songStars.songId, songId)).run();
-      }
-    }
+    for (const history of [...moved].reverse()) splitSongs(tx, history, now);
   });

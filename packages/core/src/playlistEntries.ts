@@ -319,18 +319,32 @@ export const playlistPlayback = <S extends YtSong, L>(
   };
 };
 
+/** When an entry was added and the [id] it syncs under: every device orders a song's entries by them. */
+export interface AddedEntry {
+  readonly id: string;
+  readonly addedAt: number;
+}
+
+/**
+ * The entry added first, then the lower id among those added at once: the one a playlist keeps of
+ * a song's (`duplicatePlaylistEntries`, `playlistEntryLinks`).
+ */
+export const firstAdded = (a: AddedEntry, b: AddedEntry): number =>
+  a.addedAt !== b.addedAt ? a.addedAt - b.addedAt : a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+
 /**
  * A playlist's entry that isn't a Library track yet: its place, its
  * playlist, and its song (a YT Music song it streams, or an unavailable one).
  */
-export interface StreamedPlaylistEntry {
+export interface StreamedPlaylistEntry extends AddedEntry {
   readonly itemId: number;
   readonly playlistId: number;
   readonly song: Pick<YtSong, "title" | "artists" | "durationMs">;
 }
 
-/** A Library track a playlist holds. */
-export interface HeldPlaylistTrack {
+/** A Library track a playlist holds, and the entry it is there. */
+export interface HeldPlaylistTrack extends AddedEntry {
+  readonly itemId: number;
   readonly playlistId: number;
   readonly trackId: number;
 }
@@ -339,12 +353,14 @@ export interface HeldPlaylistTrack {
 export interface PlaylistEntryLink {
   readonly itemId: number;
   readonly trackId: number;
+  /** The playlist's entries of that Library track, added later: removed once this one is it. */
+  readonly replaces?: readonly number[];
 }
 
 /** What linking a playlist's YT Music entries does: entries that become Library songs, and entries removed. */
 export interface PlaylistEntryLinks {
   readonly links: readonly PlaylistEntryLink[];
-  /** Entries whose Library song their playlist holds already: removed rather than doubled. */
+  /** Entries whose Library song an entry added before them is: removed rather than doubled. */
   readonly drops: readonly number[];
 }
 
@@ -353,9 +369,10 @@ export interface PlaylistEntryLinks {
  * Library songs in [library] (just downloaded or scanned) positively are, as
  * Search and Discover decide (Core's `libraryFinder`): each becomes that
  * Library song in its place. A playlist never holds a song twice
- * (`planPlaylistSongs`), so an entry whose song its playlist already holds
- * ([held], or an earlier entry just linked) is dropped instead. Entries
- * without a match stay as they are.
+ * (`planPlaylistSongs`), so of the entries that are one Library song, those it
+ * holds already ([held]) among them, only the one added first stays, as a sync
+ * decides on every device (`duplicatePlaylistEntries`). Entries without a match
+ * stay as they are.
  */
 export const playlistEntryLinks = (
   entries: readonly StreamedPlaylistEntry[],
@@ -376,24 +393,34 @@ export function* playlistEntryLinkSteps(
   if (entries.length === 0 || library.length === 0) return { links: [], drops: [] };
   const find = yield* libraryFinderSteps(library);
   const key = (playlistId: number, trackId: number) => `${playlistId}:${trackId}`;
-  const holds = new Set<string>();
-  for (const { playlistId, trackId } of held) {
-    holds.add(key(playlistId, trackId));
+  const holds = new Map<string, HeldPlaylistTrack[]>();
+  for (const entry of held) {
+    const holding = key(entry.playlistId, entry.trackId);
+    const same = holds.get(holding);
+    if (same === undefined) holds.set(holding, [entry]);
+    else same.push(entry);
     yield;
+  }
+  const matched: { entry: StreamedPlaylistEntry; trackId: number; holding: string }[] = [];
+  const first = new Map<string, AddedEntry>();
+  for (const entry of entries) {
+    yield;
+    const track = find(entry.song);
+    if (track === null) continue;
+    const holding = key(entry.playlistId, track.id);
+    matched.push({ entry, trackId: track.id, holding });
+    const before = first.get(holding);
+    if (before === undefined || firstAdded(entry, before) < 0) first.set(holding, entry);
   }
   const links: PlaylistEntryLink[] = [];
   const drops: number[] = [];
-  for (const { itemId, playlistId, song } of entries) {
-    yield;
-    const track = find(song);
-    if (track === null) continue;
-    const holding = key(playlistId, track.id);
-    if (holds.has(holding)) {
+  for (const { entry, trackId, holding } of matched) {
+    const same = holds.get(holding) ?? [];
+    const { itemId } = entry;
+    if (first.get(holding) !== entry || same.some((other) => firstAdded(other, entry) < 0))
       drops.push(itemId);
-      continue;
-    }
-    holds.add(holding);
-    links.push({ itemId, trackId: track.id });
+    else if (same.length === 0) links.push({ itemId, trackId });
+    else links.push({ itemId, trackId, replaces: same.map((other) => other.itemId) });
   }
   return { links, drops };
 }

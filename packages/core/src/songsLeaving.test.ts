@@ -56,7 +56,7 @@ describe("songsLeaving", () => {
     // The Track staying isn't starred: the account's star was the leaving one's.
     assert.deepEqual(
       songsLeaving({ ...base, staying: [{ recordingKey: "intro", starred: false }] }).favorites,
-      [{ id: "intro", changedAt: 100, phoneId: "me", deleted: true }],
+      [{ id: "intro", changedAt: 51, phoneId: "me", deleted: true }],
     );
   });
 
@@ -123,7 +123,7 @@ describe("songsLeaving", () => {
     };
 
     assert.deepEqual(songsLeaving({ ...base, leaving: [unstarred], staying: [] }).favorites, [
-      { id: "intro", changedAt: 100, phoneId: "me", deleted: true },
+      { id: "intro", changedAt: 51, phoneId: "me", deleted: true },
     ]);
     // Another Track of the song is starred, staying or leaving.
     assert.deepEqual(

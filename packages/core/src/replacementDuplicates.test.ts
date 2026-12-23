@@ -3,6 +3,7 @@ import { describe, test } from "node:test";
 
 import {
   albumVersionDuplicates,
+  couldHaveMerged,
   duplicateCheckDue,
   duplicateCheckOpened,
   downloadDuplicates,
@@ -458,5 +459,28 @@ describe("when the check runs", () => {
       ]),
       false,
     );
+  });
+});
+
+describe("whether the check could have merged two songs", () => {
+  const song = (title: string, durationMs: number, album: string | null = null) => ({
+    title,
+    artists: ["Radiohead"],
+    durationMs,
+    album,
+    recordingKey: null,
+  });
+
+  test("a music video and its album's song, or one recording twice", () => {
+    const video = song("Lucky (Official Video)", 275_000);
+    assert.equal(couldHaveMerged(video, song("Lucky", 259_000, "OK Computer")), true);
+    assert.equal(couldHaveMerged(song("Lucky", 259_000), song("Lucky", 260_000, "Hits")), true);
+  });
+
+  test("never another song, a live take or a longer cut", () => {
+    const video = song("Lucky (Official Video)", 275_000);
+    assert.equal(couldHaveMerged(video, song("Airbag", 275_000, "OK Computer")), false);
+    assert.equal(couldHaveMerged(video, song("Lucky (Live)", 275_000, "Live")), false);
+    assert.equal(couldHaveMerged(video, song("Lucky", 400_000, "OK Computer")), false);
   });
 });

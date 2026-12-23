@@ -7,7 +7,9 @@
  */
 
 import {
+  firstAdded,
   playlistSongKey,
+  type AddedEntry,
   type PlaylistSong,
   type UnavailableEntry,
   type UnsearchedSong,
@@ -55,40 +57,44 @@ export interface PlaylistEntryPlace {
   readonly playlistId: number;
 }
 
+/** An entry a playlist holds: its place, when it was added, and its song. */
+export interface HeldPlaylistEntry extends PlaylistEntryPlace, AddedEntry {
+  readonly song: PlaylistSong;
+}
+
 /** What settling an unsearched song does to the entries holding it. */
 export interface UnsearchedSettles {
   /** The entries that become the settled song, in their places. */
   readonly rewrites: readonly number[];
-  /** The entries whose playlist holds that song already: removed rather than doubled. */
+  /** The entries of that song added later than their playlist's first one: removed rather than doubled. */
   readonly drops: readonly number[];
 }
 
 /**
- * What settling an unsearched song as [becomes] does to the entries holding
- * it, [holders], in every playlist: each becomes that song in its place,
- * except where its playlist holds the song already ([held]: what those
- * playlists hold that may be it, compared by `playlistSongKey`), or an
- * earlier holder of the same playlist just became it: a playlist never holds
- * a song twice, so that entry is removed instead.
+ * What settling an unsearched song as [becomes] does to the entries holding it, [holders], in
+ * every playlist: each becomes that song in its place. A playlist never holds a song twice, so
+ * of those and the entries it holds that are the song already ([held]: what may be it, compared
+ * by `playlistSongKey`), only the one added first stays, as a sync decides on every device
+ * (`firstAdded`).
  */
 export const unsearchedSettles = (
-  holders: readonly PlaylistEntryPlace[],
+  holders: readonly (PlaylistEntryPlace & AddedEntry)[],
   becomes: PlaylistSong,
-  held: readonly { readonly playlistId: number; readonly song: PlaylistSong }[],
+  held: readonly HeldPlaylistEntry[],
 ): UnsearchedSettles => {
   const key = playlistSongKey(becomes);
-  const holding = new Set(
-    held.filter(({ song }) => playlistSongKey(song) === key).map(({ playlistId }) => playlistId),
-  );
-  const rewrites: number[] = [];
-  const drops: number[] = [];
-  for (const { itemId, playlistId } of holders) {
-    if (holding.has(playlistId)) {
-      drops.push(itemId);
-      continue;
-    }
-    holding.add(playlistId);
-    rewrites.push(itemId);
+  const already = held.filter(({ song }) => playlistSongKey(song) === key);
+  const first = new Map<number, PlaylistEntryPlace & AddedEntry>();
+  for (const entry of [...holders, ...already]) {
+    const before = first.get(entry.playlistId);
+    if (before === undefined || firstAdded(entry, before) < 0) first.set(entry.playlistId, entry);
   }
-  return { rewrites, drops };
+  const stays = (entry: PlaylistEntryPlace) => first.get(entry.playlistId)?.itemId === entry.itemId;
+  const settled = new Set(holders.map(({ playlistId }) => playlistId));
+  return {
+    rewrites: holders.filter(stays).map(({ itemId }) => itemId),
+    drops: [...holders, ...already.filter(({ playlistId }) => settled.has(playlistId))]
+      .filter((entry) => !stays(entry))
+      .map(({ itemId }) => itemId),
+  };
 };

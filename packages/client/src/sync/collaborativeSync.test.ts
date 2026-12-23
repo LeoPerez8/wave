@@ -304,6 +304,32 @@ describe("when membership ends", () => {
     );
   });
 
+  test("a playlist refused after its page pulled a change becomes a private copy", async () => {
+    const { world, ana, drive } = await shared();
+    const account = world.account("bea");
+    const removedOnPush: TestAccount = {
+      ...account,
+      request: async (method, path, body) => {
+        if (path.startsWith("/v1/collaboration/push")) world.remove(drive.syncId, "bea");
+        return account.request(method, path, body);
+      },
+    };
+    const bea = await phone(removedOnPush, [AIRBAG_RETAGGED, KARMA]);
+    await bea.sync();
+    renamePlaylist(ana.db, ana.playlist("Drive").id, "Road", ana.now());
+    await ana.sync();
+    const { id } = bea.playlist("Drive");
+    addToPlaylist(
+      bea.db,
+      id,
+      [{ source: "library", trackId: bea.track("Karma Police") }],
+      bea.now(),
+    );
+    await bea.syncPage(id);
+    assert.deepEqual(selectCollaborations(bea.db), []);
+    assert.deepEqual(selectPrivateCopyNotices(bea.db), [id]);
+  });
+
   test("the owner deleting the playlist leaves the member a private copy", async () => {
     const { world, ana, bea } = await shared();
     await bea.sync();
