@@ -1,5 +1,6 @@
 import type { PlayEvent } from "@wave/core";
 
+import { madeUpPicture } from "./madeUpPicture";
 import { releaseNoticeSaid } from "./screenScenarios";
 import type { UntargetedScenario } from "./scenarios";
 import { waitForControl } from "./waitFor";
@@ -57,7 +58,8 @@ const madeUpPlays = async (): Promise<number[]> => {
       artists: [...artists],
       album: "Canvas",
       durationMs: 180_000,
-      artworkUrl: null,
+      // Without one, the row asks YouTube for the thumbnail of a video that does not exist.
+      artworkUrl: madeUpPicture(at),
       albumId: null,
       explicit,
     });
