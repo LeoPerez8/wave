@@ -12,6 +12,7 @@ import {
   reduceQueue,
   type PlayEvent,
   type QueueState,
+  type QueueWrite,
   type YtAlbumSong,
 } from "@wave/core";
 import * as Context from "effect/Context";
@@ -46,6 +47,10 @@ let onRecord: PlayEvent | null = null;
 
 /** The last session's queue as the Library kept it. */
 let session: QueueState | null = null;
+/** The Library's saved queue as last written. */
+let kept: QueueState | null = null;
+/** Settings' YT Music switch. */
+const ytMusic = { on: true };
 
 const store = {
   songsByIds: (ids: readonly number[]) =>
@@ -55,7 +60,10 @@ const store = {
       ? null
       : { parts: { queue: JSON.stringify(session), metadata: null, index: null }, positionMs: 0 },
   ),
-  saveQueue: () => Effect.void,
+  saveQueue: ({ queue }: QueueWrite) =>
+    Effect.sync(() => {
+      if (queue !== undefined) kept = JSON.parse(queue) as QueueState;
+    }),
   savePosition: () => Effect.void,
   latestPlay: Effect.sync(() => (onRecord === null ? null : { id: 0, play: onRecord })),
   recordPlay: (play: PlayEvent, _overlapping: boolean, song?: YtAlbumSong) =>
@@ -97,6 +105,7 @@ const LibraryStore = Context.Reference("playHistoryResume/LibraryStore", {
     get: (target, key) => Reflect.get(target, key) ?? (async () => null),
   }),
   savedYtTracks,
+  ytMusic,
 };
 
 const base = new URL(".", import.meta.url);
@@ -124,6 +133,9 @@ const [playHistory, queue, player, persistence, tracks] = await loadWithStubs<
     "@/library/LibraryStore": stubModule(
       `export const LibraryStore = globalThis.__playHistoryResume.LibraryStore;`,
     ),
+    "@/settings/ytMusic": stubModule(`
+      export const ytMusicEnabled = () => globalThis.__playHistoryResume.ytMusic.on;
+      export const subscribeYtMusicEnabled = () => () => {};`),
     "@/localisation/localisation": stubModule(`
       import { catalogueOf } from ${JSON.stringify(import.meta.resolve("@wave/core"))};
       export const currentLocalisation = () => ({ language: "en", strings: catalogueOf("en") });`),
@@ -213,7 +225,11 @@ beforeEach(() => {
   mock.timers.enable({ apis: ["Date"], now: HEARD_AT });
   rows = [];
   onRecord = null;
+  session = null;
+  kept = null;
+  ytMusic.on = true;
   native.state = null;
+  native.keys = [];
   native.saved = null;
   native.resumed = false;
   native.gate = Promise.withResolvers<void>();
@@ -327,6 +343,18 @@ test("a pause before the queue is back isn't listened to", async () => {
   assert.deepEqual(history()[0], ["11", 0, 12, "completed"]);
 });
 
+test("a song that comes round to itself past a broken one is played through, then plays anew (#2743)", async () => {
+  const [first] = await startJs({ ...albumQueue(["11", "12"]), repeat: "all" });
+  report(first!, since(HEARD_AT));
+  await queueBack();
+  pass(200_000);
+  moveTo(first!, "auto");
+  assert.deepEqual(history(), [
+    ["11", 0, 200, "completed"],
+    ["11", 200_000, 0, "going on"],
+  ]);
+});
+
 test("a resumed streamed song is recorded with its song", async () => {
   const song: YtAlbumSong = {
     videoId: "aaaaaaaaaaa",
@@ -344,6 +372,36 @@ test("a resumed streamed song is recorded with its song", async () => {
   report(first!, since(HEARD_AT));
   await queueBack();
   assert.equal(rows[0]?.song?.title, "Invented");
+});
+
+test("with YT Music off, a new process keeps the queue's streamed songs, up at the next that can play", async () => {
+  const song = { title: "Invented", artists: ["Someone"], album: null, durationMs: DURATION_MS };
+  const more = { artworkUrl: null, explicit: false, albumId: null };
+  const streamed = ["aaaaaaaaaaa", "bbbbbbbbbbb"];
+  for (const videoId of streamed)
+    savedYtTracks.push(tracks.toYtQueueTrack({ ...song, ...more, videoId }, null));
+  const [a, b] = streamed.map((videoId) => `yt:${videoId}`);
+  const saved = albumQueue(["11", a!, b!, "12"]);
+  session = { ...saved, index: 1 };
+  ytMusic.on = false;
+  native.gate.resolve();
+  runtime = ManagedRuntime.make(layer as unknown as Layer.Layer<unknown>);
+  await runtime.runPromise(Effect.void);
+  await settled();
+  const back = queue.queueState.get();
+  assert.deepEqual(songs(), ["11", a, b, "12"]);
+  assert.equal(back.index, 3);
+  await runtime.runPromise(
+    queue.Queue.use((service) =>
+      service.dispatch({ type: "setRepeat", mode: "all" }),
+    ) as Effect.Effect<void>,
+  );
+  await runtime.runPromise(queue.Queue.use((service) => service.flush) as Effect.Effect<void>);
+  await settled();
+  assert.deepEqual(
+    kept?.entries.map(({ trackId }) => trackId),
+    ["11", a, b, "12"],
+  );
 });
 
 /** Song 11's play as it was on record when Wave's JS went away, a minute in. */

@@ -1164,8 +1164,11 @@ export const isMagicQueue = (session: Pick<MagicSession, "id">, state: QueueStat
 /** A recommendation: a context entry of a Magic Queue (songs lined up by hand have none). */
 const recommended = (entry: QueueState["entries"][number]): boolean => entry.contextIndex !== null;
 
-/** A song's length by track id, null while it isn't known. */
-export type MagicSongLength = (trackId: string) => number | null;
+/**
+ * A song's length by track id: null while it isn't known, `cantPlay` for one
+ * that can't play now (streamed, with YT Music off).
+ */
+export type MagicSongLength = (trackId: string) => number | null | "cantPlay";
 
 /**
  * How early a Magic Queue asks for its next batch, so a slow batch (a slow
@@ -1183,14 +1186,17 @@ export const MAGIC_ASK_AHEAD = {
 /**
  * Whether the recommendations after the song playing in [state] are few
  * enough, or short enough, to ask for the next batch (`MAGIC_ASK_AHEAD`).
+ * Only those that can play now count.
  */
 const fewLeft = (state: QueueState, length: MagicSongLength | null): boolean => {
   let songs = 0;
   let ms = 0;
   for (const entry of state.entries.slice(state.index + 1)) {
     if (!recommended(entry)) continue;
+    const known = length?.(entry.trackId) ?? MAGIC_ASK_AHEAD.unknownSongMs;
+    if (known === "cantPlay") continue;
     songs += 1;
-    ms += length?.(entry.trackId) ?? MAGIC_ASK_AHEAD.unknownSongMs;
+    ms += known;
     if (songs > MAGIC_ASK_AHEAD.songs && ms >= MAGIC_ASK_AHEAD.ms) return false;
   }
   return true;

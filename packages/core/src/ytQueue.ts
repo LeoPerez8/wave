@@ -77,28 +77,25 @@ export const playerNotice = (trouble: PlayerTrouble, catalogue: Catalogue = en):
     : null;
 };
 
-/** What a saved queue can still play once Wave starts again. */
+/** What a saved queue can still hold once Wave starts again. */
 export interface RestorableTracks {
   /** The Library tracks that are still there. */
   readonly libraryIds: ReadonlySet<number>;
   /** The YT Music songs (by track id) whose details were saved with the queue. */
   readonly savedYtTracks: ReadonlySet<string>;
-  /** Whether YT Music is on in Settings; off, its songs can't play. */
-  readonly ytMusicOn: boolean;
 }
 
 /**
  * Whether a saved queue's track can be restored (for `restorePlayback`): a
  * Library track still in the Library, or a YT Music or unsearched song whose
- * details were saved, while YT Music is on.
+ * details were saved. YT Music being off leaves none out: they wait in the
+ * queue for it to be on again.
  */
 export const restorableTrack =
-  ({ libraryIds, savedYtTracks, ytMusicOn }: RestorableTracks) =>
+  ({ libraryIds, savedYtTracks }: RestorableTracks) =>
   (trackId: string): boolean => {
-    if (isUnsearchedTrackId(trackId)) return ytMusicOn && savedYtTracks.has(trackId);
+    if (isUnsearchedTrackId(trackId)) return savedYtTracks.has(trackId);
     const track = parseTrackId(trackId);
     if (track === null) return false;
-    return track.kind === "library"
-      ? libraryIds.has(track.id)
-      : ytMusicOn && savedYtTracks.has(trackId);
+    return track.kind === "library" ? libraryIds.has(track.id) : savedYtTracks.has(trackId);
   };

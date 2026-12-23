@@ -1076,19 +1076,23 @@ export const layer = Layer.effect(
       ),
       (stop) => Effect.sync(stop),
     );
-    // The current song stopped as YT Music is off: its download, if any, goes on from there.
-    yield* player.onPlayerError((event) => {
-      if (event.code !== "ytDisabled" || event.itemId !== currentEntry(queueState.get())?.key)
-        return;
+    // The current song stopped as YT Music is off: its download, if any, goes on from there,
+    // paused if it was.
+    yield* player.onPlayerError(({ code, itemId }) => {
+      if (code !== "ytDisabled" || itemId === null) return;
+      if (itemId !== currentEntry(queueState.get())?.key) return;
       const positionMs = currentPositionMs();
       Effect.runFork(
         reported(
           Effect.gen(function* () {
             yield* playDownloads(true);
-            const now = currentEntry(queueState.get());
-            // A download takes the song's place under a new key.
-            if (now === null || now.key === event.itemId || streamedTrackId(now.trackId)) return;
+            const state = queueState.get();
+            const now = currentEntry(state);
+            // A download takes the song's place under a new key. One no longer current kept its own.
+            if (now === null || state.entries.some(({ key }) => key === itemId)) return;
+            if (streamedTrackId(now.trackId)) return;
             yield* player.seekTo(positionMs, "streamed");
+            yield* player.resumeReplaced(itemId);
           }),
         ),
       );

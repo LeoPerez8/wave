@@ -172,21 +172,20 @@ class WavePlayerModule : Module() {
 
     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
       val crossfade = CrossfadeLink.handoff.take(mediaItem?.mediaId, SystemClock.elapsedRealtime())
-      sendEvent(
-        "onItemTransition",
-        mapOf(
-          "itemId" to mediaItem?.mediaId,
-          "reason" to PlayerEvents.transitionReason(
-            reason,
-            duringSync = syncing,
-            crossfade = crossfade,
-            passedOver = PassedOver.moves.take(mediaItem?.mediaId, heard, SystemClock.elapsedRealtime()),
-          ),
-          "commandNumber" to lastCommand,
+      sendTransition(
+        mediaItem?.mediaId,
+        PlayerEvents.transitionReason(
+          reason,
+          duringSync = syncing,
+          crossfade = crossfade,
+          passedOver = PassedOver.moves.take(mediaItem?.mediaId, heard, SystemClock.elapsedRealtime()),
         ),
       )
       heard = mediaItem?.mediaId
     }
+
+    private fun sendTransition(itemId: String?, reason: String) =
+      sendEvent("onItemTransition", mapOf("itemId" to itemId, "reason" to reason, "commandNumber" to lastCommand))
 
     override fun onPositionDiscontinuity(
       oldPosition: Player.PositionInfo,
@@ -194,6 +193,8 @@ class WavePlayerModule : Module() {
       reason: Int,
     ) {
       val itemId = newPosition.mediaItem?.mediaId
+      PassedOver.moves.takeReturn(oldPosition.mediaItem?.mediaId, itemId, heard, SystemClock.elapsedRealtime())
+        ?.let { sendTransition(itemId, it) }
       if (!PlayerEvents.isSeekWithinItem(reason, oldPosition.mediaItem?.mediaId, itemId)) return
       sendEvent(
         "onSeek",
@@ -513,6 +514,17 @@ class WavePlayerModule : Module() {
         StreamReconnectLink.onOwnerCommand?.invoke(true)
         source?.let { CrossfadeLink.causes.noteApp(it, SystemClock.elapsedRealtime()) }
         player.seekTo(positionMs.toLong())
+        promise.resolve(null)
+      }
+    }.runOnQueue(Queues.MAIN)
+
+    /**
+     * The playing song's file took the place of entry [failedKey], whose stream failed: it plays
+     * if that failure is what paused the player, not the listener or another app.
+     */
+    AsyncFunction("resumeReplaced") { failedKey: String, promise: Promise ->
+      withController(promise) {
+        StreamReconnectLink.onReplaced?.invoke(failedKey)
         promise.resolve(null)
       }
     }.runOnQueue(Queues.MAIN)

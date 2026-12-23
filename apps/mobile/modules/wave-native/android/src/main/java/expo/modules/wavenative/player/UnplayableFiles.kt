@@ -60,6 +60,14 @@ class PassedOver {
     return ERROR
   }
 
+  /**
+   * The same for a jump from entry [from] to [to] that is no item change to the controller: with
+   * Repeat All, the song after [heard] broke and the player is back on [heard] before the
+   * controller hears of either move. Null for any other jump.
+   */
+  fun takeReturn(from: String?, to: String?, heard: String?, nowMs: Long): String? =
+    if (from == to || to != heard) null else take(to, heard, nowMs)
+
   companion object {
     /** Far longer than the controller takes to hear of a move. */
     private const val WAIT_MS = 2000L

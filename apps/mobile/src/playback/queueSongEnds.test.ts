@@ -98,6 +98,8 @@ class FakeNative {
   private syncing = false;
   private lastCommand = 0;
   playWhenReady = false;
+  /** The entry whose failure paused the player (`PlaybackService.stoppedEntry`). */
+  private stoppedEntry: string | null = null;
 
   private emit(name: string, event: unknown): void {
     this.js.push(() => {
@@ -136,8 +138,10 @@ class FakeNative {
     this.player.advance(reason);
     this.report();
   }
-  /** The song the player is on won't stream. */
+  /** The song the player is on won't stream: the service pauses. */
   fails(code: string): void {
+    if (this.playWhenReady) this.stoppedEntry = this.player.current;
+    this.playWhenReady = false;
     this.emit("onPlayerError", { itemId: this.controller.current, message: code, code });
   }
   /** [run] on the main thread, its answer back in JS after the events before it. */
@@ -206,10 +210,16 @@ class FakeNative {
     setRepeatMode: (mode: string) =>
       this.call(() => this.command((list) => void (list.repeat = mode))),
     play: () => this.call(() => void (this.playWhenReady = true)),
+    resumeReplaced: (failedKey: string) =>
+      this.call(() => {
+        if (this.stoppedEntry === failedKey) this.playWhenReady = true;
+        this.stoppedEntry = null;
+      }),
     pause: (searchCommand: number | null) =>
       this.call(() => {
         if (searchCommand !== null) this.lastCommand = searchCommand;
         this.playWhenReady = false;
+        this.stoppedEntry = null;
         return this.controller.current;
       }),
     seekTo: () => this.call(() => void (this.player.ended = false)),
@@ -484,16 +494,22 @@ test("with YT Music off, a streamed song downloaded since plays from its file", 
   assert.equal(shown()[1], "7");
 });
 
-test("with YT Music off, the playing stream goes on from its download once it fails", async () => {
-  await playAlbum([yt("A"), "2"]);
-  const copy = { ...track("7"), id: 7, durationMs: 1000, explicit: null, albumless: true };
-  shared.copies = new Map([["A".repeat(11), copy]]);
-  await setYtMusic(false);
-  assert.equal(shown()[1], yt("A"));
-  native.fails("ytDisabled");
-  await settle();
-  assert.deepEqual(shown(), ["[7] 2", "7"]);
-});
+for (const paused of [false, true]) {
+  const how = paused ? "stays paused on" : "goes on from";
+  test(`with YT Music off, a ${paused ? "paused" : "playing"} stream ${how} its download once it fails`, async () => {
+    await playAlbum([yt("A"), "2"]);
+    if (paused) native.playWhenReady = false;
+    const copy = { ...track("7"), id: 7, durationMs: 1000, explicit: null, albumless: true };
+    shared.copies = new Map([["A".repeat(11), copy]]);
+    await setYtMusic(false);
+    assert.equal(shown()[1], yt("A"));
+    native.fails("ytDisabled");
+    assert.equal(native.playWhenReady, false);
+    await settle();
+    assert.deepEqual(shown(), ["[7] 2", "7"]);
+    assert.equal(native.playWhenReady, !paused);
+  });
+}
 
 /** One run of commands overlapping song ends, all chosen by [seed]; [switches]: YT Music goes on and off. */
 const overlap = async (seed: number, switches = false): Promise<void> => {

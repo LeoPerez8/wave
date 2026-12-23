@@ -297,12 +297,11 @@ describe("a queue with unsearched songs kept while Wave is closed", () => {
     ]);
   });
 
-  test("they come back with it while YT Music is on and their details were kept", () => {
-    const restorable = (ytMusicOn: boolean, saved: readonly string[]) =>
-      restorableTrack({ libraryIds: new Set([1]), savedYtTracks: new Set(saved), ytMusicOn });
-    assert.equal(restorable(true, [id("u:A")])(id("u:A")), true);
-    assert.equal(restorable(false, [id("u:A")])(id("u:A")), false);
-    assert.equal(restorable(true, [])(id("u:A")), false);
+  test("they come back with it when their details were kept", () => {
+    const restorable = (saved: readonly string[]) =>
+      restorableTrack({ libraryIds: new Set([1]), savedYtTracks: new Set(saved) });
+    assert.equal(restorable([id("u:A")])(id("u:A")), true);
+    assert.equal(restorable([])(id("u:A")), false);
   });
 });
 

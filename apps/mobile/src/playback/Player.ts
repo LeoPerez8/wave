@@ -120,6 +120,8 @@ export class Player extends Context.Service<
     readonly pauseForSearch: (commandNumber: number) => Effect.Effect<string | null, PlayerError>;
     /** Seeks the current item; `source` names the seek in the app log's crossfade lines. */
     readonly seekTo: (positionMs: number, source: SeekSource) => Effect.Effect<void, PlayerError>;
+    /** Plays the file that took the place of entry `failedKey`, if its stream's failure paused the player. */
+    readonly resumeReplaced: (failedKey: string) => Effect.Effect<void, PlayerError>;
   }
 >()("@wave/mobile/playback/Player") {}
 
@@ -226,6 +228,8 @@ export const layer = Layer.effect(
       pauseForSearch: (commandNumber) =>
         call("pause playback", () => WavePlayer.pause(commandNumber)),
       seekTo: (positionMs, source) => call("seek", () => WavePlayer.seekTo(positionMs, source)),
+      resumeReplaced: (failedKey) =>
+        call("resume playback", () => WavePlayer.resumeReplaced(failedKey)),
     });
   }),
 );

@@ -61,6 +61,21 @@ describe("restorePlayback", () => {
     assert.equal(restored?.state.nextKey, saved.nextKey);
   });
 
+  test("with YT Music off, a streamed song playing gives way to the next one that can play", () => {
+    const [a, b] = ["yt:AAAAAAAAAAA", "yt:BBBBBBBBBBB"];
+    const at = (saved: QueueState): string => {
+      const restored = restorePlayback(saved, 83_500, all, true)!;
+      return `${show(restored.state)} ${restored.positionMs}`;
+    };
+    assert.equal(at(playing(`1 ${a} ${b} 2`, 1)), `1 ${a} ${b} [2] 0`);
+    assert.equal(at(playing(`1 ${a} 2`, 0)), `[1] ${a} 2 83500`);
+    // With none ahead it stays on the streamed one, unless Repeat All goes round to one.
+    const last = playing(`1 ${a}`, 1);
+    assert.equal(at(last), `1 [${a}] 83500`);
+    assert.equal(at({ ...last, repeat: "all" }), `[1] ${a} 0`);
+    assert.equal(at({ ...playing(`${a} ${b}`, 0), repeat: "all" }), `[${a}] ${b} 83500`);
+  });
+
   test("restores nothing when no song is left, or nothing was playing", () => {
     assert.equal(restorePlayback(playing("a b", 0), 1_000, except("a", "b")), null);
     assert.equal(restorePlayback(EMPTY_QUEUE, 0, all), null);
