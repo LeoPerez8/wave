@@ -94,15 +94,16 @@ export const itemActionsEn = {
   } satisfies Record<PlayAction, string>,
   /**
    * A menu card's caption, short enough for a fifth of the sheet (`menuLayout`'s cards); screen
-   * readers read the full label (`playLabels`, or the entry's own).
+   * readers read the full label (`playLabels`, or the entry's own). Soft hyphens mark where a long
+   * word may break, when its card has no room for it whole (`fitMenuCards`).
    */
   cardLabels: {
     play: "Play",
     playNext: "Next",
     addToQueue: "Queue",
-    addToPlaylist: "Playlist",
-    favorite: "Favorite",
-    unfavorite: "Unfavorite",
+    addToPlaylist: "Play\u00adlist",
+    favorite: "Fa\u00advor\u00adite",
+    unfavorite: "Un\u00adfa\u00advor\u00adite",
   } satisfies Record<MenuCard, string>,
   /** A menu's More row, read by screen readers after its label: it shows the menu's other entries. */
   expandMenu: "Expand menu",

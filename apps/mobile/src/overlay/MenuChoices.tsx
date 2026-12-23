@@ -1,7 +1,7 @@
 import IconDots from "@tabler/icons-react-native/IconDots";
-import { entryDivider, isPlayCard, type MenuCard, RADIUS, ICON } from "@wave/core";
+import { entryDivider, fitMenuCards, isPlayCard, type MenuCard, RADIUS, ICON } from "@wave/core";
 import { useContext, useLayoutEffect, useState, type ReactNode, type ContextType } from "react";
-import { View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, { useAnimatedStyle } from "react-native-reanimated";
 import { SheetExpansionContext, SheetDragContext, type SheetDrag } from "./sheetDrag";
@@ -9,11 +9,13 @@ import { SheetExpansionContext, SheetDragContext, type SheetDrag } from "./sheet
 import { CELL, grid } from "@/catalog/grid";
 import { useLocalisation } from "@/localisation/localisation";
 import { IconButton } from "@/components/IconButton";
+import { heldText } from "@/components/textVariants";
 import { useShuffleControl } from "@/nowPlaying/ShuffleMenu";
 import { ACTION_ICONS, type MenuAction } from "@/playback/actionIcons";
 
 import { CardEntries } from "./CardEntries";
 import { useOverlayFlow } from "./flow";
+import { OverlayContentWidth } from "./overlay";
 import type { MenuDestination } from "@/playback/menuDestinations";
 
 import { MenuRow, type MenuRowProps } from "./MenuRow";
@@ -57,16 +59,26 @@ export interface MenuCardChoice {
 /** A card's fill: a wash of the card's ink, which shows on glass in any theme, as its dividers do. */
 const CARD_FILL = 0.08;
 
+/** Room on each side of a card's caption. */
+const CARD_INSET = CELL / 2;
+
 /**
- * A menu card: the action's icon over its short caption (`cardLabels`), in the menu's ink.
+ * A menu card: the action's icon over its short [caption] (`fitMenuCards`), in the menu's ink.
  * Screen readers read its full [label].
  */
 function MenuCardButton({
   action,
   label: own,
+  caption,
+  held,
   onPress,
   accessibilityHint,
-}: Omit<MenuCardChoice, "waiting"> & { accessibilityHint: string | undefined }) {
+}: Omit<MenuCardChoice, "waiting"> & {
+  caption: string | undefined;
+  /** The captions' size when it isn't the font's. */
+  held: ReturnType<typeof heldText>;
+  accessibilityHint: string | undefined;
+}) {
   const Icon = ACTION_ICONS[action];
   const { itemActions } = useLocalisation().strings;
   const label =
@@ -75,7 +87,7 @@ function MenuCardButton({
     <IconButton
       icon={Icon}
       label={label}
-      caption={itemActions.cardLabels[action]}
+      caption={caption}
       tone="on-glass"
       iconSize={ICON.choice.size}
       strokeWidth={ICON.choice.stroke}
@@ -89,11 +101,16 @@ function MenuCardButton({
         minHeight: grid.row + CELL * 2,
         borderRadius: RADIUS.choice,
         paddingVertical: CELL * 1.5,
-        paddingHorizontal: CELL / 2,
+        paddingHorizontal: CARD_INSET,
         gap: CELL / 2,
       }}
       captionVariant="footnote"
-      captionProps={{ numberOfLines: 2, className: "text-center" }}
+      captionProps={{
+        numberOfLines: 2,
+        android_hyphenationFrequency: "normal",
+        ...held,
+        className: "text-center",
+      }}
     />
   );
 }
@@ -120,7 +137,18 @@ export function MenuChoices({
   accessibilityHint?: string | undefined;
 }) {
   const flow = useOverlayFlow();
-  const { strings } = useLocalisation();
+  const { language, strings } = useLocalisation();
+  const { fontScale } = useWindowDimensions();
+  const width = useContext(OverlayContentWidth);
+  const { captions, captionScale } = fitMenuCards(
+    cards.map(({ action }) => action),
+    {
+      room: (width - CELL * (cards.length - 1)) / cards.length - CARD_INSET * 2,
+      fontScale,
+      language,
+    },
+  );
+  const held = heldText("footnote", captionScale, fontScale);
   const [expanded, setExpanded] = useState(false);
   const sheet = useContext(SheetExpansionContext);
   const register = sheet?.register;
@@ -180,13 +208,18 @@ export function MenuChoices({
     >
       {cards.length > 0 && (
         <View className="flex-row" style={{ gap: CELL, paddingVertical: CELL }}>
-          {cards.map(({ waiting, ...card }) => (
+          {cards.map(({ waiting, ...card }, index) => (
             <View
               key={card.action}
               style={waiting === true ? { flex: 1, opacity: WAITING_OPACITY } : { flex: 1 }}
               pointerEvents={waiting === true ? "none" : "auto"}
             >
-              <MenuCardButton {...card} accessibilityHint={accessibilityHint} />
+              <MenuCardButton
+                {...card}
+                caption={captions[index]}
+                held={held}
+                accessibilityHint={accessibilityHint}
+              />
             </View>
           ))}
         </View>
