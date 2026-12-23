@@ -1104,6 +1104,9 @@ export const SONG_ROW_SITES: Record<string, Exception> = {
   "canvas/kindCards.tsx#KindCards": {
     reason: "The browser canvas's kind cards: a few real Library rows, never on the phone.",
   },
+  "canvas/songRows.tsx#showSongRows": {
+    reason: "The browser canvas's made-up song rows, one of each shape, never on the phone.",
+  },
   "settings/SampleSongRow.tsx#SampleSongRow": {
     reason:
       "Settings' one fixed fake song (Motion's and Touch's samples), not a list: no Library song, no store.",
