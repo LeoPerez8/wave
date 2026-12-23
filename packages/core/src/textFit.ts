@@ -12,7 +12,7 @@ const ADVANCES: readonly (readonly [em: number, characters: string])[] = [
   [0.32, "·.,"],
   [0.36, "t"],
   [0.39, "f"],
-  [0.4, "r"],
+  [0.4, "r()[]"],
   [0.43, "1"],
   [0.47, "-"],
   [0.55, "s"],

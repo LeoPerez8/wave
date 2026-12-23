@@ -76,14 +76,15 @@ export const songRowHeight = (oneLine: boolean, fontScale: number): number =>
     ? grid.lineRow
     : twoLineRowHeight(fontScale);
 
-/** The largest font scale at which a song row's length has a column of its own. */
-const LENGTH_COLUMN_MAX_SCALE = 1.3;
+/** Where a song row's length leaves its own column: 1.3, which Android gives as 1.29999995. */
+const LENGTH_UNDER_TITLE_SCALE = 1.29;
 /**
  * Whether a song row's star and length end up on its second line, so larger text leaves the title
  * at least half of the row, being selected or not (#2741). Every row of a list agrees, so its
  * lengths stay aligned.
  */
-export const lengthUnderTitle = (fontScale: number): boolean => fontScale > LENGTH_COLUMN_MAX_SCALE;
+export const lengthUnderTitle = (fontScale: number): boolean =>
+  fontScale > LENGTH_UNDER_TITLE_SCALE;
 
 /** Subheadline text's line height at font scale 1: a compact row's title. */
 const SUBHEADLINE_LINE = 20;

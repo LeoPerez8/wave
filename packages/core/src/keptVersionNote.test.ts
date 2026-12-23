@@ -122,6 +122,14 @@ test("a long note gives way before the name, a short one stays whole (#2741)", (
     assert.equal(fit(title).noteYields, true, title);
 });
 
+test("a note needs room for its first letters, or for all of a short one (#2741)", () => {
+  const long = fit("Comfortably Awake (Live In Lisbon)").noteFloor;
+  assert.ok(long > 3 && long < 4, String(long));
+  assert.equal(fit("Oceano (Live at Wembley)").noteFloor, long);
+  // " 8D)" is narrower than four letters and an ellipsis.
+  assert.ok(fit("Oceano (8D)").noteFloor < 2.5);
+});
+
 test("the name keeps about three letters, and never more room than it draws in (#2741)", () => {
   assert.equal(fit("Comfortably Awake (Live)").nameFloor, 2.8);
   // "Ill" draws in about 0.8 em: a wider floor would leave a gap before its note.

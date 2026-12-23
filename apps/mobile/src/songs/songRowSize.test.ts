@@ -56,7 +56,8 @@ test("a song row grows with the text, and its length's cell until it moves under
   try {
     for (const [scale, height, width] of [
       [1, 56, 40],
-      [1.3, 70, 52],
+      [1.15, 63, 46],
+      [1.3, 70, undefined],
       [2, 100, undefined],
     ] as const) {
       phone.waveFontScale = scale;
@@ -122,10 +123,12 @@ test("a row without a star mounts nothing for it, and the length stays the row's
   });
 });
 
-test("above 1.3 times the text, the length ends the second line, selecting or not (#2741)", () => {
+test("from 1.3 times the text, the length ends the second line, selecting or not (#2741)", () => {
   for (const state of [{}, { starred: true }, { selection: "unchecked" }])
     for (const [scale, together] of [
-      [1.3, false],
+      [1.15, false],
+      // Android's 1.3, a 32-bit float.
+      [Math.fround(1.3), true],
       [1.5, true],
       [2, true],
     ] as const)
@@ -133,6 +136,20 @@ test("above 1.3 times the text, the length ends the second line, selecting or no
         const line = viewOf(textNode(root, "Artist"));
         assert.equal(viewOf(textNode(root, "4:09")) === line, together, `${scale}`);
       });
+});
+
+test("a note with no room for its first letters is left out, for the name (#2741)", () => {
+  const title = "Comfortably Awake (Live In Lisbon)";
+  const texts = (root: Node) =>
+    root
+      .findAll((node) => (node.type as unknown) === "text")
+      .map((node) => String(node.props.children));
+  rendered({}, { title }, (root) => assert.ok(texts(root).includes(" (Live In Lisbon)")));
+  // Both hands full: a grip, an adder and the check, at the largest text.
+  const props = { accessory: createElement("i"), addedByInitial: "M" };
+  rendered({ selection: "unchecked" }, { title, scale: 2, props }, (root) =>
+    assert.ok(texts(root).includes("Comfortably Awake…")),
+  );
 });
 
 test("at large text the length ends its line beside an adder too, in its own cell (#2741)", () => {

@@ -61,13 +61,16 @@ const timeWidth = (time: string, fontScale: number): number =>
 /** The artwork and its gap, before a row's text. */
 const LEAD_ROOM = grid.rowCover + CELL * 1.5;
 
+/** The width beside the artwork in a window [width] wide, inside the page's margins. */
+const textRoom = (width: number): number => width - grid.margin * 2 - LEAD_ROOM;
+
 /**
  * How many characters of the found line fit beside the artwork (and the [time], when there is
  * one) in a window [width] wide: the page's margins, the artwork and its gap, and the time's
  * button come off, and one character is spared for the ellipsis's own width.
  */
 const snippetBudget = (width: number, fontScale: number, time: string | null): number => {
-  const text = width - CELL * 6 - LEAD_ROOM - (time === null ? 0 : timeWidth(time, fontScale));
+  const text = textRoom(width) - (time === null ? 0 : timeWidth(time, fontScale));
   return Math.floor(text / (FOOTNOTE_SIZE * fontScale * CHARACTER_WIDTH)) - 1;
 };
 
@@ -140,7 +143,15 @@ export function LyricResultRow({
         <View className="flex-1">
           {!lead && (
             <>
-              <VersionTitle title={title} fontScale={fontScale} line={titleLine} />
+              <VersionTitle
+                title={title}
+                fontScale={fontScale}
+                room={
+                  textRoom(width) -
+                  (timeMs === null ? 0 : timeWidth(formatDuration(timeMs), fontScale))
+                }
+                line={titleLine}
+              />
               <Text numberOfLines={1} variant="footnote" tone="secondary">
                 {artist}
               </Text>
@@ -229,7 +240,7 @@ export function GeniusLyricResultRow({
 }) {
   const { strings } = useLocalisation();
   const tertiary = useThemeColor("tertiary");
-  const { fontScale } = useWindowDimensions();
+  const { width, fontScale } = useWindowDimensions();
   return (
     <Pressable
       accessibilityRole="button"
@@ -242,7 +253,12 @@ export function GeniusLyricResultRow({
     >
       <Artwork uri={hit.artworkUrl ?? undefined} size={grid.rowCover} radius={RADIUS.row} />
       <View className="flex-1">
-        <VersionTitle title={hit.title} fontScale={fontScale} line={titleLine} />
+        <VersionTitle
+          title={hit.title}
+          fontScale={fontScale}
+          room={textRoom(width) - (pending ? CELL * 4 : 0)}
+          line={titleLine}
+        />
         <Text numberOfLines={1} variant="footnote" tone="secondary">
           {hit.artist}
         </Text>

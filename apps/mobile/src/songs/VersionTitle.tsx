@@ -2,7 +2,6 @@ import { keptVersionNote, versionTitleFit } from "@wave/core";
 import { useMemo, type ReactNode } from "react";
 import { View, type TextStyle } from "react-native";
 
-import { CELL } from "@/catalog/grid";
 import { BODY_SIZE } from "@/components/textVariants";
 
 /**
@@ -11,13 +10,13 @@ import { BODY_SIZE } from "@/components/textVariants";
  */
 const FIRST = 20000;
 const LAST: TextStyle = { flexShrink: 1 };
-/** A long note, cut before the name but down to about " (Li…" at most while the name has room. */
-const LONG_NOTE: TextStyle = { flexShrink: FIRST, minWidth: CELL * 5 };
 
 /**
  * A song row's one-line title that always shows its name, and its version note as far as it can
  * (#2392, #2741): "Oceano no Fim da… (Ao Vivo)", "Comfortably Awake (Live In…". Core's
  * `versionTitleFit` says which of the two is cut first; layout does the rest in its one pass.
+ * [room] is the least width the title has, judged from the window: where a note couldn't show even
+ * its first letters (" (Live…"), it is left out and the name takes the line.
  * [line] draws one line of the title in the row's type with the layout [style]; a title with no
  * kept note is that one line as before, and two lines side by side that fit read as one. The
  * row's label reads the whole title.
@@ -25,10 +24,12 @@ const LONG_NOTE: TextStyle = { flexShrink: FIRST, minWidth: CELL * 5 };
 export function VersionTitle({
   title,
   fontScale,
+  room,
   line,
 }: {
   title: string;
   fontScale: number;
+  room: number;
   line: (text: string, style?: TextStyle) => ReactNode;
 }) {
   // Split once per title: rows recycle on the scroll path, and the split is pure.
@@ -37,15 +38,18 @@ export function VersionTitle({
     return kept && { ...kept, ...versionTitleFit(kept) };
   }, [title]);
   if (split === null) return line(title);
+  const em = BODY_SIZE * fontScale;
+  if ((split.nameFloor + split.noteFloor) * em > room) return line(`${split.head}…`);
   return (
     <View className="flex-row">
       {line(
         split.head,
-        split.noteYields
-          ? LAST
-          : { flexShrink: FIRST, minWidth: split.nameFloor * BODY_SIZE * fontScale },
+        split.noteYields ? LAST : { flexShrink: FIRST, minWidth: split.nameFloor * em },
       )}
-      {line(split.keptNote, split.noteYields ? LONG_NOTE : LAST)}
+      {line(
+        split.keptNote,
+        split.noteYields ? { flexShrink: FIRST, minWidth: split.noteFloor * em } : LAST,
+      )}
     </View>
   );
 }

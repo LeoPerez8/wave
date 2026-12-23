@@ -7,7 +7,7 @@
 
 import { titleName } from "./lyricsAndGenre.ts";
 import { normalizeSearchText } from "./search.ts";
-import { textEmAtLeast } from "./textFit.ts";
+import { textEm, textEmAtLeast } from "./textFit.ts";
 
 /** What makes a song a cover or remix rather than the original track. */
 export type SongVersion =
@@ -335,10 +335,15 @@ const NAME_FLOOR = 2.8;
 /** The widest note that is short, in em: " (Acústico)" is, " (Live In Berlin)" isn't. */
 const SHORT_NOTE = 6.5;
 
+/** A note's opening and its first letters: less than that says nothing. */
+const NOTE_OPENS = /^[^\p{L}\p{N}]*[\p{L}\p{N}\p{M}]{1,4}/u;
+
 /** How a title too long for its line shares it between its name and its version note. */
 export interface VersionTitleFit {
   /** The least the name gets, in em, never more than it draws in. */
   readonly nameFloor: number;
+  /** The least room, in em, in which the note still says something: " (Live…", or all of it. */
+  readonly noteFloor: number;
   /** A long note is cut before the name; a short one stays whole until the name is at its floor. */
   readonly noteYields: boolean;
 }
@@ -346,5 +351,9 @@ export interface VersionTitleFit {
 /** Decides, before layout, what gives way in a title split by `keptVersionNote` (#2741). */
 export const versionTitleFit = ({ head, keptNote }: KeptVersionNote): VersionTitleFit => ({
   nameFloor: Math.min(NAME_FLOOR, textEmAtLeast(head)),
+  noteFloor: Math.min(
+    textEm(`${NOTE_OPENS.exec(keptNote)?.[0] ?? keptNote}…`),
+    textEmAtLeast(keptNote),
+  ),
   noteYields: textEmAtLeast(keptNote) > SHORT_NOTE,
 });
