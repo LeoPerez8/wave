@@ -2447,6 +2447,7 @@ export type {
   SyncPullPage,
   SyncPushAnswer,
   SyncPlayEnd,
+  SyncPlayRemoval,
   SyncPlayRow,
   SyncPlaylist,
   SyncPlaylistEntry,

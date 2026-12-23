@@ -2,7 +2,16 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { readPullPage } from "@wave/core";
 import { migrate } from "./migrations.ts";
-import { type Harness, type Pulled, favorite, harness, pull, pullAll, push } from "./testing.ts";
+import {
+  type Harness,
+  type Pulled,
+  favorite,
+  freshDatabase,
+  harness,
+  pull,
+  pullAll,
+  push,
+} from "./testing.ts";
 
 const song = (
   id: string,
@@ -220,6 +229,7 @@ describe("POST /v1/push and GET /v1/pull", () => {
         playlistEntries: 1,
         favorites: 0,
         preferences: 1,
+        playRemovals: 0,
         plays: 1,
         follows: 0,
         hiddenReleases: 0,
@@ -593,6 +603,10 @@ describe("POST /v1/push and GET /v1/pull", () => {
         favorite("yt:u7K72X4eo_s", 10, { ytSong: '{"videoId":"u7K72X4eo_s"}' }),
       ],
       preferences: [preference(10, "on")],
+      playRemovals: [
+        { id: "play-1", changedAt: 10, phoneId: "phone-a", deleted: false },
+        { id: "play-2", changedAt: 11, phoneId: "phone-a", deleted: true },
+      ],
       plays: [
         play("play-1", {
           durationMs: null,
@@ -655,7 +669,13 @@ describe("POST /v1/push and GET /v1/pull", () => {
     const entries = rows.playlistEntries.map((row) => ({ ...row, addedBy }));
     assert.deepEqual(
       { ...page, cursor: undefined },
-      { ...rows, playlistEntries: entries, cursor: undefined, more: false },
+      {
+        ...rows,
+        playlistEntries: entries,
+        cursor: undefined,
+        more: false,
+        takesPlayRemovals: true,
+      },
     );
   });
 
@@ -666,6 +686,94 @@ describe("POST /v1/push and GET /v1/pull", () => {
       const response = await service.request("GET", `/v1/pull?since=${since}`, { session });
       assert.equal(response.status, 400, since);
     }
+  });
+});
+
+describe("removed plays", () => {
+  const removal = (changedAt: number, phoneId: string, deleted = false) => ({
+    id: "play-1",
+    changedAt,
+    phoneId,
+    deleted,
+  });
+
+  test("the newest change wins whatever order they arrive in, the greater phone id at a tie", async () => {
+    const orders = [
+      { changes: [removal(10, "phone-a"), removal(20, "phone-b", true)], wins: 1 },
+      { changes: [removal(20, "phone-a", true), removal(30, "phone-a")], wins: 1 },
+      { changes: [removal(10, "phone-a", true), removal(10, "phone-b")], wins: 1 },
+      { changes: [removal(10, "phone-a"), removal(10, "phone-b", true)], wins: 1 },
+    ];
+    for (const { changes, wins } of orders) {
+      for (const sent of [changes, changes.toReversed()]) {
+        const service = await harness();
+        const session = await service.signIn();
+        for (const change of sent) await push(service, session, { playRemovals: [change] });
+        assert.deepEqual((await pull(service, session)).playRemovals, [changes[wins]]);
+      }
+    }
+  });
+
+  test("one can come before its play, and the play comes after it unchanged", async () => {
+    const service = await harness();
+    const session = await service.signIn();
+    await push(service, session, { playRemovals: [removal(10, "phone-a")] });
+    const before = await pull(service, session);
+    assert.deepEqual(before.plays, []);
+    await push(service, session, { plays: [play("play-1")] });
+    const after = await pull(service, session, before.cursor);
+    assert.deepEqual(after.playRemovals, []);
+    assert.deepEqual(after.plays, [play("play-1", { snapshot: null, videoId: null })]);
+  });
+
+  test("one ahead of the service's clock is stored at the service's time and named", async () => {
+    const service = await harness();
+    const session = await service.signIn();
+    const pushed = await push(service, session, {
+      playRemovals: [removal(service.now + 60_000, "phone-a")],
+    });
+    assert.deepEqual(pushed.corrected, {
+      playRemovals: [{ id: "play-1", changedAt: service.now }],
+    });
+  });
+
+  test("a Wave from before them pushes, and pulls past them, as it did", async () => {
+    const service = await harness({ pullPageSize: 1 });
+    const session = await service.signIn();
+    await push(service, session, { playRemovals: [removal(10, "phone-b")] });
+    const pushed = await push(service, session, { plays: [play("play-1"), play("play-2")] });
+    assert.equal((pushed.accepted as Record<string, number>).plays, 2);
+    const pulled = await pullAll(service, session);
+    assert.deepEqual(
+      pulled.plays.map((row) => row.id),
+      ["play-1", "play-2"],
+    );
+    assert.equal(pulled.pages, 3);
+  });
+
+  test("the migration keeps what an account held and its cursors, and counts removals from none", async () => {
+    const db = await freshDatabase({ until: "0029_legacy_account_cleanup" });
+    await db.execute(
+      "INSERT INTO accounts (id, google_sub, email, created_at, change_seq) VALUES ('a', 'google-sub-1', 'ana@example.com', 1, 1)",
+    );
+    await db.execute(
+      `INSERT INTO favorites (account_id, id, change_no, changed_at, phone_id, deleted, added_at)
+       VALUES ('a', 'song-1', 1, 1, 'phone-a', 0, 1)`,
+    );
+    assert.deepEqual(await migrate(db), ["0031_play_removals"]);
+    const service = await harness({ limits: { maxPlayRemovals: 1 } }, db);
+    const session = await service.signIn();
+    const held = await pull(service, session);
+    assert.deepEqual([held.favorites.length, held.playRemovals, held.cursor], [1, [], "1"]);
+    await push(service, session, { playRemovals: [removal(10, "phone-a")] });
+    assert.equal((await pull(service, session, held.cursor)).playRemovals.length, 1);
+    const counts = await db.execute(
+      "SELECT n FROM row_counts WHERE table_name = 'play_removals' AND account_id = 'a'",
+    );
+    assert.deepEqual(
+      counts.rows.map((row) => Number(row.n)),
+      [1],
+    );
   });
 });
 

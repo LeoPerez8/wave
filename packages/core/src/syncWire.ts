@@ -133,6 +133,12 @@ export type SyncDislike = SyncedRow<{
   readonly dislikedAt: number;
 }>;
 
+/**
+ * A play the owner removed from Listening History; its id is the play's. The play's own row
+ * stays (plays are only ever added), and the removal may come before it. Undo leaves a tombstone.
+ */
+export type SyncPlayRemoval = SyncedRow<Readonly<Record<never, never>>>;
+
 /** How a play ended (Core's `PlayEndReason`). */
 export type SyncPlayEnd = "completed" | "skipped" | "stopped" | "interrupted";
 
@@ -181,6 +187,7 @@ export interface SyncTables {
   readonly playlistEntries: readonly SyncPlaylistEntry[];
   readonly favorites: readonly SyncFavorite[];
   readonly preferences: readonly SyncPreference[];
+  readonly playRemovals: readonly SyncPlayRemoval[];
   readonly plays: readonly SyncPlayRow[];
   readonly follows: readonly SyncFollow[];
   readonly hiddenReleases: readonly SyncHiddenRelease[];
@@ -196,6 +203,7 @@ export const EMPTY_SYNC_TABLES: SyncTables = {
   playlistEntries: [],
   favorites: [],
   preferences: [],
+  playRemovals: [],
   plays: [],
   follows: [],
   hiddenReleases: [],
@@ -207,7 +215,8 @@ export const EMPTY_SYNC_TABLES: SyncTables = {
 
 /**
  * The tables in the order a push sends them: songs and playlists before the
- * rows that point at them.
+ * rows that point at them, and a play's removal before the play, so a sync
+ * stopped between the two shows the play nowhere.
  */
 export const SYNC_TABLE_NAMES = [
   "songs",
@@ -215,6 +224,7 @@ export const SYNC_TABLE_NAMES = [
   "playlistEntries",
   "favorites",
   "preferences",
+  "playRemovals",
   "plays",
   "follows",
   "hiddenReleases",
@@ -269,6 +279,7 @@ export const SYNC_FIELDS: {
   },
   favorites: { addedAt: "int", ytSong: "text?" },
   preferences: { value: "text?" },
+  playRemovals: {},
   plays: {
     songId: "text",
     startedAt: "int",
@@ -359,6 +370,12 @@ export interface SyncPullPage extends SyncTables {
   readonly cursor: string;
   /** Whether more rows wait: pull again at once. */
   readonly more: boolean;
+  /**
+   * Set when the service keeps removed plays (`playRemovals`): it names every table it has in
+   * each answer. A service from before them refuses a whole push that names the table, so the
+   * app's removals wait until a pull says this.
+   */
+  readonly takesPlayRemovals?: true;
 }
 
 /**
@@ -385,12 +402,18 @@ export const readPullPage = (body: string): SyncPullPage | null => {
       ];
     }),
   ) as unknown as SyncTables;
-  return { ...tables, cursor: raw.cursor, more: raw.more };
+  return {
+    ...tables,
+    cursor: raw.cursor,
+    more: raw.more,
+    ...(Array.isArray(raw.playRemovals) ? { takesPlayRemovals: true as const } : {}),
+  };
 };
 
 /**
  * The order a pulled page is applied in: songs and playlists before the rows that point at
- * them, a page's stars before its dislikes (a song left with both keeps the later mark).
+ * them, a page's stars before its dislikes (a song left with both keeps the later mark), its
+ * removals of plays before the plays, which then never count.
  */
 const PULL_APPLY_ORDER = [
   "songs",
@@ -398,6 +421,7 @@ const PULL_APPLY_ORDER = [
   "playlistEntries",
   "favorites",
   "dislikes",
+  "playRemovals",
   "plays",
   "preferences",
   "follows",
