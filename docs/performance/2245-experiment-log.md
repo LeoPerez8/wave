@@ -201,8 +201,8 @@ was touched; a hold elsewhere went to JS for the React menu. Now every row is pl
 list is published. Core keys a one-song plan by what it turns on (`songMenuKey`,
 `ytSongMenuKey`): an album or artists count only as whether Go to leads anywhere. Each key is
 planned once (`itemActions`, `ytSongMenu`), and rows sharing it share one menu in the update.
-Each row's dated Release Date label travels in its own column (`releaseLabels`), and the host
-puts it into the plan. A 10,000-song test playlist publishes 2 menus. Core tests check that
+Each row's dated Release Date label traveled in its own column (`releaseLabels`) until #2656 moved
+Release Date inside Edit Song and removed the column. A 10,000-song test playlist publishes 2 menus. Core tests check that
 equal keys always plan the same actions over every combination of facts tried. Only rows with
 no native menu (unavailable entries) still open the React menu.
 
@@ -214,7 +214,7 @@ with a 10,000-song playlist: **Pending**. Field: **Pending**.
 
 - A streamed entry's native menu is `openYtSongActions`' plan (Core's `ytSongMenu`, from
   `ytSongMenuInputsNow`), and a chosen row runs through `ytSongMenuChoices`.
-- Release Date says the song's date, as the React menu does.
+- Release Date said the song's date, as the React menu did, until Edit Song took its place (#2656).
 - Find's `minHeight` reaches the native list as a filler cell under the last row, so the field
   can scroll away over a short result.
 - The Favorites Library entry's native menu has its download entries (Download Favorites, or

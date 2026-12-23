@@ -5,7 +5,7 @@ import { describe, test } from "node:test";
 import { sql } from "drizzle-orm";
 
 import { creditSplits } from "./credits.ts";
-import { selectLeavingSong } from "./leavingSong.ts";
+import { selectLeavingSong, selectLeavingSongs } from "./leavingSong.ts";
 import { selectFavoritesWithoutFile } from "./favoritesWithoutFile.ts";
 import { filesGone, removeSongs } from "./missingSongs.ts";
 import { selectFavoriteTrackIds, setFavorites } from "./playHistory.ts";
@@ -498,6 +498,7 @@ describe("selectLeavingSong", () => {
         videoType: null,
       });
       assert.equal(selectLeavingSong(db, lucky + 1), null);
+      assert.deepEqual([...selectLeavingSongs(db, [lucky, lucky + 1, lucky]).keys()], [lucky]);
     } finally {
       closeTestDatabase(db);
     }

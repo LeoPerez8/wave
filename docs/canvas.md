@@ -210,6 +210,8 @@ The registry today:
 | `song-card-open`                  | `/library/songs`     | `plain-song`         | A plain song's menu sheet, its row highlighted                                 |
 | `song-card-open-long-title`       | `/library/songs`     | `longest-title-song` | The longest-titled song's menu sheet, the title cut in its heading             |
 | `song-card-more`                  | `/library/songs`     | `plain-song`         | A plain song's menu sheet expanded by tapping its chevron                      |
+| `edit-song-open`                  | `/library/songs`     | `plain-song`         | A song's Edit Song card: Fix Song, Release Date and its file's details         |
+| `edit-song-streamed`              | `/library/songs`     | `plain-song`         | A streamed song's Edit Song card: Release Date alone, with no file details     |
 | `album-card-open`                 | `/library/albums`    | `album`              | An album's menu sheet, its tile highlighted                                    |
 | `sort-card-open`                  | `/library/songs`     | none                 | Songs' Sort card under its button, the current sort checked                    |
 | `import-playlists-card-open`      | `/library/playlists` | none                 | Import Playlists' source card under its button                                 |
@@ -225,6 +227,12 @@ The registry today:
 | `library-arranged`                | `/library`           | none                 | The Library with those five entries, in that order                             |
 | `favorites-sort-card-open`        | `/library/favorites` | none                 | Favorites' Sort card: Last played after Date starred, Oldest leading           |
 | `favorites-sort-card-last-played` | `/library/favorites` | none                 | The same card with Last played, Oldest checked                                 |
+
+Remove Downloads' states (`remove-downloads-menu`, `-ask`, `-ask-offline`, `-ask-offline-off`,
+`-nothing-menu`, `-nothing`, `-album-menu`, `-album-ask`) are in `src/canvas/removeDownloadsScenarios.ts`. They give
+every song of the playlist or album with the most songs a made-up file and video in the page's
+database, star some, put some in another playlist and leave some without a video, then press the
+app's own controls.
 
 Favorites by Last played entries (`favorites-last-played-<name>`) replace the canvas's listening
 history in memory (`src/canvas/lastPlayedFixture.ts`; the snapshot file never changes) before

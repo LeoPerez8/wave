@@ -8,6 +8,7 @@ import {
   commonKind,
   itemActions,
   needsDownload,
+  separateSongEdits,
   type ActionItem,
   type ActionSurface,
   type CollectionKind,
@@ -64,15 +65,18 @@ export interface DesktopSongSubject {
 export const desktopSongActions = (subject: DesktopSongSubject): DesktopSongEntry[] => {
   const { items, page } = subject;
   if (items.length === 0) return [];
-  const entries: DesktopSongEntry[] = itemActions({
-    kind: "track",
-    items,
-    surface: subject.surface,
-    selectable: subject.selectable,
-    ytMusic: subject.ytMusic === true,
-    onlineLookups: subject.onlineLookups,
-    here: page === undefined ? "/library" : `/library/${page.kind}/${page.id}`,
-  }).filter(
+  // Fix Song and Release Date stand apart: the phone's Edit Song card isn't the desktop's.
+  const entries: DesktopSongEntry[] = separateSongEdits<ItemActionEntry>(
+    itemActions({
+      kind: "track",
+      items,
+      surface: subject.surface,
+      selectable: subject.selectable,
+      ytMusic: subject.ytMusic === true,
+      onlineLookups: subject.onlineLookups,
+      here: page === undefined ? "/library" : `/library/${page.kind}/${page.id}`,
+    }),
+  ).filter(
     (entry) => OFFERED.has(entry.action) && (entry.action !== "share" || subject.share === true),
   );
   // One song with a file here opens the file manager on it, before Select.

@@ -734,6 +734,11 @@ export const OPENING_REQUESTS: Record<string, Exception> = {
     reason:
       "A chosen Delete on the playing song (Now Playing's Download, a song menu's Delete) may stream it instead and cache its cover; opening the menu asks nothing.",
   },
+  "library/removeListDownloads.ts#removeListDownloads": {
+    kind: "gesture",
+    reason:
+      "Remove Downloads chosen in a playlist's or album's menu and confirmed (#2657) may stream the playing song instead of its deleted file and cache its cover; opening the menu asks nothing.",
+  },
   "search/ytMusicSearch.ts#searchSongsOnly": {
     kind: "opening",
     reason:
