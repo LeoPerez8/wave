@@ -2624,6 +2624,74 @@ describe("a favorite between devices (#2649)", () => {
     }
   });
 
+  test("starred on two phones under two keys of a song a third deleted, the pushes settle", async () => {
+    const untagged = { ...LUCKY, trackNumber: undefined };
+    const service = testSyncService();
+    const a = await phone(service, [untagged]);
+    const b = await phone(service, [untagged]);
+    const c = await phone(service, [LUCKY]);
+    await settle(a, b, c);
+    c.retag(LUCKY, { trackNumber: undefined });
+    b.retag(untagged, { trackNumber: LUCKY.trackNumber });
+    c.remove("Lucky");
+    setFavorites(b.db, [b.track("Lucky")], true, b.now());
+    setFavorites(a.db, [a.track("Lucky")], true, a.now());
+    await settle(a, b, c);
+    for (const each of [a, b, c]) assert.deepEqual(starred(each), ["Lucky"]);
+    assert.equal(live(service).length, 1);
+    setFavorites(b.db, [b.track("Lucky")], false, 9_000_000);
+    await settle(b, a, c);
+    for (const each of [a, b, c]) assert.deepEqual(starred(each), []);
+    assert.deepEqual(live(service), []);
+  });
+
+  for (const again of [false, true]) {
+    test(`unstarred under a key the other phone's file is about to take, ${again ? "a star put back later stays" : "it is unstarred there too"}`, async () => {
+      const untagged = { ...LUCKY, trackNumber: undefined };
+      const service = testSyncService();
+      const a = await phone(service, [untagged]);
+      const b = await phone(service, [LUCKY]);
+      for (const each of [a, b, a, b]) await each.sync({ songsChanged: true });
+      a.retag(untagged, { trackNumber: LUCKY.trackNumber });
+      a.retag(untagged, {});
+      setFavorites(b.db, [b.track("Lucky")], true, 1_000_000);
+      await b.sync({ songsChanged: true });
+      await a.sync({ songsChanged: true });
+      setFavorites(a.db, [a.track("Lucky")], false, 1_001_000);
+      await a.sync({ songsChanged: true });
+      if (again) {
+        setFavorites(b.db, [b.track("Lucky")], false, 1_002_000);
+        setFavorites(b.db, [b.track("Lucky")], true, 1_003_000);
+      }
+      await settle(b, a);
+      for (const each of [a, b]) assert.deepEqual(starred(each), again ? ["Lucky"] : []);
+      assert.equal(live(service).length, again ? 1 : 0);
+      assert.deepEqual(b.db.select().from(schema.syncPending).all(), []);
+    });
+  }
+
+  test("an unstar waiting for a file with its key leaves a star put back since", async () => {
+    const untagged = { ...LUCKY, trackNumber: undefined };
+    for (const again of [false, true]) {
+      const service = testSyncService();
+      const b = await phone(service, [untagged]);
+      setFavorites(b.db, [b.track("Lucky")], true, 1_000_000);
+      await settle(b);
+      const unstarred = { phoneId: "other", changedAt: 1_001_000 };
+      service.pushTables({ favorites: [{ id: LUCKY_KEY, ...unstarred, deleted: true }] });
+      await settle(b);
+      assert.equal(b.db.select().from(schema.syncPending).all().length, 1);
+      if (again) {
+        setFavorites(b.db, [b.track("Lucky")], false, 1_002_000);
+        setFavorites(b.db, [b.track("Lucky")], true, 1_003_000);
+      }
+      b.retag(untagged, { trackNumber: LUCKY.trackNumber });
+      await settle(b);
+      assert.deepEqual(starred(b), again ? ["Lucky"] : []);
+      assert.deepEqual(b.db.select().from(schema.syncPending).all(), []);
+    }
+  });
+
   test("a phone on an older Wave, which stamps a download's move now, keeps syncing", async () => {
     const service = testSyncService();
     const b = await phone(service, []);

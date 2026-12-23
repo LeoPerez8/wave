@@ -2016,7 +2016,7 @@ const alike = (
  * has. Kept when newer than the song's star, the older one's id leaving the account when it's
  * another (one star, one id). A removal reaches the star only under the id the account holds it
  * under, or it goes up under now, or under the song's key while the star is still under the `yt:`
- * id it leaves for one (`starFiled`); under any other it waits for a file here with that key.
+ * id it leaves for one (`starFiled`); under any other it waits until it does.
  */
 const applyFavorite = (
   tx: LibraryDatabase,
@@ -2066,8 +2066,10 @@ const applyFavorite = (
   // Leaving its `yt:` id for the song's key, which another phone starred and unstarred it under.
   const moving = elsewhere && starLeftId(syncId, row.id) !== null && !yt;
   if (elsewhere && !moving) {
-    // It waits for a file here with that key: the star would go up under it, unstarred there.
-    if (trackId === undefined && !yt) pend(tx, "favorites", row, { songKey: row.id });
+    // It waits for the star to go up under that key, unstarred there: a file here may take it, or
+    // be about to with the account's songs (`claimAccountSongsSteps`). Stamped as the star is, the
+    // star only left that key: nothing to wait for.
+    if (!yt && !alike(row, held)) pend(tx, "favorites", row, { songKey: row.id });
     return false;
   }
   // The star moved to that key and back: stamped alike, it isn't the listener's unstar.
