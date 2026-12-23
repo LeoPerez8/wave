@@ -2192,6 +2192,7 @@ export {
   playlistSongsLine,
   playlistUnplayableNotice,
   readPlaylistEntrySong,
+  readPlaylistEntrySongValue,
   UNAVAILABLE_ENTRY_ACTION_LABELS,
   unavailableEntryActionLabel,
   unavailableEntryActions,
