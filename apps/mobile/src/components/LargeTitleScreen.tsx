@@ -21,6 +21,7 @@ import { HeldScrollView } from "@/motion/HeldScrollLock";
 import { useChromeInset } from "@/chrome/chrome";
 import { PageTopGradient } from "@/pageGradient/PageGradient";
 import { useRenderCount } from "@/perf/perf";
+import { HiddenWhileSelecting } from "@/selection/HiddenWhileSelecting";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import { Text } from "./Text";
@@ -160,45 +161,47 @@ export function LargeTitle({
   const lineHeight = LARGE_TITLE.lineHeight * window.fontScale;
   const line = largeTitleLine({ controls, lineHeight });
   return (
-    <View
-      className="flex-row items-center justify-between pb-4"
-      style={{ paddingHorizontal: grid.margin, paddingTop: line.paddingTop }}
-    >
-      <View className="flex-shrink flex-row items-center">
-        {leading != null && (
+    <HiddenWhileSelecting>
+      <View
+        className="flex-row items-center justify-between pb-4"
+        style={{ paddingHorizontal: grid.margin, paddingTop: line.paddingTop }}
+      >
+        <View className="flex-shrink flex-row items-center">
+          {leading != null && (
+            <View
+              style={{
+                marginLeft: -TITLE_LEADING_OUTDENT,
+                marginVertical: -Math.max(0, TITLE_CONTROL - lineHeight) / 2,
+              }}
+            >
+              {leading}
+            </View>
+          )}
+          <TitlePress titleLongPress={titleLongPress}>
+            {waves ? (
+              <WavesTitle
+                title={title}
+                room={window.width - 2 * grid.margin - controls * TITLE_CONTROL}
+                flow={wavesFlow}
+              />
+            ) : (
+              <Text accessibilityRole="header" variant="largeTitle">
+                {title}
+              </Text>
+            )}
+          </TitlePress>
+        </View>
+        {controls > 0 && (
           <View
-            style={{
-              marginLeft: -TITLE_LEADING_OUTDENT,
-              marginVertical: -Math.max(0, TITLE_CONTROL - lineHeight) / 2,
-            }}
+            className="flex-row items-center"
+            style={{ marginVertical: line.controlMargin, marginRight: -TITLE_CONTROL_OUTDENT }}
           >
-            {leading}
+            <TitleMenuButton titleLongPress={titleLongPress} />
+            {action}
           </View>
         )}
-        <TitlePress titleLongPress={titleLongPress}>
-          {waves ? (
-            <WavesTitle
-              title={title}
-              room={window.width - 2 * grid.margin - controls * TITLE_CONTROL}
-              flow={wavesFlow}
-            />
-          ) : (
-            <Text accessibilityRole="header" variant="largeTitle">
-              {title}
-            </Text>
-          )}
-        </TitlePress>
       </View>
-      {controls > 0 && (
-        <View
-          className="flex-row items-center"
-          style={{ marginVertical: line.controlMargin, marginRight: -TITLE_CONTROL_OUTDENT }}
-        >
-          <TitleMenuButton titleLongPress={titleLongPress} />
-          {action}
-        </View>
-      )}
-    </View>
+    </HiddenWhileSelecting>
   );
 }
 

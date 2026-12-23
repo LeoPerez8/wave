@@ -6,6 +6,7 @@ import { describe, test } from "node:test";
 import {
   FOOTNOTE_SIZE,
   headerTitleStyle,
+  heldText,
   COMPACT_TITLE_SCALE,
   TEXT_VARIANTS,
   textStyle,
@@ -117,6 +118,23 @@ describe("text variants", () => {
 
   test("Footnote's size measured ahead of layout is global.css's", () => {
     assert.ok(css.includes(`--text-footnote: ${FOOTNOTE_SIZE}px;`));
+  });
+
+  test("held-back text sets global.css's size and line height, both at its own scale", () => {
+    for (const role of ["title3", "caption"] as const) {
+      const at1 = heldText(role, 1, 1.3);
+      assert.equal(at1?.allowFontScaling, false);
+      assert.ok(css.includes(`--text-${role}: ${at1?.style.fontSize}px;`), `${role}'s size`);
+      assert.ok(
+        css.includes(`--text-${role}--line-height: ${at1?.style.lineHeight}px;`),
+        `${role}'s line height`,
+      );
+      assert.equal(heldText(role, 1.5, 2)?.style.lineHeight, at1.style.lineHeight * 1.5);
+    }
+  });
+
+  test("text with room to grow by the whole font scale is left to grow", () => {
+    assert.equal(heldText("caption", 1.3, 1.3), undefined);
   });
 });
 

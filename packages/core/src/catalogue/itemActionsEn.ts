@@ -67,6 +67,24 @@ export const itemActionsEn = {
     removeFromHistory: "Remove",
     downloadMissingSongs: "Download",
   } satisfies Partial<Record<ItemAction, string>>,
+  /**
+   * Shorter still, for a bar too crowded for the captions above (Core's `fitActionBar`): one
+   * line's words, with soft hyphens where a long one may break.
+   */
+  barShortLabels: {
+    playNext: "Play Next",
+    addToQueue: "Queue",
+    addToPlaylist: "Play\u00adlist",
+    favorite: "Fa\u00advor\u00adite",
+    unfavorite: "Un\u00adfa\u00advor\u00adite",
+    removeFromPlaylist: "Re\u00admove",
+    removeFromQueue: "Re\u00admove",
+    removeFromHistory: "Re\u00admove",
+    removeFromLibrary: "Re\u00admove",
+    delete: "Delete",
+    download: "Down\u00adload",
+    downloadMissingSongs: "Down\u00adload",
+  } satisfies Partial<Record<ItemAction, string>>,
   /** The play actions, on a menu's cards and its Shuffle row. */
   playLabels: {
     play: "Play",
