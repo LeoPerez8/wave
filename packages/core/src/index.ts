@@ -2820,6 +2820,12 @@ export {
   videoCoverUrl,
 } from "./streamedCover.ts";
 export type { VideoAlbumCovers } from "./streamedCover.ts";
+export {
+  keepComposedMosaic,
+  readComposedMosaics,
+  storedComposedMosaics,
+} from "./composedMosaics.ts";
+export type { ComposedMosaics } from "./composedMosaics.ts";
 export { advisoryTag, explicitFromAdvisory, isExplicit, showsExplicitBadge } from "./explicit.ts";
 export type { ExplicitFlag } from "./explicit.ts";
 export {

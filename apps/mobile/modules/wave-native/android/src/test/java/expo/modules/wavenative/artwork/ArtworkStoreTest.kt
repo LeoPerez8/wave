@@ -3,6 +3,7 @@ package expo.modules.wavenative.artwork
 import expo.modules.wavenative.Fixtures
 import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.concurrent.thread
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -85,5 +86,40 @@ class ArtworkStoreTest {
     )
     assertEquals(full, ArtworkPalette.parse(full.serialize()))
     assertEquals(ArtworkPalette(), ArtworkPalette.parse(""))
+  }
+
+  @Test
+  fun aWriteKilledHalfwayLeavesNothingOnceTheImageIsWrittenAgain() {
+    val dir = Fixtures.tempDir()
+    val target = File(dir, "a.jpg")
+    // Killed while writing: its temp file is still there, under the name every write of it uses.
+    lateinit var temp: File
+    runCatching { ArtworkStore.writeAtomically(target) { temp = it; throw InterruptedException() } }
+    temp.writeText("half")
+    ArtworkStore.writeAtomically(target, byteArrayOf(1, 2))
+    assertArrayEquals(byteArrayOf(1, 2), target.readBytes())
+    assertEquals(listOf("a.jpg"), dir.list()!!.toList())
+  }
+
+  @Test
+  fun twoWritesOfOneImageTakeTurns() {
+    val target = File(Fixtures.tempDir(), "a.jpg")
+    val writing = AtomicInteger()
+    val most = AtomicInteger()
+    List(4) {
+      thread {
+        // Windows doesn't rename over a file, as Android does; only the turns matter here.
+        runCatching {
+          ArtworkStore.writeAtomically(target) { temp ->
+            most.accumulateAndGet(writing.incrementAndGet(), ::maxOf)
+            Thread.sleep(20)
+            temp.writeBytes(byteArrayOf(1))
+            writing.decrementAndGet()
+          }
+        }
+      }
+    }.forEach(Thread::join)
+    assertEquals(1, most.get())
+    assertArrayEquals(byteArrayOf(1), target.readBytes())
   }
 }

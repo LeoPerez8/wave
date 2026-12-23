@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { artworkUri } from "./artworkUri.ts";
+import { artworkUri, mosaicUri } from "./artworkUri.ts";
 
 const cover = {
   thumbPath: "/covers/thumb.jpg",
@@ -126,4 +126,56 @@ test("a playlist image keeps its size through the mosaic's two passes", () => {
 test("a photo framed from Wave's storage opens as itself at its original size", () => {
   const photo = "/files/artwork/playlists/0123456789abcdef0123456789abcdef01234567.jpg";
   assert.equal(artworkUri({ artworkPath: photo }, "original"), `file://${photo}`);
+});
+
+const provider = "content://dev.leoperez.wave.artwork";
+const [a, b, c, d] = ["a", "b", "c", "d"].map((letter) => letter.repeat(40));
+const kept = [a, b, c, d].map((hash) => `${provider}/${hash}`);
+
+test("a mosaic is one image named by its covers and the smallest size sharp enough", () => {
+  assert.equal(mosaicUri(kept, 144), `${provider}/mosaic/192/${a}/${b}/${c}/${d}`);
+  assert.equal(mosaicUri(kept, 193), `${provider}/mosaic/384/${a}/${b}/${c}/${d}`);
+  assert.equal(mosaicUri(kept, 1440), `${provider}/mosaic/1536/${a}/${b}/${c}/${d}`);
+  assert.equal(mosaicUri(kept, 1537), undefined, "none is that sharp");
+});
+
+test("a cover kept on the device is named by its hash, whichever address of it is given", () => {
+  const files = "/data/user/0/dev.leoperez.wave/files/artwork";
+  const mosaic = `${provider}/mosaic/384/${a}/${b}/${c}/${d}`;
+  // As cover recovery answers (`cacheArtwork`'s path), and a playlist's `artworkPaths`.
+  const originals = [`${a}.jpg`, `${b}.png`, `${c}.webp`, `${d}.img`].map(
+    (name) => `${files}/${name}`,
+  );
+  assert.equal(
+    mosaicUri(
+      originals.map((path) => artworkUri(path, "original")),
+      384,
+    ),
+    mosaic,
+  );
+  assert.equal(mosaicUri(originals, 384), mosaic);
+  assert.equal(
+    mosaicUri(
+      [
+        `file://${files}/${a}_thumb.jpg`,
+        `file://${files}/${b}_medium.jpg`,
+        `${provider}/thumbnail/${c}`,
+        `${provider}/medium/${d}`,
+      ],
+      384,
+    ),
+    mosaic,
+  );
+});
+
+test("a mosaic with a cover online, missing or outside the kept covers has no single image", () => {
+  assert.equal(mosaicUri(kept.slice(0, 3), 144), undefined);
+  for (const other of [
+    undefined,
+    "file:///photos/x.jpg",
+    `file:///data/user/0/dev.leoperez.wave/files/artwork/playlists/${d}.jpg`,
+    "https://lh3.googleusercontent.com/x=w120-h120",
+    `https://covers.example/artwork/${d}.jpg`,
+  ])
+    assert.equal(mosaicUri([...kept.slice(0, 3), other], 144), undefined, other);
 });
