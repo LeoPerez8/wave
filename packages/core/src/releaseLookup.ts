@@ -374,18 +374,30 @@ export const releaseBackgroundLine = (
  */
 export type ReleaseLookupEnd = "done" | "failed" | "stopped";
 
-/** First occurrence of each key determines eligibility and progress, in input order. */
+/**
+ * Says whether a song is the one its key is judged by, asked of a list's songs in order: the
+ * key's first that a lookup may ask about, as another copy can hold a date of its own.
+ */
+const judgesKey = (): ((song: ReleaseLookupSong) => boolean) => {
+  const judged = new Set<string>();
+  return (song) => {
+    if (judged.has(song.key) || !releaseDue(song, song.held, null, 0)) return false;
+    judged.add(song.key);
+    return true;
+  };
+};
+
+/** The songs due at [at], one per key (`judgesKey`) in input order, and how many keys there are. */
 function* dueReleaseSteps(songs: readonly ReleaseLookupSong[], at: number) {
-  const seen = new Set<string>();
+  const keys = new Set<string>();
+  const judges = judgesKey();
   const due: ReleaseLookupSong[] = [];
   for (const song of songs) {
-    if (!seen.has(song.key)) {
-      seen.add(song.key);
-      if (releaseDue(song, song.held, song.answer, at)) due.push(song);
-    }
+    keys.add(song.key);
+    if (judges(song) && releaseDue(song, song.held, song.answer, at)) due.push(song);
     yield;
   }
-  return { due, total: seen.size };
+  return { due, total: keys.size };
 }
 
 /**
@@ -438,8 +450,10 @@ export const lookUpReleaseDates = async ({
   const fail = async (song: ReleaseLookupSong) => {
     failed = true;
     if (song.answer?.source === "first-release") return;
-    const fallback = song.answer?.source === "album" ? song.answer.date : null;
-    await answer(song, releaseAnswer([], [], song.year, fallback, now(), true));
+    const found = releaseAnswer([], [], song.year, null, now(), true);
+    // A failure learnt nothing: a date the song had stays, whatever its Year says.
+    const { date, source } = song.answer ?? found;
+    await answer(song, date === null ? found : { ...found, date, source });
   };
   const earliestAlbumDate = async (candidates: readonly ReleaseCandidate[]) => {
     const dates: ReleaseDate[] = [];
@@ -528,8 +542,9 @@ export function* releaseNextDueSteps(
   answerOf: (song: ReleaseLookupSong) => ReleaseAnswer | null = (song) => song.answer,
 ): Generator<void, number | null> {
   let next: number | null = null;
+  const judges = judgesKey();
   for (const song of songs) {
-    if (releaseDue(song, song.held, null, now)) {
+    if (judges(song)) {
       const answer = answerOf(song);
       const at = answer === null ? now : retryOf(answer);
       if (at !== null && (next === null || at < next)) next = Math.max(at, now);

@@ -595,6 +595,35 @@ describe("a playlist's lookup run", () => {
     assert.equal(shown.at(-1), null);
   });
 
+  test("a key whose first copy is held is asked about for its next one, then never again", async () => {
+    const copies = [song(1, { held: "1984" }), song(1), song(2, { held: "1990" })];
+    assert.equal(releaseNextDue(copies, 0), 0);
+    const { log, answers, shown } = await run(copies);
+    assert.deepEqual(
+      log.filter((line) => line.startsWith("search")),
+      ["search Song 1"],
+    );
+    assert.deepEqual(shown[0], { done: 1, total: 2, offline: false });
+    const answered = copies.map((copy) => ({ ...copy, answer: answers.get(copy.key) ?? null }));
+    assert.equal(releaseNextDue(answered, 0), null);
+  });
+
+  test("whatever its copies hold, a run asks about a key exactly when it's due now", async () => {
+    const later: ReleaseAnswer = { date: null, source: "unknown", retryAt: DAY, version };
+    const kinds = [
+      song(1),
+      song(1, { held: "1984" }),
+      song(1, { artist: " " }),
+      song(1, { answer: later }),
+      song(1, { answer: { ...later, retryAt: 0 } }),
+    ];
+    for (const first of kinds)
+      for (const second of kinds) {
+        const { log } = await run([first, second]);
+        assert.equal(log.length > 0, releaseNextDue([first, second], 0) === 0);
+      }
+  });
+
   test("an album Deezer doesn't know leaves the song for 30 days, not failed", async () => {
     const { end, answers } = await run([song(1, { year: 2005 }), song(2)], {
       recordings: async () => [{ count: 0, recordings: [] }],
@@ -750,6 +779,29 @@ describe("a playlist's lookup run", () => {
       retryAt: 60_000,
       version,
     });
+  });
+
+  test("a failed request keeps the Year another copy of the song gave", async () => {
+    // The key's answer came from a file with a Year; this copy, a streamed one, has none.
+    const before: ReleaseAnswer = { date: "1999", source: "year", retryAt: 0 };
+    const { end, answers } = await run([song(1, { answer: before })], {
+      search: async () => {
+        throw new Error("Release lookup HTTP 503");
+      },
+    });
+    assert.equal(end, "failed");
+    assert.deepEqual(answers.get("song 1"), { ...before, retryAt: 60_000, version });
+  });
+
+  test("a failed request keeps the album's date a song with a Year already had", async () => {
+    const before: ReleaseAnswer = { date: "1985-06-21", source: "album", retryAt: 0 };
+    const { end, answers } = await run([song(1, { answer: before, year: 2005 })], {
+      search: async () => {
+        throw new Error("Release lookup HTTP 503");
+      },
+    });
+    assert.equal(end, "failed");
+    assert.deepEqual(answers.get("song 1"), { ...before, retryAt: 60_000, version });
   });
 
   test("one album Deezer refuses fails that song, not the others in its query", async () => {
