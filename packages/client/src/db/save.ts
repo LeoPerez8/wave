@@ -288,22 +288,34 @@ const fillMissing = (tx: LibraryDatabase, tracks: readonly IndexedTrack[]): Map<
 
 /**
  * The Tracks among [paths] that have a recording key, by path: what a save
- * that retags them changes (`saveBatch`).
+ * that retags them changes (`saveBatch`), and the key their tags give, which
+ * isn't theirs when they took the account's (`claimAccountSongsSteps`).
  */
 const selectKeysByPath = (
   tx: LibraryDatabase,
   paths: readonly string[],
-): Map<string, { readonly trackId: number; readonly recordingKey: string }> => {
-  const t = schema.tracks;
-  const keyed = new Map<string, { trackId: number; recordingKey: string }>();
+): Map<string, KeyedFile> => {
+  const { albums, tracks: t } = schema;
+  const keyed = new Map<string, KeyedFile>();
   for (let i = 0; i < paths.length; i += CHUNK) {
     const rows = tx
-      .select({ trackId: t.id, path: t.path, recordingKey: t.recordingKey })
+      .select({
+        trackId: t.id,
+        path: t.path,
+        recordingKey: t.recordingKey,
+        title: t.title,
+        album: albums.title,
+        albumArtist: albums.albumArtistCredit,
+        discNumber: t.discNumber,
+        trackNumber: t.trackNumber,
+      })
       .from(t)
+      .innerJoin(albums, eq(t.albumId, albums.id))
       .where(and(inArray(t.path, paths.slice(i, i + CHUNK)), isNotNull(t.recordingKey)))
       .all();
-    for (const { path, recordingKey: key, trackId } of rows) {
-      if (path !== null && key !== null) keyed.set(path, { trackId, recordingKey: key });
+    for (const { path, recordingKey: key, trackId, ...tags } of rows) {
+      if (path !== null && key !== null)
+        keyed.set(path, { trackId, recordingKey: key, tagKey: recordingKey(tags) });
     }
   }
   return keyed;
@@ -360,16 +372,22 @@ export const saveBatch = (
     if (tracks.length === 0) return NOTHING_SAVED;
 
     const keptKeys = fillMissing(tx, tracks);
-    const keys = new Map(
-      tracks.map((track) => [track.path, keptKeys.get(track.path) ?? recordingKey(track)]),
-    );
     const keyedBefore =
       selectJoinedAccount(tx) === null
-        ? new Map<string, { trackId: number; recordingKey: string }>()
+        ? new Map<string, KeyedFile>()
         : selectKeysByPath(
             tx,
             tracks.map((track) => track.path),
           );
+    const keys = new Map(
+      tracks.map((track) => {
+        const key = recordingKey(track);
+        // Tags that still give the key they gave aren't a retag: the file keeps the key it took.
+        const before = keyedBefore.get(track.path);
+        const own = before?.tagKey === key ? before.recordingKey : key;
+        return [track.path, keptKeys.get(track.path) ?? own];
+      }),
+    );
     const filing = fileTracks(tx, splits, tracks);
     const t = schema.tracks;
     const trackIds = new Map(
@@ -471,6 +489,13 @@ export const saveBatch = (
     return { starred, trackIds: [...trackIds.values()] };
   });
 };
+
+/** An indexed file: its key, and the key its tags give. */
+interface KeyedFile {
+  readonly trackId: number;
+  readonly recordingKey: string;
+  readonly tagKey: string;
+}
 
 /** What a saved batch did besides saving its tracks. */
 export interface SavedBatch {
