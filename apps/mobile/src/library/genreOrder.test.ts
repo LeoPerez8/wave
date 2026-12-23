@@ -15,9 +15,14 @@ import { runTestPromise, runTestSync } from "../lib/steppedTesting.ts";
 
 import { loadLibraryStore } from "../../bench/fastAgain/store.ts";
 import { createFastAgainFixture } from "@wave/client/testing/fastAgainFixture";
-import { selectGenreOrderSlice } from "@wave/client/db/genrePages";
+import { selectGenreFindTexts, selectGenreOrderSlice } from "@wave/client/db/genrePages";
 import { traceQueries } from "@wave/client/testing";
-import { createGenreOrderActions, createGenreOrderLoad, readGenreOrder } from "./genreOrder.ts";
+import {
+  createGenreOrderActions,
+  createGenreOrderLoad,
+  readGenreFindTexts,
+  readGenreOrder,
+} from "./genreOrder.ts";
 import type { SongOrder } from "@wave/client";
 
 const root = fileURLToPath(new URL("../../../../", import.meta.url));
@@ -308,4 +313,49 @@ test("a press on a let-go order ends when the screen closes, and a failed read i
   );
   await new Promise((resolve) => setTimeout(resolve, 0));
   assert.equal(answered, null, "a later order doesn't start a press made long ago");
+});
+
+test("what finds a genre's songs is read a slice a turn, by a seek, for every song and no other genre's", async () => {
+  const fixture = await createFastAgainFixture();
+  try {
+    const { db, genreId } = fixture;
+    const store = await loadLibraryStore(root, db);
+    const detail = runTestSync(store.getGenre(genreId))!;
+    let turns = 0;
+    const read = traceQueries(db, () =>
+      runTestSync(
+        readGenreFindTexts(
+          // Slices of 40 rather than the store's 500, so 334 songs take several.
+          {
+            genreFindTexts: (id: number, after: number | null) =>
+              Effect.sync(() => selectGenreFindTexts(db, id, after, 40)),
+          },
+          genreId,
+          Effect.sync(() => void turns++),
+        ),
+      ),
+    );
+    assert.equal(turns, Math.ceil(334 / 40) - 1);
+    assert.ok(read.queries.every((query) => query.rows <= 40));
+    for (const [index, { plan }] of read.queries.entries()) {
+      // Each slice after the first seeks past the last song read.
+      const seek = `INDEX tracks_genre_idx (genre_id=?${index === 0 ? "" : " AND rowid>?"})`;
+      assert.ok(plan[0]?.includes(seek), plan.join(" | "));
+      assert.ok(
+        plan.every((step) => !step.includes("TEMP B-TREE")),
+        plan.join(" | "),
+      );
+    }
+    assert.deepEqual(
+      [...read.result].sort(([a], [b]) => a - b),
+      detail.songs
+        .map(({ id, title, artist, album }) => [id, { title, artist, album }] as const)
+        .sort(([a], [b]) => a - b),
+    );
+    // The store's own slices give the same.
+    assert.deepEqual(runTestSync(readGenreFindTexts(store, genreId, Effect.void)), read.result);
+    assert.equal(runTestSync(readGenreFindTexts(store, -1, Effect.void)).size, 0);
+  } finally {
+    fixture.close();
+  }
 });

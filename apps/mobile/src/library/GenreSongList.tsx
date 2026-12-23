@@ -1,10 +1,14 @@
 import { useListScroll } from "@/lib/useListScroll";
 import { type LegendListRef } from "@legendapp/list/react-native";
-import type { IndexEntry, LibrarySongSort } from "@wave/core";
+import {
+  hasFindQuery,
+  type IndexEntry,
+  type LibrarySongSort,
+  type PlaylistFindText,
+} from "@wave/core";
 import * as Effect from "effect/Effect";
 import { useTabScrollToTop } from "@/lib/useTabScrollToTop";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { View } from "react-native";
 
 import { SongList } from "@/songs/SongList";
 import { songsListEntry } from "@/songs/songListSources";
@@ -23,10 +27,13 @@ import { useListSelection } from "@/selection/useListSelection";
 import {
   createGenreOrderActions,
   createGenreOrderLoad,
+  readGenreFindTexts,
   readGenreOrder,
   readGenreSongs,
   type GenreOrderLoad,
 } from "./genreOrder";
+import { FindFrame, FindHead, useFindInLegendList } from "./FindInPlaylist";
+import { LibraryReadNote } from "./LibraryReadFeedback";
 import { LibraryStore } from "./LibraryStore";
 import {
   type GenreOpening,
@@ -39,7 +46,13 @@ import { usePagedSongs } from "./pagedSongs";
 import { songIdKey, useRowsNearScreen } from "./pagedSongRows";
 import { appRuntime } from "./runtime";
 import { genreOpeningQuery } from "./genreOpening";
-import { keepRecentlyOpened, useLibraryQuery } from "./sharedQueries";
+import {
+  keepRecentlyOpened,
+  libraryQuery,
+  retryLibraryQuery,
+  useLibraryQuery,
+  useLibraryQueryState,
+} from "./sharedQueries";
 import { SpineHead } from "./SpineHead";
 import { ListIntroLayout, songCount } from "./TrackList";
 import { useLocalisation } from "@/localisation/localisation";
@@ -117,6 +130,17 @@ const useWholeOrder = (
   return { load, shown: whole ?? (last?.sorted === sorted ? last.order : null), current: whole };
 };
 
+/** What finds genre [id]'s songs, by Track id, read a slice a turn (`readGenreFindTexts`). */
+const genreFindTextsQuery = (id: number) =>
+  libraryQuery<ReadonlyMap<number, PlaylistFindText>>(
+    `genreFindTexts:${id}`,
+    { tracks: true },
+    // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
+    LibraryStore.use((store) => readGenreFindTexts(store, id, freeTurnEffect)).pipe(
+      namedWork("Genre find texts"),
+    ),
+  );
+
 const NO_IDS: readonly number[] = [];
 const NO_SUMMARIES: readonly SongSummary[] = [];
 const NO_ROWS: ReadonlyMap<number, SongRow> = new Map();
@@ -129,6 +153,11 @@ const NO_SPINE: readonly IndexEntry[] = [];
  * time around the screen, as Songs reads them. Play, Shuffle, taps and
  * selections act on the whole genre, reading its order at once if it hasn't
  * arrived yet. [opening] is undefined while it's read.
+ *
+ * Find in Genre (#2663) narrows the rows to the songs found in the whole
+ * genre. Nothing is read for it until its field is used; then the order, what
+ * finds each song and the index all come a turn at a time, and a query typed
+ * before they are in waits for them over the list as it was.
  */
 export function GenreSongList({
   genre,
@@ -148,7 +177,38 @@ export function GenreSongList({
 
   const { load, shown: whole, current } = useWholeOrder(genre.id, sort, opening);
   const ids = whole?.ids ?? opening?.order.ids ?? NO_IDS;
-  const { pages, version } = usePagedSongs(ids, opening?.songs ?? NO_SUMMARIES);
+  const [findWanted, setFindWanted] = useState(false);
+  const textsQuery = useMemo(() => genreFindTextsQuery(genre.id), [genre.id]);
+  const findTexts = useLibraryQuery(findWanted ? textsQuery : null, null);
+  const findTextsState = useLibraryQueryState(textsQuery.key);
+  const describe = useCallback((id: number) => findTexts?.get(id) ?? null, [findTexts]);
+  const find = useFindInLegendList(
+    list,
+    ids,
+    describe,
+    true,
+    false,
+    false,
+    whole !== null && findTexts !== null ? "inTurns" : "notYet",
+  );
+  if (!findWanted && find.wanted) setFindWanted(true);
+  const { found, shown: shownIds } = find;
+  // A query needs the whole order now, not once the screen settles.
+  const [orderFailed, setOrderFailed] = useState<GenreOrderLoad | null>(null);
+  const readWhole = useCallback(() => {
+    setOrderFailed(null);
+    void load?.whole().then((order) => {
+      if (order === null && !load.disposed()) setOrderFailed(load);
+    });
+  }, [load]);
+  useEffect(() => {
+    if (findWanted) readWhole();
+  }, [findWanted, readWhole]);
+  const findFailed =
+    hasFindQuery(find.query) &&
+    ((findTexts === null && findTextsState === "error") ||
+      (whole === null && load !== null && orderFailed === load));
+  const { pages, version } = usePagedSongs(shownIds, opening?.songs ?? NO_SUMMARIES);
   const spine = useSpineEntries(whole?.spine ?? NO_SPINE, list);
 
   // Play, Shuffle and taps wait for the opening (a press on the known header)
@@ -261,7 +321,12 @@ export function GenreSongList({
     [listSelection, load],
   );
   const { selection } = listSelection;
-  const { nearScreen, onViewableItemsChanged } = useRowsNearScreen(ids, pages, selection, want);
+  const { nearScreen, onViewableItemsChanged } = useRowsNearScreen(
+    shownIds,
+    pages,
+    selection,
+    want,
+  );
   useEffect(() => {
     if (selection === null) {
       for (const controller of rowReads.current) controller.abort();
@@ -276,16 +341,18 @@ export function GenreSongList({
     want(nearScreen());
   }, [selection, load, want, nearScreen, opening]);
 
-  const { listProps } = useListScroll(0);
+  const { listProps } = useListScroll(find.initialOffset);
   const source = useCallback((id: number) => songsListEntry(id, pages.rowOf(id)), [pages]);
 
   return (
-    <View className="flex-1">
+    <FindFrame find={find} of="genre">
       <SongList
         {...listProps}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         ref={list}
         className="flex-1"
-        data={ids}
+        data={shownIds}
         keyExtractor={songIdKey}
         song={source}
         extraData={version}
@@ -294,24 +361,43 @@ export function GenreSongList({
         onPlay={(id) => play(id)}
         onMenu={(id, options) => openTrackActionsById(id, options)}
         onSongSwipe={(id, shown) => runSummarySwipe(id, shown)}
-        spine={spine}
+        spine={found === null ? spine : undefined}
         onViewableItemsChanged={onViewableItemsChanged}
         contentContainerStyle={{
           paddingLeft: grid.margin,
           paddingRight: grid.margin,
           // Lets the last row scroll out from under the floating mini player (or selection bar).
           paddingBottom: bottomInset,
+          minHeight: find.minHeight,
         }}
+        initialScrollOffset={find.initialScrollOffset}
         ListHeaderComponent={
           <SpineHead spine={spine}>
-            <ListIntroLayout
-              line={songCount(opening?.genre.trackCount ?? genre.trackCount, strings)}
-              onPlay={() => play(undefined)}
-              onShuffle={() => play(undefined, { shuffle: true })}
+            <FindHead
+              find={find}
+              of="genre"
+              header={
+                <ListIntroLayout
+                  line={songCount(opening?.genre.trackCount ?? genre.trackCount, strings)}
+                  onPlay={() => play(undefined)}
+                  onShuffle={() => play(undefined, { shuffle: true })}
+                />
+              }
             />
+            {findFailed && (
+              <LibraryReadNote
+                queryKey={textsQuery.key}
+                state="error"
+                list="songMatches"
+                onRetry={() => {
+                  if (findTextsState === "error") retryLibraryQuery(textsQuery.key);
+                  if (whole === null) readWhole();
+                }}
+              />
+            )}
           </SpineHead>
         }
       />
-    </View>
+    </FindFrame>
   );
 }

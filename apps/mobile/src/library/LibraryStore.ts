@@ -375,10 +375,12 @@ import {
 } from "@wave/client/db/credits";
 import {
   selectGenreOpening,
+  selectGenreFindTexts,
   selectGenreOrderSlice,
   type GenreCursor,
   type GenreOpening,
   type GenreOrderSlice,
+  type GenreFindTexts,
 } from "@wave/client/db/genrePages";
 
 import { songArtwork } from "@wave/client/db/songArtwork";
@@ -1062,6 +1064,11 @@ export class LibraryStore extends Context.Service<
       sort: LibrarySongSort,
       cursor: GenreCursor | null,
     ) => Effect.Effect<GenreOrderSlice | null, LibraryStoreError>;
+    /** What finds the next stretch of a genre's songs after the Track [after] (from the first without one). */
+    readonly genreFindTexts: (
+      id: number,
+      after: number | null,
+    ) => Effect.Effect<GenreFindTexts, LibraryStoreError>;
 
     /** The indexed files under [roots], for an incremental scan to skip the unchanged ones. */
     readonly knownFiles: (
@@ -2979,6 +2986,12 @@ const make = Effect.gen(function* () {
         "order the genre",
         (db) => selectGenreOrderSlice(db, id, sort, cursor),
         (result) => result?.ids.length ?? 0,
+      ),
+    genreFindTexts: (id, after) =>
+      attempt(
+        "read the genre's songs to find",
+        (db) => selectGenreFindTexts(db, id, after),
+        (result) => result.texts.length,
       ),
 
     getGenre: (id) =>
