@@ -4966,6 +4966,7 @@ export {
   markedVideoGone,
   onlineOnlyPlaylists,
   otherVersionOf,
+  joinPlaylistHealth,
   playlistHealth,
   playlistHealthCount,
   playlistHealthEntry,

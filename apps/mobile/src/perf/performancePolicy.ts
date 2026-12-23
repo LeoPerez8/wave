@@ -1453,6 +1453,12 @@ export const BACKGROUND_JOBS: Record<string, { readonly turns: string }> = {
  * docs/performance/1358-frozen-tabs-memory.md.
  */
 export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
+  "library/playlistHealth.ts#seen": {
+    bound: "one mark per live playlist, dropped at the next count once it's deleted",
+  },
+  "library/playlistHealth.ts#editedTracks": {
+    bound: "the Library songs edited since the last count, emptied at the next, 2 s after a change",
+  },
   "library/playlistHealth.ts#writing": {
     bound: "the video ids whose gone mark is being written now, each removed once its write ends",
   },

@@ -9,6 +9,7 @@ import { SettingsSwitch } from "@/components/SettingsSwitch";
 import { useScanRoots, useScanStatus } from "@/library/hooks";
 import { ensureEntrySwaps } from "@/library/entrySwaps";
 import { ensureLibraryHealth, useHealthCount } from "@/library/libraryHealth";
+import { ensurePlaylistHealth } from "@/library/playlistHealth";
 import { importBlackPlayerStats } from "@/library/importBlackPlayerStats";
 import { setSkipVoiceNotes, startRescan } from "@/library/runtime";
 import { useSkipVoiceNotes } from "@/settings/skipVoiceNotes";
@@ -45,8 +46,9 @@ function LibraryHealthRow({ scanning }: { scanning: boolean }) {
   const count = useHealthCount();
   useEffect(() => {
     ensureLibraryHealth();
-    // Swapped for You is in memory before the page opens, as its counts are.
+    // Swapped for You and the Playlists counts are in memory before the page opens.
     ensureEntrySwaps();
+    ensurePlaylistHealth();
   }, []);
   return (
     <View style={{ marginTop: SECTION_GAP }}>

@@ -502,10 +502,14 @@ import {
 } from "@wave/client/db/videoOriginals";
 import {
   markEntriesVideoGone,
+  playlistHealthSteps,
   replaceGoneEntry,
   searchEntriesAgain,
+  selectPlaylistCountMarks,
   selectPlaylistHealthRows,
+  selectPlaylistsHolding,
   unmarkEntriesVideoGone,
+  type PlaylistHealthPart,
   type PlaylistHealthWritten,
 } from "@wave/client/db/playlistHealth";
 import {
@@ -950,11 +954,23 @@ export class LibraryStore extends Context.Service<
       syncId: string,
       ytSong: string,
     ) => Effect.Effect<EntrySwapsWritten, LibraryStoreError>;
-    /** Every live playlist entry, as Library Health's Playlists section counts it. */
-    readonly listPlaylistHealthRows: Effect.Effect<
-      ReturnType<typeof selectPlaylistHealthRows>,
+    /** Every live playlist's name and entries' revision: which changed since they were counted. */
+    readonly playlistCountMarks: Effect.Effect<
+      ReturnType<typeof selectPlaylistCountMarks>,
       LibraryStoreError
     >;
+    /** The playlists holding one of the Library's [trackIds] (null: any Library song). */
+    readonly playlistsHolding: (
+      trackIds: readonly number[] | null,
+    ) => Effect.Effect<readonly number[], LibraryStoreError>;
+    /**
+     * The playlists [playlistIds] as Library Health's Playlists section counts them, in steps;
+     * [marked]: only their entries whose video is marked gone.
+     */
+    readonly countPlaylists: (
+      playlistIds: readonly number[],
+      options?: { readonly marked?: boolean },
+    ) => Effect.Effect<readonly PlaylistHealthPart[], LibraryStoreError>;
     /** YouTube said [videoId] is gone: the entries holding it are marked so, stamped to sync. */
     readonly markVideoGone: (
       videoId: string,
@@ -2913,7 +2929,24 @@ const make = Effect.gen(function* () {
         undoEntrySwapWrite(db, syncId, ytSong, Date.now()),
       ),
 
-    listPlaylistHealthRows: attempt("count playlist health", (db) => selectPlaylistHealthRows(db)),
+    playlistCountMarks: attempt("read the playlists' revisions", (db) =>
+      selectPlaylistCountMarks(db),
+    ),
+
+    playlistsHolding: (trackIds) =>
+      attempt("find the playlists holding songs", (db) => selectPlaylistsHolding(db, trackIds)),
+
+    // Off the JS thread, each entry decoded in a step of its own (#2701).
+    countPlaylists: (playlistIds, options) =>
+      playlistIds.length === 0
+        ? Effect.succeed([])
+        : attemptStepped(
+            "count playlist health",
+            "playlistHealth",
+            (db) => selectPlaylistHealthRows(db, playlistIds, options),
+            playlistHealthSteps,
+            (parts) => parts.reduce((sum, part) => sum + part.items.length, 0),
+          ),
 
     markVideoGone: (videoId) =>
       writeAttempt("mark a gone video's entries", () =>
