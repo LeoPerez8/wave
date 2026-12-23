@@ -140,7 +140,7 @@ const [
       export const Path = "path";
     `),
     "@/localisation/localisation": stubModule(
-      `export const useLocalisation = () => ({ strings: { settings: { close: "Close" }, library: { more: "More" }, itemActions: { expandMenu: "Expand menu", collapseMenu: "Collapse menu" } } });`,
+      `export const useLocalisation = () => ({ language: "en", strings: { settings: { close: "Close" }, library: { more: "More" }, itemActions: { expandMenu: "Expand menu", collapseMenu: "Collapse menu" } } });`,
     ),
     "@/glass/Glass": stubModule(`export const Glass = "glass";`),
     "@/lib/screenReader": stubModule(

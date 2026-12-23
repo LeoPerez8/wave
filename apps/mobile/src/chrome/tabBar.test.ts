@@ -155,7 +155,7 @@ const drawn = async () => {
   await act(() => {
     renderer = create(createElement(TabBar, { onTabTap: onTabTap as never }));
   });
-  return { close: () => act(() => renderer!.unmount()) };
+  return { root: renderer!.root, close: () => act(() => renderer!.unmount()) };
 };
 
 test("a tab switch draws again only the tab left and the tab shown", async () => {
@@ -243,5 +243,24 @@ test("while an invite waits, the Library tab reads so, and no other tab draws ag
   } finally {
     setInvitesWaiting(false);
     await bar.close();
+  }
+});
+
+test("at large text every tab name grows to the one size the longest has room for", async () => {
+  const phone = globalThis as { waveFontScale?: number };
+  // Past Android's largest, as these tabs' names are short.
+  phone.waveFontScale = 3;
+  const bar = await drawn();
+  try {
+    const sizes = bar.root
+      .findAll((node) => typeof node.type === "string" && BAR.includes(node.children[0] as string))
+      .map((name) => Object.assign({}, ...[name.props.style].flat(9)) as { fontSize: number })
+      .map(({ fontSize }) => fontSize);
+    assert.equal(sizes.length, BAR.length - 1);
+    assert.ok(sizes[0]! > 12 && sizes[0]! < 36, String(sizes[0]));
+    assert.equal(new Set(sizes).size, 1);
+  } finally {
+    await bar.close();
+    delete phone.waveFontScale;
   }
 });
