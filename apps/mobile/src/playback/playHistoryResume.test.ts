@@ -159,6 +159,10 @@ const report = (key: string, change: Partial<NativePlayerState> = {}): void => {
   };
   emit("onPlaybackState", native.state);
 };
+/** The player has played its song since [at] without a break. */
+const since = (at: number): Partial<NativePlayerState> => ({
+  listening: { startedAt: at, listenedMs: 0, playingSince: at },
+});
 const moveTo = (key: string, reason: ItemTransitionEvent["reason"]): void => {
   emit("onItemTransition", { itemId: key, reason, commandNumber: 0 });
   report(key, { positionMs: 0 });
@@ -203,7 +207,7 @@ beforeEach(() => {
   native.resumed = false;
   native.gate = Promise.withResolvers<void>();
   queue.queueState.set(EMPTY_QUEUE);
-  queue.pickedUpQueue.set(null);
+  queue.queuePickup.set(null);
   player.playbackState.set(idle);
   tracks.queueTracks.set(new Map());
 });
@@ -217,7 +221,7 @@ afterEach(async () => {
 test("a song the player resumed has its play once the queue is back, from when it started", async () => {
   native.resumed = true;
   const [first, second] = await startJs(albumQueue(["11", "12"]));
-  report(first!, { playingSince: HEARD_AT - 4_000 });
+  report(first!, since(HEARD_AT - 4_000));
   await settled();
   assert.deepEqual(history(), []);
   pass(1_000);
@@ -237,7 +241,7 @@ test("a resumed song the player reports only after the queue is back starts when
   const [first, second] = await startJs(albumQueue(["11", "12"]));
   native.state = null;
   await queueBack();
-  report(first!, { playingSince: HEARD_AT - 4_000 });
+  report(first!, since(HEARD_AT - 4_000));
   pass(20_000);
   moveTo(second!, "seek");
   assert.deepEqual(history(), [
@@ -249,7 +253,7 @@ test("a resumed song the player reports only after the queue is back starts when
 test("a resumed song skipped before the queue is back keeps its play, and so does the next", async () => {
   native.resumed = true;
   const [first, second] = await startJs(albumQueue(["11", "12"]));
-  report(first!, { playingSince: HEARD_AT - 4_000 });
+  report(first!, since(HEARD_AT - 4_000));
   pass(2_000);
   moveTo(second!, "seek");
   pass(1_000);
@@ -263,7 +267,7 @@ test("a resumed song skipped before the queue is back keeps its play, and so doe
 test("a resumed song that ends before the queue is back is played through", async () => {
   native.resumed = true;
   const [only] = await startJs(albumQueue(["11"]));
-  report(only!, { playingSince: HEARD_AT - 4_000 });
+  report(only!, since(HEARD_AT - 4_000));
   pass(3_000);
   report(only!, { status: "ended", isPlaying: false });
   await queueBack();
@@ -273,11 +277,16 @@ test("a resumed song that ends before the queue is back is played through", asyn
 test("a pause before the queue is back isn't listened to", async () => {
   native.resumed = true;
   const [first, second] = await startJs(albumQueue(["11", "12"]));
-  report(first!, { playingSince: HEARD_AT });
+  report(first!, since(HEARD_AT));
   pass(2_000);
-  report(first!, { isPlaying: false, playWhenReady: false, playingSince: null });
+  report(first!, {
+    isPlaying: false,
+    playWhenReady: false,
+    listening: { startedAt: HEARD_AT, listenedMs: 2_000, playingSince: null },
+  });
   pass(5_000);
-  report(first!, { playingSince: HEARD_AT + 7_000 });
+  const listening = { startedAt: HEARD_AT, listenedMs: 2_000, playingSince: HEARD_AT + 7_000 };
+  report(first!, { listening });
   await queueBack();
   pass(10_000);
   moveTo(second!, "auto");
@@ -298,7 +307,7 @@ test("a resumed streamed song is recorded with its song", async () => {
   savedYtTracks.push(tracks.toYtQueueTrack(song, null));
   native.resumed = true;
   const [first] = await startJs(albumQueue(["yt:aaaaaaaaaaa"]));
-  report(first!, { playingSince: HEARD_AT });
+  report(first!, since(HEARD_AT));
   await queueBack();
   assert.equal(rows[0]?.song?.title, "Invented");
 });
@@ -319,14 +328,61 @@ test("the play on record goes on when JS restarts mid-song", async () => {
   onRecord = goingOn;
   rows = [goingOn];
   const [first, second] = await startJs(albumQueue(["11", "12"]));
-  report(first!, { playingSince: HEARD_AT - 62_000 });
+  report(first!, since(HEARD_AT - 62_000));
   pass(1_000);
   await queueBack();
   pass(29_000);
   moveTo(second!, "auto");
   assert.deepEqual(history(), [
-    ["11", -62_000, 90, "completed"],
+    ["11", -62_000, 92, "completed"],
     ["12", 30_000, 0, "going on"],
+  ]);
+});
+
+test("what played while JS was away counts once JS is back", async () => {
+  // JS went away 2 s into the song, and is back a minute later.
+  onRecord = { ...goingOn, listenedMs: 2_000, counted: false };
+  rows = [onRecord];
+  const [first, second] = await startJs(albumQueue(["11", "12"]));
+  report(first!, since(HEARD_AT - 62_000));
+  await queueBack();
+  pass(10_000);
+  moveTo(second!, "seek");
+  assert.deepEqual(history(), [
+    ["11", -62_000, 72, "skipped"],
+    ["12", 10_000, 0, "going on"],
+  ]);
+  assert.equal(rows[0]!.counted, true);
+});
+
+test("a song the player went on to while JS was away has its play from its start", async () => {
+  onRecord = goingOn;
+  rows = [goingOn];
+  const saved = albumQueue(["11", "12"]);
+  await startJs(saved);
+  report(saved.entries[1]!.key, since(HEARD_AT - 60_000));
+  await queueBack();
+  pass(10_000);
+  report(saved.entries[1]!.key, { status: "ended", isPlaying: false });
+  assert.deepEqual(history().slice(1), [["12", -60_000, 70, "completed"]]);
+});
+
+test("a song fading out plays to its end over a file that won't open", async () => {
+  const [first, second, third] = await startJs(albumQueue(["11", "12", "13"]));
+  report(first!, since(HEARD_AT));
+  await queueBack();
+  pass(190_000);
+  moveTo(second!, "crossfade");
+  pass(1_000);
+  report(second!, { status: "idle", isPlaying: false, fadePlaying: true });
+  pass(100);
+  moveTo(third!, "error");
+  pass(8_900);
+  emit("onCrossfade", { at: Date.now() });
+  assert.deepEqual(history(), [
+    ["11", 0, 200, "completed"],
+    ["12", 190_000, 1, "interrupted"],
+    ["13", 191_100, 0, "going on"],
   ]);
 });
 
@@ -334,12 +390,12 @@ test("the play on record ends once when its song is skipped before the queue is 
   onRecord = goingOn;
   rows = [goingOn];
   const [first, second] = await startJs(albumQueue(["11", "12"]));
-  report(first!, { playingSince: HEARD_AT - 62_000 });
+  report(first!, since(HEARD_AT - 62_000));
   pass(2_000);
   moveTo(second!, "seek");
   await queueBack();
   assert.deepEqual(history(), [
-    ["11", -62_000, 62, "skipped"],
+    ["11", -62_000, 64, "skipped"],
     ["12", 2_000, 0, "going on"],
   ]);
 });
@@ -367,8 +423,8 @@ test("a play started here starts when the player reports it, and has one row", a
     ) as Effect.Effect<void>,
   );
   const [first, second] = queue.queueState.get().entries.map((entry) => entry.key);
-  report(first!, { playingSince: HEARD_AT - 50 });
-  report(first!, { playingSince: HEARD_AT - 50 });
+  report(first!, since(HEARD_AT - 50));
+  report(first!, since(HEARD_AT - 50));
   pass(130_000);
   moveTo(second!, "auto");
   assert.deepEqual(history(), [
@@ -379,7 +435,7 @@ test("a play started here starts when the player reports it, and has one row", a
 
 test("a file the player passed over has no play, and the queue follows to the next song", async () => {
   const [first, second, third] = await startJs(albumQueue(["11", "12", "13"]));
-  report(first!, { playingSince: HEARD_AT });
+  report(first!, since(HEARD_AT));
   await queueBack();
   pass(130_000);
   // The second song's file won't open: the player moves on from it by itself.
@@ -400,7 +456,7 @@ test("what the player reported of a queue that never came back starts no play in
   const saved = albumQueue(["11", "12"]);
   await startJs(saved);
   native.saved = null;
-  report(saved.entries[0]!.key, { playingSince: HEARD_AT });
+  report(saved.entries[0]!.key, since(HEARD_AT));
   native.gate.resolve();
   await settled();
   pass(60_000);
@@ -408,4 +464,38 @@ test("what the player reported of a queue that never came back starts no play in
   queue.queueState.set(albumQueue(["21", "22"]));
   report(queue.queueState.get().entries[0]!.key);
   assert.deepEqual(history(), [["21", 60_000, 0, "going on"]]);
+});
+
+test("a queue the player resumes with JS up, after none came back, has its play", async () => {
+  const saved = albumQueue(["11", "12"]);
+  await startJs(saved);
+  const kept = native.saved;
+  native.saved = null;
+  native.keys = [];
+  native.gate.resolve();
+  await settled();
+  assert.deepEqual(queue.queuePickup.get(), { queue: null });
+  native.saved = kept;
+  native.keys = saved.entries.map((entry) => entry.key);
+  native.resumed = true;
+  pass(60_000);
+  emit("onItemTransition", { itemId: native.keys[0], reason: "playlist", commandNumber: 0 });
+  report(native.keys[0]!, since(HEARD_AT + 60_000));
+  pass(1_000);
+  await settled();
+  assert.deepEqual(history(), [["11", 60_000, 1, "going on"]]);
+});
+
+test("a restore that fails says so, and nothing waits for it from then on", async () => {
+  const [first] = await startJs(albumQueue(["11"]));
+  native.gate.promise.catch(() => undefined);
+  native.gate.reject(new Error("no player"));
+  await settled();
+  assert.deepEqual(queue.queuePickup.get(), { queue: null });
+  report(first!, since(HEARD_AT));
+  pass(1_000);
+  // A new queue counts its entries from the start again, so its keys are the old one's.
+  queue.queueState.set(albumQueue(["21"]));
+  report(queue.queueState.get().entries[0]!.key);
+  assert.deepEqual(history(), [["21", 1_000, 0, "going on"]]);
 });

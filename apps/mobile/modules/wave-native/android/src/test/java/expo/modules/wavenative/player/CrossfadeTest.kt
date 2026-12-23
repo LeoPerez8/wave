@@ -216,6 +216,10 @@ class CrossfadeTest {
     assertSame(outgoing, service.second)
     assertEquals(level, outgoing.level, 0.01f)
     assertEquals(0f, service.main.level, 0.01f)
+    assertTrue(fade.fadePlaying)
+    service.mainWantsToPlay = false
+    assertFalse(fade.fadePlaying)
+    service.mainWantsToPlay = true
     // Another song picked still cuts it.
     fade.moved("d")
     assertNull(service.second)

@@ -7,6 +7,7 @@ import type {
   SavedQueueParts,
   SeekSource,
   SongChangeCause,
+  PlayerListening,
 } from "@wave/core";
 import { NativeModule, requireNativeModule } from "expo";
 
@@ -53,11 +54,10 @@ export interface NativePlayerState extends PlayerPosition {
   readonly status: "idle" | "buffering" | "ready" | "ended";
   readonly isPlaying: boolean;
   readonly playWhenReady: boolean;
-  /**
-   * Wall-clock time (ms) this song has played since without a break: before JS was up, for one
-   * the player resumed itself. Null or missing while it doesn't play.
-   */
-  readonly playingSince?: number | null;
+  /** How long the player has played this song, JS running or not. Null or missing before it plays. */
+  readonly listening?: PlayerListening | null;
+  /** Whether a crossfade's outgoing song sounds under this one, or under a file that won't open. */
+  readonly fadePlaying?: boolean;
   /** Native network pause; false again on resume, cancellation or the ten-minute timeout. */
   readonly waitingForConnection: boolean;
   /**

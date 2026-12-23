@@ -671,7 +671,14 @@ class WavePlayerModule : Module() {
       "status" to PlayerEvents.status(player.playbackState),
       "isPlaying" to player.isPlaying,
       "playWhenReady" to player.playWhenReady,
-      "playingSince" to PlayingSince.session.of(item?.mediaId)?.toDouble(),
+      "listening" to PlayerListening.session.of(item?.mediaId)?.let {
+        mapOf(
+          "startedAt" to it.startedAtMs.toDouble(),
+          "listenedMs" to it.listenedMs.toDouble(),
+          "playingSince" to it.playingSinceMs?.toDouble(),
+        )
+      },
+      "fadePlaying" to (CrossfadeLink.fadePlaying?.invoke() == true),
       "waitingForConnection" to StreamReconnectLink.waitingForConnection,
       "waitRanOut" to StreamReconnectLink.waitRanOut,
       "errorCode" to YtStreamFailure.codeOf(player.playerError?.cause?.message),

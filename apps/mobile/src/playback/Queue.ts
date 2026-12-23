@@ -105,10 +105,11 @@ export interface PickedUpQueue {
 }
 
 /**
- * The last queue picked back up from the player, set right after `queueState` has it; null
- * until then. `PlayHistory` waits for it to know the songs the player already reported.
+ * How picking the queue back up from the player ended: with the queue, set right after
+ * `queueState` has it, or without one (nothing saved, or a failure). Null while it hasn't ended.
+ * `PlayHistory` waits for it to know the songs the player already reported.
  */
-export const pickedUpQueue = makeExternalStore<PickedUpQueue | null>(null);
+export const queuePickup = makeExternalStore<{ readonly queue: PickedUpQueue | null } | null>(null);
 
 /**
  * Where the queue's playback was started from: `auto` once Android Auto
@@ -916,7 +917,7 @@ export const layer = Layer.effect(
       const source = yield* player.savedQueueSource;
       if (source !== null) queueSource.set(source);
       queueState.set(saved);
-      pickedUpQueue.set({ currentKey: native.currentKey, resumedByPlayer });
+      queuePickup.set({ queue: { currentKey: native.currentKey, resumedByPlayer } });
       // The player kept the repeat it had, which may not be what this queue asks of it.
       appliedRepeat = null;
       if (native.currentKey !== null) {
@@ -927,7 +928,14 @@ export const layer = Layer.effect(
         else yield* apply("restore")(outcome);
       }
       yield* applyRepeat(queueState.get());
-    }).pipe(Effect.catch(() => Effect.void));
+    }).pipe(
+      Effect.catch(() => Effect.void),
+      Effect.ensuring(
+        Effect.sync(() => {
+          if (queuePickup.get() === null) queuePickup.set({ queue: null });
+        }),
+      ),
+    );
 
     // The notification's (and Auto's) shuffle follows the queue, whether the app or the car
     // changed it, and its Favorite button the playing song's star. Repeat goes too: the
@@ -1130,6 +1138,7 @@ export const layer = Layer.effect(
         queueState.get().entries.length === 0 &&
         !native.keys.includes(event.itemId)
       ) {
+        queuePickup.set(null);
         Effect.runFork(lane.withPermit(restore));
         return;
       }

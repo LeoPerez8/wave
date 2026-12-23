@@ -138,11 +138,16 @@ class PlaybackService : MediaLibraryService() {
     player.playWhenReady &&
       (player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_BUFFERING)
 
-  private fun notePlaying(player: Player, moved: Boolean) = PlayingSince.session.update(
-    player.currentMediaItem?.mediaId, player.isPlaying, moved, System.currentTimeMillis(),
+  private fun notePlaying(player: Player, moved: Boolean) = PlayerListening.session.update(
+    player.currentMediaItem?.mediaId,
+    player.isPlaying,
+    moved,
+    over = player.playbackState == Player.STATE_ENDED ||
+      (player.playbackState == Player.STATE_IDLE && !StreamReconnectLink.waitingForConnection),
+    System.currentTimeMillis(),
   )
 
-  /** Tells [runtimeHold] when the session's player starts and stops playing, and [PlayingSince] since when. */
+  /** Tells [runtimeHold] when the session's player starts and stops playing, and [PlayerListening] for how long it does. */
   private val runtimeListener = object : Player.Listener {
     override fun onEvents(player: Player, events: Player.Events) {
       if (events.containsAny(*RUNTIME_EVENTS)) runtimeHold.update(playsOrWantsTo(player))
@@ -879,6 +884,7 @@ class PlaybackService : MediaLibraryService() {
       if (crossfade.smartBeats == null) BeatWindows.clear()
       scheduleCrossfade()
     }
+    CrossfadeLink.fadePlaying = { crossfade.fadePlaying }
     NotificationAccent.init(this)
     setMediaNotificationProvider(WaveNotificationProvider(this, ::networkSubText))
     stopAccent = NotificationAccent.state.listen { triggerNotificationUpdate() }
@@ -1138,6 +1144,7 @@ class PlaybackService : MediaLibraryService() {
     main.removeCallbacks(crossfadeTick)
     BeatWindows.clear()
     CrossfadeLink.onOverlapChanged = null
+    CrossfadeLink.fadePlaying = null
     crossfade.interrupt(CrossfadeEnd.Stopped)
     exoPlayer?.let { ResumeStore.savePlayer(it, withItems = false) }
     exoPlayer = null

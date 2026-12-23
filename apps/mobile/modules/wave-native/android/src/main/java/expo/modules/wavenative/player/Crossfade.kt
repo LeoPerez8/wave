@@ -467,6 +467,9 @@ class Crossfade(private val host: CrossfadeHost) {
   /** Whether an overlap's outgoing song still sounds. */
   val fadingOut: Boolean get() = (phase as? Fading)?.outgoing != null
 
+  /** [fadingOut], with the player not paused. */
+  val fadePlaying: Boolean get() = fadingOut && host.mainWantsToPlay
+
   /**
    * The song being faded into failed, and the session's player is about to move to [key]
    * instead: that one fades in from its start, while the outgoing song fades out as it was.

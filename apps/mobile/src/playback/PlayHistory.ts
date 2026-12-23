@@ -6,13 +6,15 @@ import {
   parseTrackId,
   playSoFar,
   recordedPlayContext,
-  resumePlay,
+  pickUpPlay,
   trackPlays,
   type PlaybackSignal,
   type PlayEnd,
   type PlayTrack,
   type PlayEvent,
+  type PlayTrackerResult,
   type PlayTrackerState,
+  type PlayerListening,
   type PositionReport,
 } from "@wave/core";
 import * as Effect from "effect/Effect";
@@ -29,7 +31,7 @@ import { withSyncLibraryReads } from "@/library/syncLibraryReads";
 import { Player, playbackState, positionState, type PlaybackState } from "./Player";
 import { observePlayCheckpoints } from "@wave/client/playCheckpoints";
 import { magicSession } from "./magicSessionStore";
-import { pickedUpQueue, queueSource, queueState } from "./Queue";
+import { queuePickup, queueSource, queueState } from "./Queue";
 import { queuedYtSong, queueTracks } from "./queueTracks";
 
 /** Bumped whenever a play starts or ends; Stats re-read on it while focused (`useFocusedVersion`). */
@@ -162,7 +164,8 @@ const identity = (play: PlayEvent): string => `${play.trackId}:${play.startedAt}
  * when a play starts and ends; a play is written as it starts and kept up to
  * date (on pause, every 15 s, on leaving the app), so one cut short by Wave's
  * process dying is still on record, as interrupted (or stopped, if paused).
- * When JS restarts while the player kept going, the play on record goes on.
+ * When JS restarts while the player kept going, the play on record goes on, or
+ * the song played meanwhile has its own (Core's `pickUpPlay`).
  * What the player reports before its queue is picked back up waits for it.
  * During a crossfade the outgoing song's play goes on, alongside the next
  * one's, until its fade ends.
@@ -175,12 +178,10 @@ export const layer = Layer.effectDiscard(
     let tracker = EMPTY_PLAY_TRACKER;
     const rowIds = new Map<string, number>();
     let wasPlaying = false;
-    // Whether the player keeping a play going through a JS restart was checked for.
-    let resumeChecked = false;
+    // Whether the queue was picked back up, and the play of the song it is on is still to be.
+    let pickingUp = false;
     // The entry whose play on record goes on: the one the player kept playing as JS restarted.
     let keptPlayingKey: string | null = null;
-    // Whether the next play to open is one the player resumed itself, playing before JS was up.
-    let openedByPlayer = false;
     // What the player reported before its queue was picked back up, in order, and the entry it was on.
     let waiting: { readonly key: string; readonly signals: (() => void)[] } | null = null;
     const saveProgress = (): void => {
@@ -192,8 +193,7 @@ export const layer = Layer.effectDiscard(
       }
     };
 
-    const feed = (signal: PlaybackSignal): void => {
-      const result = trackPlays(tracker, signal);
+    const follow = (result: PlayTrackerResult): void => {
       tracker = result.state;
       for (const step of result.steps) {
         // The play's row, if it has one: a play the store couldn't record changed no history.
@@ -221,20 +221,16 @@ export const layer = Layer.effectDiscard(
       }
       playTracker.set(tracker);
     };
+    const feed = (signal: PlaybackSignal): void => follow(trackPlays(tracker, signal));
 
-    /**
-     * The first time a play could open, checks whether the player kept it going
-     * while JS restarted; if so, the play on record goes on instead.
-     */
-    const resume = (signal: StateSignal): void => {
-      if (resumeChecked || tracker.play !== null || signal.track === null) return;
-      resumeChecked = true;
-      if (signal.key === null || signal.key !== keptPlayingKey) return;
-      const latest = write(store.latestPlay);
-      const resumed = latest === null ? null : resumePlay(latest.play, signal);
-      if (latest === null || resumed === null) return;
-      tracker = resumed;
-      rowIds.set(identity(latest.play), latest.id);
+    /** Picks up the play of the song the player was on before the queue was back. */
+    const pickUp = (signal: StateSignal, listening: PlayerListening | null): void => {
+      if (!pickingUp || tracker.play !== null || signal.track === null) return;
+      pickingUp = false;
+      const latest = signal.key === keptPlayingKey ? write(store.latestPlay) : null;
+      // The row of the play on record, should it go on.
+      if (latest !== null) rowIds.set(identity(latest.play), latest.id);
+      follow(pickUpPlay(latest?.play ?? null, signal, listening));
     };
 
     /**
@@ -242,29 +238,37 @@ export const layer = Layer.effectDiscard(
      * and no play open, a report of entry [key] waits for the queue to be picked back up from the
      * player, and so does everything after it.
      */
-    const whenQueued = (key: string | null, follow: () => void): void => {
+    const whenQueued = (key: string | null, followReport: () => void): void => {
       if (queueState.get().entries.length > 0) {
         // Another queue came instead: its keys aren't the ones reported.
         waiting = null;
       } else if (waiting !== null) {
-        waiting.signals.push(follow);
+        waiting.signals.push(followReport);
         return;
-      } else if (key !== null && tracker.play === null && tracker.fading === null) {
-        waiting = { key, signals: [follow] };
+      } else if (
+        queuePickup.get() === null &&
+        key !== null &&
+        tracker.play === null &&
+        tracker.fading === null
+      ) {
+        waiting = { key, signals: [followReport] };
         return;
       }
-      follow();
+      followReport();
     };
 
     const onPickedUp = (): void => {
-      const pickedUp = pickedUpQueue.get();
-      if (pickedUp === null) return;
-      const { currentKey, resumedByPlayer } = pickedUp;
+      const pickup = queuePickup.get();
+      if (pickup === null) return;
       const reported = waiting;
       waiting = null;
+      // No queue came back: nothing says what the songs reported were.
+      if (pickup.queue === null) return;
+      const { currentKey, resumedByPlayer } = pickup.queue;
       keptPlayingKey = keptPlayingEntry(reported?.key ?? currentKey, { resumedByPlayer });
-      openedByPlayer = resumedByPlayer;
-      for (const follow of reported?.signals ?? []) follow();
+      pickingUp = true;
+      if (reported === null) onPlaybackState();
+      else for (const followReport of reported.signals) followReport();
     };
 
     const followState = (state: PlaybackState, position: PositionReport, at: number): void => {
@@ -294,15 +298,12 @@ export const layer = Layer.effectDiscard(
           state.errorCode === "ytOffline" ||
           (key !== null && leavingStalledEntry.get() === key),
         playing: state.isPlaying,
+        fadePlaying: state.fadePlaying === true,
         durationMs: position.durationMs,
         track: noTrackNeeded ? null : trackFor(key),
       };
-      resume(signal);
-      const { playingSince } = state;
-      if (openedByPlayer && tracker.play === null && signal.playing && signal.track !== null) {
-        openedByPlayer = false;
-        feed({ ...signal, at: Math.min(at, playingSince ?? at) });
-      } else feed(signal);
+      pickUp(signal, state.listening ?? null);
+      feed(signal);
       const pausedOrResumed = wasPlaying !== state.isPlaying;
       wasPlaying = state.isPlaying;
       if (pausedOrResumed) saveProgress();
@@ -359,7 +360,7 @@ export const layer = Layer.effectDiscard(
         const appState = AppState.addEventListener("change", (next) => {
           if (next !== "active") saveProgress();
         });
-        const unsubscribePickedUp = pickedUpQueue.subscribe(onPickedUp);
+        const unsubscribePickedUp = queuePickup.subscribe(onPickedUp);
         onPickedUp();
         // The player may already be playing (JS restarted while it kept going).
         onPlaybackState();

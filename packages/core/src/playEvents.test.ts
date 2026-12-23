@@ -13,10 +13,11 @@ import {
   reduceQueue,
   queueSourceAfter,
   RECAP_PLAY_CONTEXT,
-  resumePlay,
+  pickUpPlay,
   trackPlays,
   type PlayEvent,
   type PlayStep,
+  type PlayerListening,
   type PlaybackSignal,
   type PlayTrackerState,
   type QueueCommand,
@@ -500,7 +501,7 @@ describe("play source", () => {
   });
 
   test("a play picked back up after a JS restart keeps the source on record", () => {
-    const resumed = resumePlay(
+    const { state } = pickUpPlay(
       {
         trackId: "a",
         context: album,
@@ -512,9 +513,9 @@ describe("play source", () => {
         source: "auto",
       },
       playing(70_000, "1", "a"),
+      null,
     );
-    assert.ok(resumed);
-    assert.equal(playSoFar(resumed, 80_000)?.source, "auto");
+    assert.equal(playSoFar(state, 80_000)?.source, "auto");
   });
 });
 
@@ -551,7 +552,7 @@ describe("keptPlayingEntry", () => {
   });
 });
 
-describe("resumePlay", () => {
+describe("pickUpPlay", () => {
   test("JS reopening during a network wait picks up the existing play", () => {
     const { ended } = run([
       playing(1_000, "a", "yt:video"),
@@ -563,11 +564,11 @@ describe("resumePlay", () => {
       status: "idle",
       networkInterrupted: true,
     } as const;
-    const resumed = resumePlay(ended[0]!, signal);
-    assert.notEqual(resumed, null);
+    const { state } = pickUpPlay(ended[0]!, signal, null);
+    assert.notEqual(state.play, null);
     const result = run(
       [playing(61_000, "a", "yt:video"), { ...paused(81_000, "a", "yt:video"), status: "ended" }],
-      resumed!,
+      state,
     );
     assert.equal(result.started.length, 0);
     assert.equal(result.ended[0]!.listenedMs, 40_000);
@@ -587,9 +588,10 @@ describe("resumePlay", () => {
 
   /** Resumes `play`, failing the test when it isn't picked back up. */
   const resume = (play: PlayEvent, signal: StateSignal): PlayTrackerState => {
-    const resumed = resumePlay(play, signal);
-    assert.ok(resumed, "the play is picked back up");
-    return resumed;
+    const { state, steps } = pickUpPlay(play, signal, null);
+    assert.ok(state.play, "the play is picked back up");
+    assert.deepEqual(steps, []);
+    return state;
   };
 
   test("a play the player kept going while JS restarted goes on, so the whole listen counts", () => {
@@ -627,13 +629,79 @@ describe("resumePlay", () => {
   });
 
   test("a play that had ended, or of another track or context, isn't picked back up", () => {
-    assert.equal(resumePlay(recorded({ endReason: "completed" }), playing(1, "1", "a")), null);
-    assert.equal(resumePlay(recorded({ endReason: "skipped" }), playing(1, "1", "a")), null);
-    assert.equal(resumePlay(recorded(), playing(1, "1", "b")), null);
-    assert.equal(resumePlay(recorded(), playing(1, "1", "a", { context: null })), null);
-    assert.equal(resumePlay(recorded({ context: null }), playing(1, "1", "a")), null);
-    assert.equal(resumePlay(recorded(), { ...playing(1, "1", "a"), status: "idle" }), null);
-    assert.equal(resumePlay(recorded(), { ...playing(1, "1", "a"), track: null }), null);
+    const none = (play: PlayEvent, signal: StateSignal): void =>
+      assert.deepEqual(pickUpPlay(play, signal, null), { state: EMPTY_PLAY_TRACKER, steps: [] });
+    none(recorded({ endReason: "completed" }), playing(1, "1", "a"));
+    none(recorded({ endReason: "skipped" }), playing(1, "1", "a"));
+    none(recorded(), playing(1, "1", "b"));
+    none(recorded(), playing(1, "1", "a", { context: null }));
+    none(recorded({ context: null }), playing(1, "1", "a"));
+    none(recorded(), { ...playing(1, "1", "a"), status: "idle" });
+    none(recorded(), { ...playing(1, "1", "a"), track: null });
+  });
+
+  /** The play going on once JS is back at `signal`: its start, its listening then, and whether it is new. */
+  const back = (
+    play: PlayEvent | null,
+    signal: StateSignal,
+    heard: PlayerListening,
+  ): readonly [startedAt: number, listenedMs: number, isNew: boolean] | null => {
+    const { state, steps } = pickUpPlay(play, signal, heard);
+    const now = playSoFar(state, signal.at);
+    return now === null ? null : [now.startedAt, now.listenedMs, steps.length > 0];
+  };
+  const early = recorded({ listenedMs: 2_000 });
+
+  test("what the player played while JS was away counts, and its pauses don't", () => {
+    const at = playing(62_000, "1", "a");
+    const straight = { startedAt: 0, listenedMs: 0, playingSince: 0 };
+    assert.deepEqual(back(early, at, straight), [0, 62_000, false]);
+    const withPause = { startedAt: 0, listenedMs: 30_000, playingSince: 50_000 };
+    assert.deepEqual(back(early, at, withPause), [0, 42_000, false]);
+    const nowPaused = { startedAt: 0, listenedMs: 30_000, playingSince: null };
+    assert.deepEqual(back(early, paused(62_000, "1", "a"), nowPaused), [0, 30_000, false]);
+  });
+
+  test("a song that ended while JS was away was played through", () => {
+    const heard = { startedAt: 0, listenedMs: 180_000, playingSince: null };
+    const signal: StateSignal = { ...paused(200_000, "1", "a"), status: "ended" };
+    const { ended } = run([signal], pickUpPlay(early, signal, heard).state);
+    assert.deepEqual(
+      ended.map((play) => [play.listenedMs, play.endReason, play.counted]),
+      [[180_000, "completed", true]],
+    );
+    // Its end is on record already.
+    assert.equal(back(null, signal, heard), null);
+  });
+
+  test("the play is the same though its context changed or JS saw it start a little early", () => {
+    const heard = { startedAt: 40, listenedMs: 0, playingSince: 40 };
+    const signal = playing(60_000, "1", "a", { context: null });
+    assert.deepEqual(back(recorded({ listenedMs: 0 }), signal, heard), [0, 59_960, false]);
+  });
+
+  test("what the player played before the play on record isn't counted again", () => {
+    // Previous took the song back to its start at 100 s, which started another play.
+    const replayed = recorded({ startedAt: 100_000, listenedMs: 5_000 });
+    const at = playing(130_000, "1", "a");
+    const straight = { startedAt: 0, listenedMs: 0, playingSince: 0 };
+    assert.deepEqual(back(replayed, at, straight), [100_000, 30_000, false]);
+    const withPause = { startedAt: 0, listenedMs: 110_000, playingSince: 120_000 };
+    assert.deepEqual(back(replayed, at, withPause), [100_000, 20_000, false]);
+  });
+
+  test("a song the player went on to, or a repeat, has a play of its own from its real start", () => {
+    const heard = { startedAt: 180_000, listenedMs: 0, playingSince: 180_000 };
+    assert.deepEqual(back(early, playing(240_000, "2", "b"), heard), [180_000, 60_000, true]);
+    assert.deepEqual(back(early, playing(240_000, "1", "a"), heard), [180_000, 60_000, true]);
+    assert.deepEqual(back(null, playing(240_000, "1", "a"), heard), [180_000, 60_000, true]);
+    const nowPaused = { startedAt: 180_000, listenedMs: 20_000, playingSince: null };
+    assert.deepEqual(back(early, paused(240_000, "2", "b"), nowPaused), [180_000, 20_000, true]);
+  });
+
+  test("a Recap's music has no play", () => {
+    const signal = playing(60_000, "1", "a", { context: RECAP_PLAY_CONTEXT });
+    assert.equal(back(null, signal, { startedAt: 0, listenedMs: 0, playingSince: 0 }), null);
   });
 });
 
@@ -742,6 +810,29 @@ describe("trackPlays with crossfade", () => {
       ],
     );
     assert.equal(fadingPlaySoFar(state, 179_000), null);
+  });
+
+  test("the outgoing song goes on to its fade's end when the next one won't play", () => {
+    const broken: PlaybackSignal = {
+      ...paused(178_000, "2", "b"),
+      status: "idle",
+      fadePlaying: true,
+    };
+    const ends = (signals: readonly PlaybackSignal[]) =>
+      run([...overlap, ...signals]).ended.map((play) => [
+        play.trackId,
+        play.endReason,
+        play.listenedMs,
+      ]);
+    const both = [
+      ["b", "interrupted", 2000],
+      ["a", "completed", 180_000],
+    ];
+    const next = playing(178_100, "3", "c");
+    assert.deepEqual(ends([broken, moved(178_050, "3", "error"), next, fadeEnded(181_000)]), both);
+    // The failure itself may never be reported, and there may be no song left to go on to.
+    assert.deepEqual(ends([moved(178_000, "3", "error"), next, fadeEnded(181_000)]), both);
+    assert.deepEqual(ends([broken, fadeEnded(181_000)]), both);
   });
 
   test("a streamed song remains on record while fading into a Library song", () => {

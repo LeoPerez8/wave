@@ -44,6 +44,9 @@ object CrossfadeLink {
   /** The service's move as an overlap starts, which the module reports as `crossfade`. */
   val handoff = CrossfadeHandoff()
 
+  /** Whether the service's song fading out sounds, which the module reports with the player's state. */
+  var fadePlaying: (() -> Boolean)? = null
+
   /** The module tells JS when the song fading out went silent or was cut off (wall-clock ms). */
   var onFadeEnded: ((Long) -> Unit)? = null
 
