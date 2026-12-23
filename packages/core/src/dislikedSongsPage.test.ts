@@ -3,13 +3,19 @@ import { describe, test } from "node:test";
 
 import { dislikedSongRows, type DislikedSong, type ListedDislike } from "./index.ts";
 
+interface Track {
+  readonly id: number;
+  readonly artworkPath: string | null;
+  readonly thumbPath: string | null;
+}
+
 const dislike = (
   key: string,
   title: string,
   artists: readonly string[],
   dislikedAt: number,
-  read: Partial<Pick<ListedDislike<{ readonly id: number }>, "track" | "artworkUrl">> = {},
-): ListedDislike<{ readonly id: number }> => ({
+  read: Partial<Pick<ListedDislike<Track>, "track" | "artworkUrl">> = {},
+): ListedDislike<Track> => ({
   key,
   title,
   artists,
@@ -60,7 +66,7 @@ describe("Settings › Disliked songs", () => {
   });
 
   test("a tap plays the Library's song, the YT Music song or one it searches for", () => {
-    const track = { id: 7 };
+    const track = { id: 7, artworkPath: "/art/7.jpg", thumbPath: "/art/7_thumb.jpg" };
     const cover = "https://img.example/road";
     const songs = [
       dislike("yt:downloaded", "Downloaded", ["Nick Drake"], 3, { track, artworkUrl: cover }),
@@ -84,6 +90,25 @@ describe("Settings › Disliked songs", () => {
           },
         },
         { source: "unsearched", song: { ...listed, title: "Deleted", artworkUrl: null } },
+      ],
+    );
+  });
+
+  test("a Library song with no artwork shows its saved online cover, one with artwork keeps its own", () => {
+    const cover = "https://img.example/road";
+    const bare = { id: 7, artworkPath: null, thumbPath: null };
+    const own = { id: 8, artworkPath: null, thumbPath: "/art/8_thumb.jpg" };
+    const songs = [
+      dislike("7", "Bare", [], 3, { track: bare, artworkUrl: cover }),
+      dislike("8", "Own", [], 2, { track: own, artworkUrl: cover }),
+      dislike("9", "Unknown", [], 1, { track: bare }),
+    ];
+    assert.deepEqual(
+      dislikedSongRows(songs, keys(...songs)).map((row) => row.song),
+      [
+        { source: "library", track: { ...bare, artworkPath: cover } },
+        { source: "library", track: own },
+        { source: "library", track: bare },
       ],
     );
   });
