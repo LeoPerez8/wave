@@ -8,7 +8,7 @@ import { AlbumCardRow } from "@/catalog/cards/AlbumCard";
 import { ArtistCardRow } from "@/catalog/cards/ArtistCard";
 import { PlaylistCardRow } from "@/catalog/cards/PlaylistCard";
 import { CatalogLine, SECTION_HEAD } from "@/catalog/CatalogLine";
-import { CELL, grid, lyricRowHeight } from "@/catalog/grid";
+import { CELL, grid, LEAD_INSET, lyricRowHeight } from "@/catalog/grid";
 import { NameRow } from "@/catalog/NameRow";
 import { SKELETON_ROWS, TrackSkeletons } from "@/catalog/Skeletons";
 import { useChromeInset } from "@/chrome/chrome";
@@ -71,20 +71,26 @@ const ignore = (): void => undefined;
 
 const keyExtractor = (row: ResultRow): string => row.key;
 const itemType = (row: ResultRow): ResultRow["type"] => row.type;
+/** A section head's height: under the lead song its label sits 32dp from the cover, the row's inset included. */
+const headingHeight = (row: ResultRow & { type: "heading" }): number =>
+  HEIGHT.heading - (row.underLead === true ? CELL + LEAD_INSET : 0);
+
 /** A row's fixed height at [fontScale]; notes size to their text. */
 const itemSize = (row: ResultRow, fontScale: number): number | undefined =>
-  (row.type === "lyric" && row.lead) ||
-  row.type === "note" ||
-  row.type === "capped" ||
-  row.type === "geniusState"
-    ? undefined
-    : row.type === "lyric" || row.type === "geniusLyric"
-      ? lyricRowHeight(fontScale)
-      : HEIGHT[row.type];
+  row.type === "heading"
+    ? headingHeight(row)
+    : (row.type === "lyric" && row.lead) ||
+        row.type === "note" ||
+        row.type === "capped" ||
+        row.type === "geniusState"
+      ? undefined
+      : row.type === "lyric" || row.type === "geniusLyric"
+        ? lyricRowHeight(fontScale)
+        : HEIGHT[row.type];
 
 /** A song result as a song card's row: its 4dp cover, "Song · " before its artist. */
 const SONG_CARD = { leading: { kind: "cover" }, kindLine: true } as const;
-/** The song shown once as the top result (#2372): a large cover, its title on three lines. */
+/** The song shown once as the top result (#2372): a large cover, its title's notes on their own line. */
 const LEAD_CARD = { leading: { kind: "lead" }, kindLine: true } as const;
 
 const songEntry = (row: ResultRow): SongListEntry | null => {
@@ -204,7 +210,10 @@ const ResultSlot = memo(
     switch (item.type) {
       case "heading":
         return (
-          <View className="justify-end" style={{ height: HEIGHT.heading, paddingBottom: CELL }}>
+          <View
+            className="justify-end"
+            style={{ height: headingHeight(item), paddingBottom: CELL }}
+          >
             <CatalogLine header>{item.label}</CatalogLine>
           </View>
         );
@@ -359,6 +368,8 @@ const ResultSlot = memo(
     previous.pending === next.pending &&
     previous.actions === next.actions &&
     previous.item.type === next.item.type &&
+    // A field only the next row has (`underLead`) counts as a change too.
+    Object.keys(previous.item).length === Object.keys(next.item).length &&
     Object.keys(previous.item).every((key) =>
       Object.is(previous.item[key as never], next.item[key as never]),
     ),

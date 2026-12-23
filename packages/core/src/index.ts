@@ -701,6 +701,8 @@ export {
 } from "./tabBar.ts";
 export type { TabBar, TabBarEdit, TabBarTab } from "./tabBar.ts";
 export { searchKeyRow } from "./searchKey.ts";
+export { leadNameFits, leadTitle } from "./leadTitle.ts";
+export type { LeadTitle } from "./leadTitle.ts";
 export { searchLeadSong, searchSongGroups } from "./searchLeadSong.ts";
 export type { SearchKeyInput, SearchKeyRowKind } from "./searchKey.ts";
 export { acceptedLanguages, catalogueOf, resolveAppLanguage } from "./localisation.ts";
