@@ -35,6 +35,7 @@ import {
   starOnlyDownloadsToCancel,
   SYNCED_STARS_SETTING,
   ytAlbumDownload,
+  ytAlbumDownloadView,
   ytAlbumDownloadButton,
   ytDownloadAwaitsAnswer,
   ytDownloadProgress,
@@ -631,7 +632,7 @@ export const createDownloads = (deps: DownloadsDeps): DownloadsShape => {
       return found === null ? null : missingView(missingJobs(found.ids));
     },
     ytListView: ({ songs, inLibrary }) => {
-      const download = ytAlbumDownload(songs, { inLibrary, jobs: followed, language: language() });
+      const download = ytAlbumDownloadView(songs, inLibrary)(followed, { language: language() });
       const button = ytAlbumDownloadButton(download, language());
       return {
         button:
