@@ -153,6 +153,7 @@ export interface PlayTrack {
  *   one (Settings › Playback › Crossfade); it goes on until `fadeEnded`.
  *   `toFollowing`: it moved on to the entry right after the one it left
  *   (`movedToFollowing`), as Next does.
+ *   `error`: the player passed over a file it couldn't open or go on decoding.
  * - `fadeEnded`: the song fading out under the current one went silent, or
  *   was cut off.
  * - `seek`: the player jumped within entry `key`, from `fromMs` to `toMs`. Back
@@ -168,6 +169,8 @@ export type PlaybackSignal =
       /** Offline is a pause in this listen, even after the automatic retry window ends. */
       readonly networkInterrupted?: boolean;
       readonly playing: boolean;
+      /** During a crossfade, whether the song fading out sounds, though this one may not. */
+      readonly fadePlaying?: boolean;
       readonly durationMs: number | null;
       /** The track behind `key`, or null when it's unknown. */
       readonly track: PlayTrack | null;
@@ -176,7 +179,7 @@ export type PlaybackSignal =
       readonly type: "transition";
       readonly at: number;
       readonly key: string | null;
-      readonly reason: "auto" | "repeat" | "seek" | "playlist" | "sync" | "crossfade";
+      readonly reason: "auto" | "repeat" | "seek" | "playlist" | "sync" | "crossfade" | "error";
       readonly toFollowing?: boolean;
     }
   | {
@@ -340,44 +343,85 @@ const sameContext = (a: PlayContext | null, b: PlayContext | null): boolean =>
   a === null || b === null ? a === b : a.kind === b.kind && a.id === b.id;
 
 /**
- * Picks a recorded play back up when Wave's JS restarted while the player kept
- * going, so one listen isn't split in two: it goes on from what was listened
- * when the player is still on its track, from the same context, and it hadn't
- * ended (it's on record as interrupted or stopped). Null otherwise. Time spent
- * playing while JS was away isn't known, so it isn't counted.
+ * What the player itself knows of the play of the song it is on, JS running or not: when the song
+ * first played since the player got to it, and how long it has played. Wall-clock ms.
  */
-export const resumePlay = (
-  recorded: PlayEvent,
+export interface PlayerListening {
+  readonly startedAt: number;
+  /** Played before `playingSince`. */
+  readonly listenedMs: number;
+  /** Since when it plays without a break; null while it doesn't. */
+  readonly playingSince: number | null;
+}
+
+/** How long the player has played its song by [at]; none of it counts from before [from]. */
+const playedSince = (heard: PlayerListening, from: number, at: number): number => {
+  const { startedAt, listenedMs, playingSince } = heard;
+  const before = Math.max(0, listenedMs - Math.max(0, from - startedAt));
+  return before + (playingSince === null ? 0 : Math.max(0, at - Math.max(playingSince, from)));
+};
+
+/** JS can see a play start this long before the player does: Media3 shows a command's outcome at once. */
+const HEARD_EARLY_MS = 1000;
+
+/**
+ * Whether [recorded], cut short as JS went away, is the play the player is on. A play the player
+ * started after all that is on record is another one: a repeat, or the song queued again.
+ */
+const goesOn = (recorded: PlayEvent, track: PlayTrack, heard: PlayerListening | null): boolean => {
+  if (recorded.endReason !== "interrupted" && recorded.endReason !== "stopped") return false;
+  if (recorded.trackId !== track.trackId) return false;
+  return heard === null
+    ? sameContext(recorded.context, track.context)
+    : heard.startedAt <= recorded.startedAt + recorded.listenedMs + HEARD_EARLY_MS;
+};
+
+/**
+ * The play of the song the player was already on when JS picked its queue back up, at the first
+ * `signal` about it. [recorded] is the play on record as JS went away, and [heard] what the player
+ * knows of this one (null: nothing). When they are the same play it goes on, with what played
+ * while JS was away and no pause; otherwise a new play starts, dated from when the player started
+ * the song. No step then means the play on record went on, or, with no play open, that the song
+ * hasn't played yet.
+ */
+export const pickUpPlay = (
+  recorded: PlayEvent | null,
   signal: Extract<PlaybackSignal, { type: "state" }>,
-): PlayTrackerState | null => {
-  const { key, track } = signal;
-  if (key === null || track === null) return null;
-  if ((signal.status === "idle" && !signal.networkInterrupted) || signal.status === "ended")
-    return null;
-  if (recorded.endReason !== "interrupted" && recorded.endReason !== "stopped") return null;
-  if (recorded.trackId !== track.trackId || !sameContext(recorded.context, track.context)) {
-    return null;
+  heard: PlayerListening | null,
+): PlayTrackerResult => {
+  const none: PlayTrackerResult = { state: EMPTY_PLAY_TRACKER, steps: [] };
+  const { at, key, track } = signal;
+  if (key === null || track === null || track.context?.kind === RECAP_PLAY_CONTEXT.kind)
+    return none;
+  if (signal.status === "idle" && !signal.networkInterrupted) return none;
+  // Over with no play left on record: it was recorded as it ended.
+  if (signal.status === "ended" && (recorded === null || heard === null)) return none;
+  const picked = (play: PlayEvent | null, listenedMs: number, startedAt: number): OpenPlay => ({
+    ...open(key, track, startedAt, signal.durationMs ?? play?.durationMs ?? null),
+    ...(play === null ? {} : { context: play.context, source: play.source }),
+    listenedMs,
+    playingSince: signal.playing ? at : null,
+    cutByNetwork: networkCut(signal),
+  });
+
+  if (recorded !== null && goesOn(recorded, track, heard)) {
+    const played = heard === null ? 0 : playedSince(heard, recorded.startedAt, at);
+    const play = picked(recorded, Math.max(recorded.listenedMs, played), recorded.startedAt);
+    return { state: { play, fading: null }, steps: [] };
   }
+  if (heard === null) return none;
+  const listenedMs = playedSince(heard, heard.startedAt, at);
+  if (listenedMs === 0 && !signal.playing) return none;
+  const play = picked(null, listenedMs, Math.min(at, heard.startedAt));
   return {
-    play: {
-      key,
-      trackId: track.trackId,
-      context: track.context,
-      // The play on record keeps where it was started from.
-      source: recorded.source,
-      startedAt: recorded.startedAt,
-      durationMs: signal.durationMs ?? recorded.durationMs,
-      listenedMs: recorded.listenedMs,
-      playingSince: signal.playing ? signal.at : null,
-      cutByNetwork: networkCut(signal),
-    },
-    fading: null,
+    state: { play, fading: null },
+    steps: [{ type: "started", play: toEvent(play, at, cutShort(play)) }],
   };
 };
 
 /**
  * The entry whose play on record goes on when JS picks the queue back up with
- * the player on `currentKey` (see `resumePlay`): that entry when the player
+ * the player on `currentKey` (see `pickUpPlay`): that entry when the player
  * kept playing while JS restarted; none when the player resumed the saved
  * queue itself after a cold start (`resumedByPlayer`), as its plays are new.
  */
@@ -408,6 +452,8 @@ const trackCurrentPlay = (
   switch (signal.type) {
     case "transition": {
       if (play === null) return unchanged;
+      // Nobody skipped it: the file broke.
+      if (signal.reason === "error") return end(play, "interrupted");
       const playedThrough = signal.reason === "auto" || signal.reason === "repeat";
       return playedThrough
         ? end(play, "completed")
@@ -456,7 +502,8 @@ const trackCurrentPlay = (
  * With crossfade, a song ending on its own keeps playing under the next one:
  * its play goes on, paused and resumed with the player, until its fade ends
  * (completed, as its end came on its own), the player moves on again or
- * playback goes away.
+ * playback goes away. A next song that won't play leaves it sounding, so it
+ * goes on through that failure and the move past it (`error`).
  */
 export const trackPlays = (state: PlayTrackerState, signal: PlaybackSignal): PlayTrackerResult => {
   const { play, fading } = state;
@@ -470,13 +517,14 @@ export const trackPlays = (state: PlayTrackerState, signal: PlaybackSignal): Pla
   }
   const current = trackCurrentPlay(play, signal);
   if (fading === null) return current;
-  if (signal.type === "transition") {
+  if (signal.type === "transition" && signal.reason !== "error") {
     return { state: current.state, steps: [...fadeOut("completed"), ...current.steps] };
   }
-  if (signal.type === "state" && signal.status === "idle") {
+  const fadePlaying = signal.type === "state" && signal.fadePlaying === true;
+  if (signal.type === "state" && signal.status === "idle" && !fadePlaying) {
     return { state: current.state, steps: [...fadeOut(cutShort(fading)), ...current.steps] };
   }
   const stillFading =
-    signal.type === "state" ? setPlaying(fading, signal.playing, signal.at) : fading;
+    signal.type === "state" ? setPlaying(fading, signal.playing || fadePlaying, signal.at) : fading;
   return { state: { ...current.state, fading: stillFading }, steps: current.steps };
 };

@@ -88,7 +88,7 @@ const before = (db: LibraryDatabase, artistId: number, now: number): PlayedArtis
 };
 
 const artist = (db: TestDatabase, name: string) =>
-  db.get<{ id: number }>(sql`SELECT id FROM artists WHERE name = ${name}`).id;
+  db.get<{ id: number }>(sql`SELECT id FROM artists WHERE name = ${name}`)!.id;
 
 /** Library songs by A and C, and streams: credited, featured, downloaded, skipped and others'. */
 const seed = async () => {

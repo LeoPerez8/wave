@@ -511,7 +511,7 @@ export {
   playEndPending,
   playSoFar,
   queueSourceAfter,
-  resumePlay,
+  pickUpPlay,
   trackPlays,
 } from "./playEvents.ts";
 export type {
@@ -523,6 +523,7 @@ export type {
   PlayTrack,
   PlayTrackerResult,
   PlayTrackerState,
+  PlayerListening,
   PlaybackSignal,
   PlaySource,
   PlayListening,

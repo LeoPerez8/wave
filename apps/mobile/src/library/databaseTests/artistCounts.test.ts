@@ -136,13 +136,13 @@ test("complete metadata preserves collaboration, album-only, compilation, missin
       sql`INSERT INTO artists (key, name, sort) VALUES ('album-only', 'Album only', 'tie'), ('orphan', 'Orphan', '00')`,
     );
     const artistId = (name: string) =>
-      db.get<{ id: number }>(sql`SELECT id FROM artists WHERE name = ${name}`).id;
+      db.get<{ id: number }>(sql`SELECT id FROM artists WHERE name = ${name}`)!.id;
     const lead = artistId("Lead");
     const guest = artistId("Guest");
     const albumOnly = artistId("Album only");
     const album = db.get<{ id: number }>(
       sql`SELECT album_id AS id FROM tracks WHERE id = ${local}`,
-    ).id;
+    )!.id;
     // Duplicate the lead across and within credit branches; both must deduplicate.
     db.run(
       sql`INSERT INTO track_artists (track_id, artist_id, position) VALUES (${local}, ${lead}, 1), (${local}, ${guest}, 2)`,

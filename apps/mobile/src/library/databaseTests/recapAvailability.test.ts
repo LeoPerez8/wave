@@ -99,7 +99,7 @@ test("a sync page invalidates persisted listening even when the next request fai
     const store = await loadLibraryStore(root, fixture.db);
     const songId = fixture.db.get<{ key: string }>(
       sql`SELECT recording_key AS key FROM tracks ORDER BY id LIMIT 1`,
-    ).key;
+    )!.key;
     const before = store.listeningHistoryVersion.get();
     let requests = 0;
     await assert.rejects(
@@ -145,7 +145,7 @@ test("a sync page invalidates persisted listening even when the next request fai
     assert.equal(
       fixture.db.get<{ count: number }>(
         sql`SELECT count(*) AS count FROM play_events WHERE sync_id = 'recap-sync-play'`,
-      ).count,
+      )!.count,
       1,
     );
   } finally {

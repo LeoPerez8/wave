@@ -19,11 +19,18 @@ object PlayerEvents {
    * so JS doesn't mistake its own seeks for the notification's; the move to
    * the next song as a crossfade's overlap starts is `crossfade`. That move is
    * the session's player changing at the handoff, which Media3 reports to
-   * controllers as a repeat.
+   * controllers as a repeat. [passedOver]: the service moved on from a file that
+   * won't open ([UnplayableFiles]), which nobody asked for.
    */
-  fun transitionReason(reason: Int, duringSync: Boolean = false, crossfade: Boolean = false): String =
+  fun transitionReason(
+    reason: Int,
+    duringSync: Boolean = false,
+    crossfade: Boolean = false,
+    passedOver: Boolean = false,
+  ): String =
     when {
       duringSync -> "sync"
+      passedOver && reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK -> "error"
       crossfade && (reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT || reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK) ->
         "crossfade"
       reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO -> "auto"

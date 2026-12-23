@@ -173,7 +173,7 @@ const insertSong = (db: LibraryDatabase, credit: SongCredit): number => {
         ${credit.albumArtist}, ${credit.albumKey}, ${known(credit.durationMs)},
         ${credit.artworkHash}, ${credit.artworkUrl})
       RETURNING id AS "id"`,
-  );
+  )!;
   if (credit.artists !== null && credit.artists.length > 0)
     db.run(
       sql`INSERT OR IGNORE INTO song_artists (song_id, position, artist_key, name) VALUES ${sql.join(

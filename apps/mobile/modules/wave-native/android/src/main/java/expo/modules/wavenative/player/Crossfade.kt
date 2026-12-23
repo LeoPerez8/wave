@@ -287,12 +287,12 @@ class Crossfade(private val host: CrossfadeHost) {
    */
   private class Fading(
     var outgoing: CrossfadeDeck?,
-    val incomingKey: String?,
+    var incomingKey: String?,
     val endMs: Long,
     val upToMs: Long,
     val fullMs: Long,
     var rule: String?,
-    val sourceMs: Long = 0L,
+    var sourceMs: Long = 0L,
     /** How much of the outgoing song was left at the handoff: the longest it can sound on its own. */
     val leftMs: Long,
     startedAtMs: Long,
@@ -462,6 +462,23 @@ class Crossfade(private val host: CrossfadeHost) {
       }
     }
     phase = Idle
+  }
+
+  /** Whether an overlap's outgoing song still sounds. */
+  val fadingOut: Boolean get() = (phase as? Fading)?.outgoing != null
+
+  /** [fadingOut], with the player not paused. */
+  val fadePlaying: Boolean get() = fadingOut && host.mainWantsToPlay
+
+  /**
+   * The song being faded into failed, and the session's player is about to move to [key]
+   * instead: that one fades in from its start, while the outgoing song fades out as it was.
+   */
+  fun passedOver(key: String) {
+    val current = phase as? Fading ?: return
+    current.incomingKey = key
+    current.sourceMs = 0L
+    current.soundedAtRunMs = current.runMs
   }
 
   /** Play or pause on the session's player; the outgoing song follows. */

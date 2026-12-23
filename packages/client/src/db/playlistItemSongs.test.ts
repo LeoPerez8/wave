@@ -95,7 +95,7 @@ const sources = (db: TestDatabase, playlistId: number) =>
   );
 
 const songOfFile = (db: TestDatabase, trackId: number): number =>
-  db.get<{ id: number }>(sql`SELECT song_id AS "id" FROM song_files WHERE track_id = ${trackId}`)
+  db.get<{ id: number }>(sql`SELECT song_id AS "id" FROM song_files WHERE track_id = ${trackId}`)!
     .id;
 
 const aliasesOf = (db: TestDatabase, songId: number): string[] =>

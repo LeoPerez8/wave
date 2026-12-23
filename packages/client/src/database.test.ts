@@ -83,7 +83,9 @@ test("a fresh install migrates every bundled migration when the driver answers a
 });
 
 test("a fresh install migrates every bundled migration when the driver answers an empty table with undefined", async () => {
-  const { client, db } = await openSqlJsDatabase();
+  const { client } = await openSqlJsDatabase();
+  // sql.js's own driver, as Drizzle ships it.
+  const db = drizzle(client, { schema });
   try {
     migrateDatabase(db);
     assert.equal(appliedMigrations(client), migrations.journal.entries.length);
