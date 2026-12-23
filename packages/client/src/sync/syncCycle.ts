@@ -31,7 +31,7 @@ import {
 } from "../db/collaborations.ts";
 import type { CreditSplits } from "../db/credits.ts";
 import type { LibraryDatabase } from "../db/database.ts";
-import { syncMissingSongsSteps } from "../db/missingSongs.ts";
+import { claimAccountSongsSteps, syncMissingSongsSteps } from "../db/missingSongs.ts";
 import { linkPlaylistItemSongsSteps } from "../db/playlistItemSongs.ts";
 import { keepReceivedInvites } from "../db/receivedInvites.ts";
 import { linkSongsSteps } from "../db/songs.ts";
@@ -379,6 +379,12 @@ function* settleSteps(
 ): Generator<void, void> {
   const { db } = input;
   if (songs) {
+    // First, so a file that takes the account's song isn't sent up again under its old key.
+    if (yield* claimAccountSongsSteps(db, input.splits, input.now())) {
+      seen.library = true;
+      seen.playlists = true;
+    }
+    yield;
     if (plan) {
       yield* planSongsSteps(db, input.now());
       yield;
