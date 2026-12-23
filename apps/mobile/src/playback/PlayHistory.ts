@@ -12,6 +12,7 @@ import {
   type PlayTrack,
   type PlayEvent,
   type PlayTrackerState,
+  type PlaysEdit,
 } from "@wave/core";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -62,11 +63,11 @@ export const playHistoryChanged = (
 /**
  * Plays on record left the history or came back to it (removed, undone): every screen over plays
  * reads again at once, unlike `playHistoryChanged`'s burst, and the taste profile learned from
- * the plays is derived again (`TasteProfile.ts`).
+ * the plays is derived again (`TasteProfile.ts`). [edited]: which plays, when known.
  */
-export const playHistoryEdited = (): void => {
+export const playHistoryEdited = (edited?: PlaysEdit): void => {
   playHistoryVersion.update((version) => version + 1);
-  publishLibraryChange({ kind: "plays" });
+  publishLibraryChange({ kind: "plays", ...(edited === undefined ? {} : { edited }) });
 };
 
 /**
@@ -94,9 +95,9 @@ export const playsImported = (): void => {
   for (const listener of recordedListeners) listener("imported");
 };
 
-/** Plays were removed or brought back here: the history changed, and the change goes up. */
-export const playsEdited = (): void => {
-  playHistoryEdited();
+/** The plays [edited] were removed or brought back here: the history changed, and the change goes up. */
+export const playsEdited = (edited: PlaysEdit): void => {
+  playHistoryEdited(edited);
   for (const listener of recordedListeners) listener("edited");
 };
 

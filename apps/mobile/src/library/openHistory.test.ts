@@ -1,0 +1,259 @@
+/**
+ * Listening History while it's open (#2673): plays removed here, or on another phone and pulled
+ * from the Wave account, leave its loaded rows, and Undo puts them back in their places. The
+ * hook, the removal, the sync's listener and the store over a real database run as written; the
+ * phone around them is stubbed.
+ */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { createElement, useEffect } from "react";
+import { act, create } from "react-test-renderer";
+import { catalogueOf, type PlayEvent } from "@wave/core";
+import { sql } from "drizzle-orm";
+import { creditSplits } from "@wave/client/db/credits";
+import { endPlay, recordPlay } from "@wave/client/db/playHistory";
+import { removePlays, restorePlays } from "@wave/client/db/playRemovals";
+import { addTrack, openTestDatabase, type TestDatabase } from "@wave/client/testing";
+import { syncCycle, type SyncedChanges } from "@wave/client/sync/syncCycle";
+import {
+  testSyncService,
+  type TestSyncService,
+} from "../../../../packages/client/src/sync/testSyncService.ts";
+
+import { loadLibraryStore } from "../../bench/fastAgain/store.ts";
+import { loadWithStubs, stubImports } from "../perf/renderHarness.ts";
+import type { LibraryStore } from "./LibraryStore.ts";
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+const ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
+
+interface Phone {
+  store?: LibraryStore["Service"];
+  pulled?: (changes: SyncedChanges) => void;
+  readonly toasts: { readonly text: string; readonly undo: () => void }[];
+}
+const around: Phone = { toasts: [] };
+Object.assign(globalThis, {
+  openHistoryTest: { around, useEffect, strings: catalogueOf("en") },
+});
+
+const store = { LibraryStore: "{ use: (run) => run(globalThis.openHistoryTest.around.store) }" };
+const runtime = { appRuntime: "{ runPromise: Effect.runPromise }" };
+const modules = [
+  import.meta.resolve("./useListeningHistory.ts"),
+  import.meta.resolve("./removedPlays.ts"),
+  import.meta.resolve("../sync/startSync.ts"),
+] as const;
+const [{ useListeningHistory }, { removePlaysWithUndo }, { startSync }] = await loadWithStubs<
+  [
+    typeof import("./useListeningHistory.ts"),
+    typeof import("./removedPlays.ts"),
+    typeof import("../sync/startSync.ts"),
+  ]
+>(
+  modules,
+  stubImports(
+    [...modules, import.meta.resolve("../playback/PlayHistory.ts")],
+    /^(react$|effect\/|@wave\/|\.\/libraryChanges$|@\/library\/libraryChanges$|@\/playback\/PlayHistory$)/,
+    {
+      "expo-router": {
+        useFocusEffect: "(run) => globalThis.openHistoryTest.useEffect(run, [run])",
+      },
+      "./LibraryStore": store,
+      "@/library/LibraryStore": store,
+      "./runtime": runtime,
+      "@/library/runtime": runtime,
+      "@/localisation/localisation": {
+        currentLocalisation: "() => ({ strings: globalThis.openHistoryTest.strings })",
+      },
+      "@/overlay/undoToast": {
+        showUndoToast:
+          "(text, undo) => void globalThis.openHistoryTest.around.toasts.push({ text, undo })",
+      },
+      "@/native/waveAccount": {
+        WaveAccount: "{ addListener() {}, session: async () => ({ status: 'signedIn' }) }",
+      },
+      "./WaveSync": {
+        WaveSync: `{ use: (run) => run({
+          start: ({ pulled }) => Effect.sync(() => { globalThis.openHistoryTest.around.pulled = pulled; }),
+          changed: () => Effect.void,
+        }) }`,
+      },
+    },
+  ),
+);
+
+const NOW = 1_792_929_700_000;
+const play = (trackId: number, startedAt: number): PlayEvent => ({
+  trackId: String(trackId),
+  context: null,
+  startedAt,
+  listenedMs: 180_000,
+  durationMs: 180_000,
+  endReason: "completed",
+  counted: true,
+  source: "phone",
+});
+
+const syncs = (db: TestDatabase, to: TestSyncService) => () =>
+  syncCycle({
+    db,
+    splits: creditSplits(),
+    transport: to,
+    account: "ana@example.com",
+    preferences: { value: () => null, apply: () => {} },
+    now: () => NOW,
+    songsChanged: true,
+    wait: async () => {},
+  });
+
+/** Time for the reads under way to answer, short of the head read a write schedules. */
+const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 50)));
+
+type Shown = ReturnType<typeof useListeningHistory>;
+/** Opens Listening History over [db]; [scrolled] once its first row is out of sight. */
+const openHistory = async (db: TestDatabase, query = "") => {
+  const store = await loadLibraryStore(ROOT, db);
+  const asked: string[] = [];
+  around.store = new Proxy(store, {
+    get: (target, name) => {
+      asked.push(String(name));
+      return Reflect.get(target, name);
+    },
+  });
+  around.toasts.length = 0;
+  const view: { shown?: Shown; scrolled: boolean } = { scrolled: false };
+  const History = ({ find }: { find: string }) => {
+    const shown = useListeningHistory(find, undefined, () => view.scrolled);
+    useEffect(() => {
+      view.shown = shown;
+    });
+    return null;
+  };
+  let screen!: ReturnType<typeof create>;
+  await act(async () => {
+    screen = create(createElement(History, { find: query }));
+  });
+  await settle();
+  return {
+    view,
+    /** What was asked of the store since the last call. */
+    asked: () => asked.splice(0),
+    ids: () => view.shown!.rows.map(({ id }) => id),
+    find: async (find: string) => {
+      await act(async () => screen.update(createElement(History, { find })));
+    },
+    close: () => act(async () => screen.unmount()),
+  };
+};
+
+const longHistory = async (plays: number) => {
+  const db = await openTestDatabase();
+  const airbag = addTrack(db, { title: "Airbag" });
+  const lucky = addTrack(db, { title: "Lucky" });
+  for (let i = 1; i <= plays; i++) recordPlay(db, play(i % 3 === 0 ? lucky : airbag, i * 60_000));
+  return db;
+};
+const down = (from: number, to: number) =>
+  Array.from({ length: from - to + 1 }, (_, i) => from - i);
+
+test("a removal pulled from the Wave account leaves the open History, and its Undo returns", async () => {
+  const service = testSyncService();
+  const other = await openTestDatabase();
+  const here = await openTestDatabase();
+  const track = addTrack(other, { title: "Airbag" });
+  addTrack(here, { title: "Airbag" });
+  const [first] = [5_000, 6_000].map((at) => {
+    const id = recordPlay(other, play(track, at));
+    endPlay(other, id, play(track, at));
+    return id;
+  });
+  await syncs(other, service)();
+  await syncs(here, service)();
+  const history = await openHistory(here);
+  const times = () => history.view.shown!.rows.map(({ startedAt }) => startedAt);
+  assert.deepEqual(times(), [6_000, 5_000]);
+  startSync();
+  await settle();
+  const pull = async () => {
+    const { pulled } = await syncs(here, service)();
+    assert.equal(pulled.playRemovals, true);
+    await act(async () => around.pulled!(pulled));
+    await settle();
+  };
+
+  removePlays(other, [first!], NOW);
+  await syncs(other, service)();
+  await pull();
+  assert.deepEqual(times(), [6_000]);
+
+  restorePlays(other, [first!], NOW + 1);
+  await syncs(other, service)();
+  await pull();
+  assert.deepEqual(times(), [6_000, 5_000]);
+  await history.close();
+});
+
+test("a hundred plays removed from a long history leave at once with one Undo, and no page is read again", async () => {
+  const db = await longHistory(600);
+  const history = await openHistory(db);
+  for (let page = 2; page <= 8; page++) {
+    await act(async () => history.view.shown!.loadMore());
+    await settle();
+  }
+  assert.deepEqual(history.ids(), down(600, 201));
+  history.view.scrolled = true;
+  const chosen = down(560, 461);
+  const writes = () =>
+    db.get<{ n: number }>(sql`SELECT count(*) AS n FROM play_removals WHERE NOT deleted`)!.n;
+
+  history.asked();
+  await act(() => removePlaysWithUndo(chosen));
+  assert.deepEqual(history.asked(), ["removePlays"]);
+  assert.equal(writes(), 100);
+  assert.deepEqual(history.ids(), [...down(600, 561), ...down(460, 201)]);
+  assert.equal(history.view.shown!.keepsPlace, true);
+  assert.deepEqual(
+    around.toasts.map(({ text }) => text),
+    ["100 plays removed"],
+  );
+
+  await act(async () => around.toasts[0]!.undo());
+  await act(async () => {});
+  assert.deepEqual(history.asked(), ["restorePlays", "listeningHistoryPlays"]);
+  assert.equal(writes(), 0);
+  assert.deepEqual(history.ids(), down(600, 201));
+  assert.equal(history.view.shown!.keepsPlace, true);
+  await history.close();
+});
+
+test("in search, plays leave and return among the matches, and the full history follows", async () => {
+  const history = await openHistory(await longHistory(30));
+  await history.find("lucky");
+  await settle();
+  const matches = down(10, 1).map((i) => i * 3);
+  assert.deepEqual(history.ids(), matches);
+  await act(() => removePlaysWithUndo([27, 26]));
+  assert.deepEqual(
+    around.toasts.map(({ text }) => text),
+    ["2 plays removed"],
+  );
+  assert.deepEqual(
+    history.ids(),
+    matches.filter((id) => id !== 27),
+  );
+  // Clearing the search shows the history without them from its first frame.
+  await history.find("");
+  assert.ok(!history.ids().includes(27) && !history.ids().includes(26));
+  await history.find("lucky");
+  await settle();
+  await act(async () => around.toasts[0]!.undo());
+  await settle();
+  assert.deepEqual(history.ids(), matches);
+  await history.find("");
+  assert.deepEqual(history.ids(), down(30, 1));
+  // At the top nothing moves the scroll, so a play back in the first row shows.
+  assert.equal(history.view.shown!.keepsPlace, false);
+  await history.close();
+});

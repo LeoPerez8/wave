@@ -418,9 +418,11 @@ import { shuffleSongs } from "@wave/client/db/shuffleSongs";
 import {
   listeningHistory,
   listeningHistoryAround,
+  listeningHistoryPlays,
   newerListeningHistory,
   type ListeningHistoryCursor,
   type ListeningHistoryPage,
+  type ListeningHistoryRow,
 } from "@wave/client/db/listeningHistory";
 import { tasteHistory } from "@wave/client/db/taste";
 import {
@@ -1721,6 +1723,10 @@ export class LibraryStore extends Context.Service<
     readonly listeningHistoryAround: (
       playId: number,
     ) => Effect.Effect<ListeningHistoryPage, LibraryStoreError>;
+    /** The plays [ids] history lists, for those an Undo brought back. */
+    readonly listeningHistoryPlays: (
+      ids: readonly number[],
+    ) => Effect.Effect<readonly ListeningHistoryRow[], LibraryStoreError>;
     /**
      * Each track's counted plays within [window] (tracks still in the library),
      * in no order; with [trackIds], only those tracks'.
@@ -3462,6 +3468,8 @@ const make = Effect.gen(function* () {
       attempt("read newer listening history", (db) => newerListeningHistory(db, after)),
     listeningHistoryAround: (playId) =>
       attempt("read listening history around a play", (db) => listeningHistoryAround(db, playId)),
+    listeningHistoryPlays: (ids) =>
+      attempt("read plays brought back", (db) => listeningHistoryPlays(db, ids)),
 
     trackPlayTotals: (window, trackIds) =>
       attempt("sum up song plays", (db) => trackPlayTotals(db, window, trackIds)),

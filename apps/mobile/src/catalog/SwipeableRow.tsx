@@ -229,6 +229,9 @@ function Edges({
  * of [demo] after the first render plays one short swipe and spring by
  * itself (Core's `bounceDemoSwipe`; none under reduce motion).
  *
+ * A list that recycles its rows names the row shown ([rowKey]): one that slid out to leave
+ * returns to its place once another takes it over.
+ *
  * Under `ClearRowsContext` the row and what it uncovers have no background.
  */
 export function SwipeableRow({
@@ -237,6 +240,7 @@ export function SwipeableRow({
   sample = false,
   demo = 0,
   handleWidth = 0,
+  rowKey,
   children,
 }: {
   swipe: RowSwipe;
@@ -244,6 +248,7 @@ export function SwipeableRow({
   sample?: boolean;
   demo?: number;
   handleWidth?: number | undefined;
+  rowKey?: string;
   children: ReactNode;
 }) {
   const clear = useContext(ClearRowsContext);
@@ -279,6 +284,13 @@ export function SwipeableRow({
   const settle = () => {
     offsetX.set(reduceMotion ? 0 : withSpring(0, spring));
   };
+
+  const slidOut = useRef(false);
+  useLayoutEffect(() => {
+    if (!slidOut.current) return;
+    slidOut.current = false;
+    offsetX.set(0);
+  }, [rowKey, offsetX]);
 
   // The spring and motion setting as of the latest render, for a demo asked for in the same commit.
   const motion = useRef({ spring, reduceMotion });
@@ -318,6 +330,7 @@ export function SwipeableRow({
       action.run();
       return;
     }
+    slidOut.current = true;
     const away = side === "left" ? -widthRef.current : widthRef.current;
     offsetX.set(
       withTiming(away, { duration: MOTION_MS.rowRemoval }, (finished) => {

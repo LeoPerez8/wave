@@ -62,7 +62,7 @@ export interface SongRowActions {
   readonly onSwipe?: ((key: string, side: RowSwipeSide, action: RowMenuAction) => void) | undefined;
   readonly swipeRight?: RowMenuAction | null | undefined;
   readonly swipeLeft?: RowMenuAction | null | undefined;
-  /** Remove from Playlist takes the row out at once: it slides out as it goes. */
+  /** Remove from Playlist, or from History, takes the row out at once: it slides out as it goes. */
   readonly removes?: boolean | undefined;
   /** Screen-reader actions besides the swipes' (a playlist's Move up), from a stable list. */
   readonly extraActions?: readonly AccessibilityActionInfo[] | undefined;
@@ -166,7 +166,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
     [onExtraAction, rowKey],
   );
   const swipe = useMemo(() => {
-    if (props.selecting || props.disabled || onSwipe === undefined) return undefined;
+    if (props.selecting || onSwipe === undefined) return undefined;
     const side = (
       action: RowMenuAction | null | undefined,
       direction: RowSwipeSide,
@@ -176,13 +176,15 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
         : {
             action,
             ...swipeActionLabels(action, language),
-            leaves: removes === true && action === "removeFromPlaylist",
+            leaves:
+              removes === true &&
+              (action === "removeFromPlaylist" || action === "removeFromHistory"),
             run: () => onSwipe(rowKey, direction, action),
           };
     const right = side(swipeRight, "right");
     const left = side(swipeLeft, "left");
     return right === null && left === null ? undefined : { right, left };
-  }, [rowKey, onSwipe, swipeRight, swipeLeft, removes, props.selecting, props.disabled, language]);
+  }, [rowKey, onSwipe, swipeRight, swipeLeft, removes, props.selecting, language]);
   const actions =
     swipe === undefined
       ? extraActions.length === 0
@@ -376,7 +378,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
   return swipe === undefined ? (
     full
   ) : (
-    <SwipeableRow swipe={swipe} handleWidth={props.handleWidth}>
+    <SwipeableRow swipe={swipe} rowKey={rowKey} handleWidth={props.handleWidth}>
       {full}
     </SwipeableRow>
   );
