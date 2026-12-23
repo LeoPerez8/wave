@@ -45,7 +45,7 @@ const seeded = async (): Promise<TestDatabase> => {
   const db = await openTestDatabase();
   addLibrary(db, { tracks: SONGS, artists: SONGS / 25, albums: SONGS / 10 });
   db.run(sql`UPDATE tracks SET path = '/Music/Library/m' || id || '.mp3' WHERE path IS NULL`);
-  const first = db.get<{ id: number }>(sql`SELECT min(id) AS id FROM tracks`).id;
+  const first = db.get<{ id: number }>(sql`SELECT min(id) AS id FROM tracks`)!.id;
   db.run(sql`WITH RECURSIVE n(x) AS (VALUES(0) UNION ALL SELECT x + 1 FROM n WHERE x < ${PLAYS - 1})
     INSERT INTO play_events (track_id, started_at, listened_ms, duration_ms, end_reason, counted,
       source, recording_key, sync_id)
@@ -184,7 +184,7 @@ const held = (db: TestDatabase) =>
     (SELECT count(*) FROM account_songs) AS accountSongs,
     (SELECT count(*) FROM account_songs WHERE pushed = 0) AS unpushedSongs,
     (SELECT count(*) FROM sync_pending) AS pending,
-    (SELECT cursor FROM sync_state WHERE id = 1) AS cursor`);
+    (SELECT cursor FROM sync_state WHERE id = 1) AS cursor`)!;
 
 /**
  * The first sync and a new phone's, whole: where the sliced ones must end. A new phone's first

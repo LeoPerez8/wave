@@ -166,7 +166,7 @@ const READS: Record<string, Pair> = {
 };
 
 const count = (db: TestDatabase, table: "tracks" | "play_events" | "song_totals") =>
-  db.get<{ n: number }>(sql.raw(`SELECT count(*) AS n FROM ${table}`)).n;
+  db.get<{ n: number }>(sql.raw(`SELECT count(*) AS n FROM ${table}`))!.n;
 
 const print = (line: object) => console.log(JSON.stringify(line));
 

@@ -94,7 +94,8 @@ describe("folding text", () => {
     try {
       assert.equal(foldAccentsAndCase("  The  BEATLES\t"), "the beatles");
       assert.equal(normalize.mock.callCount(), 0);
-      assert.equal(foldAccentsAndCase("Beyoncé"), "beyonce");
+      // Past the folding table, so the text does reach `normalize`.
+      assert.equal(foldAccentsAndCase("ﬁn"), "fin");
       assert.equal(normalize.mock.callCount(), 1);
     } finally {
       normalize.mock.restore();

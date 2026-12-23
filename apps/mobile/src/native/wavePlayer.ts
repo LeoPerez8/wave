@@ -7,6 +7,7 @@ import type {
   SavedQueueParts,
   SeekSource,
   SongChangeCause,
+  PlayerListening,
 } from "@wave/core";
 import { NativeModule, requireNativeModule } from "expo";
 
@@ -53,6 +54,10 @@ export interface NativePlayerState extends PlayerPosition {
   readonly status: "idle" | "buffering" | "ready" | "ended";
   readonly isPlaying: boolean;
   readonly playWhenReady: boolean;
+  /** How long the player has played this song, JS running or not. Null or missing before it plays. */
+  readonly listening?: PlayerListening | null;
+  /** Whether a crossfade's outgoing song sounds under this one, or under a file that won't open. */
+  readonly fadePlaying?: boolean;
   /** Native network pause; false again on resume, cancellation or the ten-minute timeout. */
   readonly waitingForConnection: boolean;
   /**
@@ -76,9 +81,12 @@ export interface ItemTransitionEvent {
   readonly itemId: string | null;
   /**
    * Played through, repeated, skipped or seeked to (notification, Bluetooth),
-   * the item list changed, or Wave's own queue sync moved it.
+   * the item list changed, or Wave's own queue sync moved it. `error`: the player
+   * passed over a Library file that wouldn't open.
    */
-  readonly reason: "auto" | "repeat" | "seek" | "playlist" | "sync" | "crossfade";
+  readonly reason: "auto" | "repeat" | "seek" | "playlist" | "sync" | "crossfade" | "error";
+  /** The number of the last command (`applySync`, `pause`) the player had when it moved; 0 before any. */
+  readonly commandNumber: number;
 }
 
 /**
@@ -241,12 +249,15 @@ declare class WavePlayerModule extends NativeModule<WavePlayerEvents> {
   /**
    * Edits the item list per the plan; `items` holds only the keys new to the player.
    * `cause` names a song change the plan makes in the app log's crossfade lines.
+   * `commandNumber` goes on every item transition from here on. Resolves with
+   * the key the player is on after the plan.
    */
   applySync(
     steps: readonly NativeSyncStep[],
     items: readonly PlayerItem[],
     cause: SongChangeCause,
-  ): Promise<void>;
+    commandNumber: number,
+  ): Promise<string | null>;
   setRepeatMode(mode: RepeatMode): Promise<void>;
   /**
    * The queue's shuffle and whether the playing song is a favorite, for the shuffle and
@@ -287,8 +298,12 @@ declare class WavePlayerModule extends NativeModule<WavePlayerEvents> {
    */
   takeResumed(): boolean;
   play(): Promise<void>;
-  /** `forSearch`: paused while the song to play is searched, as the app log's crossfade lines say. */
-  pause(forSearch: boolean): Promise<void>;
+  /**
+   * `searchCommand`: the command's number (as `applySync`'s) when it pauses while the song to play
+   * is searched, as the app log's crossfade lines say; null for any other pause. Resolves with the
+   * key it paused on.
+   */
+  pause(searchCommand: number | null): Promise<string | null>;
   /** `source` is where the seek came from, for the app log's crossfade lines. */
   seekTo(positionMs: number, source: SeekSource): Promise<void>;
   getState(): Promise<NativePlayerState>;

@@ -16,7 +16,7 @@ export const seedArtistOpening = (
       sql`, `,
     )})`);
   const other = fixture.db.get<{ id: number; name: string }>(sql`SELECT id, name FROM artists
-    WHERE id NOT IN (${fixture.targets.small.artistId}, ${fixture.targets.large.artistId}) ORDER BY id LIMIT 1`);
+    WHERE id NOT IN (${fixture.targets.small.artistId}, ${fixture.targets.large.artistId}) ORDER BY id LIMIT 1`)!;
   for (const albumId of appearances) {
     fixture.db.run(
       sql`UPDATE albums SET album_artist_id = ${other.id}, album_artist_credit = ${other.name} WHERE id = ${albumId}`,

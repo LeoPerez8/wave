@@ -14,6 +14,7 @@
 
 import { compareStrings, foldAccentsAndCase } from "./library.ts";
 import { parseLyrics } from "./lyrics.ts";
+import { tableFolder } from "./nameFolding.ts";
 
 export type SearchKind = "artist" | "album" | "song" | "playlist" | "genre";
 
@@ -61,7 +62,6 @@ export interface SearchIndex<E extends SearchEntry> {
   ) => Generator<void, SearchResults<E>>;
 }
 
-const SIMPLE_WORDS = /^[A-Za-z0-9]+(?: [A-Za-z0-9]+)*$/;
 const APOSTROPHES = /['’ʼ`´]/g;
 const SEPARATORS = /[^\p{L}\p{N}]+/gu;
 const LEADING_ARTICLE = /^(?:the|a|an) (?=\S)/;
@@ -70,10 +70,9 @@ const LEADING_ARTICLE = /^(?:the|a|an) (?=\S)/;
  * Search text: case and accents folded, apostrophes dropped (`Don't` → `dont`)
  * and any other punctuation turned into a word break (`AC/DC` → `ac dc`).
  */
-export const normalizeSearchText = (text: string): string =>
-  SIMPLE_WORDS.test(text)
-    ? text.toLowerCase()
-    : foldAccentsAndCase(text.replace(APOSTROPHES, "")).replace(SEPARATORS, " ").trim();
+export const normalizeSearchText = tableFolder((text) =>
+  foldAccentsAndCase(text.replace(APOSTROPHES, "")).replace(SEPARATORS, " ").trim(),
+);
 
 export interface LyricSearchMatch {
   readonly line: string;

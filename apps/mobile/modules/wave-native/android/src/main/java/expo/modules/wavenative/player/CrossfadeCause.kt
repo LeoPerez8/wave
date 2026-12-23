@@ -12,6 +12,7 @@ data class CrossfadeCause(val phrase: String) {
     val SongEnded = CrossfadeCause("the song ending")
     val Repeat = CrossfadeCause("repeat one")
     val ListChanged = CrossfadeCause("a change to the player's list")
+    val PassedOver = CrossfadeCause("a file that wouldn't open")
     val UnnamedMove = CrossfadeCause("an unnamed move")
     val UnnamedSeek = CrossfadeCause("an unnamed seek")
 
@@ -81,6 +82,9 @@ class CrossfadeCauses {
       if (!seeksPlaying && currentKey() == before && noted === cause) noted = null
     }
   }
+
+  /** The service moving on from a file that won't open ([UnplayableFiles]). */
+  fun notePassedOver(nowMs: Long) = note(CrossfadeCause.PassedOver, nowMs)
 
   /** A player command from the session controller described as [from]. */
   fun noteSession(from: String, nowMs: Long) {

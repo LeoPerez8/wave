@@ -95,10 +95,10 @@ export const releaseAnswers = {
  * The date a download of [song] writes into its new file: one the owner typed, else a
  * first-release date the lookup found (Core's `releaseTagDate`).
  */
-export const downloadReleaseDate = (song: ReleaseKeySong): string | null =>
-  typedReleaseDateOf(typedReleaseDates.get(), song) ??
-  releaseTagDate({
-    answer: releaseAnswers.read(releaseAnswerKey(song)),
-    held: null,
-    hasFile: true,
-  });
+export const downloadReleaseDate = (song: ReleaseKeySong): string | null => {
+  const key = releaseAnswerKey(song);
+  return (
+    typedReleaseDateOf(typedReleaseDates.get(), song, key) ??
+    releaseTagDate({ answer: releaseAnswers.read(key), held: null, hasFile: true })
+  );
+};

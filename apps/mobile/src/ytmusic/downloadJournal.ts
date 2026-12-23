@@ -6,7 +6,7 @@ import type { NativeDownloadJob } from "@/native/waveDownloads";
 
 /**
  * The native download journal's last snapshot as it came (`YtDownloads` follows and sets it),
- * for album and playlist views (Core's `ytSongsDownload`), Settings › Downloads and the run
+ * for album and playlist views (Core's `ytAlbumDownloadView`), Settings › Downloads and the run
  * (`downloadRun`).
  */
 export const journal = makeExternalStore<readonly NativeDownloadJob[]>([]);

@@ -56,13 +56,15 @@ export class Player extends Context.Service<
     /**
      * Edits the native item list; `items` carries metadata for the keys new to
      * the player. `cause` is the command the sync follows, which names a song
-     * change it makes in the app log's crossfade lines.
+     * change it makes in the app log's crossfade lines. Moves the player reports from here on
+     * carry `commandNumber`. Answers the key the player is on after the edits.
      */
     readonly applySync: (
       steps: readonly NativeSyncStep[],
       items: readonly PlayerItem[],
       cause: SongChangeCause,
-    ) => Effect.Effect<void, PlayerError>;
+      commandNumber: number,
+    ) => Effect.Effect<string | null, PlayerError>;
     readonly setRepeatMode: (mode: RepeatMode) => Effect.Effect<void, PlayerError>;
     /**
      * The queue's shuffle and repeat (saved for a resume), and whether the playing song is a
@@ -111,8 +113,11 @@ export class Player extends Context.Service<
     ) => Effect.Effect<void, never, Scope.Scope>;
     readonly play: Effect.Effect<void, PlayerError>;
     readonly pause: Effect.Effect<void, PlayerError>;
-    /** Pauses while the song to play is searched (Core's playing walk); the app log says so. */
-    readonly pauseForSearch: Effect.Effect<void, PlayerError>;
+    /**
+     * Pauses while the song to play is searched (Core's playing walk); the app log says so.
+     * Its command is numbered as a sync's, and it answers the key the player paused on.
+     */
+    readonly pauseForSearch: (commandNumber: number) => Effect.Effect<string | null, PlayerError>;
     /** Seeks the current item; `source` names the seek in the app log's crossfade lines. */
     readonly seekTo: (positionMs: number, source: SeekSource) => Effect.Effect<void, PlayerError>;
   }
@@ -156,8 +161,8 @@ export const layer = Layer.effect(
   Effect.gen(function* () {
     yield* syncState;
     return Player.of({
-      applySync: (steps, items, cause) =>
-        call("update the queue", () => WavePlayer.applySync(steps, items, cause)),
+      applySync: (steps, items, cause, commandNumber) =>
+        call("update the queue", () => WavePlayer.applySync(steps, items, cause, commandNumber)),
       setRepeatMode: (mode) => call("set repeat", () => WavePlayer.setRepeatMode(mode)),
       setModes: (shuffle, repeat, starred) =>
         call("show shuffle and the star", () => WavePlayer.setModes(shuffle, repeat, starred)),
@@ -217,8 +222,9 @@ export const layer = Layer.effect(
         askForNotifications();
         return WavePlayer.play();
       }),
-      pause: call("pause playback", () => WavePlayer.pause(false)),
-      pauseForSearch: call("pause playback", () => WavePlayer.pause(true)),
+      pause: Effect.asVoid(call("pause playback", () => WavePlayer.pause(null))),
+      pauseForSearch: (commandNumber) =>
+        call("pause playback", () => WavePlayer.pause(commandNumber)),
       seekTo: (positionMs, source) => call("seek", () => WavePlayer.seekTo(positionMs, source)),
     });
   }),

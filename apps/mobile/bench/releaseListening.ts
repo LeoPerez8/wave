@@ -54,7 +54,7 @@ const measure = async (label: string, db: TestDatabase, releases: readonly Follo
   const after = timeRuns(read, RUNS);
   const owned = keyed.releases.filter((r) => r.libraryAlbumId !== null);
   assert.equal(owned.length, releases.length / 2);
-  const artists = db.get<{ n: number }>(sql`SELECT count(*) AS n FROM artists`).n;
+  const artists = db.get<{ n: number }>(sql`SELECT count(*) AS n FROM artists`)!.n;
   console.log(
     `${label.padEnd(40)} ${String(artists).padStart(6)} artists  before ${String(before.ms).padStart(7)} ms  after ${String(after.ms).padStart(6)} ms`,
   );

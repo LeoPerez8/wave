@@ -132,7 +132,7 @@ describe("a list's downloads", () => {
       const songOf = (track: number) =>
         db.get<{ id: number }>(
           sql`SELECT song_id AS "id" FROM song_files WHERE track_id = ${track}`,
-        ).id;
+        )!.id;
       db.run(
         sql`INSERT OR REPLACE INTO song_files (track_id, song_id) VALUES (${copy}, ${songOf(b)})`,
       );
@@ -236,7 +236,7 @@ describe("a list's downloads", () => {
       playlist(db, "Mine", [file(a)]);
       const albumId = db.get<{ id: number }>(
         sql`SELECT album_id AS "id" FROM tracks WHERE id = ${a}`,
-      ).id;
+      )!.id;
       assert.deepEqual(goes(db, { kind: "album", id: albumId }), ["B"]);
       assert.equal(albumAllDownloaded(db, albumId), true);
       addMissingSong(db, { title: "C", album: "Record" });

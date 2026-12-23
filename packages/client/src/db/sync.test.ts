@@ -84,10 +84,10 @@ const before = async () => {
   star(old, airbag, 6_000);
   const drive = old.get<{ id: number }>(
     sql`INSERT INTO playlists (name, created_at, updated_at) VALUES ('Drive', 10, 20) RETURNING id`,
-  ).id;
+  )!.id;
   const empty = old.get<{ id: number }>(
     sql`INSERT INTO playlists (name, created_at, updated_at) VALUES ('Empty', 30, 40) RETURNING id`,
-  ).id;
+  )!.id;
   // Out of order, with gaps and a shared position (the item id breaks the tie).
   const entry = (trackId: number | null, ytSong: string | null, position: number) =>
     old.run(sql`INSERT INTO playlist_items (playlist_id, track_id, yt_song, position, added_at)
@@ -260,7 +260,7 @@ describe("migration 0018", () => {
     const song = addTrack(old, { title: "Airbag" });
     const id = old.get<{ id: number }>(
       sql`INSERT INTO playlists (name, created_at, updated_at) VALUES ('Long', 0, 0) RETURNING id`,
-    ).id;
+    )!.id;
     // Positions counting down, so the playlist's order is the reverse of the rows'.
     old.run(sql`WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < 3999)
       INSERT INTO playlist_items (playlist_id, track_id, position, added_at)
