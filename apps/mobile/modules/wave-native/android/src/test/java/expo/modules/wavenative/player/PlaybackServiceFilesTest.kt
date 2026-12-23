@@ -1,8 +1,16 @@
 package expo.modules.wavenative.player
 
+import android.media.AudioAttributes
+import android.media.AudioManager
 import android.os.Looper
+import android.os.SystemClock
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.session.MediaController
 import androidx.media3.session.MediaSession
+import expo.modules.wavenative.yt.YtStreamFailure
+import java.io.IOException
 import java.time.Duration
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -25,12 +33,14 @@ class PlaybackServiceFilesTest {
   @get:Rule val folder = TemporaryFolder()
 
   private val service = Robolectric.buildService(PlaybackService::class.java)
+  private lateinit var session: MediaSession
   private lateinit var player: Player
 
   @Before fun start() {
     service.create()
-    val session = PlaybackService::class.java.getDeclaredField("session").apply { isAccessible = true }
-    player = (session.get(service.get()) as MediaSession).player
+    val field = PlaybackService::class.java.getDeclaredField("session").apply { isAccessible = true }
+    session = field.get(service.get()) as MediaSession
+    player = session.player
   }
 
   @After fun stop() {
@@ -85,6 +95,99 @@ class PlaybackServiceFilesTest {
     assertEquals("bad", player.currentMediaItem?.mediaId)
     player.seekToNext()
     untilOn("good")
+    assertFalse(player.playWhenReady)
+  }
+
+  /** Wave's own controller, connected to the session, with the reasons JS would hear for each item change. */
+  private fun hearReasons(): Pair<MediaController, List<String?>> {
+    val future = MediaController.Builder(service.get(), session.token).buildAsync()
+    until("connects") { future.isDone }
+    val controller = future.get()
+    val reasons = mutableListOf<String?>()
+    var heard = controller.currentMediaItem?.mediaId
+    controller.addListener(object : Player.Listener {
+      override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+        val passedOver = PassedOver.moves.take(mediaItem?.mediaId, heard, SystemClock.elapsedRealtime())
+        reasons += PlayerEvents.transitionReason(reason, passedOver = passedOver)
+        heard = mediaItem?.mediaId
+      }
+
+      override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+        PassedOver.moves.takeReturn(
+          oldPosition.mediaItem?.mediaId, newPosition.mediaItem?.mediaId, heard, SystemClock.elapsedRealtime(),
+        )?.let { reasons += it }
+      }
+    })
+    return controller to reasons
+  }
+
+  @Test fun aSongPlayedThroughThatABrokenOneSendsBackToItselfIsHeardToHaveEnded() {
+    load("good", "bad", repeat = Player.REPEAT_MODE_ALL)
+    untilOn("good")
+    val (controller, reasons) = hearReasons()
+    val moves = mutableListOf<String?>()
+    player.addListener(object : Player.Listener {
+      override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+        moves += mediaItem?.mediaId
+      }
+    })
+    player.seekTo(59_900)
+    until("goes round") { moves.size == 2 }
+    untilOn("good")
+    shadowOf(Looper.getMainLooper()).idle()
+    assertEquals(listOf("bad", "good"), moves)
+    assertEquals(listOf("auto"), reasons.filter { it != "error" })
+    controller.release()
+  }
+
+  /**
+   * The song playing stops as a stream does once YT Music is off. The failure is told to the
+   * service's listener: the YouTube client that raises it doesn't load on the tests' Java 17.
+   */
+  private fun streamFails(playing: Boolean = true) {
+    load("good#stream", playing = playing)
+    untilOn("good#stream")
+    val listener = PlaybackService::class.java.getDeclaredField("streamListener").apply { isAccessible = true }
+    val cause = IOException(YtStreamFailure.DISABLED.message)
+    (listener.get(service.get()) as Player.Listener)
+      .onPlayerError(PlaybackException("Source error", cause, PlaybackException.ERROR_CODE_IO_UNSPECIFIED))
+    // The session's player shows the pause on the main thread's next turn.
+    shadowOf(Looper.getMainLooper()).idle()
+    assertFalse(player.playWhenReady)
+  }
+
+  /** JS puts the downloaded file in the failed song's place. */
+  private fun replaceWithFile() {
+    player.setMediaItem(songFile(folder.root, "good#file"))
+    player.prepare()
+    StreamReconnectLink.onReplaced?.invoke("good#stream")
+    untilOn("good#file")
+  }
+
+  @Test fun aStreamThatStoppedGoesOnFromItsFile() {
+    streamFails()
+    replaceWithFile()
+    assertTrue(player.playWhenReady)
+  }
+
+  @Test fun aStreamThatFailedWhilePausedStaysPausedOnItsFile() {
+    streamFails(playing = false)
+    replaceWithFile()
+    assertFalse(player.playWhenReady)
+  }
+
+  @Test fun aStreamTheOwnerPausedAfterItStoppedStaysPausedOnItsFile() {
+    streamFails()
+    StreamReconnectLink.onOwnerCommand?.invoke(false)
+    replaceWithFile()
+    assertFalse(player.playWhenReady)
+  }
+
+  @Test fun aStreamThatStoppedStaysPausedWhileAnotherAppPlays() {
+    streamFails()
+    val music = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build()
+    shadowOf(service.get().getSystemService(AudioManager::class.java)).setActivePlaybackConfigurationsFor(listOf(music))
+    replaceWithFile()
     assertFalse(player.playWhenReady)
   }
 }

@@ -20,6 +20,7 @@ import {
   type MagicPick,
   type MagicSession,
   type MagicSong,
+  type MagicSongLength,
 } from "./magicQueue.ts";
 import type { QueueState } from "./queue.ts";
 import { tasteWeight, type TasteProfile } from "./tasteProfile.ts";
@@ -28,6 +29,8 @@ import { tasteWeight, type TasteProfile } from "./tasteProfile.ts";
 export interface MagicStandInOptions {
   /** Whether a pick of the session's batch is under way. */
   readonly picking: boolean;
+  /** The songs' lengths, which say the ones that can't play now; without it, every song can. */
+  readonly length?: MagicSongLength | null;
   /**
    * Library songs' features by Track id (`djMoodFit`), as a batch reads
    * them: their own video's stream features, else their file's ISRC tag's.
@@ -108,7 +111,7 @@ export const MAGIC_STAND_IN_SONGS = 2;
 
 /**
  * Whether [session]'s queue [state] wants Library songs to stand in for its
- * batch now: the queue's last song is playing with Repeat off, and its batch
+ * batch now: the last song that can play ([length]) is playing with Repeat off, and its batch
  * hasn't landed though it's still wanted (`wantsMagicBatch`). The first
  * batch (none followed the first song yet) gets its pick: a stand-in comes
  * only once that pick ended without songs, failed or found none. A later batch was asked for while a
@@ -118,13 +121,13 @@ export const MAGIC_STAND_IN_SONGS = 2;
 export const magicStandInDue = (
   session: MagicSession,
   state: QueueState,
-  { picking }: Pick<MagicStandInOptions, "picking">,
+  { picking, length = null }: Pick<MagicStandInOptions, "picking" | "length">,
 ): boolean =>
   state.repeat === "off" &&
   state.index >= 0 &&
-  state.index === state.entries.length - 1 &&
+  state.entries.slice(state.index + 1).every(({ trackId }) => length?.(trackId) === "cantPlay") &&
   (session.batches > 0 || !picking) &&
-  wantsMagicBatch(session, state);
+  wantsMagicBatch(session, state, length);
 
 /**
  * The Library songs of [library] (its playable songs) that stand in for
