@@ -9,8 +9,9 @@ import {
   withOpacity,
 } from "@wave/core";
 import { useState } from "react";
-import { Image, ScrollView, Text, useWindowDimensions, View } from "react-native";
+import { Image, ScrollView, useWindowDimensions, View } from "react-native";
 
+import { PlainText } from "@/components/Text";
 import { CELL, grid } from "@/catalog/grid";
 import { openRecap } from "@/library/routes";
 import { useLocalisation } from "@/localisation/localisation";
@@ -126,13 +127,13 @@ export function RecapCard({ period }: { period: RecapPeriod }) {
       }}
     >
       <FieldCrop kind={period.kind} width={size.width} height={size.height} crop={BANNER_CROP} />
-      <Text
+      <PlainText
         className="font-sans text-footnote font-medium text-on-recap"
         style={{ color: ink, opacity: QUIET }}
       >
         {ready}
-      </Text>
-      <Text
+      </PlainText>
+      <PlainText
         numberOfLines={1}
         adjustsFontSizeToFit
         minimumFontScale={0.6}
@@ -140,7 +141,7 @@ export function RecapCard({ period }: { period: RecapPeriod }) {
         style={{ color: ink, letterSpacing: -1, marginTop: CELL / 2 }}
       >
         {headline}
-      </Text>
+      </PlainText>
       <View
         style={{
           flexDirection: "row",
@@ -149,18 +150,18 @@ export function RecapCard({ period }: { period: RecapPeriod }) {
           gap: CELL * 2,
         }}
       >
-        <Text
+        <PlainText
           className="font-sans text-title3 font-bold text-on-recap"
           style={{ color: ink, opacity: QUIET }}
         >
           {rest.join(" ")}
-        </Text>
-        <Text
+        </PlainText>
+        <PlainText
           className="font-sans text-footnote font-medium text-on-recap shrink"
           style={{ color: ink, opacity: QUIET, textAlign: "right" }}
         >
           {strings.recap.tapToWatch}
-        </Text>
+        </PlainText>
       </View>
     </Press>
   );
@@ -216,18 +217,18 @@ function RecapTile({ period, side }: { period: RecapPeriod; side: number }) {
         height={side}
         crop={year ? WIDE_CROP : SQUARE_CROP}
       />
-      <Text
+      <PlainText
         className="font-sans text-footnote font-medium text-on-recap"
         style={{ color: ink, opacity: QUIET }}
       >
         {strings.recap.kinds[period.kind]}
-      </Text>
-      <Text
+      </PlainText>
+      <PlainText
         className="font-sans text-title3 font-bold text-on-recap"
         style={{ color: ink, marginTop: 2 }}
       >
         {recapTileLines(period, strings).join("\n")}
-      </Text>
+      </PlainText>
     </Press>
   );
 }

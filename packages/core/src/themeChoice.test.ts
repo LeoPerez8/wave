@@ -5,7 +5,9 @@ import {
   DEFAULT_THEME,
   DEFAULT_THEME_CHOICE,
   NIGHT_SLATE,
+  SELECTION_OPACITY,
   SWITCH_COLOURS,
+  SWITCH_TRACK_OPACITY,
   THEME_SWATCHES,
   contrastRatio,
   hsvToHex,
@@ -125,6 +127,70 @@ describe("themeFor", () => {
             if (ratio < 3) failures.push(`${scheme} ${light.id}/${dark.id} on ${ground}: ${ratio}`);
           }
         }
+      }
+    assert.deepEqual(failures, []);
+  });
+
+  /** Every background preset, former ones included, with the default primary and a spread of custom ones. */
+  const drawnSchemes = () => {
+    const steps = ["00", "55", "aa", "ff"];
+    const primaries = steps.flatMap((r) =>
+      steps.flatMap((g) =>
+        steps.map((b) => ({ primary: "custom", customPrimary: `#${r}${g}${b}` })),
+      ),
+    );
+    const grounds = [
+      { light: "fog", dark: "black" },
+      { light: "sand", dark: "slate" },
+      { light: "sage", dark: "graphite" },
+      { light: "blush", dark: "navy" },
+      { light: "lilac", dark: "forest" },
+      { light: "paper", dark: "plum" },
+    ];
+    return grounds.flatMap((ground) =>
+      [{}, ...primaries].flatMap((primary) => {
+        const theme = themeFor(former({ ...ground, ...primary }));
+        return (["light", "dark"] as const).map((scheme) => ({
+          name: `${scheme} ${JSON.stringify({ ...ground, ...primary })}`,
+          colours: theme[scheme],
+        }));
+      }),
+    );
+  };
+  /** [ink] laid at [opacity] over [ground], as Android blends it. */
+  const over = (ink: string, opacity: number, ground: string): string => {
+    const channel = (hex: string, at: number) => Number.parseInt(hex.slice(at, at + 2), 16);
+    return `#${[1, 3, 5]
+      .map((at) => Math.round(channel(ink, at) * opacity + channel(ground, at) * (1 - opacity)))
+      .map((value) => value.toString(16).padStart(2, "0"))
+      .join("")}`;
+  };
+
+  test("a switch's thumb stands 3:1 off its track and its ground, on and off, with any primary (#2740)", () => {
+    const failures: string[] = [];
+    for (const { name, colours } of drawnSchemes())
+      for (const state of ["on", "off"] as const)
+        for (const ground of ["background", "grouped", "surface"] as const) {
+          const thumb = colours[SWITCH_COLOURS[state].thumb];
+          const track = over(
+            colours[SWITCH_COLOURS[state].track],
+            SWITCH_TRACK_OPACITY,
+            colours[ground],
+          );
+          if (contrastRatio(thumb, track) < 3) failures.push(`${name} ${state} on its track`);
+          if (contrastRatio(thumb, colours[ground]) < 3)
+            failures.push(`${name} ${state} on ${ground}`);
+        }
+    assert.deepEqual(failures, []);
+  });
+
+  test("selected text reads at 4.5:1 on the page and on cards, with any primary (#2740)", () => {
+    const failures: string[] = [];
+    for (const { name, colours } of drawnSchemes())
+      for (const ground of ["background", "surface"] as const) {
+        const selection = over(colours.accent, SELECTION_OPACITY, colours[ground]);
+        if (contrastRatio(colours.foreground, selection) < 4.5)
+          failures.push(`${name} on ${ground}`);
       }
     assert.deepEqual(failures, []);
   });

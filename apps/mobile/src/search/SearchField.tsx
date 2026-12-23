@@ -3,11 +3,12 @@ import { currentLocalisation, useLocalisation } from "@/localisation/localisatio
 import IconSearch from "@tabler/icons-react-native/IconSearch";
 import IconX from "@tabler/icons-react-native/IconX";
 import { type ComponentRef, type Ref, useState } from "react";
-import { StyleSheet, TextInput, View } from "react-native";
+import { StyleSheet, type TextInput, View } from "react-native";
 
 import { CELL, grid } from "@/catalog/grid";
 import { IconButton } from "@/components/IconButton";
 import { RecognizeIcon } from "@/components/RecognizeIcon";
+import { TextField } from "@/components/TextField";
 import { textStyle } from "@/components/textVariants";
 import { useThemeColor } from "@/theme/useThemeColor";
 
@@ -67,7 +68,6 @@ export function SearchField({
 }: Props) {
   const { strings } = useLocalisation();
   const secondary = useThemeColor("secondary");
-  const accent = useThemeColor("accent");
   const [focused, setFocused] = useState(false);
   return (
     <View>
@@ -75,7 +75,7 @@ export function SearchField({
         <View style={{ width: grid.stateCell }}>
           <IconSearch size={ICON.button.size} color={secondary} strokeWidth={ICON.button.stroke} />
         </View>
-        <TextInput
+        <TextField
           ref={ref}
           className={`flex-1 ${FIELD_TEXT.className}`}
           style={[FIELD_TEXT.style, { height: grid.row, padding: 0, minWidth: 0 }]}
@@ -94,9 +94,6 @@ export function SearchField({
           }}
           autoFocus={autoFocus}
           placeholder={placeholder}
-          placeholderTextColor={secondary}
-          selectionColor={accent}
-          cursorColor={accent}
           returnKeyType="search"
           autoCapitalize="none"
           autoCorrect={false}

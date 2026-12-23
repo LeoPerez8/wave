@@ -27,6 +27,8 @@ This file is both the spec and the guide for agents. `docs/spec.md` › Canvas p
     results;
   - the native player, a fake one that plays the snapshot's saved queue;
   - native views: WaveGlass is drawn as a CSS blur;
+  - a switch that is on takes its thumb colour (`src/canvas/switchExport.tsx`), which
+    react-native-web ignores;
   - `react-native-worklets`' `createSynchronizable`;
   - react-native-web's style preprocessing, which learns React Native's structured
     `backgroundImage` gradients;
