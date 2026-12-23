@@ -14,6 +14,7 @@ import * as Fiber from "effect/Fiber";
 import type { LibraryChange, PlayEvent, YtAlbumSong, YtSong } from "@wave/core";
 import { sql } from "drizzle-orm";
 import { recordPlay, setFavorites } from "@wave/client/db/playHistory";
+import { removePlays, restorePlays } from "@wave/client/db/playRemovals";
 import {
   addToPlaylist,
   createPlaylist,
@@ -244,6 +245,17 @@ test("after each write, the kept mix inputs equal a read from scratch", async ()
       "a streamed play after a Library change",
     );
     write({ kind: "plays" }, () => void 0, "plays synced");
+    // The only play of a streamed song, and every play of a Library song.
+    const removed = fixture.db
+      .all<{ id: number }>(
+        sql`SELECT id FROM play_events WHERE video_id = ${fresh.videoId} OR track_id = ${second}`,
+      )
+      .map((row) => row.id);
+    assert.ok(removed.length >= 4);
+    write({ kind: "plays" }, () => removePlays(fixture.db, removed, now), "plays removed");
+    assert.equal(runTestSync(kept.read(store, Effect.void, now)).known.known(fresh), false);
+    write({ kind: "plays" }, () => restorePlays(fixture.db, removed, now), "plays brought back");
+    assert.equal(runTestSync(kept.read(store, Effect.void, now)).known.known(fresh), true);
   } finally {
     fixture.close();
   }

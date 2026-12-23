@@ -554,6 +554,24 @@ const MIGRATIONS: readonly Migration[] = [
         END`,
     ],
   },
+  {
+    // Plays removed from Listening History (Core's `SyncPlayRemoval`), by the play's id, with
+    // their row count. 0030 is `retireLegacyAccounts`' below.
+    id: "0031_play_removals",
+    statements: [
+      `CREATE TABLE play_removals (
+        account_id TEXT NOT NULL,
+        id TEXT NOT NULL,
+        change_no INTEGER NOT NULL,
+        changed_at INTEGER NOT NULL,
+        phone_id TEXT NOT NULL,
+        deleted INTEGER NOT NULL,
+        PRIMARY KEY (account_id, id)
+      )`,
+      `CREATE INDEX play_removals_change_idx ON play_removals (account_id, change_no)`,
+      ...rowCountTriggers("play_removals"),
+    ],
+  },
 ];
 
 /**

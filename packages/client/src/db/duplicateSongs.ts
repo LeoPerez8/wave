@@ -45,7 +45,7 @@ type JoiningStar = Omit<StoredStar, "songId">;
  * stamped alike, which tells the other phones the star moved (`joinMovedStars`), and just after
  * the stars' last change: a merge isn't the listener's, so theirs wins.
  *
- * Migration 0098 runs it, so its SQL names its columns: Drizzle's inserts and whole-row reads
+ * Migration 0099 runs it, so its SQL names its columns: Drizzle's inserts and whole-row reads
  * name every column of today's schema, a later migration's too.
  */
 const joinStars = (db: LibraryDatabase, into: number, gone: number, rule: StarRule): void => {

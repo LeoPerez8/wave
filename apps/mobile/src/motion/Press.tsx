@@ -46,7 +46,7 @@ import { armMenuPreview } from "./menuPreview";
 import { opensOnlyMenu } from "./menuLongPress";
 import { listenForAnchoredMenu } from "./menuRequest";
 import { runPressedAt, type PreparedHold } from "./pressedRect";
-import { useRestIntent, type RestIntent } from "./restIntent";
+import { pointOf, useRestIntent, type RestIntent } from "./restIntent";
 import { traceLongPress } from "./longPressTrace";
 import {
   beginLongPressTiming,
@@ -185,12 +185,6 @@ const PressMotionSlot = memo(function PressMotionSlot({
     <PressMotion {...motion} highlighted={highlighted} litAtMount={litAtMount} />
   ) : null;
 });
-
-/** Where a touch event's finger is in the window, if it carries one. */
-const pointOf = ({ nativeEvent }: GestureResponderEvent) =>
-  Number.isFinite(nativeEvent.pageX) && Number.isFinite(nativeEvent.pageY)
-    ? { x: nativeEvent.pageX, y: nativeEvent.pageY }
-    : undefined;
 
 /**
  * Every tappable thing in Wave. The press animation takes 140 ms; the system's

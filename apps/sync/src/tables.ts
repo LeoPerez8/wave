@@ -86,6 +86,8 @@ const STORAGE: { readonly [K in TableName]: TableStorage } = {
   // The id is the preference's key. Its value was any JSON before Core's wire made it text,
   // so the column still holds it JSON-encoded.
   preferences: { limit: "maxPreferences", json: ["value"] },
+  // The id is the play's; Undo leaves a tombstone. The play may not be here yet, or ever.
+  playRemovals: { limit: "maxPlayRemovals" },
   // Core's play event, its song known by recording key.
   plays: { limit: "maxPlays", json: ["snapshot"] },
   // The id is the artist's normalised name (Core's `followArtistKey`).

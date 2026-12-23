@@ -18,6 +18,11 @@ export interface SongListEntry {
    * offline, or it refused this session).
    */
   readonly gated?: boolean;
+  /**
+   * The row is a play in Listening History (#2673): it swipes left to be removed, and right as
+   * [song]'s own row does (null once the song is gone). One with nothing to play swipes too.
+   */
+  readonly play?: { readonly song: SongListEntry | null };
 }
 
 export const librarySongEntry = (song: SongRow, state?: SongRowState): SongListEntry => ({

@@ -176,6 +176,7 @@ describe("readPullPage", () => {
         { id: "massive attack", changedAt: 18, phoneId: "b", deleted: false, dismissedAt: 18 },
       ],
       dislikes: [{ id: "yt:4D7u5KF7SP8", changedAt: 19, phoneId: "b", deleted: true }],
+      playRemovals: [{ id: "play-1", changedAt: 21, phoneId: "b", deleted: true }],
       looks: [{ id: "look-1", changedAt: 20, phoneId: "b", deleted: true }],
       cursor: "42",
       more: true,
@@ -183,6 +184,7 @@ describe("readPullPage", () => {
 
     assert.deepEqual(readPullPage(JSON.stringify(body)), {
       ...body,
+      takesPlayRemovals: true,
       plays: [{ ...play(1), snapshot: null, videoId: null }],
     });
   });
@@ -224,6 +226,39 @@ describe("readPullPage", () => {
       cursor: "23",
       more: false,
     });
+  });
+
+  test("reads removed plays and their Undo, and says whether the service keeps them", () => {
+    const removals = [
+      { id: "play-1", changedAt: 20, phoneId: "b", deleted: false },
+      { id: "play-2", changedAt: 21, phoneId: "b", deleted: true },
+    ];
+    const read = (tables: object) =>
+      readPullPage(JSON.stringify({ ...tables, cursor: "21", more: false }));
+
+    const page = read({ playRemovals: [...removals, { id: "play-3", changedAt: 22 }] });
+    assert.deepEqual(page?.playRemovals, removals);
+    assert.equal(page?.takesPlayRemovals, true);
+    assert.equal(read({ playRemovals: [] })?.takesPlayRemovals, true);
+    // A service from before them names the tables it has, without this one.
+    assert.equal(read({ plays: [], dislikes: [] })?.takesPlayRemovals, undefined);
+  });
+
+  test("a play's removal goes up and is applied before the play, which then never counts", () => {
+    const removal = { id: "play-1", changedAt: 20, phoneId: "b", deleted: false as const };
+    const rows = { ...EMPTY_SYNC_TABLES, plays: [play(1)], playRemovals: [removal] };
+    const tablesOf = (each: SyncTables) =>
+      Object.entries(each).flatMap(([table, held]) =>
+        (held as readonly unknown[]).length > 0 ? [table] : [],
+      );
+    assert.deepEqual(pushBatches(rows, { maxBytes: 64_000, maxRows: 1 }).map(tablesOf), [
+      ["playRemovals"],
+      ["plays"],
+    ]);
+    assert.deepEqual(
+      pullPagePieces({ ...rows, cursor: "2", more: false }, 1).map((piece) => tablesOf(piece.rows)),
+      [["playRemovals"], ["plays"]],
+    );
   });
 
   test("reads dismissed follow suggestions with when they were dismissed, and their tombstones", () => {

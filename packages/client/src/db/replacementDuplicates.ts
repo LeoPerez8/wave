@@ -25,7 +25,8 @@ const starred = sql<number>`EXISTS (SELECT 1 FROM favorites
   WHERE favorites.track_id = tracks.id AND favorites.deleted = 0)`;
 
 /** How many plays a Track has. */
-const playCount = sql<number>`(SELECT count(*) FROM play_events WHERE play_events.track_id = tracks.id)`;
+const playCount = sql<number>`(SELECT count(*) FROM play_events WHERE play_events.track_id = tracks.id
+  AND NOT play_events.removed)`;
 
 /** The playlists holding an entry of a Track, as `1,4,9` (null for none). */
 const playlistIds = sql<string | null>`(SELECT group_concat(id) FROM (

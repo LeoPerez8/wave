@@ -71,6 +71,7 @@ import {
 import { keptPlaylistPlays } from "./keptPlayTotals.ts";
 import { songsOfItems, songsTakeVideo } from "./playlistItemSongs.ts";
 import { storedMatchTitle } from "./playlistMatchTitles.ts";
+import { removedPlayIds } from "./playRemovals.ts";
 import { playlistAllDownloaded, selectAllDownloadedPlaylists } from "./removeDownloads.ts";
 import * as schema from "./schema.ts";
 import { stamped } from "./sync.ts";
@@ -1794,7 +1795,8 @@ export const selectPlaylistsLastPlayed = (db: LibraryDatabase): Map<number, numb
   const rows = db
     .select({ id: playEvents.contextId, at: sql<number>`max(${playEvents.startedAt})` })
     .from(playEvents)
-    .where(playedFromPlaylist)
+    // By id, so the context's index answers alone however long the history.
+    .where(and(playedFromPlaylist, sql`${playEvents.id} NOT IN (${removedPlayIds})`))
     .groupBy(playEvents.contextId)
     .all();
   const lastPlayed = new Map<number, number>();
@@ -1829,7 +1831,7 @@ export const selectPlaylistPlays = (db: LibraryDatabase, now: number): PlaylistP
         >`max(CASE WHEN ${playEvents.counted} THEN ${playEvents.startedAt} END)`,
       })
       .from(playEvents)
-      .where(playedFromPlaylist)
+      .where(and(playedFromPlaylist, eq(playEvents.removed, false)))
       .groupBy(playEvents.contextId)
       .all();
   // Two spellings of one number ("7", "07") are one playlist.

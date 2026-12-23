@@ -1,8 +1,15 @@
 import { useFocusEffect } from "expo-router";
 import * as Effect from "effect/Effect";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 
-import { listeningHistoryReads, type ListeningHistoryRead } from "@wave/core";
+import {
+  findListeningHistory,
+  historyWithoutPlays,
+  historyWithPlays,
+  listeningHistoryReads,
+  type ListeningHistoryRead,
+  type PlaysEdit,
+} from "@wave/core";
 import type { ListeningHistoryPage } from "@wave/client/db/listeningHistory";
 import { onLibraryChange } from "./libraryChanges";
 import { LibraryStore } from "./LibraryStore";
@@ -34,18 +41,28 @@ export const readListeningHistoryHead = (): Promise<void> =>
     .then(keepHead);
 
 /**
- * Pages history only while shown. Play progress refreshes its head; Library
- * edits refresh loaded rows. Opened at the play [around] (Go to This Moment),
- * the full history starts with the plays around it; a search starts at the newest.
+ * Pages history only while shown. Play progress refreshes its head; plays removed or brought back
+ * here leave and return to the loaded rows alone, and Library edits, or removals the Wave account
+ * brought, read those rows again. Opened at the play [around] (Go to This Moment), the full history
+ * starts with the plays around it; a search starts at the newest. [scrolled]: whether the first
+ * row is scrolled out of sight, so an edit above keeps the rows in sight where they are.
  */
-export const useListeningHistory = (query = "", around?: number) => {
+export const useListeningHistory = (
+  query = "",
+  around?: number,
+  scrolled: () => boolean = () => false,
+) => {
   // Opened on the newest plays, it starts from the head kept for the session.
   const opening = query === "" && around === undefined ? keptHead : EMPTY;
-  const [result, setResult] = useState({ query, page: opening });
+  const [result, setResult] = useState({ query, page: opening, keepsPlace: false });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const whole = useRef(opening);
   const shown = useRef({ query, page: opening });
+  const isScrolled = useRef(scrolled);
+  useLayoutEffect(() => {
+    isScrolled.current = scrolled;
+  });
   const request = useRef<(read: ListeningHistoryRead) => void>(() => {});
 
   useFocusEffect(
@@ -66,13 +83,22 @@ export const useListeningHistory = (query = "", around?: number) => {
                   : store.listeningHistory(from.before, query),
             ),
           ),
-        onPage: (result) => {
+        readPlays: async (ids) => {
+          const plays = await appRuntime.runPromise(
+            // oxlint-disable-next-line react/rules-of-hooks -- Effect resolves the store service.
+            LibraryStore.use((store) => store.listeningHistoryPlays(ids)),
+          );
+          // The whole history a search returns to has them back too.
+          if (active && query !== "") whole.current = historyWithPlays(whole.current, plays);
+          return findListeningHistory(plays, query);
+        },
+        onPage: (result, edited) => {
           shown.current = { query, page: result };
           if (query === "") {
             whole.current = result;
             if (around === undefined) keepHead(result);
           }
-          setResult({ query, page: result });
+          setResult({ query, page: result, keepsPlace: edited && isScrolled.current() });
         },
         onLoading: setLoading,
         onError: setError,
@@ -80,8 +106,19 @@ export const useListeningHistory = (query = "", around?: number) => {
       const { schedule } = reads;
       request.current = reads.request;
       reads.request("refresh");
-      const stop = onLibraryChange(({ kind }) => {
-        if (kind === "tracks") schedule("refresh", 0);
+      const edit = ({ removed, plays }: PlaysEdit) => {
+        if (!removed) return reads.restore(plays);
+        const gone = new Set(plays);
+        whole.current = historyWithoutPlays(whole.current, gone);
+        keptHead = historyWithoutPlays(keptHead, gone);
+        reads.remove(plays);
+      };
+      const stop = onLibraryChange(({ kind, burst, edited }) => {
+        if (edited !== undefined && edited !== "any") edit(edited);
+        else if (kind === "tracks") schedule("refresh", 0);
+        // Not a burst: a loaded row may have left, come back or changed (the Wave account removed
+        // plays, a song's video was found). Read at once, not with the head read the write itself scheduled.
+        else if (kind === "plays" && burst !== true) reads.request("refresh");
         else if (kind === "plays") schedule("head", 1500);
       });
       // Progress writes cross the counted threshold before a play ends; they don't publish a plays change.
@@ -112,6 +149,8 @@ export const useListeningHistory = (query = "", around?: number) => {
   const page = result.query === query ? result.page : query === "" ? whole.current : EMPTY;
   return {
     rows: page.rows,
+    /** The rows changed above those in sight, which stay where they are. */
+    keepsPlace: result.query === query && result.keepsPlace,
     /** Plays newer than those shown are still to read, above them. */
     newer: page.newer !== null,
     loading: result.query !== query || loading,

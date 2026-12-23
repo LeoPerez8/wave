@@ -1702,3 +1702,28 @@ describe("Up Next selection", () => {
     );
   });
 });
+
+describe("Listening History selection", () => {
+  const plays = (items: readonly ReturnType<typeof song>[]) =>
+    tracks(items, { surface: "selection", plays: true });
+
+  test("checked plays lead with Remove from History, kept on the bar and apart from Delete", () => {
+    const entries = itemActions(plays([song(), song()]));
+    assert.deepEqual(names(entries).slice(0, 2), ["removeFromHistory", "playNext"]);
+    assert.equal(names(entries).at(-1), "delete");
+    assert.equal(splitActionBar(entries, 2).bar[0]?.action, "removeFromHistory");
+    assert.equal(ITEM_ACTION_LABELS.removeFromHistory, "Remove from History");
+    assert.equal(actionBarLabel("removeFromHistory", "pt-BR"), "Remover");
+  });
+
+  test("plays with no song left can still be removed, and only that", () => {
+    assert.deepEqual(names(itemActions(plays([]))), ["removeFromHistory"]);
+  });
+
+  test("a song's menu gains no row, nor do songs checked elsewhere", () => {
+    assert.ok(!names(itemActions(tracks([song()], { plays: true }))).includes("removeFromHistory"));
+    assert.ok(
+      !names(itemActions(tracks([song()], { surface: "selection" }))).includes("removeFromHistory"),
+    );
+  });
+});

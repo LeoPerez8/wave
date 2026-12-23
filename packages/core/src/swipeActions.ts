@@ -18,7 +18,11 @@ export type RowMenuAction = ItemAction | UnavailableEntryAction;
 /** The theme ink of an uncovered swipe action, at any arming strength. */
 export const swipeActionTone = (action: RowMenuAction): "accent" | "highlight" | "destructive" => {
   if (action === "favorite" || action === "unfavorite") return "highlight";
-  if (action === "removeFromPlaylist" || (action !== "search" && isDestructiveAction(action)))
+  if (
+    action === "removeFromPlaylist" ||
+    action === "removeFromHistory" ||
+    (action !== "search" && isDestructiveAction(action))
+  )
     return "destructive";
   return "accent";
 };
@@ -164,6 +168,23 @@ export const rowSwipeActions = <A extends RowMenuAction>(
     ? {
         right: swipeChoiceAction(settings.right, menu),
         left: swipeChoiceAction(settings.left, menu),
+      }
+    : { right: null, left: null };
+
+/**
+ * What a play's row in Listening History swipes to, given its song's own directions ([song],
+ * both null for a play with no song): left always removes the play, whatever [settings] choose
+ * for it, as the row is a play and not a song (#2632). Right keeps its setting; set to Remove, the
+ * row's way out, it removes the play too, never the song's file. Both null with swipes off.
+ */
+export const playRowSwipeDirections = (
+  song: RowSwipeActions,
+  settings: SwipeSettings = DEFAULT_SWIPE_SETTINGS,
+): RowSwipeActions =>
+  settings.enabled
+    ? {
+        right: settings.right === "remove" ? "removeFromHistory" : song.right,
+        left: "removeFromHistory",
       }
     : { right: null, left: null };
 

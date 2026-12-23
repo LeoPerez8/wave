@@ -85,6 +85,7 @@ const changedAnything = (pulled: SyncedChanges): boolean =>
   pulled.playlists ||
   pulled.favorites ||
   pulled.plays ||
+  pulled.playRemovals ||
   pulled.follows ||
   pulled.dismissedSuggestions ||
   pulled.dislikes ||

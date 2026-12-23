@@ -409,3 +409,78 @@ describe("A dislike in the live taste profile", () => {
     assert.equal(await artistScore(live, "8"), -3);
   });
 });
+
+describe("Plays removed from Listening History", () => {
+  test("the profile is derived again from the plays that stay", async () => {
+    let history: TasteHistory = {
+      ...NO_HISTORY,
+      plays: [{ ...playedThrough("7"), context: null }] as unknown as TasteHistory["plays"],
+    };
+    const { live } = liveTaste(() => history);
+    const before = await songScore(live, "7");
+    assert.ok(before > 0);
+    history = NO_HISTORY;
+    live.playsEdited();
+    assert.equal(await songScore(live, "7"), 0);
+    // A play that ended before the first ask, then removed, leaves nothing behind either.
+    await runTestPromise(live.played(playedThrough("8")));
+    assert.ok((await songScore(live, "8")) > 0);
+    live.playsEdited();
+    assert.equal(await songScore(live, "8"), 0);
+  });
+
+  test("removed while the profile is being derived, a play isn't learned after all", async () => {
+    const { live, holdDerivation } = liveTaste();
+    const release = holdDerivation();
+    const first = runTestPromise(live.profile);
+    await runTestPromise(live.played(playedThrough("7")));
+    // A streamed song's star is on no record: it stays.
+    await runTestPromise(live.marked("favorite", [ytTrackId("abc")], NOW));
+    live.playsEdited();
+    release();
+    await first;
+    assert.equal(await songScore(live, "7"), 0);
+    assert.ok((await songScore(live, ytTrackId("abc"))) > 0);
+  });
+
+  test("the profile is out of date from the edit until it is derived again, not from a scan", async () => {
+    const { live } = liveTaste();
+    assert.equal(live.outdated(), false);
+    await runTestPromise(live.profile);
+    live.invalidate();
+    assert.equal(live.outdated(), false);
+    for (const edit of [live.playsEdited, live.unstarred]) {
+      edit();
+      assert.equal(live.outdated(), true);
+      await runTestPromise(live.profile);
+      assert.equal(live.outdated(), false);
+    }
+  });
+
+  test("however many edits come during a derivation, its answer holds none of the plays removed", async () => {
+    const plays = (ids: readonly string[]) =>
+      ids.map((id) => ({
+        ...playedThrough(id),
+        context: null,
+      })) as unknown as TasteHistory["plays"];
+    let left = ["1", "2", "3", "4", "5"];
+    let derived = 0;
+    const live = makeLiveTaste({
+      derive: Effect.suspend(() => {
+        derived += 1;
+        const profile = tasteProfile({ ...NO_HISTORY, plays: plays(left) }, songOf, NOW);
+        // Another play is removed while this history is being weighed.
+        if (left.length > 1) {
+          left = left.slice(1);
+          live.playsEdited();
+        }
+        return Effect.succeed(profile);
+      }),
+      songsOf: (trackIds) => Effect.succeed(trackIds.map(songOf)),
+    });
+    const answer = (await runTestPromise(live.profile))!;
+    assert.deepEqual([...answer.songs.keys()], ["5"]);
+    assert.equal(derived, 5);
+    assert.equal(live.peek(), answer);
+  });
+});

@@ -578,6 +578,7 @@ export interface Pulled {
   readonly playlistEntries: readonly PulledRow[];
   readonly favorites: readonly PulledRow[];
   readonly preferences: readonly PulledRow[];
+  readonly playRemovals: readonly PulledRow[];
   readonly plays: readonly PulledRow[];
   readonly follows: readonly PulledRow[];
   readonly hiddenReleases: readonly PulledRow[];

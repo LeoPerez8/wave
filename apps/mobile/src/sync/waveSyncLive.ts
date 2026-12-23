@@ -44,6 +44,8 @@ export const make = Effect.gen(function* () {
         transport: WaveAccount,
         preferences,
         looks,
+        // A failed cycle shows what it had pulled by then: the next one won't bring it again.
+        stopped: pulled,
         account,
         now: Date.now,
         songsChanged: songs,
@@ -80,6 +82,7 @@ export const make = Effect.gen(function* () {
             transport: WaveAccount,
             preferences,
             looks,
+            stopped: pulled,
             account,
             now: Date.now,
             songsChanged: false,
@@ -133,7 +136,8 @@ export const make = Effect.gen(function* () {
           playlists: true,
           favorites: true,
           plays: false,
-          // Follows, dismissed suggestions, dislikes and Looks stay on the phone as they are.
+          playRemovals: false,
+          // Removed plays, follows, dismissed suggestions, dislikes and Looks stay on the phone as they are.
           follows: false,
           dismissedSuggestions: false,
           // Leaving the account forgets the invites it received.

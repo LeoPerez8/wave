@@ -51,7 +51,8 @@ export interface SwipeSide {
   readonly accessibilityLabel: string;
   /** The row leaves the list as it runs (Remove from Playlist): it slides out first. */
   readonly leaves: boolean;
-  readonly run: () => void;
+  /** Resolves false when the row was to leave and didn't (its write failed): it slides back. */
+  readonly run: () => Promise<boolean> | void;
 }
 
 /** A row's swipe directions: null where the row doesn't move. */
@@ -94,13 +95,15 @@ export const swipeAccessibility = (
     ...(actions ?? []),
     ...SIDES.flatMap((side) => {
       const action = swipe[side];
+      // Both sides may run one action (a play's, with right set to Remove): it's offered once.
+      if (side === "left" && action?.action === swipe.right?.action) return [];
       return action === null ? [] : [{ name: actionName(side), label: action.accessibilityLabel }];
     }),
   ],
   onAccessibilityAction: (event) => {
     const side = SIDES.find((name) => actionName(name) === event.nativeEvent.actionName);
     const action = side === undefined ? null : swipe[side];
-    if (action !== null) action.run();
+    if (action !== null) void action.run();
     else onAction?.(event);
   },
 });
@@ -229,6 +232,9 @@ function Edges({
  * of [demo] after the first render plays one short swipe and spring by
  * itself (Core's `bounceDemoSwipe`; none under reduce motion).
  *
+ * A list that recycles its rows names the row shown ([rowKey]): one that slid out to leave
+ * returns to its place once another takes it over.
+ *
  * Under `ClearRowsContext` the row and what it uncovers have no background.
  */
 export function SwipeableRow({
@@ -237,6 +243,7 @@ export function SwipeableRow({
   sample = false,
   demo = 0,
   handleWidth = 0,
+  rowKey,
   children,
 }: {
   swipe: RowSwipe;
@@ -244,6 +251,7 @@ export function SwipeableRow({
   sample?: boolean;
   demo?: number;
   handleWidth?: number | undefined;
+  rowKey?: string;
   children: ReactNode;
 }) {
   const clear = useContext(ClearRowsContext);
@@ -280,6 +288,14 @@ export function SwipeableRow({
     offsetX.set(reduceMotion ? 0 : withSpring(0, spring));
   };
 
+  /** The slide that took the row shown out, until another row takes its view or it comes back. */
+  const slidOut = useRef<object | null>(null);
+  useLayoutEffect(() => {
+    if (slidOut.current === null) return;
+    slidOut.current = null;
+    offsetX.set(0);
+  }, [rowKey, offsetX]);
+
   // The spring and motion setting as of the latest render, for a demo asked for in the same commit.
   const motion = useRef({ spring, reduceMotion });
   useLayoutEffect(() => {
@@ -313,15 +329,26 @@ export function SwipeableRow({
       settle();
       return;
     }
-    if (!action.leaves || reduceMotion) {
-      if (!action.leaves) settle();
-      action.run();
+    if (!action.leaves) {
+      settle();
+      void action.run();
+      return;
+    }
+    const slide = {};
+    slidOut.current = slide;
+    const leave = async () => {
+      if ((await action.run()) !== false || slidOut.current !== slide) return;
+      slidOut.current = null;
+      settle();
+    };
+    if (reduceMotion) {
+      void leave();
       return;
     }
     const away = side === "left" ? -widthRef.current : widthRef.current;
     offsetX.set(
       withTiming(away, { duration: MOTION_MS.rowRemoval }, (finished) => {
-        if (finished) scheduleOnRN(action.run);
+        if (finished) scheduleOnRN(leave);
       }),
     );
   };

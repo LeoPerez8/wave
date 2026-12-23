@@ -201,3 +201,17 @@ test("songs put back to one after a replacement read Favorites' plays again", as
   assert.equal(fixed, true);
   assert.deepEqual(lastPlayed(veridis), { at: 7_000, readHistory: true });
 });
+
+test("removing a play and Undo read when favorites last played again; removing nothing doesn't", async () => {
+  const { store, digital, lastPlayed } = await setUp();
+  const counted = play(digital, 2_000, true);
+  const id = Effect.runSync(store.recordPlay(counted));
+  Effect.runSync(store.endPlay(id, counted));
+  assert.deepEqual(lastPlayed(digital), { at: 2_000, readHistory: true });
+  assert.deepEqual(Effect.runSync(store.removePlays([id])), [id]);
+  assert.deepEqual(lastPlayed(digital), { at: undefined, readHistory: true });
+  assert.deepEqual(Effect.runSync(store.removePlays([id])), []);
+  assert.deepEqual(lastPlayed(digital), { at: undefined, readHistory: false });
+  Effect.runSync(store.restorePlays([id]));
+  assert.deepEqual(lastPlayed(digital), { at: 2_000, readHistory: true });
+});

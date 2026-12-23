@@ -129,7 +129,14 @@ const settle = (): void => {
 
 /** The account finished a sync that pulled [changes]: the summary may go up now. */
 export const publicOrbitSynced = (changes: SyncedChanges): void => {
-  if (changes.plays || changes.favorites || changes.dislikes || changes.library) changed = true;
+  if (
+    changes.plays ||
+    changes.playRemovals ||
+    changes.favorites ||
+    changes.dislikes ||
+    changes.library
+  )
+    changed = true;
   accountSynced.set(true);
   settle();
 };

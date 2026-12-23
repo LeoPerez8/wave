@@ -88,6 +88,19 @@ test("a play kept up to date re-reads only the history page it's on, with a full
     assert.equal(replay.get()!.length, before + 1);
     assert.deepEqual(replay.get(), fullRead());
 
+    // Removed, that play takes its month with it; Undo brings the month back.
+    for (const [write, periods] of [
+      [() => runTestSync(replay.store.removePlays([longPlay])), before],
+      [() => runTestSync(replay.store.restorePlays([longPlay])), before + 1],
+    ] as const) {
+      replay.reset(true);
+      write();
+      await replay.drain();
+      assert.equal(replay.work.statements, 1, "only the play's page is read again");
+      assert.equal(replay.get()!.length, periods);
+      assert.deepEqual(replay.get(), fullRead());
+    }
+
     // Imported plays come after every play on record: the kept pages stay.
     replay.reset(true);
     runTestSync(

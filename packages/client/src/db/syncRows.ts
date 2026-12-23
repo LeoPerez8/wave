@@ -44,6 +44,7 @@ import {
   type SyncFavorite,
   type SyncFollow,
   type SyncLook,
+  type SyncPlayRemoval,
   type SyncPlayRow,
   type SyncPlaylist,
   type SyncPlaylistEntry,
@@ -86,6 +87,7 @@ import {
   selectStarredSong,
 } from "./favoritesWithoutFile.ts";
 import { storedMatchTitle } from "./playlistMatchTitles.ts";
+import { isRemovedPlay } from "./playRemovals.ts";
 import * as schema from "./schema.ts";
 import { songOfTrack } from "./songs.ts";
 import { resendStars, songFavoriteId, songOfFavoriteId, starFiled } from "./stars.ts";
@@ -107,7 +109,7 @@ const state = (db: LibraryDatabase) =>
  * or another account). Joining starts from nothing on the account's side
  * (the whole account is pulled again, what the phone knew of another
  * account's songs goes) and sends every playlist, entry, star, preference
- * play, follow, hidden release, notified show, dismissed follow
+ * play, removed play, follow, hidden release, notified show, dismissed follow
  * suggestion, dislike and saved Look up again: the two Libraries are joined, never replaced.
  */
 export const joinAccount = (db: LibraryDatabase, account: string): boolean => {
@@ -126,6 +128,7 @@ export const joinAccount = (db: LibraryDatabase, account: string): boolean => {
       playlistItems,
       songStars,
       preferenceChanges,
+      schema.playRemovals,
       playEvents,
       follows,
       hiddenFollowReleases,
@@ -252,6 +255,7 @@ export type PushMark =
         | "hiddenReleases"
         | "notifiedShows"
         | "dismissedSuggestions"
+        | "playRemovals"
         | "dislikes";
       readonly key: string;
       readonly changedAt: number;
@@ -541,14 +545,17 @@ export const selectUnpushedPlaylist = (
  * key or, for a YT Music song, as they're kept, saved Looks as [look] gives them (none
  * without it). A star or a dislike of two
  * Tracks with one key goes up once, the later change. The play going on now
- * waits until it ends.
+ * waits until it ends, and removed plays wait while the service doesn't take them
+ * ([takesPlayRemovals], Core's `SyncPullPage`).
  */
 export const selectUnpushed = (
   db: LibraryDatabase,
   limit: number,
   preferenceValue: (key: string) => string | null,
   look: LookFieldsReader | null = null,
-): UnpushedRows => finishSteps(selectUnpushedSteps(db, limit, preferenceValue, look));
+  takesPlayRemovals = true,
+): UnpushedRows =>
+  finishSteps(selectUnpushedSteps(db, limit, preferenceValue, look, takesPlayRemovals));
 
 /** Rows one step of a push's read reads (#1450). */
 const UNPUSHED_AT_ONCE = 250;
@@ -584,6 +591,7 @@ export function* selectUnpushedSteps(
   limit: number,
   preferenceValue: (key: string) => string | null,
   look: LookFieldsReader | null = null,
+  takesPlayRemovals = true,
 ): Generator<void, UnpushedRows> {
   const { accountSongs, playlists, tracks } = schema;
   const { preferenceChanges } = schema;
@@ -779,9 +787,9 @@ export function* selectUnpushedSteps(
           };
     });
 
-  /** Rows of a table whose id is all they carry (a hidden release, a notified show). */
+  /** Rows of a table whose id is all they carry (a removed play, a hidden release, a notified show). */
   const idRows = (
-    table: "hiddenReleases" | "notifiedShows",
+    table: "playRemovals" | "hiddenReleases" | "notifiedShows",
     rows: readonly {
       readonly id: string;
       readonly changedAt: number;
@@ -793,6 +801,20 @@ export function* selectUnpushedSteps(
       mark(table, row.id, { table, key: row.id, changedAt: row.changedAt });
       return { id: row.id, ...stamp(row) } as SyncTables[typeof table][number];
     });
+  const { playRemovals } = schema;
+  yield;
+  const removedPlays = takesPlayRemovals
+    ? idRows(
+        "playRemovals",
+        db
+          .select({ ...getTableColumns(playRemovals), id: playRemovals.playId })
+          .from(playRemovals)
+          .where(eq(playRemovals.pushed, false))
+          .orderBy(asc(playRemovals.playId))
+          .limit(limit)
+          .all(),
+      )
+    : [];
   yield;
   const hiddenReleases = idRows(
     "hiddenReleases",
@@ -892,6 +914,7 @@ export function* selectUnpushedSteps(
       // Two Tracks with one key are one song for the account: one star, the later change.
       favorites: mergeRows([], [...stars, ...starRemovals]).rows,
       preferences,
+      playRemovals: removedPlays,
       plays,
       follows: followRows,
       hiddenReleases,
@@ -952,7 +975,7 @@ const YT_DISLIKES = "yt:%";
 const libraryDislike = sql`${schema.tracks.id} = CAST(${schema.dislikes.songKey} AS INTEGER)
   AND ${schema.dislikes.songKey} NOT LIKE ${YT_DISLIKES}`;
 
-/** The tables a push mark names by one text key: the follow tables and the dislikes. */
+/** The tables a push mark names by one text key: the follow tables, removed plays, dislikes and Looks. */
 const followRows = {
   follows: { table: schema.follows, key: schema.follows.key },
   hiddenReleases: { table: schema.hiddenFollowReleases, key: schema.hiddenFollowReleases.key },
@@ -961,6 +984,7 @@ const followRows = {
     table: schema.dismissedFollowSuggestions,
     key: schema.dismissedFollowSuggestions.key,
   },
+  playRemovals: { table: schema.playRemovals, key: schema.playRemovals.playId },
   dislikes: { table: schema.dislikes, key: schema.dislikes.songKey },
   looks: { table: schema.lookChanges, key: schema.lookChanges.id },
 } as const;
@@ -1162,6 +1186,7 @@ const markSome = (
         case "hiddenReleases":
         case "notifiedShows":
         case "dismissedSuggestions":
+        case "playRemovals":
         case "dislikes":
         case "looks": {
           const { table, key } = followRows[from.table];
@@ -1475,6 +1500,8 @@ export interface PulledChanges {
   readonly playlists: boolean;
   readonly favorites: boolean;
   readonly plays: boolean;
+  /** Plays here were removed from Listening History, or brought back. */
+  readonly playRemovals: boolean;
   /** Follows, hidden releases or notified shows changed. */
   readonly follows: boolean;
   /** Dismissed follow suggestions changed (a dismissal or its Undo). */
@@ -1487,23 +1514,20 @@ export interface PulledChanges {
   readonly looks: readonly SyncLook[];
 }
 
-interface Changed {
-  songs: boolean;
-  playlists: boolean;
-  favorites: boolean;
-  plays: boolean;
-  follows: boolean;
-  dismissedSuggestions: boolean;
-  dislikes: boolean;
+/** `PulledChanges` while they are gathered. */
+type Changed = {
+  -readonly [K in Exclude<keyof PulledChanges, "preferences" | "looks">]: PulledChanges[K];
+} & {
   preferences: { key: string; value: string | null }[];
   looks: SyncLook[];
-}
+};
 
 const nothingChanged = (): Changed => ({
   songs: false,
   playlists: false,
   favorites: false,
   plays: false,
+  playRemovals: false,
   follows: false,
   dismissedSuggestions: false,
   dislikes: false,
@@ -2251,6 +2275,30 @@ const playlistContext = (tx: LibraryDatabase, row: SyncPlayRow): string | null =
   return playlist === undefined ? null : String(playlist.id);
 };
 
+/**
+ * A play's removal from the account, or its Undo; true when a play here left the history or
+ * came back (the table's triggers mark it). One whose play isn't here yet is kept for it, and
+ * so is an Undo of a removal this phone never had, so a change made here later is stamped
+ * after it.
+ */
+const applyPlayRemoval = (tx: LibraryDatabase, row: SyncPlayRemoval): boolean => {
+  const { playRemovals, playEvents } = schema;
+  const held = tx.select().from(playRemovals).where(eq(playRemovals.playId, row.id)).get();
+  if (held !== undefined && !wins(row, held)) return false;
+  const values = { ...stamp(row), pushed: true };
+  tx.insert(playRemovals)
+    .values({ playId: row.id, ...values })
+    .onConflictDoUpdate({ target: playRemovals.playId, set: values })
+    .run();
+  if ((held === undefined || held.deleted) === row.deleted) return false;
+  const play = tx
+    .select({ id: playEvents.id })
+    .from(playEvents)
+    .where(eq(playEvents.syncId, row.id))
+    .get();
+  return play !== undefined;
+};
+
 const applyPlay = (
   tx: LibraryDatabase,
   row: SyncPlayRow,
@@ -2335,6 +2383,8 @@ const applyPlay = (
           ? "streamed-counter"
           : row.importedFrom,
       ongoing: false,
+      // Its removal may have come first (`play_removals`).
+      removed: isRemovedPlay(row.id),
       pushed: true,
     })
     .run();
@@ -2499,6 +2549,10 @@ const applyPulledRows = (
   }
   for (const row of rows.playlists) {
     if (applyPlaylist(tx, row, now, place)) changed.playlists = true;
+  }
+  // Before the plays, so one already removed never counts.
+  for (const row of rows.playRemovals) {
+    if (applyPlayRemoval(tx, row)) changed.playRemovals = true;
   }
   applyRows(tx, rows, place, changed, now, splitter);
   markUnseen(tx, place);
