@@ -236,6 +236,10 @@ every song of the playlist or album with the most songs a made-up file and video
 database, star some, put some in another playlist and leave some without a video, then press the
 app's own controls.
 
+A genre's page (`genre`, `genre-find`, `genre-find-none`, in `src/canvas/genreFindScenarios.ts`)
+opens from `/library/genres` on a made-up genre of 240 songs saved into the page's database: its
+Find field over the list, a query's matches from the whole genre, and "No songs match".
+
 Favorites by Last played entries (`favorites-last-played-<name>`) replace the canvas's listening
 history in memory (`src/canvas/lastPlayedFixture.ts`; the snapshot file never changes) before
 Favorites reads it, and open `/library/favorites` under that sort:
