@@ -10,6 +10,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.CommandButton
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionCommands
+import expo.modules.wavenative.locale.NativeText
 
 /**
  * [AutoLyrics] in Media3 terms: the custom session command behind the Lyrics
@@ -65,17 +66,41 @@ fun MediaMetadata.withLyrics(text: LyricsText?): MediaMetadata {
 }
 
 /**
+ * [this] with the lines controllers draw for it (Auto's queue among them) in Wave's language when
+ * its artist or album tag is missing (#2739). The artist and album stay as stored: Wave's own
+ * controller and the resume snapshot read those back.
+ */
+fun MediaMetadata.withShownLines(): MediaMetadata {
+  val storedArtist = artist?.toString()
+  val storedAlbum = albumTitle?.toString()
+  if (!NativeText.isMissingTag(storedArtist) && !NativeText.isMissingTag(storedAlbum)) return this
+  return buildUpon()
+    .setDisplayTitle(title)
+    .setSubtitle(NativeText.shownName(storedArtist))
+    .setDescription(NativeText.shownName(storedAlbum))
+    .build()
+}
+
+/** [withShownLines] for the song the session shows, its artist and album included (the notification's). */
+fun MediaMetadata.withShownNames(): MediaMetadata {
+  val lines = withShownLines()
+  if (lines === this) return this
+  return lines.buildUpon().setArtist(lines.subtitle).setAlbumTitle(lines.description).build()
+}
+
+/**
  * What the session shows for a song: its own title and artist while it waits for
  * the network (it isn't singing; the notification says why in its sub text), else
- * its [lyrics].
+ * its [lyrics]. A missing artist or album reads in Wave's language ([withShownNames]).
  */
 fun MediaMetadata.sessionMetadata(lyrics: LyricsText?, waiting: Boolean): MediaMetadata =
-  if (waiting) this else withLyrics(lyrics)
+  (if (waiting) this else withLyrics(lyrics)).withShownNames()
 
 /**
  * The player the media session shows: [player] as it is, except that the
  * current item's title and artist show the lyrics [textFor] gives for it (its
- * entry key), when it gives some ([withLyrics]). Only the session's metadata
+ * entry key), when it gives some ([withLyrics]), and a missing artist or album tag in Wave's
+ * language ([withShownNames]). Only the session's metadata
  * changes: the items, and so Auto's queue, what Wave's own controller and the
  * resume snapshot read, keep their title and artist.
  *
@@ -99,10 +124,11 @@ class LyricsTextPlayer(
     if (state.timeline.isEmpty) return state
     val waits = waiting()
     val text = if (waits) null else textFor(player.currentMediaItem?.mediaId)
-    if (text == null && !waits) return state
+    val metadata = state.currentMetadata.sessionMetadata(text, waits)
+    if (metadata === state.currentMetadata && !waits) return state
     val shown = state.buildUpon()
-    if (text != null) {
-      shown.setPlaylist(state.timeline, state.currentTracks, state.currentMetadata.sessionMetadata(text, false))
+    if (metadata !== state.currentMetadata) {
+      shown.setPlaylist(state.timeline, state.currentTracks, metadata)
     }
     if (waits) {
       shown

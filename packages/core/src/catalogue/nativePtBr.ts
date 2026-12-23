@@ -42,4 +42,6 @@ export const nativePtBr: typeof nativeEn = {
   noInternet: "Sem internet",
   slowConnection: "Conexão lenta",
   startingPlayback: "Iniciando a reprodução…",
+  unknownAlbum: "Álbum desconhecido",
+  unknownArtist: "Artista desconhecido",
 };

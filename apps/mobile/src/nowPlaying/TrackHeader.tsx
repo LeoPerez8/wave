@@ -47,7 +47,7 @@ export function TrackHeader({
       >
         <Artwork uri={item.artworkUri ?? undefined} size={grid.row} radius={RADIUS.row} />
         <View className="flex-1">
-          <Text numberOfLines={1} variant="body" weight={500}>
+          <Text verbatim numberOfLines={1} variant="body" weight={500}>
             {item.title ?? strings.playbackText.unknownTitle}
           </Text>
           <Text numberOfLines={1} variant="body" tone="secondary">
