@@ -131,7 +131,7 @@ local_base() {
 # Helpers a step runs; step.sh is another process, so they're exported.
 prebuild() (cd apps/mobile && EXPO_NO_GIT_STATUS=1 pnpm exec expo prebuild --platform android --no-install)
 gradle_in() (
-  cd "$1" && shift && ./gradlew "$@" --no-daemon --console=plain
+  cd "$1" && shift && ./gradlew "$@" --offline --no-daemon --console=plain
 )
 fallow_regressions() {
   git rev-parse --verify --quiet "$1^{commit}" > /dev/null || {
