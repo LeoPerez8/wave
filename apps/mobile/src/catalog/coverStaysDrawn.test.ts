@@ -93,7 +93,7 @@ const [{ Mosaic }, { Artwork }] = await loadWithStubs<
     `export const useInCapture = () => false, useCapturedImage = () => undefined;`,
   ),
   "@/theme/useThemeColor": stubModule(
-    `export const useThemeColor = names => names.map(() => "#000");`,
+    `export const useThemeColor = names => (Array.isArray(names) ? names.map(() => "#000") : "#000");`,
   ),
 });
 
@@ -141,23 +141,88 @@ afterEach(async () => {
   screen = undefined as never;
 });
 
-test("a list row's mosaic stays drawn while its covers move to the files kept on the device", async () => {
-  const names = ["a", "b", "c", "d"];
-  for (const name of names) phone.kept.set(url(name), file(name));
-  await show(createElement(Mosaic, { paths: names.map((name) => url(name)), size: 40 }));
+const NAMES = ["a", "b", "c", "d"];
+const provided = (name: string) =>
+  `content://dev.leoperez.wave.artwork/${name.charCodeAt(0).toString(16).repeat(20)}`;
+const mosaicOf = (paths: readonly string[], size = 40) => createElement(Mosaic, { paths, size });
+const views = () => Array.from(phone.images);
+const isMosaic = ({ uri }: NativeImage) => uri.includes("/mosaic/");
+
+test("a playlist's cover is one image, from its first frame", async () => {
+  await show(mosaicOf(NAMES.map(provided)));
+  assert.equal(phone.images.size, 1);
+  assert.ok(isMosaic(views()[0]!));
   arrive();
   await settle();
+  assert.equal(phone.loads.length, 1);
+});
+
+test("a mosaic stays drawn while its covers move to the files kept on the device", async () => {
+  for (const name of NAMES) phone.kept.set(url(name), provided(name));
+  await show(mosaicOf(NAMES.map((name) => url(name))));
+  arrive();
+  const [before] = drawn();
+  assert.ok(before);
+  await settle();
+  assert.equal(phone.images.size, 1);
+  assert.notEqual(views()[0]!.uri, before, "it asked for the mosaic of the files");
+  assert.deepEqual(drawn(), [before], "and shows the one it has until that arrives");
+  assert.ok(phone.loads.length <= 5, "no more loads than a mosaic and its files");
+});
+
+test("a mosaic that can't be drawn shows its four covers, which leave only once it is", async () => {
+  await show(mosaicOf(NAMES.map((name) => url(name))));
+  const [mosaic] = views();
+  await fail(mosaic!.uri);
+  const tiles = () => views().filter((image) => !isMosaic(image));
   assert.deepEqual(
-    Array.from(phone.images, (image) => image.uri),
-    names.map(file),
-    "each tile asked for its file",
+    tiles().map(({ uri }) => uri),
+    NAMES.map((name) => url(name)),
   );
+  for (const tile of tiles()) tile.drawn = tile.uri;
+  // The device's files are found, and make a mosaic that can be drawn.
+  for (const name of NAMES) phone.kept.set(url(name), provided(name));
+  await settle();
+  assert.equal(tiles().length, 4, "the covers stay while it loads");
+  assert.ok(tiles().every((tile) => tile.drawn !== undefined));
+  await act(() => arrive());
+  assert.equal(phone.images.size, 1);
+  assert.equal(drawn()[0], views()[0]!.uri);
+});
+
+test("a mosaic missing a cover shows the ones it has, then one image when it turns up", async () => {
+  phone.ytMusic = false;
+  phone.kept.set(url("d"), provided("d"));
+  await show(mosaicOf([...NAMES.slice(0, 3).map(provided), url("d")]));
   assert.deepEqual(
-    drawn(),
-    names.map((name) => url(name)),
-    "and shows its cover until the file arrives",
+    views().map(({ uri }) => uri),
+    NAMES.slice(0, 3).map((name) => provided(name).replace("artwork/", "artwork/thumbnail/")),
+    "no address is asked for with YT Music off",
   );
-  assert.equal(phone.loads.length, 8, "one load per address, as before");
+  await act(() => arrive());
+  await settle();
+  assert.equal(views().filter(isMosaic).length, 1);
+  assert.equal(phone.images.size, 5, "the covers stay under it");
+  await act(() => arrive());
+  assert.equal(phone.images.size, 1);
+});
+
+test("an edit that swaps one cover keeps the mosaic drawn, another playlist's starts blank", async () => {
+  await show(mosaicOf(NAMES.map(provided)));
+  arrive();
+  const before = drawn();
+  await show(mosaicOf(["e", "a", "b", "c"].map(provided)));
+  assert.equal(phone.loads.length, 2);
+  assert.deepEqual(drawn(), before);
+  arrive();
+  await show(mosaicOf(["f", "g", "h", "i"].map(provided)));
+  assert.deepEqual(drawn(), [undefined]);
+});
+
+test("a mosaic larger than any the device draws shows its four covers", async () => {
+  await show(mosaicOf(NAMES.map(provided), 600));
+  assert.equal(phone.images.size, 4);
+  assert.ok(!views().some(isMosaic));
 });
 
 test("a sharpened cover stays sharp while it moves to the file kept on the device", async () => {

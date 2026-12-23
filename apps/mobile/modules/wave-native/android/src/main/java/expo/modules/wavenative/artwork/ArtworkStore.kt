@@ -121,11 +121,13 @@ class ArtworkStore(private val directory: File, private val processor: ArtworkPr
 
     /** Writes through a temp file and a rename, so a crash never leaves a half-written image behind. */
     fun writeAtomically(target: File, bytes: ByteArray) {
-      val temp = File(target.parentFile, ".${target.name}.tmp")
-      temp.writeBytes(bytes)
-      if (!temp.renameTo(target)) {
+      // Two threads may fetch the same cover: each writes its own temp file.
+      val temp = File.createTempFile(".${target.name}", ".tmp", target.parentFile)
+      try {
+        temp.writeBytes(bytes)
+        if (!temp.renameTo(target)) throw IOException("Could not write ${target.path}")
+      } finally {
         temp.delete()
-        throw IOException("Could not write ${target.path}")
       }
     }
   }

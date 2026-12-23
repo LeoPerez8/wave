@@ -1016,6 +1016,15 @@ resolve available files in that order, so a pending medium keeps showing its ori
 Rows, tiles, mosaics and artist images share this helper. Now Playing and image captures
 use originals.
 
+**A mosaic is one image (#2699).** On Android a playlist's four covers show as one image, drawn by
+`ArtworkProvider` (`MosaicStore`) on the image loader's threads and named by its covers and a size:
+192, 384, 768 or 1536 px, the smallest at least as large as it shows (`mosaicUri`). Changed covers
+make another image, and the one shown stays until the next has loaded. They are kept in the app's
+cache, up to 32 MB with Auto's, and the ones unused longest go first. With a cover missing, or online
+and not on the device yet, the four covers show as separate images; the provider fetches the online
+ones in the background and draws the mosaic for the next time. Image captures, the web canvas and a
+cover over 1536 px always use the four.
+
 An online entry's cover in a playlist cover (page, grid, large card, Home, Search, menus)
 asks for the physical pixels it shows, a mosaic's cover for half the side. The stored address
 never changes; Core's `sizedCoverUrls(url, pixels)` works out the sharper ones from it, best

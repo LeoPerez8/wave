@@ -153,6 +153,18 @@ class ArtworkUrisTest {
     )
   }
 
+  /** The same literal as `mosaicUri`'s test in packages/client: JS writes it, this reads it. */
+  @Test
+  fun aScreensMosaicCarriesItsSize() {
+    val online = "o.aHR0cHM6Ly9pLnNjZG4uY28vaW1hZ2UvYWI2NzYxNmQwMDAwMWUwMmFiYw"
+    val uri = "content://$authority/mosaic/384/$a/$b/$c/$online"
+    val tiles = listOf(a, b, c).map(ArtworkTile::Cached) + ArtworkTile.Online(listOf("https://i.scdn.co/image/ab67616d00001e02abc"))
+    assertEquals(ArtworkRequest.Mosaic(tiles, side = 384), ArtworkUris.parse(authority, uri))
+    // Other sizes would let another app fill the cache.
+    assertNull(ArtworkUris.parse(authority, uri.replace("/384/", "/385/")))
+    assertNull(ArtworkUris.parse(authority, "content://$authority/mosaic/384/$a/$b/$c"))
+  }
+
   @Test
   fun anAddressOfAnotherHostIsNotServed() {
     assertNull(ArtworkUris.forCovers(authority, listOf(listOf("https://example.com/x.jpg"))))
@@ -180,7 +192,7 @@ class ArtworkUrisTest {
       }
     }
     val partial = File(dir, ".partial.img.tmp").apply { writeBytes(ByteArray(10)) }
-    ArtworkUris.trimOnlineCovers(dir, new, maxBytes = 20)
+    ArtworkUris.trimCache(dir, new, maxBytes = 20, ending = ArtworkUris.ONLINE_FILE)
     assertEquals(listOf(false, true, true, true), listOf(old, middle, new, partial).map(File::exists))
   }
 
@@ -188,7 +200,7 @@ class ArtworkUrisTest {
   fun theCoverJustWrittenStaysEvenOverTheCap() {
     val dir = Fixtures.tempDir()
     val cover = File(dir, "a.img").apply { writeBytes(ByteArray(10)) }
-    ArtworkUris.trimOnlineCovers(dir, cover, maxBytes = 1)
+    ArtworkUris.trimCache(dir, cover, maxBytes = 1, ending = ArtworkUris.ONLINE_FILE)
     assertEquals(true, cover.exists())
   }
 

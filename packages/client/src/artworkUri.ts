@@ -1,4 +1,4 @@
-import { fileUri } from "@wave/core";
+import { fileUri, sizedCoverUrls } from "@wave/core";
 
 export type ArtworkSize = "thumbnail" | "medium" | "original";
 
@@ -72,4 +72,38 @@ export function artworkUri(
       ? (source.photo?.thumbPath ?? source.photo?.path)
       : source.photo?.path;
   return fileUri(photo ?? path ?? source.imageUrl);
+}
+
+/** The sizes the provider draws a mosaic at (`ArtworkUris.MOSAIC_SIDES` in Kotlin), in pixels. */
+const MOSAIC_SIDES = [192, 384, 768, 1536];
+
+const PROVIDER_COVER =
+  /^content:\/\/dev\.leoperez\.wave\.artwork\/(?:(?:thumbnail|medium)\/)?([0-9a-f]{40})$/;
+
+/** A cover as a segment of a mosaic's URI, [half] pixels wide; undefined when the provider can't read it. */
+const mosaicSegment = (cover: string | undefined, half: number): string | undefined => {
+  const hash = cover?.match(PROVIDER_COVER)?.[1];
+  if (hash !== undefined) return hash;
+  if (cover === undefined || !/^https:\/\/[\x21-\x7e]+$/.test(cover)) return undefined;
+  const addresses = sizedCoverUrls(cover, half);
+  // The last of several only stands in for the sharp ones, and a mosaic is kept as it was drawn.
+  const sharp = addresses.length > 1 ? addresses.slice(0, -1) : addresses;
+  const encoded = btoa(sharp.join("\n"));
+  return `o.${encoded.replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "")}`;
+};
+
+/**
+ * One image of four [covers] in a 2×2 square, shown [pixels] physical pixels wide: Android's
+ * artwork provider draws it once and keeps it (`MosaicStore`). Undefined when a cover is missing or
+ * isn't one the provider reads, or when it shows larger than any size it draws.
+ */
+export function mosaicUri(
+  covers: readonly (string | undefined)[],
+  pixels: number,
+): string | undefined {
+  const side = MOSAIC_SIDES.find((size) => size >= pixels);
+  if (side === undefined || covers.length !== 4) return undefined;
+  const segments = covers.map((cover) => mosaicSegment(cover, side / 2));
+  if (segments.includes(undefined)) return undefined;
+  return `content://dev.leoperez.wave.artwork/mosaic/${side}/${segments.join("/")}`;
 }

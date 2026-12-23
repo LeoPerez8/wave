@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { artworkUri } from "./artworkUri.ts";
+import { artworkUri, mosaicUri } from "./artworkUri.ts";
 
 const cover = {
   thumbPath: "/covers/thumb.jpg",
@@ -126,4 +126,48 @@ test("a playlist image keeps its size through the mosaic's two passes", () => {
 test("a photo framed from Wave's storage opens as itself at its original size", () => {
   const photo = "/files/artwork/playlists/0123456789abcdef0123456789abcdef01234567.jpg";
   assert.equal(artworkUri({ artworkPath: photo }, "original"), `file://${photo}`);
+});
+
+const provider = "content://dev.leoperez.wave.artwork";
+const [a, b, c, d] = ["a", "b", "c", "d"].map((letter) => letter.repeat(40));
+const kept = [a, b, c, d].map((hash) => `${provider}/${hash}`);
+
+test("a mosaic is one image named by its covers and the smallest size sharp enough", () => {
+  assert.equal(mosaicUri(kept, 144), `${provider}/mosaic/192/${a}/${b}/${c}/${d}`);
+  assert.equal(mosaicUri(kept, 193), `${provider}/mosaic/384/${a}/${b}/${c}/${d}`);
+  assert.equal(mosaicUri(kept, 1440), `${provider}/mosaic/1536/${a}/${b}/${c}/${d}`);
+  assert.equal(mosaicUri(kept, 1537), undefined, "none is that sharp");
+});
+
+test("an online cover is named by its addresses at the size it shows, never its stand-in", () => {
+  const with4th = (address: string, pixels: number) =>
+    mosaicUri([...kept.slice(0, 3), address], pixels)
+      ?.split("/")
+      .at(-1);
+  // The same literal as `ArtworkUrisTest`, which reads it.
+  assert.equal(
+    with4th("https://i.scdn.co/image/ab67616d00001e02abc", 384),
+    "o.aHR0cHM6Ly9pLnNjZG4uY28vaW1hZ2UvYWI2NzYxNmQwMDAwMWUwMmFiYw",
+  );
+  const addresses = (segment: string | undefined) =>
+    Buffer.from(segment!.slice(2), "base64url").toString().split("\n");
+  const album = "https://lh3.googleusercontent.com/x?a=1=w120-h120";
+  assert.deepEqual(addresses(with4th(album, 192)), [album]);
+  assert.deepEqual(addresses(with4th(album, 768)), [
+    "https://lh3.googleusercontent.com/x?a=1=w384-h384",
+  ]);
+  assert.deepEqual(addresses(with4th("https://i.ytimg.com/vi/abc/mqdefault.jpg", 768)), [
+    "https://i.ytimg.com/vi/abc/hq720.jpg",
+    "https://i.ytimg.com/vi/abc/maxresdefault.jpg",
+  ]);
+});
+
+test("a mosaic with a cover the provider can't read has no single image", () => {
+  assert.equal(mosaicUri(kept.slice(0, 3), 144), undefined);
+  assert.equal(mosaicUri([...kept.slice(0, 3), undefined], 144), undefined);
+  assert.equal(mosaicUri([...kept.slice(0, 3), "file:///photos/x.jpg"], 144), undefined);
+  assert.equal(
+    mosaicUri([...kept.slice(0, 3), "https://lh3.googleusercontent.com/é"], 144),
+    undefined,
+  );
 });
