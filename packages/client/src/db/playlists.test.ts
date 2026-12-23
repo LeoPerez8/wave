@@ -388,12 +388,8 @@ describe("linkPlaylistEntries", () => {
   test("of two entries of a playlist that become one Library song, the later is dropped", () => {
     const otherId = newPlaylist("Other");
     const uploads = [yt("a", { title: "Lucky" }), yt("b", { title: "Lucky", durationMs: 181_000 })];
-    appendPlaylistSongs(
-      db,
-      playlistId,
-      [stream(uploads[0]!), library("Bloom"), stream(uploads[1]!)],
-      0,
-    );
+    appendPlaylistSongs(db, playlistId, [stream(uploads[0]!), library("Bloom")], 0);
+    appendPlaylistSongs(db, playlistId, [stream(uploads[1]!)], 1);
     appendPlaylistSongs(db, otherId, [stream(uploads[1]!)], 0);
     const luckyId = addTrack(db, { title: "Lucky", artist: "Radiohead", durationMs: 180_000 });
     linkPlaylistEntries(db, 0, [luckyId]);
@@ -626,8 +622,9 @@ describe("unavailable entries", () => {
     appendPlaylistSongs(db, playlistId, [unavailable("Lucky"), library("Bloom")], 0);
     const luckyId = addTrack(db, { title: "Lucky", artist: "Radiohead", durationMs: 181_000 });
     ids.Lucky = luckyId;
-    appendPlaylistSongs(db, other, [library("Lucky"), unavailable("Lucky")], 0);
-    assert.equal(linkPlaylistEntries(db, 0, [luckyId]), 2);
+    appendPlaylistSongs(db, other, [library("Lucky")], 0);
+    appendPlaylistSongs(db, other, [unavailable("Lucky")], 1);
+    assert.equal(linkPlaylistEntries(db, 1, [luckyId]), 2);
     assert.deepEqual(titles().slice(4), ["Lucky", "Bloom"]);
     assert.deepEqual(titlesOf(other), ["Lucky"]);
   });
@@ -987,7 +984,7 @@ describe("tombstones", () => {
       db,
       playlistId,
       [stream(yt("a", { title: "Lucky" })), stream(yt("b", { title: "Creep" }))],
-      0,
+      500,
     );
     const [lucky, creep] = selectPlaylistEntries(db, playlistId).slice(-2);
     saveBatch(db, creditSplits(), [indexedTrack("Lucky", "Radiohead", 180_000)], [], [], 999, {
