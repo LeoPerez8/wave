@@ -26,7 +26,7 @@ export type AlbumMenuSource =
     }
   | {
       readonly kind: "stream";
-      /** Its download entries, where its songs' download stands (Core's `ytAlbumDownload`). */
+      /** Its download entries, where its songs' download stands (Core's `ytAlbumDownloadView`). */
       readonly download: readonly YtAlbumDownloadAction[];
     };
 

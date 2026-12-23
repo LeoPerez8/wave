@@ -229,6 +229,28 @@ test("a cached date is saved once per matching Library file, on separate turns",
   assert.equal(new Set(h.writeTurns).size, 2);
 });
 
+test("two copies of a song, the first with a date of its own, are looked up once and settle", async () => {
+  const h = harness();
+  h.songs.push({ ...h.songs[0]!, id: 2 });
+  h.streamedSongs.length = 0;
+  h.deps.heldReleaseDate = (song) => ((song as { id: number }).id === 1 ? "1984" : null);
+  h.deps.lookUpReleaseDates = core.lookUpReleaseDates;
+  let searches = 0;
+  h.deps.releaseLookupClient = () => ({
+    search: async () => {
+      searches++;
+      return { data: [] };
+    },
+    titled: async () => ({ recordings: [] }),
+  });
+  h.start();
+  for (let i = 0; i < 5; i++) await h.settle();
+  assert.equal(searches, 1);
+  assert.equal(h.answers[core.releaseAnswerKey(h.songs[1]!)]?.source, "unknown");
+  // Nothing is due before the answer's own retry, days from now.
+  assert.ok([...h.timers.keys()].every((ms) => ms > 60_000));
+});
+
 test("idle eligibility and typed-date triggers reuse songs without reads", async () => {
   const h = harness();
   h.start();

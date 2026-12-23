@@ -1896,7 +1896,6 @@ export type {
 export {
   YT_ALBUM_DOWNLOAD_ACTION_LABELS,
   YT_PLAYLIST_DOWNLOAD_ACTION_LABELS,
-  ytAlbumDownload,
   ytAlbumDownloadButton,
   ytAlbumDownloadView,
   playlistInLibrarySteps,

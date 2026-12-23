@@ -396,7 +396,7 @@ const favoritesDownloadName = (
 };
 
 /**
- * The Favorites screen's Download (Core's `favoritesDownload`): its progress line, the
+ * The Favorites screen's Download (Core's `favoritesDownloadView`): its progress line, the
  * Favorites group its Pause and Cancel act on while it shows, and its button beside Play and
  * Shuffle, there only while some favorite has no file.
  */

@@ -48,15 +48,12 @@ export interface FavoritesDownloadInput<S extends YtSong> {
   readonly inLibrary: (song: S | UnsearchedSongJob) => boolean;
   /** The download journal's snapshot. */
   readonly jobs: readonly YtDownloadJournalJob[];
-  /** The progress line's language; English when absent. */
-  readonly language?: AppLanguage;
-  /** Whether the Favorites group is paused: its line then reads "Paused · N of M". */
-  readonly paused?: boolean;
 }
 
-/** Where the Favorites Download stands, and what acting on it does. */
-export interface FavoritesDownload<S extends YtSong = YtSong>
-  extends YtPlaylistDownload, YtSongsDownloadRequests<S | UnsearchedSongJob> {
+/** What acting on the Favorites Download does. */
+export interface FavoritesDownload<S extends YtSong = YtSong> extends YtSongsDownloadRequests<
+  S | UnsearchedSongJob
+> {
   /** The starred missing songs' Tracks Download asks for, in list order. */
   readonly missingToDownload: readonly number[];
   /** The starred missing songs' Tracks Retry Failed asks for again, in list order. */
@@ -112,32 +109,31 @@ export const favoritesDownloadView = <S extends YtSong>(
 };
 
 /**
- * `favoritesDownloadView` and what acting on it does: Download and Retry Failed split into the
- * YT Music songs (`toDownload`, `toRetry`) and the missing songs' Tracks (`missingToDownload`,
- * `missingToRetry`).
+ * What acting on the download of [entries], the Favorites list, does: Download and Retry Failed
+ * split into the YT Music songs (`toDownload`, `toRetry`) and the missing songs' Tracks
+ * (`missingToDownload`, `missingToRetry`).
  */
 export const favoritesDownload = <S extends YtSong>(
   entries: readonly FavoritesDownloadEntry<S>[],
   input: FavoritesDownloadInput<S>,
 ): FavoritesDownload<S> => {
-  const view = ytPlaylistDownload<S | YtSong>(listedFavorites(entries), {
-    ...input,
+  const asked = ytPlaylistDownload<S | YtSong>(listedFavorites(entries), {
     inLibrary: favoriteInLibrary(input.inLibrary),
+    jobs: input.jobs,
   });
-  const ytSongs = (requests: typeof view.toDownload) =>
+  const ytSongs = (requests: typeof asked.toDownload) =>
     requests.filter(({ song }) => !isMissing(song)) as FavoritesDownload<S>["toDownload"];
-  const tracks = (requests: typeof view.toDownload): number[] =>
+  const tracks = (requests: typeof asked.toDownload): number[] =>
     requests.flatMap(({ song }) => {
       const trackId = missingSongTrackId(song.videoId);
       return trackId === null ? [] : [trackId];
     });
   return {
-    ...view,
-    toDownload: ytSongs(view.toDownload),
-    toRetry: ytSongs(view.toRetry),
-    missingToDownload: tracks(view.toDownload),
-    missingToRetry: tracks(view.toRetry),
-    downloaded: false,
+    toDownload: ytSongs(asked.toDownload),
+    toRetry: ytSongs(asked.toRetry),
+    toCancel: asked.toCancel,
+    missingToDownload: tracks(asked.toDownload),
+    missingToRetry: tracks(asked.toRetry),
   };
 };
 

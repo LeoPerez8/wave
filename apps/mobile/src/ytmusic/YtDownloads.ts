@@ -1347,7 +1347,7 @@ const cancelYtSongs = (songs: readonly NativeYtSong[], inLibrary: InLibrary): vo
     .catch(() => undefined);
 };
 
-/** An album's or a playlist's download entry (Core's `ytAlbumDownload`, `ytPlaylistDownload`). */
+/** An album's or a playlist's download entry (Core's `ytAlbumDownloadView`, `ytPlaylistDownloadView`). */
 export type YtListDownloadAction = YtAlbumDownloadAction | YtPlaylistDownloadAction;
 
 /**

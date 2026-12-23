@@ -34,7 +34,6 @@ import {
   STAR_ASKED_SETTING,
   starOnlyDownloadsToCancel,
   SYNCED_STARS_SETTING,
-  ytAlbumDownload,
   ytAlbumDownloadView,
   ytAlbumDownloadButton,
   ytDownloadAwaitsAnswer,
@@ -42,6 +41,7 @@ import {
   ytDownloadsFromJournal,
   ytDownloadSharedJob,
   ytDownloadUnfinished,
+  ytSongsDownload,
   type AppLanguage,
   type Catalogue,
   type DownloadDrop,
@@ -649,7 +649,7 @@ export const createDownloads = (deps: DownloadsDeps): DownloadsShape => {
     ytListAction: (action, { songs, inLibrary, origin }) =>
       queued(async () => {
         await refresh();
-        const download = ytAlbumDownload(songs, { inLibrary, jobs: followed });
+        const download = ytSongsDownload(songs, { inLibrary, jobs: followed });
         if (action === "cancel") {
           for (const id of download.toCancel) await deps.call("downloads.cancel", { id });
           await refresh();
