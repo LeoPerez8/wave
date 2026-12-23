@@ -1878,9 +1878,11 @@ export {
   YT_PLAYLIST_DOWNLOAD_ACTION_LABELS,
   ytAlbumDownload,
   ytAlbumDownloadButton,
+  ytAlbumDownloadView,
   playlistInLibrarySteps,
   ytPlaylistDownload,
   ytPlaylistDownloadButton,
+  ytPlaylistDownloadView,
   ytPlaylistMenuDownloads,
   ytSongsDownload,
 } from "./ytSongsDownload.ts";
@@ -1894,11 +1896,13 @@ export type {
   YtSongsDownload,
   YtSongsDownloadAction,
   YtSongsDownloadRequest,
+  YtSongsDownloadView,
 } from "./ytSongsDownload.ts";
 export {
   FAVORITES_ORIGIN,
   favoritesDownload,
   favoritesDownloadButton,
+  favoritesDownloadView,
 } from "./favoritesDownload.ts";
 export type {
   FavoritesDownload,

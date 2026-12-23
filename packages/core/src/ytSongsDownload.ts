@@ -5,7 +5,9 @@
  * songs, the Library matches (`libraryFinder`) and the native download
  * journal, like the single-song `ytDownload*` functions. Each song still goes
  * through the single-song pipeline. A YT Music album (`ytAlbumDownload`) is
- * one such list.
+ * one such list. A page or menu shows a list's view (`ytPlaylistDownloadView`),
+ * which prepares no download; the tap asks for the whole plan
+ * (`ytPlaylistDownload`).
  */
 
 import { catalogueOf, type AppLanguage } from "./localisation.ts";
@@ -15,6 +17,7 @@ import type { YtSong } from "./ytMusic.ts";
 import { downloadRecordingKey } from "./downloadRecording.ts";
 import {
   isUnsearchedSongJob,
+  unsearchedJobSong,
   unsearchedSongJob,
   type UnsearchedSongJob,
 } from "./unsearchedDownload.ts";
@@ -48,21 +51,12 @@ export interface YtSongsDownloadRequest<S extends YtSong = YtSong> {
 
 export type YtAlbumDownloadRequest<S extends YtSong = YtSong> = YtSongsDownloadRequest<S>;
 
-/** Where a list's download stands, and what acting on it does; [A] names its entries. */
-export interface YtSongsDownload<
-  S extends YtSong = YtSong,
-  A extends string = YtSongsDownloadAction,
-> {
+/** Where a list's download stands, as its page and menu show it; [A] names its entries. */
+export interface YtSongsDownload<A extends string = YtSongsDownloadAction> {
   /** The list-level entries its menu offers, in order; its page offers the first. */
   readonly actions: readonly A[];
   /** The page head's progress line ("Downloading · 3 of 10"); null with nothing on its way. */
   readonly line: string | null;
-  /** What Download adds to the queue, in list order. */
-  readonly toDownload: readonly YtSongsDownloadRequest<S>[];
-  /** What Retry Failed asks for again, in list order: songs whose download failed. */
-  readonly toRetry: readonly YtSongsDownloadRequest<S>[];
-  /** The video ids Cancel cancels: songs queued or downloading, not yet saving. */
-  readonly toCancel: readonly string[];
   /**
    * The list has songs and the Library has every one of them. A playlist only counts with YT
    * Music entries or songs a download saved in their place, where it would offer Download.
@@ -70,8 +64,18 @@ export interface YtSongsDownload<
   readonly downloaded: boolean;
 }
 
-/** Where an album's download stands, and what acting on it does. */
-export type YtAlbumDownload<S extends YtSong = YtSong> = YtSongsDownload<S, YtAlbumDownloadAction>;
+/** The songs acting on a list's download takes: worked out for a tap, as each needs its recording's key. */
+export interface YtSongsDownloadRequests<S extends YtSong = YtSong> {
+  /** What Download adds to the queue, in list order. */
+  readonly toDownload: readonly YtSongsDownloadRequest<S>[];
+  /** What Retry Failed asks for again, in list order: songs whose download failed. */
+  readonly toRetry: readonly YtSongsDownloadRequest<S>[];
+  /** The video ids Cancel cancels: songs queued or downloading, not yet saving. */
+  readonly toCancel: readonly string[];
+}
+
+/** Where an album's download stands. */
+export type YtAlbumDownload = YtSongsDownload<YtAlbumDownloadAction>;
 
 const cancellable = (status: YtDownloadStatus | null): boolean =>
   status?.kind === "queued" || status?.kind === "downloading";
@@ -105,61 +109,165 @@ const requests = <S extends YtSong>(
   });
 };
 
-interface SongsDownloadInput<S extends YtSong> {
-  /** Whether the Library already has a song (`libraryFinder`). */
-  readonly inLibrary: (song: S) => boolean;
-  /** The download journal's snapshot. */
-  readonly jobs: readonly YtDownloadJournalJob<S>[];
+/** How a list's progress line reads. */
+export interface YtSongsDownloadShown {
   /** The progress line's language; English when absent. */
   readonly language?: AppLanguage;
   /** Whether the list's own downloads are paused (#1475): its line then reads "Paused · N of M". */
   readonly paused?: boolean;
 }
 
+interface SongsDownloadInput<S extends YtSong> extends YtSongsDownloadShown {
+  /** Whether the Library already has a song (`libraryFinder`). */
+  readonly inLibrary: (song: S) => boolean;
+  /** The download journal's snapshot. */
+  readonly jobs: readonly YtDownloadJournalJob<S>[];
+}
+
+/** A list's download view, following the download journal's snapshots. */
+export type YtSongsDownloadView<A extends string> = (
+  jobs: readonly YtDownloadJournalJob[],
+  shown?: YtSongsDownloadShown,
+) => YtSongsDownload<A>;
+
+/** A playlist's entry as its download reads it: a Library song by its file. */
+type DownloadEntry<S extends YtSong> = PlaylistItem<S, { readonly path: string | null }>;
+
 /**
- * Where downloading [songs] stands. [landed] counts the list's songs saved
- * this session that it no longer holds as YT Music songs (a playlist's entry
- * becomes the Library's song): the progress line counts them as saved.
+ * Where downloading [entries] stands (`ytPlaylistDownloadView`), its entries
+ * named as [names] says. A snapshot costs its jobs and a lookup by id per
+ * song: whether the Library has a song is asked when first needed and kept,
+ * and an unsearched song's id, which takes writing out what Spotify listed,
+ * is built only once a job has its title.
  */
-const songsDownload = <S extends YtSong>(
-  songs: readonly S[],
-  { inLibrary, jobs, language = "en", paused = false }: SongsDownloadInput<S>,
-  downloads: YtDownloads<S>,
-  landed: number,
-): YtSongsDownload<S> => {
-  const statusOf = ytDownloadStatuses(downloads);
-  const statuses = songs.map((song) => statusOf(song.videoId));
-  const toDownload = requests(
-    songs.filter((song, index) => {
-      const status = statuses[index] ?? null;
-      return !inLibrary(song) && !onItsWay(status) && status?.kind !== "failed";
-    }),
-    jobs,
-  );
-  const toCancel = songs
-    .filter((_, index) => cancellable(statuses[index] ?? null))
-    .map((song) => song.videoId);
-  const toRetry = requests(
-    songs.filter((song, index) => statuses[index]?.kind === "failed" && !inLibrary(song)),
-    jobs,
-  );
-  // The list's batch: its songs downloaded or asked for this session.
-  const batch = statuses.filter((status) => status !== null);
-  const downloading = batch.some(onItsWay);
-  const actions: YtSongsDownloadAction[] = [];
-  if (toDownload.length > 0) actions.push("download");
-  // Failures are retried together once the batch has ended; each keeps its own Retry meanwhile.
-  if (toRetry.length > 0 && !downloading) actions.push("retryFailed");
-  if (toCancel.length > 0) actions.push("cancel");
-  return {
-    actions,
-    line: listDownloadLine(statuses, landed, language, paused),
-    toDownload,
-    toRetry,
-    toCancel,
-    downloaded: songs.length > 0 && songs.every(inLibrary),
+const listDownloadView = <S extends YtSong, A extends string>(
+  entries: readonly DownloadEntry<S>[],
+  inLibrary: (song: S | UnsearchedSongJob) => boolean,
+  names: { readonly [K in YtSongsDownloadAction]: A },
+): YtSongsDownloadView<A> => {
+  const unsearched = new Map<number, UnsearchedSongJob>();
+  const songAt = (
+    entry: Exclude<DownloadEntry<S>, { source: "library" }>,
+    index: number,
+  ): S | UnsearchedSongJob => {
+    if (entry.source === "stream") return entry.song;
+    const known = unsearched.get(index);
+    if (known !== undefined) return known;
+    const job = unsearchedSongJob(entry.song);
+    unsearched.set(index, job);
+    return job;
+  };
+  const answers = new Map<number, boolean>();
+  const inLibraryAt = (entry: Parameters<typeof songAt>[0], index: number): boolean => {
+    const known = answers.get(index);
+    if (known !== undefined) return known;
+    const answer = inLibrary(songAt(entry, index));
+    answers.set(index, answer);
+    return answer;
+  };
+  // The unsearched songs seen on a job so far (an unsearched song can share another's), and their titles.
+  const seen = new Set<string>();
+  const titles = new Set<string>();
+
+  return (jobs, { language = "en", paused = false } = {}) => {
+    const downloads = ytDownloadsFromJournal(jobs);
+    const statusOf = ytDownloadStatuses(downloads);
+    const saved = savedPaths(downloads);
+    for (const { song, relatedSongs = [] } of downloads.jobs)
+      for (const on of [song, ...relatedSongs]) {
+        if (!isUnsearchedSongJob(on.videoId) || seen.has(on.videoId)) continue;
+        seen.add(on.videoId);
+        const listed = unsearchedJobSong(on.videoId, on);
+        if (listed !== null) titles.add(listed.title);
+      }
+    // The list's songs downloaded or asked for this session, and what each action would find.
+    const statuses: YtDownloadStatus[] = [];
+    let landed = 0;
+    let download = false;
+    let retry = false;
+    let cancel = false;
+    for (const [index, entry] of entries.entries()) {
+      if (entry.source === "library") {
+        if (entry.track.path !== null && saved.has(entry.track.path)) landed++;
+        continue;
+      }
+      const status =
+        entry.source === "stream" || titles.has(entry.song.title)
+          ? statusOf(songAt(entry, index).videoId)
+          : null;
+      if (status !== null) statuses.push(status);
+      else if (entry.source === "unavailable") continue;
+      if (onItsWay(status)) cancel ||= cancellable(status);
+      else if (status?.kind === "failed") retry ||= !inLibraryAt(entry, index);
+      else download ||= !inLibraryAt(entry, index);
+    }
+    const actions: A[] = [];
+    if (download) actions.push(names.download);
+    // Failures are retried together once the batch has ended; each keeps its own Retry meanwhile.
+    if (retry && !statuses.some(onItsWay)) actions.push(names.retryFailed);
+    if (cancel) actions.push(names.cancel);
+    // Downloaded: every entry is a Library song with a file, or a YT Music song the Library has.
+    // Only in place of a Download the playlist would offer: it has YT Music entries, or songs a
+    // download saved in place of theirs. A playlist of the Library's songs only offers neither.
+    const downloaded =
+      (landed > 0 || entries.some((entry) => entry.source === "stream")) &&
+      entries.every((entry, index) =>
+        entry.source === "library"
+          ? entry.track.path !== null
+          : entry.source === "stream" && inLibraryAt(entry, index),
+      );
+    return { actions, line: listDownloadLine(statuses, landed, language, paused), downloaded };
   };
 };
+
+/** The files the journal's downloads saved. */
+const savedPaths = (downloads: YtDownloads): Set<string> =>
+  new Set(downloads.jobs.flatMap(({ status }) => (status.kind === "done" ? [status.path] : [])));
+
+/** What acting on the download of [songs] does. */
+const songsRequests = <S extends YtSong>(
+  songs: readonly S[],
+  { inLibrary, jobs }: SongsDownloadInput<S>,
+  downloads: YtDownloads,
+): YtSongsDownloadRequests<S> => {
+  const statusOf = ytDownloadStatuses(downloads);
+  const statuses = songs.map((song) => statusOf(song.videoId));
+  return {
+    toDownload: requests(
+      songs.filter((song, index) => {
+        const status = statuses[index] ?? null;
+        return !inLibrary(song) && !onItsWay(status) && status?.kind !== "failed";
+      }),
+      jobs,
+    ),
+    toRetry: requests(
+      songs.filter((song, index) => statuses[index]?.kind === "failed" && !inLibrary(song)),
+      jobs,
+    ),
+    toCancel: songs
+      .filter((_, index) => cancellable(statuses[index] ?? null))
+      .map((song) => song.videoId),
+  };
+};
+
+const GENERIC_NAMES: { readonly [K in YtSongsDownloadAction]: K } = {
+  download: "download",
+  retryFailed: "retryFailed",
+  cancel: "cancel",
+};
+
+/** `listDownloadView` of a list that is all YT Music [songs]. */
+const songsDownloadView = <S extends YtSong, A extends string>(
+  songs: readonly S[],
+  inLibrary: (song: S) => boolean,
+  names: { readonly [K in YtSongsDownloadAction]: A },
+): YtSongsDownloadView<A> =>
+  listDownloadView(
+    songs.map((song): DownloadEntry<S> => ({ source: "stream", song })),
+    // Every entry is one of [songs]: none is unsearched.
+    (song) => inLibrary(song as S),
+    names,
+  );
 
 /**
  * Where downloading [songs], any list of YT Music songs, stands: Download
@@ -169,13 +277,10 @@ const songsDownload = <S extends YtSong>(
 export const ytSongsDownload = <S extends YtSong>(
   songs: readonly S[],
   input: SongsDownloadInput<S>,
-): YtSongsDownload<S> => songsDownload(songs, input, ytDownloadsFromJournal(input.jobs), 0);
-
-/** [view] with its entries named as [names] says. */
-const named = <S extends YtSong, A extends string>(
-  view: YtSongsDownload<S>,
-  names: { readonly [K in YtSongsDownloadAction]: A },
-): YtSongsDownload<S, A> => ({ ...view, actions: view.actions.map((action) => names[action]) });
+): YtSongsDownload & YtSongsDownloadRequests<S> => ({
+  ...songsDownloadView(songs, input.inLibrary, GENERIC_NAMES)(input.jobs, input),
+  ...songsRequests(songs, input, ytDownloadsFromJournal(input.jobs)),
+});
 
 const ALBUM_ACTIONS: { readonly [K in YtSongsDownloadAction]: YtAlbumDownloadAction } = {
   download: "downloadAlbum",
@@ -183,20 +288,26 @@ const ALBUM_ACTIONS: { readonly [K in YtSongsDownloadAction]: YtAlbumDownloadAct
   cancel: "cancelAlbumDownload",
 };
 
-/** Where downloading a YT Music album, its [songs], stands. */
+/** Where downloading a YT Music album, its [songs], stands, as its page and menu show it. */
+export const ytAlbumDownloadView = <S extends YtSong>(
+  songs: readonly S[],
+  inLibrary: (song: S) => boolean,
+): YtSongsDownloadView<YtAlbumDownloadAction> => songsDownloadView(songs, inLibrary, ALBUM_ACTIONS);
+
+/** Where downloading a YT Music album, its [songs], stands, and what acting on it does. */
 export const ytAlbumDownload = <S extends YtSong>(
   songs: readonly S[],
   input: SongsDownloadInput<S>,
-): YtAlbumDownload<S> => named(ytSongsDownload(songs, input), ALBUM_ACTIONS);
+): YtAlbumDownload & YtSongsDownloadRequests<S> => ({
+  ...ytAlbumDownloadView(songs, input.inLibrary)(input.jobs, input),
+  ...songsRequests(songs, input, ytDownloadsFromJournal(input.jobs)),
+});
 
 export type YtPlaylistDownloadAction =
   "downloadPlaylist" | "retryFailed" | "cancelPlaylistDownload";
 
-/** Where a playlist's download stands, and what acting on it does. */
-export type YtPlaylistDownload<S extends YtSong = YtSong> = YtSongsDownload<
-  S,
-  YtPlaylistDownloadAction
->;
+/** Where a playlist's download stands. */
+export type YtPlaylistDownload = YtSongsDownload<YtPlaylistDownloadAction>;
 
 const PLAYLIST_ACTIONS: { readonly [K in YtSongsDownloadAction]: YtPlaylistDownloadAction } = {
   download: "downloadPlaylist",
@@ -219,7 +330,7 @@ const unsearchedJobsFound = (downloads: YtDownloads): Map<string, string> => {
 
 /**
  * Asks [ask] about each of a playlist's YT Music songs a step at a time, and
- * keeps the answers: what `ytPlaylistDownload` takes as `inLibrary`, so working
+ * keeps the answers: what `ytPlaylistDownloadView` takes as `inLibrary`, so working
  * out a long playlist's download never searches the Library on the way (#842).
  */
 export function* playlistInLibrarySteps<S extends YtSong>(
@@ -237,26 +348,31 @@ export function* playlistInLibrarySteps<S extends YtSong>(
 }
 
 /**
- * Where downloading a playlist holding [entries] stands: its YT Music and
- * unsearched entries are the list, in playlist order, an unsearched one as
- * the job named after what Spotify listed (`unsearchedSongJob`). An
- * unavailable entry whose download's search found nothing is still the
- * list's while its job is in the journal, so its failed row is retried
- * with the rest; other unavailable entries and the Library's songs have
- * nothing to download. A Library song whose file a download saved this
- * session is an entry that has taken its place, and counts as saved.
- * Cancel ends an unsearched song's job too when the YT Music song its
- * search found is on it.
+ * Where downloading a playlist holding [entries] stands, as its page and menu
+ * show it: its YT Music and unsearched entries are the list, in playlist
+ * order, an unsearched one as the job named after what Spotify listed
+ * (`unsearchedSongJob`). An unavailable entry whose download's search found
+ * nothing is still the list's while its job is in the journal, so its failed
+ * row is retried with the rest; other unavailable entries and the Library's
+ * songs have nothing to download. A Library song whose file a download saved
+ * this session is an entry that has taken its place, and counts as saved.
+ */
+export const ytPlaylistDownloadView = <S extends YtSong>(
+  entries: readonly DownloadEntry<S>[],
+  inLibrary: (song: S | UnsearchedSongJob) => boolean,
+): YtSongsDownloadView<YtPlaylistDownloadAction> =>
+  listDownloadView(entries, inLibrary, PLAYLIST_ACTIONS);
+
+/**
+ * `ytPlaylistDownloadView` and what acting on it does. Cancel ends an
+ * unsearched song's job too when the YT Music song its search found is on it.
  */
 export const ytPlaylistDownload = <S extends YtSong>(
-  entries: readonly PlaylistItem<S, { readonly path: string | null }>[],
+  entries: readonly DownloadEntry<S>[],
   input: SongsDownloadInput<S | UnsearchedSongJob>,
-): YtPlaylistDownload<S | UnsearchedSongJob> => {
+): YtPlaylistDownload & YtSongsDownloadRequests<S | UnsearchedSongJob> => {
   const downloads = ytDownloadsFromJournal(input.jobs);
   const statusOf = ytDownloadStatuses(downloads);
-  const savedPaths = new Set(
-    downloads.jobs.flatMap(({ status }) => (status.kind === "done" ? [status.path] : [])),
-  );
   const songs = entries.flatMap((entry): (S | UnsearchedSongJob)[] => {
     switch (entry.source) {
       case "stream":
@@ -271,31 +387,21 @@ export const ytPlaylistDownload = <S extends YtSong>(
         return [];
     }
   });
-  const landed = entries.filter(
-    (entry) =>
-      entry.source === "library" && entry.track.path !== null && savedPaths.has(entry.track.path),
-  ).length;
-  const view = songsDownload(songs, input, downloads, landed);
+  const asked = songsRequests(songs, input, downloads);
   const holders = unsearchedJobsFound(downloads);
   const toCancel = [
     ...new Set(
-      view.toCancel.flatMap((videoId) => {
+      asked.toCancel.flatMap((videoId) => {
         const holder = holders.get(videoId);
         return holder === undefined ? [videoId] : [videoId, holder];
       }),
     ),
   ];
-  // Downloaded: every entry is a Library song with a file, or a YT Music song the Library has.
-  // Only in place of a Download the playlist would offer: it has YT Music entries, or songs a
-  // download saved in place of theirs. A playlist of the Library's songs only offers neither.
-  const downloaded =
-    (landed > 0 || entries.some((entry) => entry.source === "stream")) &&
-    entries.every((entry) =>
-      entry.source === "library"
-        ? entry.track.path !== null
-        : entry.source === "stream" && input.inLibrary(entry.song),
-    );
-  return named({ ...view, toCancel, downloaded }, PLAYLIST_ACTIONS);
+  return {
+    ...ytPlaylistDownloadView(entries, input.inLibrary)(input.jobs, input),
+    ...asked,
+    toCancel,
+  };
 };
 
 /** What each playlist entry says in the playlist's long-press menu, in English (`strings.downloads.playlistActions`). */
@@ -326,7 +432,7 @@ export interface YtListDownloadButtonState<A extends string> {
  * offers neither. Labels are in [language].
  */
 const button = <A extends YtAlbumDownloadAction | YtPlaylistDownloadAction>(
-  view: YtSongsDownload<YtSong, A>,
+  view: YtSongsDownload<A>,
   language: AppLanguage,
 ): YtListDownloadButtonState<A> | null => {
   const { buttons, downloaded } = catalogueOf(language).downloads;

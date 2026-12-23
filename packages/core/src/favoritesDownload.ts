@@ -19,9 +19,12 @@ import type { YtSong } from "./ytMusic.ts";
 import {
   ytPlaylistDownload,
   ytPlaylistDownloadButton,
+  ytPlaylistDownloadView,
   type YtListDownloadButtonState,
   type YtPlaylistDownload,
   type YtPlaylistDownloadAction,
+  type YtSongsDownloadRequests,
+  type YtSongsDownloadView,
 } from "./ytSongsDownload.ts";
 
 /**
@@ -52,9 +55,8 @@ export interface FavoritesDownloadInput<S extends YtSong> {
 }
 
 /** Where the Favorites Download stands, and what acting on it does. */
-export interface FavoritesDownload<S extends YtSong = YtSong> extends YtPlaylistDownload<
-  S | UnsearchedSongJob
-> {
+export interface FavoritesDownload<S extends YtSong = YtSong>
+  extends YtPlaylistDownload, YtSongsDownloadRequests<S | UnsearchedSongJob> {
   /** The starred missing songs' Tracks Download asks for, in list order. */
   readonly missingToDownload: readonly number[];
   /** The starred missing songs' Tracks Retry Failed asks for again, in list order. */
@@ -77,24 +79,50 @@ const missingStandIn = (trackId: number): YtSong => ({
 
 const isMissing = (song: YtSong): boolean => missingSongTrackId(song.videoId) !== null;
 
+/** The favorites [entries] as the playlist decision takes them, starred missing songs among the YT Music ones. */
+const listedFavorites = <S extends YtSong>(
+  entries: readonly FavoritesDownloadEntry<S>[],
+): FavoritesDownloadEntry<S | YtSong>[] =>
+  entries.map((entry) =>
+    entry.source === "library" && entry.track.path === null
+      ? { source: "stream", song: missingStandIn(entry.track.id) }
+      : entry,
+  );
+
+/** [inLibrary] over those entries: the Library never has a missing song. */
+const favoriteInLibrary =
+  <S extends YtSong>(inLibrary: FavoritesDownloadInput<S>["inLibrary"]) =>
+  (song: S | YtSong | UnsearchedSongJob): boolean =>
+    !isMissing(song) && inLibrary(song as S | UnsearchedSongJob);
+
 /**
- * Where downloading [entries], the Favorites list, stands: the playlist decision over its
- * favorites without a file and its starred missing songs together, one progress line and one
- * Cancel for both; Download and Retry Failed split into the YT Music songs (`toDownload`,
- * `toRetry`) and the missing songs' Tracks (`missingToDownload`, `missingToRetry`).
+ * Where downloading [entries], the Favorites list, stands, as its screen shows it: the playlist
+ * decision over its favorites without a file and its starred missing songs together, one
+ * progress line and one Cancel for both.
+ */
+export const favoritesDownloadView = <S extends YtSong>(
+  entries: readonly FavoritesDownloadEntry<S>[],
+  inLibrary: FavoritesDownloadInput<S>["inLibrary"],
+): YtSongsDownloadView<YtPlaylistDownloadAction> => {
+  const view = ytPlaylistDownloadView<S | YtSong>(
+    listedFavorites(entries),
+    favoriteInLibrary(inLibrary),
+  );
+  return (jobs, shown) => ({ ...view(jobs, shown), downloaded: false });
+};
+
+/**
+ * `favoritesDownloadView` and what acting on it does: Download and Retry Failed split into the
+ * YT Music songs (`toDownload`, `toRetry`) and the missing songs' Tracks (`missingToDownload`,
+ * `missingToRetry`).
  */
 export const favoritesDownload = <S extends YtSong>(
   entries: readonly FavoritesDownloadEntry<S>[],
   input: FavoritesDownloadInput<S>,
 ): FavoritesDownload<S> => {
-  const listed = entries.map((entry): FavoritesDownloadEntry<S | YtSong> =>
-    entry.source === "library" && entry.track.path === null
-      ? { source: "stream", song: missingStandIn(entry.track.id) }
-      : entry,
-  );
-  const view = ytPlaylistDownload<S | YtSong>(listed, {
+  const view = ytPlaylistDownload<S | YtSong>(listedFavorites(entries), {
     ...input,
-    inLibrary: (song) => !isMissing(song) && input.inLibrary(song as S | UnsearchedSongJob),
+    inLibrary: favoriteInLibrary(input.inLibrary),
   });
   const ytSongs = (requests: typeof view.toDownload) =>
     requests.filter(({ song }) => !isMissing(song)) as FavoritesDownload<S>["toDownload"];
@@ -115,7 +143,7 @@ export const favoritesDownload = <S extends YtSong>(
 
 /** The Favorites screen's download button: its first entry, or null (hidden). */
 export const favoritesDownloadButton = (
-  view: FavoritesDownload,
+  view: YtPlaylistDownload,
   language: AppLanguage = "en",
 ): YtListDownloadButtonState<YtPlaylistDownloadAction> | null =>
   ytPlaylistDownloadButton(view, language);
