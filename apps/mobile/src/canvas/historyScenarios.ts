@@ -26,9 +26,12 @@ const TODAY = 7;
 /**
  * Replaces the canvas's listening history (in memory; the snapshot file never changes) with the
  * plays of SONGS, newest first, and answers their ids. The canvas is signed out, so nothing goes
- * to a Wave account.
+ * to a Wave account. Lookups go off first: genre classification searches Deezer and Apple for
+ * every counted stream, and these songs don't exist.
  */
 const madeUpPlays = async (): Promise<number[]> => {
+  const { setLyricsAndGenreLookupsEnabled } = await import("@/settings/lyricsAndGenre");
+  setLyricsAndGenreLookupsEnabled(false);
   const { recordPlay } = await import("@wave/client/db/playHistory");
   const { canvasDatabase } = await import("./canvasDatabase");
   const { readLibrary } = await import("./libraryRead");
