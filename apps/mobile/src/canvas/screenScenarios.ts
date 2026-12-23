@@ -689,15 +689,6 @@ const recognize = async (titles: readonly string[]): Promise<void> => {
   }
 };
 
-/** Keeps made-up matches, then removes the newest, or all, as Recognized songs does. */
-const recognizedRemoved = async (all: boolean): Promise<void> => {
-  await recognize(["Harbor Lights", "Low Lamp", "Glass Tide"]);
-  const { readLibrary } = await import("./libraryRead");
-  const { clearRecognizedSongs, removeRecognizedSong } = await import("@/library/recognizedSongs");
-  const [newest] = await readLibrary((store) => store.listRecognizedSongs);
-  await (all ? clearRecognizedSongs() : removeRecognizedSong(newest!.id));
-};
-
 const RECOGNIZED = ["Harbor Lights", "Low Lamp", "Glass Tide", "Paper Moonrise"];
 
 /** Recognized songs with made-up matches on screen; answers how to check its rows. */
@@ -706,7 +697,22 @@ const recognizedShown = async (): Promise<(indexes: readonly number[]) => void> 
   const { keepRecognizedMatch } = await import("@/library/recognizedSongs");
   // The newest is kept as Recognize keeps it, which draws the list again.
   keepRecognizedMatch(...madeUpMatch("Slow Ferry Home", RECOGNIZED.length));
-  return waitForControl(() => window.waveCanvasSelect, "recognized songs");
+  const { router } = await import("expo-router");
+  const { RECOGNIZED_SONGS_PATH } = await import("@/library/recognizedSongs");
+  return waitForControl(() => {
+    // The page leaves for Home while it has no match, as it does when read before these were kept.
+    if (location.pathname !== RECOGNIZED_SONGS_PATH) router.navigate(RECOGNIZED_SONGS_PATH);
+    return window.waveCanvasSelect;
+  }, "recognized songs");
+};
+
+/** Keeps made-up matches, then removes the newest, or all, as Recognized songs does. */
+const recognizedRemoved = async (all: boolean): Promise<void> => {
+  await recognizedShown();
+  const { readLibrary } = await import("./libraryRead");
+  const { clearRecognizedSongs, removeRecognizedSong } = await import("@/library/recognizedSongs");
+  const [newest] = await readLibrary((store) => store.listRecognizedSongs);
+  await (all ? clearRecognizedSongs() : removeRecognizedSong(newest!.id));
 };
 
 /** Recognized songs selecting, its three newest matches checked. */

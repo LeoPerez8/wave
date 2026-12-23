@@ -86,6 +86,12 @@ const onRootTouchCancel = (): void => {
 /** A render error shows a screen to try again or send the logs from, instead of closing Wave. */
 export { ErrorScreen as ErrorBoundary };
 
+/**
+ * The page of a link that started Wave opens over the tabs, so its arrow and Android's Back lead
+ * Home. Without it that page is the stack's only one.
+ */
+export const unstable_settings = { anchor: "(tabs)" };
+
 export default function RootLayout() {
   useRenderCount("RootLayout");
   // Before any screen below reads a path: pushes and the tabs read through one memory.
@@ -338,6 +344,8 @@ export default function RootLayout() {
                 <Stack.Protected guard={!granted}>
                   <Stack.Screen name="access" options={{ animation: "fade" }} />
                 </Stack.Protected>
+                {/* It leaves for Home as it opens, so it never slides in. */}
+                <Stack.Screen name="+not-found" options={{ animation: "none" }} />
               </Stack>
             </UnderNowPlaying>
             {/* Always mounted, out of sight until opened, so a tap only starts its spring. */}
