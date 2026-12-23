@@ -304,3 +304,26 @@ test("a Library artist's and a YouTube Music artist's ranked songs line up the s
     { kind: "rankedCover", number: 2 },
   ]);
 });
+
+test("unranked songs' names are each read once, a ranked song's never", () => {
+  let reads = 0;
+  const counted = (id: string, title: string) => ({
+    source: "stream" as const,
+    song: {
+      ...yt(id, title),
+      get title() {
+        reads++;
+        return title;
+      },
+    },
+  });
+  const songs = Array.from({ length: 30 }, (_, i) => counted(`v${i}`, `Song ${(i * 7) % 30}`));
+  const order = artistSongOrder(
+    [...songs, counted("top", "Zebra")],
+    [yt("top", "Zebra")],
+    onlinePopular,
+  );
+  assert.equal(reads, 30);
+  assert.equal(order[0]!.popularRank, 1);
+  assert.equal(order.length, 31);
+});
