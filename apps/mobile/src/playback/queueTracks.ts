@@ -8,7 +8,7 @@
 import {
   createQueueCoverBatcher,
   isExplicit,
-  isUnsearchedTrackId,
+  streamedTrackId,
   joinArtists,
   libraryTrackIds,
   withQueueCovers,
@@ -367,6 +367,21 @@ export const lookupFailed = (ids: readonly string[]): void => {
 };
 
 /**
+ * Learns the YT Music songs among [missing] from the details saved with the queue
+ * ([savedYtTracks]); gives the Library ids among the rest, which the library is asked for.
+ */
+const learnSavedYtTracks = (
+  missing: readonly string[],
+  savedYtTracks: (ids: readonly string[]) => readonly QueueTrack[],
+): readonly number[] => {
+  const streamed = new Set(missing.filter(streamedTrackId));
+  if (streamed.size > 0) {
+    learnQueueTracks(savedYtTracks([...streamed]).filter((track) => streamed.has(track.id)));
+  }
+  return libraryTrackIds(missing);
+};
+
+/**
  * Reads the tracks the player is about to load that the queue doesn't know,
  * waiting for them, whatever `tracksToLookUp` asked for already: a queue picked
  * back up from the player comes without its tracks, and its window moves onto
@@ -377,17 +392,12 @@ export const lookupFailed = (ids: readonly string[]): void => {
 export const learnTracksToLoad = <E, R>(
   trackIds: readonly string[],
   songsByIds: (ids: readonly number[]) => Effect.Effect<readonly PlayableSongRow[], E, R>,
-  savedYtTracks: () => readonly QueueTrack[],
+  savedYtTracks: (ids: readonly string[]) => readonly QueueTrack[],
 ): Effect.Effect<void, never, R> =>
   Effect.suspend(() => {
     const known = queueTracks.get();
     const missing = trackIds.filter((id) => !known.has(id));
-    if (missing.length === 0) return Effect.void;
-    const wanted = new Set(missing);
-    if (missing.some((id) => parseTrackId(id)?.kind === "yt")) {
-      learnQueueTracks(savedYtTracks().filter((track) => wanted.has(track.id)));
-    }
-    const libraryIds = libraryTrackIds(missing);
+    const libraryIds = learnSavedYtTracks(missing, savedYtTracks);
     if (libraryIds.length === 0) return Effect.void;
     return songsByIds(libraryIds).pipe(
       Effect.map((songs) => learnQueueTracks(songs.map(toQueueTrack))),
@@ -406,20 +416,13 @@ export const learnTracksToLoad = <E, R>(
 export const learnUnknownQueueTracks = <E, R>(
   entries: readonly QueueEntry[],
   songsByIds: (ids: readonly number[]) => Effect.Effect<readonly PlayableSongRow[], E, R>,
-  savedYtTracks: () => readonly QueueTrack[] = () => [],
+  savedYtTracks: (ids: readonly string[]) => readonly QueueTrack[] = () => [],
 ): Effect.Effect<void, never, R> =>
   Effect.suspend(() => {
     const missing = tracksToLookUp(entries);
-    if (missing.length === 0) return Effect.void;
-    const streamed = new Set(
-      missing.filter((id) => parseTrackId(id)?.kind === "yt" || isUnsearchedTrackId(id)),
-    );
-    if (streamed.size > 0) {
-      learnQueueTracks(savedYtTracks().filter((track) => streamed.has(track.id)));
-    }
-    const libraryIds = libraryTrackIds(missing);
+    const libraryIds = learnSavedYtTracks(missing, savedYtTracks);
     if (libraryIds.length === 0) return Effect.void;
-    const asked = missing.filter((id) => !streamed.has(id));
+    const asked = missing.filter((id) => !streamedTrackId(id));
     return songsByIds(libraryIds).pipe(
       Effect.map((songs) => learnQueueTracks(songs.map(toQueueTrack))),
       Effect.catch(() => Effect.sync(() => lookupFailed(asked))),

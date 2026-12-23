@@ -439,6 +439,15 @@ export const savedPlayback = sqliteTable("playback_state", {
 });
 
 /**
+ * The details of the saved queue's songs the Library hasn't (YT Music and unsearched ones), a row
+ * each, as the app keeps them (JSON). A song that left the queue may stay a save longer.
+ */
+export const queueSongs = sqliteTable("queue_songs", {
+  trackId: text("track_id").primaryKey(),
+  details: text("details").notNull(),
+});
+
+/**
  * The texts of the recent searches, as Core's `rememberRecent` keeps them; the newest has the
  * latest time. `openedResults` holds the list's other rows.
  */

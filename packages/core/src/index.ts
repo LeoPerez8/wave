@@ -1876,7 +1876,7 @@ export {
   libraryTrackIds,
   playerErrorNotice,
   playerNotice,
-  queuedYtTracks,
+  streamedTrackId,
   restorableTrack,
 } from "./ytQueue.ts";
 export type { PlayerTrouble } from "./ytQueue.ts";
@@ -3849,12 +3849,15 @@ export { fileUri } from "./fileUri.ts";
 
 export {
   queuePersistence,
+  queueSongsWrite,
   queueWrite,
   savedQueueState,
   type QueueParts,
   type QueuePersistenceState,
+  type QueueSongsWrite,
   type QueueWrite,
   type SavedQueueParts,
+  type SavedQueueSongs,
 } from "./queuePersistence.ts";
 export {
   DESKTOP_SYNC_PERIOD_MS,
@@ -5002,6 +5005,7 @@ export {
   markedVideoGone,
   onlineOnlyPlaylists,
   otherVersionOf,
+  joinPlaylistHealth,
   playlistHealth,
   playlistHealthCount,
   playlistHealthEntry,

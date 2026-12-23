@@ -7,9 +7,15 @@
  */
 import {
   markVideoGone,
+  onlineOnlyPlaylists,
+  playlistHealth,
+  playlistHealthEntry,
   searchAgainSong,
   unmarkVideoGone,
   writePlaylistEntrySong,
+  type OnlineOnlyPlaylist,
+  type PlaylistHealth,
+  type PlaylistHealthItem,
   type YtAlbumSong,
 } from "@wave/core";
 import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
@@ -24,12 +30,63 @@ const { playlistItems, playlists, tracks } = schema;
 /** Live entries (not removed) of live playlists (not deleted). */
 const liveEntry = and(eq(playlistItems.deleted, false), eq(playlists.deleted, false));
 
+/** The rows whose [column] is one of [ids], as one bound value however many they are. */
+const among = (
+  column: typeof playlistItems.playlistId | typeof playlistItems.trackId,
+  ids: readonly number[],
+) => sql`${column} IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`;
+
 /**
- * Every live playlist entry as the Playlists section counts it (Core's `playlistHealthEntry`):
- * its playlist, its Library track or stored song, in each playlist's order. Removed entries and
- * deleted playlists are left out.
+ * Every live playlist with what its count depends on: its name, and its entries' revision
+ * (`playlistRevisions`, which every write to them raises). One row a playlist, so telling which
+ * playlists changed since they were counted reads none of their entries.
  */
-export const selectPlaylistHealthRows = (db: LibraryDatabase) =>
+export const selectPlaylistCountMarks = (db: LibraryDatabase) =>
+  db
+    .select({
+      id: playlists.id,
+      name: playlists.name,
+      revision: sql<number>`coalesce(${schema.playlistRevisions.revision}, 0)`,
+    })
+    .from(playlists)
+    .leftJoin(schema.playlistRevisions, eq(schema.playlistRevisions.playlistId, playlists.id))
+    .where(eq(playlists.deleted, false))
+    .orderBy(asc(playlists.id))
+    .all();
+
+/**
+ * The playlists with a live entry playing one of the Library's [trackIds] (null: any Library
+ * song), whose rows show that song's title, artist and length.
+ */
+export const selectPlaylistsHolding = (
+  db: LibraryDatabase,
+  trackIds: readonly number[] | null,
+): number[] =>
+  db
+    .selectDistinct({ id: playlistItems.playlistId })
+    .from(playlistItems)
+    .where(
+      and(
+        eq(playlistItems.deleted, false),
+        trackIds === null
+          ? sql`${playlistItems.trackId} IS NOT NULL`
+          : among(playlistItems.trackId, trackIds),
+      ),
+    )
+    .all()
+    .map((row) => row.id);
+
+/**
+ * The live entries of the playlists [playlistIds] as the Playlists section counts them (Core's
+ * `playlistHealthEntry`): each one's playlist, its Library track or stored song, in each
+ * playlist's order. Removed entries and deleted playlists are left out. [marked]: only the
+ * entries that may carry the mark that their video is gone.
+ */
+export const selectPlaylistHealthRows = (
+  db: LibraryDatabase,
+  playlistIds: readonly number[],
+  { marked = false }: { readonly marked?: boolean } = {},
+) =>
   db
     .select({
       id: playlistItems.id,
@@ -45,9 +102,76 @@ export const selectPlaylistHealthRows = (db: LibraryDatabase) =>
     .from(playlistItems)
     .innerJoin(playlists, eq(playlistItems.playlistId, playlists.id))
     .leftJoin(tracks, eq(playlistItems.trackId, tracks.id))
-    .where(and(liveEntry, sql`${playlistItems.removedAt} IS NULL`))
+    .where(
+      and(
+        among(playlistItems.playlistId, playlistIds),
+        liveEntry,
+        sql`${playlistItems.removedAt} IS NULL`,
+        marked ? sql`instr(${playlistItems.ytSong}, '"videoGone"') > 0` : undefined,
+      ),
+    )
     .orderBy(asc(playlistItems.playlistId), asc(playlistItems.orderKey), asc(playlistItems.syncId))
     .all();
+
+/** A playlist entry as the section holds it, with what its lists and buttons need. */
+export interface PlaylistHealthFile extends PlaylistHealthItem {
+  readonly syncId: string;
+  readonly playlistName: string;
+  /** Its stored song as read, which Find's write checks it still holds. */
+  readonly ytSong: string | null;
+}
+
+/** One playlist counted: its entries and what the lists show of them. */
+export interface PlaylistHealthPart {
+  readonly playlistId: number;
+  readonly items: readonly PlaylistHealthFile[];
+  readonly byId: ReadonlyMap<number, PlaylistHealthFile>;
+  readonly health: PlaylistHealth;
+  /** Its Only Play Online row; empty when all its songs are in the Library. */
+  readonly onlineOnly: readonly OnlineOnlyPlaylist[];
+}
+
+/** [items], all of [playlistId]'s entries, counted. */
+export const playlistHealthPart = (
+  playlistId: number,
+  items: readonly PlaylistHealthFile[],
+): PlaylistHealthPart => {
+  const health = playlistHealth(items);
+  return {
+    playlistId,
+    items,
+    byId: new Map(items.map((item) => [item.id, item])),
+    health,
+    onlineOnly: onlineOnlyPlaylists(items, health.ids.onlineOnly),
+  };
+};
+
+/**
+ * [rows] (`selectPlaylistHealthRows`) counted by playlist, a step per entry, as each one's
+ * stored song is decoded. A playlist with no entry to count has no part.
+ */
+export function* playlistHealthSteps(
+  rows: ReturnType<typeof selectPlaylistHealthRows>,
+): Generator<void, PlaylistHealthPart[]> {
+  const parts: PlaylistHealthPart[] = [];
+  let items: PlaylistHealthFile[] = [];
+  for (const [index, row] of rows.entries()) {
+    const item = playlistHealthEntry(row);
+    if (item !== null)
+      items.push({
+        ...item,
+        syncId: row.syncId,
+        playlistName: row.playlistName,
+        ytSong: row.ytSong,
+      });
+    if (rows[index + 1]?.playlistId !== row.playlistId) {
+      if (items.length > 0) parts.push(playlistHealthPart(row.playlistId, items));
+      items = [];
+    }
+    yield;
+  }
+  return parts;
+}
 
 /** What a write changed: how many entries, and their playlists. */
 export interface PlaylistHealthWritten {
