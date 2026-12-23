@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { createElement, type ComponentType } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
@@ -15,7 +15,7 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const packageJson = createRequire(import.meta.url).resolve("react-native-svg/package.json");
 const bundle = await build({
-  entryPoints: [fileURLToPath(new URL("src/elements/Path.tsx", `file:///${packageJson}`))],
+  entryPoints: [join(dirname(packageJson), "src/elements/Path.tsx")],
   bundle: true,
   write: false,
   format: "esm",
