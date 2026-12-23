@@ -85,6 +85,13 @@ export const releaseNoticeSaid = async (): Promise<void> => {
   await waitFor(() => (okButton() === undefined ? true : null));
 };
 
+/** Taps the cover on the page of the album called [title], once nothing covers it. */
+const openCover = async (title: string): Promise<void> => {
+  const { currentLocalisation } = await import("@/localisation/localisation");
+  await releaseNoticeSaid();
+  await press(currentLocalisation().strings.library.viewCover(title));
+};
+
 /** Waits for [tab] to be the one on, after it was pressed: its pill is filled. */
 const tabOn = (tab: HTMLElement): Promise<true> =>
   waitFor(() => (tab.querySelector(".bg-fill") === null ? null : true));
@@ -833,6 +840,34 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
       const { openYtAlbum } = await import("@/ytmusic/routes");
       openYtAlbum(CANVAS_YT_ALBUM, head);
       await releaseNoticeSaid();
+    },
+  },
+  {
+    ...screen(
+      "album-cover",
+      "/library/albums",
+      "The cover of the album with the most songs, tapped on its page: at the screen's width.",
+    ),
+    target: "album",
+    open: async (target) => {
+      const { openAlbum } = await import("@/library/routes");
+      openAlbum(target.id, target);
+      await openCover(target.title);
+    },
+  },
+  {
+    ...screen(
+      "yt-album-cover",
+      "/library/albums",
+      "The same cover tapped on YouTube Music's page for the album (fixture-fed): the same viewer.",
+    ),
+    target: "album",
+    open: async (target) => {
+      const { CANVAS_YT_ALBUM, ytAlbumFixture } = await import("./ytAlbumFixture");
+      const head = await ytAlbumFixture(target);
+      const { openYtAlbum } = await import("@/ytmusic/routes");
+      openYtAlbum(CANVAS_YT_ALBUM, head);
+      await openCover(head.title);
     },
   },
   {

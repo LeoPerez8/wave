@@ -42,6 +42,11 @@ export interface OverlayRequest {
    * per open instead of on every render of the card (#1641). A menu's.
    */
   readonly keepsContent?: boolean;
+  /**
+   * `render` draws the whole window itself (an album's cover seen large), in place of a card over
+   * a veil (`OverlayFill`). Its content is rendered once, as with `keepsContent`.
+   */
+  readonly fills?: boolean;
 }
 
 export interface OverlayHandle {

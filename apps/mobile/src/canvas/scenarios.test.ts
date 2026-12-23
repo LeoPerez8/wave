@@ -99,6 +99,8 @@ test("the main screens and every Settings route have named scenarios", () => {
     playlists: "/playlists",
     "search-results": "/search",
     album: "/library/albums",
+    "album-cover": "/library/albums",
+    "yt-album-cover": "/library/albums",
     artist: "/library/artists",
     playlist: "/library/playlists",
     settings: "/settings",
