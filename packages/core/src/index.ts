@@ -2266,6 +2266,7 @@ export type {
   PlayingWalk,
 } from "./unsearchedPlaying.ts";
 export type {
+  HeldPlaylistEntry,
   PlaylistEntryPlace,
   UnsearchedSettlement,
   UnsearchedSettles,
@@ -2874,8 +2875,8 @@ export type {
   FavoriteWithoutFileSong,
   NewFavoriteWithoutFile,
 } from "./favoritesWithoutFile.ts";
-export { mergeSongStars, starLeftId, starWireId } from "./songStars.ts";
-export type { MergedStars, SongStar, StarWire } from "./songStars.ts";
+export { joinSongStars, mergeSongStars, starLeftId, starWireId } from "./songStars.ts";
+export type { JoinedStarRule, JoinedStars, MergedStars, SongStar, StarWire } from "./songStars.ts";
 export {
   favoriteEntries,
   favoriteEntryKey,

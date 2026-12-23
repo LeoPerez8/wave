@@ -29,6 +29,7 @@ import {
   playlistOfContextId,
   recentWindowStart,
   writePlaylistEntrySong,
+  type HeldPlaylistEntry,
   type HeldPlaylistTrack,
   type OrderedEntry,
   type PlaylistEntryLinks,
@@ -450,8 +451,20 @@ const heldAmong = (
   db: LibraryDatabase,
   playlistId: number,
   songs: readonly PlaylistSong[],
-): PlaylistSong[] => {
+): PlaylistSong[] => heldEntriesAmong(db, playlistId, songs).map(({ song }) => song);
+
+/** `heldAmong`, each song with its entry. */
+const heldEntriesAmong = (
+  db: LibraryDatabase,
+  playlistId: number,
+  songs: readonly PlaylistSong[],
+): HeldPlaylistEntry[] => {
   const { playlistItems } = schema;
+  const entry = {
+    itemId: playlistItems.id,
+    id: playlistItems.syncId,
+    addedAt: playlistItems.addedAt,
+  };
   const trackIds: number[] = [];
   const videoIds: string[] = [];
   const unavailableTitles: string[] = [];
@@ -463,18 +476,19 @@ const heldAmong = (
     else unavailableTitles.push(song.song.title);
   }
   const inPlaylist = and(eq(playlistItems.playlistId, playlistId), live);
-  const held: PlaylistSong[] = [];
+  const held: HeldPlaylistEntry[] = [];
   if (trackIds.length > 0) {
     const rows = db
-      .select({ trackId: sql<number>`${playlistItems.trackId}` })
+      .select({ ...entry, trackId: sql<number>`${playlistItems.trackId}` })
       .from(playlistItems)
       .where(and(inPlaylist, sql`${playlistItems.trackId} IN ${jsonList(trackIds)}`))
       .all();
-    for (const { trackId } of rows) held.push({ source: "library", trackId });
+    for (const { trackId, ...row } of rows)
+      held.push({ ...row, playlistId, song: { source: "library", trackId } });
   }
   if (videoIds.length > 0) {
     const rows = db
-      .select({ ytSong: sql<string>`${playlistItems.ytSong}` })
+      .select({ ...entry, ytSong: sql<string>`${playlistItems.ytSong}` })
       .from(playlistItems)
       .where(
         and(
@@ -484,9 +498,9 @@ const heldAmong = (
         ),
       )
       .all();
-    for (const { ytSong } of rows) {
+    for (const { ytSong, ...row } of rows) {
       const song = decode(playlistId, ytSong);
-      if (song !== null) held.push(song);
+      if (song !== null) held.push({ ...row, playlistId, song });
     }
   }
   for (const [stored, titles] of [
@@ -495,13 +509,13 @@ const heldAmong = (
   ] as const) {
     if (titles.length === 0) continue;
     const rows = db
-      .select({ ytSong: sql<string>`${playlistItems.ytSong}` })
+      .select({ ...entry, ytSong: sql<string>`${playlistItems.ytSong}` })
       .from(playlistItems)
       .where(and(inPlaylist, sql`${stored} IN ${jsonList(titles)}`))
       .all();
-    for (const { ytSong } of rows) {
+    for (const { ytSong, ...row } of rows) {
       const song = decode(playlistId, ytSong);
-      if (song !== null) held.push(song);
+      if (song !== null) held.push({ ...row, playlistId, song });
     }
   }
   return held;
@@ -1068,8 +1082,8 @@ export const linkPlaylistEntries = (
 /**
  * Settles what Try Again's [answered] searches found in [playlistId] (Core's
  * `tryAgainSettles`): each unavailable entry found becomes its YT Music song
- * in its place, and one found as a song the playlist already holds is
- * removed (a tombstone). Entries no longer unavailable (removed, or the
+ * in its place, and of a song's entries in the playlist only the one added
+ * first stays, the others removed (tombstones). Entries no longer unavailable (removed, or the
  * Library's song meanwhile) are left as they are. Each change is stamped at
  * [now]. Returns how many were found and how many searches failed.
  */
@@ -1081,36 +1095,44 @@ export const settleTryAgain = (
 ): { readonly found: number; readonly failed: number } =>
   db.transaction((tx) => {
     const { playlists, playlistItems } = schema;
+    const stillUnavailable = and(eq(playlistItems.playlistId, playlistId), live, storedUnavailable);
+    const waiting = new Map(
+      chunks(answered.map(({ search }) => search.itemId)).flatMap((ids) =>
+        tx
+          .select({
+            itemId: playlistItems.id,
+            id: playlistItems.syncId,
+            addedAt: playlistItems.addedAt,
+          })
+          .from(playlistItems)
+          .where(and(inArray(playlistItems.id, ids), stillUnavailable))
+          .all()
+          .map(({ itemId, ...added }) => [itemId, added] as const),
+      ),
+    );
     // What the playlist holds of the songs found, so none goes in twice.
-    const candidates = tryAgainSettles(answered, []).replace.map(({ song }): PlaylistSong => ({
-      source: "stream",
-      song,
-    }));
+    const candidates = tryAgainSettles(answered, waiting, []).replace.map(
+      ({ song }): PlaylistSong => ({ source: "stream", song }),
+    );
     const { replace, drops, found, failed } = tryAgainSettles(
       answered,
-      heldAmong(tx, playlistId, candidates),
+      waiting,
+      heldEntriesAmong(tx, playlistId, candidates),
     );
-    const stillUnavailable = (itemId: number) =>
-      and(
-        eq(playlistItems.id, itemId),
-        eq(playlistItems.playlistId, playlistId),
-        live,
-        storedUnavailable,
-      );
     for (const { itemId, song } of replace) {
       const songs = songsOfItems(tx, [itemId]);
       const ytSong = writePlaylistEntrySong({ source: "stream", song });
       tx.update(playlistItems)
         .set({ ytSong, matchTitle: storedMatchTitle(ytSong), ...stamped(playlistItems, now) })
-        .where(stillUnavailable(itemId))
+        .where(eq(playlistItems.id, itemId))
         .run();
       // The entry's song is the one found: it streams its video from now on (#2475).
       songsTakeVideo(tx, songs, song);
     }
-    for (const itemId of drops) {
+    for (const ids of chunks(drops)) {
       tx.update(playlistItems)
         .set({ deleted: true, ...stamped(playlistItems, now) })
-        .where(stillUnavailable(itemId))
+        .where(inArray(playlistItems.id, ids))
         .run();
     }
     if (replace.length + drops.length > 0)
@@ -1122,8 +1144,8 @@ export const settleTryAgain = (
  * Settles the unsearched song [song] as [becomes] (Core's `settleUnsearched`:
  * the YT Music song found, or the unavailable song not found) in every
  * playlist that holds it: each entry holding it (by what Spotify listed,
- * `unsearchedTrackId`) becomes that song in its place, or, in a playlist
- * that holds the song already, is removed (Core's `unsearchedSettles`).
+ * `unsearchedTrackId`) becomes that song in its place; a playlist that then
+ * holds the song twice keeps the entry added first (Core's `unsearchedSettles`).
  * Each change is stamped at [now], so the Wave account carries it to the
  * other phones. Returns how many entries were rewritten and removed, and
  * the playlists that held it.
@@ -1141,23 +1163,23 @@ export const settleUnsearchedEntries = (
       .select({
         itemId: playlistItems.id,
         playlistId: playlistItems.playlistId,
+        id: playlistItems.syncId,
+        addedAt: playlistItems.addedAt,
         ytSong: sql<string>`${playlistItems.ytSong}`,
       })
       .from(playlistItems)
       .where(and(live, sql`${storedUnsearchedTitle} = ${song.title}`))
       .orderBy(asc(playlistItems.playlistId), ...IN_ORDER)
       .all()
-      .flatMap(({ itemId, playlistId, ytSong }) => {
-        const stored = decode(playlistId, ytSong);
+      .flatMap(({ ytSong, ...entry }) => {
+        const stored = decode(entry.playlistId, ytSong);
         return stored?.source === "unsearched" && unsearchedTrackId(stored.song) === key
-          ? [{ itemId, playlistId, listed: stored.song }]
+          ? [{ ...entry, listed: stored.song }]
           : [];
       });
     if (holders.length === 0) return { rewritten: 0, removed: 0, playlistIds: [] };
     const playlistIds = [...new Set(holders.map((holder) => holder.playlistId))];
-    const held = playlistIds.flatMap((playlistId) =>
-      heldAmong(tx, playlistId, [becomes]).map((heldSong) => ({ playlistId, song: heldSong })),
-    );
+    const held = playlistIds.flatMap((playlistId) => heldEntriesAmong(tx, playlistId, [becomes]));
     const { rewrites, drops } = unsearchedSettles(holders, becomes, held);
     const listedBy = new Map(holders.map((holder) => [holder.itemId, holder.listed]));
     const songs = songsOfItems(tx, rewrites);

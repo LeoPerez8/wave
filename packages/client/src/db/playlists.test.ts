@@ -638,15 +638,11 @@ describe("unavailable entries", () => {
     assert.equal(titles().at(-1), "Lucky");
   });
 
-  test("Try Again turns those found into YT Music entries in their place; one the playlist holds is removed", () => {
+  test("Try Again turns those found into YT Music entries in their place; one the playlist held first is removed", () => {
     const lucky = yt("lucky", { title: "Lucky", durationMs: 181_000 });
     const within = yt("within", { title: "Within", durationMs: 180_000 });
-    appendPlaylistSongs(
-      db,
-      playlistId,
-      [unavailable("Lucky"), unavailable("Within"), stream(within), unavailable("Untitled")],
-      0,
-    );
+    appendPlaylistSongs(db, playlistId, [unavailable("Lucky"), stream(within)], 0);
+    appendPlaylistSongs(db, playlistId, [unavailable("Within"), unavailable("Untitled")], 1);
     const searches = tryAgainSearches(selectPlaylistEntries(db, playlistId));
     assert.equal(searches.length, 3);
     const [luckySearch, withinSearch, untitledSearch] = searches;
@@ -671,6 +667,17 @@ describe("unavailable entries", () => {
         .toSorted(),
       ["false", "true"],
     );
+  });
+
+  test("Try Again keeps the one added first when the playlist took the song meanwhile", () => {
+    const lucky = yt("lucky", { title: "Lucky", durationMs: 181_000 });
+    appendPlaylistSongs(db, playlistId, [unavailable("Lucky"), library("Bloom")], 1);
+    appendPlaylistSongs(db, playlistId, [stream(lucky)], 2);
+    const [search] = tryAgainSearches(selectPlaylistEntries(db, playlistId));
+    if (search === undefined) throw new Error("a search");
+    const answered = [{ search, answer: { ok: true, songs: [lucky] } }] as const;
+    assert.deepEqual(settleTryAgain(db, playlistId, answered, 1_000), { found: 1, failed: 0 });
+    assert.deepEqual(titles().slice(4), ["yt:Lucky", "Bloom"]);
   });
 });
 
@@ -740,7 +747,8 @@ describe("unsearched entries", () => {
     const lucky = yt("lucky", { title: "Lucky" });
     appendPlaylistSongs(db, playlistId, [unsearched("Lucky"), library("Bloom")], 0);
     appendPlaylistSongs(db, other, [unsearched("Lucky")], 0);
-    appendPlaylistSongs(db, third, [stream(lucky), unsearched("Lucky")], 0);
+    appendPlaylistSongs(db, third, [stream(lucky)], 0);
+    appendPlaylistSongs(db, third, [unsearched("Lucky")], 1);
     const settled = settleUnsearchedEntries(db, listedSong("Lucky"), stream(lucky), 1_000);
     assert.deepEqual(settled, {
       rewritten: 2,
@@ -757,6 +765,18 @@ describe("unsearched entries", () => {
         .toSorted(),
       ["false", "false", "true"],
     );
+  });
+
+  test("found as a song the playlist took later, it stays in its place and the later one goes", () => {
+    const lucky = yt("lucky", { title: "Lucky" });
+    appendPlaylistSongs(db, playlistId, [unsearched("Lucky"), library("Bloom")], 1);
+    appendPlaylistSongs(db, playlistId, [stream(lucky)], 2);
+    assert.deepEqual(settleUnsearchedEntries(db, listedSong("Lucky"), stream(lucky), 1_000), {
+      rewritten: 1,
+      removed: 1,
+      playlistIds: [playlistId],
+    });
+    assert.deepEqual(titles().slice(4), ["yt:Lucky", "Bloom"]);
   });
 
   test("not found, it's unavailable in its place; a song listed otherwise is left alone", () => {

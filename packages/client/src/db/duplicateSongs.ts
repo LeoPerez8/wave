@@ -5,23 +5,23 @@
  * Also undoing that, and joining the songs earlier merges left apart. Kept free of Expo for the
  * store tests.
  */
-import { UNKNOWN_ALBUM, couldHaveMerged, parseTrackId, type DuplicateSong } from "@wave/core";
+import {
+  UNKNOWN_ALBUM,
+  couldHaveMerged,
+  joinSongStars,
+  type DuplicateSong,
+  type JoinedStarRule,
+} from "@wave/core";
 import { eq, inArray, or, sql, type SQL } from "drizzle-orm";
 
 import { chunks } from "./chunks.ts";
 import type { LibraryDatabase } from "./database.ts";
 import * as schema from "./schema.ts";
 import { mergeSongs } from "./songs.ts";
-import { stamped } from "./sync.ts";
+import { readSongStar, removeAccountStar, writeSongStar } from "./stars.ts";
+import { selectPhoneId, stamped } from "./sync.ts";
 
-/**
- * What the joined song's star is when one of the two is starred and the other was unstarred:
- * starred ("either", a merge the listener or the check makes now), or, for the repair, starred
- * unless the kept song was unstarred since the other was starred ("repair").
- */
-type StarRule = "either" | "repair";
-
-/** A song's star whole, for the undo; the repair reads only the columns it names (`joinStars`). */
+/** A song's star whole, for the undo; the repair reads only the columns it names (`readSongStar`). */
 const readStar = (db: LibraryDatabase, songId: number) =>
   db.select().from(schema.songStars).where(eq(schema.songStars.songId, songId)).get() ?? null;
 
@@ -35,72 +35,33 @@ const fileKeyOf = (db: LibraryDatabase, songId: number, syncId: string | null): 
       ORDER BY t.recording_key IS NOT ${syncId}, t.id LIMIT 1`,
   )[0]?.key ?? null;
 
-/** A star as joining two reads it. */
-type JoiningStar = Omit<StoredStar, "songId">;
-
 /**
- * One star for the songs [into] and [gone], under [into]'s file's key, starred since the earlier
- * date. The id [gone]'s star was held under leaves the account: no file here is starred under it
- * any more, and another phone would list it as a second favorite. The removal and the star are
- * stamped alike, which tells the other phones the star moved (`joinMovedStars`), and just after
- * the stars' last change: a merge isn't the listener's, so theirs wins.
+ * One star for the songs [into] and [gone], under [into]'s file's key, as Core decides
+ * (`joinSongStars`); the other phones tell by the removal, stamped alike, that the star moved
+ * (`joinMovedStars`).
  *
  * Migration 0099 runs it, so its SQL names its columns: Drizzle's inserts and whole-row reads
  * name every column of today's schema, a later migration's too.
  */
-const joinStars = (db: LibraryDatabase, into: number, gone: number, rule: StarRule): void => {
-  const starOf = (songId: number): JoiningStar | null => {
-    const star = db.all<
-      Omit<JoiningStar, "deleted" | "pushed"> & Record<"deleted" | "pushed", number>
-    >(
-      sql`SELECT added_at AS "addedAt", changed_at AS "changedAt", phone_id AS "phoneId",
-          deleted AS "deleted", pushed AS "pushed", sync_id AS "syncId"
-        FROM song_stars WHERE song_id = ${songId}`,
-    )[0];
-    return star === undefined
-      ? null
-      : { ...star, deleted: star.deleted !== 0, pushed: star.pushed !== 0 };
-  };
-  const theirs = starOf(gone);
+const joinStars = (db: LibraryDatabase, into: number, gone: number, rule: JoinedStarRule): void => {
+  const theirs = readSongStar(db, gone);
   if (theirs === null) return;
-  const own = starOf(into);
-  const changedAt = Math.max(theirs.changedAt, own?.changedAt ?? 0) + 1;
-  const phoneId = schema.thisPhoneId();
-  const remove = (id: string, stamp: { changedAt: number; phoneId: string | SQL<string> }) => {
+  const own = readSongStar(db, into);
+  const { star, removed } = joinSongStars(own, theirs, {
+    rule,
+    fileKey: fileKeyOf(db, into, own?.syncId ?? null),
+    phoneId: selectPhoneId(db),
+  });
+  db.run(sql`DELETE FROM song_stars WHERE song_id = ${gone}`);
+  if (star !== null) writeSongStar(db, into, star);
+  for (const { id, ...stamp } of removed) {
     // Another song's file of that key keeps its own star there.
     const elsewhere = db.all(
       sql`SELECT 1 FROM tracks AS t JOIN song_files AS f ON f.track_id = t.id
         WHERE t.recording_key = ${id} AND f.song_id NOT IN (${into}, ${gone}) LIMIT 1`,
     );
-    if (elsewhere.length > 0) return;
-    db.run(sql`INSERT INTO sync_removals (kind, id, changed_at, phone_id)
-      VALUES ('favorites', ${id}, ${stamp.changedAt}, ${stamp.phoneId})
-      ON CONFLICT (kind, id) DO UPDATE SET changed_at = excluded.changed_at,
-        phone_id = excluded.phone_id`);
-  };
-  db.run(sql`DELETE FROM song_stars WHERE song_id = ${gone}`);
-  if (theirs.deleted) {
-    // Unstarred, it has nothing to give; the account still has to hear of it.
-    if (!theirs.pushed && theirs.syncId !== null)
-      remove(theirs.syncId, { changedAt: theirs.changedAt, phoneId: theirs.phoneId });
-    return;
+    if (elsewhere.length === 0) removeAccountStar(db, id, stamp);
   }
-  if (rule === "repair" && own?.deleted === true && own.changedAt >= theirs.changedAt) {
-    if (theirs.syncId !== null) remove(theirs.syncId, { changedAt, phoneId });
-    return;
-  }
-  const syncId = fileKeyOf(db, into, own?.syncId ?? null) ?? own?.syncId ?? theirs.syncId;
-  const addedAt = own?.deleted === false ? Math.min(own.addedAt, theirs.addedAt) : theirs.addedAt;
-  db.run(sql`INSERT INTO song_stars (song_id, added_at, changed_at, phone_id, deleted, pushed, sync_id)
-    VALUES (${into}, ${addedAt}, ${changedAt}, ${phoneId}, 0, 0, ${syncId})
-    ON CONFLICT (song_id) DO UPDATE SET added_at = excluded.added_at,
-      changed_at = excluded.changed_at, phone_id = excluded.phone_id, deleted = 0, pushed = 0,
-      sync_id = excluded.sync_id`);
-  const left = [
-    theirs.syncId,
-    own?.syncId != null && parseTrackId(own.syncId)?.kind === "yt" ? own.syncId : null,
-  ];
-  for (const id of left) if (id !== null && id !== syncId) remove(id, { changedAt, phoneId });
 };
 
 /** The song [gone] becomes the song [into]: its star (`joinStars`), then all else it has (`mergeSongs`). */
@@ -109,7 +70,7 @@ export const joinSongs = (
   songs: {
     readonly into: number;
     readonly gone: number;
-    readonly star: StarRule;
+    readonly star: JoinedStarRule;
     readonly now: number;
   },
 ): void => {

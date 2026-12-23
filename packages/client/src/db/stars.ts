@@ -17,7 +17,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { chunks } from "./chunks.ts";
 import type { LibraryDatabase } from "./database.ts";
 import * as schema from "./schema.ts";
-import { stamped, stampedOnItsOwn } from "./sync.ts";
+import { selectPhoneId, stamped, stampedOnItsOwn } from "./sync.ts";
 
 /** A song's star before it was unstarred: what Undo puts back (`restoreStars`). */
 export interface UnstarredSong {
@@ -121,20 +121,28 @@ export const resendStars = (db: LibraryDatabase, songIds: readonly number[]): vo
       .run();
 };
 
-const readStar = (db: LibraryDatabase, songId: number): SongStar | undefined => {
-  const t = schema.songStars;
-  return db
-    .select({
-      addedAt: t.addedAt,
-      changedAt: t.changedAt,
-      phoneId: t.phoneId,
-      deleted: t.deleted,
-      pushed: t.pushed,
-      syncId: t.syncId,
-    })
-    .from(t)
-    .where(eq(t.songId, songId))
-    .get();
+/** The star of the song [songId], or null. Migrations run it, so its SQL names its columns. */
+export const readSongStar = (db: LibraryDatabase, songId: number): SongStar | null => {
+  const [star] = db.all<
+    Omit<SongStar, "deleted" | "pushed"> & Record<"deleted" | "pushed", number>
+  >(
+    sql`SELECT added_at AS "addedAt", changed_at AS "changedAt", phone_id AS "phoneId",
+        deleted AS "deleted", pushed AS "pushed", sync_id AS "syncId"
+      FROM song_stars WHERE song_id = ${songId}`,
+  );
+  return star === undefined
+    ? null
+    : { ...star, deleted: star.deleted !== 0, pushed: star.pushed !== 0 };
+};
+
+/** Gives the song [songId] the star [star] in place of its own. Its SQL names its columns, as above. */
+export const writeSongStar = (db: LibraryDatabase, songId: number, star: SongStar): void => {
+  db.run(sql`INSERT INTO song_stars (song_id, added_at, changed_at, phone_id, deleted, pushed, sync_id)
+    VALUES (${songId}, ${star.addedAt}, ${star.changedAt}, ${star.phoneId}, ${Number(star.deleted)},
+      ${Number(star.pushed)}, ${star.syncId})
+    ON CONFLICT (song_id) DO UPDATE SET added_at = excluded.added_at,
+      changed_at = excluded.changed_at, phone_id = excluded.phone_id, deleted = excluded.deleted,
+      pushed = excluded.pushed, sync_id = excluded.sync_id`);
 };
 
 /**
@@ -158,28 +166,22 @@ export const hasStars = (db: LibraryDatabase): boolean => {
  * Gives the song [songId] the star [star]: as it is when the song has none, else one star
  * with the song's own (Core's `mergeSongStars`). An id the Wave account may still hold a live
  * star under that the star no longer speaks for goes up as a removal (`sync_removals`).
+ * Migration 0088 runs it.
  */
 export const addStar = (db: LibraryDatabase, songId: number, star: SongStar): void => {
-  const t = schema.songStars;
-  const held = readStar(db, songId);
-  if (held === undefined) {
-    db.insert(t)
-      .values({ songId, ...star })
-      .run();
+  const held = readSongStar(db, songId);
+  if (held === null) {
+    writeSongStar(db, songId, star);
     return;
   }
   const { star: merged, removed } = mergeSongStars(held, star);
-  db.update(t).set(merged).where(eq(t.songId, songId)).run();
+  writeSongStar(db, songId, merged);
   if (removed === null) return;
   const gone = removed === held.syncId ? held : star;
-  const values = {
-    changedAt: sql<number>`max(${Date.now()}, ${gone.changedAt + 1})`,
-    phoneId: schema.thisPhoneId(),
-  };
-  db.insert(schema.syncRemovals)
-    .values({ kind: "favorites", id: removed, ...values })
-    .onConflictDoUpdate({ target: [schema.syncRemovals.kind, schema.syncRemovals.id], set: values })
-    .run();
+  removeAccountStar(db, removed, {
+    changedAt: Math.max(Date.now(), gone.changedAt + 1),
+    phoneId: selectPhoneId(db),
+  });
 };
 
 /**
@@ -189,11 +191,53 @@ export const addStar = (db: LibraryDatabase, songId: number, star: SongStar): vo
 export const mergeStars = (db: LibraryDatabase, into: number, merged: readonly number[]): void => {
   if (merged.length === 0 || !hasStars(db)) return;
   for (const id of merged) {
-    const held = readStar(db, id);
-    if (held === undefined) continue;
-    db.delete(schema.songStars).where(eq(schema.songStars.songId, id)).run();
+    const held = readSongStar(db, id);
+    if (held === null) continue;
+    db.run(sql`DELETE FROM song_stars WHERE song_id = ${id}`);
     addStar(db, into, held);
   }
+};
+
+/**
+ * Takes the favorite [id] out of the Wave account with the next push (`sync_removals`), stamped
+ * as given. Migrations run it, so its SQL names its columns.
+ */
+export const removeAccountStar = (
+  db: LibraryDatabase,
+  id: string,
+  stamp: { readonly changedAt: number; readonly phoneId: string },
+): void => {
+  db.run(sql`INSERT INTO sync_removals (kind, id, changed_at, phone_id)
+    VALUES ('favorites', ${id}, ${stamp.changedAt}, ${stamp.phoneId})
+    ON CONFLICT (kind, id) DO UPDATE SET changed_at = excluded.changed_at,
+      phone_id = excluded.phone_id`);
+};
+
+/**
+ * The recording key the star `s` goes up under while its song has a Library file, as SQL: the one
+ * it's held under when a file has it or the account still has that song, else its first file's.
+ */
+export const starFileKey = sql`coalesce(
+  (SELECT t.recording_key FROM song_files AS f JOIN tracks AS t ON t.id = f.track_id
+    WHERE f.song_id = s.song_id AND t.recording_key = s.sync_id LIMIT 1),
+  (SELECT a.recording_key FROM account_songs AS a WHERE a.recording_key = s.sync_id
+    AND NOT a.deleted AND EXISTS (SELECT 1 FROM song_files AS f JOIN tracks AS t
+      ON t.id = f.track_id WHERE f.song_id = s.song_id)),
+  (SELECT t.recording_key FROM song_files AS f JOIN tracks AS t ON t.id = f.track_id
+    WHERE f.song_id = s.song_id AND t.recording_key IS NOT NULL ORDER BY t.id LIMIT 1))`;
+
+/**
+ * Forgets the waiting removals of ids a star here is live under: a file retagged and back, or
+ * given the account's key, left the id and came back to it, and the removal, stamped like the
+ * star, would take it.
+ */
+export const dropLiveStarRemovals = (db: LibraryDatabase): void => {
+  db.run(sql`DELETE FROM sync_removals WHERE kind = 'favorites' AND EXISTS (
+    SELECT 1 FROM song_stars AS s WHERE NOT s.deleted
+      AND s.song_id IN (SELECT song_id FROM song_stars WHERE sync_id = sync_removals.id
+        UNION SELECT f.song_id FROM tracks AS t JOIN song_files AS f ON f.track_id = t.id
+          WHERE t.recording_key = sync_removals.id)
+      AND coalesce(${starFileKey}, s.sync_id) = sync_removals.id)`);
 };
 
 /** The recording keys of the song `song_stars.song_id`'s Library files, as SQL. */

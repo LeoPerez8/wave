@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { mergeSongStars, starLeftId, starWireId, type SongStar } from "./index.ts";
+import { joinSongStars, mergeSongStars, starLeftId, starWireId, type SongStar } from "./index.ts";
 
 const wire = { fileKey: null, syncId: null, videoId: null, recordingKey: null };
 
@@ -104,5 +104,58 @@ describe("mergeSongStars", () => {
       mergeSongStars(star({ changedAt: 200 }), star({ syncId: "yt:abc" })).star.syncId,
       "yt:abc",
     );
+  });
+});
+
+describe("joinSongStars", () => {
+  const how = { rule: "either", fileKey: "crush", phoneId: "me" } as const;
+
+  test("a star goes to a song with none, and its own id leaves the account, stamped alike", () => {
+    assert.deepEqual(joinSongStars(null, star({ syncId: "crush video" }), how), {
+      star: {
+        addedAt: 100,
+        changedAt: 101,
+        phoneId: "me",
+        deleted: false,
+        pushed: false,
+        syncId: "crush",
+      },
+      removed: [{ id: "crush video", changedAt: 101, phoneId: "me" }],
+    });
+  });
+
+  test("two stars keep the earlier date, just after the later change", () => {
+    const joined = joinSongStars(
+      star({ addedAt: 50, changedAt: 400, syncId: "yt:abc" }),
+      star({ syncId: "crush video" }),
+      how,
+    );
+    assert.equal(joined.star?.addedAt, 50);
+    assert.equal(joined.star?.changedAt, 401);
+    assert.deepEqual(
+      joined.removed.map(({ id }) => id),
+      ["crush video", "yt:abc"],
+    );
+  });
+
+  test("a star of the song that stays unstarred since is kept off only by the repair's rule", () => {
+    const own = star({ deleted: true, changedAt: 200, syncId: "crush" });
+    const gone = star({ syncId: "crush video" });
+    assert.equal(joinSongStars(own, gone, how).star?.deleted, false);
+    assert.deepEqual(joinSongStars(own, gone, { ...how, rule: "repair" }), {
+      star: null,
+      removed: [{ id: "crush video", changedAt: 201, phoneId: "me" }],
+    });
+    const starredSince = star({ changedAt: 300, syncId: "crush video" });
+    assert.equal(joinSongStars(own, starredSince, { ...how, rule: "repair" }).star?.deleted, false);
+  });
+
+  test("an unstar gives nothing, and goes up only if the account hasn't heard of it", () => {
+    const unstarred = star({ deleted: true, syncId: "crush video" });
+    const own = star({ syncId: "crush" });
+    assert.deepEqual(joinSongStars(own, unstarred, how), { star: null, removed: [] });
+    assert.deepEqual(joinSongStars(own, { ...unstarred, pushed: false }, how).removed, [
+      { id: "crush video", changedAt: 100, phoneId: "a" },
+    ]);
   });
 });

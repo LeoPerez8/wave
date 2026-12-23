@@ -93,3 +93,59 @@ export const mergeSongStars = (into: SongStar, merged: SongStar): MergedStars =>
       : null;
   return { star, removed };
 };
+
+/**
+ * What the joined song's star is when one of the two is starred and the other was unstarred:
+ * starred ("either", a merge the listener or the check makes now), or, for the repair of an
+ * earlier merge, starred unless the kept song was unstarred since the other was starred ("repair").
+ */
+export type JoinedStarRule = "either" | "repair";
+
+/** What joining two songs' stars changes (`joinSongStars`). */
+export interface JoinedStars {
+  /** The kept song's new star; null when its own stays as it is. */
+  readonly star: SongStar | null;
+  /** The ids that leave the account, each with its stamp. */
+  readonly removed: readonly Pick<SyncRow, "id" | "changedAt" | "phoneId">[];
+}
+
+/**
+ * One star for two songs that are one recording: the kept song's ([own], null: none) and the
+ * one's that goes ([gone]), under the kept song's file's key ([fileKey]), starred since the
+ * earlier date. Unlike `mergeSongStars`, whose two songs were always one, no file is left under
+ * the id [gone] was held under, so it leaves the account: another phone would list it as a second
+ * favorite. The removal and the star are stamped alike by this phone ([phoneId]), which tells the
+ * other phones the star moved, and just after the stars' last change: a merge isn't the
+ * listener's, so theirs wins.
+ */
+export const joinSongStars = (
+  own: SongStar | null,
+  gone: SongStar,
+  how: {
+    readonly rule: JoinedStarRule;
+    readonly fileKey: string | null;
+    readonly phoneId: string;
+  },
+): JoinedStars => {
+  const { rule, fileKey, phoneId } = how;
+  const left = (id: string | null, stamp: Pick<SyncRow, "changedAt" | "phoneId">) =>
+    id === null ? [] : [{ id, changedAt: stamp.changedAt, phoneId: stamp.phoneId }];
+  // Unstarred, it has nothing to give; the account still has to hear of it.
+  if (gone.deleted) return { star: null, removed: gone.pushed ? [] : left(gone.syncId, gone) };
+  const stamp = { changedAt: Math.max(gone.changedAt, own?.changedAt ?? 0) + 1, phoneId };
+  if (rule === "repair" && own?.deleted === true && own.changedAt >= gone.changedAt)
+    return { star: null, removed: left(gone.syncId, stamp) };
+  const syncId = fileKey ?? own?.syncId ?? gone.syncId;
+  return {
+    star: {
+      addedAt: own?.deleted === false ? Math.min(own.addedAt, gone.addedAt) : gone.addedAt,
+      ...stamp,
+      deleted: false,
+      pushed: false,
+      syncId,
+    },
+    removed: [gone.syncId, starLeftId(own?.syncId ?? null, syncId)].flatMap((id) =>
+      id === syncId ? [] : left(id, stamp),
+    ),
+  };
+};

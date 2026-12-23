@@ -10,8 +10,7 @@ import {
   type PlayEvent,
   type YtAlbumSong,
 } from "@wave/core";
-import { and, eq, getTableColumns, inArray, is, sql } from "drizzle-orm";
-import { SQLiteTable, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { and, eq, inArray, sql } from "drizzle-orm";
 
 import { syncCycle } from "../sync/syncCycle.ts";
 import { testSyncService, type TestSyncService } from "../sync/testSyncService.ts";
@@ -34,7 +33,12 @@ import * as schema from "./schema.ts";
 import { songsOfTracks } from "./songs.ts";
 import { starSongs } from "./stars.ts";
 import { leaveKeys } from "./syncRows.ts";
-import { migrateTestDatabase, openTestDatabase, type TestDatabase } from "./testDatabase.ts";
+import {
+  migrateTestDatabase,
+  openTestDatabase,
+  withLaterColumns,
+  type TestDatabase,
+} from "./testDatabase.ts";
 import { deleteTracksById } from "./tracks.ts";
 
 const VIDEO = "Lucky (Official Video)";
@@ -468,23 +472,6 @@ describe("the repair of songs earlier merges left apart", () => {
   });
 });
 
-/**
- * Runs [run] with a column in every table of the live schema that the database lacks, as a
- * migration after this one would leave a phone upgrading past both.
- */
-const withLaterColumns = (run: () => void): void => {
-  const { later } = getTableColumns(sqliteTable("later", { later: text("later_column") }));
-  const columns = (Object.values(schema) as unknown[]).flatMap((each) =>
-    is(each, SQLiteTable) ? [getTableColumns(each) as Record<string, unknown>] : [],
-  );
-  for (const each of columns) each["later"] = later;
-  try {
-    run();
-  } finally {
-    for (const each of columns) delete each["later"];
-  }
-};
-
 describe("the repair as a migration's step, on a schema that has grown since", () => {
   test("names only the columns it has, whatever each song's star is", async () => {
     const ghostOf = (on: Phone) =>
@@ -509,7 +496,7 @@ describe("the repair as a migration's step, on a schema that has grown since", (
       await on.sync();
       mergeAsBefore(on);
       arrange(on);
-      withLaterColumns(() => {
+      await withLaterColumns(() => {
         assert.throws(() => on.db.select().from(schema.songStars).all(), "the schema has grown");
         assert.equal(repairMergedDuplicates(on.db), 1);
       });

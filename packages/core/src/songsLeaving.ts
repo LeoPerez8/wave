@@ -44,7 +44,7 @@ export interface SongsLeaving {
 /**
  * The tombstones Tracks [leaving] their recording keys send up, each stamped
  * by this phone at [now], or just after the row's last change if that's
- * later. A song leaves the account when no Track [staying] on the phone has
+ * later; a star's always just after its last change. A song leaves the account when no Track [staying] on the phone has
  * its key and the [account] has it. A star never leaves with a Track
  * [removed] from the Library: it stays with its song in Favorites. A
  * retagged Track's star leaves its old key, going up under the new one, when
@@ -100,7 +100,8 @@ export const songsLeaving = (input: {
     if (star !== null && (!input.removed || star.deleted) && !starred.has(key)) {
       const later = favorites.get(key);
       if (later === undefined || later.changedAt <= star.changedAt) {
-        favorites.set(key, tombstone(key, star.changedAt));
+        // Retagging or removing a file is no change to the favorite: one made since wins.
+        favorites.set(key, { ...tombstone(key, 0), changedAt: star.changedAt + 1 });
       }
     }
     for (const entry of track.entries) playlistEntries.push(tombstone(entry.id, entry.changedAt));
