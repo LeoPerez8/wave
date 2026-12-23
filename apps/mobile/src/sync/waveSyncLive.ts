@@ -44,6 +44,8 @@ export const make = Effect.gen(function* () {
         transport: WaveAccount,
         preferences,
         looks,
+        // A failed cycle shows what it had pulled by then: the next one won't bring it again.
+        stopped: pulled,
         account,
         now: Date.now,
         songsChanged: songs,
@@ -80,6 +82,7 @@ export const make = Effect.gen(function* () {
             transport: WaveAccount,
             preferences,
             looks,
+            stopped: pulled,
             account,
             now: Date.now,
             songsChanged: false,

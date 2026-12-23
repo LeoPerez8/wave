@@ -95,6 +95,11 @@ export interface SyncCycleInput {
   readonly db: LibraryDatabase;
   /** Called after a committed page adds listening, removes some or brings it back, even if a later network request fails. */
   readonly historyChanged?: () => void;
+  /**
+   * Called when a request or step stops the sync part way (it throws), with what it had changed
+   * here by then: those changes stay, and no later pull brings them again.
+   */
+  readonly stopped?: (pulled: SyncedChanges) => void;
   /** The store's credit splitter, which missing songs are filed with. */
   readonly splits: CreditSplits;
   readonly transport: SyncTransport;
@@ -483,6 +488,20 @@ const pushAll = async (input: SyncCycleInput, takesPlayRemovals: boolean): Promi
   return pushed;
 };
 
+/** Runs [sync], telling `stopped` what it had changed when it fails part way. */
+const tellingStopped = async (
+  input: SyncCycleInput,
+  sync: (seen: Seen) => Promise<SyncCycleResult>,
+): Promise<SyncCycleResult> => {
+  const seen = nothingSeen();
+  try {
+    return await sync(seen);
+  } catch (error) {
+    input.stopped?.(seen);
+    throw error;
+  }
+};
+
 /**
  * Syncs the Library with the account: joins it first if it isn't yet (a
  * sign-in), pulls, brings the song lists up to date when the songs may have
@@ -492,11 +511,13 @@ const pushAll = async (input: SyncCycleInput, takesPlayRemovals: boolean): Promi
  * then stays done, and the next sync goes on from there. Signing out stops
  * it too (`SyncSignedOut`), before the answer on its way is applied.
  */
-export const syncCycle = async (input: SyncCycleInput): Promise<SyncCycleResult> => {
+export const syncCycle = (input: SyncCycleInput): Promise<SyncCycleResult> =>
+  tellingStopped(input, (seen) => cycle(input, seen));
+
+const cycle = async (input: SyncCycleInput, seen: Seen): Promise<SyncCycleResult> => {
   // Not joined yet: no account to check after this turn.
   await input.turn?.();
   const joined = joinAccount(input.db, input.account);
-  const seen = nothingSeen();
   const { pulled, takesPlayRemovals } = await pullAll(input, seen);
   await settle(input, seen, {
     pulled,
@@ -550,11 +571,17 @@ const pullInvites = async (
  * which holds the playlist's rows. Nothing is sent for an ordinary playlist, without
  * [collaboration], or before the Library joined the account.
  */
-export const syncCollaborativePlaylist = async (
+export const syncCollaborativePlaylist = (
   input: SyncCycleInput,
   playlistId: number,
+): Promise<SyncCycleResult> =>
+  tellingStopped(input, (seen) => collaborativePlaylist(input, playlistId, seen));
+
+const collaborativePlaylist = async (
+  input: SyncCycleInput,
+  playlistId: number,
+  seen: Seen,
 ): Promise<SyncCycleResult> => {
-  const seen = nothingSeen();
   const service = input.collaboration;
   if (service === undefined) return { pulled: seen, pushed: 0 };
   await input.turn?.();

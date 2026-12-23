@@ -2319,6 +2319,46 @@ describe("removed plays", () => {
     }
   });
 
+  test("a sync that fails after a page still says what the page changed", async () => {
+    const service = testSyncService();
+    const a = await phone(service);
+    const b = await phone(service);
+    const id = listen(a, 5_000);
+    await a.sync();
+    await b.sync();
+    removePlays(a.db, [id], a.now());
+    await a.sync();
+    // B has something to push, which the service never answers.
+    listen(b, 6_000);
+    const told: boolean[] = [];
+    await assert.rejects(
+      syncCycle({
+        db: b.db,
+        splits: creditSplits(),
+        transport: {
+          request: async (method, path, body) => {
+            if (method === "POST") throw new Error("offline");
+            return service.request(method, path, body);
+          },
+        },
+        account: "ana@example.com",
+        preferences: { value: () => null, apply: () => {} },
+        now: b.now,
+        songsChanged: false,
+        wait: async () => {},
+        stopped: ({ playRemovals }) => void told.push(playRemovals),
+      }),
+      /offline/u,
+    );
+    assert.deepEqual(told, [true]);
+    assert.deepEqual(historyTimes(b.db), [6_000]);
+    assert.equal(
+      (await b.sync()).pulled.playRemovals,
+      false,
+      "the next one doesn't bring it again",
+    );
+  });
+
   test("a play that goes up after its removal stays removed everywhere", async () => {
     const service = testSyncService();
     const a = await phone(service);
