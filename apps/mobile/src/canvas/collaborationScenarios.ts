@@ -12,6 +12,7 @@ import { Storage } from "./kvStore";
 import { readLibrary as read } from "./libraryRead";
 import { queuePlaylist } from "./playlistQueue";
 import type { CanvasScenario } from "./scenarios";
+import { typeInto } from "./typeInto";
 import { waitForControl } from "./waitFor";
 
 const waitFor = <T>(found: () => T | null | undefined): Promise<T> =>
@@ -154,10 +155,7 @@ const labelled = (label: string) =>
 /** Types [text] into the screen's field, as a finger would. */
 const type = async (text: string): Promise<void> => {
   const input = await inviteField();
-  input.focus();
-  const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
-  set?.call(input, text);
-  input.dispatchEvent(new Event("input", { bubbles: true }));
+  typeInto(input, text);
   input.blur();
 };
 

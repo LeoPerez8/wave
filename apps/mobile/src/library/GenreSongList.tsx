@@ -12,9 +12,6 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 
 import { SongList } from "@/songs/SongList";
 import { songsListEntry } from "@/songs/songListSources";
-import { openTrackActionsById } from "@/playback/ActionsMenu";
-import { runSummarySwipe } from "@/playback/rowSwipe";
-import { grid } from "@/catalog/grid";
 import { useChromeInset } from "@/chrome/chrome";
 import { freeTurnEffect, settledTurnEffect } from "@/lib/backgroundWork";
 import { namedWork } from "@/lib/stepped";
@@ -32,6 +29,7 @@ import {
   readGenreSongs,
   type GenreOrderLoad,
 } from "./genreOrder";
+import { findableSongListProps } from "./findableSongList";
 import { FindFrame, FindHead, useFindInLegendList } from "./FindInPlaylist";
 import { LibraryReadNote } from "./LibraryReadFeedback";
 import { LibraryStore } from "./LibraryStore";
@@ -192,7 +190,7 @@ export function GenreSongList({
     whole !== null && findTexts !== null ? "inTurns" : "notYet",
   );
   if (!findWanted && find.wanted) setFindWanted(true);
-  const { found, shown: shownIds } = find;
+  const shownIds = find.shown;
   // A query needs the whole order now, not once the screen settles.
   const [orderFailed, setOrderFailed] = useState<GenreOrderLoad | null>(null);
   const readWhole = useCallback(() => {
@@ -347,29 +345,15 @@ export function GenreSongList({
     <FindFrame find={find} of="genre">
       <SongList
         {...listProps}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
+        {...findableSongListProps(find, spine, bottomInset)}
         ref={list}
         className="flex-1"
-        data={shownIds}
-        keyExtractor={songIdKey}
         song={source}
         extraData={version}
         context={context}
         selection={selectable}
         onPlay={(id) => play(id)}
-        onMenu={(id, options) => openTrackActionsById(id, options)}
-        onSongSwipe={(id, shown) => runSummarySwipe(id, shown)}
-        spine={found === null ? spine : undefined}
         onViewableItemsChanged={onViewableItemsChanged}
-        contentContainerStyle={{
-          paddingLeft: grid.margin,
-          paddingRight: grid.margin,
-          // Lets the last row scroll out from under the floating mini player (or selection bar).
-          paddingBottom: bottomInset,
-          minHeight: find.minHeight,
-        }}
-        initialScrollOffset={find.initialScrollOffset}
         ListHeaderComponent={
           <SpineHead spine={spine}>
             <FindHead

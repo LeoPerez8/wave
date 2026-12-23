@@ -17,7 +17,7 @@ import { and, asc, eq, gt, sql, type SQL } from "drizzle-orm";
 
 import type { LibraryDatabase } from "./database.ts";
 import { albums, tracks } from "./schema.ts";
-import { toSongSummary, type SongSummary } from "./songOrder.ts";
+import { songFindColumns, songFindEntry, toSongSummary, type SongSummary } from "./songOrder.ts";
 import { albumlessSql } from "./tracks.ts";
 
 /** Rows the genre screen opens on: a screen and a half (Core's `PAGED_ROWS_LIMITS`). */
@@ -335,12 +335,7 @@ export const selectGenreFindTexts = (
   limit: number = GENRE_FIND_SLICE,
 ): GenreFindTexts => {
   const rows = db
-    .select({
-      id: tracks.id,
-      title: tracks.title,
-      artist: tracks.artistCredit,
-      album: albums.title,
-    })
+    .select(songFindColumns)
     .from(tracks)
     .innerJoin(albums, eq(tracks.albumId, albums.id))
     .where(and(eq(tracks.genreId, genreId), after === null ? undefined : gt(tracks.id, after)))
@@ -348,7 +343,7 @@ export const selectGenreFindTexts = (
     .limit(limit)
     .all();
   return {
-    texts: rows.map(({ id, ...text }) => [id, text] as const),
+    texts: rows.map(songFindEntry),
     next: rows.length < limit ? null : rows.at(-1)!.id,
   };
 };

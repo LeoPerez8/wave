@@ -10,6 +10,7 @@ import type { IndexedTrack } from "@wave/client";
 import { readLibrary } from "./libraryRead";
 import { releaseNoticeSaid } from "./screenScenarios";
 import type { CanvasScenario } from "./scenarios";
+import { typeInto } from "./typeInto";
 import { waitForControl } from "./waitFor";
 
 // not UI text: a made-up genre, its artists and the words its songs' titles are made of.
@@ -123,14 +124,6 @@ const field = async (): Promise<HTMLInputElement> => {
   );
 };
 
-/** Types [query] in the genre page's field, as the keyboard would. */
-const find = async (query: string): Promise<void> => {
-  const input = await field();
-  input.focus();
-  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, query);
-  input.dispatchEvent(new Event("input", { bubbles: true }));
-};
-
 const scenario = (name: string, shows: string, query?: string): CanvasScenario => ({
   name,
   shows,
@@ -138,7 +131,7 @@ const scenario = (name: string, shows: string, query?: string): CanvasScenario =
   target: null,
   open: async () => {
     await openHarborPop();
-    if (query !== undefined) await find(query);
+    if (query !== undefined) typeInto(await field(), query);
   },
 });
 

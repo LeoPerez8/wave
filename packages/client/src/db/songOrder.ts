@@ -276,6 +276,20 @@ export const selectSongsWithVideos = (db: LibraryDatabase, videoIds: readonly st
   );
 };
 
+/** What a song's find text is read from, its album joined. */
+export const songFindColumns = {
+  id: schema.tracks.id,
+  title: schema.tracks.title,
+  artist: schema.tracks.artistCredit,
+  album: schema.albums.title,
+};
+
+/** A row of `songFindColumns` as its Track id and what finds it. */
+export const songFindEntry = ({
+  id,
+  ...text
+}: PlaylistFindText & { readonly id: number }): readonly [number, PlaylistFindText] => [id, text];
+
 /**
  * What finds each song of the Library, missing songs included, by Track id:
  * its title, artist credit and album (Find in Songs, #530). Read only once a
@@ -284,14 +298,9 @@ export const selectSongsWithVideos = (db: LibraryDatabase, videoIds: readonly st
 export const selectSongFindTexts = (db: LibraryDatabase): ReadonlyMap<number, PlaylistFindText> => {
   const { tracks, albums } = schema;
   const rows = db
-    .select({
-      id: tracks.id,
-      title: tracks.title,
-      artist: tracks.artistCredit,
-      album: albums.title,
-    })
+    .select(songFindColumns)
     .from(tracks)
     .innerJoin(albums, eq(tracks.albumId, albums.id))
     .all();
-  return new Map(rows.map(({ id, title, artist, album }) => [id, { title, artist, album }]));
+  return new Map(rows.map(songFindEntry));
 };

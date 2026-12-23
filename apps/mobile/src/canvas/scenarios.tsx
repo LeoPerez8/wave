@@ -45,6 +45,7 @@ import {
 import { PARTY_SCENARIOS } from "./partyScenarios";
 import { queueRestored } from "./playlistQueue";
 import { removeDownloadsScenarios } from "./removeDownloadsScenarios";
+import { typeInto } from "./typeInto";
 import { waitForControl } from "./waitFor";
 
 /** The Library row each target rule picks; a rule without its row type fails to compile. */
@@ -381,10 +382,7 @@ const playedHeadShown = async (): Promise<void> => {
  */
 const findInFavorites = async (query: string): Promise<void> => {
   await playedHeadShown();
-  const input = await waitFor(() => document.querySelector("input") ?? undefined);
-  input.focus();
-  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, query);
-  input.dispatchEvent(new Event("input", { bubbles: true }));
+  typeInto(await waitFor(() => document.querySelector("input") ?? undefined), query);
 };
 
 /** Favorites' Sort card under its button, as a tap opens it. */
