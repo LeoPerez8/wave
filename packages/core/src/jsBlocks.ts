@@ -174,10 +174,7 @@ export const jsPausedLine = (block: {
   `JS paused ${timingDuration(block.durationMs)} on ${block.screen} (Wave left the screen meanwhile); not a block`;
 
 // not UI text: the app log's line
-export const jsSuspendedLine = (block: {
-  readonly durationMs: number;
-  readonly screen: string;
-}): string =>
+const jsSuspendedLine = (block: { readonly durationMs: number; readonly screen: string }): string =>
   `JS paused ${timingDuration(block.durationMs)} on ${block.screen} (Android suspended Wave meanwhile); not a block`;
 
 interface Span {

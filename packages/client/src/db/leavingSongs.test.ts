@@ -88,7 +88,9 @@ describe("migration 0056", () => {
       assert.deepEqual(
         names(db, "trigger").filter(
           (name) =>
-            name !== "playlist_items_match_title_stale" && !name.startsWith("playlist_item_song_"),
+            name !== "playlist_items_match_title_stale" &&
+            name !== "release_videos_stale" &&
+            !name.startsWith("playlist_item_song_"),
         ),
         triggers,
       );
