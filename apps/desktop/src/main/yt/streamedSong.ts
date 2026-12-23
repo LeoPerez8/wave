@@ -21,6 +21,7 @@ import {
   artistPhotoName,
   missingSongJobId,
   nowPlayingDownload,
+  separateSongEdits,
   streamedArtistLink,
   ytDownloadActions,
   ytSongActions,
@@ -146,14 +147,16 @@ export const streamedSongMenu = (
     here: "/",
   });
   const entries: StreamedEntry[] = [
-    ...ytSongActions(artists, {
-      missingSound: lookupsEnabled(ports.db) && missingMenuSound(ports.db, [], [song.videoId]),
-      favorite: starred,
-      album: song.albumId,
-      ytMusic,
-      playing,
-      surface: "desktop",
-    })
+    ...separateSongEdits(
+      ytSongActions(artists, {
+        missingSound: lookupsEnabled(ports.db) && missingMenuSound(ports.db, [], [song.videoId]),
+        favorite: starred,
+        album: song.albumId,
+        ytMusic,
+        playing,
+        surface: "desktop",
+      }),
+    )
       .filter((entry) => OFFERED.has(entry.action))
       .map((entry): StreamedEntry => {
         if (entry.action === "goToAlbum") return { action: "goToAlbum", album: entry.album };

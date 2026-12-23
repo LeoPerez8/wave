@@ -5,6 +5,7 @@ import { currentLocalisation, useLocalisation } from "@/localisation/localisatio
 import {
   discoverSongs,
   discoverTrackId,
+  RADIUS,
   relatedPages,
   relatedHeadings,
   relatedRowsThatFit,
@@ -21,19 +22,21 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
-import { View, type LayoutChangeEvent } from "react-native";
+import { useWindowDimensions, View, type LayoutChangeEvent } from "react-native";
 
-import { ArtistCard } from "@/catalog/cards/ArtistCard";
+import { ArtistImage } from "@/catalog/ArtistImage";
+import { Artwork } from "@/catalog/Artwork";
+import { CardTile } from "@/catalog/cards/CardParts";
 import { CoverRow } from "@/catalog/CoverRow";
-import { CatalogLine } from "@/catalog/CatalogLine";
-import { CELL, grid } from "@/catalog/grid";
-import { Hairline } from "@/catalog/Hairline";
-import { TrackSkeletons } from "@/catalog/Skeletons";
+import { CELL, compactRowHeight, grid } from "@/catalog/grid";
+import { CompactTrackSkeletons } from "@/catalog/Skeletons";
 import { IconButton } from "@/components/IconButton";
 import { RecommendationsFailed } from "@/components/RecommendationsFailed";
 import { chrome } from "@/chrome/chrome";
 import { Text } from "@/components/Text";
+import { useDragSelectPreview } from "@/library/dragSelectPreview";
 import { HeldScrollView } from "@/motion/HeldScrollLock";
+import { Press } from "@/motion/Press";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 import { playListedNow } from "@/playback/actions";
 import type { PlaybackState } from "@/playback/Player";
@@ -52,18 +55,21 @@ import { openFollowedArtist } from "@/library/openFollowedArtist";
 import { showError } from "@/overlay/alert";
 import { useLibraryFinder } from "@/ytmusic/libraryFinder";
 
-import { RELATED_DOTS_HEIGHT, RelatedCarousel } from "./RelatedCarousel";
+import { RelatedCarousel, RelatedHeading, relatedHeadingHeight } from "./RelatedCarousel";
 import { RelatedDragArea } from "./RelatedPanel";
 import { useRelatedSongs } from "./relatedSongs";
 import type { ScreenPages } from "./ScreenPages";
 import { closeNowPlayingForLink, failNowPlayingLink } from "./sheet";
-import { TrackHeader } from "./TrackHeader";
 
 const NO_SONGS: readonly NativeYtSong[] = [];
 const NO_ARTISTS: readonly YtArtistCandidate[] = [];
 
 /** A similar artist's circle: smaller than a shelf's, so the row fits under the songs. */
-const ARTIST_TILE = CELL * 12;
+const ARTIST_TILE = CELL * 10.5;
+/** Its cell at font scale 1, wider than the circle so the name under it stays whole. */
+const ARTIST_CELL = CELL * 12.5;
+/** Footnote text's line height at font scale 1. */
+const ARTIST_NAME_LINE = 18;
 
 /** Where a related song plays from: Play Now keeps the queue's own context. */
 const RELATED: QueueContext = { kind: "related", id: null };
@@ -79,20 +85,22 @@ const relatedTarget = (songs: readonly ListedSong[]): ActionItems =>
 
 /** The header's drag area reaches the screen's sides; its arrow lines up with the sheet's chevron. */
 const HEADER = { marginHorizontal: -grid.margin, paddingHorizontal: grid.margin } as const;
-const ARROW_ROW = { height: CELL * 7, marginLeft: -12 } as const;
+const ARROW = { marginLeft: -12 } as const;
+/** The +'s glyph, not its 48dp target, ends at the page's right edge. */
+const PLUS = { marginRight: -12 } as const;
 /** Under the songs and the artists, so the last of them clears the screen's bottom edge. */
 const BOTTOM = CELL * 2;
 
 /**
- * Now Playing's Related screen, inside its panel (`RelatedPanel`): an arrow
- * and the playing song's header (a tap on either, or a drag down on them,
- * returns to the player), then the songs YouTube Music's
+ * Now Playing's Related screen, inside its panel (`RelatedPanel`): a one-row
+ * header (an arrow, the screen's title over the playing song's, and its cover;
+ * a tap or a drag down on it returns to the player), then the songs YouTube Music's
  * Related tab gives for it ([videoId]; null for a song without one, undefined
  * while it isn't known; [findAgain] is Try Again's search for a Library song
  * none was found for, `usePlayingVideoId`), without the playing song in any version (Core's
  * `relatedWithoutPlaying`). A song the Library has lists and plays as the Library's. The list sits
- * clear over Now Playing's colours. A tap plays it now and keeps Up Next; rows
- * long-press as anywhere and have no swipe actions. A + on each row's right adds the song to the
+ * clear over Now Playing's colours, its rows compact (`songRowPresentation`). A tap plays it now
+ * and keeps Up Next; rows long-press as anywhere and have no swipe actions. A + on each row's right adds the song to the
  * end of the queue as its menu's Add to Queue does; the row and its + stay, so a second tap adds
  * it again. The menu offers Select: while selecting, taps check rows, which show no +, and Now
  * Playing's selection header and bar act on the checked songs; back on the player it ends.
@@ -116,9 +124,6 @@ export function RelatedView({
   pages: ScreenPages;
 }) {
   const { strings } = useLocalisation();
-  const { send } = pages;
-  const arrowBack = useCallback(() => void send({ type: "show", screen: "player" }), [send]);
-  const headerTap = useCallback(() => void send({ type: "headerTap" }), [send]);
   const { shown, retry } = useRelatedSongs(videoId, findAgain);
   const find = useLibraryFinder(shown.status === "loaded");
   const answered = shown.status === "loaded" ? shown.answer.songs : NO_SONGS;
@@ -137,9 +142,10 @@ export function RelatedView({
   // Rows key by song, a second related video of the same Library song by its occurrence.
   const keys = useMemo(() => occurrenceKeys(songs, discoverTrackId), [songs]);
   const keyOf = useCallback((song: ListedSong) => keys.get(song) ?? discoverTrackId(song), [keys]);
+  const { fontScale } = useWindowDimensions();
+  const rowHeight = compactRowHeight(fontScale);
   // The space under the header, and how much of it the artists row takes once it is laid out.
   const [space, setSpace] = useState<{ width: number; height: number } | null>(null);
-  const [songsHeadingHeight, setSongsHeadingHeight] = useState<number | null>(null);
   const [artistsHeight, setArtistsHeight] = useState<number | null>(null);
   const measureSpace = useCallback((event: LayoutChangeEvent) => {
     const { width, height } = event.nativeEvent.layout;
@@ -147,10 +153,6 @@ export function RelatedView({
   }, []);
   const measureArtists = useCallback(
     (event: LayoutChangeEvent) => setArtistsHeight(event.nativeEvent.layout.height),
-    [],
-  );
-  const measureSongsHeading = useCallback(
-    (event: LayoutChangeEvent) => setSongsHeadingHeight(event.nativeEvent.layout.height),
     [],
   );
   const headings = relatedHeadings(
@@ -161,11 +163,11 @@ export function RelatedView({
   const under = headings.artists ? artistsHeight : 0;
   // Null until both are measured: the songs wait a frame for it, so they never change pages.
   const fit =
-    space === null || under === null || (headings.songs && songsHeadingHeight === null)
+    space === null || under === null
       ? null
       : relatedRowsThatFit(
-          space.height - (songsHeadingHeight ?? 0) - under - RELATED_DOTS_HEIGHT - BOTTOM,
-          grid.row,
+          space.height - relatedHeadingHeight(fontScale) - under - BOTTOM,
+          rowHeight,
         );
   const { pageSize, shown: songsShown } = relatedPages(songs.length, fit ?? 0);
   const paged = useMemo(() => songs.slice(0, songsShown), [songs, songsShown]);
@@ -177,6 +179,13 @@ export function RelatedView({
     place: "nowPlaying",
   });
   const { selecting, end } = listSelection;
+  useDragSelectPreview({
+    rows: paged,
+    keyOf,
+    start: listSelection.start,
+    selection: listSelection,
+    ready: paged.length > 0,
+  });
   // Back on the player or the Queue, the checked rows are out of sight: selection ends.
   const here = pages.screen === "related";
   useEffect(() => {
@@ -191,6 +200,8 @@ export function RelatedView({
           <IconButton
             key="plus"
             icon={IconPlus}
+            tone="secondary"
+            style={PLUS}
             label={strings.playbackText.addValueToQueue(titleOf(song))}
             onPress={() => addToQueue(song)}
           />,
@@ -210,17 +221,7 @@ export function RelatedView({
   );
   return (
     <View className="flex-1">
-      <RelatedDragArea pages={pages} style={HEADER}>
-        <View className="flex-row items-center" style={ARROW_ROW}>
-          <IconButton
-            icon={IconChevronDown}
-            label={strings.playbackText.showPlayer}
-            onPress={arrowBack}
-          />
-        </View>
-        <TrackHeader item={item} onShowPlayer={headerTap} />
-        <Hairline />
-      </RelatedDragArea>
+      <RelatedHeader item={item} pages={pages} covered={selecting} />
       {shown.status === "failed" ? (
         <RecommendationsFailed
           message={strings.playbackText.couldntLoadTheRelatedSongs}
@@ -238,34 +239,34 @@ export function RelatedView({
           >
             {strings.playbackText.couldntLoadTheRelatedSongs}
           </Text>
-          {artists.length > 0 && <RelatedArtists artists={artists} />}
+          {headings.artists && <RelatedArtists artists={artists} />}
         </View>
       ) : (
         <HeldScrollView
           className="flex-1"
+          // To the screen's sides, so the next page and the artists run off the edge.
+          style={{ marginHorizontal: -grid.margin }}
           onLayout={measureSpace}
           showsVerticalScrollIndicator={false}
           // While selecting, the last songs and the artists clear the selection bar.
           contentContainerStyle={{
+            paddingHorizontal: grid.margin,
             paddingBottom: selecting ? BOTTOM + chrome.selectionBar + chrome.gap : BOTTOM,
           }}
         >
-          {headings.songs && (
-            <View
-              onLayout={measureSongsHeading}
-              style={{ paddingTop: CELL * 2, paddingBottom: CELL }}
-            >
-              <CatalogLine header>{strings.playbackText.relatedSongs}</CatalogLine>
-            </View>
-          )}
-          {fit === null || space === null ? null : shown.status === "loading" ? (
-            <TrackSkeletons count={fit} />
+          {fit === null || space === null || shown.status === "loading" ? (
+            <>
+              <RelatedHeading label={strings.playbackText.songs} />
+              {fit !== null && shown.status === "loading" && <CompactTrackSkeletons count={fit} />}
+            </>
           ) : (
             <RelatedCarousel
               // A new answer, or a new page size, starts on the first page.
               key={`${keyOf(paged[0]!)}:${pageSize}`}
               pageSize={pageSize}
-              width={space.width}
+              screenWidth={space.width}
+              heading={strings.playbackText.songs}
+              compact
               data={paged}
               keyExtractor={keyOf}
               song={entry}
@@ -276,19 +277,72 @@ export function RelatedView({
               selection={listSelection}
             />
           )}
-          {artists.length > 0 && (
+          {headings.artists && (
             <View onLayout={measureArtists}>
-              {headings.artists && (
-                <View style={{ paddingTop: CELL * 2, paddingBottom: CELL }}>
-                  <CatalogLine header>{strings.playbackText.relatedArtists}</CatalogLine>
-                </View>
-              )}
               <RelatedArtists artists={artists} />
             </View>
           )}
         </HeldScrollView>
       )}
     </View>
+  );
+}
+
+/**
+ * Related's one-row header: the arrow, the screen's title over the playing song's, and its cover.
+ * A tap or a drag down on it returns to the player. [covered] while a selection's heading lies
+ * over it: that is 8dp shorter, so the row hides or its foot would show under it.
+ */
+function RelatedHeader({
+  item,
+  pages,
+  covered,
+}: {
+  item: NonNullable<PlaybackState["item"]>;
+  pages: ScreenPages;
+  covered: boolean;
+}) {
+  const { strings } = useLocalisation();
+  const { send } = pages;
+  const from = strings.playbackText.fromSong(item.title ?? strings.playbackText.unknownTitle);
+  return (
+    <RelatedDragArea pages={pages} style={HEADER}>
+      <View
+        className="flex-row items-center"
+        style={{ minHeight: CELL * 8, gap: CELL / 2, opacity: covered ? 0 : 1 }}
+        pointerEvents={covered ? "none" : "auto"}
+        importantForAccessibility={covered ? "no-hide-descendants" : "auto"}
+      >
+        <IconButton
+          icon={IconChevronDown}
+          tone="secondary"
+          style={ARROW}
+          label={strings.playbackText.showPlayer}
+          onPress={() => void send({ type: "show", screen: "player" })}
+        />
+        <Press
+          accessibilityRole="button"
+          accessibilityLabel={`${strings.playbackText.related}, ${from}`}
+          accessibilityHint={strings.playbackText.showPlayer}
+          onPress={() => void send({ type: "headerTap" })}
+          haptic="selection"
+          depth={0.015}
+          // The whole row takes the tap, not just the text and the cover.
+          className="min-w-0 flex-1 flex-row items-center self-stretch"
+          style={{ gap: CELL * 1.5 }}
+        >
+          <View className="flex-1">
+            <Text variant="title3" numberOfLines={1}>
+              {strings.playbackText.related}
+            </Text>
+            <Text variant="footnote" tone="secondary" numberOfLines={1}>
+              {from}
+            </Text>
+          </View>
+          <Artwork uri={item.artworkUri ?? undefined} size={CELL * 5.5} radius={RADIUS.row} />
+        </Press>
+      </View>
+    </RelatedDragArea>
   );
 }
 
@@ -312,29 +366,54 @@ const openRelatedArtist = (artist: YtArtistCandidate): void => {
 };
 
 /**
- * The Related tab's similar artists, below the songs' pages: a row that scrolls
- * sideways, each artist's photo over their name. A tap opens their page;
+ * The Related tab's similar artists under their heading: a row that scrolls
+ * sideways, each artist's photo over their name on up to two lines. A cell
+ * widens with the font, so a name stays whole. A tap opens their page;
  * TalkBack reads each as a button with the artist's name.
  */
 function RelatedArtists({ artists }: { artists: readonly YtArtistCandidate[] }) {
+  const { strings } = useLocalisation();
+  const { fontScale } = useWindowDimensions();
+  const cell = Math.round(ARTIST_CELL * Math.max(1, fontScale));
+  // Two lines of name, always: the row keeps its height as the song changes, and so do the pages.
+  const names = Math.ceil(ARTIST_NAME_LINE * 2 * fontScale);
+  // The first circle, not its wider cell, stands on the margin, while its name clears the edge.
+  const first = Math.max(-grid.margin, (ARTIST_TILE - cell) / 2);
   return (
-    <View style={{ paddingTop: CELL * 3 }}>
-      <CoverRow>
-        {artists.map((artist) => (
-          <ArtistCard
-            key={artist.browseId}
-            name={artist.name}
-            artist={{
-              name: artist.name,
-              thumbPath: null,
-              artworkPath: null,
-              imageUrl: artist.artworkUrl,
-            }}
-            size={ARTIST_TILE}
-            onPress={() => openRelatedArtist(artist)}
-          />
-        ))}
-      </CoverRow>
-    </View>
+    <>
+      <RelatedHeading label={strings.playbackText.artists} />
+      <View style={{ paddingTop: CELL / 2, marginLeft: first }}>
+        <CoverRow gap={CELL / 2}>
+          {artists.map((artist) => (
+            <CardTile
+              key={artist.browseId}
+              width={cell}
+              label={strings.library.artistLabel(artist.name)}
+              onPress={() => openRelatedArtist(artist)}
+            >
+              <View className="items-center" style={{ gap: CELL }}>
+                <ArtistImage
+                  artist={{
+                    name: artist.name,
+                    thumbPath: null,
+                    artworkPath: null,
+                    imageUrl: artist.artworkUrl,
+                  }}
+                  size={ARTIST_TILE}
+                  large
+                />
+                <Text
+                  variant="footnote"
+                  numberOfLines={2}
+                  style={{ textAlign: "center", minHeight: names }}
+                >
+                  {artist.name}
+                </Text>
+              </View>
+            </CardTile>
+          ))}
+        </CoverRow>
+      </View>
+    </>
   );
 }

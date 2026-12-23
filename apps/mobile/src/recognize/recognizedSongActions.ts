@@ -7,7 +7,6 @@
  */
 import {
   itemActions,
-  recognizeResultActionLabels,
   recognizeSearchQuery,
   type ItemAction,
   type RecognizeResult,
@@ -15,11 +14,13 @@ import {
 } from "@wave/core";
 import type { ArtistRow, SongRow } from "@wave/client";
 
-import { libraryReleaseSong, streamedReleaseSong } from "@/library/releaseSong";
-import { releaseDateMenuLabel } from "@/library/ReleaseDateSheet";
+import { readMenuSound } from "@/library/findLyricsAndGenre";
+import { RECOGNIZED_SONGS_PATH } from "@/library/recognizedSongs";
 import { currentPath } from "@/library/routes";
-import { currentLocalisation, type Localisation } from "@/localisation/localisation";
+import { router } from "@/lib/timingRouter";
+import { currentLocalisation } from "@/localisation/localisation";
 import type { NativeYtSong } from "@/native/waveYtMusic";
+import { leaveNowPlayingFor } from "@/nowPlaying/leaveNowPlaying";
 import { openRelated } from "@/nowPlaying/openRelated";
 import { showError } from "@/overlay/alert";
 import { targetFacts, tracksTarget } from "@/playback/actionTargets";
@@ -27,6 +28,7 @@ import { itemActionPress } from "@/playback/itemActions";
 import { playSearchSong } from "@/search/playSearchSong";
 import type { ResultSong } from "@/search/rows";
 import { openSearch } from "@/search/queryRequest";
+import { lyricsAndGenreLookupsEnabled } from "@/settings/lyricsAndGenre";
 import { ytMusicEnabled } from "@/settings/ytMusic";
 import { runYtSongAction, ytSongGoToNow } from "@/ytmusic/YtSongActions";
 
@@ -40,7 +42,7 @@ export type RecognizedSongAction = Extract<
   | "goToAlbum"
   | "goToArtist"
   | "related"
-  | "releaseDate"
+  | "editSong"
   | "share"
   | "searchInWave"
 >;
@@ -51,7 +53,7 @@ const SONG_ACTIONS: ReadonlySet<RecognizeResultAction> = new Set<RecognizedSongA
   "goToAlbum",
   "goToArtist",
   "related",
-  "releaseDate",
+  "editSong",
   "share",
   "searchInWave",
 ]);
@@ -69,7 +71,7 @@ const nothing = (): void => undefined;
 const find = () => null;
 
 /** A Library song's long-press menu, planned now as it plans it. */
-const libraryMenuNow = (track: SongRow) => {
+const libraryMenuNow = (track: SongRow, missingSound = false) => {
   const target = tracksTarget([{ song: track }]);
   const here = currentPath();
   const entries = itemActions<ArtistRow>({
@@ -78,13 +80,15 @@ const libraryMenuNow = (track: SongRow) => {
     surface: "menu",
     here,
     ytMusic: ytMusicEnabled(),
+    onlineLookups: lyricsAndGenreLookupsEnabled(),
+    missingSound,
   });
   return { target, here, entries };
 };
 
 /** A Library song's menu entry for [action], planned now as its long-press menu plans it. */
-const runLibraryAction = (track: SongRow, action: ItemAction): void => {
-  const { target, here, entries } = libraryMenuNow(track);
+const runLibraryAction = (track: SongRow, action: ItemAction, missingSound: boolean): void => {
+  const { target, here, entries } = libraryMenuNow(track, missingSound);
   const entry = entries.find((planned) => planned.action === action);
   if (entry !== undefined)
     itemActionPress({ target, surface: "menu", finish: nothing, here, find })(entry)();
@@ -105,6 +109,12 @@ export const recognizedGoTo = (result: Result): { album: boolean; artist: boolea
     artist: entries.some(({ action }) => action === "goToArtist"),
   };
 };
+
+/** See recognized songs: their page, in sight, and not again over itself. */
+export const openRecognizedSongs = (): void =>
+  leaveNowPlayingFor(() => {
+    if (currentPath() !== RECOGNIZED_SONGS_PATH) router.push(RECOGNIZED_SONGS_PATH);
+  });
 
 /** Runs [action] for [result]; whoever offered it has closed what needs closing. */
 export const runRecognizedSongAction = (action: RecognizedSongAction, result: Result): void => {
@@ -128,23 +138,17 @@ export const runRecognizedSongAction = (action: RecognizedSongAction, result: Re
       );
     return;
   }
-  if (song.source === "library") runLibraryAction(song.track, action);
-  else runYtSongAction(song.song, action);
-};
-
-/**
- * [action]'s label for [result] in [localisation]'s language (the screen's `useLocalisation`,
- * so a row follows a language change): the song menu's, so Release Date says the date the song
- * has, as the menu's entry does.
- */
-export const recognizedActionLabel = (
-  action: RecognizeResultAction,
-  result: Result,
-  localisation: Localisation,
-): string => {
-  if (action === "releaseDate" && result.kind === "library")
-    return releaseDateMenuLabel(libraryReleaseSong(result.track), localisation);
-  if (action === "releaseDate" && result.kind === "stream")
-    return releaseDateMenuLabel(streamedReleaseSong(result.song), localisation);
-  return recognizeResultActionLabels(localisation.strings)[action];
+  const run = (missingSound: boolean) => {
+    if (song.source === "library") runLibraryAction(song.track, action, missingSound);
+    else runYtSongAction(song.song, action, missingSound);
+  };
+  if (action !== "editSong" || !lyricsAndGenreLookupsEnabled()) {
+    run(false);
+    return;
+  }
+  // Edit Song offers Fix Song for a song missing its sound, as the song's own menu reads it.
+  void readMenuSound(
+    song.source === "library" ? [song.track.id] : [],
+    song.source === "stream" ? [song.song.videoId] : [],
+  ).then(run, () => run(false));
 };

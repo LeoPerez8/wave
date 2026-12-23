@@ -306,3 +306,35 @@ test("a ranking by plays gets the count cell, which grows instead of clipping", 
   assert.equal(ranked.trailingText, "1,234×");
   assert.equal(songRowPresentation(source, { trailingLabel: "9:41 AM" }).trailingWidth, "wide");
 });
+
+test("a compact list's rows have no length or star cell, keep a favorite's star and say the length", () => {
+  const compact = createSongListModel(256, true);
+  const source = {
+    kind: "ytMusic" as const,
+    song: {
+      videoId: "v",
+      title: "Song",
+      artists: ["Artist"],
+      album: null,
+      durationMs: 215000,
+      artworkUrl: null,
+      explicit: false,
+    },
+  };
+  const row = compact.row(source, { starred: true });
+  assert.equal(row.compact, true);
+  assert.equal(row.trailing, false);
+  assert.equal(row.starred, true);
+  assert.equal(row.accessibilityLabel, "Song, Artist, 3:35");
+  assert.equal(compact.row(source, { starred: true }), row, "an unchanged row keeps its object");
+  assert.equal(compact.row(source).starred, false);
+  const untimed = { ...source, song: { ...source.song, durationMs: null } };
+  assert.equal(compact.row(untimed).accessibilityLabel, "Song, Artist");
+});
+
+test("a compact list leaves the other lists' rows as they were", () => {
+  const row = createSongListModel().row(sources[0]!, { starred: true });
+  assert.equal(row.trailing, true);
+  assert.equal("compact" in row, false);
+  assert.deepEqual(row, songRowPresentation(sources[0]!, { starred: true }, "1"));
+});

@@ -239,7 +239,17 @@ test("the Downloads page groups the queue, reorders it by drag and folds the fai
     // Remove on a song takes it alone; Retry on the reason asks again for the rest, which fail again.
     await song("Pink 2").getByRole("button", { name: "Remove" }).click();
     await expect(reason).toContainText("· 4");
+    // Asked again offline, all four wait, so the next "· 4" is all of them failed again, not the
+    // line from before Retry.
+    await app.evaluate(({ net }) => {
+      net.isOnline = () => false;
+    });
+    await expect(page.getByTestId("downloads-offline")).toBeVisible({ timeout: 15_000 });
     await reason.getByRole("button", { name: "Retry" }).click();
+    await expect(failedHeader).toHaveCount(0);
+    await app.evaluate(({ net }) => {
+      net.isOnline = () => true;
+    });
     await expect(reason).toContainText("· 4", { timeout: 60_000 });
     await reason.getByRole("button", { name: "Remove" }).click();
     await expect(failedHeader).toHaveCount(0);

@@ -1,7 +1,6 @@
 import { formatDuration, videoSwapProgress, videoSwapRows } from "@wave/core";
 import { useEffect } from "react";
 import { ScrollView, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CELL, grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
@@ -19,7 +18,8 @@ import {
 import { useLocalisation } from "@/localisation/localisation";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
 
-import { SECTION_GAP, SettingsEditorScreen } from "./SettingsPage";
+import { BottomAction, useListBottomRoom } from "./BottomAction";
+import { SettingsEditorScreen } from "./SettingsPage";
 
 /**
  * Library Health › Music Videos: the Library files that are a music video and whose original a
@@ -38,7 +38,7 @@ export function LibraryHealthVideos() {
   const online = useHealthOnline();
   const ytMusicOn = useYtMusicEnabled();
   const canSwap = online && ytMusicOn;
-  const insets = useSafeAreaInsets();
+  const bottomRoom = useListBottomRoom();
   useEffect(() => void ensureLibraryHealth(), []);
   const ready = count.status === "ready" ? count : null;
   useScreenContent(ready !== null);
@@ -53,7 +53,10 @@ export function LibraryHealthVideos() {
     <SettingsEditorScreen title={h.problems.videos}>
       <ScrollView
         className="flex-1"
-        contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: SECTION_GAP }}
+        contentContainerStyle={{
+          paddingHorizontal: grid.margin,
+          paddingBottom: bottomRoom,
+        }}
       >
         <Text variant="body" tone="secondary" accessibilityLiveRegion="polite">
           {progress !== null ? v.progress(progress.done, progress.total) : v.listLine(rows.length)}
@@ -99,14 +102,7 @@ export function LibraryHealthVideos() {
         <Hairline />
       </ScrollView>
       {(running || rows.length > 0) && (
-        <View
-          className="bg-background"
-          style={{
-            paddingHorizontal: grid.margin,
-            paddingTop: CELL,
-            paddingBottom: insets.bottom + CELL * 2,
-          }}
-        >
+        <BottomAction>
           <TextButton
             variant="pill"
             className="items-center"
@@ -116,7 +112,7 @@ export function LibraryHealthVideos() {
               running ? cancelVideoSwap() : void swapForOriginal(rows.map((row) => row.id))
             }
           />
-        </View>
+        </BottomAction>
       )}
     </SettingsEditorScreen>
   );

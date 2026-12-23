@@ -270,8 +270,8 @@ test("leaving Home before either frame cancels its read-backed mount", () => {
 
 test("Home reserves matching shelf, list and adaptive Magic Queue dimensions at both text sizes", () => {
   for (const scale of [1, 1.3]) {
-    assert.equal(homePlaceholderHeight("most-played", scale, 312), 560);
-    assert.equal(homePlaceholderHeight("favorites", scale, 312), 560);
+    assert.equal(homePlaceholderHeight("most-played", scale, 312), scale === 1 ? 560 : 700);
+    assert.equal(homePlaceholderHeight("favorites", scale, 312), scale === 1 ? 560 : 700);
     assert.equal(homePlaceholderHeight("recently-added", scale, 312), scale === 1 ? 200 : 212);
     // Recently played's playlist cards have their sleeves, as From your library's do.
     assert.equal(

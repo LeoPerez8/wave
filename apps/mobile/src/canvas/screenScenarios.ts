@@ -14,8 +14,9 @@ import {
   type LookRow,
   type PageGradientMode,
 } from "@wave/core";
-import type { ArtistRow } from "@wave/client";
+import type { ArtistRow, SongRow } from "@wave/client";
 import { getCanvasParams } from "./params";
+import type { RelatedFixture } from "./relatedFixture";
 import type { CanvasScenario, UntargetedScenario } from "./scenarios";
 import { waitForControl } from "./waitFor";
 
@@ -350,6 +351,56 @@ const djJamScenario =
     djJamRemembered.set({ mode: "jam", picked });
     await releaseNoticeSaid();
   };
+
+/**
+ * Now Playing's Related over the playing song, answered by `relatedFixture`, opened by the title's
+ * chevron. [then] runs once its songs' heading, or the failure, is in sight.
+ */
+const related =
+  (fixture: RelatedFixture, then?: () => Promise<void>) =>
+  async (playing: SongRow): Promise<void> => {
+    await releaseNoticeSaid();
+    const { setYtMusicEnabled } = await import("@/settings/ytMusic");
+    setYtMusicEnabled(true);
+    const { relatedFixture } = await import("./relatedFixture");
+    await relatedFixture(playing, fixture);
+    await nowPlaying();
+    const { currentLocalisation } = await import("@/localisation/localisation");
+    const { playbackText } = currentLocalisation().strings;
+    await press(playbackText.related);
+    const says = (text: string) =>
+      [...document.querySelectorAll<HTMLElement>("*")].find((node) => {
+        if (node.childElementCount > 0 || node.textContent !== text) return false;
+        const { top, height } = node.getBoundingClientRect();
+        return height > 0 && top > 0 && top < canvasDevice(getCanvasParams().device).height / 2;
+      });
+    await waitFor(() =>
+      says(fixture === "failed" ? playbackText.couldntLoadTheRelatedSongs : playbackText.songs),
+    );
+    await then?.();
+    // The first open's edit hint sits over the header for a moment.
+    await waitFor(() => (says(playbackText.holdAButtonToEditThisScreen) ? null : true));
+  };
+
+/** Related's carousel scrolled to its last page, as the dots' own turn leaves it. */
+const relatedLastPage = async (): Promise<void> => {
+  const { currentLocalisation } = await import("@/localisation/localisation");
+  const { pageValueOfValue } = currentLocalisation().strings.playbackText;
+  // The fixture's 12 songs make two pages, or three where only 4 rows fit.
+  const label = [2, 3].map((count) => `[aria-label="${pageValueOfValue(1, count)}"]`).join();
+  const dots = await waitFor(() => document.querySelector<HTMLElement>(label));
+  // The pages' scroller is the only one beside the dots' heading that is wider than its frame.
+  const pages = await waitFor(() =>
+    [...(dots.parentElement?.parentElement?.children ?? [])].find(
+      (node) => node.scrollWidth > node.clientWidth,
+    ),
+  );
+  pages.scrollLeft = pages.scrollWidth;
+};
+
+/** Related selecting, its second and fourth songs checked. */
+const relatedSelecting = async (): Promise<void> =>
+  (await waitFor(() => window.waveCanvasSelect))([1, 3]);
 
 /**
  * Up Next over a Jam of the owner, Marina and Caio (spec #2118): the saved queue turned into the
@@ -692,6 +743,36 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
       const { currentLocalisation } = await import("@/localisation/localisation");
       await press(currentLocalisation().strings.playbackText.queue);
     },
+  },
+  {
+    ...screen("related", "/", "Now Playing's Related: the first of two pages of made-up songs."),
+    target: "playing-song",
+    open: related("pages"),
+  },
+  {
+    ...screen("related-last", "/", "Related's last page, as wide as the space between margins."),
+    target: "playing-song",
+    open: related("pages", relatedLastPage),
+  },
+  {
+    ...screen("related-one", "/", "Related with one page of songs: full width, no dots."),
+    target: "playing-song",
+    open: related("one"),
+  },
+  {
+    ...screen("related-loading", "/", "Related before its answer: one page of skeleton rows."),
+    target: "playing-song",
+    open: related("loading"),
+  },
+  {
+    ...screen("related-failed", "/", "Related offline: couldn't load, with Try Again."),
+    target: "playing-song",
+    open: related("failed"),
+  },
+  {
+    ...screen("related-selecting", "/", "Related selecting, two of its songs checked."),
+    target: "playing-song",
+    open: related("pages", relatedSelecting),
   },
   {
     ...screen("up-next-removed", "/", "A song just removed from Up Next: the toast with Undo."),

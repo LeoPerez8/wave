@@ -17,7 +17,7 @@ import { Glass } from "@/glass/Glass";
 import { useLocalisation } from "@/localisation/localisation";
 import { Press } from "@/motion/Press";
 import { pressedRect } from "@/motion/pressedRect";
-import { closeNowPlayingForLink, isNowPlayingShown } from "@/nowPlaying/sheet";
+import { leaveNowPlayingFor } from "@/nowPlaying/leaveNowPlaying";
 import { showAlert } from "@/overlay/alert";
 
 import { openLookMenu } from "./LookMenu";
@@ -59,11 +59,8 @@ export function LookPreviewHost() {
 }
 
 /** Back to Appearance or Community Looks, closing Now Playing first when it covers the app. */
-const returnTo = (preview: LookPreview): void => {
-  const go = () => router.navigate(ORIGIN_PATH[preview.origin]);
-  if (isNowPlayingShown()) closeNowPlayingForLink(go);
-  else go();
-};
+const returnTo = (preview: LookPreview): void =>
+  leaveNowPlayingFor(() => router.navigate(ORIGIN_PATH[preview.origin]));
 
 /**
  * The floating glass bar while a Look is previewed (#1839): its mini screen, "Preview" (with the

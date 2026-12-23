@@ -3,7 +3,7 @@ import { useListScroll } from "@/lib/useListScroll";
 import { useScreenContent } from "@/lib/screenTiming";
 import { useLocalisation } from "@/localisation/localisation";
 import { heldAnimatedListScroll } from "@/motion/HeldScrollLock";
-import { libraryQueryHasContent } from "./sharedQueries";
+import { useLibraryQueryState } from "./sharedQueries";
 import { LineWithActions, ONE_LINE_ACTION_ROOM } from "@/catalog/PlayShuffle";
 import { useGenreSort } from "./genreSort";
 import { GenreSortButton } from "./SongSortButton";
@@ -31,7 +31,7 @@ import { AlphabetSpine } from "@/catalog/AlphabetSpine";
 import { ArtistCardRow } from "@/catalog/cards/ArtistCard";
 import { CatalogLine } from "@/catalog/CatalogLine";
 import { GenreBarRow, genreRowHeight } from "@/catalog/GenreBarRow";
-import { CELL, grid } from "@/catalog/grid";
+import { CELL, grid, twoLineRowHeight } from "@/catalog/grid";
 import { useChromeInset } from "@/chrome/chrome";
 import { EmptyState } from "@/components/EmptyState";
 import { FilterPill } from "@/components/FilterPill";
@@ -40,6 +40,7 @@ import { ScanProgressBanner } from "@/components/ScanProgressBanner";
 import { openArtistActions, openGenreActions } from "@/playback/ActionsMenu";
 import type { ActionItems } from "@/playback/actionTargets";
 import { selectableRow } from "@/selection/selectableRow";
+import { useKeptItems } from "@/selection/useKeptItems";
 import { useListSelection, type ListSelection } from "@/selection/useListSelection";
 
 import {
@@ -230,7 +231,7 @@ type NameListProps<A> = {
   findIn?: { readonly of: FindableListKind; readonly by: (item: A) => PlaylistFindText | null };
   /** The Favorites pill beside the Find field; [items] are what it leaves. */
   favorites?: FavoritesNarrowing;
-  /** Every row's height; a track row's 56dp unless the rows say otherwise. */
+  /** Every row's height; a two-line row's (`twoLineRowHeight`) unless the rows say otherwise. */
   rowHeight?: number;
   /** The head of the rows' count column, at the end of the count line (Genres' "Songs"). */
   column?: string;
@@ -254,12 +255,14 @@ function NameList<A>({
   renderRow,
   findIn,
   favorites,
-  rowHeight = grid.row,
+  rowHeight: ownHeight,
   column,
   sortControl,
   alphabetical = true,
 }: NameListProps<A>) {
   const { strings } = useLocalisation();
+  const { fontScale } = useWindowDimensions();
+  const rowHeight = ownHeight ?? twoLineRowHeight(fontScale);
   const list = useRef<LegendListRef>(null);
   useTabScrollToTop(list);
   const bottomInset = useChromeInset();
@@ -268,7 +271,9 @@ function NameList<A>({
     [items, sortKey, alphabetical],
   );
   const spine = useSpine(sortKeys, list);
-  const selection = useListSelection({ items, keyOf, target });
+  // The Favorites pill hides checked items without unchecking them; the actions still take them.
+  const lookup = useKeptItems(items, keyOf);
+  const selection = useListSelection({ items, keyOf, target, lookup });
   const findable = findIn !== undefined;
   const find = useFindInLegendList(list, items, findIn?.by ?? unfindable, findable);
   const { legendProps } = useListScroll(find.initialOffset, true);
@@ -368,9 +373,12 @@ export function ArtistsList({ empty }: { empty: string }) {
     [pill, owners, all.length, strings],
   );
   const artists = useMemo(() => narrowToFavorites(all, favorites.owners), [all, favorites.owners]);
-  useScreenContent(libraryQueryHasContent("artists"));
-  if (!libraryQueryHasContent("artists"))
-    return <LibraryReadFeedback queryKey="artists" list="artists" shape="artists" scan />;
+  const read = useLibraryQueryState("artists");
+  useScreenContent(read === "ready");
+  if (read !== "ready")
+    return (
+      <LibraryReadFeedback queryKey="artists" state={read} list="artists" shape="artists" scan />
+    );
   return (
     <NameList
       items={artists}
@@ -428,9 +436,10 @@ export function GenresList({ empty }: { empty: string }) {
     ),
     [largest, rowHeight],
   );
-  useScreenContent(libraryQueryHasContent("genres"));
-  if (!libraryQueryHasContent("genres"))
-    return <LibraryReadFeedback queryKey="genres" list="genres" shape="genres" scan />;
+  const read = useLibraryQueryState("genres");
+  useScreenContent(read === "ready");
+  if (read !== "ready")
+    return <LibraryReadFeedback queryKey="genres" state={read} list="genres" shape="genres" scan />;
   return (
     <NameList
       items={genres}
@@ -475,7 +484,8 @@ export function AlbumsList({ empty }: { empty: string }) {
     [pill, owners, all.length, strings],
   );
   const albums = useMemo(() => narrowToFavorites(all, favorites.owners), [all, favorites.owners]);
-  useScreenContent(libraryQueryHasContent("albums"));
+  const read = useLibraryQueryState("albums");
+  useScreenContent(read === "ready");
   const list = useRef<LegendListRef>(null);
   useTabScrollToTop(list);
   const bottomInset = useChromeInset();
@@ -496,8 +506,8 @@ export function AlbumsList({ empty }: { empty: string }) {
     [tile, selection],
   );
 
-  if (!libraryQueryHasContent("albums"))
-    return <LibraryReadFeedback queryKey="albums" list="albums" shape="albums" scan />;
+  if (read !== "ready")
+    return <LibraryReadFeedback queryKey="albums" state={read} list="albums" shape="albums" scan />;
   if (all.length === 0) return <NothingYet message={empty} />;
   const head = (
     <CountHead

@@ -1,6 +1,6 @@
 import IconCheck from "@tabler/icons-react-native/IconCheck";
 import { ICON, RADIUS, type PlaylistMarkCell } from "@wave/core";
-import { View, type PressableProps } from "react-native";
+import { useWindowDimensions, View, type PressableProps } from "react-native";
 
 import { Text } from "@/components/Text";
 
@@ -8,7 +8,7 @@ import { Press } from "@/motion/Press";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import { CheckCell } from "./CheckCell";
-import { CELL, grid } from "./grid";
+import { CELL, twoLineRowHeight } from "./grid";
 import { Mosaic } from "./Mosaic";
 
 type Props = {
@@ -50,6 +50,7 @@ export function PlaylistEntry({
   onAccessibilityAction,
 }: Props) {
   const selecting = checked !== undefined;
+  const { fontScale } = useWindowDimensions();
   const [secondary] = useThemeColor(["secondary"]);
   return (
     <Press
@@ -70,8 +71,8 @@ export function PlaylistEntry({
         // replaces, so the marks arriving don't move the card.
         style={
           trailing === undefined
-            ? { height: grid.row, gap: CELL * 1.5 }
-            : { minHeight: grid.row, gap: CELL * 1.5 }
+            ? { height: twoLineRowHeight(fontScale), gap: CELL * 1.5 }
+            : { minHeight: twoLineRowHeight(fontScale), gap: CELL * 1.5 }
         }
       >
         {selecting && <CheckCell checked={checked} />}

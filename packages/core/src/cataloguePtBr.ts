@@ -33,6 +33,7 @@ import { libraryHealthPtBr } from "./catalogue/libraryHealthPtBr.ts";
 import { downloadsPtBr } from "./catalogue/downloadsPtBr.ts";
 import { itemActionsPtBr } from "./catalogue/itemActionsPtBr.ts";
 import { collaborativeMenuPtBr } from "./catalogue/collaborativeMenuPtBr.ts";
+import { removeDownloadsPtBr } from "./catalogue/removeDownloadsPtBr.ts";
 import { songDeletionPtBr } from "./catalogue/songDeletionPtBr.ts";
 import { appUpdatesPtBr } from "./catalogue/appUpdatesPtBr.ts";
 import { whatsNewPtBr } from "./catalogue/whatsNewPtBr.ts";
@@ -213,6 +214,7 @@ export const ptBR: Catalogue = {
   itemActions: itemActionsPtBr,
   collaborativeMenu: collaborativeMenuPtBr,
   songDeletion: songDeletionPtBr,
+  removeDownloads: removeDownloadsPtBr,
   whatsNew: whatsNewPtBr,
   versionHistory: versionHistoryPtBr,
   appUpdates: appUpdatesPtBr,

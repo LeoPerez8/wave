@@ -2,6 +2,7 @@ import {
   canvasScenarios,
   canvasTarget,
   currentEntry,
+  savedQueueState,
   songSortLabelFor,
   songSortsFor,
   type CanvasParams,
@@ -12,9 +13,12 @@ import {
   type SongSort,
 } from "@wave/core";
 import type { AlbumRow, ArtistRow, PlaylistRow, SongRow } from "@wave/client";
+import { getCanvasParams } from "./params";
 import { readLibrary as read } from "./libraryRead";
 import { openAlbumActions, openTrackActions } from "@/playback/ActionsMenu";
 import { queueState } from "@/playback/Queue";
+import { libraryReleaseSong, streamedReleaseSong } from "@/library/releaseSong";
+import { openSongEdits } from "@/library/SongEdits";
 import { openSortMenu } from "@/library/SortMenu";
 import { setSongSort, settingSongSortNow } from "@/library/songSort";
 import { openPlaylistImport } from "@/library/importPlaylistLink";
@@ -25,7 +29,7 @@ import { openDiscoverSettings } from "@/home/DiscoverSettings";
 import { magicQueueMoods } from "@/lib/discoverSettings";
 import { openSearch } from "@/search/queryRequest";
 import { router } from "expo-router";
-import { grid } from "@/catalog/grid";
+import { twoLineRowHeight } from "@/catalog/grid";
 import { COLLABORATION_SCENARIOS } from "./collaborationScenarios";
 import type { LastPlayedHistory } from "./lastPlayedFixture";
 import { LYRIC_TIME_SCENARIOS } from "./lyricTimeScenarios";
@@ -39,6 +43,7 @@ import {
   PLAYLIST_PRESENCE_SCENARIOS,
 } from "./selectionScenarios";
 import { PARTY_SCENARIOS } from "./partyScenarios";
+import { removeDownloadsScenarios } from "./removeDownloadsScenarios";
 import { waitForControl } from "./waitFor";
 
 /** The Library row each target rule picks; a rule without its row type fails to compile. */
@@ -88,6 +93,7 @@ export const CANVAS_SCENARIOS: readonly CanvasScenario[] = [
   ...LIBRARY_EDITOR_SCENARIOS,
   ...LIBRARY_HEALTH_SCENARIOS,
   ...PARTY_SCENARIOS,
+  ...removeDownloadsScenarios((album) => openAlbumMenu(album)),
   {
     name: "song-card-open",
     shows: "A plain song's menu sheet, its measured row highlighted in Songs.",
@@ -120,14 +126,42 @@ export const CANVAS_SCENARIOS: readonly CanvasScenario[] = [
     },
   },
   {
+    name: "edit-song-open",
+    shows: "A song's Edit Song card: Fix Song, Release Date and its file's details.",
+    route: "/library/songs",
+    target: "plain-song",
+    open: async (song) => {
+      await releaseNoticeSaid();
+      // A desktop snapshot has no bitrates and names the computer's folders: a phone's file here.
+      const path = "/storage/emulated/0/Music/Wave/Song.flac";
+      const { canvasDatabase } = await import("./canvasDatabase");
+      canvasDatabase().exec(`UPDATE tracks SET path = '${path}', bitrate_kbps = 912,
+        size_bytes = 32400000 WHERE id = ${song.id}`);
+      openSongEdits(libraryReleaseSong(song), ["fixSong", "releaseDate"], path, () => {});
+    },
+  },
+  {
+    name: "edit-song-streamed",
+    shows: "A streamed song's Edit Song card: Release Date alone, with no file details.",
+    route: "/library/songs",
+    target: "plain-song",
+    open: async (song) => {
+      await releaseNoticeSaid();
+      const { title, album } = song;
+      openSongEdits(
+        streamedReleaseSong({ title, artists: [song.artist], album }),
+        ["releaseDate"],
+        null,
+        () => {},
+      );
+    },
+  },
+  {
     name: "album-card-open",
     shows: "The album with the most songs, with its menu sheet open over Albums.",
     route: "/library/albums",
     target: "album",
-    open: async (album) => {
-      const element = await findItem(album.title, album.albumArtist);
-      await anchored(element, () => openAlbumActions(album, { onSelect: () => {} }));
-    },
+    open: (album) => openAlbumMenu(album),
   },
   {
     name: "sort-card-open",
@@ -436,6 +470,19 @@ const anchored = async (element: HTMLElement, open: () => void): Promise<void> =
   runPressedAt({ left: x, top: y, right: x + width, bottom: y + height }, open);
 };
 
+/** The app puts the saved queue back after its first screen: until then no song reads as playing. */
+const queueRestored = async (): Promise<void> => {
+  const saved = (await import("./player")).savedQueue();
+  if (saved === null || savedQueueState(saved) === null) return;
+  await waitFor(() => currentEntry(queueState.get()));
+};
+
+/** An album's long-press menu over its tile, as Albums opens it. */
+const openAlbumMenu = async (album: AlbumRow): Promise<void> => {
+  const element = await findItem(album.title, album.albumArtist);
+  await anchored(element, () => openAlbumActions(album, { onSelect: () => {} }));
+};
+
 const targetFor = async <Rule extends CanvasTargetRule>(
   wanted: Rule,
 ): Promise<TargetRows[Rule] | null> => {
@@ -457,6 +504,7 @@ const targetFor = async <Rule extends CanvasTargetRule>(
       songCount: "trackCount" in target ? target.trackCount : 0,
     }));
   } else {
+    if (rule === "playing-song") await queueRestored();
     const songs = await read((store) => store.listSongs);
     const favorites = await read((store) => store.listFavorites);
     const starred = new Set(favorites.map((song) => song.id));
@@ -487,7 +535,8 @@ const openSong = async (song: SongRow): Promise<void> => {
   const index = order.ids.indexOf(song.id);
   await waitFor(() => scroller());
   const list = scroller()!;
-  list.scrollTop = Math.max(0, index * grid.row - list.clientHeight / 3);
+  const row = twoLineRowHeight(getCanvasParams().fontScale);
+  list.scrollTop = Math.max(0, index * row - list.clientHeight / 3);
   const element = await findItem(song.title, song.artist);
   await anchored(element, () => openTrackActions(song, { onSelect: () => {} }));
 };

@@ -34,9 +34,6 @@ import { TextButton } from "@/components/TextButton";
 import { NativeWaveUnderline } from "@/glass/waveGlass";
 import type { SongRow } from "@wave/client";
 import { openAddToPlaylist } from "@/library/PlaylistSheets";
-import { RECOGNIZED_SONGS_PATH } from "@/library/recognizedSongs";
-import { currentPath } from "@/library/routes";
-import { router } from "@/lib/timingRouter";
 import { recognizeNative } from "@/native/waveRecognize";
 import { showError } from "@/overlay/alert";
 import { CardEntries } from "@/overlay/CardEntries";
@@ -76,9 +73,9 @@ import {
 import {
   isRecognizedSongAction,
   keepsCardOpen,
-  recognizedActionLabel,
   recognizedGoTo,
   runRecognizedSongAction,
+  openRecognizedSongs,
 } from "./recognizedSongActions";
 
 const COVER = CELL * 9;
@@ -440,11 +437,7 @@ function RecognizeCard({
                 <MenuRow
                   key={action}
                   action={action}
-                  label={
-                    result === null
-                      ? labels[action]
-                      : recognizedActionLabel(action, result, localisation)
-                  }
+                  label={labels[action]}
                   onPress={() => press(action)}
                 />
               ),
@@ -459,7 +452,7 @@ function RecognizeCard({
                   label={strings.recognizedSongs.seeRecognizedSongs}
                   onPress={() => {
                     close();
-                    if (currentPath() !== RECOGNIZED_SONGS_PATH) router.push(RECOGNIZED_SONGS_PATH);
+                    openRecognizedSongs();
                   }}
                 />
               </View>

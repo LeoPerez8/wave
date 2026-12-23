@@ -4,13 +4,13 @@ import { SettingsPageRow } from "@/settings/SettingsPage";
 import { ChoiceRow } from "@/settings/ChoiceRow";
 import { openOverlay } from "@/overlay/overlay";
 import { useLocalisation } from "@/localisation/localisation";
-import { followCountry, currentFollowCountry, showCountries } from "./followCountry";
+import { followCountry, showCountries, useFollowCountry } from "./followCountry";
 /** Settings › Followed Artists › Country: where shows are looked for. Absent on a build with no sync service. */
 export function FollowCountryRow() {
-  followCountry.useValue();
+  const choice = followCountry.useValue();
   const { language, strings } = useLocalisation();
   const countries = showCountries(language);
-  const current = currentFollowCountry();
+  const current = useFollowCountry();
   const name = countries.find((c) => c.code === current)?.name ?? strings.shows.phoneRegion;
   if (!showsConfigured) return null;
   return (
@@ -24,7 +24,7 @@ export function FollowCountryRow() {
             <ScrollView style={{ maxHeight: 480 }}>
               <ChoiceRow
                 label={strings.shows.phoneRegion}
-                chosen={followCountry.get() === null}
+                chosen={choice === null}
                 onPress={() => {
                   followCountry.set(null);
                   close();
@@ -34,7 +34,7 @@ export function FollowCountryRow() {
                 <ChoiceRow
                   key={c.code}
                   label={c.name}
-                  chosen={c.code === current}
+                  chosen={c.code === choice}
                   onPress={() => {
                     followCountry.set(c.code);
                     close();

@@ -8,14 +8,14 @@ import { formatDate, type FollowShow } from "@wave/core";
 import { useFollow } from "./follows";
 import { useShowCards } from "@/home/upcomingShowCards";
 import { useFollowedArtistsEnabled } from "@/settings/followedArtists";
-import { currentFollowCountry, useFollowCountryName } from "@/settings/followCountry";
+import { useFollowCountry, useFollowCountryName } from "@/settings/followCountry";
 import { TextButton } from "@/components/TextButton";
 import { useLocalisation } from "@/localisation/localisation";
 /** A shows-level artist's upcoming shows in the owner's country, soonest first; none otherwise. */
 export function useArtistShows(name: string): readonly FollowShow[] {
   const follow = useFollow(name);
   const enabled = useFollowedArtistsEnabled();
-  const country = currentFollowCountry();
+  const country = useFollowCountry();
   const followed = useMemo(() => (follow === null ? [] : [follow]), [follow]);
   const level = enabled && follow?.level === "shows";
   const shows = useShowCards(followed, country, level);

@@ -16,6 +16,10 @@ const [{ CANVAS_SCENARIOS, canvasScenario }] = await loadWithStubs<
     `export const openAlbumActions = () => {}, openTrackActions = () => {};`,
   ),
   "@/playback/Queue": stubModule(`export const queueState = { get: () => null };`),
+  "@/library/SongEdits": stubModule(`export const openSongEdits = () => {};`),
+  "@/library/releaseSong": stubModule(
+    `export const libraryReleaseSong = () => ({}), streamedReleaseSong = libraryReleaseSong;`,
+  ),
   "@/library/SortMenu": stubModule(`export const openSortMenu = () => {};`),
   "@/library/songSort": stubModule(
     `export const setSongSort = () => {}, settingSongSortNow = () => "title";`,
@@ -29,7 +33,7 @@ const [{ CANVAS_SCENARIOS, canvasScenario }] = await loadWithStubs<
   "@/home/DiscoverSettings": stubModule(`export const openDiscoverSettings = () => {};`),
   "@/lib/discoverSettings": stubModule(`export const magicQueueMoods = { set: () => {} };`),
   "@/search/queryRequest": stubModule(`export const openSearch = () => {};`),
-  "@/catalog/grid": stubModule(`export const grid = { row: 64 };`),
+  "@/catalog/grid": stubModule(`export const twoLineRowHeight = () => 64;`),
   "expo-router": stubModule(`export const router = {};`),
   "effect/Effect": none,
 });
@@ -75,6 +79,12 @@ test("the main screens and every Settings route have named scenarios", () => {
     "now-playing-menu-expanded": "/",
     "now-playing-lyrics": "/",
     "up-next": "/",
+    related: "/",
+    "related-last": "/",
+    "related-one": "/",
+    "related-loading": "/",
+    "related-failed": "/",
+    "related-selecting": "/",
     "up-next-removed": "/",
     "up-next-removed-several": "/",
     library: "/library",
@@ -142,4 +152,11 @@ test("an unknown scenario is an error that names it", () => {
 test("Adjust recommendations' card has its Mood states on Home (#2088)", () => {
   for (const name of ["discover-card-open", "discover-card-moods"])
     assert.equal(canvasScenario(name)?.route, "/", name);
+});
+
+test("Remove Downloads has its menu, question and nothing-to-remove states (#2657)", () => {
+  for (const name of ["menu", "ask", "ask-offline", "ask-offline-off", "nothing-menu", "nothing"])
+    assert.equal(canvasScenario(`remove-downloads-${name}`)?.route, "/library/playlists", name);
+  for (const name of ["album-menu", "album-ask"])
+    assert.equal(canvasScenario(`remove-downloads-${name}`)?.route, "/library/albums", name);
 });

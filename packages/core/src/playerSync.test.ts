@@ -1,7 +1,15 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { applyPlayerSync, keysToLoad, planPlayerSync } from "./index.ts";
+import {
+  applyPlayerSync,
+  EMPTY_QUEUE,
+  keysToLoad,
+  planPlayerSync,
+  reduceQueue,
+  swappedKeys,
+  withOutdated,
+} from "./index.ts";
 import type { PlayerList, SyncStep } from "./index.ts";
 
 const list = (keys: string, currentKey: string | null = null): PlayerList => ({
@@ -122,5 +130,45 @@ describe("keysToLoad", () => {
   test("is empty for an edit that only removes", () => {
     const player = list("1 2 3", "2");
     assert.deepEqual(keysToLoad(player, planPlayerSync(player, queue("2", 0))), []);
+  });
+});
+
+describe("entries that play another track under their own key", () => {
+  const before = reduceQueue(EMPTY_QUEUE, {
+    type: "play",
+    trackIds: ["a", "b", "c", "d"],
+    startIndex: 1,
+    context: { kind: "songs", id: null },
+  }).state;
+  const keys = before.entries.map((entry) => entry.key);
+  const held: PlayerList = { keys, currentKey: keys[1]! };
+  const swap = (...tracks: string[]) => {
+    const becomes = new Map(tracks.map((track) => [track, `yt:${track}`]));
+    const { state } = reduceQueue(before, { type: "filesStreamed", becomes });
+    const player = withOutdated(held, new Set(swappedKeys(before, state)));
+    const list = { keys: state.entries.map((entry) => entry.key), index: state.index };
+    const steps = planPlayerSync(player, list);
+    return { list, steps, loads: keysToLoad(player, steps), after: run(player, steps) };
+  };
+
+  test("are loaded again around the playing item, which isn't touched", () => {
+    const { list, steps, loads, after } = swap("a", "c");
+    assert.deepEqual(steps, [
+      { type: "edit", at: 2, removeCount: 1, insertKeys: [keys[2]] },
+      { type: "edit", at: 0, removeCount: 1, insertKeys: [keys[0]] },
+    ]);
+    assert.deepEqual(loads, [keys[2], keys[0]]);
+    assert.deepEqual(after, { keys: list.keys, currentKey: keys[1] });
+  });
+
+  test("are sent along when the playing one is loaded again too, the others reused", () => {
+    const { list, steps, loads } = swap("b", "c");
+    assert.deepEqual(steps, [{ type: "replace", keys: list.keys, index: 1 }]);
+    assert.deepEqual(loads, [list.keys[1], keys[2]]);
+  });
+
+  test("none swapped, the player is as it was", () => {
+    assert.deepEqual(swappedKeys(before, before), []);
+    assert.equal(withOutdated(held, new Set()), held);
   });
 });

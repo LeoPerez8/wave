@@ -451,8 +451,13 @@ export function NowPlayingSheet() {
     setView((current) => (current === "lyrics" ? "player" : "lyrics"));
   }, [songTarget, view]);
   const openLyricsFromCard = useCallback(() => {
-    showPlayingLyrics(screen, () => send({ type: "show", screen: "player" }), toggleLyrics);
-  }, [screen, send, toggleLyrics]);
+    showPlayingLyrics(
+      screen,
+      view === "lyrics",
+      () => send({ type: "show", screen: "player" }),
+      toggleLyrics,
+    );
+  }, [screen, send, toggleLyrics, view]);
   useEffect(() => onPlayingLyricsRequested(openLyricsFromCard), [openLyricsFromCard]);
   const share = () => {
     if (item === null) return;
@@ -582,6 +587,7 @@ export function NowPlayingSheet() {
                 {!editing && (
                   <PartyPill
                     ink={topInk}
+                    showing={screen === "queue" ? "queue" : view === "lyrics" ? "lyrics" : "cover"}
                     openQueue={() => send({ type: "show", screen: "queue" })}
                   />
                 )}
@@ -661,6 +667,7 @@ export function NowPlayingSheet() {
                             item={item}
                             palette={palette}
                             gradient={nowPlayingGround.stops}
+                            inSight={shown && screen === "player"}
                             onShowPlayer={showPlayer}
                           />
                         </Activity>

@@ -15,7 +15,9 @@ const entries = [
   { source: "library", itemId: 3, track: song(30) },
 ] as unknown as readonly PlaylistEntryRow[];
 
-const reads = (facts: { graveyard: boolean; downloadable: boolean } | Error) => {
+const reads = (
+  facts: { graveyard: boolean; downloadable: boolean; allDownloaded: boolean } | Error,
+) => {
   const asked: string[] = [];
   return {
     asked,
@@ -34,10 +36,10 @@ const reads = (facts: { graveyard: boolean; downloadable: boolean } | Error) => 
 };
 
 test("a playlist's menu opens from its facts alone: it never opens the playlist (#1644)", async () => {
-  const { asked, ports } = reads({ graveyard: true, downloadable: true });
+  const { asked, ports } = reads({ graveyard: true, downloadable: true, allDownloaded: true });
   const facts = await readPlaylistMenuFacts(7, ports);
   assert.deepEqual(asked, ["read the playlist menu's facts 7"]);
-  assert.deepEqual(facts, { graveyard: true, downloadable: true });
+  assert.deepEqual(facts, { graveyard: true, downloadable: true, allDownloaded: true });
 });
 
 test("facts that can't be read open the menu with no Graveyard and nothing to download", async () => {
@@ -45,11 +47,12 @@ test("facts that can't be read open the menu with no Graveyard and nothing to do
   assert.deepEqual(await readPlaylistMenuFacts(7, ports), {
     graveyard: false,
     downloadable: false,
+    allDownloaded: false,
   });
 });
 
 test("its slots open the playlist once: its songs are its entries' Library songs (#1641)", async () => {
-  const { asked, ports } = reads({ graveyard: false, downloadable: false });
+  const { asked, ports } = reads({ graveyard: false, downloadable: false, allDownloaded: false });
   const slots = await readPlaylistMenuSlots(7, true, ports);
   assert.deepEqual(asked, ["open the playlist 7"]);
   assert.equal(slots.entries, entries);
@@ -60,7 +63,7 @@ test("its slots open the playlist once: its songs are its entries' Library songs
 });
 
 test("without online lookups its slots read no songs for Fix Songs", async () => {
-  const { ports } = reads({ graveyard: false, downloadable: false });
+  const { ports } = reads({ graveyard: false, downloadable: false, allDownloaded: false });
   const slots = await readPlaylistMenuSlots(7, false, ports);
   assert.equal(slots.songs, undefined);
   assert.equal(slots.entries, entries);

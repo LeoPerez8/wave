@@ -27,6 +27,7 @@ import { useCurrentPath } from "@/library/routes";
 import { useLocalisation } from "@/localisation/localisation";
 import { WaveAccount } from "@/native/waveAccount";
 import { WaveNative, online, subscribeConnectivity } from "@/native/waveNative";
+import { useReadEachRender } from "@/lib/readEachRender";
 import { useSightedStore } from "@/lib/screenSight";
 import { PERF_ENABLED, PERF_PAYLOAD_BYTES, perfMark } from "@/perf/perf";
 import { useCurrentPlayingIds } from "@/playback/hooks";
@@ -63,9 +64,8 @@ import {
 } from "./playlistRowMenus";
 import { usePlaylistsMenuFacts } from "./playlistsMenuFacts";
 import { useMenuSoundGaps } from "./hooks";
-import { rowMissingSound, songRowMenuPlanner, songRowReleaseLabel } from "./playlistSongMenus";
+import { rowMissingSound, songRowMenuPlanner } from "./playlistSongMenus";
 import { songCount } from "./TrackList";
-import { typedReleaseDates } from "./typedReleaseDates";
 import {
   ROW_FLAGS,
   nextViewportUpdate,
@@ -600,8 +600,7 @@ export function PlaylistDetailViewport({
   const { directionsOf, settings } = useRowDirections(ytMusic);
   const selecting = !!selection?.selecting;
   const disliked = useDislikedSongs();
-  const typed = typedReleaseDates.useValue();
-  const find = knownLibraryFinder();
+  const find = useReadEachRender(knownLibraryFinder);
   const [planner] = useState(songRowMenuPlanner);
   const onlineLookups = useLyricsAndGenreLookupsEnabled();
   const gaps = useMenuSoundGaps(items, onlineLookups);
@@ -639,17 +638,6 @@ export function PlaylistDetailViewport({
     menuTargetOf,
     planner,
   ]);
-  // Each row's own Release Date label, apart: it follows the dates, not the stars or downloads.
-  const releaseLabels = useMemo(
-    () =>
-      new Map(
-        items.map((item) => [
-          item.itemId,
-          songRowReleaseLabel(menuTargetOf?.(item) ?? null, find, language, typed),
-        ]),
-      ),
-    [items, menuTargetOf, find, language, typed],
-  );
   const page = useMemo(() => {
     const swipes = new Map<number, Map<string, RowMenuAction>>();
     const describeSwipe = (action: RowMenuAction | null) =>
@@ -710,10 +698,6 @@ export function PlaylistDetailViewport({
         left: null,
         right: null,
         menu,
-        releaseLabel:
-          menu?.some((entry) => entry.action === "releaseDate") === true
-            ? (releaseLabels.get(item.itemId) ?? "")
-            : "",
       };
       if (!onSongSwipe || selecting || shown.disabled || state.unavailable || unreachable)
         return row;
@@ -746,7 +730,6 @@ export function PlaylistDetailViewport({
     onSongSwipe,
     selecting,
     menus,
-    releaseLabels,
   ]);
   const base = useModeBase();
   const mode = useMemo(

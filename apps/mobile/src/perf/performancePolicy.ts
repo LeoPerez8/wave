@@ -734,6 +734,11 @@ export const OPENING_REQUESTS: Record<string, Exception> = {
     reason:
       "A chosen Delete on the playing song (Now Playing's Download, a song menu's Delete) may stream it instead and cache its cover; opening the menu asks nothing.",
   },
+  "library/removeListDownloads.ts#removeListDownloads": {
+    kind: "gesture",
+    reason:
+      "Remove Downloads chosen in a playlist's or album's menu and confirmed (#2657) may stream the playing song instead of its deleted file and cache its cover; opening the menu asks nothing.",
+  },
   "search/ytMusicSearch.ts#searchSongsOnly": {
     kind: "opening",
     reason:
@@ -1317,6 +1322,9 @@ export const OWN_PRESS: Record<string, Exception> = {
   },
   "nowPlaying/TrackHeader.tsx#TrackHeader": {
     reason: "The Queue's playing-song header (artwork, title, artist) returns to the player.",
+  },
+  "nowPlaying/RelatedView.tsx#RelatedHeader": {
+    reason: "Related's title, playing song and cover, one row that returns to the player (#2683).",
   },
   "nowPlaying/ScreenPages.tsx#QueueEdgeMark": {
     reason:

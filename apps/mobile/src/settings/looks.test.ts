@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import {
@@ -12,6 +13,8 @@ import {
   saveInk,
   type LaunchTheme,
 } from "@wave/core";
+
+import { compile } from "../perf/reactCompilerBuilds.ts";
 
 // Exercise the actual settings and persistence. Only Android, SQLite KV and
 // Uniwind are replaced at their platform boundaries.
@@ -80,6 +83,16 @@ const loadLooks = async (
         }
       }
       return nextResolve(specifier, context);
+    },
+    // The Looks as a release has them: the React Compiler can freeze what their hooks read.
+    load(url, context, nextLoad) {
+      if (!url.startsWith(new URL("./looks.ts", import.meta.url).href))
+        return nextLoad(url, context);
+      return {
+        format: "module-typescript",
+        source: compile(fileURLToPath(new URL("./looks.ts", import.meta.url)), true),
+        shortCircuit: true,
+      };
     },
   });
   try {
@@ -551,6 +564,27 @@ test("an applied community Look carries the check while the Appearance matches i
   assert.equal(looks.saveOffer().kind, "new");
   settings.applySyncedSetting("settings.appearance", "dark");
   assert.equal(checkedLookId(looks), row.id);
+});
+
+test("a screen showing the check follows it as community Looks are applied", async () => {
+  const { communityLookRow } = await import("@wave/core");
+  const row = communityLookRow(await tunedCommunityLook());
+  const { looks, settings } = await loadLooks();
+  let checked: string | null = null;
+  const Screen = () => {
+    checked = looks.useCheckedLookId();
+    return null;
+  };
+  let shown: ReactTestRenderer | undefined;
+  act(() => {
+    shown = create(createElement(Screen));
+  });
+  assert.equal(checked, null);
+  await act(() => looks.applyLookFromMenu(row, "Ana", async () => "action"));
+  assert.equal(checked, row.id);
+  act(() => void settings.applySyncedSetting("settings.appearance", "light"));
+  assert.equal(checked, null);
+  act(() => shown?.unmount());
 });
 
 test("the applied community Look keeps its check after the app restarts, with no gallery loaded", async () => {

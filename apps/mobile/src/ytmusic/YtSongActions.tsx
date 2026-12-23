@@ -27,7 +27,6 @@ import { followStreamedArtistLink } from "@/library/ArtistChoice";
 import { ytSongStarredNow } from "@/library/favorites";
 import { dislikeFailed, dislikeSongs, ytSongDislikedNow } from "@/library/dislikeSongs";
 import { starSongs } from "@/library/starSongs";
-import { openReleaseDate, releaseDateMenuLabel } from "@/library/ReleaseDateSheet";
 import { openSongEdits } from "@/library/SongEdits";
 import { streamedReleaseSong } from "@/library/releaseSong";
 import type { ArtistRow } from "@wave/client";
@@ -53,7 +52,7 @@ import type { RowSwipeOptions } from "@/playback/rowSwipe";
 import { showError } from "@/overlay/alert";
 import { openRelated } from "@/nowPlaying/openRelated";
 import { openParty } from "@/party/openParty";
-import { closeNowPlayingForLink, isNowPlayingShown } from "@/nowPlaying/sheet";
+import { leaveNowPlayingFor } from "@/nowPlaying/leaveNowPlaying";
 import { swipeSettingsNow } from "@/settings/swipeActions";
 import { ytMusicEnabled } from "@/settings/ytMusic";
 import { shareStreamedSong } from "@/share/songShare";
@@ -74,7 +73,7 @@ export interface YtSongMenuOptions extends MenuOptions {
  * Playlist, Favorite or Remove from Favorites (a star means downloaded: Favorite queues its
  * download) and Share as cards, then Remove from Playlist for a playlist's entry, Go to Album
  * and Go to Artist (Core's `ytSongActions`), then Download, or Cancel Download / Retry
- * Download while one is on its way or has failed; Dislike, Release Date and Select wait
+ * Download while one is on its way or has failed; Dislike, Edit Song and Select wait
  * behind More (Core's `menuLayout`). Go to Artist is there from its first frame; unread names resolve only on its tap.
  */
 export const openYtSongActions = (song: NativeYtSong, options: YtSongMenuOptions = {}): void => {
@@ -123,8 +122,6 @@ type Entry =
         | "magicQueue"
         | "addToPlaylist"
         | "removeFromPlaylist"
-        | "fixSong"
-        | "releaseDate"
         | "share"
         | "select"
         | "partyRequests"
@@ -310,6 +307,7 @@ const ytSongMenuOnce = (
     failed: (error: unknown) =>
       void showError(currentLocalisation().strings.playbackText.couldntLoadTheSong, error),
   });
+  const { strings } = currentLocalisation();
   const press = (entry: Entry) => once.find((one) => one.entry === entry)?.press ?? nothing;
   // The sheet lays them out as cards, list and More (`menuSheet`).
   return {
@@ -318,7 +316,7 @@ const ytSongMenuOnce = (
       const destination = ytSongDestination(entry, song);
       return {
         action: entry.action,
-        label: label(entry, song, openFind),
+        label: strings.itemActions.labels[entry.action],
         onPress: press(entry),
         ...(destination === undefined ? {} : { destination }),
       };
@@ -338,15 +336,6 @@ export const ytSongMenuChoices = (
   missingSound = false,
 ): readonly MenuChoice[] => ytSongMenuOnce(song, options, nothing, missingSound).entries;
 
-/**
- * The entry's label in the app's language (the menu is built as it opens); Release Date says
- * the date [song] has.
- */
-const label = (entry: Entry, song: NativeYtSong, find: FindInLibrary): string =>
-  entry.action === "releaseDate"
-    ? releaseDateMenuLabel(streamedReleaseSong(song, find(song)))
-    : currentLocalisation().strings.itemActions.labels[entry.action];
-
 /** What [song] joins a playlist as: the Library's song when it has it, else the stream. */
 const playlistSong = (song: NativeYtSong, find: FindInLibrary): PlaylistSong => {
   const track = find(song);
@@ -361,13 +350,6 @@ interface MenuPlace {
   /** Runs Magic Queue instead of a Magic Queue from the song (`MenuOptions.magicQueue`). */
   readonly magicQueue?: (() => void) | undefined;
 }
-
-/**
- * A page this menu opens from over Now Playing (a Queue or Related row's) opens under it, so the
- * sheet leaves as the slots and the artist line make it leave; else the page opens out of sight.
- */
-const leaveNowPlayingFor = (navigate: () => void): void =>
-  isNowPlayingShown() ? closeNowPlayingForLink(navigate) : navigate();
 
 const run = (
   entry: Entry,
@@ -401,12 +383,12 @@ const run = (
     return;
   }
   switch (entry.action) {
-    case "fixSong":
-      soundDemand.streams([song]);
-      return;
     case "editSong":
-      openSongEdits(streamedReleaseSong(song, find(song)), entry.edits, () =>
-        soundDemand.streams([song]),
+      openSongEdits(
+        streamedReleaseSong(song, find(song)),
+        entry.edits,
+        find(song)?.path ?? null,
+        () => soundDemand.streams([song]),
       );
       return;
     case "playNext":
@@ -434,9 +416,6 @@ const run = (
       return;
     case "cancelDownload":
       cancelYtDownload(song.videoId);
-      return;
-    case "releaseDate":
-      openReleaseDate(streamedReleaseSong(song, find(song)));
       return;
     case "share":
       // The song share sheet, with YouTube's cover cached on the phone.
@@ -528,14 +507,25 @@ export const ytSongGoToNow = (song: NativeYtSong): { album: boolean; artist: boo
  * Library read and its artists' link: Recognize's card and a Genius result's menu run a YT
  * Music song's entries this way (#1845). Nothing when the menu has no such entry now.
  */
-export const runYtSongAction = (song: NativeYtSong, action: RowMenuAction): void => {
+export const runYtSongAction = (
+  song: NativeYtSong,
+  action: RowMenuAction,
+  missingSound = false,
+): void => {
   const ytMusic = ytMusicEnabled();
   const artists = streamedArtistLink(song.artists ?? [], streamedArtistContextNow());
   currentLibraryFinder()
     .then((find) => {
       const entry = ytSongPlanNow(
         song,
-        { playlistItem: undefined, selectable: false, ytMusic, artists, downloads: true },
+        {
+          missingSound,
+          playlistItem: undefined,
+          selectable: false,
+          ytMusic,
+          artists,
+          downloads: true,
+        },
         find,
         currentPath(),
         find(song) !== null,

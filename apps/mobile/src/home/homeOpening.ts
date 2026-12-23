@@ -1,6 +1,6 @@
 import type { HomePlays, HomeSections } from "@wave/client/db/playHistory";
 import { STATS_FACT_LABELS, type HomeItem, type HomeSectionId } from "@wave/core";
-import { CELL, grid } from "../catalog/grid.ts";
+import { CELL, grid, twoLineRowHeight } from "../catalog/grid.ts";
 
 /** Unanswered slices stay undefined; an answered empty slice is content too. */
 export type HomeContent = Partial<HomeSections>;
@@ -114,7 +114,7 @@ export const homePlaceholderHeight = (
   switch (id) {
     case "most-played":
     case "favorites":
-      return grid.row * 10;
+      return twoLineRowHeight(fontScale) * 10;
     case "recently-added":
     case "most-played-albums":
       return CELL * 19 + CELL + 40 * Math.max(1, fontScale);
