@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { relatedHeadings, relatedPages, relatedRowsThatFit } from "./index.ts";
+import {
+  relatedCarousel,
+  relatedHeadings,
+  relatedPageAt,
+  relatedPages,
+  relatedRowsThatFit,
+} from "./index.ts";
 
 /** "6×2" for two pages of six, as the ticket writes them. */
 const paged = (count: number, fit: number): string => {
@@ -126,6 +132,58 @@ describe("Related rows that fit", () => {
   test("4 for a space or a row not measured yet", () => {
     assert.equal(relatedRowsThatFit(Number.NaN, 56), 4);
     assert.equal(relatedRowsThatFit(400, 0), 4);
+  });
+});
+
+// A 384 dp screen with 24 dp side margins, as the owner's phone: 336 dp between them.
+describe("Related's carousel", () => {
+  test("one page fills the width between the margins", () => {
+    const { pages } = relatedCarousel(1, 384, 24);
+    assert.deepEqual(pages, [{ width: 336, offset: 0 }]);
+  });
+
+  test("of two pages the first leaves a 24 dp gap and 12 dp of the next, and the last is full width", () => {
+    const { gap, pages } = relatedCarousel(2, 384, 24);
+    assert.equal(gap, 24);
+    assert.deepEqual(pages, [
+      { width: 324, offset: 0 },
+      { width: 336, offset: 348 },
+    ]);
+  });
+
+  test("of several pages only the last is wider, each resting on the left margin", () => {
+    assert.deepEqual(relatedCarousel(4, 384, 24).pages, [
+      { width: 324, offset: 0 },
+      { width: 324, offset: 348 },
+      { width: 324, offset: 696 },
+      { width: 336, offset: 1044 },
+    ]);
+  });
+
+  test("the last page rests at the end of the scroll, its right edge on the right margin", () => {
+    for (const count of [1, 2, 3, 7]) {
+      const { gap, pages } = relatedCarousel(count, 360, 24);
+      const content =
+        24 + pages.reduce((sum, page) => sum + page.width, 0) + gap * (count - 1) + 24;
+      assert.equal(pages.at(-1)!.offset, content - 360, `${count} pages`);
+    }
+  });
+
+  test("no songs have no pages", () => {
+    assert.deepEqual(relatedCarousel(0, 384, 24).pages, []);
+  });
+
+  test("the page in sight is the one resting nearest the scroll", () => {
+    const { pages } = relatedCarousel(3, 384, 24);
+    assert.equal(relatedPageAt(pages, 0), 0);
+    assert.equal(relatedPageAt(pages, 173), 0);
+    assert.equal(relatedPageAt(pages, 175), 1);
+    assert.equal(relatedPageAt(pages, 696), 2);
+    // Pulled past either end, and rounded a pixel short of the last page's rest.
+    assert.equal(relatedPageAt(pages, -30), 0);
+    assert.equal(relatedPageAt(pages, 695.6), 2);
+    assert.equal(relatedPageAt(pages, 740), 2);
+    assert.equal(relatedPageAt([], 0), 0);
   });
 });
 

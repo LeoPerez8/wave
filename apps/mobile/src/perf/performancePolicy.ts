@@ -1323,6 +1323,9 @@ export const OWN_PRESS: Record<string, Exception> = {
   "nowPlaying/TrackHeader.tsx#TrackHeader": {
     reason: "The Queue's playing-song header (artwork, title, artist) returns to the player.",
   },
+  "nowPlaying/RelatedView.tsx#RelatedHeader": {
+    reason: "Related's title, playing song and cover, one row that returns to the player (#2683).",
+  },
   "nowPlaying/ScreenPages.tsx#QueueEdgeMark": {
     reason:
       "The mark on the player's right edge that opens the Queue (#1292): its face is a thin bar, not a glyph or text.",
