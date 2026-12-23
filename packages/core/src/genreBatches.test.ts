@@ -143,7 +143,9 @@ describe("Files of another genre than the seed's", () => {
 
   for (const step of [4, 5] as const)
     test(`keep their places at step ${step}`, () => {
-      const heard = { step, songs: radio(numbered("v", 20)), library: files(20, "pop") };
+      // Two by each artist, so Artist variety leaves them their places (#2708).
+      const library = numbered("", 20).map((id) => file(id, "pop", `Artist ${Number(id) % 10}`));
+      const heard = { step, songs: radio(numbered("v", 20)), library };
       assert.equal(popFiles(batch(heard).songs), 4);
     });
 
