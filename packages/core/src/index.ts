@@ -267,6 +267,14 @@ export {
   readFraming,
 } from "./imageFraming.ts";
 export type { FramingSquare, FramingView, ImageFraming, ImageSize } from "./imageFraming.ts";
+export {
+  COVER_AT_REST,
+  COVER_SHAPE,
+  coverDropCloses,
+  dragCover,
+  pinchCover,
+} from "./coverViewer.ts";
+export type { CoverTouch } from "./coverViewer.ts";
 export { elapsedWavePath } from "./elapsedWave.ts";
 export type { ElapsedWave } from "./elapsedWave.ts";
 export {

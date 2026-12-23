@@ -156,6 +156,8 @@ export const libraryPtBr: typeof libraryEn = {
   songLabel: (title: string, artist: string): string => `${title}, música de ${artist}`,
   coverLabel: (title: string, byline: string, detail: string): string =>
     `${title} de ${byline}, ${detail}`,
+  viewCover: (title: string): string => `Ver capa de ${title}`,
+  coverOf: (title: string): string => `Capa de ${title}`,
   playlistLabel: (name: string, detail: string): string => `${name}, playlist, ${detail}`,
   artistRow: "Artista",
   albumRow: (artist: string): string => `Álbum · ${artist}`,
