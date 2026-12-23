@@ -1,6 +1,6 @@
-import { checkLookName, withOpacity } from "@wave/core";
+import { checkLookName } from "@wave/core";
 import { useState } from "react";
-import { TextInput, View } from "react-native";
+import { View } from "react-native";
 
 import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL, grid } from "@/catalog/grid";
@@ -8,10 +8,10 @@ import { Hairline } from "@/catalog/Hairline";
 import { SettingsSwitch } from "@/components/SettingsSwitch";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
+import { TextField } from "@/components/TextField";
 import { textStyle } from "@/components/textVariants";
 import { useLocalisation } from "@/localisation/localisation";
 import { presentOverlay } from "@/overlay/overlay";
-import { useThemeColor } from "@/theme/useThemeColor";
 
 import { LookScreen } from "./LookScreen";
 
@@ -63,7 +63,6 @@ function LookNameSheet({
   request: LookNameRequest;
   finish: (answer: LookNameAnswer | null) => void;
 }) {
-  const [accent, secondary] = useThemeColor(["accent", "secondary"]);
   const [value, setValue] = useState(request.name);
   const [publish, setPublish] = useState(false);
   const { strings } = useLocalisation();
@@ -81,7 +80,7 @@ function LookNameSheet({
           <CatalogLine header className="mb-2">
             {request.heading}
           </CatalogLine>
-          <TextInput
+          <TextField
             value={value}
             onChangeText={setValue}
             autoFocus
@@ -90,11 +89,6 @@ function LookNameSheet({
             onSubmitEditing={confirm}
             accessibilityLabel={strings.looks.name}
             placeholder={strings.looks.name}
-            placeholderTextColor={secondary}
-            // The name starts selected: a translucent primary keeps it readable behind the highlight.
-            selectionColor={withOpacity(accent, 0.35)}
-            selectionHandleColor={accent}
-            cursorColor={accent}
             className={FIELD}
             style={{ height: grid.row, padding: 0 }}
           />
