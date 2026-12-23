@@ -68,7 +68,8 @@ class QueueSyncTest {
     override fun remove(from: Int, toExclusive: Int) {
       ops += "remove $from $toExclusive"
       repeat(toExclusive - from) { items.removeAt(from) }
-      if (current >= toExclusive) current -= toExclusive - from
+      // Removing the current item goes on to the one after the range; past the end there is none.
+      if (current >= toExclusive) current -= toExclusive - from else if (current > from) current = from
     }
 
     override fun insert(at: Int, items: List<String>) {
@@ -96,6 +97,15 @@ class QueueSyncTest {
     )
     assertEquals(listOf("old:2", "new:9", "old:1", "old:4"), playlist.items)
     assertEquals("2", playlist.currentKey)
+  }
+
+  @Test
+  fun `a player already on a replaced song goes on to the first new one`() {
+    // Shuffled as song 1 ended: JS still had the player on 1 when it planned the edit.
+    val playlist = FakePlaylist(listOf("1", "2", "3", "4"), current = 1)
+    QueueSync.apply(listOf(SyncStep.Edit(1, 3, listOf("4", "2", "3"))), playlist, incoming())
+    assertEquals(listOf("1", "4", "2", "3"), playlist.keys)
+    assertEquals("4", playlist.currentKey)
   }
 
   @Test
