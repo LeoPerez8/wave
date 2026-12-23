@@ -2427,6 +2427,8 @@ export type {
   TrackEntry,
   VanishedFileFate,
 } from "./sync.ts";
+export { fileOfAccountSong } from "./accountSongFile.ts";
+export type { AccountSongFile, FoundAccountSong } from "./accountSongFile.ts";
 export {
   accountTrackIds,
   blackPlayerPlayId,
@@ -3237,6 +3239,7 @@ export {
   downloadDuplicatesSteps,
   albumVersionDuplicates,
   albumVersionDuplicatesSteps,
+  couldHaveMerged,
   replacementsUnderway,
   storedDuplicateCheck,
   duplicateCheckOpened,
@@ -3244,6 +3247,7 @@ export {
 } from "./replacementDuplicates.ts";
 export type {
   DuplicateCheckFile,
+  DuplicateSong,
   DuplicateKind,
   DuplicateCheckWhen,
   DuplicateFix,

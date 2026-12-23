@@ -2,7 +2,14 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { normalizeTrack, recordingKey, ytFavoriteWithoutFile, type PlayEvent } from "@wave/core";
+import {
+  missingSongTrack,
+  normalizeTrack,
+  recordingKey,
+  ytFavoriteWithoutFile,
+  type PlayEvent,
+  type SyncSongFields,
+} from "@wave/core";
 import { eq, inArray } from "drizzle-orm";
 
 import type { IndexedTrack } from "../index.ts";
@@ -14,7 +21,7 @@ import {
   removeFavoritesWithoutFile,
   selectFavoritesWithoutFile,
 } from "../db/favoritesWithoutFile.ts";
-import { saveBatch } from "../db/save.ts";
+import { saveBatch, saveMissingSongs } from "../db/save.ts";
 import { selectSkippedFiles, skipFiles } from "../db/skippedFiles.ts";
 import * as schema from "../db/schema.ts";
 import {
@@ -1527,18 +1534,15 @@ describe("syncCycle", () => {
     assert.deepEqual(playlistTitles(c.db), [
       { name: "Night", songs: ["Airbag", "Lucky (Remastered)"] },
     ]);
-    // b keeps its file as it's tagged there, the new version's song (a remaster note is the same
-    // recording): the song stays starred, listed as b's own file; the place moves.
+    // b keeps its file as it's tagged there, once: it is the new version's song (a remaster note is
+    // the same recording), starred and in its place (#2647).
     assert.deepEqual(files(b.db), [
       ["Airbag", true],
       ["Paranoid Android", true],
       ["Lucky", true],
-      ["Lucky (Remastered)", false],
     ]);
     assert.deepEqual(favoriteTitles(b.db), ["Lucky"]);
-    assert.deepEqual(playlistTitles(b.db), [
-      { name: "Night", songs: ["Airbag", "Lucky (Remastered)"] },
-    ]);
+    assert.deepEqual(playlistTitles(b.db), [{ name: "Night", songs: ["Airbag", "Lucky"] }]);
     assert.equal((await a.sync()).pushed, 0);
     assert.equal((await b.sync()).pushed, 0);
   });
@@ -2383,22 +2387,31 @@ describe("a favorite between devices (#2649)", () => {
   });
 
   test("the update sends again the stars that went up without a removed song, and only those", async () => {
-    const db = await openTestDatabase({ through: "0097_deleted_genre_copies" });
+    const db = await openTestDatabase({ through: "0098_merged_duplicate_songs" });
     const key = (title: string) =>
       db
         .select({ id: schema.tracks.id, key: schema.tracks.recordingKey })
         .from(schema.tracks)
         .where(eq(schema.tracks.title, title))
         .get();
-    for (const song of OK_COMPUTER) addTrack(db, song);
+    const fileless = ["Exit Music", "Let Down"];
+    for (const song of [...OK_COMPUTER, EXIT_MUSIC, { ...EXIT_MUSIC, title: "Let Down" }])
+      addTrack(db, song);
+    db.update(schema.tracks)
+      .set({ path: null })
+      .where(inArray(schema.tracks.title, fileless))
+      .run();
     const songOf = (title: string) => songOfTrack(db, key(title)?.id ?? -1) ?? -1;
     const rows = [
       // Lucky's song left the account; Airbag's is there; Paranoid Android left it, unstarred.
-      { title: "Lucky", deleted: false, gone: true },
+      { title: "Lucky", deleted: false, gone: true, phoneId: "other" },
       { title: "Airbag", deleted: false, gone: false },
       { title: "Paranoid Android", deleted: true, gone: true },
+      // Without a file, only the phone that starred it sends it.
+      { title: "Exit Music", deleted: false, gone: true },
+      { title: "Let Down", deleted: false, gone: true, phoneId: "other" },
     ];
-    for (const { title, deleted, gone } of rows) {
+    for (const { title, deleted, gone, phoneId } of rows) {
       const recordingKey = key(title)?.key ?? "";
       db.insert(schema.songStars)
         .values({
@@ -2408,6 +2421,7 @@ describe("a favorite between devices (#2649)", () => {
           deleted,
           pushed: true,
           syncId: recordingKey,
+          ...(phoneId === undefined ? {} : { phoneId }),
         })
         .run();
       db.insert(schema.accountSongs)
@@ -2435,6 +2449,8 @@ describe("a favorite between devices (#2649)", () => {
         ["Lucky", 5_001, false, 5_000],
         ["Airbag", 5_000, true, 5_000],
         ["Paranoid Android", 5_000, true, 5_000],
+        ["Exit Music", 5_001, false, 5_000],
+        ["Let Down", 5_000, true, 5_000],
       ],
     );
   });
@@ -2577,6 +2593,416 @@ describe("a favorite between devices (#2649)", () => {
         phones.map(starred),
         phones.map(() => (last === true ? ["Lucky"] : [])),
         `seed ${seed}: ${ran.join(" ")}`,
+      );
+    }
+  });
+});
+
+/** Two songs tagged without track numbers, as the files of both phones are. */
+const UNNUMBERED: readonly FixtureTrack[] = [
+  { title: "Lucky", album: "OK Computer", artist: "Radiohead", durationMs: 259_000 },
+  { title: "Airbag", album: "OK Computer", artist: "Radiohead", durationMs: 284_000 },
+];
+const [LUCKY, AIRBAG] = UNNUMBERED as [FixtureTrack, FixtureTrack];
+
+/** Each playlist entry's title, and whether it plays a file of this phone. */
+const entries = (db: TestDatabase): [string, boolean][] =>
+  selectPlaylists(db).flatMap(
+    (row) =>
+      selectPlaylist(db, row.id)?.items.map((item): [string, boolean] =>
+        item.source === "library"
+          ? [item.track.title, item.track.path !== null]
+          : [item.song.title, false],
+      ) ?? [],
+  );
+
+const liveSongs = (service: TestSyncService) =>
+  service
+    .rows()
+    .songs.flatMap((song) => (song.deleted ? [] : [[song.title, song.trackNumber]]))
+    .toSorted();
+
+type Phone = Awaited<ReturnType<typeof phone>>;
+
+/** Syncs [phones] in turn until none has anything left to send, and fails if they never settle. */
+const settled = async (...phones: Phone[]): Promise<void> => {
+  for (let round = 0; round < 6; round++) {
+    let pushed = 0;
+    for (const each of phones) pushed += (await each.sync({ songsChanged: true })).pushed;
+    if (pushed === 0) return;
+  }
+  assert.fail("the phones keep sending changes to each other");
+};
+
+const keyOf = (db: TestDatabase, title: string, filed = true): string | null | undefined =>
+  db
+    .select()
+    .from(schema.tracks)
+    .all()
+    .find((row) => row.title === title && (row.path !== null) === filed)?.recordingKey;
+
+/**
+ * Two phones with the same files, in one playlist and starred, where [a] fixed the songs' track
+ * numbers and both synced.
+ */
+const fixedOnOne = async (files: readonly Song[] = UNNUMBERED) => {
+  const service = testSyncService();
+  const a = await phone(service, files);
+  const b = await phone(service, files);
+  await a.sync();
+  await b.sync();
+  createPlaylist(
+    b.db,
+    "Drive",
+    files.map((song) => ({ source: "library" as const, trackId: b.track(song.title) })),
+    b.now(),
+  );
+  setFavorites(b.db, [b.track("Lucky")], true, b.now());
+  await b.sync();
+  await a.sync();
+  const before = { lucky: keyOf(b.db, "Lucky"), airbag: keyOf(b.db, "Airbag") };
+  a.retag(LUCKY, { trackNumber: 11 });
+  a.retag(AIRBAG, { trackNumber: 1 });
+  await a.sync({ songsChanged: true });
+  return { service, a, b, before };
+};
+
+/** Leaves [b] as Wave before #2647 did: the account's songs as second Tracks with no file. */
+const doubledByOldWave = (b: Phone, before: { lucky: unknown; airbag: unknown }): void => {
+  for (const [title, old] of [
+    ["Lucky", before.lucky],
+    ["Airbag", before.airbag],
+  ] as const) {
+    const trackId = b.track(title);
+    const [row] = b.db
+      .select()
+      .from(schema.accountSongs)
+      .all()
+      .filter((each) => !each.deleted && each.song?.includes(`"${title}"`));
+    assert.ok(row?.song != null);
+    const key = row.recordingKey;
+    const song = JSON.parse(row.song) as SyncSongFields;
+    b.db
+      .update(schema.tracks)
+      .set({ recordingKey: old as string })
+      .where(eq(schema.tracks.id, trackId))
+      .run();
+    const [missing] = saveMissingSongs(
+      b.db,
+      creditSplits(),
+      [
+        {
+          trackId: null,
+          recordingKey: key,
+          track: missingSongTrack(song),
+          videoId: song.videoId,
+          addedAt: song.addedAt,
+        },
+      ],
+      b.now(),
+    );
+    b.db
+      .update(schema.playlistItems)
+      .set({ trackId: missing ?? -1 })
+      .where(eq(schema.playlistItems.trackId, trackId))
+      .run();
+  }
+};
+
+describe("one song per device, whatever its tags on another (#2647)", () => {
+  test("track numbers written on one phone leave the other's Library, playlist and favorite on its files", async () => {
+    const { service, a, b } = await fixedOnOne();
+    await b.sync();
+    await settled(b, a);
+
+    for (const { db } of [a, b]) {
+      assert.deepEqual(files(db).toSorted(), [
+        ["Airbag", true],
+        ["Lucky", true],
+      ]);
+      assert.deepEqual(entries(db), [
+        ["Lucky", true],
+        ["Airbag", true],
+      ]);
+      assert.deepEqual(favoriteTitles(db), ["Lucky"]);
+    }
+    assert.deepEqual(liveSongs(service), [
+      ["Airbag", 1],
+      ["Lucky", 11],
+    ]);
+    // A phone with no file gets each song once, starred and in its place.
+    const c = await phone(service, []);
+    await c.sync();
+    assert.deepEqual(files(c.db).toSorted(), [
+      ["Airbag", false],
+      ["Lucky", false],
+    ]);
+    assert.deepEqual(favoriteTitles(c.db), ["Lucky"]);
+
+    // What b changes afterwards still names the song the other phones have.
+    setFavorites(b.db, [b.track("Lucky")], false, b.now() + 1_000_000);
+    await settled(b, a, c);
+    for (const { db } of [a, b, c]) assert.deepEqual(favoriteTitles(db), []);
+  });
+
+  test("the file saved again with the tags it had keeps the account's song", async () => {
+    const { service, a, b } = await fixedOnOne();
+    await settled(b, a);
+    b.retag(LUCKY, {});
+    await settled(b, a);
+    assert.deepEqual(liveSongs(service), [
+      ["Airbag", 1],
+      ["Lucky", 11],
+    ]);
+    assert.equal(files(b.db).length, 2);
+    // And Fix Songs run here too changes nothing for the others.
+    b.retag(LUCKY, { trackNumber: 11 });
+    b.retag(AIRBAG, { trackNumber: 1 });
+    await settled(b, a);
+    for (const { db } of [a, b]) assert.equal(files(db).length, 2);
+    assert.equal(liveSongs(service).length, 2);
+  });
+
+  test("a title corrected on one phone is the same song on the other, by its place on the album", async () => {
+    const service = testSyncService();
+    const typo = { ...LUCKY, title: "Lukcy", trackNumber: 11 };
+    const a = await phone(service, [typo]);
+    const b = await phone(service, [typo]);
+    await a.sync();
+    await b.sync();
+    a.retag(typo, { title: "Lucky" });
+    await a.sync({ songsChanged: true });
+    await settled(b, a);
+    assert.deepEqual(files(b.db), [["Lukcy", true]]);
+    assert.deepEqual(files(a.db), [["Lucky", true]]);
+    assert.deepEqual(liveSongs(service), [["Lucky", 11]]);
+  });
+
+  test("an entry and a star made on the old tags while the other phone retagged still arrive", async () => {
+    const service = testSyncService();
+    const a = await phone(service, UNNUMBERED);
+    const b = await phone(service, UNNUMBERED);
+    await a.sync();
+    await b.sync();
+    createPlaylist(b.db, "Drive", [{ source: "library", trackId: b.track("Lucky") }], b.now());
+    setFavorites(b.db, [b.track("Lucky")], true, b.now());
+    await b.sync();
+    a.retag(LUCKY, { trackNumber: 11 });
+    await a.sync({ songsChanged: true });
+    await settled(b, a);
+    for (const { db } of [a, b]) {
+      assert.deepEqual(entries(db), [["Lucky", true]]);
+      assert.deepEqual(favoriteTitles(db), ["Lucky"]);
+    }
+  });
+
+  test("files tagged differently from the start are one song on each phone, and its marks reach both", async () => {
+    const service = testSyncService();
+    const a = await phone(service, [{ ...LUCKY, trackNumber: 11 }]);
+    const b = await phone(service, [LUCKY]);
+    createPlaylist(a.db, "Drive", [{ source: "library", trackId: a.track("Lucky") }], a.now());
+    setFavorites(a.db, [a.track("Lucky")], true, a.now());
+    await settled(a, b);
+    for (const { db } of [a, b]) {
+      assert.deepEqual(files(db), [["Lucky", true]]);
+      assert.deepEqual(entries(db), [["Lucky", true]]);
+      assert.deepEqual(favoriteTitles(db), ["Lucky"]);
+    }
+    setFavorites(b.db, [b.track("Lucky")], false, 1_000_000);
+    await settled(b, a);
+    for (const { db } of [a, b]) assert.deepEqual(favoriteTitles(db), []);
+  });
+
+  test("a Library doubled before heals at the next sync, on both phones, once", async () => {
+    const { service, a, b, before } = await fixedOnOne();
+    await settled(b, a);
+    endPlay(
+      b.db,
+      recordPlay(b.db, played(b.track("Lucky"), 7_000)),
+      played(b.track("Lucky"), 7_000),
+    );
+    await settled(b, a);
+    doubledByOldWave(b, before);
+    // As the bug left it: each song twice, the playlist on the copies with no file.
+    assert.equal(files(b.db).length, 4);
+    assert.deepEqual(entries(b.db), [
+      ["Lucky", false],
+      ["Airbag", false],
+    ]);
+    const accountBefore = service.rows();
+
+    const { pushed } = await b.sync({ songsChanged: true });
+
+    assert.deepEqual(files(b.db).toSorted(), [
+      ["Airbag", true],
+      ["Lucky", true],
+    ]);
+    assert.deepEqual(entries(b.db), [
+      ["Lucky", true],
+      ["Airbag", true],
+    ]);
+    assert.deepEqual(favoriteTitles(b.db), ["Lucky"]);
+    assert.equal(playCounts(b.db).length, 1);
+    // The account already names each song once: nothing changes there or on a.
+    assert.equal(pushed, 0);
+    assert.deepEqual(service.rows(), accountBefore);
+    const healed = b.db.select().from(schema.tracks).all();
+    await settled(a, b);
+    assert.deepEqual(b.db.select().from(schema.tracks).all(), healed);
+    assert.deepEqual(entries(a.db), [
+      ["Lucky", true],
+      ["Airbag", true],
+    ]);
+  });
+
+  test("healing a doubled Library keeps the copy's dislike, and one entry where a playlist holds both", async () => {
+    const { a, b, before } = await fixedOnOne();
+    await settled(b, a);
+    doubledByOldWave(b, before);
+    const copy = (title: string) =>
+      b.db
+        .select()
+        .from(schema.tracks)
+        .all()
+        .find((row) => row.title === title && row.path === null)?.id ?? -1;
+    setDislikes(b.db, [disliked(copy("Airbag"), "Airbag")], b.now());
+    const [playlist] = selectPlaylists(b.db);
+    const file = [{ source: "library" as const, trackId: b.track("Lucky") }];
+    addToPlaylist(b.db, playlist?.id ?? -1, file, b.now());
+    assert.equal(entries(b.db).length, 3);
+
+    await settled(b, a);
+
+    for (const each of [a, b]) {
+      assert.deepEqual(entries(each.db), [
+        ["Lucky", true],
+        ["Airbag", true],
+      ]);
+      assert.deepEqual(
+        selectDislikes(each.db).map((row) => row.key),
+        [String(each.track("Airbag"))],
+      );
+    }
+  });
+
+  test("a Library doubled before and then fixed here too, under one key, heals", async () => {
+    const { a, b, before } = await fixedOnOne();
+    await settled(b, a);
+    doubledByOldWave(b, before);
+    b.retag(LUCKY, { trackNumber: 11 });
+    b.retag(AIRBAG, { trackNumber: 1 });
+    assert.equal(files(b.db).length, 4);
+    await settled(b, a);
+    assert.deepEqual(files(b.db).toSorted(), [
+      ["Airbag", true],
+      ["Lucky", true],
+    ]);
+    assert.deepEqual(entries(b.db), [
+      ["Lucky", true],
+      ["Airbag", true],
+    ]);
+  });
+
+  test("songs with no file here, and other recordings of a title, keep their Tracks", async () => {
+    const service = testSyncService();
+    const others: Song[] = [
+      { ...EXIT_MUSIC },
+      // Another album, another version, another length, and another song of one name on the album.
+      { ...LUCKY, album: "Lucky (Single)" },
+      { ...LUCKY, title: "Lucky (Live)", trackNumber: 12 },
+      { ...LUCKY, album: "Help", durationMs: 259_500 },
+      {
+        title: "Untitled",
+        album: "Demos",
+        artist: "Radiohead",
+        trackNumber: 7,
+        durationMs: 60_500,
+      },
+    ];
+    const a = await phone(service, others);
+    const untitled = { ...(others[4] as Song), trackNumber: 3, durationMs: 60_000 };
+    const mine = [LUCKY, untitled];
+    const b = await phone(service, mine);
+    await settled(a, b);
+    await settled(a, b);
+    assert.equal(files(b.db).length, others.length + mine.length);
+    assert.equal(files(b.db).filter(([, filed]) => !filed).length, others.length);
+    assert.equal(files(a.db).filter(([, filed]) => !filed).length, mine.length);
+    assert.equal(liveSongs(service).length, others.length + mine.length);
+
+    // One of them deleted elsewhere isn't a retag to the other: both stay apart.
+    a.remove("Untitled");
+    await settled(a, b);
+    assert.ok(files(b.db).some(([title, filed]) => title === "Untitled" && filed));
+  });
+
+  test("a second copy whose file went missing is not taken for one a sync made", async () => {
+    const service = testSyncService();
+    const a = await phone(service, [LUCKY]);
+    const copy = { ...LUCKY, title: "Lucky (Remastered)" };
+    a.addFile(copy);
+    await a.sync({ songsChanged: true });
+    a.loseFiles(["Lucky (Remastered)"]);
+    await settled(a);
+    assert.deepEqual(files(a.db).toSorted(), [
+      ["Lucky (Remastered)", false],
+      ["Lucky", true],
+    ]);
+  });
+
+  test("random retags on one phone, with edits on both, leave each song once and the phones alike", async () => {
+    for (let seed = 1; seed <= 8; seed++) {
+      let state = seed;
+      /** A whole number under [below] (mulberry32's step). */
+      const pick = (below: number): number => {
+        state = (state + 0x6d2b79f5) | 0;
+        let t = Math.imul(state ^ (state >>> 15), 1 | state);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) % below;
+      };
+      const service = testSyncService();
+      const songs = [...UNNUMBERED, { ...EXIT_MUSIC, videoId: "exit-video" }];
+      const a = await phone(service, songs);
+      const b = await phone(service, songs);
+      await settled(a, b);
+      createPlaylist(a.db, "Drive", [{ source: "library", trackId: a.track("Lucky") }], a.now());
+      await settled(a, b);
+      const did: string[] = [];
+      for (let step = 0; step < 14; step++) {
+        const song = songs[pick(songs.length)] as Song;
+        const on = pick(2) === 0 ? a : b;
+        const name = on === a ? "a" : "b";
+        const what = pick(5);
+        did.push(`${name}${what}:${song.title}`);
+        if (what === 0) a.retag(song, { trackNumber: 1 + pick(12) });
+        else if (what === 1) b.retag(song, {});
+        else if (what === 2) setFavorites(on.db, [on.track(song.title)], pick(2) === 0, on.now());
+        else if (what === 3) {
+          const [playlist] = selectPlaylists(on.db);
+          const added = [{ source: "library" as const, trackId: on.track(song.title) }];
+          addToPlaylist(on.db, playlist?.id ?? -1, added, on.now());
+        } else await on.sync({ songsChanged: true });
+      }
+      const why = `seed ${seed}: ${did.join(" ")}`;
+      await settled(a, b);
+      const titles = songs.map((song) => song.title).toSorted();
+      for (const { db } of [a, b]) {
+        assert.deepEqual(
+          files(db).toSorted(),
+          titles.map((title) => [title, true]),
+          why,
+        );
+        assert.ok(
+          entries(db).every(([, filed]) => filed),
+          why,
+        );
+      }
+      assert.deepEqual(entries(b.db), entries(a.db), why);
+      assert.deepEqual(favoriteTitles(b.db).toSorted(), favoriteTitles(a.db).toSorted(), why);
+      assert.deepEqual(
+        liveSongs(service).map(([title]) => title),
+        titles,
+        why,
       );
     }
   });

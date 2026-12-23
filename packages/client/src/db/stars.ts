@@ -202,15 +202,17 @@ const FILE_KEYS = sql`SELECT t.recording_key FROM song_files AS f JOIN tracks AS
 
 /**
  * The song [songId] has a Library file now: its star, pushed under an id none of its files
- * has (a YT Music song's video, a deleted file's key), goes up again under a file's key (Core's
- * `starWireId`), the id it leaves as a removal. A download isn't a change to the favorite, so
- * the move is stamped just after the star's last change (`stampedOnItsOwn`): an unstar made on
- * another phone since that one wins.
+ * has (a YT Music song's video, a deleted file's key; not one the account still has as a song,
+ * another phone's file of this one), goes up again under a file's key (Core's `starWireId`), the
+ * id it leaves as a removal. A download isn't a change to the favorite, so the move is stamped
+ * just after the star's last change (`stampedOnItsOwn`): an unstar made on another phone since
+ * that one wins.
  */
 export const starFiled = (db: LibraryDatabase, songId: number): void => {
   // Looked up first: most files' songs have no such star, and the write reads the phone's id.
   const moved = sql`song_id = ${songId} AND NOT deleted AND pushed AND sync_id IS NOT NULL
-    AND EXISTS (${FILE_KEYS}) AND sync_id NOT IN (${FILE_KEYS})`;
+    AND EXISTS (${FILE_KEYS}) AND sync_id NOT IN (${FILE_KEYS})
+    AND NOT EXISTS (SELECT 1 FROM account_songs WHERE recording_key = sync_id AND NOT deleted)`;
   if (db.all(sql`SELECT 1 FROM song_stars WHERE ${moved}`).length === 0) return;
   db.update(schema.songStars).set(stampedOnItsOwn(schema.songStars)).where(moved).run();
 };
