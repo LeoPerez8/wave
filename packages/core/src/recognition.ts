@@ -42,6 +42,15 @@ export interface RecognizeResolution<
   readonly result: RecognizeResult<L, S>;
 }
 
+/** What was heard as a song nothing has searched yet. */
+export const heardSong = (heard: RecognizedSong): UnsearchedSong => ({
+  title: heard.title,
+  artists: splitCredit(heard.artist),
+  album: heard.album,
+  durationMs: null,
+  artworkUrl: heard.coverUrl,
+});
+
 /**
  * Library first, without a duration tie-break. No answer asks for one Songs search;
  * disabled or failed answers keep an unsearched entry, and a completed search
@@ -52,13 +61,7 @@ export const resolveRecognizedSong = <L extends RecognizeTrack, S extends YtSong
   library: readonly L[],
   answer?: YtSongSearch<S> | "disabled",
 ): RecognizeResolution<L, S> | { readonly kind: "search"; readonly query: string } => {
-  const song: UnsearchedSong = {
-    title: heard.title,
-    artists: splitCredit(heard.artist),
-    album: heard.album,
-    durationMs: null,
-    artworkUrl: heard.coverUrl,
-  };
+  const song = heardSong(heard);
   const track = libraryFinder(library)(song);
   if (track === null) {
     if (answer !== undefined && answer !== "disabled" && answer.ok) {

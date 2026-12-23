@@ -34,6 +34,16 @@ export const isSelected = <K>(selection: Selection<K>, key: K): boolean => selec
 /** How many items are checked. */
 export const selectedCount = (selection: Selection<unknown>): number => selection.keys.size;
 
+/**
+ * [selection] with only the keys among [keys] still checked: a list whose rows can go while
+ * selecting unchecks the ones that went. The same selection when none did.
+ */
+export const selectionWithin = <K>(selection: Selection<K>, keys: Iterable<K>): Selection<K> => {
+  const there = new Set(keys);
+  const left = [...selection.keys].filter((key) => there.has(key));
+  return left.length === selection.keys.size ? selection : selectionOf(left);
+};
+
 /** Checks every item of [list]. */
 export const selectAll = <T, K>(list: readonly T[], keyOf: (item: T) => K): Selection<K> =>
   selectionOf(list.map(keyOf));

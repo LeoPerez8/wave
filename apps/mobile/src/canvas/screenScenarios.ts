@@ -17,6 +17,7 @@ import {
   type PageGradientMode,
 } from "@wave/core";
 import type { ArtistRow, PlaylistRow, SongRow } from "@wave/client";
+import type { NativeYtSong } from "@/native/waveYtMusic";
 import { readLibrary } from "./libraryRead";
 import { getCanvasParams } from "./params";
 import type { RelatedFixture } from "./relatedFixture";
@@ -115,6 +116,13 @@ export const releaseNoticeSaid = async (): Promise<void> => {
   if (ok !== "said") ok.click();
   await saying;
   await waitFor(() => (okButton() === undefined ? true : null));
+};
+
+/** Taps the cover on the page of the album called [title], once nothing covers it. */
+const openCover = async (title: string): Promise<void> => {
+  const { currentLocalisation } = await import("@/localisation/localisation");
+  await releaseNoticeSaid();
+  await press(currentLocalisation().strings.library.viewCover(title));
 };
 
 /** Waits for [tab] to be the one on, after it was pressed: its pill is filled. */
@@ -644,43 +652,100 @@ const recentSearchesKept = async (): Promise<void> => {
   await waitFor(() => document.querySelector(`[aria-label="${remove}"]`));
 };
 
-/** Recognizes made-up songs, then takes the newest off the list, or all of them with [all]. */
-const recognizedRemoved = async (all: boolean): Promise<void> => {
+/** Match number [at], made up: [title] as Shazam names it, found on YT Music, with no cover. */
+const madeUpMatch = (title: string, at: number) => {
+  const heard = {
+    title,
+    artist: "Night Ferry",
+    album: null,
+    coverUrl: null,
+    isrc: null,
+    releaseYear: null,
+  };
+  const song: NativeYtSong = {
+    videoId: `canvas-${at}`,
+    title,
+    artists: ["Night Ferry"],
+    album: null,
+    durationMs: 200_000 + at * 15_000,
+    artworkUrl: null,
+    albumId: null,
+    explicit: false,
+  };
+  return [heard, { kind: "stream", song }] as const;
+};
+
+/** Fills Recognized songs with made-up matches of [titles], the last one newest. */
+const recognize = async (titles: readonly string[]): Promise<void> => {
   await releaseNoticeSaid();
   const { writeRecognizeMatch } = await import("@wave/core");
   const { readLibrary } = await import("./libraryRead");
-  const { clearRecognizedSongs, removeRecognizedSong } = await import("@/library/recognizedSongs");
   await readLibrary((store) => store.clearRecognizedSongs);
-  let newest = 0;
-  for (const [at, title] of ["Harbor Lights", "Low Lamp", "Glass Tide"].entries()) {
-    const match = writeRecognizeMatch({
-      title,
-      artist: "Night Ferry",
-      album: null,
-      coverUrl: null,
-      isrc: null,
-      releaseYear: null,
-    });
-    const kept = await readLibrary((store) =>
-      store.keepRecognizedSong(match, Date.now() - 60_000 * (3 - at), null),
+  for (const [at, title] of titles.entries()) {
+    const match = writeRecognizeMatch(...madeUpMatch(title, at));
+    await readLibrary((store) =>
+      store.keepRecognizedSong(match, Date.now() - 60_000 * (titles.length - at), null),
     );
-    newest = kept[0]!.id;
   }
-  await (all ? clearRecognizedSongs() : removeRecognizedSong(newest));
 };
 
-/** Dislikes made-up songs, then removes one as Disliked songs' Remove does. */
-const dislikeRemoved = async (): Promise<void> => {
+/** Keeps made-up matches, then removes the newest, or all, as Recognized songs does. */
+const recognizedRemoved = async (all: boolean): Promise<void> => {
+  await recognize(["Harbor Lights", "Low Lamp", "Glass Tide"]);
+  const { readLibrary } = await import("./libraryRead");
+  const { clearRecognizedSongs, removeRecognizedSong } = await import("@/library/recognizedSongs");
+  const [newest] = await readLibrary((store) => store.listRecognizedSongs);
+  await (all ? clearRecognizedSongs() : removeRecognizedSong(newest!.id));
+};
+
+const RECOGNIZED = ["Harbor Lights", "Low Lamp", "Glass Tide", "Paper Moonrise"];
+
+/** Recognized songs with made-up matches on screen; answers how to check its rows. */
+const recognizedShown = async (): Promise<(indexes: readonly number[]) => void> => {
+  await recognize(RECOGNIZED);
+  const { keepRecognizedMatch } = await import("@/library/recognizedSongs");
+  // The newest is kept as Recognize keeps it, which draws the list again.
+  keepRecognizedMatch(...madeUpMatch("Slow Ferry Home", RECOGNIZED.length));
+  return waitForControl(() => window.waveCanvasSelect, "recognized songs");
+};
+
+/** Recognized songs selecting, its three newest matches checked. */
+const recognizedSelecting = async (): Promise<void> => {
+  (await recognizedShown())([0, 1, 2]);
+};
+
+/** The newest match's long-press menu. */
+const recognizedMenu = async (): Promise<void> => {
+  await recognizedShown();
+  const { readRecognizeMatch } = await import("@wave/core");
+  const { readLibrary } = await import("./libraryRead");
+  const { openRecognizedSongMenu } = await import("@/library/recognizedSongMenu");
+  const [newest] = await readLibrary((store) => store.listRecognizedSongs);
+  const match = readRecognizeMatch<NativeYtSong>(newest!.match)!;
+  const { runPressedAt } = await import("@/motion/pressedRect");
+  const row = await waitFor(() =>
+    document.querySelector<HTMLElement>(`[aria-label^="${match.song.title}"]`),
+  );
+  const { left, top, right, bottom } = row.getBoundingClientRect();
+  runPressedAt({ left, top, right, bottom }, () =>
+    openRecognizedSongMenu({ id: newest!.id, at: newest!.at, match, files: null }, {}),
+  );
+};
+
+/** Dislikes made-up songs of [titles], which have no cover, the last one newest. */
+const dislike = async (titles: readonly string[]): Promise<void> => {
   await releaseNoticeSaid();
   const { keepDislikes } = await import("@/library/dislikes");
+  for (const [at, title] of titles.entries())
+    await keepDislikes([
+      { key: `yt:canvas-${at + 1}`, title, artists: ["Night Ferry"], durationMs: 200_000 },
+    ]);
+};
+
+/** Removes a made-up song's dislike as Disliked songs' Remove does. */
+const dislikeRemoved = async (): Promise<void> => {
+  await dislike(["Low Lamp", "Glass Tide"]);
   const { removeDislike } = await import("@/library/dislikeSongs");
-  const song = (key: string, title: string) => ({
-    key,
-    title,
-    artists: ["Night Ferry"],
-    durationMs: 200_000,
-  });
-  await keepDislikes([song("yt:canvas-1", "Low Lamp"), song("yt:canvas-2", "Glass Tide")]);
   await removeDislike("yt:canvas-1");
 };
 
@@ -985,11 +1050,40 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
   },
   {
     ...screen(
+      "recognized-selecting",
+      "/library/recognized",
+      "Recognized songs selecting, three matches checked and the selection's bar up.",
+    ),
+    open: recognizedSelecting,
+  },
+  {
+    ...screen(
+      "recognized-menu",
+      "/library/recognized",
+      "A recognized song's long-press menu: Select, then Remove.",
+    ),
+    open: recognizedMenu,
+  },
+  {
+    ...screen(
       "dislike-removed",
       "/settings/disliked-songs",
       "A dislike just removed in Disliked songs, with Undo.",
     ),
     open: dislikeRemoved,
+  },
+  {
+    ...screen(
+      "dislikes-listed",
+      "/settings/disliked-songs",
+      "Disliked songs with their covers and Remove, one title longer than its row.",
+    ),
+    open: () =>
+      dislike([
+        "Low Lamp",
+        "Paper Moonrise Over the Harbor at the End of the Longest Summer",
+        "Glass Tide",
+      ]),
   },
   screen("library", "/library", "The Library's sections."),
   ...["songs", "albums", "artists", "genres", "favorites"].map((section) =>
@@ -1061,6 +1155,34 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
       const { openYtAlbum } = await import("@/ytmusic/routes");
       openYtAlbum(CANVAS_YT_ALBUM, head);
       await releaseNoticeSaid();
+    },
+  },
+  {
+    ...screen(
+      "album-cover",
+      "/library/albums",
+      "The cover of the album with the most songs, tapped on its page: at the screen's width.",
+    ),
+    target: "album",
+    open: async (target) => {
+      const { openAlbum } = await import("@/library/routes");
+      openAlbum(target.id, target);
+      await openCover(target.title);
+    },
+  },
+  {
+    ...screen(
+      "yt-album-cover",
+      "/library/albums",
+      "The same cover tapped on YouTube Music's page for the album (fixture-fed): the same viewer.",
+    ),
+    target: "album",
+    open: async (target) => {
+      const { CANVAS_YT_ALBUM, ytAlbumFixture } = await import("./ytAlbumFixture");
+      const head = await ytAlbumFixture(target);
+      const { openYtAlbum } = await import("@/ytmusic/routes");
+      openYtAlbum(CANVAS_YT_ALBUM, head);
+      await openCover(head.title);
     },
   },
   {

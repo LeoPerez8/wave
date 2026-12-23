@@ -1,11 +1,13 @@
 import {
   MOTION_MS,
+  dragInGroup,
   reorderGridShift,
   reorderGridTarget,
   reorderScrollSpeed,
   reorderTarget,
   rowWindow,
   windowRows,
+  withinDragGroup,
   type RowView,
   type RowWindow,
 } from "@wave/core";
@@ -55,7 +57,8 @@ export interface DragState {
   /** How far it has moved across and down, scrolling included. */
   readonly dragX: SharedValue<number>;
   readonly dragY: SharedValue<number>;
-  /** The finger's travel down since the drag began, scrolling not included. */
+  /** The finger's travel across (0 with one column) and down since the drag began, scrolling not included. */
+  readonly fingerX: SharedValue<number>;
   readonly translation: SharedValue<number>;
   readonly fingerY: SharedValue<number>;
   readonly startScroll: SharedValue<number>;
@@ -77,8 +80,8 @@ export interface DragCells {
 export interface DragHandlers {
   readonly onDragBegin: (index: number) => void;
   /**
-   * A worklet, on the UI thread: finds where the item would land and calls JS
-   * only when that changes (Performance rule 7).
+   * A worklet, on the UI thread: moves the item by the finger's travel, as far as its group
+   * goes, finds where it would land and calls JS only when that changes (Performance rule 7).
    */
   readonly onDragMove: (dx: number, dy: number) => void;
   readonly onDrop: (canceled: boolean) => void;
@@ -119,26 +122,30 @@ const dropTarget = (
   dx: number,
   dy: number,
   count: number,
+  boundary: number,
 ): number => {
   "worklet";
-  return columns === 1
-    ? reorderTarget({ from: start, distance: dy, rowHeight: height, count })
-    : reorderGridTarget({
-        from: start,
-        dx,
-        dy,
-        cellWidth: width,
-        cellHeight: height,
-        columns,
-        count,
-      });
+  const target =
+    columns === 1
+      ? reorderTarget({ from: start, distance: dy, rowHeight: height, count })
+      : reorderGridTarget({
+          from: start,
+          dx,
+          dy,
+          cellWidth: width,
+          cellHeight: height,
+          columns,
+          count,
+        });
+  return withinDragGroup(start, target, boundary);
 };
 
 /**
  * The drag machinery of a list of [count] items laid out in [cells]: [move]
  * takes a drop (from, to), true once it reorders the items, which then land
  * in place in the frame the new order renders. [bottomInset] is the chrome
- * the list scrolls under. The first window mounts in one render, so a first
+ * the list scrolls under. The first [boundary] items are a group of their own (0: none):
+ * a drag stops where its item's group ends. The first window mounts in one render, so a first
  * visit draws the list once (#1591; it took a few rows a frame before, #1440,
  * re-rendering the list for each).
  */
@@ -146,10 +153,12 @@ export const useListDrag = ({
   count,
   cells,
   bottomInset,
+  boundary,
   move,
 }: {
   count: number;
   cells: DragCells;
+  boundary: number;
   bottomInset: number;
   move: (from: number, to: number) => boolean;
 }): ListDrag => {
@@ -157,14 +166,18 @@ export const useListDrag = ({
   const rowHeight = cells.height;
   const rowCount = Math.ceil(count / columns);
   const countRef = useRef(count);
+  const boundaryRef = useRef(boundary);
   const moveRef = useRef(move);
-  // The item count as the UI thread reads it, and the place it last told JS of (-1 between drags).
+  // The item count and boundary as the UI thread reads them, and the place it last told JS of (-1 between drags).
   const itemCount = useSharedValue(count);
+  const groupEnd = useSharedValue(boundary);
   const told = useSharedValue(-1);
   useLayoutEffect(() => {
     countRef.current = count;
+    boundaryRef.current = boundary;
     moveRef.current = move;
     itemCount.set(count);
+    groupEnd.set(boundary);
   });
 
   const scrollRef = useAnimatedRef<Animated.ScrollView>();
@@ -172,6 +185,7 @@ export const useListDrag = ({
   const hover = useSharedValue(-1);
   const dragX = useSharedValue(0);
   const dragY = useSharedValue(0);
+  const fingerX = useSharedValue(0);
   const translation = useSharedValue(0);
   const fingerY = useSharedValue(0);
   const startScroll = useSharedValue(0);
@@ -184,13 +198,25 @@ export const useListDrag = ({
       hover,
       dragX,
       dragY,
+      fingerX,
       translation,
       fingerY,
       startScroll,
       scroll: scrolled,
       reduceMotion,
     }),
-    [active, hover, dragX, dragY, translation, fingerY, startScroll, scrolled, reduceMotion],
+    [
+      active,
+      hover,
+      dragX,
+      dragY,
+      fingerX,
+      translation,
+      fingerY,
+      startScroll,
+      scrolled,
+      reduceMotion,
+    ],
   );
   useScrollOffset(scrollRef, drag.scroll);
   const contentHeight = useSharedValue(0);
@@ -263,7 +289,7 @@ export const useListDrag = ({
 
   const landOn = (dx: number, dy: number) => {
     if (from.current < 0) return;
-    const next = dropTarget(cells, from.current, dx, dy, countRef.current);
+    const next = dropTarget(cells, from.current, dx, dy, countRef.current, boundaryRef.current);
     if (next === target.current) return;
     target.current = next;
     drag.hover.set(next);
@@ -277,17 +303,30 @@ export const useListDrag = ({
     return {
       onDragBegin: (index) => latest.current.onDragBegin(index),
       onDrop: (canceled) => latest.current.onDrop(canceled),
-      onDragMove: (dx, dy) => {
+      onDragMove: (fingerX, fingerY) => {
         "worklet";
         const start = active.get();
         if (start === -1) return;
-        const next = dropTarget(shape, start, dx, dy, itemCount.get());
+        const count = itemCount.get();
+        const { dx, dy } = dragInGroup({
+          from: start,
+          dx: fingerX,
+          dy: fingerY,
+          cellWidth: shape.width,
+          cellHeight: shape.height,
+          columns: shape.columns,
+          count,
+          boundary: groupEnd.get(),
+        });
+        dragX.set(dx);
+        dragY.set(dy);
+        const next = dropTarget(shape, start, dx, dy, count, groupEnd.get());
         if (next === (told.get() === -1 ? start : told.get())) return;
         told.set(next);
         scheduleOnRN(landOnLatest, dx, dy);
       },
     };
-  }, [columns, cellWidth, rowHeight, active, itemCount, told]);
+  }, [columns, cellWidth, rowHeight, active, dragX, dragY, itemCount, groupEnd, told]);
   const { onDragMove } = handlers;
 
   // Near the top or bottom edge, the dragged item scrolls the list, faster the
@@ -305,13 +344,15 @@ export const useListDrag = ({
       maxSpeed: SCROLL_STEP,
     });
     if (step === 0) return;
+    // Stopped where its group ends, the item doesn't scroll the list on without it.
+    const past = drag.translation.get() + drag.scroll.get() - drag.startScroll.get();
+    if ((past - drag.dragY.get()) * step > 0) return;
     const max = Math.max(0, contentHeight.get() - box.height);
     const next = Math.min(max, Math.max(0, drag.scroll.get() + step));
     if (next === drag.scroll.get()) return;
     scrollTo(scrollRef, 0, next, false);
     drag.scroll.set(next);
-    drag.dragY.set(drag.translation.get() + next - drag.startScroll.get());
-    onDragMove(drag.dragX.get(), drag.dragY.get());
+    onDragMove(drag.fingerX.get(), drag.translation.get() + next - drag.startScroll.get());
   }, false);
 
   const onDragBegin = (index: number) => {
@@ -379,8 +420,18 @@ export const useDragCell = ({
   liftedColor: string | undefined;
   handlers: DragHandlers;
 }) => {
-  const { active, hover, dragX, dragY, translation, fingerY, startScroll, scroll, reduceMotion } =
-    drag;
+  const {
+    active,
+    hover,
+    dragX,
+    dragY,
+    fingerX,
+    translation,
+    fingerY,
+    startScroll,
+    scroll,
+    reduceMotion,
+  } = drag;
   const { columns, width, height } = cells;
 
   // Other items make way for the dragged one.
@@ -424,6 +475,7 @@ export const useDragCell = ({
       "worklet";
       startScroll.set(scroll.get());
       translation.set(0);
+      fingerX.set(0);
       dragX.set(0);
       dragY.set(0);
       fingerY.set(event.absoluteY);
@@ -435,9 +487,8 @@ export const useDragCell = ({
       "worklet";
       translation.set(event.translationY);
       fingerY.set(event.absoluteY);
-      dragX.set(columns > 1 ? event.translationX : 0);
-      dragY.set(event.translationY + scroll.get() - startScroll.get());
-      onDragMove(dragX.get(), dragY.get());
+      fingerX.set(columns > 1 ? event.translationX : 0);
+      onDragMove(fingerX.get(), event.translationY + scroll.get() - startScroll.get());
     },
     onDeactivate: (event) => {
       "worklet";

@@ -2,18 +2,20 @@
 import assert from "node:assert/strict";
 import { beforeEach, describe, test } from "node:test";
 
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
 import {
   removeDislikes,
   restoreDislikes,
   selectDislikedTracks,
   selectDislikes,
+  selectListedDislikes,
   setDislikes,
 } from "./dislikes.ts";
 import { selectFavoriteTrackIds, setFavorites } from "./playHistory.ts";
 import * as schema from "./schema.ts";
-import { addTrack, openTestDatabase, type TestDatabase } from "./testDatabase.ts";
+import { linkToSong, streamCandidate } from "./songs.ts";
+import { addTrack, openTestDatabase, traceQueries, type TestDatabase } from "./testDatabase.ts";
 
 let db: TestDatabase;
 
@@ -188,5 +190,134 @@ describe("the Library's songs the dislikes are about", () => {
     setDislikes(db, [song("yt:abc", "Get Lucky")], 1_000);
     removeDislikes(db, ["yt:abc"], 2_000);
     assert.deepEqual(selectDislikedTracks(db), []);
+  });
+});
+
+describe("the dislikes Disliked songs lists", () => {
+  const streamed = (videoId: string, artworkUrl: string | null) => ({
+    videoId,
+    title: "Contact",
+    artists: ["Daft Punk"],
+    album: null,
+    albumId: null,
+    durationMs: 240_000,
+    explicit: false,
+    artworkUrl,
+  });
+  const link = (videoId: string, artworkUrl: string | null) => {
+    const { candidate, credit } = streamCandidate(streamed(videoId, artworkUrl), null);
+    return linkToSong(db, candidate, credit).songId;
+  };
+  const listed = () =>
+    selectListedDislikes(db).map(({ key, track, artworkUrl }) => ({
+      key,
+      track: track?.id ?? null,
+      artworkUrl,
+    }));
+
+  test("each with the Library's song, by its Track id or its video, a missing one too", () => {
+    const lucky = addTrack(db, { title: "Get Lucky" });
+    const contact = addTrack(db, { title: "Contact" });
+    db.update(schema.tracks)
+      .set({ videoId: "abc", path: null })
+      .where(eq(schema.tracks.id, contact))
+      .run();
+    setDislikes(db, [song(String(lucky), "Get Lucky")], 1_000);
+    setDislikes(db, [song("yt:abc", "Contact")], 2_000);
+    assert.deepEqual(listed(), [
+      { key: "yt:abc", track: contact, artworkUrl: null },
+      { key: String(lucky), track: lucky, artworkUrl: null },
+    ]);
+    assert.equal(selectListedDislikes(db)[0]!.track?.path, null);
+  });
+
+  test("a YT Music song has the cover saved with it", () => {
+    link("abc", "https://img.example/song");
+    setDislikes(db, [song("yt:abc", "Contact")], 1_000);
+    assert.deepEqual(listed(), [
+      { key: "yt:abc", track: null, artworkUrl: "https://img.example/song" },
+    ]);
+  });
+
+  test("else the cover it last played with, else the candidate catalog's", () => {
+    const songId = link("abc", null);
+    for (const [at, url] of [
+      [1, "https://img.example/older"],
+      [2, "https://img.example/played"],
+      [3, null],
+    ] as const)
+      db.run(sql`INSERT INTO play_events
+        (song_id, video_id, counted, started_at, listened_ms, end_reason, streamed_song)
+        VALUES (${songId}, 'abc', 1, ${at}, 1000, 'completed', ${JSON.stringify(streamed("abc", url))})`);
+    db.run(sql`INSERT INTO candidate_songs (video_id, song, first_seen_at, last_seen_at)
+      VALUES ('new', ${JSON.stringify(streamed("new", "https://img.example/candidate"))}, 1, 1)`);
+    setDislikes(db, [song("yt:abc", "Contact")], 2_000);
+    setDislikes(db, [song("yt:new", "Motherboard")], 1_000);
+    assert.deepEqual(
+      listed().map(({ artworkUrl }) => artworkUrl),
+      ["https://img.example/played", "https://img.example/candidate"],
+    );
+  });
+
+  /** Plays of a stream, the oldest first, each with its cover. */
+  const streams = (videoId: string, ...covers: readonly (string | null)[]) => {
+    for (const [at, url] of covers.entries())
+      db.run(sql`INSERT INTO play_events
+        (video_id, counted, started_at, listened_ms, end_reason, streamed_song)
+        VALUES (${videoId}, 1, ${at}, 1000, 'completed', ${JSON.stringify(streamed(videoId, url))})`);
+  };
+  const downloaded = (videoId: string, artworkHash?: string) => {
+    const track = addTrack(db, { title: "Contact", ...(artworkHash && { artworkHash }) });
+    db.update(schema.tracks).set({ videoId }).where(eq(schema.tracks.id, track)).run();
+    return track;
+  };
+
+  test("a Library song with no artwork has the cover it last streamed with, however often its file played", () => {
+    link("abc", null);
+    const track = downloaded("abc");
+    streams("abc", "https://img.example/older", "https://img.example/played", "", null);
+    for (let at = 10; at < 40; at++)
+      db.run(sql`INSERT INTO play_events
+        (track_id, counted, started_at, listened_ms, end_reason, snapshot)
+        VALUES (${track}, 1, ${at}, 1000, 'completed', '{"title":"Contact","artist":"Daft Punk"}')`);
+    setDislikes(db, [song("yt:abc", "Contact")], 1_000);
+    assert.deepEqual(listed(), [
+      { key: "yt:abc", track, artworkUrl: "https://img.example/played" },
+    ]);
+  });
+
+  test("a play removed from Listening History still tells its song's cover", () => {
+    link("abc", null);
+    streams("abc", "https://img.example/played");
+    db.run(sql`UPDATE play_events SET removed = 1`);
+    setDislikes(db, [song("yt:abc", "Contact")], 1_000);
+    assert.equal(listed()[0]?.artworkUrl, "https://img.example/played");
+  });
+
+  test("plays are searched only for a song with no artwork otherwise", () => {
+    link("own", null);
+    link("saved", "https://img.example/song");
+    downloaded("own", "contact");
+    for (const video of ["own", "saved"]) streams(video, "https://img.example/played");
+    setDislikes(db, [song("yt:own", "Contact"), song("yt:saved", "Contact")], 1_000);
+    const { queries } = traceQueries(db, () => selectListedDislikes(db));
+    assert.deepEqual(
+      queries.filter((query) => query.sql.includes("play_events")),
+      [],
+    );
+  });
+
+  test("a song nothing knows, or whose file is gone, has neither", () => {
+    setDislikes(db, [song("yt:unknown", "Beyond"), song("999", "Deleted")], 1_000);
+    assert.deepEqual(listed(), [
+      { key: "yt:unknown", track: null, artworkUrl: null },
+      { key: "999", track: null, artworkUrl: null },
+    ]);
+  });
+
+  test("a removed dislike isn't listed", () => {
+    setDislikes(db, [song("7", "Get Lucky")], 1_000);
+    removeDislikes(db, ["7"], 2_000);
+    assert.deepEqual(listed(), []);
   });
 });

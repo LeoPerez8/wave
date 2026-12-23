@@ -45,6 +45,7 @@ import {
   PLAYLIST_PRESENCE_SCENARIOS,
 } from "./selectionScenarios";
 import { PARTY_SCENARIOS } from "./partyScenarios";
+import { PINNED_PLAYLIST_SCENARIOS } from "./pinnedPlaylistScenarios";
 import { queueRestored } from "./playlistQueue";
 import { removeDownloadsScenarios } from "./removeDownloadsScenarios";
 import { typeInto } from "./typeInto";
@@ -100,6 +101,7 @@ export const CANVAS_SCENARIOS: readonly CanvasScenario[] = [
   ...LIBRARY_EDITOR_SCENARIOS,
   ...LIBRARY_HEALTH_SCENARIOS,
   ...PARTY_SCENARIOS,
+  ...PINNED_PLAYLIST_SCENARIOS,
   ...removeDownloadsScenarios((album) => openAlbumMenu(album)),
   {
     name: "song-card-open",

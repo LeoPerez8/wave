@@ -4,11 +4,17 @@ import { describe, test } from "node:test";
 import {
   PLAYLIST_SORTS,
   choosePlaylistSort,
+  keepPinnedPlaylists,
   movePlaylist,
+  moveShownPlaylist,
+  parsePinnedPlaylists,
   parsePlaylistOrder,
+  pinPlaylist,
   samePlaylistOrder,
   sortKey,
+  showPlaylists,
   sortPlaylists,
+  storedPinnedPlaylists,
   storedPlaylistOrder,
   type PlaylistSort,
 } from "./index.ts";
@@ -246,5 +252,121 @@ describe("telling orders apart", () => {
       samePlaylistOrder({ sort: "name", order: [1] }, { sort: "added", order: [1] }),
       false,
     );
+  });
+});
+
+type Named = ReturnType<typeof playlist>;
+
+describe("pinned playlists", () => {
+  // By name: A B C D E. Newest first: E D C B A.
+  const [a, b, c, d, e] = ["A", "B", "C", "D", "E"].map((name, index) =>
+    playlist(index + 1, name, index + 1),
+  ) as [Named, Named, Named, Named, Named];
+  const all = [a, b, c, d, e];
+  const shownAs = (
+    pinned: readonly number[],
+    sort: "name" | "added" | "played" | "custom",
+    order: readonly number[] = [],
+  ) =>
+    showPlaylists(
+      all,
+      {
+        sort,
+        order,
+        lastPlayed: new Map([
+          [b.id, 5 * DAY],
+          [d.id, 9 * DAY],
+        ]),
+      },
+      pinned,
+    );
+  const order = (
+    pinned: readonly number[],
+    sort: "name" | "custom",
+    arranged?: readonly number[],
+  ) => names(shownAs(pinned, sort, arranged).playlists).join("");
+
+  test("come first under every sort, each group in that sort", () => {
+    const pinned = [e.id, b.id];
+    const under = (sort: "name" | "added" | "played" | "custom", arranged?: readonly number[]) =>
+      names(shownAs(pinned, sort, arranged).playlists).join("");
+    assert.equal(under("name"), "BEACD");
+    assert.equal(under("added"), "EBDCA");
+    assert.equal(under("played"), "BEDAC");
+    assert.equal(under("custom", [c.id, e.id, a.id, b.id, d.id]), "EBCAD");
+  });
+
+  test("the sort without pins stays at hand, for Find; ids of playlists gone count for nothing", () => {
+    const shown = shownAs([99, d.id], "name");
+    assert.equal(names(shown.sorted).join(""), "ABCDE");
+    assert.equal(shown.pinnedCount, 1);
+  });
+
+  test("a new playlist in Custom goes on top of the unpinned ones", () => {
+    assert.equal(order([a.id], "custom", [b.id, a.id, c.id, d.id]), "AEBCD");
+  });
+
+  test("a move rearranges its own group and leaves the other's order alone", () => {
+    const pinned = [b.id, d.id];
+    const shown = shownAs(pinned, "name");
+    assert.equal(names(shown.playlists).join(""), "BDACE");
+    const rest = moveShownPlaylist(shown, 4, 2);
+    assert.equal(rest?.sort, "custom");
+    assert.equal(order(pinned, "custom", rest?.order), "BDEAC");
+    // Unpinned, both go back to the places they had by name.
+    assert.equal(order([], "custom", rest?.order), "EBADC");
+    const top = moveShownPlaylist(shown, 1, 0);
+    assert.equal(order(pinned, "custom", top?.order), "DBACE");
+    assert.equal(order([], "custom", top?.order), "ADCBE");
+  });
+
+  test("unpinning after picking Custom puts it where the sort had it", () => {
+    const chosen = choosePlaylistSort(
+      { sort: "name", order: [], lastPlayed: NOTHING_PLAYED },
+      "custom",
+      all,
+    );
+    assert.equal(order([d.id], "custom", chosen.order), "DABCE");
+    assert.equal(order([], "custom", chosen.order), "ABCDE");
+  });
+
+  test("no move leaves its group, or the list", () => {
+    const shown = shownAs([b.id, d.id], "name");
+    assert.equal(moveShownPlaylist(shown, 1, 2), null);
+    assert.equal(moveShownPlaylist(shown, 2, 1), null);
+    assert.equal(moveShownPlaylist(shown, 4, 5), null);
+    assert.equal(moveShownPlaylist(shown, 0, -1), null);
+    assert.equal(moveShownPlaylist(shown, 3, 3), null);
+  });
+
+  test("with none pinned, or all, a move goes anywhere", () => {
+    const none = moveShownPlaylist(shownAs([], "name"), 0, 4);
+    assert.equal(order([], "custom", none?.order), "BCDEA");
+    const ids = all.map(({ id }) => id);
+    const every = moveShownPlaylist(shownAs(ids, "name"), 0, 4);
+    assert.equal(order(ids, "custom", every?.order), "BCDEA");
+  });
+
+  test("pinning and unpinning; a second time changes nothing", () => {
+    const pinned = pinPlaylist([], 3, true);
+    assert.deepEqual(pinned, [3]);
+    assert.equal(pinPlaylist(pinned, 3, true), pinned);
+    assert.deepEqual(pinPlaylist([3, 4], 3, false), [4]);
+    assert.equal(pinPlaylist(pinned, 4, false), pinned);
+  });
+
+  test("a deleted playlist's pin waits for its Undo, then goes", () => {
+    const pinned = [a.id, b.id];
+    assert.equal(keepPinnedPlaylists(pinned, [b, c], new Set([a.id])), pinned);
+    assert.deepEqual(keepPinnedPlaylists(pinned, [b, c], new Set()), [b.id]);
+    assert.equal(keepPinnedPlaylists(pinned, all, new Set()), pinned);
+  });
+
+  test("are stored and read back; none stores nothing and anything unreadable is none", () => {
+    assert.equal(storedPinnedPlaylists([]), null);
+    assert.deepEqual(parsePinnedPlaylists(storedPinnedPlaylists([3, 1])), [3, 1]);
+    for (const stored of [null, "not json", "[1]", '{"pinned":7}'])
+      assert.deepEqual(parsePinnedPlaylists(stored), []);
+    assert.deepEqual(parsePinnedPlaylists('{"pinned":[2,"x",2,1.5,null]}'), [2]);
   });
 });

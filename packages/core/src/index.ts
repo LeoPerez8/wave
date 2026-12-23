@@ -280,6 +280,14 @@ export {
   readFraming,
 } from "./imageFraming.ts";
 export type { FramingSquare, FramingView, ImageFraming, ImageSize } from "./imageFraming.ts";
+export {
+  COVER_AT_REST,
+  COVER_SHAPE,
+  coverDropCloses,
+  dragCover,
+  pinchCover,
+} from "./coverViewer.ts";
+export type { CoverTouch } from "./coverViewer.ts";
 export { elapsedWavePath } from "./elapsedWave.ts";
 export type { ElapsedWave } from "./elapsedWave.ts";
 export {
@@ -313,11 +321,13 @@ export { pixelPalette } from "./pixelPalette.ts";
 export { pressAfterUiTap, settleSheet, sheetTap } from "./sheet.ts";
 export type { PressAfterUiTap, SheetDrag, SheetState, SheetTouch } from "./sheet.ts";
 export {
+  dragInGroup,
   reorderGridShift,
   reorderGridTarget,
   reorderScrollSpeed,
   reorderShift,
   reorderTarget,
+  withinDragGroup,
 } from "./reorder.ts";
 export type { ReorderDrag, ReorderEdge, ReorderGridDrag, ReorderRow } from "./reorder.ts";
 export {
@@ -787,19 +797,27 @@ export type { PlaylistLayout } from "./playlistLayout.ts";
 export { keepAddToPlaylistOrder, sortPlaylistsForAdd } from "./addToPlaylistOrder.ts";
 export type { AddToPlaylistChoice } from "./addToPlaylistOrder.ts";
 export {
+  PINNED_PLAYLISTS_SETTING,
   PLAYLIST_ORDER_SETTING,
   PLAYLIST_SORTS,
   choosePlaylistSort,
+  keepPinnedPlaylists,
   movePlaylist,
+  moveShownPlaylist,
+  parsePinnedPlaylists,
   parsePlaylistOrder,
+  pinPlaylist,
   samePlaylistOrder,
+  showPlaylists,
   sortPlaylists,
+  storedPinnedPlaylists,
   storedPlaylistOrder,
 } from "./playlistSort.ts";
 export type {
   PlaylistOrder,
   PlaylistOrdering,
   PlaylistSort,
+  ShownPlaylists,
   SortablePlaylist,
 } from "./playlistSort.ts";
 export {
@@ -1124,6 +1142,7 @@ export {
   selectedCount,
   selectedInOrder,
   selectionOf,
+  selectionWithin,
   toggleSelected,
   withSelectedKept,
 } from "./selection.ts";
@@ -3583,7 +3602,7 @@ export type {
 } from "./dislikes.ts";
 export { dislikeSkipsPlaying } from "./dislikeSkip.ts";
 export { dislikedSongRows } from "./dislikedSongsPage.ts";
-export type { DislikedSongRow } from "./dislikedSongsPage.ts";
+export type { DislikedSongRow, ListedDislike } from "./dislikedSongsPage.ts";
 export { queuedToast } from "./queuedToast.ts";
 export type { FavoriteSource } from "./favoriteToast.ts";
 
@@ -3973,7 +3992,9 @@ export {
   RECOGNIZED_SONGS_KEPT,
   recognizedSongArtwork,
   recognizedSongDays,
+  recognizedSongsActedOn,
   recognizedSongsDropped,
+  type RecognizedLibrary,
   type RecognizedSongDay,
   type RecognizedSongTime,
 } from "./recognizedSongs.ts";

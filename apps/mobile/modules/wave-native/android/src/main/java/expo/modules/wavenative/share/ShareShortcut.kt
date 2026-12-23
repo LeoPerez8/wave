@@ -7,6 +7,7 @@ import android.os.Build
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
+import expo.modules.wavenative.launch.LauncherShortcut
 import expo.modules.wavenative.launcher.LauncherIconSwitcher
 import expo.modules.wavenative.log.WaveLog
 
@@ -15,7 +16,7 @@ import expo.modules.wavenative.log.WaveLog
  * category, so the share sheet shows Wave in its direct-share row for shared text. Picking
  * it sends the share target's SEND intent to MainActivity, which [SharedTextInbox] takes
  * like any other share. The share target is in the shortcuts file the `shareShortcut`
- * config plugin writes.
+ * config plugin writes. The shortcuts of Wave's icon ([LauncherShortcut]) are published with it.
  */
 object ShareShortcut {
   /** One id, so publishing again replaces the shortcut rather than adding a second. */
@@ -25,8 +26,8 @@ object ShareShortcut {
   private const val CATEGORY = "dev.leoperez.wave.category.IMPORT_SHARED_LINK"
 
   /**
-   * Publishes the shortcut, or replaces it with an up-to-date one, off the main thread.
-   * It belongs to the launcher icon that is on, with its icon, so call this again after
+   * Publishes the shortcuts, or replaces them with up-to-date ones, off the main thread.
+   * They belong to the launcher icon that is on, with its icon, so call this again after
    * the icon is switched: Android drops a shortcut whose launcher entry is turned off.
    */
   fun publish(context: Context) {
@@ -40,19 +41,16 @@ object ShareShortcut {
     val packageManager = context.packageManager
     val launcher = packageManager.getLaunchIntentForPackage(context.packageName)?.component ?: return
     val icon = packageManager.getActivityInfo(launcher, 0).iconResource
-    // The static entry stays disabled: this dynamic one is labelled from NativeText, in Wave's language.
-    val mic = context.resources.getIdentifier("ic_recognize_shortcut", "mipmap", context.packageName)
-    val recognize = ShortcutInfoCompat.Builder(context, "wave_recognize_song")
-      .setShortLabel(NativeText.get("recognize"))
-      .setIcon(IconCompat.createWithResource(context, mic))
-      .setActivity(launcher)
-      .setIntent(Intent("dev.leoperez.wave.action.RECOGNIZE").setClassName(context, "expo.modules.wavenative.recognize.RecognizeShortcutActivity"))
-      .build()
-    ShortcutManagerCompat.pushDynamicShortcut(context, recognize)
+    // The static entries stay disabled: these dynamic ones are labelled from NativeText, in Wave's language.
+    for (shortcut in LauncherShortcut.entries) {
+      val info = shortcut.info(context, launcher) { context.resources.getIdentifier(it, "mipmap", context.packageName) }
+      ShortcutManagerCompat.pushDynamicShortcut(context, info)
+    }
     val shortcut = ShortcutInfoCompat.Builder(context, ID)
       .setShortLabel(NativeText.get("importWave"))
       .setIcon(IconCompat.createWithResource(context, icon))
       .setActivity(launcher)
+      .setRank(LauncherShortcut.entries.size)
       // Required, but the share sheet sends the share target's SEND intent instead.
       .setIntent(
         Intent(Intent.ACTION_MAIN).setComponent(LauncherIconSwitcher.launchTarget(packageManager, launcher)),

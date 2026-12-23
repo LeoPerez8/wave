@@ -43,6 +43,7 @@ import { AndroidBack } from "@/overlay/AndroidBack";
 import { FollowCurrentRoute } from "@/library/routes";
 import { useCopiedLinkToasts } from "@/library/copiedLinkOffer";
 import { useOpenedLinks } from "@/library/openedLinks";
+import { useLauncherShortcuts } from "@/launcher/launcherShortcuts";
 import { useOpenSharedText } from "@/library/sharedText";
 import { YtLibraryPickerHost } from "@/library/YtLibraryPickerHost";
 import { launchScanDone } from "@/library/replacementDuplicates";
@@ -104,6 +105,8 @@ export default function RootLayout() {
   useOpenSharedText(granted);
   // A wave:// link opens its page, one that came while Wave was starting too.
   useOpenedLinks(granted);
+  // Search or Shuffle Favorites, picked from Wave's icon.
+  useLauncherShortcuts(granted);
   // A song link copied in another app is offered in a toast on the way back to Wave.
   useCopiedLinkToasts(granted);
   useRecognizeRequests(granted);

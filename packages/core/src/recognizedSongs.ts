@@ -1,5 +1,7 @@
 import { localDays } from "./localDays.ts";
 import type { AppLanguage } from "./localisation.ts";
+import { queueSongTrackId, type QueueSong, type UnsearchedSong } from "./playlistEntries.ts";
+import { heardSong, type RecognizeTrack } from "./recognition.ts";
 import type { RecognizeMatch } from "./recognizeTile.ts";
 import type { SongRowArtwork, SongRowFiles } from "./songRowView.ts";
 import type { YtSong } from "./ytMusic.ts";
@@ -65,4 +67,40 @@ export const recognizedSongArtwork = <S extends YtSong>(
   if (files !== null) return { kind: "file", files };
   const url = match.result?.song.artworkUrl ?? null;
   return url === null ? { kind: "placeholder" } : { kind: "remote", url, size: "thumbnail" };
+};
+
+/** The Library as a kept match looks its song up: its songs, and the one a song without a file is. */
+export interface RecognizedLibrary<L extends RecognizeTrack> {
+  readonly tracks: readonly L[];
+  readonly find: (song: UnsearchedSong) => L | null;
+}
+
+/**
+ * The songs selected [matches] act as, in their order: the Library song or the YT Music song
+ * each resolved to, and an unsearched song for one never found. A match whose lookup was
+ * cancelled, or whose Library song is gone, is looked for in the Library again, as its card
+ * does. A song recognized more than once is acted on once.
+ */
+export const recognizedSongsActedOn = <L extends RecognizeTrack, S extends YtSong>(
+  matches: readonly RecognizeMatch<S>[],
+  { tracks, find }: RecognizedLibrary<L>,
+): readonly QueueSong<S, L>[] => {
+  const byId = new Map(tracks.map((track) => [track.id, track]));
+  const actsAs = ({ song: heard, result }: RecognizeMatch<S>): QueueSong<S, L> => {
+    if (result?.kind === "stream") return { source: "stream", song: result.song };
+    if (result === null || result.kind === "library") {
+      const known = result === null ? undefined : byId.get(result.trackId);
+      const track = known ?? find(heardSong(heard));
+      if (track !== null) return { source: "library", track };
+    }
+    const { title, artists, album, durationMs, artworkUrl } = result?.song ?? heardSong(heard);
+    return { source: "unsearched", song: { title, artists, album, durationMs, artworkUrl } };
+  };
+  const songs = new Map<string, QueueSong<S, L>>();
+  for (const match of matches) {
+    const song = actsAs(match);
+    const id = queueSongTrackId(song);
+    if (!songs.has(id)) songs.set(id, song);
+  }
+  return [...songs.values()];
 };

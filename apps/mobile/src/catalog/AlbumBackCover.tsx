@@ -2,6 +2,7 @@ import { largeCoverRadius } from "@wave/core";
 import { View } from "react-native";
 
 import { Artwork } from "@/catalog/Artwork";
+import { openCoverViewer } from "@/catalog/CoverViewer";
 import { CELL } from "@/catalog/grid";
 import {
   HeadActionButton,
@@ -12,6 +13,7 @@ import {
 import { HiddenSkeletonBox, HiddenSkeletonLine, PlayShuffleSkeleton } from "@/catalog/Skeletons";
 import { CompactTitleMark } from "@/components/CompactTitle";
 import { Text } from "@/components/Text";
+import { useLocalisation } from "@/localisation/localisation";
 import { Press } from "@/motion/Press";
 import { DownloadProgressLine } from "@/ytmusic/DownloadGroupControls";
 
@@ -29,7 +31,7 @@ export interface BackCoverArtist {
 
 /**
  * Every album's head, a Library album's and a YT Music album's alike (#2575): the cover
- * centred, then the title, artist, furniture (with the download icon at its end), the
+ * centred (a tap opens it large), then the title, artist, furniture (with the download icon at its end), the
  * download's progress and Play / Shuffle, all centred under it. Until the album is known
  * ([title] undefined) a still cover and title line stand in; while its page loads
  * ([loading]) the furniture and Play / Shuffle are skeletons.
@@ -63,7 +65,7 @@ export function AlbumBackCover({
         {title === undefined ? (
           <HiddenSkeletonBox width={BACK_COVER} height={BACK_COVER} radius={radius} />
         ) : (
-          <Artwork uri={artworkUri} size={BACK_COVER} radius={radius} />
+          <PageCover title={title} uri={artworkUri} radius={radius} />
         )}
       </View>
       <View className="items-center" style={{ gap: CELL / 2 }}>
@@ -97,6 +99,39 @@ export function AlbumBackCover({
         )
       )}
     </View>
+  );
+}
+
+/** The cover, a button that opens it at the screen's width (`CoverViewer`) when there is one. */
+function PageCover({
+  title,
+  uri,
+  radius,
+}: {
+  title: string;
+  uri: string | undefined;
+  radius: number;
+}) {
+  const { library } = useLocalisation().strings;
+  const cover = <Artwork uri={uri} size={BACK_COVER} radius={radius} />;
+  if (uri === undefined) return cover;
+  return (
+    <Press
+      accessibilityRole="button"
+      accessibilityLabel={library.viewCover(title)}
+      depth={0.02}
+      onPress={({ currentTarget }) =>
+        openCoverViewer({
+          title,
+          uri,
+          pageSide: BACK_COVER,
+          // A number only on the old architecture.
+          from: typeof currentTarget === "number" ? null : currentTarget,
+        })
+      }
+    >
+      {cover}
+    </Press>
   );
 }
 

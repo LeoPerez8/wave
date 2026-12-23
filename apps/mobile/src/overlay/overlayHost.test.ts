@@ -284,6 +284,29 @@ test("a card opened without a press dims the whole window", async () => {
   assert.equal(flatStyle(veil[0] as ReactTestInstance).borderWidth, undefined);
 });
 
+test("an overlay that fills the window has no veil, card or glass, and hides the screens from a screen reader", async () => {
+  probe().reader = true;
+  const host = await mount();
+  await act(() => {
+    overlay.openOverlay({
+      label: "Cover of Transa",
+      fills: true,
+      render: () => createElement("text", null, "cover"),
+    });
+  });
+  const [fill] = host.root.findAll((node) => node.props.testID === "overlay-fill");
+  assert.equal(fill?.findAll((node) => (node.type as unknown) === "text").length, 1);
+  assert.equal(fill.findAll((node) => (node.type as unknown) === "glass").length, 0);
+  assert.equal(
+    host.root.findAll((node) => flatStyle(node).backgroundColor === "#00000040").length,
+    0,
+  );
+  const [screens] = host.root.findAll((node) => node.props.nativeID === "backdrop");
+  assert.equal(screens?.props.importantForAccessibility, "no-hide-descendants");
+  await act(() => void overlay.dismissTopOverlay());
+  assert.equal(screens.props.importantForAccessibility, "auto");
+});
+
 test("a menu is placed by one render after its hidden layout, before its first frame", async () => {
   await mount();
   const before = commits;

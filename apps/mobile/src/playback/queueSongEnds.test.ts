@@ -470,3 +470,28 @@ test("commands overlapping song ends leave Wave and the player on one song", asy
     await overlap(seed);
   }
 });
+
+test("a Recap gives the queue back, unless something else plays by then (#2670)", async () => {
+  const recap = async () => {
+    await playAlbum(["a", "b"]);
+    const loan = await runtime.runPromise(
+      queue.Queue.use((service) => service.borrow) as Effect.Effect<import("./Queue.ts").QueueLoan>,
+    );
+    void runtime.runPromise(loan.play(track("r")) as Effect.Effect<void>);
+    await settle();
+    assert.deepEqual(shown(), ["[r]", "r"]);
+    return async () => {
+      void runtime.runPromise(loan.giveBack as Effect.Effect<void>);
+      await settle();
+    };
+  };
+  await (
+    await recap()
+  )();
+  assert.deepEqual(shown(), ["[a] b", "a"]);
+
+  const close = await recap();
+  await playAlbum(["f", "g"]);
+  await close();
+  assert.deepEqual(shown(), ["[f] g", "f"]);
+});

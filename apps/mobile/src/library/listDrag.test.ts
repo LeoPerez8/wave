@@ -53,15 +53,22 @@ const layoutEvent = (height: number) =>
     Drag["onLayout"]
   >[0];
 
-const mountList = (count: number) => {
+const LIST: Parameters<typeof useListDrag>[0]["cells"] = { columns: 1, width: 0, height: ROW };
+
+const mountList = (count: number, boundary = 0, cells = LIST) => {
   const renders: Drag[] = [];
+  const moves: number[][] = [];
   function List() {
     renders.push(
       useListDrag({
         count,
-        cells: { columns: 1, width: 0, height: ROW },
+        cells,
         bottomInset: 0,
-        move: () => false,
+        boundary,
+        move: (from, to) => {
+          moves.push([from, to]);
+          return false;
+        },
       }),
     );
     return null;
@@ -70,7 +77,7 @@ const mountList = (count: number) => {
   act(() => {
     renderer = create(createElement(List));
   });
-  return { renders, unmount: () => act(() => renderer!.unmount()) };
+  return { renders, moves, unmount: () => act(() => renderer!.unmount()) };
 };
 
 test("a first mount renders once, with the screen and the screen below it, from the screen's height", () => {
@@ -107,6 +114,83 @@ test("a list taller than the screen widens the window to cover it", () => {
   try {
     act(() => list.renders.at(-1)!.onLayout(layoutEvent(SCREEN * 1.5)));
     assert.equal(list.renders.at(-1)!.indices.length, (SCREEN * 1.5 * 2) / ROW);
+  } finally {
+    list.unmount();
+  }
+});
+
+test("a drag stops where its item's group ends, and drops there", () => {
+  const list = mountList(6, 2);
+  try {
+    const { drag, handlers } = list.renders.at(-1)!;
+    const dragBy = (from: number, dy: number) => {
+      drag.active.set(from);
+      handlers.onDragBegin(from);
+      handlers.onDragMove(0, dy);
+      const stopped = drag.dragY.get();
+      handlers.onDrop(false);
+      return stopped;
+    };
+    // The first of the two pinned, pulled to the foot of the list.
+    assert.equal(dragBy(0, ROW * 5), ROW);
+    // The last of the rest, pulled above the pinned ones.
+    assert.equal(dragBy(5, -ROW * 5), -ROW * 3);
+    assert.deepEqual(list.moves, [
+      [0, 1],
+      [5, 2],
+    ]);
+  } finally {
+    list.unmount();
+  }
+});
+
+test("a tile of the grid goes anywhere in its group, across and down, and stops at the boundary", () => {
+  const [ACROSS, DOWN] = [180, 230];
+  const list = mountList(9, 3, { columns: 2, width: ACROSS, height: DOWN });
+  try {
+    const { drag, handlers } = list.renders.at(-1)!;
+    /** Holds tile [from], moves it by [across] and [down] cells and lets go; where it stood, in cells. */
+    const dragBy = (from: number, across: number, down: number) => {
+      drag.active.set(from);
+      handlers.onDragBegin(from);
+      handlers.onDragMove(across * ACROSS, down * DOWN);
+      const stood = [drag.dragX.get() / ACROSS, drag.dragY.get() / DOWN];
+      handlers.onDrop(false);
+      return stood;
+    };
+    // Three pinned: 0 1 / 2, and the rest from beside the third: 3 / 4 5 / 6 7 / 8.
+    assert.deepEqual(dragBy(0, 1, 0), [1, 0]);
+    assert.deepEqual(dragBy(0, 0, 1), [0, 1]);
+    assert.deepEqual(dragBy(4, 1, 1), [1, 1]);
+    assert.deepEqual(dragBy(8, 1, -2), [1, -2]);
+    // Past the boundary: the third pinned stays on its side, the rest below the pinned ones.
+    assert.deepEqual(dragBy(2, 0, 3), [0, 0]);
+    assert.deepEqual(dragBy(5, 0, -2), [0, -1]);
+    assert.deepEqual(list.moves, [
+      [0, 1],
+      [0, 2],
+      [4, 7],
+      [8, 5],
+      [2, 2],
+      [5, 3],
+    ]);
+  } finally {
+    list.unmount();
+  }
+});
+
+test("two pinned tiles fill the grid's first row: they swap across and go no lower", () => {
+  const list = mountList(6, 2, { columns: 2, width: 180, height: 230 });
+  try {
+    const { drag, handlers } = list.renders.at(-1)!;
+    drag.active.set(0);
+    handlers.onDragBegin(0);
+    handlers.onDragMove(0, 250);
+    assert.deepEqual([drag.dragX.get(), drag.dragY.get()], [0, 0]);
+    handlers.onDragMove(180, 250);
+    assert.deepEqual([drag.dragX.get(), drag.dragY.get()], [180, 0]);
+    handlers.onDrop(false);
+    assert.deepEqual(list.moves, [[0, 1]]);
   } finally {
     list.unmount();
   }

@@ -6,12 +6,14 @@
  * dislike stays as a tombstone until the account has it (`syncRows.ts`).
  * Kept free of Expo for the store tests.
  */
-import { ytTrackId, type DislikedSong } from "@wave/core";
+import { ytTrackId, type DislikedSong, type ListedDislike } from "@wave/core";
 import { and, desc, eq, inArray, like, notLike, sql } from "drizzle-orm";
 
 import type { LibraryDatabase } from "./database.ts";
 import * as schema from "./schema.ts";
+import { selectSongsWithIds } from "./songOrder.ts";
 import { stamped } from "./sync.ts";
+import type { TrackRow } from "./tracks.ts";
 
 /** SQLite caps the variables in one statement; batches stay well under it. */
 const BATCH = 200;
@@ -217,4 +219,94 @@ export const selectDislikedTracks = (db: LibraryDatabase): DislikedTrack[] => {
     )
     .all();
   return [...new Map([...byVideo, ...byTrack].map((track) => [track.id, track])).values()];
+};
+
+/** How many of a video's newest plays are looked at for a cover. */
+const COVER_PLAYS = 10;
+
+/**
+ * The online covers [songIds] were last streamed with. Only a streamed play has one, so they are
+ * found by the song's videos and its Library file's plays are never read, however many. A video
+ * has the same cover on every play: when its newest ones have none, older ones aren't searched. A
+ * play removed from Listening History still tells its song's cover, as `songArtwork` reads it.
+ */
+const selectPlayedCovers = (
+  db: LibraryDatabase,
+  songIds: readonly number[],
+): ReadonlyMap<number, string> => {
+  const covers = new Map<number, string>();
+  if (songIds.length === 0) return covers;
+  const videos = db.all<{ songId: number; artworkUrl: string | null }>(
+    sql`SELECT a.song_id AS "songId", (SELECT cover FROM (
+        SELECT coalesce(nullif(json_extract(p.streamed_song, '$.artworkUrl'), ''),
+          nullif(json_extract(p.snapshot, '$.artworkUrl'), '')) AS cover
+        FROM play_events AS p WHERE p.video_id = substr(a.alias, 3)
+        ORDER BY p.id DESC LIMIT ${COVER_PLAYS}
+      ) WHERE cover IS NOT NULL LIMIT 1) AS "artworkUrl"
+      FROM json_each(${JSON.stringify([...new Set(songIds)])}) AS s
+      JOIN song_aliases AS a ON a.song_id = s.value AND a.alias >= 'v:' AND a.alias < 'v;'`,
+  );
+  for (const { songId, artworkUrl } of videos)
+    if (artworkUrl !== null && !covers.has(songId)) covers.set(songId, artworkUrl);
+  return covers;
+};
+
+/**
+ * Every dislike kept, the newest first, as Settings › Disliked songs lists it: with the Library's
+ * song it is about (by its video, its Track id, or another file of the same song, one with a file
+ * first) and, for one with no artwork there, the online cover saved with the song or the candidate
+ * catalog, else the one it was last streamed with.
+ */
+export const selectListedDislikes = (db: LibraryDatabase): ListedDislike<TrackRow>[] => {
+  const found = new Map(
+    db
+      .all<{
+        songKey: string;
+        songId: number | null;
+        trackId: number | null;
+        artworkUrl: string | null;
+      }>(
+        sql`WITH disliked AS (
+          SELECT song_key,
+            CASE WHEN song_key LIKE ${`${YT_KEY}%`} THEN substr(song_key, ${YT_KEY.length + 1}) END AS video,
+            CASE WHEN song_key NOT LIKE ${`${YT_KEY}%`} THEN CAST(song_key AS INTEGER) END AS track
+          FROM dislikes WHERE NOT deleted
+        ), linked AS (
+          SELECT *, coalesce(
+            (SELECT song_id FROM song_aliases WHERE alias = 'v:' || disliked.video LIMIT 1),
+            (SELECT song_id FROM song_files WHERE track_id = disliked.track)
+          ) AS song FROM disliked
+        )
+        SELECT song_key AS "songKey", song AS "songId",
+          coalesce(
+            (SELECT id FROM tracks WHERE video_id = linked.video ORDER BY path IS NULL, id LIMIT 1),
+            (SELECT id FROM tracks WHERE id = linked.track),
+            (SELECT t.id FROM song_files AS f JOIN tracks AS t ON t.id = f.track_id
+              WHERE f.song_id = linked.song ORDER BY t.path IS NULL, t.id LIMIT 1)
+          ) AS "trackId",
+          coalesce(
+            (SELECT nullif(artwork_url, '') FROM songs WHERE id = linked.song),
+            (SELECT nullif(json_extract(c.song, '$.artworkUrl'), '')
+              FROM candidate_songs AS c WHERE c.video_id = linked.video)
+          ) AS "artworkUrl"
+        FROM linked`,
+      )
+      .map((row) => [row.songKey, row]),
+  );
+  const ids = [...found.values()].flatMap(({ trackId }) => trackId ?? []);
+  const tracks = new Map(selectSongsWithIds(db, ids).map((track) => [track.id, track]));
+  const trackOf = (id: number | null) => (id === null ? null : (tracks.get(id) ?? null));
+  const coverless = [...found.values()].flatMap(({ songId, trackId, artworkUrl }) => {
+    const track = trackOf(trackId);
+    return songId === null || artworkUrl || track?.artworkPath || track?.thumbPath ? [] : songId;
+  });
+  const played = selectPlayedCovers(db, coverless);
+  return selectDislikes(db).map((song) => {
+    const { songId = null, trackId = null, artworkUrl = null } = found.get(song.key) ?? {};
+    return {
+      ...song,
+      track: trackOf(trackId),
+      artworkUrl: artworkUrl ?? (songId === null ? null : (played.get(songId) ?? null)),
+    };
+  });
 };
