@@ -420,9 +420,9 @@ function* varietySteps<S extends RankedRadioSong>(
     );
     return order.map(([index]) => each.songs[index]!);
   }
-  // Unfilled pools decide whether to read a radio on: with enough artists in reach, the others fill
-  // what the picked ones' shares leave, and another page wouldn't raise those shares.
-  if (limited && (size > 0 || ordered.length < wanted))
+  // Unfilled pools decide whether to read a radio on: when every artist's songs together fill a
+  // batch within the shares, the picked ones' limits are no reason to.
+  if (limited && (size > 0 || !(yield* fillsWithinShares())))
     for (const each of [seed, liked])
       for (const index of each.taken.keys()) {
         yield;
@@ -432,6 +432,25 @@ function* varietySteps<S extends RankedRadioSong>(
           selectedMost: selectedShare,
         });
       }
+  function* fillsWithinShares(): Generator<void, boolean> {
+    const songs = new Map<string, number>();
+    const streams = new Map<string, number>();
+    let [all, fresh] = [0, 0];
+    for (const each of [seed, liked])
+      for (const [index, artist] of each.artists.entries()) {
+        yield;
+        if (!each.usable[index]) continue;
+        const most = shareOf(each.distances[index]!);
+        const held = songs.get(artist) ?? 0;
+        if (held < most) all++;
+        songs.set(artist, held + 1);
+        if (each.songs[index]!.source !== "stream") continue;
+        const heldStreams = streams.get(artist) ?? 0;
+        if (heldStreams < most) fresh++;
+        streams.set(artist, heldStreams + 1);
+      }
+    return all >= places && fresh >= Math.round(places * Math.max(0, Math.min(1, session.ytShare)));
+  }
   const varied = { seed: yield* kept(seed), liked: yield* kept(liked) };
   // The files of another genre fill last, whoever sings them; a faithful session takes none here.
   if (size === 0 || session.faithful) return varied;
