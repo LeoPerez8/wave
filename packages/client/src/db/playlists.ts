@@ -851,6 +851,8 @@ export interface PlaylistLinkRead {
   readonly entries: readonly {
     readonly itemId: number;
     readonly playlistId: number;
+    readonly id: string;
+    readonly addedAt: number;
     readonly ytSong: string;
   }[];
   readonly library: readonly {
@@ -913,6 +915,8 @@ export const readPlaylistLinks = (
     .select({
       itemId: playlistItems.id,
       playlistId: playlistItems.playlistId,
+      id: playlistItems.syncId,
+      addedAt: playlistItems.addedAt,
       ytSong: playlistItems.ytSong,
     })
     .from(playlistItems)
@@ -933,9 +937,7 @@ export const readPlaylistLinks = (
     )
     .orderBy(asc(playlistItems.playlistId), ...IN_ORDER)
     .all()
-    .flatMap(({ itemId, playlistId, ytSong }) =>
-      ytSong === null ? [] : [{ itemId, playlistId, ytSong }],
-    );
+    .flatMap(({ ytSong, ...entry }) => (ytSong === null ? [] : [{ ...entry, ytSong }]));
   if (entries.length === 0) return null;
   if (trackIds === undefined) library.push(...db.select(columns).from(tracks).where(hasFile).all());
   // An entry can become only one of [library]'s songs: only their places in playlists matter.
@@ -950,7 +952,13 @@ export const readPlaylistLinks = (
     trackIds !== undefined && library.length === 0
       ? []
       : db
-          .select({ playlistId: playlistItems.playlistId, trackId: playlistItems.trackId })
+          .select({
+            itemId: playlistItems.id,
+            playlistId: playlistItems.playlistId,
+            id: playlistItems.syncId,
+            addedAt: playlistItems.addedAt,
+            trackId: playlistItems.trackId,
+          })
           .from(playlistItems)
           .where(
             and(
@@ -962,9 +970,7 @@ export const readPlaylistLinks = (
             ),
           )
           .all()
-          .flatMap(({ playlistId, trackId }) =>
-            trackId === null ? [] : [{ playlistId, trackId }],
-          );
+          .flatMap(({ trackId, ...entry }) => (trackId === null ? [] : [{ ...entry, trackId }]));
   return { entries, library, held };
 };
 
@@ -978,9 +984,9 @@ export function* playlistLinkSteps(
 ): Generator<void, PlaylistEntryLinks> {
   if (read === null) return { links: [], drops: [] };
   const entries: StreamedPlaylistEntry[] = [];
-  for (const { itemId, playlistId, ytSong } of read.entries) {
-    const stored = decode(playlistId, ytSong);
-    if (stored !== null) entries.push({ itemId, playlistId, song: stored.song });
+  for (const { ytSong, ...entry } of read.entries) {
+    const stored = decode(entry.playlistId, ytSong);
+    if (stored !== null) entries.push({ ...entry, song: stored.song });
     yield;
   }
   return yield* playlistEntryLinkSteps(entries, read.library, read.held);
@@ -1009,13 +1015,21 @@ export const writePlaylistLinks = (
       kept.add(id);
   }
   let changed = 0;
-  for (const { itemId, trackId } of found.links) {
+  for (const { itemId, trackId, replaces } of found.links) {
     if (!kept.has(trackId)) continue;
     db.update(playlistItems)
       .set({ trackId, ytSong: null, ...stamped(playlistItems, now) })
       .where(and(eq(playlistItems.id, itemId), isNull(playlistItems.trackId), live))
       .run();
     changed++;
+    if (replaces === undefined) continue;
+    db.update(playlistItems)
+      .set({ deleted: true, removedAt: null, ...stamped(playlistItems, now) })
+      .where(
+        and(inArray(playlistItems.id, [...replaces]), eq(playlistItems.trackId, trackId), live),
+      )
+      .run();
+    changed += replaces.length;
   }
   for (let i = 0; i < found.drops.length; i += LINK_CHUNK) {
     db.update(playlistItems)
@@ -1035,9 +1049,9 @@ export const writePlaylistLinks = (
  * Turns the YT Music and unavailable entries of every playlist that the
  * Library tracks [trackIds] (just downloaded; the whole Library when not
  * given, as a scan does once it ends) positively are (Core's
- * `playlistEntryLinks`) into those tracks, in the same place; an entry whose
- * track its playlist already holds is removed instead (a tombstone). Each
- * change is stamped at [now]. Returns how many entries it changed. Does
+ * `playlistEntryLinks`) into those tracks, in the same place; of the entries of
+ * one track in a playlist, the one added first stays and the others are removed
+ * (a tombstone). Each change is stamped at [now]. Returns how many entries it changed. Does
  * nothing (one small query) while no playlist holds such an entry. Run it
  * inside the caller's transaction. A scan's whole-library link runs these
  * same parts apart (`readPlaylistLinks`, `playlistLinkSteps`,
