@@ -5,6 +5,7 @@ import {
   compareStrings,
   foldAccentsAndCase,
   normalizeSearchText,
+  seededRandom,
   sortKey,
   sortPlaylistSongs,
 } from "./index.ts";
@@ -100,12 +101,9 @@ test("every unit of the table folds as before: alone, repeated and beside each n
 });
 
 /** Repeatable pseudo-random integers below [limit]. */
-const seededRandom = (seed: number) => {
-  let state = seed;
-  return (limit: number): number => {
-    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
-    return Math.floor((state / 2 ** 32) * limit);
-  };
+const randomBelow = (seed: string) => {
+  const random = seededRandom(seed);
+  return (limit: number): number => Math.floor(random() * limit);
 };
 
 const randomName = (random: (limit: number) => number): string => {
@@ -125,7 +123,7 @@ const randomName = (random: (limit: number) => number): string => {
 };
 
 test("random names fold as before", () => {
-  const random = seededRandom(2694);
+  const random = randomBelow("2694");
   for (let i = 0; i < 40_000; i++) assertUnchanged(randomName(random));
 });
 
@@ -141,7 +139,7 @@ test("names fold as people read them", () => {
 });
 
 test("a playlist sorts by each name in the order it had, both ways", () => {
-  const random = seededRandom(7);
+  const random = randomBelow("playlist");
   // Few distinct names, so equal keys (which keep Custom order) are common.
   const names = Array.from({ length: 150 }, () => randomName(random));
   const entries = Array.from({ length: 1000 }, (_, id) => ({

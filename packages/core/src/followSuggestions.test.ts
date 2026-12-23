@@ -1,6 +1,5 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { averageThreadMs } from "./threadTime.ts";
 import {
   catalogueOf,
   FOLLOW_SUGGESTIONS_PAGE,
@@ -375,32 +374,30 @@ test("the owner is a light listener while no artist has more than 10 counted pla
   assert.equal(lightListener([played("Aurora", 11), played("Björk", 3)]), false);
 });
 
-test("an owner's whole listening ranks in about the time it takes to key each name once", () => {
-  // 2,000 played artists, most with as many plays as several others (ties go by name),
-  // 800 of them in the last 90 days and 300 followed: Settings › Followed Artists ranks
-  // them on the JS thread, where working a name's keys out is what costs. The `’` keeps the
-  // names off the folding table (#2694), so keying stays the larger cost this compares with.
-  const names = Array.from({ length: 2_000 }, (_, i) => `Ártist’s ${i} & The Band`);
+test("an owner's whole listening ranks without working any name's keys out twice", (t) => {
+  // 100 played artists, most with as many plays as another (ties go by name), 40 of them in
+  // the last 90 days and 15 followed: Settings › Followed Artists ranks
+  // them on the JS thread, where working a name's keys out is what costs. Folding a name reads
+  // each of its letters, so the letters read count the keys worked out, on any machine.
+  const names = Array.from({ length: 100 }, (_, i) => `Ártist ${i} & The Band`);
   const allTime = names.map((name, i) => played(name, 11 + (i % 40)));
-  const recent = allTime.slice(0, 800).map((artist, i) => played(artist.name, 1 + (i % 12)));
-  const excluded = names.slice(0, 300).map(followArtistKey);
-  const median = (run: () => void) => {
+  const recent = allTime.slice(0, 40).map((artist, i) => played(artist.name, 1 + (i % 12)));
+  const excluded = names.slice(0, 15).map(followArtistKey);
+  const reads = t.mock.method(String.prototype, "charCodeAt").mock;
+  const lettersRead = (run: () => void): number => {
+    reads.resetCalls();
     run();
-    const times: number[] = [];
-    for (let round = 0; round < 9; round++) {
-      times.push(averageThreadMs(16, run));
-    }
-    return times.sort((a, b) => a - b)[4]!;
+    return reads.callCount();
   };
-  const keying = median(() => {
+  const keying = lettersRead(() => {
     for (const name of names) {
       followArtistKey(name);
       sortKey(name);
     }
   });
-  const ranking = median(() => followSuggestions({ recent, allTime, excluded, shown: 5 }));
-  assert.ok(
-    ranking < keying * 3,
-    `ranking took ${ranking} ms, keying every name once ${keying} ms`,
-  );
+  const ranking = lettersRead(() => followSuggestions({ recent, allTime, excluded, shown: 5 }));
+  reads.restore();
+  // Were folding to stop reading letters this way, this count would guard nothing.
+  assert.ok(keying >= 2 * names.join("").length, `keying read ${keying} letters`);
+  assert.ok(ranking <= keying, `ranking read ${ranking} letters, keying each name once ${keying}`);
 });

@@ -9,6 +9,7 @@ import {
   releaseAnswerKey,
   releaseDue,
   releaseShownDate,
+  seededRandom,
   storedSyncedBucket,
   syncedBucket,
   typedReleaseDateOf,
@@ -275,11 +276,8 @@ describe("which song a typed date is for", () => {
       );
       return keys.length === 1 ? entry(keys[0]!) : null;
     };
-    let seed = 2693;
-    const pick = <A>(values: readonly A[]): A => {
-      seed = (Math.imul(seed, 1_664_525) + 1_013_904_223) >>> 0;
-      return values[Math.floor((seed / 2 ** 32) * values.length)]!;
-    };
+    const random = seededRandom("2693");
+    const pick = <A>(values: readonly A[]): A => values[Math.floor(random() * values.length)]!;
     const randomSong = () => ({
       title: pick(["Intro", "INTRO", "Água", "agua", 'Say "Hi"', "東京", ""]),
       artist: pick(["The xx", "xx", "Björk", "bjork", "A\\B"]),
