@@ -612,6 +612,7 @@ const recentSearchesKept = async (): Promise<void> => {
       kind: "song",
       source: "library",
       libraryId: -1,
+      // not UI text: a made-up song
       title: "Marés",
       artist: "Os Faróis",
       artists: ["Os Faróis"],
@@ -625,6 +626,7 @@ const recentSearchesKept = async (): Promise<void> => {
   await readLibrary((store) =>
     store.rememberOpened({
       kind: "album",
+      // not UI text: a made-up album
       title: "Someone Like Anyone (Live in Porto)",
       artist: "Kings of Nowhere",
       artists: ["Kings of Nowhere"],

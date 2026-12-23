@@ -119,7 +119,8 @@ export function CardRow({
 }: {
   lead: ReactNode;
   title: string;
-  detail: string;
+  /** The second line; none leaves the title alone, centred at the same height. */
+  detail?: string | undefined;
   /** A glyph before the detail line's text. */
   detailLead?: ReactNode;
   /** What sits at the row's end (a changed dot). */
@@ -141,7 +142,9 @@ export function CardRow({
     <Press
       onIntent={selecting ? undefined : onIntent}
       accessibilityRole={selecting ? "checkbox" : "button"}
-      accessibilityLabel={`${title}, ${detail}${extraLabel === undefined ? "" : `, ${extraLabel}`}`}
+      accessibilityLabel={[title, detail, extraLabel]
+        .filter((part) => part !== undefined)
+        .join(", ")}
       accessibilityState={selecting ? { checked } : undefined}
       onPress={onPress}
       onLongPress={onLongPress}
@@ -158,9 +161,11 @@ export function CardRow({
         {lead}
         <View className="flex-1 justify-center">
           <CardTitle>{title}</CardTitle>
-          <CardDetail size="body" lead={detailLead}>
-            {detail}
-          </CardDetail>
+          {detail !== undefined && (
+            <CardDetail size="body" lead={detailLead}>
+              {detail}
+            </CardDetail>
+          )}
         </View>
         {trail}
       </View>

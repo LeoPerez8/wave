@@ -426,6 +426,20 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
       "A tap on a streamed result asks whether the Library has it as a file, so its Magic Queue starts from the file (#958). Nothing follows the finder while rows render.",
     capabilities: ["ytmusic/libraryFinder.ts#currentLibraryFinder"],
   },
+  "search/openRecent.ts#librarySongNow": {
+    howOften:
+      "Once per tap on a Library song among the recent searches whose saved id no longer names it; finder reads are shared per Library version.",
+    reason:
+      "A song a scan gave another id is found again by its names, so the tap plays it and never the song that has its id now (#2662). Showing the list reads nothing.",
+    capabilities: ["ytmusic/libraryFinder.ts#currentLibraryFinder"],
+  },
+  "search/openRecent.ts#playRecentSong": {
+    howOften:
+      "Once per tap on a streamed song among the recent searches while YT Music is off; finder reads are shared per Library version.",
+    reason:
+      "With YT Music off the tap plays the Library's file of the song when it has one, as search does (#2662). Showing the list reads nothing.",
+    capabilities: ["ytmusic/libraryFinder.ts#currentLibraryFinder"],
+  },
   "search/playFromLyricLine.ts#isCurrent": {
     howOften:
       "Once per streamed lyric result's time tapped while a Library song plays; finder reads are shared per Library version.",

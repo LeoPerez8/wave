@@ -4,19 +4,18 @@ import { ICON, joinArtists, RADIUS, type OpenedResult } from "@wave/core";
 import type { RecentSearch } from "@wave/client/db/recentSearches";
 import { artworkUri } from "@wave/client/artworkUri";
 import type { ReactNode } from "react";
-import { ScrollView, useWindowDimensions, View } from "react-native";
+import { ScrollView, View } from "react-native";
 
 import { ArtistImage } from "@/catalog/ArtistImage";
 import { Artwork } from "@/catalog/Artwork";
-import { CardRow, CardTitle } from "@/catalog/cards/CardParts";
+import { CardRow } from "@/catalog/cards/CardParts";
 import { CatalogLine } from "@/catalog/CatalogLine";
-import { CELL, grid, twoLineRowHeight } from "@/catalog/grid";
+import { CELL, grid } from "@/catalog/grid";
 import { useChromeInset } from "@/chrome/chrome";
 import { EmptyState } from "@/components/EmptyState";
 import { IconButton } from "@/components/IconButton";
 import { TextButton } from "@/components/TextButton";
 import { useLocalisation } from "@/localisation/localisation";
-import { Press } from "@/motion/Press";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import { openRecentResult } from "./openRecent";
@@ -72,28 +71,17 @@ function OpenedRow({
 
 /** A text's row: Search's glyph where the others have their cover, at their height. */
 function TextRow({ query, onPress }: { query: string; onPress: () => void }) {
-  const { fontScale } = useWindowDimensions();
   const secondary = useThemeColor("secondary");
   return (
-    <Press
-      accessibilityRole="button"
-      accessibilityLabel={query}
-      onPress={onPress}
-      haptic="selection"
-      depth={0.015}
-    >
-      <View
-        className="flex-row items-center"
-        style={{ height: twoLineRowHeight(fontScale), gap: CELL * 1.5 }}
-      >
+    <CardRow
+      lead={
         <View className="items-center" style={{ width: grid.rowCover }}>
           <IconSearch size={ICON.small.size} color={secondary} strokeWidth={ICON.small.stroke} />
         </View>
-        <View className="flex-1">
-          <CardTitle>{query}</CardTitle>
-        </View>
-      </View>
-    </Press>
+      }
+      title={query}
+      onPress={onPress}
+    />
   );
 }
 
