@@ -1366,6 +1366,7 @@ export type {
   LibraryReads,
 } from "./libraryQueries.ts";
 export { compareNames } from "./compareNames.ts";
+export { keepSame } from "./keepSame.ts";
 export { BACKGROUND_WORK_LIMITS, createBackgroundWork, runStepSlice } from "./backgroundWork.ts";
 export { HOME_WORK_QUIET, homeWorkOpensAt } from "./homeWorkQuiet.ts";
 export type { HomeWorkQuiet, HomeWorkQuietLimits } from "./homeWorkQuiet.ts";

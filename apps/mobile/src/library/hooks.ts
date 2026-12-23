@@ -6,6 +6,7 @@ import {
   type CollectionKind,
   type FavoriteEntry,
   type FavoritePlays,
+  type LibraryQueryTraits,
   type LibraryReads,
   type StatsFacts,
   type ListeningSums,
@@ -117,9 +118,13 @@ const storeQuery = <A>(
   key: string,
   reads: LibraryReads,
   read: (store: LibraryStore["Service"]) => Effect.Effect<A, LibraryStoreError>,
+  traits?: LibraryQueryTraits<A>,
 ): LibraryQuery<A> =>
   // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
-  libraryQuery(key, reads, LibraryStore.use(read));
+  libraryQuery(key, reads, LibraryStore.use(read), traits);
+
+/** Home's short results: read again unchanged, they draw nothing again (#2705). */
+const KEEPS_SAME = { keepsSame: true } as const;
 
 export const useMissingMenuSound = (ids: number[], videos: string[], playlists: number[]) => {
   const key = JSON.stringify([ids, videos, playlists]);
@@ -279,7 +284,12 @@ const listSongs = storeQuery("songs", TRACKS, (store) => store.listSongs);
 /** What the Library entries count: songs, playlists and Favorites. */
 const COUNTED: LibraryReads = { tracks: true, playlists: true, favorites: true };
 
-const countLibrary = storeQuery("libraryCounts", COUNTED, (store) => store.countLibrary);
+const countLibrary = storeQuery(
+  "libraryCounts",
+  COUNTED,
+  (store) => store.countLibrary,
+  KEEPS_SAME,
+);
 
 /**
  * How many items each Library entry holds, or undefined before the first count
@@ -544,16 +554,23 @@ export const useFavoritePlays = (active: boolean): FavoritePlays | undefined => 
 
 // Home's sections by what they read, so a play doesn't re-read Recently Added
 // or Favorites, and a star doesn't re-read what plays change.
-const readHomeAdded = storeQuery(homeReads.added.key, homeReads.added.reads, homeReads.added.read);
+const readHomeAdded = storeQuery(
+  homeReads.added.key,
+  homeReads.added.reads,
+  homeReads.added.read,
+  KEEPS_SAME,
+);
 const readHomePlays = storeQuery<HomePlays | undefined>(
   homeReads.plays.key,
   homeReads.plays.reads,
   homeReads.plays.read,
+  KEEPS_SAME,
 );
 const readHomeFavorites = storeQuery(
   homeReads.favorites.key,
   homeReads.favorites.reads,
   homeReads.favorites.read,
+  KEEPS_SAME,
 );
 
 /**
@@ -590,6 +607,7 @@ export const readListeningSums = storeQuery(
   "listeningSums",
   { tracks: true, plays: true },
   (store) => store.listeningSums,
+  KEEPS_SAME,
 );
 
 /**

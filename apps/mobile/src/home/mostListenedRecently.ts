@@ -26,6 +26,7 @@ export const mostListenedRecentlyQuery = (day: string, explicit: boolean) =>
       // A failed read leaves the page out; the Magic Queue page never waits on it.
       Effect.orElseSucceed(() => NONE),
     ),
+    { keepsSame: true },
   );
 
 /**
