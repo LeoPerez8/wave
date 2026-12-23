@@ -876,7 +876,8 @@ jobs:
 
       # Gradle's caches, keyed by what decides the build's dependencies: the lockfile, the app
       # config and plugins prebuild reads, and the Gradle files in the repo (docs/spec.md, Build
-      # and CI › Caches). Main saves a new key's entry after the build; PRs only read it.
+      # and CI › Caches), and check.sh, which decides what the build resolves. Main saves a new
+      # key's entry after the build; PRs only read it.
       - name: Restore Gradle's caches
         id: gradle_cache
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
@@ -884,7 +885,7 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: mobile-gradle-tests-${{ hashFiles('pnpm-lock.yaml', 'apps/mobile/app.config.ts', 'apps/mobile/plugins/**', 'apps/mobile/modules/*/android/**/*.gradle*', 'packages/kotlin-shared/**/*.gradle*', 'packages/kotlin-shared/**/gradle*.properties', 'scripts/ci/prebuilt-bundle.gradle') }}
+          key: mobile-gradle-tests-${{ hashFiles('pnpm-lock.yaml', 'apps/mobile/app.config.ts', 'apps/mobile/plugins/**', 'apps/mobile/modules/*/android/**/*.gradle*', 'packages/kotlin-shared/**/*.gradle*', 'packages/kotlin-shared/**/gradle*.properties', 'scripts/ci/prebuilt-bundle.gradle', 'scripts/ci/check.sh') }}
           restore-keys: mobile-gradle-tests-
 
       - name: Install
@@ -897,10 +898,12 @@ jobs:
       # The Kotlin the phone shares with the desktop builds and tests on its own, with no Android
       # dependency (#1144), and so does the desktop's JVM entry point in it. The modules build
       # inside the generated Android project. PRs build no APK, so this is where their native
-      # code compiles: the app's Kotlin and Java and every native module's.
+      # code compiles: the app's Kotlin and Java and every native module's. Main compiles it too
+      # when it saves the cache below, which must hold the libraries PRs compile with (#2718).
       - name: check.sh native-tests
         env:
           WAVE_LAUNCHER_CACHE: ${{ steps.launcher.outputs.directory }}
+          SAVES_GRADLE_CACHE: ${{ github.ref == 'refs/heads/main' && steps.gradle_cache.outputs.cache-hit != 'true' }}
         run: scripts/ci/check.sh native-tests
 
       - name: Save Gradle's caches
