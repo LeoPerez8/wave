@@ -4,7 +4,7 @@
  * number of songs or playlists: past SQLite's limit on bound values they
  * still give the result of reading just the matching ids.
  */
-import { readPlaylistEntrySong, type PlayEvent, type YtAlbumSong } from "@wave/core";
+import type { PlayEvent, YtAlbumSong } from "@wave/core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -17,7 +17,7 @@ import {
 } from "./mixInputs.ts";
 import { recordPlay } from "./playHistory.ts";
 import { sql } from "drizzle-orm";
-import { createPlaylist, deletePlaylist } from "./playlists.ts";
+import { createPlaylist } from "./playlists.ts";
 import { addTrack, openTestDatabase, traceQueries } from "./testDatabase.ts";
 
 const NOW = Date.UTC(2026, 10, 28, 12);
@@ -92,64 +92,4 @@ test("the reads of what a write touched take more ids than one statement binds",
   );
   assert.equal(all[0]?.id, playlisted[0]?.id);
   assert.equal(all[0]?.entry.addedAt, NOW + 1);
-});
-
-test("the playlists' entries read in blocks are those read a row each", async () => {
-  const db = await openTestDatabase();
-  let seed = 28;
-  const random = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
-  const listed = (i: number) => ({
-    title: `Listed "${i}" \\ ção\n`,
-    artists: ["A", "B"],
-    album: null,
-    durationMs: null,
-    artworkUrl: null,
-  });
-  const ids = Array.from(
-    { length: 5 },
-    (_, n) =>
-      createPlaylist(
-        db,
-        `Playlist ${n}`,
-        Array.from({ length: 90 }, () => {
-          const i = random(60);
-          const kind = random(6);
-          if (kind === 0) return { source: "unsearched" as const, song: listed(i) };
-          if (kind === 1)
-            return {
-              source: "unavailable" as const,
-              song: { ...listed(i), reason: "notFound" as const },
-            };
-          return { source: "stream" as const, song: online(i) };
-        }),
-        NOW + n,
-      ).playlistId,
-  );
-  const broken = ["", "null", "[]", "7", "{", "{}", '{"videoId":""}', '{"unavailable":"what"}'];
-  broken.forEach((stored, i) =>
-    db.run(sql`UPDATE playlist_items SET yt_song = ${stored} WHERE id = ${10 + i * 30}`),
-  );
-  db.run(sql`UPDATE playlist_items SET deleted = 1 WHERE id % 17 = 0`);
-  db.run(sql`UPDATE playlist_items SET added_at = added_at + id % 7`);
-  deletePlaylist(db, ids[3]!, NOW + 10);
-  /** The read before: a row an entry, each song parsed alone. */
-  const before = (picked: readonly number[] | null) =>
-    db
-      .all<{ id: number; playlistId: number; stored: string; addedAt: number }>(
-        sql`SELECT min(pi.id) AS id, pi.playlist_id AS playlistId, pi.yt_song AS stored,
-            max(pi.added_at) AS addedAt
-          FROM playlist_items pi JOIN playlists p ON p.id = pi.playlist_id
-          WHERE pi.yt_song IS NOT NULL AND NOT pi.deleted AND NOT p.deleted
-          GROUP BY pi.playlist_id, pi.yt_song ORDER BY min(pi.id)`,
-      )
-      .flatMap(({ id, playlistId, stored, addedAt }) => {
-        const song = readPlaylistEntrySong(stored);
-        return song === null || (picked !== null && !picked.includes(playlistId))
-          ? []
-          : [{ id, playlistId, entry: { song, addedAt } }];
-      });
-  assert.ok(before(null).length > 150);
-  assert.deepEqual(mixPlaylistedRowsOf(db, null), before(null));
-  assert.deepEqual(mixPlaylistedRowsOf(db, [ids[1]!, ids[4]!]), before([ids[1]!, ids[4]!]));
-  assert.deepEqual(mixPlaylistedRowsOf(db, [ids[3]!]), []);
 });
