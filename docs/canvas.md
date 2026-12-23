@@ -49,6 +49,8 @@ This file is both the spec and the guide for agents. `docs/spec.md` › Canvas p
   - App files under `src/` get the stand-ins for `expo` and `react-native-worklets`.
   - `expo-sqlite/kv-store` resolves to the in-memory store.
   - uniwind's InputAccessoryView wrapper is bypassed on web, because it makes an import cycle.
+  - Routes load at once, as Android loads them (`asyncRoutes` in `app.config.ts`), so a page opened
+    by its URL has the tabs under it and back leads Home.
   - Android resolution is untouched. A guard fails when an Android bundle reaches any file under
     `src/canvas/` or any `.web.ts` file.
 - **Skia.** `index.web.ts` waits for `LoadSkiaWeb` (CanvasKit, from `canvaskit-wasm`, which

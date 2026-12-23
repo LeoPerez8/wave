@@ -14,6 +14,7 @@ import { artworkUri } from "@wave/client/artworkUri";
 import { memo, useEffect, useMemo } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 
+import { useLegendListRef } from "@/lib/legendListRef";
 import { AlbumCardRow } from "@/catalog/cards/AlbumCard";
 import { CELL, grid, twoLineRowHeight } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
@@ -164,8 +165,10 @@ function CoverList({ health }: { health: LibraryHealth }) {
   const shown = useStagedRows(rows, true, height, fontScale);
   const bottomRoom = useListBottomRoom();
   const ids = health.counts.cover.ids;
+  const list = useLegendListRef();
   return (
     <LegendList
+      ref={list}
       className="flex-1"
       renderScrollComponent={heldListScroll}
       data={shown}

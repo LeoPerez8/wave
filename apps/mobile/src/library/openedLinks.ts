@@ -1,15 +1,30 @@
+import { linkPath, TAB_PATH, tabOfPath } from "@wave/core";
 import { router, type Href } from "expo-router";
 import { useEffect } from "react";
 
+import { openTab } from "@/chrome/openTab";
 import { WaveNative } from "@/native/waveNative";
 import { leaveNowPlayingFor } from "@/nowPlaying/leaveNowPlaying";
 
+import { currentPath } from "./routes";
 import { waveLinkPath } from "./systemPath";
 
 /** Opens the `wave://` link waiting for Wave, if any. */
 const openPendingLink = (): void => {
   const link = WaveNative.takeOpenedLink();
-  if (link !== null) leaveNowPlayingFor(() => router.navigate(waveLinkPath(link) as Href));
+  if (link === null) return;
+  leaveNowPlayingFor(() => {
+    const showing = currentPath();
+    const path = linkPath(showing, waveLinkPath(link));
+    const page = path.split("?")[0]!;
+    const tab = tabOfPath(page);
+    // A tab itself comes forward, as from a shortcut of Wave's icon.
+    if (tab !== null && TAB_PATH[tab] === page) openTab(tab);
+    // Over the page showing, so back returns to it: `navigate` would put one album or invite in
+    // place of another. The page showing itself doesn't open twice.
+    else if (page === showing) router.navigate(path as Href);
+    else router.push(path as Href);
+  });
 };
 
 /**

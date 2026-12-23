@@ -1,4 +1,5 @@
 import { AnimatedLegendList } from "@legendapp/list/reanimated";
+import { useLegendListRef } from "@/lib/legendListRef";
 import { useListScroll } from "@/lib/useListScroll";
 import { useLocalisation } from "@/localisation/localisation";
 import { usePositions } from "@/lib/usePositions";
@@ -276,12 +277,14 @@ function RankedEntityList<A extends { readonly id: number | string }>({
   const bottomInset = useChromeInset();
   const rowHeight = twoLineRowHeight(useWindowDimensions().fontScale);
   const { legendProps } = useListScroll(0);
+  const list = useLegendListRef();
   const renderItem = useCallback(
     ({ item, index }: { item: Ranked<A>; index: number }) => renderRow(item, index),
     [renderRow],
   );
   return (
     <AnimatedLegendList
+      ref={list}
       {...legendProps}
       renderScrollComponent={heldAnimatedListScroll}
       className="flex-1"

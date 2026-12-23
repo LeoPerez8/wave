@@ -1,4 +1,5 @@
 import { AnimatedLegendList } from "@legendapp/list/reanimated";
+import { useLegendListRef } from "@/lib/legendListRef";
 import { useListScroll } from "@/lib/useListScroll";
 
 import { followSearchLine, listMounts, type FollowedArtist } from "@wave/core";
@@ -71,6 +72,7 @@ function FollowList({
   // The Look preview bar floats at the bottom: the last row scrolls clear of it.
   const previewBarRoom = usePreviewBarRoom();
   const { legendProps } = useListScroll(0);
+  const list = useLegendListRef();
   const mounted = useStagedCount(
     listMounts({
       count: follows.length,
@@ -80,6 +82,7 @@ function FollowList({
   );
   return (
     <AnimatedLegendList
+      ref={list}
       {...legendProps}
       className="flex-1"
       data={mounted < follows.length ? follows.slice(0, mounted) : follows}

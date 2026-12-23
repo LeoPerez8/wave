@@ -1,6 +1,7 @@
+import { useLegendListRef } from "@/lib/legendListRef";
 import { Text } from "@/components/Text";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
-import { LegendList, type LegendListRef } from "@legendapp/list/react-native";
+import { LegendList } from "@legendapp/list/react-native";
 import {
   downloadListRows,
   downloadRunGroupLine,
@@ -473,7 +474,7 @@ export function DownloadsList({ header }: { header: ReactElement }) {
   );
   const summary = useMemo(() => queuedDownloadsSummary(list.counts, strings), [list, strings]);
   const pauseNotice = useYoutubePauseNotice();
-  const listRef = useRef<LegendListRef>(null);
+  const listRef = useLegendListRef();
   const { drag, rowDrag, moveSong, moveGroup, liftedStyle, scrollRef, container, onLayout } =
     useDownloadsDrag({ list, rows, listRef });
 

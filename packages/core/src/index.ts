@@ -826,6 +826,7 @@ export {
   detailPath,
   inLibraryStack,
   isDetailPath,
+  linkPath,
   playlistAddSongsPath,
   tabOfPath,
 } from "./navigation.ts";
