@@ -1116,6 +1116,7 @@ export {
   selectedCount,
   selectedInOrder,
   selectionOf,
+  selectionWithin,
   toggleSelected,
   withSelectedKept,
 } from "./selection.ts";
@@ -3950,7 +3951,9 @@ export {
   RECOGNIZED_SONGS_KEPT,
   recognizedSongArtwork,
   recognizedSongDays,
+  recognizedSongsActedOn,
   recognizedSongsDropped,
+  type RecognizedLibrary,
   type RecognizedSongDay,
   type RecognizedSongTime,
 } from "./recognizedSongs.ts";

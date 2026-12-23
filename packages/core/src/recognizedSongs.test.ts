@@ -5,9 +5,12 @@ import {
   RECOGNIZED_SONGS_KEPT,
   recognizedSongArtwork,
   recognizedSongDays,
+  recognizedSongsActedOn,
   recognizedSongsDropped,
   type RecognizeMatch,
   type RecognizedSong,
+  type RecognizeTrack,
+  type UnsearchedSong,
 } from "./index.ts";
 
 const at = (year: number, month: number, day: number, hour = 12) =>
@@ -125,4 +128,97 @@ test("a row's cover is Shazam's, then the Library's, then the result's", () => {
   assert.deepEqual(recognizedSongArtwork({ song: SONG, result: null }, null), {
     kind: "placeholder",
   });
+});
+
+const track = (id: number, title = "Song"): RecognizeTrack => ({
+  id,
+  title,
+  artist: "Artist",
+  album: "Album",
+  durationMs: 200_000,
+});
+const libraryMatch = (trackId: number): RecognizeMatch => ({
+  song: SONG,
+  result: {
+    kind: "library",
+    trackId,
+    song: { ...UNSEARCHED, title: "Song (as listed)", durationMs: 200_000 },
+  },
+});
+const videoMatch = (videoId: string): RecognizeMatch => ({
+  song: SONG,
+  result: { kind: "stream", song: { ...UNSEARCHED, videoId, explicit: false } },
+});
+const library = (...tracks: readonly RecognizeTrack[]) => ({
+  tracks,
+  find: (song: UnsearchedSong) => tracks.find(({ title }) => title === song.title) ?? null,
+});
+
+test("a match acts as the Library song or the YT Music song it resolved to", () => {
+  assert.deepEqual(
+    recognizedSongsActedOn([libraryMatch(4), videoMatch("abc")], library(track(3), track(4))),
+    [
+      { source: "library", track: track(4) },
+      { source: "stream", song: { ...UNSEARCHED, videoId: "abc", explicit: false } },
+    ],
+  );
+});
+
+test("a match never found acts as an unsearched song, without why it wasn't found", () => {
+  const notFound: RecognizeMatch = {
+    song: SONG,
+    result: { kind: "unavailable", song: { ...UNSEARCHED, reason: "notFound" } },
+  };
+  const unsearched: RecognizeMatch = {
+    song: SONG,
+    result: { kind: "unsearched", song: { ...UNSEARCHED, title: "Other" } },
+  };
+  assert.deepEqual(recognizedSongsActedOn([notFound, unsearched], library()), [
+    { source: "unsearched", song: UNSEARCHED },
+    { source: "unsearched", song: { ...UNSEARCHED, title: "Other" } },
+  ]);
+});
+
+test("a match whose lookup was cancelled acts as the Library's song when it has it, else unsearched", () => {
+  const cancelled: RecognizeMatch = {
+    song: { ...SONG, artist: "Artist & Guest", album: "Album", coverUrl: "https://shazam/c.jpg" },
+    result: null,
+  };
+  assert.deepEqual(recognizedSongsActedOn([cancelled], library(track(4))), [
+    { source: "library", track: track(4) },
+  ]);
+  assert.deepEqual(recognizedSongsActedOn([cancelled], library()), [
+    {
+      source: "unsearched",
+      song: {
+        title: "Song",
+        artists: ["Artist", "Guest"],
+        album: "Album",
+        durationMs: null,
+        artworkUrl: "https://shazam/c.jpg",
+      },
+    },
+  ]);
+});
+
+test("a match whose Library song is gone acts as another copy of it, else as the song it was", () => {
+  assert.deepEqual(recognizedSongsActedOn([libraryMatch(4)], library(track(9))), [
+    { source: "library", track: track(9) },
+  ]);
+  assert.deepEqual(recognizedSongsActedOn([libraryMatch(4)], library()), [
+    {
+      source: "unsearched",
+      song: { ...UNSEARCHED, title: "Song (as listed)", durationMs: 200_000 },
+    },
+  ]);
+});
+
+test("a song recognized twice is acted on once, where it comes first", () => {
+  assert.deepEqual(
+    recognizedSongsActedOn(
+      [videoMatch("abc"), libraryMatch(4), videoMatch("abc"), libraryMatch(4)],
+      library(track(4)),
+    ).map(({ source }) => source),
+    ["stream", "library"],
+  );
 });
