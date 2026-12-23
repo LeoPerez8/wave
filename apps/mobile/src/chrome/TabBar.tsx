@@ -1,5 +1,5 @@
 import { useRenderCost } from "@/lib/renderCost";
-import { fullRadius, ICON, type TabBarTab } from "@wave/core";
+import { fullRadius, ICON, tabNameScale, type TabBarTab } from "@wave/core";
 import { useTabTrigger } from "expo-router/ui";
 import {
   memo,
@@ -10,7 +10,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import { StyleSheet, View, type GestureResponderEvent } from "react-native";
+import { StyleSheet, useWindowDimensions, View, type GestureResponderEvent } from "react-native";
 import {
   GestureDetector,
   GestureStateManager,
@@ -24,6 +24,7 @@ import { ChangedDot } from "@/catalog/cards/CardParts";
 import { CELL, grid } from "@/catalog/grid";
 import { useInvitesWaiting } from "@/collaboration/invites";
 import { Text } from "@/components/Text";
+import { heldText } from "@/components/textVariants";
 import { Glass } from "@/glass/Glass";
 import { router } from "@/lib/timingRouter";
 import { useLocalisation } from "@/localisation/localisation";
@@ -69,8 +70,8 @@ const action = (actionName: string) => {
 
 type TabProps = {
   name: TabBarTab;
-  /** Show the label under the icon (the Search pill is icon-only). */
-  showLabel?: boolean;
+  /** What the name under the icon scales by (Core's `tabNameScale`); null shows none (the Search pill). */
+  nameScale: number | null;
   /**
    * Gets every tap on this tab; it decides whether to switch, or re-tap the
    * tab on screen (`useTabSwitches`).
@@ -91,7 +92,7 @@ type TriggerNow = {
  * every tab renders on every navigation; it draws again (`TabFace`) only when
  * it gains or loses focus, and taps with its trigger as it is now (#1439).
  */
-function Tab({ name, showLabel = true, onSwitch, onTap }: TabProps) {
+function Tab({ name, nameScale, onSwitch, onTap }: TabProps) {
   const { triggerProps, switchTab } = useTabTrigger({ name });
   const trigger = useRef<TriggerNow>({ switchTab, onPress: triggerProps.onPress });
   useLayoutEffect(() => {
@@ -100,7 +101,7 @@ function Tab({ name, showLabel = true, onSwitch, onTap }: TabProps) {
   return (
     <TabFace
       name={name}
-      showLabel={showLabel}
+      nameScale={nameScale}
       focused={triggerProps.isFocused}
       onSwitch={onSwitch}
       onTap={onTap}
@@ -109,11 +110,10 @@ function Tab({ name, showLabel = true, onSwitch, onTap }: TabProps) {
   );
 }
 
-type TabFaceProps = Required<Pick<TabProps, "showLabel">> &
-  Omit<TabProps, "showLabel"> & {
-    focused: boolean;
-    trigger: RefObject<TriggerNow>;
-  };
+type TabFaceProps = TabProps & {
+  focused: boolean;
+  trigger: RefObject<TriggerNow>;
+};
 
 /**
  * A tab as drawn: teal when it's the current tab, graphite otherwise. A long
@@ -127,7 +127,7 @@ type TabFaceProps = Required<Pick<TabProps, "showLabel">> &
  */
 const TabFace = memo(function TabFace({
   name,
-  showLabel,
+  nameScale,
   focused,
   onSwitch,
   onTap,
@@ -140,6 +140,8 @@ const TabFace = memo(function TabFace({
   const color = focused ? accent : secondary;
   // The Library tab and the Playlists tab show the dot while an invite waits.
   const dotted = useInvitesWaiting(name === "library" || name === "playlists");
+  const { fontScale } = useWindowDimensions();
+  const held = nameScale === null ? undefined : heldText("caption", nameScale, fontScale);
   const face = (tint: string) => (
     <>
       <View>
@@ -150,8 +152,14 @@ const TabFace = memo(function TabFace({
           </View>
         )}
       </View>
-      {showLabel && (
-        <Text numberOfLines={1} variant="caption" tone="none" style={{ color: tint }}>
+      {nameScale !== null && (
+        <Text
+          numberOfLines={1}
+          variant="caption"
+          tone="none"
+          allowFontScaling={held?.allowFontScaling}
+          style={[{ color: tint }, held?.style]}
+        >
           {label}
         </Text>
       )}
@@ -342,6 +350,16 @@ export const TabBar = memo(function TabBar({ onTabTap }: { onTabTap: TabTap }) {
   useEffect(() => followUiTabSwitch(UI_SWITCH, NATIVE), []);
   const insets = useSafeAreaInsets();
   const bar = useTabBar();
+  const { strings } = useLocalisation();
+  const { width, fontScale } = useWindowDimensions();
+  const search = bar.includes("search");
+  const named = bar.filter((tab) => tab !== "search");
+  const pill = width - grid.margin * 2 - (search ? chrome.gap + chrome.tabBar : 0);
+  // The names share one size, a cell apart at least where they grew with the font.
+  const nameScale = tabNameScale(
+    named.map((tab) => tabLook(tab, strings).label),
+    { room: pill / named.length - CELL, fontScale },
+  );
   return (
     <OnFloatingChrome value>
       <View
@@ -357,14 +375,14 @@ export const TabBar = memo(function TabBar({ onTabTap }: { onTabTap: TabTap }) {
       >
         <View className="flex-1 flex-row">
           <Glass backdropId={BACKDROP.tabs} cornerRadius={CORNER} />
-          {bar.map((tab) =>
-            tab === "search" ? null : <Tab key={tab} name={tab} onSwitch={onTabTap} />,
-          )}
+          {named.map((tab) => (
+            <Tab key={tab} name={tab} nameScale={nameScale} onSwitch={onTabTap} />
+          ))}
         </View>
-        {bar.includes("search") && (
+        {search && (
           <View className="flex-row" style={{ width: chrome.tabBar }}>
             <Glass backdropId={BACKDROP.tabs} cornerRadius={CORNER} />
-            <Tab name="search" showLabel={false} onSwitch={onTabTap} onTap={requestSearchFocus} />
+            <Tab name="search" nameScale={null} onSwitch={onTabTap} onTap={requestSearchFocus} />
           </View>
         )}
       </View>
