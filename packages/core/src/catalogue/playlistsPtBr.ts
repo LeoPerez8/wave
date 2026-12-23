@@ -105,6 +105,7 @@ export const playlistsPtBr: typeof playlistsEn = {
   importPlaylists: "Importar playlists",
   moveUp: "Mover para cima",
   moveDown: "Mover para baixo",
+  pinned: "Fixada",
   removed: (count: number): string =>
     plural("pt-BR", count, {
       one: "Música removida da playlist",

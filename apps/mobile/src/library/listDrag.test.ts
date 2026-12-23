@@ -104,18 +104,25 @@ const upTo = (count: number) => Array.from({ length: count }, (_, index) => inde
 /** Where the list opens: past Find in Playlists' field, which waits above the rows. */
 const OPENS_AT = 56;
 
-const mountList = (count: number, { hidden = false } = {}) => {
+const LIST: Parameters<typeof useListDrag>[0]["cells"] = { columns: 1, width: 0, height: ROW };
+
+const mountList = (count: number, { hidden = false, boundary = 0, cells = LIST } = {}) => {
   frames = [];
   phone.inSight = !hidden;
   const renders: Drag[] = [];
+  const moves: number[][] = [];
   function List() {
     renders.push(
       useListDrag({
         count,
-        cells: { columns: 1, width: 0, height: ROW },
+        cells,
         bottomInset: 0,
         initialOffset: OPENS_AT,
-        move: () => false,
+        boundary,
+        move: (from, to) => {
+          moves.push([from, to]);
+          return false;
+        },
       }),
     );
     return null;
@@ -127,6 +134,7 @@ const mountList = (count: number, { hidden = false } = {}) => {
   });
   return {
     renders,
+    moves,
     freeze: (frozen: boolean) => act(() => renderer!.update(screen(frozen))),
     /** The finger or a fling moves the list to [offset], and the next UI frame sees it. */
     scrollTo: (offset: number) =>
@@ -225,12 +233,75 @@ test("a fling past the window before the paint mounts the whole window where it 
   }
 });
 
+test("a drag stops where its item's group ends, and drops there", () => {
+  const list = mountList(6, { boundary: 2 });
+  try {
+    const { drag, handlers } = list.renders.at(-1)!;
+    const dragBy = (from: number, dy: number) => {
+      drag.active.set(from);
+      handlers.onDragBegin(from);
+      handlers.onDragMove(0, dy);
+      const stopped = drag.dragY.get();
+      handlers.onDrop(false);
+      return stopped;
+    };
+    // The first of the two pinned, pulled to the foot of the list.
+    assert.equal(dragBy(0, ROW * 5), ROW);
+    // The last of the rest, pulled above the pinned ones.
+    assert.equal(dragBy(5, -ROW * 5), -ROW * 3);
+    assert.deepEqual(list.moves, [
+      [0, 1],
+      [5, 2],
+    ]);
+  } finally {
+    list.unmount();
+  }
+});
+
 test("opening past Find's field isn't a scroll: the rest still waits for the paint", () => {
   const list = mountList(60);
   try {
     list.scrollTo(OPENS_AT);
     act(() => list.renders.at(-1)!.onLayout(layoutEvent(SCREEN - 140)));
     assert.equal(list.renders.length, 1);
+  } finally {
+    list.unmount();
+  }
+});
+
+test("a tile of the grid goes anywhere in its group, across and down, and stops at the boundary", () => {
+  const [ACROSS, DOWN] = [180, 230];
+  const list = mountList(9, {
+    boundary: 3,
+    cells: { columns: 2, width: ACROSS, height: DOWN },
+  });
+  try {
+    const { drag, handlers } = list.renders.at(-1)!;
+    /** Holds tile [from], moves it by [across] and [down] cells and lets go; where it stood, in cells. */
+    const dragBy = (from: number, across: number, down: number) => {
+      drag.active.set(from);
+      handlers.onDragBegin(from);
+      handlers.onDragMove(across * ACROSS, down * DOWN);
+      const stood = [drag.dragX.get() / ACROSS, drag.dragY.get() / DOWN];
+      handlers.onDrop(false);
+      return stood;
+    };
+    // Three pinned: 0 1 / 2, and the rest from beside the third: 3 / 4 5 / 6 7 / 8.
+    assert.deepEqual(dragBy(0, 1, 0), [1, 0]);
+    assert.deepEqual(dragBy(0, 0, 1), [0, 1]);
+    assert.deepEqual(dragBy(4, 1, 1), [1, 1]);
+    assert.deepEqual(dragBy(8, 1, -2), [1, -2]);
+    // Past the boundary: the third pinned stays on its side, the rest below the pinned ones.
+    assert.deepEqual(dragBy(2, 0, 3), [0, 0]);
+    assert.deepEqual(dragBy(5, 0, -2), [0, -1]);
+    assert.deepEqual(list.moves, [
+      [0, 1],
+      [0, 2],
+      [4, 7],
+      [8, 5],
+      [2, 2],
+      [5, 3],
+    ]);
   } finally {
     list.unmount();
   }
@@ -250,6 +321,26 @@ test("a list built out of sight mounts whole, so the tap that shows it adds no r
     assert.deepEqual(list.renders.at(-1)!.indices, whole);
     await paint();
     assert.equal(list.renders.length, shown, "nothing left for after the tap");
+  } finally {
+    list.unmount();
+  }
+});
+
+test("two pinned tiles fill the grid's first row: they swap across and go no lower", () => {
+  const list = mountList(6, {
+    boundary: 2,
+    cells: { columns: 2, width: 180, height: 230 },
+  });
+  try {
+    const { drag, handlers } = list.renders.at(-1)!;
+    drag.active.set(0);
+    handlers.onDragBegin(0);
+    handlers.onDragMove(0, 250);
+    assert.deepEqual([drag.dragX.get(), drag.dragY.get()], [0, 0]);
+    handlers.onDragMove(180, 250);
+    assert.deepEqual([drag.dragX.get(), drag.dragY.get()], [180, 0]);
+    handlers.onDrop(false);
+    assert.deepEqual(list.moves, [[0, 1]]);
   } finally {
     list.unmount();
   }

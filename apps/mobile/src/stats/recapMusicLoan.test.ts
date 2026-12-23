@@ -59,3 +59,46 @@ test("closing pauses and restores the queue before clearing mute", async () => {
 
   assert.deepEqual(events, ["mute:false", "mute:true", "giveBack", "mute:false"]);
 });
+
+/** A loan whose borrow waits, and what reached the player. */
+const slowLoan = () => {
+  const events: string[] = [];
+  const borrowed = Promise.withResolvers<void>();
+  const music = createRecapMusicLoan<string>({
+    muted: false,
+    borrow: async () => {
+      events.push("borrow");
+      await borrowed.promise;
+      return {
+        play: async (track) => void events.push(`play:${track}`),
+        giveBack: async () => void events.push("giveBack"),
+      };
+    },
+    setMuted: async (muted) => void events.push(`mute:${muted}`),
+    pause: async () => void events.push("pause"),
+    resume: async () => void events.push("resume"),
+  });
+  return { music, events, borrowed };
+};
+
+test("a step still waiting when the Recap is left does nothing, so what plays next keeps playing", async () => {
+  const { music, events } = slowLoan();
+  music.leave();
+  await music.play("recap song", false);
+  await music.setMuted(true);
+  await music.silent();
+  await music.close();
+  assert.deepEqual(events, []);
+});
+
+test("a Recap left while its song borrows the queue gives it back unplayed", async () => {
+  const { music, events, borrowed } = slowLoan();
+  const playing = music.play("recap song", false);
+  music.leave();
+  borrowed.resolve();
+  await playing;
+  await music.hold(true);
+  await music.silent();
+  await music.close();
+  assert.deepEqual(events, ["borrow", "mute:false", "giveBack", "mute:false"]);
+});

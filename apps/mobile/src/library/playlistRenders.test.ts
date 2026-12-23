@@ -168,10 +168,12 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, { setTypedRel
       "./importPlaylistLink": stubModule("export const openPlaylistImport=()=>null"),
       "./importProgress": stubModule("export const useImportProgress=()=>null"),
       "./playlistLayout": stubModule('export const usePlaylistLayout=()=>"list"'),
-      "./playlistOrder": stubModule("export const moveShownPlaylist=()=>null"),
+      "./playlistOrder": stubModule(
+        "const pins=[]; export const moveShownPlaylist=()=>null,pinnedPlaylists={useValue:()=>pins}",
+      ),
       "./PlaylistSheets": stubModule("export const newPlaylist=()=>null"),
       "./playlistSort": stubModule(
-        "export const useSortedPlaylists=()=>globalThis.playlistRenderTest.playlists",
+        "const h=globalThis.playlistRenderTest; let list; export const useShownPlaylists=()=>list?.playlists===h.playlists?list:(list={playlists:h.playlists,sorted:h.playlists,pinnedCount:0})",
       ),
       "./routes": stubModule("export const openPlaylist=()=>null,prefetchPlaylist=()=>null"),
       "./TrackList": stubModule("export const songCount=()=>null"),

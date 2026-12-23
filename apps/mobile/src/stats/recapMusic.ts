@@ -202,11 +202,13 @@ export function useRecapMusic(
 
   // Leaving gives the queue back.
   useEffect(
-    () => () =>
+    () => () => {
+      music.current!.leave();
       runAfter(
         steps,
         Effect.promise(() => music.current!.close()),
-      ),
+      );
+    },
     [],
   );
 

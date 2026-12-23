@@ -4,7 +4,8 @@ import {
   recognizedSongDays,
   type AppLanguage,
 } from "@wave/core";
-import { useEffect, useMemo } from "react";
+import type { LegendListRef } from "@legendapp/list/react-native";
+import { useEffect, useMemo, useRef } from "react";
 import { View } from "react-native";
 
 import { CatalogLine } from "@/catalog/CatalogLine";
@@ -16,8 +17,13 @@ import { useListScroll } from "@/lib/useListScroll";
 import { useScreenContent } from "@/lib/screenTiming";
 import { router } from "@/lib/timingRouter";
 import {
+  recognizedRowKey,
+  useRecognizedSelection,
+  type RecognizedRow,
+} from "@/library/recognizedSelection";
+import { openRecognizedSongMenu } from "@/library/recognizedSongMenu";
+import {
   clearRecognizedSongs,
-  removeRecognizedSong,
   useRecognizedSongs,
   type RecognizedSongEntry,
 } from "@/library/recognizedSongs";
@@ -32,12 +38,7 @@ import { SECTION_GAP } from "@/settings/SettingsPage";
 import { SongList } from "@/songs/SongList";
 import type { SongListEntry } from "@/songs/songListSources";
 
-type Row =
-  | { readonly kind: "day"; readonly key: string; readonly title: string }
-  | { readonly kind: "song"; readonly key: string; readonly song: RecognizedSongEntry };
-
-const rowKey = (row: Row): string => row.key;
-const slotType = (row: Row): string => row.kind;
+const slotType = (row: RecognizedRow): string => row.kind;
 /** Day headings size themselves. */
 const slotSize = (): undefined => undefined;
 /** Nothing here plays from the list: a tap opens the Recognize card on its match. */
@@ -55,31 +56,6 @@ const songEntry = (song: RecognizedSongEntry, language: AppLanguage): SongListEn
   },
   state: { remoteArtwork: true, trailingLabel: formatTime(language, song.at) },
 });
-
-/** A row's long-press menu: Remove, which takes that match off the list. */
-const openRemove = (song: RecognizedSongEntry): void => {
-  const text = currentLocalisation().strings.recognizedSongs;
-  openOverlay({
-    label: song.match.song.title,
-    anchor: pressedRect(),
-    render: (close) => (
-      <MenuChoices
-        cards={[]}
-        entries={[
-          {
-            action: "removeRecognized",
-            label: text.remove,
-            destructive: true,
-            onPress: () => {
-              close();
-              void removeRecognizedSong(song.id);
-            },
-          },
-        ]}
-      />
-    ),
-  });
-};
 
 /** The screen's options: Clear history, which asks first. */
 const recognizedOptions: TitleLongPress = {
@@ -120,22 +96,24 @@ const recognizedOptions: TitleLongPress = {
 /**
  * Library › Recognized songs (docs/spec.md, "Recognize"): Recognize's matches on this phone,
  * newest first under their day. A tap opens the Recognize card on the match, as its
- * notification does; a long press offers Remove, and the title's options Clear history.
+ * notification does; a long press offers Select and Remove, and the title's options Clear history.
  */
 export default function RecognizedSongsScreen() {
   const { language, strings } = useLocalisation();
   const songs = useRecognizedSongs();
   useScreenContent(songs !== null);
   const bottom = useChromeInset();
-  const { listProps } = useListScroll(0);
+  const list = useRef<LegendListRef>(null);
+  const { listProps, scroll, scrollRef } = useListScroll(0);
   const rows = useMemo(
     () =>
-      recognizedSongDays(songs ?? [], undefined, language).flatMap<Row>((day) => [
+      recognizedSongDays(songs ?? [], undefined, language).flatMap<RecognizedRow>((day) => [
         { kind: "day", key: `day:${day.key}`, title: day.title },
-        ...day.songs.map((song): Row => ({ kind: "song", key: `song:${song.id}`, song })),
+        ...day.songs.map((song): RecognizedRow => ({ kind: "song", key: `song:${song.id}`, song })),
       ]),
     [songs, language],
   );
+  const { selection, dragSelect } = useRecognizedSelection(rows, list, { scrollRef, scroll });
   // With the last one gone the Library's entry hides, so the screen goes back to it.
   const empty = songs?.length === 0;
   useEffect(() => {
@@ -150,11 +128,14 @@ export default function RecognizedSongsScreen() {
       />
       <SongList
         {...listProps}
+        ref={list}
         className="flex-1"
         data={rows}
-        keyExtractor={rowKey}
+        keyExtractor={recognizedRowKey}
         song={(row) => (row.kind === "song" ? songEntry(row.song, language) : null)}
         context={RECOGNIZED_CONTEXT}
+        selection={selection}
+        dragSelect={dragSelect}
         renderSlot={({ item, index }) =>
           // A day's label sits 8dp over its songs, 40dp under the day before.
           item.kind === "day" ? (
@@ -168,8 +149,8 @@ export default function RecognizedSongsScreen() {
         onPlay={(row) => {
           if (row.kind === "song") openRecognize({ kind: "match", match: row.song.match });
         }}
-        onMenu={(row) => {
-          if (row.kind === "song") openRemove(row.song);
+        onMenu={(row, options) => {
+          if (row.kind === "song") openRecognizedSongMenu(row.song, options);
         }}
         contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottom }}
       />

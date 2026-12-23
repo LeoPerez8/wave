@@ -183,6 +183,9 @@ export const libraryEn = {
   songLabel: (title: string, artist: string): string => `${title}, song by ${artist}`,
   coverLabel: (title: string, byline: string, detail: string): string =>
     `${title} by ${byline}, ${detail}`,
+  /** TalkBack's on an album page's cover, a button, and on the cover it opens. */
+  viewCover: (title: string): string => `View cover of ${title}`,
+  coverOf: (title: string): string => `Cover of ${title}`,
   playlistLabel: (name: string, detail: string): string => `${name}, playlist, ${detail}`,
   artistRow: "Artist",
   albumRow: (artist: string): string => `Album · ${artist}`,
