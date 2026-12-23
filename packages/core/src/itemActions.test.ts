@@ -14,6 +14,7 @@ import {
   isCollectionKind,
   itemActions,
   splitActionBar,
+  separateSongEdits,
   ytSongActions,
   ytSongMenu,
   type ActionSubject,
@@ -24,6 +25,10 @@ import {
 
 const names = (entries: readonly ItemActionEntry[]): string[] =>
   entries.map((entry) => entry.action);
+
+/** The edits [entries]' Edit Song opens. */
+const editsOf = (entries: readonly ItemActionEntry[]): readonly string[] =>
+  entries.flatMap((entry) => (entry.action === "editSong" ? entry.edits : []));
 
 const song = (fields: { albumId?: number; artistId?: number; favorite?: boolean } = {}) => ({
   albumId: fields.albumId ?? 1,
@@ -80,7 +85,7 @@ describe("itemActions", () => {
       "dislike",
       "goToAlbum",
       "goToArtist",
-      "releaseDate",
+      "editSong",
       "share",
       "delete",
     ]);
@@ -162,7 +167,7 @@ describe("itemActions", () => {
         "dislike",
         "goToAlbum",
         "goToArtist",
-        "releaseDate",
+        "editSong",
         "share",
         "select",
         "removeFromLibrary",
@@ -227,43 +232,35 @@ describe("itemActions", () => {
   test("a song missing something offers Fix Song while online lookups are on, before Share, Select and Delete", () => {
     const fixable = { ...song(), fixable: true };
     const menu = itemActions(tracks([fixable], { selectable: true, onlineLookups: true }));
-    assert.deepEqual(names(menu).slice(-5), [
-      "fixSong",
-      "releaseDate",
-      "share",
-      "select",
-      "delete",
-    ]);
+    assert.deepEqual(names(menu).slice(-4), ["editSong", "share", "select", "delete"]);
+    assert.deepEqual(editsOf(menu), ["fixSong", "releaseDate"]);
     assert.equal(ITEM_ACTION_LABELS.fixSong, "Fix Song");
-    assert.ok(!names(itemActions(tracks([fixable]))).includes("fixSong"));
+    assert.deepEqual(editsOf(itemActions(tracks([fixable]))), ["releaseDate"]);
     const album = itemActions({ kind: "album", items: [{}], here: "/", onlineLookups: true });
     assert.ok(!names(album).includes("fixSong"));
   });
 
   test("a song with lyrics, a track number, a year and a genre doesn't offer Fix Song", () => {
     const menu = itemActions(tracks([{ ...song(), fixable: false }], { onlineLookups: true }));
-    assert.ok(!names(menu).includes("fixSong"));
+    assert.deepEqual(editsOf(menu), ["releaseDate"]);
   });
 
   test("an eligible stream can prepare sound from its menu or playing card", () => {
-    assert.ok(ytSongActions(undefined, { missingSound: true }).some((e) => e.action === "fixSong"));
-    assert.deepEqual(
-      ytSongActions(undefined, { missingSound: true, playing: true }).find(
-        (e) => e.action === "editSong",
-      ),
-      {
-        action: "editSong",
-        edits: ["fixSong", "releaseDate"],
-      },
-    );
+    for (const playing of [false, true])
+      assert.deepEqual(
+        ytSongActions(undefined, { missingSound: true, playing }).find(
+          (e) => e.action === "editSong",
+        ),
+        { action: "editSong", edits: ["fixSong", "releaseDate"] },
+      );
   });
 
   test("missing sound alone enables Fix Song, a mixed selection and saved playlist streams", () => {
     const stream = { streamed: true, needsSound: true };
     const file = { ...song(), fixable: false, needsSound: true };
     for (const item of [stream, file]) {
-      assert.ok(names(itemActions(tracks([item], { onlineLookups: true }))).includes("fixSong"));
-      assert.ok(!names(itemActions(tracks([item]))).includes("fixSong"));
+      assert.ok(editsOf(itemActions(tracks([item], { onlineLookups: true }))).includes("fixSong"));
+      assert.ok(!editsOf(itemActions(tracks([item]))).includes("fixSong"));
     }
     assert.ok(
       names(
@@ -363,9 +360,9 @@ describe("itemActions", () => {
     );
   });
 
-  test("for one song the selection bar offers exactly the menu's entries, Select, Magic Queue and Share aside", () => {
+  test("for one song the selection bar offers exactly the menu's entries, Select, Magic Queue, Edit Song and Share aside", () => {
     const subject = tracks([song({ favorite: true })], { selectable: true });
-    const menuOnly = new Set(["select", "magicQueue", "share", "releaseDate"]);
+    const menuOnly = new Set(["select", "magicQueue", "share", "editSong"]);
     assert.deepEqual(
       itemActions({ ...subject, surface: "selection" }),
       itemActions(subject).filter((entry) => !menuOnly.has(entry.action)),
@@ -948,7 +945,7 @@ describe("itemActions on YT Music songs checked with the Library's", () => {
       "addToQueue",
       "addToPlaylist",
       "removeFromPlaylist",
-      "releaseDate",
+      "editSong",
       "share",
       "select",
     ]);
@@ -1145,7 +1142,7 @@ describe("ytSongActions", () => {
   test("a YT Music song can join the queue and playlists, mixed with the Library's songs", () => {
     assert.deepEqual(
       ytSongActions().map((entry) => entry.action),
-      ["playNext", "addToQueue", "addToPlaylist", "releaseDate", "share"],
+      ["playNext", "addToQueue", "addToPlaylist", "editSong", "share"],
     );
   });
 
@@ -1157,7 +1154,7 @@ describe("ytSongActions", () => {
       "addToQueue",
       "magicQueue",
       "addToPlaylist",
-      "releaseDate",
+      "editSong",
       "share",
     ]);
     // Playing, it still does, as the playing Library song's menu does.
@@ -1180,7 +1177,7 @@ describe("ytSongActions", () => {
       { action: "addToQueue" },
       { action: "addToPlaylist" },
       { action: "goToArtist", artists },
-      { action: "releaseDate" },
+      { action: "editSong", edits: ["releaseDate"] },
       { action: "share" },
     ]);
   });
@@ -1188,7 +1185,7 @@ describe("ytSongActions", () => {
   test("its only artist being the page you're on, there's no Go to Artist", () => {
     assert.deepEqual(
       ytSongActions({ kind: "here" }).map((entry) => entry.action),
-      ["playNext", "addToQueue", "addToPlaylist", "releaseDate", "share"],
+      ["playNext", "addToQueue", "addToPlaylist", "editSong", "share"],
     );
   });
 
@@ -1201,7 +1198,7 @@ describe("ytSongActions", () => {
       "addToPlaylist",
       "favorite",
       "removeFromPlaylist",
-      "releaseDate",
+      "editSong",
       "share",
     ]);
     assert.deepEqual(actions({ favorite: true }), [
@@ -1209,7 +1206,7 @@ describe("ytSongActions", () => {
       "addToQueue",
       "addToPlaylist",
       "unfavorite",
-      "releaseDate",
+      "editSong",
       "share",
     ]);
   });
@@ -1224,7 +1221,7 @@ describe("ytSongActions", () => {
         "addToPlaylist",
         "removeFromPlaylist",
         "goToArtist",
-        "releaseDate",
+        "editSong",
         "share",
       ],
     );
@@ -1239,7 +1236,7 @@ describe("ytSongActions", () => {
       { action: "addToPlaylist" },
       { action: "goToAlbum", album: "MPREb_cross" },
       { action: "goToArtist", artists },
-      { action: "releaseDate" },
+      { action: "editSong", edits: ["releaseDate"] },
       { action: "share" },
     ]);
   });
@@ -1254,7 +1251,7 @@ describe("ytSongActions", () => {
       "addToQueue",
       "magicQueue",
       "addToPlaylist",
-      "releaseDate",
+      "editSong",
       "share",
     ]);
     assert.deepEqual(actions("MPREb_other"), [
@@ -1263,7 +1260,7 @@ describe("ytSongActions", () => {
       "magicQueue",
       "addToPlaylist",
       "goToAlbum",
-      "releaseDate",
+      "editSong",
       "share",
     ]);
   });
@@ -1272,7 +1269,7 @@ describe("ytSongActions", () => {
     const artists = { kind: "open", target: { kind: "yt", name: "Justice" } } as const;
     assert.deepEqual(
       ytSongActions(artists, { selectable: true }).map((entry) => entry.action),
-      ["playNext", "addToQueue", "addToPlaylist", "goToArtist", "releaseDate", "share", "select"],
+      ["playNext", "addToQueue", "addToPlaylist", "goToArtist", "editSong", "share", "select"],
     );
     assert.ok(!ytSongActions(artists).some((entry) => entry.action === "select"));
   });
@@ -1280,8 +1277,8 @@ describe("ytSongActions", () => {
   test("a song without an album, or with YT Music off (a playlist's entry), has no Go to Album", () => {
     const actions = (options: YtSongActionOptions) =>
       ytSongActions(undefined, options).map((entry) => entry.action);
-    const queue = ["playNext", "addToQueue", "addToPlaylist", "releaseDate", "share"];
-    const magic = ["playNext", "addToQueue", "magicQueue", "addToPlaylist", "releaseDate", "share"];
+    const queue = ["playNext", "addToQueue", "addToPlaylist", "editSong", "share"];
+    const magic = ["playNext", "addToQueue", "magicQueue", "addToPlaylist", "editSong", "share"];
     assert.deepEqual(actions({ album: null, ytMusic: true }), magic);
     assert.deepEqual(actions({ album: "", ytMusic: true }), magic);
     assert.deepEqual(actions({ ytMusic: true }), magic);
@@ -1291,8 +1288,46 @@ describe("ytSongActions", () => {
       "addToQueue",
       "addToPlaylist",
       "removeFromPlaylist",
+      "editSong",
+      "share",
+    ]);
+  });
+});
+
+describe("Edit Song", () => {
+  test("every one-song menu has one Edit Song in place of Fix Song and Release Date; a selection keeps its own", () => {
+    const fixable = { ...song(), fixable: true };
+    const edits = (entries: readonly { readonly action: string }[]) =>
+      entries.filter(({ action }) => ["fixSong", "releaseDate", "editSong"].includes(action));
+    for (const [item, planned] of [
+      [fixable, ["fixSong", "releaseDate"]],
+      [song(), ["releaseDate"]],
+      [{ ...song(), missing: true }, ["releaseDate"]],
+      [{ streamed: true }, ["releaseDate"]],
+      [{ streamed: true, unsearched: true }, ["releaseDate"]],
+    ] as const)
+      assert.deepEqual(edits(itemActions(tracks([item], { onlineLookups: true }))), [
+        { action: "editSong", edits: planned },
+      ]);
+    for (const missingSound of [true, false])
+      assert.deepEqual(edits(ytSongActions(undefined, { missingSound })), [
+        { action: "editSong", edits: missingSound ? ["fixSong", "releaseDate"] : ["releaseDate"] },
+      ]);
+    const checked = tracks([fixable, fixable], { surface: "selection", onlineLookups: true });
+    assert.ok(names(itemActions(checked)).includes("fixSongs"));
+    assert.ok(!names(itemActions(checked)).includes("editSong"));
+  });
+
+  test("Edit Song's edits stand apart, in its place, for a surface without its card", () => {
+    const entries = itemActions(
+      tracks([{ ...song(), fixable: true }], { selectable: true, onlineLookups: true }),
+    );
+    assert.deepEqual(names(separateSongEdits(entries)).slice(-5), [
+      "fixSong",
       "releaseDate",
       "share",
+      "select",
+      "delete",
     ]);
   });
 });
@@ -1322,10 +1357,6 @@ describe("the playing song's menu", () => {
         edits: ["releaseDate"],
       },
     );
-    const other = itemActions(tracks([{ ...song(), fixable: true }], { onlineLookups: true }));
-    assert.ok(names(other).includes("fixSong"));
-    assert.ok(names(other).includes("releaseDate"));
-    assert.ok(!names(other).includes("editSong"));
     assert.equal(catalogueOf("en").itemActions.labels.editSong, "Edit Song…");
     assert.equal(catalogueOf("pt-BR").itemActions.labels.editSong, "Editar música…");
   });
@@ -1393,20 +1424,23 @@ describe("the playing song's menu", () => {
         "favorite",
         "goToAlbum",
         "goToArtist",
-        "releaseDate",
+        "editSong",
         "share",
       ],
     );
   });
 
-  test("desktop playing menus keep Favorite and Release Date instead of the phone Edit Song card", () => {
+  test("desktop playing menus keep Favorite, Fix Song and Release Date instead of the phone Edit Song card", () => {
     assert.deepEqual(
-      ytSongActions(undefined, {
-        playing: true,
-        favorite: false,
-        surface: "desktop",
-      }).map((entry) => entry.action),
-      ["partyRequests", "addToPlaylist", "favorite", "releaseDate", "share"],
+      separateSongEdits(
+        ytSongActions(undefined, {
+          missingSound: true,
+          playing: true,
+          favorite: false,
+          surface: "desktop",
+        }),
+      ).map((entry) => entry.action),
+      ["partyRequests", "addToPlaylist", "favorite", "fixSong", "releaseDate", "share"],
     );
   });
 });
@@ -1493,16 +1527,16 @@ describe("menu labels in Portuguese", () => {
   });
 });
 
-const offersReleaseDate = (entries: readonly { readonly action: string }[]) =>
-  entries.some((entry) => entry.action === "releaseDate");
+const offersReleaseDate = (entries: readonly ItemActionEntry[]) =>
+  separateSongEdits(entries).some((entry) => entry.action === "releaseDate");
 
 describe("Release Date", () => {
   test("one song's menu offers it, before Share, whatever kind of song it is", () => {
     for (const item of [song(), { missing: true }, { streamed: true }, { unsearched: true }]) {
-      const entries = names(itemActions(tracks([item])));
+      const entries = names(separateSongEdits(itemActions(tracks([item]))));
       assert.equal(entries[entries.indexOf("share") - 1], "releaseDate", JSON.stringify(item));
     }
-    const yt = ytSongActions().map((entry) => entry.action);
+    const yt = separateSongEdits(ytSongActions()).map((entry) => entry.action);
     assert.equal(yt[yt.indexOf("share") - 1], "releaseDate");
   });
 
@@ -1583,7 +1617,7 @@ describe("ytSongMenu", () => {
       "addToPlaylist",
       "favorite",
       "dislike",
-      "releaseDate",
+      "editSong",
       "share",
       "download",
     ]);

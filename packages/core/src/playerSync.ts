@@ -15,6 +15,31 @@ export interface PlayerList {
   readonly currentKey: string | null;
 }
 
+/**
+ * The keys whose entries play another track in [after] than in [before]: an item the player holds
+ * under one of them still plays the old track.
+ */
+export const swappedKeys = (before: QueueState, after: QueueState): string[] => {
+  const tracks = new Map(before.entries.map((entry) => [entry.key, entry.trackId]));
+  return after.entries.flatMap(({ key, trackId }) => {
+    const was = tracks.get(key);
+    return was === undefined || was === trackId ? [] : [key];
+  });
+};
+
+/**
+ * [player] with the items of the [outdated] keys held under names no entry has, so the plan takes
+ * them out and loads their entries again, in place.
+ */
+export const withOutdated = (player: PlayerList, outdated: ReadonlySet<string>): PlayerList => {
+  if (outdated.size === 0) return player;
+  const held = (key: string) => (outdated.has(key) ? `outdated:${key}` : key);
+  return {
+    keys: player.keys.map(held),
+    currentKey: player.currentKey === null ? null : held(player.currentKey),
+  };
+};
+
 /** The queue as the player should hold it. */
 export interface QueueList {
   readonly keys: readonly string[];

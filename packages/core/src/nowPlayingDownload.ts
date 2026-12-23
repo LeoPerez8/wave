@@ -85,7 +85,8 @@ export const nowPlayingDownloadTap = <
  * song its playlist entries become (`leavingSongEntry`), with the video's
  * cover so Now Playing keeps one. Null when the delete moves the queue on to
  * the next song (no YouTube id, or YouTube Music off), as the menu's Delete
- * does, or when it was streamed already and plays on as it was.
+ * does, or when it was streamed already and plays on as it was. Remove Downloads asks the same of
+ * every song it takes that is in the queue.
  */
 export const streamedAfterDelete = (
   playing: string,

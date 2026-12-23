@@ -74,6 +74,7 @@ import { DismissArea } from "./DismissArea";
 import { GeniusAbout } from "./GeniusAbout";
 import { HighlightedLine, MoreInsights, NO_HIGHLIGHTS, lineAnnotations } from "./GeniusAnnotations";
 import type { LibraryFile } from "./hooks";
+import { KaraokeScreenOn } from "./KaraokeScreenOn";
 import {
   PinchableLyrics,
   SUNG_MARK_STYLE,
@@ -1107,6 +1108,7 @@ export function LyricsView({
   item,
   palette,
   gradient,
+  inSight,
   onShowPlayer,
 }: {
   file: LibraryFile | null;
@@ -1114,6 +1116,8 @@ export function LyricsView({
   item: Item;
   palette: ArtworkPalette | null;
   gradient: GroundGradient;
+  /** Whether the lyrics are the screen on show, not behind the Queue, Related or a closed player. */
+  inSight: boolean;
   onShowPlayer: () => void;
 }) {
   const { strings } = useLocalisation();
@@ -1233,6 +1237,7 @@ export function LyricsView({
 
   return (
     <View className="flex-1">
+      <KaraokeScreenOn inSight={inSight} synced={shown?.kind === "synced"} />
       {/* Not the lyrics: a drag up here raises Related, as from the rest of the player. */}
       <RelatedRiseArea>
         <DismissArea>

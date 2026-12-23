@@ -113,6 +113,8 @@ export interface ActionItem {
    * paused Resume Downloads (`albumMenu`).
    */
   readonly downloads?: "running" | "paused" | undefined;
+  /** An album all of which is downloaded: it offers Remove Downloads (`albumMenu`). */
+  readonly allDownloaded?: boolean | undefined;
   /** An artist the account follows: its menu's Follow reads Following (`artistMenu`). */
   readonly followed?: boolean | undefined;
   /**
@@ -222,6 +224,7 @@ export type ItemAction =
   | "retryFailed"
   | "pauseDownloads"
   | "resumeDownloads"
+  | "removeDownloads"
   | "partyRequests"
   | "related";
 
@@ -248,12 +251,31 @@ export type ItemActionEntry<A extends LibraryArtistRef = LibraryArtistRef> =
       readonly streamedArtists: Exclude<StreamedArtistLink<A>, { readonly kind: "here" }>;
     };
 
-/** The edits offered together by the playing song's Edit Song card. */
+/** The edits one song's Edit Song card offers, beside its file's details. */
 export type SongEditAction = "fixSong" | "releaseDate";
 export interface SongEditEntry {
   readonly action: "editSong";
   readonly edits: readonly SongEditAction[];
 }
+
+/** The edits that apply to a song: Release Date always, Fix Song before it when it lacks something. */
+const songEdits = (fixable: boolean): SongEditEntry => ({
+  action: "editSong",
+  edits: fixable ? ["fixSong", "releaseDate"] : ["releaseDate"],
+});
+
+/**
+ * [entries] with Edit Song's edits standing apart in its place, for what has no Edit Song card:
+ * the desktop's menus, and a row's swipe, which runs Fix Song itself.
+ */
+export const separateSongEdits = <E extends { readonly action: string }>(
+  entries: readonly (E | SongEditEntry)[],
+): (Exclude<E, SongEditEntry> | { readonly action: SongEditAction })[] =>
+  entries.flatMap((entry): (Exclude<E, SongEditEntry> | { readonly action: SongEditAction })[] =>
+    "edits" in entry
+      ? entry.edits.map((action) => ({ action }))
+      : [entry as Exclude<E, SongEditEntry>],
+  );
 
 /** What each entry says, in English (`strings.itemActions.labels` in the app's language). */
 export const ITEM_ACTION_LABELS: { readonly [A in ItemAction]: string } = en.itemActions.labels;
@@ -453,6 +475,7 @@ export const itemActions = <A extends LibraryArtistRef = LibraryArtistRef>(
         fixSongs: collectionOffersFixSongs(subject),
       },
       downloads: one.downloads,
+      allDownloaded: one.allDownloaded,
       artists: artistLink(one.artistIds ?? [], here),
       ytMusic: subject.ytMusic !== false,
       selectable: subject.selectable,
@@ -479,7 +502,7 @@ export const itemActions = <A extends LibraryArtistRef = LibraryArtistRef>(
       // An owned playlist's download entries are its menu's reserved slot's (`downloadSlot`).
       action === "downloadPlaylist" ||
       action === "cancelPlaylistDownload" ||
-      action === "downloaded"
+      action === "removeDownloads"
         ? []
         : [{ action }],
     );
@@ -564,7 +587,8 @@ export const itemActions = <A extends LibraryArtistRef = LibraryArtistRef>(
     (subject.missingSound ||
       items.some((item) => item.needsSound && fixableSong(item)) ||
       (files === items.length && items.some(fixableSong)));
-  if (fixable && !playingMenu)
+  const oneSongMenu = surface === "menu" && kind === "track" && items.length === 1;
+  if (fixable && !oneSongMenu)
     entries.push({ action: items.length === 1 ? "fixSong" : "fixSongs" });
   // Collections can also prepare saved streams without touching their tags.
   if (collectionOffersFixSongs(subject)) entries.push({ action: "fixSongs" });
@@ -573,15 +597,9 @@ export const itemActions = <A extends LibraryArtistRef = LibraryArtistRef>(
     entries.push({ action: "leavePlaylist" });
   else if (kind === "playlist" && !items.some((item) => item.collaboration === "member"))
     entries.push({ action: items.length === 1 ? "deletePlaylist" : "deletePlaylists" });
-  // One song's menu shares it as a card (the song share sheet), whatever kind of song it is,
-  // after Release Date, where the owner types the date the song first came out.
-  if (surface === "menu" && kind === "track" && items.length === 1)
-    entries.push(
-      playingMenu
-        ? { action: "editSong", edits: fixable ? ["fixSong", "releaseDate"] : ["releaseDate"] }
-        : { action: "releaseDate" },
-      { action: "share" },
-    );
+  // One song's menu edits it (Fix Song, and Release Date, where the owner types the date the song
+  // first came out) and shares it as a card (the song share sheet), whatever kind of song it is.
+  if (oneSongMenu) entries.push(songEdits(fixable), { action: "share" });
   if (surface === "menu" && subject.selectable === true) entries.push({ action: "select" });
   // Last, and destructive (after asking): deletes the songs' files from the
   // phone, or takes missing songs out of the Library.
@@ -675,8 +693,6 @@ export type YtSongActionEntry<A> =
         | "dislike"
         | "removeDislike"
         | "removeFromPlaylist"
-        | "fixSong"
-        | "releaseDate"
         | "share"
         | "select"
         | "partyRequests"
@@ -723,7 +739,7 @@ export interface YtSongActionOptions {
    * and Add to Queue, then Related with YT Music on.
    */
   readonly playing?: boolean | undefined;
-  /** Desktop keeps Release Date and Favorite in its playing menu; the phone groups them into Edit Song. */
+  /** Desktop keeps Favorite in its playing menu; the phone leaves it to Now Playing's star. */
   readonly surface?: "phone" | "desktop" | undefined;
 }
 
@@ -736,9 +752,9 @@ export interface YtSongActionOptions {
  * its YT Music [album] page (none on that page, or for a song without an
  * album); and, given where its [artists] link leads (Core's
  * `streamedArtistLink`), Go to Artist opens them integrated (none when its
- * only artist is the page you're on); Release Date, where the owner types
- * when it first came out; Share; last, Select, opened from a list that
- * can select ([selectable]). Playing ([playing]), it's the song already on,
+ * only artist is the page you're on); Edit Song, with Release Date, where the
+ * owner types when it first came out, and Fix Song; Share; last, Select,
+ * opened from a list that can select ([selectable]). Playing ([playing]), it's the song already on,
  * so it has no Play Next or Add to Queue, and Party Requests leads instead, then, with
  * YT Music on, Related, which opens Now Playing's Related view. With YT Music on, it starts a
  * Magic Queue from its radio, as a Library song's menu does. The Library's
@@ -779,15 +795,7 @@ export const ytSongActions = <A>(
     ...(artists === undefined || artists.kind === "here"
       ? []
       : [{ action: "goToArtist", artists } as const]),
-    ...(missingSound && !playingCard ? [{ action: "fixSong" } as const] : []),
-    ...(playingCard
-      ? [
-          {
-            action: "editSong",
-            edits: missingSound ? ["fixSong", "releaseDate"] : ["releaseDate"],
-          } satisfies SongEditEntry,
-        ]
-      : [{ action: "releaseDate" } as const]),
+    songEdits(missingSound),
     { action: "share" },
     ...(selectable ? [{ action: "select" } as const] : []),
   ];

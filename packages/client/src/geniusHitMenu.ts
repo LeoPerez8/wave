@@ -104,7 +104,7 @@ export const geniusHitOpener = <L extends RecognizeTrack, S extends YtSong>(
 /** The entries the app runs as the song's own menu does. */
 export type GeniusHitSongAction = Extract<
   GeniusLyricsResultAction,
-  "addToQueue" | "magicQueue" | "goToAlbum" | "goToArtist" | "related" | "releaseDate" | "share"
+  "addToQueue" | "magicQueue" | "goToAlbum" | "goToArtist" | "related" | "editSong" | "share"
 >;
 
 /** What the menu's entries do. */
@@ -157,7 +157,7 @@ export const geniusHitMenu = <L extends RecognizeTrack, S extends YtSong>(
       case "goToAlbum":
       case "goToArtist":
       case "related":
-      case "releaseDate":
+      case "editSong":
       case "share":
         effects.songAction(action, result);
         return;

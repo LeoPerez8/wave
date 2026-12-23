@@ -227,6 +227,12 @@ export type QueueCommand =
    */
   | { readonly type: "streamPlaying"; readonly trackId: string; readonly becomes: string }
   /**
+   * These files were deleted and their songs go on streamed (Remove Downloads): every entry of
+   * theirs, History's too, becomes the YT Music song [becomes] names for its track, in its place.
+   * Each keeps its key but the current one, which gets a new one as `streamPlaying` gives it.
+   */
+  | { readonly type: "filesStreamed"; readonly becomes: ReadonlyMap<string, string> }
+  /**
    * An unsearched song (by its id) was searched: found, every entry of it
    * becomes [becomes] (the YT Music song's id) in its place, keeping its key;
    * not found (null), every entry of it goes, as `removeTracks` takes them.
@@ -1414,6 +1420,28 @@ const streamPlaying = (state: QueueState, trackId: string, becomes: string): Que
   return result({ ...state, entries, nextKey: state.nextKey + 1 });
 };
 
+/** [entries], each of a track [becomes] names as the track it becomes, otherwise as it was. */
+const swapTracks = (
+  entries: readonly QueueEntry[],
+  becomes: ReadonlyMap<string, string>,
+): readonly QueueEntry[] =>
+  entries.map((entry) => {
+    const trackId = becomes.get(entry.trackId);
+    return trackId === undefined ? entry : { ...entry, trackId };
+  });
+
+/** Every entry whose file went as its stream; the current one under a new key (`filesStreamed`). */
+const filesStreamed = (state: QueueState, becomes: ReadonlyMap<string, string>): QueueResult => {
+  if (!state.entries.some((entry) => becomes.has(entry.trackId))) return result(state);
+  const current = currentEntry(state);
+  const playing = current === null ? undefined : becomes.get(current.trackId);
+  const { state: on } =
+    current === null || playing === undefined
+      ? { state }
+      : streamPlaying(state, current.trackId, playing);
+  return result({ ...on, entries: swapTracks(on.entries, becomes) });
+};
+
 /**
  * An unsearched song's entries once searched: each becomes [becomes], or
  * they go when it wasn't found (null) or was found as a song passed over.
@@ -1430,10 +1458,7 @@ const settled = (
     return removeTracks(state, [trackId], random, shuffle);
   }
   if (!state.entries.some((entry) => entry.trackId === trackId)) return result(state);
-  const entries = state.entries.map((entry) =>
-    entry.trackId === trackId ? { ...entry, trackId: becomes } : entry,
-  );
-  return result({ ...state, entries });
+  return result({ ...state, entries: swapTracks(state.entries, new Map([[trackId, becomes]])) });
 };
 
 /**
@@ -1532,6 +1557,8 @@ const reduceCommand = (
       return markPlaylistItems(state, command.playlistId, command.itemIds, false);
     case "streamPlaying":
       return streamPlaying(state, command.trackId, command.becomes);
+    case "filesStreamed":
+      return filesStreamed(state, command.becomes);
     case "settled":
       return settled(state, command.trackId, command.becomes, passOver, random, shuffle);
   }

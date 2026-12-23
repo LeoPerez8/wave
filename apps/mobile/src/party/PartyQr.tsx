@@ -2,14 +2,14 @@ import IconCopy from "@tabler/icons-react-native/IconCopy";
 import IconShare from "@tabler/icons-react-native/IconShare";
 import { ICON, qrModules, upNext } from "@wave/core";
 import { queueState } from "@/playback/Queue";
-import { WaveNative } from "@/native/waveNative";
-import { useContext, useEffect, useMemo } from "react";
-import { Platform, View } from "react-native";
+import { useContext, useMemo } from "react";
+import { View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 
 import { CELL } from "@/catalog/grid";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
+import { useKeepScreenOn } from "@/lib/keepScreenOn";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import { Press } from "@/motion/Press";
 import { confirmAction } from "@/overlay/alert";
@@ -80,11 +80,7 @@ export const confirmEndParty = async (): Promise<void> => {
  */
 export function PartyQrCover({ party, size }: { party: PartyOn; size: number }) {
   const visible = useContext(PartyCoverScreen) === "player";
-  useEffect(() => {
-    if (Platform.OS !== "android" || !visible) return;
-    WaveNative.partyScreenAwake(true);
-    return () => WaveNative.partyScreenAwake(false);
-  }, [visible]);
+  useKeepScreenOn(visible);
   const { strings } = useLocalisation();
   const text = strings.party;
 

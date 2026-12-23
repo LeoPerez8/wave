@@ -97,7 +97,6 @@ export type MenuAction =
   | "removeRecognized"
   | "clearRecognized"
   | "graveyard"
-  | "downloaded"
   | "openInGenius"
   | "searchInWave"
   | "addedBy"
@@ -183,7 +182,8 @@ export const ACTION_ICONS: { readonly [A in MenuAction]: ActionIcon } = {
   downloadAlbum: IconDownload,
   cancelAlbumDownload: IconX,
   downloadPlaylist: IconDownload,
-  downloaded: IconCircleCheck,
+  // Downloaded, as the check says; the tap gives the space back.
+  removeDownloads: IconCircleCheck,
   cancelPlaylistDownload: IconX,
   saveAsPlaylist: IconDeviceFloppy,
   search: IconSearch,

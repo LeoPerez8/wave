@@ -8,6 +8,7 @@ import {
   swipeActionTone,
   itemActions,
   rowSwipeActions,
+  separateSongEdits,
   SWIPE_CHOICES,
   type ActionItem,
   type SwipeSettings,
@@ -158,7 +159,9 @@ test("every configured direction agrees with itemActions across Library, missing
           ytMusic: (mask & 16) !== 0,
           playing: (mask & 8) !== 0,
         };
-        const menu = itemActions({ kind: "track", items: [item], ...options }).map(
+        // A row's swipe reaches Fix Song inside Edit Song; the mini player's song keeps it there.
+        const planned = itemActions({ kind: "track", items: [item], ...options });
+        const menu = (options.playing ? planned : separateSongEdits(planned)).map(
           (entry) => entry.action,
         );
         for (const setting of settings) {

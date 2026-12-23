@@ -280,7 +280,7 @@ function BoundTarget({
     if (songId !== undefined && !open) {
       const [[song], missingSound] = await Promise.all([
         songsWithIds([songId]).catch(() => []),
-        e.action === "fixSong" ? readMenuSound([songId], []) : false,
+        e.action === "editSong" ? readMenuSound([songId], []) : false,
       ]);
       if (!current() || song?.id !== songId) return;
       // Planned again from the state at the tap (#1643): the entry runs as planned now.

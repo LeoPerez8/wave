@@ -33,6 +33,7 @@ import { libraryHealthEn } from "./catalogue/libraryHealthEn.ts";
 import { downloadsEn } from "./catalogue/downloadsEn.ts";
 import { itemActionsEn } from "./catalogue/itemActionsEn.ts";
 import { collaborativeMenuEn } from "./catalogue/collaborativeMenuEn.ts";
+import { removeDownloadsEn } from "./catalogue/removeDownloadsEn.ts";
 import { songDeletionEn } from "./catalogue/songDeletionEn.ts";
 import { appUpdatesEn } from "./catalogue/appUpdatesEn.ts";
 import { whatsNewEn } from "./catalogue/whatsNewEn.ts";
@@ -222,6 +223,7 @@ export const en = {
   itemActions: itemActionsEn,
   collaborativeMenu: collaborativeMenuEn,
   songDeletion: songDeletionEn,
+  removeDownloads: removeDownloadsEn,
   whatsNew: whatsNewEn,
   versionHistory: versionHistoryEn,
   appUpdates: appUpdatesEn,

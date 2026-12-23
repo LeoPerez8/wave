@@ -4,6 +4,7 @@ import { describe, test } from "node:test";
 import {
   itemActions,
   rowSwipeActions,
+  separateSongEdits,
   DEFAULT_SWIPE_SETTINGS,
   SWIPE_CHOICES,
   readSwipeSettings,
@@ -55,11 +56,11 @@ describe("swipeActionTone", () => {
   });
 });
 
-/** A Library song's menu in Songs, with online lookups on or off (Fix Song). */
+/** A Library song's menu in Songs, Edit Song's edits apart, with online lookups on or off (Fix Song). */
 const lookupsMenu = (song: ActionItem, onlineLookups: boolean) =>
-  itemActions({ kind: "track", items: [song], here: "/library/songs", onlineLookups }).map(
-    (entry) => entry.action,
-  );
+  separateSongEdits(
+    itemActions({ kind: "track", items: [song], here: "/library/songs", onlineLookups }),
+  ).map((entry) => entry.action);
 
 /** Both directions set to [choice]. */
 const both = (choice: SwipeSettings["right"]): SwipeSettings => ({
