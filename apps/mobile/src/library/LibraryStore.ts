@@ -426,9 +426,11 @@ import { shuffleSongs } from "@wave/client/db/shuffleSongs";
 import {
   listeningHistory,
   listeningHistoryAround,
+  listeningHistoryMonths,
   listeningHistoryPlays,
   newerListeningHistory,
   type ListeningHistoryCursor,
+  type ListeningHistoryMonth,
   type ListeningHistoryPage,
   type ListeningHistoryRow,
 } from "@wave/client/db/listeningHistory";
@@ -1767,6 +1769,11 @@ export class LibraryStore extends Context.Service<
     readonly listeningHistoryAround: (
       playId: number,
     ) => Effect.Effect<ListeningHistoryPage, LibraryStoreError>;
+    /** The months with plays in history, newest first, each with its latest play. */
+    readonly listeningHistoryMonths: Effect.Effect<
+      readonly ListeningHistoryMonth[],
+      LibraryStoreError
+    >;
     /** The plays [ids] history lists, for those an Undo brought back. */
     readonly listeningHistoryPlays: (
       ids: readonly number[],
@@ -3533,6 +3540,9 @@ const make = Effect.gen(function* () {
       attempt("read newer listening history", (db) => newerListeningHistory(db, after)),
     listeningHistoryAround: (playId) =>
       attempt("read listening history around a play", (db) => listeningHistoryAround(db, playId)),
+    listeningHistoryMonths: attempt("read listening history's months", (db) =>
+      listeningHistoryMonths(db),
+    ),
     listeningHistoryPlays: (ids) =>
       attempt("read plays brought back", (db) => listeningHistoryPlays(db, ids)),
 

@@ -30,13 +30,13 @@ import {
 import { ActivityIndicator, Keyboard, View } from "react-native";
 import { Text } from "@/components/Text";
 
-import { CatalogLine } from "@/catalog/CatalogLine";
 import { grid, CELL } from "@/catalog/grid";
 import { BACKDROP, useChromeInset } from "@/chrome/chrome";
 import { IconButton } from "@/components/IconButton";
 import { TextButton } from "@/components/TextButton";
 import type { ListeningHistoryRow } from "@wave/client/db/listeningHistory";
 import { FindFrame, FindHead, useFindInLegendList } from "@/library/FindInPlaylist";
+import { HistoryDayHead } from "@/library/HistoryDayHead";
 import { useDragSelectPreview } from "@/library/dragSelectPreview";
 import { historyArtwork } from "@/library/historyArtwork";
 import { removePlaysWithUndo } from "@/library/removedPlays";
@@ -51,7 +51,7 @@ import { playYtSongs, playSongs } from "@/playback/actions";
 import { playRankedSongs } from "@/playback/snapshotSongs";
 import { historyTarget } from "@/settings/historySelection";
 import { useSwipeSettings } from "@/settings/swipeActions";
-import { SECTION_GAP, SettingsEditorScreen } from "@/settings/SettingsPage";
+import { SettingsEditorScreen } from "@/settings/SettingsPage";
 import { SelectionChrome } from "@/selection/SelectionChrome";
 import { useListSelection } from "@/selection/useListSelection";
 import { mixedSongEntry, runMixedSongSwipe, type ListedSong } from "@/songs/mixedSongs";
@@ -69,7 +69,13 @@ const HISTORY_CONTEXT = { kind: "history", id: null } as const;
 const MOMENT_TINT_MS = 3000;
 
 type Row =
-  | { readonly kind: "day"; readonly key: string; readonly title: string }
+  | {
+      readonly kind: "day";
+      readonly key: string;
+      readonly title: string;
+      /** When its latest play started. */
+      readonly time: number;
+    }
   | { readonly kind: "play"; readonly key: string; readonly play: ListeningHistoryRow };
 
 const rowKey = (row: Row): string => row.key;
@@ -87,6 +93,11 @@ const KEEP_PLACE = { data: true } as const;
 const REMOVE_ACTION = "removeFromHistory";
 const removeRow = (row: Row): Promise<boolean> | undefined =>
   isPlay(row) ? removePlaysWithUndo([row.play.id]) : undefined;
+/** Opens the full history at the play [id], over the page it was asked from. */
+const goToPlay = (id: number): void => {
+  Keyboard.dismiss();
+  router.push({ pathname: "/settings/history", params: { at: String(id) } });
+};
 /** [play]'s song as its own row has it: the Library's, else its stream; null once it's gone. */
 const songOf = ({ song, streamedSong }: ListeningHistoryRow): ListedSong | null =>
   song !== null
@@ -208,7 +219,12 @@ export default function ListeningHistoryScreen() {
   const rows = useMemo(
     () =>
       listeningHistoryDays(plays, undefined, language).flatMap<Row>((day) => [
-        { kind: "day", key: `day:${day.key}`, title: day.title },
+        {
+          kind: "day",
+          key: `day:${day.key}`,
+          title: day.title,
+          time: day.plays[0]!.startedAt,
+        },
         ...day.plays.map((play): Row => ({ kind: "play", key: `play:${play.id}`, play })),
       ]),
     [plays, language],
@@ -272,10 +288,7 @@ export default function ListeningHistoryScreen() {
               size={grid.upNextCell}
               tone="secondary"
               label={goToMoment}
-              onPress={() => {
-                Keyboard.dismiss();
-                router.push({ pathname: "/settings/history", params: { at: String(id) } });
-              }}
+              onPress={() => goToPlay(id)}
             />
           );
           momentButtons.set(kept, button);
@@ -347,16 +360,14 @@ export default function ListeningHistoryScreen() {
                 rowActions={rowActions}
                 onRowAction={(row) => void removeRow(row)}
                 renderSlot={({ item, index }) =>
-                  // A day's label sits 8dp over its plays, 40dp under the day before (the first under the find field).
                   item.kind === "day" ? (
-                    <View
-                      style={{
-                        paddingTop: index === 0 ? CELL * 3 : SECTION_GAP,
-                        paddingBottom: CELL,
-                      }}
-                    >
-                      <CatalogLine header>{item.title}</CatalogLine>
-                    </View>
+                    <HistoryDayHead
+                      title={item.title}
+                      time={item.time}
+                      first={index === 0}
+                      selecting={selecting}
+                      goTo={goToPlay}
+                    />
                   ) : null
                 }
                 slotType={slotType}

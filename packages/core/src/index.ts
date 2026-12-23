@@ -3802,6 +3802,8 @@ export {
   type ListeningHistoryRowState,
   type PlaySnapshot,
 } from "./listeningHistory.ts";
+export { historyMonthOf, historyMonthTitle, historyMonthsBetween } from "./historyMonths.ts";
+export type { HistoryMonth } from "./historyMonths.ts";
 export {
   historyWithoutPlays,
   historyWithPlays,
