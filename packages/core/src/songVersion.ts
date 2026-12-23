@@ -336,13 +336,13 @@ const NAME_FLOOR = 2.8;
 const SHORT_NOTE = 6.5;
 
 /** A note's opening and its first letters: less than that says nothing. */
-const NOTE_OPENS = /^[^\p{L}\p{N}]*[\p{L}\p{N}\p{M}]{1,4}/u;
+const NOTE_OPENS = /^[^\p{L}\p{N}]*[\p{L}\p{N}\p{M}]{1,3}/u;
 
 /** How a title too long for its line shares it between its name and its version note. */
 export interface VersionTitleFit {
   /** The least the name gets, in em, never more than it draws in. */
   readonly nameFloor: number;
-  /** The least room, in em, in which the note still says something: " (Live…", or all of it. */
+  /** The least room, in em, in which the note still says something: " (Liv…", or all of it. */
   readonly noteFloor: number;
   /** A long note is cut before the name; a short one stays whole until the name is at its floor. */
   readonly noteYields: boolean;

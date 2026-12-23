@@ -124,9 +124,12 @@ test("a long note gives way before the name, a short one stays whole (#2741)", (
 
 test("a note needs room for its first letters, or for all of a short one (#2741)", () => {
   const long = fit("Comfortably Awake (Live In Lisbon)").noteFloor;
-  assert.ok(long > 3 && long < 4, String(long));
+  assert.ok(long > 2.8 && long < 3.4, String(long));
   assert.equal(fit("Oceano (Live at Wembley)").noteFloor, long);
-  // " 8D)" is narrower than four letters and an ellipsis.
+  // Selecting at font scale 1 leaves 108 dp beside a spine: the note still shows.
+  const acoustic = fit("Garden of Small Machines (Acústico)");
+  assert.ok((acoustic.nameFloor + acoustic.noteFloor) * 16 < 108);
+  // " 8D)" is narrower than three letters and an ellipsis.
   assert.ok(fit("Oceano (8D)").noteFloor < 2.5);
 });
 

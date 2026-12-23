@@ -16,7 +16,7 @@ const LAST: TextStyle = { flexShrink: 1 };
  * (#2392, #2741): "Oceano no Fim da… (Ao Vivo)", "Comfortably Awake (Live In…". Core's
  * `versionTitleFit` says which of the two is cut first; layout does the rest in its one pass.
  * [room] is the least width the title has, judged from the window: where a note couldn't show even
- * its first letters (" (Live…"), it is left out and the name takes the line.
+ * its first letters (" (Liv…"), it is left out and the name takes the line.
  * [line] draws one line of the title in the row's type with the layout [style]; a title with no
  * kept note is that one line as before, and two lines side by side that fit read as one. The
  * row's label reads the whole title.
