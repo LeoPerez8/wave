@@ -191,7 +191,12 @@ const insertSong = (db: LibraryDatabase, credit: SongCredit): number => {
  * move over (one star, `mergeStars`), and the survivor keeps the best credit (Core's
  * `songCreditOf`, its own on a tie).
  */
-const mergeSongs = (db: LibraryDatabase, into: number, merged: readonly number[]): void => {
+export const mergeSongs = (
+  db: LibraryDatabase,
+  into: number,
+  merged: readonly number[],
+  now?: number,
+): void => {
   const credits = [into, ...merged].flatMap((id) => readCredit(db, id) ?? []);
   const best = songCreditOf(credits);
   if (best !== null && best.id !== into) writeCredit(db, into, best);
@@ -211,7 +216,7 @@ const mergeSongs = (db: LibraryDatabase, into: number, merged: readonly number[]
     db.run(sql`DELETE FROM songs WHERE id = ${id}`);
   }
   // Their playlist items follow, each in its place (#2475).
-  mergeSongItems(db, into, merged);
+  mergeSongItems(db, into, merged, now);
 };
 
 /**

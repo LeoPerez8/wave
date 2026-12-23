@@ -31,6 +31,7 @@ import {
 } from "../db/collaborations.ts";
 import type { CreditSplits } from "../db/credits.ts";
 import type { LibraryDatabase } from "../db/database.ts";
+import { joinMovedStars } from "../db/duplicateSongs.ts";
 import { claimAccountSongsSteps, syncMissingSongsSteps } from "../db/missingSongs.ts";
 import { linkPlaylistItemSongsSteps } from "../db/playlistItemSongs.ts";
 import { keepReceivedInvites } from "../db/receivedInvites.ts";
@@ -398,6 +399,10 @@ function* settleSteps(
     yield* linkSongsSteps(db);
     // The pulled entries' songs a trigger couldn't find (#2475).
     yield* linkPlaylistItemSongsSteps(db);
+    yield;
+    // Two songs another phone merged are one here too (#2650).
+    if (joinMovedStars(db, input.now()))
+      applied({ ...nothingSeen(), playlists: true, favorites: true, plays: true });
   }
 }
 
