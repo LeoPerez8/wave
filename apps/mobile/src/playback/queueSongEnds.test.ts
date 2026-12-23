@@ -100,6 +100,8 @@ class FakeNative {
   playWhenReady = false;
   /** The entry whose failure paused the player (`PlaybackService.stoppedEntry`). */
   private stoppedEntry: string | null = null;
+  /** What loading the next song ahead came to: its audio, or a failure. Loading its entry again drops it. */
+  private ahead: { readonly key: string; readonly plays: boolean } | null = null;
 
   private emit(name: string, event: unknown): void {
     this.js.push(() => {
@@ -138,6 +140,23 @@ class FakeNative {
     this.player.advance(reason);
     this.report();
   }
+  private opens(key: string): boolean {
+    return ytMusic.on || !songOf(key)!.startsWith("yt:");
+  }
+  /** The player loads its next song ahead. */
+  loadsAhead(): void {
+    const key = this.player.keys[this.player.at + 1];
+    if (key !== undefined && this.ahead?.key !== key) this.ahead = { key, plays: this.opens(key) };
+  }
+  /** The song ends; the next one plays what was loaded ahead of it, or is opened now. */
+  ends(): void {
+    this.moves("auto");
+    const key = this.player.current!;
+    const plays = this.ahead?.key === key ? this.ahead.plays : this.opens(key);
+    this.ahead = null;
+    while (this.main.length > 0) this.main.shift()!();
+    if (!plays) this.fails("ytDisabled");
+  }
   /** The song the player is on won't stream: the service pauses. */
   fails(code: string): void {
     if (this.playWhenReady) this.stoppedEntry = this.player.current;
@@ -161,6 +180,7 @@ class FakeNative {
   private step(step: NativeSyncStep): void {
     const { keys = [], index = 0, at = 0, removeCount = 0 } = step;
     const shown = this.controller;
+    if (this.ahead !== null && keys.includes(this.ahead.key)) this.ahead = null;
     switch (step.type) {
       case "clear":
         return this.command((list) => list.set([], -1));
@@ -492,6 +512,44 @@ test("with YT Music off, a streamed song downloaded since plays from its file", 
   native.moves("auto");
   await settle();
   assert.equal(shown()[1], "7");
+});
+
+test("turning YT Music off drops a stream loaded ahead: playback pauses there as the song ends (#2748)", async () => {
+  await playAlbum(["1", yt("A"), yt("B")]);
+  native.playWhenReady = true;
+  native.loadsAhead();
+  await setYtMusic(false);
+  native.loadsAhead();
+  native.ends();
+  assert.equal(native.playWhenReady, false);
+  await settle();
+  assert.deepEqual(shown(), [`1 [${yt("A")}] ${yt("B")}`, yt("A")]);
+  assert.equal(player.playbackState.get().errorCode, "ytDisabled");
+});
+
+test("turning YT Music off drops a stream loaded ahead: the next song that can play does (#2748)", async () => {
+  await playAlbum(["1", yt("A"), "2"]);
+  native.playWhenReady = true;
+  native.loadsAhead();
+  await setYtMusic(false);
+  native.loadsAhead();
+  native.ends();
+  await settle();
+  assert.deepEqual(shown(), [`1 ${yt("A")} [2]`, "2"]);
+  assert.equal(native.playWhenReady, true);
+});
+
+test("a stream that failed to load ahead with YT Music off plays once it's on again (#2748)", async () => {
+  await playAlbum(["1", yt("A"), yt("B")]);
+  native.playWhenReady = true;
+  await setYtMusic(false);
+  native.loadsAhead();
+  await setYtMusic(true);
+  native.loadsAhead();
+  native.ends();
+  await settle();
+  assert.deepEqual(shown(), [`1 [${yt("A")}] ${yt("B")}`, yt("A")]);
+  assert.equal(native.playWhenReady, true);
 });
 
 for (const paused of [false, true]) {

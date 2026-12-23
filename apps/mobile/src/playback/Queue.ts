@@ -378,7 +378,8 @@ export const layer = Layer.effect(
     // those made after it (`followPlayer`).
     let lastCommand = 0;
     // The keys whose entries play another track than the item the player may hold for them (a
-    // removed download's stream): the next sync that goes through loads them again.
+    // removed download's stream), or load otherwise since YT Music went off or on: the next sync
+    // that goes through loads them again.
     let outdated: ReadonlySet<string> = new Set();
     let appliedRepeat: RepeatMode | null = null;
     let settleTimer: ReturnType<typeof setTimeout> | null = null;
@@ -1061,10 +1062,18 @@ export const layer = Layer.effect(
       });
 
     // YT Music going off or on: the player lets the queue's streamed songs go, or takes them back.
+    // One it holds either way loads again: its audio loaded ahead would play with YT Music off,
+    // and its failure to load would stand with it on.
     const followYtMusic = Effect.gen(function* () {
       yield* lane.withPermit(
         Effect.suspend(() => {
           const state = queueState.get();
+          const held = new Set(native.keys);
+          const reload = state.entries
+            .filter(({ key, trackId }) => key !== native.currentKey && streamedTrackId(trackId))
+            .map(({ key }) => key)
+            .filter((key) => held.has(key));
+          outdated = new Set([...outdated, ...reload]);
           return Effect.andThen(sync(state, "queue"), applyRepeat(state));
         }),
       );

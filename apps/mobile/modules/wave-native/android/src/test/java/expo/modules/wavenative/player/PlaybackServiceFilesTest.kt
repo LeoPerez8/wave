@@ -10,6 +10,7 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.MediaSession
 import expo.modules.wavenative.yt.YtStreamFailure
+import java.io.File
 import java.io.IOException
 import java.time.Duration
 import org.junit.After
@@ -139,6 +140,35 @@ class PlaybackServiceFilesTest {
     assertEquals(listOf("auto"), reasons.filter { it != "error" })
     controller.release()
   }
+
+  /** YT Music going off loads a stream held next again (#2748): what was loaded of it before, on either player, never plays. */
+  private fun nextLoadedAgain(overlapMs: Long) {
+    CrossfadeLink.setOverlap(overlapMs)
+    try {
+      load("good", "good2")
+      player.seekTo(52_000)
+      untilOn("good")
+      val second = PlaybackService::class.java.getDeclaredField("secondPlayer").apply { isAccessible = true }
+      if (overlapMs > 0) {
+        until("the next song opens") { (second.get(service.get()) as Player?)?.playbackState == Player.STATE_READY }
+      } else {
+        until("the next song loads") { player.totalBufferedDuration > 9_000 }
+      }
+      File(folder.root, "good2").writeText("not music ".repeat(500))
+      player.addMediaItem(2, songFile(folder.root, "good2"))
+      player.removeMediaItem(1)
+      until("pauses") { !player.playWhenReady }
+      assertEquals("good2", player.currentMediaItem?.mediaId)
+      assertTrue(player.playerError != null)
+      assertEquals(0L, player.currentPosition)
+    } finally {
+      CrossfadeLink.setOverlap(0)
+    }
+  }
+
+  @Test fun aNextSongLoadedAgainDropsWhatWasLoaded() = nextLoadedAgain(overlapMs = 0)
+
+  @Test fun aNextSongLoadedAgainDropsTheOneWaitingToFadeIn() = nextLoadedAgain(overlapMs = 3_000)
 
   /**
    * The song playing stops as a stream does once YT Music is off. The failure is told to the
