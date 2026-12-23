@@ -16,6 +16,7 @@ import { withKotlinShared } from "./plugins/withKotlinShared.ts";
 import { withLauncherIcons } from "./plugins/withLauncherIcons.ts";
 import { withLaunchSplash } from "./plugins/withLaunchSplash.ts";
 import { withShareShortcut } from "./plugins/withShareShortcut.ts";
+import { withSizeChanges } from "./plugins/withSizeChanges.ts";
 
 // Font files ship inside the @expo-google-fonts/inter package and are embedded
 // natively at prebuild time, so text renders in Inter from the first frame.
@@ -162,7 +163,9 @@ const config: ExpoConfig = {
   },
   plugins: [
     "expo-updates",
-    "expo-router",
+    // No generated page listing every route at `wave://_sitemap`. The canvas loads its routes at once,
+    // as Android does: loaded on demand, expo-router can't read which page a layout starts under.
+    ["expo-router", { sitemap: false, asyncRoutes: { web: false } }],
     "expo-status-bar",
     [
       "expo-splash-screen",
@@ -222,7 +225,9 @@ const configured = withAppLanguages(
   withArtProfiles(
     withHermesFlags(
       withKotlinShared(
-        withGradleBuildCache(withLaunchSplash(withLauncherIcons(withShareShortcut(config)))),
+        withGradleBuildCache(
+          withLaunchSplash(withLauncherIcons(withShareShortcut(withSizeChanges(config)))),
+        ),
       ),
     ),
   ),

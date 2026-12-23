@@ -41,7 +41,10 @@ import expo.modules.kotlin.views.ExpoView
  * share one recording ([SharedBackdrop]).
  */
 class WaveGlassView(context: Context, appContext: AppContext) : ExpoView(context, appContext) {
-  private val density = resources.displayMetrics.density
+  /** Read as it is used: Android's display size can change under a view that stays. */
+  private val density get() = resources.displayMetrics.density
+  /** The density the effect was made at. */
+  private var effectDensity = 0f
 
   /** Null draws the tint and rim alone, recording nothing (the glass probe's `off`). */
   var backdropNativeId: String? = null
@@ -259,6 +262,7 @@ class WaveGlassView(context: Context, appContext: AppContext) : ExpoView(context
 
   private fun updateEffect() {
     effectDirty = false
+    effectDensity = density
     val radius = blurRadiusDp * density
     val blur =
       if (radius > 0f) RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP) else null
@@ -284,7 +288,7 @@ class WaveGlassView(context: Context, appContext: AppContext) : ExpoView(context
 
   override fun draw(canvas: Canvas) {
     if (canvas.isHardwareAccelerated && width > 0 && height > 0) {
-      if (effectDirty) updateEffect()
+      if (effectDirty || effectDensity != density) updateEffect()
       if (recordPending || !node.hasDisplayList()) record()
     }
     val radius = minOf(cornerRadiusDp * density, minOf(width, height) / 2f)

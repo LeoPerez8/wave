@@ -1,9 +1,9 @@
+import { useLegendListRef } from "@/lib/legendListRef";
 import { useRenderCost } from "@/lib/renderCost";
 import { useQueueAdders } from "@/collaboration/queueAdders";
 import { useStagedCount } from "@/lib/stagedCount";
 import { useStoreSelector } from "@/lib/storeSelector";
 import { useLocalisation } from "@/localisation/localisation";
-import type { LegendListRef } from "@legendapp/list/react-native";
 import { AnimatedLegendList } from "@legendapp/list/reanimated";
 import IconArrowDown from "@tabler/icons-react-native/IconArrowDown";
 import IconArrowUp from "@tabler/icons-react-native/IconArrowUp";
@@ -928,13 +928,13 @@ export const UpNextList = memo(function UpNextList({
   // as it was: the list goes back to Up Next's start, from wherever it was
   // scrolled. It counts the reorders as they land, not the shuffle setting,
   // so a kind synced in from another device doesn't move the list.
-  const listRef = useRef<LegendListRef>(null);
+  const listRef = useLegendListRef();
   const [placement] = useState(() => upNextScroll<QueueState["context"]>());
   const reshuffles = useUpNextReshuffles();
   useLayoutEffect(() => {
     if (!active) placement.hide();
     placement.place(listRef.current, queue.context, openAt, reshuffles);
-  }, [active, placement, queue.context, openAt, reshuffles]);
+  }, [listRef, active, placement, queue.context, openAt, reshuffles]);
   useLayoutEffect(() => placement.hide, [placement]);
 
   // The Back to Current Song pill follows the scroll on the UI thread, and a
@@ -965,7 +965,7 @@ export const UpNextList = memo(function UpNextList({
   const reduceMotion = useReducedMotion();
   const backToStart = useCallback(() => {
     void listRef.current?.scrollToOffset({ offset: openAt, animated: !reduceMotion });
-  }, [openAt, reduceMotion]);
+  }, [listRef, openAt, reduceMotion]);
 
   const renderItem = useCallback(
     ({ item }: { item: QueueRow }) => {
