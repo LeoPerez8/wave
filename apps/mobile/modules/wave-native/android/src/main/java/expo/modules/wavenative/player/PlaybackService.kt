@@ -29,6 +29,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
 import androidx.media3.datasource.DataSourceBitmapLoader
@@ -691,6 +692,14 @@ class PlaybackService : MediaLibraryService() {
           return if (next == C.INDEX_UNSET) null else player.getMediaItemAt(next).mediaId
         }
 
+      // A window keeps its uid until its item is taken out, a new cover included.
+      override val nextLoaded: Any?
+        get() {
+          val player = exoPlayer ?: return null
+          val next = player.nextMediaItemIndex
+          return if (next == C.INDEX_UNSET) null else player.currentTimeline.getWindow(next, Timeline.Window()).uid
+        }
+
       // Preloads the next playlist item on the session's player too, so a song
       // change without an overlap stays gapless: a YT Music song's address is
       // resolved (YtDataSource) and its start buffered. Off again once the
@@ -798,7 +807,7 @@ class PlaybackService : MediaLibraryService() {
       scheduleCrossfade()
     }
 
-    override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
+    override fun onTimelineChanged(timeline: Timeline, reason: Int) {
       if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) scheduleCrossfade()
     }
 

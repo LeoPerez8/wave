@@ -7,14 +7,17 @@ import android.os.SystemClock
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.session.MediaController
 import androidx.media3.session.MediaSession
 import expo.modules.wavenative.yt.YtStreamFailure
+import java.io.File
 import java.io.IOException
 import java.time.Duration
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -50,7 +53,7 @@ class PlaybackServiceFilesTest {
   private fun until(what: String, done: () -> Boolean) {
     val deadline = System.nanoTime() + 10_000_000_000
     while (!done()) {
-      assertTrue("$what; on ${player.currentMediaItem?.mediaId}, state ${player.playbackState}, ${player.playerError?.cause}", System.nanoTime() < deadline)
+      assertTrue("$what; on ${player.currentMediaItem?.mediaId}, state ${player.playbackState} at ${player.currentPosition} ms with ${player.totalBufferedDuration} ms loaded, ${player.playerError?.cause}", System.nanoTime() < deadline)
       shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10))
       Thread.sleep(2)
     }
@@ -138,6 +141,30 @@ class PlaybackServiceFilesTest {
     assertEquals(listOf("bad", "good"), moves)
     assertEquals(listOf("auto"), reasons.filter { it != "error" })
     controller.release()
+  }
+
+  /**
+   * YT Music going off loads a stream held next again (#2748): what was loaded of it goes, and the
+   * crossfade tells it from the one it opened (`CrossfadeHost.nextLoaded`), which a new cover isn't.
+   */
+  @Test fun aNextSongLoadedAgainDropsWhatWasLoaded() {
+    load("good", "good2", playing = false)
+    untilOn("good")
+    // A local song loads the next one only with under a second of its own left.
+    player.seekTo(59_500)
+    until("the next song loads") { player.currentPosition == 59_500L && player.totalBufferedDuration > 1_500 }
+    fun next() = player.currentTimeline.getWindow(1, Timeline.Window()).uid
+    val loaded = next()
+    val item = songFile(folder.root, "good2")
+    player.replaceMediaItem(1, PlayerMediaItems.withArtwork(item, "/cover.jpg"))
+    assertEquals(loaded, next())
+    assertTrue(player.totalBufferedDuration > 1_500)
+    File(folder.root, "good2").writeText("not music ".repeat(500))
+    player.addMediaItem(2, item)
+    player.removeMediaItem(1)
+    assertNotEquals(loaded, next())
+    until("what was loaded goes") { player.totalBufferedDuration <= 500 }
+    assertEquals("good", player.currentMediaItem?.mediaId)
   }
 
   /**
