@@ -26,13 +26,13 @@ export function priorSongTaste(db: DatabaseSync, cutoff: number) {
   const favorites = db
     .prepare(
       `
- SELECT t.video_id AS trackId,f.changed_at AS changedAt
+ SELECT t.video_id AS trackId,f.added_at AS starredAt
  FROM favorites f JOIN tracks t ON f.track_id=t.id
- WHERE f.deleted=0 AND t.video_id<>'' AND f.changed_at<?
+ WHERE f.deleted=0 AND t.video_id<>'' AND f.added_at<?
  `,
     )
     .all(cutoff)
-    .map((f) => ({ trackId: String(f.trackId), changedAt: Number(f.changedAt) }));
+    .map((f) => ({ trackId: String(f.trackId), starredAt: Number(f.starredAt) }));
   const song = (trackId: string) => ({ trackId, artists: [], genre: null, style: null });
   const profile = tasteProfile({ plays, favorites, downloads: [] }, song, cutoff);
   // The song factor ranges from 1/4 to 4. Normalize its logarithm to [0, 1].
