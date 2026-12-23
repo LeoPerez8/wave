@@ -1,10 +1,10 @@
 import IconPlayerPlay from "@tabler/icons-react-native/IconPlayerPlay";
-import { ICON, shuffleLabelForm, type PlayShuffleRoom } from "@wave/core";
+import { ICON, playShuffleScale, shuffleLabelForm, type PlayShuffleRoom } from "@wave/core";
 import { useState, type ComponentType, type ReactNode } from "react";
-import { View, type LayoutChangeEvent } from "react-native";
+import { useWindowDimensions, View, type LayoutChangeEvent } from "react-native";
 
 import { Text } from "@/components/Text";
-import { textStyle } from "@/components/textVariants";
+import { heldText, textStyle } from "@/components/textVariants";
 
 import { IconButton } from "@/components/IconButton";
 import { useShuffleControl } from "@/nowPlaying/ShuffleMenu";
@@ -12,7 +12,7 @@ import { useThemeColor } from "@/theme/useThemeColor";
 
 import { TITLE_CONTROL } from "@/components/titleMenu";
 
-import { CELL, widthOf } from "./grid";
+import { CELL, grid, widthOf } from "./grid";
 import { useLocalisation } from "@/localisation/localisation";
 
 type IconProps = { size?: number; color?: string; strokeWidth?: number };
@@ -61,6 +61,7 @@ function ListAction({
   onPress,
   onLongPress,
   pill,
+  held,
   accessibilityLabel = label,
   accessibilityHint,
 }: {
@@ -69,6 +70,8 @@ function ListAction({
   onPress: () => void;
   onLongPress?: () => void;
   pill?: "play" | "shuffle" | undefined;
+  /** The label's size when the pair can't grow with the font (`playShuffleScale`). */
+  held: ReturnType<typeof heldText>;
   accessibilityLabel?: string;
   accessibilityHint?: string;
 }) {
@@ -104,8 +107,9 @@ function ListAction({
       }}
       captionProps={{
         numberOfLines: 1,
+        allowFontScaling: held?.allowFontScaling,
         className: textStyle("body", { weight: 500, tone: "none" }).className,
-        style: { flexShrink: 1 },
+        style: [{ flexShrink: 1 }, held?.style],
       }}
     />
   );
@@ -199,7 +203,8 @@ const NOTHING_MEASURED: Measured = { line: undefined, play: undefined, shuffle: 
  * Play and Shuffle for a list: two teal line-icon actions, no containers,
  * alone on their line with their labels. Shuffle says the chosen shuffle's
  * name when it fits beside Play and plain Shuffle when it doesn't (Core's
- * `shuffleLabelForm`); either way the full name is what's heard.
+ * `shuffleLabelForm`); either way the full name is what's heard. Where the
+ * plain pair doesn't fit either, both labels grow less than the font.
  */
 export function PlayShuffle({ onPlay, onShuffle, pills = false, centred = false }: Props) {
   const { strings } = useLocalisation();
@@ -211,10 +216,19 @@ export function PlayShuffle({ onPlay, onShuffle, pills = false, centred = false 
     const width = widthOf(event);
     setMeasured((current) => (current[key] === width ? current : { ...current, [key]: width }));
   };
-  const form =
-    shuffle.label === plain
-      ? "named"
-      : shuffleLabelForm({ ...measured, gap: pills ? CELL + 4 * PILL_PADDING : GAP });
+  const gap = pills ? CELL + 4 * PILL_PADDING : GAP;
+  const form = shuffle.label === plain ? "named" : shuffleLabelForm({ ...measured, gap });
+  const { width, fontScale } = useWindowDimensions();
+  // Until the line is measured, Play shows alone, at the size a line between the margins gives it.
+  const line = measured.line ?? width - grid.margin * 2;
+  const scale =
+    form === "named" && shuffle.label !== plain
+      ? fontScale
+      : playShuffleScale([strings.library.play, plain], {
+          room: line - gap - 2 * (ICON.button.size + CELL),
+          fontScale,
+        });
+  const held = heldText("body", scale, fontScale);
 
   return (
     <View
@@ -230,6 +244,7 @@ export function PlayShuffle({ onPlay, onShuffle, pills = false, centred = false 
         pill={pills ? "play" : undefined}
         icon={IconPlayerPlay}
         label={strings.library.play}
+        held={held}
         onPress={onPlay}
       />
       {form !== null && (
@@ -238,6 +253,7 @@ export function PlayShuffle({ onPlay, onShuffle, pills = false, centred = false 
           pill={pills ? "shuffle" : undefined}
           label={form === "named" ? shuffle.label : plain}
           accessibilityLabel={shuffle.label}
+          held={held}
           onPress={onShuffle}
         />
       )}
