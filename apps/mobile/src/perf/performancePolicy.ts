@@ -1296,6 +1296,9 @@ export const OWN_PRESS: Record<string, Exception> = {
   "catalog/AlbumBackCover.tsx#ArtistLine": {
     reason: "An album page's artist line is a link to the artist.",
   },
+  "catalog/AlbumBackCover.tsx#PageCover": {
+    reason: "An album's cover opens it at full width: the artwork is the control's face.",
+  },
   "catalog/PlaylistHead.tsx#PlaylistHead": {
     reason: "The playlist's cover opens its image card: the artwork is the control's face.",
   },
