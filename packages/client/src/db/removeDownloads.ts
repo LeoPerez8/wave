@@ -112,8 +112,9 @@ interface FileRow {
 /**
  * [list]'s files here. A file is in another playlist when a live entry of a live playlist, other
  * than the list itself, holds it, its song or its video; an entry no song is linked to yet (one a
- * sync just brought), or one not searched yet, counts by its title: which recording it is isn't known. It is on YouTube Music when its entries would stream
- * once it's gone (`leavingPlaySource`), unless YouTube said that video is gone.
+ * sync just brought), or one not searched yet, counts by its title: which recording it is isn't
+ * known. It is on YouTube Music when its entries would stream once it's gone
+ * (`leavingPlaySource`), unless YouTube said that video is gone.
  */
 export const selectListDownloads = (
   db: LibraryDatabase,

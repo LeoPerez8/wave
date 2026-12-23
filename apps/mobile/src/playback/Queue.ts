@@ -435,7 +435,8 @@ export const layer = Layer.effect(
         const list = playerQueueWindow(state);
         if (list === null) return;
         // A play's start position goes with the step that loads its song (Core's pending start).
-        const held = withOutdated(native, outdated);
+        const reloading = outdated;
+        const held = withOutdated(native, reloading);
         const steps = planPlayerSync(held, list, state.pendingStart ?? null);
         if (state.context?.kind === "album") yield* refreshGains(state);
         if (steps.length === 0) return;
@@ -451,7 +452,8 @@ export const layer = Layer.effect(
         const items = yield* itemsFor(entries, state);
         yield* player.applySync(steps.map(toNative), items, cause);
         native = applyPlayerSync(held, steps);
-        outdated = new Set();
+        // One swapped while this sync loaded its items waits for the next.
+        outdated = new Set([...outdated].filter((key) => !reloading.has(key)));
         // The player loaded the song at its start position: the queue no longer holds it pending.
         // Cleared on the queue as it is now, so a later sync never seeks back to it.
         const now = queueState.get();
