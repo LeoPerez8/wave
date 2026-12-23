@@ -4,7 +4,12 @@
  * thread (#1348, #1351): the readers below without `Page` give the same rows
  * in the same order as every page of their page reader.
  */
-import { readStoredGenres, readPlaylistEntrySong, type YtAlbumSong } from "@wave/core";
+import {
+  readPlaylistEntrySong,
+  readPlaylistEntrySongValue,
+  readStoredGenres,
+  type YtAlbumSong,
+} from "@wave/core";
 import { sql, type SQL } from "drizzle-orm";
 import { chunks } from "./chunks.ts";
 import { readCredits } from "./credits.ts";
@@ -472,26 +477,25 @@ export interface MixPlaylistedRow {
   readonly entry: ReturnType<typeof mixPlaylisted>[number];
 }
 
-const keptPlaylistRow = ([
-  id,
-  playlistId,
-  raw,
-  addedAt,
-]: readonly unknown[]): MixPlaylistedRow | null => {
-  const song = readPlaylistEntrySong(raw as string);
-  return song === null
-    ? null
-    : {
-        id: id as number,
-        playlistId: playlistId as number,
-        entry: { song, addedAt: addedAt as number },
-      };
-};
+/** Entries a block of `mixPlaylistedRowsOf` holds: one step's parsing. */
+const PLAYLISTED_BLOCK = 64;
+
+const keptPlaylistBlock = ([block]: readonly unknown[]): MixPlaylistedRow[] =>
+  (JSON.parse(block as string) as [number, number, unknown, number][]).flatMap(
+    ([id, playlistId, stored, addedAt]) => {
+      const song = readPlaylistEntrySongValue(stored);
+      return song === null ? [] : [{ id, playlistId, entry: { song, addedAt } }];
+    },
+  );
 
 /**
  * Mixes keep the first occurrence and newest addition of a song. Collapse
  * identical entries within each playlist so edits can still replace one
  * playlist at a time. Bind the selection once to keep global row order in SQL.
+ *
+ * SQLite joins the entries into JSON blocks (#2735): the driver makes a read's rows into JS
+ * values in one task no step can split, 28,000 rows of four values on the reference phone, and
+ * each entry's song was a parse of its own. A block is one string, parsed once.
  */
 export const mixPlaylistedRowsOf = (
   db: LibraryDatabase,
@@ -505,10 +509,16 @@ export const mixPlaylistedRowsOf = (
   return decodedValues(
     db,
     sql`
-    SELECT min(pi.id), pi.playlist_id, pi.yt_song, max(pi.added_at)
-    FROM playlist_items pi JOIN playlists p ON p.id = pi.playlist_id
-    WHERE pi.yt_song IS NOT NULL AND NOT pi.deleted AND NOT p.deleted ${selected}
-    GROUP BY pi.playlist_id, pi.yt_song ORDER BY min(pi.id)`,
-    keptPlaylistRow,
-  ).filter((row) => row !== null);
+    SELECT '[' || group_concat('[' || id || ',' || playlist_id || ',' || yt_song || ',' || added || ']'
+      ORDER BY id) || ']'
+    FROM (
+      SELECT *, (row_number() OVER (ORDER BY id) - 1) / ${PLAYLISTED_BLOCK} AS block FROM (
+        SELECT min(pi.id) AS id, pi.playlist_id, pi.yt_song, max(pi.added_at) AS added
+        FROM playlist_items pi JOIN playlists p ON p.id = pi.playlist_id
+        WHERE pi.yt_song IS NOT NULL AND NOT pi.deleted AND NOT p.deleted ${selected}
+          AND json_valid(pi.yt_song)
+        GROUP BY pi.playlist_id, pi.yt_song))
+    GROUP BY block ORDER BY block`,
+    keptPlaylistBlock,
+  ).flat();
 };
