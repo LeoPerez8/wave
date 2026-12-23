@@ -266,6 +266,8 @@ const everyEntryRead = (db: TestDatabase, trackIds?: readonly number[]) => ({
     .select({
       itemId: playlistItems.id,
       playlistId: playlistItems.playlistId,
+      id: playlistItems.syncId,
+      addedAt: playlistItems.addedAt,
       ytSong: playlistItems.ytSong,
     })
     .from(playlistItems)
@@ -289,7 +291,13 @@ const everyEntryRead = (db: TestDatabase, trackIds?: readonly number[]) => ({
     )
     .all(),
   held: db
-    .select({ playlistId: playlistItems.playlistId, trackId: playlistItems.trackId })
+    .select({
+      itemId: playlistItems.id,
+      playlistId: playlistItems.playlistId,
+      id: playlistItems.syncId,
+      addedAt: playlistItems.addedAt,
+      trackId: playlistItems.trackId,
+    })
     .from(playlistItems)
     .where(and(isNotNull(playlistItems.trackId), eq(playlistItems.deleted, false)))
     .all()
