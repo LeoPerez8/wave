@@ -73,7 +73,6 @@ import {
 import {
   isRecognizedSongAction,
   keepsCardOpen,
-  recognizedActionLabel,
   recognizedGoTo,
   runRecognizedSongAction,
   openRecognizedSongs,
@@ -438,11 +437,7 @@ function RecognizeCard({
                 <MenuRow
                   key={action}
                   action={action}
-                  label={
-                    result === null
-                      ? labels[action]
-                      : recognizedActionLabel(action, result, localisation)
-                  }
+                  label={labels[action]}
                   onPress={() => press(action)}
                 />
               ),

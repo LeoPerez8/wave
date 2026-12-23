@@ -42,6 +42,7 @@ export const itemActionsPtBr: typeof itemActionsEn = {
     retryFailed: "Tentar falhas novamente",
     pauseDownloads: "Pausar Downloads",
     resumeDownloads: "Retomar Downloads",
+    removeDownloads: "Remover downloads",
     partyRequests: "Pedidos da festa",
     related: playbackTextPtBr.related,
   },
@@ -69,6 +70,7 @@ export const itemActionsPtBr: typeof itemActionsEn = {
   collapseMenu: "Recolher menu",
   moreHint: "Mostra mais ações",
   remove: "Remover",
+  file: "Arquivo",
   releaseDateIs: (date) => `Data de lançamento · ${date}`,
   addedToFavorites: "Adicionada às Favoritas",
   addedSongsToFavorites: (count) =>

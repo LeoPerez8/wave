@@ -23,6 +23,7 @@ import {
 import type { CollaborativePlaylist } from "@wave/client/db/collaborations";
 import { router } from "@/lib/timingRouter";
 import { playlistQuery } from "@/library/hooks";
+import { removeListDownloads } from "@/library/removeListDownloads";
 import { libraryQueryResult } from "@/library/sharedQueries";
 import type { ActionItems } from "@/playback/actionTargets";
 import { itemActionPress } from "@/playback/itemActions";
@@ -31,10 +32,11 @@ import { toggleDownloadGroup } from "@/ytmusic/DownloadGroupControls";
 import { knownLibraryFinder } from "@/ytmusic/libraryFinder";
 import { runYtPlaylistDownloadAction } from "@/ytmusic/YtDownloads";
 
-/** What a playlist's menu opens from, kept by the list for every playlist (none: both false). */
+/** What a playlist's menu opens from, kept by the list for every playlist (none: all false). */
 export interface PlaylistRowFacts {
   readonly graveyard: boolean;
   readonly downloadable: boolean;
+  readonly allDownloaded: boolean;
 }
 
 /** What every playlist's menu is planned under. */
@@ -90,12 +92,17 @@ export const playlistRowMenuEntries = (
   const group = origin === null ? null : downloadGroupKey(origin);
   const onItsWay = group !== null && context.onItsWay(group);
   const paused = group !== null && context.paused.has(group);
-  const downloads = downloadSlot({ downloadable: facts?.downloadable === true, onItsWay }).map(
-    (action): NativeMenuEntry =>
-      action === "pauseDownloads"
-        ? paused
-          ? { action: "resumeDownloads", label: strings.itemActions.labels.resumeDownloads }
-          : { action: "pauseDownloads", label: strings.itemActions.labels.pauseDownloads }
+  const downloads = downloadSlot({
+    downloadable: facts?.downloadable === true,
+    allDownloaded: facts?.allDownloaded === true,
+    onItsWay,
+  }).map((action): NativeMenuEntry =>
+    action === "pauseDownloads"
+      ? paused
+        ? { action: "resumeDownloads", label: strings.itemActions.labels.resumeDownloads }
+        : { action: "pauseDownloads", label: strings.itemActions.labels.pauseDownloads }
+      : action === "removeDownloads"
+        ? { action, label: strings.itemActions.labels.removeDownloads }
         : { action, label: strings.downloads.playlistActions[action] },
   );
   const extras: NativeMenuEntry[] =
@@ -154,6 +161,10 @@ export const runPlaylistRowMenu = (
   if (action === "pauseDownloads" || action === "resumeDownloads") {
     if (origin !== null)
       toggleDownloadGroup(downloadGroupKey(origin), action === "resumeDownloads");
+    return;
+  }
+  if (action === "removeDownloads") {
+    void removeListDownloads({ kind: "playlist", id: playlist.id }, "playlist");
     return;
   }
   if (DOWNLOAD_ACTIONS.has(action)) {

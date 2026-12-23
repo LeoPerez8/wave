@@ -16,6 +16,8 @@ import { getCanvasParams } from "./params";
 import { readLibrary as read } from "./libraryRead";
 import { openAlbumActions, openTrackActions } from "@/playback/ActionsMenu";
 import { queueState } from "@/playback/Queue";
+import { libraryReleaseSong, streamedReleaseSong } from "@/library/releaseSong";
+import { openSongEdits } from "@/library/SongEdits";
 import { openSortMenu } from "@/library/SortMenu";
 import { setSongSort, settingSongSortNow } from "@/library/songSort";
 import { openPlaylistImport } from "@/library/importPlaylistLink";
@@ -40,6 +42,7 @@ import {
   PLAYLIST_PRESENCE_SCENARIOS,
 } from "./selectionScenarios";
 import { PARTY_SCENARIOS } from "./partyScenarios";
+import { removeDownloadsScenarios } from "./removeDownloadsScenarios";
 import { waitForControl } from "./waitFor";
 
 /** The Library row each target rule picks; a rule without its row type fails to compile. */
@@ -89,6 +92,7 @@ export const CANVAS_SCENARIOS: readonly CanvasScenario[] = [
   ...LIBRARY_EDITOR_SCENARIOS,
   ...LIBRARY_HEALTH_SCENARIOS,
   ...PARTY_SCENARIOS,
+  ...removeDownloadsScenarios((album) => openAlbumMenu(album)),
   {
     name: "song-card-open",
     shows: "A plain song's menu sheet, its measured row highlighted in Songs.",
@@ -121,14 +125,42 @@ export const CANVAS_SCENARIOS: readonly CanvasScenario[] = [
     },
   },
   {
+    name: "edit-song-open",
+    shows: "A song's Edit Song card: Fix Song, Release Date and its file's details.",
+    route: "/library/songs",
+    target: "plain-song",
+    open: async (song) => {
+      await releaseNoticeSaid();
+      // A desktop snapshot has no bitrates and names the computer's folders: a phone's file here.
+      const path = "/storage/emulated/0/Music/Wave/Song.flac";
+      const { canvasDatabase } = await import("./canvasDatabase");
+      canvasDatabase().exec(`UPDATE tracks SET path = '${path}', bitrate_kbps = 912,
+        size_bytes = 32400000 WHERE id = ${song.id}`);
+      openSongEdits(libraryReleaseSong(song), ["fixSong", "releaseDate"], path, () => {});
+    },
+  },
+  {
+    name: "edit-song-streamed",
+    shows: "A streamed song's Edit Song card: Release Date alone, with no file details.",
+    route: "/library/songs",
+    target: "plain-song",
+    open: async (song) => {
+      await releaseNoticeSaid();
+      const { title, album } = song;
+      openSongEdits(
+        streamedReleaseSong({ title, artists: [song.artist], album }),
+        ["releaseDate"],
+        null,
+        () => {},
+      );
+    },
+  },
+  {
     name: "album-card-open",
     shows: "The album with the most songs, with its menu sheet open over Albums.",
     route: "/library/albums",
     target: "album",
-    open: async (album) => {
-      const element = await findItem(album.title, album.albumArtist);
-      await anchored(element, () => openAlbumActions(album, { onSelect: () => {} }));
-    },
+    open: (album) => openAlbumMenu(album),
   },
   {
     name: "sort-card-open",
@@ -435,6 +467,12 @@ const anchored = async (element: HTMLElement, open: () => void): Promise<void> =
   const { x, y, width, height } = element.getBoundingClientRect();
   if (width === 0 || height === 0) throw new Error("Canvas scenario anchor is not laid out");
   runPressedAt({ left: x, top: y, right: x + width, bottom: y + height }, open);
+};
+
+/** An album's long-press menu over its tile, as Albums opens it. */
+const openAlbumMenu = async (album: AlbumRow): Promise<void> => {
+  const element = await findItem(album.title, album.albumArtist);
+  await anchored(element, () => openAlbumActions(album, { onSelect: () => {} }));
 };
 
 const targetFor = async <Rule extends CanvasTargetRule>(

@@ -174,7 +174,14 @@ export type {
   ShuffleSong,
 } from "./queue.ts";
 export { queuePlaylistPlace, queuePlaylistPlaces } from "./queuePlaylistPlace.ts";
-export { applyPlayerSync, keysToLoad, planPlayerSync, startApplied } from "./playerSync.ts";
+export {
+  applyPlayerSync,
+  keysToLoad,
+  planPlayerSync,
+  startApplied,
+  swappedKeys,
+  withOutdated,
+} from "./playerSync.ts";
 export {
   keptQueue,
   playerListEntries,
@@ -1116,7 +1123,17 @@ export {
   type PlaylistPresence,
 } from "./playlistPresence.ts";
 export { shownTiles, type ShownTiles } from "./shownTiles.ts";
+export { songFileLines, type SongFile, type SongFileLines } from "./songFile.ts";
 export { groupSongs } from "./groupSongs.ts";
+export {
+  confirmedRemoval,
+  downloadsRemoval,
+  removeDownloadsAlert,
+  removeDownloadsLine,
+  type DownloadedSong,
+  type DownloadsList,
+  type DownloadsRemoval,
+} from "./removeDownloads.ts";
 export { selectionEntries, type MatchedTrack } from "./selectionEntries.ts";
 export {
   commonKind,
@@ -1128,6 +1145,7 @@ export {
   itemActions,
   menuMissingSound,
   playlistCoverActions,
+  separateSongEdits,
   splitActionBar,
   songMenuKey,
   ytSongActions,
@@ -3143,6 +3161,7 @@ export type {
   PlayingSongCardEntry,
   PlayingSongCardOptions,
   PlayingSongCardRepeat,
+  PlayingSongCardSavePlace,
   PlayingSongCardVersion,
 } from "./playingSongCard.ts";
 export { collectionFixable, isCollectionKind } from "./itemActions.ts";
@@ -4537,6 +4556,8 @@ export {
   type JamSeedOptions,
 } from "./jamQueue.ts";
 export { jamPlaylist } from "./jamPlaylist.ts";
+export { queuePlaylist } from "./queuePlaylist.ts";
+export type { QueuePlaylistOptions } from "./queuePlaylist.ts";
 export type { JamQueueSeed } from "./jamQueue.ts";
 export { jamEntryAdder, jamSongMembers, magicJamAttribution } from "./jamBatch.ts";
 export type { JamMemberTaste, JamOwnerLook } from "./jamBatch.ts";

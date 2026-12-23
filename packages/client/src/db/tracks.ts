@@ -446,6 +446,18 @@ export const selectLibraryLookupSongs = (db: LibraryDatabase) => {
     .all();
 };
 
+/** Song [id]'s file with its bitrate and size (Core's `songFileLines`); null without one. */
+export const selectSongFile = (db: LibraryDatabase, id: number) =>
+  db
+    .select({
+      path: filePath,
+      bitrateKbps: schema.tracks.bitrateKbps,
+      sizeBytes: schema.tracks.sizeBytes,
+    })
+    .from(schema.tracks)
+    .where(and(eq(schema.tracks.id, id), hasFile))
+    .get() ?? null;
+
 /**
  * Every Library file as Library health counts it (Core's `libraryHealth`): what Fix Songs reads
  * (`selectLibraryLookupSongs`) plus its Track, album, recording key, bitrate and size, and for

@@ -172,8 +172,8 @@ test("a list's song menus offer Fix Song for missing sound as the React menu rea
   });
   const files =
     "playNext,addToQueue,magicQueue,addToPlaylist,favorite,dislike,removeFromPlaylist,goToAlbum,goToArtist";
-  assert.equal(actions(song(1)), `${files},fixSong,releaseDate,share,select,delete`);
-  assert.equal(actions(song(2)), `${files},releaseDate,share,select,delete`);
+  assert.equal(actions(song(1)), `${files},editSong,share,select,delete`);
+  assert.equal(actions(song(2)), `${files},editSong,share,select,delete`);
   assert.notEqual(songMenuKey(song(1)), songMenuKey(song(2)));
   // A streamed entry's, from `ytSongMenu`, likewise.
   const streamed = (videoId: string) =>
@@ -191,10 +191,10 @@ test("a list's song menus offer Fix Song for missing sound as the React menu rea
       .join(",");
   assert.equal(
     streamed("lacking"),
-    "playNext,addToQueue,addToPlaylist,removeFromPlaylist,fixSong,releaseDate,share,select,download",
+    "playNext,addToQueue,addToPlaylist,removeFromPlaylist,editSong,share,select,download",
   );
   assert.equal(
     streamed("heard"),
-    "playNext,addToQueue,addToPlaylist,removeFromPlaylist,releaseDate,share,select,download",
+    "playNext,addToQueue,addToPlaylist,removeFromPlaylist,editSong,share,select,download",
   );
 });
