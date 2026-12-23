@@ -121,7 +121,7 @@ describe("text variants", () => {
   });
 
   test("held-back text sets global.css's size and line height, both at its own scale", () => {
-    for (const role of ["title3", "caption"] as const) {
+    for (const role of ["title3", "body", "footnote", "caption"] as const) {
       const at1 = heldText(role, 1, 1.3);
       assert.equal(at1?.allowFontScaling, false);
       assert.ok(css.includes(`--text-${role}: ${at1?.style.fontSize}px;`), `${role}'s size`);

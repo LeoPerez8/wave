@@ -57,6 +57,7 @@ import {
   closeOverlay,
   OverlayId,
   OverlayContentHeight,
+  OverlayContentWidth,
   dismissOverlay,
   dismissTopOverlay,
   hostCards,
@@ -913,7 +914,9 @@ function OverlayCard({
                       <OverlayContentHeight
                         value={Math.max(0, frame.maxHeight - paddingTop - paddingBottom)}
                       >
-                        {contentIn ? content : null}
+                        <OverlayContentWidth value={frame.width - OVERLAY_PADDING.horizontal * 2}>
+                          {contentIn ? content : null}
+                        </OverlayContentWidth>
                       </OverlayContentHeight>
                     </OverlayId>
                   </SheetExpansionContext>

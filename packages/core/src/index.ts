@@ -1181,6 +1181,7 @@ export {
   type DownloadsRemoval,
 } from "./removeDownloads.ts";
 export { selectionEntries, type MatchedTrack } from "./selectionEntries.ts";
+export { fitMenuCards, playShuffleScale, tabNameScale, type MenuCardsFit } from "./captionFit.ts";
 export { CAPTION_INSET, fitActionBar, type ActionBarFit } from "./actionBarFit.ts";
 export {
   commonKind,
