@@ -4,7 +4,9 @@ import { describe, test } from "node:test";
 
 import {
   createSearchIndex,
+  RECENT_SEARCHES,
   rememberSearch,
+  restoreSearches,
   searchKindOrder,
   type SearchEntry,
   type SearchKind,
@@ -408,6 +410,24 @@ describe("searchKindOrder", () => {
       ]),
       order,
     );
+  });
+});
+
+describe("restoreSearches", () => {
+  const searches = (...queries: string[]) => queries.map((query) => ({ query }));
+
+  test("puts the cleared searches after those made since, each once", () => {
+    assert.deepEqual(
+      restoreSearches(searches("Björk"), searches("radiohead", "bjork")),
+      searches("Björk", "radiohead"),
+    );
+  });
+
+  test("keeps no more than the recent searches hold", () => {
+    const cleared = searches(...Array.from({ length: RECENT_SEARCHES }, (_, at) => `q${at}`));
+    const back = restoreSearches(searches("new"), cleared);
+    assert.equal(back.length, RECENT_SEARCHES);
+    assert.deepEqual([back[0], back.at(-1)], [{ query: "new" }, { query: "q8" }]);
   });
 });
 

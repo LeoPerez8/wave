@@ -44,7 +44,7 @@ describe("A taste profile", () => {
     const profile = tasteProfile(
       {
         plays: [played("full", NOW), skipped("skip", NOW), skipped("late", NOW, 45_000)],
-        favorites: [{ trackId: "fav", changedAt: NOW }],
+        favorites: [{ trackId: "fav", starredAt: NOW }],
         downloads: [{ trackId: "down", downloadedAt: NOW }],
       },
       songOf,
@@ -64,13 +64,13 @@ describe("A taste profile", () => {
   test("halves a signal's weight every 30 days from when it happened", () => {
     const scoreOf = (history: Partial<TasteHistory>, id: string) =>
       tasteProfile({ ...NONE, ...history }, songOf, NOW).songs.get(id) ?? 0;
-    const fresh = scoreOf({ favorites: [{ trackId: "fav", changedAt: NOW }] }, "fav");
+    const fresh = scoreOf({ favorites: [{ trackId: "fav", starredAt: NOW }] }, "fav");
     assert.equal(
-      scoreOf({ favorites: [{ trackId: "fav", changedAt: NOW - 30 * DAY }] }, "fav"),
+      scoreOf({ favorites: [{ trackId: "fav", starredAt: NOW - 30 * DAY }] }, "fav"),
       fresh / 2,
     );
     assert.equal(
-      scoreOf({ favorites: [{ trackId: "fav", changedAt: NOW - 60 * DAY }] }, "fav"),
+      scoreOf({ favorites: [{ trackId: "fav", starredAt: NOW - 60 * DAY }] }, "fav"),
       fresh / 4,
     );
     const freshPlay = scoreOf({ plays: [played("full", NOW)] }, "full");
@@ -105,7 +105,7 @@ describe("A taste profile", () => {
     const profile = tasteProfile(
       {
         plays: [played("a1", NOW), played("duet", NOW), skipped("untagged", NOW)],
-        favorites: [{ trackId: "a2", changedAt: NOW }],
+        favorites: [{ trackId: "a2", starredAt: NOW }],
         downloads: [],
       },
       (id) => byGenre.get(id),
@@ -133,7 +133,7 @@ describe("A taste profile", () => {
     assert.ok(fav !== undefined);
     const learned = tasteLearned(before, { kind: "favorite", song: fav, at: NOW - 5 * DAY });
     const derived = tasteProfile(
-      { ...history, favorites: [{ trackId: "fav", changedAt: NOW - 5 * DAY }] },
+      { ...history, favorites: [{ trackId: "fav", starredAt: NOW - 5 * DAY }] },
       songOf,
       NOW - 5 * DAY,
     );

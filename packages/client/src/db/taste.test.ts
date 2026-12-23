@@ -16,8 +16,9 @@ import { addFavoritesWithoutFile, removeFavoritesWithoutFile } from "./favorites
 import { recordPlay, setFavorites } from "./playHistory.ts";
 import * as schema from "./schema.ts";
 import { linkFileSongs } from "./songs.ts";
+import { restoreStars } from "./stars.ts";
 import { tasteHistory } from "./taste.ts";
-import { tasteFavoritesWithoutFile, tastePlaysPage } from "./tastePages.ts";
+import { tasteFavoritesPage, tasteFavoritesWithoutFile, tastePlaysPage } from "./tastePages.ts";
 import { addTrack, openTestDatabase, type TestDatabase } from "./testDatabase.ts";
 
 let db: TestDatabase;
@@ -63,12 +64,12 @@ describe("What the taste profile is derived from", () => {
     ]);
   });
 
-  test("the starred songs, with when their star changed; not unstarred ones", () => {
+  test("the starred songs, with when they were starred; not unstarred ones", () => {
     const starred = addTrack(db, { title: "Starred" });
     const unstarred = addTrack(db, { title: "Unstarred" });
     setFavorites(db, [starred, unstarred], true, 5_000);
     setFavorites(db, [unstarred], false, 6_000);
-    assert.deepEqual(tasteHistory(db).favorites, [{ trackId: String(starred), changedAt: 5_000 }]);
+    assert.deepEqual(tasteHistory(db).favorites, [{ trackId: String(starred), starredAt: 5_000 }]);
   });
 
   test("the favorites without a file, by their video's queue id, with their artists", () => {
@@ -84,9 +85,39 @@ describe("What the taste profile is derived from", () => {
     addFavoritesWithoutFile(db, [ytFavoriteWithoutFile(song("crush", "Instant Crush"))], 5_000);
     addFavoritesWithoutFile(db, [ytFavoriteWithoutFile(song("gone", "Gone"))], 5_500);
     removeFavoritesWithoutFile(db, ["yt:gone"], 6_000);
-    assert.deepEqual(tasteHistory(db).favorites, [{ trackId: "yt:crush", changedAt: 5_000 }]);
+    assert.deepEqual(tasteHistory(db).favorites, [{ trackId: "yt:crush", starredAt: 5_000 }]);
     assert.deepEqual(tasteFavoritesWithoutFile(db), [
-      { trackId: "yt:crush", changedAt: 5_000, artists: ["Daft Punk", "Julian Casablancas"] },
+      { trackId: "yt:crush", starredAt: 5_000, artists: ["Daft Punk", "Julian Casablancas"] },
+    ]);
+  });
+
+  test("an unstar undone leaves each favorite the weight it had", () => {
+    const track = addTrack(db, { title: "Starred long ago" });
+    const streamed = ytFavoriteWithoutFile({
+      videoId: "crush",
+      title: "Instant Crush",
+      artists: ["Daft Punk"],
+      album: null,
+      durationMs: 337_000,
+      artworkUrl: null,
+      explicit: false,
+    });
+    setFavorites(db, [track], true, 5_000);
+    addFavoritesWithoutFile(db, [streamed], 6_000);
+    const read = () => [
+      tasteHistory(db).favorites,
+      tasteFavoritesPage(db, 0).rows,
+      tasteFavoritesWithoutFile(db),
+    ];
+    const before = read();
+
+    const { unstarred } = setFavorites(db, [track], false, 900_000);
+    const removed = removeFavoritesWithoutFile(db, ["yt:crush"], 900_000);
+    restoreStars(db, [...unstarred, ...removed], 901_000);
+
+    assert.deepEqual(read(), before);
+    assert.deepEqual(tasteFavoritesPage(db, 0).rows, [
+      { trackId: String(track), starredAt: 5_000 },
     ]);
   });
 

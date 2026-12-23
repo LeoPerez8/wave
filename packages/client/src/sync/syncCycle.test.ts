@@ -24,7 +24,8 @@ import {
   selectFavoriteTrackIds,
   setFavorites,
 } from "../db/playHistory.ts";
-import { removeDislikes, selectDislikes, setDislikes } from "../db/dislikes.ts";
+import { deletePlaylists, undoPlaylistsDeletion } from "../db/playlistDeletion.ts";
+import { removeDislikes, restoreDislikes, selectDislikes, setDislikes } from "../db/dislikes.ts";
 import { stampLook, stampLooksKept, stampPreference } from "../db/sync.ts";
 import { countFollows, removeFollow, saveFollow, selectFollow } from "../db/follows.ts";
 import { hideFollowRelease, readFollowReleases } from "../db/followReleases.ts";
@@ -57,6 +58,7 @@ import {
   type TestDatabase,
 } from "../db/testDatabase.ts";
 import { selectJoinedAccount } from "../db/syncRows.ts";
+import { restoreStars } from "../db/stars.ts";
 import {
   syncCycle,
   type SyncLookFields,
@@ -392,6 +394,40 @@ describe("syncCycle", () => {
     await a.sync();
     await b.sync();
     assert.deepEqual(playlistTitles(b.db), []);
+  });
+
+  test("Undo of a delete that already synced brings the playlist back on every phone", async () => {
+    const service = testSyncService();
+    const a = await phone(service);
+    const b = await phone(service);
+    const { playlistId } = createPlaylist(
+      a.db,
+      "Drive",
+      [
+        { source: "library", trackId: a.track("Airbag") },
+        { source: "library", trackId: a.track("Lucky") },
+        { source: "library", trackId: a.track("Paranoid Android") },
+      ],
+      a.now(),
+    );
+    const lucky = selectPlaylist(a.db, playlistId)?.items[1]?.itemId ?? -1;
+    removePlaylistItems(a.db, playlistId, [lucky], a.now());
+    await a.sync();
+    await b.sync();
+    const deletion = deletePlaylists(a.db, [playlistId], a.now());
+    await a.sync();
+    await b.sync();
+    assert.deepEqual(playlistTitles(b.db), []);
+
+    undoPlaylistsDeletion(a.db, deletion, a.now());
+    await a.sync();
+    await b.sync();
+    for (const { db } of [a, b]) {
+      assert.deepEqual(playlistTitles(db), [
+        { name: "Drive", songs: ["Airbag", "Paranoid Android"] },
+      ]);
+      assert.equal(selectPlaylistGraveyard(db, selectPlaylists(db)[0]!.id).length, 1);
+    }
   });
 
   test("two phones editing one playlist offline keep both edits", async () => {
@@ -849,6 +885,17 @@ describe("syncCycle", () => {
     await a.sync();
     await b.sync();
     assert.deepEqual(dislikedTitles(b.db), ["Lucky"]);
+
+    // Removed on b and undone after both had the removal: back on a too, at its first date.
+    const before = selectDislikes(a.db);
+    const removed = removeDislikes(b.db, [String(b.track("Lucky"))], b.now());
+    await b.sync();
+    await a.sync();
+    assert.deepEqual(dislikedTitles(a.db), []);
+    restoreDislikes(b.db, removed, b.now());
+    await b.sync();
+    await a.sync();
+    assert.deepEqual(selectDislikes(a.db), before);
   });
 
   test("a song disliked on one phone and starred on the other keeps the later mark on both, never both", async () => {
@@ -932,6 +979,30 @@ describe("syncCycle", () => {
     await b.sync();
     await a.sync();
     assert.deepEqual(dislikedTitles(a.db).toSorted(), ["Exit Music", "Lucky"]);
+  });
+
+  test("Undo of an unstar that already synced brings the star back on every phone, at its date", async () => {
+    const service = testSyncService();
+    const a = await phone(service);
+    const b = await phone(service);
+    const starredAt = a.now() - 60_000;
+    setFavorites(a.db, [a.track("Airbag")], true, starredAt);
+    await a.sync();
+    await b.sync();
+
+    const { unstarred } = setFavorites(a.db, [a.track("Airbag")], false, a.now());
+    await a.sync();
+    await b.sync();
+    assert.deepEqual(favoriteTitles(b.db), []);
+
+    restoreStars(a.db, unstarred, a.now());
+    await a.sync();
+    await b.sync();
+    for (const { db } of [a, b])
+      assert.deepEqual(
+        listFavorites(db).map((row) => [row.title, row.starredAt]),
+        [["Airbag", starredAt]],
+      );
   });
 
   test("pulling the account from the start again brings the dislikes an older Wave read past, and changes nothing else", async () => {

@@ -52,6 +52,14 @@ const ACTION_MIN_HEIGHT = CELL * 6;
  */
 export function ToastHost() {
   const toast = useSyncExternalStore(currentToast.subscribe, currentToast.get);
+  // Wave closed while playback keeps its JavaScript alive: the toast showing is gone with it.
+  useEffect(
+    () => () => {
+      const showing = currentToast.get();
+      if (showing !== null) removeToast(showing.id);
+    },
+    [],
+  );
   // A newer toast mounts afresh, so it comes in instead of changing in place.
   return toast === null ? null : <ToastPill key={toast.id} toast={toast} />;
 }
@@ -81,8 +89,9 @@ function ToastPill({ toast }: { toast: Toast }) {
   const actionStart = useRef(Number.POSITIVE_INFINITY);
   const { id, text, action, icon, leaving } = toast;
 
-  // Screen readers say the line as it shows.
-  useEffect(() => AccessibilityInfo.announceForAccessibility(text), [text]);
+  // Screen readers say the line as it shows, and the action it offers.
+  const spoken = action === null ? text : `${text}, ${action.label}`;
+  useEffect(() => AccessibilityInfo.announceForAccessibility(spoken), [spoken]);
 
   // Leaves on its own; a toast held under a finger waits for the finger to lift.
   useEffect(() => {
@@ -173,7 +182,7 @@ function ToastPill({ toast }: { toast: Toast }) {
       <GestureDetector gesture={gesture}>
         <Animated.View
           accessible
-          accessibilityLabel={text}
+          accessibilityLabel={spoken}
           accessibilityHint={strings.settings.dismisses}
           accessibilityActions={[
             { name: "activate" },
@@ -228,7 +237,8 @@ function ToastPill({ toast }: { toast: Toast }) {
               variant="body"
               weight={500}
               tone="accent"
-              style={{ marginLeft: ACTION_GAP }}
+              // The line wraps before the action is cut (font scale 1.3).
+              style={{ marginLeft: ACTION_GAP, flexShrink: 0 }}
             >
               {action.label}
             </Text>

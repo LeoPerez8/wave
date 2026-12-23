@@ -67,6 +67,13 @@ export interface QueueState {
    */
   readonly goneSinceClear?: readonly string[] | undefined;
   /**
+   * The entries taken out by hand (`removeEntries`) that Undo
+   * (`undoRemoveEntries`) can put back: a song that leaves the library leaves
+   * them too, and a new play drops them all. Not read back from a saved
+   * queue. Absent on any other queue.
+   */
+  readonly removed?: readonly QueueEntry[] | undefined;
+  /**
    * Where the player starts the playing entry when it loads it: a play's
    * start position (`startPositionMs`). Kept until the player loaded that
    * entry (`startApplied`), across a wait for its search; a change of song
@@ -171,6 +178,16 @@ export type QueueCommand =
   | { readonly type: "remove"; readonly key: string }
   /** Removes these entries (songs checked in Up Next) in one step, but the current one. */
   | { readonly type: "removeEntries"; readonly keys: readonly string[] }
+  /**
+   * Undo of a `removeEntries`: the entries with [keys] it took out of [before]
+   * go back as they were, each after its nearest earlier neighbour in [before]
+   * that is still there. Nothing changes once a new play replaced the queue.
+   */
+  | {
+      readonly type: "undoRemoveEntries";
+      readonly keys: readonly string[];
+      readonly before: QueueState;
+    }
   /**
    * Empties Up Next (its header's Clear): History and the playing song stay,
    * Repeat All turns off, and nothing fills Up Next again until Undo
@@ -1181,21 +1198,69 @@ const removeEntries = (state: QueueState, keys: readonly string[]): QueueResult 
   if (!state.entries.some((entry) => gone.has(entry.key))) return result(state);
   const before = state.entries.slice(0, state.index).filter((entry) => gone.has(entry.key)).length;
   const entries = state.entries.filter((entry) => !gone.has(entry.key));
-  return result({ ...state, entries, index: state.index - before });
+  const removed = state.entries.filter((entry) => gone.has(entry.key));
+  return result({
+    ...state,
+    entries,
+    index: state.index - before,
+    removed: [...(state.removed ?? []), ...removed],
+  });
 };
 
-/** The state with Up Next filling again: `upNextCleared` gone. */
-const fillingAgain = (state: QueueState): QueueState =>
-  state.upNextCleared === true
-    ? {
-        context: state.context,
-        entries: state.entries,
-        index: state.index,
-        shuffle: state.shuffle,
-        repeat: state.repeat,
-        nextKey: state.nextKey,
-      }
-    : state;
+/** Puts back the entries with [keys] where [before] held them (`undoRemoveEntries`). */
+const undoRemoveEntries = (
+  state: QueueState,
+  keys: readonly string[],
+  before: QueueState,
+): QueueResult => {
+  const asked = new Set(keys);
+  const placed = new Set(before.entries.map((entry) => entry.key));
+  const back = new Map(
+    state.removed
+      ?.filter(({ key }) => asked.has(key) && placed.has(key))
+      .map((entry) => [entry.key, entry]),
+  );
+  if (back.size === 0) return result(state);
+  const held = new Set(state.entries.map((entry) => entry.key));
+  // Each neighbour still there with the entries that go after it; null: those with none before them.
+  const following = new Map<string | null, QueueEntry[]>([[null, []]]);
+  let neighbour: string | null = null;
+  let first: string | null = null;
+  for (const { key } of before.entries) {
+    const entry = back.get(key);
+    if (held.has(key)) {
+      first ??= key;
+      neighbour = key;
+      following.set(key, []);
+    } else if (entry !== undefined) following.get(neighbour)!.push(entry);
+  }
+  const leading = following.get(null)!;
+  const entries = state.entries.flatMap((entry) => [
+    ...(entry.key === first ? leading : []),
+    entry,
+    ...(following.get(entry.key) ?? []),
+  ]);
+  if (first === null) entries.push(...leading);
+  const { removed = [], ...rest } = state;
+  const left = removed.filter((entry) => !back.has(entry.key));
+  const current = currentEntry(state);
+  return result({
+    ...rest,
+    entries,
+    index: current === null ? state.index : entries.indexOf(current),
+    ...(left.length === 0 ? {} : { removed: left }),
+  });
+};
+
+/**
+ * A new play's state: Up Next fills again (`upNextCleared` gone), and what was
+ * removed by hand from the queue it replaced is forgotten.
+ */
+const fillingAgain = (state: QueueState): QueueState => {
+  if (state.upNextCleared !== true && state.removed === undefined) return state;
+  const { upNextCleared: _cleared, goneSinceClear: _gone, removed: _removed, ...rest } = state;
+  return rest;
+};
 
 /** Empties Up Next and stops whatever fills it (`clearUpNext`). */
 const clearUpNext = (state: QueueState): QueueResult => {
@@ -1269,8 +1334,12 @@ const remove = (state: QueueState, key: string): QueueResult => {
   return result({ ...state, entries, index: at < state.index ? state.index - 1 : state.index });
 };
 
-/** The cleared queue noting [trackIds] as gone, so Undo leaves them out (`goneSinceClear`). */
-const notingGone = (state: QueueState, trackIds: readonly string[]): QueueState => {
+/** [state] noting [trackIds] as gone, so no Undo brings them back (`goneSinceClear`, `removed`). */
+const notingGone = (from: QueueState, trackIds: readonly string[]): QueueState => {
+  const state =
+    from.removed?.some((entry) => trackIds.includes(entry.trackId)) === true
+      ? { ...from, removed: from.removed.filter((entry) => !trackIds.includes(entry.trackId)) }
+      : from;
   if (state.upNextCleared !== true) return state;
   const noted = state.goneSinceClear ?? [];
   const added = trackIds.filter(
@@ -1449,6 +1518,8 @@ const reduceCommand = (
       return remove(state, command.key);
     case "removeEntries":
       return removeEntries(state, command.keys);
+    case "undoRemoveEntries":
+      return undoRemoveEntries(state, command.keys, command.before);
     case "clearUpNext":
       return clearUpNext(state);
     case "undoClearUpNext":

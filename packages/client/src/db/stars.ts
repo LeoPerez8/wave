@@ -19,10 +19,23 @@ import type { LibraryDatabase } from "./database.ts";
 import * as schema from "./schema.ts";
 import { stamped } from "./sync.ts";
 
+/** A song's star before it was unstarred: what Undo puts back (`restoreStars`). */
+export interface UnstarredSong {
+  readonly songId: number;
+  /** When it was starred. */
+  readonly addedAt: number;
+}
+
+/** What `restoreStars` starred: the songs' Library files, and the videos of those without one. */
+export interface RestoredStars {
+  readonly trackIds: readonly number[];
+  readonly videoIds: readonly string[];
+}
+
 /**
  * Stars ([on]) or unstars the songs [songIds], stamping each star that changes. A song starred
  * already keeps when it was starred; unstarring leaves a tombstone, and starring again brings
- * it back, starred at [addedAt].
+ * it back, starred at [addedAt]. Returns the stars it took off, for Undo.
  */
 export const starSongs = (
   db: LibraryDatabase,
@@ -30,8 +43,9 @@ export const starSongs = (
   on: boolean,
   now: number,
   addedAt: number = now,
-): void => {
+): UnstarredSong[] => {
   const t = schema.songStars;
+  const unstarred: UnstarredSong[] = [];
   for (const some of chunks([...new Set(songIds)])) {
     if (on)
       db.insert(t)
@@ -43,12 +57,56 @@ export const starSongs = (
         })
         .run();
     else
-      db.update(t)
-        .set({ deleted: true, ...stamped(t, now) })
-        .where(and(inArray(t.songId, some), eq(t.deleted, false)))
-        .run();
+      unstarred.push(
+        ...db
+          .update(t)
+          .set({ deleted: true, ...stamped(t, now) })
+          .where(and(inArray(t.songId, some), eq(t.deleted, false)))
+          .returning({ songId: t.songId, addedAt: t.addedAt })
+          .all(),
+      );
   }
+  return unstarred;
 };
+
+/**
+ * Undo of an unstar: the songs [unstarred] are starred again since when they were, stamped
+ * now so the Wave account takes it over the unstar.
+ */
+export const restoreStars = (
+  db: LibraryDatabase,
+  unstarred: readonly UnstarredSong[],
+  now: number,
+): RestoredStars =>
+  db.transaction((tx) => {
+    const t = schema.songStars;
+    for (const { songId, addedAt } of unstarred)
+      tx.update(t)
+        .set({ addedAt, deleted: false, ...stamped(t, now) })
+        .where(eq(t.songId, songId))
+        .run();
+    const files = chunks(unstarred.map(({ songId }) => songId)).flatMap((ids) =>
+      tx
+        .select({ trackId: schema.favorites.trackId, songId: schema.favorites.songId })
+        .from(schema.favorites)
+        .where(and(inArray(schema.favorites.songId, ids), eq(schema.favorites.deleted, false)))
+        .all(),
+    );
+    const filed = new Set(files.map(({ songId }) => songId));
+    return {
+      trackIds: files.map(({ trackId }) => trackId),
+      videoIds: unstarred
+        .filter(({ songId }) => !filed.has(songId))
+        .flatMap(({ songId }) =>
+          tx
+            .all<{ videoId: string }>(
+              sql`SELECT substr(alias, 3) AS "videoId" FROM song_aliases
+                WHERE song_id = ${songId} AND substr(alias, 1, 2) = ${"v:"}`,
+            )
+            .map(({ videoId }) => videoId),
+        ),
+    };
+  });
 
 /** Stamps the live stars of the songs [songIds] at [now], so they go up again. */
 export const restampStars = (
