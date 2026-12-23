@@ -13,6 +13,7 @@ import * as Effect from "effect/Effect";
 import { type BackgroundWorkName, namedWork, runSteps, type Turn } from "@/lib/stepped";
 import { LibraryStore, type LibraryStoreError } from "@/library/LibraryStore";
 
+import { monthZone } from "./recapAvailability";
 import type { LoadedRecap, Stats } from "./Stats";
 
 /** `period`'s Recap from the store, or null when it has none at `now`. */
@@ -82,16 +83,6 @@ interface KeptRecapPages {
   version: number | null;
 }
 
-/** The local time zone months and years are counted in: its name and its offsets in [now]'s year. */
-const localZone = (now: number): string => {
-  const year = new Date(now).getFullYear();
-  return [
-    Intl.DateTimeFormat().resolvedOptions().timeZone,
-    new Date(year, 0, 1).getTimezoneOffset(),
-    new Date(year, 6, 1).getTimezoneOffset(),
-  ].join("/");
-};
-
 /**
  * Bounded source pages and stepped Core decisions; every source/CPU stage starts on a free turn.
  * Only the pages from the lowest play written since the last read are read again (#1622): a play
@@ -106,7 +97,7 @@ const readRecapAvailability = (
   Effect.gen(function* () {
     // Taken before any page is read: a write after it is one the next read re-reads.
     const version = store.listeningHistoryVersion.get();
-    kept.pages.inZone(localZone(now));
+    kept.pages.inZone(monthZone(now));
     kept.pages.changed(kept.version === null ? 0 : store.listeningHistoryChangedFrom(kept.version));
     kept.version = version;
     for (let after = kept.pages.readFrom(); after !== null; after = kept.pages.readFrom()) {
