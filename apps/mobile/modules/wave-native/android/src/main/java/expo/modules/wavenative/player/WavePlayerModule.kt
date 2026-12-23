@@ -176,6 +176,7 @@ class WavePlayerModule : Module() {
             reason,
             duringSync = syncing,
             crossfade = crossfade,
+            passedOver = PassedOver.moves.take(mediaItem?.mediaId, SystemClock.elapsedRealtime()),
           ),
           "sync" to lastSync,
         ),

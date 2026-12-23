@@ -153,6 +153,7 @@ export interface PlayTrack {
  *   one (Settings › Playback › Crossfade); it goes on until `fadeEnded`.
  *   `toFollowing`: it moved on to the entry right after the one it left
  *   (`movedToFollowing`), as Next does.
+ *   `error`: the player passed over a file it couldn't open or go on decoding.
  * - `fadeEnded`: the song fading out under the current one went silent, or
  *   was cut off.
  * - `seek`: the player jumped within entry `key`, from `fromMs` to `toMs`. Back
@@ -176,7 +177,7 @@ export type PlaybackSignal =
       readonly type: "transition";
       readonly at: number;
       readonly key: string | null;
-      readonly reason: "auto" | "repeat" | "seek" | "playlist" | "sync" | "crossfade";
+      readonly reason: "auto" | "repeat" | "seek" | "playlist" | "sync" | "crossfade" | "error";
       readonly toFollowing?: boolean;
     }
   | {
@@ -408,6 +409,8 @@ const trackCurrentPlay = (
   switch (signal.type) {
     case "transition": {
       if (play === null) return unchanged;
+      // Nobody skipped it: the file broke.
+      if (signal.reason === "error") return end(play, "interrupted");
       const playedThrough = signal.reason === "auto" || signal.reason === "repeat";
       return playedThrough
         ? end(play, "completed")

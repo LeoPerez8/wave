@@ -381,6 +381,32 @@ class PlaybackService : MediaLibraryService() {
     }
   }
 
+  /** Plays on past Library files that won't open, and gets the player going again after one. */
+  private val unplayableFiles: UnplayableFiles = UnplayableFiles(
+    object : UnplayableFilesHost {
+      override val player: Player? get() = exoPlayer
+
+      override fun streams(item: MediaItem?) = this@PlaybackService.streams(item)
+
+      override val fadingOut: Boolean get() = crossfade.fadingOut
+
+      override fun later(block: () -> Unit) {
+        main.post(block)
+      }
+
+      override fun passingTo(key: String) {
+        val now = SystemClock.elapsedRealtime()
+        WaveLog.i(PauseLog.LOG_TAG, "Passed over: ${exoPlayer?.playerError?.errorCodeName}")
+        PassedOver.moves.mark(key, now)
+        CrossfadeLink.causes.notePassedOver(now)
+        crossfade.passedOver(key)
+      }
+
+      override fun stopping() =
+        PauseLog.causes.note("Wave: no song left in the queue opens", SystemClock.elapsedRealtime())
+    },
+  )
+
   /**
    * Builds a player: the session's, or the one a crossfade opens the next song
    * on, which becomes the session's at the handoff ([takeSession]).
@@ -423,7 +449,8 @@ class PlaybackService : MediaLibraryService() {
   /** The session's player's listeners, which move with the role at a crossfade's handoff. */
   private val sessionListeners: List<Player.Listener>
     get() = listOf(
-      songEndListener, resumeListener, streamListener, crossfadeListener, runtimeListener, pauseListener,
+      songEndListener, resumeListener, streamListener, unplayableFiles, crossfadeListener, runtimeListener,
+      pauseListener,
     )
 
   /**
@@ -443,6 +470,7 @@ class PlaybackService : MediaLibraryService() {
     player.setWakeMode(if (streams(player.currentMediaItem)) C.WAKE_MODE_NETWORK else C.WAKE_MODE_LOCAL)
     sessionListeners.forEach(player::addListener)
     exoPlayer = player
+    unplayableFiles.handedOver()
     // A crossfade's handoff gives the session a player that already plays.
     partyHost.onPlayback(player)
     runtimeHold.update(playsOrWantsTo(player))
@@ -589,7 +617,7 @@ class PlaybackService : MediaLibraryService() {
     scheduleCrossfade()
   }
 
-  private val crossfade = Crossfade(
+  private val crossfade: Crossfade = Crossfade(
     object : CrossfadeHost {
       // Whichever player is the session's: a handoff changes it.
       override val main: CrossfadeDeck = deckOf { exoPlayer }
@@ -701,6 +729,7 @@ class PlaybackService : MediaLibraryService() {
 
       override fun fadeEnded() {
         CrossfadeLink.onFadeEnded?.invoke(System.currentTimeMillis())
+        unplayableFiles.fadeEnded()
       }
     },
   )
@@ -792,6 +821,8 @@ class PlaybackService : MediaLibraryService() {
     }
 
     override fun onPlayerError(error: PlaybackException) {
+      // The song fading out plays on while the queue passes over the one that failed.
+      if (crossfade.fadingOut && unplayableFiles.passesOver(error)) return
       crossfade.interrupt(CrossfadeEnd.Error)
     }
   }
@@ -822,7 +853,10 @@ class PlaybackService : MediaLibraryService() {
         cancelSmartPause()
         if (moving) exoPlayer?.play()
       }
-      if (!moving) pausedOnStreamFailure = false
+      if (!moving) {
+        pausedOnStreamFailure = false
+        unplayableFiles.ownerPlayedOrPaused()
+      }
       cancelReconnect()
     }
     StreamReconnectLink.onCheck = ::checkReconnectDeadline

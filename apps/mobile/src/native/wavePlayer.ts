@@ -81,9 +81,10 @@ export interface ItemTransitionEvent {
   readonly itemId: string | null;
   /**
    * Played through, repeated, skipped or seeked to (notification, Bluetooth),
-   * the item list changed, or Wave's own queue sync moved it.
+   * the item list changed, or Wave's own queue sync moved it. `error`: the player
+   * passed over a Library file that wouldn't open.
    */
-  readonly reason: "auto" | "repeat" | "seek" | "playlist" | "sync" | "crossfade";
+  readonly reason: "auto" | "repeat" | "seek" | "playlist" | "sync" | "crossfade" | "error";
   /** The number of the last sync (`applySync`) the player had when it moved; 0 before any. */
   readonly sync: number;
 }
