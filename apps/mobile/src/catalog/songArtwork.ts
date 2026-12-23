@@ -55,6 +55,8 @@ const REMOTE = /^https?:/i;
 interface ShownCover {
   readonly uri: string | undefined;
   readonly stored: string | undefined;
+  /** Where the cover is known from before any lookup: its online address or its file. */
+  readonly address: string | undefined;
 }
 
 /** The address to show for a cover, for a view that draws only that one. */
@@ -125,5 +127,5 @@ export function useShownCover(
   const uri = provider && !enabled && shown && REMOTE.test(shown) ? undefined : shown;
   // With YT Music off its stored address isn't asked for, not even under a kept file.
   const replaced = uri !== url && url && REMOTE.test(url) && uri && !REMOTE.test(uri);
-  return { uri, stored: replaced && enabled ? url : uri };
+  return { uri, stored: replaced && enabled ? url : uri, address: url };
 }
