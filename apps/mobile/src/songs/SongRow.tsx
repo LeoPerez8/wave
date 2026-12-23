@@ -399,7 +399,7 @@ function PlayingTitle({
   style,
 }: {
   title: string;
-  variant?: LeadName["variant"] | "body" | "subheadline";
+  variant?: LeadName["variant"] | "subheadline";
   lines?: number;
   style?: TextStyle | undefined;
 }) {
