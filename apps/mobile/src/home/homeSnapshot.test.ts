@@ -16,6 +16,8 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const seed = (videoId: string) => ({ source: "stream", song: { videoId } });
 const kept = [seed("kept")];
+const card = (id: string) => ({ id, count: 3, paths: ["a.jpg"] });
+const forYou = [card("global-top"), card("just-arrived")];
 // Home's song lists hold Library songs and streamed ones (#1995).
 const librarySong = { id: 1, title: "Aerodynamic" };
 const streamedSong = { videoId: "crush", title: "Instant Crush" };
@@ -105,7 +107,12 @@ for (const [build, snapshot] of Object.entries(builds)) {
   harness.stored = storedHomeSnapshot<HomeSnapshotSections>({
     savedAt: 5,
     page: null,
-    sections: { orbit: kept as never, stats: totals, content: content as never },
+    sections: {
+      orbit: kept as never,
+      stats: totals,
+      content: content as never,
+      madeForYou: forYou as never,
+    },
   });
 
   test(`${build}: a section drawing its snapshot keeps it while a finger is down`, () => {
@@ -181,6 +188,30 @@ for (const [build, snapshot] of Object.entries(builds)) {
       assert.equal(lists.shown(), drawn);
     } finally {
       lists.close();
+    }
+  });
+
+  // #2745's read of the snapshot each render under #2705's kept objects.
+  test(`${build}: a new list keeps the cards it shares with the snapshot, and no later touch brings the old list back`, () => {
+    const cards = draw(snapshot, "madeForYou");
+    try {
+      const before = cards.shown() as unknown as readonly unknown[];
+      assert.deepEqual(before, forYou);
+      act(() => harness.finger.started());
+      const read = [card("never-played"), ...structuredClone(forYou).slice(0, 1)];
+      cards.answer(read as never);
+      assert.equal(cards.shown(), before, "the cards under the finger stay");
+      act(() => harness.finger.ended());
+      const after = cards.shown() as unknown as readonly unknown[];
+      assert.deepEqual(after, read);
+      assert.equal(after[1], before[0], "a card that only moved keeps its object");
+      act(() => harness.finger.started());
+      assert.equal(cards.shown(), after);
+      act(() => harness.finger.ended());
+      assert.equal(cards.shown(), after);
+    } finally {
+      cards.close();
+      act(() => harness.finger.ended());
     }
   });
 

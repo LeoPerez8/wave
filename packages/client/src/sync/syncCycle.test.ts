@@ -87,6 +87,12 @@ import { songListDue } from "../db/songListRevision.ts";
 import { linkSongs, songOfTrack } from "../db/songs.ts";
 import { restoreStars } from "../db/stars.ts";
 import {
+  keepReleaseVideos,
+  saveReleaseAnswer,
+  saveReleaseDate,
+  selectUnkeyedReleaseVideos,
+} from "../db/releaseDates.ts";
+import {
   syncCycle,
   type SyncLookFields,
   type SyncLooks,
@@ -4179,6 +4185,50 @@ describe("a sync does work only for what changed (#2734)", () => {
       service.rows().plays.map((play) => play.startedAt),
       [1_000, 1_000, 5_000],
     );
+  });
+
+  test("the release date lookup's notes leave nothing for a sync, and a date it finds goes to the other phone (#2735)", async () => {
+    const service = testSyncService();
+    const a = await phone(service);
+    const b = await phone(service, []);
+    createPlaylist(
+      a.db,
+      "Drive",
+      [{ source: "stream", song: streamedSong("drive-video", EXIT_MUSIC).song }],
+      a.now(),
+    );
+    await settled(a, b);
+    await a.sync({ songsChanged: true });
+    const quiet = await costOfSync(a);
+    assert.equal(quiet.pushed, 0);
+
+    const videos = selectUnkeyedReleaseVideos(a.db, "");
+    assert.equal(videos.length, 1);
+    keepReleaseVideos(
+      a.db,
+      videos.map(({ video, entry }) => ({ video, entry, key: "exit" })),
+    );
+    saveReleaseAnswer(a.db, "exit", {
+      date: null,
+      source: "failed",
+      retryAt: 1,
+      version: 3,
+      failures: 2,
+    });
+    assert.deepEqual(await costOfSync(a), quiet);
+
+    const dateOf = (each: Phone) =>
+      each.db
+        .select({ date: schema.tracks.releaseDate })
+        .from(schema.tracks)
+        .where(eq(schema.tracks.title, "Lucky"))
+        .all();
+    assert.deepEqual(dateOf(b), [{ date: null }]);
+    saveReleaseDate(a.db, a.track("Lucky"), "1997-05-21");
+    assert.equal((await costOfSync(a)).pushed, 1);
+    await b.sync();
+    assert.deepEqual(dateOf(b), [{ date: "1997-05-21" }]);
+    assert.equal((await costOfSync(a)).pushed, 0);
   });
 
   test("a page whose plays leave while it waits builds the credit splitter once", async () => {
