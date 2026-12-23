@@ -36,6 +36,7 @@ import { joinMovedStars } from "../db/duplicateSongs.ts";
 import { syncMissingSongsSteps } from "../db/missingSongs.ts";
 import { linkPlaylistItemSongsSteps } from "../db/playlistItemSongs.ts";
 import { keepReceivedInvites } from "../db/receivedInvites.ts";
+import { settleSongList, songListDue } from "../db/songListRevision.ts";
 import { linkSongsSteps } from "../db/songs.ts";
 import {
   applyPendingSteps,
@@ -43,6 +44,7 @@ import {
   applyPulledPageSteps,
   joinAccount,
   markPushedSteps,
+  hasUnpushed,
   planSongsSteps,
   pushMarkKey,
   selectJoinedAccount,
@@ -116,6 +118,11 @@ export interface SyncCycleInput {
   readonly now: () => number;
   /** Whether the Library's songs may have changed since the last sync (a scan, a download). */
   readonly songsChanged: boolean;
+  /**
+   * The Wave version running: the song list is gone over again after an update, whose rules may
+   * find what the last version's didn't (`songListDue`).
+   */
+  readonly release?: string | null;
   /** Waits [ms]; the service is asked again after a while when it refuses for the request rate. */
   readonly wait: (ms: number) => Promise<void>;
   /**
@@ -381,7 +388,8 @@ const pullAll = async (input: SyncCycleInput, seen: Seen): Promise<AccountPull> 
 };
 
 /**
- * After a pull: when the songs may have changed, brings the account's song
+ * After a pull: when the songs may have changed, and did since a sync last
+ * went over them (`songListDue`), brings the account's song
  * list up to date with the phone's ([plan]: before a push) and the Library's
  * missing songs with the account's (`syncMissingSongs`); then places the
  * rows that waited for a song or a playlist the phone now has.
@@ -395,10 +403,13 @@ const settle = (
 function* settleSteps(
   input: SyncCycleInput,
   seen: Seen,
-  { pulled, songs, plan }: { pulled: boolean; songs: boolean; plan: boolean },
+  { pulled, songs: asked, plan }: { pulled: boolean; songs: boolean; plan: boolean },
   applied: (changes: PulledChanges) => void,
 ): Generator<void, void> {
   const { db } = input;
+  // Without the plan, only what this sync pulled is brought in line; the rest stays owed.
+  const mark = plan || asked ? songListDue(db, { asked, release: input.release ?? "" }) : null;
+  const songs = mark !== null;
   if (songs) {
     // First, so a file that takes the account's song isn't sent up again under its old key.
     if (yield* claimAccountSongsSteps(db, input.splits, input.now())) {
@@ -412,9 +423,10 @@ function* settleSteps(
     }
     // Always run: `||=` would pass over it once the cycle has seen the Library change.
     if (yield* syncMissingSongsSteps(db, input.splits, input.now())) seen.library = true;
+    if (plan) settleSongList(db, mark);
     yield;
   }
-  if (pulled || songs) yield* applyPendingSteps(db, input.now(), applied);
+  if (pulled || asked || songs) yield* applyPendingSteps(db, input.now(), applied);
   // The pulled plays' songs (Core's rules), which their pull left to link.
   if (pulled) {
     yield* linkSongsSteps(db);
@@ -473,6 +485,8 @@ const pushAll = async (input: SyncCycleInput, takesPlayRemovals: boolean): Promi
   const { db } = input;
   let pushed = 0;
   for (let round = 0; round < MAX_ROUNDS; round++) {
+    await freeTurn(input);
+    if (!hasUnpushed(db, input.looks?.look ?? null, takesPlayRemovals)) break;
     const unpushed = await inTurns(
       input,
       selectUnpushedSteps(
