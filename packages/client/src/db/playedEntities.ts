@@ -27,7 +27,7 @@ import { sql, type SQL } from "drizzle-orm";
 import type { AlbumRow, ArtistRow } from "../types.ts";
 import { selectAlbums } from "./albums.ts";
 import { selectArtists } from "./artists.ts";
-import { keptPlayedTotals, keptTotalsSettled } from "./keptPlayTotals.ts";
+import { keptArtistFirstPlays, keptPlayedTotals, keptTotalsSettled } from "./keptPlayTotals.ts";
 import { readCredits } from "./credits.ts";
 import { libraryCreditRows, playedLibrary } from "./playedLibrary.ts";
 import * as schema from "./schema.ts";
@@ -774,10 +774,20 @@ export const playedArtistSongs = (
 /**
  * When each of the artists [ids] (a Library artist's id, or an online one's) had their first
  * counted play ever, credited as `playedEntityTotals` credits them (a song by its own credit,
- * a streamed song with no file as Core resolves it); an artist never played isn't listed.
- * Reads each streamed song's first play through the plays' song index.
+ * a streamed song with no file as Core resolves it), in no order; an artist never played isn't
+ * listed. From the kept credits, or the history while those settle.
  */
 export const playedArtistFirstPlays = (
+  db: LibraryDatabase,
+  ids: readonly (number | string)[],
+): ArtistFirstPlay[] => keptArtistFirstPlays(db, ids) ?? summedArtistFirstPlays(db, ids);
+
+/**
+ * `playedArtistFirstPlays` with every streamed song resolved again: what the kept credits are
+ * checked against, and read while they settle. Reads each streamed song's first play through
+ * the plays' song index.
+ */
+export const summedArtistFirstPlays = (
   db: LibraryDatabase,
   ids: readonly (number | string)[],
 ): ArtistFirstPlay[] => {

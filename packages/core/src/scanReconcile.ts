@@ -72,7 +72,8 @@ export const reconcileScan = <T extends IndexedFile>(
 export interface ScanEnd {
   /**
    * Turn playlists' YT Music entries into the Library songs they are. It
-   * reads every entry and every song, so only when either side changed.
+   * reads every song and the entries sharing a title with one, so only when
+   * either side changed.
    */
   readonly linkEntries: boolean;
   /**

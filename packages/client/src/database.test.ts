@@ -110,3 +110,19 @@ test("an existing install runs only its pending migrations, one dropping a table
     client.close();
   }
 });
+
+test("an install that keeps opened results gets the queue's songs, and keeps what was opened (#2704)", async () => {
+  const { client, db } = await openSqlJsDatabase();
+  const rows = (query: string) => client.exec(query)[0]?.values ?? [];
+  const queueSongs = "SELECT name FROM sqlite_master WHERE name = 'queue_songs'";
+  try {
+    migrateDatabase(db, through("0099_opened_results"));
+    assert.deepEqual(rows(queueSongs), []);
+    client.exec("INSERT INTO opened_results (result, opened_at) VALUES ('{}', 5)");
+    migrateDatabase(phoneLikeGet(client, db));
+    assert.deepEqual(rows(queueSongs), [["queue_songs"]]);
+    assert.deepEqual(rows("SELECT result, opened_at FROM opened_results"), [["{}", 5]]);
+  } finally {
+    client.close();
+  }
+});

@@ -133,7 +133,8 @@ const [playHistory, queue, player, persistence, tracks] = await loadWithStubs<
     "./magicSessionStore": stubModule(`export const magicSession = { get: () => null };`),
     "./savedYtTracks": stubModule(`
       export const savedYtQueueTracks = () => globalThis.__playHistoryResume.savedYtTracks;
-      export const saveYtQueueTracks = () => {};`),
+      export const saveQueueWithTracks = (write, _entries, store) => store.saveQueue(write);
+      export const copyForEarlierVersions = () => {};`),
   },
 );
 const idle = player.playbackState.get();

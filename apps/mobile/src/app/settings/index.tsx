@@ -9,7 +9,8 @@ import {
   type SettingsIcon,
   type SettingsPage,
 } from "@wave/core";
-import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useFocusEffect } from "expo-router";
+import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { router } from "@/lib/timingRouter";
 import { Keyboard, View, type ScrollViewInstance } from "react-native";
 import Animated from "react-native-reanimated";
@@ -20,6 +21,7 @@ import { usePreviewBarRoom } from "@/chrome/previewBarRoom";
 import { Hairline } from "@/catalog/Hairline";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { StagedSections } from "@/components/StagedSections";
+import { ensurePlaylistHealth } from "@/library/playlistHealth";
 import { useRenderCount } from "@/perf/perf";
 import { SettingsPageRow } from "@/settings/SettingsPage";
 import { FindFrame, FindHead, useFindInList } from "@/library/FindInPlaylist";
@@ -141,6 +143,9 @@ export default function SettingsScreen() {
   useScreenContent(true);
   useRenderCount("SettingsScreen");
   useRenderCost("SettingsScreen");
+  // Library Health's Playlists counts are then in memory two pages on: on a free turn, once this
+  // page has drawn, and on focus because startup builds it before anyone opens it.
+  useFocusEffect(useCallback(() => ensurePlaylistHealth(), []));
   const { summaries, signedIn } = useSettingsSummaries();
   const has = useSettingNeeds(signedIn);
   const settings = useMemo(() => settingsIndex(strings, has), [strings, has]);

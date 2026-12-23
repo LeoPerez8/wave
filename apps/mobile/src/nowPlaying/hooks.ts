@@ -222,7 +222,7 @@ export const useQueueTracks = (entries: readonly QueueEntry[]): ReadonlyMap<stri
     void appRuntime.runPromise(
       // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
       LibraryStore.use((store) =>
-        learnUnknownQueueTracks(entries, store.songsByIds, savedYtQueueTracks),
+        learnUnknownQueueTracks(entries, store.songsByIds, (ids) => savedYtQueueTracks(ids, store)),
       ),
     );
   }, [entries]);

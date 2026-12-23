@@ -9,7 +9,7 @@ import {
   playerQueueList,
   playingAnswerStep,
   playingSearches,
-  queuedYtTracks,
+  queueSongsWrite,
   restorableTrack,
   searchingAfter,
   settleUnsearched,
@@ -290,9 +290,10 @@ describe("a queue with unsearched songs kept while Wave is closed", () => {
   );
 
   test("their details are kept with it, as a YT Music song's are, each once", () => {
-    assert.deepEqual(queuedYtTracks(state.entries, known), [
-      `details of ${id("u:A")}`,
-      "details of yt:b",
+    const { changed } = queueSongsWrite({ songs: new Map(), queued: null }, state.entries, known);
+    assert.deepEqual(changed, [
+      [id("u:A"), `details of ${id("u:A")}`],
+      ["yt:b", "details of yt:b"],
     ]);
   });
 

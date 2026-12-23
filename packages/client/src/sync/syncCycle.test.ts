@@ -2394,7 +2394,7 @@ describe("a favorite between devices (#2649)", () => {
   });
 
   test("the update sends again the stars that went up without a removed song, and only those", async () => {
-    const db = await openTestDatabase({ through: "0100_merged_duplicate_songs" });
+    const db = await openTestDatabase({ through: "0101_merged_duplicate_songs" });
     const key = (title: string) =>
       db
         .select({ id: schema.tracks.id, key: schema.tracks.recordingKey })

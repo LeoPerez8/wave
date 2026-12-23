@@ -422,7 +422,14 @@ import { restoreStars, type RestoredStars, type UnstarredSong } from "@wave/clie
 import { contextSongs, type RecentSong } from "@wave/client/db/recentlyPlayed";
 import { listeningSums, selectCountedPlays, songCountedPlays } from "@wave/client/db/playTotals";
 import { keptTotalsSteps } from "@wave/client/db/keptPlayTotals";
-import { loadPlayback, savePlayback, type SavedPlayback } from "@wave/client/db/playback";
+import {
+  loadPlayback,
+  loadQueueSongs,
+  savePlayback,
+  type QueueSongRow,
+  type QueueSongRows,
+  type SavedPlayback,
+} from "@wave/client/db/playback";
 import { shuffleAdders } from "@wave/client/db/shuffleAdders";
 import { shuffleSongs } from "@wave/client/db/shuffleSongs";
 import {
@@ -512,10 +519,14 @@ import {
 } from "@wave/client/db/videoOriginals";
 import {
   markEntriesVideoGone,
+  playlistHealthSteps,
   replaceGoneEntry,
   searchEntriesAgain,
+  selectPlaylistCountMarks,
   selectPlaylistHealthRows,
+  selectPlaylistsHolding,
   unmarkEntriesVideoGone,
+  type PlaylistHealthPart,
   type PlaylistHealthWritten,
 } from "@wave/client/db/playlistHealth";
 import {
@@ -965,11 +976,23 @@ export class LibraryStore extends Context.Service<
       syncId: string,
       ytSong: string,
     ) => Effect.Effect<EntrySwapsWritten, LibraryStoreError>;
-    /** Every live playlist entry, as Library Health's Playlists section counts it. */
-    readonly listPlaylistHealthRows: Effect.Effect<
-      ReturnType<typeof selectPlaylistHealthRows>,
+    /** Every live playlist's name and entries' revision: which changed since they were counted. */
+    readonly playlistCountMarks: Effect.Effect<
+      ReturnType<typeof selectPlaylistCountMarks>,
       LibraryStoreError
     >;
+    /** The playlists holding one of the Library's [trackIds] (null: any Library song). */
+    readonly playlistsHolding: (
+      trackIds: readonly number[] | null,
+    ) => Effect.Effect<readonly number[], LibraryStoreError>;
+    /**
+     * The playlists [playlistIds] as Library Health's Playlists section counts them, in steps;
+     * [marked]: only their entries whose video is marked gone.
+     */
+    readonly countPlaylists: (
+      playlistIds: readonly number[],
+      options?: { readonly marked?: boolean },
+    ) => Effect.Effect<readonly PlaylistHealthPart[], LibraryStoreError>;
     /** YouTube said [videoId] is gone: the entries holding it are marked so, stamped to sync. */
     readonly markVideoGone: (
       videoId: string,
@@ -1311,8 +1334,16 @@ export class LibraryStore extends Context.Service<
       itemIds: readonly number[],
     ) => Effect.Effect<ReadonlyMap<number, string>, LibraryStoreError>;
     readonly loadPlayback: Effect.Effect<SavedPlayback | null, LibraryStoreError>;
-    /** Saves the parts of the queue a change touched (Core's `queueWrite`). */
-    readonly saveQueue: (write: QueueWrite) => Effect.Effect<void, LibraryStoreError>;
+    /**
+     * Saves the parts of the queue a change touched (Core's `queueWrite`), with what changed of
+     * its [songs]' details (Core's `queueSongsWrite`), all of it or none.
+     */
+    readonly saveQueue: (
+      write: QueueWrite,
+      songs?: QueueSongRows,
+    ) => Effect.Effect<void, LibraryStoreError>;
+    /** The details saved with the queue of its songs the Library hasn't. */
+    readonly savedQueueSongs: Effect.Effect<readonly QueueSongRow[], LibraryStoreError>;
     readonly savePosition: (positionMs: number) => Effect.Effect<void, LibraryStoreError>;
     /** The playing track's links and artwork palette, for Now Playing; null once it's gone. */
     readonly nowPlayingSong: (
@@ -2448,6 +2479,13 @@ const make = Effect.gen(function* () {
       (db) =>
         playedTotalsRead(db, window, albums, limit, limit),
   );
+  const recapRead = keptReads(
+    (input: { window: StatsWindow; includeStreamedGenres: boolean }) =>
+      `${input.window.from}:${input.window.to}:${input.includeStreamedGenres}`,
+    ({ window, includeStreamedGenres }) =>
+      (db) =>
+        recapPlays(db, window, includeStreamedGenres),
+  );
   // Home and Stats can start the same ranking a few ticks apart. Only a running read
   // can absorb that clock skew. A completed sliding window may already have lost a play.
   const JOIN_SKEW_MS = 1_000;
@@ -2760,8 +2798,8 @@ const make = Effect.gen(function* () {
       );
     }),
 
-    // A download's link reads every streamed entry to find the few its songs are: off the JS
-    // thread and in steps, as the scan's, with only the write on it (#1650). Inside the save's
+    // A download's link reads the entries sharing a title with its songs, and those not keyed
+    // yet: off the JS thread and in steps, as the scan's, with only the write on it (#1650). Inside the save's
     // transaction it held the thread for seconds on the weak phone. It doesn't mark the
     // playlists linked: the rest of the Library wasn't matched.
     linkDownloadedEntries: (trackIds) =>
@@ -2956,7 +2994,24 @@ const make = Effect.gen(function* () {
         undoEntrySwapWrite(db, syncId, ytSong, Date.now()),
       ),
 
-    listPlaylistHealthRows: attempt("count playlist health", (db) => selectPlaylistHealthRows(db)),
+    playlistCountMarks: attempt("read the playlists' revisions", (db) =>
+      selectPlaylistCountMarks(db),
+    ),
+
+    playlistsHolding: (trackIds) =>
+      attempt("find the playlists holding songs", (db) => selectPlaylistsHolding(db, trackIds)),
+
+    // Off the JS thread, each entry decoded in a step of its own (#2701).
+    countPlaylists: (playlistIds, options) =>
+      playlistIds.length === 0
+        ? Effect.succeed([])
+        : attemptStepped(
+            "count playlist health",
+            "playlistHealth",
+            (db) => selectPlaylistHealthRows(db, playlistIds, options),
+            playlistHealthSteps,
+            (parts) => parts.reduce((sum, part) => sum + part.items.length, 0),
+          ),
 
     markVideoGone: (videoId) =>
       writeAttempt("mark a gone video's entries", () =>
@@ -3186,7 +3241,9 @@ const make = Effect.gen(function* () {
 
     loadPlayback: attempt("read the saved queue", (db) => loadPlayback(db)),
 
-    saveQueue: (write) => writeAttempt("save the queue", () => savePlayback(db, write, Date.now())),
+    saveQueue: (write, songs) =>
+      writeAttempt("save the queue", () => savePlayback(db, write, Date.now(), songs)),
+    savedQueueSongs: attempt("read the queue's saved songs", loadQueueSongs),
 
     savePosition: (positionMs) =>
       writeAttempt("save the playback position", () =>
@@ -3595,7 +3652,7 @@ const make = Effect.gen(function* () {
         (read) => playedArtistSongsSteps(read, artistId, now),
       ),
     recapPlays: (window, includeStreamedGenres = true) =>
-      attempt("sum up a Recap's plays", (db) => recapPlays(db, window, includeStreamedGenres)),
+      attempt("sum up a Recap's plays", recapRead({ window, includeStreamedGenres })),
     creditedPlayTotals: (window) =>
       attempt("sum up album and artist plays", (db) => creditedPlayTotals(db, window)),
     keptTotalsSteps: Effect.sync(() => keptTotalsSteps(db, KEPT_TOTALS_STEP)),

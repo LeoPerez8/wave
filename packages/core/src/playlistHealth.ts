@@ -94,6 +94,32 @@ export const playlistHealth = (entries: readonly PlaylistHealthEntry[]): Playlis
   return { entries: entries.length, playlists: playlists.size, ids, repeated, onlineOnlyBytes };
 };
 
+/**
+ * [parts], each one playlist's count (`playlistHealth` of its entries), as the count of them all:
+ * what counting every entry again gives, so an edit counts only the playlists it changed.
+ */
+export const joinPlaylistHealth = (parts: readonly PlaylistHealth[]): PlaylistHealth => {
+  let entries = 0;
+  let playlists = 0;
+  let onlineOnlyBytes = 0;
+  for (const part of parts) {
+    entries += part.entries;
+    playlists += part.playlists;
+    onlineOnlyBytes += part.onlineOnlyBytes;
+  }
+  return {
+    entries,
+    playlists,
+    ids: {
+      notFound: parts.flatMap((part) => part.ids.notFound),
+      unavailable: parts.flatMap((part) => part.ids.unavailable),
+      onlineOnly: parts.flatMap((part) => part.ids.onlineOnly),
+    },
+    repeated: parts.flatMap((part) => part.repeated),
+    onlineOnlyBytes,
+  };
+};
+
 /** How many a row shows: entries, or for Repeated the songs held more than once. */
 export const playlistHealthCount = (health: PlaylistHealth, problem: PlaylistProblem): number =>
   problem === "repeated" ? health.repeated.length : health.ids[problem].length;

@@ -1931,15 +1931,20 @@ const m0099 = `CREATE TABLE \`opened_results\` (
 	\`opened_at\` integer NOT NULL
 );`;
 
+const m0100 = `CREATE TABLE queue_songs (
+	track_id text PRIMARY KEY NOT NULL,
+	details text NOT NULL
+);`;
+
 // The duplicate check left a merged song's own song behind (#2650): its step merges those a merge
 // left traces of (`duplicateSongs.ts`). A migration needs a statement: this one changes nothing.
-const m0100 = `DELETE FROM songs WHERE 0;`;
+const m0101 = `DELETE FROM songs WHERE 0;`;
 
 // Stars of files whose song another phone took out of the account went up without the song
 // (#2649), so a phone that never had it shows no favorite: they go up again, carrying it now
 // (`syncRows.ts`'s `starRows`), from a phone with the file and from the one that last changed the
 // star, stamped just after their last change so a later unstar wins.
-const m0101 = `UPDATE song_stars SET changed_at = changed_at + 1,
+const m0102 = `UPDATE song_stars SET changed_at = changed_at + 1,
   phone_id = (SELECT phone_id FROM phone), pushed = 0
 WHERE NOT deleted AND pushed AND (song_id IN (
   SELECT f.song_id FROM account_songs AS a JOIN tracks AS t ON t.recording_key = a.recording_key
@@ -1960,7 +1965,7 @@ const steps: Readonly<Record<string, { readonly before?: Step; readonly after?: 
   "0086_songs": { after: buildSongs },
   "0087_playlist_item_songs": { after: linkPlaylistItemSongs },
   "0088_song_stars": { after: buildSongStars },
-  "0100_merged_duplicate_songs": { after: (db) => void repairMergedDuplicates(db) },
+  "0101_merged_duplicate_songs": { after: (db) => void repairMergedDuplicates(db) },
 };
 
 export default {
@@ -2107,13 +2112,14 @@ export default {
       { idx: 97, when: 1_800_187_200_000, tag: "0097_deleted_genre_copies", breakpoints: true },
       { idx: 98, when: 1_800_273_600_000, tag: "0098_play_removals", breakpoints: true },
       { idx: 99, when: 1_800_360_000_000, tag: "0099_opened_results", breakpoints: true },
+      { idx: 100, when: 1_800_446_400_000, tag: "0100_queue_songs", breakpoints: true },
       {
-        idx: 100,
-        when: 1_800_446_400_000,
-        tag: "0100_merged_duplicate_songs",
+        idx: 101,
+        when: 1_800_532_800_000,
+        tag: "0101_merged_duplicate_songs",
         breakpoints: true,
       },
-      { idx: 101, when: 1_800_532_800_000, tag: "0101_stars_with_song", breakpoints: true },
+      { idx: 102, when: 1_800_619_200_000, tag: "0102_stars_with_song", breakpoints: true },
     ],
   },
   migrations: {
@@ -2219,5 +2225,6 @@ export default {
     m0099,
     m0100,
     m0101,
+    m0102,
   },
 };
