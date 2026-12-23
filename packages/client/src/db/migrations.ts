@@ -1927,6 +1927,18 @@ const m0097 = `DELETE FROM genre_copies WHERE substr(copy, 1, 6) = 'track:'
 // left traces of (`duplicateSongs.ts`). A migration needs a statement: this one changes nothing.
 const m0098 = `DELETE FROM songs WHERE 0;`;
 
+// Stars of files whose song another phone took out of the account went up without the song
+// (#2649), so a phone that never had it shows no favorite: they go up again, carrying it now
+// (`syncRows.ts`'s `starRows`), from a phone with the file and from the one that last changed the
+// star, stamped just after their last change so a later unstar wins.
+const m0099 = `UPDATE song_stars SET changed_at = changed_at + 1,
+  phone_id = (SELECT phone_id FROM phone), pushed = 0
+WHERE NOT deleted AND pushed AND (song_id IN (
+  SELECT f.song_id FROM account_songs AS a JOIN tracks AS t ON t.recording_key = a.recording_key
+  JOIN song_files AS f ON f.track_id = t.id WHERE a.deleted AND t.path IS NOT NULL)
+  OR (phone_id = (SELECT phone_id FROM phone)
+    AND sync_id IN (SELECT recording_key FROM account_songs WHERE deleted)));`;
+
 /** A migration's step, run in its transaction. */
 type Step = (db: LibraryDatabase) => void;
 
@@ -2091,6 +2103,7 @@ export default {
         tag: "0098_merged_duplicate_songs",
         breakpoints: true,
       },
+      { idx: 99, when: 1_800_360_000_000, tag: "0099_stars_with_song", breakpoints: true },
     ],
   },
   migrations: {
@@ -2193,5 +2206,6 @@ export default {
     m0096,
     m0097,
     m0098,
+    m0099,
   },
 };

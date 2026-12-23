@@ -17,7 +17,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { chunks } from "./chunks.ts";
 import type { LibraryDatabase } from "./database.ts";
 import * as schema from "./schema.ts";
-import { stamped } from "./sync.ts";
+import { stamped, stampedOnItsOwn } from "./sync.ts";
 
 /** A song's star before it was unstarred: what Undo puts back (`restoreStars`). */
 export interface UnstarredSong {
@@ -108,16 +108,15 @@ export const restoreStars = (
     };
   });
 
-/** Stamps the live stars of the songs [songIds] at [now], so they go up again. */
-export const restampStars = (
-  db: LibraryDatabase,
-  songIds: readonly number[],
-  now: number,
-): void => {
+/**
+ * Sends the live stars of the songs [songIds] up again, unchanged: stamped just after their
+ * last change (`stampedOnItsOwn`), so an unstar made on any phone since that one wins.
+ */
+export const resendStars = (db: LibraryDatabase, songIds: readonly number[]): void => {
   const t = schema.songStars;
   for (const some of chunks([...new Set(songIds)]))
     db.update(t)
-      .set(stamped(t, now))
+      .set(stampedOnItsOwn(t))
       .where(and(inArray(t.songId, some), eq(t.deleted, false)))
       .run();
 };
@@ -204,8 +203,10 @@ const FILE_KEYS = sql`SELECT t.recording_key FROM song_files AS f JOIN tracks AS
 /**
  * The song [songId] has a Library file now: its star, pushed under an id none of its files
  * has (a YT Music song's video, a deleted file's key; not one the account still has as a song,
- * another phone's file of this one), goes up again under a file's key (Core's
- * `starWireId`), stamped now so the id it leaves goes as a removal.
+ * another phone's file of this one), goes up again under a file's key (Core's `starWireId`), the
+ * id it leaves as a removal. A download isn't a change to the favorite, so the move is stamped
+ * just after the star's last change (`stampedOnItsOwn`): an unstar made on another phone since
+ * that one wins.
  */
 export const starFiled = (db: LibraryDatabase, songId: number): void => {
   // Looked up first: most files' songs have no such star, and the write reads the phone's id.
@@ -213,8 +214,7 @@ export const starFiled = (db: LibraryDatabase, songId: number): void => {
     AND EXISTS (${FILE_KEYS}) AND sync_id NOT IN (${FILE_KEYS})
     AND NOT EXISTS (SELECT 1 FROM account_songs WHERE recording_key = sync_id AND NOT deleted)`;
   if (db.all(sql`SELECT 1 FROM song_stars WHERE ${moved}`).length === 0) return;
-  db.run(sql`UPDATE song_stars SET changed_at = max(${Date.now()}, changed_at + 1),
-      phone_id = (SELECT phone_id FROM phone), pushed = 0 WHERE ${moved}`);
+  db.update(schema.songStars).set(stampedOnItsOwn(schema.songStars)).where(moved).run();
 };
 
 /** The id a starred song without a file is listed under when it has no other (`favoriteId`). */
