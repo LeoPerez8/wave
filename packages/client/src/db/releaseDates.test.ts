@@ -1,6 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
+import {
+  RELEASE_LOOKUP_VERSION,
+  joinArtists,
+  readPlaylistYtSong,
+  releaseAnswerKey,
+  releaseDue,
+  type ReleaseAnswer,
+  type YtAlbumSong,
+} from "@wave/core";
 import {
   asyncReadClient,
   addLibrary,
@@ -17,13 +26,17 @@ import {
   removePlaylistItems,
   selectPlaylistEntries,
 } from "./playlists.ts";
-import { readConnections, replayRead, yieldReplaysWith } from "./offThreadReads.ts";
+import { readConnections, replayRead } from "./offThreadReads.ts";
 import { releaseAnswers as releaseAnswerRows, tracks } from "./schema.ts";
 import { trackQuery } from "./tracks.ts";
 import {
   saveReleaseDate,
   saveTypedReleaseDate,
-  selectUndatedStreamedPlaylistSongs,
+  countStreamedReleaseKeys,
+  keepReleaseVideos,
+  selectDueStreamedSongs,
+  selectUnkeyedReleaseVideos,
+  RELEASE_DUE_PAGE,
   deleteReleaseAnswer,
   importReleaseAnswers,
   markReleaseAnswerMigrationComplete,
@@ -80,7 +93,7 @@ test("release answers persist, update, clear, and read a playlist's keys in one 
         answers.map(({ key }) => key),
       ),
     );
-    assert.equal(measured.queries.length, 2);
+    assert.equal(measured.queries.length, 1);
     assert.equal(measured.result.length, 1000);
     assert.ok(
       measured.queries.every(({ plan }) =>
@@ -97,7 +110,7 @@ test("release answers persist, update, clear, and read a playlist's keys in one 
         ),
       () => performance.now(),
     );
-    assert.equal(replayed.statements, 2);
+    assert.equal(replayed.statements, 1);
     assert.equal(replayed.value.length, 1000);
     assert.deepEqual(measured.result.find(({ key }) => key === "song-0")?.answer, {
       date: "1990",
@@ -223,30 +236,7 @@ const streamedSong = (videoId: string, title: string, artworkUrl: string | null 
   },
 });
 
-test("a large streamed playlist decodes its stored JSON over multiple replay turns", async () => {
-  const db = await openTestDatabase();
-  try {
-    const entries = Array.from({ length: 260 }, (_, i) => streamedSong("v" + i, "Song " + i));
-    createPlaylist(db, "Large", entries, 1);
-    let turns = 0,
-      time = 0;
-    yieldReplaysWith(async () => {
-      turns++;
-    });
-    const replayed = await replayRead(
-      readConnections(async () => asyncReadClient(db)),
-      selectUndatedStreamedPlaylistSongs,
-      () => ++time,
-    );
-    assert.equal(replayed.statements, 1);
-    assert.equal(replayed.value.length, entries.length);
-    assert.ok(turns > 1);
-  } finally {
-    yieldReplaysWith(() => new Promise((resolve) => setTimeout(resolve, 0)));
-    closeTestDatabase(db);
-  }
-});
-test("selectUndatedStreamedPlaylistSongs reads distinct undated streamed entries in one indexed SQL query", async () => {
+test("the videos to key are the distinct undated streamed entries, read by index", async () => {
   const db = await openTestDatabase();
   try {
     addLibrary(db, { tracks: 50, artists: 5, albums: 10 });
@@ -316,18 +306,192 @@ test("selectUndatedStreamedPlaylistSongs reads distinct undated streamed entries
     removePlaylistItems(db, p2.playlistId, [toRemove.itemId], 6);
 
     assert.ok(p1.playlistId > 0);
-    const measured = traceQueries(db, () => selectUndatedStreamedPlaylistSongs(db));
+    const measured = traceQueries(db, () => selectUnkeyedReleaseVideos(db, ""));
     assert.equal(measured.queries.length, 1);
     assert.ok(
       measured.queries[0]!.plan.some((line) => line.includes("playlist_items_video_idx")),
       `expected playlist_items_video_idx in plan: ${measured.queries[0]!.plan.join("; ")}`,
     );
-    assert.deepEqual(measured.result.map((song) => song.videoId).sort(), [
-      "vid-a",
-      "vid-b",
-      "vid-c",
-      "vid-undated",
-    ]);
+    assert.deepEqual(
+      measured.result.map(({ video }) => video),
+      ["vid-a", "vid-b", "vid-c", "vid-undated"],
+    );
+  } finally {
+    closeTestDatabase(db);
+  }
+});
+
+const keyOf = (song: YtAlbumSong) =>
+  releaseAnswerKey({ title: song.title, artist: joinArtists(song.artists) });
+
+/** Keys every video as the app does, a page at a time; how many it keyed. */
+const keyVideos = (db: Parameters<typeof keepReleaseVideos>[0]): number => {
+  let keyed = 0;
+  for (let after = ""; ;) {
+    const page = selectUnkeyedReleaseVideos(db, after);
+    if (page.length === 0) return keyed;
+    keepReleaseVideos(
+      db,
+      page.map(({ video, entry, song }) => ({ video, entry, key: song && keyOf(song) })),
+    );
+    keyed += page.length;
+    after = page.at(-1)!.video;
+  }
+};
+
+/** Every due song, page after page. */
+const dueSongs = (db: Parameters<typeof keepReleaseVideos>[0], now: number) => {
+  const songs: YtAlbumSong[] = [];
+  let nextAt: number | null = null;
+  for (let after: string | null = ""; after !== null;) {
+    const page = selectDueStreamedSongs(db, { now, after });
+    songs.push(...page.songs);
+    ({ after, nextAt } = page);
+  }
+  return { songs, nextAt };
+};
+
+test("SQLite finds the songs, progress and next retry that reading every song found", async () => {
+  const db = await openTestDatabase();
+  try {
+    let seed = 2735;
+    const random = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+    const now = 1_000_000;
+    const sources = ["first-release", "year", "album", "unknown", "failed"] as const;
+    const entries = (from: number, count: number) =>
+      Array.from({ length: count }, (_, i) => {
+        const id = from + i;
+        // Some videos are the same recording, one key between them, and some repeat.
+        return streamedSong(`v${id - (random(9) === 0 ? 1 : 0)}`, `Song ${id % 400}`);
+      });
+    createPlaylist(db, "One", entries(0, 700), 1);
+    createPlaylist(db, "Two", entries(500, 300), 2);
+    const gone = createPlaylist(db, "Gone", entries(2000, 40), 3);
+    deletePlaylist(db, gone.playlistId, 4);
+    for (let i = 0; i < 40; i++) {
+      const id = addTrack(db, { title: `Dated ${i}`, album: "Album", artist: "Artist" });
+      db.update(tracks)
+        .set({ videoId: `v${i * 7}`, releaseDate: i % 2 === 0 ? "1999" : null })
+        .where(eq(tracks.id, id))
+        .run();
+    }
+    db.run(sql`UPDATE playlist_items SET yt_song = 'broken' WHERE id = 5`);
+    const stored = new Map<string, ReleaseAnswer>();
+    for (let i = 0; i < 400; i++) {
+      if (random(3) === 0) continue;
+      const source = sources[random(sources.length)]!;
+      const answer: ReleaseAnswer = {
+        source,
+        date: source === "unknown" || source === "failed" ? null : "2001",
+        retryAt: source === "first-release" ? null : now - 500 + random(1000),
+        ...(random(4) === 0 ? {} : { version: RELEASE_LOOKUP_VERSION - random(2) }),
+      };
+      const key = releaseAnswerKey({ title: `Song ${i}`, artist: "Artist" });
+      stored.set(key, answer);
+      saveReleaseAnswer(db, key, answer);
+    }
+    const besides = [...stored.keys()].slice(0, 20);
+    /** The rule before: every undated streamed song read, keyed and judged in JS. */
+    const before = () => {
+      const rows = db.all<{ yt: string }>(sql`
+        SELECT yt_song AS yt, max(pi.id) FROM playlist_items pi JOIN playlists p ON p.id = pi.playlist_id
+        WHERE json_valid(yt_song) AND NOT pi.deleted AND NOT p.deleted
+          AND NOT EXISTS (SELECT 1 FROM tracks t WHERE t.release_date IS NOT NULL
+            AND t.video_id = json_extract(yt_song, '$.videoId'))
+        GROUP BY json_extract(yt_song, '$.videoId')`);
+      const songs = rows.map(({ yt }) => readPlaylistYtSong(yt)!);
+      const judged = songs.map((song) => {
+        const key = keyOf(song);
+        const answer = stored.get(key) ?? null;
+        return {
+          song,
+          key,
+          answer,
+          due: releaseDue({ title: song.title, artist: "Artist" }, null, answer, now),
+        };
+      });
+      const waits = judged.flatMap(({ due, answer }) =>
+        due || answer === null || answer.retryAt === null ? [] : [answer.retryAt],
+      );
+      const other = judged.filter(({ key }) => !besides.includes(key));
+      return {
+        due: judged.filter(({ due }) => due).map(({ song }) => song),
+        nextAt: waits.length === 0 ? null : Math.min(...waits),
+        total: new Set(other.map(({ key }) => key)).size,
+        settled: new Set(other.filter(({ due }) => !due).map(({ key }) => key)).size,
+      };
+    };
+    const check = () => {
+      const expected = before();
+      const { songs, nextAt } = dueSongs(db, now);
+      assert.deepEqual(songs, expected.due);
+      assert.equal(nextAt, expected.nextAt);
+      assert.deepEqual(countStreamedReleaseKeys(db, { now, besides: JSON.stringify(besides) }), {
+        total: expected.total,
+        settled: expected.settled,
+      });
+    };
+    assert.ok(before().due.length > 50 && before().settled > 50);
+    assert.ok(keyVideos(db) > RELEASE_DUE_PAGE);
+    check();
+    assert.equal(keyVideos(db), 0, "a keyed video isn't read again");
+    // A new entry of a known video, a removed one and one renamed in place are keyed again alone.
+    const added = createPlaylist(db, "Three", [streamedSong("v20", "Other")], 5);
+    db.run(sql`UPDATE playlist_items SET yt_song = json_set(yt_song, '$.title', 'Renamed')
+      WHERE id = (SELECT max(id) FROM playlist_items WHERE json_valid(yt_song)
+        AND json_extract(yt_song, '$.videoId') = 'v30')`);
+    assert.equal(keyVideos(db), 2);
+    check();
+    deletePlaylist(db, added.playlistId, 6);
+    assert.equal(keyVideos(db), 1);
+    check();
+  } finally {
+    closeTestDatabase(db);
+  }
+});
+
+test("a first lookup's due songs come a page at a time, each once", async () => {
+  const db = await openTestDatabase();
+  try {
+    const count = RELEASE_DUE_PAGE * 2 + 3;
+    createPlaylist(
+      db,
+      "Large",
+      Array.from({ length: count }, (_, i) => streamedSong(`v${i}`, `Song ${i}`)),
+      1,
+    );
+    keyVideos(db);
+    assert.equal(selectDueStreamedSongs(db, { now: 1, after: "" }).songs.length, RELEASE_DUE_PAGE);
+    assert.equal(new Set(dueSongs(db, 1).songs.map((song) => song.videoId)).size, count);
+  } finally {
+    closeTestDatabase(db);
+  }
+});
+
+test("thousands of stored answers are read in one statement", async () => {
+  const db = await openTestDatabase();
+  try {
+    const keys = Array.from({ length: 3_000 }, (_, i) => `key-${i}`);
+    importReleaseAnswers(
+      db,
+      keys.map((key) => ({
+        key,
+        answer: { date: "2001", source: "year", retryAt: 1, version: 3 },
+      })),
+    );
+    const { value, statements } = await replayRead(
+      readConnections(async () => asyncReadClient(db)),
+      (reader) => selectReleaseAnswers(reader, [...keys, "absent"]),
+      () => performance.now(),
+    );
+    assert.equal(statements, 1);
+    assert.equal(value.length, keys.length);
+    assert.deepEqual(value.find(({ key }) => key === "key-7")?.answer, {
+      date: "2001",
+      source: "year",
+      retryAt: 1,
+      version: 3,
+    });
   } finally {
     closeTestDatabase(db);
   }

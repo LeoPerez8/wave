@@ -26,6 +26,8 @@ import type { StoredReleaseAnswer as StoredAnswer } from "@wave/client/db/releas
 
 export interface ReleaseAnswerBackend {
   readonly read: (keys: readonly string[]) => Promise<readonly StoredAnswer[]>;
+  /** One key's stored answer, at once, by primary key on this thread. */
+  readonly readNow: (key: string) => ReleaseAnswer | undefined;
   readonly migrationComplete: () => boolean;
   readonly markMigrationComplete: () => void;
   readonly save: (key: string, answer: ReleaseAnswer) => void;
@@ -64,6 +66,23 @@ export const releaseAnswerStore = (storage: AnswerStorage) => {
     for (const listener of listeners) listener(key);
   };
   const read = (key: string): ReleaseAnswer | undefined => values.get(key);
+  /**
+   * [key]'s answer, read now when it isn't loaded: for one song (a menu's label, a download's
+   * tag), never for a list, which loads its keys together (`warm`).
+   */
+  const readOne = (key: string): ReleaseAnswer | undefined => {
+    if (values.has(key) || backend === undefined) return values.get(key);
+    try {
+      const answer = backend.readNow(key);
+      // Only a found answer is kept: while old ones are still moving in, none proves nothing.
+      if (answer === undefined) return undefined;
+      values.set(key, answer);
+      current = undefined;
+      return answer;
+    } catch {
+      return undefined;
+    }
+  };
   const attach = (database: ReleaseAnswerBackend): Promise<void> => {
     backend = database;
     ready = (async () => {
@@ -142,6 +161,7 @@ export const releaseAnswerStore = (storage: AnswerStorage) => {
     attach,
     get,
     read,
+    readOne,
     /** Loads [keys]' stored answers for `read`. False when it couldn't: they aren't unanswered. */
     warm: async (
       keys: readonly string[],

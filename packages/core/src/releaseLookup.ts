@@ -422,7 +422,10 @@ export const lookUpReleaseDates = async ({
   answered,
   progress,
   runSteps,
+  others = { settled: 0, total: 0 },
 }: {
+  /** Keys [songs] leave out, which [progress] counts: those settled already, of how many. */
+  readonly others?: { readonly settled: number; readonly total: number };
   readonly runSteps?: <A>(steps: Generator<void, A>) => Promise<A>;
   readonly songs: readonly ReleaseLookupSong[];
   readonly services: ReleaseServices;
@@ -432,12 +435,13 @@ export const lookUpReleaseDates = async ({
   readonly progress: (progress: ReleaseProgress | null) => void;
 }): Promise<ReleaseLookupEnd> => {
   const work = dueReleaseSteps(songs, now());
-  const { due, total } = runSteps ? await runSteps(work) : finishSteps(work);
+  const { due, total: given } = runSteps ? await runSteps(work) : finishSteps(work);
+  const total = given + others.total;
   if (due.length === 0) {
     progress(null);
     return "done";
   }
-  let done = total - due.length;
+  let done = given - due.length + others.settled;
   let failed = false;
   const show = () => progress({ done, total, offline: failed });
   show();

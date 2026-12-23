@@ -1,7 +1,9 @@
 import {
+  RELEASE_LOOKUP_VERSION,
   lookUpReleaseDates,
   mapSteps,
   releaseBackgroundAllowed,
+  readStoredRecord,
   releaseAnswerKey,
   releaseNextDueSteps,
   releaseSortChosen,
@@ -36,7 +38,7 @@ import {
   streamedReleaseSong,
 } from "./releaseSong";
 import { appRuntime } from "./runtime";
-import { onTypedReleaseDatesChanged } from "./typedReleaseDates";
+import { onTypedReleaseDatesChanged, typedReleaseDates } from "./typedReleaseDates";
 
 const notice = persistedSetting<boolean>({
   key: "releaseDates.notice",
@@ -199,11 +201,21 @@ function* applyAnswers(
   }
   return toKeep;
 }
+/** A job's songs, and what's known of those it leaves out. */
+type JobInput = {
+  songs: Iterable<LookupInput>;
+  /** The earliest retry among the songs left out, which aren't due; null for none. */
+  nextAt: number | null;
+  /** Counts the songs left out for the progress, their keys apart from [keys]. */
+  others?: (keys: ReadonlySet<string>) => Promise<{ settled: number; total: number }>;
+  /** Where the songs due after these begin; null when these are the last. */
+  after: string | null;
+};
 type LookupJob = {
   /** The sorted playlist's id; null for the general lookup. */
   playlistId: number | null;
   selected: () => boolean;
-  input: (active: () => boolean) => Promise<Iterable<LookupInput>>;
+  input: (active: () => boolean, after: string) => Promise<JobInput>;
   progress: (progress: ReleaseProgress | null) => void;
 };
 const earlier = (next: number | null, at: number): number =>
@@ -218,7 +230,6 @@ const readPlaylists = async () => cachedPlaylists ?? (cachedPlaylists = await re
 // Keep just release metadata. An unknown change or a large scan replaces the index.
 const patchLimit = 256;
 let localRows: Map<number, LookupInput> | null = null;
-let streamedRows: LookupInput[] | null = null;
 // A lookup can outlive an edit. Keep answers by recording, but skip writes to changed files.
 let changedDuringJob: Set<number> | null = null;
 let changedTracks: Set<number> | null = null;
@@ -227,7 +238,34 @@ const addChanges = (pending: Set<number> | null, ids?: readonly number[]) => {
   for (const id of ids) pending.add(id);
   return pending.size > patchLimit ? null : pending;
 };
-const generalInput = async (active: () => boolean): Promise<Iterable<LookupInput>> => {
+/** What the streamed songs wait for, while none is due and no change may have made one so. */
+let streamedQuiet: { readonly nextAt: number | null } | null = null;
+/**
+ * Keeps the answer key of each streamed song that has none for its present entry: all of them
+ * once, then only what a playlist edit added (`selectUnkeyedReleaseVideos`).
+ */
+const keyStreamedSongs = async (active: () => boolean): Promise<void> => {
+  for (let after: string | undefined = ""; after !== undefined;) {
+    const from: string = after;
+    const page = await appRuntime.runPromise(
+      // oxlint-disable-next-line react-hooks/rules-of-hooks -- Effect Service.use resolves a service.
+      LibraryStore.use((store) => store.unkeyedReleaseVideos(from)),
+    );
+    const rows = await releaseSteps(
+      mapSteps(page, ({ video, entry, song }) => ({
+        video,
+        entry,
+        key: song === null ? null : releaseAnswerKey(streamedReleaseSong(song)),
+      })),
+      active,
+    );
+    after = page.at(-1)?.video;
+    if (after === undefined) return;
+    // oxlint-disable-next-line react-hooks/rules-of-hooks -- Effect Service.use resolves a service.
+    await appRuntime.runPromise(LibraryStore.use((store) => store.keepReleaseVideos(rows)));
+  }
+};
+const generalInput = async (active: () => boolean, after: string): Promise<JobInput> => {
   const version = inputVersion;
   let local = localRows;
   if (!local || !changedTracks || changedTracks.size) {
@@ -259,23 +297,42 @@ const generalInput = async (active: () => boolean): Promise<Iterable<LookupInput
     localRows = local;
     changedTracks = new Set();
   }
-  let streamed = streamedRows;
-  if (!streamed) {
-    const songs = await appRuntime.runPromise(
-      // oxlint-disable-next-line react-hooks/rules-of-hooks -- Effect Service.use resolves a service.
-      LibraryStore.use((store) => store.undatedStreamedPlaylistSongs),
-    );
-    streamed = await releaseSteps(
-      mapSteps(songs, (song) => lookupInput(streamedReleaseSong(song), null)),
-      active,
-    );
-    if (version !== inputVersion || !active()) throw cancelled;
-    streamedRows = streamed;
+  const quiet = streamedQuiet;
+  if (quiet !== null && (quiet.nextAt === null || quiet.nextAt > Date.now()))
+    return { songs: local.values(), nextAt: quiet.nextAt, after: null };
+  // The stored answers must be there to say which songs are due.
+  if (!(await releaseAnswers.warm([], active))) {
+    if (!active()) throw cancelled;
+    throw new Error("Release answers not read");
   }
-  return (function* () {
-    yield* local.values();
-    yield* streamed;
-  })();
+  await keyStreamedSongs(active);
+  const now = Date.now();
+  const due = await appRuntime.runPromise(
+    // oxlint-disable-next-line react-hooks/rules-of-hooks -- Effect Service.use resolves a service.
+    LibraryStore.use((store) => store.dueStreamedSongs({ now, after })),
+  );
+  const streamed = await releaseSteps(
+    mapSteps(due.songs, (song) => lookupInput(streamedReleaseSong(song), null)),
+    active,
+  );
+  if (version !== inputVersion || !active()) throw cancelled;
+  if (after === "" && due.songs.length === 0 && due.after === null)
+    streamedQuiet = { nextAt: due.nextAt };
+  return {
+    songs: (function* () {
+      yield* local.values();
+      yield* streamed;
+    })(),
+    nextAt: due.nextAt,
+    after: due.after,
+    others: (keys) =>
+      appRuntime.runPromise(
+        // oxlint-disable-next-line react-hooks/rules-of-hooks -- Effect Service.use resolves a service.
+        LibraryStore.use((store) =>
+          store.streamedReleaseKeys({ now, besides: JSON.stringify([...keys]) }),
+        ),
+      ),
+  };
 };
 let inputVersion = 0;
 let sortedIds = new Set<number>();
@@ -283,25 +340,97 @@ let sortedIds = new Set<number>();
 let chosenSorts: Set<number> | null = null;
 /** Playlists put on Release date since, whose undated songs are asked about again once. */
 const sortChosen = new Set<number>();
-const playlistInputs = new Map<number, { input: LookupInput[]; tracks: Set<number> }>();
-const playlistInput = async (id: number, active: () => boolean): Promise<LookupInput[]> => {
+type PlaylistRevisions = ReadonlyMap<number, number>;
+const playlistInputs = new Map<number, { input: LookupInput[]; revision: number | undefined }>();
+/** The tracks changed since the playlists' inputs were last checked; null when any may have. */
+let playlistTracks: Set<number> | null = new Set();
+
+/** A sorted playlist found with nothing due: at which revision, and until when (null: for good). */
+type Settled = {
+  readonly revision: number;
+  readonly nextAt: number | null;
+  readonly typed: number;
+  readonly version: number;
+};
+/**
+ * The sorted playlists with nothing due, by id, kept between launches (#2735): one whose entries
+ * and tracks haven't changed isn't opened before a retry of its songs is due.
+ */
+const settledPlaylists = persistedSetting<Readonly<Record<string, Settled>>>({
+  key: "releaseDates.settled",
+  read: (stored) => readStoredRecord(stored) as Readonly<Record<string, Settled>>,
+  write: JSON.stringify,
+});
+const typedCount = () => Object.keys(typedReleaseDates.get()).length;
+const unsettle = (ids?: Iterable<number>): void => {
+  const held = settledPlaylists.get() ?? {};
+  const kept: Record<string, Settled> = ids === undefined ? {} : { ...held };
+  for (const id of ids ?? []) delete kept[id];
+  if (Object.keys(kept).length !== Object.keys(held).length) settledPlaylists.set(kept);
+};
+const settle = (id: number, revision: number | undefined, nextAt: number | null): void => {
+  if (revision === undefined) return;
+  const settled = { revision, nextAt, typed: typedCount(), version: RELEASE_LOOKUP_VERSION };
+  const held = settledPlaylists.get()?.[id];
+  if (held !== undefined && JSON.stringify(held) === JSON.stringify(settled)) return;
+  settledPlaylists.set({ ...settledPlaylists.get(), [id]: settled });
+};
+/** When playlist [id] has something due again: null for never, undefined when it must be read. */
+const settledUntil = (id: number, revision: number | undefined): number | null | undefined => {
+  const held = settledPlaylists.get()?.[id];
+  return held &&
+    held.revision === revision &&
+    held.typed === typedCount() &&
+    held.version === RELEASE_LOOKUP_VERSION &&
+    (held.nextAt === null || held.nextAt > Date.now())
+    ? held.nextAt
+    : undefined;
+};
+/** The playlists' revisions, once those holding a track changed since are forgotten. */
+const checkPlaylists = async (): Promise<PlaylistRevisions> => {
+  const tracks = playlistTracks;
+  playlistTracks = new Set();
+  try {
+    if (tracks === null) {
+      playlistInputs.clear();
+      unsettle();
+    } else if (tracks.size > 0) {
+      const ids = await appRuntime.runPromise(
+        // oxlint-disable-next-line react-hooks/rules-of-hooks -- Effect Service.use resolves a service.
+        LibraryStore.use((store) => store.playlistsWithTracks([...tracks])),
+      );
+      for (const id of ids) playlistInputs.delete(id);
+      unsettle(ids);
+    }
+    return await appRuntime.runPromise(
+      // oxlint-disable-next-line react-hooks/rules-of-hooks -- Effect Service.use resolves a service.
+      LibraryStore.use((store) => store.playlistRevisions),
+    );
+  } catch (error) {
+    playlistTracks = null;
+    throw error;
+  }
+};
+const playlistInput = async (
+  id: number,
+  revision: number | undefined,
+  active: () => boolean,
+): Promise<LookupInput[]> => {
   const cached = playlistInputs.get(id);
-  if (cached) return cached.input;
+  if (cached && cached.revision === revision) return cached.input;
   const version = inputVersion;
   const detail = await appRuntime.runPromise(
     // oxlint-disable-next-line react-hooks/rules-of-hooks -- Effect Service.use resolves a service.
     LibraryStore.use((store) => store.getPlaylist(id)),
   );
-  const tracks = new Set<number>();
   const input = await releaseSteps(
     mapSteps(detail?.items ?? [], (entry) => {
       const track = entry.source === "library" ? entry.track : null;
-      if (track) tracks.add(track.id);
       return lookupInput(entryReleaseSong(entry), track?.id ?? null);
     }),
     active,
   );
-  if (version === inputVersion) playlistInputs.set(id, { input, tracks });
+  if (version === inputVersion) playlistInputs.set(id, { input, revision });
   return input;
 };
 
@@ -320,10 +449,11 @@ const run = async (): Promise<void> => {
   soon = undefined;
   playlistRequested = false;
   clearTimeout(wake);
-  let next: number | null = null;
+  let next = null as number | null;
   try {
     const playlists = await readPlaylists();
     const jobs: LookupJob[] = [];
+    let revisions: PlaylistRevisions = new Map();
     sortedIds = new Set();
     for (const playlist of playlists) {
       const selected = () =>
@@ -333,7 +463,11 @@ const run = async (): Promise<void> => {
       jobs.push({
         playlistId: playlist.id,
         selected,
-        input: () => playlistInput(playlist.id, selected),
+        input: async () => ({
+          songs: await playlistInput(playlist.id, revisions.get(playlist.id), selected),
+          nextAt: null,
+          after: null,
+        }),
         progress: (progress) => {
           const statuses = { ...releaseStatus.get() };
           if (progress === null) delete statuses[playlist.id];
@@ -344,6 +478,7 @@ const run = async (): Promise<void> => {
     }
     // A playlist already on Release date at launch waits for its retries.
     chosenSorts ??= new Set(sortedIds);
+    if (jobs.length > 0) revisions = await checkPlaylists();
     if (backgroundAllowed())
       jobs.push({
         playlistId: null,
@@ -351,75 +486,107 @@ const run = async (): Promise<void> => {
         input: generalInput,
         progress: backgroundReleaseStatus.set,
       });
-    for (const job of jobs) {
-      if (!job.selected()) continue;
-      try {
-        changedDuringJob = new Set();
-        const steps = <A>(work: Generator<void, A>) => releaseSteps(work, job.selected);
-        const input = await job.input(job.selected);
-        if (!job.selected()) continue;
-        const { songs, tracksByReleaseKey, keys } = await steps(prepareLookup(input));
-        const warmed =
-          keys.length === 0 ||
-          (await releaseAnswers.warm(keys, job.selected, () => startupTurn(releaseWork)));
-        if (!job.selected()) continue;
-        // Unread answers would look never asked, and their songs be asked again: retry later.
-        if (!warmed) throw new Error("Release answers not read");
-        const chosen = job.playlistId !== null && sortChosen.has(job.playlistId);
-        const toKeep = await steps(applyAnswers(songs, chosen, tracksByReleaseKey));
-        if (chosen && job.playlistId !== null) sortChosen.delete(job.playlistId);
-        const keepMatching = async (key: string, answer: ReleaseAnswer) => {
-          if (answer.source !== "first-release" || !answer.date) return;
-          const tracks = tracksByReleaseKey.get(key);
-          if (!tracks) return;
-          for (const track of tracks instanceof Map ? tracks.values() : [tracks]) {
-            await startupTurn(releaseWork);
-            if (!job.selected()) return;
-            if (track.trackId !== null && changedDuringJob && !changedDuringJob.has(track.trackId))
-              await keepReleaseDate(track, answer);
-          }
-        };
-        for (const [key, answer] of toKeep) {
-          if (!job.selected()) throw cancelled;
-          await keepMatching(key, answer);
+    let failed = false;
+    /** The songs' version as the job began: a change since may have made any of them due. */
+    let jobVersion = inputVersion;
+    /** Looks up [job]'s songs from [after]; gives where its next page begins, null at its end. */
+    const lookUp = async (job: LookupJob, after: string): Promise<string | null> => {
+      const { playlistId } = job;
+      const chosen = playlistId !== null && sortChosen.has(playlistId);
+      const revision = playlistId === null ? undefined : revisions.get(playlistId);
+      if (playlistId !== null && !chosen) {
+        const until = settledUntil(playlistId, revision);
+        if (until !== undefined) {
+          if (until !== null) next = earlier(next, until);
+          return null;
         }
-        const at = await steps(releaseNextDueSteps(songs, Date.now()));
-        if (!job.selected()) continue;
-        if (at === null) continue;
-        if (at > Date.now()) {
-          next = next === null ? at : Math.min(next, at);
-          continue;
+      }
+      changedDuringJob = new Set();
+      const steps = <A>(work: Generator<void, A>) => releaseSteps(work, job.selected);
+      const input = await job.input(job.selected, after);
+      if (!job.selected()) return null;
+      const { songs, tracksByReleaseKey, keys } = await steps(prepareLookup(input.songs));
+      const warmed =
+        keys.length === 0 ||
+        (await releaseAnswers.warm(keys, job.selected, () => startupTurn(releaseWork)));
+      if (!job.selected()) return null;
+      // Unread answers would look never asked, and their songs be asked again: retry later.
+      if (!warmed) throw new Error("Release answers not read");
+      const toKeep = await steps(applyAnswers(songs, chosen, tracksByReleaseKey));
+      if (chosen && playlistId !== null) sortChosen.delete(playlistId);
+      const keepMatching = async (key: string, answer: ReleaseAnswer) => {
+        if (answer.source !== "first-release" || !answer.date) return;
+        const tracks = tracksByReleaseKey.get(key);
+        if (!tracks) return;
+        for (const track of tracks instanceof Map ? tracks.values() : [tracks]) {
+          await startupTurn(releaseWork);
+          if (!job.selected()) return;
+          if (track.trackId !== null && changedDuringJob && !changedDuringJob.has(track.trackId))
+            await keepReleaseDate(track, answer);
         }
-        await ensureReleaseNotice();
-        looking = job.selected;
-        const end = await lookUpReleaseDates({
-          songs,
-          services: client,
-          runSteps: steps,
-          now: Date.now,
-          going: job.selected,
-          answered: async (song, answer) => {
-            releaseAnswers.put(song.key, answer);
-            await keepMatching(song.key, answer);
-          },
-          progress: job.progress,
-        });
-        looking = null;
-        if (end === "failed") {
-          // Every failed song retries in a minute: so does the run.
-          next = earlier(next, Date.now() + 60_000);
-          break;
-        }
-        if (end === "stopped") continue;
-        const after = await steps(
+      };
+      for (const [key, answer] of toKeep) {
+        if (!job.selected()) throw cancelled;
+        await keepMatching(key, answer);
+      }
+      if (input.nextAt !== null) next = earlier(next, input.nextAt);
+      /** Nothing is due before [at]: the next run waits for it, and a playlist isn't opened until. */
+      const wait = (at: number | null) => {
+        if (at !== null) next = earlier(next, at);
+        if (playlistId !== null && (at === null || at > Date.now()))
+          settle(playlistId, revision, at);
+      };
+      const at = await steps(releaseNextDueSteps(songs, Date.now()));
+      if (!job.selected()) return null;
+      if (at === null || at > Date.now()) {
+        wait(at);
+        return input.after;
+      }
+      const others = await input.others?.(new Set(songs.map((song) => song.key)));
+      await ensureReleaseNotice();
+      looking = job.selected;
+      const end = await lookUpReleaseDates({
+        songs,
+        ...(others && { others }),
+        services: client,
+        runSteps: steps,
+        now: Date.now,
+        going: job.selected,
+        answered: async (song, answer) => {
+          releaseAnswers.put(song.key, answer);
+          await keepMatching(song.key, answer);
+        },
+        progress: job.progress,
+      });
+      looking = null;
+      if (end === "failed") {
+        // Every failed song retries in a minute: so does the run.
+        next = earlier(next, Date.now() + 60_000);
+        failed = true;
+        return null;
+      }
+      if (end === "stopped") return null;
+      wait(
+        await steps(
           releaseNextDueSteps(songs, Date.now(), (song) => releaseAnswers.read(song.key) ?? null),
-        );
-        if (after !== null) next = next === null ? after : Math.min(next, after);
+        ),
+      );
+      // Every streamed song was asked about or waits: none is due before [next].
+      if (playlistId === null && input.after === null && jobVersion === inputVersion)
+        streamedQuiet = { nextAt: next };
+      return input.after;
+    };
+    for (const job of jobs) {
+      jobVersion = inputVersion;
+      try {
+        for (let after: string | null = ""; after !== null && job.selected();)
+          after = await lookUp(job, after);
       } catch (error) {
         if (error !== cancelled) throw error;
       } finally {
         changedDuringJob = null;
       }
+      if (failed) break;
     }
   } catch {
     next = earlier(next, Date.now() + 60_000);
@@ -490,14 +657,21 @@ export const startReleaseDates = (): void => {
     subscribeConnectivity,
     subscribeYtMusicEnabled,
   ]);
-  onTypedReleaseDatesChanged(() => runSoon());
+  onTypedReleaseDatesChanged(() => {
+    // A cleared date leaves its song due again.
+    streamedQuiet = null;
+    inputVersion++;
+    unsettle();
+    runSoon();
+  });
   onLibraryChange((change) => {
     if (change.kind === "playlists") {
       cachedPlaylists = null;
-      streamedRows = null;
+      streamedQuiet = null;
       inputVersion++;
       if (change.ids === undefined) playlistInputs.clear();
       else for (const id of change.ids) playlistInputs.delete(id);
+      unsettle(change.ids);
       const affectsSorted =
         !change.burst &&
         (change.ids === undefined
@@ -509,16 +683,13 @@ export const startReleaseDates = (): void => {
       }
       runSoon(change.burst ? BURST_DEBOUNCE_MS : CHANGE_DEBOUNCE_MS);
     } else if (change.kind === "tracks") {
-      if (!change.scanned) streamedRows = null;
+      // A scan batch does not link streamed entries. Downloads and reconciliation can.
+      if (!change.scanned) streamedQuiet = null;
       changedDuringJob = addChanges(changedDuringJob, change.ids);
       changedTracks = addChanges(changedTracks, change.ids);
       if (!changedTracks) localRows = null;
-      // A scan batch does not link streamed entries. Downloads and reconciliation can.
-      if (change.scanned && change.ids) {
-        for (const [id, cached] of playlistInputs) {
-          if (change.ids.some((track) => cached.tracks.has(track))) playlistInputs.delete(id);
-        }
-      } else playlistInputs.clear();
+      // Only the playlists holding these tracks' songs are opened again (`checkPlaylists`).
+      playlistTracks = addChanges(playlistTracks, change.ids);
       inputVersion++;
       runSoon(change.burst ? BURST_DEBOUNCE_MS : CHANGE_DEBOUNCE_MS);
     }

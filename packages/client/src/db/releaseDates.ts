@@ -1,5 +1,5 @@
-import { finishSteps, readPlaylistYtSong, type YtAlbumSong } from "@wave/core";
-import { and, eq, getTableColumns, inArray, isNull, sql } from "drizzle-orm";
+import { RELEASE_LOOKUP_VERSION, readPlaylistYtSong, type YtAlbumSong } from "@wave/core";
+import { and, eq, getTableColumns, isNull, sql } from "drizzle-orm";
 import type { ReleaseAnswer } from "@wave/core";
 import { decodedValues } from "./offThreadReads.ts";
 import type { LibraryDatabase } from "./database.ts";
@@ -7,6 +7,7 @@ import {
   playlistItems,
   playlists,
   releaseAnswers as releaseAnswerRows,
+  releaseVideos,
   tracks,
   videoIdIn,
 } from "./schema.ts";
@@ -67,21 +68,30 @@ export const importReleaseAnswers = (
     WHERE true ON CONFLICT (${sql.identifier(releaseAnswerRows.key.name)}) DO NOTHING`);
 };
 
-/** One indexed query for every answer needed by a playlist. */
-export const selectReleaseAnswers = (db: LibraryDatabase, keys: readonly string[]) => {
-  if (keys.length === 0) return [];
-  const answers: StoredReleaseAnswer[] = [];
-  // SQLite builds differ on the host parameter limit; keep every statement comfortably below it.
-  for (let offset = 0; offset < keys.length; offset += 500) {
-    answers.push(
-      ...releaseAnswerSelection(db)
-        .where(inArray(releaseAnswerRows.key, keys.slice(offset, offset + 500)))
-        .all()
-        .map(toStoredReleaseAnswer),
-    );
-  }
-  return answers;
-};
+/**
+ * The stored answers of [keys], in one statement whatever their number: a replayed read runs its
+ * earlier statements again for each one after, so a statement per 500 keys made 20,000 keys cost
+ * 40 passes, each longer than the last (#2735).
+ */
+export const selectReleaseAnswers = (
+  db: LibraryDatabase,
+  keys: readonly string[],
+): StoredReleaseAnswer[] =>
+  keys.length === 0
+    ? []
+    : decodedValues(
+        db,
+        sql`SELECT ${releaseAnswerRows.key}, ${releaseAnswerRows.date}, ${releaseAnswerRows.source},
+          ${releaseAnswerRows.retryAt}, ${releaseAnswerRows.version}
+        FROM ${releaseAnswerRows}
+        WHERE ${releaseAnswerRows.key} IN (SELECT value FROM json_each(${JSON.stringify(keys)}))`,
+        decodeAnswer,
+      );
+
+const decodeAnswer = ([key, date, source, retryAt, version]: readonly unknown[]) =>
+  toStoredReleaseAnswer({ key, date, source, retryAt, version } as Parameters<
+    typeof toStoredReleaseAnswer
+  >[0]);
 
 const MIGRATION_MARKER = "\0release-answer-migration-v1";
 export const releaseAnswerMigrationComplete = (db: LibraryDatabase): boolean =>
@@ -172,42 +182,140 @@ export const saveTypedReleaseDate = (
 const storedVideoId = videoIdIn(playlistItems.ytSong);
 
 /**
- * Distinct streamed YT Music songs held by live playlists that do not already have a dated
- * Library track with the same video id, read in one SQL query via `playlist_items_video_idx`
- * without opening every playlist.
+ * Each undated streamed video of the live playlists, once, with the entry that stands for it: the
+ * newest. Undated: no Library song of that video has a release date. Walks
+ * `playlist_items_video_idx` alone, from [after].
  */
-export const undatedStreamedPlaylistRows = (db: LibraryDatabase) =>
-  decodedValues(
-    db,
-    sql`
-    SELECT ${playlistItems.ytSong} AS ytSong
-    FROM ${playlistItems}
-    WHERE ${playlistItems.ytSong} IS NOT NULL
-      AND NOT ${playlistItems.deleted}
-      AND ${storedVideoId} IS NOT NULL AND ${storedVideoId} <> ''
-      AND +${playlistItems.playlistId} IN (SELECT ${playlists.id} FROM ${playlists} WHERE NOT ${playlists.deleted})
-      AND NOT EXISTS (
-        SELECT 1 FROM ${tracks}
-        WHERE ${tracks.videoId} = ${storedVideoId} AND ${tracks.releaseDate} IS NOT NULL
-      )
-    GROUP BY ${storedVideoId}
-  `,
-    decodePlaylistSong,
-  );
+const undatedVideos = (after = "") => sql`
+  SELECT ${storedVideoId} AS video, max(${playlistItems.id}) AS entry
+  FROM ${playlistItems}
+  WHERE ${playlistItems.ytSong} IS NOT NULL
+    AND ${storedVideoId} > ${after}
+    AND NOT ${playlistItems.deleted}
+    AND +${playlistItems.playlistId} IN (SELECT ${playlists.id} FROM ${playlists} WHERE NOT ${playlists.deleted})
+    AND NOT EXISTS (
+      SELECT 1 FROM ${tracks}
+      WHERE ${tracks.videoId} = ${storedVideoId} AND ${tracks.releaseDate} IS NOT NULL
+    )
+  GROUP BY ${storedVideoId}`;
 
-const decodePlaylistSong = (row: readonly unknown[]) => readPlaylistYtSong(row[0] as string);
-
-/** Skip a malformed entry without filtering every playlist again in each replay pass. */
-export function* undatedStreamedPlaylistSteps(
-  rows: readonly (YtAlbumSong | null)[],
-): Generator<void, YtAlbumSong[]> {
-  const songs: YtAlbumSong[] = [];
-  for (const song of rows) {
-    if (song !== null) songs.push(song);
-    yield;
-  }
-  return songs;
+/** A streamed video with no key for its present entry: [song] is null when it isn't readable. */
+export interface UnkeyedReleaseVideo {
+  readonly video: string;
+  readonly entry: number;
+  readonly song: YtAlbumSong | null;
 }
 
-export const selectUndatedStreamedPlaylistSongs = (db: LibraryDatabase): YtAlbumSong[] =>
-  finishSteps(undatedStreamedPlaylistSteps(undatedStreamedPlaylistRows(db)));
+const decodeUnkeyed = ([video, entry, song]: readonly unknown[]): UnkeyedReleaseVideo => ({
+  video: video as string,
+  entry: entry as number,
+  song: readPlaylistYtSong(song as string),
+});
+
+/** Videos keyed in one turn. */
+export const RELEASE_KEY_PAGE = 200;
+
+/**
+ * Up to `RELEASE_KEY_PAGE` undated streamed videos after [after] whose answer's key isn't kept
+ * for their present entry. Core folds names into the key, which SQL can't, so the app keys them
+ * once (`keepReleaseVideos`) and SQLite then finds the due ones by itself.
+ */
+export const selectUnkeyedReleaseVideos = (
+  db: LibraryDatabase,
+  after: string,
+): UnkeyedReleaseVideo[] =>
+  decodedValues(
+    db,
+    sql`SELECT u.video, u.entry, pi.yt_song
+      FROM (${undatedVideos(after)}) u
+      LEFT JOIN ${releaseVideos} r ON r.video_id = u.video
+      JOIN playlist_items pi ON pi.id = u.entry
+      WHERE r.entry_id IS NOT u.entry
+      ORDER BY u.video LIMIT ${RELEASE_KEY_PAGE}`,
+    decodeUnkeyed,
+  );
+
+/** Keeps each video's key (null: an entry no lookup can ask about) for its entry, in one statement. */
+export const keepReleaseVideos = (
+  db: LibraryDatabase,
+  rows: readonly (Pick<UnkeyedReleaseVideo, "video" | "entry"> & { readonly key: string | null })[],
+): void => {
+  if (rows.length === 0) return;
+  const values = JSON.stringify(rows.map(({ video, entry, key }) => [video, entry, key]));
+  db.run(sql`INSERT INTO ${releaseVideos} (video_id, entry_id, key)
+    SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]'), json_extract(value, '$[2]')
+    FROM json_each(${values})
+    WHERE true ON CONFLICT (video_id) DO UPDATE SET entry_id = excluded.entry_id, key = excluded.key`);
+};
+
+/** Core's `releaseDue` of a stored answer [a], or of none. */
+const answerDue = (now: number) => sql`(a.key IS NULL OR (a.retry_at IS NOT NULL
+  AND (a.retry_at <= ${now} OR (a.source <> 'failed' AND coalesce(a.version, 1) < ${RELEASE_LOOKUP_VERSION}))))`;
+
+/** A streamed video a lookup may ask about now. One keyed since for another entry counts too. */
+const videoDue = (now: number) =>
+  sql`(r.entry_id IS NOT u.entry OR (r.key IS NOT NULL AND ${answerDue(now)}))`;
+
+const answeredVideos = (after?: string) => sql`(${undatedVideos(after)}) u
+  LEFT JOIN ${releaseVideos} r ON r.video_id = u.video
+  LEFT JOIN ${releaseAnswerRows} a ON a.key = r.key`;
+
+/** Due streamed songs read at once: a first lookup's thousands never reach JS in one task. */
+export const RELEASE_DUE_PAGE = 500;
+
+interface DueVideo {
+  readonly video: string;
+  readonly song: YtAlbumSong | null;
+}
+const decodeDue = ([video, song]: readonly unknown[]): DueVideo => ({
+  video: video as string,
+  song: readPlaylistYtSong(song as string),
+});
+
+/** A page of the streamed songs due for a lookup, and what the rest wait for. */
+export interface DueStreamedSongs {
+  readonly songs: readonly YtAlbumSong[];
+  /** The page's last video when more may follow it, else null. */
+  readonly after: string | null;
+  /** The earliest retry of the streamed songs not due yet, null for none. */
+  readonly nextAt: number | null;
+}
+
+/** The playlists' undated streamed songs due for a lookup at [now], after the video [after]. */
+export const selectDueStreamedSongs = (
+  db: LibraryDatabase,
+  { now, after }: { readonly now: number; readonly after: string },
+): DueStreamedSongs => {
+  const rows = decodedValues(
+    db,
+    sql`SELECT u.video, pi.yt_song FROM ${answeredVideos(after)}
+      JOIN playlist_items pi ON pi.id = u.entry
+      WHERE ${videoDue(now)} ORDER BY u.video LIMIT ${RELEASE_DUE_PAGE}`,
+    decodeDue,
+  );
+  const next = db.all<{ at: number | null }>(
+    sql`SELECT min(a.retry_at) AS at FROM ${answeredVideos()}
+      WHERE r.entry_id IS u.entry AND a.retry_at IS NOT NULL AND NOT ${answerDue(now)}`,
+  );
+  return {
+    songs: rows.flatMap(({ song }) => (song === null ? [] : [song])),
+    after: rows.length < RELEASE_DUE_PAGE ? null : rows.at(-1)!.video,
+    nextAt: next[0]?.at ?? null,
+  };
+};
+
+/**
+ * How many keys the playlists' undated streamed songs have besides [besides] (a JSON array of
+ * keys), and how many of them aren't due at [now]: a lookup's progress counts them without
+ * reading their songs.
+ */
+export const countStreamedReleaseKeys = (
+  db: LibraryDatabase,
+  { now, besides }: { readonly now: number; readonly besides: string },
+): { readonly total: number; readonly settled: number } =>
+  db.all<{ total: number; settled: number }>(
+    sql`SELECT count(DISTINCT r.key) AS total,
+        count(DISTINCT CASE WHEN NOT ${videoDue(now)} THEN r.key END) AS settled
+      FROM ${answeredVideos()}
+      WHERE r.key IS NOT NULL AND r.key NOT IN (SELECT value FROM json_each(${besides}))`,
+  )[0] ?? { total: 0, settled: 0 };

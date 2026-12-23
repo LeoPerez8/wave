@@ -1525,6 +1525,19 @@ export const releaseAnswers = sqliteTable("release_answers", {
 });
 
 /**
+ * The key a playlist's streamed video has in `release_answers` (Core's `releaseAnswerKey`, which
+ * SQL can't make), so SQLite finds the videos due for a release date by itself (#2735). It holds
+ * for one entry: a newer entry of the video, or another once that one goes, is keyed again. Null
+ * for an entry no lookup can ask about. Phone-local, never synced.
+ */
+export const releaseVideos = sqliteTable("release_videos", {
+  videoId: text("video_id").primaryKey(),
+  /** The playlist entry keyed. No foreign key: a stale one is keyed again. */
+  entryId: integer("entry_id").notNull(),
+  key: text("key"),
+});
+
+/**
  * ReccoBeats features for Library songs, found by the ISRC their file has (`tracks.isrc`), which
  * the row keeps: features of another ISRC stop counting. Phone-local, never synced.
  */

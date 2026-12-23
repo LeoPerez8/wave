@@ -5083,3 +5083,4 @@ export type {
   PartySummary,
 } from "./party.ts";
 export { qrModules } from "./qrCode.ts";
+export { readStoredRecord } from "./storedJson.ts";

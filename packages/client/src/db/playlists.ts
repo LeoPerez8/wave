@@ -796,6 +796,35 @@ export const selectPlaylistEntriesRevision = (db: LibraryDatabase): number =>
     .get()?.sum ?? 0;
 
 /**
+ * The playlists with an entry of one of the Library files [trackIds], or of its song: those a
+ * change to the files can show differently.
+ */
+export const selectPlaylistsWithTracks = (
+  db: LibraryDatabase,
+  trackIds: readonly number[],
+): number[] => {
+  const ids = sql`(SELECT value FROM json_each(${JSON.stringify(trackIds)}))`;
+  return db
+    .all<{ id: number }>(
+      sql`SELECT playlist_id AS id FROM playlist_items WHERE track_id IN ${ids}
+        UNION SELECT playlist_id FROM playlist_items
+        WHERE song_id IN (SELECT song_id FROM song_files WHERE track_id IN ${ids})`,
+    )
+    .map((row) => row.id);
+};
+
+/** Each playlist's own revision (`selectPlaylistEntriesRevision` sums them), by playlist id. */
+export const selectPlaylistRevisions = (db: LibraryDatabase): ReadonlyMap<number, number> =>
+  new Map(
+    db
+      .select()
+      .from(schema.playlistRevisions)
+      .where(gt(schema.playlistRevisions.playlistId, LIBRARY_REVISION))
+      .all()
+      .map(({ playlistId, revision }) => [playlistId, revision]),
+  );
+
+/**
  * The entries' revision now and the one the last whole-Library link left
  * (`markPlaylistsLinked`; null when none has on this Library): a scan that
  * changed no song links only when they differ (Core's `scanEnd`).
