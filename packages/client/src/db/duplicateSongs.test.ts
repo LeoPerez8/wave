@@ -10,7 +10,8 @@ import {
   type PlayEvent,
   type YtAlbumSong,
 } from "@wave/core";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, getTableColumns, inArray, is, sql } from "drizzle-orm";
+import { SQLiteTable, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 import { syncCycle } from "../sync/syncCycle.ts";
 import { testSyncService, type TestSyncService } from "../sync/testSyncService.ts";
@@ -464,6 +465,62 @@ describe("the repair of songs earlier merges left apart", () => {
     deleteTracksById(on.db, [on.id(VIDEO)]);
     assert.equal(repairMergedDuplicates(on.db), 0);
     assert.deepEqual(favoriteTitles(on), [VIDEO]);
+  });
+});
+
+/**
+ * Runs [run] with a column in every table of the live schema that the database lacks, as a
+ * migration after this one would leave a phone upgrading past both.
+ */
+const withLaterColumns = (run: () => void): void => {
+  const { later } = getTableColumns(sqliteTable("later", { later: text("later_column") }));
+  const columns = (Object.values(schema) as unknown[]).flatMap((each) =>
+    is(each, SQLiteTable) ? [getTableColumns(each) as Record<string, unknown>] : [],
+  );
+  for (const each of columns) each["later"] = later;
+  try {
+    run();
+  } finally {
+    for (const each of columns) delete each["later"];
+  }
+};
+
+describe("the repair as a migration's step, on a schema that has grown since", () => {
+  test("names only the columns it has, whatever each song's star is", async () => {
+    const ghostOf = (on: Phone) =>
+      on.db.all<{ id: number }>(sql`SELECT id AS "id" FROM songs WHERE title = ${VIDEO}`)[0]!.id;
+    const cases: { arrange: (on: Phone) => void; left: string[] }[] = [
+      { arrange: () => {}, left: [ALBUM] },
+      { arrange: (on) => on.star(ALBUM, false), left: [] },
+      { arrange: (on) => starSongs(on.db, [ghostOf(on)], false, on.now()), left: [ALBUM] },
+      {
+        // The video's stream in a playlist: once joined, its entry plays the kept file.
+        arrange: (on) => {
+          const song = { source: "stream" as const, song: STREAM };
+          createPlaylist(on.db, "Streams", [song], on.now());
+        },
+        left: [ALBUM],
+      },
+    ];
+    for (const { arrange, left } of cases) {
+      const on = await phone();
+      videoThenAlbum(on);
+      // On the account, so the ids the stars leave go as removals.
+      await on.sync();
+      mergeAsBefore(on);
+      arrange(on);
+      withLaterColumns(() => {
+        assert.throws(() => on.db.select().from(schema.songStars).all(), "the schema has grown");
+        assert.equal(repairMergedDuplicates(on.db), 1);
+      });
+      assert.deepEqual(favoriteTitles(on), left);
+      assert.deepEqual(played(on), [[ALBUM, 3]]);
+      assert.equal(on.db.select().from(schema.syncRemovals).all().length, 1);
+      assert.deepEqual(
+        on.db.all(sql`SELECT 1 FROM playlist_items WHERE track_id IS NULL AND NOT deleted`),
+        [],
+      );
+    }
   });
 });
 
