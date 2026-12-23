@@ -120,6 +120,9 @@ const stubs = {
   "./useRowDirections": stubModule(
     "const none = { directionsOf: () => ({ right: null, left: null }), settings: null, here: null, disliked: null }; export const useRowDirections = () => none;",
   ),
+  "./useSpine": stubModule(
+    "const none = { show: false }; export const useSpineEntries = () => none;",
+  ),
   "./FindInPlaylist": stubModule(
     `import { useMemo } from ${react};
      export const FindFrame = "frame", FindHead = "head", FindField = "field", NoMatch = "none";
