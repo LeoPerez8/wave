@@ -619,6 +619,8 @@ describe("a long history", () => {
         "CREATE TABLE `play_removals`",
         "CREATE INDEX `play_removals_pushed_idx`",
         "ALTER TABLE `play_events`",
+        // The account is pulled from the start once, for the removals an older Wave read past.
+        "UPDATE sync_state SET",
       ],
     );
   });

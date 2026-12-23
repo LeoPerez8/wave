@@ -93,7 +93,7 @@ export interface SyncLooks {
 
 export interface SyncCycleInput {
   readonly db: LibraryDatabase;
-  /** Called after a committed page adds listening, even if a later network request fails. */
+  /** Called after a committed page adds listening, removes some or brings it back, even if a later network request fails. */
   readonly historyChanged?: () => void;
   /** The store's credit splitter, which missing songs are filed with. */
   readonly splits: CreditSplits;
@@ -255,6 +255,7 @@ interface Seen {
   playlists: boolean;
   favorites: boolean;
   plays: boolean;
+  playRemovals: boolean;
   follows: boolean;
   dismissedSuggestions: boolean;
   dislikes: boolean;
@@ -269,6 +270,7 @@ const nothingSeen = (): Seen => ({
   playlists: false,
   favorites: false,
   plays: false,
+  playRemovals: false,
   follows: false,
   dismissedSuggestions: false,
   dislikes: false,
@@ -282,6 +284,7 @@ const take = (seen: Seen, changes: PulledChanges): void => {
   seen.playlists ||= changes.playlists;
   seen.favorites ||= changes.favorites;
   seen.plays ||= changes.plays;
+  seen.playRemovals ||= changes.playRemovals;
   seen.follows ||= changes.follows;
   seen.dismissedSuggestions ||= changes.dismissedSuggestions;
   seen.dislikes ||= changes.dislikes;
@@ -296,7 +299,7 @@ const keepMembership = (input: SyncCycleInput, seen: Seen, membership: PullMembe
 
 /**
  * Runs the database steps [run] makes in turns (`inTurns`), taking what each of their pieces
- * changed into [seen]. Once they end, or stop part way, the history hears of new listening
+ * changed into [seen]. Once they end, or stop part way, the history hears of its changes
  * once and the preferences and Looks the account changed are applied.
  */
 const applying = async (
@@ -312,7 +315,7 @@ const applying = async (
       input,
       run((changes) => {
         take(seen, changes);
-        plays ||= changes.plays;
+        plays ||= changes.plays || changes.playRemovals;
         preferences.push(...changes.preferences);
         looks.push(...changes.looks);
       }),
@@ -341,10 +344,19 @@ function* pageSteps(
   yield* applyPulledPageSteps(input.db, page, input.now(), applied);
 }
 
-/** Pulls every page changed after the cursor kept, applying each; true when any row came. */
-const pullAll = async (input: SyncCycleInput, seen: Seen): Promise<boolean> => {
+/** What pulling the account came to. */
+interface AccountPull {
+  /** Any row came. */
+  readonly pulled: boolean;
+  /** The service keeps removed plays (Core's `SyncPullPage`): they can go up. */
+  readonly takesPlayRemovals: boolean;
+}
+
+/** Pulls every page changed after the cursor kept, applying each. */
+const pullAll = async (input: SyncCycleInput, seen: Seen): Promise<AccountPull> => {
   const { db } = input;
-  let pulledAny = false;
+  let pulled = false;
+  let takesPlayRemovals = false;
   for (let round = 0; round < MAX_ROUNDS; round++) {
     const since = encodeURIComponent(selectSyncCursor(db) ?? "0");
     const body = await send(input, "GET", `/v1/pull?since=${since}`, null);
@@ -353,10 +365,11 @@ const pullAll = async (input: SyncCycleInput, seen: Seen): Promise<boolean> => {
     // Without Looks, pulled ones are passed over and leave no stamp (docs/spec.md, Looks).
     const page = input.looks === undefined ? { ...read, looks: [] } : read;
     await applying(input, seen, (applied) => pageSteps(input, seen, body, page, applied));
-    pulledAny ||= Object.values(page).some((rows) => Array.isArray(rows) && rows.length > 0);
+    takesPlayRemovals = page.takesPlayRemovals === true;
+    pulled ||= Object.values(page).some((rows) => Array.isArray(rows) && rows.length > 0);
     if (!page.more) break;
   }
-  return pulledAny;
+  return { pulled, takesPlayRemovals };
 };
 
 /**
@@ -434,15 +447,22 @@ const wouldPublish = (unpushed: UnpushedRows, look: SyncTables["looks"][number])
 /**
  * Pushes every row that waits, in batches; each batch is marked as soon as
  * the service has it, with the change time the service stored for a row
- * whose own was ahead of its clock.
+ * whose own was ahead of its clock. Removed plays wait, still unpushed, for a
+ * service that takes them ([takesPlayRemovals]).
  */
-const pushAll = async (input: SyncCycleInput): Promise<number> => {
+const pushAll = async (input: SyncCycleInput, takesPlayRemovals: boolean): Promise<number> => {
   const { db } = input;
   let pushed = 0;
   for (let round = 0; round < MAX_ROUNDS; round++) {
     const unpushed = await inTurns(
       input,
-      selectUnpushedSteps(db, READ_AT_ONCE, input.preferences.value, input.looks?.look ?? null),
+      selectUnpushedSteps(
+        db,
+        READ_AT_ONCE,
+        input.preferences.value,
+        input.looks?.look ?? null,
+        takesPlayRemovals,
+      ),
     );
     if (rowCount(unpushed.rows) === 0) break;
     for (const batch of pushBatches(unpushed.rows)) {
@@ -477,18 +497,18 @@ export const syncCycle = async (input: SyncCycleInput): Promise<SyncCycleResult>
   await input.turn?.();
   const joined = joinAccount(input.db, input.account);
   const seen = nothingSeen();
-  const pulled = await pullAll(input, seen);
+  const { pulled, takesPlayRemovals } = await pullAll(input, seen);
   await settle(input, seen, {
     pulled,
     songs: joined || input.songsChanged || seen.songs,
     plan: true,
   });
-  let pushed = await pushAll(input);
+  let pushed = await pushAll(input, takesPlayRemovals);
   if (pushed > 0) {
     const songsBefore = seen.songs;
     seen.songs = false;
     const again = await pullAll(input, seen);
-    await settle(input, seen, { pulled: again, songs: seen.songs, plan: false });
+    await settle(input, seen, { pulled: again.pulled, songs: seen.songs, plan: false });
     seen.songs ||= songsBefore;
   }
   if (input.collaboration !== undefined) {
@@ -498,7 +518,7 @@ export const syncCycle = async (input: SyncCycleInput): Promise<SyncCycleResult>
         copied = true;
     }
     // A private copy is a playlist of the account's own: it goes up in this cycle.
-    if (copied) pushed += await pushAll(input);
+    if (copied) pushed += await pushAll(input, takesPlayRemovals);
     if (input.receivedInvites !== false) await pullInvites(input, input.collaboration, seen);
   }
   return { pulled: seen, pushed };
@@ -542,18 +562,19 @@ export const syncCollaborativePlaylist = async (
   const held = selectCollaborations(input.db).find((each) => each.playlistId === playlistId);
   if (held === undefined) return { pulled: seen, pushed: 0 };
   if (held.owned) {
-    const pulled = await pullAll(input, seen);
+    const { pulled } = await pullAll(input, seen);
     await settle(input, seen, { pulled, songs: seen.songs, plan: false });
     return { pulled: seen, pushed: 0 };
   }
   const step = await syncMemberPlaylist(input, service, seen, held.syncId, false);
   if (step === "refused") {
     // Left on another device, or ended: only the account pull tells which (`applyMembership`).
-    const pulled = await pullAll(input, seen);
+    const { pulled, takesPlayRemovals } = await pullAll(input, seen);
     await settle(input, seen, { pulled, songs: seen.songs, plan: false });
-    return { pulled: seen, pushed: await pushAll(input) };
+    return { pulled: seen, pushed: await pushAll(input, takesPlayRemovals) };
   }
-  return { pulled: seen, pushed: step === "ended" ? await pushAll(input) : 0 };
+  // Nothing said here whether the service takes removed plays: they go up with the next cycle.
+  return { pulled: seen, pushed: step === "ended" ? await pushAll(input, false) : 0 };
 };
 
 /**

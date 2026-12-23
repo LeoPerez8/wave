@@ -7,6 +7,9 @@
  *
  * It reads no play and rewrites none: the column's default is kept in the schema, and the totals
  * kept so far stand, since no play is removed yet.
+ *
+ * Removals sync from here on, and a Wave from before them read past those other phones had sent:
+ * the account is pulled from the start once, as in `0064_pull_dislikes`.
  */
 import { mKeptTotalsWithRemovals } from "./keptTotalsMigration.ts";
 import { mSongTotalsWithRemovals } from "./songsMigration.ts";
@@ -52,4 +55,6 @@ END;
 CREATE TRIGGER play_removal_play AFTER UPDATE OF sync_id ON play_events
 WHEN new.sync_id IS NOT old.sync_id BEGIN
 ${markPlay("new.sync_id")}
-END;`;
+END;
+--> statement-breakpoint
+UPDATE sync_state SET cursor = NULL;`;

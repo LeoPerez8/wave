@@ -24,6 +24,8 @@ import {
   selectFavoriteTrackIds,
   setFavorites,
 } from "../db/playHistory.ts";
+import { removePlays, restorePlays } from "../db/playRemovals.ts";
+import { listeningHistory } from "../db/listeningHistory.ts";
 import { removeDislikes, selectDislikes, setDislikes } from "../db/dislikes.ts";
 import { stampLook, stampLooksKept, stampPreference } from "../db/sync.ts";
 import { countFollows, removeFollow, saveFollow, selectFollow } from "../db/follows.ts";
@@ -52,11 +54,12 @@ import { saveImportedPlays } from "../db/blackPlayer.ts";
 import { trackPlayTotals } from "../db/stats.ts";
 import {
   addTrack,
+  migrateTestDatabase,
   openTestDatabase,
   type FixtureTrack,
   type TestDatabase,
 } from "../db/testDatabase.ts";
-import { selectJoinedAccount } from "../db/syncRows.ts";
+import { selectJoinedAccount, selectSyncCursor } from "../db/syncRows.ts";
 import {
   syncCycle,
   type SyncLookFields,
@@ -978,6 +981,7 @@ describe("syncCycle", () => {
       playlists: false,
       favorites: false,
       plays: false,
+      playRemovals: false,
       follows: false,
       dismissedSuggestions: false,
       invites: false,
@@ -2176,5 +2180,211 @@ describe("favorites without a file", () => {
       ],
     );
     assert.deepEqual([(await a.sync()).pushed, (await b.sync()).pushed], [0, 0]);
+  });
+});
+
+/** When each play in Listening History started, the newest first. */
+const historyTimes = (db: TestDatabase) => listeningHistory(db).rows.map((row) => row.startedAt);
+
+/** The removals kept here: the play, whether it was brought back, and whether the account has it. */
+const removalsKept = (db: TestDatabase) =>
+  db
+    .select()
+    .from(schema.playRemovals)
+    .all()
+    .map(({ playId, deleted, pushed }) => ({ playId, undone: deleted, pushed }));
+
+describe("removed plays", () => {
+  type Phone = Awaited<ReturnType<typeof phone>>;
+
+  /** Plays Airbag here at [startedAt] and gives the play's local id. */
+  const listen = ({ db, track }: Phone, startedAt: number): number => {
+    const play = played(track("Airbag"), startedAt);
+    const id = recordPlay(db, play);
+    endPlay(db, id, play);
+    return id;
+  };
+
+  const playAt = (db: TestDatabase, startedAt: number): number =>
+    db
+      .select({ id: schema.playEvents.id })
+      .from(schema.playEvents)
+      .where(eq(schema.playEvents.startedAt, startedAt))
+      .get()?.id ?? -1;
+
+  test("a play removed on one phone leaves the other and never comes back, and Undo returns it at its time", async () => {
+    const service = testSyncService();
+    const a = await phone(service);
+    const b = await phone(service);
+    const removed = listen(a, 5_000);
+    listen(a, 6_000);
+    await a.sync();
+    await b.sync();
+    const whole = playCounts(b.db);
+    assert.deepEqual(historyTimes(b.db), [6_000, 5_000]);
+
+    assert.deepEqual(removePlays(a.db, [removed], a.now()), [removed]);
+    await a.sync();
+    const pulled = (await b.sync()).pulled;
+    assert.deepEqual([pulled.playRemovals, pulled.plays], [true, false]);
+    assert.deepEqual(historyTimes(b.db), [6_000]);
+    assert.deepEqual(playCounts(b.db), playCounts(a.db));
+
+    // Nothing more to say, and the whole account pulled again brings nothing back.
+    for (const each of [a, b]) {
+      each.db.update(schema.syncState).set({ cursor: null }).run();
+      const again = await each.sync();
+      assert.deepEqual([again.pulled.playRemovals, again.pushed], [false, 0]);
+      assert.deepEqual(historyTimes(each.db), [6_000]);
+    }
+
+    // Undone on the other phone.
+    restorePlays(b.db, [playAt(b.db, 5_000)], b.now());
+    await b.sync();
+    assert.equal((await a.sync()).pulled.playRemovals, true);
+    for (const { db } of [a, b]) {
+      assert.deepEqual(historyTimes(db), [6_000, 5_000]);
+      assert.deepEqual(playCounts(db), whole);
+    }
+  });
+
+  test("a play that goes up after its removal stays removed everywhere", async () => {
+    const service = testSyncService();
+    const a = await phone(service);
+    const b = await phone(service);
+    // Still going on, so only its removal goes up.
+    const play = played(a.track("Airbag"), 5_000);
+    const id = recordPlay(a.db, play);
+    removePlays(a.db, [id], a.now());
+    await a.sync();
+    assert.deepEqual([service.rows().playRemovals.length, service.rows().plays.length], [1, 0]);
+    // No play of b's changed: nothing there to read again.
+    assert.equal((await b.sync()).pulled.playRemovals, false);
+
+    endPlay(a.db, id, play);
+    await a.sync();
+    await b.sync();
+    const c = await phone(service);
+    await c.sync();
+    for (const { db } of [a, b, c]) {
+      assert.deepEqual(historyTimes(db), []);
+      assert.deepEqual(playCounts(db), []);
+    }
+    assert.equal(service.rows().plays.length, 1);
+  });
+
+  test("two phones that disagree both keep the later change, whichever syncs first", async () => {
+    for (const laterFirst of [true, false]) {
+      const service = testSyncService();
+      const a = await phone(service);
+      const b = await phone(service);
+      const id = listen(a, 5_000);
+      await a.sync();
+      await b.sync();
+      const at = a.now();
+      removePlays(a.db, [id], at);
+      const onB = playAt(b.db, 5_000);
+      removePlays(b.db, [onB], at + 1_000);
+      restorePlays(b.db, [onB], at + 2_000);
+      const order = laterFirst ? [b, a, b] : [a, b, a];
+      for (const each of order) await each.sync();
+      for (const { db } of [a, b]) assert.deepEqual(historyTimes(db), [5_000], String(laterFirst));
+    }
+  });
+
+  test("changes made at one time settle alike on both phones and the account", async () => {
+    for (const order of ["ab", "ba"]) {
+      const service = testSyncService();
+      const a = await phone(service);
+      const b = await phone(service);
+      const id = listen(a, 5_000);
+      await a.sync();
+      await b.sync();
+      const at = a.now();
+      removePlays(a.db, [id], at + 1);
+      const onB = playAt(b.db, 5_000);
+      removePlays(b.db, [onB], at);
+      restorePlays(b.db, [onB], at + 1);
+      for (const each of order === "ab" ? [a, b, a] : [b, a, b]) await each.sync();
+      const kept = service.rows().playRemovals[0];
+      const history = kept?.deleted === true ? [5_000] : [];
+      for (const { db } of [a, b]) assert.deepEqual(historyTimes(db), history, order);
+    }
+  });
+
+  test("a removal on a phone whose clock runs behind still wins over the Undo it had pulled", async () => {
+    const service = testSyncService();
+    const a = await phone(service);
+    const b = await phone(service);
+    const id = listen(a, 5_000);
+    await a.sync();
+    removePlays(a.db, [id], a.now());
+    restorePlays(a.db, [id], a.now());
+    await a.sync();
+    // b never had the removal, only its Undo.
+    await b.sync();
+    assert.deepEqual(historyTimes(b.db), [5_000]);
+    removePlays(b.db, [playAt(b.db, 5_000)], 1);
+    await b.sync();
+    await a.sync();
+    for (const { db } of [a, b]) assert.deepEqual(historyTimes(db), []);
+  });
+
+  test("a service from before them gets everything else, and the removals once it takes them", async () => {
+    const service = testSyncService();
+    service.unknownTables = ["playRemovals"];
+    const a = await phone(service);
+    const b = await phone(service);
+    const id = listen(a, 5_000);
+    await a.sync();
+    await b.sync();
+    removePlays(a.db, [id], a.now());
+    setFavorites(a.db, [a.track("Lucky")], true, a.now());
+    const synced = await a.sync();
+    assert.equal(synced.pushed, 1);
+    assert.deepEqual(
+      removalsKept(a.db).map((row) => row.pushed),
+      [false],
+    );
+    assert.deepEqual(historyTimes(a.db), []);
+    await b.sync();
+    assert.deepEqual(favoriteTitles(b.db), ["Lucky"]);
+    assert.deepEqual(historyTimes(b.db), [5_000]);
+
+    service.unknownTables = [];
+    assert.equal((await a.sync()).pushed, 1);
+    assert.equal((await b.sync()).pulled.playRemovals, true);
+    assert.deepEqual(historyTimes(b.db), []);
+    assert.deepEqual(
+      removalsKept(a.db).map((row) => row.pushed),
+      [true],
+    );
+  });
+
+  test("signing out keeps the removals, and signing in again, to this account or another, sends them", async () => {
+    const service = testSyncService();
+    const a = await phone(service);
+    const id = listen(a, 5_000);
+    listen(a, 6_000);
+    removePlays(a.db, [id], a.now());
+    await a.sync();
+    a.signOut();
+    assert.deepEqual(historyTimes(a.db), [6_000]);
+
+    const other = testSyncService();
+    await a.sync({ to: other, account: "bruno@example.com" });
+    assert.deepEqual(other.rows().playRemovals, service.rows().playRemovals);
+    // A new phone's first sync gets both plays and shows one.
+    const fresh = await phone(other, []);
+    await fresh.sync();
+    assert.deepEqual([other.rows().plays.length, historyTimes(fresh.db)], [2, [6_000]]);
+  });
+
+  test("the update that brings removed plays pulls the account from the start once", async () => {
+    const db = await openTestDatabase({ through: "0095_recognized_songs" });
+    db.update(schema.syncState).set({ account: "ana@example.com", cursor: "90" }).run();
+    await migrateTestDatabase(db);
+    assert.equal(selectSyncCursor(db), null);
+    assert.equal(selectJoinedAccount(db), "ana@example.com");
   });
 });

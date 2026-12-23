@@ -12,7 +12,12 @@ import { followsSaved } from "@/library/followsSaved";
 import { onPlaylistsEdited, playlistsChanged } from "@/library/playlists";
 import { appRuntime } from "@/library/runtime";
 import { WaveAccount } from "@/native/waveAccount";
-import { onPlaysRecorded, playHistoryChanged, type PlaysRecorded } from "@/playback/PlayHistory";
+import {
+  onPlaysRecorded,
+  playHistoryChanged,
+  playHistoryEdited,
+  type PlaysRecorded,
+} from "@/playback/PlayHistory";
 import { syncedLooks } from "@/settings/looks";
 
 import type { SyncedChanges } from "@wave/client/sync/syncCycle";
@@ -52,7 +57,7 @@ const reloadReceivedInvites = (): Promise<void> =>
     );
 
 /**
- * Shows what the Wave account changed: lists over playlists, stars, plays, follows, dismissed
+ * Shows what the Wave account changed: lists over playlists, stars, plays and removed plays, follows, dismissed
  * follow suggestions, dislikes and received invites re-read, and every list once missing songs
  * came in or left. A starred missing song doesn't download: favoriting never does.
  */
@@ -61,14 +66,14 @@ const showPulled = (changes: SyncedChanges): void => {
   if (changes.playlists) playlistsChanged();
   // Missing songs that left keep their stars, as favorites without a file.
   if (changes.favorites || changes.library) reloadFavorites();
-  if (changes.plays) {
+  if (changes.plays || changes.playRemovals) {
     // The sync wrote them itself: Favorites' Last played reads the history again, then the
-    // screens over plays re-read.
+    // screens over plays re-read, at once when a removal or its Undo came.
     void appRuntime
       // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
       .runPromise(LibraryStore.use((store) => store.playsWrittenElsewhere))
       .catch(() => {})
-      .then(() => playHistoryChanged());
+      .then(() => (changes.playRemovals ? playHistoryEdited() : playHistoryChanged()));
   }
   if (changes.follows) reloadFollows().catch(() => {});
   if (changes.dismissedSuggestions) reloadFollowSuggestionDismissals().catch(() => {});

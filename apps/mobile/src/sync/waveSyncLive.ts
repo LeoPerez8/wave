@@ -133,7 +133,8 @@ export const make = Effect.gen(function* () {
           playlists: true,
           favorites: true,
           plays: false,
-          // Follows, dismissed suggestions, dislikes and Looks stay on the phone as they are.
+          playRemovals: false,
+          // Removed plays, follows, dismissed suggestions, dislikes and Looks stay on the phone as they are.
           follows: false,
           dismissedSuggestions: false,
           // Leaving the account forgets the invites it received.
