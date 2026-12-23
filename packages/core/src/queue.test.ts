@@ -944,6 +944,56 @@ describe("streamPlaying", () => {
   });
 });
 
+describe("filesStreamed", () => {
+  const becomes = new Map([
+    ["1", "yt:a"],
+    ["3", "yt:c"],
+  ]);
+
+  test("every entry whose file went streams in its place, History's and lined-up ones included", () => {
+    const items = [11, 12, 13, 14, 15].map((itemId, i) => ({ itemId, trackId: "12314"[i]! }));
+    const playing = reduceQueue(EMPTY_QUEUE, {
+      type: "play",
+      trackIds: ["1", "2", "3", "1", "4"],
+      startIndex: 1,
+      context: { kind: "playlist", id: "7" },
+      contextItems: items,
+    }).state;
+    const shuffled = reduceQueue(playing, { type: "setShuffle", on: true }, () => 0.4).state;
+    const before = reduceQueue(shuffled, { type: "playNext", trackIds: ["3"] }).state;
+    const { state, playback } = reduceQueue(before, { type: "filesStreamed", becomes });
+    assert.equal(playback, "keep");
+    // Only the tracks changed: keys, order, lined-up places, playlist items and shuffle are as they were.
+    assert.deepEqual(state, {
+      ...before,
+      entries: before.entries.map((entry) => ({
+        ...entry,
+        trackId: becomes.get(entry.trackId) ?? entry.trackId,
+      })),
+    });
+    // The delete that follows finds nothing of theirs left to take.
+    const deleted = reduceQueue(state, { type: "removeTracks", trackIds: ["1", "3"] });
+    assert.equal(deleted.state, state);
+  });
+
+  test("the playing entry gets a new key, so the player loads it again; its other entries don't", () => {
+    const before = start("1 2 1 3", 2);
+    const { state, playback } = reduceQueue(before, { type: "filesStreamed", becomes });
+    assert.equal(show(state), "yt:a 2 [yt:a] yt:c");
+    assert.equal(playback, "keep");
+    assert.deepEqual(
+      state.entries.map((entry, i) => entry.key === before.entries[i]!.key),
+      [true, true, false, true],
+    );
+    assert.equal(state.nextKey, before.nextKey + 1);
+  });
+
+  test("a queue without those files stays the same", () => {
+    const before = start("2 4", 0);
+    assert.equal(reduceQueue(before, { type: "filesStreamed", becomes }).state, before);
+  });
+});
+
 describe("clear Up Next", () => {
   const run = (state: QueueState, ...commands: QueueCommand[]): QueueState =>
     commands.reduce((current, command) => reduceQueue(current, command).state, state);

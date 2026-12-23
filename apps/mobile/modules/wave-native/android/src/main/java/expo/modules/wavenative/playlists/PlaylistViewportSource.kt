@@ -107,8 +107,6 @@ class PlaylistRowsRecord : Record {
   /** Indices into the update's menus, or -1 while the row has no plan yet. */
   @Field val menus: List<Int> = emptyList()
   @Field val menuRevisions: List<Double> = emptyList()
-  /** Each row's own Release Date entry, or "" for the catalogue's; empty: none has one. */
-  @Field val releaseLabels: List<String> = emptyList()
 }
 
 class PlaylistSwipeRecord : Record {
@@ -173,8 +171,6 @@ class PlaylistUpdateRecord : Record {
       val lists = listOf(columns.titles, columns.details, columns.descriptions, columns.trailings, columns.covers,
         columns.flags, columns.progress, columns.left, columns.right, columns.menus, columns.menuRevisions)
       if (lists.any { it.size != count }) return null
-      val labels = columns.releaseLabels
-      if (labels.isNotEmpty() && labels.size != count) return null
       List(count) { i ->
         val flags = columns.flags[i]
         PlaylistViewportRow(
@@ -195,7 +191,6 @@ class PlaylistUpdateRecord : Record {
           right = swipeTable.getOrNull(columns.right[i]),
           menu = menuTable.getOrNull(columns.menus[i]),
           menuRevision = columns.menuRevisions[i].toLong(),
-          releaseLabel = labels.getOrNull(i) ?: "",
         )
       }
     }

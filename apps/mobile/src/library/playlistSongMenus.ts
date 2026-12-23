@@ -4,11 +4,10 @@
  * JavaScript between the hold and the sheet. A playlist of thousands of songs has only a few
  * distinct menus: Core keys each row's plan by what it turns on (`songMenuKey`, `ytSongMenuKey`),
  * so each key is planned once (Core's `itemActions`, `ytSongMenu`) and every row with it shares
- * the plan; the row's own Release Date label travels beside it (`releaseDateLabelNow`).
+ * the plan.
  */
 import type { ArtistRow, PlaylistEntryRow } from "@wave/client";
 import {
-  catalogueOf,
   itemActions,
   menuMissingSound,
   type MenuSoundGaps,
@@ -22,7 +21,7 @@ import {
 } from "@wave/core";
 
 import type { ActionItems } from "@/playback/actionTargets";
-import { releaseDateLabelNow, songMenuSubjectNow, type SongMarks } from "@/playback/itemActions";
+import { songMenuSubjectNow, type SongMarks } from "@/playback/itemActions";
 import type { FindInLibrary } from "@/ytmusic/libraryFinder";
 import { ytSongMenuInputsNow } from "@/ytmusic/YtSongActions";
 
@@ -124,21 +123,4 @@ export const songRowMenuPlanner = () => {
         )
       : shared(`s${language}:${key}`, plan, language);
   };
-};
-
-/**
- * [target]'s song's Release Date entry as its menu says it ("Released 4 Mar 2021"), or "" when
- * it says it as the catalogue does (no date known) or [target] is no one song. [typed] are the
- * dates the owner typed, as the list follows them.
- */
-export const songRowReleaseLabel = (
-  target: ActionItems | null,
-  find: FindInLibrary | null,
-  language: AppLanguage,
-  typed: Readonly<Record<string, string>>,
-): string => {
-  const label = target === null ? null : releaseDateLabelNow(target, find ?? noMatch, typed);
-  return label === null || label === catalogueOf(language).itemActions.labels.releaseDate
-    ? ""
-    : label;
 };

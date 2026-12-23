@@ -337,20 +337,18 @@ class PlaylistViewportHostTest {
     assertEquals(0, host.offsetNow())
   }
 
-  @Test fun aRowsReleaseDateEntrySaysItsDateAndFarRowsHoldTheirWholePlan() {
-    val planned = listOf(NativeMenuRow("playNext", "Play Next", false), NativeMenuRow("releaseDate", "Release Date", false),
+  @Test fun farRowsHoldTheirWholePlan() {
+    val planned = listOf(NativeMenuRow("playNext", "Play Next", false), NativeMenuRow("editSong", "Edit Song…", false),
       NativeMenuRow("share", "Share", false))
-    publish(update(LongArray(2_000) { it.toLong() }, List(2_000) { row(it.toLong()).copy(menu = planned,
-      releaseLabel = if (it == 1_900) "Released Mar 4, 2021" else "") }, mode))
+    publish(update(LongArray(2_000) { it.toLong() }, List(2_000) { row(it.toLong()).copy(menu = planned) }, mode))
     host.list.scrollToPosition(1_900)
     settle()
     touch(rowView(1_900), MotionEvent.ACTION_DOWN, 40f)
     shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
     val menus = NativeMenus.host(activity)
     assertTrue(menus.isShowing)
-    assertEquals(listOf("Play Next", "Released Mar 4, 2021", "Share", "Move Up", "Move Down"),
+    assertEquals(listOf("Play Next", "Edit Song…", "Share", "Move Up", "Move Down"),
       menus.showing!!.rows.map { it.label })
     assertTrue(commands.none { it["action"] == "hold" })
-    assertEquals("Release Date", host.state.planFor(host.state.positionOf(1_899))!!.rows[1].label)
   }
 }

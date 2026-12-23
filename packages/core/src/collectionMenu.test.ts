@@ -21,6 +21,15 @@ describe("a collection menu's download slot (#1644)", () => {
     assert.deepEqual(downloadSlot({ downloadable: true, onItsWay: false }), ["downloadPlaylist"]);
   });
 
+  test("a playlist all downloaded reserves its Remove Downloads row, unless songs are on their way", () => {
+    const downloaded = { downloadable: false, allDownloaded: true };
+    assert.deepEqual(downloadSlot({ ...downloaded, onItsWay: false }), ["removeDownloads"]);
+    assert.deepEqual(downloadSlot({ ...downloaded, onItsWay: true }), [
+      "pauseDownloads",
+      "cancelPlaylistDownload",
+    ]);
+  });
+
   test("a playlist whose songs are on their way reserves Pause and Cancel", () => {
     assert.deepEqual(downloadSlot({ downloadable: true, onItsWay: true }), [
       "pauseDownloads",

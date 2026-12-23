@@ -10,6 +10,7 @@ import {
   type StreamedArtistLink,
 } from "@wave/core";
 import * as Result from "effect/Result";
+import { useMemo } from "react";
 
 import { followStreamedArtistLink } from "@/library/ArtistChoice";
 import { Artwork } from "@/catalog/Artwork";
@@ -32,7 +33,7 @@ import { useDownloadGroupState } from "./DownloadGroupControls";
 import { useLibraryFinder, useLoadedInLibrary } from "./libraryFinder";
 import type { YtListHead } from "./routes";
 import { streamedArtistContextNow } from "./streamedArtist";
-import { useStreamedMenu } from "./useStreamedMenu";
+import { useStreamedMenu, useStreamedRemoval } from "./useStreamedMenu";
 import { runYtDownloadAction, useYtAlbumDownload } from "./YtDownloads";
 
 /** A YT Music album as its tile knows it: its page (`MPREb_…`) and what the tile shows. */
@@ -183,14 +184,21 @@ function YtAlbumActionsMenu({
   const download = useYtAlbumDownload(songs, inLibrary, group);
   const downloads = useDownloadGroupState(group, download.line !== null);
   // As its page plays them: the Library's files for the songs it has, the rest streamed.
-  const listed = discoverSongs(songs, find);
+  const listed = useMemo(() => discoverSongs(songs, find), [songs, find]);
   const context = { kind: "ytAlbum", id: album.browseId };
   const seed = { kind: "album", id: album.browseId, title: album.title } as const;
   const menu = useStreamedMenu(seed, listed, close);
   const { strings, closing } = menu;
+  const removal = useStreamedRemoval(
+    "album",
+    listed,
+    strings.itemActions.labels.removeDownloads,
+    close,
+  );
   const planned = albumMenu({
     source: { kind: "stream", download: download.actions },
     downloads,
+    allDownloaded: removal !== null,
     artists: artists === undefined || artists.kind === "here" ? undefined : artists,
     ytMusic: ytMusicEnabled(),
     selectable: onSelect !== undefined,
@@ -223,6 +231,8 @@ function YtAlbumActionsMenu({
       case "pauseDownloads":
       case "resumeDownloads":
         return [menu.downloadsChoice(entry.action, group)];
+      case "removeDownloads":
+        return removal === null ? [] : [removal];
       case "goToArtist": {
         const { artists: link } = entry;
         return [

@@ -274,10 +274,13 @@ export const playbackTextPtBr: typeof playbackTextEn = {
     if (others.length === 0) return "";
     return others.length > 1 ? `Das órbitas de ${list}` : `Da órbita de ${list}`;
   },
-  saveJamAsPlaylist: "Salvar como playlist",
+  saveQueueAsPlaylist: "Salvar como playlist",
   jamPlaylistName: (names: readonly string[]) => `Jam · ${names.join(", ")}`,
-  jamSaved: (name: string) => `${name} salva`,
-  openJamPlaylist: "Abrir",
+  queuePlaylistName: (day: number, month: string) => `Fila · ${day} de ${month}`,
+  magicQueuePlaylistName: (seed: string) => `Fila Mágica · ${seed}`,
+  queueSaved: (name: string) => `${name} salva`,
+  openSavedQueue: "Abrir",
+  queueSaveFailed: "Não foi possível salvar a fila como playlist",
   jamSaveFailed: "Não foi possível salvar a Jam como playlist",
   upNextFrom: (title: string) => `A seguir · de ${title}`,
   newQueuePlaying: "Nova fila em reprodução",

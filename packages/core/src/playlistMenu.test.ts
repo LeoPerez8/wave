@@ -82,12 +82,12 @@ describe("playlistMenu", () => {
     assert.deepEqual(stream(null).slice(-2), ["addToPlaylist", "cancelPlaylistDownload"]);
   });
 
-  test("a YT Music playlist with every song downloaded says Downloaded", () => {
+  test("a YT Music playlist with every song downloaded offers Remove Downloads", () => {
     const menu = playlistMenu({
-      source: { kind: "stream", download: ["downloaded"] },
+      source: { kind: "stream", download: ["removeDownloads"] },
       ytMusic: true,
     });
-    assert.equal(names(menu).at(-1), "downloaded");
+    assert.equal(names(menu).at(-1), "removeDownloads");
   });
 
   test("a Library playlist's long-press menu is the owned playlist's", () => {
