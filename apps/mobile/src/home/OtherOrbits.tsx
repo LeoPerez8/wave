@@ -111,7 +111,15 @@ function ListeningWaves() {
   const { fontScale } = useWindowDimensions();
   const reduceMotion = useReducedMotion();
   const seen = useHomeSeen();
-  const flows = seen && !reduceMotion;
+  const wanted = seen && !reduceMotion;
+  // The still mark first: `WaveMark` draws the flow's frames after that render, not in it (#2705).
+  const [drawn, setDrawn] = useState(false);
+  useEffect(() => {
+    if (!wanted || drawn) return;
+    const frame = requestAnimationFrame(() => setDrawn(true));
+    return () => cancelAnimationFrame(frame);
+  }, [wanted, drawn]);
+  const flows = wanted && drawn;
   const phase = useSharedValue(0);
   useEffect(() => {
     if (!flows) return;
@@ -126,8 +134,8 @@ function ListeningWaves() {
     return () => cancelAnimation(phase);
   }, [phase, flows]);
   const flow = useMemo<WaveFlow | undefined>(
-    () => (flows ? { phase, running: true } : undefined),
-    [phase, flows],
+    () => (wanted ? { phase, running: flows } : undefined),
+    [phase, wanted, flows],
   );
   return (
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">

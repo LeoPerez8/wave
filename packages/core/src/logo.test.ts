@@ -1,7 +1,7 @@
-﻿import assert from "node:assert/strict";
+import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { LOGO_WAVES, logoIconPaths, logoWaveY, type LogoWave } from "./index.ts";
+import { LOGO_WAVES, logoFlowPaths, logoIconPaths, logoWaveY, type LogoWave } from "./index.ts";
 
 const close = (actual: number, expected: number, tolerance = 1e-9) =>
   assert.ok(
@@ -101,6 +101,17 @@ describe("logoIconPaths with a phase", () => {
           }
         }
       });
+    }
+  }
+});
+
+test("a flow's frames drawn together are the paths each phase draws alone, to the character (#2705)", () => {
+  for (const size of [13, 14.95, 16.9, 23.4, 26, 28, 32.2, 40, 108]) {
+    const flow = logoFlowPaths(size, 100);
+    for (let i = 0; i < 100; i++) {
+      const { top, bottom } = logoIconPaths({ size, inset: 0, phase: i / 100 });
+      assert.equal(flow.top[i], top, `size ${size}, frame ${i}`);
+      assert.equal(flow.bottom[i], bottom, `size ${size}, frame ${i}`);
     }
   }
 });

@@ -1219,7 +1219,7 @@ export type {
 } from "./itemActions.ts";
 export { RADIUS, concentricRadius, fullRadius, largeCoverRadius } from "./corners.ts";
 export type { InsetSquare } from "./corners.ts";
-export { LOGO_WAVES, logoIconPaths, logoWaveY } from "./logo.ts";
+export { LOGO_WAVES, logoFlowPaths, logoIconPaths, logoWaveY } from "./logo.ts";
 export {
   HOME_SIGHT_START,
   homeInSight,
