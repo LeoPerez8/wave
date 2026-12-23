@@ -27,7 +27,7 @@ export const showSongInFolder = (
   trackId: number,
 ): ShowInFolderResult => {
   const song = db.get<{ path: string | null }>(sql`SELECT path FROM tracks WHERE id = ${trackId}`);
-  if (song === undefined) throw new Error("Show in Folder takes a Library song");
+  if (song == null) throw new Error("Show in Folder takes a Library song");
   const { path } = song;
   if (path === null || !isAbsolute(path)) return "gone";
   if (unavailable(path)) return "unavailable";

@@ -7,7 +7,6 @@ import {
   explicitPassOver,
   explicitPlayNotice,
   extrapolatePosition,
-  keptPlayingEntry,
   keptQueue,
   keysToLoad,
   libraryTrackIds,
@@ -99,12 +98,20 @@ export { toQueueTrack, type QueueTrack } from "./queueTracks";
 /** The queue as the app shows it (Up Next, shuffle and repeat toggles, the playing row). */
 export const queueState = makeExternalStore<QueueState>(EMPTY_QUEUE);
 
+/** A queue picked back up from a player that was already on it. */
+export interface PickedUpQueue {
+  /** The entry the player was on as its list was read. */
+  readonly currentKey: string | null;
+  /** The player resumed the saved queue itself (a cold start), rather than playing on while JS restarted. */
+  readonly resumedByPlayer: boolean;
+}
+
 /**
- * The entry the player was on when JS restarted while it kept going, and the
- * queue was picked back up from it; null otherwise. `PlayHistory` goes on with
- * the play on record for it instead of starting a new one.
+ * How picking the queue back up from the player ended: with the queue, set right after
+ * `queueState` has it, or without one (nothing saved, or a failure). Null while it hasn't ended.
+ * `PlayHistory` waits for it to know the songs the player already reported.
  */
-export const keptPlayingKey = makeExternalStore<string | null>(null);
+export const queuePickup = makeExternalStore<{ readonly queue: PickedUpQueue | null } | null>(null);
 
 /**
  * Where the queue's playback was started from: `auto` once Android Auto
@@ -348,6 +355,10 @@ export const layer = Layer.effect(
     // can't tell whether it did (Auto may have given up waiting, or couldn't
     // read the answer), so the next sync reads what the player holds first.
     let nativeKnown = true;
+    // The number of the last command given to the player that can change its song or its list.
+    // Native puts it on each move it reports, which tells the moves made before a command from
+    // those made after it (`followPlayer`).
+    let lastCommand = 0;
     // The keys whose entries play another track than the item the player may hold for them (a
     // removed download's stream): the next sync that goes through loads them again.
     let outdated: ReadonlySet<string> = new Set();
@@ -450,10 +461,15 @@ export const layer = Layer.effect(
           savedYtQueueTracks,
         );
         const items = yield* itemsFor(entries, state);
-        yield* player.applySync(steps.map(toNative), items, cause);
+        const commandNumber = ++lastCommand;
+        const landed = yield* player.applySync(steps.map(toNative), items, cause, commandNumber);
         native = applyPlayerSync(held, steps);
         // One swapped while this sync loaded its items waits for the next.
         outdated = new Set([...outdated].filter((key) => !reloading.has(key)));
+        // The player had moved on before the sync reached it: the queue follows it from here.
+        if (landed !== null && landed !== native.currentKey) {
+          Effect.runFork(reported(followPlayer(landed, commandNumber)));
+        }
         // The player loaded the song at its start position: the queue no longer holds it pending.
         // Cleared on the queue as it is now, so a later sync never seeks back to it.
         const now = queueState.get();
@@ -574,13 +590,21 @@ export const layer = Layer.effect(
         switch (step.kind) {
           case "search": {
             queueState.set(step.state);
+            let walk = step.walk;
             if (!pausedForSearch && playbackState.get().playWhenReady) {
-              yield* player.pauseForSearch;
+              const landed = yield* player.pauseForSearch(++lastCommand);
               pausedForSearch = true;
+              // The player had moved on before it paused: that's the song to go back to.
+              if (landed !== null && landed !== native.currentKey) {
+                native = { ...native, currentKey: landed };
+                const moved = { type: "playerMoved", key: landed } as const;
+                const { state: before } = yield* reduce(walk.before, moved, passOverNow());
+                walk = { ...walk, before };
+              }
             }
             const answer =
               rejoin?.trackId === step.trackId ? rejoin.answer : askPlaying(step.trackId);
-            waiting = { walk: step.walk, trackId: step.trackId, answer, knownBefore, takeBack };
+            waiting = { walk, trackId: step.trackId, answer, knownBefore, takeBack };
             return { kind: "wait", waiting } satisfies Outcome;
           }
           case "stay":
@@ -848,6 +872,20 @@ export const layer = Layer.effect(
         apply(songChangeCause(command), command),
       );
 
+    /**
+     * The queue goes to [key], where the player moved after the command numbered [commandNumber]. A newer
+     * command took the player elsewhere, or told where it found it, so the move is old news then.
+     */
+    const followPlayer = (key: string, commandNumber: number) => {
+      const command = { type: "playerMoved", key } as const;
+      return walkOut(
+        Effect.suspend((): Effect.Effect<Outcome, PlayerError> =>
+          commandNumber < lastCommand ? Effect.succeed({ kind: "superseded" }) : start(command, []),
+        ),
+        apply(songChangeCause(command), command),
+      );
+    };
+
     // An unsearched song played from Auto is searched first, as on the phone.
     const handOver = (command: PlayCommand, added: readonly QueueTrack[]) =>
       walkOut(start(command, added), (done) =>
@@ -888,10 +926,10 @@ export const layer = Layer.effect(
       const saved = parsed === null ? null : keptQueue(parsed, native.keys);
       if (saved === null) return;
       const resumedByPlayer = yield* player.takeResumed;
-      keptPlayingKey.set(keptPlayingEntry(native.currentKey, { resumedByPlayer }));
       const source = yield* player.savedQueueSource;
       if (source !== null) queueSource.set(source);
       queueState.set(saved);
+      queuePickup.set({ queue: { currentKey: native.currentKey, resumedByPlayer } });
       // The player kept the repeat it had, which may not be what this queue asks of it.
       appliedRepeat = null;
       if (native.currentKey !== null) {
@@ -902,7 +940,14 @@ export const layer = Layer.effect(
         else yield* apply("restore")(outcome);
       }
       yield* applyRepeat(queueState.get());
-    }).pipe(Effect.catch(() => Effect.void));
+    }).pipe(
+      Effect.catch(() => Effect.void),
+      Effect.ensuring(
+        Effect.sync(() => {
+          if (queuePickup.get() === null) queuePickup.set({ queue: null });
+        }),
+      ),
+    );
 
     // The notification's (and Auto's) shuffle follows the queue, whether the app or the car
     // changed it, and its Favorite button the playing song's star. Repeat goes too: the
@@ -1105,12 +1150,14 @@ export const layer = Layer.effect(
         queueState.get().entries.length === 0 &&
         !native.keys.includes(event.itemId)
       ) {
+        queuePickup.set(null);
         Effect.runFork(lane.withPermit(restore));
         return;
       }
-      if (event.reason !== "auto" && event.reason !== "seek" && event.reason !== "crossfade")
-        return;
-      Effect.runFork(reported(dispatch({ type: "playerMoved", key: event.itemId })));
+      // A repeat stays on its song, and a sync says itself where it left the player. "playlist" is
+      // the player going on by itself from a song a sync removed just as it started.
+      if (event.reason === "repeat" || event.reason === "sync") return;
+      Effect.runFork(reported(followPlayer(event.itemId, event.commandNumber)));
     });
 
     const restoreSaved = (saved: QueueState, added: readonly QueueTrack[], positionMs: number) =>

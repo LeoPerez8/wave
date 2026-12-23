@@ -59,6 +59,12 @@ class PlayerEventsTest {
   }
 
   @Test
+  fun theMovePastAFileThatWontOpenIsNamedError() {
+    assertEquals("error", PlayerEvents.transitionReason(Player.MEDIA_ITEM_TRANSITION_REASON_SEEK, passedOver = true))
+    assertEquals("auto", PlayerEvents.transitionReason(Player.MEDIA_ITEM_TRANSITION_REASON_AUTO, passedOver = true))
+  }
+
+  @Test
   fun seeksWithinTheCurrentItemAreReportedAsSeeks() {
     // "Previous" after three seconds, from the notification or a headset, seeks to 0 in place.
     assertTrue(PlayerEvents.isSeekWithinItem(Player.DISCONTINUITY_REASON_SEEK, "k1", "k1"))

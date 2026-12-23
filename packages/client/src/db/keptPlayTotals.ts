@@ -62,7 +62,7 @@ interface KeptState {
 
 const keptState = (db: LibraryDatabase): KeptState =>
   db.get<KeptState>(sql`SELECT generation, seeded_through AS "seededThrough",
-    seed_until AS "seedUntil" FROM kept_totals_state WHERE id = 1`);
+    seed_until AS "seedUntil" FROM kept_totals_state WHERE id = 1`)!;
 
 const owedSongs = (db: LibraryDatabase, state: 0 | 1, limit: number): string[] =>
   db
@@ -79,7 +79,7 @@ export const keptTotalsSettled = (db: LibraryDatabase): boolean =>
   db.get<{ settled: number }>(sql`SELECT seeded_through >= seed_until
       AND NOT EXISTS (SELECT 1 FROM played_songs WHERE state < 2)
       AND NOT EXISTS (SELECT 1 FROM owed_days) AS settled
-    FROM kept_totals_state WHERE id = 1`).settled === 1;
+    FROM kept_totals_state WHERE id = 1`)!.settled === 1;
 
 /** Names the songs of the plays after the last one seeded, up to [rows] plays (an upgrade's history). */
 const seed = (db: LibraryDatabase, kept: KeptState, rows: number) => {
@@ -190,7 +190,7 @@ const recountDays = (db: LibraryDatabase, limit: number): number => {
       for (const row of rows) {
         const sum = tx.get<{ plays: number; listened: number | null; latest: number | null }>(
           read(row),
-        );
+        )!;
         if (sum.plays > 0)
           kept.push({
             ...row,
@@ -587,7 +587,7 @@ const keepsTotals = (db: LibraryDatabase): boolean => {
   const found =
     db.get<{ found: number }>(
       sql`SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE name = 'kept_totals_state') AS found`,
-    ).found === 1;
+    )!.found === 1;
   if (found) keeping.add(connectionOf(db));
   return found;
 };

@@ -1,0 +1,472 @@
+/**
+ * Commands given as a song ends, or as a headset skips it (#2646): Wave's queue and the player end
+ * on the same song whatever the order they reach each other in. The real queue, over a fake of
+ * Media3's controller and player.
+ */
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, test } from "node:test";
+import { setImmediate } from "node:timers/promises";
+
+import {
+  EMPTY_QUEUE,
+  currentEntry,
+  playerQueueWindow,
+  unsearchedTrackId,
+  upNext,
+  upNextMove,
+  type QueueCommand,
+} from "@wave/core";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as ManagedRuntime from "effect/ManagedRuntime";
+
+import type { ItemTransitionEvent, NativeSyncStep } from "../native/wavePlayer.ts";
+import { queueStubs } from "../perf/queueStubs.ts";
+import { loadWithStubs, stubModule } from "../perf/renderHarness.ts";
+
+/** Numbers from [seed], the same ones every run (mulberry32). */
+const seeded = (seed: number) => (): number => {
+  seed = (seed + 0x6d2b79f5) | 0;
+  let mixed = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
+  return ((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296;
+};
+
+type Reason = "auto" | "seek" | "playlist";
+
+/** A list and the item it's on, as ExoPlayer and Media3's controller both edit them. */
+class Playlist {
+  keys: string[] = [];
+  at = -1;
+  ended = false;
+  repeat = "off";
+  /** Why the item last changed. */
+  reason: Reason = "playlist";
+
+  get current(): string | null {
+    return this.keys[this.at] ?? null;
+  }
+  copy(from: Playlist): void {
+    Object.assign(this, from, { keys: [...from.keys] });
+  }
+  go(at: number, reason: Reason): void {
+    this.at = at;
+    this.ended = false;
+    this.reason = reason;
+  }
+  set(keys: readonly string[], at: number): void {
+    this.keys = [...keys];
+    this.go(keys.length === 0 ? -1 : at, "playlist");
+  }
+  insert(at: number, keys: readonly string[]): void {
+    this.keys.splice(at, 0, ...keys);
+    if (this.at >= at) this.at += keys.length;
+  }
+  /** Removing the current item goes on to the one after the range; with none, playback ends. */
+  remove(from: number, to: number): void {
+    const removed = this.at >= from && this.at < to;
+    const after = this.keys.length > to ? from : this.repeat === "all" ? 0 : -1;
+    this.keys.splice(from, to - from);
+    if (removed) {
+      this.go(this.keys.length === 0 ? -1 : Math.max(after, 0), "playlist");
+      this.ended = after < 0;
+    } else if (this.at >= to) this.at -= to - from;
+  }
+  /** On to the next item: this one played through, or a headset skipped it. */
+  advance(reason: Reason): void {
+    if (this.at < 0 || this.ended) return;
+    if (this.at + 1 < this.keys.length) this.go(this.at + 1, reason);
+    else if (this.repeat === "all") this.go(0, reason);
+    else if (reason === "auto") this.ended = true;
+  }
+}
+
+/**
+ * `WavePlayerModule`, its controller and the session's player. The main thread and the way back to
+ * JS are queues the test runs one task at a time. As in Media3, the controller shows a command's
+ * outcome at once, sends it to the player, and takes the player's own state only when no command is
+ * still on its way.
+ */
+class FakeNative {
+  readonly main: (() => void)[] = [];
+  readonly js: (() => void)[] = [];
+  readonly player = new Playlist();
+  readonly controller = new Playlist();
+  private readonly listeners = new Map<string, Set<(event: never) => void>>();
+  private onTheirWay = 0;
+  private syncing = false;
+  private lastCommand = 0;
+  playWhenReady = false;
+
+  private emit(name: string, event: unknown): void {
+    this.js.push(() => {
+      for (const listener of this.listeners.get(name) ?? []) listener(event as never);
+    });
+  }
+  private change(edit: () => void): void {
+    const before = this.controller.current;
+    edit();
+    const itemId = this.controller.current;
+    if (itemId === before) return;
+    const reason = this.syncing ? "sync" : this.controller.reason;
+    this.emit("onItemTransition", {
+      itemId,
+      reason,
+      commandNumber: this.lastCommand,
+    } satisfies ItemTransitionEvent);
+  }
+  private report(): void {
+    this.main.push(() => {
+      if (this.onTheirWay === 0) this.change(() => this.controller.copy(this.player));
+    });
+  }
+  private command(edit: (list: Playlist) => void): void {
+    this.change(() => edit(this.controller));
+    this.onTheirWay++;
+    this.main.push(() => {
+      edit(this.player);
+      this.onTheirWay--;
+      this.report();
+    });
+  }
+  /** The player moves on by itself, or by a headset, a notification or a broken song. */
+  moves(reason: "auto" | "seek"): void {
+    if (!this.playWhenReady && reason === "auto") return;
+    this.player.advance(reason);
+    this.report();
+  }
+  /** [run] on the main thread, its answer back in JS after the events before it. */
+  private call<A>(run: () => A): Promise<A> {
+    return new Promise((resolve, reject) => {
+      this.main.push(() => {
+        try {
+          const answer = run();
+          this.js.push(() => resolve(answer));
+        } catch (error) {
+          this.js.push(() => reject(error as Error));
+        }
+      });
+    });
+  }
+  /** `QueueSync.apply`. */
+  private step(step: NativeSyncStep): void {
+    const { keys = [], index = 0, at = 0, removeCount = 0 } = step;
+    const shown = this.controller;
+    switch (step.type) {
+      case "clear":
+        return this.command((list) => list.set([], -1));
+      case "replace":
+        return this.command((list) => list.set(keys, index));
+      case "seek": {
+        if (shown.current === step.key && step.positionMs === undefined) return;
+        const to = shown.keys.indexOf(step.key!);
+        if (to < 0) throw new Error(`Key ${step.key} isn't loaded`);
+        return this.command((list) => list.go(to, "seek"));
+      }
+      case "edit":
+        if (at + removeCount > shown.keys.length) throw new Error("The edit doesn't fit");
+        if (keys.length > 0) this.command((list) => list.insert(at + removeCount, keys));
+        if (removeCount > 0) this.command((list) => list.remove(at, at + removeCount));
+    }
+  }
+
+  readonly api = {
+    addListener: (name: string, listener: (event: never) => void) => {
+      const own = this.listeners.get(name) ?? new Set();
+      this.listeners.set(name, own.add(listener));
+      return { remove: () => own.delete(listener) };
+    },
+    getState: () => this.call(() => null),
+    getItemIds: () =>
+      this.call(() => ({ keys: [...this.controller.keys], currentKey: this.controller.current })),
+    savedQueue: async () => null,
+    savedQueueSource: () => null,
+    takeResumed: () => false,
+    applySync: (
+      steps: readonly NativeSyncStep[],
+      _items: unknown,
+      _cause: string,
+      commandNumber: number,
+    ) =>
+      this.call(() => {
+        this.lastCommand = commandNumber;
+        this.syncing = true;
+        try {
+          for (const step of steps) this.step(step);
+          return this.controller.current;
+        } finally {
+          this.syncing = false;
+        }
+      }),
+    setRepeatMode: (mode: string) =>
+      this.call(() => this.command((list) => void (list.repeat = mode))),
+    play: () => this.call(() => void (this.playWhenReady = true)),
+    pause: (searchCommand: number | null) =>
+      this.call(() => {
+        if (searchCommand !== null) this.lastCommand = searchCommand;
+        this.playWhenReady = false;
+        return this.controller.current;
+      }),
+    seekTo: () => this.call(() => void (this.player.ended = false)),
+  };
+}
+
+const store = {
+  songsByIds: () => Effect.succeed([]),
+  libraryGains: Effect.succeed([]),
+  songLoudness: () => Effect.succeed(new Map()),
+  albumLoudness: () => Effect.succeed(null),
+  songsToMeasure: () => Effect.succeed([]),
+};
+const shared = {
+  LibraryStore: Context.Reference("queueSongEnds/LibraryStore", { defaultValue: () => store }),
+  native: new FakeNative(),
+  search: Promise.withResolvers<unknown>(),
+};
+(globalThis as Record<string, unknown>)["__queueSongEnds"] = shared;
+
+const base = new URL(".", import.meta.url);
+const [queue, player, tracks] = await loadWithStubs<
+  [typeof import("./Queue.ts"), typeof import("./Player.ts"), typeof import("./queueTracks.ts")]
+>(
+  [
+    new URL("Queue.ts", base).href,
+    new URL("Player.ts", base).href,
+    new URL("queueTracks.ts", base).href,
+  ],
+  {
+    ...queueStubs,
+    "@/native/wavePlayer": stubModule(`
+      export const WavePlayer = new Proxy({}, {
+        get: (_, key) => globalThis.__queueSongEnds.native.api[key] ?? (async () => null),
+      });`),
+    "@/library/LibraryStore": stubModule(
+      `export const LibraryStore = globalThis.__queueSongEnds.LibraryStore;`,
+    ),
+    "@/localisation/localisation": stubModule(`
+      import { catalogueOf } from ${JSON.stringify(import.meta.resolve("@wave/core"))};
+      export const currentLocalisation = () => ({ language: "en", strings: catalogueOf("en") });`),
+    "./playingSearch": stubModule(
+      `export const searchPlaying = () => globalThis.__queueSongEnds.search.promise;`,
+    ),
+    "./savedYtTracks": stubModule(`export const savedYtQueueTracks = () => [];`),
+  },
+);
+const idle = player.playbackState.get();
+const layer = queue.layer.pipe(Layer.provideMerge(player.layer));
+
+let native: FakeNative;
+let runtime: ManagedRuntime.ManagedRuntime<unknown, unknown>;
+
+/** Lets JS run until it waits for native. */
+const turn = async (): Promise<void> => {
+  for (let i = 0; i < 4; i++) await setImmediate();
+};
+const runMain = (): void => native.main.shift()?.();
+const runJs = async (): Promise<void> => {
+  native.js.shift()?.();
+  await turn();
+};
+const settle = async (): Promise<void> => {
+  await turn();
+  while (native.main.length + native.js.length > 0) {
+    while (native.main.length > 0) runMain();
+    while (native.js.length > 0) await runJs();
+  }
+};
+
+const track = (id: string) => ({
+  id,
+  path: `/${id}.flac`,
+  title: id,
+  artist: "Someone",
+  album: null,
+  artworkPath: null,
+  thumbPath: null,
+});
+/** Gives [command] without waiting for it. */
+const give = (command: QueueCommand): void => {
+  const added = "trackIds" in command ? command.trackIds.map(track) : [];
+  const run = queue.Queue.use((service) => service.dispatch(command, added));
+  runtime.runPromise(run as Effect.Effect<void>).catch((error: unknown) => {
+    player.playbackState.update((state) => ({ ...state, error: String(error) }));
+  });
+};
+const playAlbum = async (trackIds: readonly string[], startIndex = 0): Promise<void> => {
+  give({ type: "play", trackIds, startIndex, context: { kind: "album", id: "1" } });
+  await settle();
+};
+
+const songOf = (key: string | null): string | null =>
+  queue.queueState.get().entries.find((entry) => entry.key === key)?.trackId ?? key;
+const keyOf = (trackId: string): string =>
+  queue.queueState.get().entries.find((entry) => entry.trackId === trackId)!.key;
+/** Wave's queue with its song in brackets, and the player's song. */
+const shown = (): readonly [string, string | null] => {
+  const { entries, index } = queue.queueState.get();
+  const names = entries.map(({ trackId }, i) => (i === index ? `[${trackId}]` : trackId));
+  return [names.join(" "), songOf(native.player.current)];
+};
+
+const start = async (): Promise<void> => {
+  native = shared.native = new FakeNative();
+  shared.search = Promise.withResolvers();
+  queue.queueState.set(EMPTY_QUEUE);
+  player.playbackState.set({ ...idle, playWhenReady: true });
+  tracks.queueTracks.set(new Map());
+  runtime = ManagedRuntime.make(layer as unknown as Layer.Layer<unknown>);
+  await runtime.runPromise(Effect.void);
+  await settle();
+};
+beforeEach(start);
+afterEach(() => runtime.dispose());
+
+/** How far the news of a song's end has gone when the command comes. */
+const ENDS = {
+  "before JS hears of it": async () => {
+    native.moves("auto");
+    while (native.main.length > 0) runMain();
+  },
+  "before the controller hears of it": async () => native.moves("auto"),
+} as const;
+
+for (const [when, end] of Object.entries(ENDS)) {
+  test(`removing the next song as the one before it ends, ${when}`, async () => {
+    await playAlbum(["1", "2", "3", "4", "5"]);
+    await end();
+    give({ type: "remove", key: keyOf("2") });
+    await settle();
+    assert.deepEqual(shown(), ["1 [3] 4 5", "3"]);
+  });
+
+  test(`tapping a later song as one ends, ${when}`, async () => {
+    await playAlbum(["1", "2", "3", "4", "5"]);
+    await end();
+    give({ type: "jumpTo", key: keyOf("4") });
+    await settle();
+    assert.deepEqual(shown(), ["1 2 3 [4] 5", "4"]);
+  });
+
+  test(`lining a song up as one ends follows the player, ${when}`, async () => {
+    await playAlbum(["1", "2", "3"]);
+    await end();
+    give({ type: "addToQueue", trackIds: ["9"] });
+    await settle();
+    assert.deepEqual(shown()[1], "2");
+    assert.equal(songOf(currentEntry(queue.queueState.get())!.key), "2");
+  });
+
+  test(`shuffling as a song ends plays on, ${when}`, async () => {
+    await playAlbum(["1", "2", "3", "4", "5"]);
+    await end();
+    give({ type: "setShuffle", on: true });
+    await settle();
+    const [, playing] = shown();
+    assert.notEqual(playing, "1");
+    assert.equal(currentEntry(queue.queueState.get())!.trackId, playing);
+    assert.equal(native.player.ended, false);
+  });
+
+  test(`tapping a song still to be searched as one ends isn't undone by the end, ${when}`, async () => {
+    const unsearched = unsearchedTrackId({
+      title: "Wanted",
+      artists: ["Someone"],
+      album: null,
+      durationMs: 200_000,
+      artworkUrl: null,
+    });
+    await playAlbum(["1", "2", "3", unsearched]);
+    await end();
+    give({ type: "jumpTo", key: keyOf(unsearched) });
+    await settle();
+    assert.equal(currentEntry(queue.queueState.get())!.trackId, unsearched);
+    // Offline, it can't be searched: back to the song the player had gone on to.
+    shared.search.resolve({ kind: "failed", reason: "offline" });
+    await settle();
+    assert.equal(currentEntry(queue.queueState.get())!.trackId, "2");
+    assert.equal(songOf(native.player.current), "2");
+  });
+}
+
+test("a headset skip right after a command is followed", async () => {
+  await playAlbum(["1", "2", "3", "4", "5"]);
+  give({ type: "jumpTo", key: keyOf("3") });
+  await turn();
+  // The sync and its seek have reached the player, and JS hasn't heard back.
+  while (native.main.length > 0) runMain();
+  native.moves("seek");
+  await settle();
+  assert.deepEqual(shown(), ["1 2 3 [4] 5", "4"]);
+});
+
+/** One run of commands overlapping song ends, all chosen by [seed]. */
+const overlap = async (seed: number): Promise<void> => {
+  const random = seeded(seed);
+  const below = (count: number): number => Math.floor(random() * count);
+  const picked = (count: number) => Array.from({ length: count }, () => `${1 + below(60)}`);
+  const size = 1 + below(12);
+  await playAlbum(picked(size), below(size));
+  const command = (): QueueCommand | null => {
+    const state = queue.queueState.get();
+    const coming = upNext(state);
+    const entry = coming[below(coming.length)];
+    switch (below(10)) {
+      case 0:
+        return { type: "next" };
+      case 1:
+        return { type: "previous", positionMs: 0 };
+      case 2:
+        return { type: "setShuffle", on: !state.shuffle };
+      case 3:
+        return { type: "playNext", trackIds: picked(2) };
+      case 4:
+        return { type: "addToQueue", trackIds: picked(2) };
+      case 5:
+        return { type: "setRepeat", mode: state.repeat === "all" ? "off" : "all" };
+      case 6:
+        return entry ? { type: "jumpTo", key: entry.key } : null;
+      case 7:
+        return entry
+          ? { type: "move", ...upNextMove(state, entry.key, below(coming.length))! }
+          : null;
+      default:
+        return entry ? { type: "remove", key: entry.key } : null;
+    }
+  };
+  const done: string[] = [];
+  for (let step = 0; step < 25; step++) {
+    const kind = below(10);
+    if (kind < 4) runMain();
+    else if (kind < 7) await runJs();
+    else if (kind < 8) {
+      const reason = random() < 0.7 ? "auto" : "seek";
+      native.moves(reason);
+      done.push(reason);
+    } else {
+      const next = command();
+      if (next === null) continue;
+      give(next);
+      await turn();
+      done.push(next.type);
+    }
+  }
+  await settle();
+  const state = queue.queueState.get();
+  const ran = `seed ${seed}: ${done.join(", ")}`;
+  assert.equal(player.playbackState.get().error, null, ran);
+  assert.equal(currentEntry(state)?.key ?? null, native.player.current, `Not one song, ${ran}`);
+  assert.deepEqual(playerQueueWindow(state)?.keys, native.player.keys, `Not one list, ${ran}`);
+};
+
+// One run again: QUEUE_SEED=<seed>.
+test("commands overlapping song ends leave Wave and the player on one song", async (t) => {
+  const only = process.env["QUEUE_SEED"];
+  const seeds = only ? [Number(only)] : Array.from({ length: 1000 }, (_, i) => i + 1);
+  for (const seed of seeds) {
+    t.mock.method(Math, "random", seeded(seed));
+    await runtime.dispose();
+    await start();
+    await overlap(seed);
+  }
+});

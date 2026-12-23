@@ -90,7 +90,7 @@ const asUpgrade = (db: TestDatabase) => {
 const pieceOf = (db: TestDatabase): string => {
   const kept = db.get<{ seeding: number; summing: number }>(sql`SELECT
     seeded_through < seed_until AS seeding,
-    EXISTS (SELECT 1 FROM played_songs WHERE state = 0) AS summing FROM kept_totals_state`);
+    EXISTS (SELECT 1 FROM played_songs WHERE state = 0) AS summing FROM kept_totals_state`)!;
   return kept.seeding === 1 ? "seed plays" : kept.summing === 1 ? "sum songs" : "credit songs";
 };
 
@@ -98,7 +98,7 @@ const pieceOf = (db: TestDatabase): string => {
 const unsettled = <A>(db: TestDatabase, read: () => A): A => {
   const kept = db.get<{ seedUntil: number }>(
     sql`SELECT seed_until AS "seedUntil" FROM kept_totals_state`,
-  );
+  )!;
   db.run(sql`UPDATE kept_totals_state SET seed_until = seeded_through + 1`);
   try {
     return read();

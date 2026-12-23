@@ -229,7 +229,7 @@ describe("Play totals", () => {
 
     const songId = db.get<{ id: number }>(
       sql`SELECT song_id AS "id" FROM song_files WHERE track_id = ${song}`,
-    ).id;
+    )!.id;
     assert.deepEqual(songTotalsDrift(db), [songId]);
     rebuildSongTotals(db);
     assert.deepEqual(songTotalsDrift(db), []);

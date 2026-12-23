@@ -181,7 +181,7 @@ export interface YtSongsList {
   readonly id: string;
 }
 
-/** Where a YT Music list's download stands, as its page head shows it (Core's `ytSongsDownload`). */
+/** Where a YT Music list's download stands, as its page head shows it (Core's `ytAlbumDownloadView`). */
 export interface YtListDownloadView {
   /**
    * The button: what a click does and what it says (Download, Cancel, Retry Failed), or

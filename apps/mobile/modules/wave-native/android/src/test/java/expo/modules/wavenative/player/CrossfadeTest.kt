@@ -196,6 +196,37 @@ class CrossfadeTest {
     assertEquals(0.707f, incoming.level, 0.01f)
   }
 
+  @Test fun aSongThatFailsWhileFadingInGivesItsFadeToTheNextAndTheOutgoingOneSoundsOn() {
+    val service = Service()
+    val fade = crossfade(service)
+    fade.moved("a")
+    fade.playTo(service, 170_000)
+    fade.playTo(service, 180_000 - fade.overlapMs)
+    assertTrue(fade.fadingOut)
+    val outgoing = service.second!!
+    // The song fading in sounds for a second, then its file breaks.
+    service.main.positionMs = 1_000
+    outgoing.positionMs += 1_000
+    fade.tick()
+    val level = outgoing.level
+    fade.passedOver("c")
+    service.main.positionMs = 0
+    fade.moved("c", cause = CrossfadeCause.PassedOver)
+    fade.tick()
+    assertSame(outgoing, service.second)
+    assertEquals(level, outgoing.level, 0.01f)
+    assertEquals(0f, service.main.level, 0.01f)
+    assertTrue(fade.fadePlaying)
+    service.mainWantsToPlay = false
+    assertFalse(fade.fadePlaying)
+    service.mainWantsToPlay = true
+    // Another song picked still cuts it.
+    fade.moved("d")
+    assertNull(service.second)
+    assertFalse(fade.fadingOut)
+    assertEquals(1f, service.main.level)
+  }
+
   @Test fun pauseStartsAtTheEndAndNeverResumesAfterAnInterruption() {
     for (cancel in listOf(false, true)) {
       val service = Service()

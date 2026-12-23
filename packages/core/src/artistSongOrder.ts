@@ -58,14 +58,17 @@ export const artistSongOrder = <S extends YtSong, L extends LibrarySongKey>(
     return ranked
       .map((row) => (row.source === "library" ? row : { ...row, popularRank: undefined }))
       .sort(byRank);
-  ranked.sort(
-    (a, b) =>
-      byRank(a, b) ||
-      compareStrings(
-        sortKey(a.source === "library" ? a.track.title : a.song.title),
-        sortKey(b.source === "library" ? b.track.title : b.song.title),
-      ),
-  );
+  // Only equal ranks compare names, so a name is folded when first compared, once.
+  const names = new Map<(typeof ranked)[number], string>();
+  const nameOf = (row: (typeof ranked)[number]): string => {
+    let name = names.get(row);
+    if (name === undefined) {
+      name = sortKey(row.source === "library" ? row.track.title : row.song.title);
+      names.set(row, name);
+    }
+    return name;
+  };
+  ranked.sort((a, b) => byRank(a, b) || compareStrings(nameOf(a), nameOf(b)));
   return ranked.map((row, index) => ({
     ...row,
     popularRank: row.popularRank === undefined ? undefined : index + 1,

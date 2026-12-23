@@ -4,8 +4,8 @@ import {
   albumDownloadMembers,
   albumDownloadOrigin,
   indexListDownloads,
-  ytAlbumDownload,
-  ytPlaylistDownload,
+  ytAlbumDownloadView,
+  ytPlaylistDownloadView,
   type YtDownloadJournalJob,
 } from "./index.ts";
 
@@ -89,14 +89,14 @@ test("a list counts its own saved entries and shared songs exactly as its page h
   assert.equal(index.line(members), "Downloading · 1 of 3");
   assert.equal(
     index.line(members),
-    ytPlaylistDownload(
+    ytPlaylistDownloadView(
       [
         { source: "library", track: { path: "/saved.flac" } },
         { source: "stream", song: shared.song },
         { source: "stream", song: job("failed").song },
       ],
-      { jobs, inLibrary: () => false },
-    ).line,
+      () => false,
+    )(jobs).line,
   );
   assert.equal(index.line([{ kind: "song", videoId: "other" }]), "Downloading · 0 of 1");
   assert.equal(index.line([{ kind: "file", path: "/old.flac" }]), null);
@@ -122,10 +122,10 @@ test("a Library album counts the songs its YT Music album asked for once one is 
   assert.equal(index.line(members.get(7) ?? []), "Downloading · 1 of 4");
   assert.equal(
     index.line(members.get(7) ?? []),
-    ytAlbumDownload(
+    ytAlbumDownloadView(
       ["a", "b", "c", "d", "e", "never asked"].map((id) => job(id).song),
-      { jobs, inLibrary: () => false },
-    ).line,
+      () => false,
+    )(jobs).line,
   );
   // Before its first song is saved the Library has no album to show it on.
   assert.equal(
@@ -164,11 +164,8 @@ test("a paused list's line says Paused, on its page head and in the lists (#1475
   assert.equal(indexListDownloads(jobs).line(members, "pt-BR", true), "Pausado · 1 de 2");
   const songs = jobs.map((entry) => entry.song);
   assert.equal(
-    ytAlbumDownload(songs, { inLibrary: () => false, jobs, paused: true }).line,
+    ytAlbumDownloadView(songs, () => false)(jobs, { paused: true }).line,
     "Paused · 1 of 2",
   );
-  assert.equal(
-    ytAlbumDownload(songs, { inLibrary: () => false, jobs }).line,
-    "Downloading · 1 of 2",
-  );
+  assert.equal(ytAlbumDownloadView(songs, () => false)(jobs).line, "Downloading · 1 of 2");
 });

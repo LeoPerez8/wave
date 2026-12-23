@@ -100,7 +100,7 @@ export const selectSongOrder = (db: LibraryDatabase, sort: LibrarySongSort): Son
       FROM ${tracks}
       JOIN ${artists} ON ${tracks.artistId} = ${artists.id}
       JOIN ${albums} ON ${tracks.albumId} = ${albums.id}`,
-  );
+  )!;
   const parts = rows === null ? [] : rows.split(",");
   const ids: number[] = Array.from({ length: parts.length });
   const letters: string[] = spineField === undefined ? [] : Array.from({ length: parts.length });

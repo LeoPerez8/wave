@@ -11,6 +11,7 @@ import {
 import { and, asc, eq, inArray, isNotNull, sql, type SQL } from "drizzle-orm";
 
 import { chunks } from "./chunks.ts";
+import { forgetTrackGenreCopies } from "./genreClassifications.ts";
 import type { LibraryDatabase } from "./database.ts";
 import { decodedValues } from "./offThreadReads.ts";
 import { leavingSong, leavingSongColumns } from "./leavingSong.ts";
@@ -642,6 +643,7 @@ const deleteTracksWhere = (db: LibraryDatabase, which: SQL): void => {
   // An entry no longer goes with its track by itself (migration 0056).
   db.delete(schema.playlistItems).where(inArray(schema.playlistItems.trackId, leaving)).run();
   db.delete(tracks).where(which).run();
+  forgetTrackGenreCopies(db, ids);
 };
 
 /** Home's random grid needs every playable id, without decoding song metadata or history. */
