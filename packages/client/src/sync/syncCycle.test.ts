@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { normalizeTrack, ytFavoriteWithoutFile, type PlayEvent } from "@wave/core";
+import { normalizeTrack, recordingKey, ytFavoriteWithoutFile, type PlayEvent } from "@wave/core";
 import { eq, inArray } from "drizzle-orm";
 
 import type { IndexedTrack } from "../index.ts";
@@ -53,11 +53,13 @@ import { saveImportedPlays } from "../db/blackPlayer.ts";
 import { trackPlayTotals } from "../db/stats.ts";
 import {
   addTrack,
+  migrateTestDatabase,
   openTestDatabase,
   type FixtureTrack,
   type TestDatabase,
 } from "../db/testDatabase.ts";
 import { selectJoinedAccount } from "../db/syncRows.ts";
+import { songOfTrack } from "../db/songs.ts";
 import { restoreStars } from "../db/stars.ts";
 import {
   syncCycle,
@@ -2247,5 +2249,335 @@ describe("favorites without a file", () => {
       ],
     );
     assert.deepEqual([(await a.sync()).pushed, (await b.sync()).pushed], [0, 0]);
+  });
+});
+
+describe("a favorite between devices (#2649)", () => {
+  const LUCKY = OK_COMPUTER.find((song) => song.title === "Lucky") as Song;
+  const LUCKY_KEY = recordingKey({
+    title: LUCKY.title,
+    album: LUCKY.album ?? "",
+    albumArtist: LUCKY.artist ?? "",
+    discNumber: null,
+    trackNumber: LUCKY.trackNumber ?? null,
+  });
+  const LUCKY_STREAMED = {
+    videoId: "vLucky00000",
+    title: "Lucky",
+    artists: ["Radiohead"],
+    album: "OK Computer",
+    albumId: null,
+    artworkUrl: null,
+    durationMs: 259_000,
+    explicit: false,
+  };
+  const LUCKY_DOWNLOAD: Song = { ...LUCKY, videoId: LUCKY_STREAMED.videoId };
+  type Phone = Awaited<ReturnType<typeof phone>>;
+
+  /** Every starred song's title, with a file or without. */
+  const starred = ({ db }: Phone) => [...favoriteTitles(db), ...withoutFileTitles(db)].toSorted();
+  const star = (on: Phone, at: number) =>
+    addFavoritesWithoutFile(on.db, [ytFavoriteWithoutFile(LUCKY_STREAMED)], at);
+  const unstar = (on: Phone, at: number) => {
+    const ids = selectFavoritesWithoutFile(on.db).map((favorite) => favorite.id);
+    removeFavoritesWithoutFile(on.db, ids, at);
+    setFavorites(on.db, selectFavoriteTrackIds(on.db), false, at);
+  };
+  /** Syncs [phones] in turn until nothing more goes up, which must come soon. */
+  const settle = async (...phones: Phone[]) => {
+    for (let round = 0; round < 6; round++) {
+      let pushed = 0;
+      for (const each of phones) pushed += (await each.sync({ songsChanged: true })).pushed;
+      if (pushed === 0) return;
+    }
+    assert.fail("the phones never settle");
+  };
+  /** The favorites the account holds starred, by id. */
+  const live = (service: TestSyncService) =>
+    service.rows().favorites.flatMap((row) => (row.deleted ? [] : [row.id]));
+
+  /** b removed Lucky from its Library, a still has the file. */
+  const removedOnB = async () => {
+    const service = testSyncService();
+    const a = await phone(service);
+    const b = await phone(service, []);
+    await settle(a, b);
+    b.remove("Lucky");
+    await settle(b, a);
+    return { service, a, b };
+  };
+
+  test("starred where the file is, it shows on the phone that removed the song and on one that never had it", async () => {
+    const { service, a, b } = await removedOnB();
+    setFavorites(a.db, [a.track("Lucky")], true, a.now());
+    await settle(a, b);
+    assert.deepEqual(starred(b), ["Lucky"]);
+    const c = await phone(service, []);
+    await settle(c, a, b);
+    assert.deepEqual(starred(c), ["Lucky"]);
+
+    // The listener's later unstar reaches them all.
+    unstar(b, a.now() + 1_000_000);
+    await settle(b, a, c);
+    for (const each of [a, b, c]) assert.deepEqual(starred(each), []);
+  });
+
+  test("starred before the song's removal arrives, it goes up again with its song", async () => {
+    const service = testSyncService();
+    const a = await phone(service);
+    const b = await phone(service, []);
+    await settle(a, b);
+    b.remove("Lucky");
+    setFavorites(a.db, [a.track("Lucky")], true, a.now());
+    await settle(a, b);
+    const c = await phone(service, []);
+    await settle(c, a, b);
+    for (const each of [a, b, c]) assert.deepEqual(starred(each), ["Lucky"]);
+  });
+
+  test("a star sent without its song by an older Wave, already waiting, arrives", async () => {
+    const { service, a, b } = await removedOnB();
+    // As the older version left it: the star up without its song, waiting on b.
+    const row = {
+      id: LUCKY_KEY,
+      changedAt: 90_000,
+      phoneId: "older",
+      deleted: false as const,
+      addedAt: 90_000,
+      ytSong: null,
+    };
+    service.pushTables({ favorites: [row] });
+    await b.sync();
+    b.db.delete(schema.songStars).run();
+    b.db
+      .insert(schema.syncPending)
+      .values({ kind: "favorites", id: row.id, songKey: row.id, row: JSON.stringify(row) })
+      .run();
+    // A star of a song b knows nothing of keeps waiting.
+    const unknown = { ...row, id: "nobody\u001fnothing\u001f1\u001f1\u001fnone" };
+    b.db
+      .insert(schema.syncPending)
+      .values({
+        kind: "favorites",
+        id: unknown.id,
+        songKey: unknown.id,
+        row: JSON.stringify(unknown),
+      })
+      .run();
+
+    await b.sync({ songsChanged: true });
+    assert.deepEqual(
+      selectFavoritesWithoutFile(b.db).map((each) => [each.song.song.title, each.addedAt]),
+      [["Lucky", 90_000]],
+    );
+    assert.deepEqual(
+      b.db
+        .select()
+        .from(schema.syncPending)
+        .all()
+        .map((each) => each.id),
+      [unknown.id],
+    );
+    await settle(a, b);
+    assert.deepEqual(starred(a), ["Lucky"]);
+  });
+
+  test("the update sends again the stars that went up without a removed song, and only those", async () => {
+    const db = await openTestDatabase({ through: "0097_deleted_genre_copies" });
+    const key = (title: string) =>
+      db
+        .select({ id: schema.tracks.id, key: schema.tracks.recordingKey })
+        .from(schema.tracks)
+        .where(eq(schema.tracks.title, title))
+        .get();
+    for (const song of OK_COMPUTER) addTrack(db, song);
+    const songOf = (title: string) => songOfTrack(db, key(title)?.id ?? -1) ?? -1;
+    const rows = [
+      // Lucky's song left the account; Airbag's is there; Paranoid Android left it, unstarred.
+      { title: "Lucky", deleted: false, gone: true },
+      { title: "Airbag", deleted: false, gone: false },
+      { title: "Paranoid Android", deleted: true, gone: true },
+    ];
+    for (const { title, deleted, gone } of rows) {
+      const recordingKey = key(title)?.key ?? "";
+      db.insert(schema.songStars)
+        .values({
+          songId: songOf(title),
+          addedAt: 5_000,
+          changedAt: 5_000,
+          deleted,
+          pushed: true,
+          syncId: recordingKey,
+        })
+        .run();
+      db.insert(schema.accountSongs)
+        .values({
+          recordingKey,
+          song: gone ? null : "{}",
+          changedAt: 6_000,
+          phoneId: "other",
+          deleted: gone,
+          pushed: true,
+        })
+        .run();
+    }
+    await migrateTestDatabase(db);
+    assert.deepEqual(
+      rows.map(({ title }) => {
+        const held = db
+          .select()
+          .from(schema.songStars)
+          .where(eq(schema.songStars.songId, songOf(title)))
+          .get();
+        return [title, held?.changedAt, held?.pushed, held?.addedAt];
+      }),
+      [
+        ["Lucky", 5_001, false, 5_000],
+        ["Airbag", 5_000, true, 5_000],
+        ["Paranoid Android", 5_000, true, 5_000],
+      ],
+    );
+  });
+
+  for (const synced of [false, true]) {
+    test(`unstarred on a phone, it stays unstarred when another downloads it ${synced ? "and syncs first" : "before pulling that"}`, async () => {
+      const service = testSyncService();
+      const a = await phone(service, []);
+      const b = await phone(service, []);
+      star(a, 1_000);
+      await settle(a, b);
+      if (synced) {
+        a.addFile(LUCKY_DOWNLOAD);
+        await a.sync({ songsChanged: true });
+        unstar(b, 50_000);
+        await b.sync();
+      } else {
+        unstar(b, 50_000);
+        a.addFile(LUCKY_DOWNLOAD);
+      }
+      await settle(b, a);
+      assert.deepEqual([starred(a), starred(b)], [[], []]);
+      assert.deepEqual(live(service), []);
+
+      // Starred again later, on either, it stays starred.
+      setFavorites(a.db, [a.track("Lucky")], true, 60_000);
+      await settle(a, b);
+      assert.deepEqual([starred(a), starred(b)], [["Lucky"], ["Lucky"]]);
+    });
+  }
+
+  test("unstarred on a phone with the file, it leaves one that gets the file before pulling that", async () => {
+    // Later than the clock the phones run on, which a move was once stamped by.
+    const later = Date.now() + 60_000;
+    const service = testSyncService({ now: () => later });
+    const a = await phone(service, []);
+    a.addFile(LUCKY);
+    const b = await phone(service, []);
+    star(b, 1_000);
+    await b.sync();
+    await a.sync({ songsChanged: true });
+    assert.deepEqual(favoriteTitles(a.db), ["Lucky"]);
+    b.addFile(LUCKY);
+    unstar(a, later);
+    await settle(a, b);
+    assert.deepEqual([starred(a), starred(b)], [[], []]);
+    assert.deepEqual(live(service), []);
+  });
+
+  test("unstarred on a phone, it stays unstarred when another deletes its download before pulling that", async () => {
+    const service = testSyncService();
+    const a = await phone(service);
+    const b = await phone(service);
+    setFavorites(a.db, [a.track("Lucky")], true, 1_000);
+    await settle(a, b);
+    setFavorites(b.db, [b.track("Lucky")], false, 5_000);
+    for (let i = 0; i < 20; i++) a.now();
+    a.remove("Lucky");
+    await settle(b, a);
+    assert.deepEqual([starred(a), starred(b)], [[], []]);
+  });
+
+  test("a phone on an older Wave, which stamps a download's move now, keeps syncing", async () => {
+    const service = testSyncService();
+    const b = await phone(service, []);
+    star(b, 1_000);
+    await b.sync();
+    const yt = `yt:${LUCKY_STREAMED.videoId}`;
+    // The older phone downloaded it: the `yt:` id leaves, the file's key comes, stamped alike.
+    const older = { phoneId: "older", changedAt: 20_000 };
+    const ytSong = JSON.stringify(LUCKY_STREAMED);
+    service.pushTables({
+      favorites: [
+        { id: yt, ...older, deleted: true },
+        { id: LUCKY_KEY, ...older, deleted: false, addedAt: 1_000, ytSong },
+      ],
+    });
+    unstar(b, 50_000);
+    await settle(b);
+    // It reads removals by the id it holds the star under, the key: that one is unstarred.
+    assert.deepEqual(
+      service
+        .rows()
+        .favorites.map((row) => [row.id, row.deleted, row.changedAt])
+        .toSorted(),
+      [
+        [LUCKY_KEY, true, 50_000],
+        [yt, true, 50_000],
+      ].toSorted(),
+    );
+    assert.deepEqual(starred(b), []);
+    // Its later star, without a song, arrives here.
+    service.pushTables({
+      favorites: [
+        { id: LUCKY_KEY, phoneId: "older", changedAt: 70_000, deleted: false, addedAt: 70_000 },
+      ],
+    });
+    await settle(b);
+    assert.deepEqual(starred(b), ["Lucky"]);
+  });
+
+  test("whatever happens to its files, the listener's last star or unstar holds on every phone", async () => {
+    for (let seed = 1; seed <= 12; seed++) {
+      let state = seed;
+      const pick = (count: number) => {
+        state = (state * 48_271) % 2_147_483_647;
+        return state % count;
+      };
+      const service = testSyncService();
+      const phones = [await phone(service, []), await phone(service, []), await phone(service, [])];
+      if (seed % 2 === 0) phones[1]?.addFile(LUCKY);
+      await settle(...phones);
+      const ran: string[] = [];
+      let last: boolean | null = null;
+      for (let step = 0, at = 1_000_000; step < 14; step++, at += 1_000) {
+        const which = pick(phones.length);
+        const on = phones[which] as Phone;
+        const held = files(on.db).find(([title]) => title === "Lucky");
+        const what = pick(7);
+        if (what === 0) {
+          // Starred there already, it changes nothing.
+          if (starred(on).length > 0) continue;
+          star(on, at);
+          last = true;
+        } else if (what === 1) {
+          if (starred(on).length === 0) continue;
+          unstar(on, at);
+          last = false;
+        } else if (what === 2) {
+          if (held?.[1] === true) continue;
+          on.addFile(LUCKY_DOWNLOAD);
+        } else if (what === 3) {
+          if (held === undefined) continue;
+          on.remove("Lucky");
+        } else await on.sync({ songsChanged: true });
+        ran.push(`${which}:${["star", "unstar", "download", "remove"][what] ?? "sync"}`);
+      }
+      await settle(...phones);
+      assert.deepEqual(
+        phones.map(starred),
+        phones.map(() => (last === true ? ["Lucky"] : [])),
+        `seed ${seed}: ${ran.join(" ")}`,
+      );
+    }
   });
 });

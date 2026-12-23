@@ -29,7 +29,7 @@ import { leavingSong, leavingSongColumns } from "./leavingSong.ts";
 import { storedMatchTitle } from "./playlistMatchTitles.ts";
 import { pruneOrphans, saveMissingSongs } from "./save.ts";
 import * as schema from "./schema.ts";
-import { restampStars, starredFiles } from "./stars.ts";
+import { resendStars, starredFiles } from "./stars.ts";
 import { leavingFileSongs, leavingPlaySource } from "./songItems.ts";
 import { stamped } from "./sync.ts";
 import { leaveAccount, leaveKeys, selectJoinedAccount } from "./syncRows.ts";
@@ -359,7 +359,7 @@ export const leaveFiles = (tx: LibraryDatabase, paths: readonly string[], now: n
         .map((row) => row.id),
     );
     keepPlaylistEntries(tx, ids, now);
-    keepStars(tx, ids, now);
+    keepStars(tx, ids, "send");
     deleteTracks(tx, paths);
     return;
   }
@@ -427,17 +427,17 @@ const keepPlaylistEntries = (
  * The stars of the Tracks [trackIds], about to leave the Library, stay with their songs
  * (`stars.ts`): only Remove from Favorites unstars. A starred song left with no file goes up to
  * the Wave account again, now carrying the song it streams, so other phones keep it too: a
- * leave this phone chose (Delete, Remove from Library, a scan) stamps it at [now]; one that
- * came from the account (a missing song it no longer has) or goes nowhere (signing out) passes
- * "carry", the account having it already. Run it in the transaction that removes the Tracks,
+ * leave this phone chose (Delete, Remove from Library, a scan) sends it again ("send"), which
+ * isn't a change to the favorite (`resendStars`); one that came from the account (a missing song
+ * it no longer has) or goes nowhere (signing out) passes "carry", the account having it already. Run it in the transaction that removes the Tracks,
  * before they go.
  */
 const keepStars = (
   tx: LibraryDatabase,
   trackIds: readonly number[],
-  now: number | "carry",
+  how: "send" | "carry",
 ): void => {
-  if (now === "carry") return;
+  if (how === "carry") return;
   const leaving = new Set(trackIds);
   const starred = [...new Set(starredFiles(tx, trackIds).map((file) => file.songId))];
   const fileless = starred.filter((songId) =>
@@ -448,7 +448,7 @@ const keepStars = (
       )
       .every((file) => leaving.has(file.trackId)),
   );
-  restampStars(tx, fileless, now);
+  resendStars(tx, fileless);
 };
 
 /**
@@ -485,7 +485,7 @@ export const removeTracks = (
 ): void => {
   if (trackIds.length === 0) return;
   if (entries === "stay") keepPlaylistEntries(tx, trackIds, now);
-  keepStars(tx, trackIds, now);
+  keepStars(tx, trackIds, "send");
   const { tracks } = schema;
   const leaving = chunks(trackIds).flatMap((ids) =>
     tx
