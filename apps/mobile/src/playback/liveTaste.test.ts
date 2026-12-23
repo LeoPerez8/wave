@@ -442,4 +442,45 @@ describe("Plays removed from Listening History", () => {
     assert.equal(await songScore(live, "7"), 0);
     assert.ok((await songScore(live, ytTrackId("abc"))) > 0);
   });
+
+  test("the profile is out of date from the edit until it is derived again, not from a scan", async () => {
+    const { live } = liveTaste();
+    assert.equal(live.outdated(), false);
+    await runTestPromise(live.profile);
+    live.invalidate();
+    assert.equal(live.outdated(), false);
+    for (const edit of [live.playsEdited, live.unstarred]) {
+      edit();
+      assert.equal(live.outdated(), true);
+      await runTestPromise(live.profile);
+      assert.equal(live.outdated(), false);
+    }
+  });
+
+  test("however many edits come during a derivation, its answer holds none of the plays removed", async () => {
+    const plays = (ids: readonly string[]) =>
+      ids.map((id) => ({
+        ...playedThrough(id),
+        context: null,
+      })) as unknown as TasteHistory["plays"];
+    let left = ["1", "2", "3", "4", "5"];
+    let derived = 0;
+    const live = makeLiveTaste({
+      derive: Effect.suspend(() => {
+        derived += 1;
+        const profile = tasteProfile({ ...NO_HISTORY, plays: plays(left) }, songOf, NOW);
+        // Another play is removed while this history is being weighed.
+        if (left.length > 1) {
+          left = left.slice(1);
+          live.playsEdited();
+        }
+        return Effect.succeed(profile);
+      }),
+      songsOf: (trackIds) => Effect.succeed(trackIds.map(songOf)),
+    });
+    const answer = (await runTestPromise(live.profile))!;
+    assert.deepEqual([...answer.songs.keys()], ["5"]);
+    assert.equal(derived, 5);
+    assert.equal(live.peek(), answer);
+  });
 });

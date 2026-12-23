@@ -126,6 +126,10 @@ export const makeLiveTaste = <R>({
 
   /** Bumped when the profile is forgotten: a derivation started before it isn't kept. */
   let generation = 0;
+  /** Bumped when signals were taken back or plays edited (`forgetSignals`). */
+  let edits = 0;
+  /** Signals were taken back or plays edited since the last profile kept. */
+  let outdated = false;
 
   /** Teaches the profile [kind] about each of [trackIds], at [at]. */
   const learn = (kind: TasteSignalKind, trackIds: readonly string[], at: number) =>
@@ -168,6 +172,8 @@ export const makeLiveTaste = <R>({
   /** Forgets the profile and the signals [gone] picks (`forget`). */
   const forgetSignals = (gone: (signal: TasteSignal) => boolean): void => {
     generation += 1;
+    edits += 1;
+    outdated = true;
     known = null;
     const stays = ({ signal }: OrderedSignal): boolean => !gone(signal);
     streamed = streamed.filter(stays);
@@ -179,16 +185,21 @@ export const makeLiveTaste = <R>({
       // Keep signals on failure/interruption: streamed signals cannot be recovered
       // from SQLite on the next ask. Only a successful publication consumes them.
       held ??= [];
-      for (let attempt = 1; ; attempt++) {
+      for (let attempt = 1, edited = edits; ; attempt++) {
+        // An edit starts the count again: no answer may hold what the owner took back.
+        if (edits !== edited) {
+          edited = edits;
+          attempt = 1;
+        }
         // The last answers its caller even when forgotten meanwhile, unkept: a scan's
         // batches mustn't keep a Magic Queue or a mix waiting for as long as they land.
-        const last = attempt === DERIVATION_ATTEMPTS;
+        const last = () => attempt === DERIVATION_ATTEMPTS && edits === edited;
         let snapshot: TasteHistory | null = null;
         const started = generation;
         const profile = yield* read((history) => {
           snapshot = history;
         });
-        if (started !== generation && !last) continue;
+        if (started !== generation && !last()) continue;
         let kept = profile;
         if (held.length > 0 || streamed.length > 0) {
           const includes = yield* runSteps(historyMembership(snapshot), between);
@@ -215,10 +226,11 @@ export const makeLiveTaste = <R>({
           );
         }
         if (started !== generation) {
-          if (last) return kept;
+          if (last()) return kept;
           continue;
         }
         known = kept;
+        outdated = false;
         held = null;
         return kept;
       }
@@ -235,6 +247,11 @@ export const makeLiveTaste = <R>({
     profileUsing,
     /** Last derived profile; no derivation or waiting. */
     peek: () => known,
+    /**
+     * Whether the profile was forgotten because plays were edited or marks taken back, and none
+     * was derived since: `peek` has none, and a pick that ranks by it waits for the next one.
+     */
+    outdated: () => outdated,
     /**
      * The profile, derived the first time it's asked for, then as signals
      * have kept it; null when the history can't be read.

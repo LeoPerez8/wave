@@ -73,7 +73,7 @@ const showPulled = (changes: SyncedChanges): void => {
       // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
       .runPromise(LibraryStore.use((store) => store.playsWrittenElsewhere))
       .catch(() => {})
-      .then(() => (changes.playRemovals ? playHistoryEdited() : playHistoryChanged()));
+      .then(() => (changes.playRemovals ? playHistoryEdited("any") : playHistoryChanged()));
   }
   if (changes.follows) reloadFollows().catch(() => {});
   if (changes.dismissedSuggestions) reloadFollowSuggestionDismissals().catch(() => {});

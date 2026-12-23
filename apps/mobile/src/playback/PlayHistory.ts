@@ -63,11 +63,12 @@ export const playHistoryChanged = (
 /**
  * Plays on record left the history or came back to it (removed, undone): every screen over plays
  * reads again at once, unlike `playHistoryChanged`'s burst, and the taste profile learned from
- * the plays is derived again (`TasteProfile.ts`). [edited]: which plays, when known.
+ * the plays is derived again (`TasteProfile.ts`). [edited]: which plays, or `any` when the Wave
+ * account brought the change.
  */
-export const playHistoryEdited = (edited?: PlaysEdit): void => {
+export const playHistoryEdited = (edited: PlaysEdit | "any"): void => {
   playHistoryVersion.update((version) => version + 1);
-  publishLibraryChange({ kind: "plays", ...(edited === undefined ? {} : { edited }) });
+  publishLibraryChange({ kind: "plays", edited });
 };
 
 /**
@@ -115,8 +116,11 @@ export const onPlayStarted = (listener: (play: PlayEvent) => void): (() => void)
   };
 };
 
-/** A play that ended, and whether the owner removed it from Listening History while it went on. */
+/** A play that ended. */
 export interface EndedPlay extends PlayEnd {
+  /** Its id in the history; null when it couldn't be recorded. */
+  readonly playId: number | null;
+  /** Whether the owner removed it from Listening History while it went on. */
   readonly removed: boolean;
 }
 
@@ -224,7 +228,8 @@ export const layer = Layer.effectDiscard(
           rowId = rowIds.get(identity(step.play));
           const removed = rowId !== undefined && write(store.endPlay(rowId, step.play)) === true;
           rowIds.delete(identity(step.play));
-          for (const listener of playEndListeners) listener({ ...step, removed });
+          for (const listener of playEndListeners)
+            listener({ ...step, playId: rowId ?? null, removed });
         }
         if (rowId === null || rowId === undefined) continue;
         // Only a Library song has an id to name; a streamed play (`yt:<videoId>`) has none.

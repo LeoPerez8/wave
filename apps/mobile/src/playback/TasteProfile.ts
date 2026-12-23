@@ -78,6 +78,22 @@ export const tasteProfileForRecommendation = (library: {
   );
 
 /**
+ * The profile a Magic Queue batch ranks with: the last derived, without waiting for a cold one;
+ * but after plays were removed or brought back, or a star or dislike taken off, the one derived
+ * since, waited for off the tap's path. [library]: the snapshot's, when there is one.
+ */
+export const tasteProfileForBatch = (
+  library: Parameters<typeof tasteProfileForRecommendation>[0] | null,
+) =>
+  Effect.suspend(() =>
+    !live.outdated()
+      ? Effect.succeed(live.peek())
+      : library === null
+        ? live.profile
+        : tasteProfileForRecommendation(library),
+  );
+
+/**
  * The songs just disliked as the profile weighs them: the Library's and the
  * queue's as `magicSongsOf` tells them, any other (a YT Music song disliked
  * from a search) by the artists its dislike keeps, as a derivation weighs it.
@@ -127,8 +143,7 @@ export const layer = Layer.effectDiscard(
         onUndisliked((keys) => live.undisliked(keys)),
         onLibraryChange((change) => {
           if (change.kind === "tracks") live.invalidate();
-          // A burst only adds plays, which `onPlayEnded` taught; an edit may take some out.
-          else if (change.kind === "plays" && change.burst !== true) live.playsEdited();
+          else if (change.edited !== undefined) live.playsEdited();
         }),
         onYtSongSignal((kind, videoIds) =>
           run(live.marked(kind, videoIds.map(ytTrackId), Date.now())),

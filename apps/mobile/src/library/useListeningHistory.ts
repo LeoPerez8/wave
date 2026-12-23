@@ -114,10 +114,10 @@ export const useListeningHistory = (
         reads.remove(plays);
       };
       const stop = onLibraryChange(({ kind, burst, edited }) => {
-        if (edited !== undefined) edit(edited);
+        if (edited !== undefined && edited !== "any") edit(edited);
         else if (kind === "tracks") schedule("refresh", 0);
-        // Not a burst: the Wave account removed plays or brought them back, a loaded row among
-        // them. Read at once, not with the head read the write itself scheduled.
+        // Not a burst: a loaded row may have left, come back or changed (the Wave account removed
+        // plays, a song's video was found). Read at once, not with the head read the write itself scheduled.
         else if (kind === "plays" && burst !== true) reads.request("refresh");
         else if (kind === "plays") schedule("head", 1500);
       });
