@@ -12,6 +12,7 @@ import {
 } from "./sourceAudit.mjs";
 import {
   ARTWORK_URI_BUILDERS,
+  DRAWN_ARTWORK_URI_BUILDERS,
   type Exception,
   FILE_URI,
   isRow,
@@ -342,7 +343,11 @@ const sharedReport = (files: Record<string, string>) => {
     }).map((use) => use.via.join(" > ")),
     fileUriCallers: users([FILE_URI]),
     handBuiltArtwork: handBuiltArtwork(files)
-      .filter((use) => !(use.capability === "literal" && use.owner in ARTWORK_URI_BUILDERS))
+      .filter(
+        ({ capability, owner }) =>
+          capability !== "literal" ||
+          !(owner in ARTWORK_URI_BUILDERS || owner in DRAWN_ARTWORK_URI_BUILDERS),
+      )
       .map((use) => `${use.owner}: ${use.via[0]}`),
     ownPress: [
       ...new Set([...users(PRESS_SEEDS), ...pressedText(files).map((use) => use.owner)]),
@@ -415,6 +420,7 @@ test("no list follows its navigator's state to scroll to the top on a re-tap (#2
 
 test("artwork URIs come from the one helper (#726)", () => {
   assert.deepEqual(shared.fileUriCallers, listed(ARTWORK_URI_BUILDERS));
+  explain(DRAWN_ARTWORK_URI_BUILDERS);
   assert.deepEqual(
     shared.handBuiltArtwork,
     [],

@@ -1154,6 +1154,12 @@ export const ARTWORK_URI_BUILDERS: Record<string, Exception> = {
       "The one artwork helper (#726): picks thumbnail, medium or original and builds the URI, with one fallback order.",
   },
 };
+/** Beside that helper, in its module: what names an image the provider draws, not a file. */
+export const DRAWN_ARTWORK_URI_BUILDERS: Record<string, Exception> = {
+  "@wave/client/artworkUri.ts#mosaicUri": {
+    reason: "A playlist's four covers as the one image the artwork provider draws (#2699).",
+  },
+};
 
 /** Press targets: Wave's animated Press, and React Native's and Gesture Handler's own. */
 export const PRESS_SEEDS = [
