@@ -3,12 +3,19 @@ import {
   type NowPlayingSlot,
   type PlayingSongCardDownloadKind,
   type PlayingSongCardRepeat,
+  type PlayingSongCardSavePlace,
   type PlayingSongCardVersion,
 } from "@wave/core";
 
 import type { MenuChoice } from "@/overlay/MenuChoices";
 import type { MenuSheet } from "@/overlay/menuSheet";
 import type { ActionEntry } from "./itemActions";
+
+/** The card's Save as Playlist, and where Core's `playingSongCard` puts it. */
+export interface SaveQueueEntry {
+  readonly place: PlayingSongCardSavePlace;
+  readonly entry: MenuChoice;
+}
 
 export interface PlayingSongCardRowsOptions {
   readonly actions: readonly ActionEntry[];
@@ -29,8 +36,7 @@ export interface PlayingSongCardRowsOptions {
   readonly toggleShuffle: () => void;
   readonly cycleRepeat: () => void;
   readonly download: () => void;
-  /** Entries about the whole queue, not the song (a Jam's Save as Playlist): they lead the card. */
-  readonly leading?: readonly MenuChoice[] | undefined;
+  readonly saveAsPlaylist?: SaveQueueEntry | undefined;
 }
 
 const COMPACT_ROWS = 5;
@@ -49,7 +55,7 @@ export const playingSongCardRows = ({
   toggleShuffle,
   cycleRepeat,
   download,
-  leading = [],
+  saveAsPlaylist,
 }: PlayingSongCardRowsOptions): Pick<MenuSheet, "entries" | "more"> => {
   const available = [
     ...actions.map(({ action }) => (action === "removeDislike" ? "dislike" : action)),
@@ -59,12 +65,22 @@ export const playingSongCardRows = ({
     "download",
   ];
   const byAction = new Map(actions.map((entry) => [entry.action, entry]));
-  const plan = playingSongCard({ actions: available, card, slots, shuffle, repeat, downloadKind });
+  const plan = playingSongCard({
+    actions: available,
+    card,
+    slots,
+    shuffle,
+    repeat,
+    downloadKind,
+    saveAsPlaylist: saveAsPlaylist?.place,
+  });
 
   const rows = plan.flatMap(({ action }): MenuChoice[] => {
     if (action === "lyrics") return [{ action, label: labels.lyrics, onPress: toggleLyrics }];
     if (action === "shuffle") return [{ action, label: labels.shuffle, onPress: toggleShuffle }];
     if (action === "repeat") return [{ action, label: labels.repeat, onPress: cycleRepeat }];
+    if (action === "saveAsPlaylist")
+      return saveAsPlaylist === undefined ? [] : [saveAsPlaylist.entry];
     if (action === "download") return [{ action, label: labels.download, onPress: download }];
 
     const menuAction = action === "dislike" && !byAction.has("dislike") ? "removeDislike" : action;
@@ -82,13 +98,12 @@ export const playingSongCardRows = ({
           },
         ];
   });
-  const ordered = [...leading, ...rows];
   if (endParty)
-    ordered.push({
+    rows.push({
       action: "endParty",
       label: labels.party.end,
       destructive: true,
       onPress: endParty,
     });
-  return { entries: ordered.slice(0, COMPACT_ROWS), more: ordered.slice(COMPACT_ROWS) };
+  return { entries: rows.slice(0, COMPACT_ROWS), more: rows.slice(COMPACT_ROWS) };
 };

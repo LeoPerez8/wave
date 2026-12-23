@@ -22,7 +22,7 @@ import {
   type PlayingSongCardVersion,
 } from "@wave/core";
 import { toggleShuffle, cycleRepeat } from "./actions";
-import { useContext, useEffect, useState, type ReactNode } from "react";
+import { useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { ArtistImage } from "@/catalog/ArtistImage";
 import { CELL } from "@/catalog/grid";
@@ -36,6 +36,8 @@ import type {
   PlaylistRow,
   SongRow,
 } from "@wave/client";
+import { removeListDownloads, useRemoveDownloadsLine } from "@/library/removeListDownloads";
+import type { DownloadsOf } from "@wave/client/db/removeDownloads";
 import { songsWithIds } from "@/library/sectionSongs";
 import { readSongStates, songStatesRead } from "@/library/songStates";
 import { libraryQueryResult } from "@/library/sharedQueries";
@@ -46,7 +48,6 @@ import { menuSheet } from "@/overlay/menuSheet";
 import { afterCardDrawn } from "@/overlay/afterCardDrawn";
 import { followUp, openOverlay, OverlayId } from "@/overlay/overlay";
 import { openYtSongActions } from "@/ytmusic/YtSongActions";
-import { showToast } from "@/overlay/toast";
 import { useLoadedInLibrary, useLoadedLibraryFinder } from "@/ytmusic/libraryFinder";
 import { useDownloadGroupMenuEntries } from "@/ytmusic/DownloadGroupControls";
 import {
@@ -67,14 +68,14 @@ import { readPlaylistMenuFacts, readPlaylistMenuSlots } from "./playlistMenuRead
 import { queueState } from "./Queue";
 import { playTarget } from "./playTarget";
 import { queueTracks } from "./queueTracks";
-import { jamCardEntries } from "./saveJam";
+import { saveQueueEntry } from "./saveQueue";
 import { songMenuTarget } from "./songMenuTarget";
 import { savedNowPlayingButtons } from "@/settings/nowPlayingButtons";
 import { openPlayingLyrics } from "@/nowPlaying/openLyrics";
 import { nowPlayingSongActions, songActionFailed } from "@/nowPlaying/playingSong";
 import { playingSongTarget } from "@/nowPlaying/songLookup";
 import { partyState } from "@/party/party";
-import { playingSongCardRows } from "./playingSongCardRows";
+import { playingSongCardRows, type SaveQueueEntry } from "./playingSongCardRows";
 import type { PlayingSongTarget } from "@wave/client";
 import { songHasFile } from "@wave/client";
 import { useMissingSongDownloadStatus, useYtDownloadStatus } from "@/ytmusic/YtDownloads";
@@ -92,6 +93,8 @@ const NO_SLOT: readonly DownloadSlotAction[] = [];
 interface OpenedWith {
   /** The rows a playlist's download entries settle into (Core's `downloadSlot`). */
   readonly downloadSlot?: readonly DownloadSlotAction[] | undefined;
+  /** All of an album is downloaded: its menu offers Remove Downloads. */
+  readonly allDownloaded?: boolean | undefined;
   /** An album's missing songs, one indexed read: its download entries show from the first frame. */
   readonly albumMissingSongs?: readonly (readonly number[])[] | undefined;
 }
@@ -113,6 +116,8 @@ export interface MenuOptions {
   readonly magicQueue?: (() => void) | undefined;
   /** The captured playing song, for entries that run the matching Now Playing slot action. */
   readonly playingTarget?: PlayingSongTarget | null | undefined;
+  /** The playing song's card offers Save as Playlist, which saves the queue. */
+  readonly saveAsPlaylist?: SaveQueueEntry | undefined;
   /** Which version of the playing song's card opens (`PlayingCard`); the full card by default. */
   readonly playingCard?: PlayingCard | undefined;
 }
@@ -207,6 +212,7 @@ const openSongActions = (
             playing={options.playing === true}
             playingTarget={options.playingTarget ?? null}
             playingCard={options.playingCard ?? "full"}
+            saveAsPlaylist={options.saveAsPlaylist}
             close={closeCard}
           />
         );
@@ -239,11 +245,15 @@ const readAlbumsMissingSongs = (ids: readonly number[]) =>
   // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
   appRuntime.runPromise(LibraryStore.use((store) => store.albumsMissingSongs(ids)));
 
+const readAlbumAllDownloaded = (id: number) =>
+  // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
+  appRuntime.runPromise(LibraryStore.use((store) => store.albumAllDownloaded(id)));
+
 /**
  * Opens the menu for an album, artist or genre without reading its songs (#1644): an artist's
- * or genre's at once, an album's after one indexed read of its missing songs, so its download
- * entries are there from the first frame. Fix Songs waits in its place until the songs, read
- * after the first frame, say whether it runs.
+ * or genre's at once, an album's after indexed reads of its missing songs and of whether it's
+ * all downloaded, so its download entries are there from the first frame. Fix Songs waits in its
+ * place until the songs, read after the first frame, say whether it runs.
  */
 const openCollectionActions = (target: ActionItems, options?: MenuOptions): void => {
   if (target.kind !== "album") {
@@ -253,11 +263,16 @@ const openCollectionActions = (target: ActionItems, options?: MenuOptions): void
   const anchor = pressedRect();
   const allowed = pressedMenuAllowed();
   void followUp(async () => {
-    const missing = await readAlbumsMissingSongs(target.items.map((album) => album.id)).catch(
-      () => undefined,
-    );
+    const [only] = target.items;
+    const [missing, allDownloaded] = await Promise.all([
+      readAlbumsMissingSongs(target.items.map((album) => album.id)).catch(() => undefined),
+      only === undefined ? false : readAlbumAllDownloaded(only.id).catch(() => false),
+    ]);
     if (!allowed()) return;
-    openActions(target, options, anchor, { albumMissingSongs: missing });
+    openActions(target, options, anchor, {
+      albumMissingSongs: missing,
+      allDownloaded,
+    });
   });
 };
 
@@ -353,8 +368,7 @@ export const openPlayingActions = (card: PlayingCard): void => {
     ),
     playlistItem: queuePlaylistPlace(queue, current.key) ?? undefined,
     playingCard: card,
-    // While the queue is a Jam, Save as Playlist leads the card (spec #2118).
-    extraEntries: jamCardEntries(),
+    saveAsPlaylist: saveQueueEntry(),
   });
 };
 
@@ -370,7 +384,7 @@ export const openPlaylistActions = (playlist: PlaylistRow, options?: MenuOptions
   const allowed = pressedMenuAllowed();
   const target: ActionItems = { kind: "playlist", items: [playlist] };
   void followUp(async () => {
-    const { graveyard, downloadable } = await readPlaylistMenuFacts(playlist.id, {
+    const { graveyard, downloadable, allDownloaded } = await readPlaylistMenuFacts(playlist.id, {
       facts: (id) =>
         // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
         appRuntime.runPromise(LibraryStore.use((store) => store.playlistMenuFacts(id))),
@@ -401,7 +415,7 @@ export const openPlaylistActions = (playlist: PlaylistRow, options?: MenuOptions
         ],
       },
       anchor,
-      { downloadSlot: downloadSlot({ downloadable, onItsWay }) },
+      { downloadSlot: downloadSlot({ downloadable, allDownloaded, onItsWay }) },
     );
   });
 };
@@ -421,14 +435,16 @@ export const openGenreActions = (genre: GenreRow, options?: MenuOptions): void =
 /**
  * A playlist's download entries (Core's `ytPlaylistMenuDownloads`): Download
  * Playlist, or Cancel Playlist Download while its songs are on their way,
- * then Retry Failed, else Downloaded (a tap only says so); none without YT
- * Music or unsearched entries. The songs they queue remember [origin], the
+ * then Retry Failed, else Remove Downloads once all of it is downloaded
+ * ([allDownloaded]: as the menu opened). The songs they queue remember [origin], the
  * playlist. Pause Downloads or Resume Downloads comes first while its songs are on their way
  * (#1475).
  */
 function usePlaylistDownloadEntries(
   entries: readonly PlaylistEntryRow[],
   origin: DownloadOrigin | null,
+  allDownloaded: boolean,
+  playlistId: number | undefined,
   close: () => void,
 ): MenuChoice[] {
   const { strings } = useLocalisation();
@@ -437,25 +453,27 @@ function usePlaylistDownloadEntries(
   const group = origin === null ? null : downloadGroupKey(origin);
   const download = useYtPlaylistDownload(entries, inLibrary, group);
   const pauseEntries = useDownloadGroupMenuEntries(group, download.line !== null, close);
-  const entryChoices = ytPlaylistMenuDownloads(download, libraryRead).map((action): MenuChoice =>
-    action === "downloaded"
-      ? {
-          action,
-          label: strings.downloads.downloaded,
-          onPress: () => {
-            close();
-            void showToast(strings.downloads.downloaded);
+  const entryChoices = ytPlaylistMenuDownloads(download, libraryRead, allDownloaded).map(
+    (action): MenuChoice =>
+      action === "removeDownloads"
+        ? {
+            action,
+            label: strings.itemActions.labels.removeDownloads,
+            onPress: () => {
+              close();
+              if (playlistId !== undefined)
+                void removeListDownloads({ kind: "playlist", id: playlistId }, "playlist");
+            },
+          }
+        : {
+            action,
+            label: strings.downloads.playlistActions[action],
+            onPress: () => {
+              close();
+              runYtPlaylistDownloadAction(action, entries, inLibrary, origin);
+            },
+            destructive: false,
           },
-        }
-      : {
-          action,
-          label: strings.downloads.playlistActions[action],
-          onPress: () => {
-            close();
-            runYtPlaylistDownloadAction(action, entries, inLibrary, origin);
-          },
-          destructive: false,
-        },
   );
   return [...pauseEntries, ...entryChoices];
 }
@@ -536,18 +554,25 @@ function useDownloadSlotRows(
   slot: readonly DownloadSlotAction[],
   entries: readonly PlaylistEntryRow[] | null,
   origin: DownloadOrigin | null,
+  playlistId: number | undefined,
   close: () => void,
 ): MenuChoice[] {
   const { strings } = useLocalisation();
-  const settled = usePlaylistDownloadEntries(entries ?? NO_ENTRIES, origin, close);
+  const settled = usePlaylistDownloadEntries(
+    entries ?? NO_ENTRIES,
+    origin,
+    slot.includes("removeDownloads"),
+    playlistId,
+    close,
+  );
   return settleSlot(slot, entries === null ? null : settled).map((row): MenuChoice =>
     row.kind === "settled"
       ? row.entry
       : {
           action: row.action,
           label:
-            row.action === "pauseDownloads"
-              ? strings.itemActions.labels.pauseDownloads
+            row.action === "pauseDownloads" || row.action === "removeDownloads"
+              ? strings.itemActions.labels[row.action]
               : strings.downloads.playlistActions[row.action],
           onPress: waiting,
           waiting: true,
@@ -565,6 +590,20 @@ const closing = (entries: readonly MenuChoice[], close: () => void): MenuChoice[
     },
   }));
 
+/** Whose downloads [target]'s menu could remove, while it offers to ([offered]). */
+const useDownloadsOf = (target: ActionItems, offered: boolean): DownloadsOf | null =>
+  useMemo(() => {
+    if (!offered || (target.kind !== "playlist" && target.kind !== "album")) return null;
+    const [only] = target.items;
+    return only === undefined ? null : { kind: target.kind, id: only.id };
+  }, [target, offered]);
+
+/** [entries] with what Remove Downloads frees, [line], under its label. */
+const withRemovalLine = <E extends MenuChoice>(entries: readonly E[], line: string) =>
+  entries.map((entry): MenuChoice =>
+    entry.action === "removeDownloads" ? { ...entry, line } : entry,
+  );
+
 /** A waiting row's tap: it does nothing until its slot settles. */
 const waiting = (): void => undefined;
 
@@ -580,6 +619,7 @@ function SongActionsMenu({
   playing = false,
   playingTarget,
   playingCard,
+  saveAsPlaylist,
   close,
 }: {
   target: ActionItems;
@@ -589,6 +629,7 @@ function SongActionsMenu({
   playing?: boolean | undefined;
   playingTarget: PlayingSongTarget | null;
   playingCard: PlayingCard;
+  saveAsPlaylist?: SaveQueueEntry | undefined;
   close: () => void;
 }) {
   const { strings } = useLocalisation();
@@ -640,13 +681,16 @@ function SongActionsMenu({
         if (playingTarget !== null)
           void nowPlayingSongActions.download(playingTarget).catch(songActionFailed);
       },
-      leading: extraEntries.map((entry) => ({
-        ...entry,
-        onPress: () => {
-          close();
-          entry.onPress();
+      saveAsPlaylist: saveAsPlaylist && {
+        ...saveAsPlaylist,
+        entry: {
+          ...saveAsPlaylist.entry,
+          onPress: () => {
+            close();
+            saveAsPlaylist.entry.onPress();
+          },
         },
-      })),
+      },
     });
     return <MenuCard heading={targetHeading(target)} cards={[]} {...sheet} />;
   }
@@ -699,6 +743,7 @@ function ActionsMenu({
     collectionSongs: read.songs,
     songsInSlot,
     albumMissingSongs: opened.albumMissingSongs,
+    allDownloaded: opened.allDownloaded,
     playing,
   });
   const playlist = target.kind === "playlist" ? target.items[0] : undefined;
@@ -706,13 +751,16 @@ function ActionsMenu({
     slot,
     read.entries,
     playlist === undefined ? null : playlistDownloadOrigin(playlist),
+    playlist?.id,
     close,
   );
+  const removes = [...actions, ...downloads].some(({ action }) => action === "removeDownloads");
+  const line = useRemoveDownloadsLine(useDownloadsOf(target, removes));
   return (
     <ItemMenuCard
       target={target}
-      actions={actions}
-      downloads={downloads}
+      actions={withRemovalLine(actions, line)}
+      downloads={withRemovalLine(downloads, line)}
       extraEntries={closing(extraEntries, close)}
       lastEntries={closing(lastEntries, close)}
       play={(shuffle) => {
@@ -737,7 +785,7 @@ function ItemMenuCard({
   play,
 }: {
   target: ActionItems;
-  actions: readonly ActionEntry[];
+  actions: readonly MenuChoice[];
   /** A playlist's download entries; none for other targets. */
   downloads?: readonly MenuChoice[];
   extraEntries?: readonly MenuChoice[];
