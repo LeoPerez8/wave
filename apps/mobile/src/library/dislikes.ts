@@ -1,4 +1,4 @@
-import type { DislikedSongs } from "@wave/core";
+import type { DislikedSong, DislikedSongs } from "@wave/core";
 import { Effect } from "effect";
 import { useEffect, useSyncExternalStore } from "react";
 
@@ -10,6 +10,7 @@ import {
   onSavedStars,
   onUndisliked,
   publishDisliked,
+  publishMarksRestored,
   publishUndisliked,
 } from "./libraryChanges";
 import { LibraryStore } from "./LibraryStore";
@@ -42,6 +43,8 @@ const dislikes = createDislikeSet({
     ),
   keep: (songs) => run((store) => store.setDislikes(songs)),
   forget: (keys) => run((store) => store.removeDislikes(keys)),
+  restore: (removed) => run((store) => store.restoreDislikes(removed)),
+  restored: publishMarksRestored,
   disliked: publishDisliked,
   undisliked: (keys) => {
     announcing = true;
@@ -136,7 +139,12 @@ export const keepDislikes = (
 
 /**
  * Removes the dislikes of the songs under [keys], whichever key each is kept
- * under: the set loses them at once, then the store. Rejects when the save
- * failed.
+ * under: the set loses them at once, then the store. Gives the dislikes
+ * removed, for `restoreDislikes`. Rejects when the save failed.
  */
-export const forgetDislikes = (keys: readonly string[]): Promise<void> => dislikes.forget(keys);
+export const forgetDislikes = (keys: readonly string[]): Promise<readonly DislikedSong[]> =>
+  dislikes.forget(keys);
+
+/** Undo of `forgetDislikes`: puts back the dislikes it [removed], each at its date. */
+export const restoreDislikes = (removed: readonly DislikedSong[]): Promise<void> =>
+  dislikes.restore(removed);

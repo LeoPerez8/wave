@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
-import { filesLeavingWithRoot, rememberSearch } from "@wave/core";
+import { filesLeavingWithRoot, rememberSearch, restoreSearches } from "@wave/core";
 import type { LibraryDatabase } from "./database.ts";
 import type { ArtistRow, GenreDetail } from "../types.ts";
 import type { CreditSplits } from "./credits.ts";
@@ -225,9 +225,32 @@ export const markScanned = (db: Database, roots: readonly string[], at: number):
 export const removeExcludedFolder = (db: Database, path: string): void => {
   db.delete(schema.excludedFolders).where(eq(schema.excludedFolders.path, path)).run();
 };
-export const clearRecentSearches = (db: Database): void => {
-  db.delete(schema.recentSearches).run();
-};
+/** A recent search as it was stored: what Undo puts back (`restoreRecentSearches`). */
+export type ClearedSearch = typeof schema.recentSearches.$inferSelect;
+
+/** Clears the recent searches, and gives them for Undo. */
+export const clearRecentSearches = (db: Database): ClearedSearch[] =>
+  db.delete(schema.recentSearches).returning().all();
+
+/**
+ * Undo of a clear: the searches [cleared] come back with their times, after any made since (Core's
+ * `restoreSearches`). Returns the list, newest first.
+ */
+export const restoreRecentSearches = (
+  db: Database,
+  cleared: readonly ClearedSearch[],
+): readonly string[] =>
+  db.transaction((tx) => {
+    const since = tx.select().from(schema.recentSearches).all();
+    const newestFirst = (a: ClearedSearch, b: ClearedSearch) => b.searchedAt - a.searchedAt;
+    const next = restoreSearches(since.toSorted(newestFirst), cleared.toSorted(newestFirst));
+    tx.delete(schema.recentSearches).run();
+    if (next.length > 0)
+      tx.insert(schema.recentSearches)
+        .values([...next])
+        .run();
+    return next.map(({ query }) => query);
+  });
 export const albumsByIds = (db: Database, ids: readonly number[]) =>
   ids.length === 0 ? [] : selectAlbums(db, inArray(schema.albums.id, [...ids]));
 export const linkEntries = (db: Database, at: number) =>

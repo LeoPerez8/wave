@@ -1070,6 +1070,26 @@ export const magicSignal = (
   };
 };
 
+/**
+ * [session] as if [trackIds] had never been taken out of Up Next: Undo put them back, so each
+ * one's latest "removed" signal goes. Every other signal stays, whenever it came.
+ */
+export const magicRemovalUndone = (
+  session: MagicSession,
+  trackIds: readonly string[],
+): MagicSession => {
+  const { radioSignals = [], ...rest } = session;
+  const kept = [...radioSignals];
+  for (const trackId of trackIds) {
+    const at = kept.findLastIndex(
+      ({ kind, song }) => kind === "removed" && song.trackId === trackId,
+    );
+    if (at >= 0) kept.splice(at, 1);
+  }
+  if (kept.length === radioSignals.length) return session;
+  return kept.length === 0 ? rest : { ...rest, radioSignals: kept };
+};
+
 /** Tapping Next before this much of a song played is a skip; later, it's neutral. */
 export { MAGIC_SKIP_MS };
 
@@ -1094,7 +1114,7 @@ export const magicPlaySignal = ({
  * Whether [state] is [session]'s queue: started by it (its context) and not
  * replaced since. Playing something else ends the session.
  */
-export const isMagicQueue = (session: MagicSession, state: QueueState): boolean =>
+export const isMagicQueue = (session: Pick<MagicSession, "id">, state: QueueState): boolean =>
   state.context?.kind === MAGIC_QUEUE_CONTEXT && state.context.id === session.id;
 
 /** A recommendation: a context entry of a Magic Queue (songs lined up by hand have none). */
@@ -1270,14 +1290,16 @@ export interface MagicQueueEdits {
   readonly added: readonly string[];
   /** Recommendations taken out of Up Next: skips. */
   readonly removed: readonly string[];
+  /** Recommendations Undo put back in Up Next: no longer skips (`magicRemovalUndone`). */
+  readonly restored: readonly string[];
 }
 
-const NO_EDITS: MagicQueueEdits = { added: [], removed: [] };
+const NO_EDITS: MagicQueueEdits = { added: [], removed: [], restored: [] };
 
 /**
  * The edits that took [session]'s queue from [before] to [after]: entries
  * lined up by hand that weren't there (a batch's entries are the session's
- * own), and recommendations in Up Next that are gone. None once either
+ * own), and recommendations in Up Next that are gone or that Undo put back. None once either
  * isn't the session's queue (a new play replaced it).
  */
 export const magicQueueEdits = (
@@ -1291,14 +1313,22 @@ export const magicQueueEdits = (
   if (before.upNextCleared !== after.upNextCleared) return NO_EDITS;
   const beforeKeys = new Set(before.entries.map((entry) => entry.key));
   const afterKeys = new Set(after.entries.map((entry) => entry.key));
-  const added = after.entries
-    .filter((entry) => !recommended(entry) && !beforeKeys.has(entry.key))
+  const arrived = after.entries.filter((entry) => !beforeKeys.has(entry.key));
+  // An older key is an entry Undo put back, lined up or recommended before.
+  const isBack = (entry: QueueState["entries"][number]) => Number(entry.key) < before.nextKey;
+  const added = arrived
+    .filter((entry) => !recommended(entry) && !isBack(entry))
+    .map((entry) => entry.trackId);
+  const restored = arrived
+    .filter((entry) => recommended(entry) && isBack(entry))
     .map((entry) => entry.trackId);
   const removed = before.entries
     .slice(before.index + 1)
     .filter((entry) => recommended(entry) && !afterKeys.has(entry.key))
     .map((entry) => entry.trackId);
-  return added.length === 0 && removed.length === 0 ? NO_EDITS : { added, removed };
+  return added.length + removed.length + restored.length === 0
+    ? NO_EDITS
+    : { added, removed, restored };
 };
 
 /**

@@ -29,7 +29,7 @@ import { songHasFile, type PlayableSongRow, type SongRow } from "@wave/client";
 import { appRuntime } from "@/library/runtime";
 import { currentLocalisation } from "@/localisation/localisation";
 import { setShuffleKind } from "@/settings/shuffleKind";
-import { showToast } from "@/overlay/toast";
+import { showUndoToast } from "@/overlay/undoToast";
 import { ytMusicEnabled } from "@/settings/ytMusic";
 import { downloadMissingSongs } from "@/ytmusic/YtDownloads";
 import type { YtMusic } from "@/ytmusic/YtMusic";
@@ -518,11 +518,23 @@ export const playQueueEntry = (key: string): Promise<void> => dispatch({ type: "
 export const moveQueueEntry = (move: UpNextMove): Promise<void> =>
   dispatch({ type: "move", ...move });
 
-export const removeQueueEntry = (key: string): Promise<void> => dispatch({ type: "remove", key });
-
-/** Removes these Up Next entries (songs checked in Up Next) in one step; the playing one stays. */
-export const removeQueueEntries = (keys: readonly string[]): Promise<void> =>
-  dispatch({ type: "removeEntries", keys });
+/**
+ * Removes these entries (Up Next's ×, songs checked in the Queue) in one step; the playing one
+ * stays. A toast says so, and its Undo puts them back in their places (Core's
+ * `undoRemoveEntries`).
+ */
+export const removeQueueEntries = async (keys: readonly string[]): Promise<void> => {
+  const before = queueState.get();
+  await dispatch({ type: "removeEntries", keys });
+  const asked = new Set(keys);
+  const removed = new Set(queueState.get().removed?.map((entry) => entry.key));
+  const gone = before.entries.flatMap(({ key }) => (asked.has(key) && removed.has(key) ? key : []));
+  if (gone.length === 0) return;
+  void showUndoToast(
+    currentLocalisation().strings.playbackText.removedFromQueue(gone.length),
+    () => void dispatch({ type: "undoRemoveEntries", keys: gone, before }),
+  );
+};
 
 /**
  * Tells the queue that playlist [playlistId]'s [itemIds] were removed from it,
@@ -556,11 +568,10 @@ export const clearUpNext = async (): Promise<void> => {
   await dispatch({ type: "clearUpNext" });
   const after = queueState.get();
   if (after === before || after.upNextCleared !== true) return;
-  const text = currentLocalisation().strings.playbackText;
-  void showToast(text.queueCleared, {
-    label: text.undo,
-    run: () => void dispatch({ type: "undoClearUpNext", before }),
-  });
+  void showUndoToast(
+    currentLocalisation().strings.playbackText.queueCleared,
+    () => void dispatch({ type: "undoClearUpNext", before }),
+  );
 };
 
 /**
@@ -578,25 +589,57 @@ export const seekTo = (positionMs: number, source: SeekSource): void => {
   );
 };
 
+/** A queued song whose file was deleted, and the YT Music song it goes on as. */
+export interface StreamedInstead {
+  readonly trackId: string;
+  readonly song: YtSong;
+}
+
+/**
+ * Runs [command], which swaps [songs]' entries for their streams once their files were deleted.
+ * When the playing one is among them, it goes on from where it was.
+ */
+const goOnStreamed = (command: QueueCommand, songs: readonly StreamedInstead[]): Promise<void> => {
+  const positionMs = currentPositionMs();
+  const playing = currentEntry(queueState.get())?.trackId;
+  const streams = songs.map(({ song }) => song);
+  return run(
+    Effect.gen(function* () {
+      const queue = yield* Queue;
+      const player = yield* Player;
+      yield* queue.dispatch(
+        command,
+        streams.map((song) => toYtQueueTrack(song, null)),
+      );
+      const becomes = songs.find(({ trackId }) => trackId === playing)?.song.videoId;
+      if (becomes !== undefined && currentEntry(queueState.get())?.trackId === ytTrackId(becomes)) {
+        positionState.update((state) => ({ ...state, positionMs, at: Date.now() }));
+        yield* player.seekTo(positionMs, "streamed");
+      }
+      yield* cacheYtCoversInBackground(streams);
+    }),
+  );
+};
+
 /**
  * The playing song [trackId] goes on as YT Music song [song] once its file
  * was deleted (Core's `streamPlaying`), from where it was. Nothing changes
  * once another song plays.
  */
-export const streamPlayingInstead = (trackId: string, song: YtSong): Promise<void> => {
-  const positionMs = currentPositionMs();
-  return run(
-    Effect.gen(function* () {
-      const queue = yield* Queue;
-      const player = yield* Player;
-      const becomes = ytTrackId(song.videoId);
-      yield* queue.dispatch({ type: "streamPlaying", trackId, becomes }, [
-        toYtQueueTrack(song, null),
-      ]);
-      if (currentEntry(queueState.get())?.trackId !== becomes) return;
-      positionState.update((state) => ({ ...state, positionMs, at: Date.now() }));
-      yield* player.seekTo(positionMs, "streamed");
-      yield* cacheYtCoversInBackground([song]);
-    }),
+export const streamPlayingInstead = (trackId: string, song: YtSong): Promise<void> =>
+  goOnStreamed({ type: "streamPlaying", trackId, becomes: ytTrackId(song.videoId) }, [
+    { trackId, song },
+  ]);
+
+/**
+ * Every queue entry of [songs], whose files were deleted, goes on as its YT Music song in its
+ * place (Core's `filesStreamed`), the playing one from where it was.
+ */
+export const streamQueuedInstead = (songs: readonly StreamedInstead[]): Promise<void> =>
+  goOnStreamed(
+    {
+      type: "filesStreamed",
+      becomes: new Map(songs.map(({ trackId, song }) => [trackId, ytTrackId(song.videoId)])),
+    },
+    songs,
   );
-};

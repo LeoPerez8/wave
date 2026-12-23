@@ -10,6 +10,7 @@ import {
   onDisliked,
   onLibraryChange,
   onStarred,
+  onMarksRestored,
   onUndisliked,
   onUnstarred,
   onYtSongSignal,
@@ -113,6 +114,8 @@ export const layer = Layer.effectDiscard(
         onPlayEnded(({ play }) => run(live.played(play))),
         onStarred((trackIds) => run(live.marked("favorite", trackIds.map(String), Date.now()))),
         onUnstarred((ids) => live.unstarred(ids)),
+        // The history has the marks again, each at its own date: derived from it at the next ask.
+        onMarksRestored(live.invalidate),
         onDisliked((songs) => {
           const at = Date.now();
           run(Effect.flatMap(dislikedSongs(songs), (disliked) => live.disliked(disliked, at)));

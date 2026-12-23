@@ -57,6 +57,7 @@ const [{ RelatedView }, selection] = await loadWithStubs<
     export const Text = "text", View = "view", Pressable = "pressable", ScrollView = "scrollview";
     export const StyleSheet = { hairlineWidth: 1, absoluteFill: {}, create: styles => styles };
     export const Animated = { ScrollView: "scrollview" };
+    export const useWindowDimensions = () => ({ width: 360, height: 800, fontScale: 1 });
   `),
   ...iconStubs({ IconChevronDown: "i", IconPlus: "i" }),
   "@/localisation/localisation": stubModule(`
@@ -76,16 +77,19 @@ const [{ RelatedView }, selection] = await loadWithStubs<
   `),
   "./RelatedCarousel": stubModule(`
     const scope = ${shared};
-    export const RELATED_DOTS_HEIGHT = 24;
+    export const relatedHeadingHeight = () => 52;
+    export const RelatedHeading = () => null;
     export const RelatedCarousel = (props) => { scope.carousel = props; return null; };
   `),
   "./RelatedPanel": stubModule(`export const RelatedDragArea = ({ children }) => children;`),
   "./sheet": stubModule(nothing("closeNowPlayingForLink failNowPlayingLink")),
-  "./TrackHeader": stubModule(nothing("TrackHeader")),
-  "@/catalog/cards/ArtistCard": stubModule(nothing("ArtistCard")),
+  "@/catalog/ArtistImage": stubModule(nothing("ArtistImage")),
+  "@/catalog/Artwork": stubModule(nothing("Artwork")),
+  "@/catalog/cards/CardParts": stubModule(nothing("CardTile")),
   "@/catalog/CoverRow": stubModule(nothing("CoverRow")),
-  "@/catalog/Hairline": stubModule(nothing("Hairline")),
-  "@/catalog/Skeletons": stubModule(nothing("TrackSkeletons")),
+  "@/catalog/Skeletons": stubModule(nothing("CompactTrackSkeletons")),
+  "@/library/dragSelectPreview": stubModule(nothing("useDragSelectPreview")),
+  "@/motion/Press": stubModule(nothing("Press")),
   "@/components/IconButton": stubModule(`
     import { createElement } from ${react};
     export const IconButton = (props) => createElement("plus", props);
@@ -129,15 +133,6 @@ const mount = async (): Promise<ReactTestRenderer> => {
   await act(() =>
     (scroll.props as { onLayout: (event: unknown) => void }).onLayout({
       nativeEvent: { layout: { width: 360, height: 2000 } },
-    }),
-  );
-  const heading = renderer!.root
-    .findAllByType("view" as never)
-    .find((view) => typeof view.props.onLayout === "function");
-  assert.ok(heading, "the songs heading reports its measured height");
-  await act(() =>
-    (heading.props as { onLayout: (event: unknown) => void }).onLayout({
-      nativeEvent: { layout: { height: 40 } },
     }),
   );
   return renderer!;

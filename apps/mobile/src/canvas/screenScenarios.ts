@@ -7,14 +7,16 @@ import {
   communityLookRow,
   lookSnapshot,
   lyricCardColours,
+  upNext,
   writeGlassSettings,
   writeLookSnapshot,
   type GlassSettings,
   type LookRow,
   type PageGradientMode,
 } from "@wave/core";
-import type { ArtistRow } from "@wave/client";
+import type { ArtistRow, SongRow } from "@wave/client";
 import { getCanvasParams } from "./params";
+import type { RelatedFixture } from "./relatedFixture";
 import type { CanvasScenario, UntargetedScenario } from "./scenarios";
 import { waitForControl } from "./waitFor";
 
@@ -351,6 +353,56 @@ const djJamScenario =
   };
 
 /**
+ * Now Playing's Related over the playing song, answered by `relatedFixture`, opened by the title's
+ * chevron. [then] runs once its songs' heading, or the failure, is in sight.
+ */
+const related =
+  (fixture: RelatedFixture, then?: () => Promise<void>) =>
+  async (playing: SongRow): Promise<void> => {
+    await releaseNoticeSaid();
+    const { setYtMusicEnabled } = await import("@/settings/ytMusic");
+    setYtMusicEnabled(true);
+    const { relatedFixture } = await import("./relatedFixture");
+    await relatedFixture(playing, fixture);
+    await nowPlaying();
+    const { currentLocalisation } = await import("@/localisation/localisation");
+    const { playbackText } = currentLocalisation().strings;
+    await press(playbackText.related);
+    const says = (text: string) =>
+      [...document.querySelectorAll<HTMLElement>("*")].find((node) => {
+        if (node.childElementCount > 0 || node.textContent !== text) return false;
+        const { top, height } = node.getBoundingClientRect();
+        return height > 0 && top > 0 && top < canvasDevice(getCanvasParams().device).height / 2;
+      });
+    await waitFor(() =>
+      says(fixture === "failed" ? playbackText.couldntLoadTheRelatedSongs : playbackText.songs),
+    );
+    await then?.();
+    // The first open's edit hint sits over the header for a moment.
+    await waitFor(() => (says(playbackText.holdAButtonToEditThisScreen) ? null : true));
+  };
+
+/** Related's carousel scrolled to its last page, as the dots' own turn leaves it. */
+const relatedLastPage = async (): Promise<void> => {
+  const { currentLocalisation } = await import("@/localisation/localisation");
+  const { pageValueOfValue } = currentLocalisation().strings.playbackText;
+  // The fixture's 12 songs make two pages, or three where only 4 rows fit.
+  const label = [2, 3].map((count) => `[aria-label="${pageValueOfValue(1, count)}"]`).join();
+  const dots = await waitFor(() => document.querySelector<HTMLElement>(label));
+  // The pages' scroller is the only one beside the dots' heading that is wider than its frame.
+  const pages = await waitFor(() =>
+    [...(dots.parentElement?.parentElement?.children ?? [])].find(
+      (node) => node.scrollWidth > node.clientWidth,
+    ),
+  );
+  pages.scrollLeft = pages.scrollWidth;
+};
+
+/** Related selecting, its second and fourth songs checked. */
+const relatedSelecting = async (): Promise<void> =>
+  (await waitFor(() => window.waveCanvasSelect))([1, 3]);
+
+/**
  * Up Next over a Jam of the owner, Marina and Caio (spec #2118): the saved queue turned into the
  * Jam's Magic Queue, each Up Next song attributed by turns as a fair batch shares them, every
  * fourth one brought by both Marina and Caio, so their photos stack. Without people or a saved
@@ -403,6 +455,110 @@ const playingCardJam = async (): Promise<void> => {
   await upNextJam();
   const { openPlayingActions } = await import("@/playback/ActionsMenu");
   openPlayingActions("full");
+};
+
+/** Opens Up Next and removes its first [count] songs as the × and the selection bar do. */
+const removedFromUpNext = async (count: number): Promise<void> => {
+  await releaseNoticeSaid();
+  await nowPlaying();
+  const { currentLocalisation } = await import("@/localisation/localisation");
+  await press(currentLocalisation().strings.playbackText.queue);
+  const { queueState } = await import("@/playback/Queue");
+  const { removeQueueEntries } = await import("@/playback/actions");
+  await removeQueueEntries(
+    upNext(queueState.get())
+      .slice(0, count)
+      .map((entry) => entry.key),
+  );
+};
+
+/** Unstars the newest [count] favorites as the selection bar does; the snapshot keeps them. */
+const removedFromFavorites = async (count: number): Promise<void> => {
+  await releaseNoticeSaid();
+  const { readLibrary } = await import("./libraryRead");
+  const { starSongs } = await import("@/library/starSongs");
+  const favorites = await readLibrary((store) => store.listFavorites);
+  const tracks = favorites.slice(0, count);
+  await starSongs({ tracks, ytSongs: [] }, false, () => null, "selection");
+};
+
+/** Adds the newest [count] favorites to a made-up playlist as its Add to Playlist card does. */
+const addedToPlaylist = async (count: number): Promise<void> => {
+  await releaseNoticeSaid();
+  const { readLibrary } = await import("./libraryRead");
+  const { createPlaylist } = await import("@/library/playlists");
+  const { openAddToPlaylist } = await import("@/library/PlaylistSheets");
+  const songs = (await readLibrary((store) => store.listFavorites)).slice(0, count);
+  // An empty Library has none to add: Songs shows its first run.
+  if (songs.length === 0) return;
+  await createPlaylist("Na estrada", []);
+  openAddToPlaylist({
+    title: songs[0]!.title,
+    songs: async () => songs.map((song) => ({ source: "library", trackId: song.id })),
+  });
+  const { currentLocalisation } = await import("@/localisation/localisation");
+  // A playlist's row is named with its song count.
+  await press(`Na estrada, ${currentLocalisation().strings.playlists.songs(0)}`);
+};
+
+/** Deletes the first [count] playlists as their confirmed question does; the snapshot keeps them. */
+const deletedPlaylists = async (count: number): Promise<void> => {
+  await releaseNoticeSaid();
+  const { currentPlaylists, deletePlaylists } = await import("@/library/playlists");
+  const ids = (await currentPlaylists()).slice(0, count).map((playlist) => playlist.id);
+  // An empty Library has none to delete: Playlists shows its first run.
+  if (ids.length > 0) await deletePlaylists(ids);
+};
+
+/** Keeps made-up searches in place of the snapshot's, then clears them as Clear does. */
+const recentSearchesCleared = async (): Promise<void> => {
+  await releaseNoticeSaid();
+  const { readLibrary } = await import("./libraryRead");
+  const { clearRecentSearches } = await import("@/search/recentSearches");
+  await readLibrary((store) => store.clearRecentSearches);
+  for (const query of ["night ferry", "harbor lights"])
+    await readLibrary((store) => store.rememberSearch(query));
+  await clearRecentSearches();
+};
+
+/** Recognizes made-up songs, then takes the newest off the list, or all of them with [all]. */
+const recognizedRemoved = async (all: boolean): Promise<void> => {
+  await releaseNoticeSaid();
+  const { writeRecognizeMatch } = await import("@wave/core");
+  const { readLibrary } = await import("./libraryRead");
+  const { clearRecognizedSongs, removeRecognizedSong } = await import("@/library/recognizedSongs");
+  await readLibrary((store) => store.clearRecognizedSongs);
+  let newest = 0;
+  for (const [at, title] of ["Harbor Lights", "Low Lamp", "Glass Tide"].entries()) {
+    const match = writeRecognizeMatch({
+      title,
+      artist: "Night Ferry",
+      album: null,
+      coverUrl: null,
+      isrc: null,
+      releaseYear: null,
+    });
+    const kept = await readLibrary((store) =>
+      store.keepRecognizedSong(match, Date.now() - 60_000 * (3 - at), null),
+    );
+    newest = kept[0]!.id;
+  }
+  await (all ? clearRecognizedSongs() : removeRecognizedSong(newest));
+};
+
+/** Dislikes made-up songs, then removes one as Disliked songs' Remove does. */
+const dislikeRemoved = async (): Promise<void> => {
+  await releaseNoticeSaid();
+  const { keepDislikes } = await import("@/library/dislikes");
+  const { removeDislike } = await import("@/library/dislikeSongs");
+  const song = (key: string, title: string) => ({
+    key,
+    title,
+    artists: ["Night Ferry"],
+    durationMs: 200_000,
+  });
+  await keepDislikes([song("yt:canvas-1", "Low Lamp"), song("yt:canvas-2", "Glass Tide")]);
+  await removeDislike("yt:canvas-1");
 };
 
 export const nowPlayingMenu = async (): Promise<void> => {
@@ -587,6 +743,122 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
       const { currentLocalisation } = await import("@/localisation/localisation");
       await press(currentLocalisation().strings.playbackText.queue);
     },
+  },
+  {
+    ...screen("related", "/", "Now Playing's Related: the first of two pages of made-up songs."),
+    target: "playing-song",
+    open: related("pages"),
+  },
+  {
+    ...screen("related-last", "/", "Related's last page, as wide as the space between margins."),
+    target: "playing-song",
+    open: related("pages", relatedLastPage),
+  },
+  {
+    ...screen("related-one", "/", "Related with one page of songs: full width, no dots."),
+    target: "playing-song",
+    open: related("one"),
+  },
+  {
+    ...screen("related-loading", "/", "Related before its answer: one page of skeleton rows."),
+    target: "playing-song",
+    open: related("loading"),
+  },
+  {
+    ...screen("related-failed", "/", "Related offline: couldn't load, with Try Again."),
+    target: "playing-song",
+    open: related("failed"),
+  },
+  {
+    ...screen("related-selecting", "/", "Related selecting, two of its songs checked."),
+    target: "playing-song",
+    open: related("pages", relatedSelecting),
+  },
+  {
+    ...screen("up-next-removed", "/", "A song just removed from Up Next: the toast with Undo."),
+    target: "playing-song",
+    open: () => removedFromUpNext(1),
+  },
+  {
+    ...screen(
+      "up-next-removed-several",
+      "/",
+      "Three songs removed together from Up Next: one toast that counts them, with one Undo.",
+    ),
+    target: "playing-song",
+    open: () => removedFromUpNext(3),
+  },
+  {
+    ...screen(
+      "library-favorites-removed",
+      "/library/favorites",
+      "A favorite just unstarred: the toast with Undo.",
+    ),
+    open: () => removedFromFavorites(1),
+  },
+  {
+    ...screen(
+      "library-favorites-removed-several",
+      "/library/favorites",
+      "Three favorites unstarred together: the toast's line wraps at font scale 1.3.",
+    ),
+    open: () => removedFromFavorites(3),
+  },
+  {
+    ...screen(
+      "playlist-added",
+      "/library/songs",
+      "A song just added to a playlist: the toast with Undo.",
+    ),
+    open: () => addedToPlaylist(1),
+  },
+  {
+    ...screen(
+      "playlist-added-several",
+      "/library/songs",
+      "Songs added to a playlist together: the toast's line wraps at font scale 1.3.",
+    ),
+    open: () => addedToPlaylist(8),
+  },
+  {
+    ...screen("playlist-deleted", "/playlists", "A playlist just deleted: the toast with Undo."),
+    open: () => deletedPlaylists(1),
+  },
+  {
+    ...screen(
+      "playlist-deleted-several",
+      "/playlists",
+      "Three playlists deleted together: one toast that counts them, with one Undo.",
+    ),
+    open: () => deletedPlaylists(3),
+  },
+  {
+    ...screen("recent-searches-cleared", "/search", "Recent searches just cleared, with Undo."),
+    open: recentSearchesCleared,
+  },
+  {
+    ...screen(
+      "recognized-removed",
+      "/library/recognized",
+      "A match just removed from Recognized songs, with Undo.",
+    ),
+    open: () => recognizedRemoved(false),
+  },
+  {
+    ...screen(
+      "recognized-cleared",
+      "/library/recognized",
+      "Recognized songs just cleared, with Undo.",
+    ),
+    open: () => recognizedRemoved(true),
+  },
+  {
+    ...screen(
+      "dislike-removed",
+      "/settings/disliked-songs",
+      "A dislike just removed in Disliked songs, with Undo.",
+    ),
+    open: dislikeRemoved,
   },
   screen("library", "/library", "The Library's sections."),
   ...["songs", "albums", "artists", "genres", "favorites"].map((section) =>

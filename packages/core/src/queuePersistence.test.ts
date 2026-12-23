@@ -161,3 +161,15 @@ test("unreadable saved parts read as no queue", () => {
   assert.equal(savedQueueState({ queue: "{", metadata: null, index: null }), null);
   assert.equal(savedQueueState({ queue: "[]", metadata: null, index: 0 }), null);
 });
+
+test("what Undo of a removal keeps isn't saved with the queue", () => {
+  const removed = reduceQueue(state, {
+    type: "removeEntries",
+    keys: [state.entries[2]!.key],
+  }).state;
+  assert.equal(removed.removed?.length, 1);
+  const { queue } = queueWrite({ state, positionMs: 0 }, { state: removed, positionMs: 0 });
+  assert.equal("removed" in (JSON.parse(queue!) as object), false);
+  const { removed: _removed, ...kept } = removed;
+  assert.deepEqual(savedQueueState({ queue: queue!, metadata: null, index: null }), kept);
+});

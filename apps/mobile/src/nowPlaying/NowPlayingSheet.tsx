@@ -661,6 +661,7 @@ export function NowPlayingSheet() {
                             item={item}
                             palette={palette}
                             gradient={nowPlayingGround.stops}
+                            inSight={shown && screen === "player"}
                             onShowPlayer={showPlayer}
                           />
                         </Activity>

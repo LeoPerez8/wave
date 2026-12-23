@@ -4,7 +4,9 @@ import {
   keepRecognizedSong,
   listRecognizedSongs,
   removeRecognizedSong,
+  restoreRecognizedSongs,
   type RecognizedSongRow,
+  type RemovedRecognizedSong,
 } from "@wave/client/db/recognizedSongs";
 import {
   listSongs,
@@ -27,6 +29,8 @@ import {
   markScanned,
   removeExcludedFolder,
   clearRecentSearches,
+  restoreRecentSearches,
+  type ClearedSearch,
   albumsByIds,
 } from "@wave/client/db/libraryQueries";
 import {
@@ -230,7 +234,7 @@ import {
   type GraphPlay,
   type GraphPlayCursor,
 } from "@wave/client/db/artistGraph";
-import { selectLeavingSong } from "@wave/client/db/leavingSong";
+import { selectLeavingSong, selectLeavingSongs } from "@wave/client/db/leavingSong";
 import {
   saveMeasurement,
   saveMeasurements,
@@ -288,6 +292,7 @@ import {
   type NoBetterCopy,
   type QualityDirection,
   type QualityFile,
+  type SongFile,
   type ReplacedTrack,
   type MixPlaylistEntry,
   type DuplicateCheckFile,
@@ -398,10 +403,12 @@ import {
   updatePlay,
   endPlay,
   type FavoriteRow,
+  type FavoritesSet,
   type HomePlays,
   type HomeSections,
   type RecordedPlay,
 } from "@wave/client/db/playHistory";
+import { restoreStars, type RestoredStars, type UnstarredSong } from "@wave/client/db/stars";
 import { contextSongs, type RecentSong } from "@wave/client/db/recentlyPlayed";
 import { listeningSums, selectCountedPlays, songCountedPlays } from "@wave/client/db/playTotals";
 import { keptTotalsSteps } from "@wave/client/db/keptPlayTotals";
@@ -425,12 +432,18 @@ import {
   type PlaylistImageOriginal,
 } from "@wave/client/db/playlistImages";
 import {
+  confirmHeldDeletes,
+  deletePlaylists,
+  undoPlaylistsDeletion,
+  type PlaylistsDeletion,
+} from "@wave/client/db/playlistDeletion";
+import {
   addToPlaylist,
   selectPlaylistPresence,
   createPlaylist,
-  deletePlaylist,
   movePlaylistItem,
   removePlaylistItems,
+  undoPlaylistAdd,
   restorePlaylistItems,
   restoreGraveyardItem,
   forgetGraveyardItems,
@@ -444,6 +457,7 @@ import {
   selectPlaylistEntries,
   selectPlaylistGraveyard,
   selectPlaylistMenuFacts,
+  type PlaylistMenuFactsRow,
   selectPlaylistsMenuFacts,
   type OpenedPlaylist,
   markPlaylistsLinked,
@@ -510,6 +524,7 @@ import {
 } from "@wave/client/db/madeForYou";
 import {
   removeDislikes,
+  restoreDislikes,
   selectDislikedTracks,
   selectDislikes,
   setDislikes,
@@ -539,6 +554,12 @@ import {
   pendingFileDeletions,
   recordFileDeletions,
 } from "@wave/client/db/fileDeletions";
+import {
+  albumAllDownloaded,
+  selectListDownloads,
+  type DownloadedFile,
+  type DownloadsOf,
+} from "@wave/client/db/removeDownloads";
 import {
   fixReplacementDuplicate,
   mergeDuplicateGroups,
@@ -596,6 +617,7 @@ import {
   selectVideoIds,
   type SongGenres,
   type TrackScope,
+  selectSongFile,
 } from "@wave/client/db/tracks";
 import {
   artistFirstPlays,
@@ -1197,6 +1219,10 @@ export class LibraryStore extends Context.Service<
      * `LeavingSong`: its video id, its credits split); null when it isn't there.
      */
     readonly leavingSong: (id: number) => Effect.Effect<LeavingSong | null, LibraryStoreError>;
+    /** Each of the songs [ids] as it leaves the Library (`leavingSong`), by song id. */
+    readonly leavingSongs: (
+      ids: readonly number[],
+    ) => Effect.Effect<ReadonlyMap<number, LeavingSong>, LibraryStoreError>;
     /** The YouTube video id each of the songs [ids] was downloaded from, by song id (those with one). */
     readonly videoIds: (
       ids: readonly number[],
@@ -1276,7 +1302,12 @@ export class LibraryStore extends Context.Service<
     readonly listRecentSearches: Effect.Effect<readonly string[], LibraryStoreError>;
     /** Adds a search to the recent ones (see Core's `rememberSearch`); returns them, newest first. */
     readonly rememberSearch: (query: string) => Effect.Effect<readonly string[], LibraryStoreError>;
-    readonly clearRecentSearches: Effect.Effect<void, LibraryStoreError>;
+    /** Clears the recent searches; returns them for `restoreRecentSearches`. */
+    readonly clearRecentSearches: Effect.Effect<readonly ClearedSearch[], LibraryStoreError>;
+    /** Undo of a clear; returns the recent searches after it, newest first. */
+    readonly restoreRecentSearches: (
+      cleared: readonly ClearedSearch[],
+    ) => Effect.Effect<readonly string[], LibraryStoreError>;
     /** Recognized songs, newest first: Recognize's matches, on this phone only. */
     readonly listRecognizedSongs: Effect.Effect<readonly RecognizedSongRow[], LibraryStoreError>;
     /** Keeps a match (Core's `writeRecognizeMatch` text); returns Recognized songs after it. */
@@ -1285,12 +1316,19 @@ export class LibraryStore extends Context.Service<
       at: number,
       trackId: number | null,
     ) => Effect.Effect<readonly RecognizedSongRow[], LibraryStoreError>;
-    /** A row's Remove; returns Recognized songs after it. */
+    /** A row's Remove; returns the match it removed, for `restoreRecognizedSongs`. */
     readonly removeRecognizedSong: (
       id: number,
+    ) => Effect.Effect<readonly RemovedRecognizedSong[], LibraryStoreError>;
+    /** Clear history; returns the matches it removed, for `restoreRecognizedSongs`. */
+    readonly clearRecognizedSongs: Effect.Effect<
+      readonly RemovedRecognizedSong[],
+      LibraryStoreError
+    >;
+    /** Undo of either; returns Recognized songs after it. */
+    readonly restoreRecognizedSongs: (
+      removed: readonly RemovedRecognizedSong[],
     ) => Effect.Effect<readonly RecognizedSongRow[], LibraryStoreError>;
-    /** Clear history; returns Recognized songs after it (none). */
-    readonly clearRecognizedSongs: Effect.Effect<readonly RecognizedSongRow[], LibraryStoreError>;
     /**
      * Keeps a found first-release date for a song without one; the song's file (null for a
      * missing song) when it went in, so the date is written there once (`releaseTagDate`).
@@ -1333,13 +1371,16 @@ export class LibraryStore extends Context.Service<
     /** What a playlist's menu opens from (#1644): its Graveyard, and whether it has anything to download. */
     readonly playlistMenuFacts: (
       id: number,
-    ) => Effect.Effect<
-      { readonly graveyard: boolean; readonly downloadable: boolean },
-      LibraryStoreError
-    >;
-    /** Every playlist's menu facts (#2252): only playlists with a Graveyard or a download. */
+    ) => Effect.Effect<PlaylistMenuFactsRow, LibraryStoreError>;
+    /** Whether every song of an album is a file here and one was downloaded: its menu's Remove Downloads. */
+    readonly albumAllDownloaded: (id: number) => Effect.Effect<boolean, LibraryStoreError>;
+    /** A list's files, each with the reasons it could have to stay (Core's `downloadsRemoval`). */
+    readonly listDownloads: (
+      list: DownloadsOf,
+    ) => Effect.Effect<readonly DownloadedFile[], LibraryStoreError>;
+    /** Every playlist's menu facts (#2252): only playlists with a Graveyard or downloads. */
     readonly playlistsMenuFacts: Effect.Effect<
-      ReadonlyMap<number, { readonly graveyard: boolean; readonly downloadable: boolean }>,
+      ReadonlyMap<number, PlaylistMenuFactsRow>,
       LibraryStoreError
     >;
     readonly getPlaylist: (
@@ -1356,7 +1397,18 @@ export class LibraryStore extends Context.Service<
       songs: readonly PlaylistSong[],
     ) => Effect.Effect<PlaylistAddResult, LibraryStoreError>;
     readonly renamePlaylist: (id: number, name: string) => Effect.Effect<void, LibraryStoreError>;
-    readonly deletePlaylist: (id: number) => Effect.Effect<void, LibraryStoreError>;
+    /** Deletes playlists together, a collaborative one's delete held; what Undo needs comes back. */
+    readonly deletePlaylists: (
+      ids: readonly number[],
+    ) => Effect.Effect<PlaylistsDeletion, LibraryStoreError>;
+    /** Undo of a delete. */
+    readonly undoPlaylistsDeletion: (
+      deletion: PlaylistsDeletion,
+    ) => Effect.Effect<void, LibraryStoreError>;
+    /** Confirms the held deletes but those of [undoable]; returns the playlists they were of. */
+    readonly confirmHeldDeletes: (
+      undoable: ReadonlySet<number>,
+    ) => Effect.Effect<readonly number[], LibraryStoreError>;
     /**
      * Gives a playlist its own image (it stays on this phone); returns the
      * files nothing shows or keeps any more: its old image's (but an original
@@ -1374,8 +1426,10 @@ export class LibraryStore extends Context.Service<
     readonly removePlaylistImage: (
       id: number,
     ) => Effect.Effect<readonly string[], LibraryStoreError>;
-    /** Deleted playlists' image files, returned once to delete. */
-    readonly takeDeletedPlaylistImages: Effect.Effect<readonly string[], LibraryStoreError>;
+    /** Deleted playlists' image files, returned once to delete, but those of [undoable]. */
+    readonly takeDeletedPlaylistImages: (
+      undoable: ReadonlySet<number>,
+    ) => Effect.Effect<readonly string[], LibraryStoreError>;
     /** How many of [songs] each playlist already holds (Core's `playlistPresence`). */
     readonly playlistPresence: (
       songs: readonly PlaylistSong[],
@@ -1396,6 +1450,11 @@ export class LibraryStore extends Context.Service<
       playlistId: number,
       itemIds: readonly number[],
     ) => Effect.Effect<PlaylistRemoval, LibraryStoreError>;
+    /** Undo of an add: the entries [itemIds] it made leave the playlist, past the Graveyard. */
+    readonly undoPlaylistAdd: (
+      playlistId: number,
+      itemIds: readonly number[],
+    ) => Effect.Effect<void, LibraryStoreError>;
     readonly restoreGraveyardItem: (
       playlistId: number,
       itemId: number,
@@ -1481,12 +1540,17 @@ export class LibraryStore extends Context.Service<
     readonly favoriteTrackIds: Effect.Effect<readonly number[], LibraryStoreError>;
     /**
      * Stars (or unstars) the tracks; those starred already keep when they were starred.
-     * A star removes its song's dislike: the keys of the dislikes removed come back.
+     * A star removes its song's dislike: the keys of the dislikes removed come back, and the
+     * stars an unstar took off, for `restoreStars`.
      */
     readonly setFavorites: (
       trackIds: readonly number[],
       on: boolean,
-    ) => Effect.Effect<readonly string[], LibraryStoreError>;
+    ) => Effect.Effect<FavoritesSet, LibraryStoreError>;
+    /** Undo of an unstar: the songs [unstarred] are starred again since when they were. */
+    readonly restoreStars: (
+      unstarred: readonly UnstarredSong[],
+    ) => Effect.Effect<RestoredStars, LibraryStoreError>;
     /** Starred tracks, most recently starred first, for Library › Favorites. */
     readonly listFavorites: Effect.Effect<readonly FavoriteRow[], LibraryStoreError>;
     /**
@@ -1533,10 +1597,13 @@ export class LibraryStore extends Context.Service<
       readonly FavoriteWithoutFile[],
       LibraryStoreError
     >;
-    /** Unstars the favorites without a file [ids] (`yt:<videoId>` or a recording key). */
+    /**
+     * Unstars the favorites without a file [ids] (`yt:<videoId>` or a recording key), and gives
+     * the stars it took off, for `restoreStars`.
+     */
     readonly removeFavoritesWithoutFile: (
       ids: readonly string[],
-    ) => Effect.Effect<void, LibraryStoreError>;
+    ) => Effect.Effect<readonly UnstarredSong[], LibraryStoreError>;
     /**
      * Keeps [songs] as disliked (Core's `DislikedSong`), each by its
      * `dislikeKey`; one disliked already keeps when it was.
@@ -1544,12 +1611,20 @@ export class LibraryStore extends Context.Service<
     readonly setDislikes: (
       songs: readonly Omit<DislikedSong, "dislikedAt">[],
     ) => Effect.Effect<void, LibraryStoreError>;
-    /** Forgets the dislikes kept under [keys]. */
-    readonly removeDislikes: (keys: readonly string[]) => Effect.Effect<void, LibraryStoreError>;
+    /** Forgets the dislikes kept under [keys]; returns those it removed, for `restoreDislikes`. */
+    readonly removeDislikes: (
+      keys: readonly string[],
+    ) => Effect.Effect<readonly DislikedSong[], LibraryStoreError>;
+    /** Undo of a removal: the songs [removed] are disliked again since when they were. */
+    readonly restoreDislikes: (
+      removed: readonly DislikedSong[],
+    ) => Effect.Effect<void, LibraryStoreError>;
     /** Every dislike kept, the newest first. */
     readonly listDislikes: Effect.Effect<readonly DislikedSong[], LibraryStoreError>;
     /** The Library's songs the dislikes are about, each with its video (Core's `dislikedSongs` reads them). */
     readonly dislikedTracks: Effect.Effect<readonly DislikedTrack[], LibraryStoreError>;
+    /** Song [trackId]'s file with its bitrate and size; null when gone or without a file. */
+    readonly songFile: (trackId: number) => Effect.Effect<SongFile | null, LibraryStoreError>;
     /** Every Library file with its length, bitrate and size (Core's `qualityDowngradeSongs` weighs them). */
     readonly qualityFiles: Effect.Effect<readonly QualityFile[], LibraryStoreError>;
     /** The Tracks recorded as having no better copy in [direction]. This phone only. */
@@ -3004,6 +3079,7 @@ const make = Effect.gen(function* () {
       writeAttempt("save the songs' measurements", () => saveMeasurements(db, measured)),
 
     leavingSong: (id) => attempt("read the song leaving", (db) => selectLeavingSong(db, id)),
+    leavingSongs: (ids) => attempt("read the songs leaving", (db) => selectLeavingSongs(db, ids)),
     videoIds: (ids) => attempt("read the songs' video ids", (db) => selectVideoIds(db, ids)),
     songWithVideo: (videoId) =>
       attempt("read the song of a video", (db) => {
@@ -3041,9 +3117,10 @@ const make = Effect.gen(function* () {
     rememberSearch: (query) =>
       writeAttempt("save the search", () => rememberSearchSync(db, query, Date.now())),
 
-    clearRecentSearches: writeAttempt("clear recent searches", () => {
-      clearRecentSearches(db);
-    }),
+    clearRecentSearches: writeAttempt("clear recent searches", () => clearRecentSearches(db)),
+
+    restoreRecentSearches: (cleared) =>
+      writeAttempt("restore recent searches", () => restoreRecentSearches(db, cleared)),
 
     listRecognizedSongs: attempt("read recognized songs", (db) => listRecognizedSongs(db)),
 
@@ -3054,15 +3131,15 @@ const make = Effect.gen(function* () {
       }),
 
     removeRecognizedSong: (id) =>
-      writeAttempt("remove the recognized song", () => {
-        removeRecognizedSong(db, id);
+      writeAttempt("remove the recognized song", () => removeRecognizedSong(db, id)),
+
+    clearRecognizedSongs: writeAttempt("clear recognized songs", () => clearRecognizedSongs(db)),
+
+    restoreRecognizedSongs: (removed) =>
+      writeAttempt("restore recognized songs", () => {
+        restoreRecognizedSongs(db, removed);
         return listRecognizedSongs(db);
       }),
-
-    clearRecognizedSongs: writeAttempt("clear recognized songs", () => {
-      clearRecognizedSongs(db);
-      return listRecognizedSongs(db);
-    }),
 
     saveReleaseDate: (id, date) =>
       writeAttempt("save release date", () => saveReleaseDate(db, id, date)),
@@ -3093,6 +3170,11 @@ const make = Effect.gen(function* () {
     playlistMenuFacts: (id) =>
       attempt("read the playlist menu's facts", (db) => selectPlaylistMenuFacts(db, id)),
 
+    albumAllDownloaded: (id) =>
+      attempt("read whether an album is downloaded", (db) => albumAllDownloaded(db, id)),
+    listDownloads: (list) =>
+      attempt("read a list's downloads", (db) => selectListDownloads(db, list)),
+
     playlistsMenuFacts: attempt("read the playlists' menu facts", (db) =>
       selectPlaylistsMenuFacts(db),
     ),
@@ -3119,8 +3201,16 @@ const make = Effect.gen(function* () {
     renamePlaylist: (id, name) =>
       writeAttempt("rename the playlist", () => renamePlaylist(db, id, name, Date.now())),
 
-    deletePlaylist: (id) =>
-      writeAttempt("delete the playlist", () => deletePlaylist(db, id, Date.now())),
+    deletePlaylists: (ids) =>
+      writeAttempt("delete the playlists", () => deletePlaylists(db, ids, Date.now())),
+
+    undoPlaylistsDeletion: (deletion) =>
+      writeAttempt("restore the playlists", () => undoPlaylistsDeletion(db, deletion, Date.now())),
+
+    confirmHeldDeletes: (undoable) =>
+      writeAttempt("confirm the playlists' deletes", () =>
+        confirmHeldDeletes(db, undoable, Date.now()),
+      ),
 
     setPlaylistImage: (id, files) =>
       writeAttempt("change the playlist's image", () => setPlaylistImage(db, id, files)),
@@ -3131,9 +3221,8 @@ const make = Effect.gen(function* () {
     removePlaylistImage: (id) =>
       writeAttempt("remove the playlist's image", () => removePlaylistImage(db, id)),
 
-    takeDeletedPlaylistImages: writeAttempt("tidy deleted playlists' images", () =>
-      takeDeletedPlaylistImages(db),
-    ),
+    takeDeletedPlaylistImages: (undoable) =>
+      writeAttempt("tidy deleted playlists' images", () => takeDeletedPlaylistImages(db, undoable)),
 
     playlistPresence: (songs) =>
       attempt("check the playlists for the songs", (db) => selectPlaylistPresence(db, songs)),
@@ -3149,6 +3238,11 @@ const make = Effect.gen(function* () {
     removePlaylistItems: (playlistId, itemIds) =>
       writeAttempt("remove from the playlist", () =>
         removePlaylistItems(db, playlistId, itemIds, Date.now()),
+      ),
+
+    undoPlaylistAdd: (playlistId, itemIds) =>
+      writeAttempt("undo the playlist add", () =>
+        undoPlaylistAdd(db, playlistId, itemIds, Date.now()),
       ),
 
     restoreGraveyardItem: (playlistId, itemId) =>
@@ -3228,6 +3322,9 @@ const make = Effect.gen(function* () {
         setFavorites(db, trackIds, on, Date.now()),
       ),
 
+    restoreStars: (unstarred) =>
+      writeAttempt("restore favorites", () => restoreStars(db, unstarred, Date.now())),
+
     listFavorites: attempt("list favorites", (db) => listFavorites(db)),
 
     listFavoriteEntries: attempt("list favorites", (db) => listFavoriteEntries(db)),
@@ -3259,9 +3356,13 @@ const make = Effect.gen(function* () {
     removeDislikes: (keys) =>
       writeAttempt("forget dislikes", () => removeDislikes(db, keys, Date.now())),
 
+    restoreDislikes: (removed) =>
+      writeAttempt("restore dislikes", () => restoreDislikes(db, removed, Date.now())),
+
     listDislikes: attempt("read dislikes", (db) => selectDislikes(db)),
     dislikedTracks: attempt("read the disliked songs' tracks", (db) => selectDislikedTracks(db)),
 
+    songFile: (trackId) => attempt("read a song's file", (db) => selectSongFile(db, trackId)),
     qualityFiles: attempt("read the files' quality", (db) => selectQualityFiles(db)),
     noBetterCopies: (direction) =>
       attempt("read the songs with no better copy", (db) => selectNoBetterCopies(db, direction)),

@@ -67,6 +67,13 @@ export interface QueueState {
    */
   readonly goneSinceClear?: readonly string[] | undefined;
   /**
+   * The entries taken out by hand (`removeEntries`) that Undo
+   * (`undoRemoveEntries`) can put back: a song that leaves the library leaves
+   * them too, and a new play drops them all. Not read back from a saved
+   * queue. Absent on any other queue.
+   */
+  readonly removed?: readonly QueueEntry[] | undefined;
+  /**
    * Where the player starts the playing entry when it loads it: a play's
    * start position (`startPositionMs`). Kept until the player loaded that
    * entry (`startApplied`), across a wait for its search; a change of song
@@ -172,6 +179,16 @@ export type QueueCommand =
   /** Removes these entries (songs checked in Up Next) in one step, but the current one. */
   | { readonly type: "removeEntries"; readonly keys: readonly string[] }
   /**
+   * Undo of a `removeEntries`: the entries with [keys] it took out of [before]
+   * go back as they were, each after its nearest earlier neighbour in [before]
+   * that is still there. Nothing changes once a new play replaced the queue.
+   */
+  | {
+      readonly type: "undoRemoveEntries";
+      readonly keys: readonly string[];
+      readonly before: QueueState;
+    }
+  /**
    * Empties Up Next (its header's Clear): History and the playing song stay,
    * Repeat All turns off, and nothing fills Up Next again until Undo
    * (`undoClearUpNext`) or a new play, so playback stops once the playing
@@ -209,6 +226,12 @@ export type QueueCommand =
    * stay for `removeTracks` to take.
    */
   | { readonly type: "streamPlaying"; readonly trackId: string; readonly becomes: string }
+  /**
+   * These files were deleted and their songs go on streamed (Remove Downloads): every entry of
+   * theirs, History's too, becomes the YT Music song [becomes] names for its track, in its place.
+   * Each keeps its key but the current one, which gets a new one as `streamPlaying` gives it.
+   */
+  | { readonly type: "filesStreamed"; readonly becomes: ReadonlyMap<string, string> }
   /**
    * An unsearched song (by its id) was searched: found, every entry of it
    * becomes [becomes] (the YT Music song's id) in its place, keeping its key;
@@ -1181,21 +1204,69 @@ const removeEntries = (state: QueueState, keys: readonly string[]): QueueResult 
   if (!state.entries.some((entry) => gone.has(entry.key))) return result(state);
   const before = state.entries.slice(0, state.index).filter((entry) => gone.has(entry.key)).length;
   const entries = state.entries.filter((entry) => !gone.has(entry.key));
-  return result({ ...state, entries, index: state.index - before });
+  const removed = state.entries.filter((entry) => gone.has(entry.key));
+  return result({
+    ...state,
+    entries,
+    index: state.index - before,
+    removed: [...(state.removed ?? []), ...removed],
+  });
 };
 
-/** The state with Up Next filling again: `upNextCleared` gone. */
-const fillingAgain = (state: QueueState): QueueState =>
-  state.upNextCleared === true
-    ? {
-        context: state.context,
-        entries: state.entries,
-        index: state.index,
-        shuffle: state.shuffle,
-        repeat: state.repeat,
-        nextKey: state.nextKey,
-      }
-    : state;
+/** Puts back the entries with [keys] where [before] held them (`undoRemoveEntries`). */
+const undoRemoveEntries = (
+  state: QueueState,
+  keys: readonly string[],
+  before: QueueState,
+): QueueResult => {
+  const asked = new Set(keys);
+  const placed = new Set(before.entries.map((entry) => entry.key));
+  const back = new Map(
+    state.removed
+      ?.filter(({ key }) => asked.has(key) && placed.has(key))
+      .map((entry) => [entry.key, entry]),
+  );
+  if (back.size === 0) return result(state);
+  const held = new Set(state.entries.map((entry) => entry.key));
+  // Each neighbour still there with the entries that go after it; null: those with none before them.
+  const following = new Map<string | null, QueueEntry[]>([[null, []]]);
+  let neighbour: string | null = null;
+  let first: string | null = null;
+  for (const { key } of before.entries) {
+    const entry = back.get(key);
+    if (held.has(key)) {
+      first ??= key;
+      neighbour = key;
+      following.set(key, []);
+    } else if (entry !== undefined) following.get(neighbour)!.push(entry);
+  }
+  const leading = following.get(null)!;
+  const entries = state.entries.flatMap((entry) => [
+    ...(entry.key === first ? leading : []),
+    entry,
+    ...(following.get(entry.key) ?? []),
+  ]);
+  if (first === null) entries.push(...leading);
+  const { removed = [], ...rest } = state;
+  const left = removed.filter((entry) => !back.has(entry.key));
+  const current = currentEntry(state);
+  return result({
+    ...rest,
+    entries,
+    index: current === null ? state.index : entries.indexOf(current),
+    ...(left.length === 0 ? {} : { removed: left }),
+  });
+};
+
+/**
+ * A new play's state: Up Next fills again (`upNextCleared` gone), and what was
+ * removed by hand from the queue it replaced is forgotten.
+ */
+const fillingAgain = (state: QueueState): QueueState => {
+  if (state.upNextCleared !== true && state.removed === undefined) return state;
+  const { upNextCleared: _cleared, goneSinceClear: _gone, removed: _removed, ...rest } = state;
+  return rest;
+};
 
 /** Empties Up Next and stops whatever fills it (`clearUpNext`). */
 const clearUpNext = (state: QueueState): QueueResult => {
@@ -1269,8 +1340,12 @@ const remove = (state: QueueState, key: string): QueueResult => {
   return result({ ...state, entries, index: at < state.index ? state.index - 1 : state.index });
 };
 
-/** The cleared queue noting [trackIds] as gone, so Undo leaves them out (`goneSinceClear`). */
-const notingGone = (state: QueueState, trackIds: readonly string[]): QueueState => {
+/** [state] noting [trackIds] as gone, so no Undo brings them back (`goneSinceClear`, `removed`). */
+const notingGone = (from: QueueState, trackIds: readonly string[]): QueueState => {
+  const state =
+    from.removed?.some((entry) => trackIds.includes(entry.trackId)) === true
+      ? { ...from, removed: from.removed.filter((entry) => !trackIds.includes(entry.trackId)) }
+      : from;
   if (state.upNextCleared !== true) return state;
   const noted = state.goneSinceClear ?? [];
   const added = trackIds.filter(
@@ -1345,6 +1420,28 @@ const streamPlaying = (state: QueueState, trackId: string, becomes: string): Que
   return result({ ...state, entries, nextKey: state.nextKey + 1 });
 };
 
+/** [entries], each of a track [becomes] names as the track it becomes, otherwise as it was. */
+const swapTracks = (
+  entries: readonly QueueEntry[],
+  becomes: ReadonlyMap<string, string>,
+): readonly QueueEntry[] =>
+  entries.map((entry) => {
+    const trackId = becomes.get(entry.trackId);
+    return trackId === undefined ? entry : { ...entry, trackId };
+  });
+
+/** Every entry whose file went as its stream; the current one under a new key (`filesStreamed`). */
+const filesStreamed = (state: QueueState, becomes: ReadonlyMap<string, string>): QueueResult => {
+  if (!state.entries.some((entry) => becomes.has(entry.trackId))) return result(state);
+  const current = currentEntry(state);
+  const playing = current === null ? undefined : becomes.get(current.trackId);
+  const { state: on } =
+    current === null || playing === undefined
+      ? { state }
+      : streamPlaying(state, current.trackId, playing);
+  return result({ ...on, entries: swapTracks(on.entries, becomes) });
+};
+
 /**
  * An unsearched song's entries once searched: each becomes [becomes], or
  * they go when it wasn't found (null) or was found as a song passed over.
@@ -1361,10 +1458,7 @@ const settled = (
     return removeTracks(state, [trackId], random, shuffle);
   }
   if (!state.entries.some((entry) => entry.trackId === trackId)) return result(state);
-  const entries = state.entries.map((entry) =>
-    entry.trackId === trackId ? { ...entry, trackId: becomes } : entry,
-  );
-  return result({ ...state, entries });
+  return result({ ...state, entries: swapTracks(state.entries, new Map([[trackId, becomes]])) });
 };
 
 /**
@@ -1449,6 +1543,8 @@ const reduceCommand = (
       return remove(state, command.key);
     case "removeEntries":
       return removeEntries(state, command.keys);
+    case "undoRemoveEntries":
+      return undoRemoveEntries(state, command.keys, command.before);
     case "clearUpNext":
       return clearUpNext(state);
     case "undoClearUpNext":
@@ -1461,6 +1557,8 @@ const reduceCommand = (
       return markPlaylistItems(state, command.playlistId, command.itemIds, false);
     case "streamPlaying":
       return streamPlaying(state, command.trackId, command.becomes);
+    case "filesStreamed":
+      return filesStreamed(state, command.becomes);
     case "settled":
       return settled(state, command.trackId, command.becomes, passOver, random, shuffle);
   }

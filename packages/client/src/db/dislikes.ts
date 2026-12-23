@@ -63,20 +63,84 @@ export const setDislikes = (
   });
 };
 
-/** Removes the dislikes kept under [keys] at [now]: each stays as a tombstone, as an unstarred favorite does. */
-export const removeDislikes = (db: LibraryDatabase, keys: readonly string[], now: number): void => {
+/**
+ * Removes the dislikes kept under [keys] at [now]: each stays as a tombstone, as an unstarred
+ * favorite does. Returns those it removed, for Undo (`restoreDislikes`).
+ */
+export const removeDislikes = (
+  db: LibraryDatabase,
+  keys: readonly string[],
+  now: number,
+): DislikedSong[] => {
   const t = schema.dislikes;
   const ids = [...new Set(keys)];
-  if (ids.length === 0) return;
-  db.transaction((tx) => {
+  if (ids.length === 0) return [];
+  return db.transaction((tx) => {
+    const removed: DislikedSong[] = [];
     for (let start = 0; start < ids.length; start += BATCH) {
-      tx.update(t)
-        .set({ deleted: true, ...stamped(t, now) })
-        .where(and(inArray(t.songKey, ids.slice(start, start + BATCH)), eq(t.deleted, false)))
-        .run();
+      removed.push(
+        ...tx
+          .update(t)
+          .set({ deleted: true, ...stamped(t, now) })
+          .where(and(inArray(t.songKey, ids.slice(start, start + BATCH)), eq(t.deleted, false)))
+          .returning()
+          .all()
+          .map(readDislike),
+      );
     }
+    return removed;
   });
 };
+
+/**
+ * Undo of a removal: the songs [removed] are disliked again since when they were, stamped now so
+ * the Wave account takes it over the removal. One disliked again meanwhile stays as it is, and
+ * one starred meanwhile stays a favorite, which isn't disliked.
+ */
+export const restoreDislikes = (
+  db: LibraryDatabase,
+  removed: readonly DislikedSong[],
+  now: number,
+): void => {
+  const t = schema.dislikes;
+  db.transaction((tx) => {
+    for (const { key, dislikedAt } of removed)
+      tx.update(t)
+        .set({ dislikedAt, deleted: false, ...stamped(t, now) })
+        .where(and(eq(t.songKey, key), eq(t.deleted, true)))
+        .run();
+    const restored = new Set(removed.map(({ key }) => key));
+    const starred = selectStarredDislikes(tx).flatMap(({ songKey }) =>
+      restored.has(songKey) ? [songKey] : [],
+    );
+    removeDislikes(tx, starred, now);
+  });
+};
+
+/**
+ * The songs both starred and disliked, with each mark's stamp. A song's star meets the dislike
+ * kept under one of its files' Track id, or under one of its videos.
+ */
+export const selectStarredDislikes = (db: LibraryDatabase) =>
+  db.all<{
+    songKey: string;
+    songId: number;
+    dislikedAt: number;
+    dislikedBy: string;
+    starredAt: number;
+    starredBy: string;
+  }>(sql`SELECT d.song_key AS "songKey", s.song_id AS "songId", d.changed_at AS "dislikedAt",
+      d.phone_id AS "dislikedBy", s.changed_at AS "starredAt", s.phone_id AS "starredBy"
+    FROM dislikes AS d
+    JOIN song_files AS f ON f.track_id = CAST(d.song_key AS INTEGER)
+    JOIN song_stars AS s ON s.song_id = f.song_id
+    WHERE NOT d.deleted AND NOT s.deleted AND d.song_key NOT LIKE ${`${YT_KEY}%`}
+    UNION
+    SELECT d.song_key, s.song_id, d.changed_at, d.phone_id, s.changed_at, s.phone_id
+    FROM dislikes AS d
+    JOIN song_aliases AS a ON a.alias = 'v:' || substr(d.song_key, 4)
+    JOIN song_stars AS s ON s.song_id = a.song_id
+    WHERE NOT d.deleted AND NOT s.deleted AND d.song_key LIKE ${`${YT_KEY}%`}`);
 
 /** The artists kept as [stored], or none when they can't be read. */
 const readArtists = (stored: string): string[] => {
@@ -90,6 +154,21 @@ const readArtists = (stored: string): string[] => {
   }
 };
 
+/** A stored dislike as Core reads it. */
+const readDislike = ({
+  songKey,
+  title,
+  artists,
+  durationMs,
+  dislikedAt,
+}: typeof schema.dislikes.$inferSelect): DislikedSong => ({
+  key: songKey,
+  title,
+  artists: readArtists(artists),
+  durationMs,
+  dislikedAt,
+});
+
 /** Every dislike kept, the newest first. */
 export const selectDislikes = (db: LibraryDatabase): DislikedSong[] =>
   db
@@ -98,13 +177,7 @@ export const selectDislikes = (db: LibraryDatabase): DislikedSong[] =>
     .where(eq(schema.dislikes.deleted, false))
     .orderBy(desc(schema.dislikes.dislikedAt), desc(schema.dislikes.songKey))
     .all()
-    .map(({ songKey, title, artists, durationMs, dislikedAt }) => ({
-      key: songKey,
-      title,
-      artists: readArtists(artists),
-      durationMs,
-      dislikedAt,
-    }));
+    .map(readDislike);
 
 /** A Library song a dislike is about: its Track id and the video it was downloaded from. */
 export interface DislikedTrack {

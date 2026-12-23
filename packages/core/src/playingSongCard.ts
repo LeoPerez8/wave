@@ -1,7 +1,7 @@
 import type { ItemAction } from "./itemActions.ts";
 import type { NowPlayingAction, NowPlayingSlot } from "./nowPlayingButtons.ts";
 
-export type PlayingSongCardAction = ItemAction | "lyrics" | "shuffle" | "repeat";
+export type PlayingSongCardAction = ItemAction | "lyrics" | "shuffle" | "repeat" | "saveAsPlaylist";
 
 export type PlayingSongCardDownloadKind =
   "download" | "failed" | "waiting" | "progress" | "downloaded";
@@ -13,6 +13,12 @@ export type PlayingSongCardDownloadKind =
 export type PlayingSongCardVersion = "full" | "withoutSlots";
 
 export type PlayingSongCardRepeat = "off" | "all" | "one";
+
+/**
+ * Where the card offers Save as Playlist, which is about the whole queue and not the song: first
+ * over a Jam (spec #2118), sixth over any other queue (spec #2629).
+ */
+export type PlayingSongCardSavePlace = "first" | "sixth";
 
 export type PlayingSongCardEntry =
   | { readonly action: Exclude<PlayingSongCardAction, "shuffle" | "repeat"> }
@@ -29,7 +35,12 @@ export interface PlayingSongCardOptions {
   readonly repeat?: PlayingSongCardRepeat | undefined;
   /** The same state as Now Playing's Download button; only download/retry states get a card entry. */
   readonly downloadKind: PlayingSongCardDownloadKind;
+  /** Save as Playlist's place; the card has none without it. */
+  readonly saveAsPlaylist?: PlayingSongCardSavePlace | undefined;
 }
+
+/** How many entries stay ahead of a Save as Playlist in sixth place. */
+const BEFORE_SAVE = 5;
 
 const ORDER: readonly PlayingSongCardAction[] = [
   "addToPlaylist",
@@ -72,7 +83,8 @@ const SLOT_ACTION: Partial<Record<PlayingSongCardAction, NowPlayingAction>> = {
 
 /**
  * The visible playing song card: applicable actions in fixed order. The card without the slots'
- * actions also leaves out any action a slot holds.
+ * actions also leaves out any action a slot holds. Save as Playlist takes its place among them
+ * ([saveAsPlaylist]), last when fewer than five come before it.
  */
 export const playingSongCard = ({
   actions,
@@ -81,6 +93,7 @@ export const playingSongCard = ({
   shuffle = false,
   repeat = "off",
   downloadKind,
+  saveAsPlaylist,
 }: PlayingSongCardOptions): readonly PlayingSongCardEntry[] => {
   const held = card === "withoutSlots" ? slots : [];
   const order: readonly PlayingSongCardAction[] = [
@@ -95,7 +108,7 @@ export const playingSongCard = ({
     "dislike",
     "delete",
   ];
-  return order.flatMap((action): PlayingSongCardEntry[] => {
+  const entries = order.flatMap((action): PlayingSongCardEntry[] => {
     if (NEVER.has(action)) return [];
     if (action !== "editSong" && !actions.includes(action)) return [];
     if (action === "download" && !["download", "failed"].includes(downloadKind)) return [];
@@ -105,4 +118,7 @@ export const playingSongCard = ({
     if (action === "repeat") return [{ action, state: repeat }];
     return [{ action }];
   });
+  if (saveAsPlaylist === undefined) return entries;
+  const at = saveAsPlaylist === "first" ? 0 : BEFORE_SAVE;
+  return [...entries.slice(0, at), { action: "saveAsPlaylist" }, ...entries.slice(at)];
 };

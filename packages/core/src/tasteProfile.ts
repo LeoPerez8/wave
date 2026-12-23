@@ -54,8 +54,8 @@ export interface TasteHistory {
   > & {
     readonly context?: TastePlayContext | null;
   })[];
-  /** Every starred song, with when its star last changed. */
-  readonly favorites: readonly { readonly trackId: string; readonly changedAt: number }[];
+  /** Every starred song, with when it was starred. */
+  readonly favorites: readonly { readonly trackId: string; readonly starredAt: number }[];
   /** Every downloaded song, with its file's date. */
   readonly downloads: readonly { readonly trackId: string; readonly downloadedAt: number }[];
   /** Every disliked song, by its dislike's key (a queue track id), with when it was disliked. */
@@ -136,7 +136,7 @@ const score = (scores: Scores, kind: TasteSignalKind, song: MagicSong, points: n
  * download, then a song played to the end; a song skipped within its first
  * 30 s weighs against it, and a dislike against the song's artists as much
  * as a favorite weighs for them. Each signal loses half its weight every 30 days
- * from when it happened: the play's start, the star's change, the file's
+ * from when it happened: the play's start, when it was starred, the file's
  * date, the dislike's.
  * An artist's score, and a genre family's, add up their songs' signals;
  * [songOf] tells each song's ([trackId]'s), and a song it doesn't know (gone
@@ -152,8 +152,8 @@ export const tasteProfile = (
     const kind = historyPlaySignal(play);
     if (kind !== null) signals.push({ kind, trackId: play.trackId, at: play.startedAt });
   }
-  for (const { trackId, changedAt } of history.favorites)
-    signals.push({ kind: "favorite", trackId, at: changedAt });
+  for (const { trackId, starredAt } of history.favorites)
+    signals.push({ kind: "favorite", trackId, at: starredAt });
   for (const { trackId, downloadedAt } of history.downloads)
     signals.push({ kind: "download", trackId, at: downloadedAt });
   for (const { trackId, dislikedAt } of history.dislikes ?? [])
@@ -182,8 +182,8 @@ export function* tasteProfileSteps(
     if (kind !== null) apply({ kind, trackId: play.trackId, at: play.startedAt });
     yield;
   }
-  for (const { trackId, changedAt } of history.favorites) {
-    apply({ kind: "favorite", trackId, at: changedAt });
+  for (const { trackId, starredAt } of history.favorites) {
+    apply({ kind: "favorite", trackId, at: starredAt });
     yield;
   }
   for (const { trackId, downloadedAt } of history.downloads) {

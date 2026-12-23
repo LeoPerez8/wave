@@ -1,5 +1,6 @@
 import { currentLocalisation } from "@/localisation/localisation";
 import {
+  separateSongEdits,
   shownSwipeEntry,
   swipesChoose,
   type ItemActionEntry,
@@ -45,7 +46,7 @@ const findNothing: FindInLibrary = () => null;
  * (the rows of a list set to Dislike have read them). What only some
  * swipe choices need is read only while [settings] choose them: a missing
  * song's download (Download), a streamed song's artists (Go to Artist, once
- * the Library's artists are read).
+ * the Library's artists are read). Edit Song's edits stand apart, so a row can swipe to Fix Song.
  */
 const planTrack = (
   target: ActionItems,
@@ -53,11 +54,13 @@ const planTrack = (
   find: FindInLibrary,
   settings: SwipeSettings,
 ): readonly ItemActionEntry<ArtistRow>[] =>
-  planSongNow(target, here, find, {
-    selectable: false,
-    downloads: swipesChoose(settings, "download"),
-    streamedArtists: swipesChoose(settings, "goToArtist"),
-  });
+  separateSongEdits(
+    planSongNow(target, here, find, {
+      selectable: false,
+      downloads: swipesChoose(settings, "download"),
+      streamedArtists: swipesChoose(settings, "goToArtist"),
+    }),
+  );
 
 /**
  * Runs the swipe [target]'s row showed ([shown]) as its menu would: the

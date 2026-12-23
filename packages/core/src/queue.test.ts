@@ -944,6 +944,56 @@ describe("streamPlaying", () => {
   });
 });
 
+describe("filesStreamed", () => {
+  const becomes = new Map([
+    ["1", "yt:a"],
+    ["3", "yt:c"],
+  ]);
+
+  test("every entry whose file went streams in its place, History's and lined-up ones included", () => {
+    const items = [11, 12, 13, 14, 15].map((itemId, i) => ({ itemId, trackId: "12314"[i]! }));
+    const playing = reduceQueue(EMPTY_QUEUE, {
+      type: "play",
+      trackIds: ["1", "2", "3", "1", "4"],
+      startIndex: 1,
+      context: { kind: "playlist", id: "7" },
+      contextItems: items,
+    }).state;
+    const shuffled = reduceQueue(playing, { type: "setShuffle", on: true }, () => 0.4).state;
+    const before = reduceQueue(shuffled, { type: "playNext", trackIds: ["3"] }).state;
+    const { state, playback } = reduceQueue(before, { type: "filesStreamed", becomes });
+    assert.equal(playback, "keep");
+    // Only the tracks changed: keys, order, lined-up places, playlist items and shuffle are as they were.
+    assert.deepEqual(state, {
+      ...before,
+      entries: before.entries.map((entry) => ({
+        ...entry,
+        trackId: becomes.get(entry.trackId) ?? entry.trackId,
+      })),
+    });
+    // The delete that follows finds nothing of theirs left to take.
+    const deleted = reduceQueue(state, { type: "removeTracks", trackIds: ["1", "3"] });
+    assert.equal(deleted.state, state);
+  });
+
+  test("the playing entry gets a new key, so the player loads it again; its other entries don't", () => {
+    const before = start("1 2 1 3", 2);
+    const { state, playback } = reduceQueue(before, { type: "filesStreamed", becomes });
+    assert.equal(show(state), "yt:a 2 [yt:a] yt:c");
+    assert.equal(playback, "keep");
+    assert.deepEqual(
+      state.entries.map((entry, i) => entry.key === before.entries[i]!.key),
+      [true, true, false, true],
+    );
+    assert.equal(state.nextKey, before.nextKey + 1);
+  });
+
+  test("a queue without those files stays the same", () => {
+    const before = start("2 4", 0);
+    assert.equal(reduceQueue(before, { type: "filesStreamed", becomes }).state, before);
+  });
+});
+
 describe("clear Up Next", () => {
   const run = (state: QueueState, ...commands: QueueCommand[]): QueueState =>
     commands.reduce((current, command) => reduceQueue(current, command).state, state);
@@ -1076,5 +1126,138 @@ describe("clear Up Next", () => {
       [pt.clear, pt.clearUpNext, pt.queueCleared, pt.undo],
       ["Limpar", "Limpar A seguir", "Fila limpa", "Desfazer"],
     );
+  });
+});
+
+describe("undoing a removal from Up Next", () => {
+  const run = (state: QueueState, ...commands: QueueCommand[]): QueueState =>
+    commands.reduce((current, command) => reduceQueue(current, command).state, state);
+  const keyOf = (state: QueueState, trackId: string): string =>
+    state.entries.find((entry) => entry.trackId === trackId)!.key;
+  const keysOf = (state: QueueState, trackIds: string): string[] =>
+    trackIds.split(" ").map((trackId) => keyOf(state, trackId));
+  const removing = (state: QueueState, trackIds: string): QueueCommand => ({
+    type: "removeEntries",
+    keys: keysOf(state, trackIds),
+  });
+  /** Removes [trackIds] from [before], runs [since], then undoes the removal. */
+  const undone = (before: QueueState, trackIds: string, ...since: QueueCommand[]): QueueState =>
+    run(before, removing(before, trackIds), ...since, {
+      type: "undoRemoveEntries",
+      keys: keysOf(before, trackIds),
+      before,
+    });
+
+  test("one song returns to its place, and the playing one goes on", () => {
+    const before = start("a b c d", 1);
+    const removed = run(before, removing(before, "c"));
+    assert.equal(show(removed), "a [b] d");
+    const back = reduceQueue(removed, {
+      type: "undoRemoveEntries",
+      keys: keysOf(before, "c"),
+      before,
+    });
+    assert.equal(back.playback, "keep");
+    assert.deepEqual(back.state.entries, before.entries);
+    assert.equal(back.state.index, before.index);
+  });
+
+  test("songs removed together return in order, each to its place, History's too", () => {
+    const before = start("a b c d e f", 2);
+    assert.equal(show(undone(before, "f a e")), show(before));
+  });
+
+  test("a song lined up by hand comes back lined up, one of the context as one of the context", () => {
+    const before = run(start("a b c", 0), { type: "addToQueue", trackIds: ["q"] });
+    const back = undone(before, "q c");
+    assert.deepEqual(back.entries, before.entries);
+    const shuffledOf = (state: QueueState): string =>
+      show(reduceQueue(state, { type: "setShuffle", on: true }, () => 0.5).state);
+    assert.equal(shuffledOf(back), shuffledOf(before));
+  });
+
+  test("a song goes after the nearest earlier neighbour still there", () => {
+    const before = start("a b c d e", 0);
+    assert.equal(
+      show(undone(before, "d", { type: "remove", key: keyOf(before, "c") })),
+      "[a] b d e",
+    );
+    assert.equal(
+      show(
+        undone(before, "d", { type: "move", key: keyOf(before, "c"), after: null, before: null }),
+      ),
+      "[a] c d b e",
+    );
+    assert.equal(show(undone(before, "b", { type: "playNext", trackIds: ["x"] })), "[a] b x c d e");
+  });
+
+  test("with no earlier neighbour left, a song goes before the nearest later one", () => {
+    const before = start("a b c", 0);
+    // The playing song goes on streamed, under another key.
+    const streamed = { type: "streamPlaying", trackId: "a", becomes: "yt:a" } as const;
+    assert.equal(show(undone(before, "b", streamed)), "[yt:a] b c");
+    assert.equal(show(undone(before, "b c", streamed)), "[yt:a] b c");
+  });
+
+  test("does nothing once a play replaced the queue, one that kept the playing song included", () => {
+    const before = start("a b c", 0);
+    const plays: QueueCommand[] = [
+      { type: "play", trackIds: ["a", "b", "c"], context: songs },
+      {
+        type: "play",
+        trackIds: ["a", "x"],
+        context: { kind: "magic", id: "session" },
+        keepCurrentAndReplaceUpNext: { trackId: "a" },
+      },
+    ];
+    for (const play of plays) {
+      const replaced = run(before, removing(before, "b"), play);
+      const command = { type: "undoRemoveEntries", keys: keysOf(before, "b"), before } as const;
+      assert.equal(reduceQueue(replaced, command).state, replaced);
+    }
+  });
+
+  test("a play after a removal keeps the position it starts from", () => {
+    const before = start("a b c", 0);
+    const played = run(before, removing(before, "b"), {
+      type: "play",
+      trackIds: ["x"],
+      context: songs,
+      startPositionMs: 5_000,
+    });
+    assert.equal(played.pendingStart?.positionMs, 5_000);
+    assert.equal(played.removed, undefined);
+  });
+
+  test("a second Undo of the same removal does nothing", () => {
+    const before = start("a b c", 0);
+    const back = undone(before, "b");
+    const command = { type: "undoRemoveEntries", keys: keysOf(before, "b"), before } as const;
+    assert.equal(reduceQueue(back, command).state, back);
+  });
+
+  test("Undo brings back only its own removal, not an earlier one", () => {
+    const first = start("a b c d", 0);
+    const before = run(first, removing(first, "b"));
+    assert.equal(show(undone(before, "c")), "[a] c d");
+  });
+
+  test("a song whose file was deleted since stays out", () => {
+    const before = start("a b c d", 0);
+    assert.equal(show(undone(before, "b c", { type: "removeTracks", trackIds: ["b"] })), "[a] c d");
+  });
+
+  test("the playing song, which a removal leaves alone, is neither moved nor doubled", () => {
+    const before = start("a b c", 1);
+    assert.equal(show(undone(before, "b c")), "a [b] c");
+  });
+
+  test("the toast reads in English and Brazilian Portuguese", () => {
+    const en = catalogueOf("en").playbackText;
+    const pt = catalogueOf("pt-BR").playbackText;
+    assert.equal(en.removedFromQueue(1), "Removed from Queue");
+    assert.equal(en.removedFromQueue(3), "3 songs removed from Queue");
+    assert.equal(pt.removedFromQueue(1), "Removida da fila");
+    assert.equal(pt.removedFromQueue(3), "3 músicas removidas da fila");
   });
 });

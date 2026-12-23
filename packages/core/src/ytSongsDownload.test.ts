@@ -229,7 +229,7 @@ describe("downloading a playlist's YT Music entries", () => {
     );
   });
 
-  test("a playlist's menu offers what its button did: its entries, then Downloaded", () => {
+  test("a playlist's menu offers what its button did: its entries, then Remove Downloads", () => {
     const playlist = [file("/Music/x.mp3"), stream("a"), stream("b")];
     const menu = (jobs: YtDownloadJournalJob[], inLibrary = nothingInLibrary, libraryRead = true) =>
       ytPlaylistMenuDownloads(ytPlaylistDownload(playlist, { inLibrary, jobs }), libraryRead);
@@ -241,13 +241,24 @@ describe("downloading a playlist's YT Music entries", () => {
     );
     assert.deepEqual(
       menu([], () => true),
-      ["downloaded"],
+      ["removeDownloads"],
     );
-    // Before the Library's first read every song counts as in it: no Downloaded yet.
+    // Before the Library's first read every song counts as in it: no Remove Downloads yet.
     assert.deepEqual(
       menu([], () => true, false),
       [],
     );
+  });
+
+  test("a playlist downloaded in an earlier session offers Remove Downloads, but not while it has something to download", () => {
+    const menu = (playlist: Parameters<typeof ytPlaylistDownload>[0]) =>
+      ytPlaylistMenuDownloads(
+        ytPlaylistDownload(playlist, { inLibrary: nothingInLibrary, jobs: [] }),
+        true,
+        true,
+      );
+    assert.deepEqual(menu([file("/Music/a.mp3")]), ["removeDownloads"]);
+    assert.deepEqual(menu([file("/Music/a.mp3"), stream("b")]), ["downloadPlaylist"]);
   });
 
   test("a playlist with nothing to download offers no download entry in its menu", () => {

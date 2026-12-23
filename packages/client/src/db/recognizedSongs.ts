@@ -5,6 +5,7 @@
 import { recognizedSongsDropped } from "@wave/core";
 import { desc, eq, inArray } from "drizzle-orm";
 
+import { chunks } from "./chunks.ts";
 import type { LibraryDatabase } from "./database.ts";
 import { artwork, recognizedSongs, tracks } from "./schema.ts";
 
@@ -17,6 +18,12 @@ export interface RecognizedSongRow {
   /** The Library song's cover files it resolved to, while that song is still there. */
   readonly files: { readonly thumbPath: string; readonly artworkPath: string } | null;
 }
+
+/** Rows per insert, each of four values: well under SQLite's limit on bound values. */
+const ROWS_PER_INSERT = 200;
+
+/** A match taken off the list, as it was stored: what Undo puts back (`restoreRecognizedSongs`). */
+export type RemovedRecognizedSong = typeof recognizedSongs.$inferSelect;
 
 /** The kept matches, newest first. */
 export const listRecognizedSongs = (db: LibraryDatabase): readonly RecognizedSongRow[] =>
@@ -50,23 +57,40 @@ export const keepRecognizedSong = (
 ): void =>
   db.transaction((tx) => {
     tx.insert(recognizedSongs).values({ recognizedAt: at, match, trackId }).run();
-    const kept = tx
-      .select({ id: recognizedSongs.id, at: recognizedSongs.recognizedAt })
-      .from(recognizedSongs)
-      .all();
-    const dropped = recognizedSongsDropped(kept);
-    if (dropped.length > 0)
-      tx.delete(recognizedSongs)
-        .where(inArray(recognizedSongs.id, [...dropped]))
-        .run();
+    dropOldest(tx);
   });
 
-/** Takes match [id] off the list. */
-export const removeRecognizedSong = (db: LibraryDatabase, id: number): void => {
-  db.delete(recognizedSongs).where(eq(recognizedSongs.id, id)).run();
+/** Drops what Core's `recognizedSongsDropped` says no longer fits. */
+const dropOldest = (tx: LibraryDatabase): void => {
+  const kept = tx
+    .select({ id: recognizedSongs.id, at: recognizedSongs.recognizedAt })
+    .from(recognizedSongs)
+    .all();
+  const dropped = recognizedSongsDropped(kept);
+  if (dropped.length > 0)
+    tx.delete(recognizedSongs)
+      .where(inArray(recognizedSongs.id, [...dropped]))
+      .run();
 };
 
-/** Takes every match off the list. */
-export const clearRecognizedSongs = (db: LibraryDatabase): void => {
-  db.delete(recognizedSongs).run();
-};
+/** Takes match [id] off the list, and gives it for Undo; none when it was gone already. */
+export const removeRecognizedSong = (db: LibraryDatabase, id: number): RemovedRecognizedSong[] =>
+  db.delete(recognizedSongs).where(eq(recognizedSongs.id, id)).returning().all();
+
+/** Takes every match off the list, and gives them for Undo. */
+export const clearRecognizedSongs = (db: LibraryDatabase): RemovedRecognizedSong[] =>
+  db.delete(recognizedSongs).returning().all();
+
+/** Undo: puts [removed] back as they were, among any match that arrived since. */
+export const restoreRecognizedSongs = (
+  db: LibraryDatabase,
+  removed: readonly RemovedRecognizedSong[],
+): void =>
+  db.transaction((tx) => {
+    for (const rows of chunks(removed, ROWS_PER_INSERT))
+      tx.insert(recognizedSongs)
+        .values([...rows])
+        .onConflictDoNothing()
+        .run();
+    dropOldest(tx);
+  });

@@ -95,6 +95,25 @@ describe("albumMenu", () => {
     }
   });
 
+  test("an album all downloaded offers Remove Downloads where its download was, whatever its source", () => {
+    for (const source of [library(), stream()])
+      assert.deepEqual(
+        names(albumMenu({ source, allDownloaded: true, artists: artist, ytMusic: false })),
+        ["playNext", "addToQueue", "addToPlaylist", "removeDownloads", "goToArtist"],
+      );
+    // Partly downloaded, or with songs on their way, it offers its download as before.
+    for (const facts of [
+      { source: library([null]) },
+      { source: stream(["downloadAlbum"]) },
+      { source: library(), downloads: "running" },
+    ] as const)
+      assert.ok(
+        !names(albumMenu({ ...facts, allDownloaded: true, ytMusic: false })).includes(
+          "removeDownloads",
+        ),
+      );
+  });
+
   test("Go to Artist carries where the album's artists lead, whatever that is", () => {
     const streamedLink = { kind: "open", target: { kind: "yt", name: "Lua Dultra" } } as const;
     const goTo = albumMenu({ source: stream(), artists: streamedLink, ytMusic: true }).find(

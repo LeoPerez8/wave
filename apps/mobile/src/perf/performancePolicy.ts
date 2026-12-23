@@ -734,6 +734,11 @@ export const OPENING_REQUESTS: Record<string, Exception> = {
     reason:
       "A chosen Delete on the playing song (Now Playing's Download, a song menu's Delete) may stream it instead and cache its cover; opening the menu asks nothing.",
   },
+  "library/removeListDownloads.ts#removeListDownloads": {
+    kind: "gesture",
+    reason:
+      "Remove Downloads chosen in a playlist's or album's menu and confirmed (#2657) may stream the playing song instead of its deleted file and cache its cover; opening the menu asks nothing.",
+  },
   "search/ytMusicSearch.ts#searchSongsOnly": {
     kind: "opening",
     reason:
@@ -1318,6 +1323,9 @@ export const OWN_PRESS: Record<string, Exception> = {
   "nowPlaying/TrackHeader.tsx#TrackHeader": {
     reason: "The Queue's playing-song header (artwork, title, artist) returns to the player.",
   },
+  "nowPlaying/RelatedView.tsx#RelatedHeader": {
+    reason: "Related's title, playing song and cover, one row that returns to the player (#2683).",
+  },
   "nowPlaying/ScreenPages.tsx#QueueEdgeMark": {
     reason:
       "The mark on the player's right edge that opens the Queue (#1292): its face is a thin bar, not a glyph or text.",
@@ -1583,6 +1591,9 @@ export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
     bound: "one query declaration per song sort, a fixed dozen",
   },
   "library/playlistImports.ts#finishing": { bound: "imports running now, removed when done" },
+  "library/playlists.ts#undoable": {
+    bound: "the playlists of the deletes whose toast shows, gone with it",
+  },
   "library/releaseDates.ts#sortedIds": { bound: "the playlists sorted by Release date" },
   "library/releaseDates.ts#sortChosen": {
     bound: "playlists put on Release date since, removed once looked up",

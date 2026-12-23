@@ -42,6 +42,7 @@ export const itemActionsPtBr: typeof itemActionsEn = {
     retryFailed: "Tentar falhas novamente",
     pauseDownloads: "Pausar Downloads",
     resumeDownloads: "Retomar Downloads",
+    removeDownloads: "Remover downloads",
     partyRequests: "Pedidos da festa",
     related: playbackTextPtBr.related,
   },
@@ -69,12 +70,18 @@ export const itemActionsPtBr: typeof itemActionsEn = {
   collapseMenu: "Recolher menu",
   moreHint: "Mostra mais ações",
   remove: "Remover",
+  file: "Arquivo",
   releaseDateIs: (date) => `Data de lançamento · ${date}`,
   addedToFavorites: "Adicionada às Favoritas",
   addedSongsToFavorites: (count) =>
     `${formatNumber("pt-BR", count)} músicas adicionadas às Favoritas`,
+  removedFromFavorites: (count) =>
+    count === 1
+      ? "Removida das Favoritas"
+      : `${formatNumber("pt-BR", count)} músicas removidas das Favoritas`,
   dislikedSong: "Marcada como não gostei",
   dislikedSongsCount: (count) => `${formatNumber("pt-BR", count)} músicas marcadas como não gostei`,
+  dislikeRemoved: "Não gostei removido",
   addedToQueue: "Adicionada à fila",
   addedSongsToQueue: (count) => `${formatNumber("pt-BR", count)} músicas adicionadas à fila`,
   playingNext: "Será reproduzida a seguir",

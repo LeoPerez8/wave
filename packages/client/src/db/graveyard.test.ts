@@ -14,6 +14,8 @@ import {
   selectPlaylistMenuFacts,
   selectPlaylistsMenuFacts,
   settleUnsearchedEntries,
+  addToPlaylist,
+  undoPlaylistAdd,
 } from "./playlists.ts";
 import { applyPulledPage, selectUnpushed } from "./syncRows.ts";
 import * as schema from "./schema.ts";
@@ -274,10 +276,18 @@ test("a playlist's menu reads whether it has a Graveyard and anything to downloa
   const db = await openTestDatabase();
   const trackId = addTrack(db, { title: "Airbag", artist: "Radiohead" });
   const library = createPlaylist(db, "Mine", [{ source: "library", trackId }], 100).playlistId;
-  assert.deepEqual(selectPlaylistMenuFacts(db, library), { graveyard: false, downloadable: false });
+  assert.deepEqual(selectPlaylistMenuFacts(db, library), {
+    graveyard: false,
+    downloadable: false,
+    allDownloaded: false,
+  });
   // An unavailable entry has nothing to download.
   const lost = createPlaylist(db, "Lost", [listed("A")], 100).playlistId;
-  assert.deepEqual(selectPlaylistMenuFacts(db, lost), { graveyard: false, downloadable: false });
+  assert.deepEqual(selectPlaylistMenuFacts(db, lost), {
+    graveyard: false,
+    downloadable: false,
+    allDownloaded: false,
+  });
   const imported = createPlaylist(
     db,
     "Imported",
@@ -287,6 +297,7 @@ test("a playlist's menu reads whether it has a Graveyard and anything to downloa
   assert.deepEqual(selectPlaylistMenuFacts(db, imported), {
     graveyard: false,
     downloadable: true,
+    allDownloaded: false,
   });
   // Removed by hand, the unsearched entry leaves a Graveyard and nothing to download.
   const removed = selectPlaylistEntries(db, imported)[1]!.itemId;
@@ -294,6 +305,7 @@ test("a playlist's menu reads whether it has a Graveyard and anything to downloa
   assert.deepEqual(selectPlaylistMenuFacts(db, imported), {
     graveyard: true,
     downloadable: false,
+    allDownloaded: false,
   });
 });
 
@@ -354,7 +366,48 @@ test("every playlist's menu facts are read at once, naming only playlists with o
   const facts = selectPlaylistsMenuFacts(db);
   assert.equal(facts.has(library), false);
   assert.equal(facts.has(lost), false);
-  assert.deepEqual(facts.get(imported), { graveyard: false, downloadable: true });
+  assert.deepEqual(facts.get(imported), {
+    graveyard: false,
+    downloadable: true,
+    allDownloaded: false,
+  });
   assert.deepEqual(facts.get(trimmed), selectPlaylistMenuFacts(db, trimmed));
-  assert.deepEqual(facts.get(trimmed), { graveyard: true, downloadable: true });
+  assert.deepEqual(facts.get(trimmed), {
+    graveyard: true,
+    downloadable: true,
+    allDownloaded: false,
+  });
+});
+
+test("Undo of an add takes out the entries it made and nothing else, past the Graveyard", async () => {
+  const db = await openTestDatabase();
+  const { playlistId } = createPlaylist(db, "Drive", [listed("A"), listed("B")], 100);
+  const ids = () => selectPlaylistEntries(db, playlistId).map((entry) => entry.itemId);
+  const before = ids();
+  const added = addToPlaylist(db, playlistId, [listed("B"), listed("C"), listed("D")], 200);
+  assert.deepEqual([added.added, added.alreadyIn], [2, 1]);
+  assert.deepEqual(ids(), [...before, ...added.itemIds]);
+  const later = addToPlaylist(db, playlistId, [listed("E")], 300);
+  // One the owner removed by hand meanwhile stays in the Graveyard.
+  removePlaylistItems(db, playlistId, [added.itemIds[1]!], 400);
+
+  undoPlaylistAdd(db, playlistId, added.itemIds, 500);
+
+  assert.deepEqual(ids(), [...before, ...later.itemIds]);
+  assert.deepEqual(
+    selectPlaylistGraveyard(db, playlistId).map((entry) => entry.itemId),
+    [added.itemIds[1]],
+  );
+});
+
+test("Undo of a large add takes one statement's worth of bound values", async () => {
+  const db = await openTestDatabase();
+  const { playlistId } = createPlaylist(db, "Large", [], 100);
+  const songs = Array.from({ length: 1_100 }, (_, index) => listed(`Song ${index}`));
+  const { itemIds } = addToPlaylist(db, playlistId, songs, 200);
+  assert.equal(new Set(itemIds).size, songs.length);
+  const { queries } = traceQueries(db, () => undoPlaylistAdd(db, playlistId, itemIds, 300));
+  assert.ok(queries.every((query) => (query.sql.match(/\?/g) ?? []).length < 20));
+  assert.deepEqual(selectPlaylistEntries(db, playlistId), []);
+  assert.equal(selectPlaylistHasGraveyard(db, playlistId), false);
 });

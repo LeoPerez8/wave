@@ -27,11 +27,15 @@ export interface DislikeSetPorts {
     readonly tracks: readonly DislikedTrack[];
   }>;
   readonly keep: (songs: readonly DislikeToKeep[]) => Promise<unknown>;
-  readonly forget: (keys: readonly string[]) => Promise<unknown>;
+  /** Gives the dislikes it removed, for `restore`. */
+  readonly forget: (keys: readonly string[]) => Promise<readonly DislikedSong[]>;
+  readonly restore: (removed: readonly DislikedSong[]) => Promise<unknown>;
   /** The owner disliked [songs]: the taste profile learns it. */
   readonly disliked: (songs: readonly DislikeToKeep[]) => void;
   /** The dislikes under [keys] are gone, or were never saved. */
   readonly undisliked: (keys: readonly string[]) => void;
+  /** Undo put removed dislikes back, each at its own date. */
+  readonly restored: () => void;
 }
 
 interface State {
@@ -103,13 +107,12 @@ export const createDislikeSet = (ports: DislikeSetPorts) => {
    * it fail, the set goes back to what the store holds and the failure is
    * passed on, so nothing after it takes the change for saved.
    */
-  const write = (
+  const write = <A>(
     keys: readonly string[],
     on: boolean,
     tracks: readonly DislikedTrack[],
-    run: () => Promise<unknown>,
-  ): Promise<void> => {
-    if (keys.length === 0) return Promise.resolve();
+    run: () => Promise<A>,
+  ): Promise<A> => {
     state.update((held) => {
       const kept = new Set(held.kept);
       for (const key of keys) {
@@ -123,8 +126,9 @@ export const createDislikeSet = (ports: DislikeSetPorts) => {
       return { ...keeping(held, kept, about), edits: held.edits + 1 };
     });
     return run().then(
-      () => {
+      (saved) => {
         for (const listener of savedListeners) listener();
+        return saved;
       },
       (error: unknown) =>
         read().then(() => {
@@ -192,28 +196,48 @@ export const createDislikeSet = (ports: DislikeSetPorts) => {
       songs: readonly DislikeToKeep[],
       tracks: readonly DislikedTrack[] = [],
     ): Promise<void> => {
+      if (songs.length === 0) return Promise.resolve();
       const keys = songs.map((song) => song.key);
       // Before the write, as a star is: the taste profile learns it at once.
       ports.disliked(songs);
-      return write(keys, true, tracks, () => ports.keep(songs)).catch((error: unknown) => {
-        // Never saved: the profile forgets what it learned.
-        ports.undisliked(keys);
-        throw error;
-      });
+      return write(keys, true, tracks, () => ports.keep(songs)).then(
+        () => undefined,
+        (error: unknown) => {
+          // Never saved: the profile forgets what it learned.
+          ports.undisliked(keys);
+          throw error;
+        },
+      );
     },
     /**
      * Removes the dislikes of the songs under [keys], whichever key each is
      * kept under (Core's `dislikesToForget`): the set loses them at once,
-     * then the store. Rejects when the save failed.
+     * then the store. Gives the dislikes removed, for `restore`. Rejects when
+     * the save failed.
      */
-    forget: (keys: readonly string[]): Promise<void> => {
-      const run = (): Promise<void> => {
+    forget: (keys: readonly string[]): Promise<readonly DislikedSong[]> => {
+      const run = async (): Promise<readonly DislikedSong[]> => {
         const all = dislikesToForget(keys, state.get().tracks);
+        if (all.length === 0) return [];
+        const removed = await write(all, false, [], () => ports.forget(all));
         // After the write: the taste profile derived again must not read them back.
-        return write(all, false, [], () => ports.forget(all)).then(() => ports.undisliked(all));
+        ports.undisliked(all);
+        return removed;
       };
       // The songs' other keys are known once the dislikes are read.
       return state.get().loaded ? run() : load().then(run);
+    },
+    /**
+     * Undo of a `forget`: the dislikes it [removed] are back at once, each at its date. Rejects
+     * when the save failed.
+     */
+    restore: async (removed: readonly DislikedSong[]): Promise<void> => {
+      if (removed.length === 0) return;
+      const keys = removed.map((song) => song.key);
+      await write(keys, true, [], () => ports.restore(removed));
+      ports.restored();
+      // The store leaves out a song starred meanwhile, and may know a file that arrived since.
+      await reload();
     },
   };
 };

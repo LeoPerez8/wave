@@ -31,7 +31,7 @@ export const inputKey = (input: { magic: readonly MagicSong[]; history: TasteHis
             play.listenedMs,
             play.endReason,
           ]),
-          favorites: input.history.favorites.map((star) => [star.trackId, star.changedAt]),
+          favorites: input.history.favorites.map((star) => [star.trackId, star.starredAt]),
           downloads: input.history.downloads.map((download) => [
             download.trackId,
             download.downloadedAt,

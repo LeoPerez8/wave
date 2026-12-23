@@ -121,10 +121,10 @@ export const playbackTextEn = {
   /** The screen reader's action on Now Playing's Shuffle slot that opens the shuffle card. */
   shuffleKind: "Shuffle Kind",
   recentSearches: "Recent searches",
+  /** The toast after Clear in the recent searches, offering Undo. */
+  recentSearchesCleared: "Recent searches cleared",
   recognizeSong: "Recognize Song",
   related: "Related",
-  relatedArtists: "Related artists",
-  relatedSongs: "Related songs",
   removeFromUpNext: "Remove from Up Next",
   repeat: "Repeat",
   repeatOne: "Repeat One",
@@ -262,6 +262,8 @@ export const playbackTextEn = {
   ofTime: "of",
   couldntLoadRecommendations: "Couldn't load recommendations.",
   magicQueueFrom: (title: string) => `Magic Queue · from ${title}`,
+  /** Related's header, under its title: the playing song its songs come from. */
+  fromSong: (title: string) => `from ${title}`,
   /** Up Next's heading over the queue a song played from Search or a link fills. */
   relatedFrom: (title: string) => `Related · from ${title}`,
   /** Up Next over a Magic Queue that follows another account's taste (`MagicSession.tasteOwner`). */
@@ -285,13 +287,18 @@ export const playbackTextEn = {
         : `${whose.slice(0, -1).join(", ")} and ${whose[whose.length - 1]!}`;
     return `From ${list} ${whose.length > 1 ? "orbits" : "orbit"}`;
   },
-  /** The playing song's card entry that saves a Jam as a playlist (spec #2118). */
-  saveJamAsPlaylist: "Save as Playlist",
+  /** The playing song's card entry that saves the queue as a playlist (specs #2118, #2629). */
+  saveQueueAsPlaylist: "Save as Playlist",
   /** The playlist a Jam is saved as: its people in selection order, the owner left out. */
   jamPlaylistName: (names: readonly string[]) => `Jam · ${names.join(", ")}`,
-  /** The toast after a Jam is saved, and its action that opens the playlist. */
-  jamSaved: (name: string) => `Saved ${name}`,
-  openJamPlaylist: "Open",
+  /** The playlist an ordinary queue is saved as: the day it was saved. */
+  queuePlaylistName: (day: number, month: string) => `Queue · ${day} ${month}`,
+  /** The playlist a Magic Queue is saved as: what it started from. */
+  magicQueuePlaylistName: (seed: string) => `Magic Queue · ${seed}`,
+  /** The toast after a queue is saved, and its action that opens the playlist. */
+  queueSaved: (name: string) => `Saved ${name}`,
+  openSavedQueue: "Open",
+  queueSaveFailed: "Couldn't save the queue as a playlist",
   jamSaveFailed: "Couldn't save the Jam as a playlist",
   /** Up Next's heading over a queue a section of Home played (New from Artists You Follow). */
   upNextFrom: (title: string) => `Up next · from ${title}`,
@@ -300,6 +307,9 @@ export const playbackTextEn = {
   clearUpNext: "Clear Up Next",
   /** The toast after Up Next's Clear, offering Undo. */
   queueCleared: "Queue cleared",
+  /** The toast after [count] songs were removed from Up Next, offering Undo. */
+  removedFromQueue: (count: number): string =>
+    count === 1 ? "Removed from Queue" : `${formatNumber("en", count)} songs removed from Queue`,
   /** The button under Now Playing's controls while a song waits for the network (Play Downloaded Songs). */
   playDownloadedSongs: "Play Downloaded Songs",
   undo: "Undo",

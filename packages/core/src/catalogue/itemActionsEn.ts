@@ -46,6 +46,8 @@ export const itemActionsEn = {
     retryFailed: "Retry Failed",
     pauseDownloads: "Pause Downloads",
     resumeDownloads: "Resume Downloads",
+    // A fully downloaded playlist or album (`removeDownloads.ts`), with the space it frees under it.
+    removeDownloads: "Remove Downloads",
     partyRequests: "Party Requests",
     // The playing song's card opens Now Playing's Related view, named as its slot is.
     related: playbackTextEn.related,
@@ -85,14 +87,21 @@ export const itemActionsEn = {
   moreHint: "Shows more actions",
   /** Settings › Swipe actions' name for a row's way out (Remove from Playlist, Delete…). */
   remove: "Remove",
-  /** Release Date's menu entry for a song with a date ([date], `formatReleaseDate`'s). */
+  /** Edit Song's head over the file's details (`songFileLines`). */
+  file: "File",
+  /** Release Date's entry in Edit Song for a song with a date ([date], `formatReleaseDate`'s). */
   releaseDateIs: (date: string): string => `Release Date · ${date}`,
   /** A song's star toggled from a swipe, a menu or the selection bar. */
   addedToFavorites: "Added to Favorites",
   addedSongsToFavorites: (count: number): string => `Added ${count} songs to Favorites`,
+  /** [count] songs unstarred; the toast offers Undo. */
+  removedFromFavorites: (count: number): string =>
+    count === 1 ? "Removed from Favorites" : `${count} songs removed from Favorites`,
   /** A song disliked from a menu or the selection bar; the toast offers Undo. */
   dislikedSong: "Song disliked",
   dislikedSongsCount: (count: number): string => `${count} songs disliked`,
+  /** A dislike removed in Settings › Disliked songs; the toast offers Undo. */
+  dislikeRemoved: "Dislike removed",
   /** An Add to Queue or a Play Next started on the phone ([count]: the songs that went in). */
   addedToQueue: "Added to Queue",
   addedSongsToQueue: (count: number): string => `Added ${count} songs to Queue`,
