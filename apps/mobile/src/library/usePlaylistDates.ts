@@ -26,7 +26,7 @@ const playlistDates = (entries: readonly PlaylistEntryRow[]) => {
   }
   const dates: Record<string, ReleaseAnswer> = {};
   for (const key of songs.keys()) {
-    const answer = releaseAnswers.peek(key);
+    const answer = releaseAnswers.read(key);
     if (answer) dates[key] = answer;
   }
   let shown: PlaylistDates = { dates, typed: typedReleaseDates.get() };
@@ -37,7 +37,7 @@ const playlistDates = (entries: readonly PlaylistEntryRow[]) => {
     for (const key of keys) {
       const group = songs.get(key);
       if (!group) continue;
-      const answer = releaseAnswers.peek(key);
+      const answer = releaseAnswers.read(key);
       if (answer !== shown.dates[key]) {
         changed ??= { ...shown.dates };
         if (answer) changed[key] = answer;

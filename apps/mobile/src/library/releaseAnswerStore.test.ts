@@ -167,7 +167,7 @@ test("playlist warming makes one batched read and never replaces a newer write",
   await store.warm(["song", "other", "song"], () => true);
   assert.deepEqual(db.reads, [["song", "other"]]);
   store.put("song", { ...found, date: "1990" });
-  assert.deepEqual(store.peek("song"), { ...found, date: "1990" });
+  assert.deepEqual(store.read("song"), { ...found, date: "1990" });
 });
 
 test("a write during the batched read wins over the older database value", async () => {
@@ -187,7 +187,7 @@ test("a write during the batched read wins over the older database value", async
   store.put("song", { ...found, date: "1999" });
   finish([{ key: "song", answer: found }]);
   await warming;
-  assert.deepEqual(store.peek("song"), { ...found, date: "1999" });
+  assert.deepEqual(store.read("song"), { ...found, date: "1999" });
 });
 
 test("completed migration skips all later reads of the old storage", async () => {
@@ -208,18 +208,22 @@ test("calls before attach return unknown or queue a write without throwing", asy
   assert.deepEqual(db.rows.get("song"), found);
 });
 
-test("the in-memory memo evicts old answers after a large playlist warm", async () => {
+test("every warmed answer stays readable, however many songs a playlist or the Library has", async () => {
   const store = releaseAnswerStore(phone());
-  const db = database(
-    Array.from({ length: 2_001 }, (_, index) => ({ key: `song-${index}`, answer: found })),
-  );
+  const keys = Array.from({ length: 5_000 }, (_, index) => `song-${index}`);
+  const db = database(keys.map((key) => ({ key, answer: found })));
   await store.attach(db.backend);
-  await store.warm(
-    Array.from({ length: 2_001 }, (_, index) => `song-${index}`),
-    () => true,
-  );
-  assert.equal(store.peek("song-0"), undefined);
-  assert.deepEqual(store.peek("song-2000"), found);
+  assert.equal(await store.warm(keys, () => true), true);
+  assert.equal(keys.filter((key) => store.read(key) === undefined).length, 0);
+  await store.warm(keys, () => true);
+  assert.equal(db.reads.length, 1);
+});
+
+test("warming says when the stored answers can't be read yet", async () => {
+  const store = releaseAnswerStore(phone());
+  assert.equal(await store.warm(["song"], () => true), false);
+  await store.attach(database([{ key: "song", answer: found }]).backend);
+  assert.equal(await store.warm(["song"], () => true), true);
 });
 
 test("unchanged answers do no database write or subscriber notification", async () => {

@@ -359,9 +359,12 @@ const run = async (): Promise<void> => {
         const input = await job.input(job.selected);
         if (!job.selected()) continue;
         const { songs, tracksByReleaseKey, keys } = await steps(prepareLookup(input));
-        if (keys.length)
-          await releaseAnswers.warm(keys, job.selected, () => startupTurn(releaseWork));
+        const warmed =
+          keys.length === 0 ||
+          (await releaseAnswers.warm(keys, job.selected, () => startupTurn(releaseWork)));
         if (!job.selected()) continue;
+        // Unread answers would look never asked, and their songs be asked again: retry later.
+        if (!warmed) throw new Error("Release answers not read");
         const chosen = job.playlistId !== null && sortChosen.has(job.playlistId);
         const toKeep = await steps(applyAnswers(songs, chosen, tracksByReleaseKey));
         if (chosen && job.playlistId !== null) sortChosen.delete(job.playlistId);
