@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  historyWithPlays,
   listeningHistoryReads,
   type ListeningHistoryCursor,
   type ListeningHistoryFrom,
@@ -25,6 +26,8 @@ const heldReads = () => {
   };
 };
 
+const noPlays = () => Promise.resolve([]);
+
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 test("a page asked for while a head read is going on is read once it ends", async () => {
@@ -33,6 +36,7 @@ test("a page asked for while a head read is going on is read once it ends", asyn
   const reads = listeningHistoryReads({
     initial: { rows: [], next: null, newer: null },
     readPage,
+    readPlays: noPlays,
     onPage: (page) => shown.push(page),
     onLoading: () => {},
     onError: () => {},
@@ -64,6 +68,7 @@ test("a moment opens around its play and reads newer pages above it as far as th
     initial: { rows: [], next: null, newer: null },
     around: 5,
     readPage,
+    readPlays: noPlays,
     onPage: (page) => shown.push(page),
     onLoading: () => {},
     onError: () => {},
@@ -117,6 +122,7 @@ test("newer pages asked for during another read are read once it ends, and not p
     initial: { rows: [row(5)], next: null, newer: row(5) },
     around: 5,
     readPage,
+    readPlays: noPlays,
     onPage: () => {},
     onLoading: () => {},
     onError: () => {},
@@ -134,4 +140,128 @@ test("newer pages asked for during another read are read once it ends, and not p
   await settle();
   assert.equal(asked.length, 2);
   reads.stop();
+});
+
+test("a refresh from a moment starts where the list does, after its first play was removed and back", async () => {
+  const { asked, readPage } = heldReads();
+  const shown: ListeningHistoryPage[] = [];
+  const reads = listeningHistoryReads({
+    initial: { rows: [row(6), row(5)], next: null, newer: row(6) },
+    around: 5,
+    readPage,
+    readPlays: noPlays,
+    onPage: (page) => shown.push(page),
+    onLoading: () => {},
+    onError: () => {},
+  });
+  const from = { before: { startedAt: 6000, id: 7 } };
+  // Each read's answer: the first play removed, then every one, then both back.
+  for (const rows of [[row(5)], [], [row(6), row(5)]]) {
+    reads.request("refresh");
+    const read = asked.at(-1)!;
+    assert.deepEqual(read.from, from);
+    read.resolve({ rows, next: null, newer: null });
+    await settle();
+    assert.deepEqual(shown.at(-1), { rows, next: null, newer: row(6) });
+  }
+  reads.stop();
+});
+
+/** Reads over [plays] rows already loaded, the plays put back answered at once. */
+const loaded = (page: ListeningHistoryPage) => {
+  const { asked, readPage } = heldReads();
+  const shown: { readonly ids: readonly number[]; readonly edited: boolean }[] = [];
+  const back: (readonly number[])[] = [];
+  const reads = listeningHistoryReads({
+    initial: page,
+    readPage,
+    readPlays: (ids) => {
+      back.push(ids);
+      return Promise.resolve(ids.map(row));
+    },
+    onPage: ({ rows }, edited) => shown.push({ ids: rows.map(({ id }) => id), edited }),
+    onLoading: () => {},
+    onError: () => {},
+  });
+  return { asked, back, reads, shown };
+};
+const newestFirst = (from: number, to: number) =>
+  Array.from({ length: from - to + 1 }, (_, i) => row(from - i));
+const ids = (rows: readonly ListeningHistoryCursor[]) => rows.map(({ id }) => id);
+
+test("plays removed leave a long loaded list with no read, and Undo reads them alone", async () => {
+  const rows = newestFirst(2_000, 501);
+  const { asked, back, reads, shown } = loaded({ rows, next: row(501), newer: null });
+  reads.remove([1_990, 700]);
+  assert.deepEqual(shown.at(-1), {
+    ids: ids(rows).filter((id) => id !== 1_990 && id !== 700),
+    edited: true,
+  });
+  reads.restore([1_990, 700]);
+  await settle();
+  assert.deepEqual(shown.at(-1), { ids: ids(rows), edited: true });
+  assert.deepEqual(back, [[1_990, 700]]);
+  assert.equal(asked.length, 0);
+  reads.stop();
+});
+
+test("without a read of plays alone, plays put back come with the rows shown read again", async () => {
+  const { asked, readPage } = heldReads();
+  const shown: (readonly number[])[] = [];
+  const reads = listeningHistoryReads({
+    initial: { rows: newestFirst(50, 1), next: null, newer: null },
+    readPage,
+    onPage: ({ rows }) => shown.push(ids(rows)),
+    onLoading: () => {},
+    onError: () => {},
+  });
+  reads.remove([49]);
+  assert.ok(!shown.at(-1)!.includes(49));
+  reads.restore([49]);
+  assert.deepEqual(asked[0]?.from, { before: undefined });
+  asked[0]!.resolve({ rows: newestFirst(50, 1), next: null, newer: null });
+  await settle();
+  assert.deepEqual(shown.at(-1), ids(newestFirst(50, 1)));
+  reads.stop();
+});
+
+test("a removal that leaves few rows reads the next page, so the list doesn't end early", async () => {
+  const rows = newestFirst(60, 11);
+  const { asked, reads, shown } = loaded({ rows, next: row(11), newer: null });
+  reads.remove(ids(rows));
+  assert.deepEqual(shown.at(-1)?.ids, []);
+  assert.deepEqual(asked[0]?.from, { before: row(11) });
+  asked[0]!.resolve({ rows: newestFirst(10, 1), next: null, newer: null });
+  await settle();
+  // Undo puts them back above the page read meanwhile.
+  reads.restore(ids(rows));
+  await settle();
+  assert.deepEqual(shown.at(-1)?.ids, ids(newestFirst(60, 1)));
+  assert.equal(asked.length, 1);
+  reads.stop();
+});
+
+test("a read begun before a removal doesn't bring the play back, and its Undo during one does", async () => {
+  const rows = newestFirst(50, 1);
+  const { asked, reads, shown } = loaded({ rows, next: null, newer: null });
+  reads.request("head");
+  reads.remove([49]);
+  asked[0]!.resolve({ rows, next: null, newer: null });
+  await settle();
+  assert.ok(!shown.at(-1)!.ids.includes(49));
+  reads.request("head");
+  reads.restore([49]);
+  // Read before the Undo was saved.
+  asked[1]!.resolve({ rows: rows.filter(({ id }) => id !== 49), next: null, newer: null });
+  await settle();
+  assert.deepEqual(shown.at(-1)!.ids, ids(rows));
+  reads.stop();
+});
+
+test("plays outside what was read stay out until their page comes", () => {
+  const page = { rows: newestFirst(8, 5), next: row(5), newer: row(8) };
+  assert.equal(historyWithPlays(page, [row(9), row(4), row(6)]), page);
+  const open = { rows: [row(7)], next: row(5), newer: null };
+  // The play the cursor names was read, so it comes back too.
+  assert.deepEqual(ids(historyWithPlays(open, [row(4), row(5), row(9)]).rows), [9, 7, 5]);
 });

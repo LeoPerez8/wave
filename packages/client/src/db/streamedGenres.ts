@@ -15,6 +15,7 @@ export const pendingStreamedGenres = (db: LibraryDatabase, after: string, limit 
       and(
         isNotNull(playEvents.videoId),
         eq(playEvents.counted, true),
+        eq(playEvents.removed, false),
         isNull(streamedGenres.videoId),
         gt(playEvents.videoId, after),
       ),

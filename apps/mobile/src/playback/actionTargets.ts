@@ -134,6 +134,11 @@ export type ActionItems = {
 }[ItemKind] & {
   /** Plan from displayed metadata; acquire songs and Library matches only after an action. */
   readonly readOnAction?: true;
+  /**
+   * The plays checked in Listening History, each its own though a song played twice is one item,
+   * and one whose song is gone is none: offers Remove from History, which removes them all.
+   */
+  readonly plays?: readonly number[];
 };
 
 export interface Heading {

@@ -16,6 +16,7 @@ import { eq, sql } from "drizzle-orm";
 import { harness, pullAll, push } from "../../../sync/src/testing.ts";
 import { creditSplits } from "@wave/client/db/credits";
 import { endPlay, recordPlay } from "@wave/client/db/playHistory";
+import { removePlays, restorePlays } from "@wave/client/db/playRemovals";
 import { listeningHistory } from "@wave/client/db/listeningHistory";
 import {
   addTrack,
@@ -542,4 +543,30 @@ test("a play goes up in the batch after its end, and a sync that didn't finish l
   assert.equal(stored.length, 1);
   assert.equal(stored[0]?.startedAt, 1_792_929_600_000);
   service.db.close();
+});
+
+test("a removal and its Undo reach the other phone through the service, and change its history once each", async () => {
+  const { service, session, transport } = await account();
+  const a = await phone(transport);
+  const b = await phone(transport);
+  const id = recordPlay(a.db, PLAY, false, SONG);
+  endPlay(a.db, id, PLAY);
+  await a.sync();
+  await b.sync();
+  assert.equal(listeningHistory(b.db).rows.length, 1);
+  const heard = b.historyChanges();
+
+  removePlays(a.db, [id], 1_792_929_650_000);
+  await a.sync();
+  assert.equal((await b.sync()).pulled.playRemovals, true);
+  assert.equal(b.historyChanges(), heard + 1);
+  assert.deepEqual(listeningHistory(b.db).rows, []);
+  const held = await pullAll(service, session);
+  assert.deepEqual([held.plays.length, held.playRemovals.length], [1, 1]);
+
+  restorePlays(a.db, [id], 1_792_929_660_000);
+  await a.sync();
+  assert.equal((await b.sync()).pulled.playRemovals, true);
+  assert.equal(b.historyChanges(), heard + 2);
+  assert.equal(listeningHistory(b.db).rows[0]?.startedAt, PLAY.startedAt);
 });

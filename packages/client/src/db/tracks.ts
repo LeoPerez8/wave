@@ -527,7 +527,8 @@ export const selectDuplicateCopyDetails = (db: LibraryDatabase, ids: readonly nu
       ...db
         .select({
           id: schema.tracks.id,
-          plays: sql<number>`(SELECT count(*) FROM play_events WHERE play_events.track_id = tracks.id)`,
+          plays: sql<number>`(SELECT count(*) FROM play_events WHERE play_events.track_id = tracks.id
+            AND NOT play_events.removed)`,
           favorite: sql<number>`EXISTS (SELECT 1 FROM favorites
             WHERE favorites.track_id = tracks.id AND favorites.deleted = 0)`,
           playlists: sql<

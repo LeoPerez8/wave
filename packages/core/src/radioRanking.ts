@@ -6,6 +6,7 @@ import { isDisliked, NO_DISLIKES, type DislikedSongs } from "./dislikes.ts";
 import type { GenreProfile, GenreProfileOf } from "./genreAffinity.ts";
 import { genreFit, type GenreFit } from "./genreFit.ts";
 import {
+  countedMagicSignals,
   magicArtistKey,
   magicYtSong,
   streamGenreKeys,
@@ -131,7 +132,8 @@ interface SignalIndex {
   readonly removed: ReadonlySet<string>;
 }
 
-const signalIndex = (signals: readonly MagicSignal[]): SignalIndex => {
+const signalIndex = (taught: readonly MagicSignal[]): SignalIndex => {
+  const signals = countedMagicSignals(taught);
   const bySong = new Map<string, number[]>();
   const byArtist = new Map<string, number[]>();
   const removed = new Set<string>();

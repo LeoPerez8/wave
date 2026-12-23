@@ -33,7 +33,8 @@ import { onPlayEnded } from "./PlayHistory";
  * first time it's asked for, and keeps it up to date as signals come from
  * playback anywhere in the app (`makeLiveTaste`): plays ending (streamed ones
  * too, weighed as `magicSongsOf` weighs them live), stars and unstars, YT
- * Music stars and downloads, dislikes and their removal.
+ * Music stars and downloads, dislikes and their removal. Removing plays
+ * derives it again without them.
  */
 const derive = (snapshotTaken: (history: TasteHistory) => void) =>
   Effect.gen(function* () {
@@ -77,6 +78,22 @@ export const tasteProfileForRecommendation = (library: {
   );
 
 /**
+ * The profile a Magic Queue batch ranks with: the last derived, without waiting for a cold one;
+ * but after plays were removed or brought back, or a star or dislike taken off, the one derived
+ * since, waited for off the tap's path. [library]: the snapshot's, when there is one.
+ */
+export const tasteProfileForBatch = (
+  library: Parameters<typeof tasteProfileForRecommendation>[0] | null,
+) =>
+  Effect.suspend(() =>
+    !live.outdated()
+      ? Effect.succeed(live.peek())
+      : library === null
+        ? live.profile
+        : tasteProfileForRecommendation(library),
+  );
+
+/**
  * The songs just disliked as the profile weighs them: the Library's and the
  * queue's as `magicSongsOf` tells them, any other (a YT Music song disliked
  * from a search) by the artists its dislike keeps, as a derivation weighs it.
@@ -111,7 +128,10 @@ export const layer = Layer.effectDiscard(
 
     yield* Effect.acquireRelease(
       Effect.sync(() => [
-        onPlayEnded(({ play }) => run(live.played(play))),
+        // A play removed while it went on is out of the history the profile is derived from.
+        onPlayEnded(({ play, removed }) => {
+          if (!removed) run(live.played(play));
+        }),
         onStarred((trackIds) => run(live.marked("favorite", trackIds.map(String), Date.now()))),
         onUnstarred((ids) => live.unstarred(ids)),
         // The history has the marks again, each at its own date: derived from it at the next ask.
@@ -123,6 +143,7 @@ export const layer = Layer.effectDiscard(
         onUndisliked((keys) => live.undisliked(keys)),
         onLibraryChange((change) => {
           if (change.kind === "tracks") live.invalidate();
+          else if (change.edited !== undefined) live.playsEdited();
         }),
         onYtSongSignal((kind, videoIds) =>
           run(live.marked(kind, videoIds.map(ytTrackId), Date.now())),

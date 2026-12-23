@@ -120,3 +120,21 @@ test("a scroll taking the touch after the rest undoes its intent", async () => {
     await press.unmount();
   }
 });
+
+test("a browser's touch, which says where it is on its touches alone, still moves off the press", async () => {
+  let intents = 0;
+  const press = await mount(() => {
+    intents += 1;
+  });
+  const browser = (x: number, y: number) => ({
+    nativeEvent: { touches: [{ pageX: x, pageY: y }], changedTouches: [], timestamp: 0 },
+  });
+  try {
+    await act(() => press.pressable().props.onTouchStart(browser(100, 100)));
+    await act(() => press.pressable().props.onTouchMove(browser(160, 100)));
+    await rest();
+    assert.equal(intents, 0);
+  } finally {
+    await press.unmount();
+  }
+});

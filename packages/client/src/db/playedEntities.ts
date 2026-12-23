@@ -108,7 +108,7 @@ const streamedTotalsQuery = (window?: StatsWindow) => {
     sum(e.listened_ms) AS listened_ms,
     sum(CASE WHEN e.counted THEN e.listened_ms ELSE 0 END) AS counted_listened_ms,
     max(e.started_at) AS last_played_at, max(CASE WHEN e.counted THEN e.started_at END) AS last_counted_at
-    FROM ${from} WHERE ${where} GROUP BY e.song_id`;
+    FROM ${from} WHERE NOT e.removed AND ${where} GROUP BY e.song_id`;
   const kept = sql`SELECT t.song_id, t.counted_plays, t.listened_ms, t.counted_listened_ms,
     t.last_played_at, t.last_counted_at FROM streams CROSS JOIN song_totals AS t
     ON t.song_id = streams.song_id`;
@@ -793,7 +793,7 @@ export const playedArtistFirstPlays = (
   const streams = db.all<{ videoId: string; firstPlayAt: number }>(sql`
     WITH streamed AS (${streamedTotalsQuery()})
     SELECT "videoId", (SELECT started_at FROM play_events WHERE song_id = streamed."songId"
-      AND counted ORDER BY started_at LIMIT 1) AS "firstPlayAt"
+      AND counted AND NOT removed ORDER BY started_at LIMIT 1) AS "firstPlayAt"
     FROM streamed WHERE "countedPlays" > 0`);
   if (streams.length === 0) return [...firsts].map(([id, firstPlayAt]) => ({ id, firstPlayAt }));
   const songs = streamedSongsOf(

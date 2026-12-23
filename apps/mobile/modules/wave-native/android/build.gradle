@@ -25,6 +25,15 @@ android {
   }
 }
 
+// The Android 15 jar Robolectric runs its tests on. Robolectric would download it from Maven Central
+// itself on every CI run; as a dependency, Gradle's cache keeps it (#2713).
+configurations {
+  robolectricAndroid {
+    canBeConsumed = false
+    transitive = false
+  }
+}
+
 dependencies {
   // The Kotlin shared with Wave desktop (#1144): the YT Music client, downloads and
   // tags, with jaudiotagger, innertubex (GPL-3.0, from JitPack), ktor and kotlinx.serialization.
@@ -60,9 +69,24 @@ dependencies {
   testImplementation 'com.facebook.react:react-android'
   // Real Android views for React Native's touch target traversal.
   testImplementation 'org.robolectric:robolectric:4.16.1'
+  // The version Robolectric names for SDK 35: when an update changes it, the offline tests fail
+  // with the file name they look for.
+  robolectricAndroid 'org.robolectric:android-all-instrumented:15-robolectric-13954326-i7'
+}
+
+/** Points Robolectric at the folder of the jar Gradle resolved, and keeps it off the network. */
+class RobolectricOffline implements CommandLineArgumentProvider {
+  @Classpath
+  FileCollection android
+
+  @Override
+  Iterable<String> asArguments() {
+    ['-Drobolectric.offline=true', "-Drobolectric.dependency.dir=${android.singleFile.parentFile}".toString()]
+  }
 }
 
 tasks.withType(Test).configureEach {
+  jvmArgumentProviders.add(new RobolectricOffline(android: configurations.robolectricAndroid))
   // ManifestComponentCreationTest reads it: without this, a manifest-only change reuses the old result.
   inputs.file('src/main/AndroidManifest.xml').withPathSensitivity(PathSensitivity.RELATIVE)
   // Print assertion messages in CI logs, which are all the PR comment shows.

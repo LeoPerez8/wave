@@ -44,7 +44,7 @@ export const selectFavoritePlays = (db: LibraryDatabase): FavoritePlays =>
 export const selectLatestCountedPlays = (db: LibraryDatabase): FavoritePlays => {
   const { playEvents } = schema;
   const latestStart = sql<number>`max(${playEvents.startedAt})`;
-  const counted = eq(playEvents.counted, true);
+  const counted = and(eq(playEvents.counted, true), eq(playEvents.removed, false));
   const byTrack = new Map<number, number>();
   for (const { id, at } of db
     .select({ id: playEvents.trackId, at: latestStart })

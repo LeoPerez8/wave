@@ -7,7 +7,6 @@
  * It answers what `WaveAccount.request` would.
  */
 import {
-  EMPTY_SYNC_TABLES,
   mergePlays,
   mergeTableRows,
   SYNC_TABLE_NAMES,
@@ -50,6 +49,11 @@ export interface TestSyncService extends SyncTransport {
    * (413 `maxPublishedLooks`), as the service refuses it.
    */
   publishedLooksLimit: number | undefined;
+  /**
+   * Tables this service is from before: a push that names one is refused whole (400), and no
+   * pull names them.
+   */
+  unknownTables: readonly Table[];
   /** Stores a push of [body] as `POST /v1/push` does: the answer, or the limit it passed. */
   readonly pushTables: (
     body: Partial<SyncTables>,
@@ -70,6 +74,7 @@ const LIMIT_NAMES: Record<Table, string> = {
   playlistEntries: "maxPlaylistEntries",
   favorites: "maxFavorites",
   preferences: "maxPreferences",
+  playRemovals: "maxPlayRemovals",
   plays: "maxPlays",
   follows: "maxFollows",
   hiddenReleases: "maxHiddenReleases",
@@ -162,8 +167,8 @@ export const testSyncService = (
       .filter((entry) => entry.changeNo > since && keep(entry.table, entry.row))
       .sort((a, b) => a.changeNo - b.changeNo);
     const page = changed.slice(0, pageSize);
-    const tables: Record<string, readonly unknown[]> = { ...EMPTY_SYNC_TABLES };
-    for (const table of TABLES) {
+    const tables: Record<string, readonly unknown[]> = {};
+    for (const table of TABLES.filter((each) => !service.unknownTables.includes(each))) {
       tables[table] = page
         .filter((entry) => entry.table === table)
         .map((entry) =>
@@ -192,6 +197,7 @@ export const testSyncService = (
     refuse: 0,
     rowLimits: {},
     publishedLooksLimit: undefined,
+    unknownTables: [],
     requests: [],
     pushTables: push,
     pullTables: pull,
@@ -209,7 +215,13 @@ export const testSyncService = (
         if (new TextEncoder().encode(body).length > MAX_BODY_BYTES) {
           return { status: 413, body: '{"error":"limit","limit":"maxBodyBytes"}' };
         }
-        const pushed = push(JSON.parse(body));
+        const rows = JSON.parse(body) as Partial<SyncTables>;
+        const unknown = service.unknownTables.find((table) => table in rows);
+        if (unknown !== undefined) {
+          const detail = `${unknown} isn't a table`;
+          return { status: 400, body: JSON.stringify({ error: "bad_request", detail }) };
+        }
+        const pushed = push(rows);
         if ("limit" in pushed) {
           return { status: 413, body: JSON.stringify({ error: "limit", limit: pushed.limit }) };
         }

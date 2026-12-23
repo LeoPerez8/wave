@@ -60,9 +60,10 @@ export const RECENTLY_PLAYED_SHELF = 12;
 /** The shelf reads this many plays per card, then this many times more until settled. */
 const PAGE_GROWTH = 4;
 
-/** Wave's own plays of songs still known (not imported, not of a song gone since). */
+/** Wave's own plays of songs still known (not imported, not removed, not of a song gone since). */
 const shelfPlays = and(
   isNull(schema.playEvents.importedFrom),
+  eq(schema.playEvents.removed, false),
   or(isNotNull(schema.playEvents.trackId), isNotNull(schema.playEvents.videoId)),
 );
 

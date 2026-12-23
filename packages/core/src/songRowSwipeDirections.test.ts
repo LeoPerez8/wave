@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  playRowSwipeDirections,
   songRowSwipeDirections,
+  swipeActionLabels,
+  swipeActionTone,
   itemActions,
   rowSwipeActions,
   separateSongEdits,
@@ -216,4 +219,39 @@ test("a row set to Favorite shows Remove from Favorites on a starred unsearched 
     songRowSwipeDirections({ kind: "track", item, here: "/favorites" }, favorite).left;
   assert.equal(track({ streamed: true, unsearched: true, favorite: true }), "unfavorite");
   assert.equal(track({ streamed: true, unsearched: true }), null);
+});
+
+test("a play swipes left to Remove whatever left is set to, and right keeps its setting", () => {
+  const song = (settings: SwipeSettings) =>
+    songRowSwipeDirections({ kind: "track", item: {}, here: "/settings/history" }, settings);
+  for (const left of SWIPE_CHOICES) {
+    const settings: SwipeSettings = { enabled: true, right: "playNext", left };
+    assert.deepEqual(playRowSwipeDirections(song(settings), settings), {
+      right: "playNext",
+      left: "removeFromHistory",
+    });
+  }
+  // Right set to Remove takes the play out, never the song's file.
+  const removes: SwipeSettings = { enabled: true, right: "remove", left: "favorite" };
+  assert.deepEqual(playRowSwipeDirections(song(removes), removes), {
+    right: "removeFromHistory",
+    left: "removeFromHistory",
+  });
+  // A play whose song is gone has nothing on the right.
+  const none = { right: null, left: null };
+  assert.deepEqual(playRowSwipeDirections(none), { right: null, left: "removeFromHistory" });
+  const off: SwipeSettings = { enabled: false, right: "playNext", left: "remove" };
+  assert.deepEqual(playRowSwipeDirections(song(off), off), none);
+});
+
+test("the play's swipe says Remove, in red, and TalkBack hears Remove from History", () => {
+  assert.deepEqual(swipeActionLabels("removeFromHistory"), {
+    label: "Remove",
+    accessibilityLabel: "Remove from History",
+  });
+  assert.deepEqual(swipeActionLabels("removeFromHistory", "pt-BR"), {
+    label: "Remover",
+    accessibilityLabel: "Remover do histórico",
+  });
+  assert.equal(swipeActionTone("removeFromHistory"), "destructive");
 });
