@@ -26,26 +26,47 @@ class TriedSongs {
   fun clear() = failed.clear()
 }
 
-/** The entries the service passed a file over to, until the module hears of each move over the controller. */
-class PassedOver {
-  private val movedAtMs = HashMap<String, Long>()
+/** How the player got to an entry: from entry [from], for the reason [by] ([PlayerEvents.transitionReason]). */
+data class Arrival(val from: String?, val by: String)
 
-  fun mark(key: String, nowMs: Long) {
-    movedAtMs.values.removeAll { nowMs - it > WAIT_MS }
-    movedAtMs[key] = nowMs
+/**
+ * The service's moves past a file that failed, until the module hears of each over the
+ * controller. The controller can hear late: a song ends, the next one's file fails, and all it
+ * sees is the move from the song that ended to the one after the broken file (#2743).
+ */
+class PassedOver {
+  /** The move past entry [failed], which the player had [arrived] at; [before]: the one that took it there. */
+  private class Move(val failed: String?, val arrived: Arrival, val before: Move?, val atMs: Long)
+
+  private val moves = HashMap<String, Move>()
+
+  /** The player goes on to [key] from [failed], which it had [arrived] at. */
+  fun mark(key: String, failed: String?, arrived: Arrival, nowMs: Long) {
+    moves.values.removeAll { nowMs - it.atMs > WAIT_MS }
+    moves[key] = Move(failed, arrived, moves[failed], nowMs)
   }
 
-  /** Whether the move to [key] passed a file over; true once per [mark]. */
-  fun take(key: String?, nowMs: Long): Boolean {
-    val at = movedAtMs.remove(key) ?: return false
-    return nowMs - at <= WAIT_MS
+  /**
+   * Why the player left [heard], the entry the controller last had it on, when it's heard to move
+   * to [key] past a file: `error` when [heard] is the file that failed, else how the player left
+   * it before. Null when the move passed none over; said once per [mark].
+   */
+  fun take(key: String?, heard: String?, nowMs: Long): String? {
+    var move: Move? = moves.remove(key)?.takeIf { nowMs - it.atMs <= WAIT_MS } ?: return null
+    while (move != null && move.failed != heard) {
+      if (move.arrived.from == heard && move.before?.failed != heard) return move.arrived.by
+      move = move.before
+    }
+    return ERROR
   }
 
   companion object {
     /** Far longer than the controller takes to hear of a move. */
     private const val WAIT_MS = 2000L
 
-    /** The service's moves, which the module reports as `error`. */
+    private const val ERROR = "error"
+
+    /** The service's moves, for the module. */
     val moves = PassedOver()
   }
 }
@@ -63,8 +84,8 @@ interface UnplayableFilesHost {
   /** Runs [block] on the main thread once the player's listeners have heard of the failure. */
   fun later(block: () -> Unit)
 
-  /** The player is about to move to entry [key]. */
-  fun passingTo(key: String)
+  /** The player is about to move to entry [key] from [failed], which it had [arrived] at. */
+  fun passingTo(key: String, failed: String?, arrived: Arrival)
 
   /** No song left opens: the player is about to pause. */
   fun stopping()
@@ -89,6 +110,15 @@ class UnplayableFiles(private val host: UnplayableFilesHost) : Player.Listener {
   /** Nothing is left to play but the song fading out. */
   private var stopsAfterFade = false
 
+  /** The entry the player is on, and how it got there. */
+  private var on: String? = null
+  private var arrived = Arrival(null, "playlist")
+
+  private fun arrive(key: String?, by: String) {
+    if (key != on) arrived = Arrival(on, by)
+    on = key
+  }
+
   /** Whether [error] is one the queue plays past: the file's own fault, not the audio output's, while playing. */
   fun passesOver(error: PlaybackException): Boolean {
     val player = host.player ?: return false
@@ -102,6 +132,7 @@ class UnplayableFiles(private val host: UnplayableFilesHost) : Player.Listener {
 
   /** A crossfade's handoff: the song before all but ended, and another player plays. */
   fun handedOver() {
+    arrive(host.player?.currentMediaItem?.mediaId, "crossfade")
     failed = false
     stopped = false
     tried.clear()
@@ -130,7 +161,7 @@ class UnplayableFiles(private val host: UnplayableFilesHost) : Player.Listener {
     val songs = (0 until player.mediaItemCount).map { fileOf(player.getMediaItemAt(it)) }
     val next = tried.next(songs, player.currentMediaItemIndex, player.repeatMode == Player.REPEAT_MODE_ALL)
     if (next != null) {
-      host.passingTo(player.getMediaItemAt(next).mediaId)
+      host.passingTo(player.getMediaItemAt(next).mediaId, on, arrived)
       player.seekToDefaultPosition(next)
     } else if (host.fadingOut) {
       stopsAfterFade = true
@@ -156,6 +187,7 @@ class UnplayableFiles(private val host: UnplayableFilesHost) : Player.Listener {
 
   override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
     stopsAfterFade = false
+    arrive(mediaItem?.mediaId, PlayerEvents.transitionReason(reason))
     when (reason) {
       Player.MEDIA_ITEM_TRANSITION_REASON_AUTO, Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT -> tried.clear()
       Player.MEDIA_ITEM_TRANSITION_REASON_SEEK -> recover()

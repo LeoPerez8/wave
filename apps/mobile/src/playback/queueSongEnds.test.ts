@@ -136,6 +136,10 @@ class FakeNative {
     this.player.advance(reason);
     this.report();
   }
+  /** The song the player is on won't stream. */
+  fails(code: string): void {
+    this.emit("onPlayerError", { itemId: this.controller.current, message: code, code });
+  }
   /** [run] on the main thread, its answer back in JS after the events before it. */
   private call<A>(run: () => A): Promise<A> {
     return new Promise((resolve, reject) => {
@@ -218,8 +222,22 @@ const store = {
   songLoudness: () => Effect.succeed(new Map()),
   albumLoudness: () => Effect.succeed(null),
   songsToMeasure: () => Effect.succeed([]),
+  songsWithVideos: (videoIds: readonly string[]) =>
+    Effect.succeed(new Map([...shared.copies].filter(([videoId]) => videoIds.includes(videoId)))),
+};
+/** Settings' YT Music switch. */
+const ytMusic = {
+  on: true,
+  listeners: new Set<() => void>(),
+  set(on: boolean): void {
+    ytMusic.on = on;
+    for (const listener of ytMusic.listeners) listener();
+  },
 };
 const shared = {
+  ytMusic,
+  /** The Library's downloads, by video id. */
+  copies: new Map<string, unknown>(),
   LibraryStore: Context.Reference("queueSongEnds/LibraryStore", { defaultValue: () => store }),
   native: new FakeNative(),
   search: Promise.withResolvers<unknown>(),
@@ -251,6 +269,13 @@ const [queue, player, tracks] = await loadWithStubs<
       `export const searchPlaying = () => globalThis.__queueSongEnds.search.promise;`,
     ),
     "./savedYtTracks": stubModule(`export const savedYtQueueTracks = () => [];`),
+    "@/settings/ytMusic": stubModule(`
+      const { ytMusic } = globalThis.__queueSongEnds;
+      export const ytMusicEnabled = () => ytMusic.on;
+      export const subscribeYtMusicEnabled = (listener) => {
+        ytMusic.listeners.add(listener);
+        return () => ytMusic.listeners.delete(listener);
+      };`),
   },
 );
 const idle = player.playbackState.get();
@@ -312,6 +337,8 @@ const shown = (): readonly [string, string | null] => {
 const start = async (): Promise<void> => {
   native = shared.native = new FakeNative();
   shared.search = Promise.withResolvers();
+  shared.copies = new Map();
+  ytMusic.on = true;
   queue.queueState.set(EMPTY_QUEUE);
   player.playbackState.set({ ...idle, playWhenReady: true });
   tracks.queueTracks.set(new Map());
@@ -400,11 +427,82 @@ test("a headset skip right after a command is followed", async () => {
   assert.deepEqual(shown(), ["1 2 3 [4] 5", "4"]);
 });
 
-/** One run of commands overlapping song ends, all chosen by [seed]. */
-const overlap = async (seed: number): Promise<void> => {
+/** A streamed song. */
+const yt = (letter: string): string => `yt:${letter.repeat(11)}`;
+
+const setYtMusic = async (on: boolean): Promise<void> => {
+  ytMusic.set(on);
+  await settle();
+};
+
+for (const reason of ["auto", "seek"] as const) {
+  test(`with YT Music off, the player goes past streamed songs by itself (${reason}), and they play again once it's on`, async () => {
+    await playAlbum(["1", yt("A"), yt("B"), "2", yt("C"), "3"]);
+    await setYtMusic(false);
+    // No JS until the player has moved: the screen is off.
+    native.moves(reason);
+    while (native.main.length > 0) runMain();
+    assert.equal(songOf(native.player.current), "2");
+    await settle();
+    assert.deepEqual(shown(), [`1 ${yt("A")} ${yt("B")} [2] ${yt("C")} 3`, "2"]);
+    await setYtMusic(true);
+    native.moves(reason);
+    await settle();
+    assert.equal(shown()[1], yt("C"));
+  });
+}
+
+test("with YT Music off, Wave's Next and Previous go past streamed songs, and a tapped one is tried", async () => {
+  await playAlbum(["1", yt("A"), "2", yt("B")]);
+  await setYtMusic(false);
+  give({ type: "next" });
+  await settle();
+  assert.deepEqual(shown(), [`1 ${yt("A")} [2] ${yt("B")}`, "2"]);
+  give({ type: "previous", positionMs: 0 });
+  await settle();
+  assert.equal(shown()[1], "1");
+  give({ type: "jumpTo", key: keyOf(yt("A")) });
+  await settle();
+  assert.equal(shown()[1], yt("A"));
+  native.moves("seek");
+  await settle();
+  assert.equal(shown()[1], "2");
+  // Nothing after it can play: the player stops on the streamed one, which says why.
+  native.moves("auto");
+  await settle();
+  assert.equal(shown()[1], yt("B"));
+});
+
+test("with YT Music off, a streamed song downloaded since plays from its file", async () => {
+  await playAlbum(["1", yt("A"), yt("B"), "2"]);
+  const copy = { ...track("7"), id: 7, durationMs: 1000, explicit: null, albumless: true };
+  shared.copies = new Map([["B".repeat(11), copy]]);
+  await setYtMusic(false);
+  assert.deepEqual(shown(), [`[1] ${yt("A")} 7 2`, "1"]);
+  native.moves("auto");
+  await settle();
+  assert.equal(shown()[1], "7");
+});
+
+test("with YT Music off, the playing stream goes on from its download once it fails", async () => {
+  await playAlbum([yt("A"), "2"]);
+  const copy = { ...track("7"), id: 7, durationMs: 1000, explicit: null, albumless: true };
+  shared.copies = new Map([["A".repeat(11), copy]]);
+  await setYtMusic(false);
+  assert.equal(shown()[1], yt("A"));
+  native.fails("ytDisabled");
+  await settle();
+  assert.deepEqual(shown(), ["[7] 2", "7"]);
+});
+
+/** One run of commands overlapping song ends, all chosen by [seed]; [switches]: YT Music goes on and off. */
+const overlap = async (seed: number, switches = false): Promise<void> => {
   const random = seeded(seed);
   const below = (count: number): number => Math.floor(random() * count);
-  const picked = (count: number) => Array.from({ length: count }, () => `${1 + below(60)}`);
+  const picked = (count: number) =>
+    Array.from({ length: count }, () =>
+      switches && random() < 0.5 ? yt(String.fromCharCode(65 + below(26))) : `${1 + below(60)}`,
+    );
   const size = 1 + below(12);
   await playAlbum(picked(size), below(size));
   const command = (): QueueCommand | null => {
@@ -437,7 +535,10 @@ const overlap = async (seed: number): Promise<void> => {
   const done: string[] = [];
   for (let step = 0; step < 25; step++) {
     const kind = below(10);
-    if (kind < 4) runMain();
+    if (switches && below(6) === 0) {
+      ytMusic.set(!ytMusic.on);
+      done.push(ytMusic.on ? "on" : "off");
+    } else if (kind < 4) runMain();
     else if (kind < 7) await runJs();
     else if (kind < 8) {
       const reason = random() < 0.7 ? "auto" : "seek";
@@ -456,7 +557,11 @@ const overlap = async (seed: number): Promise<void> => {
   const ran = `seed ${seed}: ${done.join(", ")}`;
   assert.equal(player.playbackState.get().error, null, ran);
   assert.equal(currentEntry(state)?.key ?? null, native.player.current, `Not one song, ${ran}`);
-  assert.deepEqual(playerQueueWindow(state)?.keys, native.player.keys, `Not one list, ${ran}`);
+  assert.deepEqual(
+    playerQueueWindow(state, !ytMusic.on)?.keys,
+    native.player.keys,
+    `Not one list, ${ran}`,
+  );
 };
 
 // One run again: QUEUE_SEED=<seed>.
@@ -468,6 +573,17 @@ test("commands overlapping song ends leave Wave and the player on one song", asy
     await runtime.dispose();
     await start();
     await overlap(seed);
+  }
+});
+
+test("so do commands overlapping song ends as YT Music goes on and off", async (t) => {
+  const only = process.env["QUEUE_SEED"];
+  const seeds = only ? [Number(only)] : Array.from({ length: 500 }, (_, i) => i + 1);
+  for (const seed of seeds) {
+    t.mock.method(Math, "random", seeded(seed));
+    await runtime.dispose();
+    await start();
+    await overlap(seed, true);
   }
 });
 

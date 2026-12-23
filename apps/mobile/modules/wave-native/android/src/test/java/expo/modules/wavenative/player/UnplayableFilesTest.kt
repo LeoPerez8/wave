@@ -31,6 +31,7 @@ class UnplayableFilesTest {
   private lateinit var player: ExoPlayer
   private lateinit var files: UnplayableFiles
   private val passed = mutableListOf<String>()
+  private val marks = PassedOver()
   private var stops = 0
   private var fading = false
 
@@ -46,8 +47,9 @@ class UnplayableFilesTest {
       override fun later(block: () -> Unit) {
         Handler(Looper.getMainLooper()).post(block)
       }
-      override fun passingTo(key: String) {
+      override fun passingTo(key: String, failed: String?, arrived: Arrival) {
         passed += key
+        marks.mark(key, failed, arrived, 0)
       }
       override fun stopping() {
         stops++
@@ -217,11 +219,53 @@ class UnplayableFilesTest {
 
   @Test fun eachPassedOverMoveIsReportedOnceAndForgottenLater() {
     val moves = PassedOver()
-    moves.mark("b", 0)
-    moves.mark("c", 10)
-    assertTrue(moves.take("b", 20))
-    assertFalse(moves.take("b", 20))
-    assertFalse(moves.take(null, 20))
-    assertFalse(moves.take("c", 5_000))
+    moves.mark("b", "a", Arrival(null, "playlist"), 0)
+    moves.mark("c", "x", Arrival(null, "playlist"), 10)
+    assertEquals("error", moves.take("b", "a", 20))
+    assertNull(moves.take("b", "a", 20))
+    assertNull(moves.take(null, "a", 20))
+    assertNull(moves.take("c", "x", 5_000))
+  }
+
+  @Test fun aSongThatEndedBeforeBrokenFilesIsLeftAsItEnded() {
+    load("good", "bad1", "bad2", "good2")
+    untilReady("good")
+    player.seekTo(59_900)
+    untilReady("good2")
+    assertEquals(listOf("bad2", "good2"), passed)
+    // The controller heard of nothing between the first song and the last.
+    assertEquals("auto", marks.take("good2", "good", 0))
+  }
+
+  @Test fun aSongSkippedOntoABrokenFileIsLeftAsSkipped() {
+    load("good", "bad1", "good2", playing = false)
+    untilReady("good")
+    player.seekToNextMediaItem()
+    player.play()
+    untilReady("good2")
+    assertEquals("seek", marks.take("good2", "good", 0))
+  }
+
+  @Test fun aSongWhoseOwnFileBreaksIsLeftForTheErrorHoweverManyFollow() {
+    load("bad1", "bad2", "good")
+    untilReady("good")
+    assertEquals("error", marks.take("good", "bad1", 0))
+    assertEquals("error", marks.take("bad2", "bad1", 0))
+  }
+
+  @Test fun aSongFadingOutAsTheNextOneBreaksIsLeftByTheCrossfade() {
+    load("good", playing = false)
+    untilReady("good")
+    val before = player
+    player = ExoPlayer.Builder(RuntimeEnvironment.getApplication()).build()
+    player.setMediaItems(listOf(song("bad1"), song("good2")))
+    before.removeListener(files)
+    player.addListener(files)
+    files.handedOver()
+    before.release()
+    player.playWhenReady = true
+    player.prepare()
+    untilReady("good2")
+    assertEquals("crossfade", marks.take("good2", "good", 0))
   }
 }
