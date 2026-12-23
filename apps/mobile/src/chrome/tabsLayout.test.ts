@@ -285,14 +285,15 @@ test("switching through kept tabs again reads no tab's route from the router (#1
   }
 });
 
+const setBar = (bar: readonly string[]) =>
+  act(() => {
+    harness.bar = bar;
+    for (const listener of harness.listeners) listener();
+  });
+
 test("the tab showing goes to Home when it leaves the bar; one opened off the bar stays (#2670)", async () => {
   const layout = await drawn();
   const all = harness.bar;
-  const setBar = (bar: readonly string[]) =>
-    act(() => {
-      harness.bar = bar;
-      for (const listener of harness.listeners) listener();
-    });
   try {
     harness.sentTo.length = 0;
     await act(() => go("/search"));
@@ -300,6 +301,31 @@ test("the tab showing goes to Home when it leaves the bar; one opened off the ba
     assert.deepEqual(harness.sentTo, ["/"]);
     await act(() => go("/"));
     await act(() => go("/search"));
+    assert.deepEqual(harness.sentTo, ["/"]);
+  } finally {
+    await setBar(all);
+    await layout.close();
+  }
+});
+
+test("a tab taken off the bar under another page goes to Home on Back; Search opened then stays", async () => {
+  const layout = await drawn();
+  const all = harness.bar;
+  try {
+    harness.sentTo.length = 0;
+    await act(() => go("/albums"));
+    await act(() => go("/settings/layout"));
+    await setBar(["index", "library"]);
+    assert.deepEqual(harness.sentTo, []);
+    // The Search shortcut of Wave's icon, from that page.
+    await act(() => go("/search"));
+    assert.deepEqual(harness.sentTo, []);
+
+    await setBar(all);
+    await act(() => go("/albums"));
+    await act(() => go("/settings/layout"));
+    await setBar(["index", "library"]);
+    await act(() => go("/albums"));
     assert.deepEqual(harness.sentTo, ["/"]);
   } finally {
     await setBar(all);

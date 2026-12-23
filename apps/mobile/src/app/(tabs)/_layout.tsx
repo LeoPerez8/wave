@@ -104,13 +104,16 @@ function FollowTab({
   useLayoutEffect(() => {
     onAttached(attached);
   }, [attached, onAttached]);
-  // The tab showing was taken off the bar: Home, which can't go, takes over. One opened while
-  // it's off the bar (Search, from Wave's icon or a song not found) stays.
-  const lastBar = useRef(bar);
+  // The tab showing was taken off the bar, now or while a page covered it: Home, which can't go,
+  // takes over. One opened while it's off the bar (Search, from Wave's icon or a song not found)
+  // stays.
+  const last = useRef({ tab, bar });
   useEffect(() => {
-    const before = lastBar.current;
-    lastBar.current = bar;
-    if (tab !== null && before.includes(tab) && !bar.includes(tab)) router.navigate(TAB_PATH.index);
+    if (tab === null) return;
+    const before = last.current;
+    last.current = { tab, bar };
+    if (before.tab === tab && before.bar.includes(tab) && !bar.includes(tab))
+      router.navigate(TAB_PATH.index);
   }, [tab, bar]);
   return null;
 }
