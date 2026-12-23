@@ -2,7 +2,8 @@ import { useRenderCost } from "@/lib/renderCost";
 import { useScreenContent } from "@/lib/screenTiming";
 import { useLocalisation } from "@/localisation/localisation";
 import { settingsGroups, type SettingsIcon, type SettingsPage } from "@wave/core";
-import { memo } from "react";
+import { useFocusEffect } from "expo-router";
+import { memo, useCallback } from "react";
 import { router } from "@/lib/timingRouter";
 import { View } from "react-native";
 import Animated from "react-native-reanimated";
@@ -13,6 +14,7 @@ import { usePreviewBarRoom } from "@/chrome/previewBarRoom";
 import { Hairline } from "@/catalog/Hairline";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { StagedSections } from "@/components/StagedSections";
+import { ensurePlaylistHealth } from "@/library/playlistHealth";
 import { useRenderCount } from "@/perf/perf";
 import { SettingsPageRow } from "@/settings/SettingsPage";
 import { useSettingsSummaries } from "@/settings/settingsSummaries";
@@ -108,6 +110,9 @@ export default function SettingsScreen() {
   useRenderCount("SettingsScreen");
   useRenderCost("SettingsScreen");
   const summaries = useSettingsSummaries();
+  // Library Health's Playlists counts are then in memory two pages on: on a free turn, once this
+  // page has drawn, and on focus because startup builds it before anyone opens it.
+  useFocusEffect(useCallback(() => ensurePlaylistHealth(), []));
   // Its scroll moves the page-top gradient.
   const { scrollRef } = useListScroll(0);
 

@@ -2,8 +2,8 @@
  * Library Health's Playlists section (docs/spec.md, Library Health › Playlists): Core's counts
  * of the playlists' entries (`playlistHealth`) kept in memory, a part per playlist, with every
  * row its lists show, and the buttons behind them. Counting reads the index only
- * (`countPlaylists`), on a free turn and in slices: every playlist the first time Settings ›
- * Library or the page needs the counts, then, once the playlists (or the songs their entries
+ * (`countPlaylists`), on a free turn and in slices: every playlist the first time Settings, its
+ * Library page or the page itself opens, then, once the playlists (or the songs their entries
  * play) have been quiet for a moment after a change, only the playlists it changed (#2701).
  * Until then only the videos marked gone are read, from startup, for the player. The page and
  * each list draw from memory and open at once (#1599). Search Again hands the entries to the background fill, Find searches another version
@@ -313,7 +313,7 @@ export const followPlaylistHealth = (): void => {
 };
 
 /**
- * Settings › Library or the page opens: counts every playlist the first time, at once, then only
+ * Settings, Settings › Library or the page opens: counts every playlist the first time, at once, then only
  * when the count in memory is stale; off the tap path.
  */
 export const ensurePlaylistHealth = (): void => {
