@@ -96,7 +96,7 @@ class FakeNative {
   private readonly listeners = new Map<string, Set<(event: never) => void>>();
   private onTheirWay = 0;
   private syncing = false;
-  private lastSync = 0;
+  private lastCommand = 0;
   playWhenReady = false;
 
   private emit(name: string, event: unknown): void {
@@ -113,7 +113,7 @@ class FakeNative {
     this.emit("onItemTransition", {
       itemId,
       reason,
-      sync: this.lastSync,
+      commandNumber: this.lastCommand,
     } satisfies ItemTransitionEvent);
   }
   private report(): void {
@@ -183,9 +183,14 @@ class FakeNative {
     savedQueue: async () => null,
     savedQueueSource: () => null,
     takeResumed: () => false,
-    applySync: (steps: readonly NativeSyncStep[], _items: unknown, _cause: string, sync: number) =>
+    applySync: (
+      steps: readonly NativeSyncStep[],
+      _items: unknown,
+      _cause: string,
+      commandNumber: number,
+    ) =>
       this.call(() => {
-        this.lastSync = sync;
+        this.lastCommand = commandNumber;
         this.syncing = true;
         try {
           for (const step of steps) this.step(step);
@@ -197,9 +202,9 @@ class FakeNative {
     setRepeatMode: (mode: string) =>
       this.call(() => this.command((list) => void (list.repeat = mode))),
     play: () => this.call(() => void (this.playWhenReady = true)),
-    pause: (_forSearch: boolean, sync: number | null) =>
+    pause: (searchCommand: number | null) =>
       this.call(() => {
-        if (sync !== null) this.lastSync = sync;
+        if (searchCommand !== null) this.lastCommand = searchCommand;
         this.playWhenReady = false;
         return this.controller.current;
       }),

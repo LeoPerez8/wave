@@ -143,10 +143,11 @@ class WavePlayerModule : Module() {
   private var syncing = false
 
   /**
-   * The number JS gave its last sync, sent with each item transition: JS tells by it a move made
-   * before a sync, which that sync replaced, from one made after it. Main thread only.
+   * The number of JS's last command that can change the song or the list (a sync, or the pause
+   * for a search), sent with each item transition: JS tells by it a move made before a command,
+   * which that command replaced, from one made after it. Main thread only.
    */
-  private var lastSync = 0
+  private var lastCommand = 0
 
   private val context: Context
     get() = appContext.reactContext ?: throw Exceptions.ReactContextLost()
@@ -178,7 +179,7 @@ class WavePlayerModule : Module() {
             crossfade = crossfade,
             passedOver = PassedOver.moves.take(mediaItem?.mediaId, SystemClock.elapsedRealtime()),
           ),
-          "sync" to lastSync,
+          "commandNumber" to lastCommand,
         ),
       )
     }
@@ -329,13 +330,13 @@ class WavePlayerModule : Module() {
      * ones only when a step re-inserts them, so a skip doesn't walk the list.
      * [cause] is what the sync is (Core's `SongChangeCause`), which names a
      * song change it makes in the app log's crossfade lines; a sync that
-     * changes no song names nothing. [number] goes on the item transitions from
-     * here on ([lastSync]). Resolves with the key the player is on afterwards: it
+     * changes no song names nothing. [commandNumber] goes on the item
+     * transitions from here on ([lastCommand]). Resolves with the key the player is on afterwards: it
      * may have moved on just before the sync.
      */
-    AsyncFunction("applySync") { steps: List<SyncStepRecord>, items: List<PlayerItem>, cause: String?, number: Int, promise: Promise ->
+    AsyncFunction("applySync") { steps: List<SyncStepRecord>, items: List<PlayerItem>, cause: String?, commandNumber: Int, promise: Promise ->
       withController(promise) { player ->
-        lastSync = number
+        lastCommand = commandNumber
         val incoming = items.associate { it.id to toMediaItem(it) }
         if (steps.any { it.type == "seek" || it.type == "replace" || it.type == "clear" }) {
           StreamReconnectLink.onOwnerCommand?.invoke(true)
@@ -486,15 +487,17 @@ class WavePlayerModule : Module() {
     }.runOnQueue(Queues.MAIN)
 
     /**
-     * [forSearch]: paused while the song to play is searched, as the app log's crossfade lines say;
-     * [number] is then a sync's ([lastSync]). Resolves with the key it paused on.
+     * [searchCommand]: the command's number ([lastCommand]) when it pauses while the song to play
+     * is searched, as the app log's crossfade lines say; null for any other pause. Resolves with
+     * the key it paused on.
      */
-    AsyncFunction("pause") { forSearch: Boolean?, number: Int?, promise: Promise ->
+    AsyncFunction("pause") { searchCommand: Int?, promise: Promise ->
       withController(promise) { player ->
-        if (number != null) lastSync = number
+        val forSearch = searchCommand != null
+        if (searchCommand != null) lastCommand = searchCommand
         StreamReconnectLink.onOwnerCommand?.invoke(false)
-        CrossfadeLink.pausedForSearch = forSearch == true
-        PauseLog.causes.note(if (forSearch == true) "Wave, while the song to play is searched" else "Wave", SystemClock.elapsedRealtime())
+        CrossfadeLink.pausedForSearch = forSearch
+        PauseLog.causes.note(if (forSearch) "Wave, while the song to play is searched" else "Wave", SystemClock.elapsedRealtime())
         player.pause()
         promise.resolve(player.currentMediaItem?.mediaId)
       }

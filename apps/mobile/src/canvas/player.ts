@@ -83,7 +83,7 @@ export const createPlayer = (emit: Emit) => {
       steps: readonly NativeSyncStep[],
       added: readonly PlayerItem[],
       _cause: string,
-      sync: number,
+      commandNumber: number,
     ) => {
       const before = start();
       for (const item of added)
@@ -120,7 +120,7 @@ export const createPlayer = (emit: Emit) => {
       if (before.currentKey !== list.currentKey || startAt.length > 0)
         positionMs = startAt.at(-1) ?? 0;
       if (before.currentKey !== list.currentKey) {
-        emit("onItemTransition", { itemId: list.currentKey, reason: "sync", sync });
+        emit("onItemTransition", { itemId: list.currentKey, reason: "sync", commandNumber });
       }
       emit("onPlaybackState", getState());
       return list.currentKey;

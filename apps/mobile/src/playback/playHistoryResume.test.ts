@@ -160,7 +160,7 @@ const report = (key: string, change: Partial<NativePlayerState> = {}): void => {
   emit("onPlaybackState", native.state);
 };
 const moveTo = (key: string, reason: ItemTransitionEvent["reason"]): void => {
-  emit("onItemTransition", { itemId: key, reason, sync: 0 });
+  emit("onItemTransition", { itemId: key, reason, commandNumber: 0 });
   report(key, { positionMs: 0 });
 };
 const pass = (ms: number): void => mock.timers.setTime(Date.now() + ms);
@@ -383,7 +383,7 @@ test("a file the player passed over has no play, and the queue follows to the ne
   await queueBack();
   pass(130_000);
   // The second song's file won't open: the player moves on from it by itself.
-  emit("onItemTransition", { itemId: second, reason: "auto", sync: 0 });
+  emit("onItemTransition", { itemId: second, reason: "auto", commandNumber: 0 });
   report(second!, { status: "idle", isPlaying: false, positionMs: 0, durationMs: null });
   await settled();
   moveTo(third!, "error");

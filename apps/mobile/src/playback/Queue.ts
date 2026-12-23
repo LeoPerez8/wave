@@ -355,7 +355,7 @@ export const layer = Layer.effect(
     // The number of the last command given to the player that can change its song or its list.
     // Native puts it on each move it reports, which tells the moves made before a command from
     // those made after it (`followPlayer`).
-    let lastSync = 0;
+    let lastCommand = 0;
     let appliedRepeat: RepeatMode | null = null;
     let settleTimer: ReturnType<typeof setTimeout> | null = null;
     // Normalize Volume: the gains the player was given for the entries it holds.
@@ -453,12 +453,12 @@ export const layer = Layer.effect(
           savedYtQueueTracks,
         );
         const items = yield* itemsFor(entries, state);
-        const number = ++lastSync;
-        const landed = yield* player.applySync(steps.map(toNative), items, cause, number);
+        const commandNumber = ++lastCommand;
+        const landed = yield* player.applySync(steps.map(toNative), items, cause, commandNumber);
         native = applyPlayerSync(native, steps);
         // The player had moved on before the sync reached it: the queue follows it from here.
         if (landed !== null && landed !== native.currentKey) {
-          Effect.runFork(reported(followPlayer(landed, number)));
+          Effect.runFork(reported(followPlayer(landed, commandNumber)));
         }
         // The player loaded the song at its start position: the queue no longer holds it pending.
         // Cleared on the queue as it is now, so a later sync never seeks back to it.
@@ -582,7 +582,7 @@ export const layer = Layer.effect(
             queueState.set(step.state);
             let walk = step.walk;
             if (!pausedForSearch && playbackState.get().playWhenReady) {
-              const landed = yield* player.pauseForSearch(++lastSync);
+              const landed = yield* player.pauseForSearch(++lastCommand);
               pausedForSearch = true;
               // The player had moved on before it paused: that's the song to go back to.
               if (landed !== null && landed !== native.currentKey) {
@@ -861,14 +861,14 @@ export const layer = Layer.effect(
       );
 
     /**
-     * The queue goes to [key], where the player moved after the command numbered [sync]. A newer
+     * The queue goes to [key], where the player moved after the command numbered [commandNumber]. A newer
      * command took the player elsewhere, or told where it found it, so the move is old news then.
      */
-    const followPlayer = (key: string, sync: number) => {
+    const followPlayer = (key: string, commandNumber: number) => {
       const command = { type: "playerMoved", key } as const;
       return walkOut(
         Effect.suspend((): Effect.Effect<Outcome, PlayerError> =>
-          sync < lastSync ? Effect.succeed({ kind: "superseded" }) : start(command, []),
+          commandNumber < lastCommand ? Effect.succeed({ kind: "superseded" }) : start(command, []),
         ),
         apply(songChangeCause(command), command),
       );
@@ -1136,7 +1136,7 @@ export const layer = Layer.effect(
       // A repeat stays on its song, and a sync says itself where it left the player. "playlist" is
       // the player going on by itself from a song a sync removed just as it started.
       if (event.reason === "repeat" || event.reason === "sync") return;
-      Effect.runFork(reported(followPlayer(event.itemId, event.sync)));
+      Effect.runFork(reported(followPlayer(event.itemId, event.commandNumber)));
     });
 
     const restoreSaved = (saved: QueueState, added: readonly QueueTrack[], positionMs: number) =>
