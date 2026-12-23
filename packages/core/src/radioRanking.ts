@@ -306,6 +306,16 @@ export const countArtistShares = (
       counts.set(artistShare.artist, (counts.get(artistShare.artist) ?? 0) + 1);
 };
 
+/** Whether [counts] leaves room for [song] in its artist's share. */
+export const hasArtistRoom = (
+  counts: ReadonlyMap<string, number>,
+  { artistShare }: RankedRadioSong,
+): boolean => artistShare === undefined || (counts.get(artistShare.artist) ?? 0) < artistShare.most;
+
+/** The songs of [songs] a batch can hold within their artists' shares, whatever its size. */
+export const songsWithinShares = (songs: readonly RankedRadioSong[]): RankedRadioSong[] =>
+  takeWithinShares(songs, Infinity, new Map());
+
 /**
  * The first [size] of [songs] their artists' shares leave room for beside [counts], in order:
  * artists the batch doesn't hold yet go before a second song by one it does. The songs taken

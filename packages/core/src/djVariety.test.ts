@@ -14,6 +14,7 @@ import {
   magicDjFirstSong,
   magicVarietySession,
   magicArtistKey,
+  magicRadioReadPlan,
   magicSignal,
   parseMagicSession,
   storedMagicSession,
@@ -681,6 +682,62 @@ describe("an artist's share of a batch with Library files (#2708)", () => {
     const [first] = batches(5, 0.6, [...files(30, "Picked"), ...songsBy(1, "Other 0")]);
     assert.equal(first!.length, 10);
     assert.equal(byPicked(first!), 9);
+  });
+
+  /** One later batch at Wander from [seed] and [liked], filled from [fallback]. */
+  const wander = (
+    ytShare: number,
+    seed: readonly RankedRadioSong[],
+    liked: readonly RankedRadioSong[] = [],
+    fallback: readonly RankedRadioSong[] = [],
+    faithful = false,
+  ) => {
+    const current = { ...plain, ytShare, batches: 1, ...(faithful ? { faithful: true } : {}) };
+    const varied = magicVarietySession(current, { faithfulness: 5, popularity: 3 });
+    const pools = djVarietyCandidates(varied, wideGraph, { seed, liked }, 10);
+    return completeMagicRadioBatch(current, pools.seed, pools.liked, () => ({
+      seed: fallback,
+      liked: [],
+    })).songs;
+  };
+  const byOthers = (count: number) => songsBy(count, ...others);
+
+  test("liked radios' other artists come before the seed artist goes past the limit", () => {
+    const seed = [...songsBy(20, "Picked"), ...files(20, "Picked")];
+    const songs = wander(0.6, seed, byOthers(5));
+    assert.equal(songs.length, 10);
+    assert.ok(byPicked(songs) <= 1);
+  });
+
+  for (const ytShare of [0.4, 0.6, 0.8, 1])
+    test(`other artists' files come before it too with New music at ${ytShare * 100}%`, () => {
+      const owned = others.flatMap((artist) => files(5, artist));
+      const songs = wander(ytShare, [...songsBy(30, "Picked"), ...owned]);
+      assert.equal(songs.length, 10);
+      assert.ok(byPicked(songs) <= 1);
+    });
+
+  test("a mood's unknown songs come before it too", () => {
+    const songs = wander(0.6, songsBy(20, "Picked"), [], byOthers(5));
+    assert.equal(songs.length, 10);
+    assert.ok(byPicked(songs) <= 1);
+  });
+
+  test("a faithful session's fallback keeps the limit", () => {
+    const fallback = [...songsBy(10, "Picked"), ...byOthers(5)];
+    const songs = wander(0.6, songsBy(1, "Picked"), [], fallback, true);
+    assert.equal(songs.length, 10);
+    assert.equal(byPicked(songs), 1);
+  });
+
+  test("a radio with only the seed artist's songs to spare is read on", () => {
+    const varied = magicVarietySession(plain, { faithfulness: 5, popularity: 3 });
+    const low = (candidates: readonly RankedRadioSong[]) => {
+      const pools = djVarietyCandidates(varied, wideGraph, { seed: candidates, liked: [] });
+      return magicRadioReadPlan(plain, pools.seed, pools.liked, false).seedLow;
+    };
+    assert.equal(low([...songsBy(20, "Picked"), ...songsBy(2, "Other 0")]), true);
+    assert.equal(low(streams()), false);
   });
 
   test("Same artists keeps the seed artist's files unlimited", () => {

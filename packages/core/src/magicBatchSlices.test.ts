@@ -232,8 +232,8 @@ describe("the Magic Queue batch is the same as before slicing", () => {
     assert.equal(digest(ids(pools.liked)), "7:46407584");
     const medium = { ...dj, dj: { ...dj.dj!, variety: "medium" as const } };
     const near = djVarietyCandidates(medium, graph, { seed, liked }, 10);
-    assert.equal(digest(ids(near.seed)), "45:5fbc1340");
-    assert.equal(digest(ids(near.liked)), "5:59925b55");
+    assert.equal(digest(ids(near.seed)), "45:9f8fd37d");
+    assert.equal(digest(ids(near.liked)), "5:32cdfca2");
   });
 
   test("the exclusions are the same", () => {
