@@ -7,6 +7,7 @@ import {
   ytArtistLogItem,
   ytPlaylistLogItem,
   ytSearchLogLine,
+  ytSearchQuery,
   ytSearchSingleToRead,
   ytSearchVideoAudioTrack,
   ytSongLogItem,
@@ -337,9 +338,16 @@ export const useYtMusicSection = (
 /**
  * Add Songs' song-only online search. Shares the Search section's settling,
  * connectivity, answer retention and stale-query rules without asking its
- * artist, album, video or community-playlist endpoints.
+ * artist, album, video or community-playlist endpoints. `searching` holds from the render that
+ * brings [query] until it is answered; `block` says why nothing is asked, as Search's does.
  */
-export const useYtMusicSongsSection = (query: string): YtSection<NativeYtSong> => {
+export const useYtMusicSongsSection = (
+  query: string,
+): {
+  readonly section: YtSection<NativeYtSong>;
+  readonly searching: boolean;
+  readonly block: YtOnlineBlock | null;
+} => {
   const on = useYtMusicEnabled();
   const isOnline = useSyncExternalStore(subscribeConnectivity, online);
   const enabled = on && isOnline;
@@ -352,5 +360,9 @@ export const useYtMusicSongsSection = (query: string): YtSection<NativeYtSong> =
 
   useYtSearchAnswers(section, dispatch, "songs", searchSongsOnly, false);
 
-  return section;
+  // The section learns of a new query in an effect: until then it still stands on the last one.
+  const asked = enabled ? ytSearchQuery(query) : null;
+  const answered = section.status === "results" || section.status === "quiet";
+  const searching = asked !== null && !(answered && section.query === asked);
+  return { section, searching, block: on && !isOnline ? "offline" : null };
 };

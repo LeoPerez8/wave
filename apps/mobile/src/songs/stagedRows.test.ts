@@ -33,11 +33,11 @@ const frames = () => {
 const rows = (count: number): number[] => Array.from({ length: count }, (_, index) => index);
 
 /** Renders a list's rows as the hook gives them, recording each render's count. */
-const mount = (staged: boolean, data: readonly number[], windowHeight = 800) => {
+const mount = (staged: boolean, data: readonly number[], windowHeight = 800, fontScale = 1) => {
   const seen: number[] = [];
   const given: (readonly number[])[] = [];
   function List({ data }: { data: readonly number[] }) {
-    const shown = useStagedRows(data, staged, windowHeight);
+    const shown = useStagedRows(data, staged, windowHeight, fontScale);
     seen.push(shown.length);
     given.push(shown);
     return null;
@@ -66,6 +66,19 @@ test("a pushed screen's list gets four rows in its first frame, four more a fram
     assert.deepEqual(list.seen, [4, 8, 12, 16, 40]);
     assert.equal(list.given.at(-1), data, "the whole list is the data itself");
     assert.equal(clock.pending(), 0);
+    list.unmount();
+  } finally {
+    clock.restore();
+  }
+});
+
+test("rows made taller by the font size fill the screen with fewer of them", () => {
+  const clock = frames();
+  try {
+    // 100 dp a row at font scale 2: 11 rows fill the 1,050 dp.
+    const list = mount(true, rows(40), 800, 2);
+    for (let frame = 0; frame < 6; frame++) clock.next();
+    assert.deepEqual(list.seen, [4, 8, 40]);
     list.unmount();
   } finally {
     clock.restore();

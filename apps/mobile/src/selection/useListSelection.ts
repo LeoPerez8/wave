@@ -38,8 +38,10 @@ export interface ListSelection<T> {
  * Back leaves selection mode, and so does the list going away.
  *
  * A list whose items come and go while selecting (Search, as the query
- * changes) gives `lookup`: checked items that leave it stay checked, and the
- * actions take them after the shown ones, in the order they were checked.
+ * changes; a list with Find or a filter) gives `lookup`: checked items that
+ * leave it stay checked, and the actions take them after the shown ones, in
+ * the order they were checked. Select All checks only the shown items, unless
+ * `allKeepsHidden` (Search) adds them to the hidden ones.
  *
  * A list in Now Playing gives `place: "nowPlaying"`: the sheet shows its
  * header and bar, and closing the sheet ends it. `selectAll: false` leaves
@@ -50,6 +52,7 @@ export function useListSelection<T>({
   keyOf,
   target,
   lookup,
+  allKeepsHidden = false,
   place = "screen",
   selectAll = true,
 }: {
@@ -57,6 +60,8 @@ export function useListSelection<T>({
   keyOf: (item: T) => string;
   target: (selected: readonly T[]) => ActionItems | null;
   lookup?: ((key: string) => T | undefined) | undefined;
+  /** True keeps the checked items `lookup` finds when Select All is used (Search). */
+  allKeepsHidden?: boolean | undefined;
   place?: SelectionPlace | undefined;
   /** False hides Select All (Home, whose selection spans its sections). */
   selectAll?: boolean | undefined;
@@ -66,20 +71,19 @@ export function useListSelection<T>({
   const selection = useSelectionOf(owner);
   const selecting = selection !== null;
 
-  const source = useMemo<SelectionSource<T>>(
-    () => ({
-      items: () => {
-        const currentItems = typeof items === "function" ? items() : items;
-        return lookup === undefined
-          ? currentItems
-          : withSelectedKept(currentItems, currentSelection(), keyOf, lookup);
-      },
+  const source = useMemo<SelectionSource<T>>(() => {
+    const shown = typeof items === "function" ? items : () => items;
+    return {
+      items:
+        lookup === undefined
+          ? shown
+          : () => withSelectedKept(shown(), currentSelection(), keyOf, lookup),
+      all: allKeepsHidden ? undefined : shown,
       keyOf,
       target,
       selectAll,
-    }),
-    [items, keyOf, target, lookup, selectAll],
-  );
+    };
+  }, [items, keyOf, target, lookup, allKeepsHidden, selectAll]);
 
   useEffect(() => () => endSelectionOf(owner), [owner]);
 

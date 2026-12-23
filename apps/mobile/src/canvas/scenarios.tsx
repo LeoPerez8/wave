@@ -13,6 +13,7 @@ import {
   type SongSort,
 } from "@wave/core";
 import type { AlbumRow, ArtistRow, PlaylistRow, SongRow } from "@wave/client";
+import { getCanvasParams } from "./params";
 import { readLibrary as read } from "./libraryRead";
 import { openAlbumActions, openTrackActions } from "@/playback/ActionsMenu";
 import { queueState } from "@/playback/Queue";
@@ -28,7 +29,7 @@ import { openDiscoverSettings } from "@/home/DiscoverSettings";
 import { magicQueueMoods } from "@/lib/discoverSettings";
 import { openSearch } from "@/search/queryRequest";
 import { router } from "expo-router";
-import { grid } from "@/catalog/grid";
+import { twoLineRowHeight } from "@/catalog/grid";
 import { COLLABORATION_SCENARIOS } from "./collaborationScenarios";
 import type { LastPlayedHistory } from "./lastPlayedFixture";
 import { LYRIC_TIME_SCENARIOS } from "./lyricTimeScenarios";
@@ -536,7 +537,8 @@ const openSong = async (song: SongRow): Promise<void> => {
   const index = order.ids.indexOf(song.id);
   await waitFor(() => scroller());
   const list = scroller()!;
-  list.scrollTop = Math.max(0, index * grid.row - list.clientHeight / 3);
+  const row = twoLineRowHeight(getCanvasParams().fontScale);
+  list.scrollTop = Math.max(0, index * row - list.clientHeight / 3);
   const element = await findItem(song.title, song.artist);
   await anchored(element, () => openTrackActions(song, { onSelect: () => {} }));
 };

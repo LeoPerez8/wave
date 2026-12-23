@@ -41,7 +41,7 @@ import {
 import { usePendingInvites } from "./invites";
 import { openMemberCard } from "./memberCard";
 import { PersonLine } from "./PersonLine";
-import { openInviteSearch } from "./routes";
+import { leaveCollaboration, openInviteSearch } from "./routes";
 
 const NO_ENTRIES: readonly PlaylistEntryRow[] = [];
 
@@ -49,11 +49,14 @@ export function CollaborationScreen({
   playlist,
   items,
   collaboration,
+  overPlaylist,
 }: {
   playlist: PlaylistRow;
   /** The playlist's songs; undefined until read (every member shows 0 min meanwhile). */
   items: readonly PlaylistEntryRow[] | undefined;
   collaboration: CollaborativePlaylist;
+  /** The playlist's page is underneath: Leave Playlist closes it too. */
+  overPlaylist: boolean;
 }) {
   const { strings, language } = useLocalisation();
   const t = strings.collaboration;
@@ -146,10 +149,7 @@ export function CollaborationScreen({
             onPress={() =>
               owned
                 ? void endCollaborationFlow(target, () => router.back())
-                : void leavePlaylistFlow(target, () => {
-                    router.back();
-                    router.back();
-                  })
+                : void leavePlaylistFlow(target, () => leaveCollaboration(overPlaylist))
             }
           >
             <View className="justify-center" style={{ minHeight: grid.row }}>

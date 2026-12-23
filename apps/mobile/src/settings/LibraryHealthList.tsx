@@ -15,7 +15,7 @@ import { memo, useEffect, useMemo } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 
 import { AlbumCardRow } from "@/catalog/cards/AlbumCard";
-import { CELL, grid } from "@/catalog/grid";
+import { CELL, grid, twoLineRowHeight } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
@@ -39,8 +39,9 @@ import { SongPreview } from "@/songs/SongList";
 import { librarySongEntry, type SongListEntry } from "@/songs/songListSources";
 import { useStagedRows } from "@/songs/stagedRows";
 
+import { useListBottomRoom } from "./BottomAction";
 import { useHealthContext } from "./LibraryHealthPage";
-import { SECTION_GAP, SettingsEditorScreen } from "./SettingsPage";
+import { SettingsEditorScreen } from "./SettingsPage";
 
 /**
  * One problem's list: No Cover lists albums (a cover is an album's; a tap opens it), the others
@@ -59,6 +60,7 @@ export function LibraryHealthList({
   useEffect(() => ensureLibraryHealth(), []);
   const health = count.status === "ready" ? count.health : null;
   useScreenContent(health !== null);
+  const bottomRoom = useListBottomRoom();
   return (
     <SettingsEditorScreen title={list === "left" ? h.left : h.problems[list]}>
       {health === null ? null : list === "cover" ? (
@@ -66,7 +68,7 @@ export function LibraryHealthList({
       ) : (
         <HeldScrollView
           className="flex-1"
-          contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: SECTION_GAP }}
+          contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottomRoom }}
         >
           {list === "left" ? (
             <LeftList health={health} />
@@ -132,7 +134,8 @@ interface CoverRow {
 }
 
 /** A row of No Cover: its rule over the album's row (`CardRow`), one height for every album. */
-const COVER_ROW = grid.row + StyleSheet.hairlineWidth;
+const coverRowHeight = (fontScale: number): number =>
+  twoLineRowHeight(fontScale) + StyleSheet.hairlineWidth;
 const coverRowKey = ({ album }: CoverRow): string => String(album.id);
 const renderCoverRow = ({ item }: { item: CoverRow }) => <CoverAlbumRow {...item} />;
 
@@ -156,8 +159,10 @@ function CoverList({ health }: { health: LibraryHealth }) {
       }),
     [albums, albumRows],
   );
-  const { height } = useWindowDimensions();
-  const shown = useStagedRows(rows, true, height);
+  const { height, fontScale } = useWindowDimensions();
+  const rowHeight = coverRowHeight(fontScale);
+  const shown = useStagedRows(rows, true, height, fontScale);
+  const bottomRoom = useListBottomRoom();
   const ids = health.counts.cover.ids;
   return (
     <LegendList
@@ -166,10 +171,10 @@ function CoverList({ health }: { health: LibraryHealth }) {
       data={shown}
       keyExtractor={coverRowKey}
       renderItem={renderCoverRow}
-      estimatedItemSize={COVER_ROW}
-      getFixedItemSize={() => COVER_ROW}
+      estimatedItemSize={rowHeight}
+      getFixedItemSize={() => rowHeight}
       recycleItems
-      contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: SECTION_GAP }}
+      contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottomRoom }}
       ListHeaderComponent={
         <ListHead
           problem="cover"

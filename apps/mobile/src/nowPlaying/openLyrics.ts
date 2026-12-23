@@ -10,13 +10,20 @@ export const openPlayingLyrics = (): void => {
   openNowPlaying();
 };
 
-/** A Lyrics request from Queue must reveal the player page before switching its view. */
+/**
+ * A Lyrics request from Queue reveals the player page, on Lyrics: already open there, out of
+ * sight, they stay. Elsewhere it switches the view.
+ */
 export const showPlayingLyrics = (
   screen: "player" | "queue" | "related",
+  lyricsShown: boolean,
   showPlayer: () => void,
   toggleLyrics: () => void,
 ): void => {
-  if (screen === "queue") showPlayer();
+  if (screen === "queue") {
+    showPlayer();
+    if (lyricsShown) return;
+  }
   toggleLyrics();
 };
 

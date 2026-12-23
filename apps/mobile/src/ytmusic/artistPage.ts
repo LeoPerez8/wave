@@ -31,6 +31,7 @@ import {
   saveYtArtistAnswer,
   useSavedYtArtist,
 } from "./artistSection";
+import { useBeenOnline } from "./beenOnline";
 import { YtMusicError } from "./YtMusic";
 import { useLoadedLibraryFinder, type FindInLibrary } from "./libraryFinder";
 
@@ -173,7 +174,8 @@ export const useYtArtistPage = (
   // Settled once is enough for this artist: a later menu or selection must not take the page back to loading.
   const settled = useSettledOnce(key);
   const [offlineHint, setOfflineHint] = useState(initiallyOffline);
-  const connected = !offlineHint && online();
+  const beenOnline = useBeenOnline();
+  const connected = !offlineHint && beenOnline;
   const [retry, setRetry] = useState(0);
   const context = {
     enabled,

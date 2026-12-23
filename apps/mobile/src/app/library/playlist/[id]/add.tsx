@@ -1,4 +1,5 @@
 import { useLocalisation } from "@/localisation/localisation";
+import IconSearch from "@tabler/icons-react-native/IconSearch";
 import {
   playlistAddVisit,
   playlistSongKey,
@@ -12,6 +13,7 @@ import { useLocalSearchParams } from "expo-router";
 import { useCallback, useDeferredValue, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
 
+import { EmptyState } from "@/components/EmptyState";
 import { Text } from "@/components/Text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -19,7 +21,7 @@ import type { SongRow } from "@wave/client";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 import { CELL, grid } from "@/catalog/grid";
 import { SearchField } from "@/search/SearchField";
-import { songResults } from "@/search/rows";
+import { noSongsMessage, songResults } from "@/search/rows";
 import { useSearchIndex } from "@/search/searchIndex";
 import { useYtMusicSongsSection } from "@/search/ytMusicSearch";
 import { useSearchDownloads, useHeldYtSectionView, useSongsInPlace } from "@/ytmusic/songsInPlace";
@@ -54,7 +56,7 @@ const ignore = (): void => undefined;
 
 /** The focused, song-only search that adds songs to one playlist without playing them. */
 export default function AddPlaylistSongsScreen() {
-  const { strings } = useLocalisation();
+  const { language, strings } = useLocalisation();
   const { id } = useLocalSearchParams<{ id: string }>();
   const playlistId = parseId(id);
   const detail = usePlaylist(playlistId);
@@ -80,7 +82,7 @@ export default function AddPlaylistSongsScreen() {
           }),
     [index, query, downloads],
   );
-  const ytSection = useYtMusicSongsSection(query);
+  const { section: ytSection, searching, block } = useYtMusicSongsSection(query);
   const ytView = useHeldYtSectionView(ytSection, library?.library, holding.held);
   const placed = useSongsInPlace(holding, ytView?.songs ?? NO_YT_SONGS, find);
   const songs = useMemo<readonly AddSong[]>(
@@ -176,6 +178,7 @@ export default function AddPlaylistSongsScreen() {
     [shownVisit, toggle],
   );
   const renderSong = useCallback((song: AddSong) => asListEntry(song), []);
+  const noResults = results !== null && !searching && songs.length === 0;
   return (
     <View className="flex-1 bg-background">
       <View style={{ paddingTop: insets.top + 16, paddingHorizontal: grid.margin, gap: CELL }}>
@@ -192,6 +195,12 @@ export default function AddPlaylistSongsScreen() {
       </View>
       {query.trim() === "" ? (
         <View className="flex-1" />
+      ) : noResults ? (
+        <EmptyState
+          icon={IconSearch}
+          title={strings.playbackText.noResults}
+          message={noSongsMessage(query, ytView, block, language)}
+        />
       ) : (
         <SongList
           className="flex-1"
