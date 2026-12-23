@@ -96,6 +96,7 @@ import {
   resendStars,
   songFavoriteId,
   songOfFavoriteId,
+  readStarFileKey,
   starFileKey,
   starFiled,
 } from "./stars.ts";
@@ -1024,7 +1025,7 @@ const starAlias = (prefix: string) =>
  * (a Library favorite; the one it's held under when a file has it or the account still has that
  * song, else its first file's); one without, under the id the account holds it under, carrying the
  * song it streams (`selectFavoriteWithoutFile`). A `yt:` id it no longer goes up under goes
- * up removed (Core's `starLeftId`). A star with no id stays on this phone, marked pushed.
+ * up removed (Core's `starLeftId`), as does any other once it's unstarred. A star with no id stays on this phone, marked pushed.
  */
 const unpushedStars = (
   db: LibraryDatabase,
@@ -1069,8 +1070,11 @@ const starRows = (db: LibraryDatabase, star: UnpushedStar, mark: Mark): SyncFavo
     });
     const changed = { changedAt: star.changedAt, phoneId: star.phoneId };
     const left = starLeftId(star.syncId, id);
-    const gone: SyncFavorite[] = left === null ? [] : [{ id: left, ...changed, deleted: true }];
-    if (star.deleted !== 0) return [...gone, { id, ...changed, deleted: true }];
+    const removal = (from: string): SyncFavorite => ({ id: from, ...changed, deleted: true });
+    // Unstarred, it leaves every id the account holds it under: another phone may hold it under
+    // the key a file here had before a retag.
+    if (star.deleted !== 0) return [...new Set([star.syncId ?? id, id])].map(removal);
+    const gone = left === null ? [] : [removal(left)];
     // A Library favorite clears the song the account may hold for it, but one leaving a `yt:` id
     // (its song downloaded) carries the song: a phone without the file finds it by its video. So
     // does one whose song the account removed (Remove from Library on another phone, which this
@@ -2002,15 +2006,21 @@ export const keepOneEntryPerSong = (
   }
 };
 
+/** Whether two changes carry one stamp: a star's move sends the id it leaves and the one it takes so. */
+const alike = (
+  a: Pick<SyncRow, "changedAt" | "phoneId">,
+  b: Pick<SyncRow, "changedAt" | "phoneId"> | undefined,
+): boolean => a.changedAt === b?.changedAt && a.phoneId === b.phoneId;
+
 /**
  * A star from the account, on its song (`stars.ts`): the song of the phone's Track of its
  * recording key, else the song its id names (`songOfFavoriteId`), else the song it carries,
  * linked (Core's `linkSong`), so a file of it this phone has or downloads later is that song.
  * A Library favorite of a song this phone has nothing of waits in `sync_pending` until it
- * has. Kept when newer than the song's star; a removal reaches the star only under the id the
- * account holds it under, another phone's file being starred under another, or under the
- * song's key while the star is still under the `yt:` id it leaves for one (`starFiled`). A star
- * older than the song's unstar made here, under another id, is unstarred there too.
+ * has. Kept when newer than the song's star, the older one's id leaving the account when it's
+ * another (one star, one id). A removal reaches the star only under the id the account holds it
+ * under, or it goes up under now, or under the song's key while the star is still under the `yt:`
+ * id it leaves for one (`starFiled`); under any other it waits for a file here with that key.
  */
 const applyFavorite = (
   tx: LibraryDatabase,
@@ -2039,8 +2049,7 @@ const applyFavorite = (
     held !== undefined &&
     held.deleted &&
     !row.deleted &&
-    row.changedAt === held.changedAt &&
-    row.phoneId === held.phoneId &&
+    alike(row, held) &&
     row.id !== held.syncId;
   if (held !== undefined && !wins(row, held) && !moved) {
     if (row.deleted) return false;
@@ -2048,17 +2057,25 @@ const applyFavorite = (
     // under the key of a file here goes up under that).
     if (held.syncId === null && trackId === undefined)
       tx.update(t).set({ syncId: row.id, pushed: false }).where(eq(t.songId, songId)).run();
-    // Unstarred since, under another id: the account has the star under this one too (the song
-    // downloaded, or tagged otherwise, on another phone), so the unstar goes up under both.
-    if (held.deleted && row.id !== held.syncId) removeAccountStar(tx, row.id, held);
+    // Held under another id: the account has the star under this one too (the song downloaded, or
+    // tagged otherwise, on another phone), and it leaves, or it would outlive the song's unstar.
+    if (row.id !== held.syncId && (held.deleted || held.syncId !== null))
+      removeAccountStar(tx, row.id, held);
     return false;
   }
-  if (row.deleted && held === undefined) return false;
   const syncId = held?.syncId ?? null;
-  const elsewhere = row.deleted && syncId !== null && syncId !== row.id;
+  // Another id than the one it's held under, or goes up under now (its file's key since a retag).
+  const elsewhere =
+    row.deleted && syncId !== null && syncId !== row.id && readStarFileKey(tx, songId) !== row.id;
   // Leaving its `yt:` id for the song's key, which another phone starred and unstarred it under.
   const moving = elsewhere && starLeftId(syncId, row.id) !== null && !yt;
-  if (elsewhere && !moving) return false;
+  if (elsewhere && !moving) {
+    // It waits for a file here with that key: the star would go up under it, unstarred there.
+    if (trackId === undefined && !yt) pend(tx, "favorites", row, { songKey: row.id });
+    return false;
+  }
+  // The star moved to that key and back: stamped alike, it isn't the listener's unstar.
+  if (row.deleted && syncId !== row.id && alike(row, held)) return false;
   const values = {
     ...(row.deleted ? {} : { addedAt: row.addedAt }),
     ...stamp(row),
@@ -2066,11 +2083,16 @@ const applyFavorite = (
     pushed: !moving,
     syncId: moving ? syncId : row.id,
   };
+  // The id it was held under leaves the account, as above.
+  if (!row.deleted && syncId !== null && syncId !== row.id && !moved)
+    removeAccountStar(tx, syncId, row);
   if (held !== undefined) tx.update(t).set(values).where(eq(t.songId, songId)).run();
   else
     tx.insert(t)
       .values({ songId, addedAt: row.changedAt, ...values })
       .run();
+  // An unstar of a song never starred here is kept, as a merge may bring it a star, and shows nothing.
+  if (row.deleted && held === undefined) return false;
   // On a phone with the song's file, it goes up again under a file's key (`starFiled`): one held
   // under its Track's key is already.
   if (!row.deleted && trackId === undefined) starFiled(tx, songId);

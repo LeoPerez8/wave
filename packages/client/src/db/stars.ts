@@ -226,6 +226,12 @@ export const starFileKey = sql`coalesce(
   (SELECT t.recording_key FROM song_files AS f JOIN tracks AS t ON t.id = f.track_id
     WHERE f.song_id = s.song_id AND t.recording_key IS NOT NULL ORDER BY t.id LIMIT 1))`;
 
+/** The recording key the song [songId]'s star goes up under (`starFileKey`); null with no file or star. */
+export const readStarFileKey = (db: LibraryDatabase, songId: number): string | null =>
+  db.all<{ key: string | null }>(
+    sql`SELECT ${starFileKey} AS "key" FROM song_stars AS s WHERE s.song_id = ${songId}`,
+  )[0]?.key ?? null;
+
 /**
  * Forgets the waiting removals of ids a star here is live under: a file retagged and back, or
  * given the account's key, left the id and came back to it, and the removal, stamped like the

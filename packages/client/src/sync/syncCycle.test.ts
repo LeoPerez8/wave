@@ -3,9 +3,11 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
+  albumVersionDuplicates,
   missingSongTrack,
   normalizeTrack,
   recordingKey,
+  replacementDuplicateFix,
   ytFavoriteWithoutFile,
   type PlayEvent,
   type SyncSongFields,
@@ -59,6 +61,8 @@ import {
   selectPlaylists,
 } from "../db/playlists.ts";
 import { saveImportedPlays } from "../db/blackPlayer.ts";
+import { listFavoriteEntries } from "../db/favoritesList.ts";
+import { fixReplacementDuplicate, selectDuplicateCheckFiles } from "../db/replacementDuplicates.ts";
 import { trackPlayTotals } from "../db/stats.ts";
 import {
   addTrack,
@@ -2534,6 +2538,58 @@ describe("a favorite between devices (#2649)", () => {
     }
   });
 
+  test("retagged and then unstarred before a sync, it's unstarred on the other phone too", async () => {
+    const service = testSyncService();
+    const phones = [await phone(service), await phone(service)] as const;
+    // Each phone in turn, as the higher phone id wins a tie.
+    for (const [round, [a, b]] of [phones, [phones[1], phones[0]] as const].entries()) {
+      const tags = round === 0 ? { trackNumber: undefined } : {};
+      setFavorites(a.db, [a.track("Lucky")], true, 1_000_000 * (round + 1));
+      await settle(a, b);
+      for (const each of phones) assert.deepEqual(starred(each), ["Lucky"]);
+      a.retag(LUCKY, tags);
+      setFavorites(a.db, [a.track("Lucky")], false, 1_000_000 * (round + 1) + 1_000);
+      await settle(a, b);
+      for (const each of phones) assert.deepEqual(starred(each), [], `round ${round}`);
+    }
+  });
+
+  test("unstarred under the number both phones gave the song, it's unstarred on both", async () => {
+    const service = testSyncService();
+    const song = { ...LUCKY, trackNumber: undefined };
+    const a = await phone(service, [song]);
+    const b = await phone(service, [song]);
+    await settle(a, b);
+    a.retag(song, { trackNumber: 11 });
+    setFavorites(b.db, [b.track("Lucky")], true, 1_000_000);
+    await b.sync({ songsChanged: true });
+    b.retag(song, { trackNumber: 11 });
+    setFavorites(a.db, [a.track("Lucky")], true, 1_001_000);
+    setFavorites(a.db, [a.track("Lucky")], false, 1_002_000);
+    await a.sync({ songsChanged: true });
+    b.retag(song, {});
+    await settle(b, a);
+    for (const each of [a, b]) assert.deepEqual(starred(each), []);
+  });
+
+  test("starred on two phones under two keys, a later unstar leaves neither on the account", async () => {
+    // b starred its file under the key it took from the account before a's star, on the old one.
+    const service = testSyncService();
+    const a = await phone(service);
+    const b = await phone(service);
+    await settle(a, b);
+    setFavorites(a.db, [a.track("Lucky")], true, 1_000_000);
+    b.retag(LUCKY, { trackNumber: undefined });
+    setFavorites(b.db, [b.track("Lucky")], true, 1_001_000);
+    await a.sync();
+    await settle(b, a);
+    assert.equal(live(service).length, 1);
+    setFavorites(b.db, [b.track("Lucky")], false, 1_002_000);
+    await settle(b, a);
+    for (const each of [a, b]) assert.deepEqual(starred(each), []);
+    assert.deepEqual(live(service), []);
+  });
+
   test("starred on two phones whose files are tagged differently, the later unstar holds, whichever syncs first", async () => {
     for (const first of ["a", "b"]) {
       for (const joined of [true, false]) {
@@ -3442,6 +3498,179 @@ describe("playlist entries of songs whose files are gone for a while (#2648)", (
     a.loseFiles(["Lucky (Remastered)"]);
     await settled(a);
     assert.deepEqual(entries(a.db), [["Lucky", true]]);
+  });
+});
+
+/** Wave's check for a music video the Library has on an album: the two become one song (#2650). */
+const mergeVideos = (on: Phone): number => {
+  const pairs = albumVersionDuplicates(selectDuplicateCheckFiles(on.db), []);
+  for (const pair of pairs) {
+    const lengths = { old: pair.old.durationMs, new: pair.new.durationMs };
+    const fix = replacementDuplicateFix(pair, lengths, "albumVersion");
+    assert.ok(fix.kind === "fix" && fixReplacementDuplicate(on.db, creditSplits(), fix, on.now()));
+  }
+  return pairs.length;
+};
+
+describe("retags, merges, stars and playlist entries together, on two phones (#2636)", () => {
+  const VIDEO: Song = {
+    title: "Lucky (Official Video)",
+    artist: "Radiohead",
+    durationMs: 275_000,
+    videoId: "vLuckyMV",
+  };
+  const SONGS: readonly Song[] = [...UNNUMBERED, { ...EXIT_MUSIC, videoId: "vExit" }];
+  /** The song a title is: the video and the album's Lucky are one once merged. */
+  const songOf = (title: string) => (title === VIDEO.title ? LUCKY.title : title);
+
+  test("a song unstarred on one phone whose starred video joins it on the other ends alike on both", async () => {
+    const service = testSyncService();
+    const a = await phone(service, SONGS);
+    const b = await phone(service, SONGS);
+    await settled(a, b);
+    setFavorites(b.db, [b.addFile(VIDEO)], true, 1_000_000);
+    setFavorites(a.db, [a.track("Lucky")], true, 1_001_000);
+    setFavorites(a.db, [a.track("Lucky")], false, 1_002_000);
+    await settled(a, b);
+    assert.equal(mergeVideos(b), 1);
+    await settled(b, a);
+    // As in every merge, the song is starred when either was.
+    for (const { db } of [a, b])
+      assert.deepEqual(
+        listFavoriteEntries(db).map((each) => each.source === "library" && each.track.title),
+        ["Lucky"],
+      );
+  });
+
+  /** Both phones holding the three songs, after [steps] random changes of [seed], settled. */
+  const run = async (seed: number, steps: number) => {
+    let state = seed * 7_919;
+    const pick = (count: number) => {
+      state = (state * 48_271) % 2_147_483_647;
+      return state % count;
+    };
+    const service = testSyncService();
+    const phones = [await phone(service, SONGS), await phone(service, SONGS)] as const;
+    createPlaylist(phones[0].db, "Drive", [], phones[0].now());
+    await settled(...phones);
+    const starred = new Map<string, boolean>();
+    const added = new Set<string>();
+    const takenOut = new Map<string, string>();
+    const plays: number[] = [];
+    const did: string[] = [];
+    let videoStarred = false;
+    let videoAdded = false;
+    let merged = false;
+    for (let step = 1; step <= steps; step++) {
+      // One time for both phones, so the later of two changes is the listener's last.
+      for (const each of phones) while (each.now() < step * 20_000 + 100_000);
+      const on = phones[pick(2)] as Phone;
+      const song = SONGS[pick(SONGS.length)] as Song;
+      const what = pick(12);
+      const play = (trackId: number, { durationMs }: Song) => {
+        const startedAt = on.now();
+        const event = played(trackId, startedAt, { durationMs });
+        endPlay(on.db, recordPlay(on.db, event), event);
+        plays.push(startedAt);
+      };
+      const add = (trackId: number, title: string) => {
+        const [playlist] = selectPlaylists(on.db);
+        addToPlaylist(on.db, playlist?.id ?? -1, [{ source: "library", trackId }], on.now());
+        added.add(songOf(title));
+      };
+      const track = on.track(song.title);
+      if (what <= 1) {
+        // Any number on the one with a video; on the others, their number or none.
+        const number = song.videoId === undefined ? song.durationMs! % 7 : 1 + pick(9);
+        on.retag(song, { trackNumber: pick(2) === 0 ? number : undefined });
+      } else if (what === 2 || what === 3) {
+        // Marked so already, it changes nothing.
+        if (selectFavoriteTrackIds(on.db).includes(track) === (what === 2)) continue;
+        setFavorites(on.db, [track], what === 2, on.now());
+        starred.set(song.title, what === 2);
+        // Once the video and Lucky are one song, an unstar takes the star of both.
+        if (merged && what === 3 && song.title === LUCKY.title) videoStarred = false;
+      } else if (what === 4 || what === 5) add(track, song.title);
+      else if (what === 6 && step % 3 === 0) {
+        const [playlist] = selectPlaylists(on.db);
+        const items = selectPlaylist(on.db, playlist?.id ?? -1)?.items ?? [];
+        const item = items[pick(items.length + 1)];
+        if (item?.source !== "library") continue;
+        const row = on.db
+          .select()
+          .from(schema.playlistItems)
+          .where(eq(schema.playlistItems.id, item.itemId))
+          .get();
+        takenOut.set(row?.syncId ?? "", songOf(item.track.title));
+        removePlaylistItems(on.db, playlist?.id ?? -1, [item.itemId], on.now());
+      } else if (what === 7) play(track, song);
+      else if (what === 8 && !videoAdded) {
+        videoAdded = true;
+        const id = on.addFile(VIDEO);
+        play(id, VIDEO);
+        if (pick(2) === 0) add(id, VIDEO.title);
+        videoStarred = pick(2) === 0;
+        if (videoStarred) setFavorites(on.db, [id], true, on.now());
+      } else if (what === 9) merged = mergeVideos(on) > 0 || merged;
+      else await on.sync({ songsChanged: true });
+      const name = on === phones[0] ? "a" : "b";
+      did.push(`${name}${what}:${song.title}`);
+    }
+    await settled(...phones);
+    for (const each of phones) mergeVideos(each);
+    await settled(...phones);
+    const why = `seed ${seed}: ${did.join(" ")}`;
+    return { phones, starred, videoStarred, added, takenOut, plays, why };
+  };
+
+  test("both phones end alike, with every song, star, entry and play the listener left", async () => {
+    // Each of these once lost or doubled something.
+    for (const seed of [20, 24, 26, 42, 166, 223, 304, 450]) {
+      const { phones, starred, videoStarred, added, takenOut, plays, why } = await run(seed, 40);
+      const [a, b] = phones;
+      const titles = SONGS.map((song) => song.title).toSorted();
+      const favorites = (each: Phone) =>
+        listFavoriteEntries(each.db).map((favorite) =>
+          songOf(favorite.source === "library" ? favorite.track.title : favorite.song.title),
+        );
+      for (const each of phones) {
+        assert.deepEqual(
+          files(each.db).toSorted(),
+          titles.map((title) => [title, true]),
+          why,
+        );
+        assert.deepEqual(
+          listeningHistory(each.db)
+            .rows.map((row) => row.startedAt)
+            .toSorted((x, y) => x - y),
+          plays,
+          why,
+        );
+        const stars = favorites(each);
+        assert.equal(new Set(stars).size, stars.length, why);
+        for (const [title, on] of starred) {
+          // The video's own star may stay with the song the two are.
+          if (!on && title === LUCKY.title && videoStarred) continue;
+          assert.equal(stars.includes(title), on, `${title}, ${why}`);
+        }
+        const listed = entries(each.db);
+        assert.equal(new Set(listed.map(([title]) => title)).size, listed.length, why);
+        assert.ok(
+          listed.every(([, filed]) => filed),
+          why,
+        );
+        for (const id of liveEntryIds(each)) assert.ok(!takenOut.has(id), why);
+        for (const title of added)
+          if (![...takenOut.values()].includes(title))
+            assert.ok(
+              listed.some(([held]) => held === title),
+              `${title}, ${why}`,
+            );
+      }
+      assert.deepEqual(favorites(b).toSorted(), favorites(a).toSorted(), why);
+      assert.deepEqual(entries(b.db), entries(a.db), why);
+      assert.deepEqual(liveEntryIds(b), liveEntryIds(a), why);
+    }
   });
 });
 

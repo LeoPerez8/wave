@@ -81,6 +81,20 @@ describe("fileOfAccountSong", () => {
     assert.equal(fileOfAccountSong(song(key("Intro", 7)), [intro]), null);
   });
 
+  test("two phones' own numbers for one video on one album are one song, each keeping its key", () => {
+    const video = { videoId: "lucky" };
+    const theirs = song(key("Lucky", 11), video);
+    const own = { ...video, account: heldByB };
+    assert.deepEqual(fileOfAccountSong(theirs, [file(key("Lucky", 10), own)]), {
+      ids: [1],
+      takesKey: false,
+    });
+    // On another album it's that album's song, and one phone's two keys are two songs.
+    assert.equal(fileOfAccountSong(theirs, [file(key("Lucky", 10, "Best Of"), own)]), null);
+    const both = { ...own, account: { ...heldByB, phoneId: "a" } };
+    assert.equal(fileOfAccountSong(theirs, [file(key("Lucky", 10), both)]), null);
+  });
+
   test("another album, version, length or place on the album is another song", () => {
     const lucky = song(key("Lucky", 11));
     assert.equal(fileOfAccountSong(lucky, [file(key("Lucky", 11, "Help"))]), null);

@@ -68,15 +68,17 @@ const sameVideo = (song: AccountSong, file: AccountSongFile<unknown>): boolean =
   file.account.changedAt <= song.changedAt;
 
 /**
- * Whether [song] and [file] are the same song (or title) on the same album, with one track number
- * at most between them. Titles of symbols alone all read as an empty one. A phone that put both keys in the account has two songs.
+ * Whether [song] and [file] are one song on the same album: downloaded from the same video, or the
+ * same song (or title) with one track number at most between them. Titles of symbols alone all
+ * read as an empty one. A phone that put both keys in the account has two songs.
  */
 const alike = (song: AccountSong, file: AccountSongFile<unknown>): boolean => {
   const [theirs, own] = [partsOf(song.recordingKey), partsOf(file.recordingKey)];
+  const sameTitle = file.sameSong || (own.title !== "" && own.title === theirs.title);
+  const onePlace = own.place === null || theirs.place === null || own.place === theirs.place;
   return (
     own.album === theirs.album &&
-    (file.sameSong || (own.title !== "" && own.title === theirs.title)) &&
-    (own.place === null || theirs.place === null || own.place === theirs.place) &&
+    ((song.videoId !== null && song.videoId === file.videoId) || (sameTitle && onePlace)) &&
     (file.account === null || file.account.deleted || file.account.phoneId !== song.phoneId)
   );
 };
@@ -87,8 +89,8 @@ const alike = (song: AccountSong, file: AccountSongFile<unknown>): boolean => {
  * within 3 s. In order:
  * 1. the files with its key;
  * 2. the files of the same video, retagged (`sameVideo`);
- * 3. the files of the same song or title on the same album, one of the two without a track number
- *    (`alike`). Another album is another song.
+ * 3. the files of the same video on the same album, or of the same song or title there with one of
+ *    the two without a track number (`alike`). Another album is another song.
  * It is left untold when files with different keys fit alike, when files of one key differ in
  * length (two recordings), or when one of [others], the account's other songs no file here has,
  * fits as well.
