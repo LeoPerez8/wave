@@ -174,6 +174,8 @@ test("a screen under a push is frozen, whatever hidden tabs do (#1423, #1535)", 
   for (const [file, text] of stacks) {
     for (const [stack] of text.matchAll(/<Stack(?![.\w])[^>]*?(?:\/>|>)/gs)) {
       assert.match(stack, /screenOptions=\{screenOptions\}/, `${file}: ${stack}`);
+      // A frozen screen follows the theme through its layout's `UniwindRoot` (#2698).
+      assert.match(stack, /screenLayout=\{pageScreenLayout\}/, `${file}: ${stack}`);
     }
     assert.match(text, /const screenOptions = useStackScreenOptions\(\);/, file);
   }

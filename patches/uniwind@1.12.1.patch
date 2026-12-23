@@ -1,0 +1,249 @@
+diff --git a/dist/module/components/UniwindRoot.d.ts b/dist/module/components/UniwindRoot.d.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..c204d134ee4f19c128fdcc70434844175b4440ee
+--- /dev/null
++++ b/dist/module/components/UniwindRoot.d.ts
+@@ -0,0 +1,3 @@
++import React from 'react';
++/** Follows the theme, variables and window once for every element under it (Wave). */
++export declare const UniwindRoot: React.FC<React.PropsWithChildren>;
+diff --git a/dist/module/index.d.ts b/dist/module/index.d.ts
+index 985a9700d877fa607f632f86d30db16952c88c07..1e9a0336da379206fccb7ef4091bdbc75dca6be6 100644
+--- a/dist/module/index.d.ts
++++ b/dist/module/index.d.ts
+@@ -1,6 +1,7 @@
+ export * from './components/LayoutDirection';
+ export * from './components/ScopedTheme';
+ export * from './components/ScopedVariables';
++export { UniwindRoot } from './components/UniwindRoot';
+ export { Uniwind } from './core';
+ export type { ThemeName, UniwindConfig } from './core/types';
+ export { withUniwind } from './hoc';
+diff --git a/dist/module/index.js b/dist/module/index.js
+index 52dd1c601f0ee28c322b33c852b636007b63562e..6ee1ae6ed31dbaa9893f6885cd48bf8d9429927f 100644
+--- a/dist/module/index.js
++++ b/dist/module/index.js
+@@ -1,6 +1,8 @@
+ export * from "./components/LayoutDirection/index.js";
+ export * from "./components/ScopedTheme/index.js";
+ export * from "./components/ScopedVariables/index.js";
++// Wave: on the web CSS follows the theme by itself.
++export const UniwindRoot = ({ children }) => children;
+ export { Uniwind } from "./core/index.js";
+ export { withUniwind } from "./hoc/index.js";
+ export { useCSSVariable, useResolveClassNames, useUniwind } from "./hooks/index.js";
+diff --git a/src/components/UniwindRoot.tsx b/src/components/UniwindRoot.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..5d052a67751a98b63661a14dae499890b42c5438
+--- /dev/null
++++ b/src/components/UniwindRoot.tsx
+@@ -0,0 +1,34 @@
++import React, { useLayoutEffect, useMemo, useReducer } from 'react'
++import { StyleDependency } from '../common/consts'
++import { UniwindContext, useUniwindContext } from '../core/context'
++import { UniwindListener } from '../core/listener'
++
++const everything = Object.values(StyleDependency).filter(dependency => typeof dependency === 'number')
++const getRevision = () => UniwindListener.getSnapshot(everything)
++
++/**
++ * Wave: follows the theme, variables and window once for every element under it, which reads
++ * the revision through its context instead of subscribing. Context reaches memoised elements, but
++ * React drops a change that comes while a tree is suspended, as a frozen screen is: put one inside
++ * each screen that freezes too. Showing the screen runs its layout effect again, which catches up.
++ */
++export const UniwindRoot: React.FC<React.PropsWithChildren> = ({ children }) => {
++    const outer = useUniwindContext()
++    const [revision, update] = useReducer(getRevision, undefined, getRevision)
++    const value = useMemo(() => ({ ...outer, revision }), [outer, revision])
++
++    useLayoutEffect(() => {
++        // A change since the last render: as this mounted, or while the screen was frozen.
++        if (getRevision() !== revision) {
++            update()
++        }
++
++        return UniwindListener.subscribe(update, everything)
++    }, [revision])
++
++    return (
++        <UniwindContext.Provider value={value}>
++            {children}
++        </UniwindContext.Provider>
++    )
++}
+diff --git a/src/components/native/Text.tsx b/src/components/native/Text.tsx
+index 5d375a6d79dbe8b1fe4b6950f042a1bdbc5b03b8..92fa21ea4c7cdf50df0772469719fc01641f1fa5 100644
+--- a/src/components/native/Text.tsx
++++ b/src/components/native/Text.tsx
+@@ -1,6 +1,6 @@
+-import { useState } from 'react'
+ import type { TextProps } from 'react-native'
+ import { Text as RNText } from 'react-native'
++import { jsx } from 'react/jsx-runtime'
+ import type { ComponentState } from '../../core/types'
+ import { copyComponentProperties } from '../utils'
+ import { useAccentColor } from './useAccentColor'
+@@ -10,29 +10,26 @@ type StyleWithWebkitLineClamp = {
+     WebkitLineClamp?: number
+ }
+ 
++// Wave: no press state, so `active:` classes have no effect on a Text.
++const enabled = { isPressed: false, isDisabled: false } satisfies ComponentState
++const disabled = { isPressed: false, isDisabled: true } satisfies ComponentState
++
+ export const Text = copyComponentProperties(RNText, (props: TextProps) => {
+-    const [isPressed, setIsPressed] = useState(false)
+-    const state = {
+-        isPressed,
+-        isDisabled: Boolean(props.disabled),
+-    } satisfies ComponentState
++    const state = props.disabled ? disabled : enabled
+     const style = useStyle(props.className, props, state)
+     const selectionColor = useAccentColor(props.selectionColorClassName, props, state)
+ 
++    // Wave: with no class the props go through as they are.
++    if (!props.className && !props.selectionColorClassName) {
++        return jsx(RNText, props)
++    }
++
+     return (
+         <RNText
+             {...props}
+-            style={[style, props.style]}
++            style={props.style ? [style, props.style] : style}
+             selectionColor={props.selectionColor ?? selectionColor}
+             numberOfLines={(style as StyleWithWebkitLineClamp).WebkitLineClamp ?? props.numberOfLines}
+-            onPressIn={event => {
+-                setIsPressed(true)
+-                props.onPressIn?.(event)
+-            }}
+-            onPressOut={event => {
+-                setIsPressed(false)
+-                props.onPressOut?.(event)
+-            }}
+         />
+     )
+ })
+diff --git a/src/components/native/View.tsx b/src/components/native/View.tsx
+index a4412153d96d0ff21470ed8e8af6ff6c461ae150..84ef3f803f07b6662940a416f3d72fec4c5edf62 100644
+--- a/src/components/native/View.tsx
++++ b/src/components/native/View.tsx
+@@ -1,15 +1,21 @@
+ import type { ViewProps } from 'react-native'
+ import { View as RNView } from 'react-native'
++import { jsx } from 'react/jsx-runtime'
+ import { copyComponentProperties } from '../utils'
+ import { useStyle } from './useStyle'
+ 
+ export const View = copyComponentProperties(RNView, (props: ViewProps) => {
+     const style = useStyle(props.className, props)
+ 
++    // Wave: with no class the props go through as they are.
++    if (!props.className) {
++        return jsx(RNView, props)
++    }
++
+     return (
+         <RNView
+             {...props}
+-            style={[style, props.style]}
++            style={props.style ? [style, props.style] : style}
+         />
+     )
+ })
+diff --git a/src/components/native/useStyle.ts b/src/components/native/useStyle.ts
+index b7d1aafc07c63927e97eeb10c3ebde70e1aa067e..50c6a54b829ba0108c6f2bb76a1159939d857984 100644
+--- a/src/components/native/useStyle.ts
++++ b/src/components/native/useStyle.ts
+@@ -7,9 +7,16 @@ import type { ComponentState } from '../../core/types'
+ export const useStyle = (className: string | undefined, componentProps: Record<string, any>, state?: ComponentState) => {
+     'use no memo'
+     const uniwindContext = useUniwindContext()
+-    const [_, rerender] = useReducer(() => ({}), {})
+     const styleState = UniwindStore.getStyles(className, componentProps, state, uniwindContext)
+ 
++    // Wave: UniwindRoot follows every change. An element has a root above it for life or never, so
++    // the hooks below always run or never do.
++    if (uniwindContext.revision !== null) {
++        return styleState.styles
++    }
++
++    const [_, rerender] = useReducer(() => ({}), {})
++
+     const renderedSnapshot = UniwindListener.getSnapshot(styleState.dependencies)
+ 
+     useLayoutEffect(() => {
+diff --git a/src/core/context.ts b/src/core/context.ts
+index 1fc7cf2ee7c212733fa58029f8f97d4fd9d7de38..07d80ffeb38f79f182c3f6048ce80ca65723f5cb 100644
+--- a/src/core/context.ts
++++ b/src/core/context.ts
+@@ -5,6 +5,8 @@ export const UniwindContext = createContext({
+     scopedTheme: null as ThemeName | null,
+     rtl: null as boolean | null,
+     variables: null as UniwindContextCSSVariables | null,
++    // Wave: raised by UniwindRoot on every change a style can follow; null with no root above.
++    revision: null as number | null,
+ })
+ 
+ export const useUniwindContext = () => use(UniwindContext)
+diff --git a/src/hoc/withUniwind.native.tsx b/src/hoc/withUniwind.native.tsx
+index b4d1cc9588c56f888ba189c13b1c0abef56850cf..aec8e0fd7eaa5f3edad8ac1061cdcbe89f3d0b81 100644
+--- a/src/hoc/withUniwind.native.tsx
++++ b/src/hoc/withUniwind.native.tsx
+@@ -1,5 +1,6 @@
+ import type { ComponentProps } from 'react'
+ import { useCallback, useLayoutEffect, useReducer } from 'react'
++import { jsx } from 'react/jsx-runtime'
+ import type { StyleDependency } from '../common/consts'
+ import { isDefined } from '../common/utils'
+ import { useUniwindContext } from '../core/context'
+@@ -48,6 +49,12 @@ export const withUniwind: WithUniwind = <
+ 
+ const withAutoUniwind = (Component: Component<AnyObject>) => (props: AnyObject) => {
+     const uniwindContext = useUniwindContext()
++
++    // Wave: with no class the props go through as they are.
++    if (uniwindContext.revision !== null && !Object.keys(props).some(isClassProperty)) {
++        return jsx(Component, props)
++    }
++
+     const { dependencies, generatedProps } = Object.entries(props).reduce((acc, [propName, propValue]) => {
+         if (isColorClassProperty(propName)) {
+             const colorProp = classToColor(propName)
+@@ -92,7 +99,10 @@ const withAutoUniwind = (Component: Component<AnyObject>) => (props: AnyObject)
+         return acc
+     }, { generatedProps: {} as AnyObject, dependencies: [] as Array<StyleDependency> })
+ 
+-    useDependencies(dependencies)
++    // Wave: as in useStyle, UniwindRoot follows every change for the elements under it.
++    if (uniwindContext.revision === null) {
++        useDependencies(dependencies)
++    }
+ 
+     return (
+         <Component
+@@ -147,7 +157,10 @@ const withManualUniwind = (Component: Component<AnyObject>, options: Record<Prop
+         return acc
+     }, { generatedProps: {} as AnyObject, dependencies: [] as Array<StyleDependency> })
+ 
+-    useDependencies(dependencies)
++    // Wave: as in useStyle, UniwindRoot follows every change for the elements under it.
++    if (uniwindContext.revision === null) {
++        useDependencies(dependencies)
++    }
+ 
+     return (
+         <Component
+diff --git a/src/index.ts b/src/index.ts
+index a0293b1509521cf6073455d837ee87f69989e640..388a8f2fa92a6f2f21c496a59579b627a16fedd0 100644
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -1,6 +1,7 @@
+ export * from './components/LayoutDirection'
+ export * from './components/ScopedTheme'
+ export * from './components/ScopedVariables'
++export { UniwindRoot } from './components/UniwindRoot'
+ export { Uniwind } from './core'
+ export type { ThemeName, UniwindConfig } from './core/types'
+ export { withUniwind } from './hoc'

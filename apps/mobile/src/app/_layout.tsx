@@ -21,6 +21,7 @@ import { TimingDispatchProbe } from "@/lib/TimingDispatchProbe";
 import type { GestureResponderEvent } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { UniwindRoot } from "uniwind";
 
 import {
   afterFirstSettled,
@@ -297,59 +298,62 @@ export default function RootLayout() {
   useEffect(() => startupStep("after the first mount"), []);
 
   return (
-    <GestureHandlerRootView
-      style={{ flex: 1, backgroundColor: background }}
-      onTouchStart={onRootTouchStart}
-      onTouchEnd={onRootTouchEnd}
-      onTouchCancel={onRootTouchCancel}
-    >
-      {PERF_ENABLED ? <PerfProbe /> : null}
-      {/* When the routing queue hands a step's navigation over: the line's dispatch (#1600). */}
-      <TimingDispatchProbe />
-      {/* Lets library screens open inside the tab they were opened from. The root itself
-          doesn't follow the route: that would render it and Now Playing on every navigation. */}
-      <FollowCurrentRoute />
-      <AndroidBack />
-      {/* The language and its text, for every screen and overlay below. */}
-      <LocalisationProvider>
-        <SafeAreaProvider>
-          <StatusBar style="auto" />
-          {/* A Look's preview floats over every screen, Now Playing included (#1839). */}
-          <OverlayHost floating={granted ? <LookPreviewHost /> : null}>
-            <UnderNowPlaying>
-              <Stack
-                screenListeners={timingStackListeners}
-                screenLayout={pageScreenLayout}
-                screenOptions={screenOptions}
-              >
-                <Stack.Protected guard={granted}>
-                  <Stack.Screen name="(tabs)" />
-                  {/* A Recap's stories cover the whole screen, mini player and tab bar too. */}
-                  <Stack.Screen
-                    name="recap/[id]"
-                    options={{ animation: "fade_from_bottom", gestureEnabled: false }}
-                  />
-                  {/* DJ covers them too: its Done bar takes the mini player's place. */}
-                  <Stack.Screen name="dj" options={{ animation: "fade_from_bottom" }} />
-                </Stack.Protected>
-                <Stack.Protected guard={!granted}>
-                  <Stack.Screen name="access" options={{ animation: "fade" }} />
-                </Stack.Protected>
-              </Stack>
-            </UnderNowPlaying>
-            {/* Always mounted, out of sight until opened, so a tap only starts its spring. */}
-            {granted ? (
-              <PerfProfiler id="NowPlayingSheet">
-                <NowPlayingSheet />
-              </PerfProfiler>
-            ) : null}
-            {/* The song share sheet (Share in Now Playing and song menus), over both. */}
-            <SongShareLayer />
-            {/* Opens Library › Playlists › Import's and Export's pickers as overlay cards. */}
-            <YtLibraryPickerHost />
-          </OverlayHost>
-        </SafeAreaProvider>
-      </LocalisationProvider>
-    </GestureHandlerRootView>
+    // Follows the theme, colours and window once for every className below (patches/uniwind, #2698).
+    <UniwindRoot>
+      <GestureHandlerRootView
+        style={{ flex: 1, backgroundColor: background }}
+        onTouchStart={onRootTouchStart}
+        onTouchEnd={onRootTouchEnd}
+        onTouchCancel={onRootTouchCancel}
+      >
+        {PERF_ENABLED ? <PerfProbe /> : null}
+        {/* When the routing queue hands a step's navigation over: the line's dispatch (#1600). */}
+        <TimingDispatchProbe />
+        {/* Lets library screens open inside the tab they were opened from. The root itself
+            doesn't follow the route: that would render it and Now Playing on every navigation. */}
+        <FollowCurrentRoute />
+        <AndroidBack />
+        {/* The language and its text, for every screen and overlay below. */}
+        <LocalisationProvider>
+          <SafeAreaProvider>
+            <StatusBar style="auto" />
+            {/* A Look's preview floats over every screen, Now Playing included (#1839). */}
+            <OverlayHost floating={granted ? <LookPreviewHost /> : null}>
+              <UnderNowPlaying>
+                <Stack
+                  screenListeners={timingStackListeners}
+                  screenLayout={pageScreenLayout}
+                  screenOptions={screenOptions}
+                >
+                  <Stack.Protected guard={granted}>
+                    <Stack.Screen name="(tabs)" />
+                    {/* A Recap's stories cover the whole screen, mini player and tab bar too. */}
+                    <Stack.Screen
+                      name="recap/[id]"
+                      options={{ animation: "fade_from_bottom", gestureEnabled: false }}
+                    />
+                    {/* DJ covers them too: its Done bar takes the mini player's place. */}
+                    <Stack.Screen name="dj" options={{ animation: "fade_from_bottom" }} />
+                  </Stack.Protected>
+                  <Stack.Protected guard={!granted}>
+                    <Stack.Screen name="access" options={{ animation: "fade" }} />
+                  </Stack.Protected>
+                </Stack>
+              </UnderNowPlaying>
+              {/* Always mounted, out of sight until opened, so a tap only starts its spring. */}
+              {granted ? (
+                <PerfProfiler id="NowPlayingSheet">
+                  <NowPlayingSheet />
+                </PerfProfiler>
+              ) : null}
+              {/* The song share sheet (Share in Now Playing and song menus), over both. */}
+              <SongShareLayer />
+              {/* Opens Library › Playlists › Import's and Export's pickers as overlay cards. */}
+              <YtLibraryPickerHost />
+            </OverlayHost>
+          </SafeAreaProvider>
+        </LocalisationProvider>
+      </GestureHandlerRootView>
+    </UniwindRoot>
   );
 }

@@ -11,6 +11,7 @@ import * as Effect from "effect/Effect";
 import { memo, useEffect, useSyncExternalStore, type ReactElement, type ReactNode } from "react";
 import { StyleSheet, useColorScheme, useWindowDimensions } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
+import { UniwindRoot } from "uniwind";
 
 import { ClearRowsContext } from "@/catalog/SwipeableRow";
 import { childStateOf, HeldRootState, sameOptions } from "@/chrome/navigationState";
@@ -36,6 +37,9 @@ import { PageScroll, PageScrollStart, usePageScroll } from "./pageScroll";
  * renderer): it carries the page's main list scroll, which `useListScroll` writes, so the
  * tint scrolls away with the content, and while the option is on it clears the song rows'
  * own ground (`ClearRowsContext`) so the tint shows behind them.
+ *
+ * It holds the screen's own `UniwindRoot` too (#2698): a frozen screen misses a theme change the
+ * app's root passes down, and this one catches up as the screen shows again.
  */
 export function PageGradientScope({
   children,
@@ -48,11 +52,13 @@ export function PageGradientScope({
   const start = useSharedValue(0);
   const on = usePageGradient() !== "off";
   return (
-    <PageScroll value={scroll}>
-      <PageScrollStart value={pushed ? start : null}>
-        <ClearRowsContext value={on}>{children}</ClearRowsContext>
-      </PageScrollStart>
-    </PageScroll>
+    <UniwindRoot>
+      <PageScroll value={scroll}>
+        <PageScrollStart value={pushed ? start : null}>
+          <ClearRowsContext value={on}>{children}</ClearRowsContext>
+        </PageScrollStart>
+      </PageScroll>
+    </UniwindRoot>
   );
 }
 
