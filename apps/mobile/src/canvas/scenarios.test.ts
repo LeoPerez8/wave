@@ -104,6 +104,8 @@ test("the main screens and every Settings route have named scenarios", () => {
     "recent-searches-cleared": "/search",
     "recognized-removed": "/library/recognized",
     "recognized-cleared": "/library/recognized",
+    "recognized-selecting": "/library/recognized",
+    "recognized-menu": "/library/recognized",
     "dislike-removed": "/settings/disliked-songs",
     "music-folders": "/music-folders",
     playlists: "/playlists",
