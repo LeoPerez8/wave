@@ -1496,18 +1496,13 @@ export interface PulledChanges {
   readonly looks: readonly SyncLook[];
 }
 
-interface Changed {
-  songs: boolean;
-  playlists: boolean;
-  favorites: boolean;
-  plays: boolean;
-  playRemovals: boolean;
-  follows: boolean;
-  dismissedSuggestions: boolean;
-  dislikes: boolean;
+/** `PulledChanges` while they are gathered. */
+type Changed = {
+  -readonly [K in Exclude<keyof PulledChanges, "preferences" | "looks">]: PulledChanges[K];
+} & {
   preferences: { key: string; value: string | null }[];
   looks: SyncLook[];
-}
+};
 
 const nothingChanged = (): Changed => ({
   songs: false,
