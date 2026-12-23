@@ -1532,6 +1532,9 @@ export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
   },
   "playback/mixedItems.ts#ownKinds": { bound: "the four item kinds, fixed" },
   "home/mixPreDownload.ts#shown": { bound: "one entry per Home mix section, a fixed few" },
+  "catalog/composedMosaics.ts#composing": {
+    bound: "one per playlist mosaic being drawn, removed once drawn or failed",
+  },
   "catalog/songArtwork.ts#pending": {
     bound: "one per distinct visible cover and size being resolved, removed on settlement",
   },

@@ -1,7 +1,7 @@
 /** A cover already drawn stays drawn while its address changes (#2611). */
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
-import { createElement } from "react";
+import { createElement, Fragment } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
 import { loadWithStubs, nativeStubs, stubModule } from "../perf/renderHarness.ts";
@@ -23,6 +23,10 @@ const phone = {
   /** The covers kept on the device: the uri of each, by the stored address. */
   kept: new Map<string, string>(),
   ytMusic: true,
+  /** What the key-value store holds, which a restart keeps. */
+  stored: new Map<string, string>(),
+  /** Images the artwork provider can't draw. */
+  broken: new Set<string>(),
   /** The album cover known for a video thumbnail, by its address. */
   albumCovers: new Map<string, string>(),
   /** The settled turn cover recovery waits for. */
@@ -31,9 +35,7 @@ const phone = {
 Object.assign(globalThis, { __phone: phone });
 
 const react = JSON.stringify(import.meta.resolve("react"));
-const [{ Mosaic }, { Artwork }] = await loadWithStubs<
-  [typeof import("./Mosaic.tsx"), typeof import("./Artwork.tsx")]
->([import.meta.resolve("./Mosaic.tsx"), import.meta.resolve("./Artwork.tsx")], {
+const stubs = {
   ...nativeStubs("android"),
   // expo-image 58's `rerenderIfNeeded`: a new source loads while the drawn one stays, unless
   // `recyclingKey` changed with it (`clearViewBeforeChangingSource`). A new view starts blank.
@@ -58,10 +60,18 @@ const [{ Mosaic }, { Artwork }] = await loadWithStubs<
       });
       return createElement("image", { image, style });
     };
+    Image.loadAsync = async ({ uri }) => {
+      phone.loads.push(uri);
+      if (phone.broken.has(uri)) throw new Error("not drawn");
+      return { release() {} };
+    };
   `),
   "expo-sqlite/kv-store": stubModule(`
-    const { kept } = globalThis.__phone;
+    const { kept, stored } = globalThis.__phone;
     export const Storage = {
+      getItemSync: key => stored.get(key) ?? null,
+      setItem: async (key, value) => void stored.set(key, value),
+      removeItem: async key => void stored.delete(key),
       getItem: async key => {
         const url = key.slice("covers.saved.u:".length);
         const path = kept.get(url);
@@ -96,7 +106,21 @@ const [{ Mosaic }, { Artwork }] = await loadWithStubs<
   "@/theme/useThemeColor": stubModule(
     `export const useThemeColor = names => (Array.isArray(names) ? names.map(() => "#000") : "#000");`,
   ),
-});
+};
+type MosaicModule = typeof import("./Mosaic.tsx");
+const [{ Mosaic }, { Artwork }] = await loadWithStubs<
+  [MosaicModule, typeof import("./Artwork.tsx")]
+>([import.meta.resolve("./Mosaic.tsx"), import.meta.resolve("./Artwork.tsx")], stubs);
+/** The mosaic as Wave draws it after a restart: nothing in memory, the same phone. */
+const [restarted] = await loadWithStubs<[MosaicModule]>(
+  [`${import.meta.resolve("./Mosaic.tsx")}?restarted=.tsx`],
+  {
+    ...stubs,
+    "./composedMosaics": stubModule(
+      `export * from ${JSON.stringify(`${import.meta.resolve("./composedMosaics.ts")}?restarted=.ts`)};`,
+    ),
+  },
+);
 
 const url = (name: string, side = 120) =>
   `https://lh3.googleusercontent.com/${name}=w${side}-h${side}`;
@@ -138,6 +162,7 @@ beforeEach(() => {
   phone.images.clear();
   phone.loads.length = 0;
   phone.kept.clear();
+  phone.broken.clear();
   phone.albumCovers.clear();
   phone.ytMusic = true;
 });
@@ -148,6 +173,23 @@ afterEach(async () => {
 
 const NAMES = ["a", "b", "c", "d"];
 const mosaicOf = (paths: readonly string[], size = 40) => createElement(Mosaic, { paths, size });
+/** The four images a playlist's cover was before it could be one (#2699). */
+const fourOf = (paths: readonly string[], size = 40) =>
+  createElement(
+    Fragment,
+    null,
+    paths.map((each) =>
+      createElement(Artwork, {
+        identity: { title: "", artist: "", isMosaic: true },
+        key: each,
+        uri: each,
+        size: size / 2,
+        sharp: true,
+      }),
+    ),
+  );
+/** Past the wait before what was drawn is written to the phone. */
+const written = () => new Promise<void>((resolve) => setTimeout(resolve, 2050));
 const views = () => Array.from(phone.images);
 const mosaicFor = (names: readonly string[], side = 192) =>
   `content://dev.leoperez.wave.artwork/mosaic/${side}/${names.map(hash).join("/")}`;
@@ -225,26 +267,111 @@ test("a playlist's cover is one image, from its first frame, in a row and on its
   }
 });
 
-test("online covers show as four until the phone keeps them all, then the image takes over", async () => {
-  for (const visit of ["first", "second"]) {
-    phone.loads.length = 0;
-    await show(mosaicOf(NAMES.map((name) => url(name))));
-    assert.deepEqual(
-      phone.loads,
-      NAMES.map((name) => url(name)),
-      `${visit} visit: its own images, as they always were`,
-    );
-    await act(() => arrive());
-    for (const name of NAMES) phone.kept.set(url(name), file(name));
+/** One visit to a playlist's cover, its covers kept on the phone by the end; what it cost. */
+const visit = async (element: ReturnType<typeof createElement>, names: readonly string[]) => {
+  phone.loads.length = 0;
+  await show(element);
+  const first = phone.images.size;
+  let most = first;
+  await act(() => arrive());
+  for (const name of names) phone.kept.set(url(name), file(name));
+  for (let turn = 0; turn < 2; turn++) {
     await settle();
-    assert.ok(phone.loads.includes(mosaicFor(NAMES)), `${visit} visit: the kept files as one`);
-    assert.deepEqual(quarters(), NAMES, "the covers stay while it loads");
+    most = Math.max(most, phone.images.size);
     await act(() => arrive());
+  }
+  const cost = { loads: phone.loads.length, first, most };
+  await act(() => screen.unmount());
+  screen = undefined as never;
+  return cost;
+};
+
+/** A row's and the page's: the cover's size, its image's, and what four images take on each visit. */
+const SIZES = [
+  [40, 192, "j", { loads: 8, first: 4, most: 4 }],
+  [400, 1536, "n", { loads: 12, first: 8, most: 8 }],
+] as const;
+const fourFrom = (start: string) =>
+  [0, 1, 2, 3].map((at) => String.fromCharCode(start.charCodeAt(0) + at));
+const ONE = { loads: 1, first: 1, most: 1 };
+for (const [size, side, start, main] of SIZES)
+  test(`online covers kept once are one image on every later visit, at ${size}`, async () => {
+    const names = fourFrom(start);
+    const paths = names.map((name) => url(name));
+    const image = mosaicFor(names, side);
+    assert.deepEqual(await visit(fourOf(paths, size), names), main, "as four images, first visit");
+    assert.deepEqual(await visit(fourOf(paths, size), names), main, "and every one after");
+    phone.kept.clear();
+
+    const first = await visit(mosaicOf(paths, size), names);
+    assert.deepEqual(first, { ...main, loads: main.loads - 3 });
+    assert.equal(phone.loads.at(-1), image, "drawn for the next visit, not shown over the four");
+    assert.deepEqual(await visit(mosaicOf(paths, size), names), ONE);
+    assert.deepEqual(phone.loads, [image]);
+  });
+
+test("the first visit after a restart is one image too", async () => {
+  await written();
+  for (const [size, side, start] of SIZES) {
+    const names = fourFrom(start);
+    const paths = names.map((name) => url(name));
+    const element = createElement(restarted.Mosaic, { paths, size });
+    assert.deepEqual(await visit(element, names), ONE);
+    assert.deepEqual(phone.loads, [mosaicFor(names, side)]);
+  }
+});
+
+test("online covers that didn't arrive show from the phone's files, as four images do", async () => {
+  const names = ["r", "s", "t", "u"];
+  for (const name of names) phone.kept.set(url(name), file(name));
+  await show(mosaicOf(names.map((name) => url(name))));
+  await settle();
+  assert.deepEqual(phone.loads, [...names.map((name) => url(name)), ...names.map(file)]);
+  await act(() => arrive());
+  assert.deepEqual(quarters(), names);
+});
+
+test("a remembered image that can't load gives way to the four covers, on later visits too", async () => {
+  const names = ["v", "w", "x", "y"];
+  const paths = names.map((name) => url(name));
+  await visit(mosaicOf(paths), names);
+  await show(mosaicOf(paths));
+  assert.deepEqual(
+    views().map(({ uri }) => uri),
+    [mosaicFor(names)],
+  );
+  await fail(mosaicFor(names));
+  await act(() => arrive());
+  assert.deepEqual(quarters(), names);
+  await act(() => screen.unmount());
+  screen = undefined as never;
+  phone.broken.add(mosaicFor(names));
+  assert.equal((await visit(mosaicOf(paths), names)).first, 4);
+  await show(mosaicOf(paths));
+  assert.equal(phone.images.size, 4, "one that couldn't be drawn isn't remembered");
+});
+
+test("with YT Music off a remembered image still shows from the first frame", async () => {
+  const names = ["1", "2", "3", "4"];
+  const paths = names.map((name) => url(name));
+  await visit(mosaicOf(paths), names);
+  phone.ytMusic = false;
+  assert.deepEqual(await visit(mosaicOf(paths), names), ONE);
+});
+
+test("an edit undone before its image loaded leaves the one image", async () => {
+  for (const edited of [
+    ["a", "b", "c", "e"].map(path),
+    [...NAMES.slice(0, 3).map(path), url("e")],
+  ]) {
+    await show(mosaicOf(NAMES.map(path)));
+    await act(() => arrive());
+    await show(mosaicOf(edited));
+    await show(mosaicOf(NAMES.map(path)));
     assert.deepEqual(
-      views().map(({ uri }) => uri),
-      [mosaicFor(NAMES)],
+      views().map(({ uri, drawn }) => [uri, drawn]),
+      [[mosaicFor(NAMES), mosaicFor(NAMES)]],
     );
-    assert.deepEqual(quarters(), NAMES);
     await act(() => screen.unmount());
     screen = undefined as never;
   }

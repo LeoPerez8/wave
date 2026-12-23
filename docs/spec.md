@@ -1026,9 +1026,13 @@ use originals.
 four are kept on the phone (`mosaicUri`). `ArtworkProvider` (`MosaicStore`) draws it on the image
 loader's threads, named by its covers and a size: 192, 384, 768 or 1536 px, the smallest at least as
 large as it shows. The mosaics stay in the app's cache, up to 96 MB with Auto's, and the ones unused
-longest go first. With a cover online or missing, or an image that can't be drawn, the four covers
-show as separate images; once cover recovery has kept them all, the image loads over them and they
-leave. The provider never downloads a cover for these mosaics. When covers change, those still in the
+longest go first. With a cover missing or not yet kept, or an image that can't be drawn, the four
+covers show as separate images for that visit. Once cover recovery has kept all four, the image is
+drawn without being shown, and Wave remembers it by the covers' addresses and the size
+(`covers.mosaics`, the latest 500): every later visit, also after a restart, shows that one image
+from its first frame. A cover already drawn from its online address isn't loaded again from its
+file, so no visit loads or mounts more images than the four separate covers did. The provider never
+downloads a cover for these mosaics. When covers change, those still in the
 mosaic stay drawn and the others start blank until they load, so a recycled row never shows another
 playlist's. Image captures, the web canvas and a mosaic over 1536 px always use the four.
 
