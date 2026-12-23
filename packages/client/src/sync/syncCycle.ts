@@ -29,10 +29,11 @@ import {
   selectCollaborations,
   selectMemberPlaylists,
 } from "../db/collaborations.ts";
+import { claimAccountSongsSteps } from "../db/claimAccountSongs.ts";
 import type { CreditSplits } from "../db/credits.ts";
 import type { LibraryDatabase } from "../db/database.ts";
 import { joinMovedStars } from "../db/duplicateSongs.ts";
-import { claimAccountSongsSteps, syncMissingSongsSteps } from "../db/missingSongs.ts";
+import { syncMissingSongsSteps } from "../db/missingSongs.ts";
 import { linkPlaylistItemSongsSteps } from "../db/playlistItemSongs.ts";
 import { keepReceivedInvites } from "../db/receivedInvites.ts";
 import { linkSongsSteps } from "../db/songs.ts";

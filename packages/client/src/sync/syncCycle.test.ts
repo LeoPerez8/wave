@@ -2766,19 +2766,112 @@ describe("one song per device, whatever its tags on another (#2647)", () => {
     assert.equal(liveSongs(service).length, 2);
   });
 
-  test("a title corrected on one phone is the same song on the other, by its place on the album", async () => {
-    const service = testSyncService();
-    const typo = { ...LUCKY, title: "Lukcy", trackNumber: 11 };
-    const a = await phone(service, [typo]);
-    const b = await phone(service, [typo]);
-    await a.sync();
-    await b.sync();
-    a.retag(typo, { title: "Lucky" });
-    await a.sync({ songsChanged: true });
-    await settled(b, a);
-    assert.deepEqual(files(b.db), [["Lukcy", true]]);
-    assert.deepEqual(files(a.db), [["Lucky", true]]);
-    assert.deepEqual(liveSongs(service), [["Lucky", 11]]);
+  test("a title, number or album corrected on one phone is the same download on the other", async () => {
+    for (const [was, is] of [
+      [{ title: "Lukcy" }, { title: "Lucky" }],
+      [{ trackNumber: 10 }, { trackNumber: 11 }],
+      [{ album: "OK Computr" }, { album: "OK Computer" }],
+    ] as const) {
+      const wrong = { ...LUCKY, trackNumber: 11, videoId: "vLucky", ...was };
+      const service = testSyncService();
+      const a = await phone(service, []);
+      const b = await phone(service, []);
+      for (const each of [a, b]) each.addFile(wrong);
+      await a.sync({ songsChanged: true });
+      await b.sync({ songsChanged: true });
+      a.retag(wrong, is);
+      await a.sync({ songsChanged: true });
+      await settled(b, a);
+      assert.deepEqual(files(b.db), [[wrong.title, true]]);
+      assert.deepEqual(files(a.db), [["Lucky", true]]);
+      assert.deepEqual(liveSongs(service), [["Lucky", 11]]);
+    }
+  });
+
+  test("a song deleted and another added in its place are two songs, whatever their lengths", async () => {
+    const intro = { ...AIRBAG, title: "Intro", trackNumber: 1 };
+    for (const [old, other] of [
+      [
+        { ...AIRBAG, trackNumber: 1 },
+        { ...AIRBAG, title: "Karma Police", trackNumber: 1 },
+      ],
+      [intro, { ...intro, trackNumber: 7 }],
+      [intro, { ...intro, trackNumber: 7, durationMs: 285_000 }],
+    ] as const) {
+      for (const order of ["delete", "delete, sync", "add"] as const) {
+        const service = testSyncService();
+        const a = await phone(service, [old]);
+        const b = await phone(service, [old]);
+        await settled(a, b);
+        createPlaylist(
+          b.db,
+          "Drive",
+          [{ source: "library", trackId: b.track(old.title) }],
+          b.now(),
+        );
+        await settled(b, a);
+        const gone = a.track(old.title);
+        const add = () => {
+          const file = { ...scanned(other), path: "/Music/other.mp3" };
+          saveBatch(a.db, creditSplits(), [file], [], [], a.now());
+        };
+        if (order === "add") add();
+        removeSongs(a.db, creditSplits(), [gone], a.now());
+        if (order === "delete, sync") await a.sync();
+        if (order !== "add") add();
+        await a.sync({ songsChanged: true });
+        await settled(b, a);
+
+        const why = `${old.title} then ${other.title} ${other.trackNumber}, ${order}`;
+        const key = recordingKey(scanned(old));
+        assert.equal(keyOf(b.db, old.title), key, why);
+        assert.deepEqual(
+          entries(b.db).map(([title]) => title),
+          [old.title],
+          why,
+        );
+        // What b does with its file never reaches a's song.
+        removeSongs(b.db, creditSplits(), [b.track(old.title)], b.now());
+        await settled(b, a);
+        assert.deepEqual(liveSongs(service), [[other.title, other.trackNumber]], why);
+      }
+    }
+  });
+
+  test("two files of one title numbered elsewhere never take one number", async () => {
+    const [one, two] = [
+      { ...AIRBAG, title: "Intro", durationMs: 101_000 },
+      { ...AIRBAG, title: "Intro", durationMs: 100_000 },
+    ];
+    const file = (song: Song, path: string) => ({ ...scanned(song), path });
+    const save = (each: Phone, ...some: IndexedTrack[]) =>
+      saveBatch(each.db, creditSplits(), some, [], [], each.now());
+    // Numbered at once, or one at a time with a sync between; b holds both, or only one.
+    for (const held of [2, 1]) {
+      for (const atOnce of [true, false]) {
+        const service = testSyncService();
+        const a = await phone(service, []);
+        const b = await phone(service, []);
+        const both = [file(one, "/M/1.mp3"), file(two, "/M/2.mp3")];
+        save(a, ...both);
+        save(b, ...both.slice(0, held));
+        await settled(a, b);
+        save(a, file({ ...one, trackNumber: 1 }, "/M/1.mp3"));
+        if (!atOnce) await settled(a, b);
+        save(a, file({ ...two, trackNumber: 7 }, "/M/2.mp3"));
+        await settled(a, b);
+        const tracks = b.db.select().from(schema.tracks).all();
+        const why = `${held} here, ${atOnce ? "at once" : "one at a time"}`;
+        for (const track of tracks)
+          if (track.path !== null)
+            assert.equal(track.recordingKey, recordingKey(scanned(one)), why);
+        assert.deepEqual(
+          tracks.flatMap((track) => (track.path === null ? [track.trackNumber] : [])).toSorted(),
+          [1, 7],
+          why,
+        );
+      }
+    }
   });
 
   test("an entry and a star made on the old tags while the other phone retagged still arrive", async () => {
