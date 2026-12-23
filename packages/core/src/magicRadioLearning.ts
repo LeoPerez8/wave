@@ -15,6 +15,7 @@ import {
 import { djRoundGivenBack, type DjTurn } from "./djRounds.ts";
 import { jamSharedBatchSteps, jamSongMembers, type JamMemberTaste } from "./jamBatch.ts";
 import {
+  countedMagicSignals,
   magicArtistKey,
   magicSongKeys,
   magicSessionIsJam,
@@ -299,7 +300,7 @@ function smoothBatch(
   const { preceding, featureOf } = context;
   if (
     !preceding.artists.length ||
-    session.radioSignals?.some(
+    countedMagicSignals(session.radioSignals ?? []).some(
       (signal) =>
         signal.song.trackId === preceding.trackId &&
         (signal.kind === "skip" || signal.kind === "removed"),

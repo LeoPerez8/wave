@@ -14,6 +14,7 @@ export const itemActionsPtBr: typeof itemActionsEn = {
     removeDislike: "Remover não gostei",
     removeFromPlaylist: "Remover da playlist",
     removeFromQueue: "Remover da fila",
+    removeFromHistory: "Remover do histórico",
     goToAlbum: "Ir para o álbum",
     goToArtist: "Ir para o artista",
     follow: "Seguir",
@@ -50,6 +51,7 @@ export const itemActionsPtBr: typeof itemActionsEn = {
     unfavorite: "Des­favoritar",
     removeFromPlaylist: "Remover",
     removeFromQueue: "Remover",
+    removeFromHistory: "Remover",
     downloadMissingSongs: "Baixar",
   },
   playLabels: {

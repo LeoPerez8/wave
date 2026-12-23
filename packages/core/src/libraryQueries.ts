@@ -57,6 +57,18 @@ export interface LibraryChange {
    * those (their totals, recording keys and credits) stays as it is.
    */
   readonly streamedOnly?: boolean;
+  /**
+   * `plays` that left Listening History or came back to it (#2673): what was learned from the
+   * history is out of date. Removed or undone here, it says which, and a list of plays takes out
+   * or puts back these alone; `any` when the Wave account brought them. Absent: none did.
+   */
+  readonly edited?: PlaysEdit | "any";
+}
+
+/** Plays that left the history (`removed`) or came back to it, by their ids in it. */
+export interface PlaysEdit {
+  readonly removed: boolean;
+  readonly plays: readonly number[];
 }
 
 /**

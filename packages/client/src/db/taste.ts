@@ -13,7 +13,7 @@ import * as schema from "./schema.ts";
 import { tasteFavoritesWithoutFile, tasteSong, withContext } from "./tastePages.ts";
 
 /**
- * Every play of a song still in the Library (one gone has no artist or
+ * Every play not removed of a song still in the Library (one gone has no artist or
  * genre left to weigh) or streamed (`tasteSong`), every song starred with when its star changed
  * (the favorites without a file after the Library's, by their queue id), and
  * every song downloaded from YouTube Music, dated by its file: when it
@@ -36,7 +36,7 @@ export const tasteHistory = (db: LibraryDatabase): TasteHistory => {
       sql`SELECT ${tasteSong} AS song, pe.video_id AS "videoId", pe.started_at AS "startedAt",
         pe.listened_ms AS "listenedMs", pe.end_reason AS "endReason",
         pe.context_type AS "contextKind", pe.context_id AS "contextId"
-      FROM play_events pe ORDER BY pe.started_at, pe.id`,
+      FROM play_events pe WHERE NOT pe.removed ORDER BY pe.started_at, pe.id`,
     )
     .map(withContext)
     .flatMap(({ song, videoId, ...play }) =>

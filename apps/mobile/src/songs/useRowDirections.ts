@@ -1,6 +1,7 @@
 import {
   isDisliked,
   NO_DISLIKES,
+  playRowSwipeDirections,
   songRowSwipeDirections,
   songRowTrackId,
   streamedArtistLink,
@@ -9,7 +10,7 @@ import {
 } from "@wave/core";
 import { useCallback } from "react";
 import type { SongListEntry } from "./songListSources";
-import type { songRowState } from "./songRowState";
+import { songRowState, type SongListSnapshot } from "./songRowState";
 import { useDislikedSongs } from "@/library/dislikes";
 import { useCurrentPath } from "@/library/routes";
 import { lyricsAndGenreLookupsEnabled } from "@/settings/lyricsAndGenre";
@@ -73,5 +74,15 @@ export function useRowDirections(ytMusic: boolean) {
     [here, ytMusic, settings, disliked],
   );
 
-  return { directionsOf, settings, here, disliked };
+  /** A play's row: its song's directions, as that song's own row has them, then the play's. */
+  const playDirectionsOf = useCallback(
+    (song: SongListEntry | null, key: string, snapshot: SongListSnapshot) => {
+      if (song === null) return playRowSwipeDirections(NO_SWIPE, settings);
+      const { state } = songRowState(song, key, snapshot);
+      return playRowSwipeDirections(directionsOf(song, state.starred === true, state), settings);
+    },
+    [directionsOf, settings],
+  );
+
+  return { directionsOf, playDirectionsOf, settings, here, disliked };
 }

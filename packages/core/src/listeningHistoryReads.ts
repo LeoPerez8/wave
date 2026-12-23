@@ -13,6 +13,39 @@ export interface ListeningHistoryPageOf<Row> {
   readonly newer: ListeningHistoryCursor | null;
 }
 
+/** Whether [a] comes before [b] in the history: it started earlier, or its id is lower. */
+const older = (a: ListeningHistoryCursor, b: ListeningHistoryCursor): boolean =>
+  a.startedAt < b.startedAt || (a.startedAt === b.startedAt && a.id < b.id);
+
+/** [page] without the plays [ids]: the same page when it shows none of them. */
+export const historyWithoutPlays = <Row extends ListeningHistoryCursor>(
+  page: ListeningHistoryPageOf<Row>,
+  ids: ReadonlySet<number>,
+): ListeningHistoryPageOf<Row> => {
+  const rows = page.rows.filter((row) => !ids.has(row.id));
+  return rows.length === page.rows.length ? page : { ...page, rows };
+};
+
+/**
+ * [page] with [plays] in their places. A play past either end of what was read stays out: its
+ * own page brings it.
+ */
+export const historyWithPlays = <Row extends ListeningHistoryCursor>(
+  page: ListeningHistoryPageOf<Row>,
+  plays: readonly Row[],
+): ListeningHistoryPageOf<Row> => {
+  const shown = new Set(page.rows.map(({ id }) => id));
+  const back = plays.filter(
+    (play) =>
+      !shown.has(play.id) &&
+      (page.next === null || !older(play, page.next)) &&
+      (page.newer === null || !older(page.newer, play)),
+  );
+  return back.length === 0
+    ? page
+    : { ...page, rows: [...page.rows, ...back].sort((a, b) => (older(a, b) ? 1 : -1)) };
+};
+
 /** The cursor a read older than starts at [play] itself: ids are integers, so none sits between. */
 export const startingAt = (play: ListeningHistoryCursor): ListeningHistoryCursor => ({
   startedAt: play.startedAt,
@@ -36,9 +69,16 @@ export interface ListeningHistoryReads {
   readonly request: (read: ListeningHistoryRead) => void;
   /** Reads after `delay` ms, folded with the other reads scheduled meanwhile. */
   readonly schedule: (read: ListeningHistoryRead, delay: number) => void;
+  /** Takes the plays [ids], removed from the history, out of the rows shown, and reads nothing for it. */
+  readonly remove: (ids: readonly number[]) => void;
+  /** Puts the plays [ids] back in their places (Undo), reading them alone. */
+  readonly restore: (ids: readonly number[]) => void;
   /** Drops what's scheduled; reads going on no longer report. */
   readonly stop: () => void;
 }
+
+/** With fewer rows than this left by a removal, the next page is read: the list may not ask again. */
+const FEW_ROWS = 20;
 
 /**
  * History's page reads, one at a time, starting from the [initial] pages
@@ -46,12 +86,14 @@ export interface ListeningHistoryReads {
  * next one, `refresh` reads again as many rows as are shown. Opened at the
  * play [around] (Go to This Moment), the first refresh reads the plays around
  * it; until `newer` pages reach the newest play, a head read has nothing to
- * join and a refresh reads from the top row shown.
+ * join and a refresh reads from the top row shown. Plays removed and brought back change the
+ * rows shown in place ([readPlays] reads those that came back), however many were loaded.
  */
 export const listeningHistoryReads = <Row extends ListeningHistoryCursor>({
   initial,
   around,
   readPage,
+  readPlays,
   onPage,
   onLoading,
   onError,
@@ -59,7 +101,13 @@ export const listeningHistoryReads = <Row extends ListeningHistoryCursor>({
   readonly initial: ListeningHistoryPageOf<Row>;
   readonly around?: number | undefined;
   readonly readPage: (from: ListeningHistoryFrom) => Promise<ListeningHistoryPageOf<Row>>;
-  readonly onPage: (page: ListeningHistoryPageOf<Row>) => void;
+  /**
+   * The plays [ids] the history lists, in any order. A client that removes no plays itself leaves
+   * it out: `restore` then reads the rows shown again.
+   */
+  readonly readPlays?: (ids: readonly number[]) => Promise<readonly Row[]>;
+  /** [edited]: rows shown may have left or come back, rather than a page or a new play joining. */
+  readonly onPage: (page: ListeningHistoryPageOf<Row>, edited: boolean) => void;
   readonly onLoading: (loading: boolean) => void;
   readonly onError: (error: boolean) => void;
 }): ListeningHistoryReads => {
@@ -71,7 +119,51 @@ export const listeningHistoryReads = <Row extends ListeningHistoryCursor>({
   let more = false;
   /** The same for the page above a moment's, which the list's start asks for. */
   let newer = false;
+  /** Plays removed while a read goes on, which may still hold them. */
+  const removedMeanwhile = new Set<number>();
+  /** Plays to put back once the read going on ends. */
+  let restoring: readonly number[] = [];
   let timer: ReturnType<typeof setTimeout> | undefined;
+  const show = (page: ListeningHistoryPageOf<Row>, edited: boolean): void => {
+    shown = historyWithoutPlays(page, removedMeanwhile);
+    onPage(shown, edited);
+  };
+  /**
+   * What was asked for during the read that just ended, and, if it was a page ([paged]), what is
+   * scheduled too. Plays put back leave that to its time.
+   */
+  const readWaiting = (paged: boolean): void => {
+    if (restoring.length > 0) void bringBack();
+    else if (more) {
+      more = false;
+      void run("more");
+    } else if (newer) {
+      newer = false;
+      void run("newer");
+    } else if (pending !== null && (paged || timer === undefined)) {
+      const next = pending;
+      pending = null;
+      clearTimeout(timer);
+      timer = undefined;
+      void run(next);
+    }
+  };
+  const bringBack = async (): Promise<void> => {
+    const ids = restoring;
+    restoring = [];
+    if (readPlays === undefined) return run("refresh");
+    busy = true;
+    removedMeanwhile.clear();
+    try {
+      const plays = await readPlays(ids);
+      if (active) show(historyWithPlays(shown, plays), true);
+    } catch {
+      if (active) onError(true);
+    } finally {
+      busy = false;
+      if (active) readWaiting(false);
+    }
+  };
   const run = async (read: ListeningHistoryRead): Promise<void> => {
     if (!active) return;
     if (busy) {
@@ -90,20 +182,22 @@ export const listeningHistoryReads = <Row extends ListeningHistoryCursor>({
       if (previous.newer === null) return;
       from = { after: previous.newer };
     } else if (previous.newer !== null) {
-      // Below the newest play: no head to join, and a refresh keeps the rows from the top one.
-      if (read === "head" || top === undefined) return;
-      from = { before: startingAt(top) };
+      // Below the newest play: no head to join, and a refresh keeps the rows from where the
+      // list starts, whose play may have been removed (and come back by Undo).
+      if (read === "head") return;
+      from = { before: startingAt(previous.newer) };
     } else
       from =
         read === "refresh" && top === undefined && around !== undefined
           ? { around }
           : { before: undefined };
     busy = true;
+    removedMeanwhile.clear();
     onLoading(true);
     onError(false);
     try {
       let result = await readPage(from);
-      if (read === "refresh" && top !== undefined) {
+      if (read === "refresh" && (top !== undefined || previous.newer !== null)) {
         // Yield between pages when a Library edit revalidates a long, already opened list.
         while (result.next !== null && result.rows.length < previous.rows.length) {
           await new Promise((resolve) => setTimeout(resolve, 0));
@@ -126,29 +220,14 @@ export const listeningHistoryReads = <Row extends ListeningHistoryCursor>({
           newer: read === "newer" ? result.newer : previous.newer,
         };
       }
-      if (active) {
-        shown = result;
-        onPage(result);
-      }
+      if (active) show(result, read === "refresh");
     } catch {
       if (active) onError(true);
     } finally {
       busy = false;
       if (active) {
         onLoading(false);
-        if (more) {
-          more = false;
-          void run("more");
-        } else if (newer) {
-          newer = false;
-          void run("newer");
-        } else if (pending !== null) {
-          const next = pending;
-          pending = null;
-          clearTimeout(timer);
-          timer = undefined;
-          void run(next);
-        }
+        readWaiting(true);
       }
     }
   };
@@ -163,6 +242,22 @@ export const listeningHistoryReads = <Row extends ListeningHistoryCursor>({
         pending = null;
         if (next !== null) void run(next);
       }, delay);
+    },
+    remove: (ids) => {
+      if (!active) return;
+      const gone = new Set(ids);
+      restoring = restoring.filter((id) => !gone.has(id));
+      if (busy) for (const id of ids) removedMeanwhile.add(id);
+      const left = historyWithoutPlays(shown, gone);
+      if (left === shown) return;
+      show(left, true);
+      if (left.rows.length < FEW_ROWS) void run(left.next !== null ? "more" : "newer");
+    },
+    restore: (ids) => {
+      if (!active || ids.length === 0) return;
+      for (const id of ids) removedMeanwhile.delete(id);
+      restoring = [...restoring, ...ids];
+      if (!busy) void bringBack();
     },
     stop: () => {
       active = false;

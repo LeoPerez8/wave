@@ -58,7 +58,20 @@ const harness = {
     graph: null,
   },
   candidates: [] as unknown[],
-  LibraryStore: service("LibraryStore", { songPlayedBefore: () => Effect.succeed(false) }),
+  /** The plays the history says are removed. */
+  removed: [] as number[],
+  libraryChange: (_change: { kind: string; edited?: unknown }): void => {},
+  /** Each play end's listener: the play log's, then what the session learns. */
+  endings: [] as ((end: PlayEnd & { playId: number | null; removed: boolean }) => void)[],
+  /** What the batch's taste is, once it's derived; null while no batch asks. */
+  batchTaste: (): Effect.Effect<unknown> => Effect.succeed(null),
+  radioRead: (): Effect.Effect<unknown> => Effect.never,
+  ranked: [] as { taste: unknown; signals: number }[],
+  LibraryStore: service("LibraryStore", {
+    songPlayedBefore: () => Effect.succeed(false),
+    removedPlaysAmong: (ids: readonly number[]) =>
+      Effect.sync(() => harness.removed.filter((id) => ids.includes(id))),
+  }),
   YtMusic: service("YtMusic", {}),
   Player: service("Player", {}),
   Queue: service("Queue", {
@@ -86,6 +99,7 @@ const FAKES = {
       get: Effect.succeed(${shared}.snapshot),
     }`,
   },
+  "@/home/artistGenres": { magicProfileOfSteps: `function* () { return () => null; }` },
   "@/lib/discoverSettings": {
     discoverSliders: store(`{ faithfulness: 2, popularity: 2 }`),
     magicQueueMoods: store(`[]`),
@@ -93,6 +107,9 @@ const FAKES = {
   },
   "@/lib/backgroundWork": { freeTurnEffect: `Effect.void` },
   "@/library/dislikes": { dislikedSongsNow: `() => new Set()` },
+  "@/library/libraryChanges": {
+    onLibraryChange: `(listener) => { ${shared}.libraryChange = listener; return () => {}; }`,
+  },
   "@/library/LibraryStore": { LibraryStore: `${shared}.LibraryStore` },
   "@wave/client": { songHasFile: `(song) => song.path !== null` },
   "@/dj/djDone": { djBatchReadMayResume: `() => false` },
@@ -106,9 +123,13 @@ const FAKES = {
   "./magicQueueRadio": {
     magicQueueDjLibraryRanking: `() => Effect.succeed({ matched: [], unknown: [] })`,
     magicQueueFirstRadioSong: `() => Effect.succeed(null)`,
-    magicQueueYtCandidates: `() => Effect.succeed({ candidates: ${shared}.candidates, likedCandidates: [], refilled: null })`,
-    // A late batch: its radios never answer.
-    startMagicRadioRead: `() => Effect.never`,
+    magicQueueYtCandidates: `(session, seeds, library, { taste }) => Effect.sync(() => {
+      ${shared}.ranked.push({ taste, signals: (session.radioSignals ?? []).filter((signal) => !signal.playRemoved).length });
+      return { candidates: ${shared}.candidates, likedCandidates: [], refilled: null };
+    })`,
+    // A late batch: its radios never answer, unless a test has them.
+    startMagicRadioRead: `() => ${shared}.radioRead()`,
+    releaseMagicRadioRead: `() => Effect.void`,
   },
   "./Player": {
     Player: `${shared}.Player`,
@@ -117,7 +138,7 @@ const FAKES = {
   "./PlayHistory": {
     onPlayStarted: `(listener) => { ${shared}.started = listener; return () => {}; }`,
     // The play log listens first, then what the session learns.
-    onPlayEnded: `(listener) => { ${shared}.ended ??= listener; return () => {}; }`,
+    onPlayEnded: `(listener) => { ${shared}.ended ??= listener; ${shared}.endings.push(listener); return () => {}; }`,
   },
   "./Queue": {
     Queue: `${shared}.Queue`,
@@ -140,6 +161,7 @@ const FAKES = {
   },
   "./TasteProfile": {
     latestTasteProfile: `() => null`,
+    tasteProfileForBatch: `() => ${shared}.batchTaste()`,
     tasteProfileForRecommendation: `() => Effect.void`,
   },
   "./ytQueueTracks": { cacheYtCoversInBackground: `() => Effect.void` },
@@ -213,6 +235,12 @@ beforeEach(() => {
   harness.queued = () => {};
   harness.failsToQueue = false;
   harness.ended = null;
+  harness.endings = [];
+  harness.removed = [];
+  harness.ranked = [];
+  harness.candidates = [];
+  harness.batchTaste = () => Effect.succeed(null);
+  harness.radioRead = () => Effect.never;
   queueState.set(EMPTY_QUEUE);
   magicSession.set(null);
 });
@@ -285,4 +313,67 @@ test("Undo of a removal takes back what it taught, even before it was learned", 
   send({ type: "undoRemoveEntries", keys: [keyOf("5")], before: again });
   await learned();
   assert.deepEqual(signals(), ["added 7"]);
+});
+
+/** Time for what a play or a removal taught to be read and saved. */
+const learned = () => new Promise((resolve) => setTimeout(resolve, 30));
+const counted = () =>
+  (magicSession.get()?.radioSignals ?? []).flatMap(({ kind, play, playRemoved }) =>
+    playRemoved ? [] : [`${kind} ${play}`],
+  );
+const playedThrough = (playId: number | null) => {
+  const play = playOf(magicSession.get()!, "1");
+  for (const listener of harness.endings) listener({ play, byNext: false, playId, removed: false });
+};
+/** Plays left the history or came back, here or by the Wave account. */
+const historyEdited = (removed: number[]) => {
+  harness.removed = removed;
+  harness.libraryChange({ kind: "plays", edited: "any" });
+};
+
+test("a play removed after it ended stops counting in the running queue, and Undo puts it back", async () => {
+  await lastSongPlaying();
+  // The same song twice, once by the owner.
+  playedThrough(41);
+  playedThrough(42);
+  await learned();
+  assert.deepEqual(counted(), ["playedThrough 41", "playedThrough 42"]);
+  historyEdited([41]);
+  await learned();
+  assert.deepEqual(counted(), ["playedThrough 42"]);
+  historyEdited([]);
+  await learned();
+  assert.deepEqual(counted(), ["playedThrough 41", "playedThrough 42"]);
+
+  // Removed at once, its own signal still on its way.
+  playedThrough(43);
+  historyEdited([43]);
+  await learned();
+  assert.deepEqual(counted(), ["playedThrough 41", "playedThrough 42"]);
+});
+
+test("a play written or linked, with none removed, asks nothing of the history", async () => {
+  await lastSongPlaying();
+  playedThrough(41);
+  await learned();
+  harness.removed = [41];
+  harness.libraryChange({ kind: "plays" });
+  await learned();
+  assert.deepEqual(counted(), ["playedThrough 41"]);
+});
+
+test("a batch waits for the taste an edit put out of date, and ranks with it", async () => {
+  const taste = { songs: new Map(), artists: new Map(), genres: new Map() };
+  let derived: (() => void) | undefined;
+  harness.radioRead = () => Effect.succeed({});
+  harness.batchTaste = () =>
+    Effect.promise(() => new Promise<void>((resolve) => (derived = resolve))).pipe(
+      Effect.as(taste),
+    );
+  await lastSongPlaying();
+  await learned();
+  assert.equal(harness.ranked.length, 0);
+  derived!();
+  await learned();
+  assert.equal(harness.ranked[0]?.taste, taste);
 });

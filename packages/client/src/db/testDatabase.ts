@@ -53,6 +53,7 @@ const LATER_COLUMNS = [
   "artists.follow_key",
   "playlist_items.match_title",
   "play_events.song_id",
+  "play_events.removed",
   "playlist_items.song_id",
   "tracks.video_type",
 ] as const;
@@ -69,6 +70,7 @@ const LATER_TABLES = {
   song_artists: `(song_id integer NOT NULL, position integer NOT NULL, artist_key text NOT NULL,
     name text NOT NULL, PRIMARY KEY (song_id, position))`,
   song_files: "(track_id integer PRIMARY KEY, song_id integer NOT NULL)",
+  play_removals: "(play_id text PRIMARY KEY, deleted integer)",
   // Migration `0078_genre_classifications`: a deleted track takes its genre copies along.
   genre_copies: "(copy text PRIMARY KEY, recording text NOT NULL)",
 } as const;
@@ -117,7 +119,9 @@ const lendLaterColumns = (db: TestDatabase): void => {
       sql.raw(`SELECT name FROM pragma_table_info('${table}')`),
     );
     if (columns.length === 0 || columns.some((held) => held.name === column)) continue;
-    db.run(sql.raw(`ALTER TABLE ${table} ADD COLUMN ${column} integer`));
+    // Every read leaves out what isn't `NOT removed`, so that one is lent with its default.
+    const empty = name === "play_events.removed" ? "integer NOT NULL DEFAULT 0" : "integer";
+    db.run(sql.raw(`ALTER TABLE ${table} ADD COLUMN ${column} ${empty}`));
     added.push(name);
   }
   lendLaterTables(db);

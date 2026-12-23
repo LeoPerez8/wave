@@ -570,7 +570,7 @@ export function PlaylistDetailViewport({
   /** What a row's menu acts on (its song in its place); null: the row has no native menu. */
   menuTargetOf?: (item: PlaylistEntryRow) => ActionItems | null;
   onSongSwipe?: (item: PlaylistEntryRow, action: RowMenuAction) => void;
-  onSongRemove?: (item: PlaylistEntryRow) => void;
+  onSongRemove?: (item: PlaylistEntryRow) => Promise<boolean> | undefined;
   query?: string;
   finding: boolean;
   reorderable: boolean;
@@ -788,7 +788,7 @@ export function PlaylistDetailViewport({
                   unavailableStreamedVideos.get().has(item.song.videoId))))
           )
             return;
-          if (action === "removeFromPlaylist") onSongRemove?.(item);
+          if (action === "removeFromPlaylist") void onSongRemove?.(item);
           else onSongSwipe?.(item, action);
           return;
         }
