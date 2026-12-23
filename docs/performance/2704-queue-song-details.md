@@ -14,7 +14,7 @@ Undo all read that shape, and an entry is a fraction of a song's details.
 | --------------------------------------------------------------------- | ----------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
 | `playback_state` and `queue_songs`, one transaction                   | `PlaybackPersistence`, 500 ms after a change and on leaving; the position every 5 s | the launch's restore                                                             |
 | The player's copy: memory (`QueueSnapshot`) and files (`ResumeStore`) | `Queue`'s settle, after the Library's                                               | JS picking the queue back up, playback resumption (media controls, Android Auto) |
-| `playback.ytTracks` in the settings store                             | `copyForEarlierVersions`, as Wave leaves the screen                                 | versions from before #2704; this one, for a song `queue_songs` hasn't            |
+| `playback.ytTracks` in the settings store                             | `copyForEarlierVersions`, as Wave leaves the screen and on saves while it's away    | versions from before #2704; this one, for a song `queue_songs` hasn't            |
 
 - **Undo** puts back a queue held in memory; its songs are new to the next save if they were dropped.
 - **Android Auto and Party** change the same queue, so they save as any change does.
@@ -27,8 +27,11 @@ Undo all read that shape, and an entry is a fraction of a song's details.
 2. After it, before the player's copy: the Library has the new queue and the player the one before.
    A song that left stays in `queue_songs` for one more save, so either queue has its songs.
 3. After the player's copy: both have the new queue. Only the copy for earlier versions is behind,
-   and the next time Wave leaves the screen after a save writes it.
+   and the next time Wave leaves the screen writes it, even in a new process that saved nothing.
 
-A rolled back update reads `playback.ytTracks`. It lacks songs only when Wave was killed on screen,
-never left it again and was then rolled back. The copy can go once no version from before #2704 can
-come back.
+A rolled back update reads `playback.ytTracks`. The copy is written when the queue's songs or their
+details differ from the last copy: as Wave leaves the screen, before Install Now's reload, and with
+each save made while Wave isn't on screen (Android Auto, the notification). On screen it waits, since
+it writes every song's details. So it lacks songs when Wave changed the queue on screen, ended there
+(a kill or a crash) and was rolled back before it next left the screen, or when the copy's own write
+failed the last time. The copy can go once no version from before #2704 can come back.

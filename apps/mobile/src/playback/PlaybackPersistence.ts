@@ -117,6 +117,8 @@ export const layer = Layer.effectDiscard(
                 Effect.tap(() =>
                   Effect.sync(() => {
                     savedTracks = tracks;
+                    // Away (Android Auto, the notification), a kill may come with no leaving to hear.
+                    if (AppState.currentState !== "active") copyForEarlierVersions(store);
                   }),
                 ),
               ),

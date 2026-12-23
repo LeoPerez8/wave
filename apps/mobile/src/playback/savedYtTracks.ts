@@ -30,8 +30,11 @@ type Store = Pick<LibraryStore["Service"], "saveQueue" | "savedQueueSongs">;
 
 /** What the database holds, read once: only this module writes it. */
 let saved: SavedQueueSongs<QueueTrack> | null = null;
-/** Earlier versions' copy may not have what's saved: true at the start, as a kill leaves it behind. */
-let copyBehind = true;
+/**
+ * The details last copied for earlier versions, by track id; null until this process copies them,
+ * as a kill may have left the copy behind.
+ */
+let copied: SavedQueueSongs<QueueTrack>["songs"] | null = null;
 
 const savedSongs = (store: Store): SavedQueueSongs<QueueTrack> =>
   (saved ??= {
@@ -105,27 +108,36 @@ export const saveQueueWithTracks = (
     return Effect.tap(store.saveQueue(write, { changed: rows, gone }), () =>
       Effect.sync(() => {
         saved = after;
-        if (rows.length > 0) copyBehind = true;
       }),
     );
   });
 
 /**
- * Copies the saved queue's details to where earlier versions read them, when they changed since:
- * an update rolled back then restores the whole queue. Run as Wave leaves the screen, never on a
- * save. It can go once no version from before #2704 can come back.
+ * Copies the saved queue's details to where earlier versions read them, unless the last copy has
+ * the same: an update rolled back then restores the whole queue. It writes every song's details, so
+ * it runs as Wave leaves the screen and on saves made while it's away, never on screen. It can go
+ * once no version from before #2704 can come back.
  */
 export const copyForEarlierVersions = (store: Store): void => {
-  const queued = saved?.queued;
-  // Until this process saves a queue, what an earlier version left may be all there is of one.
-  if (!copyBehind || queued == null) return;
   try {
-    Storage.setItemSync(EARLIER_KEY, JSON.stringify(savedYtQueueTracks([...queued], store)));
-    copyBehind = false;
+    const { songs, queued } = savedSongs(store);
+    if (queued === null && copied !== null) return;
+    // Until this process saves a queue, the saved one's songs may be in either place, so all go.
+    const ids = queued ?? [
+      ...songs.keys(),
+      ...readTracks(Storage.getItemSync(EARLIER_KEY)).map((track) => track.id),
+    ];
+    const next = new Map([...ids].map((id) => [id, songs.get(id)]));
+    if (copied !== null && sameSongs(copied, next)) return;
+    Storage.setItemSync(EARLIER_KEY, JSON.stringify(savedYtQueueTracks([...next.keys()], store)));
+    copied = next;
   } catch {
-    // Left for the next time Wave leaves.
+    // Left for the next time it's asked.
   }
 };
+
+const sameSongs = <T>(a: ReadonlyMap<string, T>, b: ReadonlyMap<string, T>): boolean =>
+  a.size === b.size && [...b].every(([id, details]) => a.has(id) && a.get(id) === details);
 
 const isQueueTrack = (value: unknown): value is QueueTrack => {
   if (typeof value !== "object" || value === null) return false;
