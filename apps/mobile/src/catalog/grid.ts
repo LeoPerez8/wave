@@ -23,6 +23,8 @@ export const grid = {
   row: CELL * 7,
   /** Side of a row's cover, artist circle or mosaic in a list of songs, albums, artists or playlists (#2674). */
   rowCover: CELL * 6,
+  /** Side of a compact row's cover (Now Playing's Related, #2682). */
+  compactCover: CELL * 5.5,
   /** Height of one of the Library tab's entry rows (Playlists … Followed artists), denser (#2367). */
   libraryEntry: CELL * 6,
   /** Height of a one-line track row: an album's track credited as the album (Core's `oneLine`). */
@@ -74,7 +76,9 @@ export const songRowHeight = (oneLine: boolean, fontScale: number): number =>
 export const favoriteRowHeight = (fontScale: number): number =>
   grid.row + Math.ceil(BODY_LINE * 2 * (Math.max(1, fontScale) - 1));
 
-/** Footnote text's line height at font scale 1: a lyric result's credit and matched line. */
+/** Subheadline text's line height at font scale 1: a compact row's title. */
+const SUBHEADLINE_LINE = 20;
+/** Footnote text's line height at font scale 1: a lyric result's credit and matched line, a compact row's credit. */
 const FOOTNOTE_LINE = 18;
 
 /**
@@ -83,5 +87,15 @@ const FOOTNOTE_LINE = 18;
  */
 export const lyricRowHeight = (fontScale: number): number =>
   grid.row + CELL * 2 + Math.ceil((BODY_LINE + FOOTNOTE_LINE * 2) * (Math.max(1, fontScale) - 1));
+
+/**
+ * A compact song row's height at [fontScale] (Related's): 56dp while its title, its credit and a
+ * download's bar fit, then as tall as they are, so nothing clips.
+ */
+export const compactRowHeight = (fontScale: number): number =>
+  Math.max(
+    grid.row,
+    Math.ceil((SUBHEADLINE_LINE + FOOTNOTE_LINE) * fontScale + CELL / 2 + PROGRESS_BAR),
+  );
 
 export const widthOf = (event: LayoutChangeEvent): number => event.nativeEvent.layout.width;

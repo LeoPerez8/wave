@@ -34,6 +34,8 @@ export interface RelatedSongsSession<A> {
    * failure (a failure isn't kept, so it reads again).
    */
   readonly read: (videoId: string) => void;
+  /** Keeps [shown] for the song [videoId] as if the session had read it. */
+  readonly keep: (videoId: string, shown: RelatedSongsShown<A>) => void;
   /** Calls [listener] whenever what a song shows changes; returns the unsubscribe. */
   readonly subscribe: (listener: () => void) => () => void;
 }
@@ -66,6 +68,7 @@ export const createRelatedSongsSession = <A>(
         () => set(videoId, FAILED),
       );
     },
+    keep: set,
     subscribe: (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);

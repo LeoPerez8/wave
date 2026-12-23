@@ -2,6 +2,7 @@ import {
   canvasScenarios,
   canvasTarget,
   currentEntry,
+  savedQueueState,
   songSortLabelFor,
   songSortsFor,
   type CanvasParams,
@@ -470,6 +471,13 @@ const anchored = async (element: HTMLElement, open: () => void): Promise<void> =
   runPressedAt({ left: x, top: y, right: x + width, bottom: y + height }, open);
 };
 
+/** The app puts the saved queue back after its first screen: until then no song reads as playing. */
+const queueRestored = async (): Promise<void> => {
+  const saved = (await import("./player")).savedQueue();
+  if (saved === null || savedQueueState(saved) === null) return;
+  await waitFor(() => currentEntry(queueState.get()));
+};
+
 /** An album's long-press menu over its tile, as Albums opens it. */
 const openAlbumMenu = async (album: AlbumRow): Promise<void> => {
   const element = await findItem(album.title, album.albumArtist);
@@ -497,6 +505,7 @@ const targetFor = async <Rule extends CanvasTargetRule>(
       songCount: "trackCount" in target ? target.trackCount : 0,
     }));
   } else {
+    if (rule === "playing-song") await queueRestored();
     const songs = await read((store) => store.listSongs);
     const favorites = await read((store) => store.listFavorites);
     const starred = new Set(favorites.map((song) => song.id));

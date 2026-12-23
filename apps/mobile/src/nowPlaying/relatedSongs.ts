@@ -33,6 +33,9 @@ const relatedSongs = createRelatedSongsSession(async (videoId): Promise<NativeYt
   return result.success;
 });
 
+/** Keeps [shown] as what Related shows for the song [videoId], as if this session had read it. */
+export const keepRelatedSongs = relatedSongs.keep;
+
 /**
  * What the Related view shows for the song [videoId] (Core's
  * `RelatedSongsShown`), reading it the first time the session shows it, and
