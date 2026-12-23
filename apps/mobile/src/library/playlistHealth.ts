@@ -345,6 +345,16 @@ const without = (ids: readonly number[]): void => {
   );
 };
 
+/**
+ * A Remove or a Keep One failed: the entries `without` hid are still in [playlistIds], whose
+ * revision never moved, so they are counted again.
+ */
+const removalFailed = (playlistIds: readonly number[], error: unknown): void => {
+  for (const id of playlistIds) seen.delete(id);
+  whenFree(() => void count(), "playlistHealth");
+  void showError(currentLocalisation().strings.library.couldntRemoveSong, error);
+};
+
 /** Remove on an entry: out of its playlist, to its Graveyard, with Remove from Playlist's toast and Undo. */
 export const removeEntry = (id: number): void => {
   const state = playlistHealthStore.get();
@@ -352,7 +362,7 @@ export const removeEntry = (id: number): void => {
   if (item === undefined) return;
   without([id]);
   removePlaylistItems(item.playlistId, [id]).catch((error: unknown) =>
-    showError(currentLocalisation().strings.library.couldntRemoveSong, error),
+    removalFailed([item.playlistId], error),
   );
 };
 
@@ -367,8 +377,12 @@ export const keepOne = (groups: readonly RepeatedGroup[]): void => {
   const text = currentLocalisation().strings;
   // Said at once, as the repeats leave the list; the writes go on off the tap.
   void showToast(text.libraryHealth.playlists.repeatsRemoved(ids.length));
-  removeEntriesQuietly(repeatsToRemoveByPlaylist(groups)).catch((error: unknown) =>
-    showError(text.library.couldntRemoveSong, error),
+  const removals = repeatsToRemoveByPlaylist(groups);
+  removeEntriesQuietly(removals).catch((error: unknown) =>
+    removalFailed(
+      removals.map((removal) => removal.playlistId),
+      error,
+    ),
   );
 };
 

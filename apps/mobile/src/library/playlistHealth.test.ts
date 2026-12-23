@@ -41,6 +41,8 @@ interface Edges {
   readonly store: object;
   readonly change: (change: LibraryChange) => void;
   readonly gone: { get: () => ReadonlySet<string> };
+  /** What taking entries out of their playlist comes to. */
+  remove: () => Promise<void>;
 }
 
 let db: Db;
@@ -86,20 +88,24 @@ const load = async () => {
   const boundary = `data:text/javascript,${encodeURIComponent(`
     import { makeExternalStore } from ${JSON.stringify(import.meta.resolve("@wave/client/externalStore"))};
     import * as Effect from ${JSON.stringify(import.meta.resolve("effect/Effect"))};
+    import { catalogueOf } from ${JSON.stringify(import.meta.resolve("@wave/core"))};
+    export const currentLocalisation = () => ({ language: "en", strings: catalogueOf("en") });
     const changes = new Set();
     const none = () => {};
     export const goneVideoIds = makeExternalStore(new Set());
-    export const edges = { change: (c) => { for (const l of changes) l(c); }, gone: goneVideoIds };
+    export const edges = { change: (c) => { for (const l of changes) l(c); }, gone: goneVideoIds,
+      remove: async () => {} };
+    export const removePlaylistItems = () => edges.remove(), removeEntriesQuietly = removePlaylistItems;
     export const LibraryStore = { use: (f) => f(globalThis[${JSON.stringify(key)}]) };
     export const appRuntime = { runPromise: (effect) => Effect.runPromise(effect) };
     export const onLibraryChange = (l) => { changes.add(l); return () => changes.delete(l); };
     export const whenFree = (run) => { run(); return none; };
     export const journal = makeExternalStore([]);
     export const answerVideos = none, videoGone = none, appLog = none, showError = none,
-      showToast = none, currentLocalisation = none, ytMusicEnabled = none,
+      showToast = none, ytMusicEnabled = none,
       searchRecordingInTurn = none, knownLibraryFinder = none, runYtPlaylistDownloadAction = none,
       playlistOpened = none, playlistQuery = none, playlistsChanged = none,
-      removeEntriesQuietly = none, removePlaylistItems = async () => {}, libraryQueryResult = none;
+      libraryQueryResult = none;
   `)}`;
   const { edges } = (await import(boundary)) as { edges: Edges };
   const url = `${new URL("./playlistHealth.ts", import.meta.url).href}?${key}`;
@@ -281,4 +287,32 @@ test("Remove takes the entry out of its playlist's count at once", async () => {
   assert.equal(after.byId.get(gone.id), undefined);
   assert.equal(after.health.entries, before.health.entries - 1);
   assert.equal(after.health.ids.onlineOnly.includes(gone.id), false);
+});
+
+test("a Remove or a Keep One that fails puts its entries back in the count", async () => {
+  const [one, two] = threePlaylists(addTrack(db, { title: "Aerials" }));
+  // Two entries of one song, as a sync can leave them: what Keep One takes the second of.
+  appendPlaylistSongs(db, two, [streamed("e")], 2);
+  db.run(sql`UPDATE playlist_items SET yt_song = replace(yt_song, '"e"', '"c"')
+    WHERE playlist_id = ${two} AND yt_song LIKE '%Song e%'`);
+  const { edges, health } = await load();
+  await health.countPlaylistHealth();
+  const before = ready(health);
+  assert.equal(before.health.repeated.length, 1);
+  edges.remove = async () => {
+    throw new Error("database is locked");
+  };
+  const actions = [
+    [one, () => health.removeEntry(before.items.find((item) => item.playlistId === one)!.id)],
+    [two, () => health.keepOne(before.health.repeated)],
+  ] as const;
+  for (const [playlistId, act] of actions) {
+    counts = [];
+    act();
+    assert.equal(ready(health).items.length, before.items.length - 1);
+    await settle();
+    assert.deepEqual(ready(health).items, before.items);
+    assert.deepEqual(ready(health).health, before.health);
+    assert.deepEqual(counts, [{ ids: [playlistId], marked: false }]);
+  }
 });
