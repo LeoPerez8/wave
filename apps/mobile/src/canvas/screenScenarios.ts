@@ -756,6 +756,51 @@ export const nowPlayingMenu = async (): Promise<void> => {
   await press(currentLocalisation().strings.playbackText.songMenu);
 };
 
+/** Reveals the rest of an open menu's actions. */
+const expandMenu = async (): Promise<void> => {
+  const handle = await waitFor(() =>
+    document.querySelector<HTMLElement>('[data-testid="menu-expansion"]'),
+  );
+  handle.click();
+};
+
+/** A made-up YT Music song on an album YouTube Music has a page for, with YT Music on. */
+const streamedSong = async (): Promise<NativeYtSong> => {
+  await releaseNoticeSaid();
+  const { setYtMusicEnabled } = await import("@/settings/ytMusic");
+  setYtMusicEnabled(true);
+  const [, { song }] = madeUpMatch("Paper Moonrise", 0);
+  return { ...song, album: "Harbor Lights", albumId: "MPREb_canvasHarbor" };
+};
+
+/** The streamed song plays alone, as the queue keeps it, with its card open from the mini player. */
+const streamedPlayingMenu = async (): Promise<void> => {
+  const song = await streamedSong();
+  const { queueRestored } = await import("./playlistQueue");
+  await queueRestored();
+  const { learnQueueTracks, toYtQueueTrack } = await import("@/playback/queueTracks");
+  const { queueState } = await import("@/playback/Queue");
+  const track = toYtQueueTrack(song, null);
+  learnQueueTracks([track]);
+  queueState.set({
+    ...queueState.get(),
+    context: null,
+    entries: [{ key: "canvas-streamed", trackId: track.id, contextIndex: 0 }],
+    index: 0,
+    nextKey: 1,
+  });
+  const { holdPlayingActions } = await import("@/playback/holdPlayingActions");
+  holdPlayingActions();
+  await expandMenu();
+};
+
+/** The streamed song's long-press menu, as Search's results open it. */
+const streamedMenu = async (): Promise<void> => {
+  const song = await streamedSong();
+  const { openYtSongActions } = await import("@/ytmusic/YtSongActions");
+  openYtSongActions(song);
+};
+
 export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
   {
     ...screen("dj-jam", "/dj", "DJ in Jam: You, Marina and Caio picked from the public profiles."),
@@ -904,11 +949,24 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
     target: "playing-song",
     open: async () => {
       await nowPlayingMenu();
-      const handle = await waitFor(() =>
-        document.querySelector<HTMLElement>('[data-testid="menu-expansion"]'),
-      );
-      handle.click();
+      await expandMenu();
     },
+  },
+  {
+    ...screen(
+      "mini-player-menu-streamed",
+      "/",
+      "A playing streamed song's menu, expanded: Go to Album names its YT Music album.",
+    ),
+    open: streamedPlayingMenu,
+  },
+  {
+    ...screen(
+      "yt-song-menu",
+      "/search",
+      "A streamed song's long-press menu, as Search opens it: Go to Album names its album.",
+    ),
+    open: streamedMenu,
   },
   {
     ...screen(

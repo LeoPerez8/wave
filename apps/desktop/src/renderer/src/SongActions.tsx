@@ -223,6 +223,8 @@ export function useSongActions({ go, select, failed, changed, newPlaylist }: Opt
             },
           };
         case "goToAlbum":
+          // A streamed song's menu is its own (`StreamedSongMenu`).
+          if (!("albumId" in entry)) return { ...base, disabled: true };
           return {
             ...base,
             run: () => {
