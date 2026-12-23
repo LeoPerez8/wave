@@ -12,7 +12,7 @@ declare global {
 
 /**
  * Drag-select's canvas scenarios (`canvas/selectionScenarios.ts`): the list (Songs, an album, a
- * playlist) offers the page a way to start selecting with chosen rows checked, since a held press
+ * playlist, Listening History) offers the page a way to start selecting with chosen rows checked, since a held press
  * opens no menu in the browser. The browser's pointer then drives the drag through the real
  * gesture.
  */
