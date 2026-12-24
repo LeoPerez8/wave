@@ -90,7 +90,7 @@ const alwaysRuns = (source: string): boolean => /^\/\/ ci: always\b/m.test(sourc
 const listsFolder = /\b(?:readdirSync|globSync|readdir|glob|opendir)\s*\(/;
 
 /**
- * The scanners among `tests`, each with the source that says what it reads: its own, plus the
+ * The scanners among `tests`, those marked always included, each with the source that says what it reads: its own, plus the
  * modules it imports directly that list a folder. Reading a named file or running a program
  * doesn't count in a helper: shared harnesses do that, and they would make scanners of hundreds
  * of ordinary tests. Nor does a module further down, which is mostly the code under test.
@@ -107,7 +107,7 @@ export const findScanners = (
       .filter((file) => codeFile.test(file))
       .map(read)
       .filter((helper) => listsFolder.test(helper));
-    if (isScanner(source) || helpers.length > 0)
+    if (alwaysRuns(source) || isScanner(source) || helpers.length > 0)
       scanners.set(test, [source, ...helpers].join("\n"));
   }
   return scanners;

@@ -31,7 +31,6 @@ Speed (tag `WaveTiming`):
 - A JS block over 50 ms while a screen is shown writes a warning naming the work that held the thread: a timed screen, section or list that rendered for most of it, a frozen tab shown again (#1490), a background slice, the latest work that ran, or before the first settle the startup step. A block none of these covers says which kind of work held it (#1531), and what nothing explains is `unseen work (a native callback or GC)`. No block says `by no background work`. A block that spans Wave leaving the screen is the phone pausing or freezing Wave's process, not work (#1446): it is written apart as `JS paused`, so no total of `JS blocked` lines counts it. A pause with Wave on screen throughout isn't seen.
 - Every build records synchronous Library reads that held the JS thread for more than 16 ms, with the rows returned and the route showing. Consecutive ones share an entry. A fast read takes only two timestamps and a comparison, with no row inspection, route lookup or logging.
 - A Now Playing artist or album link that has not opened its destination after one second writes a warning naming the tap and why. Sheet completion never owns link navigation, so a close taking over a link is a regression.
-- A very long playlist opens within the same budgets as a short one (#842): its first render folds no song text, and it is read once per opening unless it changes. A scan's batch of songs it doesn't hold leaves it as read, and bursts that do reach it re-read at a pace set by its length, about 20 s for 4,875 songs. An edit still re-reads at once.
 
 The network:
 
@@ -42,7 +41,7 @@ The network:
 
 Playback, songs and listening:
 
-- **Magic Queue plays (#2602).** Each song a Magic Queue plays writes one line when its play ends (tag `MagicQueue`): what started the queue, the song's batch and place in it, whether it played from a file or a stream, whether it was new to the listener, how its genre fits the queue's seed, and how the play ended. It never holds a title, artist, album, playlist or id.
+- **Magic Queue plays (#2602).** Each song a Magic Queue plays writes one line when its play ends (tag `MagicQueue`): what started the queue (Now Playing's Magic Queue button is `menu` and a recognized song is `search`), the song's batch and place in it, whether it played from a file or a stream, whether it was new to the listener, how its genre fits the queue's seed, and how the play ended. It never holds a title, artist, album, playlist or id.
   - The song a queue opens on is `first`, even when a batch ranked it, and a Library song played while no batch had answered is a `stand-in`.
   - A song is new when the listener had no counted play of it before this one. A Next within 30 s is an `early-skip`, a later one a `late-skip`.
   - These write no line: a song added by hand, the ordinary queue a Continue Queue session goes on from, the song already playing when a queue is started from it, and a song queued by a version that didn't keep places.

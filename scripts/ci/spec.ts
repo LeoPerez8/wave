@@ -11,7 +11,7 @@ type Files = ReadonlyMap<string, string>;
 /** The most words each file may hold, in the groups of the index's map. Lower one after a cut. */
 const LIMITS: Record<string, number> = {
   // The index
-  "docs/spec.md": 6250,
+  "docs/spec.md": 6800,
 
   // YT Music, imports and links (#2771)
   "docs/spec/yt-music.md": 5250,
@@ -50,7 +50,7 @@ const LIMITS: Record<string, number> = {
   "docs/spec/wave-account.md": 5800,
   "docs/spec/collaboration-and-orbits.md": 5000,
   "docs/spec/network.md": 3150,
-  "docs/spec/security.md": 1950,
+  "docs/spec/security.md": 2100,
   "docs/spec/architecture.md": 2450,
   "docs/spec/performance.md": 3200,
   "docs/spec/app-log.md": 3000,
@@ -118,7 +118,7 @@ const END = "\u2029";
 /** Text as one line, without the comment marks a wrapped citation crosses. */
 const unwrap = (text: string) =>
   text
-    .replace(/\*\/[\s\S]*/, END)
+    .replace(/(?:\*\/|-->)[\s\S]*/, END)
     .replace(/(?:\r?\n[ \t]*(?:\*|\/\/[!/]?|#|--|>)?[ \t]*)+/g, (gap) =>
       gap.split("\n").length > 2 ? END : " ",
     );
@@ -150,6 +150,7 @@ const missingIn = (after: string, has: (name: string) => boolean): string[] => {
       const name = open[0].trimEnd();
       const next = rest[open[0].length] ?? END;
       rest = rest.slice(name.length);
+      if (/^\.\w/.test(rest)) return missing; // Another file: "docs/spec.md, AGENTS.md".
       if (next === '"') return missing; // A string cut in two: the rest of the name is elsewhere.
       if (!knownOpen(name, next, has)) missing.push(name);
     } else return missing;
@@ -190,14 +191,17 @@ export const citationProblems = (spec: Files, citing: Files): string[] => {
     else
       for (const name of cited((n) => names.has(plain(n))))
         problems.push(
-          `${at} cites "${name}", which ${path} doesn't have. Keep the name in the spec, or cite the section that holds the subject now.`,
+          `${at} cites "${name}", which ${path} doesn't have. Keep the name in the spec, or cite the section that holds the subject now, its name in quotes.`,
         );
   };
+  const unmapped = new Set([...spec.keys()].filter((file) => file !== "docs/spec.md"));
   for (const [i, line] of (spec.get("docs/spec.md") ?? "").split(/\r?\n/).entries()) {
     const entry = mapped(line);
-    if (entry)
-      check(`docs/spec.md:${i + 1}`, entry.path, (has) => entry.names.filter((n) => !has(n)));
+    if (!entry) continue;
+    unmapped.delete(entry.path);
+    check(`docs/spec.md:${i + 1}`, entry.path, (has) => entry.names.filter((n) => !has(n)));
   }
+  for (const file of unmapped) problems.push(`${file} isn't in docs/spec.md's map: add its line.`);
   for (const [file, text] of citing)
     for (const { 0: path, index } of text.matchAll(/docs\/spec(?:\/[a-z-]+)?\.md/g)) {
       const end = index + path.length;

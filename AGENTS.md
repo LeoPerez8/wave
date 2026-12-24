@@ -89,9 +89,9 @@ Code through `CLAUDE.md` and Gemini CLI through `.gemini/settings.json`. Skills 
     autofix. If the bot push starts no new run, close and reopen the PR to check the new head.
   - Immediately before merging, verify the open PR is mergeable, its head matches the reviewed
     SHA and its base matches the tested main. A branch behind main that passed on that base
-    merges as it is. Only a fully verified forward change confined to `docs/` or Markdown may
-    advance without retesting. For conflicts, other changes or doubt, refresh against main and
-    validate again. Merge with a merge commit pinned to the reviewed head. The push to main
+    merges as it is. Only a fully verified forward change confined to `docs/` or Markdown,
+    the spec (`docs/spec.md`, `docs/spec/`) left out, may advance without retesting. For conflicts,
+    other changes or doubt, refresh against main and validate again. Merge with a merge commit pinned to the reviewed head. The push to main
     validates and releases independently.
 - `scripts/merge-ticket.sh` merges a ticket into the integration branch in that branch's lane.
   An agent resolves its conflicts.

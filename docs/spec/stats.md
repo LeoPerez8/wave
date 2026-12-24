@@ -9,11 +9,11 @@ Part of [Wave's spec](../spec.md), which has the glossary and the map of section
 
 ## Play event shape
 
-One row per playback start: either a Library song or a streamed song's video, started-at, listened time, track duration, end reason (completed, skipped, stopped or interrupted), counted flag, and play context. Nothing is aggregated away.
+One row per playback start: either a Library song or a streamed song's video, started-at, listened time, track duration, end reason (completed, skipped, stopped or interrupted), counted flag, and play context.
 
 A queue the player resumed before JS was up (a headset, the notification or Android Auto after Wave's process ended), or went on playing while JS restarted, is no exception. The player itself keeps when its song started and how long it has played, pauses left out, so nothing played while JS was away is lost: after a JS restart the play on record goes on with all of it, and a song the player resumed, or went on to meanwhile, is a new play from its real start.
 
-A streamed play follows the same start, progress, end, restart and crossfade handling and counted-play rule as a Library play, and keeps the queue's song details and original cover URL. A Recap's music is still excluded. Streamed events feed Listening History and every song count (see Streamed song counts); Artist and album rankings, Home's Recently played and artist-page Stats include them too (see Streamed artist and album counts); Discover, Recap and taste consumers follow in #689 and #690. Wave imports the old counters on upgrade (#2449). Streamed events stay unpushed until #686 completes the app's sync support.
+A streamed play follows the same start, progress, end, restart and crossfade handling and counted-play rule as a Library play, and keeps the queue's song details and original cover URL. A Recap's music is still excluded. Nothing is aggregated away. Streamed events feed Listening History and every song count (see Streamed song counts); Artist and album rankings, Home's Recently played and artist-page Stats include them too (see Streamed artist and album counts); Discover, Recap and taste consumers follow in #689 and #690. Wave imports the old counters on upgrade (#2449). Streamed events stay unpushed until #686 completes the app's sync support.
 
 ## Recap
 
