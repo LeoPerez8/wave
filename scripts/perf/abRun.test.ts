@@ -20,7 +20,7 @@ describe("runRounds", () => {
     let n = 0;
     const runs = await runRounds(2, {
       install: async (arm: Arm) => void events.push(`install ${arm}`),
-      restore: async () => void events.push("restore"),
+      restore: async (arm: Arm) => void events.push(`restore ${arm}`),
       measure: async (arm, round) => void events.push(`measure ${arm}${round}`),
       watchLoad: () => {
         n += 1;
@@ -30,7 +30,7 @@ describe("runRounds", () => {
       outFor: (arm, round) => `${arm}-r${round}.jsonl`,
       log: () => {},
     });
-    assert.deepEqual(events.slice(0, 3), ["install A", "restore", "measure A1"]);
+    assert.deepEqual(events.slice(0, 3), ["install A", "restore A", "measure A1"]);
     assert.deepEqual(
       runs.map((r) => `${r.arm}${r.round}${r.busy ? " busy" : ""}`),
       ["A1", "B1", "B2 busy", "A2"],

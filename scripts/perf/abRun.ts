@@ -34,13 +34,20 @@ export const snapshotData = async (device: Device, pkg: string): Promise<void> =
     throw new Error(`Couldn't save ${pkg}'s data (needs an emulator with su): ${out.trim()}`);
 };
 
-/** Puts back the data [snapshotData] saved, owned by the app's user as installed now. */
-export const restoreData = async (device: Device, pkg: string): Promise<void> => {
+/**
+ * Puts back the data [snapshotData] saved, or the tar at [snapshot] on the device, owned by the
+ * app's user as installed now.
+ */
+export const restoreData = async (
+  device: Device,
+  pkg: string,
+  snapshot: string = SNAPSHOT,
+): Promise<void> => {
   await device.shell(`am force-stop ${pkg}`);
   const out = await device.shell(
     asRoot(
       `u=$(stat -c %u /data/data/${pkg}) && rm -rf /data/data/${pkg}/* && ` +
-        `tar -xf ${SNAPSHOT} -C /data/data && chown -R $u:$u /data/data/${pkg} && ` +
+        `tar -xf ${snapshot} -C /data/data && chown -R $u:$u /data/data/${pkg} && ` +
         `restorecon -R /data/data/${pkg} && echo restored`,
     ),
   );
@@ -50,8 +57,8 @@ export const restoreData = async (device: Device, pkg: string): Promise<void> =>
 export interface AbHooks {
   /** Installs [arm]'s APK over the one there (a downgrade included). */
   readonly install: (arm: Arm) => Promise<void>;
-  /** Puts the app's data back as the run found it. */
-  readonly restore: () => Promise<void>;
+  /** Puts the app's data back as the run found it, or as [arm]'s own snapshot holds it. */
+  readonly restore: (arm: Arm) => Promise<void>;
   /** Measures the installed build into [out]. */
   readonly measure: (arm: Arm, round: number, out: string) => Promise<void>;
   /** Starts reading the PC's load; the function it returns ends the reading. */
@@ -68,7 +75,7 @@ export const runRounds = async (rounds: number, hooks: AbHooks): Promise<ArmRun[
     for (const arm of armOrder(round)) {
       hooks.log(`\nRound ${round} of ${rounds}, build ${arm}`);
       await hooks.install(arm);
-      await hooks.restore();
+      await hooks.restore(arm);
       const out = hooks.outFor(arm, round);
       const stop = hooks.watchLoad();
       await hooks.measure(arm, round, out);
