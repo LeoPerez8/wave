@@ -8,16 +8,11 @@ export const djEn = {
   /** The pill that starts the queue: "Play", then "Play · 3" with 3 tiles selected. */
   play: "Play",
   playCount: (count: number) => `Play · ${count}`,
-  close: "Close",
   clear: "Clear",
   /** Play's name for screen readers while the first batch is read. */
   starting: "Starting your queue",
   /** An artist tile's name for screen readers: its kind, then the artist. */
   artistTile: (name: string) => `Artist, ${name}`,
-  /** An album tile's name for screen readers: its kind, then the album and its artist. */
-  albumTile: (title: string, artist: string) => `Album, ${title}, ${artist}`,
-  /** A genre family tile's name for screen readers. */
-  genreTile: (name: string) => `Genre, ${name}`,
   /** The placeholder tiles' name for screen readers while the chart's artists are on their way. */
   loadingArtists: "Loading artists",
   nothingToPick: "Nothing to pick from yet. Play some music and come back.",

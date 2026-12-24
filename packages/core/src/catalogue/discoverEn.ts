@@ -62,16 +62,10 @@ export const discoverEn = {
   goneTitle: "This mix is gone",
   goneMessage: "Home has today's mixes while YT Music is on.",
   settings: "Discover settings",
-  settingsNeedsYtMusic: "Discover settings, needs YT Music",
   newMusic: "New music",
-  genreFaithfulness: "Genre faithfulness",
   popularity: "Popularity",
   /** Under the Mood pills on Discover's card (#2088). */
   moodNote: "Mood shapes the Magic Queue. DJ keeps its own.",
-  faithfulnessNote:
-    "Same genres excludes known unrelated genres. Close, Balanced and Neighbours lower them less at each step. Wander ignores genre. Unknown genres always stay.",
-  mobileFaithfulnessNote:
-    "Same genres leaves known unrelated genres out of Artist mixes and Magic Queue. Close, Balanced and Neighbours rank them lower. Wander ignores genre. Genre mixes always stay within their genre.",
   /** The new-music levels, 1 to 5, and the share of new songs each gives. */
   levels: {
     0: "All familiar",
