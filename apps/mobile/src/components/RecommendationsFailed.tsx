@@ -27,7 +27,8 @@ export function RecommendationsFailed({
   const { strings } = useLocalisation();
   const sizes = useDrawnTextSizes();
   const text = message ?? strings.playbackText.couldntLoadRecommendations;
-  // Room for its longest word, without which Try Again goes under it.
+  // Room for its longest word, without which Try Again goes under it. It must not shrink: Yoga
+  // ignores the basis of a row's only child that both grows and shrinks, so the row never wrapped.
   const longest = Math.max(...text.split(" ").map(textEm)) * drawnTextSize(sizes, SUBHEADLINE_SIZE);
   return (
     <View className="flex-row flex-wrap items-center" style={[{ columnGap: CELL }, style]}>
@@ -35,7 +36,7 @@ export function RecommendationsFailed({
         accessibilityLiveRegion="polite"
         variant="subheadline"
         tone="secondary"
-        style={{ flexGrow: 1, flexShrink: 1, flexBasis: longest }}
+        style={{ flexGrow: 1, flexBasis: longest }}
       >
         {text}
       </Text>

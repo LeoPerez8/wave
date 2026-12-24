@@ -129,4 +129,6 @@ test("a failed read's message keeps room for its longest word, or Try Again goes
   // "carregar" is 4.02 em wide in Inter, drawn at 27 dp.
   assert.ok(message!.style.flexBasis! >= 4.02 * 27, `${message!.style.flexBasis}`);
   assert.equal(message!.style.flexGrow, 1);
+  // Yoga, unlike a browser, drops the basis of a row's only child that grows and shrinks.
+  assert.equal(message!.style.flexShrink, undefined);
 });
