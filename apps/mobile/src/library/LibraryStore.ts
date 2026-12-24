@@ -394,8 +394,10 @@ import { optimizeDatabase } from "@wave/client/db/connection";
 import {
   selectLinkRows,
   selectNamedRows,
+  selectNameOf,
   type LinkIds,
   type LinkRows,
+  type NamedKind,
   type NamedRows,
 } from "@wave/client/db/links";
 import {
@@ -1922,6 +1924,11 @@ export class LibraryStore extends Context.Service<
       names: readonly string[],
       albumId?: number | null,
     ) => Effect.Effect<NamedRows, LibraryStoreError>;
+    /** The name alone of a playlist, artist or genre; null once it's gone (`db/links.ts`). */
+    readonly nameOf: (
+      kind: NamedKind,
+      id: number,
+    ) => Effect.Effect<string | null, LibraryStoreError>;
     /**
      * The whole history's listening summed in one row, from the all-time play
      * totals (`play_totals`); Core's `summedListeningTotals` reads it.
@@ -3704,6 +3711,9 @@ const make = Effect.gen(function* () {
         (db) => selectLinkRows(db, ids),
         (result) => Number(result.album !== null) + Number(result.artist !== null),
       ),
+
+    nameOf: (kind, id) =>
+      attempt("read what the song plays from", (db) => selectNameOf(db, kind, id)),
 
     namedRows: (names, albumId) =>
       attempt(
