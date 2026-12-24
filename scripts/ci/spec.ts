@@ -47,16 +47,16 @@ const LIMITS: Record<string, number> = {
   "docs/spec/language.md": 5200,
 
   // Sync, build and app log (#2774)
-  "docs/spec/wave-account.md": 6350,
-  "docs/spec/collaboration-and-orbits.md": 5100,
-  "docs/spec/network.md": 3300,
+  "docs/spec/wave-account.md": 5800,
+  "docs/spec/collaboration-and-orbits.md": 5000,
+  "docs/spec/network.md": 3150,
   "docs/spec/security.md": 1950,
-  "docs/spec/architecture.md": 5300,
-  "docs/spec/performance.md": 3650,
-  "docs/spec/app-log.md": 5600,
-  "docs/spec/build-and-ci.md": 2400,
-  "docs/spec/releases.md": 4350,
-  "docs/spec/app-updates.md": 3250,
+  "docs/spec/architecture.md": 2450,
+  "docs/spec/performance.md": 3200,
+  "docs/spec/app-log.md": 3000,
+  "docs/spec/build-and-ci.md": 1950,
+  "docs/spec/releases.md": 4200,
+  "docs/spec/app-updates.md": 3150,
 };
 
 /** The files past their limit, and those without one. */
