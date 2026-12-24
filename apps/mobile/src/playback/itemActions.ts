@@ -135,7 +135,7 @@ import { entriesOnce } from "./menuOnce";
 import { trackDestination, type MenuDestination } from "./menuDestinations";
 import { goToArtistPress } from "./goToArtistPress";
 import { startMagicQueue } from "./MagicQueue";
-import { runMagicQueueStart } from "./magicQueueStart";
+import { runMagicQueueStart, startMagicQueueFromStream } from "./magicQueueStart";
 
 /**
  * Wave's actions on library items, defined once for the long-press menu (one
@@ -184,7 +184,10 @@ export interface ActionOptions {
   readonly magicQueue?: (() => void) | undefined;
 }
 
-/** What a Magic Queue started from [target]'s menu grows from: its one song, album, artist or playlist. */
+/**
+ * What a Magic Queue started from [target]'s menu grows from: its one Library song, album, artist
+ * or playlist. A streamed song starts its own (`startMagicQueueFromStream`).
+ */
 const magicSeed = (target: ActionItems): MagicSeed | null => {
   switch (target.kind) {
     case "track": {
@@ -979,6 +982,12 @@ export const itemActionPress = ({
         return run(() => {
           if (magicQueue !== undefined) {
             magicQueue();
+            return;
+          }
+          const [only] = allTracks;
+          // The playing streamed song's card, as `YtSongActions` starts it from its other menus.
+          if (allTracks.length === 1 && only !== undefined && "ytSong" in only) {
+            startMagicQueueFromStream(only.ytSong, find(only.ytSong), "menu");
             return;
           }
           const seed = magicSeed(target);

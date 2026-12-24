@@ -3,6 +3,7 @@ import { Children, createElement, isValidElement, type ReactElement, type ReactN
 import { useWindowDimensions } from "react-native";
 
 import { StagedSections } from "@/components/StagedSections";
+import { useLegendRowRef } from "@/lib/legendListRef";
 
 import { HeldScrollView, heldListScroll } from "@/motion/HeldScrollLock";
 
@@ -62,12 +63,14 @@ export function CoverRow({
   gap?: number;
 }) {
   const { width } = useWindowDimensions();
+  const list = useLegendRowRef();
   const style = { marginHorizontal: -grid.margin };
   const contentContainerStyle = { paddingHorizontal: grid.margin, gap };
   if (recycled) {
     const tiles = Children.toArray(children).filter(isValidElement);
     return (
       <LegendList
+        ref={list}
         data={tiles}
         keyExtractor={keyOf}
         renderItem={renderTile}
