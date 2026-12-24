@@ -169,7 +169,6 @@ export function MenuChoices({
   }, [expandable, register]);
   const [atTop, setAtTop] = useState(true);
   const followTop = (top: boolean) => {
-    if (top === atTop) return;
     setAtTop(top);
     sheet?.scrolled.set(!top);
   };

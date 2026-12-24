@@ -623,11 +623,12 @@ function OverlayCard({
   const register = useCallback(
     (available: boolean) => {
       setExpandableId(available ? entry.id : null);
+      // The shell is reused, and a menu with no extra rows never says it left.
+      scrolled.set(false);
       if (!available) {
         setExpandedId(null);
         reveal.set(0);
         restsReduced.set(true);
-        scrolled.set(false);
       }
     },
     [entry.id, reveal, restsReduced, scrolled],
