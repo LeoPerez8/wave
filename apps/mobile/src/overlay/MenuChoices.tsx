@@ -1,7 +1,15 @@
 import IconDots from "@tabler/icons-react-native/IconDots";
-import { entryDivider, fitMenuCards, isPlayCard, type MenuCard, RADIUS, ICON } from "@wave/core";
+import {
+  drawnTextScale,
+  entryDivider,
+  fitMenuCards,
+  isPlayCard,
+  type MenuCard,
+  RADIUS,
+  ICON,
+} from "@wave/core";
 import { useContext, useLayoutEffect, useState, type ReactNode, type ContextType } from "react";
-import { useWindowDimensions, View } from "react-native";
+import { View } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, { useAnimatedStyle } from "react-native-reanimated";
 import { SheetExpansionContext, SheetDragContext, type SheetDrag } from "./sheetDrag";
@@ -9,7 +17,8 @@ import { SheetExpansionContext, SheetDragContext, type SheetDrag } from "./sheet
 import { CELL, grid } from "@/catalog/grid";
 import { useLocalisation } from "@/localisation/localisation";
 import { IconButton } from "@/components/IconButton";
-import { heldText } from "@/components/textVariants";
+import { FOOTNOTE_SIZE, heldText } from "@/components/textVariants";
+import { useDrawnTextSizes } from "@/native/drawnTextSizes";
 import { useShuffleControl } from "@/nowPlaying/ShuffleMenu";
 import { ACTION_ICONS, type MenuAction } from "@/playback/actionIcons";
 
@@ -138,17 +147,17 @@ export function MenuChoices({
 }) {
   const flow = useOverlayFlow();
   const { language, strings } = useLocalisation();
-  const { fontScale } = useWindowDimensions();
+  const grown = drawnTextScale(useDrawnTextSizes(), FOOTNOTE_SIZE);
   const width = useContext(OverlayContentWidth);
   const { captions, captionScale } = fitMenuCards(
     cards.map(({ action }) => action),
     {
       room: (width - CELL * (cards.length - 1)) / cards.length - CARD_INSET * 2,
-      fontScale,
+      fontScale: grown,
       language,
     },
   );
-  const held = heldText("footnote", captionScale, fontScale);
+  const held = heldText("footnote", captionScale, grown);
   const [expanded, setExpanded] = useState(false);
   const sheet = useContext(SheetExpansionContext);
   const register = sheet?.register;

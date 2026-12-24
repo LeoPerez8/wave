@@ -254,7 +254,10 @@ Use Inter throughout (bundled weights 300-800). Tabular figures align durations,
 and slider values. Title tracking is -0.6dp for Large title and -0.4dp for Title 1.
 Recap uses these size roles with its own bold weights; it does not create a parallel scale.
 
-Sizes are in dp and scale with the system font size; at font scale 1.3 album furniture lines and song artists truncate to one line by design.
+Sizes are in dp and scale with the system font size. From Android 14 the phone enlarges large text
+less than small text: at 2.0, Body's 16 draws at 28 and a Title 3's 20 at 34. A size worked out in
+code comes from `drawnTextSizes`, never from a multiple of the font scale, and a title's line stays
+tall enough for its letters (`titleLine`) (#2750). At font scale 1.3 album furniture lines and song artists truncate to one line by design.
 
 ### Reading order
 
@@ -286,7 +289,7 @@ Settled cases:
 - **A reading page may use titles.** Where the sections are the text being read (Version history's releases), a section head may be Title 3 over Body. The groups inside a release (New, Fixes), like What's new's, are labels.
 - **Find-a-row screens and panels use labels.** Settings and its pages, Music folders, Search (recent searches and result sections), a Stats ranking's period, playlist recommendations, an album's disc heads, Listening history, DJ (Your selection, Artists, Adjust's pill groups), Failed downloads, Looks, and Now Playing's panels (Queue's Up next and History, Genius, More insights) all head their sections with catalog lines. Related alone heads its two sections, Songs and Artists, in Body 500, with the pages' dots beside Songs.
 - **Share images keep their own scale.** The Skia share images size type from the image's own unit, so they are outside the token scale; so does a Recap slide's artist initial, drawn in proportion to its circle.
-- **An artist's initial takes its circle's role.** An empty artist circle's initial is the largest of Body, Title 3, Title 2 and Title 1 no bigger than 42% of the circle (`src/catalog/monogramType.ts`): Body on a 40dp row, Title 3 on DJ's 52dp mark, Title 1 on tiles. The artist page's hero without a photo is a display: the square field fills the hero and the initial, in the index role at 300, is drawn in proportion to the square (42% of it), outside the token scale like a share image's.
+- **An artist's initial takes its circle's role.** It is the first letter of the name shown, so pt-BR's "Artista desconhecido" has an A (#2750). An empty artist circle's initial is the largest of Body, Title 3, Title 2 and Title 1 no bigger than 42% of the circle (`src/catalog/monogramType.ts`): Body on a 40dp row, Title 3 on DJ's 52dp mark, Title 1 on tiles. The artist page's hero without a photo is a display: the square field fills the hero and the initial, in the index role at 300, is drawn in proportion to the square (42% of it), outside the token scale like a share image's.
 - **Labels on cards are catalog lines too.** A card's section ("Sort by", "Import", "About · Genius", the songs left out of an import) is a catalog line, not a Body or Footnote line in 500 over a hairline, 8dp over its group. A card's later group sits 40dp under the one before; a card that opens upward reverses its groups and keeps each head 8dp toward its own group.
 
 ### Named Rules

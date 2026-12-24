@@ -16,6 +16,9 @@ const record = (name: string) =>
   `import { calls } from ${JSON.stringify(calls)};
    export const ${name} = (...args) => void calls.push([${JSON.stringify(name)}, ...args]);`;
 const stubs: Record<string, string> = {
+  "@/native/drawnTextSizes": stubModule(
+    "export const drawnTextSizes = (scale) => [0, scale], useDrawnTextSizes = () => [0, 1];",
+  ),
   "react-native": stubModule(`
     export const Text = "span", View = "div", Pressable = "button";
     export const ActivityIndicator = "spinner";

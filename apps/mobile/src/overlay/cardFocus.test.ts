@@ -30,17 +30,28 @@ const field = (name: string): Field => {
   return self;
 };
 
-const [overlay, { followCardFocus }] = await loadWithStubs<
-  [typeof import("./overlay.ts"), typeof import("./cardFocus.ts")]
->([import.meta.resolve("./overlay.ts"), import.meta.resolve("./cardFocus.ts")], {
-  ...nativeStubs(),
-  "react-native": stubModule(`
+const [overlay, { followCardFocus }, { runPressedAt }] = await loadWithStubs<
+  [
+    typeof import("./overlay.ts"),
+    typeof import("./cardFocus.ts"),
+    typeof import("../motion/pressedRect.ts"),
+  ]
+>(
+  [
+    import.meta.resolve("./overlay.ts"),
+    import.meta.resolve("./cardFocus.ts"),
+    import.meta.resolve("../motion/pressedRect.ts"),
+  ],
+  {
+    ...nativeStubs(),
+    "react-native": stubModule(`
       const phone = globalThis.__cardFocusTest;
       export const AppState = { currentState: "active", addEventListener: () => ({ remove() {} }) };
       export const Keyboard = { isVisible: () => phone.keyboard };
       export const TextInput = { State: { currentlyFocusedInput: () => phone.focused } };
     `),
-});
+  },
+);
 
 // As the mounted host does.
 followCardFocus();
@@ -95,6 +106,51 @@ for (const [how, close] of Object.entries(closings)) {
     assert.equal(phone.keyboard, true);
   });
 }
+
+/**
+ * The screen's ⋯, then its Rename: the menu puts the keyboard away as it opens, as the host does,
+ * and the prompt opens once the names are read, with the menu gone.
+ */
+const openRenameFromMenu = async () => {
+  let menu: ReturnType<typeof overlay.openOverlay> | undefined;
+  runPressedAt(undefined, () => {
+    menu = overlay.openOverlay({ label: "Playlist", sheet: true, render: () => null });
+  });
+  const { id } = overlay.hostCards().entries.at(-1)!;
+  phone.focused?.blur();
+  let prompt: ReturnType<typeof openPrompt> | undefined;
+  menu!.close();
+  await overlay.followUp(async () => {
+    await Promise.resolve();
+    overlay.removeOverlay(id);
+    prompt = openPrompt();
+  });
+  return prompt!;
+};
+
+test("Cancel on a prompt a menu led to gives the focus back to the field typed in before the menu", async () => {
+  const query = field("Second field");
+  query.focus();
+  const prompt = await openRenameFromMenu();
+  prompt.handle.close();
+  remove(prompt);
+  assert.equal(phone.focused, query);
+  assert.equal(phone.keyboard, true);
+});
+
+test("Cancel on a prompt a menu led to leaves a closed keyboard closed", async () => {
+  // Typed in before an earlier press, whose menu led nowhere.
+  const query = field("Second field");
+  query.focus();
+  runPressedAt(undefined, () => overlay.openOverlay({ label: "Playlist", render: () => null }));
+  query.blur();
+  overlay.dismissAllOverlays();
+  const prompt = await openRenameFromMenu();
+  prompt.handle.close();
+  remove(prompt);
+  assert.equal(phone.focused, undefined);
+  assert.equal(phone.keyboard, false);
+});
 
 test("a field that left the screen under the card gets no focus back", () => {
   const query = field("Query");

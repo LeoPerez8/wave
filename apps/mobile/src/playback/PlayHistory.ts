@@ -153,6 +153,7 @@ export const playTracker = makeExternalStore<PlayTrackerState>(EMPTY_PLAY_TRACKE
 /** Videos YouTube refused in this session; an offline or temporary failure never marks one. */
 export const unavailableStreamedVideos = makeExternalStore<ReadonlySet<string>>(new Set());
 
+type PositionItem = ReturnType<typeof positionState.get>["item"];
 type StateSignal = Extract<PlaybackSignal, { type: "state" }>;
 
 /**
@@ -214,6 +215,8 @@ export const layer = Layer.effectDiscard(
     let keptPlayingKey: string | null = null;
     // What the player reported before its queue was picked back up, in order, and the entry it was on.
     let waiting: { readonly key: string; readonly signals: (() => void)[] } | null = null;
+    // The player's report standing as it moved on, by the item each report brings anew.
+    let movedFrom: PositionItem = null;
     const saveProgress = (): void => {
       const at = Date.now();
       for (const play of [playSoFar(tracker, at), fadingPlaySoFar(tracker, at)]) {
@@ -343,6 +346,9 @@ export const layer = Layer.effectDiscard(
     const onPlaybackState = (): void => {
       const state = playbackState.get();
       const position = positionState.get();
+      // An error told with the move changes the state before the player reports the next song: it
+      // still shows the one that ended as playing, which would be a second play of it (#2748).
+      if (position.item !== null && position.item === movedFrom) return;
       const at = position.at > 0 ? position.at : Date.now();
       whenQueued(state.item?.id ?? null, () => followState(state, position, at));
     };
@@ -358,6 +364,7 @@ export const layer = Layer.effectDiscard(
 
     yield* player.onItemTransition((event) => {
       const at = Date.now();
+      movedFrom = positionState.get().item;
       whenQueued(null, () =>
         feed({
           type: "transition",

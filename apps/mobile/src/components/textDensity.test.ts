@@ -24,7 +24,7 @@ const [{ PlainText, Text }, { TextDensityProvider }] = await loadWithStubs<
       return createElement("text", props);
     };
     const subscribe = listener => { phone.listeners.add(listener); return () => phone.listeners.delete(listener); };
-    export const useWindowDimensions = () => ({ scale: useSyncExternalStore(subscribe, () => phone.scale) });
+    export const useWindowDimensions = () => ({ fontScale: 1, scale: useSyncExternalStore(subscribe, () => phone.scale) });
   `),
 });
 
@@ -34,9 +34,10 @@ test("a new display size draws every mounted text again, one nothing else change
       createElement(Text, { key: 1, variant: "body" }, "Lark Ashby"),
       createElement(Text, { key: 2, variant: "body", animated: true }, "The playing title"),
       createElement(PlainText, { key: 3 }, "Play"),
+      createElement(Text, { key: 4, variant: "title3" }, "Silver Rivers"),
     ];
   });
-  const words = ["Lark Ashby", "The playing title", "Play"];
+  const words = ["Lark Ashby", "The playing title", "Play", "Silver Rivers"];
   let tree!: ReactTestRenderer;
   act(() => void (tree = create(createElement(TextDensityProvider, null, createElement(Row)))));
   assert.deepEqual(phone.drawn, words);

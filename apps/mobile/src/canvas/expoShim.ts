@@ -5,6 +5,7 @@ import { canvasConnectivity, onCanvasConnectivity } from "./canvasConnectivity";
 import { canvasLanguage } from "./params";
 import { createPlayer } from "./player";
 import { canvasDatabase } from "./canvasDatabase";
+import { canvasTextSizes } from "./textScale";
 import syncMethods from "./syncMethods.json";
 
 export * from "expo";
@@ -33,6 +34,8 @@ const answers: Record<string, (...args: never[]) => unknown> = {
       durationMs: 0,
     });
   },
+  "WaveNative.drawnTextSizes": (fontScale: number, largest: number) =>
+    canvasTextSizes(fontScale, largest),
   "WaveNative.connectivity": () => canvasConnectivity(),
   "WaveNative.preferredLanguages": () => [canvasLanguage()],
   "WaveNative.backfillMediumCover": async () => true,

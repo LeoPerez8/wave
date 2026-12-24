@@ -4,10 +4,13 @@ import { Text as NativeText, type TextProps } from "react-native";
 import { createAnimatedComponent } from "react-native-reanimated";
 
 import { useLocalisation } from "@/localisation/localisation";
+import { useDrawnTextSizes } from "@/native/drawnTextSizes";
 
 import { useTextDensity } from "./textDensity";
 import {
+  isTitle,
   textStyle,
+  titleLine,
   toneClass,
   type TextTone,
   type TextVariant,
@@ -77,6 +80,22 @@ type Props<V extends TextVariant> = Omit<TextProps, "style"> &
     animated?: boolean;
   };
 
+/** A title, on a line that keeps its proportion to its letters at large text (#2750). */
+function TitleText({
+  variant,
+  animated,
+  style,
+  ...props
+}: Omit<TextProps, "style"> & {
+  variant: TextVariant;
+  animated: boolean;
+  style: ComponentProps<typeof AnimatedText>["style"];
+}) {
+  const styles = [titleLine(variant, useDrawnTextSizes()), style];
+  if (animated) return <AnimatedText {...props} style={styles} />;
+  return <NativeText {...props} style={styles as TextProps["style"]} />;
+}
+
 /**
  * Text set in one of Wave's type roles and semantic tones. It scales with the
  * system font size, as React Native text does.
@@ -97,6 +116,19 @@ export function Text<V extends TextVariant>({
   const set = textStyle(variant, { weight, tone, tabular });
   const classes = className === undefined ? set.className : `${set.className} ${className}`;
   const styles = style === undefined ? set.style : [set.style, style];
+  // Only a title follows the font scale: rows hold most texts, and theirs need nothing of it.
+  if (isTitle(variant) && props.allowFontScaling !== false)
+    return (
+      <TitleText
+        key={density}
+        {...props}
+        {...words}
+        variant={variant}
+        animated={animated}
+        className={classes}
+        style={styles}
+      />
+    );
   if (animated)
     return <AnimatedText key={density} {...props} {...words} className={classes} style={styles} />;
   return (

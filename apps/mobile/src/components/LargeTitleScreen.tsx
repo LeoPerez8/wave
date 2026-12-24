@@ -1,4 +1,5 @@
 import {
+  drawnTextScale,
   TITLE_MARK_TOKENS,
   titleMarkFontScale,
   titleMarkPlacement,
@@ -19,6 +20,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { grid } from "@/catalog/grid";
 import { HeldScrollView } from "@/motion/HeldScrollLock";
 import { useChromeInset } from "@/chrome/chrome";
+import { useDrawnTextSizes } from "@/native/drawnTextSizes";
 import { PageTopGradient } from "@/pageGradient/PageGradient";
 import { useRenderCount } from "@/perf/perf";
 import { HiddenWhileSelecting } from "@/selection/HiddenWhileSelecting";
@@ -157,8 +159,9 @@ export function LargeTitle({
 }) {
   const window = useWindowDimensions();
   const controls = titleLineControls({ titleLongPress, action });
-  // The line's height follows the font scale, so the controls stay level with a larger title.
-  const lineHeight = LARGE_TITLE.lineHeight * window.fontScale;
+  // The line's height as drawn, so the controls stay level with a larger title.
+  const lineHeight =
+    LARGE_TITLE.lineHeight * drawnTextScale(useDrawnTextSizes(), LARGE_TITLE.fontSize);
   const line = largeTitleLine({ controls, lineHeight });
   return (
     <HiddenWhileSelecting>

@@ -1,5 +1,5 @@
 import { useRenderCost } from "@/lib/renderCost";
-import { fullRadius, ICON, tabNameScale, type TabBarTab } from "@wave/core";
+import { drawnTextScale, fullRadius, ICON, tabNameScale, type TabBarTab } from "@wave/core";
 import { useTabTrigger } from "expo-router/ui";
 import {
   memo,
@@ -24,7 +24,8 @@ import { ChangedDot } from "@/catalog/cards/CardParts";
 import { CELL, grid } from "@/catalog/grid";
 import { useInvitesWaiting } from "@/collaboration/invites";
 import { Text } from "@/components/Text";
-import { heldText } from "@/components/textVariants";
+import { CAPTION_SIZE, heldText } from "@/components/textVariants";
+import { useDrawnTextSizes } from "@/native/drawnTextSizes";
 import { Glass } from "@/glass/Glass";
 import { router } from "@/lib/timingRouter";
 import { useLocalisation } from "@/localisation/localisation";
@@ -140,8 +141,8 @@ const TabFace = memo(function TabFace({
   const color = focused ? accent : secondary;
   // The Library tab and the Playlists tab show the dot while an invite waits.
   const dotted = useInvitesWaiting(name === "library" || name === "playlists");
-  const { fontScale } = useWindowDimensions();
-  const held = nameScale === null ? undefined : heldText("caption", nameScale, fontScale);
+  const grown = drawnTextScale(useDrawnTextSizes(), CAPTION_SIZE);
+  const held = nameScale === null ? undefined : heldText("caption", nameScale, grown);
   const face = (tint: string) => (
     <>
       <View>
@@ -351,14 +352,15 @@ export const TabBar = memo(function TabBar({ onTabTap }: { onTabTap: TabTap }) {
   const insets = useSafeAreaInsets();
   const bar = useTabBar();
   const { strings } = useLocalisation();
-  const { width, fontScale } = useWindowDimensions();
+  const { width } = useWindowDimensions();
+  const grown = drawnTextScale(useDrawnTextSizes(), CAPTION_SIZE);
   const search = bar.includes("search");
   const named = bar.filter((tab) => tab !== "search");
   const pill = width - grid.margin * 2 - (search ? chrome.gap + chrome.tabBar : 0);
   // The names share one size, a cell apart at least where they grew with the font.
   const nameScale = tabNameScale(
     named.map((tab) => tabLook(tab, strings).label),
-    { room: pill / named.length - CELL, fontScale },
+    { room: pill / named.length - CELL, fontScale: grown },
   );
   return (
     <OnFloatingChrome value>

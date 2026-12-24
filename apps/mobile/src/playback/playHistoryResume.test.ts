@@ -543,6 +543,24 @@ test("a file the player passed over has no play, and the queue follows to the ne
   assert.equal(queue.queueState.get().index, 2);
 });
 
+for (const reason of ["auto", "repeat"] as const) {
+  test(`a song that ends into one that fails at once has one play (${reason}) (#2748)`, async () => {
+    const [first, second] = await startJs(albumQueue(["11", "12"]));
+    report(first!, since(HEARD_AT));
+    await queueBack();
+    pass(130_000);
+    // The move and the failure arrive together, before the player's own state.
+    const next = reason === "repeat" ? first! : second!;
+    emit("onItemTransition", { itemId: next, reason, commandNumber: 0 });
+    emit("onPlayerError", { itemId: next, message: "off", code: "ytDisabled" });
+    const failed = { status: "idle", isPlaying: false, errorCode: "ytDisabled" } as const;
+    report(next, { ...failed, playWhenReady: false, positionMs: 0, durationMs: null });
+    await settled();
+    assert.deepEqual(history(), [["11", 0, 130, "completed"]]);
+    assert.equal(player.playbackState.get().errorCode, "ytDisabled");
+  });
+}
+
 test("what the player reported of a queue that never came back starts no play in the next", async () => {
   native.resumed = true;
   const saved = albumQueue(["11", "12"]);
