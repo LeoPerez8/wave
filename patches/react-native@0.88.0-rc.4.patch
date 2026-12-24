@@ -34,3 +34,21 @@ index bf3cacd..a3dc14f 100644
    root.pingedLanes = 0;
    root.warmLanes = 0;
    root.expiredLanes &= remainingLanes;
+diff --git a/Libraries/Renderer/implementations/ReactFabric-profiling.js b/Libraries/Renderer/implementations/ReactFabric-profiling.js
+index 1934f48..a9da23b 100644
+--- a/Libraries/Renderer/implementations/ReactFabric-profiling.js
++++ b/Libraries/Renderer/implementations/ReactFabric-profiling.js
+@@ -1665,7 +1665,12 @@ function markRootFinished(
+ ) {
+   var previouslyPendingLanes = root.pendingLanes;
+   root.pendingLanes = remainingLanes;
+-  root.suspendedLanes = 0;
++  // Wave: a retry's commit keeps the other retries suspended. Two boundaries that never
++  // resolve (frozen screens) otherwise retry in turns for ever (#2751).
++  root.suspendedLanes =
++    0 === updatedLanes && (finishedLanes & 62914560) === finishedLanes
++      ? root.suspendedLanes & ~root.pingedLanes & remainingLanes & 62914560
++      : 0;
+   root.pingedLanes = 0;
+   root.warmLanes = 0;
+   root.expiredLanes &= remainingLanes;

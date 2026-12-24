@@ -10,7 +10,9 @@ import { createElement, Suspense, type ReactNode } from "react";
 // of them had an update each, React's renderer retried them in turns for ever and kept the JS
 // thread busy (#2751): committing one's retry forgot that the other was suspended.
 // `patches/react-native@*.patch` keeps that. These tests run React Native's own renderer files,
-// since those are what the patch changes.
+// since those are what the patch changes; perf profiler builds load the profiling one
+// (`metro.config.js`). Upstream fix: https://github.com/react/react/pull/38349. Once React Native
+// ships a React with it, the patch can go.
 
 const native = createRequire(createRequire(import.meta.url).resolve("react-native/package.json"));
 const screens = createRequire(
@@ -41,9 +43,9 @@ type React = typeof import("react");
  * React Native's renderer and its own build of React, over a native side that draws nothing:
  * these trees hold no views.
  */
-const load = (build: "prod" | "dev"): { renderer: Renderer; React: React } => {
+const load = (build: "prod" | "profiling" | "dev"): { renderer: Renderer; React: React } => {
   const React = native(
-    join(reactFolder, `cjs/react.${build === "prod" ? "production" : "development"}.js`),
+    join(reactFolder, `cjs/react.${build === "dev" ? "development" : "production"}.js`),
   ) as React;
   const file = join(
     dirname(native.resolve("react-native/package.json")),
@@ -102,7 +104,7 @@ const playOn = async (first: Store, second: Store) => {
 };
 
 let tag = 1;
-for (const build of ["prod", "dev"] as const) {
+for (const build of ["prod", "profiling", "dev"] as const) {
   const { renderer, React } = load(build);
 
   /** What each reader last rendered, and how often it has. */
