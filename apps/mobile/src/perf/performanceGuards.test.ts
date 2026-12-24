@@ -242,7 +242,7 @@ test("encapsulated playlist recommendation inputs are guarded on opening paths",
       .map((use) => use.capability)
       .toSorted(),
     [
-      "library/LibraryStore.ts#playlistRecommendationInput",
+      "library/playlistStore.ts#playlistRecommendationInput",
       "library/playlistRecommendationSource.ts#playlistRecommendationInput",
     ],
   );
