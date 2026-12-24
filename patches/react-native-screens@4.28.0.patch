@@ -1,0 +1,55 @@
+diff --git a/common/cpp/react/renderer/components/rnscreens/RNSScreenComponentDescriptor.h b/common/cpp/react/renderer/components/rnscreens/RNSScreenComponentDescriptor.h
+index 2389f94a28fe4543c2737c1b8de379dcfaa8947f..5473eb4de7e5a0266d073c345c85605e3ba12258 100644
+--- a/common/cpp/react/renderer/components/rnscreens/RNSScreenComponentDescriptor.h
++++ b/common/cpp/react/renderer/components/rnscreens/RNSScreenComponentDescriptor.h
+@@ -45,6 +45,7 @@ class RNSScreenComponentDescriptor final
+         std::static_pointer_cast<const RNSScreenShadowNode::ConcreteState>(
+             shadowNode.getState());
+     auto stateData = state->getData();
++    const auto before = screenShadowNode.cleanStyle();
+ #ifdef ANDROID
+     // get
+     // featureFlags.experiment.androidResetScreenShadowStateOnOrientationChange
+@@ -115,6 +116,7 @@ class RNSScreenComponentDescriptor final
+           Size{stateData.frameSize.width, stateData.frameSize.height});
+     }
+ #endif // ANDROID
++    screenShadowNode.keepCleanIfUnchanged(before);
+     ConcreteComponentDescriptor::adopt(shadowNode);
+   }
+ };
+diff --git a/common/cpp/react/renderer/components/rnscreens/RNSScreenShadowNode.h b/common/cpp/react/renderer/components/rnscreens/RNSScreenShadowNode.h
+index 93c9f4ba6c6199d3194be6ecd1e69dcbcd372b2b..49815d61808d39b17ae76ad73c5c6ed43e61d4f9 100644
+--- a/common/cpp/react/renderer/components/rnscreens/RNSScreenShadowNode.h
++++ b/common/cpp/react/renderer/components/rnscreens/RNSScreenShadowNode.h
+@@ -5,6 +5,7 @@
+ #include <react/renderer/components/rnscreens/Props.h>
+ #include <react/renderer/components/view/ConcreteViewShadowNode.h>
+ #include <react/renderer/core/LayoutContext.h>
++#include <optional>
+ #include "FrameCorrectionModes.h"
+ #include "RNSScreenState.h"
+ 
+@@ -38,6 +39,22 @@ class JSI_EXPORT RNSScreenShadowNode final : public ConcreteViewShadowNode<
+ 
+   FrameCorrectionModes &getFrameCorrectionModes();
+ 
++  // Wave: `setSize` and `setPadding` mark this node dirty even when they change
++  // nothing, and don't tell its parents. A text inside that must be measured
++  // again (a new font scale) marks its parents up to the first dirty one, so the
++  // mark stopped here and the surface's commit laid out no text in a screen. The
++  // node stays clean when `adopt` changed nothing (LeoPerez8/wave#2776).
++  std::optional<yoga::Style> cleanStyle() const {
++    return yogaNode_.isDirty() ? std::nullopt
++                               : std::make_optional(yogaNode_.style());
++  }
++
++  void keepCleanIfUnchanged(const std::optional<yoga::Style> &before) const {
++    if (before && *before == yogaNode_.style()) {
++      yogaNode_.setDirty(false);
++    }
++  }
++
+ #ifdef ANDROID
+   void resetFrameSizeState();
+ 
