@@ -18,6 +18,7 @@ import { formatDateParts } from "./formatting.ts";
 import { inYourOrbitWindow } from "./inYourOrbit.ts";
 import type { AppLanguage } from "./localisation.ts";
 import type { PlayContext } from "./playEvents.ts";
+import { withoutTakenOut, type MadeForYouTakenOut } from "./smartTakenOut.ts";
 import { rankEntityPlays, type EntityPlayTotals, type StatsWindow } from "./stats.ts";
 import { isFiniteNumber, isRecord, readStoredRecord } from "./storedJson.ts";
 import type { YtAlbumSong } from "./ytDiscover.ts";
@@ -228,6 +229,12 @@ export interface MadeForYouInputs<S extends MadeForYouSong, Y = never> {
    */
   readonly chart: readonly MadeForYouChartEntry<Y>[] | null;
   readonly chartCopies: MadeForYouChartCopies<S>;
+  /**
+   * The songs taken out of Forgotten favorites, Just arrived and Never played
+   * (`smartTakenOut.ts`): each never enters that playlist, and with a limit the
+   * next song takes its place. None by default.
+   */
+  readonly takenOut?: MadeForYouTakenOut | undefined;
 }
 
 /** New releases for you: the release a song belongs to; each release's first song carries its line. */
@@ -308,6 +315,14 @@ export const forgottenFavoritesBefore = (now: number): number => {
   return new Date(year, month, day + 1).getTime();
 };
 
+/** What Forgotten favorites and Never played read: the light rows, the dislikes, the songs taken out. */
+type ListeningInputs = Pick<MadeForYouInputs<MadeForYouSong>, "now" | "listening" | "disliked"> &
+  Partial<Pick<MadeForYouInputs<MadeForYouSong>, "takenOut">>;
+
+/** The light rows the playlist [id] picks from: the songs taken out of it left out. */
+const listeningOf = (id: MadeForYouId, inputs: ListeningInputs): readonly MadeForYouListening[] =>
+  withoutTakenOut(id, inputs.listening, inputs.takenOut, (song) => song.recordingKey);
+
 /** A song's last activity, for Forgotten favorites: its latest counted play, else its star. */
 const lastActivity = (song: MadeForYouListening): number | null =>
   song.lastCountedAt ?? song.starredAt;
@@ -317,11 +332,9 @@ const lastActivity = (song: MadeForYouListening): number | null =>
  * months ago or more (yesterday's never-played favorite isn't forgotten),
  * oldest activity first, up to 50.
  */
-const forgottenPick = (
-  inputs: Pick<MadeForYouInputs<MadeForYouSong>, "now" | "listening" | "disliked">,
-): MadeForYouListening[] => {
+const forgottenPick = (inputs: ListeningInputs): MadeForYouListening[] => {
   const before = forgottenFavoritesBefore(inputs.now);
-  return inputs.listening
+  return listeningOf("forgotten-favorites", inputs)
     .flatMap((song) => {
       const last = lastActivity(song);
       return song.starredAt === null || last === null || last >= before || inputs.disliked(song)
@@ -517,12 +530,10 @@ const daySeed = (ms: number): string => {
  * 50 lowest in that order: the same all day, the same on two phones with the
  * same Library, and a song added mid-day swaps at most one.
  */
-const neverPlayedPick = (
-  inputs: Pick<MadeForYouInputs<MadeForYouSong>, "now" | "listening" | "disliked">,
-): MadeForYouListening[] => {
+const neverPlayedPick = (inputs: ListeningInputs): MadeForYouListening[] => {
   const today = madeForYouToday(inputs.now);
   const seed = daySeed(inputs.now);
-  return inputs.listening
+  return listeningOf("never-played", inputs)
     .filter(
       (song) =>
         (song.lastCountedAt === null ||
@@ -543,8 +554,7 @@ const neverPlayedPick = (
  * whatever the Library's size.
  */
 export const madeForYouSongsToRead = <Y extends MadeForYouStream = never>(
-  inputs: Pick<MadeForYouInputs<MadeForYouSong, Y>, "now" | "listening" | "disliked"> &
-    ThrowbackInputs<Y>,
+  inputs: ListeningInputs & ThrowbackInputs<Y>,
 ): number[] => [
   ...new Set([
     ...throwbackSteps(inputs).flatMap((step) =>
@@ -609,7 +619,10 @@ const justArrived = <S extends MadeForYouSong, Y>(
   inputs: MadeForYouInputs<S, Y>,
 ): MadeForYouPlaylist<S, Y> => {
   const from = justArrivedFrom(inputs.now);
-  const songs = inputs.arrived
+  const keys = inputs.takenOut?.arrivedKeys;
+  const songs = withoutTakenOut("just-arrived", inputs.arrived, inputs.takenOut, (song) =>
+    keys?.get(song.id),
+  )
     .filter((song) => song.addedAt >= from && !inputs.disliked(song))
     .sort(byAdded)
     .map((song) => library<S, Y>(song));

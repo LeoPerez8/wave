@@ -65,6 +65,17 @@ export const madeForYouPtBr: typeof madeForYouEn = {
   },
   showInPlaylists: "Mostrar em Playlists",
   removeFromPlaylists: "Tirar de Playlists",
+  takenOut: {
+    toast: (name) => `Tirada de ${name}`,
+    full: (name) => `Não dá para tirar mais músicas de ${name}. Restaure algumas antes.`,
+    title: "Tiradas desta playlist",
+    removedOn: (date) => `Tirada em ${date}`,
+    restore: "Restaurar",
+    empty: "Esvaziar lista",
+    emptyQuestion: "Esvaziar a lista?",
+    emptyMessage: (name) => `Todas estas músicas podem voltar para ${name}.`,
+    actions: "Ações da lista",
+  },
   actions: "Ações da playlist inteligente",
   card: {
     title: "Playlists inteligentes",
