@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { createInteractionCounter } from "@wave/core";
 import { createTimingSession, type InteractionStamp } from "./timingSession.ts";
 
 const setup = (
@@ -8,7 +9,7 @@ const setup = (
     offline: false,
   }),
   /** Slow tap lines wait for late JS blocks until `waited`; otherwise they're written at once. */
-  { deferred = false }: { deferred?: boolean } = {},
+  { deferred = false, counting = false }: { deferred?: boolean; counting?: boolean } = {},
 ) => {
   let now = 0;
   let wall = new Date(2026, 9, 22, 14, 2).getTime();
@@ -16,7 +17,9 @@ const setup = (
   const attempts: InteractionStamp[] = [];
   const events: string[] = [];
   const timers: (() => void)[] = [];
+  const interactions = createInteractionCounter(() => now);
   const session = createTimingSession({
+    ...(counting ? { interactions } : {}),
     attempt: (event) => attempts.push(event),
     now: () => now,
     wallNow: () => wall,
@@ -28,6 +31,7 @@ const setup = (
   session.onTransition((event) => events.push(`${event.id}:${event.phase}`));
   return {
     session,
+    interactions,
     lines,
     events,
     attempts,
@@ -1051,4 +1055,83 @@ test("perf ledger keeps superseded and dismissed gestures and excludes routes fr
   );
   assert.doesNotMatch(JSON.stringify(attempts), /private/);
   assert.equal(attempts[2]?.contentMs, 45);
+});
+
+test("a window with only counted interactions writes its summary, and starts the next empty", () => {
+  const { session, interactions, lines, wall, wallAt } = setup(undefined, { counting: true });
+  interactions.showing("/albums");
+  session.touch(0);
+  session.touch(0, false);
+  interactions.claim("scroll");
+  session.touchEnded();
+  session.forgetTouch();
+  session.leave();
+  assert.equal(
+    lines.at(-1)?.replace(/^.*?\): /, ""),
+    "0 taps; slow 0, lost 0, hitches 0 (longest 0 ms); timed 0 of 1 interactions; counted only 1: scroll on /albums 1",
+  );
+  wallAt(wall() + 300_000);
+  session.leave();
+  assert.equal(lines.length, 1);
+});
+
+test("a tap, Back's gesture and a drag that opened something count as timed alone", () => {
+  const { session, lines, at } = setup(undefined, { counting: true });
+  session.touch(0);
+  session.touchEnded(0);
+  session.beginTouched("push", "/artist/12");
+  // A long drag: its step begins well after the touch was taken over.
+  at(1000);
+  session.touch(1000);
+  session.touchEnded();
+  at(2000);
+  session.beginTouched("nowPlayingClose", "Now Playing");
+  at(3000);
+  session.touch(3000);
+  session.touchEnded();
+  at(3200);
+  session.backPressed();
+  session.beginTouched("pop", "Back");
+  session.forgetTouch();
+  session.leave();
+  assert.match(
+    lines.at(-1)!,
+    /; timed 3 of 3 interactions: push on \/ 1, Now Playing close on \/ 1, pop on \/ 1$/,
+  );
+});
+
+test("a hold that opened no menu leaves its touch to be counted", () => {
+  const { session, lines } = setup(undefined, { counting: true });
+  session.touch(0);
+  session.dismiss(session.beginLongPressMenu(0, 300));
+  session.forgetTouch();
+  session.leave();
+  assert.match(lines.at(-1)!, /; counted only 1: unknown on \/ 1$/);
+});
+
+test("Back long after a drag counts from itself, and the drag counts too", () => {
+  const { session, lines, at } = setup(undefined, { counting: true });
+  session.touch(0);
+  session.touchEnded();
+  at(300);
+  session.backPressed();
+  session.beginTouched("pop", "Back");
+  session.forgetTouch();
+  session.leave();
+  assert.match(lines.at(-1)!, /; timed 1 of 2 interactions: pop on \/ 1; counted only 1: drag on /);
+});
+
+test("a touch lifted far from where it began is a drag, and a summary leaves an open one out", () => {
+  const { session, interactions, lines, wall, wallAt } = setup(undefined, { counting: true });
+  session.touch(0, true, 10, 10);
+  session.touchEnded(0, 10, 40);
+  // Wave came back, and was touched, before the last visit's summary was written.
+  session.touch(0, true, 10, 10);
+  session.leave();
+  assert.match(lines.at(-1)!, /; counted only 1: drag on \/ 1$/);
+  interactions.claim("songTap");
+  session.forgetTouch();
+  wallAt(wall() + 300_000);
+  session.leave();
+  assert.match(lines.at(-1)!, /; counted only 1: song tap on \/ 1$/);
 });

@@ -10,6 +10,7 @@ import { IconButton } from "@/components/IconButton";
 import { RecognizeIcon } from "@/components/RecognizeIcon";
 import { TextField } from "@/components/TextField";
 import { textStyle } from "@/components/textVariants";
+import { countTyping } from "@/lib/interactionCounts";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 /** What the owner types: Body, in ink. */
@@ -81,7 +82,10 @@ export function SearchField({
           style={[FIELD_TEXT.style, { height: grid.row, padding: 0, minWidth: 0 }]}
 
           value={value}
-          onChangeText={onChange}
+          onChangeText={(text) => {
+            countTyping();
+            onChange(text);
+          }}
           onSubmitEditing={onSubmit}
           onLayout={onLayout}
           onFocus={() => {

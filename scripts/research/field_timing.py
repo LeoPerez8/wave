@@ -28,6 +28,14 @@ def parse_speed(body):
         m = re.match(r'^(\d+) taps$', seg)
         if m:
             out['taps'] = int(m.group(1)); continue
+        # Since #2786: how much of the use was timed, and what was only counted, by kind and screen.
+        m = re.match(r'^timed (\d+) of (\d+) interactions', seg)
+        if m:
+            out['interactions'] = int(m.group(2)); continue
+        m = re.match(r'^counted only \d+: (.*)$', seg)
+        if m:
+            out['counted'] = {name: int(n) for name, n in re.findall(r'(?:^|, )(.+?) (\d+)(?=, |$)', m.group(1))}
+            continue
         m = re.match(r'^slow (\d+), lost (\d+), hitches (\d+) \(longest ' + DUR + r'\)', seg)
         if m:
             out['slow'], out['lost'], out['hitches'] = int(m.group(1)), int(m.group(2)), int(m.group(3))
@@ -178,6 +186,17 @@ for g in GROUPS:
         lost = sum(s.get('lost', 0) for s in ss); hit = sum(s.get('hitches', 0) for s in ss)
         print(' %-13s %-6s windows=%d taps=%d slow=%d (%.0f%%) lost=%d hitches=%d (%.1f/100 taps)' % (
             g, lab, len(ss), taps, slow, 100 * slow / taps if taps else 0, lost, hit, 100 * hit / taps if taps else 0))
+
+print('\n== Share of interactions timed (builds that count them all, #2786)')
+counting = [s for s in speeds if 'interactions' in s]
+if counting:
+    timed = sum(s['taps'] or 0 for s in counting); every = sum(s['interactions'] for s in counting)
+    print(' windows=%d timed=%d of %d (%.0f%%)' % (len(counting), timed, every, 100 * timed / every if every else 0))
+    totals = collections.Counter()
+    for s in counting: totals.update(s.get('counted', {}))
+    for name, n in totals.most_common(): print('  %-40s %d' % (name, n))
+else:
+    print(' none')
 
 print('\n== First Now Playing open per process (exact when the first window holding an open has exactly one)')
 by_proc = collections.defaultdict(list)

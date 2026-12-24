@@ -17,6 +17,7 @@ import { SheetExpansionContext, SheetDragContext, type SheetDrag } from "./sheet
 import { CELL, grid } from "@/catalog/grid";
 import { useLocalisation } from "@/localisation/localisation";
 import { IconButton } from "@/components/IconButton";
+import { countInteraction } from "@/lib/interactionCounts";
 import { FOOTNOTE_SIZE, heldText } from "@/components/textVariants";
 import { useDrawnTextSizes } from "@/native/drawnTextSizes";
 import { useShuffleControl } from "@/nowPlaying/ShuffleMenu";
@@ -102,7 +103,10 @@ function MenuCardButton({
       strokeWidth={ICON.choice.stroke}
       fillOpacity={CARD_FILL}
       depth={0.04}
-      onPress={onPress}
+      onPress={() => {
+        countInteraction("menuAction");
+        onPress();
+      }}
       accessibilityHint={accessibilityHint}
       style={{
         width: "auto",
@@ -168,6 +172,10 @@ export function MenuChoices({
     return () => register(false);
   }, [expandable, register]);
   const [atTop, setAtTop] = useState(true);
+  const followTop = (top: boolean) => {
+    setAtTop(top);
+    sheet?.scrolled.set(!top);
+  };
   const drag = useContext(SheetDragContext);
   // The Worklets transform cannot compile object spreads inside gesture configs.
   const panConfig: SheetDrag = Object.assign({}, drag, {
@@ -233,7 +241,7 @@ export function MenuChoices({
           ))}
         </View>
       )}
-      <CardEntries sheetPan={sheet ? pan : undefined} onAtTopChange={sheet ? setAtTop : undefined}>
+      <CardEntries sheetPan={sheet ? pan : undefined} onAtTopChange={sheet ? followTop : undefined}>
         {expandable ? (
           <>
             {items.slice(0, common.length)}
