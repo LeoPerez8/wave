@@ -164,6 +164,10 @@ Slide off is a throwaway build; the glass was switched by the performance build'
 - First content fell less and not significantly: 110.1 ms as shipped, 81.5 without glass (p 0.121).
 - With both off, which is close to what a weak phone draws, about 12 frames and 354 ms of render
   thread work remain.
+- A third trace, with both off, shows full-window frames for about 300 ms after the tap, and most of
+  them follow a change to a single view. The likely cause is the tapped tab's press animation, 140 ms
+  in and 140 ms out (`apps/mobile/src/motion/Press.tsx:155` and `:488`). It fits the timing but has
+  not been tested by switching it off. Weak phones would have this cost too.
 - The redrawing should carry over to a phone with full effects. The blur result may not: the PC's
   graphics card blurs almost for free, and a phone's may not.
 - One run a variant means these ceilings are rough. The run order was not reversed.
