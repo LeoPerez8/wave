@@ -6,9 +6,10 @@
 //        [--artist <name>] [--playlist <name>] [--album <name>] [--yt-artist <name>] [--compile <filter>] [--glass <probe>] [--perfetto] [--meta key=value]...
 //        [--launch-settle <ms>] [--playing] [--out <file>] [--serial <s>] [--dry-run]
 //        (--playing: each scenario starts by playing the saved queue, e.g. the seed's, #1559)
-//        [--read-only] [--locale en|pt-BR] [--song <name>] [--home-card <label>] [--library-row <label>]
+//        [--wait-idle] [--read-only] [--locale en|pt-BR] [--song <name>] [--home-card <label>] [--library-row <label>]
 //        (--read-only: a phone with a real user's data, e.g. the weak reference phone; no install,
 //        kill, log clear or compile, only scenarios that change nothing; docs/agents/weak-phone.md)
+//        (--wait-idle: waits for an idle Wave before each touch, as `ab` does)
 //        (--launch-settle: how long a launch settles before the steps, the fixture's launchSettleMs
 //        by default; a longer one lets the launch's background work start, e.g. a --stale scan)
 //        (--scenario glass runs the glass comparison's scenarios; --glass needs a perf build)
@@ -182,6 +183,7 @@ const { values, positionals } = parseArgs({
     "data-a": { type: "string" },
     "data-b": { type: "string" },
     "during-work": { type: "boolean", default: false },
+    "wait-idle": { type: "boolean", default: false },
     again: { type: "boolean", default: false },
   },
 });
@@ -654,6 +656,8 @@ const commands: Record<string, () => Promise<{ out: string; report: string } | v
         readOnly,
         locale,
         out,
+        // As `ab` does before each touch, for a single build's own breakdown.
+        quietBeforeTouch: values["wait-idle"],
       }),
     );
     console.log(`\nResults: ${result.out}\n`);
