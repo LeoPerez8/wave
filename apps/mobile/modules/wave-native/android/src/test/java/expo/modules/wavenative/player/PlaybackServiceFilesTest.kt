@@ -8,6 +8,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
+import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaController
 import androidx.media3.session.MediaSession
 import expo.modules.wavenative.yt.YtStreamFailure
@@ -162,11 +163,22 @@ class PlaybackServiceFilesTest {
     untilOn(keys.first())
   }
 
+  /** The player behind the session. */
+  private fun exoPlayer(): ExoPlayer {
+    val field = PlaybackService::class.java.getDeclaredField("exoPlayer").apply { isAccessible = true }
+    return field.get(service.get()) as ExoPlayer
+  }
+
+  /** [until], with the player's own thread done with each step of the clock before the next, however busy the machine is. */
+  private fun untilPlayed(what: String, done: () -> Boolean) = until(what) {
+    shadowOf(exoPlayer().playbackLooper).idle()
+    done()
+  }
+
   /** How many times the player behind the session went back to the start of its song by itself. */
   private fun countLaps(): () -> Int {
     var laps = 0
-    val field = PlaybackService::class.java.getDeclaredField("exoPlayer").apply { isAccessible = true }
-    (field.get(service.get()) as Player).addListener(object : Player.Listener {
+    exoPlayer().addListener(object : Player.Listener {
       override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
         if (reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION && old.mediaItemIndex == new.mediaItemIndex) laps++
       }
@@ -179,7 +191,7 @@ class PlaybackServiceFilesTest {
     loadShort("good", repeat = repeat)
     val (controller, reasons) = hearReasons()
     val laps = countLaps()
-    until("four laps end") { laps() == 4 }
+    untilPlayed("four laps end") { laps() >= 4 }
     shadowOf(Looper.getMainLooper()).idle()
     assertEquals(List(4) { "repeat" }, reasons)
     controller.release()
@@ -190,36 +202,80 @@ class PlaybackServiceFilesTest {
     CrossfadeLink.setOverlap(overlapMs)
   }
 
-  @Test fun everyLapIsHeardWithCrossfadeOff() {
+  @Test @Config(shadows = [TimedAudioTrack::class], instrumentedPackages = [MEDIA3_CLOCK])
+  fun everyLapIsHeardWithCrossfadeOff() {
     crossfade(0, smart = false)
     everyLapIsHeard()
   }
 
-  @Test fun everyLapIsHeardWithAFixedCrossfade() {
+  @Test @Config(shadows = [TimedAudioTrack::class], instrumentedPackages = [MEDIA3_CLOCK])
+  fun everyLapIsHeardWithAFixedCrossfade() {
     crossfade(5_000, smart = false)
     everyLapIsHeard()
   }
 
-  @Test fun everyLapIsHeardWithSmartCrossfade() {
+  @Test @Config(shadows = [TimedAudioTrack::class], instrumentedPackages = [MEDIA3_CLOCK])
+  fun everyLapIsHeardWithSmartCrossfade() {
     crossfade(5_000, smart = true)
     everyLapIsHeard()
   }
 
-  @Test fun everyLapOfAOneSongQueueOnRepeatAllIsHeard() = everyLapIsHeard(Player.REPEAT_MODE_ALL)
+  @Test @Config(shadows = [TimedAudioTrack::class], instrumentedPackages = [MEDIA3_CLOCK])
+  fun everyLapOfAOneSongQueueOnRepeatAllIsHeard() = everyLapIsHeard(Player.REPEAT_MODE_ALL)
 
-  @Test fun pausingAndSeekingBackAreNoLapAndTurningRepeatOffEndsThem() {
+  /**
+   * The service tells of a lap at once and the controller hears of it a little later (#2775): with
+   * lyric lines changing the title in the car all the while, its next word is of the new lap.
+   */
+  @Test @Config(shadows = [TimedAudioTrack::class], instrumentedPackages = [MEDIA3_CLOCK])
+  fun theControllersNextWordAfterALapIsOfTheNewLap() {
+    crossfade(0, smart = false)
+    loadShort("good", repeat = Player.REPEAT_MODE_ONE)
+    val controller = hearReasons().first
+    val lyrics = AutoLyrics.state
+    val wasOn = lyrics.on
+    if (!wasOn) lyrics.toggle()
+    lyrics.setCarConnected(true)
+    var lapTold = false
+    val next = mutableListOf<Pair<Long, Boolean>>()
+    controller.addListener(object : Player.Listener {
+      override fun onEvents(player: Player, events: Player.Events) {
+        if (lapTold) next += player.currentPosition to player.isPlaying
+        lapTold = false
+      }
+    })
+    Repeats.session.listener = object : Repeats.Listener {
+      override fun repeated(key: String) = Unit
+
+      override fun lapPlays(key: String) {
+        lapTold = true
+      }
+    }
+    var line = 0
+    untilPlayed("the controller speaks after four laps") {
+      lyrics.showText("good", LyricsText("line ${line++}", null))
+      next.size == 4
+    }
+    assertEquals(next.toString(), emptyList<Any>(), next.filter { (at, plays) -> at > 500 || !plays })
+    lyrics.setCarConnected(false)
+    if (!wasOn) lyrics.toggle()
+    controller.release()
+  }
+
+  @Test @Config(shadows = [TimedAudioTrack::class], instrumentedPackages = [MEDIA3_CLOCK])
+  fun pausingAndSeekingBackAreNoLapAndTurningRepeatOffEndsThem() {
     crossfade(0, smart = false)
     loadShort("good", "good2", repeat = Player.REPEAT_MODE_ONE)
     val (controller, reasons) = hearReasons()
     val laps = countLaps()
-    until("two laps end") { laps() == 2 }
+    untilPlayed("two laps end") { laps() >= 2 }
     controller.pause()
-    until("pauses") { !player.isPlaying }
+    untilPlayed("pauses") { !player.isPlaying }
     controller.seekTo(0)
     controller.play()
-    until("plays") { player.isPlaying }
+    untilPlayed("plays") { player.isPlaying }
     controller.repeatMode = Player.REPEAT_MODE_OFF
-    until("goes on") { player.currentMediaItem?.mediaId == "good2" }
+    untilPlayed("goes on") { player.currentMediaItem?.mediaId == "good2" }
     shadowOf(Looper.getMainLooper()).idle()
     assertEquals(listOf("repeat", "repeat", "auto"), reasons)
     controller.release()
