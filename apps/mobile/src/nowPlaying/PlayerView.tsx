@@ -24,7 +24,8 @@ import {
 } from "@wave/core";
 import { Image } from "expo-image";
 import { useEffect, useMemo, useRef, useState, type ReactNode, lazy, Suspense } from "react";
-import { View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, {
   ReduceMotion,
   useAnimatedStyle,
@@ -34,7 +35,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 
-import { CELL } from "@/catalog/grid";
+import { CELL, grid } from "@/catalog/grid";
 import { useSongArtwork } from "@/catalog/songArtwork";
 import { HELD_UP_EASE_MS, useHeldUpTitleStyle } from "@/catalog/WavyUnderline";
 import { Text } from "@/components/Text";
@@ -187,6 +188,14 @@ function NowPlayingArtwork({ uri, signal, streamed, shown }: ArtworkProps) {
     };
   });
   const size = Math.max(0, Math.min(box.width, box.height));
+  // PROTOTYPE: the edge-to-edge cover, for the owner to judge on the canvas. "whole" keeps the
+  // square, down to the title; "fill" starts at the top of the screen and crops the sides.
+  const edge = (globalThis as { __edgeCover?: "whole" | "fill" }).__edgeCover;
+  const insets = useSafeAreaInsets();
+  const { width: windowWidth } = useWindowDimensions();
+  const groundColour = useThemeColor("background");
+  const edgeTop = insets.top + CELL * 8;
+  const edgeHeight = edge === "fill" ? edgeTop + box.height + CELL * 2 : windowWidth;
   // A party's QR code takes the cover's place until Show Cover (#48).
   const party = useParty();
 
@@ -239,6 +248,68 @@ function NowPlayingArtwork({ uri, signal, streamed, shown }: ArtworkProps) {
           />
         )}
       </Animated.View>
+    );
+
+  if (edge !== undefined && uri !== null)
+    return (
+      <View
+        className="flex-1"
+        onLayout={(event) => {
+          const { width, height } = event.nativeEvent.layout;
+          if (width > 0 && height > 0) setBox({ width, height });
+        }}
+      >
+        <View
+          accessibilityRole="image"
+          accessibilityLabel={strings.playbackText.cover}
+          style={{
+            position: "absolute",
+            top: edge === "fill" ? -edgeTop : box.height + CELL * 2 - windowWidth,
+            left: -grid.margin,
+            width: windowWidth,
+            height: edgeHeight,
+          }}
+        >
+          <Image
+            source={{ uri }}
+            style={{ width: windowWidth, height: edgeHeight }}
+            contentFit="cover"
+          />
+          <View
+            style={{
+              position: "absolute",
+              inset: 0,
+              backgroundImage: [
+                {
+                  type: "linear-gradient" as const,
+                  direction: "to bottom",
+                  colorStops: (edge === "fill"
+                    ? ([
+                        ["99", 0],
+                        ["00", 28],
+                        ["00", 55],
+                        ["66", 74],
+                        ["d9", 90],
+                        ["ff", 100],
+                      ] as const)
+                    : ([
+                        ["ff", 0],
+                        ["b3", 7],
+                        ["00", 24],
+                        ["00", 66],
+                        ["8c", 84],
+                        ["ff", 100],
+                      ] as const)
+                  ).map(([alpha, at]) => ({
+                    color: `${groundColour}${alpha}`,
+                    positions: [`${at}%`],
+                  })),
+                },
+              ],
+            }}
+          />
+        </View>
+      </View>
     );
 
   return (

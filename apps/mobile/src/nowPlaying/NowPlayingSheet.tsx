@@ -574,7 +574,11 @@ export function NowPlayingSheet() {
             }}
           >
             <DismissArea
-              style={{ marginHorizontal: -grid.margin, paddingHorizontal: grid.margin - 12 }}
+              style={{
+                marginHorizontal: -grid.margin,
+                paddingHorizontal: grid.margin - 12,
+                zIndex: 1,
+              }}
             >
               <View className="flex-row items-center justify-between" style={{ height: CELL * 7 }}>
                 {/* In edit mode the header holds only Done, at the right; a drag down still closes. */}
