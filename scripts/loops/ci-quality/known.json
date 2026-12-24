@@ -20,18 +20,6 @@
       "why": "take too long to run for each bug"
     },
     { "file": "scripts/ci/verified-release.test.ts", "why": "take too long to run for each bug" },
-    { "file": "scripts/ci/promote-version.test.ts", "why": "take too long to run for each bug" },
-    {
-      "file": "scripts/ci/client-imports.test.ts",
-      "why": "need an install, which a copy doesn't have"
-    },
-    {
-      "file": "scripts/ci/silent-processes.test.ts",
-      "why": "need an install, which a copy doesn't have"
-    },
-    {
-      "file": "scripts/ci/untranslated-text.test.ts",
-      "why": "need an install, which a copy doesn't have"
-    }
+    { "file": "scripts/ci/promote-version.test.ts", "why": "take too long to run for each bug" }
   ]
 }

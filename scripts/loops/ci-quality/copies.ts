@@ -15,16 +15,6 @@ const ABANDONED = 3 * 3_600_000;
 // The same line ends on every machine, or a bug's place in its file would depend on it.
 const CLONE = ["clone", "-q", "--shared", "--no-checkout", "-c", "core.autocrlf=false"];
 
-/** What the tests of Core and the scripts read. The rest would only make the copy slow. */
-const NEEDED = [
-  "/*",
-  "!/apps/",
-  "/apps/*/*.*",
-  "!/packages/kotlin-shared/",
-  "!/packages/client/",
-  "!/docs/performance/",
-];
-
 const isRunning = (pid: number): boolean => {
   try {
     process.kill(pid, 0);
@@ -84,6 +74,8 @@ const environment = (dir: string, packages: string, deadline: number): NodeJS.Pr
     GIT_ALLOW_PROTOCOL: "file",
     GIT_TERMINAL_PROMPT: "0",
     NODE_OPTIONS: `--import=${pathToFileURL(join(import.meta.dirname, "preload.mjs")).href} --max-old-space-size=2048`,
+    // Where require() looks after the copy's own folders; preload.mjs does the same for import.
+    NODE_PATH: join(packages, "node_modules"),
     WAVE_PACKAGES: packages,
     WAVE_DEADLINE: String(deadline),
   };
@@ -126,11 +118,11 @@ export const makeCopies = async (
     const dirs = await Promise.all(
       Array.from({ length: count }, async (_, index) => {
         const copy = join(dir, String(index));
-        const quiet = { windowsHide: true };
-        await git("git", [...CLONE, root, copy], quiet);
-        await git("git", ["-C", copy, "remote", "remove", "origin"], quiet);
-        await git("git", ["-C", copy, "sparse-checkout", "set", "--no-cone", ...NEEDED], quiet);
-        await git("git", ["-C", copy, "checkout", "-q", "--detach", commit], quiet);
+        await git("git", [...CLONE, root, copy], { windowsHide: true });
+        await git("git", ["-C", copy, "remote", "remove", "origin"], { windowsHide: true });
+        await git("git", ["-C", copy, "checkout", "-q", "--detach", commit], {
+          windowsHide: true,
+        });
         return copy;
       }),
     );
