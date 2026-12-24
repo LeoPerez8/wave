@@ -21,6 +21,7 @@ import {
   appleSearchTracks,
   appleSearchUrl,
   appleStrictGenreNames,
+  artistSupportsGenre,
   healthAppleGenreDecision,
   retryHealthAppleSearch,
   healthAppleRecording,
@@ -357,23 +358,39 @@ const exactKey = (value: string) =>
     .replace(/\s+/gu, " ")
     .trim();
 
-/** No duration in this snapshot. Keep the entire title (including edition) and credit. */
-const lastFmGenre = (song: SongLookup, blocks: readonly string[]) => {
-  const key = exactKey(genreCredit(song.artist)) + "\t" + exactKey(song.title) + "\t";
+/**
+ * [song]'s label in the snapshot, when its artist supports it (Core's `artistSupportsGenre`).
+ * No duration in this snapshot. Keep the entire title (including edition) and credit. The rows are
+ * sorted, so the artist's are together: a search finds the first and only theirs are read.
+ */
+const lastFmGenre = (song: SongLookup, blocks: readonly string[]): string | null => {
+  const artist = exactKey(genreCredit(song.artist)) + "\t";
+  const title = exactKey(song.title);
   let low = 0;
   let high = blocks.length;
   while (low < high) {
     const mid = (low + high) >>> 1;
-    const block = blocks[mid]!;
-    if (block < key || block.startsWith(key)) low = mid + 1;
+    if (blocks[mid]! < artist) low = mid + 1;
     else high = mid;
   }
-  return (
-    blocks[low - 1]
-      ?.split("\n")
-      .find((row) => row.startsWith(key))
-      ?.slice(key.length) ?? null
-  );
+  let label: string | null = null;
+  const others: string[] = [];
+  // The artist's first row may be inside the block before. Rows are cut only where the artist is.
+  for (let at = Math.max(0, low - 1); at < blocks.length; at += 1) {
+    const block = blocks[at]!;
+    if (at >= low && !block.startsWith(artist)) break;
+    let from = at >= low ? 0 : block.indexOf("\n" + artist) + 1;
+    while (block.startsWith(artist, from)) {
+      const tab = block.indexOf("\t", from + artist.length);
+      const end = block.indexOf("\n", tab);
+      const rowLabel = block.slice(tab + 1, end === -1 ? undefined : end);
+      if (block.slice(from + artist.length, tab) === title) label = rowLabel;
+      else others.push(rowLabel);
+      if (end === -1) break;
+      from = end + 1;
+    }
+  }
+  return label !== null && artistSupportsGenre(label, others) ? label : null;
 };
 
 /** Only Library Health offers to replace a tag. Never mark a miss for online replacement. */

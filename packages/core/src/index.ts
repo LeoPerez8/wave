@@ -3078,6 +3078,7 @@ export type {
 export { GENRE_HINT_WEIGHT, songGenreWeights } from "./genreWeights.ts";
 export type { SongGenreWeight } from "./genreWeights.ts";
 export { GENRE_NAMES_WITHOUT_CLAIM, sourceGenreLabels } from "./genreSourceNames.ts";
+export { artistSupportsGenre } from "./artistGenreSupport.ts";
 export { healthAppleSearchQueries, healthAppleRecording } from "./healthAppleRecording.ts";
 export {
   APPLE_SEARCH_REQUEST_GAP_MS,
