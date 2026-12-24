@@ -33,6 +33,7 @@ import expo.modules.kotlin.records.Field
 import expo.modules.kotlin.records.Record
 import expo.modules.wavenative.appearance.AppearanceMode
 import expo.modules.wavenative.appearance.TextSizeObserver
+import expo.modules.wavenative.appearance.TextSizeProbe
 import expo.modules.wavenative.appearance.drawnTextSizes
 import expo.modules.wavenative.artwork.AndroidArtworkProcessor
 import expo.modules.wavenative.artwork.ArtistPhotoStore
@@ -143,6 +144,7 @@ class WaveNativeModule : Module() {
   }
   private var preferredLanguages: PreferredLanguageObserver? = null
   private var textSize: TextSizeObserver? = null
+  private var textProbe: TextSizeProbe? = null
   private var stopConnectivity: (() -> Unit)? = null
   /** Only touched on the main thread, where the pickers start and their results arrive. */
   private var pendingFolderPick: Promise? = null
@@ -180,6 +182,7 @@ class WaveNativeModule : Module() {
     OnCreate {
       expo.modules.wavenative.locale.NativeLanguage.init(context)
       preferredLanguages = PreferredLanguageObserver(context) { sendEvent("onPreferredLanguagesChanged") }
+      textProbe = (appContext.reactContext as? ReactContext)?.let(::TextSizeProbe)
       // React Native's own resume check, run now: it sends JS the new size if it changed.
       textSize = TextSizeObserver(context) {
         ((appContext.reactContext as? ReactContext)?.getNativeModule("DeviceInfo") as? LifecycleEventListener)
@@ -869,6 +872,8 @@ class WaveNativeModule : Module() {
       preferredLanguages = null
       textSize?.close()
       textSize = null
+      textProbe?.close()
+      textProbe = null
       SharedTextInbox.onReceived = null
       OpenedLinkInbox.shared.onReceived = null
       LauncherShortcutInbox.shared.onReceived = null
