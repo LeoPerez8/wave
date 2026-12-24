@@ -724,7 +724,9 @@ export {
   cardKeepsKeyboard,
   cardListOverflows,
   entryDivider,
+  menuSheetPull,
   placeOverlayCard,
+  settleMenuSheet,
   sheetSwipeCloses,
 } from "./overlay.ts";
 export type { OverlayCardFrame, OverlayCardInput, OverlayInsets, SheetSwipe } from "./overlay.ts";

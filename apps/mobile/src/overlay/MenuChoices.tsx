@@ -172,6 +172,10 @@ export function MenuChoices({
     return () => register(false);
   }, [expandable, register]);
   const [atTop, setAtTop] = useState(true);
+  const followTop = (top: boolean) => {
+    setAtTop(top);
+    sheet?.scrolled.set(!top);
+  };
   const drag = useContext(SheetDragContext);
   // The Worklets transform cannot compile object spreads inside gesture configs.
   const panConfig: SheetDrag = Object.assign({}, drag, {
@@ -237,7 +241,7 @@ export function MenuChoices({
           ))}
         </View>
       )}
-      <CardEntries sheetPan={sheet ? pan : undefined} onAtTopChange={sheet ? setAtTop : undefined}>
+      <CardEntries sheetPan={sheet ? pan : undefined} onAtTopChange={sheet ? followTop : undefined}>
         {expandable ? (
           <>
             {items.slice(0, common.length)}
