@@ -633,6 +633,59 @@ for (const kind of ["Library", "streamed"] as const) {
   });
 }
 
+test("a late word of the lap before changes nothing of the new lap (#2775)", async () => {
+  const [first, second] = await startJs({ ...albumQueue(["11", "12"]), repeat: "one" });
+  report(first!, since(HEARD_AT));
+  await queueBack();
+  pass(18_000);
+  lap(first!);
+  report(first!, { positionMs: 17_990 });
+  pass(18_000);
+  moveTo(second!, "auto");
+  assert.deepEqual(history(), [
+    ["11", 0, 18, "completed"],
+    ["11", 18_000, 18, "completed"],
+    ["12", 36_000, 0, "going on"],
+  ]);
+});
+
+/** Song 11's play as JS saved it going away, 17.5 s into a lap of 18 s that began as HEARD_AT did. */
+const lapOnRecord = (): PlayEvent => ({ ...goingOn, startedAt: HEARD_AT, listenedMs: 17_500 });
+
+test("a lap that ends before JS, back, hears from the player is one new play (#2775)", async () => {
+  rows = [(onRecord = lapOnRecord())];
+  const [only] = await startJs({ ...albumQueue(["11"]), repeat: "one" });
+  pass(19_000);
+  // The module had no player to tell the lap by: its first report says when the new one began.
+  report(only!, since(HEARD_AT + 18_000));
+  await queueBack();
+  pass(17_000);
+  lap(only!);
+  assert.deepEqual(history(), [
+    ["11", 0, 17.5, "going on"],
+    ["11", 18_000, 18, "completed"],
+    ["11", 36_000, 0, "going on"],
+  ]);
+});
+
+test("a lap that ends before the queue is back is told once (#2775)", async () => {
+  rows = [(onRecord = lapOnRecord())];
+  const [only] = await startJs({ ...albumQueue(["11"]), repeat: "one" });
+  pass(17_600);
+  report(only!, since(HEARD_AT));
+  pass(400);
+  emit("onItemTransition", { itemId: only, reason: "repeat", commandNumber: 0 });
+  report(only!, since(HEARD_AT + 18_000));
+  await queueBack();
+  pass(2_000);
+  lap(only!);
+  assert.deepEqual(history(), [
+    ["11", 0, 18, "completed"],
+    ["11", 18_000, 2, "completed"],
+    ["11", 20_000, 0, "going on"],
+  ]);
+});
+
 test("each lap of a song of 15 s or less counts when played to its end (#2775)", async () => {
   const [only] = await startJs({ ...albumQueue(["11"]), repeat: "all" });
   report(only!, { ...since(HEARD_AT), durationMs: 10_000 });
