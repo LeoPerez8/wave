@@ -26,7 +26,6 @@ in both versions, and the emulator was offline.
 | Tab to Home: first content                  | 208.7 (131.4-271.9) | 241.9 (121.0-288.9) | +16%   | 1     | 9 / 9      |
 | Open the 3,858-song playlist: content       | 367.8 (327.6-373.7) | 409.8 (266.1-466.6) | +11%   | 0.768 | 6 / 9      |
 | Back from it: first content                 | 103.6 (96.5-107.8)  | 131.2 (109.8-163.4) | +27%   | 0.263 | 6 / 9      |
-| Back from it: JavaScript thread CPU         | 49.6 (25.5-78.1)    | 134.4 (90.9-137.5)  | +171%  | 0.008 | 6 / 9      |
 | Tab switch, all tabs: render thread CPU     | 363.7 (299.2-499.1) | 363.4 (264.5-450.0) | 0%     | 0.589 | 30 / 30    |
 | Tab switch, all tabs: JavaScript thread CPU | 98.0 (51.2-213.6)   | 75.5 (39.5-144.7)   | -23%   | 0.264 | 30 / 30    |
 
@@ -49,8 +48,11 @@ Two more, in the same layout:
   because they recorded no taps at all. No arm was dropped for its result.
 - The spread is wide, and one arm's median can be twice another's. A gain of 10% to 20% could hide in
   it. A 2x gain would very likely have shown on tab switches; the playlist has fewer taps.
-- Back from a playlist is the only significant row, out of about 45 comparisons, so one or two could
-  pass by chance. Repeat it before treating it as a regression.
+- **Correction.** An earlier version gave Back from the playlist +171% JavaScript CPU (p 0.008) as a
+  possible regression. That figure had each version's idle CPU taken off, and A works in the
+  background while idle (about 220 ms a window) where B hardly does. Before that subtraction, Back
+  used 260.9 ms of JavaScript CPU in A and 135.7 ms in B (-48%, p 0.002). Fresh arms are running.
+- Every "CPU" row on this page has idle CPU taken off, so it has the same weakness.
 - Taps from the same arm are not independent, so the real p values are somewhat higher.
 
 ## Database operations, timed on the PC
