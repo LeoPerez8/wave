@@ -131,4 +131,6 @@ test("a failed read's message keeps room for its longest word, or Try Again goes
   assert.equal(message!.style.flexGrow, 1);
   // Yoga, unlike a browser, drops the basis of a row's only child that grows and shrinks.
   assert.equal(message!.style.flexShrink, undefined);
+  // A title without spaces, as in Japanese, can be longer than the row.
+  assert.equal(message!.style.maxWidth, "100%");
 });

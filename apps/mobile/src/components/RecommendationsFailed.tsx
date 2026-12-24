@@ -36,7 +36,7 @@ export function RecommendationsFailed({
         accessibilityLiveRegion="polite"
         variant="subheadline"
         tone="secondary"
-        style={{ flexGrow: 1, flexBasis: longest }}
+        style={{ flexGrow: 1, flexBasis: longest, maxWidth: "100%" }}
       >
         {text}
       </Text>
