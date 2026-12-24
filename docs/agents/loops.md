@@ -19,14 +19,35 @@ node scripts/loops/round.ts <loop>
 
 It measures, decides, adds the round to the history and prints it as JSON. Do what `action` says:
 
-| `action`  | Do                                                                                                                  |
-| --------- | ------------------------------------------------------------------------------------------------------------------- |
-| `nothing` | Stop. If `reason` is an open PR, report its state. If it is a failed or mixed measurement, or a pause, report that. |
-| `fix-now` | Start work under the `emergency` rule in the result. If `openPrs` has a PR for the same limit, continue that one.   |
-| `cover`   | Start work that makes `item` measurable. `uncovered` says why it isn't.                                             |
-| `improve` | Start work on `item`, and only on it.                                                                               |
+| `action`  | Do                                                                                                                                    |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `nothing` | Stop. If `reason` is an open PR, report its state. If it is a failed or mixed measurement, a pause or a damaged attempt, report that. |
+| `fix-now` | Start work under the `emergency` rule in the result. If `openPrs` has a PR for the same limit, continue that one.                     |
+| `cover`   | Start work that makes `item` measurable. `uncovered` says why it isn't.                                                               |
+| `improve` | Start work on `item`, and only on it.                                                                                                 |
 
 If the command itself fails, report the error and stop. Don't decide by hand.
+
+The program takes the first of these that applies:
+
+1. The stop switch is on: nothing.
+2. A hard limit is reached, even in a paused loop or a failed measurement: fix now.
+3. An attempt couldn't be read, or GitHub couldn't: nothing.
+4. The loop is paused: nothing. It still measures every night.
+5. A loop PR is open: nothing.
+6. The measurement failed, mixes versions or lacks a hard limit's metric: nothing. The score is
+   null and the coverage 0.
+7. Coverage fell since the last good measurement: cover the item that stopped being covered.
+8. The uncovered weight is above the weighted gap of the problem row 9 would pick: cover the
+   largest gap.
+9. A problem is outside the noise, or has shown for three rounds in a row: improve the worst.
+10. Nothing.
+
+`damaged` names each record that couldn't be read, and why. A history line is skipped, so report it
+and go on. An attempt stops all new work and every loop merge until its comment, or its line in
+`attempts.jsonl`, is corrected: do that and run the command again. When GitHub couldn't be read,
+run it again later. With a hard limit reached, `openPrs` may then miss a PR, so look for one with
+`gh pr list --label loop` before starting work.
 
 To start work, open one ticket, or update the open one for the same item, and start one worker
 on it. The ticket must stand alone: the item, the numbers that may be published, the ideas in
@@ -43,13 +64,14 @@ Always give the score with its coverage: "91, valid for 82% of use", never "91".
 - One round a night. A second run on the same UTC day replaces the first in the counts.
 - Two hours for the round and its worker together, or fewer if `hours` says so. When time runs
   out, push what is done, record it and stop.
-- After three rounds without a gain the loop pauses. A round with nothing to do counts, and so
-  does an attempt that was discarded, rejected or reverted. An accepted one restarts the count.
-  Only the owner resumes a loop: `node scripts/loops/round.ts <loop> --resume`. A definition with
-  `roundsWithoutGain: null` never pauses; that is for a loop that also guards a hard limit.
+- After three rounds in a row that tried something without a gain, the loop pauses. A round counts
+  when its attempt was discarded, rejected or reverted, and when it said `cover` or `improve` and
+  no attempt was recorded before the next one. A round with nothing to do never counts. A merged
+  PR (`accepted` or `corrected`) restarts the count. A paused loop still measures and still acts on
+  a hard limit. Only the owner resumes it: `node scripts/loops/round.ts <loop> --resume`.
 - Speed measurements use the existing one-at-a-time queue (`docs/agents/emulator-checks.md`).
 
-**To stop every loop,** create the file `~/.wave/loops/STOP`. Rounds then do nothing and no loop
+**To stop every loop,** create the file `~/.wave/loops/STOP` (`STOP.txt` works too). Rounds then do nothing and no loop
 merges. Delete it to start them again. A worker checks for it before opening or merging a PR.
 
 ## The worker
@@ -70,20 +92,21 @@ merges. Delete it to start them again. A worker checks for it before opening or 
   `owner` means leave the PR open for the owner. `loop` means you may merge it under the merge
   rule in `AGENTS.md`, if the change is of the kind `reason` allows. If it isn't, the owner merges.
 
-The program gives `loop` only after the owner accepts ten PRs in a row without a correction. A
-revert takes it away and restarts the count. Sign-in, data migrations, native dependencies,
-signing, CI and the loops' own files always need the owner. The one exception is the backend
+The program gives `loop` only after the owner accepts ten different PRs in a row without a
+correction. A PR counts once, and only if GitHub has it as merged with the `loop` label. A revert
+takes the trust away and restarts the count. Sign-in, data migrations, native dependencies, signing
+and release, CI and the repo's tooling, and the loops' own files always need the owner: `PROTECTED`
+in `scripts/loops/decide.ts` has the paths, and a new file of these kinds that it misses goes there. The one exception is the backend
 watch's billing rule, written in its definition's `emergency`.
 
 ## Recording attempts
 
 Comment on the loop's tracking issue (`trackingIssue` in its definition) each time an attempt
-changes state, with a block like this:
+changes state, with a block like this. Its date is the comment's own:
 
 ````md
 ```loop-attempt
 {
-  "at": "2026-01-31T04:00:00Z",
   "item": "home",
   "idea": "What was tried, in one line",
   "result": "open",
@@ -101,12 +124,13 @@ changes state, with a block like this:
 | `discarded` | The loop gave up on it. Close its PR; `pr` is null if there was none.             |
 | `reverted`  | It was reverted after merging, however long ago.                                  |
 
-Add a comment for each change and don't edit an old one: `at` is when that change happened. At
-the start of a round, compare the open attempts with their PRs on GitHub and record what changed
+Record every round that tried something, even one that ended with nothing to show (`discarded`).
+Add a comment for each change, and edit an old one only to correct a damaged block. At the start of a
+round, compare the open attempts with their PRs on GitHub and record what changed
 before running the command. Only comments from logins with write access to the repo are read.
 
 A loop whose `trackingIssue` is null (security) keeps the same objects, one per line, in
-`~/.wave/loops/<loop>/attempts.jsonl`.
+`~/.wave/loops/<loop>/attempts.jsonl`, each with an `at`: the ISO time of the change.
 
 ## What may be published
 
@@ -144,7 +168,8 @@ exact fields and refuses anything else.
 - `guardMetrics`: what a change may not make worse.
 - `paths`: what the loop may change. A folder ends in `/`.
 - `autonomy`: `{"level": "owner"}` never merges on its own; `{"level": "earned", "mergeOnly": "…"}`
-  may, for that kind of change. CI speed, development quality and security are always `owner`.
+  may, for that kind of change. `ci-speed`, `development-quality` and `security`, by
+  those names, are refused anything but `owner`.
 - `limits`: `hours` (2 at most) and `roundsWithoutGain` (3).
 
 **`measure.ts`** prints one JSON report, or `{"failed": "why"}`:
@@ -152,8 +177,9 @@ exact fields and refuses anything else.
 - `versions`: every version in the window. More than one leads to no change, so start the window
   at the newest deploy.
 - `items`: each with `name`, `value`, `samples`, `measuredAt` and `conditions`, plus `unreliable`
-  with a reason when the number can't be trusted. Include items seen in use or in the code that
-  the inventory lacks, with their `weight` if known and a null `value` if unmeasured: they lower
+  with a reason when the number can't be trusted. A date in the future makes it unreliable too. An
+  unmeasured item needs only its `name` and a null `value`. Include items seen in use or in the code that
+  the inventory lacks, with their `weight` if known: they lower
   coverage until someone adds them.
 - `metrics`: the numbers behind the hard limits and guard metrics.
 

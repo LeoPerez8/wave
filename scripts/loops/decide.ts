@@ -2,9 +2,11 @@
 // docs/agents/loops.md, and round.ts is the command.
 import {
   parseReport,
+  readableMetrics,
   type Attempt,
   type Definition,
   type HistoryLine,
+  type Readable,
   type Report,
   type ReportItem,
   type Round,
@@ -19,19 +21,23 @@ const ROUNDS_TO_REPEAT = 3;
 const PROTECTED: readonly (readonly [string, RegExp])[] = [
   [
     "sign-in",
-    /account|session|sign(?:ed)?[-_]?(?:in|out)|auth(?!or)|cookie|credential|secret|keystore/i,
+    /account|session|sign(?:ed)?[-_]?(?:in|out)|auth(?!or)|cookie|credential|secret|keystore|potoken|updatePass|waveSpotify|SpotifyClient|^apps\/(?:sync|updates)\/src\/(?:google|service|worker)\.ts$/i,
   ],
-  ["data migrations", /migrat|schema/i],
+  [
+    "data migrations",
+    /migrat|schema|(?:^|\/)database\.ts$|^apps\/sync\/src\/tables\.ts$|\/(?:playlistItemSongs|songListRevision|releaseAnswerStore)\.ts$/i,
+  ],
   [
     "native dependencies",
-    /(?:^|\/)(?:package\.json|pnpm-(?:lock|workspace)\.yaml|app\.config\.ts)$|^patches\/|^apps\/mobile\/plugins\/|gradle/i,
+    /(?:^|\/)(?:package\.json|pnpm-(?:lock|workspace)\.yaml|app\.config\.ts|expo-module\.config\.json|AndroidManifest\.xml|Cargo\.(?:toml|lock))$|^patches\/|^apps\/mobile\/plugins\/|^apps\/desktop\/scripts\/build-|gradle|proguard/i,
   ],
-  ["signing", /signing|signature|sign-|authenticode/i],
-  ["CI", /^\.github\/|^scripts\/ci\/|^\.[^/]+$/],
   [
-    "the loops' own files",
-    /^scripts\/loops\/|^docs\/agents\/|^\.agents\/|(?:^|\/)(?:AGENTS|CLAUDE)\.md$/,
+    "signing and release",
+    /signing|signature|sign-|authenticode|(?:^|\/)(?:certs\/|wrangler\.toml$|setup\.sh$)|^apps\/updates\/(?:scripts\/|src\/.*(?:publi|promote|release|evidence))|^apps\/[^/]+\/scripts\/.*release|^apps\/desktop\/electron\.vite/i,
   ],
+  // Every dot file and folder at the root, .github and .claude among them, and the root's scripts.
+  ["CI and the repo's tooling", /^\.|^scripts\/(?:ci\/|[^/]+$)/],
+  ["the loops' own files", /^scripts\/loops\/|^docs\/agents\/|(?:^|\/)(?:AGENTS|CLAUDE)\.md$/],
 ];
 
 const byTime = (a: { readonly at: string }, b: { readonly at: string }): number =>
@@ -46,35 +52,49 @@ const openPrs = (attempts: readonly Attempt[]): number[] => {
   return [...latest].flatMap(([pr, result]) => (result === "open" ? [pr] : []));
 };
 
-/** Trust: ten accepted in a row earn it, a revert takes it away. */
-const autonomyOf = ({ autonomy }: Definition, attempts: readonly Attempt[]): Round["autonomy"] => {
+/** Trust: ten PRs accepted in a row earn it, a revert takes it away. A PR counts once, ever. */
+const autonomyOf = (
+  { autonomy }: Definition,
+  attempts: Readable<Attempt>,
+  merged: ReadonlySet<number>,
+): Round["autonomy"] => {
+  const settled = new Set<number>();
   let acceptedInARow = 0;
   let earned = false;
-  for (const { result } of attempts.toSorted(byTime)) {
-    if (result === "accepted") acceptedInARow += 1;
-    else if (result !== "open" && result !== "discarded") acceptedInARow = 0;
+  for (const { result, pr } of attempts.read.toSorted(byTime)) {
+    if (pr === null || result === "open" || result === "discarded") continue;
+    if (result !== "accepted") acceptedInARow = 0;
+    else if (merged.has(pr) && !settled.has(pr)) acceptedInARow += 1;
+    settled.add(pr);
     if (acceptedInARow >= ACCEPTED_TO_MERGE) earned = true;
     if (result === "reverted") earned = false;
   }
-  return autonomy.level === "earned"
-    ? { merge: earned ? "loop" : "owner", acceptedInARow, mergeOnly: autonomy.mergeOnly }
-    : { merge: "owner", acceptedInARow, mergeOnly: null };
+  if (autonomy.level === "owner") return { merge: "owner", acceptedInARow, mergeOnly: null };
+  const merge = earned && attempts.damaged.length === 0 ? "loop" : "owner";
+  return { merge, acceptedInARow, mergeOnly: autonomy.mergeOnly };
 };
+
+const unreadAttempts = ({ damaged }: Readable<Attempt>): string =>
+  `Not every attempt could be read. ${damaged.join("; ")}`;
 
 /** Who merges a loop's PR that changes [paths]. */
 export const whoMerges = ({
   definition,
   attempts,
+  merged,
   paths,
   stopped,
 }: {
   readonly definition: Definition;
-  readonly attempts: readonly Attempt[];
+  readonly attempts: Readable<Attempt>;
+  /** The merged PRs with the `loop` label, as GitHub has them: no other acceptance counts. */
+  readonly merged: ReadonlySet<number>;
   readonly paths: readonly string[];
   readonly stopped: boolean;
 }): { readonly merge: "owner" | "loop"; readonly reason: string } => {
   const owner = (reason: string) => ({ merge: "owner", reason }) as const;
   if (stopped) return owner("The stop switch is on");
+  if (attempts.damaged.length > 0) return owner(unreadAttempts(attempts));
   if (paths.length === 0) return owner("No changed path was given");
   for (const path of paths) {
     const area = PROTECTED.find(([, pattern]) => pattern.test(path));
@@ -84,7 +104,7 @@ export const whoMerges = ({
     );
     if (!allowed) return owner(`${path} is outside the loop's paths`);
   }
-  const { merge, acceptedInARow, mergeOnly } = autonomyOf(definition, attempts);
+  const { merge, acceptedInARow, mergeOnly } = autonomyOf(definition, attempts, merged);
   if (merge === "loop") return { merge, reason: `Only for: ${mergeOnly}` };
   return owner(
     mergeOnly === null
@@ -98,7 +118,7 @@ const readReport = (report: unknown): Report => {
     return parseReport(report);
   } catch (error) {
     const failed = `The report is invalid: ${(error as Error).message}`;
-    return { failed, versions: [], items: [], metrics: {} };
+    return { failed, versions: [], items: [], metrics: readableMetrics(report) };
   }
 };
 
@@ -110,18 +130,19 @@ const whyUncovered = (
 ): string | null => {
   if (item === undefined || item.value === null) return "not measured";
   if (item.unreliable !== null) return `unreliable: ${item.unreliable}`;
-  if (Date.parse(now) - Date.parse(item.measuredAt) > coverage.maxAgeDays * DAY)
-    return `older than ${coverage.maxAgeDays} days`;
+  const age = Date.parse(now) - Date.parse(item.measuredAt);
+  if (age < 0) return "unreliable: dated in the future";
+  if (age > coverage.maxAgeDays * DAY) return `older than ${coverage.maxAgeDays} days`;
   if (item.samples < coverage.minSamples)
     return `${item.samples} samples, needs ${coverage.minSamples}`;
   const missing = coverage.conditions.filter((condition) => !item.conditions.includes(condition));
   return missing.length > 0 ? `not measured on ${missing.join(", ")}` : null;
 };
 
-/** What the report says of the whole inventory, and of what it saw outside it. */
-const assess = (definition: Definition, report: Report, now: string) => {
+/** What [reported] says of the whole inventory, and of what it saw outside it. */
+const assess = (definition: Definition, reported: readonly ReportItem[], now: string) => {
   const { inventory, score } = definition;
-  const measured = new Map(report.items.map((item) => [item.name, item]));
+  const measured = new Map(reported.map((item) => [item.name, item]));
   const known = new Set(inventory.map(({ name }) => name));
   const heaviest = Math.max(...inventory.map(({ weight }) => weight));
   const items = [
@@ -129,7 +150,7 @@ const assess = (definition: Definition, report: Report, now: string) => {
       const item = measured.get(entry.name);
       return { ...entry, value: item?.value ?? 0, why: whyUncovered(definition, item, now) };
     }),
-    ...report.items
+    ...reported
       .filter(({ name }) => !known.has(name))
       .map(({ name, weight }) => ({
         name,
@@ -176,22 +197,43 @@ const earlierNights = (history: readonly HistoryLine[], now: string): Round[] =>
   return [...nights.values()];
 };
 
-/** Quiet nights and failed attempts since the last gain, or since the owner resumed the loop. */
+/**
+ * The rounds that tried something without a gain since the last one, or since the owner resumed the
+ * loop. A round's attempts are those up to the next; one that ended with none recorded counts too.
+ */
 const roundsWithoutGain = (
-  nights: readonly Round[],
   history: readonly HistoryLine[],
   attempts: readonly Attempt[],
+  merged: ReadonlySet<number>,
+  now: string,
 ): number => {
   const gains = [
-    ...attempts.filter(({ result }) => result === "accepted" || result === "corrected"),
+    ...attempts.filter(
+      ({ result, pr }) =>
+        (result === "accepted" || result === "corrected") && pr !== null && merged.has(pr),
+    ),
     ...history.filter((line) => "resumed" in line),
   ].map(({ at }) => Date.parse(at));
   const since = Math.max(-Infinity, ...gains);
-  const wasted = [
-    ...nights.filter(({ quiet }) => quiet),
-    ...attempts.filter(({ result }) => ["rejected", "discarded", "reverted"].includes(result)),
-  ];
-  return wasted.filter(({ at }) => Date.parse(at) > since).length;
+  const nights = new Map<string, number>();
+  for (const line of history.toSorted(byTime)) {
+    const night = line.at.slice(0, 10);
+    const tried = "action" in line && (line.action === "cover" || line.action === "improve");
+    if (tried && night !== now.slice(0, 10) && !nights.has(night))
+      nights.set(night, Date.parse(line.at));
+  }
+  const rounds = [...nights.values()];
+  const roundOf = ({ at }: Attempt): number =>
+    rounds.findLast((round) => round <= Date.parse(at)) ?? Date.parse(at);
+  const recorded = new Set(attempts.map(roundOf));
+  const failed = attempts.filter(
+    ({ at, result }) =>
+      ["rejected", "discarded", "reverted"].includes(result) && Date.parse(at) > since,
+  );
+  return new Set([
+    ...failed.map(roundOf),
+    ...rounds.filter((round) => round > since && !recorded.has(round)),
+  ]).size;
 };
 
 /** What this round does, and why. An invalid [report] is a failed measurement. */
@@ -200,23 +242,24 @@ export const decideRound = ({
   report: given,
   history,
   attempts,
+  merged,
   stopped,
   now,
 }: {
   readonly definition: Definition;
   readonly report: unknown;
-  readonly history: readonly HistoryLine[];
-  readonly attempts: readonly Attempt[];
+  readonly history: Readable<HistoryLine>;
+  readonly attempts: Readable<Attempt>;
+  /** The merged PRs with the `loop` label, as GitHub has them: no other acceptance counts. */
+  readonly merged: ReadonlySet<number>;
   /** Whether the switch that stops every loop is on. */
   readonly stopped: boolean;
   readonly now: string;
 }): Round => {
   const report = readReport(given);
-  const { score, coverage, gaps, problems } = assess(definition, report, now);
-  const nights = earlierNights(history, now);
-  const comparable = nights.filter(({ measured }) => measured);
-  const withoutGain = roundsWithoutGain(nights, history, attempts);
-  const open = openPrs(attempts);
+  const comparable = earlierNights(history.read, now).filter(({ measured }) => measured);
+  const withoutGain = roundsWithoutGain(history.read, attempts.read, merged, now);
+  const open = openPrs(attempts.read);
   const { metrics } = report;
   const limitsReached = definition.hardLimits.flatMap(({ metric, above }) => {
     const value = metrics[metric];
@@ -229,18 +272,23 @@ export const decideRound = ({
       ? `The window mixes versions ${report.versions.join(", ")}`
       : unread && `The report has no "${unread.metric}", which has a hard limit`) ??
     null;
+  const { score, coverage, gaps, problems } = assess(
+    definition,
+    unusable === null ? report.items : [],
+    now,
+  );
 
-  type Choice = Pick<Round, "action" | "reason"> & { item?: string; quiet?: boolean };
+  type Choice = Pick<Round, "action" | "reason"> & { item?: string };
   const choose = (): Choice => {
     if (stopped) return { action: "nothing", reason: "The stop switch is on" };
-    const pauseAfter = definition.limits.roundsWithoutGain;
-    if (pauseAfter !== null && withoutGain >= pauseAfter)
+    if (limitsReached.length > 0)
+      return { action: "fix-now", reason: `Hard limit reached: ${limitsReached.join("; ")}` };
+    if (attempts.damaged.length > 0) return { action: "nothing", reason: unreadAttempts(attempts) };
+    if (withoutGain >= definition.limits.roundsWithoutGain)
       return {
         action: "nothing",
         reason: `The loop is paused after ${withoutGain} rounds without a gain, until the owner resumes it`,
       };
-    if (limitsReached.length > 0)
-      return { action: "fix-now", reason: `Hard limit reached: ${limitsReached.join("; ")}` };
     if (open.length > 0)
       return {
         action: "nothing",
@@ -253,7 +301,7 @@ export const decideRound = ({
     const last = comparable.at(-1);
     if (last !== undefined && coverage < last.coverage - 1e-9) {
       const before = new Set(last.uncovered.map(({ name }) => name));
-      const gap = coverable.find(({ name }) => !before.has(name)) ?? coverable[0];
+      const gap = coverable.find(({ name }) => !before.has(name));
       if (gap !== undefined)
         return {
           action: "cover",
@@ -261,8 +309,14 @@ export const decideRound = ({
           reason: `Coverage fell from ${percent(last.coverage)} to ${percent(coverage)}; ${gap.name}: ${gap.why}`,
         };
     }
+    const { target, noise } = definition.score;
+    const recent = comparable.slice(1 - ROUNDS_TO_REPEAT);
+    const repeated = (name: string) =>
+      recent.length === ROUNDS_TO_REPEAT - 1 &&
+      recent.every((round) => round.problems.some((problem) => problem.name === name));
+    const problem = problems.find(({ name, gap }) => gap > noise || repeated(name));
     const blind = coverable.reduce((sum, { share }) => sum + share, 0);
-    const worst = problems[0]?.weightedGap ?? 0;
+    const worst = problem?.weightedGap ?? 0;
     const largest = coverable[0];
     if (largest !== undefined && blind > worst)
       return {
@@ -270,12 +324,6 @@ export const decideRound = ({
         item: largest.name,
         reason: `${percent(blind)} is uncovered, more than the worst problem's weighted gap of ${percent(worst)}; ${largest.name}: ${largest.why}`,
       };
-    const recent = comparable.slice(1 - ROUNDS_TO_REPEAT);
-    const repeated = (name: string) =>
-      recent.length === ROUNDS_TO_REPEAT - 1 &&
-      recent.every((round) => round.problems.some((problem) => problem.name === name));
-    const { target, noise } = definition.score;
-    const problem = problems.find(({ name, gap }) => gap > noise || repeated(name));
     if (problem !== undefined)
       return {
         action: "improve",
@@ -284,10 +332,10 @@ export const decideRound = ({
           problem.gap > noise ? "outside the noise" : `for ${ROUNDS_TO_REPEAT} rounds in a row`
         }`,
       };
-    return { action: "nothing", reason: "Nothing to cover or improve", quiet: true };
+    return { action: "nothing", reason: "Nothing to cover or improve" };
   };
 
-  const { action, reason, item = null, quiet = false } = choose();
+  const { action, reason, item = null } = choose();
   return {
     at: now,
     action,
@@ -307,11 +355,11 @@ export const decideRound = ({
       definition.guardMetrics.map(({ metric }) => [metric, metrics[metric] ?? null]),
     ),
     openPrs: open,
-    tried: attempts.filter((attempt) => attempt.item === item),
-    autonomy: autonomyOf(definition, attempts),
-    withoutGain: withoutGain + (quiet ? 1 : 0),
+    tried: attempts.read.filter((attempt) => attempt.item === item),
+    autonomy: autonomyOf(definition, attempts, merged),
+    withoutGain,
     hours: definition.limits.hours,
     measured: unusable === null,
-    quiet,
+    damaged: [...attempts.damaged, ...history.damaged],
   };
 };

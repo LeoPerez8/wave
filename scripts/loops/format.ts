@@ -37,8 +37,7 @@ export type Definition = {
   /** `owner`: never merges on its own. `earned`: may, for what `mergeOnly` says, once trusted. */
   readonly autonomy:
     { readonly level: "owner" } | { readonly level: "earned"; readonly mergeOnly: string };
-  /** `roundsWithoutGain` null never pauses, for a loop that also guards a hard limit. */
-  readonly limits: { readonly hours: number; readonly roundsWithoutGain: number | null };
+  readonly limits: { readonly hours: number; readonly roundsWithoutGain: number };
 };
 
 type InventoryItem = {
@@ -60,16 +59,20 @@ export type Report = {
 
 export type ReportItem = {
   readonly name: string;
-  /** Null for an item seen in use without a measurement. */
-  readonly value: number | null;
-  readonly samples: number;
-  readonly measuredAt: string;
-  readonly conditions: readonly string[];
-  /** Why the number can't be trusted, or null. */
-  readonly unreliable: string | null;
   /** Its use in the inventory's units, read only when the inventory doesn't have the item. */
   readonly weight: number | null;
-};
+} & (
+  | {
+      readonly value: number;
+      readonly samples: number;
+      readonly measuredAt: string;
+      readonly conditions: readonly string[];
+      /** Why the number can't be trusted, or null. */
+      readonly unreliable: string | null;
+    }
+  /** Seen in use or in the code, without a measurement. */
+  | { readonly value: null }
+);
 
 const RESULTS = ["open", "accepted", "corrected", "rejected", "discarded", "reverted"] as const;
 
@@ -83,10 +86,12 @@ export type Attempt = {
   readonly pr: number | null;
 };
 
+const ACTIONS = ["nothing", "fix-now", "cover", "improve"] as const;
+
 /** What one round decided, printed and kept in the loop's history. */
 export type Round = {
   readonly at: string;
-  readonly action: "nothing" | "fix-now" | "cover" | "improve";
+  readonly action: (typeof ACTIONS)[number];
   readonly reason: string;
   readonly item: string | null;
   /** The weighted mean of the covered items' values: it stands for `coverage` of the use. */
@@ -118,12 +123,15 @@ export type Round = {
   readonly hours: number;
   /** Whether the measurement can be compared with other nights'. */
   readonly measured: boolean;
-  /** Whether there was nothing to do, which counts as a round without a gain. */
-  readonly quiet: boolean;
+  /** The attempts and history lines that couldn't be read, and why. */
+  readonly damaged: readonly string[];
 };
 
 /** A line of the loop's history.jsonl: a round, or the owner resuming a paused loop. */
 export type HistoryLine = Round | { readonly at: string; readonly resumed: true };
+
+/** The records that could be read, and where and why each other one couldn't. */
+export type Readable<T> = { readonly read: readonly T[]; readonly damaged: readonly string[] };
 
 type Fields = Record<string, unknown>;
 
@@ -131,13 +139,16 @@ const refuse = (where: string, needs: string): never => {
   throw new Error(`${where} ${needs}`);
 };
 
+const object = (value: unknown, where: string): Fields =>
+  typeof value === "object" && value !== null && !Array.isArray(value)
+    ? (value as Fields)
+    : refuse(where, "must be an object");
+
 /** [value] as an object with no key outside [keys], so a mistyped optional field is refused. */
 const fields = (value: unknown, where: string, keys: readonly string[]): Fields => {
-  if (typeof value !== "object" || value === null || Array.isArray(value))
-    return refuse(where, "must be an object");
-  const unknown = Object.keys(value).find((key) => !keys.includes(key));
-  if (unknown !== undefined) refuse(where, `has an unknown field "${unknown}"`);
-  return value as Fields;
+  const of = object(value, where);
+  const unknown = Object.keys(of).find((key) => !keys.includes(key));
+  return unknown === undefined ? of : refuse(where, `has an unknown field "${unknown}"`);
 };
 
 const text = (value: unknown, where: string): string =>
@@ -189,11 +200,15 @@ const unique = <T extends { readonly name: string }>(items: readonly T[], where:
 
 const better = (value: unknown, where: string): Better => oneOf(value, where, ["lower", "higher"]);
 
-const autonomy = (value: unknown): Definition["autonomy"] => {
+/** The loops that never merge on their own (#2778). */
+const ALWAYS_OWNER = ["ci-speed", "development-quality", "security"];
+
+const autonomy = (value: unknown, loop: string): Definition["autonomy"] => {
   const of = fields(value, "autonomy", ["level", "mergeOnly"]);
-  return oneOf(of["level"], "autonomy.level", ["owner", "earned"]) === "owner"
-    ? { level: "owner" }
-    : { level: "earned", mergeOnly: text(of["mergeOnly"], "autonomy.mergeOnly") };
+  if (oneOf(of["level"], "autonomy.level", ["owner", "earned"]) === "owner")
+    return { level: "owner" };
+  if (ALWAYS_OWNER.includes(loop)) refuse("autonomy.level", `must be "owner" for ${loop}`);
+  return { level: "earned", mergeOnly: text(of["mergeOnly"], "autonomy.mergeOnly") };
 };
 
 /** A loop's definition, or an error that says what is wrong with it. */
@@ -265,16 +280,20 @@ export const parseDefinition = (value: unknown): Definition => {
       };
     }),
     paths: list(of["paths"], "paths", text),
-    autonomy: autonomy(of["autonomy"]),
+    autonomy: autonomy(of["autonomy"], name),
     limits: {
       hours,
-      roundsWithoutGain: optional(
-        limits["roundsWithoutGain"],
-        "limits.roundsWithoutGain",
-        (rounds, where) => count(rounds, where, 1),
-      ),
+      roundsWithoutGain: count(limits["roundsWithoutGain"], "limits.roundsWithoutGain", 1),
     },
   };
+};
+
+/** The metrics that can be read in a report that otherwise can't: they may show a hard limit. */
+export const readableMetrics = (report: unknown): Report["metrics"] => {
+  const metrics = (report as { readonly metrics?: unknown } | null)?.metrics ?? {};
+  return Object.fromEntries(
+    Object.entries(metrics).filter(([, metric]) => Number.isFinite(metric)),
+  ) as Report["metrics"];
 };
 
 /** A measurement's report, or an error that says what is wrong with it. */
@@ -301,14 +320,18 @@ export const parseReport = (value: unknown): Report => {
           "unreliable",
           "weight",
         ]);
-        return {
+        const seen = {
           name: text(item["name"], `${where}.name`),
-          value: optional(item["value"], `${where}.value`, number),
+          weight: optional(item["weight"], `${where}.weight`, positive),
+        };
+        if (item["value"] === null) return { ...seen, value: null };
+        return {
+          ...seen,
+          value: number(item["value"], `${where}.value`),
           samples: count(item["samples"], `${where}.samples`),
           measuredAt: date(item["measuredAt"], `${where}.measuredAt`),
           conditions: list(item["conditions"], `${where}.conditions`, text),
           unreliable: optional(item["unreliable"], `${where}.unreliable`, text),
-          weight: optional(item["weight"], `${where}.weight`, positive),
         };
       }),
       "items",
@@ -334,15 +357,57 @@ export const parseAttempt = (value: unknown): Attempt => {
   };
 };
 
+/** A line of a loop's history, or an error that says what is wrong with it. */
+export const parseHistoryLine = (value: unknown): HistoryLine => {
+  const of = object(value, "The line");
+  date(of["at"], "at");
+  if (of["resumed"] === true) return value as HistoryLine;
+  oneOf(of["action"], "action", ACTIONS);
+  number(of["coverage"], "coverage");
+  if (typeof of["measured"] !== "boolean") refuse("measured", "must be true or false");
+  for (const key of ["uncovered", "problems"])
+    list(of[key], key, (entry, where) => text(object(entry, where)["name"], `${where}.name`));
+  return value as HistoryLine;
+};
+
+/** Reads each record on its own, so a damaged one doesn't take the others with it. */
+export const readEach = <T>(
+  records: readonly { readonly where: string; readonly json: string }[],
+  parse: (value: unknown, index: number) => T,
+): Readable<T> => {
+  const read: T[] = [];
+  const damaged: string[] = [];
+  for (const [index, { where, json }] of records.entries())
+    try {
+      read.push(parse(JSON.parse(json), index));
+    } catch (error) {
+      damaged.push(`${where}: ${(error as Error).message}`);
+    }
+  return { read, damaged };
+};
+
 /**
  * The attempts recorded in a tracking issue's comments, as GitHub's API lists them. The repo is
  * public, so only a login that can write to it counts: anyone could comment a block that earns
  * autonomy.
  */
 export const attemptsFromComments = (
-  comments: readonly { readonly author_association: string; readonly body: string }[],
-): Attempt[] =>
-  comments
+  comments: readonly {
+    readonly author_association: string;
+    readonly body: string;
+    readonly created_at: string;
+    readonly html_url: string;
+  }[],
+): Readable<Attempt> => {
+  const blocks = comments
     .filter((comment) => ["OWNER", "COLLABORATOR"].includes(comment.author_association))
-    .flatMap(({ body }) => [...body.matchAll(/^```loop-attempt\r?\n([\s\S]*?)^```/gm)])
-    .map((block) => parseAttempt(JSON.parse(block[1] ?? "")));
+    .flatMap(({ body, created_at: at, html_url: where }) =>
+      // A block without its closing fence runs to the end, as GitHub shows it.
+      [...body.matchAll(/^```loop-attempt[ \t]*\r?\n([\s\S]*?)(?:^```|$(?![\s\S]))/gm)].map(
+        ([, json = ""]) => ({ at, where, json }),
+      ),
+    );
+  return readEach(blocks, (value, index) =>
+    parseAttempt({ ...object(value, "The attempt"), at: blocks[index]?.at }),
+  );
+};
