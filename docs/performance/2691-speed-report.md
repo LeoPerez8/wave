@@ -1,7 +1,6 @@
 # Speed after #2691: 2.17.2-ti against 2.23.2-ti
 
-In progress. Tab switches, the playlist push and pop, Home's cold start and Search are timed; Now Playing, the
-long-press, Library > Playlists and Stats are not yet.
+In progress. Every listed interaction is timed except Stats.
 
 - **A**: v2.17.2-ti, `7398f9f70`. **B**: v2.23.2-ti, `fc209e798`.
 - B does not have release 5 of the speed work, so nothing here speaks for it.
@@ -29,19 +28,27 @@ in both versions, and the emulator was offline.
 | Tab switch, all tabs: render thread CPU     | 363.7 (299.2-499.1) | 363.4 (264.5-450.0) | 0%     | 0.589 | 30 / 30    |
 | Tab switch, all tabs: JavaScript thread CPU | 98.0 (51.2-213.6)   | 75.5 (39.5-144.7)   | -23%   | 0.264 | 30 / 30    |
 
-Two more, in the same layout:
+The other interactions, in the same layout:
 
-| Interaction                                 | A, ms               | B, ms               | Change | p     | Samples A / B |
-| ------------------------------------------- | ------------------- | ------------------- | ------ | ----- | ------------- |
-| Cold start: process start to Home's content | 2220 (1987-2236)    | 2099 (1966-2201)    | -5%    | 0.770 | 9 / 9         |
-| Cold start: Android's launch time           | 3052 (2884-3118)    | 3199 (2825-3332)    | +5%    | 0.836 | 9 / 9         |
-| Cold start: longest frame's work            | 413.5 (363.1-446.9) | 567.3 (443.6-575.5) | +37%   | 0.042 | 9 / 9         |
-| Search, first open: first content           | 211.1 (172.9-271.1) | 167.5 (133.1-234.9) | -21%   | 0.480 | 9 / 9         |
-| Search, first open: whole app's CPU         | 532.2 (478.4-868.8) | 1101.7 (683.7-1513) | +107%  | 0.013 | 9 / 9         |
+| Interaction                                 | A, ms               | B, ms                | Change | p     | Samples A / B |
+| ------------------------------------------- | ------------------- | -------------------- | ------ | ----- | ------------- |
+| Cold start: process start to Home's content | 2220 (1987-2236)    | 2099 (1966-2201)     | -5%    | 0.770 | 9 / 9         |
+| Cold start: Android's launch time           | 3052 (2884-3118)    | 3199 (2825-3332)     | +5%    | 0.836 | 9 / 9         |
+| Cold start: longest frame's work            | 413.5 (363.1-446.9) | 567.3 (443.6-575.5)  | +37%   | 0.042 | 9 / 9         |
+| Search, first open: first content           | 211.1 (172.9-271.1) | 167.5 (133.1-234.9)  | -21%   | 0.480 | 9 / 9         |
+| Search, first open: whole app's CPU         | 532.2 (478.4-868.8) | 1101.7 (683.7-1513)  | +107%  | 0.013 | 9 / 9         |
+| Hold a song: menu's first content           | 70.0 (65.3-95.8)    | 64.9 (61.9-77.9)     | -7%    | 0.427 | 9 / 9         |
+| Open Now Playing: first content             | 85.3 (23.1-119.7)   | 42.0 (36.7-89.4)     | -51%   | 0.724 | 9 / 9         |
+| Close Now Playing: first content            | 12.7 (9.6-35.1)     | 14.6 (9.9-56.9)      | +15%   | 0.659 | 9 / 9         |
+| Library > Playlists: first content          | 721.6 (618.8-807.2) | 749.0 (572.3-1012.7) | +4%    | 0.649 | 11 / 9        |
+| Back from it: first content                 | 158.1 (126.0-470.5) | 152.3 (136.3-253.2)  | -4%    | 1     | 12 / 9        |
+| Back from it: longest frame's work          | 146.0 (122.6-190.7) | 211.5 (203.4-226.4)  | +45%   | 0.036 | 12 / 9        |
 
-- None of these 12 arms was busy (0.4 cores or less). Three launch pairs were thrown out because two
+- 3 of the 10 Library > Playlists arms were busy and are out. None of the launch, Search, Now Playing
+  and hold arms was busy. Three launch pairs were thrown out because two
   measuring scripts shared the emulator.
-- The launch's longest frame and Search's CPU are candidate regressions, on weak evidence. Search's
+- The longest frame of the launch and of Back from Library > Playlists, and Search's CPU, are candidate
+  regressions, on weak evidence: about 100 comparisons were made, so about 5 would pass by chance. Search's
   extra CPU is not on its JavaScript, UI or render threads, which did not change.
 
 - Thrown out as busy: 2 of 8 tab-switch arms and 5 of 10 playlist arms. 40 earlier arms are also out
@@ -202,33 +209,30 @@ milliseconds for blur say nothing about a weak phone's GPU.
 
 ### Tab switch with one cost switched off
 
-B, one run of 10 switches each, all with the PC quiet (1.0 to 1.2 cores), 6144 MB profile above.
-Slide off is a throwaway build; the glass was switched by the performance build's glass probe.
+B only, PC quiet (1.2 cores or less), 6144 MB profile above, 10 switches a run. Slide off and press
+off are throwaway builds; the glass was switched by the performance build's glass probe. "First
+content" is the tapped tab drawn. "Render work" is the render thread's work over the whole switch.
 
-| Variant                  | First frame, ms | p      | Render thread work, ms | p     | Frames |
-| ------------------------ | --------------- | ------ | ---------------------- | ----- | ------ |
-| As shipped               | 117.5 (102-126) |        | 443 (406-477)          |       | 14     |
-| No glass behind the bars | 59.5 (46-74)    | <0.001 | 444 (395-456)          | 0.506 | 15.5   |
-| Glass without blur       | 135.7 (112-152) | 0.506  | 436 (412-459)          | 0.945 | 12.5   |
-| No slide                 | 107.0 (83-144)  | 0.331  | 352 (322-371)          | 0.004 | 12     |
-| No slide, no glass       | 58.9 (49-85)    | 0.001  | 354 (344-414)          | 0.034 | 12.5   |
+| Switched off          | Base to compare     | First content, ms | p     | Render work, ms | p      | Frames  | Switches |
+| --------------------- | ------------------- | ----------------- | ----- | --------------- | ------ | ------- | -------- |
+| Glass behind the bars | as shipped          | 159 → 130         | 0.093 | 435 → 414       | 0.409  | 14 → 16 | 20 / 20  |
+| Blur alone            | as shipped          | 159 → 151         | 0.261 | 435 → 436       | 0.610  | 14 → 13 | 20 / 10  |
+| Slide                 | as shipped          | 159 → 144         | 0.732 | 435 → 352       | 0.001  | 14 → 12 | 20 / 10  |
+| Tab button's press    | slide and glass off | 116 → 115         | 0.625 | 334 → 37        | <0.001 | 14 → 2  | 20 / 20  |
 
-- Glass costs up to 58 ms of the first frame, about half. The blur itself showed no cost here, so the
-  cost is in recording the screen and drawing it again under the bars.
-- The slide costs about 90 ms of render thread work after the first frame, a fifth of it.
-- A second trace of B, slide on and glass off, shows why: each frame needed 1 render pass instead of
-  about 19, and 9 rectangle fills instead of 49. It drew 115 frames against 102. This was one trace
-  of 10 switches for each side.
-- First content fell less and not significantly: 110.1 ms as shipped, 81.5 without glass (p 0.121).
-- With both off, which is close to what a weak phone draws, about 12 frames and 354 ms of render
-  thread work remain.
-- A third trace, with both off, shows full-window frames for about 300 ms after the tap, and most of
-  them follow a change to a single view. The likely cause is the tapped tab's press animation, 140 ms
-  in and 140 ms out (`apps/mobile/src/motion/Press.tsx:155` and `:488`). It fits the timing but has
-  not been tested by switching it off. Weak phones would have this cost too.
-- The redrawing should carry over to a phone with full effects. The blur result may not: the PC's
-  graphics card blurs almost for free, and a phone's may not.
-- One run a variant means these ceilings are rough. The run order was not reversed.
+- **The press animation is the largest render cost.** With slide and glass already off, close to what
+  a weak phone draws, it makes 12 of the 14 frames and 89% of the render work. The screen settled in
+  140 ms without it against 390 with it. It does not delay the tab itself. File:
+  `apps/mobile/src/motion/Press.tsx:155` and `:488`, 140 ms in and 140 ms out.
+- **Correction.** An earlier version said glass costs half of the first frame (117.5 → 59.5 ms). The
+  first frame after a tap is usually the press's, not the tab's. Glass delays that first sign of the
+  touch by about 50 ms (119.9 → 70.2, p < 0.001, both runs). On the tab itself its ceiling is about
+  30 ms and is not significant. The "first frame" rows in the before/after table have the same limit.
+- Glass takes each frame from 1 render pass to about 19, in one trace of each.
+- The glass and slide results should carry over to a phone with full effects. A phone measured weak
+  skips both. The blur result may not carry over: the PC's graphics card blurs almost for free.
+- The press result should carry over to every phone, weak ones too, though a phone's own milliseconds
+  will differ.
 
 ### Why tab switches walk so much context
 
@@ -267,7 +271,6 @@ layout effect; Home is hidden for part of a switch, which probably hid the rest.
 
 ## Not measured yet
 
-- Before/after times of Now Playing, the long-press, Library > Playlists.
 - Stats: the profile session did not find it on Home.
 - The start-up profile by screen, and the cost of covers.
 - Sort keys, date formatting and the queue save, on Hermes.
