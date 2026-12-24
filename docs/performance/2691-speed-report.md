@@ -85,7 +85,7 @@ version. These are shares of busy samples, not milliseconds.
 | React's context walk (both functions)             | 11% | 9%  |
 
 - The release date lookup is background work. A repeats it after the taps, and B stopped:
-  `8f8cb5c5e` (#2692) and `8684e1db0` (#2693) changed it. It explains most of A's extra CPU.
+  `8f8cb5c5e` (#2692) and `8684e1db0` (#2693) changed it. It probably explains most of A's extra CPU.
 - Home's re-render is not the cause: `HomeContent` was 1% of A's samples and did not show in B's.
 - `completeRoot` has a larger share in B. The timed arms show no cost from it: from the tap reaching
   JavaScript to the commit took 22.7 ms in A and 18.4 in B (p 0.802).
