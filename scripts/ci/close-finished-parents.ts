@@ -14,21 +14,36 @@ export type OpenIssue = {
   subIssuesSummary: { total: number; completed: number };
 };
 
+/** An issue's parent as it is now. */
+export type Parent = Pick<OpenIssue, "number" | "subIssuesSummary"> & { state: "OPEN" | "CLOSED" };
+
 /**
- * The issues of [open] to close, each before its own parent, checking the ones whose ids are in
- * [start] and those above them.
+ * Closes each finished parent above [issue], up to the first with an open sub-issue. Each parent
+ * is read after the close below it, so of two runs that meet at one, the last to close a sub-issue
+ * finds it finished. A closed parent is passed: a run that failed may have left the ones above it.
  */
-export function finishedParents(
-  open: OpenIssue[],
-  start: string[] = open.map(({ id }) => id),
-): OpenIssue[] {
+export function closeFinishedAbove(
+  issue: number,
+  parentOf: (issue: number) => Parent | undefined,
+  close: (issue: number) => void,
+): void {
+  for (let parent = parentOf(issue); parent; parent = parentOf(parent.number)) {
+    if (parent.state === "CLOSED") continue;
+    const { total, completed } = parent.subIssuesSummary;
+    if (completed < total) return;
+    close(parent.number);
+  }
+}
+
+/** The issues of [open] to close, each before its own parent. */
+export function finishedParents(open: OpenIssue[]): OpenIssue[] {
   const issues = new Map(open.map((issue) => [issue.id, issue]));
   const left = new Map(
     open.map(({ id, subIssuesSummary: { total, completed } }) => [id, total - completed]),
   );
   const finished = new Set<OpenIssue>();
-  for (const id of start) {
-    let issue = issues.get(id);
+  for (const start of open) {
+    let issue: OpenIssue | undefined = start;
     while (
       issue &&
       !finished.has(issue) &&
@@ -36,7 +51,7 @@ export function finishedParents(
       left.get(issue.id) === 0
     ) {
       finished.add(issue);
-      const parent: OpenIssue | undefined = issue.parent ? issues.get(issue.parent.id) : undefined;
+      const parent = issue.parent ? issues.get(issue.parent.id) : undefined;
       if (parent) left.set(parent.id, left.get(parent.id)! - 1);
       issue = parent;
     }
@@ -79,14 +94,21 @@ const listOpen = (repository: string): OpenIssue[] =>
     .filter(Boolean)
     .map((line) => JSON.parse(line) as OpenIssue);
 
-/** The id of [issue]'s parent, or nothing when it has none. */
-const parentOf = (repository: string, issue: string): string[] =>
-  query(repository, "", `issue(number: ${issue}) { parent { id } }`, [
-    "--jq",
-    ".data.repository.issue.parent.id // empty",
-  ])
-    .split("\n")
-    .filter(Boolean);
+/** [issue]'s parent, unless it has none in this repository. */
+const readParent = (repository: string, issue: number): Parent | undefined => {
+  const parent = query(
+    repository,
+    "",
+    `nameWithOwner issue(number: ${issue}) {
+      parent { number state repository { nameWithOwner } subIssuesSummary { total completed } }
+    }`,
+    [
+      "--jq",
+      ".data.repository | .nameWithOwner as $here | .issue.parent // empty | select(.repository.nameWithOwner == $here)",
+    ],
+  );
+  return parent.trim() ? (JSON.parse(parent) as Parent) : undefined;
+};
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [target = "", option] = process.argv.slice(2);
@@ -101,12 +123,13 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     );
     process.exit(2);
   }
-  const start = target === "sweep" ? undefined : parentOf(repository, target);
-  const finished = start?.length === 0 ? [] : finishedParents(listOpen(repository), start);
-  for (const { number } of finished) {
-    if (option === "--dry-run") {
+  const dryRun = option === "--dry-run";
+  const finished: number[] = [];
+  const close = (number: number) => {
+    finished.push(number);
+    if (dryRun) {
       console.log(`Would close #${number}`);
-      continue;
+      return;
     }
     gh([
       "issue",
@@ -120,6 +143,17 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       "Closed automatically because all its sub-issues are closed.",
     ]);
     console.log(`Closed #${number}`);
+  };
+  if (target === "sweep") {
+    for (const { number } of finishedParents(listOpen(repository))) close(number);
+  } else {
+    const parentOf = (issue: number) => {
+      const parent = readParent(repository, issue);
+      // A dry run left [issue] open, so its parent still counts it.
+      if (parent && dryRun && finished.includes(issue)) parent.subIssuesSummary.completed += 1;
+      return parent;
+    };
+    closeFinishedAbove(Number(target), parentOf, close);
   }
   if (finished.length === 0) console.log("No finished parent to close.");
 }

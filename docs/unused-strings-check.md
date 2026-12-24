@@ -2,7 +2,7 @@
 
 CI's static checks fail on a catalogue entry (`packages/core/src/catalogue/`) that nothing reads,
 and name it. Remove the entry in both languages. Run it from the repository root; it takes about
-10 seconds:
+10 to 15 seconds:
 
 ```sh
 node scripts/ci/unused-strings.ts
@@ -14,6 +14,7 @@ node scripts/ci/unused-strings.ts
 which entry each name in the code belongs to, so another object's `.title` doesn't hide an unused
 one. It opens the phone's, the desktop's and `scripts/perf`'s projects, with Core, the client, the
 canvas and the scripts they load. A test, or the Portuguese file, doesn't count as a reader.
+That API is unstable, so a TypeScript upgrade may break the check.
 
 - `strings.library.songs`, and `const { songs } = strings.library`.
 - A computed name, `strings.library[tab]`: each entry the key's type allows, or the whole group when

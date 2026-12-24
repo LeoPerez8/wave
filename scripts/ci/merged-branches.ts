@@ -63,6 +63,7 @@ const lines = (text: string) => text.split(/\r?\n/).filter(Boolean);
 const wordsOf = (text: string) =>
   text
     .split(/[^\w./*-]+/)
+    .map((word) => word.replace(/^\/\/github\.com\/[^/]+\/[^/]+\/tree\//, ""))
     .map((word) => word.replace(/^(?:refs\/heads|refs\/remotes\/origin|origin)\//, ""))
     .map((word) => word.replace(/\.+$/, ""));
 

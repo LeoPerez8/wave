@@ -35,6 +35,32 @@ describe("untrustedCodeExposures", () => {
     assert.deepEqual(untrustedCodeExposures(title), ["reads github.event.issue.title"]);
   });
 
+  it("names an issue's text however the expression reaches it", () => {
+    const reads = (expression: string) =>
+      untrustedCodeExposures(
+        ["on:", "  issues:", "permissions: {}", ...job, `    env: \${{ ${expression} }}`].join(
+          "\n",
+        ),
+      );
+    for (const field of [
+      "github.event.issue['title']",
+      'github.event.issue["body"]',
+      "github.event['issue']",
+      "github.event.*",
+      "github.event.issue",
+      "github.event",
+      "GitHub.Event.Issue.Title",
+    ]) {
+      assert.deepEqual(reads(field), [`reads ${field}`]);
+    }
+    assert.deepEqual(reads("toJSON(github.event)"), ["reads github.event"]);
+    assert.deepEqual(reads("toJSON(github.event.issue)"), ["reads github.event.issue"]);
+    assert.deepEqual(reads("toJSON(github)"), ["reads toJSON(github)"]);
+    assert.deepEqual(reads("github.event_name"), []);
+    assert.deepEqual(reads("github.event.pull_request.number"), []);
+    assert.deepEqual(reads("github.event.issue.parent_issue_url || 'sweep'"), []);
+  });
+
   it("names a workflow that grants its jobs a token before they ask for one", () => {
     const missing = ["on:", "  pull_request:", ...job].join("\n");
     const broad = ["on: [push, pull_request]", "permissions: write-all", ...job].join("\n");

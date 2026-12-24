@@ -25,8 +25,12 @@ const ALLOWED_TRIGGERS = new Set([
   "issues",
 ]);
 
-/** Any field of the event's issue but the ones GitHub writes itself. */
-const ISSUE_TEXT = /github\.event\.issue\.(?!(?:number|parent_issue_url)\b)\w+/g;
+/**
+ * Any way to the event's issue but the fields GitHub writes itself: another field, an index, or the
+ * whole event or issue. Expressions ignore case.
+ */
+const ISSUE_TEXT =
+  /\bgithub\.event\b(?!\.(?!issue\b)\w|\.issue\.(?:number|parent_issue_url)\b)[\w.*[\]'"]*|\btoJSON\(\s*github\s*\)/gi;
 
 /** A line without its trailing `# comment`, trimmed: empty for a blank or comment line. */
 const valueOf = (line: string): string => line.replace(/(^|[ \t])#.*$/, "").trim();
