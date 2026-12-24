@@ -1,12 +1,41 @@
 # Speed after #2691: 2.17.2-ti against 2.23.2-ti
 
-In progress. No timed tap or screen has a valid result yet; this holds what is measured so far.
+In progress. Tab switches and the playlist push and pop are timed; the other taps and the launch are not.
 
 - **A**: v2.17.2-ti, `7398f9f70`. **B**: v2.23.2-ti, `fc209e798`.
 - B does not have release 5 of the speed work, so nothing here speaks for it.
 - The comparison covers every change between the two tags, not only #2691.
 - Data: the reference seed (3,000 songs, 900 artists, 1,500 albums, 26,700 entries in 60 playlists,
   the largest with 3,858, and 12,000 plays). It is the same in both versions.
+
+## Taps on the emulator, before and after
+
+**Neither interaction got measurably faster to the finger.** These are emulator results, on
+`wave-marquee, fast profile: 4 cores on 4 host CPUs, GPU host, 6144 MB`, with full effects.
+
+Each cell is the median, with the middle half of the values in brackets. The arms alternated, and an
+arm counts only if other programs on the PC used 1.5 cores or less. Lyrics and genre lookups were off
+in both versions, and the emulator was offline.
+
+| Interaction                                 | A, ms               | B, ms               | Change | p     | Taps A / B |
+| ------------------------------------------- | ------------------- | ------------------- | ------ | ----- | ---------- |
+| Tab switch, all tabs: first frame           | 120.6 (78.9-187.4)  | 104.6 (70.9-183.4)  | -13%   | 0.379 | 30 / 30    |
+| Tab to Library: first frame                 | 116.4 (93.2-143.7)  | 98.6 (68.0-158.7)   | -15%   | 0.312 | 12 / 12    |
+| Tab to Playlists: first content             | 119.7 (104.8-201.8) | 102.5 (94.0-295.3)  | -14%   | 0.536 | 9 / 9      |
+| Tab to Home: first content                  | 208.7 (131.4-271.9) | 241.9 (121.0-288.9) | +16%   | 1     | 9 / 9      |
+| Open the 3,858-song playlist: content       | 367.8 (327.6-373.7) | 409.8 (266.1-466.6) | +11%   | 0.768 | 6 / 9      |
+| Back from it: first content                 | 103.6 (96.5-107.8)  | 131.2 (109.8-163.4) | +27%   | 0.263 | 6 / 9      |
+| Back from it: JavaScript thread CPU         | 49.6 (25.5-78.1)    | 134.4 (90.9-137.5)  | +171%  | 0.008 | 6 / 9      |
+| Tab switch, all tabs: render thread CPU     | 363.7 (299.2-499.1) | 363.4 (264.5-450.0) | 0%     | 0.589 | 30 / 30    |
+| Tab switch, all tabs: JavaScript thread CPU | 98.0 (51.2-213.6)   | 75.5 (39.5-144.7)   | -23%   | 0.264 | 30 / 30    |
+
+- Thrown out as busy: 2 of 8 tab-switch arms and 5 of 10 playlist arms. 40 earlier arms are also out
+  because they recorded no taps at all. No arm was dropped for its result.
+- The spread is wide, and one arm's median can be twice another's. A gain of 10% to 20% could hide in
+  it. A 2x gain would very likely have shown on tab switches; the playlist has fewer taps.
+- Back from a playlist is the only significant row, out of about 45 comparisons, so one or two could
+  pass by chance. Repeat it before treating it as a regression.
+- Taps from the same arm are not independent, so the real p values are somewhat higher.
 
 ## Database operations, timed on the PC
 
@@ -150,7 +179,7 @@ layout effect; Home is hidden for part of a switch, which probably hid the rest.
 
 ## Not measured yet
 
-- Every before/after time of a tap, a screen or a launch.
+- Before/after times of Home's cold start, Search, Now Playing, the long-press, Library > Playlists.
 - Stats: the profile session did not find it on Home.
 - The start-up profile by screen, and the cost of covers.
 - Sort keys, date formatting and the queue save, on Hermes.
