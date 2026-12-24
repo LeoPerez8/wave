@@ -3710,6 +3710,7 @@ export {
 export {
   createInteractionCounter,
   interactionScreen,
+  TOUCH_GRACE_MS,
   type CountedKind,
   type InteractionCount,
   type InteractionCounter,

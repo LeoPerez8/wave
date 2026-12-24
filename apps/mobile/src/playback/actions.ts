@@ -457,9 +457,12 @@ export const resumePlayback = (): Promise<void> =>
     }),
   );
 
+/** The next song, by Wave's own doing (a disliked song leaves): no person's skip, so not counted. */
+export const moveToNextSong = (): Promise<void> => dispatch({ type: "next" });
+
 export const skipToNext = (): Promise<void> => {
   countInteraction("skip");
-  return dispatch({ type: "next" });
+  return moveToNextSong();
 };
 
 /** Restarts the track after 3 seconds, otherwise goes to the previous one. */

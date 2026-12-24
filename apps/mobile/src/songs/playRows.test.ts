@@ -13,7 +13,10 @@ import type { SongRowActions } from "./SongRow.tsx";
 import type { SongListEntry } from "./songListSources.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-const around: { settings: SwipeSettings } = { settings: DEFAULT_SWIPE_SETTINGS };
+const around: { settings: SwipeSettings; counted: string[] } = {
+  settings: DEFAULT_SWIPE_SETTINGS,
+  counted: [],
+};
 Object.assign(globalThis, { playRowsTest: around });
 
 const modules = [
@@ -32,6 +35,9 @@ const [{ useSongRows }] = await loadWithStubs<[typeof import("./useSongRows.tsx"
       "@/library/favorites": { useFavoriteIds: none, useFavoriteWithoutFileVideos: none },
       "@/library/dislikes": { useDislikedSongs: none },
       "@/library/routes": { useCurrentPath: `() => "/settings/history"` },
+      "@/lib/interactionCounts": {
+        countInteraction: "(kind) => globalThis.playRowsTest.counted.push(kind)",
+      },
       "@/lib/screenSight": { useSightedStore: "(_, get) => get()" },
       "@/playback/hooks": { useCurrentPlayingIds: none },
       "@/playback/PlayHistory": {
@@ -132,4 +138,35 @@ test("the same song's row in another list keeps its own swipes", async () => {
     right: "addToQueue",
   });
   assert.deepEqual([left, right], ["playNext", "addToQueue"]);
+});
+
+test("a tap that plays a row's song is a song tap, and one that checks a row isn't", async () => {
+  const tap = async (selecting: boolean) => {
+    around.counted = [];
+    const did: string[] = [];
+    const Rows = () =>
+      useSongRows<number>({
+        data: [7],
+        keyExtractor: (id) => `play:${id}`,
+        song: () => song,
+        context: { kind: "history", id: null },
+        onPlay: () => did.push("play"),
+        onMenu: () => {},
+        selection: {
+          selecting,
+          isChecked: () => false,
+          toggle: () => did.push("check"),
+          start: () => {},
+        },
+      }).render(7, 0);
+    let screen!: ReturnType<typeof create>;
+    await act(async () => {
+      screen = create(createElement(Rows));
+    });
+    (screen.root.findByType("songRow" as never).props as SongRowActions).onPress?.("play:7");
+    await act(async () => screen.unmount());
+    return [...did, ...around.counted];
+  };
+  assert.deepEqual(await tap(false), ["play", "songTap"]);
+  assert.deepEqual(await tap(true), ["check"]);
 });

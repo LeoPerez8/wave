@@ -7,6 +7,7 @@ import {
   lostTouchEndLine,
   longPressMenuLine,
   TAP_BLOCKS_WAIT_MS,
+  TOUCH_GRACE_MS,
   SLOW_RENDER_MS,
   slowScreenLine,
   speedSummaryLine,
@@ -148,8 +149,6 @@ const DRAWN_WAIT_MS = 2000;
 
 /** A touch JS heard this long ago, still held, made nothing that's beginning now. */
 const TOUCH_LIFE_MS = 60_000;
-/** A press's handler runs as JS hears its touch end; what begins later than this has another cause. */
-const TOUCH_GRACE_MS = 300;
 
 export const createTimingSession = (ports: Ports) => {
   let nextId = 0;
@@ -470,10 +469,10 @@ export const createTimingSession = (ports: Ports) => {
     cancel,
     /**
      * A touch began, at its native timestamp; the press it turns into counts from there. A second
-     * finger ([first] false) joins the interaction the first one began.
+     * finger ([first] false) joins the interaction the first one began. [x], [y] is where, in dp.
      */
-    touch: (timestamp: number, first = true): void => {
-      if (first) ports.interactions?.touchStarted();
+    touch: (timestamp: number, first = true, x = 0, y = 0): void => {
+      if (first) ports.interactions?.touchStarted(x, y);
       const now = ports.now();
       // On Android the stamp shares performance.now()'s clock (see timing.ts), so it is never
       // ahead of now; one that is (another clock, an older RN's epoch) counts from JS hearing it.
@@ -490,10 +489,12 @@ export const createTimingSession = (ports: Ports) => {
      *
      * A lift gives its native [timestamp] (the clock `touch` uses): what the press's step counts
      * from (#1600). A take-over gives none. A press can run before the root hears its lift: its
-     * step then takes the lift as it comes.
+     * step then takes the lift as it comes. [x], [y] is where it lifted; a take-over's position
+     * means nothing.
      */
-    touchEnded: (timestamp?: number): void => {
+    touchEnded: (timestamp?: number, x = 0, y = 0): void => {
       if (timestamp === undefined) ports.interactions?.touchTaken();
+      else ports.interactions?.touchLifted(x, y);
       const now = ports.now();
       const lift =
         timestamp !== undefined && Number.isFinite(timestamp) && timestamp <= now
@@ -520,7 +521,10 @@ export const createTimingSession = (ports: Ports) => {
       forgetTouch();
     },
     /** The app left the screen: the touch's end may never come. */
-    forgetTouch,
+    forgetTouch: (): void => {
+      ports.interactions?.left();
+      forgetTouch();
+    },
     /** A gesture counted from the touch that made it (or from now, with none), using that touch up. */
     beginTouched: (kind: TimingKind, to: string, from?: string): number => {
       const live = liveTouch();
@@ -775,8 +779,6 @@ export const createTimingSession = (ports: Ports) => {
     },
     /** A short return doesn't discard samples. Only an actual summary advances the window. */
     leave: () => {
-      // The touch that led here is over: whatever opens Wave again isn't its doing.
-      ports.interactions?.settle();
       // `record` deletes each from `held`: a Map iteration allows that.
       for (const p of held.values()) record(p);
       slowTaps.flush();

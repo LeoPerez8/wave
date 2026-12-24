@@ -17,7 +17,7 @@ const setup = (
   const attempts: InteractionStamp[] = [];
   const events: string[] = [];
   const timers: (() => void)[] = [];
-  const interactions = createInteractionCounter();
+  const interactions = createInteractionCounter(() => now);
   const session = createTimingSession({
     ...(counting ? { interactions } : {}),
     attempt: (event) => attempts.push(event),
@@ -1064,6 +1064,7 @@ test("a window with only counted interactions writes its summary, and starts the
   session.touch(0, false);
   interactions.claim("scroll");
   session.touchEnded();
+  session.forgetTouch();
   session.leave();
   assert.equal(
     lines.at(-1)?.replace(/^.*?\): /, ""),
@@ -1088,9 +1089,10 @@ test("a tap, Back's gesture and a drag that opened something count as timed alon
   at(3000);
   session.touch(3000);
   session.touchEnded();
-  at(3600);
+  at(3200);
   session.backPressed();
   session.beginTouched("pop", "Back");
+  session.forgetTouch();
   session.leave();
   assert.match(
     lines.at(-1)!,
@@ -1102,6 +1104,34 @@ test("a hold that opened no menu leaves its touch to be counted", () => {
   const { session, lines } = setup(undefined, { counting: true });
   session.touch(0);
   session.dismiss(session.beginLongPressMenu(0, 300));
+  session.forgetTouch();
   session.leave();
   assert.match(lines.at(-1)!, /; counted only 1: unknown on \/ 1$/);
+});
+
+test("Back long after a drag counts from itself, and the drag counts too", () => {
+  const { session, lines, at } = setup(undefined, { counting: true });
+  session.touch(0);
+  session.touchEnded();
+  at(300);
+  session.backPressed();
+  session.beginTouched("pop", "Back");
+  session.forgetTouch();
+  session.leave();
+  assert.match(lines.at(-1)!, /; timed 1 of 2 interactions: pop on \/ 1; counted only 1: drag on /);
+});
+
+test("a touch lifted far from where it began is a drag, and a summary leaves an open one out", () => {
+  const { session, interactions, lines, wall, wallAt } = setup(undefined, { counting: true });
+  session.touch(0, true, 10, 10);
+  session.touchEnded(0, 10, 40);
+  // Wave came back, and was touched, before the last visit's summary was written.
+  session.touch(0, true, 10, 10);
+  session.leave();
+  assert.match(lines.at(-1)!, /; counted only 1: drag on \/ 1$/);
+  interactions.claim("songTap");
+  session.forgetTouch();
+  wallAt(wall() + 300_000);
+  session.leave();
+  assert.match(lines.at(-1)!, /; counted only 1: song tap on \/ 1$/);
 });

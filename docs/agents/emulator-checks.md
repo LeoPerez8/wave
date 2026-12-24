@@ -335,7 +335,9 @@ FAIL
 It exits 1 and lists why when any JS block over 50 ms happened while a screen was shown (the
 screen is the route, the work is what `lib/backgroundWork.ts` says held the thread, or "no
 background work"), when a tap kind's first-frame p90 passed its `TIMING_BUDGETS` budget by more
-than the noise allowance, or when no summary in the log has a timed tap. The allowance is
+than the noise allowance, or when no summary in the log has a timed tap (one can hold only the kinds Wave counts without
+timing, such as `scroll`, `song tap` or `drag`; `unknown` is a tap or hold on a control with no
+kind of its own, or on nothing: `docs/spec/app-log.md`). The allowance is
 25 ms (`--noise-ms` changes it): the AVD's first frames move with the PC's load, and the phone
 run stays the evidence for the 50 ms goal. A `Not measured:` line means a step's target wasn't on
 screen, so the taps after it in that iteration weren't played; check the fixture names.

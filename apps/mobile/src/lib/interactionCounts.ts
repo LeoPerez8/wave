@@ -11,7 +11,9 @@ import {
  * switch, a menu row, the player's commands) import only this. Counting adds to a number in
  * memory; the timing session reads the totals when it writes its summary.
  */
-export const interactionCounter: InteractionCounter = createInteractionCounter();
+export const interactionCounter: InteractionCounter = createInteractionCounter(() =>
+  performance.now(),
+);
 
 let route = "/";
 let surface: string | undefined;
