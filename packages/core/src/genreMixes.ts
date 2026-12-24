@@ -327,6 +327,16 @@ export const BRAZILIAN_FUNK_FAMILY: GenreFamily = BRAZILIAN_FUNK;
 const HIP_HOP = BY_TAG.get("hiphop")!;
 
 /**
+ * The category of sleep noise (`isNoiseRecording`, #2811). It isn't one of `GENRE_FAMILIES`, so no
+ * source's label becomes it, and what Wave picks leaves it out unless it starts from it
+ * (`keptOutAsNoise`).
+ */
+export const NOISE_FAMILY: GenreFamily = {
+  key: compact(discoverEn.noise),
+  name: discoverEn.noise,
+};
+
+/**
  * Deezer's album genre `Rap/Funk Brasileiro` (472), which it gives Brazilian funk and rap
  * albums alike: it names no family of its own, and reads as its artist's (`rapFunkFamily`).
  */
@@ -342,9 +352,9 @@ export const rapFunkLean = (profile: GenreProfile | null | undefined): GenreFami
 /** The families whose names come from the catalogue, by their canonical (English) name. */
 const CATALOGUE_FAMILIES: ReadonlyMap<
   string,
-  "brazilianFunk" | "mpb" | "sambaPagode" | "sertanejo" | "forroAxe"
+  "brazilianFunk" | "mpb" | "sambaPagode" | "sertanejo" | "forroAxe" | "noise"
 > = new Map(
-  (["brazilianFunk", "mpb", "sambaPagode", "sertanejo", "forroAxe"] as const).map(
+  (["brazilianFunk", "mpb", "sambaPagode", "sertanejo", "forroAxe", "noise"] as const).map(
     (key) => [discoverEn[key], key] as const,
   ),
 );
@@ -530,8 +540,11 @@ const SPLIT_FAMILIES: ReadonlySet<string> = new Set(
   STYLES.flatMap(([, tags]) => tags.map(compact)).flatMap((key) => BY_TAG.get(key)?.key ?? []),
 );
 
-const genreFamilyForKey = (tag: string, key: string): GenreFamily | null =>
-  key === "" ? null : (BY_TAG.get(key) ?? { key, name: tag.trim().replace(/\s+/g, " ") });
+const genreFamilyForKey = (tag: string, key: string): GenreFamily | null => {
+  if (key === "") return null;
+  if (key === NOISE_FAMILY.key) return NOISE_FAMILY;
+  return BY_TAG.get(key) ?? { key, name: tag.trim().replace(/\s+/g, " ") };
+};
 
 /**
  * The family a genre [tag] belongs to (matched without case, spaces or
@@ -666,6 +679,10 @@ export const songFamilies = (song: SongGenres, context?: GenreFamilyContext): Ge
       rapFunk: () => genreFamily(RAP_FUNK, context),
     },
   );
+
+/** Whether a song counts as sleep noise (its first genre is `NOISE_FAMILY`), which Wave's own picks leave out. */
+export const isNoiseSong = (song: SongGenres): boolean =>
+  songFamilies(song)[0]?.key === NOISE_FAMILY.key;
 
 /**
  * The families a Library song's genre hints (`DiscoverLibrarySong.genreHints`) name, each once:
@@ -927,7 +944,8 @@ function* seedableArtistsSteps(family: RankedFamily): Generator<void, FamilyArti
  * A refresh ([avoid], `mixRefreshAvoid`) keeps the families while there are
  * four at most, growing them from other artists; with more, it brings in the
  * families the section didn't show today first, then those it did, the
- * least recently shown first. The mixes stay in the families' order.
+ * least recently shown first. The mixes stay in the families' order. Noise
+ * (`NOISE_FAMILY`) has no mix.
  */
 export const genreMixSeeds = (
   library: GenreMixLibrary,
@@ -993,6 +1011,7 @@ export function* genreMixSeedsSteps(
   const eligible: RankedFamily[] = [];
   for (const family of yield* libraryFamiliesSteps(library)) {
     if (
+      family.family.key !== NOISE_FAMILY.key &&
       family.songs >= FAMILY_FEWEST - SHARES_ROUNDING &&
       (yield* seedableArtistsSteps(family)).length > 0
     )

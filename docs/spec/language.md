@@ -223,6 +223,7 @@ Every translation ticket follows it, so one English term always gets the same Po
 | Discover                                                                        | Descobrir                                                                       |
 | Artist mixes                                                                    | Mixes de artistas                                                               |
 | Genre mixes                                                                     | Mixes de gêneros                                                                |
+| Noise (the category for sleep noise, where Wave names genre families)           | Ruído                                                                           |
 | Mix / Download Mix                                                              | Mix / Baixar mix                                                                |
 | A mix's caption naming its artist or genre                                      | Mix de `<x>`                                                                    |
 | Mostly familiar, More familiar, Balanced, Mostly new, All new (Discover levels) | Quase só conhecidas, Mais conhecidas, Equilibrado, Mais novidades, Só novidades |

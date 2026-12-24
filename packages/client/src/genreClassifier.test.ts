@@ -49,7 +49,7 @@ import {
   reopenTestDatabase,
   type TestDatabase,
 } from "./db/testDatabase.ts";
-import { deleteTracksById } from "./db/tracks.ts";
+import { deleteTracksById, selectPlayableSongIds } from "./db/tracks.ts";
 
 const SOURCES = [DEEZER_GENRE_SOURCE];
 const VERSION = genreClassificationVersion(SOURCES);
@@ -292,6 +292,38 @@ describe("createGenreClassifier", () => {
       1,
     );
     assert.equal(genreOf(db, id), "Jazz");
+  });
+
+  test("sleep noise is filed under Noise with nothing asked, in place of an earlier answer's genre", async () => {
+    const db = await openTestDatabase();
+    const copyOf = (title: string, artist: string, genre?: string) => {
+      const id = addTrack(db, { title, artist, ...(genre === undefined ? {} : { genre }) });
+      return { id, copy: trackGenreCopy(id), recording: recordingOf(title, artist) };
+    };
+    const deezer = fakeDeezer(["Pop"]);
+    const classifier = createGenreClassifier({ db, sources: [deezer.source], queues: queues() });
+    const noise = copyOf("Deep Brown Noise", "Sleepy Harbour");
+    // The rules before filed it as a catalogue's ambient music.
+    keepGenreClassification(
+      db,
+      genreRecordingKey(noise.recording)!,
+      [noise.copy],
+      reliable(["Ambiente"]),
+      "older",
+      1,
+    );
+    assert.equal(genreOf(db, noise.id), "Ambiente");
+    await classifier.classify(noise);
+    assert.equal(genreOf(db, noise.id), "Noise");
+    const tagged = copyOf("Soft Pink Noise", "Sleepy Harbour", "Ambient");
+    await classifier.classify(tagged);
+    assert.equal(genreOf(db, tagged.id), "Ambient");
+    assert.deepEqual(deezer.asked, []);
+    const song = copyOf("White Noise", "Aurora Lane");
+    await classifier.classify(song);
+    assert.deepEqual(deezer.asked, ["White Noise"]);
+    // Home's Magic Queue draws no noise.
+    assert.deepEqual(selectPlayableSongIds(db), [tagged.id, song.id]);
   });
 
   test("a copy kept under an older recording key moves to its new key with its answers and written genres", async () => {

@@ -19,7 +19,8 @@ import {
   type DjRound,
 } from "./djRounds.ts";
 import { type GenreProfile, type GenreProfileOf, type GenreTagged } from "./genreAffinity.ts";
-import { GENRE_FITS, genreFit, type GenreFit } from "./genreFit.ts";
+import { GENRE_FITS, NOISE_PROFILE, genreFit, type GenreFit } from "./genreFit.ts";
+import { isNoiseRecording } from "./noiseRecordings.ts";
 import {
   commonStyle,
   songFamilies,
@@ -801,7 +802,8 @@ export const searchSongTap = <
  * list, a Discover mix, the queue): it plays that song first, and its
  * batches read the song's own radio by its video, as a Library song's
  * session does. Its genre comes from its artists' known profiles
- * (`magicSeedProfile`), since a stream has no tags.
+ * (`magicSeedProfile`), since a stream has no tags, or is Noise when its names
+ * say so (`isNoiseRecording`), which its batches would leave out otherwise.
  */
 export const startStreamedMagicQueue = (
   song: YtSong,
@@ -845,7 +847,9 @@ export const startStreamedMagicQueue = (
           videoId: song.videoId,
         },
         artists: song.artists,
-        profile: null,
+        profile: isNoiseRecording({ ...song, credit: song.artists.join(", ") })
+          ? NOISE_PROFILE
+          : null,
         videoIds: [song.videoId],
       },
       ...(ytShare === undefined ? {} : { ytShare }),

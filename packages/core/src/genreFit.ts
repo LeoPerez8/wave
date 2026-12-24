@@ -5,12 +5,30 @@ import {
   type GenreProfile,
   type GenreProfileOf,
 } from "./genreAffinity.ts";
+import { NOISE_FAMILY } from "./genreMixes.ts";
 import { songGenreWeights } from "./genreWeights.ts";
 
 export const GENRE_FITS = ["fits", "differs", "unknown"] as const;
 
 /** `unknown` when the seed or the song has no genre known. */
 export type GenreFit = (typeof GENRE_FITS)[number];
+
+/** A profile of sleep noise alone: a noise seed's, and what other profiles are compared with. */
+export const NOISE_PROFILE: GenreProfile = new Map([[NOISE_FAMILY.key, 1]]);
+
+/** Whether [profile] (a seed's or an artist's) is mostly sleep noise. */
+export const isNoiseProfile = (profile: GenreProfile | null | undefined): boolean =>
+  profile != null && genreAffinity(profile, NOISE_PROFILE) >= GENRE_AFFINITY_THRESHOLD;
+
+/**
+ * Whether what Wave picks leaves [song] out as sleep noise: always, unless it starts from noise
+ * ([seed]'s profile). Unlike a genre that differs, no Genre faithfulness lets it in.
+ */
+export const keptOutAsNoise = (
+  seed: GenreProfile | null | undefined,
+  song: { readonly genre: string | null; readonly hint?: string | null },
+): boolean =>
+  songGenreWeights(song).some((genre) => genre.key === NOISE_FAMILY.key) && !isNoiseProfile(seed);
 
 /**
  * How a candidate's genres fit [seed]'s: `differs` when they are all too far from it.
