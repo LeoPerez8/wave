@@ -1,6 +1,7 @@
 # Speed after #2691: 2.17.2-ti against 2.23.2-ti
 
-In progress. Tab switches and the playlist push and pop are timed; the other taps and the launch are not.
+In progress. Tab switches, the playlist push and pop, Home's cold start and Search are timed; Now Playing, the
+long-press, Library > Playlists and Stats are not yet.
 
 - **A**: v2.17.2-ti, `7398f9f70`. **B**: v2.23.2-ti, `fc209e798`.
 - B does not have release 5 of the speed work, so nothing here speaks for it.
@@ -10,7 +11,7 @@ In progress. Tab switches and the playlist push and pop are timed; the other tap
 
 ## Taps on the emulator, before and after
 
-**Neither interaction got measurably faster to the finger.** These are emulator results, on
+**No interaction timed so far got measurably faster to the finger.** These are emulator results, on
 `wave-marquee, fast profile: 4 cores on 4 host CPUs, GPU host, 6144 MB`, with full effects.
 
 Each cell is the median, with the middle half of the values in brackets. The arms alternated, and an
@@ -28,6 +29,21 @@ in both versions, and the emulator was offline.
 | Back from it: JavaScript thread CPU         | 49.6 (25.5-78.1)    | 134.4 (90.9-137.5)  | +171%  | 0.008 | 6 / 9      |
 | Tab switch, all tabs: render thread CPU     | 363.7 (299.2-499.1) | 363.4 (264.5-450.0) | 0%     | 0.589 | 30 / 30    |
 | Tab switch, all tabs: JavaScript thread CPU | 98.0 (51.2-213.6)   | 75.5 (39.5-144.7)   | -23%   | 0.264 | 30 / 30    |
+
+Two more, in the same layout:
+
+| Interaction                                 | A, ms               | B, ms               | Change | p     | Samples A / B |
+| ------------------------------------------- | ------------------- | ------------------- | ------ | ----- | ------------- |
+| Cold start: process start to Home's content | 2220 (1987-2236)    | 2099 (1966-2201)    | -5%    | 0.770 | 9 / 9         |
+| Cold start: Android's launch time           | 3052 (2884-3118)    | 3199 (2825-3332)    | +5%    | 0.836 | 9 / 9         |
+| Cold start: longest frame's work            | 413.5 (363.1-446.9) | 567.3 (443.6-575.5) | +37%   | 0.042 | 9 / 9         |
+| Search, first open: first content           | 211.1 (172.9-271.1) | 167.5 (133.1-234.9) | -21%   | 0.480 | 9 / 9         |
+| Search, first open: whole app's CPU         | 532.2 (478.4-868.8) | 1101.7 (683.7-1513) | +107%  | 0.013 | 9 / 9         |
+
+- None of these 12 arms was busy (0.4 cores or less). Three launch pairs were thrown out because two
+  measuring scripts shared the emulator.
+- The launch's longest frame and Search's CPU are candidate regressions, on weak evidence. Search's
+  extra CPU is not on its JavaScript, UI or render threads, which did not change.
 
 - Thrown out as busy: 2 of 8 tab-switch arms and 5 of 10 playlist arms. 40 earlier arms are also out
   because they recorded no taps at all. No arm was dropped for its result.
@@ -209,7 +225,7 @@ layout effect; Home is hidden for part of a switch, which probably hid the rest.
 
 ## Not measured yet
 
-- Before/after times of Home's cold start, Search, Now Playing, the long-press, Library > Playlists.
+- Before/after times of Now Playing, the long-press, Library > Playlists.
 - Stats: the profile session did not find it on Home.
 - The start-up profile by screen, and the cost of covers.
 - Sort keys, date formatting and the queue save, on Hermes.
