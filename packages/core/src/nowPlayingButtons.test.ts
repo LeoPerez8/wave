@@ -19,18 +19,26 @@ import {
 } from "./index.ts";
 import type { NowPlayingAction } from "./index.ts";
 
-const DEFAULT = ["lyrics", "addToPlaylist", "download", "shuffle", "repeat", null, null] as const;
+const DEFAULT = [
+  "lyrics",
+  "addToPlaylist",
+  "download",
+  "dislike",
+  "queue",
+  "repeat",
+  "shuffle",
+] as const;
 
 describe("the saved Now Playing slots", () => {
-  test("with nothing stored, the footer holds Lyrics, Add to Playlist, Download, Shuffle and Repeat, and both transport slots are empty", () => {
+  test("with nothing stored, the footer holds Lyrics, Add to Playlist, Download, Dislike and Queue, with Repeat and Shuffle beside the transport", () => {
     assert.deepEqual(readNowPlayingButtons(null), [
       "lyrics",
       "addToPlaylist",
       "download",
-      "shuffle",
+      "dislike",
+      "queue",
       "repeat",
-      null,
-      null,
+      "shuffle",
     ]);
   });
 
@@ -447,13 +455,13 @@ describe("setting the Now Playing slots", () => {
     assert.deepEqual(editNowPlayingButtons(slots, { slot: -1, action: "shuffle" }), slots);
   });
 
-  test("Reset to Default brings back the default footer and empty transport slots", () => {
+  test("Reset to Default brings back the default footer and transport slots", () => {
     assert.deepEqual(
       editNowPlayingButtons(
         ["share", null, "repeat", "partyRequests", "queue", "shuffle", "lyrics"],
         "reset",
       ),
-      ["lyrics", "addToPlaylist", "download", "shuffle", "repeat", null, null],
+      DEFAULT,
     );
   });
 

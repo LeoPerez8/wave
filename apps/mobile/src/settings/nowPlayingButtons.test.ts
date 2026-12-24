@@ -62,7 +62,7 @@ const loadPhone = async (stored: Record<string, string> = {}) => {
 
 const ROW = JSON.stringify(["shuffle", "repeat", "share", null]);
 const CONVERTED = ["shuffle", "repeat", "share", null, "queue", null, null];
-const DEFAULT = ["lyrics", "addToPlaylist", "download", "shuffle", "repeat", null, null];
+const DEFAULT = ["lyrics", "addToPlaylist", "download", "dislike", "queue", "repeat", "shuffle"];
 
 test("a phone that never edited the row shows the default, with nothing stored", async () => {
   const { buttons, settings, Storage } = await loadPhone();
@@ -143,7 +143,7 @@ test("slots holding Magic Queue, Go to Artist and Go to Album sync and read back
     "lyrics",
     "addToPlaylist",
     "download",
-    "shuffle",
+    "dislike",
     "goToAlbum",
     "magicQueue",
     "goToArtist",

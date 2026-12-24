@@ -70,7 +70,7 @@ describe("Settings pages", () => {
         page: "dislikedSongs",
         title: "Disliked songs",
         route: "/settings/disliked-songs",
-        icon: "circleMinus",
+        icon: "thumbDown",
       },
       {
         page: "lyricsAndTags",
