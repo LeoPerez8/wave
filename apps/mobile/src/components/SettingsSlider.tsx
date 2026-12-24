@@ -12,6 +12,7 @@ import { useSharedValue } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 
 import { grid } from "@/catalog/grid";
+import { countInteraction } from "@/lib/interactionCounts";
 import { DISABLED_MARK } from "@/theme/disabled";
 
 import { SettingsRow } from "./SettingsRow";
@@ -68,7 +69,10 @@ export function SettingsSlider({
     void Haptics.selectionAsync();
     onChange(next);
   };
-  const release = (): void => onRelease?.();
+  const release = (): void => {
+    countInteraction("swipe");
+    onRelease?.();
+  };
   // The thumb's centre travels between the track's ends, inset by half a thumb.
   const at = (x: number) => {
     "worklet";

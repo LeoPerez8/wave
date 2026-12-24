@@ -4,6 +4,8 @@ import { View } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import { scheduleOnRN } from "react-native-worklets";
 
+import { countInteraction } from "@/lib/interactionCounts";
+
 /**
  * How far a finger travels sideways before the content's swipe takes it, in dp: past a song
  * row's swipe (12dp) and a sideways scroller's own slop, so Your albums, Fans might also like,
@@ -42,6 +44,7 @@ export function ArtistTabSwipe({
   });
   const settle = useCallback((translationX: number, velocityX: number) => {
     const { tabs: offered, current: from, onChange: change } = latest.current;
+    countInteraction("swipe");
     if (width.current <= 0) return;
     const to = settleArtistTabSwipe({
       tabs: offered.map(({ tab }) => tab),

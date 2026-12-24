@@ -1,6 +1,7 @@
 import { SWITCH_COLOURS, SWITCH_TRACK_OPACITY, withOpacity } from "@wave/core";
 import { Switch, type SwitchProps } from "react-native";
 
+import { countInteraction } from "@/lib/interactionCounts";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 /** Android's switch in Core's switch tokens (`SWITCH_COLOURS`), whose thumb always stands out. */
@@ -16,6 +17,10 @@ export function ThemedSwitch(
   return (
     <Switch
       {...props}
+      onValueChange={(value) => {
+        countInteraction("switch");
+        return props.onValueChange?.(value);
+      }}
       trackColor={{
         false: withOpacity(offTrack, SWITCH_TRACK_OPACITY),
         true: withOpacity(onTrack, SWITCH_TRACK_OPACITY),

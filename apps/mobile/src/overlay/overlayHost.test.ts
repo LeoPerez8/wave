@@ -18,6 +18,8 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 interface Probe {
   shown: number;
+  /** Selection haptics given. */
+  ticks: number;
   /** What cards asked of the keyboard: "metrics", "listen", "visible", "dismiss". */
   keyboard: string[];
   /** Whether the keyboard is up as a card opens. */
@@ -42,6 +44,7 @@ const probe = (): Probe =>
 Object.assign(globalThis, {
   __overlayHostTest: {
     shown: 0,
+    ticks: 0,
     costs: [],
     keyboard: [],
     keyboardUp: false,
@@ -104,6 +107,9 @@ const [
       export const TextInput = { State: { currentlyFocusedInput: () => probe().input } };
       export const useWindowDimensions = () => (${JSON.stringify(WINDOW)});
     `),
+    "expo-haptics": stubModule(
+      `export const selectionAsync = async () => void globalThis.__overlayHostTest.ticks++;`,
+    ),
     "react-native-reanimated": countingReanimated,
     // As the real one: a gesture is one per \`usePanGesture\` call, and attaching one gesture to two
     // detectors at once throws (\`useDetectorAttachmentGuard\`).
@@ -722,6 +728,7 @@ test("with a screen reader on a menu hides the floating preview bar too, and sho
 /** The drag the open sheet gave the gesture handler (`usePanGesture`'s config). */
 interface SheetDragConfig {
   readonly enabled: boolean;
+  readonly onUpdate: (event: { translationY: number }) => void;
   readonly onDeactivate: (event: {
     translationY: number;
     velocityY: number;
@@ -1265,6 +1272,68 @@ test("pulling up reveals the sheet's extra actions, then one downward fling clos
   assert.equal(overlay.isOverlayOpen(), false);
 });
 
+test("dragging the expanded sheet down folds its extra rows, then moves it, with one haptic", async () => {
+  const host = await mount();
+  await openSheetFrom(ROW, menu);
+  const handle = () => host.root.findByProps({ testID: "menu-expansion" });
+  const expanded = () => handle().props.accessibilityState.expanded;
+  const extra = () => {
+    let node = host.root.findByProps({ label: "Delete" }).parent!;
+    while (flatStyle(node).overflow !== "hidden") node = node.parent!;
+    return Number(flatStyle(node).height);
+  };
+  const lowered = () =>
+    (flatStyle(cardOf(host)).transform as readonly { translateY: number }[])[0]!.translateY;
+  const pull = (translationY: number) => act(() => sheetDrag().onUpdate({ translationY }));
+  const release = (translationY: number, velocityY = 0, canceled = false) =>
+    act(() => sheetDrag().onDeactivate({ translationY, velocityY, canceled }));
+  await act(() => handle().props.onPress());
+  // The entrance ends at once here, so the sheet stands in its place.
+  const full = extra();
+  const foot = lowered();
+  const ticks = probe().ticks;
+
+  await pull(20);
+  assert.equal(extra(), full - 20);
+  assert.equal(lowered(), foot);
+  const rows = full - 32;
+  await pull(rows + 30);
+  assert.equal(extra(), 32);
+  assert.equal(lowered(), foot + 30);
+  await pull(rows + 40);
+  assert.equal(probe().ticks, ticks + 1);
+
+  // A cancelled drag and a short one spring back; a longer one reduces.
+  await release(rows + 40, 0, true);
+  assert.deepEqual([expanded(), extra(), lowered()], [true, full, foot]);
+  await release(10);
+  assert.deepEqual([expanded(), extra()], [true, full]);
+  await release(rows);
+  assert.deepEqual([expanded(), extra(), lowered()], [false, 32, foot]);
+  assert.equal(overlay.isOverlayOpen(), true);
+  // From reduced, a drag down closes as before.
+  await release(120);
+  assert.equal(overlay.isOverlayOpen(), false);
+});
+
+test("expanding again before the fold ends keeps the reduced height it had", async () => {
+  const host = await mount();
+  await openSheetFrom(ROW, menu);
+  const toggle = () =>
+    act(() => host.root.findByProps({ testID: "menu-expansion" }).props.onPress());
+  const layCard = (height: number) =>
+    act(() => cardOf(host).props.onLayout({ nativeEvent: { layout: { height } } }));
+  await layCard(200);
+  await toggle();
+  await layCard(600);
+  // Folding has started, and the last layout read is still the expanded one.
+  await toggle();
+  await toggle();
+  await act(() => sheetDrag().onDeactivate({ translationY: 160, velocityY: 0, canceled: false }));
+  // 160 dp is past the fold and half of 200, and not of 600.
+  assert.equal(overlay.isOverlayOpen(), false);
+});
+
 test("the preview can't be pressed or read until expanded, and a tap outside dismisses either size", async () => {
   const host = await mount();
   await openSheetFrom(ROW, menu);
@@ -1313,6 +1382,17 @@ test("a long expanded list scrolls up and back to the top before a downward pull
   assert.equal(scroll().props.requireToFail.config.failOffsetY[0], -8);
   await scrollTo(80);
   assert.equal(scroll().props.requireToFail.config.enabled, false);
+  // Pulled by its handle, the sheet moves with its rows where they are.
+  const clip = () => {
+    let node = host.root.findByProps({ label: "Delete" }).parent!;
+    while (flatStyle(node).overflow !== "hidden") node = node.parent!;
+    return flatStyle(node).height;
+  };
+  const full = clip();
+  await act(() => sheetDrag().onUpdate({ translationY: 20 }));
+  assert.equal(clip(), full);
   await scrollTo(0);
   assert.equal(scroll().props.requireToFail.config.enabled, true);
+  await act(() => sheetDrag().onUpdate({ translationY: 20 }));
+  assert.equal(clip(), Number(full) - 20);
 });

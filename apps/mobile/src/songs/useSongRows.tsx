@@ -18,6 +18,7 @@ import {
 import type { AccessibilityActionInfo } from "react-native";
 
 import { useFavoriteIds, useFavoriteWithoutFileVideos } from "@/library/favorites";
+import { countInteraction } from "@/lib/interactionCounts";
 import { useSightedStore } from "@/lib/screenSight";
 import type { MenuOptions } from "@/playback/ActionsMenu";
 import { useCurrentPlayingIds } from "@/playback/hooks";
@@ -191,6 +192,7 @@ export function useSongRows<T>({
         unavailableStreamedVideos.get().has(entry.source.song.videoId))
     )
       return;
+    countInteraction("songTap");
     current.onPlay(item, current.context);
   }, []);
   const menu = useCallback((key: string) => {

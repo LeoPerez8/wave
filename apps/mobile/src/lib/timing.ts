@@ -14,6 +14,7 @@ import { WaveAppLog } from "@/native/waveAppLog";
 import { online } from "@/native/waveNative";
 import { PERF_ENABLED, perfMark, registerInputLoad } from "@/perf/perf";
 
+import { interactionCounter, showInteractionSurface } from "./interactionCounts";
 import { createTransitionFrames } from "./transitionFrames";
 import { createLinkTapMonitor } from "./linkTapMonitor";
 import { menuPress as menuRowPress } from "./menuPress";
@@ -37,6 +38,7 @@ const session = createTimingSession({
     offline: !online(),
   }),
   build: timingBuild,
+  interactions: interactionCounter,
   later: (ms, run) => {
     setTimeout(run, ms);
   },
@@ -70,12 +72,18 @@ export const timingBackgroundChanged = (): void => session.backgroundChanged();
  * NativePerformance::now, std::chrono::steady_clock since boot (also CLOCK_MONOTONIC). Same
  * clock, so a touch JS hears late behind a blocked thread still counts its wait (#1347).
  */
-export const timingTouch = (event: GestureResponderEvent): void =>
-  session.touch(event.nativeEvent.timestamp);
+export const timingTouch = ({ nativeEvent }: GestureResponderEvent): void =>
+  session.touch(
+    nativeEvent.timestamp,
+    nativeEvent.touches.length <= 1,
+    nativeEvent.pageX,
+    nativeEvent.pageY,
+  );
 /** The lift's native timestamp, on the same clock: what the press's step counts from (#1600). */
-export const timingTouchEnded = (event: GestureResponderEvent): void => {
+export const timingTouchEnded = ({ nativeEvent }: GestureResponderEvent): void => {
   // Another finger still down keeps the touch going.
-  if (event.nativeEvent.touches.length === 0) session.touchEnded(event.nativeEvent.timestamp);
+  if (nativeEvent.touches.length === 0)
+    session.touchEnded(nativeEvent.timestamp, nativeEvent.pageX, nativeEvent.pageY);
 };
 /** A native scroll or gesture took the touch over: its lift goes unheard, so this is its end. */
 export const timingTouchTakenOver = (): void => session.touchEnded();
@@ -96,6 +104,7 @@ export const timingBackPressed = session.backPressed;
 let surface: string | undefined;
 export const setTimingSurface = (name: string | undefined): void => {
   surface = name;
+  showInteractionSurface(name);
 };
 export const beginTiming = (kind: TimingKind, to: string): number => {
   const id = session.beginTouched(kind, to, surface);
@@ -324,11 +333,12 @@ AppState.addEventListener("change", (state) => {
   if (state !== "active" && appState === "active") {
     for (const hitch of WaveAppLog?.takeTimingHitches?.() ?? []) session.hitch(hitch);
     session.cancel();
+    // Before the summary, which can wait for the frames past a touch on Wave opened again.
+    session.forgetTouch();
     // A settled UI result may still be crossing the bridge. Include it before resetting the window.
     if (frameCollection === null) session.leave();
     else void frameCollection.flush().then(() => session.leave());
     nativeTransitions.clear();
-    session.forgetTouch();
   }
   if (state === "active" && appState !== "active") timingRouteCommitted(session.route());
   appState = state;

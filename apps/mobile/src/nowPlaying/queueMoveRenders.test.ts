@@ -55,18 +55,30 @@ const nothing = (names: string) =>
     .map((name) => `export const ${name} = () => null;`)
     .join("\n");
 
-const [{ UpNextList }, { useSelectedTarget, currentSelection, startSelection, endSelectionOf }] =
-  await loadWithStubs<
-    [typeof import("./QueueView.tsx"), typeof import("../selection/selection.ts")]
-  >([import.meta.resolve("./QueueView.tsx"), import.meta.resolve("../selection/selection.ts")], {
-    ...nativeStubs(),
-    "react-native": stubModule(`
+const queueModules = [
+  import.meta.resolve("./QueueView.tsx"),
+  import.meta.resolve("../selection/selection.ts"),
+  import.meta.resolve("../lib/interactionCounts.ts"),
+] as const;
+const [
+  { UpNextList },
+  { useSelectedTarget, currentSelection, startSelection, endSelectionOf },
+  { interactionCounter },
+] = await loadWithStubs<
+  [
+    typeof import("./QueueView.tsx"),
+    typeof import("../selection/selection.ts"),
+    typeof import("../lib/interactionCounts.ts"),
+  ]
+>(queueModules, {
+  ...nativeStubs(),
+  "react-native": stubModule(`
       export const Text = "text", View = "view", Pressable = "pressable";
       export const StyleSheet = { hairlineWidth: 1, absoluteFill: {}, create: styles => styles };
       const window = { width: 400, height: 800 }, large = { ...window, fontScale: 2 };
       export const useWindowDimensions = () => (globalThis.waveFontScale === 2 ? large : window);
     `),
-    "react-native-reanimated": stubModule(`
+  "react-native-reanimated": stubModule(`
       export * from ${reanimated};
       import Animated from ${reanimated};
       export default Animated;
@@ -77,23 +89,23 @@ const [{ UpNextList }, { useSelectedTarget, currentSelection, startSelection, en
       export const useAnimatedRef = () => useRef(null);
       export { useSharedValue as useScrollOffset } from ${reanimated};
     `),
-    "react-native-worklets": stubModule(`
+  "react-native-worklets": stubModule(`
       export const scheduleOnUI = (work, ...args) => work(...args);
       export const scheduleOnRN = (work, ...args) => work(...args);
     `),
-    "react-native-gesture-handler": stubModule(`
+  "react-native-gesture-handler": stubModule(`
       export const GestureDetector = ({ children }) => children;
       export const usePanGesture = () => ({});
     `),
-    ...iconStubs({
-      IconArrowDown: "i",
-      IconArrowUp: "i",
-      IconMenu2: "i",
-      IconRepeat: "i",
-      IconRepeatOnce: "i",
-      IconX: "i",
-    }),
-    "@legendapp/list/reanimated": stubModule(`
+  ...iconStubs({
+    IconArrowDown: "i",
+    IconArrowUp: "i",
+    IconMenu2: "i",
+    IconRepeat: "i",
+    IconRepeatOnce: "i",
+    IconX: "i",
+  }),
+  "@legendapp/list/reanimated": stubModule(`
       import { createElement, memo } from ${react};
       // Every row drawn, as Legend List draws the ones on screen: each item through renderItem.
       // Like Legend List, a drawn row renders again only when its item or extraData changes.
@@ -110,7 +122,7 @@ const [{ UpNextList }, { useSelectedTarget, currentSelection, startSelection, en
           ListFooterComponent);
       };
     `),
-    "@/songs/SongRow": stubModule(`
+  "@/songs/SongRow": stubModule(`
       import { createElement } from ${react};
       const scope = ${shared};
       export const SongRow = (props) => {
@@ -120,7 +132,7 @@ const [{ UpNextList }, { useSelectedTarget, currentSelection, startSelection, en
         return createElement("view", null, accessory);
       };
     `),
-    "@/playback/hooks": stubModule(`
+  "@/playback/hooks": stubModule(`
       import { useSyncExternalStore } from ${react};
       import { upNext } from ${core};
       const { queue } = ${shared};
@@ -132,19 +144,19 @@ const [{ UpNextList }, { useSelectedTarget, currentSelection, startSelection, en
       export const useQueueShuffle = () => false;
       export const useUpNextReshuffles = () => 0;
     `),
-    "@/playback/Queue": stubModule(`
+  "@/playback/Queue": stubModule(`
       const { queue } = ${shared};
       export const queueState = {
         get: () => queue.state,
         subscribe: listener => { queue.listeners.add(listener); return () => queue.listeners.delete(listener); },
       };
     `),
-    "@/localisation/localisation": stubModule(`
+  "@/localisation/localisation": stubModule(`
       import { catalogueOf } from ${core};
       const localisation = { language: "en", strings: catalogueOf("en") };
       export const useLocalisation = () => localisation;
     `),
-    "@/playback/MagicQueue": stubModule(`
+  "@/playback/MagicQueue": stubModule(`
       export const retryMagicBatch = () => {};
       export const useMagicBatchEmptySeed = () => null;
       export const useMagicBatchFailed = () => false;
@@ -153,36 +165,36 @@ const [{ UpNextList }, { useSelectedTarget, currentSelection, startSelection, en
       export const useMagicQueueLibraryOnly = () => false;
       export const useMagicQueueLabel = () => null;
     `),
-    "@/playback/actions": stubModule(`
+  "@/playback/actions": stubModule(`
       const scope = ${shared};
       export const cycleRepeat = () => {}, toggleShuffle = () => {};
       export const playQueueEntry = (key) => void (scope.played ??= []).push(key);
       export const removeQueueEntries = () => {}, moveQueueEntry = async () => {};
       export const clearUpNext = async () => { scope.cleared = (scope.cleared ?? 0) + 1; };
     `),
-    "@/playback/ActionsMenu": stubModule(`
+  "@/playback/ActionsMenu": stubModule(`
       const scope = ${shared};
       export const openQueuedSongActions = (trackId, options) => { scope.menu = options; };
     `),
-    "@/overlay/back": stubModule(`export const addScreenBackHandler = () => () => {};`),
-    "@/chrome/chrome": stubModule(`export const chrome = { selectionBar: 64, gap: 8 };`),
-    "@/library/sectionSongs": stubModule(`
+  "@/overlay/back": stubModule(`export const addScreenBackHandler = () => () => {};`),
+  "@/chrome/chrome": stubModule(`export const chrome = { selectionBar: 64, gap: 8 };`),
+  "@/library/sectionSongs": stubModule(`
       const scope = ${shared};
       export const songsWithIds = async (ids) => (scope.songs ? scope.songs(ids) : []);
     `),
-    "@/playback/actionTargets": stubModule(
-      `export const tracksTarget = (items) => ({ kind: "track", items });`,
-    ),
-    // A queued song with a numeric id is a Library song, whose row is read before it's a target;
-    // every other opens as an unsearched one.
-    "@/playback/songMenuTarget": stubModule(`
+  "@/playback/actionTargets": stubModule(
+    `export const tracksTarget = (items) => ({ kind: "track", items });`,
+  ),
+  // A queued song with a numeric id is a Library song, whose row is read before it's a target;
+  // every other opens as an unsearched one.
+  "@/playback/songMenuTarget": stubModule(`
       export const songMenuTarget = (trackId) =>
         /^\\d+$/.test(trackId)
           ? { kind: "library", id: Number(trackId) }
           : { kind: "unsearched", song: { trackId } };
     `),
-    "@/library/hooks": stubModule(`const none = []; export const useMissingSongs = () => none;`),
-    "@/collaboration/queueAdders": stubModule(`
+  "@/library/hooks": stubModule(`const none = []; export const useMissingSongs = () => none;`),
+  "@/collaboration/queueAdders": stubModule(`
       import { useSyncExternalStore } from ${react};
       const scope = ${shared};
       const none = { reserved: false, byKey: new Map() };
@@ -193,17 +205,17 @@ const [{ UpNextList }, { useSelectedTarget, currentSelection, startSelection, en
       // Read after the first render, as the real hook reads them from the Library.
       export const useQueueAdders = () => useSyncExternalStore(subscribe, () => scope.adders ?? none);
     `),
-    "./hooks": stubModule(`const none = new Map(); export const useQueueTracks = () => none;`),
-    "@/lib/renderCost": stubModule(`export const useRenderCost = () => {};`),
-    "@/motion/HeldScrollLock": stubModule(`export const heldAnimatedListScroll = () => null;`),
-    "@/perf/perf": stubModule(`
+  "./hooks": stubModule(`const none = new Map(); export const useQueueTracks = () => none;`),
+  "@/lib/renderCost": stubModule(`export const useRenderCost = () => {};`),
+  "@/motion/HeldScrollLock": stubModule(`export const heldAnimatedListScroll = () => null;`),
+  "@/perf/perf": stubModule(`
       export const useRenderCount = name => {
         if (name === "UpNextList") ${shared}.listRenders++;
       };
       export const usePerfVisible = () => {}, perfCount = () => {};
     `),
-    "@/theme/useThemeColor": stubModule(`export const useThemeColor = () => "#888888";`),
-    "@/catalog/CatalogLine": stubModule(`
+  "@/theme/useThemeColor": stubModule(`export const useThemeColor = () => "#888888";`),
+  "@/catalog/CatalogLine": stubModule(`
       import { createElement } from ${react};
       export const CatalogLine = (props) => createElement("catalogLine", props);
       // As the real one draws it: a header catalog line (pinned in catalog/sectionHead.test.ts).
@@ -211,21 +223,21 @@ const [{ UpNextList }, { useSelectedTarget, currentSelection, startSelection, en
         createElement("catalogLine", { header: true, children: label });
       export const SECTION_HEAD = 64;
     `),
-    "@/catalog/Hairline": stubModule(nothing("Hairline")),
-    "@/catalog/Skeletons": stubModule(nothing("TrackSkeletons")),
-    "@/components/RecommendationsFailed": stubModule(nothing("RecommendationsFailed")),
-    "@/components/IconButton": stubModule(nothing("IconButton")),
-    "@/components/TextButton": stubModule(`
+  "@/catalog/Hairline": stubModule(nothing("Hairline")),
+  "@/catalog/Skeletons": stubModule(nothing("TrackSkeletons")),
+  "@/components/RecommendationsFailed": stubModule(nothing("RecommendationsFailed")),
+  "@/components/IconButton": stubModule(nothing("IconButton")),
+  "@/components/TextButton": stubModule(`
       import { createElement } from ${react};
       export const TextButton = (props) => createElement("textButton", props);
     `),
-    "@/components/FloatingPill": stubModule(
-      `${nothing("FloatingPillLook")} export const FLOATING_PILL_ROOM = 64;`,
-    ),
-    "./Background": stubModule(nothing("Background")),
-    "./ShuffleMenu": stubModule(nothing("useShuffleControl")),
-    "./TrackHeader": stubModule(nothing("TrackHeader")),
-  });
+  "@/components/FloatingPill": stubModule(
+    `${nothing("FloatingPillLook")} export const FLOATING_PILL_ROOM = 64;`,
+  ),
+  "./Background": stubModule(nothing("Background")),
+  "./ShuffleMenu": stubModule(nothing("useShuffleControl")),
+  "./TrackHeader": stubModule(nothing("TrackHeader")),
+});
 
 /** A queue of ten songs, "k0" to "k9", playing the one at [index]. */
 const queueAt = (index: number, keys = [...Array(10).keys()].map((n) => `k${n}`)): QueueState => ({
@@ -416,6 +428,15 @@ test("Select on an Up Next row's menu checks it; then taps check rows, and no ro
     const row = (key: string) => scope().props![key]!;
     assert.notEqual(row("k2").accessory, undefined, "outside selection, a row has its X and grip");
 
+    scope().played = [];
+    interactionCounter.take();
+    (row("k3").onPress as (key: string) => void)("k3");
+    assert.deepEqual(scope().played, ["k3"], "a tap plays the song");
+    assert.deepEqual(
+      interactionCounter.take().map(({ kind, count }) => [kind, count]),
+      [["songTap", 1]],
+    );
+
     scope().menu = undefined;
     (row("k2").onLongPress as (key: string) => void)("k2");
     const onSelect = scope().menu?.onSelect;
@@ -431,6 +452,7 @@ test("Select on an Up Next row's menu checks it; then taps check rows, and no ro
     await act(() => (row("k3").onPress as (key: string) => void)("k3"));
     assert.equal(row("k3").checked, true, "a tap checks the row");
     assert.deepEqual(scope().played, [], "and plays nothing");
+    assert.deepEqual(interactionCounter.take(), [], "nor is it a song tap");
     const content = scope().list?.contentContainerStyle as { paddingBottom: number } | undefined;
     assert.ok((content?.paddingBottom ?? 0) >= 64, "the last rows clear the selection bar");
   } finally {

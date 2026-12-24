@@ -1,3 +1,4 @@
+import { countInteraction } from "@/lib/interactionCounts";
 import { useLegendListRef } from "@/lib/legendListRef";
 import { useRenderCost } from "@/lib/renderCost";
 import { useQueueAdders } from "@/collaboration/queueAdders";
@@ -881,6 +882,7 @@ export const UpNextList = memo(function UpNextList({
     return {
       onPress: (key) => {
         if (!anySelecting()) {
+          countInteraction("songTap");
           void playQueueEntry(key);
           return;
         }

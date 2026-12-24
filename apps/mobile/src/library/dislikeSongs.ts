@@ -18,7 +18,7 @@ import type { NativeYtSong } from "@/native/waveYtMusic";
 import { showError } from "@/overlay/alert";
 import { showDislikeToast } from "@/overlay/dislikeToast";
 import { showUndoToast } from "@/overlay/undoToast";
-import { skipToNext } from "@/playback/actions";
+import { moveToNextSong } from "@/playback/actions";
 import { queueState } from "@/playback/Queue";
 import type { FindInLibrary } from "@/ytmusic/libraryFinder";
 
@@ -228,7 +228,7 @@ export const dislikeSongs = async (
   const playing = currentEntry(queueState.get())?.trackId ?? null;
   // By the Track id, its own video and the videos it was passed as: whichever it plays as.
   const set = changes.dislike.flatMap(({ identities }) => identities);
-  if (dislikeSkipsPlaying(playing, set)) await skipToNext();
+  if (dislikeSkipsPlaying(playing, set)) await moveToNextSong();
 };
 
 /**
