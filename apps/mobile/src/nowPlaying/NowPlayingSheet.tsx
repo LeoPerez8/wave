@@ -323,6 +323,19 @@ export function NowPlayingSheet() {
   const { base, incoming } = ground.layers;
   const tops = [...groundTops(base), ...(incoming === null ? [] : groundTops(incoming))];
   const topInk = topButtonInk(tops, [textInk, groundInk]);
+  // PROTOTYPE: a disc in the ground's colour behind each top button, over the edge-to-edge cover.
+  const edgeGlobals = globalThis as { __edgeCover?: string; __edgeTop?: string };
+  const edgeDiscs =
+    edgeGlobals.__edgeCover === "fill" && edgeGlobals.__edgeTop !== "fade" && view === "player";
+  const discStyle = {
+    position: "absolute",
+    top: 4,
+    left: 4,
+    right: 4,
+    bottom: 4,
+    borderRadius: 999,
+    backgroundColor: `${groundInk}a6`,
+  } as const;
   // Related needs YouTube Music: turned off, it goes in this render, ahead of
   // the effect that takes the screens back to the player.
   // Settled, Related covers the pages: what is under it rests until it moves.
@@ -585,7 +598,10 @@ export function NowPlayingSheet() {
                 {editing ? (
                   <View />
                 ) : (
-                  <CloseHandle label={strings.playbackText.closeNowPlaying} ink={topInk} />
+                  <View>
+                    {edgeDiscs && <View pointerEvents="none" style={discStyle} />}
+                    <CloseHandle label={strings.playbackText.closeNowPlaying} ink={topInk} />
+                  </View>
                 )}
                 {/* A party running: its pill, the requests waiting (#48). */}
                 {!editing && (
@@ -605,14 +621,17 @@ export function NowPlayingSheet() {
                 )}
                 {/* The playing song's card, anchored here; off while an unsearched entry's search runs. */}
                 {!editing && songMenu !== "hidden" && (
-                  <IconButton
-                    icon={IconDotsVertical}
-                    ink={topInk}
-                    label={strings.playbackText.songMenu}
-                    disabled={songMenu === "off"}
-                    opensMenu
-                    onPress={openFullPlayingCard}
-                  />
+                  <View>
+                    {edgeDiscs && <View pointerEvents="none" style={discStyle} />}
+                    <IconButton
+                      icon={IconDotsVertical}
+                      ink={topInk}
+                      label={strings.playbackText.songMenu}
+                      disabled={songMenu === "off"}
+                      opensMenu
+                      onPress={openFullPlayingCard}
+                    />
+                  </View>
                 )}
               </View>
             </DismissArea>

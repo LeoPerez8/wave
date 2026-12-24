@@ -285,8 +285,22 @@ function NowPlayingArtwork({ uri, signal, streamed, shown }: ArtworkProps) {
                   direction: "to bottom",
                   colorStops: (edge === "fill"
                     ? ([
-                        ["99", 0],
-                        ["00", 28],
+                        // Under the top buttons' discs, only the status bar needs a shade.
+                        ...((globalThis as { __edgeTop?: "discs" | "fade" }).__edgeTop === "fade"
+                          ? ([
+                              ["b8", 0],
+                              ["a6", 12],
+                              ["99", 19],
+                              ["59", 27],
+                              ["1f", 34],
+                              ["00", 40],
+                            ] as const)
+                          : ([
+                              ["99", 0],
+                              ["8c", 7],
+                              ["40", 12],
+                              ["00", 19],
+                            ] as const)),
                         ["00", 55],
                         ["66", 74],
                         ["d9", 90],
