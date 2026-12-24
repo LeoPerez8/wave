@@ -72,6 +72,7 @@ Code through `CLAUDE.md` and Gemini CLI through `.gemini/settings.json`. Skills 
   package you touched.
 - Own Wave for the long run: fix what recurs in code, else in tooling or docs; what the next run
   needs goes in the repo.
+- A scheduled round of a loop (#2778), or work a loop asked for: `docs/agents/loops.md`.
 - Diagnosing a bug on a phone: its app log via `scripts/fetch-logs.sh <email>`. Building the app
   locally: `docs/agents/android-build-windows.md`.
 - Subagents run on Claude Opus or Codex, never Fable.
