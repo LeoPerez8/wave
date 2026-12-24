@@ -12,10 +12,10 @@ import { genreFamily, knownGenreLabel } from "./genreMixes.ts";
 import {
   creditedArtistCount,
   exactTitle,
-  isSameArtistName,
   recordingVersionMarkers,
   type RecordingMatchSide,
 } from "./recordingMatch.ts";
+import { isSameSpelledArtist, isSameSpelledRecording, latinSpelling } from "./recordingSpelling.ts";
 import { sparqlItem, sparqlRows, sparqlValue } from "./wikidataAwards.ts";
 
 /** The catalogues whose artist ids Wikidata holds, the first asked first. */
@@ -220,9 +220,9 @@ export const wikidataGenreLabels = (names: readonly string[]): string[] => [
 
 /**
  * The genre names stated on [recording] among an artist's [songs]: those of the songs that share
- * its title in full (`exactTitle`), its version markers (a live album's too) and its kind of
- * derived work, and that have no performer it leaves out. So a remix, a live version or a cover
- * takes nothing from the original.
+ * its title in full (`exactTitle`, or in another script: `isSameSpelledRecording`), its version
+ * markers (a live album's too) and its kind of derived work, and that have no performer it leaves
+ * out. So a remix, a live version or a cover takes nothing from the original.
  */
 export const wikidataStatedGenres = (
   songs: readonly WikidataSong[],
@@ -234,17 +234,19 @@ export const wikidataStatedGenres = (
   const markers = recordingVersionMarkers(recording.title, recording.album).join();
   const kind = derivedWorkKind(recording.title);
   const credited = creditedArtistCount(recording);
+  // Wikidata gives a title once per language, so only the recording's may hold two scripts.
+  const spelled = latinSpelling(recording.title, recording.credit) !== null;
+  const isTitle = (name: string): boolean =>
+    exactTitle(name, recording.credit) === title
+      ? recordingVersionMarkers(name, null).join() === markers && derivedWorkKind(name) === kind
+      : spelled &&
+        isSameSpelledRecording(
+          recording,
+          { ...recording, title: name, album: null },
+          { exact: true },
+        );
   return songs
-    .filter(
-      (song) =>
-        song.performers <= credited &&
-        song.titles.some(
-          (name) =>
-            exactTitle(name, recording.credit) === title &&
-            recordingVersionMarkers(name, null).join() === markers &&
-            derivedWorkKind(name) === kind,
-        ),
-    )
+    .filter((song) => song.performers <= credited && song.titles.some(isTitle))
     .flatMap((song) => song.genres);
 };
 
@@ -299,7 +301,8 @@ export const catalogueArtistOf = (
 ): MatchedArtist | null => {
   const lead = genreArtistOf(recording);
   if (matched == null || lead === null) return null;
-  return isSameArtistName(matched.name, lead) || isSameArtistName(matched.name, recording.credit)
+  return isSameSpelledArtist(matched.name, lead) ||
+    isSameSpelledArtist(matched.name, recording.credit)
     ? { id: matched.id, name: matched.name }
     : null;
 };

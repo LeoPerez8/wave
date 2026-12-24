@@ -51,7 +51,8 @@ import {
   genrePassOrder,
   genreRecordingKey,
   pickAppleArtist,
-  pickDeezerRecording,
+  latinSpelling,
+  pickDeezerGenreRecording,
   resolveDeezerFollowArtist,
   songLookup,
   wikidataArtistGenres,
@@ -316,14 +317,21 @@ export const deezerGenreSource = (
       let albumGenres: readonly string[] = [];
       let matched: MatchedArtist | null = null;
       if (song !== null) {
-        const tracks = deezerTrackCandidates(await json(deezerTrackSearchUrl(song), request));
-        if (tracks === null) throw new Error("Deezer didn't answer with search results");
-        const match = pickDeezerRecording(song, tracks);
-        if (match !== null) {
-          albumId = match.albumId;
-          const track = tracks.find((it) => it.trackId === match.trackId);
+        const search = async (query: SongLookup) => {
+          const tracks = deezerTrackCandidates(await json(deezerTrackSearchUrl(query), request));
+          if (tracks === null) throw new Error("Deezer didn't answer with search results");
+          const picked = pickDeezerGenreRecording(song, tracks);
+          const track = tracks.find((it) => it.trackId === picked?.trackId);
           if (track?.artistId !== undefined)
             matched = catalogueArtistOf(recording, { id: track.artistId, name: track.artist });
+          return picked;
+        };
+        // A title or artist written in two scripts may only be found by its Latin spelling.
+        const latin = latinSpelling(song.title, song.artist);
+        const match =
+          (await search(song)) ?? (latin === null ? null : await search({ ...song, ...latin }));
+        if (match !== null) {
+          albumId = match.albumId;
           albumGenres = (await album(match.albumId, request)).genres;
         }
       }
@@ -1029,6 +1037,16 @@ export interface DeviceGenresOptions {
   readonly failed?: (source: string | null, cause: unknown) => void;
 }
 
+/** Every source this device asks. The offline replay (`scripts/genre-pilot`) runs the same list. */
+export const deviceGenreSources = ({
+  fetch,
+}: Pick<DeviceGenresOptions, "db" | "fetch">): readonly GenreSource[] => [
+  deezerGenreSource(fetch),
+  wikidataGenreSource(fetch),
+  appleGenreSource(fetch),
+  appleArtistGenreSource(fetch),
+];
+
 /**
  * Genre classification on this device: Deezer, Wikidata, Apple's track genre and Apple's artist
  * genre, in one queue per host (Apple's two sources share Apple's, and so its rate), and the
@@ -1036,12 +1054,7 @@ export interface DeviceGenresOptions {
  */
 export const startDeviceGenres = (options: DeviceGenresOptions): GenrePass => {
   const { db } = options;
-  const sources = [
-    deezerGenreSource(options.fetch),
-    wikidataGenreSource(options.fetch),
-    appleGenreSource(options.fetch),
-    appleArtistGenreSource(options.fetch),
-  ];
+  const sources = deviceGenreSources(options);
   const queues =
     options.gapMs === undefined ? deviceQueues : createGenreHostQueues({ gapMs: options.gapMs });
   return startGenrePass({

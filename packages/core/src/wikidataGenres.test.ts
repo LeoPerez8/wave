@@ -69,6 +69,14 @@ describe("the genre a song states on Wikidata", () => {
     }
   });
 
+  test("confirms a title written in two scripts, but not its other versions", () => {
+    const songs = [{ titles: ["Spring Day", "봄날"], genres: ["K-pop"], performers: 1 }];
+    const by = (title: string) => decide(recording(title, "BTS", "Wings"), { songs }).genres;
+    assert.deepEqual(by("봄날 (Spring Day)"), ["K-Pop"]);
+    assert.deepEqual(by("봄날 (Spring Day) (Remix)"), []);
+    assert.deepEqual(by("봄날 (Autumn Day)"), []);
+  });
+
   test("isn't confirmed for a remix, a live version, a cover or another version", () => {
     for (const song of [
       recording("Lush Life (Alex Adair Remix)"),
@@ -183,6 +191,8 @@ describe("the artist Wikidata is asked about", () => {
     assert.deepEqual(catalogueArtistOf(song, matched), matched);
     assert.equal(catalogueArtistOf(recording("Night Drive", "Duda & Aurora Lane"), matched), null);
     assert.equal(catalogueArtistOf(recording("Night Drive", "Neon Covers"), matched), null);
+    const bts = { id: 7, name: "BTS" };
+    assert.deepEqual(catalogueArtistOf(recording("봄날", "BTS (방탄소년단)"), bts), bts);
     const duo = { id: 6, name: "Simon & Garfunkel" };
     assert.deepEqual(catalogueArtistOf(recording("The Boxer", "Simon & Garfunkel"), duo), duo);
   });

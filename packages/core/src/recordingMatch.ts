@@ -1,7 +1,7 @@
 /**
  * Whether a catalogue track is the recording a song is (spec #2100): the matcher every genre
- * lookup uses (download, Fix Song, streamed songs). A track is the song only when all of these
- * hold:
+ * lookup starts from (download, Fix Song, streamed songs). A track is the song only when all of
+ * these hold:
  * - the same title once noise is set aside: accents, case, a featured or "Part." credit,
  *   "(Prod. …)", "(Official …)" and other video notes, a bracketed or dashed note, and an
  *   "Artist - Title" upload's artist;
@@ -11,6 +11,9 @@
  * - both lengths known and within 3 s;
  * - the same version markers (live, remix, acoustic, slowed, sped up, instrumental,
  *   a cappella, karaoke, cover, demo, a named "… Version") in the title and album.
+ *
+ * Downloads, Fix Song's tags and DJ matches use it as it is. Lookups that read only a genre also
+ * take a title or artist in another script or spelling (`recordingSpelling.ts`).
  */
 
 import { artistPhotoName } from "./artistPhoto.ts";
@@ -35,11 +38,11 @@ const fold = (text: string): string => foldAccentsAndCase(text);
  * Where a credit lists another artist: ",", "&", "+", " x ", "and", "e", "with", and featured or
  * "Part." credits.
  */
-const CREDIT_SEPARATOR =
+export const CREDIT_SEPARATOR =
   /\s*(?:,|&|\+|\s+(?:x|and|e|with)\s+|\s+(?:feat\.?|ft\.?|featuring|part\.|participação|participacao)\s+|\s*[([]\s*(?:feat\.?|ft\.?|featuring|part\.)\s+)\s*/iu;
 
 /** One artist's name as matching compares it: no accents or prefix, letters and digits only. */
-const aliasKey = (name: string): string =>
+export const aliasKey = (name: string): string =>
   fold(name)
     .replace(/[)\]]/g, "")
     .replace(/\s+-\s+topic$/u, "")
@@ -70,7 +73,7 @@ const NOISE_NOTE =
   /\s*[([][^)\]]*\b(?:prod|official|oficial|clipe|videoclipe|video|vídeo|visualizer|visualiser|lyrics?|letra|audio|áudio|hd|4k|feat|ft|part|participação|participacao|with)\b[^)\]]*[)\]]/giu;
 /** A featured or "Part." credit at the end of a title. */
 const TRAILING_GUEST = /\s+(?:feat\.?|ft\.?|featuring|part\.|participação|participacao)\s+.*$/iu;
-const DASH = /\s+[-–—]\s+/u;
+export const DASH = /\s+[-–—]\s+/u;
 /** A version note after a dash ("Song - Remastered 2011", "Song - Ao Vivo"): its markers count instead. */
 const DASHED_VERSION_NOTE =
   /\s+[-–—]\s+.*\b(?:remaster(?:ed)?|live|ao vivo|en vivo|mono|stereo|version|versão|edit|mix|remix|demo|acoustic|acústico|acustico|bonus|single|radio|explicit|deluxe|slowed|sped up|instrumental|karaoke|\d{4})\b.*$/iu;
@@ -116,7 +119,10 @@ const SAME_RECORDING_NOTES = new RegExp(
  */
 export const exactTitle = (title: string, credit: string): string =>
   artistPhotoName(
-    songSide(title, credit).replace(TRAILING_GUEST, "").replace(SAME_RECORDING_NOTES, "").trim(),
+    // An artist's every song is compared: a title without a mark any rule looks for is as it is.
+    /[([|｜–—-]|\s(?:f|part)/iu.test(title)
+      ? songSide(title, credit).replace(TRAILING_GUEST, "").replace(SAME_RECORDING_NOTES, "").trim()
+      : title,
   );
 
 /** Words that mark another version of a recording, in a title or an album, and its marker. */
@@ -147,7 +153,7 @@ const SAME_RECORDING_VERSION = new Set([
 ]);
 const NAMED_VERSION = /\b([\p{L}\p{N}]+) version\b/gu;
 
-const words = (text: string): string =>
+export const words = (text: string): string =>
   ` ${fold(text.replace(/['’]/gu, "")).replace(/[^\p{L}\p{N}]+/gu, " ")} `;
 
 /**
@@ -169,26 +175,30 @@ export const recordingVersionMarkers = (title: string, album: string | null): st
 const sameList = (a: readonly string[], b: readonly string[]): boolean =>
   a.length === b.length && a.every((item, index) => item === b[index]);
 
+/** Whether both lengths are known and within 3 s, and the version markers are the same. */
+export const sameLengthAndVersion = (
+  song: RecordingMatchSide,
+  candidate: RecordingMatchSide,
+): boolean =>
+  song.durationMs > 0 &&
+  candidate.durationMs > 0 &&
+  Math.abs(song.durationMs - candidate.durationMs) <= SAME_LENGTH_MS &&
+  sameList(
+    recordingVersionMarkers(song.title, song.album),
+    recordingVersionMarkers(candidate.title, candidate.album),
+  );
+
 /** Whether [candidate] is the recording [song] is (see the module's rules). */
 export const isSameRecording = (
   song: RecordingMatchSide,
   candidate: RecordingMatchSide,
 ): boolean => {
-  if (song.durationMs <= 0 || candidate.durationMs <= 0) return false;
-  if (Math.abs(song.durationMs - candidate.durationMs) > SAME_LENGTH_MS) return false;
+  if (!sameLengthAndVersion(song, candidate)) return false;
   const title = matchTitle(song.title, song.credit);
   if (title === "" || title !== matchTitle(candidate.title, candidate.credit)) return false;
   const artists = new Set(creditAliases(song.credit));
-  if (!creditAliases(candidate.credit).some((name) => artists.has(name))) return false;
-  return sameList(
-    recordingVersionMarkers(song.title, song.album),
-    recordingVersionMarkers(candidate.title, candidate.album),
-  );
+  return creditAliases(candidate.credit).some((name) => artists.has(name));
 };
-
-/** Whether [a] and [b] are one artist's name as matching compares it ("MC X" is "X"). */
-export const isSameArtistName = (a: string, b: string): boolean =>
-  aliasKey(a) !== "" && aliasKey(a) === aliasKey(b);
 
 /** Whether two credits name the same artists, in any order ("A & B" and "B, A"). */
 export const isSameFullCredit = (a: string, b: string): boolean => {
@@ -203,7 +213,7 @@ export const isSameFullCredit = (a: string, b: string): boolean => {
 };
 
 /** A guest a title credits: "(feat. X)", "[ft. X]", "(Part. X)" or a trailing "feat. X". */
-const TITLE_GUEST =
+export const TITLE_GUEST =
   /[([]\s*(?:feat\.?|ft\.?|featuring|part\.|participação|participacao|with)\s+([^)\]]+)[)\]]|\s(?:feat\.?|ft\.?|featuring|part\.|participação|participacao)\s+([^([]+)$/giu;
 
 /**

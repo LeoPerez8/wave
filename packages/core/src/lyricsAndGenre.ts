@@ -11,7 +11,13 @@ import type { ExplicitFlag } from "./explicit.ts";
 import { splitCredit } from "./credits.ts";
 import type { GenreClaim } from "./genreEvidence.ts";
 import { UNKNOWN_ALBUM } from "./library.ts";
-import { isSameFullCredit, isSameRecording, recordingKeyOf } from "./recordingMatch.ts";
+import {
+  isSameFullCredit,
+  isSameRecording,
+  recordingKeyOf,
+  type RecordingMatchSide,
+} from "./recordingMatch.ts";
+import { isSameSpelledRecording } from "./recordingSpelling.ts";
 import { musicVideoAudioTrack } from "./spotifyImport.ts";
 
 /** What a lookup sends about a song: nothing else leaves the phone. */
@@ -137,9 +143,21 @@ export const healthGenreRecording = (song: SongLookup, candidate: SongLookup): b
       artistPhotoName(song.album) !== artistPhotoName(candidate.album))
   )
     return false;
-  return healthRecording(
-    { ...song, artist, title: genreTitle(song.title) },
-    { ...candidate, artist: unit ? artist : credit, title: genreTitle(candidate.title) },
+  const seen = { ...song, artist, title: genreTitle(song.title) };
+  const result = {
+    ...candidate,
+    artist: unit ? artist : credit,
+    title: genreTitle(candidate.title),
+  };
+  return (
+    healthRecording(seen, result) ||
+    isSameSpelledRecording(
+      { ...seen, credit: seen.artist },
+      { ...result, credit: result.artist },
+      {
+        exact: true,
+      },
+    )
   );
 };
 
@@ -425,22 +443,30 @@ export const pickDeezerTrack = (
 export const pickDeezerRecording = (
   song: SongLookup,
   candidates: readonly GenreCandidate[],
+): DeezerMatch | null => pickRecording(song, candidates, isSameRecording);
+
+/**
+ * `pickDeezerRecording`, or without a match the track that is [song] in another script or spelling
+ * (`isSameSpelledRecording`). Only for reading a genre: a song's year, place and cover come from a
+ * strict match.
+ */
+export const pickDeezerGenreRecording = (
+  song: SongLookup,
+  candidates: readonly GenreCandidate[],
+): DeezerMatch | null =>
+  pickDeezerRecording(song, candidates) ?? pickRecording(song, candidates, isSameSpelledRecording);
+
+const pickRecording = (
+  song: SongLookup,
+  candidates: readonly GenreCandidate[],
+  same: (song: RecordingMatchSide, candidate: RecordingMatchSide) => boolean,
 ): DeezerMatch | null => {
-  const seen = {
-    title: song.title,
-    credit: song.artist,
-    album: song.album,
-    durationMs: song.durationMs,
-  };
-  return bestDeezerMatch(song, candidates, (candidate) => {
-    const track = {
-      title: candidate.title,
-      credit: candidate.artist,
-      album: candidate.album,
-      durationMs: candidate.durationMs,
-    };
-    return isSameRecording(seen, track) ? isSameFullCredit(song.artist, candidate.artist) : null;
-  });
+  const seen = { ...song, credit: song.artist };
+  return bestDeezerMatch(song, candidates, (candidate) =>
+    same(seen, { ...candidate, credit: candidate.artist })
+      ? isSameFullCredit(song.artist, candidate.artist)
+      : null,
+  );
 };
 
 /**

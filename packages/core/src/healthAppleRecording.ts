@@ -4,6 +4,7 @@ import {
   healthGenreRecording,
   type SongLookup,
 } from "./lyricsAndGenre.ts";
+import { latinSpelling } from "./recordingSpelling.ts";
 import type { AppleSearchQuery } from "./appleGenreSearch.ts";
 
 // Discovery only. Keep the full reference for matching, including guests and edition.
@@ -13,7 +14,7 @@ export const healthAppleSearchQueries = (song: SongLookup): AppleSearchQuery[] =
   const queries = [
     { title, artist },
     { title: song.title, artist: song.artist },
-    { title: latinQuery(title), artist: latinQuery(artist) },
+    latinSpelling(title, artist) ?? { title: latinQuery(title), artist: latinQuery(artist) },
   ];
   const seen = new Set<string>();
   return queries.filter((q) => {
