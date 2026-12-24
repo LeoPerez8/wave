@@ -155,8 +155,11 @@ export interface PlayTrack {
  *   `toFollowing`: it moved on to the entry right after the one it left
  *   (`movedToFollowing`), as Next does.
  *   `error`: the player passed over a file it couldn't open or go on decoding.
- * - `fadeEnded`: the song fading out under the current one went silent, or
- *   was cut off.
+ * - `fadeEnded`: entry `key`, fading out, went silent or was cut off. Android
+ *   can tell it before the `crossfade` move it belongs to (songs Smart Crossfade
+ *   joins with nothing left to fade), or after the entry plays again, so there
+ *   both carry the fade's number (`fade`), which no other fade has. The desktop
+ *   tells them in order and numbers none.
  * - `seek`: the player jumped within entry `key`, from `fromMs` to `toMs`. Back
  *   to the start it ends the play: "previous" after three seconds (from Wave, the
  *   notification or a headset), or next past the end of the queue.
@@ -182,6 +185,8 @@ export type PlaybackSignal =
       readonly key: string | null;
       readonly reason: "auto" | "repeat" | "seek" | "playlist" | "sync" | "crossfade" | "error";
       readonly toFollowing?: boolean;
+      /** The number of the fade a `crossfade` move started. */
+      readonly fade?: number | undefined;
     }
   | {
       readonly type: "seek";
@@ -190,7 +195,12 @@ export type PlaybackSignal =
       readonly fromMs: number;
       readonly toMs: number;
     }
-  | { readonly type: "fadeEnded"; readonly at: number };
+  | {
+      readonly type: "fadeEnded";
+      readonly at: number;
+      readonly key: string | null;
+      readonly fade?: number | undefined;
+    };
 
 /** A seek landing this close to the start of the track replays it. */
 const REPLAY_START_MS = 1000;
@@ -216,6 +226,10 @@ interface OpenPlay extends PlayTrack {
    * since: whatever ends it now, the owner didn't hear it to judge it.
    */
   readonly cutByNetwork: boolean;
+  /** The number of the fade this play is going out in, once its `crossfade` move is told. */
+  readonly fade: number | undefined;
+  /** A fade of its entry that ended with its move not told: this play's end, if that move follows. */
+  readonly endedFade: { readonly fade: number; readonly at: number } | null;
 }
 
 export interface PlayTrackerState {
@@ -279,6 +293,8 @@ const open = (key: string, track: PlayTrack, at: number, durationMs: number | nu
   listenedMs: 0,
   playingSince: at,
   cutByNetwork: false,
+  fade: undefined,
+  endedFade: null,
 });
 
 /**
@@ -510,17 +526,35 @@ const trackCurrentPlay = (
  * its play goes on, paused and resumed with the player, until its fade ends
  * (completed, as its end came on its own), the player moves on again or
  * playback goes away. A next song that won't play leaves it sounding, so it
- * goes on through that failure and the move past it (`error`).
+ * goes on through that failure and the move past it (`error`). A fade already
+ * over as the move is reported ended the play back then: nothing else would
+ * end it before the next song change.
  */
 export const trackPlays = (state: PlayTrackerState, signal: PlaybackSignal): PlayTrackerResult => {
   const { play, fading } = state;
   const fadeOut = (reason: PlayEndReason): PlayStep[] =>
     fading === null ? [] : [endOf(fading, signal.at, reason, false)];
 
-  if (signal.type === "fadeEnded")
-    return { state: { play, fading: null }, steps: fadeOut("completed") };
+  if (signal.type === "fadeEnded") {
+    const { at, key, fade } = signal;
+    if (fading !== null && fading.key === key && fading.fade === fade)
+      return { state: { play, fading: null }, steps: fadeOut("completed") };
+    return play !== null && play.key === key && fade !== undefined
+      ? { state: { play: { ...play, endedFade: { fade, at } }, fading }, steps: [] }
+      : { state, steps: [] };
+  }
   if (signal.type === "transition" && signal.reason === "crossfade") {
-    return { state: { play: null, fading: play }, steps: fadeOut("completed") };
+    const ended = play?.endedFade ?? null;
+    if (play !== null && ended !== null && ended.fade === signal.fade) {
+      return {
+        state: EMPTY_PLAY_TRACKER,
+        steps: [...fadeOut("completed"), endOf(play, ended.at, "completed", false)],
+      };
+    }
+    return {
+      state: { play: null, fading: play === null ? null : { ...play, fade: signal.fade } },
+      steps: fadeOut("completed"),
+    };
   }
   const current = trackCurrentPlay(play, signal);
   if (fading === null) return current;

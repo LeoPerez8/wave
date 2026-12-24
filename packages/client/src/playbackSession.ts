@@ -536,7 +536,7 @@ export const createPlaybackSession = async (
         let followed = false;
         for (const transition of transitions) {
           if (transition.kind === "fadeEnded") {
-            feedSignal({ type: "fadeEnded", at: transition.atMs });
+            feedSignal({ type: "fadeEnded", at: transition.atMs, key: transition.key });
             continue;
           }
           if (transition.key !== plannedKey()) continue;

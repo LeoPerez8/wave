@@ -369,6 +369,27 @@ test("a crossfade moves the queue on and the song fading out counts once its fad
   assert.deepEqual(ended, [`${ids[0]}:completed`]);
 });
 
+test("the end of another song's fade leaves the one fading out playing", async (t) => {
+  let now = 1000;
+  const ended: string[] = [];
+  const { session, keys, ids } = await album(t, {
+    now: () => now,
+    playEnded: (play) => ended.push(`${play.trackId}:${play.listenedMs}`),
+  });
+  now += 55000;
+  await session.feed({ key: keys[1], state: "playing", positionMs: 100 }, [
+    { key: keys[2]!, atMs: now - 200, kind: "fadeEnded" },
+    { key: keys[1]!, atMs: now, kind: "crossfade" },
+    { key: keys[2]!, atMs: now + 10, kind: "fadeEnded" },
+  ]);
+  assert.deepEqual(ended, []);
+  now += 5000;
+  await session.feed({ key: keys[1], state: "playing", positionMs: 5100 }, [
+    { key: keys[0]!, atMs: now, kind: "fadeEnded" },
+  ]);
+  assert.deepEqual(ended, [`${ids[0]}:60000`]);
+});
+
 test("repeat one lines the song up again without a fade", async (t) => {
   const { session, audio } = await album(t);
   await session.dispatch({ type: "setRepeat", mode: "one" });

@@ -14,10 +14,13 @@ import { loadWithStubs, stubModule } from "../perf/renderHarness.ts";
 // distance moved a list built ahead to its end: Android counts one only once a view is attached.
 
 const heights: number[] = [];
+/** What Android laid a list and its rows out at; hidden, it measures them all as 0x0. */
+const laidOut = { list: 800, row: 800, rowWidth: 400, hidden: false };
 Object.assign(globalThis, {
   IS_REACT_ACT_ENVIRONMENT: true,
   nativeFabricUIManager: {},
   __heights: heights,
+  __laidOut: laidOut,
   requestAnimationFrame: (run: () => void) => setTimeout(run, 0),
   cancelAnimationFrame: clearTimeout,
 });
@@ -37,15 +40,18 @@ const [{ LegendList }] = await loadWithStubs<[typeof import("@legendapp/list/rea
       }
       const View = ({ ref, ...props }) => {
         useImperativeHandle(ref, () => ({
-          getBoundingClientRect: () => ({ x: 0, y: 0, width: 400, height: 800 }),
-          measure: done => done(0, 0, 400, 800),
+          getBoundingClientRect: () => ({ x: 0, y: 0, width: 400, height: globalThis.__laidOut.row }),
+          measure: done => {
+            const { hidden, row, rowWidth } = globalThis.__laidOut;
+            hidden ? done(0, 0, 0, 0) : done(0, 0, rowWidth, row);
+          },
         }), []);
         return createElement("view", props);
       };
       const ScrollView = ({ ref, ...props }) => {
         useImperativeHandle(ref, () => ({
-          getBoundingClientRect: () => ({ x: 0, y: 0, width: 400, height: 800 }),
-          measure: done => done(0, 0, 400, 800),
+          getBoundingClientRect: () => ({ x: 0, y: 0, width: 400, height: globalThis.__laidOut.list }),
+          measure: done => done(0, 0, 400, globalThis.__laidOut.list),
           scrollTo() {},
         }), []);
         return createElement("scroll", props);
@@ -125,5 +131,111 @@ for (const horizontal of [false, true]) {
     // React Native takes the first view that ends past the scroll, so this one always does.
     assert.equal(horizontal ? width : height, 1e7);
     act(() => tree.unmount());
+  });
+}
+
+test("a row of cards follows its cards' height, taller and shorter, once its sizes are forgotten", () => {
+  // Home's rows give no height: the list takes its tallest card's. It took the first one's for
+  // good, so larger text cut the cards' last line off (#2755).
+  const list = createRef<LegendListRef>();
+  let tree!: ReactTestRenderer;
+  const scrollView = () => tree.root.find(({ type }) => String(type) === "scroll");
+  /** Lays the cards out at [card], then the list at the height its style gives it. */
+  const layOut = (card: number) => {
+    laidOut.row = card;
+    act(() => list.current?.clearCaches());
+    const { height } = Object.assign(
+      {},
+      ...[scrollView().props["style"]].flat(9).filter(Boolean),
+    ) as { height?: number };
+    laidOut.list = height ?? laidOut.list;
+    act(() =>
+      scrollView().props["onLayout"]({
+        nativeEvent: { layout: { x: 0, y: 0, width: 400, height: laidOut.list } },
+      }),
+    );
+    return height;
+  };
+  Object.assign(laidOut, { list: 0, row: 214 });
+  try {
+    act(
+      () =>
+        void (tree = create(
+          createElement(LegendList<string>, {
+            ref: list,
+            data: ["one", "two", "three"],
+            horizontal: true,
+            keyExtractor: (card) => card,
+            renderItem: () => null,
+            estimatedItemSize: 152,
+            estimatedListSize: { width: 400, height: 152 },
+          }),
+        )),
+    );
+    assert.equal(layOut(214), 214);
+    assert.equal(layOut(236), 236, "larger text");
+    assert.equal(layOut(214), 214, "and back");
+  } finally {
+    Object.assign(laidOut, { list: 800, row: 800 });
+    act(() => tree.unmount());
+  }
+});
+
+for (const horizontal of [true, false]) {
+  const way = horizontal ? "a row of cards" : "a list";
+  test(`${way} hidden behind another tab keeps its items' sizes, and takes their new ones`, () => {
+    // Android measures a list in a hidden tab as 0x0: Home's cards fell to no height, and every
+    // list lost its rows' length (#2755).
+    const list = createRef<LegendListRef>();
+    let tree!: ReactTestRenderer;
+    const views = () => tree.root.findAll(({ type }) => String(type) === "view");
+    /** How long the first item is, and how tall the list draws itself for its items. */
+    const sizes = (item = "one") => {
+      const [scroll] = tree.root.findAll(({ type }) => String(type) === "scroll");
+      const { height } = Object.assign({}, ...[scroll!.props["style"]].flat(9).filter(Boolean));
+      return [list.current!.getState().sizes.get(item), horizontal ? height : undefined];
+    };
+    /** Android tells each mounted item's new size once its tab shows. */
+    const show = () => {
+      laidOut.hidden = false;
+      const layout = { x: 0, y: 0, width: laidOut.rowWidth, height: laidOut.row };
+      act(() => {
+        for (const { props } of views()) props["onLayout"]?.({ nativeEvent: { layout } });
+      });
+    };
+    const drawn = (data: readonly string[]) =>
+      createElement(LegendList<string>, {
+        ref: list,
+        data,
+        horizontal,
+        keyExtractor: (item) => item,
+        renderItem: () => null,
+        recycleItems: true,
+        estimatedItemSize: 90,
+        estimatedListSize: { width: 400, height: 800 },
+      });
+    const forget = () => act(() => list.current!.clearCaches());
+    Object.assign(laidOut, { list: horizontal ? 0 : 800, row: 214, rowWidth: 152 });
+    try {
+      act(() => void (tree = create(drawn(["one", "two", "three"]))));
+      const before = horizontal ? [152, 214] : [214, undefined];
+      assert.deepEqual(sizes(), before);
+
+      laidOut.hidden = true;
+      forget();
+      assert.deepEqual(sizes(), before, "hidden");
+      // Android tells no size that is the one it last told, so the kept ones must be right.
+      act(() => tree.update(drawn(["four", "two", "three"])));
+      assert.deepEqual(sizes("four"), before, "another item in the same place");
+      act(() => tree.update(drawn(["one", "two", "three"])));
+
+      forget();
+      Object.assign(laidOut, { row: 236, rowWidth: 160 });
+      show();
+      assert.deepEqual(sizes(), horizontal ? [160, 236] : [236, undefined], "shown at a new size");
+    } finally {
+      Object.assign(laidOut, { list: 800, row: 800, rowWidth: 400, hidden: false });
+      act(() => tree.unmount());
+    }
   });
 }

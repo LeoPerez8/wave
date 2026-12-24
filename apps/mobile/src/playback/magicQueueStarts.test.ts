@@ -129,6 +129,17 @@ test("every long-press menu names the menu", async () => {
     find: () => null,
   });
   assert.deepEqual(await startedBy(press({ action: "magicQueue" } as never)), ["library menu"]);
+  // The playing streamed song's card (#2765): from the stream, or its file once the Library has one.
+  const streamPress = (found: unknown) =>
+    items.itemActionPress({
+      target: { kind: "track", items: [{ ytSong: stream }] },
+      surface: "menu",
+      finish: () => {},
+      here: "/",
+      find: () => found as never,
+    })({ action: "magicQueue" } as never);
+  assert.deepEqual(await startedBy(streamPress(null)), ["stream menu"]);
+  assert.deepEqual(await startedBy(streamPress(file)), ["stream's file menu"]);
   assert.deepEqual(await startedBy(() => yt.runYtSongAction(stream, "magicQueue")), [
     "stream menu",
   ]);

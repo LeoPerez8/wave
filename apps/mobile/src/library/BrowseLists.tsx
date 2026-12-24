@@ -276,6 +276,9 @@ function NameList<A>({
   // The Favorites pill hides checked items without unchecking them; the actions still take them.
   const lookup = useKeptItems(items, keyOf);
   const selection = useListSelection({ items, keyOf, target, lookup });
+  // Legend List draws a mounted row again only when its item or this changes, and a genre's row
+  // takes its height, which follows the text, from `renderRow` (#2755).
+  const rowState = useMemo(() => ({ selection, fontScale }), [selection, fontScale]);
   const findable = findIn !== undefined;
   const find = useFindInLegendList(list, items, findIn?.by ?? unfindable, findable);
   const { legendProps } = useListScroll(find.initialOffset, true);
@@ -309,7 +312,7 @@ function NameList<A>({
         data={find.shown}
         keyExtractor={keyOf}
         renderItem={renderItem}
-        extraData={selection}
+        extraData={rowState}
         estimatedItemSize={rowHeight}
         getFixedItemSize={() => rowHeight}
         recycleItems

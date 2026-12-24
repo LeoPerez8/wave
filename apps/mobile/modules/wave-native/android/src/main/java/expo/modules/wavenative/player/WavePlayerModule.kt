@@ -171,21 +171,25 @@ class WavePlayerModule : Module() {
     }
 
     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-      val crossfade = CrossfadeLink.handoff.take(mediaItem?.mediaId, SystemClock.elapsedRealtime())
+      val fade = CrossfadeLink.handoff.take(mediaItem?.mediaId, SystemClock.elapsedRealtime())
       sendTransition(
         mediaItem?.mediaId,
         PlayerEvents.transitionReason(
           reason,
           duringSync = syncing,
-          crossfade = crossfade,
+          crossfade = fade != null,
           passedOver = PassedOver.moves.take(mediaItem?.mediaId, heard, SystemClock.elapsedRealtime()),
         ),
+        fade,
       )
       heard = mediaItem?.mediaId
     }
 
-    private fun sendTransition(itemId: String?, reason: String) =
-      sendEvent("onItemTransition", mapOf("itemId" to itemId, "reason" to reason, "commandNumber" to lastCommand))
+    private fun sendTransition(itemId: String?, reason: String, fade: Int? = null) =
+      sendEvent(
+        "onItemTransition",
+        mapOf("itemId" to itemId, "reason" to reason, "commandNumber" to lastCommand, "fade" to fade),
+      )
 
     override fun onPositionDiscontinuity(
       oldPosition: Player.PositionInfo,
@@ -593,7 +597,9 @@ class WavePlayerModule : Module() {
   }
 
   private val beatRequest: (Map<String, Any>) -> Unit = { sendEvent("onBeatWindow", it) }
-  private val fadeEnded: (Long) -> Unit = { at -> sendEvent("onCrossfade", mapOf("at" to at.toDouble())) }
+  private val fadeEnded: (String?, Int, Long) -> Unit = { key, fade, at ->
+    sendEvent("onCrossfade", mapOf("itemId" to key, "fade" to fade, "at" to at.toDouble()))
+  }
 
   /**
    * Reports the end of each crossfade's fade to JS. A handoff from before this

@@ -99,8 +99,8 @@ interface CrossfadeHost {
   /** Releases the second player: the next song's before the handoff, the outgoing song's after it. */
   fun closeSecond()
 
-  /** The song fading out went silent or was cut off. */
-  fun fadeEnded()
+  /** The song fading out, entry [key], went silent or was cut off. */
+  fun fadeEnded(key: String?)
 }
 
 /** Why a song change had no overlap, or an overlap was cut, as the app log says it. */
@@ -291,6 +291,7 @@ class Crossfade(private val host: CrossfadeHost) {
    */
   private class Fading(
     var outgoing: CrossfadeDeck?,
+    val outgoingKey: String?,
     var incomingKey: String?,
     val endMs: Long,
     val upToMs: Long,
@@ -607,6 +608,7 @@ class Crossfade(private val host: CrossfadeHost) {
     movedTo = current.nextKey
     phase = Fading(
       outgoing,
+      current.outgoingKey,
       current.nextKey,
       endMs = current.durationMs,
       upToMs = overlap,
@@ -707,7 +709,7 @@ class Crossfade(private val host: CrossfadeHost) {
     if (fade == 0L) {
       host.main.setVolume(1f)
       host.closeSecond()
-      host.fadeEnded()
+      host.fadeEnded(wait.outgoingKey)
       phase = Idle
       if (direct == null) host.outcome(CrossfadeOutcome.Natural(rule))
       return TICK_MS
@@ -716,7 +718,7 @@ class Crossfade(private val host: CrossfadeHost) {
     host.main.setVolume(0f)
     // The last beat can end after the song's own sound: what is over by then was never to overlap.
     val full = min(join.fadeOutMs, join.endMs - join.audibleAtMs)
-    phase = Fading(outgoing, wait.nextKey, join.endMs, fade, full, rule,
+    phase = Fading(outgoing, wait.outgoingKey, wait.nextKey, join.endMs, fade, full, rule,
       // Its own position is fresh only after a few looks.
       if (preroll > 0) join.startFromMs - untilStart else host.main.positionMs, untilEnd, host.nowMs, host.mainWantsToPlay)
     owed = true
@@ -832,7 +834,7 @@ class Crossfade(private val host: CrossfadeHost) {
     if (current.outgoing == null) return
     host.closeSecond()
     current.outgoing = null
-    host.fadeEnded()
+    host.fadeEnded(current.outgoingKey)
   }
 
   /** The song is over with no join: the playlist moves on by itself, and nothing opens until it has. */
