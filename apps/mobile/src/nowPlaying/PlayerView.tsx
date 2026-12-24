@@ -190,7 +190,7 @@ function NowPlayingArtwork({ uri, signal, streamed, shown }: ArtworkProps) {
   const size = Math.max(0, Math.min(box.width, box.height));
   // PROTOTYPE: the edge-to-edge cover, for the owner to judge on the canvas. "whole" keeps the
   // square, down to the title; "fill" starts at the top of the screen and crops the sides.
-  const edge = (globalThis as { __edgeCover?: "whole" | "fill" }).__edgeCover;
+  const edge = (globalThis as { __edgeCover?: "whole" | "fill" | "top" }).__edgeCover;
   const insets = useSafeAreaInsets();
   const { width: windowWidth } = useWindowDimensions();
   const groundColour = useThemeColor("background");
@@ -264,7 +264,7 @@ function NowPlayingArtwork({ uri, signal, streamed, shown }: ArtworkProps) {
           accessibilityLabel={strings.playbackText.cover}
           style={{
             position: "absolute",
-            top: edge === "fill" ? -edgeTop : box.height + CELL * 2 - windowWidth,
+            top: edge !== "whole" ? -edgeTop : box.height + CELL * 2 - windowWidth,
             left: -grid.margin,
             width: windowWidth,
             height: edgeHeight,
@@ -283,37 +283,48 @@ function NowPlayingArtwork({ uri, signal, streamed, shown }: ArtworkProps) {
                 {
                   type: "linear-gradient" as const,
                   direction: "to bottom",
-                  colorStops: (edge === "fill"
-                    ? ([
-                        // Under the top buttons' discs, only the status bar needs a shade.
-                        ...((globalThis as { __edgeTop?: "discs" | "fade" }).__edgeTop === "fade"
-                          ? ([
-                              ["b8", 0],
-                              ["a6", 12],
-                              ["99", 19],
-                              ["59", 27],
-                              ["1f", 34],
-                              ["00", 40],
-                            ] as const)
-                          : ([
-                              ["99", 0],
-                              ["8c", 7],
-                              ["40", 12],
-                              ["00", 19],
-                            ] as const)),
-                        ["00", 55],
-                        ["66", 74],
-                        ["d9", 90],
-                        ["ff", 100],
-                      ] as const)
-                    : ([
-                        ["ff", 0],
-                        ["b3", 7],
+                  colorStops: (edge === "top"
+                    ? // The whole square from the top of the screen, its foot fading late and fast.
+                      ([
+                        ["99", 0],
+                        ["8c", 9],
+                        ["40", 15],
                         ["00", 24],
-                        ["00", 66],
-                        ["8c", 84],
+                        ["00", 72],
+                        ["73", 88],
                         ["ff", 100],
                       ] as const)
+                    : edge === "fill"
+                      ? ([
+                          // Under the top buttons' discs, only the status bar needs a shade.
+                          ...((globalThis as { __edgeTop?: "discs" | "fade" }).__edgeTop === "fade"
+                            ? ([
+                                ["b8", 0],
+                                ["a6", 12],
+                                ["99", 19],
+                                ["59", 27],
+                                ["1f", 34],
+                                ["00", 40],
+                              ] as const)
+                            : ([
+                                ["99", 0],
+                                ["8c", 7],
+                                ["40", 12],
+                                ["00", 19],
+                              ] as const)),
+                          ["00", 55],
+                          ["66", 74],
+                          ["d9", 90],
+                          ["ff", 100],
+                        ] as const)
+                      : ([
+                          ["ff", 0],
+                          ["b3", 7],
+                          ["00", 24],
+                          ["00", 66],
+                          ["8c", 84],
+                          ["ff", 100],
+                        ] as const)
                   ).map(([alpha, at]) => ({
                     color: `${groundColour}${alpha}`,
                     positions: [`${at}%`],
@@ -648,7 +659,15 @@ export function PlayerView({ item, details }: Props) {
           }).open();
         };
   return (
-    <View className="flex-1" style={{ gap: CELL * 4 }}>
+    <View
+      className="flex-1"
+      style={{
+        gap: CELL * 4,
+        // PROTOTYPE: the uncropped cover ends higher, so the credits move up toward it.
+        paddingBottom:
+          (globalThis as { __edgeCover?: string }).__edgeCover === "top" ? CELL * 5 : 0,
+      }}
+    >
       <NowPlayingArtwork
         shown={shown}
         uri={streamedCover?.album ?? missingCover ?? itemCover ?? null}

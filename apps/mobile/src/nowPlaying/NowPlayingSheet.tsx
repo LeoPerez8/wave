@@ -326,7 +326,9 @@ export function NowPlayingSheet() {
   // PROTOTYPE: a disc in the ground's colour behind each top button, over the edge-to-edge cover.
   const edgeGlobals = globalThis as { __edgeCover?: string; __edgeTop?: string };
   const edgeDiscs =
-    edgeGlobals.__edgeCover === "fill" && edgeGlobals.__edgeTop !== "fade" && view === "player";
+    ["fill", "top"].includes(edgeGlobals.__edgeCover ?? "") &&
+    edgeGlobals.__edgeTop !== "fade" &&
+    view === "player";
   const discStyle = {
     position: "absolute",
     top: 4,
