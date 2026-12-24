@@ -142,6 +142,29 @@ carry over to a phone. The driver calls (`rcCreateSyncKHR`, `glBufferDataSyncAEM
 `encode` entries) are the emulator passing commands to the PC, and should not. The emulator's
 milliseconds for blur say nothing about a weak phone's GPU.
 
+### Tab switch with one cost switched off
+
+B, one run of 10 switches each, all with the PC quiet (1.0 to 1.2 cores), 6144 MB profile above.
+Slide off is a throwaway build; the glass was switched by the performance build's glass probe.
+
+| Variant                  | First frame, ms | p      | Render thread work, ms | p     | Frames |
+| ------------------------ | --------------- | ------ | ---------------------- | ----- | ------ |
+| As shipped               | 117.5 (102-126) |        | 443 (406-477)          |       | 14     |
+| No glass behind the bars | 59.5 (46-74)    | <0.001 | 444 (395-456)          | 0.506 | 15.5   |
+| Glass without blur       | 135.7 (112-152) | 0.506  | 436 (412-459)          | 0.945 | 12.5   |
+| No slide                 | 107.0 (83-144)  | 0.331  | 352 (322-371)          | 0.004 | 12     |
+| No slide, no glass       | 58.9 (49-85)    | 0.001  | 354 (344-414)          | 0.034 | 12.5   |
+
+- Glass costs up to 58 ms of the first frame, about half. The blur itself showed no cost here, so the
+  cost is in recording the screen and drawing it again under the bars.
+- The slide costs about 90 ms of render thread work after the first frame, a fifth of it.
+- First content fell less and not significantly: 110.1 ms as shipped, 81.5 without glass (p 0.121).
+- With both off, which is close to what a weak phone draws, about 12 frames and 354 ms of render
+  thread work remain.
+- The redrawing should carry over to a phone with full effects. The blur result may not: the PC's
+  graphics card blurs almost for free, and a phone's may not.
+- One run a variant means these ceilings are rough. The run order was not reversed.
+
 ### Why tab switches walk so much context
 
 An instrumented copy of B's bundle logged every context walk over 24 switches. Each switch walked
