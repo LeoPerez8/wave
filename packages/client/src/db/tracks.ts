@@ -3,6 +3,7 @@
  * the store tests run them against a real SQLite (`testDatabase.ts`).
  */
 import {
+  NOISE_FAMILY,
   UNKNOWN_ALBUM,
   leavingSongEntry,
   readStoredGenres,
@@ -647,12 +648,18 @@ const deleteTracksWhere = (db: LibraryDatabase, which: SQL): void => {
   forgetTrackGenreCopies(db, ids);
 };
 
-/** Home's random grid needs every playable id, without decoding song metadata or history. */
+/** Home's random grid needs every playable id but sleep noise's, without decoding song metadata or history. */
 export const selectPlayableSongIds = (db: LibraryDatabase): number[] =>
   db
     .select({ id: schema.tracks.id })
     .from(schema.tracks)
-    .where(hasFile)
+    .where(
+      and(
+        hasFile,
+        sql`(${schema.tracks.genreId} IS NOT (SELECT id FROM genres WHERE key = ${NOISE_FAMILY.key})
+          OR ${schema.tracks.genreId} IS NULL)`,
+      ),
+    )
     .orderBy(schema.tracks.id)
     .all()
     .map((row) => row.id);

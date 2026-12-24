@@ -9,7 +9,7 @@
 import { finishSteps } from "./buildSteps.ts";
 import { isDisliked, NO_DISLIKES } from "./dislikes.ts";
 import { magicArtistKey, type MagicSession, type MagicSong } from "./magicQueue.ts";
-import { libraryStandInSteps, type MagicStandInOptions } from "./magicStandIn.ts";
+import { libraryStandInSteps, standInLeavesOut, type MagicStandInOptions } from "./magicStandIn.ts";
 import { lapEntries, queueHistory, upNext, type QueueEntry, type QueueState } from "./queue.ts";
 
 /** How many Library songs Play Downloaded Songs plays next when nothing ahead is on the phone. */
@@ -79,16 +79,26 @@ const heldUpByNetwork = (
  * up plays, and an entry ahead is on the phone or [library] (its playable
  * songs) has a song that isn't disliked. Cheaper than the pick
  * (`playDownloadedSongs`), and it agrees with it: the stand-in plays every
- * song that isn't disliked, a mood's "off" ones and other artists' last.
+ * song that isn't disliked or sleep noise, a mood's "off" ones and other artists' last.
  */
 export const playDownloadedSongsShows = (
   state: QueueState,
   library: readonly MagicSong[],
-  { onPhone, disliked = NO_DISLIKES }: PlayDownloadedSongsOptions,
-): boolean =>
-  heldUpByNetwork(state, onPhone) &&
-  (nextOnPhone(state, onPhone) !== null ||
-    library.some((song) => !isDisliked(disliked, { id: song.trackId })));
+  { onPhone, disliked = NO_DISLIKES, stalledArtists, session = null }: PlayDownloadedSongsOptions,
+): boolean => {
+  if (!heldUpByNetwork(state, onPhone)) return false;
+  if (nextOnPhone(state, onPhone) !== null) return true;
+  const seed = { session, inSelection: byArtists(stalledArtists) };
+  return library.some(
+    (song) => !isDisliked(disliked, { id: song.trackId }) && !standInLeavesOut(seed, song),
+  );
+};
+
+/** Whether a song is by one of [artists], given by name. */
+const byArtists = (artists: readonly string[]): ((song: MagicSong) => boolean) => {
+  const keys = new Set(artists.map(magicArtistKey));
+  return (song) => song.artists.some((artist) => keys.has(artist));
+};
 
 /**
  * What Play Downloaded Songs plays over [state], [library] being the
@@ -113,11 +123,10 @@ export function* playDownloadedSongsSteps(
   // The stalled song's artists lead, then their neighbours by their hops in
   // the artist graph, each hop ranked apart; moods, dislikes and the songs
   // already queued count as they do for any stand-in.
-  const seeds = new Set(options.stalledArtists.map(magicArtistKey));
   const trackIds = yield* libraryStandInSteps(
     {
       artists: options.stalledArtists,
-      inSelection: (song) => song.artists.some((artist) => seeds.has(artist)),
+      inSelection: byArtists(options.stalledArtists),
       reach: 0,
       session: options.session ?? null,
       state,

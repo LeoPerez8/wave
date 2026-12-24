@@ -3062,8 +3062,10 @@ export {
   commonStyle,
   genreFamily,
   genreFamilyName,
+  isNoiseSong,
   songFamilies,
   songHintFamilies,
+  NOISE_FAMILY,
   genreMixDjCandidates,
   genreMixSeeds,
   genreStyle,
@@ -3142,6 +3144,8 @@ export type {
   ProvenArtist,
   WikidataArtistGenres,
 } from "./wikidataGenres.ts";
+export { isNoiseRecording } from "./noiseRecordings.ts";
+export type { NoiseCandidate } from "./noiseRecordings.ts";
 export type { BrazilianFunkSignals, SourceGenreLabels } from "./genreSourceNames.ts";
 export {
   appleArtistCandidates,

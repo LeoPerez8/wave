@@ -55,6 +55,8 @@ export type GenreDecisionReason =
   | "manualPrimary"
   /** The file's valid genre tag, kept as it is. */
   | "fileTag"
+  /** Its names say it is sleep noise, no music (`isNoiseRecording`). */
+  | "noise"
   /** A reliable source for the exact recording. */
   | "exactRecording"
   /** Two independent sources agreeing on the genre and the exact album edition. */
@@ -76,6 +78,7 @@ export type GenreDecisionReason =
 export const GENRE_DECISION_REASONS: readonly GenreDecisionReason[] = [
   "manualPrimary",
   "fileTag",
+  "noise",
   "exactRecording",
   "agreeingEdition",
   "conflictingSources",
