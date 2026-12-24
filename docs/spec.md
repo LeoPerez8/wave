@@ -47,7 +47,7 @@ The code cites this file by a section's name, a bold lead or a story's number. T
 - **A section:** look for its name in the lists below. Where a section spans several files, the words in
   brackets say which part each one has. User Stories and Implementation Decisions were the headings over them.
 - **A story:** use the story numbers at the end of each line. A letter (22a) follows its number.
-- **A bold lead** ("Artist mixes", "Release secrets"): search the folder, `rg -n "\*\*Artist mixes" docs/spec.md docs/spec`.
+- **A bold lead** ("Artist mixes", "Release secrets"): search the folder, `rg -ni "\*\*Artist mixes" docs/spec.md docs/spec`.
   With no match, search for the words without the asterisks.
 - **A name with no heading or lead** in its area:
   - **Theme** is the "Theme follows the system" bullet in [visual-design.md](spec/visual-design.md).

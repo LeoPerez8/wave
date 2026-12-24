@@ -13,7 +13,10 @@ const areaText = [
   "7. **Sync service** runs on Workers.",
 ].join("\n");
 const spec = new Map([
-  ["docs/spec.md", "## Goal: fewer skips\n- **Track** is one song."],
+  [
+    "docs/spec.md",
+    "## Goal: fewer skips\n- **Track** is one song.\n- [lyrics.md](spec/lyrics.md): Karaoke.\n- [security.md](spec/security.md): Security.",
+  ],
   ["docs/spec/lyrics.md", areaText],
   ["docs/spec/security.md", "## Security (the service)\n- **Recovery.** Rotate it."],
 ]);
@@ -64,6 +67,7 @@ describe("what cites the spec", () => {
       " * Timed words (docs/spec.md, Word\n * timings)",
       "// Timed words (docs/spec.md, story\n// 22a)",
       'See "Karaoke" and "Track" in `docs/spec.md`.',
+      "<!-- docs/spec.md, Karaoke -->",
     ])
       assert.deepEqual(cited(text), [], text);
   });
@@ -71,6 +75,7 @@ describe("what cites the spec", () => {
   it("skips what may be prose, code or another spec", () => {
     for (const text of [
       "docs/spec.md, which holds the glossary",
+      "docs/spec.md, AGENTS.md and the code",
       "`docs/spec.md` › Security applies here.",
       '["docs/spec.md", "README.md"]',
       '"(docs/spec.md, Build and " + "CI)"',
@@ -99,11 +104,13 @@ describe("what cites the spec", () => {
       ["(docs/spec.md, Karaoke, story 23)", "story 23"],
       ["(docs/spec/security.md › Karaoke)", "Karaoke"],
       ['See "Karaoke" and "Gone" in `docs/spec.md`.', "Gone"],
+      ["<!-- docs/spec.md, Gone -->", "Gone"],
     ] as const) {
       const problems = cited(`first line\n${text}`);
       assert.equal(problems.length, 1, text);
       assert.match(problems[0] ?? "", /^src\/a\.ts:2 /, text);
       assert.ok(problems[0]?.includes(`"${name}"`), `${text}: ${problems[0]}`);
+      assert.match(problems[0] ?? "", /in quotes/);
     }
   });
 
@@ -112,10 +119,21 @@ describe("what cites the spec", () => {
   });
 
   it("fails for a section the map gives to an area that lacks it", () => {
-    const line =
-      "- [lyrics.md](spec/lyrics.md): Karaoke (words; times); Playback; Security. Stories 1 to 2.";
-    const problems = citationProblems(new Map([...spec, ["docs/spec.md", line]]), new Map());
+    const map = [
+      "- [lyrics.md](spec/lyrics.md): Karaoke (words; times); Playback; Security. Stories 1 to 2.",
+      "- [security.md](spec/security.md): Security.",
+    ].join("\n");
+    const problems = citationProblems(new Map([...spec, ["docs/spec.md", map]]), new Map());
     assert.equal(problems.length, 1);
     assert.match(problems[0] ?? "", /docs\/spec\.md:1 cites "Security".*docs\/spec\/lyrics\.md/);
+  });
+
+  it("fails for an area file the map leaves out", () => {
+    const problems = citationProblems(
+      new Map([...spec, ["docs/spec/new.md", "## New"]]),
+      new Map(),
+    );
+    assert.equal(problems.length, 1);
+    assert.match(problems[0] ?? "", /docs\/spec\/new\.md.*map/);
   });
 });

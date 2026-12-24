@@ -220,6 +220,19 @@ describe("the tests a change reaches", () => {
     }
   });
 
+  it("runs a marked test that reads no file itself", () => {
+    const test = "scripts/ci/pure.test.ts";
+    const suite = { ...suites[0]!, dir: ".", tests: [test] };
+    const found = findScanners([test], new Map(), () => "// ci: always\n");
+    const { tests } = selectAffected({
+      suites: [suite],
+      imports: new Map(),
+      scanners: found,
+      changed: ["docs/spec.md"],
+    });
+    assert.deepEqual([...tests], [test]);
+  });
+
   it("marks the spec's check, which any citation can break", () => {
     const file = "scripts/ci/spec.test.ts";
     const graph = importGraph([file]);
