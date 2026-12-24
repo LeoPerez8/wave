@@ -2,7 +2,8 @@ import IconArrowForwardUp from "@tabler/icons-react-native/IconArrowForwardUp";
 import IconArrowsShuffle from "@tabler/icons-react-native/IconArrowsShuffle";
 import IconCalendarEvent from "@tabler/icons-react-native/IconCalendarEvent";
 import IconCircleCheck from "@tabler/icons-react-native/IconCircleCheck";
-import IconCircleMinus from "@tabler/icons-react-native/IconCircleMinus";
+import IconThumbDown from "@tabler/icons-react-native/IconThumbDown";
+import IconThumbDownFilled from "@tabler/icons-react-native/IconThumbDownFilled";
 import IconCirclesRelation from "@tabler/icons-react-native/IconCirclesRelation";
 import IconCheck from "@tabler/icons-react-native/IconCheck";
 import IconCopy from "@tabler/icons-react-native/IconCopy";
@@ -57,8 +58,6 @@ import type {
   YtPlaylistDownloadAction,
 } from "@wave/core";
 import type { ComponentType } from "react";
-
-import { DislikedIcon } from "@/components/DislikedIcon";
 
 /** What a Tabler line icon takes. */
 export type ActionIconProps = { size?: number; color?: string; strokeWidth?: number };
@@ -152,9 +151,9 @@ export const ACTION_ICONS: { readonly [A in MenuAction]: ActionIcon } = {
   editSong: IconPencil,
   favorite: IconStar,
   unfavorite: IconStarOff,
-  // The circle with a minus: outlined to dislike, filled on a disliked song.
-  dislike: IconCircleMinus,
-  removeDislike: DislikedIcon,
+  // The thumb down: outlined to dislike, filled on a disliked song.
+  dislike: IconThumbDown,
+  removeDislike: IconThumbDownFilled,
   removeFromPlaylist: IconPlaylistX,
   removeFromQueue: IconPlaylistX,
   removeFromHistory: IconTrash,
