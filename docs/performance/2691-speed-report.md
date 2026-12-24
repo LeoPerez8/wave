@@ -1,6 +1,8 @@
 # Speed after #2691: 2.17.2-ti against 2.23.2-ti
 
-In progress. Every listed interaction is timed except Stats.
+**No tap, screen or launch got measurably faster to the finger on the emulator, and no slowdown is
+confirmed.** The database work behind an edit, a scan and Recap did get much cheaper, and B does less
+background JavaScript.
 
 - **A**: v2.17.2-ti, `7398f9f70`. **B**: v2.23.2-ti, `fc209e798`.
 - B does not have release 5 of the speed work, so nothing here speaks for it.
@@ -8,9 +10,25 @@ In progress. Every listed interaction is timed except Stats.
 - Data: the reference seed (3,000 songs, 900 artists, 1,500 albums, 26,700 entries in 60 playlists,
   the largest with 3,858, and 12,000 plays). It is the same in both versions.
 
+## What still costs most
+
+Ordered by how much each could give back. "Ceiling" is what switching it off gave, or its share.
+
+| Cost                                           | Where                   | Ceiling                                                                       | File                                                                                           |
+| ---------------------------------------------- | ----------------------- | ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Press animation on the tab button              | Tab switches            | 89% of the render work left with slide and glass off; first content unchanged | `apps/mobile/src/motion/Press.tsx:155`, `:488`                                                 |
+| Tab slide                                      | Tab switches            | 83 ms of render work, 19%; first content unchanged                            | `apps/mobile/src/chrome/tabEntry.ts`                                                           |
+| Background reads for suggestions               | Opening a playlist      | 22% of JavaScript samples                                                     | `packages/client/src/db/recommendationPages.ts:28`                                             |
+| Glass behind the bars                          | Tab switches            | 50 ms of the first frame; about 30 ms of first content, not significant       | `apps/mobile/modules/wave-glass/android/src/main/java/expo/modules/waveglass/WaveGlassView.kt` |
+| Context walks from expo-router's routing queue | Tab switches            | At most 8% to 13% of JavaScript, for all contexts together                    | `expo-router/build/global-state/routingQueueContext.js:66`                                     |
+| Clock read after every database row            | Reads in the background | Clock reads are 13% to 21% of JavaScript after some taps                      | `packages/client/src/db/offThreadReads.ts:549`                                                 |
+
+The slowest screens to first content in B are Library > Playlists (749 ms), Stats (693 ms) and the
+3,858-song playlist (410 ms). They have not been broken down yet.
+
 ## Taps on the emulator, before and after
 
-**No interaction timed so far got measurably faster to the finger.** These are emulator results, on
+**No interaction got measurably faster to the finger.** These are emulator results, on
 `wave-marquee, fast profile: 4 cores on 4 host CPUs, GPU host, 6144 MB`, with full effects.
 
 Each cell is the median, with the middle half of the values in brackets. The arms alternated, and an
@@ -43,6 +61,8 @@ The other interactions, in the same layout:
 | Library > Playlists: first content          | 721.6 (618.8-807.2) | 749.0 (572.3-1012.7) | +4%    | 0.649 | 11 / 9        |
 | Back from it: first content                 | 158.1 (126.0-470.5) | 152.3 (136.3-253.2)  | -4%    | 1     | 12 / 9        |
 | Back from it: longest frame's work          | 146.0 (122.6-190.7) | 211.5 (203.4-226.4)  | +45%   | 0.036 | 12 / 9        |
+| Open Stats: first content                   | 599.1 (565.1-692.7) | 692.8 (542.9-918.8)  | +16%   | 0.168 | 31 / 30       |
+| Back from Stats: first content              | 155.3 (119.0-232.3) | 219.6 (131.8-347.6)  | +41%   | 0.117 | 34 / 30       |
 
 - 3 of the 10 Library > Playlists arms were busy and are out. None of the launch, Search, Now Playing
   and hold arms was busy. Three launch pairs were thrown out because two
@@ -50,7 +70,9 @@ The other interactions, in the same layout:
 - The longest frame of the launch and of Back from Library > Playlists, and Search's CPU, are candidate
   regressions, on weak evidence: about 100 comparisons were made, so about 5 would pass by chance. Search's
   extra CPU is not on its JavaScript, UI or render threads, which did not change.
-
+- Stats was planned at 6 valid arms a side; the alternating order gave A 7. One of 16 arms was busy and
+  two recorded nothing. Five taps in A came before Wave was idle and are left out. Earlier Stats arms
+  are void: A had opened another page. Every tap counted here opened Stats.
 - Thrown out as busy: 2 of 8 tab-switch arms and 5 of 10 playlist arms. 40 earlier arms are also out
   because they recorded no taps at all. No arm was dropped for its result.
 - The spread is wide, and one arm's median can be twice another's. A gain of 10% to 20% could hide in
@@ -271,6 +293,8 @@ layout effect; Home is hidden for part of a switch, which probably hid the rest.
 
 ## Not measured yet
 
-- Stats: the profile session did not find it on Home.
+- Where Stats spends its time.
+- A real phone. Everything timed here ran on an emulator with full effects.
+- Release 5 of the speed work, and anything after v2.23.2-ti.
 - The start-up profile by screen, and the cost of covers.
 - Sort keys, date formatting and the queue save, on Hermes.
