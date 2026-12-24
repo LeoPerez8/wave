@@ -10,7 +10,8 @@ import { loadWithStubs, stubModule } from "../perf/renderHarness.ts";
 // used to set the content's height to 0 and then to its new height, each its own native commit.
 // Android laid the list out between the two and moved it to the top (#2749). The view React Native
 // keeps the scroll steady against also stood 10,000,000 dp down, so a new density moved it by
-// millions of pixels, and the list with it, to its end or its top.
+// millions of pixels, and the list with it, to its end or its top. A transform in place of that
+// distance moved a list built ahead to its end: Android counts one only once a view is attached.
 
 const heights: number[] = [];
 Object.assign(globalThis, {
@@ -94,25 +95,35 @@ test("forgetting its rows' sizes never makes a list empty on its way to the new 
   act(() => tree.unmount());
 });
 
-test("a new density doesn't move the view the list's scroll is kept steady against", () => {
-  let tree!: ReactTestRenderer;
-  act(
-    () =>
-      void (tree = create(
-        createElement(LegendList<string>, {
-          data: ["song"],
-          keyExtractor: (song) => song,
-          renderItem: () => null,
-          getFixedItemSize: () => 56,
-        }),
-      )),
-  );
-  const [anchor] = tree.root.findAll(
-    ({ type, props }) => String(type) === "view" && props["style"]?.width === 0,
-  );
-  const { top, transform } = anchor!.props["style"];
-  // Android scales a laid-out place with the density, never a transform already applied.
-  assert.equal(top, 0);
-  assert.deepEqual(transform, [{ translateY: 1e7 }]);
-  act(() => tree.unmount());
-});
+for (const horizontal of [false, true]) {
+  const way = horizontal ? "sideways" : "down";
+  test(`neither a new density nor being attached moves what a list going ${way} is held against`, () => {
+    let tree!: ReactTestRenderer;
+    act(
+      () =>
+        void (tree = create(
+          createElement(LegendList<string>, {
+            data: ["song"],
+            horizontal,
+            keyExtractor: (song) => song,
+            renderItem: () => null,
+            getFixedItemSize: () => 56,
+          }),
+        )),
+    );
+    const [anchor] = tree.root.findAll(
+      ({ type, props }) =>
+        String(type) === "view" &&
+        props["style"]?.position === "absolute" &&
+        props["style"][horizontal ? "height" : "width"] === 0,
+    );
+    const { left, top, width, height, transform } = anchor!.props["style"];
+    // `View.getHitRect`, which React Native reads around each batch: the laid-out place, times the
+    // density, and a transform only while attached.
+    assert.equal(horizontal ? left : top, 0);
+    assert.equal(transform, undefined);
+    // React Native takes the first view that ends past the scroll, so this one always does.
+    assert.equal(horizontal ? width : height, 1e7);
+    act(() => tree.unmount());
+  });
+}

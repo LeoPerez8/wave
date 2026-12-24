@@ -66,7 +66,7 @@ const [{ SongRow }, { PlaylistCardRow }, { default: IconGripVertical }] = await 
         export const WavyUnderline = () => null;
       `),
     "@/motion/Press": host("Press"),
-    "@/components/Text": host("Text"),
+    "@/components/Text": host("Text", "PlainText"),
     "@/catalog/Artwork": host("Artwork"),
     "../Mosaic": host("Mosaic"),
     "../CoverRing": host("CoverRing"),
