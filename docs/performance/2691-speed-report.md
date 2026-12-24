@@ -158,6 +158,9 @@ Slide off is a throwaway build; the glass was switched by the performance build'
 - Glass costs up to 58 ms of the first frame, about half. The blur itself showed no cost here, so the
   cost is in recording the screen and drawing it again under the bars.
 - The slide costs about 90 ms of render thread work after the first frame, a fifth of it.
+- A second trace of B, slide on and glass off, shows why: each frame needed 1 render pass instead of
+  about 19, and 9 rectangle fills instead of 49. It drew 115 frames against 102. This was one trace
+  of 10 switches for each side.
 - First content fell less and not significantly: 110.1 ms as shipped, 81.5 without glass (p 0.121).
 - With both off, which is close to what a weak phone draws, about 12 frames and 354 ms of render
   thread work remain.
