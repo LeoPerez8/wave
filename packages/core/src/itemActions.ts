@@ -442,17 +442,28 @@ export const collectionFixable = (songs: readonly ActionItem[]): boolean => song
 /**
  * Whether a menu starts a Magic Queue from its item: one Library song with a
  * file here, album, artist or playlist (the seeds a Magic Queue grows from
- * the Library); not a genre, nor the selection bar.
+ * the Library); not a genre, nor the selection bar. The playing song's card
+ * offers it for a streamed song too, which grows from its radio, so only with
+ * YT Music on (story 37a), as `ytSongActions` does. An unsearched entry has no
+ * video to grow from.
  */
-const offersMagicQueue = (
-  kind: ItemKind,
-  items: readonly ActionItem[],
-  surface: ActionSurface,
-  own: boolean,
-): boolean => {
+const offersMagicQueue = <A extends LibraryArtistRef>({
+  kind,
+  items,
+  surface = "menu",
+  ytMusic,
+  playing,
+  ownMagicQueue,
+}: ActionSubject<A>): boolean => {
   const [only] = items;
+  if (ytMusic === false) return false;
   if (surface !== "menu" || items.length !== 1 || only === undefined) return false;
-  if (kind === "track") return own || (only.missing !== true && only.streamed !== true);
+  if (kind === "track") {
+    if (ownMagicQueue === true) return true;
+    if (only.streamed === true)
+      return playing === true && ytMusic === true && only.unsearched !== true;
+    return only.missing !== true;
+  }
   return kind === "album" || kind === "artist" || kind === "playlist";
 };
 
@@ -573,10 +584,7 @@ export const itemActions = <A extends LibraryArtistRef = LibraryArtistRef>(
     ...(missing < items.length && subject.playing !== true
       ? [{ action: "playNext" } as const, { action: "addToQueue" } as const]
       : []),
-    ...(subject.ytMusic !== false &&
-    offersMagicQueue(kind, items, surface, subject.ownMagicQueue === true)
-      ? [{ action: "magicQueue" } as const]
-      : []),
+    ...(offersMagicQueue(subject) ? [{ action: "magicQueue" } as const] : []),
     { action: "addToPlaylist" },
   ];
   // Kinds checked together (Home's songs, albums, artists and playlists; an artist page's albums

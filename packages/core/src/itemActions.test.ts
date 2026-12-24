@@ -1414,6 +1414,26 @@ describe("the playing song's menu", () => {
     assert.deepEqual(toAlbum(streamed, { ytAlbumHere: "MPREb_cross" }), []);
   });
 
+  test("a streamed song's card starts a Magic Queue with YT Music on; other menus and selections don't change", () => {
+    const streamed = { streamed: true, artistNames: ["Justice"] };
+    const offers = (
+      item: ActionSubject["items"][number],
+      rest: Parameters<typeof tracks>[1],
+      count = 1,
+    ) => names(itemActions(tracks(Array(count).fill(item), rest))).includes("magicQueue");
+    assert.deepEqual(
+      names(itemActions(tracks([streamed], { playing: true, ytMusic: true }))).slice(0, 4),
+      ["partyRequests", "related", "magicQueue", "addToPlaylist"],
+    );
+    assert.ok(!offers(streamed, { playing: true, ytMusic: false }));
+    assert.ok(!offers(streamed, { ytMusic: true }));
+    assert.ok(!offers(streamed, { playing: true, ytMusic: true, surface: "selection" }));
+    assert.ok(!offers(streamed, { playing: true, ytMusic: true }, 2));
+    // An unsearched entry has no video to grow from, and a missing song only its download.
+    assert.ok(!offers({ ...streamed, unsearched: true }, { playing: true, ytMusic: true }));
+    assert.ok(!offers({ ...song(), missing: true }, { playing: true, ytMusic: true }));
+  });
+
   test("a YT Music song that's playing keeps its links and sharing beside Party Requests and Edit Song", () => {
     const artists = { kind: "open", target: { kind: "yt", name: "Justice" } } as const;
     const options = { album: "MPREb_cross", ytMusic: true, favorite: false } as const;

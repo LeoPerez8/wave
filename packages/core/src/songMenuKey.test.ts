@@ -77,6 +77,7 @@ test("one song's menu key plans alike wherever it repeats, and a playlist's song
     missingSound: [false, true],
     ytMusic: [false, true],
     selectable: [false, true],
+    playing: [false, true],
   }).map(({ item, ...rest }): ActionSubject => ({
     kind: "track",
     items: [item],
