@@ -51,9 +51,28 @@ Two more, in the same layout:
 - **Correction.** An earlier version gave Back from the playlist +171% JavaScript CPU (p 0.008) as a
   possible regression. That figure had each version's idle CPU taken off, and A works in the
   background while idle (about 220 ms a window) where B hardly does. Before that subtraction, Back
-  used 260.9 ms of JavaScript CPU in A and 135.7 ms in B (-48%, p 0.002). Fresh arms are running.
+  used 260.9 ms of JavaScript CPU in A and 135.7 ms in B (-48%, p 0.002). The fresh arms below agree.
 - Every "CPU" row on this page has idle CPU taken off, so it has the same weakness.
 - Taps from the same arm are not independent, so the real p values are somewhat higher.
+
+### Is B slower on the 3,858-song playlist?
+
+**Not confirmed, for Back or for Open.** The plan was fixed before the first arm: 6 valid arms a side,
+5 opens and Backs in each, order swapped every other pair, every valid arm counted. Of 14 arms, one of
+each version was thrown out as busy. "Pooled" adds the 2 A and 3 B arms from the first run.
+
+| To first content | A, ms           | B, ms           | Change | p     | Taps A / B |
+| ---------------- | --------------- | --------------- | ------ | ----- | ---------- |
+| Back, fresh arms | 130.0 (116-161) | 130.1 (116-158) | 0%     | 0.957 | 30 / 30    |
+| Back, pooled     | 123.9 (104-157) | 131.2 (114-160) | +6%    | 0.747 | 36 / 39    |
+| Open, fresh arms | 397.9 (300-494) | 409.8 (361-513) | +3%    | 0.189 | 30 / 30    |
+| Open, pooled     | 372.5 (304-456) | 409.8 (346-504) | +10%   | 0.225 | 36 / 39    |
+
+- With 95% confidence, the fresh arms put Back in B between 30 ms faster and 29 ms slower, and Open
+  between 94 ms faster and 160 ms slower. Open could still hide a real change.
+- JavaScript CPU in the tap's window, nothing taken off, fresh arms: Back 249.0 ms in A and 123.4 in B
+  (-50%), Open 1,395.5 and 1,268.6 (-9%). Compared by arm medians, p is 0.004 and 0.007.
+- B saves that CPU mostly by running less background work, not by a faster Back.
 
 ## Database operations, timed on the PC
 
