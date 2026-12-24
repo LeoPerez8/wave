@@ -468,6 +468,8 @@ export const playlistStore = ({
     // whole link again only if playlists' entries changed in between (#1436). It keeps the
     // revision it left, so a later process's scan that changed nothing doesn't link (#1529).
     linkPlaylistEntries: Effect.gen(function* () {
+      // The download's link below starts with the same two reads.
+      // fallow-ignore-next-line code-duplication
       const revision = yield* attempt("read the playlists' revision", (db) =>
         selectPlaylistEntriesRevision(db),
       );
