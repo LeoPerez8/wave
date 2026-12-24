@@ -27,6 +27,18 @@ Read them together. Playing only old favorites lowers skips and discovers nothin
 
 A spec or PR that changes how Wave picks songs says which number it should move, then compares the app log from before and after its release. Until there are enough plays to compare, call the gain a hypothesis. Magic Queue logs its plays (#2602; see "App log"), and `node scripts/queue-capture/magic-plays.ts <file from scripts/fetch-logs.sh>` prints both rates from a phone's log. They are the rates of the songs Magic Queue recommended; the song a queue opens on, which the listener usually picked, is counted apart. The other places have no measure yet.
 
+## What belongs in the spec
+
+- **It holds** product decisions and their reasons, limits and outside services' behaviour that the code
+  doesn't explain, rejected alternatives worth not trying again, and the glossary.
+- **It leaves out** the names of functions, stores and files as a description of the code, a step-by-step of
+  what the code does, values a test or constant already holds (unless the owner chose them for a stated
+  reason), and how something worked before.
+- **In doubt, the text stays.** Don't cut for length alone. When the spec and the code disagree, report it.
+- **Cited names survive.** A section, bold lead or story number that code or docs cite keeps its name.
+
+`node --test scripts/ci/spec.test.ts` checks each file's size and the cited names.
+
 ## Map
 
 Each area has its own file in [`docs/spec/`](spec/). Read this page, then the areas your task touches.
@@ -37,10 +49,12 @@ The code cites this file by a section's name, a bold lead or a story's number. T
 - **A story:** use the story numbers at the end of each line. A letter (22a) follows its number.
 - **A bold lead** ("Artist mixes", "Release secrets"): search the folder, `rg -n "\*\*Artist mixes" docs/spec.md docs/spec`.
   With no match, search for the words without the asterisks.
-- **A name with no heading or lead:** Theme is the "Theme follows the system" bullet in
-  [visual-design.md](spec/visual-design.md); Dislike is story 55a in [playlists.md](spec/playlists.md);
-  Release date is Playlist song sorting there; Magic Queue is story 29a in
-  [magic-queue.md](spec/magic-queue.md); Logging is [app-log.md](spec/app-log.md).
+- **A name with no heading or lead** in its area:
+  - **Theme** is the "Theme follows the system" bullet in [visual-design.md](spec/visual-design.md).
+  - **Dislike** is story 55a in [playlists.md](spec/playlists.md).
+  - **Release date** is Playlist song sorting in [playlists.md](spec/playlists.md).
+  - **Magic Queue** is story 29a in [magic-queue.md](spec/magic-queue.md).
+  - **Logging** is [app-log.md](spec/app-log.md).
 
 ### YT Music, imports and links
 

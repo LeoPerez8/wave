@@ -1,5 +1,5 @@
 /**
- * Home's Magic Queue carousel (docs/spec.md, "Discover's Magic Queue
+ * Home's Magic Queue carousel (docs/spec.md, "Magic Queue's
  * carousel"): the Magic Queue row as pages that swipe sideways, up to nine
  * songs each, a tap on any song starting a Magic Queue seeded by it. Every
  * page is drawn by the same rule (`magicQueuePages`), so the pages have no

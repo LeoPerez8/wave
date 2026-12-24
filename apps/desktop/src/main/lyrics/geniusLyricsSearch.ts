@@ -57,7 +57,7 @@ const geniusPage = (url: string): boolean => {
 };
 
 /**
- * Search's online lyrics on the desktop (docs/spec.md, "Lyrics search"): main asks Genius
+ * Search's online lyrics on the desktop (docs/spec.md, story 50): main asks Genius
  * through the sync service with the Wave session, with the phone's rules
  * (`requestGeniusLyricsSearch`).
  */

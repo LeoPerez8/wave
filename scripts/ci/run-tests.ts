@@ -12,7 +12,7 @@
 // through other files and @wave/* packages; a test that reads files or runs programs, or imports a
 // helper that lists a folder (a scanner), runs whenever its package, or a workspace package it
 // depends on, changed. A change to a package.json, the lockfile, a tsconfig, a patch or this
-// script runs everything.
+// script runs everything. A test with a "// ci: always" line runs for every change, docs included.
 //   --times                   print every test file's time
 //   --jobs 8                  optionally share a test process limit across suites
 // Every run records each test file's time for diagnostics; shards are balanced by historical times.
@@ -84,6 +84,9 @@ export const isScanner = (source: string): boolean => scannerSource.test(source)
 
 const readSource = (file: string): string => readFileSync(abs(file), "utf8");
 
+/** A test marked "// ci: always" checks docs or the whole repo, so any change can break it. */
+const alwaysRuns = (source: string): boolean => /^\/\/ ci: always\b/m.test(source);
+
 const listsFolder = /\b(?:readdirSync|globSync|readdir|glob|opendir)\s*\(/;
 
 /**
@@ -140,7 +143,10 @@ export const selectAffected = (input: {
   const changed = input.changed.filter((f) => !ignoredChange(f));
   const global = changed.find(isGlobalChange);
   if (global !== undefined) return { tests: all, reason: `${global} changed: every test` };
-  if (changed.length === 0) return { tests: new Set(), reason: "nothing changed" };
+  const tests = new Set(
+    [...input.scanners].flatMap(([t, source]) => (alwaysRuns(source) ? [t] : [])),
+  );
+  if (changed.length === 0) return { tests, reason: "no code changed" };
 
   const importers = new Map<string, string[]>();
   for (const [file, deps] of input.imports)
@@ -155,7 +161,7 @@ export const selectAffected = (input: {
         queue.push(importer);
       }
   }
-  const tests = new Set([...reached].filter((f) => all.has(f)));
+  for (const file of reached) if (all.has(file)) tests.add(file);
 
   const touched = new Set(changed.map((f) => suiteOf(input.suites, f)?.dir));
   const packageDirs = input.suites.map((s) => s.dir).filter((d) => d !== ".");
