@@ -20,6 +20,11 @@ pnpm install -s --frozen-lockfile --prefer-offline
 cd apps/mobile
 EXPO_NO_GIT_STATUS=1 pnpm exec expo prebuild --platform android --no-install
 cd android
+# Prebuild may recreate this folder without it. The SDK's own ninja fails on a lane's long paths
+# (docs/agents/android-build-windows.md).
+if [ ! -f local.properties ] && [ -d C:/tools/cmake-3.22.1 ]; then
+  printf 'sdk.dir=%s\ncmake.dir=C:/tools/cmake-3.22.1\n' "$(cygpath -m "$ANDROID_HOME")" > local.properties
+fi
 ./gradlew assembleRelease -PreactNativeArchitectures=x86_64 --console=plain
 
 apk="$PWD/app/build/outputs/apk/release/app-release.apk"
