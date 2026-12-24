@@ -378,7 +378,8 @@ export const layer = Layer.effect(
     // those made after it (`followPlayer`).
     let lastCommand = 0;
     // The keys whose entries play another track than the item the player may hold for them (a
-    // removed download's stream): the next sync that goes through loads them again.
+    // removed download's stream), or load otherwise since YT Music went off or on: the next sync
+    // that goes through loads them again.
     let outdated: ReadonlySet<string> = new Set();
     let appliedRepeat: RepeatMode | null = null;
     let settleTimer: ReturnType<typeof setTimeout> | null = null;
@@ -534,12 +535,18 @@ export const layer = Layer.effect(
         ),
       );
 
-    // The player's own repeat, which stays off for a queue longer than its window.
-    const applyRepeat = (state: QueueState) =>
+    /**
+     * The player's own repeat, which stays off for a queue longer than its window. [afresh] turns it off first, for the player to let go of what it loaded for the playing
+     * song's next lap: both at once, so the song can't end in between.
+     */
+    const applyRepeat = (state: QueueState, afresh = false) =>
       Effect.gen(function* () {
         const mode = playerRepeatMode(state, streamsOff());
-        if (mode === appliedRepeat) return;
-        yield* player.setRepeatMode(mode);
+        if (mode === appliedRepeat && !afresh) return;
+        yield* Effect.all(
+          (afresh ? (["off", mode] as const) : [mode]).map((next) => player.setRepeatMode(next)),
+          { concurrency: "unbounded" },
+        );
         appliedRepeat = mode;
       });
 
@@ -1061,11 +1068,22 @@ export const layer = Layer.effect(
       });
 
     // YT Music going off or on: the player lets the queue's streamed songs go, or takes them back.
+    // One it holds either way loads again: its audio loaded ahead would play with YT Music off,
+    // and its failure to load would stand with it on. The playing one plays on; only its next lap,
+    // with Repeat, loads again.
     const followYtMusic = Effect.gen(function* () {
       yield* lane.withPermit(
         Effect.suspend(() => {
           const state = queueState.get();
-          return Effect.andThen(sync(state, "queue"), applyRepeat(state));
+          const held = new Set(native.keys);
+          const reload = new Set(
+            state.entries
+              .filter(({ key, trackId }) => held.has(key) && streamedTrackId(trackId))
+              .map(({ key }) => key),
+          );
+          const playing = native.currentKey !== null && reload.delete(native.currentKey);
+          outdated = new Set([...outdated, ...reload]);
+          return Effect.andThen(sync(state, "queue"), applyRepeat(state, playing));
         }),
       );
       if (streamsOff()) yield* playDownloads(false);

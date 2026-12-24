@@ -9,6 +9,11 @@ const TAB_SIZE = 12;
 
 /** Inter Regular, a card's weight, draws at most this much of `textEm`'s SemiBold width. */
 const REGULAR_WIDTH = 0.97;
+/*
+ * Below, `fontScale` is how many times its size the phone draws that text at (`drawnTextScale`):
+ * at large text, less than the phone's own font scale.
+ */
+
 /** The most a menu's cards shrink, to keep their words whole. */
 const CARD_LEAST = 0.85;
 /** Steps of the cards' size, looking for the largest that fits. */

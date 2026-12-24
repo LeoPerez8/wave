@@ -468,8 +468,8 @@ The canvas is close, not exact. Judge these on a phone:
 - **Safe-area insets** are simulated from the device profile. The phone's own cut-outs are not
   drawn.
 - **Text.** Font rendering, line breaking and Android's font scale steps can differ by a pixel or
-  a line. The canvas multiplies font sizes and line heights by `fontScale`; Android's nonlinear
-  scaling of large text can differ. Text-layout metrics come from browser font and line measurements.
+  a line. Font sizes and line heights grow by Android 15's own nonlinear curves for `fontScale`
+  (`src/canvas/textScale.ts`); another maker's can differ. Text-layout metrics come from browser font and line measurements.
 - **Image sharing.** Share lyrics and Share song draw their previews, including Skia's Story
   backgrounds; the colour picker draws and accepts mouse drags. PNG export, saving to the gallery
   and Android's image share sheet need the native `WaveShare` module. Save image and More show

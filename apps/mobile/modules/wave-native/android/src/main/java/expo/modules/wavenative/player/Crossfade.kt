@@ -54,6 +54,9 @@ interface CrossfadeHost {
 
   /** The entry it moves to when the current song ends on its own, or null. */
   val nextKey: String?
+
+  /** That entry as the player loaded it: another one when a queue sync loads the same entry again. */
+  val nextLoaded: Any?
   val currentDisc: DiscTrack?
   val nextDisc: DiscTrack?
   var pauseAtEnd: Boolean
@@ -181,7 +184,7 @@ enum class CrossfadeEnd(override val reason: String) : CrossfadeReason {
  * player it replaces plays the outgoing song on to its end, fading out. Nothing
  * seeks at the handoff, so no audio is replayed or skipped, and nothing resets
  * the incoming song's audio output. A queue sync that replaces the next song
- * while it waits opens the new one instead.
+ * while it waits, or loads it again, opens the new one instead.
  *
  * A next song not ready when the overlap should begin is late: the outgoing
  * song plays on at full volume, and the overlap starts once it's ready, over
@@ -262,6 +265,7 @@ class Crossfade(private val host: CrossfadeHost) {
     var next: CrossfadeDeck,
     val outgoingKey: String?,
     val nextKey: String?,
+    val nextLoaded: Any?,
     val durationMs: Long,
     val handoffAtMs: Long,
     val overlapMs: Long,
@@ -549,7 +553,7 @@ class Crossfade(private val host: CrossfadeHost) {
     // Stops the outgoing player reading ahead into its own copy of the next song, seconds before
     // the end: taking that copy away at the handoff would restart the sound of the outgoing song.
     host.pauseAtEnd = join != null
-    phase = Waiting(next, host.currentKey, nextKey, durationMs, handoffAt, overlap, join)
+    phase = Waiting(next, host.currentKey, nextKey, host.nextLoaded, durationMs, handoffAt, overlap, join)
     return TICK_MS
   }
 
@@ -567,7 +571,7 @@ class Crossfade(private val host: CrossfadeHost) {
     // Once A has paused itself, rebuilding from idle would wait forever for
     // A to play again. Finish this join on its original clock. Owner commands
     // still cancel the pause through cancelPause/interrupt.
-    if (current.endedAt != null && host.movesOnNaturally && !host.nextSearching && host.nextKey == current.nextKey) {
+    if (current.endedAt != null && host.movesOnNaturally && !host.nextSearching && stillNext(current)) {
       return timed(current, current.fallback ?: checkNotNull(current.plan))
     }
     if (current.endedAt != null) {
@@ -578,7 +582,7 @@ class Crossfade(private val host: CrossfadeHost) {
       return POLL_MS
     }
     if (smartBeats == null && overlapMs <= 0) return callOff(CrossfadeEnd.Off)
-    if (!host.movesOnNaturally || host.nextSearching || host.nextKey != current.nextKey || plan(current.durationMs) != current.plan) {
+    if (!host.movesOnNaturally || host.nextSearching || !stillNext(current) || plan(current.durationMs) != current.plan) {
       // Told to stop at its end until [idle] knows better: letting go and asking again restarts its sound.
       cancel(disarm = false)
       return tick()
@@ -836,6 +840,8 @@ class Crossfade(private val host: CrossfadeHost) {
     resuming = true
     host.main.setPlaying(true)
   }
+
+  private fun stillNext(wait: Waiting) = host.nextKey == wait.nextKey && host.nextLoaded == wait.nextLoaded
 
   /** Closes a waiting next song. */
   private fun cancel(disarm: Boolean = true) {

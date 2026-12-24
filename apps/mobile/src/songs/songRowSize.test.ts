@@ -214,6 +214,26 @@ test("at large text the length ends its line beside an adder too, in its own cel
   });
 });
 
+/** What Android 15 draws 0 to 30 sp at, at font scale 2.0, by its own curve. */
+const AT_2 = [
+  0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 25, 26, 27, 28, 29, 30, 32, 34, 34.5, 35, 35.5, 36,
+  36.33, 36.67, 37, 37.33, 37.67, 38,
+];
+
+test("a short name's note follows it by its own space where Android enlarges it by less (#2750)", () => {
+  const drawing = globalThis as { waveDrawnTextSizes?: readonly number[] };
+  drawing.waveDrawnTextSizes = AT_2;
+  try {
+    rendered({}, { scale: 2, title: "Short (Live)" }, (root) => {
+      const { minWidth } = flat(textNode(root, "Short").props.style) as { minWidth: number };
+      // "Short" is 2.579 em wide in Inter Medium: 72.2 dp at the 28 dp Body draws at.
+      assert.ok(minWidth <= 72.2 && minWidth > 60, `${minWidth}`);
+    });
+  } finally {
+    delete drawing.waveDrawnTextSizes;
+  }
+});
+
 test("a title's name keeps its floor and the note gives way by its length (#2741)", () => {
   const styles = (title: string, name: string, note: string) => {
     let found: Record<string, unknown>[] = [];

@@ -1,0 +1,129 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { createElement, createRef } from "react";
+import { act, create, type ReactTestRenderer } from "react-test-renderer";
+import type { LegendListRef } from "@legendapp/list/react-native";
+
+import { loadWithStubs, stubModule } from "../perf/renderHarness.ts";
+
+// Wave patches Legend List (`patches/@legendapp__list@3.3.5.patch`): forgetting the rows' sizes
+// used to set the content's height to 0 and then to its new height, each its own native commit.
+// Android laid the list out between the two and moved it to the top (#2749). The view React Native
+// keeps the scroll steady against also stood 10,000,000 dp down, so a new density moved it by
+// millions of pixels, and the list with it, to its end or its top. A transform in place of that
+// distance moved a list built ahead to its end: Android counts one only once a view is attached.
+
+const heights: number[] = [];
+Object.assign(globalThis, {
+  IS_REACT_ACT_ENVIRONMENT: true,
+  nativeFabricUIManager: {},
+  __heights: heights,
+  requestAnimationFrame: (run: () => void) => setTimeout(run, 0),
+  cancelAnimationFrame: clearTimeout,
+});
+
+/** The phone's build; node resolves the package to its web one. */
+const phoneBuild = new URL("react-native.mjs", import.meta.resolve("@legendapp/list/react-native"));
+const react = JSON.stringify(import.meta.resolve("react"));
+const [{ LegendList }] = await loadWithStubs<[typeof import("@legendapp/list/react-native")]>(
+  [phoneBuild.href],
+  {
+    "react-native": stubModule(`
+      import { createElement, useImperativeHandle } from ${react};
+      class Value {
+        constructor(value) { this.value = value; }
+        setValue(value) { this.value = value; globalThis.__heights.push(value); }
+        interpolate() { return this; }
+      }
+      const View = ({ ref, ...props }) => {
+        useImperativeHandle(ref, () => ({
+          getBoundingClientRect: () => ({ x: 0, y: 0, width: 400, height: 800 }),
+          measure: done => done(0, 0, 400, 800),
+        }), []);
+        return createElement("view", props);
+      };
+      const ScrollView = ({ ref, ...props }) => {
+        useImperativeHandle(ref, () => ({
+          getBoundingClientRect: () => ({ x: 0, y: 0, width: 400, height: 800 }),
+          measure: done => done(0, 0, 400, 800),
+          scrollTo() {},
+        }), []);
+        return createElement("scroll", props);
+      };
+      export { View, ScrollView };
+      export const Text = "text", RefreshControl = "refresh";
+      export const Animated = {
+        Value, View, ScrollView, event: () => () => {}, createAnimatedComponent: component => component,
+      };
+      export const Dimensions = { get: () => ({ width: 400, height: 800 }) };
+      export const I18nManager = { isRTL: false };
+      export const PixelRatio = { get: () => 3, roundToNearestPixel: size => size };
+      export const Platform = { OS: "android", select: choices => choices.android ?? choices.default };
+      export const StyleSheet = {
+        create: styles => styles, flatten: style => Object.assign({}, ...[style].flat(9).filter(Boolean)),
+      };
+      export const unstable_batchedUpdates = run => run();
+    `),
+  },
+);
+
+test("forgetting its rows' sizes never makes a list empty on its way to the new height", () => {
+  const data = Array.from({ length: 100 }, (_, index) => `song ${index}`);
+  const list = createRef<LegendListRef>();
+  let height = 56;
+  let tree!: ReactTestRenderer;
+  const drawn = () =>
+    createElement(LegendList<string>, {
+      ref: list,
+      data,
+      keyExtractor: (song) => song,
+      renderItem: () => null,
+      getFixedItemSize: () => height,
+      recycleItems: true,
+    });
+  act(() => void (tree = create(drawn())));
+  assert.ok(heights.includes(5_600), "the list is as tall as its rows");
+
+  heights.length = 0;
+  height = 70;
+  act(() => {
+    tree.update(drawn());
+    list.current!.clearCaches();
+  });
+  assert.ok(heights.includes(7_000), "the rows take their new size");
+  assert.ok(!heights.includes(0), `the list went through no height: ${heights.join(", ")}`);
+  act(() => tree.unmount());
+});
+
+for (const horizontal of [false, true]) {
+  const way = horizontal ? "sideways" : "down";
+  test(`neither a new density nor being attached moves what a list going ${way} is held against`, () => {
+    let tree!: ReactTestRenderer;
+    act(
+      () =>
+        void (tree = create(
+          createElement(LegendList<string>, {
+            data: ["song"],
+            horizontal,
+            keyExtractor: (song) => song,
+            renderItem: () => null,
+            getFixedItemSize: () => 56,
+          }),
+        )),
+    );
+    const [anchor] = tree.root.findAll(
+      ({ type, props }) =>
+        String(type) === "view" &&
+        props["style"]?.position === "absolute" &&
+        props["style"][horizontal ? "height" : "width"] === 0,
+    );
+    const { left, top, width, height, transform } = anchor!.props["style"];
+    // `View.getHitRect`, which React Native reads around each batch: the laid-out place, times the
+    // density, and a transform only while attached.
+    assert.equal(horizontal ? left : top, 0);
+    assert.equal(transform, undefined);
+    // React Native takes the first view that ends past the scroll, so this one always does.
+    assert.equal(horizontal ? width : height, 1e7);
+    act(() => tree.unmount());
+  });
+}

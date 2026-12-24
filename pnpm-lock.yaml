@@ -17,6 +17,9 @@ catalogs:
       version: 7.0.2
 
 patchedDependencies:
+  '@legendapp/list@3.3.5':
+    hash: f848ddff1aa88db825a45d63c3ef4454e9430595c0492f51c4381e448a99bd60
+    path: patches/@legendapp__list@3.3.5.patch
   '@tabler/icons-react-native@3.49.0':
     hash: e352fc44a7b8894c942dd7cd7139b9dcd2a247e387267f2b3f0ed31dc5d9eb76
     path: patches/@tabler__icons-react-native@3.49.0.patch
@@ -142,7 +145,7 @@ importers:
         version: 58.0.14(@expo/log-box@58.0.12)(expo@58.0.7)(react-dom@19.3.0(react@19.3.0))(react-native@0.88.0-rc.4(patch_hash=cd5271e00b9394b703a3282515d1fbe35cf773e758a677c455fa541796bbeba5)(@babel/core@7.29.7)(@react-native/metro-config@0.88.0-rc.4(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
       '@legendapp/list':
         specifier: 3.3.5
-        version: 3.3.5(react-dom@19.3.0(react@19.3.0))(react-native@0.88.0-rc.4(patch_hash=cd5271e00b9394b703a3282515d1fbe35cf773e758a677c455fa541796bbeba5)(@babel/core@7.29.7)(@react-native/metro-config@0.88.0-rc.4(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
+        version: 3.3.5(patch_hash=f848ddff1aa88db825a45d63c3ef4454e9430595c0492f51c4381e448a99bd60)(react-dom@19.3.0(react@19.3.0))(react-native@0.88.0-rc.4(patch_hash=cd5271e00b9394b703a3282515d1fbe35cf773e758a677c455fa541796bbeba5)(@babel/core@7.29.7)(@react-native/metro-config@0.88.0-rc.4(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
       '@shopify/react-native-skia':
         specifier: 2.13.1
         version: 2.13.1(d3d0104c49935a3bc72a475ae95255c0)
@@ -7586,7 +7589,7 @@ snapshots:
 
   '@keyv/serialize@1.1.1': {}
 
-  '@legendapp/list@3.3.5(react-dom@19.3.0(react@19.3.0))(react-native@0.88.0-rc.4(patch_hash=cd5271e00b9394b703a3282515d1fbe35cf773e758a677c455fa541796bbeba5)(@babel/core@7.29.7)(@react-native/metro-config@0.88.0-rc.4(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)':
+  '@legendapp/list@3.3.5(patch_hash=f848ddff1aa88db825a45d63c3ef4454e9430595c0492f51c4381e448a99bd60)(react-dom@19.3.0(react@19.3.0))(react-native@0.88.0-rc.4(patch_hash=cd5271e00b9394b703a3282515d1fbe35cf773e758a677c455fa541796bbeba5)(@babel/core@7.29.7)(@react-native/metro-config@0.88.0-rc.4(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)':
     dependencies:
       react: 19.3.0
       use-sync-external-store: 1.7.0(react@19.3.0)

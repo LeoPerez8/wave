@@ -24,6 +24,7 @@
   "WaveNative.cancelAudioMeasurement",
   "WaveNative.cancelScan",
   "WaveNative.connectivity",
+  "WaveNative.drawnTextSizes",
   "WaveNative.getDefaultMusicFolder",
   "WaveNative.hasAllFilesAccess",
   "WaveNative.hasLaunchTheme",

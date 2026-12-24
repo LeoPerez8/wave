@@ -9,9 +9,10 @@ import {
 } from "react";
 import { StyleSheet, type TextProps, type TextStyle } from "react-native";
 import { useResolveClassNames } from "uniwind";
+import { drawnTextSizes } from "@/native/drawnTextSizes";
 import { getCanvasParams } from "./params";
 import { textLayout } from "./textLayout";
-import { textScale } from "./textScale";
+import { drawnText } from "./textScale";
 
 const Text = require("react-native-web/dist/exports/Text")
   .default as typeof import("react-native").Text;
@@ -47,17 +48,21 @@ const useScaledStyle = (props: ScalingProps) => {
   const lineHeight = inline?.lineHeight ?? length(classes.lineHeight) ?? parent.lineHeight;
   const allowFontScaling = props.allowFontScaling ?? parent.allowFontScaling ?? true;
   const cap = props.maxFontSizeMultiplier ?? parent.maxFontSizeMultiplier;
-  const scale = textScale(getCanvasParams().fontScale, {
-    allowFontScaling,
-    maxFontSizeMultiplier: cap,
-  });
   const unscaled = { fontSize, lineHeight, allowFontScaling, maxFontSizeMultiplier: cap };
+  const drawn = drawnText(
+    { fontSize, lineHeight },
+    drawnTextSizes(getCanvasParams().fontScale),
+    unscaled,
+  );
   const scaled = {
-    fontSize: fontSize * scale,
-    ...(lineHeight === undefined ? {} : { lineHeight: lineHeight * scale }),
+    fontSize: drawn.fontSize,
+    ...(drawn.lineHeight === undefined ? {} : { lineHeight: drawn.lineHeight }),
   };
   return { unscaled, scaled };
 };
+
+/** One line keeps the space it opens with, as on Android; RNW's `nowrap` drops it (" (Live)"). */
+const ONE_LINE = { whiteSpace: "pre" } as unknown as TextStyle;
 
 /** RNW ignores Android's font scale. Resolve class typography and scale text, never its box. */
 export const CanvasText = forwardRef<ComponentRef<typeof Text>, TextProps>((props, ref) => {
@@ -76,7 +81,16 @@ export const CanvasText = forwardRef<ComponentRef<typeof Text>, TextProps>((prop
   }, [onTextLayout, children, scaled.fontSize, scaled.lineHeight]);
   return (
     <Typography.Provider value={unscaled}>
-      <Text {...props} ref={element} style={[classStyle(props.className), props.style, scaled]} />
+      <Text
+        {...props}
+        ref={element}
+        style={[
+          classStyle(props.className),
+          props.style,
+          scaled,
+          props.numberOfLines === 1 && ONE_LINE,
+        ]}
+      />
     </Typography.Provider>
   );
 });

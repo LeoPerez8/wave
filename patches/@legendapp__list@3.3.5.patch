@@ -1,0 +1,80 @@
+diff --git a/react-native.js b/react-native.js
+index b3c5a30..a772ce7 100644
+--- a/react-native.js
++++ b/react-native.js
+@@ -5793,17 +5793,20 @@ function ScrollAdjust() {
+   const ctx = useStateContext();
+   const bias = 1e7;
+   const [scrollAdjust, scrollAdjustUserOffset] = useArr$(["scrollAdjust", "scrollAdjustUserOffset"]);
+-  const scrollOffset = (scrollAdjust || 0) + (scrollAdjustUserOffset || 0) + bias;
++  const scrollOffset = (scrollAdjust || 0) + (scrollAdjustUserOffset || 0);
+   const horizontal = !!((_a3 = ctx.state) == null ? void 0 : _a3.props.horizontal);
+   return /* @__PURE__ */ React2__namespace.createElement(
+     ReactNative.View,
+     {
++      // Wave: Android keeps the scroll steady against the first view that ends past it, by that
++      // view's laid-out start. The bias is this view's length, not its place: a new density would
++      // move the place by millions of pixels, and a transform counts only while attached (#2749).
+       style: {
+-        height: 0,
++        height: horizontal ? 0 : bias,
+         left: horizontal ? scrollOffset : 0,
+         position: "absolute",
+         top: horizontal ? 0 : scrollOffset,
+-        width: 0
++        width: horizontal ? bias : 0
+       }
+     }
+   );
+@@ -6717,9 +6720,9 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
+     state.minIndexSizeChanged = 0;
+     state.scrollForNextCalculateItemsInView = void 0;
+     state.pendingTotalSize = void 0;
+-    state.totalSize = 0;
+-    set$(ctx, "totalSize", 0);
+     if (mode === "full") {
++      state.totalSize = 0;
++      set$(ctx, "totalSize", 0);
+       state.indexByKey.clear();
+       state.idCache.length = 0;
+       state.positions.length = 0;
+diff --git a/react-native.mjs b/react-native.mjs
+index 40e87cd..a2b782e 100644
+--- a/react-native.mjs
++++ b/react-native.mjs
+@@ -5772,17 +5772,20 @@ function ScrollAdjust() {
+   const ctx = useStateContext();
+   const bias = 1e7;
+   const [scrollAdjust, scrollAdjustUserOffset] = useArr$(["scrollAdjust", "scrollAdjustUserOffset"]);
+-  const scrollOffset = (scrollAdjust || 0) + (scrollAdjustUserOffset || 0) + bias;
++  const scrollOffset = (scrollAdjust || 0) + (scrollAdjustUserOffset || 0);
+   const horizontal = !!((_a3 = ctx.state) == null ? void 0 : _a3.props.horizontal);
+   return /* @__PURE__ */ React2.createElement(
+     View$1,
+     {
++      // Wave: Android keeps the scroll steady against the first view that ends past it, by that
++      // view's laid-out start. The bias is this view's length, not its place: a new density would
++      // move the place by millions of pixels, and a transform counts only while attached (#2749).
+       style: {
+-        height: 0,
++        height: horizontal ? 0 : bias,
+         left: horizontal ? scrollOffset : 0,
+         position: "absolute",
+         top: horizontal ? 0 : scrollOffset,
+-        width: 0
++        width: horizontal ? bias : 0
+       }
+     }
+   );
+@@ -6696,9 +6699,9 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
+     state.minIndexSizeChanged = 0;
+     state.scrollForNextCalculateItemsInView = void 0;
+     state.pendingTotalSize = void 0;
+-    state.totalSize = 0;
+-    set$(ctx, "totalSize", 0);
+     if (mode === "full") {
++      state.totalSize = 0;
++      set$(ctx, "totalSize", 0);
+       state.indexByKey.clear();
+       state.idCache.length = 0;
+       state.positions.length = 0;

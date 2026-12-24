@@ -1,3 +1,5 @@
+import { keptLineHeight, type DrawnTextSizes } from "@wave/core";
+
 /**
  * The type roles of DESIGN.md › Typography as named variants: each sets its
  * `global.css` size token, its weight and its tracking, and a tone sets one of
@@ -107,6 +109,10 @@ export function textStyle<V extends TextVariant>(
 export const FOOTNOTE_SIZE = 13;
 /** Body's (`--text-body`), for the same. */
 export const BODY_SIZE = 16;
+/** Subheadline's (`--text-subheadline`), for the same. */
+export const SUBHEADLINE_SIZE = 15;
+/** Caption's (`--text-caption`), for the same. */
+export const CAPTION_SIZE = 12;
 /** Title 3's (`--text-title3`), for the same. */
 export const TITLE3_SIZE = 20;
 
@@ -115,22 +121,50 @@ const HELD_SIZES = {
   title3: { fontSize: TITLE3_SIZE, lineHeight: 26 },
   body: { fontSize: BODY_SIZE, lineHeight: 22 },
   footnote: { fontSize: FOOTNOTE_SIZE, lineHeight: 18 },
-  caption: { fontSize: 12, lineHeight: 16 },
+  caption: { fontSize: CAPTION_SIZE, lineHeight: 16 },
 } as const;
 
 /**
- * A role's text at [scale] where it has no room to grow by the whole [fontScale]; nothing to set
- * while it has. It sets both sizes itself: Android's `maxFontSizeMultiplier` holds back the
+ * A role's text at [scale] where it has no room to grow by the whole [grown], how many times its
+ * size the phone draws it at (Core's `drawnTextScale`); nothing to set while it has. It sets both sizes itself: Android's `maxFontSizeMultiplier` holds back the
  * letters and lets the line height grow on.
  */
-export function heldText(role: keyof typeof HELD_SIZES, scale: number, fontScale: number) {
-  if (scale === fontScale) return undefined;
+export function heldText(role: keyof typeof HELD_SIZES, scale: number, grown: number) {
+  if (scale === grown) return undefined;
   const { fontSize, lineHeight } = HELD_SIZES[role];
   return {
     allowFontScaling: false,
     style: { fontSize: fontSize * scale, lineHeight: lineHeight * scale },
   } as const;
 }
+
+/**
+ * The size and line height of the roles whose line Android enlarges by less than their letters
+ * (global.css): the titles. The smaller roles' lines keep room for theirs.
+ */
+const TITLE_SIZES: Partial<Record<TextVariant, { fontSize: number; lineHeight: number }>> = {
+  title3: HELD_SIZES.title3,
+  title2: { fontSize: 22, lineHeight: 28 },
+  largeTitle: { fontSize: 26, lineHeight: 32 },
+  title1: { fontSize: 28, lineHeight: 34 },
+  index: { fontSize: 56, lineHeight: 64 },
+};
+const sameLine = {};
+
+/** Whether [variant] takes `titleLine`: a title's role. */
+export const isTitle = (variant: TextVariant): boolean => TITLE_SIZES[variant] !== undefined;
+
+/**
+ * The line a title's role takes where the phone draws text at [sizes], so large text cuts no
+ * letter's foot (Core's `keptLineHeight`); nothing to set for another role.
+ */
+export const titleLine = (
+  variant: TextVariant,
+  sizes: DrawnTextSizes,
+): { readonly lineHeight?: number } => {
+  const type = TITLE_SIZES[variant];
+  return type === undefined ? sameLine : { lineHeight: keptLineHeight(sizes, type) };
+};
 
 /** Large Title to Body 500, matching global.css at both ends of the scroll. */
 const LARGE_TITLE_SIZE = 26;

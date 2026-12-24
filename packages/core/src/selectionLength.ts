@@ -6,6 +6,7 @@
  * least 31 min".
  */
 
+import { drawnTextScale, drawnTextSize, type DrawnTextSizes } from "./drawnTextSize.ts";
 import { linesOf, textEm } from "./textFit.ts";
 import { listDuration, type ListDurationText } from "./time.ts";
 
@@ -107,7 +108,7 @@ const LINE_MAX_SCALE = 1.8;
 const LEAST_SCALE = 0.7;
 
 /**
- * What the heading [text] scales by at [fontScale], judged before layout, so it stays within the
+ * What the heading [text] scales by where the phone draws text at [sizes], judged before layout, so it stays within the
  * header it covers: as the font does while it takes one line, and no more than at font scale 1
  * once it needs two (their height then is the header's), less when two aren't enough. It has the
  * row [width] wide less its [buttons] (All and Done, by their labels) and the [gaps] between.
@@ -118,22 +119,24 @@ export const selectionHeadingScale = (
     width,
     buttons,
     gaps,
-    fontScale,
+    sizes,
   }: {
     readonly width: number;
     readonly buttons: readonly string[];
     readonly gaps: number;
-    readonly fontScale: number;
+    readonly sizes: DrawnTextSizes;
   },
 ): number => {
+  const grown = drawnTextScale(sizes, HEADING_SIZE);
   const taken = buttons.reduce(
-    (sum, label) => sum + Math.max(BUTTON_TARGET, textEm(label) * BUTTON_SIZE * fontScale),
+    (sum, label) =>
+      sum + Math.max(BUTTON_TARGET, textEm(label) * drawnTextSize(sizes, BUTTON_SIZE)),
     gaps,
   );
   const lines = (scale: number): number => linesOf(text, width - taken, HEADING_SIZE * scale);
-  const line = Math.min(fontScale, LINE_MAX_SCALE);
+  const line = Math.min(grown, LINE_MAX_SCALE);
   if (lines(line) === 1) return line;
-  let scale = Math.min(fontScale, 1);
+  let scale = Math.min(grown, 1);
   while (scale > LEAST_SCALE && lines(scale) > 2) scale -= 0.05;
   return scale;
 };

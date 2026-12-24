@@ -70,6 +70,7 @@ import { playTarget } from "./playTarget";
 import { queueTracks } from "./queueTracks";
 import { saveQueueEntry } from "./saveQueue";
 import { songMenuTarget } from "./songMenuTarget";
+import { StreamedCover } from "./StreamedCover";
 import { savedNowPlayingButtons } from "@/settings/nowPlayingButtons";
 import { openPlayingLyrics } from "@/nowPlaying/openLyrics";
 import { nowPlayingSongActions, songActionFailed } from "@/nowPlaying/playingSong";
@@ -692,7 +693,19 @@ function SongActionsMenu({
         },
       },
     });
-    return <MenuCard heading={targetHeading(target)} cards={[]} {...sheet} />;
+    const [item] = target.kind === "track" ? target.items : [];
+    const streamed =
+      item !== undefined && "ytSong" in item && playingTarget !== null
+        ? queueTracks.get().get(playingTarget.trackId)
+        : undefined;
+    return (
+      <MenuCard
+        heading={targetHeading(target)}
+        cover={streamed && <StreamedCover track={streamed} size={COVER} />}
+        cards={[]}
+        {...sheet}
+      />
+    );
   }
   return (
     <ItemMenuCard
@@ -809,17 +822,23 @@ function ItemMenuCard({
   return <MenuCard heading={targetHeading(target)} {...sheet} />;
 }
 
+/** A menu heading's picture. */
+const COVER = CELL * 5;
+
 /**
  * What a menu's sheet draws: its heading (always, as the sheet may cover the
  * row it came from), then its play cards and entries.
  */
 function MenuCard({
   heading: head,
+  cover,
   cards,
   entries,
   more,
 }: {
   heading: Heading | undefined;
+  /** The heading's picture, in place of its covers. */
+  cover?: ReactNode;
   cards: readonly MenuCardChoice[];
   entries: readonly MenuChoice[];
   more?: readonly MenuChoice[] | undefined;
@@ -828,9 +847,10 @@ function MenuCard({
     <>
       {head !== undefined && (
         <CardHeading>
-          {head.covers !== undefined && (
-            <Mosaic paths={head.covers} size={CELL * 5} radius={RADIUS.badge} />
-          )}
+          {cover ??
+            (head.covers !== undefined && (
+              <Mosaic paths={head.covers} size={COVER} radius={RADIUS.badge} />
+            ))}
           {head.artist !== undefined && <ArtistImage artist={head.artist} size={CELL * 5} />}
           <CardHeadingLines title={head.title} subtitle={head.subtitle} verbatim={head.verbatim} />
         </CardHeading>

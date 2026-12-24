@@ -12,6 +12,7 @@ import {
   sumLengths,
   UNKNOWN_LENGTH,
 } from "./index.ts";
+import type { DrawnTextSizes } from "./drawnTextSize.ts";
 import { linesOf, textEm } from "./textFit.ts";
 
 const MIN = 60_000;
@@ -152,8 +153,11 @@ describe("createLibraryLengths", () => {
 });
 
 describe("the heading's size", () => {
-  const scaleOf = (text: string, width: number, fontScale: number, buttons = ["Tudo", "OK"]) =>
-    selectionHeadingScale(text, { width: width - 48, buttons, gaps: 24, fontScale });
+  const at = (text: string, width: number, sizes: DrawnTextSizes, buttons = ["Tudo", "OK"]) =>
+    selectionHeadingScale(text, { width: width - 48, buttons, gaps: 24, sizes });
+  /** On a phone that enlarges every size alike. */
+  const scaleOf = (text: string, width: number, fontScale: number, buttons?: string[]) =>
+    at(text, width, [0, fontScale], buttons);
   const heading = (count: string, minutes: number, partial = false) =>
     headingOf(count, { ms: minutes * MIN, partial }, pt).text;
 
@@ -162,6 +166,19 @@ describe("the heading's size", () => {
     assert.equal(scaleOf("3 selected", 360, 1.3, ["All", "Done"]), 1.3);
     assert.equal(scaleOf("3", 412, 2), 1.8);
     assert.equal(scaleOf("3", 412, 0.85), 0.85);
+  });
+
+  test("one line is as big as the phone draws it, beside buttons as big as it draws them (#2750)", () => {
+    // Android 15 at font scale 2.0: Title 3 (20 sp) draws at 34 dp and Body (16 sp) at 28.
+    const sizes = Array.from({ length: 21 }, (_, sp) =>
+      sp <= 12 ? sp * 2 : sp <= 18 ? 12 + sp : 34,
+    );
+    assert.equal(at("3", 412, sizes), 1.7);
+    // At 32 dp, twice their size, the buttons would leave this one no line.
+    const text = "3 selected";
+    const width = 24 + 48 + textEm(text) * 34 + (textEm("Tudo") + textEm("Done")) * 30;
+    assert.equal(at(text, width, sizes, ["Tudo", "Done"]), 1.7);
+    assert.equal(at(text, width, [0, 2], ["Tudo", "Done"]), 1);
   });
 
   test("two lines keep the size they have at font 1, whose height the header has", () => {

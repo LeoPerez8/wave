@@ -64,6 +64,7 @@ class CrossfadeTest {
     override var movesOnNaturally = true
     override var currentKey: String? = "a"
     override var nextKey: String? = "b"
+    override var nextLoaded: Any? = 0
     override var pauseAtEnd = false
     override var currentDisc: DiscTrack? = null
     override var nextDisc: DiscTrack? = null
@@ -225,6 +226,23 @@ class CrossfadeTest {
     assertNull(service.second)
     assertFalse(fade.fadingOut)
     assertEquals(1f, service.main.level)
+  }
+
+  @Test fun aWaitingNextSongLoadedAgainIsOpenedAgain() {
+    for (beats in listOf(null, -2)) {
+      val service = Service()
+      val fade = crossfade(service).apply { smartBeats = beats }
+      fade.moved("a")
+      fade.playTo(service, 170_000)
+      val stale = service.second!!
+      service.nextLoaded = 1
+      service.nextReady = false
+      fade.playTo(service, 170_500)
+      assertEquals(listOf<String?>("b", "b"), service.opened)
+      assertFalse(service.second === stale)
+      fade.playTo(service, 179_000)
+      assertEquals(0, service.promoted)
+    }
   }
 
   @Test fun pauseStartsAtTheEndAndNeverResumesAfterAnInterruption() {

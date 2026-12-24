@@ -1,6 +1,7 @@
 import { RADIUS } from "@wave/core";
-import { Text as BadgeLetter, View, useWindowDimensions } from "react-native";
+import { View, useWindowDimensions } from "react-native";
 
+import { PlainText } from "@/components/Text";
 import { useLocalisation } from "@/localisation/localisation";
 
 /** The badge's side at font scale 1: a little under the body text's cap height plus its descent. */
@@ -28,13 +29,13 @@ export function ExplicitBadge() {
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      <BadgeLetter
+      <PlainText
         className="font-sans font-semibold text-background"
         style={{ fontSize: LETTER * fontScale, lineHeight: size }}
         allowFontScaling={false}
       >
         {strings.library.explicitBadge}
-      </BadgeLetter>
+      </PlainText>
     </View>
   );
 }
