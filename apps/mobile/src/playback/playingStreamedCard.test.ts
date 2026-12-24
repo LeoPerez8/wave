@@ -1,23 +1,28 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { catalogueOf, type NowPlayingSlot, type PlayingSongCardVersion } from "@wave/core";
+
 import { itemActionStubs } from "../perf/itemActionStubs.ts";
 import { loadWithStubs, stubModule } from "../perf/renderHarness.ts";
+import { playingSongCardRows } from "./playingSongCardRows.ts";
 import { toYtQueueTrack } from "./queueTracks.ts";
 import { songMenuTarget } from "./songMenuTarget.ts";
 
 /**
  * The playing streamed song's card (Now Playing's ⋮, the mini player's hold) plans from what the
- * queue saved of the song: its Go to Album opens the album its Search menu opens (#2738).
+ * queue saved of the song: its Go to Album opens the album its Search menu opens (#2738), and its Magic Queue starts from
+ * the song (#2765).
  */
 
 const opened: unknown[] = [];
-const phone = { opened, ytMusic: true };
-Object.assign(globalThis, { __streamedAlbum: phone });
+const started: unknown[] = [];
+const phone = { opened, started, ytMusic: true };
+Object.assign(globalThis, { __streamedCard: phone });
 
 const stubs = itemActionStubs({
   currentPath: `() => "/"`,
-  ytMusicEnabled: "() => globalThis.__streamedAlbum.ytMusic",
+  ytMusicEnabled: "() => globalThis.__streamedCard.ytMusic",
   favoriteIdsNow: "() => new Set()",
   withoutFileVideosNow: "() => new Set()",
   dislikedSongsNow: "() => ({ ids: new Set(), videos: new Set() })",
@@ -26,7 +31,9 @@ const stubs = itemActionStubs({
   linkRowsAhead: "() => () => undefined",
   leaveNowPlayingFor: "(navigate) => navigate()",
   openStreamedSongAlbum:
-    "(song, album) => globalThis.__streamedAlbum.opened.push([song.album, album])",
+    "(song, album) => globalThis.__streamedCard.opened.push([song.album, album])",
+  startMagicQueueFromStream:
+    "(song, found, from) => globalThis.__streamedCard.started.push([song.videoId, found, from])",
   currentLocalisation: "() => ({ strings: { itemActions: { labels: {} } } })",
 });
 // What the card plans and names with runs for real, over a Library with nothing in it.
@@ -58,16 +65,69 @@ const song = {
   explicit: false,
 };
 
-/** Go to Album on the card of [streamed], picked up from the queue saved before a restart. */
-const goToAlbum = (streamed: Parameters<typeof toYtQueueTrack>[0]) => {
+/** The card's entries for [streamed], picked up from the queue saved before a restart. */
+const cardActions = (streamed: Parameters<typeof toYtQueueTrack>[0]) => {
   const saved = JSON.parse(JSON.stringify(toYtQueueTrack(streamed, null)));
   const target = songMenuTarget(saved.id, saved);
   assert.ok(target?.kind === "stream");
   return songMenuActions(
     { kind: "track", items: [{ ytSong: target.song }] },
     { finish: () => {}, playing: true },
-  ).find(({ action }) => action === "goToAlbum");
+  );
 };
+
+const goToAlbum = (streamed: Parameters<typeof toYtQueueTrack>[0]) =>
+  cardActions(streamed).find(({ action }) => action === "goToAlbum");
+
+/** The rows [card] shows for the song, with [slots] in Now Playing. */
+const rows = (card: PlayingSongCardVersion, slots: readonly NowPlayingSlot[]) => {
+  const nothing = () => {};
+  const { entries, more } = playingSongCardRows({
+    actions: cardActions(song),
+    card,
+    slots,
+    downloadKind: "download",
+    shuffle: false,
+    repeat: "off",
+    labels: {
+      party: catalogueOf("en").party,
+      lyrics: "Lyrics",
+      shuffle: "Shuffle",
+      repeat: "Repeat",
+      download: "Download",
+    },
+    toggleLyrics: nothing,
+    toggleShuffle: nothing,
+    cycleRepeat: nothing,
+    download: nothing,
+  });
+  return [...entries, ...more];
+};
+const EMPTY_SLOTS = [null, null, null, null, null, null, null] as const;
+const MAGIC_SLOT = ["magicQueue", null, null, null, null, null, null] as const;
+const names = (shown: ReturnType<typeof rows>) => shown.map(({ action }) => action);
+
+test("the full card lists Magic Queue third, and it starts one from the streamed song", async () => {
+  phone.ytMusic = true;
+  started.length = 0;
+  // The slots never take an entry off the full card (story 37a).
+  const full = rows("full", MAGIC_SLOT);
+  assert.deepEqual(names(full).slice(0, 3), ["addToPlaylist", "lyrics", "magicQueue"]);
+  full[2]?.onPress();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(started, [["shots", null, "menu"]]);
+});
+
+test("a hold on Now Playing's play/pause leaves Magic Queue out while a slot holds it", () => {
+  phone.ytMusic = true;
+  assert.ok(!names(rows("withoutSlots", MAGIC_SLOT)).includes("magicQueue"));
+  assert.ok(names(rows("withoutSlots", EMPTY_SLOTS)).includes("magicQueue"));
+});
+
+test("with YT Music off the card has no Magic Queue", () => {
+  phone.ytMusic = false;
+  assert.ok(!names(rows("full", EMPTY_SLOTS)).includes("magicQueue"));
+});
 
 test("a playing streamed song's card names its album and opens it, after a restart too", async () => {
   phone.ytMusic = true;

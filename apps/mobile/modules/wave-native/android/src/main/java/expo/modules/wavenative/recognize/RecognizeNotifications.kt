@@ -14,6 +14,7 @@ import android.os.Handler
 import android.os.Looper
 import expo.modules.wavenative.R
 import expo.modules.wavenative.locale.NativeText
+import expo.modules.wavenative.net.closeUnread
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.concurrent.thread
@@ -212,6 +213,10 @@ object RecognizeNotifications {
     connection.connectTimeout = COVER_TIMEOUT_MS
     connection.readTimeout = COVER_TIMEOUT_MS
     try {
+      if (connection.responseCode != HttpURLConnection.HTTP_OK) {
+        connection.closeUnread()
+        return null
+      }
       val bitmap = connection.inputStream.use(BitmapFactory::decodeStream) ?: return null
       return Bitmap.createScaledBitmap(bitmap, COVER_PX, COVER_PX, true)
     } finally {

@@ -1296,14 +1296,20 @@ export const layer = Layer.effect(
           yield* readNative;
           if (native.keys.length > 0) return false;
           // Paused, it can't wait for a search: an unsearched playing song gives way to the next.
-          const state = withHeldCurrent(saved);
+          const held = withHeldCurrent(saved);
+          const current = held === saved && positionMs > 0 ? currentEntry(held) : null;
+          // The place goes with the load, not in a seek after it: a Play in between started the
+          // song at 0:00, and the player could drop a seek made while the song loaded (#2756).
+          const state: QueueState = {
+            ...held,
+            pendingStart: current === null ? undefined : { key: current.key, positionMs },
+          };
           learnQueueTracks(added);
           queueState.set(state);
           // A fresh player stays paused: nothing here asks it to play.
           yield* sync(state, "restore");
           appliedRepeat = null;
           yield* applyRepeat(state);
-          if (positionMs > 0 && state === saved) yield* player.seekTo(positionMs, "restore");
           settle();
           return true;
         }).pipe(Effect.tapError(() => Effect.sync(() => queueState.set(EMPTY_QUEUE)))),
