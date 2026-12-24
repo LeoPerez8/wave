@@ -17,6 +17,7 @@ import {
   genreMixDjCandidates,
   genreMixSeeds,
   isNoiseRecording,
+  magicArtistKey,
   magicStandIn,
   mixKnownSongs,
   playDownloadedSongs,
@@ -176,7 +177,7 @@ describe("the Noise category", () => {
 const NOISE = NOISE_FAMILY.key;
 const magicSong = (trackId: string, artist: string, genre: string | null): MagicSong => ({
   trackId,
-  artists: [artist.toLowerCase()],
+  artists: [magicArtistKey(artist)],
   genre,
   style: null,
 });
