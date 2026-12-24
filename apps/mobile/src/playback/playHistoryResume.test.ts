@@ -478,6 +478,26 @@ test("a song fading out plays to its end over a file that won't open", async () 
   ]);
 });
 
+test("songs joined with no fade each keep their own listening (#2754)", async () => {
+  const [first, second, third] = await startJs(albumQueue(["11", "12", "13"]));
+  report(first!, since(HEARD_AT));
+  await queueBack();
+  // The service says the fade is over before the player's move reaches JS.
+  pass(18_000);
+  emit("onCrossfade", { at: Date.now() });
+  report(first!);
+  moveTo(second!, "crossfade");
+  pass(14_000);
+  emit("onCrossfade", { at: Date.now() });
+  moveTo(third!, "crossfade");
+  pass(5_000);
+  assert.deepEqual(history(), [
+    ["11", 0, 18, "completed"],
+    ["12", 18_000, 14, "completed"],
+    ["13", 32_000, 0, "going on"],
+  ]);
+});
+
 test("the play on record ends once when its song is skipped before the queue is back", async () => {
   onRecord = goingOn;
   rows = [goingOn];
