@@ -371,6 +371,7 @@ export const layer = Layer.effectDiscard(
           at,
           key: event.itemId,
           reason: event.reason,
+          fade: event.fade ?? undefined,
           // Next, from Wave, the notification or a headset: on to the entry after the one left.
           toFollowing: movedToFollowing(
             queueState.get(),
@@ -393,7 +394,9 @@ export const layer = Layer.effectDiscard(
       ),
     );
     yield* player.onCrossfade((event) =>
-      whenQueued(null, () => feed({ type: "fadeEnded", at: event.at })),
+      whenQueued(null, () =>
+        feed({ type: "fadeEnded", at: event.at, key: event.itemId, fade: event.fade }),
+      ),
     );
 
     yield* Effect.acquireRelease(

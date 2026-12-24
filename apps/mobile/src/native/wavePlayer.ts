@@ -87,6 +87,8 @@ export interface ItemTransitionEvent {
   readonly reason: "auto" | "repeat" | "seek" | "playlist" | "sync" | "crossfade" | "error";
   /** The number of the last command (`applySync`, `pause`) the player had when it moved; 0 before any. */
   readonly commandNumber: number;
+  /** The number of the overlap a `crossfade` move started, as `onCrossfade` tells its end. */
+  readonly fade?: number | null;
 }
 
 /**
@@ -181,8 +183,15 @@ export interface AutoLyricsEvent {
   readonly carConnected: boolean;
 }
 
-/** The song fading out in a crossfade went silent, or was cut off by a skip. */
+/**
+ * The song fading out in a crossfade went silent, or was cut off by a skip. It can come before the
+ * overlap's `onItemTransition`, or once the same entry plays again.
+ */
 export interface CrossfadeEndedEvent {
+  /** The entry that faded out. */
+  readonly itemId: string | null;
+  /** The overlap's number, which no other has while the service runs. */
+  readonly fade: number;
   /** Wall-clock ms. */
   readonly at: number;
 }

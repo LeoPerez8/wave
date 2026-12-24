@@ -82,7 +82,8 @@ class CrossfadeTest {
 
     /** Whether the outgoing player was still told to stop at its end at the handoff. */
     var stopsAtEnd = false
-    var fadesEnded = 0
+    /** The entries whose fade ended, in order. */
+    val fadesEnded = mutableListOf<String?>()
     var prefetches = 0
     var beatRequests = 0
     override fun prepareBeats() {
@@ -121,8 +122,8 @@ class CrossfadeTest {
       second = null
     }
 
-    override fun fadeEnded() {
-      fadesEnded++
+    override fun fadeEnded(key: String?) {
+      fadesEnded += key
     }
 
     override fun prefetchNext() {
@@ -666,7 +667,7 @@ class CrossfadeTest {
     outgoing.ended = true
     crossfade.tick()
     assertNull(service.second)
-    assertEquals(1, service.fadesEnded)
+    assertEquals(listOf<String?>("a"), service.fadesEnded)
     assertEquals(1f, incoming.level)
     assertEquals(listOf<CrossfadeOutcome>(CrossfadeOutcome.Done(overlapMs = 10_000, lateMs = 0)), service.outcomes)
   }
@@ -763,7 +764,7 @@ class CrossfadeTest {
     crossfade.handOff(service)
     crossfade.interrupt(CrossfadeEnd.Moved)
     assertNull(service.second)
-    assertEquals(1, service.fadesEnded)
+    assertEquals(listOf<String?>("a"), service.fadesEnded)
     assertEquals(1f, service.main.level)
   }
 
@@ -778,12 +779,12 @@ class CrossfadeTest {
 
     service.main.positionMs = 5000
     crossfade.tick()
-    assertEquals(0, service.fadesEnded)
+    assertTrue(service.fadesEnded.isEmpty())
 
     service.main.positionMs = 7000
     crossfade.tick()
     assertNull(service.second)
-    assertEquals(1, service.fadesEnded)
+    assertEquals(listOf<String?>("a"), service.fadesEnded)
     assertEquals(1f, service.main.level)
     assertEquals(listOf<CrossfadeOutcome>(CrossfadeOutcome.Cut(CrossfadeEnd.Stalled, elapsedMs = 0, overlapMs = 5000)), service.outcomes)
 
@@ -799,7 +800,7 @@ class CrossfadeTest {
     crossfade.playTo(service, 172_000)
     crossfade.interrupt(CrossfadeEnd.Moved)
     assertNull(service.second)
-    assertEquals(0, service.fadesEnded)
+    assertTrue(service.fadesEnded.isEmpty())
     assertEquals(0, service.promoted)
   }
 
@@ -921,7 +922,7 @@ class CrossfadeTest {
     crossfade.playTo(service, 172_000)
     assertEquals(0, service.promoted)
     assertEquals(1f, outgoing.level)
-    assertEquals(0, service.fadesEnded)
+    assertTrue(service.fadesEnded.isEmpty())
 
     // Buffered 4 s late: the two overlap for the 6 s left.
     incoming.ready = true
@@ -1008,7 +1009,7 @@ class CrossfadeTest {
     outgoing.ended = true
     crossfade.tick()
     assertNull(service.second)
-    assertEquals(1, service.fadesEnded)
+    assertEquals(listOf<String?>("a"), service.fadesEnded)
     assertEquals(1f, incoming.level)
     assertEquals(listOf<CrossfadeOutcome>(CrossfadeOutcome.Skipped(CrossfadeSkip.NotReady, lateMs = 10_000)), service.outcomes)
   }
@@ -1027,7 +1028,7 @@ class CrossfadeTest {
     crossfade.tick()
     assertSame(outgoing, service.second)
     assertEquals(0.707f, outgoing.level, 0.01f)
-    assertEquals(0, service.fadesEnded)
+    assertTrue(service.fadesEnded.isEmpty())
     assertTrue(service.outcomes.isEmpty())
   }
 
@@ -1039,7 +1040,7 @@ class CrossfadeTest {
     crossfade.handOff(service)
     crossfade.moved("c")
     assertNull(service.second)
-    assertEquals(1, service.fadesEnded)
+    assertEquals(listOf<String?>("a"), service.fadesEnded)
     assertEquals(1f, service.main.level)
     assertEquals(
       listOf(
@@ -1208,7 +1209,7 @@ class CrossfadeTest {
     service.nowMs = 7000
     crossfade.tick()
     assertNull(service.second)
-    assertEquals(1, service.fadesEnded)
+    assertEquals(listOf<String?>("a"), service.fadesEnded)
     assertEquals(1f, service.main.level)
   }
 

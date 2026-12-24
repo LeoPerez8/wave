@@ -47,8 +47,11 @@ object CrossfadeLink {
   /** Whether the service's song fading out sounds, which the module reports with the player's state. */
   var fadePlaying: (() -> Boolean)? = null
 
-  /** The module tells JS when the song fading out went silent or was cut off (wall-clock ms). */
-  var onFadeEnded: ((Long) -> Unit)? = null
+  /**
+   * The module tells JS when the song fading out, entry `key`, went silent or was cut off
+   * (wall-clock ms), with the overlap's number ([CrossfadeHandoff.fade]).
+   */
+  var onFadeEnded: ((key: String?, fade: Int, at: Long) -> Unit)? = null
 
   /**
    * The entry whose next song JS is still searching (an unsearched queue entry the player doesn't
@@ -75,26 +78,34 @@ object CrossfadeLink {
  * sync or playlist change still on its way) leave it waiting; one that never
  * arrives is forgotten after [WAIT_MS], so a later move to that entry isn't
  * taken for it. Times are elapsed-realtime ms.
+ *
+ * Each overlap has a number, told to JS with its move and with its fade's end: the end can come
+ * before the move, or once the song that faded out plays again, and an entry's key is then the same.
  */
 class CrossfadeHandoff {
   private var key: String? = null
   private var markedAtMs = 0L
 
+  /** The number of the last overlap; one ends before the next starts. */
+  var fade = 0
+    private set
+
   fun mark(key: String, nowMs: Long) {
+    fade++
     this.key = key
     markedAtMs = nowMs
   }
 
-  /** Whether the move to [itemId] is the overlap's; true once per [mark]. */
-  fun take(itemId: String?, nowMs: Long): Boolean {
-    val waiting = key ?: return false
+  /** The overlap's number if the move to [itemId] is its own, once per [mark]; null otherwise. */
+  fun take(itemId: String?, nowMs: Long): Int? {
+    val waiting = key ?: return null
     if (nowMs - markedAtMs > WAIT_MS) {
       clear()
-      return false
+      return null
     }
-    if (itemId != waiting) return false
+    if (itemId != waiting) return null
     clear()
-    return true
+    return fade
   }
 
   fun clear() {

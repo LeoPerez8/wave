@@ -188,6 +188,11 @@ const moveTo = (key: string, reason: ItemTransitionEvent["reason"]): void => {
   emit("onItemTransition", { itemId: key, reason, commandNumber: 0 });
   report(key, { positionMs: 0 });
 };
+/** The player fades into entry [key], in the fade numbered [fade]. */
+const fadeInto = (key: string, fade: number): void => {
+  emit("onItemTransition", { itemId: key, reason: "crossfade", commandNumber: 0, fade });
+  report(key, { positionMs: 0 });
+};
 const pass = (ms: number): void => mock.timers.setTime(Date.now() + ms);
 
 /** The songs [trackIds] of an album, on the first. */
@@ -464,13 +469,13 @@ test("a song fading out plays to its end over a file that won't open", async () 
   report(first!, since(HEARD_AT));
   await queueBack();
   pass(190_000);
-  moveTo(second!, "crossfade");
+  fadeInto(second!, 1);
   pass(1_000);
   report(second!, { status: "idle", isPlaying: false, fadePlaying: true });
   pass(100);
   moveTo(third!, "error");
   pass(8_900);
-  emit("onCrossfade", { at: Date.now() });
+  emit("onCrossfade", { at: Date.now(), itemId: first!, fade: 1 });
   assert.deepEqual(history(), [
     ["11", 0, 200, "completed"],
     ["12", 190_000, 1, "interrupted"],
@@ -484,18 +489,42 @@ test("songs joined with no fade each keep their own listening (#2754)", async ()
   await queueBack();
   // The service says the fade is over before the player's move reaches JS.
   pass(18_000);
-  emit("onCrossfade", { at: Date.now() });
+  emit("onCrossfade", { at: Date.now(), itemId: first!, fade: 1 });
   report(first!);
-  moveTo(second!, "crossfade");
+  fadeInto(second!, 1);
   pass(14_000);
-  emit("onCrossfade", { at: Date.now() });
-  moveTo(third!, "crossfade");
+  emit("onCrossfade", { at: Date.now(), itemId: second!, fade: 2 });
+  fadeInto(third!, 2);
   pass(5_000);
   assert.deepEqual(history(), [
     ["11", 0, 18, "completed"],
     ["12", 18_000, 14, "completed"],
     ["13", 32_000, 0, "going on"],
   ]);
+});
+
+test("Previous over a fade leaves the song played again all its listening", async () => {
+  const [first, second] = await startJs(albumQueue(["11", "12"]));
+  report(first!, since(HEARD_AT));
+  await queueBack();
+  pass(190_000);
+  fadeInto(second!, 1);
+  pass(2_000);
+  moveTo(first!, "seek");
+  pass(10);
+  // The service cuts the fade a little after JS hears of the move.
+  emit("onCrossfade", { at: Date.now(), itemId: first!, fade: 1 });
+  pass(190_000);
+  fadeInto(second!, 2);
+  pass(5_000);
+  emit("onCrossfade", { at: Date.now(), itemId: first!, fade: 2 });
+  assert.deepEqual(
+    history().filter(([id]) => id === "11"),
+    [
+      ["11", 0, 192, "completed"],
+      ["11", 192_000, 195.01, "completed"],
+    ],
+  );
 });
 
 test("the play on record ends once when its song is skipped before the queue is back", async () => {
