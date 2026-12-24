@@ -1,4 +1,6 @@
 /** Every build's navigation timing rules and app-log text. No platform work lives here. */
+import { COUNTED_KIND_NAMES, type InteractionCount } from "./interactions.ts";
+
 /**
  * Budgets count from the finger's lift (the owner's decision, #1599): a tap held 120 ms is shown as
  * held, not charged. A step with no lift heard counts from its touch, one with no touch from its
@@ -74,6 +76,8 @@ export interface TimingMeasurements {
   readonly responseMs?: number;
   readonly firstFrameMs?: number;
   readonly jsFirstFrameMs?: number;
+  /** The screen it began on, as `InteractionCount`'s. */
+  readonly screen?: string;
 }
 
 /** What a step's milestones count from: the lift, else its touch, else its press (`timingSplit`). */
@@ -175,6 +179,8 @@ export interface TimingWindow {
   readonly screens: readonly TimingScreen[];
   readonly lostTaps?: number;
   readonly hitches?: readonly number[];
+  /** What was counted but not timed (#2786). Without it the line leaves out the interactions. */
+  readonly interactions?: readonly InteractionCount[];
 }
 
 /** Whole milliseconds at any length, for an app log line. */
@@ -381,11 +387,46 @@ const distribution = (values: readonly number[]): string => {
   return `median ${timingDuration(median)} p90 ${timingDuration(sorted[Math.ceil(sorted.length * 0.9) - 1]!)}`;
 };
 
-/** No summary without taps, even when a screen or a hitch was recorded. */
+/** "push on /albums 9, tab on / 3", most first: the timed kinds by the screen they began on. */
+const timedByScreen = (measurements: readonly TimingMeasurements[]): string => {
+  const totals = new Map<string, number>();
+  for (const { kind, screen } of measurements) {
+    if (screen === undefined) continue;
+    const name = `${KIND_NAMES[kind]} on ${screen}`;
+    totals.set(name, (totals.get(name) ?? 0) + 1);
+  }
+  return [...totals]
+    .sort(([, a], [, b]) => b - a)
+    .map(([name, count]) => `${name} ${count}`)
+    .join(", ");
+};
+
+/**
+ * "timed 12 of 69 interactions: …; counted only 57: …" (#2786): the share of the use Wave timed.
+ * Its parts follow the older ones, so a reader of older logs passes over them.
+ */
+const interactionParts = (
+  measurements: readonly TimingMeasurements[],
+  counted: readonly InteractionCount[],
+): string[] => {
+  const untimed = counted.reduce((sum, { count }) => sum + count, 0);
+  const timed = timedByScreen(measurements);
+  const parts = [
+    `timed ${measurements.length} of ${measurements.length + untimed} interactions${timed && `: ${timed}`}`,
+  ];
+  if (untimed > 0)
+    parts.push(
+      `counted only ${untimed}: ${counted.map(({ kind, screen, count }) => `${COUNTED_KIND_NAMES[kind]} on ${screen} ${count}`).join(", ")}`,
+    );
+  return parts;
+};
+
+/** No summary without an interaction, even when a screen or a hitch was recorded. */
 export const speedSummaryLine = (window: TimingWindow): string | null => {
   const measurements = window.measurements ?? window.taps;
   const total = measurements.length;
-  if (total === 0) return null;
+  const counted = window.interactions ?? [];
+  if (total === 0 && counted.length === 0) return null;
   const start = new Date(window.since);
   const since = `${String(start.getHours()).padStart(2, "0")}:${String(start.getMinutes()).padStart(2, "0")}`;
   const parts = [`Speed since ${since} (Wave ${window.version} @ ${window.commit}): ${total} taps`];
@@ -433,6 +474,7 @@ export const speedSummaryLine = (window: TimingWindow): string | null => {
   const hitches = window.hitches ?? [];
   parts.push(
     `slow ${measurements.filter(timingBudgetExceeded).length}, lost ${window.lostTaps ?? 0}, hitches ${hitches.length} (longest ${timingDuration(hitches.reduce((max, ms) => Math.max(max, ms), 0))})`,
+    ...(window.interactions === undefined ? [] : interactionParts(measurements, counted)),
   );
   return parts.join("; ");
 };

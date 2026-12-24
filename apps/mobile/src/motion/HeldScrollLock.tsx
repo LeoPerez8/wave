@@ -1,6 +1,7 @@
 import {
   createElement,
   useEffect,
+  useMemo,
   useRef,
   useSyncExternalStore,
   type ComponentPropsWithRef,
@@ -8,8 +9,16 @@ import {
   type ElementType,
   type ReactElement,
 } from "react";
-import { Animated as NativeAnimated, ScrollView, type ScrollViewProps } from "react-native";
+import {
+  Animated as NativeAnimated,
+  ScrollView,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+  type ScrollViewProps,
+} from "react-native";
 import Animated from "react-native-reanimated";
+
+import { countInteraction } from "@/lib/interactionCounts";
 
 import { heldTouchStart, subscribeHeldTouch } from "./heldTouchState";
 import { traceLongPress } from "./longPressTrace";
@@ -35,13 +44,30 @@ const useScrollFree = (): boolean => {
   return free;
 };
 
+/** A drag of the finger scrolls: counted once as it begins, never per frame (#2786). */
+const countScroll = (): void => countInteraction("scroll");
+
 const lockedWhileHeld = <C extends ElementType>(Scroll: C, name: string) => {
   function Locked(props: ComponentPropsWithRef<C>): ReactElement {
     const free = useScrollFree();
-    const own = (props as { scrollEnabled?: boolean | undefined }).scrollEnabled;
-    return createElement(Scroll as ComponentType<{ scrollEnabled?: boolean }>, {
+    const { scrollEnabled: own, onScrollBeginDrag: began } = props as Pick<
+      ScrollViewProps,
+      "scrollEnabled" | "onScrollBeginDrag"
+    >;
+    const onScrollBeginDrag = useMemo(
+      () =>
+        began === undefined
+          ? countScroll
+          : (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+              countScroll();
+              began(event);
+            },
+      [began],
+    );
+    return createElement(Scroll as ComponentType<ScrollViewProps>, {
       ...(props as object),
       scrollEnabled: free && own !== false,
+      onScrollBeginDrag,
     });
   }
   Locked.displayName = name;

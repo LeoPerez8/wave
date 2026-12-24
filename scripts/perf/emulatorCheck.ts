@@ -140,8 +140,10 @@ export const checkLog = (text: string, options: CheckOptions): Verdict => {
   let summaries = 0;
   for (const entry of entries(text, options.since)) {
     if (entry.message.startsWith(SUMMARY)) {
-      summaries++;
-      kinds.push(...summaryKinds(entry.message, options.noiseMs));
+      const timed = summaryKinds(entry.message, options.noiseMs);
+      // A summary can hold only interactions Wave counts and doesn't time (#2786).
+      if (timed.length > 0) summaries++;
+      kinds.push(...timed);
       continue;
     }
     const block = BLOCK.exec(entry.message);
@@ -161,7 +163,7 @@ export const checkLog = (text: string, options: CheckOptions): Verdict => {
           `${TAP_KIND_NAMES[kind.kind]}: first-frame p90 ${kind.p90Ms} ms, past its ${kind.budgetMs} ms budget by more than ${options.noiseMs} ms`,
       ),
     ...(summaries === 0
-      ? ['The app log has no "Speed since" summary since the run began: no tap was timed.']
+      ? ['The app log has no "Speed since" summary with a timed tap since the run began.']
       : []),
   ];
   return { ok: failures.length === 0, blocks, kinds, failures };

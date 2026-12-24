@@ -33,6 +33,7 @@ import Animated, {
 import { scheduleOnRN } from "react-native-worklets";
 
 import { Text } from "@/components/Text";
+import { countInteraction } from "@/lib/interactionCounts";
 import { useBounceSpring } from "@/motion/bounce";
 import { heldTouchFree } from "@/motion/heldTouchFree";
 import { handleSwipeSlop } from "@/motion/handleHold";
@@ -317,6 +318,7 @@ export function SwipeableRow({
   }, [demo, firstDemo, offsetX]);
 
   const finish = (translationX: number, velocityX: number, canceled: boolean) => {
+    if (!canceled) countInteraction("swipe");
     const side =
       sample || canceled
         ? null

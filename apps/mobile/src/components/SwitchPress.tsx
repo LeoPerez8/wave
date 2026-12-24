@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { countInteraction } from "@/lib/interactionCounts";
 import { Press } from "@/motion/Press";
 
 import { ThemedSwitch } from "./ThemedSwitch";
@@ -31,7 +32,10 @@ export function SwitchPress({
       accessibilityHint={line}
       accessibilityState={{ checked: value, disabled }}
       disabled={disabled}
-      onPress={() => onValueChange(!value)}
+      onPress={() => {
+        countInteraction("switch");
+        onValueChange(!value);
+      }}
       haptic="selection"
     >
       {children(

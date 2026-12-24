@@ -6,10 +6,17 @@ import {
   type StatsPeriod,
   type StatsRanking,
 } from "@wave/core";
-import { useGlobalSearchParams, useLocalSearchParams, usePathname, type Href } from "expo-router";
+import {
+  useGlobalSearchParams,
+  useLocalSearchParams,
+  usePathname,
+  useSegments,
+  type Href,
+} from "expo-router";
 import { router } from "@/lib/timingRouter";
 import { useInsertionEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 
+import { showInteractionRoute } from "@/lib/interactionCounts";
 import { continueTiming, timingCommitting, timingRouteCommitted } from "@/lib/timing";
 import { makeExternalStore } from "@wave/client/externalStore";
 import { noteScreen } from "@/log/appLog";
@@ -40,9 +47,12 @@ const currentRoute = makeExternalStore<CurrentRoute>({ pathname: "/", params: {}
 export function FollowCurrentRoute(): null {
   const pathname = usePathname();
   const params = useGlobalSearchParams();
+  const segments = useSegments();
   useLayoutEffect(() => currentRoute.set({ pathname, params }), [pathname, params]);
   // The new route's first frame on screen is the first the UI thread begins after this (#1569).
   useInsertionEffect(timingCommitting, [pathname]);
+  // The interactions Wave counts say which screen they were on, by its route's pattern (#2786).
+  useLayoutEffect(() => showInteractionRoute(segments), [segments]);
   // The app log's freezes say which screen was showing.
   useLayoutEffect(() => {
     noteScreen(pathname);

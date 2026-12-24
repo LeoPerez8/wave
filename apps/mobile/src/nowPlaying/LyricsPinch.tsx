@@ -24,6 +24,7 @@ import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 
 import { CELL } from "@/catalog/grid";
 import { BACKDROP } from "@/chrome/chrome";
+import { countInteraction } from "@/lib/interactionCounts";
 import { useDrawnTextSizes } from "@/native/drawnTextSizes";
 import { setLyricsScale, useLyricsScale } from "@/settings/lyricsScale";
 
@@ -158,6 +159,7 @@ export function PinchableLyrics({
   linesTop,
   onPinchStart,
   onPinchEnd,
+  onScrollBeginDrag,
   children,
   ...scrollProps
 }: {
@@ -168,8 +170,12 @@ export function PinchableLyrics({
   linesTop: SharedValue<number>;
   onPinchStart?: (sung: boolean) => void;
   onPinchEnd?: (sung: boolean) => void;
+  onScrollBeginDrag?: () => void;
   children: ReactNode;
-} & Omit<React.ComponentProps<typeof Animated.ScrollView>, "ref" | "children">) {
+} & Omit<
+  React.ComponentProps<typeof Animated.ScrollView>,
+  "ref" | "children" | "onScrollBeginDrag"
+>) {
   const offset = useScrollOffset(scroll);
   const viewHeight = useSharedValue(0);
   const anchor = useSharedValue<Anchor | null>(null);
@@ -285,7 +291,14 @@ export function PinchableLyrics({
         {/* The lines: what the size pill's glass shows through. */}
         <View nativeID={BACKDROP.lyrics} collapsable={false} className="flex-1">
           <GestureDetector gesture={drag}>
-            <Animated.ScrollView ref={scroll} {...scrollProps}>
+            <Animated.ScrollView
+              ref={scroll}
+              {...scrollProps}
+              onScrollBeginDrag={() => {
+                countInteraction("scroll");
+                onScrollBeginDrag?.();
+              }}
+            >
               <Animated.View
                 ref={laid}
                 collapsable={false}

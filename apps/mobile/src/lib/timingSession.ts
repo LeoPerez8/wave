@@ -11,6 +11,8 @@ import {
   slowScreenLine,
   speedSummaryLine,
   timingSplit,
+  type InteractionCounter,
+  type TimedInteraction,
   type TimingFrames,
   type TimingKind,
   type TimingLongPressMenu,
@@ -65,6 +67,8 @@ interface Ports {
   readonly build: () => { readonly version: string; readonly commit: string };
   /** Runs [run] [ms] from now: a slow tap's line waits for its window's JS blocks (#1446). */
   readonly later: (ms: number, run: () => void) => void;
+  /** Counts what isn't timed (#2786); without it the summary leaves the interactions out. */
+  readonly interactions?: InteractionCounter;
 }
 interface Pending {
   id: number;
@@ -88,7 +92,10 @@ interface Pending {
     responseMs?: number;
     firstFrameMs?: number;
     jsFirstFrameMs?: number;
+    screen?: string;
   };
+  /** The touch it counts instead of (#2786), for a tap's step. */
+  interaction: TimedInteraction | undefined;
   screen: boolean;
   response: number | null;
   frame: number | null;
@@ -350,9 +357,16 @@ export const createTimingSession = (ports: Ports) => {
     emit(p, "settled");
     notify();
   };
+  /** A long press ended before its menu settled: no timed kind counts it, so its touch does. */
+  const uncounted = (p: Pending | null) => {
+    if (p?.kind === "longPressMenu" && p.interaction !== undefined)
+      ports.interactions?.untimed(p.interaction);
+  };
   const cancel = (outcome: "cancelled" | "superseded" = "cancelled") => {
     stamp(beside, outcome);
     stamp(pending, outcome);
+    uncounted(beside);
+    uncounted(pending);
     beside = null;
     if (pending !== null) emit(pending, "cancelled");
     pending = null;
@@ -361,7 +375,11 @@ export const createTimingSession = (ports: Ports) => {
   };
   const step = (kind: TimingKind, to: string, at: number, tap: boolean, from: string): Pending => {
     const current = ports.context();
-    const measurement = { kind };
+    const interaction = tap ? ports.interactions?.timed() : undefined;
+    const measurement = {
+      kind,
+      ...(interaction === undefined ? {} : { screen: interaction.screen }),
+    };
     // A long press counts once its menu settles: one that opens none was no menu (#1555).
     if (tap && kind !== "longPressMenu") measurements.push(measurement);
     return {
@@ -377,6 +395,7 @@ export const createTimingSession = (ports: Ports) => {
       uiStarted: null,
       tap,
       measurement,
+      interaction,
       screen: ["tab", "push", "pop", "artistLink", "albumLink", "goToArtist"].includes(kind),
       response: null,
       frame: null,
@@ -449,8 +468,12 @@ export const createTimingSession = (ports: Ports) => {
   const session = {
     begin,
     cancel,
-    /** A touch began, at its native timestamp; the press it turns into counts from there. */
-    touch: (timestamp: number): void => {
+    /**
+     * A touch began, at its native timestamp; the press it turns into counts from there. A second
+     * finger ([first] false) joins the interaction the first one began.
+     */
+    touch: (timestamp: number, first = true): void => {
+      if (first) ports.interactions?.touchStarted();
       const now = ports.now();
       // On Android the stamp shares performance.now()'s clock (see timing.ts), so it is never
       // ahead of now; one that is (another clock, an older RN's epoch) counts from JS hearing it.
@@ -470,6 +493,7 @@ export const createTimingSession = (ports: Ports) => {
      * step then takes the lift as it comes.
      */
     touchEnded: (timestamp?: number): void => {
+      if (timestamp === undefined) ports.interactions?.touchTaken();
       const now = ports.now();
       const lift =
         timestamp !== undefined && Number.isFinite(timestamp) && timestamp <= now
@@ -490,6 +514,7 @@ export const createTimingSession = (ports: Ports) => {
      * gesture takes over a touch that began on Wave's screen (#866).
      */
     backPressed: (): void => {
+      ports.interactions?.back();
       if (touchAt === undefined || touchEndedAt !== undefined) return;
       if (liveTouch() !== undefined) write(lostTouchEndLine(ports.now() - touchAt));
       forgetTouch();
@@ -535,6 +560,7 @@ export const createTimingSession = (ports: Ports) => {
      */
     beginLongPressMenu: (at: number, delayMs: number, from?: string): number => {
       if (pending?.tap && pending.kind !== "longPressMenu") {
+        uncounted(beside);
         const p = step("longPressMenu", "menu", at, true, from ?? route);
         p.delayMs = delayMs;
         p.during = `${pending.kind} to ${pending.to}`;
@@ -556,12 +582,14 @@ export const createTimingSession = (ports: Ports) => {
       // A menu beside a tap's step leaves that step, and the screen's settling, alone (#1641).
       if (beside?.id === id) {
         stamp(beside, "dismissed");
+        uncounted(beside);
         beside = null;
         return;
       }
       if (pending === null || pending.id !== id) return;
       const p = pending;
       stamp(p, "dismissed");
+      uncounted(p);
       pending = null;
       // Unlike `cancel` (a newer tap or backgrounding), nothing else will settle this screen.
       settled = true;
@@ -747,16 +775,16 @@ export const createTimingSession = (ports: Ports) => {
     },
     /** A short return doesn't discard samples. Only an actual summary advances the window. */
     leave: () => {
+      // The touch that led here is over: whatever opens Wave again isn't its doing.
+      ports.interactions?.settle();
       // `record` deletes each from `held`: a Map iteration allows that.
       for (const p of held.values()) record(p);
       slowTaps.flush();
       for (const entry of menus.splice(0)) ports.write(longPressMenuLine(entry.menu));
       const now = ports.wallNow();
-      if (
-        measurements.length === 0 ||
-        (lastSummary !== null && now - lastSummary < TIMING_BUDGETS.summaryIntervalMs)
-      )
-        return;
+      if (lastSummary !== null && now - lastSummary < TIMING_BUDGETS.summaryIntervalMs) return;
+      const interactions = ports.interactions?.take();
+      if (measurements.length === 0 && !interactions?.length) return;
       write(
         speedSummaryLine({
           since,
@@ -766,6 +794,7 @@ export const createTimingSession = (ports: Ports) => {
           screens,
           hitches,
           lostTaps,
+          ...(interactions === undefined ? {} : { interactions }),
         }),
       );
       lastSummary = now;
