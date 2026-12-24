@@ -196,6 +196,42 @@ describe("merge-ticket.sh", { concurrency: true }, () => {
     assert.equal(await git(main, "ls-remote", "origin", "feat/9-int"), "");
   });
 
+  it("merges a ticket already gone from origin, from its local branch or this clone's copy", async () => {
+    const { main, lane, ticket, merge } = await setup(ticketed);
+    await ticket("feat/2-b", { "packages/core/b.ts": "export const b = 2;\n" });
+    const origin = `${main}/../origin.git`;
+    // Deleted on GitHub: this clone keeps its copies. Then one is dropped, and one local branch.
+    for (const branch of ["feat/1-a", "feat/2-b"])
+      await git(origin, "update-ref", "-d", `refs/heads/${branch}`);
+    await git(main, "update-ref", "-d", "refs/remotes/origin/feat/1-a");
+    await git(main, "branch", "-q", "-D", "feat/2-b");
+
+    for (const branch of ["feat/1-a", "feat/2-b"]) {
+      const { status, stderr } = await merge(branch);
+      assert.equal(status, 0, stderr);
+    }
+    assert.equal(
+      await git(origin, "rev-parse", "feat/9-int"),
+      await git(lane, "rev-parse", "HEAD"),
+    );
+    assert.equal(readFileSync(`${lane}/packages/core/a.ts`, "utf8").trim(), "export const a = 2;");
+    assert.equal(readFileSync(`${lane}/packages/core/b.ts`, "utf8").trim(), "export const b = 2;");
+  });
+
+  it("merges when the integration branch is the one gone from origin", async () => {
+    const { main, lane, ticket, merge } = await setup(ticketed);
+    await ticket("feat/2-b", { "packages/core/b.ts": "export const b = 2;\n" });
+    assert.equal((await merge("feat/1-a")).status, 0);
+    const origin = `${main}/../origin.git`;
+    await git(origin, "update-ref", "-d", "refs/heads/feat/9-int");
+    const { status, stderr } = await merge("feat/2-b");
+    assert.equal(status, 0, stderr);
+    assert.equal(
+      await git(origin, "rev-parse", "feat/9-int"),
+      await git(lane, "rev-parse", "HEAD"),
+    );
+  });
+
   it("asks for a lane when none has the integration branch checked out", async () => {
     const { ticket, merge, worktrees } = await setup(bare);
     await ticket("feat/1-a", { "packages/core/a.ts": "export const a = 2;\n" });
