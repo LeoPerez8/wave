@@ -289,6 +289,7 @@ export const playbackTextPtBr: typeof playbackTextEn = {
   newQueuePlaying: "Nova fila em reprodução",
   clearUpNext: "Limpar A seguir",
   queueCleared: "Fila limpa",
+  playingFrom: "Tocando de",
   addedByYou: "Você colocou",
   clearAddedByYou: "Limpar as músicas que você colocou",
   removedFromQueue: (count) =>

@@ -1183,7 +1183,7 @@ const back = (state: QueueState, positionMs: number, streamsOff?: boolean): Queu
 const isQueued = (entry: QueueEntry): boolean => entry.contextIndex === null;
 
 /** Whether [entry] counts as added by the owner: lined up by hand, and not dragged out since. */
-const isAdded = (entry: QueueEntry): boolean =>
+export const isAdded = (entry: QueueEntry): boolean =>
   isQueued(entry) && (entry.inAdded ?? entry.party !== true);
 
 /** A song dragged out of "Added by you", as one lined up again: shuffle mixes them all. */

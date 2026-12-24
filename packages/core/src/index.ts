@@ -4288,6 +4288,8 @@ export type {
   SignInInvitation,
 } from "./firstRun.ts";
 export { queueContinuation, continueMagicQueue } from "./queueContinuation.ts";
+export { isPlayingFromPage, playingFrom } from "./playingFrom.ts";
+export type { PlayingFrom, PlayingFromPage } from "./playingFrom.ts";
 export { readContinueQueue, writeContinueQueue } from "./queueContinuationSetting.ts";
 export {
   availableMagicSongs,

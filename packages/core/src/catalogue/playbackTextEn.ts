@@ -310,6 +310,8 @@ export const playbackTextEn = {
   clearUpNext: "Clear Up Next",
   /** The toast after Up Next's Clear, offering Undo. */
   queueCleared: "Queue cleared",
+  /** Now Playing's header, over the name of the playlist, artist or mix the song plays from. */
+  playingFrom: "Playing from",
   /** The heading over songs the owner lined up by hand. */
   addedByYou: "Added by you",
   /** That heading's Clear, as a screen reader says it. */
