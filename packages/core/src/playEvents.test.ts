@@ -745,7 +745,22 @@ describe("isCountedPlay", () => {
   });
 });
 
-const fadeEnded = (at: number): PlaybackSignal => ({ type: "fadeEnded", at });
+/** Entry [key] went silent, or was cut off, in the fade numbered [fade]. */
+const fadeEnded = (at: number, key: string, fade?: number): PlaybackSignal => ({
+  type: "fadeEnded",
+  at,
+  key,
+  ...(fade === undefined ? {} : { fade }),
+});
+
+/** The player moved to entry [key] as the fade numbered [fade] started. */
+const fadedInto = (at: number, key: string, fade: number): PlaybackSignal => ({
+  type: "transition",
+  at,
+  key,
+  reason: "crossfade",
+  fade,
+});
 
 describe("trackPlays with crossfade", () => {
   /** Song "a" (entry 1) plays from 1 s; at 176 s it starts fading into "b" (entry 2). */
@@ -762,7 +777,7 @@ describe("trackPlays with crossfade", () => {
     );
     assert.deepEqual(during.ended, []);
 
-    const after = run([fadeEnded(181_000)], during.state);
+    const after = run([fadeEnded(181_000, "1")], during.state);
     assert.deepEqual(
       after.ended.map((play) => [play.trackId, play.endReason, play.listenedMs, play.counted]),
       [["a", "completed", 180_000, true]],
@@ -775,7 +790,7 @@ describe("trackPlays with crossfade", () => {
     const fading = fadingPlaySoFar(state, 178_000);
     assert.equal(fading?.trackId, "a");
     assert.equal(fading?.listenedMs, 177_000);
-    assert.equal(fadingPlaySoFar(run([fadeEnded(181_000)], state).state, 182_000), null);
+    assert.equal(fadingPlaySoFar(run([fadeEnded(181_000, "1")], state).state, 182_000), null);
   });
 
   test("pausing during the overlap pauses both songs' listening time", () => {
@@ -783,7 +798,7 @@ describe("trackPlays with crossfade", () => {
       ...overlap,
       paused(178_000, "2", "b"),
       playing(188_000, "2", "b"),
-      fadeEnded(191_000),
+      fadeEnded(191_000, "1"),
     ]);
     assert.equal(ended[0]?.listenedMs, 180_000);
     assert.equal(playSoFar(state, 191_000)?.listenedMs, 5000);
@@ -829,21 +844,24 @@ describe("trackPlays with crossfade", () => {
       ["a", "completed", 180_000],
     ];
     const next = playing(178_100, "3", "c");
-    assert.deepEqual(ends([broken, moved(178_050, "3", "error"), next, fadeEnded(181_000)]), both);
+    assert.deepEqual(
+      ends([broken, moved(178_050, "3", "error"), next, fadeEnded(181_000, "1")]),
+      both,
+    );
     // The failure itself may never be reported, and there may be no song left to go on to.
-    assert.deepEqual(ends([moved(178_000, "3", "error"), next, fadeEnded(181_000)]), both);
-    assert.deepEqual(ends([broken, fadeEnded(181_000)]), both);
+    assert.deepEqual(ends([moved(178_000, "3", "error"), next, fadeEnded(181_000, "1")]), both);
+    assert.deepEqual(ends([broken, fadeEnded(181_000, "1")]), both);
   });
 
   test("a fade that ended before its move was reported ends the outgoing play there (#2754)", () => {
     const { started, ended, state } = run([
       playing(0, "1", "a", { durationMs: 18_000 }),
       // Smart Crossfade joined them back to back: nothing was left to fade.
-      fadeEnded(18_000),
-      moved(18_020, "2", "crossfade"),
+      fadeEnded(18_000, "1", 1),
+      fadedInto(18_020, "2", 1),
       playing(18_020, "2", "b", { durationMs: 14_000 }),
-      fadeEnded(32_020),
-      moved(32_040, "3", "crossfade"),
+      fadeEnded(32_020, "2", 2),
+      fadedInto(32_040, "3", 2),
       playing(32_040, "3", "c"),
     ]);
     assert.deepEqual(
@@ -860,6 +878,79 @@ describe("trackPlays with crossfade", () => {
     assert.equal(fadingPlaySoFar(state, 33_000), null);
   });
 
+  test("a fade's end counts however long after it its move is reported", () => {
+    // JS was held up for 12 s across the join.
+    const { ended } = run([
+      playing(0, "1", "a", { durationMs: 18_000 }),
+      fadeEnded(18_000, "1", 1),
+      fadedInto(30_000, "2", 1),
+      playing(30_000, "2", "b"),
+      moved(48_000, "3", "auto"),
+    ]);
+    assert.deepEqual(
+      ended.map((play) => [play.trackId, play.endReason, play.listenedMs]),
+      [
+        ["a", "completed", 18_000],
+        ["b", "completed", 18_000],
+      ],
+    );
+  });
+
+  test("the end of another entry's fade takes nothing from the song playing, the same song too", () => {
+    for (const trackId of ["b", "a"]) {
+      const { ended } = run([
+        playing(174_000, "2", trackId),
+        fadeEnded(174_010, "1", 1),
+        fadedInto(183_000, "3", 2),
+        playing(183_000, "3", "c"),
+        fadeEnded(188_000, "2", 2),
+      ]);
+      assert.deepEqual(
+        ended.map((play) => [play.trackId, play.listenedMs]),
+        [[trackId, 14_000]],
+      );
+    }
+  });
+
+  test("the end of an entry's fade takes nothing from the same entry played again", () => {
+    // Previous during the overlap: the app hears of the move back before the service cuts the fade.
+    const { ended } = run([
+      ...overlap.slice(0, 1),
+      fadedInto(176_000, "2", 1),
+      playing(176_000, "2", "b"),
+      moved(178_000, "1", "seek"),
+      playing(178_000, "1", "a"),
+      fadeEnded(178_010, "1", 1),
+      fadedInto(187_000, "2", 2),
+      playing(187_000, "2", "b"),
+      fadeEnded(192_000, "1", 2),
+    ]);
+    assert.deepEqual(
+      ended.map((play) => [play.trackId, play.listenedMs]),
+      [
+        ["a", 177_000],
+        ["b", 2000],
+        ["a", 14_000],
+      ],
+    );
+  });
+
+  test("a fade told with no number ends only the song fading out", () => {
+    // The desktop tells a fade's start before its end, so it numbers none.
+    const { ended } = run([
+      playing(0, "1", "a"),
+      fadeEnded(10, "1"),
+      moved(180_000, "2", "crossfade"),
+      playing(180_000, "2", "b"),
+      fadeEnded(180_010, "3"),
+      fadeEnded(185_000, "1"),
+    ]);
+    assert.deepEqual(
+      ended.map((play) => [play.trackId, play.listenedMs]),
+      [["a", 185_000]],
+    );
+  });
+
   test("a song repeated or sought back before a join with no fade counts all it was heard", () => {
     const { ended } = run([
       playing(0, "1", "a", { durationMs: 18_000 }),
@@ -869,8 +960,8 @@ describe("trackPlays with crossfade", () => {
       seeked(30_000, "1", 12_000, 6_000),
       paused(31_000, "1", "a"),
       playing(41_000, "1", "a", { durationMs: 18_000 }),
-      fadeEnded(52_000),
-      moved(52_020, "2", "crossfade"),
+      fadeEnded(52_000, "1", 1),
+      fadedInto(52_020, "2", 1),
       playing(52_020, "2", "b"),
     ]);
     assert.deepEqual(
@@ -890,7 +981,7 @@ describe("trackPlays with crossfade", () => {
       playing(22_000, "2", "b"),
       paused(23_000, "2", "b"),
       playing(33_000, "2", "b"),
-      fadeEnded(34_000),
+      fadeEnded(34_000, "1"),
       paused(40_000, "2", "b"),
     ]);
     assert.deepEqual(
@@ -903,7 +994,7 @@ describe("trackPlays with crossfade", () => {
   test("a skip whose cut fade is told first ends the outgoing play at the cut", () => {
     const { ended } = run([
       ...overlap,
-      fadeEnded(178_000),
+      fadeEnded(178_000, "1"),
       moved(178_020, "3", "seek", true),
       playing(178_020, "3", "c"),
     ]);
@@ -919,10 +1010,10 @@ describe("trackPlays with crossfade", () => {
   test("the end of a fade from before JS picked the player up takes nothing from the song playing", () => {
     const { ended } = run([
       playing(0, "2", "b"),
-      fadeEnded(3_000),
-      moved(176_000, "3", "crossfade"),
+      fadeEnded(3_000, "1", 1),
+      fadedInto(176_000, "3", 2),
       playing(176_000, "3", "c"),
-      fadeEnded(180_000),
+      fadeEnded(180_000, "2", 2),
     ]);
     assert.deepEqual(
       ended.map((play) => [play.trackId, play.listenedMs]),
@@ -935,7 +1026,7 @@ describe("trackPlays with crossfade", () => {
       playing(1000, "1", "yt:abc"),
       moved(176_000, "2", "crossfade"),
       playing(176_000, "2", "b"),
-      fadeEnded(181_000),
+      fadeEnded(181_000, "1"),
     ]);
     assert.deepEqual(
       started.map((play) => play.trackId),
@@ -1068,7 +1159,7 @@ describe("playEndPending", () => {
       playing(176_000, "2", "b"),
     ]);
     assert.equal(playEndPending(state, "2"), true);
-    assert.equal(playEndPending(trackPlays(state, fadeEnded(181_000)).state, "2"), false);
+    assert.equal(playEndPending(trackPlays(state, fadeEnded(181_000, "1")).state, "2"), false);
   });
 });
 

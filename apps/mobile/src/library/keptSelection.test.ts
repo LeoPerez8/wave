@@ -236,21 +236,12 @@ test("a release checked before a kind pill hides it stays in what the actions ta
     assert.deepEqual(ids(bar), [2]);
   }));
 
-for (const [name, List, listed, selectionOf] of [
-  [
-    "Artists",
-    ArtistsList,
-    page.artists,
-    () => page.list.extraData as ListSelection<ArtistRow | AlbumRow>,
-  ],
-  [
-    "Albums",
-    AlbumsList,
-    page.albums,
-    () =>
-      (page.list.extraData as { readonly selection: ListSelection<ArtistRow | AlbumRow> })
-        .selection,
-  ],
+const selectionOf = () =>
+  (page.list.extraData as { readonly selection: ListSelection<ArtistRow | AlbumRow> }).selection;
+
+for (const [name, List, listed] of [
+  ["Artists", ArtistsList, page.artists],
+  ["Albums", AlbumsList, page.albums],
 ] as const)
   test(`the Favorites pill in ${name} keeps what it hides in what the actions take`, () =>
     onScreen(
