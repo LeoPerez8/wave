@@ -7,6 +7,8 @@ import {
   cardListOverflows,
   entryDivider,
   placeOverlayCard,
+  menuSheetPull,
+  settleMenuSheet,
   sheetSwipeCloses,
 } from "./index.ts";
 
@@ -363,6 +365,76 @@ describe("sheetSwipeCloses", () => {
 
   test("a fling back up keeps it, however far it was dragged", () => {
     assert.equal(sheetSwipeCloses({ translationY: 300, velocityY: -900, height: 420 }), false);
+  });
+});
+
+// 350 dp reduced, 250 dp of extra rows, all of it on screen once expanded.
+const expandedMenu = { reducedHeight: 350, extraHeight: 250, maxHeight: 800 };
+
+describe("menuSheetPull", () => {
+  const pull = (translationY: number, sheet = expandedMenu, scrolled = false) =>
+    menuSheetPull({ ...sheet, translationY, scrolled });
+
+  test("the extra rows fold away before the sheet moves", () => {
+    assert.deepEqual(pull(0), { reveal: 1, lowered: 0, reduced: false });
+    assert.deepEqual(pull(125), { reveal: 0.5, lowered: 0, reduced: false });
+    assert.deepEqual(pull(250), { reveal: 0, lowered: 0, reduced: true });
+    assert.deepEqual(pull(310), { reveal: 0, lowered: 60, reduced: true });
+  });
+
+  test("a pull up leaves the expanded sheet as it is", () => {
+    assert.deepEqual(pull(-40), { reveal: 1, lowered: 0, reduced: false });
+  });
+
+  test("a menu taller than the window follows the finger from the start", () => {
+    // 100 dp of the extra rows are on screen, so 50 dp of pull leaves 50 of the 250.
+    const tall = { ...expandedMenu, maxHeight: 450 };
+    assert.deepEqual(pull(50, tall), { reveal: 0.2, lowered: 0, reduced: false });
+    assert.deepEqual(pull(130, tall), { reveal: 0, lowered: 30, reduced: true });
+  });
+
+  test("with no room to expand, the pull moves the sheet at once", () => {
+    assert.deepEqual(pull(40, { ...expandedMenu, maxHeight: 350 }), {
+      reveal: 1,
+      lowered: 40,
+      reduced: false,
+    });
+  });
+
+  test("with its list scrolled, the whole sheet moves and its rows stay", () => {
+    assert.deepEqual(pull(40, expandedMenu, true), { reveal: 1, lowered: 40, reduced: false });
+    assert.deepEqual(pull(260, expandedMenu, true), { reveal: 1, lowered: 260, reduced: true });
+  });
+});
+
+describe("settleMenuSheet", () => {
+  const settle = (translationY: number, velocityY = 0, sheet = expandedMenu) =>
+    settleMenuSheet({ ...sheet, translationY, velocityY });
+
+  test("a slow drag settles at the nearest height", () => {
+    assert.equal(settle(60), "expanded");
+    assert.equal(settle(150), "reduced");
+    assert.equal(settle(300), "reduced");
+    assert.equal(settle(450), "closed");
+  });
+
+  test("a light flick reduces and a strong one closes", () => {
+    assert.equal(settle(80, 800), "reduced");
+    assert.equal(settle(80, 2000), "closed");
+  });
+
+  test("a flick back up expands it again, however far it was dragged", () => {
+    assert.equal(settle(400, -900), "expanded");
+  });
+
+  test("a menu taller than the window settles by what is on screen", () => {
+    assert.equal(settle(60, 0, { ...expandedMenu, maxHeight: 450 }), "reduced");
+    assert.equal(settle(300, 0, { ...expandedMenu, maxHeight: 450 }), "closed");
+  });
+
+  test("with no room to expand, a short drag springs back", () => {
+    assert.equal(settle(60, 0, { ...expandedMenu, maxHeight: 350 }), "expanded");
+    assert.equal(settle(200, 0, { ...expandedMenu, maxHeight: 350 }), "closed");
   });
 });
 

@@ -210,6 +210,71 @@ export const sheetSwipeCloses = ({ translationY, velocityY, height }: SheetSwipe
   resolveSkipSwipe({ translationX: translationY, velocityX: velocityY, width: height }) ===
   "previous";
 
+/** An expanded menu's sheet under a drag down. */
+export interface MenuSheetDrag {
+  /** Distance dragged, in dp; positive is down. */
+  readonly translationY: number;
+  /** The sheet's height on screen with its extra rows folded, in dp. */
+  readonly reducedHeight: number;
+  /** What the extra rows add to its content, in dp. */
+  readonly extraHeight: number;
+  /** The tallest the sheet stands, in dp; content past it scrolls. */
+  readonly maxHeight: number;
+}
+
+/** How much of the extra rows is on screen when expanded: the pull that folds them away. */
+const menuSheetFold = ({ reducedHeight, extraHeight, maxHeight }: MenuSheetDrag): number => {
+  "worklet";
+  return Math.max(0, Math.min(maxHeight, reducedHeight + extraHeight) - reducedHeight);
+};
+
+/**
+ * An expanded menu's sheet under the finger: the extra rows fold away first, with the sheet's
+ * foot in place, then the whole sheet moves down. With its list scrolled, folding would move the
+ * rows under the finger, so the whole sheet moves from the start, as it does when expanding put
+ * no more of it on screen. `reveal` is the share of the extra rows left (1 is all of them),
+ * `lowered` how far the sheet sits below its place, `reduced` whether it passed its reduced height.
+ */
+export const menuSheetPull = (
+  drag: MenuSheetDrag & { readonly scrolled: boolean },
+): { readonly reveal: number; readonly lowered: number; readonly reduced: boolean } => {
+  "worklet";
+  const { translationY, extraHeight, scrolled } = drag;
+  if (translationY <= 0) return { reveal: 1, lowered: 0, reduced: false };
+  const fold = menuSheetFold(drag);
+  if (scrolled || fold === 0) {
+    return { reveal: 1, lowered: translationY, reduced: fold > 0 && translationY >= fold };
+  }
+  return translationY < fold
+    ? { reveal: (fold - translationY) / extraHeight, lowered: 0, reduced: false }
+    : { reveal: 0, lowered: translationY - fold, reduced: true };
+};
+
+/** How long a released sheet is taken to carry on at the finger's speed, in seconds. */
+const MENU_SHEET_GLIDE = 0.2;
+
+/** A flick up at least this fast keeps the sheet expanded, in dp/s. */
+const MENU_SHEET_FLICK = 600;
+
+/**
+ * Where an expanded menu's sheet settles after a drag down: the nearest of its two heights and
+ * closed to where the finger's speed would carry it. A flick back up keeps it expanded, and so
+ * does a short drag when both heights are the same on screen.
+ */
+export const settleMenuSheet = (
+  drag: MenuSheetDrag & {
+    /** Speed when the finger lifted, in dp/s; positive is down. */
+    readonly velocityY: number;
+  },
+): "expanded" | "reduced" | "closed" => {
+  const { translationY, velocityY, reducedHeight } = drag;
+  if (velocityY <= -MENU_SHEET_FLICK) return "expanded";
+  const fold = menuSheetFold(drag);
+  const rest = translationY + velocityY * MENU_SHEET_GLIDE;
+  if (rest >= fold + reducedHeight / 2) return "closed";
+  return fold > 0 && rest >= fold / 2 ? "reduced" : "expanded";
+};
+
 /**
  * Below the anchor, or above it when the card wouldn't fit below; always a
  * margin clear of the system bars, but free to draw over the floating chrome
