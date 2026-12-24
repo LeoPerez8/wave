@@ -1,6 +1,6 @@
 /**
- * What Discover's Magic Queue row shows (docs/spec.md, "Discover's Magic
- * Queue row"): pages of nine seeds drawn from the Library's songs with a file
+ * What Discover's Magic Queue row shows (docs/spec.md, "Magic Queue's
+ * Home section"): pages of nine seeds drawn from the Library's songs with a file
  * and the YT Music entries of the owner's playlists (`magicQueuePages`), or,
  * while both are empty, nine streamed songs of the Artist mixes (the
  * cold-start ones seeded from YouTube Music's chart), so someone with

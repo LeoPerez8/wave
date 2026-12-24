@@ -29,7 +29,7 @@ export interface OnlineLyricsProps {
 }
 
 /**
- * Search's online lyrics (docs/spec.md, "Lyrics search"): the songs Genius finds for a query
+ * Search's online lyrics (docs/spec.md, story 50): the songs Genius finds for a query
  * of three or more words, asked by main once the typing pauses. A click plays the Library's
  * song or YT Music's, else opens the hit's Genius page; main decides which.
  */

@@ -240,7 +240,8 @@ again, and one recent search, which goes with no toast by design (#59).
 2026-10-15 and 191 thousand on 2026-12-24. Each feature's spec is its own GitHub issue, but its
 decisions were also written into this file, mostly under Implementation Decisions (151 thousand
 words). The split keeps the product decisions and the glossary, drops what only repeats the code,
-and updates the references to it across the repo (about 550 files).
+and leaves the references to it across the repo (about 550 files) as they are: `docs/spec.md` stays
+as an index that resolves a section, a bold lead or a story's number to its file.
 
 ## Ideas from @LeoPerez8 (2026-12-20, pending evaluation)
 

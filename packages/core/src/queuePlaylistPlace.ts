@@ -1,6 +1,6 @@
 /**
- * Which playlist entry a queue entry plays (docs/spec.md, Remove from Playlist
- * while listening): a song played from a playlist is that playlist's own
+ * Which playlist entry a queue entry plays (docs/spec.md, story 37a, on Remove
+ * from Playlist): a song played from a playlist is that playlist's own
  * entry, the one the play started from (`QueueContextItem`), so Remove from
  * Playlist on it removes that entry and not another copy of the song. Songs
  * that joined the queue another way (Play Next, Add to Queue, Magic Queue)
