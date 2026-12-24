@@ -255,3 +255,43 @@ test("the play's swipe says Remove, in red, and TalkBack hears Remove from Histo
   });
   assert.equal(swipeActionTone("removeFromHistory"), "destructive");
 });
+
+test("a song of a smart playlist the owner adjusts swipes left to take it out of that playlist", () => {
+  const item: ActionItem = { takesOut: true };
+  const here = "/library/smart/never-played";
+  assert.deepEqual(songRowSwipeDirections({ kind: "track", item, here }), {
+    right: "addToQueue",
+    left: "takeOut",
+  });
+  // Its menu offers the same entry, so the swipe never does what the menu wouldn't.
+  const menu = itemActions({ kind: "track", items: [item], here }).map((entry) => entry.action);
+  assert.ok(menu.includes("takeOut"));
+  assert.equal(menu.includes("delete"), true);
+  for (const setting of settings)
+    assert.deepEqual(
+      songRowSwipeDirections({ kind: "track", item, here }, setting),
+      rowSwipeActions(
+        separateSongEdits(itemActions({ kind: "track", items: [item], here })).map(
+          (entry) => entry.action,
+        ),
+        setting,
+      ),
+    );
+  // A missing song is taken out the same way, never removed from the Library by a swipe.
+  assert.equal(
+    songRowSwipeDirections({ kind: "track", item: { takesOut: true, missing: true }, here }).left,
+    "takeOut",
+  );
+});
+
+test("taking a song out reads Remove, in red, and TalkBack hears Remove from This Playlist", () => {
+  assert.deepEqual(swipeActionLabels("takeOut"), {
+    label: "Remove",
+    accessibilityLabel: "Remove from This Playlist",
+  });
+  assert.deepEqual(swipeActionLabels("takeOut", "pt-BR"), {
+    label: "Tirar",
+    accessibilityLabel: "Tirar desta playlist",
+  });
+  assert.equal(swipeActionTone("takeOut"), "destructive");
+});
