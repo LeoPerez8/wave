@@ -13,7 +13,7 @@ export interface Exception {
   };
 }
 export const LIBRARY_SEEDS = [
-  "library/LibraryStore.ts#playlistRecommendationInput",
+  "library/playlistStore.ts#playlistRecommendationInput",
   "library/playlistRecommendationSource.ts#playlistRecommendationInput",
   "library/playlistRecommendationInputs.ts#sharePlaylistRecommendationInputs",
   "library/playlistRecommendationInputs.ts#observePlaylistRecommendationInputs",
