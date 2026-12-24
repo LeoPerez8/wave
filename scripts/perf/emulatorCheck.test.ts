@@ -109,6 +109,28 @@ describe("checkLog", () => {
     ]);
   });
 
+  it("reads the timed kinds of a summary that counts every interaction, and needs one", () => {
+    const summary = (measurements: readonly { kind: TimingKind; firstFrameMs: number }[]) =>
+      speedSummaryLine({
+        since: Date.parse(SINCE),
+        version: "2.25.0-ti",
+        commit: "abc1234",
+        taps: [],
+        measurements: measurements.map((tap) => ({ ...tap, screen: "/" })),
+        screens: [],
+        interactions: [{ kind: "scroll", screen: "/albums/artist/[id]", count: 30 }],
+      })!;
+    const check = (text: string) =>
+      checkLog(line("2026-11-21T10:05:00.000Z", text, "I"), { since: SINCE, noiseMs: 25 });
+    const timed = check(summary([{ kind: "tab", firstFrameMs: 40 }]));
+    assert.deepEqual(
+      timed.kinds.map(({ kind, taps }) => [kind, taps]),
+      [["tab", 1]],
+    );
+    assert.equal(timed.ok, true);
+    assert.equal(check(summary([])).ok, false);
+  });
+
   it("fails when the run left no Speed since summary", () => {
     const verdict = checkLog("", { since: SINCE, noiseMs: 25 });
     assert.equal(verdict.ok, false);

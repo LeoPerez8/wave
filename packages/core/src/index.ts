@@ -3709,6 +3709,15 @@ export {
   type TimingZero,
 } from "./timing.ts";
 
+export {
+  createInteractionCounter,
+  interactionScreen,
+  TOUCH_GRACE_MS,
+  type CountedKind,
+  type InteractionCount,
+  type InteractionCounter,
+  type TimedInteraction,
+} from "./interactions.ts";
 export { SLOW_READ_BUDGET_MS, slowReadLine, slowReadsLine, type SlowRead } from "./slowRead.ts";
 export { lostTapLine } from "./lostTap.ts";
 export type { LostLinkTap, LostTapReason } from "./lostTap.ts";
