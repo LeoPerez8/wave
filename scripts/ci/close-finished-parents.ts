@@ -51,7 +51,7 @@ export function finishedParents(open: OpenIssue[]): OpenIssue[] {
       left.get(issue.id) === 0
     ) {
       finished.add(issue);
-      const parent = issue.parent ? issues.get(issue.parent.id) : undefined;
+      const parent: OpenIssue | undefined = issue.parent ? issues.get(issue.parent.id) : undefined;
       if (parent) left.set(parent.id, left.get(parent.id)! - 1);
       issue = parent;
     }
