@@ -36,7 +36,6 @@ export type SeekSource =
   /** Previous with more than a few seconds played: the song starts over. */
   | "previousRestart"
   | "undo"
-  | "restore"
   /** The queue ran out: paused back at the start of its last song. */
   | "queueEnd"
   /** The playing song going on streamed once its file was deleted, back where it was (`streamPlaying`, `filesStreamed`). */

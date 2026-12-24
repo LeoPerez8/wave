@@ -1,8 +1,63 @@
 diff --git a/react-native.js b/react-native.js
-index b3c5a30..a772ce7 100644
+index b3c5a30..56e3c83 100644
 --- a/react-native.js
 +++ b/react-native.js
-@@ -5793,17 +5793,20 @@ function ScrollAdjust() {
+@@ -4727,12 +4727,14 @@ function runOrScheduleMVCPRecalculate(ctx) {
+     calculateItemsInView(ctx, { doMVCP: true });
+   }
+ }
+-function updateOtherAxisSizeIfNeeded(ctx, sizeObj, horizontal) {
++function updateOtherAxisSizeIfNeeded(ctx, itemKey, sizeObj, horizontal) {
+   const state = ctx.state;
+   if (state.needsOtherAxisSize) {
+-    const otherAxisSize = horizontal ? sizeObj.height : sizeObj.width;
+-    const currentOtherAxisSize = peek$(ctx, "otherAxisSize");
+-    if (!currentOtherAxisSize || otherAxisSize > currentOtherAxisSize) {
++    const sizes = state.otherAxisSizes || (state.otherAxisSizes = /* @__PURE__ */ new Map());
++    sizes.set(itemKey, horizontal ? sizeObj.height : sizeObj.width);
++    // Wave: the tallest item's size now, not the largest any had: smaller text shortens it (#2755).
++    const otherAxisSize = Math.max(...sizes.values());
++    if (otherAxisSize !== peek$(ctx, "otherAxisSize")) {
+       set$(ctx, "otherAxisSize", otherAxisSize);
+     }
+   }
+@@ -4791,7 +4793,16 @@ function updateItemSizesBatch(ctx, measurements) {
+   var _a3;
+   const state = ctx.state;
+   const result = {};
+-  for (const measurement of measurements) {
++  // Wave: Android measures the containers of a list in a hidden tab as 0x0. They keep the size they
++  // last had, which is theirs once shown unless Android tells another; one never laid out has none
++  // until then (#2755).
++  const laidOut = state.laidOutContainers || (state.laidOutContainers = /* @__PURE__ */ new Map());
++  for (const measured of measurements) {
++    const isLaidOut = measured.size.width > 0 || measured.size.height > 0;
++    const size = isLaidOut ? measured.size : laidOut.get(measured.containerId);
++    if (!size) continue;
++    laidOut.set(measured.containerId, size);
++    const measurement = { ...measured, size };
+     const ownsMeasuredItem = measurement.containerId === void 0 || peek$(ctx, `containerItemKey${measurement.containerId}`) === measurement.itemKey;
+     if (ownsMeasuredItem) {
+       const index = state.indexByKey.get(measurement.itemKey);
+@@ -4833,7 +4844,7 @@ function applyItemSize(ctx, itemKey, sizeObj, resolvedMeasurementItem) {
+     }
+     const size2 = resolvedMeasurementItem.fixedItemSize;
+     if (size2 !== void 0 && size2 === sizesKnown.get(itemKey)) {
+-      updateOtherAxisSizeIfNeeded(ctx, sizeObj, horizontal);
++      updateOtherAxisSizeIfNeeded(ctx, itemKey, sizeObj, horizontal);
+       return { didMeasureUserScrollAnchorResetItem };
+     }
+   }
+@@ -4864,7 +4875,7 @@ function applyItemSize(ctx, itemKey, sizeObj, resolvedMeasurementItem) {
+   if (minIndexSizeChanged !== void 0) {
+     state.minIndexSizeChanged = state.minIndexSizeChanged !== void 0 ? Math.min(state.minIndexSizeChanged, minIndexSizeChanged) : minIndexSizeChanged;
+   }
+-  updateOtherAxisSizeIfNeeded(ctx, sizeObj, horizontal);
++  updateOtherAxisSizeIfNeeded(ctx, itemKey, sizeObj, horizontal);
+   if (didContainersLayout || checkAllSizesKnown(state, state.startBuffered, state.endBuffered)) {
+     const canMaintainScrollAtEnd = shouldMaintainScrollAtEnd && !!(maintainScrollAtEnd == null ? void 0 : maintainScrollAtEnd.onItemLayout);
+     return {
+@@ -5793,17 +5804,20 @@ function ScrollAdjust() {
    const ctx = useStateContext();
    const bias = 1e7;
    const [scrollAdjust, scrollAdjustUserOffset] = useArr$(["scrollAdjust", "scrollAdjustUserOffset"]);
@@ -26,7 +81,26 @@ index b3c5a30..a772ce7 100644
        }
      }
    );
-@@ -6717,9 +6720,9 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
+@@ -6279,7 +6293,9 @@ function handleLayout(ctx, layoutParam, setCanRender) {
+     checkThresholds(ctx);
+     if (state) {
+       const crossAxisPadding = state.props.horizontal ? (state.props.stylePaddingTop || 0) + (state.props.stylePaddingBottom || 0) : (state.props.stylePaddingLeft || 0) + (state.props.stylePaddingRight || 0);
+-      state.needsOtherAxisSize = otherAxisSize - crossAxisPadding < 10;
++      // Wave: a row that took its height from its items goes on taking it. The height it was given
++      // counted as its own from its first layout on, so taller items were cut off (#2755).
++      state.needsOtherAxisSize = otherAxisSize - crossAxisPadding < 10 || !!state.props.horizontal && !!state.needsOtherAxisSize;
+     }
+     if (IS_DEV && measuredLength === 0) {
+       warnDevOnce(
+@@ -6710,6 +6726,7 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
+     const mode = (_a3 = options == null ? void 0 : options.mode) != null ? _a3 : "sizes";
+     state.sizes.clear();
+     state.sizesKnown.clear();
++    state.otherAxisSizes = void 0;
+     invalidateContainerFixedItemSizes(state);
+     for (const key in state.averageSizes) {
+       delete state.averageSizes[key];
+@@ -6717,9 +6734,9 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
      state.minIndexSizeChanged = 0;
      state.scrollForNextCalculateItemsInView = void 0;
      state.pendingTotalSize = void 0;
@@ -39,10 +113,65 @@ index b3c5a30..a772ce7 100644
        state.idCache.length = 0;
        state.positions.length = 0;
 diff --git a/react-native.mjs b/react-native.mjs
-index 40e87cd..a2b782e 100644
+index 40e87cd..ed6d15a 100644
 --- a/react-native.mjs
 +++ b/react-native.mjs
-@@ -5772,17 +5772,20 @@ function ScrollAdjust() {
+@@ -4706,12 +4706,14 @@ function runOrScheduleMVCPRecalculate(ctx) {
+     calculateItemsInView(ctx, { doMVCP: true });
+   }
+ }
+-function updateOtherAxisSizeIfNeeded(ctx, sizeObj, horizontal) {
++function updateOtherAxisSizeIfNeeded(ctx, itemKey, sizeObj, horizontal) {
+   const state = ctx.state;
+   if (state.needsOtherAxisSize) {
+-    const otherAxisSize = horizontal ? sizeObj.height : sizeObj.width;
+-    const currentOtherAxisSize = peek$(ctx, "otherAxisSize");
+-    if (!currentOtherAxisSize || otherAxisSize > currentOtherAxisSize) {
++    const sizes = state.otherAxisSizes || (state.otherAxisSizes = /* @__PURE__ */ new Map());
++    sizes.set(itemKey, horizontal ? sizeObj.height : sizeObj.width);
++    // Wave: the tallest item's size now, not the largest any had: smaller text shortens it (#2755).
++    const otherAxisSize = Math.max(...sizes.values());
++    if (otherAxisSize !== peek$(ctx, "otherAxisSize")) {
+       set$(ctx, "otherAxisSize", otherAxisSize);
+     }
+   }
+@@ -4770,7 +4772,16 @@ function updateItemSizesBatch(ctx, measurements) {
+   var _a3;
+   const state = ctx.state;
+   const result = {};
+-  for (const measurement of measurements) {
++  // Wave: Android measures the containers of a list in a hidden tab as 0x0. They keep the size they
++  // last had, which is theirs once shown unless Android tells another; one never laid out has none
++  // until then (#2755).
++  const laidOut = state.laidOutContainers || (state.laidOutContainers = /* @__PURE__ */ new Map());
++  for (const measured of measurements) {
++    const isLaidOut = measured.size.width > 0 || measured.size.height > 0;
++    const size = isLaidOut ? measured.size : laidOut.get(measured.containerId);
++    if (!size) continue;
++    laidOut.set(measured.containerId, size);
++    const measurement = { ...measured, size };
+     const ownsMeasuredItem = measurement.containerId === void 0 || peek$(ctx, `containerItemKey${measurement.containerId}`) === measurement.itemKey;
+     if (ownsMeasuredItem) {
+       const index = state.indexByKey.get(measurement.itemKey);
+@@ -4812,7 +4823,7 @@ function applyItemSize(ctx, itemKey, sizeObj, resolvedMeasurementItem) {
+     }
+     const size2 = resolvedMeasurementItem.fixedItemSize;
+     if (size2 !== void 0 && size2 === sizesKnown.get(itemKey)) {
+-      updateOtherAxisSizeIfNeeded(ctx, sizeObj, horizontal);
++      updateOtherAxisSizeIfNeeded(ctx, itemKey, sizeObj, horizontal);
+       return { didMeasureUserScrollAnchorResetItem };
+     }
+   }
+@@ -4843,7 +4854,7 @@ function applyItemSize(ctx, itemKey, sizeObj, resolvedMeasurementItem) {
+   if (minIndexSizeChanged !== void 0) {
+     state.minIndexSizeChanged = state.minIndexSizeChanged !== void 0 ? Math.min(state.minIndexSizeChanged, minIndexSizeChanged) : minIndexSizeChanged;
+   }
+-  updateOtherAxisSizeIfNeeded(ctx, sizeObj, horizontal);
++  updateOtherAxisSizeIfNeeded(ctx, itemKey, sizeObj, horizontal);
+   if (didContainersLayout || checkAllSizesKnown(state, state.startBuffered, state.endBuffered)) {
+     const canMaintainScrollAtEnd = shouldMaintainScrollAtEnd && !!(maintainScrollAtEnd == null ? void 0 : maintainScrollAtEnd.onItemLayout);
+     return {
+@@ -5772,17 +5783,20 @@ function ScrollAdjust() {
    const ctx = useStateContext();
    const bias = 1e7;
    const [scrollAdjust, scrollAdjustUserOffset] = useArr$(["scrollAdjust", "scrollAdjustUserOffset"]);
@@ -66,7 +195,26 @@ index 40e87cd..a2b782e 100644
        }
      }
    );
-@@ -6696,9 +6699,9 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
+@@ -6258,7 +6272,9 @@ function handleLayout(ctx, layoutParam, setCanRender) {
+     checkThresholds(ctx);
+     if (state) {
+       const crossAxisPadding = state.props.horizontal ? (state.props.stylePaddingTop || 0) + (state.props.stylePaddingBottom || 0) : (state.props.stylePaddingLeft || 0) + (state.props.stylePaddingRight || 0);
+-      state.needsOtherAxisSize = otherAxisSize - crossAxisPadding < 10;
++      // Wave: a row that took its height from its items goes on taking it. The height it was given
++      // counted as its own from its first layout on, so taller items were cut off (#2755).
++      state.needsOtherAxisSize = otherAxisSize - crossAxisPadding < 10 || !!state.props.horizontal && !!state.needsOtherAxisSize;
+     }
+     if (IS_DEV && measuredLength === 0) {
+       warnDevOnce(
+@@ -6689,6 +6705,7 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
+     const mode = (_a3 = options == null ? void 0 : options.mode) != null ? _a3 : "sizes";
+     state.sizes.clear();
+     state.sizesKnown.clear();
++    state.otherAxisSizes = void 0;
+     invalidateContainerFixedItemSizes(state);
+     for (const key in state.averageSizes) {
+       delete state.averageSizes[key];
+@@ -6696,9 +6713,9 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
      state.minIndexSizeChanged = 0;
      state.scrollForNextCalculateItemsInView = void 0;
      state.pendingTotalSize = void 0;

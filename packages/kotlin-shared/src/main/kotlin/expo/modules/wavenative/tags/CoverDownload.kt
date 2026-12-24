@@ -1,5 +1,6 @@
 package expo.modules.wavenative.tags
 
+import expo.modules.wavenative.net.closeUnread
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
@@ -19,9 +20,13 @@ object CoverDownload {
 
   private const val MAX_REDIRECTS = 3
 
-  fun fetch(url: String, timeoutMs: Int = 2_000): ByteArray {
+  fun fetch(
+    url: String,
+    timeoutMs: Int = 2_000,
+    connect: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection },
+  ): ByteArray {
     val deadline = System.nanoTime() + timeoutMs * 1_000_000L
-    val connection = open(url, timeoutMs)
+    val connection = connect(URL(url)).limited(timeoutMs)
     try {
       return read(connection, deadline, timeoutMs, MAX_BYTES)
     } finally {
@@ -52,10 +57,11 @@ object CoverDownload {
       check(allowed(address)) { "The cover's address isn't allowed" }
       val left = ((deadline - System.nanoTime()) / 1_000_000L).toInt()
       check(left > 0) { "The cover took longer than $timeoutMs ms" }
-      val connection = open(address, left).apply { instanceFollowRedirects = false }
+      val connection = (URL(address).openConnection() as HttpURLConnection).limited(left).apply { instanceFollowRedirects = false }
       try {
         if (connection.responseCode !in REDIRECTS) return read(connection, deadline, timeoutMs, maxBytes)
         address = URL(URL(address), checkNotNull(connection.getHeaderField("Location"))).toString()
+        connection.closeUnread()
       } finally {
         connection.disconnect()
       }
@@ -63,7 +69,7 @@ object CoverDownload {
     error("The cover redirects too many times")
   }
 
-  private fun open(url: String, timeoutMs: Int) = (URL(url).openConnection() as HttpURLConnection).apply {
+  private fun HttpURLConnection.limited(timeoutMs: Int) = apply {
     connectTimeout = timeoutMs
     readTimeout = timeoutMs
   }
@@ -71,7 +77,11 @@ object CoverDownload {
   private val REDIRECTS = setOf(301, 302, 303, 307, 308)
 
   private fun read(connection: HttpURLConnection, deadline: Long, timeoutMs: Int, maxBytes: Int): ByteArray {
-    check(connection.responseCode == 200)
+    val status = connection.responseCode
+    if (status != 200) {
+      connection.closeUnread()
+      error("The cover's address answered http $status")
+    }
     return connection.inputStream.use { input ->
       val output = ByteArrayOutputStream()
       val buffer = ByteArray(8192)

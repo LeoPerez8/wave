@@ -21,6 +21,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 
+import type { NativeSyncStep } from "../native/wavePlayer.ts";
 import { queueStubs } from "../perf/queueStubs.ts";
 import { loadWithStubs, stubModule } from "../perf/renderHarness.ts";
 import type { QueueTrack } from "./queueTracks.ts";
@@ -59,6 +60,10 @@ const phone = {
   /** While set, the player's answer to a write waits for it. */
   playerHolds: null as Promise<void> | null,
   loadFails: false,
+  /** Play is tapped the moment the player holds a song. */
+  playsOnceLoaded: false,
+  /** The song and place the player first sounded at, in this process. */
+  heard: null as { key: string | undefined; positionMs: number } | null,
   wavePlayer: null as unknown,
 };
 phone.wavePlayer = new Proxy(
@@ -69,6 +74,13 @@ phone.wavePlayer = new Proxy(
     savedQueue: async () => null,
     savedQueueSource: () => null,
     takeResumed: () => false,
+    applySync: async (steps: readonly NativeSyncStep[]) => {
+      const step = steps.find(({ type }) => type === "replace");
+      if (step === undefined) return null;
+      const key = step.keys?.[step.index ?? 0];
+      if (phone.playsOnceLoaded) phone.heard ??= { key, positionMs: step.positionMs ?? 0 };
+      return key;
+    },
     saveQueue: async (queue: string | null, _metadata: string | null, index: number | null) => {
       const fails = phone.playerFails;
       if (!fails) phone.playerWrites.push({ queue, index });
@@ -189,6 +201,8 @@ const startProcess = async ({ headless = false } = {}) => {
     },
     /** The reload Install Now asks for, up to where the process is replaced. */
     reload: () => reload.prepareReload({ playing: true, now: 1 }),
+    /** Where the player is told to start the playing song when it next loads it. */
+    pendingStart: () => queue.queueState.get().pendingStart,
     entries: () => queue.queueState.get().entries.map(({ trackId }) => trackId.slice(3)),
   };
 };
@@ -230,6 +244,8 @@ beforeEach(async () => {
   phone.playerFails = false;
   phone.playerHolds = null;
   phone.loadFails = false;
+  phone.playsOnceLoaded = false;
+  phone.heard = null;
 });
 afterEach(() => {
   kill();
@@ -407,4 +423,28 @@ test("leaving before anything was saved keeps the stored queue", async () => {
   assert.deepEqual(next.entries(), []);
   await leave();
   assert.deepEqual(library().songs, ["a", "b"]);
+});
+
+test("Play the moment the saved song is loaded goes on from its place (#2756)", async () => {
+  const wave = await startProcess();
+  await wave.play("a", "b");
+  await wave.skip();
+  await wave.settle();
+  savePlayback(db, { positionMs: 61_000 }, 1);
+  phone.playsOnceLoaded = true;
+  const next = await startProcess();
+  assert.equal(phone.heard?.positionMs, 61_000);
+  // The place was used: nothing takes the song back to it later.
+  assert.equal(next.pendingStart(), undefined);
+});
+
+test("a song played after the restore starts at its start, the saved one too (#2756)", async () => {
+  const wave = await startProcess();
+  await wave.play("a", "b");
+  await wave.settle();
+  savePlayback(db, { positionMs: 61_000 }, 1);
+  const next = await startProcess();
+  phone.playsOnceLoaded = true;
+  await next.play("a", "c");
+  assert.equal(phone.heard?.positionMs, 0);
 });
