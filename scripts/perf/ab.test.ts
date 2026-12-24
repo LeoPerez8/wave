@@ -88,6 +88,26 @@ describe("sampleOf", () => {
   });
 });
 
+describe("sampleOf on the new screen's frame", () => {
+  it("takes when the settled interaction's own screen was drawn, not the first frame of any kind", () => {
+    const mark = JSON.stringify({
+      outcome: "settled",
+      inputMs: 1000,
+      contentMs: 1120,
+      drawMs: 1151,
+    });
+    const sample = sampleOf(step({ firstFrameMs: 40, interactionMarks: [mark] }));
+    assert.equal(sample.screenDrawnMs, 151);
+    assert.equal(sample.firstContentMs, 120);
+  });
+
+  it("is null, never the first frame, when the mark has no drawn time", () => {
+    const mark = JSON.stringify({ outcome: "settled", inputMs: 1000, contentMs: 1120 });
+    assert.equal(sampleOf(step({ interactionMarks: [mark] })).screenDrawnMs, null);
+    assert.equal(sampleOf(step({})).screenDrawnMs, null);
+  });
+});
+
 describe("compareArms", () => {
   const arm = (ui: number, busy = false): ArmStep[] =>
     Array.from({ length: 6 }, (_, i) => ({
