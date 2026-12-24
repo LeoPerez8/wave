@@ -14,12 +14,12 @@ const LIMITS: Record<string, number> = {
   "docs/spec.md": 6250,
 
   // YT Music, imports and links (#2771)
-  "docs/spec/yt-music.md": 7300,
-  "docs/spec/yt-music-downloads.md": 7250,
-  "docs/spec/artist-and-album-pages.md": 8500,
-  "docs/spec/importing.md": 9700,
-  "docs/spec/links-and-sharing.md": 7550,
-  "docs/spec/music-accounts.md": 1800,
+  "docs/spec/yt-music.md": 5250,
+  "docs/spec/yt-music-downloads.md": 4700,
+  "docs/spec/artist-and-album-pages.md": 5200,
+  "docs/spec/importing.md": 7050,
+  "docs/spec/links-and-sharing.md": 6250,
+  "docs/spec/music-accounts.md": 1350,
 
   // Playback, recommendations and lyrics (#2772)
   "docs/spec/playback.md": 5850,
