@@ -193,28 +193,33 @@ const crossOffReads = (
   const left = new Set([...unread.values()].map(({ name }) => name));
   crossOffNames(reads.names.filter(({ name, direct }) => !direct && left.has(name)));
 
-  const members = new Map<Type, readonly Symbol[]>();
-  /** The entries of the group [type] is, none for any other type. */
-  const entriesOf = (type: Type): readonly Symbol[] => {
-    const all = members.get(type) ?? checker.getPropertiesOfType(type);
-    members.set(type, all);
-    return all.filter((symbol) => declaredAt(symbol).length > 0);
+  const members = new Map<Type, readonly Symbol[] | null>();
+  /** The entries of the group [type] is: none for any other type, null for a list. */
+  const entriesOf = (type: Type): readonly Symbol[] | null => {
+    const known = members.get(type);
+    if (known !== undefined) return known;
+    const object = checker.getNonNullableType(type);
+    const own =
+      !object || checker.isArrayLikeType(object)
+        ? null
+        : checker.getPropertiesOfType(object).filter((symbol) => declaredAt(symbol).length > 0);
+    members.set(type, own);
+    return own;
   };
   const others = reads.others.filter(({ name }) => name === null || left.has(name));
   const types = checker.getTypeAtLocation(others.map(({ from }) => from));
   const indexes = checker.getTypeAtLocation(others.map(({ at }) => at));
   others.forEach(({ name, from }, i) => {
-    const type = types[i] && checker.getNonNullableType(types[i]);
-    if (!type || checker.isArrayLikeType(type)) return;
+    const own = types[i] && entriesOf(types[i]);
+    if (!own) return;
     const keys = name === null ? keysOf(indexes[i]) : new Set([name]);
-    const own = entriesOf(type);
     // A key only known at run time can name any entry of the group.
     for (const symbol of own) if (keys === null || keys.has(symbol.name)) crossOff(symbol);
     if (keys !== null && (own.length === 0 || isIdentifier(from))) handed.push({ from, keys });
   });
   // `{ id, ...periods[id] }` reads the whole group.
   checker.getTypeAtLocation(reads.spreads).forEach((type) => {
-    if (type) entriesOf(type).forEach(crossOff);
+    if (type) entriesOf(type)?.forEach(crossOff);
   });
 
   return handed;
@@ -316,15 +321,20 @@ export const unusedStrings = (
     const texts = Object.values(others);
     for (const [declared, entry] of unread)
       if (texts.some((text) => namedOutside(entry, text))) unread.delete(declared);
-    opened.forEach((project, i) => crossOffHanded(project, unread, handed[i]!));
-    const left = [...unread.values()];
-    const covers = (key: string, path: string) => path === key || path.startsWith(`${key}.`);
     const exemptions = Object.keys(exempt);
+    const covering = ({ path }: Entry) =>
+      exemptions.find((key) => path === key || path.startsWith(`${key}.`));
+    const needed = new Set<string>();
+    for (const [declared, entry] of unread) {
+      const exemption = covering(entry);
+      if (exemption === undefined) continue;
+      needed.add(exemption);
+      unread.delete(declared);
+    }
+    opened.forEach((project, i) => crossOffHanded(project, unread, handed[i]!));
     return {
-      unused: left
-        .map(({ path }) => path)
-        .filter((path) => !exemptions.some((key) => covers(key, path))),
-      staleExemptions: exemptions.filter((key) => !left.some(({ path }) => covers(key, path))),
+      unused: [...unread.values()].map(({ path }) => path),
+      staleExemptions: exemptions.filter((key) => !needed.has(key)),
     };
   } finally {
     api.close();
