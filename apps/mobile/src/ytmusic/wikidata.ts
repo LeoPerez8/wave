@@ -5,6 +5,7 @@
  * answers (`lookUpArtistAwards`); this only sends them.
  */
 import {
+  WIKIDATA_USER_AGENT,
   wikidataQueryUrl,
   wikipediaAwardsUrl,
   type WikidataAsk,
@@ -18,9 +19,6 @@ export class WikidataRequestError extends Data.TaggedError("WikidataRequestError
   readonly reason: "offline" | "failed";
 }> {}
 
-/** Says who asks, as Wikimedia's policy wants, with nothing about the owner. */
-const USER_AGENT = "Wave/1.0 (music player)";
-
 /**
  * One request to [url], sent once [canSend] still holds (checked as it runs): one that can't be
  * sent fails as offline and sends nothing, and one not answered with a 200 fails. Interrupted, the
@@ -31,7 +29,7 @@ const askOnce = (url: string, accept: string, canSend: () => boolean) =>
     if (!canSend()) return yield* new WikidataRequestError({ reason: "offline" });
     const response = yield* Effect.tryPromise({
       try: (signal) =>
-        fetch(url, { headers: { Accept: accept, "User-Agent": USER_AGENT }, signal }),
+        fetch(url, { headers: { Accept: accept, "User-Agent": WIKIDATA_USER_AGENT }, signal }),
       catch: () => new WikidataRequestError({ reason: "failed" }),
     });
     if (response.status !== 200) return yield* new WikidataRequestError({ reason: "failed" });

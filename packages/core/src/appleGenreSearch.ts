@@ -18,6 +18,7 @@ import {
 } from "./lyricsAndGenre.ts";
 import { isSameRecording, type RecordingMatchSide } from "./recordingMatch.ts";
 import { isRecord } from "./storedJson.ts";
+import { catalogueArtistOf, type MatchedArtist } from "./wikidataGenres.ts";
 
 /** Requests a device makes to the Search API in a minute at most: under the ~20 Apple states. */
 export const APPLE_SEARCH_REQUESTS_PER_MINUTE = 18;
@@ -72,6 +73,8 @@ export const appleSearchQueries = (recording: RecordingMatchSide): AppleSearchQu
 /** A song in a Search API response, as matching compares it, with its primary genre. */
 export interface AppleSearchTrack extends RecordingMatchSide {
   readonly trackId: number;
+  /** Apple's id for the credited artist; absent when the response gives none. */
+  readonly artistId?: number;
   readonly trackNumber?: number;
   readonly discNumber?: number;
   readonly discCount?: number;
@@ -99,6 +102,7 @@ export const appleSearchTracks = (response: unknown): AppleSearchTrack[] | null 
     return [
       {
         trackId: result.trackId,
+        ...(positive(result.artistId) ? { artistId: result.artistId } : {}),
         ...(positive(result.trackNumber) ? { trackNumber: result.trackNumber } : {}),
         ...(positive(result.discNumber) ? { discNumber: result.discNumber } : {}),
         ...(positive(result.discCount) ? { discCount: result.discCount } : {}),
@@ -182,6 +186,11 @@ export interface AppleGenreFinding {
   readonly trackIds: readonly number[];
   /** Their primary genres, as Apple names them, each once. */
   readonly genreNames: readonly string[];
+  /**
+   * The recording's lead artist on Apple, proven by those tracks (`catalogueArtistOf`); null when
+   * they name none or several, absent from an answer older than `apple/2`.
+   */
+  readonly artist?: MatchedArtist | null | undefined;
 }
 
 /** The tracks of [tracks] that are [recording] (`isSameRecording`) and their genres. */
@@ -194,7 +203,20 @@ export const appleStrictGenreNames = (
   for (const { genreName } of matches)
     if (genreName !== null && !names.has(genreName.toLowerCase()))
       names.set(genreName.toLowerCase(), genreName);
-  return { trackIds: matches.map((track) => track.trackId), genreNames: [...names.values()] };
+  const artists = new Map(
+    matches.flatMap(({ artistId, credit }) => {
+      const artist =
+        artistId === undefined
+          ? null
+          : catalogueArtistOf(recording, { id: artistId, name: credit });
+      return artist === null ? [] : [[artist.id, artist] as const];
+    }),
+  );
+  return {
+    trackIds: matches.map((track) => track.trackId),
+    genreNames: [...names.values()],
+    artist: artists.size === 1 ? [...artists.values()][0]! : null,
+  };
 };
 
 const APPLE_RIGHTS =

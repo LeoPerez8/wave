@@ -26,6 +26,9 @@ export const WIKIDATA_AWARDS_LOOKUP = 3;
 /** Wikidata's public SPARQL endpoint, asked with no key. */
 export const WIKIDATA_SPARQL_URL = "https://query.wikidata.org/sparql";
 
+/** Says who asks, as Wikimedia's policy wants, with nothing about the listener. */
+export const WIKIDATA_USER_AGENT = "Wave/1.0 (music player)";
+
 /** An item's label in the two languages Wave reads in; either can be missing. */
 export interface WikidataLabels {
   /** English, else Wikidata's multilingual default label. */
@@ -199,7 +202,7 @@ export const wikidataQueryUrl = (query: string): string =>
 type Binding = Readonly<Record<string, { readonly value?: unknown } | undefined>>;
 
 /** The rows of a SPARQL JSON [answer], or null when it isn't one. */
-const bindingsOf = (answer: unknown): readonly Binding[] | null => {
+export const sparqlRows = (answer: unknown): readonly Binding[] | null => {
   if (typeof answer !== "object" || answer === null) return null;
   const results = (answer as { readonly results?: unknown }).results;
   if (typeof results !== "object" || results === null) return null;
@@ -210,7 +213,7 @@ const bindingsOf = (answer: unknown): readonly Binding[] | null => {
 };
 
 /** A variable's value as text, or undefined when it's unbound or blank. */
-const valueOf = (row: Binding, variable: string): string | undefined => {
+export const sparqlValue = (row: Binding, variable: string): string | undefined => {
   const value = row[variable]?.value;
   return typeof value === "string" && value.trim() !== "" ? value.trim() : undefined;
 };
@@ -218,13 +221,13 @@ const valueOf = (row: Binding, variable: string): string | undefined => {
 const ENTITY = /^https?:\/\/www\.wikidata\.org\/entity\/(Q[0-9]+)$/;
 
 /** An entity variable's item id ("Q41254"), or undefined. */
-const itemOf = (row: Binding, variable: string): string | undefined =>
-  ENTITY.exec(valueOf(row, variable) ?? "")?.[1];
+export const sparqlItem = (row: Binding, variable: string): string | undefined =>
+  ENTITY.exec(sparqlValue(row, variable) ?? "")?.[1];
 
 /** A variable's labels from its per-language label variables. */
 const labelsOf = (row: Binding, variable: string): WikidataLabels => {
-  const en = valueOf(row, `${variable}_en`) ?? valueOf(row, `${variable}_mul`);
-  const pt = valueOf(row, `${variable}_ptbr`) ?? valueOf(row, `${variable}_pt`);
+  const en = sparqlValue(row, `${variable}_en`) ?? sparqlValue(row, `${variable}_mul`);
+  const pt = sparqlValue(row, `${variable}_ptbr`) ?? sparqlValue(row, `${variable}_pt`);
   return { ...(en === undefined ? {} : { en }), ...(pt === undefined ? {} : { pt }) };
 };
 
@@ -241,18 +244,18 @@ const yearOf = (time: string | undefined): number | null => {
  * or no match when no row names an artist, or unreadable for anything that isn't a SPARQL answer.
  */
 export const wikidataAwardWins = (answer: unknown): WikidataAwardsRead => {
-  const rows = bindingsOf(answer);
+  const rows = sparqlRows(answer);
   if (rows === null) return { status: "unreadable" };
   let item: string | undefined;
   const wins = new Map<string, WikidataAwardWin>();
   for (const row of rows) {
-    item ??= itemOf(row, "item");
-    const statement = valueOf(row, "st");
-    const award = itemOf(row, "award");
-    const workValue = valueOf(row, "work");
+    item ??= sparqlItem(row, "item");
+    const statement = sparqlValue(row, "st");
+    const award = sparqlItem(row, "award");
+    const workValue = sparqlValue(row, "work");
     const key = `${statement} ${workValue ?? ""}`;
     if (statement === undefined || award === undefined || wins.has(key)) continue;
-    const group = itemOf(row, "group");
+    const group = sparqlItem(row, "group");
     const work = workValue === undefined ? null : labelsOf(row, "work");
     wins.set(key, {
       award: { id: award, labels: labelsOf(row, "award") },
@@ -260,7 +263,7 @@ export const wikidataAwardWins = (answer: unknown): WikidataAwardsRead => {
         group === undefined || group === award
           ? null
           : { id: group, labels: labelsOf(row, "group") },
-      year: yearOf(valueOf(row, "time")),
+      year: yearOf(sparqlValue(row, "time")),
       work,
     });
   }
@@ -274,7 +277,7 @@ export const wikidataAwardWins = (answer: unknown): WikidataAwardsRead => {
  * musical group has that name, else null, so a namesake's awards never show.
  */
 export const wikidataArtistMatch = (answer: unknown): string | null => {
-  const items = new Set((bindingsOf(answer) ?? []).flatMap((row) => itemOf(row, "item") ?? []));
+  const items = new Set((sparqlRows(answer) ?? []).flatMap((row) => sparqlItem(row, "item") ?? []));
   return items.size === 1 ? [...items][0]! : null;
 };
 

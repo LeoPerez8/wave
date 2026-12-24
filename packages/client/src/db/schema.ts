@@ -1624,8 +1624,30 @@ export const genreSourceAnswers = sqliteTable(
       .$type<import("@wave/core").GenreSourceAnswer>()
       .notNull(),
     checkedAt: integer("checked_at").notNull(),
+    /** The recording's lead artist (Core's `genreArtistKey`), to find their other songs' answers. */
+    artist: text("artist"),
   },
-  (t) => [primaryKey({ columns: [t.recording, t.source] })],
+  (t) => [
+    primaryKey({ columns: [t.recording, t.source] }),
+    index("genre_source_answers_artist_idx").on(t.artist),
+  ],
+);
+
+/**
+ * Each answer about an artist, by their id in a catalogue: one serves all their songs (#2809).
+ * This device only.
+ */
+export const genreArtistAnswers = sqliteTable(
+  "genre_artist_answers",
+  {
+    catalogue: text("catalogue", { enum: ["deezer", "apple"] }).notNull(),
+    artistId: integer("artist_id").notNull(),
+    source: text("source").notNull(),
+    answer: text("answer", { mode: "json" })
+      .$type<import("@wave/core").GenreSourceAnswer>()
+      .notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.catalogue, t.artistId, t.source] })],
 );
 
 /**

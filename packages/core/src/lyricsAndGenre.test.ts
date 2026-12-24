@@ -261,6 +261,7 @@ describe("deezerTrackCandidates", () => {
           trackId: 138539981,
           title: "Karma Police",
           artist: "Radiohead",
+          artistId: 399,
           album: "OK Computer",
           albumId: 14879699,
           durationMs: 264_000,

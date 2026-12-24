@@ -78,26 +78,46 @@ const DASHED_VERSION_NOTE =
 const BRACKETED_NOTE = /\s*(?:\([^)]*\)|\[[^\]]*\])/gu;
 
 /**
- * A title as matching compares it (see the module's rules). An "Artist - Title" upload keeps
+ * [title] without the notes that say nothing about the recording. An "Artist - Title" upload keeps
  * only the side that isn't one of [credit]'s artists.
  */
-const matchTitle = (title: string, credit: string): string => {
-  let bare = title.replace(NOISE_NOTE, "").replace(/\s*[|｜].*$/u, "");
+const songSide = (title: string, credit: string): string => {
+  const bare = title.replace(NOISE_NOTE, "").replace(/\s*[|｜].*$/u, "");
   const parts = bare.split(DASH);
-  if (parts.length === 2) {
-    const artists = new Set(creditAliases(credit));
-    const isArtist = (part: string) => creditAliases(part).some((name) => artists.has(name));
-    const [first = "", second = ""] = parts;
-    if (isArtist(first) && !isArtist(second)) bare = second;
-    else if (isArtist(second) && !isArtist(first)) bare = first;
-  }
-  bare = bare
+  if (parts.length !== 2) return bare;
+  const artists = new Set(creditAliases(credit));
+  const isArtist = (part: string) => creditAliases(part).some((name) => artists.has(name));
+  const [first = "", second = ""] = parts;
+  if (isArtist(first) && !isArtist(second)) return second;
+  return isArtist(second) && !isArtist(first) ? first : bare;
+};
+
+/** A title as matching compares it (see the module's rules). */
+const matchTitle = (title: string, credit: string): string => {
+  const bare = songSide(title, credit)
     .replace(TRAILING_GUEST, "")
     .replace(DASHED_VERSION_NOTE, "")
     .replace(BRACKETED_NOTE, "")
     .trim();
   return artistPhotoName(bare === "" ? title : bare);
 };
+
+/** What a note says when the recording is still the original. */
+const SAME_RECORDING_NOTE =
+  "(?:(?:\\d{4}\\s+)?(?:digital(?:ly)?\\s+)?remaster(?:ed)?(?:\\s+\\d{4})?(?:\\s+version)?|(?:album|original|explicit|clean|lp)\\s+version|explicit|mono|stereo|bonus track|radio edit|from\\s[^()[\\]]+)";
+const SAME_RECORDING_NOTES = new RegExp(
+  `\\s*(?:\\(${SAME_RECORDING_NOTE}\\)|\\[${SAME_RECORDING_NOTE}\\]|\\s[-–—]\\s+${SAME_RECORDING_NOTE}\\s*$)`,
+  "giu",
+);
+
+/**
+ * A title compared in full: like `matchTitle`, but it keeps every note that may name another
+ * version ("(Skrillex Edit)", "- Live"), so only the same version's title equals it.
+ */
+export const exactTitle = (title: string, credit: string): string =>
+  artistPhotoName(
+    songSide(title, credit).replace(TRAILING_GUEST, "").replace(SAME_RECORDING_NOTES, "").trim(),
+  );
 
 /** Words that mark another version of a recording, in a title or an album, and its marker. */
 const VERSION_WORDS: readonly (readonly [RegExp, string])[] = [
@@ -166,6 +186,10 @@ export const isSameRecording = (
   );
 };
 
+/** Whether [a] and [b] are one artist's name as matching compares it ("MC X" is "X"). */
+export const isSameArtistName = (a: string, b: string): boolean =>
+  aliasKey(a) !== "" && aliasKey(a) === aliasKey(b);
+
 /** Whether two credits name the same artists, in any order ("A & B" and "B, A"). */
 export const isSameFullCredit = (a: string, b: string): boolean => {
   const first = creditedArtists(a);
@@ -202,6 +226,11 @@ const keyedArtists = (
   );
   return [...new Set(names.filter((name) => name.length > (strict ? 0 : 1)))].sort();
 };
+
+/** How many artists [recording] credits, its title's guests too. */
+export const creditedArtistCount = (
+  recording: Pick<RecordingMatchSide, "title" | "credit">,
+): number => keyedArtists(recording).length;
 
 /**
  * The key every copy of one recording shares, so a Library copy and a stream of it keep one
