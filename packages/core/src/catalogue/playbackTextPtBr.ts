@@ -289,6 +289,8 @@ export const playbackTextPtBr: typeof playbackTextEn = {
   newQueuePlaying: "Nova fila em reprodução",
   clearUpNext: "Limpar A seguir",
   queueCleared: "Fila limpa",
+  addedByYou: "Você colocou",
+  clearAddedByYou: "Limpar as músicas que você colocou",
   removedFromQueue: (count) =>
     count === 1 ? "Removida da fila" : `${formatNumber("pt-BR", count)} músicas removidas da fila`,
   playDownloadedSongs: "Tocar músicas baixadas",

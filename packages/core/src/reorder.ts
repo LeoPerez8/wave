@@ -71,6 +71,88 @@ export const reorderShift = ({ index, from, to }: ReorderRow): number => {
   return 0;
 };
 
+/**
+ * A heading between the rows (Up Next's second one, under "Added by you"). It takes a slot of its
+ * own among them, so dragging a row across it moves it aside like any row.
+ */
+export interface ReorderHeading {
+  /** The index of the row under it: at least 1, so rows stand on both sides. */
+  readonly at: number;
+  readonly height: number;
+}
+
+/** The slot of the row at [index]: its index, one more below the [heading]. */
+export const reorderSlot = (index: number, heading: ReorderHeading | null): number => {
+  "worklet";
+  return heading !== null && index >= heading.at ? index + 1 : index;
+};
+
+export interface ReorderSlotMove {
+  /** The dragged row's slot when the drag started, and the one it would land in. */
+  readonly from: number;
+  readonly to: number;
+  readonly heading: ReorderHeading | null;
+}
+
+/** The index a row landing in a slot takes, and whether that is [below] the heading. */
+export const reorderLanding = ({
+  from,
+  to,
+  heading,
+}: ReorderSlotMove): { readonly index: number; readonly below: boolean } => {
+  "worklet";
+  // A row from above the heading moves it up a slot as it passes.
+  const below = heading !== null && (from < heading.at ? to >= heading.at : to > heading.at);
+  return { index: below ? to - 1 : to, below };
+};
+
+/** The top of the slot a row lands in, from the first row's, in dp. */
+export const reorderSlotTop = (move: ReorderSlotMove & { readonly rowHeight: number }): number => {
+  "worklet";
+  const { index, below } = reorderLanding(move);
+  return index * move.rowHeight + (below ? move.heading!.height : 0);
+};
+
+export interface ReorderSlotDrag {
+  /** The dragged row's top as it moves, from the first row's place, in dp. */
+  readonly top: number;
+  /** Its slot when the drag started. */
+  readonly from: number;
+  readonly rowHeight: number;
+  /** Rows in the list, the heading not among them. */
+  readonly count: number;
+  readonly heading: ReorderHeading | null;
+  /**
+   * Whether a row from above the heading can land right under it, where its index doesn't change.
+   * When it can't, it stays above until it passes the first row below.
+   */
+  readonly landsUnder: boolean;
+}
+
+/**
+ * The slot the dragged row would take, by `reorderTarget`'s rule: another's place once the row's
+ * leading edge passes its middle, the heading's too. A row from below the heading never lands
+ * right over it: it goes above only once it passes the last row there.
+ */
+export const reorderSlotTarget = ({
+  top,
+  from,
+  rowHeight,
+  count,
+  heading,
+  landsUnder,
+}: ReorderSlotDrag): number => {
+  "worklet";
+  const above = Math.round(top / rowHeight);
+  if (heading === null) return Math.max(0, Math.min(count - 1, above));
+  const { at, height } = heading;
+  const below = Math.min(count - 1, Math.round((top - height) / rowHeight));
+  if (from > at) return above < at ? Math.max(0, above) : Math.max(at, below) + 1;
+  // Its own row left the ones above the heading, so right under it is index at - 1.
+  const passed = landsUnder ? top + rowHeight >= at * rowHeight + height / 2 : below >= at;
+  return passed ? Math.max(at - 1, below) + 1 : Math.max(0, Math.min(at - 1, above));
+};
+
 export interface ReorderEdge {
   /** The dragged row's top, from the list's top edge, in dp. */
   readonly top: number;

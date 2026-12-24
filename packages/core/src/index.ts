@@ -137,6 +137,7 @@ export type { ScreenSwipe, SkipDirection, SkipSwipe } from "./swipe.ts";
 export { toastDuration, toastSwipeDismisses } from "./toast.ts";
 export type { ToastSwipe } from "./toast.ts";
 export {
+  addedByYou,
   EMPTY_QUEUE,
   REAL_SHUFFLE,
   RESTART_THRESHOLD_MS,
@@ -325,12 +326,24 @@ export {
   dragInGroup,
   reorderGridShift,
   reorderGridTarget,
+  reorderLanding,
   reorderScrollSpeed,
   reorderShift,
+  reorderSlot,
+  reorderSlotTarget,
+  reorderSlotTop,
   reorderTarget,
   withinDragGroup,
 } from "./reorder.ts";
-export type { ReorderDrag, ReorderEdge, ReorderGridDrag, ReorderRow } from "./reorder.ts";
+export type {
+  ReorderDrag,
+  ReorderEdge,
+  ReorderGridDrag,
+  ReorderHeading,
+  ReorderRow,
+  ReorderSlotDrag,
+  ReorderSlotMove,
+} from "./reorder.ts";
 export {
   isOpenedSong,
   openedPageTap,

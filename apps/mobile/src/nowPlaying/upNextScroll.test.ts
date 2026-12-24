@@ -4,6 +4,7 @@ import { describe, test } from "node:test";
 
 import {
   backToCurrentSong,
+  queueHead,
   upNextEndSpace,
   upNextScroll,
   type UpNextScroller,
@@ -186,5 +187,43 @@ describe("backToCurrentSong", () => {
     assert.equal(backToCurrentSong(120, start, height, 5000), "down");
     assert.equal(backToCurrentSong(5000, start, height, 120), "up");
     assert.equal(backToCurrentSong(120, start, height, null), "down");
+  });
+});
+
+describe("queueHead", () => {
+  // Up Next opens at 300 with "Added by you" over three 56 dp rows; the next heading is at 532.
+  const heads = { height: 64, first: 300, second: 300 + 64 + 3 * 56, shift: 0 };
+  const at = (scroll: number, shift = 0) => {
+    const { offset, top } = queueHead("first", { ...heads, scroll, shift });
+    const second = queueHead("second", { ...heads, scroll, shift });
+    return { first: { offset, top }, second };
+  };
+
+  test("at rest the list places both, each sticking in its turn", () => {
+    assert.deepEqual(at(300), { first: { offset: 0, top: 0 }, second: { offset: 0, top: 232 } });
+    assert.deepEqual(at(400), { first: { offset: 0, top: 0 }, second: { offset: 0, top: 132 } });
+    // The second pushes the first out.
+    assert.deepEqual(at(500), { first: { offset: 0, top: -32 }, second: { offset: 0, top: 32 } });
+    assert.deepEqual(at(900).second, { offset: 0, top: 0 });
+  });
+
+  test("stepping aside, the second one never goes under the first nor off the top", () => {
+    // A song leaves the section: the heading moves up a row.
+    assert.deepEqual(at(400, -56), {
+      first: { offset: 0, top: 0 },
+      second: { offset: -56, top: 76 },
+    });
+    assert.deepEqual(at(450, -56), {
+      first: { offset: -38, top: -38 },
+      second: { offset: -56, top: 26 },
+    });
+    assert.deepEqual(at(900, -56).second, { offset: 0, top: 0 });
+    // One joins it: down a row.
+    assert.deepEqual(at(500, 56).first, { offset: 32, top: 0 });
+  });
+
+  test("a heading alone sticks as it always did", () => {
+    const alone = { ...heads, second: null, scroll: 5000 };
+    assert.deepEqual(queueHead("first", alone), { offset: 0, top: 0 });
   });
 });

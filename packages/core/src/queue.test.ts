@@ -999,7 +999,7 @@ describe("clear Up Next", () => {
     commands.reduce((current, command) => reduceQueue(current, command).state, state);
 
   test("empties Up Next and leaves History and the playing song as they were", () => {
-    const playing = run(start("a b c d e", 2), { type: "playNext", trackIds: ["q"] });
+    const playing = start("a b c d e", 2);
     const { state, playback } = reduceQueue(playing, { type: "clearUpNext" });
     assert.equal(show(state), "a b [c]");
     assert.equal(playback, "keep");
