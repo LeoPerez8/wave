@@ -12,8 +12,13 @@
  *   song's with its YT Music song), then the full rows of the Library songs
  *   a step picked, 25 at most.
  */
-import { compareAlbumTracks, type MadeForYouListening, type ThrowbackPlay } from "@wave/core";
-import { sql } from "drizzle-orm";
+import {
+  compareAlbumTracks,
+  type MadeForYouListening,
+  type SmartSong,
+  type ThrowbackPlay,
+} from "@wave/core";
+import { sql, type SQL } from "drizzle-orm";
 
 import type { LibraryDatabase } from "./database.ts";
 import { songFileSql, songVideoSql } from "./songs.ts";
@@ -49,6 +54,32 @@ export const albumsSongs = (
   return albums;
 };
 
+/** Each Library song's light row, [where] narrowing them. */
+const listeningRows = (db: LibraryDatabase, today: number, where: SQL): SmartSong[] =>
+  db
+    .all<{
+      id: number;
+      addedAt: number;
+      recordingKey: string | null;
+      lastCountedAt: number | null;
+      countedBeforeToday: number;
+      starredAt: number | null;
+      durationMs: number;
+    }>(
+      sql`SELECT t.id AS "id", t.added_at AS "addedAt", t.recording_key AS "recordingKey",
+        c.last_counted_at AS "lastCountedAt",
+        (c.last_counted_at IS NOT NULL AND (c.last_counted_at < ${today} OR EXISTS (
+          SELECT 1 FROM play_events AS p WHERE p.song_id = f.song_id AND p.started_at < ${today}
+            AND p.counted = 1 AND NOT p.removed))) AS "countedBeforeToday",
+        s.added_at AS "starredAt", t.duration_ms AS "durationMs"
+      FROM tracks AS t
+      LEFT JOIN song_files AS f ON f.track_id = t.id
+      LEFT JOIN song_totals AS c ON c.song_id = f.song_id AND c.counted_plays > 0
+      LEFT JOIN song_stars AS s ON s.song_id = f.song_id AND s.deleted = 0
+      ${where}`,
+    )
+    .map((row) => ({ ...row, countedBeforeToday: row.countedBeforeToday === 1 }));
+
 /**
  * Each Library song's listening (missing songs too) that Forgotten favorites
  * or Never played can pick: those with no counted play before [today] (local
@@ -64,29 +95,21 @@ export const madeForYouListening = (
   today: number,
   forgottenBefore: number,
 ): MadeForYouListening[] =>
-  db
-    .all<{
-      id: number;
-      addedAt: number;
-      recordingKey: string | null;
-      lastCountedAt: number | null;
-      countedBeforeToday: number;
-      starredAt: number | null;
-    }>(
-      sql`SELECT t.id AS "id", t.added_at AS "addedAt", t.recording_key AS "recordingKey",
-        c.last_counted_at AS "lastCountedAt",
-        (c.last_counted_at IS NOT NULL AND (c.last_counted_at < ${today} OR EXISTS (
-          SELECT 1 FROM play_events AS p WHERE p.song_id = f.song_id AND p.started_at < ${today}
-            AND p.counted = 1 AND NOT p.removed))) AS "countedBeforeToday",
-        s.added_at AS "starredAt"
-      FROM tracks AS t
-      LEFT JOIN song_files AS f ON f.track_id = t.id
-      LEFT JOIN song_totals AS c ON c.song_id = f.song_id AND c.counted_plays > 0
-      LEFT JOIN song_stars AS s ON s.song_id = f.song_id AND s.deleted = 0
-      WHERE c.last_counted_at IS NULL OR c.last_counted_at >= ${today}
+  listeningRows(
+    db,
+    today,
+    sql`WHERE c.last_counted_at IS NULL OR c.last_counted_at >= ${today}
         OR (s.song_id IS NOT NULL AND c.last_counted_at < ${forgottenBefore})`,
-    )
-    .map((row) => ({ ...row, countedBeforeToday: row.countedBeforeToday === 1 }));
+  ).map(({ durationMs: _, ...row }) => row);
+
+/**
+ * Every Library song's listening (missing songs too) as `madeForYouListening`
+ * reads it, with its length: what a smart playlist with the owner's rules
+ * (Core's `SmartSong`) picks from, and the editor counts. One statement, read
+ * once, then filtered in Core.
+ */
+export const smartPlaylistSongs = (db: LibraryDatabase, today: number): SmartSong[] =>
+  listeningRows(db, today, sql``);
 
 /** The full rows of the Library songs [ids] (missing ones too), in no particular order. */
 export const madeForYouRows = (db: LibraryDatabase, ids: readonly number[]): TrackRow[] =>
