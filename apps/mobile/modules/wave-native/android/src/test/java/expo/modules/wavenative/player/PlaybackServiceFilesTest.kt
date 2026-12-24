@@ -47,6 +47,9 @@ class PlaybackServiceFilesTest {
   }
 
   @After fun stop() {
+    // Kept for the life of the process: back to the defaults for the next test.
+    CrossfadeLink.setSmart(true, 0)
+    CrossfadeLink.setOverlap(0)
     service.destroy()
   }
 
@@ -140,6 +143,76 @@ class PlaybackServiceFilesTest {
     shadowOf(Looper.getMainLooper()).idle()
     assertEquals(listOf("bad", "good"), moves)
     assertEquals(listOf("auto"), reasons.filter { it != "error" })
+    controller.release()
+  }
+
+  /** Songs a second long, playing. */
+  private fun loadShort(vararg keys: String, repeat: Int) {
+    for (key in keys) File(folder.root, key).writeBytes(silentWav(1))
+    load(*keys, repeat = repeat)
+    untilOn(keys.first())
+  }
+
+  /** How many times the player behind the session went back to the start of its song by itself. */
+  private fun countLaps(): () -> Int {
+    var laps = 0
+    val field = PlaybackService::class.java.getDeclaredField("exoPlayer").apply { isAccessible = true }
+    (field.get(service.get()) as Player).addListener(object : Player.Listener {
+      override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
+        if (reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION && old.mediaItemIndex == new.mediaItemIndex) laps++
+      }
+    })
+    return { laps }
+  }
+
+  /** Media3 tells a controller only the first of several laps alike, from the song's end to its start (#2775). */
+  private fun everyLapIsHeard(repeat: Int = Player.REPEAT_MODE_ONE) {
+    loadShort("good", repeat = repeat)
+    val (controller, reasons) = hearReasons()
+    val laps = countLaps()
+    until("four laps end") { laps() == 4 }
+    shadowOf(Looper.getMainLooper()).idle()
+    assertEquals(List(4) { "repeat" }, reasons)
+    controller.release()
+  }
+
+  private fun crossfade(overlapMs: Long, smart: Boolean) {
+    CrossfadeLink.setSmart(smart, 0)
+    CrossfadeLink.setOverlap(overlapMs)
+  }
+
+  @Test fun everyLapIsHeardWithCrossfadeOff() {
+    crossfade(0, smart = false)
+    everyLapIsHeard()
+  }
+
+  @Test fun everyLapIsHeardWithAFixedCrossfade() {
+    crossfade(5_000, smart = false)
+    everyLapIsHeard()
+  }
+
+  @Test fun everyLapIsHeardWithSmartCrossfade() {
+    crossfade(5_000, smart = true)
+    everyLapIsHeard()
+  }
+
+  @Test fun everyLapOfAOneSongQueueOnRepeatAllIsHeard() = everyLapIsHeard(Player.REPEAT_MODE_ALL)
+
+  @Test fun pausingAndSeekingBackAreNoLapAndTurningRepeatOffEndsThem() {
+    crossfade(0, smart = false)
+    loadShort("good", "good2", repeat = Player.REPEAT_MODE_ONE)
+    val (controller, reasons) = hearReasons()
+    val laps = countLaps()
+    until("two laps end") { laps() == 2 }
+    controller.pause()
+    until("pauses") { !player.isPlaying }
+    controller.seekTo(0)
+    controller.play()
+    until("plays") { player.isPlaying }
+    controller.repeatMode = Player.REPEAT_MODE_OFF
+    until("goes on") { player.currentMediaItem?.mediaId == "good2" }
+    shadowOf(Looper.getMainLooper()).idle()
+    assertEquals(listOf("repeat", "repeat", "auto"), reasons)
     controller.release()
   }
 
