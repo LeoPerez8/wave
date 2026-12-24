@@ -27,6 +27,14 @@ describe("untrustedCodeExposures", () => {
     assert.deepEqual(untrustedCodeExposures(workflow), []);
   });
 
+  it("lets a workflow start on an issue, but not read the text anyone can write in one", () => {
+    const workflow = ["on:", "  issues:", "permissions: {}", ...job, "    env:"].join("\n");
+    const number = `${workflow}\n      ISSUE: \${{ github.event.issue.number }}`;
+    const title = `${workflow}\n      TITLE: \${{ github.event.issue.title }}`;
+    assert.deepEqual(untrustedCodeExposures(number), []);
+    assert.deepEqual(untrustedCodeExposures(title), ["reads github.event.issue.title"]);
+  });
+
   it("names a workflow that grants its jobs a token before they ask for one", () => {
     const missing = ["on:", "  pull_request:", ...job].join("\n");
     const broad = ["on: [push, pull_request]", "permissions: write-all", ...job].join("\n");

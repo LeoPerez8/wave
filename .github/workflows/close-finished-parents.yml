@@ -1,0 +1,40 @@
+name: Close finished parents
+
+# Closes a parent issue once its last sub-issue closes, and then its own parent if that finished it
+# (scripts/ci/close-finished-parents.ts). A run by hand checks every open issue.
+on:
+  issues:
+    types: [closed]
+  workflow_dispatch:
+
+permissions: {}
+
+# Sub-issues of one parent often close together, as when a PR merges. Their runs take turns, so the
+# parent gets one comment; GitHub drops all but the newest waiting run, which checks the same parent.
+concurrency:
+  group: close-finished-parents-${{ github.event.issue.parent_issue_url || github.event.issue.number || 'sweep' }}
+  cancel-in-progress: false
+
+jobs:
+  close:
+    name: Close finished parents
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # Closing the parent and commenting on it.
+      issues: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+
+      - name: Close finished parents
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET: ${{ github.event.issue.number || 'sweep' }}
+        run: node scripts/ci/close-finished-parents.ts "$TARGET"

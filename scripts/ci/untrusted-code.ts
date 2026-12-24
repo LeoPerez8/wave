@@ -11,11 +11,22 @@ import { fileURLToPath } from "node:url";
  * no secrets; the others start only from a push or a run by someone with write access.
  * `workflow_call` starts nothing itself: a workflow in this repo (ci.yml) calls it as one of its
  * jobs, with the caller's event and no more token than the calling job has, so these rules
- * still hold through the caller. Events such as `pull_request_target` or `workflow_run` run with
+ * still hold through the caller. Anyone can start an `issues` run, which holds the base
+ * repository's token but runs only `main`'s code, so it may read an issue's numbers and never its
+ * text. Events such as `pull_request_target` or `workflow_run` run with
  * the base repository's token and secrets while reading what a fork sent, so adding one needs
  * its own review.
  */
-const ALLOWED_TRIGGERS = new Set(["pull_request", "push", "workflow_dispatch", "workflow_call"]);
+const ALLOWED_TRIGGERS = new Set([
+  "pull_request",
+  "push",
+  "workflow_dispatch",
+  "workflow_call",
+  "issues",
+]);
+
+/** Any field of the event's issue but the ones GitHub writes itself. */
+const ISSUE_TEXT = /github\.event\.issue\.(?!(?:number|parent_issue_url)\b)\w+/g;
 
 /** A line without its trailing `# comment`, trimmed: empty for a blank or comment line. */
 const valueOf = (line: string): string => line.replace(/(^|[ \t])#.*$/, "").trim();
@@ -68,6 +79,7 @@ export function untrustedCodeExposures(workflow: string): string[] {
   const found = triggersOf(lines)
     .filter((name) => !ALLOWED_TRIGGERS.has(name))
     .map((name) => `trigger ${name}`);
+  for (const [field] of workflow.matchAll(ISSUE_TEXT)) found.push(`reads ${field}`);
   // Without it, every job gets the repository's default token, whatever that is set to.
   const permissions = topLevel(lines, "permissions");
   if (permissions.length === 0 || permissions.some(({ value }) => !/^\{\s*\}$/.test(value))) {
