@@ -34,17 +34,17 @@ const LIMITS: Record<string, number> = {
   "docs/spec/recognize.md": 4900,
 
   // Look, Library, Home and Settings (#2773)
-  "docs/spec/visual-design.md": 7250,
-  "docs/spec/touch-and-motion.md": 3300,
-  "docs/spec/looks.md": 2800,
-  "docs/spec/home.md": 4800,
-  "docs/spec/library.md": 7550,
-  "docs/spec/playlists.md": 8350,
-  "docs/spec/search.md": 3350,
-  "docs/spec/stats.md": 4500,
-  "docs/spec/settings.md": 4100,
-  "docs/spec/library-health.md": 3900,
-  "docs/spec/language.md": 5200,
+  "docs/spec/visual-design.md": 5000,
+  "docs/spec/touch-and-motion.md": 2500,
+  "docs/spec/looks.md": 2350,
+  "docs/spec/home.md": 3900,
+  "docs/spec/library.md": 6650,
+  "docs/spec/playlists.md": 7250,
+  "docs/spec/search.md": 2950,
+  "docs/spec/stats.md": 4000,
+  "docs/spec/settings.md": 3600,
+  "docs/spec/library-health.md": 3700,
+  "docs/spec/language.md": 5100,
 
   // Sync, build and app log (#2774)
   "docs/spec/wave-account.md": 6350,
