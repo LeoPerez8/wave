@@ -66,16 +66,16 @@ test("the Library's layer build leaves its upkeep for after the first screen set
   const onBuild =
     make +
     taste.slice(0, watch) +
+    taste.slice(taste.indexOf("\n  });\n", watch), upkeep) +
     taste.slice(taste.indexOf("\n  });\n", upkeep), taste.indexOf("\n  return {\n"));
-  for (const step of [
-    "relinkCreditsIfUnlinked",
-    "keyRecordings",
-    "backfillRecordingTitles",
-    "watchTasteSources",
-    "keyFollowArtists",
-    "keyPlaylistMatchTitles",
-  ])
-    assert.doesNotMatch(onBuild, new RegExp(`\b${step}\b`), `${step} runs while the layer builds`);
+  // Relinking credits and keying recordings and titles stay in the opening, which reads them
+  // (docs/performance/1359-emulator-block-check.md).
+  for (const step of ["watchTasteSources", "keyFollowArtists", "keyPlaylistMatchTitles"])
+    assert.doesNotMatch(
+      onBuild,
+      new RegExp(`\\b${step}\\b`),
+      `${step} runs while the layer builds`,
+    );
   assert.match(read("app/_layout.tsx"), /afterFirstSettled\("libraryUpkeep", runLibraryUpkeep\)/);
 });
 
