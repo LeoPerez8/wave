@@ -42,5 +42,16 @@ class Repeats {
      */
     fun toldByService(reason: Int, key: String?, heard: String?, fade: Int?): Boolean =
       reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT && key == heard && fade == null
+
+    /**
+     * What JS is told as entry [key]'s lap plays, from the controller's own [state], which may have
+     * nothing to say of this lap or still show the end of the one before. Null when the controller
+     * has left [key]. It shows a pause before the player gets it, and says no more once it does, so
+     * that pause stands; a play it hasn't heard of yet it tells later itself.
+     */
+    fun lapState(key: String, state: Map<String, Any?>): Map<String, Any?>? {
+      if ((state["item"] as? Map<*, *>)?.get("id") != key) return null
+      return state + mapOf("status" to "ready", "isPlaying" to (state["playWhenReady"] == true), "positionMs" to 0.0)
+    }
   }
 }

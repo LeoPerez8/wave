@@ -649,6 +649,27 @@ test("a late word of the lap before changes nothing of the new lap (#2775)", asy
   ]);
 });
 
+test("a pause pressed as a lap ends isn't listened to (#2775)", async () => {
+  const [first, second] = await startJs({ ...albumQueue(["11", "12"]), repeat: "one" });
+  report(first!, since(HEARD_AT));
+  await queueBack();
+  pass(18_000);
+  const pausedNow = { isPlaying: false, playWhenReady: false };
+  report(first!, pausedNow);
+  // The player goes round before the pause reaches it: the module tells the lap paused.
+  emit("onItemTransition", { itemId: first, reason: "repeat", commandNumber: 0 });
+  report(first!, { ...pausedNow, positionMs: 0 });
+  pass(3_600_000);
+  report(first!, { positionMs: 0 });
+  pass(18_000);
+  moveTo(second!, "auto");
+  assert.deepEqual(history(), [
+    ["11", 0, 18, "completed"],
+    ["11", 3_618_000, 18, "completed"],
+    ["12", 3_636_000, 0, "going on"],
+  ]);
+});
+
 /** Song 11's play as JS saved it going away, 17.5 s into a lap of 18 s that began as HEARD_AT did. */
 const lapOnRecord = (): PlayEvent => ({ ...goingOn, startedAt: HEARD_AT, listenedMs: 17_500 });
 

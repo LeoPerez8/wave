@@ -172,10 +172,8 @@ class WavePlayerModule : Module() {
       if (key == heard) sendTransition(key, "repeat")
     }
 
-    // The controller may have nothing to say of this lap, or still show the end of the one before.
     override fun lapPlays(key: String) {
-      val player = controller?.takeIf { it.currentMediaItem?.mediaId == key } ?: return
-      sendEvent("onPlaybackState", state(player) + mapOf("status" to "ready", "isPlaying" to true, "positionMs" to 0.0))
+      controller?.let { Repeats.lapState(key, state(it)) }?.let { sendEvent("onPlaybackState", it) }
     }
   }
 
