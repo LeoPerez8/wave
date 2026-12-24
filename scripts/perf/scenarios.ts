@@ -551,7 +551,7 @@ export const SCENARIOS: readonly Scenario[] = [
     byName: true,
     summary:
       "Stats and back (#2691), from Home flung to its end, where Stats has the only See all in sight.",
-    setup: Array.from({ length: 5 }, (): Action => ({ kind: "fling", direction: "up" })),
+    setup: Array.from({ length: 14 }, (): Action => ({ kind: "fling", direction: "up" })),
     steps: () => pushPop({ desc: "See all" }),
     iterations: 10,
     warmup: 1,
