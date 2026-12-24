@@ -190,11 +190,11 @@ test("new Library followers and network asks in a tab's detail route are rejecte
       .toSorted(),
     [
       "../../../packages/core/src/ytMusic.ts#libraryFinder",
-      "library/LibraryStore.ts#listArtists",
-      "library/LibraryStore.ts#listSongs",
-      "library/LibraryStore.ts#tasteHistory",
-      "library/LibraryStore.ts#countedListening",
-      "library/LibraryStore.ts#countedListeningPage",
+      "library/collectionStore.ts#listArtists",
+      "library/songStore.ts#listSongs",
+      "library/tasteStore.ts#tasteHistory",
+      "library/statsStore.ts#countedListening",
+      "library/statsStore.ts#countedListeningPage",
       "library/hooks.ts#songs",
       "stats/Stats.ts#recaps",
       "ytmusic/libraryFinder.ts#useLoadedLibraryFinder",
@@ -242,8 +242,8 @@ test("encapsulated playlist recommendation inputs are guarded on opening paths",
       .map((use) => use.capability)
       .toSorted(),
     [
-      "library/LibraryStore.ts#playlistRecommendationInput",
       "library/playlistRecommendationSource.ts#playlistRecommendationInput",
+      "library/playlistStore.ts#playlistRecommendationInput",
     ],
   );
 });

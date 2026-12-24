@@ -180,6 +180,7 @@ job_static() {
   step "Format check" pnpm fmt:check
   step "Action pins" node scripts/ci/action-pins.ts
   step "Untrusted code" node scripts/ci/untrusted-code.ts
+  step "Unused strings" node scripts/ci/unused-strings.ts
   # The full report fails only on config and parse errors; the gate fails on findings new since
   # the base: a PR's base, the commit before a push to main, or locally where the branch left main.
   step "Fallow full diagnostic" pnpm --silent fallow --format json --output-file "$temp/fallow-full.json"

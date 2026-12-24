@@ -438,7 +438,9 @@ take() {
     reclaim "$branch" "$holder"
     return
   fi
-  git fetch -q origin
+  # Pruned: GitHub deletes a merged branch, and a copy left here would pass for the branch itself
+  # and block new names under it.
+  git fetch -q --prune origin
   git rev-parse -q --verify "$base^{commit}" >/dev/null || die "$base is not a commit."
   trap unclaim_on_failure EXIT
   load_processes
@@ -484,7 +486,10 @@ release() {
   elif ! held_by_caller "$lane" && [ "$(lane_state "$lane")" = active ]; then
     die "$name is held by another session ($(describe_lane "$lane")); left as it is. If you took it, name the branch you took it for, with the lane on it: lane.sh release $name ${recorded:-<branch>}."
   fi
-  if [ "$force" != force ] && holds_work "$lane"; then
+  # Asked again after a fetch: a merged branch gone from origin leaves its commits only on main,
+  # which may not be here yet.
+  if [ "$force" != force ] && holds_work "$lane" &&
+    { ! git fetch -q --prune origin || holds_work "$lane"; }; then
     die "$name holds changed files or commits on no remote ($(describe_lane "$lane")); push them, or add --force to discard them."
   fi
   reset_lane "$lane" force
@@ -511,7 +516,7 @@ list() {
 main_checkout() {
   local main
   main="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"
-  git -C "$main" fetch -q origin
+  git -C "$main" fetch -q --prune origin
   git -C "$main" switch -q --discard-changes -C main origin/main 2>/dev/null ||
     git -C "$main" switch -q --discard-changes --detach origin/main
   install_if_changed "$main"

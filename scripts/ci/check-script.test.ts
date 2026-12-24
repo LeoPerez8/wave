@@ -183,6 +183,7 @@ describe("scripts/ci/check.sh", { concurrency: true }, () => {
           "Format check",
           "Action pins",
           "Untrusted code",
+          "Unused strings",
           "Fallow full diagnostic",
           "Fallow regressions",
         ],

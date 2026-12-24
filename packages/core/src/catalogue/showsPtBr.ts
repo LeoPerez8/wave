@@ -19,7 +19,6 @@ export const showsPtBr: typeof showsEn = {
   iconFor: (option, artist) => `${option}, ${artistPtBr(artist)}`,
   unfollowed: (artist) => `Você deixou de seguir ${artistPtBr(artist)}`,
   undo: "Desfazer",
-  suggested: "Sugestões",
   showMore: "Mostrar mais",
   dismissSuggestion: (artist) => `Dispensar a sugestão ${artistPtBr(artist)}`,
   suggestionDismissed: "Sugestão dispensada",

@@ -38,7 +38,6 @@ export const partyPtBr: typeof partyEn = {
   /** The request's own notification, with Decline and Approve. */
   notification: (name: string, title: string) => `Pedido de ${name}: ${title}`,
   intro: "Escolha uma música para tocar na festa.",
-  slot: "Botões de Tocando agora",
   title: "Pedidos da festa",
   menuLine: "Convidados no seu Wi-Fi pedem músicas",
   startOnWifi: (network: string | null, ytMusic: boolean) =>
@@ -81,8 +80,6 @@ export const partyPtBr: typeof partyEn = {
   ended: (requested: number, played: number) =>
     `Festa encerrada · ${requested === 1 ? "1 pedido" : `${requested} pedidos`}, ${played} ${played === 1 ? "tocou" : "tocaram"}`,
   waitingHead: (waiting: number) => `Pedidos · ${waiting} aguardando`,
-  requestedBy: (name: string) => `pedida por ${name}`,
-  requestedByMore: (name: string, more: number) => `por ${name} +${more}`,
   /** A waiting request's line in the Queue: who asked (and how many joined), then the credit. */
   requestLine: (guest: string, more: number, credit: string) =>
     `${more === 0 ? guest : `${guest} +${more}`} · ${artistPtBr(credit)}`,

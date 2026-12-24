@@ -279,14 +279,11 @@ export const settingsEn = {
   sphinxOfBlackQuartzJudgeMyVow: "Sphinx of black quartz, judge my vow",
   sampleGlassCardOverColouredStripesDrawn:
     "Sample glass card over coloured stripes, drawn with the settings below",
-  nowPlayingsBottomRowLeftToRight:
-    "Slots 1 to 5 are Now Playing's footer, left to right; the other two sit beside Previous and Next. A slot set to None shows no button, and the footer's buttons spread out.",
   slotLeftOfPrevious: "Left of Previous",
   slotRightOfNext: "Right of Next",
   slotInFooter: "In the footer",
   slotBesidePrevious: "Beside Previous",
   slotBesideNext: "Beside Next",
-  aButtonAnotherSlotHoldsSwapsPlaces: "A button another slot holds swaps places with this slot's.",
   signIn: "Sign In",
   /** The hint of a signed-out invitation's button (Genius About, shows): it opens Settings › Accounts. */
   opensTheWaveAccountInSettings: "Opens the Wave Account in Settings",
@@ -485,10 +482,7 @@ export const settingsEn = {
     turnOn: "Turn On",
   },
   songLinkServices: {
-    youtubeMusic: "YouTube Music",
-    youtube: "YouTube",
     spotify: "Spotify",
-    deezer: "Deezer",
   },
   /** Each service's links, as the line saying an app still opens them names them. */
   songLinkKinds: {
@@ -575,8 +569,6 @@ export const settingsEn = {
   keepFindFieldVisible: "Keep Find Field Visible",
   theFindFieldStaysUnderThePages:
     "The Find field stays under the page's header while the list scrolls, instead of waiting above the list until it's pulled down.",
-  oneOfHomesSectionsShownUnderThe:
-    "One of Home's sections, shown under the Library's rows while it has something to show.",
   everyShuffleUsesItALongPress:
     "Every shuffle uses it. A long press on a shuffle button picks it too, but in a Now Playing slot it changes the button.",
   backAgainToExit: "Back again to exit",
@@ -585,7 +577,6 @@ export const settingsEn = {
   selectionActions: "Selection actions",
   more: "More",
   moreActions: "More actions",
-  selectAll: "Select All",
   ytMusicNote:
     "Signing in is optional. Signed in, Search, playback and Home's mixes use your account. The session stays on this phone. Downloads come from YouTube Music: AAC at 256 kbps with Premium, about 128 kbps without.",
   spotifyNote:
