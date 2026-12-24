@@ -37,7 +37,7 @@ export const MOTION_MS = {
   /** The wait before a Recap slide's next line rises after the one above it. */
   recapLineStagger: 120,
   /** The launch splash fading out over the first screen. */
-  splashExit: 400,
+  splashExit: 120,
   /** Now Playing's artwork ground crossfading on a track change. */
   artworkCrossfade: 700,
 } as const;

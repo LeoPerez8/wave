@@ -23,7 +23,7 @@ export const LAUNCH_LOGO = {
   radius: 80,
   /** One sweep: each wave flows one wavelength left, back to the logo's own shape. */
   cycleMs: 1500,
-  /** The splash fades out over this once Wave is ready (expo-splash-screen's default). */
+  /** The splash fades out over this once Wave is ready: short, so the first screen shows sooner (#2764). */
   fadeMs: MOTION_MS.splashExit,
   /**
    * Android 12 stops a splash icon's animation after a set time (13 and later
