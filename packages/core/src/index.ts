@@ -5073,6 +5073,7 @@ export type {
 } from "./playlistHealth.ts";
 export * from "./madeForYou.ts";
 export * from "./smartPlaylistsShown.ts";
+export * from "./smartRules.ts";
 
 export {
   coverCandidates,
