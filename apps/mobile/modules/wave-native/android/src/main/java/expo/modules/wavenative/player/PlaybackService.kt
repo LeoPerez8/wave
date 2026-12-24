@@ -148,11 +148,22 @@ class PlaybackService : MediaLibraryService() {
     System.currentTimeMillis(),
   )
 
-  /** Tells [runtimeHold] when the session's player starts and stops playing, and [PlayerListening] for how long it does. */
+  /**
+   * Tells [runtimeHold] when the session's player starts and stops playing, [PlayerListening] for
+   * how long it does, and [Repeats] of each lap.
+   */
   private val runtimeListener = object : Player.Listener {
+    private var repeated = false
+
+    override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+      repeated = reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT
+    }
+
     override fun onEvents(player: Player, events: Player.Events) {
+      val moved = events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)
       if (events.containsAny(*RUNTIME_EVENTS)) runtimeHold.update(playsOrWantsTo(player))
-      notePlaying(player, moved = events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION))
+      notePlaying(player, moved)
+      Repeats.session.update(player.currentMediaItem?.mediaId, moved, repeated, player.isPlaying)
       partyHost.onPlayback(player, events)
     }
   }
@@ -495,6 +506,7 @@ class PlaybackService : MediaLibraryService() {
     partyHost.onPlayback(player)
     runtimeHold.update(playsOrWantsTo(player))
     notePlaying(player, moved = true)
+    Repeats.session.update(player.currentMediaItem?.mediaId, moved = true, repeated = false, player.isPlaying)
     // A crossfade's handoff changes the song without a transition on this player.
     AutoModes.state.playing(player.currentMediaItem?.mediaId)
   }

@@ -47,6 +47,7 @@ class PlaybackServiceFilesTest {
   }
 
   @After fun stop() {
+    Repeats.session.listener = null
     // Kept for the life of the process: back to the defaults for the next test.
     CrossfadeLink.setSmart(true, 0)
     CrossfadeLink.setOverlap(0)
@@ -113,6 +114,7 @@ class PlaybackServiceFilesTest {
     var heard = controller.currentMediaItem?.mediaId
     controller.addListener(object : Player.Listener {
       override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+        if (Repeats.toldByService(reason, mediaItem?.mediaId, heard, fade = null)) return
         val passedOver = PassedOver.moves.take(mediaItem?.mediaId, heard, SystemClock.elapsedRealtime())
         reasons += PlayerEvents.transitionReason(reason, passedOver = passedOver)
         heard = mediaItem?.mediaId
@@ -124,6 +126,13 @@ class PlaybackServiceFilesTest {
         )?.let { reasons += it }
       }
     })
+    Repeats.session.listener = object : Repeats.Listener {
+      override fun repeated(key: String) {
+        reasons += "repeat"
+      }
+
+      override fun lapPlays(key: String) = Unit
+    }
     return controller to reasons
   }
 

@@ -592,6 +592,67 @@ test("a file the player passed over has no play, and the queue follows to the ne
   assert.equal(queue.queueState.get().index, 2);
 });
 
+/** The service tells of each lap, then that it plays; the controller echoes only the first (#2775). */
+const lap = (key: string, echo = false): void => {
+  moveTo(key, "repeat");
+  if (echo) report(key, { positionMs: 0 });
+};
+
+for (const kind of ["Library", "streamed"] as const) {
+  test(`each lap on Repeat One is a play of its own (${kind}) (#2775)`, async () => {
+    const id = kind === "Library" ? "11" : "yt:aaaaaaaaaaa";
+    const [first, second] = await startJs({ ...albumQueue([id, "12"]), repeat: "one" });
+    report(first!, { ...since(HEARD_AT), durationMs: 18_000 });
+    await queueBack();
+    pass(18_000);
+    lap(first!, true);
+    // A pause, and a seek back that isn't to the start, stay in their lap.
+    pass(6_000);
+    report(first!, { isPlaying: false, playWhenReady: false });
+    pass(30_000);
+    report(first!);
+    pass(2_000);
+    emit("onSeek", { itemId: first, fromMs: 8_000, toMs: 5_000, at: Date.now() });
+    pass(13_000);
+    lap(first!);
+    pass(18_000);
+    lap(first!);
+    pass(4_000);
+    moveTo(second!, "seek");
+    assert.deepEqual(history(), [
+      [id, 0, 18, "completed"],
+      [id, 18_000, 21, "completed"],
+      [id, 69_000, 18, "completed"],
+      [id, 87_000, 4, "skipped"],
+      ["12", 91_000, 0, "going on"],
+    ]);
+    assert.deepEqual(
+      rows.map(({ counted }) => counted),
+      [true, true, true, false, false],
+    );
+  });
+}
+
+test("each lap of a song of 15 s or less counts when played to its end (#2775)", async () => {
+  const [only] = await startJs({ ...albumQueue(["11"]), repeat: "all" });
+  report(only!, { ...since(HEARD_AT), durationMs: 10_000 });
+  await queueBack();
+  for (let laps = 0; laps < 3; laps++) {
+    pass(10_000);
+    moveTo(only!, "repeat");
+    report(only!, { positionMs: 0, durationMs: 10_000 });
+  }
+  assert.deepEqual(
+    rows.map(({ listenedMs, counted }) => [listenedMs, counted]),
+    [
+      [10_000, true],
+      [10_000, true],
+      [10_000, true],
+      [0, false],
+    ],
+  );
+});
+
 for (const reason of ["auto", "repeat"] as const) {
   test(`a song that ends into one that fails at once has one play (${reason}) (#2748)`, async () => {
     const [first, second] = await startJs(albumQueue(["11", "12"]));

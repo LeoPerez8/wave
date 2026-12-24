@@ -161,6 +161,24 @@ class WavePlayerModule : Module() {
     report = { controller?.let { sendEvent("onPosition", position(it)) } },
   )
 
+  private fun sendTransition(itemId: String?, reason: String, fade: Int? = null) =
+    sendEvent(
+      "onItemTransition",
+      mapOf("itemId" to itemId, "reason" to reason, "commandNumber" to lastCommand, "fade" to fade),
+    )
+
+  private val repeats = object : Repeats.Listener {
+    override fun repeated(key: String) {
+      if (key == heard) sendTransition(key, "repeat")
+    }
+
+    // The controller may have nothing to say of this lap, or still show the end of the one before.
+    override fun lapPlays(key: String) {
+      val player = controller?.takeIf { it.currentMediaItem?.mediaId == key } ?: return
+      sendEvent("onPlaybackState", state(player) + mapOf("status" to "ready", "isPlaying" to true, "positionMs" to 0.0))
+    }
+  }
+
   private val listener = object : Player.Listener {
     override fun onEvents(player: Player, events: Player.Events) {
       if (events.containsAny(*STATE_EVENTS)) sendEvent("onPlaybackState", state(player))
@@ -172,6 +190,7 @@ class WavePlayerModule : Module() {
 
     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
       val fade = CrossfadeLink.handoff.take(mediaItem?.mediaId, SystemClock.elapsedRealtime())
+      if (Repeats.toldByService(reason, mediaItem?.mediaId, heard, fade)) return
       sendTransition(
         mediaItem?.mediaId,
         PlayerEvents.transitionReason(
@@ -184,12 +203,6 @@ class WavePlayerModule : Module() {
       )
       heard = mediaItem?.mediaId
     }
-
-    private fun sendTransition(itemId: String?, reason: String, fade: Int? = null) =
-      sendEvent(
-        "onItemTransition",
-        mapOf("itemId" to itemId, "reason" to reason, "commandNumber" to lastCommand, "fade" to fade),
-      )
 
     override fun onPositionDiscontinuity(
       oldPosition: Player.PositionInfo,
@@ -247,6 +260,7 @@ class WavePlayerModule : Module() {
       main.post(::connect)
       main.post(::followAutoLyrics)
       main.post(::followCrossfade)
+      main.post { Repeats.session.listener = repeats }
     }
 
     AsyncFunction("measureBeatWindow") { source: BeatFile, promise: Promise ->
@@ -587,6 +601,7 @@ class WavePlayerModule : Module() {
         stopAutoLyrics = null
         if (BeatWindows.request === beatRequest) BeatWindows.request = null
         if (CrossfadeLink.onFadeEnded === fadeEnded) CrossfadeLink.onFadeEnded = null
+        if (Repeats.session.listener === repeats) Repeats.session.listener = null
         positionReporting.stop()
         controller?.removeListener(listener)
         controllerFuture?.let(MediaController::releaseFuture)
