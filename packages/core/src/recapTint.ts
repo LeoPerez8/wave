@@ -6,7 +6,7 @@
  * (highlight). The ink is a pastel of that hue.
  */
 
-import { hexToHsv, hsvToHex, toOklch } from "./colour.ts";
+import { hexToHsv, hsvToHex, rgbToHsv, toOklch } from "./colour.ts";
 import { DEFAULT_THEME } from "./theme.ts";
 
 /** The three poster fields, in the posters' order. */
@@ -65,22 +65,47 @@ export const recapTint = (field: RecapField, theme: RecapThemeInks): RecapTint =
 
 const hueGap = (a: number, b: number): number => Math.abs(((a - b + 540) % 360) - 180);
 
+type Rgb = readonly [number, number, number];
+
+/** A `#rrggbb` colour's channels, 0 to 1. */
+const channels = (colour: string): Rgb =>
+  [1, 3, 5].map((i) => Number.parseInt(colour.slice(i, i + 2), 16) / 255) as unknown as Rgb;
+
+/** [rgb] through one row of a colour matrix, clamped to sRGB and rounded to its 255 steps. */
+const through = ([r, g, b]: Rgb, matrix: readonly number[], row: number): number =>
+  Math.round(
+    Math.min(1, Math.max(0, matrix[row]! * r + matrix[row + 1]! * g + matrix[row + 2]! * b)) * 255,
+  );
+
 /** `colour` through a colour matrix (`hueRotateMatrix`'s layout), clamped to sRGB. */
 export const applyColourMatrix = (colour: string, matrix: readonly number[]): string => {
-  const [r, g, b] = [1, 3, 5].map((i) => Number.parseInt(colour.slice(i, i + 2), 16) / 255) as [
-    number,
-    number,
-    number,
-  ];
-  const channel = (row: number) =>
-    Math.min(1, Math.max(0, matrix[row]! * r + matrix[row + 1]! * g + matrix[row + 2]! * b));
+  const rgb = channels(colour);
   return `#${[0, 5, 10]
-    .map((row) =>
-      Math.round(channel(row) * 255)
-        .toString(16)
-        .padStart(2, "0"),
-    )
+    .map((row) => through(rgb, matrix, row).toString(16).padStart(2, "0"))
     .join("")}`;
+};
+
+/** The turns tried: every whole degree from -179 to 180. */
+const FIRST_TURN = -179;
+const TURNS = 360;
+
+/** The hue each turn gives a field's band colour: always the same, so worked out once a field. */
+const turnedHues = new Map<string, readonly number[]>();
+
+const huesTurned = (colour: string): readonly number[] => {
+  const known = turnedHues.get(colour);
+  if (known !== undefined) return known;
+  const rgb = channels(colour);
+  const hues = Array.from({ length: TURNS }, (_, index) => {
+    const matrix = hueRotateMatrix(FIRST_TURN + index);
+    return rgbToHsv([
+      through(rgb, matrix, 0) / 255,
+      through(rgb, matrix, 5) / 255,
+      through(rgb, matrix, 10) / 255,
+    ]).h;
+  });
+  turnedHues.set(colour, hues);
+  return hues;
 };
 
 /**
@@ -91,13 +116,13 @@ export const applyColourMatrix = (colour: string, matrix: readonly number[]): st
 const turnTo = (colour: string, hue: number): number => {
   let best = 0;
   let bestGap = Number.POSITIVE_INFINITY;
-  for (let turn = -179; turn <= 180; turn += 1) {
-    const gap = hueGap(hexToHsv(applyColourMatrix(colour, hueRotateMatrix(turn))).h, hue);
+  huesTurned(colour).forEach((turned, index) => {
+    const gap = hueGap(turned, hue);
     if (gap < bestGap) {
-      best = turn;
+      best = FIRST_TURN + index;
       bestGap = gap;
     }
-  }
+  });
   return best;
 };
 
