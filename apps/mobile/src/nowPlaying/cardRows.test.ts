@@ -68,7 +68,7 @@ const [{ useShuffleControl, openShuffleMenu }, { openChangeSlotMenu }, { savedNo
         IconPlaylistAdd: "AddToPlaylistIcon",
         IconDownload: "DownloadIcon",
         IconShare3: "ShareIcon",
-        IconCircleMinus: "DislikeIcon",
+        IconThumbDown: "DislikeIcon",
         IconLayoutBottombar: "EditButtonsIcon",
       }),
       "react-native-reanimated": stubModule(`
