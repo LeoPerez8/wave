@@ -230,16 +230,21 @@ const menuSheetFold = ({ reducedHeight, extraHeight, maxHeight }: MenuSheetDrag)
 
 /**
  * An expanded menu's sheet under the finger: the extra rows fold away first, with the sheet's
- * foot in place, then the whole sheet moves down. `reveal` is the share of the extra rows left
- * (1 is all of them), `lowered` how far the sheet sits below its place.
+ * foot in place, then the whole sheet moves down. With its list scrolled, folding would move the
+ * rows under the finger, so the whole sheet moves from the start, as it does when expanding put
+ * no more of it on screen. `reveal` is the share of the extra rows left (1 is all of them),
+ * `lowered` how far the sheet sits below its place, `reduced` whether it passed its reduced height.
  */
 export const menuSheetPull = (
-  drag: MenuSheetDrag,
+  drag: MenuSheetDrag & { readonly scrolled: boolean },
 ): { readonly reveal: number; readonly lowered: number; readonly reduced: boolean } => {
   "worklet";
-  const { translationY, extraHeight } = drag;
+  const { translationY, extraHeight, scrolled } = drag;
   if (translationY <= 0) return { reveal: 1, lowered: 0, reduced: false };
   const fold = menuSheetFold(drag);
+  if (scrolled || fold === 0) {
+    return { reveal: 1, lowered: translationY, reduced: fold > 0 && translationY >= fold };
+  }
   return translationY < fold
     ? { reveal: (fold - translationY) / extraHeight, lowered: 0, reduced: false }
     : { reveal: 0, lowered: translationY - fold, reduced: true };
@@ -253,7 +258,8 @@ const MENU_SHEET_FLICK = 600;
 
 /**
  * Where an expanded menu's sheet settles after a drag down: the nearest of its two heights and
- * closed to where the finger's speed would carry it. A flick back up keeps it expanded.
+ * closed to where the finger's speed would carry it. A flick back up keeps it expanded, and so
+ * does a short drag when both heights are the same on screen.
  */
 export const settleMenuSheet = (
   drag: MenuSheetDrag & {
@@ -261,13 +267,12 @@ export const settleMenuSheet = (
     readonly velocityY: number;
   },
 ): "expanded" | "reduced" | "closed" => {
-  "worklet";
   const { translationY, velocityY, reducedHeight } = drag;
   if (velocityY <= -MENU_SHEET_FLICK) return "expanded";
   const fold = menuSheetFold(drag);
   const rest = translationY + velocityY * MENU_SHEET_GLIDE;
   if (rest >= fold + reducedHeight / 2) return "closed";
-  return rest >= fold / 2 ? "reduced" : "expanded";
+  return fold > 0 && rest >= fold / 2 ? "reduced" : "expanded";
 };
 
 /**

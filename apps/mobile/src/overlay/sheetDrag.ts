@@ -32,4 +32,6 @@ export const SheetExpansionContext = createContext<{
   expanded: boolean;
   reveal: import("react-native-reanimated").SharedValue<number>;
   travel: import("react-native-reanimated").SharedValue<number>;
+  /** Whether the menu's list is scrolled off its top. */
+  scrolled: import("react-native-reanimated").SharedValue<boolean>;
 } | null>(null);

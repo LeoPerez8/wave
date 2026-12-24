@@ -1316,6 +1316,24 @@ test("dragging the expanded sheet down folds its extra rows, then moves it, with
   assert.equal(overlay.isOverlayOpen(), false);
 });
 
+test("expanding again before the fold ends keeps the reduced height it had", async () => {
+  const host = await mount();
+  await openSheetFrom(ROW, menu);
+  const toggle = () =>
+    act(() => host.root.findByProps({ testID: "menu-expansion" }).props.onPress());
+  const layCard = (height: number) =>
+    act(() => cardOf(host).props.onLayout({ nativeEvent: { layout: { height } } }));
+  await layCard(200);
+  await toggle();
+  await layCard(600);
+  // Folding has started, and the last layout read is still the expanded one.
+  await toggle();
+  await toggle();
+  await act(() => sheetDrag().onDeactivate({ translationY: 160, velocityY: 0, canceled: false }));
+  // 160 dp is past the fold and half of 200, and not of 600.
+  assert.equal(overlay.isOverlayOpen(), false);
+});
+
 test("the preview can't be pressed or read until expanded, and a tap outside dismisses either size", async () => {
   const host = await mount();
   await openSheetFrom(ROW, menu);
@@ -1364,6 +1382,17 @@ test("a long expanded list scrolls up and back to the top before a downward pull
   assert.equal(scroll().props.requireToFail.config.failOffsetY[0], -8);
   await scrollTo(80);
   assert.equal(scroll().props.requireToFail.config.enabled, false);
+  // Pulled by its handle, the sheet moves with its rows where they are.
+  const clip = () => {
+    let node = host.root.findByProps({ label: "Delete" }).parent!;
+    while (flatStyle(node).overflow !== "hidden") node = node.parent!;
+    return flatStyle(node).height;
+  };
+  const full = clip();
+  await act(() => sheetDrag().onUpdate({ translationY: 20 }));
+  assert.equal(clip(), full);
   await scrollTo(0);
   assert.equal(scroll().props.requireToFail.config.enabled, true);
+  await act(() => sheetDrag().onUpdate({ translationY: 20 }));
+  assert.equal(clip(), Number(full) - 20);
 });
