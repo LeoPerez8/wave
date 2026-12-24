@@ -158,9 +158,7 @@ export const playChanges = () => {
       if (change.version > version) from = Math.min(from, change.from);
     return from;
   };
-  // Favorites' Last played (#2406): the history's part of the last read, kept while
-  // [playsVersion] stands. A counted play's end, a removal, an import and plays written elsewhere
-  // (a pull) move it on.
+  // A counted play's end, a removal, an import and plays written elsewhere (a pull) move it on.
   let playsVersion = 0;
   const countedPlaysListeners = new Set<() => void>();
   const countedPlaysChanged = (): void => {
@@ -202,6 +200,8 @@ export const playStore = (
   const lowestPlay = (ids: readonly number[]): number =>
     ids.reduce((lowest, id) => Math.min(lowest, id), Number.MAX_SAFE_INTEGER);
 
+  // Favorites' Last played (#2406): the history's part of the last read, kept while
+  // [countedPlaysVersion] stands.
   let countedPlays: { readonly version: number; readonly plays: FavoritePlays } | null = null;
   let lastFavoritePlays: FavoritePlays | undefined;
   const readFavoritePlays = Effect.suspend(() => {

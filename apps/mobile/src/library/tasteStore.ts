@@ -24,7 +24,6 @@ export interface TasteStore {
    * layer builds.
    */
   readonly startupUpkeep: Effect.Effect<void, LibraryStoreError>;
-  /** ti-compatible taste projections for the subsequent #593 source migration. */
   /** Artist identity only; unused orphan identities cannot affect the song mapper. */
   readonly tasteArtistsPage: (
     after: number,
