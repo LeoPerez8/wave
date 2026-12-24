@@ -19,9 +19,14 @@ registerHooks({
   },
 });
 
-// A thread, because a bug that loops forever blocks this one's timers.
+// A thread, because a bug that loops forever blocks this one's timers. The limit is on CPU time, so
+// a busy PC can't make a slow test look like an endless loop.
 if (isMainThread)
   new Worker(
-    `setTimeout(() => process.kill(process.pid, "SIGKILL"), ${Number(process.env.WAVE_DEADLINE) - Date.now()})`,
+    `setInterval(() => {
+      const { user, system } = process.cpuUsage();
+      if (Date.now() > ${Number(process.env.WAVE_DEADLINE)} || (user + system) / 1e6 > ${Number(process.env.WAVE_CPU_SECONDS)})
+        process.kill(process.pid, "SIGKILL");
+    }, 500)`,
     { eval: true, execArgv: [], env: {} },
   ).unref();

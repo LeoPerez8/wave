@@ -92,8 +92,12 @@ export const buildReport = (findings: Findings): object => {
     .map(([name, weight]) => ({ name, value: null, weight }));
   const missed = tried
     .filter(({ caught }) => !caught)
-    .toSorted(({ bug: a }, { bug: b }) =>
-      a.file === b.file ? a.start - b.start : a.file < b.file ? -1 : 1,
+    // A test that ran and didn't notice says more than a file no test reaches.
+    .toSorted(
+      (a, b) =>
+        Number(a.tests === 0) - Number(b.tests === 0) ||
+        a.bug.file.localeCompare(b.bug.file, "en") ||
+        a.bug.start - b.bug.start,
     );
   const { falseFailures, ciMinutes } = findings;
   return {

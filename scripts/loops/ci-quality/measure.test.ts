@@ -101,7 +101,7 @@ const setUp = (t: TestContext) => {
   );
 
   const known = join(dir, "known.json");
-  const slow = { file: "scripts/ci/slow.test.ts", why: "is slow" };
+  const slow = { file: "scripts/ci/slow.test.ts", why: "are slow" };
   writeFileSync(known, JSON.stringify({ equivalents: [], tests: [slow] }));
   // In place of gh, so the test never reaches GitHub.
   const gh = join(dir, "gh.mjs");
@@ -159,21 +159,18 @@ test("a round says which bugs the tests catch, and leaves nothing behind", (t) =
 
   assert.equal(report.failed, null);
   assert.deepEqual(report.versions, [git("rev-parse", "HEAD").trim()]);
+  const min = "export const min = (a: number, b: number) => (a < b ? a : b);";
+  const inMin = (kind: string, after: string): string =>
+    `packages/core/src/min.ts:1, ${kind}: ${min} → ${min.replace("a < b", after)}`;
   assert.deepEqual(
-    missedIn(report),
-    [
+    new Set(missedIn(report)),
+    new Set([
       "packages/core/src/max.ts:1, off by one: export const max = (a: number, b: number) => (a > b ? a : b); → export const max = (a: number, b: number) => (a >= b ? a : b);",
-      ...[">=", "<="].map(
-        (sign) =>
-          `packages/core/src/min.ts:1, ${sign === ">=" ? "flipped comparison" : "off by one"}: export const min = (a: number, b: number) => (a < b ? a : b); → export const min = (a: number, b: number) => (a ${sign} b ? a : b);`,
-      ),
-    ]
-      .toSorted((a, b) => (a < b ? -1 : 1))
-      .concat([
-        "packages/core/src/min.ts:1, swapped branch: export const min = (a: number, b: number) => (a < b ? a : b); → export const min = (a: number, b: number) => (!(a < b) ? a : b);",
-        "scripts/ci/alone.ts:1, wrong constant: export const alone = true; → export const alone = false; (no test reaches the file)",
-      ])
-      .toSorted((a, b) => missedIn(report).indexOf(a) - missedIn(report).indexOf(b)),
+      inMin("flipped comparison", "a >= b"),
+      inMin("off by one", "a <= b"),
+      inMin("swapped branch", "!(a < b)"),
+      "scripts/ci/alone.ts:1, wrong constant: export const alone = true; → export const alone = false; (no test reaches the file)",
+    ]),
   );
 
   // Two of the four script files took a bug: the slow and the broken tests couldn't have told.
@@ -214,7 +211,7 @@ test("a round out of time says what it left, and a bug that changes nothing isn'
   const { known, run } = setUp(t);
   const late = run("--minutes", "0");
   assert.equal(late.metrics["bugsTried"], 1);
-  assert.ok(late.notes.includes("No time for 7 of the bugs picked"), late.notes.join("\n"));
+  assert.ok(late.notes.includes("No time for 8 of the bugs picked"), late.notes.join("\n"));
 
   const line = "export const alone = true;";
   const entry = {

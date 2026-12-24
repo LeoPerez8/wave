@@ -1,7 +1,8 @@
 // Disposable copies of a commit, the only place a bug is ever written. They live in the system's
 // temporary folder, outside every worktree, and a later round removes what a crash left.
 import { execFile, execFileSync, spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, statSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join, posix } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -14,6 +15,16 @@ const ABANDONED = 3 * 3_600_000;
 // The same line ends on every machine, or a bug's place in its file would depend on it.
 const CLONE = ["clone", "-q", "--shared", "--no-checkout", "-c", "core.autocrlf=false"];
 
+/** What the tests of Core and the scripts read. The rest would only make the copy slow. */
+const NEEDED = [
+  "/*",
+  "!/apps/",
+  "/apps/*/*.*",
+  "!/packages/kotlin-shared/",
+  "!/packages/client/",
+  "!/docs/performance/",
+];
+
 const isRunning = (pid: number): boolean => {
   try {
     process.kill(pid, 0);
@@ -23,17 +34,17 @@ const isRunning = (pid: number): boolean => {
   }
 };
 
-const remove = (dir: string): void =>
-  rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+const remove = (dir: string): Promise<void> =>
+  rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 
 /** Removes the copies of rounds that are no longer running. */
-const removeLeftovers = (): void => {
+const removeLeftovers = async (): Promise<void> => {
   for (const name of readdirSync(tmpdir())) {
     const pid = name.startsWith(PREFIX) ? Number(name.slice(PREFIX.length).split("-")[0]) : NaN;
     const dir = join(tmpdir(), name);
     try {
       if (pid > 0 && (!isRunning(pid) || Date.now() - statSync(dir).mtimeMs > ABANDONED))
-        remove(dir);
+        await remove(dir);
     } catch {
       // Something still holds it open; the next round tries again.
     }
@@ -82,7 +93,8 @@ export type Copies = {
   readonly dirs: readonly string[];
   /**
    * Runs [tests], paths from the copy's root, with node:test in [cwd]. It stops at the first
-   * failure unless [toTheEnd], and gives up after [timeout] ms.
+   * failure unless [toTheEnd]. An endless loop is a failure too: it runs out of the CPU time these
+   * tests may use. `stopped` means that [timeout] ms passed first.
    */
   readonly run: (
     copy: string,
@@ -90,8 +102,8 @@ export type Copies = {
     tests: readonly string[],
     timeout: number,
     toTheEnd?: boolean,
-  ) => Promise<{ readonly result: "passed" | "failed" | "timeout"; readonly failed: string[] }>;
-  readonly remove: () => void;
+  ) => Promise<{ readonly result: "passed" | "failed" | "stopped"; readonly failed: string[] }>;
+  readonly remove: () => Promise<void>;
 };
 
 /** Makes [count] copies of [commit]. Nothing in them outlives [deadline]. */
@@ -101,9 +113,13 @@ export const makeCopies = async (
   count: number,
   deadline: number,
 ): Promise<Copies> => {
-  removeLeftovers();
+  await removeLeftovers();
   const dir = mkdtempSync(join(tmpdir(), `${PREFIX}${process.pid}-`));
-  const removeAll = () => remove(dir);
+  const removeAll = async (): Promise<void> => {
+    // Side by side: on Windows deleting thousands of files is the slowest part.
+    await Promise.all(readdirSync(dir).map((name) => remove(join(dir, name))));
+    await remove(dir);
+  };
   try {
     const env = environment(dir, root, deadline);
     const git = promisify(execFile);
@@ -113,6 +129,7 @@ export const makeCopies = async (
         const quiet = { windowsHide: true };
         await git("git", [...CLONE, root, copy], quiet);
         await git("git", ["-C", copy, "remote", "remove", "origin"], quiet);
+        await git("git", ["-C", copy, "sparse-checkout", "set", "--no-cone", ...NEEDED], quiet);
         await git("git", ["-C", copy, "checkout", "-q", "--detach", commit], quiet);
         return copy;
       }),
@@ -133,14 +150,14 @@ export const makeCopies = async (
             ],
             {
               cwd: join(copy, cwd),
-              env: { ...env, WAVE_COPY: copy },
+              env: { ...env, WAVE_COPY: copy, WAVE_CPU_SECONDS: String(20 + tests.length / 4) },
               stdio: ["ignore", "pipe", "ignore"],
               windowsHide: true,
               detached: process.platform !== "win32",
             },
           );
-          let stopped: "failed" | "timeout" | null = null;
-          const stop = (why: "failed" | "timeout"): void => {
+          let stopped: "failed" | "stopped" | null = null;
+          const stop = (why: "failed" | "stopped"): void => {
             if (stopped !== null || child.pid === undefined) return;
             stopped = why;
             // With what it started: a test may run programs of its own.
@@ -148,7 +165,7 @@ export const makeCopies = async (
               execFile("taskkill", ["/pid", String(child.pid), "/T", "/F"], { windowsHide: true });
             else process.kill(-child.pid, "SIGKILL");
           };
-          const timer = setTimeout(() => stop("timeout"), timeout);
+          const timer = setTimeout(() => stop("stopped"), timeout);
           const failed = new Set<string>();
           let failing = false;
           let rest = "";
@@ -174,7 +191,7 @@ export const makeCopies = async (
         }),
     };
   } catch (error) {
-    removeAll();
+    await removeAll();
     throw error;
   }
 };

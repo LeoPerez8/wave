@@ -121,27 +121,29 @@ const runsOf = (area: Injected, tests: readonly string[]): string[][] =>
   area === "core" ? [[...tests]] : tests.map((test) => [test]);
 const folderOf = (area: Injected): string => (area === "core" ? "packages/core" : ".");
 
-/** What each run of tests may take before a bug counts as an endless loop. */
-const ALLOWANCE = 20_000;
-const BASELINE_LIMIT = 90_000;
+/** Longer than any run of tests takes, even on a busy PC: one that hangs without using the CPU. */
+const HUNG = 5 * 60_000;
 
-/** Runs the tests without a bug: how long each takes, and those that fail even so. */
+/** Runs the tests without a bug: those that pass, and those that fail even so. */
 const baseline = async (copies: Copies, tests: Readonly<Record<Injected, readonly string[]>>) => {
-  const time = new Map<string, number>();
+  const passed = new Set<string>();
   const broken = new Set<string>();
   const groups = [
-    ...tests.scripts.map((test) => ["scripts", [test]] as const),
     ...inGroups(tests.core, 100).map((group) => ["core", group] as const),
+    ...tests.scripts.map((test) => ["scripts", [test]] as const),
   ];
   await inCopies(copies, groups, async ([area, group], copy) => {
-    const from = Date.now();
-    const { result, failed } = await copies.run(copy, folderOf(area), group, BASELINE_LIMIT, true);
-    for (const test of group) time.set(test, (Date.now() - from) / group.length);
+    const left = deadline - Date.now();
+    if (left <= 0) return;
+    const allowed = Math.min(left, HUNG);
+    const { result, failed } = await copies.run(copy, folderOf(area), group, allowed, true);
+    // Out of time, not broken: nothing is known of these tests.
+    if (result === "stopped" && left < HUNG) return;
     // A run that died without naming a test can't vouch for any of its tests.
-    if (result !== "passed")
-      for (const test of failed.length > 0 ? failed : group) broken.add(test);
+    const bad = result === "passed" ? [] : failed.length > 0 ? failed : group;
+    for (const test of group) (bad.includes(test) ? broken : passed).add(test);
   });
-  return { time, broken };
+  return { passed, broken };
 };
 
 const REPO = "repos/LeoPerez8/wave";
@@ -156,6 +158,7 @@ const readActions = async () => {
       await promisify(execFile)("gh", ["api", ...args], {
         windowsHide: true,
         maxBuffer: MAX_OUTPUT,
+        timeout: 60_000,
       })
     ).stdout;
   const json = <T>(text: string): T[] => lines(text).map((line) => JSON.parse(line) as T);
@@ -170,29 +173,34 @@ const readActions = async () => {
   );
   const groups = suspects(runs);
   const names: string[] = [];
+  const jobsOf = async (run: Run): Promise<Job[]> =>
+    json(
+      await gh(
+        "--paginate",
+        `${REPO}/actions/runs/${run.id}/jobs?filter=all&per_page=100`,
+        "--jq",
+        ".jobs[] | {id, name, run_attempt, conclusion, steps: [.steps[] | {name, conclusion}]}",
+      ),
+    );
+  let read = 0;
   for (const group of groups.slice(0, MAX_SUSPECTS)) {
-    const read = [];
-    for (const run of group)
-      read.push({
-        run,
-        jobs: json<Job>(
-          await gh(
-            "--paginate",
-            `${REPO}/actions/runs/${run.id}/jobs?filter=all&per_page=100`,
-            "--jq",
-            ".jobs[] | {id, name, run_attempt, conclusion, steps: [.steps[] | {name, conclusion}]}",
-          ),
-        ),
-      });
-    for (const { job, name } of falseFailures(read)) {
-      const tests = /test/i.test(name)
-        ? failedTests(await gh(`${REPO}/actions/jobs/${job.id}/logs`).catch(() => ""))
-        : [];
-      names.push(tests.length > 0 ? `${name}: ${tests.join(", ")}` : name);
+    if (Date.now() > deadline) break;
+    try {
+      const jobs = [];
+      for (const run of group) jobs.push({ run, jobs: await jobsOf(run) });
+      for (const { job, name } of falseFailures(jobs)) {
+        const tests = /test/i.test(name)
+          ? failedTests(await gh(`${REPO}/actions/jobs/${job.id}/logs`).catch(() => ""))
+          : [];
+        names.push(tests.length > 0 ? `${name}: ${tests.join(", ")}` : name);
+      }
+      read += 1;
+    } catch {
+      // One answer that didn't come leaves its commit unread, and the report says how many.
     }
   }
   return {
-    falseFailures: { names, unread: Math.max(0, groups.length - MAX_SUSPECTS) },
+    falseFailures: { names, unread: groups.length - read },
     ciMinutes: ciMinutes(runs),
     notes: [`False failures: CI runs since ${since}`],
   };
@@ -241,7 +249,7 @@ const main = async (): Promise<object> => {
         const tests = reaching(file);
         reached.set(file, tests);
         const blocked = [...tests.direct, ...tests.others].find((test) => cantRun.has(test));
-        if (blocked !== undefined) leftOut.set(file, `${blocked} ${cantRun.get(blocked)}`);
+        if (blocked !== undefined) leftOut.set(file, `their tests ${cantRun.get(blocked)}`);
       }
     const sampled = [core, scripts].flatMap(({ area, bugs }) => {
       const open = bugs.filter(
@@ -266,7 +274,7 @@ const main = async (): Promise<object> => {
           }),
       ),
     ];
-    const { time, broken } = await baseline(copies, {
+    const { passed, broken } = await baseline(copies, {
       core: testsOf("core"),
       scripts: testsOf("scripts"),
     });
@@ -277,7 +285,11 @@ const main = async (): Promise<object> => {
       const { direct = [], others = [] } = reached.get(bug.file) ?? {};
       const blocked = [...direct, ...others].find((test) => broken.has(test));
       if (blocked !== undefined) {
-        leftOut.set(bug.file, `${blocked} fails in a copy without any bug`);
+        leftOut.set(bug.file, `their tests fail in a copy without any bug: ${blocked}`);
+        return;
+      }
+      if (![...direct, ...others].every((test) => passed.has(test))) {
+        untried += 1;
         return;
       }
       const file = join(copy, bug.file);
@@ -288,14 +300,12 @@ const main = async (): Promise<object> => {
         // The nearest tests first: they catch most bugs, and the rest needn't run then.
         for (const tests of [...runsOf(area, direct), ...runsOf(area, others)]) {
           if (tests.length === 0) continue;
-          const usual = tests.reduce((sum, test) => sum + (time.get(test) ?? 0), 0);
           const left = deadline - Date.now();
-          const allowed = ALLOWANCE + 3 * usual;
           const { result } =
             left > 0
-              ? await copies.run(copy, folderOf(area), tests, Math.min(left, allowed))
-              : { result: "timeout" };
-          if (result === "timeout" && left < allowed) {
+              ? await copies.run(copy, folderOf(area), tests, Math.min(left, HUNG))
+              : { result: "stopped" };
+          if (result === "stopped" && left < HUNG) {
             untried += 1;
             return;
           }
@@ -330,7 +340,7 @@ const main = async (): Promise<object> => {
       ],
     });
   } finally {
-    copies.remove();
+    await copies.remove();
   }
 };
 

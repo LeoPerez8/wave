@@ -9,29 +9,29 @@
     }
   ],
   "tests": [
-    { "file": "scripts/ci/changes.test.ts", "why": "takes too long to run for each bug" },
-    { "file": "scripts/ci/lane.test.ts", "why": "takes too long to run for each bug" },
-    { "file": "scripts/ci/merge-ticket.test.ts", "why": "takes too long to run for each bug" },
-    { "file": "scripts/ci/patch-notes.test.ts", "why": "takes too long to run for each bug" },
-    { "file": "scripts/ci/publish-release.test.ts", "why": "takes too long to run for each bug" },
-    { "file": "scripts/ci/secret-scan.test.ts", "why": "takes too long to run for each bug" },
+    { "file": "scripts/ci/changes.test.ts", "why": "take too long to run for each bug" },
+    { "file": "scripts/ci/lane.test.ts", "why": "take too long to run for each bug" },
+    { "file": "scripts/ci/merge-ticket.test.ts", "why": "take too long to run for each bug" },
+    { "file": "scripts/ci/patch-notes.test.ts", "why": "take too long to run for each bug" },
+    { "file": "scripts/ci/publish-release.test.ts", "why": "take too long to run for each bug" },
+    { "file": "scripts/ci/secret-scan.test.ts", "why": "take too long to run for each bug" },
     {
       "file": "scripts/ci/verified-desktop-release.test.ts",
-      "why": "takes too long to run for each bug"
+      "why": "take too long to run for each bug"
     },
-    { "file": "scripts/ci/verified-release.test.ts", "why": "takes too long to run for each bug" },
-    { "file": "scripts/ci/promote-version.test.ts", "why": "takes too long to run for each bug" },
+    { "file": "scripts/ci/verified-release.test.ts", "why": "take too long to run for each bug" },
+    { "file": "scripts/ci/promote-version.test.ts", "why": "take too long to run for each bug" },
     {
       "file": "scripts/ci/client-imports.test.ts",
-      "why": "needs an install, which a copy doesn't have"
+      "why": "need an install, which a copy doesn't have"
     },
     {
       "file": "scripts/ci/silent-processes.test.ts",
-      "why": "needs an install, which a copy doesn't have"
+      "why": "need an install, which a copy doesn't have"
     },
     {
       "file": "scripts/ci/untranslated-text.test.ts",
-      "why": "needs an install, which a copy doesn't have"
+      "why": "need an install, which a copy doesn't have"
     }
   ]
 }
