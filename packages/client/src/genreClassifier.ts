@@ -869,6 +869,15 @@ export interface DeviceGenresOptions {
   readonly failed?: (source: string | null, cause: unknown) => void;
 }
 
+/** Every source this device asks. The offline replay (`scripts/genre-pilot`) runs the same list. */
+export const deviceGenreSources = ({
+  fetch,
+}: Pick<DeviceGenresOptions, "db" | "fetch">): readonly GenreSource[] => [
+  deezerGenreSource(fetch),
+  appleGenreSource(fetch),
+  appleArtistGenreSource(fetch),
+];
+
 /**
  * Genre classification on this device: Deezer, Apple's track genre and Apple's artist genre, in
  * one queue per host (Apple's two sources share Apple's, and so its rate), and the background
@@ -876,11 +885,7 @@ export interface DeviceGenresOptions {
  */
 export const startDeviceGenres = (options: DeviceGenresOptions): GenrePass => {
   const { db } = options;
-  const sources = [
-    deezerGenreSource(options.fetch),
-    appleGenreSource(options.fetch),
-    appleArtistGenreSource(options.fetch),
-  ];
+  const sources = deviceGenreSources(options);
   const queues =
     options.gapMs === undefined ? deviceQueues : createGenreHostQueues({ gapMs: options.gapMs });
   return startGenrePass({
