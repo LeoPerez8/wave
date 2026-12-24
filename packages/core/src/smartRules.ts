@@ -15,10 +15,12 @@
  * and its texts; nothing else here changes.
  */
 
+import type { Catalogue } from "./catalogueEn.ts";
 import type { MadeForYouListening } from "./madeForYou.ts";
 import { byAdded, dailyDrawScore, localDayStart, monthsBefore } from "./madeForYouDays.ts";
 import { isRecord } from "./storedJson.ts";
 import { SYNCED_VALUE_MAX } from "./syncedBuckets.ts";
+import { listDuration } from "./time.ts";
 
 /** The smart playlists whose rules the owner can edit. */
 export type SmartRulesId = "forgotten-favorites" | "just-arrived" | "never-played";
@@ -441,3 +443,155 @@ export const smartRulesPreview = <T extends SmartSong>(
     durationMs: picked.reduce((sum, song) => sum + song.durationMs, 0),
   };
 };
+
+// ── Texts ───────────────────────────────────────────────────────────────────
+
+/** How the ✦ line and a rule's row name [rule], in [strings]' language. */
+const phrase = (rule: SmartRule, strings: Catalogue): string => {
+  const line = strings.smartRules.line;
+  switch (rule.field) {
+    case "favorite":
+      return line.favorite[rule.op];
+    case "lastPlayed":
+      return rule.op === "never"
+        ? line.lastPlayed.never
+        : line.lastPlayed[rule.op](rule.value.count, rule.value.unit);
+    case "added":
+      return line.added[rule.op](rule.value.count, rule.value.unit);
+  }
+};
+
+const capitalised = (text: string): string => text.charAt(0).toLocaleUpperCase() + text.slice(1);
+
+/**
+ * What the owner's [stored] rules for [id] let in, as the ✦ line under its
+ * name says it ("Favorite · played more than 3 months ago", "… or …" with
+ * Any rule); a newer Wave's rules say so. Null while it follows its original
+ * rules: Made for you's own line (`madeForYouLine`) stands.
+ */
+export const smartRulesDescription = (
+  id: SmartRulesId,
+  stored: StoredSmartRules | null | undefined,
+  strings: Catalogue,
+): string | null => {
+  const own = ownSmartRules(id, stored);
+  if (own === null) return null;
+  if (own.kind === "newer") return strings.smartRules.newer;
+  return capitalised(
+    own.rules.rules
+      .map((rule) => phrase(rule, strings))
+      .join(strings.smartRules.line[own.rules.match]),
+  );
+};
+
+/** A rule's row in the editor: its field's name and its value ("Last played", "more than 6 months ago"). */
+export interface SmartRuleText {
+  readonly field: string;
+  readonly value: string;
+}
+
+/** [rule]'s row text, which TalkBack reads as field and value. */
+export const smartRuleText = (rule: SmartRule, strings: Catalogue): SmartRuleText => {
+  const texts = strings.smartRules;
+  const field = texts.fields[rule.field];
+  switch (rule.field) {
+    case "favorite":
+      return { field, value: texts.favorite[rule.op] };
+    case "lastPlayed":
+    case "added":
+      return {
+        field,
+        value:
+          rule.op === "never"
+            ? texts.value.never
+            : texts.value[rule.op](rule.value.count, rule.value.unit),
+      };
+  }
+};
+
+/** The editor's live line: "Now: 38 songs · 2 h 41 min" ("Now: 0 songs" with none). */
+export const smartRulesNowLine = (preview: SmartRulesPreview, strings: Catalogue): string => {
+  const songs = strings.library.songCount(preview.count);
+  const length = listDuration(preview.durationMs, strings.library);
+  return strings.smartRules.now(length === null ? songs : `${songs} · ${length}`);
+};
+
+/** The limit row's value: "50 · Random", or "No limit". */
+export const smartLimitText = (limit: SmartLimit | null, strings: Catalogue): string =>
+  limit === null
+    ? strings.smartRules.noLimit
+    : strings.smartRules.limitValue(limit.count, strings.smartRules.keep[limit.keep]);
+
+// ── The editor's choices ────────────────────────────────────────────────────
+
+/**
+ * Every field Add Rule lists, in its two groups (the song's own, then the
+ * owner's listening), each with whether this Wave can add it yet. A field
+ * not built yet shows greyed; adding it to `FIELDS` turns it on.
+ */
+export type SmartRuleFieldName = keyof Catalogue["smartRules"]["fields"];
+
+const GROUPS: readonly {
+  readonly group: "song" | "listening";
+  readonly fields: readonly SmartRuleFieldName[];
+}[] = [
+  { group: "song", fields: ["genre", "artist", "album", "released", "duration", "quality"] },
+  { group: "listening", fields: ["favorite", "plays", "lastPlayed", "added"] },
+];
+
+/** Add Rule's groups, each field with whether it can be added (`smartRuleAdded`). */
+export const smartRuleFieldGroups = (): readonly {
+  readonly group: "song" | "listening";
+  readonly fields: readonly { readonly name: SmartRuleFieldName; readonly built: boolean }[];
+}[] =>
+  GROUPS.map(({ group, fields }) => ({
+    group,
+    fields: fields.map((name) => ({ name, built: isField(name) })),
+  }));
+
+/** The rule Add Rule adds for [field], which its value card then opens on. */
+export const smartRuleAdded = (field: SmartField): SmartRule => FIELDS[field].added;
+
+/** [field]'s operators, in the order its card shows them. */
+export const smartRuleOps = <F extends SmartField>(field: F): readonly SmartOp<F>[] =>
+  Object.keys(FIELDS[field].ops) as SmartOp<F>[];
+
+/**
+ * [rule] with [op] and, for an operator that takes a period, [period] (or
+ * the one it had, or 6 months).
+ */
+export const smartRuleWith = (
+  rule: SmartRule,
+  op: string,
+  period: SmartPeriod | null = null,
+): SmartRule => {
+  const kind = FIELDS[rule.field].ops[op];
+  if (kind === undefined) return rule;
+  if (kind === "none") return { field: rule.field, op, value: null } as SmartRule;
+  const value = period ?? (rule.value as SmartPeriod | null) ?? { count: 6, unit: "month" };
+  return { field: rule.field, op, value } as SmartRule;
+};
+
+/** The periods the time card offers: 1 week, 1 month, 3 and 6 months, 1 and 2 years. */
+const PERIODS: readonly SmartPeriod[] = [
+  { count: 1, unit: "week" },
+  { count: 1, unit: "month" },
+  { count: 3, unit: "month" },
+  { count: 6, unit: "month" },
+  { count: 1, unit: "year" },
+  { count: 2, unit: "year" },
+];
+
+/** About how many days [period] is, to put periods in order. */
+const roughDays = ({ count, unit }: SmartPeriod): number =>
+  count * { day: 1, week: 7, month: 30.4, year: 365.25 }[unit];
+
+/**
+ * The time card's periods, shortest first: its six, and [current] in its
+ * place when it isn't one of them (Just arrived's 30 days).
+ */
+export const smartPeriodChoices = (current: SmartPeriod | null): readonly SmartPeriod[] =>
+  current === null ||
+  PERIODS.some((period) => period.count === current.count && period.unit === current.unit)
+    ? PERIODS
+    : [...PERIODS, current].sort((a, b) => roughDays(a) - roughDays(b));

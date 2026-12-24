@@ -22,6 +22,7 @@ import type { PlayContext } from "./playEvents.ts";
 import {
   isSmartRulesId,
   ownSmartRules,
+  smartRulesDescription,
   smartRulesPick,
   SMART_RULES_IDS,
   type SmartRulesId,
@@ -942,6 +943,20 @@ export const madeForYouSummary = (
     last: { day: last.day, month: last.month, year: last.year === thisYear ? null : last.year },
   });
 };
+
+/**
+ * The ✦ line under a playlist's name on its page: what the owner's rules
+ * ([stored], one of Forgotten favorites', Just arrived's or Never played's)
+ * let in, else `madeForYouSummary`'s line.
+ */
+export const madeForYouLine = (
+  id: MadeForYouId,
+  strings: Catalogue,
+  now: number = Date.now(),
+  stored: StoredSmartRules | null | undefined = null,
+): string =>
+  (isSmartRulesId(id) ? smartRulesDescription(id, stored, strings) : null) ??
+  madeForYouSummary(id, strings, now);
 
 /** Why a playlist is empty, in one sentence; a Throwbacks step's names its week at [now]. */
 export const madeForYouEmpty = (

@@ -1,0 +1,108 @@
+/** A period's unit, as the owner's rules count it. */
+type Unit = "day" | "week" | "month" | "year";
+
+/** "1 week", "3 months", "30 days": a period, kept together. */
+const period = (count: number, unit: Unit): string =>
+  `${count}\u00a0${unit}${count === 1 ? "" : "s"}`;
+
+/** "the last week", "the last 3 months". */
+const lastPeriod = (count: number, unit: Unit): string =>
+  count === 1 ? `the last ${unit}` : `the last ${period(count, unit)}`;
+
+/**
+ * The owner's rules for a smart playlist (phase 2, spec #2816): the editor,
+ * its Add Rule and value cards, each rule's row and the ✦ line that
+ * describes them.
+ */
+export const smartRulesEn = {
+  /** The page's menu: opens the editor. */
+  editRules: "Edit Rules",
+  /** The page's menu, while the rules aren't Wave's own: back to them. */
+  restoreOriginal: "Restore Original",
+  /** The ✦ line's end, for screen readers: it opens the editor. */
+  lineHint: "Opens the rules",
+  /** The editor's top left: leaves it. */
+  cancel: "Cancel",
+  save: "Save",
+  /** Over All rules / Any rule. */
+  matchLead: "Songs that match",
+  match: { all: "All rules", any: "Any rule" },
+  addRule: "Add Rule",
+  /** The limit's row: how many songs it holds and which stay. */
+  limit: "Limit",
+  noLimit: "No limit",
+  keep: {
+    playedLongestAgo: "Played longest ago",
+    random: "Random",
+    newestAdded: "Most recently added",
+  },
+  /** The limit row's value: "50 · Random". */
+  limitValue: (count: number, keep: string) => `${count} · ${keep}`,
+  /** The editor's live line: "Now: 38 songs · 2 h 41 min". */
+  now: (songs: string) => `Now: ${songs}`,
+  /** A rule's remove button, for screen readers. */
+  removeRule: (field: string) => `Remove the ${field} rule`,
+  /** Back or Cancel with changes not saved. */
+  leave: {
+    title: "Discard your changes?",
+    message: "The rules stay as they were.",
+    discard: "Discard",
+    keepEditing: "Keep Editing",
+  },
+  /** Add Rule's groups. */
+  groups: { song: "The song", listening: "Your listening" },
+  /** Each field's name: Add Rule's rows, and a rule row's first part. */
+  fields: {
+    genre: "Genre",
+    artist: "Artist",
+    album: "Album",
+    released: "Release date",
+    duration: "Duration",
+    quality: "File quality",
+    favorite: "Favorite",
+    plays: "Plays",
+    lastPlayed: "Last played",
+    added: "Date added",
+  },
+  /** Under a field Add Rule lists but this Wave can't add yet. */
+  soon: "Coming soon",
+  /** Favorite's row value, and its card's two choices. */
+  favorite: {
+    is: "Yes",
+    isNot: "No",
+    choose: { is: "Is a favorite", isNot: "Isn't a favorite" },
+  },
+  /** The time card's operator pills. */
+  ops: {
+    lastPlayed: { moreThan: "More than", inTheLast: "In the last", never: "Never played" },
+    added: { inTheLast: "In the last", moreThan: "More than" },
+  },
+  /** A period: "1 week", "3 months". */
+  period,
+  /** A time rule's row value: "more than 6 months ago", "in the last week", "never". */
+  value: {
+    moreThan: (count: number, unit: Unit) => `more than ${period(count, unit)} ago`,
+    inTheLast: (count: number, unit: Unit) => `in ${lastPeriod(count, unit)}`,
+    never: "never",
+  },
+  /** The time card's confirm. */
+  ok: "OK",
+  /** Each rule as the ✦ line names it, lowercase; the line capitalises its first. */
+  line: {
+    favorite: { is: "favorite", isNot: "not a favorite" },
+    lastPlayed: {
+      moreThan: (count: number, unit: Unit) => `played more than ${period(count, unit)} ago`,
+      inTheLast: (count: number, unit: Unit) => `played in ${lastPeriod(count, unit)}`,
+      never: "never played",
+    },
+    added: {
+      inTheLast: (count: number, unit: Unit) => `added in ${lastPeriod(count, unit)}`,
+      moreThan: (count: number, unit: Unit) => `added more than ${period(count, unit)} ago`,
+    },
+    /** Between two rules: all of them, or any one. */
+    all: " · ",
+    any: " or ",
+  },
+  /** The ✦ line of a playlist whose rules come from a newer Wave. */
+  newer: "This playlist uses a newer rule",
+};
