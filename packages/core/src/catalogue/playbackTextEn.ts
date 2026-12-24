@@ -310,6 +310,10 @@ export const playbackTextEn = {
   clearUpNext: "Clear Up Next",
   /** The toast after Up Next's Clear, offering Undo. */
   queueCleared: "Queue cleared",
+  /** The heading over songs the owner lined up by hand. */
+  addedByYou: "Added by you",
+  /** That heading's Clear, as a screen reader says it. */
+  clearAddedByYou: "Clear the songs you added",
   /** The toast after [count] songs were removed from Up Next, offering Undo. */
   removedFromQueue: (count: number): string =>
     count === 1 ? "Removed from Queue" : `${formatNumber("en", count)} songs removed from Queue`,

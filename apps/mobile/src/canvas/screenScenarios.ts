@@ -538,6 +538,56 @@ const playingCardJam = async (): Promise<void> => {
   openPlayingActions("full");
 };
 
+/**
+ * The Queue with "Added by you" (#2804): after the saved queue's playing song, three
+ * favorites lined up by hand, over more as a playlist's, over a Magic Queue's, or alone. Without a
+ * saved queue (an empty database) it leaves the queue as it is.
+ */
+const upNextAdded = (rest: "playlist" | "magic" | "alone") => async (): Promise<void> => {
+  const { MAGIC_QUEUE_CONTEXT, startMagicQueue } = await import("@wave/core");
+  const { queueState } = await import("@/playback/Queue");
+  const { currentLocalisation } = await import("@/localisation/localisation");
+  await releaseNoticeSaid();
+  const songs = (await readLibrary((store) => store.listFavorites))
+    .flatMap((song) => (song.path === null ? [] : [{ ...song, path: song.path }]))
+    .slice(0, rest === "alone" ? 3 : 30);
+  const queue = queueState.get();
+  const playing = queue.entries[queue.index];
+  if (playing !== undefined) {
+    const context = { kind: "playlist", id: "1" };
+    if (rest === "magic") {
+      const started = startMagicQueue(
+        { kind: "artist", id: "canvas", title: songs[0]?.artist ?? "" },
+        [{ trackId: playing.trackId, artists: [], genre: null, style: null }],
+        { id: "canvas-added", random: () => 0 },
+      );
+      if (started !== null) {
+        const { magicSession } = await import("@/playback/magicSessionStore");
+        magicSession.set(started.session);
+        Object.assign(context, { kind: MAGIC_QUEUE_CONTEXT, id: "canvas-added" });
+      }
+    }
+    const { learnQueueTracks, toQueueTrack } = await import("@/playback/queueTracks");
+    learnQueueTracks(songs.map(toQueueTrack));
+    queueState.set({
+      ...queue,
+      shuffle: false,
+      context,
+      entries: [
+        ...queue.entries.slice(0, queue.index + 1),
+        ...songs.map((song, at) => ({
+          key: String(queue.nextKey + at),
+          trackId: String(song.id),
+          contextIndex: at < 3 ? null : queue.entries.length + at,
+        })),
+      ],
+      nextKey: queue.nextKey + songs.length,
+    });
+  }
+  await nowPlaying();
+  await press(currentLocalisation().strings.playbackText.queue);
+};
+
 /** Opens Up Next and removes its first [count] songs as the × and the selection bar do. */
 const removedFromUpNext = async (count: number): Promise<void> => {
   await releaseNoticeSaid();
@@ -1025,6 +1075,21 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
     ...screen("related-selecting", "/", "Related selecting, two of its songs checked."),
     target: "playing-song",
     open: related("pages", relatedSelecting),
+  },
+  {
+    ...screen("up-next-added", "/", "The Queue: Added by you over three songs, then a playlist's."),
+    target: "playing-song",
+    open: upNextAdded("playlist"),
+  },
+  {
+    ...screen("up-next-added-magic", "/", "The Queue: Added by you over a Magic Queue's songs."),
+    target: "playing-song",
+    open: upNextAdded("magic"),
+  },
+  {
+    ...screen("up-next-added-alone", "/", "The Queue holding only the songs under Added by you."),
+    target: "playing-song",
+    open: upNextAdded("alone"),
   },
   {
     ...screen("up-next-removed", "/", "A song just removed from Up Next: the toast with Undo."),

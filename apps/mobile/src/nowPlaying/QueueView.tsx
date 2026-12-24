@@ -13,6 +13,7 @@ import IconRepeat from "@tabler/icons-react-native/IconRepeat";
 import IconRepeatOnce from "@tabler/icons-react-native/IconRepeatOnce";
 import IconX from "@tabler/icons-react-native/IconX";
 import {
+  addedByYou,
   currentEntry,
   followQueueLabel,
   parseTrackId,
@@ -81,6 +82,7 @@ import { FLOATING_PILL_ROOM, FloatingPillLook } from "@/components/FloatingPill"
 import { heldAnimatedListScroll } from "@/motion/HeldScrollLock";
 import { usePerfVisible, useRenderCount } from "@/perf/perf";
 import {
+  clearAddedByYou,
   clearUpNext,
   cycleRepeat,
   moveQueueEntry,
@@ -93,7 +95,6 @@ import {
   useQueueContext,
   useQueueRepeat,
   useQueueShuffle,
-  useUpNextCount,
   useUpNextReshuffles,
 } from "@/playback/hooks";
 import {
@@ -118,7 +119,7 @@ import { useQueueTracks } from "./hooks";
 import { useShuffleControl } from "./ShuffleMenu";
 import { TrackHeader } from "./TrackHeader";
 import { useDraggedRow, useRowDrag, type DragRows } from "@/catalog/rowDrag";
-import { backToCurrentSong, upNextEndSpace, upNextScroll } from "./upNextScroll";
+import { backToCurrentSong, queueHead, upNextEndSpace, upNextScroll } from "./upNextScroll";
 
 /** A party's Requests section loads only once a request waits (#48). */
 const PartyRequestsSection = lazy(() =>
@@ -208,9 +209,31 @@ type Ground = {
   readonly colors: GroundColors;
   /** The list's top on the sheet, where the bar sticks. */
   readonly top: SharedValue<number>;
-  /** The list's scroll, and the bar's offset in it. */
+  readonly heads: Heads;
+};
+
+/** What says where the headings stand (`QueueHeads`): the list's scroll and their offsets in it. */
+type Heads = {
   readonly scroll: SharedValue<number>;
-  readonly start: SharedValue<number>;
+  readonly first: SharedValue<number>;
+  readonly second: SharedValue<number | null>;
+  /** How far a drag moves the second heading aside. */
+  readonly shift: SharedValue<number>;
+};
+
+/** Which of Up Next's headings a bar is: the one it opens with, or the one under "Added by you". */
+type BarPlace = "first" | "second";
+
+/** Where the heading at [place] stands now, on the UI thread. */
+const placeOnList = (place: BarPlace, { scroll, first, second, shift }: Heads) => {
+  "worklet";
+  return queueHead(place, {
+    scroll: scroll.get(),
+    height: BAR,
+    first: first.get(),
+    second: second.get(),
+    shift: shift.get(),
+  });
 };
 
 /**
@@ -226,12 +249,17 @@ const BarGroundContext = createContext<Ground | null>(null);
  * where the bar sits, so the rows scrolling under it don't show through.
  * Elsewhere nothing passes under the bar, which shows the sheet's own.
  */
-function BarGround({ colors, top, scroll, start }: Ground) {
+function BarGround({ place, ground }: { place: BarPlace; ground: Ground }) {
+  const { colors, top, heads } = ground;
   const { height } = useWindowDimensions();
-  const style = useAnimatedStyle(() => ({
-    opacity: scroll.get() > start.get() ? 1 : 0,
-    transform: [{ translateY: -top.get() }],
-  }));
+  const style = useAnimatedStyle(() => {
+    const { first, second, scroll, shift } = heads;
+    const start = place === "first" ? first.get() : (second.get() ?? 0) + shift.get();
+    return {
+      opacity: scroll.get() > start ? 1 : 0,
+      transform: [{ translateY: -top.get() - placeOnList(place, heads).top }],
+    };
+  });
   return (
     <Animated.View
       pointerEvents="none"
@@ -244,40 +272,46 @@ function BarGround({ colors, top, scroll, start }: Ground) {
 }
 
 /**
- * The Queue list's sticky bar, between History and Up Next: the Up Next
- * heading ("Magic Queue · from <seed>" over a Magic Queue, "Up next · from <section>" over
- * one Home's New from Artists You Follow played), its count, and Clear while Up Next holds
- * songs and nothing in Now Playing is selected (Core's `clearUpNext`).
+ * One of the Queue list's sticky bars: a heading of Up Next, its [count], and Clear while there
+ * are songs under it and nothing in Now Playing is selected. "Added by you" ([added]) is over the
+ * songs the owner lined up that come next (Core's `addedByYou`), and its Clear takes those out.
+ * The other ("Magic Queue · from <seed>" over a Magic Queue, "Up next · from <section>" over one
+ * Home's New from Artists You Follow played) is over the rest, and its Clear is Core's
+ * `clearUpNext`. The first one, at the start of Up Next, sticks until the second takes its place.
  */
-function UpNextBar() {
+function UpNextBar({ place, added, count }: { place: BarPlace; added: boolean; count: number }) {
   const { strings } = useLocalisation();
-  const ground = use(BarGroundContext);
-  const count = useUpNextCount();
+  const ground = use(BarGroundContext)!;
+  const { heads } = ground;
   const selecting = useIsSelecting("nowPlaying");
   const context = useQueueContext();
   const magic = useMagicQueueLabel();
+  const text = strings.playbackText;
+  const style = useAnimatedStyle(() => ({
+    transform: [{ translateY: placeOnList(place, heads).offset }],
+  }));
   return (
-    <View className="overflow-hidden" style={{ height: BAR }}>
-      {ground !== null && <BarGround {...ground} />}
+    <Animated.View className="overflow-hidden" style={[{ height: BAR }, style]}>
+      <BarGround place={place} ground={ground} />
       <Hairline />
       <View
         className="flex-1 flex-row items-end justify-between"
         style={{ paddingBottom: HEAD_GAP, columnGap: CELL }}
       >
         <CatalogLine header className="shrink">
-          {magic ?? followQueueLabel(context, strings) ?? strings.playbackText.upNext}
+          {added ? text.addedByYou : (magic ?? followQueueLabel(context, strings) ?? text.upNext)}
         </CatalogLine>
         {count > 0 && (
           <View className="flex-row items-end" style={{ gap: CELL * 2 }}>
             <Text variant="subheadline" tone="secondary" tabular>
-              {strings.playbackText.songCount(count)}
+              {text.songCount(count)}
             </Text>
             {!selecting && (
               <TextButton
-                label={strings.playbackText.clear}
+                label={text.clear}
                 tone="secondary"
-                accessibilityLabel={strings.playbackText.clearUpNext}
-                onPress={() => void clearUpNext()}
+                accessibilityLabel={added ? text.clearAddedByYou : text.clearUpNext}
+                onPress={() => void (added ? clearAddedByYou() : clearUpNext())}
                 hitSlop={CLEAR_SLOP}
                 style={CLEAR_LOOK}
               />
@@ -285,7 +319,7 @@ function UpNextBar() {
           </View>
         )}
       </View>
-    </View>
+    </Animated.View>
   );
 }
 
@@ -569,25 +603,31 @@ function UpNextSkeletons() {
   return <TrackSkeletons trailing="queue" />;
 }
 
-/** The Queue list's rows: History under its heading, the sticky bar, then Up Next. */
+/**
+ * The Queue list's rows: History under its heading, then Up Next under its sticky bar, or under
+ * two while "Added by you" has songs: its own, and `bar` over the rest, when there is any.
+ */
 type QueueRow =
   | { readonly kind: "historyHead" }
   | { readonly kind: "history"; readonly entry: QueueEntry }
-  | { readonly kind: "bar" }
+  | { readonly kind: "added"; readonly count: number }
+  | { readonly kind: "bar"; readonly count: number; readonly second: boolean }
   /** A party's waiting requests, between History and Up Next (#48). */
   | { readonly kind: "requests" }
   | { readonly kind: "upNext"; readonly entry: QueueEntry; readonly index: number };
 
 const HISTORY_HEAD: QueueRow = { kind: "historyHead" };
-const BAR_ROW: QueueRow = { kind: "bar" };
 const REQUESTS_ROW: QueueRow = { kind: "requests" };
 const NO_REQUESTS: readonly PartyRequestShown[] = [];
 
-// The bar subscribes to Repeat and Shuffle itself. Only an actual change in
-// play order, playing position or source affects the list and its actions.
+// Repeat is the header's alone. Only an actual change in play order, playing position, source or
+// shuffle (what a drop does to "Added by you") affects the list and its actions.
 const listQueue = (queue: QueueState) => queue;
 const sameListQueue = (a: QueueState, b: QueueState) =>
-  a.entries === b.entries && a.index === b.index && a.context === b.context;
+  a.entries === b.entries &&
+  a.index === b.index &&
+  a.context === b.context &&
+  a.shuffle === b.shuffle;
 
 const missingBySongs = new WeakMap<ReturnType<typeof useMissingSongs>, ReadonlySet<string>>();
 const idsOfMissing = (songs: ReturnType<typeof useMissingSongs>): ReadonlySet<string> => {
@@ -604,18 +644,43 @@ const rowKey = (row: QueueRow): string =>
     ? `history:${row.entry.key}`
     : row.kind === "upNext"
       ? row.entry.key
-      : row.kind;
+      : // Legend List works out where the second heading pushes this one out only as its key or
+        // index changes, and a drag into the section moves that place with neither.
+        row.kind === "added"
+        ? `added:${row.count}`
+        : row.kind;
 
 const rowType = (row: QueueRow): QueueRow["kind"] => row.kind;
 
 const rowSize = (row: QueueRow, rowHeight: number, requestsHeight: number): number =>
   row.kind === "historyHead"
     ? SECTION_HEAD
-    : row.kind === "bar"
+    : row.kind === "bar" || row.kind === "added"
       ? BAR
       : row.kind === "requests"
         ? requestsHeight
         : rowHeight;
+
+/**
+ * Adds Up Next's rows from place [from] to [to]: its [entries], with the second heading over the
+ * one at [heading], when there's one. That heading takes a place, so those under it are one on.
+ */
+const pushUpNext = (
+  rows: QueueRow[],
+  entries: readonly QueueEntry[],
+  heading: number | null,
+  from: number,
+  to: number,
+): void => {
+  for (let place = from; place < to; place++) {
+    if (place === heading) {
+      rows.push({ kind: "bar", count: entries.length - heading, second: true });
+      continue;
+    }
+    const index = heading !== null && place > heading ? place - 1 : place;
+    rows.push({ kind: "upNext", entry: entries[index]!, index });
+  }
+};
 
 /** The sticky bar's offset in the list: below History and its heading, when there's any. */
 const barOffset = (history: number, rowHeight: number): number =>
@@ -624,7 +689,9 @@ const barOffset = (history: number, rowHeight: number): number =>
 /**
  * The Queue's list. History (the entries behind the current one, which
  * Previous steps back through) sits above a sticky bar with the toggles and
- * the Up Next heading, then Up Next. Each showing opens at the start of Up
+ * the Up Next heading, then Up Next. The songs lined up by hand that come next
+ * have a heading of their own, "Added by you", and the Up Next one follows
+ * them, sticking in its turn. Each showing opens at the start of Up
  * Next, History out of sight above it (`upNextScroll`).
  *
  * History rows play again on a tap, which gives the entries after them back
@@ -684,6 +751,7 @@ export const UpNextList = memo(function UpNextList({
   const shown = useMemo(() => withPendingMoves(queue, pending), [queue, pending]);
   const entries = useMemo(() => upNext(shown), [shown]);
   const adders = useQueueAdders(queue.context, entries);
+  const added = useMemo(() => addedByYou(shown).length, [shown]);
   const history = useMemo(() => queueHistory(shown), [shown]);
   const tracks = useQueueTracks(queue.entries);
   const missingIds = idsOfMissing(useMissingSongs());
@@ -700,20 +768,23 @@ export const UpNextList = memo(function UpNextList({
   const rowHeight = twoLineRowHeight(fontScale);
   const requestsHeight = partyRequestsHeight(requests.length, rowHeight);
   const barIndex = (history.length > 0 ? history.length + 1 : 0) + (requests.length > 0 ? 1 : 0);
+  // With songs on both sides the second heading takes a place among Up Next's rows.
+  const split = added > 0 && added < entries.length;
+  const upNextRows = entries.length + (split ? 1 : 0);
   // History sits above the start, out of sight, so only Up Next's rows are staged: a few a
   // frame until the screen and the draw distance under it are full, then the rest at once,
   // which the list leaves unmounted below.
   const mounts = useMemo(
     () =>
       listMounts({
-        count: entries.length,
+        count: upNextRows,
         perFrame: UP_NEXT_PER_FRAME,
         screen: Math.ceil((windowHeight + DRAW_DISTANCE) / rowHeight),
       }).map((count) => barIndex + 1 + count),
-    [entries.length, windowHeight, rowHeight, barIndex],
+    [upNextRows, windowHeight, rowHeight, barIndex],
   );
   const mounted = useStagedCount(active || mounts.length === 1 ? mounts : mounts.slice(0, -1));
-  const whole = mounted >= barIndex + 1 + entries.length;
+  const whole = mounted >= barIndex + 1 + upNextRows;
   // The prepared list stages a viewport while the native surface is off screen.
   // Keep History and the opening rows stable while staging. Build the long
   // tail and its drag keys only once Legend List can actually show them.
@@ -723,23 +794,31 @@ export const UpNextList = memo(function UpNextList({
     if (history.length > 0) rows.push(HISTORY_HEAD);
     for (const entry of history) rows.push({ kind: "history", entry });
     if (requests.length > 0) rows.push(REQUESTS_ROW);
-    rows.push(BAR_ROW);
-    for (let index = 0; index < openingCount; index++)
-      rows.push({ kind: "upNext", entry: entries[index]!, index });
+    rows.push(
+      added > 0
+        ? { kind: "added", count: added }
+        : { kind: "bar", count: entries.length, second: false },
+    );
+    pushUpNext(rows, entries, split ? added : null, 0, openingCount);
     return rows;
-  }, [history, entries, openingCount, requests.length]);
+  }, [history, entries, added, split, openingCount, requests.length]);
   const rows = useMemo(() => {
-    if (!whole || openingCount === entries.length) return opening;
+    if (!whole || openingCount === upNextRows) return opening;
     const all = opening.slice();
-    for (let index = openingCount; index < entries.length; index++)
-      all.push({ kind: "upNext", entry: entries[index]!, index });
+    pushUpNext(all, entries, split ? added : null, openingCount, upNextRows);
     return all;
-  }, [whole, opening, entries, openingCount]);
+  }, [whole, opening, entries, added, split, openingCount, upNextRows]);
   const drawn = useMemo(() => (whole ? rows : rows.slice(0, mounted)), [whole, rows, mounted]);
-  const sticky = useMemo(() => [barIndex], [barIndex]);
+  const secondIndex = barIndex + 1 + added;
+  const secondDrawn = split && drawn.length > secondIndex;
+  const sticky = useMemo(
+    () => (secondDrawn ? [barIndex, secondIndex] : [barIndex]),
+    [barIndex, secondDrawn, secondIndex],
+  );
   // Where each showing opens: the requests, when any wait, else the bar.
   const openAt = barOffset(history.length, rowHeight);
   const start = openAt + requestsHeight;
+  const second = split ? start + BAR + added * rowHeight : null;
   // Up Next's start can reach the top however short it is: History stays out of sight.
   // The height renders the footer's room (the drag reads it on the UI thread,
   // `height`). Until the list is laid out it's the window's, which the list never
@@ -813,10 +892,10 @@ export const UpNextList = memo(function UpNextList({
   const bottomInset = selecting ? paneInset + chrome.selectionBar + chrome.gap : paneInset;
   const endInset = bottomInset + FLOATING_PILL_ROOM;
   const endSpace = upNextEndSpace(listHeight, {
-    bar: BAR + requestsHeight,
+    bar: BAR + requestsHeight + (secondDrawn ? BAR : 0),
     row: rowHeight,
     // While rows are still mounting, the room is for the ones drawn, so the start stays in reach.
-    count: Math.min(entries.length, mounted - barIndex - 1),
+    count: drawn.length - barIndex - 1 - (secondDrawn ? 1 : 0),
     bottomInset: endInset,
   });
 
@@ -824,12 +903,12 @@ export const UpNextList = memo(function UpNextList({
     setPending((list) => [...list, move]);
     void moved.finally(() => setPending((list) => list.filter((other) => other !== move)));
   }, []);
-  const dragCount = whole ? entries.length : openingCount;
+  const dragCount = whole ? entries.length : openingCount - (split && openingCount > added ? 1 : 0);
   const keys = useMemo(
     () => Array.from({ length: dragCount }, (_, index) => entries[index]!.key),
     [entries, dragCount],
   );
-  const { drag, rowDrag, liftedStyle, height, scroll, scrollRef } = useRowDrag({
+  const { drag, rowDrag, headingOffset, liftedStyle, height, scroll, scrollRef } = useRowDrag({
     keys,
     rowHeight,
     bottomInset: endInset,
@@ -840,9 +919,13 @@ export const UpNextList = memo(function UpNextList({
     scrollFloor: openAt,
     initialScroll: openAt,
     counter: "upNext",
-    onDrop: (key, _from, to) => {
+    headingAt: split ? added : 0,
+    headingHeight: BAR,
+    // Shuffled, a drop only changes the order, and right under the heading changes none.
+    landsUnder: !shown.shuffle,
+    onDrop: (key, _from, to, below) => {
       // Named by its neighbours, so a track change before the queue takes it keeps the order.
-      const move = upNextMove(shown, key, to);
+      const move = upNextMove(shown, key, to, below);
       onMove(move, moveQueueEntry(move));
     },
   });
@@ -908,16 +991,22 @@ export const UpNextList = memo(function UpNextList({
   // The sticky bar's slice of the sheet's ground, placed where the bar sits.
   const [listTop, setListTop] = useState(0);
   const groundTop = useSharedValue(0);
-  const barStart = useSharedValue(start);
+  const firstHead = useSharedValue(start);
+  const secondHead = useSharedValue(second);
   const openStart = useSharedValue(openAt);
   useLayoutEffect(() => {
     groundTop.set(paneTop + listTop);
-    barStart.set(start);
+    firstHead.set(start);
+    secondHead.set(second);
     openStart.set(openAt);
-  }, [groundTop, barStart, openStart, paneTop, listTop, start, openAt]);
+  }, [groundTop, firstHead, secondHead, openStart, paneTop, listTop, start, second, openAt]);
+  const heads = useMemo<Heads>(
+    () => ({ scroll, first: firstHead, second: secondHead, shift: headingOffset }),
+    [scroll, firstHead, secondHead, headingOffset],
+  );
   const barGround = useMemo<Ground>(
-    () => ({ colors: ground, top: groundTop, scroll, start: barStart }),
-    [ground, groundTop, scroll, barStart],
+    () => ({ colors: ground, top: groundTop, heads }),
+    [ground, groundTop, heads],
   );
 
   // The Queue stays mounted between showings (NowPlayingSheet's `QueuePane`),
@@ -972,7 +1061,11 @@ export const UpNextList = memo(function UpNextList({
   const renderItem = useCallback(
     ({ item }: { item: QueueRow }) => {
       if (item.kind === "historyHead") return <SectionHead label={strings.playbackText.history} />;
-      if (item.kind === "bar") return <UpNextBar />;
+      if (item.kind === "added") return <UpNextBar place="first" added count={item.count} />;
+      if (item.kind === "bar")
+        return (
+          <UpNextBar place={item.second ? "second" : "first"} added={false} count={item.count} />
+        );
       if (item.kind === "requests")
         return (
           <Suspense fallback={null}>
