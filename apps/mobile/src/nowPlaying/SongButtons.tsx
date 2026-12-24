@@ -1,6 +1,7 @@
 import { useLocalisation } from "@/localisation/localisation";
 import IconCircleDashed from "@tabler/icons-react-native/IconCircleDashed";
-import IconCircleMinus from "@tabler/icons-react-native/IconCircleMinus";
+import IconThumbDown from "@tabler/icons-react-native/IconThumbDown";
+import IconThumbDownFilled from "@tabler/icons-react-native/IconThumbDownFilled";
 import IconDownload from "@tabler/icons-react-native/IconDownload";
 import IconPlaylistAdd from "@tabler/icons-react-native/IconPlaylistAdd";
 import IconRefreshAlert from "@tabler/icons-react-native/IconRefreshAlert";
@@ -10,7 +11,6 @@ import { View } from "react-native";
 import Svg, { Circle } from "react-native-svg";
 
 import { CELL } from "@/catalog/grid";
-import { DislikedIcon } from "@/components/DislikedIcon";
 import { ACTION_ICONS } from "@/playback/actionIcons";
 import { useDislikedSongs } from "@/library/dislikes";
 import { openAddToPlaylist } from "@/library/PlaylistSheets";
@@ -194,8 +194,8 @@ export function DownloadButton({
 }
 
 /**
- * Dislike, for the song playing (docs/spec.md, story 55b): the circle with a
- * minus, outlined, and filled once the song is disliked, in the secondary
+ * Dislike, for the song playing (docs/spec.md, story 55b): a thumb down,
+ * outlined, and filled once the song is disliked, in the secondary
  * colour either way. A tap dislikes the song as its menu's Dislike does, which
  * skips to the next one; on a disliked song it removes the dislike and the
  * song plays on. The icon changes with the tap, before the change is saved.
@@ -240,7 +240,7 @@ export function DislikeButton({
   return (
     <IconButton
       {...change}
-      icon={disliked ? DislikedIcon : IconCircleMinus}
+      icon={disliked ? IconThumbDownFilled : IconThumbDown}
       label={strings.itemActions.labels.dislike}
       accessibilityRole="switch"
       accessibilityState={{ checked: disliked }}

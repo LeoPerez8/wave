@@ -1,7 +1,7 @@
 import { ICON } from "@wave/core";
 import type { Icon } from "@tabler/icons-react-native";
 import IconBooks from "@tabler/icons-react-native/IconBooks";
-import IconCircleMinus from "@tabler/icons-react-native/IconCircleMinus";
+import IconThumbDown from "@tabler/icons-react-native/IconThumbDown";
 import IconDownload from "@tabler/icons-react-native/IconDownload";
 import IconHandFinger from "@tabler/icons-react-native/IconHandFinger";
 import IconHistory from "@tabler/icons-react-native/IconHistory";
@@ -27,7 +27,7 @@ export const SETTINGS_GLYPH_GAP = CELL * 2;
 const GLYPHS: Readonly<Record<SettingsIcon, Icon>> = {
   books: IconBooks,
   userCheck: IconUserCheck,
-  circleMinus: IconCircleMinus,
+  thumbDown: IconThumbDown,
   history: IconHistory,
   palette: IconPalette,
   hand: IconHandFinger,
