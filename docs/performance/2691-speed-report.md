@@ -72,7 +72,28 @@ each version was thrown out as busy. "Pooled" adds the 2 A and 3 B arms from the
   between 94 ms faster and 160 ms slower. Open could still hide a real change.
 - JavaScript CPU in the tap's window, nothing taken off, fresh arms: Back 249.0 ms in A and 123.4 in B
   (-50%), Open 1,395.5 and 1,268.6 (-9%). Compared by arm medians, p is 0.004 and 0.007.
-- B saves that CPU mostly by running less background work, not by a faster Back.
+- No commit was looked for, because there is no confirmed slowdown to trace.
+
+What JavaScript ran in the 2.5 seconds after Back, from one profiled session of 12 Backs in each
+version. These are shares of busy samples, not milliseconds.
+
+| Function                                          | A   | B   |
+| ------------------------------------------------- | --- | --- |
+| Release date lookup (`library/releaseDates.ts`)   | 39% | <1% |
+| Reading playlist entries for suggestions          | <1% | 6%  |
+| `completeRoot`, handing the new screen to Android | 6%  | 15% |
+| React's context walk (both functions)             | 11% | 9%  |
+
+- The release date lookup is background work. A repeats it after the taps, and B stopped:
+  `8f8cb5c5e` (#2692) and `8684e1db0` (#2693) changed it. It explains most of A's extra CPU.
+- Home's re-render is not the cause: `HomeContent` was 1% of A's samples and did not show in B's.
+- `completeRoot` has a larger share in B. The timed arms show no cost from it: from the tap reaching
+  JavaScript to the commit took 22.7 ms in A and 18.4 in B (p 0.802).
+- No function that our releases added stands out in B's Back. The sampler ran at different rates in
+  the two sessions, so compare what ran and not how much in total.
+- On Open, B's largest JavaScript cost is `recommendationEntriesPage`
+  (`packages/client/src/db/recommendationPages.ts:28`), 22% of samples: background reads for
+  suggestions. A spent 20% deciding the download button; that is 3% in B (`62b24cc19`, #2695).
 
 ## Database operations, timed on the PC
 
