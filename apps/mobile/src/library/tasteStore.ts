@@ -20,11 +20,10 @@ export interface TasteStore {
   /** Constant-size stamp of writes to what the taste reads (`db/tastePages.ts#watchTasteSources`). */
   readonly tasteRevision: Effect.Effect<string, LibraryStoreError>;
   /**
-   * Re-files an upgrade's credits, keys its songs and their titles, and starts the taste
-   * sources' write stamp: once, after the first screen settles, not while the layer builds.
+   * Starts the taste sources' write stamp: once, after the first screen settles, not while the
+   * layer builds.
    */
   readonly startupUpkeep: Effect.Effect<void, LibraryStoreError>;
-  /** ti-compatible taste projections for the subsequent #593 source migration. */
   /** Artist identity only; unused orphan identities cannot affect the song mapper. */
   readonly tasteArtistsPage: (
     after: number,

@@ -46,7 +46,10 @@ const repo = fixture("wave-branches-", async (dir) => {
     `${main}/.github/workflows/gate.yml`,
     'on:\n  push:\n    branches: ["gate/**"]\n    paths: ["**"]\n',
   );
-  writeFileSync(`${main}/scripts/report.sh`, "git push origin HEAD:refs/heads/ci/report.\n");
+  writeFileSync(
+    `${main}/scripts/report.sh`,
+    "# https://github.com/owner/repo/tree/canvas/look.\ngit push origin HEAD:refs/heads/ci/report.\n",
+  );
   await git(main, "add", ".");
   await git(main, "commit", "-q", "-m", "first");
   await git(main, "branch", "feat/2-old");
@@ -120,6 +123,7 @@ describe("localUses", { concurrency: true }, () => {
     const { checkedOut, words, prefixes } = localUses(main);
     assert.deepEqual([...checkedOut].toSorted(), ["feat/1-merged", "feat/2-old", "main"]);
     assert.ok(words.has("ci/report"));
+    assert.ok(words.has("canvas/look"));
     assert.deepEqual(prefixes, ["gate/"]);
   });
 });

@@ -11,6 +11,7 @@ permissions: {}
 
 # Sub-issues of one parent often close together, as when a PR merges. Their runs take turns, so the
 # parent gets one comment; GitHub drops all but the newest waiting run, which checks the same parent.
+# Runs from different parents don't wait for each other: the script reads each parent as it gets there.
 concurrency:
   group: close-finished-parents-${{ github.event.issue.parent_issue_url || github.event.issue.number || 'sweep' }}
   cancel-in-progress: false
