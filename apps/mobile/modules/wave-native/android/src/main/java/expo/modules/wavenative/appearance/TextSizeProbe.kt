@@ -1,6 +1,7 @@
 package expo.modules.wavenative.appearance
 
 import android.content.ComponentCallbacks
+import kotlin.math.abs
 import android.content.res.Configuration
 import android.os.Handler
 import android.os.Looper
@@ -58,6 +59,7 @@ class TextSizeProbe(private val react: ReactContext) : ComponentCallbacks {
     val of = change
     say("CHANGE $of process callback, fontScale=${newConfig.fontScale} dpi=${newConfig.densityDpi}")
     sizes("process")
+    startTrace()
     // Late enough not to move the race being watched.
     for (after in SCANS_MS) main.postDelayed({ if (of == change) scan("change $of +${after}ms") }, after)
   }
@@ -97,11 +99,50 @@ class TextSizeProbe(private val react: ReactContext) : ComponentCallbacks {
           )
         counts[key] = (counts[key] ?: 0) + 1
         examples.getOrPut(key) { "#${view.id} '${view.text.take(24)}' ${view.width}x${view.height}" }
+        if (abs(drawn - view.resources.configuration.fontScale) > 0.05 && view.isAttachedToWindow)
+          say("STALE #${view.id} '${view.text.take(24)}' $key ${view.width}x${view.height}")
       }
       say("SCAN $at [$last] ${counts.size} kinds")
       for ((key, count) in counts) say("SCAN   $count x $key e.g. ${examples[key]}")
     } catch (e: Exception) {
       Log.w(TAG, "SCAN failed", e)
+    }
+  }
+
+  private val seen = HashMap<Int, String>()
+  private val frames = object : android.view.Choreographer.FrameCallback {
+    override fun doFrame(at: Long) {
+      if (SystemClock.uptimeMillis() > traceUntil) { tracing = false; return }
+      try { trace() } catch (e: Exception) { Log.w(TAG, "TRACE failed", e) }
+      android.view.Choreographer.getInstance().postFrameCallback(this)
+    }
+  }
+  private var traceUntil = 0L
+  private var tracing = false
+
+  /** Logs each change of a mounted text's state, box and drawn size, frame by frame. */
+  private fun startTrace() {
+    traceUntil = SystemClock.uptimeMillis() + 4_000
+    if (tracing) return
+    tracing = true
+    seen.clear()
+    android.view.Choreographer.getInstance().postFrameCallback(frames)
+  }
+
+  private fun trace() {
+    var logged = 0
+    for (state in viewStates()) {
+      val view = field(state, "view") as? TextView ?: continue
+      if (!view.isAttachedToWindow) continue
+      val spans = (view.text as? Spanned)?.getSpans(0, view.text.length, AbsoluteSizeSpan::class.java)
+      val px = spans?.maxOfOrNull { it.size } ?: continue
+      val base =
+        (field(state, "stateWrapper") as? StateWrapper)
+          ?.stateDataMapBuffer?.getMapBuffer(ATTRIBUTED_STRING)?.getMapBuffer(BASE_ATTRIBUTES) ?: continue
+      val now = "m=%.2f fs=%.1f px=%d box=%dx%d".format(
+        base.getDouble(FONT_SIZE_MULTIPLIER), base.getDouble(FONT_SIZE), px, view.width, view.height)
+      val was = seen.put(view.id, now)
+      if (was != now && was != null && logged++ < 40) say("TRACE #${view.id} '${view.text.take(12)}' $was -> $now")
     }
   }
 
