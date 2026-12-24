@@ -583,6 +583,9 @@ export function NowPlayingSheet() {
                 ) : (
                   <CloseHandle label={strings.playbackText.closeNowPlaying} ink={topInk} />
                 )}
+                {!editing && screen === "player" && view === "player" && (
+                  <PlayingFrom ink={topInk} />
+                )}
                 {/* A party running: its pill, the requests waiting (#48). */}
                 {!editing && (
                   <PartyPill
@@ -785,5 +788,33 @@ function PlayerSurface({
     >
       {children}
     </NativeVisibilitySurface>
+  );
+}
+
+/**
+ * PROTOTYPE: what the song plays from, between the header's buttons. The canvas gives the lines;
+ * the real one reads them from the queue's context.
+ */
+function PlayingFrom({ ink }: { ink: string }) {
+  const from = (globalThis as { __playingFrom?: { over: string; name?: string } }).__playingFrom;
+  if (from === undefined) return null;
+  return (
+    <View className="min-w-0 flex-1 items-center" style={{ marginHorizontal: CELL }}>
+      <Text verbatim variant="footnote" tone="secondary" numberOfLines={1}>
+        {from.over}
+      </Text>
+      {from.name !== undefined && (
+        <Text
+          verbatim
+          variant="subheadline"
+          weight={500}
+          tone="none"
+          numberOfLines={1}
+          style={{ color: ink }}
+        >
+          {from.name}
+        </Text>
+      )}
+    </View>
   );
 }
