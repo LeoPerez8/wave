@@ -24,6 +24,7 @@ import {
 } from "@wave/core";
 import * as Effect from "effect/Effect";
 
+import { countInteraction } from "@/lib/interactionCounts";
 import { LibraryStore } from "@/library/LibraryStore";
 import { songHasFile, type PlayableSongRow, type SongRow } from "@wave/client";
 import { appRuntime } from "@/library/runtime";
@@ -437,13 +438,15 @@ export const playListedNow = (song: ListedSong): Promise<void> => {
   );
 };
 
-export const togglePlayPause = (): Promise<void> =>
-  run(
+export const togglePlayPause = (): Promise<void> => {
+  countInteraction("playPause");
+  return run(
     Effect.gen(function* () {
       const player = yield* Player;
       yield* playbackState.get().playWhenReady ? player.pause : player.play;
     }),
   );
+};
 
 /** Plays the current song where it is, when paused (a lyric line's time tapped). */
 export const resumePlayback = (): Promise<void> =>
@@ -454,11 +457,19 @@ export const resumePlayback = (): Promise<void> =>
     }),
   );
 
-export const skipToNext = (): Promise<void> => dispatch({ type: "next" });
+/** The next song, by Wave's own doing (a disliked song leaves): no person's skip, so not counted. */
+export const moveToNextSong = (): Promise<void> => dispatch({ type: "next" });
+
+export const skipToNext = (): Promise<void> => {
+  countInteraction("skip");
+  return moveToNextSong();
+};
 
 /** Restarts the track after 3 seconds, otherwise goes to the previous one. */
-export const skipToPrevious = (): Promise<void> =>
-  dispatch({ type: "previous", positionMs: currentPositionMs() });
+export const skipToPrevious = (): Promise<void> => {
+  countInteraction("skip");
+  return dispatch({ type: "previous", positionMs: currentPositionMs() });
+};
 
 /** Queues [songs] as [type] says; missing songs (no file) are left out. */
 const queueSongs = (type: "playNext" | "addToQueue", songs: readonly SongRow[]): Promise<void> => {
@@ -580,6 +591,7 @@ export const clearUpNext = async (): Promise<void> => {
  * [source] names the seek in the app log's crossfade lines.
  */
 export const seekTo = (positionMs: number, source: SeekSource): void => {
+  countInteraction("seek");
   positionState.update((state) => ({ ...state, positionMs, at: Date.now() }));
   void run(
     Effect.gen(function* () {

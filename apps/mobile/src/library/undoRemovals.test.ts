@@ -94,7 +94,7 @@ const [searches, recognized, { removeDislike }, dislikes, playlists, changes, to
     ),
     "@/overlay/dislikeToast": stubModule(`export const showDislikeToast = () => {};`),
     "@/playback/actions": stubModule(
-      `export const skipToNext = async () => {};
+      `export const moveToNextSong = async () => {};
        export const markQueuedPlaylistItems = (...marked) => {
          globalThis.__undoRemovalsTest.marked.push(marked);
        };`,

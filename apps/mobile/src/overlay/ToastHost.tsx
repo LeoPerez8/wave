@@ -22,6 +22,7 @@ import { CELL, grid } from "@/catalog/grid";
 import { BACKDROP, chrome } from "@/chrome/chrome";
 import { Text } from "@/components/Text";
 import { Glass } from "@/glass/Glass";
+import { countInteraction } from "@/lib/interactionCounts";
 import { useBounceSpring } from "@/motion/bounce";
 
 import { currentToast, dismissToast, removeToast, runToastAction, type Toast } from "./toast";
@@ -125,6 +126,7 @@ function ToastPill({ toast }: { toast: Toast }) {
   };
 
   const endDrag = (translationY: number, velocityY: number, canceled: boolean) => {
+    if (!canceled) countInteraction("swipe");
     if (canceled || !toastSwipeDismisses({ translationY, velocityY, ...size.current })) {
       settle();
       return;
