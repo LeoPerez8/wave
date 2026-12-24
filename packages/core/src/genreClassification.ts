@@ -23,9 +23,10 @@ import {
   guardedArtistClaim,
   type KnownSong,
 } from "./genreHintClaims.ts";
-import { BRAZILIAN_FUNK_FAMILY, genreFamily } from "./genreMixes.ts";
+import { BRAZILIAN_FUNK_FAMILY, NOISE_FAMILY, genreFamily } from "./genreMixes.ts";
 import { sourceGenreLabels } from "./genreSourceNames.ts";
 import { deezerAlbumGenreClaim } from "./lyricsAndGenre.ts";
+import { isNoiseRecording } from "./noiseRecordings.ts";
 import { recordingKeyOf, type RecordingMatchSide } from "./recordingMatch.ts";
 
 /** A recording as its classification sees it: what Core's matcher compares. */
@@ -35,7 +36,7 @@ export type GenreRecording = RecordingMatchSide;
  * The version of the classification's rules: the evidence rules and how source names are read.
  * A stored classification of another version is decided again from its cached answers.
  */
-export const GENRE_CLASSIFICATION_RULES = `${GENRE_EVIDENCE_RULES}.4`;
+export const GENRE_CLASSIFICATION_RULES = `${GENRE_EVIDENCE_RULES}.5`;
 
 /** What Deezer said about a recording (`deezer` source). */
 export interface DeezerGenreFinding {
@@ -304,11 +305,23 @@ export interface GenreClassificationStep {
   readonly ask: readonly GenreSourceVersion[];
 }
 
+/** Sleep noise, confirmed by the names alone: a fill on this device, as a catalogue's is. */
+const NOISE_DECISION: GenreDecision = {
+  outcome: "confirmed",
+  genres: [NOISE_FAMILY.name],
+  evidence: [
+    { source: "names", origin: "names", version: null, rights: "listener", scope: "recording" },
+  ],
+  reason: "noise",
+  local: false,
+};
+
 /**
  * [input]'s classification: decided by `decideGenre` from the listener's choice, the file tag
  * and every cached answer's claims; and which of [sources] to ask next (those without an answer
  * at their version, and a hint source only while nothing confirms the recording). The listener's
- * choice and a file tag always win, so with either nothing is asked. When nothing but an artist claim gives a genre, a derived work takes the genres of the
+ * choice and a file tag always win, so with either nothing is asked. Without them, sleep noise
+ * (`isNoiseRecording`) is Noise whatever the sources say, and nothing is asked. When nothing but an artist claim gives a genre, a derived work takes the genres of the
  * known songs its title names (`derivedGenreClaims`), a provisional hint.
  */
 export const classifyGenre = (
@@ -316,6 +329,13 @@ export const classifyGenre = (
   sources: readonly GenreSourceVersion[] = GENRE_SOURCES,
 ): GenreClassificationStep => {
   const library = input.library ?? [];
+  const own = decideGenre({
+    manualPrimary: input.manualPrimary,
+    fileTag: input.fileTag,
+    claims: [],
+  });
+  if (own.local) return { decision: own, ask: [] };
+  if (isNoiseRecording(input.recording, library)) return { decision: NOISE_DECISION, ask: [] };
   const claims = input.answers.flatMap((answer) =>
     genreClaimsOf(
       answer,
@@ -324,26 +344,19 @@ export const classifyGenre = (
       input.answers.filter((other) => other.source !== answer.source),
     ),
   );
-  const decide = (extra: readonly GenreClaim[]) =>
-    decideGenre({
-      manualPrimary: input.manualPrimary,
-      fileTag: input.fileTag,
-      claims: [...claims, ...extra],
-    });
+  const decide = (extra: readonly GenreClaim[]) => decideGenre({ claims: [...claims, ...extra] });
   let decision = decide([]);
   if (decision.outcome === "unknown" || decision.reason === "artistOnly") {
     const derived = derivedGenreClaims(input.recording, library);
     if (derived.length > 0) decision = decide(derived);
   }
-  const ask = decision.local
-    ? []
-    : sources.filter(
-        (source) =>
-          !(source.hint === true && decision.outcome === "confirmed") &&
-          !input.answers.some(
-            (answer) => answer.source === source.source && answer.version === source.version,
-          ),
-      );
+  const ask = sources.filter(
+    (source) =>
+      !(source.hint === true && decision.outcome === "confirmed") &&
+      !input.answers.some(
+        (answer) => answer.source === source.source && answer.version === source.version,
+      ),
+  );
   return { decision, ask };
 };
 

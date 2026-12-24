@@ -9,9 +9,11 @@
 import {
   isExplicit,
   isMagicQueue,
+  isNoiseSong,
   magicLibraryMapperSteps,
   mapSteps,
   networkSignalHoldsUp,
+  NOISE_FAMILY,
   parseTrackId,
   playDownloadedSongsShows,
   playDownloadedSongsSteps,
@@ -69,11 +71,11 @@ const onPhoneOf =
     return copy !== undefined && playable.has(String(copy.id)) ? String(copy.id) : null;
   };
 
-/** As little of a song as the button's check needs: its id, for dislikes. */
+/** As little of a song as the button's check needs: its id, for dislikes, and whether it is sleep noise. */
 const bare = (song: SongRow): MagicSong => ({
   trackId: String(song.id),
   artists: [],
-  genre: null,
+  genre: isNoiseSong(song) ? NOISE_FAMILY.key : null,
   style: null,
 });
 

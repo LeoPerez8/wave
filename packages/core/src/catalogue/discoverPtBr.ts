@@ -25,6 +25,7 @@ export const discoverPtBr: typeof discoverEn = {
   sambaPagode: "Samba e Pagode",
   sertanejo: "Sertanejo",
   forroAxe: "Forró e Axé",
+  noise: "Ruído",
   songs: (count: number) =>
     plural("pt-BR", count, {
       zero: "Nenhuma música",
