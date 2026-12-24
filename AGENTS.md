@@ -1,7 +1,9 @@
 # Working on Wave
 
-Read `docs/spec.md` first: it holds the product decisions and the glossary. Work is tracked on
-GitHub (`docs/agents/issue-tracker.md`); pick tickets whose blockers are closed. A spec is built
+Read `docs/spec.md` first: it holds the goal, the glossary and a map to one file per area under
+`docs/spec/`, where the product decisions are. Then read the areas your task touches. The map also
+finds a section cited as `docs/spec.md` › Name. Work is tracked on GitHub
+(`docs/agents/issue-tracker.md`); pick tickets whose blockers are closed. A spec is built
 with the `implement-spec` skill (`.agents/skills/implement-spec/SKILL.md`). Review and ship each spec in one PR. Use the same workflow for tickets explicitly grouped into one release. Keep independent releases separate.
 
 This file is the one set of instructions for every agent harness: Codex reads it as is, Claude
