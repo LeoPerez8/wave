@@ -31,6 +31,8 @@ The accepted ideas share a few patterns. New proposals that follow them land mor
 - **Merging the bottom chrome.** The mini player and the tab bar stay separate.
 - **More rows in a song's menu.** The menu is a sheet that expands as it scrolls, so each new action
   makes it longer. Reuse or merge an entry first (round 4 put file details inside Edit Song).
+- **One idea served in slices.** When a pattern is accepted (Undo, rounds 4, 5 and 7), look for
+  every place it belongs and propose it once, not a few places each round.
 - **Decoration without information.** Catalogue numbers on reorderable sections, ornaments that
   don't help find or play music.
 
@@ -181,6 +183,64 @@ Ten more in the same spirit as round 4. Specs: #2631 and #2632, with the rest ad
 | ------------------------------------------ | --------- | -------------------------------------------------- |
 | Covers at 48 dp in the same 56 dp song row | Accepted  | #2674. Up from 40 dp; as many songs fit on screen. |
 | Covers at 52 dp in a 64 dp song row        | Not taken | Fits about 12% fewer songs.                        |
+
+## Round 7 (2026-12-24, small ideas and what the codebase needs)
+
+Thirty small, low-risk ideas, checked against the code first. The owner turned down six, had the
+undo ideas joined into one that covers the whole app, and accepted the rest. No spec yet.
+
+| Idea                                                                 | Verdict  | Notes                                                                             |
+| -------------------------------------------------------------------- | -------- | --------------------------------------------------------------------------------- |
+| #80 Undo for every action that still lacks it, in one delivery       | Accepted | Joins #81 and #82. The list is below.                                             |
+| #81 Undo after unfollowing on the artist's page                      | Joined   | Into #80. Settings already has it.                                                |
+| #82 Undo after emptying the Graveyard                                | Joined   | Into #80.                                                                         |
+| #83 The queue's length beside its count ("12 songs · 48 min")        | Accepted | The total only, not when each song plays (A8).                                    |
+| #84 Sort playlists by most songs                                     | Accepted | As Artists and Genres.                                                            |
+| #85 Sort Albums by last played                                       | Accepted |                                                                                   |
+| #86 Sort Songs by last played                                        | Accepted | Only Favorites has it. The Library's song queries don't hold the last play yet.   |
+| #87 Find in Recognized songs                                         | Accepted |                                                                                   |
+| #88 Find in Disliked songs                                           | Accepted |                                                                                   |
+| #89 Searching Followed Artists shows the ones already followed first | Accepted |                                                                                   |
+| #90 Recent searches keep opened playlists and genres                 | Rejected |                                                                                   |
+| #91 Time listened and plays of the chosen period at the top of Stats | Accepted |                                                                                   |
+| #92 How far each ranked item moved since the previous period         | Rejected |                                                                                   |
+| #93 Play and Shuffle on the full ranking of songs                    | Accepted |                                                                                   |
+| #94 A day's plays and time in Listening History's heading            | Accepted |                                                                                   |
+| #95 Select a whole day in Listening History by its heading           | Accepted | While selecting; otherwise the heading still opens the months.                    |
+| #96 Each month's plays in Go to                                      | Rejected |                                                                                   |
+| #97 Plays and last play on an album's page                           | Accepted | The artist's page has them.                                                       |
+| #98 A playlist's estimated size before downloading it                | Accepted | Library Health already estimates it.                                              |
+| #99 Say the phone is full when that is why a download failed         | Accepted | Today: "couldn't save the file".                                                  |
+| #100 Space the music takes and space left, in Settings › Downloads   | Accepted |                                                                                   |
+| #101 Export a playlist as `.m3u8`                                    | Rejected |                                                                                   |
+| #102 Add a show to the calendar                                      | Rejected |                                                                                   |
+| #103 A summary on Settings' Appearance and Playback rows             | Rejected |                                                                                   |
+| #104 Restore Defaults in Touch and motion                            | Accepted | Theme and Glass have it.                                                          |
+| #105 Split `docs/spec.md` by area, with a short index                | Accepted | See below.                                                                        |
+| #106 Close a spec's issue once its last ticket closes                | Accepted | Ten open issues had every ticket closed.                                          |
+| #107 Delete merged branches, and have GitHub delete them on merge    | Accepted | About 1,770 on GitHub. Skip any a lane still holds.                               |
+| #108 Split `LibraryStore.ts` by subject, behaviour unchanged         | Accepted | 4,044 lines.                                                                      |
+| #109 Remove unused catalogue strings and check for them in CI        | Accepted | About 15 candidates, each to confirm. Keys read by a computed name count as used. |
+
+**#80 covers**, from reading every action in the phone app that removes or resets something:
+
+- Hiding a release, and unfollowing on the artist's page.
+- Emptying the Graveyard, and removing one song from it.
+- Removing a playlist's image, and Replace when an import has a playlist's name.
+- Clearing failed downloads (all, a group or one), and cancelling all downloads or a group's.
+- Clearing DJ's selection.
+- Clearing a typed release date.
+- Removing a saved colour, and Restore Defaults (Theme, Glass, and #104's).
+
+It leaves out what Undo can't honestly take back (deleted files, a deleted account, what another
+person was already told: invites, members, party requests), a music folder, which can be added
+again, and one recent search, which goes with no toast by design (#59).
+
+**#105, why the spec grew:** it began on 2026-10-11 as v1's spec and had 21 thousand words on
+2026-10-15 and 191 thousand on 2026-12-24. Each feature's spec is its own GitHub issue, but its
+decisions were also written into this file, mostly under Implementation Decisions (151 thousand
+words). The split keeps the product decisions and the glossary, drops what only repeats the code,
+and updates the references to it across the repo (about 550 files).
 
 ## Ideas from @LeoPerez8 (2026-12-20, pending evaluation)
 
