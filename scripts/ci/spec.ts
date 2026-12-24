@@ -22,16 +22,16 @@ const LIMITS: Record<string, number> = {
   "docs/spec/music-accounts.md": 1350,
 
   // Playback, recommendations and lyrics (#2772)
-  "docs/spec/playback.md": 5850,
-  "docs/spec/now-playing.md": 7850,
-  "docs/spec/magic-queue.md": 5600,
-  "docs/spec/dj.md": 5500,
-  "docs/spec/discover.md": 5450,
-  "docs/spec/playlist-recommendations.md": 5600,
-  "docs/spec/party-requests.md": 950,
-  "docs/spec/lyrics.md": 6100,
-  "docs/spec/genius.md": 2150,
-  "docs/spec/recognize.md": 4900,
+  "docs/spec/playback.md": 4550,
+  "docs/spec/now-playing.md": 6050,
+  "docs/spec/magic-queue.md": 4150,
+  "docs/spec/dj.md": 4550,
+  "docs/spec/discover.md": 4350,
+  "docs/spec/playlist-recommendations.md": 4100,
+  "docs/spec/party-requests.md": 800,
+  "docs/spec/lyrics.md": 5350,
+  "docs/spec/genius.md": 2050,
+  "docs/spec/recognize.md": 3700,
 
   // Look, Library, Home and Settings (#2773)
   "docs/spec/visual-design.md": 7250,
