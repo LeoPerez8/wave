@@ -171,11 +171,17 @@ class PlaybackServiceFilesTest {
    * YT Music going off or on turns Repeat off and on for a repeated stream (#2748): the lap loaded
    * ahead goes, the one playing goes on to its end, and only then does the next, opened again, fail.
    */
-  @Test fun aLapLoadedAheadIsOpenedAgainAsRepeatGoesOffAndOn() {
+  @Test fun aLapLoadedAheadIsOpenedAgainAsRepeatGoesOffAndOn() = repeatGoesOffAndOnAt(59_050)
+
+  /** What's left of the lap doesn't fill the audio output, which the lap after it no longer does. */
+  @Test @Config(shadows = [FillingAudioTrack::class])
+  fun theLapPlayingEndsWhenRepeatGoesOffAndOnInItsLastMoment() = repeatGoesOffAndOnAt(59_900)
+
+  private fun repeatGoesOffAndOnAt(position: Long) {
     load("good", playing = false, repeat = Player.REPEAT_MODE_ONE)
     untilOn("good")
-    player.seekTo(59_050)
-    until("the next lap loads") { player.currentPosition == 59_050L && player.totalBufferedDuration > 1_500 }
+    player.seekTo(position)
+    until("the next lap loads") { player.currentPosition == position && player.totalBufferedDuration > 1_500 }
     val controller = hearReasons().first
     val heard = mutableListOf<String>()
     player.addListener(object : Player.Listener {
@@ -191,7 +197,7 @@ class PlaybackServiceFilesTest {
     controller.repeatMode = Player.REPEAT_MODE_OFF
     controller.repeatMode = Player.REPEAT_MODE_ONE
     until("the lap loaded ahead goes") { player.totalBufferedDuration <= 1_000 }
-    assertEquals(59_050L, player.currentPosition)
+    assertEquals(position, player.currentPosition)
     assertEquals(Player.REPEAT_MODE_ONE, player.repeatMode)
     assertEquals(emptyList<String>(), heard)
     player.play()
