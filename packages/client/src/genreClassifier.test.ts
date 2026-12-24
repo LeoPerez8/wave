@@ -686,6 +686,31 @@ describe("deezerGenreSource", () => {
     assert.ok(urls.every((url) => url.startsWith("https://api.deezer.com/")));
   });
 
+  test("searches a title in two scripts by its Latin spelling once the first search misses", async () => {
+    const searches: (string | null)[] = [];
+    const fetch = (async (input: string | URL | Request) => {
+      const url = new URL(String(input));
+      if (!url.pathname.startsWith("/search")) return Response.json(reply(url.href));
+      searches.push(url.searchParams.get("q"));
+      const hit = {
+        id: 1,
+        title: "Glass City",
+        duration: recordingOf("").durationMs / 1000,
+        artist: { name: "Aurora Lane" },
+        album: { id: 3, title: "Neon Roads" },
+      };
+      return Response.json({ data: searches.length === 1 ? [] : [hit] });
+    }) as typeof globalThis.fetch;
+    const answer = await askThrough(
+      queues(),
+      deezerGenreSource(fetch),
+      recordingOf("ガラスの街 - Glass City"),
+      5,
+    );
+    assert.deepEqual(searches, ["Aurora Lane ガラスの街 - Glass City", "Aurora Lane Glass City"]);
+    assert.equal(answer.source === "deezer" && answer.finding.albumId, 3);
+  });
+
   test("asks nothing about the artist when the credit is an uploader's", async () => {
     const urls: string[] = [];
     const fetch = (async (input: string | URL | Request) => {

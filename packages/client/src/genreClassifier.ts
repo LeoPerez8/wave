@@ -44,7 +44,8 @@ import {
   genrePassOrder,
   genreRecordingKey,
   pickAppleArtist,
-  pickDeezerRecording,
+  latinSpelling,
+  pickDeezerGenreRecording,
   resolveDeezerFollowArtist,
   songLookup,
   type AppleArtistGenreFinding,
@@ -291,9 +292,15 @@ export const deezerGenreSource = (
       let albumId: number | null = null;
       let albumGenres: readonly string[] = [];
       if (song !== null) {
-        const tracks = deezerTrackCandidates(await json(deezerTrackSearchUrl(song), request));
-        if (tracks === null) throw new Error("Deezer didn't answer with search results");
-        const match = pickDeezerRecording(song, tracks);
+        const search = async (query: SongLookup) => {
+          const tracks = deezerTrackCandidates(await json(deezerTrackSearchUrl(query), request));
+          if (tracks === null) throw new Error("Deezer didn't answer with search results");
+          return pickDeezerGenreRecording(song, tracks);
+        };
+        // A title or artist written in two scripts may only be found by its Latin spelling.
+        const latin = latinSpelling(song.title, song.artist);
+        const match =
+          (await search(song)) ?? (latin === null ? null : await search({ ...song, ...latin }));
         if (match !== null) {
           albumId = match.albumId;
           albumGenres = (await album(match.albumId, request)).genres;
