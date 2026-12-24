@@ -1,0 +1,42 @@
+diff --git a/build/fork/getStateFromPath.js b/build/fork/getStateFromPath.js
+index 3006e9ccc20775758659b1d4f7f17e3a9a8da4f9..d7fc3b467f5ab9715276c07d7027dd3dd924aea1 100644
+--- a/build/fork/getStateFromPath.js
++++ b/build/fork/getStateFromPath.js
+@@ -111,18 +111,29 @@ function getStateFromPath(path, options, segments = []) {
+     return result;
+ }
+ /**
+- * Reference to the most recently computed config resources.
++ * Wave: the config resources of the last linking config, by the route groups of the segments they
++ * were sorted for. The sort looks at nothing else of the segments, and the resources are only read.
+  */ let cachedConfigResources = [
+     undefined,
+-    prepareConfigResources()
++    new Map()
+ ];
+ function getConfigResources(options, previousSegments) {
+-    // Recompute every time because config resources depend on the current state.
+-    cachedConfigResources = [
+-        options,
+-        prepareConfigResources(options, previousSegments)
+-    ];
+-    return cachedConfigResources[1];
++    if (cachedConfigResources[0] !== options) {
++        cachedConfigResources = [
++            options,
++            new Map()
++        ];
++    }
++    const groups = JSON.stringify(previousSegments.flatMap((segment, index)=>segment.startsWith('(') && segment.endsWith(')') ? [
++            index,
++            segment
++        ] : []));
++    let resources = cachedConfigResources[1].get(groups);
++    if (resources === undefined) {
++        resources = prepareConfigResources(options, previousSegments);
++        cachedConfigResources[1].set(groups, resources);
++    }
++    return resources;
+ }
+ function prepareConfigResources(options, previousSegments) {
+     if (options) {
