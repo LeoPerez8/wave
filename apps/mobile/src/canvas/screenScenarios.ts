@@ -539,8 +539,8 @@ const playingCardJam = async (): Promise<void> => {
 };
 
 /**
- * The Queue with "Added by you" (#2804): after the saved queue's playing song, three Library
- * songs lined up by hand, over more as a playlist's, over a Magic Queue's, or alone. Without a
+ * The Queue with "Added by you" (#2804): after the saved queue's playing song, three
+ * favorites lined up by hand, over more as a playlist's, over a Magic Queue's, or alone. Without a
  * saved queue (an empty database) it leaves the queue as it is.
  */
 const upNextAdded = (rest: "playlist" | "magic" | "alone") => async (): Promise<void> => {
@@ -548,8 +548,8 @@ const upNextAdded = (rest: "playlist" | "magic" | "alone") => async (): Promise<
   const { queueState } = await import("@/playback/Queue");
   const { currentLocalisation } = await import("@/localisation/localisation");
   await releaseNoticeSaid();
-  const songs = (await readLibrary((store) => store.listSongs))
-    .filter((song) => song.artworkPath !== null)
+  const songs = (await readLibrary((store) => store.listFavorites))
+    .flatMap((song) => (song.path === null ? [] : [{ ...song, path: song.path }]))
     .slice(0, rest === "alone" ? 3 : 30);
   const queue = queueState.get();
   const playing = queue.entries[queue.index];
@@ -557,7 +557,7 @@ const upNextAdded = (rest: "playlist" | "magic" | "alone") => async (): Promise<
     const context = { kind: "playlist", id: "1" };
     if (rest === "magic") {
       const started = startMagicQueue(
-        { kind: "artist", id: "canvas", title: "Marina Sena" },
+        { kind: "artist", id: "canvas", title: songs[0]?.artist ?? "" },
         [{ trackId: playing.trackId, artists: [], genre: null, style: null }],
         { id: "canvas-added", random: () => 0 },
       );
