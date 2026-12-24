@@ -6,6 +6,7 @@ import {
   type ReplayedRead,
   type ReplayWait,
 } from "@wave/client/db/offThreadReads";
+import { databaseWrites } from "@wave/client/db/libraryQueries";
 import { SyncLibraryReads } from "./syncLibraryReads.ts";
 import { BackgroundReads, backgroundReadWait } from "./backgroundReads.ts";
 import { finishSteps } from "@wave/core";
@@ -175,6 +176,9 @@ export const libraryStoreAccess = (
       return read;
     };
   };
+  // Every write on this connection and others, as SQLite counts them: a scan's cleanup
+  // (`filesGone`) with nothing written since the last one has nothing left to do.
+  const writes = () => databaseWrites(db);
   return {
     db,
     attempt,
@@ -184,6 +188,7 @@ export const libraryStoreAccess = (
     readHere,
     readSteppedOffThread,
     writeAttempt,
+    writes,
   };
 };
 

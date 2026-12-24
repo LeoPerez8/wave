@@ -4,142 +4,64 @@
  * writing through the helpers of `libraryStoreAccess.ts`. It goes here only while its subject
  * has no module yet.
  */
-import { beatSource, keepBeatEdge, type BeatSource } from "@wave/client/db/beatEdges";
-import {
-  clearRecognizedSongs,
-  keepRecognizedSong,
-  listRecognizedSongs,
-  removeRecognizedSong,
-  restoreRecognizedSongs,
-  type RecognizedSongRow,
-  type RemovedRecognizedSong,
-} from "@wave/client/db/recognizedSongs";
 import {
   listSongs,
   listGenres,
-  removeRootSync,
   listArtistsSync,
   getGenreSync,
-  ensureDefaultRoot,
-  listRoots,
-  addRoot,
-  addExcludedFolder,
-  excludedFolders,
   countTracks,
   trackDetails,
   artworkPalette,
-  indexedFiles,
-  databaseWrites,
-  markScanned,
-  removeExcludedFolder,
   albumsByIds,
 } from "@wave/client/db/libraryQueries";
 import {
-  clearRecentSearches,
-  listRecentSearches,
-  rememberOpened,
-  rememberSearch,
-  removeRecentSearch,
-  restoreRecentSearches,
-  type RecentSearch,
-} from "@wave/client/db/recentSearches";
-import type { OpenedResult } from "@wave/core";
-import { songHasFile, Database as ClientDatabase, SqliteDriver, databaseLayer } from "@wave/client";
-import { finishReplaySteps } from "@wave/client/db/offThreadReads";
-import { sqliteDriverLayer } from "./sqliteDriver.ts";
-import { collaborationStore, type CollaborationStore } from "@/collaboration/collaborationStore";
-import type {
-  AlbumDetail,
-  AlbumRow,
-  ArtistDetail,
-  ArtistRow,
-  GenreDetail,
-  GenreRow,
-  IndexedArtwork,
-  IndexedKnownFile,
-  IndexedTrack,
-  LibraryLookupSong,
-  PathMove,
-  PlayableSongRow,
-  ScanRoot,
-  ScanRootSummary,
-  SongRow,
-  TrackDetails,
+  songHasFile,
+  Database as ClientDatabase,
+  SqliteDriver,
+  databaseLayer,
+  type AlbumDetail,
+  type AlbumRow,
+  type ArtistDetail,
+  type ArtistRow,
+  type GenreDetail,
+  type GenreRow,
+  type LibraryLookupSong,
+  type PlayableSongRow,
+  type SongRow,
+  type TrackDetails,
+  type PlayingSongAnswer,
+  type PlayingSongTarget,
 } from "@wave/client";
+import { sqliteDriverLayer } from "./sqliteDriver.ts";
 import {
-  countStreamedReleaseKeys,
-  keepReleaseVideos,
-  saveReleaseDate,
-  saveTypedReleaseDate,
-  selectDueStreamedSongs,
-  selectUnkeyedReleaseVideos,
-} from "@wave/client/db/releaseDates";
-import { streamGenres, streamedSongGenres } from "@wave/client/db/streamedGenres";
-import { streamGenreHints } from "@wave/client/db/genreClassifications";
-import type { GenrePass } from "@wave/client/genreClassifier";
-import { startPhoneGenres, type PhoneGenresOptions } from "./phoneGenres";
-import {
-  pendingDjMoodSongs,
-  keepDjMoodFeatures,
-  djCatalogMoodFeatureRows,
-  djMoodFeatureRows,
-  type DjMoodFeatureWrite,
-  type DjMoodLookupPage,
-} from "@wave/client/db/djMoodFeatures";
-import {
-  rememberSoundStreams,
-  pendingDjLibraryMoodSongs,
-  missingMenuSound,
-  menuSoundGaps,
-  transitionFeatureSteps,
-  keepDjLibraryMoodFeatures,
-  djLibraryMoodFeatureRows,
-  type DjLibraryMoodFeatureWrite,
-  type DjLibraryMoodSong,
-} from "@wave/client/db/djLibraryMoodFeatures";
-import {
-  readFollowShows,
-  saveFollowShows,
-  markShowNotified,
-  type FollowShowCacheRow,
-} from "@wave/client/db/followShows";
-import {
-  readFollowReleases,
-  readReleaseDeezerIds,
-  saveFollowReleases,
-  hideFollowRelease,
-  followReleaseListening,
-  keyFollowArtists,
-  type FollowReleaseCache,
-} from "@wave/client/db/followReleases";
-import type { ArtworkPalette, FollowRelease, LeavingSong, PublicOrbitTrack } from "@wave/core";
-import type { FollowedArtist, FollowLevel } from "@wave/core";
-import {
-  selectFollow,
-  selectFollows,
-  countFollows,
-  saveFollow,
-  removeFollow,
-  restoreFollow,
-  type FollowTarget,
-} from "@wave/client/db/follows";
-import {
-  dismissFollowSuggestion,
-  selectDismissedFollowSuggestions,
-  undoFollowSuggestionDismissal,
-} from "@wave/client/db/followSuggestionDismissals";
-import { downloadRecoverySteps, selectDownloadsToForget } from "@wave/client/db/downloadRecovery";
-import {
-  selectListDownloadMembers,
-  type DownloadListMembers,
-} from "@wave/client/db/listDownloadMembers";
-import type {
-  ListDownloadsScope,
-  MadeForYouListening,
-  MadeForYouThrowbacks,
-  PlayContext,
-  RadioCount,
-  StreamGenres,
+  type ArtworkPalette,
+  type PublicOrbitTrack,
+  type MadeForYouListening,
+  type MadeForYouThrowbacks,
+  type PlayContext,
+  type RadioCount,
+  catalogPruneDue,
+  throwbackWindows,
+  type KeptSongs,
+  type ShuffleSong,
+  type YtSong,
+  type ArtistFirstPlay,
+  type TasteHistory,
+  type LibrarySongSort,
+  type CountedListening,
+  type RecapSongGenre,
+  type CreditedPlayTotals,
+  type PlayTotals,
+  type SongPlayTotals,
+  type ListeningSums,
+  EVERY_PLAY,
+  STATS_SEE_ALL,
+  type StatsWindow,
+  type YtAlbumSong,
+  type MixPlaylistEntry,
+  type CatalogPage,
+  type CatalogSong,
+  type PlaylistFindText,
 } from "@wave/core";
 import {
   playedTotalsRead,
@@ -154,19 +76,6 @@ import {
   type PlayedArtistSongs,
   type RecapPlays,
 } from "@wave/client/db/playedEntities";
-import { catalogPruneDue, djMoodFeaturesSteps, throwbackWindows } from "@wave/core";
-import type {
-  FavoriteEntry,
-  FavoritePlays,
-  KeptSongs,
-  QueueWrite,
-  ShuffleSong,
-  YtSong,
-  YtDownloadJournalJob,
-} from "@wave/core";
-import { makeExternalStore, type ExternalStore } from "@wave/client/externalStore";
-import { followSaved } from "./followsSaved";
-import { publishSavedRecordings } from "./libraryChanges";
 import {
   backfillRecordingTitles,
   selectMatchingSong,
@@ -222,88 +131,13 @@ import {
   type GraphPlay,
   type GraphPlayCursor,
 } from "@wave/client/db/artistGraph";
-import { selectLeavingSong, selectLeavingSongs } from "@wave/client/db/leavingSong";
-import {
-  saveMeasurement,
-  saveMeasurements,
-  selectLibraryGains,
-  selectLibraryToMeasure,
-  selectSongLoudness,
-  selectAlbumLoudness,
-  selectSongsToMeasure,
-  type MeasuredSong,
-  type SongMeasurement,
-  type SongToMeasure,
-} from "@wave/client/db/loudness";
 import { selectNowPlayingSong } from "@wave/client/db/nowPlayingSong";
-import type { PlayingSongAnswer, PlayingSongTarget } from "@wave/client";
-import {
-  type ArtistFirstPlay,
-  type BlackPlayerPlay,
-  type BlackPlayerTrack,
-  type ImportedPlays,
-  type TasteHistory,
-  type IndexedFile,
-  type LibrarySongSort,
-  type MissingTrack,
-  type FavoriteWithoutFile,
-  type NewFavoriteWithoutFile,
-  type DislikedSong,
-  type ListedDislike,
-  type CountedListening,
-  type RecapSongGenre,
-  type CreditedPlayTotals,
-  type PlayEvent,
-  type PlayTotals,
-  type SongPlayTotals,
-  type ListeningSums,
-  EVERY_PLAY,
-  STATS_SEE_ALL,
-  type StatsWindow,
-  type YtAlbumSong,
-  type YtArtistSaved,
-  type SavedLyrics,
-  type SongLoudness,
-  type AlbumLoudness,
-  type NoBetterCopy,
-  type QualityDirection,
-  type QualityFile,
-  type SongFile,
-  type ReplacedTrack,
-  type MixPlaylistEntry,
-  type DuplicateCheckFile,
-  type CatalogPage,
-  type CatalogSong,
-  type PlaylistFindText,
-  type PlaylistInvite,
-} from "@wave/core";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
-import type { NativeYtSong } from "@/native/waveYtMusic";
-import {
-  syncCollaborativePlaylist,
-  syncCycle,
-  type SyncCycleInput,
-  type SyncCycleResult,
-} from "@wave/client/sync/syncCycle";
-import {
-  dismissPrivateCopyNotice,
-  markCollaborationSeen,
-  selectCollaborations,
-  selectPrivateCopyNotices,
-} from "@wave/client/db/collaborations";
 import { selectAlbumDetail, selectAlbumSongIds, selectAlbums } from "@wave/client/db/albums";
 import { selectGenreSongIds } from "@wave/client/db/genres";
-import {
-  forgetReceivedInvite,
-  keepReceivedInvites,
-  selectReceivedInvites,
-  type InvitePreview,
-} from "@wave/client/db/receivedInvites";
-import { selectJoinedAccount } from "@wave/client/db/syncRows";
-import { importedPlays, saveImportedPlays, selectImportTracks } from "@wave/client/db/blackPlayer";
 import {
   selectArtistCovers,
   selectArtistDetail,
@@ -313,26 +147,12 @@ import {
   selectArtistNamesForLink,
 } from "@wave/client/db/artists";
 import {
-  clearArtistPhotos,
-  recordArtistPhoto,
-  selectArtistPhotoLookups,
-  selectArtistPhotos,
-  type ArtistPhotoLookup,
-  type ArtistPhotoRecord,
-  type ArtistPhotoRow,
-} from "@wave/client/db/artistPhotos";
-import {
   libraryCounts,
   libraryScale,
   type LibraryCounts,
   type LibraryScale,
 } from "@wave/client/db/counts";
-import {
-  creditSplits,
-  readLibraryCredits,
-  relinkCreditsIfUnlinked,
-  warmCreditSplitsSteps,
-} from "@wave/client/db/credits";
+import { creditSplits, relinkCreditsIfUnlinked } from "@wave/client/db/credits";
 import {
   selectGenreOpening,
   selectGenreFindTexts,
@@ -358,57 +178,15 @@ import {
   homePlaysRead,
   homePlaysSteps,
   homeSections,
-  latestPlay,
-  listFavorites,
   playedRecordingKeys,
-  recordPlay,
-  selectFavoriteTrackIds,
-  setFavorites,
-  songPlayedBefore,
-  updatePlay,
-  endPlay,
-  type FavoriteRow,
-  type FavoritesSet,
   type HomePlays,
   type HomeSections,
-  type RecordedPlay,
 } from "@wave/client/db/playHistory";
-import { removedPlaysAmong, removePlays, restorePlays } from "@wave/client/db/playRemovals";
-import { restoreStars, type RestoredStars, type UnstarredSong } from "@wave/client/db/stars";
 import { contextSongs, type RecentSong } from "@wave/client/db/recentlyPlayed";
 import { listeningSums, selectCountedPlays, songCountedPlays } from "@wave/client/db/playTotals";
 import { keptTotalsSteps } from "@wave/client/db/keptPlayTotals";
-import {
-  loadPlayback,
-  loadQueueSongs,
-  savePlayback,
-  type QueueSongRow,
-  type QueueSongRows,
-  type SavedPlayback,
-} from "@wave/client/db/playback";
 import { shuffleSongs } from "@wave/client/db/shuffleSongs";
-import {
-  listeningHistory,
-  listeningHistoryAround,
-  listeningHistoryMonths,
-  listeningHistoryPlays,
-  newerListeningHistory,
-  type ListeningHistoryCursor,
-  type ListeningHistoryMonth,
-  type ListeningHistoryPage,
-  type ListeningHistoryRow,
-} from "@wave/client/db/listeningHistory";
 import { tasteHistory } from "@wave/client/db/taste";
-import {
-  addFavoritesWithoutFile,
-  removeFavoritesWithoutFile,
-  selectFavoritesWithoutFile,
-} from "@wave/client/db/favoritesWithoutFile";
-import {
-  listFavoriteEntries,
-  selectLatestCountedPlays,
-  withStreamedPlays,
-} from "@wave/client/db/favoritesList";
 import {
   albumsSongs,
   madeForYouListening,
@@ -417,69 +195,6 @@ import {
   songsAddedSince,
   throwbackPlays,
 } from "@wave/client/db/madeForYou";
-import {
-  removeDislikes,
-  restoreDislikes,
-  selectDislikedTracks,
-  selectDislikes,
-  selectListedDislikes,
-  setDislikes,
-  type DislikedTrack,
-} from "@wave/client/db/dislikes";
-import {
-  forgetSavedLyrics,
-  indexSavedLyrics,
-  keepSavedLyrics,
-  selectSavedLyrics,
-  selectSavedLyricsCandidates,
-  selectSavedLyricsSearchIndexPage,
-  type SavedLyricsCandidate,
-} from "@wave/client/db/savedLyrics";
-import { notifyLyricsSearchIndexChanged } from "./lyricsSearchVersion";
-import {
-  rememberNoBetterCopies,
-  replaceTrackFile,
-  selectNoBetterCopies,
-  selectQualityFiles,
-  selectReplacedTrack,
-  type ReplacedFile,
-} from "@wave/client/db/qualityReplacement";
-import {
-  forgetFileDeletions,
-  pendingFileDeletions,
-  recordFileDeletions,
-} from "@wave/client/db/fileDeletions";
-import {
-  albumAllDownloaded,
-  selectListDownloads,
-  type DownloadedFile,
-  type DownloadsOf,
-} from "@wave/client/db/removeDownloads";
-import {
-  fixReplacementDuplicate,
-  mergeDuplicateGroups,
-  selectDuplicateCheckFiles,
-  undoDuplicateMerges,
-  type DuplicateFixToApply,
-  type DuplicateGroupToMerge,
-  type DuplicateGroupsMerged,
-  type MovedHistory,
-} from "@wave/client/db/replacementDuplicates";
-import {
-  keepLyricsMiss,
-  selectLyricsSearchTrack,
-  type LyricsSearchTrack,
-} from "@wave/client/db/lyricsMisses";
-import {
-  keepLyricsSearchText,
-  selectLyricsCandidates,
-  selectLyricsIndexPage,
-  selectLyricsIndexTarget,
-  selectStaleLyricsIndexPage,
-  selectLyricsTrackIdAtPath,
-  type LyricsCandidate,
-  type LyricsIndexTarget,
-} from "@wave/client/db/lyricsSearchIndex";
 import { knownVideoRows, selectKnownAmong, selectPlaylistedSongs } from "@wave/client/db/mixKnown";
 import { uniqueVideosSteps } from "@wave/client/db/videoPages";
 import {
@@ -488,19 +203,9 @@ import {
   selectCandidateCatalog,
 } from "@wave/client/db/candidateCatalog";
 import {
-  hasUnscannedRoot,
-  pruneLeftBy,
-  saveBatch,
-  selectFiledUnder,
-  type SavedBatch,
-} from "@wave/client/db/save";
-import {
   selectPartyFiles,
-  selectKnownFiles,
   selectLibraryLookupSongs,
   selectLibraryHealthSongs,
-  selectDuplicateCopyDetails,
-  markVideoAlbumNotFound,
   selectPlayableSongs,
   selectPlayableSongIds,
   selectSongGenres,
@@ -511,7 +216,6 @@ import {
   selectVideoIds,
   type SongGenres,
   type TrackScope,
-  selectSongFile,
 } from "@wave/client/db/tracks";
 import {
   artistFirstPlays,
@@ -527,23 +231,9 @@ import {
 } from "@wave/client/db/stats";
 import { streamedSongsRead, streamedSongsSteps } from "@wave/client/db/streamedSongs";
 import { linkPlaylistItemSongs } from "@wave/client/db/playlistItemSongs";
-import { linkSongs, linkSongVideo } from "@wave/client/db/songs";
-import { keyRecordings, stampLook, stampLooksKept, stampPreference } from "@wave/client/db/sync";
-import {
-  filesGone,
-  orderVanishedFiles,
-  leaveFiles,
-  removeSongs,
-  selectAlbumsMissingSongs,
-  selectMissingSongs,
-  signOut,
-} from "@wave/client/db/missingSongs";
-import {
-  saveYtArtist,
-  selectYtArtist,
-  selectYtArtistSimilar,
-  type YtArtistSimilar,
-} from "@wave/client/db/ytArtists";
+import { linkSongs } from "@wave/client/db/songs";
+import { keyRecordings } from "@wave/client/db/sync";
+import { selectYtArtistSimilar, type YtArtistSimilar } from "@wave/client/db/ytArtists";
 import {
   selectAlbumSongCounts,
   selectSongFindTexts,
@@ -555,124 +245,43 @@ import {
   type SongOrder,
   type SongSummary,
 } from "@wave/client/db/songOrder";
-import {
-  selectSkippedFiles,
-  skipFiles,
-  unskipFiles,
-  type SkippedFile,
-} from "@wave/client/db/skippedFiles";
+import { playlistStore, type PlaylistStore } from "./playlistStore.ts";
+import { followStore, type FollowStore } from "./followStore.ts";
+import { favoriteStore, type FavoriteStore } from "./favoriteStore.ts";
+import { playChanges, playStore, type PlayStore } from "./playStore.ts";
+import { scanStore, type ScanStore } from "./scanStore.ts";
+import { downloadStore, type DownloadStore } from "./downloadStore.ts";
+import { accountStore, type AccountStore } from "./accountStore.ts";
+import { lyricsStore, type LyricsStore } from "./lyricsStore.ts";
+import { queueStore, type QueueStore } from "./queueStore.ts";
+import { soundStore, type SoundStore } from "./soundStore.ts";
+import { songDetailsStore, type SongDetailsStore } from "./songDetailsStore.ts";
+import { artistPageStore, type ArtistPageStore } from "./artistPageStore.ts";
 import {
   LIBRARY_READ_REPLAY,
   libraryStoreAccess,
   LibraryStoreError,
-  now,
 } from "./libraryStoreAccess.ts";
-import { playlistStore, type PlaylistStore } from "./playlistStore.ts";
 
 export { LibraryStoreError };
 
+/** What the subjects' modules bring to the service. */
+type SubjectStores = PlaylistStore &
+  FollowStore &
+  FavoriteStore &
+  PlayStore &
+  ScanStore &
+  DownloadStore &
+  AccountStore &
+  LyricsStore &
+  QueueStore &
+  SoundStore &
+  SongDetailsStore &
+  ArtistPageStore;
+
 export class LibraryStore extends Context.Service<
   LibraryStore,
-  PlaylistStore & {
-    /** Adds [path] as a scan root when there are no roots yet; returns the roots. */
-    readonly ensureDefaultRoot: (
-      path: string,
-    ) => Effect.Effect<readonly ScanRoot[], LibraryStoreError>;
-    /** Each shows-level artist's Ticketmaster attraction, country and last shows, and the show ids already notified. */
-    readonly followShowCache: Effect.Effect<ReturnType<typeof readFollowShows>, LibraryStoreError>;
-    /** Replaces one artist's saved shows (a new country replaces the old country's). */
-    readonly saveFollowShows: (row: FollowShowCacheRow) => Effect.Effect<void, LibraryStoreError>;
-    /** Claims a show for its one notification: false when it was already claimed. */
-    readonly markShowNotified: (id: string) => Effect.Effect<boolean, LibraryStoreError>;
-    readonly followReleaseCache: Effect.Effect<FollowReleaseCache, LibraryStoreError>;
-    /** Replaces [key]'s kept releases; [deezerId], when given, is kept with them. */
-    readonly saveFollowReleases: (
-      key: string,
-      releases: readonly FollowRelease[],
-      checkedAt: number,
-      deezerId?: number,
-    ) => Effect.Effect<void, LibraryStoreError>;
-    /** The Deezer artist ids release lookups found, by artist key. */
-    readonly releaseDeezerIds: Effect.Effect<ReadonlyMap<string, number>, LibraryStoreError>;
-    readonly hideFollowRelease: (key: string) => Effect.Effect<void, LibraryStoreError>;
-    readonly followReleaseListening: (
-      releases: readonly FollowRelease[],
-    ) => Effect.Effect<ReturnType<typeof followReleaseListening>, LibraryStoreError>;
-    readonly listFollows: Effect.Effect<readonly FollowedArtist[], LibraryStoreError>;
-    readonly countFollows: Effect.Effect<number, LibraryStoreError>;
-    readonly getFollow: (name: string) => Effect.Effect<FollowedArtist | null, LibraryStoreError>;
-    readonly setFollow: (
-      target: FollowTarget,
-      level: FollowLevel,
-    ) => Effect.Effect<void, LibraryStoreError>;
-    readonly unfollow: (name: string) => Effect.Effect<void, LibraryStoreError>;
-    /**
-     * Puts back a follow as it was before an unfollow (its level and date),
-     * unless the artist was followed again since.
-     */
-    readonly restoreFollow: (follow: FollowedArtist) => Effect.Effect<void, LibraryStoreError>;
-    /** The follow keys of the follow suggestions the owner dismissed. */
-    readonly dismissedFollowSuggestions: Effect.Effect<readonly string[], LibraryStoreError>;
-    /** Dismisses the follow suggestion with follow key [key], for good. */
-    readonly dismissFollowSuggestion: (key: string) => Effect.Effect<void, LibraryStoreError>;
-    /** Undo after a dismissal: the artist can be suggested again. */
-    readonly undoFollowSuggestionDismissal: (key: string) => Effect.Effect<void, LibraryStoreError>;
-    /** Every scan root in the order it was added, with its track count. */
-    readonly listRoots: Effect.Effect<readonly ScanRootSummary[], LibraryStoreError>;
-    /**
-     * Adds [path] as a root the owner picked and removes the roots in [drop]
-     * (see Core's `planAddRoot`). No root is a default one afterwards.
-     */
-    readonly addRoot: (
-      path: string,
-      drop: readonly string[],
-    ) => Effect.Effect<void, LibraryStoreError>;
-    /**
-     * Removes a root and the tracks no other root covers (signed in to a Wave
-     * account, they stay as missing songs: `leaveFiles`), then the albums,
-     * artists, genres and folders left without tracks. The last root can't be removed.
-     */
-    readonly removeRoot: (path: string) => Effect.Effect<void, LibraryStoreError>;
-    readonly excludedFolders: Effect.Effect<readonly string[], LibraryStoreError>;
-    /**
-     * Upserts one scanner batch (and the artwork it references) in a single
-     * transaction. [moves] first re-point indexed tracks to the paths they were
-     * found under, so they keep their id (and with it history and favorites).
-     * Playlists' YT Music entries the saved tracks are become them, unless
-     * [linkEntries] is false (a scan's batches: `linkPlaylistEntries` once it ends).
-     * The saved tracks that are favorites without a file get their star
-     * (`SavedBatch.starred`; `showSavedStars` shows them).
-     */
-    readonly saveBatch: (
-      tracks: readonly IndexedTrack[],
-      artwork: readonly IndexedArtwork[],
-      moves?: readonly PathMove[],
-      options?: { readonly linkEntries?: boolean },
-    ) => Effect.Effect<SavedBatch, LibraryStoreError>;
-    /**
-     * Saves the index entries of files whose tags Wave just wrote (a download's
-     * fill-in), as `saveBatch` without linking playlist entries (titles, artists
-     * and lengths are as they were), then drops the album, genre and artists the
-     * new tags left without songs, by index rather than over the whole Library
-     * (#1661).
-     */
-    readonly saveTagEdit: (
-      tracks: readonly IndexedTrack[],
-      artwork: readonly IndexedArtwork[],
-    ) => Effect.Effect<SavedBatch, LibraryStoreError>;
-    /**
-     * Reads the Library's credits off the JS thread and builds their splitter in steps, so
-     * a scan's first save doesn't (#1436); nothing once a save has.
-     */
-    readonly warmCreditSplits: Effect.Effect<void, LibraryStoreError>;
-    /** Whether one of [roots] has never finished a scan (Core's `scanEnd` `firstScan`). */
-    readonly hasUnscannedRoot: (
-      roots: readonly string[],
-    ) => Effect.Effect<boolean, LibraryStoreError>;
-    readonly markScanned: (
-      roots: readonly string[],
-      at: number,
-    ) => Effect.Effect<void, LibraryStoreError>;
+  SubjectStores & {
     readonly countTracks: Effect.Effect<number, LibraryStoreError>;
     /** How many items each Library entry holds, for the Library tab. */
     readonly countLibrary: Effect.Effect<LibraryCounts, LibraryStoreError>;
@@ -684,9 +293,6 @@ export class LibraryStore extends Context.Service<
     readonly matchingSongs: (
       songs: readonly YtSong[],
     ) => Effect.Effect<readonly (SongRow | null)[], LibraryStoreError>;
-    readonly downloadsToForget: (
-      jobs: readonly YtDownloadJournalJob[],
-    ) => Effect.Effect<readonly string[], LibraryStoreError>;
     readonly partyFiles: Effect.Effect<ReturnType<typeof selectPartyFiles>, LibraryStoreError>;
     readonly listSongs: Effect.Effect<readonly SongRow[], LibraryStoreError>;
     /** The Library's songs added at [from] or later: what Just arrived reads (`songsAddedSince`). */
@@ -757,10 +363,6 @@ export class LibraryStore extends Context.Service<
     readonly libraryHealthSongsWithIds: (
       ids: readonly number[],
     ) => Effect.Effect<ReturnType<typeof selectLibraryHealthSongs>, LibraryStoreError>;
-    /** The plays, star and playlists of the Tracks [ids]: a duplicate's copies. */
-    readonly duplicateCopyDetails: (
-      ids: readonly number[],
-    ) => Effect.Effect<ReturnType<typeof selectDuplicateCopyDetails>, LibraryStoreError>;
     /**
      * The songs whose genre tag has several values, with every value (the
      * Library files them under the first): what Genre mixes count.
@@ -843,73 +445,10 @@ export class LibraryStore extends Context.Service<
       id: number,
       after: number | null,
     ) => Effect.Effect<GenreFindTexts, LibraryStoreError>;
-
-    /** The indexed files under [roots], for an incremental scan to skip the unchanged ones. */
-    readonly knownFiles: (
-      roots: readonly string[],
-    ) => Effect.Effect<readonly IndexedKnownFile[], LibraryStoreError>;
-    /** The voice notes and recordings under [roots] that scans left out, for the next one to pass over. */
-    readonly skippedFiles: (
-      roots: readonly string[],
-    ) => Effect.Effect<readonly SkippedFile[], LibraryStoreError>;
-    /**
-     * Leaves [files] (voice notes and recordings) out of the Library: a song
-     * indexed at one of them goes as Remove from Library takes it, never as a
-     * missing song. Resolves to how many songs left.
-     */
-    readonly skipFiles: (files: readonly SkippedFile[]) => Effect.Effect<number, LibraryStoreError>;
-    /** Forgets the skipped files at [paths]: gone, or music after all. */
-    readonly unskipFiles: (paths: readonly string[]) => Effect.Effect<void, LibraryStoreError>;
-    /** Order a long scan cleanup so deleting duplicate recordings preserves the first star. */
-    readonly orderVanishedFiles: (
-      paths: readonly string[],
-    ) => Effect.Effect<readonly string[], LibraryStoreError>;
-    /** What identifies the indexed files at [paths] when they turn up elsewhere. */
-    readonly indexedFiles: (
-      paths: readonly string[],
-    ) => Effect.Effect<readonly IndexedFile[], LibraryStoreError>;
-    /**
-     * The files at [paths] are gone (a scan no longer found them): signed in
-     * to a Wave account their songs stay as missing songs, signed out they
-     * leave the Library. Then the albums, artists, genres and folders left
-     * without tracks go (also after tag changes, so call it once per scan).
-     * With no files, it does nothing when nothing was written since it last ran.
-     */
-    readonly filesGone: (
-      paths: readonly string[],
-      more?: boolean,
-    ) => Effect.Effect<void, LibraryStoreError>;
-    /**
-     * Takes these songs out of the Library and, signed in, out of the Wave
-     * account (Remove from Library; Delete once their files are gone).
-     * Their playlist entries stay, as songs without a file.
-     */
-    readonly removeSongs: (trackIds: readonly number[]) => Effect.Effect<void, LibraryStoreError>;
-    /** Entries belonging to journal songs or saved files, without opening each list. */
-    readonly listDownloadMembers: (
-      scope: ListDownloadsScope,
-    ) => Effect.Effect<DownloadListMembers, LibraryStoreError>;
-    /**
-     * The missing songs as downloading them takes them, in title order; with
-     * [trackIds], only those still missing of them.
-     */
-    readonly missingSongs: (
-      trackIds?: readonly number[],
-    ) => Effect.Effect<readonly MissingTrack[], LibraryStoreError>;
-    /** Each album of [albumIds]'s missing songs, as Track ids in album order. */
-    readonly albumsMissingSongs: (
-      albumIds: readonly number[],
-    ) => Effect.Effect<readonly (readonly number[])[], LibraryStoreError>;
     /** Each of [albumIds]' song count, and its song when it holds one (Home's one-song albums). */
     readonly albumSongCounts: (
       albumIds: readonly number[],
     ) => Effect.Effect<ReadonlyMap<number, AlbumSongCount>, LibraryStoreError>;
-    /** Excludes [path] and drops the exclusions in [drop] (see Core's `planExclusion`). */
-    readonly addExcludedFolder: (
-      path: string,
-      drop: readonly string[],
-    ) => Effect.Effect<void, LibraryStoreError>;
-    readonly removeExcludedFolder: (path: string) => Effect.Effect<void, LibraryStoreError>;
     /**
      * The songs with these ids that can play, for the queue, in no particular
      * order; ids no longer indexed, and missing songs, are left out.
@@ -917,67 +456,12 @@ export class LibraryStore extends Context.Service<
     readonly songsByIds: (
       ids: readonly number[],
     ) => Effect.Effect<readonly PlayableSongRow[], LibraryStoreError>;
-    /**
-     * What's known of the loudness of the songs [ids] (Normalize Volume), by
-     * Track id: those with a file and a value; the others are left out.
-     */
-    /** Every Library song of a local album, for Normalize Volume completeness and priority. */
-    readonly albumLoudness: (id: number) => Effect.Effect<AlbumLoudness | null, LibraryStoreError>;
-    readonly songLoudness: (
-      ids: readonly number[],
-    ) => Effect.Effect<ReadonlyMap<number, SongLoudness>, LibraryStoreError>;
-    readonly beatSource: (
-      path: string,
-      tail: boolean,
-      method: number,
-    ) => Effect.Effect<BeatSource | undefined, LibraryStoreError>;
-    readonly keepBeatEdge: (
-      source: BeatSource,
-      result: string,
-    ) => Effect.Effect<void, LibraryStoreError>;
-    /**
-     * The songs among [ids], in their order, Normalize Volume should measure:
-     * Library files without tags not measured, or tried, as they are now.
-     */
-    readonly songsToMeasure: (
-      ids: readonly number[],
-    ) => Effect.Effect<readonly SongToMeasure[], LibraryStoreError>;
-    /**
-     * Keeps what measuring [song] gave (null: it couldn't be measured); false
-     * when its file changed meanwhile or it has tags now, and nothing was kept.
-     */
-    readonly saveMeasurement: (
-      song: SongToMeasure,
-      measurement: SongMeasurement,
-    ) => Effect.Effect<boolean, LibraryStoreError>;
-    /** The gain every Library song with a value plays at, for the typical gain (Core's `typicalGain`). */
-    readonly libraryGains: Effect.Effect<readonly number[], LibraryStoreError>;
-    /** Every Library file needing loudness or beat analysis, oldest first, for the charging job. */
-    readonly libraryToMeasure: (
-      method: number,
-    ) => Effect.Effect<readonly SongToMeasure[], LibraryStoreError>;
-    /**
-     * Keeps what the charging job measured, in one go; the Track ids kept,
-     * leaving out files that changed since or have tags now.
-     */
-    readonly saveMeasurements: (
-      measured: readonly MeasuredSong[],
-    ) => Effect.Effect<readonly number[], LibraryStoreError>;
     /** All playable ids, without metadata or history, for Home's random Magic Queue grid. */
     readonly playableSongIds: Effect.Effect<readonly number[], LibraryStoreError>;
     /** The names of the artists each of the songs [ids] credits, by song id, for the same grid. */
     readonly songArtists: (
       ids: readonly number[],
     ) => Effect.Effect<ReadonlyMap<number, readonly string[]>, LibraryStoreError>;
-    /**
-     * The Library song [id] as it would leave the Library (Core's
-     * `LeavingSong`: its video id, its credits split); null when it isn't there.
-     */
-    readonly leavingSong: (id: number) => Effect.Effect<LeavingSong | null, LibraryStoreError>;
-    /** Each of the songs [ids] as it leaves the Library (`leavingSong`), by song id. */
-    readonly leavingSongs: (
-      ids: readonly number[],
-    ) => Effect.Effect<ReadonlyMap<number, LeavingSong>, LibraryStoreError>;
     /** The YouTube video id each of the songs [ids] was downloaded from, by song id (those with one). */
     readonly videoIds: (
       ids: readonly number[],
@@ -1022,10 +506,6 @@ export class LibraryStore extends Context.Service<
     readonly songCountedPlays: (
       trackIds: readonly string[],
     ) => Effect.Effect<ReadonlyMap<string, number>, LibraryStoreError>;
-    /** Whether [play]'s song had a counted play that started before it, however late it's read. */
-    readonly songPlayedBefore: (
-      play: Pick<PlayEvent, "trackId" | "startedAt">,
-    ) => Effect.Effect<boolean, LibraryStoreError>;
     /**
      * Each of the Library songs among [trackIds]' primary artist, genre and
      * album, by track id (those the Library has): what Even Shuffle orders by.
@@ -1033,18 +513,6 @@ export class LibraryStore extends Context.Service<
     readonly shuffleSongs: (
       trackIds: readonly string[],
     ) => Effect.Effect<ReadonlyMap<string, ShuffleSong>, LibraryStoreError>;
-    readonly loadPlayback: Effect.Effect<SavedPlayback | null, LibraryStoreError>;
-    /**
-     * Saves the parts of the queue a change touched (Core's `queueWrite`), with what changed of
-     * its [songs]' details (Core's `queueSongsWrite`), all of it or none.
-     */
-    readonly saveQueue: (
-      write: QueueWrite,
-      songs?: QueueSongRows,
-    ) => Effect.Effect<void, LibraryStoreError>;
-    /** The details saved with the queue of its songs the Library hasn't. */
-    readonly savedQueueSongs: Effect.Effect<readonly QueueSongRow[], LibraryStoreError>;
-    readonly savePosition: (positionMs: number) => Effect.Effect<void, LibraryStoreError>;
     /** The playing track's links and artwork palette, for Now Playing; null once it's gone. */
     readonly nowPlayingSong: (
       target: PlayingSongTarget,
@@ -1054,101 +522,6 @@ export class LibraryStore extends Context.Service<
     readonly artworkPalette: (
       path: string,
     ) => Effect.Effect<ArtworkPalette | null, LibraryStoreError>;
-    /** The recent searches, newest first. */
-    readonly listRecentSearches: Effect.Effect<readonly RecentSearch[], LibraryStoreError>;
-    /** Keeps a text searched (see Core's `rememberRecent`); returns the list, newest first. */
-    readonly rememberSearch: (
-      query: string,
-    ) => Effect.Effect<readonly RecentSearch[], LibraryStoreError>;
-    /** Keeps an artist, album or song opened from Search; returns the list, newest first. */
-    readonly rememberOpened: (
-      result: OpenedResult,
-    ) => Effect.Effect<readonly RecentSearch[], LibraryStoreError>;
-    /** Takes one row off the recent searches; returns the list, newest first. */
-    readonly removeRecentSearch: (
-      entry: RecentSearch,
-    ) => Effect.Effect<readonly RecentSearch[], LibraryStoreError>;
-    /** Clears the recent searches; returns them for `restoreRecentSearches`. */
-    readonly clearRecentSearches: Effect.Effect<readonly RecentSearch[], LibraryStoreError>;
-    /** Undo of a clear; returns the recent searches after it, newest first. */
-    readonly restoreRecentSearches: (
-      cleared: readonly RecentSearch[],
-    ) => Effect.Effect<readonly RecentSearch[], LibraryStoreError>;
-    /** Recognized songs, newest first: Recognize's matches, on this phone only. */
-    readonly listRecognizedSongs: Effect.Effect<readonly RecognizedSongRow[], LibraryStoreError>;
-    /** Keeps a match (Core's `writeRecognizeMatch` text); returns Recognized songs after it. */
-    readonly keepRecognizedSong: (
-      match: string,
-      at: number,
-      trackId: number | null,
-    ) => Effect.Effect<readonly RecognizedSongRow[], LibraryStoreError>;
-    /** A row's Remove; returns the match it removed, for `restoreRecognizedSongs`. */
-    readonly removeRecognizedSong: (
-      id: number,
-    ) => Effect.Effect<readonly RemovedRecognizedSong[], LibraryStoreError>;
-    /** Clear history; returns the matches it removed, for `restoreRecognizedSongs`. */
-    readonly clearRecognizedSongs: Effect.Effect<
-      readonly RemovedRecognizedSong[],
-      LibraryStoreError
-    >;
-    /** Undo of either; returns Recognized songs after it. */
-    readonly restoreRecognizedSongs: (
-      removed: readonly RemovedRecognizedSong[],
-    ) => Effect.Effect<readonly RecognizedSongRow[], LibraryStoreError>;
-    /**
-     * Keeps a found first-release date for a song without one; the song's file (null for a
-     * missing song) when it went in, so the date is written there once (`releaseTagDate`).
-     */
-    readonly saveReleaseDate: (
-      id: number,
-      date: string,
-    ) => Effect.Effect<{ readonly path: string | null } | null, LibraryStoreError>;
-    /**
-     * Keeps a release date the owner typed as the song's, whatever it had (null clears it, so
-     * the lookup can find one again); the song's file (null for a missing song), for the date
-     * to replace the file's too (`writeReleaseDateTag`). Null when the song is gone.
-     */
-    readonly saveTypedReleaseDate: (
-      id: number,
-      date: string | null,
-    ) => Effect.Effect<{ readonly path: string | null } | null, LibraryStoreError>;
-    /** A page of the playlists' undated streamed videos whose release answer's key isn't kept yet. */
-    readonly unkeyedReleaseVideos: (
-      after: string,
-    ) => Effect.Effect<ReturnType<typeof selectUnkeyedReleaseVideos>, LibraryStoreError>;
-    readonly keepReleaseVideos: (
-      rows: Parameters<typeof keepReleaseVideos>[1],
-    ) => Effect.Effect<void, LibraryStoreError>;
-    /** A page of the playlists' undated streamed songs due for a release lookup. */
-    readonly dueStreamedSongs: (
-      at: Parameters<typeof selectDueStreamedSongs>[1],
-    ) => Effect.Effect<ReturnType<typeof selectDueStreamedSongs>, LibraryStoreError>;
-    /** What a release lookup's progress counts of the streamed songs it didn't read. */
-    readonly streamedReleaseKeys: (
-      at: Parameters<typeof countStreamedReleaseKeys>[1],
-    ) => Effect.Effect<ReturnType<typeof countStreamedReleaseKeys>, LibraryStoreError>;
-    /** Whether every song of an album is a file here and one was downloaded: its menu's Remove Downloads. */
-    readonly albumAllDownloaded: (id: number) => Effect.Effect<boolean, LibraryStoreError>;
-    /** A list's files, each with the reasons it could have to stay (Core's `downloadsRemoval`). */
-    readonly listDownloads: (
-      list: DownloadsOf,
-    ) => Effect.Effect<readonly DownloadedFile[], LibraryStoreError>;
-    /**
-     * Stores the video a search found on the song [songId], known only from its plays (#2472),
-     * merging the song that video already has; resolves to the song it is now.
-     */
-    readonly linkSongVideo: (
-      songId: number,
-      videoId: string,
-    ) => Effect.Effect<number, LibraryStoreError>;
-    /** Every track with what a BlackPlayer stats import matches its rows by. */
-    readonly importTracks: Effect.Effect<readonly BlackPlayerTrack<number>[], LibraryStoreError>;
-    /** Each track's BlackPlayer plays already in the history, in no order. */
-    readonly importedPlays: Effect.Effect<readonly ImportedPlays<number>[], LibraryStoreError>;
-    /** Adds plays imported from BlackPlayer to the history: counted, and marked as imported. */
-    readonly saveImportedPlays: (
-      plays: readonly BlackPlayerPlay<number>[],
-    ) => Effect.Effect<void, LibraryStoreError>;
     /** The recording key of every song ever played (Core's `recordingKey`), files gone or not. */
     readonly playedRecordingKeys: Effect.Effect<readonly string[], LibraryStoreError>;
     /** The plays, stars and downloads Core's taste profile is derived from (`db/taste.ts`). */
@@ -1160,193 +533,6 @@ export class LibraryStore extends Context.Service<
      * sources' write stamp: once, after the first screen settles, not while the layer builds.
      */
     readonly startupUpkeep: Effect.Effect<void, LibraryStoreError>;
-    /**
-     * Keys the artists from before follow keys (#1552) in slices, taking [turn] between them;
-     * until then the follow cards' read checks the rows not keyed yet by name.
-     */
-    readonly keyFollowArtists: (
-      turn: () => Promise<void>,
-    ) => Effect.Effect<void, LibraryStoreError>;
-    /** The ids of every starred track. */
-    readonly favoriteTrackIds: Effect.Effect<readonly number[], LibraryStoreError>;
-    /**
-     * Stars (or unstars) the tracks; those starred already keep when they were starred.
-     * A star removes its song's dislike: the keys of the dislikes removed come back, and the
-     * stars an unstar took off, for `restoreStars`.
-     */
-    readonly setFavorites: (
-      trackIds: readonly number[],
-      on: boolean,
-    ) => Effect.Effect<FavoritesSet, LibraryStoreError>;
-    /** Undo of an unstar: the songs [unstarred] are starred again since when they were. */
-    readonly restoreStars: (
-      unstarred: readonly UnstarredSong[],
-    ) => Effect.Effect<RestoredStars, LibraryStoreError>;
-    /** Starred tracks, most recently starred first, for Library › Favorites. */
-    readonly listFavorites: Effect.Effect<readonly FavoriteRow[], LibraryStoreError>;
-    /**
-     * Library › Favorites: starred tracks and favorites without a file in one list,
-     * most recently starred first (Core's `favoriteEntries`).
-     */
-    readonly listFavoriteEntries: Effect.Effect<
-      readonly FavoriteEntry<FavoriteRow>[],
-      LibraryStoreError
-    >;
-    /**
-     * When each song last played, counted plays only, for Favorites' Last played (Core's
-     * `FavoritePlays`). The history's part is kept between reads (#2406) and read again only
-     * after a counted play ended, plays were removed, brought back, imported or written elsewhere
-     * (`playsWrittenElsewhere`).
-     */
-    readonly favoritePlays: Effect.Effect<FavoritePlays, LibraryStoreError>;
-    /**
-     * `favoritePlays`' last result, or undefined before the first: what Favorites opens with,
-     * in its first frame, while a fresh read is due.
-     */
-    readonly keptFavoritePlays: () => FavoritePlays | undefined;
-    /**
-     * Plays went into the history without the store (pulled from the Wave account):
-     * `favoritePlays` reads the history again.
-     */
-    readonly playsWrittenElsewhere: Effect.Effect<void>;
-    /**
-     * Calls [listener] each time `favoritePlays` has to read the history again (a counted play
-     * ended, plays were removed, imported, written elsewhere or moved between songs), so the read can run
-     * ahead before Favorites opens; returns the stop.
-     */
-    readonly onCountedPlaysChanged: (listener: () => void) => () => void;
-    /**
-     * Stars songs the Library hasn't as favorites without a file (Core's
-     * `NewFavoriteWithoutFile`), synced with the Wave account; each star moves
-     * to the Library song once a download or scan brings it in (`saveBatch`).
-     */
-    readonly addFavoritesWithoutFile: (
-      favorites: readonly NewFavoriteWithoutFile[],
-    ) => Effect.Effect<void, LibraryStoreError>;
-    /** Every favorite without a file starred, newest star first. */
-    readonly listFavoritesWithoutFile: Effect.Effect<
-      readonly FavoriteWithoutFile[],
-      LibraryStoreError
-    >;
-    /**
-     * Unstars the favorites without a file [ids] (`yt:<videoId>` or a recording key), and gives
-     * the stars it took off, for `restoreStars`.
-     */
-    readonly removeFavoritesWithoutFile: (
-      ids: readonly string[],
-    ) => Effect.Effect<readonly UnstarredSong[], LibraryStoreError>;
-    /**
-     * Keeps [songs] as disliked (Core's `DislikedSong`), each by its
-     * `dislikeKey`; one disliked already keeps when it was.
-     */
-    readonly setDislikes: (
-      songs: readonly Omit<DislikedSong, "dislikedAt">[],
-    ) => Effect.Effect<void, LibraryStoreError>;
-    /** Forgets the dislikes kept under [keys]; returns those it removed, for `restoreDislikes`. */
-    readonly removeDislikes: (
-      keys: readonly string[],
-    ) => Effect.Effect<readonly DislikedSong[], LibraryStoreError>;
-    /** Undo of a removal: the songs [removed] are disliked again since when they were. */
-    readonly restoreDislikes: (
-      removed: readonly DislikedSong[],
-    ) => Effect.Effect<void, LibraryStoreError>;
-    /** Every dislike kept, the newest first. */
-    readonly listDislikes: Effect.Effect<readonly DislikedSong[], LibraryStoreError>;
-    /** Every dislike with its Library song and saved cover, as Disliked songs lists them. */
-    readonly listedDislikes: Effect.Effect<readonly ListedDislike<SongRow>[], LibraryStoreError>;
-    /** The Library's songs the dislikes are about, each with its video (Core's `dislikedSongs` reads them). */
-    readonly dislikedTracks: Effect.Effect<readonly DislikedTrack[], LibraryStoreError>;
-    /** Song [trackId]'s file with its bitrate and size; null when gone or without a file. */
-    readonly songFile: (trackId: number) => Effect.Effect<SongFile | null, LibraryStoreError>;
-    /** Every Library file with its length, bitrate and size (Core's `qualityDowngradeSongs` weighs them). */
-    readonly qualityFiles: Effect.Effect<readonly QualityFile[], LibraryStoreError>;
-    /** The Tracks recorded as having no better copy in [direction]. This phone only. */
-    readonly noBetterCopies: (
-      direction: QualityDirection,
-    ) => Effect.Effect<readonly number[], LibraryStoreError>;
-    /** Records songs as having no better copy (Core's `noBetterCopies`), each once. */
-    readonly rememberNoBetterCopies: (
-      songs: readonly NoBetterCopy[],
-    ) => Effect.Effect<void, LibraryStoreError>;
-    /** Library song [trackId] as its replacement takes it; null when gone or without a file. */
-    readonly replacedTrack: (
-      trackId: number,
-    ) => Effect.Effect<ReplacedTrack | null, LibraryStoreError>;
-    /**
-     * A replacement's new file takes over Track [trackId] in place, keeping its id, favorites,
-     * plays, playlist entries and recording key; "gone" when the Track was removed meanwhile.
-     */
-    readonly replaceTrackFile: (
-      trackId: number,
-      track: IndexedTrack,
-      artworkRows: readonly IndexedArtwork[],
-    ) => Effect.Effect<ReplacedFile, LibraryStoreError>;
-    /**
-     * Records that the files [paths] must go (`schema.fileDeletions`); the app's
-     * `finishFileDeletions` deletes them. The swap records its old file itself.
-     */
-    readonly recordFileDeletions: (
-      paths: readonly string[],
-    ) => Effect.Effect<void, LibraryStoreError>;
-    /** The files still recorded for deletion, oldest first; a file a Track holds is dropped from them. */
-    readonly pendingFileDeletions: Effect.Effect<readonly string[], LibraryStoreError>;
-    /** Clears the records of the files [paths]: deleted, or missing. */
-    readonly forgetFileDeletions: (
-      paths: readonly string[],
-    ) => Effect.Effect<void, LibraryStoreError>;
-    /**
-     * Notes that Deezer doesn't have the album of the music video downloaded as a song at [path]
-     * (Core's `videoAlbumNotFound`): Fix Song asks no more.
-     */
-    readonly videoAlbumNotFound: (path: string) => Effect.Effect<void, LibraryStoreError>;
-    /** The files the check for songs left twice pairs (Core's `replacementDuplicates`, `downloadDuplicates`). */
-    readonly duplicateCheckFiles: Effect.Effect<readonly DuplicateCheckFile[], LibraryStoreError>;
-    /**
-     * Puts a song a replacement left twice back to one (`fixReplacementDuplicate`): the second
-     * Track hands its history to the kept one and goes, the other file's deletion is recorded.
-     * False when the Library changed meanwhile.
-     */
-    readonly fixReplacementDuplicate: (
-      fix: DuplicateFixToApply,
-    ) => Effect.Effect<boolean, LibraryStoreError>;
-    /**
-     * Library Health's Keep the Best, before the trash request (`mergeDuplicateGroups`): each
-     * copy that goes hands its plays, star and playlist entries to the one that stays. A group
-     * changed since the page read it is left out. Nothing leaves the Library.
-     */
-    readonly mergeDuplicateGroups: (
-      groups: readonly DuplicateGroupToMerge[],
-    ) => Effect.Effect<DuplicateGroupsMerged, LibraryStoreError>;
-    /** Puts back what `mergeDuplicateGroups` moved, when Android kept the files. */
-    readonly undoDuplicateMerges: (
-      moved: readonly MovedHistory[],
-    ) => Effect.Effect<void, LibraryStoreError>;
-    /** Records a play as it starts (Core's `PlayEvent`); returns its id, to update it as it goes on. */
-    readonly recordPlay: (
-      play: PlayEvent,
-      overlapping?: boolean,
-      streamedSong?: YtAlbumSong,
-    ) => Effect.Effect<number, LibraryStoreError>;
-    /** Brings a recorded play up to date: listened time, how it ended (so far), counted. */
-    readonly updatePlay: (id: number, play: PlayEvent) => Effect.Effect<void, LibraryStoreError>;
-    /**
-     * Records how a play ended; it no longer changes, so it can go to the Wave account. Returns
-     * whether the owner removed it from Listening History while it went on.
-     */
-    readonly endPlay: (id: number, play: PlayEvent) => Effect.Effect<boolean, LibraryStoreError>;
-    /**
-     * Removes the plays [ids] from Listening History and every total and list over plays
-     * (#2632), and returns those removed. `library/removedPlays.ts` also tells the screens.
-     */
-    readonly removePlays: (
-      ids: readonly number[],
-    ) => Effect.Effect<readonly number[], LibraryStoreError>;
-    /** Brings the removed plays [ids] back as they were (Undo). */
-    readonly restorePlays: (ids: readonly number[]) => Effect.Effect<void, LibraryStoreError>;
-    /** Those of the plays [ids] that are removed now, for what learned from them. */
-    readonly removedPlaysAmong: (
-      ids: readonly number[],
-    ) => Effect.Effect<readonly number[], LibraryStoreError>;
     /**
      * The Home tab: Recently Added, Recently Played, Most Played and
      * Favorites, of the songs in [scope] (Auto's: those with a file).
@@ -1360,30 +546,6 @@ export class LibraryStore extends Context.Service<
     readonly homeFavorites: Effect.Effect<Pick<HomeSections, "favorites">, LibraryStoreError>;
     /** The songs played in the mix [mix], each once, in the order they played: what its Recently played card plays again. */
     readonly contextSongs: (mix: PlayContext) => Effect.Effect<RecentSong[], LibraryStoreError>;
-    /** The play recorded last, to pick back up when JS restarts while the player kept going. */
-    readonly latestPlay: Effect.Effect<RecordedPlay | null, LibraryStoreError>;
-    /** Counted plays with saved display metadata, newest first, 50 per page. */
-    readonly listeningHistory: (
-      before?: ListeningHistoryCursor,
-      query?: string,
-    ) => Effect.Effect<ListeningHistoryPage, LibraryStoreError>;
-    /** The 50 plays newer than [after], for history opened at a moment. */
-    readonly newerListeningHistory: (
-      after: ListeningHistoryCursor,
-    ) => Effect.Effect<ListeningHistoryPage, LibraryStoreError>;
-    /** History opened at a moment: the 50 plays around [playId], it in the middle. */
-    readonly listeningHistoryAround: (
-      playId: number,
-    ) => Effect.Effect<ListeningHistoryPage, LibraryStoreError>;
-    /** The months with plays in history, newest first, each with its latest play. */
-    readonly listeningHistoryMonths: Effect.Effect<
-      readonly ListeningHistoryMonth[],
-      LibraryStoreError
-    >;
-    /** The plays [ids] history lists, for those an Undo brought back. */
-    readonly listeningHistoryPlays: (
-      ids: readonly number[],
-    ) => Effect.Effect<readonly ListeningHistoryRow[], LibraryStoreError>;
     /**
      * Each track's counted plays within [window] (tracks still in the library),
      * in no order; with [trackIds], only those tracks'.
@@ -1469,15 +631,6 @@ export class LibraryStore extends Context.Service<
      * totals (`play_totals`); Core's `summedListeningTotals` reads it.
      */
     readonly listeningSums: Effect.Effect<ListeningSums, LibraryStoreError>;
-    /** Changes after every committed listening write, including progress and each sync page. */
-    readonly listeningHistoryVersion: Pick<ExternalStore<number>, "get" | "subscribe">;
-    /**
-     * The lowest play id the history writes since `listeningHistoryVersion` was [version] may
-     * have changed (#1622): 0 when any may have (a sync, or a version too old to tell),
-     * `Number.MAX_SAFE_INTEGER` when they only added plays after every play on record, null
-     * when nothing was written.
-     */
-    readonly listeningHistoryChangedFrom: (version: number) => number | null;
     /**
      * Lets SQLite refresh its planner statistics, sampling a bounded number of rows: those
      * it lacks once Wave has `opened` (after migrations), and those this session's reads
@@ -1490,63 +643,6 @@ export class LibraryStore extends Context.Service<
     readonly countedListeningPage: (
       after: number,
     ) => Effect.Effect<CountedListeningPage, LibraryStoreError>;
-    /** Candidate catalog songs due for local mood feature lookup. */
-    readonly pendingDjMoodSongs: (
-      after: string,
-      now: number,
-      requested?: readonly string[],
-    ) => Effect.Effect<DjMoodLookupPage, LibraryStoreError>;
-    /** Keeps feature matches permanently and misses for their retry window. */
-    readonly keepDjMoodFeatures: (
-      writes: readonly DjMoodFeatureWrite[],
-    ) => Effect.Effect<void, LibraryStoreError>;
-    /** Cached ReccoBeats features by YouTube video id. */
-    readonly djMoodFeatures: (
-      videoIds: readonly string[],
-    ) => Effect.Effect<
-      ReadonlyMap<string, import("@wave/core").DjAudioFeatures>,
-      LibraryStoreError
-    >;
-    /** Cached ReccoBeats features of every candidate catalog song, by YouTube video id (#1584). */
-    readonly djCatalogMoodFeatures: () => Effect.Effect<
-      ReadonlyMap<string, import("@wave/core").DjAudioFeatures>,
-      LibraryStoreError
-    >;
-    /** Trusted Library recordings due for an idle lookup, prioritizing current demand. */
-    readonly menuSoundGaps: (
-      ids: readonly number[],
-      videos: readonly string[],
-    ) => Effect.Effect<ReturnType<typeof menuSoundGaps>, LibraryStoreError>;
-    readonly missingMenuSound: (
-      ids: readonly number[],
-      videos: readonly string[],
-      playlists: readonly number[],
-    ) => Effect.Effect<boolean, LibraryStoreError>;
-    readonly rememberSoundStreams: (
-      songs: CatalogPage["songs"],
-    ) => Effect.Effect<void, LibraryStoreError>;
-    readonly pendingDjLibraryMoodSongs: (
-      afterTrackId: number,
-      now: number,
-      demand?: { readonly paths: readonly string[]; readonly videos: readonly string[] },
-    ) => Effect.Effect<readonly DjLibraryMoodSong[], LibraryStoreError>;
-    /** Keeps Library songs' feature matches for their ISRC, and misses for their retry window. */
-    readonly keepDjLibraryMoodFeatures: (
-      writes: readonly DjLibraryMoodFeatureWrite[],
-    ) => Effect.Effect<void, LibraryStoreError>;
-    /** Library songs' cached ReccoBeats features, by Track id as Core's candidates name it. */
-    readonly streamTransitionProfiles: () => Effect.Effect<
-      ReadonlyMap<string, import("@wave/core").TransitionSound>,
-      LibraryStoreError
-    >;
-    readonly transitionProfiles: () => Effect.Effect<
-      ReadonlyMap<string, import("@wave/core").TransitionSound>,
-      LibraryStoreError
-    >;
-    readonly djLibraryMoodFeatures: () => Effect.Effect<
-      ReadonlyMap<string, import("@wave/core").DjAudioFeatures>,
-      LibraryStoreError
-    >;
     /** Library tags and cached streamed answers by ranking id; pass the Fix songs online setting. */
     readonly songGenres: (
       ids: readonly (number | string)[],
@@ -1569,146 +665,6 @@ export class LibraryStore extends Context.Service<
       artistId: number,
       now: number,
     ) => Effect.Effect<ArtistPlays, LibraryStoreError>;
-    /** The artists whose photo is due for a lookup now (Core's `artistPhotoLookups`). */
-    readonly artistPhotoLookups: Effect.Effect<readonly ArtistPhotoLookup[], LibraryStoreError>;
-    /** Records how an artist's photo lookup went, by artist key. */
-    readonly recordArtistPhoto: (
-      artistKey: string,
-      record: ArtistPhotoRecord,
-    ) => Effect.Effect<void, LibraryStoreError>;
-    /** Every downloaded artist photo. */
-    readonly listArtistPhotos: Effect.Effect<readonly ArtistPhotoRow[], LibraryStoreError>;
-    /** Forgets every artist photo and miss (the files are deleted by the caller). */
-    readonly clearArtistPhotos: Effect.Effect<void, LibraryStoreError>;
-    /** What YouTube Music last answered for an artist's page section, by artist key; null for nothing. */
-    readonly ytArtist: (
-      artistKey: string,
-    ) => Effect.Effect<YtArtistSaved<NativeYtSong> | null, LibraryStoreError>;
-    /** Saves YouTube Music's answer for an artist's page section, replacing the last one. */
-    readonly saveYtArtist: (
-      artistKey: string,
-      saved: YtArtistSaved<NativeYtSong>,
-    ) => Effect.Effect<void, LibraryStoreError>;
-    /** Records that the owner changed the synced preference [key] on this phone, now. */
-    readonly stampPreference: (key: string) => Effect.Effect<void, LibraryStoreError>;
-    /** Records that the owner saved, changed or deleted ([deleted]) the Look [id] on this phone, now. */
-    readonly stampLook: (id: string, deleted: boolean) => Effect.Effect<void, LibraryStoreError>;
-    /** Stamps the saved Looks of [ids] that have no stamp yet (kept before Looks synced). */
-    readonly stampLooksKept: (ids: readonly string[]) => Effect.Effect<void, LibraryStoreError>;
-    /**
-     * Syncs the Library with the Wave account signed in (`syncCycle`): pulls,
-     * pushes what changed here, and pulls again after a push. Fails where a
-     * request failed; what was done by then stays done.
-     */
-    readonly syncWithAccount: (
-      input: Omit<SyncCycleInput, "db" | "splits" | "historyChanged">,
-    ) => Effect.Effect<SyncCycleResult, LibraryStoreError>;
-    /**
-     * Signed out: the Library leaves the account (the next sign-in joins
-     * anew) and its missing songs go (`signOut`).
-     */
-    readonly leaveAccount: Effect.Effect<void, LibraryStoreError>;
-    /**
-     * Syncs the collaborative playlist [playlistId] alone, for its page in sight
-     * (`syncCollaborativePlaylist`): nothing for an ordinary playlist.
-     */
-    readonly syncCollaborativePlaylist: (
-      input: Omit<SyncCycleInput, "db" | "splits" | "historyChanged">,
-      playlistId: number,
-    ) => Effect.Effect<SyncCycleResult, LibraryStoreError>;
-    /** The playlist [playlistId] was opened: its changed mark goes, on this device. */
-    readonly markCollaborationSeen: (playlistId: number) => Effect.Effect<void, LibraryStoreError>;
-    /** The playlists that became the member's own copy and whose page hasn't said so yet. */
-    readonly privateCopyNotices: Effect.Effect<readonly number[], LibraryStoreError>;
-    /** The page of [playlistId] said once that it is now the member's own copy. */
-    readonly dismissPrivateCopyNotice: (
-      playlistId: number,
-    ) => Effect.Effect<void, LibraryStoreError>;
-    /**
-     * The playlist here of the collaborative playlist [syncId] (an invite just joined); null
-     * while no pull has brought it.
-     */
-    readonly joinedPlaylistId: (syncId: string) => Effect.Effect<number | null, LibraryStoreError>;
-    /** The invites the account received, newest first, each with its playlist's preview. */
-    readonly receivedInvites: Effect.Effect<readonly InvitePreview[], LibraryStoreError>;
-    /** The invite to the playlist [syncId] was answered: it leaves at once. */
-    readonly forgetReceivedInvite: (syncId: string) => Effect.Effect<void, LibraryStoreError>;
-    /**
-     * Keeps [invites] as the received invites of [account] (the background check pulled them),
-     * in place of the ones held; true when that changed them. Nothing is kept while the Library
-     * hasn't joined [account]: its sync pulls them once it has.
-     */
-    readonly keepReceivedInvites: (
-      account: string,
-      invites: readonly PlaylistInvite[],
-    ) => Effect.Effect<boolean, LibraryStoreError>;
-    /**
-     * What the Lyrics view saved for a non-D song's video (Core's
-     * `SavedLyrics`): lyrics it found online, or a miss; null for nothing.
-     */
-    readonly savedLyrics: (videoId: string) => Effect.Effect<SavedLyrics | null, LibraryStoreError>;
-    /** Saves [saved] for [videoId], replacing what was saved before. This phone only. */
-    readonly keepSavedLyrics: (
-      videoId: string,
-      saved: SavedLyrics,
-    ) => Effect.Effect<void, LibraryStoreError>;
-    /** Drops what was saved for [videoIds] (their lyrics are in a file now). */
-    readonly forgetSavedLyrics: (
-      videoIds: readonly string[],
-    ) => Effect.Effect<void, LibraryStoreError>;
-    /**
-     * What the Lyrics view's online search for the Library track [trackId]
-     * goes by, and when it last found nothing; null for no such track.
-     */
-    readonly lyricsSearchTrack: (
-      trackId: number,
-    ) => Effect.Effect<LyricsSearchTrack | null, LibraryStoreError>;
-    /** Remembers that the search for [trackId] found nothing at [checkedAt]; null forgets it. This phone only. */
-    readonly keepLyricsMiss: (
-      trackId: number,
-      checkedAt: number | null,
-    ) => Effect.Effect<void, LibraryStoreError>;
-    /** A page of existing Library files whose lyrics have not been indexed yet. */
-    readonly lyricsIndexPage: (
-      afterId: number,
-      limit: number,
-    ) => Effect.Effect<readonly LyricsIndexTarget[], LibraryStoreError>;
-    /** Current file and has-lyrics flag for a track changed by a scan or tag write. */
-    readonly lyricsIndexTarget: (
-      trackId: number,
-    ) => Effect.Effect<LyricsIndexTarget | null, LibraryStoreError>;
-    /** A bounded page of indexed rows whose file/lyrics flag became stale. */
-    readonly staleLyricsIndexPage: (
-      afterId: number,
-      limit: number,
-    ) => Effect.Effect<readonly LyricsIndexTarget[], LibraryStoreError>;
-    /** Track id currently using a file path, if any. */
-    readonly lyricsTrackIdAtPath: (path: string) => Effect.Effect<number | null, LibraryStoreError>;
-    /**
-     * Stores timestamp-free lyrics and their searchable word positions, local to
-     * this phone. Empty lyrics mark the file checked; null removes the song.
-     */
-    readonly keepLyricsSearchText: (
-      trackId: number,
-      lyrics: string | null,
-    ) => Effect.Effect<void, LibraryStoreError>;
-    /** Indexed phrase candidates; Core finds their matching line and highlight ranges. */
-    readonly searchLyrics: (
-      query: string,
-    ) => Effect.Effect<readonly LyricsCandidate[], LibraryStoreError>;
-    /** Indexed saved streamed-song lyrics that may contain [query]. */
-    readonly searchSavedLyrics: (
-      query: string,
-    ) => Effect.Effect<readonly SavedLyricsCandidate[], LibraryStoreError>;
-    /** A bounded page of found saved lyrics still to backfill into Search. */
-    readonly savedLyricsSearchIndexPage: (
-      afterVideoId: string,
-      limit: number,
-    ) => Effect.Effect<readonly SavedLyricsCandidate[], LibraryStoreError>;
-    /** Adds a pre-migration saved lyric to Search's word index. */
-    readonly indexSavedLyricsSearchText: (
-      candidate: SavedLyricsCandidate,
-    ) => Effect.Effect<void, LibraryStoreError>;
     /** The playlists' entries that aren't Library songs, with when each was added (Home's mixes). */
     readonly playlistedSongs: Effect.Effect<readonly MixPlaylistEntry[], LibraryStoreError>;
     /**
@@ -1833,25 +789,6 @@ export class LibraryStore extends Context.Service<
     ) => Effect.Effect<ReturnType<typeof mixPlaylistedRowsOf>, LibraryStoreError>;
     /** The whole candidate catalog, and its radios, each as one page. */
     readonly mixCatalog: Effect.Effect<ReturnType<typeof mixCatalog>, LibraryStoreError>;
-    readonly streamedSongGenres: (
-      videoIds: readonly string[],
-    ) => Effect.Effect<ReturnType<typeof streamedSongGenres>, LibraryStoreError>;
-    /** The genre hints of the streams [videoIds], by video id: for the Genre mixes only. */
-    readonly streamGenreHints: (
-      videoIds: readonly string[],
-    ) => Effect.Effect<ReadonlyMap<string, readonly string[]>, LibraryStoreError>;
-    /**
-     * What Magic Queue knows of the streams [videoIds]' genres, by video id (Core's
-     * `StreamGenres`): their own, else their classification's hints.
-     */
-    readonly streamGenres: (
-      videoIds: readonly string[],
-    ) => Effect.Effect<ReadonlyMap<string, StreamGenres>, LibraryStoreError>;
-    /**
-     * Starts the genre classification's background pass on this phone's Library (#2105): every
-     * read and write it makes waits for a free turn (`options.turn`).
-     */
-    readonly startGenres: (options: Omit<PhoneGenresOptions, "db">) => Effect.Effect<GenrePass>;
     readonly graphRadios: Effect.Effect<ReturnType<typeof graphRadios>, LibraryStoreError>;
     readonly graphSimilarPage: (
       after: string | null,
@@ -1879,8 +816,6 @@ export class LibraryStore extends Context.Service<
      * like", in the page's order (the artist graph's similar artists).
      */
     readonly ytArtistSimilar: Effect.Effect<readonly YtArtistSimilar[], LibraryStoreError>;
-    /** The account's collaborative playlists on this device, as their menu reads and writes them. */
-    readonly collaborations: CollaborationStore<LibraryStoreError>;
   }
 >()("@wave/mobile/library/LibraryStore") {}
 
@@ -1902,15 +837,7 @@ const make = Effect.gen(function* () {
   // SQLite migration failure cannot prevent the Library from starting; a failure retries next launch.
   if (reads !== undefined) initializeReleaseAnswers?.(db, reads);
   const access = libraryStoreAccess(db, reads);
-  const {
-    attempt,
-    attemptStepped,
-    keptReads,
-    readBoundary,
-    readHere,
-    readSteppedOffThread,
-    writeAttempt,
-  } = access;
+  const { attempt, attemptStepped, keptReads, writeAttempt, writes } = access;
   const playedEntitiesRead = keptReads(
     ({ window, limit, albums }: { window: StatsWindow; limit: number; albums: boolean }) =>
       `${window.from}:${window.to}:${limit}:${albums}`,
@@ -1992,9 +919,6 @@ const make = Effect.gen(function* () {
     });
   // The Library's credits and their splitter, kept between saves.
   const splits = creditSplits();
-  // Every write on this connection and others, as SQLite counts them: a scan's cleanup
-  // (`filesGone`) with nothing written since the last one has nothing left to do.
-  const writes = () => databaseWrites(db);
   // The song list as last read, with the writes it was read after (#1588): Home's mix inputs
   // take it while nothing was written since, rather than read every song again.
   let songList: { readonly at: string; readonly songs: readonly SongRow[] } | null = null;
@@ -2005,8 +929,6 @@ const make = Effect.gen(function* () {
       return null;
     }
   };
-  // Null until this process cleans up: a save before it started may have left something.
-  let prunedAt: string | null = null;
   // The taste sources' write stamp, made on its first read or by the upkeep, whichever is first.
   let tasteWatched = false;
   const watchTaste = Effect.try({
@@ -2060,167 +982,22 @@ const make = Effect.gen(function* () {
     yield* watchTaste;
   });
 
-  const listeningHistoryVersion = makeExternalStore(0);
-  // The lowest play id each recent history write may have changed, by the version it made
-  // (`listeningHistoryChangedFrom`, #1622); 0: any play.
-  const historyChanges: { readonly version: number; readonly from: number }[] = [];
-  const historyChanged = (from = 0) => {
-    historyChanges.push({ version: listeningHistoryVersion.get() + 1, from });
-    if (historyChanges.length > 64) historyChanges.shift();
-    listeningHistoryVersion.update((value) => value + 1);
-  };
-  const listeningHistoryChangedFrom = (version: number): number | null => {
-    if (version >= listeningHistoryVersion.get()) return null;
-    if (historyChanges.length === 0 || historyChanges[0]!.version > version + 1) return 0;
-    let from = Number.MAX_SAFE_INTEGER;
-    for (const change of historyChanges)
-      if (change.version > version) from = Math.min(from, change.from);
-    return from;
-  };
-  /** A history write; [from]: the lowest play id it may change, from its result. */
-  const historyWrite = <A>(operation: string, run: () => A, from: (result: A) => number) =>
-    writeAttempt(operation, run).pipe(
-      Effect.tap((result) => Effect.sync(() => historyChanged(from(result)))),
-    );
-
-  /** The lowest of the plays [ids]; past every play when there are none. */
-  const lowestPlay = (ids: readonly number[]): number =>
-    ids.reduce((lowest, id) => Math.min(lowest, id), Number.MAX_SAFE_INTEGER);
-
-  // Favorites' Last played (#2406): the history's part of the last read, kept while
-  // [playsVersion] stands. A counted play's end, a removal, an import and plays written elsewhere
-  // (a pull) move it on.
-  let playsVersion = 0;
-  let countedPlays: { readonly version: number; readonly plays: FavoritePlays } | null = null;
-  let lastFavoritePlays: FavoritePlays | undefined;
-  const countedPlaysListeners = new Set<() => void>();
-  const countedPlaysChanged = (): void => {
-    playsVersion++;
-    for (const listener of countedPlaysListeners) listener();
-  };
-  const readFavoritePlays = Effect.suspend(() => {
-    const version = playsVersion;
-    const kept = countedPlays?.version === version ? countedPlays.plays : null;
-    return Effect.map(
-      kept === null
-        ? attempt("read when favorites last played", (db) => {
-            const counted = selectLatestCountedPlays(db);
-            return { counted, plays: withStreamedPlays(db, counted) };
-          })
-        : attempt("read the favorites' downloaded songs", (db) => ({
-            counted: kept,
-            plays: withStreamedPlays(db, kept),
-          })),
-      ({ counted, plays }) => {
-        // A play that ended while it read is left for the next read.
-        if (version === playsVersion) countedPlays = { version, plays: counted };
-        lastFavoritePlays = plays;
-        return plays;
-      },
-    );
-  });
+  const changes = playChanges();
 
   return LibraryStore.of({
     ...playlistStore(access),
-    followShowCache: attempt("read shows", (db) => readFollowShows(db)),
-    saveFollowShows: (row) => writeAttempt("save shows", () => saveFollowShows(db, row)),
-    markShowNotified: (id) =>
-      writeAttempt("claim show", () => markShowNotified(db, id, Date.now())).pipe(
-        Effect.tap((claimed) => Effect.sync(() => claimed && followSaved())),
-      ),
-    followReleaseCache: attempt("read follow release cache", (db) => readFollowReleases(db)),
-    saveFollowReleases: (key, releases, checkedAt, deezerId) =>
-      writeAttempt("save follow releases", () =>
-        saveFollowReleases(db, key, releases, checkedAt, deezerId),
-      ),
-    releaseDeezerIds: attempt("read release Deezer ids", (db) => readReleaseDeezerIds(db)),
-    hideFollowRelease: (key) =>
-      writeAttempt("hide follow release", () => hideFollowRelease(db, key, Date.now())).pipe(
-        Effect.tap(() => Effect.sync(followSaved)),
-      ),
-    followReleaseListening: (releases) =>
-      attempt("read release listening", (db) => followReleaseListening(db, releases)),
-    listFollows: attempt("list follows", (db) => selectFollows(db)),
-    countFollows: attempt("count follows", (db) => countFollows(db)),
-    getFollow: (name) => attempt("read follow", (db) => selectFollow(db, name)),
-    setFollow: (target, level) =>
-      writeAttempt("follow artist", () => saveFollow(db, target, level, Date.now())).pipe(
-        Effect.tap((changed) => Effect.sync(() => changed && followSaved())),
-        Effect.asVoid,
-      ),
-    unfollow: (name) =>
-      writeAttempt("unfollow artist", () => removeFollow(db, name, Date.now())).pipe(
-        Effect.tap(() => Effect.sync(followSaved)),
-      ),
-    restoreFollow: (follow) =>
-      writeAttempt("restore follow", () => restoreFollow(db, follow, Date.now())).pipe(
-        Effect.tap((changed) => Effect.sync(() => changed && followSaved())),
-        Effect.asVoid,
-      ),
-    dismissedFollowSuggestions: attempt("read dismissed suggestions", (db) =>
-      selectDismissedFollowSuggestions(db),
-    ),
-    dismissFollowSuggestion: (key) =>
-      writeAttempt("dismiss suggestion", () => dismissFollowSuggestion(db, key, Date.now())).pipe(
-        Effect.tap(() => Effect.sync(followSaved)),
-      ),
-    undoFollowSuggestionDismissal: (key) =>
-      writeAttempt("undo suggestion dismissal", () =>
-        undoFollowSuggestionDismissal(db, key, Date.now()),
-      ).pipe(Effect.tap(() => Effect.sync(followSaved))),
-    listeningHistoryVersion,
-    listeningHistoryChangedFrom,
+    ...followStore(access),
+    ...favoriteStore(access),
+    ...playStore(access, changes),
+    ...scanStore(access, splits),
+    ...downloadStore(access, { splits, countedPlaysChanged: changes.countedPlaysChanged }),
+    ...accountStore(access, { splits, historyChanged: changes.historyChanged }),
+    ...lyricsStore(access),
+    ...queueStore(access),
+    ...soundStore(access),
+    ...songDetailsStore(access),
+    ...artistPageStore(access),
     optimize: (when) => writeAttempt("optimize the database", () => optimizeDatabase(db, when)),
-    ensureDefaultRoot: (path) =>
-      writeAttempt("set up scan roots", () => ensureDefaultRoot(db, path)),
-
-    listRoots: attempt("list music folders", (db) => listRoots(db)),
-
-    addRoot: (path, drop) => writeAttempt("add a music folder", () => addRoot(db, path, drop)),
-
-    removeRoot: (path) =>
-      writeAttempt("remove a music folder", () => removeRootSync(db, splits, path)),
-
-    excludedFolders: attempt("read excluded folders", (db) => excludedFolders(db)),
-
-    saveBatch: (tracks, artworkRows, moves = [], options) =>
-      writeAttempt("save scanned tracks", () =>
-        saveBatch(db, splits, tracks, artworkRows, moves, Date.now(), options),
-      ).pipe(Effect.tap(() => Effect.sync(() => publishSavedRecordings(tracks)))),
-
-    saveTagEdit: (tracks, artworkRows) =>
-      writeAttempt("save written tags", () => {
-        const paths = tracks.map((track) => track.path);
-        const before = selectFiledUnder(db, paths);
-        const saved = saveBatch(db, splits, tracks, artworkRows, [], Date.now(), {
-          linkEntries: false,
-        });
-        db.transaction((tx) => pruneLeftBy(tx, splits, paths, before));
-        return saved;
-      }).pipe(Effect.tap(() => Effect.sync(() => publishSavedRecordings(tracks)))),
-
-    warmCreditSplits: Effect.suspend(() =>
-      splits.known !== null
-        ? Effect.void
-        : attemptStepped(
-            "read the Library's credits",
-            LIBRARY_READ_REPLAY,
-            (db) => readLibraryCredits(db),
-            (credits) => warmCreditSplitsSteps(splits, credits),
-          ),
-    ),
-
-    hasUnscannedRoot: (roots) =>
-      attempt("read which folders were scanned", (db) => hasUnscannedRoot(db, roots)),
-
-    markScanned: (roots, at) =>
-      writeAttempt("record the scan", () => {
-        if (roots.length === 0) return;
-        const pruned = prunedAt !== null && prunedAt === writes();
-        markScanned(db, roots, at);
-        // When a scan ends: nothing the cleanup reads, so the Library stays cleaned up.
-        if (pruned) prunedAt = writes();
-      }),
 
     countTracks: attempt("count tracks", (db) => countTracks(db)),
 
@@ -2229,30 +1006,6 @@ const make = Effect.gen(function* () {
     matchingSong: (song) => attempt("read matching song", (db) => selectMatchingSong(db, song)),
     matchingSongs: (songs) =>
       attempt("read matching songs", (db) => selectMatchingSongs(db, songs)),
-    downloadsToForget: (jobs) => {
-      const operation = "read downloaded files";
-      return readBoundary(
-        operation,
-        () => readHere(operation, (db) => selectDownloadsToForget(db, jobs)),
-        async (replay, wait) => {
-          const { value } = await finishReplaySteps(
-            downloadRecoverySteps(jobs),
-            now,
-            LIBRARY_READ_REPLAY,
-            wait,
-          );
-          return readSteppedOffThread(
-            replay,
-            operation,
-            LIBRARY_READ_REPLAY,
-            value.read,
-            value.match,
-            undefined,
-            wait,
-          );
-        },
-      );
-    },
     partyFiles: attempt("read the local party catalogue", selectPartyFiles),
     listSongs: Effect.suspend(() => {
       const at = writesNow();
@@ -2307,9 +1060,6 @@ const make = Effect.gen(function* () {
 
     libraryHealthSongsWithIds: (ids) =>
       attempt("count Library health again", (db) => selectLibraryHealthSongs(db, ids)),
-
-    duplicateCopyDetails: (ids) =>
-      attempt("read duplicate copies", (db) => selectDuplicateCopyDetails(db, ids)),
 
     listSongGenres: attempt("list song genres", (db) => selectSongGenres(db)),
 
@@ -2394,77 +1144,14 @@ const make = Effect.gen(function* () {
               : selectGenreSongIds(db, id),
         (ids) => ids.length,
       ),
-
-    knownFiles: (roots) => attempt("read the library index", (db) => selectKnownFiles(db, roots)),
-    skippedFiles: (roots) =>
-      attempt("read skipped voice notes", (db) => selectSkippedFiles(db, roots)),
-    skipFiles: (files) =>
-      writeAttempt("skip voice notes", () => skipFiles(db, splits, files, Date.now())),
-    unskipFiles: (paths) =>
-      writeAttempt("forget skipped voice notes", () => unskipFiles(db, paths)),
-
-    indexedFiles: (paths) => attempt("read missing files", (db) => indexedFiles(db, paths)),
-
-    orderVanishedFiles: (paths) =>
-      attempt("order missing files", (reader) => orderVanishedFiles(reader, paths)),
-    filesGone: (paths, more = false) =>
-      writeAttempt("update songs whose files are gone", () => {
-        if (paths.length === 0 && prunedAt === writes()) return;
-        // Prune once, after the last group. An interrupted scan leaves cleanup
-        // due even when the next scan finds no further missing paths.
-        if (more) {
-          db.transaction((tx) => leaveFiles(tx, paths, Date.now()));
-          prunedAt = null;
-          return;
-        }
-        filesGone(db, splits, paths, Date.now());
-        prunedAt = writes();
-      }),
-
-    removeSongs: (trackIds) =>
-      writeAttempt("remove songs from the library", () =>
-        removeSongs(db, splits, trackIds, Date.now()),
-      ),
-    listDownloadMembers: (scope) =>
-      attempt("read download list membership", (db) => selectListDownloadMembers(db, scope)),
-    missingSongs: (trackIds) =>
-      attempt("read missing songs", (db) => selectMissingSongs(db, trackIds)),
-    albumsMissingSongs: (albumIds) =>
-      attempt("read albums' missing songs", (db) => selectAlbumsMissingSongs(db, albumIds)),
     albumSongCounts: (albumIds) =>
       attempt("read albums' song counts", (db) => selectAlbumSongCounts(db, albumIds)),
-
-    addExcludedFolder: (path, drop) =>
-      writeAttempt("exclude a folder", () => addExcludedFolder(db, path, drop)),
-
-    removeExcludedFolder: (path) =>
-      writeAttempt("include a folder again", () => {
-        removeExcludedFolder(db, path);
-      }),
 
     playableSongIds: attempt("read Home seed ids", (db) => selectPlayableSongIds(db)),
     songArtists: (ids) => attempt("read Home's seeds' artists", (db) => selectSongArtists(db, ids)),
 
     songsByIds: (ids) =>
       attempt("read queued songs", (db) => selectPlayableSongs(db, ids).filter(songHasFile)),
-    albumLoudness: (id) => attempt("read the album loudness", (db) => selectAlbumLoudness(db, id)),
-    songLoudness: (ids) => attempt("read the songs' loudness", (db) => selectSongLoudness(db, ids)),
-    songsToMeasure: (ids) =>
-      attempt("read the songs to measure", (db) => selectSongsToMeasure(db, ids)),
-    beatSource: (path, tail, method) =>
-      attempt("read a Smart Crossfade window", (db) => beatSource(db, path, tail, method)),
-    keepBeatEdge: (source, result) =>
-      writeAttempt("save a Smart Crossfade window", () => keepBeatEdge(db, source, result)),
-    saveMeasurement: (song, measurement) =>
-      writeAttempt("save a song's measurement", () => saveMeasurement(db, song, measurement)),
-    libraryGains: attempt("read the Library's gains", (db) => selectLibraryGains(db)),
-    libraryToMeasure: (method) =>
-      attempt("read the Library's songs to measure", (db) => selectLibraryToMeasure(db, method)),
-    saveMeasurements: (measured) =>
-      writeAttempt("save the songs' measurements", () => saveMeasurements(db, measured)),
-
-    leavingSong: (id) => attempt("read the song leaving", (db) => selectLeavingSong(db, id)),
-    leavingSongs: (ids) => attempt("read the songs leaving", (db) => selectLeavingSongs(db, ids)),
     videoIds: (ids) => attempt("read the songs' video ids", (db) => selectVideoIds(db, ids)),
     songWithVideo: (videoId) =>
       attempt("read the song of a video", (db) => {
@@ -2481,97 +1168,8 @@ const make = Effect.gen(function* () {
       attempt("read the songs' counted plays", (db) => selectCountedPlays(db, ids)),
     songCountedPlays: (trackIds) =>
       attempt("read the songs' counted plays", (db) => songCountedPlays(db, trackIds)),
-    songPlayedBefore: (play) =>
-      attempt("read whether a song was played before", (db) => songPlayedBefore(db, play)),
     shuffleSongs: (trackIds) =>
       attempt("read the songs' artists, genres and albums", (db) => shuffleSongs(db, trackIds)),
-
-    loadPlayback: attempt("read the saved queue", (db) => loadPlayback(db)),
-
-    saveQueue: (write, songs) =>
-      writeAttempt("save the queue", () => savePlayback(db, write, Date.now(), songs)),
-    savedQueueSongs: attempt("read the queue's saved songs", loadQueueSongs),
-
-    savePosition: (positionMs) =>
-      writeAttempt("save the playback position", () =>
-        savePlayback(db, { positionMs }, Date.now()),
-      ),
-
-    listRecentSearches: attempt("read recent searches", (db) => listRecentSearches(db)),
-
-    rememberSearch: (query) =>
-      writeAttempt("save the search", () => rememberSearch(db, query, Date.now())),
-
-    rememberOpened: (result) =>
-      writeAttempt("save the opened result", () => rememberOpened(db, result, Date.now())),
-
-    removeRecentSearch: (entry) =>
-      writeAttempt("remove the recent search", () => removeRecentSearch(db, entry)),
-
-    clearRecentSearches: writeAttempt("clear recent searches", () => clearRecentSearches(db)),
-
-    restoreRecentSearches: (cleared) =>
-      writeAttempt("restore recent searches", () => restoreRecentSearches(db, cleared)),
-
-    listRecognizedSongs: attempt("read recognized songs", (db) => listRecognizedSongs(db)),
-
-    keepRecognizedSong: (match, at, trackId) =>
-      writeAttempt("keep the recognized song", () => {
-        keepRecognizedSong(db, match, at, trackId);
-        return listRecognizedSongs(db);
-      }),
-
-    removeRecognizedSong: (id) =>
-      writeAttempt("remove the recognized song", () => removeRecognizedSong(db, id)),
-
-    clearRecognizedSongs: writeAttempt("clear recognized songs", () => clearRecognizedSongs(db)),
-
-    restoreRecognizedSongs: (removed) =>
-      writeAttempt("restore recognized songs", () => {
-        restoreRecognizedSongs(db, removed);
-        return listRecognizedSongs(db);
-      }),
-
-    saveReleaseDate: (id, date) =>
-      writeAttempt("save release date", () => saveReleaseDate(db, id, date)),
-    saveTypedReleaseDate: (id, date) =>
-      writeAttempt("save typed release date", () => saveTypedReleaseDate(db, id, date)),
-    unkeyedReleaseVideos: (after) =>
-      attempt("read streamed songs to key for release dates", (db) =>
-        selectUnkeyedReleaseVideos(db, after),
-      ),
-    keepReleaseVideos: (rows) =>
-      writeAttempt("key streamed songs for release dates", () => keepReleaseVideos(db, rows)),
-    dueStreamedSongs: (at) =>
-      attempt(
-        "read streamed songs due for a release date",
-        (db) => selectDueStreamedSongs(db, at),
-        (due) => due.songs.length,
-      ),
-    streamedReleaseKeys: (at) =>
-      attempt("count streamed songs' release dates", (db) => countStreamedReleaseKeys(db, at)),
-
-    albumAllDownloaded: (id) =>
-      attempt("read whether an album is downloaded", (db) => albumAllDownloaded(db, id)),
-    listDownloads: (list) =>
-      attempt("read a list's downloads", (db) => selectListDownloads(db, list)),
-
-    linkSongVideo: (songId, videoId) =>
-      writeAttempt("store the video a song's search found", () =>
-        linkSongVideo(db, songId, videoId),
-      ),
-
-    importTracks: attempt("read the library's songs", (db) => selectImportTracks(db)),
-
-    importedPlays: attempt("read the imported plays", (db) => importedPlays(db)),
-
-    saveImportedPlays: (plays) =>
-      // Imported plays are added after every play on record.
-      historyWrite(
-        "save the imported plays",
-        () => saveImportedPlays(db, plays),
-        () => Number.MAX_SAFE_INTEGER,
-      ).pipe(Effect.tap(() => Effect.sync(countedPlaysChanged))),
 
     playedRecordingKeys: attempt("read the songs played", (db) => playedRecordingKeys(db)),
 
@@ -2585,132 +1183,6 @@ const make = Effect.gen(function* () {
       attempt("read the taste source revision", (db) => tasteRevision(db)),
     ),
     startupUpkeep,
-    keyFollowArtists: (turn) =>
-      Effect.tryPromise({
-        try: () => keyFollowArtists(db, turn),
-        catch: (cause) => new LibraryStoreError({ operation: "key followed artists", cause }),
-      }),
-
-    favoriteTrackIds: attempt("read favorites", (db) => selectFavoriteTrackIds(db)),
-
-    setFavorites: (trackIds, on) =>
-      writeAttempt(on ? "add favorites" : "remove favorites", () =>
-        setFavorites(db, trackIds, on, Date.now()),
-      ),
-
-    restoreStars: (unstarred) =>
-      writeAttempt("restore favorites", () => restoreStars(db, unstarred, Date.now())),
-
-    listFavorites: attempt("list favorites", (db) => listFavorites(db)),
-
-    listFavoriteEntries: attempt("list favorites", (db) => listFavoriteEntries(db)),
-
-    favoritePlays: readFavoritePlays,
-    keptFavoritePlays: () => lastFavoritePlays,
-    playsWrittenElsewhere: Effect.sync(countedPlaysChanged),
-    onCountedPlaysChanged: (listener) => {
-      countedPlaysListeners.add(listener);
-      return () => countedPlaysListeners.delete(listener);
-    },
-
-    addFavoritesWithoutFile: (favorites) =>
-      writeAttempt("keep favorites without a file", () =>
-        addFavoritesWithoutFile(db, favorites, Date.now()),
-      ),
-
-    listFavoritesWithoutFile: attempt("read favorites without a file", (db) =>
-      selectFavoritesWithoutFile(db),
-    ),
-
-    removeFavoritesWithoutFile: (ids) =>
-      writeAttempt("unstar favorites without a file", () =>
-        removeFavoritesWithoutFile(db, ids, Date.now()),
-      ),
-
-    setDislikes: (songs) => writeAttempt("keep dislikes", () => setDislikes(db, songs, Date.now())),
-
-    removeDislikes: (keys) =>
-      writeAttempt("forget dislikes", () => removeDislikes(db, keys, Date.now())),
-
-    restoreDislikes: (removed) =>
-      writeAttempt("restore dislikes", () => restoreDislikes(db, removed, Date.now())),
-
-    listDislikes: attempt("read dislikes", (db) => selectDislikes(db)),
-    listedDislikes: attempt("read listed dislikes", (db) => selectListedDislikes(db)),
-    dislikedTracks: attempt("read the disliked songs' tracks", (db) => selectDislikedTracks(db)),
-
-    songFile: (trackId) => attempt("read a song's file", (db) => selectSongFile(db, trackId)),
-    qualityFiles: attempt("read the files' quality", (db) => selectQualityFiles(db)),
-    noBetterCopies: (direction) =>
-      attempt("read the songs with no better copy", (db) => selectNoBetterCopies(db, direction)),
-    rememberNoBetterCopies: (songs) =>
-      writeAttempt("remember the songs with no better copy", () =>
-        rememberNoBetterCopies(db, songs),
-      ),
-    replacedTrack: (trackId) =>
-      attempt("read a song to replace", (db) => selectReplacedTrack(db, trackId)),
-    replaceTrackFile: (trackId, track, artworkRows) =>
-      writeAttempt("replace a song's file", () =>
-        replaceTrackFile(db, splits, trackId, track, artworkRows, Date.now()),
-      ),
-    recordFileDeletions: (paths) =>
-      writeAttempt("record files to delete", () => recordFileDeletions(db, paths, Date.now())),
-    pendingFileDeletions: attempt("read the files to delete", (db) => pendingFileDeletions(db)),
-    forgetFileDeletions: (paths) =>
-      writeAttempt("forget deleted files", () => forgetFileDeletions(db, paths)),
-    videoAlbumNotFound: (path) =>
-      writeAttempt("note a music video's album isn't on Deezer", () =>
-        markVideoAlbumNotFound(db, path),
-      ),
-    duplicateCheckFiles: attempt("read the files a replacement may have left twice", (db) =>
-      selectDuplicateCheckFiles(db),
-    ),
-    fixReplacementDuplicate: (fix) =>
-      writeAttempt("put a song left twice back to one", () =>
-        fixReplacementDuplicate(db, splits, fix, Date.now()),
-      ).pipe(Effect.tap((fixed) => Effect.sync(() => fixed && countedPlaysChanged()))),
-    mergeDuplicateGroups: (groups) =>
-      writeAttempt("merge duplicate copies", () =>
-        mergeDuplicateGroups(db, groups, Date.now()),
-      ).pipe(
-        Effect.tap((done) => Effect.sync(() => done.moved.length > 0 && countedPlaysChanged())),
-      ),
-    undoDuplicateMerges: (moved) =>
-      writeAttempt("undo the merge of duplicate copies", () =>
-        undoDuplicateMerges(db, moved, Date.now()),
-      ).pipe(Effect.tap(() => Effect.sync(() => moved.length > 0 && countedPlaysChanged()))),
-
-    recordPlay: (play, overlapping, streamedSong) =>
-      historyWrite(
-        "record the play",
-        () => recordPlay(db, play, overlapping, streamedSong),
-        (id) => id,
-      ),
-
-    updatePlay: (id, play) =>
-      historyWrite(
-        "update the play",
-        () => updatePlay(db, id, play),
-        () => id,
-      ),
-    endPlay: (id, play) =>
-      historyWrite(
-        "end the play",
-        () => endPlay(db, id, play),
-        () => id,
-      ).pipe(Effect.tap(() => Effect.sync(() => play.counted && countedPlaysChanged()))),
-    removePlays: (ids) =>
-      historyWrite("remove plays", () => removePlays(db, ids, Date.now()), lowestPlay).pipe(
-        Effect.tap((removed) => Effect.sync(() => removed.length > 0 && countedPlaysChanged())),
-      ),
-    restorePlays: (ids) =>
-      historyWrite(
-        "bring removed plays back",
-        () => restorePlays(db, ids, Date.now()),
-        () => lowestPlay(ids),
-      ).pipe(Effect.tap(() => Effect.sync(countedPlaysChanged))),
-    removedPlaysAmong: (ids) =>
-      attempt("read which plays are removed", (db) => removedPlaysAmong(db, ids)),
 
     home: (scope) =>
       attempt(
@@ -2741,18 +1213,6 @@ const make = Effect.gen(function* () {
     ),
 
     contextSongs: (mix) => attempt("read a mix's songs", (db) => contextSongs(db, mix)),
-    latestPlay: attempt("read the latest play", (db) => latestPlay(db)),
-    listeningHistory: (before, query) =>
-      attempt("read listening history", (db) => listeningHistory(db, before, query)),
-    newerListeningHistory: (after) =>
-      attempt("read newer listening history", (db) => newerListeningHistory(db, after)),
-    listeningHistoryAround: (playId) =>
-      attempt("read listening history around a play", (db) => listeningHistoryAround(db, playId)),
-    listeningHistoryMonths: attempt("read listening history's months", (db) =>
-      listeningHistoryMonths(db),
-    ),
-    listeningHistoryPlays: (ids) =>
-      attempt("read plays brought back", (db) => listeningHistoryPlays(db, ids)),
 
     trackPlayTotals: (window, trackIds) =>
       attempt("sum up song plays", (db) => trackPlayTotals(db, window, trackIds)),
@@ -2817,66 +1277,6 @@ const make = Effect.gen(function* () {
         (page) => page.rows.length,
       ),
     countedListening: attempt("sum up counted listening", (db) => countedListening(db)),
-
-    pendingDjMoodSongs: (after, now, requested) =>
-      attempt(
-        "read pending DJ mood songs",
-        (db) => pendingDjMoodSongs(db, after, now, undefined, requested),
-        // The page's songs, not the page: an empty one logged as "1 row" looked like a stuck song.
-        (page) => page.songs.length + page.unreadable.length,
-      ),
-    keepDjMoodFeatures: (writes) =>
-      writeAttempt("save DJ mood features", () => keepDjMoodFeatures(db, writes)),
-    // One statement, its rows read as features in slices: thousands of candidates held JS
-    // for seconds in a statement per 500 ids, each one a replay pass (#1532).
-    djMoodFeatures: (videoIds) =>
-      attemptStepped(
-        "read DJ mood features",
-        LIBRARY_READ_REPLAY,
-        (db) => djMoodFeatureRows(db, videoIds),
-        djMoodFeaturesSteps,
-      ),
-    // Joined in SQLite: the catalog's thousands of video ids aren't passed in (#1584).
-    djCatalogMoodFeatures: () =>
-      attemptStepped(
-        "read DJ catalog mood features",
-        LIBRARY_READ_REPLAY,
-        djCatalogMoodFeatureRows,
-        djMoodFeaturesSteps,
-      ),
-    menuSoundGaps: (ids, videos) =>
-      attempt("read playlist menu sound", (db) => menuSoundGaps(db, ids, videos)),
-    missingMenuSound: (ids, videos, playlists) =>
-      attempt("read missing menu sound", (db) => missingMenuSound(db, ids, videos, playlists)),
-    rememberSoundStreams: (songs) =>
-      writeAttempt("remember verified streams", () => rememberSoundStreams(db, songs)),
-    pendingDjLibraryMoodSongs: (afterTrackId, now, demand) =>
-      attempt("read pending DJ Library mood songs", (db) =>
-        pendingDjLibraryMoodSongs(db, afterTrackId, now, undefined, demand),
-      ),
-    keepDjLibraryMoodFeatures: (writes) =>
-      writeAttempt("save DJ Library mood features", () => keepDjLibraryMoodFeatures(db, writes)),
-    streamTransitionProfiles: () =>
-      attemptStepped(
-        "read Magic Queue stream profiles",
-        LIBRARY_READ_REPLAY,
-        djCatalogMoodFeatureRows,
-        transitionFeatureSteps,
-      ),
-    transitionProfiles: () =>
-      attemptStepped(
-        "read Magic Queue sound profiles",
-        LIBRARY_READ_REPLAY,
-        (db) => djLibraryMoodFeatureRows(db, true),
-        transitionFeatureSteps,
-      ),
-    djLibraryMoodFeatures: () =>
-      attemptStepped(
-        "read DJ Library mood features",
-        LIBRARY_READ_REPLAY,
-        djLibraryMoodFeatureRows,
-        djMoodFeaturesSteps,
-      ),
     songGenres: (ids, includeStreamedGenres = true) =>
       attempt("read the songs' genres", (db) => songGenres(db, ids, includeStreamedGenres)),
 
@@ -2889,139 +1289,6 @@ const make = Effect.gen(function* () {
         (db) => artistPlays(db, artistId, now),
         (result) => result.songIds.length + result.listening.length + result.songPlays.length,
       ),
-
-    // The time is taken once: a replayed read must see the same statements on every pass.
-    artistPhotoLookups: Effect.suspend(() => {
-      const at = Date.now();
-      return attempt("list artist photo lookups", (db) => selectArtistPhotoLookups(db, at));
-    }),
-
-    recordArtistPhoto: (artistKey, record) =>
-      writeAttempt("record an artist photo", () => recordArtistPhoto(db, artistKey, record)),
-
-    listArtistPhotos: attempt("list artist photos", (db) => selectArtistPhotos(db)),
-
-    clearArtistPhotos: writeAttempt("clear artist photos", () => clearArtistPhotos(db)),
-
-    ytArtist: (artistKey) =>
-      attempt("read an artist's YT Music section", (db) =>
-        selectYtArtist<NativeYtSong>(db, artistKey),
-      ),
-
-    saveYtArtist: (artistKey, saved) =>
-      writeAttempt("save an artist's YT Music section", () => {
-        saveYtArtist(db, artistKey, saved);
-        artistGraphSourcesChanged("similar");
-      }),
-
-    stampPreference: (key) =>
-      writeAttempt("record a preference change", () => stampPreference(db, key, Date.now())),
-
-    stampLook: (id, deleted) =>
-      writeAttempt("record a Look change", () => stampLook(db, id, deleted, Date.now())),
-
-    stampLooksKept: (ids) =>
-      writeAttempt("record the Looks kept", () => stampLooksKept(db, ids, Date.now())),
-
-    syncWithAccount: (input) =>
-      Effect.tryPromise({
-        try: () => syncCycle({ ...input, db, splits, historyChanged: () => historyChanged() }),
-        catch: (cause) => new LibraryStoreError({ operation: "sync with the Wave account", cause }),
-      }),
-
-    leaveAccount: writeAttempt("leave the Wave account", () => signOut(db, splits)),
-
-    syncCollaborativePlaylist: (input, playlistId) =>
-      Effect.tryPromise({
-        try: () =>
-          syncCollaborativePlaylist(
-            { ...input, db, splits, historyChanged: () => historyChanged() },
-            playlistId,
-          ),
-        catch: (cause) =>
-          new LibraryStoreError({ operation: "sync a collaborative playlist", cause }),
-      }),
-
-    markCollaborationSeen: (playlistId) =>
-      writeAttempt("mark a collaborative playlist seen", () =>
-        markCollaborationSeen(db, playlistId),
-      ),
-
-    privateCopyNotices: attempt("read the private copy notices", (db) =>
-      selectPrivateCopyNotices(db),
-    ),
-
-    dismissPrivateCopyNotice: (playlistId) =>
-      writeAttempt("dismiss a private copy notice", () => dismissPrivateCopyNotice(db, playlistId)),
-
-    joinedPlaylistId: (syncId) =>
-      attempt(
-        "read a joined playlist",
-        (db) => selectCollaborations(db).find((held) => held.syncId === syncId)?.playlistId ?? null,
-      ),
-
-    receivedInvites: attempt("read the received invites", (db) => selectReceivedInvites(db)),
-
-    forgetReceivedInvite: (syncId) =>
-      writeAttempt("forget a received invite", () => {
-        forgetReceivedInvite(db, syncId);
-      }),
-
-    keepReceivedInvites: (account, invites) =>
-      writeAttempt("keep the received invites", () =>
-        selectJoinedAccount(db) === account ? keepReceivedInvites(db, invites) : false,
-      ),
-
-    savedLyrics: (videoId) => attempt("read saved lyrics", (db) => selectSavedLyrics(db, videoId)),
-
-    keepSavedLyrics: (videoId, saved) =>
-      writeAttempt("save lyrics", () => {
-        keepSavedLyrics(db, videoId, saved, Date.now());
-        notifyLyricsSearchIndexChanged();
-      }),
-
-    forgetSavedLyrics: (videoIds) =>
-      writeAttempt("forget saved lyrics", () => {
-        forgetSavedLyrics(db, videoIds);
-        notifyLyricsSearchIndexChanged();
-      }),
-
-    lyricsSearchTrack: (trackId) =>
-      attempt("read the song's lyrics search", (db) => selectLyricsSearchTrack(db, trackId)),
-
-    keepLyricsMiss: (trackId, checkedAt) =>
-      writeAttempt("remember the lyrics search", () => keepLyricsMiss(db, trackId, checkedAt)),
-
-    lyricsIndexPage: (afterId, limit) =>
-      attempt("read a page of lyrics to index", (db) => selectLyricsIndexPage(db, afterId, limit)),
-
-    lyricsIndexTarget: (trackId) =>
-      attempt("read lyrics index target", (db) => selectLyricsIndexTarget(db, trackId)),
-
-    staleLyricsIndexPage: (afterId, limit) =>
-      attempt("read stale lyrics index rows", (db) =>
-        selectStaleLyricsIndexPage(db, afterId, limit),
-      ),
-
-    lyricsTrackIdAtPath: (path) =>
-      attempt("find lyrics index track", (db) => selectLyricsTrackIdAtPath(db, path)),
-
-    keepLyricsSearchText: (trackId, lyrics) =>
-      writeAttempt("index lyrics for Search", () => keepLyricsSearchText(db, trackId, lyrics)),
-
-    searchLyrics: (query) =>
-      attempt("search indexed lyrics", (db) => selectLyricsCandidates(db, query)),
-
-    searchSavedLyrics: (query) =>
-      attempt("search saved lyrics", (db) => selectSavedLyricsCandidates(db, query)),
-
-    savedLyricsSearchIndexPage: (afterVideoId, limit) =>
-      attempt("read saved lyrics to index", (db) =>
-        selectSavedLyricsSearchIndexPage(db, afterVideoId, limit),
-      ),
-
-    indexSavedLyricsSearchText: (candidate) =>
-      writeAttempt("index saved lyrics for Search", () => indexSavedLyrics(db, candidate)),
 
     playlistedSongs: attempt("read the playlists' songs", (db) => selectPlaylistedSongs(db)),
 
@@ -3099,13 +1366,6 @@ const make = Effect.gen(function* () {
         mixPlaylistedRowsOf(db, playlistIds),
       ),
     mixCatalog: attempt("read Home's mix catalog", (db) => mixCatalog(db)),
-    streamedSongGenres: (videoIds) =>
-      attempt("read streamed song genres", (db) => streamedSongGenres(db, videoIds)),
-    streamGenreHints: (videoIds) =>
-      attempt("read streamed song genre hints", (db) => streamGenreHints(db, videoIds)),
-    streamGenres: (videoIds) =>
-      attempt("read streamed songs' genres for Magic Queue", (db) => streamGenres(db, videoIds)),
-    startGenres: (options) => Effect.promise(() => startPhoneGenres({ ...options, db })),
     graphRadios: attempt("read Home's mix catalog radios", (db) => graphRadios(db)),
     graphRadioPage: (after) =>
       attempt("read a graph radio page", (db) => graphRadioPage(db, after)),
@@ -3125,11 +1385,6 @@ const make = Effect.gen(function* () {
 
     ytArtistSimilar: attempt("read the saved artist pages' similar artists", (db) =>
       selectYtArtistSimilar(db),
-    ),
-    collaborations: collaborationStore(
-      db,
-      (operation, cause) => new LibraryStoreError({ operation, cause }),
-      attempt,
     ),
   });
 });
