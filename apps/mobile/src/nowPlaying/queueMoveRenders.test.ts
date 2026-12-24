@@ -890,3 +890,44 @@ test("Queue rows, their list slots and where it opens share one height at font s
     await act(() => renderer?.unmount());
   }
 });
+
+test("the Queue's first showing can scroll to where it opens, before its height is known (#2755)", async () => {
+  // Android stops a scroll at the content's end. Only four songs of Up Next are drawn in the first
+  // frame: without the room under them the list opened up in History, and stayed there.
+  show(
+    queueAt(
+      30,
+      Array.from({ length: 60 }, (_, index) => `k${index}`),
+    ),
+  );
+  let renderer: ReactTestRenderer | undefined;
+  try {
+    await act(() => {
+      renderer = create(
+        createElement(UpNextList, { bottomInset: 0, ground: {} as never, paneTop: 0 }),
+      );
+    });
+    const list = scope().list!;
+    const size = list.getFixedItemSize as (row: unknown) => number;
+    const rows = (list.data as unknown[]).reduce<number>((sum, row) => sum + size(row), 0);
+    const { minHeight } = (list.ListFooterComponent as { props: { style: { minHeight: number } } })
+      .props.style;
+    const { paddingBottom, minHeight: floor = 0 } = list.contentContainerStyle as {
+      paddingBottom: number;
+      minHeight?: number;
+    };
+    const window = 800;
+    // The room under the rows shrinks as more are drawn, and can do so a frame before they take
+    // its place, so the content's own height must reach without them.
+    assert.ok(
+      floor - window >= (list.initialScrollOffset as number),
+      `content of at least ${floor} dp opens at ${String(list.initialScrollOffset)}`,
+    );
+    assert.ok(
+      rows + minHeight + paddingBottom - window >= (list.initialScrollOffset as number),
+      `${rows} dp of rows and ${minHeight + paddingBottom} dp under them open at ${String(list.initialScrollOffset)}`,
+    );
+  } finally {
+    await act(() => renderer?.unmount());
+  }
+});
