@@ -39,7 +39,6 @@ export const importsEn = {
   notPlaylistLink: "This link isn't to a playlist.",
   ytMusicOff: "YT Music is off",
   ytMusicOffMessage: "Turn on YT Music in Settings to open song and playlist links.",
-  cantImport: "Can't import this",
   /** Sharing something to Wave that isn't a song or playlist link. */
   cantOpen: "Can't open this",
   sharedLinks:

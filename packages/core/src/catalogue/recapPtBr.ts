@@ -101,12 +101,8 @@ export const recapPtBr: typeof recapEn = {
   slidePosition: (period: RecapPeriod, index: number, count: number) =>
     `${title(period)}, slide ${index} de ${count}`,
   recap: "Retrospectiva",
-  paused: "Pausado",
-  playing: "Reproduzindo",
   previousSlide: "Slide anterior",
   nextSlide: "Próximo slide",
-  resumeStories: "Retomar stories",
-  pauseStories: "Pausar stories",
   shareSlide: "Compartilhar slide",
   muteMusic: "Silenciar música da Retrospectiva",
   unmuteMusic: "Ativar som da música da Retrospectiva",

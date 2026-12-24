@@ -258,15 +258,11 @@ export const settingsPtBr: typeof settingsEn = {
   sphinxOfBlackQuartzJudgeMyVow: "Gazeta publica hoje breve nota de faxina na quermesse",
   sampleGlassCardOverColouredStripesDrawn:
     "Cartão de vidro de exemplo sobre faixas coloridas, com os ajustes abaixo",
-  nowPlayingsBottomRowLeftToRight:
-    "As posições 1 a 5 são o rodapé de Tocando agora, da esquerda para a direita; as outras duas ficam ao lado de Anterior e Próxima. Nenhum deixa a posição sem botão, e os botões do rodapé se distribuem.",
   slotLeftOfPrevious: "À esquerda de Anterior",
   slotRightOfNext: "À direita de Próxima",
   slotInFooter: "No rodapé",
   slotBesidePrevious: "Ao lado de Anterior",
   slotBesideNext: "Ao lado de Próxima",
-  aButtonAnotherSlotHoldsSwapsPlaces:
-    "Um botão que já ocupa outra posição troca de lugar com o desta posição.",
   signIn: "Iniciar sessão",
   opensTheWaveAccountInSettings: "Abre a Conta Wave nos Ajustes",
   signInAgain: "Iniciar sessão novamente",
@@ -458,10 +454,7 @@ export const settingsPtBr: typeof settingsEn = {
     turnOn: "Ativar",
   },
   songLinkServices: {
-    youtubeMusic: "YouTube Music",
-    youtube: "YouTube",
     spotify: "Spotify",
-    deezer: "Deezer",
   },
   songLinkKinds: {
     youtubeMusic: "os links do YouTube Music",
@@ -544,8 +537,6 @@ export const settingsPtBr: typeof settingsEn = {
   keepFindFieldVisible: "Manter campo de busca visível",
   theFindFieldStaysUnderThePages:
     "O campo de busca fica sob o cabeçalho enquanto a lista rola, em vez de aparecer apenas ao puxar a lista para baixo.",
-  oneOfHomesSectionsShownUnderThe:
-    "Uma seção do Início, mostrada abaixo das linhas da Biblioteca quando há conteúdo.",
   everyShuffleUsesItALongPress:
     "Vale para todos os botões Aleatório. Mantenha um botão pressionado para escolher; em uma posição de Tocando agora, isso altera o botão.",
   backAgainToExit: "Voltar de novo para sair",
@@ -554,7 +545,6 @@ export const settingsPtBr: typeof settingsEn = {
   selectionActions: "Ações de seleção",
   more: "Mais",
   moreActions: "Mais ações",
-  selectAll: "Selecionar tudo",
   ytMusicNote:
     "Iniciar sessão é opcional. Buscar, a reprodução e os mixes do Início usam sua conta. A sessão fica neste telefone. O download vem do YouTube Music: AAC a 256 kbps com Premium, cerca de 128 kbps sem Premium.",
   spotifyNote:
