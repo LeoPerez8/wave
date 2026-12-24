@@ -1,11 +1,27 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { preferredHealthGenre } from "./genreClassifier.ts";
+import { healthGenreUpdates, preferredHealthGenre } from "./genreClassifier.ts";
 test("Library Health uses the recording year for snapshot eligibility", async () => {
   const song = { title: "Freak On a Leash", artist: "Korn", album: null, durationMs: 0 };
   assert.equal(await preferredHealthGenre({ ...song, year: 2020 }, () => false), "Nu Metal");
   assert.equal(await preferredHealthGenre({ ...song, year: 2021 }, () => false), null);
   assert.equal(await preferredHealthGenre(song, () => false), null);
+});
+test("Library Health drops a Last.fm label the artist doesn't support", async () => {
+  const song = { album: "", durationMs: 0, year: 2015, genre: "Rock", path: "1.mp3" };
+  const lushLife = { ...song, title: "Lush Life", artist: "Zara Larsson" };
+  const supported = { ...song, title: "Numb", artist: "Linkin Park" };
+  const broad = { ...song, title: "Uncover", artist: "Zara Larsson" };
+  // The only song by its artist in the index.
+  const alone = { ...song, title: "Voices Carry", artist: "'Til Tuesday" };
+  const files = [lushLife, supported, broad, alone];
+  const fills = await Promise.all(files.map((file) => preferredHealthGenre(file, () => false)));
+  assert.deepEqual(fills, [null, "Nu Metal", "Pop", null]);
+  const updated = await healthGenreUpdates(files);
+  assert.deepEqual(
+    updated.map((file) => file.lastFmReplacement),
+    [undefined, "Nu Metal", "Pop", undefined],
+  );
 });
 test("Library Health retries a discovery miss but stops after an answer, conflict, cancellation or refusal", async (t) => {
   const song = {
