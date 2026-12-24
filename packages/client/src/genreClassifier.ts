@@ -359,13 +359,11 @@ const exactKey = (value: string) =>
     .trim();
 
 /**
- * [song]'s label in the snapshot, when its artist supports it (Core's `artistSupportsGenre`).
- * No duration in this snapshot. Keep the entire title (including edition) and credit. The rows are
+ * [credit]'s songs in the snapshot, each by its `exactKey` title with its label. The rows are
  * sorted, so the artist's are together: a search finds the first and only theirs are read.
  */
-const lastFmGenre = (song: SongLookup, blocks: readonly string[]): string | null => {
-  const artist = exactKey(genreCredit(song.artist)) + "\t";
-  const title = exactKey(song.title);
+const lastFmSongs = (credit: string, blocks: readonly string[]): [string, string][] => {
+  const artist = exactKey(genreCredit(credit)) + "\t";
   let low = 0;
   let high = blocks.length;
   while (low < high) {
@@ -373,8 +371,7 @@ const lastFmGenre = (song: SongLookup, blocks: readonly string[]): string | null
     if (blocks[mid]! < artist) low = mid + 1;
     else high = mid;
   }
-  let label: string | null = null;
-  const others: string[] = [];
+  const songs: [string, string][] = [];
   // The artist's first row may be inside the block before. Rows are cut only where the artist is.
   for (let at = Math.max(0, low - 1); at < blocks.length; at += 1) {
     const block = blocks[at]!;
@@ -383,12 +380,28 @@ const lastFmGenre = (song: SongLookup, blocks: readonly string[]): string | null
     while (block.startsWith(artist, from)) {
       const tab = block.indexOf("\t", from + artist.length);
       const end = block.indexOf("\n", tab);
-      const rowLabel = block.slice(tab + 1, end === -1 ? undefined : end);
-      if (block.slice(from + artist.length, tab) === title) label = rowLabel;
-      else others.push(rowLabel);
+      songs.push([
+        block.slice(from + artist.length, tab),
+        block.slice(tab + 1, end === -1 ? undefined : end),
+      ]);
       if (end === -1) break;
       from = end + 1;
     }
+  }
+  return songs;
+};
+
+/**
+ * [song]'s label in the snapshot, when its artist supports it (Core's `artistSupportsGenre`).
+ * No duration in this snapshot. Keep the entire title (including edition) and credit.
+ */
+const lastFmGenre = (song: SongLookup, blocks: readonly string[]): string | null => {
+  const title = exactKey(song.title);
+  let label: string | null = null;
+  const others: string[] = [];
+  for (const [name, given] of lastFmSongs(song.artist, blocks)) {
+    if (name === title) label = given;
+    else others.push(given);
   }
   return label !== null && artistSupportsGenre(label, others) ? label : null;
 };
@@ -591,24 +604,7 @@ export const wikidataGenreSource = (
  */
 const artistIndexOf = async (recording: GenreRecording): Promise<string[]> => {
   const { blocks } = await import("./lastfm2020.ts");
-  const labelsBy = (artist: string): string[] => {
-    const prefix = `${exactKey(genreCredit(artist))}\t`;
-    let low = 0;
-    let high = blocks.length;
-    while (low < high) {
-      const mid = (low + high) >>> 1;
-      if (blocks[mid]! < prefix) low = mid + 1;
-      else high = mid;
-    }
-    const labels: string[] = [];
-    // The artist's first songs may end the block before the first one that starts with them.
-    for (let at = Math.max(0, low - 1); at < blocks.length; at++) {
-      if (at >= low && !blocks[at]!.startsWith(prefix)) break;
-      for (const row of blocks[at]!.split("\n"))
-        if (row.startsWith(prefix)) labels.push(row.slice(row.lastIndexOf("\t") + 1));
-    }
-    return labels;
-  };
+  const labelsBy = (artist: string) => lastFmSongs(artist, blocks).map(([, label]) => label);
   const whole = labelsBy(recording.credit);
   const lead = genreArtistOf(recording);
   return whole.length > 0 || lead === null ? whole : labelsBy(lead);
