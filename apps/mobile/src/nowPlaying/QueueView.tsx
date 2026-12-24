@@ -616,9 +616,6 @@ const rowSize = (row: QueueRow, rowHeight: number, requestsHeight: number): numb
         ? requestsHeight
         : rowHeight;
 
-/** The Queue list's height when it was last laid out, 0 before it ever was. */
-let lastListHeight = 0;
-
 /** The sticky bar's offset in the list: below History and its heading, when there's any. */
 const barOffset = (history: number, rowHeight: number): number =>
   history === 0 ? 0 : SECTION_HEAD + history * rowHeight;
@@ -744,9 +741,9 @@ export const UpNextList = memo(function UpNextList({
   const start = openAt + requestsHeight;
   // Up Next's start can reach the top however short it is: History stays out of sight.
   // The height renders the footer's room (the drag reads it on the UI thread,
-  // `height`); a first showing starts from the last one measured, so it opens
-  // with the room already there.
-  const [listHeight, setListHeight] = useState(lastListHeight);
+  // `height`). Until the list is laid out it's the window's, which the list never
+  // passes: with too little room Android stops the opening scroll short, up in History.
+  const [listHeight, setListHeight] = useState(windowHeight);
   // Selecting (Select on a row's menu): Up Next and History each select on their own, and
   // starting one ends the other. The checked songs as the bar acts on them (`queueTarget`).
   // Library songs need their full rows, read as they're checked and dropped when selecting ends.
@@ -1113,7 +1110,6 @@ export const UpNextList = memo(function UpNextList({
         if (measured > 0) {
           height.set(measured);
           setListHeight(measured);
-          lastListHeight = measured;
         }
       }}
     >
@@ -1143,7 +1139,10 @@ export const UpNextList = memo(function UpNextList({
           alwaysRender={drag === null ? undefined : { keys: [drag.key] }}
           scrollEnabled={drag === null}
           scrollEventThrottle={16}
-          contentContainerStyle={{ paddingBottom: endInset }}
+          // At least as tall as it takes to open at the start of Up Next. As rows are staged the
+          // footer's room can shrink before they take its place, and Android would pull the
+          // scroll back into History (#2755).
+          contentContainerStyle={{ minHeight: openAt + listHeight, paddingBottom: endInset }}
           ListFooterComponent={<View style={{ minHeight: endSpace }}>{whole ? footer : null}</View>}
         />
       </BarGroundContext>

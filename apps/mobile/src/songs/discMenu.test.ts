@@ -3,13 +3,14 @@ import { test } from "node:test";
 import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
-import { loadWithStubs, nativeStubs, stubImports } from "../perf/renderHarness.ts";
+import { loadWithStubs, nativeStubs, stubImports, stubModule } from "../perf/renderHarness.ts";
 
 // A disc head's menu does nothing while selecting, so its button isn't there then (#2640).
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const url = import.meta.resolve("./SongList.tsx");
+const react = JSON.stringify(import.meta.resolve("react"));
 const [{ SongList }] = await loadWithStubs<[typeof import("./SongList.tsx")]>([url], {
   ...nativeStubs(),
   ...stubImports(
@@ -18,10 +19,7 @@ const [{ SongList }] = await loadWithStubs<[typeof import("./SongList.tsx")]>([u
     {
       "react-native": {
         View: '"view"',
-        useWindowDimensions: "() => ({ height: 800, fontScale: 1 })",
-      },
-      "@legendapp/list/react-native": {
-        LegendList: "({ data, renderItem }) => renderItem({ item: data[0], index: 0 })",
+        useWindowDimensions: "() => ({ height: 800, fontScale: globalThis.waveFontScale ?? 1 })",
       },
       "@/catalog/grid": { CELL: "8", BODY_LINE: "22", grid: "{ row: 56 }" },
       "@/components/IconButton": { IconButton: '"iconButton"' },
@@ -30,13 +28,24 @@ const [{ SongList }] = await loadWithStubs<[typeof import("./SongList.tsx")]>([u
       "@/library/SpineHead": { SpineRow: "({ children }) => children" },
       "./stagedRows": { useStagedRows: "(data) => data" },
       "./useSongRows": {
-        useSongRows: `() => ({
-        render: () => null, menu: () => {}, checks: undefined, state: null,
+        useSongRows: `({ selection, decorateRow }) => ({
+        render: (item, index) => decorateRow(null, item, index),
+        menu: () => {}, checks: undefined, state: selection.selecting,
         model: { row: () => ({ title: "Disc 2", accessibilityLabel: "Disc 2" }) },
       })`,
       },
     },
   ),
+  // Like Legend List, a drawn row renders again only when its item or extraData changes.
+  "@legendapp/list/react-native": stubModule(`
+    import { createElement, memo } from ${react};
+    const Cell = memo(
+      ({ item, renderItem }) => renderItem({ item, index: 0 }),
+      (before, after) => before.item === after.item && before.extraData === after.extraData,
+    );
+    export const LegendList = ({ data, renderItem, extraData }) =>
+      data.map((item) => createElement(Cell, { key: item, item, renderItem, extraData }));
+  `),
 });
 
 const entry = () =>
@@ -67,4 +76,44 @@ test("the disc menu's button and long press go while selecting and come back aft
   await act(() => tree.update(list(false)));
   assert.deepEqual([shown("iconButton"), shown("press")], [1, 1]);
   await act(() => tree.unmount());
+});
+
+test("a new text size draws every mounted row again, with what its list wraps it in (#2755)", async () => {
+  // A playlist boxes its songs at the row's height: one drawn at text 1.3 kept its 70 dp box back
+  // at 1.0, with a gap over and under the song.
+  const phone = globalThis as { waveFontScale?: number };
+  const rowHeights: Record<number, number> = { 1: 56, 2: 100 };
+  const page = (fontScale: number) => {
+    phone.waveFontScale = fontScale;
+    const { props } = list(false);
+    return createElement(SongList<string>, {
+      ...props,
+      data: ["disc", "song"],
+      song: (item) => (item === "disc" ? entry() : ({ source: { kind: "library" } } as never)),
+      decorateRow: () => createElement("box", { height: rowHeights[fontScale] }),
+    });
+  };
+  let tree!: ReactTestRenderer;
+  const heights = () => {
+    const [box] = tree.root.findAll((node) => (node.type as unknown) === "box");
+    const [head] = tree.root.findAll(
+      ({ type, props }) => (type as unknown) === "view" && props["style"]?.height !== undefined,
+    );
+    return [head!.props["style"].height, box!.props["height"]];
+  };
+  try {
+    await act(() => {
+      tree = create(page(2));
+    });
+    const [large] = heights();
+    await act(() => tree.update(page(1)));
+    const [small, box] = heights();
+    assert.equal(box, 56, "the song's box");
+    assert.ok(small < large, `the disc's head: ${large} dp, then ${small} dp`);
+    await act(() => tree.update(page(2)));
+    assert.equal(heights()[1], 100);
+  } finally {
+    delete phone.waveFontScale;
+    await act(() => tree.unmount());
+  }
 });

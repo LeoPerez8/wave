@@ -258,7 +258,12 @@ export function SongList<T>({
     (props: LegendListRenderItemProps<T>) => <SpineRow inset={inset}>{placed(props)}</SpineRow>,
     [placed, inset],
   );
-  const state = useMemo(() => ({ rows: rows.state, extraData }), [rows.state, extraData]);
+  // Legend List draws a mounted row again only when its item or this changes, and a disc's head and
+  // what a list wraps its rows in (`decorateRow`) are as tall as the text makes them (#2755).
+  const state = useMemo(
+    () => ({ rows: rows.state, extraData, fontScale }),
+    [rows.state, extraData, fontScale],
+  );
   // Same props: the Reanimated list only drives its scroll view from the UI thread.
   const List = (animated ? AnimatedLegendList : LegendList) as typeof LegendList;
   const listView = (

@@ -14,10 +14,13 @@ import { loadWithStubs, stubModule } from "../perf/renderHarness.ts";
 // distance moved a list built ahead to its end: Android counts one only once a view is attached.
 
 const heights: number[] = [];
+/** The heights Android laid a list and its rows out at. */
+const laidOut = { list: 800, row: 800 };
 Object.assign(globalThis, {
   IS_REACT_ACT_ENVIRONMENT: true,
   nativeFabricUIManager: {},
   __heights: heights,
+  __laidOut: laidOut,
   requestAnimationFrame: (run: () => void) => setTimeout(run, 0),
   cancelAnimationFrame: clearTimeout,
 });
@@ -37,15 +40,15 @@ const [{ LegendList }] = await loadWithStubs<[typeof import("@legendapp/list/rea
       }
       const View = ({ ref, ...props }) => {
         useImperativeHandle(ref, () => ({
-          getBoundingClientRect: () => ({ x: 0, y: 0, width: 400, height: 800 }),
-          measure: done => done(0, 0, 400, 800),
+          getBoundingClientRect: () => ({ x: 0, y: 0, width: 400, height: globalThis.__laidOut.row }),
+          measure: done => done(0, 0, 400, globalThis.__laidOut.row),
         }), []);
         return createElement("view", props);
       };
       const ScrollView = ({ ref, ...props }) => {
         useImperativeHandle(ref, () => ({
-          getBoundingClientRect: () => ({ x: 0, y: 0, width: 400, height: 800 }),
-          measure: done => done(0, 0, 400, 800),
+          getBoundingClientRect: () => ({ x: 0, y: 0, width: 400, height: globalThis.__laidOut.list }),
+          measure: done => done(0, 0, 400, globalThis.__laidOut.list),
           scrollTo() {},
         }), []);
         return createElement("scroll", props);
@@ -127,3 +130,50 @@ for (const horizontal of [false, true]) {
     act(() => tree.unmount());
   });
 }
+
+test("a row of cards follows its cards' height, taller and shorter, once its sizes are forgotten", () => {
+  // Home's rows give no height: the list takes its tallest card's. It took the first one's for
+  // good, so larger text cut the cards' last line off (#2755).
+  const list = createRef<LegendListRef>();
+  let tree!: ReactTestRenderer;
+  const scrollView = () => tree.root.find(({ type }) => String(type) === "scroll");
+  /** Lays the cards out at [card], then the list at the height its style gives it. */
+  const layOut = (card: number) => {
+    laidOut.row = card;
+    act(() => list.current?.clearCaches());
+    const { height } = Object.assign(
+      {},
+      ...[scrollView().props["style"]].flat(9).filter(Boolean),
+    ) as { height?: number };
+    laidOut.list = height ?? laidOut.list;
+    act(() =>
+      scrollView().props["onLayout"]({
+        nativeEvent: { layout: { x: 0, y: 0, width: 400, height: laidOut.list } },
+      }),
+    );
+    return height;
+  };
+  Object.assign(laidOut, { list: 0, row: 214 });
+  try {
+    act(
+      () =>
+        void (tree = create(
+          createElement(LegendList<string>, {
+            ref: list,
+            data: ["one", "two", "three"],
+            horizontal: true,
+            keyExtractor: (card) => card,
+            renderItem: () => null,
+            estimatedItemSize: 152,
+            estimatedListSize: { width: 400, height: 152 },
+          }),
+        )),
+    );
+    assert.equal(layOut(214), 214);
+    assert.equal(layOut(236), 236, "larger text");
+    assert.equal(layOut(214), 214, "and back");
+  } finally {
+    Object.assign(laidOut, { list: 800, row: 800 });
+    act(() => tree.unmount());
+  }
+});
