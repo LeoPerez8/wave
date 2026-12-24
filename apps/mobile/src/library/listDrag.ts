@@ -33,7 +33,6 @@ import { scheduleOnRN } from "react-native-worklets";
 
 import { CELL, grid } from "@/catalog/grid";
 import { afterPaint } from "@/lib/afterPaint";
-import { useScreenSight } from "@/lib/screenSight";
 import { handleHold } from "@/motion/handleHold";
 
 /**
@@ -148,7 +147,8 @@ const dropTarget = (
  * The drag machinery of a list of [count] items laid out in [cells]: [move]
  * takes a drop (from, to), true once it reorders the items, which then land
  * in place in the frame the new order renders. [bottomInset] is the chrome
- * the list scrolls under, and it opens scrolled to [initialOffset]. The first [boundary] items
+ * the list scrolls under, and it opens scrolled to [initialOffset], with at least [above] of the
+ * window over its first item then (the status bar, the title, its head). The first [boundary] items
  * are a group of their own (0: none): a drag stops where its item's group ends. A first visit
  * draws the list twice: the rows that fit the screen, then the rest of the window once painted,
  * or at the first scroll (#2700). It never takes a few rows a frame, which re-rendered the list
@@ -159,6 +159,8 @@ export const useListDrag = ({
   cells,
   bottomInset,
   initialOffset,
+  above,
+  inSight,
   boundary,
   move,
 }: {
@@ -167,6 +169,9 @@ export const useListDrag = ({
   boundary: number;
   bottomInset: number;
   initialOffset: number;
+  above: number;
+  /** Whether the list mounts on the screen in front, or on the one a push is opening. */
+  inSight: boolean;
   move: (from: number, to: number) => boolean;
 }): ListDrag => {
   const { columns, width: cellWidth } = cells;
@@ -238,7 +243,6 @@ export const useListDrag = ({
   const from = useRef(-1);
   // The window as of the last scroll or layout that moved it, the layout then, and the dragged
   // item's row then.
-  const sight = useScreenSight();
   const [shown, setShown] = useState<Shown>(() => ({
     scroll: 0,
     viewport: screenHeight,
@@ -247,7 +251,9 @@ export const useListDrag = ({
     keep: -1,
     // A tab built before its first visit may freeze before a second commit, which would then run
     // on the tap that shows it: out of sight, everything mounts at once.
-    limit: sight.visible() ? Math.ceil(screenHeight / rowHeight) : Number.POSITIVE_INFINITY,
+    limit: inSight
+      ? Math.max(1, Math.ceil((screenHeight - above) / rowHeight))
+      : Number.POSITIVE_INFINITY,
   }));
   const viewOf = useCallback(
     (scroll: number, { viewport, top }: { viewport: number; top: number }): RowView => ({

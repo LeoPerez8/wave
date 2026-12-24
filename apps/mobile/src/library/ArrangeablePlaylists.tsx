@@ -7,6 +7,7 @@ import {
   type PlaylistLayout,
   type ShownPlaylists,
 } from "@wave/core";
+import { useIsFocused } from "expo-router";
 import { useTabScrollToTop } from "@/lib/useTabScrollToTop";
 import {
   memo,
@@ -176,6 +177,8 @@ type Props = {
   tile: number;
   /** A row's height in this layout, gap included. */
   rowHeight: number;
+  /** The least room over the first playlist as the list opens, from the top of the window. */
+  above: number;
   /** Whether the list is in selection mode: handles hide, nothing drags. */
   selecting: boolean;
   /**
@@ -208,16 +211,27 @@ const playlistFind = (playlist: PlaylistRow): PlaylistFindText => playlistFindTe
  * query narrows the list to the playlists found, in the list's sort with the
  * pinned ones among the rest, and nothing drags until it's cleared.
  */
-export const ArrangeablePlaylists = memo(function ArrangeablePlaylists({
+export function ArrangeablePlaylists(props: Props) {
+  // The router's focus as this render has it: `navigation.isFocused()` still says no while a push
+  // renders the screen it opens, which mounted two screens of rows in its first frame (#2691).
+  // Kept from the mount and read apart from the list, which going to and fro then leaves alone.
+  const focused = useIsFocused();
+  const [inSight] = useState(focused);
+  return <PlaylistCells {...props} inSight={inSight} />;
+}
+
+const PlaylistCells = memo(function PlaylistCells({
   list,
   layout,
   tile,
   rowHeight,
+  above,
   selecting,
   header,
   lead,
   renderPlaylist,
-}: Props) {
+  inSight,
+}: Props & { inSight: boolean }) {
   // A scroll or a drag renders the list here, without PlaylistsList (#1490).
   useRenderCost("ArrangeablePlaylists");
   const bottomInset = useChromeInset();
@@ -260,6 +274,8 @@ export const ArrangeablePlaylists = memo(function ArrangeablePlaylists({
     cells,
     bottomInset,
     initialOffset: find.initialOffset,
+    above,
+    inSight,
     boundary: list.pinnedCount,
     move: (from, to) => moveShownPlaylist(list, from, to),
   });

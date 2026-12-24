@@ -19,6 +19,7 @@ import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL, grid, twoLineRowHeight } from "@/catalog/grid";
 import { playlistCardRowHeight } from "@/catalog/playlistTileSize";
 import { EmptyState } from "@/components/EmptyState";
+import { useLargeTitleTop } from "@/components/LargeTitleScreen";
 import { TextButton } from "@/components/TextButton";
 import { openPlaylistActions } from "@/playback/ActionsMenu";
 import type { ActionItems } from "@/playback/actionTargets";
@@ -65,6 +66,10 @@ const PlaylistReferenceView =
     ? (require("./PlaylistReferenceView") as typeof import("./PlaylistReferenceView"))
         .PlaylistReferenceView
     : null;
+
+/** The large title's room and the head's (the count and its buttons), at their least. */
+const TITLE_ROOM = CELL * 8;
+const HEAD_ROOM = CELL * 7;
 
 const keyOf = (playlist: PlaylistRow): string => String(playlist.id);
 
@@ -246,6 +251,7 @@ export function PlaylistsList({ empty }: { empty: string }) {
   const layout = usePlaylistLayout();
   const tile = useTileSize(layout);
   const { fontScale } = useWindowDimensions();
+  const titleTop = useLargeTitleTop();
   const selection = useListSelection({ items: playlists, keyOf, target: playlistsOf });
   useLayoutEffect(() => {
     if (process.env.EXPO_PUBLIC_WAVE_PERF === "1" && selection.selecting)
@@ -334,6 +340,7 @@ export function PlaylistsList({ empty }: { empty: string }) {
       layout={layout}
       tile={tile}
       rowHeight={rowHeight(layout, tile, fontScale)}
+      above={titleTop + TITLE_ROOM + HEAD_ROOM}
       selecting={selection.selecting}
       header={header}
       lead={lead}

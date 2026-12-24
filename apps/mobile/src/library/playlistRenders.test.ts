@@ -6,6 +6,7 @@ import { useStoreInSight } from "../lib/sight.ts";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { NavigationContext } from "expo-router/build/react-navigation/core/NavigationContext";
 import { NavigationRouteContext } from "expo-router/build/react-navigation/core/NavigationProvider";
+import { IsFocusedContext } from "expo-router/build/react-navigation/core/useIsFocused";
 import { NavigatorStateContext } from "expo-router/build/react-navigation/core/useNavigationState";
 import { makeExternalStore } from "@wave/client/externalStore";
 import {
@@ -157,6 +158,7 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, { setTypedRel
       ),
       "@/catalog/CatalogLine": stubModule("export const CatalogLine=()=>null"),
       "@/catalog/playlistTileSize": stubModule("export const playlistCardRowHeight=()=>null"),
+      "@/components/LargeTitleScreen": stubModule("export const useLargeTitleTop=()=>0"),
       "@/components/EmptyState": stubModule("export const EmptyState=()=>null"),
       "@/components/TextButton": stubModule("export const TextButton=()=>null"),
       "@/selection/selectableRow": stubModule("export const selectableRow=()=>null"),
@@ -182,9 +184,10 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, { setTypedRel
       "@/perf/perf": stubModule("export const useRenderCount=()=>null,perfMark=()=>{}"),
       "@/ytmusic/listDownloadProgress": stubModule("export const useListDownloadProgress=()=>null"),
       "@/lib/useListScroll": stubModule("export const usePageListOffset=()=>null"),
-      // expo-router's own hook, so a list that reads it renders on a push as it would on a phone.
+      // expo-router's own hooks, so a list that reads them renders on a push as it would on a phone.
       "expo-router": stubModule(
-        `export { useScrollToTop } from ${JSON.stringify(import.meta.resolve("expo-router/build/react-navigation/native/useScrollToTop.js"))};`,
+        `export { useScrollToTop } from ${JSON.stringify(import.meta.resolve("expo-router/build/react-navigation/native/useScrollToTop.js"))};
+        export { useIsFocused } from ${JSON.stringify(import.meta.resolve("expo-router/build/react-navigation/core/useIsFocused"))};`,
       ),
       "@/catalog/cards/CardParts": stubModule(
         "export const CAPTION_TOP=()=>null,titleLineHeight=()=>null",
@@ -425,14 +428,18 @@ const navigation = {
 let stack = { type: "stack", index: 0, routes: [{ key: "index", name: "index" }] };
 // One element: the screen around the list is memoized, so a push renders only what reads it.
 const screen = createElement(PlaylistsList, { empty: "empty" });
-const list = (shown = screen) =>
+const list = (shown = screen, focused = true) =>
   createElement(
-    NavigationContext,
-    { value: navigation as never },
+    IsFocusedContext.Provider,
+    { value: focused },
     createElement(
-      NavigationRouteContext,
-      { value: stack.routes[0] as never },
-      createElement(NavigatorStateContext, { value: stack as never }, shown),
+      NavigationContext,
+      { value: navigation as never },
+      createElement(
+        NavigationRouteContext,
+        { value: stack.routes[0] as never },
+        createElement(NavigatorStateContext, { value: stack as never }, shown),
+      ),
     ),
   );
 
@@ -474,7 +481,7 @@ test("a push onto the Playlists stack renders neither the list nor its grid agai
   }
 });
 
-test("opening Playlists draws the visible rows, then the rest in one more render", async () => {
+test("a push draws the rows in sight before the router calls the screen focused, then the rest", async () => {
   const scope = globalThis as unknown as {
     playlistRenderTest: { playlists: { id: number }[]; painted: Promise<void> };
   };
@@ -486,18 +493,39 @@ test("opening Playlists draws the visible rows, then the rest in one more render
   const renders = () => counts.get("ArrangeablePlaylists")! - opened;
   let tree: ReactTestRenderer | undefined;
   await act(() => {
+    // `navigation.isFocused()`, which `sight` follows, answers no until the push is committed.
+    shown.set(false);
     tree = create(list());
   });
   const rows = () => tree!.root.findAllByType("playlist-row" as never).length;
   try {
-    // 800 dp of screen, 48 dp to a row.
-    assert.equal(rows(), 17);
+    // 800 dp of screen, 120 of them the title and the head, 48 dp to a row.
+    assert.equal(rows(), 15);
     assert.equal(renders(), 1);
     await act(async () => paint.resolve());
     assert.equal(rows(), 34, "a screen more to scroll into");
     assert.equal(renders(), 2);
+    await act(() => tree!.update(list(screen, false)));
+    assert.equal(renders(), 2, "opening one of them draws the list no more");
   } finally {
     await act(() => tree?.unmount());
+    shown.set(true);
     Object.assign(scope.playlistRenderTest, { playlists: before, painted });
+  }
+});
+
+test("a Playlists list built ahead, out of sight, mounts its window whole at once", async () => {
+  const scope = globalThis as unknown as { playlistRenderTest: { playlists: { id: number }[] } };
+  const { playlists: before } = scope.playlistRenderTest;
+  scope.playlistRenderTest.playlists = Array.from({ length: 60 }, (_, index) => ({ id: index }));
+  let tree: ReactTestRenderer | undefined;
+  await act(() => {
+    tree = create(list(screen, false));
+  });
+  try {
+    assert.equal(tree!.root.findAllByType("playlist-row" as never).length, 34);
+  } finally {
+    await act(() => tree?.unmount());
+    scope.playlistRenderTest.playlists = before;
   }
 });
