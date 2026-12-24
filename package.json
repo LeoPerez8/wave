@@ -7,10 +7,10 @@
   "scripts": {
     "dev": "pnpm --filter @wave/mobile start",
     "android": "pnpm --filter @wave/mobile android",
-    "typecheck": "pnpm -r typecheck && tsc -p scripts/ci && tsc -p scripts/perf && tsc -p scripts/genre-pilot && tsc -p scripts/queue-capture",
+    "typecheck": "pnpm -r typecheck && tsc -p scripts/ci && tsc -p scripts/perf && tsc -p scripts/genre-pilot && tsc -p scripts/queue-capture && tsc -p scripts/loops",
     "test": "node scripts/ci/run-tests.ts",
     "test:affected": "node scripts/ci/run-tests.ts --affected",
-    "test:scripts": "node --test \"scripts/ci/*.test.ts\" \"scripts/perf/*.test.ts\" \"scripts/genre-pilot/*.test.ts\" \"scripts/queue-capture/*.test.ts\"",
+    "test:scripts": "node --test \"scripts/ci/*.test.ts\" \"scripts/perf/*.test.ts\" \"scripts/genre-pilot/*.test.ts\" \"scripts/queue-capture/*.test.ts\" \"scripts/loops/**/*.test.ts\"",
     "perf": "node scripts/perf/perf.ts",
     "test:core": "pnpm --filter @wave/core test",
     "lint": "oxlint",

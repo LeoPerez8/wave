@@ -43,7 +43,6 @@ export const partyEn = {
   /** The request's own notification, with Decline and Approve. */
   notification: (name: string, title: string) => `Request from ${name}: ${title}`,
   intro: "Choose a song for the party.",
-  slot: "Now Playing buttons",
   title: "Party Requests",
   /** Under the playing song's menu entry. */
   menuLine: "Guests on your Wi-Fi request songs",
@@ -92,9 +91,6 @@ export const partyEn = {
     `Party ended · ${requested === 1 ? "1 request" : `${requested} requests`}, ${played} played`,
   /** The Queue's section over Up Next. */
   waitingHead: (waiting: number) => `Requests · ${waiting} waiting`,
-  requestedBy: (name: string) => `requested by ${name}`,
-  /** Asked by more than one guest: the first, and how many joined. */
-  requestedByMore: (name: string, more: number) => `by ${name} +${more}`,
   /** A waiting request's line in the Queue: who asked (and how many joined), then the credit. */
   requestLine: (guest: string, more: number, credit: string) =>
     `${more === 0 ? guest : `${guest} +${more}`} · ${credit}`,

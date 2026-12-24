@@ -72,6 +72,7 @@ Code through `CLAUDE.md` and Gemini CLI through `.gemini/settings.json`. Skills 
   package you touched.
 - Own Wave for the long run: fix what recurs in code, else in tooling or docs; what the next run
   needs goes in the repo.
+- A scheduled round of a loop (#2778), or work a loop asked for: `docs/agents/loops.md`.
 - Diagnosing a bug on a phone: its app log via `scripts/fetch-logs.sh <email>`. Building the app
   locally: `docs/agents/android-build-windows.md`.
 - Subagents run on Claude Opus or Codex, never Fable.
@@ -95,6 +96,9 @@ Code through `CLAUDE.md` and Gemini CLI through `.gemini/settings.json`. Skills 
     validates and releases independently.
 - `scripts/merge-ticket.sh` merges a ticket into the integration branch in that branch's lane.
   An agent resolves its conflicts.
+- GitHub deletes a PR's branch when it merges. For branches merged without a PR of their own, such
+  as tickets, run `node scripts/ci/merged-branches.ts` (a dry run), review its list, then pass it
+  to `--delete`. Never delete them one by one.
 - Every process an agent starts is hidden and silent.
 - Plan and engineer with Matt Pocock's skills (grill, spec, tickets, TDD), vendored in
   `.agents/skills` (`pnpm mattpocock:update` refreshes them); critique UI against the spec's Apple
