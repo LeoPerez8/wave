@@ -118,7 +118,7 @@ const readReport = (report: unknown): Report => {
     return parseReport(report);
   } catch (error) {
     const failed = `The report is invalid: ${(error as Error).message}`;
-    return { failed, versions: [], items: [], metrics: readableMetrics(report) };
+    return { failed, versions: [], items: [], metrics: readableMetrics(report), unjudged: {} };
   }
 };
 
@@ -127,14 +127,14 @@ const whyUncovered = (
   { coverage }: Definition,
   item: ReportItem | undefined,
   now: string,
+  minSamples = coverage.minSamples,
 ): string | null => {
   if (item === undefined || item.value === null) return "not measured";
   if (item.unreliable !== null) return `unreliable: ${item.unreliable}`;
   const age = Date.parse(now) - Date.parse(item.measuredAt);
   if (age < 0) return "unreliable: dated in the future";
   if (age > coverage.maxAgeDays * DAY) return `older than ${coverage.maxAgeDays} days`;
-  if (item.samples < coverage.minSamples)
-    return `${item.samples} samples, needs ${coverage.minSamples}`;
+  if (item.samples < minSamples) return `${item.samples} samples, needs ${minSamples}`;
   const missing = coverage.conditions.filter((condition) => !item.conditions.includes(condition));
   return missing.length > 0 ? `not measured on ${missing.join(", ")}` : null;
 };
@@ -148,7 +148,8 @@ const assess = (definition: Definition, reported: readonly ReportItem[], now: st
   const items = [
     ...inventory.map((entry) => {
       const item = measured.get(entry.name);
-      return { ...entry, value: item?.value ?? 0, why: whyUncovered(definition, item, now) };
+      const why = whyUncovered(definition, item, now, entry.minSamples ?? undefined);
+      return { ...entry, value: item?.value ?? 0, why };
     }),
     ...reported
       .filter(({ name }) => !known.has(name))
@@ -156,6 +157,7 @@ const assess = (definition: Definition, reported: readonly ReportItem[], now: st
         name,
         weight: weight ?? heaviest,
         justified: null,
+        rounds: null,
         value: 0,
         why: "seen in use but missing from the inventory",
       })),
@@ -169,11 +171,11 @@ const assess = (definition: Definition, reported: readonly ReportItem[], now: st
     )
     .sort((a, b) => b.share - a.share);
   const problems = covered
-    .map(({ name, value, weight }) => {
+    .map(({ name, value, weight, rounds }) => {
       const gap = score.better === "lower" ? value - score.target : score.target - value;
       // How far off the target, from 0 to 1, so it can be weighed against a blind spot.
       const relative = Math.min(1, gap / Math.max(Math.abs(value), Math.abs(score.target), 1e-9));
-      return { name, value, gap, weightedGap: (relative * weight) / total };
+      return { name, value, gap, rounds, weightedGap: (relative * weight) / total };
     })
     .filter(({ gap }) => gap > 0)
     .sort((a, b) => b.weightedGap - a.weightedGap);
@@ -261,11 +263,15 @@ export const decideRound = ({
   const withoutGain = roundsWithoutGain(history.read, attempts.read, merged, now);
   const open = openPrs(attempts.read);
   const { metrics } = report;
-  const limitsReached = definition.hardLimits.flatMap(({ metric, above }) => {
+  const limitsReached = definition.hardLimits.flatMap(({ metric, atLeast }) => {
     const value = metrics[metric];
-    return value !== undefined && value > above ? [`${metric} is ${value}, above ${above}`] : [];
+    return value !== undefined && value >= atLeast
+      ? [`${metric} is ${value}, at or over ${atLeast}`]
+      : [];
   });
-  const unread = definition.hardLimits.find(({ metric }) => metrics[metric] === undefined);
+  const unread = definition.hardLimits.find(
+    ({ metric }) => metrics[metric] === undefined && report.unjudged[metric] === undefined,
+  );
   const unusable =
     report.failed ??
     (report.versions.length > 1
@@ -310,11 +316,16 @@ export const decideRound = ({
         };
     }
     const { target, noise } = definition.score;
-    const recent = comparable.slice(1 - ROUNDS_TO_REPEAT);
-    const repeated = (name: string) =>
-      recent.length === ROUNDS_TO_REPEAT - 1 &&
-      recent.every((round) => round.problems.some((problem) => problem.name === name));
-    const problem = problems.find(({ name, gap }) => gap > noise || repeated(name));
+    const repeated = (name: string, rounds: number) => {
+      const recent = comparable.slice(Math.max(0, comparable.length - rounds + 1));
+      return (
+        recent.length === rounds - 1 &&
+        recent.every((round) => round.problems.some((problem) => problem.name === name))
+      );
+    };
+    const roundsFor = ({ rounds, gap }: (typeof problems)[number]): number =>
+      rounds ?? (gap > noise ? 1 : ROUNDS_TO_REPEAT);
+    const problem = problems.find((each) => repeated(each.name, roundsFor(each)));
     const blind = coverable.reduce((sum, { share }) => sum + share, 0);
     const worst = problem?.weightedGap ?? 0;
     const largest = coverable[0];
@@ -329,7 +340,9 @@ export const decideRound = ({
         action: "improve",
         item: problem.name,
         reason: `${problem.name} is at ${problem.value}, target ${target}, ${
-          problem.gap > noise ? "outside the noise" : `for ${ROUNDS_TO_REPEAT} rounds in a row`
+          roundsFor(problem) === 1
+            ? "acted on at once"
+            : `for ${roundsFor(problem)} rounds in a row`
         }`,
       };
     return { action: "nothing", reason: "Nothing to cover or improve" };
@@ -354,6 +367,7 @@ export const decideRound = ({
     guards: Object.fromEntries(
       definition.guardMetrics.map(({ metric }) => [metric, metrics[metric] ?? null]),
     ),
+    metrics,
     openPrs: open,
     tried: attempts.read.filter((attempt) => attempt.item === item),
     autonomy: autonomyOf(definition, attempts, merged),

@@ -5,6 +5,7 @@ import { decideRound, whoMerges } from "./decide.ts";
 import {
   attemptsFromComments,
   parseDefinition,
+  parseReport,
   type Attempt,
   type HistoryLine,
   type Round,
@@ -25,7 +26,7 @@ const raw = {
     { name: "search", weight: 30 },
     { name: "settings", weight: 10 },
   ],
-  hardLimits: [{ metric: "spend", above: 7 }],
+  hardLimits: [{ metric: "spend", atLeast: 8 }],
   emergency: "Stop the spending first.",
   guardMetrics: [{ metric: "memory", better: "lower", noise: 5 }],
   paths: ["apps/mobile/src/", "packages/core/src/queue.ts"],
@@ -131,7 +132,7 @@ test("row 2: a hard limit comes before a pause, an open PR and a failed measurem
   const round = decide({ report: everything, attempts });
   assert.equal(round.withoutGain, 3);
   assert.equal(round.action, "fix-now");
-  assert.match(round.reason, /spend is 8, above 7/);
+  assert.match(round.reason, /spend is 8, at or over 8/);
   assert.equal(round.emergency, "Stop the spending first.");
   assert.deepEqual(round.openPrs, [42]);
 });
@@ -145,6 +146,60 @@ test("row 2: a bad item, metric or field in the report doesn't hide a hard limit
     report(good, { ...over, nonsense: true }),
   ])
     assert.equal(decide({ report: bad }).action, "fix-now");
+});
+
+test("row 2: a hard limit is reached at its number, not just past it", () => {
+  const spend = (value: number) => decide({ report: report(good, { metrics: { spend: value } }) });
+  assert.deepEqual(spend(7.99).limitsReached, []);
+  assert.equal(spend(8).action, "fix-now");
+});
+
+test("a limit's metric with too few samples to judge doesn't fail the measurement", () => {
+  const thin = { metrics: { memory: 200 }, unjudged: { spend: "3 samples, needs 100" } };
+  const round = decide({ report: report(good, thin) });
+  assert.equal(round.measured, true);
+  assert.deepEqual(round.limitsReached, []);
+  assert.throws(() => parseReport(report(good, { unjudged: { spend: "3 samples" } })), /both/);
+});
+
+test("an item's own rounds decide when its problem is acted on, whatever the noise", () => {
+  const own = (rounds: number) =>
+    parseDefinition({
+      ...raw,
+      inventory: raw.inventory.map((i) => (i.name === "home" ? { ...i, rounds } : i)),
+    });
+  const at = (value: number, rounds: number, nights: number) =>
+    decide({
+      definition: own(rounds),
+      report: report([item("home", value), ...good.slice(1)]),
+      history: Array.from({ length: nights }, (_, i) =>
+        past(nights - i, {
+          definition: own(rounds),
+          report: report(
+            [item("home", value), ...good.slice(1)].map((each) => ({
+              ...each,
+              measuredAt: night(nights - i),
+            })),
+          ),
+        }),
+      ),
+    });
+  assert.deepEqual(chosen(at(101, 1, 0)), { action: "improve", item: "home" });
+  assert.deepEqual(chosen(at(900, 3, 1)), NOTHING);
+  assert.deepEqual(chosen(at(900, 3, 2)), { action: "improve", item: "home" });
+});
+
+test("an item may need fewer samples than the rest", () => {
+  const few = parseDefinition({
+    ...raw,
+    inventory: raw.inventory.map((i) => (i.name === "home" ? { ...i, minSamples: 5 } : i)),
+  });
+  const thin = report(good.map((i) => ({ ...i, samples: 5 })));
+  assert.equal(decide({ definition: few, report: thin }).coverage, 0.6);
+});
+
+test("the round keeps the report's metrics, for the next rounds' tickets", () => {
+  assert.deepEqual(decide().metrics, { spend: 1, memory: 200 });
 });
 
 test("row 3: a paused loop keeps measuring but changes nothing until the owner resumes it", () => {

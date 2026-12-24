@@ -22,8 +22,8 @@ export type Definition = {
     readonly conditions: readonly string[];
   };
   readonly inventory: readonly InventoryItem[];
-  /** Reached when the report's metric is above the number. */
-  readonly hardLimits: readonly { readonly metric: string; readonly above: number }[];
+  /** Reached when the report's metric is at the number or over it. */
+  readonly hardLimits: readonly { readonly metric: string; readonly atLeast: number }[];
   /** What to do at a hard limit. */
   readonly emergency: string | null;
   /** What a change may not make worse by more than its noise. */
@@ -45,6 +45,10 @@ type InventoryItem = {
   readonly weight: number;
   /** Why the item stays uncovered. It still lowers coverage, but takes no round. */
   readonly justified: string | null;
+  /** The samples this item needs, in place of `coverage.minSamples`. */
+  readonly minSamples: number | null;
+  /** The rounds in a row that must show its problem before one acts on it, whatever the noise. */
+  readonly rounds: number | null;
 };
 
 /** What a loop's measure.ts prints. */
@@ -55,6 +59,8 @@ export type Report = {
   readonly versions: readonly string[];
   readonly items: readonly ReportItem[];
   readonly metrics: Readonly<Record<string, number>>;
+  /** The hard limits' metrics that were read but have too few samples to judge, and why. */
+  readonly unjudged: Readonly<Record<string, string>>;
 };
 
 export type ReportItem = {
@@ -111,6 +117,8 @@ export type Round = {
   readonly limitsReached: readonly string[];
   readonly emergency: string | null;
   readonly guards: Readonly<Record<string, number | null>>;
+  /** The report's metrics, so a later round can give the earlier nights' numbers. */
+  readonly metrics: Report["metrics"];
   readonly openPrs: readonly number[];
   /** Earlier attempts on the chosen item. */
   readonly tried: readonly Attempt[];
@@ -164,6 +172,8 @@ const positive = (value: unknown, where: string): number =>
 
 const count = (value: unknown, where: string, min = 0): number =>
   Number.isInteger(number(value, where, min)) ? (value as number) : refuse(where, "must be whole");
+
+const countFrom1 = (value: unknown, where: string): number => count(value, where, 1);
 
 const date = (value: unknown, where: string): string =>
   Number.isNaN(Date.parse(text(value, where)))
@@ -232,19 +242,21 @@ export const parseDefinition = (value: unknown): Definition => {
   const coverage = fields(of["coverage"], "coverage", ["minSamples", "maxAgeDays", "conditions"]);
   const limits = fields(of["limits"], "limits", ["hours", "roundsWithoutGain"]);
   const inventory = list(of["inventory"], "inventory", (entry, where) => {
-    const item = fields(entry, where, ["name", "weight", "justified"]);
+    const item = fields(entry, where, ["name", "weight", "justified", "minSamples", "rounds"]);
     return {
       name: text(item["name"], `${where}.name`),
       weight: positive(item["weight"], `${where}.weight`),
       justified: optional(item["justified"], `${where}.justified`, text),
+      minSamples: optional(item["minSamples"], `${where}.minSamples`, countFrom1),
+      rounds: optional(item["rounds"], `${where}.rounds`, countFrom1),
     };
   });
   if (inventory.length === 0) refuse("inventory", "must have an item");
   const hardLimits = list(of["hardLimits"], "hardLimits", (entry, where) => {
-    const limit = fields(entry, where, ["metric", "above"]);
+    const limit = fields(entry, where, ["metric", "atLeast"]);
     return {
       metric: text(limit["metric"], `${where}.metric`),
-      above: number(limit["above"], `${where}.above`),
+      atLeast: number(limit["atLeast"], `${where}.atLeast`),
     };
   });
   const emergency = optional(of["emergency"], "emergency", text);
@@ -254,9 +266,7 @@ export const parseDefinition = (value: unknown): Definition => {
   if (hours > 2) refuse("limits.hours", "must be 2 at most");
   return {
     name,
-    trackingIssue: optional(of["trackingIssue"], "trackingIssue", (issue, where) =>
-      count(issue, where, 1),
-    ),
+    trackingIssue: optional(of["trackingIssue"], "trackingIssue", countFrom1),
     score: {
       name: text(score["name"], "score.name"),
       better: better(score["better"], "score.better"),
@@ -298,7 +308,7 @@ export const readableMetrics = (report: unknown): Report["metrics"] => {
 
 /** A measurement's report, or an error that says what is wrong with it. */
 export const parseReport = (value: unknown): Report => {
-  const of = fields(value, "The report", ["failed", "versions", "items", "metrics"]);
+  const of = fields(value, "The report", ["failed", "versions", "items", "metrics", "unjudged"]);
   const failed = optional(of["failed"], "failed", text);
   // A measurement that failed may stop before it has the rest.
   const partial = (key: string, empty: unknown) =>
@@ -306,6 +316,9 @@ export const parseReport = (value: unknown): Report => {
   const versions = list(partial("versions", []), "versions", text);
   if (versions.length === 0 && failed === null) refuse("versions", "must name what was measured");
   const metrics = Object.entries((partial("metrics", {}) ?? {}) as Fields);
+  const unjudged = Object.entries(object(of["unjudged"] ?? {}, "unjudged"));
+  const both = metrics.find(([name]) => unjudged.some(([other]) => other === name));
+  if (both !== undefined) refuse(`"${both[0]}"`, "is both in metrics and unjudged");
   return {
     failed,
     versions,
@@ -339,6 +352,9 @@ export const parseReport = (value: unknown): Report => {
     metrics: Object.fromEntries(
       metrics.map(([name, metric]) => [name, number(metric, `metrics.${name}`)]),
     ),
+    unjudged: Object.fromEntries(
+      unjudged.map(([name, why]) => [name, text(why, `unjudged.${name}`)]),
+    ),
   };
 };
 
@@ -346,7 +362,7 @@ export const parseReport = (value: unknown): Report => {
 export const parseAttempt = (value: unknown): Attempt => {
   const of = fields(value, "The attempt", ["at", "item", "idea", "result", "pr"]);
   const result = oneOf(of["result"], "result", RESULTS);
-  const pr = optional(of["pr"], "pr", (number, where) => count(number, where, 1));
+  const pr = optional(of["pr"], "pr", countFrom1);
   if (pr === null && result !== "discarded") refuse("pr", `must be a number when ${result}`);
   return {
     at: date(of["at"], "at"),

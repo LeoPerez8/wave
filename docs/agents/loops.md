@@ -41,6 +41,7 @@ The program takes the first of these that applies:
 8. The uncovered weight is above the weighted gap of the problem row 9 would pick: cover the
    largest gap.
 9. A problem is outside the noise, or has shown for three rounds in a row: improve the worst.
+   An item's own `rounds` takes the place of both.
 10. Nothing.
 
 `damaged` names each record that couldn't be read, and why. A history line is skipped, so report it
@@ -143,7 +144,7 @@ The repo, its issues and its PRs are public.
 - **Security findings** go only to the owner's private thread, never to an issue. Their fixes
   follow the security patch rule in `AGENTS.md`.
 
-The history stays in `~/.wave/loops/<loop>/history.jsonl`. When unsure whether a number may be
+The history stays in `~/.wave/loops/<loop>/history.jsonl`, with each round's `metrics`. When unsure whether a number may be
 published, leave it out and say it is in the history.
 
 ## Telling the owner
@@ -163,8 +164,11 @@ exact fields and refuses anything else.
 - `coverage`: the samples, age in days and conditions (phones, networks) a measurement needs.
 - `inventory`: everything that should be measured, weighted by real use. Give a rare but critical
   item a minimum weight. `justified` says why an item stays uncovered: it still lowers coverage,
-  but the loop stops trying to cover it. Aim for about 95%.
-- `hardLimits` and `emergency`: metrics that must not go above a number, and what to do then.
+  but the loop stops trying to cover it. Aim for about 95%. `minSamples` replaces the coverage's for
+  one item, and `rounds` says how many rounds in a row must show its problem before one acts on it:
+  1 for an alarm, more for a number that one bad request can move.
+- `hardLimits` and `emergency`: metrics that must stay under `atLeast`, which is itself the limit,
+  and what to do when one doesn't.
 - `guardMetrics`: what a change may not make worse.
 - `paths`: what the loop may change. A folder ends in `/`.
 - `autonomy`: `{"level": "owner"}` never merges on its own; `{"level": "earned", "mergeOnly": "…"}`
@@ -181,6 +185,33 @@ exact fields and refuses anything else.
   unmeasured item needs only its `name` and a null `value`. Include items seen in use or in the code that
   the inventory lacks, with their `weight` if known: they lower
   coverage until someone adds them.
-- `metrics`: the numbers behind the hard limits and guard metrics.
+- `metrics`: the numbers behind the hard limits and guard metrics, and any a ticket needs.
+- `unjudged`: a hard limit's metric that was read but has too few samples to judge, with why. It
+  goes there instead of in `metrics`. A metric missing from both fails the measurement.
 
 Test `measure.ts` on recorded, invented input, with no network.
+
+## The backend loop
+
+`backend-speed` watches both Workers and the free tier. Until #2783 the older daily watch runs
+beside it, and only that one opens tickets and chats: don't act on this loop's `action` yet.
+
+- An item's value is a percentage of its alarm (`ALARM` in `report.ts`), so 100 is the line for all
+  of them. The hard limits are in the free tier's own units.
+- The last 24 hours count as one version once a day has passed since both Workers' newest deploys.
+  Until then the round reports a mixed window, and only a hard limit acts.
+- The routes and jobs come from the Workers' code on each run (`workers.ts`), so a new one is
+  uncovered at once. The PR that adds it also adds its line to the inventory, and a test asks for it.
+- The weights of the routes are calls times CPU, rounded, from the `wrangler tail` samples in
+  #2222, with 1 as the least. Cloudflare's analytics have no numbers by route, so each stays
+  uncovered. Remove the `justified` text when a Worker starts to report them.
+
+To compare it with the older watch, run the round soon after that one's daily run, then:
+
+```sh
+node scripts/loops/backend-speed/compare.ts
+```
+
+It prints each day both ran, with what each found, and keeps that in
+`~/.wave/loops/backend-speed/side-by-side.json`. `repeatRule` marks the one difference that is
+expected: slowest requests over 10 ms for three nights in a row.
