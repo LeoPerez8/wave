@@ -364,6 +364,20 @@ test("an item counts only when its measurement is reliable, recent, large and va
   }
 });
 
+test("an item measured in part is covered for that share only", () => {
+  const round = decide({
+    report: report([item("home", 150, { share: 0.5 }), item("search", 80), item("settings", 70)], {
+      notes: ["Half of home was read"],
+    }),
+  });
+  assert.equal(round.coverage, 0.7);
+  assert.deepEqual(round.uncovered, [
+    { name: "home", share: 0.3, why: "the measurement reached 50% of it" },
+  ]);
+  assert.deepEqual(chosen(round), { action: "cover", item: "home" });
+  assert.deepEqual(round.notes, ["Half of home was read"]);
+});
+
 test("an unmeasured item needs only its name and a null value", () => {
   const round = decide({
     report: report([...good, { name: "new page", value: null, weight: 25 }]),

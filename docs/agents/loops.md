@@ -177,10 +177,32 @@ exact fields and refuses anything else.
 - `versions`: every version in the window. More than one leads to no change, so start the window
   at the newest deploy.
 - `items`: each with `name`, `value`, `samples`, `measuredAt` and `conditions`, plus `unreliable`
-  with a reason when the number can't be trusted. A date in the future makes it unreliable too. An
+  with a reason when the number can't be trusted, and
+  `share` (up to 1) when the measurement reached only part of the item: the rest is uncovered. A date in the future makes it unreliable too. An
   unmeasured item needs only its `name` and a null `value`. Include items seen in use or in the code that
   the inventory lacks, with their `weight` if known: they lower
   coverage until someone adds them.
 - `metrics`: the numbers behind the hard limits and guard metrics.
+- `notes`, optional: what stands behind the numbers and what there was no time for. The round
+  prints and keeps them.
 
 Test `measure.ts` on recorded, invented input, with no network.
+
+## CI quality
+
+`scripts/loops/ci-quality/` puts small bugs in Core and the scripts, one at a time, and scores how
+many the tests catch. Each is written in a disposable copy of the commit in the system's temporary
+folder, which the round deletes. The next round deletes what a crash left.
+
+- **The notes are the evidence:** each `Missed:` names a file, a line and the change no test
+  noticed. The type checker and other packages' tests aren't run, so they may still catch it.
+- **A bug that changes nothing** can't be caught. Add it to `equivalents` in `known.json`, copied
+  from its note, with a `why` that shows it. Rounds skip it from then on. An entry whose line has
+  changed stops matching, and the notes say so. The target is below 100% for those not found yet.
+- **A test that can't run in a copy,** or is too slow to run for each bug, goes in `tests` in
+  `known.json`. The files it reaches get no bug and stay uncovered.
+- **The inventory's weights** count the merged `fix/` PRs that touched each kind of place. Where
+  bugs can be injected, the kinds of bug share that weight by how often the code could have each.
+  `node scripts/loops/ci-quality/measure.ts --inventory` prints it from today's history.
+- **A false failure** is a CI job that failed and then passed on the same commit. A check on the PR
+  itself, such as its base, can do that with nothing wrong in CI.

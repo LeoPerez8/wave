@@ -55,6 +55,8 @@ export type Report = {
   readonly versions: readonly string[];
   readonly items: readonly ReportItem[];
   readonly metrics: Readonly<Record<string, number>>;
+  /** What stands behind the numbers, and what the measurement had no time for. */
+  readonly notes: readonly string[];
 };
 
 export type ReportItem = {
@@ -69,6 +71,8 @@ export type ReportItem = {
       readonly conditions: readonly string[];
       /** Why the number can't be trusted, or null. */
       readonly unreliable: string | null;
+      /** How much of the item the measurement reached, up to 1. The rest is uncovered. */
+      readonly share: number;
     }
   /** Seen in use or in the code, without a measurement. */
   | { readonly value: null }
@@ -111,6 +115,8 @@ export type Round = {
   readonly limitsReached: readonly string[];
   readonly emergency: string | null;
   readonly guards: Readonly<Record<string, number | null>>;
+  /** The report's own. */
+  readonly notes: readonly string[];
   readonly openPrs: readonly number[];
   /** Earlier attempts on the chosen item. */
   readonly tried: readonly Attempt[];
@@ -161,6 +167,9 @@ const number = (value: unknown, where: string, min = -Infinity): number =>
 
 const positive = (value: unknown, where: string): number =>
   number(value, where, 0) > 0 ? (value as number) : refuse(where, "must be above 0");
+
+const upToOne = (value: unknown, where: string): number =>
+  positive(value, where) <= 1 ? (value as number) : refuse(where, "must be 1 at most");
 
 const count = (value: unknown, where: string, min = 0): number =>
   Number.isInteger(number(value, where, min)) ? (value as number) : refuse(where, "must be whole");
@@ -298,7 +307,7 @@ export const readableMetrics = (report: unknown): Report["metrics"] => {
 
 /** A measurement's report, or an error that says what is wrong with it. */
 export const parseReport = (value: unknown): Report => {
-  const of = fields(value, "The report", ["failed", "versions", "items", "metrics"]);
+  const of = fields(value, "The report", ["failed", "versions", "items", "metrics", "notes"]);
   const failed = optional(of["failed"], "failed", text);
   // A measurement that failed may stop before it has the rest.
   const partial = (key: string, empty: unknown) =>
@@ -319,6 +328,7 @@ export const parseReport = (value: unknown): Report => {
           "conditions",
           "unreliable",
           "weight",
+          "share",
         ]);
         const seen = {
           name: text(item["name"], `${where}.name`),
@@ -332,6 +342,7 @@ export const parseReport = (value: unknown): Report => {
           measuredAt: date(item["measuredAt"], `${where}.measuredAt`),
           conditions: list(item["conditions"], `${where}.conditions`, text),
           unreliable: optional(item["unreliable"], `${where}.unreliable`, text),
+          share: optional(item["share"], `${where}.share`, upToOne) ?? 1,
         };
       }),
       "items",
@@ -339,6 +350,7 @@ export const parseReport = (value: unknown): Report => {
     metrics: Object.fromEntries(
       metrics.map(([name, metric]) => [name, number(metric, `metrics.${name}`)]),
     ),
+    notes: optional(of["notes"], "notes", (notes, where) => list(notes, where, text)) ?? [],
   };
 };
 
