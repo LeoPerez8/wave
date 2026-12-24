@@ -1,8 +1,11 @@
 package expo.modules.wavenative.tags
 
 import com.sun.net.httpserver.HttpServer
+import java.io.ByteArrayInputStream
+import java.net.HttpURLConnection
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.URL
 import java.util.Collections
 import java.util.concurrent.Executors
 import org.junit.Assert.assertEquals
@@ -58,5 +61,23 @@ class CoverDownloadTest {
     } finally {
       server.stop(0)
     }
+  }
+
+  /** Android keeps the connection of an unclosed answer, with its buffers, after `disconnect` (#2753). */
+  @Test fun aRefusedCoverLeavesNoOpenAnswer() {
+    var closed = false
+    val refused = object : HttpURLConnection(URL("https://example.invalid/cover.jpg")) {
+      override fun connect() = Unit
+      override fun disconnect() = Unit
+      override fun usingProxy() = false
+      override fun getResponseCode() = 404
+      override fun getErrorStream() = object : ByteArrayInputStream(ByteArray(10)) {
+        override fun close() {
+          closed = true
+        }
+      }
+    }
+    assertThrows(IllegalStateException::class.java) { CoverDownload.fetch("https://example.invalid") { refused } }
+    assertTrue(closed)
   }
 }
