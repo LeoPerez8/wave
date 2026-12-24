@@ -56,19 +56,26 @@ test("the Library's layer build leaves its upkeep for after the first screen set
     store.indexOf("return LibraryStore.of("),
   );
   assert.ok(make.length > 0, "LibraryStore's make moved: update this guard");
-  const upkeep = make.indexOf("const startupUpkeep = Effect.gen");
-  assert.ok(upkeep >= 0, "LibraryStore's startupUpkeep is gone: update this guard");
+  // The taste's part runs as the layer builds too, up to the operations it returns.
+  const tasteStore = read("library/tasteStore.ts");
+  const taste = tasteStore.slice(tasteStore.indexOf("export const tasteStore = "));
+  const watch = taste.indexOf("const watchTaste");
+  assert.ok(watch >= 0, "the taste store's watchTaste is gone: update this guard");
+  const upkeep = taste.indexOf("const startupUpkeep = Effect.gen");
+  assert.ok(upkeep >= 0, "the taste store's startupUpkeep is gone: update this guard");
   const onBuild =
-    make.slice(0, make.indexOf("const watchTaste")) + make.slice(make.indexOf("\n  });\n", upkeep));
-  for (const step of [
-    "relinkCreditsIfUnlinked",
-    "keyRecordings",
-    "backfillRecordingTitles",
-    "watchTasteSources",
-    "keyFollowArtists",
-    "keyPlaylistMatchTitles",
-  ])
-    assert.doesNotMatch(onBuild, new RegExp(`\b${step}\b`), `${step} runs while the layer builds`);
+    make +
+    taste.slice(0, watch) +
+    taste.slice(taste.indexOf("\n  });\n", watch), upkeep) +
+    taste.slice(taste.indexOf("\n  });\n", upkeep), taste.indexOf("\n  return {\n"));
+  // Relinking credits and keying recordings and titles stay in the opening, which reads them
+  // (docs/performance/1359-emulator-block-check.md).
+  for (const step of ["watchTasteSources", "keyFollowArtists", "keyPlaylistMatchTitles"])
+    assert.doesNotMatch(
+      onBuild,
+      new RegExp(`\\b${step}\\b`),
+      `${step} runs while the layer builds`,
+    );
   assert.match(read("app/_layout.tsx"), /afterFirstSettled\("libraryUpkeep", runLibraryUpkeep\)/);
 });
 

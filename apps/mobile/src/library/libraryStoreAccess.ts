@@ -32,6 +32,8 @@ export class LibraryStoreError extends Data.TaggedError("LibraryStoreError")<{
 
 /** The block log's name for a read's own steps: its replay's (`backgroundWork.ts`). */
 export const LIBRARY_READ_REPLAY = "Library read replay";
+/** The block log's name for the steps that sum the play history while the kept totals settle. */
+export const PLAY_TOTALS_FALLBACK = "play totals fallback";
 
 /** A synchronous write on the JS thread, named for the block log (`runLibraryWrite`). */
 const writeAttempt = <A>(operation: string, run: () => A): Effect.Effect<A, LibraryStoreError> =>
@@ -179,6 +181,14 @@ export const libraryStoreAccess = (
   // Every write on this connection and others, as SQLite counts them: a scan's cleanup
   // (`filesGone`) with nothing written since the last one has nothing left to do.
   const writes = () => databaseWrites(db);
+  /** `writes`, or null when they can't be read: what a kept read is stamped with. */
+  const writesNow = (): string | null => {
+    try {
+      return writes();
+    } catch {
+      return null;
+    }
+  };
   return {
     db,
     attempt,
@@ -189,6 +199,7 @@ export const libraryStoreAccess = (
     readSteppedOffThread,
     writeAttempt,
     writes,
+    writesNow,
   };
 };
 
