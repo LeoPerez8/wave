@@ -1,5 +1,5 @@
 /**
- * What Home's Discover mixes section shows (docs/spec.md, "Discover mixes"):
+ * What Home's Artist mixes section shows (docs/spec.md, "Artist mixes"):
  * the mixes last built, as the owner's level blends them, a skeleton of
  * their row while none are saved yet, or nothing.
  */

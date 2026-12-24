@@ -210,6 +210,23 @@ describe("the tests a change reaches", () => {
   it("ignores documentation", () => {
     assert.deepEqual(pick("docs/spec.md", "apps/mobile/README.md"), []);
   });
+
+  it("runs a test marked always for every change, documentation included", () => {
+    const always = "scripts/ci/workflow.test.ts";
+    const marked = new Map([...scanners, [always, `// ci: always\n${scanners.get(always)}`]]);
+    for (const file of ["docs/spec.md", "docs/spec/dj.md", "apps/mobile/src/other.ts"]) {
+      const { tests } = selectAffected({ suites, imports, scanners: marked, changed: [file] });
+      assert.deepEqual([...tests].toSorted(), [...pick(file), always].toSorted(), file);
+    }
+  });
+
+  it("marks the spec's check, which any citation can break", () => {
+    const file = "scripts/ci/spec.test.ts";
+    const graph = importGraph([file]);
+    const real = { suites: loadSuites(), imports: graph, scanners: findScanners([file], graph) };
+    for (const changed of ["docs/spec.md", "apps/mobile/src/other.ts"])
+      assert.ok(selectAffected({ ...real, changed: [changed] }).tests.has(file), changed);
+  });
 });
 
 describe("CI shards", () => {

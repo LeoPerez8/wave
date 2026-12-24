@@ -2,7 +2,8 @@
 
 Read `docs/spec.md` first: it holds the goal, the glossary and a map to one file per area under
 `docs/spec/`, where the product decisions are. Then read the areas your task touches. The map also
-finds a section cited as `docs/spec.md` › Name. Work is tracked on GitHub
+finds a section cited by name. Before adding to the spec, read "What belongs in the spec" in
+`docs/spec.md`. Work is tracked on GitHub
 (`docs/agents/issue-tracker.md`); pick tickets whose blockers are closed. A spec is built
 with the `implement-spec` skill (`.agents/skills/implement-spec/SKILL.md`). Review and ship each spec in one PR. Use the same workflow for tickets explicitly grouped into one release. Keep independent releases separate.
 
