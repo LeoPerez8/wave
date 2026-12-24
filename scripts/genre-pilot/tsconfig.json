@@ -1,7 +1,9 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "types": ["node"]
+    "types": ["node"],
+    // As packages/client compiles, whose classifier genre-replay.ts runs.
+    "exactOptionalPropertyTypes": false
   },
   "include": ["*.ts"]
 }

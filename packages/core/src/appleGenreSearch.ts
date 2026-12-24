@@ -17,6 +17,7 @@ import {
   type SongLookup,
 } from "./lyricsAndGenre.ts";
 import { isSameRecording, type RecordingMatchSide } from "./recordingMatch.ts";
+import { isSameSpelledRecording, latinSpelling } from "./recordingSpelling.ts";
 import { isRecord } from "./storedJson.ts";
 
 /** Requests a device makes to the Search API in a minute at most: under the ~20 Apple states. */
@@ -49,7 +50,8 @@ const BRACKETED_GUEST = /\s*[([]\s*(?:feat|ft|featuring|with)\b\.?[^)\]]*[)\]]/g
 /**
  * The searches for [recording], in the order to try them until one finds the recording: its
  * title and whole credit, then its title without a bracketed guest and its first credited artist
- * (when that differs). None when the title or credit gives nothing to search.
+ * (when that differs), then the Latin spelling of a title or artist written in two scripts. None
+ * when the title or credit gives nothing to search.
  */
 export const appleSearchQueries = (recording: RecordingMatchSide): AppleSearchQuery[] => {
   const lookup = songLookup({
@@ -64,9 +66,13 @@ export const appleSearchQueries = (recording: RecordingMatchSide): AppleSearchQu
     title: lookup.title.replace(BRACKETED_GUEST, "").trim() || lookup.title,
     artist: splitCredit(lookup.artist)[0] ?? lookup.artist,
   };
-  return fallback.title === first.title && fallback.artist === first.artist
-    ? [first]
-    : [first, fallback];
+  const latin = latinSpelling(lookup.title, lookup.artist);
+  const queries = [first, fallback, ...(latin === null ? [] : [latin])];
+  return queries.filter(
+    (query, index) =>
+      queries.findIndex((other) => other.title === query.title && other.artist === query.artist) ===
+      index,
+  );
 };
 
 /** A song in a Search API response, as matching compares it, with its primary genre. */
@@ -184,12 +190,17 @@ export interface AppleGenreFinding {
   readonly genreNames: readonly string[];
 }
 
-/** The tracks of [tracks] that are [recording] (`isSameRecording`) and their genres. */
+/**
+ * The tracks of [tracks] that are [recording] (`isSameRecording`, or `isSameSpelledRecording` when
+ * none is) and their genres.
+ */
 export const appleStrictGenreNames = (
   recording: RecordingMatchSide,
   tracks: readonly AppleSearchTrack[],
 ): AppleGenreFinding => {
-  const matches = tracks.filter((track) => isSameRecording(recording, track));
+  const strict = tracks.filter((track) => isSameRecording(recording, track));
+  const matches =
+    strict.length > 0 ? strict : tracks.filter((track) => isSameSpelledRecording(recording, track));
   const names = new Map<string, string>();
   for (const { genreName } of matches)
     if (genreName !== null && !names.has(genreName.toLowerCase()))

@@ -1820,6 +1820,7 @@ export {
   healthAlbumMatch,
   healthRetry,
   pickFoundLyrics,
+  pickDeezerGenreRecording,
   pickDeezerRecording,
   pickDeezerTrack,
   pickDeezerVideoAlbum,
@@ -1838,6 +1839,7 @@ export {
   isSameRecording,
   recordingVersionMarkers,
 } from "./recordingMatch.ts";
+export { isSameSpelledRecording, latinSpelling } from "./recordingSpelling.ts";
 export type { RecordingMatchSide } from "./recordingMatch.ts";
 export { resolveRecordingCandidate } from "./recordingResolver.ts";
 export type { RecordingCandidate, RecordingResolution } from "./recordingResolver.ts";
