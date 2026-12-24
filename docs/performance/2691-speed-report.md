@@ -89,10 +89,53 @@ Median share of the UI, render and JavaScript threads' CPU over 18 switches in B
 | Home      | 6        | 9%  | 72%    | 19%        |
 
 Emptying the JavaScript thread would remove at most about a fifth of this CPU. That bounds CPU, not
-the time to first content, which has not been measured. What the render thread draws has not been
-broken down either.
+the time to first content.
 
-In one B arm, 2 of 10 tab switches also re-rendered Home's content (24 tile layout effects each).
+### What the render thread draws on a tab switch
+
+From one Perfetto trace of B: 10 switches, 1.2 seconds after each tap, on
+`wave-marquee, fast profile: 4 cores on 4 host CPUs, GPU host, 6144 MB`. The trace was on and the PC
+had about 1.9 cores of other work, so read this as proportions and counts.
+
+- The emulator has no measured verdict, so it showed the tab slide and glass. A phone measured weak
+  skips the slide, and draws opaque bars unless the owner turned Full glass on. This section is about
+  a phone with full effects.
+- The render thread drew 102 frames, about 10 for each switch. In most of them the whole tab screen
+  moved, so it was drawn again.
+- Each frame held about 19 render passes, 23 framebuffer changes and 49 rectangle fills.
+- 75 of the 102 frames also drew the glass three times: mini player, tab bar and Search. All three
+  share one recording of the screen, but each blurs its own copy, so the GPU works on it three times.
+- The main thread mostly waited for the render thread.
+- Texture uploads were small, and no shader compile appeared among the 32 largest entries.
+
+Passes, frame count, blur and full-screen redraws are properties of what Wave asks for, so they should
+carry over to a phone. The driver calls (`rcCreateSyncKHR`, `glBufferDataSyncAEMU` and the other
+`encode` entries) are the emulator passing commands to the PC, and should not. The emulator's
+milliseconds for blur say nothing about a weak phone's GPU.
+
+### Why tab switches walk so much context
+
+An instrumented copy of B's bundle logged every context walk over 24 switches. Each switch walked
+about 26,000 to 29,000 nodes of React's tree.
+
+| Context                                                   | Nodes walked per switch | Readers found |
+| --------------------------------------------------------- | ----------------------- | ------------- |
+| expo-router's routing queue (`routingQueueContext.js:66`) | about 13,000            | none          |
+| react-navigation's focus, state and tab contexts          | about 7,000 to 11,000   | some          |
+| react-native-screens' `TransitionProgressContext`         | about 2,900             | none          |
+
+The routing queue is the largest. Its provider changes value when a navigation enters the queue and
+again when it leaves, and each change walks the mounted screens.
+
+### Why Home re-rendered on tab switches
+
+Home's content re-rendered on all 24 switches, not on 2 of 10 as first recorded. `useSnapshotted`
+(`apps/mobile/src/home/homeSnapshot.ts`) listens for a finger while it still holds the saved snapshot.
+The React Compiler kept the first copy, so the snapshot never went away, and every touch drew the
+saved lists and then the read ones. The earlier count came from render spans, which need a committed
+layout effect; Home is hidden for part of a switch, which probably hid the rest.
+
+`d53abd487` (#2733) fixed this in v2.23.3-ti. B does not have it, so B's tab times include this cost.
 
 ### Costs found in the code
 
@@ -100,8 +143,7 @@ In one B arm, 2 of 10 tab switches also re-rendered Home's content (24 tile layo
   Core's slicer reads it about once a millisecond (`packages/core/src/backgroundWork.ts:76`). In a
   start-up profile this loop made 44% of all clock reads, and clock reads were 10% of all samples.
 - `propagateContextChanges` and `propagateParentContextChanges` take 8% to 13% of the JavaScript of
-  a tab switch: React walking mounted trees after a context value changed. Which context is not
-  known yet.
+  a tab switch. The contexts are named above.
 - `selectReleaseAnswers` (`packages/client/src/db/releaseDates.ts:71`) was 26% of the samples after
   opening Now Playing. It is background work that landed there, not part of the opening.
 - `rememberPathStates` (`packages/core/src/pathStates.ts:55`) was 11% of Library > Playlists.
@@ -110,5 +152,5 @@ In one B arm, 2 of 10 tab switches also re-rendered Home's content (24 tile layo
 
 - Every before/after time of a tap, a screen or a launch.
 - Stats: the profile session did not find it on Home.
-- The start-up profile by screen, the render thread's own costs, and the cost of covers.
+- The start-up profile by screen, and the cost of covers.
 - Sort keys, date formatting and the queue save, on Hermes.
