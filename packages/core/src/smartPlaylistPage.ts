@@ -121,8 +121,9 @@ export interface SmartPlaylistCounted {
 }
 
 /**
- * The count line under a smart playlist's ✦ line: "38 songs · 2 h 41 min", then "· 3 missing"
- * while some of its Library songs are missing from the phone; "Updating…" while the owner's new rules'
+ * The count line under a smart playlist's ✦ line: "38 songs · 2 h 41 min", then, on Forgotten
+ * favorites, Just arrived and Never played, "· 3 missing" while some of its Library songs are
+ * missing from the phone; "Updating…" while the owner's new rules'
  * list is on its way ([updating], `smartPlaylistOnPage`) or one with the owner's rules waits for
  * its first read; a list that reads the network says it's looking (`madeForYouLoading`); null
  * for an empty list, whose page says why instead.
@@ -144,7 +145,8 @@ export const smartPlaylistCountLine = (
   const count = `${strings.library.songCount(playlist.songs.length)} · ${
     listDuration(counted.durationMs, strings.library) ?? strings.library.minutes(1)
   }`;
-  return counted.missing === 0
+  // Throwbacks, New releases for you and Global top keep phase 1's line.
+  return counted.missing === 0 || !isSmartRulesId(playlist.id)
     ? count
     : `${count} · ${strings.madeForYou.notHere(counted.missing)}`;
 };

@@ -227,6 +227,20 @@ test("the count line: the songs, their length and how many are missing from the 
   );
 });
 
+test("Throwbacks, New releases for you and Global top keep phase 1's count line, missing songs or not", () => {
+  const songs = [{ source: "library", track: { id: 1 } }] as const;
+  const facts = { durationMs: 3 * 60_000, missing: 1 };
+  for (const id of ["throwback-1y", "releases-for-you", "global-top"] as const) {
+    const list = { id, status: "ready", songs } as const;
+    assert.equal(smartPlaylistCountLine(list, false, facts, en), "1 song · 3 min", id);
+    assert.equal(smartPlaylistCountLine(list, false, facts, ptBR), "1 música · 3 min", id);
+  }
+  for (const id of ["forgotten-favorites", "just-arrived", "never-played"] as const) {
+    const list = { id, status: "ready", songs } as const;
+    assert.equal(smartPlaylistCountLine(list, false, facts, en), "1 song · 3 min · 1 missing", id);
+  }
+});
+
 test("the count line says Updating… while the new list is worked out, in place of the old count", () => {
   const list = forgotten(listsWith(unplayed(1)));
   const facts = { durationMs: 12 * 60_000, missing: 1 };
