@@ -252,14 +252,12 @@ const colourRemoved = async (): Promise<void> => {
   await themeShown();
   const { removeSavedInk } = await import("@/settings/theme");
   removeSavedInk("primary", SAVED[1]);
-  await undoToast(({ settings }) => settings.colourRemoved);
 };
 
 const themeRestored = async (): Promise<void> => {
   await themeShown();
   const { resetTheme } = await import("@/settings/theme");
   await resetTheme(async () => "alternative");
-  await undoToast(({ settings }) => settings.defaultsRestored);
 };
 
 export const UNDO_SCENARIOS: readonly CanvasScenario[] = [

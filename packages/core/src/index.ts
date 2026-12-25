@@ -896,6 +896,7 @@ export {
   readThemeChoice,
   removeSavedInk,
   resetThemeChoice,
+  restoreSavedInk,
   sameThemeChoice,
   sameThemeColours,
   samePageTopColours,
@@ -940,6 +941,7 @@ export {
   launcherIconSwitch,
   isDefaultThemeState,
   resolveThemeChange,
+  undoThemeReset,
 } from "./launcherIcon.ts";
 export { INK_PALETTE, inkPairs, PASTEL_CHROMA_THRESHOLD, inkPairFor } from "./inkPalette.ts";
 export type { PaletteInk, InkPair } from "./inkPalette.ts";
@@ -949,6 +951,7 @@ export type {
   LauncherIconSwitch,
   StartingIconState,
   ThemeState,
+  ThemeStateChange,
 } from "./launcherIcon.ts";
 export { launchSplashThemes, launchTheme, paletteSplashThemeFor } from "./launchTheme.ts";
 export type { LaunchColors, LaunchSplashTheme, LaunchTheme } from "./launchTheme.ts";

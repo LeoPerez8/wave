@@ -43,11 +43,10 @@ import { useSyncExternalStore } from "react";
 import { currentLocalisation } from "@/localisation/localisation";
 import { showToast } from "@/overlay/toast";
 import {
-  applySyncedSetting,
+  keepSyncedSetting,
   onBeforeSyncedSettingChange,
   persistedSetting,
   previewSyncedSetting,
-  stampSyncedSetting,
   syncedSettingValue,
 } from "@/lib/persistedSetting";
 
@@ -93,8 +92,7 @@ const keep = (stored: Partial<StoredAppearance>): void => {
   for (const field of FIELDS) {
     const value = stored[field];
     if (value === undefined) continue;
-    applySyncedSetting(KEYS[field], value);
-    stampSyncedSetting(KEYS[field]);
+    keepSyncedSetting(KEYS[field], value);
   }
 };
 

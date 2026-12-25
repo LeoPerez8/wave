@@ -117,6 +117,16 @@ export const applySyncedSetting = (key: string, stored: string | null): boolean 
 };
 
 /**
+ * Keeps [stored] for the synced setting [key] as a change made here, told to the Wave account.
+ * Unlike the setting's `set`, it changes the kept value under a preview, which goes on: a Look
+ * applying, and Undo.
+ */
+export const keepSyncedSetting = (key: string, stored: string | null): void => {
+  applySyncedSetting(key, stored);
+  stampSyncedSetting(key);
+};
+
+/**
  * Shows [stored] for the synced setting [key] across the app without keeping
  * it (a Look's preview): readers get it, but nothing is written, the Wave
  * account pushes and pulls the kept value underneath, and Wave opens in the
