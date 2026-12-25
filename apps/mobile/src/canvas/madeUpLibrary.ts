@@ -83,3 +83,16 @@ export const madeUpLibrary = (library: MadeUpLibrary) => {
   );
   return { covers, tracks };
 };
+
+/**
+ * Marks every artist's photo as already looked up and not found, as a phone that had looked them
+ * up would: the made-up artists exist nowhere, and the lookup that runs once the launch scan
+ * ends would ask the network for each of them.
+ */
+export const madeUpArtistsLookedUp = async (): Promise<void> => {
+  const { canvasDatabase } = await import("./canvasDatabase");
+  canvasDatabase().exec(
+    `INSERT OR IGNORE INTO artist_photos (artist_key, outcome, checked_at)
+       SELECT key, 'unmatched', ${Date.now()} FROM artists`,
+  );
+};
