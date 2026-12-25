@@ -10,7 +10,7 @@ import {
 import { isNotNull } from "drizzle-orm";
 import type { IndexedTrack } from "../types.ts";
 import type { LibraryDatabase } from "./database.ts";
-import { creditSplits } from "./credits.ts";
+import { creditSplits, creditRuleChanged } from "./credits.ts";
 import { saveBatch, pruneOrphans } from "./save.ts";
 import { leaveFiles } from "./missingSongs.ts";
 import { linkPlaylistEntries } from "./playlists.ts";
@@ -104,7 +104,7 @@ export const desktopScanIndex = (db: LibraryDatabase, platform: string) => {
             Date.now(),
           );
         }
-        if (changed || missing.length > 0) pruneOrphans(tx, splits);
+        if (changed || missing.length > 0 || creditRuleChanged(tx)) pruneOrphans(tx, splits);
         if (changed) linkPlaylistEntries(tx, Date.now());
       });
     },
