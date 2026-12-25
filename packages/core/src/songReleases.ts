@@ -94,15 +94,31 @@ const gluedTitle = (title: string): string => {
   return /\p{Script=Latin}/u.test(glued) ? glued.replace(/[^\p{Script=Latin}\p{N}]/gu, "") : glued;
 };
 
-/** Which part of a piece a title names ("Part 2", "Interlude"): another part is another song. */
-const partOf = (title: string): string =>
+/** Numbers a title may spell out, in English or Portuguese. */
+const NUMBERS = new Map(
   [
-    ...title
-      .toLowerCase()
-      .matchAll(
-        /\b(?:(?:part|parte|pt)\b\.?\s*(\d+|[ivx]+|one|two|three|four|five|um|uma|dois|duas|três|tres|quatro|cinco)\b|(reprise|interlude|commentary|skit)\b)/gu,
-      ),
-  ]
+    ["one", "um", "uma", "i"],
+    ["two", "dois", "duas", "ii"],
+    ["three", "três", "tres", "iii"],
+    ["four", "quatro", "iv"],
+    ["five", "cinco", "v"],
+    ["six", "seis", "vi"],
+    ["seven", "sete", "vii"],
+    ["eight", "oito", "viii"],
+    ["nine", "nove", "ix"],
+    ["ten", "dez", "x"],
+  ].flatMap((names, index) => names.map((name) => [name, String(index + 1)] as const)),
+);
+
+/** "Part 2", "Pt. B" or "Interlude"; "Part. Lua" credits a guest. */
+const PART = new RegExp(
+  `\\b(?:(?:part|parte|pt)\\b\\.?\\s*(\\d+|[a-z]|[ivx]+|${[...NUMBERS.keys()].join("|")})|(reprise|interlude|commentary|skit))(?![\\p{L}\\p{N}])`,
+  "gu",
+);
+
+/** Which part of a piece a title names: another part is another song. */
+const partOf = (title: string): string =>
+  [...title.toLowerCase().matchAll(PART)]
     .map(([, number, piece]) => (number === undefined ? piece : (NUMBERS.get(number) ?? number)))
     .join();
 
@@ -131,28 +147,25 @@ const isTitled = (song: SongLookup, listed: string): boolean => {
 const isSong = (song: SongLookup, release: Pick<SongRelease, "title" | "artist">): boolean =>
   isSongsArtist(song, release.artist) && isTitled(song, release.title);
 
-/** Numbers a title may spell out, in English or Portuguese. */
-const NUMBERS = new Map(
-  [
-    ["one", "um", "uma", "i"],
-    ["two", "dois", "duas", "ii"],
-    ["three", "três", "tres", "iii"],
-    ["four", "quatro", "iv"],
-    ["five", "cinco", "v"],
-  ].flatMap((names, index) => names.map((name) => [name, String(index + 1)] as const)),
-);
+/** A title's words, its numbers as digits: "One, Two Go" and "1, 2 Go" share them. */
+const spokenWords = (title: string): string[] =>
+  wordsOf(titleName(title)).map((word) => NUMBERS.get(word) ?? word);
 
-/** A title's words, numbers as digits and stray letters aside: "One, Two Go" and "1, 2 Go" share them. */
-const spokenTitle = (title: string): string =>
-  wordsOf(title)
-    .map((word) => NUMBERS.get(word) ?? word)
-    .filter((word) => word.length > 1 || /\d/u.test(word))
-    .join(" ");
+const isNumber = (word: string): boolean => /\d/u.test(word);
 
-/** Whether [listed] is the song's title with its numbers or stray letters written another way. */
-const isSpokenAlike = (song: SongLookup, listed: string): boolean =>
-  isSamePiece(song.title, listed) &&
-  spokenTitle(titleName(listed)) === spokenTitle(titleName(healthSearch(song).title));
+/**
+ * Whether [listed] is the song's title with its numbers written another way, or with a stray letter
+ * the other lacks. "Plan A" and "Plan B" are two songs.
+ */
+const isSpokenAlike = (song: SongLookup, listed: string): boolean => {
+  const titles = [spokenWords(healthSearch(song).title), spokenWords(listed)];
+  const telling = titles.map((words) => words.filter((word) => word.length > 1 || isNumber(word)));
+  const mayStray =
+    titles.every((words) => words.some(isNumber)) ||
+    titles.some((words, index) => words.length === telling[index]?.length);
+  const [mine, theirs] = (mayStray ? telling : titles).map((words) => words.join(" "));
+  return mine !== "" && mine === theirs && isSamePiece(song.title, listed);
+};
 
 /** Whether [release] is the song on its own album, its title spelled another way. */
 const isRespelled = (song: SongLookup, release: SongRelease): boolean =>
@@ -369,7 +382,10 @@ export const songReleasePlace = (
     if (single === undefined && known !== null && known !== 1) return null;
     // Further down its release it is an album's title track, dated with it.
     if (single !== undefined && single.trackNumber !== 1)
-      return { ...placeOf(single), year: single.year };
+      return {
+        ...placeOf(single),
+        year: isSameEdition(single.album, song.album ?? "") ? single.year : null,
+      };
     return {
       trackNumber: 1,
       discNumber: null,
@@ -379,9 +395,13 @@ export const songReleasePlace = (
 
   const isOwnEdition = (release: SongRelease) =>
     isSameEdition(release.album, song.album ?? "") && isSameVersion(song, release);
-  // The album is out live only, and this is its recording: the tag just doesn't say live.
-  const isOnlyLive = (release: SongRelease) =>
-    !isLive(song) && versions.length === 0 && lengthGap(song, release) <= UNSAID_LIVE_MS;
+  // The live album's recording, whose tag just doesn't say live.
+  const isLiveCut = (release: SongRelease) =>
+    !isLive(song) &&
+    isLive(release) &&
+    isAlikeAlbum(song, release.album) &&
+    lengthGap(song, release) <= UNSAID_LIVE_MS;
+  const studioGap = Math.min(...versions.map((release) => lengthGap(song, release)));
   const alike =
     own !== null && own.trackNumber !== null && isAlikeAlbum(song, own.album)
       ? own
@@ -389,7 +409,8 @@ export const songReleasePlace = (
           [...named, ...releases.filter((release) => isRespelled(song, release))].filter(
             (release) =>
               release.trackNumber !== null &&
-              (isLive(song) === isLive(release) || isOnlyLive(release)) &&
+              (isLive(song) === isLive(release) ||
+                (isLiveCut(release) && studioGap > SAME_RECORDING_MS)) &&
               lengthGap(song, release) <=
                 (isSameVersion(song, release) ? SAME_ALBUM_CUT_MS : SAME_RECORDING_MS),
           ),
@@ -400,6 +421,8 @@ export const songReleasePlace = (
 
   if (song.album === null) return null;
   if (own !== null) return movedTo(own);
+  if (found.some((release) => isLiveCut(release) && lengthGap(song, release) < studioGap))
+    return null;
   // Loose files share an album that only repeats the artist; one YouTube Music lacks is that.
   const repeated = isNamedAsArtist(song);
   if (listing !== "without" && !(listing === "missing" && (alone || repeated))) return null;
