@@ -340,6 +340,7 @@ export const playbackTextEn = {
   allExplicitNotPlayed: "Didn't play: every song is explicit.",
   allExplicitNotAdded: "Didn't add: every song is explicit.",
   lyricsOnline: "Lyrics online",
+  showAll: "Show all",
   /** Hold actions of Now Playing's transport, as TalkBack offers them (story 38d). */
   restartTheSong: "Restart",
   forwardFiveSeconds: "Forward 5 seconds",

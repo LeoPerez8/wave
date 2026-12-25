@@ -205,7 +205,7 @@ const pluralOf = (plural: string, word: string): boolean => plural === `${word}s
  * A title of fewer than two words, a word with a digit, or a word and its plural ("Bad
  * Girls" and "Bad Girl") never nearly matches.
  */
-const nearlySameTitle = (a: string, b: string): boolean => {
+export const nearlySameTitle = (a: string, b: string): boolean => {
   const wordsA = a.split(" ").filter((w) => w !== "");
   const wordsB = b.split(" ").filter((w) => w !== "");
   if (wordsA.length < 2 || wordsA.length !== wordsB.length) return false;
