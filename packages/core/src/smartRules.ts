@@ -18,6 +18,20 @@
 import type { Catalogue } from "./catalogueEn.ts";
 import type { MadeForYouListening } from "./madeForYou.ts";
 import { byAdded, dailyDrawScore, localDayStart, monthsBefore } from "./madeForYouDays.ts";
+import {
+  hasKeys,
+  NO_VALUE,
+  type Day,
+  type FieldDefinition,
+  type ValueKind,
+} from "./smartRuleKinds.ts";
+import {
+  SONG_FIELDS,
+  smartSongRulePhrase,
+  smartSongRuleValue,
+  type SmartSongFacts,
+  type SmartSongRule,
+} from "./smartSongRules.ts";
 import { isRecord } from "./storedJson.ts";
 import { SYNCED_VALUE_MAX } from "./syncedBuckets.ts";
 import { listDuration } from "./time.ts";
@@ -55,6 +69,7 @@ export interface SmartPeriod {
  *   another never-played song isn't "more than" anything. "Never" keeps a
  *   song first played today until tomorrow.
  * - Date added: in the last period, more than a period ago.
+ * - Release date, Duration, File quality and Plays: `SmartSongRule`.
  */
 export type SmartRule =
   | { readonly field: "favorite"; readonly op: "is" | "isNot"; readonly value: null }
@@ -64,7 +79,8 @@ export type SmartRule =
       readonly value: SmartPeriod;
     }
   | { readonly field: "lastPlayed"; readonly op: "never"; readonly value: null }
-  | { readonly field: "added"; readonly op: "inTheLast" | "moreThan"; readonly value: SmartPeriod };
+  | { readonly field: "added"; readonly op: "inTheLast" | "moreThan"; readonly value: SmartPeriod }
+  | SmartSongRule;
 
 /** A rule's field. */
 export type SmartField = SmartRule["field"];
@@ -104,7 +120,7 @@ export type StoredSmartRules =
   | { readonly kind: "newer"; readonly stored: string };
 
 /** A Library song's light row as the owner's rules read it: its listening and its length. */
-export interface SmartSong extends MadeForYouListening {
+export interface SmartSong extends MadeForYouListening, SmartSongFacts {
   readonly durationMs: number;
 }
 
@@ -154,12 +170,6 @@ const MAX_COUNT = 10_000;
 const isCount = (value: unknown): value is number =>
   typeof value === "number" && Number.isInteger(value) && value > 0 && value <= MAX_COUNT;
 
-/** Whether [record] has exactly the keys [keys]. */
-const hasKeys = (record: Readonly<Record<string, unknown>>, keys: readonly string[]): boolean => {
-  const own = Object.keys(record);
-  return own.length === keys.length && keys.every((key) => own.includes(key));
-};
-
 const readPeriod = (value: unknown): SmartPeriod | null =>
   isRecord(value) &&
   hasKeys(value, ["count", "unit"]) &&
@@ -168,29 +178,11 @@ const readPeriod = (value: unknown): SmartPeriod | null =>
     ? { count: value.count, unit: value.unit as SmartPeriod["unit"] }
     : null;
 
-/**
- * What each field this Wave knows does: its operators, the value each takes
- * (a period, or none), the rule Add Rule starts it with, and which songs a
- * rule of it matches.
- */
-interface FieldDefinition {
-  /** Its operators, each with the value it takes. */
-  readonly ops: Readonly<Record<string, "period" | "none">>;
-  /** The rule Add Rule adds. */
-  readonly added: SmartRule;
-  /** Which songs [rule] matches at [day] (`dayOf`). */
-  readonly matches: (rule: SmartRule, day: Day) => (song: SmartSong) => boolean;
-}
-
-/** The moment the rules run at, and where a period before it starts and ends. */
-interface Day {
-  /** Local midnight of today. */
-  readonly today: number;
-  /** Local midnight of the day [period] before today. */
-  readonly start: (period: SmartPeriod) => number;
-  /** Local midnight after that day: a moment on that day or earlier is "more than" it. */
-  readonly end: (period: SmartPeriod) => number;
-}
+/** A period's value: one this Wave reads, else 6 months when an operator switches to one. */
+const PERIOD: ValueKind = {
+  read: (value) => readPeriod(value) ?? undefined,
+  carry: (old) => readPeriod(old) ?? { count: 6, unit: "month" },
+};
 
 const dayOf = (now: number): Day => {
   const dayBefore = (period: SmartPeriod, after: number): number => {
@@ -222,14 +214,19 @@ const lastActivity = (song: SmartSong): number | null => song.lastCountedAt ?? s
 
 const periodOf = (rule: SmartRule): SmartPeriod => rule.value as SmartPeriod;
 
-const FIELDS: Readonly<Record<SmartField, FieldDefinition>> = {
+/**
+ * What each field this Wave knows does (`FieldDefinition`): its operators and the value each
+ * takes, the rule Add Rule starts it with, and which songs a rule of it matches at [day]
+ * (`dayOf`). Release date, Duration, File quality and Plays are `smartSongRules.ts`'s.
+ */
+const FIELDS: Readonly<Record<SmartField, FieldDefinition<SmartRule, SmartSong>>> = {
   favorite: {
-    ops: { is: "none", isNot: "none" },
+    ops: { is: NO_VALUE, isNot: NO_VALUE },
     added: { field: "favorite", op: "is", value: null },
     matches: (rule) => (song) => (song.starredAt !== null) === (rule.op === "is"),
   },
   lastPlayed: {
-    ops: { moreThan: "period", inTheLast: "period", never: "none" },
+    ops: { moreThan: PERIOD, inTheLast: PERIOD, never: NO_VALUE },
     added: { field: "lastPlayed", op: "moreThan", value: { count: 6, unit: "month" } },
     matches: (rule, day) => {
       if (rule.op === "never") return (song) => neverPlayed(song, day.today);
@@ -245,7 +242,7 @@ const FIELDS: Readonly<Record<SmartField, FieldDefinition>> = {
     },
   },
   added: {
-    ops: { inTheLast: "period", moreThan: "period" },
+    ops: { inTheLast: PERIOD, moreThan: PERIOD },
     added: { field: "added", op: "inTheLast", value: { count: 30, unit: "day" } },
     matches: (rule, day) => {
       if (rule.op === "inTheLast") {
@@ -256,6 +253,10 @@ const FIELDS: Readonly<Record<SmartField, FieldDefinition>> = {
       return (song) => song.addedAt < end;
     },
   },
+  ...(SONG_FIELDS as unknown as Record<
+    SmartSongRule["field"],
+    FieldDefinition<SmartRule, SmartSong>
+  >),
 };
 
 const isField = (field: unknown): field is SmartField =>
@@ -268,11 +269,8 @@ const readRule = (value: unknown): SmartRule | null => {
   }
   const { op } = value;
   if (typeof op !== "string" || !Object.hasOwn(FIELDS[value.field].ops, op)) return null;
-  if (FIELDS[value.field].ops[op] === "none") {
-    return value.value === null ? ({ field: value.field, op, value: null } as SmartRule) : null;
-  }
-  const period = readPeriod(value.value);
-  return period === null ? null : ({ field: value.field, op, value: period } as SmartRule);
+  const read = FIELDS[value.field].ops[op]!.read(value.value);
+  return read === undefined ? null : ({ field: value.field, op, value: read } as SmartRule);
 };
 
 const readLimit = (value: unknown): SmartLimit | null | undefined => {
@@ -458,6 +456,8 @@ const phrase = (rule: SmartRule, strings: Catalogue): string => {
         : line.lastPlayed[rule.op](rule.value.count, rule.value.unit);
     case "added":
       return line.added[rule.op](rule.value.count, rule.value.unit);
+    default:
+      return smartSongRulePhrase(rule, strings);
   }
 };
 
@@ -506,6 +506,8 @@ export const smartRuleText = (rule: SmartRule, strings: Catalogue): SmartRuleTex
             ? texts.value.never
             : texts.value[rule.op](rule.value.count, rule.value.unit),
       };
+    default:
+      return { field, value: smartSongRuleValue(rule, strings) };
   }
 };
 
@@ -557,19 +559,19 @@ export const smartRuleOps = <F extends SmartField>(field: F): readonly SmartOp<F
   Object.keys(FIELDS[field].ops) as SmartOp<F>[];
 
 /**
- * [rule] with [op] and, for an operator that takes a period, [period] (or
- * the one it had, or 6 months).
+ * [rule] with [op] and, for an operator that takes a value, [value] when it's one (a period, a
+ * year, a number…), else what it keeps of the value it had, else the operator's default (6
+ * months for a period).
  */
 export const smartRuleWith = (
   rule: SmartRule,
   op: string,
-  period: SmartPeriod | null = null,
+  value: unknown = undefined,
 ): SmartRule => {
   const kind = FIELDS[rule.field].ops[op];
   if (kind === undefined) return rule;
-  if (kind === "none") return { field: rule.field, op, value: null } as SmartRule;
-  const value = period ?? (rule.value as SmartPeriod | null) ?? { count: 6, unit: "month" };
-  return { field: rule.field, op, value } as SmartRule;
+  const read = value === undefined ? undefined : kind.read(value);
+  return { field: rule.field, op, value: read ?? kind.carry(rule.value) } as SmartRule;
 };
 
 /** The periods the time card offers: 1 week, 1 month, 3 and 6 months, 1 and 2 years. */

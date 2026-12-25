@@ -1,4 +1,5 @@
 import type { smartRulesEn } from "./smartRulesEn.ts";
+import { smartSongRulesPtBr } from "./smartSongRulesPtBr.ts";
 
 type Unit = "day" | "week" | "month" | "year";
 
@@ -89,5 +90,6 @@ export const smartRulesPtBr: typeof smartRulesEn = {
     all: " · ",
     any: " ou ",
   },
+  song: smartSongRulesPtBr,
   newer: "Esta playlist usa uma regra mais nova",
 };

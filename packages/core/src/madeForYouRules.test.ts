@@ -538,8 +538,8 @@ test("Add Rule lists every field in its two groups, those not built yet marked",
       fields.map(({ name, built }) => `${name}${built ? "" : "?"}`),
     ]),
     [
-      ["song", ["genre?", "artist?", "album?", "released?", "duration?", "quality?"]],
-      ["listening", ["favorite", "plays?", "lastPlayed", "added"]],
+      ["song", ["genre?", "artist?", "album?", "released", "duration", "quality"]],
+      ["listening", ["favorite", "plays", "lastPlayed", "added"]],
     ],
   );
   assert.equal(ptBR.smartRules.groups.song, "A música");
