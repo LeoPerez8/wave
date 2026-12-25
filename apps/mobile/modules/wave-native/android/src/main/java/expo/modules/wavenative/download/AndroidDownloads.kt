@@ -254,10 +254,15 @@ class AndroidDownloads private constructor(private val context: Context) {
   }
 
   /** Cancel All: the songs [ids] (Settings › Downloads' count), or every song not downloaded yet (null: the notification). */
-  fun cancelAll(ids: List<String>?) {
-    jobs.cancelAll(ids, transport)
-    changed(); settlePausedNotice()
-  }
+  fun cancelAll(ids: List<String>?): DurableDownloads.Removal? =
+    jobs.cancelAll(ids, transport).also { changed(); settlePausedNotice() }
+
+  /** Clears the failures [ids] from the journal. */
+  fun clearFailed(ids: List<String>): DurableDownloads.Removal? = jobs.clearFailed(ids).also { changed() }
+
+  /** Undo of [cancelAll] or [clearFailed]: the service starts again if it stopped. */
+  fun restore(token: String, leave: List<String>): Int? =
+    jobs.restore(token, leave).also { changed(); requestService() }
 
   /** Cancel, from Settings › Downloads: the song [id] for every requester. */
   fun cancel(id: String) {
