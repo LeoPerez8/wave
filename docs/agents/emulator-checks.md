@@ -215,6 +215,9 @@ step is left out of the comparison, and the report counts them per arm: a Wave t
   to the end of the step's window, less its idle rate, never under 0
   (`/proc/<pid>/task/*/schedstat`; the raw figure is kept as `threadWorkRaw`). The JS thread draws no frames, so its CPU is its only work
   number; idle bursts make it noisier than frame work;
+- **tap to the new screen drawn**: the interaction mark's drawn time, the frame that first shows the
+  new tab or page. The runner's `firstFrameMs` is the first frame of any kind after the lift, often
+  the press feedback's, so never read it as the new screen (#2691);
 - **tap to first content**: the interaction mark's content time (a long press from its hold
   delay), else the step's expected mark, else its first frame;
 - **late frames**, as a secondary number.

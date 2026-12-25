@@ -6,17 +6,21 @@
 //        [--artist <name>] [--playlist <name>] [--album <name>] [--yt-artist <name>] [--compile <filter>] [--glass <probe>] [--perfetto] [--meta key=value]...
 //        [--launch-settle <ms>] [--playing] [--out <file>] [--serial <s>] [--dry-run]
 //        (--playing: each scenario starts by playing the saved queue, e.g. the seed's, #1559)
-//        [--read-only] [--locale en|pt-BR] [--song <name>] [--home-card <label>] [--library-row <label>]
+//        [--wait-idle] [--read-only] [--locale en|pt-BR] [--song <name>] [--home-card <label>] [--library-row <label>]
 //        (--read-only: a phone with a real user's data, e.g. the weak reference phone; no install,
 //        kill, log clear or compile, only scenarios that change nothing; docs/agents/weak-phone.md)
+//        (--wait-idle: waits for an idle Wave before each touch, as `ab` does)
 //        (--launch-settle: how long a launch settles before the steps, the fixture's launchSettleMs
 //        by default; a longer one lets the launch's background work start, e.g. a --stale scan)
 //        (--scenario glass runs the glass comparison's scenarios; --glass needs a perf build)
 //   node scripts/perf/perf.ts ab --a <apk> --b <apk> --scenario <a,b> [--rounds <n>] [--iterations <n>]
 //        [--a-label <l>] [--b-label <l>] [--compile <filter>] [--playing] [--busy-cores <n>]
-//        [--keep-busy] [--during-work] [--out <dir>] [--serial <s>] [--dry-run]
+//        [--keep-busy] [--during-work] [--data-a <tar> --data-b <tar>] [--out <dir>] [--serial <s>] [--dry-run]
 //        (#2258: alternating A/B rounds on one emulator; per interaction the CPU work of the UI,
 //        render and JS threads and the time to first content, with median, spread and a call)
+//        (--data-a, --data-b: each build starts from its own copy of Wave's data, a tar on the
+//        device of /data/data/<package> taken with that build settled on it, for builds whose
+//        database schemas differ, #2691; without them both start from the data as the run finds it)
 //        (--during-work: no wait for an idle Wave before a touch, so the taps land while background
 //        work runs, e.g. a one-time re-read after an update, #2417; CPU then includes that work)
 //   run, ab and emulator-check queue: one measurement at a time on the PC (measureQueue.ts);
@@ -176,7 +180,10 @@ const { values, positionals } = parseArgs({
     rounds: { type: "string", default: "6" },
     "busy-cores": { type: "string" },
     "keep-busy": { type: "boolean", default: false },
+    "data-a": { type: "string" },
+    "data-b": { type: "string" },
     "during-work": { type: "boolean", default: false },
+    "wait-idle": { type: "boolean", default: false },
     again: { type: "boolean", default: false },
   },
 });
@@ -649,6 +656,8 @@ const commands: Record<string, () => Promise<{ out: string; report: string } | v
         readOnly,
         locale,
         out,
+        // As `ab` does before each touch, for a single build's own breakdown.
+        quietBeforeTouch: values["wait-idle"],
       }),
     );
     console.log(`\nResults: ${result.out}\n`);
@@ -672,6 +681,9 @@ const commands: Record<string, () => Promise<{ out: string; report: string } | v
       a: values["a-label"] ?? a.replace(/^.*[\\/]/, ""),
       b: values["b-label"] ?? b.replace(/^.*[\\/]/, ""),
     };
+    const data = { A: values["data-a"], B: values["data-b"] };
+    if ((data.A === undefined) !== (data.B === undefined))
+      fail("Give both builds' data or neither: --data-a <tar> --data-b <tar>.");
     const dry = values["dry-run"];
     const device = await pickDevice();
     const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
@@ -683,7 +695,7 @@ const commands: Record<string, () => Promise<{ out: string; report: string } | v
     if (!dry) {
       if (port === undefined)
         fail(`${device.serial} isn't an emulator: ab puts Wave's data back as root.`);
-      await snapshotData(device, fixture.package);
+      if (data.A === undefined) await snapshotData(device, fixture.package);
       // Offline for the run: a network lookup (release dates, sync) lands in one arm and not the
       // other, and its work counts as the tap's.
       await device.shell(ISOLATE);
@@ -697,8 +709,8 @@ const commands: Record<string, () => Promise<{ out: string; report: string } | v
         install: async (arm) => {
           if (!dry) await installApk(device.serial, apks[arm].path, { downgrade: true });
         },
-        restore: async () => {
-          if (!dry) await restoreData(device, fixture.package);
+        restore: async (arm) => {
+          if (!dry) await restoreData(device, fixture.package, data[arm]);
         },
         measure: async (arm, round, out) => {
           await runPerf(
