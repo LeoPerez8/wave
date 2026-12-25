@@ -23,8 +23,8 @@ import { pressedRect } from "@/motion/pressedRect";
 import { CardEntries } from "@/overlay/CardEntries";
 import { openOverlay } from "@/overlay/overlay";
 
-/** A card's group heading: Add Rule's "The song", the time card's period. */
-function CardGroupHeading({ children }: { children: string }) {
+/** A card's group heading: Add Rule's "The song", the limit card's "Keep the". */
+export function CardGroupHeading({ children }: { children: string }) {
   return (
     <View style={{ paddingTop: CELL * 1.5, paddingBottom: CELL / 2 }}>
       <Text variant="footnote" weight={500} tone="secondary" accessibilityRole="header">

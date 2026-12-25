@@ -40,6 +40,7 @@ import { BottomAction } from "@/settings/BottomAction";
 
 import { useSmartPlaylistSongs } from "./madeForYou";
 import { madeForYouMoment } from "./madeForYouInputs";
+import { openLimitCard } from "./SmartLimitCard";
 import { openAddRuleCard, openRuleValueCard } from "./SmartRuleCards";
 import { saveSmartRules, useSmartRules } from "./smartRules";
 import { useTakenOutLists } from "./takenOut";
@@ -92,7 +93,7 @@ function RuleRow({
  * The rules editor of Forgotten favorites, Just arrived or Never played (spec #2816, frame 3),
  * over the whole screen: Cancel, the playlist's fixed name, "Songs that match" with All rules
  * and Any rule, one row per rule (its field and value, which opens its value card, and its ×),
- * Add Rule, the limit (kept and applied, not yet editable), and at the bottom the live "Now:
+ * Add Rule, the limit (its row opens the limit card), and at the bottom the live "Now:
  * 38 songs · 2 h 41 min" from every Library song's light row, and Save. It opens on the rules
  * in force. Save needs a rule; saving the original rules stores nothing. Cancel or Back with
  * changes asks first.
@@ -251,16 +252,23 @@ function Editor({ id, initial }: { id: SmartRulesId; initial: SmartRules }) {
               )}
             </TextButton>
           </View>
-          <View
-            accessible
-            accessibilityLabel={`${texts.limit}, ${smartLimitText(draft.limit, strings)}`}
-          >
+          <View>
             <Hairline />
-            <SettingsRow
+            <TextButton
               label={texts.limit}
-              value={smartLimitText(draft.limit, strings)}
-              padding={CELL * 1.5}
-            />
+              accessibilityLabel={`${texts.limit}, ${smartLimitText(draft.limit, strings)}`}
+              onPress={() =>
+                openLimitCard(draft.limit, (limit) => setDraft((rules) => ({ ...rules, limit })))
+              }
+            >
+              {() => (
+                <SettingsRow
+                  label={texts.limit}
+                  value={smartLimitText(draft.limit, strings)}
+                  padding={CELL * 1.5}
+                />
+              )}
+            </TextButton>
             <Hairline />
           </View>
         </View>

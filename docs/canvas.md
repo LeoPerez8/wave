@@ -424,6 +424,9 @@ then 24 songs are starred a year back, half played 1 to 3 months ago and half 4 
 | `smart-rules-add`          | Add Rule over it: A música's fields greyed "Em breve", then Seu uso's                     |
 | `smart-rules-time`         | Última reprodução's time card: Há mais de chosen, 3 meses, OK                             |
 | `smart-rules-time-30-days` | Just arrived's Data de adição card on Wave's own rules: Nos últimos, 30 dias in its place |
+| `smart-rules-limit`        | Its limit card: Sem limite, 25, 50 chosen, 100, 250; Ficam as, Tocadas há mais tempo; OK  |
+| `smart-rules-no-limit`     | Just arrived's limit card on Wave's own rules: Sem limite chosen, no Ficam as             |
+| `smart-rules-limit-chosen` | Just arrived, added over 1 week ago, after 25 and Mais tocadas: Limite, Agora follow      |
 
 Party Requests entries (#48) are defined in `src/canvas/partyScenarios.ts` and included in that
 same registry. The canvas has no local server and no guests: each fills the party's store

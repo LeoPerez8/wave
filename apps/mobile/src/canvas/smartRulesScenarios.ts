@@ -1,8 +1,8 @@
 /**
  * Smart playlists' rules (phase 2, ticket #2817) on the canvas: Forgotten favorites' page with the
  * owner's rules (its ✦ line names them and opens the editor), its menu with Edit Rules and Restore
- * Original, the editor, its Add Rule card and the time card, and Just arrived's time card with its
- * 30 days. An empty Library (the smoke test's, or a canvas with no snapshot) gets made-up songs
+ * Original, the editor, its Add Rule card and the time card, Just arrived's time card with its
+ * 30 days, and the limit card (#2818) with a limit, without one, and after one is chosen. An empty Library (the smoke test's, or a canvas with no snapshot) gets made-up songs
  * first, saved into the page's database as a scan would save them; on any Library some songs are
  * starred a year back and played months ago, in the page's memory only (nothing reaches the
  * snapshot file).
@@ -143,6 +143,33 @@ const openEditor = async (id: "forgotten-favorites" | "just-arrived"): Promise<v
   await pause(1200);
 };
 
+/** The on-screen control of [role] that reads [label]: the limit card's rows and its OK. */
+const reading = (role: "radio" | "button", label: string, what: string) =>
+  waitForControl(
+    () =>
+      [...document.querySelectorAll<HTMLElement>(`[role="${role}"]`)].findLast(
+        (element) => element.textContent?.trim() === label && shown(element),
+      ) ?? null,
+    what,
+  );
+
+/** Just arrived's rules as the owner changed them: every song added more than a week ago, no limit. */
+const arrivedOverAWeek = async (): Promise<void> => {
+  const { saveSmartRules } = await import("@/madeForYou/smartRules");
+  saveSmartRules("just-arrived", {
+    match: "all",
+    rules: [{ field: "added", op: "moreThan", value: { count: 1, unit: "week" } }],
+    limit: null,
+  });
+  await pause(300);
+};
+
+/** Opens the editor's limit card, as a tap on its Limit row would. */
+const openLimit = async (): Promise<void> => {
+  (await button((await strings()).smartRules.limit, "Limit")).click();
+  await pause(400);
+};
+
 const scenario = (name: string, shows: string, open: () => Promise<void>): UntargetedScenario => ({
   name,
   route: "/",
@@ -208,6 +235,42 @@ export const SMART_RULES_SCENARIOS: readonly UntargetedScenario[] = [
       await listened();
       await openEditor("just-arrived");
       (await button((await strings()).smartRules.fields.added, "Date added")).click();
+    },
+  ),
+  scenario(
+    "smart-rules-limit",
+    "The limit card over Forgotten favorites' editor: 50 chosen, Keep the Played longest ago, OK.",
+    async () => {
+      await listened();
+      await forgottenIn3Months();
+      await openEditor("forgotten-favorites");
+      await openLimit();
+    },
+  ),
+  scenario(
+    "smart-rules-no-limit",
+    "Just arrived's limit card on Wave's own rules: No limit chosen, so nothing to keep.",
+    async () => {
+      await listened();
+      await openEditor("just-arrived");
+      await openLimit();
+    },
+  ),
+  scenario(
+    "smart-rules-limit-chosen",
+    "Just arrived after 25 and Most played in the limit card: the row and the Now line follow.",
+    async () => {
+      await listened();
+      await arrivedOverAWeek();
+      await openEditor("just-arrived");
+      await openLimit();
+      const texts = (await strings()).smartRules;
+      (await button(texts.limitCount(25), "25")).click();
+      await pause(300);
+      (await reading("radio", texts.keep.mostPlayed, "Most played")).click();
+      await pause(300);
+      (await reading("button", texts.ok, "OK")).click();
+      await pause(800);
     },
   ),
 ];

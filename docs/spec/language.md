@@ -199,6 +199,8 @@ Every translation ticket follows it, so one English term always gets the same Po
 | More than · In the last · Never played (a time rule)                            | Há mais de · Nos últimos · Nunca tocada                                         |
 | Limit · No limit (a smart playlist's)                                           | Limite · Sem limite                                                             |
 | Played longest ago · Random · Most recently added (what a limit keeps)          | Tocadas há mais tempo · Aleatórias · Adicionadas mais recentemente              |
+| Most played · Least played (what a limit keeps)                                 | Mais tocadas · Menos tocadas                                                    |
+| Keep the (the limit card, over what stays)                                      | Ficam as                                                                        |
 | Now: 38 songs · 2 h 41 min (the editor's live line)                             | Agora: 38 músicas · 2 h 41 min                                                  |
 | Favorite · played more than 3 months ago (a ✦ line by the rules)                | Favorita · tocada há mais de 3 meses                                            |
 | Discard your changes? / Keep Editing                                            | Descartar as alterações? / Continuar editando                                   |
