@@ -3,6 +3,7 @@ import { describe, test } from "node:test";
 
 import {
   fixLookups,
+  ytAlbumPlace,
   listedSongTags,
   ytDownloadDestination,
   ytDownloadHas,
@@ -405,5 +406,34 @@ describe("ytDownloadTarget", () => {
     assert.ok(wide.fileName.endsWith("音.mp3"));
     const folder = ytDownloadTarget(ROOT, { ...place, album: "b".repeat(400) });
     assert.equal(folder.folder.split("/").at(-1), "b".repeat(MAX_NAME_BYTES));
+  });
+});
+
+describe("ytAlbumPlace", () => {
+  const file = { videoId: "5NV6Rdv1a3I", title: "Another title", album: "Random Access Memories" };
+
+  test("is where the file's own video sits on its album, and the album's year", () => {
+    assert.deepEqual(ytAlbumPlace(file, ram), { trackNumber: 8, discNumber: null, year: 2013 });
+  });
+
+  test("takes another edition of the album, found by title when it lists another video", () => {
+    const deluxe = { ...ram, title: "Random Access Memories (Deluxe)" };
+    assert.equal(
+      ytAlbumPlace({ ...file, videoId: "other", title: "Contact" }, deluxe)?.trackNumber,
+      13,
+    );
+  });
+
+  test("gives only the year when the page doesn't list the song", () => {
+    assert.deepEqual(ytAlbumPlace({ ...file, videoId: "other" }, ram), {
+      trackNumber: null,
+      discNumber: null,
+      year: 2013,
+    });
+  });
+
+  test("is nothing for a file tagged with another album", () => {
+    assert.equal(ytAlbumPlace({ ...file, album: "Summer Hits" }, ram), null);
+    assert.equal(ytAlbumPlace({ ...file, album: "÷" }, { ...ram, title: "×" }), null);
   });
 });

@@ -109,18 +109,18 @@ describe("selectionHeading", () => {
 });
 
 describe("createLibraryLengths", () => {
-  const song = (
-    durationMs: number,
-    albumId: number,
-    artistIds: readonly number[],
-    genre: string | null,
-  ) => ({ durationMs, albumId, artistIds, genre });
+  const song = (id: number, durationMs: number, albumId: number, artistIds: readonly number[]) => ({
+    id,
+    durationMs,
+    albumId,
+    artistIds,
+  });
   const rows = {
     songs: [
-      song(3 * MIN, 1, [10], "Rock"),
-      song(4 * MIN, 1, [10, 11], "Rock"),
-      song(0, 2, [11], "Pop"),
-      song(5 * MIN, 3, [12], null),
+      song(1, 3 * MIN, 1, [10]),
+      song(2, 4 * MIN, 1, [10, 11]),
+      song(3, 0, 2, [11]),
+      song(4, 5 * MIN, 3, [12]),
     ],
     // Album 3 is credited to artist 10, whose songs on it are theirs too.
     albums: [
@@ -130,25 +130,29 @@ describe("createLibraryLengths", () => {
     ],
   };
 
-  test("sums an album's, an artist's and a genre's songs", () => {
+  test("sums an album's and an artist's songs", () => {
     const lengths = createLibraryLengths(rows);
     assert.deepEqual(lengths.album(1), { ms: 7 * MIN, partial: false });
     assert.deepEqual(lengths.artist(10), { ms: 12 * MIN, partial: false });
-    assert.deepEqual(lengths.genre("Rock"), { ms: 7 * MIN, partial: false });
   });
 
-  test("a song read as 0 makes its album, artists and genre partial", () => {
+  test("a song read as 0 makes its album and artists partial", () => {
     const lengths = createLibraryLengths(rows);
     assert.deepEqual(lengths.album(2), { ms: 0, partial: true });
     assert.deepEqual(lengths.artist(11), { ms: 4 * MIN, partial: true });
-    assert.deepEqual(lengths.genre("Pop"), { ms: 0, partial: true });
+  });
+
+  test("sums the songs listed in several genres once each, one not in the rows unknown", () => {
+    const lengths = createLibraryLengths(rows);
+    assert.deepEqual(lengths.songs([1, 4, 4, 1]), { ms: 8 * MIN, partial: false });
+    assert.deepEqual(lengths.songs([2, 3]), { ms: 4 * MIN, partial: true });
+    assert.deepEqual(lengths.songs([2, 99]), { ms: 4 * MIN, partial: true });
   });
 
   test("is undefined for what the rows don't hold", () => {
     const lengths = createLibraryLengths(rows);
     assert.equal(lengths.album(99), undefined);
     assert.equal(lengths.artist(99), undefined);
-    assert.equal(lengths.genre("Jazz"), undefined);
   });
 });
 

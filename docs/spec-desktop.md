@@ -371,6 +371,23 @@ The prototype was approved on 2026-11-18 after an Impeccable critique; its decis
   sidebar lists playlists in the same order. As on the phone, the sort, the arranged order and
   the layout stay on the computer (Core's `PLAYLIST_ORDER_SETTING`, `PLAYLIST_LAYOUT_SETTING`)
   and don't sync. Large Cards reads as the grid.
+- The Genres page opens on the genre families, as on the phone ("Library › Genres opens on the
+  genre families"; #2857), from the same Core and client code: the families, their order, their counts and
+  the funk rule are the phone's. The count line has the button to every genre and back; the choice
+  stays on the computer. Main lays the rows out from the genres' stored counts, so neither the list
+  nor an unfolding family reads a song. The rows therefore have no cover and no length.
+  - A row is the table's 40 px one: the name, what the phone has under it beside it, the count, a
+    family's chevron, and the bar along the row's bottom edge. The Title header sorts by name both
+    ways, and the Songs header by Most songs.
+  - A click on a family unfolds it in place, and another folds it. Enter and Space do too, → unfolds
+    and ← folds; ← inside a family goes to its row. A family of one genre opens that genre as any
+    row opens, by double-click or Enter. Families stay open for that visit to the page, Back
+    included.
+  - An open family's Play and Shuffle are a row of buttons; Enter or Space on the row plays. They,
+    the family's menu and a selection act on each of its songs once. Select All checks the rows
+    listed before any family unfolds.
+  - Find looks at every family and genre in both views, and hides the count, the button and the A–Z
+    spine meanwhile.
 - Lyrics and the Queue share the side panel, toggled from the player bar and closed by the
   panel's own control on every tab. Now Playing (artwork,
   title, lyrics) opens from the bar's artwork or title and closes with Esc. Focus lands on Now
@@ -409,7 +426,8 @@ The prototype was approved on 2026-11-18 after an Impeccable critique; its decis
 - Each list page (Songs, Albums, Artists, Genres, Favorites, Playlists, a playlist, an artist, a
   genre) has a Find field under its heading, the phone's pull-down Find: typing narrows the table
   with Core's matching (case and accents ignored, words matched from their start). Main filters
-  in the page's query (`wave_finds`), so the table still reads pages; a playlist keeps each
+  in the page's query (`wave_finds`; Genres filters the names it lists), so the table still reads
+  pages; a playlist keeps each
   song's place in its "#". The count, Play, Shuffle and Select All go by the rows found, and a
   Find with none says so ("No songs match"). Esc clears it and gives the focus back to the list.
   It has no shortcut: Ctrl+F stays the Library Search (#1213).
@@ -520,8 +538,9 @@ The prototype was approved on 2026-11-18 after an Impeccable critique; its decis
 - Space play/pause, Ctrl+→/← next/previous, Ctrl+L favorite, Ctrl+F search, Enter plays the
   focused row, ↑/↓ move between rows, A–Z jump, Alt+←/→ back and forward, Ctrl+V opens a pasted
   link, F5 rescans, Esc closes Now Playing, menus and selection, Ctrl+Q quits, Ctrl+/ lists the
-  shortcuts. The list can't be edited.
-- Space plays or pauses unless focus is on a button, link, switch or field. ↑/↓ move between rows
+  shortcuts. In Genres, → and ← open and close a family. The list can't be edited.
+- Space plays or pauses unless focus is on a button, link, switch or field, or on a genre family
+  that unfolds (or its Play), which it presses. ↑/↓ move between rows
   when a list has focus and change the volume elsewhere.
 - Each list (table, queue, lyrics) is one tab stop with roving focus; Home, End, Page Up and Page
   Down work in it. The scrubber is a slider: ←/→ and ↓/↑ seek 5 seconds back and forward, Home

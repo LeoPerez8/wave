@@ -1,0 +1,417 @@
+{
+  "name": "app-speed",
+  "trackingIssue": 2871,
+  "score": {
+    "name": "p90 as % of the budget",
+    "better": "lower",
+    "target": 100,
+    "noise": 10
+  },
+  "coverage": {
+    "minSamples": 30,
+    "maxAgeDays": 14,
+    "conditions": ["3 phones", "a slower phone"]
+  },
+  "inventory": [
+    {
+      "name": "tab",
+      "weight": 37
+    },
+    {
+      "name": "push",
+      "weight": 40
+    },
+    {
+      "name": "pop",
+      "weight": 39
+    },
+    {
+      "name": "Now Playing open",
+      "weight": 24
+    },
+    {
+      "name": "Now Playing close",
+      "weight": 19
+    },
+    {
+      "name": "Queue",
+      "weight": 11
+    },
+    {
+      "name": "Related open",
+      "weight": 1
+    },
+    {
+      "name": "Related close",
+      "weight": 1
+    },
+    {
+      "name": "artist link",
+      "weight": 2
+    },
+    {
+      "name": "album link",
+      "weight": 2
+    },
+    {
+      "name": "Go to Artist",
+      "weight": 1
+    },
+    {
+      "name": "choice card",
+      "weight": 1
+    },
+    {
+      "name": "long-press menu after its delay",
+      "weight": 8
+    },
+    {
+      "name": "scroll",
+      "weight": 452
+    },
+    {
+      "name": "typing",
+      "weight": 81
+    },
+    {
+      "name": "skip",
+      "weight": 1
+    },
+    {
+      "name": "play or pause",
+      "weight": 9
+    },
+    {
+      "name": "seek",
+      "weight": 5
+    },
+    {
+      "name": "swipe",
+      "weight": 1
+    },
+    {
+      "name": "menu action",
+      "weight": 4
+    },
+    {
+      "name": "switch",
+      "weight": 1
+    },
+    {
+      "name": "song tap",
+      "weight": 10
+    },
+    {
+      "name": "drag",
+      "weight": 107
+    },
+    {
+      "name": "unknown",
+      "weight": 148
+    },
+    {
+      "name": "launch",
+      "weight": 30
+    },
+    {
+      "name": "playlist import",
+      "weight": 30
+    },
+    {
+      "name": "play to sound",
+      "weight": 30
+    },
+    {
+      "name": "screen /",
+      "weight": 42,
+      "minSamples": 10
+    },
+    {
+      "name": "screen /access",
+      "weight": 1,
+      "minSamples": 10
+    },
+    {
+      "name": "screen /albums",
+      "weight": 1,
+      "minSamples": 10
+    },
+    {
+      "name": "screen /artists",
+      "weight": 1,
+      "minSamples": 10
+    },
+    {
+      "name": "screen /dj",
+      "weight": 1,
+      "minSamples": 10
+    },
+    {
+      "name": "screen /favorites",
+      "weight": 1,
+      "minSamples": 10
+    },
+    {
+      "name": "screen /genres",
+      "weight": 3,
+      "minSamples": 10
+    },
+    {
+      "name": "screen /library",
+      "weight": 3,
+      "minSamples": 10
+    },
+    {
+      "name": "screen /library/[section]",
+      "weight": 3,
+      "minSamples": 10
+    },
+    {
+      "name": "screen /library/album/[id]",
+      "weight": 1,
+      "minSamples": 10
+    },
+    {
+      "name": "screen /library/artist/[id]",
+      "weight": 8,
+      "minSamples": 10
+    },
+    {
+      "name": "screen /library/artist/[id]/songs",
+      "weight": 1,
+      "minSamples": 10
+    },
+    {
+      "name": "screen /library/discover",
+      "weight": 1,
+      "minSamples": 10
+    },
+    {
+      "name": "screen /library/discover-mix/[id]",
+      "weight": 1,
+      "minSamples": 10
+    },
+    {
+      "name": "screen /library/genre/[id]",
+      "weight": 3,
+      "minSamples": 10
+    },
+    {
+      "name": "screen /library/playlist-graveyard/[id]",
+      "weight": 1,
+      "minSamples": 10
+    },
+    {
+      "name": "screen /library/playlist/[id]",
+      "weight": 2,
+      "minSamples": 10
+    },
+    {
+      "name": "screen /library/playlist/[id]/add",
+      "weight": 1,
+      "minSamples": 10
+    },
+    {
+      "name": "screen /library/playlist/[id]/collaboration",
+      "weight": 1,
+      "minSamples": 10
+    },
+    {
+      "name": "screen /library/playlist/[id]/invite",
+      "weight": 1,
+      "minSamples": 10
+    },
+    {
+      "name": "screen /library/recognized",
+      "weight": 1,
+      "minSamples": 10
+    },
+    {
+      "name": "screen /library/smart-taken-out/[id]",
+      "weight": 1,
+      "minSamples": 10
+    },
+    {
+      "name": "screen /library/smart/[id]",
+      "weight": 1,
+      "minSamples": 10
+    },
+    {
+      "name": "screen /library/stats",
+      "weight": 11,
+      "minSamples": 10
+    },
+    {
+      "name": "screen /library/stats/[ranking]",
+      "weight": 1,
+      "minSamples": 10
+    },
+    {
+      "name": "screen /library/yt-album/[id]",
+      "weight": 1,
+      "minSamples": 10
+    },
+    {
+      "name": "screen /library/yt-artist/[id]",
+      "weight": 3,
+      "minSamples": 10
+    },
+    {
+      "name": "screen /library/yt-artist/[id]/songs",
+      "weight": 1,
+      "minSamples": 10
+    },
+    {
+      "name": "screen /library/yt-playlist/[id]",
+      "weight": 1,
+      "minSamples": 10
+    },
+    {
+      "name": "screen /music-folders",
+      "weight": 1,
+      "minSamples": 10
+    },
+    {
+      "name": "screen /playlist-invite/[id]",
+      "weight": 1,
+      "minSamples": 10
+    },
+    {
+      "name": "screen /playlists",
+      "weight": 4,
+      "minSamples": 10
+    },
+    {
+      "name": "screen /recap/[id]",
+      "weight": 7,
+      "minSamples": 10
+    },
+    {
+      "name": "screen /search",
+      "weight": 16,
+      "minSamples": 10
+    },
+    {
+      "name": "screen /settings",
+      "weight": 2,
+      "minSamples": 10
+    },
+    {
+      "name": "screen /settings/accounts",
+      "weight": 1,
+      "minSamples": 10
+    },
+    {
+      "name": "screen /settings/appearance",
+      "weight": 1,
+      "minSamples": 10
+    },
+    {
+      "name": "screen /settings/community-looks",
+      "weight": 1,
+      "minSamples": 10
+    },
+    {
+      "name": "screen /settings/disliked-songs",
+      "weight": 1,
+      "minSamples": 10
+    },
+    {
+      "name": "screen /settings/downloads",
+      "weight": 1,
+      "minSamples": 10
+    },
+    {
+      "name": "screen /settings/followed-artists",
+      "weight": 1,
+      "minSamples": 10
+    },
+    {
+      "name": "screen /settings/history",
+      "weight": 1,
+      "minSamples": 10
+    },
+    {
+      "name": "screen /settings/layout",
+      "weight": 1,
+      "minSamples": 10
+    },
+    {
+      "name": "screen /settings/library",
+      "weight": 1,
+      "minSamples": 10
+    },
+    {
+      "name": "screen /settings/library-health",
+      "weight": 2,
+      "minSamples": 10
+    },
+    {
+      "name": "screen /settings/library-health/[list]",
+      "weight": 5,
+      "minSamples": 10
+    },
+    {
+      "name": "screen /settings/library-health/duplicates",
+      "weight": 1,
+      "minSamples": 10
+    },
+    {
+      "name": "screen /settings/lyrics-and-tags",
+      "weight": 1,
+      "minSamples": 10
+    },
+    {
+      "name": "screen /settings/playback",
+      "weight": 1,
+      "minSamples": 10
+    },
+    {
+      "name": "screen /settings/swipe-actions",
+      "weight": 1,
+      "minSamples": 10
+    },
+    {
+      "name": "screen /settings/swipe-actions/left",
+      "weight": 1,
+      "minSamples": 10
+    },
+    {
+      "name": "screen /settings/swipe-actions/right",
+      "weight": 1,
+      "minSamples": 10
+    },
+    {
+      "name": "screen /settings/touch-and-motion",
+      "weight": 1,
+      "minSamples": 10
+    },
+    {
+      "name": "screen /settings/version-history",
+      "weight": 1,
+      "minSamples": 10
+    },
+    {
+      "name": "screen /smart-rules/[id]",
+      "weight": 1,
+      "minSamples": 10
+    },
+    {
+      "name": "screen /songs",
+      "weight": 1,
+      "minSamples": 10
+    }
+  ],
+  "hardLimits": [],
+  "emergency": null,
+  "observing": true,
+  "guardMetrics": [],
+  "paths": ["apps/mobile/src/", "packages/core/src/", "packages/client/src/"],
+  "autonomy": {
+    "level": "owner"
+  },
+  "limits": {
+    "hours": 0.5,
+    "roundsWithoutGain": 3
+  }
+}

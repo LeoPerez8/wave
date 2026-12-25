@@ -113,14 +113,13 @@ test("Library headers sort and reverse paged rows, and each list remembers its o
     for (const [list, before, after] of [
       ["Albums", "Aubade", "Overture"],
       ["Artists", "André", "The Zebras"],
-      ["Genres", "Ambient", "Jazz"],
+      ["Genres", "ElectronicAmbient", "Jazz"],
     ]) {
       await open(list!);
       await expect(first()).toHaveText(before!);
-      await expect(
-        page.getByRole("grid").getByRole("button", { name: "Title", exact: true }),
-      ).toBeVisible();
-      await expect(header("Songs").getByRole("button")).toHaveCount(0);
+      await expect(sort("Title")).toBeVisible();
+      // Genres alone sorts by its songs too.
+      await expect(header("Songs").getByRole("button")).toHaveCount(list === "Genres" ? 1 : 0);
       await sort("Title").click();
       await expect(first()).toHaveText(after!);
       await expect(header("Title")).toHaveAttribute("aria-sort", "descending");

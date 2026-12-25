@@ -37,7 +37,7 @@ const songsOf =
       detail(store, id).pipe(Effect.map((found) => (found === null ? [] : songs(found)))),
     );
 
-/** Each kind's songs: artists' and genres' in the sort chosen for their kind. */
+/** Each kind's songs: artists' in the sort chosen for their kind. */
 const collections = {
   albums: songsOf(
     (store, id) => store.getAlbum(id),
@@ -47,16 +47,16 @@ const collections = {
     (store, id) => store.getArtist(id),
     (artist) => sortedForKind("artist", artist.songs),
   ),
-  genres: songsOf(
-    (store, id) => store.getGenre(id),
-    (genre) => sortedForKind("genre", genre.songs),
-  ),
   playlists: songsOf(
     (store, id) => store.getPlaylist(id),
     // Its Library songs; a playlist's own menu also takes its YT Music entries (`playlistEntries`).
     (playlist) => playlistLibrarySongs(playlist.items),
   ),
 };
+
+/** The songs of the genres [ids], each once, in the sort chosen for genres. */
+export const genreSongs = (ids: readonly number[]): Promise<readonly SongRow[]> =>
+  run((store) => store.genreSongs(ids)).then((songs) => sortedForKind("genre", songs));
 
 /**
  * The ids of one album's, artist's or genre's songs, the same songs as `itemSongs`, in no order:
@@ -67,7 +67,7 @@ export const collectionSongIds = (
   id: number,
 ): Promise<readonly number[]> => run((store) => store.collectionSongIds(kind, id));
 
-/** One album's, artist's, genre's or playlist's songs, as its own screen lists them. */
+/** One album's, artist's or playlist's songs, as its own screen lists them. */
 export const itemSongs = (
   section: keyof typeof collections,
   id: number,

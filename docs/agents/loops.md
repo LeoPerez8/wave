@@ -101,7 +101,9 @@ Always give the score with its coverage: "91, valid for 82% of use", never "91".
 ## Limits
 
 - One open PR per loop, besides those of a hard limit or an alarm, and one loop PR merging at a
-  time across all loops: check `gh pr list --label loop` before merging.
+  time across all loops: check `gh pr list --label loop` before merging. A measurement PR that isn't
+  a round's own work (the monthly check's, or an entry in `known.json`) may be open beside it and
+  isn't recorded as an attempt. A `cover` round's PR is recorded like any other.
 - One round a night. A second run on the same UTC day replaces the first in the counts.
 - Two hours for the round and its worker together, or fewer if `hours` says so. When time runs
   out, push what is done, record it and stop. The worker of a hard limit goes on until the cost has
@@ -197,7 +199,8 @@ A loop whose `trackingIssue` is null (security) keeps the same objects, one per 
 The repo, its issues and its PRs are public.
 
 - **May:** definitions, scripts, these rules, and results that say nothing about anyone's use: a
-  percentage change, a test count, a CI time, coverage by item.
+  percentage change, a test count, a CI time, coverage by item, and an item's weight or share of
+  the use of every phone together.
 - **May not:** the history, raw reports, app log lines, anything that shows how somebody uses Wave,
   account names or ids, emails, device ids, or music.
 - **Security findings** go only to the owner's private thread, never to an issue. Their fixes
@@ -210,6 +213,46 @@ published, leave it out and say it is in the history.
 
 Shipped, discarded and waiting work goes in the weekly summary. Message the owner at once only when
 money, data or access is at risk.
+
+### The weekly summary
+
+Once a week a scheduled chat runs `node scripts/loops/weekly.ts` from an up-to-date main checkout and
+writes the owner one short message in Brazilian Portuguese, in plain words. It changes nothing.
+Every folder here with a `definition.json` is in it, so a new loop needs no edit.
+
+1. **What needs the owner,** from `needsOwner` and from `gh pr list --label loop`, which also has the
+   PRs that aren't attempts, with links. An attempt whose PR has since merged or closed isn't
+   waiting: it is a record to correct, so say that. Say it if `stopSwitchOn` is true.
+2. **Each loop in a few lines:** the score with its coverage and how both changed since `before`, with
+   that date. What shipped, and what was given up and why: the reason is on the PR or in the
+   attempt's comment on `trackingIssue`. Where neither has it, say it wasn't
+   recorded. When `attemptsKnown` is false, run the command again later. If it stays false, say that
+   what shipped isn't known, never that nothing did. A loop that observes has nothing to ship.
+3. **A loop that didn't run or failed,** from `nights` and `failed`, said plainly. `now` null means
+   there is no number this week, never that the week was fine.
+
+The message stays in the owner's private chat. It may hold numbers that can't be published.
+
+### The monthly check of the blind spots
+
+Once a month a chat that runs no loop looks for what the inventories are missing, since full coverage
+of an incomplete list isn't full coverage. For each loop, compare its inventory with:
+
+- **the code:** screens, interactions, routes, jobs, packages and kinds of file the inventory and the
+  notes don't name;
+- **real use:** what the newest round's `notes` and `metrics` show in use and nothing measures;
+- **what people found first:** the month's bug issues and merged `fix/` PRs. For each, ask which loop
+  should have found it, and whether its inventory has that place.
+
+Report a gap only with its evidence: the file, the count or the issue. Then, for each loop with gaps,
+open one ticket that lists them, or update last month's if it is still open,
+and one PR that adds the items to its `definition.json`. Coverage falls, as it should. It is a measurement change, so it ships alone, gets the `loop` label and the
+owner merges it. It never removes an item or lowers a weight. When the month had nothing missing,
+say what was compared.
+
+Whatever touches security goes only to the owner's private chat, with no ticket, PR or comment. What
+the ticket and the PR may say of use is in "What may be published": an item's weight or its share of all
+use, never a line of a log or anything by phone or by person.
 
 ## Adding a loop
 
@@ -302,6 +345,33 @@ It prints each day both ran, with what each found and would do, and keeps that i
 measurement failed, a Worker was deployed between the two runs, or the loop ran first: that day
 doesn't count for or against the switch. `onlyNew` marks what the older watch never did: closing a
 blind spot, and acting on requests over 10 ms for three nights in a row.
+
+## The app speed loop
+
+`app-speed` maps how much of Wave's real use has a trusted speed measurement. It only measures:
+`observing` stays on, and nobody acts on its rounds until the owner starts the improving stage.
+
+- **It reads the logs phones uploaded** in the last `coverage.maxAgeDays` days, from their "Speed
+  since" summaries. It keeps them in `~/.wave/loops/app-speed/logs/` and deletes each once it leaves the
+  window. Its notes show how people use Wave, so they stay in the history. A ticket may have a kind's
+  or a screen's share of all use and its coverage, nothing by phone or by person.
+- **An interaction's value is its p90 as a percentage of its budget** (`TIMING_BUDGETS` in Core), so
+  100 is the line. A screen's is the p90 until its content shows. A summary has only its own median and
+  p90, so the p90 over all of them is an estimate. Every phone has the same say in it.
+- **An item is covered** with 30 timings from three phones, one of them slower than Samsung's S
+  series (`SLOWER` in `report.ts`; add a model there when one appears). A phone needs three timings of
+  an item to count for it. A screen needs ten summaries, since one doesn't say how many
+  openings it holds. Its value is then the p90 of their own p90s, which reads high.
+- **The emulator never covers an item.** The notes list what only it measures (`ON_EMULATOR`).
+- **The window spans many releases,** which `versions` gives as one range. The value says how Wave
+  has been, not what a change did. An A/B on the emulator says that (`docs/agents/emulator-checks.md`).
+- **Screens come from the router's files** on each run, so a new one is uncovered at once. A page the
+  tabs' stacks repeat is one screen. A new kind of interaction needs its line in the inventory, and a
+  test asks for it.
+- **The weights** are out of 1,000 interactions, each phone's share of use counting the same. The
+  screens together weigh what the interactions that open one do. Launch, playlist import and the
+  time from play to sound weigh at least 30 each. `node scripts/loops/app-speed/measure.ts
+--inventory` prints them from today's logs.
 
 ## CI quality
 

@@ -143,11 +143,11 @@ export const selectionHeadingScale = (
 
 /** What the lengths need to know about a song (the client's `SongRow`). */
 export interface LengthSong {
+  readonly id: number;
   readonly durationMs: number;
   readonly albumId: number;
   /** Every artist its credit names. */
   readonly artistIds: readonly number[];
-  readonly genre: string | null;
 }
 
 /** What the lengths need to know about an album (the client's `AlbumRow`). */
@@ -163,14 +163,17 @@ export interface LengthRows {
   readonly albums: readonly LengthAlbum[];
 }
 
-/** Each album's, artist's and genre's length, from rows already in memory. */
+/** Each album's and artist's length, and any songs', from rows already in memory. */
 export interface LibraryLengths {
   /** Undefined when the rows hold no song of it. */
   readonly album: (id: number) => SelectionLength | undefined;
   /** An artist's songs: credited to them, or on an album credited to them (each once). */
   readonly artist: (id: number) => SelectionLength | undefined;
-  /** A genre's songs, by its name. */
-  readonly genre: (name: string) => SelectionLength | undefined;
+  /**
+   * The songs [ids], each once: a genre's as it lists them, which their own tags don't say. One the
+   * rows don't hold is unknown.
+   */
+  readonly songs: (ids: Iterable<number>) => SelectionLength;
 }
 
 const add = <K>(map: Map<K, SelectionLength>, key: K, length: SelectionLength): void => {
@@ -187,12 +190,12 @@ export const createLibraryLengths = (rows: LengthRows): LibraryLengths => {
   const built = {
     albums: new Map<number, SelectionLength>(),
     artists: new Map<number, SelectionLength>(),
-    genres: new Map<string, SelectionLength>(),
+    songs: new Map<number, SelectionLength>(),
   };
   for (const song of rows.songs) {
     const length = songLength(song.durationMs);
     add(built.albums, song.albumId, length);
-    if (song.genre !== null) add(built.genres, song.genre, length);
+    built.songs.set(song.id, length);
     const artists = new Set(song.artistIds);
     for (const artistId of albumCredits.get(song.albumId) ?? []) artists.add(artistId);
     for (const artistId of artists) add(built.artists, artistId, length);
@@ -201,6 +204,7 @@ export const createLibraryLengths = (rows: LengthRows): LibraryLengths => {
   return {
     album: (id) => built.albums.get(id),
     artist: (id) => built.artists.get(id),
-    genre: (name) => built.genres.get(name),
+    songs: (ids) =>
+      sumLengths([...new Set(ids)].map((id) => built.songs.get(id) ?? UNKNOWN_LENGTH)),
   };
 };

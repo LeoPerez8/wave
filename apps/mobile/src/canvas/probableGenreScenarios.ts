@@ -58,6 +58,8 @@ const savedLibrary = async (decided: boolean): Promise<void> => {
   await releaseNoticeSaid();
   const { setLyricsAndGenreLookupsEnabled } = await import("@/settings/lyricsAndGenre");
   setLyricsAndGenreLookupsEnabled(false);
+  // Every genre, where a count that changes is in sight.
+  (await import("@/library/genreView")).genreView.set("genres");
   await saveMadeUpSongs(
     "Probable genres",
     SONGS.map(([title, artist, genre], at): MadeUpSong => ({
@@ -101,7 +103,7 @@ const scenario = (
 export const PROBABLE_GENRE_SCENARIOS: readonly CanvasScenario[] = [
   scenario(
     "genres-with-probable",
-    "Genres counting made-up songs a genre is only probable for: Dream Pop holds no others. Sleep noise reads as Noise, apart from a listener's own Noise tag.",
+    "Every genre, counting made-up songs a genre is only probable for: Dream Pop holds no others. Sleep noise reads as Noise, apart from a listener's own Noise tag.",
     true,
   ),
   scenario(

@@ -227,7 +227,7 @@ const earlierNights = (history: readonly HistoryLine[], now: string): Round[] =>
  * loop. A round's attempts are those up to the next; one that ended with none recorded counts too,
  * unless the loop was only observing.
  */
-const roundsWithoutGain = (
+export const roundsWithoutGain = (
   history: readonly HistoryLine[],
   attempts: readonly Attempt[],
   merged: ReadonlySet<number>,

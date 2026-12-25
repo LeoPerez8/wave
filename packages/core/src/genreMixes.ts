@@ -71,6 +71,8 @@ const FAMILIES: readonly (readonly [name: string, tags: readonly string[]])[] = 
       "Djent",
       "Mathcore",
       "Screamo",
+      "Gothic Metal",
+      "Grindcore",
     ],
   ],
   [
@@ -100,6 +102,11 @@ const FAMILIES: readonly (readonly [name: string, tags: readonly string[]])[] = 
       "Rock & Roll",
       "Rock and Roll",
       "Rock n Roll",
+      "Rock e Roll",
+      "Rockabilly",
+      "Rock Progressivo",
+      "Gothic Rock",
+      "Rock Gótico",
     ],
   ],
   ["Punk", ["Punk Rock", "Pop Punk", "Skate Punk", "Post-Punk", "Hardcore Punk"]],
@@ -118,6 +125,12 @@ const FAMILIES: readonly (readonly [name: string, tags: readonly string[]])[] = 
       "Emo Rap",
       "Underground Hip Hop",
       "Conscious Hip Hop",
+      "Underground Rap",
+      "Alternative Rap",
+      "Rap Alternativo",
+      "Hardcore Rap",
+      "Old School Rap",
+      "Dirty South",
     ],
   ],
   [
@@ -133,6 +146,7 @@ const FAMILIES: readonly (readonly [name: string, tags: readonly string[]])[] = 
       "K-Pop",
       "J-Pop",
       "Pop Internacional",
+      "Pop Adolescente",
     ],
   ],
   [
@@ -161,6 +175,10 @@ const FAMILIES: readonly (readonly [name: string, tags: readonly string[]])[] = 
       "Breakbeat",
       "Break",
       "Hardstyle",
+      "Dark Ambient",
+      "Drum'n'Bass",
+      "Jungle",
+      "Afro House",
     ],
   ],
   [
@@ -175,6 +193,8 @@ const FAMILIES: readonly (readonly [name: string, tags: readonly string[]])[] = 
       "Funk",
       "Motown",
       "Soul & Funk",
+      "Contemporary Soul",
+      "Soul Contemporâneo",
     ],
   ],
   [
@@ -229,12 +249,46 @@ const FAMILIES: readonly (readonly [name: string, tags: readonly string[]])[] = 
       "Forró Universitário",
     ],
   ],
-  ["Jazz", ["Smooth Jazz", "Bebop", "Swing", "Jazz Fusion", "Acid Jazz", "Big Band", "Bossa Nova"]],
+  [
+    "Jazz",
+    [
+      "Smooth Jazz",
+      "Bebop",
+      "Swing",
+      "Jazz Fusion",
+      "Acid Jazz",
+      "Big Band",
+      "Bossa Nova",
+      "Jazz Contemporâneo",
+      "Jazz Vocal",
+    ],
+  ],
   [
     "Classical",
-    ["Baroque", "Opera", "Orchestral", "Chamber Music", "Contemporary Classical", "Neoclassical"],
+    [
+      "Baroque",
+      "Opera",
+      "Ópera",
+      "Orchestral",
+      "Chamber Music",
+      "Contemporary Classical",
+      "Neoclassical",
+      "Clássica",
+      "Música Clássica",
+      "Música Orquestral",
+    ],
   ],
-  ["Country", ["Alt-Country", "Americana", "Bluegrass", "Country Pop", "Country Tradicional"]],
+  [
+    "Country",
+    [
+      "Alt-Country",
+      "Americana",
+      "Bluegrass",
+      "Country Pop",
+      "Country Tradicional",
+      "Country Alternativo",
+    ],
+  ],
   [
     "Folk",
     [
@@ -245,9 +299,15 @@ const FAMILIES: readonly (readonly [name: string, tags: readonly string[]])[] = 
       "Singer & Songwriter",
       "Cantores/Compositores",
       "Acoustic",
+      "Folk Alternativo",
+      "Folk Contemporâneo",
+      "Folk Tradicional",
     ],
   ],
-  ["Reggae", ["Dancehall", "Dub", "Ska", "Roots Reggae"]],
+  [
+    "Reggae",
+    ["Dancehall", "Modern Dancehall", "Ragga", "Dub", "Ska", "Roots Reggae", "Reggae Raiz"],
+  ],
   [
     "Latin",
     [
@@ -262,9 +322,11 @@ const FAMILIES: readonly (readonly [name: string, tags: readonly string[]])[] = 
       "Música Latina",
       "Música Latina Urbana",
       "Rap Latino",
+      "Salsa e Tropical",
+      "Regional Mexicano",
     ],
   ],
-  ["Blues", ["Blues Rock", "Delta Blues", "Electric Blues"]],
+  ["Blues", ["Blues Rock", "Delta Blues", "Electric Blues", "Blues Contemporâneo"]],
   [
     "Soundtrack",
     [
@@ -280,6 +342,10 @@ const FAMILIES: readonly (readonly [name: string, tags: readonly string[]])[] = 
       "Trilha Sonora",
       "Trilha Sonora de TV",
       "Trilhas de Filmes",
+      "Trilha Sonora Original",
+      "Trilhas Sonoras Originais",
+      "Trilhas Sonoras de TV",
+      "Videogame",
     ],
   ],
 ];
@@ -290,6 +356,8 @@ const compact = (tag: string): string =>
     .normalize("NFC")
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]/gu, "");
+/** What a tag is told apart by: the same for "Hip Hop", "hip-hop" and "HipHop". */
+export const genreTagKey = compact;
 
 const BY_TAG: ReadonlyMap<string, GenreFamily> = new Map(
   FAMILIES.flatMap(([name, tags]) => {

@@ -1257,7 +1257,7 @@ export const OWN_PRESS: Record<string, Exception> = {
   },
   "catalog/GenreBarRow.tsx#GenreBarRow": {
     reason:
-      "Library › Genres' row (name, count and size bar), with selection and its long-press menu.",
+      "Library › Genres' row (a family's or a genre's name, count and size bar), with selection and its long-press menu.",
   },
   "catalog/PlaylistEntry.tsx#PlaylistEntry": {
     reason: "A playlist row, with selection and its long-press menu.",
@@ -1509,6 +1509,9 @@ export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
   "library/playlistHealth.ts#seenFailures": {
     bound:
       "the download journal's failed jobs that said a video is gone, read afresh on each change",
+  },
+  "library/findLyricsAndGenre.ts#instrumentals": {
+    bound: "the instrumentals one Library Health run found, emptied as the run ends",
   },
   "library/libraryHealth.ts#patchIds": {
     bound:

@@ -195,7 +195,11 @@ test("an install at 2.23.3's last migration gets these with its Library, answers
         (name) => !tables.includes(name) && name !== "__drizzle_migrations",
       ),
       [
+        "brazilian_funk_artists",
+        "brazilian_funk_songs",
+        "funk_genre_names",
         "genre_artist_answers",
+        "genre_pairs",
         "release_videos",
         "removed_playlist_images",
         "song_list_state",

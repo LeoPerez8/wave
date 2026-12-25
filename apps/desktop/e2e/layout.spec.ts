@@ -2,7 +2,7 @@
 import { readFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { _electron as electron, expect, test } from "@playwright/test";
+import { _electron as electron, expect, test, type Page } from "@playwright/test";
 import { Database } from "@wave/client";
 import { addTrack, star, type TestDatabase } from "@wave/client/testing";
 import { createPlaylist } from "@wave/client/db/playlists";
@@ -11,6 +11,9 @@ import { sql } from "drizzle-orm";
 import { libraryLayer } from "../src/main/database.ts";
 
 const appFolder = join(import.meta.dirname, "..");
+/** The page's table: Genres' is a tree. */
+const list = (page: Page) => page.locator("[role=grid], [role=treegrid]");
+
 test("Library navigation, responsive tables and keyboard focus work with 50,000 songs", async () => {
   test.setTimeout(120000);
   const cover = join(
@@ -95,7 +98,7 @@ test("Library navigation, responsive tables and keyboard focus work with 50,000 
       await page.emulateMedia({ colorScheme: theme });
       for (const name of ["Songs", "Albums", "Artists", "Playlists", "Genres", "Favorites"]) {
         await page.getByRole("button", { name, exact: true }).first().click();
-        await expect(page.getByRole("grid").getByRole("row").nth(1)).toBeVisible();
+        await expect(list(page).getByRole("row").nth(1)).toBeVisible();
         await page.screenshot({
           path: join(appFolder, "test-results", `layout-${process.platform}-${theme}-${name}.png`),
         });
@@ -197,8 +200,8 @@ test("every Library page is reachable using only the keyboard on an empty Librar
           page.getByTestId("home").locator(".home-empty").getByRole("heading", { level: 2 }),
         ).toBeVisible();
       } else if (name !== "Settings") {
-        await expect(page.getByRole("grid")).toBeFocused();
-        await expect(page.getByRole("grid").getByRole("status")).not.toHaveText("Loading…");
+        await expect(list(page)).toBeFocused();
+        await expect(list(page).getByRole("status")).not.toHaveText("Loading…");
       }
     }
   } finally {

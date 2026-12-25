@@ -27,14 +27,20 @@ test("Health retries a miss once and counts a successful file once across runs",
     export const WaveLibraryLookup = {addListener(){}, start(){}, progress(){}, end(){}};
     export const ytMusicEnabled = () => true;
     export const WaveYtDownloads = {
-      watchSong:async id=>({lyricsBrowseId:id==="exact"?"words":null}),
+      watchSong:async id=>({albumId:id==="placed"?"page":null,lyricsBrowseId:id==="exact"?"words":null}),
       lyrics:async id=>id==="words"?"Video lyrics":null,
     };
+    export const readYtAlbum = async () => ({
+      title:"Album",artists:["Artist"],year:1999,artworkUrl:null,
+      tracks:[{videoId:"placed",title:"Song",trackNumber:7,discNumber:null}],
+    });
+    export const places = [];
     export const lyricsAndGenreLookupsEnabled = () => true;
     export const leaveNowPlayingFor = (go) => go();
     export const libraryEdited = (ids) => { if (ids) announced.push(ids); }, streamedGenresEdited = () => announced.push("streams"), songsFilledIn = () => {}, toIndexedArtwork = () => {}, toIndexedTrack = () => {}, publishSavedStars = () => {}, lyricsWritten = () => {};
     export const writtenGenres = [];
-    export const WaveNative = {writeLyricsAndGenre:async(path,lyrics,genre)=>{
+    export const WaveNative = {writeLyricsAndGenre:async(path,lyrics,genre,track,disc,year)=>{
+      if(track||year) places.push([track,year]);
       if(genre) writtenGenres.push(genre);
       return {track:null,lyrics:"tags",genre:genre?"tags":"none",trackNumber:"none",year:"none",explicit:"none"};
     }};
@@ -146,14 +152,22 @@ test("Health retries a miss once and counts a successful file once across runs",
   assert.deepEqual(writtenGenres, ["Nu Metal"]);
   assert.deepEqual(decided.asked, [], "a replaced tag is already decided");
   assert.equal(calls, beforeLocal);
-  for (const album of ["Album", "Album (Deluxe)", null]) {
+  for (const album of ["Album", "Album (Deluxe)", "Other", null]) {
     const queries: string[] = [];
     t.mock.method(globalThis, "fetch", async (url: string) => {
       const u = new URL(url);
       if (u.pathname === "/album/1")
         return Response.json({ id: 1, genres: { data: [{ name: "Pop" }] } });
       if (u.pathname === "/album/2") return Response.json({ id: 2, release_date: "1998-05-01" });
+      if (u.pathname === "/album/2/tracks")
+        return Response.json({
+          data: [
+            { id: 8, title: "Song", artist: { name: "Artist" }, duration: 200, track_position: 5 },
+          ],
+        });
       queries.push(u.searchParams.get("q")!);
+      if (u.pathname === "/search/album" && album !== null)
+        return Response.json({ data: [{ id: 2, title: album }] });
       if (queries.length === 2 && album === null) return new Response(null, { status: 503 });
       const first = queries.length === 1;
       return Response.json({
@@ -169,10 +183,50 @@ test("Health retries a miss once and counts a successful file once across runs",
       });
     });
     const result = await Effect.runPromise(
-      lookUpLyricsAndGenre(song, { ...song, hasLyrics: true, genre: null, year: null }, true),
+      lookUpLyricsAndGenre(
+        song,
+        { ...song, hasLyrics: true, genre: null, year: null, trackNumber: null },
+        true,
+      ),
     );
     assert.equal(result.genre, null, "Deezer's genre is never taken");
-    assert.equal(result.year, album === "Album" ? 1998 : null);
-    assert.deepEqual(queries, ["Artist Song", "Song Artist Album"]);
+    // Matched on another release, it is looked for on its own album, whichever edition.
+    assert.deepEqual(queries, ["Artist Song", "Artist Album"]);
+    assert.equal(result.trackNumber, album?.startsWith("Album") ? 5 : null);
+    assert.equal(result.year, null, "Deezer may date the reissue");
   }
+  // A file downloaded from YouTube Music takes its place from its own video's album: no search.
+  const { places } = (await import(boundary)) as unknown as { places: unknown[] };
+  const unasked = t.mock.method(globalThis, "fetch", async () => Response.json({}));
+  const complete = { ...song, hasLyrics: true, trackNumber: null };
+  await api.fixSongs([{ ...complete, path: "yt.mp3", videoId: "placed" }]);
+  await api.fixSongs([{ ...complete, path: "yt2.mp3", videoId: "placed", year: null }]);
+  assert.deepEqual(places, [
+    [7, null],
+    [7, 1999],
+  ]);
+  assert.equal(unasked.mock.callCount(), 0);
+  // LRCLIB down doesn't lose the place.
+  t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 503 }));
+  const placed = { ...song, trackNumber: null, path: "yt3.mp3", videoId: "placed" };
+  await api.fixSongs([placed]);
+  assert.deepEqual(places.at(-1), [7, null]);
+  assert.equal(places.length, 3);
+  // LRCLIB says a song has no words: Library Health hears it, a plain Fix Songs doesn't.
+  t.mock.method(globalThis, "fetch", async () =>
+    Response.json([
+      {
+        trackName: "Song",
+        artistName: "Artist",
+        albumName: "Album",
+        duration: 200,
+        instrumental: true,
+      },
+    ]),
+  );
+  await api.fixSongs([{ ...song, path: "plain.mp3" }]);
+  assert.deepEqual([...api.takeInstrumentals()], []);
+  await api.fixSongs([{ ...song, path: "wordless.mp3" }], "health");
+  assert.deepEqual([...api.takeInstrumentals()], ["wordless.mp3"]);
+  assert.deepEqual([...api.takeInstrumentals()], []);
 });

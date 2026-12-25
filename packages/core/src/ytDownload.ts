@@ -6,7 +6,13 @@
  */
 
 import { advisoryTag } from "./explicit.ts";
-import { songLookup, type FoundTags, type IndexedTags, type SongLookup } from "./lyricsAndGenre.ts";
+import {
+  isSameAlbumName,
+  songLookup,
+  type FoundTags,
+  type IndexedTags,
+  type SongLookup,
+} from "./lyricsAndGenre.ts";
 import type { SavedLyrics } from "./onlineLyrics.ts";
 import type { DownloadSource } from "./downloadSource.ts";
 import { normalizeSearchText } from "./search.ts";
@@ -73,11 +79,36 @@ export const largeCover = (url: string): string =>
   url.replace(/=w\d+-h\d+(?=[-?]|$)/, `=w${COVER_SIZE}-h${COVER_SIZE}`);
 
 /** [song] on its album page: the same video, else the same title (the page may list another video of it). */
-const albumTrack = (song: YtSong, album: YtAlbum): YtAlbumTrack | undefined => {
+const albumTrack = (
+  song: Pick<YtSong, "videoId" | "title">,
+  album: YtAlbum,
+): YtAlbumTrack | undefined => {
   const byVideo = album.tracks.find((track) => track.videoId === song.videoId);
   if (byVideo !== undefined) return byVideo;
   const title = normalizeSearchText(song.title);
   return album.tracks.find((track) => normalizeSearchText(track.title) === title);
+};
+
+/**
+ * Where the file of [song], downloaded from YouTube Music, sits on the [album] page its own video
+ * names, and that album's year. Null when the file is tagged with another album: a number and a
+ * year describe one release.
+ */
+export const ytAlbumPlace = (
+  song: { readonly videoId: string; readonly title: string; readonly album: string },
+  album: YtAlbum,
+): {
+  readonly trackNumber: number | null;
+  readonly discNumber: number | null;
+  readonly year: number | null;
+} | null => {
+  if (!isSameAlbumName(song.album, album.title)) return null;
+  const track = albumTrack(song, album);
+  return {
+    trackNumber: track?.trackNumber ?? null,
+    discNumber: track?.discNumber ?? null,
+    year: album.year,
+  };
 };
 
 /** YouTube Music's lyrics as a file keeps them: Unix line ends, no blank edges; null when empty. */

@@ -1,4 +1,11 @@
-import type { LibraryTrack, ExplicitFlag, TagGains, VideoType, YtSong } from "@wave/core";
+import type {
+  CountedGenre,
+  LibraryTrack,
+  ExplicitFlag,
+  TagGains,
+  VideoType,
+  YtSong,
+} from "@wave/core";
 import type * as schema from "./db/schema.ts";
 import type { PlaylistEntry } from "./db/playlists.ts";
 import type { FavoriteRow } from "./db/playHistory.ts";
@@ -186,12 +193,8 @@ export interface ArtistRow {
   readonly artworkPath: string | null;
 }
 
-export interface GenreRow {
-  readonly id: number;
-  readonly name: string;
-  readonly sort: string;
-  readonly trackCount: number;
-}
+/** A genre with its songs counted (Core's `CountedGenre`). */
+export type GenreRow = CountedGenre;
 
 export interface AlbumDetail {
   readonly album: AlbumRow;

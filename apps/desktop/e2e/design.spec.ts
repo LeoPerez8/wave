@@ -93,7 +93,7 @@ const go = (name: string) =>
   page.locator(".sidebar").getByRole("button", { name, exact: true }).click();
 const headers = () =>
   page
-    .getByRole("grid")
+    .locator("[role=grid], [role=treegrid]")
     .first()
     .getByRole("columnheader")
     .evaluateAll((cells) =>
@@ -114,12 +114,14 @@ test("the album page numbers every song and has no Album column", async () => {
 test("Artists, Genres and Playlists have no empty Artist or star header", async () => {
   for (const [name, expected] of [
     ["Artists", ["Title", "Songs", "Time"]],
-    ["Genres", ["Title", "Songs", "Time"]],
+    ["Genres", ["Title", "Songs"]],
     ["Playlists", ["Title", "Songs", "Time"]],
     ["Albums", ["Title", "Songs", "Artist", "Time"]],
   ] as const) {
     await go(name);
-    await expect(page.getByRole("grid").getByRole("row").nth(1)).toBeVisible();
+    await expect(
+      page.locator("[role=grid], [role=treegrid]").getByRole("row").nth(1),
+    ).toBeVisible();
     await shoot(name.toLowerCase());
     expect.soft(await headers(), name).toEqual(expected);
   }

@@ -12,6 +12,7 @@ import {
   recapId,
   tableSelectionOf,
   themeFor,
+  type GenreView,
   type RecapPeriod,
   type SearchOnline,
   type TableSelection,
@@ -126,6 +127,8 @@ type Route =
   | HomeSeeAllRoute
   | ArtistSongsRoute
   | YtRoute;
+/** The page's table: Genres' is a tree. */
+const LIST_GRID = "[role=grid], [role=treegrid]";
 const defaultStats: StatsRoute = { kind: "stats", period: "month" };
 const sections = ["playlists", "artists", "albums", "songs", "genres", "favorites"] as const;
 const collectionKinds = {
@@ -196,6 +199,9 @@ export function App() {
   const [setting, setSetting] = useState<(typeof settings)[number]>("library");
   const [appearance, setAppearance] = useState<"system" | "light" | "dark">("system");
   const [ytMusic, setYtMusic] = useState(false);
+  const [genreView, setGenreView] = useState<GenreView>("families");
+  /** The genre families unfolded on each visit to Genres: Back finds them as they were left. */
+  const [unfolded, setUnfolded] = useState<ReadonlyMap<Route, readonly number[]>>(new Map());
   const [searchOnline, setSearchOnline] = useState<SearchOnline>();
   const [playlists, setPlaylists] = useState<readonly BrowseRow[]>([]);
   const [playlistOffset, setPlaylistOffset] = useState(0);
@@ -278,6 +284,7 @@ export function App() {
   useEffect(() => {
     void window.wave.settings.appearance().then(setAppearance).catch(failed);
     void window.wave.settings.ytMusic().then(setYtMusic).catch(failed);
+    void window.wave.settings.genreView().then(setGenreView).catch(failed);
     void window.wave.settings.searchOnline().then(setSearchOnline).catch(failed);
   }, [failed]);
   useEffect(() => {
@@ -423,9 +430,13 @@ export function App() {
     };
   }, [scan?.revision, account?.revision, playback.view?.revision, playlistEdits.edits, failed]);
   useEffect(() => {
-    if (route.kind !== "search")
-      content.current?.querySelector<HTMLElement>("[role=grid]")?.focus();
+    if (route.kind !== "search") content.current?.querySelector<HTMLElement>(LIST_GRID)?.focus();
   }, [route]);
+  const genreRows = useMemo(
+    () =>
+      route.kind === "genres" ? { view: genreView, open: unfolded.get(route) ?? [] } : undefined,
+    [route, genreView, unfolded],
+  );
   const scope = useMemo<BrowseScope>(
     () =>
       route.kind === "home" ||
@@ -444,12 +455,14 @@ export function App() {
               id: route.id,
               ...(activeFind === undefined ? {} : { find: activeFind }),
             }
-          : activeFind === undefined
-            ? route
-            : { ...route, find: activeFind },
-    [route, activeFind],
+          : {
+              ...route,
+              ...(activeFind === undefined ? {} : { find: activeFind }),
+              ...genreRows,
+            },
+    [route, activeFind, genreRows],
   );
-  const focusList = () => content.current?.querySelector<HTMLElement>("[role=grid]")?.focus();
+  const focusList = () => content.current?.querySelector<HTMLElement>(LIST_GRID)?.focus();
   // Esc in the Find field gives the focus to the list, and again to the one the cleared Find lists.
   const leftFind = useRef(false);
   useEffect(() => {
@@ -458,8 +471,13 @@ export function App() {
     focusList();
   }, [scope]);
   /** How many rows the page's table lists, for the list it read them for. */
-  const [listed, setListed] = useState<{ readonly scope: BrowseScope; readonly total: number }>();
-  const list = JSON.stringify(scope);
+  const [listed, setListed] = useState<{
+    readonly scope: BrowseScope;
+    readonly total: number;
+    readonly genres?: BrowsePage["genres"];
+  }>();
+  // A family unfolding is the same list: its table keeps its place.
+  const list = JSON.stringify({ ...scope, open: undefined });
   const setSelection = (owner: string, selection: TableSelection | undefined) =>
     setSelecting((current) =>
       selection ? { list: owner, selection } : current?.list === owner ? undefined : current,
@@ -679,7 +697,13 @@ export function App() {
   );
   const collectionKind = collectionKinds[scope.kind as keyof typeof collectionKinds];
   const open = (row: BrowseRow, index: number) => {
-    if (collectionKind) go({ kind: collectionKind, id: row.id });
+    if (typeof row.listed?.open === "boolean")
+      setUnfolded((current) => {
+        const open = current.get(route) ?? [];
+        const next = open.includes(row.id) ? open.filter((id) => id !== row.id) : [...open, row.id];
+        return new Map(current).set(route, next);
+      });
+    else if (collectionKind) go({ kind: collectionKind, id: row.id });
     else if (row.unavailable) setError(text.desktopLibrary.driveDisconnected);
     else if (scope.kind === "artist" && scope.id !== undefined && scope.find === undefined)
       // With Online, the page plays its Library songs and the ones YouTube Music adds.
@@ -1355,6 +1379,27 @@ export function App() {
                 </button>
               </div>
             )}
+            {route.kind === "genres" && listed?.genres?.genres !== 0 && (
+              <p
+                className={`secondary genre-counts ${activeFind === undefined ? "" : "finding"}`}
+                data-testid="genre-count"
+              >
+                {listed?.genres !== undefined &&
+                  (genreView === "families"
+                    ? text.library.familyCount(listed.genres.families)
+                    : text.library.kindCounts.genre(listed.genres.genres))}
+                <button
+                  className="genre-view"
+                  onClick={() => {
+                    const view = genreView === "families" ? "genres" : "families";
+                    setGenreView(view);
+                    void window.wave.settings.setGenreView(view).catch(failed);
+                  }}
+                >
+                  {genreView === "families" ? text.library.seeGenres : text.library.seeFamilies}
+                </button>
+              </p>
+            )}
             {route.kind === "playlists" && (
               <p className="secondary" data-testid="playlist-count">
                 {text.playlists.playlistCount(
@@ -1836,6 +1881,7 @@ export function App() {
                   }
                   onReorder={reorderPlaylists}
                   onOpen={open}
+                  onPlayFamily={(id, shuffle) => playList(shuffle, { kind: "genre", id })}
                   onError={failed}
                   selection={collectionKind ? picks?.[collectionKind] : table.selection}
                   onSelection={

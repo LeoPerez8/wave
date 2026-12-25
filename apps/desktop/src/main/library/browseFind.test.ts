@@ -209,6 +209,29 @@ test("a genre lists, counts and finds the songs it is only probable for", async 
   });
 });
 
+test("Brazilian funk under a store's shared name is listed, counted, found and played apart (#2855)", async () => {
+  await withLibrary((db) => {
+    const amber = add(db, { title: "Amber", artist: "MC Faísca", genre: "Soul & Funk" });
+    add(db, { title: "Dune", artist: "MC Faísca", genre: "Funk Carioca" });
+    const genres = browseLibrary(db, { kind: "genres" }, 0, 50).items;
+    assert.deepEqual(
+      genres.map((genre) => [genre.title, genre.count]),
+      [
+        ["Brazilian Funk", 1],
+        ["Funk Carioca", 1],
+      ],
+    );
+    const scope: BrowseScope = { kind: "genre", id: genres[0]!.id };
+    const page = browseLibrary(db, scope, 0, 50);
+    assert.deepEqual(
+      page.items.map((row) => [row.title, row.genre]),
+      [["Amber", "Soul & Funk"]],
+    );
+    assert.deepEqual(browseTrackIds(db, scope), [String(amber)]);
+    assert.deepEqual(titles(db, { ...scope, find: "amb" }), ["Amber"]);
+  });
+});
+
 test("genres are listed, sorted and found by the names the window's language gives them", async () => {
   await withLibrary((db) => {
     library(db);

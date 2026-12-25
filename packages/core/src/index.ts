@@ -1143,7 +1143,7 @@ export {
   songSpineKeys,
   sortSongs,
   writeSongSort,
-  libraryTableSortsFor,
+  tableSortsFor,
   readLibraryTableSort,
   nextHeaderSort,
   songSortHasSpine,
@@ -1153,6 +1153,7 @@ export type {
   SongListKind,
   SongOrderField,
   SongOrderTerm,
+  SongCountSort,
   SongSort,
   SongSortKey,
   SortableSong,
@@ -1833,7 +1834,13 @@ export {
   healthSearch,
   healthRecording,
   genreCredit,
-  healthAlbumMatch,
+  healthLyricsSearchUrl,
+  isInstrumental,
+  lacksAlbumPlace,
+  pickDeezerAlbumTrack,
+  pickHealthLyrics,
+  songsDeezerAlbums,
+  deezerAlbumSearchUrl,
   healthAlbumRetry,
   pickFoundLyrics,
   pickDeezerGenreRecording,
@@ -1967,6 +1974,7 @@ export {
   ytDownloadDestination,
   ytDownloadLookup,
   ytDownloadRoot,
+  ytAlbumPlace,
   ytDownloadTags,
   listedSongTags,
   ytDownloadTarget,
@@ -3083,6 +3091,7 @@ export {
   ytGlobalChartReadDue,
 } from "./ytGlobalChart.ts";
 export type { YtGlobalChartEntry, YtGlobalChartKept } from "./ytGlobalChart.ts";
+export { funkGenre } from "./funkGenre.ts";
 export {
   GENRE_FAMILIES,
   GENRE_MIX_COUNT,
@@ -4384,6 +4393,23 @@ export {
 } from "./languageChoice.ts";
 export { displayNames, displayTag } from "./displayTag.ts";
 export { genreSearchNames, renamedGenreKeys, shownGenre } from "./genreNames.ts";
+export {
+  familyBarParts,
+  genreEntryFindText,
+  genreEntryNamed,
+  genreFamilyList,
+  genreListRows,
+  LISTED_FAMILIES,
+  readGenreView,
+} from "./genreFamilyList.ts";
+export type {
+  CountedGenre,
+  GenreListEntry,
+  GenreListRow,
+  GenreView,
+  ListedFamily,
+  ListedGenre,
+} from "./genreFamilyList.ts";
 export { duplicatePlaylistEntries, playlistEntrySong, sameEntrySong } from "./oneEntryPerSong.ts";
 export type { DuplicateCandidate, EntrySong } from "./oneEntryPerSong.ts";
 export { collaborativeEntryMatcher, libraryEntryFields } from "./collaborativeEntry.ts";

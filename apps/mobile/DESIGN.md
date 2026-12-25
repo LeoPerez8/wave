@@ -460,6 +460,10 @@ What Go to Artist opens on a song or album credited to several artists, and what
 
 The Library's entries (Playlists, Artists, Albums, Songs, Genres, Favorites). One quiet line of Title 3, 56dp tall, with a right-aligned tabular count in Subheadline graphite whose column stays reserved when the count is unknown. A hairline below each; the list opens with a hairline above. No icon, no chevron.
 
+### Genre Row
+
+Library › Genres (`src/catalog/GenreBarRow.tsx`): a family, or a genre in the list of every genre. The name in Body 500 ink with its count in Body graphite on one baseline, a Footnote graphite line under it (a family's genres, a genre's family, or none), then a 4dp square-ended bar in the accent on a separator track. 72dp with the line, 54dp without. A family's bar is split by genre with 2dp gaps, each part a lighter shade of the accent; the fourth part joins every genre after the third. A family that unfolds ends in a 20dp accent chevron, down when closed and up when open; one of a single genre keeps that cell empty so the counts line up. Open, the family loses its line and shows Play and Shuffle, then its genres stepped in 24dp, 57dp tall with a 1dp bar. Unfolding is instant.
+
 ### Track Row
 
 56dp at font scale 1, fixed cells, the title in Subheadline 500 over a Footnote second line. Songs lists lead with a 48dp cover with 4dp corners and no play disc; album track lists lead with the track number in a 32dp cell. Playing: title in ember with a thin ember wavy underline spanning its visible text, rippling one wavelength every 1.05 s while music plays and still when paused (static under reduce motion). Its pace follows Android's animator duration scale. Missing file: title in graphite, artist line reads "File not found", a file-off glyph in pewter (after the text in Songs lists, in place of the number in album lists), and the row uses the unavailable tone and missing-song action defined in the spec (a synced missing song can be downloaded). Favorite: a small filled star in ember in its own 24dp cell. Duration in tabular Footnote, right-aligned. A ranking by plays leads with plays: its rows show the counted plays the ranking was ordered by ("12 plays", "1 play") in the duration's place, in the same tabular Footnote graphite, right-aligned in a cell widened to 72dp for every row of the list, and the second line is the artist alone (Core's `trackRowTrailing`). Home's Most played uses this with the thumbnail row; Stats' song rankings and the artist page's Most played use the numbered row with the rank as the number (the top one in ember, 500). Every other list shows the length. The artist page's Popular, a ranking with covers, leads with the rank in a 24dp cell (Body tabular, graphite 400, the top one in ember 500) before the 40dp cover; a song without a rank keeps the cell empty so the covers line up, and a missing file's glyph sits after the text as in a Songs list.
@@ -683,7 +687,7 @@ A 40dp line icon in pewter, a Title 3 title in ink, a Subheadline message in gra
 - **Don't** replace the chosen theme ground with plain white. True black is the default dark ground.
 - **Don't** frame or shadow artwork, wrap it in a box, or invent a corner radius. Use its cover role; artists remain circles.
 - **Don't** use bold large titles outside Recap; screen titles are weight 300.
-- **Don't** add icons or chevrons to Library entry rows, or chevrons to settings rows; a row that opens something says what's there on its second line.
+- **Don't** add icons or chevrons to Library entry rows, or chevrons to settings rows; a row that opens something says what's there on its second line. The exception is a genre family in Library › Genres, whose chevron says that it unfolds in place (#2854).
 - **Don't** set settings, menu or card rows in Title 3; Title 3 rows are the Library's entries.
 - **Don't** enlarge a section head to fix a hierarchy; quiet the rows under it.
 - **Don't** set text in `tertiary`.

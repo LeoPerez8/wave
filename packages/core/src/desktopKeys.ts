@@ -40,6 +40,8 @@ export type DesktopCommand =
   | "pageUp"
   | "pageDown"
   | "playRow"
+  | "unfoldRow"
+  | "foldRow"
   | "jump"
   | "songMenu"
   | "extendUp"
@@ -70,6 +72,10 @@ const listKey = ({ key, ctrl, alt, shift }: DesktopKeyPress): DesktopCommand | u
       return "pageDown";
     case "Enter":
       return "playRow";
+    case "ArrowRight":
+      return "unfoldRow";
+    case "ArrowLeft":
+      return "foldRow";
   }
   return /^[a-z0-9]$/i.test(key) ? "jump" : undefined;
 };
@@ -164,6 +170,8 @@ export const DESKTOP_SHORTCUTS: readonly DesktopShortcut[] = [
   { id: "back", keys: [["alt", "left"]] },
   { id: "forward", keys: [["alt", "right"]] },
   { id: "playRow", keys: [["enter"]] },
+  { id: "unfoldRow", keys: [["right"]] },
+  { id: "foldRow", keys: [["left"]] },
   { id: "rowUp", keys: [["up"]] },
   { id: "rowDown", keys: [["down"]] },
   { id: "firstRow", keys: [["home"]] },

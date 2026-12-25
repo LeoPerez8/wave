@@ -206,6 +206,20 @@ describe("Genre families", () => {
     assert.equal(genreFamily("Soul", { artists: ["MC Fioti"], graph, profileOf })?.name, "R&B");
   });
 
+  test("a style is in its genre's family, by the stores' Portuguese name too", () => {
+    const families: Readonly<Record<string, readonly string[]>> = {
+      Metal: ["Gothic Metal", "Grindcore"],
+      Rock: ["Rock gótico", "Rock progressivo", "Rock e Roll", "Rockabilly"],
+      "Hip-Hop": ["Rap alternativo", "Underground Rap"],
+      Electronic: ["Dark Ambient", "Drum'n'bass"],
+      Classical: ["Música clássica", "Clássica", "Ópera"],
+      Reggae: ["Reggae raiz"],
+      Soundtrack: ["Trilhas sonoras originais"],
+    };
+    for (const [family, tags] of Object.entries(families))
+      for (const tag of tags) assert.equal(genreFamily(tag)?.name, family, tag);
+  });
+
   test("make an unknown tag its own family, as typed", () => {
     assert.equal(genreFamily(" Shoegaze ")?.name, "Shoegaze");
     assert.equal(genreFamily("shoegaze")?.key, genreFamily("SHOEGAZE")?.key);
