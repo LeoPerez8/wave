@@ -204,12 +204,12 @@ export const readSmartPlaylistFacts: Effect.Effect<
 export const readSmartSongTags = Effect.flatMap(LibraryStore, (store) => store.smartSongTags());
 
 /** Every Library song's light row with its keys, as the car reads it: both reads at once. */
-export const readSmartPlaylistSongs = Effect.gen(function* () {
+const readSmartPlaylistSongs = Effect.gen(function* () {
   const facts = yield* readSmartPlaylistFacts;
   return withSmartSongTags(facts, yield* readSmartSongTags) as readonly SmartSong[];
 });
 
-/** A light row read with its names (`readSmartPlaylistSongs`), or one without, which no typed date fits. */
+/** A light row read with its names (`readSmartPlaylistFacts`), or one without, which no typed date fits. */
 type NamedSong = {
   readonly title: string;
   readonly artist: string;
