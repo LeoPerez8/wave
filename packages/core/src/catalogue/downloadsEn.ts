@@ -91,5 +91,8 @@ export const downloadsEn = {
         one: `${n(count)} failed download cleared`,
         other: `${n(count)} failed downloads cleared`,
       }),
+    /** An Undo of either that the journal couldn't do. */
+    couldntRestore: "Couldn't bring back the downloads",
+    couldntRestoreMessage: "Download the songs again.",
   },
 };

@@ -79,5 +79,7 @@ export const downloadsPtBr: typeof downloadsEn = {
         one: `${n(count)} falha removida`,
         other: `${n(count)} falhas removidas`,
       }),
+    couldntRestore: "Não foi possível trazer os downloads de volta",
+    couldntRestoreMessage: "Baixe as músicas de novo.",
   },
 };

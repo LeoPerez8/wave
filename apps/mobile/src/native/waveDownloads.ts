@@ -43,6 +43,12 @@ interface NativeYoutubePause {
   readonly level: number;
 }
 
+/** What Cancel All or clearing failures took from the journal: how many songs, and its name for `restoreDownloads`. */
+export interface NativeDownloadRemoval {
+  readonly token: string;
+  readonly count: number;
+}
+
 /** A decision the journal leased to JS; answered with `submitDecision` before [leaseUntil]. */
 export interface NativeDownloadDecision extends NativeDownloadJob {
   readonly token: string;
@@ -146,8 +152,18 @@ declare class WaveDownloadsModule extends NativeModule<{
   pauseDownloads(): Promise<void>;
   /** Resume (Core's `resumeAllDownloads`): everything paused goes on. */
   resumeDownloads(): Promise<void>;
-  /** Cancel All for the songs [ids] (Core's `downloadsToCancelAll`), which the alert counted. */
-  cancelAllDownloads(ids: readonly string[]): Promise<void>;
+  /**
+   * Cancel All for the songs [ids] (Core's `downloadsToCancelAll`), which the alert counted. What
+   * it took, null for nothing; an APK without `restoreDownloads` doesn't say.
+   */
+  cancelAllDownloads(ids: readonly string[]): Promise<NativeDownloadRemoval | null | undefined>;
+  /** Clears the failed jobs among [ids]: what it took, null for nothing. Missing in older builds. */
+  clearFailedDownloads?(ids: readonly string[]): Promise<NativeDownloadRemoval | null>;
+  /**
+   * Undo of the removal [token], but for the jobs [leave] (Core's `downloadsAskedAgain`): how many
+   * came back, or null when the journal doesn't know the removal. Missing in older builds.
+   */
+  restoreDownloads?(token: string, leave: readonly string[]): Promise<number | null>;
   /** Whether the owner paused downloads, as the journal keeps it. */
   downloadsPaused(): boolean;
   /**

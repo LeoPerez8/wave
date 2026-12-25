@@ -114,7 +114,9 @@ import { appLog } from "@/log/appLog";
 import { askForNotifications } from "@/lib/askForNotifications";
 import { freeTurn } from "@/lib/backgroundWork";
 import { namedWork } from "@/lib/stepped";
-import { useLocalisation } from "@/localisation/localisation";
+import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
+import { showError, showMessage } from "@/overlay/alert";
+import { showUndoToast } from "@/overlay/undoToast";
 import {
   downloadEntriesLinked,
   libraryEditsVersion,
@@ -174,6 +176,7 @@ import {
 } from "./downloadJournal";
 import { followDownloadRuns } from "./downloadRun";
 import { createDownloadRecovery } from "./downloadRecovery";
+import { createDownloadRemovals } from "./downloadRemovals";
 import { currentLibraryFinderInSlices, useLoadedLibraryFinder } from "./libraryFinder";
 import { createOwnerPauseRequests } from "./ownerPauseRequests";
 import { followYoutubeThrottle } from "./youtubeThrottle";
@@ -1827,18 +1830,29 @@ export const downloadGroupControlsNow = (key: string): DownloadGroupControls | n
   return downloadGroupControls({ all, released: [], groups }, journal.get(), key);
 };
 
+/** Cancelling and clearing downloads, each with Undo (#2831). */
+const removals = createDownloadRemovals({
+  native: WaveDownloads,
+  queue: (work) => {
+    requests = requests.then(work).catch(() => undefined);
+  },
+  jobs: journal.get,
+  landed: () => refresh(),
+  showUndoToast: (text, undo) => void showUndoToast(text(currentLocalisation().strings), undo),
+  couldntRestore: (error) => {
+    const { couldntRestore, couldntRestoreMessage } = currentLocalisation().strings.downloads.run;
+    void (error === undefined
+      ? showMessage(couldntRestore, couldntRestoreMessage)
+      : showError(couldntRestore, error));
+  },
+});
+
 /**
  * Cancel All, once its alert was answered: the songs [ids] (Core's `downloadsToCancelAll`) leave,
- * for every requester. Downloaded and failed songs stay.
+ * for every requester, with Undo. Downloaded and failed songs stay.
  */
 export const cancelAllDownloads = (ids: readonly string[]): void => {
-  if (ids.length === 0) return;
-  requests = requests
-    .then(async () => {
-      await WaveDownloads.cancelAllDownloads(ids);
-      await refresh();
-    })
-    .catch(() => undefined);
+  removals.cancelAll(ids);
 };
 
 /**
@@ -1962,16 +1976,10 @@ const retryRequests = async (
 
 /**
  * Settings › Downloads' Clear All and each row's trash button: [failed] leave the list and the
- * journal. Every video asked for on a job lets go of it, so a shared job ends too.
+ * journal, a shared job for everyone who asked, with Undo.
  */
 export const clearFailedDownloads = (failed: readonly FailedDownload<NativeYtSong>[]): void => {
-  requests = requests
-    .then(async () => {
-      for (const { clear } of failed)
-        for (const videoId of clear) await WaveDownloads.cancelJob(videoId);
-      await refresh();
-    })
-    .catch(() => undefined);
+  removals.clearFailed(failed);
 };
 
 /**

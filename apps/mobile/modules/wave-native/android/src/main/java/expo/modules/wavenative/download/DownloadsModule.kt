@@ -92,8 +92,14 @@ class DownloadsModule : Module() {
     // Settings › Downloads' Pause and Resume, the same as the notification's (#1474).
     AsyncFunction("pauseDownloads") Coroutine { -> withContext(Dispatchers.IO) { downloads.pauseAll() } }
     AsyncFunction("resumeDownloads") Coroutine { -> withContext(Dispatchers.IO) { downloads.resumeAll() } }
-    // Cancel All, for the songs [ids] the alert counted (Core's `downloadsToCancelAll`).
-    AsyncFunction("cancelAllDownloads") Coroutine { ids: List<String> -> withContext(Dispatchers.IO) { downloads.cancelAll(ids) } }
+    // Cancel All, for the songs [ids] the alert counted (Core's `downloadsToCancelAll`). What it took, or null.
+    AsyncFunction("cancelAllDownloads") Coroutine { ids: List<String> -> withContext(Dispatchers.IO) { downloads.cancelAll(ids)?.toMap() } }
+    // Settings › Downloads' Clear All and Remove, for the failed jobs [ids]. What it took, or null.
+    AsyncFunction("clearFailedDownloads") Coroutine { ids: List<String> -> withContext(Dispatchers.IO) { downloads.clearFailed(ids)?.toMap() } }
+    // Undo of either (#2831), but for the jobs [leave]: how many came back, null when it can't be undone.
+    AsyncFunction("restoreDownloads") Coroutine { token: String, leave: List<String> ->
+      withContext(Dispatchers.IO) { downloads.restore(token, leave) }
+    }
     // Whether the owner paused downloads, read without the journal's lock.
     Function("downloadsPaused") { downloads.jobs.ownerPaused() }
     AsyncFunction("pauseDownloadGroup") Coroutine { key: String -> withContext(Dispatchers.IO) { downloads.pauseGroup(key) } }

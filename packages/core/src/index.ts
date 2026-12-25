@@ -4526,6 +4526,7 @@ export {
   type StagedMountsInput,
 } from "./stagedMounts.ts";
 export { knownPages, type KnownPages } from "./knownPages.ts";
+export { downloadsAskedAgain, downloadsThatStay } from "./removedDownloads.ts";
 export {
   NO_DOWNLOAD_PAUSE,
   cancelAllDownloadsAlert,
