@@ -452,7 +452,8 @@ export interface YtSectionView<S extends YtSong> extends YtSearchAnswer<S> {
 
 /**
  * YT Music's best of [shown] for [query]: the song the query names by its title (`topNamedSong`:
- * the original track unless the query asks for a version), else the result that matches it best
+ * the original track unless the query asks for a version; one it names a letter off gives way to
+ * an album or artist whose name is the query), else the result that matches it best
  * as Search ranks the Library's (artists, then albums, then songs among equals; names that are the
  * query: songs, then albums, then artists);
  * with nothing matching word for word, its first song, else album, else artist.
@@ -481,9 +482,19 @@ const ytTop = <S extends YtSong>(
       top: { kind: "song", song },
     })),
   ];
-  const named = topNamedSong(query, shown.songs, (song) => song);
+  let ranked: Entry | null | undefined;
+  const bestEntry = (): Entry | null => {
+    if (ranked === undefined) ranked = createSearchIndex(entries).search(query).top;
+    return ranked;
+  };
+  const named = topNamedSong(
+    query,
+    shown.songs,
+    (song) => song,
+    () => bestEntry()?.name ?? null,
+  );
   if (named !== null) return { kind: "song", song: named };
-  const best = createSearchIndex(entries).search(query).top;
+  const best = bestEntry();
   if (best !== null) return best.top;
   const [song] = shown.songs;
   if (song !== undefined) return { kind: "song", song };

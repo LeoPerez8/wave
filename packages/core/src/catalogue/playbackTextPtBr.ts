@@ -313,6 +313,7 @@ export const playbackTextPtBr: typeof playbackTextEn = {
   allExplicitNotPlayed: "Nada foi reproduzido: todas as músicas são explícitas.",
   allExplicitNotAdded: "Nada foi adicionado: todas as músicas são explícitas.",
   lyricsOnline: "Letras online",
+  showAll: "Ver tudo",
   restartTheSong: "Recomeçar",
   forwardFiveSeconds: "Avançar 5 segundos",
   backFiveSeconds: "Voltar 5 segundos",

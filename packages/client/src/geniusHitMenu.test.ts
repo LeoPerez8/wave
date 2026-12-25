@@ -3,7 +3,13 @@ import { test } from "node:test";
 
 import { catalogueOf, type YtSong } from "@wave/core";
 
-import { geniusHitMenu, geniusHitOpener, resolveGeniusHit } from "./geniusHitMenu.ts";
+import {
+  findGeniusHit,
+  geniusHitMenu,
+  geniusHitOpener,
+  rememberingLookup,
+  resolveGeniusHit,
+} from "./geniusHitMenu.ts";
 
 const hit = {
   id: 8,
@@ -345,4 +351,29 @@ test("every Genius row plays its own song, not only the first", async () => {
     ["play", { source: "stream", song: angel }],
     ["pending", null],
   ]);
+});
+
+test("a hit looked up before it shows isn't searched again by its tap (#2882)", async () => {
+  const { ports, searched } = lookup([], [online]);
+  const remembering = rememberingLookup(ports);
+  const { signal } = new AbortController();
+  assert.equal(await findGeniusHit(remembering, hit, signal), "playable");
+  assert.equal((await resolveGeniusHit(remembering, hit, signal)).kind, "stream");
+  assert.equal(searched.length, 1);
+});
+
+test("a lookup tells a missing song from one that couldn't be asked, which is asked again", async () => {
+  const { signal } = new AbortController();
+  assert.equal(await findGeniusHit(lookup([], []).ports, hit, signal), "missing");
+  let asked = 0;
+  const failing = rememberingLookup({
+    ...lookup([], []).ports,
+    search: async () => {
+      asked += 1;
+      return { ok: false as const, reason: "failed" as const };
+    },
+  });
+  assert.equal(await findGeniusHit(failing, hit, signal), "failed");
+  assert.equal(await findGeniusHit(failing, hit, signal), "failed");
+  assert.equal(asked, 2);
 });
