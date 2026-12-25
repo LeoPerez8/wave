@@ -2,7 +2,7 @@ import { followArtistKey, type FollowedArtist, type FollowLevel } from "@wave/co
 import { and, eq, sql } from "drizzle-orm";
 import type { LibraryDatabase } from "./database.ts";
 import { follows } from "./schema.ts";
-import { selectPhoneId, stamped, stampedOnItsOwn } from "./sync.ts";
+import { selectPhoneId, stamped, stampedOnItsOwn, stillStamped } from "./sync.ts";
 
 export interface FollowTarget {
   readonly name: string;
@@ -111,7 +111,7 @@ export const restoreFollow = (
       and(
         eq(follows.key, follow.key),
         eq(follows.deleted, true),
-        eq(follows.changedAt, unfollowedAt),
+        stillStamped(follows, unfollowedAt),
         eq(follows.phoneId, selectPhoneId(db)),
       ),
     )

@@ -1985,6 +1985,7 @@ export {
   ytAlbumDownloadButton,
   ytAlbumDownloadView,
   playlistInLibrarySteps,
+  downloadRequestsOf,
   ytPlaylistDownload,
   ytPlaylistDownloadButton,
   ytPlaylistDownloadView,
@@ -2091,6 +2092,7 @@ export {
   ytDownloadsFromJournal,
 } from "./ytDownloads.ts";
 export type {
+  FoundBySearch,
   YtDownloadAction,
   YtDownloadFailure,
   YtDownloadJob,

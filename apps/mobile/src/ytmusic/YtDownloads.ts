@@ -17,6 +17,7 @@ import {
   downloadFailurePlan,
   downloadSource,
   downloadStorageFull,
+  downloadRequestsOf,
   failedDownloadCount,
   failedDownloads,
   isWithin,
@@ -378,7 +379,7 @@ const shareUnsearchedJob = async (jobId: string, found: NativeYtSong): Promise<v
     (job) =>
       job.id === found.videoId || job.aliases?.some((alias) => alias.videoId === found.videoId),
   );
-  if (!held) await WaveDownloads.enqueueJob(found, jobId, null, null);
+  if (!held) await WaveDownloads.enqueueJob({ ...found, foundBySearch: true }, jobId, null, null);
   await refresh();
 };
 
@@ -1277,7 +1278,7 @@ const removals = createDownloadRemovals({
 
 /** A song's Cancel Download, with Undo: a download others asked for too goes on for them. */
 export const cancelYtDownload = (videoId: string): void => {
-  removals.cancel(() => [videoId]);
+  removals.cancel(async () => downloadRequestsOf([videoId], await WaveDownloads.jobsSnapshot()));
 };
 
 export const useYtDownloadStatus = (videoId: string): YtDownloadStatus | null =>

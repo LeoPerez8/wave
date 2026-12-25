@@ -7,7 +7,7 @@
  * SQLite (`testDatabase.ts`).
  */
 import { blackPlayerPlayId, recordingKey } from "@wave/core";
-import { and, asc, eq, gt, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 
 import type { LibraryDatabase } from "./database.ts";
@@ -45,6 +45,25 @@ export const stampedOnItsOwn = (table: { readonly changedAt: SQLiteColumn }) => 
   phoneId: thisPhoneId(),
   pushed: false,
 });
+
+/**
+ * Whether a row of [table] still has the change stamped [changedAt], as an Undo asks of the change
+ * it takes back. With this phone's clock ahead, a push gives the row the service's earlier time
+ * (`markPushedSteps`), so a row this phone pushed under an earlier time counts too. The caller also
+ * asks for the state the change left, which any other change made here since would have ended.
+ */
+export const stillStamped = (
+  table: {
+    readonly changedAt: SQLiteColumn;
+    readonly phoneId: SQLiteColumn;
+    readonly pushed: SQLiteColumn;
+  },
+  changedAt: number,
+) =>
+  or(
+    eq(table.changedAt, changedAt),
+    and(lt(table.changedAt, changedAt), eq(table.phoneId, thisPhoneId()), eq(table.pushed, true)),
+  );
 
 /**
  * Records that this phone changed the synced preference [key] (its

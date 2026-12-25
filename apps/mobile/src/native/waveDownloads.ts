@@ -3,6 +3,7 @@ import type {
   DownloadOrigin,
   DownloadRunNotice,
   DownloadSource,
+  FoundBySearch,
   JournalChanges,
   ReceivedRecordingTags,
   YtDownloadJournalJob,
@@ -90,7 +91,7 @@ declare class WaveDownloadsModule extends NativeModule<{
   onJobsChanged: () => void;
 }> {
   enqueueJob(
-    song: NativeYtSong,
+    song: NativeYtSong & FoundBySearch,
     equivalentId: string | null,
     /** Core's `downloadSource`; null fails the job as `noSource` when it's prepared. */
     source: DownloadSource | null,

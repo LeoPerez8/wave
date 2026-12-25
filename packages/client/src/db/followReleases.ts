@@ -2,7 +2,7 @@ import { followArtistKey, releaseTitle, type FollowRelease } from "@wave/core";
 import { and, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import type { LibraryDatabase } from "./database.ts";
 import { countedRecordings } from "./keptPlayTotals.ts";
-import { selectPhoneId, stamped, stampedOnItsOwn } from "./sync.ts";
+import { selectPhoneId, stamped, stampedOnItsOwn, stillStamped } from "./sync.ts";
 import { followReleaseCache, hiddenFollowReleases, albums, artists } from "./schema.ts";
 export const readFollowReleases = (db: LibraryDatabase) => ({
   artists: db
@@ -77,7 +77,7 @@ export const unhideFollowRelease = (db: LibraryDatabase, key: string, hiddenAt: 
       and(
         eq(hiddenFollowReleases.key, key),
         eq(hiddenFollowReleases.deleted, false),
-        eq(hiddenFollowReleases.changedAt, hiddenAt),
+        stillStamped(hiddenFollowReleases, hiddenAt),
         eq(hiddenFollowReleases.phoneId, selectPhoneId(db)),
       ),
     )

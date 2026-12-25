@@ -581,8 +581,8 @@ class DurableDownloads(
   /**
    * Cancel on a song, or on a playlist, album or other list: the requests [videoIds] let go of
    * their downloads that aren't saving yet. One that nobody else asked for ends; a shared one goes
-   * on for the others. Failed songs stay failed. What it took, a shared download counted as one,
-   * for [restore]; null for nothing.
+   * on for the others. Failed songs stay failed. What it took, for [restore], counting only the
+   * downloads that ended; null for nothing.
    */
   @Synchronized fun cancelRequests(videoIds: List<String>, transport: DurableTransfer): Removal? {
     val named = videoIds.toSet()
@@ -628,7 +628,7 @@ class DurableDownloads(
     return removal
   }
 
-  /** What [cancelAll], [cancelRequests] or [clearFailed] took: how many songs, and what names them to [restore]. */
+  /** What [cancelAll], [cancelRequests] or [clearFailed] took: how many songs left, and what names them to [restore]. */
   data class Removal(val token: String, val count: Int) {
     fun toMap(): Map<String, Any?> = mapOf("token" to token, "count" to count)
   }
@@ -653,7 +653,7 @@ class DurableDownloads(
     }
     removals[token] = Taken(removed, released)
     while (removals.size > REMOVALS_KEPT) removals.remove(removals.keys.first())
-    return Removal(token, taking.size + released.size)
+    return Removal(token, taking.size)
   }
 
   /**
