@@ -9,7 +9,12 @@ import { en, type Catalogue } from "./catalogueEn.ts";
 import type { AlertChoice, AlertSpec } from "./alert.ts";
 import { LOGO_WAVES, logoIconPaths, logoWaveY } from "./logo.ts";
 import { inkPairs, inkPairById, inkPairFor, type InkPair } from "./inkPalette.ts";
-import { DEFAULT_THEME_CHOICE, isDefaultThemeChoice, type ThemeChoice } from "./themeChoice.ts";
+import {
+  DEFAULT_THEME_CHOICE,
+  isDefaultThemeChoice,
+  undoThemeChoiceReset,
+  type ThemeChoice,
+} from "./themeChoice.ts";
 
 /** One launcher icon: a primary × secondary pair and the colours its waves take on black. */
 export interface LauncherIcon {
@@ -180,6 +185,24 @@ export const resolveThemeChange = (
   answer === "dismiss"
     ? current
     : { choice: next, icon: answer === "action" ? launcherIconFor(next) : current.icon };
+
+/** The colours and icon before and after a change that made a difference. */
+export interface ThemeStateChange {
+  readonly before: ThemeState;
+  readonly after: ThemeState;
+}
+
+/**
+ * Undo of Reset to defaults: every colour and the icon it took, with no question; null once the
+ * colours are no longer the shipped ones, or the icon is no longer the one it left.
+ */
+export const undoThemeReset = (
+  current: ThemeState,
+  { before, after }: ThemeStateChange,
+): ThemeState | null =>
+  isDefaultThemeChoice(current.choice) && current.icon.id === after.icon.id
+    ? { choice: undoThemeChoiceReset(current.choice, before.choice), icon: before.icon }
+    : null;
 
 /** Whether Reset to defaults has nothing to do: the shipped colours and the shipped icon. */
 export const isDefaultThemeState = ({ choice, icon }: ThemeState): boolean =>

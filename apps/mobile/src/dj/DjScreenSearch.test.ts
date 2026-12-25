@@ -40,6 +40,7 @@ test("DJ draws artists only, with a floating glass bar and a stacked header", ()
   assert.doesNotMatch(source, /AlbumTile|GenreTile/);
   assert.match(source, /<ScreenHeader title=\{strings\.dj\.title\}/);
   assert.match(source, /djClearSelection\(current\)/);
+  assert.match(source, /djRemembered\.subscribe\([\s\S]*?djSelectionRestored\(current, tiles\)/);
   assert.match(source, /nativeID=\{BACKDROP\.dj\}[\s\S]*?<View\s+accessibilityRole="toolbar"/);
   assert.match(source, /<Glass backdropId=\{BACKDROP\.dj\}/);
   assert.match(source, /loading && <ActivityIndicator size="small" color=\{color\}/);

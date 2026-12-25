@@ -13,7 +13,7 @@ import { useMemo } from "react";
 
 import { Artwork } from "@/catalog/Artwork";
 import { CELL } from "@/catalog/grid";
-import { saveImportedPlaylist } from "@/library/importPlaylists";
+import { offerImportUndo, saveImportedPlaylist } from "@/library/importPlaylists";
 import { pressedRect } from "@/motion/pressedRect";
 import { showError } from "@/overlay/alert";
 import { CardHeading, CardHeadingLines } from "@/overlay/CardHeading";
@@ -61,7 +61,8 @@ const saveAsPlaylist = (mix: BlendedDiscoverMix): void => {
   void followUp(async () => {
     try {
       const saved = await saveImportedPlaylist(playlist.name, playlist.songs);
-      void showToast(currentLocalisation().strings.discover.saved(saved.name));
+      if (!offerImportUndo(saved))
+        void showToast(currentLocalisation().strings.discover.saved(saved.name));
     } catch (error) {
       await showError(currentLocalisation().strings.discover.saveMixFailed, error);
     }

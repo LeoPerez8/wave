@@ -38,7 +38,7 @@ import { endImportProgress, showImportProgress } from "./importProgress";
 import { LibraryStore } from "./LibraryStore";
 
 import { playlistImports as imports } from "./playlistImportsStore";
-import { currentPlaylists, playlistsChanged } from "./playlists";
+import { currentPlaylists, noteImported, playlistsChanged } from "./playlists";
 import { libraryOnceScanned } from "./libraryOnceScanned";
 import { appRuntime, runningScan } from "./runtime";
 
@@ -88,7 +88,10 @@ const give = async (job: Job, resumed: boolean): Promise<void> => {
         job,
         startupTurnEffect,
         () => imports.get().includes(job),
-        () => playlistsChanged([job.playlistId], true),
+        (itemIds) => {
+          noteImported(job.playlistId, itemIds);
+          playlistsChanged([job.playlistId], true);
+        },
         // "Adding 340 of 10,000" while the songs land.
         (added, total) => {
           if (imports.get().includes(job))

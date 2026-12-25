@@ -2,8 +2,8 @@
  * A playlist's own image: square files in Wave's storage that show in place
  * of its mosaic (`db/playlists.ts`), and the original photo they were framed
  * from, kept with the framing for Adjust Image. The image stays on this phone,
- * so none of this stamps the playlist: the Wave account never sees it. Each
- * edit hands back the files nothing shows or keeps any more, for the caller to
+ * so none of this stamps the playlist: the Wave account never sees it. The
+ * files nothing shows or keeps any more are handed back, for the caller to
  * delete. Kept free of Expo so the store tests run it against a real SQLite
  * (`testDatabase.ts`).
  */
@@ -110,14 +110,51 @@ export const selectPlaylistImageOriginal = (
     : { originalPath: row.imageOriginalPath, framing: row.imageFraming };
 };
 
-/** Takes a playlist's image away, so its mosaic shows again; hands back its files to delete. */
-export const removePlaylistImage = (db: LibraryDatabase, id: number): string[] =>
+/**
+ * Takes a playlist's image away, so its mosaic shows again, and keeps it for Undo; null when it
+ * had none. `takeRemovedPlaylistImages` gives its files up.
+ */
+export const removePlaylistImage = (db: LibraryDatabase, id: number): number | null =>
   db.transaction((tx) => {
     const before = imageOf(tx, id);
-    if (before === undefined) return [];
+    if (before === undefined || filesOf(before).length === 0) return null;
+    const { deleted: _, ...image } = before;
     tx.update(schema.playlists).set(NO_IMAGE).where(eq(schema.playlists.id, id)).run();
-    return filesOf(before);
+    return tx
+      .insert(schema.removedPlaylistImages)
+      .values({ playlistId: id, ...image })
+      .returning({ id: schema.removedPlaylistImages.id })
+      .get().id;
   });
+
+/**
+ * Undo of the removal [removal]: the playlist has the same image, framing and original again. An
+ * image it was given since wins, and one of a playlist deleted since stays to be taken.
+ */
+export const restorePlaylistImage = (db: LibraryDatabase, removal: number): void =>
+  db.transaction((tx) => {
+    const { playlists, removedPlaylistImages } = schema;
+    const removed = eq(removedPlaylistImages.id, removal);
+    const row = tx.select().from(removedPlaylistImages).where(removed).get();
+    if (row === undefined) return;
+    const { id: _, playlistId, ...image } = row;
+    const now = imageOf(tx, playlistId);
+    if (now === undefined || now.deleted || filesOf(now).length > 0) return;
+    tx.update(playlists).set(image).where(eq(playlists.id, playlistId)).run();
+    tx.delete(removedPlaylistImages).where(removed).run();
+  });
+
+/** The removed images' files, handed back once to delete, but those of the removals [undoable]. */
+export const takeRemovedPlaylistImages = (
+  db: LibraryDatabase,
+  undoable: ReadonlySet<number> = new Set(),
+): string[] =>
+  db
+    .delete(schema.removedPlaylistImages)
+    .where(notInArray(schema.removedPlaylistImages.id, [...undoable]))
+    .returning()
+    .all()
+    .flatMap(filesOf);
 
 /**
  * The image files of deleted playlists (here or on another phone, through the

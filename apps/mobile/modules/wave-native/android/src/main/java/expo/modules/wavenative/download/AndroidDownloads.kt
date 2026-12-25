@@ -254,9 +254,28 @@ class AndroidDownloads private constructor(private val context: Context) {
   }
 
   /** Cancel All: the songs [ids] (Settings › Downloads' count), or every song not downloaded yet (null: the notification). */
-  fun cancelAll(ids: List<String>?) {
-    jobs.cancelAll(ids, transport)
-    changed(); settlePausedNotice()
+  fun cancelAll(ids: List<String>?): DurableDownloads.Removal? =
+    jobs.cancelAll(ids, transport).also { changed(); settlePausedNotice() }
+
+  /** Clears the failures [ids] from the journal. */
+  fun clearFailed(ids: List<String>): DurableDownloads.Removal? = jobs.clearFailed(ids).also { changed() }
+
+  /** Cancel on a song or a list: the requests [videoIds] let go of their downloads. */
+  fun cancelRequests(videoIds: List<String>): DurableDownloads.Removal? =
+    jobs.cancelRequests(videoIds, transport).also { changed(); settlePausedNotice() }
+
+  /**
+   * Undo of [cancelAll], [cancelRequests] or [clearFailed]: the service starts again if it stopped.
+   * With only paused songs back it doesn't, so the "Paused" notification their cancel took away
+   * ([settlePausedNotice]) returns from here.
+   */
+  fun restore(token: String, leave: List<String>): Int? {
+    val heldBefore = jobs.heldCount()
+    val restored = jobs.restore(token, leave)
+    changed(); requestService()
+    if (heldBefore == 0 && jobs.heldCount() > 0 && !jobs.hasWork() && synchronized(this) { worker == null })
+      YtDownloadService.showPaused(context, jobs.heldCount())
+    return restored
   }
 
   /** Cancel, from Settings › Downloads: the song [id] for every requester. */

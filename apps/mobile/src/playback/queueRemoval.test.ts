@@ -28,6 +28,7 @@ const [{ removeQueueEntries }, { currentToast, runToastAction }] = await loadWit
       queueState: "{ get: () => globalThis.__queueRemovalTest.state }",
     },
   }),
+  "@/overlay/alert": stubModule(`export const showError = async () => {};`),
   "@/localisation/localisation": stubModule(
     `import { catalogueOf } from ${core};
      export const currentLocalisation = () => ({ language: "pt-BR", strings: catalogueOf("pt-BR") });`,

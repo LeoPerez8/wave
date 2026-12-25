@@ -80,12 +80,20 @@ export type YtDownloadJournalPhase =
   | "failed"
   | "cancelled";
 
+/**
+ * Marks the song an unsearched song's own search put on its job, which nobody else asked for:
+ * cancelling it cancels that job (`downloadRequestsOf`).
+ */
+export interface FoundBySearch {
+  readonly foundBySearch?: true;
+}
+
 /** A job as the native journal's snapshot reports it. */
 export interface YtDownloadJournalJob<S extends YtSong = YtSong> {
   readonly id: string;
   readonly song: S;
   /** Other result ids positively matched to the same recording. */
-  readonly aliases?: readonly S[];
+  readonly aliases?: readonly (S & FoundBySearch)[];
   readonly phase: YtDownloadJournalPhase;
   /**
    * Started before Wave was killed, and not taken up again since: it waits
