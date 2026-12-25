@@ -1,8 +1,8 @@
 /**
  * The CI quality loop's measurement: puts small bugs in Core and the scripts, one at a time in a
  * disposable copy, and counts those the tests catch. Prints the report as JSON.
- *   node scripts/loops/ci-quality/measure.ts [--seed <text>] [--core 240] [--scripts 160]
- *                                            [--minutes 40] [--jobs 4]
+ *   node scripts/loops/ci-quality/measure.ts [--seed <text>] [--core 180] [--scripts 180]
+ *                                            [--minutes 40] [--jobs 6]
  *   node scripts/loops/ci-quality/measure.ts --inventory   the definition's inventory, from today's
  *                                                          code and history
  * The same commit, seed and numbers of bugs give the same result unless the time runs out. The
@@ -13,6 +13,7 @@ import { execFile, execFileSync } from "node:child_process";
 import { globSync, readFileSync, writeFileSync } from "node:fs";
 import { constants, setPriority } from "node:os";
 import { join, matchesGlob, resolve } from "node:path";
+import { setTimeout } from "node:timers/promises";
 import { parseArgs, promisify } from "node:util";
 import { parseTestCommand } from "../../ci/run-tests.ts";
 import { findBugs, inject } from "./bugs.ts";
@@ -33,10 +34,10 @@ const { values } = parseArgs({
   allowNegative: true,
   options: {
     seed: { type: "string", default: new Date().toISOString().slice(0, 10) },
-    core: { type: "string", default: "240" },
-    scripts: { type: "string", default: "160" },
+    core: { type: "string", default: "180" },
+    scripts: { type: "string", default: "180" },
     minutes: { type: "string", default: "40" },
-    jobs: { type: "string", default: "4" },
+    jobs: { type: "string", default: "6" },
     inventory: { type: "boolean", default: false },
     gentle: { type: "boolean", default: true },
     // For its test: another repository, with its own known.json.
@@ -46,7 +47,8 @@ const { values } = parseArgs({
 });
 const { root, seed } = values;
 const started = Date.now();
-const deadline = started + Number(values.minutes) * 60_000;
+/** When the last bug stops: the rest of the limit is for deleting the copies. */
+const deadline = started + Number(values.minutes) * 0.85 * 60_000;
 const jobs = Number(values.jobs);
 
 const known = JSON.parse(readFileSync(values.known, "utf8")) as {
@@ -116,24 +118,37 @@ const inGroups = <T>(all: readonly T[], size: number): T[][] =>
     all.slice(i * size, (i + 1) * size),
   );
 
-/** Core's tests share one process, as in its own test script; a script's test has its own. */
-const runsOf = (area: Injected, tests: readonly string[]): string[][] =>
-  area === "core" ? [[...tests]] : tests.map((test) => [test]);
+/**
+ * The runs of tests that try a bug, those most likely to catch it cheaply first: the rest needn't
+ * run then. Core's tests share one process, as in its own test script; a script's test has its own.
+ */
+const runsOf = (
+  area: Injected,
+  direct: readonly string[],
+  others: readonly string[],
+  time: ReadonlyMap<string, number>,
+): (readonly string[])[] =>
+  area === "core"
+    ? [direct, others]
+    : [...direct, ...others]
+        .toSorted((a, b) => (time.get(a) ?? 0) - (time.get(b) ?? 0))
+        .map((test) => [test]);
 const folderOf = (area: Injected): string => (area === "core" ? "packages/core" : ".");
 
 /** Longer than any run of tests takes, even on a busy PC: one that hangs without using the CPU. */
 const HUNG = 5 * 60_000;
 
-/** Runs the tests without a bug: those that pass, and those that fail even so. */
+/** Runs the tests without a bug: how long each that passes takes, and those that fail even so. */
 const baseline = async (copies: Copies, tests: Readonly<Record<Injected, readonly string[]>>) => {
-  const passed = new Set<string>();
+  const passed = new Map<string, number>();
   const broken = new Set<string>();
   const groups = [
     ...inGroups(tests.core, 100).map((group) => ["core", group] as const),
     ...tests.scripts.map((test) => ["scripts", [test]] as const),
   ];
   await inCopies(copies, groups, async ([area, group], copy) => {
-    const left = deadline - Date.now();
+    const from = Date.now();
+    const left = deadline - from;
     if (left <= 0) return;
     const allowed = Math.min(left, HUNG);
     const { result, failed } = await copies.run(copy, folderOf(area), group, allowed, true);
@@ -141,7 +156,9 @@ const baseline = async (copies: Copies, tests: Readonly<Record<Injected, readonl
     if (result === "stopped" && left < HUNG) return;
     // A run that died without naming a test can't vouch for any of its tests.
     const bad = result === "passed" ? [] : failed.length > 0 ? failed : group;
-    for (const test of group) (bad.includes(test) ? broken : passed).add(test);
+    for (const test of group)
+      if (bad.includes(test)) broken.add(test);
+      else passed.set(test, Date.now() - from);
   });
   return { passed, broken };
 };
@@ -297,8 +314,7 @@ const main = async (): Promise<object> => {
       let caught = false;
       writeFileSync(file, inject(source, bug));
       try {
-        // The nearest tests first: they catch most bugs, and the rest needn't run then.
-        for (const tests of [...runsOf(area, direct), ...runsOf(area, others)]) {
+        for (const tests of runsOf(area, direct, others, passed)) {
           if (tests.length === 0) continue;
           const left = deadline - Date.now();
           const { result } =
@@ -321,7 +337,15 @@ const main = async (): Promise<object> => {
     const stale = known.equivalents.filter(
       (entry) => ![...core.bugs, ...scripts.bugs].some((bug) => isEquivalent(bug, entry)),
     );
-    const read = await actions;
+    const late = {
+      falseFailures: null,
+      ciMinutes: null,
+      notes: ["No time to read GitHub Actions"],
+    };
+    const read = await Promise.race([
+      actions,
+      setTimeout(Math.max(5000, deadline - Date.now()), late, { ref: false }),
+    ]);
     return buildReport({
       commit,
       seed,
@@ -346,8 +370,6 @@ const main = async (): Promise<object> => {
 
 // Gentle on a PC that is in use; every process started from here inherits it.
 if (values.gentle) setPriority(constants.priority.PRIORITY_BELOW_NORMAL);
-try {
-  console.log(JSON.stringify(await main(), null, 2));
-} catch (error) {
-  console.log(JSON.stringify({ failed: (error as Error).message }));
-}
+const report = await main().catch((error: unknown) => ({ failed: (error as Error).message }));
+// A late answer from GitHub may still be on its way, and nothing waits for it any more.
+process.stdout.write(`${JSON.stringify(report, null, 2)}\n`, () => process.exit());
