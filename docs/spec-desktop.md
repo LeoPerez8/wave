@@ -371,8 +371,8 @@ The prototype was approved on 2026-11-18 after an Impeccable critique; its decis
   sidebar lists playlists in the same order. As on the phone, the sort, the arranged order and
   the layout stay on the computer (Core's `PLAYLIST_ORDER_SETTING`, `PLAYLIST_LAYOUT_SETTING`)
   and don't sync. Large Cards reads as the grid.
-- The Genres page opens on the genre families, as on the phone (`docs/spec/library.md`, Library ›
-  Genres; #2857), from the same Core and client code: the families, their order, their counts and
+- The Genres page opens on the genre families, as on the phone ("Library › Genres opens on the
+  genre families"; #2857), from the same Core and client code: the families, their order, their counts and
   the funk rule are the phone's. The count line has the button to every genre and back; the choice
   stays on the computer. Main lays the rows out from the genres' stored counts, so neither the list
   nor an unfolding family reads a song. The rows therefore have no cover and no length.
