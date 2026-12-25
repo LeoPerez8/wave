@@ -51,7 +51,7 @@ export type GenreRecording = RecordingMatchSide;
  * The version of the classification's rules: the evidence rules and how source names are read.
  * A stored classification of another version is decided again from its cached answers.
  */
-export const GENRE_CLASSIFICATION_RULES = `${GENRE_EVIDENCE_RULES}.8`;
+export const GENRE_CLASSIFICATION_RULES = `${GENRE_EVIDENCE_RULES}.9`;
 
 /** What Deezer said about a recording (`deezer` source). */
 export interface DeezerGenreFinding {
