@@ -62,6 +62,7 @@ const page: YtArtistPage<YtAlbumSong> = {
   songs: [song("glorybox01", "Glory Box", "Dummy")],
   albums: [release("MPREdummy", "Dummy", 1994), release("MPREthird", "Third", 2008)],
   singles: [release("MPREsingle", "Chase the Tear", 2009)],
+  channelId: null,
   allSongs: [
     song("glorybox01", "Glory Box", "Dummy"),
     song("roads00001", "Roads", "Dummy"),

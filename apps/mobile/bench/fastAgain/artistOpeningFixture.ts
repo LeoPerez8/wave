@@ -81,6 +81,7 @@ export const seedArtistOpening = (
           name: detail.artist.name,
           songs: allSongs.slice(0, 3),
           allSongs,
+          channelId: null,
           albums,
           singles: [
             {

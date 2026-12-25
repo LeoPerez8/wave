@@ -11,6 +11,7 @@ import { identityKey } from "./library.ts";
 import { readStoredTuples, storedTuples, withLatest } from "./storedJson.ts";
 import {
   ytArtistAbout,
+  ytArtistChannelDue,
   ytArtistQuery,
   type YtArtistAbout,
   type YtArtistCandidate,
@@ -54,7 +55,8 @@ const reached = (since: number, wait: number): boolean => since >= 0 && since >=
  * looked up is due; "no match" is tried again after a week and a lookup that
  * got no answer after a day (the artist-photo lookup's schedule,
  * `ARTIST_PHOTO_RETRY_MS`); a kept page is read again once it's 30 days old
- * (`ARTIST_PAGE_KEPT_MS`), or when it was saved before Wave read the About.
+ * (`ARTIST_PAGE_KEPT_MS`), or when it was saved before Wave read the About
+ * or the channel id its awards want (`ytArtistChannelDue`).
  */
 export const artistPageLookupDue = ({
   name,
@@ -73,7 +75,11 @@ export const artistPageLookupDue = ({
   if (saved === null) return true;
   const since = now - saved.checkedAt;
   if (saved.outcome === "unmatched") return reached(since, ARTIST_PHOTO_RETRY_MS.unmatched);
-  return saved.page.description === undefined || reached(since, ARTIST_PAGE_KEPT_MS);
+  return (
+    saved.page.description === undefined ||
+    ytArtistChannelDue(saved.page) ||
+    reached(since, ARTIST_PAGE_KEPT_MS)
+  );
 };
 
 /**
@@ -93,9 +99,11 @@ export type YtArtistAwardsLookupContext = Omit<ArtistPageLookupContext, "name">;
 /**
  * Whether to look the awards of the YouTube Music artist page [saved] up on Wikidata now: never
  * before the page is read ([contentReady]) and the screen has settled, never offline or with YT
- * Music off, and only for a found page. Then a page whose awards were never looked up is due; "no
+ * Music off, and only for a found page whose channel id was read (one saved before that is read
+ * again first, `ytArtistChannelDue`). Then a page whose awards were never looked up is due; "no
  * match" is tried again after a week (at once when an older lookup saved it), kept awards after
- * 30 days, and a lookup that got no answer after a day. The page reads itself as it opens, so no page lookup goes first.
+ * 30 days, and a lookup that got no answer after a day. The page reads itself as it opens, so no
+ * page lookup goes first.
  */
 export const ytArtistAwardsLookupDue = ({
   enabled,
@@ -109,7 +117,8 @@ export const ytArtistAwardsLookupDue = ({
   if (!enabled || !online || !settled || !contentReady || saved?.outcome !== "found") return false;
   if (failedAt !== undefined && !reached(now - failedAt, ARTIST_PHOTO_RETRY_MS.failed))
     return false;
-  const { awards } = saved.page;
+  const { awards, channelId } = saved.page;
+  if (channelId === undefined) return false;
   if (awards === undefined) return true;
   // Awards an older lookup saved asked fewer names, or Wikidata alone: they're asked again now.
   if ((awards.lookup ?? 1) < WIKIDATA_AWARDS_LOOKUP) return true;
