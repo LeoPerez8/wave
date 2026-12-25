@@ -1,6 +1,6 @@
 {
   "name": "ci-quality",
-  "trackingIssue": 2784,
+  "trackingIssue": 2840,
   "score": {
     "name": "% of injected bugs the tests catch",
     "better": "higher",
