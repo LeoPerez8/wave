@@ -169,6 +169,7 @@ class WaveDesktop(
           cover = cover,
           album = params.text("album"),
           replaceCover = params.flag("replaceCover") == true,
+          albumArtist = params.text("albumArtist"),
         ).toMap(),
       )
     } catch (e: TagWriteStepException) {

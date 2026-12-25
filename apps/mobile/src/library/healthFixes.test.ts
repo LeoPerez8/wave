@@ -10,10 +10,13 @@ test("Health retries a miss once and counts a successful file once across runs",
     import { catalogueOf } from ${JSON.stringify(import.meta.resolve("@wave/core"))};
     export const decided = {genre: null, down: false, edited: [], asked: []};
     import * as Result from ${JSON.stringify(import.meta.resolve("effect/Result"))};
-    export const known = {years: [], albums: [], down: false, searched: []};
+    export const known = {years: [], albums: [], songs: [], down: false, searched: []};
     export const askYtMusic = async (use) => use({searchAlbums: (query) => {
       known.searched.push(query);
       return known.down ? Result.fail(new Error("offline")) : Result.succeed(known.albums);
+    }, searchSongs: (query) => {
+      known.searched.push(query);
+      return Result.succeed({songs: known.songs, continuation: null});
     }});
     export const withSearchTurn = (_asker, _query, answer) => answer;
     export const LibraryStore = Effect.succeed({albumYears: () => Effect.succeed(known.years), confirmedGenre: ({path, lookUp, edited}) => {
@@ -46,8 +49,8 @@ test("Health retries a miss once and counts a successful file once across runs",
     export const leaveNowPlayingFor = (go) => go();
     export const libraryEdited = (ids) => { if (ids) announced.push(ids); }, streamedGenresEdited = () => announced.push("streams"), songsFilledIn = () => {}, toIndexedArtwork = () => {}, toIndexedTrack = () => {}, publishSavedStars = () => {}, lyricsWritten = () => {};
     export const writtenGenres = [];
-    export const WaveNative = {writeLyricsAndGenre:async(path,lyrics,genre,track,disc,year)=>{
-      if(track||year) places.push([track,year]);
+    export const WaveNative = {writeLyricsAndGenre:async(path,lyrics,genre,track,disc,year,advisory,release)=>{
+      if(track||year) places.push(release ? [track,year,release.album,release.albumArtist] : [track,year]);
       if(genre) writtenGenres.push(genre);
       return {track:null,lyrics:"tags",genre:genre?"tags":"none",trackNumber:"none",year:"none",explicit:"none"};
     }};
@@ -221,7 +224,13 @@ test("Health retries a miss once and counts a successful file once across runs",
   assert.equal(places.length, 3);
   // The album's other songs give its year; Library Health searches for the album for the rest.
   const { known } = (await import(boundary)) as unknown as {
-    known: { years: number[]; albums: unknown[]; down: boolean; searched: string[] };
+    known: {
+      years: (number | null)[];
+      songs: unknown[];
+      albums: unknown[];
+      down: boolean;
+      searched: string[];
+    };
   };
   t.mock.method(globalThis, "fetch", async () => Response.json({ data: [] }));
   places.length = 0;
@@ -237,6 +246,30 @@ test("Health retries a miss once and counts a successful file once across runs",
   await api.fixSongs([{ ...bare, path: "searched.mp3" }], "health");
   assert.deepEqual(places.splice(0), [[7, 1999]]);
   assert.deepEqual(known.searched, ["Artist Album"], "an album's songs share one search");
+  // An album without the song: it moves to its own release, unless its other songs may know better.
+  known.songs = [
+    {
+      videoId: "v",
+      title: "Song",
+      artists: ["Artist"],
+      album: "Album",
+      albumId: "page",
+      durationMs: 200000,
+    },
+  ];
+  known.searched.length = 0;
+  known.albums = [];
+  const lost = { ...bare, trackNumber: 4, album: "Hits" };
+  await api.fixSongs([{ ...lost, path: "alone.mp3" }], "health");
+  assert.deepEqual(places.splice(0), [[7, 1999, "Album", "Artist"]]);
+  assert.deepEqual(known.searched.splice(0), ["Artist Hits", "Song Artist"]);
+  known.years = [null];
+  await api.fixSongs([{ ...lost, path: "together.mp3" }], "health");
+  await api.fixSongs([{ ...lost, path: "menu.mp3" }]);
+  assert.deepEqual(places, []);
+  known.years = [];
+  known.songs = [];
+  known.searched.length = 1;
   known.down = true;
   const other = { ...bare, album: "Other" };
   await api.fixSongs([{ ...other, path: "down.mp3" }], "health");

@@ -428,6 +428,8 @@ declare class WaveNativeModule extends NativeModule<WaveNativeEvents> {
       readonly coverUrl: string | null;
       /** The album a music video downloaded as a song goes on (#1952); null leaves it alone. */
       readonly album: string | null;
+      /** With an album: the song moves there, its artist, number and year replacing the file's. */
+      readonly albumArtist: string | null;
       /** Whether the cover replaces the file's (a music video's thumbnail). */
       readonly replaceCover: boolean;
     } | null,

@@ -254,8 +254,9 @@ test("an album's years are its other songs'", async () => {
   db.run(sql`UPDATE tracks SET year = 2017 WHERE id = ${ids[1]}`);
   const pathOf = (title: string) =>
     selectLibraryLookupSongs(db).find((song) => song.title === title)!.path;
-  assert.deepEqual(selectAlbumYears(db, pathOf("Farol")), [2017]);
-  assert.deepEqual(selectAlbumYears(db, pathOf("Vento")), []);
+  assert.deepEqual(selectAlbumYears(db, pathOf("Farol")).sort(), [2017, null]);
+  assert.deepEqual(selectAlbumYears(db, pathOf("Vento")), [null]);
+  assert.deepEqual(selectAlbumYears(db, pathOf("Outra")), [], "alone on its album");
   assert.deepEqual(selectAlbumYears(db, "/Music/gone.mp3"), []);
 });
 

@@ -162,6 +162,32 @@ class SongTagWriterTest {
   }
 
   @Test
+  fun movesASongToAnotherAlbumWhole() {
+    for (fixture in listOf("tagged.mp3", "tagged.flac", "tagged-aac.m4a")) {
+      val file = copyOf(fixture)
+      val before = reader.read(file)
+      val audioBefore = AudioPayload.of(file)
+
+      val report = writer.write(file, lyrics = null, genre = null, AlbumPlace(9, null, 1987), album = "Trench", albumArtist = "Someone Else")
+
+      assertEquals("$fixture album", TagDestination.TAGS, report.album)
+      assertEquals("$fixture number", TagDestination.TAGS, report.trackNumber)
+      assertEquals("$fixture year", TagDestination.TAGS, report.year)
+      val after = reader.read(file)
+      assertEquals("Trench", after.album)
+      assertEquals("Someone Else", after.albumArtist)
+      assertEquals("9", after.trackNumber)
+      assertEquals("$fixture old disc", null, after.discNumber)
+      assertEquals("1987", after.year)
+      assertEquals(before.title, after.title)
+      assertEquals(before.artist, after.artist)
+      assertEquals(before.genre, after.genre)
+      assertArrayEquals("$fixture cover", before.artwork, after.artwork)
+      assertArrayEquals("$fixture audio", audioBefore, AudioPayload.of(file))
+    }
+  }
+
+  @Test
   fun anAlbumIsNotWrittenToAFormatWithoutTagWriting() {
     val file = copyOf("tagged.opus")
     val before = file.readBytes()

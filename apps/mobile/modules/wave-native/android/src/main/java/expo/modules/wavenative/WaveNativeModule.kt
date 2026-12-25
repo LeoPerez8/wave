@@ -113,6 +113,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 class FoundReleaseRecord : Record {
   @Field val coverUrl: String? = null
   @Field val album: String? = null
+  @Field val albumArtist: String? = null
   @Field val replaceCover: Boolean = false
 }
 
@@ -755,6 +756,7 @@ class WaveNativeModule : Module() {
               cover = cover,
               album = release?.album,
               replaceCover = release?.replaceCover == true,
+              albumArtist = release?.albumArtist,
             )
           val tagsChanged =
             report.lyrics == LyricsDestination.TAGS ||

@@ -135,8 +135,10 @@ export interface DownloadStore {
    * (Core's `videoAlbumNotFound`): Fix Song asks no more.
    */
   readonly videoAlbumNotFound: (path: string) => Effect.Effect<void, LibraryStoreError>;
-  /** The years of the other songs on the album of the song at [path]. */
-  readonly albumYears: (path: string) => Effect.Effect<readonly number[], LibraryStoreError>;
+  /** The years of the other songs on the album of the song at [path] (`selectAlbumYears`). */
+  readonly albumYears: (
+    path: string,
+  ) => Effect.Effect<readonly (number | null)[], LibraryStoreError>;
   /** The files the check for songs left twice pairs (Core's `replacementDuplicates`, `downloadDuplicates`). */
   readonly duplicateCheckFiles: Effect.Effect<readonly DuplicateCheckFile[], LibraryStoreError>;
   /**

@@ -419,8 +419,11 @@ export const BY_TITLE = [
   asc(schema.tracks.id),
 ] as const;
 
-/** The years of the other songs on the album of the song at [path]. */
-export const selectAlbumYears = (db: LibraryDatabase, path: string): number[] => {
+/**
+ * The years of the other songs on the album of the song at [path], null for one without a year:
+ * empty when the song is alone there.
+ */
+export const selectAlbumYears = (db: LibraryDatabase, path: string): (number | null)[] => {
   const { tracks } = schema;
   const album = db.select({ id: tracks.albumId }).from(tracks).where(eq(tracks.path, path)).get();
   if (album === undefined) return [];
@@ -429,7 +432,7 @@ export const selectAlbumYears = (db: LibraryDatabase, path: string): number[] =>
     .from(tracks)
     .where(and(eq(tracks.albumId, album.id), ne(tracks.path, path)))
     .all()
-    .flatMap(({ year }) => (year ? [year] : []));
+    .map(({ year }) => year || null);
 };
 
 /**
