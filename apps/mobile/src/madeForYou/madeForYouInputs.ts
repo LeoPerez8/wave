@@ -26,6 +26,7 @@ import {
   type MadeForYouReleases,
   type MadeForYouSong,
   type MadeForYouThrowbacks,
+  type TakenOutLists,
   type YtGlobalChartKept,
 } from "@wave/core";
 import * as Effect from "effect/Effect";
@@ -38,6 +39,7 @@ import { ytMusicEnabled } from "@/settings/ytMusic";
 import { keptGlobalChart, NO_CHART_COPIES, readChartCopies, type ChartCopies } from "./globalChart";
 import { keptReleasesForYouNow } from "./releasesForYou";
 import { smartPlaylistsShown } from "./smartPlaylistsShown";
+import { takenOutListsNow } from "./takenOut";
 
 /** What the rules read besides the Library. */
 export interface MadeForYouSources {
@@ -51,12 +53,16 @@ export interface MadeForYouSources {
   readonly releases: KeptReleasesForYou | null;
   /** Global top's kept chart while YT Music is on; null otherwise or before the first read. */
   readonly chart: YtGlobalChartKept | null;
+  /** The songs taken out of Forgotten favorites, Just arrived and Never played (`takenOut.ts`). */
+  readonly takenOut: TakenOutLists;
 }
 
 /** What the rules read from the Library. */
 export interface MadeForYouLibrary {
   /** Just arrived's songs (`readMadeForYouAdded`). */
   readonly arrived: readonly SongRow[];
+  /** Their recording keys, by id, those keyed: a song taken out of Just arrived goes by it. */
+  readonly arrivedKeys: ReadonlyMap<number, string>;
   /** New releases for you's Library albums' songs, by album id. */
   readonly albums: ReadonlyMap<number, readonly SongRow[]>;
   /** Forgotten favorites' and Never played's light read. */
@@ -123,6 +129,7 @@ export const madeForYouSourcesNow = Effect.promise(currentDislikedSongs).pipe(
       dislikedSongs,
       releases: keptReleasesForYouNow(),
       chart: ytMusic ? keptGlobalChart() : null,
+      takenOut: takenOutListsNow(),
     };
   }),
 );
@@ -137,14 +144,19 @@ export const libraryAlbumIds = (releases: KeptReleasesForYou | null): readonly n
     ),
   ].sort((a, b) => a - b);
 
-/** Just arrived's songs and the songs of New releases for you's Library albums [albumIds]. */
+/**
+ * Just arrived's songs with their recording keys, and the songs of New releases for you's
+ * Library albums [albumIds].
+ */
 export const readMadeForYouAdded = (albumIds: readonly number[]) =>
   Effect.gen(function* () {
     const store = yield* LibraryStore;
     const arrived = yield* store.songsAddedSince(justArrivedFrom(Date.now()));
+    const arrivedKeys: ReadonlyMap<number, string> =
+      arrived.length === 0 ? new Map() : yield* store.recordingKeys(arrived.map((song) => song.id));
     const albums: ReadonlyMap<number, readonly SongRow[]> =
       albumIds.length === 0 ? new Map() : yield* store.albumsSongs(albumIds);
-    return { arrived, albums };
+    return { arrived, arrivedKeys, albums };
   });
 
 /** Forgotten favorites' and Never played's light read: one small row per song either can pick. */
@@ -178,12 +190,16 @@ export const songsToRead = (
     throwbacks,
     shown: sources.shown,
     disliked: dislikedBy(sources.dislikedSongs),
+    // Only the lists matter to the picks: Just arrived's keys aren't among them.
+    takenOut: { lists: sources.takenOut, arrivedKeys: NO_KEYS },
   }).sort((a, b) => a - b);
 
 /** The Library part read as the car reads it: one after the other, now. */
 export const readMadeForYouLibrary = (sources: MadeForYouSources) =>
   Effect.gen(function* () {
-    const { arrived, albums } = yield* readMadeForYouAdded(libraryAlbumIds(sources.releases));
+    const { arrived, arrivedKeys, albums } = yield* readMadeForYouAdded(
+      libraryAlbumIds(sources.releases),
+    );
     const listening = yield* readMadeForYouListening;
     const throwbacks = yield* readMadeForYouThrowbacks;
     const picked = songsToRead(sources, listening, throwbacks);
@@ -194,6 +210,7 @@ export const readMadeForYouLibrary = (sources: MadeForYouSources) =>
         : yield* readChartCopies(sources.chart.entries.map((entry) => entry.song));
     return {
       arrived,
+      arrivedKeys,
       albums,
       listening,
       throwbacks,
@@ -201,6 +218,8 @@ export const readMadeForYouLibrary = (sources: MadeForYouSources) =>
       chartCopies,
     } satisfies MadeForYouLibrary;
   });
+
+const NO_KEYS: ReadonlyMap<number, string> = new Map();
 
 const dislikedBy =
   (dislikedSongs: DislikedSongs) =>
@@ -275,6 +294,7 @@ const madeForYouInputs = (
   releases: releasesInput(sources.releases, library.albums),
   chart: sources.chart?.entries ?? null,
   chartCopies: library.chartCopies,
+  takenOut: { lists: sources.takenOut, arrivedKeys: library.arrivedKeys },
 });
 
 /** Every smart playlist for [sources] and [library], in Home's order (Core's `madeForYouPlaylists`). */

@@ -10,6 +10,7 @@ import "@/library/healthMarks";
 import "@/library/playlistSongSetting";
 import "@/library/typedReleaseDates";
 import "@/madeForYou/smartPlaylistsShown";
+import "@/madeForYou/takenOut";
 import "@/settings/artistPhotos";
 
 import "@/settings/bounceAmount";

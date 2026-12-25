@@ -63,6 +63,21 @@ const isTakenOut = (
 ): boolean => (recordingKey != null && keys.has(recordingKey)) || keys.has(idKey(song.id));
 
 /**
+ * Whether the song [songId] here, whose recording key is [recordingKey] (unknown: undefined), is
+ * taken out of the playlist [id] in [lists]: a page opened before leaves it out.
+ */
+export const isTakenOutOf = (
+  lists: TakenOutLists,
+  id: string,
+  songId: number,
+  recordingKey: string | null | undefined,
+): boolean => {
+  const list = canTakeOut(id) ? lists[id] : undefined;
+  if (list === undefined) return false;
+  return list.some((song) => song.key === recordingKey || song.key === idKey(songId));
+};
+
+/**
  * Leaves out of the playlist [id] the songs [takenOut] lists for it; [keyOf] gives a song's
  * recording key. With nothing taken out, nothing changes.
  */
@@ -81,6 +96,12 @@ export const withoutTakenOut = <T extends MadeForYouSong>(
 /** The key a song is taken out by: its recording key, else its id here. */
 export const takenOutKey = (id: number, recordingKey: string | null): string =>
   recordingKey ?? idKey(id);
+
+/** The song id here of a song taken out before it had a recording key (`#12`); null for a recording key. */
+export const takenOutSongId = (key: string): number | null => {
+  const match = /^#(\d+)$/u.exec(key);
+  return match === null ? null : Number(match[1]);
+};
 
 /** Where the playlist [id]'s songs taken out are kept: a synced preference of its own. */
 export const takenOutSetting = (id: TakeOutId): string => `settings.smartTakenOut.${id}`;

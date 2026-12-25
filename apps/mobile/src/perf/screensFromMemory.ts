@@ -68,6 +68,12 @@ export const MEMORY_SOURCES: Record<string, InMemory> = {
     reason:
       "A playlist's removed entries, one per playlist and seldom opened: kept once opened, not for every playlist at startup.",
   },
+  "madeForYou/takenOutReads.ts#useTakenOutSongs": {
+    kind: "recent",
+    name: "smart-taken-out",
+    reason:
+      "A smart playlist's songs taken out, seldom opened and read by the keys its setting holds: kept once opened, not at startup.",
+  },
   "library/GenreSongList.tsx#useGenreOpening": {
     kind: "recent",
     name: "genreOpeningQuery",
@@ -242,6 +248,9 @@ export const SCREENS_FROM_MEMORY: Record<string, ScreenFromMemory> = {
     draws: ["library/hooks.ts#usePlaylist"],
   },
   "app/library/playlist-graveyard/[id].tsx": { draws: ["library/hooks.ts#usePlaylistGraveyard"] },
+  "app/library/smart-taken-out/[id].tsx": {
+    draws: ["madeForYou/takenOutReads.ts#useTakenOutSongs"],
+  },
   "app/library/stats/index.tsx": {
     draws: [
       "stats/hooks.ts#useTopSongs",

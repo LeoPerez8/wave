@@ -645,6 +645,7 @@ import {
   selectRecordingTracks,
   selectSongArtists,
   selectVideoIds,
+  selectRecordingKeys,
   type SongGenres,
   type TrackScope,
   selectSongFile,
@@ -1277,6 +1278,13 @@ export class LibraryStore extends Context.Service<
     ) => Effect.Effect<ReadonlyMap<number, LeavingSong>, LibraryStoreError>;
     /** The YouTube video id each of the songs [ids] was downloaded from, by song id (those with one). */
     readonly videoIds: (
+      ids: readonly number[],
+    ) => Effect.Effect<ReadonlyMap<number, string>, LibraryStoreError>;
+    /**
+     * The recording key of each of the songs [ids] (Core's `recordingKey`), by song id, those
+     * keyed: what a song taken out of a smart playlist goes by (`selectRecordingKeys`).
+     */
+    readonly recordingKeys: (
       ids: readonly number[],
     ) => Effect.Effect<ReadonlyMap<number, string>, LibraryStoreError>;
     /**
@@ -3240,6 +3248,8 @@ const make = Effect.gen(function* () {
     leavingSong: (id) => attempt("read the song leaving", (db) => selectLeavingSong(db, id)),
     leavingSongs: (ids) => attempt("read the songs leaving", (db) => selectLeavingSongs(db, ids)),
     videoIds: (ids) => attempt("read the songs' video ids", (db) => selectVideoIds(db, ids)),
+    recordingKeys: (ids) =>
+      attempt("read the songs' recording keys", (db) => selectRecordingKeys(db, ids)),
     songWithVideo: (videoId) =>
       attempt("read the song of a video", (db) => {
         const id = selectSongWithVideo(db, videoId);

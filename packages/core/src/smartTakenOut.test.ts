@@ -3,12 +3,14 @@ import { test as nodeTest } from "node:test";
 
 import {
   canTakeOut,
+  isTakenOutOf,
   madeForYouPlaylists,
   parseTakenOut,
   restoreTakenOut,
   storedTakenOut,
   SYNCED_VALUE_MAX,
   takenOutKey,
+  takenOutSongId,
   takenOutSetting,
   takeOutSong,
   madeForYouSongsToRead,
@@ -185,6 +187,11 @@ test("each playlist keeps its list under a synced setting of its own", () => {
 test("a song goes by its recording key, else by its id here", () => {
   assert.equal(takenOutKey(7, "a\u001fb\u001fc"), "a\u001fb\u001fc");
   assert.equal(takenOutKey(7, null), "#7");
+  // The list finds a song by its id only for the second kind.
+  assert.equal(takenOutSongId("#7"), 7);
+  assert.equal(takenOutSongId("a\u001fb\u001fc"), null);
+  assert.equal(takenOutSongId("#x"), null);
+  assert.equal(takenOutSongId("#"), null);
 });
 
 test("the newest song taken out comes first, and Undo or Restore brings songs back", () => {
@@ -281,4 +288,19 @@ test("taking out, the list and its menu read in both languages", () => {
   );
   assert.equal(en.madeForYou.takenOut.actions, "List actions");
   assert.equal(ptBR.madeForYou.takenOut.actions, "Ações da lista");
+});
+
+test("a page shown before a song was taken out finds it by its key or its id", () => {
+  const lists = {
+    "never-played": [
+      { key: "k2", at: NOW },
+      { key: "#3", at: NOW },
+    ],
+  };
+  assert.equal(isTakenOutOf(lists, "never-played", 2, "k2"), true);
+  assert.equal(isTakenOutOf(lists, "never-played", 3, "k3"), true);
+  assert.equal(isTakenOutOf(lists, "never-played", 4, "k4"), false);
+  assert.equal(isTakenOutOf(lists, "never-played", 2, undefined), false);
+  assert.equal(isTakenOutOf(lists, "just-arrived", 2, "k2"), false);
+  assert.equal(isTakenOutOf(lists, "throwback-1y", 2, "k2"), false);
 });

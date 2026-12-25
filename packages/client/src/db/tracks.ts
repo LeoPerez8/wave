@@ -282,6 +282,25 @@ export const selectVideoIds = (db: LibraryDatabase, ids: readonly number[]): Map
   );
 
 /**
+ * The recording key of each of the songs [ids] (Core's `recordingKey`), by song id; songs not
+ * keyed yet are left out. A song taken out of a smart playlist goes by it (Core's `smartTakenOut`).
+ */
+export const selectRecordingKeys = (
+  db: LibraryDatabase,
+  ids: readonly number[],
+): Map<number, string> =>
+  new Map(
+    chunks(ids).flatMap((some) =>
+      db
+        .select({ id: schema.tracks.id, key: schema.tracks.recordingKey })
+        .from(schema.tracks)
+        .where(and(inArray(schema.tracks.id, some), isNotNull(schema.tracks.recordingKey)))
+        .all()
+        .flatMap(({ id, key }) => (key === null ? [] : [[id, key] as const])),
+    ),
+  );
+
+/**
  * The Library's song of each of the recording keys [keys] (Core's
  * `recordingKey`), by key: one with a file on this phone ([playable]) before
  * a missing one; keys the Library lacks are left out. Another account's

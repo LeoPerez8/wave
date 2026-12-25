@@ -1,6 +1,8 @@
 import {
   RADIUS,
+  canTakeOut,
   entryDivider,
+  formatNumber,
   madeForYouName,
   smartPlaylistSwitches,
   smartPlaylistsInPlaylists,
@@ -28,12 +30,15 @@ import { useYtMusicEnabled } from "@/settings/ytMusic";
 
 import { CardSwitchRow } from "./CardSwitchRow";
 import { cardMosaic, useMadeForYou, type SmartPlaylist } from "./madeForYou";
+import { openTakenOutSongs } from "./routes";
 import { showSmartPlaylist, smartPlaylistsShown } from "./smartPlaylistsShown";
+import { useTakenOutLists } from "./takenOut";
 
 /**
  * A smart playlist's menu (its page's ⋯, a long press on its Home card or its
- * row in Playlists): Play Next, Add to Queue, and the plain action Show in
- * Playlists or Remove from Playlists, in step with its switch in the Smart
+ * row in Playlists): Play Next, Add to Queue, Removed from This Playlist with
+ * its count while songs are taken out of it (#2821), and the plain action Show
+ * in Playlists or Remove from Playlists, in step with its switch in the Smart
  * playlists card. Nothing renames, deletes or shares one in phase 1. [opened]
  * is the list its page shows; from Home or Playlists it's today's, and Play
  * Next and Add to Queue wait while that is first read. With no songs they
@@ -48,10 +53,12 @@ function SmartPlaylistMenu({
   opened: SmartPlaylist | undefined;
   close: () => void;
 }) {
-  const { strings } = useLocalisation();
+  const { language, strings } = useLocalisation();
   const today = useMadeForYou();
   const playlist = opened ?? today?.find((list) => list.id === id);
   const shown = smartPlaylistsShown.useValue().includes(id);
+  const lists = useTakenOutLists();
+  const takenOut = canTakeOut(id) ? (lists[id]?.length ?? 0) : 0;
   const queue = (where: "playNext" | "addToQueue"): MenuChoice => ({
     action: where,
     label: strings.itemActions.labels[where],
@@ -84,6 +91,19 @@ function SmartPlaylistMenu({
         entries={[
           queue("playNext"),
           queue("addToQueue"),
+          ...(takenOut === 0 || !canTakeOut(id)
+            ? []
+            : [
+                {
+                  action: "takenOutSongs",
+                  label: strings.madeForYou.takenOut.title,
+                  detail: formatNumber(language, takenOut),
+                  onPress: () => {
+                    close();
+                    openTakenOutSongs(id);
+                  },
+                } satisfies MenuChoice,
+              ]),
           {
             action: shown ? "removeFromPlaylists" : "showInPlaylists",
             label: shown

@@ -1,4 +1,4 @@
-import type { MadeForYouId } from "@wave/core";
+import type { MadeForYouId, TakeOutId } from "@wave/core";
 
 import { router } from "@/lib/timingRouter";
 
@@ -8,4 +8,9 @@ const smartPlaylistHref = (id: MadeForYouId): string => `/library/smart/${encode
 /** Opens the smart playlist [id]'s page. */
 export const openSmartPlaylist = (id: MadeForYouId): void => {
   router.push(smartPlaylistHref(id));
+};
+
+/** Opens the songs taken out of the smart playlist [id]: its Removed from This Playlist. */
+export const openTakenOutSongs = (id: TakeOutId): void => {
+  router.push(`/library/smart-taken-out/${encodeURIComponent(id)}`);
 };
