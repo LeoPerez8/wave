@@ -119,6 +119,8 @@ test("the page has no Node and only the typed bridge", async () => {
       "wave.player.status",
       "wave.tags.read",
       "wave.settings.appearance",
+      "wave.settings.genreView",
+      "wave.settings.setGenreView",
       "wave.settings.language",
       "wave.settings.setLanguage",
       "wave.settings.versionHistory",
