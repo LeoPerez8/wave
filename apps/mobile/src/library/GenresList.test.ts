@@ -57,8 +57,8 @@ const [{ GenresList }] = await loadWithStubs<[typeof import("./GenresList.tsx")]
     "@/catalog/GenreBarRow": {
       GenreBarRow: '"genre"',
       FAMILY_PLAY: "{ paddingLeft: 24, height: 54, after: 12 }",
-      genreRowHeight: "(fontScale, line) => 32 + 22 * fontScale + (line ? 18 * fontScale : 0)",
-      familyGenreRowHeight: "(fontScale) => 35 + 22 * fontScale",
+      genreRowHeight: "(fontScale, line) => 32 + 20 * fontScale + (line ? 18 * fontScale : 0)",
+      familyGenreRowHeight: "(fontScale) => 35 + 20 * fontScale",
     },
     "@/catalog/PlayShuffle": { PlayShuffle: '"play"' },
     "@/components/TextButton": { TextButton: '"button"' },
@@ -239,13 +239,13 @@ test("a new text size gives the rows already drawn their new height (#2755)", ()
       all("genre").map(({ props }) => props.height),
     ];
     assert.deepEqual(heights(), [
-      [72, 54, 54, 57, 69],
-      [72, 54, 57, 57],
+      [70, 52, 54, 55, 67],
+      [70, 52, 55, 55],
     ]);
     phone.fontScale = 2;
     await act(() => tree.update(page()));
     assert.deepEqual(heights(), [
-      [112, 76, 54, 79, 91],
-      [112, 76, 79, 79],
+      [108, 72, 54, 75, 87],
+      [108, 72, 75, 75],
     ]);
   }));

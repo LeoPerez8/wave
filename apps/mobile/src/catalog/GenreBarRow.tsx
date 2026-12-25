@@ -8,9 +8,8 @@ import { Press } from "@/motion/Press";
 import type { SelectableRowProps } from "@/selection/selectableRow";
 import { useThemeColor } from "@/theme/useThemeColor";
 
-import { titleLineHeight } from "./cards/CardParts";
 import { CheckCell } from "./CheckCell";
-import { CELL, FOOTNOTE_LINE } from "./grid";
+import { CELL, FOOTNOTE_LINE, SUBHEADLINE_LINE } from "./grid";
 
 /** A row's bar, and its room: over the name, between the text and the bar, under the bar. */
 const BAR = { height: CELL / 2, top: CELL * 1.25, gap: CELL, bottom: CELL * 1.25 } as const;
@@ -21,10 +20,13 @@ const PART_GAP = CELL / 4;
 /** How far in from its family a genre under it starts. */
 const INDENT = CELL * 3;
 
+/** The name's line, in every list row's title type (#2850). */
+const nameLine = (fontScale: number): number => SUBHEADLINE_LINE * Math.max(1, fontScale);
+
 /** Height at [fontScale] of a row with a [line] under its name, or without: fixed, so it lays out by index. */
 export const genreRowHeight = (fontScale: number, line: boolean): number =>
   BAR.top +
-  titleLineHeight(fontScale) +
+  nameLine(fontScale) +
   (line ? FOOTNOTE_LINE * Math.max(1, fontScale) : 0) +
   BAR.gap +
   BAR.height +
@@ -32,7 +34,7 @@ export const genreRowHeight = (fontScale: number, line: boolean): number =>
 
 /** The same of a genre's row under its open family. */
 export const familyGenreRowHeight = (fontScale: number): number =>
-  THIN.top + titleLineHeight(fontScale) + THIN.gap + THIN.height + THIN.bottom;
+  THIN.top + nameLine(fontScale) + THIN.gap + THIN.height + THIN.bottom;
 
 type Props = SelectableRowProps & {
   name: string;
@@ -104,10 +106,10 @@ export function GenreBarRow({
         <View className="flex-1 justify-end" style={{ paddingBottom: bar.bottom }}>
           <View className="flex-row items-center" style={{ gap: CELL * 1.5 }}>
             <View className="flex-1 flex-row items-baseline" style={{ gap: CELL * 1.5 }}>
-              <Text variant="body" weight={500} numberOfLines={1} className="flex-1">
+              <Text variant="subheadline" weight={500} numberOfLines={1} className="flex-1">
                 {name}
               </Text>
-              <Text variant="body" tone="secondary" tabular numberOfLines={1}>
+              <Text variant="footnote" tone="secondary" tabular numberOfLines={1}>
                 {strings.library.figure(trackCount)}
               </Text>
             </View>

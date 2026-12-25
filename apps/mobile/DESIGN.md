@@ -294,7 +294,7 @@ Settled cases:
 
 ### Named Rules
 
-**The One Row Type Rule.** Every song, album, artist and playlist row sets its title in Subheadline 500 ink and its second line in Footnote graphite, in every list and wherever kinds mix (#2850). No list picks sizes of its own. Search's lead song, the mini player and Now Playing's track header are not list rows and keep theirs.
+**The One Row Type Rule.** Every song, album, artist, playlist and genre row sets its title in Subheadline 500 ink and its second line in Footnote graphite, in every list and wherever kinds mix (#2850). No list picks sizes of its own. Search's lead song, the mini player and Now Playing's track header are not list rows and keep theirs.
 
 **The Light Title Rule.** Large titles are weight 300, except inside Recap, whose experience voice is defined below.
 
@@ -462,7 +462,7 @@ The Library's entries (Playlists, Artists, Albums, Songs, Genres, Favorites). On
 
 ### Genre Row
 
-Library › Genres (`src/catalog/GenreBarRow.tsx`): a family, or a genre in the list of every genre. The name in Body 500 ink with its count in Body graphite on one baseline, a Footnote graphite line under it (a family's genres, a genre's family, or none), then a 4dp square-ended bar in the accent on a separator track. 72dp with the line, 54dp without. A family's bar is split by genre with 2dp gaps, each part a lighter shade of the accent; the fourth part joins every genre after the third. A family that unfolds ends in a 20dp accent chevron, down when closed and up when open; one of a single genre keeps that cell empty so the counts line up. Open, the family loses its line and shows Play and Shuffle, then its genres stepped in 24dp, 57dp tall with a 1dp bar. Unfolding is instant.
+Library › Genres (`src/catalog/GenreBarRow.tsx`): a family, or a genre in the list of every genre. The name in Subheadline 500 ink with its count in Footnote graphite on one baseline, a Footnote graphite line under it (a family's genres, a genre's family, or none), then a 4dp square-ended bar in the accent on a separator track. 70dp with the line, 52dp without. A family's bar is split by genre with 2dp gaps, each part a lighter shade of the accent; the fourth part joins every genre after the third. A family that unfolds ends in a 20dp accent chevron, down when closed and up when open; one of a single genre keeps that cell empty so the counts line up. Open, the family loses its line and shows Play and Shuffle, then its genres stepped in 24dp, 55dp tall with a 1dp bar. Unfolding is instant.
 
 ### Track Row
 
