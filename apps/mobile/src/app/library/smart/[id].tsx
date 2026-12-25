@@ -19,8 +19,10 @@ import {
   smartPlaylistCountLine,
   smartPlaylistOnPage,
   takeOutKeyOf,
+  type MadeForYouId,
   type MixedSong,
   type TakeOutId,
+  type TakeOutPlace,
 } from "@wave/core";
 import type { SongRow } from "@wave/client";
 import { useLocalSearchParams } from "expo-router";
@@ -92,10 +94,10 @@ type Item =
       /** Global top: its place on the chart, which leads its row. */
       readonly position: number | undefined;
       /**
-       * It can be taken out of this playlist (a keyed Library song of Forgotten favorites, say;
-       * Core's `takeOutKeyOf`).
+       * Where it can be taken out of and by which key (a keyed Library song of Forgotten
+       * favorites, say; Core's `takeOutKeyOf`); undefined where it can't.
        */
-      readonly takesOut: boolean;
+      readonly takesOut: TakeOutPlace | undefined;
     };
 
 const keyOf = (item: Item): string => item.key;
@@ -263,7 +265,7 @@ function SmartLine({ playlist, at }: { playlist: SmartPlaylist; at: number }) {
 const songEntry = (item: Item): SongListEntry =>
   item.type === "release"
     ? { source: { kind: "discHeader", key: item.key, label: item.line } }
-    : item.takesOut
+    : item.takesOut !== undefined
       ? takeOutEntry(listedEntry(item))
       : listedEntry(item);
 
@@ -284,6 +286,12 @@ const takeOutEntry = (entry: SongListEntry): SongListEntry => ({
   ...entry,
   facts: { ...entry.facts, takesOut: true },
 });
+
+/** Where [entry] of the playlist [id] can be taken out of, by its key (Core's `takeOutKeyOf`). */
+const takeOutPlace = (id: MadeForYouId, entry: SmartEntry): TakeOutPlace | undefined => {
+  const recordingKey = takeOutKeyOf(id, entry);
+  return recordingKey === null || !canTakeOut(id) ? undefined : { id, recordingKey };
+};
 
 const NO_IDS: readonly number[] = [];
 
@@ -353,7 +361,7 @@ function SmartPlaylistSongs({
           place,
           plays: entry.plays,
           position: entry.position,
-          takesOut: takeOutKeyOf(playlist.id, entry) !== null,
+          takesOut: takeOutPlace(playlist.id, entry),
         };
         if (entry.release?.first !== true) return [row];
         return [
@@ -496,7 +504,7 @@ function SmartPlaylistSongs({
           if (item.type === "song")
             openMixedSongActions(item.song, {
               ...options,
-              smartPlaylist: item.takesOut ? takesOut : undefined,
+              smartPlaylist: item.takesOut,
             });
         }}
         onSongSwipe={(item, shown) => {
@@ -506,8 +514,8 @@ function SmartPlaylistSongs({
           takesOut === undefined
             ? undefined
             : (item) =>
-                item.type === "song" && item.song.source === "library"
-                  ? takeOutOfSmartPlaylist(takesOut, item.song.track)
+                item.type === "song" && item.takesOut !== undefined
+                  ? takeOutOfSmartPlaylist(item.takesOut)
                   : undefined
         }
         decorateRow={updating ? fadedRow : undefined}

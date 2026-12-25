@@ -94,6 +94,12 @@ export const takeOutKeyOf = (
 ): string | null =>
   canTakeOut(id) && entry.source === "library" ? (entry.recordingKey ?? null) : null;
 
+/** A song shown in a smart playlist it can be taken out of, and the recording key it goes by. */
+export interface TakeOutPlace {
+  readonly id: TakeOutId;
+  readonly recordingKey: string;
+}
+
 /** An entry an earlier Wave stored by a song's id here (`#12`): it names no song. */
 const byLocalId = (song: TakenOutSong): boolean => /^#\d+$/u.test(song.key);
 

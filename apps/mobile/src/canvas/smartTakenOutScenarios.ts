@@ -186,9 +186,11 @@ export const SMART_TAKEN_OUT_SCENARIOS: readonly UntargetedScenario[] = [
       await openPage("smart-take-out-toast");
       const [, second] = ids;
       if (second === undefined) return;
-      const [song] = await readLibrary((store) => store.songsWithIds([second]));
+      const recordingKey = (await readLibrary((store) => store.recordingKeys([second]))).get(
+        second,
+      );
       const { takeOutOfSmartPlaylist } = await import("@/madeForYou/takeOutSongs");
-      if (song !== undefined) await takeOutOfSmartPlaylist(PLAYLIST, song);
+      if (recordingKey !== undefined) await takeOutOfSmartPlaylist({ id: PLAYLIST, recordingKey });
       await pause(400);
     },
   ),
@@ -200,10 +202,11 @@ export const SMART_TAKEN_OUT_SCENARIOS: readonly UntargetedScenario[] = [
       const [first] = ids;
       if (first === undefined) return;
       const [song] = await readLibrary((store) => store.songsWithIds([first]));
-      if (song === undefined) return;
+      const recordingKey = (await readLibrary((store) => store.recordingKeys([first]))).get(first);
+      if (song === undefined || recordingKey === undefined) return;
       const { openTrackActions } = await import("@/playback/ActionsMenu");
       await pressedOn(await rowOf(TITLES[0]!, "smart-take-out-song-menu"), () =>
-        openTrackActions(song, { smartPlaylist: PLAYLIST }),
+        openTrackActions(song, { smartPlaylist: { id: PLAYLIST, recordingKey } }),
       );
     },
   ),

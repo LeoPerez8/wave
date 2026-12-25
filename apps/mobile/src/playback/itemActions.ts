@@ -1033,8 +1033,7 @@ export const itemActionPress = ({
       case "takeOut":
         return run(() => {
           for (const item of tracks)
-            if (item.smartPlaylist !== undefined)
-              void takeOutOfSmartPlaylist(item.smartPlaylist, item.song);
+            if (item.smartPlaylist !== undefined) void takeOutOfSmartPlaylist(item.smartPlaylist);
         });
       case "removeFromQueue":
         return run(
