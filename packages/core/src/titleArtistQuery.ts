@@ -6,6 +6,7 @@
 import { titleName } from "./lyricsAndGenre.ts";
 import { normalizeSearchText } from "./search.ts";
 import { isAskedVersion, songVersionsOf, withoutVersionWords } from "./songVersion.ts";
+import { nearlySameTitle } from "./ytMusic.ts";
 
 /** What naming a song compares: its title and its artists' names. */
 export interface NamedSong {
@@ -70,16 +71,22 @@ export const queryNamesSong = (query: string, song: NamedSong): boolean => {
  * How [query] names [song], or null when it doesn't: its whole title (written in full or without
  * its notes, a leading article or its spaces), with words of its artists before or after it, version
  * words ("slowed", "karaoke", "cover") and filler ("official video") or nothing else. [byArtist]
- * says that its artist was among the words.
+ * says that its artist was among the words. With [near], the title is one letter off in one word.
  */
-const naming = (query: string, song: NamedSong): { readonly byArtist: boolean } | null => {
+const naming = (
+  query: string,
+  song: NamedSong,
+  near = false,
+): { readonly byArtist: boolean } | null => {
   const words = wordsOf(query);
   if (words.length === 0) return null;
   const titles = titleSpellings(song.title);
+  const isTitle = (text: string): boolean =>
+    near ? [...titles].some((title) => nearlySameTitle(text, title)) : titles.has(text);
   let named: { byArtist: boolean } | null = null;
   for (let start = 0; start < words.length; start++) {
     for (let end = start + 1; end <= words.length; end++) {
-      if (!titles.has(words.slice(start, end).join(" "))) continue;
+      if (!isTitle(words.slice(start, end).join(" "))) continue;
       const { rest } = withoutVersionWords([...words.slice(0, start), ...words.slice(end)]);
       if (rest.length === 0) named ??= { byArtist: false };
       else if (namesArtist(rest, song.artists)) return { byArtist: true };
@@ -98,31 +105,53 @@ export const queryNamesTitle = (query: string, song: NamedSong): boolean =>
   naming(query, song) !== null;
 
 /**
+ * Whether [query] names [song] with its title one letter off ("strange than heaven" for "Stranger
+ * Than Heaven", #2882). Only a query long enough to be read as a lyric phrase: a shorter one
+ * has too little to tell a typo from another name.
+ */
+export const queryNearlyNamesTitle = (query: string, song: NamedSong): boolean =>
+  wordsOf(query).length >= LYRIC_PHRASE_WORDS && naming(query, song, true) !== null;
+
+/** Whether [query] is [name] as typed, but for case, accents and punctuation. */
+export const isQueryName = (query: string, name: string): boolean =>
+  normalizeSearchText(query) === normalizeSearchText(name);
+
+/**
  * The song among [songs] that is Search's top result for [query] (#1813): of those it names by
  * their title (`queryNamesTitle`), the first that is what the query asks for, the original track
- * unless it asks for a version (`isAskedVersion`); with none, the first it names; null when it
- * names none. [songs] come in Search's order, the Library's or YouTube Music's.
+ * unless it asks for a version (`isAskedVersion`); with none, the first it names. When it names
+ * none, the same among those it names one letter off (`queryNearlyNamesTitle`), unless the best
+ * match otherwise ([bestName]) is called exactly what was typed; else null.
+ * [songs] come in Search's order, the Library's or YouTube Music's.
  */
 export const topNamedSong = <S>(
   query: string,
   songs: Iterable<S>,
   describe: (song: S) => NamedSong,
+  bestName: () => string | null = () => null,
 ): S | null => {
-  let first: S | null = null;
-  for (const song of songs) {
-    const named = describe(song);
-    if (!queryNamesTitle(query, named)) continue;
-    if (isAskedVersion(query, named)) return song;
-    first ??= song;
+  const all = [...songs];
+  for (const names of [queryNamesTitle, queryNearlyNamesTitle]) {
+    let first: S | null = null;
+    for (const song of all) {
+      const named = describe(song);
+      if (!names(query, named)) continue;
+      if (isAskedVersion(query, named)) return song;
+      first ??= song;
+    }
+    if (first !== null) return first;
+    const best = names === queryNamesTitle ? bestName() : null;
+    if (best !== null && isQueryName(query, best)) return null;
   }
-  return first;
+  return null;
 };
 
 /**
  * Whose song the query names is Search's top result (#1813): the Library's top song when the query
  * names it as what it asks for (`isAskedVersion`), else YouTube Music's when it does, else the
- * Library's when the query names it at all, else YouTube Music's; null when it names neither (an
- * artist or an album stays on top). [library] and [online] are each one's top result when it is a
+ * Library's when the query names it at all, else YouTube Music's; when it names neither, the same
+ * for a title one letter off; null when it doesn't come near either (an artist or an album stays
+ * on top). [library] and [online] are each one's top result when it is a
  * song, else null.
  */
 export const namedTopSource = (
@@ -130,12 +159,15 @@ export const namedTopSource = (
   library: NamedSong | null,
   online: NamedSong | null,
 ): "library" | "online" | null => {
-  const libraryNamed = library !== null && queryNamesTitle(query, library);
-  const onlineNamed = online !== null && queryNamesTitle(query, online);
-  if (libraryNamed && isAskedVersion(query, library)) return "library";
-  if (onlineNamed && isAskedVersion(query, online)) return "online";
-  if (libraryNamed) return "library";
-  return onlineNamed ? "online" : null;
+  for (const names of [queryNamesTitle, queryNearlyNamesTitle]) {
+    const libraryNamed = library !== null && names(query, library);
+    const onlineNamed = online !== null && names(query, online);
+    if (libraryNamed && isAskedVersion(query, library)) return "library";
+    if (onlineNamed && isAskedVersion(query, online)) return "online";
+    if (libraryNamed) return "library";
+    if (onlineNamed) return "online";
+  }
+  return null;
 };
 
 /** [songs] parted into originals and covers & remixes, each in the order given. */
@@ -182,9 +214,9 @@ export const splitCoversAndRemixes = <S>(
 
 /**
  * Whether Search reads [query] as a phrase from a song's lyrics: three or more words, unless the
- * top result is a song the query names ([namesSong], `queryNamesTitle`): its title, with or
- * without its artist. A lyric phrase puts the
- * Lyrics section first and asks Genius; otherwise Lyrics follow Songs.
+ * top result is a song or an album the query names ([namesTop]): its title, with or without its
+ * artist. A lyric phrase puts the lines found on this device first and asks Genius; otherwise
+ * Lyrics follow Songs.
  */
-export const isLyricPhraseQuery = (query: string, namesSong: boolean): boolean =>
-  !namesSong && wordsOf(query).length >= LYRIC_PHRASE_WORDS;
+export const isLyricPhraseQuery = (query: string, namesTop: boolean): boolean =>
+  !namesTop && wordsOf(query).length >= LYRIC_PHRASE_WORDS;

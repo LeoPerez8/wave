@@ -3998,14 +3998,17 @@ export {
   GENIUS_LYRICS_SEARCH_PREVIEW,
   geniusLyricsSearchRequest,
   settleGeniusLyricsSearch,
+  foundByLyrics,
   uniqueGeniusLyricsHits,
 } from "./geniusLyricsSearch.ts";
 export type { GeniusLyricsSearchRequest, GeniusLyricsSearchState } from "./geniusLyricsSearch.ts";
 export {
   isLyricPhraseQuery,
+  isQueryName,
   namedTopSource,
   queryNamesSong,
   queryNamesTitle,
+  queryNearlyNamesTitle,
   splitCoversAndRemixes,
   topNamedSong,
 } from "./titleArtistQuery.ts";

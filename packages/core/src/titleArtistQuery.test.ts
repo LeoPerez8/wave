@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  foundByLyrics,
   geniusLyricsSearchRequest,
   isLyricPhraseQuery,
+  namedTopSource,
   queryNamesSong,
+  queryNearlyNamesTitle,
   topNamedSong,
 } from "./index.ts";
 
@@ -94,5 +97,51 @@ test("Genius isn't asked for a query that names a song", () => {
   assert.equal(
     geniusLyricsSearchRequest("under a pink moon", true, false)?.query,
     "under a pink moon",
+  );
+});
+
+test("three or more words one letter off a title nearly name the song (#2882)", () => {
+  const heaven = { title: "Stranger Than Heaven", artists: ["Snoop Dogg"] };
+  assert.equal(queryNearlyNamesTitle("strange than heaven", heaven), true);
+  assert.equal(queryNearlyNamesTitle("strange than heaven snoop dogg", heaven), true);
+  assert.equal(queryNearlyNamesTitle("strange than heavens gate", heaven), false);
+  assert.equal(queryNearlyNamesTitle("strnge thn heaven", heaven), false);
+  assert.equal(queryNearlyNamesTitle("bad blook", { title: "Bad Blood", artists: [] }), false);
+});
+
+test("an exact name wins over one a letter off", () => {
+  const near = { title: "Love Me Not", artists: ["Ravyn Lenae"] };
+  const exact = { title: "Love Me Now", artists: ["John Legend"] };
+  const top = (songs: (typeof near)[], best: string | null = null) =>
+    topNamedSong(
+      "love me now",
+      songs,
+      (song) => song,
+      () => best,
+    );
+  assert.equal(top([near, exact]), exact);
+  assert.equal(top([near]), near);
+  assert.equal(top([near], "Love Me Now"), null);
+  assert.equal(namedTopSource("love me now", near, exact), "online");
+  assert.equal(namedTopSource("love me now", near, null), "library");
+});
+
+test("Genius's songs titled as typed weren't found by their lyrics", () => {
+  const hit = (id: number, title: string, artist: string) => ({
+    id,
+    title,
+    artist,
+    credit: artist,
+    url: "https://genius.com/1",
+    artworkUrl: null,
+  });
+  const hits = [
+    hit(1, "STRANGER THAN HEAVEN", "Lorien"),
+    hit(2, "Strange Than Heaven", "Someone"),
+    hit(3, "Another Song", "Someone"),
+  ];
+  assert.deepEqual(
+    foundByLyrics("strange than heaven", hits).map(({ id }) => id),
+    [3],
   );
 });

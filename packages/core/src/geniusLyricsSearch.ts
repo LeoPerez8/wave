@@ -4,7 +4,7 @@ import { videoTitle } from "./ytSearch.ts";
 import { recordingMatchTitle } from "./ytMusic.ts";
 import type { GeniusLyricsHit } from "./genius.ts";
 import { isSameSong, type SongLookup } from "./lyricsAndGenre.ts";
-import { isLyricPhraseQuery } from "./titleArtistQuery.ts";
+import { isLyricPhraseQuery, queryNamesTitle, queryNearlyNamesTitle } from "./titleArtistQuery.ts";
 
 export const GENIUS_LYRICS_SEARCH_DELAY_MS = 300;
 export const GENIUS_LYRICS_SEARCH_LIMIT = 20;
@@ -28,6 +28,16 @@ export const geniusLyricsSearchRequest = (
   if (!enabled || !isLyricPhraseQuery(trimmed, namesSong)) return null;
   return { query: trimmed, delayMs: GENIUS_LYRICS_SEARCH_DELAY_MS };
 };
+
+/**
+ * [hits] without those whose title is what was typed, exactly or a letter off (#2882): Genius
+ * searches titles too, and such a hit matched its title, not its lyrics.
+ */
+export const foundByLyrics = (query: string, hits: readonly GeniusLyricsHit[]): GeniusLyricsHit[] =>
+  hits.filter((hit) => {
+    const song = { title: hit.title, artists: [hit.artist, hit.credit] };
+    return !queryNamesTitle(query, song) && !queryNearlyNamesTitle(query, song);
+  });
 
 /** Omit recordings already represented by a song or lyric result. */
 export const uniqueGeniusLyricsHits = (
