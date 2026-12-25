@@ -26,6 +26,7 @@ import type { NativeYtSong } from "@/native/waveYtMusic";
 import type { AlbumRow, ArtistRow, GenreRow, PlaylistRow, SongRow } from "@wave/client";
 import {
   collectionSongIds,
+  genreSongs,
   itemSongs,
   playlistEntries,
   songsWithIds,
@@ -119,13 +120,22 @@ export const targetStreamedArtistNames = (target: ActionItems): readonly string[
         : (item.ytSong.artists ?? []),
   );
 
+/** A genre, or a genre family (#2856): its actions take the songs of all its [genres], each once. */
+export interface GenreItem extends GenreRow {
+  readonly genres?: readonly GenreRow[];
+}
+
+/** The genres whose songs [item]'s actions take. */
+export const genreItemIds = (item: GenreItem): readonly number[] =>
+  (item.genres ?? [item]).map((genre) => genre.id);
+
 /** The item type of each kind. */
 export interface ItemOf {
   readonly track: TrackItem;
   readonly album: AlbumRow;
   readonly artist: ArtistRow;
   readonly playlist: PlaylistRow;
-  readonly genre: GenreRow;
+  readonly genre: GenreItem;
   readonly mixed: MixedItem;
 }
 
@@ -284,7 +294,7 @@ const KINDS: { readonly [K in ItemKind]: KindInfo<ItemOf[K]> } = {
     count: (count) => library().kindCounts.playlist(count),
   },
   genre: {
-    songs: (genre) => itemSongs("genres", genre.id),
+    songs: (genre) => genreSongs(genreItemIds(genre)),
     heading: (genre) => ({
       title: shownGenre(genre, currentLocalisation().strings).name,
       subtitle: songCount(genre.trackCount),
@@ -497,7 +507,10 @@ export const targetMarkSongs = (
 ): (() => Promise<readonly PlaylistSong[]>) | undefined => {
   if (target.kind !== "album" && target.kind !== "artist" && target.kind !== "genre") return;
   const { kind } = target;
-  const ids = target.items.map((item) => item.id);
+  const ids =
+    target.kind === "genre"
+      ? target.items.flatMap(genreItemIds)
+      : target.items.map((item) => item.id);
   return async () =>
     (await Promise.all(ids.map((id) => collectionSongIds(kind, id)))).flatMap((list) =>
       list.map((trackId): PlaylistSong => ({ source: "library", trackId })),
@@ -534,4 +547,9 @@ export const targetHeading = (target: ActionItems): Heading | undefined => {
 
 /** "12 songs", "3 albums": what a count of the target's items is called. */
 export const targetCount = (target: ActionItems): string =>
-  kindInfo(target).count(target.items.length);
+  kindInfo(target).count(
+    // A family counts as the genres it holds.
+    target.kind === "genre"
+      ? new Set(target.items.flatMap(genreItemIds)).size
+      : target.items.length,
+  );

@@ -196,6 +196,7 @@ test("an install at 2.23.3's last migration gets these with its Library, answers
       ),
       [
         "genre_artist_answers",
+        "genre_pairs",
         "release_videos",
         "removed_playlist_images",
         "song_list_state",

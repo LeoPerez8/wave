@@ -28,14 +28,7 @@ import { ArtistImage } from "@/catalog/ArtistImage";
 import { CELL } from "@/catalog/grid";
 import { Mosaic } from "@/catalog/Mosaic";
 import { playlistQuery, readCollectionSongs } from "@/library/hooks";
-import type {
-  AlbumRow,
-  ArtistRow,
-  GenreRow,
-  PlaylistEntryRow,
-  PlaylistRow,
-  SongRow,
-} from "@wave/client";
+import type { AlbumRow, ArtistRow, PlaylistEntryRow, PlaylistRow, SongRow } from "@wave/client";
 import { removeListDownloads, useRemoveDownloadsLine } from "@/library/removeListDownloads";
 import type { DownloadsOf } from "@wave/client/db/removeDownloads";
 import { songsWithIds } from "@/library/sectionSongs";
@@ -56,9 +49,16 @@ import {
   useYtPlaylistDownload,
 } from "@/ytmusic/YtDownloads";
 
-import { targetHeading, type ActionItems, type Heading, type PlaylistPlace } from "./actionTargets";
+import {
+  targetHeading,
+  type ActionItems,
+  type GenreItem,
+  type Heading,
+  type PlaylistPlace,
+} from "./actionTargets";
 import {
   isSongMenu,
+  menuCollection,
   menuReadsSongs,
   songMenuActions,
   useItemActions,
@@ -429,8 +429,8 @@ export const openAlbumActions = (album: AlbumRow, options?: MenuOptions): void =
 export const openArtistActions = (artist: ArtistRow, options?: MenuOptions): void =>
   openCollectionActions({ kind: "artist", items: [artist] }, options);
 
-/** Opens the long-press menu for a genre (its songs, in the genre screen's order). */
-export const openGenreActions = (genre: GenreRow, options?: MenuOptions): void =>
+/** Opens the long-press menu for a genre or a family (its songs, in the genre screen's order). */
+export const openGenreActions = (genre: GenreItem, options?: MenuOptions): void =>
   openCollectionActions({ kind: "genre", items: [genre] }, options);
 
 /**
@@ -513,9 +513,9 @@ const readSlots = async (
     case "album":
     case "artist":
     case "genre": {
-      const [only] = target.items;
-      if (only === undefined || !readsSongs) return null;
-      const songs = await readCollectionSongs(target.kind, only.id).catch(() => NO_SONGS);
+      const collection = readsSongs ? menuCollection(target, "menu", true) : null;
+      if (collection === null) return null;
+      const songs = await readCollectionSongs(collection).catch(() => NO_SONGS);
       return { entries: null, songs };
     }
     default:

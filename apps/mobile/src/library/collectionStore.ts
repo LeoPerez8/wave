@@ -16,7 +16,7 @@ import type {
 import type { LibrarySongSort } from "@wave/core";
 import * as Effect from "effect/Effect";
 import { selectAlbumDetail, selectAlbumSongIds, selectAlbums } from "@wave/client/db/albums";
-import { selectGenreSongIds } from "@wave/client/db/genres";
+import { selectGenreSongIds, selectGenreSongs } from "@wave/client/db/genres";
 import {
   selectArtistCovers,
   selectArtistDetail,
@@ -93,6 +93,10 @@ export interface CollectionStore {
   ) => Effect.Effect<ArtistDetail | null, LibraryStoreError>;
   /** Every song of a genre, as full rows: what its menu acts on (its screen opens on `openGenre`). */
   readonly getGenre: (id: number) => Effect.Effect<GenreDetail | null, LibraryStoreError>;
+  /** Every song of the genres [ids], each once, by title: one genre's, or a genre family's. */
+  readonly genreSongs: (
+    ids: readonly number[],
+  ) => Effect.Effect<readonly SongRow[], LibraryStoreError>;
   /**
    * The ids of an album's, artist's or genre's songs as `getAlbum`, `getArtist` and `getGenre`
    * give them, in no order: what Add to Playlist's marks check, without reading their rows.
@@ -216,6 +220,13 @@ export const collectionStore = ({ attempt }: LibraryStoreAccess): CollectionStor
         "read the genre's songs",
         (db) => getGenreSync(db, id),
         (result) => (result === null ? 0 : 1 + result.songs.length),
+      ),
+
+    genreSongs: (ids) =>
+      attempt(
+        "read the genre's songs",
+        (db) => selectGenreSongs(db, ...ids),
+        (songs) => songs.length,
       ),
 
     collectionSongIds: (kind, id) =>

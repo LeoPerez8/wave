@@ -18,6 +18,8 @@ export interface MadeUpSong {
   readonly explicit?: boolean;
 }
 
+const SLICE = 100;
+
 /** Saves [songs] in the made-up [folder], each artist with a cover of their own. */
 export const saveMadeUpSongs = async (
   folder: string,
@@ -53,7 +55,11 @@ export const saveMadeUpSongs = async (
       explicit: explicit ? "explicit" : "clean",
     }),
   );
-  await readLibrary((store) => store.saveBatch(tracks, covers));
+  // In slices, as a scan saves them: a statement for a thousand songs has too many values.
+  for (let at = 0; at < tracks.length; at += SLICE)
+    await readLibrary((store) =>
+      store.saveBatch(tracks.slice(at, at + SLICE), at === 0 ? covers : []),
+    );
 };
 
 /** Opens the page of the genre named [name]. */

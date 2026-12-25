@@ -4383,6 +4383,15 @@ export {
 } from "./languageChoice.ts";
 export { displayNames, displayTag } from "./displayTag.ts";
 export { genreSearchNames, renamedGenreKeys, shownGenre } from "./genreNames.ts";
+export { familyBarParts, genreFamilyList, genreListRows } from "./genreFamilyList.ts";
+export type {
+  CountedGenre,
+  GenreFamilyList,
+  GenreListEntry,
+  GenreListRow,
+  ListedFamily,
+  ListedGenre,
+} from "./genreFamilyList.ts";
 export { duplicatePlaylistEntries, playlistEntrySong, sameEntrySong } from "./oneEntryPerSong.ts";
 export type { DuplicateCandidate, EntrySong } from "./oneEntryPerSong.ts";
 export { collaborativeEntryMatcher, libraryEntryFields } from "./collaborativeEntry.ts";

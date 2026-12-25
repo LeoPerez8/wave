@@ -268,6 +268,19 @@ as an index that resolves a section, a bold lead or a story's number to its file
 | Related: a trail                              | Not taken                |                                                                                                             |
 | Related: Library fallback                     | Not taken                |                                                                                                             |
 
+## Genres by family (2026-12-25, spec #2854)
+
+Eight mock-ups over three rounds, for a Genres list that grew long once songs had precise genres.
+
+| Idea                                                   | Verdict          | Notes                                                                                            |
+| ------------------------------------------------------ | ---------------- | ------------------------------------------------------------------------------------------------ |
+| Families that unfold, each with its bar split by genre | Accepted (#2856) | Shades of the primary colour. The chevron is an exception: nothing else says that a row unfolds. |
+| A button that switches families and every genre        | Accepted (#2856) | On the count line, in place of the "Songs" head.                                                 |
+| Genres as tags                                         | Rejected         |                                                                                                  |
+| Families as blocks                                     | Rejected         |                                                                                                  |
+| Families as shelves                                    | Rejected         |                                                                                                  |
+| Big letters                                            | Rejected         |                                                                                                  |
+
 ## Ideas from @LeoPerez8 (2026-12-20, pending evaluation)
 
 - Automatically sync liked songs and playlists with YouTube Music.

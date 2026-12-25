@@ -124,6 +124,7 @@ const SECTION_LISTS: ScreenFromMemory = {
     "library/SectionTab.tsx",
     "library/SectionList.tsx",
     "library/BrowseLists.tsx",
+    "library/GenresList.tsx",
     "library/FavoritesList.tsx",
     "library/PlaylistsList.tsx",
     "library/SongsList.tsx",
