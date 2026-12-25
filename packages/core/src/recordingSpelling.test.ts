@@ -123,6 +123,20 @@ describe("isSameSpelledRecording", () => {
     assert.equal(same(side("봄날 (Spring Day) (Remastered)", "BTS"), plain), true);
   });
 
+  test("a title may join its spellings with a space, unless one names the artist", () => {
+    assert.equal(same(side("달의노래 Moon Song", "BTS"), side("Moon Song", "BTS")), true);
+    assert.equal(same(side("달의노래 Moon", "BTS"), side("Moon", "BTS")), true);
+    assert.equal(same(side("BTS 봄날", "BTS"), side("BTS", "BTS")), false);
+    assert.equal(same(side("봄날 Remix", "BTS"), side("Remix", "BTS")), false);
+  });
+
+  test("an explicit version is the song itself", () => {
+    const plain = side("Spring Day", "BTS (방탄소년단)");
+    for (const title of ["Spring Day - Explicit Ver.", "Spring Day (Explicit Ver.)"])
+      assert.equal(same(side(title, "방탄소년단"), plain), true, title);
+    assert.equal(same(side("Spring Day - Live Ver.", "방탄소년단"), plain), false);
+  });
+
   test("a note about the track isn't a spelling of its title", () => {
     assert.equal(same(side("봄날 (Intro)", "BTS"), side("Intro", "BTS")), false);
     assert.equal(same(side("봄날 2 (Spring Day)", "BTS"), side("Spring Day", "BTS")), false);

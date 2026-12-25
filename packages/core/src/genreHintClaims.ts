@@ -96,6 +96,25 @@ const songTitleWords = (title: string): string =>
       .replace(/\s+(?:feat\.?|ft\.?|featuring|part\.)\s+.*$/iu, ""),
   );
 
+const LATIN_WORD = /^[\p{Script=Latin}\p{N}]+$/u;
+
+/**
+ * The names [title] may go by in a catalogue: its own, a bracketed one ("Night (Moon Song)"), and
+ * the Latin half of a title in two scripts ("달 노래 Moon Song"). A half or a bracket counts only
+ * from two words on: a single one is too common to prove an artist.
+ */
+const songTitleNames = (title: string): string[] => {
+  const own = songTitleWords(title);
+  const parts = own.trim().split(" ");
+  const latin = parts.filter((word) => LATIN_WORD.test(word));
+  const notes = [...title.matchAll(/[([]([^)\]]+)[)\]]/gu)].map(([, note]) => words(note!).trim());
+  const others = [...(latin.length < parts.length ? [latin.join(" ")] : []), ...notes];
+  return [own, ...others.filter((name) => name.includes(" ")).map((name) => ` ${name} `)];
+};
+
+/** Whether [credit] names an MC or a DJ anywhere ("X, Y - Mc Z", "Dj's X e Y"). */
+const creditsMcOrDj = (credit: string): boolean => / (?:mcs?|djs?) \S/u.test(words(credit));
+
 /**
  * Whether a catalogue artist named [artist], whose songs are [catalogueTitles], is a homonym of
  * [recording]'s: none of the listener's songs by that credit (the recording and [library]'s) is
@@ -109,13 +128,18 @@ const isHomonym = (
 ): boolean => {
   if (catalogueTitles == null) return false;
   const catalogue = new Set(catalogueTitles.map(songTitleWords));
-  const has = (known: Credited) => catalogue.has(songTitleWords(known.title));
+  const has = (known: Credited) => songTitleNames(known.title).some((name) => catalogue.has(name));
   return !has(recording) && !library.some((it) => has(it) && sharesArtist(it.credit, artist));
 };
 
+const BRAZILIAN_FUNK_KEY = BRAZILIAN_FUNK_FAMILY.key;
+const isBrazilianFunk = (genre: string): boolean => genreFamily(genre)?.key === BRAZILIAN_FUNK_KEY;
+
 /**
  * [claim] about [recording]'s artist (the catalogue's [artist], with songs [catalogueTitles]),
- * or null when the guards turn it away: the credit is an uploader's, or the artist a homonym.
+ * or null when the guards turn it away: the credit is an uploader's, or the artist a homonym. A
+ * Brazilian funk artist under an MC's or DJ's credit is taken for the same one: funk songs go by many
+ * titles, and most never reach a catalogue.
  */
 export const guardedArtistClaim = (
   claim: Omit<GenreClaim, "scope">,
@@ -126,11 +150,10 @@ export const guardedArtistClaim = (
 ): GenreClaim | null =>
   claim.genres.length === 0 ||
   isUploaderCredit(recording) ||
-  isHomonym(artist, catalogueTitles, recording, library)
+  (!(creditsMcOrDj(recording.credit) && claim.genres.every(isBrazilianFunk)) &&
+    isHomonym(artist, catalogueTitles, recording, library))
     ? null
     : { ...claim, scope: "artist" };
-
-const BRAZILIAN_FUNK_KEY = BRAZILIAN_FUNK_FAMILY.key;
 
 /**
  * Whether [recording]'s artist leans to Brazilian funk in the Library: another of the listener's
@@ -144,7 +167,7 @@ export const artistLeansToBrazilianFunk = (
   return library.some(
     (known) =>
       // The genre first: it is the cheapest to tell, and few songs have it.
-      known.genres.some((genre) => genreFamily(genre)?.key === BRAZILIAN_FUNK_KEY) &&
+      known.genres.some(isBrazilianFunk) &&
       sharesArtist(known.credit, recording.credit) &&
       recordingKeyOf({ ...known, album: null }) !== own,
   );
@@ -199,6 +222,27 @@ export const librarySongsClaim = (
     genres: [label],
   };
 };
+
+/**
+ * Brazilian funk for a song credited to an MC or a DJ, when a catalogue's [names] for it or its
+ * artist hold "Brasileira", or its artists lean to it in the Library ([leans]); null otherwise. A funk name
+ * alone isn't enough: it can be the American one.
+ */
+export const mcFunkClaim = (
+  recording: Credited,
+  names: readonly string[],
+  leans: boolean,
+): GenreClaim | null =>
+  creditsMcOrDj(recording.credit) && (leans || names.some((name) => /^brasileira$/iu.test(name)))
+    ? {
+        source: "names",
+        origin: "names",
+        version: "names/1",
+        rights: LIBRARY_RIGHTS,
+        scope: "artist",
+        genres: [BRAZILIAN_FUNK_FAMILY.name],
+      }
+    : null;
 
 /** What kind of derived work a title says it is. */
 export type DerivedWorkKind = "karaoke" | "mashup" | "piano" | "instrumental" | "cover";

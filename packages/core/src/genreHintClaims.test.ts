@@ -145,6 +145,71 @@ describe("artist genre hints", () => {
     assert.equal(deezerHomonym.decision.outcome, "unknown");
   });
 
+  test("a title in two scripts or with a bracketed name proves the artist by either name", () => {
+    const outcome = (title: string, titles: string[]) =>
+      classifyGenre({ recording: { ...song, title }, answers: [apple({ titles })] }).decision
+        .outcome;
+    assert.equal(outcome("달 노래 Moon Song", ["Moon Song"]), "provisional");
+    assert.equal(outcome("Night Drive (Moon Song)", ["Moon Song"]), "provisional");
+    // One word is too common to tell.
+    assert.equal(outcome("달 노래 Moon", ["Moon"]), "unknown");
+    assert.equal(outcome("Night Drive (Remix)", ["Remix"]), "unknown");
+  });
+
+  test("a Brazilian funk artist under an MC's or DJ's credit isn't taken for a homonym", () => {
+    const decide = (credit: string, genre: string) =>
+      classifyGenre({
+        recording: { ...song, credit },
+        answers: [apple({ genre, titles: ["Outra Faixa"] })],
+      }).decision;
+    assert.deepEqual(decide("MC Faísca", "Baile Funk").genres, ["Baile Funk"]);
+    assert.deepEqual(decide("Faísca & Brasa, Fulano - Mc Brasa", "Baile Funk").genres, [
+      "Baile Funk",
+    ]);
+    assert.equal(decide("Faísca", "Baile Funk").outcome, "unknown");
+    assert.equal(decide("MC Faísca", "Rock").outcome, "unknown");
+  });
+
+  test("an MC the catalogues only call Brazilian is probably Brazilian funk", () => {
+    const decide = (credit: string, genre: string) =>
+      classifyGenre({
+        recording: { ...song, credit },
+        answers: [apple({ genre, titles: ["Outra Faixa"] })],
+      }).decision;
+    const mc = decide("Mc Faísca", "Brasileira");
+    assert.equal(mc.outcome, "provisional");
+    assert.deepEqual(mc.genres, [BRAZILIAN_FUNK]);
+    assert.equal(decide("Faísca", "Brasileira").outcome, "unknown");
+    assert.equal(decide("Mc Faísca", "Música do mundo").outcome, "unknown");
+    // One of the artist's albums under "Soul & Funk" can be American funk.
+    const american = classifyGenre({
+      recording: { ...song, credit: "DJ Spark" },
+      answers: [
+        deezer({
+          artistAlbumGenres: [["Electro"], ["Electro"], ["Soul & Funk"]],
+          artistTitles: ["Other Song"],
+        }),
+      ],
+    });
+    assert.equal(american.decision.outcome, "unknown");
+  });
+
+  test("Apple's matches that disagree on the family leave its best one probable, after the artist's", () => {
+    const split: GenreSourceAnswer = {
+      source: "apple",
+      version: APPLE_GENRE_SOURCE.version,
+      checkedAt: 1,
+      finding: { trackIds: [5, 6], genreNames: ["Hip-Hop/Rap", "Pop"] },
+    };
+    const alone = classifyGenre({ recording: song, answers: [split] });
+    assert.equal(alone.decision.outcome, "provisional");
+    assert.deepEqual(alone.decision.genres, ["Hip-Hop/Rap"]);
+    // The artist on Apple still counts more, so it is still asked.
+    assert.ok(alone.ask.includes(APPLE_ARTIST_GENRE_SOURCE));
+    const { decision } = classifyGenre({ recording: song, answers: [split, apple({})] });
+    assert.deepEqual(decision.genres, ["Alternativo"]);
+  });
+
   test("Apple's artist genre comes before Deezer's album", () => {
     const { decision } = classifyGenre({ recording: song, answers: [deezerAlbum, apple({})] });
     assert.equal(decision.reason, "artistOnly");

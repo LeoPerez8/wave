@@ -466,6 +466,17 @@ describe("a Fix run from Library Health", () => {
     assert.deepEqual(healthContext(ended, downloaded, live).lookedUp, []);
   });
 
+  it("offers Fix again when a song already looked up gets a genre to replace its own", () => {
+    const before = libraryHealth([song(1, { genre: null })]);
+    const { state } = healthFixStarted(NO_HEALTH_RUN, before, ["genre"]);
+    const ended = healthRunEnded(state, before, "done");
+    assert.deepEqual(healthContext(ended, before, live).lookedUp, ["genre"]);
+    const found = libraryHealth([song(1, { genre: "Rock", genreReplacement: "Funk" })]);
+    const context = healthContext(ended, found, { ...live, running: false });
+    assert.equal(healthRow("genre", 1, context).action, "fix");
+    assert.deepEqual(healthToFix(found, context), ["genre"]);
+  });
+
   it("stops on the row it was fixing, and a cancelled run leaves the rows as they were", () => {
     const { state } = healthFixStarted(NO_HEALTH_RUN, health, ["cover", "lyrics"]);
     const stopped = healthRunEnded(state, health, { unreachable: ["Deezer", "LRCLIB"] });
