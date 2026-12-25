@@ -184,6 +184,16 @@ test("a genre's page has its Find field, matches and no-match states (#2663)", (
     assert.equal(canvasScenario(name)?.route, "/library/genres", name);
 });
 
+test("Genres and a genre's page are there with and without probable songs (#2813)", () => {
+  for (const name of [
+    "genres-with-probable",
+    "genres-without-probable",
+    "genre-with-probable",
+    "genre-without-probable",
+  ])
+    assert.equal(canvasScenario(name)?.route, "/library/genres", name);
+});
+
 test("Remove Downloads has its menu, question and nothing-to-remove states (#2657)", () => {
   for (const name of ["menu", "ask", "ask-offline", "ask-offline-off", "nothing-menu", "nothing"])
     assert.equal(canvasScenario(`remove-downloads-${name}`)?.route, "/library/playlists", name);

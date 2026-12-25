@@ -22,6 +22,7 @@ import {
   largestGenre,
   narrowToFavorites,
   sortAlbums,
+  shownGenre,
   sortNames,
   type FindableListKind,
   type PlaylistFindText,
@@ -421,11 +422,13 @@ const genresOf = (genres: readonly GenreRow[]): ActionItems => ({ kind: "genre",
  * Library › Genres: each genre with its song count under a "Songs" column and
  * a bar as long as it is relative to the Library's largest genre. The scale is
  * read from every genre once per Library change, so Find narrowing the list
- * keeps it.
+ * keeps it. A count takes in the songs the genre is only probable for, as the genre's page lists
+ * them, with no mark here (#2813).
  */
 export function GenresList({ empty }: { empty: string }) {
   const { strings } = useLocalisation();
-  const all = useGenres();
+  const stored = useGenres();
+  const all = useMemo(() => stored.map((genre) => shownGenre(genre, strings)), [stored, strings]);
   const sort = useBrowseSort("genres");
   const genres = useMemo(() => sortNames(all, sort), [all, sort]);
   const largest = useMemo(() => largestGenre(all), [all]);

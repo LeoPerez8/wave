@@ -1367,17 +1367,18 @@ export const fileDeletions = sqliteTable("file_deletions", {
 
 /**
  * Each genre song's sort keys (#601), so a genre's pages are index seeks in
- * every sort: one row per Track with a genre, its nulls as Core's
+ * every sort: one row per Track and genre it is listed under, its own and the one it has beside it
+ * (`trackGenreDecisions`, #2813), its nulls as Core's
  * `songOrderTerms` read them (no disc is disc 1, no track number sorts last).
  * Path (null as empty text) and id finish every index, including large runs
  * of identical names. Triggers in migration
- * 0038 keep it, whoever writes the tracks, artists or albums.
+ * 0108 keep it, whoever writes the tracks, artists, albums, genres or decisions.
  */
 export const genreOrder = sqliteTable(
   "genre_order",
   {
     /** The Track's id. */
-    id: integer("id").primaryKey(),
+    id: integer("id").notNull(),
     genreId: integer("genre_id").notNull(),
     titleSort: text("title_sort").notNull(),
     artistSort: text("artist_sort").notNull(),
@@ -1387,15 +1388,27 @@ export const genreOrder = sqliteTable(
     trackNumber: integer("track_number").notNull(),
     addedAt: integer("added_at").notNull(),
     path: text("path").notNull(),
+    /** Whether the genre is only probable for the song: its page marks it. */
+    probable: integer("probable", { mode: "boolean" }).notNull(),
   },
   (t) => [
-    index("genre_order_title_asc").on(t.genreId, t.titleSort, t.artistSort, t.path, t.id),
+    primaryKey({ columns: [t.id, t.genreId] }),
+    index("genre_order_song").on(t.genreId, t.id),
+    index("genre_order_title_asc").on(
+      t.genreId,
+      t.titleSort,
+      t.artistSort,
+      t.path,
+      t.id,
+      t.probable,
+    ),
     index("genre_order_title_desc").on(
       t.genreId,
       sql`${t.titleSort} desc`,
       t.artistSort,
       t.path,
       t.id,
+      t.probable,
     ),
     index("genre_order_artist_asc").on(
       t.genreId,
@@ -1407,6 +1420,7 @@ export const genreOrder = sqliteTable(
       t.titleSort,
       t.path,
       t.id,
+      t.probable,
     ),
     index("genre_order_artist_desc").on(
       t.genreId,
@@ -1418,6 +1432,7 @@ export const genreOrder = sqliteTable(
       t.titleSort,
       t.path,
       t.id,
+      t.probable,
     ),
     index("genre_order_album_asc").on(
       t.genreId,
@@ -1428,6 +1443,7 @@ export const genreOrder = sqliteTable(
       t.titleSort,
       t.path,
       t.id,
+      t.probable,
     ),
     index("genre_order_album_desc").on(
       t.genreId,
@@ -1438,6 +1454,7 @@ export const genreOrder = sqliteTable(
       t.titleSort,
       t.path,
       t.id,
+      t.probable,
     ),
     index("genre_order_added_asc").on(
       t.genreId,
@@ -1446,6 +1463,7 @@ export const genreOrder = sqliteTable(
       t.artistSort,
       t.path,
       t.id,
+      t.probable,
     ),
     index("genre_order_added_desc").on(
       t.genreId,
@@ -1454,6 +1472,7 @@ export const genreOrder = sqliteTable(
       t.artistSort,
       t.path,
       t.id,
+      t.probable,
     ),
   ],
 );

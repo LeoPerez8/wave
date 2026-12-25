@@ -73,6 +73,7 @@ const readAll = (
 ) => {
   const ids = [...first.ids];
   const missing = [...first.missing];
+  const probable = [...first.probable];
   const letters = [...first.letters];
   const queries: TracedQuery[] = [];
   let next: GenreCursor | null = first.next;
@@ -83,10 +84,11 @@ const readAll = (
     queries.push(...read.queries);
     ids.push(...read.result.ids);
     missing.push(...read.result.missing);
+    probable.push(...read.result.probable);
     letters.push(...read.result.letters);
     next = read.result.next;
   }
-  return { ids, missing, letters, queries };
+  return { ids, missing, probable, letters, queries };
 };
 
 test("a 1,000-song Library opens a 334-song genre on its header and 50 rows from one index seek", async () => {
@@ -142,8 +144,20 @@ test("every genre sort pages through runs of ties larger than a page, equal to s
     db.run(sql`UPDATE tracks SET disc_number = CASE WHEN id % 4 = 0 THEN NULL ELSE 1 END,
       track_number = CASE WHEN id % 3 = 0 THEN NULL ELSE 2 END`);
     db.run(sql`UPDATE tracks SET path = NULL WHERE id % 7 = 0`);
+    // Songs without a genre of their own that have this one beside it, half of them only probably.
+    const beside = db
+      .all<{ id: number }>(sql`SELECT id FROM tracks WHERE genre_id IS NULL AND id % 4 = 1`)
+      .map((track) => track.id);
+    const key = db.get<{ key: string }>(sql`SELECT key FROM genres WHERE id = ${genreId}`)!.key;
+    for (const id of beside)
+      db.run(sql`INSERT INTO track_genre_decisions
+          (track_id, recording, rules, own, genre_key, genre, confirmed, replaces_tag)
+        VALUES (${id}, 'r', 'v', NULL, ${key}, 'Library genre', ${id % 8 === 1 ? 1 : 0}, 0)`);
+    const probable = new Set(beside.filter((id) => id % 8 !== 1));
+    assert.ok(probable.size > 50);
     const store = await loadLibraryStore(root, db);
     const full = Effect.runSync(store.getGenre(genreId))!.songs;
+    assert.equal(full.length, 334 + beside.length);
     for (const sort of SONG_SORTS) {
       const expected = sortSongs(full, sort);
       const opening = traceQueries(db, () => Effect.runSync(store.openGenre(genreId, sort)));
@@ -159,6 +173,11 @@ test("every genre sort pages through runs of ties larger than a page, equal to s
         assert.deepEqual(
           all.missing,
           expected.filter((song) => song.path === null).map((song) => song.id),
+          label,
+        );
+        assert.deepEqual(
+          all.probable,
+          expected.filter((song) => probable.has(song.id)).map((song) => song.id),
           label,
         );
         assert.deepEqual(
@@ -267,7 +286,7 @@ const expectedStoredGenreOrder = (db: TestDatabase) =>
         a.sort AS artist_sort, b.title_sort AS album_sort, t.album_id,
         coalesce(t.disc_number, 1) AS disc_number,
         coalesce(t.track_number, 9007199254740991) AS track_number, t.added_at,
-        coalesce(t.path, '') AS path
+        coalesce(t.path, '') AS path, 0 AS probable
       FROM tracks t JOIN artists a ON a.id = t.artist_id JOIN albums b ON b.id = t.album_id
       WHERE t.genre_id IS NOT NULL ORDER BY t.id`);
 

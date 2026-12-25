@@ -139,6 +139,17 @@ export function Artwork({
   );
 }
 
+/** A song's artist; on the page of a genre only probable for it, that too, never cut short. */
+const probableCredit = (row: BrowseRow) =>
+  row.probable ? (
+    <span className="noted-line">
+      <span className="truncate">{artistName(row.artist)}</span>
+      <span>{`\u00a0· ${text.library.row.probableGenre}`}</span>
+    </span>
+  ) : (
+    artistName(row.artist)
+  );
+
 export function VirtualTable({
   scope,
   revision,
@@ -816,7 +827,7 @@ export function VirtualTable({
                   </div>
                   <div role="gridcell" className="truncate secondary">
                     {songList
-                      ? artistName(row.artist)
+                      ? probableCredit(row)
                       : preview?.ranked && row.id === 0
                         ? null
                         : row.collaborative

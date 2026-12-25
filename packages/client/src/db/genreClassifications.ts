@@ -33,6 +33,7 @@ import {
   genreSourceAnswers,
   trackGenreDecisions,
 } from "./schema.ts";
+import { dropUnusedGenres } from "./unusedGenres.ts";
 
 /** A Library song's copy name. */
 export const trackGenreCopy = (trackId: number): string => `track:${trackId}`;
@@ -226,6 +227,14 @@ export const ownGenresSql = (trackId: SQL): SQL =>
     LEFT JOIN genres own_genre ON own_genre.id = own_track.genre_id
     WHERE own_track.id = ${trackId})`;
 
+/** Adds the genre named [name], if new. Its id. */
+const genreNamed = (db: LibraryDatabase, name: string): number => {
+  db.run(sql`INSERT INTO genres (key, name, sort)
+    VALUES (${identityKey(name)}, ${name}, ${sortKey(name)})
+    ON CONFLICT (key) DO NOTHING`);
+  return db.get<{ id: number }>(sql`SELECT id FROM genres WHERE key = ${identityKey(name)}`)!.id;
+};
+
 /** What is decided for a Library song: its recording, the rules, and the genre beside its own. */
 export interface TrackGenreDecision {
   readonly recording: string;
@@ -252,10 +261,14 @@ const keepBeside = (
     origin: beside?.origin ?? null,
     replacesTag,
   };
+  const before = trackGenreDecision(db, trackId)?.genreKey ?? null;
+  // First, so the song is listed under it as the decision is kept (`genre_order`'s triggers).
+  if (beside !== null) genreNamed(db, beside.genre);
   db.insert(trackGenreDecisions)
     .values({ trackId, ...row })
     .onConflictDoUpdate({ target: trackGenreDecisions.trackId, set: row })
     .run();
+  if (before !== null && before !== row.genreKey) dropUnusedGenres(db, sql`key = ${before}`);
 };
 
 /**
@@ -354,21 +367,11 @@ const fileTrackUnder = (db: LibraryDatabase, trackId: number, genres: readonly s
     sql`SELECT genre_id AS "genreId" FROM tracks WHERE id = ${trackId}`,
   );
   const [first] = genres;
-  let genreId: number | null = null;
-  if (first !== undefined) {
-    db.run(sql`INSERT INTO genres (key, name, sort)
-      VALUES (${identityKey(first)}, ${first}, ${sortKey(first)})
-      ON CONFLICT (key) DO NOTHING`);
-    genreId =
-      db.get<{ id: number }>(sql`SELECT id FROM genres WHERE key = ${identityKey(first)}`)?.id ??
-      null;
-  }
+  const genreId = first === undefined ? null : genreNamed(db, first);
   db.run(sql`UPDATE tracks SET genre_id = ${genreId}, genres = ${storedGenres([...genres])}
     WHERE id = ${trackId}`);
   const old = before?.genreId ?? null;
-  if (old !== null && old !== genreId)
-    db.run(sql`DELETE FROM genres WHERE id = ${old}
-      AND NOT EXISTS (SELECT 1 FROM tracks WHERE tracks.genre_id = ${old})`);
+  if (old !== null && old !== genreId) dropUnusedGenres(db, sql`id = ${old}`);
 };
 
 /** What Magic Queue and the Genre mixes read of a classification: its hints. */

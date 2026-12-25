@@ -47,6 +47,7 @@ import {
 import { PARTY_SCENARIOS } from "./partyScenarios";
 import { PINNED_PLAYLIST_SCENARIOS } from "./pinnedPlaylistScenarios";
 import { queueRestored } from "./playlistQueue";
+import { PROBABLE_GENRE_SCENARIOS } from "./probableGenreScenarios";
 import { removeDownloadsScenarios } from "./removeDownloadsScenarios";
 import { typeInto } from "./typeInto";
 import { waitForControl } from "./waitFor";
@@ -96,6 +97,7 @@ export const CANVAS_SCENARIOS: readonly CanvasScenario[] = [
   ...SETTINGS_SEARCH_SCENARIOS,
   ...COLLABORATION_SCENARIOS,
   ...GENRE_FIND_SCENARIOS,
+  ...PROBABLE_GENRE_SCENARIOS,
   ...LYRIC_TIME_SCENARIOS,
   ...MADE_FOR_YOU_SCENARIOS,
   ...LIBRARY_EDITOR_SCENARIOS,
