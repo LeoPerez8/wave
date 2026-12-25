@@ -27,6 +27,7 @@ import {
   type AutoHomeList,
   type AutoItem,
   type AutoNode,
+  type AutoSmartWait,
   type AutoSource,
   type AutoTrack,
   type AutoTrackList,
@@ -333,15 +334,18 @@ export const makeAuto = Effect.gen(function* () {
   };
 
   /**
-   * Whether the smart playlist [node] lists nothing yet because it waits for
-   * its first lookup or chart: it says it's looking, as its page does.
+   * The smart playlist [node] that lists nothing, for what it says (Core's `AutoSmartWait`):
+   * that it's looking while it waits for its first lookup or chart, as its page does; why it's
+   * empty, from the owner's rules when it has some; or that a newer Wave's rules need an update.
    */
   const waitingSmart = (node: AutoNode) =>
     node.type === "list" && node.list.kind === "smart"
       ? smartNow.pipe(
-          Effect.map((playlists) => autoSmartPlaylist(playlists, node.list)?.status === "loading"),
+          Effect.map(
+            (playlists): AutoSmartWait => autoSmartPlaylist(playlists, node.list) ?? false,
+          ),
         )
-      : Effect.succeed(false);
+      : Effect.succeed<AutoSmartWait>(false);
 
   const children = (parentId: string, page: number, pageSize: number) =>
     Effect.gen(function* () {
@@ -349,7 +353,8 @@ export const makeAuto = Effect.gen(function* () {
       const result = autoChildren(node, page, pageSize, currentLocalisation().strings);
       if (result === null) return [];
       const rows = result.fetch === null ? [] : yield* fetch(result.fetch.source, result.fetch);
-      const waiting = page === 0 && rows.length === 0 ? yield* waitingSmart(node) : false;
+      const waiting: AutoSmartWait =
+        page === 0 && rows.length === 0 ? yield* waitingSmart(node) : false;
       return autoPageItems(
         node,
         page,

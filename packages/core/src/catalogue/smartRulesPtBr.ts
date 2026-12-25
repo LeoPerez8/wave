@@ -90,4 +90,16 @@ export const smartRulesPtBr: typeof smartRulesEn = {
     any: " ou ",
   },
   newer: "Esta playlist usa uma regra mais nova",
+  empty: {
+    sentence: (rules) => `Não há na Biblioteca nenhuma música ${rules}.`,
+    all: " e ",
+    any: " ou ",
+    rule: {
+      favorite: { is: "favorita", isNot: "não favorita" },
+      lastPlayed: { never: "nunca tocada" },
+    },
+  },
+  updating: "Atualizando…",
+  updateWave: "Atualize o Wave para tocar as músicas dela.",
+  seeUpdates: "Ver atualizações",
 };

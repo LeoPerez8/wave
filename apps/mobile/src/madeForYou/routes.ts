@@ -19,3 +19,11 @@ export const openTakenOutSongs = (id: TakeOutId): void => {
 export const openSmartRules = (id: SmartRulesId): void => {
   router.push(`/smart-rules/${encodeURIComponent(id)}`);
 };
+
+/**
+ * Opens Settings › Version History, where updates are checked for and installed: See Updates on
+ * a smart playlist whose rules come from a newer Wave.
+ */
+export const openUpdates = (): void => {
+  router.push("/settings/version-history");
+};

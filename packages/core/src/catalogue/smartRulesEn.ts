@@ -105,4 +105,24 @@ export const smartRulesEn = {
   },
   /** The ✦ line of a playlist whose rules come from a newer Wave. */
   newer: "This playlist uses a newer rule",
+  /**
+   * Why a playlist with the owner's rules is empty (#2822): the rules joined, each as the ✦ line
+   * names it unless [rule] gives the words that read after "There's no song in your Library".
+   */
+  empty: {
+    sentence: (rules: string) => `There's no song in your Library ${rules}.`,
+    /** Between the last two rules, for all of them or any one; commas before. */
+    all: " and ",
+    any: " or ",
+    rule: {
+      favorite: { is: "that's a favorite", isNot: "that isn't a favorite" },
+      lastPlayed: { never: "that you've never played" },
+    },
+  },
+  /** The count line while the list for the rules just saved is worked out; the old one stays. */
+  updating: "Updating…",
+  /** Under a newer Wave's rules, on the page and in the car. */
+  updateWave: "Update Wave to play its songs.",
+  /** The page of a newer Wave's rules: opens Version History, where updates are. */
+  seeUpdates: "See Updates",
 };
