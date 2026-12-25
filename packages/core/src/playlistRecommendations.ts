@@ -6,6 +6,7 @@ import { finishSteps, mapSteps, indexSteps, sortSteps } from "./buildSteps.ts";
 import { artistNeighbourhoodSteps, type ArtistGraph } from "./artistGraph.ts";
 import { catalogSeedKey } from "./candidateCatalog.ts";
 import {
+  GENRE_AFFINITY_THRESHOLD,
   genreAffinity,
   genreProfile,
   genreProfileSteps,
@@ -368,24 +369,38 @@ function* rankedPlaylistRecommendationsSteps(
     }
     yield;
   }
-  /** How alike the playlist [track] is: its artists, its genre, its album. */
-  const similarity = (track: PlaylistRecommendationTrack) => {
-    const artist = track.artists.some((name) => playlistArtists.has(catalogSeedKey(name) ?? ""))
-      ? PLAYLIST_ARTIST_WEIGHT
-      : 0;
+  // A playlist of many genres is far from each one: its main genre always fits.
+  let fitting = GENRE_AFFINITY_THRESHOLD;
+  if (profile !== null)
+    fitting = Math.min(
+      fitting,
+      Math.max(...[...profile.keys()].map((key) => genreAffinity(profile, new Map([[key, 1]])))),
+    );
+  /**
+   * How alike the playlist [track] is (its artists, its genre, its album), and its place before
+   * any score: a favorite or download that matches the playlist, then the rest, then the songs
+   * known to be of another genre.
+   */
+  const weigh = (track: PlaylistRecommendationTrack) => {
+    const byArtist = track.artists.some((name) => playlistArtists.has(catalogSeedKey(name) ?? ""));
+    const artist = byArtist ? PLAYLIST_ARTIST_WEIGHT : 0;
     const genres = genreProfile([track]) ?? profileOf(track.artists[0] ?? "");
-    const genre =
+    const affinity =
       profile === null || genres == null || genres.size === 0
-        ? 0
-        : PLAYLIST_GENRE_WEIGHT * genreAffinity(profile, genres);
+        ? null
+        : genreAffinity(profile, genres);
+    const genre = PLAYLIST_GENRE_WEIGHT * (affinity ?? 0);
+    const marked = track.favorite === true || track.downloaded === true;
+    const matches = affinity !== null || byArtist || profile === null;
+    const tier = affinity !== null && affinity < fitting ? -1 : Number(marked && matches);
     const albumArtists =
       track.album === null ? undefined : albums.get(normalizeSearchText(track.album));
     const sameAlbum =
       albumArtists !== undefined &&
       track.artists.some((name) => albumArtists.has(catalogSeedKey(name)));
-    return artist + genre + (sameAlbum ? PLAYLIST_ALBUM_WEIGHT : 0);
+    return { similarity: artist + genre + (sameAlbum ? PLAYLIST_ALBUM_WEIGHT : 0), tier };
   };
-  const result: PlaylistRecommendation[] = [];
+  const result: (PlaylistRecommendation & { readonly tier: number })[] = [];
   for (const candidate of ranked) {
     yield;
     const track =
@@ -406,19 +421,16 @@ function* rankedPlaylistRecommendationsSteps(
       dismissed(track) !== null
     )
       continue;
+    const { similarity, tier } = weigh(track);
     result.push({
       track,
-      score: candidate.score + similarity(track) + PLAYLIST_FEEDBACK_WEIGHT * adjustment(track),
+      tier,
+      score: candidate.score + similarity + PLAYLIST_FEEDBACK_WEIGHT * adjustment(track),
     });
   }
-  const priority = (track: PlaylistRecommendationTrack) =>
-    Number(track.favorite === true || track.downloaded === true);
   return yield* sortSteps(
     result,
-    (a, b) =>
-      priority(b.track) - priority(a.track) ||
-      b.score - a.score ||
-      a.track.id.localeCompare(b.track.id),
+    (a, b) => b.tier - a.tier || b.score - a.score || a.track.id.localeCompare(b.track.id),
   );
 }
 
