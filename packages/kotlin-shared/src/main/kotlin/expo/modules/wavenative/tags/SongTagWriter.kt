@@ -71,7 +71,8 @@ data class TagWriteReport(
  * Writes a song's lyrics and genre into its file, replacing what is there, and
  * fills in its track number, disc number, year, advisory tag ([Advisory]:
  * 1 explicit, 0 clean), first-release date ([OriginalDate]), album and front cover, keeping any the file already has
- * (but a cover the caller says to replace: a music video's thumbnail, #1952), with jaudiotagger
+ * (but a cover the caller says to replace: a music video's thumbnail, #1952; and with an album artist,
+ * the song moves to that album: its place there replaces the file's whole), with jaudiotagger
  * (MP3, FLAC, M4A, Ogg Vorbis and WAV; a fragmented M4A, what YouTube serves,
  * through [FragmentedMp4]). Only those fields change: the audio
  * and every other tag are left as they were. The disc number is written only
@@ -103,6 +104,7 @@ class SongTagWriter {
     cover: ByteArray? = null,
     album: String? = null,
     replaceCover: Boolean = false,
+    albumArtist: String? = null,
   ): TagWriteReport {
     // An image that isn't a JPEG, PNG, WebP or GIF isn't embedded: players couldn't show it.
     val image = cover?.takeIf { CoverDownload.mimeTypeOf(it) != null }
@@ -124,19 +126,21 @@ class SongTagWriter {
         album = notWritten(albumTitle),
       )
     }
-    // What the file has, as a scan reads it, is kept.
-    val trackNumber = place.trackNumber?.takeUnless { audio.has(FieldKey.TRACK) }
-    val discNumber = place.discNumber?.takeIf { trackNumber != null && !audio.has(FieldKey.DISC_NO) }
-    val year = place.year?.takeUnless { audio.has(FieldKey.YEAR) }
+    // What the file has, as a scan reads it, is kept, unless the song moves to another album.
+    val movedArtist = albumArtist?.takeIf { it.isNotBlank() && albumTitle != null }
+    val moves = movedArtist != null
+    val trackNumber = place.trackNumber?.takeUnless { !moves && audio.has(FieldKey.TRACK) }
+    val discNumber = place.discNumber?.takeIf { trackNumber != null && (moves || !audio.has(FieldKey.DISC_NO)) }
+    val year = place.year?.takeUnless { !moves && audio.has(FieldKey.YEAR) }
     val newAdvisory = advisory?.takeUnless { audio.hasAdvisory() }
     val newOriginalDate = originalDate?.takeUnless { audio.hasOriginalDate() }
     val newCover = image?.takeUnless { !replaceCover && audio.hasCover() }
-    val newAlbum = albumTitle?.takeUnless { audio.has(FieldKey.ALBUM) }
+    val newAlbum = albumTitle?.takeUnless { !moves && audio.has(FieldKey.ALBUM) }
     if (lyrics == null && genre == null && trackNumber == null && year == null && newAdvisory == null && newOriginalDate == null && newCover == null && newAlbum == null) {
       return TagWriteReport(LyricsDestination.NONE, TagDestination.NONE)
     }
     TagWriteStep.WRITE.attempt {
-      writeInto(audio, file, lyrics, genre, trackNumber, discNumber, year, newAdvisory, newOriginalDate, newCover, newAlbum)
+      writeInto(audio, file, lyrics, genre, trackNumber, discNumber, year, newAdvisory, newOriginalDate, newCover, newAlbum, movedArtist)
     }
     return TagWriteReport(
       lyrics = if (lyrics != null) LyricsDestination.TAGS else LyricsDestination.NONE,
@@ -182,10 +186,17 @@ class SongTagWriter {
     newOriginalDate: String?,
     newCover: ByteArray?,
     newAlbum: String?,
+    movedArtist: String?,
   ) {
     val tag = tagToWrite(audio)
     // A WAV file's RIFF INFO chunk, when it has one, gets what it has a field for (no lyrics, no disc).
     val info = (audio.tag as? WavTag)?.takeIf { it.isExistingInfoTag }?.infoTag
+    if (movedArtist != null) {
+      // What the old album said of the song goes with it.
+      for (key in OLD_ALBUM) for (each in listOfNotNull(tag, info)) runCatching { each.deleteField(key) }
+      (tag as? AbstractID3v2Tag)?.let { JAudioTaggerReader.removeUserCompilationFlag(it) }
+      tag.setField(FieldKey.ALBUM_ARTIST, movedArtist)
+    }
     if (lyrics != null) tag.replace(FieldKey.LYRICS, lyrics)
     if (genre != null) {
       tag.replace(FieldKey.GENRE, genre)
@@ -310,6 +321,12 @@ class SongTagWriter {
   companion object {
     /** ID3/FLAC picture type 3, "Cover (front)". */
     private const val FRONT_COVER = 3
+
+    /** What places a song on an album: replaced whole when it moves to another. */
+    private val OLD_ALBUM = listOf(
+      FieldKey.ALBUM, FieldKey.ALBUM_SORT, FieldKey.ALBUM_ARTIST, FieldKey.ALBUM_ARTIST_SORT, FieldKey.IS_COMPILATION,
+      FieldKey.TRACK, FieldKey.TRACK_TOTAL, FieldKey.DISC_NO, FieldKey.DISC_TOTAL, FieldKey.YEAR,
+    )
 
     private val TAGGABLE = setOf("mp3", "flac", "m4a", "mp4", "wav", "ogg", "oga")
 

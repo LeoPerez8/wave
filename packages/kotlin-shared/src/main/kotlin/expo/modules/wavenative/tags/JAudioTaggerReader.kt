@@ -150,6 +150,19 @@ class JAudioTaggerReader : TagReader {
 
     val USER_COMPILATION_KEYS = listOf("TCMP", "COMPILATION")
 
+    private fun isUserCompilationFrame(field: Any?): Boolean {
+      val body = (field as? AbstractID3v2Frame)?.body as? FrameBodyTXXX
+      return body != null && USER_COMPILATION_KEYS.any { body.description.equals(it, ignoreCase = true) }
+    }
+
+    /** Takes the compilation flag kept as a user text frame out of [tag], keeping every other one. */
+    fun removeUserCompilationFlag(tag: AbstractID3v2Tag) {
+      val frames = tag.getFields("TXXX")
+      if (frames.none(::isUserCompilationFrame)) return
+      tag.removeFrame("TXXX")
+      for (frame in frames) if (!isUserCompilationFrame(frame)) tag.addField(frame)
+    }
+
     /**
      * Where lyrics end up outside the standard field: foobar2000 writes
      * `UNSYNCEDLYRICS`, and ffmpeg (converting a FLAC to MP3, say) a
