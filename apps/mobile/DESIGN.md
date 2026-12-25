@@ -294,7 +294,7 @@ Settled cases:
 
 ### Named Rules
 
-**The One Row Type Rule.** Every song, album, artist, playlist and genre row sets its title in Subheadline 500 ink and its second line in Footnote graphite, in every list and wherever kinds mix (#2850). No list picks sizes of its own. Search's lead song, the mini player and Now Playing's track header are not list rows and keep theirs.
+**The One Row Type Rule.** Every song, album, artist, playlist and genre row sets its title in Subheadline 500 ink and its second line in Footnote graphite, in every list and wherever kinds mix (#2850), Followed Artists, Library Health, party requests and the YT Music import and export pickers included (#2883). No list picks sizes of its own. Search's lead song, the mini player and Now Playing's track header are not list rows and keep theirs.
 
 **The Light Title Rule.** Large titles are weight 300, except inside Recap, whose experience voice is defined below.
 
