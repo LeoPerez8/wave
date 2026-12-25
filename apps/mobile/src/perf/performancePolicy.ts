@@ -1265,6 +1265,9 @@ export const OWN_PRESS: Record<string, Exception> = {
   "library/YtLibraryPicker.tsx#PickerRow": {
     reason: "The YT Music library picker's checkbox row.",
   },
+  "library/SongDetails.tsx#Value": {
+    reason: "Song Details: a line's value on its right, body text with a chevron, 48 dp tall.",
+  },
   "library/YtExportPicker.tsx#ExportRow": {
     reason: "The Export to YT Music picker's checkbox row.",
   },

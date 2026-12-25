@@ -27,7 +27,8 @@ import { followStreamedArtistLink } from "@/library/ArtistChoice";
 import { ytSongStarredNow } from "@/library/favorites";
 import { dislikeFailed, dislikeSongs, ytSongDislikedNow } from "@/library/dislikeSongs";
 import { starSongs } from "@/library/starSongs";
-import { openSongEdits } from "@/library/SongEdits";
+import { openSongDetails } from "@/library/SongDetails";
+import { listedDetails, prepareSongDetails } from "@/library/songDetailsAhead";
 import { streamedReleaseSong } from "@/library/releaseSong";
 import type { ArtistRow } from "@wave/client";
 import { openAddToPlaylist } from "@/library/PlaylistSheets";
@@ -73,7 +74,7 @@ export interface YtSongMenuOptions extends MenuOptions {
  * Playlist, Favorite or Remove from Favorites (a star means downloaded: Favorite queues its
  * download) and Share as cards, then Remove from Playlist for a playlist's entry, Go to Album
  * and Go to Artist (Core's `ytSongActions`), then Download, or Cancel Download / Retry
- * Download while one is on its way or has failed; Dislike, Edit Song and Select wait
+ * Download while one is on its way or has failed; Dislike, Song Details and Select wait
  * behind More (Core's `menuLayout`). Go to Artist is there from its first frame; unread names resolve only on its tap.
  */
 export const openYtSongActions = (song: NativeYtSong, options: YtSongMenuOptions = {}): void => {
@@ -87,6 +88,7 @@ export const openYtSongActions = (song: NativeYtSong, options: YtSongMenuOptions
       songStatesRead() ? undefined : readSongStates(),
     ]).then(([missingSound]) => {
       if (!allowed()) return;
+      prepareSongDetails(listedDetails(song, knownLibraryFinder()?.(song)));
       // The card's close, given once it renders (its `render` runs once per open).
       let close: () => void = nothing;
       const menu = ytSongMenuOnce(song, options, () => close(), missingSound);
@@ -384,12 +386,13 @@ const run = (
   }
   switch (entry.action) {
     case "editSong":
-      openSongEdits(
-        streamedReleaseSong(song, find(song)),
-        entry.edits,
-        find(song)?.path ?? null,
-        () => soundDemand.streams([song]),
-      );
+      openSongDetails({
+        detailed: listedDetails(song, find(song)),
+        release: streamedReleaseSong(song, find(song)),
+        path: find(song)?.path ?? null,
+        edits: entry.edits,
+        fix: () => soundDemand.streams([song]),
+      });
       return;
     case "playNext":
       void playYtNext([song]);

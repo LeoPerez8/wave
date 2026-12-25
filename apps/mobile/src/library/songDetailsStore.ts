@@ -13,13 +13,25 @@ import {
   type ConfirmedTrackGenreOptions,
   type GenrePass,
 } from "@wave/client/genreClassifier";
+import {
+  selectLikelyGenres,
+  selectSongDetails,
+  type DetailedSong,
+  type SongDetailsRead,
+} from "@wave/client/songDetails";
 import { startPhoneGenres, type PhoneGenresOptions } from "./phoneGenres";
-import type { BesideGenre, StreamGenres, TagLookup } from "@wave/core";
+import type { BesideGenre, SongDetailGenre, StreamGenres, TagLookup } from "@wave/core";
 import * as Effect from "effect/Effect";
 import { LibraryStoreError, type LibraryStoreAccess } from "./libraryStoreAccess.ts";
 
-/** The Library store's looked-up song details: release dates and streams' genres. */
+/** The Library store's song details: the Song Details card's, release dates and streams' genres. */
 export interface SongDetailsStore {
+  /** What Song Details says of [song]: its genres, plays and file (`selectSongDetails`). */
+  readonly songDetails: (song: DetailedSong) => Effect.Effect<SongDetailsRead, LibraryStoreError>;
+  /** The genre Song Details says for a song with none stored (`selectLikelyGenres`). */
+  readonly likelyGenres: (
+    ...of: Parameters<typeof selectLikelyGenres> extends [unknown, ...infer Rest] ? Rest : never
+  ) => Effect.Effect<readonly SongDetailGenre[], LibraryStoreError>;
   /**
    * Keeps a found first-release date for a song without one; the song's file (null for a
    * missing song) when it went in, so the date is written there once (`releaseTagDate`).
@@ -88,6 +100,14 @@ export const songDetailsStore = ({
   writeAttempt,
 }: LibraryStoreAccess): SongDetailsStore => {
   return {
+    songDetails: (song) =>
+      Effect.suspend(() => {
+        // Once: the read may run again off the JS thread, and must ask the same.
+        const now = Date.now();
+        return attempt("read a song's details", (db) => selectSongDetails(db, song, now));
+      }),
+    likelyGenres: (...of) =>
+      attempt("work out a song's genre", (db) => selectLikelyGenres(db, ...of)),
     saveReleaseDate: (id, date) =>
       writeAttempt("save release date", () => saveReleaseDate(db, id, date)),
     saveTypedReleaseDate: (id, date) =>

@@ -19,7 +19,7 @@ import { useLiveFavoriteIds } from "@/library/favorites";
 import { readMenuSound } from "@/library/findLyricsAndGenre";
 import { useArtistPhotos } from "@/library/artistPhotos";
 import { useLocalisation } from "@/localisation/localisation";
-import { songMenuActions, songMenuEntriesNow } from "@/playback/itemActions";
+import { prepareItemDetails, songMenuActions, songMenuEntriesNow } from "@/playback/itemActions";
 import { trackItem, ytTrackItem } from "@/playback/mixedItems";
 import { useHomeTiles, type HomeSelection } from "@/selection/useHomeSelection";
 import { useLyricsAndGenreLookupsEnabled } from "@/settings/lyricsAndGenre";
@@ -249,6 +249,7 @@ export const NativeMagicQueuePage = memo(function NativeMagicQueuePage({
         selection.selecting ? selection.toggle(entry.item) : entry.press(),
       );
       const { library, stream } = entry;
+      const opened = () => prepareItemDetails({ kind: "track", items: [entry.item] });
       if (library) {
         const target = { kind: "track", items: [{ song: library }] } as const;
         nextMenus.set(entry.id, {
@@ -258,6 +259,7 @@ export const NativeMagicQueuePage = memo(function NativeMagicQueuePage({
             songMenuActions(target, { finish: nothing, onSelect }, missingSound)
               .find((one) => one.action === action)
               ?.onPress(),
+          opened,
         });
       } else if (stream) {
         nextMenus.set(entry.id, {
@@ -269,6 +271,7 @@ export const NativeMagicQueuePage = memo(function NativeMagicQueuePage({
             ytSongMenuChoices(stream, { onSelect }, missingSound)
               .find((one) => one.action === action)
               ?.onPress(),
+          opened,
         });
       }
       return {

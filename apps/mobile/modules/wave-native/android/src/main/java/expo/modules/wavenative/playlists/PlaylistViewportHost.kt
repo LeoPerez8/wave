@@ -44,6 +44,8 @@ interface PlaylistViewportEvents {
   fun scrollState(state: String)
   /** Rows [first]..[last] (row positions) show or are touched without their menu plans. */
   fun needMenus(first: Int, last: Int)
+  /** Row [id]'s menu opened, for the publisher to read ahead what its entries show. */
+  fun menuOpened(id: Long)
 }
 
 /** Draws a row's cover. The app's binds Fresco; each call is a request, so the host makes few. */
@@ -414,6 +416,7 @@ class PlaylistViewportHost(
     if (shown) {
       menuRow = row.id
       menuOrigin = origin
+      events.menuOpened(row.id)
     }
     return shown
   }

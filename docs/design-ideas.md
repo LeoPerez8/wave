@@ -30,7 +30,7 @@ The accepted ideas share a few patterns. New proposals that follow them land mor
 - **Textures over the ground.** Noise or grain of any kind, even film grain.
 - **Merging the bottom chrome.** The mini player and the tab bar stay separate.
 - **More rows in a song's menu.** The menu is a sheet that expands as it scrolls, so each new action
-  makes it longer. Reuse or merge an entry first (round 4 put file details inside Edit Song).
+  makes it longer. Reuse or merge an entry first (round 4 put file details inside Edit Song, now Song Details).
 - **One idea served in slices.** When a pattern is accepted (Undo, rounds 4, 5 and 7), look for
   every place it belongs and propose it once, not a few places each round.
 - **Decoration without information.** Catalogue numbers on reorderable sections, ornaments that
@@ -280,6 +280,12 @@ Eight mock-ups over three rounds, for a Genres list that grew long once songs ha
 | Families as blocks                                     | Rejected         |                                                                                                  |
 | Families as shelves                                    | Rejected         |                                                                                                  |
 | Big letters                                            | Rejected         |                                                                                                  |
+
+## Song Details (2026-12-25, spec #2876)
+
+| Idea                                                              | Verdict          | Notes                                                                                                                      |
+| ----------------------------------------------------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Edit Song becomes Song Details: genre, family, plays, dates, file | Accepted (#2879) | One card for what Wave knows of a song. A tap goes where a value leads, and "(probable)" marks a genre Wave isn't sure of. |
 
 ## Ideas from @LeoPerez8 (2026-12-20, pending evaluation)
 

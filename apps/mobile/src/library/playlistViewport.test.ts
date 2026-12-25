@@ -69,6 +69,7 @@ const [{ PlaylistViewportExperiment, PlaylistDetailViewport }] = await loadWithS
     `export const songMenuSubjectNow=(target,here,find,options)=>({kind:"track",surface:"menu",here,
        selectable:options.selectable,onlineLookups:true,missingSound:options.missingSound,items:target.items.map(item=>({albumId:item.song?.id,artistIds:[item.song?.id],
        favorite:options.marks.favorites.has(item.song?.id),inPlaylist:true}))}),
+     prepareItemDetails=target=>globalThis.viewportTest.ran.push("details:"+(target.items[0].song?.id??target.items[0].ytSong.videoId)),
      songMenuActions=(target,options,missing)=>[{action:"editSong",onPress:()=>globalThis.viewportTest.ran.push((missing?"edit+fix:":"edit:")+target.items[0].song.id)},{action:"favorite",onPress:()=>globalThis.viewportTest.ran.push("favorite")},
        {action:"addToPlaylist",onPress:()=>globalThis.viewportTest.ran.push("addToPlaylist")}]`,
   ),
@@ -284,7 +285,7 @@ test("every row's whole menu is planned ahead, a far row's too, each distinct pl
   const first = lastUpdate();
   assert.equal(first.mode?.minHeight, 900);
   // No row waits for its plan, and the songs share two: starred (7) or not. Missing sound (9990)
-  // shows only inside Edit Song.
+  // shows only inside Song Details.
   assert.ok(first.rows!.menus.every((menu) => menu >= 0));
   assert.equal(first.menus.length, 2);
   const far = first.rows!.ids.indexOf(9_989);
@@ -292,6 +293,10 @@ test("every row's whole menu is planned ahead, a far row's too, each distinct pl
   assert.deepEqual(actions.slice(0, 4), ["playNext", "addToQueue", "magicQueue", "addToPlaylist"]);
   assert.ok(actions.includes("editSong") && actions.includes("select"));
   assert.ok(!actions.includes("fixSong") && !actions.includes("releaseDate"));
+  // Its menu's opening starts Song Details' reads; a menu on a row since gone starts none.
+  view().onMenuOpen({ nativeEvent: { id: 9_989 } });
+  view().onMenuOpen({ nativeEvent: { id: -5 } });
+  assert.deepEqual(state.ran.splice(0), ["details:9990"]);
   // A hold on it never asks JS: its menu row runs straight from the plan the host drew.
   view().onCommand({
     nativeEvent: {

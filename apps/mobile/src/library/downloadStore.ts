@@ -12,7 +12,6 @@ import type {
   NoBetterCopy,
   QualityDirection,
   QualityFile,
-  SongFile,
   ReplacedTrack,
   DuplicateCheckFile,
 } from "@wave/core";
@@ -47,11 +46,7 @@ import {
   type DuplicateGroupsMerged,
   type MovedHistory,
 } from "@wave/client/db/replacementDuplicates";
-import {
-  selectDuplicateCopyDetails,
-  markVideoAlbumNotFound,
-  selectSongFile,
-} from "@wave/client/db/tracks";
+import { selectDuplicateCopyDetails, markVideoAlbumNotFound } from "@wave/client/db/tracks";
 import { selectAlbumsMissingSongs, selectMissingSongs } from "@wave/client/db/missingSongs";
 import {
   LIBRARY_READ_REPLAY,
@@ -91,8 +86,6 @@ export interface DownloadStore {
   readonly listDownloads: (
     list: DownloadsOf,
   ) => Effect.Effect<readonly DownloadedFile[], LibraryStoreError>;
-  /** Song [trackId]'s file with its bitrate and size; null when gone or without a file. */
-  readonly songFile: (trackId: number) => Effect.Effect<SongFile | null, LibraryStoreError>;
   /** Every Library file with its length, bitrate and size (Core's `qualityDowngradeSongs` weighs them). */
   readonly qualityFiles: Effect.Effect<readonly QualityFile[], LibraryStoreError>;
   /** The Tracks recorded as having no better copy in [direction]. This phone only. */
@@ -209,7 +202,6 @@ export const downloadStore = (
     listDownloads: (list) =>
       attempt("read a list's downloads", (db) => selectListDownloads(db, list)),
 
-    songFile: (trackId) => attempt("read a song's file", (db) => selectSongFile(db, trackId)),
     qualityFiles: attempt("read the files' quality", (db) => selectQualityFiles(db)),
     noBetterCopies: (direction) =>
       attempt("read the songs with no better copy", (db) => selectNoBetterCopies(db, direction)),
