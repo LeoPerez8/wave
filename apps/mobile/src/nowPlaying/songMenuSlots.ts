@@ -1,5 +1,6 @@
 import { beginTiming } from "@/lib/timing";
 import {
+  COVERED_PATH,
   itemActions,
   parseTrackId,
   ytSongActions,
@@ -12,7 +13,7 @@ import { useMemo } from "react";
 
 import { followArtistLink, followStreamedArtistLink } from "@/library/ArtistChoice";
 import { useLinkRows } from "@/library/hooks";
-import { openAlbum, useCurrentPath } from "@/library/routes";
+import { openAlbum } from "@/library/routes";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 import { targetFacts, type ActionItems } from "@/playback/actionTargets";
 import { goToArtistPress } from "@/playback/goToArtistPress";
@@ -20,7 +21,6 @@ import { itemActionPress } from "@/playback/itemActions";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
 import type { FindInLibrary } from "@/ytmusic/libraryFinder";
 import { openStreamedSongAlbum } from "@/library/pageOpening";
-import { ytAlbumPageHere } from "@/ytmusic/routes";
 import { useStreamedArtistLink } from "@/ytmusic/streamedArtist";
 import { runYtSongSwipe } from "@/ytmusic/YtSongActions";
 
@@ -56,10 +56,9 @@ const NO_ACTIONS: readonly string[] = [];
 const findNothing: FindInLibrary = () => null;
 const nothing = (): void => undefined;
 
-/** The Library song [song]'s card at [here], as the playing song's menu plans it. */
+/** The Library song [song]'s card, as the playing song's menu plans it. */
 const libraryCard = (
   target: ActionItems,
-  here: string,
   ytMusic: boolean,
 ): readonly ItemActionEntry<ArtistRow>[] =>
   itemActions<ArtistRow>({
@@ -67,7 +66,8 @@ const libraryCard = (
     items: targetFacts(target, NO_FAVORITES, findNothing),
     surface: "menu",
     selectable: false,
-    here,
+    // The slots are Now Playing's, which covers whatever page is open.
+    here: COVERED_PATH,
     ytMusic,
     playing: true,
   });
@@ -76,7 +76,6 @@ const libraryCard = (
 const runLibraryEntry = (
   entry: ItemActionEntry<ArtistRow>,
   target: ActionItems,
-  here: string,
   links: ReturnType<typeof useLinkRows>,
 ): void => {
   switch (entry.action) {
@@ -96,9 +95,14 @@ const runLibraryEntry = (
       })();
       return;
     default:
-      itemActionPress({ target, surface: "menu", finish: nothing, here, find: findNothing, links })(
-        entry,
-      )();
+      itemActionPress({
+        target,
+        surface: "menu",
+        finish: nothing,
+        here: COVERED_PATH,
+        find: findNothing,
+        links,
+      })(entry)();
   }
 };
 
@@ -141,7 +145,6 @@ export const usePlayingSongMenu = (
   const ref = trackId === null ? null : parseTrackId(trackId);
   const libraryId = active && ref?.kind === "library" ? ref.id : null;
   const stream = active && ref?.kind === "yt" ? ytSong : null;
-  const here = useCurrentPath(active);
   const ytMusic = useYtMusicEnabled();
   // The sheet reads the same answer for its controls; a Library song's row is its `track`.
   const answer = usePlayingSongAnswer(
@@ -155,8 +158,8 @@ export const usePlayingSongMenu = (
     [song],
   );
   const library = useMemo(
-    () => (target === null ? [] : libraryCard(target, here, ytMusic)),
-    [target, here, ytMusic],
+    () => (target === null ? [] : libraryCard(target, ytMusic)),
+    [target, ytMusic],
   );
   const streamed = useMemo(
     () =>
@@ -164,11 +167,10 @@ export const usePlayingSongMenu = (
         ? []
         : ytSongActions(artists, {
             album: stream.albumId,
-            ytAlbumHere: ytAlbumPageHere(here),
             ytMusic,
             playing: true,
           }),
-    [stream, artists, here, ytMusic],
+    [stream, artists, ytMusic],
   );
   // Read ahead, so Go to Album and Go to Artist open header-first, as the card's do.
   let albumId: number | undefined;
@@ -193,7 +195,7 @@ export const usePlayingSongMenu = (
     run: (action) => {
       if (target !== null) {
         const entry = library.find((planned) => planned.action === action);
-        if (entry !== undefined) runLibraryEntry(entry, target, here, links);
+        if (entry !== undefined) runLibraryEntry(entry, target, links);
       } else if (stream !== null) {
         const entry = streamed.find((planned) => planned.action === action);
         if (entry !== undefined) runStreamEntry(entry, stream);

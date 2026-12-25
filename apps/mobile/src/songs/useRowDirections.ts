@@ -12,7 +12,7 @@ import { useCallback } from "react";
 import type { SongListEntry } from "./songListSources";
 import { songRowState, type SongListSnapshot } from "./songRowState";
 import { useDislikedSongs } from "@/library/dislikes";
-import { useCurrentPath } from "@/library/routes";
+import { currentRouteNow, useCurrentPath } from "@/library/routes";
 import { lyricsAndGenreLookupsEnabled } from "@/settings/lyricsAndGenre";
 import { useSwipeSettings } from "@/settings/swipeActions";
 import { knownLibraryFinder } from "@/ytmusic/libraryFinder";
@@ -48,7 +48,10 @@ export function useRowDirections(ytMusic: boolean) {
             },
             download: state.download,
             inLibrary: knownLibraryFinder() === null || knownLibraryFinder()?.(source.song) != null,
-            artists: streamedArtistLink(source.song.artists ?? [], streamedArtistContextNow()),
+            artists: streamedArtistLink(
+              source.song.artists ?? [],
+              streamedArtistContextNow(currentRouteNow()),
+            ),
           },
           settings,
         );

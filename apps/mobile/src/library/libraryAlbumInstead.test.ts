@@ -24,6 +24,7 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, __albumInstead: app 
 const [{ useLibraryAlbumInstead }] = await loadWithStubs<
   [typeof import("./libraryAlbumInstead.ts")]
 >([import.meta.resolve("./libraryAlbumInstead.ts")], {
+  "@/nowPlaying/sheet": stubModule("export const isNowPlayingShown = () => false;"),
   "@/library/libraryRows": stubModule(
     "export const libraryRows = () => globalThis.__albumInstead.rows;",
   ),
