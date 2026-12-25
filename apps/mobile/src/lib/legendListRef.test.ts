@@ -19,7 +19,13 @@ const [{ useLegendListRef }] = await loadWithStubs<[typeof import("./legendListR
 );
 
 const handle = {
-  getState: () => ({ start: phone.first }),
+  getState: () => ({
+    start: phone.first,
+    scroll: phone.first * 56,
+    positionAtIndex: (index: number) => index * 56,
+    sizeAtIndex: () => 56,
+    listen: () => () => {},
+  }),
   clearCaches: () => void phone.calls.push("sizes forgotten"),
   scrollToIndex: ({ index }: { index: number }) => {
     phone.calls.push(`at row ${index}`);

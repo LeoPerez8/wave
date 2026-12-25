@@ -16,11 +16,14 @@ import { loadWithStubs, stubModule } from "../perf/renderHarness.ts";
 const heights: number[] = [];
 /** What Android laid a list and its rows out at; hidden, it measures them all as 0x0. */
 const laidOut = { list: 800, row: 800, rowWidth: 400, hidden: false };
+/** Android's text and display size, and where the app last scrolled the list to. */
+const phone = { fontScale: 1, width: 400, scroll: 0 };
 Object.assign(globalThis, {
   IS_REACT_ACT_ENVIRONMENT: true,
   nativeFabricUIManager: {},
   __heights: heights,
   __laidOut: laidOut,
+  __phone: phone,
   requestAnimationFrame: (run: () => void) => setTimeout(run, 0),
   cancelAnimationFrame: clearTimeout,
 });
@@ -28,10 +31,10 @@ Object.assign(globalThis, {
 /** The phone's build; node resolves the package to its web one. */
 const phoneBuild = new URL("react-native.mjs", import.meta.resolve("@legendapp/list/react-native"));
 const react = JSON.stringify(import.meta.resolve("react"));
-const [{ LegendList }] = await loadWithStubs<[typeof import("@legendapp/list/react-native")]>(
-  [phoneBuild.href],
-  {
-    "react-native": stubModule(`
+const [{ LegendList }, { useLegendListRef }] = await loadWithStubs<
+  [typeof import("@legendapp/list/react-native"), typeof import("./legendListRef.ts")]
+>([phoneBuild.href, import.meta.resolve("./legendListRef.ts")], {
+  "react-native": stubModule(`
       import { createElement, useImperativeHandle } from ${react};
       class Value {
         constructor(value) { this.value = value; }
@@ -52,7 +55,8 @@ const [{ LegendList }] = await loadWithStubs<[typeof import("@legendapp/list/rea
         useImperativeHandle(ref, () => ({
           getBoundingClientRect: () => ({ x: 0, y: 0, width: 400, height: globalThis.__laidOut.list }),
           measure: done => done(0, 0, 400, globalThis.__laidOut.list),
-          scrollTo() {},
+          // Android scrolls to a whole pixel, three to a dp here.
+          scrollTo: ({ y }) => void (globalThis.__phone.scroll = Math.round(y * 3) / 3),
         }), []);
         return createElement("scroll", props);
       };
@@ -61,6 +65,7 @@ const [{ LegendList }] = await loadWithStubs<[typeof import("@legendapp/list/rea
       export const Animated = {
         Value, View, ScrollView, event: () => () => {}, createAnimatedComponent: component => component,
       };
+      export const useWindowDimensions = () => ({ ...globalThis.__phone });
       export const Dimensions = { get: () => ({ width: 400, height: 800 }) };
       export const I18nManager = { isRTL: false };
       export const PixelRatio = { get: () => 3, roundToNearestPixel: size => size };
@@ -70,8 +75,7 @@ const [{ LegendList }] = await loadWithStubs<[typeof import("@legendapp/list/rea
       };
       export const unstable_batchedUpdates = run => run();
     `),
-  },
-);
+});
 
 test("forgetting its rows' sizes never makes a list empty on its way to the new height", () => {
   const data = Array.from({ length: 100 }, (_, index) => `song ${index}`);
@@ -236,6 +240,107 @@ for (const horizontal of [true, false]) {
     } finally {
       Object.assign(laidOut, { list: 800, row: 800, rowWidth: 400, hidden: false });
       act(() => tree.unmount());
+    }
+  });
+}
+
+for (const { name, larger } of [
+  { name: "text", larger: { fontScale: 1.3, width: 400 } },
+  { name: "display", larger: { fontScale: 1, width: 360 } },
+]) {
+  /** A playlist 40 rows down, [into] dp past the top of the row, whose head grows with the size. */
+  const playlist = async (into: number) => {
+    const usual = { fontScale: 1, width: 400 };
+    const isLarger = () => phone.fontScale !== 1 || phone.width !== 400;
+    const row = () => (isLarger() ? 70 : 56);
+    const head = () => (isLarger() ? 315 : 300);
+    const data = Array.from({ length: 200 }, (_, index) => `song ${index}`);
+    let tree!: ReactTestRenderer;
+    function Page() {
+      return createElement(LegendList<string>, {
+        ref: useLegendListRef(),
+        data,
+        keyExtractor: (song) => song,
+        renderItem: () => null,
+        getFixedItemSize: row,
+        recycleItems: true,
+        ListHeaderComponent: createElement("head"),
+      });
+    }
+    /** Android tells the head's height only after the size is drawn, so after the list scrolled. */
+    const tellHead = (height = head()) => {
+      const [view] = tree.root.findAll(
+        ({ type, props, children }) =>
+          String(type) === "view" &&
+          props["onLayout"] !== undefined &&
+          children.some((child) => typeof child !== "string" && String(child.type) === "head"),
+      );
+      const layout = { x: 0, y: 0, width: phone.width, height };
+      act(() => view!.props["onLayout"]({ nativeEvent: { layout } }));
+    };
+    const tellScroll = async (y = phone.scroll) => {
+      phone.scroll = y;
+      const nativeEvent = {
+        contentOffset: { x: 0, y },
+        contentSize: { width: phone.width, height: head() + row() * data.length },
+      };
+      act(() =>
+        tree.root.find(({ type }) => String(type) === "scroll").props["onScroll"]({ nativeEvent }),
+      );
+      // The list ends its own scroll a frame later, and finds its first row again.
+      await act(() => new Promise<void>((done) => setTimeout(done, 20)));
+    };
+    Object.assign(phone, usual);
+    act(() => void (tree = create(createElement(Page))));
+    tellHead();
+    await tellScroll(300 + 40 * 56 + into);
+    return {
+      tellHead,
+      tellScroll,
+      /** The first row in sight, and how far past its top the list is. */
+      place: () => {
+        const past = phone.scroll - head();
+        return { row: Math.floor(past / row()), into: past % row() };
+      },
+      resize: async (size: "larger" | "usual") => {
+        Object.assign(phone, size === "larger" ? larger : usual);
+        act(() => tree.update(createElement(Page)));
+        tellHead();
+        await tellScroll();
+      },
+      close: () => act(() => tree.unmount()),
+    };
+  };
+
+  for (const [from, into] of [
+    ["a row's edge", 0],
+    ["the middle of a row", 28],
+  ] as const)
+    test(`a playlist stays in place from ${from} through five ${name} sizes there and back`, async () => {
+      const page = await playlist(into);
+      try {
+        for (let trip = 1; trip <= 5; trip++) {
+          await page.resize("larger");
+          assert.equal(page.place().row, 40, `the first row at the larger size, trip ${trip}`);
+          await page.resize("usual");
+          const { row, into: past } = page.place();
+          assert.equal(row, 40, `the first row, trip ${trip}`);
+          assert.ok(Math.abs(past - into) < 1, `${past} dp past its top, trip ${trip}`);
+        }
+      } finally {
+        page.close();
+      }
+    });
+
+  test(`a list scrolled since its new ${name} size stays there when its head changes`, async () => {
+    const page = await playlist(0);
+    try {
+      await page.resize("larger");
+      await page.tellScroll(5_000);
+      page.tellHead(260);
+      assert.equal(phone.scroll, 5_000);
+    } finally {
+      page.close();
     }
   });
 }
