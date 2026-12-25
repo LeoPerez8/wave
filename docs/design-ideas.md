@@ -275,7 +275,7 @@ Eight mock-ups over three rounds, for a Genres list that grew long once songs ha
 | Idea                                                   | Verdict          | Notes                                                                                            |
 | ------------------------------------------------------ | ---------------- | ------------------------------------------------------------------------------------------------ |
 | Families that unfold, each with its bar split by genre | Accepted (#2856) | Shades of the primary colour. The chevron is an exception: nothing else says that a row unfolds. |
-| A button that switches families and every genre        | Accepted (#2856) | On the count line, in place of the "Songs" head.                                                 |
+| A button that switches families and every genre        | Accepted (#2856) | On the count line, in place of the "Songs" head. The desktop has both too (#2857).               |
 | Genres as tags                                         | Rejected         |                                                                                                  |
 | Families as blocks                                     | Rejected         |                                                                                                  |
 | Families as shelves                                    | Rejected         |                                                                                                  |

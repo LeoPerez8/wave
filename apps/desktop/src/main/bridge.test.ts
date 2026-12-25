@@ -936,6 +936,31 @@ test("Appearance defaults to system, survives reopening and rejects unknown mode
   });
 });
 
+test("What Genres lists starts on the families, survives reopening and rejects unknown views", async () => {
+  await withFile(async (file) => {
+    const first = connect(file);
+    try {
+      const { settings } = first.exposed.get("wave") as WaveBridge;
+      assert.equal(await settings.genreView(), "families");
+      await settings.setGenreView("genres");
+      const handler = first.handlers.get("settings.setGenreView")!;
+      await assert.rejects(handler(trusted, "covers"), /Refused/);
+      const browse = first.handlers.get("library.browse")!;
+      const refused = { kind: "genres", view: "covers" };
+      await assert.rejects(browse(trusted, refused, 0, 10), /Refused/);
+    } finally {
+      await first.runtime.dispose();
+    }
+    const second = connect(file);
+    try {
+      const { settings } = second.exposed.get("wave") as WaveBridge;
+      assert.equal(await settings.genreView(), "genres");
+    } finally {
+      await second.runtime.dispose();
+    }
+  });
+});
+
 test("the window reads scan progress and paged songs and refuses invalid page sizes", async () => {
   await withFile(async (file) => {
     const { runtime, exposed } = connect(file);

@@ -33,6 +33,7 @@ import type {
   SelectionRunResult,
   SelectionTarget,
 } from "../../shared/collectionActions.ts";
+import { validListId } from "../../shared/browse.ts";
 import { SELECTION_RUN_ACTIONS } from "../../shared/collectionActions.ts";
 import { MAX_TARGET_IDS, type SongTarget } from "../../shared/songActions.ts";
 import type { DesktopDownloadsShape } from "../downloads/downloadsLayer.ts";
@@ -58,7 +59,7 @@ const lists = {
 export const validCollectionTarget = (value: unknown): value is CollectionTarget => {
   if (typeof value !== "object" || value === null || "scope" in value) return false;
   const { kind, id } = value as CollectionTarget;
-  return isCollectionKind(kind) && Number.isSafeInteger(id) && id > 0;
+  return isCollectionKind(kind) && validListId(kind, id);
 };
 
 type CollectionTrack = { readonly id: number; readonly path: string | null };
@@ -221,10 +222,10 @@ const runOnSongs = async (
   }
 };
 
-const positiveIds = (value: unknown): value is readonly number[] =>
+const validIds = (kind: string, value: unknown): value is readonly number[] =>
   Array.isArray(value) &&
   value.length <= MAX_TARGET_IDS &&
-  value.every((id) => Number.isSafeInteger(id) && id > 0);
+  value.every((id) => validListId(kind, id));
 
 const validPick = (value: unknown): value is CollectionPick => {
   if (typeof value !== "object" || value === null) return false;
@@ -232,12 +233,12 @@ const validPick = (value: unknown): value is CollectionPick => {
   if (typeof kind !== "string" || !isCollectionKind(kind as CollectionKind)) return false;
   return all === true
     ? ids === undefined &&
-        positiveIds(except) &&
+        validIds(kind, except) &&
         (find === undefined || (typeof find === "string" && find.length <= 500))
     : all === undefined &&
         except === undefined &&
         find === undefined &&
-        positiveIds(ids) &&
+        validIds(kind, ids) &&
         ids.length > 0;
 };
 

@@ -13,8 +13,9 @@ import {
   type AppLanguage,
   type SongSort,
 } from "@wave/core";
-import type { BrowseRow, BrowseScope } from "../../shared/browse.ts";
+import { isGenreFamilyId, type BrowseRow, type BrowseScope } from "../../shared/browse.ts";
 import { songBrowseOrder } from "./browseSort.ts";
+import { genreFamilyOf, genreIdsOf } from "./genreFamilies.ts";
 
 const SONGS = sql`SELECT t.id, t.title, t.artist_credit AS artist, a.title AS album,
   t.artwork_hash AS artworkHash, t.duration_ms AS durationMs, 1 AS count,
@@ -34,11 +35,12 @@ export const findOf = (scope: BrowseScope): string | undefined =>
  * reads [language], for the names it shows them by (`genreColumn`).
  */
 export const listing = (
+  db: LibraryDatabase,
   scope: BrowseScope,
   sort?: SongSort,
   language: AppLanguage = "en",
 ): { source: SQL; order: SQL } => {
-  const listed = wholeListing(scope, sort, language);
+  const listed = wholeListing(db, scope, sort, language);
   const find = findOf(scope);
   return find === undefined
     ? listed
@@ -60,6 +62,7 @@ const genreColumn = (column: "name" | "sort", language: AppLanguage): SQL => {
 };
 
 const wholeListing = (
+  db: LibraryDatabase,
   scope: BrowseScope,
   sort: SongSort | undefined,
   language: AppLanguage,
@@ -118,8 +121,12 @@ const wholeListing = (
       };
     case "genre":
       return {
-        source: sql`SELECT songs.* FROM (${SONGS}) songs
-          JOIN genre_order o ON o.id=songs.id WHERE o.genre_id=${scope.id}`,
+        // A family's songs are its genres', one in two of them once.
+        source: sql`SELECT songs.* FROM (${SONGS}) songs WHERE songs.id IN (
+          SELECT o.id FROM genre_order o WHERE o.genre_id IN (${sql.join(
+            genreIdsOf(db, scope.id!).map((id) => sql`${id}`),
+            sql`, `,
+          )}))`,
         order: songBrowseOrder(sort ?? defaultSongSort("genre")),
       };
     case "playlist":
@@ -190,9 +197,25 @@ export const browseSongsById = (
   ids: readonly number[],
 ): ReadonlyMap<number, BrowseRow> => new Map(browseSongs(db, ids).map((row) => [row.id, row]));
 
-/** The albums, artists, playlists or genres [ids] as their lists show them, in the order given. */
+/**
+ * The albums, artists, playlists or genres [ids] as their lists show them, in the order given; a
+ * genre family among the genres too.
+ */
 export const browseRows = (
   db: LibraryDatabase,
   kind: "albums" | "artists" | "playlists" | "genres",
   ids: readonly number[],
-): BrowseRow[] => rowsById(db, listing({ kind }).source, ids);
+): BrowseRow[] => {
+  const stored = rowsById(
+    db,
+    listing(db, { kind }).source,
+    ids.filter((id) => id > 0),
+  );
+  if (kind !== "genres" || !ids.some(isGenreFamilyId)) return stored;
+  const byId = new Map(stored.map((found) => [found.id, found]));
+  return ids.flatMap((id) => {
+    if (!isGenreFamilyId(id)) return byId.get(id) ?? [];
+    const family = genreFamilyOf(db, id);
+    return family === undefined ? [] : [row({ id, title: family.name, count: family.trackCount })];
+  });
+};

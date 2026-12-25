@@ -13,7 +13,7 @@ const SLIDER = "[role=slider], input[type=range]";
 /** Controls that Space presses. */
 const CONTROL =
   "button, a[href], [role=button], [role=link], [role=switch], [role=checkbox], [role=menuitem], [role=tab], input[type=checkbox], input[type=radio]";
-const LIST = "[role=grid], [role=listbox], [role=list], [role=tree], [role=menu]";
+const LIST = "[role=grid], [role=treegrid], [role=listbox], [role=list], [role=tree], [role=menu]";
 
 /** What has focus, as Core's keyboard rules name it. */
 export const focusOf = (target: EventTarget | null): DesktopFocus => {
