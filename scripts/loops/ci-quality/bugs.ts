@@ -33,6 +33,7 @@ type AstNode = {
   readonly kind: number;
   readonly text: string;
   readonly end: number;
+  readonly name: AstNode;
   readonly left: AstNode;
   readonly right: AstNode;
   readonly operatorToken: AstNode;
@@ -66,7 +67,10 @@ const isText = (node: AstNode): boolean =>
 export const inject = (source: string, { start, end, text }: Bug): string =>
   source.slice(0, start) + text + source.slice(end);
 
-/** Every bug that can go in [source]. Types and console output are left alone. */
+/**
+ * Every bug that can go in [source]. Types and console output are left alone, and so is
+ * windowsHide: only a person could see the window.
+ */
 export const findBugs = (file: string, source: string): Bug[] => {
   const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
   const bugs: Bug[] = [];
@@ -107,6 +111,7 @@ export const findBugs = (file: string, source: string): Bug[] => {
   const visit = (node: AstNode): void => {
     if (ts.isTypeNode(node) || ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node))
       return;
+    if (ts.isPropertyAssignment(node) && node.name.text === "windowsHide") return;
     if (ts.isExpressionStatement(node)) {
       const { expression } = node;
       const call = ts.isAwaitExpression(expression) ? expression.expression : expression;

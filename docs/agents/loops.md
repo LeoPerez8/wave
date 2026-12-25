@@ -196,9 +196,12 @@ folder, which the round deletes. The next round deletes what a crash left.
 
 - **The notes are the evidence:** each `Missed:` names a file, a line and the change no test
   noticed. The type checker and other packages' tests aren't run, so they may still catch it.
+- **A bug counts as caught** only if its failing test then passes without it. Otherwise it isn't
+  counted either way, and the notes name the test: `Bugs not counted:`. That test is flaky.
 - **A bug that changes nothing** can't be caught. Add it to `equivalents` in `known.json`, copied
   from its note, with a `why` that shows it. Rounds skip it from then on. An entry whose line has
-  changed stops matching, and the notes say so. The target is below 100% for those not found yet.
+  changed stops matching, and one may match several bugs with the same code. The notes say both.
+  The target is below 100% for those not found yet.
 - **A test that can't run in a copy,** or is too slow to run for each bug, goes in `tests` in
   `known.json`. The files it reaches get no bug and stay uncovered.
 - **The inventory's weights** count the merged `fix/` PRs that touched each kind of place. Where

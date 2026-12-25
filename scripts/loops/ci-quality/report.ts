@@ -22,6 +22,8 @@ export type Findings = {
   readonly tried: readonly Tried[];
   /** Bugs the round picked and had no time for. */
   readonly untried: number;
+  /** For each bug whose failing test then failed without it too, that test. */
+  readonly uncounted: readonly string[];
   /** Files no bug was put in because their tests can't tell, by reason. */
   readonly leftOut: ReadonlyMap<string, string>;
   /** Fixes that touched each area. */
@@ -63,7 +65,9 @@ const counted = (names: readonly string[]): string[] =>
     .toSorted(([a, x], [b, y]) => y.length - x.length || (a < b ? -1 : 1))
     .map(([name, same]) => `${same.length} × ${name}`);
 
-export const buildReport = (findings: Findings): object => {
+export const buildReport = (
+  findings: Findings,
+): { readonly notes: readonly string[]; readonly [key: string]: unknown } => {
   const { commit, seed, now, possible, tried, untried, leftOut, escaped } = findings;
   const areas = INJECTED.map((area) => {
     const here = tried.filter((one) => one.area === area);
@@ -97,7 +101,8 @@ export const buildReport = (findings: Findings): object => {
       (a, b) =>
         Number(a.tests === 0) - Number(b.tests === 0) ||
         a.bug.file.localeCompare(b.bug.file, "en") ||
-        a.bug.start - b.bug.start,
+        a.bug.start - b.bug.start ||
+        a.bug.kind.localeCompare(b.bug.kind, "en"),
     );
   const { falseFailures, ciMinutes } = findings;
   return {
@@ -106,7 +111,8 @@ export const buildReport = (findings: Findings): object => {
     metrics: {
       bugsTried: tried.length,
       bugsCaught: tried.length - missed.length,
-      ...(falseFailures && { falseFailures: falseFailures.names.length }),
+      // A count of only some commits would look like an improvement.
+      ...(falseFailures?.unread === 0 && { falseFailures: falseFailures.names.length }),
       ...(ciMinutes !== null && { ciMinutes }),
     },
     notes: [
@@ -116,6 +122,9 @@ export const buildReport = (findings: Findings): object => {
           `${area}: ${here.filter(({ caught }) => caught).length} of ${here.length} bugs caught, in ${reached} of ${all} files`,
       ),
       ...(untried > 0 ? [`No time for ${untried} of the bugs picked`] : []),
+      ...counted(findings.uncounted).map(
+        (tests) => `Bugs not counted: ${tests} then failed without the bug too`,
+      ),
       ...findings.notes,
       ...counted(falseFailures?.names ?? []).map((name) => `Failed, then passed: ${name}`),
       ...(falseFailures && falseFailures.unread > 0
