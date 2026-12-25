@@ -17,6 +17,7 @@ const [{ djSelectionCleared }, { djRemembered }, toast] = await loadWithStubs<
   ) as never,
   {
     ...nativeStubs(),
+    "@/overlay/alert": stubModule(`export const showError = async () => {};`),
     "@/localisation/localisation": stubModule(
       `import { catalogueOf } from ${core};
        export const currentLocalisation = () => ({ strings: catalogueOf("en") });`,
