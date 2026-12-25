@@ -6,7 +6,8 @@
  * - Artist: Apple's artist primary genre, and the majority genre of the Deezer artist's albums.
  *   A credit that is an uploader's or a channel's name gives nothing (`isUploaderCredit`), and a
  *   catalogue artist whose songs include none of the listener's songs by that credit is a
- *   homonym and gives nothing either.
+ *   homonym and gives nothing either. Without either, what most of the listener's other songs by
+ *   the artist are (`librarySongsClaim`).
  * - Derived work: a cover, karaoke, mashup, piano or instrumental version whose title names a
  *   known song (one of the listener's songs with a genre) and its artist takes that song's genre.
  *
@@ -17,6 +18,7 @@
 import { splitCredit } from "./credits.ts";
 import type { GenreClaim } from "./genreEvidence.ts";
 import { BRAZILIAN_FUNK_FAMILY, genreFamily } from "./genreMixes.ts";
+import { sourceGenreLabels, type BrazilianFunkSignals } from "./genreSourceNames.ts";
 import { foldAccentsAndCase } from "./library.ts";
 import { recordingKeyOf, sharesArtist } from "./recordingMatch.ts";
 
@@ -26,6 +28,8 @@ export interface KnownSong {
   readonly credit: string;
   readonly genres: readonly string[];
 }
+
+const LIBRARY_RIGHTS = "The listener's own Library, on their own device.";
 
 /** A recording as the hints read it. */
 interface Credited {
@@ -146,6 +150,56 @@ export const artistLeansToBrazilianFunk = (
   );
 };
 
+const SOUNDTRACK_KEY = genreFamily("Soundtrack")!.key;
+
+/** [labels] that can be an artist's: "Soundtrack" says what one album is for, not how they sound. */
+export const artistLabelsOf = (labels: readonly string[]): string[] =>
+  labels.filter((label) => genreFamily(label)?.key !== SOUNDTRACK_KEY);
+
+/** The fewest of the listener's other songs by an artist that tell the artist's genre. */
+const ARTIST_SONGS = 2;
+
+/**
+ * What the listener's other songs ([library]) by [recording]'s first credited artist say its genre
+ * is: the commonest label of the family that at least half of them are in. Null for an uploader's
+ * credit, fewer than `ARTIST_SONGS` songs with a genre, or songs that don't agree on a family.
+ */
+export const librarySongsClaim = (
+  recording: Credited & { readonly album?: string | null },
+  library: readonly KnownSong[],
+  signals: BrazilianFunkSignals,
+): GenreClaim | null => {
+  const artist = genreArtistOf(recording);
+  if (artist === null) return null;
+  const own = recordingKeyOf({ ...recording, album: recording.album ?? null });
+  const songs = library.flatMap((known) => {
+    if (!sharesArtist(known.credit, artist)) return [];
+    if (recordingKeyOf({ ...known, album: null }) === own) return [];
+    const { genres, hints } = sourceGenreLabels(known.genres, signals);
+    const labels = artistLabelsOf(genres.length > 0 ? genres : hints);
+    return labels.length > 0 ? [labels] : [];
+  });
+  if (songs.length < ARTIST_SONGS) return null;
+  const count = (keysOf: (labels: readonly string[]) => readonly string[]) => {
+    const counts = new Map<string, number>();
+    for (const labels of songs)
+      for (const key of new Set(keysOf(labels))) counts.set(key, (counts.get(key) ?? 0) + 1);
+    return [...counts].sort((a, b) => b[1] - a[1]);
+  };
+  const familyOf = (label: string) => genreFamily(label)?.key ?? label;
+  const [family, inFamily] = count((labels) => labels.map(familyOf))[0]!;
+  if (inFamily * 2 < songs.length) return null;
+  const [label] = count((labels) => labels.filter((it) => familyOf(it) === family))[0]!;
+  return {
+    source: "library",
+    origin: "library-artist",
+    version: "library-artist/1",
+    rights: LIBRARY_RIGHTS,
+    scope: "artist",
+    genres: [label],
+  };
+};
+
 /** What kind of derived work a title says it is. */
 export type DerivedWorkKind = "karaoke" | "mashup" | "piano" | "instrumental" | "cover";
 
@@ -222,7 +276,7 @@ export const derivedGenreClaims = (
       source: "library",
       origin: "original-song",
       version: DERIVED_VERSION,
-      rights: "The listener's own Library, on their own device.",
+      rights: LIBRARY_RIGHTS,
       scope: "recording",
       genres: known.genres,
     }));

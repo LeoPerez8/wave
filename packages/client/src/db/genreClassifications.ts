@@ -366,15 +366,19 @@ export const moveGenreCopy = (db: LibraryDatabase, copy: string, key: string): v
 const sameGenres = (a: readonly string[], b: readonly string[]): boolean =>
   a.length === b.length && a.every((genre, at) => identityKey(genre) === identityKey(b[at]!));
 
+/** A song's own genres: its tag's values ([stored]), else the one it is filed under ([genre]). */
+const ownGenresOf = (genre: string | null, stored: string | null): string[] => {
+  const values = readStoredGenres(stored);
+  return values.length > 0 ? values : genre === null ? [] : [genre];
+};
+
 /** A Library song's genres as the Library files them: its genre, then each tag value. */
 const trackGenres = (db: LibraryDatabase, trackId: number): string[] | null => {
   const row = db.get<{ genre: string | null; genres: string | null }>(
     sql`SELECT g.name AS genre, t.genres FROM tracks t LEFT JOIN genres g ON g.id = t.genre_id
       WHERE t.id = ${trackId}`,
   );
-  if (row == null) return null;
-  const values = readStoredGenres(row.genres);
-  return values.length > 0 ? values : row.genre === null ? [] : [row.genre];
+  return row == null ? null : ownGenresOf(row.genre, row.genres);
 };
 
 /**
@@ -589,13 +593,17 @@ export interface PendingGenreTrack extends GenrePassCandidate {
 /**
  * Library songs with a file that aren't decided at [version], or whose own genres aren't the ones
  * they were decided with (a new tag, or a reread file that took the written genres off): the
- * background pass's Library work, in its order (Core's `genrePassOrder`): most counted plays
- * first, then the most recently played. Read once for a whole round.
+ * background pass's Library work with their own genres, most counted plays first, then the most
+ * recently played (Core's `genrePassOrder` orders it). Read once for a whole round.
  */
 export const pendingGenreTracks = (db: LibraryDatabase, version: string): PendingGenreTrack[] =>
-  db.all(sql`SELECT t.id AS "trackId", coalesce(p.counted_plays, 0) AS "countedPlays",
-      p.last_counted_at AS "lastCountedAt"
-    FROM ${pendingTracksSql(version)} ${PENDING_TRACK_ORDER}`);
+  db
+    .all<GenrePassCandidate & { trackId: number; genre: string | null; genres: string | null }>(
+      sql`SELECT t.id AS "trackId", coalesce(p.counted_plays, 0) AS "countedPlays",
+        p.last_counted_at AS "lastCountedAt", g.name AS genre, t.genres
+      FROM ${pendingTracksSql(version)} ${PENDING_TRACK_ORDER}`,
+    )
+    .map(({ genre, genres, ...track }) => ({ ...track, ownGenres: ownGenresOf(genre, genres) }));
 
 /**
  * The copies to classify of the songs [trackIds], in the pass's order, without those decided or

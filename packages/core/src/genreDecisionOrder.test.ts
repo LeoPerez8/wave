@@ -176,6 +176,80 @@ describe("a broad genre", () => {
   });
 });
 
+describe("a song tagged Soul & Funk", () => {
+  const tagged = (credit: string, input: Partial<GenreClassificationInput> = {}) =>
+    classify({ recording: { ...recording, credit }, fileTag: ["Soul & Funk"], ...input });
+  const funk = { genre: "Brazilian Funk", confirmed: false, origin: "names" };
+
+  test("by an MC is probably Brazilian funk before any source answers", () => {
+    const step = tagged("MC Farolzin");
+    assert.deepEqual(step.beside, funk);
+    assert.notEqual(step.ask.length, 0);
+    assert.equal(tagged("Aurora Lane").beside, null);
+  });
+
+  test("is told by the name a catalogue gives the artist too", () => {
+    const named = (name: string) => {
+      const answer = apple("Funk");
+      assert.ok(answer.source === "apple");
+      const finding = { ...answer.finding, artist: { id: 3, name } };
+      return tagged("Farolzin", { answers: [{ ...answer, finding }] }).beside;
+    };
+    assert.equal(named("Mc Farolzin")?.genre, "Brazilian Funk");
+    // "Funk" says no more than the tag, so it never files the song under American funk.
+    assert.equal(named("Farolzin"), null);
+  });
+
+  test("keeps a style another source gives", () => {
+    assert.equal(
+      tagged("MC Farolzin", { answers: [stated("reggaeton")] }).beside?.genre,
+      "Reggaeton",
+    );
+  });
+});
+
+describe("what the listener's other songs by the artist say", () => {
+  const known = (title: string, ...genres: string[]) => ({ title, credit: "Zara Larsson", genres });
+  const rock = [known("A", "Rock"), known("B", "Rock"), known("C", "Alternative Rock")];
+
+  test("is a probable genre when no source gives one", () => {
+    const { decision, beside } = classify({ library: rock });
+    assert.equal(decision.outcome, "provisional");
+    assert.deepEqual(beside, { genre: "Rock", confirmed: false, origin: "library-artist" });
+    assert.deepEqual(shownGenresOf(decision), []);
+  });
+
+  test("comes after every source, still asks them, and never goes beside a tag", () => {
+    assert.equal(
+      classify({ library: rock, answers: [appleArtist("Reggae")] }).beside?.genre,
+      "Reggae",
+    );
+    assert.deepEqual(classify({ library: rock }).ask, classify({}).ask);
+    const styled = [known("A", "Synthpop"), known("B", "Synthpop")];
+    assert.equal(classify({ library: styled, fileTag: ["Pop"] }).beside, null);
+  });
+
+  test("needs two other songs that agree on a family", () => {
+    const beside = (...library: ReturnType<typeof known>[]) => classify({ library }).beside;
+    assert.equal(beside(known("A", "Rock")), null);
+    assert.equal(beside(known("A", "Rock"), known("Lush Life", "Rock")), null);
+    assert.equal(beside(known("A", "Rock"), known("B", "Reggae"), known("C", "Jazz")), null);
+    assert.equal(beside(known("A", "Films/Games"), known("B", "Films/Games")), null);
+  });
+
+  test("a soundtrack among the artist's albums isn't their genre", () => {
+    const album = deezer();
+    assert.ok(album.source === "deezer");
+    const finding = {
+      ...album.finding,
+      artistAlbumGenres: [["Filmes/Games", "Trilhas de filmes"]],
+    };
+    const answers = [{ ...album, finding }];
+    assert.equal(classify({ answers }).beside, null);
+    assert.equal(classify({ answers, library: rock }).beside?.genre, "Rock");
+  });
+});
+
 describe("a tag that is a refused Last.fm label", () => {
   const refused = {
     fileTag: ["Melodic Death Metal"],

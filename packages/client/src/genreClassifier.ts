@@ -880,7 +880,8 @@ const streamCopy = (
 
 /**
  * The background pass: classifies once every Library song and every counted stream whose decision
- * isn't current, most played first (`genrePassOrder`); a song with a precise tag asks nothing. It
+ * isn't current, those whose own genre may be wrong first, then most played first
+ * (`genrePassOrder`); a song with a precise tag asks nothing. It
  * resumes after a restart (what is pending is read from the stored classifications), never asks a
  * source again for an answer cached at its version, and works through the backlog only while the
  * app is idle; a counted stream's own recording goes without waiting. A copy that failed waits

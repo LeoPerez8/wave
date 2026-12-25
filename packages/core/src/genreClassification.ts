@@ -22,13 +22,15 @@ import {
   type PreciseGenre,
 } from "./genreEvidence.ts";
 import {
+  artistLabelsOf,
   artistLeansToBrazilianFunk,
   derivedGenreClaims,
   guardedArtistClaim,
+  librarySongsClaim,
   type KnownSong,
 } from "./genreHintClaims.ts";
-import { BRAZILIAN_FUNK_FAMILY, NOISE_FAMILY, genreFamily } from "./genreMixes.ts";
-import { sourceGenreLabels } from "./genreSourceNames.ts";
+import { BRAZILIAN_FUNK_FAMILY, NOISE_FAMILY, genreFamily, isAmbiguousFunk } from "./genreMixes.ts";
+import { sourceGenreLabels, type BrazilianFunkSignals } from "./genreSourceNames.ts";
 import { deezerAlbumGenreClaim } from "./lyricsAndGenre.ts";
 import { isNoiseRecording } from "./noiseRecordings.ts";
 import { recordingKeyOf, type RecordingMatchSide } from "./recordingMatch.ts";
@@ -51,7 +53,7 @@ export type GenreRecording = RecordingMatchSide;
  * The version of the classification's rules: the evidence rules and how source names are read.
  * A stored classification of another version is decided again from its cached answers.
  */
-export const GENRE_CLASSIFICATION_RULES = `${GENRE_EVIDENCE_RULES}.9`;
+export const GENRE_CLASSIFICATION_RULES = `${GENRE_EVIDENCE_RULES}.10`;
 
 /** What Deezer said about a recording (`deezer` source). */
 export interface DeezerGenreFinding {
@@ -229,15 +231,24 @@ const namesBrazilianFunk = (names: readonly string[]): boolean =>
   names.some((name) => genreFamily(name)?.key === BRAZILIAN_FUNK_FAMILY.key);
 
 /**
- * The Brazilian funk signals (`BrazilianFunkSignals`) for [recording]: its credits, its artist's
- * lean in the Library, and whether another source's answer ([others]) names Brazilian funk.
+ * The Brazilian funk signals (`BrazilianFunkSignals`) for [recording]: its credits, and the name
+ * the catalogues' matches ([answers]) give its artist ("Menor do Chapa" is Apple's "Mc Menor do
+ * Chapa"), its artist's lean in the Library, and whether an answer of [others] names Brazilian funk.
  */
 const funkSignalsOf = (
   recording: GenreRecording,
   library: readonly KnownSong[],
   others: readonly GenreSourceAnswer[],
-) => ({
-  artists: artistsOf(recording),
+  answers: readonly GenreSourceAnswer[] = others,
+): BrazilianFunkSignals => ({
+  artists: [
+    ...artistsOf(recording),
+    ...answers.flatMap((answer) =>
+      answer.source === "deezer" || answer.source === "apple"
+        ? (answer.finding.artist?.name ?? [])
+        : [],
+    ),
+  ],
   artistLean: artistLeansToBrazilianFunk(recording, library),
   otherSource: others.some((other) => namesBrazilianFunk(recordingNamesOf(other, recording))),
 });
@@ -247,9 +258,8 @@ const deezerClaims = (
   version: string,
   recording: GenreRecording,
   library: readonly KnownSong[],
-  others: readonly GenreSourceAnswer[],
+  signals: BrazilianFunkSignals,
 ): readonly GenreClaim[] => {
-  const signals = funkSignalsOf(recording, library, others);
   const claims: GenreClaim[] = [];
   if (finding.albumId !== null) {
     const album = sourceGenreLabels(finding.albumGenres, signals);
@@ -269,7 +279,7 @@ const deezerClaims = (
   const artist = artistGenres(
     finding.artistAlbumGenres.map((names) => {
       const labels = sourceGenreLabels(names, signals);
-      return labels.genres.length > 0 ? labels.genres : labels.hints;
+      return artistLabelsOf(labels.genres.length > 0 ? labels.genres : labels.hints);
     }),
   );
   const [credited] = artistsOf(recording);
@@ -289,10 +299,10 @@ const appleArtistClaims = (
   version: string,
   recording: GenreRecording,
   library: readonly KnownSong[],
-  others: readonly GenreSourceAnswer[],
+  signals: BrazilianFunkSignals,
 ): readonly GenreClaim[] => {
   if (finding.genre === null) return [];
-  const labels = sourceGenreLabels([finding.genre], funkSignalsOf(recording, library, others));
+  const labels = sourceGenreLabels([finding.genre], signals);
   const [credited] = artistsOf(recording);
   const claim = guardedArtistClaim(
     {
@@ -300,7 +310,7 @@ const appleArtistClaims = (
       origin: "apple-artist",
       version,
       rights: APPLE_RIGHTS,
-      genres: labels.genres.length > 0 ? labels.genres : labels.hints,
+      genres: artistLabelsOf(labels.genres.length > 0 ? labels.genres : labels.hints),
     },
     credited ?? recording.credit,
     finding.titles,
@@ -318,10 +328,9 @@ const wikidataClaims = (
   version: string,
   recording: GenreRecording,
   library: readonly KnownSong[],
-  others: readonly GenreSourceAnswer[],
+  signals: BrazilianFunkSignals,
   support: StyleSupport,
 ): readonly GenreClaim[] => {
-  const signals = funkSignalsOf(recording, library, others);
   const base = { source: "wikidata", version, rights: WIKIDATA_RIGHTS } as const;
   const stated = sourceGenreLabels(
     wikidataGenreLabels(wikidataStatedGenres(finding.songs, recording)),
@@ -372,19 +381,16 @@ export const genreClaimsOf = (
   others: readonly GenreSourceAnswer[] = [],
   support: StyleSupport = {},
 ): readonly GenreClaim[] => {
+  const signals = funkSignalsOf(recording, library, others, [answer, ...others]);
   switch (answer.source) {
     case "deezer":
-      return deezerClaims(answer.finding, answer.version, recording, library, others);
+      return deezerClaims(answer.finding, answer.version, recording, library, signals);
     case "apple":
-      return appleGenreClaims(
-        answer.finding.genreNames,
-        funkSignalsOf(recording, library, others),
-        answer.version,
-      );
+      return appleGenreClaims(answer.finding.genreNames, signals, answer.version);
     case "apple-artist":
-      return appleArtistClaims(answer.finding, answer.version, recording, library, others);
+      return appleArtistClaims(answer.finding, answer.version, recording, library, signals);
     case "wikidata":
-      return wikidataClaims(answer.finding, answer.version, recording, library, others, support);
+      return wikidataClaims(answer.finding, answer.version, recording, library, signals, support);
   }
 };
 
@@ -626,13 +632,40 @@ const offeredLabel = (tag: readonly string[], label: LastFmLabel | null): string
     : label.label;
 
 /**
+ * The precise genre beside a song's broad [genres] that hold "Soul & Funk", the stores' name for
+ * American and Brazilian funk alike: the first of [claims] that isn't another such name, else
+ * Brazilian funk, probable, when the song's own signals say so.
+ */
+const besideSoulAndFunk = (
+  { recording, library = [], answers }: GenreClassificationInput,
+  genres: readonly string[],
+  claims: readonly GenreClaim[],
+): PreciseGenre | null => {
+  const telling = claims.map((claim) => ({
+    ...claim,
+    genres: claim.genres.filter((genre) => !isAmbiguousFunk(genre)),
+  }));
+  const given = firstPreciseGenre(telling.filter((claim) => claim.genres.length > 0));
+  if (given !== null) return given;
+  const read = sourceGenreLabels(
+    genres.filter(isAmbiguousFunk),
+    funkSignalsOf(recording, library, answers),
+  );
+  return namesBrazilianFunk([...read.genres, ...read.hints])
+    ? { genre: BRAZILIAN_FUNK_FAMILY.name, confirmed: false, origin: "names" }
+    : null;
+};
+
+/**
  * [input]'s classification, and which of [sources] to ask next. It doesn't depend on which answer
  * came first: a specific Last.fm label is only probable until the artist's genres are known.
  *
  * The listener's choice and a file tag are the song's genre whatever the sources say. A precise
  * one asks nothing. Beside a broad one goes the first precise genre the claims give, confirmed or
  * probable. A tag that equals a Last.fm label the artist doesn't support isn't protected: the
- * genre another source confirms is offered in its place. Without a tag, sleep noise
+ * genre another source confirms is offered in its place. Beside "Soul & Funk", "Funk" says nothing
+ * new, and a sign of Brazilian funk makes that probable before any answer (`besideSoulAndFunk`).
+ * Without a tag, sleep noise
  * (`isNoiseRecording`) is Noise and asks nothing; else the claims decide in order (`claimsInOrder`).
  */
 export const classifyGenre = (
@@ -670,7 +703,10 @@ export const classifyGenre = (
     return { ...done(own.local ? own : NOISE_DECISION), offer: null, unsettled: false };
 
   let claims = claimsInOrder(input, sources);
-  const catalogue = decideGenre({ claims });
+  // The listener's other songs by the artist tell only when no source does, and never beside a tag.
+  const { recording, library = [], answers } = input;
+  const songs = librarySongsClaim(recording, library, funkSignalsOf(recording, library, answers));
+  const catalogue = decideGenre({ claims: songs === null ? claims : [...claims, songs] });
   const decision = own.local ? own : catalogue;
   // A confirmed broad genre supports the artist's styles as the song's own tag does.
   if (!own.local && catalogue.outcome === "confirmed")
@@ -681,7 +717,12 @@ export const classifyGenre = (
   const broad = decision.genres.length > 0 && decision.genres.every(isBroadGenre);
   const beside = ((): PreciseGenre | null => {
     if (replacement !== null) return replacement;
-    if (decision.outcome === "confirmed") return broad ? firstPreciseGenre(claims) : null;
+    if (decision.outcome === "confirmed") {
+      if (!broad) return null;
+      return decision.genres.some(isAmbiguousFunk)
+        ? besideSoulAndFunk(input, decision.genres, claims)
+        : firstPreciseGenre(claims);
+    }
     const genre = decision.outcome === "provisional" ? decision.genres[0] : undefined;
     return genre === undefined
       ? null
@@ -729,11 +770,11 @@ const sourcesToAsk = (
       case "apple":
         return tells && (!hasGenre || refused || beside === null);
       default:
-        // Only Deezer's genre counts less than the artist's on Apple.
+        // Only Deezer's genre and the listener's other songs count less than the artist's on Apple.
         return (
           answer === undefined &&
           !hasGenre &&
-          decision.evidence.every((used) => used.source === "deezer")
+          decision.evidence.every((used) => used.source === "deezer" || used.source === "library")
         );
     }
   };
@@ -765,17 +806,28 @@ export interface GenrePassCandidate {
   readonly countedPlays: number;
   /** When its latest counted play started (ms); null without one. */
   readonly lastCountedAt: number | null;
+  /** A Library song's own genres. */
+  readonly ownGenres?: readonly string[];
 }
 
 /**
- * [candidates] in the order the background pass classifies them: most counted plays first,
- * then the most recently played, then as given.
+ * Whether a song's [own] genres may be wrong as they stand: a precise one can be a Last.fm label
+ * Wave wrote wrongly, and "Soul & Funk" can be either funk. Most need no request to be decided.
+ */
+const mayMislead = (own: readonly string[] = []): boolean =>
+  own.length > 0 && (!own.every(isBroadGenre) || own.some(isAmbiguousFunk));
+
+/**
+ * [candidates] in the order the background pass classifies them: the songs whose own genres may
+ * be wrong first, since the listener sees those and few wait for a request; then most counted
+ * plays first, then the most recently played, then as given.
  */
 export const genrePassOrder = <C extends GenrePassCandidate>(candidates: readonly C[]): C[] =>
   candidates
-    .map((candidate, at) => ({ candidate, at }))
+    .map((candidate, at) => ({ candidate, at, first: mayMislead(candidate.ownGenres) }))
     .sort(
       (a, b) =>
+        Number(b.first) - Number(a.first) ||
         b.candidate.countedPlays - a.candidate.countedPlays ||
         (b.candidate.lastCountedAt ?? -1) - (a.candidate.lastCountedAt ?? -1) ||
         a.at - b.at,
