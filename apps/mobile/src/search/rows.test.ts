@@ -15,8 +15,9 @@ import type { NativeYtSong } from "@/native/waveYtMusic";
 import type { LocalLyricsHit } from "./lyricsSearch.ts";
 import type { SearchHit } from "./searchIndex.ts";
 import {
+  geniusCandidates,
   namedSongOnTop,
-  namesTopSong,
+  namesTopResult,
   searchLayout,
   searchFilterCounts,
   searchKeyKind,
@@ -295,8 +296,11 @@ describe("Search lyric section", () => {
     );
     const lyrics = rows.flatMap((row) => (row.type === "geniusLyric" ? [row.hit.id] : []));
     assert.deepEqual(lyrics, [1937224, 7839798]);
-    assert.equal(rows[0]?.key, "heading:lyrics");
-    assert.equal(rows[1]?.type, "geniusLyric");
+    // Genius has no line to show, so its songs follow Songs (#2882).
+    assert.equal(rows[0]?.key, "heading:song");
+    const online = rows.findIndex((row) => row.key === "heading:lyricsOnline");
+    assert.ok(online > rows.findIndex((row) => row.type === "ytSong"));
+    assert.equal(rows[online + 1]?.type, "geniusLyric");
     assert.equal(
       rows.some((row) => row.type === "ytSong" && row.song.videoId === original.videoId),
       true,
@@ -317,7 +321,8 @@ describe("Search lyric section", () => {
       geniusHits(20),
     );
     assert.equal(rows[1]?.type, "lyric");
-    assert.equal(rows[2]?.type, "geniusLyric");
+    assert.equal(rows[2]?.key, "heading:lyricsOnline");
+    assert.equal(rows[3]?.type, "geniusLyric");
     assert.equal(rows.filter((row) => row.type === "geniusLyric").length, 5);
     assert.equal(rows.at(-1)?.type, "moreLyrics");
 
@@ -711,7 +716,7 @@ describe("a query naming a song by its title and artist (#1470)", () => {
 
   test("Lyrics follow Songs, as for a short query, and the query names the song shown", () => {
     const ranked = namedSongOnTop(found, "try my luck wayv");
-    assert.equal(namesTopSong(ranked, null, "try my luck wayv"), true);
+    assert.equal(namesTopResult(ranked, null, "try my luck wayv"), true);
     const rows = resultRows(
       ranked,
       new Set(),
@@ -760,7 +765,7 @@ describe("a query naming a song by its title and artist (#1470)", () => {
       top: artistHit,
       groups: [{ kind: "artist", items: [artistHit], total: 1 }],
     };
-    assert.equal(namesTopSong(library, yt, "try my luck wayv"), true);
+    assert.equal(namesTopResult(library, yt, "try my luck wayv"), true);
     const rows = resultRows(
       library,
       new Set(),
@@ -777,7 +782,7 @@ describe("a query naming a song by its title and artist (#1470)", () => {
   });
 
   test("a lyric phrase puts Lyrics immediately after the top result (#2526)", () => {
-    assert.equal(namesTopSong(found, null, "under a pink moon"), false);
+    assert.equal(namesTopResult(found, null, "under a pink moon"), false);
     const rows = resultRows(
       found,
       new Set(),
@@ -841,7 +846,7 @@ describe("the song a query names is the top result (#1813)", () => {
     const blind = streamed("blind", "Love Is Blind", "Eve");
     const kiss = streamed("kiss", "Love Is Blind", "Kiss");
     const yt = ytView([blind, kiss]);
-    assert.equal(namesTopSong(library, yt, "love is blind"), true);
+    assert.equal(namesTopResult(library, yt, "love is blind"), true);
     const rows = resultRows(
       library,
       new Set(),
@@ -899,7 +904,7 @@ describe("the song a query names is the top result (#1813)", () => {
     assert.equal(ranked.top?.kind, "song");
     assert.equal(ranked.top?.kind === "song" ? ranked.top.song : null, copy);
     const yt = { ...ytView([]), namedInLibrary: streamed("mine", "Skyfall", "Adele") };
-    assert.equal(namesTopSong(ranked, yt, "skyfall adele"), true);
+    assert.equal(namesTopResult(ranked, yt, "skyfall adele"), true);
     const rows = resultRows(
       ranked,
       new Set(),
@@ -1001,7 +1006,7 @@ describe("review fixes for Search's pills (#1812)", () => {
       groups: [{ kind: "song", items: [other], total: 1 }],
     };
     const yt = ytNaming(streamed("hello", "Hello", "Adele"));
-    assert.equal(namesTopSong(found, yt, "hello from the other side"), false);
+    assert.equal(namesTopResult(found, yt, "hello from the other side"), false);
   });
 
   test("the Library's copy on top names the song even when its title differs", () => {
@@ -1011,9 +1016,9 @@ describe("review fixes for Search's pills (#1812)", () => {
       groups: [{ kind: "song", items: [copy], total: 1 }],
     };
     const yt = ytNaming(streamed("hello", "Hello (Live at the Royal Albert Hall)", "Adele"));
-    assert.equal(namesTopSong(found, yt, "hello live at the royal albert hall"), true);
+    assert.equal(namesTopResult(found, yt, "hello live at the royal albert hall"), true);
     // A partial match from the provider alone cannot suppress a lyric search.
-    assert.equal(namesTopSong(found, yt, "hello live at royal albert hall"), false);
+    assert.equal(namesTopResult(found, yt, "hello live at royal albert hall"), false);
   });
 
   test("the Library's copy put on top joins the Songs group and its count", () => {
@@ -1372,5 +1377,134 @@ describe("a lone song that is the top result shows once (#2372)", () => {
     assert.ok(top?.type === "hit" && top.lead === true);
     assert.ok(keys(arrived).includes("heading:song"));
     assert.ok(!keys(arrived).includes("song:1"));
+  });
+});
+
+describe("a query one letter off (#2882)", () => {
+  const query = "strange than heaven";
+  const streamed: NativeYtSong = {
+    videoId: "heaven",
+    title: "Stranger Than Heaven",
+    artists: ["Snoop Dogg"],
+    album: null,
+    albumId: null,
+    durationMs: 200_000,
+    artworkUrl: null,
+    explicit: false,
+  };
+  const album = {
+    kind: "album" as const,
+    browseId: "MPRE1",
+    title: "Stranger Than Heaven",
+    artists: ["Bryson Spice"],
+    year: null,
+    artworkUrl: null,
+  };
+  const view = (over: Partial<YtSectionView<NativeYtSong>>): YtSectionView<NativeYtSong> => ({
+    songs: [],
+    artists: [],
+    albums: [],
+    playlists: [],
+    top: null,
+    namedInLibrary: null,
+    note: null,
+    loading: false,
+    integrated: true,
+    ...over,
+  });
+
+  test("names the song or the album on top, so it isn't a lyric phrase", () => {
+    assert.equal(
+      namesTopResult(
+        empty,
+        view({ songs: [streamed], top: { kind: "song", song: streamed } }),
+        query,
+      ),
+      true,
+    );
+    assert.equal(
+      namesTopResult(empty, view({ albums: [album], top: { kind: "album", album } }), query),
+      true,
+    );
+    assert.equal(
+      namesTopResult(
+        empty,
+        view({ albums: [album], top: { kind: "album", album } }),
+        "hello darkness my old friend",
+      ),
+      false,
+    );
+  });
+
+  test("a near name leaves a Library album called exactly that on top", () => {
+    const own = {
+      kind: "album",
+      name: "Strange Than Heaven",
+      also: [],
+      album: { id: 1, title: "Strange Than Heaven", albumArtist: "Someone" },
+    } as unknown as SearchHit;
+    const results = { top: own, groups: [{ kind: "album" as const, items: [own], total: 1 }] };
+    const rows = resultRows(
+      results,
+      new Set(),
+      view({ songs: [streamed], top: { kind: "song", song: streamed } }),
+      { songs: [{ source: "stream", song: streamed }], rowOf: new Map([["heaven", 0]]) },
+      null,
+      "en",
+      [],
+      false,
+      query,
+    );
+    assert.equal(rows[1]?.key, "top:album:1");
+  });
+
+  test("a near Library song gives way to YT Music's album called exactly that", () => {
+    const song = { id: 3, title: "Stranger Than Heaven", artist: "Snoop Dogg", album: "" };
+    const own = { kind: "song", name: song.title, also: [], song } as unknown as SearchHit;
+    const results = { top: own, groups: [{ kind: "song" as const, items: [own], total: 1 }] };
+    const exact = { ...album, title: "Strange Than Heaven" };
+    const yt = view({ albums: [exact], top: { kind: "album", album: exact } });
+    const rows = resultRows(results, new Set(), yt, noPlaced, null, "en", [], false, query);
+    assert.equal(rows[1]?.type, "ytAlbum");
+    assert.ok(rows.some((row) => row.key === "song:3"));
+    assert.equal(namesTopResult(results, yt, query), true);
+  });
+
+  test("Genius's title matches and songs already shown aren't looked up", () => {
+    const [phrase, title] = geniusHits(2);
+    const hits = [phrase!, { ...title!, title: "STRANGER THAN HEAVEN", artist: "Lorien" }];
+    const ids = (songsShown: boolean, placed: PlacedYtSongs["songs"] = []) =>
+      geniusCandidates(query, hits, empty, placed, [], songsShown).map((hit) => hit.id);
+    assert.deepEqual(ids(true), [1]);
+    const shown = { ...streamed, title: "Genius song 1", artists: ["Artist"] };
+    assert.deepEqual(ids(true, [{ source: "stream", song: shown }]), []);
+    assert.deepEqual(ids(false, [{ source: "stream", song: shown }]), [1]);
+  });
+
+  test("Show all has no count while songs wait to be looked up", () => {
+    const layout = (expanded: boolean) =>
+      searchLayout(
+        empty,
+        new Set(),
+        null,
+        noPlaced,
+        null,
+        "en",
+        [],
+        expanded,
+        "one two three",
+        geniusHits(2),
+        null,
+        [],
+        undefined,
+        true,
+        true,
+      ).rows;
+    const last = layout(false).at(-1);
+    assert.equal(last?.type === "moreLyrics" ? last.total : undefined, null);
+    assert.equal(
+      layout(true).some((row) => row.type === "moreLyrics"),
+      false,
+    );
   });
 });

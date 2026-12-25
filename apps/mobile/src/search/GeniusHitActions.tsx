@@ -29,7 +29,12 @@ import { searchRecordingInTurn } from "@/ytmusic/askYtMusic";
 import { useLoadedInLibrary } from "@/ytmusic/libraryFinder";
 import { cancelYtDownload, downloadYtSong, useYtDownloadStatus } from "@/ytmusic/YtDownloads";
 
-import { geniusHitMenu, resolveGeniusHit, type GeniusHitEffects } from "@wave/client/geniusHitMenu";
+import {
+  geniusHitMenu,
+  rememberingLookup,
+  resolveGeniusHit,
+  type GeniusHitEffects,
+} from "@wave/client/geniusHitMenu";
 
 type Result = RecognizeResult<SongRow, NativeYtSong>;
 
@@ -37,13 +42,14 @@ const SEARCH_CONTEXT = { kind: "search", id: null } as const;
 
 /**
  * Where a Genius result's song is looked up, by its tap and its long press alike: the
- * Library's songs as read now, then one Songs search with YT Music on.
+ * Library's songs as read now, then one Songs search with YT Music on. The search that let the
+ * result show (`usePlayableGeniusHits`) is kept, so neither asks it again.
  */
-export const geniusHitLookup: RecognitionLookup<SongRow, NativeYtSong> = {
+export const geniusHitLookup: RecognitionLookup<SongRow, NativeYtSong> = rememberingLookup({
   library: () => appRuntime.runPromise(libraryListQueries.songs.read),
   ytMusic: ytMusicEnabled,
   search: (asker, _query, signal, song) => searchRecordingInTurn(asker, song, signal, true),
-};
+});
 
 /**
  * Opens a Genius result's long-press menu next to its row, once the song is
