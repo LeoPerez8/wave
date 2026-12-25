@@ -213,6 +213,32 @@ test("Add Rule adds a list rule with no value yet, which Save refuses until one 
   );
 });
 
+test("Save keeps only rules this Wave reads back as rules, never as a newer Wave's", () => {
+  const saved = (rule: SmartRule) => {
+    const rules = only(rule);
+    // Whatever Save allows, the stored text reads back as these very rules.
+    if (smartRulesSaveable(rules)) {
+      const back = parseSmartRules(storedSmartRules("never-played", { kind: "rules", rules }));
+      assert.deepEqual(back, { kind: "rules", rules });
+    }
+    return smartRulesSaveable(rules);
+  };
+  assert.equal(saved({ field: "album", op: "is", value: [{ title: "Live", artist: "" }] }), false);
+  assert.equal(saved({ field: "album", op: "is", value: [{ title: " ", artist: "X" }] }), false);
+  assert.equal(saved({ field: "artist", op: "is", value: ["x".repeat(1_001)] }), false);
+  assert.equal(saved({ field: "genre", op: "isNot", value: [""] }), false);
+  assert.equal(saved({ field: "artist", op: "is", value: ["x".repeat(1_000)] }), true);
+  assert.equal(saved({ field: "album", op: "is", value: [{ title: "Live", artist: "X" }] }), true);
+});
+
+test("the value card offers only values a rule can keep", () => {
+  const songs = [song(1, { albumKey: "live\u001f", artistKeys: ["x".repeat(1_001)] })];
+  const albums = [{ key: "live\u001f", name: "Live", sort: "live" }];
+  assert.deepEqual(smartRuleChoices(smartRuleAdded("album"), albums, songs), []);
+  const artists = [{ key: "x".repeat(1_001), name: "x".repeat(1_001), sort: "x" }];
+  assert.deepEqual(smartRuleChoices(smartRuleAdded("artist"), artists, songs), []);
+});
+
 test("the value card lists the chosen values first, then the Library's, each with its songs", () => {
   const songs = [
     song(1, { genreKey: "rock", artistKeys: ["os faróis", "night ferry"] }),

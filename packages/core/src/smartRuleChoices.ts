@@ -12,7 +12,12 @@ import {
   type FindableList,
 } from "./findInPlaylist.ts";
 import { albumKey, compareStrings, identityKey } from "./library.ts";
-import type { SmartAlbum, SmartListRule, SmartSong } from "./smartRules.ts";
+import {
+  isSmartListValue,
+  type SmartAlbum,
+  type SmartListRule,
+  type SmartSong,
+} from "./smartRules.ts";
 
 /**
  * A genre, artist or album as the Library names it: its key (`genres.key`,
@@ -52,10 +57,25 @@ const songKeys = (field: SmartListRule["field"], song: SmartSong): readonly stri
 const valueKey = (value: string | SmartAlbum): string =>
   typeof value === "string" ? identityKey(value) : albumKey(value.title, value.artist);
 
+/** What a rule on [field] keeps for the Library's [name]; null for one it can't keep. */
+const valueOf = (
+  field: SmartListRule["field"],
+  name: SmartValueName,
+): string | SmartAlbum | null => {
+  const value =
+    field !== "album"
+      ? name.name
+      : name.artist === undefined
+        ? null
+        : { title: name.name, artist: name.artist };
+  return value !== null && isSmartListValue(value) ? value : null;
+};
+
 /**
  * The card's rows for [rule]: its own values first, in its order (one this
  * Library lacks with 0 songs, so it can be unchosen), then each of [names]
- * that has a Library song in [songs], in the Library's order (by sort key).
+ * that has a Library song in [songs] and a rule can keep, in the Library's
+ * order (by sort key).
  * The order holds while the card is open, so a tap never moves a row.
  */
 export const smartRuleChoices = (
@@ -86,10 +106,13 @@ export const smartRuleChoices = (
     .filter((name) => !listed.has(name.key) && (counts.get(name.key) ?? 0) > 0)
     .sort((a, b) => compareStrings(a.sort, b.sort) || compareStrings(a.key, b.key));
   for (const name of rest) {
+    const value = valueOf(rule.field, name);
+    // One a rule couldn't keep (an album with no album artist, a name too long) isn't offered.
+    if (value === null) continue;
     listed.add(name.key);
     choices.push({
       key: name.key,
-      value: rule.field === "album" ? { title: name.name, artist: name.artist ?? "" } : name.name,
+      value,
       name: name.name,
       line: rule.field === "album" ? (name.artist ?? null) : null,
       count: counts.get(name.key)!,

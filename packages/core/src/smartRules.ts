@@ -267,6 +267,13 @@ const MAX_NAME = 1_000;
 const isName = (value: unknown): value is string =>
   typeof value === "string" && value.trim() !== "" && value.length <= MAX_NAME;
 
+/**
+ * Whether a genre, artist or album rule can keep [value]: a name, or an album's title and album
+ * artist, each not blank and not too long. The value card offers no other.
+ */
+export const isSmartListValue = (value: string | SmartAlbum): boolean =>
+  typeof value === "string" ? isName(value) : isName(value.title) && isName(value.artist);
+
 /** A list rule's stored names: at least one. */
 const readNames = (value: unknown): readonly string[] | null =>
   Array.isArray(value) && value.length > 0 && value.every(isName) ? [...value] : null;
@@ -493,13 +500,15 @@ export const ownSmartRules = (
     : stored;
 
 /**
- * Whether Save keeps [rules]: at least one rule, and what it stores fits a
- * synced preference (`SYNCED_VALUE_MAX`).
+ * Whether Save keeps [rules]: at least one rule, what it stores fits a synced
+ * preference (`SYNCED_VALUE_MAX`), and this Wave reads it back as rules (never
+ * as a newer Wave's, which would leave the playlist with nothing to edit).
  */
 export const smartRulesSaveable = (rules: SmartRules): boolean =>
   rules.rules.length > 0 &&
   rules.rules.every(smartRuleComplete) &&
-  textOf(rules).length <= SYNCED_VALUE_MAX;
+  textOf(rules).length <= SYNCED_VALUE_MAX &&
+  parseSmartRules(textOf(rules))?.kind === "rules";
 
 /** Whether [rule] has its value: a list rule (genre, artist, album) needs one at least. */
 export const smartRuleComplete = (rule: SmartRule): boolean =>
