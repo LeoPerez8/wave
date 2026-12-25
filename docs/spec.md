@@ -68,7 +68,7 @@ The code cites this file by a section's name, a bold lead or a story's number. T
 ### Playback, recommendations and lyrics
 
 - [playback.md](spec/playback.md): Normalize Volume; Playback (queue, crossfade, transport). Stories 21 to 34.
-- [now-playing.md](spec/now-playing.md): Now Playing's long names; Mini player and Now Playing. Stories 35 to 46b.
+- [now-playing.md](spec/now-playing.md): Playing from; Now Playing's long names; Mini player and Now Playing. Stories 35 to 46b.
 - [magic-queue.md](spec/magic-queue.md): Playback (story 29a). Story 29a.
 - [dj.md](spec/dj.md): DJ Jam; Playback (DJ, under story 29a).
 - [discover.md](spec/discover.md): YT Music (Discover, Artist mixes, Genre mixes, candidate catalog, artist graph); Made for you; Streamed plays in Discover.

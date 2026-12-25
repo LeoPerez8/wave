@@ -72,8 +72,8 @@ const [{ useListeningHistory }, { removePlaysWithUndo }, { startSync }] = await 
         appLog: "(...line) => void globalThis.openHistoryTest.around.lines.push(line.join(' '))",
       },
       "@/overlay/undoToast": {
-        showUndoToast:
-          "(text, undo) => void globalThis.openHistoryTest.around.toasts.push({ text, undo })",
+        offerUndo:
+          "async (text, undo) => void globalThis.openHistoryTest.around.toasts.push({ text, undo })",
       },
       "@/native/waveAccount": {
         WaveAccount: "{ addListener() {}, session: async () => ({ status: 'signedIn' }) }",

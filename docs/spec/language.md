@@ -14,6 +14,7 @@ Wave speaks English and Brazilian Portuguese (pt-BR). This spec quotes UI text i
 - Android 13+ lists exactly English and Português (Brasil) in Wave's per-app language settings. A change of language updates Wave in place, without restarting the Activity or touching playback, the queue or position.
 - Every screen reads from the catalogue. Log text and internal errors stay in English and out of it, a download's failure cause (the error behind it, under the failed song) included.
 - **The check.** The untranslated-text check, run by the app's and Core's tests, fails on any literal UI text outside the catalogue. `docs/untranslated-text-check.md` says what it reads and how a line is exempted.
+- The catalogue holds only text an app shows: CI's static checks fail on an entry nothing reads (`docs/unused-strings-check.md`).
 - **Names Wave creates** are written in the language it's in at the time and never rewritten: a Discover mix saved as a playlist, a new playlist's "New Playlist" ("Nova playlist"), and YT Music's and Spotify's Liked Songs ("Músicas curtidas") when imported. "Unknown song", for a play whose song left no title, shows in the app's language.
 - Portuguese month and weekday names are lower case mid-sentence ("Em outubro de 2026, você ouviu por") and capitalised at the start of a title or header ("Outubro de 2026", "Segunda-feira").
 
@@ -187,30 +188,30 @@ Every translation ticket follows it, so one English term always gets the same Po
 | Every day · 50 never played (Never played's line)                               | Todo dia · 50 nunca tocadas                                                     |
 | Smart playlists (Playlists' card of switches)                                   | Playlists inteligentes                                                          |
 | Show in Playlists / Remove from Playlists (a smart playlist's menu)             | Mostrar em Playlists / Tirar de Playlists                                       |
-| Rules · Edit Rules (a smart playlist's)                                         | Regras · Editar regras                                                          |
-| Restore Original (Wave's own rules)                                             | Voltar ao original                                                              |
+| Rules · Edit Rules                                                              | Regras · Editar regras                                                          |
+| Restore Original                                                                | Voltar ao original                                                              |
 | Songs that match: All rules / Any rule                                          | Entram as músicas que atendem a: Todas as regras / Qualquer uma                 |
 | Add Rule                                                                        | Adicionar regra                                                                 |
-| The song / Your listening (Add Rule's groups)                                   | A música / Seu uso                                                              |
+| The song / Your listening (groups)                                              | A música / Seu uso                                                              |
 | Favorite · Last played · Date added · Genre · Artist · Album (rule fields)      | Favorita · Última reprodução · Data de adição · Gênero · Artista · Álbum        |
-| Release date · Duration · File quality · Plays (rule fields)                    | Data de lançamento · Duração · Qualidade do arquivo · Reproduções               |
+| Release date · Duration · File quality · Plays                                  | Data de lançamento · Duração · Qualidade do arquivo · Reproduções               |
 | More than · In the last · Never played (a time rule)                            | Há mais de · Nos últimos · Nunca tocada                                         |
-| Is · Is not · Genre is not Christmas · and 4 more (a list rule)                 | É · Não é · Gênero não é Natal · e mais 4                                       |
+| Is · Is not · and 4 more (a list rule)                                          | É · Não é · e mais 4                                                            |
 | Lossless · Below · From (File quality)                                          | Sem perdas · Abaixo de · A partir de                                            |
 | All time · Last 30 days · This year (Plays)                                     | Desde sempre · Últimos 30 dias · Este ano                                       |
-| Limit · No limit · Keep the (the limit card)                                    | Limite · Sem limite · Ficam as                                                  |
+| Limit · No limit · Keep the                                                     | Limite · Sem limite · Ficam as                                                  |
 | Most played · Least played · Most recently added (a limit keeps)                | Mais tocadas · Menos tocadas · Adicionadas mais recentemente                    |
 | Played longest ago · Random                                                     | Tocadas há mais tempo · Aleatórias                                              |
-| Now: 38 songs · 2 h 41 min (the editor's)                                       | Agora: 38 músicas · 2 h 41 min                                                  |
+| Now: 38 songs · 2 h 41 min                                                      | Agora: 38 músicas · 2 h 41 min                                                  |
 | Favorite · played more than 3 months ago (a ✦ line)                             | Favorita · tocada há mais de 3 meses                                            |
 | Discard your changes? / Keep Editing                                            | Descartar as alterações? / Continuar editando                                   |
 | Coming soon (a field not built)                                                 | Em breve                                                                        |
 | This playlist uses a newer rule · See Updates                                   | Esta playlist usa uma regra mais nova · Ver atualizações                        |
 | 3 missing (a count line)                                                        | 3 ausentes                                                                      |
-| Remove · Remove from This Playlist (a smart playlist song's swipe, menu)        | Tirar · Tirar desta playlist                                                    |
-| Removed from `<playlist>` (the toast, with Undo)                                | Tirada de `<playlist>`                                                          |
-| Removed from This Playlist (its menu and list)                                  | Tiradas desta playlist                                                          |
-| Removed on `<date>` (in that list)                                              | Tirada em `<data>`                                                              |
+| Remove · Remove from This Playlist (swipe, menu)                                | Tirar · Tirar desta playlist                                                    |
+| Removed from `<playlist>` (toast, with Undo)                                    | Tirada de `<playlist>`                                                          |
+| Removed from This Playlist (menu, list)                                         | Tiradas desta playlist                                                          |
+| Removed on `<date>`                                                             | Tirada em `<data>`                                                              |
 | Restore / Empty List / Empty the list?                                          | Restaurar / Esvaziar lista / Esvaziar a lista?                                  |
 | All these songs can come back to `<playlist>`.                                  | Todas estas músicas podem voltar para `<playlist>`.                             |
 | Can't remove more songs from `<playlist>`. Restore some first.                  | Não dá para tirar mais músicas de `<playlist>`. Restaure algumas antes.         |
@@ -363,6 +364,7 @@ Every translation ticket follows it, so one English term always gets the same Po
 | Pause / Resume (downloads)                                                      | Pausar / Retomar                                                                |
 | Cancel All (downloads)                                                          | Cancelar tudo                                                                   |
 | Cancel <x> downloads? / Keep Downloading                                        | Cancelar <x> downloads? / Continuar baixando                                    |
+| N downloads cancelled / N failed downloads cleared (toasts)                     | N downloads cancelados / N falhas removidas                                     |
 | Paused · <x> of <x> (download notification, a paused group's line)              | Pausado · <x> de <x>                                                            |
 | Paused · <x> songs left (a paused group's header)                               | Pausado · <x> músicas restantes                                                 |
 | Pause / Resume / Cancel Downloads (one playlist's or album's)                   | Pausar / Retomar / Cancelar downloads                                           |

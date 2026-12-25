@@ -1,18 +1,15 @@
-import type { MadeForYouId, SmartRulesId, TakeOutId } from "@wave/core";
+import { libraryPagePath, type MadeForYouId, type SmartRulesId, type TakeOutId } from "@wave/core";
 
 import { router } from "@/lib/timingRouter";
 
-/** The smart playlist [id]'s page, on the Library stack. */
-const smartPlaylistHref = (id: MadeForYouId): string => `/library/smart/${encodeURIComponent(id)}`;
-
 /** Opens the smart playlist [id]'s page. */
 export const openSmartPlaylist = (id: MadeForYouId): void => {
-  router.push(smartPlaylistHref(id));
+  router.push(libraryPagePath("smart", id));
 };
 
 /** Opens the songs taken out of the smart playlist [id]: its Removed from This Playlist. */
 export const openTakenOutSongs = (id: TakeOutId): void => {
-  router.push(`/library/smart-taken-out/${encodeURIComponent(id)}`);
+  router.push(libraryPagePath("smart-taken-out", id));
 };
 
 /** Opens the rules editor of the editable smart playlist [id] (`app/smart-rules/[id].tsx`). */

@@ -2,7 +2,7 @@ import { RADIUS, toPlaylistSongs } from "@wave/core";
 
 import { Artwork } from "@/catalog/Artwork";
 import { CELL } from "@/catalog/grid";
-import { saveImportedPlaylist } from "@/library/importPlaylists";
+import { offerImportUndo, saveImportedPlaylist } from "@/library/importPlaylists";
 import { currentPath } from "@/library/routes";
 import { useLocalisation } from "@/localisation/localisation";
 import { pressedRect } from "@/motion/pressedRect";
@@ -66,7 +66,7 @@ function CommunityPlaylistActions({
         }
         if (action === "saveAsPlaylist") {
           const saved = await saveImportedPlaylist(title, toPlaylistSongs(entries));
-          void showToast(strings.discover.saved(saved.name));
+          if (!offerImportUndo(saved)) void showToast(strings.discover.saved(saved.name));
           return;
         }
         const songs = entries.flatMap((entry) => (entry.source === "stream" ? [entry.song] : []));

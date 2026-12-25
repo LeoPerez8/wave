@@ -137,6 +137,7 @@ export type { ScreenSwipe, SkipDirection, SkipSwipe } from "./swipe.ts";
 export { toastDuration, toastSwipeDismisses } from "./toast.ts";
 export type { ToastSwipe } from "./toast.ts";
 export {
+  addedByYou,
   EMPTY_QUEUE,
   REAL_SHUFFLE,
   RESTART_THRESHOLD_MS,
@@ -325,12 +326,24 @@ export {
   dragInGroup,
   reorderGridShift,
   reorderGridTarget,
+  reorderLanding,
   reorderScrollSpeed,
   reorderShift,
+  reorderSlot,
+  reorderSlotTarget,
+  reorderSlotTop,
   reorderTarget,
   withinDragGroup,
 } from "./reorder.ts";
-export type { ReorderDrag, ReorderEdge, ReorderGridDrag, ReorderRow } from "./reorder.ts";
+export type {
+  ReorderDrag,
+  ReorderEdge,
+  ReorderGridDrag,
+  ReorderHeading,
+  ReorderRow,
+  ReorderSlotDrag,
+  ReorderSlotMove,
+} from "./reorder.ts";
 export {
   isOpenedSong,
   openedPageTap,
@@ -829,6 +842,7 @@ export {
   detailPath,
   inLibraryStack,
   isDetailPath,
+  libraryPagePath,
   linkPath,
   playlistAddSongsPath,
   tabOfPath,
@@ -897,6 +911,7 @@ export {
   readThemeChoice,
   removeSavedInk,
   resetThemeChoice,
+  restoreSavedInk,
   sameThemeChoice,
   sameThemeColours,
   samePageTopColours,
@@ -941,6 +956,7 @@ export {
   launcherIconSwitch,
   isDefaultThemeState,
   resolveThemeChange,
+  undoThemeReset,
 } from "./launcherIcon.ts";
 export { INK_PALETTE, inkPairs, PASTEL_CHROMA_THRESHOLD, inkPairFor } from "./inkPalette.ts";
 export type { PaletteInk, InkPair } from "./inkPalette.ts";
@@ -950,6 +966,7 @@ export type {
   LauncherIconSwitch,
   StartingIconState,
   ThemeState,
+  ThemeStateChange,
 } from "./launcherIcon.ts";
 export { launchSplashThemes, launchTheme, paletteSplashThemeFor } from "./launchTheme.ts";
 export type { LaunchColors, LaunchSplashTheme, LaunchTheme } from "./launchTheme.ts";
@@ -1520,6 +1537,7 @@ export { magicBatchLine } from "./magicBatchReport.ts";
 export type { MagicBatchOutcome, MagicBatchReport, MagicSourceCount } from "./magicBatchReport.ts";
 export {
   magicOpenedBy,
+  magicPicksFollowing,
   magicPlay,
   magicPlayLine,
   magicPlaySummary,
@@ -1968,6 +1986,7 @@ export {
   ytAlbumDownloadButton,
   ytAlbumDownloadView,
   playlistInLibrarySteps,
+  downloadRequestsOf,
   ytPlaylistDownload,
   ytPlaylistDownloadButton,
   ytPlaylistDownloadView,
@@ -2074,6 +2093,7 @@ export {
   ytDownloadsFromJournal,
 } from "./ytDownloads.ts";
 export type {
+  FoundBySearch,
   YtDownloadAction,
   YtDownloadFailure,
   YtDownloadJob,
@@ -2870,6 +2890,14 @@ export {
 } from "./streamedCover.ts";
 export type { VideoAlbumCovers } from "./streamedCover.ts";
 export {
+  keepStreamedAlbum,
+  readStreamedAlbums,
+  storedStreamedAlbums,
+  STREAMED_ALBUMS_KEPT,
+  streamedAlbumKnown,
+} from "./streamedAlbums.ts";
+export type { StreamedAlbum, StreamedAlbums } from "./streamedAlbums.ts";
+export {
   keepComposedMosaic,
   readComposedMosaics,
   storedComposedMosaics,
@@ -3276,7 +3304,7 @@ export type {
 } from "./albumMenu.ts";
 export type { DownloadSlotAction, DownloadSlotFacts, SlotRow } from "./collectionMenu.ts";
 export type { CollectionKind } from "./itemActions.ts";
-export { mixSectionOfId, mixSeedArtists } from "./discoverMixes.ts";
+export { discoverMixPath, mixSectionOfId, mixSeedArtists } from "./discoverMixes.ts";
 export { downloadJobKind } from "./downloadJobKind.ts";
 export type { DownloadJobKind } from "./downloadJobKind.ts";
 export { downloadListRows, dropDownload, movableGroups } from "./downloadRows.ts";
@@ -4250,6 +4278,7 @@ export {
   typedReleaseAnswerKey,
   typedReleaseHolds,
   typedReleaseKey,
+  typedReleaseRetyped,
 } from "./typedReleaseDate.ts";
 export type {
   ReleaseDateSources,
@@ -4276,6 +4305,8 @@ export type {
   SignInInvitation,
 } from "./firstRun.ts";
 export { queueContinuation, continueMagicQueue } from "./queueContinuation.ts";
+export { isPlayingFromPage, playingFrom } from "./playingFrom.ts";
+export type { PlayingFrom, PlayingFromPage } from "./playingFrom.ts";
 export { readContinueQueue, writeContinueQueue } from "./queueContinuationSetting.ts";
 export {
   availableMagicSongs,
@@ -4507,7 +4538,7 @@ export type {
 export { djOpeningGrid, djOpeningWork } from "./djOpening.ts";
 export type { DjOpeningGrid, DjOpeningSources } from "./djOpening.ts";
 export { DJ_GRID_SETTING, readDjGridMemory, storedDjGridMemory } from "./djGridMemory.ts";
-export { djReopenedSteps, djRestoredGrid } from "./djRemembered.ts";
+export { djReopenedSteps, djRestoredGrid, djSelectionRestored } from "./djRemembered.ts";
 export type { DjReopenedSources } from "./djRemembered.ts";
 export { DJ_OPENED_TILES, djCells, djPageRead, djPagesNeeded } from "./dj.ts";
 export { djAlbumTile, djTileArtist } from "./dj.ts";
@@ -4527,6 +4558,7 @@ export {
   type StagedMountsInput,
 } from "./stagedMounts.ts";
 export { knownPages, type KnownPages } from "./knownPages.ts";
+export { downloadsAskedAgain, downloadsThatStay } from "./removedDownloads.ts";
 export {
   NO_DOWNLOAD_PAUSE,
   cancelAllDownloadsAlert,

@@ -136,7 +136,7 @@ const ranked = ({
     ({ track, score }) => `${track.id} ${score.toFixed(4)}`,
   );
 
-/** What the code ranked before Library indexes were reused, written down then. */
+/** What the code ranked before Library indexes were reused, with #2843's place for other genres. */
 const ROCK = [
   "yt:new40-3 10.6590",
   "lib85 8.8974",
@@ -155,18 +155,18 @@ const ROCK = [
 ];
 const ELECTRONIC = [
   "lib102 9.2200",
-  "lib95 7.7200",
-  "lib68 5.3462",
   "yt:new20-1 12.1523",
-  "lib20 10.0000",
+  "lib32 11.8629",
   "yt:new20-2 9.8889",
   "yt:new20-6 9.4983",
   "yt:new20-3 8.6683",
   "lib56 8.0455",
+  "yt:new20-13 7.5961",
   "yt:new20-7 7.4986",
   "yt:new20-9 6.8187",
   "yt:new20-11 6.3175",
   "yt:new20-10 5.9760",
+  "yt:new20-14 5.7829",
   "yt:new20-18 5.1270",
 ];
 

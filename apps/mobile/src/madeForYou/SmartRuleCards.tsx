@@ -179,7 +179,8 @@ function TimeRuleCard({
   const texts = strings.smartRules;
   const [chosen, choose] = useState<TimeRule>(rule);
   const ops = smartRuleOps(rule.field) as readonly TimeRule["op"][];
-  const labels = texts.ops[rule.field] as Readonly<Record<string, string>>;
+  // Typed by op, so the unused-strings check sees which entries this reads.
+  const labels: Readonly<Partial<Record<TimeRule["op"], string>>> = texts.ops[rule.field];
   const period = chosen.value;
   const periods = smartPeriodChoices(rule.value ?? period);
   const same = (a: SmartPeriod, b: SmartPeriod | null) =>

@@ -152,6 +152,14 @@ const land = async (main: string, branch: string) => {
   await git(main, "push", "-q", "origin", "main");
 };
 
+/** Merges [branch] into main on GitHub's side, which deletes it: [dir]'s clones aren't told. */
+const landAndDelete = async (dir: string, branch: string) => {
+  const github = `${dir}/github`;
+  await git(dir, "clone", "-q", "--template=", `${dir}/origin.git`, github);
+  await land(github, branch);
+  await git(github, "push", "-q", "origin", `:${branch}`);
+};
+
 describe("lane.sh", { concurrency: true }, () => {
   describe("take", () => {
     it("commits formatted source without unused imports and protects unstaged edits", async () => {
@@ -731,6 +739,75 @@ describe("lane.sh", { concurrency: true }, () => {
       utimesSync(`${gitDir}/logs/HEAD`, dayAgo, dayAgo);
       assert.match((await run("list")).stdout, / empty /);
       assert.equal((await run("take", "feat/2-b")).status, 0);
+    });
+  });
+
+  describe("a merged branch already gone from origin", () => {
+    it("releases its lane, whether or not this clone has dropped its copy", async () => {
+      const { dir, main, run } = await setup({ lanes: 2 });
+      for (const [lane, branch] of [
+        ["1", "feat/1-a"],
+        ["2", "feat/2-b"],
+      ] as const) {
+        await run("take", branch);
+        await commitIn(`${dir}/w/lane-${lane}`, branch);
+        await landAndDelete(dir, branch);
+        rmSync(`${dir}/github`, { recursive: true, force: true });
+      }
+      // Its copy dropped while origin/main here still lacks the merge.
+      await git(main, "update-ref", "-d", "refs/remotes/origin/feat/2-b");
+      for (const args of [
+        ["1", "feat/1-a"],
+        ["2", "feat/2-b"],
+      ]) {
+        const { status, stderr } = await run("release", ...args);
+        assert.equal(status, 0, stderr);
+      }
+      assert.equal((await run("list")).stdout, "lane-1  free\nlane-2  free\n");
+    });
+
+    it("reuses its lane for the next branch", async () => {
+      const { dir, root, run } = await setup({ lanes: 1, ceiling: 1 });
+      await run("take", "feat/1-a");
+      await commitIn(`${root}/lane-1`, "feat/1-a");
+      await landAndDelete(dir, "feat/1-a");
+      const { status, stdout, stderr } = await run("take", "feat/2-b");
+      assert.equal(status, 0, stderr);
+      assert.equal(stdout, `${root}/lane-1\n`);
+    });
+
+    /** Lands a branch from the main checkout, which then has only its copy of origin's. */
+    const leaveCopy = async (dir: string, branch: string) => {
+      const main = `${dir}/main`;
+      await git(main, "switch", "-q", "-c", branch);
+      await commitIn(main, branch);
+      await git(main, "switch", "-q", "main");
+      await git(main, "branch", "-q", "-D", branch);
+      await landAndDelete(dir, branch);
+    };
+
+    it("starts a new branch of that name from the newest main", async () => {
+      const { dir, run } = await setup();
+      await leaveCopy(dir, "feat/1-a");
+      const { status, stdout, stderr } = await run("take", "feat/1-a");
+      assert.equal(status, 0, stderr);
+      assert.equal(
+        await git(stdout.trim(), "rev-parse", "HEAD"),
+        await git(`${dir}/github`, "rev-parse", "main"),
+      );
+    });
+
+    it("doesn't block a branch named under it, for take or main", async () => {
+      const { dir, main, run } = await setup();
+      await leaveCopy(dir, "feat/1-a");
+      const copy = await git(main, "rev-parse", "origin/feat/1-a");
+      await git(`${dir}/github`, "push", "-q", "origin", "main:refs/heads/feat/1-a/part");
+      const updated = await run("main");
+      assert.equal(updated.status, 0, updated.stderr);
+      await git(main, "update-ref", "-d", "refs/remotes/origin/feat/1-a/part");
+      await git(main, "update-ref", "refs/remotes/origin/feat/1-a", copy);
+      const taken = await run("take", "feat/1-a/part");
+      assert.equal(taken.status, 0, taken.stderr);
     });
   });
 

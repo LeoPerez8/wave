@@ -96,6 +96,9 @@ Code through `CLAUDE.md` and Gemini CLI through `.gemini/settings.json`. Skills 
     validates and releases independently.
 - `scripts/merge-ticket.sh` merges a ticket into the integration branch in that branch's lane.
   An agent resolves its conflicts.
+- GitHub deletes a PR's branch when it merges. For branches merged without a PR of their own, such
+  as tickets, run `node scripts/ci/merged-branches.ts` (a dry run), review its list, then pass it
+  to `--delete`. Never delete them one by one.
 - Every process an agent starts is hidden and silent.
 - Plan and engineer with Matt Pocock's skills (grill, spec, tickets, TDD), vendored in
   `.agents/skills` (`pnpm mattpocock:update` refreshes them); critique UI against the spec's Apple

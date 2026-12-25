@@ -247,6 +247,10 @@ A genre's page (`genre`, `genre-find`, `genre-find-none`, in `src/canvas/genreFi
 opens from `/library/genres` on a made-up genre of 240 songs saved into the page's database: its
 Find field over the list, a query's matches from the whole genre, and "No songs match".
 
+Undo on the actions that lacked it (`undo-<what was done>`, in `src/canvas/undoScenarios.ts`, a
+proposal for #80) shows each screen just after its action, the toast up. The action is the app's own
+on the page's database; the downloads and saved colours are made up, and Undo restores nothing yet.
+
 Favorites by Last played entries (`favorites-last-played-<name>`) replace the canvas's listening
 history in memory (`src/canvas/lastPlayedFixture.ts`; the snapshot file never changes) before
 Favorites reads it, and open `/library/favorites` under that sort:
@@ -297,6 +301,8 @@ registry. Open them with `?state=<name>`:
 | `yt-song-menu`                                                                                                                                        | `/search`                                                       | The same song's long-press menu, as Search opens it                                                                                                               |
 | `library`                                                                                                                                             | `/library`                                                      | Library                                                                                                                                                           |
 | `library-songs`, `library-albums`, `library-artists`, `library-genres`, `library-favorites`                                                           | `/library/<section>`                                            | Each Library list                                                                                                                                                 |
+| `now-playing-from-playlist`, `now-playing-from-long-name`, `now-playing-from-magic`, `now-playing-from-added`, `now-playing-from-album`               | `/`                                                             | Now Playing's header saying what the song plays from: a made-up playlist, one with a long name, Magic Queue, Added by you, and nothing over an album              |
+| `up-next-added`, `up-next-added-magic`, `up-next-added-alone`                                                                                         | `/`                                                             | The Queue with Added by you: a playlist's songs after it, a Magic Queue's, or none                                                                                |
 | `up-next-removed`, `up-next-removed-several`                                                                                                          | `/`                                                             | One song, or three together, just removed from Up Next: the toast with Undo                                                                                       |
 | `library-favorites-removed`, `library-favorites-removed-several`                                                                                      | `/library/favorites`                                            | One favorite, or three together, just unstarred: the toast with Undo                                                                                              |
 | `playlist-added`, `playlist-added-several`                                                                                                            | `/library/songs`                                                | One song, or eight together, just added to a playlist: the toast with Undo                                                                                        |

@@ -127,8 +127,6 @@ export const en = {
     removeFromQueue: (title: string) => `Remove “${title}” from the Queue`,
   },
   desktopLibrary: {
-    refresh: "Refresh",
-    refreshKey: "F5",
     unavailableFolder: "Unavailable folder",
     driveDisconnected: "The drive isn't connected. Reconnect it and try again.",
     actionFailed: "Couldn't complete that action. Try again.",
@@ -253,9 +251,11 @@ export const en = {
     ytMusicOff: "YT Music is off in Settings",
     noAnswer: "No answer online. Try again in a moment.",
     hideFailed: "Couldn't hide this release. Try again.",
+    /** The toast with Undo after a release's Hide. */
+    hidden: "Release hidden",
+    couldntRestore: "Couldn't bring back this release",
     hide: "Hide",
     goToArtist: "Go to Artist",
-    addToPlaylist: "Add to Playlist",
     today: "Today",
     yesterday: "Yesterday",
     daysAgo: (days: number) => `${days} days ago`,

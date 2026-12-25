@@ -650,7 +650,8 @@ export const smartRulesDescription = (
  * read in the sentence.
  */
 const emptyPhrase = (rule: SmartRule, strings: Catalogue): string => {
-  const own: Readonly<Record<string, Readonly<Record<string, string>> | undefined>> =
+  // Typed by field and op, so the unused-strings check sees which entries this reads.
+  const own: Readonly<Partial<Record<SmartField, Readonly<Partial<Record<SmartOp, string>>>>>> =
     strings.smartRules.empty.rule;
   return own[rule.field]?.[rule.op] ?? phrase(rule, strings);
 };

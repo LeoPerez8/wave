@@ -1,4 +1,13 @@
-import { reorderScrollSpeed, reorderShift, reorderTarget, MOTION_MS } from "@wave/core";
+import {
+  reorderLanding,
+  reorderScrollSpeed,
+  reorderShift,
+  reorderSlot,
+  reorderSlotTarget,
+  reorderSlotTop,
+  MOTION_MS,
+  type ReorderHeading,
+} from "@wave/core";
 import * as Haptics from "expo-haptics";
 import {
   useCallback,
@@ -50,15 +59,18 @@ const STEP_ASIDE = { duration: MOTION_MS.rowRemoval, easing: EASE_OUT };
 /** The dropped row settling into its slot. */
 const SETTLE = { duration: 120, easing: EASE_OUT };
 
-/** The live drag, on the UI thread. */
+/**
+ * The live drag, on the UI thread. Places are slots (Core's `reorderSlot`): the rows' indexes,
+ * counting the heading between them, when there is one.
+ */
 type Session = {
   readonly key: string;
-  /** The row's index when the drag started: the finger's travel is counted from its slot. */
+  /** The row's top when the drag started: the finger's travel is counted from there. */
   readonly start: number;
   readonly startScroll: number;
   /** The finger's translation when the drag started (later than the touch when it waited for a drop to land). */
   readonly base: number;
-  /** The dragged entry's index in the list on screen; moves if the queue changes under the drag. */
+  /** The dragged entry's slot in the list on screen; moves if the queue changes under the drag. */
   readonly from: number;
   /** Where it would land if dropped now. */
   readonly to: number;
@@ -112,6 +124,8 @@ export type DragRows = {
   readonly rowHeight: number;
   readonly session: SharedValue<Session | null>;
   readonly aside: SharedValue<Aside>;
+  /** The heading between the rows. */
+  readonly heading: SharedValue<ReorderHeading | null>;
   readonly lifted: SharedValue<string | null>;
   readonly liftedY: SharedValue<number>;
   readonly translation: SharedValue<number>;
@@ -139,7 +153,9 @@ export type DragRows = {
  * list, below the bar or the first row's slot (Up Next); otherwise it follows
  * the finger over the head. Auto-scroll goes no higher than [scrollFloor]
  * (the list's own scroll) and the list opens at [initialScroll]. [counter]
- * names the perf counters (`<counter>.start`, `.target`, `.end`).
+ * names the perf counters (`<counter>.start`, `.target`, `.end`). A heading [headingHeight] tall
+ * stands over the row at [headingAt] (0: none), and steps aside as a row does; [onDrop] hears
+ * whether a row landed [below] it. [landsUnder] lets a row from above land right under it.
  */
 export function useRowDrag({
   keys,
@@ -151,6 +167,9 @@ export function useRowDrag({
   scrollFloor,
   initialScroll,
   counter,
+  headingAt = 0,
+  headingHeight = 0,
+  landsUnder = true,
   onDrop: dropped,
 }: {
   keys: readonly string[];
@@ -162,21 +181,36 @@ export function useRowDrag({
   scrollFloor: number;
   initialScroll: number;
   counter: string;
-  onDrop: (key: string, from: number, to: number) => void;
+  headingAt?: number;
+  headingHeight?: number;
+  landsUnder?: boolean;
+  onDrop: (key: string, from: number, to: number, below: boolean) => void;
 }) {
   // The list's scroll, and the rows' (counted from the first row), which the drag works in.
   const { scrollRef, scroll: listScroll } = useListScroll(initialScroll);
+  // The scroll Legend List places its sticky headings by (its `sharedValues`). A value of its own,
+  // since the list also writes to it as it mounts, before it knows where it opened.
+  const stickyScroll = useSharedValue(initialScroll);
   const leadAt = useSharedValue(lead);
   const floorAt = useSharedValue(scrollFloor);
   const height = useSharedValue(0);
   const count = useSharedValue(keys.length);
-  const extent = useSharedValue(keys.length * rowHeight + bottomInset);
+  const headingRoom = headingAt > 0 ? headingHeight : 0;
+  const rowsExtent = keys.length * rowHeight + headingRoom + bottomInset;
+  const extent = useSharedValue(rowsExtent);
+  const heading = useSharedValue<ReorderHeading | null>(
+    headingAt > 0 ? { at: headingAt, height: headingHeight } : null,
+  );
+  const headingOffset = useSharedValue(0);
   useLayoutEffect(() => {
     count.set(keys.length);
-    extent.set(keys.length * rowHeight + bottomInset);
+    extent.set(rowsExtent);
     leadAt.set(lead);
     floorAt.set(scrollFloor);
-  }, [count, extent, leadAt, floorAt, keys.length, rowHeight, bottomInset, lead, scrollFloor]);
+  }, [count, extent, leadAt, floorAt, keys.length, rowsExtent, lead, scrollFloor]);
+  useLayoutEffect(() => {
+    heading.set(headingAt > 0 ? { at: headingAt, height: headingHeight } : null);
+  }, [heading, headingAt, headingHeight]);
   const scrolled = useCallback(() => {
     "worklet";
     return listScroll.get() - leadAt.get();
@@ -220,13 +254,13 @@ export function useRowDrag({
   }, [counter]);
 
   const onDrop = useCallback(
-    (key: string, from: number, to: number) => {
+    (key: string, from: number, to: number, below: boolean, moved: boolean) => {
       perfCount(`${counter}.end`);
       scheduleOnUI(settle, aside);
       landing.current = true;
       setDrag(null);
       rerender();
-      if (to !== from) droppedNow.current(key, from, to);
+      if (moved) droppedNow.current(key, from, to, below);
     },
     [aside, counter],
   );
@@ -241,15 +275,17 @@ export function useRowDrag({
       const to = canceled ? from : current.to;
       if (to !== current.to) aside.set({ from, to, live: true });
       // The lifted row settles into the gap it was dropped on, then the drop lands.
-      const slot = to * rowHeight;
+      const slot = reorderSlotTop({ from, to, rowHeight, heading: heading.get() });
+      const start = reorderLanding({ from, to: from, heading: heading.get() });
+      const landed = reorderLanding({ from, to, heading: heading.get() });
       liftedY.set(withTiming(slot, SETTLE));
       translation.set(
         withTiming(slot - scrolled() - anchor.get(), SETTLE, () => {
-          scheduleOnRN(onDrop, key, from, to);
+          scheduleOnRN(onDrop, key, start.index, landed.index, landed.below, to !== from);
         }),
       );
     },
-    [session, aside, liftedY, translation, scrolled, anchor, onDrop, rowHeight],
+    [session, aside, heading, liftedY, translation, scrolled, anchor, onDrop, rowHeight],
   );
 
   // The dragged row left the list (it started playing, or was removed): its drag ends where it began.
@@ -287,32 +323,48 @@ export function useRowDrag({
     "worklet";
     const current = session.get();
     if (current === null) return;
-    const to = reorderTarget({
-      from: current.start,
-      distance: translation.get() + scrolled() - current.startScroll,
+    const to = reorderSlotTarget({
+      top: current.start + translation.get() + scrolled() - current.startScroll,
+      from: current.from,
       rowHeight,
       count: count.get(),
+      heading: heading.get(),
+      landsUnder,
     });
     if (to === current.to) return;
     session.set({ ...current, to });
     aside.set({ from: current.from, to, live: true });
     scheduleOnRN(onTarget);
-  }, [session, translation, scrolled, count, aside, onTarget, rowHeight]);
+  }, [session, translation, scrolled, count, heading, landsUnder, aside, onTarget, rowHeight]);
 
   const begin = useCallback(
     (key: string, index: number, base: number) => {
       "worklet";
       const at = scrolled();
-      session.set({ key, start: index, startScroll: at, base, from: index, to: index });
-      aside.set({ from: index, to: index, live: true });
+      const slot = reorderSlot(index, heading.get());
+      const top = reorderSlotTop({ from: slot, to: slot, rowHeight, heading: heading.get() });
+      session.set({ key, start: top, startScroll: at, base, from: slot, to: slot });
+      aside.set({ from: slot, to: slot, live: true });
       translation.set(0);
-      anchor.set(index * rowHeight - at);
+      anchor.set(top - at);
       lifted.set(key);
-      liftedY.set(index * rowHeight);
+      liftedY.set(top);
       waiting.set(null);
       scheduleOnRN(onBegin, key);
     },
-    [scrolled, session, aside, translation, anchor, lifted, liftedY, waiting, onBegin, rowHeight],
+    [
+      scrolled,
+      session,
+      aside,
+      heading,
+      translation,
+      anchor,
+      lifted,
+      liftedY,
+      waiting,
+      onBegin,
+      rowHeight,
+    ],
   );
 
   const move = useCallback(
@@ -348,6 +400,10 @@ export function useRowDrag({
     if (next === now) return;
     scrollTo(scrollRef, 0, next + leadAt.get(), false);
     listScroll.set(next + leadAt.get());
+    // Set here, a sticky heading moves in the same frame as the rows. Fabric runs the scroll inside
+    // a mount batch, and what its scroll event moves waits for the next one: the heading rode up
+    // with the rows and jumped back at every step.
+    stickyScroll.set(next + leadAt.get());
     follow();
     retarget();
   }, false);
@@ -364,12 +420,28 @@ export function useRowDrag({
     },
   );
 
+  // The heading glides aside as a row does.
+  useAnimatedReaction(
+    () => {
+      const current = aside.get();
+      const at = heading.get()?.at;
+      return current.live && at !== undefined
+        ? reorderShift({ index: at, from: current.from, to: current.to })
+        : null;
+    },
+    (shift, before) => {
+      if (shift === null || shift === before) return;
+      headingOffset.set(withTiming(shift * rowHeight, STEP_ASIDE));
+    },
+  );
+
   // After the render a drop landed in, every row is in its place for the new
   // order: offsets reset, and the next drag can start.
   useLayoutEffect(() => {
     if (!landing.current) return;
     landing.current = false;
     for (const offset of rows.current) offset.set(0);
+    headingOffset.set(0);
     scheduleOnUI(rest, aside, lifted);
   });
 
@@ -384,9 +456,10 @@ export function useRowDrag({
   useLayoutEffect(
     () => () => {
       scheduleOnUI(cancelDrag, session, aside, lifted, waiting, translation);
+      headingOffset.set(0);
       setDrag(null);
     },
-    [session, aside, lifted, waiting, translation],
+    [session, aside, lifted, waiting, translation, headingOffset],
   );
 
   const trackOffset = useCallback((offset: SharedValue<number>) => {
@@ -417,6 +490,7 @@ export function useRowDrag({
       rowHeight,
       session,
       aside,
+      heading,
       lifted,
       liftedY,
       translation,
@@ -432,6 +506,7 @@ export function useRowDrag({
       rowHeight,
       session,
       aside,
+      heading,
       lifted,
       liftedY,
       translation,
@@ -455,9 +530,11 @@ export function useRowDrag({
   return {
     drag,
     rowDrag,
+    headingOffset,
     liftedStyle,
     height,
     scroll: listScroll,
+    stickyScroll,
     scrollRef,
   };
 }
@@ -471,6 +548,7 @@ export function useDraggedRow(rowDrag: DragRows, key: string, index: number, ena
     rowHeight,
     session,
     aside,
+    heading,
     lifted,
     liftedY,
     waiting,
@@ -497,12 +575,16 @@ export function useDraggedRow(rowDrag: DragRows, key: string, index: number, ena
         const current = aside.get();
         offset.set(
           current.live
-            ? reorderShift({ index: next, from: current.from, to: current.to }) * rowHeight
+            ? reorderShift({
+                index: reorderSlot(next, heading.get()),
+                from: current.from,
+                to: current.to,
+              }) * rowHeight
             : 0,
         );
       });
     },
-    [rowIndex, aside, offset, rowHeight],
+    [rowIndex, aside, heading, offset, rowHeight],
   );
   // [index] as the row last rendered (a row mounting mid-drag steps aside at once); after that
   // the list moves it as its keys change (`placeRow`), whether or not the row renders again.
@@ -514,7 +596,11 @@ export function useDraggedRow(rowDrag: DragRows, key: string, index: number, ena
     () => {
       const current = aside.get();
       return current.live
-        ? reorderShift({ index: rowIndex.get(), from: current.from, to: current.to })
+        ? reorderShift({
+            index: reorderSlot(rowIndex.get(), heading.get()),
+            from: current.from,
+            to: current.to,
+          })
         : null;
     },
     (shift, before) => {
@@ -526,7 +612,7 @@ export function useDraggedRow(rowDrag: DragRows, key: string, index: number, ena
   // The dragged row's place in the list moved (the queue changed under the
   // drag): the gap it leaves moves with it.
   useAnimatedReaction(
-    () => rowIndex.get(),
+    () => reorderSlot(rowIndex.get(), heading.get()),
     (now, before) => {
       const current = session.get();
       if (before === null || current === null || current.key !== key || current.from === now) {
@@ -538,14 +624,12 @@ export function useDraggedRow(rowDrag: DragRows, key: string, index: number, ena
     },
   );
 
-  const style = useAnimatedStyle(() => ({
-    transform: [
-      {
-        translateY:
-          lifted.get() === key ? liftedY.get() - rowIndex.get() * rowHeight : offset.get(),
-      },
-    ],
-  }));
+  const style = useAnimatedStyle(() => {
+    if (lifted.get() !== key) return { transform: [{ translateY: offset.get() }] };
+    const slot = reorderSlot(rowIndex.get(), heading.get());
+    const top = reorderSlotTop({ from: slot, to: slot, rowHeight, heading: heading.get() });
+    return { transform: [{ translateY: liftedY.get() - top }] };
+  });
 
   const pan = usePanGesture(
     useMemo(

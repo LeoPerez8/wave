@@ -1,4 +1,5 @@
 import {
+  addedByYou,
   currentEntry,
   queueSongTrackId,
   type MixedSong,
@@ -569,10 +570,14 @@ export const markQueuedPlaylistItems = (
   });
 };
 
+/** Removes the songs under "Added by you" (that heading's Clear), as `removeQueueEntries` does. */
+export const clearAddedByYou = (): Promise<void> =>
+  removeQueueEntries(addedByYou(queueState.get()).map((entry) => entry.key));
+
 /**
- * Empties Up Next (its header's Clear) and says so on a toast whose Undo puts
- * it back as it was, with whatever was filling it (Core's `clearUpNext` and
- * `undoClearUpNext`). Does nothing when Up Next was already empty.
+ * Empties Up Next but for "Added by you" (its header's Clear) and says so on a toast whose Undo
+ * puts it back as it was, with whatever was filling it (Core's `clearUpNext` and
+ * `undoClearUpNext`). Does nothing when there was nothing to clear.
  */
 export const clearUpNext = async (): Promise<void> => {
   const before = queueState.get();

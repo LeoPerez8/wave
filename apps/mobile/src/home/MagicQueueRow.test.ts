@@ -243,7 +243,8 @@ const [{ HomeDiscoverRowsProvider, HomeSection }] = await loadWithStubs<
     `export const showToast = text => ${shared}.community.toast(text);`,
   ),
   "@/library/importPlaylists": stubModule(
-    `export const saveImportedPlaylist = (...args) => ${shared}.community.save(...args);`,
+    `export const saveImportedPlaylist = (...args) => ${shared}.community.save(...args);
+     export const offerImportUndo = () => false;`,
   ),
   "@/playback/actionTargets": stubModule(
     `export const targetEntries = async target => ${shared}.community.read(target);`,
