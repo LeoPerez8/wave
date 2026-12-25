@@ -32,16 +32,7 @@ import {
   type Run,
 } from "./history.ts";
 import { makeJudge, type Verdict } from "./judge.ts";
-import {
-  hashOf,
-  keep,
-  makerOf,
-  readKept,
-  stillKnown,
-  writeKept,
-  type Kept,
-  type Tried,
-} from "./memory.ts";
+import { hashOf, keep, makerOf, readKept, stillKnown, type Kept, type Tried } from "./memory.ts";
 import { readSuites, type Suite } from "./repo.ts";
 import { buildReport, inventoryOf, itemsOf, type FileResult } from "./report.ts";
 import { isEquivalent, pickBugs, shuffled, type Equivalent } from "./sample.ts";
@@ -354,7 +345,6 @@ const measureIn = async (copies: Copies) => {
   const kept = readKept(memory, maker, oldest);
   const { sources, possible, escaped, matching } = readSources(first, kept);
   if (values.inventory) return inventoryOf({ possible, escaped });
-  writeKept(memory, kept.values());
 
   const actions = readActions().catch((error: unknown) => ({
     falseFailures: null,
@@ -377,7 +367,7 @@ const measureIn = async (copies: Copies) => {
   const planned = new Set(fresh.map(({ of }) => of.file));
   let measured = 0;
   await inCopies(copies, [...refresh, ...fresh], async ({ of, known: before, bugs }, copy) => {
-    const verdicts: { bug: Bug; verdict: Verdict }[] = [];
+    const verdicts: { bug: Bug; only: ReadonlySet<string> | null; verdict: Verdict }[] = [];
     for (const { bug, only } of bugs) {
       const some = (tests: readonly string[]) =>
         only === null ? tests : tests.filter((test) => only.has(test));
@@ -393,10 +383,16 @@ const measureIn = async (copies: Copies) => {
         outOfTime += 1;
         return true;
       }
-      verdicts.push({ bug, verdict });
+      verdicts.push({ bug, only, verdict });
     }
-    const found = verdicts.flatMap(({ bug, verdict }): Tried[] => {
-      if (verdict.is === "uncounted") uncounted.push(verdict.why);
+    const unmet = new Set<string>();
+    const found = verdicts.flatMap(({ bug, only, verdict }): Tried[] => {
+      if (verdict.is === "uncounted") {
+        uncounted.push(verdict.why);
+        // The tests before still missed it. The new ones couldn't tell, so a later round asks again.
+        for (const test of only ?? []) unmet.add(test);
+        if (only !== null) return [{ bug, by: null }];
+      }
       if (verdict.is === "caught") return [{ bug, by: verdict.by }];
       return verdict.is === "missed" ? [{ bug, by: null }] : [];
     });
@@ -405,7 +401,8 @@ const measureIn = async (copies: Copies) => {
     // What is only brought up to date is as old as its first result.
     const at = planned.has(of.file) ? now : of.kept!.at;
     const { file, source } = of;
-    keep(memory, { file, at, maker, source, tests: [...of.tests.values()], bugs: all });
+    const tests = [...of.tests].flatMap(([test, hash]) => (unmet.has(test) ? [] : [hash]));
+    keep(memory, { file, at, maker, source, tests, bugs: all });
     results.push(resultOf(of, at, all));
     if (planned.has(file)) measured += 1;
     return true;

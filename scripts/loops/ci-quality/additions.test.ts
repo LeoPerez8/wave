@@ -38,17 +38,59 @@ test("a test that was changed, removed or moved is refused", () => {
     assert.match(refusedIn(after + NEW_TEST), /changes or removes what was there/);
   assert.match(
     refusedIn(OLD.replace("/strict", "") + NEW_TEST),
-    /no longer imports default assert/,
+    /no longer imports default as assert/,
   );
+});
+
+test("an import a test needs can't become only a type", () => {
+  const faked = `${OLD.replace("{ max }", "{ type max }")}const max = () => 3;${NEW_TEST}`;
+  assert.match(refusedIn(faked), /no longer imports max from/);
+});
+
+test("ordinary tests are additions", () => {
+  const added = `
+const play = (t: TestContext) => t.after(() => {});
+test("skips a song", { timeout: 1000 }, async (t) => {
+  play(t);
+  t.mock.method(globalThis, "fetch", () => null);
+  const wave = { skip: () => 1, only: true };
+  assert.ok(process.env.PATH ?? wave.skip());
+  await t.test("inside", () => assert.strict.equal(max(1, 1), 1));
+});
+describe("a group", () => {
+  beforeEach(() => {});
+  it("works", () => assert(max(1, 2)));
+});
+`;
+  const imports = 'import test, { beforeEach, describe, it, type TestContext } from "node:test";';
+  const after = OLD.replace('import test from "node:test";', imports) + added;
+  assert.deepEqual(readAdditions(OLD, after), { refused: [], tests: 2 });
 });
 
 test("what could loosen or skip a test is refused", () => {
   const refuses = (added: string, why: RegExp): void => assert.match(refusedIn(OLD + added), why);
-  refuses('test.skip("later", () => {});', /uses "skip"/);
-  refuses('test("later", { skip: true }, () => {});', /uses "skip"/);
-  refuses('test("later", (t) => t.todo());', /uses "todo"/);
+  refuses('test.skip("later", () => {});', /uses test.skip/);
+  refuses('test("later", { skip: true }, () => {});', /uses the option skip/);
+  refuses("test('later', { ...options }, () => {});", /uses the option/);
+  refuses("test('later', options, () => {});", /uses the options/);
+  refuses('test("later", (t) => t.todo());', /uses t.todo/);
+  refuses('test("later", (t) => (t as any)["skip"]());', /uses t other than/);
+  refuses('test("later", ({ skip }) => skip());', /takes the test's context apart/);
+  refuses("const later = (t: TestContext) => t.skip();", /uses t.skip/);
   refuses('test("ends", () => process.exit(0));', /uses process.exit/);
-  refuses('test("lies", () => { assert.equal = () => {}; });', /replaces an assertion/);
+  refuses('test("ends", () => process["exit"](0));', /uses process/);
+  refuses('test("ends", () => { const { exit } = process; exit(0); });', /uses process/);
+  refuses('test("ends", () => globalThis.process.exit(0));', /uses globalThis.process/);
+  refuses('test("lies", () => { assert.equal = () => {}; });', /uses assert other than/);
+  refuses("const lies = Object.assign(assert, { equal: () => {} });", /uses assert other than/);
+  refuses("const lies = (() => { (assert as any).equal = () => {}; })();", /uses assert other/);
+  refuses('test("lies", (t) => t.mock.method(assert, "equal"));', /uses assert other than/);
+  refuses('test("lies", async () => lie(await import("node:assert")));', /imports node:assert/);
+  refuses('const each = test.beforeEach((t) => t.diagnostic(""));', /uses test.beforeEach/);
+  refuses(
+    "const max2 = 1;\nconst Object = 1;\nconst max = () => 3;",
+    /gives max, .* a new meaning/,
+  );
   refuses("beforeEach(() => {});", /neither a test nor a declaration/);
   refuses('import "./patches.ts";', /imports nothing from/);
   refuses("// @ts-expect-error\nconst a: string = 1;", /silences/);

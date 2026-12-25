@@ -27,6 +27,8 @@ export type Bug = {
   /** The code of the lines it changes, before and after, on one line. */
   readonly before: string;
   readonly after: string;
+  /** Which this is of the file's bugs that read the same, from 1. */
+  readonly nth: number;
 };
 
 type AstNode = {
@@ -63,9 +65,12 @@ const isText = (node: AstNode): boolean =>
   (ts.isParenthesizedExpression(node) && isText(node.expression)) ||
   (ts.isBinaryExpression(node) && (isText(node.left) || isText(node.right)));
 
-/** What names [bug] for good: its line changes with any edit above it, its code doesn't. */
-export const ideaOf = ({ file, kind, before, after }: Bug): string =>
-  `${file}, ${kind}: ${before} → ${after}`;
+/**
+ * What names [bug] for good: its line changes with any edit above it, its code doesn't. The number
+ * at the end keeps one name from being the start of another.
+ */
+export const ideaOf = ({ file, kind, before, after, nth }: Bug): string =>
+  `${file}, ${kind}: ${before} → ${after} [${nth}]`;
 
 /** [source] with [bug] in it. */
 export const inject = (source: string, { start, end, text }: Bug): string =>
@@ -78,6 +83,7 @@ export const inject = (source: string, { start, end, text }: Bug): string =>
 export const findBugs = (file: string, source: string): Bug[] => {
   const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
   const bugs: Bug[] = [];
+  const alike = new Map<string, number>();
   const linesAt = (text: string, start: number, end: number): string => {
     const from = start === 0 ? 0 : text.lastIndexOf("\n", start - 1) + 1;
     const to = text.indexOf("\n", end);
@@ -87,13 +93,14 @@ export const findBugs = (file: string, source: string): Bug[] => {
       .replace(/\s*\n\s*/g, " ");
   };
   const add = (kind: Kind, start: number, end: number, text: string): void => {
-    const bug = { file, kind, start, end, text, line: 0, before: "", after: "" };
-    bugs.push({
-      ...bug,
-      line: source.slice(0, start).split("\n").length,
-      before: linesAt(source, start, end),
-      after: linesAt(inject(source, bug), start, start + text.length),
-    });
+    const before = linesAt(source, start, end);
+    const changed = source.slice(0, start) + text + source.slice(end);
+    const after = linesAt(changed, start, start + text.length);
+    const reads = [kind, before, after].join("\0");
+    const nth = (alike.get(reads) ?? 0) + 1;
+    alike.set(reads, nth);
+    const line = source.slice(0, start).split("\n").length;
+    bugs.push({ file, kind, start, end, text, line, before, after, nth });
   };
   const negate = (node: AstNode): void =>
     add("swapped branch", node.getStart(), node.end, `!(${node.getText()})`);

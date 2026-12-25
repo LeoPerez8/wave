@@ -1,7 +1,14 @@
 // What earlier rounds found, kept with the loop's history. A result counts only while the file, the
 // tests that reach it and the code that makes and judges bugs are as they were.
 import { createHash } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import type { Bug } from "./bugs.ts";
 
@@ -36,24 +43,31 @@ const MAKERS = [
 export const makerOf = (): string =>
   hashOf(...MAKERS.map((name) => readFileSync(join(import.meta.dirname, name), "utf8")));
 
-/** The kept results of [maker] from [file], the latest for each source file, and how many it read. */
+/**
+ * The kept results of [maker] from [file], the latest for each source file. Leaves in it only the
+ * latest of each maker since [oldest]: a round on a branch that judges another way mustn't cost
+ * main its results.
+ */
 export const readKept = (file: string, maker: string, oldest: number): Map<string, Kept> => {
-  const kept = new Map<string, Kept>();
+  const latest = new Map<string, Kept>();
   for (const line of existsSync(file) ? readFileSync(file, "utf8").split("\n") : []) {
     try {
       const one = JSON.parse(line) as Kept;
-      if (one.maker === maker && Date.parse(one.at) >= oldest) kept.set(one.file, one);
+      if (Date.parse(one.at) >= oldest) latest.set(`${one.maker} ${one.file}`, one);
     } catch {
       // A line cut short by a crash: that file is measured again.
     }
   }
-  return kept;
-};
-
-/** Leaves only [kept] in [file], so it doesn't grow forever. */
-export const writeKept = (file: string, kept: Iterable<Kept>): void => {
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, [...kept].map((one) => `${JSON.stringify(one)}\n`).join(""));
+  // Whole or not at all, also when the round is stopped here.
+  writeFileSync(
+    `${file}.new`,
+    [...latest.values()].map((one) => `${JSON.stringify(one)}\n`).join(""),
+  );
+  renameSync(`${file}.new`, file);
+  return new Map(
+    [...latest.values()].filter((one) => one.maker === maker).map((one) => [one.file, one]),
+  );
 };
 
 /** Adds a result as soon as it is known, so a round that is stopped loses nothing. */

@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import test, { type TestContext } from "node:test";
 
 const MAX = "export const max = (a: number, b: number) => (a > b ? a : b);";
-const IDEA = `scripts/ci/max.ts, flipped comparison: ${MAX} → ${MAX.replace("a > b", "a <= b")}`;
+const IDEA = `scripts/ci/max.ts, flipped comparison: ${MAX} → ${MAX.replace("a > b", "a <= b")} [1]`;
 const testOf = (name: string, body: string) => `test("${name}", () => ${body});\n`;
 const HEAD = `import assert from "node:assert/strict";
 import test from "node:test";

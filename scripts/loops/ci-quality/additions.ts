@@ -1,15 +1,22 @@
-// Whether a change to a test file only adds tests: what the CI quality loop may put in a PR.
+// Whether a change to a test file only adds tests: what the CI quality loop may put in a PR. New
+// code may use what decides a test (assert, node:test, process) only in the ways listed here, so a
+// new way around them is refused rather than missed. prove.ts also checks that every test there
+// was still passes.
 import { ts } from "./bugs.ts";
 
 type Node = {
   readonly kind: number;
   readonly text: string;
+  readonly parent: Node;
   readonly statements: readonly Node[];
   readonly expression: Node;
+  readonly arguments: readonly Node[];
+  readonly parameters: readonly Node[];
+  readonly properties: readonly Node[];
+  readonly type?: Node;
   readonly name?: Node;
   readonly propertyName?: Node;
-  readonly left: Node;
-  readonly operatorToken: Node;
+  readonly isTypeOnly?: boolean;
   readonly moduleSpecifier: Node;
   readonly importClause?: {
     readonly isTypeOnly: boolean;
@@ -19,29 +26,59 @@ type Node = {
   readonly getText: () => string;
 };
 
-const TESTS = new Set(["test", "it", "describe", "suite"]);
+const TESTS = new Set(["test", "it", "describe", "suite", "default"]);
+const HOOKS = new Set(["before", "beforeEach", "after", "afterEach"]);
 /** What keeps a test from running or from failing. */
-const LOOSENS = new Set(["skip", "todo", "only", "expectFailure", "skipIf", "runIf"]);
+const LOOSENS = new Set(["skip", "todo", "only", "runOnly", "expectFailure"]);
+const SAFE_OF_PROCESS = new Set(
+  "arch argv cpuUsage cwd env execPath hrtime memoryUsage pid platform version versions".split(" "),
+);
+/** Modules that lead to assert, the runner or the process by another name. */
+const LEADS_AROUND = /^(?:node:)?(?:process|module|vm|inspector|worker_threads)(?:\/|$)/;
+const DECIDES = /^(?:node:)?(?:assert|test)(?:\/|$)/;
 const SILENCED = /@ts-(?:ignore|expect-error|nocheck)|(?:oxlint|eslint)-disable/g;
 const MARKER = /^\/\/ ci: \w+/gm;
 
+type Import = {
+  readonly from: string;
+  /** "nothing" for a bare import, "default", "*" or the name the module gives it. */
+  readonly imported: string;
+  readonly local: string;
+  readonly isType: boolean;
+};
+
+const importsOf = ({ importClause: clause, moduleSpecifier: { text: from } }: Node): Import[] => {
+  if (clause === undefined) return [{ from, imported: "nothing", local: "", isType: false }];
+  const { isTypeOnly, name, namedBindings: bindings } = clause;
+  const one = (imported: string, local: string, isType = isTypeOnly): Import => ({
+    from,
+    imported,
+    local,
+    isType,
+  });
+  return [
+    ...(name === undefined ? [] : [one("default", name.text)]),
+    ...(bindings?.elements?.map((element) =>
+      one(
+        element.propertyName?.text ?? element.name!.text,
+        element.name!.text,
+        isTypeOnly || element.isTypeOnly === true,
+      ),
+    ) ?? (bindings === undefined ? [] : [one("*", bindings.name!.text)])),
+  ];
+};
+
+const keyOf = ({ from, imported, local, isType }: Import): string =>
+  `${isType ? "type " : ""}${imported}${local === imported || local === "" ? "" : ` as ${local}`} from ${from}`;
+
 const read = (source: string) => {
   const { statements } = ts.createSourceFile("a.ts", source, ts.ScriptTarget.Latest, true) as Node;
-  const imports = statements.filter((node) => ts.isImportDeclaration(node));
   return {
-    /** Each name an import gives the file. */
-    imported: new Set(
-      imports.flatMap(({ importClause: clause, moduleSpecifier }) => {
-        const bindings = clause?.namedBindings;
-        const names = [
-          ...(clause?.name === undefined ? [] : [`default ${clause.name.text}`]),
-          ...(bindings?.elements?.map((one) => one.getText().replace(/^type\s+/, "")) ??
-            (bindings === undefined ? [] : [bindings.getText()])),
-        ];
-        return (names.length === 0 ? ["nothing"] : names).map(
-          (name) => `${name} from ${moduleSpecifier.text}`,
-        );
-      }),
+    imports: new Map(
+      statements
+        .filter((node) => ts.isImportDeclaration(node))
+        .flatMap(importsOf)
+        .map((one) => [keyOf(one), one]),
     ),
     rest: statements.filter((node) => !ts.isImportDeclaration(node)),
   };
@@ -61,32 +98,150 @@ const isDeclaration = (node: Node): boolean =>
   ts.isTypeAliasDeclaration(node) ||
   ts.isInterfaceDeclaration(node);
 
-/** What in [node] could loosen a test. */
-const loosening = (node: Node): string[] => {
-  const found: string[] = [];
-  const visit = (at: Node): void => {
-    const named =
-      ts.isPropertyAccessExpression(at) ||
-      ts.isPropertyAssignment(at) ||
-      ts.isShorthandPropertyAssignment(at)
-        ? (at.name?.text ?? "")
-        : "";
-    if (LOOSENS.has(named)) found.push(`uses "${named}"`);
-    if (
-      ts.isPropertyAccessExpression(at) &&
-      /^process\.(?:exit|exitCode|abort)$/.test(at.getText())
-    )
-      found.push(`uses ${at.getText()}`);
-    if (
-      ts.isBinaryExpression(at) &&
-      at.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
-      /^assert\b/.test(at.left.getText())
-    )
-      found.push("replaces an assertion");
-    ts.forEachChild(at, visit);
-  };
+const isFunction = (node: Node): boolean =>
+  ts.isArrowFunction(node) || ts.isFunctionExpression(node);
+
+const walk = (node: Node, visit: (at: Node) => void): void => {
   visit(node);
+  ts.forEachChild(node, (child: Node) => walk(child, visit));
+};
+
+/** Whether [at] stands for a value, and isn't the name of a property or only in a type. */
+const isReference = (at: Node): boolean => {
+  if (!ts.isIdentifier(at)) return false;
+  const { parent } = at;
+  if (
+    (ts.isPropertyAccessExpression(parent) || ts.isPropertyAssignment(parent)) &&
+    parent.name === at
+  )
+    return false;
+  for (let up = parent; up !== undefined && !ts.isStatement(up); up = up.parent)
+    if (ts.isTypeNode(up) && !ts.isExpressionWithTypeArguments(up)) return false;
+  return true;
+};
+
+/** The property read from [at], or null when it is used in any other way. */
+const propertyOf = (at: Node): string | null =>
+  ts.isPropertyAccessExpression(at.parent) && at.parent.expression === at
+    ? at.parent.name!.text
+    : null;
+
+/** Whether [at] is only called, itself or something in it: `a()`, `a.b()`, `a.b.c()`. */
+const isOnlyCalled = (at: Node): boolean => {
+  let whole = at;
+  while (propertyOf(whole) !== null) whole = whole.parent;
+  return ts.isCallExpression(whole.parent) && whole.parent.expression === whole;
+};
+
+const isInDescribe = (at: Node): boolean => {
+  for (let up = at.parent; up !== undefined; up = up.parent)
+    if (
+      isFunction(up) &&
+      ts.isCallExpression(up.parent) &&
+      /^(?:describe|suite)$/.test(up.parent.expression.getText())
+    )
+      return true;
+  return false;
+};
+
+/** What in [node] could loosen a test: this one, or those there were. */
+const loosening = (node: Node, imports: Iterable<Import>): string[] => {
+  const asserts = new Set<string>();
+  /** What node:test gives, by its name here. */
+  const runner = new Map<string, string>();
+  for (const { from, imported, local, isType } of imports)
+    if (!isType && DECIDES.test(from)) {
+      if (from.includes("assert")) asserts.add(local);
+      else runner.set(local, imported);
+    }
+  const startsTest = (call: Node): boolean =>
+    ts.isCallExpression(call) &&
+    (TESTS.has(runner.get(call.expression.text) ?? "") ||
+      (ts.isPropertyAccessExpression(call.expression) &&
+        call.expression.name!.text === "test" &&
+        contexts.has(call.expression.expression.text)));
+  /** The names a test's own context goes by. */
+  const contexts = new Set<string>();
+  const found: string[] = [];
+  walk(node, (at) => {
+    if (!isFunction(at) && !ts.isFunctionDeclaration(at)) return;
+    for (const parameter of at.parameters) {
+      const isContext =
+        /\b(?:Test|Suite)Context\b/.test(parameter.type?.getText() ?? "") ||
+        (parameter === at.parameters[0] && startsTest(at.parent));
+      if (!isContext) continue;
+      if (ts.isIdentifier(parameter.name)) contexts.add(parameter.name!.text);
+      else found.push("takes the test's context apart");
+    }
+  });
+
+  const why = (at: Node): string | null => {
+    const name = at.text;
+    const property = propertyOf(at);
+    const used = property === null ? name : `${name}.${property}`;
+    if (asserts.has(name)) return isOnlyCalled(at) ? null : `uses ${name} other than to assert`;
+    const given = runner.get(name);
+    if (given !== undefined) {
+      const isHook = HOOKS.has(property ?? given);
+      const isPlain = property === null && TESTS.has(given);
+      return isOnlyCalled(at) && (isPlain || (isHook && isInDescribe(at))) ? null : `uses ${used}`;
+    }
+    if (contexts.has(name)) {
+      if (property !== null) return LOOSENS.has(property) ? `uses ${used}` : null;
+      const { parent } = at;
+      return ts.isParameter(parent) || ts.isCallExpression(parent)
+        ? null
+        : `uses ${name} other than as the test's context`;
+    }
+    if (name === "process")
+      return property !== null && SAFE_OF_PROCESS.has(property) ? null : `uses ${used}`;
+    if (name === "globalThis" || name === "global") {
+      const { parent } = at;
+      // t.mock.method(globalThis, "fetch"), which ends with the test.
+      const mocked =
+        ts.isCallExpression(parent) && /^\w+\.mock\.\w+$/.test(parent.expression.getText())
+          ? parent.arguments[1]?.text
+          : undefined;
+      const reached = property ?? mocked ?? "process";
+      return reached === "process" ? `uses ${used}` : null;
+    }
+    return name === "eval" || name === "Function" || name === "require" ? `uses ${name}` : null;
+  };
+
+  walk(node, (at) => {
+    if (isReference(at)) {
+      const said = why(at);
+      if (said !== null) found.push(said);
+    }
+    if (!ts.isCallExpression(at)) return;
+    if (at.expression.kind === ts.SyntaxKind.ImportKeyword) {
+      const [module] = at.arguments;
+      const from = module !== undefined && ts.isStringLiteralLike(module) ? module.text : null;
+      if (from === null || DECIDES.test(from) || LEADS_AROUND.test(from))
+        found.push(`imports ${from ?? "a module it doesn't name"}`);
+    }
+    if (!startsTest(at)) return;
+    const [, ...others] = at.arguments;
+    for (const one of others)
+      if (ts.isObjectLiteralExpression(one)) {
+        for (const option of one.properties)
+          if (option.name?.text === undefined || LOOSENS.has(option.name.text))
+            found.push(`uses the option ${option.getText()}`);
+      } else if (one !== others.at(-1)) found.push(`uses the options ${one.getText()}`);
+  });
   return found;
+};
+
+/** The names [node], a declaration, gives the whole file. */
+const declaredBy = (node: Node): string[] => {
+  if (!ts.isVariableStatement(node)) return node.name === undefined ? [] : [node.name.text];
+  const names: string[] = [];
+  walk(node, (at) => {
+    if (isFunction(at)) return;
+    if ((ts.isVariableDeclaration(at) || ts.isBindingElement(at)) && ts.isIdentifier(at.name))
+      names.push(at.name!.text);
+  });
+  return names;
 };
 
 /**
@@ -101,11 +256,24 @@ export const readAdditions = (
   const old = read(before ?? "");
   const now = read(after);
   const refused: string[] = [];
-  for (const name of old.imported)
-    if (!now.imported.has(name)) refused.push(`no longer imports ${name}`);
-  for (const name of now.imported)
-    if (!old.imported.has(name) && name.startsWith("nothing from"))
+  const usedBefore = new Set<string>();
+  for (const node of old.rest)
+    walk(node, (at) => {
+      if (isReference(at)) usedBefore.add(at.text);
+    });
+  const takesName = (name: string): void => {
+    if (usedBefore.has(name))
+      refused.push(`gives ${name}, which the tests there were use, a new meaning`);
+  };
+  for (const name of old.imports.keys())
+    if (!now.imports.has(name)) refused.push(`no longer imports ${name}`);
+  for (const [name, one] of now.imports) {
+    if (old.imports.has(name)) continue;
+    if (one.imported === "nothing")
       refused.push(`imports ${name}: what that does would reach the other tests`);
+    if (LEADS_AROUND.test(one.from) && !one.isType) refused.push(`imports ${name}`);
+    takesName(one.local);
+  }
   let next = 0;
   let tests = 0;
   for (const node of now.rest) {
@@ -114,9 +282,10 @@ export const readAdditions = (
       continue;
     }
     const [first = ""] = node.getText().split("\n");
-    refused.push(...loosening(node).map((why) => `${first} ${why}`));
+    refused.push(...loosening(node, now.imports.values()).map((why) => `${first} ${why}`));
     if (isTestCall(node)) tests += 1;
-    else if (!isDeclaration(node))
+    else if (isDeclaration(node)) declaredBy(node).forEach(takesName);
+    else
       refused.push(`${first} is neither a test nor a declaration, so it could change other tests`);
   }
   const gone = old.rest[next];

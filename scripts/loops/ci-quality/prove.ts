@@ -1,8 +1,9 @@
 /**
  * Shows that the tests a branch adds catch one bug, and prints the proof for the PR:
- *   node scripts/loops/ci-quality/prove.ts --bug "<case.idea>" [--line <n>] [--base origin/main]
+ *   node scripts/loops/ci-quality/prove.ts --bug "<case.idea>" [--base origin/main]
  * In a disposable copy of the branch's last commit, each changed test file must pass without the
- * bug, three times, and fail with it, twice. As it was before the branch, it must miss the bug. What
+ * bug, three times, and fail with it, twice. As it was before the branch, it must miss the bug, and
+ * every test it had must still pass. What
  * the tests add in CPU time must fit `limits.testSeconds` of definition.json.
  */
 import { readFileSync, writeFileSync } from "node:fs";
@@ -16,7 +17,6 @@ import { makeCopies, type Copies, type Ran } from "./copies.ts";
 const { values } = parseArgs({
   options: {
     bug: { type: "string", default: "" },
-    line: { type: "string" },
     base: { type: "string", default: "origin/main" },
     root: { type: "string", default: resolve(import.meta.dirname, "..", "..", "..") },
   },
@@ -44,13 +44,20 @@ const findBug = (copy: string): Bug => {
       return stop(`--bug must be the round's case.idea; there is no file "${file}"`);
     }
   })();
-  const same = findBugs(file, source).filter(
-    (bug) =>
-      ideaOf(bug) === values.bug && (values.line === undefined || bug.line === Number(values.line)),
+  return (
+    findBugs(file, source).find((bug) => ideaOf(bug) === values.bug) ??
+    stop("The code changed: this bug can't be put in it any more")
   );
-  if (same.length > 1)
-    stop(`Say which with --line: it can go in lines ${same.map(({ line }) => line).join(", ")}`);
-  return same[0] ?? stop("The code changed: this bug can't be put in it any more");
+};
+
+/** Those of [names] that [others] lacks, each as often as it is there. */
+const without = (names: readonly string[], others: readonly string[]): string[] => {
+  const left = [...others];
+  return names.filter((name) => {
+    const at = left.indexOf(name);
+    if (at !== -1) left.splice(at, 1);
+    return at === -1;
+  });
 };
 
 /** What the first failed test said, without the paths of this machine. */
@@ -94,8 +101,14 @@ const proofOf = async (copies: Copies, added: readonly Added[]): Promise<string>
     if (clean.some(({ result }) => result !== "passed")) stop(`${one.file} fails without the bug`);
     const [, median = 0] = clean.map(({ cpuSeconds }) => cpuSeconds).toSorted((a, b) => a - b);
     seconds += median;
-    if (one.before !== null) {
-      seconds -= (await run(one, { asBefore: true })).cpuSeconds;
+    const before = one.before === null ? null : await run(one, { asBefore: true });
+    const [{ passed }] = clean as [Ran];
+    if (without(passed, before?.passed ?? []).length === 0)
+      stop(`${one.file}: none of its new tests ran to the end`);
+    if (before !== null) {
+      const [lost] = without(before.passed, passed);
+      if (lost !== undefined) stop(`${one.file}: "${lost}" no longer runs to the end`);
+      seconds -= before.cpuSeconds;
       if ((await run(one, { asBefore: true, withBug: true })).result !== "passed")
         stop(`${one.file} caught the bug before this branch`);
     }

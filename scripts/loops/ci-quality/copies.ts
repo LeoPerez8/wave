@@ -105,6 +105,8 @@ const environment = (dir: string, packages: string, deadline: number): NodeJS.Pr
 
 export type Ran = {
   readonly result: "passed" | "failed" | "stopped";
+  /** The names of the tests that passed, without those skipped. */
+  readonly passed: readonly string[];
   /** The test files that failed, as far as the run named them. */
   readonly failed: readonly string[];
   /** The CPU time its Node processes used: unlike the clock, a busy PC hardly changes it. */
@@ -263,6 +265,7 @@ export const makeCopies = async (
           const failed = new Set<string>();
           let failing = false;
           const said: string[] = [];
+          const passed: string[] = [];
           let rest = "";
           child.stdout.setEncoding("utf8");
           child.stdout.on("data", (chunk: string) => {
@@ -271,6 +274,8 @@ export const makeCopies = async (
             for (const line of lines) {
               if (/^\s*(?:not )?ok /.test(line))
                 failing = /^\s*not ok /.test(line) && !/# (?:TODO|SKIP)\b/.test(line);
+              const ok = /^\s*ok \d+ - (.*)$/.exec(line)?.[1];
+              if (ok !== undefined && !/# (?:TODO|SKIP)\b/.test(ok)) passed.push(ok);
               const at = failing ? /^\s*location: '(.+?):\d+:\d+'/.exec(line)?.[1] : undefined;
               if (failing && said.length < MAX_SAID) said.push(line.trimEnd());
               if (at !== undefined) failed.add(at.replaceAll("\\\\", "/").replaceAll("\\", "/"));
@@ -295,6 +300,7 @@ export const makeCopies = async (
                 .split("\n")
                 .reduce((sum, each) => sum + Number(each), 0),
               said: said.join("\n"),
+              passed,
               result: stopped ?? (code === 0 ? "passed" : "failed"),
               failed: tests.filter((test) => [...failed].some((at) => at.endsWith(`/${test}`))),
             });

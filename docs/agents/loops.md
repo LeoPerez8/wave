@@ -302,7 +302,7 @@ system's temporary folder, which the round deletes. The next round deletes what 
   `coverage.maxAgeDays`, by the content of the file and of the tests that reach it. A changed file
   starts over. A new or changed test meets only the bugs the others missed, and a caught bug is
   tried again when the test that caught it changed. A change to how bugs are made or judged
-  (`MAKERS` in `memory.ts`) drops everything. A change to another file the test runs isn't noticed
+  (`MAKERS` in `memory.ts`) starts everything over, on the branch that has it and then on main. A change to another file the test runs isn't noticed
   until the result is too old.
 - **A bug is tried with the tests that run its code,** which each test's coverage says
   (`coverage.ts`). When nobody can tell what a test ran, it is tried too.
@@ -326,7 +326,7 @@ system's temporary folder, which the round deletes. The next round deletes what 
 ### Adding the missing test
 
 An `improve` round's `case` is the missed bug to work on: `idea` is its file, kind and change, and
-`line` is where it was. It comes from the item with the largest weighted gap. In it, the file the most
+`line` is where it was. The number that ends the idea tells apart bugs that read the same. It comes from the item with the largest weighted gap. In it, the file the most
 `fix/` PRs changed comes first, then a file some test already reaches, then the file's name. A case
 in the `idea` of an earlier attempt is never named again.
 
@@ -352,14 +352,14 @@ with `case.idea` word for word, the line, the item's score and the steps below, 
 
    ```sh
    node scripts/loops/ci-quality/check.ts
-   node scripts/loops/ci-quality/prove.ts --bug "<case.idea>" --line <case.line>
+   node scripts/loops/ci-quality/prove.ts --bug "<case.idea>"
    ```
 
-   `check.ts` allows only new tests, and what they use, in test files. It refuses any other file, a
-   test that was changed or removed, a skipped one and a loop's own file. `prove.ts` puts the
-   named bug in a disposable copy: the test must fail with it twice and pass without it three times.
-   It also holds the CPU time the tests add to `limits.testSeconds`. If the line has moved, leave
-   `--line` out.
+   `check.ts` allows only new tests, and what they use, in test files. New code may use `assert`,
+   node:test and `process` only in the ways `additions.ts` lists, so it may refuse an unusual but
+   honest test: write it another way. `prove.ts` puts the named bug in a disposable copy: the test
+   must fail with it twice and pass without it three times, and every test the file had must still
+   run and pass. It also holds the CPU time the tests add to `limits.testSeconds`.
 
 4. Have a chat that didn't write the test review it. Give it the ticket and the PR's diff, and ask
    whether the test states behaviour someone would notice, whether it would survive a rewrite of the

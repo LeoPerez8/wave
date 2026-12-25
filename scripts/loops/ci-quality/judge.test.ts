@@ -35,6 +35,7 @@ const judged = async (
         failed: result === "failed" ? files : [],
         cpuSeconds: 0,
         said: "",
+        passed: [],
         trace: "",
       };
     },
@@ -62,6 +63,13 @@ test("a bug is caught only by a test that fails with it, twice, and passes witho
   assert.equal(await is("stopped"), "uncounted");
   assert.equal(await is("failed", "passed", "stopped"), "uncounted");
   assert.equal(await is("failed", "stopped"), "uncounted");
+});
+
+test("a test that can't tell doesn't keep the next one from catching the bug", async (t) => {
+  const tests = ["flaky.test.ts", "a.test.ts"];
+  const { verdict } = await judged(t, ["failed", "failed", "failed", "passed", "failed"], tests);
+  assert.deepEqual(verdict, { is: "caught", by: ["a.test.ts"] });
+  assert.equal((await judged(t, ["failed", "failed", "passed"], tests)).verdict.is, "uncounted");
 });
 
 test("slow tests run last, and not at all when another one catches the bug", async (t) => {

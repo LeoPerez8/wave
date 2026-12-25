@@ -57,6 +57,7 @@ if (copy && process.env.WAVE_TRACE_FILE) {
         .filter(({ url }) => url.startsWith(copy))
         .map(({ url, functions }) => ({
           path: decodeURIComponent(url.slice(copy.length).replace(/[?#].*$/, "")),
+          added: `\n\n//# sourceURL=${url}`.length,
           ranges: functions.flatMap(({ ranges }) =>
             ranges.map(({ startOffset, endOffset, count }) => [startOffset, endOffset, count]),
           ),

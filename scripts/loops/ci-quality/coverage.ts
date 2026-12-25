@@ -5,6 +5,8 @@ import type { Bug } from "./bugs.ts";
 /** One process's line: the scripts of the copy it loaded, with V8's block coverage of each. */
 type Loaded = {
   readonly path: string;
+  /** What Node adds at the end of a TypeScript file: a comment with its address. */
+  readonly added: number;
   readonly ranges: readonly (readonly [start: number, end: number, count: number])[];
 };
 
@@ -43,11 +45,13 @@ export const readTrace = (
   const ran = new Set<string>();
   const loaded = new Set<string>();
   for (const line of ended)
-    for (const { path, ranges } of JSON.parse(line) as Loaded[]) {
+    for (const { path, added, ranges } of JSON.parse(line) as Loaded[]) {
       loaded.add(path);
       // A script compiled another way, as a render test does with a screen, has other offsets:
       // any of its code may have run. Node's own type stripping keeps them.
-      const whole = Math.max(...ranges.map(([, end]) => end)) === lengthOf(path);
+      const length = lengthOf(path) ?? NaN;
+      const end = Math.max(...ranges.map(([, to]) => to));
+      const whole = end === length || end === length + added;
       for (const bug of bugs.get(path) ?? [])
         if (!whole || wasRun(bug.start, ranges)) ran.add(placeOf(bug));
     }

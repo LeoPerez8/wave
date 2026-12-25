@@ -396,8 +396,30 @@ test("min", () => assert.deepEqual([min(1, 2), min(2, 1)], [1, 1]));`,
   const lines = readFileSync(kept, "utf8");
   writeFileSync(kept, lines.replace(/"maker":"\w+"/g, '"maker":"other"'));
   assert.match(seen(run("--files", "1")), /, 1 measured tonight/);
+  // They still count for the branch that judges that way.
+  const others = readFileSync(kept, "utf8").match(/"maker":"other"/g);
+  assert.equal(others?.length, 4);
   writeFileSync(kept, lines.replace(/"at":"[^"]+"/g, '"at":"2026-01-01T00:00:00Z"'));
   assert.match(seen(run("--files", "1")), /, 1 measured tonight/);
+});
+
+test("a new test that can't tell leaves a missed bug missed", (t) => {
+  const { "package.json": manifest } = FILES;
+  const { git, write, run } = setUp(t, {
+    "package.json": manifest,
+    "packages/core/src/index.ts": "",
+    "scripts/ci/one.ts": "export const one = true;\nexport const two = () => one && one;\n",
+    "scripts/ci/one.test.ts": 'import "./one.ts";',
+  });
+  const missed = missedIn(run());
+  assert.ok(missed.length > 0);
+  write("scripts/ci/broken.test.ts", 'import "./one.ts";\nthrow new Error("not here");');
+  git("add", ".");
+  git("commit", "-qm", "Add a broken test");
+  for (const report of [run(), run()]) {
+    assert.deepEqual(missedIn(report), missed);
+    assert.ok(report.notes.some((note) => note.includes("broken.test.ts then failed")));
+  }
 });
 
 test("a file many tests reach is tried with those that run the changed code", (t) => {

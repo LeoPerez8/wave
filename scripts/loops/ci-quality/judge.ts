@@ -134,6 +134,7 @@ export const makeJudge = (
     if (Date.now() >= deadline) return { is: "out of time" };
     if (runs.length === 0) return { is: "missed" };
     if (!(await putIn())) return { is: "copy broken" };
+    let doubt: string | null = null;
     for (const tests of runs) {
       const first = await run(copy, suite, tests);
       if (first === null) return { is: "out of time" };
@@ -149,14 +150,17 @@ export const makeJudge = (
       }
       const without = await clean.get(key);
       if (without === null || without === undefined) return { is: "out of time" };
-      if (without.result !== "passed")
-        return { is: "uncounted", why: `${named(by)} then failed without the bug too` };
+      const passes = without.result === "passed";
       if (!(await putIn())) return { is: "copy broken" };
-      const again = await run(copy, suite, by);
-      if (again === null) return { is: "out of time" };
-      if (again.result === "failed") return { is: "caught", by };
-      return { is: "uncounted", why: `${named(by)} failed with the bug only once` };
+      if (passes) {
+        const again = await run(copy, suite, by);
+        if (again === null) return { is: "out of time" };
+        if (again.result === "failed") return { is: "caught", by };
+        if (!(await putIn())) return { is: "copy broken" };
+      }
+      // Another test may still catch it.
+      doubt ??= `${named(by)} ${passes ? "failed with the bug only once" : "then failed without the bug too"}`;
     }
-    return { is: "missed" };
+    return doubt === null ? { is: "missed" } : { is: "uncounted", why: doubt };
   };
 };
