@@ -35,9 +35,11 @@ import type { RowPage } from "@wave/client/db/database";
 import { shuffleAdders } from "@wave/client/db/shuffleAdders";
 import {
   removePlaylistImage,
+  restorePlaylistImage,
   selectPlaylistImageOriginal,
   setPlaylistImage,
   takeDeletedPlaylistImages,
+  takeRemovedPlaylistImages,
   type PlaylistImageFiles,
   type PlaylistImageOriginal,
 } from "@wave/client/db/playlistImages";
@@ -365,8 +367,14 @@ export interface PlaylistStore {
   readonly playlistImageOriginal: (
     id: number,
   ) => Effect.Effect<PlaylistImageOriginal | null, LibraryStoreError>;
-  /** Brings a playlist's mosaic back; returns its image's files (original too) to delete. */
-  readonly removePlaylistImage: (id: number) => Effect.Effect<readonly string[], LibraryStoreError>;
+  /** Brings a playlist's mosaic back; returns the removal, for its Undo (null: it had no image). */
+  readonly removePlaylistImage: (id: number) => Effect.Effect<number | null, LibraryStoreError>;
+  /** Undo of the removal [removal], unless the playlist has another image or is gone. */
+  readonly restorePlaylistImage: (removal: number) => Effect.Effect<void, LibraryStoreError>;
+  /** The removed images' files, returned once to delete, but those of the removals [undoable]. */
+  readonly takeRemovedPlaylistImages: (
+    undoable: ReadonlySet<number>,
+  ) => Effect.Effect<readonly string[], LibraryStoreError>;
   /** Deleted playlists' image files, returned once to delete, but those of [undoable]. */
   readonly takeDeletedPlaylistImages: (
     undoable: ReadonlySet<number>,
@@ -726,6 +734,12 @@ export const playlistStore = ({
 
     removePlaylistImage: (id) =>
       writeAttempt("remove the playlist's image", () => removePlaylistImage(db, id)),
+
+    restorePlaylistImage: (removal) =>
+      writeAttempt("bring back the playlist's image", () => restorePlaylistImage(db, removal)),
+
+    takeRemovedPlaylistImages: (undoable) =>
+      writeAttempt("tidy removed playlist images", () => takeRemovedPlaylistImages(db, undoable)),
 
     takeDeletedPlaylistImages: (undoable) =>
       writeAttempt("tidy deleted playlists' images", () => takeDeletedPlaylistImages(db, undoable)),

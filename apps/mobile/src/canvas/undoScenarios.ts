@@ -140,7 +140,7 @@ const playlistImageRemoved = async (playlist: PlaylistRow): Promise<void> => {
   playlistsChanged([playlist.id]);
   await playlistShown(playlist);
   await removePlaylistImage(playlist.id);
-  await undoToast((text) => text.playlists.imageRemoved);
+  await redrawn();
 };
 
 /** Gives the first playlist the Library's first 24 songs, as an import's Replace would. */

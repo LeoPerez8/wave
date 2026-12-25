@@ -1,7 +1,7 @@
 /**
  * Undo of what a list takes away (docs/spec.md, "Undo"), through the store and the toast: recent
- * searches, Recognized songs, Disliked songs, an add to a playlist, the Graveyard and deleted
- * playlists.
+ * searches, Recognized songs, Disliked songs, an add to a playlist, the Graveyard, a
+ * playlist's image and deleted playlists.
  */
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
@@ -444,4 +444,51 @@ test("Wave closed with the toast showing: the next start confirms the delete, on
   stop();
   assert.equal(edits, 1);
   assert.deepEqual(listed(), ["Gym"]);
+});
+
+/** Whether the playlist [id] shows an image of its own. */
+const hasImage = (id: number) => read((store) => store.getPlaylist(id))?.playlist.hasImage;
+
+test("a removed image comes back with Undo, and its files go only once its toast has", async () => {
+  const { gym } = await twoPlaylists();
+  const original = () => read((store) => store.playlistImageOriginal(gym));
+  const before = original();
+  await playlists.removePlaylistImage(gym);
+  assert.deepEqual(shownToast(), ["Imagem removida", "Desfazer"]);
+  assert.equal(hasImage(gym), false);
+  // Other edits tidy images meanwhile.
+  playlists.playlistsChanged();
+  await settle();
+  assert.deepEqual(harness.images, []);
+  await undo();
+  assert.equal(hasImage(gym), true);
+  assert.deepEqual(original(), before);
+  assert.deepEqual(harness.images, []);
+
+  await playlists.removePlaylistImage(gym);
+  // Without an image there is nothing to remove, and the first toast stays.
+  await playlists.removePlaylistImage(gym);
+  void toast.showToast("Saved Mix");
+  await settle();
+  assert.deepEqual(harness.images, GYM_FILES);
+  assert.equal(hasImage(gym), false);
+});
+
+test("an image removed, then its playlist: neither Undo nor the next start leaves a file", async () => {
+  const { gym, drive } = await twoPlaylists();
+  await playlists.removePlaylistImage(gym);
+  await playlists.deletePlaylists([gym]);
+  await settle();
+  assert.deepEqual(harness.images, GYM_FILES);
+  await undo();
+  assert.equal(hasImage(gym), false);
+
+  // Wave closes with the toast showing.
+  harness.images = [];
+  await playlists.removePlaylistImage(drive);
+  await settle();
+  assert.deepEqual(harness.images, []);
+  restarted.primePlaylists();
+  await settle();
+  assert.deepEqual(harness.images, DRIVE_FILES);
 });
