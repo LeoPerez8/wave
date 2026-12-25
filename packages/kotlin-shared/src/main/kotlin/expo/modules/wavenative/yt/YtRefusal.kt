@@ -24,4 +24,14 @@ object YtRefusal {
     if (resolveReason in CLEAR_REASONS) return false
     return answers.none { it.status in CLEAR_STATUSES || it.reason?.let(CLEAR_WORDS::containsMatchIn) == true }
   }
+
+  /**
+   * True when a lookup [refused] tells nothing about the song because the connection gave out: a
+   * request got no answer, and none that was answered said anything against the video. Playback
+   * takes it as being offline (docs/spec.md, YT Music, Resume on reconnect).
+   */
+  fun unanswered(resolveReason: String?, answers: List<YtPlayerAttempt>): Boolean =
+    refused(resolveReason, answers) &&
+      answers.any { it.httpStatus == null } &&
+      answers.all { it.httpStatus == null || (it.httpStatus == 200 && (it.status == null || it.status == "OK")) }
 }

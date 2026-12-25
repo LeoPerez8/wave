@@ -908,27 +908,30 @@ export const UpNextList = memo(function UpNextList({
     () => Array.from({ length: dragCount }, (_, index) => entries[index]!.key),
     [entries, dragCount],
   );
-  const { drag, rowDrag, headingOffset, liftedStyle, height, scroll, scrollRef } = useRowDrag({
-    keys,
-    rowHeight,
-    bottomInset: endInset,
-    // Up Next opens at its start under the bar, which History scrolls no lower than.
-    lead: start + BAR,
-    bar: BAR,
-    keepLifted: true,
-    scrollFloor: openAt,
-    initialScroll: openAt,
-    counter: "upNext",
-    headingAt: split ? added : 0,
-    headingHeight: BAR,
-    // Shuffled, a drop only changes the order, and right under the heading changes none.
-    landsUnder: !shown.shuffle,
-    onDrop: (key, _from, to, below) => {
-      // Named by its neighbours, so a track change before the queue takes it keeps the order.
-      const move = upNextMove(shown, key, to, below);
-      onMove(move, moveQueueEntry(move));
-    },
-  });
+  const { drag, rowDrag, headingOffset, liftedStyle, height, scroll, stickyScroll, scrollRef } =
+    useRowDrag({
+      keys,
+      rowHeight,
+      bottomInset: endInset,
+      // Up Next opens at its start under the bar, which History scrolls no lower than.
+      lead: start + BAR,
+      bar: BAR,
+      keepLifted: true,
+      scrollFloor: openAt,
+      initialScroll: openAt,
+      counter: "upNext",
+      headingAt: split ? added : 0,
+      headingHeight: BAR,
+      // Shuffled, a drop only changes the order, and right under the heading changes none.
+      landsUnder: !shown.shuffle,
+      onDrop: (key, _from, to, below) => {
+        // Named by its neighbours, so a track change before the queue takes it keeps the order.
+        const move = upNextMove(shown, key, to, below);
+        onMove(move, moveQueueEntry(move));
+      },
+    });
+
+  const listValues = useMemo(() => ({ scrollOffset: stickyScroll }), [stickyScroll]);
 
   // Rows act through keyed handlers that read the entries on screen when they run.
   const onScreen = useRef({ entries, history, shown, listSelection, historySelection });
@@ -1226,6 +1229,7 @@ export const UpNextList = memo(function UpNextList({
           estimatedItemSize={rowHeight}
           initialScrollOffset={openAt}
           stickyHeaderIndices={sticky}
+          sharedValues={listValues}
           recycleItems
           // No anchor: Android's anchor held a long Up Next's end in place as the Queue first
           // showed, so the list jumped to its last rows and drew every row twice (#1488).
