@@ -19,7 +19,7 @@ import {
   type PlayEvent,
   UNKNOWN_SONG_TITLE,
 } from "@wave/core";
-import { and, desc, eq, inArray, isNotNull, isNull, max, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, max, sql, type SQL } from "drizzle-orm";
 
 import type { AlbumRow, SongRow } from "../types.ts";
 import { settlePlayWrite } from "./keptPlayTotals.ts";
@@ -216,6 +216,15 @@ export const endPlay = (db: LibraryDatabase, id: number, play: PlayEvent): boole
     return ended.some((row) => row.removed);
   });
 
+/** The ids of the song a queue's [trackId] plays, as a subquery; null for no song's id. */
+export const songsOfTrack = (trackId: string): SQL | null => {
+  const ref = parseTrackId(trackId);
+  if (ref === null) return null;
+  return ref.kind === "library"
+    ? sql`SELECT song_id FROM song_files WHERE track_id = ${ref.id}`
+    : sql`SELECT song_id FROM song_aliases WHERE alias = ${`v:${ref.videoId}`}`;
+};
+
 /**
  * Whether [play]'s song (#2468: its file and its videos are one) had a counted play that started
  * before it. By when they started, so the answer is the same however late it's read: once [play]
@@ -225,17 +234,42 @@ export const songPlayedBefore = (
   db: LibraryDatabase,
   play: Pick<PlayEvent, "trackId" | "startedAt">,
 ): boolean => {
-  const ref = parseTrackId(play.trackId);
-  if (ref === null) return false;
-  const songs =
-    ref.kind === "library"
-      ? sql`SELECT song_id FROM song_files WHERE track_id = ${ref.id}`
-      : sql`SELECT song_id FROM song_aliases WHERE alias = ${`v:${ref.videoId}`}`;
+  const songs = songsOfTrack(play.trackId);
+  if (songs === null) return false;
   return (
     db.all(sql`SELECT 1 FROM play_events
       WHERE song_id IN (${songs}) AND started_at < ${play.startedAt} AND counted = 1
         AND NOT removed LIMIT 1`).length > 0
   );
+};
+
+/**
+ * The first artist [play]'s song credits, by key, and whether a song crediting them had a counted
+ * play that started before it; null for a song with no known artist.
+ */
+export const artistPlayedBefore = (
+  db: LibraryDatabase,
+  play: Pick<PlayEvent, "trackId" | "startedAt">,
+): { readonly key: string; readonly played: boolean } | null => {
+  const songs = songsOfTrack(play.trackId);
+  if (songs === null) return null;
+  // A song with a file goes by its file's credit, any other by the one it keeps (`songCredits.ts`).
+  const [artist] = db.all<{ key: string; played: number }>(sql`
+    WITH credited AS (
+      SELECT ar.key, 0 AS kept, ta.position FROM song_files f
+        JOIN track_artists ta ON ta.track_id = f.track_id JOIN artists ar ON ar.id = ta.artist_id
+        WHERE f.song_id IN (${songs})
+      UNION ALL SELECT artist_key, 1, position FROM song_artists WHERE song_id IN (${songs})
+      ORDER BY 2, 3 LIMIT 1),
+    theirs AS (
+      SELECT f.song_id FROM artists ar JOIN track_artists ta ON ta.artist_id = ar.id
+        JOIN song_files f ON f.track_id = ta.track_id WHERE ar.key = (SELECT key FROM credited)
+      UNION SELECT song_id FROM song_artists WHERE artist_key = (SELECT key FROM credited))
+    SELECT key, EXISTS (
+      SELECT 1 FROM theirs t CROSS JOIN play_events e ON e.song_id = t.song_id
+      WHERE e.started_at < ${play.startedAt} AND e.counted = 1 AND NOT e.removed) AS played
+    FROM credited`);
+  return artist === undefined ? null : { key: artist.key, played: artist.played === 1 };
 };
 
 /** A recorded play with its row id. */

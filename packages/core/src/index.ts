@@ -1543,10 +1543,26 @@ export {
   magicPlay,
   magicPlayLine,
   magicPlaySummary,
+  magicRecommendation,
+  magicTurnedDownLine,
   parseMagicPlayLine,
+  parseMagicTurnedDownLine,
 } from "./magicPlayReport.ts";
+export {
+  MAGIC_DISCOVERY_MS,
+  magicDiscovery,
+  magicDiscoveryDue,
+  magicDiscoveryLine,
+  magicDiscoveryRates,
+  parseMagicDiscoveries,
+  parseMagicDiscoveryLine,
+  playedByChoice,
+  withMagicDiscovery,
+} from "./magicDiscovery.ts";
+export type { MagicDiscovery, MagicDiscoveryAfter } from "./magicDiscovery.ts";
 export type {
   MagicPlay,
+  MagicPlayFacts,
   MagicPlayRates,
   MagicPlayReport,
   MagicPlaySummary,

@@ -3,6 +3,8 @@ import type {
   BlackPlayerPlay,
   BlackPlayerTrack,
   ImportedPlays,
+  MagicDiscovery,
+  MagicDiscoveryAfter,
   PlayEvent,
   YtAlbumSong,
 } from "@wave/core";
@@ -13,6 +15,7 @@ import {
   latestPlay,
   recordPlay,
   songPlayedBefore,
+  artistPlayedBefore,
   updatePlay,
   endPlay,
   type RecordedPlay,
@@ -30,6 +33,7 @@ import {
   type ListeningHistoryRow,
 } from "@wave/client/db/listeningHistory";
 import { selectLatestCountedPlays, withStreamedPlays } from "@wave/client/db/favoritesList";
+import { discoveryAfter } from "@wave/client/db/magicDiscoveries";
 import { linkSongVideo } from "@wave/client/db/songs";
 import type { LibraryStoreAccess, LibraryStoreError } from "./libraryStoreAccess.ts";
 
@@ -39,6 +43,14 @@ export interface PlayStore {
   readonly songPlayedBefore: (
     play: Pick<PlayEvent, "trackId" | "startedAt">,
   ) => Effect.Effect<boolean, LibraryStoreError>;
+  /** [play]'s first artist by key, and whether a song of theirs had a counted play before it. */
+  readonly artistPlayedBefore: (
+    play: Pick<PlayEvent, "trackId" | "startedAt">,
+  ) => Effect.Effect<{ readonly key: string; readonly played: boolean } | null, LibraryStoreError>;
+  /** What the listener did with a song a Magic Queue introduced, in the days after. */
+  readonly discoveryAfter: (
+    found: MagicDiscovery,
+  ) => Effect.Effect<MagicDiscoveryAfter | null, LibraryStoreError>;
   /**
    * Stores the video a search found on the song [songId], known only from its plays (#2472),
    * merging the song that video already has; resolves to the song it is now.
@@ -231,6 +243,10 @@ export const playStore = (
     listeningHistoryChangedFrom,
     songPlayedBefore: (play) =>
       attempt("read whether a song was played before", (db) => songPlayedBefore(db, play)),
+    artistPlayedBefore: (play) =>
+      attempt("read whether an artist was played before", (db) => artistPlayedBefore(db, play)),
+    discoveryAfter: (found) =>
+      attempt("read what came of a Magic Queue discovery", (db) => discoveryAfter(db, found)),
 
     linkSongVideo: (songId, videoId) =>
       writeAttempt("store the video a song's search found", () =>

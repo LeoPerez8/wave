@@ -14,9 +14,12 @@ import {
   magicPlay,
   magicPlayLine,
   magicPlaySummary,
+  magicRecommendation,
   magicStandInHeld,
   magicStandInPlaced,
+  magicTurnedDownLine,
   parseMagicPlayLine,
+  parseMagicTurnedDownLine,
   parseMagicSession,
   rankRadioSongs,
   recordedPlayContext,
@@ -115,11 +118,12 @@ test("a play's line says where the queue started, the song's place and how it en
         at: { batch: 2, place: 3 },
         source: "stream",
         fit: "differs",
+        session: "random",
       },
       true,
       end(12_900, "skipped", true),
     ),
-    "Magic Queue play: start=search batch=2 place=3 source=stream new=yes genre=differs end=early-skip heard=12s",
+    "Magic Queue play: start=search batch=2 place=3 source=stream new=yes genre=differs end=early-skip heard=12s queue=144f0c62",
   );
 });
 
@@ -141,10 +145,11 @@ test("a line reads back from the log for every start, place, fit and ending", ()
             at: 0,
             level: "info",
             tag: "MagicQueue",
-            message: magicPlayLine(play, true, ended),
+            message: magicPlayLine({ ...play, session: "random" }, true, ended),
           });
           assert.deepEqual(parseMagicPlayLine(entry), {
             ...play,
+            queue: "144f0c62",
             isNew: true,
             ending,
             seconds: ended.play.listenedMs / 1000,
@@ -164,8 +169,14 @@ test("a pick weighed by the genre beside its tag says so, through a restart and 
   const besideOf = (id: string) => {
     const play = magicPlay(session, playOf(session, id))!;
     const line = magicPlayLine(play, false, end(200_000, "completed"));
-    const { isNew: _new, ending: _ending, seconds: _seconds, ...read } = parseMagicPlayLine(line)!;
-    assert.deepEqual(read, play);
+    const {
+      isNew: _new,
+      ending: _ending,
+      seconds: _seconds,
+      queue: _queue,
+      ...read
+    } = parseMagicPlayLine(line)!;
+    assert.deepEqual({ ...read, session: "session" }, play);
     return [play.fit, play.beside ?? null, / beside=\w+ /.exec(line)?.[0].trim() ?? null];
   };
   assert.deepEqual(["2", "3", "4"].map(besideOf), [
@@ -180,7 +191,9 @@ test("a pick weighed by the genre beside its tag says so, through a restart and 
 
 test("Next at 29 s is an early skip and at 31 s isn't", () => {
   const ending = (ms: number) =>
-    parseMagicPlayLine(magicPlayLine(first, false, end(ms, "skipped", true)))?.ending;
+    parseMagicPlayLine(
+      magicPlayLine({ ...first, session: "random" }, false, end(ms, "skipped", true)),
+    )?.ending;
   assert.equal(ending(29_000), "early-skip");
   assert.equal(ending(29_999), "early-skip");
   assert.equal(ending(31_000), "late-skip");
@@ -194,6 +207,7 @@ test("the session places its first song and each batch's songs, through a restar
     at: "first",
     source: "file",
     fit: "fits",
+    session: "session",
   });
   const places = ["2", "3", "4"].map((id) => magicPlay(session, playOf(session, id)));
   assert.deepEqual(
@@ -217,6 +231,7 @@ test("a streamed song says so, and its unknown genre too", () => {
     at: "first",
     source: "stream",
     fit: "unknown",
+    session: "session",
   });
 });
 
@@ -251,6 +266,7 @@ test("Continue Queue places its batches, not the songs of the queue it continues
     at: { batch: 1, place: 1 },
     source: "file",
     fit: "unknown",
+    session: session.id,
   });
 });
 
@@ -316,6 +332,7 @@ test("a DJ session names its start, and its opening song is the first", () => {
     at: "first",
     source: "file",
     fit: "unknown",
+    session: session.id,
   });
 });
 
@@ -389,5 +406,75 @@ test("a log without plays gives no rate", () => {
     byGenreFit: [],
     byBesideTag: [],
     firstByStart: [],
+    picks: { heardOut: null, newSongs: null, newHeardOut: null, newArtists: null, disliked: 0 },
+    sessions: { sessions: 0, songs: null, skipRuns: null, artistsPer10: null },
   });
+});
+
+test("a line's tags tell sessions and artists apart, and nothing else", () => {
+  const [one, other] = ["one", "other"].map((id) => {
+    const session = { ...started(), id };
+    const line = (key: string) =>
+      parseMagicPlayLine(
+        magicPlayLine(magicPlay(session, playOf(session, "1"))!, true, end(200_000, "completed"), {
+          artist: { key, isNew: true },
+          disliked: true,
+        }),
+      )!;
+    return [line("seed artist"), line("someone")] as const;
+  });
+  assert.equal(one![0].queue, one![1].queue);
+  assert.notEqual(one![0].queue, other![0].queue);
+  assert.notEqual(one![0].artist, one![1].artist);
+  assert.notEqual(one![0].artist, other![0].artist);
+  assert.equal(one![0].newArtist, true);
+  assert.equal(one![0].disliked, true);
+});
+
+test("a line from before the tags still reads", () => {
+  const old =
+    "Magic Queue play: start=home batch=1 place=2 source=file new=no genre=fits end=completed heard=9s";
+  assert.deepEqual(parseMagicPlayLine(old), {
+    start: "home",
+    at: { batch: 1, place: 2 },
+    source: "file",
+    fit: "fits",
+    isNew: false,
+    ending: "completed",
+    seconds: 9,
+  });
+});
+
+test("a recommendation turned down reads back, and a first song isn't one", () => {
+  const session = withBatch(started(), [song("2", "hiphop")]);
+  const picked = magicRecommendation(session, "2")!;
+  for (const how of ["removed", "disliked"] as const)
+    assert.equal(parseMagicTurnedDownLine(magicTurnedDownLine(picked, how)), how);
+  assert.equal(magicRecommendation(magicOpenedBy(session, "2"), "2"), null);
+  assert.equal(magicRecommendation(session, "3"), null);
+});
+
+test("the summary says how new songs and sessions went, from recommendations alone", () => {
+  const at = { batch: 1, place: 1 } as const;
+  const skip = { at, ending: "early-skip" } as const;
+  const { picks, sessions } = magicPlaySummary([
+    report({ isNew: true, ending: "early-skip", queue: "a" }),
+    report({ at, isNew: true, queue: "a", artist: "x", newArtist: true }),
+    report({ at, queue: "a", artist: "x", newArtist: false }),
+    report({ ...skip, isNew: true, queue: "b", artist: "x", newArtist: false }),
+    report({ ...skip, queue: "b", artist: "y", newArtist: false, disliked: true }),
+    // Another session's play between them breaks no run.
+    report({ at, queue: "a" }),
+    report({ ...skip, queue: "b" }),
+    // From before the tags: in no session.
+    report({ at }),
+  ]);
+  assert.deepEqual(picks, {
+    heardOut: 4 / 7,
+    newSongs: 2 / 7,
+    newHeardOut: 0.5,
+    newArtists: 0.25,
+    disliked: 1,
+  });
+  assert.deepEqual(sessions, { sessions: 2, songs: 1.5, skipRuns: 0.5, artistsPer10: 7.5 });
 });

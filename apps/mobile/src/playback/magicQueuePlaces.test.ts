@@ -69,6 +69,7 @@ const harness = {
   ranked: [] as { taste: unknown; signals: number }[],
   LibraryStore: service("LibraryStore", {
     songPlayedBefore: () => Effect.succeed(false),
+    artistPlayedBefore: () => Effect.succeed(null),
     removedPlaysAmong: (ids: readonly number[]) =>
       Effect.sync(() => harness.removed.filter((id) => ids.includes(id))),
   }),
@@ -273,7 +274,7 @@ test("a stand-in that starts and ends as it's queued has its line", async () => 
   assert.deepEqual(
     harness.lines.filter((line) => line.startsWith("Magic Queue play")),
     [
-      "Magic Queue play: start=home place=stand-in source=file new=yes genre=unknown end=completed heard=200s",
+      "Magic Queue play: start=home place=stand-in source=file new=yes genre=unknown end=completed heard=200s queue=c35f4cf7",
     ],
   );
 });

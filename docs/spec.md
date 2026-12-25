@@ -23,9 +23,11 @@ Wherever Wave picks the songs (Magic Queue, its Home section, DJ, Discover's mix
 - **Early-skip rate**, which should fall: of the songs Wave picked and played, the share skipped with Next within their first 30 seconds (Core's `MAGIC_SKIP_MS`).
 - **Discovery rate**, which should rise: of the same songs, the share the listener had never played before and heard to the end.
 
+Four more say why, or whether it lasted (#2904): **new songs heard to the end** (how well the queue takes its chances, apart from how many it takes), **discoveries played again by choice within seven days**, sessions with three early skips in a row, and the songs a session holds. Read every rate per listener too, as one can carry a total.
+
 Read them together. Playing only old favorites lowers skips and discovers nothing; playing only new songs does the opposite. A change is an improvement when it moves one number the right way and doesn't make the other worse.
 
-A spec or PR that changes how Wave picks songs says which number it should move, then compares the app log from before and after its release. Until there are enough plays to compare, call the gain a hypothesis. Magic Queue logs its plays (#2602; see "App log"), and `node scripts/queue-capture/magic-plays.ts <file from scripts/fetch-logs.sh>` prints both rates from a phone's log. They are the rates of the songs Magic Queue recommended; the song a queue opens on, which the listener usually picked, is counted apart. The other places have no measure yet.
+A spec or PR that changes how Wave picks songs says which number it should move, then compares the app log from before and after its release. Until there are enough plays to compare, call the gain a hypothesis. Magic Queue logs its plays (#2602; see "App log"), and `node scripts/queue-capture/magic-plays.ts <files from scripts/fetch-logs.sh>` prints them from a phone's log. They are the rates of the songs Magic Queue recommended; the song a queue opens on, which the listener usually picked, is counted apart. The other places have no measure yet.
 
 ## What belongs in the spec
 

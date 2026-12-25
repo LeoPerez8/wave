@@ -120,6 +120,13 @@ const replayedMix = (id: string): PlayContext => {
   return { kind, id: mix === "" ? null : mix };
 };
 
+/**
+ * Whether Wave picked the songs of a context of [kind]: a mix's (one played again too), or a
+ * Listening Party's, which others pick.
+ */
+export const isMixContext = (kind: string): boolean =>
+  MIXES.has(kind) || kind === REPLAY_PLAY_CONTEXT || kind === "party";
+
 /** What `recordedPlayContext` reads of the Magic Queue session playing, if any. */
 export interface RecordedSession {
   readonly id: string;

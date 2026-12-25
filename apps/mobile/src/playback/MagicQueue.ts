@@ -61,6 +61,7 @@ import {
   type MagicBatchOutcome,
   type MagicSeed,
   type MagicSeedSong,
+  type LogLevel,
   type MagicSession,
   type MagicSignalKind,
   type MagicSongLength,
@@ -121,6 +122,9 @@ import {
 import { MAGIC_RADIO_DEADLINE_MS } from "./songRadioSession";
 import { magicSignalsOf } from "./magicSongs";
 import { Player, playbackState } from "./Player";
+import { Storage } from "expo-sqlite/kv-store";
+
+import { createMagicDiscoveries } from "./magicDiscoveries";
 import { createMagicPlayLog } from "./magicPlayLog";
 import { onPlayEnded, onPlayStarted } from "./PlayHistory";
 import { Queue, queueState, toQueueTrack, type QueueTrack } from "./Queue";
@@ -1530,16 +1534,27 @@ export const layer = Layer.effectDiscard(
       );
     };
 
+    const readForLog = <A, E>(read: Effect.Effect<A, E>): Promise<A> =>
+      Effect.runPromise(
+        Effect.andThen(freeTurnEffect, read).pipe(
+          namedWork("Magic Queue play log"),
+          asBackgroundReads,
+        ),
+      );
+    const logLine = (level: LogLevel, message: string) => appLog(level, "MagicQueue", message);
+    const discoveries = createMagicDiscoveries({
+      storage: Storage,
+      after: (found) => readForLog(store.discoveryAfter(found)),
+      now: Date.now,
+      log: logLine,
+    });
     const playLog = createMagicPlayLog({
       session: activeMagicSession,
-      playedBefore: (play) =>
-        Effect.runPromise(
-          Effect.andThen(freeTurnEffect, store.songPlayedBefore(play)).pipe(
-            namedWork("Magic Queue play log"),
-            asBackgroundReads,
-          ),
-        ),
-      log: (level, message) => appLog(level, "MagicQueue", message),
+      playedBefore: (play) => readForLog(store.songPlayedBefore(play)),
+      artistPlayedBefore: (play) => readForLog(store.artistPlayedBefore(play)),
+      disliked: dislikedSongsNow,
+      discovered: discoveries.add,
+      log: logLine,
     });
 
     let previous = queueState.get();
@@ -1566,6 +1581,7 @@ export const layer = Layer.effectDiscard(
       const { added, removed, restored } = magicQueueEdits(session, before, state);
       teach("added", added);
       teach("removed", removed);
+      playLog.turnedDown(session, removed);
       unteachRemoved(session.id, restored);
       fork(fill);
       if (standInDue(session)) fork(standIn, "Magic Queue stand-in");
@@ -1594,6 +1610,7 @@ export const layer = Layer.effectDiscard(
           magicQueueMoods.subscribe(askAgain),
           onPlayStarted(playLog.started),
           onPlayEnded(playLog.ended),
+          onPlayEnded(() => void discoveries.settle()),
           onPlayEnded((end) => {
             // Removed from Listening History while it went on: it teaches nothing.
             const kind = end.removed ? null : magicPlaySignal(end);
