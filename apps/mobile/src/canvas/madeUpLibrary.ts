@@ -85,11 +85,14 @@ export const madeUpLibrary = (library: MadeUpLibrary) => {
 };
 
 /**
- * Marks every artist's photo as already looked up and not found, as a phone that had looked them
- * up would: the made-up artists exist nowhere, and the lookup that runs once the launch scan
- * ends would ask the network for each of them.
+ * Keeps the made-up songs' lookups off the network, as other scenarios do: lyrics and genre
+ * lookups off (a broad tag such as Indie would send each song to the genre pass), and every
+ * artist's photo counted as looked up and not found, since the lookup that runs once the launch
+ * scan ends would ask for each made-up artist.
  */
-export const madeUpArtistsLookedUp = async (): Promise<void> => {
+export const madeUpSongsLookedUp = async (): Promise<void> => {
+  const { setLyricsAndGenreLookupsEnabled } = await import("@/settings/lyricsAndGenre");
+  setLyricsAndGenreLookupsEnabled(false);
   const { canvasDatabase } = await import("./canvasDatabase");
   canvasDatabase().exec(
     `INSERT OR IGNORE INTO artist_photos (artist_key, outcome, checked_at)

@@ -52,7 +52,7 @@ const madeUpSongs = async (): Promise<void> => {
     song: () => ({ hasLyrics: true, explicit: "clean" }),
   });
   await readLibrary((store) => store.saveBatch(tracks, covers));
-  await (await import("./madeUpLibrary")).madeUpArtistsLookedUp();
+  await (await import("./madeUpLibrary")).madeUpSongsLookedUp();
 };
 
 /**
