@@ -193,6 +193,7 @@ export const searchLibrary = (db: LibraryDatabase, query: string): LibrarySearch
     trimmed,
     results.groups.find((group) => group.kind === "song")?.items ?? [],
     (hit) => ({ title: hit.name, artists: hit.also?.slice(0, 1) ?? [] }),
+    () => results.top?.name ?? null,
   );
   const best = named ?? results.top;
   const top: SearchResult | null =

@@ -1,10 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  foundByLyrics,
   geniusLyricsSearchRequest,
   isLyricPhraseQuery,
+  namedTopSource,
+  playableGeniusHits,
   queryNamesSong,
+  queryNearlyNamesTitle,
   topNamedSong,
+  type GeniusHitFound,
 } from "./index.ts";
 
 const tryMyLuck = { title: "Try My Luck", artists: ["WayV"] };
@@ -95,4 +100,87 @@ test("Genius isn't asked for a query that names a song", () => {
     geniusLyricsSearchRequest("under a pink moon", true, false)?.query,
     "under a pink moon",
   );
+});
+
+test("three or more words one letter off a title nearly name the song (#2882)", () => {
+  const heaven = { title: "Stranger Than Heaven", artists: ["Snoop Dogg"] };
+  assert.equal(queryNearlyNamesTitle("strange than heaven", heaven), true);
+  assert.equal(queryNearlyNamesTitle("strange than heaven snoop dogg", heaven), true);
+  assert.equal(queryNearlyNamesTitle("strange than heavens gate", heaven), false);
+  assert.equal(queryNearlyNamesTitle("strnge thn heaven", heaven), false);
+  assert.equal(queryNearlyNamesTitle("bad blook", { title: "Bad Blood", artists: [] }), false);
+});
+
+test("an exact name wins over one a letter off", () => {
+  const near = { title: "Love Me Not", artists: ["Ravyn Lenae"] };
+  const exact = { title: "Love Me Now", artists: ["John Legend"] };
+  const top = (songs: (typeof near)[], best: string | null = null) =>
+    topNamedSong(
+      "love me now",
+      songs,
+      (song) => song,
+      () => best,
+    );
+  assert.equal(top([near, exact]), exact);
+  assert.equal(top([near]), near);
+  assert.equal(top([near], "Love Me Now"), null);
+  assert.equal(namedTopSource("love me now", near, exact), "online");
+  assert.equal(namedTopSource("love me now", near, null), "library");
+});
+
+test("Genius's songs titled as typed weren't found by their lyrics", () => {
+  const hit = (id: number, title: string, artist: string) => ({
+    id,
+    title,
+    artist,
+    credit: artist,
+    url: "https://genius.com/1",
+    artworkUrl: null,
+  });
+  const hits = [
+    hit(1, "STRANGER THAN HEAVEN", "Lorien"),
+    hit(2, "Strange Than Heaven", "Someone"),
+    hit(3, "Another Song", "Someone"),
+  ];
+  assert.deepEqual(
+    foundByLyrics("strange than heaven", hits).map(({ id }) => id),
+    [3],
+  );
+});
+
+test("only Genius's songs that play show, joining at the end as they're found", () => {
+  const hits = Array.from({ length: 8 }, (_, index) => ({
+    id: index + 1,
+    title: "Song",
+    artist: "Artist",
+    credit: "Artist",
+    url: "https://genius.com/1",
+    artworkUrl: null,
+  }));
+  const split = (
+    found: Readonly<Record<number, GeniusHitFound>>,
+    options: { all?: boolean; library?: number; mayAsk?: boolean } = {},
+  ) => {
+    const answer = playableGeniusHits(hits, {
+      found: ({ id }) => found[id],
+      all: options.all ?? false,
+      inLibrary: ({ id }) => id === options.library,
+      mayAsk: options.mayAsk ?? true,
+    });
+    const ids = (list: readonly { readonly id: number }[]) => list.map(({ id }) => id);
+    return { ...answer, hits: ids(answer.hits), wanted: ids(answer.wanted) };
+  };
+  const nothing = { hits: [], wanted: [], more: false, failed: false };
+  assert.deepEqual(split({}), { ...nothing, wanted: [1, 2, 3, 4, 5], more: true });
+  // The third plays, but waits for the second so it isn't pushed down later.
+  const waiting = split({ 1: "playable", 3: "playable" });
+  assert.deepEqual([waiting.hits, waiting.wanted], [[1], [2, 4, 5]]);
+  // Missing songs give their places to the next, so later ones never become unreachable.
+  const gone = { 1: "missing", 2: "missing", 3: "missing", 4: "missing", 5: "missing" } as const;
+  assert.deepEqual(split(gone), { ...nothing, wanted: [6, 7, 8] });
+  assert.deepEqual(split({ 1: "playable" }, { all: true }).wanted, [2, 3, 4, 5, 6, 7, 8]);
+  // Failures keep theirs: a dead connection isn't asked for the whole list.
+  const down = { 1: "failed", 2: "failed", 3: "failed", 4: "failed", 5: "failed" } as const;
+  assert.deepEqual(split(down), { ...nothing, more: true, failed: true });
+  assert.deepEqual(split({}, { library: 7, mayAsk: false }), { ...nothing, hits: [7] });
 });

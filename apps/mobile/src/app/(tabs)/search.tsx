@@ -47,7 +47,8 @@ import {
 } from "@/playback/actionTargets";
 import {
   namedSongOnTop,
-  namesTopSong,
+  geniusCandidates,
+  namesTopResult,
   noLibraryResultsRow,
   RESULT_LIMIT,
   searchLayout,
@@ -63,6 +64,7 @@ import { expansionAfterTyping, NO_EXPANSION, showAllLyricsOf, showAllOf } from "
 import { useGeniusLyricsSearch } from "@/search/geniusLyricsSearch";
 import { playSearchSong } from "@/search/playSearchSong";
 import { openedSong, songOf, tapResultRow } from "@/search/resultTap";
+import { usePlayableGeniusHits } from "@/search/playableGeniusHits";
 import { geniusHitLookup } from "@/search/GeniusHitActions";
 import { geniusHitOpener } from "@wave/client/geniusHitMenu";
 import { openRecognize, recognizeAvailable } from "@/recognize/RecognizeCard";
@@ -261,24 +263,48 @@ const SearchContent = memo(function SearchContent({
     hits: local,
     submit: submitLyrics,
   } = useLocalLyricsSearch(query, library?.songs ?? NO_SONG_ROWS);
-  // Genius isn't asked for a query that names the song on top by its title.
-  const namesSong = matches !== null && namesTopSong(matches, view, query);
+  // Genius isn't asked for a query that names the song or album on top by its title.
+  const namesTop = matches !== null && namesTopResult(matches, view, query);
   const { state: geniusLyrics, retry: retryGeniusLyrics } = useGeniusLyricsSearch(
     query,
     libraryResults !== null,
-    namesSong,
+    namesTop,
   );
   // A Library artist on top, with Online, counts the songs their online page adds.
   const topArtist = matches?.top?.kind === "artist" ? matches.top.artist : null;
   const artistSongs = useTopArtistSongs(ytSection, topArtist, inLibrary?.hasSong ?? null);
   // Idle, loading and disabled all contribute the same empty Genius section.
-  const hits = geniusLyrics.status === "hits" ? geniusLyrics.hits : NO_GENIUS_HITS;
+  const geniusHits = geniusLyrics.status === "hits" ? geniusLyrics.hits : NO_GENIUS_HITS;
+  // Only songs Wave can play show (#2882). Their lookups wait for YT Music's songs, which leave
+  // out the ones Search already shows, and for a pill that shows Lyrics.
+  const lyricsShown = filters.length === 0 || filters.includes("lyrics");
+  const waiting = !lyricsShown || view?.loading === true;
+  const songsShown = filters.length === 0 || filters.includes("songs");
+  const candidates = useMemo(
+    () =>
+      waiting || matches === null
+        ? NO_GENIUS_HITS
+        : geniusCandidates(query, geniusHits, matches, placement.songs, local, songsShown),
+    [waiting, matches, query, geniusHits, placement.songs, local, songsShown],
+  );
+  const {
+    hits,
+    more: moreHits,
+    failed: lookupsFailed,
+    retry: retryLookups,
+  } = usePlayableGeniusHits(query, candidates, {
+    find,
+    all: expansion.lyrics || filters.includes("lyrics"),
+    mayAsk: block === null,
+  });
   const status =
     geniusLyrics.status === "signedOut" ||
     geniusLyrics.status === "offline" ||
     geniusLyrics.status === "failed"
       ? geniusLyrics.status
-      : null;
+      : lookupsFailed
+        ? "failed"
+        : null;
   const answers = useMemo(
     () => ({
       query,
@@ -292,6 +318,7 @@ const SearchContent = memo(function SearchContent({
       lyricsCurrent,
       topArtistSongs: artistSongs,
       onlineLyrics: hits,
+      moreOnlineLyrics: moreHits,
       onlineLyricsStatus: status,
     }),
     [
@@ -306,6 +333,7 @@ const SearchContent = memo(function SearchContent({
       lyricsCurrent,
       artistSongs,
       hits,
+      moreHits,
       status,
     ],
   );
@@ -323,6 +351,7 @@ const SearchContent = memo(function SearchContent({
     lyricsCurrent: currentLines,
     topArtistSongs,
     onlineLyrics,
+    moreOnlineLyrics,
     onlineLyricsStatus,
   } = ranking || displayed.filters === filters ? displayed : answers;
 
@@ -367,6 +396,7 @@ const SearchContent = memo(function SearchContent({
       sections,
       parts,
       currentLines,
+      moreOnlineLyrics,
     );
     // With nothing found, the library's line stays and Lyrics says why it has nothing online.
     const ours =
@@ -398,6 +428,7 @@ const SearchContent = memo(function SearchContent({
     language,
     lyricHits,
     onlineLyrics,
+    moreOnlineLyrics,
     onlineLyricsStatus,
     ytBlock,
     sections,
@@ -526,7 +557,7 @@ const SearchContent = memo(function SearchContent({
             onShowAllLyrics={showAllLyrics}
             onGeniusHit={openGeniusHit}
             pendingGeniusHit={pendingGeniusHit}
-            onRetryGenius={retryGeniusLyrics}
+            onRetryGenius={lookupsFailed ? retryLookups : retryGeniusLyrics}
             integrated={integrated}
             selection={selection}
           />
