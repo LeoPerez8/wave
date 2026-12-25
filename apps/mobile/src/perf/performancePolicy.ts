@@ -151,6 +151,12 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
       "The browser canvas replaces a playlist's songs with the Library's first ones; src/canvas never reaches an Android bundle.",
     capabilities: ["library/songStore.ts#listSongs"],
   },
+  "canvas/undoScenarios.ts#djCleared": {
+    howOften: "Once per canvas page load of ?state=undo-dj-cleared; never on the phone.",
+    reason:
+      "The browser canvas picks artists on DJ only when the Library has songs; src/canvas never reaches an Android bundle.",
+    capabilities: ["library/songStore.ts#listSongs"],
+  },
   "canvas/kindCards.tsx#showKindCards": {
     howOften: "Once per canvas page load of ?state=kind-cards; never on the phone.",
     reason:

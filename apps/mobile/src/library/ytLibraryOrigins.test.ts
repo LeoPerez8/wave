@@ -36,6 +36,7 @@ const [{ currentYtLibraryOrigins }] = await loadWithStubs<[typeof import("./ytLi
       });
     `),
     "@/log/appLog": nothing("appLog"),
+    "@/overlay/alert": nothing("showError"),
     "@/spotify/askSpotify": nothing("askSpotifyAccount"),
     "@/ytmusic/askYtMusic": nothing("askYtMusic"),
     "@/ytmusic/YtDownloads": nothing("runYtPlaylistDownloadAction"),

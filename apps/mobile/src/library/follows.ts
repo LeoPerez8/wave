@@ -6,7 +6,7 @@ import * as Effect from "effect/Effect";
 import { useCallback, useEffect } from "react";
 import { makeExternalStore } from "@wave/client/externalStore";
 import { showError } from "@/overlay/alert";
-import { showUndoToast } from "@/overlay/undoToast";
+import { offerUndo } from "@/overlay/undoToast";
 import { LibraryStore } from "./LibraryStore";
 
 import { appRuntime } from "./runtime";
@@ -92,28 +92,27 @@ export const setArtistFollow = async (
  */
 export const unfollowWithUndo = async (follow: FollowedArtist, text: string): Promise<void> => {
   const { library } = currentLocalisation().strings;
+  let unfollowedAt: number | null;
   try {
-    await setArtistFollow(follow, null);
+    unfollowedAt = await run((s) => s.unfollow(follow.name));
+    await followChanged(follow.name, null);
   } catch (error) {
     void showError(library.couldntUnfollow, error);
     return;
   }
-  void showUndoToast(
-    text,
-    () =>
-      void restoreArtistFollow(follow).catch((error: unknown) =>
-        showError(library.couldntFollow, error),
-      ),
-  );
+  // Unfollowed already, on another phone: there is nothing to bring back.
+  if (unfollowedAt === null) return;
+  const at = unfollowedAt;
+  void offerUndo(text, () => restoreArtistFollow(follow, at), library.couldntFollow);
 };
 /**
  * Undo after an unfollow: the same follow comes back, at its level and date,
  * unless the artist was followed again since; the stores show what's saved.
  */
-const restoreArtistFollow = async (follow: FollowedArtist): Promise<void> => {
+const restoreArtistFollow = async (follow: FollowedArtist, unfollowedAt: number): Promise<void> => {
   const value = await run((s) =>
     Effect.gen(function* () {
-      yield* s.restoreFollow(follow);
+      yield* s.restoreFollow(follow, unfollowedAt);
       return yield* s.getFollow(follow.name);
     }),
   );

@@ -19,7 +19,7 @@ import { currentLocalisation } from "@/localisation/localisation";
 import { WaveNative, type PlaylistPhoto } from "@/native/waveNative";
 
 import { showError } from "@/overlay/alert";
-import { showUndoToast } from "@/overlay/undoToast";
+import { offerUndo } from "@/overlay/undoToast";
 import { markQueuedPlaylistItems } from "@/playback/actions";
 
 import { countNotified } from "@wave/client/db/playlistWork";
@@ -187,28 +187,6 @@ const finishDeletes = async (): Promise<void> => {
   // Undo is over and the list as read still stands: their pins go now.
   const known = knownPlaylists();
   if (known !== undefined) dropGonePins(known, undoable);
-};
-
-/**
- * Shows [text] with an Undo that runs [undo], whose failure shows [failed]. [settle] runs once
- * Undo is over: done, or its toast gone, which then resolves true.
- */
-const offerUndo = async (
-  text: string,
-  undo: () => Promise<unknown>,
-  failed: string,
-  settle: () => unknown,
-): Promise<boolean> => {
-  let undone = false;
-  await showUndoToast(text, () => {
-    undone = true;
-    void undo()
-      .catch((error: unknown) => void showError(failed, error))
-      .finally(settle);
-  });
-  if (undone) return false;
-  await settle();
-  return true;
 };
 
 /**
@@ -447,15 +425,13 @@ export const showReplaceUndo = (
   if (replacements.length === 0) return;
   const ids = [...new Set(replacements.map(({ playlistId }) => playlistId))];
   const text = currentLocalisation().strings.playlists;
-  void showUndoToast(text.playlistReplaced, () => {
+  const undo = async (): Promise<void> => {
     stop(ids);
-    void edit((store) => store.undoPlaylistReplacements(replacements), ids)
-      .then(() => {
-        for (const { playlistId, added } of replacements)
-          markQueuedPlaylistItems(playlistId, added, true);
-      })
-      .catch((error: unknown) => showError(text.couldntRestore, error));
-  }).then(() => {
+    await edit((store) => store.undoPlaylistReplacements(replacements), ids);
+    for (const { playlistId, added } of replacements)
+      markQueuedPlaylistItems(playlistId, added, true);
+  };
+  void offerUndo(text.playlistReplaced, undo, text.couldntRestore, () => {
     // Another replace of the playlist may have its own by now.
     for (const { playlistId, added } of replacements)
       if (addedSinceReplace.get(playlistId) === added) addedSinceReplace.delete(playlistId);
@@ -501,11 +477,14 @@ export const removePlaylistItems = (
       const removedIds = removal.entries.map((entry) => entry.itemId);
       markQueuedPlaylistItems(playlistId, removedIds, true);
       const text = currentLocalisation().strings.playlists;
-      void showUndoToast(text.removed(count), () => {
-        void edit((store) => store.restorePlaylistItems(removal), playlistId)
-          .then(() => markQueuedPlaylistItems(playlistId, removedIds, false))
-          .catch((error: unknown) => showError(text.couldntRestore, error));
-      });
+      void offerUndo(
+        text.removed(count),
+        () =>
+          edit((store) => store.restorePlaylistItems(removal), playlistId).then(() =>
+            markQueuedPlaylistItems(playlistId, removedIds, false),
+          ),
+        text.couldntRestore,
+      );
     },
   );
 };
@@ -522,11 +501,9 @@ export const forgetGraveyardItems = async (playlistId: number, itemId?: number):
   );
   if (forgotten.entries.length === 0) return;
   const text = currentLocalisation().strings.playlists;
-  void showUndoToast(
+  void offerUndo(
     itemId === undefined ? text.graveyardEmptied : text.removedFromGraveyard,
-    () =>
-      void edit((store) => store.undoForgetGraveyardItems(forgotten), playlistId).catch(
-        (error: unknown) => showError(text.couldntRestore, error),
-      ),
+    () => edit((store) => store.undoForgetGraveyardItems(forgotten), playlistId),
+    text.couldntRestore,
   );
 };

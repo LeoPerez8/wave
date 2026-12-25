@@ -81,8 +81,10 @@ import { AppState } from "react-native";
 import type { PlaylistReplacement } from "@wave/client/db/playlists";
 import { makeExternalStore } from "@wave/client/externalStore";
 import { persistedSetting } from "@/lib/persistedSetting";
+import { currentLocalisation } from "@/localisation/localisation";
 import { appLog } from "@/log/appLog";
 import type { NativeYtSong } from "@/native/waveYtMusic";
+import { showError } from "@/overlay/alert";
 import { askSpotifyAccount } from "@/spotify/askSpotify";
 import { askYtMusic } from "@/ytmusic/askYtMusic";
 import { runYtPlaylistDownloadAction } from "@/ytmusic/YtDownloads";
@@ -458,23 +460,30 @@ const emptyPlaylist = async (
  * now, in its order, or empties the one an earlier import made, each kept in
  * the batch as it's made, then reads them in the background. Import &
  * Download ([download]) also queues each one's downloads once it's read.
- * Resolves once the playlists exist, with one Undo for all those emptied.
+ * Resolves true once the playlists exist, false when one couldn't be made and that alert has
+ * closed, with one Undo for all those emptied.
  */
 export const importYtLibrary = async (
   picker: YtLibraryPicker,
   { download }: { readonly download: boolean },
-): Promise<void> => {
+): Promise<boolean> => {
   const replacements: PlaylistReplacement[] = [];
+  let failed: { readonly error: unknown } | null = null;
   try {
     await makeYtLibraryPlaylists(picker, download, replacements);
-  } finally {
-    // The playlists queued before one that couldn't be made are read all the same.
-    void readBatch();
-    showReplaceUndo(replacements, (ids) => {
-      dropDeletedYtLibraryReads(ids);
-      ids.forEach(cancelPlaylistImport);
-    });
+  } catch (error) {
+    failed = { error };
   }
+  // The playlists queued before one that couldn't be made are read all the same.
+  void readBatch();
+  if (failed !== null)
+    await showError(currentLocalisation().strings.imports.couldntImportPlaylists, failed.error);
+  // Once the alert is closed, so Undo's time isn't spent under it.
+  showReplaceUndo(replacements, (ids) => {
+    dropDeletedYtLibraryReads(ids);
+    ids.forEach(cancelPlaylistImport);
+  });
+  return failed === null;
 };
 
 /** Makes or empties each ticked row's playlist, in order, queuing each as it's made. */

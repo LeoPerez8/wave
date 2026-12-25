@@ -9,8 +9,7 @@ import { rereadHiddenReleasesForYou } from "@/madeForYou/releasesForYou";
 
 import { appRuntime } from "@/library/runtime";
 import { currentLocalisation } from "@/localisation/localisation";
-import { showError } from "@/overlay/alert";
-import { showUndoToast } from "@/overlay/undoToast";
+import { offerUndo } from "@/overlay/undoToast";
 import { freeTurnEffect, settledTurnEffect } from "@/lib/backgroundWork";
 import { namedWork } from "@/lib/stepped";
 import { dontPlayExplicit } from "@/settings/dontPlayExplicit";
@@ -66,12 +65,12 @@ export const hideRelease = async (key: string): Promise<void> => {
   await rereadHiddenReleasesForYou();
   if (hiddenAt === null) return;
   const { newReleases } = currentLocalisation().strings;
-  void showUndoToast(
+  void offerUndo(
     newReleases.hidden,
     () =>
-      void appRuntime
+      appRuntime
         .runPromise(Effect.flatMap(LibraryStore, (s) => s.unhideFollowRelease(key, hiddenAt)))
-        .then(rereadHiddenReleasesForYou)
-        .catch((error: unknown) => showError(newReleases.couldntRestore, error)),
+        .then(rereadHiddenReleasesForYou),
+    newReleases.couldntRestore,
   );
 };

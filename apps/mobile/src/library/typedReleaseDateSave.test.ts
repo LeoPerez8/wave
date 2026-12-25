@@ -71,6 +71,7 @@ const [{ saveTypedDate }, { typedReleaseDates, setTypedReleaseDate }, toast] = a
       `import { catalogueOf } from ${core};
        export const currentLocalisation = () => ({ strings: catalogueOf("en") });`,
     ),
+    "@/overlay/alert": stubModule(`export const showError = async () => {};`),
     "@/native/waveNative": stubModule(
       `export const WaveNative = {
          replaceOriginalDate: (path, date) => globalThis.__typedDateTest.write(date),
@@ -183,6 +184,23 @@ test("a file that takes no tag says so with Undo, and Undo says it again", async
   assert.deepEqual([typed(), indexed()], [["1985-06"], "1985-06"]);
   assert.deepEqual(shown(), [NOT_IN_FILE, undefined]);
 });
+
+for (const date of [null, "1999"])
+  test(`a file that refuses a ${date === null ? "clear" : "typed date"} late waits for another action's Undo`, async () => {
+    harness.takesTags = false;
+    let release = () => {};
+    harness.held = new Promise((resolve) => (release = resolve));
+    const saved = saveTypedDate(song, date);
+    await settle();
+    void toast.showToast("Playlist deleted", { label: "Undo", run: () => {} });
+    release();
+    await saved;
+    await settle();
+    assert.deepEqual(shown(), ["Playlist deleted", "Undo"]);
+    toast.removeToast(toast.currentToast.get()!.id);
+    await settle();
+    assert.deepEqual(shown(), [NOT_IN_FILE, date === null ? "Undo" : undefined]);
+  });
 
 test("a clear or an Undo the index can't keep leaves the date as it was, and says so", async () => {
   harness.indexFails = true;

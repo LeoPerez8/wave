@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 
-import { EMPTY_SYNC_TABLES, readPullPage, type PlaylistSong } from "@wave/core";
+import { EMPTY_SYNC_TABLES, mergeTableRows, readPullPage, type PlaylistSong } from "@wave/core";
 import { eq, sql } from "drizzle-orm";
 
 import {
@@ -163,7 +163,7 @@ for (const all of [true, false])
     assert.equal(entries(member).graveyard.length, all ? 0 : 1);
     assert.equal(selectPlaylistMenuFacts(phone, drive).graveyard, !all);
 
-    undoForgetGraveyardItems(phone, forgotten, 600);
+    undoForgetGraveyardItems(phone, forgotten);
     assert.deepEqual(entries(phone), before);
     assert.equal(selectPlaylistGraveyard(phone, drive).length, 2);
     send(phone, member, 700);
@@ -173,6 +173,25 @@ for (const all of [true, false])
     send(member, phone, 900);
     assert.equal(entries(phone).live.length, 2);
   });
+
+test("a song another member restored between its forgetting and the Undo stays in the playlist", () => {
+  const [a] = itemIds(phone);
+  removePlaylistItems(phone, drive, [a!], 410);
+  send(phone, member, 420);
+  const syncId = entries(phone).graveyard[0]![0];
+  const forgotten = forgetGraveyardItems(phone, drive, undefined, 500);
+  // The member hasn't received the forgetting, nor this phone the restore.
+  restoreGraveyardItem(member, 1, forgottenOn(member, syncId), 550);
+  undoForgetGraveyardItems(phone, forgotten);
+  const changes = [phone, member].map(
+    (db) => selectUnpushedPlaylist(db, playlistSyncId, 100).rows.playlistEntries,
+  );
+  for (const [held, arriving] of [changes, changes.toReversed()])
+    assert.deepEqual(
+      mergeTableRows("playlistEntries", held!, arriving!).rows.map((row) => [row.id, row.deleted]),
+      [[syncId, false]],
+    );
+});
 
 /** The row [syncId] has on [db]. */
 const forgottenOn = (db: TestDatabase, syncId: unknown): number =>
@@ -189,6 +208,6 @@ test("a forgotten entry changed since stays forgotten, and forgetting nothing sa
   removePlaylistItems(phone, drive, [a!], 500);
   const forgotten = forgetGraveyardItems(phone, drive, undefined, 510);
   phone.update(playlistItems).set({ changedAt: 550 }).where(eq(playlistItems.id, a!)).run();
-  undoForgetGraveyardItems(phone, forgotten, 600);
+  undoForgetGraveyardItems(phone, forgotten);
   assert.deepEqual(entries(phone).graveyard, []);
 });

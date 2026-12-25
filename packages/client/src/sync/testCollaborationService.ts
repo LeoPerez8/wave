@@ -238,12 +238,12 @@ export const testCollaborationWorld = (
   const receivedBy = (accountId: string) =>
     invites
       .filter((each) => each.to === accountId && collaborations.has(each.playlistId))
-      .toReversed()
+      .reverse()
       .map((each) => {
         const owner = account(collaborations.get(each.playlistId)?.owner ?? "").service.rows();
         const entries = owner.playlistEntries
           .filter((row) => !row.deleted && ofPlaylist(each.playlistId)("playlistEntries", row))
-          .toSorted((a, b) =>
+          .sort((a, b) =>
             "orderKey" in a && "orderKey" in b ? (a.orderKey < b.orderKey ? -1 : 1) : 0,
           );
         const playlist = owner.playlists.find((row) => row.id === each.playlistId);

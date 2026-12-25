@@ -774,9 +774,7 @@ export const playlistStore = ({
         forgetGraveyardItems(db, playlistId, itemId, Date.now()),
       ),
     undoForgetGraveyardItems: (forgotten) =>
-      writeAttempt("bring back Graveyard songs", () =>
-        undoForgetGraveyardItems(db, forgotten, Date.now()),
-      ),
+      writeAttempt("bring back Graveyard songs", () => undoForgetGraveyardItems(db, forgotten)),
     restorePlaylistItems: (removal) =>
       writeAttempt("restore the playlist entries", () =>
         restorePlaylistItems(db, removal, Date.now()),

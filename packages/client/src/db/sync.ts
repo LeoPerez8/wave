@@ -38,7 +38,7 @@ export const stamped = (table: { readonly changedAt: SQLiteColumn }, now: number
  * its original): just after the row's last change, whatever the time, so any change made by
  * hand on any phone since that one, an Undo included, wins over it. Two phones making the
  * same change on their own stamp it alike. An Undo that gives way to anything newer takes it too
- * (`unhideFollowRelease`).
+ * (`unhideFollowRelease`, `restoreFollow`, `undoForgetGraveyardItems`).
  */
 export const stampedOnItsOwn = (table: { readonly changedAt: SQLiteColumn }) => ({
   changedAt: sql<number>`${table.changedAt} + 1`,

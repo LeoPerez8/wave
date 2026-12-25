@@ -30,6 +30,8 @@ const app = {
   store: null as LibraryStore["Service"] | null,
   errors: [] as unknown[],
   files: [] as unknown[],
+  /** Runs as the error alert opens, which closes once it settles. */
+  alert: async () => {},
   /** Runs as the summary card opens. */
   summary: () => {},
   /** Each free turn background work waits for. */
@@ -76,7 +78,7 @@ const [playlists, imports, files, links, yt, toast] = await loadWithStubs<
     },
     "@/overlay/alert": {
       confirmAction: "async () => true",
-      showError: `async (...error) => { ${shared}.errors.push(error); }`,
+      showError: `async (...error) => { ${shared}.errors.push(error); await ${shared}.alert(); }`,
     },
     "@/overlay/overlay": { presentOverlay: `async () => { ${shared}.summary(); }` },
     "@/native/waveNative": {
@@ -135,7 +137,13 @@ const plan = (name: string, count: number) =>
 beforeEach(async () => {
   db = await openTestDatabase();
   app.store = await loadLibraryStore(fileURLToPath(new URL("../../../../", import.meta.url)), db);
-  Object.assign(app, { errors: [], files: [], summary: () => {}, turn: async () => {} });
+  Object.assign(app, {
+    errors: [],
+    files: [],
+    summary: () => {},
+    alert: async () => {},
+    turn: async () => {},
+  });
   toast.currentToast.set(null);
   ({ playlistId: drive } = await playlists.createPlaylist("Drive", ["A", "B"].map(listed)));
 });
@@ -227,15 +235,50 @@ const row = (playlistId: string, title: string) => ({
   songCount: 1,
 });
 
+/** What YouTube Music answers for a playlist of one song. */
+const READ = Result.succeed({
+  title: "Source",
+  author: null,
+  artworkUrl: null,
+  songs: [song("v1")],
+  repeats: [],
+  total: 1,
+  truncated: false,
+});
+/** The picker with Drive and Gym ticked, made before as [origins] say. */
+const picker = (origins: ReadonlyMap<string, number>) =>
+  ({
+    rows: [row("PLdrive", "Drive"), row("PLgym", "Gym")],
+    origins,
+    favorites: false,
+  }) as unknown as YtLibraryPicker;
+
+test("an import from YouTube Music that stops halfway offers Undo once its error alert closes", async () => {
+  const before = items();
+  const answer = Promise.withResolvers<unknown>();
+  app.ytPlaylist = answer.promise;
+  const store = app.store!;
+  // Drive is emptied, then Gym can't be made.
+  app.store = { ...store, createPlaylist: () => Effect.fail(new Error("full")) } as never;
+  const closed = Promise.withResolvers<void>();
+  app.alert = () => closed.promise;
+  const importing = yt.importYtLibrary(picker(new Map([["PLdrive", drive]])), { download: false });
+  await settle();
+  assert.equal(app.errors.splice(0).length, 1);
+  assert.deepEqual([titles(), shownToast()], [[], undefined]);
+  closed.resolve();
+  assert.equal(await importing, false);
+  assert.equal(shownToast(), "Songs replaced");
+  app.store = store;
+  await undo();
+  answer.resolve(READ);
+  await settle();
+  assert.deepEqual(items(), before);
+});
+
 test("importing again from YouTube Music offers one Undo, only when songs were taken out", async () => {
   const answer = Promise.withResolvers<unknown>();
   app.ytPlaylist = answer.promise;
-  const picker = (origins: ReadonlyMap<string, number>) =>
-    ({
-      rows: [row("PLdrive", "Drive"), row("PLgym", "Gym")],
-      origins,
-      favorites: false,
-    }) as unknown as YtLibraryPicker;
   const { playlistId: gym } = await playlists.createPlaylist("Gym");
   const { playlistId: road } = await playlists.createPlaylist("Road", [listed("C")]);
   const before = [items(drive), items(road)];
@@ -254,17 +297,7 @@ test("importing again from YouTube Music offers one Undo, only when songs were t
   await undo();
   assert.deepEqual([items(drive), items(road)], before);
   // The read under way answers, and gives the playlists nothing.
-  answer.resolve(
-    Result.succeed({
-      title: "Source",
-      author: null,
-      artworkUrl: null,
-      songs: [song("v1")],
-      repeats: [],
-      total: 1,
-      truncated: false,
-    }),
-  );
+  answer.resolve(READ);
   // The first import's playlists still fill.
   for (let wait = 0; titles(gym).length === 0 && wait < 200; wait++)
     await new Promise((resolve) => setTimeout(resolve, 10));

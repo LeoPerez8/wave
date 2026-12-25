@@ -49,6 +49,7 @@ const loadTheme = async (
     export const WavePlayer = { setNotificationAccent: async () => {} };
     export const AppState = { addEventListener: () => ({ remove: () => {} }) };
     export const useColorScheme = () => "dark";
+    export const showError = async () => {};
   `)}`;
   const src = new URL("../", import.meta.url);
   const hooks = registerHooks({
@@ -60,6 +61,7 @@ const loadTheme = async (
           "expo-sqlite/kv-store",
           "@/native/waveNative",
           "@/native/wavePlayer",
+          "@/overlay/alert",
         ].includes(specifier)
       )
         return { url: boundary, shortCircuit: true };
