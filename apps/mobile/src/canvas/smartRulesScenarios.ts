@@ -15,7 +15,7 @@ import type { UntargetedScenario } from "./scenarios";
 import { releaseNoticeSaid } from "./screenScenarios";
 import { waitForControl } from "./waitFor";
 
-const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+export const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -111,7 +111,7 @@ const forgottenIn3Months = async (): Promise<void> => {
   await pause(300);
 };
 
-const strings = async () =>
+export const strings = async () =>
   (await import("@/localisation/localisation")).currentLocalisation().strings;
 
 const shown = (element: HTMLElement): boolean => {
@@ -119,13 +119,17 @@ const shown = (element: HTMLElement): boolean => {
   return rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.top < innerHeight;
 };
 
-/** The on-screen button whose label is [label], or starts with it. */
-const button = (label: string, what: string) =>
+/**
+ * The on-screen button whose label is [label], or starts with it; one without a label of its own
+ * (Add Rule, its text beside an icon) by its text.
+ */
+export const button = (label: string, what: string) =>
   waitForControl(
     () =>
       [...document.querySelectorAll<HTMLElement>('[role="button"]')].find(
         (element) =>
-          element.getAttribute("aria-label")?.startsWith(label) === true && shown(element),
+          (element.getAttribute("aria-label") ?? element.textContent ?? "").startsWith(label) &&
+          shown(element),
       ) ?? null,
     what,
   );
@@ -137,7 +141,7 @@ export const openPage = async (id: string): Promise<void> => {
 };
 
 /** Opens [id]'s rules editor, as the page's ✦ line would, and waits for its live line. */
-const openEditor = async (id: "forgotten-favorites" | "just-arrived"): Promise<void> => {
+export const openEditor = async (id: "forgotten-favorites" | "just-arrived"): Promise<void> => {
   const { openSmartRules } = await import("@/madeForYou/routes");
   openSmartRules(id);
   await pause(1200);

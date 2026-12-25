@@ -39,6 +39,7 @@ import { SETTINGS_SEARCH_SCENARIOS } from "./settingsSearchScenarios";
 import { MADE_FOR_YOU_SCENARIOS } from "./madeForYouScenarios";
 import { SMART_TAKEN_OUT_SCENARIOS } from "./smartTakenOutScenarios";
 import { SMART_RULES_SCENARIOS } from "./smartRulesScenarios";
+import { SMART_SONG_RULES_SCENARIOS } from "./smartSongRulesScenarios";
 import { SMART_PAGE_STATES_SCENARIOS } from "./smartPageStatesScenarios";
 import { LIBRARY_EDITOR_SCENARIOS } from "./libraryEditorScenarios";
 import { LIBRARY_HEALTH_SCENARIOS } from "./libraryHealthScenarios";
@@ -103,6 +104,7 @@ export const CANVAS_SCENARIOS: readonly CanvasScenario[] = [
   ...MADE_FOR_YOU_SCENARIOS,
   ...SMART_TAKEN_OUT_SCENARIOS,
   ...SMART_RULES_SCENARIOS,
+  ...SMART_SONG_RULES_SCENARIOS,
   ...SMART_PAGE_STATES_SCENARIOS,
   ...LIBRARY_EDITOR_SCENARIOS,
   ...LIBRARY_HEALTH_SCENARIOS,

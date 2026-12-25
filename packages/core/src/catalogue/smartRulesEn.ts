@@ -1,3 +1,5 @@
+import { smartSongRulesEn } from "./smartSongRulesEn.ts";
+
 /** A period's unit, as the owner's rules count it. */
 type Unit = "day" | "week" | "month" | "year";
 
@@ -109,6 +111,8 @@ export const smartRulesEn = {
     all: " · ",
     any: " or ",
   },
+  /** Release date, Duration, File quality and Plays (#2820). */
+  song: smartSongRulesEn,
   /** The ✦ line of a playlist whose rules come from a newer Wave. */
   newer: "This playlist uses a newer rule",
   /**

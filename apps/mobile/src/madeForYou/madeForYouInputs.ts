@@ -16,6 +16,7 @@ import {
   madeForYouPlaylists,
   madeForYouSongsToRead,
   madeForYouToday,
+  smartSongsWithTypedDates,
   ytTrackId,
   type DislikedSongs,
   type FollowRelease,
@@ -33,7 +34,8 @@ import {
 import * as Effect from "effect/Effect";
 
 import { currentDislikedSongs } from "@/library/dislikes";
-import { LibraryStore } from "@/library/LibraryStore";
+import { LibraryStore, type LibraryStoreError } from "@/library/LibraryStore";
+import { typedReleaseDates } from "@/library/typedReleaseDates";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 import { ytMusicEnabled } from "@/settings/ytMusic";
 
@@ -177,11 +179,30 @@ export const readMadeForYouListening = Effect.flatMap(LibraryStore, (store) => {
 
 /**
  * Every Library song's light row with its length, for the playlists that follow the owner's
- * rules and the editor's live count (Core's `SmartSong`).
+ * rules and the editor's live count (Core's `SmartSong`), each dated as Wave shows it: a release
+ * date the owner typed, here or on another phone, wins (Core's `smartSongsWithTypedDates`; the
+ * songs' names are read only while there is one).
  */
-export const readSmartPlaylistSongs = Effect.flatMap(LibraryStore, (store) =>
-  store.smartPlaylistSongs(madeForYouToday(Date.now())),
-);
+export const readSmartPlaylistSongs: Effect.Effect<
+  readonly SmartSong[],
+  LibraryStoreError,
+  LibraryStore
+> = Effect.suspend(() => {
+  const typed = typedReleaseDates.get();
+  return Effect.map(
+    Effect.flatMap(LibraryStore, (store) =>
+      store.smartPlaylistSongs(madeForYouToday(Date.now()), Object.keys(typed).length > 0),
+    ),
+    (songs) => smartSongsWithTypedDates(songs as readonly (SmartSong & NamedSong)[], typed),
+  );
+});
+
+/** A light row read with its names (`readSmartPlaylistSongs`), or one without, which no typed date fits. */
+type NamedSong = {
+  readonly title: string;
+  readonly artist: string;
+  readonly album?: string | null;
+};
 
 /** Whether [sources] has a playlist that follows the owner's rules, which reads every song's light row. */
 export const needsSmartPlaylistSongs = (sources: Pick<MadeForYouSources, "smartRules">): boolean =>

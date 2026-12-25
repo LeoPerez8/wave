@@ -5076,6 +5076,24 @@ export * from "./madeForYou.ts";
 export * from "./smartPlaylistsShown.ts";
 export * from "./smartTakenOut.ts";
 export * from "./smartRules.ts";
+export {
+  SMART_PLAY_WINDOWS,
+  smartBitrateChoices,
+  smartMinuteChoices,
+  smartPlayCountChoices,
+  smartPlayWindows,
+  smartReleasedRule,
+  smartSongsWithTypedDates,
+} from "./smartSongRules.ts";
+export type {
+  SmartPlayCounts,
+  SmartPlays,
+  SmartPlayWindow,
+  SmartSongFacts,
+  SmartSongFile,
+  SmartSongRule,
+  SmartYears,
+} from "./smartSongRules.ts";
 export * from "./smartPlaylistPage.ts";
 
 export {

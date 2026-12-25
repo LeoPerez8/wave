@@ -16,6 +16,7 @@ import { shareReleaseCandidates } from "../playback/releaseCandidates";
 import { snapshotSection, useSnapshotted } from "@/home/homeSnapshot";
 import { useLastDefined } from "@/home/useLocalDay";
 import { dislikesReadNow, useDislikedSongs } from "@/library/dislikes";
+import { typedReleaseDates } from "@/library/typedReleaseDates";
 import { libraryQuery, useLibraryQuery } from "@/library/sharedQueries";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
@@ -122,19 +123,33 @@ export const madeForYouThrowbacksQuery = (day: string) =>
 /**
  * Every Library song's light row with its length for the local [day] (Core's `SmartSong`): what
  * the playlists that follow the owner's rules pick from, and what the rules editor counts.
- * Re-read when songs, plays or stars change, and under a new key when the day does.
+ * Re-read when songs, plays or stars change, and under a new key when the day or the release
+ * dates the owner typed ([typed], their revision) do.
  */
-export const smartPlaylistSongsQuery = (day: string) =>
+export const smartPlaylistSongsQuery = (day: string, typed = 0) =>
   libraryQuery(
-    `home:madeForYou:smartSongs:${day}`,
+    `home:madeForYou:smartSongs:${day}:${typed}`,
     { tracks: true, plays: true, favorites: true },
     readSmartPlaylistSongs,
   );
 
+/** A number for each set of typed release dates seen, so a query keyed by it reads them anew. */
+const typedRevisions = new WeakMap<object, number>();
+let typedRevision = 0;
+const revisionOf = (typed: object): number => {
+  let revision = typedRevisions.get(typed);
+  if (revision === undefined) typedRevisions.set(typed, (revision = ++typedRevision));
+  return revision;
+};
+
 /** Every Library song's light row (`smartPlaylistSongsQuery`) while [needed]; undefined otherwise or first. */
 export const useSmartPlaylistSongs = (needed: boolean): readonly SmartSong[] | undefined => {
   const day = localDay(useMadeForYouMoment());
-  const query = useMemo(() => (needed ? smartPlaylistSongsQuery(day) : null), [needed, day]);
+  const typed = revisionOf(typedReleaseDates.useValue());
+  const query = useMemo(
+    () => (needed ? smartPlaylistSongsQuery(day, typed) : null),
+    [needed, day, typed],
+  );
   return useLastDefined(useLibraryQuery<readonly SmartSong[] | undefined>(query, undefined));
 };
 

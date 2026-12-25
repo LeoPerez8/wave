@@ -39,7 +39,6 @@ const song = (id: number, over: Partial<SmartSong> = {}): SmartSong => ({
   countedBeforeToday: false,
   starredAt: null,
   durationMs: 180_000,
-  countedPlays: 0,
   ...over,
 });
 
@@ -53,9 +52,17 @@ const limited = (count: number, keep: SmartKeep): SmartRules => ({
 const pick = (rules: SmartRules, songs: readonly SmartSong[], now = NOW) =>
   smartRulesPick(rules, songs, now, () => false).map((one) => one.id);
 
-/** Played [plays] times, the last a month back. */
+/**
+ * Played [plays] times, the last a month back. The windows read 0, so an order that read them
+ * rather than the all-time count would tie every song.
+ */
 const played = (id: number, plays: number, over: Partial<SmartSong> = {}) =>
-  song(id, { countedPlays: plays, lastCountedAt: at(11, 17), countedBeforeToday: true, ...over });
+  song(id, {
+    playCounts: { allTime: plays, days30: 0, days90: 0, thisYear: 0 },
+    lastCountedAt: at(11, 17),
+    countedBeforeToday: true,
+    ...over,
+  });
 
 test("Most played keeps the songs with the most counted plays, ties newest added then id", () => {
   const songs = [

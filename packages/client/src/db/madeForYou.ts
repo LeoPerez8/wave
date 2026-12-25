@@ -14,7 +14,11 @@
  */
 import {
   compareAlbumTracks,
+  isLosslessFile,
+  releaseShownDate,
+  smartPlayWindows,
   type MadeForYouListening,
+  type ReleaseKeySong,
   type SmartSong,
   type ThrowbackPlay,
 } from "@wave/core";
@@ -54,40 +58,51 @@ export const albumsSongs = (
   return albums;
 };
 
+interface ListeningRow {
+  id: number;
+  addedAt: number;
+  recordingKey: string | null;
+  lastCountedAt: number | null;
+  countedBeforeToday: number;
+  starredAt: number | null;
+  durationMs: number;
+}
+
 /**
- * Each Library song's light row, [where] narrowing them; its counted plays
- * only with [plays] (the owner's rules), so phase 1's read stays as it was.
+ * Each Library song's light row, [where] narrowing them; [more] adds columns, [joins] the tables
+ * they read (`smartPlaylistSongs`).
  */
-const listeningRows = (
+type Listened = Omit<ListeningRow, "countedBeforeToday"> & { countedBeforeToday: boolean };
+
+const listeningRows = <R extends object = Record<never, never>>(
   db: LibraryDatabase,
   today: number,
   where: SQL,
-  plays = false,
-): Omit<SmartSong, "countedPlays">[] =>
+  more: SQL = sql``,
+  joins: SQL = sql``,
+): (Listened & R)[] =>
   db
-    .all<{
-      id: number;
-      addedAt: number;
-      recordingKey: string | null;
-      lastCountedAt: number | null;
-      countedBeforeToday: number;
-      starredAt: number | null;
-      durationMs: number;
-    }>(
+    .all<ListeningRow & R>(
       sql`SELECT t.id AS "id", t.added_at AS "addedAt", t.recording_key AS "recordingKey",
         c.last_counted_at AS "lastCountedAt",
         (c.last_counted_at IS NOT NULL AND (c.last_counted_at < ${today} OR EXISTS (
           SELECT 1 FROM play_events AS p WHERE p.song_id = f.song_id AND p.started_at < ${today}
             AND p.counted = 1 AND NOT p.removed))) AS "countedBeforeToday",
-        s.added_at AS "starredAt", t.duration_ms AS "durationMs"
-        ${plays ? sql`, coalesce(c.counted_plays, 0) AS "countedPlays"` : sql``}
+        s.added_at AS "starredAt", t.duration_ms AS "durationMs"${more}
       FROM tracks AS t
       LEFT JOIN song_files AS f ON f.track_id = t.id
       LEFT JOIN song_totals AS c ON c.song_id = f.song_id AND c.counted_plays > 0
       LEFT JOIN song_stars AS s ON s.song_id = f.song_id AND s.deleted = 0
+      ${joins}
       ${where}`,
     )
-    .map((row) => ({ ...row, countedBeforeToday: row.countedBeforeToday === 1 }));
+    .map(
+      (row) =>
+        ({
+          ...(row as ListeningRow),
+          countedBeforeToday: row.countedBeforeToday === 1,
+        }) as Listened & R,
+    );
 
 /**
  * Each Library song's listening (missing songs too) that Forgotten favorites
@@ -111,15 +126,78 @@ export const madeForYouListening = (
         OR (s.song_id IS NOT NULL AND c.last_counted_at < ${forgottenBefore})`,
   ).map(({ durationMs: _, ...row }) => row);
 
+/** What the owner's rules read besides the listening: the song's date, its file, its plays. */
+interface FactsRow {
+  releaseDate: string | null;
+  year: number | null;
+  fileName: string | null;
+  bitrateKbps: number | null;
+  allTime: number;
+  days30: number;
+  days90: number;
+  thisYear: number;
+}
+
+/** A song's names, which a date the owner typed is kept by (Core's `typedReleaseKey`). */
+type NamesRow = ReleaseKeySong & { readonly album: string };
+
 /**
  * Every Library song's listening (missing songs too) as `madeForYouListening`
- * reads it, with its length and its counted plays (`song_totals`, as Stats
- * counts them; 0 for none) for Most and Least played: what a smart playlist
- * with the owner's rules (Core's `SmartSong`) picks from, and the editor
- * counts. One statement, read once, then filtered in Core.
+ * reads it, with its length: what a smart playlist with the owner's rules
+ * (Core's `SmartSong`) picks from, and the editor counts. With them, what
+ * Release date, File quality and Plays read: the date Wave shows (the
+ * original-date tag, where a date typed or found on this phone is kept too,
+ * else the Year; Core's `releaseShownDate`), its file here (lossless by Core's
+ * `isLosslessFile`, its bitrate; null for a missing song), and its counted
+ * plays as Stats counts them, in all (`song_totals`) and since each of Core's
+ * `smartPlayWindows` started (over the plays' time index). With [names], its
+ * title, artist and album too, for the dates typed on another phone (Core's
+ * `smartSongsWithTypedDates`). One statement, read once, then filtered in
+ * Core.
  */
-export const smartPlaylistSongs = (db: LibraryDatabase, today: number): SmartSong[] =>
-  listeningRows(db, today, sql``, true) as SmartSong[];
+export function smartPlaylistSongs(db: LibraryDatabase, today: number): SmartSong[];
+export function smartPlaylistSongs(
+  db: LibraryDatabase,
+  today: number,
+  names: boolean,
+): (SmartSong & Partial<NamesRow>)[];
+export function smartPlaylistSongs(
+  db: LibraryDatabase,
+  today: number,
+  names = false,
+): (SmartSong & Partial<NamesRow>)[] {
+  const windows = smartPlayWindows(today);
+  const since = Math.min(windows.days30, windows.days90, windows.thisYear);
+  const rows = listeningRows<FactsRow & Partial<NamesRow>>(
+    db,
+    today,
+    sql``,
+    sql`, t.release_date AS "releaseDate", t.year AS "year",
+      CASE WHEN t.path IS NULL THEN NULL ELSE t.file_name END AS "fileName",
+      t.bitrate_kbps AS "bitrateKbps", coalesce(c.counted_plays, 0) AS "allTime",
+      coalesce(w.days30, 0) AS "days30", coalesce(w.days90, 0) AS "days90",
+      coalesce(w.thisYear, 0) AS "thisYear"${
+        names ? sql`, t.title AS "title", t.artist_credit AS "artist", al.title AS "album"` : sql``
+      }`,
+    sql`LEFT JOIN (
+        SELECT song_id, sum(started_at >= ${windows.days30}) AS days30,
+          sum(started_at >= ${windows.days90}) AS days90,
+          sum(started_at >= ${windows.thisYear}) AS thisYear
+        FROM play_events WHERE counted AND NOT removed AND song_id IS NOT NULL
+          AND started_at >= ${since}
+        GROUP BY song_id
+      ) AS w ON w.song_id = f.song_id
+      ${names ? sql`LEFT JOIN albums AS al ON al.id = t.album_id` : sql``}`,
+  );
+  return rows.map(
+    ({ releaseDate, year, fileName, bitrateKbps, allTime, days30, days90, thisYear, ...row }) => ({
+      ...row,
+      released: releaseShownDate({ original: releaseDate, year }),
+      file: fileName === null ? null : { lossless: isLosslessFile(fileName), bitrateKbps },
+      playCounts: { allTime, days30, days90, thisYear },
+    }),
+  );
+}
 
 /** The full rows of the Library songs [ids] (missing ones too), in no particular order. */
 export const madeForYouRows = (db: LibraryDatabase, ids: readonly number[]): TrackRow[] =>
