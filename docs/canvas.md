@@ -247,11 +247,10 @@ A genre's page (`genre`, `genre-find`, `genre-find-none`, in `src/canvas/genreFi
 opens from `/library/genres` on a made-up genre of 240 songs saved into the page's database: its
 Find field over the list, a query's matches from the whole genre, and "No songs match".
 
-Probable genres (`genres-with-probable`, `genres-without-probable`, `genre-with-probable`,
-`genre-without-probable`, in `src/canvas/probableGenreScenarios.ts`) save a made-up Library into the
-page's database: the Genres list with and without the songs a genre is only probable for, Nu Metal's
-page with those songs marked, and Rock's, where the same songs have no mark. Add `db=empty` to see
-the made-up songs alone.
+Probable genres (`genres-with-probable`, `genres-without-probable`, `genre-with-probable`, in
+`src/canvas/probableGenreScenarios.ts`) save a made-up Library into the page's database: the Genres
+list with and without the songs a genre is only probable for, and Nu Metal's page listing them. Add
+`db=empty` to see the made-up songs alone.
 
 Favorites by Last played entries (`favorites-last-played-<name>`) replace the canvas's listening
 history in memory (`src/canvas/lastPlayedFixture.ts`; the snapshot file never changes) before

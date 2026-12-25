@@ -259,9 +259,6 @@ test("Library › Songs, a genre's songs and Favorites show the credit first, th
   assert.equal(row.leading, "cover");
   assert.equal(row.secondLine, "Three Days Grace");
   assert.equal(row.accessibilityLabel, "The Abyss, Song · Three Days Grace, downloaded");
-  assert.equal(row.secondLineNote, null);
-  const probable = songsListEntry(1, summary, true);
-  assert.equal(songRowPresentation(probable.source, probable.state).secondLineNote, "Probable");
   assert.equal(songsListEntry(2, undefined).source.kind, "loading");
   const favorite = songRowPresentation(
     {

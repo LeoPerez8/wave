@@ -88,7 +88,6 @@ const songRow = createElement(SongRow, {
   rowKey: "1",
   title: "Song",
   secondLine: "Artist",
-  secondLineNote: null,
   leading: "artwork",
   trailing: true,
   trailingText: "3:20",

@@ -1388,27 +1388,17 @@ export const genreOrder = sqliteTable(
     trackNumber: integer("track_number").notNull(),
     addedAt: integer("added_at").notNull(),
     path: text("path").notNull(),
-    /** Whether the genre is only probable for the song: its page marks it. */
-    probable: integer("probable", { mode: "boolean" }).notNull(),
   },
   (t) => [
     primaryKey({ columns: [t.id, t.genreId] }),
     index("genre_order_song").on(t.genreId, t.id),
-    index("genre_order_title_asc").on(
-      t.genreId,
-      t.titleSort,
-      t.artistSort,
-      t.path,
-      t.id,
-      t.probable,
-    ),
+    index("genre_order_title_asc").on(t.genreId, t.titleSort, t.artistSort, t.path, t.id),
     index("genre_order_title_desc").on(
       t.genreId,
       sql`${t.titleSort} desc`,
       t.artistSort,
       t.path,
       t.id,
-      t.probable,
     ),
     index("genre_order_artist_asc").on(
       t.genreId,
@@ -1420,7 +1410,6 @@ export const genreOrder = sqliteTable(
       t.titleSort,
       t.path,
       t.id,
-      t.probable,
     ),
     index("genre_order_artist_desc").on(
       t.genreId,
@@ -1432,7 +1421,6 @@ export const genreOrder = sqliteTable(
       t.titleSort,
       t.path,
       t.id,
-      t.probable,
     ),
     index("genre_order_album_asc").on(
       t.genreId,
@@ -1443,7 +1431,6 @@ export const genreOrder = sqliteTable(
       t.titleSort,
       t.path,
       t.id,
-      t.probable,
     ),
     index("genre_order_album_desc").on(
       t.genreId,
@@ -1454,7 +1441,6 @@ export const genreOrder = sqliteTable(
       t.titleSort,
       t.path,
       t.id,
-      t.probable,
     ),
     index("genre_order_added_asc").on(
       t.genreId,
@@ -1463,7 +1449,6 @@ export const genreOrder = sqliteTable(
       t.artistSort,
       t.path,
       t.id,
-      t.probable,
     ),
     index("genre_order_added_desc").on(
       t.genreId,
@@ -1472,7 +1457,6 @@ export const genreOrder = sqliteTable(
       t.artistSort,
       t.path,
       t.id,
-      t.probable,
     ),
   ],
 );

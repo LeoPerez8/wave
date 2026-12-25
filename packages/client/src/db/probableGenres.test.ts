@@ -1,5 +1,5 @@
 /// <reference types="node" />
-/** #2813: a genre lists the songs that have it beside their own, the probable ones marked. */
+/** #2813: a genre lists the songs that have it beside their own, confirmed or probable. */
 import assert from "node:assert/strict";
 import { beforeEach, describe, test } from "node:test";
 
@@ -39,14 +39,12 @@ const beside = (genre: string, confirmed = false): PreciseGenre => ({
 const decide = (id: number, genre: PreciseGenre | null) =>
   keepTaggedTrackDecision(db, id, { recording: `r${id}`, rules: "1", beside: genre });
 
-/** What the genre's page lists, a probable song with a "?"; null when there is no such page. */
+/** What the genre's page lists; null when there is no such page. */
 const page = (name: string): string[] | null => {
   const id = genreId(name);
   if (id === undefined) return null;
   const opening = selectGenreOpening(db, id, TITLE)!;
-  const titles = opening.songs.map(
-    (song) => `${song.title}${opening.order.probable.includes(song.id) ? "?" : ""}`,
-  );
+  const titles = opening.songs.map((song) => song.title);
   // Everything that reads the genre agrees with the rows its page shows.
   assert.equal(opening.genre.trackCount, titles.length);
   assert.equal(listGenres(db).find((genre) => genre.id === id)!.trackCount, titles.length);
@@ -77,24 +75,24 @@ const revisions = () =>
   );
 
 describe("a song with a genre beside its own", () => {
-  test("is in both genres, marked only in the probable one, whose page comes with it", () => {
+  test("is in both genres, and the probable one's page comes with it", () => {
     addTrack(db, { title: "Amber", artist: "Night Ferry", genre: "Rock" });
     const song = addTrack(db, { title: "Bridge", artist: "Night Ferry", genre: "Rock" });
     assert.equal(libraryCounts(db).genres, 1);
     decide(song, beside("Nu Metal"));
     assert.deepEqual(page("Rock"), ["Amber", "Bridge"]);
-    assert.deepEqual(page("Nu Metal"), ["Bridge?"]);
+    assert.deepEqual(page("Nu Metal"), ["Bridge"]);
     assert.equal(libraryCounts(db).genres, 2);
   });
 
-  test("isn't marked once the genre is confirmed, and leaves it for another", () => {
+  test("stays once the genre is confirmed, and leaves it for another", () => {
     const song = addTrack(db, { title: "Bridge", artist: "Night Ferry", genre: "Rock" });
     decide(song, beside("Nu Metal"));
     decide(song, beside("Nu Metal", true));
     assert.deepEqual(page("Nu Metal"), ["Bridge"]);
     decide(song, beside("Grunge"));
     assert.equal(page("Nu Metal"), null);
-    assert.deepEqual(page("Grunge"), ["Bridge?"]);
+    assert.deepEqual(page("Grunge"), ["Bridge"]);
     decide(song, null);
     assert.equal(page("Grunge"), null);
     assert.deepEqual(page("Rock"), ["Bridge"]);
@@ -111,7 +109,7 @@ describe("a song with a genre beside its own", () => {
       local: false,
     };
     keepGenreClassification(db, "r", [trackGenreCopy(song)], none, "1", 1, beside("Shoegaze"));
-    assert.deepEqual(page("Shoegaze"), ["Canal?"]);
+    assert.deepEqual(page("Shoegaze"), ["Canal"]);
     const [read] = selectLibraryHealthSongs(db);
     assert.deepEqual([read!.genre, read!.besideGenre], [null, "Shoegaze"]);
   });
@@ -133,11 +131,11 @@ describe("a song with a genre beside its own", () => {
     tag("Rock", '["Rock","Live"]');
     assert.equal(page("Nu Metal"), null, "another value of its tag is another tag");
     tag("Rock");
-    assert.deepEqual(page("Nu Metal"), ["Bridge?"]);
+    assert.deepEqual(page("Nu Metal"), ["Bridge"]);
     db.run(sql`UPDATE genres SET name = 'ROCK' WHERE name = 'Rock'`);
     assert.equal(page("Nu Metal"), null, "its genre was written another way");
     db.run(sql`UPDATE genres SET name = 'Rock' WHERE name = 'ROCK'`);
-    assert.deepEqual(page("Nu Metal"), ["Bridge?"]);
+    assert.deepEqual(page("Nu Metal"), ["Bridge"]);
   });
 
   test("is listed once when its own genre becomes the one beside it", () => {
@@ -165,8 +163,9 @@ describe("a page being read", () => {
     decide(songs[0]!, beside("Nu Metal"));
     decide(songs[1]!, beside("Nu Metal"));
     const before = revisions();
-    // Decided again, the same.
+    // Decided again the same, or confirmed: the page lists the same songs.
     decide(songs[0]!, beside("Nu Metal"));
+    decide(songs[1]!, beside("Nu Metal", true));
     assert.deepEqual(revisions(), before);
     const metal = genreId("Nu Metal")!;
     const cursor = selectGenreOrderSlice(db, metal, TITLE, null, 1)!.next!;

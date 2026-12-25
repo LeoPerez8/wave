@@ -192,13 +192,8 @@ test("a genre's page has its Find field, matches and no-match states (#2663)", (
     assert.equal(canvasScenario(name)?.route, "/library/genres", name);
 });
 
-test("Genres and a genre's page are there with and without probable songs (#2813)", () => {
-  for (const name of [
-    "genres-with-probable",
-    "genres-without-probable",
-    "genre-with-probable",
-    "genre-without-probable",
-  ])
+test("Genres has probable songs or none, and a genre's page lists them (#2813)", () => {
+  for (const name of ["genres-with-probable", "genres-without-probable", "genre-with-probable"])
     assert.equal(canvasScenario(name)?.route, "/library/genres", name);
 });
 

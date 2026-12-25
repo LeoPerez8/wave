@@ -150,8 +150,6 @@ export interface SongRowState {
    * (Library › Songs, a genre's songs, Favorites; see Kind cards).
    */
   readonly kindLine?: boolean | "spoken";
-  /** On a genre's page: the genre is only probable for the song, which its credit's end says. */
-  readonly probableGenre?: boolean;
   readonly download?: YtDownloadStatus | null | undefined;
   readonly fileNotFound?: boolean;
   readonly unavailable?: boolean;
@@ -187,11 +185,6 @@ export interface SongRowView {
   readonly title: string;
   /** Empty on a `oneLine` row with nothing but the album's credit to say. */
   readonly secondLine: string;
-  /**
-   * What ends the second line after its credit and is never cut short ("Probable"); null without
-   * it, or while the line says something else (a download, a missing file).
-   */
-  readonly secondLineNote: string | null;
   /**
    * The row is one line tall (an album's track credited as the album, `SongRowState.album`, that
    * isn't unavailable). It follows the credit alone, so a download or a missing file still shows
@@ -424,7 +417,6 @@ export const songRowView = (source: SongListRowSource, state: SongRowState = {})
       recycleType: source.kind === "discHeader" ? "discHeader" : "loadingRow",
       title,
       secondLine: "",
-      secondLineNote: null,
       oneLine: false,
       downloadedMark: null,
       trailingText: "",
@@ -490,13 +482,11 @@ export const songRowView = (source: SongListRowSource, state: SongRowState = {})
     : fileNotFound
       ? text.row.fileNotFound
       : (downloadLine ?? (oneLine ? "" : shownCredit));
-  const probable = state.probableGenre === true ? text.row.probableGenre : null;
   return {
     key: source.key ?? (source.occurrence ? `${row.key}:occurrence:${source.occurrence}` : row.key),
     recycleType: recycleTypeOf(source),
     title: row.title,
     secondLine,
-    secondLineNote: fileNotFound || downloadLine !== null || lead ? null : probable,
     oneLine,
     downloadedMark: !downloaded ? null : secondLine === "" ? "title" : "secondLine",
     trailingText,
@@ -535,7 +525,6 @@ export const songRowView = (source: SongListRowSource, state: SongRowState = {})
       : [
           row.title,
           credit,
-          ...(probable === null ? [] : [probable]),
           ...(state.trailingLabel === undefined ? [] : [state.trailingLabel]),
           ...(row.explicit ? [text.row.explicit] : []),
           // The plays the cell shows compact, said in full; a trailing label replaces them.

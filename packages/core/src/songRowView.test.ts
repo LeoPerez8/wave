@@ -487,27 +487,6 @@ test("Library › Songs shows the credit alone while TalkBack still says the kin
   assert.equal(searched.accessibilityLabel, songs.accessibilityLabel);
 });
 
-test("a genre only probable for the song ends its credit, and TalkBack says it", () => {
-  const state = { kindLine: "spoken", probableGenre: true } as const;
-  const row = songRowView({ kind: "library", song: librarySong }, state);
-  assert.deepEqual([row.secondLine, row.secondLineNote], ["Daft Punk", "Probable"]);
-  assert.equal(row.accessibilityLabel, "One More Time, Song · Daft Punk, Probable, downloaded");
-  const portuguese = songRowView(
-    { kind: "library", song: librarySong },
-    { ...state, language: "pt-BR" },
-  );
-  assert.equal(portuguese.secondLineNote, "Provável");
-  assert.match(portuguese.accessibilityLabel, /, Provável, baixada$/);
-  // A line that says something else ends as it does anywhere; the mark is still spoken.
-  const queued = songRowView(
-    { kind: "library", song: { ...librarySong, path: null } },
-    { ...state, download: { kind: "queued" } },
-  );
-  assert.equal(queued.secondLineNote, null);
-  assert.match(queued.accessibilityLabel, /, Probable, /);
-  assert.equal(songRowView({ kind: "library", song: librarySong }).secondLineNote, null);
-});
-
 test("a Songs row without its file keeps the download and file-not-found lines", () => {
   const missing = { ...librarySong, path: null };
   const queued = songRowView(

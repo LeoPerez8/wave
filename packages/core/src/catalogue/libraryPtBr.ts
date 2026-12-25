@@ -164,7 +164,6 @@ export const libraryPtBr: typeof libraryEn = {
     unavailableLine: "Indisponível",
     unavailable: "indisponível",
     nowPlaying: "tocando agora",
-    probableGenre: "Provável",
   },
   /** The spine beside a long list, as TalkBack names it, by what its places are. */
   spineLabels: {

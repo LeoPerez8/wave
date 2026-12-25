@@ -423,7 +423,7 @@ const genresOf = (genres: readonly GenreRow[]): ActionItems => ({ kind: "genre",
  * a bar as long as it is relative to the Library's largest genre. The scale is
  * read from every genre once per Library change, so Find narrowing the list
  * keeps it. A count takes in the songs the genre is only probable for, as the genre's page lists
- * them, with no mark here (#2813).
+ * them (#2813).
  */
 export function GenresList({ empty }: { empty: string }) {
   const { strings } = useLocalisation();

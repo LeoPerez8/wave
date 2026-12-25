@@ -2013,9 +2013,8 @@ CREATE INDEX track_genre_decisions_recording_idx ON track_genre_decisions (recor
 
 /**
  * #2813: a genre's order also holds the songs that have it beside their own genre
- * (`track_genre_decisions`), each marked when it is only probable. `genre_filings` is the one place
- * that says where a song is filed: the triggers copy its rows into the order, so a genre still
- * opens on one index seek. A decision counts only while the song has the genres it was made with,
+ * (`track_genre_decisions`). `genre_filings` is the one place that says where a song is filed: the
+ * triggers copy its rows into the order, so a genre still opens on one index seek. A decision counts only while the song has the genres it was made with,
  * and every change to the order counts in its genre's revision by itself. A Library updating from a
  * release has no decisions yet (0107), so the order is filled from the songs' own genres.
  */
@@ -2042,7 +2041,6 @@ CREATE TABLE genre_order (
   track_number integer NOT NULL,
   added_at integer NOT NULL,
   path text NOT NULL,
-  probable integer NOT NULL,
   PRIMARY KEY (id, genre_id)
 ) WITHOUT ROWID;
 --> statement-breakpoint
@@ -2050,12 +2048,12 @@ CREATE VIEW genre_filings AS
   SELECT t.id AS id, t.genre_id AS genre_id, t.title_sort AS title_sort, a.sort AS artist_sort,
     b.title_sort AS album_sort, t.album_id AS album_id, coalesce(t.disc_number, 1) AS disc_number,
     coalesce(t.track_number, 9007199254740991) AS track_number, t.added_at AS added_at,
-    coalesce(t.path, '') AS path, 0 AS probable
+    coalesce(t.path, '') AS path
   FROM tracks t JOIN artists a ON a.id = t.artist_id JOIN albums b ON b.id = t.album_id
   WHERE t.genre_id IS NOT NULL
   UNION ALL
   SELECT t.id, g.id, t.title_sort, a.sort, b.title_sort, t.album_id, coalesce(t.disc_number, 1),
-    coalesce(t.track_number, 9007199254740991), t.added_at, coalesce(t.path, ''), NOT d.confirmed
+    coalesce(t.track_number, 9007199254740991), t.added_at, coalesce(t.path, '')
   FROM track_genre_decisions d JOIN genres g ON g.key = d.genre_key
     JOIN tracks t ON t.id = d.track_id
     JOIN artists a ON a.id = t.artist_id JOIN albums b ON b.id = t.album_id
@@ -2067,28 +2065,28 @@ INSERT INTO genre_order SELECT * FROM genre_filings;
 CREATE INDEX genre_order_song ON genre_order (genre_id, id);
 --> statement-breakpoint
 CREATE INDEX genre_order_title_asc ON genre_order
-  (genre_id, title_sort, artist_sort, path, id, probable);
+  (genre_id, title_sort, artist_sort, path, id);
 --> statement-breakpoint
 CREATE INDEX genre_order_title_desc ON genre_order
-  (genre_id, title_sort DESC, artist_sort, path, id, probable);
+  (genre_id, title_sort DESC, artist_sort, path, id);
 --> statement-breakpoint
 CREATE INDEX genre_order_artist_asc ON genre_order
-  (genre_id, artist_sort, album_sort, album_id, disc_number, track_number, title_sort, path, id, probable);
+  (genre_id, artist_sort, album_sort, album_id, disc_number, track_number, title_sort, path, id);
 --> statement-breakpoint
 CREATE INDEX genre_order_artist_desc ON genre_order
-  (genre_id, artist_sort DESC, album_sort, album_id, disc_number, track_number, title_sort, path, id, probable);
+  (genre_id, artist_sort DESC, album_sort, album_id, disc_number, track_number, title_sort, path, id);
 --> statement-breakpoint
 CREATE INDEX genre_order_album_asc ON genre_order
-  (genre_id, album_sort, album_id, disc_number, track_number, title_sort, path, id, probable);
+  (genre_id, album_sort, album_id, disc_number, track_number, title_sort, path, id);
 --> statement-breakpoint
 CREATE INDEX genre_order_album_desc ON genre_order
-  (genre_id, album_sort DESC, album_id, disc_number, track_number, title_sort, path, id, probable);
+  (genre_id, album_sort DESC, album_id, disc_number, track_number, title_sort, path, id);
 --> statement-breakpoint
 CREATE INDEX genre_order_added_asc ON genre_order
-  (genre_id, added_at, title_sort, artist_sort, path, id, probable);
+  (genre_id, added_at, title_sort, artist_sort, path, id);
 --> statement-breakpoint
 CREATE INDEX genre_order_added_desc ON genre_order
-  (genre_id, added_at DESC, title_sort, artist_sort, path, id, probable);
+  (genre_id, added_at DESC, title_sort, artist_sort, path, id);
 --> statement-breakpoint
 CREATE TRIGGER genre_order_revised_insert AFTER INSERT ON genre_order
 BEGIN
@@ -2154,9 +2152,8 @@ BEGIN
 END;
 --> statement-breakpoint
 CREATE TRIGGER genre_order_decision_update
-AFTER UPDATE OF own, genre_key, confirmed ON track_genre_decisions
+AFTER UPDATE OF own, genre_key ON track_genre_decisions
 WHEN OLD.own IS NOT NEW.own OR OLD.genre_key IS NOT NEW.genre_key
-  OR OLD.confirmed IS NOT NEW.confirmed
 BEGIN
   DELETE FROM genre_order WHERE id = NEW.track_id
     AND genre_id IS NOT (SELECT genre_id FROM tracks WHERE id = NEW.track_id);

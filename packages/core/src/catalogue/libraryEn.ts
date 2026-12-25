@@ -191,8 +191,6 @@ export const libraryEn = {
     unavailableLine: "Unavailable",
     unavailable: "unavailable",
     nowPlaying: "now playing",
-    /** Ends the credit on a genre's page: the genre is only probable for that song. */
-    probableGenre: "Probable",
   },
   /** The spine beside a long list, as TalkBack names it, by what its places are. */
   spineLabels: { letters: "Alphabet index", years: "Date index", months: "Date index" },

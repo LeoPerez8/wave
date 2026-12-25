@@ -111,14 +111,8 @@ export const PROBABLE_GENRE_SCENARIOS: readonly CanvasScenario[] = [
   ),
   scenario(
     "genre-with-probable",
-    "Nu Metal's page: its own songs, two confirmed beside Rock, and the probable ones marked.",
+    "Nu Metal's page: its own songs and those with it beside Rock or no genre, all alike.",
     true,
     NU_METAL,
-  ),
-  scenario(
-    "genre-without-probable",
-    "Rock's page in the same Library: the songs marked in Nu Metal are here with no mark.",
-    true,
-    "Rock",
   ),
 ];

@@ -28,13 +28,18 @@ import {
   readGenreOrder,
   readGenreSongs,
   type GenreOrderLoad,
-  type GenreSongOrder,
 } from "./genreOrder";
 import { findableSongListProps } from "./findableSongList";
 import { FindFrame, FindHead, useFindInLegendList } from "./FindInPlaylist";
 import { LibraryReadNote } from "./LibraryReadFeedback";
 import { LibraryStore } from "./LibraryStore";
-import { type GenreOpening, type GenreRow, type SongRow, type SongSummary } from "@wave/client";
+import {
+  type GenreOpening,
+  type GenreRow,
+  type SongOrder,
+  type SongRow,
+  type SongSummary,
+} from "@wave/client";
 import { usePagedSongs } from "./pagedSongs";
 import { songIdKey, useRowsNearScreen } from "./pagedSongRows";
 import { appRuntime } from "./runtime";
@@ -85,8 +90,8 @@ const useWholeOrder = (
   opening: GenreOpening | undefined,
 ): {
   readonly load: GenreOrderLoad | null;
-  readonly shown: GenreSongOrder | null;
-  readonly current: GenreSongOrder | null;
+  readonly shown: SongOrder | null;
+  readonly current: SongOrder | null;
 } => {
   const sorted = `${genreId}:${sort.key}:${sort.descending ? "desc" : "asc"}`;
   const key = opening === undefined ? null : `${sorted}:${opening.revision}`;
@@ -116,10 +121,9 @@ const useWholeOrder = (
     [load],
   );
   const whole = useSyncExternalStore(subscribe, () => load?.current() ?? null);
-  const [last, setLast] = useState<{
-    readonly sorted: string;
-    readonly order: GenreSongOrder;
-  } | null>(null);
+  const [last, setLast] = useState<{ readonly sorted: string; readonly order: SongOrder } | null>(
+    null,
+  );
   if (whole !== null && whole !== last?.order) setLast({ sorted, order: whole });
   return { load, shown: whole ?? (last?.sorted === sorted ? last.order : null), current: whole };
 };
@@ -148,9 +152,6 @@ const NO_SPINE: readonly IndexEntry[] = [];
  * selections act on the whole genre, reading its order at once if it hasn't
  * arrived yet. [opening] is undefined while it's read.
  *
- * It lists the songs of the genre and those with it beside their own; a song it is only probable
- * for says so on its second line (#2813).
- *
  * Find in Genre (#2663) narrows the rows to the songs found in the whole
  * genre. Nothing is read for it until its field is used; then the order, what
  * finds each song and the index all come a turn at a time, and a query typed
@@ -174,8 +175,6 @@ export function GenreSongList({
 
   const { load, shown: whole, current } = useWholeOrder(genre.id, sort, opening);
   const ids = whole?.ids ?? opening?.order.ids ?? NO_IDS;
-  const probableIds = whole?.probable ?? opening?.order.probable ?? NO_IDS;
-  const probable = useMemo(() => new Set(probableIds), [probableIds]);
   const [findWanted, setFindWanted] = useState(false);
   const textsQuery = useMemo(() => genreFindTextsQuery(genre.id), [genre.id]);
   const findTexts = useLibraryQuery(findWanted ? textsQuery : null, null);
@@ -340,12 +339,7 @@ export function GenreSongList({
   }, [selection, load, want, nearScreen, opening]);
 
   const { listProps } = useListScroll(find.initialOffset);
-  const source = useCallback(
-    (id: number) => songsListEntry(id, pages.rowOf(id), probable.has(id)),
-    [pages, probable],
-  );
-  // A row is drawn again when its summary arrives, or when what is probable changes under it.
-  const drawn = useMemo(() => ({ version, probable }), [version, probable]);
+  const source = useCallback((id: number) => songsListEntry(id, pages.rowOf(id)), [pages]);
 
   return (
     <FindFrame find={find} of="genre">
@@ -355,7 +349,7 @@ export function GenreSongList({
         ref={list}
         className="flex-1"
         song={source}
-        extraData={drawn}
+        extraData={version}
         context={context}
         selection={selectable}
         onPlay={(id) => play(id)}

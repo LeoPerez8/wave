@@ -73,7 +73,6 @@ const readAll = (
 ) => {
   const ids = [...first.ids];
   const missing = [...first.missing];
-  const probable = [...first.probable];
   const letters = [...first.letters];
   const queries: TracedQuery[] = [];
   let next: GenreCursor | null = first.next;
@@ -84,11 +83,10 @@ const readAll = (
     queries.push(...read.queries);
     ids.push(...read.result.ids);
     missing.push(...read.result.missing);
-    probable.push(...read.result.probable);
     letters.push(...read.result.letters);
     next = read.result.next;
   }
-  return { ids, missing, probable, letters, queries };
+  return { ids, missing, letters, queries };
 };
 
 test("a 1,000-song Library opens a 334-song genre on its header and 50 rows from one index seek", async () => {
@@ -153,8 +151,7 @@ test("every genre sort pages through runs of ties larger than a page, equal to s
       db.run(sql`INSERT INTO track_genre_decisions
           (track_id, recording, rules, own, genre_key, genre, confirmed, replaces_tag)
         VALUES (${id}, 'r', 'v', NULL, ${key}, 'Library genre', ${id % 8 === 1 ? 1 : 0}, 0)`);
-    const probable = new Set(beside.filter((id) => id % 8 !== 1));
-    assert.ok(probable.size > 50);
+    assert.ok(beside.length > 100);
     const store = await loadLibraryStore(root, db);
     const full = Effect.runSync(store.getGenre(genreId))!.songs;
     assert.equal(full.length, 334 + beside.length);
@@ -173,11 +170,6 @@ test("every genre sort pages through runs of ties larger than a page, equal to s
         assert.deepEqual(
           all.missing,
           expected.filter((song) => song.path === null).map((song) => song.id),
-          label,
-        );
-        assert.deepEqual(
-          all.probable,
-          expected.filter((song) => probable.has(song.id)).map((song) => song.id),
           label,
         );
         assert.deepEqual(
@@ -286,7 +278,7 @@ const expectedStoredGenreOrder = (db: TestDatabase) =>
         a.sort AS artist_sort, b.title_sort AS album_sort, t.album_id,
         coalesce(t.disc_number, 1) AS disc_number,
         coalesce(t.track_number, 9007199254740991) AS track_number, t.added_at,
-        coalesce(t.path, '') AS path, 0 AS probable
+        coalesce(t.path, '') AS path
       FROM tracks t JOIN artists a ON a.id = t.artist_id JOIN albums b ON b.id = t.album_id
       WHERE t.genre_id IS NOT NULL ORDER BY t.id`);
 

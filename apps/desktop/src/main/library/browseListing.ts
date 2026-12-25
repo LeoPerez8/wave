@@ -81,7 +81,7 @@ const wholeListing = (scope: BrowseScope, sort?: SongSort): { source: SQL; order
       };
     case "genres":
       return {
-        // `genre_order` holds the songs a genre lists, those it is only probable for too (#2813).
+        // `genre_order` holds the songs a genre lists, those that have it beside their own too (#2813).
         source: sql`SELECT g.id, ${genreColumn("name")} AS title, '' AS artist, '' AS album,
       min(t.artwork_hash) AS artworkHash, sum(t.duration_ms) AS durationMs, count(t.id) AS count,
       ${genreColumn("sort")} AS sort
@@ -112,7 +112,7 @@ const wholeListing = (scope: BrowseScope, sort?: SongSort): { source: SQL; order
       };
     case "genre":
       return {
-        source: sql`SELECT songs.*, o.probable FROM (${SONGS}) songs
+        source: sql`SELECT songs.* FROM (${SONGS}) songs
           JOIN genre_order o ON o.id=songs.id WHERE o.genre_id=${scope.id}`,
         order: songBrowseOrder(sort ?? defaultSongSort("genre")),
       };
@@ -156,8 +156,6 @@ export const row = (value: Partial<BrowseRow> & Pick<BrowseRow, "id" | "title">)
   favorite: Boolean(value.favorite),
   // SQLite answers 0 or 1; only a playlist's row has it.
   ...(value.collaborative === undefined ? {} : { collaborative: Boolean(value.collaborative) }),
-  // Likewise a genre's page.
-  ...(value.probable === undefined ? {} : { probable: Boolean(value.probable) }),
 });
 
 /** [source]'s rows [ids], in the order given; an id it lacks is left out. */

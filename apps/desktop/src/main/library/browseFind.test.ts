@@ -179,7 +179,7 @@ test("Select All on a list of lists Find narrows checks only the rows it finds",
   });
 });
 
-test("a genre lists, counts and finds the songs it is only probable for, marked", async () => {
+test("a genre lists, counts and finds the songs it is only probable for", async () => {
   await withLibrary((db) => {
     const songs = library(db);
     keepTaggedTrackDecision(db, songs.halo, {
@@ -200,14 +200,12 @@ test("a genre lists, counts and finds the songs it is only probable for, marked"
     const scope: BrowseScope = { kind: "genre", id };
     const page = browseLibrary(db, scope, 0, 50);
     assert.deepEqual(
-      page.items.map((row) => [row.title, row.genre, row.probable]),
-      [["Halo", "Pop", true]],
+      page.items.map((row) => [row.title, row.genre]),
+      [["Halo", "Pop"]],
     );
     assert.equal(page.hero?.count, 1);
     assert.deepEqual(browseTrackIds(db, scope), [String(songs.halo)]);
     assert.deepEqual(titles(db, { ...scope, find: "diva" }), []);
-    const pop = browseLibrary(db, { kind: "genre", id: genres[0]!.id }, 0, 50);
-    assert.ok(pop.items.every((row) => row.probable === false));
   });
 });
 

@@ -46,25 +46,15 @@ export const SINGLE_KIND_SONG_CARD = {
   kindLine: "spoken",
 } as const satisfies SongRowState;
 
-/** A genre's row whose genre is only probable for the song (#2813). */
-const PROBABLE_GENRE_SONG_CARD = {
-  ...SINGLE_KIND_SONG_CARD,
-  probableGenre: true,
-} as const satisfies SongRowState;
-
-/** A Library › Songs or genre row, read from the songs' summaries; [probable] as its genre is. */
-export const songsListEntry = (
-  id: number,
-  song: SongSummary | undefined,
-  probable = false,
-): SongListEntry =>
+/** A Library › Songs or genre row, read from the songs' summaries. */
+export const songsListEntry = (id: number, song: SongSummary | undefined): SongListEntry =>
   song === undefined
     ? {
         source: { kind: "loading", key: String(id) },
       }
     : {
         source: { kind: "librarySummary", song },
-        state: probable ? PROBABLE_GENRE_SONG_CARD : SINGLE_KIND_SONG_CARD,
+        state: SINGLE_KIND_SONG_CARD,
         facts: {
           missing: !song.hasFile,
           albumId: song.albumId,
