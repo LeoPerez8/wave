@@ -18,6 +18,11 @@ export interface AbSample {
   readonly unmarkedContentMs: number | null;
   /** Whether [firstContentMs] came from the interaction mark. */
   readonly contentMarked: boolean;
+  /**
+   * When the interaction's own screen was on the display, by its mark. The runner's first frame is
+   * the first of any kind, often the press's (#2691), so nothing stands in for a missing mark.
+   */
+  readonly screenDrawnMs: number | null;
   readonly lateFrames: number | null;
 }
 
@@ -29,6 +34,7 @@ const AB_METRICS = [
   ["uiMs", "UI thread CPU"],
   ["renderMs", "RenderThread CPU"],
   ["processMs", "Process CPU"],
+  ["screenDrawnMs", "Tap to the new screen drawn"],
   ["firstContentMs", "Tap to first content"],
   ["lateFrames", "Late frames"],
 ] as const satisfies readonly (readonly [keyof AbSample, string])[];
@@ -38,23 +44,28 @@ export type AbMetric = (typeof AB_METRICS)[number][0];
 /** First content's name when an arm marks none and both arms go by the first frame. */
 const UNMARKED_CONTENT = "Tap to first frame (an arm marks no content)";
 
-/** A step's first content by its settled interaction mark (a long press counts from its hold). */
-const markedContent = (
+type MarkTime = "contentMs" | "drawMs";
+
+/** From the input to [time] of a step's settled interaction mark (a long press counts from its hold). */
+const markedTime = (
   step: StepRecord & { interactionMarks?: readonly string[] },
+  time: MarkTime,
 ): number | null => {
-  const marks = (step.interactionMarks ?? []).flatMap((raw) => {
+  const times = (step.interactionMarks ?? []).flatMap((raw) => {
     try {
-      const mark = JSON.parse(raw) as { outcome?: string; inputMs?: number; contentMs?: number };
+      const mark = JSON.parse(raw) as { outcome?: string; inputMs?: number } & {
+        [key in MarkTime]?: number;
+      };
       return mark.outcome === "settled" &&
         Number.isFinite(mark.inputMs) &&
-        Number.isFinite(mark.contentMs)
-        ? [(mark.contentMs as number) - (mark.inputMs as number)]
+        Number.isFinite(mark[time])
+        ? [(mark[time] as number) - (mark.inputMs as number)]
         : [];
     } catch {
       return [];
     }
   });
-  return marks.length === 1 ? Math.round((marks[0] as number) * 100) / 100 : null;
+  return times.length === 1 ? Math.round((times[0] as number) * 100) / 100 : null;
 };
 
 export const sampleOf = (step: StepRecord): AbSample => ({
@@ -65,9 +76,10 @@ export const sampleOf = (step: StepRecord): AbSample => ({
   renderMs: step.threadWork?.renderMs ?? null,
   jsMs: step.threadWork?.jsMs ?? null,
   processMs: step.threadWork?.processMs ?? null,
-  firstContentMs: markedContent(step) ?? step.responseMs ?? step.firstFrameMs,
+  firstContentMs: markedTime(step, "contentMs") ?? step.responseMs ?? step.firstFrameMs,
   unmarkedContentMs: step.responseMs ?? step.firstFrameMs,
-  contentMarked: markedContent(step) !== null,
+  contentMarked: markedTime(step, "contentMs") !== null,
+  screenDrawnMs: markedTime(step, "drawMs"),
   lateFrames: step.frames.deadlineMissed,
 });
 
