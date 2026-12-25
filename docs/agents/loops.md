@@ -320,3 +320,51 @@ system's temporary folder, which the round deletes. The next round deletes what 
   from today's history.
 - **A false failure** is a CI job that failed and then passed on the same commit. A check on the PR
   itself, such as its base, can do that with nothing wrong in CI.
+
+### Adding the missing test
+
+An `improve` round's `case` is the missed bug to work on: `idea` is its file, kind and change, and
+`line` is where it was. It comes from the item with the largest weighted gap. In it, the file the most
+`fix/` PRs changed comes first, then a file some test already reaches, then the file's name. A case
+in the `idea` of an earlier attempt is never named again.
+
+**The round** opens a ticket titled "CI quality: no test notices <what a user or caller would see>",
+with `case.idea` word for word, the line, the item's score and the steps below, and starts a worker.
+
+**The worker,** in its lane:
+
+1. Read the code and say what a user or a caller would notice with the bug in it. Then it is one of
+   three:
+   - **Somebody would notice, and the code is right.** Go on to step 2.
+   - **The code is already wrong there,** without the bug. That is a real defect: open its own ticket,
+     labelled as any bug, and don't fix it here. Record the attempt as `discarded`, with the ticket's
+     number after `case.idea`.
+   - **Nobody could notice.** Record the attempt as `discarded`. An entry in `equivalents` with its
+     `why` is a measurement change, so it goes in a PR of its own, which the owner merges.
+2. Write the test at the module's public API, in the test file beside it, and assert that behaviour.
+   Take the expected value from the spec or a worked example, never from what the code returns. A
+   test written only to kill the bug is worse than none: it breaks when the code is rewritten and
+   says nothing when it is wrong. If no such test can be written, discard the attempt and say why.
+   Change nothing else. Code that can't be tested as it is needs a ticket, not an edit here.
+3. Commit, then run both commands. Each refuses with the reason:
+
+   ```sh
+   node scripts/loops/ci-quality/check.ts
+   node scripts/loops/ci-quality/prove.ts --bug "<case.idea>" --line <case.line>
+   ```
+
+   `check.ts` allows only new tests, and what they use, in test files. It refuses any other file, a
+   test that was changed or removed, a skipped one and a loop's own file. `prove.ts` puts the
+   named bug in a disposable copy: the test must fail with it twice and pass without it three times.
+   It also holds the CPU time the tests add to `limits.testSeconds`. If the line has moved, leave
+   `--line` out.
+
+4. Have a chat that didn't write the test review it. Give it the ticket and the PR's diff, and ask
+   whether the test states behaviour someone would notice, whether it would survive a rewrite of the
+   module, and whether the expected value has a source other than the code. It runs both commands
+   itself, on the commit it reviewed.
+5. Open the PR with the `loop` label and what `prove.ts` printed in its body, and record the attempt
+   as `open`. Its `item` is the round's and its `idea` starts with `case.idea` word for word, so no
+   later round names the bug again. Then follow "Recording attempts" for how it ends.
+6. Ask who merges with `--merge`. If the answer is `loop`, first check that no other loop PR is
+   merging and that `check.ts` still passes on the head that will merge.
