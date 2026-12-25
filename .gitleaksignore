@@ -13,3 +13,6 @@ b85f2ca300f2bd196fc09178f2e717633a6d77c7:apps/mobile/modules/wave-native/android
 # to no Worker, so the pass it checks opens nothing but the warm-up (apps/updates/src/warmup.ts,
 # 2026-12-18).
 b6badb8ac58f93c8d6e2316257c7f2c408a2a137:apps/updates/src/warmup.ts:generic-api-key:24
+# The access token in a captured Spotify embed page: Spotify gives one to every visitor, this one
+# is marked anonymous and expired on 2026-11-28, the day it was captured (2026-12-25).
+dcb87090426b49eb7cdf1021276fa96c36f66bc6:docs/spotify-samples/embed-artist.html:generic-api-key:1
