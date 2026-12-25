@@ -162,7 +162,7 @@ test("a video without an album gets what the next run would, without taking the 
   assert.equal(asked.length, 2);
 });
 
-test("Health searches a shorter credit but checks the original guests, edition and length", async () => {
+test("Health searches LRCLIB by the bare title and first artist but checks the edition and length", async () => {
   const original = {
     ...song,
     title: song.title + " (feat. Tom Jobim) [Official Video]",
@@ -175,20 +175,24 @@ test("Health searches a shorter credit but checks the original guests, edition a
     plainLyrics: "Words",
   };
   const signal = new AbortController().signal;
+  // LRCLIB entries often leave a guest out: the words are the same.
+  const alone = { ...hit, artistName: "Elis Regina", plainLyrics: "Alone" };
   for (const candidate of [
     hit,
-    { ...hit, artistName: "Elis Regina" },
+    alone,
     { ...hit, trackName: song.title + " (Live)" },
     { ...hit, duration: 215 },
     { ...hit, duration: 0 },
   ]) {
     const io = answering({ "lrclib.net/api/search": [candidate] });
-    const found = await createLookups(io.fetch).findLyrics(original, signal, "fallback");
-    assert.equal(found?.text ?? null, candidate === hit ? "Words" : null);
-    const url = new URL(io.asked[0]!);
-    assert.equal(url.searchParams.get("track_name"), song.title);
-    assert.equal(url.searchParams.get("artist_name"), song.artist);
+    const found = await createLookups(io.fetch).findHealthLyrics(original, signal, "fallback");
+    const words = candidate === hit ? "Words" : candidate === alone ? "Alone" : null;
+    assert.deepEqual(found, words === null ? null : { synced: false, text: words });
+    assert.equal(new URL(io.asked[0]!).searchParams.get("q"), `${song.title} ${song.artist}`);
   }
+  const both = answering({ "lrclib.net/api/search": [alone, hit] });
+  const best = await createLookups(both.fetch).findHealthLyrics(original, signal, "fallback");
+  assert.deepEqual(best, { synced: false, text: "Words" }, "the whole credit comes first");
 });
 
 test("a broader Deezer search cannot borrow a different release or pick a different remix", async () => {
@@ -217,21 +221,121 @@ test("a broader Deezer search cannot borrow a different release or pick a differ
   }
 });
 
-test("Health keeps single-letter guests and rejects the wrong video edition", async () => {
+test("Health finds lyrics under the title's other script, and says when a song has no words", async () => {
   const signal = new AbortController().signal;
-  const io = answering({
-    "lrclib.net/api/search": [
-      { trackName: song.title, artistName: song.artist, duration: 212, plainLyrics: "Wrong" },
-    ],
-  });
-  assert.equal(
-    await createLookups(io.fetch).findLyrics(
-      { ...song, title: song.title + " (feat. X)" },
+  const find = (entry: Record<string, unknown>, search: "health" | "fallback") =>
+    createLookups(
+      answering({ "lrclib.net/api/search": [{ duration: 200, ...entry }] }).fetch,
+    ).findHealthLyrics(
+      { title: "겨울바다 Winter Sea", artist: "Lumen (루멘)", album: "Tide", durationMs: 200_000 },
       signal,
-      "fallback",
-    ),
-    null,
-  );
+      search,
+    );
+  const named = { trackName: "Winter Sea", artistName: "루멘" };
+  assert.deepEqual(await find({ ...named, plainLyrics: "Waves" }, "health"), {
+    synced: false,
+    text: "Waves",
+  });
+  const wordless = { ...named, instrumental: true };
+  assert.equal(await find(wordless, "health"), null, "a broader search may still find words");
+  assert.equal(await find(wordless, "fallback"), "instrumental");
+  assert.equal(await find({ ...wordless, duration: 150 }, "fallback"), null, "another cut");
+});
+
+test("Health finds a song on its own album when the track search ranks other releases", async () => {
+  const signal = new AbortController().signal;
+  const has = {
+    hasLyrics: true,
+    genre: null,
+    trackNumber: null,
+    year: null,
+    explicit: "unknown",
+  } as const;
+  const track = (id: number, title: string, duration: number, artist = "Nova Maré") => ({
+    id,
+    title,
+    duration,
+    explicit_lyrics: true,
+    artist: { name: artist },
+    track_position: id,
+    disk_number: 1,
+  });
+  const find = async (tracks: unknown[], album = "÷") => {
+    const io = answering({
+      "api.deezer.com/search/album": {
+        data: [
+          { id: 1, title: "Other" },
+          { id: 2, title: "÷ (Deluxe)", cover_xl: "https://e/deluxe.jpg" },
+        ],
+      },
+      "api.deezer.com/album/2": { id: 2, release_date: "2017-03-03" },
+      "api.deezer.com/album/2/tracks": { data: tracks },
+    });
+    const found = await createLookups(io.fetch).findDeezerTags(
+      { title: "Farol", artist: "Nova Maré", album, durationMs: 228_000 },
+      has,
+      signal,
+      "album",
+    );
+    return { found, asked: io.asked };
+  };
+  // The audio of a music video runs longer than its album cut.
+  const { found } = await find([track(3, "Farol (Live)", 228), track(4, "Farol", 212)]);
+  assert.equal(found?.trackNumber, 4);
+  assert.equal(found?.year, null, "Deezer may date the reissue");
+  assert.equal(found?.coverUrl, "https://e/deluxe.jpg");
+  assert.equal(found?.explicit, "unknown", "another cut's flag isn't this file's");
+  assert.equal((await find([track(4, "Farol", 228)])).found?.explicit, "explicit");
+  assert.equal((await find([track(4, "Farol", 400)])).found, null, "too long to be the song");
+  const parts = [track(8, "Farol (Reprise)", 212), track(9, "Farol (Interlude)", 212)];
+  assert.equal((await find(parts)).found, null, "an album's short pieces");
+  const twice = [track(4, "Farol", 212), track(9, "Farol", 215)];
+  assert.equal((await find(twice)).found, null, "two cuts its length can't tell apart");
+  assert.equal((await find([...twice, track(12, "Farol", 229)])).found?.trackNumber, 12);
+  assert.equal((await find([track(4, "Farol", 212, "Someone Else")])).found, null);
+  const elsewhere = await find([track(4, "Farol", 212)], "×");
+  assert.equal(elsewhere.found, null, "another album named by a symbol");
+  assert.equal(elsewhere.asked.length, 1);
+});
+
+test("Health gives no number when releases disagree, and a tracklist that fails is no miss", async () => {
+  const signal = new AbortController().signal;
+  const at = (track_position: number) => ({
+    data: [{ id: 1, title: "Farol", duration: 212, artist: { name: "Nova Maré" }, track_position }],
+  });
+  const find = (first: unknown, second: unknown, name = "Farol") =>
+    createLookups(
+      answering({
+        "api.deezer.com/search/album": {
+          data: [
+            { id: 1, title: "Farol" },
+            { id: 2, title: name },
+          ],
+        },
+        "api.deezer.com/album/1/tracks": first,
+        "api.deezer.com/album/2/tracks": second,
+      }).fetch,
+    ).findDeezerTags(
+      { title: "Farol", artist: "Nova Maré", album: "Farol", durationMs: 228_000 },
+      {
+        hasLyrics: true,
+        genre: null,
+        trackNumber: null,
+        year: null,
+        explicit: "unknown",
+      },
+      signal,
+      "album",
+    );
+  assert.equal(await find(at(1), at(4)), null, "a single named like its album");
+  assert.equal((await find(at(4), at(4)))?.trackNumber, 4);
+  assert.equal((await find(at(4), at(9), "Farol (Deluxe)"))?.trackNumber, 4, "the exact edition");
+  const quota = { error: { code: 4 } };
+  await assert.rejects(find(quota, at(9), "Farol (Deluxe)"));
+});
+
+test("Health rejects the wrong video edition", async () => {
+  const signal = new AbortController().signal;
   const video = pages([deezerTrack(8, song.title, 80)]);
   const has = {
     albumless: "video",
