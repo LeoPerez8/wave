@@ -30,7 +30,7 @@ const stubs: Record<string, string> = {
   "@/catalog/Artwork": stubModule('export const Artwork = "img";'),
   "@wave/client/artworkUri": stubModule("export const artworkUri = () => undefined;"),
   "@/catalog/grid": stubModule(
-    "export const CELL = 8; export const grid = { rowCover: 48 }; export const lyricRowHeight = (scale) => 72 * scale;",
+    "export const CELL = 8; export const grid = { rowCover: 48 }; export const lyricRowHeight = (scale) => 72 * scale; export const twoLineRowHeight = (scale) => 56 * scale;",
   ),
   "@/localisation/localisation": stubModule(`
     export const useLocalisation = () => ({
@@ -343,13 +343,14 @@ test("both rows and the time take their height at the current font scale (#2400)
   const props = { selecting: false, onPress: () => undefined, onPlayFrom: () => undefined };
   for (const fontScale of [1, 2]) {
     Object.assign(globalThis, { lyricRowWindow: { width: 384, height: 832, fontScale } });
-    for (const element of [
-      createElement(rows.LyricResultRow, { ...props, hit: { ...lyric, timeMs: 102_150 } }),
-      createElement(rows.GeniusLyricResultRow, { ...props, hit: genius, pending: false }),
-    ]) {
+    for (const [element, height] of [
+      [createElement(rows.LyricResultRow, { ...props, hit: { ...lyric, timeMs: 102_150 } }), 72],
+      // Genius gives no matched line: a song row's two lines.
+      [createElement(rows.GeniusLyricResultRow, { ...props, hit: genius, pending: false }), 56],
+    ] as const) {
       const from = pressed.length;
       const { row, renderer } = await rowOf(element);
-      assert.equal(row.props.style.height, 72 * fontScale);
+      assert.equal(row.props.style.height, height * fontScale);
       const time = pressed.slice(from).find((call) => call[0] === "TextButton")?.[1] as
         { style: { height: number } } | undefined;
       if (time !== undefined) assert.equal(time.style.height, 72 * fontScale);

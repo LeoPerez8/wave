@@ -234,6 +234,7 @@ The registry today:
 | `song-rows`                       | `/search`            | none                 | Made-up song rows: long names and version notes, stars, who added them         |
 | `song-rows-selecting`             | `/search`            | none                 | The same rows being selected, the second checked                               |
 | `song-rows-no-spine`              | `/search`            | none                 | The same rows being selected in a list with no letter spine                    |
+| `list-rows`                       | `/search`            | none                 | Several lists' rows together: songs, lyric results, artists, party requests    |
 | `discover-card-open`              | `/`                  | none                 | Adjust recommendations' card from Home's title, Mood with none on              |
 | `discover-card-moods`             | `/`                  | none                 | The same card with Relaxing and Upbeat on in Magic Queue's Mood                |
 | `library-card-open`               | `/library`           | none                 | The Library title's card: its shelves, then Edit Library                       |

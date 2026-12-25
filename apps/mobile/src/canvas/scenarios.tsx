@@ -330,6 +330,14 @@ export const CANVAS_SCENARIOS: readonly CanvasScenario[] = [
     target: null,
     open: async () => (await import("./songRows")).showSongRows(true, false),
   },
+  {
+    name: "list-rows",
+    shows: "Made-up rows of several lists together: songs, lyric results, artists, party requests.",
+    route: "/search",
+    target: null,
+    open: async () =>
+      (await import("./listRows")).showListRows(twoLineRowHeight(getCanvasParams().fontScale)),
+  },
 ];
 
 const registry = canvasScenarios(CANVAS_SCENARIOS);
