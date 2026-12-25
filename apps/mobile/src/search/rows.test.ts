@@ -1458,6 +1458,18 @@ describe("a query one letter off (#2882)", () => {
     assert.equal(rows[1]?.key, "top:album:1");
   });
 
+  test("a near Library song gives way to YT Music's album called exactly that", () => {
+    const song = { id: 3, title: "Stranger Than Heaven", artist: "Snoop Dogg", album: "" };
+    const own = { kind: "song", name: song.title, also: [], song } as unknown as SearchHit;
+    const results = { top: own, groups: [{ kind: "song" as const, items: [own], total: 1 }] };
+    const exact = { ...album, title: "Strange Than Heaven" };
+    const yt = view({ albums: [exact], top: { kind: "album", album: exact } });
+    const rows = resultRows(results, new Set(), yt, noPlaced, null, "en", [], false, query);
+    assert.equal(rows[1]?.type, "ytAlbum");
+    assert.ok(rows.some((row) => row.key === "song:3"));
+    assert.equal(namesTopResult(results, yt, query), true);
+  });
+
   test("Genius's title matches and songs already shown aren't looked up", () => {
     const [phrase, title] = geniusHits(2);
     const hits = [phrase!, { ...title!, title: "STRANGER THAN HEAVEN", artist: "Lorien" }];

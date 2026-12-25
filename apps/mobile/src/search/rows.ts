@@ -9,6 +9,7 @@ import {
   joinArtists,
   queryNamesTitle,
   queryNamesTitleOrNearly,
+  queryNearlyNamesTitle,
   recordingMatches,
   namedTopSource,
   searchKindOrder,
@@ -293,6 +294,24 @@ export const namedSongOnTop = (
 };
 
 /**
+ * Whether YT Music's top album or artist is called exactly what was typed while the Library's top
+ * song is only a letter off: the exact name is on top then (#2882).
+ */
+const exactOnlineTop = (
+  results: SearchResults<SearchHit>,
+  yt: YtSectionView<NativeYtSong> | null,
+  query: string,
+): boolean => {
+  const ytTop = yt?.top ?? null;
+  if (ytTop === null || ytTop.kind === "song" || results.top?.kind !== "song") return false;
+  const name = ytTop.kind === "album" ? ytTop.album.title : ytTop.artist.name;
+  const own = namedLibrarySong(results.top.song);
+  return (
+    isQueryName(query, name) && !queryNamesTitle(query, own) && queryNearlyNamesTitle(query, own)
+  );
+};
+
+/**
  * Whose song the query names is on top (Core's `namedTopSource`): the Library's song on top,
  * else YT Music's; the Library's too when the song on top is its copy of YT Music's named song,
  * which `namedSongOnTop` puts there. Null when the top result names no song.
@@ -302,6 +321,7 @@ const topNamedBy = (
   yt: YtSectionView<NativeYtSong> | null,
   query: string,
 ): "library" | "yt" | null => {
+  if (exactOnlineTop(results, yt, query)) return null;
   const top = results.top?.kind === "song" ? results.top.song : null;
   const namedInLibrary = yt?.namedInLibrary ?? null;
   // namedInLibrary also holds the best online match for a lyric phrase (#2006).
@@ -327,7 +347,7 @@ const namesTopAlbum = (
   yt: YtSectionView<NativeYtSong> | null,
   query: string,
 ): boolean => {
-  const { top } = results;
+  const top = exactOnlineTop(results, yt, query) ? null : results.top;
   const ytTop = yt?.top ?? null;
   const album: NamedSong | null =
     top !== null
@@ -641,7 +661,9 @@ export const searchLayout = (
   };
   const ytTopResult = ytTop === null ? null : ytTopShown(ytTop);
   const candidate =
-    results.top !== null && named !== "yt" ? hitRow(results.top, true) : ytTopResult;
+    results.top !== null && named !== "yt" && !exactOnlineTop(results, yt, query)
+      ? hitRow(results.top, true)
+      : ytTopResult;
   const candidateId = candidate === null ? null : songIdentity(candidate);
   const matches = lyrics.map((hit) => ({
     id: lyricIdentity(hit),
