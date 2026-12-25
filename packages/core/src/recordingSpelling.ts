@@ -55,7 +55,9 @@ const takeWords = (text: string): string =>
 const UPLOAD_NOTE =
   /\s*[([]\s*(?:(?:official|oficial)\s+)?(?:music video|lyrics? video|m\/?v|v[ií]deo|[aá]udio|lyrics?|visuali[sz]er|clipe|videoclipe)(?:\s+(?:oficial|official))?\s*[)\]]/giu;
 const EDITION_NOTE = /\s*[([][^)\]]*\b(?:remaster\w*|deluxe|explicit|bonus track)\b[^)\]]*[)\]]/giu;
-const DASHED_EDITION_NOTE = /\s+[-–—]\s+[^-–—]*\bremaster\w*\b.*$/iu;
+const DASHED_EDITION_NOTE = /\s+[-–—]\s+[^-–—]*\b(?:remaster\w*|explicit)\b.*$/iu;
+/** "Explicit Ver." is the song as recorded: its "ver" names no other take. */
+const EXPLICIT_VERSION = /\bexplicit\s+ver(?:sion|\b\.?)/giu;
 const NOTE = /\s*[([【][^()[\]【】]*[)\]】]/gu;
 /** A title's guest credit. "Part. 2" is a part of the title. */
 const GUEST =
@@ -92,10 +94,8 @@ const bracketed = (text: string): Spelling | null => {
   return twoScripts(lead.trim(), note.trim());
 };
 
-/** An artist's name; unlike a title it may join its spellings with a space ("에픽하이 Epik High"). */
-const nameSpelling = (name: string, exact: boolean): Spelling => {
-  const both = bracketed(name);
-  if (both !== null) return both;
+/** [name] as two spellings joined by a space ("에픽하이 Epik High"); null when it isn't. */
+const spaced = (name: string): Spelling | null => {
   const parts = name.split(/\s+/u);
   for (let at = 1; at < parts.length; at++) {
     const lead = parts.slice(0, at).join(" ");
@@ -104,6 +104,13 @@ const nameSpelling = (name: string, exact: boolean): Spelling => {
     const split = LATIN.test(rest) && OTHER_SCRIPT.test(rest) ? null : twoScripts(lead, rest);
     if (split !== null) return split;
   }
+  return null;
+};
+
+/** An artist's name, its spellings in brackets or joined by a space. */
+const nameSpelling = (name: string, exact: boolean): Spelling => {
+  const both = bracketed(name) ?? spaced(name);
+  if (both !== null) return both;
   // "Name (UK)" is "Name", "Name (Karaoke)" isn't.
   const bare = name.replace(NOTE, "").trim();
   return oneScript(exact || bare === "" || takeWords(name) !== "" ? name : bare);
@@ -147,7 +154,12 @@ const sameSpelling = (a: Spelling, b: Spelling, exact = false): boolean => {
 };
 
 /** A title's spellings as written, its guests, upload labels and [credit]'s artists set aside. */
-const titleSpelling = (title: string, credit: string, exact: boolean): Spelling => {
+const titleSpelling = (
+  title: string,
+  credit: string,
+  exact: boolean,
+  joined = !exact,
+): Spelling => {
   let text = plain(title).replace(GUEST, "").replace(UPLOAD_NOTE, "");
   if (!exact)
     text = text
@@ -163,7 +175,19 @@ const titleSpelling = (title: string, credit: string, exact: boolean): Spelling 
   const [lead = "", note, more] = own.length === 0 ? parts : own;
   const whole = (own.length === 0 ? parts : own).join(" - ");
   const dashed = note === undefined || more !== undefined ? null : twoScripts(lead, note);
-  return dashed ?? bracketed(whole) ?? oneScript(whole);
+  const split = dashed ?? bracketed(whole);
+  if (split !== null) return split;
+  // One letter beside one word is a phrase ("내 Love"), and "BTS 봄날" names its artist: neither
+  // gives the title twice.
+  const pair = joined ? spaced(whole) : null;
+  const phrase = pair !== null && [...pair.other].length === 1 && !/[\s-]/u.test(pair.latin);
+  const both = phrase ? null : pair;
+  const namesArtist =
+    both !== null &&
+    nameKeys([both.latin, both.other], false).some((name) =>
+      artists.some((artist) => sameSpelling(name, artist)),
+    );
+  return both === null || namesArtist ? oneScript(whole) : both;
 };
 
 /** The artists of [side]: with [exact], every one it credits, the guests in its title too. */
@@ -189,7 +213,10 @@ export const isSameSpelledRecording = (
   { exact = false }: { readonly exact?: boolean } = {},
 ): boolean => {
   if (!sameLengthAndVersion(song, candidate)) return false;
-  const take = (side: RecordingMatchSide) => takeWords(plain(side.title).replace(GUEST, ""));
+  const take = (side: RecordingMatchSide) => {
+    const text = plain(side.title).replace(GUEST, "");
+    return takeWords(exact ? text : text.replace(EXPLICIT_VERSION, ""));
+  };
   if (take(song) !== take(candidate)) return false;
   const title = (side: RecordingMatchSide) =>
     keyed(titleSpelling(side.title, side.credit, exact), artistPhotoName);
@@ -221,7 +248,7 @@ export const latinSpelling = (
   credit: string,
 ): { readonly title: string; readonly artist: string } | null => {
   const name = nameSpelling(namesOf(credit, true)[0] ?? credit, true);
-  const song = titleSpelling(title, credit, true);
+  const song = titleSpelling(title, credit, true, true);
   if (name.lead === null && song.lead === null) return null;
   return { title: song.latin || song.other, artist: name.latin || name.other };
 };

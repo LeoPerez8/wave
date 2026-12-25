@@ -157,6 +157,28 @@ const APPLE_RIGHTS =
   "iTunes Search API, read on the listener's own device and cached only there (docs/research/genre-sources.md).";
 
 /**
+ * The genre of Apple's best match when its strict matches disagree on the family, so
+ * `appleGenreClaims` claims nothing: [names]' first, only probable. Null when they agree.
+ */
+export const appleSplitClaim = (
+  names: readonly string[],
+  signals: BrazilianFunkSignals,
+  version: string,
+): GenreClaim | null => {
+  const [first] = sourceGenreLabels(names, signals).genres;
+  return first === undefined || appleGenreClaims(names, signals, version).length > 0
+    ? null
+    : {
+        source: "apple",
+        origin: DISTRIBUTOR_GENRE_ORIGIN,
+        version,
+        rights: APPLE_RIGHTS,
+        scope: "recording",
+        genres: [first],
+      };
+};
+
+/**
  * The claims Apple's [names] (a strict match's primary genres) make about the recording, read as
  * Wave's labels (`sourceGenreLabels` with [signals]). Labels that fall in one family are a
  * reliable recording claim, which confirms alone; strict matches that disagree on the family
