@@ -188,6 +188,9 @@ export function useRowDrag({
 }) {
   // The list's scroll, and the rows' (counted from the first row), which the drag works in.
   const { scrollRef, scroll: listScroll } = useListScroll(initialScroll);
+  // The scroll Legend List places its sticky headings by (its `sharedValues`). A value of its own,
+  // since the list also writes to it as it mounts, before it knows where it opened.
+  const stickyScroll = useSharedValue(initialScroll);
   const leadAt = useSharedValue(lead);
   const floorAt = useSharedValue(scrollFloor);
   const height = useSharedValue(0);
@@ -397,6 +400,10 @@ export function useRowDrag({
     if (next === now) return;
     scrollTo(scrollRef, 0, next + leadAt.get(), false);
     listScroll.set(next + leadAt.get());
+    // Set here, a sticky heading moves in the same frame as the rows. Fabric runs the scroll inside
+    // a mount batch, and what its scroll event moves waits for the next one: the heading rode up
+    // with the rows and jumped back at every step.
+    stickyScroll.set(next + leadAt.get());
     follow();
     retarget();
   }, false);
@@ -527,6 +534,7 @@ export function useRowDrag({
     liftedStyle,
     height,
     scroll: listScroll,
+    stickyScroll,
     scrollRef,
   };
 }
