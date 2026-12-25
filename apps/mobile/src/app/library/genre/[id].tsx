@@ -1,6 +1,6 @@
 import { SongSortButton } from "@/library/SongSortButton";
 import { useScreenContent } from "@/lib/screenTiming";
-import { librarySongSort, type LibrarySongSort } from "@wave/core";
+import { librarySongSort, shownGenre, type LibrarySongSort } from "@wave/core";
 import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 
@@ -9,6 +9,7 @@ import { GenreSongList, useGenreOpening } from "@/library/GenreSongList";
 import type { GenreOpening, GenreRow } from "@wave/client";
 import { parseId, useKnownRow } from "@/library/routes";
 import { useSongSort } from "@/library/songSort";
+import { useLocalisation } from "@/localisation/localisation";
 
 /** What the screen shows: the genre, and its first page once read, in the sort it was read in. */
 interface Shown {
@@ -31,6 +32,7 @@ export default function GenreScreen() {
 }
 
 function GenreContent({ genreId }: { readonly genreId: number }) {
+  const { strings } = useLocalisation();
   const sort = librarySongSort(useSongSort("genre"));
   const read = useGenreOpening(genreId, sort);
   // Another sort's songs show until this one's first page is read, rather than skeletons.
@@ -53,7 +55,7 @@ function GenreContent({ genreId }: { readonly genreId: number }) {
       detail={shown}
       noun="genre"
       actions={() => <SongSortButton kind="genre" />}
-      title={({ genre }) => genre.name}
+      title={({ genre }) => shownGenre(genre, strings).name}
     >
       {({ genre, opening, sort: openedSort }) => (
         <GenreSongList genre={genre} opening={opening} sort={openedSort} />

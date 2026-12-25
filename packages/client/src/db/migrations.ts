@@ -2011,6 +2011,175 @@ CREATE INDEX track_genre_decisions_genre_idx ON track_genre_decisions (genre_key
 --> statement-breakpoint
 CREATE INDEX track_genre_decisions_recording_idx ON track_genre_decisions (recording);`;
 
+/**
+ * #2813: a genre's order also holds the songs that have it beside their own genre
+ * (`track_genre_decisions`), each marked when it is only probable. `genre_filings` is the one place
+ * that says where a song is filed: the triggers copy its rows into the order, so a genre still
+ * opens on one index seek. A decision counts only while the song has the genres it was made with,
+ * and every change to the order counts in its genre's revision by itself. A Library updating from a
+ * release has no decisions yet (0107), so the order is filled from the songs' own genres.
+ */
+const m0108 = `DROP TRIGGER genre_order_track_insert;
+--> statement-breakpoint
+DROP TRIGGER genre_order_track_update;
+--> statement-breakpoint
+DROP TRIGGER genre_order_track_delete;
+--> statement-breakpoint
+DROP TRIGGER genre_order_artist_sort;
+--> statement-breakpoint
+DROP TRIGGER genre_order_album_sort;
+--> statement-breakpoint
+DROP TABLE genre_order;
+--> statement-breakpoint
+CREATE TABLE genre_order (
+  id integer NOT NULL,
+  genre_id integer NOT NULL,
+  title_sort text NOT NULL,
+  artist_sort text NOT NULL,
+  album_sort text NOT NULL,
+  album_id integer NOT NULL,
+  disc_number integer NOT NULL,
+  track_number integer NOT NULL,
+  added_at integer NOT NULL,
+  path text NOT NULL,
+  probable integer NOT NULL,
+  PRIMARY KEY (id, genre_id)
+) WITHOUT ROWID;
+--> statement-breakpoint
+CREATE VIEW genre_filings AS
+  SELECT t.id AS id, t.genre_id AS genre_id, t.title_sort AS title_sort, a.sort AS artist_sort,
+    b.title_sort AS album_sort, t.album_id AS album_id, coalesce(t.disc_number, 1) AS disc_number,
+    coalesce(t.track_number, 9007199254740991) AS track_number, t.added_at AS added_at,
+    coalesce(t.path, '') AS path, 0 AS probable
+  FROM tracks t JOIN artists a ON a.id = t.artist_id JOIN albums b ON b.id = t.album_id
+  WHERE t.genre_id IS NOT NULL
+  UNION ALL
+  SELECT t.id, g.id, t.title_sort, a.sort, b.title_sort, t.album_id, coalesce(t.disc_number, 1),
+    coalesce(t.track_number, 9007199254740991), t.added_at, coalesce(t.path, ''), NOT d.confirmed
+  FROM track_genre_decisions d JOIN genres g ON g.key = d.genre_key
+    JOIN tracks t ON t.id = d.track_id
+    JOIN artists a ON a.id = t.artist_id JOIN albums b ON b.id = t.album_id
+    LEFT JOIN genres own ON own.id = t.genre_id
+  WHERE d.own IS coalesce(t.genres, own.name) AND g.id IS NOT t.genre_id;
+--> statement-breakpoint
+INSERT INTO genre_order SELECT * FROM genre_filings;
+--> statement-breakpoint
+CREATE INDEX genre_order_song ON genre_order (genre_id, id);
+--> statement-breakpoint
+CREATE INDEX genre_order_title_asc ON genre_order
+  (genre_id, title_sort, artist_sort, path, id, probable);
+--> statement-breakpoint
+CREATE INDEX genre_order_title_desc ON genre_order
+  (genre_id, title_sort DESC, artist_sort, path, id, probable);
+--> statement-breakpoint
+CREATE INDEX genre_order_artist_asc ON genre_order
+  (genre_id, artist_sort, album_sort, album_id, disc_number, track_number, title_sort, path, id, probable);
+--> statement-breakpoint
+CREATE INDEX genre_order_artist_desc ON genre_order
+  (genre_id, artist_sort DESC, album_sort, album_id, disc_number, track_number, title_sort, path, id, probable);
+--> statement-breakpoint
+CREATE INDEX genre_order_album_asc ON genre_order
+  (genre_id, album_sort, album_id, disc_number, track_number, title_sort, path, id, probable);
+--> statement-breakpoint
+CREATE INDEX genre_order_album_desc ON genre_order
+  (genre_id, album_sort DESC, album_id, disc_number, track_number, title_sort, path, id, probable);
+--> statement-breakpoint
+CREATE INDEX genre_order_added_asc ON genre_order
+  (genre_id, added_at, title_sort, artist_sort, path, id, probable);
+--> statement-breakpoint
+CREATE INDEX genre_order_added_desc ON genre_order
+  (genre_id, added_at DESC, title_sort, artist_sort, path, id, probable);
+--> statement-breakpoint
+CREATE TRIGGER genre_order_revised_insert AFTER INSERT ON genre_order
+BEGIN
+  INSERT INTO genre_order_revisions VALUES (NEW.genre_id, 1)
+    ON CONFLICT (genre_id) DO UPDATE SET revision = revision + 1;
+END;
+--> statement-breakpoint
+CREATE TRIGGER genre_order_revised_update AFTER UPDATE ON genre_order
+BEGIN
+  INSERT INTO genre_order_revisions VALUES (NEW.genre_id, 1)
+    ON CONFLICT (genre_id) DO UPDATE SET revision = revision + 1;
+END;
+--> statement-breakpoint
+CREATE TRIGGER genre_order_revised_delete AFTER DELETE ON genre_order
+BEGIN
+  INSERT INTO genre_order_revisions VALUES (OLD.genre_id, 1)
+    ON CONFLICT (genre_id) DO UPDATE SET revision = revision + 1;
+END;
+--> statement-breakpoint
+CREATE TRIGGER genre_order_track_insert AFTER INSERT ON tracks WHEN NEW.genre_id IS NOT NULL
+BEGIN
+  INSERT INTO genre_order SELECT * FROM genre_filings WHERE id = NEW.id;
+END;
+--> statement-breakpoint
+CREATE TRIGGER genre_order_track_update
+AFTER UPDATE OF genre_id, genres, title_sort, artist_id, album_id, disc_number, track_number,
+  added_at, path
+ON tracks
+WHEN OLD.genre_id IS NOT NEW.genre_id OR OLD.genres IS NOT NEW.genres
+  OR OLD.title_sort IS NOT NEW.title_sort
+  OR OLD.artist_id IS NOT NEW.artist_id OR OLD.album_id IS NOT NEW.album_id
+  OR OLD.disc_number IS NOT NEW.disc_number OR OLD.track_number IS NOT NEW.track_number
+  OR OLD.added_at IS NOT NEW.added_at OR OLD.path IS NOT NEW.path
+BEGIN
+  DELETE FROM genre_order WHERE id = OLD.id;
+  INSERT INTO genre_order SELECT * FROM genre_filings WHERE id = NEW.id;
+END;
+--> statement-breakpoint
+CREATE TRIGGER genre_order_track_delete AFTER DELETE ON tracks
+BEGIN
+  DELETE FROM genre_order WHERE id = OLD.id;
+END;
+--> statement-breakpoint
+CREATE TRIGGER genre_order_artist_sort AFTER UPDATE OF sort ON artists
+WHEN OLD.sort IS NOT NEW.sort
+BEGIN
+  UPDATE genre_order SET artist_sort = NEW.sort
+    WHERE id IN (SELECT id FROM tracks WHERE artist_id = NEW.id);
+END;
+--> statement-breakpoint
+CREATE TRIGGER genre_order_album_sort AFTER UPDATE OF title_sort ON albums
+WHEN OLD.title_sort IS NOT NEW.title_sort
+BEGIN
+  UPDATE genre_order SET album_sort = NEW.title_sort
+    WHERE id IN (SELECT id FROM tracks WHERE album_id = NEW.id);
+END;
+--> statement-breakpoint
+CREATE TRIGGER genre_order_decision_insert AFTER INSERT ON track_genre_decisions
+WHEN NEW.genre_key IS NOT NULL
+BEGIN
+  INSERT INTO genre_order SELECT * FROM genre_filings WHERE id = NEW.track_id
+    AND genre_id IS NOT (SELECT genre_id FROM tracks WHERE id = NEW.track_id);
+END;
+--> statement-breakpoint
+CREATE TRIGGER genre_order_decision_update
+AFTER UPDATE OF own, genre_key, confirmed ON track_genre_decisions
+WHEN OLD.own IS NOT NEW.own OR OLD.genre_key IS NOT NEW.genre_key
+  OR OLD.confirmed IS NOT NEW.confirmed
+BEGIN
+  DELETE FROM genre_order WHERE id = NEW.track_id
+    AND genre_id IS NOT (SELECT genre_id FROM tracks WHERE id = NEW.track_id);
+  INSERT INTO genre_order SELECT * FROM genre_filings WHERE id = NEW.track_id
+    AND genre_id IS NOT (SELECT genre_id FROM tracks WHERE id = NEW.track_id);
+END;
+--> statement-breakpoint
+CREATE TRIGGER genre_order_decision_delete AFTER DELETE ON track_genre_decisions
+WHEN OLD.genre_key IS NOT NULL
+BEGIN
+  DELETE FROM genre_order WHERE id = OLD.track_id
+    AND genre_id IS NOT (SELECT genre_id FROM tracks WHERE id = OLD.track_id);
+END;
+--> statement-breakpoint
+CREATE TRIGGER genre_order_own_name AFTER UPDATE OF name ON genres
+WHEN OLD.name IS NOT NEW.name
+BEGIN
+  DELETE FROM genre_order WHERE genre_id IS NOT NEW.id
+    AND id IN (SELECT id FROM tracks WHERE genre_id = NEW.id);
+  INSERT INTO genre_order SELECT * FROM genre_filings WHERE genre_id IS NOT NEW.id
+    AND id IN (SELECT id FROM tracks WHERE genre_id = NEW.id);
+END;`;
+
 /** A migration's step, run in its transaction. */
 type Step = (db: LibraryDatabase) => void;
 
@@ -2184,6 +2353,7 @@ export default {
       { idx: 105, when: 1_800_878_400_000, tag: "0105_song_list_revision", breakpoints: true },
       { idx: 106, when: 1_800_964_800_000, tag: "0106_genre_artist_answers", breakpoints: true },
       { idx: 107, when: 1_801_051_200_000, tag: "0107_track_genre_decisions", breakpoints: true },
+      { idx: 108, when: 1_801_137_600_000, tag: "0108_probable_genre_order", breakpoints: true },
     ],
   },
   migrations: {
@@ -2295,5 +2465,6 @@ export default {
     m0105: mSongListRevision,
     m0106,
     m0107,
+    m0108,
   },
 };

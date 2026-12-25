@@ -1,6 +1,7 @@
 import { useLocalisation } from "@/localisation/localisation";
 import {
   formatNumber,
+  shownGenre,
   type GeniusLyricsHit,
   type OpenedResult,
   type QueueContext,
@@ -176,7 +177,7 @@ function Hit({
     case "genre":
       return (
         <NameRow
-          name={hit.name}
+          name={shownGenre(hit.genre, strings).name}
           detail={`${top ? strings.playbackText.genre : ""}${strings.playbackText.songCount(hit.genre.trackCount)}`}
           onPress={press}
           onLongPress={menu(() => openGenreActions(hit.genre))}

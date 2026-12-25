@@ -487,7 +487,11 @@ const healthSongs = (db: LibraryDatabase, only?: SQL) => {
       durationMs: tracks.durationMs,
       genre: genres.name,
       // The confirmed genre of a song Wave tagged wrongly, while it has that tag.
-      genreReplacement: trackGenreDecisions.genre,
+      genreReplacement: sql<
+        string | null
+      >`CASE WHEN ${trackGenreDecisions.replacesTag} THEN ${trackGenreDecisions.genre} END`,
+      // The one it has beside its own, confirmed or probable (#2813).
+      besideGenre: trackGenreDecisions.genre,
       hasLyrics: tracks.hasLyrics,
       trackNumber: tracks.trackNumber,
       discNumber: tracks.discNumber,
@@ -514,7 +518,6 @@ const healthSongs = (db: LibraryDatabase, only?: SQL) => {
       trackGenreDecisions,
       and(
         eq(trackGenreDecisions.trackId, tracks.id),
-        eq(trackGenreDecisions.replacesTag, true),
         sql`${trackGenreDecisions.own} IS coalesce(${tracks.genres}, ${genres.name})`,
       ),
     )

@@ -178,7 +178,7 @@ test("an install at 2.23.3's last migration gets these with its Library, answers
           table,
           db
             .all<Record<string, unknown>>(sql.raw(`SELECT * FROM "${table}"`))
-            .map(({ failures: _added, ...row }) => JSON.stringify(row))
+            .map(({ failures: _added, probable: _marked, ...row }) => JSON.stringify(row))
             .toSorted(),
         ]),
       );

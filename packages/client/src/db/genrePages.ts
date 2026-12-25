@@ -1,7 +1,8 @@
 /**
  * A genre's songs in pages (#601): its header and first page on opening,
  * then the rest of its order as Track ids, a slice at a time, each an index
- * seek on `genre_order` (migration 0038) in any sort. Full song rows are left
+ * seek on `genre_order` (migration 0108) in any sort. They are the songs of that
+ * genre and those with it beside their own, a probable one marked (#2813). Full song rows are left
  * to what an action needs. Kept free of Expo so the store tests run it against
  * a real SQLite (`testDatabase.ts`).
  */
@@ -16,7 +17,7 @@ import {
 import { and, asc, eq, gt, sql, type SQL } from "drizzle-orm";
 
 import type { LibraryDatabase } from "./database.ts";
-import { albums, tracks } from "./schema.ts";
+import { albums, genreOrder, tracks } from "./schema.ts";
 import { songFindColumns, songFindEntry, toSongSummary, type SongSummary } from "./songOrder.ts";
 import { albumlessSql } from "./tracks.ts";
 
@@ -53,6 +54,8 @@ export interface GenreOrderSlice {
   readonly ids: readonly number[];
   /** Those of them without a file on this phone. */
   readonly missing: readonly number[];
+  /** Those of them the genre is only probable for: their rows say so. */
+  readonly probable: readonly number[];
   /** Each id's sort key's first character, for the A–Z spine; none for the date sorts. */
   readonly letters: readonly string[];
   /** Each id's time, for a date sort's spine; none for the others. */
@@ -107,6 +110,7 @@ const revisionOf = (db: LibraryDatabase, genreId: number): number =>
 interface OrderRow extends Record<string, unknown> {
   readonly id: number;
   readonly hasFile: number;
+  readonly probable: number;
   readonly letter: string;
 }
 
@@ -127,6 +131,7 @@ const readOrder = (
   const spine = songSpineField(sort);
   const index = sql.raw(`genre_order_${sort.key}_${sort.descending ? "desc" : "asc"}`);
   return db.all<OrderRow>(sql`SELECT o.id AS id, t.path IS NOT NULL AS hasFile,
+      o.probable AS probable,
       ${spine === undefined ? sql`''` : sql`substr(${column(spine)}, 1, 1)`} AS letter,
       ${sql.join(
         terms.map(({ field }, i) => sql`${column(field)} AS ${sql.raw(`k${i}`)}`),
@@ -209,11 +214,13 @@ const sliceOf = (
   const dated = songSortHasDates(sort);
   const ids: number[] = [];
   const missing: number[] = [];
+  const probable: number[] = [];
   const letters: string[] = [];
   const times: number[] = [];
   for (const row of rows) {
     ids.push(row.id);
     if (!row.hasFile) missing.push(row.id);
+    if (row.probable) probable.push(row.id);
     if (spine) letters.push(row.letter);
     // A date sort's first term is its time.
     if (dated) times.push(row.k0 as number);
@@ -223,6 +230,7 @@ const sliceOf = (
   return {
     ids,
     missing,
+    probable,
     letters,
     times,
     next:
@@ -239,7 +247,7 @@ const sliceOf = (
 
 /**
  * What the genre screen opens on: [genreId]'s header and count, and its first
- * page in [sort], read by one index seek; null once the genre is gone.
+ * page in [sort], read by one index seek; null once the genre is gone or holds no song.
  */
 export const selectGenreOpening = (
   db: LibraryDatabase,
@@ -249,11 +257,11 @@ export const selectGenreOpening = (
   // `all`, not `get`: Drizzle's sql.js driver answers `get` of no row with an empty object.
   const [header] = db.all<GenreHeader & { revision: number }>(
     sql`SELECT g.id AS id, g.name AS name, g.sort AS sort,
-      (SELECT count(*) FROM tracks WHERE genre_id = g.id) AS trackCount,
+      (SELECT count(*) FROM genre_order WHERE genre_id = g.id) AS trackCount,
       coalesce((SELECT revision FROM genre_order_revisions WHERE genre_id = g.id), 0) AS revision
     FROM genres g WHERE g.id = ${genreId}`,
   );
-  if (header === undefined) return null;
+  if (header === undefined || header.trackCount === 0) return null;
   const { revision, ...genre } = header;
   const rows = readOrder(db, genreId, sort, undefined, GENRE_FIRST_PAGE, true);
   return {
@@ -336,10 +344,13 @@ export const selectGenreFindTexts = (
 ): GenreFindTexts => {
   const rows = db
     .select(songFindColumns)
-    .from(tracks)
+    .from(genreOrder)
+    .innerJoin(tracks, eq(tracks.id, genreOrder.id))
     .innerJoin(albums, eq(tracks.albumId, albums.id))
-    .where(and(eq(tracks.genreId, genreId), after === null ? undefined : gt(tracks.id, after)))
-    .orderBy(asc(tracks.id))
+    .where(
+      and(eq(genreOrder.genreId, genreId), after === null ? undefined : gt(genreOrder.id, after)),
+    )
+    .orderBy(asc(genreOrder.id))
     .limit(limit)
     .all();
   return {

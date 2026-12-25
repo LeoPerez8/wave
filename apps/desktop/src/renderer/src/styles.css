@@ -294,6 +294,13 @@ h2 {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* A line whose end stays whole: only the text before it is cut short. */
+.noted-line {
+  display: flex;
+}
+.noted-line > :last-child {
+  flex-shrink: 0;
+}
 .table-area {
   min-height: 0;
   flex: 1;

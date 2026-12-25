@@ -19,6 +19,11 @@ import type { LibraryStore, LibraryStoreError } from "./LibraryStore.ts";
 import type { SongOrder, SongRow } from "@wave/client";
 import type { BackgroundWorkName, Turn } from "../lib/stepped.ts";
 
+/** A genre's whole order, and the songs in it the genre is only probable for (#2813). */
+export interface GenreSongOrder extends SongOrder {
+  readonly probable: readonly number[];
+}
+
 type Slices = Pick<LibraryStore["Service"], "genreOrderSlice">;
 
 /** Full rows for selection actions, a page per free turn, in the checked order. */
@@ -50,21 +55,23 @@ export const readGenreOrder = (
   sort: LibrarySongSort,
   first: GenreOrderSlice,
   turn: Turn,
-): Effect.Effect<SongOrder, LibraryStoreError, BackgroundWorkName> =>
+): Effect.Effect<GenreSongOrder, LibraryStoreError, BackgroundWorkName> =>
   Effect.gen(function* () {
     let slice = first;
     const ids: number[] = [];
     const missing: number[] = [];
+    const probable: number[] = [];
     const letters: string[] = [];
     const times: number[] = [];
     for (;;) {
       ids.push(...slice.ids);
       missing.push(...slice.missing);
+      probable.push(...slice.probable);
       letters.push(...slice.letters);
       times.push(...slice.times);
       if (slice.next === null) {
         const spine = songSortHasDates(sort) ? dateSpineEntries(times) : spineEntries(letters);
-        return { ids, missing, spine };
+        return { ids, missing, probable, spine };
       }
       yield* turn;
       const next = yield* store.genreOrderSlice(genreId, sort, slice.next);
@@ -75,6 +82,7 @@ export const readGenreOrder = (
       // Changed since: from the top, in its new order.
       ids.length = 0;
       missing.length = 0;
+      probable.length = 0;
       letters.length = 0;
       times.length = 0;
       slice = (yield* store.genreOrderSlice(genreId, sort, null))!;
@@ -105,11 +113,11 @@ export const readGenreFindTexts = <R>(
 /** One genre opening's whole order, read once (`createGenreOrderLoad`). */
 export interface GenreOrderLoad {
   /** The whole order, once read; null until then. */
-  readonly current: () => SongOrder | null;
+  readonly current: () => GenreSongOrder | null;
   /** Reads it once the screen has settled, unless something asked for it first. */
   readonly inBackground: () => void;
   /** The whole order for an action: read now if it isn't (sharing a read under way); null once let go. */
-  readonly whole: () => Promise<SongOrder | null>;
+  readonly whole: () => Promise<GenreSongOrder | null>;
   /** Calls [listener] when the whole order arrives; returns how to stop. */
   readonly subscribe: (listener: () => void) => () => void;
   /** Stops a read under way; what waits for it gets null. */
@@ -129,7 +137,7 @@ export interface GenreOrderActions {
   /** Whether the screen is open; closing it answers what waits with null. */
   readonly open: (open: boolean) => void;
   /** The whole order to play; null once the screen closed or the read failed. */
-  readonly whole: () => Promise<SongOrder | null>;
+  readonly whole: () => Promise<GenreSongOrder | null>;
 }
 
 export const createGenreOrderActions = (): GenreOrderActions => {
@@ -176,16 +184,16 @@ export const createGenreOrderActions = (): GenreOrderActions => {
  * then. [run] runs an Effect until [signal] aborts it.
  */
 export const createGenreOrderLoad = <R>(options: {
-  readonly read: Effect.Effect<SongOrder, LibraryStoreError, R>;
+  readonly read: Effect.Effect<GenreSongOrder, LibraryStoreError, R>;
   readonly settled: Effect.Effect<void, never, R>;
   readonly run: (
-    effect: Effect.Effect<SongOrder, LibraryStoreError, R>,
+    effect: Effect.Effect<GenreSongOrder, LibraryStoreError, R>,
     signal: AbortSignal,
-  ) => Promise<SongOrder>;
+  ) => Promise<GenreSongOrder>;
 }): GenreOrderLoad => {
-  let order: SongOrder | null = null;
+  let order: GenreSongOrder | null = null;
   let reading: {
-    readonly answer: Promise<SongOrder>;
+    readonly answer: Promise<GenreSongOrder>;
     readonly controller: AbortController;
   } | null = null;
   /** Whether the read under way still waits for the screen to settle. */
@@ -193,7 +201,7 @@ export const createGenreOrderLoad = <R>(options: {
   let disposed = false;
   const listeners = new Set<() => void>();
 
-  const start = (afterSettled: boolean): Promise<SongOrder> => {
+  const start = (afterSettled: boolean): Promise<GenreSongOrder> => {
     const controller = new AbortController();
     waiting = afterSettled;
     const settledFirst = afterSettled

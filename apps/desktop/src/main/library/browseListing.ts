@@ -4,8 +4,17 @@
  */
 import { asc, desc, sql, type SQL } from "drizzle-orm";
 import type { LibraryDatabase } from "@wave/client/db/database";
-import { defaultSongSort, hasFindQuery, type SongSort } from "@wave/core";
+import {
+  catalogueOf,
+  defaultSongSort,
+  hasFindQuery,
+  identityKey,
+  NOISE_FAMILY,
+  shownGenre,
+  type SongSort,
+} from "@wave/core";
 import type { BrowseRow, BrowseScope } from "../../shared/browse.ts";
+import { desktopLanguage } from "../language.ts";
 import { songBrowseOrder } from "./browseSort.ts";
 
 const SONGS = sql`SELECT t.id, t.title, t.artist_credit AS artist, a.title AS album,
@@ -35,6 +44,19 @@ export const listing = (scope: BrowseScope, sort?: SongSort): { source: SQL; ord
       };
 };
 
+/**
+ * A genre's name or sort as the list shows it (Core's `shownGenre`): sleep noise reads "Noise" in
+ * the window's language, and sorts and is found by that.
+ */
+const genreColumn = (column: "name" | "sort"): SQL => {
+  const noise = shownGenre(
+    { name: NOISE_FAMILY.name, sort: "" },
+    catalogueOf(desktopLanguage(), "desktop"),
+  );
+  return sql`CASE WHEN g.key=${identityKey(NOISE_FAMILY.name)} THEN ${noise[column]}
+    ELSE ${sql.raw(`g.${column}`)} END`;
+};
+
 const wholeListing = (scope: BrowseScope, sort?: SongSort): { source: SQL; order: SQL } => {
   const name = sort?.descending ? desc(sql`sort`) : asc(sql`sort`);
   const order = sql`${name}, id`;
@@ -59,9 +81,11 @@ const wholeListing = (scope: BrowseScope, sort?: SongSort): { source: SQL; order
       };
     case "genres":
       return {
-        source: sql`SELECT g.id, g.name AS title, '' AS artist, '' AS album,
-      min(t.artwork_hash) AS artworkHash, sum(t.duration_ms) AS durationMs, count(t.id) AS count, g.sort
-      FROM genres g JOIN tracks t ON t.genre_id=g.id GROUP BY g.id`,
+        // `genre_order` holds the songs a genre lists, those it is only probable for too (#2813).
+        source: sql`SELECT g.id, ${genreColumn("name")} AS title, '' AS artist, '' AS album,
+      min(t.artwork_hash) AS artworkHash, sum(t.duration_ms) AS durationMs, count(t.id) AS count,
+      ${genreColumn("sort")} AS sort
+      FROM genres g JOIN genre_order o ON o.genre_id=g.id JOIN tracks t ON t.id=o.id GROUP BY g.id`,
         order,
       };
     case "playlists":
@@ -88,7 +112,8 @@ const wholeListing = (scope: BrowseScope, sort?: SongSort): { source: SQL; order
       };
     case "genre":
       return {
-        source: sql`${SONGS} WHERE t.genre_id=${scope.id}`,
+        source: sql`SELECT songs.*, o.probable FROM (${SONGS}) songs
+          JOIN genre_order o ON o.id=songs.id WHERE o.genre_id=${scope.id}`,
         order: songBrowseOrder(sort ?? defaultSongSort("genre")),
       };
     case "playlist":
@@ -131,6 +156,8 @@ export const row = (value: Partial<BrowseRow> & Pick<BrowseRow, "id" | "title">)
   favorite: Boolean(value.favorite),
   // SQLite answers 0 or 1; only a playlist's row has it.
   ...(value.collaborative === undefined ? {} : { collaborative: Boolean(value.collaborative) }),
+  // Likewise a genre's page.
+  ...(value.probable === undefined ? {} : { probable: Boolean(value.probable) }),
 });
 
 /** [source]'s rows [ids], in the order given; an id it lacks is left out. */

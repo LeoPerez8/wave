@@ -372,14 +372,18 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
                   <IconCircleArrowDownFilled size={STATE_MARK} color={glyph(accent)} />
                 )}
                 {(props.compact || under) && star}
-                <Text
-                  variant={props.compact ? "footnote" : "body"}
-                  tone="secondary"
-                  numberOfLines={1}
-                  className="flex-1"
-                >
-                  {props.secondLine}
-                </Text>
+                {props.secondLineNote === null ? (
+                  <Text
+                    variant={props.compact ? "footnote" : "body"}
+                    tone="secondary"
+                    numberOfLines={1}
+                    className="flex-1"
+                  >
+                    {props.secondLine}
+                  </Text>
+                ) : (
+                  <NotedLine line={props.secondLine} note={props.secondLineNote} />
+                )}
                 {under && adder}
                 {under && length}
               </View>
@@ -535,6 +539,20 @@ function SongTitle({
       </View>
       {explicit && <ExplicitBadge />}
       {mark}
+    </View>
+  );
+}
+
+/** A second line whose [note] stays whole: only the credit before it is cut short. */
+function NotedLine({ line, note }: { line: string; note: string }) {
+  return (
+    <View className="flex-1 flex-row items-center">
+      <Text variant="body" tone="secondary" numberOfLines={1} style={{ flexShrink: 1 }}>
+        {line}
+      </Text>
+      <Text variant="body" tone="secondary" numberOfLines={1} style={{ flexShrink: 0 }}>
+        {` · ${note}`}
+      </Text>
     </View>
   );
 }
