@@ -489,7 +489,11 @@ export function PlayerView({ item, details }: Props) {
   const shown = useNowPlayingShown();
   const adder = usePlayingAdder(shown);
   const artist = details?.artist ?? item.artist ?? strings.playbackText.unknownArtist;
-  const album = details?.album ?? item.album ?? strings.playbackText.unknownAlbum;
+  const currentTrackId = useVisibleTrackId(shown);
+  const streamed = useStreamedTrack(currentTrackId, shown);
+  // A streamed song queued without its album has it once `startPlayingAlbum` finds it.
+  const album =
+    details?.album ?? item.album ?? streamed?.album ?? strings.playbackText.unknownAlbum;
   const failure = useFollowWhileShown(playbackState.subscribe, playbackState.get, shown);
   const notice = playerNotice(playerTrouble(failure), strings);
   const { signal } = useFollowWhileShown(
@@ -506,7 +510,6 @@ export function PlayerView({ item, details }: Props) {
   // offers; on an artist's page, they're left out (Core's `artistLink`).
   // Followed only while shown: navigation under a closed Now Playing doesn't render it.
   const here = useCurrentPath(shown);
-  const currentTrackId = useVisibleTrackId(shown);
   const parsedTrack = currentTrackId === null ? null : parseTrackId(currentTrackId);
   const artistTo = details === null ? undefined : artistLink(details.artistIds, here);
   const links = useLinkRows(
@@ -515,7 +518,6 @@ export function PlayerView({ item, details }: Props) {
   );
   // A streamed song's artists are names (Core's `streamedArtistLink`); saved before they
   // were kept, its credit stands for them.
-  const streamed = useStreamedTrack(currentTrackId, shown);
   const streamedArtists = useMemo(
     () =>
       parsedTrack?.kind === "yt"
