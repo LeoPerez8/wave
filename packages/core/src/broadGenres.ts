@@ -31,19 +31,20 @@ const BROAD = [
 ];
 
 /** A label as compared: lowercase letters and digits alone, no accents. */
-const labelKey = (label: string): string =>
+export const genreLabelKey = (label: string): string =>
   label
     .normalize("NFD")
     .replace(/\p{M}/gu, "")
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]/gu, "");
 
-const BROAD_KEYS: ReadonlySet<string> = new Set(BROAD.map(labelKey));
+const BROAD_KEYS: ReadonlySet<string> = new Set(BROAD.map(genreLabelKey));
 
 /** Whether two genre labels are one, apart from case, accents and punctuation. */
-export const isSameGenreLabel = (a: string, b: string): boolean => labelKey(a) === labelKey(b);
+export const isSameGenreLabel = (a: string, b: string): boolean =>
+  genreLabelKey(a) === genreLabelKey(b);
 
 /** Whether [label] is broad; a joined tag ("Pop/Rock") is when each of its parts is. */
 export const isBroadGenre = (label: string): boolean =>
-  BROAD_KEYS.has(labelKey(label)) ||
-  genreTagParts(label).every((part) => BROAD_KEYS.has(labelKey(part)));
+  BROAD_KEYS.has(genreLabelKey(label)) ||
+  genreTagParts(label).every((part) => BROAD_KEYS.has(genreLabelKey(part)));

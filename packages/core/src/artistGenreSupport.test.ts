@@ -42,6 +42,13 @@ describe("A genre label the artist supports", () => {
       assert.equal(artistSupportsGenre(label, times(9, "Jazz")), true, label);
   });
 
+  test("a family's name that says a style needs support like any other", () => {
+    for (const label of ["Reggae", "Jazz", "Blues", "Country"]) {
+      assert.equal(artistSupportsGenre(label, times(9, "Pop")), false, label);
+      assert.equal(artistSupportsGenre(label, times(2, label)), true, label);
+    }
+  });
+
   test("a specific label outside the family table is supported only by itself", () => {
     assert.equal(artistSupportsGenre("Dark Ambient", times(9, "Pop")), false);
     assert.equal(artistSupportsGenre("Dark Ambient", times(2, "Dark Ambient")), true);

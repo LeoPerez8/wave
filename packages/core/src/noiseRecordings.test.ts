@@ -58,6 +58,7 @@ describe("isNoiseRecording", () => {
       ["Ruído Marrom", "Ruídos para Dormir"],
       ["Barulho de Chuva", "Sons da Natureza"],
       ["Chuva Forte", "Sons de Chuva"],
+      ["Som do Mar para Dormir", "Sons da Natureza"],
     ] as const)
       assert.equal(isNoiseRecording(recording(title, credit)), true, `${title} by ${credit}`);
   });
@@ -107,6 +108,12 @@ describe("isNoiseRecording", () => {
       ["Chuva de Arroz", "Luan Santana", null],
       ["Regen", "Die Ärzte", null],
       ["Meeresrauschen", "Die Schlagerfreunde", null],
+      // English sons are nobody's sounds.
+      ["Rain", "Sons of the Sea", null],
+      ["Sons of the Sea", "Rain Sounds", null],
+      ["Come Together", "Sons of the Sea", "Sons of the Sea"],
+      ["The Ocean", "Storm Sons", null],
+      ["Deep Brown Noise", "Harlow & Sons", null],
     ] as const)
       assert.equal(
         isNoiseRecording(recording(title, credit, album)),

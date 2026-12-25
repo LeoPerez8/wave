@@ -6,6 +6,7 @@
  * labels; the network part is `packages/client/src/genreClassifier.ts`. Wikidata's data is CC0.
  */
 
+import { genreLabelKey } from "./broadGenres.ts";
 import { artistPhotoName } from "./artistPhoto.ts";
 import { derivedWorkKind, genreArtistOf, isUploaderCredit } from "./genreHintClaims.ts";
 import { genreFamily, knownGenreLabel } from "./genreMixes.ts";
@@ -108,14 +109,6 @@ export const wikidataArtistGenres = (answer: unknown): WikidataArtistGenres | nu
   return { known: true, genres, songs };
 };
 
-/** A name as the tables below compare it: lowercase letters and digits alone, no accents. */
-const compact = (name: string): string =>
-  name
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "")
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}]/gu, "");
-
 /** Wikidata's names for genres Wave labels otherwise, without a last "music". */
 const LABELS: ReadonlyMap<string, string> = new Map(
   (
@@ -168,7 +161,7 @@ const LABELS: ReadonlyMap<string, string> = new Map(
       ["Afrobeats", ["Afrobeats", "Afrobeat"]],
       ["Flamenco", ["flamenco", "new flamenco"]],
     ] as const
-  ).flatMap(([label, names]) => names.map((name) => [compact(name), label] as const)),
+  ).flatMap(([label, names]) => names.map((name) => [genreLabelKey(name), label] as const)),
 );
 
 /** What a subgenre Wave has no label for is ("glam rock" is Rock), by how its name ends. */
@@ -203,7 +196,7 @@ const KINDS: readonly (readonly [ending: string, label: string])[] = [
 /** Wave's label for the genre Wikidata calls [name]; null for a name that isn't a music genre Wave has a label for. */
 export const wikidataGenreLabel = (name: string): string | null => {
   const bare = name.replace(/\s+music$/iu, "");
-  const key = compact(bare);
+  const key = genreLabelKey(bare);
   return (
     knownGenreLabel(name) ??
     knownGenreLabel(bare) ??
@@ -279,7 +272,7 @@ export const supportedStyles = (
       return {
         style,
         at,
-        songs: index.filter((label) => compact(label) === compact(style)).length,
+        songs: index.filter((label) => genreLabelKey(label) === genreLabelKey(style)).length,
         leans: leansTo(index, family) ? 1 : 0,
         tagged: tagged.has(family) ? 1 : 0,
       };

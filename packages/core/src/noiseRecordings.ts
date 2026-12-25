@@ -9,7 +9,7 @@
 
 import { splitCredit } from "./credits.ts";
 import { foldAccentsAndCase } from "./library.ts";
-import { creditAliases } from "./recordingMatch.ts";
+import { sharesArtist } from "./recordingMatch.ts";
 
 /** What the rule reads of a recording. */
 export interface NoiseCandidate {
@@ -27,30 +27,39 @@ const words = (text: string): string =>
 const pattern = (body: string): RegExp => new RegExp(` (?:${body}) `, "u");
 
 const NOISE = "noises?|rauschens?|ruidos?|barulhos?";
-const SOUND = `sounds?|gerausche?n?|klange|som|sons|sonidos?|${NOISE}`;
+const SOUND = `sounds?|gerausche?n?|klange|${NOISE}`;
+/** Portuguese and Spanish ones, read beside words of theirs alone: "sons" are children in English. */
+const LATIN_SOUND = "som|sons|sonidos?";
 /** Colours songs are seldom named after: with a noise word they read as a recording of it. */
 const RARE_COLOUR =
   "brown|pink|grey|gray|green|braunes|rosa|graues|grunes|marrom|marron|cinza|verde";
 const WHITE = "white|weisses|branco|blanco";
+const LATIN_COLOUR = "rosa|marrom|marron|cinza|verde|branco|blanco";
+const LATIN_SOURCE =
+  "chuva|trovao|trovoes|tempestade|mar|ondas|vento|floresta|natureza|riacho|rio|cachoeira|lareira|ventilador|secador|aspirador|aviao|utero";
 /** What a machine or the weather sounds like, as a recording of it names it. */
 const SOURCE =
   "rain|rainfall|rainstorm|thunder|thunderstorms?|storms?|ocean|sea|waves?|wind|forest|nature|stream|river|waterfall|campfire|fireplace|fan|dryer|hairdryer|vacuum|airplane|aeroplane|aircraft|womb|" +
   "regen|gewitter|donner|sturm|meer|meeres|wellen|wald|natur|bach|wasserfall|kamin|ventilator|fohn|staubsauger|flugzeug|" +
-  "chuva|trovao|trovoes|tempestade|mar|ondas|vento|floresta|natureza|riacho|rio|cachoeira|lareira|ventilador|secador|aspirador|aviao|utero";
+  LATIN_SOURCE;
 /** German writes the source and its sound as one word ("Regengeräusche", "Meeresrauschen"). */
 const COMPOUND =
   "(?:regen|meeres|wellen|wind|wald|natur|gewitter|bach|wasser|ventilator|fohn|staubsauger|flugzeug|schlaf|einschlaf)(?:rauschen|gerausche?|klange)";
+const LATIN_PURPOSE = "dormir|sono|relaxar|relaxamento|relaxante|estudar|concentracao|meditacao";
 /** What the recording is for. */
 const PURPOSE =
   "sleep|sleeping|insomnia|relaxation|relaxing|studying|study|meditation|hz|" +
   "schlaf|schlafen|einschlafen|schlafhilfe|entspannung|konzentration|" +
-  "dormir|sono|relaxar|relaxamento|relaxante|estudar|concentracao|meditacao";
+  LATIN_PURPOSE;
 /** Who it is for: many a song has a "baby" too, so only after "for". */
 const LISTENER = "baby|babies|babys|bebes?";
-const FILLER =
-  "the|a|an|and|for|of|with|to|in|der|die|das|und|fur|zum|mit|von|o|os|as|e|de|da|do|para|pra|com";
-const QUALITY =
-  "heavy|light|gentle|soft|deep|calm|calming|soothing|steady|starker|sanfter|leichter|leise|forte|leve|suave";
+const LATIN_FILLER = "a|o|os|as|e|de|da|do|para|pra|com";
+const FILLER = `the|an|and|for|of|with|to|in|der|die|das|und|fur|zum|mit|von|${LATIN_FILLER}`;
+const LATIN_QUALITY = "forte|leve|suave";
+const QUALITY = `heavy|light|gentle|soft|deep|calm|calming|soothing|steady|starker|sanfter|leichter|leise|${LATIN_QUALITY}`;
+/** What a name made of a noise recording's words holds, with "sons" or without. */
+const VOCABULARY = `${SOURCE}|${SOUND}|${COMPOUND}|${RARE_COLOUR}|${WHITE}|${PURPOSE}|${LISTENER}|${QUALITY}|${FILLER}`;
+const LATIN_VOCABULARY = `${LATIN_SOUND}|${NOISE}|${LATIN_COLOUR}|${LATIN_SOURCE}|${LATIN_PURPOSE}|${LISTENER}|${LATIN_QUALITY}|${LATIN_FILLER}`;
 
 /** Colour and noise; in English a word may stand between them ("Brown Heavenly Noise"). */
 const RARE_NOISE = pattern(
@@ -58,7 +67,8 @@ const RARE_NOISE = pattern(
 );
 const WHITE_NOISE = pattern(`(?:${WHITE}) (?:${NOISE})|(?:${NOISE}) (?:${WHITE})`);
 const SOURCE_SOUND = pattern(
-  `(?:${SOURCE}) (?:${SOUND})|(?:${SOUND}) (?:(?:of|de|da|do|das|dos|von|the) ){0,2}(?:${SOURCE})|${COMPOUND}`,
+  `(?:${SOURCE}) (?:${SOUND})|(?:${SOUND}) (?:(?:of|de|da|do|das|dos|von|the) ){0,2}(?:${SOURCE})|` +
+    `(?:${LATIN_SOUND}) (?:(?:de|da|do|das|dos) )?(?:${LATIN_SOURCE})|${COMPOUND}`,
 );
 const SOURCE_FOR = pattern(
   `(?:${SOURCE}) (?:\\p{L}+ )?(?:for|to|zum|fur|para|pra) (?:\\p{L}+ )?(?:${PURPOSE})`,
@@ -86,17 +96,17 @@ const noiseNamed = (text: string): 0 | 1 | 2 | 3 => {
 
 /** Every word is one of a noise recording's, a noise or its source among them ("Heavy Rain"). */
 const DESCRIPTION = new RegExp(
-  `^(?=.* (?:${SOURCE}|${NOISE}|${COMPOUND}) ) (?:(?:${SOURCE}|${SOUND}|${COMPOUND}|${RARE_COLOUR}|${WHITE}|${PURPOSE}|${LISTENER}|${QUALITY}|${FILLER}|\\d+) )+$`,
+  `^(?=.* (?:${SOURCE}|${NOISE}|${COMPOUND}) ) (?:(?:(?:${VOCABULARY}|\\d+) )+|(?:(?:${LATIN_VOCABULARY}|\\d+) )+)$`,
   "u",
 );
 
 /** A word a noise channel's name carries; many an artist's does too, so it only backs a clear title. */
 const CHANNEL_HINT = pattern(
-  `${SOUND}|${PURPOSE}|${LISTENER}|noyze|brownian|waves?|nature|storms?|sleepy|sleepers?|slumber|snooze|nap|nappers?|dozy|dreams?|dreaming|lullaby|calm|quiet|rest|soothing|serenity|zen|mindful|spa|asmr|freq|frequency|frequencies|hum|humming|tones?|ambient|ambiant|traum|traume|ruhe|sonhos?|ninar|natureza|natur|schlafmusik`,
+  `${SOUND}|(?:${LATIN_SOUND}) (?:d[aeo]s?|para|pra)|${PURPOSE}|${LISTENER}|noyze|brownian|waves?|nature|storms?|sleepy|sleepers?|slumber|snooze|nap|nappers?|dozy|dreams?|dreaming|lullaby|calm|quiet|rest|soothing|serenity|zen|mindful|spa|asmr|freq|frequency|frequencies|hum|humming|tones?|ambient|ambiant|traum|traume|ruhe|sonhos?|ninar|natureza|natur|schlafmusik`,
 );
 /** Every word of the name is a noise channel's, one of them its sounds ("Rain Sounds"). */
 const CHANNEL_NAME = new RegExp(
-  `^(?=.* (?:sounds|gerausche|klange|sons|sonidos|${NOISE}|${COMPOUND}) )(?: (?:${SOURCE}|${SOUND}|${COMPOUND}|${RARE_COLOUR}|${WHITE}|${PURPOSE}|${LISTENER}|${QUALITY}|${FILLER}|asmr|lullaby|ambient|channel|machine))+ $`,
+  `^(?=.* (?:sounds|gerausche|klange|sons|sonidos|${NOISE}|${COMPOUND}) )(?:(?: (?:${VOCABULARY}|asmr|lullaby|ambient|channel|machine))+|(?: (?:${LATIN_VOCABULARY}|asmr))+) $`,
   "u",
 );
 const CONTENT = new RegExp(`(?: (?:${FILLER}))+(?= )`, "gu");
@@ -106,11 +116,6 @@ const isNoiseChannel = (credit: string): boolean => {
   const name = words(credit);
   if (BARE.test(name) || !CHANNEL_NAME.test(name)) return false;
   return new RegExp(COMPOUND, "u").test(name) || name.replace(CONTENT, "").trim().includes(" ");
-};
-
-const sharesArtist = (a: string, b: string): boolean => {
-  const aliases = new Set(creditAliases(a));
-  return creditAliases(b).some((alias) => aliases.has(alias));
 };
 
 /** Whether at least half of the artist's other songs in [library] are noise by their titles. */

@@ -59,6 +59,12 @@ export const creditAliases = (credit: string): string[] => {
   return [...new Set([...names, aliasKey(credit)])].filter((name) => name.length > 1);
 };
 
+/** Whether two credits name an artist in common (`creditAliases`). */
+export const sharesArtist = (a: string, b: string): boolean => {
+  const aliases = new Set(creditAliases(a));
+  return creditAliases(b).some((alias) => aliases.has(alias));
+};
+
 /** The credited artists alone, without the whole credit: for telling a full-credit match. */
 const creditedArtists = (credit: string): ReadonlySet<string> =>
   new Set(

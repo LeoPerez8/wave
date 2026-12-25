@@ -270,7 +270,7 @@ describe("derived works", () => {
     const album = classifyGenre({ recording, answers: [deezerAlbum], library: [original] });
     assert.deepEqual(album.decision.genres, ["Synthwave"]);
     assert.equal(album.decision.outcome, "provisional");
-    const label = { label: "Jazz", others: [] };
+    const label = { label: "Jazz", others: ["Jazz", "Jazz"] };
     const confirmed = classifyGenre({ recording, answers: [], library: [original], lastFm: label });
     assert.deepEqual(confirmed.decision.genres, ["Jazz"]);
   });
