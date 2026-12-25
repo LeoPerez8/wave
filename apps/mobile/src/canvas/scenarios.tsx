@@ -151,6 +151,26 @@ export const CANVAS_SCENARIOS: readonly CanvasScenario[] = [
     },
   },
   {
+    name: "song-details-open",
+    shows: "Prototype: the Song Details card.",
+    route: "/library/songs",
+    target: "plain-song",
+    open: async () => {
+      const { openSongDetailsPrototype } = await import("@/library/SongDetailsPrototype");
+      openSongDetailsPrototype(false);
+    },
+  },
+  {
+    name: "song-details-streamed",
+    shows: "Prototype: the Song Details card of a streamed song never played.",
+    route: "/library/songs",
+    target: "plain-song",
+    open: async () => {
+      const { openSongDetailsPrototype } = await import("@/library/SongDetailsPrototype");
+      openSongDetailsPrototype(true);
+    },
+  },
+  {
     name: "edit-song-open",
     shows: "A song's Edit Song card: Fix Song, Release Date and its file's details.",
     route: "/library/songs",
