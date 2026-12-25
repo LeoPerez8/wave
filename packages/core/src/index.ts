@@ -5075,6 +5075,7 @@ export * from "./madeForYou.ts";
 export * from "./smartPlaylistsShown.ts";
 export * from "./smartTakenOut.ts";
 export * from "./smartRules.ts";
+export * from "./smartPlaylistPage.ts";
 
 export {
   coverCandidates,

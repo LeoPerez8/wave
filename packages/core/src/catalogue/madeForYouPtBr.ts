@@ -1,3 +1,4 @@
+import { formatNumber } from "../formatting.ts";
 import type { madeForYouEn, ThrowbackDay } from "./madeForYouEn.ts";
 
 const MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
@@ -57,6 +58,8 @@ export const madeForYouPtBr: typeof madeForYouEn = {
       : count === 1
         ? "Sem conexão: toca só a 1 da Biblioteca"
         : `Sem conexão: tocam só as ${count} da Biblioteca`,
+  notHere: (count) =>
+    `${formatNumber("pt-BR", count)} ${count === 1 ? "não está" : "não estão"} neste telefone`,
   releaseLine: (type, day, month) =>
     `${type === "single" ? "Single" : type === "ep" ? "EP" : "Álbum"} · ${day} ${month}`,
   gone: {

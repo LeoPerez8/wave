@@ -1,3 +1,5 @@
+import { formatNumber } from "../formatting.ts";
+
 /** A day of a Throwbacks week as its lines write it; null leaves the month or year out. */
 export interface ThrowbackDay {
   readonly day: number;
@@ -87,6 +89,9 @@ export const madeForYouEn = {
     count === 0
       ? "None of these songs can play without a connection"
       : `No connection: only the ${count} in your Library ${count === 1 ? "plays" : "play"}`,
+  /** The count line's end while some of its Library songs are missing (#2822): greyed, a tap downloads. */
+  notHere: (count: number) =>
+    `${formatNumber("en", count)} ${count === 1 ? "isn't" : "aren't"} on this phone`,
   /** A release's line before its songs: "Single · Dec 12". */
   releaseLine: (type: "single" | "ep" | "album", day: number, month: string) =>
     `${type === "single" ? "Single" : type === "ep" ? "EP" : "Album"} · ${month} ${day}`,
