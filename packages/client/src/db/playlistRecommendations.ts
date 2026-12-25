@@ -14,6 +14,7 @@ import {
   storedRecommendationTrack,
 } from "../playlistRecommendationTracks.ts";
 import type { LibraryDatabase } from "./database.ts";
+import { withBesideGenres } from "./genreClassifications.ts";
 import { addToPlaylist, selectPlaylist, selectPlaylistEntries } from "./playlists.ts";
 import { selectSongGenres, songGenresOf, trackQuery } from "./tracks.ts";
 import * as schema from "./schema.ts";
@@ -96,6 +97,12 @@ const selectPlaylistRecommendationTracks = (
           .all()
           .flatMap(songGenresOf);
   const genres = new Map(tagged.map((track) => [track.id, track.genres]));
+  const besides = new Map(
+    withBesideGenres(db, [
+      ...librarySongs,
+      ...entries.flatMap((entry) => (entry.source === "library" ? [entry.track] : [])),
+    ]).map((song) => [song.id, song.besideGenre]),
+  );
   const favorites = new Set(
     db
       .select({ id: schema.favorites.trackId })
@@ -119,6 +126,7 @@ const selectPlaylistRecommendationTracks = (
       downloaded: videos.has(song.id) && song.path !== null,
       videoId: videos.get(song.id) ?? "",
       genres: genres.get(song.id),
+      besideGenre: besides.get(song.id),
     });
   const library = librarySongs.map(local);
   const added = new Map(

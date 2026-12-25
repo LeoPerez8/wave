@@ -1,4 +1,3 @@
-import { healthGenreUpdates } from "@wave/client/genreClassifier";
 import { currentLocalisation } from "@/localisation/localisation";
 import { soundDemand } from "@/dj/soundDemand";
 /**
@@ -300,7 +299,7 @@ let reloadWrite: Promise<void> = Promise.resolve();
 const writeReloadQueue = (run: FixRun): Promise<void> => {
   const saved: SavedRun = {
     healthPaths: [...run.healthPaths],
-    replacementPaths: run.songs.filter((song) => song.lastFmReplacement).map((song) => song.path),
+    replacementPaths: run.songs.filter((song) => song.genreReplacement).map((song) => song.path),
     paths: [...run.previous, ...run.songs.map((song) => song.path)],
     results: run.results,
     skipped: run.skipped,
@@ -325,6 +324,9 @@ export const forgetFixSongsReload = (): void => {
 const librarySongs = () =>
   appRuntime.runPromise(Effect.flatMap(LibraryStore, (store) => store.listLibraryLookupSongs));
 
+const healthSongs = () =>
+  appRuntime.runPromise(Effect.flatMap(LibraryStore, (store) => store.listLibraryHealthSongs));
+
 let restoring: Promise<void> | undefined;
 const restoreFixSongs = (): Promise<void> => (restoring ??= readReloadQueue());
 
@@ -344,7 +346,9 @@ const readReloadQueue = async (): Promise<void> => {
       saved.results.length >= saved.paths.length
     )
       return;
-    void startRun("an update", librarySongs, saved);
+    // Only the Library Health read knows the genres to replace.
+    const pick = saved.replacementPaths?.length ? healthSongs : librarySongs;
+    void startRun("an update", pick, saved);
   } catch {
     appLog("warn", TAG, "Could not restore Fix Songs after an update");
   }
@@ -396,9 +400,13 @@ const startRun = async (
     const songs = await pick();
     picked();
     if (saved) {
-      const pending = saved.replacementPaths?.length
-        ? await healthGenreUpdates(songs, new Set(saved.replacementPaths))
-        : songs;
+      // Only the songs whose genre the run was replacing keep the genre offered for them.
+      const replacing = new Set(saved.replacementPaths);
+      const pending = songs.map((song) =>
+        song.genreReplacement && !replacing.has(song.path)
+          ? { ...song, genreReplacement: undefined }
+          : song,
+      );
       const { fix, skipped } = resumeFixSongs(saved.paths, saved.results.length, pending);
       run.songs = fix.concat(run.songs);
       run.skipped += skipped;

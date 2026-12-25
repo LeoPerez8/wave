@@ -18,7 +18,7 @@ import { splitCredit } from "./credits.ts";
 import type { GenreClaim } from "./genreEvidence.ts";
 import { BRAZILIAN_FUNK_FAMILY, genreFamily } from "./genreMixes.ts";
 import { foldAccentsAndCase } from "./library.ts";
-import { creditAliases, recordingKeyOf } from "./recordingMatch.ts";
+import { recordingKeyOf, sharesArtist } from "./recordingMatch.ts";
 
 /** One of the listener's songs, with the genres the Library files it under (its own or confirmed). */
 export interface KnownSong {
@@ -48,11 +48,6 @@ const names = (text: string, phrase: string): boolean =>
 /** An artist's name as words, without an "MC" or "DJ" prefix ("MC X" is "X"). */
 const artistWords = (artist: string): string =>
   words(artist).replace(/^ (?:mcs?|djs?) (?=\S)/u, " ");
-
-const shareArtist = (a: string, b: string): boolean => {
-  const aliases = new Set(creditAliases(a));
-  return creditAliases(b).some((alias) => aliases.has(alias));
-};
 
 /** Words in a credit that name a channel rather than an artist. */
 const CHANNEL_WORDS =
@@ -110,8 +105,8 @@ const isHomonym = (
 ): boolean => {
   if (catalogueTitles == null) return false;
   const catalogue = new Set(catalogueTitles.map(songTitleWords));
-  const listener = [recording, ...library.filter((known) => shareArtist(known.credit, artist))];
-  return !listener.some((known) => catalogue.has(songTitleWords(known.title)));
+  const has = (known: Credited) => catalogue.has(songTitleWords(known.title));
+  return !has(recording) && !library.some((it) => has(it) && sharesArtist(it.credit, artist));
 };
 
 /**
@@ -144,9 +139,10 @@ export const artistLeansToBrazilianFunk = (
   const own = recordingKeyOf({ ...recording, album: recording.album ?? null });
   return library.some(
     (known) =>
-      shareArtist(known.credit, recording.credit) &&
-      recordingKeyOf({ ...known, album: null }) !== own &&
-      known.genres.some((genre) => genreFamily(genre)?.key === BRAZILIAN_FUNK_KEY),
+      // The genre first: it is the cheapest to tell, and few songs have it.
+      known.genres.some((genre) => genreFamily(genre)?.key === BRAZILIAN_FUNK_KEY) &&
+      sharesArtist(known.credit, recording.credit) &&
+      recordingKeyOf({ ...known, album: null }) !== own,
   );
 };
 
@@ -190,7 +186,7 @@ const namesKnownSong = (recording: Credited, kind: DerivedWorkKind, known: Known
   const title = words(recording.title.replace(GUEST_NOTE, ""));
   const artists = splitCredit(known.credit).map(artistWords);
   const named = artists.filter((artist) => names(title, artist));
-  if (named.length === 0 && !shareArtist(known.credit, recording.credit)) return false;
+  if (named.length === 0 && !sharesArtist(known.credit, recording.credit)) return false;
   let rest = title;
   for (const artist of named) rest = rest.replace(artist, " ");
   rest = withoutNoise(rest);

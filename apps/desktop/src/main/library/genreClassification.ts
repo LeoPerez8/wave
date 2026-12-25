@@ -1,7 +1,7 @@
 /**
  * Genre classification on the desktop (spec #2100, ticket #2104): the shared classifier and
- * background pass (`@wave/client/genreClassifier`) over this computer's Library, asking Deezer
- * and Apple (iTunes Search API, under 18 requests a minute, for the track's genre and, as a hint,
+ * background pass (`@wave/client/genreClassifier`) over this computer's Library, asking Deezer,
+ * Wikidata and Apple (iTunes Search API, under 18 requests a minute, for the track's genre and, as a hint,
  * the artist's), each in its own queue (`startDeviceGenres`). A counted stream's own recording is
  * classified at once; a scan, a download or Fix Song (each a change to the song list) wakes the
  * pass, which fills the Library while the app is idle. Only confirmed genres reach the places Wave

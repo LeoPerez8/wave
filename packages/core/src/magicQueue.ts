@@ -19,7 +19,8 @@ import {
   type DjRound,
 } from "./djRounds.ts";
 import { type GenreProfile, type GenreProfileOf, type GenreTagged } from "./genreAffinity.ts";
-import { GENRE_FITS, genreFit, type GenreFit } from "./genreFit.ts";
+import { GENRE_FITS, NOISE_PROFILE, genreFit, type GenreFit } from "./genreFit.ts";
+import { isNoiseRecording } from "./noiseRecordings.ts";
 import {
   commonStyle,
   songFamilies,
@@ -98,12 +99,18 @@ export interface MagicSong {
   /** Every supported explicit style key, preserved for offline recommendation replay. */
   readonly styles?: readonly string[];
   /**
-   * Its genre hint's family key (`songHintFamilies`), when it has no genre known: weighed at
-   * reduced weight (`GENRE_HINT_WEIGHT`), and never the only reason to leave it out. Absent
-   * for none.
+   * Its genre hint's family key (`songHintFamilies`), when it has no genre known or a probable
+   * one beside its tag: weighed at reduced weight (`GENRE_HINT_WEIGHT`), and never the only
+   * reason to leave it out. Absent for none.
    */
   readonly hint?: string | null;
+  /** Its [genre], or its [hint], is the precise genre beside its tag (`BesideGenre`). */
+  readonly beside?: BesideTag;
 }
+
+/** For the app log: the genre beside a song's tag that it was weighed by was confirmed or probable. */
+export const BESIDE_TAGS = ["confirmed", "probable"] as const;
+export type BesideTag = (typeof BESIDE_TAGS)[number];
 
 /**
  * Two versions overlap on any one of these keys, regardless of duration. Each
@@ -154,8 +161,8 @@ const magicSongMapper =
   (keys: ReadonlyMap<number, MagicArtistKey>) =>
   (song: MagicLibrarySong): MagicSong => {
     const genre = songFamilies(song)[0]?.key ?? null;
-    // `songHintFamilies` names none for a song with a family of its own (`songGenreWeights`).
     const hint = songHintFamilies(song)[0]?.key ?? null;
+    const beside = besideTagOf(song, genre, hint);
     return {
       trackId: String(song.id),
       ...(song.title === undefined ? {} : { title: song.title }),
@@ -164,8 +171,24 @@ const magicSongMapper =
       style: songStyle(song),
       ...retainedStyles(song),
       ...(hint === null ? {} : { hint }),
+      ...(beside === null ? {} : { beside }),
     };
   };
+
+/**
+ * What the genre beside [song]'s tag gave: its genre, its hint ([hint]), or nothing (null). A
+ * probable one can also give its [genre], by saying what an ambiguous funk tag means.
+ */
+const besideTagOf = (
+  song: MagicLibrarySong,
+  genre: string | null,
+  hint: string | null,
+): BesideTag | null => {
+  if (song.besideGenre == null) return null;
+  if (song.besideGenre.confirmed) return "confirmed";
+  const untouched = () => songFamilies({ ...song, besideGenre: null })[0]?.key ?? null;
+  return hint !== null || genre !== untouched() ? "probable" : null;
+};
 
 /** Builds the shared Library-to-MagicSong mapper without one unbounded artist pass. */
 export function* magicLibraryMapperSteps(
@@ -398,7 +421,15 @@ export interface MagicPick {
   /** The song it started with, a batch's (batches and places from 1), or a late batch's stand-in. */
   readonly at: "first" | "stand-in" | { readonly batch: number; readonly place: number };
   readonly fit: GenreFit;
+  /** It was weighed by the precise genre beside its tag (`MagicSong.beside`); absent for not. */
+  readonly beside?: BesideTag;
 }
+
+/** [song]'s part of its pick: how its genre [fit]s, and whether that genre is beside its tag. */
+export const magicPickGenre = (
+  { beside }: Pick<MagicSong, "beside">,
+  fit: GenreFit,
+): Omit<MagicPick, "at"> => ({ fit, ...(beside === undefined ? {} : { beside }) });
 
 /** A Magic Queue under way: plain JSON saved with its queue. */
 export interface MagicSession {
@@ -639,7 +670,13 @@ export const startMagicQueue = (
       id,
       ...(startedFrom === undefined ? {} : { startedFrom }),
       picks: {
-        [pick.trackId]: { at: "first", fit: genreFit(radio?.profile, () => null, pick, true, []) },
+        [pick.trackId]: {
+          at: "first",
+          ...magicPickGenre(
+            pick,
+            genreFit(radio?.profile, () => null, pick, true, []),
+          ),
+        },
       },
       ...(faithful ? { faithful: true } : {}),
       ...(plainPlay ? { plainPlay: true } : {}),
@@ -801,7 +838,8 @@ export const searchSongTap = <
  * list, a Discover mix, the queue): it plays that song first, and its
  * batches read the song's own radio by its video, as a Library song's
  * session does. Its genre comes from its artists' known profiles
- * (`magicSeedProfile`), since a stream has no tags.
+ * (`magicSeedProfile`), since a stream has no tags, or is Noise when its names
+ * say so (`isNoiseRecording`), which its batches would leave out otherwise.
  */
 export const startStreamedMagicQueue = (
   song: YtSong,
@@ -845,7 +883,9 @@ export const startStreamedMagicQueue = (
           videoId: song.videoId,
         },
         artists: song.artists,
-        profile: null,
+        profile: isNoiseRecording({ ...song, credit: song.artists.join(", ") })
+          ? NOISE_PROFILE
+          : null,
         videoIds: [song.videoId],
       },
       ...(ytShare === undefined ? {} : { ytShare }),
@@ -1530,11 +1570,13 @@ const parseTasteMembers = (
 };
 
 const GENRE_FIT_NAMES: ReadonlySet<unknown> = new Set(GENRE_FITS);
+const BESIDE_NAMES: ReadonlySet<unknown> = new Set(BESIDE_TAGS);
 const STARTS: ReadonlySet<unknown> = new Set(MAGIC_STARTS);
 
 /** Whether [value] is a saved `MagicPick`. */
 const isPick = (value: unknown): value is MagicPick => {
   if (!isRecord(value) || !GENRE_FIT_NAMES.has(value["fit"])) return false;
+  if (value["beside"] !== undefined && !BESIDE_NAMES.has(value["beside"])) return false;
   const at = value["at"];
   return (
     at === "first" ||

@@ -174,7 +174,7 @@ describe("Genre evidence: catalog claims", () => {
     assert.equal(decision.reason, "albumOnly");
   });
 
-  test("artist evidence alone is provisional, and weaker than an album source", () => {
+  test("artist evidence is provisional, and the first claim given wins", () => {
     const artistOnly = decideGenre({
       claims: [claim("a", "artist", ["Funk"]), claim("b", "artist", ["Funk"])],
     });
@@ -182,17 +182,15 @@ describe("Genre evidence: catalog claims", () => {
     assert.equal(artistOnly.reason, "artistOnly");
     assert.deepEqual(artistOnly.genres, ["Funk"]);
 
-    const withAlbum = decideGenre({
-      claims: [
-        claim("a", "artist", ["Funk"]),
-        claim("deezer", "albumEdition", ["Soul"], { edition: "edition-1" }),
-      ],
-    });
-    assert.equal(withAlbum.reason, "albumOnly");
-    assert.deepEqual(withAlbum.genres, ["Soul"]);
+    const artist = claim("a", "artist", ["Funk"]);
+    const album = claim("deezer", "albumEdition", ["Soul"], { edition: "edition-1" });
+    const artistFirst = decideGenre({ claims: [artist, album] });
+    assert.deepEqual([artistFirst.reason, artistFirst.genres], ["artistOnly", ["Funk"]]);
+    const albumFirst = decideGenre({ claims: [album, artist] });
+    assert.deepEqual([albumFirst.reason, albumFirst.genres], ["albumOnly", ["Soul"]]);
   });
 
-  test("confirming-strength sources that share no genre conflict", () => {
+  test("a reliable source for the recording wins over others that disagree", () => {
     const decision = decideGenre({
       claims: [
         claim("musicbrainz", "recording", ["Jazz"], { reliable: true }),
@@ -200,10 +198,38 @@ describe("Genre evidence: catalog claims", () => {
         claim("discogs", "albumEdition", ["Metal"], { edition: "edition-1" }),
       ],
     });
-    assert.equal(decision.outcome, "conflicting");
-    assert.equal(decision.reason, "conflictingSources");
-    assert.deepEqual(decision.genres, ["Metal", "Jazz"]);
-    assert.equal(decision.evidence.length, 3);
+    assert.equal(decision.outcome, "confirmed");
+    assert.equal(decision.reason, "exactRecording");
+    assert.deepEqual(decision.genres, ["Jazz"]);
+
+    const two = decideGenre({
+      claims: [
+        claim("a", "recording", ["Reggae"], { reliable: true }),
+        claim("b", "recording", ["Metalcore"], { reliable: true }),
+      ],
+    });
+    assert.equal(two.outcome, "confirmed");
+    assert.deepEqual(two.genres, ["Reggae"]);
+  });
+
+  test("a precise label takes a broad one's place in its family, whichever source gave it", () => {
+    const confirmed = decideGenre({
+      claims: [
+        claim("a", "recording", ["Metal", "Jazz"], { reliable: true }),
+        claim("b", "recording", ["Pop"], { reliable: true }),
+        claim("c", "recording", ["Metalcore"], { reliable: true }),
+      ],
+    });
+    assert.deepEqual(confirmed.genres, ["Metalcore", "Jazz"]);
+
+    // A probable claim's precise label doesn't count as confirmed.
+    const probable = decideGenre({
+      claims: [
+        claim("a", "recording", ["Metal"], { reliable: true }),
+        claim("c", "artist", ["Metalcore"]),
+      ],
+    });
+    assert.deepEqual([probable.outcome, probable.genres], ["confirmed", ["Metal"]]);
   });
 
   test("two sources on one edition that share no genre conflict", () => {
@@ -239,7 +265,7 @@ describe("Genre evidence: catalog claims", () => {
     assert.deepEqual(decision.genres, ["House", "Techno"]);
   });
 
-  test("the best supported genres lead, at most five in all", () => {
+  test("the first claim's genres are kept in its order, at most five in all", () => {
     const decision = decideGenre({
       claims: [
         claim("a", "recording", ["Samba", "Forró", "Axé", "Frevo", "Choro", "Pagode", "Baião"], {
@@ -249,7 +275,7 @@ describe("Genre evidence: catalog claims", () => {
       ],
     });
     assert.equal(decision.outcome, "confirmed");
-    assert.deepEqual(decision.genres, ["Pagode", "Baião", "Samba", "Forró", "Axé"]);
+    assert.deepEqual(decision.genres, ["Samba", "Forró", "Axé", "Frevo", "Choro"]);
   });
 
   test("no valid genre anywhere is unknown", () => {

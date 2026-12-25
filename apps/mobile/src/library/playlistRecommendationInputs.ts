@@ -13,6 +13,7 @@ import {
   samePlaylistTracksSteps,
   snapshotVersionsAfter,
   sortSteps,
+  type BesideGenre,
   type LibraryChange,
   type PlaylistRecommendationTrack,
   type SnapshotVersions,
@@ -29,7 +30,10 @@ import { sharedRead } from "../lib/sharedRead.ts";
 import { snapshotRead } from "../lib/snapshotRead.ts";
 import { type BackgroundWorkName, runSteps, type Turn } from "../lib/stepped.ts";
 
-type RecommendationSong = SongRow & { readonly genres?: readonly string[] };
+type RecommendationSong = SongRow & {
+  readonly genres?: readonly string[];
+  readonly besideGenre?: BesideGenre;
+};
 
 export type RecommendationReads = Pick<
   LibraryStore["Service"],
@@ -126,6 +130,7 @@ const libraryTracks = (
         downloaded: flag?.videoId != null && song.path !== null,
         videoId: flag?.videoId ?? "",
         genres: song.genres,
+        besideGenre: song.besideGenre,
       });
     };
     const library = yield* runSteps(mapSteps(librarySongs, local), between);
@@ -145,7 +150,7 @@ const libraryTracks = (
     );
     // Keep SongRows byte-equivalent to the historical API (multi-genres live on Core tracks).
     const songs = yield* runSteps(
-      mapSteps(librarySongs, ({ genres: _genres, ...song }) => song),
+      mapSteps(librarySongs, ({ genres: _genres, besideGenre: _besideGenre, ...song }) => song),
       between,
     );
     return { library, librarySongs: songs, byId, songById };

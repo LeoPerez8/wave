@@ -11,6 +11,7 @@ import { isDisliked, NO_DISLIKES, type DislikedSongs } from "./dislikes.ts";
 import { djMoodsFit, djMoodTurnsSteps, type DjAudioFeatures } from "./djMood.ts";
 import type { DjMood } from "./djSettings.ts";
 import { djArtistTile } from "./dj.ts";
+import { keptOutAsNoise } from "./genreFit.ts";
 import { songGenreWeights } from "./genreWeights.ts";
 import { artistHopsFrom, REACH } from "./djVariety.ts";
 import {
@@ -177,6 +178,19 @@ export const magicStandInHeld = (
   };
 };
 
+/**
+ * Whether Library stand-ins leave [song] out as sleep noise (`keptOutAsNoise`): it is neither
+ * inside the selection nor in a [session] that started from noise.
+ */
+export const standInLeavesOut = (
+  { session, inSelection }: Pick<LibraryStandInSeed, "session" | "inSelection">,
+  song: MagicSong,
+): boolean =>
+  keptOutAsNoise(
+    session?.seedProfile == null ? null : new Map(Object.entries(session.seedProfile)),
+    song,
+  ) && !inSelection(song);
+
 /** `magicStandIn`, a step per Library song, for a background slice (#1448). */
 export function* magicStandInSteps(
   session: MagicSession,
@@ -233,7 +247,8 @@ export interface LibraryStandInSeed {
 /**
  * Up to [seed]'s count of [library]'s songs (its playable ones), ranked as
  * a Library stand-in ranks them: the session's moods, dislikes, the
- * artists' hops, the songs not queued yet first. Empty when none can play.
+ * artists' hops, the songs not queued yet first; no sleep noise
+ * (`standInLeavesOut`). Empty when none can play.
  */
 export function* libraryStandInSteps(
   seed: LibraryStandInSeed,
@@ -264,7 +279,7 @@ export function* libraryStandInSteps(
   const candidates: Candidate[] = [];
   for (const [at, song] of library.entries()) {
     yield;
-    if (isDisliked(disliked, { id: song.trackId })) continue;
+    if (isDisliked(disliked, { id: song.trackId }) || standInLeavesOut(seed, song)) continue;
     const { fit, fits } =
       moods.length === 0
         ? { fit: "matched", fits: [] }

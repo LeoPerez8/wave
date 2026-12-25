@@ -7,12 +7,16 @@ import {
   selectUnkeyedReleaseVideos,
 } from "@wave/client/db/releaseDates";
 import { streamGenres, streamedSongGenres } from "@wave/client/db/streamedGenres";
-import { streamGenreHints } from "@wave/client/db/genreClassifications";
-import type { GenrePass } from "@wave/client/genreClassifier";
+import { streamGenreHints, withBesideGenres } from "@wave/client/db/genreClassifications";
+import {
+  confirmedTrackGenre,
+  type ConfirmedTrackGenreOptions,
+  type GenrePass,
+} from "@wave/client/genreClassifier";
 import { startPhoneGenres, type PhoneGenresOptions } from "./phoneGenres";
-import type { StreamGenres } from "@wave/core";
+import type { BesideGenre, StreamGenres, TagLookup } from "@wave/core";
 import * as Effect from "effect/Effect";
-import type { LibraryStoreAccess, LibraryStoreError } from "./libraryStoreAccess.ts";
+import { LibraryStoreError, type LibraryStoreAccess } from "./libraryStoreAccess.ts";
 
 /** The Library store's looked-up song details: release dates and streams' genres. */
 export interface SongDetailsStore {
@@ -48,6 +52,10 @@ export interface SongDetailsStore {
   readonly streamedReleaseKeys: (
     at: Parameters<typeof countStreamedReleaseKeys>[1],
   ) => Effect.Effect<ReturnType<typeof countStreamedReleaseKeys>, LibraryStoreError>;
+  /** [songs] with the precise genre each has beside its tag, for Magic Queue to weigh. */
+  readonly withBesideGenres: <S extends { readonly id: number }>(
+    songs: readonly S[],
+  ) => Effect.Effect<readonly (S & { readonly besideGenre?: BesideGenre })[], LibraryStoreError>;
   readonly streamedSongGenres: (
     videoIds: readonly string[],
   ) => Effect.Effect<ReturnType<typeof streamedSongGenres>, LibraryStoreError>;
@@ -67,6 +75,10 @@ export interface SongDetailsStore {
    * read and write it makes waits for a free turn (`options.turn`).
    */
   readonly startGenres: (options: Omit<PhoneGenresOptions, "db">) => Effect.Effect<GenrePass>;
+  /** The genre Fix Songs writes into a file without one (`confirmedTrackGenre`). */
+  readonly confirmedGenre: (
+    options: Omit<ConfirmedTrackGenreOptions, "db">,
+  ) => Effect.Effect<TagLookup<string | null>, LibraryStoreError>;
 }
 
 /** The song details' part of the Library store, over its shared reads and writes. */
@@ -94,6 +106,8 @@ export const songDetailsStore = ({
       ),
     streamedReleaseKeys: (at) =>
       attempt("count streamed songs' release dates", (db) => countStreamedReleaseKeys(db, at)),
+    withBesideGenres: (songs) =>
+      attempt("read the genres beside songs' tags", (db) => withBesideGenres(db, songs)),
     streamedSongGenres: (videoIds) =>
       attempt("read streamed song genres", (db) => streamedSongGenres(db, videoIds)),
     streamGenreHints: (videoIds) =>
@@ -101,5 +115,10 @@ export const songDetailsStore = ({
     streamGenres: (videoIds) =>
       attempt("read streamed songs' genres for Magic Queue", (db) => streamGenres(db, videoIds)),
     startGenres: (options) => Effect.promise(() => startPhoneGenres({ ...options, db })),
+    confirmedGenre: (options) =>
+      Effect.tryPromise({
+        try: () => confirmedTrackGenre({ ...options, db }),
+        catch: (cause) => new LibraryStoreError({ operation: "decide a song's genre", cause }),
+      }),
   };
 };

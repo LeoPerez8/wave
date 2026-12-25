@@ -54,6 +54,7 @@ import {
   type QueueContinuationSeed,
   type QueueState,
   type QueueTimeAhead,
+  type BesideGenre,
   type RankedRadioSong,
   type StreamGenres,
   type YtAlbumSong,
@@ -75,6 +76,8 @@ export interface MagicQueueSong {
   readonly genre: string | null;
   /** A provisional genre classification's genres: a hint, at reduced weight (Core's `MagicSong.hint`). */
   readonly genreHints?: readonly string[];
+  /** The precise genre beside its tag (Core's `BesideGenre`). */
+  readonly besideGenre?: BesideGenre;
   /** The YouTube video it was downloaded from, when it was. */
   readonly videoId?: string;
 }

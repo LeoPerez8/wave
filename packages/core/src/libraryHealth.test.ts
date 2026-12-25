@@ -188,6 +188,19 @@ describe("libraryHealth", () => {
   });
 });
 
+it("No Genre leaves out a song with a genre beside its missing tag, and the share follows", () => {
+  const songs = [
+    song(1, { genre: null }),
+    song(2, { genre: null, besideGenre: "Shoegaze" }),
+    song(3, { besideGenre: "Nu Metal" }),
+    // A tag Wave wrote wrongly still has its replacement offered.
+    song(4, { besideGenre: "Dance", genreReplacement: "Dance" }),
+  ];
+  const health = libraryHealth(songs);
+  assert.deepEqual(health.counts.genre.ids, [1, 4]);
+  assert.equal(health.percent, 50);
+});
+
 describe("Leave as Is", () => {
   it("marks one problem of one recording: out of that count and the share, the file untouched", () => {
     const songs = [song(1), song(2, { hasLyrics: false, genre: null })];

@@ -339,7 +339,7 @@ test("what finds a genre's songs is read a slice a turn, by a seek, for every so
     assert.ok(read.queries.every((query) => query.rows <= 40));
     for (const [index, { plan }] of read.queries.entries()) {
       // Each slice after the first seeks past the last song read.
-      const seek = `INDEX tracks_genre_idx (genre_id=?${index === 0 ? "" : " AND rowid>?"})`;
+      const seek = `INDEX genre_order_song (genre_id=?${index === 0 ? "" : " AND id>?"})`;
       assert.ok(plan[0]?.includes(seek), plan.join(" | "));
       assert.ok(
         plan.every((step) => !step.includes("TEMP B-TREE")),

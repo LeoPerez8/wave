@@ -285,3 +285,81 @@ start. No play events or individual preference scores are written to the report.
 Availability is assumed for ranked candidates. Distinct artist counts measure variety.
 Times cover the adjacent replay, the additional selection and their sum in memory. No first-play or append performance, listening preference or held-out improvement
 can be inferred from these starts.
+
+## Genre coverage and accuracy replay (#2806)
+
+```sh
+node scripts/genre-pilot/measure-genre-replay.ts
+```
+
+This runs the working tree's own classifier (`createGenreClassifier` with `deviceGenreSources`, every
+source the apps ask) over a frozen private sample, each Library in an in-memory store of its own. The
+network is replaced by recorded answers. It prints totals only, for the sample's genres ("today") and
+the classifier's ("branch"), and writes them to `report.json`. An error names its kind, never a row or
+a path.
+
+One command measures both variants: with Deezer's genres, and with Deezer telling only who the artist
+is. Each runs in a process of its own (`genre-replay-variant.ts`, about 1.3 GB), side by side when the
+machine has 5 GB free and in turn otherwise. On 10,890 songs a variant takes one to two minutes,
+depending on what else the machine does.
+
+A song's genres are its own and the one stored beside them, confirmed or probable.
+
+A request with no recorded answer fails its lookup, so the song counts as undecided and never as a
+miss. The run prints those requests by host and lists both variants' in `missing-requests.json`. An artist
+lookup is asked only after a track lookup answers, so recording takes a few rounds: answer the list,
+run again, and stop when it is empty. Read "Any genre" as a lower bound until then.
+
+### Figures
+
+- **Any genre:** confirmed and probable ones, out of every copy.
+- **Specific, supported (plain):** a specific genre is any but the broad ones listed in
+  `genre-accuracy.ts`. It is supported when it is exact or related to the genre Wikidata states for
+  the song, when Wikidata's artist genres hold it or its family, or when at least two other songs by
+  the artist in the Last.fm index carry it and they are at least 20% of those songs. A genre taken
+  from Wikidata's artist genres can't be supported by them: it needs Last.fm (those songs, or 30% of
+  them in its family) or the family of the song's own tag.
+- **Specific, another source supports it:** the plain figure less the songs whose genre is backed
+  only by the source that gave it, which three rows count apart. The genre's stored origin, or the
+  decision's evidence, says who gave it. A genre from Wikidata, the song's or the artist's, needs
+  Last.fm or the tag, as above; one from Last.fm needs Wikidata. When a decision used two sources,
+  neither backs it, since it doesn't say which gave the genre.
+- **Against the song's genre on Wikidata (plain):** the first specific genre, or the broad one without
+  any. It is exact, related (one Core family, or one wide kind of music) or contradicts. Remixes, live
+  takes and other versions are left out, and a video in several Libraries counts once.
+- **The same, that genre hidden from Wave:** a song that takes its genre from Wikidata's statement
+  always agrees with it. Here each of those songs is classified again with its own statement hidden;
+  the artist's genres and other songs stay, and the sources then asked answer as recorded.
+
+Songs that share an artist, directly or through other songs, are placed in the same half, the largest
+groups first. Tune on the tuning half with `--tuning`, which neither prints nor saves the other, and
+report the held-out one. The halves hold different artists,
+so compare "branch" with "today" inside one half, not one half with the other.
+
+### Private input
+
+Everything is in `genre-replay` inside the pilot directory:
+
+- `sample.json`: a list of `{ library, videoId, title, credit, album, durationMs, year, genre,
+artistId }`. `library` is a number that names no account, and `artistId` the first artist's proven
+  Deezer id. Unknown values are null.
+- `reference.json`: what the figures compare with, by Deezer artist id:
+  `{ name, genres, songs: [{ titles, genres }] }`, with Wikidata's names. The classifier never reads
+  it.
+- `answers*.jsonl`: one answer a line, `{ "request": "GET https://…", "status": 200, "body": … }`.
+  `request` is the method, the whole URL and, for a request with a body, a space and that body, as
+  `missing-requests.json` lists it. `body` is the JSON answer, and may keep only the fields Wave
+  reads. The files are read in name order and a later answer replaces an earlier one, so a recording
+  run appends to a file of its own, such as `answers-recorded.jsonl`. Record a refusal (403, 429) or a
+  timeout as nothing: ask again.
+
+```sh
+node scripts/genre-pilot/import-genre-replay.ts <directory>
+```
+
+This fills those files from the answers the #2805 research saved, and refuses to replace a frozen
+sample. They hold extracted fields, not whole responses. One Apple search was saved per song, so both
+of the app's searches take it. A Deezer match is rebuilt from its outcome and album genres, with
+negative numbers in place of its track and album ids. Deezer's answers for songs that had a tag, its
+artist lookups and Wikidata's requests weren't saved in a form the app asks for, so they stay
+unanswered until they are recorded.

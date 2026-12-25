@@ -33,6 +33,8 @@ export const discoverEn = {
   sambaPagode: "Samba & Pagode",
   sertanejo: "Sertanejo",
   forroAxe: "Forró & Axé",
+  /** Sleep noise (white noise, rain): a category outside the music families (#2811). */
+  noise: "Noise",
   songs: (count: number) =>
     plural("en", count, {
       one: `${formatNumber("en", count)} song`,

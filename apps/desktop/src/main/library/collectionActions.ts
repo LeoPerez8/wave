@@ -19,6 +19,7 @@ import {
   type UpNextPlace,
   type YtAlbumSong,
   type YtDownloadStatus,
+  type AppLanguage,
 } from "@wave/core";
 import type {
   CollectionActionOptions,
@@ -257,17 +258,21 @@ export const validSelectionTarget = (
 };
 
 /** The checked collections, each kind's in its list's order when all of them are. */
-const pickedCollections = (db: LibraryDatabase, pick: CollectionPick): CollectionTarget[] => {
+const pickedCollections = (
+  db: LibraryDatabase,
+  pick: CollectionPick,
+  language?: AppLanguage,
+): CollectionTarget[] => {
   if (!("all" in pick)) return [...new Set(pick.ids)].map((id) => ({ kind: pick.kind, id }));
   const except = new Set(pick.except);
   const list = { kind: lists[pick.kind], ...(pick.find === undefined ? {} : { find: pick.find }) };
-  return browseRowIds(db, list, 0, 2 ** 31 - 1)
+  return browseRowIds(db, list, 0, 2 ** 31 - 1, language)
     .items.filter((id) => !except.has(id))
     .map((id) => ({ kind: pick.kind, id }));
 };
 
 /** The checked items in order: the songs, then each collection with the songs it holds. */
-const selectionItems = (db: LibraryDatabase, target: SelectionTarget) => {
+const selectionItems = (db: LibraryDatabase, target: SelectionTarget, language?: AppLanguage) => {
   const listed = target.songs === undefined ? [] : targetEntries(db, target.songs);
   const tracks = new Map(
     browseSongs(
@@ -281,7 +286,7 @@ const selectionItems = (db: LibraryDatabase, target: SelectionTarget) => {
     return track === undefined ? [] : [{ source: "library", track }];
   });
   const collections = target.collections
-    .flatMap((pick) => pickedCollections(db, pick))
+    .flatMap((pick) => pickedCollections(db, pick, language))
     .map((collection) => ({ kind: collection.kind, songs: collectionSongs(db, collection) }));
   return { songs, collections };
 };
@@ -293,8 +298,9 @@ export const selectionMenu = (
   db: LibraryDatabase,
   target: SelectionTarget,
   ytMusic: boolean,
+  language?: AppLanguage,
 ): SelectionMenu => {
-  const { songs, collections } = selectionItems(db, target);
+  const { songs, collections } = selectionItems(db, target, language);
   const facts = new Map(
     songFacts(db, libraryIds([...songs, ...collections.flatMap((item) => item.songs)])).map(
       (song) => [song.id, song],
@@ -324,6 +330,8 @@ export const selectionMenu = (
 };
 
 interface SelectionActionPorts extends CollectionActionPorts {
+  /** The language the lists' Find reads their names in. */
+  readonly language?: () => AppLanguage;
   /** Downloads missing songs into their Library entries. */
   readonly download: (trackIds: readonly number[]) => Promise<void>;
   /** Downloads a streamed song, as its menu's Download does. */
@@ -339,7 +347,7 @@ export const runSelectionAction = async (
   at?: UpNextPlace,
 ): Promise<SelectionRunResult> => {
   const { db } = ports;
-  const { songs, collections } = selectionItems(db, target);
+  const { songs, collections } = selectionItems(db, target, ports.language?.());
   const held = groupSongs([songs, ...collections.map((item) => item.songs)], queueSongTrackId);
   if (action !== "download") return runOnSongs(ports, held, action, destination, at);
   const missing = libraryIds(
