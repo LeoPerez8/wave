@@ -304,6 +304,8 @@ system's temporary folder, which the round deletes. The next round deletes what 
   tried again when the test that caught it changed. A change to how bugs are made or judged
   (`MAKERS` in `memory.ts`) drops everything. A change to another file the test runs isn't noticed
   until the result is too old.
+- **A bug is tried with the tests that run its code,** which each test's coverage says
+  (`coverage.ts`). When nobody can tell what a test ran, it is tried too.
 - **A bug counts as caught** only if its test fails with it, passes without it and fails with it
   again. Otherwise it isn't counted either way, and the notes name the test: `Bugs not counted:`.
   A test that failed without the bug is flaky or can't run in a copy.

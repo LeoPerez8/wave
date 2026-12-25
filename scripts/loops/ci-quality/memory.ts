@@ -24,7 +24,15 @@ export const hashOf = (...parts: readonly string[]): string =>
   createHash("sha256").update(parts.join("\0").replaceAll("\r\n", "\n")).digest("hex").slice(0, 16);
 
 /** The code that makes and judges bugs, and says which tests reach a file. */
-const MAKERS = ["bugs.ts", "sample.ts", "repo.ts", "copies.ts", "preload.mjs", "judge.ts"];
+const MAKERS = [
+  "bugs.ts",
+  "sample.ts",
+  "repo.ts",
+  "copies.ts",
+  "coverage.ts",
+  "preload.mjs",
+  "judge.ts",
+];
 export const makerOf = (): string =>
   hashOf(...MAKERS.map((name) => readFileSync(join(import.meta.dirname, name), "utf8")));
 

@@ -400,6 +400,29 @@ test("min", () => assert.deepEqual([min(1, 2), min(2, 1)], [1, 1]));`,
   assert.match(seen(run("--files", "1")), /, 1 measured tonight/);
 });
 
+test("a file many tests reach is tried with those that run the changed code", (t) => {
+  const { "package.json": manifest } = FILES;
+  const importing = (body: string): string => `import assert from "node:assert/strict";
+import test from "node:test";
+import { run, unused } from "./two.ts";
+test("two", () => ${body});`;
+  const { run } = setUp(t, {
+    "package.json": manifest,
+    "scripts/ci/two.ts":
+      "export const run = (n: number) => n > 0;\nexport const unused = (n: number) => n < 0;\n",
+    ...Object.fromEntries(
+      ["a", "b", "c", "d"].map((name) => [
+        `scripts/ci/${name}.test.ts`,
+        importing("assert.ok(unused)"),
+      ]),
+    ),
+    "scripts/ci/e.test.ts": importing("assert.deepEqual([run(1), run(0)], [true, false])"),
+  });
+  const report = run();
+  assert.deepEqual([report.metrics["bugsTried"], report.metrics["bugsCaught"]], [4, 2]);
+  assert.ok(missedIn(report).every((missed) => missed.startsWith("scripts/ci/two.ts:2,")));
+});
+
 test("an app's tests find its installed packages, and the copy's own workspace packages", (t) => {
   const { root, run } = setUp(t, {
     ...FILES,

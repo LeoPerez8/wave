@@ -368,11 +368,12 @@ const measureIn = async (copies: Copies) => {
   const now = new Date(started).toISOString();
   let brokenCopies = 0;
   let outOfTime = 0;
-  const judge = makeJudge(
-    copies,
-    deadline,
-    new Map(known.slow.map(({ file, cpuSeconds }) => [file, cpuSeconds])),
-  );
+  const judge = makeJudge(copies, deadline, {
+    slow: new Map(known.slow.map(({ file, cpuSeconds }) => [file, cpuSeconds])),
+    bugs: new Map(
+      [...refresh, ...fresh].map(({ of, bugs }) => [of.file, bugs.map(({ bug }) => bug)]),
+    ),
+  });
   const planned = new Set(fresh.map(({ of }) => of.file));
   let measured = 0;
   await inCopies(copies, [...refresh, ...fresh], async ({ of, known: before, bugs }, copy) => {
@@ -380,7 +381,10 @@ const measureIn = async (copies: Copies) => {
     for (const { bug, only } of bugs) {
       const some = (tests: readonly string[]) =>
         only === null ? tests : tests.filter((test) => only.has(test));
-      const verdict = await judge(copy, of.suite, bug, some(of.direct), some(of.others));
+      const verdict = await judge(copy, of.suite, bug, {
+        direct: some(of.direct),
+        others: some(of.others),
+      });
       if (verdict.is === "copy broken") {
         brokenCopies += 1;
         return false;

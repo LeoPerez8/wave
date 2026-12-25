@@ -30,7 +30,13 @@ const judged = async (
     run: async (_copy: string, _dir: string, files: readonly string[]) => {
       ran.push(...files);
       const result = left.shift() ?? "passed";
-      return { result, failed: result === "failed" ? files : [], cpuSeconds: 0, said: "" };
+      return {
+        result,
+        failed: result === "failed" ? files : [],
+        cpuSeconds: 0,
+        said: "",
+        trace: "",
+      };
     },
     remove: async () => null,
   };
@@ -42,8 +48,8 @@ const judged = async (
     code: [],
     reaching: () => ({ direct: [], others: [] }),
   };
-  const judge = makeJudge(copies, Date.now() + 3_600_000, slow);
-  return { verdict: await judge(copy, suite, bug!, tests, []), ran };
+  const judge = makeJudge(copies, Date.now() + 3_600_000, { slow });
+  return { verdict: await judge(copy, suite, bug!, { direct: tests, others: [] }), ran };
 };
 
 test("a bug is caught only by a test that fails with it, twice, and passes without it", async (t) => {

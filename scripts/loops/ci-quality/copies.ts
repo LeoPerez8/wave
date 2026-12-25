@@ -1,7 +1,15 @@
 // Disposable copies of a commit, the only place a bug is ever written. They live in the system's
 // temporary folder, outside every worktree, and a later round removes what a crash left.
 import { execFile, execFileSync, spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+} from "node:fs";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join, posix } from "node:path";
@@ -103,6 +111,8 @@ export type Ran = {
   readonly cpuSeconds: number;
   /** What the first failed test said. */
   readonly said: string;
+  /** What each process executed, when asked for, as coverage.ts reads it. */
+  readonly trace: string;
 };
 
 export type Copies = {
@@ -121,6 +131,7 @@ export type Copies = {
       /** For a test known to need more CPU time than the usual limit. */
       readonly cpuSeconds?: number;
       readonly toTheEnd?: boolean;
+      readonly trace?: boolean;
     },
   ) => Promise<Ran>;
   /** Puts [copy] back as the commit has it, or says false: it can't be used any more. */
@@ -201,9 +212,11 @@ export const makeCopies = async (
           }
         return false;
       },
-      run: (copy, cwd, tests, { timeout, cpuSeconds = 0, toTheEnd = false }) =>
+      run: (copy, cwd, tests, { timeout, cpuSeconds = 0, toTheEnd = false, trace = false }) =>
         new Promise((done) => {
-          const cpuFile = join(dir, `cpu-${(runs += 1)}`);
+          runs += 1;
+          const cpuFile = join(dir, `cpu-${runs}`);
+          const traceFile = join(dir, `trace-${runs}`);
           const child = spawn(
             process.execPath,
             [
@@ -225,6 +238,7 @@ export const makeCopies = async (
                 WAVE_COPY: copy,
                 WAVE_CPU_SECONDS: String(Math.max(cpuSeconds, 20 + tests.length / 4)),
                 WAVE_CPU_FILE: cpuFile,
+                ...(trace && { WAVE_TRACE_FILE: traceFile }),
               },
               stdio: ["ignore", "pipe", "ignore"],
               windowsHide: true,
@@ -265,14 +279,21 @@ export const makeCopies = async (
           });
           child.on("close", (code) => {
             clearTimeout(timer);
-            let cpu = "";
-            try {
-              cpu = readFileSync(cpuFile, "utf8");
-            } catch {
-              // Every process was stopped before it could write its own.
-            }
+            const written = (file: string): string => {
+              try {
+                const text = readFileSync(file, "utf8");
+                rmSync(file);
+                return text;
+              } catch {
+                // Every process was stopped before it could write its own.
+                return "";
+              }
+            };
             done({
-              cpuSeconds: cpu.split("\n").reduce((sum, each) => sum + Number(each), 0),
+              trace: trace ? written(traceFile) : "",
+              cpuSeconds: written(cpuFile)
+                .split("\n")
+                .reduce((sum, each) => sum + Number(each), 0),
               said: said.join("\n"),
               result: stopped ?? (code === 0 ? "passed" : "failed"),
               failed: tests.filter((test) => [...failed].some((at) => at.endsWith(`/${test}`))),
