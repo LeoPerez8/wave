@@ -1,7 +1,7 @@
 // Disposable copies of a commit, the only place a bug is ever written. They live in the system's
 // temporary folder, outside every worktree, and a later round removes what a crash left.
 import { execFile, execFileSync, spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, statSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join, posix } from "node:path";
@@ -23,6 +23,9 @@ const CLONE = ["clone", "-q", "--shared", "--no-checkout", "-c", "core.autocrlf=
 export const GIT_ENVIRONMENT: NodeJS.ProcessEnv = Object.fromEntries(
   Object.entries(process.env).filter(([name]) => !/^GIT_/i.test(name)),
 );
+
+/** The lines kept of what a failed test says. */
+const MAX_SAID = 25;
 
 const isRunning = (pid: number): boolean => {
   try {
@@ -87,27 +90,39 @@ const environment = (dir: string, packages: string, deadline: number): NodeJS.Pr
     GIT_ALLOW_PROTOCOL: "file",
     GIT_TERMINAL_PROMPT: "0",
     NODE_OPTIONS: `--import=${pathToFileURL(join(import.meta.dirname, "preload.mjs")).href} --max-old-space-size=2048`,
-    // Where require() looks after the copy's own folders; preload.mjs does the same for import.
-    NODE_PATH: join(packages, "node_modules"),
     WAVE_PACKAGES: packages,
     WAVE_DEADLINE: String(deadline),
   };
+};
+
+export type Ran = {
+  readonly result: "passed" | "failed" | "stopped";
+  /** The test files that failed, as far as the run named them. */
+  readonly failed: readonly string[];
+  /** The CPU time its Node processes used: unlike the clock, a busy PC hardly changes it. */
+  readonly cpuSeconds: number;
+  /** What the first failed test said. */
+  readonly said: string;
 };
 
 export type Copies = {
   readonly dirs: readonly string[];
   /**
    * Runs [tests], paths from the copy's root, with node:test in [cwd]. It stops at the first
-   * failure unless [toTheEnd]. An endless loop is a failure too: it runs out of the CPU time these
-   * tests may use. `stopped` means that [timeout] ms passed first.
+   * failure unless `toTheEnd`. An endless loop is a failure too: it runs out of the CPU time these
+   * tests may use. `stopped` means that `timeout` ms passed first.
    */
   readonly run: (
     copy: string,
     cwd: string,
     tests: readonly string[],
-    timeout: number,
-    toTheEnd?: boolean,
-  ) => Promise<{ readonly result: "passed" | "failed" | "stopped"; readonly failed: string[] }>;
+    limits: {
+      readonly timeout: number;
+      /** For a test known to need more CPU time than the usual limit. */
+      readonly cpuSeconds?: number;
+      readonly toTheEnd?: boolean;
+    },
+  ) => Promise<Ran>;
   /** Puts [copy] back as the commit has it, or says false: it can't be used any more. */
   readonly restore: (copy: string) => Promise<boolean>;
   /** Deletes the copies. What couldn't be deleted doesn't fail the round: it says what is left. */
@@ -122,7 +137,8 @@ export const makeCopies = async (
   deadline: number,
 ): Promise<Copies> => {
   await removeLeftovers();
-  const dir = mkdtempSync(join(tmpdir(), `${PREFIX}${process.pid}-`));
+  // Its real name, not a short one like ADMINI~1: preload.mjs compares paths.
+  const dir = mkdtempSync(join(realpathSync.native(tmpdir()), `${PREFIX}${process.pid}-`));
   const removeAll = async (): Promise<string | null> => {
     try {
       // Side by side: on Windows deleting thousands of files is the slowest part. One that fails
@@ -137,6 +153,7 @@ export const makeCopies = async (
   try {
     const env = environment(dir, root, deadline);
     const git = promisify(execFile);
+    let runs = 0;
     const dirs = await Promise.all(
       Array.from({ length: count }, async (_, index) => {
         const copy = join(dir, String(index));
@@ -184,8 +201,9 @@ export const makeCopies = async (
           }
         return false;
       },
-      run: (copy, cwd, tests, timeout, toTheEnd = false) =>
+      run: (copy, cwd, tests, { timeout, cpuSeconds = 0, toTheEnd = false }) =>
         new Promise((done) => {
+          const cpuFile = join(dir, `cpu-${(runs += 1)}`);
           const child = spawn(
             process.execPath,
             [
@@ -197,7 +215,17 @@ export const makeCopies = async (
             ],
             {
               cwd: join(copy, cwd),
-              env: { ...env, WAVE_COPY: copy, WAVE_CPU_SECONDS: String(20 + tests.length / 4) },
+              env: {
+                ...env,
+                // Where require() looks after the copy's own folders; preload.mjs does the same
+                // for import.
+                NODE_PATH: [join(root, cwd), root]
+                  .map((folder) => join(folder, "node_modules"))
+                  .join(delimiter),
+                WAVE_COPY: copy,
+                WAVE_CPU_SECONDS: String(Math.max(cpuSeconds, 20 + tests.length / 4)),
+                WAVE_CPU_FILE: cpuFile,
+              },
               stdio: ["ignore", "pipe", "ignore"],
               windowsHide: true,
               detached: process.platform !== "win32",
@@ -220,6 +248,7 @@ export const makeCopies = async (
           const timer = setTimeout(() => stop("stopped"), timeout);
           const failed = new Set<string>();
           let failing = false;
+          const said: string[] = [];
           let rest = "";
           child.stdout.setEncoding("utf8");
           child.stdout.on("data", (chunk: string) => {
@@ -229,13 +258,22 @@ export const makeCopies = async (
               if (/^\s*(?:not )?ok /.test(line))
                 failing = /^\s*not ok /.test(line) && !/# (?:TODO|SKIP)\b/.test(line);
               const at = failing ? /^\s*location: '(.+?):\d+:\d+'/.exec(line)?.[1] : undefined;
+              if (failing && said.length < MAX_SAID) said.push(line.trimEnd());
               if (at !== undefined) failed.add(at.replaceAll("\\\\", "/").replaceAll("\\", "/"));
               if (failing && !toTheEnd) stop("failed");
             }
           });
           child.on("close", (code) => {
             clearTimeout(timer);
+            let cpu = "";
+            try {
+              cpu = readFileSync(cpuFile, "utf8");
+            } catch {
+              // Every process was stopped before it could write its own.
+            }
             done({
+              cpuSeconds: cpu.split("\n").reduce((sum, each) => sum + Number(each), 0),
+              said: said.join("\n"),
               result: stopped ?? (code === 0 ? "passed" : "failed"),
               failed: tests.filter((test) => [...failed].some((at) => at.endsWith(`/${test}`))),
             });

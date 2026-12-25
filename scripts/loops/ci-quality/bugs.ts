@@ -2,7 +2,7 @@
 import { createRequire } from "node:module";
 // The locked react-doctor dependency supplies the classic compiler API, as in client-imports.ts.
 const require = createRequire(import.meta.url);
-const ts = createRequire(require.resolve("react-doctor"))("typescript");
+export const ts = createRequire(require.resolve("react-doctor"))("typescript");
 
 export const KINDS = [
   "flipped comparison",
@@ -62,6 +62,10 @@ const isText = (node: AstNode): boolean =>
   ts.isTemplateExpression(node) ||
   (ts.isParenthesizedExpression(node) && isText(node.expression)) ||
   (ts.isBinaryExpression(node) && (isText(node.left) || isText(node.right)));
+
+/** What names [bug] for good: its line changes with any edit above it, its code doesn't. */
+export const ideaOf = ({ file, kind, before, after }: Bug): string =>
+  `${file}, ${kind}: ${before} → ${after}`;
 
 /** [source] with [bug] in it. */
 export const inject = (source: string, { start, end, text }: Bug): string =>

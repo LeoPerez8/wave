@@ -1,41 +1,56 @@
 /**
- * The CI quality loop's measurement: puts small bugs in Core and the scripts, one at a time in a
- * disposable copy, and counts those the tests catch. Prints the report as JSON.
- *   node scripts/loops/ci-quality/measure.ts [--seed <text>] [--core 180] [--scripts 180]
- *                                            [--minutes 40] [--jobs 6]
+ * The CI quality loop's measurement: puts small bugs in every package whose tests run in Node, one
+ * at a time in a disposable copy, and counts those the tests catch. Prints the report as JSON.
+ *   node scripts/loops/ci-quality/measure.ts [--seed <text>] [--files <n>] [--minutes 40] [--jobs 6]
  *   node scripts/loops/ci-quality/measure.ts --inventory   the definition's inventory, from today's
  *                                                          code and history
- * The same commit, seed and numbers of bugs give the same result unless the time runs out. The
- * seed is the date by default. It gives way to other programs, except with --no-gentle. known.json holds the bugs no test could catch and the tests that
- * can't run in a copy.
+ * Each file's result is kept in ~/.wave/loops/ci-quality/results.jsonl (memory.ts), so a round
+ * spends its time on files that changed or were never reached. The same commit, seed and kept
+ * results give the same report unless the time runs out; --files stops it after that many new
+ * files. The seed is the date by default. It gives way to other programs, except with --no-gentle.
+ * known.json holds the bugs no test could catch and the tests that can't run in a copy.
  */
 import { execFile, execFileSync } from "node:child_process";
-import { globSync, readFileSync, writeFileSync } from "node:fs";
-import { constants, setPriority } from "node:os";
-import { join, matchesGlob, resolve } from "node:path";
+import { readFileSync } from "node:fs";
+import { constants, homedir, setPriority } from "node:os";
+import { join, resolve } from "node:path";
 import { setTimeout } from "node:timers/promises";
 import { parseArgs, promisify } from "node:util";
-import { parseTestCommand } from "../../ci/run-tests.ts";
-import { findBugs, inject, type Bug } from "./bugs.ts";
+import { parseDefinition } from "../format.ts";
+import { findBugs, type Bug, type Kind } from "./bugs.ts";
 import { GIT_ENVIRONMENT, makeCopies, type Copies } from "./copies.ts";
 import {
+  areaOf,
   ciMinutes,
-  escapedByArea,
+  escapedBy,
   failedTests,
   falseFailures,
+  placeOf,
   suspects,
+  whyOutOfReach,
   type Job,
   type Run,
 } from "./history.ts";
-import { buildReport, inventoryOf, type Injected, type Tried } from "./report.ts";
-import { isEquivalent, sampleBugs, testsReaching, type Equivalent } from "./sample.ts";
+import { makeJudge, type Verdict } from "./judge.ts";
+import {
+  hashOf,
+  keep,
+  makerOf,
+  readKept,
+  stillKnown,
+  writeKept,
+  type Kept,
+  type Tried,
+} from "./memory.ts";
+import { readSuites, type Suite } from "./repo.ts";
+import { buildReport, inventoryOf, itemsOf, type FileResult } from "./report.ts";
+import { isEquivalent, pickBugs, shuffled, type Equivalent } from "./sample.ts";
 
 const { values } = parseArgs({
   allowNegative: true,
   options: {
     seed: { type: "string", default: new Date().toISOString().slice(0, 10) },
-    core: { type: "string", default: "180" },
-    scripts: { type: "string", default: "180" },
+    files: { type: "string", default: "Infinity" },
     minutes: { type: "string", default: "40" },
     jobs: { type: "string", default: "6" },
     inventory: { type: "boolean", default: false },
@@ -55,9 +70,26 @@ const known = JSON.parse(readFileSync(values.known, "utf8")) as {
   readonly equivalents: readonly Equivalent[];
   /** Tests that can't run in a copy, so the files they reach get no bug. */
   readonly tests: readonly { readonly file: string; readonly why: string }[];
+  /** Tests that take longer than others: they run last, and may use this much CPU time. */
+  readonly slow: readonly { readonly file: string; readonly cpuSeconds: number }[];
+  /**
+   * Tests that read the app's text and never run it, so they have no say on a bug. Only the tool
+   * each checks depends on them, and it gets no bug.
+   */
+  readonly audits: readonly { readonly file: string; readonly checks: string }[];
 };
 
 const MAX_OUTPUT = 256 * 1024 * 1024;
+const definition = parseDefinition(
+  JSON.parse(readFileSync(join(import.meta.dirname, "definition.json"), "utf8")),
+);
+const DAY = 86_400_000;
+const memory = join(
+  process.env["WAVE_LOOPS_DIR"] ?? join(homedir(), ".wave", "loops"),
+  definition.name,
+  "results.jsonl",
+);
+
 const git = (...args: string[]): string =>
   execFileSync("git", args, {
     cwd: root,
@@ -69,35 +101,6 @@ const git = (...args: string[]): string =>
 const lines = (text: string): string[] => text.split(/\r?\n/).filter((line) => line !== "");
 
 const commit = git("rev-parse", "HEAD").trim();
-
-const CORE = "packages/core/src/";
-/** What only tests use, declarations, and this loop, which can't judge itself. */
-const NOT_CODE =
-  /\.d\.[cm]?ts$|(?:^|\/)(?:test[-.]|testing|fake)[^/]*$|\/fixtures\/|^scripts\/loops\/ci-quality\//;
-
-/** An area's files in a copy, its tests as CI picks them, and every bug that could go in. */
-const readArea = (copy: string, area: Injected) => {
-  const core = area === "core";
-  const files = new Map(
-    globSync(core ? `${CORE}**/*.ts` : "scripts/**/*.{ts,mts,js,mjs,cjs,sh}", { cwd: copy })
-      .map((file) => file.replaceAll("\\", "/"))
-      .toSorted()
-      .map((file) => [file, readFileSync(join(copy, file), "utf8")]),
-  );
-  const manifest = JSON.parse(readFileSync(join(copy, "package.json"), "utf8")) as {
-    readonly scripts: Readonly<Record<string, string>>;
-  };
-  const patterns = core
-    ? [`${CORE}**/*.test.ts`]
-    : parseTestCommand(manifest.scripts["test:scripts"] ?? "").patterns;
-  const tests = new Set(
-    [...files.keys()].filter((file) => patterns.some((pattern) => matchesGlob(file, pattern))),
-  );
-  const bugs = [...files]
-    .filter(([file]) => !/\.test\.|\.sh$/.test(file) && !NOT_CODE.test(file))
-    .flatMap(([file, source]) => findBugs(file, source));
-  return { area, tests, bugs, reaching: testsReaching(files, tests, `${CORE}index.ts`) };
-};
 
 /** Runs [work] on each of [tasks], one at a time in each copy, until it says false for the copy. */
 const inCopies = async <T>(
@@ -112,112 +115,6 @@ const inCopies = async <T>(
         if (!(await work(task, copy))) return;
     }),
   );
-};
-
-const inGroups = <T>(all: readonly T[], size: number): T[][] =>
-  Array.from({ length: Math.ceil(all.length / size) }, (_, i) =>
-    all.slice(i * size, (i + 1) * size),
-  );
-
-/**
- * The runs of tests that try a bug, those most likely to catch it cheaply first: the rest needn't
- * run then. Core's tests share one process, as in its own test script; a script's test has its own.
- */
-const runsOf = (
-  area: Injected,
-  direct: readonly string[],
-  others: readonly string[],
-  time: ReadonlyMap<string, number>,
-): (readonly string[])[] =>
-  area === "core"
-    ? [direct, others]
-    : [...direct, ...others]
-        .toSorted((a, b) => (time.get(a) ?? 0) - (time.get(b) ?? 0))
-        .map((test) => [test]);
-const folderOf = (area: Injected): string => (area === "core" ? "packages/core" : ".");
-
-/** Longer than any run of tests takes, even on a busy PC: one that hangs without using the CPU. */
-const HUNG = 5 * 60_000;
-
-/** Runs [tests] in [copy], or gives null when the round's time ran out first. */
-const runInTime = async (
-  copies: Copies,
-  copy: string,
-  area: Injected,
-  tests: readonly string[],
-  toTheEnd = false,
-) => {
-  const left = deadline - Date.now();
-  if (left <= 0) return null;
-  const ran = await copies.run(copy, folderOf(area), tests, Math.min(left, HUNG), toTheEnd);
-  return ran.result === "stopped" && left < HUNG ? null : ran;
-};
-
-/** Runs the tests without a bug: how long each that passes takes, and those that fail even so. */
-const baseline = async (copies: Copies, tests: Readonly<Record<Injected, readonly string[]>>) => {
-  const passed = new Map<string, number>();
-  const broken = new Set<string>();
-  const groups = [
-    ...inGroups(tests.core, 100).map((group) => ["core", group] as const),
-    ...tests.scripts.map((test) => ["scripts", [test]] as const),
-  ];
-  await inCopies(copies, groups, async ([area, group], copy) => {
-    const from = Date.now();
-    const ran = await runInTime(copies, copy, area, group, true);
-    // Out of time, not broken: nothing is known of these tests.
-    if (ran === null) return true;
-    const { result, failed } = ran;
-    // A run that died without naming a test can't vouch for any of its tests.
-    const bad = result === "passed" ? [] : failed.length > 0 ? failed : group;
-    for (const test of group)
-      if (bad.includes(test)) broken.add(test);
-      else passed.set(test, Date.now() - from);
-    return true;
-  });
-  return { passed, broken };
-};
-
-type Verdict =
-  | { readonly is: "caught" | "missed" | "out of time" | "copy broken" }
-  /** Its test failed without the bug too, so it says nothing about the bug. */
-  | { readonly is: "uncounted"; readonly test: string };
-
-/** Tries bugs, each in a copy put back as the commit has it. */
-const makeTrial = (copies: Copies) => {
-  /** Whether each test that failed with a bug passes without one: run once, for all its bugs. */
-  const clean = new Map<string, ReturnType<typeof runInTime>>();
-  return async (
-    copy: string,
-    area: Injected,
-    bug: Bug,
-    runs: readonly (readonly string[])[],
-  ): Promise<Verdict> => {
-    if (runs.length === 0) return { is: "missed" };
-    if (Date.now() >= deadline) return { is: "out of time" };
-    if (!(await copies.restore(copy))) return { is: "copy broken" };
-    const file = join(copy, bug.file);
-    writeFileSync(file, inject(readFileSync(file, "utf8"), bug));
-    for (const tests of runs) {
-      const ran = await runInTime(copies, copy, area, tests);
-      if (ran === null) return { is: "out of time" };
-      if (ran.result === "passed") continue;
-      // A run that died without naming a test: any of them.
-      const failed = ran.failed.length > 0 ? ran.failed.slice(0, 1) : tests;
-      if (failed.some((test) => !clean.has(test)) && !(await copies.restore(copy)))
-        return { is: "copy broken" };
-      const unknown = failed.filter((test) => !clean.has(test));
-      if (unknown.length > 0) {
-        const again = runInTime(copies, copy, area, unknown);
-        for (const test of unknown) clean.set(test, again);
-      }
-      const results = await Promise.all(failed.map((test) => clean.get(test)));
-      if (results.includes(null)) return { is: "out of time" };
-      if (results.every((one) => one?.result === "passed")) return { is: "caught" };
-      const test = failed.length === 1 ? failed[0]! : `one of ${failed.length} test files`;
-      return { is: "uncounted", test };
-    }
-    return { is: "missed" };
-  };
 };
 
 const REPO = "repos/LeoPerez8/wave";
@@ -236,7 +133,7 @@ const readActions = async () => {
       })
     ).stdout;
   const json = <T>(text: string): T[] => lines(text).map((line) => JSON.parse(line) as T);
-  const since = new Date(started - DAYS_OF_RUNS * 86_400_000).toISOString().slice(0, 10);
+  const since = new Date(started - DAYS_OF_RUNS * DAY).toISOString().slice(0, 10);
   const runs = json<Run>(
     await gh(
       "--paginate",
@@ -301,14 +198,163 @@ const readFixes = (): string[][] =>
     .slice(1)
     .map(lines);
 
+/** A file a bug could go in, and what an earlier round still says of it. */
+type Source = {
+  readonly file: string;
+  readonly suite: Suite;
+  readonly place: string;
+  readonly fixes: number;
+  readonly bugs: readonly Bug[];
+  readonly direct: readonly string[];
+  readonly others: readonly string[];
+  /** The hash of each test that reaches it. */
+  readonly tests: ReadonlyMap<string, string>;
+  readonly source: string;
+  readonly kept: Kept | null;
+};
+
+/** Every file the loop could put a bug in, with the place it stands for. */
+const readSources = (copy: string, kept: ReadonlyMap<string, Kept>) => {
+  const suites = readSuites(copy, new Set(known.audits.map(({ file }) => file)));
+  const fixes = readFixes();
+  const fixesOf = escapedBy(fixes, (path) => path);
+  const audited = new Set(known.audits.map(({ checks }) => checks));
+  const cantRun = new Set(known.tests.map(({ file }) => file));
+  const reached = new Map(
+    suites.flatMap((suite) =>
+      suite.code
+        .filter((file) => areaOf(file) !== null)
+        .map((file) => [file, { suite, ...suite.reaching(file) }]),
+    ),
+  );
+  const testsOf = (path: string): string[] => {
+    const { direct = [], others = [] } = reached.get(path) ?? {};
+    return [...direct, ...others];
+  };
+  const place = (path: string) =>
+    placeOf(path, {
+      tested: (one) => testsOf(one).length > 0,
+      blocked: (one) => audited.has(one) || testsOf(one).some((test) => cantRun.has(test)),
+    });
+  const hashes = new Map<string, string>();
+  const hashOfTest = (suite: Suite, test: string): string => {
+    const hash = hashes.get(test) ?? hashOf(test, suite.files.get(test) ?? "");
+    hashes.set(test, hash);
+    return hash;
+  };
+  const sources = [...reached].flatMap(([file, { suite, direct, others }]): Source[] => {
+    const at = place(file);
+    if (at === null || whyOutOfReach(at) !== null) return [];
+    const text = suite.files.get(file) ?? "";
+    const bugs = findBugs(file, text).filter(
+      (bug) => !known.equivalents.some((entry) => isEquivalent(bug, entry)),
+    );
+    if (bugs.length === 0) return [];
+    const tests = new Map([...direct, ...others].map((test) => [test, hashOfTest(suite, test)]));
+    const source = hashOf(file, text);
+    const before = kept.get(file) ?? null;
+    return [
+      {
+        file,
+        suite,
+        place: at,
+        fixes: fixesOf.get(file) ?? 0,
+        bugs,
+        direct,
+        others,
+        tests,
+        source,
+        kept: before,
+      },
+    ];
+  });
+  const possible = new Map(
+    [...Map.groupBy(sources, (one) => one.place)]
+      .toSorted(([a], [b]) => (a < b ? -1 : 1))
+      .map(([name, all]) => [name, all.flatMap(({ bugs }) => bugs)]),
+  );
+  // An entry's bug is searched in the file as it is: it was filtered out above.
+  const matching = (entry: Equivalent): number => {
+    const suite = suites.find(({ files }) => files.has(entry.file));
+    return findBugs(entry.file, suite?.files.get(entry.file) ?? "").filter((bug) =>
+      isEquivalent(bug, entry),
+    ).length;
+  };
+  return { sources, possible, escaped: escapedBy(fixes, place), matching };
+};
+
+/** Bugs to try in one file, and the tests to try each with. */
+type Work = {
+  readonly of: Source;
+  /** What is known without trying anything. */
+  readonly known: readonly Tried[];
+  readonly bugs: readonly { readonly bug: Bug; readonly only: ReadonlySet<string> | null }[];
+};
+
+/** Samples wanted of each item, above the least it needs: some bugs won't count. */
+const SAMPLES_EACH = definition.coverage.minSamples * 1.5;
+
+/** What the round does in each file: nothing, only what changed, or new bugs. */
+const planOf = (
+  sources: readonly Source[],
+  possible: ReadonlyMap<string, readonly Bug[]>,
+  escaped: ReadonlyMap<string, number>,
+) => {
+  const done: Work[] = [];
+  const refresh: Work[] = [];
+  const unknown: Source[] = [];
+  const taken = new Map([...possible.keys()].map((place) => [place, new Map<Kind, number>()]));
+  // The places where the most bugs escaped first, down to the file.
+  const ordered = shuffled(sources, seed, ({ file }) => file).toSorted(
+    (a, b) => b.fixes - a.fixes || (escaped.get(b.place) ?? 0) - (escaped.get(a.place) ?? 0),
+  );
+  for (const of of ordered) {
+    const same = of.kept?.source === of.source ? stillKnown(of.kept, of.tests) : null;
+    const open = ({ file, start, end, text }: Bug): boolean =>
+      of.bugs.some(
+        (bug) => bug.file === file && bug.start === start && bug.end === end && bug.text === text,
+      );
+    const kept = same?.known.filter(({ bug }) => open(bug)) ?? [];
+    const unmet = new Set(same?.unmet);
+    const bugs = [
+      ...(same?.again ?? []).filter(open).map((bug) => ({ bug, only: null })),
+      ...kept
+        .filter(({ by }) => by === null && unmet.size > 0)
+        .map(({ bug }) => ({ bug, only: unmet })),
+    ];
+    if (kept.length + bugs.length === 0) {
+      unknown.push(of);
+      continue;
+    }
+    const kinds = taken.get(of.place)!;
+    for (const { bug } of [...kept, ...bugs.filter(({ only }) => only === null)])
+      kinds.set(bug.kind, (kinds.get(bug.kind) ?? 0) + 1);
+    if (bugs.length === 0) done.push({ of, known: kept, bugs });
+    else
+      refresh.push({ of, known: kept.filter(({ by }) => by !== null || unmet.size === 0), bugs });
+  }
+  const fresh = unknown.slice(0, Number(values.files)).map((of): Work => {
+    const all = possible.get(of.place) ?? [];
+    const files = new Set(all.map(({ file }) => file)).size;
+    const each = Math.ceil((SAMPLES_EACH * itemsOf(of.place, all).length) / files);
+    const bugs = pickBugs(of.bugs, each, seed, taken.get(of.place)!);
+    return { of, known: [], bugs: bugs.map((bug) => ({ bug, only: null })) };
+  });
+  return { done, refresh, fresh };
+};
+
+const resultOf = ({ file, place, fixes, tests }: Source, at: string, bugs: readonly Tried[]) =>
+  ({ file, place, at, fixes, tests: tests.size, bugs }) satisfies FileResult;
+
 const measureIn = async (copies: Copies) => {
-  const escaped = escapedByArea(readFixes());
   const [first = ""] = copies.dirs;
-  const core = readArea(first, "core");
-  const scripts = readArea(first, "scripts");
-  const possible = { core: core.bugs, scripts: scripts.bugs };
-  if (values.inventory)
-    return inventoryOf({ possible, escaped }).map((item) => ({ ...item, justified: null }));
+  const maker = makerOf();
+  // A day early, so what a round reports isn't too old by the time it is judged.
+  const oldest = started - (definition.coverage.maxAgeDays - 1) * DAY;
+  const kept = readKept(memory, maker, oldest);
+  const { sources, possible, escaped, matching } = readSources(first, kept);
+  if (values.inventory) return inventoryOf({ possible, escaped });
+  writeKept(memory, kept.values());
 
   const actions = readActions().catch((error: unknown) => ({
     falseFailures: null,
@@ -316,75 +362,54 @@ const measureIn = async (copies: Copies) => {
     notes: [`GitHub Actions couldn't be read: ${lines((error as Error).message)[0]}`],
   }));
 
-  // A test that can't run here might have caught the bug, so a file it reaches is left out.
-  const cantRun = new Map(known.tests.map(({ file, why }) => [file, why]));
-  const leftOut = new Map<string, string>();
-  const reached = new Map<string, { readonly direct: string[]; readonly others: string[] }>();
-  for (const { bugs, reaching } of [core, scripts])
-    for (const file of new Set(bugs.map((bug) => bug.file))) {
-      const tests = reaching(file);
-      reached.set(file, tests);
-      const blocked = [...tests.direct, ...tests.others].find((test) => cantRun.has(test));
-      if (blocked !== undefined) leftOut.set(file, `their tests ${cantRun.get(blocked)}`);
-    }
-  const sampled = [core, scripts].flatMap(({ area, bugs }) => {
-    const open = bugs.filter(
-      (bug) =>
-        !leftOut.has(bug.file) && !known.equivalents.some((entry) => isEquivalent(bug, entry)),
-    );
-    return sampleBugs(open, Number(values[area]), seed).map((bug, index, all) => ({
-      area,
-      bug,
-      // Both areas advance together, so a round cut short is short of both.
-      order: index / all.length,
-    }));
-  });
-  const picked = sampled.toSorted((a, b) => a.order - b.order);
-  const testsOf = (area: Injected): string[] => [
-    ...new Set(
-      picked
-        .filter((one) => one.area === area)
-        .flatMap(({ bug }) => {
-          const tests = reached.get(bug.file);
-          return [...(tests?.direct ?? []), ...(tests?.others ?? [])];
-        }),
-    ),
-  ];
-  const { passed, broken } = await baseline(copies, {
-    core: testsOf("core"),
-    scripts: testsOf("scripts"),
-  });
-
-  const tried: Tried[] = [];
+  const { done, refresh, fresh } = planOf(sources, possible, escaped);
+  const results = done.map(({ of, known: bugs }) => resultOf(of, of.kept!.at, bugs));
   const uncounted: string[] = [];
-  let blockedBugs = 0;
+  const now = new Date(started).toISOString();
   let brokenCopies = 0;
-  const trial = makeTrial(copies);
-  await inCopies(copies, picked, async ({ area, bug }, copy) => {
-    const { direct = [], others = [] } = reached.get(bug.file) ?? {};
-    const tests = [...direct, ...others];
-    const blocked = tests.find((test) => broken.has(test));
-    if (blocked !== undefined) {
-      leftOut.set(bug.file, `their tests fail in a copy without any bug: ${blocked}`);
-      blockedBugs += 1;
-      return true;
+  let outOfTime = 0;
+  const judge = makeJudge(
+    copies,
+    deadline,
+    new Map(known.slow.map(({ file, cpuSeconds }) => [file, cpuSeconds])),
+  );
+  const planned = new Set(fresh.map(({ of }) => of.file));
+  let measured = 0;
+  await inCopies(copies, [...refresh, ...fresh], async ({ of, known: before, bugs }, copy) => {
+    const verdicts: { bug: Bug; verdict: Verdict }[] = [];
+    for (const { bug, only } of bugs) {
+      const some = (tests: readonly string[]) =>
+        only === null ? tests : tests.filter((test) => only.has(test));
+      const verdict = await judge(copy, of.suite, bug, some(of.direct), some(of.others));
+      if (verdict.is === "copy broken") {
+        brokenCopies += 1;
+        return false;
+      }
+      if (verdict.is === "out of time") {
+        outOfTime += 1;
+        return true;
+      }
+      verdicts.push({ bug, verdict });
     }
-    if (!tests.every((test) => passed.has(test))) return true;
-    const runs = runsOf(area, direct, others, passed).filter((run) => run.length > 0);
-    const verdict = await trial(copy, area, bug, runs);
-    if (verdict.is === "uncounted") uncounted.push(verdict.test);
-    else if (verdict.is === "caught" || verdict.is === "missed")
-      tried.push({ bug, area, caught: verdict.is === "caught", tests: tests.length });
-    else if (verdict.is === "copy broken") {
-      brokenCopies += 1;
-      return false;
-    }
+    const found = verdicts.flatMap(({ bug, verdict }): Tried[] => {
+      if (verdict.is === "uncounted") uncounted.push(verdict.why);
+      if (verdict.is === "caught") return [{ bug, by: verdict.by }];
+      return verdict.is === "missed" ? [{ bug, by: null }] : [];
+    });
+    const all = [...before, ...found];
+    if (all.length === 0) return true;
+    // What is only brought up to date is as old as its first result.
+    const at = planned.has(of.file) ? now : of.kept!.at;
+    const { file, source } = of;
+    keep(memory, { file, at, maker, source, tests: [...of.tests.values()], bugs: all });
+    results.push(resultOf(of, at, all));
+    if (planned.has(file)) measured += 1;
     return true;
   });
 
   const equivalents = known.equivalents.map((entry) => ({
     where: `${entry.file}: ${entry.before}`,
-    matches: [...core.bugs, ...scripts.bugs].filter((bug) => isEquivalent(bug, entry)).length,
+    matches: matching(entry),
   }));
   const late = {
     falseFailures: null,
@@ -395,19 +420,22 @@ const measureIn = async (copies: Copies) => {
     actions,
     setTimeout(Math.max(5000, deadline - Date.now()), late, { ref: false }),
   ]);
+  const remembered = sources.filter((one) => one.kept !== null);
+  const counts = new Set(results.map(({ file }) => file));
   return buildReport({
     commit,
     seed,
-    now: new Date().toISOString(),
     possible,
-    tried,
-    untried: picked.length - tried.length - uncounted.length - blockedBugs,
+    results,
+    before: remembered.map(({ place }) => place),
+    measured,
+    outdated: remembered.filter(({ file }) => planned.has(file) || !counts.has(file)).length,
     uncounted,
-    leftOut,
     escaped,
     ...read,
     notes: [
       `The round took ${Math.round((Date.now() - started) / 6000) / 10} minutes`,
+      ...(outOfTime > 0 ? [`No time for ${outOfTime} of the files picked`] : []),
       `${equivalents.reduce((sum, { matches }) => sum + matches, 0)} known bugs that change nothing weren't tried`,
       ...equivalents.flatMap(({ where, matches }) => {
         if (matches === 1) return [];

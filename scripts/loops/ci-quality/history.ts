@@ -12,25 +12,70 @@ const AREAS: readonly (readonly [string, RegExp])[] = [
   ["shell scripts", /\.(?:sh|ps1)$/],
   ["CI workflows", /^\.github\//],
   ["dependencies and patches", /(?:^|\/)package\.json$|^pnpm-|^patches\//],
+  ["mobile build plugins", /^apps\/mobile\/plugins\/.*\.ts$/],
   ["Android native code", /^apps\/mobile\/(?:modules|plugins)\/|^packages\/kotlin-shared\//],
   ["mobile screens", /^apps\/mobile\/src\/.*\.tsx$/],
-  ["mobile logic", /^apps\/mobile\/src\//],
+  ["mobile logic", /^apps\/mobile\/(?:src|scripts)\//],
 ];
+
+/** The places the loop can't put bugs in, and why. */
+const OUT_OF_REACH: Readonly<Record<string, string>> = {
+  "Android native code":
+    "Kotlin's tests need a Gradle build for each bug, and bugs.ts reads only TypeScript",
+  "shell scripts": "bugs.ts reads only TypeScript and JavaScript",
+  "CI workflows": "No test runs a workflow, only GitHub does",
+  "dependencies and patches":
+    "A wrong version isn't a change to a line of code a bug could stand for",
+};
+const NO_TEST = " no Node test renders";
+const NOT_IN_COPY = " whose tests can't run in a copy";
 
 /** The kind of place [path] is, or null for one that holds no product or tool code. */
 export const areaOf = (path: string): string | null => {
   const area = AREAS.find(([, pattern]) => pattern.test(path))?.[0];
   if (area !== undefined) return area === "" ? null : area;
   // Any other app or package is a kind of its own, so a new one shows up by itself.
-  return /^((?:apps|packages)\/[^/]+)\/src\//.exec(path)?.[1] ?? null;
+  return /^((?:apps|packages)\/[^/]+)\/(?:src|scripts)\//.exec(path)?.[1] ?? null;
 };
 
-/** How many of the fixes changed each area. Each fix is the list of files it changed. */
-export const escapedByArea = (fixes: readonly (readonly string[])[]): Map<string, number> => {
+/** What a round knows of the files a bug could go in. */
+export type Reach = {
+  /** Whether a Node test reaches [path]. */
+  readonly tested: (path: string) => boolean;
+  /** Whether a test that reaches [path] can't run in a copy. */
+  readonly blocked: (path: string) => boolean;
+};
+
+/**
+ * The kind of place [path] is, with what can be measured kept apart from what can't. Only screens
+ * are set apart for having no test: they are checked on a phone, while any other file could have one.
+ */
+export const placeOf = (path: string, { tested, blocked }: Reach): string | null => {
+  const area = areaOf(path);
+  if (area === null || area in OUT_OF_REACH) return area;
+  if (blocked(path)) return area + NOT_IN_COPY;
+  if (!path.endsWith(".tsx") || tested(path)) return area;
+  return `${area}${area.endsWith("screens") ? "" : " screens"}${NO_TEST}`;
+};
+
+/** Why nothing in [place] can be measured, or null when it can. */
+export const whyOutOfReach = (place: string): string | null => {
+  if (place.endsWith(NO_TEST))
+    return "No Node test renders these screens; they are checked on a phone or in the canvas";
+  if (place.endsWith(NOT_IN_COPY))
+    return "A test that reaches these files can't run in a copy: known.json says why";
+  return OUT_OF_REACH[place] ?? null;
+};
+
+/** How many of the fixes changed each thing [of] says a file belongs to. */
+export const escapedBy = (
+  fixes: readonly (readonly string[])[],
+  of: (path: string) => string | null,
+): Map<string, number> => {
   const counts = new Map<string, number>();
   for (const files of fixes)
-    for (const area of new Set(files.map(areaOf)))
-      if (area !== null) counts.set(area, (counts.get(area) ?? 0) + 1);
+    for (const one of new Set(files.map(of)))
+      if (one !== null) counts.set(one, (counts.get(one) ?? 0) + 1);
   return counts;
 };
 

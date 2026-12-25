@@ -28,7 +28,7 @@ score, the coverage and what `unread` and `notes` hold, and stop. Otherwise do w
 | `fix-now` | Start work under the `emergency` rule in the result. If `openPrs` has a PR for the same limit, continue that one. Then do the `alarm` row for the rest. |
 | `alarm`   | Do "An alarm" below for each line of `alarmsReached`, today.                                                                                            |
 | `cover`   | Start work that makes `item` measurable. `uncovered` says why it isn't.                                                                                 |
-| `improve` | Start work on `item`, and only on it.                                                                                                                   |
+| `improve` | Start work on `item`, and only on it. When `case` isn't null, on that one case of it.                                                                   |
 
 If the command itself fails, report the error and stop. Don't decide by hand.
 
@@ -49,7 +49,8 @@ The program takes the first of these that applies:
    largest gap.
 10. A problem is outside the noise, or has shown for three rounds in a row: improve the worst.
     An item's own `rounds` takes the place of both. A night that couldn't judge the item is skipped:
-    it neither counts nor starts the row again.
+    it neither counts nor starts the row again. When the report lists an item's cases, the round
+    names the first that no attempt has in its `idea`, and an item with none left is skipped.
 11. Nothing.
 
 **`unread` comes first in your report.** It names each hard limit or alarm whose number is missing,
@@ -220,7 +221,8 @@ exact fields and refuses anything else.
 - `autonomy`: `{"level": "owner"}` never merges on its own; `{"level": "earned", "mergeOnly": "…"}`
   may, for that kind of change. `ci-speed`, `development-quality` and `security`, by
   those names, are refused anything but `owner`.
-- `limits`: `hours` (2 at most) and `roundsWithoutGain` (3).
+- `limits`: `hours` (2 at most), `roundsWithoutGain` (3) and, for a loop that adds tests,
+  `testSeconds`: the CPU seconds the tests of one PR may add.
 
 **`measure.ts`** prints one JSON report, or `{"failed": "why"}`:
 
@@ -229,7 +231,10 @@ exact fields and refuses anything else.
   at the newest deploy.
 - `items`: each with `name`, `value`, `samples`, `measuredAt` and `conditions`, plus `unreliable`
   with a reason when the number can't be trusted, and
-  `share` (up to 1) when the measurement reached only part of the item: the rest is uncovered. A date in the future makes it unreliable too. An
+  `share` (up to 1) when the measurement reached only part of the item: the rest is uncovered. `later`
+  says why that rest needs no work, when the loop's own later rounds reach it: it lowers coverage and
+  takes no round. `cases` lists what is wrong in the item, the most important first, each with the
+  `idea` an attempt records and its `line`. A date in the future makes it unreliable too. An
   unmeasured item needs only its `name` and a null `value`. Include items seen in use or in the code that
   the inventory lacks, with their `weight` if known: they lower
   coverage until someone adds them.
@@ -284,23 +289,34 @@ blind spot, and acting on requests over 10 ms for three nights in a row.
 
 ## CI quality
 
-`scripts/loops/ci-quality/` puts small bugs in Core and the scripts, one at a time, and scores how
-many the tests catch. Each is written in a disposable copy of the commit in the system's temporary
-folder, which the round deletes. The next round deletes what a crash left. It starts with `observing`
-on; #2785 turns that off.
+`scripts/loops/ci-quality/` puts small bugs in every package whose tests run in Node, one at a time,
+and scores how many the tests catch. Each is written in a disposable copy of the commit in the
+system's temporary folder, which the round deletes. The next round deletes what a crash left.
 
-- **The notes are the evidence:** each `Missed:` names a file, a line and the change no test
-  noticed. The type checker and other packages' tests aren't run, so they may still catch it.
-- **A bug counts as caught** only if its failing test then passes without it. Otherwise it isn't
-  counted either way, and the notes name the test: `Bugs not counted:`. That test is flaky.
+- **The notes are the evidence.** They say how far the results reach, how many nights are left at
+  this pace, and the 20 missed bugs that matter most, each with a file, a line and the change no
+  test noticed. All of them are in `results.jsonl`. The type checker and other packages' tests
+  aren't run, so they may still catch one.
+- **The order of work** is the files the most `fix/` PRs changed first. The seed decides the rest.
+- **Results are kept** in `~/.wave/loops/ci-quality/results.jsonl` for the 30 days of
+  `coverage.maxAgeDays`, by the content of the file and of the tests that reach it. A changed file
+  starts over. A new or changed test meets only the bugs the others missed, and a caught bug is
+  tried again when the test that caught it changed. A change to how bugs are made or judged
+  (`MAKERS` in `memory.ts`) drops everything. A change to another file the test runs isn't noticed
+  until the result is too old.
+- **A bug counts as caught** only if its test fails with it, passes without it and fails with it
+  again. Otherwise it isn't counted either way, and the notes name the test: `Bugs not counted:`.
+  A test that failed without the bug is flaky or can't run in a copy.
 - **A bug that changes nothing** can't be caught. Add it to `equivalents` in `known.json`, copied
   from its note, with a `why` that shows it. Rounds skip it from then on. An entry whose line has
   changed stops matching, and one may match several bugs with the same code. The notes say both.
   The target is below 100% for those not found yet.
-- **A test that can't run in a copy,** or is too slow to run for each bug, goes in `tests` in
-  `known.json`. The files it reaches get no bug and stay uncovered.
-- **The inventory's weights** count the merged `fix/` PRs that touched each kind of place. Where
-  bugs can be injected, the kinds of bug share that weight by how often the code could have each.
-  `node scripts/loops/ci-quality/measure.ts --inventory` prints it from today's history.
+- **`known.json` also lists tests:** those in `tests` can't run in a copy, so the files they reach
+  get no bug. Those in `slow` run last. Those in `audits` only read the app's text, so they have no
+  say on a bug.
+- **The inventory's weights** count the merged `fix/` PRs that touched each kind of place, with what
+  can't be measured apart. In a place with 50 files or more, the kinds of bug share the weight by how
+  often the code could have each. `node scripts/loops/ci-quality/measure.ts --inventory` prints it
+  from today's history.
 - **A false failure** is a CI job that failed and then passed on the same commit. A check on the PR
   itself, such as its base, can do that with nothing wrong in CI.

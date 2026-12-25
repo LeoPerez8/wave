@@ -43,7 +43,12 @@ export type Definition = {
   /** `owner`: never merges on its own. `earned`: may, for what `mergeOnly` says, once trusted. */
   readonly autonomy:
     { readonly level: "owner" } | { readonly level: "earned"; readonly mergeOnly: string };
-  readonly limits: { readonly hours: number; readonly roundsWithoutGain: number };
+  readonly limits: {
+    readonly hours: number;
+    readonly roundsWithoutGain: number;
+    /** The CPU seconds the tests a PR adds may take together, for a loop that adds tests. */
+    readonly testSeconds: number | null;
+  };
 };
 
 type InventoryItem = {
@@ -78,6 +83,8 @@ export type ReportItem = {
   readonly name: string;
   /** Its use in the inventory's units, read only when the inventory doesn't have the item. */
   readonly weight: number | null;
+  /** Why the uncovered part needs no work: the loop's own later measurements reach it. */
+  readonly later: string | null;
 } & (
   | {
       readonly value: number;
@@ -88,10 +95,15 @@ export type ReportItem = {
       readonly unreliable: string | null;
       /** How much of the item the measurement reached, up to 1. The rest is uncovered. */
       readonly share: number;
+      /** What is wrong in the item, the most important first, when the report can name it. */
+      readonly cases: readonly Case[] | null;
     }
   /** Seen in use or in the code, without a measurement. */
   | { readonly value: null }
 );
+
+/** One thing to improve. An attempt on it has [idea] in its own, so no round names it again. */
+export type Case = { readonly idea: string; readonly line: number };
 
 const RESULTS = ["open", "accepted", "corrected", "rejected", "discarded", "reverted"] as const;
 
@@ -113,6 +125,8 @@ export type Round = {
   readonly action: (typeof ACTIONS)[number];
   readonly reason: string;
   readonly item: string | null;
+  /** What in the item to work on, when the report names it. */
+  readonly case: Case | null;
   /** The weighted mean of the covered items' values: it stands for `coverage` of the use. */
   readonly score: number | null;
   readonly coverage: number;
@@ -273,7 +287,7 @@ export const parseDefinition = (value: unknown): Definition => {
   if (!/^[a-z][a-z-]*$/.test(name)) refuse("name", "must be lowercase words joined by hyphens");
   const score = fields(of["score"], "score", ["name", "better", "target", "noise"]);
   const coverage = fields(of["coverage"], "coverage", ["minSamples", "maxAgeDays", "conditions"]);
-  const limits = fields(of["limits"], "limits", ["hours", "roundsWithoutGain"]);
+  const limits = fields(of["limits"], "limits", ["hours", "roundsWithoutGain", "testSeconds"]);
   const inventory = list(of["inventory"], "inventory", (entry, where) => {
     const item = fields(entry, where, ["name", "weight", "justified", "minSamples", "rounds"]);
     return {
@@ -343,6 +357,7 @@ export const parseDefinition = (value: unknown): Definition => {
     limits: {
       hours,
       roundsWithoutGain: count(limits["roundsWithoutGain"], "limits.roundsWithoutGain", 1),
+      testSeconds: optional(limits["testSeconds"], "limits.testSeconds", positive),
     },
   };
 };
@@ -392,10 +407,13 @@ export const parseReport = (value: unknown): Report => {
           "unreliable",
           "weight",
           "share",
+          "later",
+          "cases",
         ]);
         const seen = {
           name: text(item["name"], `${where}.name`),
           weight: optional(item["weight"], `${where}.weight`, positive),
+          later: optional(item["later"], `${where}.later`, text),
         };
         if (item["value"] === null) return { ...seen, value: null };
         return {
@@ -406,6 +424,15 @@ export const parseReport = (value: unknown): Report => {
           conditions: list(item["conditions"], `${where}.conditions`, text),
           unreliable: optional(item["unreliable"], `${where}.unreliable`, text),
           share: optional(item["share"], `${where}.share`, upToOne) ?? 1,
+          cases: optional(item["cases"], `${where}.cases`, (cases, at) =>
+            list(cases, at, (entry, one) => {
+              const of = fields(entry, one, ["idea", "line"]);
+              return {
+                idea: text(of["idea"], `${one}.idea`),
+                line: countFrom1(of["line"], `${one}.line`),
+              };
+            }),
+          ),
         };
       }),
       "items",
