@@ -247,6 +247,10 @@ A genre's page (`genre`, `genre-find`, `genre-find-none`, in `src/canvas/genreFi
 opens from `/library/genres` on a made-up genre of 240 songs saved into the page's database: its
 Find field over the list, a query's matches from the whole genre, and "No songs match".
 
+Undo on the actions that lacked it (`undo-<what was done>`, in `src/canvas/undoScenarios.ts`, a
+proposal for #80) shows each screen just after its action, the toast up. The action is the app's own
+on the page's database; the downloads and saved colours are made up, and Undo restores nothing yet.
+
 Favorites by Last played entries (`favorites-last-played-<name>`) replace the canvas's listening
 history in memory (`src/canvas/lastPlayedFixture.ts`; the snapshot file never changes) before
 Favorites reads it, and open `/library/favorites` under that sort:

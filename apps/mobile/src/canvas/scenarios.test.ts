@@ -195,3 +195,22 @@ test("Search in Settings has its found and no-match states (#2664)", () => {
   for (const name of ["settings-search", "settings-search-none"])
     assert.equal(canvasScenario(name)?.route, "/settings", name);
 });
+
+test("every action that lacked Undo has a state with its toast (#80)", () => {
+  const routes = {
+    "undo-release-hidden": "/",
+    "undo-artist-unfollowed": "/library/artists",
+    "undo-graveyard-song-removed": "/library/playlists",
+    "undo-graveyard-emptied": "/library/playlists",
+    "undo-playlist-image-removed": "/library/playlists",
+    "undo-playlist-replaced": "/playlists",
+    "undo-failed-downloads-cleared": "/settings/downloads",
+    "undo-downloads-cancelled": "/settings/downloads",
+    "undo-dj-cleared": "/dj",
+    "undo-release-date-cleared": "/library/songs",
+    "undo-colour-removed": "/settings/appearance",
+    "undo-theme-restored": "/settings/appearance",
+  };
+  for (const [name, route] of Object.entries(routes))
+    assert.equal(canvasScenario(name)?.route, route, name);
+});

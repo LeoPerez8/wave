@@ -79,5 +79,17 @@ export const downloadsEn = {
     /** One playlist's, album's or other group's Cancel (#1475), asking with `cancelAllTitle`. */
     cancelGroup: "Cancel Downloads",
     cancelGroupMessage: "Songs already downloaded stay.",
+    /** The toast with Undo after Cancel All or a group's Cancel. */
+    cancelled: (count: number): string =>
+      plural("en", count, {
+        one: `${n(count)} download cancelled`,
+        other: `${n(count)} downloads cancelled`,
+      }),
+    /** The toast with Undo after failed downloads are cleared: all, a reason's or one. */
+    failedCleared: (count: number): string =>
+      plural("en", count, {
+        one: `${n(count)} failed download cleared`,
+        other: `${n(count)} failed downloads cleared`,
+      }),
   },
 };

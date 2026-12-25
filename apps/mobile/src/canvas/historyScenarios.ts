@@ -25,6 +25,21 @@ const SONGS: readonly (readonly [string, readonly string[], boolean])[] = [
 ];
 const TODAY = 7;
 
+/** The made-up song number [at] of SONGS, as YouTube Music gives one, but for its video. */
+export const madeUpSong = (at: number) => {
+  const [title, artists, explicit] = SONGS[at % SONGS.length]!;
+  return {
+    title,
+    artists: [...artists],
+    album: "Canvas",
+    durationMs: 180_000,
+    // Without one, the row asks YouTube for the thumbnail of a video that does not exist.
+    artworkUrl: madeUpPicture(at),
+    albumId: null,
+    explicit,
+  };
+};
+
 /**
  * Replaces the canvas's listening history (in memory; the snapshot file never changes) with the
  * plays of SONGS, newest first, and answers their ids. The canvas is signed out, so nothing goes
@@ -42,7 +57,6 @@ const madeUpPlays = async (monthsBack = 0): Promise<number[]> => {
   exec("DELETE FROM play_events");
   const midnight = new Date().setHours(0, 0, 0, 0);
   const record = (at: number, startedAt: number): number => {
-    const [title, artists, explicit] = SONGS[at % SONGS.length]!;
     const videoId = `canvas-history-${at}`;
     const event: PlayEvent = {
       trackId: `yt:${videoId}`,
@@ -55,15 +69,8 @@ const madeUpPlays = async (monthsBack = 0): Promise<number[]> => {
       source: "phone",
     };
     return recordPlay(db, event, false, {
+      ...madeUpSong(at),
       videoId,
-      title,
-      artists: [...artists],
-      album: "Canvas",
-      durationMs: 180_000,
-      // Without one, the row asks YouTube for the thumbnail of a video that does not exist.
-      artworkUrl: madeUpPicture(at),
-      albumId: null,
-      explicit,
     });
   };
   const ids = SONGS.map((_, at) =>

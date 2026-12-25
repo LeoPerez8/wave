@@ -29,6 +29,9 @@ export const playlistsEn = {
   emptyGraveyardQuestion: "Empty Graveyard?",
   emptyGraveyardMessage: "Forget all removed songs? Your playlist stays as it is.",
   couldntForget: "Couldn't remove songs from the Graveyard",
+  /** The toasts with Undo after one song leaves the Graveyard, and after Empty Graveyard. */
+  removedFromGraveyard: "Removed from the Graveyard",
+  graveyardEmptied: "Graveyard emptied",
   graveyard: "Graveyard",
   removedOn: (date: string): string => `Removed on ${date}`,
 
@@ -54,6 +57,8 @@ export const playlistsEn = {
   releaseDateImpossible: "That date doesn't exist, or hasn't come yet.",
   releaseDateSave: "Save",
   releaseDateClear: "Clear",
+  /** The toast with Undo after Clear took a typed release date away. */
+  releaseDateCleared: "Release date cleared",
   releaseDateFull: "Wave can't keep more typed release dates.",
   sortsFull: "Wave can't keep this playlist's sort on your Wave account.",
   releaseDateCouldntSave: "Couldn't save the release date.",
@@ -84,6 +89,9 @@ export const playlistsEn = {
   couldntChangeImage: "Couldn't change the image",
   couldntAdjustImage: "Couldn't adjust the image",
   couldntRemoveImage: "Couldn't remove the image",
+  /** The toasts with Undo after Remove Image, and after an import's Replace. */
+  imageRemoved: "Image removed",
+  playlistReplaced: "Playlist replaced",
   couldntDelete: (count: number): string =>
     count === 1 ? "Couldn't delete the playlist" : "Couldn't delete the playlists",
   playlistActions: "Playlist actions",

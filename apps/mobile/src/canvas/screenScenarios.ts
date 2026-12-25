@@ -130,7 +130,7 @@ const tabOn = (tab: HTMLElement): Promise<true> =>
   waitFor(() => (tab.querySelector(".bg-fill") === null ? null : true));
 
 /** The list [element] is in, once it's tall enough to scroll past its head. */
-const scrollingList = (element: HTMLElement): Promise<HTMLElement> =>
+export const scrollingList = (element: HTMLElement): Promise<HTMLElement> =>
   waitFor(() => {
     let node: HTMLElement | null = element.parentElement;
     while (

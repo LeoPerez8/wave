@@ -37,6 +37,8 @@ export const playlistsPtBr: typeof playlistsEn = {
   emptyGraveyardQuestion: "Esvaziar Cemitério?",
   emptyGraveyardMessage: "Esquecer todas as músicas removidas? Sua playlist fica como está.",
   couldntForget: "Não foi possível remover as músicas do Cemitério",
+  removedFromGraveyard: "Removida do Cemitério",
+  graveyardEmptied: "Cemitério esvaziado",
   graveyard: "Cemitério",
   removedOn: (date: string): string => `Removida em ${date}`,
 
@@ -60,6 +62,7 @@ export const playlistsPtBr: typeof playlistsEn = {
   releaseDateImpossible: "Essa data não existe, ou ainda não chegou.",
   releaseDateSave: "Salvar",
   releaseDateClear: "Limpar",
+  releaseDateCleared: "Data de lançamento removida",
   releaseDateFull: "O Wave não consegue guardar mais datas de lançamento digitadas.",
   sortsFull: "O Wave não consegue guardar a ordem desta playlist na sua conta Wave.",
   releaseDateCouldntSave: "Não foi possível salvar a data de lançamento.",
@@ -87,6 +90,8 @@ export const playlistsPtBr: typeof playlistsEn = {
   couldntChangeImage: "Não foi possível alterar a imagem",
   couldntAdjustImage: "Não foi possível ajustar a imagem",
   couldntRemoveImage: "Não foi possível remover a imagem",
+  imageRemoved: "Imagem removida",
+  playlistReplaced: "Playlist substituída",
   couldntDelete: (count: number): string =>
     count === 1 ? "Não foi possível apagar a playlist" : "Não foi possível apagar as playlists",
   playlistActions: "Ações da playlist",
