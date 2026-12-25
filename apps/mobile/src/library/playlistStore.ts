@@ -35,9 +35,11 @@ import type { RowPage } from "@wave/client/db/database";
 import { shuffleAdders } from "@wave/client/db/shuffleAdders";
 import {
   removePlaylistImage,
+  restorePlaylistImage,
   selectPlaylistImageOriginal,
   setPlaylistImage,
   takeDeletedPlaylistImages,
+  takeRemovedPlaylistImages,
   type PlaylistImageFiles,
   type PlaylistImageOriginal,
 } from "@wave/client/db/playlistImages";
@@ -57,9 +59,13 @@ import {
   restorePlaylistItems,
   restoreGraveyardItem,
   forgetGraveyardItems,
+  undoForgetGraveyardItems,
+  type GraveyardForgotten,
   type PlaylistRemoval,
   renamePlaylist,
   replacePlaylistSongs,
+  undoPlaylistReplacements,
+  type PlaylistReplacement,
   selectInPlaylists,
   finishPlaylistOpening,
   playlistOpeningSteps,
@@ -361,8 +367,14 @@ export interface PlaylistStore {
   readonly playlistImageOriginal: (
     id: number,
   ) => Effect.Effect<PlaylistImageOriginal | null, LibraryStoreError>;
-  /** Brings a playlist's mosaic back; returns its image's files (original too) to delete. */
-  readonly removePlaylistImage: (id: number) => Effect.Effect<readonly string[], LibraryStoreError>;
+  /** Brings a playlist's mosaic back; returns the removal, for its Undo (null: it had no image). */
+  readonly removePlaylistImage: (id: number) => Effect.Effect<number | null, LibraryStoreError>;
+  /** Undo of the removal [removal], unless the playlist has another image or is gone. */
+  readonly restorePlaylistImage: (removal: number) => Effect.Effect<void, LibraryStoreError>;
+  /** The removed images' files, returned once to delete, but those of the removals [undoable]. */
+  readonly takeRemovedPlaylistImages: (
+    undoable: ReadonlySet<number>,
+  ) => Effect.Effect<readonly string[], LibraryStoreError>;
   /** Deleted playlists' image files, returned once to delete, but those of [undoable]. */
   readonly takeDeletedPlaylistImages: (
     undoable: ReadonlySet<number>,
@@ -399,6 +411,10 @@ export interface PlaylistStore {
   readonly forgetGraveyardItems: (
     playlistId: number,
     itemId?: number,
+  ) => Effect.Effect<GraveyardForgotten, LibraryStoreError>;
+  /** Undo of the forgetting: the songs are back in the Graveyard with their dates. */
+  readonly undoForgetGraveyardItems: (
+    forgotten: GraveyardForgotten,
   ) => Effect.Effect<void, LibraryStoreError>;
   /** Undo a removal, keeping the original entries and their order. */
   readonly restorePlaylistItems: (
@@ -426,6 +442,10 @@ export interface PlaylistStore {
   readonly replacePlaylistSongs: (
     playlistId: number,
     songs: readonly PlaylistSong[],
+  ) => Effect.Effect<PlaylistReplacement, LibraryStoreError>;
+  /** Undo of one import's replaces, given in the order they were made. */
+  readonly undoPlaylistReplacements: (
+    replacements: readonly PlaylistReplacement[],
   ) => Effect.Effect<void, LibraryStoreError>;
   /** Every track's id and file path, for matching an imported playlist's entries. */
   readonly trackPaths: Effect.Effect<
@@ -715,6 +735,12 @@ export const playlistStore = ({
     removePlaylistImage: (id) =>
       writeAttempt("remove the playlist's image", () => removePlaylistImage(db, id)),
 
+    restorePlaylistImage: (removal) =>
+      writeAttempt("bring back the playlist's image", () => restorePlaylistImage(db, removal)),
+
+    takeRemovedPlaylistImages: (undoable) =>
+      writeAttempt("tidy removed playlist images", () => takeRemovedPlaylistImages(db, undoable)),
+
     takeDeletedPlaylistImages: (undoable) =>
       writeAttempt("tidy deleted playlists' images", () => takeDeletedPlaylistImages(db, undoable)),
 
@@ -747,6 +773,10 @@ export const playlistStore = ({
       writeAttempt("forget Graveyard songs", () =>
         forgetGraveyardItems(db, playlistId, itemId, Date.now()),
       ),
+    undoForgetGraveyardItems: (forgotten) =>
+      writeAttempt("bring back Graveyard songs", () =>
+        undoForgetGraveyardItems(db, forgotten, Date.now()),
+      ),
     restorePlaylistItems: (removal) =>
       writeAttempt("restore the playlist entries", () =>
         restorePlaylistItems(db, removal, Date.now()),
@@ -765,6 +795,11 @@ export const playlistStore = ({
     replacePlaylistSongs: (playlistId, songs) =>
       writeAttempt("replace the playlist's songs", () =>
         replacePlaylistSongs(db, playlistId, songs, Date.now()),
+      ),
+
+    undoPlaylistReplacements: (replacements) =>
+      writeAttempt("bring back the replaced songs", () =>
+        undoPlaylistReplacements(db, replacements, Date.now()),
       ),
 
     trackPaths: attempt("read the library's files", (db) => selectTrackPaths(db)),

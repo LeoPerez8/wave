@@ -111,7 +111,7 @@ const graveyardSongRemoved = async (playlist: PlaylistRow): Promise<void> => {
   if (first === undefined) return;
   const { forgetGraveyardItems } = await import("@/library/playlists");
   await forgetGraveyardItems(playlist.id, first);
-  await undoToast(({ playlists }) => playlists.removedFromGraveyard);
+  await redrawn();
 };
 
 /** The Graveyard goes back to the playlist on its own once it's empty. */
@@ -120,7 +120,7 @@ const graveyardEmptied = async (playlist: PlaylistRow): Promise<void> => {
   const { forgetGraveyardItems } = await import("@/library/playlists");
   await forgetGraveyardItems(playlist.id);
   await waitFor(() => (location.pathname.includes("graveyard") ? null : true));
-  await undoToast(({ playlists }) => playlists.graveyardEmptied);
+  await redrawn();
 };
 
 /** Gives [playlist] a made-up image and takes it away, which leaves its mosaic. */
@@ -139,22 +139,24 @@ const playlistImageRemoved = async (playlist: PlaylistRow): Promise<void> => {
   playlistsChanged([playlist.id]);
   await playlistShown(playlist);
   await removePlaylistImage(playlist.id);
-  await undoToast((text) => text.playlists.imageRemoved);
+  await redrawn();
 };
 
 /** Gives the first playlist the Library's first 24 songs, as an import's Replace would. */
 const playlistReplaced = async (): Promise<void> => {
   await releaseNoticeSaid();
-  const { currentPlaylists, replacePlaylistSongs } = await import("@/library/playlists");
+  const { currentPlaylists, replacePlaylistSongs, showReplaceUndo } =
+    await import("@/library/playlists");
   const [playlist] = await currentPlaylists();
   if (playlist === undefined) return;
   await says(playlist.name);
   const songs = (await readLibrary((store) => store.listSongs)).slice(0, 24);
-  await replacePlaylistSongs(
+  const replacement = await replacePlaylistSongs(
     playlist.id,
     songs.map(({ id }) => ({ source: "library", trackId: id })),
   );
-  await undoToast(({ playlists }) => playlists.playlistReplaced);
+  if (replacement !== null) showReplaceUndo([replacement], () => {});
+  await redrawn();
 };
 
 const FAILED = 5;

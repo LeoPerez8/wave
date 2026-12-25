@@ -78,6 +78,7 @@ import * as Result from "effect/Result";
 import { useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 
+import type { PlaylistReplacement } from "@wave/client/db/playlists";
 import { makeExternalStore } from "@wave/client/externalStore";
 import { persistedSetting } from "@/lib/persistedSetting";
 import { appLog } from "@/log/appLog";
@@ -98,6 +99,7 @@ import {
   createPlaylist,
   currentPlaylists,
   replacePlaylistSongs,
+  showReplaceUndo,
   undoablePlaylists,
 } from "./playlists";
 import { appRuntime } from "./runtime";
@@ -129,7 +131,7 @@ export const currentYtLibraryOrigins = async (): Promise<YtLibraryOrigins> => {
 };
 
 /**
- * After a delete: the [deleted] playlists leave the batch at once, whatever
+ * After a delete, or Undo of a refresh: the [deleted] playlists leave the batch at once, whatever
  * their phase, so its line counts them done. One waiting, being read or
  * matched drops its read (whose answer then goes to nothing) and its
  * progress; one whose songs were being added already ended its link import
@@ -438,14 +440,16 @@ const endRun = (): void => {
 /**
  * The playlist an earlier import made, emptied for a fresh copy as Replace
  * empties it. A link import still filling it would add its songs to the new
- * ones, so it ends.
+ * ones, so it ends. The songs it takes out join [replacements].
  */
 const emptyPlaylist = async (
   playlistId: number,
   name: string,
+  replacements: PlaylistReplacement[],
 ): Promise<{ readonly playlistId: number; readonly name: string }> => {
   cancelPlaylistImport(playlistId);
-  await replacePlaylistSongs(playlistId, []);
+  const replacement = await replacePlaylistSongs(playlistId, []);
+  if (replacement !== null) replacements.push(replacement);
   return { playlistId, name };
 };
 
@@ -454,17 +458,22 @@ const emptyPlaylist = async (
  * now, in its order, or empties the one an earlier import made, each kept in
  * the batch as it's made, then reads them in the background. Import &
  * Download ([download]) also queues each one's downloads once it's read.
- * Resolves once the playlists exist.
+ * Resolves once the playlists exist, with one Undo for all those emptied.
  */
 export const importYtLibrary = async (
   picker: YtLibraryPicker,
   { download }: { readonly download: boolean },
 ): Promise<void> => {
+  const replacements: PlaylistReplacement[] = [];
   try {
-    await makeYtLibraryPlaylists(picker, download);
+    await makeYtLibraryPlaylists(picker, download, replacements);
   } finally {
     // The playlists queued before one that couldn't be made are read all the same.
     void readBatch();
+    showReplaceUndo(replacements, (ids) => {
+      dropDeletedYtLibraryReads(ids);
+      ids.forEach(cancelPlaylistImport);
+    });
   }
 };
 
@@ -472,13 +481,14 @@ export const importYtLibrary = async (
 const makeYtLibraryPlaylists = async (
   picker: YtLibraryPicker,
   download: boolean,
+  replacements: PlaylistReplacement[],
 ): Promise<void> => {
   const items = planYtLibraryImport(picker, await currentPlaylists());
   for (const item of items) {
     const made =
       item.replaces === null
         ? await createPlaylist(item.name)
-        : await emptyPlaylist(item.replaces, item.name);
+        : await emptyPlaylist(item.replaces, item.name, replacements);
     // A refreshed playlist starts again from Waiting.
     endImportProgress(made.playlistId);
     queuedAt.set(made.playlistId, performance.now());

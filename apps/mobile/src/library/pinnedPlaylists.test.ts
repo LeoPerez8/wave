@@ -35,7 +35,8 @@ const load = (start: string) =>
         });
       `),
       "@/localisation/localisation": stubModule(
-        "export const currentLocalisation = () => ({ strings: { playlists: { playlistsDeleted: () => '' } } });",
+        `export const currentLocalisation = () => ({ strings: { playlists: {
+          playlistsDeleted: () => "", couldntRestorePlaylists: () => "" } } });`,
       ),
       "@/native/waveNative": stubModule(
         "export const WaveNative = { deletePlaylistImages: async () => {} };",
@@ -60,6 +61,7 @@ const load = (start: string) =>
           undoPlaylistsDeletion: ({ deleted }) => Effect.sync(() => { harness.live.push(...deleted); }),
           confirmHeldDeletes: () => Effect.succeed([]),
           takeDeletedPlaylistImages: () => Effect.succeed([]),
+          takeRemovedPlaylistImages: () => Effect.succeed([]),
         };
         export const LibraryStore = Object.assign(Effect.succeed(store), { use: (run) => run(store) });
       `),

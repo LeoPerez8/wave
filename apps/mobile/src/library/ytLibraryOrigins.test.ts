@@ -54,7 +54,7 @@ const [{ currentYtLibraryOrigins }] = await loadWithStubs<[typeof import("./ytLi
     ),
     "./playlists": stubModule(`
       const harness = globalThis.__ytLibraryOriginsTest;
-      export const createPlaylist = () => null, replacePlaylistSongs = () => null;
+      export const createPlaylist = () => null, replacePlaylistSongs = () => null, showReplaceUndo = () => {};
       export const currentPlaylists = async () => harness.playlists;
       export const undoablePlaylists = () => harness.undoable;
     `),

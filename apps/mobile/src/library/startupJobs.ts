@@ -67,7 +67,8 @@ export const finishLinkImport = (
   job: PlaylistImport<YtAlbumSong>,
   turn: Turn,
   current: () => boolean = () => true,
-  saved: () => void = () => {},
+  /** Hears each slice's entries, once they're in. */
+  saved: (itemIds: readonly number[]) => void = () => {},
   /** Hears how many of the songs going in have landed, of how many: before the first slice and after each. */
   added: (done: number, total: number) => void = () => {},
 ) =>
@@ -79,8 +80,8 @@ export const finishLinkImport = (
     for (const songs of slices(finished.songs)) {
       yield* turn;
       if (!current()) return null;
-      yield* store.addToPlaylist(job.playlistId, songs);
-      saved();
+      const { itemIds } = yield* store.addToPlaylist(job.playlistId, songs);
+      saved(itemIds);
       done += songs.length;
       added(done, total);
     }
