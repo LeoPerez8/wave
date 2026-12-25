@@ -25,8 +25,9 @@ const raw = {
     { name: "search", weight: 30 },
     { name: "settings", weight: 10 },
   ],
-  hardLimits: [{ metric: "spend", above: 7 }],
+  hardLimits: [{ metric: "spend", atLeast: 8 }],
   emergency: "Stop the spending first.",
+  acceptance: "It can't happen again.",
   guardMetrics: [{ metric: "memory", better: "lower", noise: 5 }],
   paths: ["apps/mobile/src/", "packages/core/src/queue.ts"],
   autonomy: { level: "earned", mergeOnly: "Changes with a measured gain" },
@@ -131,7 +132,7 @@ test("row 2: a hard limit comes before a pause, an open PR and a failed measurem
   const round = decide({ report: everything, attempts });
   assert.equal(round.withoutGain, 3);
   assert.equal(round.action, "fix-now");
-  assert.match(round.reason, /spend is 8, above 7/);
+  assert.match(round.reason, /spend is 8, at or over 8/);
   assert.equal(round.emergency, "Stop the spending first.");
   assert.deepEqual(round.openPrs, [42]);
 });
@@ -147,7 +148,149 @@ test("row 2: a bad item, metric or field in the report doesn't hide a hard limit
     assert.equal(decide({ report: bad }).action, "fix-now");
 });
 
-test("row 3: a paused loop keeps measuring but changes nothing until the owner resumes it", () => {
+test("row 2: a hard limit is reached at its number, not just past it", () => {
+  const spend = (value: number) => decide({ report: report(good, { metrics: { spend: value } }) });
+  assert.deepEqual(spend(7.99).limitsReached, []);
+  assert.equal(spend(8).action, "fix-now");
+});
+
+test("a limit's metric with too few samples to judge doesn't fail the measurement", () => {
+  const thin = { metrics: { memory: 200 }, unjudged: { spend: "3 samples, needs 100" } };
+  const round = decide({ report: report(good, thin) });
+  assert.equal(round.measured, true);
+  assert.deepEqual(round.limitsReached, []);
+  assert.deepEqual(round.unjudged, { spend: "3 samples, needs 100" });
+});
+
+const alarmed = parseDefinition({
+  ...raw,
+  alarms: [
+    { metric: "spend", above: 5 },
+    { metric: "wait", above: 3 },
+  ],
+});
+const alarm = (metrics: object, given: Given = {}, rest: object = {}) =>
+  decide({ definition: alarmed, report: report(good, { metrics, ...rest }), ...given });
+
+test("row 3: an alarm acts past its number, and every one reached is listed with the bar to pass", () => {
+  const both = alarm({ spend: 5.01, wait: 4 });
+  assert.equal(both.action, "alarm");
+  assert.deepEqual(both.alarmsReached, ["spend is 5.01, over 5", "wait is 4, over 3"]);
+  assert.match(both.reason, /spend is 5\.01.*wait is 4/);
+  assert.equal(both.acceptance, "It can't happen again.");
+  assert.equal(both.emergency, null);
+  const at = alarm({ spend: 5, wait: 3 });
+  assert.deepEqual(chosen(at), NOTHING);
+  assert.equal(at.acceptance, null);
+});
+
+test("row 3: an alarm comes before everything but the stop switch and a hard limit", () => {
+  const over = { spend: 6, wait: 1 };
+  const pausing = [5, 4, 3].map((daysAgo) => attempt("discarded", daysAgo));
+  for (const [given, rest] of [
+    [{ damagedAttempts: ["comment-7: cut"] }, {}],
+    [{ attempts: pausing }, {}],
+    [{ attempts: [attempt("open", 1, { pr: 42 })] }, {}],
+    [{}, { failed: "The source was down" }],
+    [{}, { versions: ["1.0.0", "1.1.0"] }],
+    [{}, { nonsense: true }],
+    [{}, { items: [item("home", 500)] }],
+  ] as const)
+    assert.equal(alarm(over, given, rest).action, "alarm", JSON.stringify([given, rest]));
+  assert.equal(alarm(over, { stopped: true }).action, "nothing");
+});
+
+test("a hard limit's round still lists the other alarms, and not its own metric's", () => {
+  const round = alarm({ spend: 8, wait: 4 });
+  assert.equal(round.action, "fix-now");
+  assert.deepEqual(round.alarmsReached, ["wait is 4, over 3"]);
+  assert.match(round.reason, /wait is 4/);
+  assert.equal(round.acceptance, "It can't happen again.");
+});
+
+test("an alarm whose number can't be judged yet waits alone; a hard limit doesn't wait", () => {
+  const waiting = { unjudged: { spend: "Deployed an hour ago" } };
+  assert.deepEqual(alarm({ spend: 7, wait: 4 }, {}, waiting).alarmsReached, ["wait is 4, over 3"]);
+  assert.equal(alarm({ spend: 7, wait: 1 }, {}, waiting).action, "nothing");
+  assert.equal(alarm({ spend: 8, wait: 1 }, {}, waiting).action, "fix-now");
+  // Nor does a bad report turn a number that can't be judged into an alarm.
+  assert.equal(alarm({ spend: 7, wait: 1 }, {}, { ...waiting, nonsense: true }).action, "nothing");
+});
+
+test("a hard limit or alarm that couldn't be read opens the reason, whatever the round does", () => {
+  const paused = [5, 4, 3].map((daysAgo) => attempt("discarded", daysAgo));
+  const without = alarm({ wait: 1 }, { attempts: paused });
+  assert.deepEqual(without.unread, ["spend"]);
+  assert.match(without.reason, /^Not read, so nobody knows if it is over: spend\. .*paused/);
+  assert.equal(without.measured, false);
+  assert.match(alarm({ spend: 9 }).reason, /^Not read.*: wait\. Hard limit reached/);
+  assert.deepEqual(alarm({ spend: 1, wait: 1 }).unread, []);
+});
+
+test("a loop that observes says what it would do, and none of it counts towards the pause", () => {
+  const observing = parseDefinition({ ...raw, observing: true });
+  const slow = report([item("home", 500), ...good.slice(1)]);
+  const history = [4, 3, 2, 1].map((daysAgo) => ({ ...tried(daysAgo), observing: true }));
+  const round = decide({ definition: observing, history, report: slow });
+  assert.equal(round.observing, true);
+  assert.equal(round.withoutGain, 0);
+  assert.deepEqual(chosen(round), { action: "improve", item: "home" });
+  // The nights it observed still don't count once it acts.
+  const acting = decide({ history, report: slow });
+  assert.equal(acting.observing, false);
+  assert.equal(acting.withoutGain, 0);
+  const ten = accepted(10);
+  const merge = whoMerges({
+    definition: observing,
+    attempts: read(ten),
+    merged: allMerged(ten),
+    paths: FREE,
+    stopped: false,
+  });
+  assert.match(merge.reason, /observes/);
+});
+
+test("an item's own rounds decide when its problem is acted on, whatever the noise", () => {
+  const own = (rounds: number) =>
+    parseDefinition({
+      ...raw,
+      inventory: raw.inventory.map((i) => (i.name === "home" ? { ...i, rounds } : i)),
+    });
+  const at = (value: number, rounds: number, nights: number) =>
+    decide({
+      definition: own(rounds),
+      report: report([item("home", value), ...good.slice(1)]),
+      history: Array.from({ length: nights }, (_, i) =>
+        past(nights - i, {
+          definition: own(rounds),
+          report: report(
+            [item("home", value), ...good.slice(1)].map((each) => ({
+              ...each,
+              measuredAt: night(nights - i),
+            })),
+          ),
+        }),
+      ),
+    });
+  assert.deepEqual(chosen(at(101, 1, 0)), { action: "improve", item: "home" });
+  assert.deepEqual(chosen(at(900, 3, 1)), NOTHING);
+  assert.deepEqual(chosen(at(900, 3, 2)), { action: "improve", item: "home" });
+});
+
+test("an item may need fewer samples than the rest", () => {
+  const few = parseDefinition({
+    ...raw,
+    inventory: raw.inventory.map((i) => (i.name === "home" ? { ...i, minSamples: 5 } : i)),
+  });
+  const thin = report(good.map((i) => ({ ...i, samples: 5 })));
+  assert.equal(decide({ definition: few, report: thin }).coverage, 0.6);
+});
+
+test("the round keeps the report's metrics, for the next rounds' tickets", () => {
+  assert.deepEqual(decide().metrics, { spend: 1, memory: 200 });
+});
+
+test("row 4: a paused loop keeps measuring but changes nothing until the owner resumes it", () => {
   const history = [tried(3), tried(2), tried(1)];
   const slow = report([item("home", 500), ...good.slice(1)]);
   const round = decide({ history, report: slow, attempts: [attempt("open", 0.9, { pr: 42 })] });
@@ -164,7 +307,7 @@ test("row 3: a paused loop keeps measuring but changes nothing until the owner r
   assert.equal(resumed.action, "improve");
 });
 
-test("row 4: an open PR comes before a failed measurement", () => {
+test("row 5: an open PR comes before a failed measurement", () => {
   const failed = report([], { failed: "The source was down" });
   const round = decide({ report: failed, attempts: [attempt("open", 1, { pr: 42 })] });
   assert.deepEqual(chosen(round), NOTHING);
@@ -173,7 +316,7 @@ test("row 4: an open PR comes before a failed measurement", () => {
   assert.deepEqual(decide({ attempts: settled }).openPrs, []);
 });
 
-test("row 5: a failed, invalid, incomplete or mixed measurement never leads to a change", () => {
+test("row 6: a failed, invalid, incomplete or mixed measurement never leads to a change", () => {
   const slow = [item("home", 500)];
   for (const [bad, reason] of [
     [report(slow, { failed: "The source was down" }), /source was down/],
@@ -194,7 +337,7 @@ test("row 5: a failed, invalid, incomplete or mixed measurement never leads to a
   }
 });
 
-test("row 6: coverage that fell sends the round to the new gap, before a larger old one", () => {
+test("row 7: coverage that fell sends the round to the new gap, before a larger old one", () => {
   const before = past(1, {
     report: report(good.slice(1).map((i) => ({ ...i, measuredAt: night(1) }))),
   });
@@ -204,13 +347,13 @@ test("row 6: coverage that fell sends the round to the new gap, before a larger 
   assert.match(round.reason, /fell from 40% to 30%/);
 });
 
-test("row 6: a night whose measurement failed isn't what coverage is compared with", () => {
+test("row 7: a night whose measurement failed isn't what coverage is compared with", () => {
   const failed = past(1, { report: null });
   const round = decide({ history: [past(2), failed], report: report(good.slice(0, 2)) });
   assert.match(round.reason, /fell from 100% to 90%/);
 });
 
-test("row 6: coverage that fell without a gap to cover goes on to the next row", () => {
+test("row 7: coverage that fell without a gap to cover goes on to the next row", () => {
   // The new gap, search, is justified, and home was already uncovered.
   const before = past(1, {
     report: report([
@@ -234,7 +377,7 @@ test("row 6: coverage that fell without a gap to cover goes on to the next row",
   assert.deepEqual(chosen(round), { action: "improve", item: "settings" });
 });
 
-test("row 7: a problem inside the noise doesn't hide a blind spot", () => {
+test("row 8: a problem inside the noise doesn't hide a blind spot", () => {
   const zero = parseDefinition({ ...raw, score: { ...raw.score, target: 0 } });
   const round = decide({
     definition: zero,
@@ -243,13 +386,13 @@ test("row 7: a problem inside the noise doesn't hide a blind spot", () => {
   assert.deepEqual(chosen(round), { action: "cover", item: "settings" });
 });
 
-test("row 7: a blind spot larger than the worst problem's weighted gap is covered", () => {
+test("row 8: a blind spot larger than the worst problem's weighted gap is covered", () => {
   // home is 20% over its target's share: (125 - 100) / 125 x 0.6 = 0.12, under search's 0.3.
   const round = decide({ report: report([item("home", 125), item("settings", 70)]) });
   assert.deepEqual(chosen(round), { action: "cover", item: "search" });
 });
 
-test("row 8: a problem outside the noise is improved when its weighted gap is larger", () => {
+test("row 9: a problem outside the noise is improved when its weighted gap is larger", () => {
   // (400 - 100) / 400 x 0.6 = 0.45, over search's 0.3.
   const round = decide({
     report: report([item("home", 400), item("settings", 70)]),
@@ -265,7 +408,7 @@ test("row 8: a problem outside the noise is improved when its weighted gap is la
   );
 });
 
-test("row 8: the worst problem by weight comes first, whichever direction is better", () => {
+test("row 9: the worst problem by weight comes first, whichever direction is better", () => {
   const caught = parseDefinition({
     ...raw,
     score: { name: "% caught", better: "higher", target: 100, noise: 5 },
@@ -275,7 +418,7 @@ test("row 8: the worst problem by weight comes first, whichever direction is bet
   assert.equal(decide({ definition: caught, report: report(items) }).item, "search");
 });
 
-test("row 8: a problem inside the noise is improved once it repeats for three rounds", () => {
+test("row 9: a problem inside the noise is improved once it repeats for three rounds", () => {
   const near = (daysAgo: number) =>
     report([item("home", 105, { measuredAt: night(daysAgo) }), ...good.slice(1)]);
   const one = past(1, { report: near(1) });
@@ -291,7 +434,23 @@ test("row 8: a problem inside the noise is improved once it repeats for three ro
   assert.equal(decide({ ...now, history: [one, one, { ...one, at: NOW }] }).action, "nothing");
 });
 
-test("row 9: nothing to do is a quiet round, which never counts towards the pause", () => {
+test("row 9: a night that couldn't judge an item neither counts nor restarts its rounds", () => {
+  const nightOf = (daysAgo: number, items: object[]) =>
+    past(daysAgo, {
+      report: report(items.map((i) => ({ ...i, measuredAt: night(daysAgo) }))),
+    });
+  const near = [item("home", 105), ...good.slice(1)];
+  const thin = [item("home", 90, { samples: 1 }), ...good.slice(1)];
+  const last = (between: object[]) =>
+    decide({
+      report: report(near),
+      history: [nightOf(3, near), nightOf(2, between), nightOf(1, near)],
+    });
+  assert.equal(last(thin).action, "improve");
+  assert.equal(last(good).action, "nothing");
+});
+
+test("row 10: nothing to do is a quiet round, which never counts towards the pause", () => {
   const round = decide({ history: [past(4), past(3), past(2), past(1)] });
   assert.deepEqual(chosen(round), NOTHING);
   assert.match(round.reason, /Nothing to cover or improve/);
@@ -362,6 +521,20 @@ test("an item counts only when its measurement is reliable, recent, large and va
     assert.equal(round.uncovered[0]?.share, 0.6);
     assert.match(round.uncovered[0]?.why ?? "", why);
   }
+});
+
+test("an item measured in part is covered for that share only", () => {
+  const round = decide({
+    report: report([item("home", 150, { share: 0.5 }), item("search", 80), item("settings", 70)], {
+      notes: ["Half of home was read"],
+    }),
+  });
+  assert.equal(round.coverage, 0.7);
+  assert.deepEqual(round.uncovered, [
+    { name: "home", share: 0.3, why: "the measurement reached 50% of it" },
+  ]);
+  assert.deepEqual(chosen(round), { action: "cover", item: "home" });
+  assert.deepEqual(round.notes, ["Half of home was read"]);
 });
 
 test("an unmeasured item needs only its name and a null value", () => {
@@ -560,6 +733,10 @@ test("an invalid definition is refused, saying what is wrong and where", () => {
     [{ name: "development-quality" }, /autonomy\.level/],
     [{ name: "security" }, /autonomy\.level/],
     [{ emergency: undefined }, /emergency/],
+    [{ acceptance: undefined }, /acceptance/],
+    [{ alarms: [{ metric: "spend", atLeast: 5 }] }, /alarms\[0\].*atLeast/],
+    [{ hardLimits: [], acceptance: null, alarms: [{ metric: "spend", above: 5 }] }, /acceptance/],
+    [{ observing: "yes" }, /observing/],
     [{ name: "../elsewhere" }, /name/],
   ] as const)
     assert.throws(() => parseDefinition({ ...raw, ...change }), message);
