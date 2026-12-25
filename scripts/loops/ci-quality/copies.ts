@@ -155,7 +155,12 @@ export const makeCopies = async (
             // With what it started: a test may run programs of its own.
             if (process.platform === "win32")
               execFile("taskkill", ["/pid", String(child.pid), "/T", "/F"], { windowsHide: true });
-            else process.kill(-child.pid, "SIGKILL");
+            else
+              try {
+                process.kill(-child.pid, "SIGKILL");
+              } catch {
+                // It ended by itself just before.
+              }
           };
           const timer = setTimeout(() => stop("stopped"), timeout);
           const failed = new Set<string>();
