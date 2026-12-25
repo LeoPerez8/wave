@@ -99,10 +99,11 @@ test("a streamed song's menu from Search, the player bar, the Queue and Now Play
     await bar.locator(".player-now .player-title").click();
     const actions = page.getByTestId("now-playing-actions");
     await expect(actions.getByRole("button", { name: "Add to Playlist" })).toBeVisible();
-    // Add to Playlist asked for the song's download: Download follows it until it's here.
+    // Add to Playlist asked for the song's download: Download follows it until it's here, or
+    // offers it again when YouTube refused the runner.
     await expect(
       actions.getByRole("button", {
-        name: /^(Download|Waiting to download|Downloading.*|Downloaded)$/,
+        name: /^(Download|Waiting to download|Downloading.*|Downloaded|Retry Download)$/,
       }),
     ).toBeVisible();
     await shot(page, "now-playing");

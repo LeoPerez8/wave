@@ -211,6 +211,27 @@ test("a redraw brings new songs to the page in sight only, and Undo puts the pag
   }
 });
 
+test("all pages drawn again bring streams and files none of them showed", async () => {
+  const db = await openTestDatabase();
+  try {
+    Array.from({ length: 40 }, (_, i) => addTrack(db, { title: `Song ${i}` }));
+    const store = await loadLibraryStore(root, db);
+    const videos = Array.from({ length: 40 }, (_, i) => `v${i}`);
+    await Effect.runPromise(store.createPlaylist("Liked Songs", videos.map(streamed)));
+    const read = (plan: Parameters<typeof magicQueuePagesRead>[1]) =>
+      seedIds(Effect.runSync(magicQueuePagesRead(Math.random, plan).read(store, sources(store))));
+    const shown = read(fresh);
+    const redrawn = read({ kind: "redraw", pages: shown, index: "all" });
+    assert.deepEqual(
+      redrawn.map((page) => page.length),
+      [9, 9, 9],
+    );
+    assert.equal(new Set([...shown.flat(), ...redrawn.flat()]).size, 54);
+  } finally {
+    closeTestDatabase(db);
+  }
+});
+
 test("the playlists' YT Music entries join the files, each video once, none the Library has", async () => {
   const db = await openTestDatabase();
   try {

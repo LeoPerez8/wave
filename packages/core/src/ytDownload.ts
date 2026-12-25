@@ -6,8 +6,13 @@
  */
 
 import { advisoryTag } from "./explicit.ts";
+import { sharesArtist } from "./recordingMatch.ts";
+import { isSameSpelledArtist, isSameSpelledTitle } from "./recordingSpelling.ts";
 import {
+  healthSearch,
   isSameAlbumName,
+  isSameEdition,
+  pickAlbumCut,
   songLookup,
   type FoundTags,
   type IndexedTags,
@@ -89,6 +94,18 @@ const albumTrack = (
   return album.tracks.find((track) => normalizeSearchText(track.title) === title);
 };
 
+/** Where a song sits on its album, and the album's year; each null when unknown. */
+export interface YtAlbumPlace {
+  readonly trackNumber: number | null;
+  readonly discNumber: number | null;
+  readonly year: number | null;
+}
+
+/** A place from a search's releases, and what they disagreed on. */
+export interface YtReleasePlace extends YtAlbumPlace {
+  readonly disputed: { readonly trackNumber: boolean; readonly year: boolean };
+}
+
 /**
  * Where the file of [song], downloaded from YouTube Music, sits on the [album] page its own video
  * names, and that album's year. Null when the file is tagged with another album: a number and a
@@ -97,17 +114,87 @@ const albumTrack = (
 export const ytAlbumPlace = (
   song: { readonly videoId: string; readonly title: string; readonly album: string },
   album: YtAlbum,
-): {
-  readonly trackNumber: number | null;
-  readonly discNumber: number | null;
-  readonly year: number | null;
-} | null => {
+): YtAlbumPlace | null => {
   if (!isSameAlbumName(song.album, album.title)) return null;
   const track = albumTrack(song, album);
   return {
     trackNumber: track?.trackNumber ?? null,
     discNumber: track?.discNumber ?? null,
     year: album.year,
+  };
+};
+
+/** How many of a search's releases under one album's name are read for a song. */
+const ALBUM_RELEASES = 3;
+
+/** What to search YouTube Music's albums for to find [song]'s: its first artist and album, bare. */
+export const ytAlbumQuery = (song: SongLookup): string => {
+  const bare = (text: string) => text.replace(/\s*[([][^)\]]*[)\]]/gu, "").trim() || text;
+  return `${bare(healthSearch(song).artist)} ${bare(song.album ?? "")}`.trim();
+};
+
+/**
+ * The [found] albums that are [song]'s: its album's name, in any script, by its artist, the
+ * album's own edition before others.
+ */
+export const songsYtAlbums = <
+  A extends { readonly title: string; readonly artists: readonly string[] },
+>(
+  song: SongLookup,
+  found: readonly A[],
+): A[] => {
+  const named = (title: string) => ({ title, credit: "", album: null, durationMs: 0 });
+  return found
+    .filter(
+      ({ title, artists }) =>
+        song.album !== null &&
+        (isSameAlbumName(title, song.album) ||
+          isSameSpelledTitle(named(title), named(song.album))) &&
+        artists.some(
+          (artist) => sharesArtist(artist, song.artist) || isSameSpelledArtist(artist, song.artist),
+        ),
+    )
+    .sort((a, b) => ownEdition(song, b) - ownEdition(song, a))
+    .slice(0, ALBUM_RELEASES);
+};
+
+const ownEdition = (song: SongLookup, { title }: { readonly title: string }): number =>
+  isSameEdition(title, song.album ?? "") ? 1 : 0;
+
+/**
+ * Where [song] sits on its album, and the album's year, from the YouTube Music [pages] of the
+ * releases `songsYtAlbums` gave that have the song on them. The album's own edition counts before
+ * others, which give no year, then releases as long as the file. What they disagree on is null and
+ * [disputed]: which one the file is from is unknown, so no other source may settle it.
+ */
+export const ytReleasePlace = (
+  song: SongLookup,
+  pages: readonly (Omit<YtAlbum, "tracks"> & {
+    readonly tracks: readonly (YtAlbumTrack & { readonly durationMs: number | null })[];
+  })[],
+): YtReleasePlace | null => {
+  const found = pages.flatMap((page) => {
+    const cuts = page.tracks.map((track) => ({
+      ...track,
+      artist: song.artist,
+      durationMs: track.durationMs ?? 0,
+    }));
+    const cut = pickAlbumCut(song, page.title, cuts);
+    return cut === null ? [] : [{ cut, year: page.year, own: ownEdition(song, page) === 1 }];
+  });
+  const own = found.filter((place) => place.own);
+  const edition = own.length > 0 ? own : found;
+  const close = edition.filter(({ cut }) => cut.close);
+  const places = close.length > 0 ? close : edition;
+  const [first] = places;
+  if (first === undefined) return null;
+  const sameYear = places.every(({ year }) => year === first.year);
+  const sameNumber = places.every(({ cut }) => cut.trackNumber === first.cut.trackNumber);
+  return {
+    trackNumber: sameNumber ? first.cut.trackNumber : null,
+    discNumber: sameNumber ? (first.cut.discNumber ?? null) : null,
+    year: first.own && sameYear ? first.year : null,
+    disputed: { trackNumber: !sameNumber, year: !sameYear },
   };
 };
 

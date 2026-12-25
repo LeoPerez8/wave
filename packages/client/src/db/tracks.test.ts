@@ -18,6 +18,7 @@ import {
   selectOrbitTracks,
   selectRecordingTracks,
   markVideoAlbumNotFound,
+  selectAlbumYears,
   selectSongFile,
   selectSongGenres,
   selectSongWithVideo,
@@ -244,6 +245,18 @@ describe("selectLibraryLookupSongs", () => {
       },
     ]);
   });
+});
+
+test("an album's years are its other songs'", async () => {
+  const db = await openTestDatabase();
+  const ids = ["Farol", "Vento", "Areia"].map((title) => addTrack(db, { title, album: "Marés" }));
+  addTrack(db, { title: "Outra", album: "Pedra", year: 1990 });
+  db.run(sql`UPDATE tracks SET year = 2017 WHERE id = ${ids[1]}`);
+  const pathOf = (title: string) =>
+    selectLibraryLookupSongs(db).find((song) => song.title === title)!.path;
+  assert.deepEqual(selectAlbumYears(db, pathOf("Farol")), [2017]);
+  assert.deepEqual(selectAlbumYears(db, pathOf("Vento")), []);
+  assert.deepEqual(selectAlbumYears(db, "/Music/gone.mp3"), []);
 });
 
 describe("albumless", () => {

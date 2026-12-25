@@ -283,6 +283,7 @@ test("Health finds a song on its own album when the track search ranks other rel
   const { found } = await find([track(3, "Farol (Live)", 228), track(4, "Farol", 212)]);
   assert.equal(found?.trackNumber, 4);
   assert.equal(found?.year, null, "Deezer may date the reissue");
+  assert.equal(found?.editionYear, undefined, "another edition's");
   assert.equal(found?.coverUrl, "https://e/deluxe.jpg");
   assert.equal(found?.explicit, "unknown", "another cut's flag isn't this file's");
   assert.equal((await find([track(4, "Farol", 228)])).found?.explicit, "explicit");
@@ -312,6 +313,8 @@ test("Health gives no number when releases disagree, and a tracklist that fails 
             { id: 2, title: name },
           ],
         },
+        "api.deezer.com/album/1": { id: 1, release_date: "2019-01-01" },
+        "api.deezer.com/album/2": { id: 2, release_date: "2016-01-01" },
         "api.deezer.com/album/1/tracks": first,
         "api.deezer.com/album/2/tracks": second,
       }).fetch,
@@ -328,7 +331,10 @@ test("Health gives no number when releases disagree, and a tracklist that fails 
       "album",
     );
   assert.equal(await find(at(1), at(4)), null, "a single named like its album");
-  assert.equal((await find(at(4), at(4)))?.trackNumber, 4);
+  const agreed = await find(at(4), at(4));
+  assert.equal(agreed?.trackNumber, 4);
+  assert.equal(agreed?.editionYear, 2016, "the earliest");
+  assert.equal(agreed?.year, null, "only an edition's year");
   assert.equal((await find(at(4), at(9), "Farol (Deluxe)"))?.trackNumber, 4, "the exact edition");
   const quota = { error: { code: 4 } };
   await assert.rejects(find(quota, at(9), "Farol (Deluxe)"));

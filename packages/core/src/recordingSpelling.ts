@@ -233,6 +233,14 @@ export const isSameSpelledRecording = (
     : ours.some(among(theirs));
 };
 
+/** Whether [a] and [b] are one title, or one album's name, in any script or spelling. */
+export const isSameSpelledTitle = (a: RecordingMatchSide, b: RecordingMatchSide): boolean =>
+  sameSpelling(
+    keyed(titleSpelling(a.title, a.credit, false), artistPhotoName),
+    keyed(titleSpelling(b.title, b.credit, false), artistPhotoName),
+    false,
+  );
+
 /** Whether [a] and [b] are one artist's name in any script or spelling ("MC X" is "X"). */
 export const isSameSpelledArtist = (a: string, b: string): boolean =>
   nameKeys([a], false).some((name) =>

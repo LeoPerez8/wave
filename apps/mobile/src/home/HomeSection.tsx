@@ -559,7 +559,7 @@ const MagicQueuePage = memo(function MagicQueuePage({
  * dots. The refresh icon beside them draws only the page in sight again,
  * with a "New songs" toast and Undo. The row comes back on the page it was
  * left on. With one page there are no dots and nothing to swipe. Pulling
- * Home down refreshes the page in sight, as the icon does.
+ * Home down draws every page again, and the row stays on the page in sight.
  *
  * With an empty pool the row is one page of the Artist mixes' streamed
  * songs, with placeholder tiles while the first mixes build. Each place
@@ -596,7 +596,7 @@ const MagicQueueRow = memo(function MagicQueueRow({
     count === 0 || selection.selecting
       ? undefined
       : {
-          run: () => section.refresh(magicQueueCarouselPage(count, kept), false),
+          run: () => section.refresh("all", false),
           busy: skeleton,
           // Drawn from Artist mixes' songs: their refresh draws it again.
           follows: shown.kind === "pages" ? undefined : "artist-mixes",

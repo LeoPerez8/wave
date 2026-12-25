@@ -21,6 +21,7 @@ export type SearchAsker =
   | "artistPage"
   | "newReleases"
   | "fill"
+  | "fixSongs"
   | "originals";
 
 /**
@@ -62,6 +63,8 @@ const ASKERS: Readonly<Record<SearchAsker, AskerTurn>> = {
   newReleases: { rank: 3, most: 800, name: "the New releases check" },
   // Unsearched entries searched while Wave runs: last, and never the 200 kept for playing and downloads.
   fill: { rank: 3, most: 800, name: "the background fill" },
+  // Library Health finding songs' albums for their track number and year.
+  fixSongs: { rank: 3, most: 800, name: "Library Health" },
   // Music videos' originals searched in the background: after the fill, within what it may take.
   originals: { rank: 4, most: 800, name: "the search for music videos' originals" },
 };
