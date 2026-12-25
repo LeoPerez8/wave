@@ -4,7 +4,7 @@
  * Wikidata; and the split of the songs into two halves that share no artist. See README.md.
  */
 import { genreFamily, identityKey, splitCredit } from "../../packages/core/src/index.ts";
-import type { ReplayedSong, SampleSong } from "./genre-replay.ts";
+import type { ReplayedOutcome, SampleSong } from "./genre-replay.ts";
 
 /** What Wikidata says about one artist, asked apart from the classifier under measure. */
 export interface ReferenceArtist {
@@ -160,18 +160,28 @@ const LASTFM_SHARE = 0.2;
 /** Or, for a style of the artist's, when this share of their songs is in its family. */
 const LASTFM_FAMILY_SHARE = 0.3;
 
-/** One song's genres as a rule gives them. */
-export interface JudgedGenres {
-  readonly genres: readonly string[];
-  /** They are the artist's genres on Wikidata, which then can't be their second source. */
-  readonly fromArtist: boolean;
+/** One of a song's genres and where the claims behind it were first made (`GenreClaim.origin`). */
+export interface GivenGenre {
+  readonly genre: string;
+  readonly origins: readonly string[];
 }
+
+/**
+ * What stands behind a supported genre: a source other than the one that gave it, or only the
+ * giver again. Last.fm gave it and only the artist's other Last.fm labels carry it; or Wikidata
+ * gave it and only its other statement (the artist's for the song's, the song's for the artist's)
+ * or that same statement on the song agrees.
+ */
+export type Backing = (typeof BACKINGS)[number];
+
+/** Every backing, the best first. */
+const BACKINGS = ["independent", "lastFmAlone", "wikidataAlone", "ownStatement"] as const;
 
 export interface Judgement {
   readonly any: boolean;
   readonly specific: boolean;
-  /** One of its specific genres has a second source. */
-  readonly supported: boolean;
+  /** What backs its best backed specific genre; null when nothing supports one. */
+  readonly backing: Backing | null;
   /** How its genre fits the song's own on Wikidata; null without a genre or a stated one. */
   readonly fit: Fit | null;
 }
@@ -200,68 +210,90 @@ export const genreJudge = (reference: Reference, blocks: readonly string[]) => {
     return { ...NOBODY, rows: index.get(indexKey(lead)) ?? NOBODY.rows };
   };
 
+  /** The genres Wikidata states for [song] itself, whatever the title's script. */
   const statedFor = (song: SampleSong, artist: KnownArtist): readonly string[] =>
     OTHER_VERSION.test(song.title)
       ? []
       : [...new Set(spellings(song.title).flatMap((form) => artist.stated.get(form) ?? []))];
 
-  /** Whether a source other than the one that gave it supports [genre] for [song]. */
-  const supported = (
+  /** What supports [given] for [song]; null when nothing does. */
+  const backingOf = (
     song: SampleSong,
     artist: KnownArtist,
     stated: readonly string[],
-    genre: string,
-    fromArtist: boolean,
-  ): boolean => {
-    if (stated.length > 0 && fitOf(genre, stated) !== "contradicts") return true;
+    { genre, origins }: GivenGenre,
+  ): Backing | null => {
     // The song's own row never counts.
     const others = [...artist.rows].filter(([title]) => title !== indexKey(song.title));
     const same = others.filter(([, label]) => labelKey(label) === labelKey(genre)).length;
-    if (same >= LASTFM_SONGS && same >= others.length * LASTFM_SHARE) return true;
-    if (!fromArtist)
-      return artist.genres.some((it) => labelKey(it) === labelKey(genre) || sameFamily(it, genre));
-    if (song.genre !== null && sameFamily(song.genre, genre)) return true;
     const family = others.filter(([, label]) => sameFamily(label, genre)).length;
-    return family > 0 && family >= others.length * LASTFM_FAMILY_SHARE;
+    const inSongs = same >= LASTFM_SONGS && same >= others.length * LASTFM_SHARE;
+    const inStatement = stated.length > 0 && fitOf(genre, stated) !== "contradicts";
+    const inArtist = artist.genres.some(
+      (it) => labelKey(it) === labelKey(genre) || sameFamily(it, genre),
+    );
+    /** What supports a genre Wikidata gave, beside the artist's songs that carry it. */
+    const leans =
+      (song.genre !== null && sameFamily(song.genre, genre)) ||
+      (family > 0 && family >= others.length * LASTFM_FAMILY_SHARE);
+
+    const fromArtist = origins.includes("wikidata-artist");
+    if (!inStatement && !inSongs && !(fromArtist ? leans : inArtist)) return null;
+    const fromWikidata = fromArtist || origins.includes("wikidata-song");
+    const fromLastFm = origins.some(
+      (origin) => origin === "last.fm" || origin === "last.fm-artist",
+    );
+    if (!fromLastFm && (inSongs || (fromWikidata && leans))) return "independent";
+    if (!fromWikidata && (inStatement || inArtist)) return "independent";
+    if (fromLastFm && inSongs) return "lastFmAlone";
+    return fromArtist || inArtist ? "wikidataAlone" : "ownStatement";
   };
 
-  return (song: SampleSong, { genres, fromArtist }: JudgedGenres): Judgement => {
+  const judge = (song: SampleSong, genres: readonly GivenGenre[]): Judgement => {
     const artist = artistOf(song);
     const stated = statedFor(song, artist);
-    const specific = genres.filter(isSpecific);
+    const specific = genres.filter(({ genre }) => isSpecific(genre));
+    const backings = specific.map((given) => backingOf(song, artist, stated, given));
     // A precise genre is the claim to check; a broad one beside it can't hide that it is wrong.
     const [judged] = specific.length > 0 ? specific : genres;
     return {
       any: genres.length > 0,
       specific: specific.length > 0,
-      supported: specific.some((genre) => supported(song, artist, stated, genre, fromArtist)),
-      fit: judged === undefined || stated.length === 0 ? null : fitOf(judged, stated),
+      backing: BACKINGS.find((backing) => backings.includes(backing)) ?? null,
+      fit: judged === undefined || stated.length === 0 ? null : fitOf(judged.genre, stated),
     };
+  };
+  return {
+    judge,
+    /** Whether Wikidata states a genre for [song], which `Judgement.fit` compares with. */
+    isCompared: (song: SampleSong): boolean => statedFor(song, artistOf(song)).length > 0,
   };
 };
 
 /** The genre [song] had when the sample was frozen. */
-export const todaysGenres = (song: SampleSong): JudgedGenres => ({
-  genres: song.genre === null || song.genre.trim() === "" ? [] : [song.genre.trim()],
-  fromArtist: false,
-});
+export const todaysGenres = (song: SampleSong): GivenGenre[] =>
+  song.genre === null || song.genre.trim() === ""
+    ? []
+    : [{ genre: song.genre.trim(), origins: ["listener"] }];
 
 /**
- * The genres a listener finds [replayed] under: its own (a file tag, compared as tagged as
- * `todaysGenres` does, or the confirmed ones) and the one stored beside them, confirmed or
- * probable. The songs whose tag Library Health offers to replace keep it until then.
+ * The genres a listener finds [song] under as [outcome] has it: its own (a file tag, compared as
+ * tagged as `todaysGenres` does, or the confirmed ones) and the one stored beside them, confirmed
+ * or probable. The songs whose tag Library Health offers to replace keep it until then.
  */
-export const branchGenres = ({ song, decision, beside }: ReplayedSong): JudgedGenres => {
+export const branchGenres = (
+  song: SampleSong,
+  { decision, beside }: ReplayedOutcome,
+): GivenGenre[] => {
+  // A decision doesn't say which of its sources gave which genre, so none of them backs one.
+  const origins = decision.evidence.map((used) => used.origin);
   const own =
     decision.reason === "fileTag"
-      ? todaysGenres(song).genres
+      ? todaysGenres(song)
       : decision.outcome === "confirmed"
-        ? decision.genres
+        ? decision.genres.map((genre) => ({ genre, origins }))
         : [];
-  return {
-    genres: beside === null ? own : [...own, beside.genre],
-    fromArtist: beside?.origin === "wikidata-artist",
-  };
+  return beside === null ? own : [...own, { genre: beside.genre, origins: [beside.origin] }];
 };
 
 export type Half = "tuning" | "heldOut";
@@ -304,39 +336,69 @@ export interface GenreTotals {
   songs: number;
   any: number;
   specific: number;
-  supported: number;
+  /** Songs with a supported specific genre, by what backs it. */
+  backing: Record<Backing, number>;
   /** Songs with a genre and a stated one on Wikidata, each video once, and how they fit. */
   fit: Record<Fit, number>;
   /** The same for the songs with a specific genre. */
   specificFit: Record<Fit, number>;
+  /** `fit` and `specificFit` with the song's own statement hidden from the classifier. */
+  hiddenFit: Record<Fit, number>;
+  hiddenSpecificFit: Record<Fit, number>;
 }
 
-/** [judged] added up. A song in several Libraries has its fit counted once. */
-export const genreTotals = (
-  judged: readonly { readonly song: SampleSong; readonly judgement: Judgement }[],
-): GenreTotals => {
+/** One song's genres as judged. */
+export interface JudgedSong {
+  readonly song: SampleSong;
+  readonly judgement: Judgement;
+  /** Judged with the song's own statement hidden; absent when hiding it changes nothing. */
+  readonly hidden?: Judgement | undefined;
+}
+
+const NO_FIT: Readonly<Record<Fit, number>> = { exact: 0, related: 0, contradicts: 0 };
+
+/** How the genres of [judged] fit the stated ones, a song in several Libraries counted once. */
+const fitTotals = (
+  judged: readonly Pick<JudgedSong, "song" | "judgement">[],
+): { readonly all: Record<Fit, number>; readonly specific: Record<Fit, number> } => {
+  const totals = { all: { ...NO_FIT }, specific: { ...NO_FIT } };
+  const seen = { all: new Set<string>(), specific: new Set<string>() };
+  for (const { song, judgement } of judged) {
+    if (judgement.fit === null) continue;
+    const key =
+      song.videoId ?? JSON.stringify([song.title, song.credit, Math.round(song.durationMs / 2000)]);
+    for (const kind of judgement.specific ? (["all", "specific"] as const) : (["all"] as const)) {
+      if (!seen[kind].has(key)) totals[kind][judgement.fit] += 1;
+      seen[kind].add(key);
+    }
+  }
+  return totals;
+};
+
+/** [judged] added up. */
+export const genreTotals = (judged: readonly JudgedSong[]): GenreTotals => {
+  const plain = fitTotals(judged);
+  const hidden = fitTotals(
+    judged.map((it) => ({ song: it.song, judgement: it.hidden ?? it.judgement })),
+  );
   const totals: GenreTotals = {
     songs: judged.length,
     any: 0,
     specific: 0,
-    supported: 0,
-    fit: { exact: 0, related: 0, contradicts: 0 },
-    specificFit: { exact: 0, related: 0, contradicts: 0 },
+    backing: { independent: 0, lastFmAlone: 0, wikidataAlone: 0, ownStatement: 0 },
+    fit: plain.all,
+    specificFit: plain.specific,
+    hiddenFit: hidden.all,
+    hiddenSpecificFit: hidden.specific,
   };
-  const seen = new Set<string>();
-  const seenSpecific = new Set<string>();
-  for (const { song, judgement } of judged) {
+  for (const { judgement } of judged) {
     if (judgement.any) totals.any += 1;
     if (judgement.specific) totals.specific += 1;
-    if (judgement.supported) totals.supported += 1;
-    if (judgement.fit === null) continue;
-    const key =
-      song.videoId ?? JSON.stringify([song.title, song.credit, Math.round(song.durationMs / 2000)]);
-    if (!seen.has(key)) totals.fit[judgement.fit] += 1;
-    seen.add(key);
-    if (!judgement.specific || seenSpecific.has(key)) continue;
-    seenSpecific.add(key);
-    totals.specificFit[judgement.fit] += 1;
+    if (judgement.backing !== null) totals.backing[judgement.backing] += 1;
   }
   return totals;
 };
+
+/** Songs with a specific genre some source supports, the one that gave it included. */
+export const supportedSongs = ({ backing }: GenreTotals): number =>
+  Object.values(backing).reduce((sum, songs) => sum + songs, 0);

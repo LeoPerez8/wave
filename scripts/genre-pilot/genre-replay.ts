@@ -10,17 +10,25 @@ import {
 } from "../../packages/client/src/genreClassifier.ts";
 import { creditSplits } from "../../packages/client/src/db/credits.ts";
 import {
+  genreAnswers,
+  genreArtistAnswer,
+  keepGenreArtistAnswer,
+  provenArtistsNamed,
   trackGenreCopy,
   trackGenreDecision,
 } from "../../packages/client/src/db/genreClassifications.ts";
 import { saveBatch } from "../../packages/client/src/db/save.ts";
 import { closeTestDatabase, openTestDatabase } from "../../packages/client/src/db/testDatabase.ts";
 import {
+  genreArtistIds,
+  genreArtistKey,
   genreClassificationVersion,
+  genreRecordingKey,
   normalizeTrack,
   type GenreDecision,
   type PreciseGenre,
 } from "../../packages/core/src/index.ts";
+import { wikidataStatedGenres } from "../../packages/core/src/wikidataGenres.ts";
 
 /** One Library copy in the frozen sample. */
 export interface SampleSong {
@@ -72,13 +80,21 @@ export const recordedNetwork = (answers: ReadonlyMap<string, RecordedAnswer>) =>
 };
 
 /** What the classifier decided for one song. */
-export interface ReplayedSong {
-  readonly song: SampleSong;
+export interface ReplayedOutcome {
   readonly decision: GenreDecision;
   /** The genre stored beside the song's own: confirmed, or probable. */
   readonly beside: PreciseGenre | null;
   /** A source didn't answer, so the decision may still change. */
   readonly incomplete: boolean;
+}
+
+export interface ReplayedSong extends ReplayedOutcome {
+  readonly song: SampleSong;
+  /**
+   * What it decides with the genre Wikidata states on this song hidden (`hideStatement`); null when
+   * that wasn't asked, or Wikidata states none that the classifier reads.
+   */
+  readonly hidden: ReplayedOutcome | null;
 }
 
 export interface GenreReplay {
@@ -97,6 +113,7 @@ const replayLibrary = async (
   fetch: typeof globalThis.fetch,
   failed: (source: string) => void,
   deezerGenres: boolean,
+  hideStatement: (song: SampleSong) => boolean,
 ): Promise<ReplayedSong[]> => {
   const db = await openTestDatabase();
   try {
@@ -144,34 +161,74 @@ const replayLibrary = async (
     const failures: string[][] = [];
     let failing: string[] = [];
     const isDecided = (at: number) => trackGenreDecision(db, ids[at]!)?.rules === version;
-    // Twice, as the pass comes back to a song once a later one proves who its artist is.
-    for (const at of [...songs.keys(), ...songs.keys()]) {
-      if (isDecided(at)) continue;
-      const song = songs[at]!;
-      const { year } = song;
-      const recording = {
-        title: song.title,
-        credit: song.credit,
-        album: song.album,
-        durationMs: song.durationMs,
-      };
-      failures[at] = failing = [];
+    const recordings = songs.map(({ title, credit, album, durationMs }) => ({
+      title,
+      credit,
+      album,
+      durationMs,
+    }));
+    const classify = async (at: number): Promise<void> => {
       decisions[at] = await classifier.classify(
-        { copy: trackGenreCopy(ids[at]!), recording, year },
+        { copy: trackGenreCopy(ids[at]!), recording: recordings[at]!, year: songs[at]!.year },
         batch,
       );
-    }
-    for (const source of failures.flat()) failed(source);
-    return songs.map((song, at) => {
+    };
+    const outcomeOf = (at: number): ReplayedOutcome => {
       const stored = trackGenreDecision(db, ids[at]!);
       const { genre = null, confirmed = false } = stored ?? {};
       return {
-        song,
         decision: decisions[at]!,
         beside: genre === null ? null : { genre, confirmed, origin: stored?.origin ?? "" },
         incomplete: !isDecided(at),
       };
-    });
+    };
+    // Twice, as the pass comes back to a song once a later one proves who its artist is.
+    for (const at of [...songs.keys(), ...songs.keys()]) {
+      if (isDecided(at)) continue;
+      failures[at] = failing = [];
+      await classify(at);
+    }
+    for (const source of failures.flat()) failed(source);
+    const outcomes = [...songs.keys()].map(outcomeOf);
+
+    /** [at] classified again with its own genre taken out of what Wikidata said of its artist. */
+    const withoutStatement = async (at: number): Promise<ReplayedOutcome | null> => {
+      const recording = recordings[at]!;
+      const key = genreRecordingKey(recording) ?? `copy:${trackGenreCopy(ids[at]!)}`;
+      const artistKey = genreArtistKey(recording);
+      const answers = genreAnswers(db, key);
+      const others = artistKey === null ? [] : provenArtistsNamed(db, artistKey, key);
+      const changed = genreArtistIds(recording, answers, others).flatMap((artist) => {
+        const answer = genreArtistAnswer(db, artist, "wikidata");
+        if (answer?.source !== "wikidata") return [];
+        const { songs: stated } = answer.finding;
+        if (wikidataStatedGenres(stated, recording).length === 0) return [];
+        const kept = stated.filter((it) => wikidataStatedGenres([it], recording).length === 0);
+        return [{ artist, answer, kept }];
+      });
+      if (changed.length === 0) return null;
+      for (const { artist, answer, kept } of changed)
+        keepGenreArtistAnswer(db, artist, {
+          ...answer,
+          finding: { ...answer.finding, songs: kept },
+        });
+      await classify(at);
+      const outcome = outcomeOf(at);
+      // The store as it was, for the songs after this one.
+      for (const { artist, answer } of changed) keepGenreArtistAnswer(db, artist, answer);
+      const text = (value: string) => `'${value.replaceAll("'", "''")}'`;
+      const known = answers.map((answer) => text(answer.source)).join(", ");
+      db.run(
+        `DELETE FROM genre_source_answers WHERE recording = ${text(key)} AND source NOT IN (${known})`,
+      );
+      await classify(at);
+      return outcome;
+    };
+    failing = [];
+    const hidden: (ReplayedOutcome | null)[] = [];
+    for (const [at, song] of songs.entries())
+      hidden.push(hideStatement(song) ? await withoutStatement(at) : null);
+    return songs.map((song, at) => ({ song, ...outcomes[at]!, hidden: hidden[at]! }));
   } finally {
     closeTestDatabase(db);
   }
@@ -179,12 +236,20 @@ const replayLibrary = async (
 
 /**
  * Classifies every song of [sample], each Library in a store of its own, as its device would.
- * Without [deezerGenres], Deezer only tells who an artist is.
+ * Without [deezerGenres], Deezer only tells who an artist is. The songs [hideStatement] picks are
+ * classified a second time with the genre Wikidata states on them hidden (`ReplayedSong.hidden`);
+ * the artist's genres and other songs stay, and the sources that are then asked answer as recorded.
  */
 export const replayGenres = async (
   sample: readonly SampleSong[],
   answers: ReadonlyMap<string, RecordedAnswer>,
-  { deezerGenres = true }: { readonly deezerGenres?: boolean } = {},
+  {
+    deezerGenres = true,
+    hideStatement = () => false,
+  }: {
+    readonly deezerGenres?: boolean;
+    readonly hideStatement?: (song: SampleSong) => boolean;
+  } = {},
 ): Promise<GenreReplay> => {
   const network = recordedNetwork(answers);
   const failed: Record<string, number> = {};
@@ -202,6 +267,7 @@ export const replayGenres = async (
             failed[source] = (failed[source] ?? 0) + 1;
           },
           deezerGenres,
+          hideStatement,
         )),
       );
   } finally {

@@ -296,31 +296,44 @@ This runs the working tree's own classifier (`createGenreClassifier` with `devic
 source the apps ask) over a frozen private sample, each Library in an in-memory store of its own. The
 network is replaced by recorded answers. It prints totals only, for the sample's genres ("today") and
 the classifier's ("branch"), and writes them to `report.json`. An error names its kind, never a row or
-a path. On 10,890 songs it takes about a minute on an idle machine.
+a path.
 
-A song's genres are its own and the one stored beside them, confirmed or probable. Add
-`--without-deezer-genres` to measure Deezer telling only who the artist is.
+One command measures both variants: with Deezer's genres, and with Deezer telling only who the artist
+is. Each runs in a process of its own (`genre-replay-variant.ts`, about 1.3 GB), side by side when the
+machine has 5 GB free and in turn otherwise. On 10,890 songs a variant takes one to two minutes,
+depending on what else the machine does.
+
+A song's genres are its own and the one stored beside them, confirmed or probable.
 
 A request with no recorded answer fails its lookup, so the song counts as undecided and never as a
-miss. The run prints those requests by host and lists them in `missing-requests.json`. An artist
+miss. The run prints those requests by host and lists both variants' in `missing-requests.json`. An artist
 lookup is asked only after a track lookup answers, so recording takes a few rounds: answer the list,
 run again, and stop when it is empty. Read "Any genre" as a lower bound until then.
 
 ### Figures
 
 - **Any genre:** confirmed and probable ones, out of every copy.
-- **Specific, a second source supports it:** a specific genre is any but the broad ones listed in
+- **Specific, supported (plain):** a specific genre is any but the broad ones listed in
   `genre-accuracy.ts`. It is supported when it is exact or related to the genre Wikidata states for
   the song, when Wikidata's artist genres hold it or its family, or when at least two other songs by
   the artist in the Last.fm index carry it and they are at least 20% of those songs. A genre taken
   from Wikidata's artist genres can't be supported by them: it needs Last.fm (those songs, or 30% of
   them in its family) or the family of the song's own tag.
-- **Compared with the song's genre on Wikidata:** the first specific genre, or the broad one without
+- **Specific, another source supports it:** the plain figure less the songs whose genre is backed
+  only by the source that gave it, which three rows count apart. The genre's stored origin, or the
+  decision's evidence, says who gave it. A genre from Wikidata, the song's or the artist's, needs
+  Last.fm or the tag, as above; one from Last.fm needs Wikidata. When a decision used two sources,
+  neither backs it, since it doesn't say which gave the genre.
+- **Against the song's genre on Wikidata (plain):** the first specific genre, or the broad one without
   any. It is exact, related (one Core family, or one wide kind of music) or contradicts. Remixes, live
   takes and other versions are left out, and a video in several Libraries counts once.
+- **The same, that genre hidden from Wave:** a song that takes its genre from Wikidata's statement
+  always agrees with it. Here each of those songs is classified again with its own statement hidden;
+  the artist's genres and other songs stay, and the sources then asked answer as recorded.
 
 Songs that share an artist, directly or through other songs, are placed in the same half, the largest
-groups first. Tune on the tuning half and report the held-out one. The halves hold different artists,
+groups first. Tune on the tuning half with `--tuning`, which neither prints nor saves the other, and
+report the held-out one. The halves hold different artists,
 so compare "branch" with "today" inside one half, not one half with the other.
 
 ### Private input

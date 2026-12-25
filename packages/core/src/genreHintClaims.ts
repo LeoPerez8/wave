@@ -110,8 +110,8 @@ const isHomonym = (
 ): boolean => {
   if (catalogueTitles == null) return false;
   const catalogue = new Set(catalogueTitles.map(songTitleWords));
-  const listener = [recording, ...library.filter((known) => shareArtist(known.credit, artist))];
-  return !listener.some((known) => catalogue.has(songTitleWords(known.title)));
+  const has = (known: Credited) => catalogue.has(songTitleWords(known.title));
+  return !has(recording) && !library.some((it) => has(it) && shareArtist(it.credit, artist));
 };
 
 /**
@@ -144,9 +144,10 @@ export const artistLeansToBrazilianFunk = (
   const own = recordingKeyOf({ ...recording, album: recording.album ?? null });
   return library.some(
     (known) =>
+      // The genre first: it is the cheapest to tell, and few songs have it.
+      known.genres.some((genre) => genreFamily(genre)?.key === BRAZILIAN_FUNK_KEY) &&
       shareArtist(known.credit, recording.credit) &&
-      recordingKeyOf({ ...known, album: null }) !== own &&
-      known.genres.some((genre) => genreFamily(genre)?.key === BRAZILIAN_FUNK_KEY),
+      recordingKeyOf({ ...known, album: null }) !== own,
   );
 };
 

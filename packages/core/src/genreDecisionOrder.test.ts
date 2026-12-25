@@ -78,6 +78,21 @@ describe("one order of sources", () => {
     assert.deepEqual(decision.genres, ["Dance"]);
   });
 
+  test("a label many of the artist's songs carry gives way to their genres on Wikidata", () => {
+    const techno = lastFm("Techno", "Techno", "Techno", "Techno");
+    const answers = [apple("Reggae")];
+    const given = (...genres: string[]) =>
+      classify({ lastFm: techno, answers: [...answers, wikidata({ genres })] }).decision.genres;
+    assert.deepEqual(given("reggae", "ska"), ["Reggae"]);
+    assert.deepEqual(given("reggae", "house music"), ["Techno"]);
+    // Wikidata has nobody's genres, or none Wave has a label for: the artist's songs tell.
+    assert.deepEqual(given(), ["Techno"]);
+    assert.deepEqual(given("Christmas carol"), ["Techno"]);
+    // A broad label says too little to be wrong.
+    const pop = { lastFm: lastFm("Pop"), answers: [wikidata({ genres: ["reggae"] })] };
+    assert.equal(classify(pop).decision.outcome, "confirmed");
+  });
+
   test("then the artist's style, Apple's artist genre and Deezer's album, all probable", () => {
     const style = wikidata({ genres: ["synth-pop"] });
     const supported = lastFm(null, ...Array.from({ length: 5 }, () => "Synthpop"));
@@ -183,9 +198,61 @@ describe("a tag that is a refused Last.fm label", () => {
     }
   });
 
+  test("one the artist's songs carry is the listener's, whatever Wikidata says", () => {
+    const tag = { fileTag: ["Techno"], lastFm: lastFm("Techno", "Techno", "Techno") };
+    const answers = [wikidata({ genres: ["reggae"] }), apple("Reggae")];
+    const step = classify({ ...tag, answers });
+    assert.deepEqual([step.replacesTag, step.beside, step.ask], [false, null, []]);
+  });
+
   test("another precise tag is the listener's, and stays", () => {
     const step = classify({ ...refused, fileTag: ["Metalcore"], answers: [pop, apple("Dance")] });
     assert.deepEqual([step.replacesTag, step.beside, step.ask], [false, null, []]);
+  });
+});
+
+describe("the artist's most common precise Last.fm label", () => {
+  const rows = ["Rock", "Rock", "Rock", "Grunge", "Grunge", "Post-Grunge"];
+  const rock = wikidata({ genres: ["rock music"] });
+  const beside = (input: Partial<GenreClassificationInput>) =>
+    classify({ fileTag: ["Rock"], answers: [rock], lastFm: lastFm(null, ...rows), ...input })
+      .beside;
+
+  test("is a probable style beside a broad tag of its family", () => {
+    assert.deepEqual(beside({}), { genre: "Grunge", confirmed: false, origin: "last.fm-artist" });
+    // The song's own refused or missing label changes nothing.
+    assert.equal(beside({ lastFm: lastFm("Rock", ...rows) })?.genre, "Grunge");
+  });
+
+  test("isn't given outside the tag's family, or outside the artist's on Wikidata", () => {
+    const both = wikidata({ genres: ["rock music", "pop music"] });
+    assert.equal(beside({ fileTag: ["Pop"], answers: [both] }), null);
+    assert.equal(beside({ answers: [wikidata({ genres: ["pop music"] })] }), null);
+    assert.equal(beside({ answers: [] }), null);
+  });
+
+  test("comes after the artist's style on Wikidata, and before Apple's and Deezer's", () => {
+    const styled = wikidata({ genres: ["rock music", "hard rock"] });
+    assert.equal(beside({ answers: [styled] })?.genre, "Hard Rock");
+    assert.equal(
+      beside({ answers: [rock, appleArtist("Punk Rock"), deezer(["Hard Rock"])] })?.genre,
+      "Grunge",
+    );
+  });
+
+  test("is carried by at least two songs", () => {
+    assert.equal(beside({ lastFm: lastFm(null, "Rock", "Grunge", "Hard Rock") }), null);
+  });
+
+  test("a confirmed broad genre stands in for a missing tag", () => {
+    const step = beside({ fileTag: [], answers: [rock, apple("Rock")] });
+    assert.equal(step?.genre, "Grunge");
+    assert.equal(beside({ fileTag: [], answers: [rock, apple("Pop")] }), null);
+  });
+
+  test("isn't given for an uploader's credit", () => {
+    const upload = { ...recording, credit: "Neon Covers" };
+    assert.equal(beside({ recording: upload }), null);
   });
 });
 

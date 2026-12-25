@@ -19,6 +19,7 @@ import {
   requestKey,
   requestsByHost,
   type RecordedAnswer,
+  type ReplayedOutcome,
   type SampleSong,
 } from "./genre-replay.ts";
 
@@ -173,6 +174,68 @@ test("a recorded refusal is a failed lookup, and the song stays undecided", asyn
   assert.equal(replay.songs[0]!.incomplete, true);
 });
 
+/** Wikidata's answer about the band: its [genres], and a genre on each of its [songs]. */
+const wikidata = (genres: readonly string[], songs: Readonly<Record<string, string>>) => {
+  const entity = (id: string) => ({ value: `http://www.wikidata.org/entity/${id}` });
+  return answered(wikidataQueryUrl(wikidataArtistGenresQuery({ catalogue: "deezer", id: 5 })!), {
+    results: {
+      bindings: [
+        { item: entity("Q1"), genres: { value: genres.join("\n") } },
+        ...Object.entries(songs).map(([title, genre], at) => ({
+          item: entity("Q1"),
+          song: entity(`Q${at + 2}`),
+          titles: { value: title },
+          genres: { value: genre },
+          performers: { value: "1" },
+        })),
+      ],
+    },
+  });
+};
+
+test("a song's own stated genre is hidden from the classifier, and the rest it knows stays", async () => {
+  const blank = song();
+  const other = song({ title: "North Pier" });
+  const answers = recording([
+    ...deezer(blank, ["Rock"]),
+    ...deezer(other, ["Rock"]),
+    wikidata(["folk music"], { "Harbor Lights": "nu metal", "North Pier": "grunge" }),
+    ...apple(blank, "Reggae"),
+  ]);
+  const besides = async (hideStatement?: (of: SampleSong) => boolean) => {
+    const { songs, missing } = await replayGenres([blank, other], answers, { hideStatement });
+    const genresOf = (it: ReplayedOutcome | null) => it && [it.decision.genres, it.incomplete];
+    return { songs: songs.map((it) => [genresOf(it), genresOf(it.hidden)]), missing };
+  };
+  const plain = [
+    [["Nu Metal"], false],
+    [["Grunge"], false],
+  ];
+  const { songs, missing } = await besides();
+  assert.deepEqual(songs, [
+    [plain[0], null],
+    [plain[1], null],
+  ]);
+  assert.deepEqual(missing, []);
+
+  const hidden = await besides(() => true);
+  assert.deepEqual(
+    hidden.songs.map(([own]) => own),
+    plain,
+  );
+  // Apple, asked only now, answers for the first; it has no recorded answer for the second.
+  assert.deepEqual(hidden.songs[0]![1], [["Reggae"], false]);
+  assert.equal((hidden.songs[1]![1] as [unknown, boolean])[1], true);
+  assert.equal(requestsByHost(hidden.missing)["itunes.apple.com"]! > 0, true);
+  // Only the picked songs, and only those Wikidata states a genre for.
+  const one = await besides((of) => of.title === "North Pier");
+  assert.equal(one.songs[0]![1], null);
+  assert.notEqual(one.songs[1]![1], null);
+  const unknown = song({ title: "Slow Ferry", genre: "Folk" });
+  const none = await replayGenres([unknown], answers, { hideStatement: () => true });
+  assert.equal(none.songs[0]!.hidden, null);
+});
+
 test("each Library is a device of its own", async () => {
   // A cover takes the genre of the original only where the listener has the original.
   const original = song({ genre: "Folk" });
@@ -259,15 +322,26 @@ test("the commands import saved answers and print totals, with no title, artist 
     assert.equal(status, 0);
     assert.match(
       output,
-      /Requests with no recorded answer: query\.wikidata\.org 1, itunes\.apple\.com \d+/,
+      /Requests with no recorded answer, with Deezer's genres: query\.wikidata\.org 1, itunes\.apple\.com \d+/,
     );
-    assert.match(output, /All songs: 2 songs/);
+    assert.match(output, /All songs, with Deezer's genres: 2 songs/);
+    assert.match(output, /All songs, without Deezer's genres: 2 songs/);
     assert.match(output, /Any genre +1 \(50\.0%\) +2 \(100\.0%\)/);
-    assert.match(output, /supports it +1 \(50\.0%\) +1 \(50\.0%\)/);
+    assert.match(output, /supported \(plain\) +1 \(50\.0%\) +1 \(50\.0%\)/);
     const dir = join(pilot, "genre-replay");
     const report = readFileSync(join(dir, "report.json"), "utf8");
-    assert.deepEqual(JSON.parse(report).all.today.fit, { exact: 1, related: 0, contradicts: 0 });
+    assert.deepEqual(JSON.parse(report).withDeezerGenres.all.today.fit, {
+      exact: 1,
+      related: 0,
+      contradicts: 0,
+    });
     assert.doesNotMatch(report, /Harbor|Lanterns|North Pier/);
+
+    const tuning = run("./measure-genre-replay.ts", "--tuning");
+    assert.match(tuning.output, /Tuning half/);
+    assert.doesNotMatch(tuning.output, /Held-out|All songs/);
+    const saved = JSON.parse(readFileSync(join(dir, "report.json"), "utf8")).withDeezerGenres;
+    assert.deepEqual([saved.heldOut, saved.all], [undefined, undefined]);
 
     // A parse error quotes the text it stopped at.
     writeFileSync(join(dir, "answers-recorded.jsonl"), "Harbor Lights\n");

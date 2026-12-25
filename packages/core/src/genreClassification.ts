@@ -33,6 +33,7 @@ import { deezerAlbumGenreClaim } from "./lyricsAndGenre.ts";
 import { isNoiseRecording } from "./noiseRecordings.ts";
 import { recordingKeyOf, type RecordingMatchSide } from "./recordingMatch.ts";
 import {
+  commonStyle,
   provenArtistIds,
   supportedStyles,
   wikidataGenreLabels,
@@ -50,7 +51,7 @@ export type GenreRecording = RecordingMatchSide;
  * The version of the classification's rules: the evidence rules and how source names are read.
  * A stored classification of another version is decided again from its cached answers.
  */
-export const GENRE_CLASSIFICATION_RULES = `${GENRE_EVIDENCE_RULES}.6`;
+export const GENRE_CLASSIFICATION_RULES = `${GENRE_EVIDENCE_RULES}.7`;
 
 /** What Deezer said about a recording (`deezer` source). */
 export interface DeezerGenreFinding {
@@ -484,17 +485,55 @@ const NOISE_DECISION: GenreDecision = {
 
 const LAST_FM_RIGHTS = "Last.fm 2020 dataset, shipped with Wave.";
 
-/** The label the Last.fm index gives [input]'s song and whether it fits the artist. */
-const lastFmLabel = ({
-  lastFm,
-  answers,
-}: GenreClassificationInput): { readonly label: string; readonly fits: boolean } | null => {
-  if (lastFm?.label == null) return null;
-  const { label, others } = lastFm;
-  const known = answers.flatMap((answer) =>
+/** The artist's genres on Wikidata, as Wave's labels. */
+const artistLabels = (answers: readonly GenreSourceAnswer[]): string[] =>
+  answers.flatMap((answer) =>
     answer.source === "wikidata" ? wikidataGenreLabels(answer.finding.genres) : [],
   );
-  return { label, fits: artistSupportsGenre(label, others, known) };
+
+/** The label the Last.fm index gives a song. */
+interface LastFmLabel {
+  readonly label: string;
+  /** The artist's songs or genres support it: a tag that equals it is the listener's. */
+  readonly supported: boolean;
+  /**
+   * It is the song's genre: it fits the artist's genres on Wikidata or, without any, is supported.
+   * Listeners' labels on the artist's other songs can repeat one mistake.
+   */
+  readonly fits: boolean;
+}
+
+const lastFmLabel = ({ lastFm, answers }: GenreClassificationInput): LastFmLabel | null => {
+  if (lastFm?.label == null) return null;
+  const { label, others } = lastFm;
+  const known = artistLabels(answers);
+  const supported = artistSupportsGenre(label, others, known);
+  return {
+    label,
+    supported,
+    fits: known.length === 0 ? supported : artistSupportsGenre(label, [], known),
+  };
+};
+
+/** The artist's most common precise label in the Last.fm index (`commonStyle`), about the artist. */
+const lastFmStyleClaims = (input: GenreClassificationInput): readonly GenreClaim[] => {
+  const { recording, lastFm, answers, fileTag, library = [] } = input;
+  const style = commonStyle(lastFm?.others ?? [], artistLabels(answers), fileTag ?? []);
+  if (style === null) return [];
+  const claim = guardedArtistClaim(
+    {
+      source: "last.fm",
+      origin: "last.fm-artist",
+      version: String(LAST_FM_YEAR),
+      rights: LAST_FM_RIGHTS,
+      genres: sourceGenreLabels([style], funkSignalsOf(recording, library, answers)).genres,
+    },
+    recording.credit,
+    null,
+    recording,
+    library,
+  );
+  return claim === null ? [] : [claim];
 };
 
 /** The sources whose answers count first (after the Last.fm index); Deezer is the last. */
@@ -504,7 +543,8 @@ const CLAIM_ORDER = ["wikidata", "apple", "apple-artist", "deezer"] as const;
  * Every claim about [input]'s recording, the strongest first: the ones that confirm (the Last.fm
  * label that fits the artist, the genre Wikidata states on the song, Apple's), the probable ones
  * about the recording itself (the known song a derived work names, a funk name's hint), then
- * those about its artist or album, in `CLAIM_ORDER`.
+ * those about its artist or album: the artist's style on Wikidata, their most common one on
+ * Last.fm, and the rest in `CLAIM_ORDER`.
  */
 const claimsInOrder = (
   input: GenreClassificationInput,
@@ -532,7 +572,8 @@ const claimsInOrder = (
     const answer = answers.find((it) => it.source === name);
     if (answer === undefined) return [];
     const others = answers.filter((other) => other !== answer);
-    return genreClaimsOf(answer, recording, library, others, input);
+    const claims = genreClaimsOf(answer, recording, library, others, input);
+    return name === "wikidata" ? [...claims, ...lastFmStyleClaims(input)] : claims;
   });
   const rank = (claim: GenreClaim) => (claim.reliable ? 0 : claim.scope === "recording" ? 1 : 2);
   return [...lastFm, ...derivedGenreClaims(recording, library), ...given].sort(
@@ -579,7 +620,7 @@ export const classifyGenre = (
   const refused =
     own.reason === "fileTag" &&
     own.genres.length === 1 &&
-    lastFm?.fits === false &&
+    lastFm?.supported === false &&
     isSameGenreLabel(own.genres[0]!, lastFm.label);
   if (own.local && !refused && (own.reason === "manualPrimary" || !own.genres.every(isBroadGenre)))
     return done(own);
