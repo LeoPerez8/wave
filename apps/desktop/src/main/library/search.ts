@@ -5,6 +5,7 @@
 import {
   createSearchCatalog,
   findLyricMatch,
+  genreSearchNames,
   isLyricPhraseQuery,
   normalizeSearchText,
   topNamedSong,
@@ -66,7 +67,12 @@ const playlistHit = (playlist: PlaylistRow): Hit => ({
   id: playlist.id,
   name: playlist.name,
 });
-const genreHit = (genre: GenreRow): Hit => ({ kind: "genre", id: genre.id, name: genre.name });
+const genreHit = (genre: GenreRow): Hit => ({
+  kind: "genre",
+  id: genre.id,
+  name: genre.name,
+  also: genreSearchNames(genre.name),
+});
 
 const read = (db: LibraryDatabase): Record<Source, readonly Hit[]> => ({
   artists: listArtistsSync(db).map(artistHit),

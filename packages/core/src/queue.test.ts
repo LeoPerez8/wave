@@ -293,6 +293,18 @@ describe("Play Next and Add to Queue", () => {
     assert.equal(show(state), "a [b] c d x y e");
   });
 
+  test("Add to Queue follows the last dropped song, even with a context song between drops", () => {
+    const playing = start("a b c d", 0);
+    const [a, b, c] = ["a", "b", "c"].map((trackId) => keyOf(playing, trackId));
+    const state = apply(
+      playing,
+      { type: "addToQueue", trackIds: ["d"], at: { after: b!, before: c! } },
+      { type: "addToQueue", trackIds: ["c"], at: { after: a!, before: b! } },
+      { type: "addToQueue", trackIds: ["b"] },
+    );
+    assert.equal(show(state), "[a] c b d b c d");
+  });
+
   test("on an empty queue they start playing the tracks", () => {
     for (const type of ["playNext", "addToQueue"] as const) {
       const { state, playback } = reduceQueue(EMPTY_QUEUE, { type, trackIds: ["x", "y"] });
@@ -999,7 +1011,7 @@ describe("clear Up Next", () => {
     commands.reduce((current, command) => reduceQueue(current, command).state, state);
 
   test("empties Up Next and leaves History and the playing song as they were", () => {
-    const playing = run(start("a b c d e", 2), { type: "playNext", trackIds: ["q"] });
+    const playing = start("a b c d e", 2);
     const { state, playback } = reduceQueue(playing, { type: "clearUpNext" });
     assert.equal(show(state), "a b [c]");
     assert.equal(playback, "keep");
@@ -1054,11 +1066,11 @@ describe("clear Up Next", () => {
     assert.equal(run(state, { type: "append", trackIds: ["x"] }).entries.length, 6);
   });
 
-  test("Undo keeps songs lined up since the clear, after the Up Next it puts back", () => {
+  test("Undo keeps songs lined up since the clear next, ahead of the Up Next it puts back", () => {
     const before = start("a b c", 0);
     const cleared = run(before, { type: "clearUpNext" }, { type: "addToQueue", trackIds: ["q"] });
     const { state } = reduceQueue(cleared, { type: "undoClearUpNext", before });
-    assert.equal(show(state), "[a] b c q");
+    assert.equal(show(state), "[a] q b c");
     const keys = new Set(state.entries.map((entry) => entry.key));
     assert.equal(keys.size, state.entries.length);
     assert.ok(state.nextKey > Math.max(...[...keys].map(Number)));
@@ -1188,7 +1200,7 @@ describe("undoing a removal from Up Next", () => {
       ),
       "[a] c d b e",
     );
-    assert.equal(show(undone(before, "b", { type: "playNext", trackIds: ["x"] })), "[a] b x c d e");
+    assert.equal(show(undone(before, "b", { type: "playNext", trackIds: ["x"] })), "[a] x b c d e");
   });
 
   test("with no earlier neighbour left, a song goes before the nearest later one", () => {

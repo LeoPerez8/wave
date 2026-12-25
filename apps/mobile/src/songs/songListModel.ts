@@ -18,7 +18,7 @@ export function nativeSongRowPresentation(
   return {
     id,
     title: row.title,
-    detail: row.secondLine,
+    detail: [row.secondLine, row.secondLineNote].filter(Boolean).join(" · "),
     description: row.accessibilityLabel,
     covers: cover ? [cover] : [],
     dimmed: row.dimmed,
@@ -63,6 +63,8 @@ export const songRowPresentation = (
         ? credit.videoId
         : undefined,
     secondLine: view.secondLine,
+    /** Ends the second line whole, the credit before it cut short first ("Probable"). */
+    secondLineNote: view.secondLineNote,
     oneLine: view.oneLine,
     trailingText: view.trailingText,
     explicit: view.badges.explicit,

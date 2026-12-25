@@ -5,12 +5,15 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { Database } from "@wave/client";
 import { addTrack, type TestDatabase } from "@wave/client/testing";
+import { keepTaggedTrackDecision } from "@wave/client/db/genreClassifications";
 import { createPlaylist } from "@wave/client/db/playlists";
 import type { LibraryDatabase } from "@wave/client/db/database";
+import { sql } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import type { BrowseScope } from "../../shared/browse.ts";
 import { libraryLayer } from "../database.ts";
+import { readDesktopLanguage } from "../language.ts";
 import { migratedLibraryFile } from "../testLibrary.ts";
 import {
   browseLetter,
@@ -173,5 +176,50 @@ test("Select All on a list of lists Find narrows checks only the rows it finds",
       );
     assert.equal(menu("beyo").count, 1);
     assert.equal(menu().count, 3);
+  });
+});
+
+test("a genre lists, counts and finds the songs it is only probable for, marked", async () => {
+  await withLibrary((db) => {
+    const songs = library(db);
+    keepTaggedTrackDecision(db, songs.halo, {
+      recording: "r",
+      rules: "1",
+      beside: { genre: "Synthpop", confirmed: false, origin: "wikidata" },
+    });
+    const genres = browseLibrary(db, { kind: "genres" }, 0, 50).items;
+    assert.deepEqual(
+      genres.map((genre) => [genre.title, genre.count]),
+      [
+        ["Pop", 2],
+        ["Soul", 1],
+        ["Synthpop", 1],
+      ],
+    );
+    const id = genres[2]!.id;
+    const scope: BrowseScope = { kind: "genre", id };
+    const page = browseLibrary(db, scope, 0, 50);
+    assert.deepEqual(
+      page.items.map((row) => [row.title, row.genre, row.probable]),
+      [["Halo", "Pop", true]],
+    );
+    assert.equal(page.hero?.count, 1);
+    assert.deepEqual(browseTrackIds(db, scope), [String(songs.halo)]);
+    assert.deepEqual(titles(db, { ...scope, find: "diva" }), []);
+    const pop = browseLibrary(db, { kind: "genre", id: genres[0]!.id }, 0, 50);
+    assert.ok(pop.items.every((row) => row.probable === false));
+  });
+});
+
+test("sleep noise is listed, sorted and found as Noise in the window's language", async () => {
+  await withLibrary((db) => {
+    library(db);
+    add(db, { title: "Rain", artist: "Quiet Rooms", genre: "Sleep Noise" });
+    db.run(sql`UPDATE genres SET key = 'sleep noise' WHERE name = 'Sleep Noise'`);
+    readDesktopLanguage(db, ["pt-BR"]);
+    assert.deepEqual(titles(db, { kind: "genres" }), ["Pop", "Ruído", "Soul"]);
+    assert.deepEqual(titles(db, { kind: "genres", find: "ruido" }), ["Ruído"]);
+    readDesktopLanguage(db, ["en"]);
+    assert.deepEqual(titles(db, { kind: "genres" }), ["Noise", "Pop", "Soul"]);
   });
 });

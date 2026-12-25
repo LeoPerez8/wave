@@ -76,6 +76,7 @@ export const getGenreSync = (db: Database, id: number): GenreDetail | null => {
     .get();
   if (genre === undefined) return null;
   const songs = selectGenreSongs(db, id);
+  if (songs.length === 0) return null;
   return { genre: { ...genre, trackCount: songs.length }, songs };
 };
 
@@ -209,17 +210,18 @@ export const albumsByIds = (db: Database, ids: readonly number[]) =>
 export const linkEntries = (db: Database, at: number) =>
   db.transaction((tx) => linkPlaylistEntries(tx, at));
 
+/** Library › Genres: each genre with the songs its page lists, those it is only probable for too. */
 export const listGenres = (db: Database) => {
-  const { genres, tracks } = schema;
+  const { genres, genreOrder } = schema;
   return db
     .select({
       id: genres.id,
       name: genres.name,
       sort: genres.sort,
-      trackCount: sql<number>`count(${tracks.id})`,
+      trackCount: sql<number>`count(${genreOrder.id})`,
     })
     .from(genres)
-    .innerJoin(tracks, eq(tracks.genreId, genres.id))
+    .innerJoin(genreOrder, eq(genreOrder.genreId, genres.id))
     .groupBy(genres.id)
     .orderBy(asc(genres.sort), asc(genres.id))
     .all();

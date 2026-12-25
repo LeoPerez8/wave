@@ -87,6 +87,14 @@ test("the main screens and every Settings route have named scenarios", () => {
     "related-loading": "/",
     "related-failed": "/",
     "related-selecting": "/",
+    "now-playing-from-playlist": "/",
+    "now-playing-from-long-name": "/",
+    "now-playing-from-magic": "/",
+    "now-playing-from-added": "/",
+    "now-playing-from-album": "/",
+    "up-next-added": "/",
+    "up-next-added-magic": "/",
+    "up-next-added-alone": "/",
     "up-next-removed": "/",
     "up-next-removed-several": "/",
     library: "/library",
@@ -181,6 +189,16 @@ test("Adjust recommendations' card has its Mood states on Home (#2088)", () => {
 
 test("a genre's page has its Find field, matches and no-match states (#2663)", () => {
   for (const name of ["genre", "genre-find", "genre-find-none"])
+    assert.equal(canvasScenario(name)?.route, "/library/genres", name);
+});
+
+test("Genres and a genre's page are there with and without probable songs (#2813)", () => {
+  for (const name of [
+    "genres-with-probable",
+    "genres-without-probable",
+    "genre-with-probable",
+    "genre-without-probable",
+  ])
     assert.equal(canvasScenario(name)?.route, "/library/genres", name);
 });
 

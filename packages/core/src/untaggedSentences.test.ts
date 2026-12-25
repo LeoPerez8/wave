@@ -14,19 +14,18 @@ const NAMES = new Set(["name", "names", "title", "seed", "guest", "value0", "val
 /** Sentences whose such argument is an artist or an album, or may be. */
 const TRANSLATED = new Set([
   "discover.mixTitle.name",
-  "dj.albumTile.title",
   "dj.artistTile.name",
   "dj.removeFromSelection.name",
   "home.djCard.selection.names",
   "library.albumLabel.title",
   "library.artistLabel.name",
-  "library.coverLabel.title",
   "library.coverOf.title",
   "library.followArtist.name",
   "library.followState.name",
   "library.goTo.name",
   "library.viewCover.title",
   "playbackText.nowPlayingValueValue.value1",
+  "playbackText.playingFromName.name",
   "playbackText.removeValueFromRecentSearches.value0",
 ]);
 /**
@@ -44,7 +43,6 @@ const AS_WRITTEN = [
   "discover.pageOf",
   "discover.saved",
   "discover.startMagicQueue.title",
-  "dj.genreTile",
   "dj.personTile",
   "fixSongs",
   "home.djCard.jam",

@@ -137,6 +137,7 @@ export type { ScreenSwipe, SkipDirection, SkipSwipe } from "./swipe.ts";
 export { toastDuration, toastSwipeDismisses } from "./toast.ts";
 export type { ToastSwipe } from "./toast.ts";
 export {
+  addedByYou,
   EMPTY_QUEUE,
   REAL_SHUFFLE,
   RESTART_THRESHOLD_MS,
@@ -325,12 +326,24 @@ export {
   dragInGroup,
   reorderGridShift,
   reorderGridTarget,
+  reorderLanding,
   reorderScrollSpeed,
   reorderShift,
+  reorderSlot,
+  reorderSlotTarget,
+  reorderSlotTop,
   reorderTarget,
   withinDragGroup,
 } from "./reorder.ts";
-export type { ReorderDrag, ReorderEdge, ReorderGridDrag, ReorderRow } from "./reorder.ts";
+export type {
+  ReorderDrag,
+  ReorderEdge,
+  ReorderGridDrag,
+  ReorderHeading,
+  ReorderRow,
+  ReorderSlotDrag,
+  ReorderSlotMove,
+} from "./reorder.ts";
 export {
   isOpenedSong,
   openedPageTap,
@@ -828,6 +841,7 @@ export {
   detailPath,
   inLibraryStack,
   isDetailPath,
+  libraryPagePath,
   linkPath,
   playlistAddSongsPath,
   tabOfPath,
@@ -1519,6 +1533,7 @@ export { magicBatchLine } from "./magicBatchReport.ts";
 export type { MagicBatchOutcome, MagicBatchReport, MagicSourceCount } from "./magicBatchReport.ts";
 export {
   magicOpenedBy,
+  magicPicksFollowing,
   magicPlay,
   magicPlayLine,
   magicPlaySummary,
@@ -3305,7 +3320,7 @@ export type {
 } from "./albumMenu.ts";
 export type { DownloadSlotAction, DownloadSlotFacts, SlotRow } from "./collectionMenu.ts";
 export type { CollectionKind } from "./itemActions.ts";
-export { mixSectionOfId, mixSeedArtists } from "./discoverMixes.ts";
+export { discoverMixPath, mixSectionOfId, mixSeedArtists } from "./discoverMixes.ts";
 export { downloadJobKind } from "./downloadJobKind.ts";
 export type { DownloadJobKind } from "./downloadJobKind.ts";
 export { downloadListRows, dropDownload, movableGroups } from "./downloadRows.ts";
@@ -4305,6 +4320,8 @@ export type {
   SignInInvitation,
 } from "./firstRun.ts";
 export { queueContinuation, continueMagicQueue } from "./queueContinuation.ts";
+export { isPlayingFromPage, playingFrom } from "./playingFrom.ts";
+export type { PlayingFrom, PlayingFromPage } from "./playingFrom.ts";
 export { readContinueQueue, writeContinueQueue } from "./queueContinuationSetting.ts";
 export {
   availableMagicSongs,
@@ -4358,6 +4375,7 @@ export {
   type LanguageChoice,
 } from "./languageChoice.ts";
 export { displayNames, displayTag } from "./displayTag.ts";
+export { genreSearchNames, shownGenre } from "./genreNames.ts";
 export { duplicatePlaylistEntries, playlistEntrySong, sameEntrySong } from "./oneEntryPerSong.ts";
 export type { DuplicateCandidate, EntrySong } from "./oneEntryPerSong.ts";
 export { collaborativeEntryMatcher, libraryEntryFields } from "./collaborativeEntry.ts";

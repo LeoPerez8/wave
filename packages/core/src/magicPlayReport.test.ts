@@ -10,6 +10,7 @@ import {
   MAGIC_STARTS,
   magicArtistKey,
   magicOpenedBy,
+  magicPicksFollowing,
   magicPlay,
   magicPlayLine,
   magicPlaySummary,
@@ -28,6 +29,7 @@ import {
   type MagicSession,
   type MagicSong,
   type PlayEnd,
+  type QueueCommand,
 } from "./index.ts";
 
 const song = (trackId: string, genre: string | null = null): MagicSong => ({
@@ -275,6 +277,35 @@ test("a queue that opens on a batch's song calls it the first, and the rest keep
   const session = restarted(magicOpenedBy(batch, opening));
   assert.equal(magicPlay(session, playOf(session, opening))?.at, "first");
   assert.deepEqual(magicPlay(session, playOf(session, other))?.at, { batch: 1, place: 2 });
+});
+
+test("a pick keeps its place under the track its song goes on as", () => {
+  const session = withBatch(started(), [song("2"), song("3")]);
+  const queue = reduceQueue(EMPTY_QUEUE, {
+    type: "play",
+    trackIds: ["1", "2", "3"],
+    context: { kind: MAGIC_QUEUE_CONTEXT, id: session.id },
+  }).state;
+  const swaps: QueueCommand[] = [
+    { type: "filesStreamed", becomes: new Map([["2", "yt:two"]]) },
+    { type: "streamPlaying", trackId: "2", becomes: "yt:two" },
+    { type: "settled", trackId: "2", becomes: "yt:two" },
+    { type: "jumpTo", key: "2", becomes: "yt:two" },
+  ];
+  for (const command of swaps) {
+    const followed = restarted(magicPicksFollowing(session, queue, command));
+    const place = magicPlay(session, playOf(session, "2"))?.at;
+    assert.deepEqual(magicPlay(followed, playOf(followed, "yt:two"))?.at, place, command.type);
+    // An Undo can bring the song back as it was.
+    assert.deepEqual(magicPlay(followed, playOf(followed, "2"))?.at, place, command.type);
+  }
+  const others: QueueCommand[] = [
+    { type: "next" },
+    { type: "settled", trackId: "2", becomes: null },
+    { type: "filesStreamed", becomes: new Map([["9", "yt:nine"]]) },
+  ];
+  for (const command of others)
+    assert.equal(magicPicksFollowing(session, queue, command), session, command.type);
 });
 
 test("a DJ session names its start, and its opening song is the first", () => {

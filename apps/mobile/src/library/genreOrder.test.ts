@@ -22,8 +22,8 @@ import {
   createGenreOrderLoad,
   readGenreFindTexts,
   readGenreOrder,
+  type GenreSongOrder,
 } from "./genreOrder.ts";
-import type { SongOrder } from "@wave/client";
 
 const root = fileURLToPath(new URL("../../../../", import.meta.url));
 
@@ -125,7 +125,7 @@ test("a change to the genre mid-read starts its order again, never mixing two or
 });
 
 test("the whole order waits for the screen to settle, unless an action needs it first", async () => {
-  const whole: SongOrder = { ids: [1, 2], missing: [], spine: [] };
+  const whole: GenreSongOrder = { ids: [1, 2], missing: [], probable: [], spine: [] };
   let reads = 0;
   let settle!: () => void;
   const settled = Effect.callback<void>((resume) => {
@@ -181,7 +181,7 @@ test("the whole order waits for the screen to settle, unless an action needs it 
 
 test("leaving a genre invalidates even an already cached order", async () => {
   const load = createGenreOrderLoad({
-    read: Effect.succeed({ ids: [1], missing: [], spine: [] }),
+    read: Effect.succeed({ ids: [1], missing: [], probable: [], spine: [] }),
     settled: Effect.void,
     run: (effect, signal) => runTestPromise(effect, { signal }),
   });
@@ -218,13 +218,13 @@ test("Select All reads complete action rows a page a turn, skipping deleted song
 });
 
 test("a late order from a closed genre never publishes, even if its runner ignores abort", async () => {
-  const oldOrder: SongOrder = { ids: [99], missing: [], spine: [] };
-  let resolve!: (order: SongOrder) => void;
+  const oldOrder: GenreSongOrder = { ids: [99], missing: [], probable: [], spine: [] };
+  let resolve!: (order: GenreSongOrder) => void;
   const load = createGenreOrderLoad({
     read: Effect.succeed(oldOrder),
     settled: Effect.void,
     run: () =>
-      new Promise<SongOrder>((answer) => {
+      new Promise<GenreSongOrder>((answer) => {
         resolve = answer;
       }),
   });
@@ -243,8 +243,8 @@ const run = <A, E>(effect: Effect.Effect<A, E>, signal: AbortSignal) =>
 
 /** A large genre's order takes a few turns to read: here it arrives when the test says. */
 const heldLoad = () => {
-  let arrive!: (order: SongOrder) => void;
-  const read = new Promise<SongOrder>((resolve) => (arrive = resolve));
+  let arrive!: (order: GenreSongOrder) => void;
+  const read = new Promise<GenreSongOrder>((resolve) => (arrive = resolve));
   const load = createGenreOrderLoad({
     read: Effect.promise(() => read),
     settled: Effect.void,
@@ -254,8 +254,8 @@ const heldLoad = () => {
 };
 
 test("Play, Shuffle or a tap pressed before the whole order arrives plays the genre's order after a change", async () => {
-  const oldOrder: SongOrder = { ids: [3, 2, 1], missing: [], spine: [] };
-  const newOrder: SongOrder = { ids: [1, 2, 3], missing: [], spine: [] };
+  const oldOrder: GenreSongOrder = { ids: [3, 2, 1], missing: [], probable: [], spine: [] };
+  const newOrder: GenreSongOrder = { ids: [1, 2, 3], missing: [], probable: [], spine: [] };
   // The new load shows in the commit that lets the old one go, or after the opening
   // is read again (a sort change shows no load in between).
   for (const between of ["same commit", "opening read again"] as const) {
@@ -300,13 +300,13 @@ test("a press on a let-go order ends when the screen closes, and a failed read i
       run,
     }),
   );
-  let answered: SongOrder | null | undefined;
+  let answered: GenreSongOrder | null | undefined;
   void failing.whole().then((order) => (answered = order));
   await new Promise((resolve) => setTimeout(resolve, 0));
   assert.equal(answered, null, "the press ends with the failed read");
   failing.show(
     createGenreOrderLoad({
-      read: Effect.succeed({ ids: [1], missing: [], spine: [] }),
+      read: Effect.succeed({ ids: [1], missing: [], probable: [], spine: [] }),
       settled: Effect.void,
       run,
     }),
@@ -339,7 +339,7 @@ test("what finds a genre's songs is read a slice a turn, by a seek, for every so
     assert.ok(read.queries.every((query) => query.rows <= 40));
     for (const [index, { plan }] of read.queries.entries()) {
       // Each slice after the first seeks past the last song read.
-      const seek = `INDEX tracks_genre_idx (genre_id=?${index === 0 ? "" : " AND rowid>?"})`;
+      const seek = `INDEX genre_order_song (genre_id=?${index === 0 ? "" : " AND id>?"})`;
       assert.ok(plan[0]?.includes(seek), plan.join(" | "));
       assert.ok(
         plan.every((step) => !step.includes("TEMP B-TREE")),

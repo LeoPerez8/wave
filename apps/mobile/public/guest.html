@@ -600,7 +600,6 @@
       quota: "YouTube Music search unavailable now.",
       notification: (name, title) => `Request from ${name}: ${title}`,
       intro: "Choose a song for the party.",
-      slot: "Now Playing buttons",
       title: "Party Requests",
       menuLine: "Guests on your Wi-Fi request songs",
       startOnWifi: (network, ytMusic) =>
@@ -623,9 +622,10 @@
       showCover: "Show Cover",
       qrLead: "Point a camera here to request songs",
       qrLabel: (address) => `QR code for ${address}`,
-      onWifi: (network) => (network === null ? "Wi-Fi" : `Wi-Fi ${network}`),
-      onHotspot: "This phone's hotspot",
-      qrPlace: (network, address) => `${network} · ${address}`,
+      copyLinkOnWifi: (network) =>
+        `Copy the party's link for guests on ${network === null ? "this Wi-Fi" : `the Wi-Fi ${network}`}`,
+      copyLinkOnHotspot: "Copy the party's link for guests on this phone's hotspot",
+      shareQr: "Share the QR code and the party's link",
       end: "End",
       endTitle: "End the party?",
       endMessage: (waiting, approved) => {
@@ -642,8 +642,6 @@
       ended: (requested, played) =>
         `Party ended · ${requested === 1 ? "1 request" : `${requested} requests`}, ${played} played`,
       waitingHead: (waiting) => `Requests · ${waiting} waiting`,
-      requestedBy: (name) => `requested by ${name}`,
-      requestedByMore: (name, more) => `by ${name} +${more}`,
       requestLine: (guest, more, credit) =>
         `${more === 0 ? guest : `${guest} +${more}`} · ${credit}`,
       playedAgo: (minutes) => `played ${minutes} min ago`,
@@ -690,7 +688,6 @@
       quota: "Busca no YouTube Music indisponível agora.",
       notification: (name, title) => `Pedido de ${name}: ${title}`,
       intro: "Escolha uma música para tocar na festa.",
-      slot: "Botões de Tocando agora",
       title: "Pedidos da festa",
       menuLine: "Convidados no seu Wi-Fi pedem músicas",
       startOnWifi: (network, ytMusic) =>
@@ -713,9 +710,10 @@
       showCover: "Ver capa",
       qrLead: "Aponte a câmera para pedir músicas",
       qrLabel: (address) => `QR de ${address}`,
-      onWifi: (network) => (network === null ? "Wi-Fi" : `Wi-Fi ${network}`),
-      onHotspot: "Roteador deste celular",
-      qrPlace: (network, address) => `${network} · ${address}`,
+      copyLinkOnWifi: (network) =>
+        `Copiar o link da festa para quem está ${network === null ? "neste Wi-Fi" : `no Wi-Fi ${network}`}`,
+      copyLinkOnHotspot: "Copiar o link da festa para quem está no roteador deste celular",
+      shareQr: "Compartilhar o QR e o link da festa",
       end: "Encerrar",
       endTitle: "Encerrar a festa?",
       endMessage: (waiting, approved) => {
@@ -732,10 +730,8 @@
       ended: (requested, played) =>
         `Festa encerrada · ${requested === 1 ? "1 pedido" : `${requested} pedidos`}, ${played} ${played === 1 ? "tocou" : "tocaram"}`,
       waitingHead: (waiting) => `Pedidos · ${waiting} aguardando`,
-      requestedBy: (name) => `pedida por ${name}`,
-      requestedByMore: (name, more) => `por ${name} +${more}`,
       requestLine: (guest, more, credit) =>
-        `${more === 0 ? guest : `${guest} +${more}`} · ${credit}`,
+        `${more === 0 ? guest : `${guest} +${more}`} · ${artistPtBr(credit)}`,
       playedAgo: (minutes) => `tocou há ${minutes} min`,
       ytMusic: "YouTube Music",
       decline: "Recusar",

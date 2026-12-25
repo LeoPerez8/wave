@@ -48,6 +48,8 @@ export interface BrowseRow {
   readonly order?: number;
   /** On a playlist's page, the date its Release date sort reads: `1985`, `1985-06` or `1985-06-21`. */
   readonly released?: string;
+  /** On a genre's page: the genre is only probable for the song, which its row says. */
+  readonly probable?: boolean;
   readonly path: string | null;
   readonly unavailable: boolean;
   /**

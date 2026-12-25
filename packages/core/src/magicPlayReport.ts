@@ -15,6 +15,7 @@ import {
   type MagicStartedFrom,
 } from "./magicQueue.ts";
 import type { PlayEnd, PlayEvent } from "./playEvents.ts";
+import type { QueueCommand, QueueState } from "./queue.ts";
 import { recordedPlayContext } from "./recentlyPlayed.ts";
 import { parseTrackId } from "./ytMusic.ts";
 
@@ -48,6 +49,43 @@ export const magicOpenedBy = (session: MagicSession, trackId: string): MagicSess
     [trackId]: { fit: "unknown", ...session.picks?.[trackId], at: "first" },
   },
 });
+
+/** The tracks [command] makes [state]'s songs go on as: a file as its stream, a search as its find. */
+const goesOnAs = (state: QueueState, command: QueueCommand): ReadonlyMap<string, string> => {
+  switch (command.type) {
+    case "filesStreamed":
+      return command.becomes;
+    case "streamPlaying":
+      return new Map([[command.trackId, command.becomes]]);
+    case "settled":
+      return new Map(command.becomes === null ? [] : [[command.trackId, command.becomes]]);
+    case "jumpTo": {
+      const { key, becomes } = command;
+      const trackId = state.entries.find((entry) => entry.key === key)?.trackId;
+      return new Map(trackId === undefined || becomes === undefined ? [] : [[trackId, becomes]]);
+    }
+    default:
+      return new Map();
+  }
+};
+
+/**
+ * [session] with its picks known by the tracks [command] makes them on [state] too, so they stay
+ * its own; by the old ones still, as Undo can bring those back. The same one with none among them.
+ */
+export const magicPicksFollowing = (
+  session: MagicSession,
+  state: QueueState,
+  command: QueueCommand,
+): MagicSession => {
+  const followed = [...goesOnAs(state, command)].flatMap(([trackId, becomes]) => {
+    const pick = session.picks?.[trackId];
+    return pick === undefined ? [] : [[becomes, pick] as const];
+  });
+  return followed.length === 0
+    ? session
+    : { ...session, picks: { ...session.picks, ...Object.fromEntries(followed) } };
+};
 
 /**
  * What [play] is to [session]: null unless it plays from its queue and the

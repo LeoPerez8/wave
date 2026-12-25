@@ -83,6 +83,7 @@ import {
 } from "./hooks";
 import { LyricsView } from "./LyricsView";
 import { PlayerView } from "./PlayerView";
+import { PlayingFrom } from "./PlayingFrom";
 import { PartyPill } from "@/party/PartyPill";
 import { PartyCoverScreen } from "@/party/party";
 import { QueueHeader, UpNextList } from "./QueueView";
@@ -582,6 +583,9 @@ export function NowPlayingSheet() {
                   <View />
                 ) : (
                   <CloseHandle label={strings.playbackText.closeNowPlaying} ink={topInk} />
+                )}
+                {!editing && screen === "player" && view === "player" && (
+                  <PlayingFrom ink={topInk} />
                 )}
                 {/* A party running: its pill, the requests waiting (#48). */}
                 {!editing && (

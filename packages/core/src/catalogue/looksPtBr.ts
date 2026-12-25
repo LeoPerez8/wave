@@ -66,7 +66,6 @@ export const looksPtBr: typeof looksEn = {
   updateWithCurrent: "Atualizar com a aparência atual",
   rename: "Renomear",
   renameTitle: "Renomear visual",
-  renamed: (name: string) => `${name} renomeado`,
   undo: "Desfazer",
   byAuthor: (author: string) => `de ${author}`,
   saveCopy: "Salvar nos meus visuais",
@@ -74,7 +73,6 @@ export const looksPtBr: typeof looksEn = {
   publishRefused: (max: number) => `Não publicado: você já tem ${max} visuais publicados.`,
   communityLooks: "Visuais da comunidade",
   seeAll: "Ver tudo",
-  by: (author: string) => `De ${author}`,
   communityLook: (name: string, author: string | null) =>
     author === null ? `Visual, ${name}` : `Visual, ${name}, de ${author}`,
   communityHint: "Mostra uma prévia.",

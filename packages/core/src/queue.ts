@@ -32,6 +32,12 @@ export interface QueueEntry {
    */
   readonly linedUpPlace?: number | undefined;
   /**
+   * Where a drag left it against what it is (`inSection`): a context song or a guest's request put
+   * in "Added by you", or a song lined up by hand taken out. A song keeps the rest of what it is,
+   * and shuffle and the next lap forget the drag (`undragged`).
+   */
+  readonly dragged?: "in" | "out" | undefined;
+  /**
    * The context's own entry this one plays (a playlist's item id), when the
    * play named them (`QueueContextItem`). Lined-up songs and Magic Queue's
    * batches have none; `queuePlaylistPlace` reads it.
@@ -151,8 +157,8 @@ export type QueueCommand =
   | { readonly type: "setRepeat"; readonly mode: RepeatMode }
   | { readonly type: "playNext"; readonly trackIds: readonly string[] }
   /**
-   * Lines tracks up after the ones already lined up; [at], a drop in Up Next, puts them
-   * between those neighbours instead, found as a move finds them (`UpNextMove`).
+   * Lines tracks up after the ones already lined up (`queueEnd`); [at], a drop in Up Next, puts
+   * them between those neighbours instead, found as a move finds them (`UpNextMove`).
    */
   | {
       readonly type: "addToQueue";
@@ -195,7 +201,8 @@ export type QueueCommand =
   /**
    * Undo of a `removeEntries`: the entries with [keys] it took out of [before]
    * go back as they were, each after its nearest earlier neighbour in [before]
-   * that is still there. Nothing changes once a new play replaced the queue.
+   * that is still there, with "Added by you" still whole at the top (`sectionFirst`).
+   * Nothing changes once a new play replaced the queue.
    */
   | {
       readonly type: "undoRemoveEntries";
@@ -203,16 +210,16 @@ export type QueueCommand =
       readonly before: QueueState;
     }
   /**
-   * Empties Up Next (its header's Clear): History and the playing song stay,
-   * Repeat All turns off, and nothing fills Up Next again until Undo
-   * (`undoClearUpNext`) or a new play, so playback stops once the playing
-   * song ends.
+   * Empties Up Next but for "Added by you" (`addedByYou`; its header's Clear): History and the
+   * playing song stay, Repeat All turns off, and nothing fills Up Next again until Undo
+   * (`undoClearUpNext`) or a new play, so playback stops once the songs left
+   * end.
    */
   | { readonly type: "clearUpNext" }
   /**
    * Undo on "Queue cleared": [before], the queue the clear emptied, gets its
-   * Up Next back in order, ahead of any song lined up since, and whatever was
-   * filling it goes on. Nothing changes once a new play replaced the queue.
+   * Up Next back in order, after "Added by you" and the songs lined up in it since, and whatever
+   * was filling it goes on. Nothing changes once a new play replaced the queue.
    */
   | { readonly type: "undoClearUpNext"; readonly before: QueueState }
   /** These tracks left the library (their files were deleted): every entry of theirs goes. */
@@ -1034,7 +1041,7 @@ const withPlaces = (
  * back in order right after the current entry).
  */
 const shuffleOn = (from: QueueState, random: () => number, shuffle: Shuffle): QueueState => {
-  const state = from.shuffle ? from : placed(from);
+  const state = from.shuffle ? from : forgettingDrags(placed(from));
   const current = currentEntry(state);
   if (current === null) return { ...state, shuffle: true };
   return {
@@ -1138,11 +1145,13 @@ const wrapToStart = (
   shuffle: Shuffle,
   opening: QueueEntry | null = null,
 ): QueueState => {
-  const rest = lapEntries(state).filter((entry) => entry !== opening);
+  const lap = forgettingDrags({ ...state, entries: lapEntries(state) }).entries;
+  const first = lap.find((entry) => entry.key === opening?.key);
+  const rest = lap.filter((entry) => entry !== first);
   const ordered = state.shuffle
     ? shuffleEntries(rest, random, shuffle, opening ?? currentEntry(state))
     : rest.sort((a, b) => (a.contextIndex ?? placeOf(a)) - (b.contextIndex ?? placeOf(b)));
-  return { ...state, entries: opening === null ? ordered : [opening, ...ordered], index: 0 };
+  return { ...state, entries: first === undefined ? ordered : [first, ...ordered], index: 0 };
 };
 
 const NEXT_REPEAT: Record<RepeatMode, RepeatMode> = { off: "all", all: "one", one: "off" };
@@ -1176,9 +1185,43 @@ const back = (state: QueueState, positionMs: number, streamsOff?: boolean): Queu
 
 const isQueued = (entry: QueueEntry): boolean => entry.contextIndex === null;
 
+/** Whether the owner lined [entry] up by hand: not the context's, nor a guest's request. */
+export const linedUpByHand = (entry: QueueEntry): boolean =>
+  isQueued(entry) && entry.party !== true;
+
+/** Whether [entry] belongs in "Added by you": lined up by hand, unless a drag said otherwise. */
+const inSection = (entry: QueueEntry): boolean =>
+  entry.dragged === undefined ? linedUpByHand(entry) : entry.dragged === "in";
+
+/** [entry] dropped in "Added by you" ([inside]) or out of it, marked only against what it is. */
+const dropped = (entry: QueueEntry, inside: boolean): QueueEntry => {
+  if (inside === inSection(entry)) return entry;
+  const { dragged: _, ...plain } = entry;
+  return inside === inSection(plain) ? plain : { ...plain, dragged: inside ? "in" : "out" };
+};
+
+/** [entry] with its drag forgotten; a guest's request the owner took in stays in. */
+const undragged = (entry: QueueEntry): QueueEntry =>
+  entry.dragged === undefined || entry.party === true ? entry : dropped(entry, isQueued(entry));
+
+/** [state] as shuffle and a new lap leave it: they order the songs whatever was dragged. */
+const forgettingDrags = (state: QueueState): QueueState => ({
+  ...state,
+  entries: state.entries.map(undragged),
+});
+
+/**
+ * Where Add to Queue puts its songs: after the last one lined up, whoever lined it up, but for
+ * those dragged out of "Added by you"; never inside that section.
+ */
+const queueEnd = (state: QueueState): number => {
+  const last = state.entries.findLastIndex((entry) => isQueued(entry) && entry.dragged !== "out");
+  return Math.max(state.index + addedByYou(state).length, last) + 1;
+};
+
 /**
  * Inserts tracks as queued entries: right after the current entry (Play Next)
- * or after the last queued entry in Up Next (Add to Queue).
+ * or where Add to Queue puts them (`queueEnd`).
  */
 const enqueue = (
   state: QueueState,
@@ -1194,15 +1237,12 @@ const enqueue = (
     where === "next" ? "first" : "last",
   );
   if (state.index < 0) return result({ ...state, entries: added, index: 0, nextKey }, "play");
-  let at = typeof where === "string" ? state.index + 1 : placeIn(state.entries, state.index, where);
-  if (where === "last") {
-    for (let i = state.entries.length - 1; i > state.index; i -= 1) {
-      if (isQueued(state.entries[i]!)) {
-        at = i + 1;
-        break;
-      }
-    }
-  }
+  const at =
+    where === "next"
+      ? state.index + 1
+      : where === "last"
+        ? queueEnd(state)
+        : placeIn(state.entries, state.index, where);
   const entries = [...state.entries.slice(0, at), ...added, ...state.entries.slice(at)];
   return result(keepingPlaces({ ...state, entries, nextKey }));
 };
@@ -1229,7 +1269,7 @@ export const MORE_FROM_ARTIST = 3;
  * Adds the first `MORE_FROM_ARTIST` songs of the artist's [ranking] that
  * aren't queued: not playing, not in Up Next, and not lined up earlier and
  * played since (a context entry behind the current one can come back). They go
- * right after the current track, after the artist's songs lined up there
+ * right after the current track, after the artist's songs in "Added by you" there
  * already, which is where the earlier taps put theirs.
  */
 const moreFromArtist = (state: QueueState, ranking: readonly string[]): QueueResult => {
@@ -1242,14 +1282,10 @@ const moreFromArtist = (state: QueueState, ranking: readonly string[]): QueueRes
   const trackIds = ranking.filter((trackId) => !queued.has(trackId)).slice(0, MORE_FROM_ARTIST);
   if (trackIds.length === 0) return result(state);
   const artist = new Set(ranking);
-  // Past the artist's songs lined up right after the current track.
+  const own = (entry: QueueEntry): boolean => inSection(entry) && artist.has(entry.trackId);
   const { entries: made, nextKey } = makeEntries(trackIds, state.nextKey, () => null);
   let at = state.index + 1;
-  while (at < state.entries.length) {
-    const entry = state.entries[at]!;
-    if (!isQueued(entry) || !artist.has(entry.trackId)) break;
-    at += 1;
-  }
+  while (at < state.entries.length && own(state.entries[at]!)) at += 1;
   const added = withPlaces(state, made, "first");
   const joined = keepingPlaces({
     ...state,
@@ -1259,7 +1295,7 @@ const moreFromArtist = (state: QueueState, ranking: readonly string[]): QueueRes
   if (!state.shuffle) return result(joined);
   // While shuffled, their places follow the artist's songs that come first once shuffle is off.
   const upcoming = byPlace(upcomingQueued(state));
-  const others = upcoming.findIndex((entry) => !artist.has(entry.trackId));
+  const others = upcoming.findIndex((entry) => !own(entry));
   const last = others < 0 ? upcoming.at(-1) : upcoming[others - 1];
   if (last === undefined) return result(joined);
   const order = byPlace(state.entries.filter(isQueued));
@@ -1330,17 +1366,19 @@ const placeIn = (
 };
 
 /**
- * Moves an Up Next entry to another Up Next position (clamped). While shuffled, it moves in the
- * shuffled order only: shuffle off puts it back in its own place, as it does a context entry.
+ * Moves an Up Next entry to another Up Next position (clamped), in or out of "Added by you" as
+ * [inside] says. While shuffled, it moves in the shuffled order only: shuffle off puts it back in
+ * its own place, as it does a context entry.
  */
-const move = (state: QueueState, { key, after, before }: UpNextMove): QueueResult => {
+const move = (state: QueueState, { key, after, before, inside }: UpNextMove): QueueResult => {
   const from = indexOfKey(state, key);
   if (from <= state.index) return result(state);
   const entries = [...state.entries];
   const [entry] = entries.splice(from, 1);
   const to = placeIn(entries, state.index, { after, before });
-  if (to === from) return result(state);
-  entries.splice(to, 0, entry!);
+  const moved = inside === undefined || state.shuffle ? entry! : dropped(entry!, inside);
+  if (to === from && moved === entry) return result(state);
+  entries.splice(to, 0, moved);
   return result(keepingPlaces({ ...state, entries }));
 };
 
@@ -1393,13 +1431,42 @@ const putBack = (
 
 /**
  * [before] as its Undo in [state] reads it: in order when shuffle was turned off since, from the
- * song playing now, and with its places saved when [state]'s songs have theirs.
+ * song playing now, with its drags forgotten when shuffle was turned on, and with its places saved
+ * when [state]'s songs have theirs.
  */
 const asShuffledNow = (before: QueueState, state: QueueState): QueueState => {
-  if (!before.shuffle) return state.shuffle || hasPlaces(state) ? placed(before) : before;
+  if (!before.shuffle) {
+    if (state.shuffle) return forgettingDrags(placed(before));
+    return hasPlaces(state) ? placed(before) : before;
+  }
   if (state.shuffle) return before;
   const playing = indexOfKey(before, currentEntry(state)?.key ?? "");
   return shuffleOff({ ...before, index: Math.max(before.index, playing) });
+};
+
+/**
+ * [restored], what an Undo made of [now], with "Added by you" whole at the top: the songs [now]
+ * has in it, and those that came back to it as [was] held them. One that [was] had further down,
+ * past a song that came another way, stays where it was put back.
+ */
+const sectionFirst = (restored: QueueState, now: QueueState, was: QueueState): QueueState => {
+  const held = new Set(now.entries.map((entry) => entry.key));
+  const section = addedByYou(was);
+  const first = new Set([
+    ...addedByYou(now).map((entry) => entry.key),
+    ...section.flatMap(({ key }) => (held.has(key) ? [] : [key])),
+  ]);
+  for (const entry of upNext(was).slice(section.length))
+    if (inSection(entry)) first.delete(entry.key);
+  const upcoming = upNext(restored);
+  return {
+    ...restored,
+    entries: [
+      ...restored.entries.slice(0, restored.index + 1),
+      ...upcoming.filter((entry) => first.has(entry.key)),
+      ...upcoming.filter((entry) => !first.has(entry.key)),
+    ],
+  };
 };
 
 /**
@@ -1412,24 +1479,28 @@ const undoRemoveEntries = (
   before: QueueState,
 ): QueueResult => {
   const asked = new Set(keys);
-  const known = new Set(before.entries.map((entry) => entry.key));
+  const gone = new Set(state.removed?.map((entry) => entry.key));
+  const was = asShuffledNow(before, state);
   const back = new Map(
-    state.removed
-      ?.filter(({ key }) => asked.has(key) && known.has(key))
+    was.entries
+      .filter(({ key }) => asked.has(key) && gone.has(key))
       .map((entry) => [entry.key, entry]),
   );
   if (back.size === 0) return result(state);
-  const was = asShuffledNow(before, state);
   const entries = putBack(state.entries, was.entries, back);
   const { removed = [], ...rest } = state;
   const left = removed.filter((entry) => !back.has(entry.key));
   const current = currentEntry(state);
-  const restored: QueueState = {
-    ...rest,
-    entries,
-    index: current === null ? state.index : entries.indexOf(current),
-    ...(left.length === 0 ? {} : { removed: left }),
-  };
+  const restored = sectionFirst(
+    {
+      ...rest,
+      entries,
+      index: current === null ? state.index : entries.indexOf(current),
+      ...(left.length === 0 ? {} : { removed: left }),
+    },
+    state,
+    was,
+  );
   if (!state.shuffle && !hasPlaces(restored)) return result(restored);
   const order = putBack(
     byPlace(state.entries.filter(isQueued)),
@@ -1449,12 +1520,13 @@ const fillingAgain = (state: QueueState): QueueState => {
   return rest;
 };
 
-/** Empties Up Next and stops whatever fills it (`clearUpNext`). */
+/** Empties Up Next but for "Added by you", and stops whatever fills it (`clearUpNext`). */
 const clearUpNext = (state: QueueState): QueueResult => {
-  if (state.index < 0 || state.index === state.entries.length - 1) return result(state);
+  const kept = state.index + 1 + addedByYou(state).length;
+  if (state.index < 0 || kept === state.entries.length) return result(state);
   return result({
     ...state,
-    entries: state.entries.slice(0, state.index + 1),
+    entries: state.entries.slice(0, kept),
     repeat: state.repeat === "all" ? "off" : state.repeat,
     upNextCleared: true,
   });
@@ -1476,36 +1548,42 @@ const placedAfterUndo = (state: QueueState, before: QueueState): QueueState => {
 };
 
 /**
- * Puts back the Up Next [before] held, ahead of songs lined up since (`undoClearUpNext`): in
- * order when shuffle was turned off since, and with its places saved when it was turned on.
+ * Puts back what the clear took out of [before]'s Up Next (`undoClearUpNext`), after "Added by you"
+ * (`sectionFirst`): in order when shuffle was turned off since, and with its places saved when it
+ * was turned on.
  */
 const undoClearUpNext = (state: QueueState, before: QueueState): QueueResult => {
   if (state.upNextCleared !== true || state.index < 0) return result(state);
   const held = new Set(state.entries.map((entry) => entry.key));
   const gone = new Set(state.goneSinceClear);
+  // A song it kept that left since (removed, or gone with a lap) isn't its to put back.
+  const kept = new Set(addedByYou(before).map((entry) => entry.key));
   const was = asShuffledNow(before, state);
-  const back = upNext(was).filter((entry) => !held.has(entry.key) && !gone.has(entry.trackId));
-  const entries = [
-    ...state.entries.slice(0, state.index + 1),
-    ...back,
-    ...state.entries.slice(state.index + 1),
-  ];
-  const restored = fillingAgain(
-    placedAfterUndo(
-      {
-        ...state,
-        entries,
-        repeat: state.repeat === "off" && before.repeat === "all" ? "all" : state.repeat,
-        nextKey: Math.max(state.nextKey, before.nextKey),
-      },
-      was,
-    ),
+  const back = new Map(
+    upNext(was)
+      .filter(({ key, trackId }) => !held.has(key) && !kept.has(key) && !gone.has(trackId))
+      .map((entry) => [entry.key, entry]),
   );
-  if (before.upNextCleared !== true) return result(restored);
+  // From the playing song on: History stays as it played.
+  const restored = sectionFirst(
+    {
+      ...state,
+      entries: [
+        ...state.entries.slice(0, state.index),
+        ...putBack(state.entries.slice(state.index), was.entries, back),
+      ],
+      repeat: state.repeat === "off" && before.repeat === "all" ? "all" : state.repeat,
+      nextKey: Math.max(state.nextKey, before.nextKey),
+    },
+    state,
+    was,
+  );
+  const filling = fillingAgain(keepingPlaces(placedAfterUndo(restored, was)));
+  if (before.upNextCleared !== true) return result(filling);
   return result(
     state.goneSinceClear === undefined
-      ? { ...restored, upNextCleared: true }
-      : { ...restored, upNextCleared: true, goneSinceClear: state.goneSinceClear },
+      ? { ...filling, upNextCleared: true }
+      : { ...filling, upNextCleared: true, goneSinceClear: state.goneSinceClear },
   );
 };
 
@@ -1778,6 +1856,11 @@ const reduceCommand = (
  */
 export interface UpNextMove extends UpNextPlace {
   readonly key: string;
+  /**
+   * With shuffle off, whether it was dropped in "Added by you" (true: it counts as added while it
+   * waits) or below it (false: it leaves it). Absent when the drop says neither.
+   */
+  readonly inside?: boolean | undefined;
 }
 
 /** A place in Up Next, between two neighbours named by key (see `UpNextMove`). */
@@ -1789,11 +1872,32 @@ export interface UpNextPlace {
 /** A move dropped in Up Next that the queue may not have taken yet. */
 export type PendingMove = UpNextMove;
 
-/** The move a drop of [key] at [toUpNextIndex] in [state]'s Up Next makes (clamped to the list). */
-export const upNextMove = (state: QueueState, key: string, toUpNextIndex: number): UpNextMove => {
-  const others = upNext(state).filter((entry) => entry.key !== key);
+/**
+ * The move a drop of [key] at [toUpNextIndex] in [state]'s Up Next makes (clamped to the list).
+ * Right after the last song of "Added by you" the place alone doesn't say which side of the
+ * second heading it was dropped on: [below] does. Without it, one of the section's songs stays in.
+ */
+export const upNextMove = (
+  state: QueueState,
+  key: string,
+  toUpNextIndex: number,
+  below?: boolean,
+): UpNextMove => {
+  const upcoming = upNext(state);
+  const others = upcoming.filter((entry) => entry.key !== key);
   const to = Math.max(0, Math.min(Math.trunc(toUpNextIndex), others.length));
-  return { key, after: others[to - 1]?.key ?? null, before: others[to]?.key ?? null };
+  const move = { key, after: others[to - 1]?.key ?? null, before: others[to]?.key ?? null };
+  if (state.shuffle) return move;
+  const section = addedByYou(state);
+  if (section.length === 0) {
+    // With no heading to cross, the owner's own song at the top is a section again.
+    const moved = upcoming.find((entry) => entry.key === key);
+    const own = moved !== undefined && linedUpByHand(moved);
+    return own && to === 0 ? { ...move, inside: true } : move;
+  }
+  const from = section.some((entry) => entry.key === key);
+  const last = from ? section.length - 1 : section.length;
+  return { ...move, inside: to < last || (to === last && from && below !== true) };
 };
 
 /**
@@ -1820,12 +1924,15 @@ const parseEntry = (value: unknown, nextKey: number): QueueEntry | null => {
   // Keys come from the counter, so a restored queue keeps handing out fresh ones.
   if (!/^\d+$/.test(key) || Number(key) >= nextKey) return null;
   const place = value["linedUpPlace"];
-  const entry = {
+  const entry: QueueEntry = {
     key,
     trackId,
     contextIndex: contextIndex as number | null,
     // A queue saved before lined-up songs kept their place has none.
     ...(contextIndex === null && Number.isInteger(place) ? { linedUpPlace: place as number } : {}),
+    ...(value["dragged"] === "in" || value["dragged"] === "out"
+      ? { dragged: value["dragged"] }
+      : {}),
   };
   if (value["party"] === true && contextIndex === null) return { ...entry, party: true };
   // A queue saved before entries named their playlist item has none.
@@ -1868,6 +1975,16 @@ export const currentEntry = (state: QueueState): QueueEntry | null =>
 /** The entries after the current one, in play order. */
 export const upNext = (state: QueueState): readonly QueueEntry[] =>
   state.entries.slice(state.index + 1);
+
+/**
+ * "Added by you": the songs the owner lined up by hand or dragged among them that come next, up to
+ * the first song that came another way. A guest's request ends it, as does a song dragged out.
+ */
+export const addedByYou = (state: QueueState): readonly QueueEntry[] => {
+  const upcoming = upNext(state);
+  const end = upcoming.findIndex((entry) => !inSection(entry));
+  return end < 0 ? upcoming : upcoming.slice(0, end);
+};
 
 /**
  * The entries behind the current one, oldest first: the queue's History,

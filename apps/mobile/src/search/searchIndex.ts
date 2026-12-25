@@ -2,6 +2,7 @@ import {
   compareSongReadOrder,
   createSearchCatalog,
   createSearchIndexFollower,
+  genreSearchNames,
   LIBRARY_QUERY_LIMITS,
   libraryArtistFinder,
   libraryReleaseFinder,
@@ -41,7 +42,12 @@ export type SearchHit =
       readonly song: SongRow;
     }
   | { readonly kind: "playlist"; readonly name: string; readonly playlist: PlaylistRow }
-  | { readonly kind: "genre"; readonly name: string; readonly genre: GenreRow };
+  | {
+      readonly kind: "genre";
+      readonly name: string;
+      readonly also: readonly string[];
+      readonly genre: GenreRow;
+    };
 
 /** A Library song as search finds it. */
 export const songHit = (song: SongRow): SearchHit => ({
@@ -63,7 +69,12 @@ const playlistHit = (playlist: PlaylistRow): SearchHit => ({
   name: playlist.name,
   playlist,
 });
-const genreHit = (genre: GenreRow): SearchHit => ({ kind: "genre", name: genre.name, genre });
+const genreHit = (genre: GenreRow): SearchHit => ({
+  kind: "genre",
+  name: genre.name,
+  also: genreSearchNames(genre.name),
+  genre,
+});
 
 type Source = "artists" | "albums" | "songs" | "playlists" | "genres";
 
