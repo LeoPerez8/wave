@@ -69,13 +69,6 @@ export const onSyncedSettingChange = (listener: (key: string) => void): void => 
   syncedChange = listener;
 };
 
-/**
- * Tells `onSyncedSettingChange`'s listener the owner chose the synced setting
- * [key]'s value again here, unchanged: for a setting whose value also lives
- * elsewhere, so the choice still beats an older one from another phone.
- */
-export const stampSyncedSetting = (key: string): void => syncedChange?.(key);
-
 let beforeSyncedChange: ((key: string) => void) | null = null;
 
 /**
@@ -117,13 +110,14 @@ export const applySyncedSetting = (key: string, stored: string | null): boolean 
 };
 
 /**
- * Keeps [stored] for the synced setting [key] as a change made here, told to the Wave account.
+ * Keeps [stored] for the synced setting [key] as a change made here, told to the Wave account even
+ * when it's the value kept already, so the choice still beats an older one from another phone.
  * Unlike the setting's `set`, it changes the kept value under a preview, which goes on: a Look
  * applying, and Undo.
  */
 export const keepSyncedSetting = (key: string, stored: string | null): void => {
   applySyncedSetting(key, stored);
-  stampSyncedSetting(key);
+  syncedChange?.(key);
 };
 
 /**

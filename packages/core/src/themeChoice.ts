@@ -625,10 +625,9 @@ const sameList = (a: readonly string[], b: readonly string[]): boolean =>
 
 /** Whether two choices keep [groups] the same: swatch, custom, unsaved and saved colours, in order. */
 const sameGroups = (a: ThemeChoice, b: ThemeChoice, groups: readonly InkGroup[]): boolean =>
+  showSame(a, b, groups) &&
   groups.every(
     (group) =>
-      a[group] === b[group] &&
-      a[CUSTOM_FIELD[group]] === b[CUSTOM_FIELD[group]] &&
       a[UNSAVED_FIELD[group]] === b[UNSAVED_FIELD[group]] &&
       sameList(a[SAVED_FIELD[group]], b[SAVED_FIELD[group]]),
   );
