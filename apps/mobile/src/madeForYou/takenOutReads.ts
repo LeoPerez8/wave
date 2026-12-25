@@ -9,28 +9,6 @@ import { keepRecentlyOpened, libraryQuery, useLibraryQuery } from "@/library/sha
 
 import { takenOutSettings } from "./takenOut";
 
-const NO_KEYS: ReadonlyMap<number, string> = new Map();
-
-/**
- * The recording keys of the songs [ids] (a smart playlist's page's rows), by id, those keyed:
- * a song taken out leaves the page that shows it at once (Core's `isTakenOutOf`). None while
- * first read.
- */
-export const useRecordingKeys = (ids: readonly number[]): ReadonlyMap<number, string> => {
-  const query = useMemo(
-    () =>
-      ids.length === 0
-        ? null
-        : libraryQuery(
-            `smart:keys:${ids.join(",")}`,
-            { tracks: ids },
-            Effect.flatMap(LibraryStore, (store) => store.recordingKeys(ids)),
-          ),
-    [ids],
-  );
-  return useLibraryQuery(query, NO_KEYS);
-};
-
 /** A song of a smart playlist's list of songs taken out: the Library's song, and when. */
 export interface TakenOutRow extends TakenOutSong {
   readonly song: SongRow;

@@ -63,7 +63,6 @@ import { openSmartRules, openUpdates } from "@/madeForYou/routes";
 import { openSmartPlaylistActions } from "@/madeForYou/SmartPlaylistCards";
 import { takeOutOfSmartPlaylist } from "@/madeForYou/takeOutSongs";
 import { useTakenOutLists } from "@/madeForYou/takenOut";
-import { useRecordingKeys } from "@/madeForYou/takenOutReads";
 import { useSmartRules } from "@/madeForYou/smartRules";
 import { TextButton } from "@/components/TextButton";
 import { online, subscribeConnectivity } from "@/native/waveNative";
@@ -293,30 +292,19 @@ const takeOutPlace = (id: MadeForYouId, entry: SmartEntry): TakeOutPlace | undef
   return recordingKey === null || !canTakeOut(id) ? undefined : { id, recordingKey };
 };
 
-const NO_IDS: readonly number[] = [];
-
 /**
  * [opened] as its page shows it now: the songs taken out of it since it opened left out
- * (Core's `isTakenOutOf`), by recording key once those are read.
+ * (Core's `isTakenOutOf`), by the recording keys its songs carry: nothing is read for it.
  */
 const useShownSmartPlaylist = (opened: SmartPlaylist, takesOut: TakeOutId | undefined) => {
   const lists = useTakenOutLists();
-  const ids = useMemo(
-    () =>
-      takesOut === undefined
-        ? NO_IDS
-        : opened.songs.flatMap((entry) => (entry.source === "library" ? [entry.track.id] : [])),
-    [opened, takesOut],
-  );
-  const keys = useRecordingKeys(ids);
   return useMemo(() => {
     if (takesOut === undefined || lists[takesOut] === undefined) return opened;
     const songs = opened.songs.filter(
-      (entry) =>
-        entry.source !== "library" || !isTakenOutOf(lists, takesOut, keys.get(entry.track.id)),
+      (entry) => !isTakenOutOf(lists, takesOut, takeOutKeyOf(takesOut, entry)),
     );
     return songs.length === opened.songs.length ? opened : { ...opened, songs };
-  }, [opened, takesOut, lists, keys]);
+  }, [opened, takesOut, lists]);
 };
 
 /** How faded the old list is while the saved rules' list is worked out. */
