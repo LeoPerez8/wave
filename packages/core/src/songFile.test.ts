@@ -9,7 +9,7 @@ const file = {
   sizeBytes: 32_400_000,
 };
 
-describe("a song's file, as Edit Song says it", () => {
+describe("a song's file, as Song Details says it", () => {
   test("its format, bitrate and size on one line, its folder from the storage's root on the next", () => {
     assert.deepEqual(songFileLines(file, "en"), {
       facts: "FLAC · 912 kbps · 32.4 MB",

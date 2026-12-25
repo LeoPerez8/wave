@@ -91,7 +91,7 @@ test("a long-pressed Library song offers its Recognize actions and Open in Geniu
       "Go to Album",
       "Go to Artist",
       "Related",
-      "Edit Song…",
+      "Song Details",
       "Share",
       "Open in Genius",
     ],

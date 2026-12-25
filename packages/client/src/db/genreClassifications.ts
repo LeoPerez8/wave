@@ -9,6 +9,7 @@
  */
 import {
   UNKNOWN_ALBUM,
+  funkGenre,
   genreStyle,
   identityKey,
   readStoredGenres,
@@ -218,6 +219,49 @@ export const recordingOfCopy = (db: LibraryDatabase, copy: string): string | nul
     .from(genreCopies)
     .where(eq(genreCopies.copy, copy))
     .get()?.recording ?? null;
+
+/**
+ * The genres of the Library song [trackId], as Library › Genres files it (`genre_order`): its own,
+ * then the one beside it. A tag's other values follow. One is probable when only a guess says it:
+ * the genre beside it that nothing confirmed, or Brazilian funk no tag of its own names (#2855).
+ */
+export const trackListedGenres = (
+  db: LibraryDatabase,
+  trackId: number,
+): readonly { readonly name: string; readonly probable: boolean }[] => {
+  const track = db.get<{ genre: string | null; genres: string | null; beside: string | null }>(
+    sql`SELECT g.name AS genre, t.genres, (SELECT json_array(k.name, d.confirmed)
+        FROM track_genre_decisions d JOIN genres k ON k.key = d.genre_key
+        WHERE d.track_id = t.id AND d.own IS coalesce(t.genres, g.name)) AS beside
+      FROM tracks t LEFT JOIN genres g ON g.id = t.genre_id WHERE t.id = ${trackId}`,
+  );
+  if (track == null) return [];
+  const filed = db
+    .all<{ name: string }>(
+      sql`SELECT g.name FROM genre_order o JOIN genres g ON g.id = o.genre_id
+        WHERE o.id = ${trackId} ORDER BY g.name IS NOT ${track.genre}, g.sort`,
+    )
+    .map(({ name }) => name);
+  const tag = ownGenresOf(track.genre, track.genres);
+  const [beside, confirmed] =
+    track.beside === null ? [null, 0] : (JSON.parse(track.beside) as [string, number]);
+  const namesFunk = tag.some((name) => funkGenre(name)?.brazilian === true);
+  // A store's name for either funk that the song left for Brazilian funk says nothing more.
+  const refiled = track.genre !== null && !filed.includes(track.genre);
+  const others = tag.filter(
+    (name) =>
+      name !== track.genre &&
+      !filed.includes(name) &&
+      !(refiled && funkGenre(name)?.ambiguous === true),
+  );
+  return [
+    ...filed.map((name) => ({
+      name,
+      probable: name === beside ? confirmed !== 1 : !tag.includes(name) && !namesFunk,
+    })),
+    ...others.map((name) => ({ name, probable: false })),
+  ];
+};
 
 /** What the genre pass decided for the Library song [trackId], or null. */
 export const trackGenreDecision = (
@@ -629,16 +673,23 @@ export const pendingGenreCopies = (
       lastCountedAt: row.lastCountedAt,
     }));
 
-/** The Library song at [path] as a copy to classify, or null. */
-export const genreTrackAt = (
+const genreTrackWhere = (
   db: LibraryDatabase,
-  path: string,
+  where: SQL,
 ): Omit<PendingGenreCopy, keyof GenrePassCandidate> | null => {
   const row = db.get<GenreTrackRow>(sql`SELECT t.id, t.title, t.artist_credit AS credit,
       a.title AS album, t.duration_ms AS "durationMs", t.year
-    FROM tracks t JOIN albums a ON a.id = t.album_id WHERE t.path = ${path}`);
+    FROM tracks t JOIN albums a ON a.id = t.album_id WHERE ${where}`);
   return row == null ? null : trackCopyOf(row);
 };
+
+/** The Library song at [path] as a copy to classify, or null. */
+export const genreTrackAt = (db: LibraryDatabase, path: string) =>
+  genreTrackWhere(db, sql`t.path = ${path}`);
+
+/** The Library song [trackId] as a copy to classify, with a file or not, or null. */
+export const genreTrack = (db: LibraryDatabase, trackId: number) =>
+  genreTrackWhere(db, sql`t.id = ${trackId}`);
 
 /** A stream the background pass may classify, its song read apart (`streamedSongsOf`). */
 export interface PendingGenreStream extends GenrePassCandidate {

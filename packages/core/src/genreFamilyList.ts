@@ -134,7 +134,22 @@ const familiesOf = (tag: string): readonly GenreFamily[] => {
   return named.size > 0 ? [...named.values()] : [{ key: genreTagKey(tag) || tag, name: tag }];
 };
 
-const isSameName = (a: string, b: string): boolean =>
+/**
+ * `familiesOf` the genre stored as [tag], each named in [strings]' language. One that is its own
+ * family is named as its row is ([shown], `shownGenre`).
+ */
+export const listedFamilies = (
+  tag: string,
+  shown: string,
+  strings: Catalogue,
+): readonly GenreFamily[] =>
+  familiesOf(tag).map(({ key, name }) => ({
+    key,
+    name: KNOWN.has(key) ? genreFamilyName(name, strings) : shown,
+  }));
+
+/** Whether two genres or families read the same, whatever their case, spaces or punctuation. */
+export const isSameName = (a: string, b: string): boolean =>
   a === b || (genreTagKey(a) !== "" && genreTagKey(a) === genreTagKey(b));
 
 /** [names] on one line, or null when there is only [own]. */
@@ -163,11 +178,7 @@ export const genreFamilyList = <G extends CountedGenre>(
   const held = new Map<string, { name: string; genres: ListedGenre<G>[] }>();
   const all = stored.map((genre): ListedGenre<G> => {
     const shown = shownGenre(genre, strings);
-    const known = familiesOf(genre.name).map(({ key, name }) => ({
-      key,
-      // A genre that is its own family is named as its row is.
-      name: KNOWN.has(key) ? genreFamilyName(name, strings) : shown.name,
-    }));
+    const known = listedFamilies(genre.name, shown.name, strings);
     const listed = {
       ...shown,
       line: lineUnless(

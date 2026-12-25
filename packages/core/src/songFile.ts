@@ -1,4 +1,4 @@
-/** A song's file as its Edit Song card says it: what it is, and where. */
+/** A song's file as its Song Details card says it: what it is, and where. */
 import { formatNumber } from "./formatting.ts";
 import { copyFormat } from "./libraryHealth.ts";
 import { catalogueOf, type AppLanguage } from "./localisation.ts";

@@ -51,6 +51,7 @@ import {
   latinSpelling,
   pickDeezerGenreRecording,
   resolveDeezerFollowArtist,
+  shownGenresOf,
   songLookup,
   withoutGenres,
   wikidataArtistGenres,
@@ -573,7 +574,7 @@ export const wikidataGenreSource = (
  * What the Last.fm 2020 index has about [recording]: no label once its [year] is known to be later,
  * but still the labels of the artist's songs. Null when the recording can't be looked up.
  */
-const lastFmOf = async (
+export const lastFmOf = async (
   { title, credit, album, durationMs }: GenreRecording,
   year: number | null,
 ): Promise<LastFmSong | null> => {
@@ -636,6 +637,64 @@ export interface GenreClassifier {
    */
   readonly classify: (copy: GenreCopy, batch?: GenreBatch) => Promise<GenreDecision>;
 }
+
+/**
+ * What this device knows of the recording kept as [key], for Core to decide its genre from
+ * (`classifyGenre`): each call reads its cached answers, and its artist's from [artistSource],
+ * again. [libraryArtists] are read only for a derived work, whose title may name one.
+ */
+const genreInputs = (
+  db: LibraryDatabase,
+  key: string,
+  song: Pick<GenreClassificationInput, "recording" | "manualPrimary" | "fileTag" | "lastFm">,
+  artistSource: GenreSourceVersion | undefined,
+  libraryArtists: () => readonly string[],
+): (() => GenreClassificationInput) => {
+  const { recording } = song;
+  const artistKey = genreArtistKey(recording);
+  const artists = genreLibraryArtists(
+    recording,
+    derivedWorkKind(recording.title) === null ? [] : libraryArtists(),
+  );
+  const others = artistKey === null ? [] : provenArtistsNamed(db, artistKey, key);
+  const base = { ...song, library: knownSongsBy(db, artists) };
+  return () => {
+    const answers = genreAnswers(db, key);
+    if (artistSource === undefined) return { ...base, answers };
+    const ids = genreArtistIds(recording, answers, others);
+    const { answer, ask } = genreArtistStep(ids, artistSource, (artist) =>
+      genreArtistAnswer(db, artist, artistSource.source),
+    );
+    return {
+      ...base,
+      answers: answer === null ? answers : [...answers, answer],
+      artistKnown: ids.length > 0,
+      askArtist: ask,
+    };
+  };
+};
+
+/**
+ * What the genre decision says of [recording], a song without a genre of its own, from what is
+ * already on this device: the Last.fm 2020 index ([lastFm]) and the sources' cached answers. It
+ * asks nothing online and keeps nothing. Its confirmed genres, then the one beside them.
+ */
+export const genresWithoutLookup = (
+  db: LibraryDatabase,
+  recording: GenreRecording,
+  lastFm: LastFmSong | null,
+): readonly { readonly name: string; readonly probable: boolean }[] => {
+  const key = genreRecordingKey(recording) ?? "";
+  const { decision, beside } = classifyGenre(
+    genreInputs(db, key, { recording, lastFm }, WIKIDATA_GENRE_SOURCE, () =>
+      libraryArtistNames(db),
+    )(),
+  );
+  return [
+    ...shownGenresOf(decision).map((name) => ({ name, probable: false })),
+    ...(beside === null ? [] : [{ name: beside.genre, probable: !beside.confirmed }]),
+  ];
+};
 
 /** The version a classification some source didn't answer for is kept at: never current. */
 const INCOMPLETE = "incomplete";
@@ -707,33 +766,13 @@ export const createGenreClassifier = (options: GenreClassifierOptions): GenreCla
           return step.decision;
         }
       }
-      const artists = genreLibraryArtists(
-        recording,
-        derivedWorkKind(recording.title) === null ? [] : batch.libraryArtists(),
+      const known = genreInputs(
+        db,
+        key,
+        { recording, manualPrimary: options.listenerGenre?.(copy) ?? null, fileTag, lastFm },
+        artistSource,
+        batch.libraryArtists,
       );
-      const others = artistKey === null ? [] : provenArtistsNamed(db, artistKey, key);
-      const base = {
-        recording,
-        manualPrimary: options.listenerGenre?.(copy) ?? null,
-        fileTag,
-        library: knownSongsBy(db, artists),
-        lastFm,
-      };
-      /** What is known now: the recording's own answers, and its artist's. */
-      const known = (): GenreClassificationInput => {
-        const answers = genreAnswers(db, key);
-        if (artistSource === undefined) return { ...base, answers };
-        const ids = genreArtistIds(recording, answers, others);
-        const { answer, ask } = genreArtistStep(ids, artistSource, (artist) =>
-          genreArtistAnswer(db, artist, artistSource.source),
-        );
-        return {
-          ...base,
-          answers: answer === null ? answers : [...answers, answer],
-          artistKnown: ids.length > 0,
-          askArtist: ask,
-        };
-      };
       let incomplete = false;
       const tried = new Set<string>();
       // Asked again after each answer: it may prove who the artist is, or leave no more to ask.

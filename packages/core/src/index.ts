@@ -1193,6 +1193,15 @@ export {
   type PlaylistPresence,
 } from "./playlistPresence.ts";
 export { shownTiles, type ShownTiles } from "./shownTiles.ts";
+export {
+  songDetailLines,
+  strongestFamily,
+  type SongDetailFacts,
+  type SongDetailGenre,
+  type SongDetailLine,
+  type SongDetailOpens,
+  type SongDetailValue,
+} from "./songDetails.ts";
 export { songFileLines, type SongFile, type SongFileLines } from "./songFile.ts";
 export { groupSongs } from "./groupSongs.ts";
 export {
