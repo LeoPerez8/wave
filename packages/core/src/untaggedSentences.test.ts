@@ -28,6 +28,7 @@ const TRANSLATED = new Set([
   "library.viewCover.title",
   "playbackText.nowPlayingValueValue.value1",
   "playbackText.removeValueFromRecentSearches.value0",
+  "smartRules.listed.names",
 ]);
 /**
  * The rest, by group or sentence: a playlist, a person, a Look, a folder, a genre, a count, a

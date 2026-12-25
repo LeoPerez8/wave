@@ -23,6 +23,7 @@ import { pressedRect } from "@/motion/pressedRect";
 import { CardEntries } from "@/overlay/CardEntries";
 import { openOverlay } from "@/overlay/overlay";
 
+import { ListRuleCard } from "./SmartListRuleCard";
 import {
   DurationRuleCard,
   PlaysRuleCard,
@@ -267,8 +268,9 @@ function FavoriteRuleCard({
 
 /**
  * Opens [rule]'s value card by what was pressed (its row, or Add Rule's where it was just
- * added): the time card, Favorite's, or Release date's, Duration's, File quality's or Plays'
- * (`SmartSongRuleCards`); [onDone] gets the rule as chosen.
+ * added): the time card, Favorite's, the list card of Genre, Artist and Album, or Release
+ * date's, Duration's, File quality's or Plays' (`SmartSongRuleCards`); [onDone] gets the rule as
+ * chosen.
  */
 export const openRuleValueCard = (rule: SmartRule, onDone: (rule: SmartRule) => void): void => {
   const label = currentLocalisation().strings.smartRules.fields[rule.field];
@@ -277,6 +279,10 @@ export const openRuleValueCard = (rule: SmartRule, onDone: (rule: SmartRule) => 
     anchor: pressedRect(),
     render: (close) => {
       switch (rule.field) {
+        case "genre":
+        case "artist":
+        case "album":
+          return <ListRuleCard rule={rule} onDone={onDone} close={close} />;
         case "favorite":
           return <FavoriteRuleCard rule={rule} onDone={onDone} close={close} />;
         case "lastPlayed":

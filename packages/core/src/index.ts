@@ -5076,6 +5076,7 @@ export * from "./madeForYou.ts";
 export * from "./smartPlaylistsShown.ts";
 export * from "./smartTakenOut.ts";
 export * from "./smartRules.ts";
+export * from "./smartRuleChoices.ts";
 export {
   SMART_PLAY_WINDOWS,
   smartBitrateChoices,

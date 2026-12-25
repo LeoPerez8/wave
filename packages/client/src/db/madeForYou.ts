@@ -25,6 +25,7 @@ import {
 import { sql, type SQL } from "drizzle-orm";
 
 import type { LibraryDatabase } from "./database.ts";
+import { smartSongTags } from "./smartRuleValues.ts";
 import { songFileSql, songVideoSql } from "./songs.ts";
 import { streamedSongsOf } from "./streamedSongs.ts";
 import { songRows, type TrackRow } from "./tracks.ts";
@@ -144,7 +145,8 @@ type NamesRow = ReleaseKeySong & { readonly album: string };
 /**
  * Every Library song's listening (missing songs too) as `madeForYouListening`
  * reads it, with its length: what a smart playlist with the owner's rules
- * (Core's `SmartSong`) picks from, and the editor counts. With them, what
+ * (Core's `SmartSong`) picks from, and the editor counts. With them, its
+ * genre, album and artists' keys (`smartSongTags`, read apart), and what
  * Release date, File quality and Plays read: the date Wave shows (the
  * original-date tag, where a date typed or found on this phone is kept too,
  * else the Year; Core's `releaseShownDate`), its file here (lossless by Core's
@@ -152,7 +154,7 @@ type NamesRow = ReleaseKeySong & { readonly album: string };
  * plays as Stats counts them, in all (`song_totals`) and since each of Core's
  * `smartPlayWindows` started (over the plays' time index). With [names], its
  * title, artist and album too, for the dates typed on another phone (Core's
- * `smartSongsWithTypedDates`). One statement, read once, then filtered in
+ * `smartSongsWithTypedDates`). Two statements, read once, then filtered in
  * Core.
  */
 export function smartPlaylistSongs(db: LibraryDatabase, today: number): SmartSong[];
@@ -166,6 +168,8 @@ export function smartPlaylistSongs(
   today: number,
   names = false,
 ): (SmartSong & Partial<NamesRow>)[] {
+  // Each song's genre, album and artists' keys, for the genre, artist and album rules (#2819).
+  const tags = smartSongTags(db);
   const windows = smartPlayWindows(today);
   const since = Math.min(windows.days30, windows.days90, windows.thisYear);
   const rows = listeningRows<FactsRow & Partial<NamesRow>>(
@@ -192,6 +196,7 @@ export function smartPlaylistSongs(
   return rows.map(
     ({ releaseDate, year, fileName, bitrateKbps, allTime, days30, days90, thisYear, ...row }) => ({
       ...row,
+      ...tags.get(row.id),
       released: releaseShownDate({ original: releaseDate, year }),
       file: fileName === null ? null : { lossless: isLosslessFile(fileName), bitrateKbps },
       playCounts: { allTime, days30, days90, thisYear },

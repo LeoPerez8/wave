@@ -421,7 +421,7 @@ then 24 songs are starred a year back, half played 1 to 3 months ago and half 4 
 | `smart-rules-page`         | Forgotten favorites by those rules: its ✦ line names them, with a chevron to the editor   |
 | `smart-rules-menu`         | Its ⋯: Play Next, Add to Queue, Editar regras, Voltar ao original, Show in Playlists      |
 | `smart-rules-editor`       | The editor: Todas as regras, two rule rows with ×, Adicionar regra, Limite, Agora, Salvar |
-| `smart-rules-add`          | Add Rule over it: A música's fields not built yet greyed "Em breve", then Seu uso's       |
+| `smart-rules-add`          | Add Rule over it: A música's fields, then Seu uso's, every one built                      |
 | `smart-rules-time`         | Última reprodução's time card: Há mais de chosen, 3 meses, OK                             |
 | `smart-rules-time-30-days` | Just arrived's Data de adição card on Wave's own rules: Nos últimos, 30 dias in its place |
 | `smart-rules-limit`        | Its limit card: Sem limite, 25, 50 chosen, 100, 250; Ficam as, Tocadas há mais tempo; OK  |
@@ -452,6 +452,19 @@ de 3 vezes nos últimos 90 dias":
 | `smart-rules-duration`    | Duração's card: Mais de chosen, 2 to 15 min with 3 min chosen, OK                    |
 | `smart-rules-quality`     | Qualidade do arquivo's card: Sem perdas, Abaixo de, A partir de chosen, 256 kbps, OK |
 | `smart-rules-plays`       | Reproduções' card: Menos de chosen, Vezes with 3, Contadas em with Últimos 90 dias   |
+
+Genre, Artist and Album rules (#2819) are in `src/canvas/smartRuleListScenarios.ts`, on the same
+Library with its songs filed under seven made-up genres in turn (Natal, Infantil, MPB, Rock, Indie,
+Samba, Jazz). Never played keeps Nunca tocada and Gênero não é Natal, Infantil; Just arrived keeps
+Qualquer uma with Artista é its six artists or Álbum é Night Ferry 1:
+
+| Scenario                    | What it shows                                                                      |
+| --------------------------- | ---------------------------------------------------------------------------------- |
+| `smart-rules-genre`         | Gênero's card: Não é, the search, Natal and Infantil checked first, then the rest  |
+| `smart-rules-artist-search` | Artista's card with "os" typed: only the artists it finds, the chosen ones checked |
+| `smart-rules-album`         | Álbum's card: each album over its album artist, with its songs; Night Ferry 1 on   |
+| `smart-rules-lists`         | The editor: Artista "é Night Ferry, Os Faróis e mais 4", Álbum "é Night Ferry 1"   |
+| `smart-rules-genre-page`    | Never played's page: "✦ Nunca tocada · gênero não é Natal, Infantil"               |
 
 Party Requests entries (#48) are defined in `src/canvas/partyScenarios.ts` and included in that
 same registry. The canvas has no local server and no guests: each fills the party's store

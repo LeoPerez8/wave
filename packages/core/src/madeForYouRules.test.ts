@@ -325,7 +325,7 @@ test("a newer Wave's rules are kept exactly as stored, never dropped or rewritte
     JSON.stringify({
       version: 1,
       match: "all",
-      rules: [known, { field: "genre", op: "isNot", value: ["Christmas"] }],
+      rules: [known, { field: "mood", op: "is", value: ["Calm"] }],
       limit: null,
     }),
     JSON.stringify({
@@ -538,7 +538,7 @@ test("Add Rule lists every field in its two groups, those not built yet marked",
       fields.map(({ name, built }) => `${name}${built ? "" : "?"}`),
     ]),
     [
-      ["song", ["genre?", "artist?", "album?", "released", "duration", "quality"]],
+      ["song", ["genre", "artist", "album", "released", "duration", "quality"]],
       ["listening", ["favorite", "plays", "lastPlayed", "added"]],
     ],
   );

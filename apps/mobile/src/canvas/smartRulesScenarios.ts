@@ -119,17 +119,13 @@ const shown = (element: HTMLElement): boolean => {
   return rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.top < innerHeight;
 };
 
-/**
- * The on-screen button whose label is [label], or starts with it; one without a label of its own
- * (Add Rule, its text beside an icon) by its text.
- */
+/** The on-screen button whose label is [label], or starts with it. */
 export const button = (label: string, what: string) =>
   waitForControl(
     () =>
       [...document.querySelectorAll<HTMLElement>('[role="button"]')].find(
         (element) =>
-          (element.getAttribute("aria-label") ?? element.textContent ?? "").startsWith(label) &&
-          shown(element),
+          element.getAttribute("aria-label")?.startsWith(label) === true && shown(element),
       ) ?? null,
     what,
   );

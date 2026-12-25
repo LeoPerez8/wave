@@ -1,4 +1,5 @@
 import type { smartRulesEn } from "./smartRulesEn.ts";
+import { namePtBr } from "./untaggedPtBr.ts";
 import { smartSongRulesPtBr } from "./smartSongRulesPtBr.ts";
 
 type Unit = "day" | "week" | "month" | "year";
@@ -72,12 +73,20 @@ export const smartRulesPtBr: typeof smartRulesEn = {
   ops: {
     lastPlayed: { moreThan: "Há mais de", inTheLast: "Nos últimos", never: "Nunca tocada" },
     added: { inTheLast: "Nos últimos", moreThan: "Há mais de" },
+    list: { is: "É", isNot: "Não é" },
+  },
+  listed: (names, more) => {
+    // An untagged song's artist or album, in a genre, artist or album rule.
+    const shown = names.map(namePtBr).join(", ");
+    return more === 0 ? shown : `${shown} e mais ${more}`;
   },
   period: periodo,
   value: {
     moreThan: (count, unit) => `há mais de ${periodo(count, unit)}`,
     inTheLast: (count, unit) => ultimos(count, unit),
     never: "nunca",
+    is: (values) => `é ${values}`,
+    isNot: (values) => `não é ${values}`,
   },
   ok: "OK",
   line: {
@@ -91,6 +100,12 @@ export const smartRulesPtBr: typeof smartRulesEn = {
       inTheLast: (count, unit) => `adicionada ${ultimos(count, unit)}`,
       moreThan: (count, unit) => `adicionada há mais de ${periodo(count, unit)}`,
     },
+    genre: { is: (values) => `gênero é ${values}`, isNot: (values) => `gênero não é ${values}` },
+    artist: {
+      is: (values) => `artista é ${values}`,
+      isNot: (values) => `artista não é ${values}`,
+    },
+    album: { is: (values) => `álbum é ${values}`, isNot: (values) => `álbum não é ${values}` },
     all: " · ",
     any: " ou ",
   },
