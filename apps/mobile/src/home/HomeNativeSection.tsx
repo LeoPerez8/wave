@@ -20,7 +20,7 @@ import { readMenuSound } from "@/library/findLyricsAndGenre";
 import { useArtistPhotos } from "@/library/artistPhotos";
 import { useLocalisation } from "@/localisation/localisation";
 import { prepareItemDetails, songMenuActions, songMenuEntriesNow } from "@/playback/itemActions";
-import { trackItem, ytTrackItem } from "@/playback/mixedItems";
+import { mixedTarget, trackItem, ytTrackItem } from "@/playback/mixedItems";
 import { useHomeTiles, type HomeSelection } from "@/selection/useHomeSelection";
 import { useLyricsAndGenreLookupsEnabled } from "@/settings/lyricsAndGenre";
 import { ytSongMenuChoices } from "@/ytmusic/YtSongActions";
@@ -249,7 +249,7 @@ export const NativeMagicQueuePage = memo(function NativeMagicQueuePage({
         selection.selecting ? selection.toggle(entry.item) : entry.press(),
       );
       const { library, stream } = entry;
-      const opened = () => prepareItemDetails({ kind: "track", items: [entry.item] });
+      const opened = () => prepareItemDetails(mixedTarget([entry.item]));
       if (library) {
         const target = { kind: "track", items: [{ song: library }] } as const;
         nextMenus.set(entry.id, {

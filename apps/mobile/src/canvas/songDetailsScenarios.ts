@@ -19,9 +19,11 @@ const LAST_PLAYED_DAYS = 13;
 
 // not UI text: made-up songs, with the tags they carry.
 const SONG = { title: "Amber Static", artist: "Cage of Elephants", album: "Loud Room" };
+// not UI text: a made-up song.
 const TRAP_SONG = { title: "Late Bus Home", artist: "Paper Wolves", album: "Loud Room" };
 const STREAM = {
   videoId: "canvasSong1",
+  // not UI text: a made-up song.
   title: "Neon Avenue",
   artists: ["Polar Lights Club"],
   album: null,

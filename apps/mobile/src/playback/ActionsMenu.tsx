@@ -61,6 +61,7 @@ import {
   isSongMenu,
   menuCollection,
   menuReadsSongs,
+  prepareItemDetails,
   songMenuActions,
   useItemActions,
   type ActionEntry,
