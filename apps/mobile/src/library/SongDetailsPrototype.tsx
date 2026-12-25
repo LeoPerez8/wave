@@ -23,6 +23,8 @@ const TEXT = {
     genre: "Gênero",
     family: "Família",
     plays: "Reproduções",
+    last: "Última reprodução",
+    lastDate: "12 de dezembro",
     release: "Lançamento",
     probable: "provável",
     none: "Nenhuma",
@@ -37,6 +39,8 @@ const TEXT = {
     genre: "Genre",
     family: "Family",
     plays: "Plays",
+    last: "Last played",
+    lastDate: "December 12",
     release: "Released",
     probable: "probable",
     none: "None",
@@ -139,6 +143,11 @@ export const openSongDetailsPrototype = (streamed: boolean): void => {
         <Detail label={text.plays}>
           <Line value={{ text: streamed ? text.none : "42" }} />
         </Detail>
+        {!streamed && (
+          <Detail label={text.last}>
+            <Line value={{ text: text.lastDate }} />
+          </Detail>
+        )}
         <Detail label={text.release} last={streamed}>
           <Line value={{ text: streamed ? text.add : text.date, opens: true }} />
         </Detail>
