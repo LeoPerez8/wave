@@ -33,7 +33,6 @@ import { deezerAlbumGenreClaim } from "./lyricsAndGenre.ts";
 import { isNoiseRecording } from "./noiseRecordings.ts";
 import { recordingKeyOf, type RecordingMatchSide } from "./recordingMatch.ts";
 import {
-  commonStyle,
   provenArtistIds,
   supportedStyles,
   wikidataGenreLabels,
@@ -51,7 +50,7 @@ export type GenreRecording = RecordingMatchSide;
  * The version of the classification's rules: the evidence rules and how source names are read.
  * A stored classification of another version is decided again from its cached answers.
  */
-export const GENRE_CLASSIFICATION_RULES = `${GENRE_EVIDENCE_RULES}.7`;
+export const GENRE_CLASSIFICATION_RULES = `${GENRE_EVIDENCE_RULES}.8`;
 
 /** What Deezer said about a recording (`deezer` source). */
 export interface DeezerGenreFinding {
@@ -515,27 +514,6 @@ const lastFmLabel = ({ lastFm, answers }: GenreClassificationInput): LastFmLabel
   };
 };
 
-/** The artist's most common precise label in the Last.fm index (`commonStyle`), about the artist. */
-const lastFmStyleClaims = (input: GenreClassificationInput): readonly GenreClaim[] => {
-  const { recording, lastFm, answers, fileTag, library = [] } = input;
-  const style = commonStyle(lastFm?.others ?? [], artistLabels(answers), fileTag ?? []);
-  if (style === null) return [];
-  const claim = guardedArtistClaim(
-    {
-      source: "last.fm",
-      origin: "last.fm-artist",
-      version: String(LAST_FM_YEAR),
-      rights: LAST_FM_RIGHTS,
-      genres: sourceGenreLabels([style], funkSignalsOf(recording, library, answers)).genres,
-    },
-    recording.credit,
-    null,
-    recording,
-    library,
-  );
-  return claim === null ? [] : [claim];
-};
-
 /** The sources whose answers count first (after the Last.fm index); Deezer is the last. */
 const CLAIM_ORDER = ["wikidata", "apple", "apple-artist", "deezer"] as const;
 
@@ -543,8 +521,7 @@ const CLAIM_ORDER = ["wikidata", "apple", "apple-artist", "deezer"] as const;
  * Every claim about [input]'s recording, the strongest first: the ones that confirm (the Last.fm
  * label that fits the artist, the genre Wikidata states on the song, Apple's), the probable ones
  * about the recording itself (the known song a derived work names, a funk name's hint), then
- * those about its artist or album: the artist's style on Wikidata, their most common one on
- * Last.fm, and the rest in `CLAIM_ORDER`.
+ * those about its artist or album, in `CLAIM_ORDER`.
  */
 const claimsInOrder = (
   input: GenreClassificationInput,
@@ -572,8 +549,7 @@ const claimsInOrder = (
     const answer = answers.find((it) => it.source === name);
     if (answer === undefined) return [];
     const others = answers.filter((other) => other !== answer);
-    const claims = genreClaimsOf(answer, recording, library, others, input);
-    return name === "wikidata" ? [...claims, ...lastFmStyleClaims(input)] : claims;
+    return genreClaimsOf(answer, recording, library, others, input);
   });
   const rank = (claim: GenreClaim) => (claim.reliable ? 0 : claim.scope === "recording" ? 1 : 2);
   return [...lastFm, ...derivedGenreClaims(recording, library), ...given].sort(

@@ -211,49 +211,11 @@ describe("a tag that is a refused Last.fm label", () => {
   });
 });
 
-describe("the artist's most common precise Last.fm label", () => {
-  const rows = ["Rock", "Rock", "Rock", "Grunge", "Grunge", "Post-Grunge"];
-  const rock = wikidata({ genres: ["rock music"] });
-  const beside = (input: Partial<GenreClassificationInput>) =>
-    classify({ fileTag: ["Rock"], answers: [rock], lastFm: lastFm(null, ...rows), ...input })
-      .beside;
-
-  test("is a probable style beside a broad tag of its family", () => {
-    assert.deepEqual(beside({}), { genre: "Grunge", confirmed: false, origin: "last.fm-artist" });
-    // The song's own refused or missing label changes nothing.
-    assert.equal(beside({ lastFm: lastFm("Rock", ...rows) })?.genre, "Grunge");
-  });
-
-  test("isn't given outside the tag's family, or outside the artist's on Wikidata", () => {
-    const both = wikidata({ genres: ["rock music", "pop music"] });
-    assert.equal(beside({ fileTag: ["Pop"], answers: [both] }), null);
-    assert.equal(beside({ answers: [wikidata({ genres: ["pop music"] })] }), null);
-    assert.equal(beside({ answers: [] }), null);
-  });
-
-  test("comes after the artist's style on Wikidata, and before Apple's and Deezer's", () => {
-    const styled = wikidata({ genres: ["rock music", "hard rock"] });
-    assert.equal(beside({ answers: [styled] })?.genre, "Hard Rock");
-    assert.equal(
-      beside({ answers: [rock, appleArtist("Punk Rock"), deezer(["Hard Rock"])] })?.genre,
-      "Grunge",
-    );
-  });
-
-  test("is carried by at least two songs", () => {
-    assert.equal(beside({ lastFm: lastFm(null, "Rock", "Grunge", "Hard Rock") }), null);
-  });
-
-  test("a confirmed broad genre stands in for a missing tag", () => {
-    const step = beside({ fileTag: [], answers: [rock, apple("Rock")] });
-    assert.equal(step?.genre, "Grunge");
-    assert.equal(beside({ fileTag: [], answers: [rock, apple("Pop")] }), null);
-  });
-
-  test("isn't given for an uploader's credit", () => {
-    const upload = { ...recording, credit: "Neon Covers" };
-    assert.equal(beside({ recording: upload }), null);
-  });
+test("the artist's other Last.fm labels alone give a broad-tagged song no style", () => {
+  const labels = lastFm(null, "Rock", "Grunge", "Grunge", "Grunge");
+  const answers = [wikidata({ genres: ["rock music"] })];
+  assert.equal(classify({ fileTag: ["Rock"], answers, lastFm: labels }).beside, null);
+  assert.equal(classify({ answers: [...answers, apple("Rock")], lastFm: labels }).beside, null);
 });
 
 describe("what is asked", () => {

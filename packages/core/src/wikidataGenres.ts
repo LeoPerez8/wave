@@ -7,7 +7,6 @@
  */
 
 import { artistPhotoName } from "./artistPhoto.ts";
-import { isBroadGenre } from "./broadGenres.ts";
 import { derivedWorkKind, genreArtistOf, isUploaderCredit } from "./genreHintClaims.ts";
 import { genreFamily, knownGenreLabel } from "./genreMixes.ts";
 import {
@@ -288,36 +287,6 @@ export const supportedStyles = (
     .filter(({ leans, tagged: own }) => leans + own > 0)
     .sort((a, b) => b.songs - a.songs || b.leans - a.leans || b.tagged - a.tagged || a.at - b.at)
     .map(({ style }) => style);
-};
-
-/** The least songs in the index that make a label the artist's style. */
-const COMMON_STYLE_SONGS = 2;
-
-/**
- * The precise label most of an artist's songs in the Last.fm index ([index], a label each) carry,
- * among those of a family of the artist's genres on Wikidata ([styles], as Wave's labels) and of
- * the song's own [tag] or, without a tag, one the songs lean to; null without one.
- */
-export const commonStyle = (
-  index: readonly string[],
-  styles: readonly string[],
-  tag: readonly string[] = [],
-): string | null => {
-  const known = new Set(styles.map(familyOf));
-  const tagged = new Set(tag.map(familyOf));
-  const songs = new Map<string, number>();
-  for (const label of index) songs.set(label, (songs.get(label) ?? 0) + 1);
-  let common: string | null = null;
-  let most = COMMON_STYLE_SONGS - 1;
-  for (const [label, count] of songs) {
-    if (count <= most || isBroadGenre(label)) continue;
-    const family = familyOf(label);
-    if (family === null || !known.has(family)) continue;
-    if (!(tagged.size === 0 ? leansTo(index, family) : tagged.has(family))) continue;
-    common = label;
-    most = count;
-  }
-  return common;
 };
 
 /** The name [recording]'s lead artist is known by across the listener's songs; null for an uploader. */

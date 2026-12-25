@@ -121,10 +121,6 @@ test("a Last.fm label backed only by the artist's other Last.fm labels has no se
   assert.equal(judging(reference(), rows)(song(), gave).backing, "lastFmAlone");
   const artist = reference({ genres: ["nu metal"] });
   assert.equal(judging(artist, rows)(song(), gave).backing, "independent");
-  // So has the artist's style read from those labels.
-  const style = given("Nu Metal", "last.fm-artist");
-  assert.equal(judging(reference(), rows)(song(), style).backing, "lastFmAlone");
-  assert.equal(judging(artist, rows)(song(), style).backing, "independent");
   const stated = reference({ songs: stating("nu metal") });
   assert.equal(judging(stated, rows)(song(), gave).backing, "independent");
 });

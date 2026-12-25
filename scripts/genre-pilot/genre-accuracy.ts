@@ -240,9 +240,7 @@ export const genreJudge = (reference: Reference, blocks: readonly string[]) => {
     const fromArtist = origins.includes("wikidata-artist");
     if (!inStatement && !inSongs && !(fromArtist ? leans : inArtist)) return null;
     const fromWikidata = fromArtist || origins.includes("wikidata-song");
-    const fromLastFm = origins.some(
-      (origin) => origin === "last.fm" || origin === "last.fm-artist",
-    );
+    const fromLastFm = origins.includes("last.fm");
     if (!fromLastFm && (inSongs || (fromWikidata && leans))) return "independent";
     if (!fromWikidata && (inStatement || inArtist)) return "independent";
     if (fromLastFm && inSongs) return "lastFmAlone";
