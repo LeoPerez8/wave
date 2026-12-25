@@ -530,9 +530,10 @@ const countPulledMarks = async (): Promise<void> => {
 
 /** An instrumental has no lyrics to find: it is left as is for them, as the owner can do. */
 const leaveInstrumentals = (): void => {
-  const paths = takeInstrumentals();
   const state = countState.get();
-  if (paths.size === 0 || state.status !== "ready") return;
+  if (state.status !== "ready") return;
+  const paths = takeInstrumentals();
+  if (paths.size === 0) return;
   const files = state.files.filter((file) => paths.has(file.path));
   if (!marks.set(markHealth(marks.get(), "lyrics", files)))
     appLog("warn", TAG, "Couldn't leave instrumentals as they are: too many songs left as is");

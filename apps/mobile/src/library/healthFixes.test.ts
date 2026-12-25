@@ -206,6 +206,12 @@ test("Health retries a miss once and counts a successful file once across runs",
     [7, 1999],
   ]);
   assert.equal(unasked.mock.callCount(), 0);
+  // LRCLIB down doesn't lose the place.
+  t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 503 }));
+  const placed = { ...song, trackNumber: null, path: "yt3.mp3", videoId: "placed" };
+  await api.fixSongs([placed]);
+  assert.deepEqual(places.at(-1), [7, null]);
+  assert.equal(places.length, 3);
   // LRCLIB says a song has no words: Library Health hears it, a plain Fix Songs doesn't.
   t.mock.method(globalThis, "fetch", async () =>
     Response.json([

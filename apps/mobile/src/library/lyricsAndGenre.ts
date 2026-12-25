@@ -222,7 +222,12 @@ const ownVideoPlace = (song: TaggableSong) =>
     return ytAlbumPlace({ videoId, title: song.title, album: song.album }, album);
   }).pipe(
     Effect.timeout(LOOKUP_TIMEOUT),
-    Effect.catch(() => Effect.succeed(null)),
+    Effect.catch((cause) =>
+      Effect.sync(() => {
+        logLookupFailure("Album lookup by a file's own video", "YT Music", cause);
+        return null;
+      }),
+    ),
   );
 
 /** A song with nothing yet (a download being tagged): everything is looked up. */
@@ -498,7 +503,19 @@ const fixSong = (
             trackNumber: song.trackNumber || place.trackNumber,
             year: song.year || place.year,
           };
-    let answered = yield* lookUpLyricsAndGenre(lookup, has, health, genre);
+    let answered: FoundTags & { readonly instrumental?: true } = yield* lookUpLyricsAndGenre(
+      lookup,
+      has,
+      health,
+      genre,
+    ).pipe(
+      // Its own video already said where it sits: that is written even when nothing else answered.
+      Effect.catchTag("LookupFailed", (failed) =>
+        place?.trackNumber != null || place?.year != null
+          ? Effect.succeed({ ...NOTHING_ELSE, lyrics: null })
+          : Effect.fail(failed),
+      ),
+    );
     if (place?.trackNumber != null)
       answered = {
         ...answered,

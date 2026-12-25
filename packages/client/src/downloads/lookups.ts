@@ -32,7 +32,6 @@ import {
   songsDeezerAlbums,
   type DeezerAlbum,
   type DeezerAlbumTrack,
-  type DeezerMatch,
   type DeezerTags,
   type FoundTags,
   type FoundLyrics,
@@ -62,9 +61,6 @@ const HAS_NOTHING: IndexedTags = {
   year: null,
   explicit: "unknown",
 };
-
-/** Stands for a year the song has, so none is looked up. */
-const UNASKED_YEAR = 1;
 
 type Search = "health" | "fallback";
 
@@ -130,21 +126,24 @@ export const createLookups = (
       return null;
     }
   };
-  const tagsOf = async (match: DeezerMatch, has: IndexedTags, signal: AbortSignal) => {
-    const next = deezerFollowUps(has, match);
-    const album = next.album ? await findAlbum(match.albumId, signal) : null;
-    const tracklist = next.tracklist ? await findTracklist(match.albumId, signal) : null;
-    return deezerTags(match, album, tracklist);
-  };
   // The song's own album first, then the song on it: a track search ranks other releases above it.
   // It gives no year: Deezer often dates an album found this way by its reissue.
-  const findOnAlbum = async (song: SongLookup, has: IndexedTags, signal: AbortSignal) => {
+  const findOnAlbum = async (song: SongLookup, signal: AbortSignal) => {
     const albums = songsDeezerAlbums(song, await getJson(deezerAlbumSearchUrl(song), signal));
     if (albums === null) throw new Error("Deezer didn't answer with search results");
-    for (const album of albums) {
-      const tracklist = (await findTracklist(album.albumId, signal)) ?? [];
-      const match = pickDeezerAlbumTrack(song, album, tracklist);
-      if (match !== null) return tagsOf(match, { ...has, year: UNASKED_YEAR }, signal);
+    for (const exact of [true, false]) {
+      const found: DeezerTags[] = [];
+      for (const album of albums.filter((candidate) => candidate.exact === exact)) {
+        const tracklist = await findTracklist(album.albumId, signal);
+        // Not a miss: this may be the release that has the song.
+        if (tracklist === null) throw new Error("Deezer didn't answer with an album's tracks");
+        const match = pickDeezerAlbumTrack(song, album, tracklist);
+        if (match !== null) found.push(deezerTags(match, null, tracklist));
+      }
+      const [first] = found;
+      if (first === undefined) continue;
+      // A single named like its album numbers the song differently: which one the file is on is unknown.
+      return found.every((tags) => tags.trackNumber === first.trackNumber) ? first : null;
     }
     return null;
   };
@@ -154,7 +153,7 @@ export const createLookups = (
     signal: AbortSignal,
     search?: Search | "album",
   ): Promise<DeezerTags | null> => {
-    if (search === "album") return findOnAlbum(song, has, signal);
+    if (search === "album") return findOnAlbum(song, signal);
     const query = search === "fallback" ? healthSearch(song) : song;
     const tracks = deezerTrackCandidates(
       await getJson(deezerTrackSearchUrl(query, search === "fallback"), signal),
@@ -169,7 +168,11 @@ export const createLookups = (
         ? pickDeezerVideoAlbum(song, candidates)
         : null;
     const match = video ?? pickDeezerRecording(song, candidates);
-    return match === null ? null : tagsOf(match, has, signal);
+    if (match === null) return null;
+    const next = deezerFollowUps(has, match);
+    const album = next.album ? await findAlbum(match.albumId, signal) : null;
+    const tracklist = next.tracklist ? await findTracklist(match.albumId, signal) : null;
+    return deezerTags(match, album, tracklist);
   };
   const searchLyrics = async (url: string, signal: AbortSignal) => {
     const candidates = lrclibCandidates(await getJson(url, signal, LRCLIB_HEADERS));

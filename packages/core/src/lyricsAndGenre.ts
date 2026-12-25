@@ -174,7 +174,7 @@ const isSameSongByPrimaryArtist = (
 const albumName = (album: string): string => {
   const bare = album
     .replace(BRACKETED, "")
-    .replace(/\s+-\s+(?:single|ep)$/iu, "")
+    .replace(/\s+-\s+single$/iu, "")
     .trim();
   return bare !== "" && artistPhotoName(bare) === "" ? bare : titleName(bare === "" ? album : bare);
 };
@@ -268,7 +268,8 @@ const sameSong = (song: SongLookup, candidate: SongLookup): boolean =>
 
 /**
  * The same recording with its guests credited differently, or its names in another script. Only
- * for lyrics, which such a copy shares at the same length: the other tags come from a strict match.
+ * for lyrics, which such a copy shares at the same length, and on an album already known to be the
+ * song's: the other tags come from a strict match.
  */
 const sameWords = (song: SongLookup, candidate: SongLookup): boolean => {
   const original = { ...song, credit: song.artist };
@@ -616,10 +617,12 @@ export interface DeezerAlbumCandidate {
   readonly albumId: number;
   readonly album: string;
   readonly coverUrl?: string;
+  /** Whether it has the very name the song's album tag has, not another edition's. */
+  readonly exact: boolean;
 }
 
-/** How many of a search's editions of one album are read for a song. */
-const ALBUM_EDITIONS = 2;
+/** How many of a search's releases under one album's name are read for a song. */
+const ALBUM_EDITIONS = 3;
 
 /**
  * The albums in a Deezer album search [response] that are [song]'s, its exact edition first; null
@@ -630,8 +633,7 @@ export const songsDeezerAlbums = (
   response: unknown,
 ): DeezerAlbumCandidate[] | null => {
   if (!isRecord(response) || !Array.isArray(response.data)) return null;
-  const exact = (album: string) =>
-    artistPhotoName(album) === artistPhotoName(song.album ?? "") ? 0 : 1;
+  const isExact = (album: string) => artistPhotoName(album) === artistPhotoName(song.album ?? "");
   return response.data
     .flatMap((album: unknown): DeezerAlbumCandidate[] => {
       if (!isRecord(album) || typeof album.id !== "number" || typeof album.title !== "string")
@@ -639,35 +641,47 @@ export const songsDeezerAlbums = (
       if (!isSameAlbum(song, album.title)) return [];
       const coverUrl = albumCover(album);
       return [
-        { albumId: album.id, album: album.title, ...(coverUrl === null ? {} : { coverUrl }) },
+        {
+          albumId: album.id,
+          album: album.title,
+          exact: isExact(album.title),
+          ...(coverUrl === null ? {} : { coverUrl }),
+        },
       ];
     })
-    .sort((a, b) => exact(a.album) - exact(b.album))
+    .sort((a, b) => Number(b.exact) - Number(a.exact))
     .slice(0, ALBUM_EDITIONS);
 };
 
 /** How far a song's length may be from its album's track: a music video's audio runs longer. */
 const ALBUM_TRACK_LENGTH_MS = 60_000;
 
+/** Notes of an album's short pieces, which share a song's title without being it. */
+const ALBUM_PART = /\b(?:reprise|interlude|commentary|intro|outro|skit)\b/iu;
+
 /**
  * The track of [album] that is [song], from its [tracklist], or null. The album is already
  * the song's, so the title, an artist and the version decide, and the length only between tracks
- * that share them: the audio of a music video isn't its album cut's length.
+ * that share them: the audio of a music video isn't its album cut's length. Two such tracks that
+ * the length can't tell apart give none.
  */
 export const pickDeezerAlbumTrack = (
   song: SongLookup,
   { albumId, album, coverUrl }: DeezerAlbumCandidate,
   tracklist: readonly DeezerAlbumTrack[],
 ): DeezerMatch | null => {
-  let best: { trackId: number; explicit: ExplicitFlag; gap: number } | null = null;
-  for (const { trackId, cut } of tracklist) {
-    if (cut === undefined || cut.durationMs <= 0) continue;
+  const cuts = tracklist.flatMap(({ trackId, cut }) => {
+    if (cut === undefined || cut.durationMs <= 0) return [];
     const gap = lengthGap(song, cut.durationMs);
-    if (gap > ALBUM_TRACK_LENGTH_MS || (best !== null && gap >= best.gap)) continue;
-    if (sameWords(song, { ...cut, album, durationMs: song.durationMs }))
-      best = { trackId, explicit: cut.explicit, gap };
-  }
-  if (best === null) return null;
+    return gap <= ALBUM_TRACK_LENGTH_MS &&
+      ALBUM_PART.test(cut.title) === ALBUM_PART.test(song.title) &&
+      sameWords(song, { ...cut, album, durationMs: song.durationMs })
+      ? [{ trackId, explicit: cut.explicit, gap }]
+      : [];
+  });
+  const close = cuts.filter((cut) => cut.gap <= PRIMARY_ARTIST_LENGTH_MS);
+  const [best, other] = close.length > 0 ? close : cuts;
+  if (best === undefined || other !== undefined) return null;
   return {
     trackId: best.trackId,
     albumId,

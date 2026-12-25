@@ -287,10 +287,51 @@ test("Health finds a song on its own album when the track search ranks other rel
   assert.equal(found?.explicit, "unknown", "another cut's flag isn't this file's");
   assert.equal((await find([track(4, "Farol", 228)])).found?.explicit, "explicit");
   assert.equal((await find([track(4, "Farol", 400)])).found, null, "too long to be the song");
+  const parts = [track(8, "Farol (Reprise)", 212), track(9, "Farol (Interlude)", 212)];
+  assert.equal((await find(parts)).found, null, "an album's short pieces");
+  const twice = [track(4, "Farol", 212), track(9, "Farol", 215)];
+  assert.equal((await find(twice)).found, null, "two cuts its length can't tell apart");
+  assert.equal((await find([...twice, track(12, "Farol", 229)])).found?.trackNumber, 12);
   assert.equal((await find([track(4, "Farol", 212, "Someone Else")])).found, null);
   const elsewhere = await find([track(4, "Farol", 212)], "×");
   assert.equal(elsewhere.found, null, "another album named by a symbol");
   assert.equal(elsewhere.asked.length, 1);
+});
+
+test("Health gives no number when releases disagree, and a tracklist that fails is no miss", async () => {
+  const signal = new AbortController().signal;
+  const at = (track_position: number) => ({
+    data: [{ id: 1, title: "Farol", duration: 212, artist: { name: "Nova Maré" }, track_position }],
+  });
+  const find = (first: unknown, second: unknown, name = "Farol") =>
+    createLookups(
+      answering({
+        "api.deezer.com/search/album": {
+          data: [
+            { id: 1, title: "Farol" },
+            { id: 2, title: name },
+          ],
+        },
+        "api.deezer.com/album/1/tracks": first,
+        "api.deezer.com/album/2/tracks": second,
+      }).fetch,
+    ).findDeezerTags(
+      { title: "Farol", artist: "Nova Maré", album: "Farol", durationMs: 228_000 },
+      {
+        hasLyrics: true,
+        genre: null,
+        trackNumber: null,
+        year: null,
+        explicit: "unknown",
+      },
+      signal,
+      "album",
+    );
+  assert.equal(await find(at(1), at(4)), null, "a single named like its album");
+  assert.equal((await find(at(4), at(4)))?.trackNumber, 4);
+  assert.equal((await find(at(4), at(9), "Farol (Deluxe)"))?.trackNumber, 4, "the exact edition");
+  const quota = { error: { code: 4 } };
+  await assert.rejects(find(quota, at(9), "Farol (Deluxe)"));
 });
 
 test("Health rejects the wrong video edition", async () => {
