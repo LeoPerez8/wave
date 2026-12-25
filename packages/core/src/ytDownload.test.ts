@@ -3,7 +3,12 @@ import { describe, test } from "node:test";
 
 import {
   fixLookups,
+  agreedAlbumYear,
+  songsYtAlbums,
+  uncontestedAlbumYear,
   ytAlbumPlace,
+  ytAlbumQuery,
+  ytReleasePlace,
   listedSongTags,
   ytDownloadDestination,
   ytDownloadHas,
@@ -436,4 +441,87 @@ describe("ytAlbumPlace", () => {
     assert.equal(ytAlbumPlace({ ...file, album: "Summer Hits" }, ram), null);
     assert.equal(ytAlbumPlace({ ...file, album: "÷" }, { ...ram, title: "×" }), null);
   });
+});
+
+describe("a song's album found by search", () => {
+  const song = {
+    title: "Farol",
+    artist: "Nova Maré (노바)",
+    album: "Marés [Deluxe]",
+    durationMs: 212_000,
+  };
+  const page = (
+    year: number | null,
+    tracks: readonly (readonly [title: string, trackNumber: number, seconds: number])[],
+  ) => ({
+    title: "Marés",
+    artists: ["Nova Maré"],
+    artworkUrl: null,
+    year,
+    tracks: tracks.map(([title, trackNumber, seconds]) => ({
+      videoId: title,
+      title,
+      trackNumber,
+      durationMs: seconds * 1000,
+    })),
+  });
+
+  test("asks for the bare artist and album", () => {
+    assert.equal(ytAlbumQuery(song), "Nova Maré Marés");
+  });
+
+  test("takes its releases in any edition or script, by its artist, three at most", () => {
+    const release = (title: string, artist: string) => ({ title, artists: [artist] });
+    const own = [release("Marés", "Nova Maré"), release("Marés (Ao Vivo)", "노바")];
+    const others = [release("Marés", "Someone Else"), release("Farol", "Nova Maré")];
+    assert.deepEqual(songsYtAlbums(song, [...others, ...own]), own);
+    assert.equal(songsYtAlbums(song, [...own, ...own]).length, 3);
+    assert.equal(
+      songsYtAlbums({ ...song, album: "겨울바다 Winter Sea" }, [release("겨울바다", "Nova Maré")])
+        .length,
+      1,
+    );
+  });
+
+  test("is placed by the release that has it, as long as the file first", () => {
+    const album = page(2017, [
+      ["Intro", 1, 60],
+      ["Farol", 4, 212],
+    ]);
+    assert.deepEqual(ytReleasePlace(song, [page(2015, [["Farol", 9, 240]]), album]), {
+      trackNumber: 4,
+      discNumber: null,
+      year: 2017,
+    });
+    assert.equal(ytReleasePlace(song, [page(2017, [["Outra", 1, 212]])]), null);
+  });
+
+  test("says nothing of what releases disagree on", () => {
+    const single = page(2016, [["Farol", 1, 212]]);
+    const album = page(2016, [["Farol", 4, 212]]);
+    assert.deepEqual(ytReleasePlace(song, [single, album]), {
+      trackNumber: null,
+      discNumber: null,
+      year: 2016,
+    });
+    assert.equal(ytReleasePlace(song, [album, page(2020, [["Farol", 4, 212]])])?.year, null);
+  });
+});
+
+test("an album's year is the one its other songs agree on", () => {
+  assert.equal(agreedAlbumYear([2017, 2017]), 2017);
+  assert.equal(agreedAlbumYear([2017, 2018]), null);
+  assert.equal(agreedAlbumYear([]), null);
+});
+
+test("an album's year without the song on a release needs the sources not to contradict", () => {
+  const listed = (title: string, year: number | null) => ({ title, year });
+  assert.equal(uncontestedAlbumYear("Marés", 2020, null), null, "YouTube Music wasn't asked");
+  assert.equal(uncontestedAlbumYear("Marés", 2020, []), 2020);
+  assert.equal(uncontestedAlbumYear("Marés", 2020, [listed("Marés", 1998)]), null);
+  assert.equal(uncontestedAlbumYear("Marés", 1998, [listed("Marés (Deluxe)", 1998)]), 1998);
+  assert.equal(uncontestedAlbumYear("Marés", undefined, [listed("Marés", 1998)]), 1998);
+  assert.equal(uncontestedAlbumYear("Marés", undefined, [listed("Marés (Deluxe)", 2008)]), null);
+  const both = [listed("Marés", 1998), listed("Marés", 2008)];
+  assert.equal(uncontestedAlbumYear("Marés", undefined, both), null);
 });

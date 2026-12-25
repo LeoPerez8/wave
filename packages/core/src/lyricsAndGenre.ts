@@ -660,6 +660,31 @@ const ALBUM_TRACK_LENGTH_MS = 60_000;
 const ALBUM_PART = /\b(?:reprise|interlude|commentary|intro|outro|skit)\b/iu;
 
 /**
+ * The one of an album's [cuts] that is [song], and whether it is as long ([close]); null when none
+ * is, or when two are and the length can't tell them apart.
+ */
+export const pickAlbumCut = <
+  C extends { readonly title: string; readonly artist: string; readonly durationMs: number },
+>(
+  song: SongLookup,
+  album: string,
+  cuts: readonly C[],
+): (C & { readonly close: boolean }) | null => {
+  const same = cuts.flatMap((cut) => {
+    const gap = lengthGap(song, cut.durationMs);
+    return cut.durationMs > 0 &&
+      gap <= ALBUM_TRACK_LENGTH_MS &&
+      ALBUM_PART.test(cut.title) === ALBUM_PART.test(song.title) &&
+      sameWords(song, { ...cut, album, durationMs: song.durationMs })
+      ? [{ ...cut, close: gap <= PRIMARY_ARTIST_LENGTH_MS }]
+      : [];
+  });
+  const close = same.filter((cut) => cut.close);
+  const [best, other] = close.length > 0 ? close : same;
+  return best === undefined || other !== undefined ? null : best;
+};
+
+/**
  * The track of [album] that is [song], from its [tracklist], or null. The album is already
  * the song's, so the title, an artist and the version decide, and the length only between tracks
  * that share them: the audio of a music video isn't its album cut's length. Two such tracks that
@@ -670,24 +695,18 @@ export const pickDeezerAlbumTrack = (
   { albumId, album, coverUrl }: DeezerAlbumCandidate,
   tracklist: readonly DeezerAlbumTrack[],
 ): DeezerMatch | null => {
-  const cuts = tracklist.flatMap(({ trackId, cut }) => {
-    if (cut === undefined || cut.durationMs <= 0) return [];
-    const gap = lengthGap(song, cut.durationMs);
-    return gap <= ALBUM_TRACK_LENGTH_MS &&
-      ALBUM_PART.test(cut.title) === ALBUM_PART.test(song.title) &&
-      sameWords(song, { ...cut, album, durationMs: song.durationMs })
-      ? [{ trackId, explicit: cut.explicit, gap }]
-      : [];
-  });
-  const close = cuts.filter((cut) => cut.gap <= PRIMARY_ARTIST_LENGTH_MS);
-  const [best, other] = close.length > 0 ? close : cuts;
-  if (best === undefined || other !== undefined) return null;
+  const best = pickAlbumCut(
+    song,
+    album,
+    tracklist.flatMap(({ trackId, cut }) => (cut === undefined ? [] : [{ trackId, ...cut }])),
+  );
+  if (best === null) return null;
   return {
     trackId: best.trackId,
     albumId,
     onSongsAlbum: true,
     // Another cut's flag says nothing about this file.
-    explicit: best.gap <= PRIMARY_ARTIST_LENGTH_MS ? best.explicit : "unknown",
+    explicit: best.close ? best.explicit : "unknown",
     ...(coverUrl === undefined ? {} : { coverUrl }),
   };
 };
@@ -757,6 +776,11 @@ export interface DeezerTags {
   readonly explicit: ExplicitFlag;
   /** The address of the cover of the song's own album, from the search; absent when there's none. */
   readonly coverUrl?: string;
+  /**
+   * The year of the edition the song was found on by its album's name, which may be a reissue's:
+   * the song's only when `uncontestedAlbumYear` says so. Absent when not looked up.
+   */
+  readonly editionYear?: number;
   /** The album a music video downloaded as a song goes on (`pickDeezerVideoAlbum`); absent otherwise. */
   readonly album?: string;
 }
@@ -1061,8 +1085,7 @@ const lacksPlace = (song: IndexedTags): boolean =>
   song.albumless !== "song" && (lacks(song.trackNumber) || lacks(song.year));
 
 /**
- * Whether looking for [song] on its own album can still help it to a track number or a cover: no
- * track matched ([first] null), or only one on another release.
+ * Whether looking for [song] on its own album can still help: no track matched ([first] null), or only one on another release.
  */
 export const healthAlbumRetry = (
   song: SongLookup,
@@ -1074,11 +1097,42 @@ export const healthAlbumRetry = (
   !first?.coverUrl &&
   (first?.year ?? null) === null &&
   (first?.trackNumber ?? null) === null &&
-  (lacksCover(has) || (has.albumless !== "song" && lacks(has.trackNumber)));
+  (lacksCover(has) || lacksPlace(has));
 
 /** Whether [song] lacks a track number or year that its own album can give it. */
 export const lacksAlbumPlace = (song: IndexedTags): boolean =>
   song.albumless == null && lacksPlace(song);
+
+/**
+ * The year of an album's other songs in the Library, [years], when they agree: an album has one.
+ * Null without any, or when they differ.
+ */
+export const agreedAlbumYear = (years: readonly number[]): number | null => {
+  const [first] = years;
+  return first !== undefined && years.every((year) => year === first) ? first : null;
+};
+
+/**
+ * The year of [album] when no release was found with the song on it: from Deezer's [edition] and
+ * YouTube Music's [releases] of the album, which mustn't contradict each other, since either may
+ * be a reissue. Deezer's counts when YouTube Music lists that year or no release; without one, the
+ * releases of the album's very name must share a year. Null when YouTube Music wasn't asked or
+ * didn't answer ([releases] null).
+ */
+export const uncontestedAlbumYear = (
+  album: string | null,
+  edition: number | undefined,
+  releases: readonly { readonly title: string; readonly year: number | null }[] | null,
+): number | null => {
+  if (album === null || releases === null) return null;
+  const years = (listed: typeof releases) => listed.flatMap(({ year }) => year ?? []);
+  if (edition !== undefined) {
+    const listed = years(releases);
+    return listed.length === 0 || listed.includes(edition) ? edition : null;
+  }
+  const name = artistPhotoName(album);
+  return agreedAlbumYear(years(releases.filter(({ title }) => artistPhotoName(title) === name)));
+};
 
 /** What [song] lacks that Fix Song can fill in, problem by problem (Library health counts these). */
 export const songLacks = (

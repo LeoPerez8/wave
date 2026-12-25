@@ -127,23 +127,30 @@ export const createLookups = (
     }
   };
   // The song's own album first, then the song on it: a track search ranks other releases above it.
-  // It gives no year: Deezer often dates an album found this way by its reissue.
-  const findOnAlbum = async (song: SongLookup, signal: AbortSignal) => {
+  // Its year is only the edition's: Deezer often dates an album by its reissue.
+  const findOnAlbum = async (song: SongLookup, has: IndexedTags, signal: AbortSignal) => {
     const albums = songsDeezerAlbums(song, await getJson(deezerAlbumSearchUrl(song), signal));
     if (albums === null) throw new Error("Deezer didn't answer with search results");
     for (const exact of [true, false]) {
-      const found: DeezerTags[] = [];
+      const found: { albumId: number; tags: DeezerTags }[] = [];
       for (const album of albums.filter((candidate) => candidate.exact === exact)) {
         const tracklist = await findTracklist(album.albumId, signal);
         // Not a miss: this may be the release that has the song.
         if (tracklist === null) throw new Error("Deezer didn't answer with an album's tracks");
         const match = pickDeezerAlbumTrack(song, album, tracklist);
-        if (match !== null) found.push(deezerTags(match, null, tracklist));
+        if (match !== null)
+          found.push({ albumId: album.albumId, tags: deezerTags(match, null, tracklist) });
       }
       const [first] = found;
       if (first === undefined) continue;
       // A single named like its album numbers the song differently: which one the file is on is unknown.
-      return found.every((tags) => tags.trackNumber === first.trackNumber) ? first : null;
+      const { trackNumber } = first.tags;
+      if (found.some(({ tags }) => tags.trackNumber !== trackNumber)) return null;
+      if (!exact || has.year) return first.tags;
+      const years = [];
+      for (const { albumId } of found) years.push((await findAlbum(albumId, signal)).year);
+      const dated = years.filter((year) => year !== null);
+      return dated.length === 0 ? first.tags : { ...first.tags, editionYear: Math.min(...dated) };
     }
     return null;
   };
@@ -153,7 +160,7 @@ export const createLookups = (
     signal: AbortSignal,
     search?: Search | "album",
   ): Promise<DeezerTags | null> => {
-    if (search === "album") return findOnAlbum(song, signal);
+    if (search === "album") return findOnAlbum(song, has, signal);
     const query = search === "fallback" ? healthSearch(song) : song;
     const tracks = deezerTrackCandidates(
       await getJson(deezerTrackSearchUrl(query, search === "fallback"), signal),

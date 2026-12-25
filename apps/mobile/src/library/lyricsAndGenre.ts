@@ -12,6 +12,8 @@
  */
 import {
   advisoryTag,
+  agreedAlbumYear,
+  uncontestedAlbumYear,
   healthAlbumRetry,
   lacksAlbumPlace,
   type DeezerTags,
@@ -29,6 +31,11 @@ import {
   tagWriteFailureLine,
   videoAlbumNotFound,
   ytAlbumPlace,
+  ytAlbumQuery,
+  ytReleasePlace,
+  songsYtAlbums,
+  type YtAlbum,
+  type YtAlbumPlace,
   type FoundLyrics,
   type FixSongsService,
   type FoundTags,
@@ -45,9 +52,12 @@ import {
 import { createLookups, INSTRUMENTAL, type LyricsLookup } from "@wave/client/downloads/lookups";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
+import * as Result from "effect/Result";
 
 import { WaveYtDownloads } from "@/native/waveYtDownloads";
 import { readYtAlbum } from "@/ytmusic/albumPages";
+import { askYtMusic } from "@/ytmusic/askYtMusic";
+import { withSearchTurn } from "@/ytmusic/searchAllowance";
 import { ytMusicEnabled } from "@/settings/ytMusic";
 import { WaveNative } from "@/native/waveNative";
 import { lyricsAndGenreLookupsEnabled } from "@/settings/lyricsAndGenre";
@@ -208,27 +218,106 @@ const searchDeezer = (song: SongLookup, has: IndexedTags, health: boolean) =>
     });
   });
 
-/**
- * Where [song] sits on its album, and the album's year, from the YouTube Music page of the file's
- * own video: no search can take another song for it. Null when it can't say.
- */
-const ownVideoPlace = (song: TaggableSong) =>
-  Effect.gen(function* () {
-    const videoId = song.videoId;
-    if (!videoId || !lacksAlbumPlace(song) || !ytMusicEnabled()) return null;
-    const { albumId } = yield* Effect.tryPromise(() => WaveYtDownloads.watchSong(videoId));
-    if (albumId === null) return null;
-    const album = yield* Effect.tryPromise(() => readYtAlbum(albumId));
-    return ytAlbumPlace({ videoId, title: song.title, album: song.album }, album);
-  }).pipe(
+/** What is known of where a song sits on its album before LRCLIB and Deezer are asked. */
+interface KnownPlace extends YtAlbumPlace {
+  /** The album's releases on YouTube Music; null when it wasn't asked or didn't answer. */
+  readonly releases: readonly YtAlbum[] | null;
+}
+
+const NO_PLACE: KnownPlace = { trackNumber: null, discNumber: null, year: null, releases: null };
+
+/** [read] from YouTube Music, or [none] when it failed or took too long, logged as [what]. */
+const orNone = <A, B>(what: string, none: B, read: Effect.Effect<A, unknown>) =>
+  read.pipe(
     Effect.timeout(LOOKUP_TIMEOUT),
     Effect.catch((cause) =>
       Effect.sync(() => {
-        logLookupFailure("Album lookup by a file's own video", "YT Music", cause);
-        return null;
+        logLookupFailure(what, "YT Music", cause);
+        return none;
       }),
     ),
   );
+
+/** From the YouTube Music page of the file's own video: no search can take another song for it. */
+const ownVideoPlace = (videoId: string, song: TaggableSong) =>
+  orNone(
+    "Album lookup by a file's own video",
+    null,
+    Effect.gen(function* () {
+      const { albumId } = yield* Effect.tryPromise(() => WaveYtDownloads.watchSong(videoId));
+      if (albumId === null) return null;
+      const album = yield* Effect.tryPromise(() => readYtAlbum(albumId));
+      return ytAlbumPlace({ videoId, title: song.title, album: song.album }, album);
+    }),
+  );
+
+/** From YouTube Music's releases of the song's album that have the song on them. */
+const albumSearchPlace = (lookup: SongLookup) =>
+  orNone(
+    "Album search",
+    NO_PLACE,
+    Effect.gen(function* () {
+      const query = ytAlbumQuery(lookup);
+      const answer = yield* Effect.tryPromise((signal) =>
+        askYtMusic((yt) => withSearchTurn("fixSongs", query, yt.searchAlbums(query)), signal),
+      );
+      if (Result.isFailure(answer)) return yield* Effect.fail(answer.failure);
+      const albums = songsYtAlbums(lookup, answer.success);
+      const pages = yield* Effect.forEach(albums, ({ browseId }) =>
+        Effect.tryPromise(() => readYtAlbum(browseId)),
+      );
+      return {
+        ...(ytReleasePlace(lookup, pages) ?? NO_PLACE),
+        releases: pages,
+      };
+    }),
+  );
+
+/**
+ * Where [song] sits on its album, and the album's year, the surest source first: the album's other
+ * songs in the Library, then the file's own video, then, for Library Health, a search for the album.
+ */
+const knownPlace = (song: TaggableSong, lookup: SongLookup, health: boolean) =>
+  Effect.gen(function* () {
+    if (!lacksAlbumPlace(song)) return NO_PLACE;
+    const siblings = song.year
+      ? []
+      : yield* (yield* LibraryStore).albumYears(song.path).pipe(
+          Effect.catch((cause) =>
+            Effect.sync(() => {
+              console.warn(`[wave] couldn't read the years of ${song.path}'s album`, cause);
+              return [];
+            }),
+          ),
+        );
+    let known: KnownPlace = { ...NO_PLACE, year: agreedAlbumYear(siblings) };
+    const lacking = () => lacksAlbumPlace(withPlace(song, known)) && ytMusicEnabled();
+    const add = (more: YtAlbumPlace, releases: KnownPlace["releases"]) => {
+      const numbered = known.trackNumber === null ? more : known;
+      known = {
+        trackNumber: numbered.trackNumber,
+        discNumber: numbered.discNumber,
+        year: known.year ?? more.year,
+        releases,
+      };
+    };
+    if (song.videoId && lacking()) {
+      const own = yield* ownVideoPlace(song.videoId, song);
+      if (own !== null) add(own, null);
+    }
+    if (health && lookup.album !== null && lacking()) {
+      const found = yield* albumSearchPlace(lookup);
+      add(found, found.releases);
+    }
+    return known;
+  });
+
+/** [song] as if its file already had the [known] place: what is still to look up. */
+const withPlace = (song: TaggableSong, known: YtAlbumPlace): TaggableSong => ({
+  ...song,
+  trackNumber: song.trackNumber || known.trackNumber,
+  year: song.year || known.year,
+});
 
 /** A song with nothing yet (a download being tagged): everything is looked up. */
 const HAS_NOTHING: IndexedTags = {
@@ -494,35 +583,30 @@ const fixSong = (
         : songLacks(song).genre
           ? yield* confirmedGenre(song.path, lookUpGenre, announce)
           : null;
-    const place = yield* ownVideoPlace(song);
-    const has =
-      place === null
-        ? song
-        : {
-            ...song,
-            trackNumber: song.trackNumber || place.trackNumber,
-            year: song.year || place.year,
-          };
-    let answered: FoundTags & { readonly instrumental?: true } = yield* lookUpLyricsAndGenre(
+    const place = yield* knownPlace(song, lookup, health);
+    const looked: FoundTags & { readonly instrumental?: true } = yield* lookUpLyricsAndGenre(
       lookup,
-      has,
+      withPlace(song, place),
       health,
       genre,
     ).pipe(
-      // Its own video already said where it sits: that is written even when nothing else answered.
+      // What is already known is written even when nothing else answered.
       Effect.catchTag("LookupFailed", (failed) =>
-        place?.trackNumber != null || place?.year != null
+        place.trackNumber !== null || place.year !== null
           ? Effect.succeed({ ...NOTHING_ELSE, lyrics: null })
           : Effect.fail(failed),
       ),
     );
-    if (place?.trackNumber != null)
-      answered = {
-        ...answered,
-        trackNumber: place.trackNumber,
-        discNumber: place.discNumber,
-      };
-    if (place?.year != null) answered = { ...answered, year: place.year };
+    const numbered = place.trackNumber === null ? looked : place;
+    let answered = {
+      ...looked,
+      trackNumber: numbered.trackNumber,
+      discNumber: numbered.discNumber,
+      year:
+        place.year ??
+        looked.year ??
+        uncontestedAlbumYear(lookup.album, looked.editionYear, place.releases),
+    };
     if (
       health &&
       !song.hasLyrics &&
