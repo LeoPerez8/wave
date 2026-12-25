@@ -397,6 +397,19 @@ the Library's own and the rest streamed, with place 4 left out as a greyed row w
 | `smart-global-top-offline`   | Global top offline: the kept chart, streams greyed, "Sem conexão: tocam só as 7"          |
 | `smart-playlists-card-no-yt` | The Smart playlists card with YT Music off: Global top greyed, "Precisa do YouTube Music" |
 
+Taking a song out of a smart playlist (#2821) is defined in `src/canvas/smartTakenOutScenarios.ts`:
+16 made-up songs saved into the page's database and starred a year back, unplayed, so Forgotten
+favorites holds them on an empty database too; nothing reaches the snapshot file. They open from `/`:
+
+| Scenario                   | What it shows                                                                   |
+| -------------------------- | ------------------------------------------------------------------------------- |
+| `smart-take-out`           | Forgotten favorites, ready for a pointer to swipe a row left: Tirar             |
+| `smart-take-out-toast`     | A song just taken out: its row gone, "Tirada de Favoritas esquecidas", Desfazer |
+| `smart-take-out-song-menu` | A song's menu there: Tirar desta playlist beside Não gostei                     |
+| `smart-take-out-menu`      | The playlist's ⋯ with three songs taken out: Tiradas desta playlist, 3          |
+| `smart-taken-out`          | Tiradas desta playlist: three songs, newest first, each "Tirada em" and its day |
+| `smart-taken-out-menu`     | That list's ⋯: Esvaziar lista                                                   |
+
 Party Requests entries (#48) are defined in `src/canvas/partyScenarios.ts` and included in that
 same registry. The canvas has no local server and no guests: each fills the party's store
 (`src/party/party.ts`) with requests for Library songs, one shown as a YT Music stream, and the
