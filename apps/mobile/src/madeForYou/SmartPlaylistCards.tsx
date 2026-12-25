@@ -3,6 +3,8 @@ import {
   canTakeOut,
   entryDivider,
   formatNumber,
+  isSmartRulesId,
+  ownSmartRules,
   madeForYouName,
   smartPlaylistSwitches,
   smartPlaylistsInPlaylists,
@@ -30,14 +32,16 @@ import { useYtMusicEnabled } from "@/settings/ytMusic";
 
 import { CardSwitchRow } from "./CardSwitchRow";
 import { cardMosaic, useMadeForYou, type SmartPlaylist } from "./madeForYou";
-import { openTakenOutSongs } from "./routes";
+import { openSmartRules, openTakenOutSongs } from "./routes";
 import { showSmartPlaylist, smartPlaylistsShown } from "./smartPlaylistsShown";
+import { restoreSmartRules, useSmartRules } from "./smartRules";
 import { useTakenOutLists } from "./takenOut";
 
 /**
  * A smart playlist's menu (its page's ⋯, a long press on its Home card or its
- * row in Playlists): Play Next, Add to Queue, Removed from This Playlist with
- * its count while songs are taken out of it (#2821), and the plain action Show
+ * row in Playlists): Play Next, Add to Queue, Edit Rules, Removed from This
+ * Playlist with its count while songs are taken out of it (#2821), Restore
+ * Original while the owner's rules differ (#2817), and the plain action Show
  * in Playlists or Remove from Playlists, in step with its switch in the Smart
  * playlists card. Nothing renames, deletes or shares one in phase 1. [opened]
  * is the list its page shows; from Home or Playlists it's today's, and Play
@@ -59,6 +63,8 @@ function SmartPlaylistMenu({
   const shown = smartPlaylistsShown.useValue().includes(id);
   const lists = useTakenOutLists();
   const takenOut = canTakeOut(id) ? (lists[id]?.length ?? 0) : 0;
+  const smartRules = useSmartRules();
+  const rules = rulesChoices(id, smartRules, close);
   const queue = (where: "playNext" | "addToQueue"): MenuChoice => ({
     action: where,
     label: strings.itemActions.labels[where],
@@ -91,6 +97,7 @@ function SmartPlaylistMenu({
         entries={[
           queue("playNext"),
           queue("addToQueue"),
+          ...rules.edit,
           ...(takenOut === 0 || !canTakeOut(id)
             ? []
             : [
@@ -104,6 +111,7 @@ function SmartPlaylistMenu({
                   },
                 } satisfies MenuChoice,
               ]),
+          ...rules.restore,
           {
             action: shown ? "removeFromPlaylists" : "showInPlaylists",
             label: shown
@@ -119,6 +127,50 @@ function SmartPlaylistMenu({
     </>
   );
 }
+
+/**
+ * Edit Rules on Forgotten favorites, Just arrived and Never played (not while a newer Wave's
+ * rules hold), and Restore Original while the owner's rules aren't Wave's own; the menu puts
+ * Removed from This Playlist between them. Restore Original clears the rules only: the songs
+ * taken out stay out.
+ */
+const rulesChoices = (
+  id: MadeForYouId,
+  smartRules: ReturnType<typeof useSmartRules>,
+  close: () => void,
+): { readonly edit: MenuChoice[]; readonly restore: MenuChoice[] } => {
+  if (!isSmartRulesId(id)) return { edit: [], restore: [] };
+  const { strings } = currentLocalisation();
+  const own = ownSmartRules(id, smartRules[id]);
+  return {
+    edit:
+      own?.kind === "newer"
+        ? []
+        : [
+            {
+              action: "editRules",
+              label: strings.smartRules.editRules,
+              onPress: () => {
+                close();
+                openSmartRules(id);
+              },
+            },
+          ],
+    restore:
+      own === null
+        ? []
+        : [
+            {
+              action: "restoreOriginal",
+              label: strings.smartRules.restoreOriginal,
+              onPress: () => {
+                close();
+                restoreSmartRules(id);
+              },
+            },
+          ],
+  };
+};
 
 /**
  * Opens a smart playlist's menu as a sheet, what was pressed staying

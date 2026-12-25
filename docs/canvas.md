@@ -401,14 +401,29 @@ Taking a song out of a smart playlist (#2821) is defined in `src/canvas/smartTak
 16 made-up songs saved into the page's database and starred a year back, unplayed, so Forgotten
 favorites holds them on an empty database too; nothing reaches the snapshot file. They open from `/`:
 
-| Scenario                   | What it shows                                                                   |
-| -------------------------- | ------------------------------------------------------------------------------- |
-| `smart-take-out`           | Forgotten favorites, ready for a pointer to swipe a row left: Tirar             |
-| `smart-take-out-toast`     | A song just taken out: its row gone, "Tirada de Favoritas esquecidas", Desfazer |
-| `smart-take-out-song-menu` | A song's menu there: Tirar desta playlist beside Não gostei                     |
-| `smart-take-out-menu`      | The playlist's ⋯ with three songs taken out: Tiradas desta playlist, 3          |
-| `smart-taken-out`          | Tiradas desta playlist: three songs, newest first, each "Tirada em" and its day |
-| `smart-taken-out-menu`     | That list's ⋯: Esvaziar lista                                                   |
+| Scenario                   | What it shows                                                                         |
+| -------------------------- | ------------------------------------------------------------------------------------- |
+| `smart-take-out`           | Forgotten favorites, ready for a pointer to swipe a row left: Tirar                   |
+| `smart-take-out-toast`     | A song just taken out: its row gone, "Tirada de Favoritas esquecidas", Desfazer       |
+| `smart-take-out-song-menu` | A song's menu there: Tirar desta playlist beside Não gostei                           |
+| `smart-take-out-menu`      | The playlist's ⋯ with three songs taken out: Editar regras, Tiradas desta playlist, 3 |
+| `smart-taken-out`          | Tiradas desta playlist: three songs, newest first, each "Tirada em" and its day       |
+| `smart-taken-out-menu`     | That list's ⋯: Esvaziar lista                                                         |
+
+Smart playlists' rules (spec #2816, #2817) are in `src/canvas/smartRulesScenarios.ts` and open from
+`/`. A Library with fewer than 40 songs (the empty one) gets 48 made-up songs with covers first;
+then 24 songs are starred a year back, half played 1 to 3 months ago and half 4 to 8, the newest
+12 dated in the last 12 days, and Forgotten favorites keeps the rules "Favorite · played more than
+3 months ago", in the page's memory only:
+
+| Scenario                   | What it shows                                                                             |
+| -------------------------- | ----------------------------------------------------------------------------------------- |
+| `smart-rules-page`         | Forgotten favorites by those rules: its ✦ line names them, with a chevron to the editor   |
+| `smart-rules-menu`         | Its ⋯: Play Next, Add to Queue, Editar regras, Voltar ao original, Show in Playlists      |
+| `smart-rules-editor`       | The editor: Todas as regras, two rule rows with ×, Adicionar regra, Limite, Agora, Salvar |
+| `smart-rules-add`          | Add Rule over it: A música's fields greyed "Em breve", then Seu uso's                     |
+| `smart-rules-time`         | Última reprodução's time card: Há mais de chosen, 3 meses, OK                             |
+| `smart-rules-time-30-days` | Just arrived's Data de adição card on Wave's own rules: Nos últimos, 30 dias in its place |
 
 Party Requests entries (#48) are defined in `src/canvas/partyScenarios.ts` and included in that
 same registry. The canvas has no local server and no guests: each fills the party's store

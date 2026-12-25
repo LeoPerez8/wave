@@ -1,3 +1,4 @@
+import IconAdjustmentsHorizontal from "@tabler/icons-react-native/IconAdjustmentsHorizontal";
 import IconArrowForwardUp from "@tabler/icons-react-native/IconArrowForwardUp";
 import IconRestore from "@tabler/icons-react-native/IconRestore";
 import IconArrowsShuffle from "@tabler/icons-react-native/IconArrowsShuffle";
@@ -104,6 +105,8 @@ export type MenuAction =
   | "addedBy"
   | "playlistStatus"
   | "lyrics"
+  | "editRules"
+  | "restoreOriginal"
   | "repeat"
   | "showInPlaylists"
   | "endParty"
@@ -201,6 +204,9 @@ export const ACTION_ICONS: { readonly [A in MenuAction]: ActionIcon } = {
   search: IconSearch,
   searchInWave: IconSearch,
   copyHex: IconCopy,
+  // A smart playlist's rules (#2817): its editor, and back to Wave's own.
+  editRules: IconAdjustmentsHorizontal,
+  restoreOriginal: IconRestore,
   removeColour: IconTrash,
   openInGenius: IconExternalLink,
   showInPlaylists: IconPlaylist,

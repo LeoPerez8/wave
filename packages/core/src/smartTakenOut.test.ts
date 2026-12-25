@@ -19,6 +19,8 @@ import {
   type MadeForYouListening,
   type MadeForYouPlaylist,
   type MadeForYouSong,
+  type SmartRules,
+  type SmartSong,
 } from "./index.ts";
 import { en } from "./catalogueEn.ts";
 import { ptBR } from "./cataloguePtBr.ts";
@@ -303,4 +305,56 @@ test("a page shown before a song was taken out finds it by its key or its id", (
   assert.equal(isTakenOutOf(lists, "never-played", 2, undefined), false);
   assert.equal(isTakenOutOf(lists, "just-arrived", 2, "k2"), false);
   assert.equal(isTakenOutOf(lists, "throwback-1y", 2, "k2"), false);
+});
+
+/** [favorites] as the owner's rules read them: the same songs with their length. */
+const smartFavorites: SmartSong[] = favorites.map((song) => ({ ...song, durationMs: 180_000 }));
+
+/** Forgotten favorites by the owner's rules: 3 months instead of 6, still 50, played longest ago. */
+const threeMonths: SmartRules = {
+  match: "all",
+  rules: [
+    { field: "favorite", op: "is", value: null },
+    { field: "lastPlayed", op: "moreThan", value: { count: 3, unit: "month" } },
+  ],
+  limit: { count: 50, keep: "playedLongestAgo" },
+};
+
+const songTwoOut = {
+  lists: { "forgotten-favorites": [{ key: "album 2\u001fsomeone\u001fsong 2", at: NOW }] },
+  arrivedKeys: new Map(),
+} as const;
+
+test("a song taken out stays out whatever the owner's rules, and the next one takes its place", () => {
+  const ruled = (over: Partial<MadeForYouInputs<MadeForYouSong>>) =>
+    of("forgotten-favorites", {
+      listening: favorites,
+      smartSongs: smartFavorites,
+      smartRules: { "forgotten-favorites": { kind: "rules", rules: threeMonths } },
+      ...over,
+    });
+  assert.equal(ruled({})?.at(-1), 50);
+  const after = ruled({ takenOut: songTwoOut });
+  assert.equal(after?.length, 50);
+  assert.equal(after?.includes(2), false);
+  assert.deepEqual(after?.slice(0, 3), [1, 3, 4]);
+  assert.equal(after?.at(-1), 51);
+  assert.ok(
+    madeForYouSongsToRead({
+      ...inputs({ listening: favorites, takenOut: songTwoOut }),
+      smartSongs: smartFavorites,
+      smartRules: { "forgotten-favorites": { kind: "rules", rules: threeMonths } },
+    }).includes(51),
+  );
+});
+
+test("going back to Wave's own rules keeps the songs taken out out", () => {
+  const original = of("forgotten-favorites", {
+    listening: favorites,
+    smartSongs: smartFavorites,
+    smartRules: {},
+    takenOut: songTwoOut,
+  });
+  assert.equal(original?.includes(2), false);
+  assert.equal(original?.at(-1), 51);
 });

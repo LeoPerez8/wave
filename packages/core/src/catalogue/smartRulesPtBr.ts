@@ -1,0 +1,93 @@
+import type { smartRulesEn } from "./smartRulesEn.ts";
+
+type Unit = "day" | "week" | "month" | "year";
+
+const NOMES: Readonly<Record<Unit, readonly [string, string]>> = {
+  day: ["dia", "dias"],
+  week: ["semana", "semanas"],
+  month: ["mês", "meses"],
+  year: ["ano", "anos"],
+};
+
+/** "1 semana", "3 meses", "30 dias": um período, junto. */
+const periodo = (count: number, unit: Unit): string =>
+  `${count}\u00a0${NOMES[unit][count === 1 ? 0 : 1]}`;
+
+/** "na última semana", "no último mês", "nas últimas 2 semanas", "nos últimos 30 dias". */
+const ultimos = (count: number, unit: Unit): string => {
+  const feminino = unit === "week";
+  if (count === 1) return feminino ? "na última semana" : `no último ${NOMES[unit][0]}`;
+  return `${feminino ? "nas últimas" : "nos últimos"} ${periodo(count, unit)}`;
+};
+
+export const smartRulesPtBr: typeof smartRulesEn = {
+  editRules: "Editar regras",
+  restoreOriginal: "Voltar ao original",
+  lineHint: "Abre as regras",
+  cancel: "Cancelar",
+  save: "Salvar",
+  matchLead: "Entram as músicas que atendem a",
+  match: { all: "Todas as regras", any: "Qualquer uma" },
+  addRule: "Adicionar regra",
+  limit: "Limite",
+  noLimit: "Sem limite",
+  keep: {
+    playedLongestAgo: "Tocadas há mais tempo",
+    random: "Aleatórias",
+    newestAdded: "Adicionadas mais recentemente",
+  },
+  limitValue: (count, keep) => `${count} · ${keep}`,
+  now: (songs) => `Agora: ${songs}`,
+  removeRule: (field) => `Remover a regra ${field}`,
+  leave: {
+    title: "Descartar as alterações?",
+    message: "As regras ficam como estavam.",
+    discard: "Descartar",
+    keepEditing: "Continuar editando",
+  },
+  groups: { song: "A música", listening: "Seu uso" },
+  fields: {
+    genre: "Gênero",
+    artist: "Artista",
+    album: "Álbum",
+    released: "Data de lançamento",
+    duration: "Duração",
+    quality: "Qualidade do arquivo",
+    favorite: "Favorita",
+    plays: "Reproduções",
+    lastPlayed: "Última reprodução",
+    added: "Data de adição",
+  },
+  soon: "Em breve",
+  favorite: {
+    is: "Sim",
+    isNot: "Não",
+    choose: { is: "É favorita", isNot: "Não é favorita" },
+  },
+  ops: {
+    lastPlayed: { moreThan: "Há mais de", inTheLast: "Nos últimos", never: "Nunca tocada" },
+    added: { inTheLast: "Nos últimos", moreThan: "Há mais de" },
+  },
+  period: periodo,
+  value: {
+    moreThan: (count, unit) => `há mais de ${periodo(count, unit)}`,
+    inTheLast: (count, unit) => ultimos(count, unit),
+    never: "nunca",
+  },
+  ok: "OK",
+  line: {
+    favorite: { is: "favorita", isNot: "não favorita" },
+    lastPlayed: {
+      moreThan: (count, unit) => `tocada há mais de ${periodo(count, unit)}`,
+      inTheLast: (count, unit) => `tocada ${ultimos(count, unit)}`,
+      never: "nunca tocada",
+    },
+    added: {
+      inTheLast: (count, unit) => `adicionada ${ultimos(count, unit)}`,
+      moreThan: (count, unit) => `adicionada há mais de ${periodo(count, unit)}`,
+    },
+    all: " · ",
+    any: " ou ",
+  },
+  newer: "Esta playlist usa uma regra mais nova",
+};

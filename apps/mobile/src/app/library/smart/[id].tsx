@@ -1,18 +1,23 @@
+import IconChevronRight from "@tabler/icons-react-native/IconChevronRight";
 import IconDots from "@tabler/icons-react-native/IconDots";
 import IconSparkles from "@tabler/icons-react-native/IconSparkles";
 import IconWifiOff from "@tabler/icons-react-native/IconWifiOff";
 import {
   canTakeOut,
+  ICON,
   isMadeForYouId,
   isTakenOutOf,
   largeCoverRadius,
   listDuration,
+  isSmartRulesId,
   madeForYouEmpty,
+  madeForYouLine,
   madeForYouLoading,
   madeForYouName,
   madeForYouNeedsYouTubeMusic,
   madeForYouReleaseLine,
-  madeForYouSummary,
+  ownSmartRules,
+  sameStoredSmartRules,
   smartPlayContext,
   type MixedSong,
   type TakeOutId,
@@ -46,10 +51,13 @@ import {
   type SmartEntry,
   type SmartPlaylist,
 } from "@/madeForYou/madeForYou";
+import { openSmartRules } from "@/madeForYou/routes";
 import { openSmartPlaylistActions } from "@/madeForYou/SmartPlaylistCards";
 import { takeOutOfSmartPlaylist } from "@/madeForYou/takeOutSongs";
 import { useTakenOutLists } from "@/madeForYou/takenOut";
 import { useRecordingKeys } from "@/madeForYou/takenOutReads";
+import { useSmartRules } from "@/madeForYou/smartRules";
+import { TextButton } from "@/components/TextButton";
 import { online, subscribeConnectivity } from "@/native/waveNative";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 import { PageTopGradient } from "@/pageGradient/PageGradient";
@@ -57,6 +65,7 @@ import { playDiscoverSongs } from "@/playback/actions";
 import { SongList } from "@/songs/SongList";
 import { mixedSongEntry, openMixedSongActions, runMixedSongSwipe } from "@/songs/mixedSongs";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
+import { useThemeColor } from "@/theme/useThemeColor";
 import type { SongListEntry } from "@/songs/songListSources";
 
 type Listed = MixedSong<NativeYtSong, SongRow>;
@@ -110,7 +119,17 @@ const useOpenedSmartPlaylist = (
         : (all.find((list) => list.id === id) ?? null);
   const [opened, keep] = useState(now);
   const waiting = opened === undefined || (opened !== null && opened.status === "loading");
-  if (waiting && now !== undefined && now !== opened) keep(now);
+  // The owner's rules changed since it opened (a save in the editor, Restore Original): it takes
+  // the list worked out by the rules in force, once there is one.
+  const rules = useSmartRules();
+  const inForce = isSmartRulesId(id) ? ownSmartRules(id, rules[id]) : null;
+  const rulesChanged =
+    opened != null &&
+    now != null &&
+    now !== opened &&
+    !sameStoredSmartRules(opened.rules ?? null, inForce) &&
+    sameStoredSmartRules(now.rules ?? null, inForce);
+  if ((waiting || rulesChanged) && now !== undefined && now !== opened) keep(now);
   return { playlist: opened === undefined ? now : opened, at };
 };
 
@@ -119,8 +138,9 @@ const useOpenedSmartPlaylist = (
  * songs come from, the usual count line, Play and Shuffle, then its songs in
  * the rule's order (a Throwbacks step's with each song's plays that week,
  * "9×"). Its ⋯ at the count line's end (at the end of the sentence saying why
- * when it's empty) opens its menu (Play Next, Add to Queue, Removed from This
- * Playlist while it has songs taken out, Show in Playlists), always, so an
+ * when it's empty) opens its menu (Play Next, Add to Queue, Edit Rules, Removed
+ * from This Playlist while it has songs taken out, Restore Original while the
+ * owner's rules differ, Show in Playlists), always, so an
  * empty one shown in Playlists can be taken out from its page. Play only: no
  * sort, no Add Songs, no edit mode, no drag; a song's long press has the usual
  * song menu, without Remove from Playlist. On Forgotten favorites, Just arrived
@@ -169,6 +189,50 @@ function SmartPlaylistPage({
       </View>
     );
   return <SmartPlaylistSongs playlist={playlist} at={at} />;
+}
+
+/**
+ * The ✦ line under the name: where the songs come from, the owner's rules when they set some
+ * (Core's `madeForYouLine`). On Forgotten favorites, Just arrived and Never played it ends in a
+ * chevron and opens the rules editor (not while a newer Wave's rules hold).
+ */
+function SmartLine({ playlist, at }: { playlist: SmartPlaylist; at: number }) {
+  const { strings } = useLocalisation();
+  const rules = useSmartRules();
+  const secondary = useThemeColor("secondary");
+  const id = playlist.id;
+  const editable = isSmartRulesId(id) && ownSmartRules(id, rules[id])?.kind !== "newer";
+  const line = madeForYouLine(id, strings, at, isSmartRulesId(id) ? rules[id] : null);
+  const text = (
+    <Text variant="subheadline" tone="secondary" style={editable ? { flexShrink: 1 } : undefined}>
+      <Text variant="subheadline" tone="accent">
+        {`${strings.madeForYou.mark} `}
+      </Text>
+      {line}
+    </Text>
+  );
+  if (!editable) return text;
+  return (
+    <TextButton
+      label={line}
+      accessibilityLabel={line}
+      accessibilityHint={strings.smartRules.lineHint}
+      onPress={() => openSmartRules(id)}
+      className="self-start"
+      style={{ marginVertical: -CELL }}
+    >
+      {() => (
+        <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
+          {text}
+          <IconChevronRight
+            size={ICON.small.size}
+            color={secondary}
+            strokeWidth={ICON.small.stroke}
+          />
+        </View>
+      )}
+    </TextButton>
+  );
 }
 
 /**
@@ -306,12 +370,7 @@ function SmartPlaylistSongs({ playlist: opened, at }: { playlist: SmartPlaylist;
             {madeForYouName(playlist.id, strings)}
           </Text>
         </CompactTitleMark>
-        <Text variant="subheadline" tone="secondary">
-          <Text variant="subheadline" tone="accent">
-            {`${strings.madeForYou.mark} `}
-          </Text>
-          {madeForYouSummary(playlist.id, strings, at)}
-        </Text>
+        <SmartLine playlist={playlist} at={at} />
         {countLine !== null && (
           <LineWithActions actions={menu}>
             <Text variant="catalog" tone="secondary" tabular>

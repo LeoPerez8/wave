@@ -151,6 +151,7 @@ import type {
   MadeForYouListening,
   MadeForYouThrowbacks,
   PlayContext,
+  SmartSong,
   RadioCount,
   StreamGenres,
 } from "@wave/core";
@@ -548,6 +549,7 @@ import {
   madeForYouListening,
   madeForYouRows,
   oldestCountedPlayAt,
+  smartPlaylistSongs,
   songsAddedSince,
   throwbackPlays,
 } from "@wave/client/db/madeForYou";
@@ -906,6 +908,13 @@ export class LibraryStore extends Context.Service<
       today: number,
       forgottenBefore: number,
     ) => Effect.Effect<readonly MadeForYouListening[], LibraryStoreError>;
+    /**
+     * Every Library song's light row with its length (`smartPlaylistSongs`), [today] being local
+     * midnight: what a smart playlist with the owner's rules picks from.
+     */
+    readonly smartPlaylistSongs: (
+      today: number,
+    ) => Effect.Effect<readonly SmartSong[], LibraryStoreError>;
     /**
      * Throwbacks' read at [now]: the oldest counted play and the counted plays inside its steps'
      * weeks (Core's `throwbackWindows`), never the whole history (`throwbackPlays`).
@@ -2969,6 +2978,12 @@ const make = Effect.gen(function* () {
       attempt(
         "read Made for you's listening",
         (db) => madeForYouListening(db, today, forgottenBefore),
+        (result) => result.length,
+      ),
+    smartPlaylistSongs: (today) =>
+      attempt(
+        "read the songs for smart playlists' rules",
+        (db) => smartPlaylistSongs(db, today),
         (result) => result.length,
       ),
     madeForYouThrowbacks: (now) =>

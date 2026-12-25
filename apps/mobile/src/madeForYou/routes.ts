@@ -1,4 +1,4 @@
-import type { MadeForYouId, TakeOutId } from "@wave/core";
+import type { MadeForYouId, SmartRulesId, TakeOutId } from "@wave/core";
 
 import { router } from "@/lib/timingRouter";
 
@@ -13,4 +13,9 @@ export const openSmartPlaylist = (id: MadeForYouId): void => {
 /** Opens the songs taken out of the smart playlist [id]: its Removed from This Playlist. */
 export const openTakenOutSongs = (id: TakeOutId): void => {
   router.push(`/library/smart-taken-out/${encodeURIComponent(id)}`);
+};
+
+/** Opens the rules editor of the editable smart playlist [id] (`app/smart-rules/[id].tsx`). */
+export const openSmartRules = (id: SmartRulesId): void => {
+  router.push(`/smart-rules/${encodeURIComponent(id)}`);
 };

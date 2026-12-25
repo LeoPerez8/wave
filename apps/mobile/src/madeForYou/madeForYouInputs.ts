@@ -27,6 +27,7 @@ import {
   type MadeForYouSong,
   type MadeForYouThrowbacks,
   type TakenOutLists,
+  type SmartSong,
   type YtGlobalChartKept,
 } from "@wave/core";
 import * as Effect from "effect/Effect";
@@ -40,6 +41,7 @@ import { keptGlobalChart, NO_CHART_COPIES, readChartCopies, type ChartCopies } f
 import { keptReleasesForYouNow } from "./releasesForYou";
 import { smartPlaylistsShown } from "./smartPlaylistsShown";
 import { takenOutListsNow } from "./takenOut";
+import { anyOwnSmartRules, smartRulesNow, type SmartRulesNow } from "./smartRules";
 
 /** What the rules read besides the Library. */
 export interface MadeForYouSources {
@@ -55,6 +57,8 @@ export interface MadeForYouSources {
   readonly chart: YtGlobalChartKept | null;
   /** The songs taken out of Forgotten favorites, Just arrived and Never played (`takenOut.ts`). */
   readonly takenOut: TakenOutLists;
+  /** The owner's rules for Forgotten favorites, Just arrived and Never played (`smartRules.ts`). */
+  readonly smartRules: SmartRulesNow;
 }
 
 /** What the rules read from the Library. */
@@ -72,6 +76,11 @@ export interface MadeForYouLibrary {
   readonly rows: ReadonlyMap<number, SongRow>;
   /** The kept chart's Library copies. */
   readonly chartCopies: ChartCopies;
+  /**
+   * Every Library song's light row (`readSmartPlaylistSongs`), read only while a playlist
+   * follows the owner's rules; undefined otherwise.
+   */
+  readonly smartSongs?: readonly SmartSong[] | undefined;
 }
 
 let moment = Date.now();
@@ -130,6 +139,7 @@ export const madeForYouSourcesNow = Effect.promise(currentDislikedSongs).pipe(
       releases: keptReleasesForYouNow(),
       chart: ytMusic ? keptGlobalChart() : null,
       takenOut: takenOutListsNow(),
+      smartRules: smartRulesNow(),
     };
   }),
 );
@@ -165,6 +175,18 @@ export const readMadeForYouListening = Effect.flatMap(LibraryStore, (store) => {
   return store.madeForYouListening(madeForYouToday(now), forgottenFavoritesBefore(now));
 });
 
+/**
+ * Every Library song's light row with its length, for the playlists that follow the owner's
+ * rules and the editor's live count (Core's `SmartSong`).
+ */
+export const readSmartPlaylistSongs = Effect.flatMap(LibraryStore, (store) =>
+  store.smartPlaylistSongs(madeForYouToday(Date.now())),
+);
+
+/** Whether [sources] has a playlist that follows the owner's rules, which reads every song's light row. */
+export const needsSmartPlaylistSongs = (sources: Pick<MadeForYouSources, "smartRules">): boolean =>
+  anyOwnSmartRules(sources.smartRules);
+
 /** Throwbacks' read: the oldest counted play and the counted plays inside its steps' weeks. */
 export const readMadeForYouThrowbacks = Effect.flatMap(LibraryStore, (store) =>
   store.madeForYouThrowbacks(Date.now()),
@@ -183,6 +205,7 @@ export const songsToRead = (
   sources: MadeForYouSources,
   listening: readonly MadeForYouListening[],
   throwbacks: MadeForYouThrowbacks,
+  smartSongs?: readonly SmartSong[],
 ): readonly number[] =>
   madeForYouSongsToRead({
     now: sources.now,
@@ -192,6 +215,8 @@ export const songsToRead = (
     disliked: dislikedBy(sources.dislikedSongs),
     // Only the lists matter to the picks: Just arrived's keys aren't among them.
     takenOut: { lists: sources.takenOut, arrivedKeys: NO_KEYS },
+    smartRules: sources.smartRules,
+    smartSongs,
   }).sort((a, b) => a - b);
 
 /** The Library part read as the car reads it: one after the other, now. */
@@ -202,7 +227,8 @@ export const readMadeForYouLibrary = (sources: MadeForYouSources) =>
     );
     const listening = yield* readMadeForYouListening;
     const throwbacks = yield* readMadeForYouThrowbacks;
-    const picked = songsToRead(sources, listening, throwbacks);
+    const smartSongs = needsSmartPlaylistSongs(sources) ? yield* readSmartPlaylistSongs : undefined;
+    const picked = songsToRead(sources, listening, throwbacks, smartSongs);
     const rows = picked.length === 0 ? [] : yield* readMadeForYouRows(picked);
     const chartCopies =
       sources.chart === null
@@ -216,6 +242,7 @@ export const readMadeForYouLibrary = (sources: MadeForYouSources) =>
       throwbacks,
       rows: new Map(rows.map((row) => [row.id, row])),
       chartCopies,
+      smartSongs,
     } satisfies MadeForYouLibrary;
   });
 
@@ -295,6 +322,8 @@ const madeForYouInputs = (
   chart: sources.chart?.entries ?? null,
   chartCopies: library.chartCopies,
   takenOut: { lists: sources.takenOut, arrivedKeys: library.arrivedKeys },
+  smartRules: sources.smartRules,
+  smartSongs: library.smartSongs,
 });
 
 /** Every smart playlist for [sources] and [library], in Home's order (Core's `madeForYouPlaylists`). */
