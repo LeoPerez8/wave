@@ -353,7 +353,11 @@ const albumSearchPlace = (lookup: SongLookup) =>
   );
 
 /** From the song's own releases on YouTube Music (Core's `songReleasePlace`), when its album didn't say. */
-const songSearchPlace = (lookup: SongLookup, { own, listing, alone }: KnownPlace) =>
+const songSearchPlace = (
+  lookup: SongLookup,
+  { own, listing, alone }: KnownPlace,
+  known: number | null,
+) =>
   orNone(
     "Song search",
     null,
@@ -364,7 +368,7 @@ const songSearchPlace = (lookup: SongLookup, { own, listing, alone }: KnownPlace
       const releases = yield* Effect.forEach(songReleasesToRead(lookup, songs), (song) =>
         Effect.tryPromise(async () => foundRelease(song, await readYtAlbum(song.albumId!))),
       );
-      return songReleasePlace(lookup, { own, releases, listing, alone });
+      return songReleasePlace(lookup, { own, releases, listing, alone, known });
     }),
   );
 
@@ -731,7 +735,11 @@ const fixSong = (
     ) {
       // A number Deezer gave is its place on its own album: the song stays there.
       const listing = looked.trackNumber === null ? place.listing : "with";
-      const found = yield* songSearchPlace(lookup, { ...place, listing });
+      const found = yield* songSearchPlace(
+        lookup,
+        { ...place, listing },
+        song.trackNumber || answered.trackNumber,
+      );
       if (found !== null) answered = withRelease(answered, found);
     }
     if (

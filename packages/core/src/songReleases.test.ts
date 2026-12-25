@@ -38,8 +38,14 @@ const place = (
     own = null,
     listing = "with",
     alone = true,
-  }: { own?: SongRelease | null; listing?: AlbumListing; alone?: boolean } = {},
-) => songReleasePlace({ ...song, ...over }, { own, releases, listing, alone });
+    known = null,
+  }: {
+    own?: SongRelease | null;
+    listing?: AlbumListing;
+    alone?: boolean;
+    known?: number | null;
+  } = {},
+) => songReleasePlace({ ...song, ...over }, { own, releases, listing, alone, known });
 
 const kept = (trackNumber: number | null, year: number | null) => ({
   trackNumber,
@@ -53,8 +59,8 @@ const moved = (over: Partial<SongRelease> = {}) => {
 };
 
 test("an album named another way gives the number, and the year only of the same edition", () => {
-  const live = release({ album: "Cais do Porto (Ao Vivo)", durationMs: 202_000 });
-  assert.deepEqual(place({ album: "Cais do Porto: O Disco" }, [live]), kept(3, null));
+  const deluxe = release({ album: "Cais do Porto (Deluxe)", durationMs: 202_000 });
+  assert.deepEqual(place({ album: "Cais do Porto: O Disco" }, [deluxe]), kept(3, null));
   assert.deepEqual(
     place({ album: "Cais do Porto" }, [release({ durationMs: 208_000 })]),
     kept(3, 2004),
@@ -65,14 +71,17 @@ test("an album named another way gives the number, and the year only of the same
   assert.equal(place({ album: "Cais do Porto" }, [remix]), null);
 });
 
-test("the album's own edition numbers the song before another, and a live album only its own takes", () => {
+test("the album's own edition numbers the song before another, and a live album only its own recordings", () => {
   const own = { album: "Cais do Porto" };
   const near = release({ durationMs: 200_300 });
   const deluxe = release({ album: "Cais do Porto (Deluxe)", trackNumber: 14 });
   const live = release({ album: "Cais do Porto Ao Vivo", trackNumber: 11, year: 2010 });
   assert.deepEqual(place(own, [deluxe, live, near]), kept(3, 2004));
   assert.deepEqual(place(own, [deluxe]), kept(14, null));
-  assert.equal(place(own, [{ ...live, durationMs: 208_000 }]), null);
+  // Out live only, at the same length: that recording, whose tag doesn't say live.
+  assert.deepEqual(place(own, [live]), kept(11, null));
+  assert.equal(place(own, [{ ...live, durationMs: 203_000 }]), null);
+  assert.equal(place(own, [live, release({ album: "Outro", durationMs: 240_000 })]), null);
 });
 
 test("on its own album, numbers spelled another way are the same title when the length agrees", () => {
@@ -91,11 +100,15 @@ test("another part, or someone else's edit, is another song", () => {
     ["Maré (Part 1)", "Maré (Part 2)"],
     ["Maré", "Maré (Interlude)"],
     ["Maré (Kaito Edit)", "Maré (Zed Edit)"],
+    ["Maré - Kaito Remix", "Maré (Zed Remix)"],
   ] as const;
   for (const [title, listed] of pairs)
     assert.equal(place({ title }, [release({ title: listed })], without), null, listed);
   const second = release({ title: "Maré (Part 2)" });
   assert.deepEqual(place({ title: "Maré (Pt. II)" }, [second], without), moved());
+  // "Part." credits a guest.
+  const guest = release({ title: "Maré (feat. Lua)" });
+  assert.deepEqual(place({ title: "Maré (Part. Lua)" }, [guest], without), moved());
 });
 
 test("titles in two scripts, glued words and an artist's name in brackets still match", () => {
@@ -117,6 +130,17 @@ test("a loose file named as its song is a single's, dated from the song's first 
   const missing = { listing: "missing" } as const;
   assert.deepEqual(place(loose, [], missing), kept(1, null));
   assert.deepEqual(place(loose, [release({ year: 2010 }), release()], missing), kept(1, 2004));
+  // Another version's release says neither.
+  const remix = release({
+    title: "Maré Alta (Kaito Remix)",
+    album: "Maré Alta (Remixes)",
+    trackNumber: 4,
+  });
+  assert.deepEqual(place(loose, [remix, release()], missing), kept(1, 2004));
+  // A number the song has must be the release's that dates it.
+  const listed = release({ album: "Maré Alta", trackNumber: 6, year: 2009 });
+  assert.equal(place(loose, [release()], { ...missing, known: 6 }), null);
+  assert.deepEqual(place(loose, [release(), listed], { ...missing, known: 6 }), kept(6, 2009));
   // A reissue's year isn't the song's.
   const reissue = release({ album: "Cais do Porto (Remastered)", year: 2015 });
   const hits = release({ album: "Sucessos", year: 2012 });
@@ -157,6 +181,7 @@ test("an album tag that only repeats the artist, or a video's title, is no album
   // The artist's album of that name has it, or couldn't be looked up.
   assert.equal(place({ album: "Trio Cais" }, [longer]), null);
   assert.equal(place({ album: "Trio Cais" }, [longer], { listing: null }), null);
+  assert.equal(place({ album: "Trio Cais" }, [longer], { listing: "without" }), null);
   const hits = { ...longer, albumArtist: "Vários" };
   assert.equal(place({ album: "Trio Cais" }, [hits], missing), null);
   // Loose files of the artist share it; another album with more songs may just not be found.
@@ -176,12 +201,18 @@ test("a live recording whose file doesn't say so needs no studio one beside it",
 });
 
 test("an album page that lists the song twice still has it", () => {
-  const pages = (...titles: string[]) => [
-    { tracks: titles.map((title) => ({ videoId: title, title, trackNumber: 1 })) },
+  const page = (album: string, ...titles: string[]) => [
+    { title: album, tracks: titles.map((title) => ({ videoId: title, title, trackNumber: 1 })) },
   ];
+  const pages = (...titles: string[]) => page("Verão Total 2019", ...titles);
   assert.equal(albumListing(song, []), "missing");
   assert.equal(albumListing(song, pages("Outra", "Maré Alta (Interlude)")), "without");
   assert.equal(albumListing(song, pages("Maré Alta", "Maré Alta (Ao Vivo)")), "with");
+  assert.equal(albumListing({ ...song, title: "Um, Dois Ondas" }, pages("1, 2 Ondas")), "with");
+  // A live album of that name isn't a studio song's.
+  const live = page("Verão Total 2019 (Ao Vivo)", "Maré Alta (Ao Vivo)");
+  assert.equal(albumListing(song, live), "missing");
+  assert.equal(albumListing({ ...song, title: "Maré Alta (Ao Vivo)" }, live), "with");
 });
 
 const result = (over: object = {}) => ({
