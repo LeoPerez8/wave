@@ -17,12 +17,14 @@ const screen: { items: readonly object[] | undefined; focused: boolean; backs: n
 Object.assign(globalThis, { graveyardTest: screen });
 
 const url = import.meta.resolve("../app/library/playlist-graveyard/[id].tsx");
+const removedRows = import.meta.resolve("../songs/removedRows.ts");
 const react = JSON.stringify(import.meta.resolve("react"));
 const [{ default: GraveyardScreen }] = await loadWithStubs<
   [typeof import("../app/library/playlist-graveyard/[id].tsx")]
 >([url], {
   ...nativeStubs(),
-  ...stubImports([url], /^react$|^@wave\//, {
+  // The shared go-back-once-empty hook runs for real, on the router and focus stubbed here.
+  ...stubImports([url, removedRows], /^react$|^@wave\/|^@\/songs\/removedRows$/, {
     "react-native": { View: '"view"' },
     "expo-router": {
       useLocalSearchParams: '() => ({ id: "4" })',

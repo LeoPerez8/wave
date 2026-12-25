@@ -81,6 +81,7 @@ import { openRelated } from "@/nowPlaying/openRelated";
 import { leaveNowPlayingFor } from "@/nowPlaying/leaveNowPlaying";
 import { openParty } from "@/party/openParty";
 import { showError } from "@/overlay/alert";
+import { takeOutOfSmartPlaylist } from "@/madeForYou/takeOutSongs";
 import {
   lyricsAndGenreLookupsEnabled,
   useLyricsAndGenreLookupsEnabled,
@@ -1028,6 +1029,11 @@ export const itemActionPress = ({
               showError(currentLocalisation().strings.playbackText.couldntRemoveTheSongs, error),
             );
           }
+        });
+      case "takeOut":
+        return run(() => {
+          for (const item of tracks)
+            if (item.smartPlaylist !== undefined) void takeOutOfSmartPlaylist(item.smartPlaylist);
         });
       case "removeFromQueue":
         return run(

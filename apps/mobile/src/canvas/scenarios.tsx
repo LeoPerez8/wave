@@ -37,6 +37,11 @@ import { releaseNoticeSaid, SCREEN_SCENARIOS } from "./screenScenarios";
 import { HISTORY_SCENARIOS } from "./historyScenarios";
 import { SETTINGS_SEARCH_SCENARIOS } from "./settingsSearchScenarios";
 import { MADE_FOR_YOU_SCENARIOS } from "./madeForYouScenarios";
+import { SMART_TAKEN_OUT_SCENARIOS } from "./smartTakenOutScenarios";
+import { SMART_RULE_LIST_SCENARIOS } from "./smartRuleListScenarios";
+import { SMART_RULES_SCENARIOS } from "./smartRulesScenarios";
+import { SMART_SONG_RULES_SCENARIOS } from "./smartSongRulesScenarios";
+import { SMART_PAGE_STATES_SCENARIOS } from "./smartPageStatesScenarios";
 import { LIBRARY_EDITOR_SCENARIOS } from "./libraryEditorScenarios";
 import { LIBRARY_HEALTH_SCENARIOS } from "./libraryHealthScenarios";
 import {
@@ -101,6 +106,11 @@ export const CANVAS_SCENARIOS: readonly CanvasScenario[] = [
   ...PROBABLE_GENRE_SCENARIOS,
   ...LYRIC_TIME_SCENARIOS,
   ...MADE_FOR_YOU_SCENARIOS,
+  ...SMART_TAKEN_OUT_SCENARIOS,
+  ...SMART_RULES_SCENARIOS,
+  ...SMART_RULE_LIST_SCENARIOS,
+  ...SMART_SONG_RULES_SCENARIOS,
+  ...SMART_PAGE_STATES_SCENARIOS,
   ...LIBRARY_EDITOR_SCENARIOS,
   ...LIBRARY_HEALTH_SCENARIOS,
   ...PARTY_SCENARIOS,

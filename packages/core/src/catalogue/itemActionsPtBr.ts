@@ -15,6 +15,7 @@ export const itemActionsPtBr: typeof itemActionsEn = {
     dislike: "Não gostei",
     removeDislike: "Remover não gostei",
     removeFromPlaylist: "Remover da playlist",
+    takeOut: "Tirar desta playlist",
     removeFromQueue: "Remover da fila",
     removeFromHistory: "Remover do histórico",
     goToAlbum: "Ir para o álbum",
@@ -52,6 +53,7 @@ export const itemActionsPtBr: typeof itemActionsEn = {
   barLabels: {
     unfavorite: "Des­favoritar",
     removeFromPlaylist: "Remover",
+    takeOut: "Tirar",
     removeFromQueue: "Remover",
     removeFromHistory: "Remover",
     downloadMissingSongs: "Baixar",
@@ -63,6 +65,7 @@ export const itemActionsPtBr: typeof itemActionsEn = {
     favorite: "Fa\u00advo\u00adri\u00adtar",
     unfavorite: "Des\u00adfa\u00advo\u00adri\u00adtar",
     removeFromPlaylist: "Re\u00admo\u00adver",
+    takeOut: "Tirar",
     removeFromQueue: "Re\u00admo\u00adver",
     removeFromHistory: "Re\u00admo\u00adver",
     removeFromLibrary: "Re\u00admo\u00adver",

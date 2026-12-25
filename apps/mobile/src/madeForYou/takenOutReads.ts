@@ -1,0 +1,66 @@
+import type { SongRow } from "@wave/client";
+import { takenOutSongs, type TakenOutSong, type SmartRulesId } from "@wave/core";
+import * as Effect from "effect/Effect";
+import { useEffect, useMemo } from "react";
+
+import { useLastDefined } from "@/home/useLocalDay";
+import { LibraryStore } from "@/library/LibraryStore";
+import { keepRecentlyOpened, libraryQuery, useLibraryQuery } from "@/library/sharedQueries";
+
+import { takenOutSettings } from "./takenOut";
+
+/** A song of a smart playlist's list of songs taken out: the Library's song, and when. */
+export interface TakenOutRow extends TakenOutSong {
+  readonly song: SongRow;
+}
+
+/** The Library's song of each recording key [keys], by key. */
+const songsOfKeys = (keys: readonly string[]) =>
+  Effect.gen(function* () {
+    const store = yield* LibraryStore;
+    const found: ReadonlyMap<string, { readonly id: number }> =
+      keys.length === 0 ? new Map() : yield* store.recordingTracks(keys);
+    const ids = new Map<string, number>([...found].map(([key, { id }]) => [key, id]));
+    const rows = ids.size === 0 ? [] : yield* store.madeForYouRows([...new Set(ids.values())]);
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    return new Map(
+      [...ids].flatMap(([key, id]): [string, SongRow][] => {
+        const row = byId.get(id);
+        return row === undefined ? [] : [[key, row]];
+      }),
+    );
+  });
+
+/**
+ * The songs taken out of the smart playlist [id] that the Library has, newest first: what its
+ * Removed from This Playlist list shows. Undefined while first read; Restore and Empty List
+ * take a song away at once. Kept for a quick return once opened (#1352).
+ */
+export const useTakenOutSongs = (id: SmartRulesId): readonly TakenOutRow[] | undefined => {
+  const list = takenOutSongs(takenOutSettings[id].useValue());
+  const keys = useMemo(() => list.map((song) => song.key).sort(), [list]);
+  const query = useMemo(
+    () =>
+      libraryQuery(
+        `smart-taken-out:${id}:${keys.join("\u001e")}`,
+        { tracks: true },
+        songsOfKeys(keys),
+      ),
+    [id, keys],
+  );
+  useEffect(() => keepRecentlyOpened(query), [query]);
+  // A restore reads the rest again: the songs read before stand meanwhile, the list narrowing them.
+  const songs = useLastDefined(
+    useLibraryQuery<ReadonlyMap<string, SongRow> | undefined>(query, undefined),
+  );
+  return useMemo(
+    () =>
+      songs === undefined
+        ? undefined
+        : list.flatMap((taken) => {
+            const song = songs.get(taken.key);
+            return song === undefined ? [] : [{ ...taken, song }];
+          }),
+    [songs, list],
+  );
+};

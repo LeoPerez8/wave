@@ -32,8 +32,10 @@ import {
   madeForYouName,
   smartPlayContext,
   type MadeForYouId,
+  type MadeForYouPlaylist,
   type MadeForYouTrack,
 } from "./madeForYou.ts";
+import { smartPlaylistChoices } from "./smartPlaylistPage.ts";
 import { playlistPlayback, queueSongTrackId, type QueueSong } from "./playlistEntries.ts";
 import type { QueueContext } from "./queue.ts";
 import { smartPlaylistsInPlaylists } from "./smartPlaylistsShown.ts";
@@ -388,11 +390,19 @@ const listing = (node: AutoNode, c: Catalogue = en): Listing | null => {
   }
 };
 
+/**
+ * What the car knows of an open smart playlist that lists nothing, for what its empty row says:
+ * true while it waits for its first lookup or chart (false: not known to), or the list itself
+ * (its status, and the owner's rules it was worked out by).
+ */
+export type AutoEmptySmart =
+  boolean | Pick<MadeForYouPlaylist<unknown, unknown>, "status" | "rules">;
+
 /** What a node shows when it lists nothing (title, subtitle), or null: nothing at all. */
 const emptyTitles = (
   node: AutoNode,
   c: Catalogue = en,
-  waiting = false,
+  emptySmart: AutoEmptySmart = false,
 ): readonly [string, string | null] | null => {
   if (node.type === "tab" && node.tab === "playlists") {
     return [c.auto.noPlaylists, c.auto.createPlaylist];
@@ -409,10 +419,16 @@ const emptyTitles = (
       case undefined:
         break;
     }
-    // A smart playlist with no songs today says why, as its page does, or that it's still looking.
+    // A smart playlist with no songs today says why, as its page does, or that it's still looking;
+    // one with a newer Wave's rules, that Wave needs updating (#2822).
     if (node.list.kind === "smart" && isMadeForYouId(node.list.id)) {
+      const list = typeof emptySmart === "boolean" ? null : emptySmart;
+      if (list !== null && smartPlaylistChoices(node.list.id, list).newer)
+        return [c.smartRules.newer, c.smartRules.updateWave];
+      const loading = list === null ? emptySmart === true : list.status === "loading";
       return [
-        (waiting ? madeForYouLoading(node.list.id, c) : null) ?? madeForYouEmpty(node.list.id, c),
+        (loading ? madeForYouLoading(node.list.id, c) : null) ??
+          madeForYouEmpty(node.list.id, c, Date.now(), list?.rules),
         null,
       ];
     }
@@ -420,8 +436,12 @@ const emptyTitles = (
   return null;
 };
 
-const emptyItem = (parent: AutoNode, c: Catalogue, waiting = false): AutoItem | null => {
-  const titles = emptyTitles(parent, c, waiting);
+const emptyItem = (
+  parent: AutoNode,
+  c: Catalogue,
+  emptySmart: AutoEmptySmart = false,
+): AutoItem | null => {
+  const titles = emptyTitles(parent, c, emptySmart);
   if (titles === null) return null;
   return {
     mediaId: encodeAutoMediaId({ type: "empty", parent }),
@@ -436,18 +456,20 @@ const emptyItem = (parent: AutoNode, c: Catalogue, waiting = false): AutoItem | 
  * What page `page` of `node` shows, given its items (fixed ones, then the
  * fetched rows): those items, or the node's empty item when its first page
  * has no rows (a Shuffle with nothing to shuffle goes with them). A smart
- * playlist [waiting] for its first lookup or chart (status `loading`) says
- * it's looking instead, as its page does.
+ * playlist that waits ([emptySmart] true) for its first lookup or chart (status `loading`) says
+ * it's looking instead, as its page does; given the list, an empty one with
+ * the owner's rules says why from them, and a newer Wave's rules say to
+ * update Wave.
  */
 export const autoPageItems = (
   node: AutoNode,
   page: number,
   items: readonly AutoItem[],
   c: Catalogue = en,
-  waiting = false,
+  emptySmart: AutoEmptySmart = false,
 ): readonly AutoItem[] => {
   const fixed = listing(node, c)?.items.length ?? 0;
-  const empty = page === 0 && items.length <= fixed ? emptyItem(node, c, waiting) : null;
+  const empty = page === 0 && items.length <= fixed ? emptyItem(node, c, emptySmart) : null;
   return empty === null ? items : [empty];
 };
 
@@ -543,6 +565,8 @@ export interface AutoSmartPlaylist {
   readonly songCount: number;
   /** Its mosaic's covers (Core's `playlistMosaic`): none, one or four. */
   readonly thumbPaths?: readonly string[];
+  /** It has a newer Wave's rules: it plays nothing, and its row says so (#2822). */
+  readonly newer?: true;
 }
 
 /**
@@ -567,18 +591,24 @@ export const autoSmartSongs = <S, P extends S, Y>(
  * [thumbPaths]: its count is the songs the car plays (`autoSmartSongs`).
  */
 export const autoSmartPlaylistOf = <S, P extends S, Y>(
-  playlist: { readonly id: MadeForYouId; readonly songs: readonly MadeForYouTrack<S, Y>[] },
+  playlist: {
+    readonly id: MadeForYouId;
+    readonly songs: readonly MadeForYouTrack<S, Y>[];
+    readonly rules?: MadeForYouPlaylist<S, Y>["rules"];
+  },
   hasFile: (track: S) => track is P,
   thumbPaths?: readonly string[],
 ): AutoSmartPlaylist => ({
   id: playlist.id,
   songCount: autoSmartSongs(playlist.songs, hasFile).length,
   ...(thumbPaths === undefined ? {} : { thumbPaths }),
+  ...(smartPlaylistChoices(playlist.id, playlist).newer ? { newer: true as const } : {}),
 });
 
 /**
  * A smart playlist in the Playlists tab: opens its songs, its count after a ✦
- * ("✦ 25 songs") as in the phone's Playlists. [ytMusic] is the YT Music switch.
+ * ("✦ 25 songs") as in the phone's Playlists; with a newer Wave's rules, the
+ * ✦ line saying so. [ytMusic] is the YT Music switch.
  */
 export const autoSmartPlaylistItem = (
   playlist: AutoSmartPlaylist,
@@ -588,7 +618,7 @@ export const autoSmartPlaylistItem = (
   folder(
     { type: "list", list: { kind: "smart", id: playlist.id } },
     madeForYouName(playlist.id, c),
-    `${c.madeForYou.mark} ${c.auto.songs(playlist.songCount)}`,
+    `${c.madeForYou.mark} ${playlist.newer === true ? c.smartRules.newer : c.auto.songs(playlist.songCount)}`,
     autoPlaylistCovers(playlist.thumbPaths ?? [], ytMusic),
   );
 

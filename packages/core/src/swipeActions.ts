@@ -20,6 +20,7 @@ export const swipeActionTone = (action: RowMenuAction): "accent" | "highlight" |
   if (action === "favorite" || action === "unfavorite") return "highlight";
   if (
     action === "removeFromPlaylist" ||
+    action === "takeOut" ||
     action === "removeFromHistory" ||
     (action !== "search" && isDestructiveAction(action))
   )
@@ -129,7 +130,7 @@ export const storedSwipeSettings = ({ enabled, right, left }: SwipeSettings): st
 
 /** The menu entries a choice stands for, the first a row offers winning. */
 const CHOICE_ACTIONS: { readonly [C in SwipeChoice]?: readonly RowMenuAction[] } = {
-  remove: ["removeFromPlaylist", "delete", "removeFromLibrary"],
+  remove: ["removeFromPlaylist", "takeOut", "delete", "removeFromLibrary"],
   favorite: ["favorite", "unfavorite"],
   dislike: ["dislike", "removeDislike"],
   download: ["download", "retryDownload"],

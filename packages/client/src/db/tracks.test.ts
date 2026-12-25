@@ -21,6 +21,7 @@ import {
   selectSongFile,
   selectSongGenres,
   selectSongWithVideo,
+  selectRecordingKeys,
   selectVideoIds,
   trackQuery,
 } from "./tracks.ts";
@@ -394,6 +395,24 @@ describe("selectVideoIds", () => {
     const local = addTrack(db, { title: "Ripped" });
     db.update(schema.tracks).set({ videoId: "abc" }).where(eq(schema.tracks.id, lucky)).run();
     assert.deepEqual(selectVideoIds(db, [lucky, local, 999]), new Map([[lucky, "abc"]]));
+  });
+});
+
+describe("selectRecordingKeys", () => {
+  test("gives each song's recording key, leaving out those not keyed yet", async () => {
+    const db = await openTestDatabase();
+    const keyed = addTrack(db, { title: "Get Lucky" });
+    const unkeyed = addTrack(db, { title: "Ripped" });
+    db.update(schema.tracks)
+      .set({ recordingKey: "ram\u001fdaft punk\u001fget lucky" })
+      .where(eq(schema.tracks.id, keyed))
+      .run();
+    db.update(schema.tracks).set({ recordingKey: null }).where(eq(schema.tracks.id, unkeyed)).run();
+    assert.deepEqual(
+      selectRecordingKeys(db, [keyed, unkeyed, 999]),
+      new Map([[keyed, "ram\u001fdaft punk\u001fget lucky"]]),
+    );
+    assert.deepEqual(selectRecordingKeys(db, []), new Map());
   });
 });
 

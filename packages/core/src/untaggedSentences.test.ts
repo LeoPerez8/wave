@@ -27,6 +27,7 @@ const TRANSLATED = new Set([
   "playbackText.nowPlayingValueValue.value1",
   "playbackText.playingFromName.name",
   "playbackText.removeValueFromRecentSearches.value0",
+  "smartRules.listed.names",
 ]);
 /**
  * The rest, by group or sentence: a playlist, a person, a Look, a folder, a genre, a count, a
@@ -55,6 +56,7 @@ const AS_WRITTEN = [
   "library.sortLabel",
   "libraryHealth",
   "looks",
+  "madeForYou.takenOut",
   "newReleases.playSection",
   "party",
   "playbackText.addValueToQueue",
