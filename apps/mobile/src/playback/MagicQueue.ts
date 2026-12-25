@@ -54,7 +54,6 @@ import {
   startDjQueue as startDjSession,
   startMagicQueue as startSession,
   startStreamedMagicQueue as startStreamedSession,
-  storedMagicSession,
   streamedTrackId,
   wantsMagicBatch,
   type DjSettings,
@@ -75,7 +74,6 @@ import * as Effect from "effect/Effect";
 import * as Cause from "effect/Cause";
 import * as Layer from "effect/Layer";
 import { openDatabaseAsync } from "expo-sqlite";
-import { Storage } from "expo-sqlite/kv-store";
 import {
   mobileTailSteps,
   mobileBatchTransitions,
@@ -93,7 +91,7 @@ import {
   magicSessionMoodsNow,
 } from "@/lib/discoverSettings";
 import { makeExternalStore, subscribeAll } from "@wave/client/externalStore";
-import { MAGIC_SESSION_KEY, magicSession } from "./magicSessionStore";
+import { magicSession, saveMagicSession } from "./magicSessionStore";
 import { oneAtATime } from "@/lib/oneAtATime";
 import { captureCandidates, createCaptureWriter } from "./mobileQueueCapture";
 import { freeTurn, freeTurnEffect } from "@/lib/backgroundWork";
@@ -189,15 +187,6 @@ const sessionTasteNow = (session: MagicSession) =>
 /** The songs [session] leaves out now: the owner's dislikes, and those of the account it follows. */
 const sessionDislikedNow = (session: MagicSession) =>
   magicSessionDisliked(session, dislikedSongsNow(), sessionOrbitLibraryId(session));
-
-const save = (session: MagicSession): void => {
-  magicSession.set(session);
-  try {
-    Storage.setItemSync(MAGIC_SESSION_KEY, storedMagicSession(session));
-  } catch {
-    // Saving is best effort: the session goes on in memory.
-  }
-};
 
 /** The Magic Queue session [state] is, if it's one. */
 const activeMagicSession = (state: QueueState = queueState.get()): MagicSession | null => {
@@ -546,7 +535,7 @@ export const startMagicQueue = (
       batchStart = { id: session.id, at: startedAt, first: true };
       failedBatch.set(null);
       emptyBatch.set(null);
-      save(session);
+      saveMagicSession(session);
       return true;
     }
     const first = playable.find((song) => String(song.id) === started.first);
@@ -635,7 +624,7 @@ const begin = (
       ),
     );
     batchStart = { id: session.id, at: startedAt, first: true };
-    save(session);
+    saveMagicSession(session);
     // The first batch is on its way as the seed starts: Up Next shows it loading from the first frame.
     picking.set(session.id);
     failedBatch.set(null);
@@ -885,7 +874,7 @@ export const startDjMagicQueue = (
     if (songs.length === 0) return (yt.refilled === null ? "failed" : "empty") satisfies DjStart;
     if (closed?.aborted) return "failed" satisfies DjStart;
     startingLibrary = { songs: library.songs.filter(songHasFile), artists: library.artists };
-    save(magicOpenedBy(batch.session, songs[0]!.id));
+    saveMagicSession(magicOpenedBy(batch.session, songs[0]!.id));
     failedBatch.set(null);
     emptyBatch.set(null);
     const queue = yield* Queue;
@@ -984,7 +973,7 @@ export const layer = Layer.effectDiscard(
         const session = activeMagicSession();
         if (session?.id !== sessionId || signals.length === 0) return;
         const of = play === null ? {} : { play };
-        save(
+        saveMagicSession(
           signals.reduce((learned, signal) => magicSignal(learned, { ...signal, ...of }), session),
         );
       });
@@ -1019,7 +1008,7 @@ export const layer = Layer.effectDiscard(
         const session = activeMagicSession();
         if (session?.id !== sessionId) return;
         const without = magicRemovalUndone(session, trackIds);
-        if (without !== session) save(without);
+        if (without !== session) saveMagicSession(without);
       });
       pendingSignals.add(undone);
       void undone.finally(() => pendingSignals.delete(undone));
@@ -1034,7 +1023,7 @@ export const layer = Layer.effectDiscard(
       const session = activeMagicSession();
       if (session === null || session.id !== asked?.id) return;
       const without = magicPlaysRemoved(session, new Set(removed));
-      if (without !== session) save(without);
+      if (without !== session) saveMagicSession(without);
     });
 
     /**
@@ -1090,7 +1079,7 @@ export const layer = Layer.effectDiscard(
         // This batch's radios, drawn once for it and saved before they're read.
         const live = activeMagicSession();
         const drawn = magicBatchRadios(live?.id === wanted.id ? live : wanted, Math.random);
-        if (live?.id === wanted.id && drawn.session !== live) save(drawn.session);
+        if (live?.id === wanted.id && drawn.session !== live) saveMagicSession(drawn.session);
         const sessionNow = () => {
           const current = activeMagicSession();
           return current?.id === wanted.id ? current : drawn.session;
@@ -1220,7 +1209,7 @@ export const layer = Layer.effectDiscard(
             ),
           } as const;
         })();
-        save(batch.session);
+        saveMagicSession(batch.session);
         const songs = batchQueueTracks(batch, library.songs);
         const trackIds = songs.map((song) => song.id);
         yield* queue.dispatch({ type: "append", trackIds }, songs);
@@ -1413,12 +1402,12 @@ export const layer = Layer.effectDiscard(
             return row !== undefined && songHasFile(row) ? [toQueueTrack(row)] : [];
           });
           // One that starts as it's queued already needs its place, for the app log.
-          save(magicStandInPlaced(session, picked.trackIds));
+          saveMagicSession(magicStandInPlaced(session, picked.trackIds));
           yield* queue.dispatch({ type: "append", trackIds: picked.trackIds }, tracks);
           // Held once they're queued, onto the latest session: one saved meanwhile (a signal
           // learned) keeps what it learned.
           const held = magicSession.get();
-          if (held?.id === session.id) save(magicStandInHeld(held, picked.trackIds));
+          if (held?.id === session.id) saveMagicSession(magicStandInHeld(held, picked.trackIds));
           appLog(
             "info",
             "MagicQueue",

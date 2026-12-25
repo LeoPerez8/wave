@@ -14,6 +14,7 @@ import {
   unsearchedTrackId,
   upNext,
   upNextMove,
+  type MagicSession,
   type QueueCommand,
 } from "@wave/core";
 import * as Context from "effect/Context";
@@ -283,6 +284,7 @@ const shared = {
   LibraryStore: Context.Reference("queueSongEnds/LibraryStore", { defaultValue: () => store }),
   native: new FakeNative(),
   search: Promise.withResolvers<unknown>(),
+  session: null as Pick<MagicSession, "id" | "picks"> | null,
 };
 (globalThis as Record<string, unknown>)["__queueSongEnds"] = shared;
 
@@ -310,6 +312,10 @@ const [queue, player, tracks] = await loadWithStubs<
     "./playingSearch": stubModule(
       `export const searchPlaying = () => globalThis.__queueSongEnds.search.promise;`,
     ),
+    "./magicSessionStore": stubModule(`
+      const shared = globalThis.__queueSongEnds;
+      export const magicSession = { get: () => shared.session };
+      export const saveMagicSession = (session) => void (shared.session = session);`),
     "./savedYtTracks": stubModule(`export const savedYtQueueTracks = () => [];`),
     "@/settings/ytMusic": stubModule(`
       const { ytMusic } = globalThis.__queueSongEnds;
@@ -381,6 +387,7 @@ const start = async (): Promise<void> => {
   shared.search = Promise.withResolvers();
   shared.copies = new Map();
   ytMusic.on = true;
+  shared.session = null;
   queue.queueState.set(EMPTY_QUEUE);
   player.playbackState.set({ ...idle, playWhenReady: true });
   tracks.queueTracks.set(new Map());
@@ -749,4 +756,13 @@ test("a Recap gives the queue back, unless something else plays by then (#2670)"
   await playAlbum(["f", "g"]);
   await close();
   assert.deepEqual(shown(), ["[f] g", "f"]);
+});
+
+test("a Magic Queue's pick stays its pick once its file goes on streamed", async () => {
+  const pick = { at: { batch: 1, place: 1 }, fit: "unknown" } as const;
+  shared.session = { id: "s1", picks: { "2": pick } };
+  await playAlbum(["1", "2"]);
+  give({ type: "filesStreamed", becomes: new Map([["2", "yt:two"]]) });
+  await settle();
+  assert.deepEqual(shared.session.picks?.["yt:two"], pick);
 });

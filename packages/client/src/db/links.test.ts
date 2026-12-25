@@ -5,7 +5,8 @@ import { beforeEach, describe, test } from "node:test";
 import { eq } from "drizzle-orm";
 
 import { selectArtists, refreshArtistImages } from "./artists.ts";
-import { selectLinkRows, selectNamedRows } from "./links.ts";
+import { selectLinkRows, selectNamedRows, selectNameOf } from "./links.ts";
+import { createPlaylist, deletePlaylist, renamePlaylist } from "./playlists.ts";
 import * as schema from "./schema.ts";
 import { addTrack, openTestDatabase, type TestDatabase } from "./testDatabase.ts";
 
@@ -126,5 +127,25 @@ describe("selectNamedRows", () => {
       selectNamedRows(db, ["Various Artists"]).albums.map((album) => album.title),
       ["Now 50"],
     );
+  });
+});
+
+describe("selectNameOf", () => {
+  test("reads an artist's or a genre's name, null for one the Library doesn't have", () => {
+    addTrack(db, { title: "Nude", artist: "Radiohead", genre: "Art Rock" });
+    const genre = db.select().from(schema.genres).where(eq(schema.genres.name, "Art Rock")).get();
+    assert.equal(selectNameOf(db, "artist", airbag.artistId), "Radiohead");
+    assert.equal(selectNameOf(db, "genre", genre?.id ?? -1), "Art Rock");
+    assert.equal(selectNameOf(db, "artist", 9999), null);
+    assert.equal(selectNameOf(db, "genre", 9999), null);
+  });
+
+  test("follows a playlist's rename, and reads null once it's deleted", () => {
+    const id = createPlaylist(db, "Na estrada", [], 1).playlistId;
+    assert.equal(selectNameOf(db, "playlist", id), "Na estrada");
+    renamePlaylist(db, id, "Night drive", 2);
+    assert.equal(selectNameOf(db, "playlist", id), "Night drive");
+    deletePlaylist(db, id, 3);
+    assert.equal(selectNameOf(db, "playlist", id), null);
   });
 });
