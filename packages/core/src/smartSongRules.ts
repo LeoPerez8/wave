@@ -9,7 +9,6 @@
  * (`smartPlayWindows`), so the read and the rules agree.
  */
 
-import type { Catalogue } from "./catalogueEn.ts";
 import { localDayStart } from "./madeForYouDays.ts";
 import type { ReleaseDate } from "./releaseDate.ts";
 import {
@@ -160,6 +159,20 @@ const yearOf = (date: ReleaseDate): number => Number(date.slice(0, 4));
 type Rule<F extends SmartSongRule["field"]> = Extract<SmartSongRule, { field: F }>;
 
 const released: FieldDefinition<Rule<"released">, Song> = {
+  card: "released",
+  group: "song",
+  phrase: (rule, strings) => {
+    const line = strings.smartRules.song.line;
+    return rule.op === "between"
+      ? line.released.between(rule.value.from, rule.value.to)
+      : line.released[rule.op](rule.value);
+  },
+  value: (rule, strings) => {
+    const value = strings.smartRules.song.value;
+    return rule.op === "between"
+      ? value.released.between(rule.value.from, rule.value.to)
+      : value.released[rule.op](rule.value);
+  },
   ops: { before: YEAR, after: YEAR, between: YEARS },
   added: { field: "released", op: "before", value: 2000 },
   matches: (rule) => {
@@ -177,6 +190,10 @@ const released: FieldDefinition<Rule<"released">, Song> = {
 const MINUTE = 60_000;
 
 const duration: FieldDefinition<Rule<"duration">, Song> = {
+  card: "duration",
+  group: "song",
+  phrase: (rule, strings) => strings.smartRules.song.line.duration[rule.op](rule.value),
+  value: (rule, strings) => strings.smartRules.song.value.duration[rule.op](rule.value),
   ops: { moreThan: number(MAX_MINUTES, 5), lessThan: number(MAX_MINUTES, 5) },
   added: { field: "duration", op: "moreThan", value: 5 },
   matches: (rule) => {
@@ -187,6 +204,16 @@ const duration: FieldDefinition<Rule<"duration">, Song> = {
 };
 
 const quality: FieldDefinition<Rule<"quality">, Song> = {
+  card: "quality",
+  group: "song",
+  phrase: (rule, strings) => {
+    const line = strings.smartRules.song.line;
+    return rule.op === "lossless" ? line.quality.lossless : line.quality[rule.op](rule.value);
+  },
+  value: (rule, strings) => {
+    const value = strings.smartRules.song.value;
+    return rule.op === "lossless" ? value.quality.lossless : value.quality[rule.op](rule.value);
+  },
   ops: { lossless: NO_VALUE, below: number(MAX_KBPS, 256), from: number(MAX_KBPS, 256) },
   added: { field: "quality", op: "lossless", value: null },
   matches: (rule) => (song) => {
@@ -201,6 +228,12 @@ const quality: FieldDefinition<Rule<"quality">, Song> = {
 };
 
 const plays: FieldDefinition<Rule<"plays">, Song> = {
+  card: "plays",
+  group: "listening",
+  phrase: (rule, strings) =>
+    strings.smartRules.song.line.plays[rule.op](rule.value.count, rule.value.window),
+  value: (rule, strings) =>
+    strings.smartRules.song.value.plays[rule.op](rule.value.count, rule.value.window),
   ops: { moreThan: PLAYS, lessThan: PLAYS },
   added: { field: "plays", op: "lessThan", value: { count: 5, window: "allTime" } },
   matches: (rule) => (song) => {
@@ -229,42 +262,6 @@ export const smartSongsWithTypedDates = <T extends SmartSongFacts & ReleaseKeySo
     const date = typedReleaseDateOf(typed, song);
     return date === null || date === song.released ? song : { ...song, released: date };
   });
-};
-
-// ── Texts ───────────────────────────────────────────────────────────────────
-
-/** How the ✦ line names [rule], lowercase, in [strings]' language. */
-export const smartSongRulePhrase = (rule: SmartSongRule, strings: Catalogue): string => {
-  const line = strings.smartRules.song.line;
-  switch (rule.field) {
-    case "released":
-      return rule.op === "between"
-        ? line.released.between(rule.value.from, rule.value.to)
-        : line.released[rule.op](rule.value);
-    case "duration":
-      return line.duration[rule.op](rule.value);
-    case "quality":
-      return rule.op === "lossless" ? line.quality.lossless : line.quality[rule.op](rule.value);
-    case "plays":
-      return line.plays[rule.op](rule.value.count, rule.value.window);
-  }
-};
-
-/** [rule]'s value as its row shows it under the field's name. */
-export const smartSongRuleValue = (rule: SmartSongRule, strings: Catalogue): string => {
-  const value = strings.smartRules.song.value;
-  switch (rule.field) {
-    case "released":
-      return rule.op === "between"
-        ? value.released.between(rule.value.from, rule.value.to)
-        : value.released[rule.op](rule.value);
-    case "duration":
-      return value.duration[rule.op](rule.value);
-    case "quality":
-      return rule.op === "lossless" ? value.quality.lossless : value.quality[rule.op](rule.value);
-    case "plays":
-      return value.plays[rule.op](rule.value.count, rule.value.window);
-  }
 };
 
 // ── The value cards' choices ────────────────────────────────────────────────

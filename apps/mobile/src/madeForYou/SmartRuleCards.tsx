@@ -2,6 +2,7 @@ import IconCheck from "@tabler/icons-react-native/IconCheck";
 import {
   ICON,
   smartPeriodChoices,
+  smartRuleCard,
   smartRuleFieldGroups,
   smartRuleOps,
   smartRuleWith,
@@ -260,24 +261,22 @@ export const openRuleValueCard = (rule: SmartRule, onDone: (rule: SmartRule) => 
     label,
     anchor: pressedRect(),
     render: (close) => {
-      switch (rule.field) {
-        case "genre":
-        case "artist":
-        case "album":
-          return <ListRuleCard rule={rule} onDone={onDone} close={close} />;
+      const shown = smartRuleCard(rule);
+      switch (shown.card) {
+        case "list":
+          return <ListRuleCard rule={shown.rule} onDone={onDone} close={close} />;
         case "favorite":
-          return <FavoriteRuleCard rule={rule} onDone={onDone} close={close} />;
-        case "lastPlayed":
-        case "added":
-          return <TimeRuleCard rule={rule} onDone={onDone} close={close} />;
+          return <FavoriteRuleCard rule={shown.rule} onDone={onDone} close={close} />;
+        case "time":
+          return <TimeRuleCard rule={shown.rule} onDone={onDone} close={close} />;
         case "released":
-          return <ReleasedRuleCard rule={rule} onDone={onDone} close={close} />;
+          return <ReleasedRuleCard rule={shown.rule} onDone={onDone} close={close} />;
         case "duration":
-          return <DurationRuleCard rule={rule} onDone={onDone} close={close} />;
+          return <DurationRuleCard rule={shown.rule} onDone={onDone} close={close} />;
         case "quality":
-          return <QualityRuleCard rule={rule} onDone={onDone} close={close} />;
+          return <QualityRuleCard rule={shown.rule} onDone={onDone} close={close} />;
         case "plays":
-          return <PlaysRuleCard rule={rule} onDone={onDone} close={close} />;
+          return <PlaysRuleCard rule={shown.rule} onDone={onDone} close={close} />;
       }
     },
   });
