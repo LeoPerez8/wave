@@ -1859,6 +1859,8 @@ export {
   songLacks,
 } from "./lyricsAndGenre.ts";
 export {
+  albumListing,
+  type AlbumListing,
   foundRelease,
   songReleasePlace,
   songReleasesToRead,

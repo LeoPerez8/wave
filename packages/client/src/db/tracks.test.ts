@@ -18,7 +18,7 @@ import {
   selectOrbitTracks,
   selectRecordingTracks,
   markVideoAlbumNotFound,
-  selectAlbumYears,
+  selectAlbumMates,
   selectSongFile,
   selectSongGenres,
   selectSongWithVideo,
@@ -247,17 +247,22 @@ describe("selectLibraryLookupSongs", () => {
   });
 });
 
-test("an album's years are its other songs'", async () => {
+test("a song's album mates give its album's years, and say when it's alone there", async () => {
   const db = await openTestDatabase();
   const ids = ["Farol", "Vento", "Areia"].map((title) => addTrack(db, { title, album: "Marés" }));
   addTrack(db, { title: "Outra", album: "Pedra", year: 1990 });
   db.run(sql`UPDATE tracks SET year = 2017 WHERE id = ${ids[1]}`);
   const pathOf = (title: string) =>
     selectLibraryLookupSongs(db).find((song) => song.title === title)!.path;
-  assert.deepEqual(selectAlbumYears(db, pathOf("Farol")).sort(), [2017, null]);
-  assert.deepEqual(selectAlbumYears(db, pathOf("Vento")), [null]);
-  assert.deepEqual(selectAlbumYears(db, pathOf("Outra")), [], "alone on its album");
-  assert.deepEqual(selectAlbumYears(db, "/Music/gone.mp3"), []);
+  const mates = (title: string) => selectAlbumMates(db, pathOf(title));
+  assert.deepEqual(mates("Farol"), { years: [2017], alone: false });
+  assert.deepEqual(mates("Vento"), { years: [], alone: false });
+  assert.deepEqual(mates("Outra"), { years: [], alone: true });
+  assert.deepEqual(selectAlbumMates(db, "/Music/gone.mp3"), { years: [], alone: false });
+  // A compilation filed under each of its artists is still one album.
+  addTrack(db, { title: "Um", artist: "A", album: "Hits", year: 2001 });
+  addTrack(db, { title: "Dois", artist: "B", album: "Hits", year: 2002 });
+  assert.deepEqual(mates("Um"), { years: [], alone: false });
 });
 
 describe("albumless", () => {

@@ -188,6 +188,15 @@ class SongTagWriterTest {
   }
 
   @Test
+  fun aSongThatLeavesACompilationIsNoLongerOnOne() {
+    val file = copyOf("compilation.mp3")
+    check(reader.read(file).compilation)
+    writer.write(file, lyrics = null, genre = null, AlbumPlace(9, null, 1987), album = "Trench", albumArtist = "Someone Else")
+    assertEquals(false, reader.read(file).compilation)
+    assertEquals("Trench", reader.read(file).album)
+  }
+
+  @Test
   fun anAlbumIsNotWrittenToAFormatWithoutTagWriting() {
     val file = copyOf("tagged.opus")
     val before = file.readBytes()

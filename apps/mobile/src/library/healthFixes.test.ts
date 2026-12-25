@@ -10,7 +10,7 @@ test("Health retries a miss once and counts a successful file once across runs",
     import { catalogueOf } from ${JSON.stringify(import.meta.resolve("@wave/core"))};
     export const decided = {genre: null, down: false, edited: [], asked: []};
     import * as Result from ${JSON.stringify(import.meta.resolve("effect/Result"))};
-    export const known = {years: [], albums: [], songs: [], down: false, searched: []};
+    export const known = {years: [], alone: true, albums: [], songs: [], down: false, searched: []};
     export const askYtMusic = async (use) => use({searchAlbums: (query) => {
       known.searched.push(query);
       return known.down ? Result.fail(new Error("offline")) : Result.succeed(known.albums);
@@ -19,7 +19,7 @@ test("Health retries a miss once and counts a successful file once across runs",
       return Result.succeed({songs: known.songs, continuation: null});
     }});
     export const withSearchTurn = (_asker, _query, answer) => answer;
-    export const LibraryStore = Effect.succeed({albumYears: () => Effect.succeed(known.years), confirmedGenre: ({path, lookUp, edited}) => {
+    export const LibraryStore = Effect.succeed({albumMates: () => Effect.succeed({years: known.years, alone: known.alone}), confirmedGenre: ({path, lookUp, edited}) => {
       decided.asked.push([path, lookUp()]);
       edited({trackIds: decided.edited, videoIds: decided.edited.map(String)});
       return Effect.succeed(decided.down ? {ok: false} : {ok: true, value: decided.genre});
@@ -225,7 +225,8 @@ test("Health retries a miss once and counts a successful file once across runs",
   // The album's other songs give its year; Library Health searches for the album for the rest.
   const { known } = (await import(boundary)) as unknown as {
     known: {
-      years: (number | null)[];
+      years: number[];
+      alone: boolean;
       songs: unknown[];
       albums: unknown[];
       down: boolean;
@@ -263,11 +264,11 @@ test("Health retries a miss once and counts a successful file once across runs",
   await api.fixSongs([{ ...lost, path: "alone.mp3" }], "health");
   assert.deepEqual(places.splice(0), [[7, 1999, "Album", "Artist"]]);
   assert.deepEqual(known.searched.splice(0), ["Artist Hits", "Song Artist"]);
-  known.years = [null];
+  known.alone = false;
   await api.fixSongs([{ ...lost, path: "together.mp3" }], "health");
   await api.fixSongs([{ ...lost, path: "menu.mp3" }]);
   assert.deepEqual(places, []);
-  known.years = [];
+  known.alone = true;
   known.songs = [];
   known.searched.length = 1;
   known.down = true;

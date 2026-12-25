@@ -194,6 +194,7 @@ class SongTagWriter {
     if (movedArtist != null) {
       // What the old album said of the song goes with it.
       for (key in OLD_ALBUM) for (each in listOfNotNull(tag, info)) runCatching { each.deleteField(key) }
+      (tag as? AbstractID3v2Tag)?.let { JAudioTaggerReader.removeUserCompilationFlag(it) }
       tag.setField(FieldKey.ALBUM_ARTIST, movedArtist)
     }
     if (lyrics != null) tag.replace(FieldKey.LYRICS, lyrics)

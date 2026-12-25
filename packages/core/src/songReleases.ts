@@ -48,6 +48,10 @@ const RESPELLED_MS = 1000;
 /** How close a cut must be on an album named like the song's, whose name says another edition. */
 const SAME_ALBUM_CUT_MS = 10_000;
 
+/** More than any length gap or year: puts a lesser kind of release after every better one. */
+const ANY_LENGTH_MS = 10 * SAME_ALBUM_CUT_MS;
+const ANY_YEAR = 10_000;
+
 /** Words that say what kind of release an album is, not which one. */
 const RELEASE_WORDS = new Set(
   "a the o os as album disco ep single mini live ao vivo deluxe edition".split(" "),
@@ -90,27 +94,65 @@ const gluedTitle = (title: string): string => {
   return /\p{Script=Latin}/u.test(glued) ? glued.replace(/[^\p{Script=Latin}\p{N}]/gu, "") : glued;
 };
 
-/** Whether [release] has the song [song], any recording of it. */
-const isSong = (song: SongLookup, release: Pick<SongRelease, "title" | "artist">): boolean => {
-  if (!isSongsArtist(song, release.artist)) return false;
+/** Which part of a piece a title names ("Part 2", "Interlude"): another part is another song. */
+const partOf = (title: string): string =>
+  [
+    ...title
+      .toLowerCase()
+      .matchAll(/\b(?:(?:part|parte|pt)\b\.?\s*(\w+)|(reprise|interlude|commentary|skit)\b)/gu),
+  ]
+    .map(([, number, piece]) => (number === undefined ? piece : (NUMBERS.get(number) ?? number)))
+    .join();
+
+/** Whose edit or mix a title's note says it is: "(Kaito Edit)" is "kaito"; null without one. */
+const editBy = (title: string): string | null => {
+  const [, name] = /[([]([^()[\]]+?)\s+(?:edit|mix|remix|bootleg)\b/iu.exec(title) ?? [];
+  return name === undefined ? null : wordsOf(name).join(" ");
+};
+
+const isSamePiece = (a: string, b: string): boolean => {
+  const [mine, theirs] = [editBy(a), editBy(b)];
+  return partOf(a) === partOf(b) && (mine === null || theirs === null || mine === theirs);
+};
+
+const isTitled = (song: SongLookup, listed: string): boolean => {
   const { title } = healthSearch(song);
   return (
-    titleName(release.title) === titleName(title) ||
-    (gluedTitle(title) !== "" && gluedTitle(release.title) === gluedTitle(title))
+    isSamePiece(song.title, listed) &&
+    (titleName(listed) === titleName(title) ||
+      (gluedTitle(title) !== "" && gluedTitle(listed) === gluedTitle(title)))
   );
 };
 
-/** Whether [release] is the song on its own album, its title spelled another way: "1, 2 Go", "One, Two Go". */
-const isRespelled = (song: SongLookup, release: SongRelease): boolean => {
-  const own = new Set(wordsOf(healthSearch(song).title));
-  return (
-    isSongsArtist(song, release.artist) &&
-    isAlikeAlbum(song, release.album) &&
-    isSameTitleVersion(song, release) &&
-    lengthGap(song, release) <= RESPELLED_MS &&
-    wordsOf(release.title).some((word) => word.length > 2 && own.has(word))
-  );
-};
+/** Whether [release] has the song [song], any recording of it. */
+const isSong = (song: SongLookup, release: Pick<SongRelease, "title" | "artist">): boolean =>
+  isSongsArtist(song, release.artist) && isTitled(song, release.title);
+
+/** Numbers a title may spell out, in English or Portuguese. */
+const NUMBERS = new Map(
+  [
+    ["one", "um", "uma", "i"],
+    ["two", "dois", "duas", "ii"],
+    ["three", "três", "tres", "iii"],
+    ["four", "quatro", "iv"],
+    ["five", "cinco", "v"],
+  ].flatMap((names, index) => names.map((name) => [name, String(index + 1)] as const)),
+);
+
+/** A title's words, numbers as digits and stray letters aside: "One, Two Go" and "1, 2 Go" share them. */
+const spokenTitle = (title: string): string =>
+  wordsOf(title)
+    .map((word) => NUMBERS.get(word) ?? word)
+    .filter((word) => word.length > 1 || /\d/u.test(word))
+    .join(" ");
+
+/** Whether [release] is the song on its own album, its title spelled another way. */
+const isRespelled = (song: SongLookup, release: SongRelease): boolean =>
+  isSongsArtist(song, release.artist) &&
+  isAlikeAlbum(song, release.album) &&
+  isSameTitleVersion(song, release) &&
+  lengthGap(song, release) <= RESPELLED_MS &&
+  spokenTitle(titleName(release.title)) === spokenTitle(titleName(healthSearch(song).title));
 
 /** Whether both titles name the same version; the length says the rest. */
 const isSameTitleVersion = (song: SongLookup, release: SongRelease): boolean =>
@@ -131,8 +173,12 @@ const lengthGap = (song: SongLookup, release: SongRelease): number =>
     ? Math.abs(song.durationMs - release.durationMs)
     : Number.POSITIVE_INFINITY;
 
+/** The one of [releases] with the least [by]; the first given of a tie, both unknown (infinite) too. */
 const first = (releases: readonly SongRelease[], by: (release: SongRelease) => number) =>
-  [...releases].sort((a, b) => by(a) - by(b))[0];
+  releases.reduce<SongRelease | undefined>(
+    (best, release) => (best === undefined || by(release) < by(best) ? release : best),
+    undefined,
+  );
 
 /** A reissue, dated by itself: its album is older. */
 const REISSUE = /\b(?:re-?master\w*|anniversary)\b/iu;
@@ -172,6 +218,10 @@ const isNamedAsArtist = (song: SongLookup): boolean => {
   const said = new Set([...artist, ...wordsOf(healthSearch(song).title), ...VIDEO_WORDS]);
   return album.some((word) => artist.has(word)) && album.every((word) => said.has(word));
 };
+
+const placeOf = ({ trackNumber, discNumber }: SongRelease) => ({ trackNumber, discNumber });
+
+const yearOf = (release: SongRelease) => release.year ?? Number.POSITIVE_INFINITY;
 
 /** [release] as the album the song moves to, when its number and year are both known. */
 const movedTo = (release: SongRelease | undefined): SongReleasePlace | null => {
@@ -238,77 +288,92 @@ export const foundRelease = (result: YtSong, page: YtAlbum | null): SongRelease 
 };
 
 /**
+ * What a search for the song's album said: YouTube Music doesn't have the album (`missing`), has it
+ * without the song (`without`) or with it, sure of its place or not (`with`); null: no answer.
+ */
+export type AlbumListing = "missing" | "without" | "with" | null;
+
+/** What the [pages] of the albums found for [song]'s album say of it. */
+export const albumListing = (
+  song: SongLookup,
+  pages: readonly Pick<YtAlbum, "tracks">[],
+): AlbumListing => {
+  if (pages.length === 0) return "missing";
+  return pages.some(({ tracks }) => tracks.some(({ title }) => isTitled(song, title)))
+    ? "with"
+    : "without";
+};
+
+/**
  * Where [song] goes, or null when nothing says so surely:
  *
  * - on an album of its album's name written another way, its number there;
- * - a song whose album is its own title is that single's track (its first, unless a release of
- *   that name says another), and dates from the first release of the song, whatever this copy is;
+ * - a song [alone] on an album that is its own title is a single's: its first track, unless a
+ *   release of that name says another, dated from the song's first release, whatever this copy is;
  * - the release of the file's [own] video;
- * - for an album tag that only repeats the artist, or an album that doesn't have the song
- *   ([misplaced]), a release with the same recording, the artist's own albums before
- *   compilations, then the earliest; for a repeated artist, failing that, the song's first release.
+ * - for an album that doesn't have the song ([listing]), a release with the same recording, the
+ *   artist's own albums before compilations, then the earliest; when the album only repeats the
+ *   artist, failing that, the artist's first release of the song.
  */
 export const songReleasePlace = (
   song: SongLookup,
   {
     own,
     releases,
-    misplaced,
+    listing,
+    alone,
   }: {
     readonly own: SongRelease | null;
     readonly releases: readonly SongRelease[];
-    readonly misplaced: boolean;
+    readonly listing: AlbumListing;
+    /** Whether no other song in the Library is on an album of that name. */
+    readonly alone: boolean;
   },
 ): SongReleasePlace | null => {
   const found = releases.filter((release) => isSong(song, release));
-  const alike = first(
-    [
-      ...(own === null ? [] : [own]),
-      ...found,
-      ...releases.filter((release) => isRespelled(song, release)),
-    ].filter(
-      (release) =>
-        release.trackNumber !== null &&
-        isAlikeAlbum(song, release.album) &&
-        (release === own ||
-          lengthGap(song, release) <=
-            (isSameTitleVersion(song, release) || isUnsaidLive(song, release)
-              ? SAME_ALBUM_CUT_MS
-              : SAME_RECORDING_MS)),
-    ),
-    (release) => (release === own ? -1 : lengthGap(song, release)),
-  );
   const versions = found.filter((release) => isSameVersion(song, release));
-  if (isNamedAsSong(song)) {
-    const single =
-      alike ??
-      first(
-        found.filter(
-          (release) => release.trackNumber !== null && isAlikeAlbum(song, release.album),
-        ),
-        (release) => lengthGap(song, release),
-      );
+  const named = found.filter(
+    (release) => release.trackNumber !== null && isAlikeAlbum(song, release.album),
+  );
+  if (isNamedAsSong(song) && alone && listing !== null) {
+    const single = first(
+      named,
+      (release) => yearOf(release) * ANY_LENGTH_MS + lengthGap(song, release),
+    );
+    // Further down its release it is an album's title track, dated with it.
+    if (single !== undefined && single.trackNumber !== 1)
+      return { ...placeOf(single), year: single.year };
     return {
-      trackNumber: single?.trackNumber ?? 1,
-      discNumber: single?.discNumber ?? null,
+      trackNumber: 1,
+      discNumber: null,
       year: originalYear(versions) ?? own?.year ?? null,
     };
   }
+
+  const isOwnEdition = (release: SongRelease) =>
+    isSameEdition(release.album, song.album ?? "") && isSameVersion(song, release);
+  const alike =
+    own !== null && own.trackNumber !== null && isAlikeAlbum(song, own.album)
+      ? own
+      : first(
+          [...named, ...releases.filter((release) => isRespelled(song, release))].filter(
+            (release) =>
+              release.trackNumber !== null &&
+              lengthGap(song, release) <=
+                (isSameVersion(song, release) ? SAME_ALBUM_CUT_MS : SAME_RECORDING_MS),
+          ),
+          (release) => lengthGap(song, release) + (isOwnEdition(release) ? 0 : ANY_LENGTH_MS),
+        );
   if (alike !== undefined)
-    return {
-      trackNumber: alike.trackNumber,
-      discNumber: alike.discNumber,
-      year: isSameEdition(alike.album, song.album ?? "") ? alike.year : null,
-    };
+    return { ...placeOf(alike), year: isOwnEdition(alike) ? alike.year : null };
 
   if (song.album === null) return null;
   if (own !== null) return movedTo(own);
-  const named = isNamedAsArtist(song);
-  if (!named && !misplaced) return null;
+  // Loose files share an album that only repeats the artist; one YouTube Music lacks is that.
+  const repeated = isNamedAsArtist(song);
+  if (listing !== "without" && !(listing === "missing" && (alone || repeated))) return null;
   const placed = found.filter((release) => movedTo(release) !== null);
-  const year = (release: SongRelease) => release.year ?? Number.POSITIVE_INFINITY;
-  const byArtist = (release: SongRelease) =>
-    year(release) + (isSongsArtist(song, release.albumArtist) ? 0 : 10_000);
+  const isArtists = (release: SongRelease) => isSongsArtist(song, release.albumArtist);
   const recording = first(
     placed.filter((release) =>
       isSameTitleVersion(song, release)
@@ -317,12 +382,12 @@ export const songReleasePlace = (
           isUnsaidLive(song, release) &&
           lengthGap(song, release) <= UNSAID_LIVE_MS,
     ),
-    byArtist,
+    (release) => yearOf(release) + (isArtists(release) ? 0 : ANY_YEAR),
   );
-  const official = named
+  const official = repeated
     ? first(
-        placed.filter((release) => isSameVersion(song, release)),
-        byArtist,
+        placed.filter((release) => isSameVersion(song, release) && isArtists(release)),
+        yearOf,
       )
     : undefined;
   return movedTo(recording ?? official);

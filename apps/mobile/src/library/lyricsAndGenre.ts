@@ -13,6 +13,8 @@
 import {
   advisoryTag,
   agreedAlbumYear,
+  albumListing,
+  type AlbumListing,
   uncontestedAlbumYear,
   healthAlbumRetry,
   lacksAlbumPlace,
@@ -234,8 +236,10 @@ interface KnownPlace extends YtReleasePlace {
   readonly releases: readonly YtAlbum[] | null;
   /** The file's own video on its album, whatever its name; null when unknown. */
   readonly own: SongRelease | null;
-  /** Whether the song's album isn't a release known to have it. */
-  readonly misplaced: boolean;
+  /** What the search for the song's album said of it (Core's `AlbumListing`). */
+  readonly listing: AlbumListing;
+  /** Whether no other Library song is on an album of that name. */
+  readonly alone: boolean;
 }
 
 const NO_PLACE: KnownPlace = {
@@ -245,7 +249,8 @@ const NO_PLACE: KnownPlace = {
   disputed: { trackNumber: false, year: false },
   releases: null,
   own: null,
-  misplaced: false,
+  listing: null,
+  alone: false,
 };
 
 /** Album searches kept: an album's songs mostly come one after another, and share one. */
@@ -339,12 +344,16 @@ const albumSearchPlace = (lookup: SongLookup) =>
         Effect.tryPromise(() => readYtAlbum(browseId)),
       );
       const place = ytReleasePlace(lookup, pages);
-      return { ...(place ?? NO_PLACE), releases: pages, listed: place !== null };
+      return {
+        ...(place ?? NO_PLACE),
+        releases: pages,
+        listing: place === null ? albumListing(lookup, pages) : "with",
+      };
     }),
   );
 
 /** From the song's own releases on YouTube Music (Core's `songReleasePlace`), when its album didn't say. */
-const songSearchPlace = (lookup: SongLookup, { own, misplaced }: KnownPlace) =>
+const songSearchPlace = (lookup: SongLookup, { own, listing, alone }: KnownPlace) =>
   orNone(
     "Song search",
     null,
@@ -355,7 +364,7 @@ const songSearchPlace = (lookup: SongLookup, { own, misplaced }: KnownPlace) =>
       const releases = yield* Effect.forEach(songReleasesToRead(lookup, songs), (song) =>
         Effect.tryPromise(async () => foundRelease(song, await readYtAlbum(song.albumId!))),
       );
-      return songReleasePlace(lookup, { own, releases, misplaced });
+      return songReleasePlace(lookup, { own, releases, listing, alone });
     }),
   );
 
@@ -366,16 +375,15 @@ const songSearchPlace = (lookup: SongLookup, { own, misplaced }: KnownPlace) =>
 const knownPlace = (song: TaggableSong, lookup: SongLookup, health: boolean) =>
   Effect.gen(function* () {
     if (!lacksAlbumPlace(song)) return NO_PLACE;
-    const siblings = yield* (yield* LibraryStore).albumYears(song.path).pipe(
+    const { years, alone } = yield* (yield* LibraryStore).albumMates(song.path).pipe(
       Effect.catch((cause) =>
         Effect.sync(() => {
-          console.warn(`[wave] couldn't read the years of ${song.path}'s album`, cause);
-          return [null];
+          console.warn(`[wave] couldn't read the songs of ${song.path}'s album`, cause);
+          return { years: [], alone: false };
         }),
       ),
     );
-    const years = siblings.flatMap((year) => year ?? []);
-    let known: KnownPlace = { ...NO_PLACE, year: song.year ? null : agreedAlbumYear(years) };
+    let known: KnownPlace = { ...NO_PLACE, alone, year: song.year ? null : agreedAlbumYear(years) };
     const lacking = () => lacksAlbumPlace(withPlace(song, known)) && ytMusicEnabled();
     const add = (more: YtAlbumPlace, from: Pick<KnownPlace, "disputed" | "releases">) => {
       const numbered = known.trackNumber === null ? more : known;
@@ -396,9 +404,7 @@ const knownPlace = (song: TaggableSong, lookup: SongLookup, health: boolean) =>
     if (health && lookup.album !== null && lacking() && Date.now() >= albumSearchRestUntil) {
       const found = yield* albumSearchPlace(lookup);
       add(found, found);
-      const alone = siblings.length === 0;
-      if ("listed" in found && !found.listed && (alone || found.releases.length > 0))
-        known = { ...known, misplaced: true };
+      known = { ...known, listing: found.listing };
     }
     return known;
   });
@@ -412,7 +418,8 @@ const withPlace = (song: TaggableSong, known: YtAlbumPlace): TaggableSong => ({
 
 /** [found] with the [release] the song was found on: whole when the song moves there, else its gaps. */
 const withRelease = <A extends FoundTags>(found: A, release: SongReleasePlace): A => {
-  if (release.album !== undefined) return { ...found, ...release };
+  // A cover found for the old album isn't the new one's.
+  if (release.album !== undefined) return { ...found, ...release, coverUrl: undefined };
   const numbered = found.trackNumber === null ? release : found;
   return {
     ...found,
@@ -722,7 +729,9 @@ const fixSong = (
       ytMusicEnabled() &&
       Date.now() >= albumSearchRestUntil
     ) {
-      const found = yield* songSearchPlace(lookup, place);
+      // A number Deezer gave is its place on its own album: the song stays there.
+      const listing = looked.trackNumber === null ? place.listing : "with";
+      const found = yield* songSearchPlace(lookup, { ...place, listing });
       if (found !== null) answered = withRelease(answered, found);
     }
     if (

@@ -419,20 +419,44 @@ export const BY_TITLE = [
   asc(schema.tracks.id),
 ] as const;
 
-/**
- * The years of the other songs on the album of the song at [path], null for one without a year:
- * empty when the song is alone there.
- */
-export const selectAlbumYears = (db: LibraryDatabase, path: string): (number | null)[] => {
-  const { tracks } = schema;
-  const album = db.select({ id: tracks.albumId }).from(tracks).where(eq(tracks.path, path)).get();
-  if (album === undefined) return [];
-  return db
-    .selectDistinct({ year: tracks.year })
+/** What the Library's other songs say of a song's album. */
+export interface AlbumMates {
+  /** The years of the other songs on it. */
+  readonly years: readonly number[];
+  /**
+   * Whether no other song is on an album of that name, whoever it is filed under: a compilation
+   * without an album artist is an album per artist.
+   */
+  readonly alone: boolean;
+}
+
+/** What the Library's other songs say of the album of the song at [path]. */
+export const selectAlbumMates = (db: LibraryDatabase, path: string): AlbumMates => {
+  const { albums, tracks } = schema;
+  const album = db
+    .select({
+      id: albums.id,
+      title: albums.title,
+      sort: albums.titleSort,
+      compilation: albums.compilation,
+    })
     .from(tracks)
-    .where(and(eq(tracks.albumId, album.id), ne(tracks.path, path)))
-    .all()
-    .map(({ year }) => year || null);
+    .innerJoin(albums, eq(albums.id, tracks.albumId))
+    .where(eq(tracks.path, path))
+    .get();
+  if (album === undefined) return { years: [], alone: false };
+  const others = db
+    .selectDistinct({ albumId: tracks.albumId, year: tracks.year })
+    .from(albums)
+    .innerJoin(tracks, eq(tracks.albumId, albums.id))
+    .where(
+      and(eq(albums.titleSort, album.sort), eq(albums.title, album.title), ne(tracks.path, path)),
+    )
+    .all();
+  return {
+    years: others.flatMap(({ albumId, year }) => (albumId === album.id && year ? [year] : [])),
+    alone: others.length === 0 && !album.compilation,
+  };
 };
 
 /**
