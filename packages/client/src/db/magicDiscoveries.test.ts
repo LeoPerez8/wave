@@ -131,6 +131,7 @@ test("an artist was played before by any of their songs, before the play", () =>
       title: "Streamed",
       artists: ["Someone", "Guest"],
       album: null,
+      albumId: null,
       durationMs: 1,
       artworkUrl: null,
       explicit: false,
