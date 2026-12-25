@@ -67,20 +67,14 @@ const SECOND = [
 /** Saves the made-up genre's songs and opens its page, over Library › Genres. */
 const openHarborPop = async (): Promise<void> => {
   await releaseNoticeSaid();
-  const { normalizeTrack } = await import("@wave/core");
-  const { madeUpPicture } = await import("./madeUpPicture");
-  const covers = ARTISTS.map((_, index) => ({
-    hash: `canvas-genre-${index}`,
-    path: madeUpPicture(index),
-    thumbPath: madeUpPicture(index),
-    palette: {},
-  }));
+  const { madeUpCovers, madeUpTrack } = await import("./madeUpSongs");
+  const covers = madeUpCovers("canvas-genre", ARTISTS.length);
   const tracks = FIRST.flatMap((first, row) =>
     SECOND.map((second, column): IndexedTrack => {
       const place = row * SECOND.length + column;
       const by = (place * 5 + row) % ARTISTS.length;
-      return {
-        ...normalizeTrack({
+      return madeUpTrack(
+        {
           path: `/storage/emulated/0/Music/Harbor Pop/${place}.m4a`,
           title: `${first} ${second}`,
           artist: ARTISTS[by]!,
@@ -90,17 +84,10 @@ const openHarborPop = async (): Promise<void> => {
           releaseDate: "2019-05-21",
           trackNumber: String(1 + column),
           durationMs: (150 + ((place * 37) % 140)) * 1000,
-        }),
-        sizeBytes: 4_000_000,
-        modifiedAt: 1,
-        sampleRate: 44_100,
-        bitrateKbps: 256,
-        artworkHash: covers[by]!.hash,
-        hasLyrics: true,
-        // Tagged, so a song played here is never measured: the canvas has no file to read.
-        loudness: { trackGainDb: -6, trackPeak: 0.9, albumGainDb: -6, albumPeak: 0.9 },
-        explicit: place % 9 === 4 ? "explicit" : "clean",
-      };
+        },
+        covers[by]!.hash,
+        { hasLyrics: true, explicit: place % 9 === 4 ? "explicit" : "clean" },
+      );
     }),
   );
   await readLibrary((store) => store.saveBatch(tracks, covers));

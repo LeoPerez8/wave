@@ -37,20 +37,14 @@ const madeUpSongs = async (): Promise<void> => {
   const { canvasDatabase } = await import("./canvasDatabase");
   const count = Number(canvasDatabase().row("SELECT count(*) AS n FROM tracks")?.n ?? 0);
   if (count >= 40) return;
-  const { normalizeTrack } = await import("@wave/core");
-  const { madeUpPicture } = await import("./madeUpPicture");
-  const covers = ARTISTS.map((_, index) => ({
-    hash: `canvas-rules-${index}`,
-    path: madeUpPicture(index + 3),
-    thumbPath: madeUpPicture(index + 3),
-    palette: {},
-  }));
+  const { madeUpCovers, madeUpTrack } = await import("./madeUpSongs");
+  const covers = madeUpCovers("canvas-rules", ARTISTS.length, 3);
   const tracks = FIRST.flatMap((first, row) =>
     SECOND.map((second, column): IndexedTrack => {
       const place = row * SECOND.length + column;
       const by = (place * 5 + row) % ARTISTS.length;
-      return {
-        ...normalizeTrack({
+      return madeUpTrack(
+        {
           path: `/storage/emulated/0/Music/Rules/${place}.m4a`,
           title: `${first} ${second}`,
           artist: ARTISTS[by]!,
@@ -60,16 +54,10 @@ const madeUpSongs = async (): Promise<void> => {
           releaseDate: "2021-03-12",
           trackNumber: String(1 + column),
           durationMs: (170 + ((place * 37) % 130)) * 1000,
-        }),
-        sizeBytes: 4_000_000,
-        modifiedAt: 1,
-        sampleRate: 44_100,
-        bitrateKbps: 256,
-        artworkHash: covers[by]!.hash,
-        hasLyrics: false,
-        loudness: { trackGainDb: -6, trackPeak: 0.9, albumGainDb: -6, albumPeak: 0.9 },
-        explicit: "clean",
-      };
+        },
+        covers[by]!.hash,
+        { hasLyrics: false, explicit: "clean" },
+      );
     }),
   );
   await readLibrary((store) => store.saveBatch(tracks, covers));
