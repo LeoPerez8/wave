@@ -1988,6 +1988,7 @@ export {
 export type {
   YtAlbum,
   YtAlbumPlace,
+  YtReleasePlace,
   YtAlbumTrack,
   YtDownloadPlace,
   YtDownloadTags,

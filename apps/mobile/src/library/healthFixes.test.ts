@@ -236,9 +236,12 @@ test("Health retries a miss once and counts a successful file once across runs",
   known.years = [];
   await api.fixSongs([{ ...bare, path: "searched.mp3" }], "health");
   assert.deepEqual(places.splice(0), [[7, 1999]]);
-  assert.deepEqual(known.searched, ["Artist Album", "Artist Album"]);
+  assert.deepEqual(known.searched, ["Artist Album"], "an album's songs share one search");
   known.down = true;
-  await api.fixSongs([{ ...bare, path: "down.mp3" }], "health");
+  const other = { ...bare, album: "Other" };
+  await api.fixSongs([{ ...other, path: "down.mp3" }], "health");
+  await api.fixSongs([{ ...other, path: "rests.mp3" }], "health");
+  assert.equal(known.searched.length, 2, "a failed search isn't asked for every song");
   assert.deepEqual(places, []);
   // LRCLIB says a song has no words: Library Health hears it, a plain Fix Songs doesn't.
   t.mock.method(globalThis, "fetch", async () =>

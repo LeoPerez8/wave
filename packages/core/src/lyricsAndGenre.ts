@@ -182,6 +182,20 @@ const albumName = (album: string): string => {
 /** Whether two album names are one album's, whichever edition ("(Deluxe)", " - Single"). */
 export const isSameAlbumName = (a: string, b: string): boolean => albumName(a) === albumName(b);
 
+/** Words of a note that names another edition of an album, with its own songs, numbers or year. */
+const EDITION =
+  /\b(?:deluxe|edition|edi[cç][aã]o|remaster\w*|expanded|extended|anniversary|bonus|version|vers[aã]o|live|ao vivo|remix\w*)\b/giu;
+
+/** Whether two names of one album are of the same edition: "X (Deluxe)" isn't "X". */
+export const isSameEdition = (a: string, b: string): boolean => {
+  const notes = (name: string) =>
+    (name.match(BRACKETED) ?? [])
+      .flatMap((note) => note.toLowerCase().match(EDITION) ?? [])
+      .sort()
+      .join(" ");
+  return notes(a) === notes(b);
+};
+
 /** Whether a result is from [song]'s album. */
 const isSameAlbum = (song: SongLookup, album: string | null): boolean =>
   song.album !== null && album !== null && isSameAlbumName(album, song.album);
@@ -1115,8 +1129,8 @@ export const agreedAlbumYear = (years: readonly number[]): number | null => {
 /**
  * The year of [album] when no release was found with the song on it: from Deezer's [edition] and
  * YouTube Music's [releases] of the album, which mustn't contradict each other, since either may
- * be a reissue. Deezer's counts when YouTube Music lists that year or no release; without one, the
- * releases of the album's very name must share a year. Null when YouTube Music wasn't asked or
+ * be a reissue. Deezer's counts when YouTube Music lists no other year for that edition; without
+ * one, the releases of the album's own edition must share a year. Null when YouTube Music wasn't asked or
  * didn't answer ([releases] null).
  */
 export const uncontestedAlbumYear = (
@@ -1125,13 +1139,10 @@ export const uncontestedAlbumYear = (
   releases: readonly { readonly title: string; readonly year: number | null }[] | null,
 ): number | null => {
   if (album === null || releases === null) return null;
+  const own = releases.filter(({ title }) => isSameEdition(title, album));
   const years = (listed: typeof releases) => listed.flatMap(({ year }) => year ?? []);
-  if (edition !== undefined) {
-    const listed = years(releases);
-    return listed.length === 0 || listed.includes(edition) ? edition : null;
-  }
-  const name = artistPhotoName(album);
-  return agreedAlbumYear(years(releases.filter(({ title }) => artistPhotoName(title) === name)));
+  if (edition === undefined) return agreedAlbumYear(years(own));
+  return years(own.length > 0 ? own : releases).every((year) => year === edition) ? edition : null;
 };
 
 /** What [song] lacks that Fix Song can fill in, problem by problem (Library health counts these). */

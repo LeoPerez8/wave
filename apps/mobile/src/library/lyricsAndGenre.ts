@@ -35,7 +35,10 @@ import {
   ytReleasePlace,
   songsYtAlbums,
   type YtAlbum,
+  type YtArtistAlbum,
   type YtAlbumPlace,
+  type YtReleasePlace,
+  knownPages,
   type FoundLyrics,
   type FixSongsService,
   type FoundTags,
@@ -219,12 +222,48 @@ const searchDeezer = (song: SongLookup, has: IndexedTags, health: boolean) =>
   });
 
 /** What is known of where a song sits on its album before LRCLIB and Deezer are asked. */
-interface KnownPlace extends YtAlbumPlace {
+interface KnownPlace extends YtReleasePlace {
   /** The album's releases on YouTube Music; null when it wasn't asked or didn't answer. */
   readonly releases: readonly YtAlbum[] | null;
 }
 
-const NO_PLACE: KnownPlace = { trackNumber: null, discNumber: null, year: null, releases: null };
+const NO_PLACE: KnownPlace = {
+  trackNumber: null,
+  discNumber: null,
+  year: null,
+  disputed: { trackNumber: false, year: false },
+  releases: null,
+};
+
+/** Album searches kept: an album's songs mostly come one after another, and share one. */
+const ALBUM_SEARCHES_KEPT = 24;
+const albumSearches = knownPages<readonly YtArtistAlbum[]>(ALBUM_SEARCHES_KEPT);
+
+/** After an album search fails or gets no turn in time, songs go without one for this long. */
+const ALBUM_SEARCH_REST_MS = 5 * 60_000;
+let albumSearchRestUntil = 0;
+
+/** YouTube Music's albums for [query]. */
+const searchedAlbums = (query: string) =>
+  Effect.gen(function* () {
+    const known = albumSearches.get(query);
+    if (known !== undefined) return known;
+    const rest = Effect.sync(() => {
+      albumSearchRestUntil = Date.now() + ALBUM_SEARCH_REST_MS;
+    });
+    const answer = yield* Effect.tryPromise((signal) =>
+      askYtMusic((yt) => withSearchTurn("fixSongs", query, yt.searchAlbums(query)), signal),
+    ).pipe(
+      Effect.timeout(LOOKUP_TIMEOUT),
+      Effect.tapError(() => rest),
+    );
+    if (Result.isFailure(answer)) {
+      yield* rest;
+      return yield* Effect.fail(answer.failure);
+    }
+    albumSearches.set(query, answer.success);
+    return answer.success;
+  });
 
 /** [read] from YouTube Music, or [none] when it failed or took too long, logged as [what]. */
 const orNone = <A, B>(what: string, none: B, read: Effect.Effect<A, unknown>) =>
@@ -257,12 +296,7 @@ const albumSearchPlace = (lookup: SongLookup) =>
     "Album search",
     NO_PLACE,
     Effect.gen(function* () {
-      const query = ytAlbumQuery(lookup);
-      const answer = yield* Effect.tryPromise((signal) =>
-        askYtMusic((yt) => withSearchTurn("fixSongs", query, yt.searchAlbums(query)), signal),
-      );
-      if (Result.isFailure(answer)) return yield* Effect.fail(answer.failure);
-      const albums = songsYtAlbums(lookup, answer.success);
+      const albums = songsYtAlbums(lookup, yield* searchedAlbums(ytAlbumQuery(lookup)));
       const pages = yield* Effect.forEach(albums, ({ browseId }) =>
         Effect.tryPromise(() => readYtAlbum(browseId)),
       );
@@ -292,22 +326,23 @@ const knownPlace = (song: TaggableSong, lookup: SongLookup, health: boolean) =>
         );
     let known: KnownPlace = { ...NO_PLACE, year: agreedAlbumYear(siblings) };
     const lacking = () => lacksAlbumPlace(withPlace(song, known)) && ytMusicEnabled();
-    const add = (more: YtAlbumPlace, releases: KnownPlace["releases"]) => {
+    const add = (more: YtAlbumPlace, from: Pick<KnownPlace, "disputed" | "releases">) => {
       const numbered = known.trackNumber === null ? more : known;
       known = {
         trackNumber: numbered.trackNumber,
         discNumber: numbered.discNumber,
         year: known.year ?? more.year,
-        releases,
+        disputed: from.disputed,
+        releases: from.releases,
       };
     };
     if (song.videoId && lacking()) {
       const own = yield* ownVideoPlace(song.videoId, song);
-      if (own !== null) add(own, null);
+      if (own !== null) add(own, NO_PLACE);
     }
-    if (health && lookup.album !== null && lacking()) {
+    if (health && lookup.album !== null && lacking() && Date.now() >= albumSearchRestUntil) {
       const found = yield* albumSearchPlace(lookup);
-      add(found, found.releases);
+      add(found, found);
     }
     return known;
   });
@@ -597,15 +632,17 @@ const fixSong = (
           : Effect.fail(failed),
       ),
     );
-    const numbered = place.trackNumber === null ? looked : place;
+    // What the album's releases disagree on stays missing: no other source knows which is the file's.
+    const { disputed } = place;
+    const numbered = place.trackNumber === null && !disputed.trackNumber ? looked : place;
+    const albumYear = disputed.year
+      ? null
+      : (looked.year ?? uncontestedAlbumYear(lookup.album, looked.editionYear, place.releases));
     let answered = {
       ...looked,
       trackNumber: numbered.trackNumber,
       discNumber: numbered.discNumber,
-      year:
-        place.year ??
-        looked.year ??
-        uncontestedAlbumYear(lookup.album, looked.editionYear, place.releases),
+      year: place.year ?? albumYear,
     };
     if (
       health &&

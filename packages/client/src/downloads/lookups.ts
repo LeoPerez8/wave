@@ -147,8 +147,15 @@ export const createLookups = (
       const { trackNumber } = first.tags;
       if (found.some(({ tags }) => tags.trackNumber !== trackNumber)) return null;
       if (!exact || has.year) return first.tags;
-      const years = [];
-      for (const { albumId } of found) years.push((await findAlbum(albumId, signal)).year);
+      const years: (number | null)[] = [];
+      try {
+        for (const { albumId } of found) years.push((await findAlbum(albumId, signal)).year);
+      } catch (cause) {
+        if (signal.aborted) throw cause;
+        // The number and cover are found: only the year waits for another run.
+        tracklistFailed(cause);
+        return first.tags;
+      }
       const dated = years.filter((year) => year !== null);
       return dated.length === 0 ? first.tags : { ...first.tags, editionYear: Math.min(...dated) };
     }

@@ -11,6 +11,7 @@ import { isSameSpelledArtist, isSameSpelledTitle } from "./recordingSpelling.ts"
 import {
   healthSearch,
   isSameAlbumName,
+  isSameEdition,
   pickAlbumCut,
   songLookup,
   type FoundTags,
@@ -100,6 +101,11 @@ export interface YtAlbumPlace {
   readonly year: number | null;
 }
 
+/** A place from a search's releases, and what they disagreed on. */
+export interface YtReleasePlace extends YtAlbumPlace {
+  readonly disputed: { readonly trackNumber: boolean; readonly year: boolean };
+}
+
 /**
  * Where the file of [song], downloaded from YouTube Music, sits on the [album] page its own video
  * names, and that album's year. Null when the file is tagged with another album: a number and a
@@ -127,7 +133,10 @@ export const ytAlbumQuery = (song: SongLookup): string => {
   return `${bare(healthSearch(song).artist)} ${bare(song.album ?? "")}`.trim();
 };
 
-/** The [found] albums that are [song]'s: its album's name, in any edition or script, by its artist. */
+/**
+ * The [found] albums that are [song]'s: its album's name, in any script, by its artist, the
+ * album's own edition before others.
+ */
 export const songsYtAlbums = <
   A extends { readonly title: string; readonly artists: readonly string[] },
 >(
@@ -145,20 +154,25 @@ export const songsYtAlbums = <
           (artist) => sharesArtist(artist, song.artist) || isSameSpelledArtist(artist, song.artist),
         ),
     )
+    .sort((a, b) => ownEdition(song, b) - ownEdition(song, a))
     .slice(0, ALBUM_RELEASES);
 };
 
+const ownEdition = (song: SongLookup, { title }: { readonly title: string }): number =>
+  isSameEdition(title, song.album ?? "") ? 1 : 0;
+
 /**
  * Where [song] sits on its album, and the album's year, from the YouTube Music [pages] of the
- * releases `songsYtAlbums` gave that have the song on them. Releases as long as the file count
- * before others, and what they disagree on is null: which one the file is from is unknown.
+ * releases `songsYtAlbums` gave that have the song on them. The album's own edition counts before
+ * others, which give no year, then releases as long as the file. What they disagree on is null and
+ * [disputed]: which one the file is from is unknown, so no other source may settle it.
  */
 export const ytReleasePlace = (
   song: SongLookup,
   pages: readonly (Omit<YtAlbum, "tracks"> & {
     readonly tracks: readonly (YtAlbumTrack & { readonly durationMs: number | null })[];
   })[],
-): YtAlbumPlace | null => {
+): YtReleasePlace | null => {
   const found = pages.flatMap((page) => {
     const cuts = page.tracks.map((track) => ({
       ...track,
@@ -166,17 +180,21 @@ export const ytReleasePlace = (
       durationMs: track.durationMs ?? 0,
     }));
     const cut = pickAlbumCut(song, page.title, cuts);
-    return cut === null ? [] : [{ cut, year: page.year }];
+    return cut === null ? [] : [{ cut, year: page.year, own: ownEdition(song, page) === 1 }];
   });
-  const close = found.filter(({ cut }) => cut.close);
-  const places = close.length > 0 ? close : found;
+  const own = found.filter((place) => place.own);
+  const edition = own.length > 0 ? own : found;
+  const close = edition.filter(({ cut }) => cut.close);
+  const places = close.length > 0 ? close : edition;
   const [first] = places;
   if (first === undefined) return null;
+  const sameYear = places.every(({ year }) => year === first.year);
   const sameNumber = places.every(({ cut }) => cut.trackNumber === first.cut.trackNumber);
   return {
     trackNumber: sameNumber ? first.cut.trackNumber : null,
     discNumber: sameNumber ? (first.cut.discNumber ?? null) : null,
-    year: places.every(({ year }) => year === first.year) ? first.year : null,
+    year: first.own && sameYear ? first.year : null,
+    disputed: { trackNumber: !sameNumber, year: !sameYear },
   };
 };
 

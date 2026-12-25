@@ -447,7 +447,7 @@ describe("a song's album found by search", () => {
   const song = {
     title: "Farol",
     artist: "Nova Maré (노바)",
-    album: "Marés [Deluxe]",
+    album: "Marés [Single]",
     durationMs: 212_000,
   };
   const page = (
@@ -472,9 +472,9 @@ describe("a song's album found by search", () => {
 
   test("takes its releases in any edition or script, by its artist, three at most", () => {
     const release = (title: string, artist: string) => ({ title, artists: [artist] });
-    const own = [release("Marés", "Nova Maré"), release("Marés (Ao Vivo)", "노바")];
+    const own = [release("Marés", "노바"), release("Marés (Deluxe)", "Nova Maré")];
     const others = [release("Marés", "Someone Else"), release("Farol", "Nova Maré")];
-    assert.deepEqual(songsYtAlbums(song, [...others, ...own]), own);
+    assert.deepEqual(songsYtAlbums(song, [...others, ...own.toReversed()]), own);
     assert.equal(songsYtAlbums(song, [...own, ...own]).length, 3);
     assert.equal(
       songsYtAlbums({ ...song, album: "겨울바다 Winter Sea" }, [release("겨울바다", "Nova Maré")])
@@ -492,6 +492,7 @@ describe("a song's album found by search", () => {
       trackNumber: 4,
       discNumber: null,
       year: 2017,
+      disputed: { trackNumber: false, year: false },
     });
     assert.equal(ytReleasePlace(song, [page(2017, [["Outra", 1, 212]])]), null);
   });
@@ -503,8 +504,20 @@ describe("a song's album found by search", () => {
       trackNumber: null,
       discNumber: null,
       year: 2016,
+      disputed: { trackNumber: true, year: false },
     });
-    assert.equal(ytReleasePlace(song, [album, page(2020, [["Farol", 4, 212]])])?.year, null);
+    const reissued = ytReleasePlace(song, [album, page(2020, [["Farol", 4, 212]])]);
+    assert.equal(reissued?.year, null);
+    assert.deepEqual(reissued?.disputed, { trackNumber: false, year: true });
+  });
+
+  test("another edition gives a number only without the album's own, and never a year", () => {
+    const deluxe = { ...page(2024, [["Farol", 14, 212]]), title: "Marés (Deluxe Edition)" };
+    const album = page(2016, [["Farol", 4, 217]]);
+    const own = ytReleasePlace(song, [deluxe, album]);
+    assert.deepEqual([own?.trackNumber, own?.year], [4, 2016]);
+    const other = ytReleasePlace(song, [deluxe]);
+    assert.deepEqual([other?.trackNumber, other?.year], [14, null]);
   });
 });
 
@@ -523,5 +536,10 @@ test("an album's year without the song on a release needs the sources not to con
   assert.equal(uncontestedAlbumYear("Marés", undefined, [listed("Marés", 1998)]), 1998);
   assert.equal(uncontestedAlbumYear("Marés", undefined, [listed("Marés (Deluxe)", 2008)]), null);
   const both = [listed("Marés", 1998), listed("Marés", 2008)];
+  assert.equal(uncontestedAlbumYear("Marés", 2008, both), null, "one is a reissue");
+  assert.equal(
+    uncontestedAlbumYear("Marés", 1998, [listed("Marés", 1998), listed("Marés (Deluxe)", 2008)]),
+    1998,
+  );
   assert.equal(uncontestedAlbumYear("Marés", undefined, both), null);
 });
