@@ -153,7 +153,7 @@ test("song menus, selection and the window's shortcuts", async () => {
     await page.keyboard.press("Control+/");
     const sheet = page.getByRole("dialog", { name: text.desktopShortcuts.title });
     await expect(sheet).toBeVisible();
-    await expect(sheet.locator(".shortcut-row")).toHaveCount(25);
+    await expect(sheet.locator(".shortcut-row")).toHaveCount(27);
     await expect(sheet).toContainText(text.desktopShortcuts.labels.quit);
     for (const shortcut of ["Ctrl+Click", "Shift+Click", "Shift+↑", "Shift+↓", "Ctrl+A"])
       await expect(sheet.getByText(shortcut, { exact: true })).toBeVisible();

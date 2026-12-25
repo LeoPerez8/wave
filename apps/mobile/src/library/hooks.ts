@@ -230,7 +230,12 @@ export const useAlbumSongCounts = (
   );
 
 /** A collection whose Library songs a menu reads (`useCollectionSongs`). */
-export type SongsCollection = CollectionKind;
+type SongsCollection = CollectionKind;
+
+/** One of them: a kind's item, or every genre of a genre family ([genreIds], #2856). */
+export type CollectionOfSongs =
+  | { readonly kind: SongsCollection; readonly id: number }
+  | { readonly kind: "genre"; readonly genreIds: readonly number[] };
 
 const COLLECTION_SONGS: {
   readonly [K in SongsCollection]: (
@@ -252,32 +257,45 @@ const COLLECTION_SONGS: {
  * what Fix Song fills in.
  */
 export const useCollectionSongs = (
-  collection: { readonly kind: SongsCollection; readonly id: number } | null,
+  collection: CollectionOfSongs | null,
 ): readonly SongRow[] | undefined => {
   const kind = collection?.kind;
-  const id = collection?.id;
+  const id = collection !== null && "id" in collection ? collection.id : undefined;
+  const genres =
+    collection !== null && "genreIds" in collection ? collection.genreIds.join() : undefined;
   const query = useMemo(
-    () => (kind === undefined || id === undefined ? null : collectionSongsQuery(kind, id)),
-    [kind, id],
+    () =>
+      genres !== undefined
+        ? collectionSongsQuery({ kind: "genre", genreIds: genres.split(",").map(Number) })
+        : kind === undefined || id === undefined
+          ? null
+          : collectionSongsQuery({ kind, id }),
+    [kind, id, genres],
   );
   return useLibraryQuery<readonly SongRow[] | undefined>(query, undefined);
 };
 
-const collectionSongsQuery = (kind: SongsCollection, id: number) =>
-  storeQuery(
+const collectionSongsQuery = (collection: CollectionOfSongs) => {
+  if ("genreIds" in collection) {
+    const { genreIds } = collection;
+    return storeQuery(`collectionSongs:genre:${genreIds.join()}`, TRACKS, (store) =>
+      store.genreSongs(genreIds),
+    );
+  }
+  const { kind, id } = collection;
+  return storeQuery(
     `collectionSongs:${kind}:${id}`,
     kind === "playlist" ? { playlists: [id], tracks: true } : TRACKS,
     (store) => COLLECTION_SONGS[kind](store, id),
   );
+};
 
 /**
- * The Library songs of the collection [kind] [id], read once: what a menu
+ * The Library songs of [collection], read once: what a menu
  * reads before it opens, so Fix Songs doesn't join it under a finger.
  */
-export const readCollectionSongs = (
-  kind: SongsCollection,
-  id: number,
-): Promise<readonly SongRow[]> => appRuntime.runPromise(collectionSongsQuery(kind, id).read);
+export const readCollectionSongs = (collection: CollectionOfSongs): Promise<readonly SongRow[]> =>
+  appRuntime.runPromise(collectionSongsQuery(collection).read);
 
 const listSongs = storeQuery("songs", TRACKS, (store) => store.listSongs);
 

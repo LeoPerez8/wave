@@ -41,7 +41,7 @@ delete stubs["./actionTargets"];
 delete stubs["./menuDestinations"];
 delete stubs["./menuOnce"];
 stubs["@/library/sectionSongs"] = stubModule(
-  "export const collectionSongIds = null, itemSongs = null, playlistEntries = null, songsWithIds = null;",
+  "export const collectionSongIds = null, genreSongs = null, itemSongs = null, playlistEntries = null, songsWithIds = null;",
 );
 stubs["@/ytmusic/askYtMusic"] = stubModule("export const askYtMusic = null;");
 stubs["./mixedEntries"] = stubModule("export const resolveMixedEntries = null;");

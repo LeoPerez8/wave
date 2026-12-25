@@ -96,9 +96,9 @@ test("playlist, artist and genre pages sort their songs and play in the order sh
           song("Cherry", "Amy", "Two", 1, 1990),
           song("Apple", "Zed", "Three", 2),
         ];
-        // Zed's songs past the artist page's first five, in a genre of their own.
+        // Zed's songs past the artist page's first five, in a genre family of their own.
         for (const [index, title] of ["Fig", "Grape", "Kiwi", "Lemon"].entries())
-          song(title, "Zed", "Four", 3 + index, undefined, "Folk");
+          song(title, "Zed", "Four", 3 + index, undefined, index < 2 ? "Folk" : "Indie Folk");
         const library = db as unknown as LibraryDatabase;
         createPlaylist(library, "Fruit", entries, 1);
         createPlaylist(library, "Other", entries, 2);
@@ -273,6 +273,14 @@ test("playlist, artist and genre pages sort their songs and play in the order sh
     await expect(header("Artist")).toHaveAttribute("aria-sort", "descending");
     await play();
     await expect.poll(() => queue(page)).toEqual(["Banana", "Apple", "Cherry"]);
+
+    // A family's Play takes all its genres' songs, as a genre's page orders them.
+    await open("Genres");
+    await page.getByRole("row", { name: /^Folk/ }).click();
+    await page.getByRole("treegrid").getByRole("button", { name: "Play", exact: true }).click();
+    await expect
+      .poll(async () => (await queue(page)).sort())
+      .toEqual(["Fig", "Grape", "Kiwi", "Lemon"]);
 
     // Each choice is kept: the playlist's own, the artists' and the genres'.
     await app.close();

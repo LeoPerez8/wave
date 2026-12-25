@@ -43,7 +43,7 @@ import { statSync } from "node:fs";
 import { realpath } from "node:fs/promises";
 
 import type { Page } from "../../shared/bridge.ts";
-import type { BrowseRow, BrowseScope } from "../../shared/browse.ts";
+import { isGenreFamilyId, type BrowseRow, type BrowseScope } from "../../shared/browse.ts";
 import type {
   PlaybackTransport,
   PlayerView,
@@ -681,7 +681,11 @@ export const playbackLayer = Layer.effect(
             alone ? 0 : index,
             scope.kind === "search"
               ? { kind: "search", id: null }
-              : { kind: scope.kind, id: scope.id === undefined ? null : String(scope.id) },
+              : {
+                  kind: scope.kind,
+                  // A genre family has no page of its own to play from.
+                  id: scope.id === undefined || isGenreFamilyId(scope.id) ? null : String(scope.id),
+                },
             shuffle,
             streams,
           );

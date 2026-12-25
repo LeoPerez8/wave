@@ -13,6 +13,8 @@ export const desktopShortcutsPtBr: typeof desktopShortcutsEn = {
     back: "Voltar",
     forward: "Avançar",
     playRow: "Reproduzir a música em foco",
+    unfoldRow: "Abrir a família de gêneros em foco",
+    foldRow: "Fechar a família de gêneros em foco",
     rowUp: "Linha anterior",
     rowDown: "Próxima linha",
     firstRow: "Primeira linha",

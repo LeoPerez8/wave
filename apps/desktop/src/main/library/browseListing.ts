@@ -13,8 +13,9 @@ import {
   type AppLanguage,
   type SongSort,
 } from "@wave/core";
-import type { BrowseRow, BrowseScope } from "../../shared/browse.ts";
-import { songBrowseOrder } from "./browseSort.ts";
+import { isGenreFamilyId, type BrowseRow, type BrowseScope } from "../../shared/browse.ts";
+import { readBrowseSort, songBrowseOrder } from "./browseSort.ts";
+import { genreLookup } from "./genreFamilies.ts";
 
 const SONGS = sql`SELECT t.id, t.title, t.artist_credit AS artist, a.title AS album,
   t.artwork_hash AS artworkHash, t.duration_ms AS durationMs, 1 AS count,
@@ -30,15 +31,14 @@ export const findOf = (scope: BrowseScope): string | undefined =>
 
 /**
  * [scope]'s rows and their order; with a Find, only the rows it finds (`wave_finds`, over each
- * row's title, artist and album: a list of lists names its rows in `title`). Only the list of genres
- * reads [language], for the names it shows them by (`genreColumn`).
+ * row's title, artist and album: a list of lists names its rows in `title`).
  */
 export const listing = (
+  db: LibraryDatabase,
   scope: BrowseScope,
   sort?: SongSort,
-  language: AppLanguage = "en",
 ): { source: SQL; order: SQL } => {
-  const listed = wholeListing(scope, sort, language);
+  const listed = wholeListing(db, scope, sort);
   const find = findOf(scope);
   return find === undefined
     ? listed
@@ -48,21 +48,44 @@ export const listing = (
       };
 };
 
-/** A genre's name or sort as the list shows it in [language] (Core's `shownGenre`), which it is found by. */
-const genreColumn = (column: "name" | "sort", language: AppLanguage): SQL => {
+/**
+ * The Library's genres as rows, named as the list shows them in [language] (Core's `shownGenre`).
+ * `genrePage` lists them: here are the ones asked for by id.
+ */
+export const genresSource = (language: AppLanguage = "en"): SQL => {
   const strings = catalogueOf(language, "desktop");
   // One this language names as it is stored stays as written.
   const shown = renamedGenreKeys().flatMap((key) => {
-    const genre = shownGenre({ name: key, sort: key }, strings);
-    return genre.name === key ? [] : [sql`WHEN ${key} THEN ${genre[column]}`];
+    const { name } = shownGenre({ name: key, sort: key }, strings);
+    return name === key ? [] : [sql`WHEN ${key} THEN ${name}`];
   });
-  return sql`CASE g.key ${sql.join(shown, sql` `)} ELSE ${sql.raw(`g.${column}`)} END`;
+  // `genre_order` holds the songs a genre lists, those that have it beside their own too (#2813).
+  return sql`SELECT g.id, CASE g.key ${sql.join(shown, sql` `)} ELSE g.name END AS title,
+    '' AS artist, '' AS album, min(t.artwork_hash) AS artworkHash,
+    sum(t.duration_ms) AS durationMs, count(t.id) AS count
+    FROM genres g JOIN genre_order o ON o.genre_id=g.id JOIN tracks t ON t.id=o.id GROUP BY g.id`;
+};
+
+/** The songs [genreIds] list, one in two of them once. */
+const genreSongsSource = (genreIds: readonly number[]): SQL =>
+  sql`SELECT songs.* FROM (${SONGS}) songs WHERE songs.id IN (
+    SELECT o.id FROM genre_order o WHERE o.genre_id IN (${sql.join(
+      genreIds.map((id) => sql`${id}`),
+      sql`, `,
+    )}))`;
+
+/** The songs [genreIds] list as rows, each once, in the order a genre's page has. */
+export const genreSongRows = (db: LibraryDatabase, genreIds: readonly number[]): BrowseRow[] => {
+  const order = songBrowseOrder(readBrowseSort(db, "genre") ?? defaultSongSort("genre"));
+  return db
+    .all<BrowseRow>(sql`SELECT * FROM (${genreSongsSource(genreIds)}) ORDER BY ${order}`)
+    .map(row);
 };
 
 const wholeListing = (
+  db: LibraryDatabase,
   scope: BrowseScope,
   sort: SongSort | undefined,
-  language: AppLanguage,
 ): { source: SQL; order: SQL } => {
   const name = sort?.descending ? desc(sql`sort`) : asc(sql`sort`);
   const order = sql`${name}, id`;
@@ -86,14 +109,7 @@ const wholeListing = (
         order,
       };
     case "genres":
-      return {
-        // `genre_order` holds the songs a genre lists, those that have it beside their own too (#2813).
-        source: sql`SELECT g.id, ${genreColumn("name", language)} AS title, '' AS artist, '' AS album,
-      min(t.artwork_hash) AS artworkHash, sum(t.duration_ms) AS durationMs, count(t.id) AS count,
-      ${genreColumn("sort", language)} AS sort
-      FROM genres g JOIN genre_order o ON o.genre_id=g.id JOIN tracks t ON t.id=o.id GROUP BY g.id`,
-        order,
-      };
+      throw new Error("Genres are listed by genrePage");
     case "playlists":
       return {
         source: sql`SELECT p.id, p.name AS title, wave_sort_key(p.name) AS sort, '' AS artist, '' AS album,
@@ -118,8 +134,7 @@ const wholeListing = (
       };
     case "genre":
       return {
-        source: sql`SELECT songs.* FROM (${SONGS}) songs
-          JOIN genre_order o ON o.id=songs.id WHERE o.genre_id=${scope.id}`,
+        source: genreSongsSource(genreLookup(db).genreIds(scope.id!)),
         order: songBrowseOrder(sort ?? defaultSongSort("genre")),
       };
     case "playlist":
@@ -190,9 +205,26 @@ export const browseSongsById = (
   ids: readonly number[],
 ): ReadonlyMap<number, BrowseRow> => new Map(browseSongs(db, ids).map((row) => [row.id, row]));
 
-/** The albums, artists, playlists or genres [ids] as their lists show them, in the order given. */
+/**
+ * The albums, artists, playlists or genres [ids] as their lists show them, in the order given; a
+ * genre family among the genres too.
+ */
 export const browseRows = (
   db: LibraryDatabase,
   kind: "albums" | "artists" | "playlists" | "genres",
   ids: readonly number[],
-): BrowseRow[] => rowsById(db, listing({ kind }).source, ids);
+): BrowseRow[] => {
+  const stored = rowsById(
+    db,
+    kind === "genres" ? genresSource() : listing(db, { kind }).source,
+    ids.filter((id) => id > 0),
+  );
+  if (kind !== "genres" || !ids.some(isGenreFamilyId)) return stored;
+  const { family } = genreLookup(db);
+  const byId = new Map(stored.map((found) => [found.id, found]));
+  return ids.flatMap((id) => {
+    if (!isGenreFamilyId(id)) return byId.get(id) ?? [];
+    const found = family(id);
+    return found === undefined ? [] : [row({ id, title: found.name, count: found.trackCount })];
+  });
+};

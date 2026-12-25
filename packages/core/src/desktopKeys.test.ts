@@ -69,6 +69,13 @@ test("selection keys work in a list and leave text-field selection alone", () =>
   }
 });
 
+test("→ and ← unfold and fold a row in a list, and nothing elsewhere", () => {
+  assert.equal(desktopKey(press("ArrowRight"), "list"), "unfoldRow");
+  assert.equal(desktopKey(press("ArrowLeft"), "list"), "foldRow");
+  for (const focus of ["field", "slider", "control", "other"] as const)
+    assert.equal(desktopKey(press("ArrowRight"), focus), undefined);
+});
+
 test("the app's shortcuts work wherever focus is, except where a field edits text", () => {
   assert.deepEqual(everywhere(press("Escape")), Array(5).fill("close"));
   assert.deepEqual(everywhere(press("q", { ctrl: true })), Array(5).fill("quit"));

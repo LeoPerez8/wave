@@ -193,10 +193,14 @@ describe("Portuguese counts at zero", () => {
     assert.equal(library.kindCounts.artist(1), "1 artista");
   });
 
-  test("Genres' count column reads its unit once, and each count as a figure", () => {
-    assert.equal(library.genreSongsColumn, "Músicas");
+  test("Genres counts its families, and each row's songs as a figure", () => {
+    assert.deepEqual([0, 1, 12].map(library.familyCount), [
+      "0 famílias",
+      "1 família",
+      "12 famílias",
+    ]);
+    assert.equal(catalogueOf("en").library.familyCount(1), "1 family");
     assert.equal(library.figure(1234), "1.234");
-    assert.equal(catalogueOf("en").library.genreSongsColumn, "Songs");
     assert.equal(catalogueOf("en").library.figure(1234), "1,234");
   });
 

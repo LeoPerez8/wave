@@ -80,7 +80,14 @@ export const libraryPtBr: typeof libraryEn = {
       other: `${n(count)} músicas`,
     }),
   figure: (count: number): string => n(count),
-  genreSongsColumn: "Músicas",
+  familyCount: (count: number): string =>
+    plural("pt-BR", count, {
+      zero: `${n(count)} famílias`,
+      one: `${n(count)} família`,
+      other: `${n(count)} famílias`,
+    }),
+  seeGenres: "Ver gêneros",
+  seeFamilies: "Ver famílias",
   albumCount: (count: number): string =>
     plural("pt-BR", count, {
       zero: `${n(count)} álbuns`,

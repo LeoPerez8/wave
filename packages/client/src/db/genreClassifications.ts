@@ -34,6 +34,7 @@ import {
   genreSourceAnswers,
   trackGenreDecisions,
 } from "./schema.ts";
+import { noteFunkGenres } from "./funkGenres.ts";
 import { dropUnusedGenres } from "./unusedGenres.ts";
 
 /** A Library song's copy name. */
@@ -234,6 +235,7 @@ export const ownGenresSql = (trackId: SQL): SQL =>
 
 /** Adds the genre named [name], if new. Its id. */
 const genreNamed = (db: LibraryDatabase, name: string): number => {
+  noteFunkGenres(db, [name]);
   db.run(sql`INSERT INTO genres (key, name, sort)
     VALUES (${identityKey(name)}, ${name}, ${sortKey(name)})
     ON CONFLICT (key) DO NOTHING`);
@@ -396,6 +398,7 @@ const fileTrackUnder = (db: LibraryDatabase, trackId: number, genres: readonly s
   const before = db.get<{ genreId: number | null }>(
     sql`SELECT genre_id AS "genreId" FROM tracks WHERE id = ${trackId}`,
   );
+  noteFunkGenres(db, genres);
   const [first] = genres;
   const genreId = first === undefined ? null : genreNamed(db, first);
   db.run(sql`UPDATE tracks SET genre_id = ${genreId}, genres = ${storedGenres([...genres])}
