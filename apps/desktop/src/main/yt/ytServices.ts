@@ -12,7 +12,7 @@ import { Database } from "@wave/client";
 import type { QueueCapture } from "@wave/client";
 import type { LibraryDatabase } from "@wave/client/db/database";
 import { selectAlbums } from "@wave/client/db/albums";
-import { trackGenreHints } from "@wave/client/db/genreClassifications";
+import { trackGenreHints, withBesideGenres } from "@wave/client/db/genreClassifications";
 import { listArtistsSync } from "@wave/client/db/libraryQueries";
 import { mixSongsPage } from "@wave/client/db/mixInputs";
 import { streamGenres } from "@wave/client/db/streamedGenres";
@@ -171,7 +171,7 @@ const lazily = <A>(build: () => A): (() => A) => {
 
 /** The Library's songs with a file, its artists and its counted plays, as these features weigh them. */
 const readLibrary = (db: LibraryDatabase): LibraryRead => {
-  const rows = trackQuery(db, "files").all();
+  const rows = withBesideGenres(db, trackQuery(db, "files").all());
   const videoIds = selectVideoIds(
     db,
     rows.map((row) => row.id),
@@ -191,6 +191,7 @@ const readLibrary = (db: LibraryDatabase): LibraryRead => {
       durationMs: row.durationMs ?? 0,
       genre: row.genre ?? null,
       ...(genreHints === undefined ? {} : { genreHints }),
+      ...(row.besideGenre === undefined ? {} : { besideGenre: row.besideGenre }),
       ...(videoId === undefined ? {} : { videoId }),
     };
   });

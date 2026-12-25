@@ -48,6 +48,18 @@ export interface DiscoverLibraryArtist extends DiscoverSeedArtist {
   readonly songCount: number;
 }
 
+/**
+ * The precise genre a Library song has beside its broad tag (`classifyGenre`), as what ranks and
+ * picks reads it: a confirmed one is a genre of the song's own, read before the tag; a probable
+ * one is a hint.
+ */
+export interface BesideGenre {
+  readonly genre: string;
+  readonly confirmed: boolean;
+  /** The tag is a wrong one Wave wrote: the genre counts in its place. */
+  readonly replacesTag: boolean;
+}
+
 /** A Library song with when it entered the Library (ms since the epoch). */
 export interface DiscoverLibrarySong extends DiscoverSeedSong {
   readonly addedAt: number;
@@ -64,6 +76,8 @@ export interface DiscoverLibrarySong extends DiscoverSeedSong {
    * (`GENRE_HINT_WEIGHT`). It never takes a song out of a queue or a mix. Absent for none.
    */
   readonly genreHints?: readonly string[] | null;
+  /** The precise genre it has beside its tag; absent for none. Stats never reads it. */
+  readonly besideGenre?: BesideGenre | null;
 }
 
 /** A Library song's all-time counted plays. */

@@ -14,6 +14,7 @@ import {
   type GenreProfileOf,
   type GenreTally,
 } from "./genreAffinity.ts";
+import type { BesideGenre } from "./discoverMixes.ts";
 import { magicArtistKey, type MagicSong } from "./magicQueue.ts";
 import { rankRadioSongsSteps, type RadioRankingPage } from "./radioRanking.ts";
 import { normalizeSearchText } from "./search.ts";
@@ -30,6 +31,7 @@ export interface PlaylistRecommendationTrack extends YtAlbumSong {
   readonly source: "library" | "stream";
   readonly genre?: string | null;
   readonly genres?: readonly string[];
+  readonly besideGenre?: BesideGenre;
   readonly available?: boolean;
   readonly favorite?: boolean;
   readonly downloaded?: boolean;

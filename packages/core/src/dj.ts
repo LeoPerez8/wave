@@ -18,11 +18,12 @@ import {
   genreFamilyOfArtist,
   genreMixDjCandidatesSteps,
   NOISE_FAMILY,
+  songFamilies,
   type GenreFamily,
   type GenreMixDjCandidate,
   type GenreMixLibrary,
 } from "./genreMixes.ts";
-import type { DiscoverSeedArtist } from "./discoverMixes.ts";
+import type { BesideGenre, DiscoverSeedArtist } from "./discoverMixes.ts";
 import type { GenreProfileOf } from "./genreAffinity.ts";
 
 /** A tile as the grid tells tiles apart: its kind and what that kind compares by. */
@@ -100,6 +101,7 @@ export const djLibraryCandidates = <
     readonly artistIds: readonly number[];
     readonly artistNames: readonly string[];
     readonly genre: string | null;
+    readonly besideGenre?: BesideGenre | null;
   },
 >(
   tiles: readonly DjTile[],
@@ -134,7 +136,9 @@ export const djLibraryCandidates = <
           const key = catalogSeedKey(name);
           return key !== null && artistNames.has(key);
         }) ||
-        families.has(genreFamily(song.genre ?? "")?.key ?? "") ||
+        songFamilies({ genre: song.genre, besideGenre: song.besideGenre ?? null }).some((family) =>
+          families.has(family.key),
+        ) ||
         (song.genre === null &&
           song.artistNames.some((name) => {
             const key = catalogSeedKey(name);
@@ -152,6 +156,7 @@ export const djFirstLibrarySong = <
     readonly artistIds: readonly number[];
     readonly artistNames: readonly string[];
     readonly genre: string | null;
+    readonly besideGenre?: BesideGenre | null;
   },
 >(
   tiles: readonly DjTile[],
