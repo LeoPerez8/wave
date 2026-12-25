@@ -51,7 +51,6 @@ export const afterOtherUndo = (show: () => void, own?: number): void => {
   const stop = currentToast.subscribe(() => {
     if (currentToast.get()?.id === toast.id) return;
     stop();
-    // Once whoever changed the toast is done with it.
-    queueMicrotask(() => afterOtherUndo(show, own));
+    afterOtherUndo(show, own);
   });
 };

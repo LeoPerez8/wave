@@ -62,11 +62,16 @@ test("a late toast waits for every Undo but its own, and for no other toast", as
   assert.deepEqual(late, ["own", "leaving", "plain"]);
 
   undoable("First");
-  afterOtherUndo(() => late.push("waited"));
+  let gone = false;
+  afterOtherUndo(() => {
+    late.push("waited");
+    void toast.showToast("Late").then(() => (gone = true));
+  });
   undoable("Second");
   await settle();
   assert.equal(late.length, 3);
   toast.removeToast(shown().id);
   await settle();
   assert.deepEqual(late.slice(3), ["waited"]);
+  assert.deepEqual([shown().text, gone], ["Late", false]);
 });
