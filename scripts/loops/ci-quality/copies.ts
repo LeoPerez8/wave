@@ -140,10 +140,16 @@ export const makeCopies = async (
     const dirs = await Promise.all(
       Array.from({ length: count }, async (_, index) => {
         const copy = join(dir, String(index));
-        const options = { windowsHide: true, env: GIT_ENVIRONMENT };
-        await git("git", [...CLONE, root, copy], options);
-        await git("git", ["-C", copy, "remote", "remove", "origin"], options);
-        await git("git", ["-C", copy, "checkout", "-q", "--detach", commit], options);
+        const options = { env: GIT_ENVIRONMENT };
+        await git("git", [...CLONE, root, copy], { ...options, windowsHide: true });
+        await git("git", ["-C", copy, "remote", "remove", "origin"], {
+          ...options,
+          windowsHide: true,
+        });
+        await git("git", ["-C", copy, "checkout", "-q", "--detach", commit], {
+          ...options,
+          windowsHide: true,
+        });
         return copy;
       }),
     );
