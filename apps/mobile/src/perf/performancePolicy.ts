@@ -1510,6 +1510,9 @@ export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
     bound:
       "the download journal's failed jobs that said a video is gone, read afresh on each change",
   },
+  "library/findLyricsAndGenre.ts#instrumentals": {
+    bound: "the instrumentals one Library Health run found, emptied as the run ends",
+  },
   "library/libraryHealth.ts#patchIds": {
     bound:
       "the Track ids a Fix Songs run wrote in the last second (PATCH_EVERY_MS), emptied each time they're read again",

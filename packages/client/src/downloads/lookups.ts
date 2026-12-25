@@ -31,6 +31,7 @@ import {
   settledTags,
   songsDeezerAlbums,
   type DeezerAlbum,
+  type DeezerAlbumTrack,
   type DeezerMatch,
   type DeezerTags,
   type FoundTags,
@@ -101,7 +102,7 @@ export const createLookups = (
   tracklistFailed: (cause: unknown) => void = () => {},
 ): Lookups => {
   const albums = new Map<number, DeezerAlbum>();
-  const tracklists = new Map<number, unknown>();
+  const tracklists = new Map<number, readonly DeezerAlbumTrack[]>();
   const getJson = async (url: string, signal: AbortSignal, headers?: Record<string, string>) => {
     const response = await fetch(url, { signal, ...(headers === undefined ? {} : { headers }) });
     if (!response.ok) throw new HttpStatusError(response.status, url);
@@ -119,9 +120,8 @@ export const createLookups = (
     const known = tracklists.get(albumId);
     if (known !== undefined) return known;
     try {
-      const tracklist = await getJson(deezerAlbumTracksUrl(albumId), signal);
-      if (deezerAlbumTracks(tracklist) === null) return null;
-      tracklists.set(albumId, tracklist);
+      const tracklist = deezerAlbumTracks(await getJson(deezerAlbumTracksUrl(albumId), signal));
+      if (tracklist !== null) tracklists.set(albumId, tracklist);
       return tracklist;
     } catch (cause) {
       if (signal.aborted) throw cause;
@@ -133,9 +133,7 @@ export const createLookups = (
   const tagsOf = async (match: DeezerMatch, has: IndexedTags, signal: AbortSignal) => {
     const next = deezerFollowUps(has, match);
     const album = next.album ? await findAlbum(match.albumId, signal) : null;
-    const tracklist = next.tracklist
-      ? deezerAlbumTracks(await findTracklist(match.albumId, signal))
-      : null;
+    const tracklist = next.tracklist ? await findTracklist(match.albumId, signal) : null;
     return deezerTags(match, album, tracklist);
   };
   // The song's own album first, then the song on it: a track search ranks other releases above it.
@@ -144,7 +142,8 @@ export const createLookups = (
     const albums = songsDeezerAlbums(song, await getJson(deezerAlbumSearchUrl(song), signal));
     if (albums === null) throw new Error("Deezer didn't answer with search results");
     for (const album of albums) {
-      const match = pickDeezerAlbumTrack(song, album, await findTracklist(album.albumId, signal));
+      const tracklist = (await findTracklist(album.albumId, signal)) ?? [];
+      const match = pickDeezerAlbumTrack(song, album, tracklist);
       if (match !== null) return tagsOf(match, { ...has, year: UNASKED_YEAR }, signal);
     }
     return null;

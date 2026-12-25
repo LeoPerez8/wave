@@ -350,6 +350,13 @@ export const deezerTrackSearchUrl = (song: SongLookup, titleFirst = false): stri
     ? `https://api.deezer.com/search/track?q=${encodeURIComponent(`${song.title} ${song.artist}`)}&limit=25`
     : `https://api.deezer.com/search/track?q=${encodeURIComponent(`${song.artist} ${song.title}`)}&limit=25`;
 
+const deezerExplicit = (track: Record<string, unknown>): ExplicitFlag =>
+  typeof track.explicit_lyrics !== "boolean"
+    ? "unknown"
+    : track.explicit_lyrics
+      ? "explicit"
+      : "clean";
+
 /** The tracks in a Deezer search response, in its order; null when it isn't a search result. */
 export const deezerTrackCandidates = (response: unknown): GenreCandidate[] | null => {
   if (!isRecord(response) || !Array.isArray(response.data)) return null;
@@ -370,12 +377,7 @@ export const deezerTrackCandidates = (response: unknown): GenreCandidate[] | nul
         album: album.title,
         albumId: album.id,
         durationMs: typeof track.duration === "number" ? track.duration * 1000 : 0,
-        explicit:
-          typeof track.explicit_lyrics === "boolean"
-            ? track.explicit_lyrics
-              ? "explicit"
-              : "clean"
-            : "unknown",
+        explicit: deezerExplicit(track),
         ...(coverUrl === null ? {} : { coverUrl }),
       },
     ];
@@ -648,39 +650,30 @@ export const songsDeezerAlbums = (
 const ALBUM_TRACK_LENGTH_MS = 60_000;
 
 /**
- * The track of [album] that is [song], from its [tracklist] response, or null. The album is already
+ * The track of [album] that is [song], from its [tracklist], or null. The album is already
  * the song's, so the title, an artist and the version decide, and the length only between tracks
  * that share them: the audio of a music video isn't its album cut's length.
  */
 export const pickDeezerAlbumTrack = (
   song: SongLookup,
-  album: DeezerAlbumCandidate,
-  tracklist: unknown,
+  { albumId, album, coverUrl }: DeezerAlbumCandidate,
+  tracklist: readonly DeezerAlbumTrack[],
 ): DeezerMatch | null => {
-  if (!isRecord(tracklist)) return null;
-  const { albumId, coverUrl } = album;
-  const listed = { id: albumId, title: album.album };
-  const tracks = deezerTrackCandidates({
-    data: (Array.isArray(tracklist.data) ? tracklist.data : []).map((track: unknown) =>
-      isRecord(track) ? { ...track, album: listed } : track,
-    ),
-  });
-  const best = (tracks ?? [])
-    .filter(
-      (track) =>
-        track.durationMs > 0 &&
-        lengthGap(song, track.durationMs) <= ALBUM_TRACK_LENGTH_MS &&
-        sameWords(song, { ...track, durationMs: song.durationMs }),
-    )
-    .sort((a, b) => lengthGap(song, a.durationMs) - lengthGap(song, b.durationMs))[0];
-  if (best === undefined) return null;
+  let best: { trackId: number; explicit: ExplicitFlag; gap: number } | null = null;
+  for (const { trackId, cut } of tracklist) {
+    if (cut === undefined || cut.durationMs <= 0) continue;
+    const gap = lengthGap(song, cut.durationMs);
+    if (gap > ALBUM_TRACK_LENGTH_MS || (best !== null && gap >= best.gap)) continue;
+    if (sameWords(song, { ...cut, album, durationMs: song.durationMs }))
+      best = { trackId, explicit: cut.explicit, gap };
+  }
+  if (best === null) return null;
   return {
     trackId: best.trackId,
     albumId,
     onSongsAlbum: true,
     // Another cut's flag says nothing about this file.
-    explicit:
-      lengthGap(song, best.durationMs) <= PRIMARY_ARTIST_LENGTH_MS ? best.explicit : "unknown",
+    explicit: best.gap <= PRIMARY_ARTIST_LENGTH_MS ? best.explicit : "unknown",
     ...(coverUrl === undefined ? {} : { coverUrl }),
   };
 };
@@ -691,6 +684,13 @@ export interface DeezerAlbumTrack {
   readonly trackNumber: number;
   /** Null when Deezer doesn't give one. */
   readonly discNumber: number | null;
+  /** What the track is, to find a song by; absent when Deezer doesn't name it. */
+  readonly cut?: {
+    readonly title: string;
+    readonly artist: string;
+    readonly durationMs: number;
+    readonly explicit: ExplicitFlag;
+  };
 }
 
 const positive = (value: unknown): number | null =>
@@ -707,7 +707,25 @@ export const deezerAlbumTracks = (response: unknown): DeezerAlbumTrack[] | null 
     if (!isRecord(track) || typeof track.id !== "number") return [];
     const trackNumber = positive(track.track_position);
     if (trackNumber === null) return [];
-    return [{ trackId: track.id, trackNumber, discNumber: positive(track.disk_number) }];
+    const { id, title, artist, duration } = track;
+    const named = typeof title === "string" && isRecord(artist) && typeof artist.name === "string";
+    return [
+      {
+        trackId: id,
+        trackNumber,
+        discNumber: positive(track.disk_number),
+        ...(named
+          ? {
+              cut: {
+                title,
+                artist: artist.name as string,
+                durationMs: typeof duration === "number" ? duration * 1000 : 0,
+                explicit: deezerExplicit(track),
+              },
+            }
+          : {}),
+      },
+    ];
   });
 };
 
