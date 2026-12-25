@@ -56,24 +56,27 @@ export const useRelatedSongs = (
   return { shown, retry };
 };
 
-/**
- * The session's searches for a playing Library song without a video id
- * (Core's `createRelatedSearches`, as Magic Queue searches a seed): one
- * Songs search of its title and artists in the search allowance. Offline,
- * it fails before reaching the network.
- */
-const relatedSearches = createRelatedSearches(async (query) => {
+/** One search of [kind] in the search allowance. Offline, it fails before reaching the network. */
+const relatedSearch = (kind: "searchSongs" | "searchVideos") => async (query: string) => {
   const result = await askYtMusic((ytMusic) =>
     artistOpeningRequest(
       online,
-      withSearchTurn("related", query, ytMusic.searchSongs(query)).pipe(
-        Effect.map((page) => page.songs),
-      ),
+      withSearchTurn("related", query, ytMusic[kind](query)).pipe(Effect.map((page) => page.songs)),
     ),
   );
   if (Result.isFailure(result)) throw new Error(`Related search: ${result.failure.reason}`);
   return result.success;
-});
+};
+
+/**
+ * The session's searches for a playing Library song without a video id
+ * (Core's `createRelatedSearches`): its title and artists among the songs,
+ * then among the videos.
+ */
+const relatedSearches = createRelatedSearches(
+  relatedSearch("searchSongs"),
+  relatedSearch("searchVideos"),
+);
 
 /** What the Library gave for the Library song [id] playing (Core's `RelatedLibraryRead`). */
 type LibraryRead = { readonly id: number; readonly read: RelatedLibraryRead };

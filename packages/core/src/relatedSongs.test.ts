@@ -174,10 +174,61 @@ const hit = (videoId: string, title: string, artists: string[], durationMs: numb
   durationMs,
 });
 
+const noVideos = async (): Promise<SearchHit[]> => [];
+
 describe("a Library song without a video id, searched for Related", () => {
+  test("one that is no song there is found among the videos, as someone uploaded it", async () => {
+    const tide = {
+      id: 9,
+      title: "Maré Cheia",
+      artists: ["MC Cais", "DJ Lua"],
+      durationMs: 200_000,
+    };
+    const found = async (song: typeof tide, videos: SearchHit[]) => {
+      const related = createRelatedSearches(
+        async () => [hit("other", "Outra", ["MC Cais"], 200_000)],
+        async (query) => {
+          assert.equal(query, `${song.title} MC Cais DJ Lua`);
+          return videos;
+        },
+      );
+      related.find(song);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      return related.videoId(song.id);
+    };
+    const upload = hit("up", "MC CAIS - MARE CHEIA NO PORTO (CLIPE)", ["Canal Funk"], 201_000);
+    assert.equal(await found(tide, [upload]), "up");
+    const byChannel = hit("ch", "Maré Cheia (lançamento 2020)", ["DJ Lua Oficial"], 199_000);
+    assert.equal(await found(tide, [byChannel]), "ch");
+    const wrong = [
+      { ...upload, durationMs: 204_000 },
+      { ...upload, durationMs: null },
+      { ...upload, title: "Maré Cheia no Porto" },
+      { ...upload, title: "MC Cais - Maré" },
+      { ...upload, title: "MC Cais - Maré Cheia no Porto (Ao Vivo)" },
+    ];
+    for (const video of wrong) assert.equal(await found(tide, [video]), null, video.title);
+  });
+
+  test("the videos aren't searched when a song matches, and their failure isn't kept", async () => {
+    let asked = 0;
+    const videos = async (): Promise<SearchHit[]> => {
+      asked += 1;
+      throw new Error("offline");
+    };
+    const youtube = searches();
+    const related = createRelatedSearches(youtube.search, videos);
+    related.find(lucky);
+    await youtube.answer([]);
+    assert.equal(related.videoId(lucky.id), null);
+    related.find(lucky);
+    await youtube.answer([hit("song", "Get Lucky", ["Daft Punk"], 248_000)]);
+    assert.deepEqual([related.videoId(lucky.id), asked], ["song", 1]);
+  });
+
   test("is searched by its title and artists, and takes the first result that is the same recording", async () => {
     const youtube = searches();
-    const related = createRelatedSearches(youtube.search);
+    const related = createRelatedSearches(youtube.search, noVideos);
     related.find(lucky);
     assert.equal(related.videoId(lucky.id), undefined, "searching shows loading");
     await youtube.answer([
@@ -192,7 +243,7 @@ describe("a Library song without a video id, searched for Related", () => {
 
   test("the video id found is kept for the session, so coming back to the song doesn't search again", async () => {
     const youtube = searches();
-    const related = createRelatedSearches(youtube.search);
+    const related = createRelatedSearches(youtube.search, noVideos);
     related.find(lucky);
     await youtube.answer([hit("song", "Get Lucky", ["Daft Punk"], 248_000)]);
     related.find(lucky);
@@ -203,7 +254,7 @@ describe("a Library song without a video id, searched for Related", () => {
 
   test("no match gives no video id (the error), kept until Try Again searches again", async () => {
     const youtube = searches();
-    const related = createRelatedSearches(youtube.search);
+    const related = createRelatedSearches(youtube.search, noVideos);
     related.find(lucky);
     await youtube.answer([hit("other", "Instant Crush", ["Daft Punk"], 337_000)]);
     assert.equal(related.videoId(lucky.id), null);
@@ -218,7 +269,7 @@ describe("a Library song without a video id, searched for Related", () => {
 
   test("a failed search (offline, or YouTube failing) gives the error and isn't kept", async () => {
     const youtube = searches();
-    const related = createRelatedSearches(youtube.search);
+    const related = createRelatedSearches(youtube.search, noVideos);
     related.find(lucky);
     await youtube.fail();
     assert.equal(related.videoId(lucky.id), null);
@@ -231,7 +282,7 @@ describe("a Library song without a video id, searched for Related", () => {
 
   test("a search on its way isn't asked for twice", () => {
     const youtube = searches();
-    const related = createRelatedSearches(youtube.search);
+    const related = createRelatedSearches(youtube.search, noVideos);
     related.find(lucky);
     related.find(lucky);
     related.findAgain(lucky);
@@ -240,7 +291,7 @@ describe("a Library song without a video id, searched for Related", () => {
 
   test("a song not searched yet shows loading, and each song keeps its own answer", async () => {
     const youtube = searches();
-    const related = createRelatedSearches(youtube.search);
+    const related = createRelatedSearches(youtube.search, noVideos);
     assert.equal(related.videoId(lucky.id), undefined);
     const crush = { id: 8, title: "Instant Crush", artists: ["Daft Punk"], durationMs: null };
     related.find(lucky);
@@ -259,7 +310,7 @@ describe("a Library song without a video id, searched for Related", () => {
 
   test("listeners hear each change of a song's answer", async () => {
     const youtube = searches();
-    const related = createRelatedSearches(youtube.search);
+    const related = createRelatedSearches(youtube.search, noVideos);
     let heard = 0;
     const stop = related.subscribe(() => (heard += 1));
     related.find(lucky);

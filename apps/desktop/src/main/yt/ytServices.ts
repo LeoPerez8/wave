@@ -651,7 +651,7 @@ export const ytFeaturesLayer = (options: {
           const videoId =
             song.videoId ??
             current().byId.get(song.id)?.videoId ??
-            (await pages.findSong({
+            (await pages.findRelated({
               title: song.title,
               artists: [song.artist],
               durationMs: song.durationMs,

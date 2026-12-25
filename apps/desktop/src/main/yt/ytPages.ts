@@ -8,6 +8,7 @@
 import {
   pickYtArtist,
   readYtPlaylist,
+  findRelatedVideoId,
   relatedWithoutPlaying,
   songSearchMatch,
   songSearchQuery,
@@ -31,6 +32,7 @@ type PagesMethod =
   | "playlistMore"
   | "album"
   | "search"
+  | "searchVideos"
   | "searchArtists"
   | "searchAlbums"
   | "songRadio"
@@ -122,6 +124,8 @@ export interface YtPagesShape {
   ) => Promise<YtRelatedRead>;
   /** The video id of [song]'s recording, by one Songs search (`songSearchMatch`), or null. */
   readonly findSong: (song: SongSearchKey) => Promise<string | null>;
+  /** The video id Related reads for [song], among videos too (`findRelatedVideoId`), or null. */
+  readonly findRelated: (song: SongSearchKey) => Promise<string | null>;
 }
 
 const text = (value: unknown): value is string => typeof value === "string";
@@ -331,6 +335,16 @@ export const createYtPages = (deps: YtPagesDeps): YtPagesShape => {
       try {
         const page = record(await deps.call("search", { query: songSearchQuery(song) }));
         return songSearchMatch(song, songs(page["songs"]));
+      } catch {
+        return null;
+      }
+    },
+    findRelated: async (song) => {
+      if (!deps.enabled()) return null;
+      const search = (method: "search" | "searchVideos") => async (query: string) =>
+        songs(record(await deps.call(method, { query }))["songs"]);
+      try {
+        return await findRelatedVideoId(song, search("search"), search("searchVideos"));
       } catch {
         return null;
       }
