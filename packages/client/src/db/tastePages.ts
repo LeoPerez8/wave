@@ -147,7 +147,7 @@ const SAYS_NOTHING = (row: "OLD" | "NEW") => `${row}.end_reason NOT IN ('complet
 
 /**
  * What moves the taste revision: a write to what the taste pages and the songs page read
- * (songs, their credits, artists, albums, genres, plays, stars, dislikes). Playback's own saves (the
+ * (songs, their credits, artists, albums, genres and the ones beside a tag, plays, stars, dislikes). Playback's own saves (the
  * position, the queue, an unfinished play's progress) and sync's pushed flags don't, so a
  * derivation that walks pages on free turns isn't restarted by music playing.
  */
@@ -156,6 +156,12 @@ const TASTE_WRITES: readonly string[] = [
   ...["tracks", "track_artists", "genres", "song_files"].flatMap((table) =>
     ["INSERT", "UPDATE", "DELETE"].map((write) => `${write} ON ${table}`),
   ),
+  // The genre pass writes a row per song: only a genre beside a tag that changed moves it.
+  "INSERT ON track_genre_decisions WHEN NEW.genre IS NOT NULL",
+  "DELETE ON track_genre_decisions WHEN OLD.genre IS NOT NULL",
+  `UPDATE OF own, genre, confirmed, replaces_tag ON track_genre_decisions
+    WHEN NOT (OLD.genre IS NEW.genre AND OLD.own IS NEW.own AND OLD.confirmed = NEW.confirmed
+    AND OLD.replaces_tag = NEW.replaces_tag)`,
   "INSERT ON artists",
   "DELETE ON artists",
   "UPDATE OF id, name, sort ON artists",

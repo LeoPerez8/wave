@@ -7,14 +7,12 @@ import {
   APPLE_SEARCH_REQUESTS_PER_MINUTE,
   DEEZER_GENRE_SOURCE,
   GENRE_SOURCES,
+  WIKIDATA_GENRE_SOURCE,
   appleGenreClaims,
   appleSearchQueries,
   appleSearchUrl,
   appleSearchTracks,
   appleStrictGenreNames,
-  healthAppleGenre,
-  healthAppleGenreDecision,
-  retryHealthAppleSearch,
   catalogueOf,
   classifyGenre,
   genreClaimsOf,
@@ -26,32 +24,6 @@ import {
   type GenreRecording,
   type GenreSourceAnswer,
 } from "./index.ts";
-
-test("Health only writes an unambiguous known iTunes genre for the same recording", () => {
-  const lookup = { artist: "BTS", title: "Dynamite", album: null, durationMs: 199000 };
-  const hit = {
-    album: null,
-    credit: "BTS (\ubc29\ud0c4\uc18c\ub144\ub2e8)",
-    title: "Dynamite",
-    durationMs: 199000,
-    trackId: 1,
-    genreName: "K-Pop",
-  };
-  assert.equal(healthAppleGenre(lookup, [hit]), "K-Pop");
-  assert.equal(
-    healthAppleGenre({ ...lookup, artist: hit.credit }, [{ ...hit, credit: "BTS" }]),
-    "K-Pop",
-  );
-  for (const change of [
-    { durationMs: 203000 },
-    { credit: "Another" },
-    { title: "Dynamite (Remix)" },
-    { genreName: "Brasileira" },
-    { genreName: "Unknown Store Category" },
-  ])
-    assert.equal(healthAppleGenre(lookup, [{ ...hit, ...change }]), null);
-  assert.equal(healthAppleGenre(lookup, [hit, { ...hit, genreName: "Dance" }]), null);
-});
 
 const song: GenreRecording = {
   title: "Night Drive",
@@ -85,120 +57,6 @@ const track = (fields: Record<string, unknown>) => ({
   trackTimeMillis: 201_000,
   primaryGenreName: "Pop",
   ...fields,
-});
-
-test("Health resolves iTunes conflicts only by a corroborated release", () => {
-  const lookup = { ...song, artist: song.credit, trackNumber: 3, discNumber: 2 };
-  const album = track({ trackNumber: 3, discNumber: 2 });
-  const compilation = track({
-    trackId: 12,
-    collectionName: "Compilation",
-    trackNumber: 3,
-    discNumber: 2,
-    primaryGenreName: "Rock",
-  });
-  const tracks = appleSearchTracks({ results: [album, compilation] })!;
-  assert.equal(healthAppleGenre(lookup, tracks), "Pop");
-  assert.equal(healthAppleGenre(lookup, tracks.toReversed()), "Pop");
-  for (const change of [
-    { album: null },
-    { album: "Neon Roads (Deluxe)" },
-    { trackNumber: null },
-    { discNumber: null },
-    { discNumber: 1 },
-    { trackNumber: 4 },
-  ])
-    assert.equal(healthAppleGenreDecision({ ...lookup, ...change }, tracks).reason, "conflict");
-  for (const change of [
-    { collectionName: null },
-    { trackNumber: 0 },
-    { discNumber: "2" },
-    { discNumber: 1 },
-    { trackNumber: 4 },
-  ])
-    assert.equal(
-      healthAppleGenreDecision(
-        lookup,
-        appleSearchTracks({ results: [{ ...album, ...change }, compilation] })!,
-      ).reason,
-      "conflict",
-    );
-  const tie = { ...compilation, collectionName: song.album };
-  assert.equal(
-    healthAppleGenreDecision(lookup, appleSearchTracks({ results: [album, tie] })!).reason,
-    "conflict",
-  );
-});
-
-test("Health distinguishes empty searches, identity misses and unusable labels", () => {
-  const lookup = { ...song, artist: song.credit };
-  const decide = (...results: ReturnType<typeof track>[]) =>
-    healthAppleGenreDecision(lookup, appleSearchTracks({ results })!);
-  assert.equal(retryHealthAppleSearch(decide()), true);
-  assert.equal(retryHealthAppleSearch(decide(track({ trackTimeMillis: 210000 }))), true);
-  assert.equal(retryHealthAppleSearch(decide(track({}))), false);
-  assert.equal(
-    retryHealthAppleSearch(decide(track({ primaryGenreName: "Unknown Store Category" }))),
-    false,
-  );
-  assert.equal(retryHealthAppleSearch(decide(track({ primaryGenreName: "Brasileira" }))), false);
-  assert.equal(
-    retryHealthAppleSearch(decide(track({}), track({ primaryGenreName: "Rock" }))),
-    false,
-  );
-  assert.equal(decide().reason, "noResult");
-  assert.equal(decide(track({ trackTimeMillis: 210000 })).reason, "identity");
-  const region = track({ primaryGenreName: "Brasileira" });
-  assert.equal(decide(region).reason, "nonMusical");
-  assert.equal(decide(track({ primaryGenreName: "Unknown Store Category" })).reason, "unmapped");
-  assert.deepEqual(decide(track({}), region), { reason: "accepted", genre: "Pop" });
-});
-test("a missing local disc requires the exact year and a verified single-disc release", () => {
-  const lookup = { ...song, artist: song.credit, trackNumber: 3, year: 2016 };
-  const original = track({
-    trackNumber: 3,
-    discNumber: 1,
-    discCount: 1,
-    releaseDate: "2016-04-04T07:00:00Z",
-  });
-  const compilation = track({
-    trackId: 12,
-    collectionName: "Compilation",
-    primaryGenreName: "Dance",
-  });
-  const search = (change: Record<string, unknown>) =>
-    appleSearchTracks({ results: [{ ...original, ...change }, compilation] })!;
-  assert.equal(healthAppleGenre(lookup, search({})), "Pop");
-  for (const change of [
-    { discCount: 2 },
-    { discCount: null },
-    { discNumber: null },
-    { discNumber: 2 },
-    { trackNumber: 4 },
-    { releaseDate: "2022-04-04T07:00:00Z" },
-    { releaseDate: null },
-  ])
-    assert.equal(healthAppleGenre(lookup, search(change)), null);
-  for (const change of [
-    { artistName: "Aurora Lane feat. Guest" },
-    { trackName: "Night Drive (Remix)" },
-  ])
-    assert.equal(healthAppleGenre(lookup, search(change)), "Dance");
-});
-test("contradictory release evidence cannot break a tie", () => {
-  const lookup = { ...song, artist: song.credit, trackNumber: 3, discNumber: 2, year: 2016 };
-  const compilation = track({
-    trackId: 12,
-    collectionName: "Compilation",
-    primaryGenreName: "Dance",
-  });
-  for (const change of [{ discCount: 1 }, { releaseDate: "2017-04-04T07:00:00Z" }]) {
-    const original = track({ trackNumber: 3, discNumber: 2, ...change });
-    assert.equal(
-      healthAppleGenre(lookup, appleSearchTracks({ results: [original, compilation] })!),
-      null,
-    );
-  }
 });
 
 describe("Apple search requests", () => {
@@ -272,7 +130,20 @@ describe("appleSearchTracks and appleStrictGenreNames", () => {
     assert.deepEqual(appleStrictGenreNames(song, tracks), {
       trackIds: [1, 5],
       genreNames: ["Rock"],
+      artist: null,
     });
+  });
+
+  test("the strict matches prove the artist's id, unless they name two", () => {
+    const found = (...ids: number[]) =>
+      appleStrictGenreNames(
+        song,
+        appleSearchTracks({
+          results: ids.map((artistId, at) => track({ trackId: at + 1, artistId })),
+        })!,
+      ).artist?.id;
+    assert.equal(found(40, 40), 40);
+    assert.equal(found(40, 41), undefined);
   });
 
   test("an MC credit matches the catalogue's bare name", () => {
@@ -351,7 +222,11 @@ describe("Apple claims", () => {
   });
 
   test("Apple is one of the sources asked", () => {
-    assert.deepEqual(GENRE_SOURCES.slice(0, 2), [DEEZER_GENRE_SOURCE, APPLE_GENRE_SOURCE]);
+    assert.deepEqual(GENRE_SOURCES.slice(0, 3), [
+      DEEZER_GENRE_SOURCE,
+      WIKIDATA_GENRE_SOURCE,
+      APPLE_GENRE_SOURCE,
+    ]);
     assert.deepEqual(
       classifyGenre({ recording: song, answers: [deezer([])] }).ask[0],
       APPLE_GENRE_SOURCE,

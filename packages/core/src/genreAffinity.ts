@@ -13,7 +13,7 @@ import { libraryArtistFinderSteps } from "./ytArtist.ts";
 export type GenreProfile = ReadonlyMap<string, number>;
 
 /** Something tagged with a genre: a song, or an album on Deezer. */
-export type GenreTagged = Pick<DiscoverLibrarySong, "genre" | "genres">;
+export type GenreTagged = Pick<DiscoverLibrarySong, "genre" | "genres" | "besideGenre">;
 
 /** Adds [song]'s families to [weights], 1/n to each of its n; whether it has any. */
 const weighFamilies = (

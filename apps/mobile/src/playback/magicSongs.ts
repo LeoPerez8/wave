@@ -20,7 +20,7 @@ export const magicSignalsOf = (kind: MagicSignalKind, trackIds: readonly string[
     const store = yield* LibraryStore;
     const known = queueTracks.get();
     return yield* magicSignalSongs(kind, trackIds, {
-      songs: store.songsWithIds,
+      songs: (ids) => Effect.flatMap(store.songsWithIds(ids), store.withBesideGenres),
       artists: store.artistsByIds,
       videos: (ids) =>
         store.videoIds(ids).pipe(Effect.orElseSucceed(() => new Map<number, string>())),
@@ -43,7 +43,8 @@ export const magicSongsOf = (trackIds: readonly string[]) =>
   Effect.gen(function* () {
     const store = yield* LibraryStore;
     const ids = libraryTrackIds(trackIds);
-    const library = ids.length === 0 ? [] : yield* store.songsByIds(ids);
+    const library =
+      ids.length === 0 ? [] : yield* Effect.flatMap(store.songsByIds(ids), store.withBesideGenres);
     const toMagicSong = magicLibrarySongs(
       library.length === 0
         ? []

@@ -4,13 +4,24 @@
  * thread (#1348, #1351): the readers below without `Page` give the same rows
  * in the same order as every page of their page reader.
  */
-import { readStoredGenres, readPlaylistEntrySong, type YtAlbumSong } from "@wave/core";
+import {
+  readStoredGenres,
+  readPlaylistEntrySong,
+  type BesideGenre,
+  type YtAlbumSong,
+} from "@wave/core";
 import { sql, type SQL } from "drizzle-orm";
 import { chunks } from "./chunks.ts";
 import { readCredits } from "./credits.ts";
 import type { LibraryDatabase } from "./database.ts";
 import { decodedRows, decodedValues } from "./offThreadReads.ts";
-import { readGenreHints, trackGenreHintsColumn } from "./genreClassifications.ts";
+import {
+  besideGenreColumn,
+  readBesideGenre,
+  readGenreHints,
+  trackGenreHintsColumn,
+  withBesideGenres,
+} from "./genreClassifications.ts";
 import { songFileSql } from "./songs.ts";
 import { streamedSongsOf } from "./streamedSongs.ts";
 import { songRows } from "./tracks.ts";
@@ -53,12 +64,16 @@ const readPage = <Row extends { readonly cursor: number }, T>(
   };
 };
 
-/** A Library song's genre hints (`trackGenreHintsColumn`), as the genre reads below select them. */
-const HINTS = trackGenreHintsColumn(sql`tracks.id`);
+/**
+ * What `withGenres` reads of each song: its multi-value genre tag, its genre hints
+ * (`trackGenreHintsColumn`) and the precise genre beside its tag (`besideGenreColumn`).
+ */
+const GENRE_COLUMNS = sql`id, genres, ${trackGenreHintsColumn(sql`tracks.id`)} AS hints,
+  ${besideGenreColumn(sql`tracks.id`)} AS beside`;
 
-/** Every song's multi-value genre tag and genre hints, for those with either. */
-const TAGGED = sql`SELECT * FROM (SELECT id, genres, ${HINTS} AS hints FROM tracks)
-  WHERE genres IS NOT NULL OR hints IS NOT NULL`;
+/** `GENRE_COLUMNS` of every song that has any. */
+const TAGGED = sql`SELECT * FROM (SELECT ${GENRE_COLUMNS} FROM tracks)
+  WHERE genres IS NOT NULL OR hints IS NOT NULL OR beside IS NOT NULL`;
 
 export const mixSongsPage = (
   db: LibraryDatabase,
@@ -71,7 +86,7 @@ export const mixSongsPage = (
     "library",
     sql`WHERE "tracks"."id" > ${after} ORDER BY "tracks"."id" ${limited(rows)}`,
   );
-  if (!genres) return songs;
+  if (!genres) return withBesideGenres(db, songs);
   const end = songs.at(-1)?.id;
   if (end === undefined) return songs;
   return withGenres(
@@ -79,15 +94,15 @@ export const mixSongsPage = (
     songs,
     rows === null
       ? sql`${TAGGED} ORDER BY id`
-      : sql`SELECT id, genres, ${HINTS} AS hints FROM tracks
+      : sql`SELECT ${GENRE_COLUMNS} FROM tracks
           WHERE id > ${after} AND id <= ${end} ORDER BY id`,
   );
 };
 
 /**
- * [songs] with the multi-value genre tags and the genre hints [tagged] reads (`id`, `genres`,
- * `hints`) on those that have some: a hint is a provisional classification's genre, for Magic
- * Queue and the Genre mixes alone.
+ * [songs] with what [tagged] reads of their genres (`GENRE_COLUMNS`) on those that have some: a
+ * hint (a provisional classification's genre) and the genre beside a tag are for what ranks and
+ * picks alone.
  */
 const withGenres = (
   db: LibraryDatabase,
@@ -96,19 +111,30 @@ const withGenres = (
 ): (ReturnType<typeof songRows>[number] & {
   readonly genres?: readonly string[];
   readonly genreHints?: readonly string[];
+  readonly besideGenre?: BesideGenre;
 })[] => {
-  const genres = new Map(
+  const rows = new Map(
     db
-      .all<{ id: number; genres: string | null; hints: string | null }>(tagged)
-      .map((row) => [row.id, [readStoredGenres(row.genres), readGenreHints(row.hints)]] as const),
+      .all<{
+        id: number;
+        genres: string | null;
+        hints: string | null;
+        beside: string | null;
+      }>(tagged)
+      .map((row) => [row.id, row] as const),
   );
   return songs.map((song) => {
-    const [values = [], hints = []] = genres.get(song.id) ?? [];
-    if (values.length === 0 && hints.length === 0) return song;
+    const row = rows.get(song.id);
+    if (row === undefined) return song;
+    const genres = readStoredGenres(row.genres);
+    const genreHints = readGenreHints(row.hints);
+    const besideGenre = readBesideGenre(row.beside);
+    if (genres.length === 0 && genreHints.length === 0 && besideGenre === null) return song;
     return {
       ...song,
-      ...(values.length === 0 ? {} : { genres: values }),
-      ...(hints.length === 0 ? {} : { genreHints: hints }),
+      ...(genres.length === 0 ? {} : { genres }),
+      ...(genreHints.length === 0 ? {} : { genreHints }),
+      ...(besideGenre === null ? {} : { besideGenre }),
     };
   });
 };

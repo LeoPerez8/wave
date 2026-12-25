@@ -24,6 +24,7 @@ import {
   type PlaylistSongSort,
   type YtAlbumSong,
   type YtSong,
+  type AppLanguage,
 } from "@wave/core";
 import type { Page } from "../../shared/bridge.ts";
 import type { BrowsePage, BrowseRow, BrowseScope } from "../../shared/browse.ts";
@@ -343,13 +344,14 @@ export const browseLibrary = (
   offset: number,
   limit: number,
   keepStreams?: (songs: readonly YtAlbumSong[]) => void,
+  language?: AppLanguage,
 ): BrowsePage => {
   if (scope.kind === "search") {
     const ids = searchSongIds(db, scope.query ?? "");
     return { items: browseSongs(db, ids.slice(offset, offset + limit)), offset, total: ids.length };
   }
   const sort = readBrowseSort(db, scope.kind);
-  const { source, order } = listing(scope, sort);
+  const { source, order } = listing(scope, sort, language);
   const playlist = scope.kind === "playlist" ? scope.id : undefined;
   const ownSort = playlist === undefined ? undefined : playlistSongSort(db, playlist);
   const popular =
@@ -416,7 +418,7 @@ export const browseLibrary = (
   let hero: BrowseRow | undefined;
   if (scope.kind in parentKind) {
     const kind = parentKind[scope.kind as keyof typeof parentKind];
-    const parent = listing({ kind }).source;
+    const parent = listing({ kind }, undefined, language).source;
     const value = db.get<BrowseRow>(sql`SELECT * FROM (${parent}) WHERE id=${scope.id}`);
     if (value) hero = row(value);
     if (scope.kind === "artist") {
@@ -458,6 +460,7 @@ export const browseLetter = (
   db: LibraryDatabase,
   scope: BrowseScope,
   letter: string,
+  language?: AppLanguage,
 ): number | null => {
   // The Playlists list files under its names only while it's sorted by them.
   if (scope.kind === "playlists" && playlistListSort(db) !== "name") return null;
@@ -480,7 +483,7 @@ export const browseLetter = (
     );
     return at === -1 ? 0 : at;
   }
-  const { source, order } = listing(scope, sort);
+  const { source, order } = listing(scope, sort, language);
   const comparison = sort?.descending ? sql`<=` : sql`>=`;
   return (
     db.get<{ position: number }>(sql`SELECT position FROM (
@@ -496,6 +499,7 @@ export const browseRowIds = (
   scope: BrowseScope,
   offset: number,
   limit: number,
+  language?: AppLanguage,
 ): Page<number> => {
   if (scope.kind === "search") {
     const ids = searchSongIds(db, scope.query ?? "");
@@ -506,7 +510,7 @@ export const browseRowIds = (
   if (arranged !== undefined)
     return { items: arranged.slice(offset, offset + limit), offset, total: arranged.length };
   const page = sql`LIMIT ${limit} OFFSET ${offset}`;
-  const { source, order } = listing(scope, readBrowseSort(db, scope.kind));
+  const { source, order } = listing(scope, readBrowseSort(db, scope.kind), language);
   const mixed = mixedEntries(db, scope);
   const query = mixed
     ? sql`SELECT CASE WHEN i.yt_song IS NULL THEN i.track_id ELSE -i.id END AS id

@@ -1,6 +1,7 @@
 import {
   canFixSong,
   genreFamilyName,
+  shownGenre,
   groupSongs,
   joinArtists,
   queueSongTrackId,
@@ -285,7 +286,7 @@ const KINDS: { readonly [K in ItemKind]: KindInfo<ItemOf[K]> } = {
   genre: {
     songs: (genre) => itemSongs("genres", genre.id),
     heading: (genre) => ({
-      title: genre.name,
+      title: shownGenre(genre, currentLocalisation().strings).name,
       subtitle: songCount(genre.trackCount),
       covers: undefined,
     }),

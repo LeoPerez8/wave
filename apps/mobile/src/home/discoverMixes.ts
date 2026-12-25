@@ -277,7 +277,10 @@ setMixSlidersListener(reranker.rerank);
 const buildArtistMixes = (inputs: MixBuildInputs, avoid?: MixRefreshAvoid) =>
   Effect.gen(function* () {
     const library = inputs.library;
-    const pools = yield* withSimilar(yield* artistMixPools(library, avoid), similarOffline);
+    const pools = yield* withSimilar(
+      { ...(yield* artistMixPools(library, avoid)), profileOf: inputs.profiles.profileOf },
+      similarOffline,
+    );
     const needsChart = yield* runSteps(artistMixNeedsChartSteps(pools), recommendationTurnEffect);
     const seeds = yield* runSteps(
       artistMixSeedsSteps(

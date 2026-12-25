@@ -7,7 +7,12 @@
  * when a second signal says so.
  */
 
-import { BRAZILIAN_FUNK_FAMILY, genreFamily, genreTagParts } from "./genreMixes.ts";
+import {
+  BRAZILIAN_FUNK_FAMILY,
+  genreFamily,
+  genreTagParts,
+  isAmbiguousFunk,
+} from "./genreMixes.ts";
 import { parseGenre } from "./library.ts";
 
 /**
@@ -35,13 +40,6 @@ const nameKey = (name: string): string =>
     .replace(/[^\p{L}\p{N}]/gu, "");
 
 const WITHOUT_CLAIM: ReadonlySet<string> = new Set(GENRE_NAMES_WITHOUT_CLAIM.map(nameKey));
-
-/**
- * Names the stores give Brazilian funk among other music: Deezer's "Soul & Funk" and Apple's
- * "Funk". A name that is Brazilian funk outright ("Baile Funk", "Funk Carioca") isn't one: it maps
- * to the family like any other name.
- */
-const FUNK_NAMES: ReadonlySet<string> = new Set(["Soul & Funk", "Funk"].map(nameKey));
 
 const BRAZILIAN_FUNK = BRAZILIAN_FUNK_FAMILY.name;
 const BRAZILIAN_FUNK_KEY = BRAZILIAN_FUNK_FAMILY.key;
@@ -107,9 +105,7 @@ export const sourceGenreLabels = (
   signals?: BrazilianFunkSignals,
 ): SourceGenreLabels => {
   const valid = names.flatMap((name) => parseGenre(name) ?? []);
-  const strength = valid.some((name) => FUNK_NAMES.has(nameKey(name)))
-    ? funkStrength(valid, signals)
-    : "none";
+  const strength = valid.some(isAmbiguousFunk) ? funkStrength(valid, signals) : "none";
   const genres: string[] = [];
   const hints: string[] = [];
   const seen = new Set<string>();
@@ -120,7 +116,7 @@ export const sourceGenreLabels = (
     to.push(label);
   };
   for (const name of valid) {
-    if (FUNK_NAMES.has(nameKey(name)) && strength !== "none") {
+    if (isAmbiguousFunk(name) && strength !== "none") {
       add(strength === "confirmed" ? genres : hints, BRAZILIAN_FUNK);
       continue;
     }

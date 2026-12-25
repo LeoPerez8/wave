@@ -27,7 +27,7 @@ export const libraryCounts = (db: LibraryDatabase): LibraryCounts =>
       (SELECT count(DISTINCT artist_id) FROM (${CREDITED_SONGS})) AS "artists",
       (SELECT count(DISTINCT album_id) FROM tracks) AS "albums",
       (SELECT count(*) FROM tracks) AS "songs",
-      (SELECT count(DISTINCT genre_id) FROM tracks) AS "genres",
+      (SELECT count(DISTINCT genre_id) FROM genre_order) AS "genres",
       (SELECT count(*) FROM song_stars WHERE NOT deleted) AS "favorites"`)!;
 
 /** How big the Library is, as a performance run records it (docs/performance/README.md). */

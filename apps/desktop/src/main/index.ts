@@ -324,6 +324,7 @@ else {
     };
     const library = desktopLibraryLayer({
       musicFolder,
+      language: () => language,
       platform: process.platform,
       onlineArtwork: (db, ytMusic) =>
         createLibraryArtwork({

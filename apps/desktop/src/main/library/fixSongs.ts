@@ -1,24 +1,26 @@
 /**
  * Fix Songs on the desktop, as the phone's `fixEachSong`: for each song that lacks lyrics, a
  * genre, a track number, a year, a checked explicit flag or a cover (Core's `songsToFix`), what it lacks
- * is looked up (LRCLIB and Deezer), only that is written into its file (the shared Kotlin's
+ * is looked up (LRCLIB and Deezer; the genre as the genre pass decides it), only that is written into
+ * its file (the shared Kotlin's
  * `tags.writeSong`, jaudiotagger) and the Library rereads the file. A run stops when the
  * services can't be reached (Core's `lookupsUnreachable`).
  */
 import type { LibraryDatabase } from "@wave/client/db/database";
 import { chunks } from "@wave/client/db/chunks";
+import type { Lookups } from "@wave/client/downloads/lookups";
 import {
   advisoryTag,
   lookupsUnreachable,
   missingTags,
+  songLacks,
   songLookup,
   songTagOutcome,
   songsToFix,
   type ExplicitFlag,
-  type FoundTags,
   type IndexedTags,
-  type SongLookup,
   type SongTagOutcome,
+  type TagLookup,
   type TagWriteReport,
 } from "@wave/core";
 import { sql } from "drizzle-orm";
@@ -46,7 +48,10 @@ export type WriteSong = (
 export interface FixSongsPorts {
   readonly sound?: (paths: readonly string[], signal?: AbortSignal) => void;
   readonly db: LibraryDatabase;
-  readonly lookUp: (song: SongLookup, has: IndexedTags) => Promise<FoundTags | null>;
+  /** What a song lacks (`Lookups.lookUp`), with the genre decided for it; null: a failed lookup. */
+  readonly lookUp: Lookups["lookUp"];
+  /** The genre of the file at a path without one (`confirmedTrackGenre`). */
+  readonly genreOf: (path: string) => Promise<TagLookup<string | null>>;
   readonly writeSong: WriteSong;
   /** Rereads a written file into the Library. */
   readonly reimport: (path: string) => Promise<void>;
@@ -105,7 +110,10 @@ const fixableSongs = (db: LibraryDatabase, ids: readonly number[]): FixableSong[
 const fixSong = async (ports: FixSongsPorts, song: FixableSong): Promise<SongTagOutcome> => {
   const lookup = songLookup(song);
   if (lookup === null) return { kind: "notFound" };
-  const looked = await ports.lookUp(lookup, song);
+  const genre = songLacks(song).genre
+    ? await ports.genreOf(song.path).catch(() => ({ ok: false }) as const)
+    : null;
+  const looked = await ports.lookUp(lookup, song, genre);
   if (looked === null) return { kind: "failed", reason: "lookup" };
   const found = missingTags(looked, song);
   const advisory = advisoryTag(found.explicit);

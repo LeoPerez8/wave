@@ -142,8 +142,19 @@ test("every genre sort pages through runs of ties larger than a page, equal to s
     db.run(sql`UPDATE tracks SET disc_number = CASE WHEN id % 4 = 0 THEN NULL ELSE 1 END,
       track_number = CASE WHEN id % 3 = 0 THEN NULL ELSE 2 END`);
     db.run(sql`UPDATE tracks SET path = NULL WHERE id % 7 = 0`);
+    // Songs without a genre of their own that have this one beside it, half of them only probably.
+    const beside = db
+      .all<{ id: number }>(sql`SELECT id FROM tracks WHERE genre_id IS NULL AND id % 4 = 1`)
+      .map((track) => track.id);
+    const key = db.get<{ key: string }>(sql`SELECT key FROM genres WHERE id = ${genreId}`)!.key;
+    for (const id of beside)
+      db.run(sql`INSERT INTO track_genre_decisions
+          (track_id, recording, rules, own, genre_key, genre, confirmed, replaces_tag)
+        VALUES (${id}, 'r', 'v', NULL, ${key}, 'Library genre', ${id % 8 === 1 ? 1 : 0}, 0)`);
+    assert.ok(beside.length > 100);
     const store = await loadLibraryStore(root, db);
     const full = Effect.runSync(store.getGenre(genreId))!.songs;
+    assert.equal(full.length, 334 + beside.length);
     for (const sort of SONG_SORTS) {
       const expected = sortSongs(full, sort);
       const opening = traceQueries(db, () => Effect.runSync(store.openGenre(genreId, sort)));
