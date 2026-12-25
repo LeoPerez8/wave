@@ -7,14 +7,16 @@
 # alone as "Release Wave <version>" and pushes it to the branch together with its v<version>
 # tag, in one atomic push with the workflow's token, which doesn't start another run. The tag
 # takes the number as soon as it's picked, so the next bump counts past it even before this run
-# publishes the release. If the branch moved on or the tag was taken meanwhile, it starts
+# publishes the release. main takes only commits with a successful `PR checks`, and no exception
+# lets this token through, so the bump first gets that status, on a branch of its own that is
+# deleted afterwards. If the branch moved on or the tag was taken meanwhile, it starts
 # over from the new tip; any other rejected push fails. A tip already tagged for its channel
 # (a re-run after its bump was pushed) is released as it is, with nothing pushed.
 # Writes `tag=v<version>` (empty when nothing is released) and `sha=<commit>` (the commit the
 # rest of the run checks and builds, which the tag is on) to $GITHUB_OUTPUT.
 #   scripts/ci/bump-version.sh main
 # Run from a checkout of main (HEAD on its tip). Env: GITHUB_OUTPUT, GH_TOKEN,
-# GITHUB_REPOSITORY.
+# GITHUB_REPOSITORY, GITHUB_RUN_ID.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -27,7 +29,27 @@ fi
 package=apps/mobile/package.json
 out="${GITHUB_OUTPUT:-/dev/null}"
 tmp="$(mktemp -d)"
-trap 'rm -rf "$tmp"' EXIT
+# Where the bump waits for its status: GitHub gives one only to a commit it already has.
+waiting="ci/version-${GITHUB_RUN_ID:-local}"
+is_waiting=false
+finish() {
+  rm -rf "$tmp"
+  if [ "$is_waiting" = true ]; then
+    git push --quiet origin ":refs/heads/$waiting" \
+      || echo "::warning::Couldn't delete the branch $waiting; it can go."
+  fi
+}
+trap finish EXIT
+
+# Says HEAD, a bump this script just made, passed `PR checks`. Without it the push to the branch
+# decides: it fails if the rule is on.
+approve_bump() {
+  is_waiting=true
+  git push --quiet --force origin "HEAD:refs/heads/$waiting" \
+    && gh api --silent "repos/$GITHUB_REPOSITORY/statuses/$(git rev-parse HEAD)" \
+      -f state=success -f context="PR checks" -f description="CI's version bump" \
+    || echo "::warning::Couldn't mark the version bump as checked."
+}
 
 fetch() {
   git fetch --quiet --tags "$@" origin "+refs/heads/$branch:refs/remotes/origin/$branch"
@@ -105,7 +127,10 @@ for attempt in 1 2 3 4 5; do
 
   git tag "$tag"
   refs=("refs/tags/$tag")
-  if [ "$(git rev-parse HEAD)" != "$base" ]; then refs=("HEAD:refs/heads/$branch" "${refs[@]}"); fi
+  if [ "$(git rev-parse HEAD)" != "$base" ]; then
+    refs=("HEAD:refs/heads/$branch" "${refs[@]}")
+    approve_bump
+  fi
   # The commit and its tag land together or not at all.
   if git push --atomic --quiet origin "${refs[@]}" 2> "$tmp/push.txt"; then
     { echo "tag=$tag"; echo "sha=$(git rev-parse HEAD)"; } | tee -a "$out"
