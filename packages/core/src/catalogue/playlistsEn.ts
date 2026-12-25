@@ -58,7 +58,7 @@ export const playlistsEn = {
   releaseDateSave: "Save",
   releaseDateClear: "Clear",
   /** The toast with Undo after Clear took a typed release date away. */
-  releaseDateCleared: "Release date cleared",
+  releaseDateCleared: "Date cleared",
   releaseDateFull: "Wave can't keep more typed release dates.",
   sortsFull: "Wave can't keep this playlist's sort on your Wave account.",
   releaseDateCouldntSave: "Couldn't save the release date.",
@@ -91,7 +91,7 @@ export const playlistsEn = {
   couldntRemoveImage: "Couldn't remove the image",
   /** The toasts with Undo after Remove Image, and after an import's Replace. */
   imageRemoved: "Image removed",
-  playlistReplaced: "Playlist replaced",
+  playlistReplaced: "Songs replaced",
   couldntDelete: (count: number): string =>
     count === 1 ? "Couldn't delete the playlist" : "Couldn't delete the playlists",
   playlistActions: "Playlist actions",

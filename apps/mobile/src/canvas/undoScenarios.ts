@@ -70,7 +70,7 @@ const artistUnfollowed = async (artist: ArtistRow): Promise<void> => {
   const following = `[aria-label="${CSS.escape(library.followState(artist.name, shows.releases))}"]`;
   await waitFor(() => document.querySelector(following));
   await setArtistFollow({ name: artist.name }, null);
-  await undoToast((text) => text.shows.unfollowed(artist.name));
+  await undoToast((text) => text.shows.unfollowedHere);
 };
 
 /** Opens [playlist]'s page and waits for its list. */
