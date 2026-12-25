@@ -125,7 +125,7 @@ const pull = (db: TestDatabase): Run => {
 const format = (run: Run) =>
   `${run.total.toFixed(0)} ms total, longest ${run.longest.toFixed(1)} ms`;
 
-/** The Library store's step (`KEPT_TOTALS_STEP` in `LibraryStore.ts`). */
+/** The Library store's step (`KEPT_TOTALS_STEP` in `statsStore.ts`). */
 const KEPT_TOTALS_STEP = { songs: 2, plays: 250, days: 24 };
 
 /** What the job's next step does: sum songs, count owed days again, or credit songs. */

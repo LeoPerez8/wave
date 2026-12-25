@@ -45,7 +45,6 @@ export const importsPtBr: typeof importsEn = {
   notPlaylistLink: "Este link não é de uma playlist.",
   ytMusicOff: "O YT Music está desativado",
   ytMusicOffMessage: "Ative o YT Music em Ajustes para abrir links de músicas e playlists.",
-  cantImport: "Não é possível importar isto",
   cantOpen: "Não é possível abrir isto",
   sharedLinks:
     "O Wave abre músicas e artistas de links do YouTube, do YouTube Music, do Spotify e do Deezer, playlists de links do YouTube, do YouTube Music e do Spotify, álbuns de links do YouTube Music e do Spotify, e páginas de lançamento que levam a eles.",

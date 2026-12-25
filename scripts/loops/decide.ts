@@ -118,7 +118,14 @@ const readReport = (report: unknown): Report => {
     return parseReport(report);
   } catch (error) {
     const failed = `The report is invalid: ${(error as Error).message}`;
-    return { failed, versions: [], items: [], metrics: readableMetrics(report), unjudged: {} };
+    return {
+      failed,
+      versions: [],
+      items: [],
+      metrics: readableMetrics(report),
+      unjudged: {},
+      notes: [],
+    };
   }
 };
 
@@ -146,10 +153,17 @@ const assess = (definition: Definition, reported: readonly ReportItem[], now: st
   const known = new Set(inventory.map(({ name }) => name));
   const heaviest = Math.max(...inventory.map(({ weight }) => weight));
   const items = [
-    ...inventory.map((entry) => {
+    ...inventory.flatMap((entry) => {
       const item = measured.get(entry.name);
       const why = whyUncovered(definition, item, now, entry.minSamples ?? undefined);
-      return { ...entry, value: item?.value ?? 0, why };
+      const whole = { ...entry, value: item?.value ?? 0, why };
+      const share = why === null && item !== undefined && item.value !== null ? item.share : 1;
+      if (share === 1) return [whole];
+      const rest = `the measurement reached ${percent(share)} of it`;
+      return [
+        { ...whole, weight: entry.weight * share },
+        { ...whole, weight: entry.weight * (1 - share), why: rest },
+      ];
     }),
     ...reported
       .filter(({ name }) => !known.has(name))
@@ -368,6 +382,7 @@ export const decideRound = ({
       definition.guardMetrics.map(({ metric }) => [metric, metrics[metric] ?? null]),
     ),
     metrics,
+    notes: report.notes,
     openPrs: open,
     tried: attempts.read.filter((attempt) => attempt.item === item),
     autonomy: autonomyOf(definition, attempts, merged),
