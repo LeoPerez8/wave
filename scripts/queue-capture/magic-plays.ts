@@ -39,7 +39,7 @@ else {
     ["By start", byStart],
     ["By place", byPlace],
     ["By genre fit (batches only)", byGenreFit],
-    ["By genre beside the tag", byBesideTag],
+    ["By genre beside the tag (batches only)", byBesideTag],
     ["First song, by start", firstByStart],
   ] as const) {
     if (groups.length === 0) continue;
