@@ -98,7 +98,7 @@ const streamedChoice = (target: StreamedArtistTarget<ArtistRow>): ArtistChoice =
  * Where a streamed song's Go to Artist and Now Playing's artist line lead
  * (Core's `streamedArtistLink`): one artist opens integrated, their Library
  * page or the YouTube Music artist page; several open the card to pick one.
- * The page you're on opens nothing: Now Playing closing reveals it. Every
+ * The page you're on opens nothing; one under Now Playing is uncovered. Every
  * outcome ends the tap's timing, so the screen settles again.
  */
 export const followStreamedArtistLink = (link: StreamedArtistLink<ArtistRow>): void => {

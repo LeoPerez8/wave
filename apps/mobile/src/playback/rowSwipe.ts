@@ -10,6 +10,7 @@ import {
 } from "@wave/core";
 import type { ArtistRow } from "@wave/client";
 import { currentPath } from "@/library/routes";
+import { pathInSight } from "@/nowPlaying/pageInSight";
 import { songsWithIds } from "@/library/sectionSongs";
 import { showError } from "@/overlay/alert";
 import { swipeSettingsNow } from "@/settings/swipeActions";
@@ -72,7 +73,7 @@ export const runTrackSwipe = (target: ActionItems, shown: RowMenuAction): void =
   const here = currentPath();
   const settings = swipeSettingsNow();
   const press = (find: FindInLibrary) => {
-    const entry = shownSwipeEntry(planTrack(target, here, find, settings), shown);
+    const entry = shownSwipeEntry(planTrack(target, pathInSight(), find, settings), shown);
     if (entry !== undefined)
       itemActionPress({
         target,
