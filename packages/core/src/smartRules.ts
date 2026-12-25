@@ -19,6 +19,20 @@ import type { Catalogue } from "./catalogueEn.ts";
 import { albumKey, identityKey } from "./library.ts";
 import type { MadeForYouListening } from "./madeForYou.ts";
 import { byAdded, dailyDrawScore, localDayStart, monthsBefore } from "./madeForYouDays.ts";
+import {
+  hasKeys,
+  NO_VALUE,
+  type Day,
+  type FieldDefinition,
+  type ValueKind,
+} from "./smartRuleKinds.ts";
+import {
+  SONG_FIELDS,
+  smartSongRulePhrase,
+  smartSongRuleValue,
+  type SmartSongFacts,
+  type SmartSongRule,
+} from "./smartSongRules.ts";
 import { isRecord } from "./storedJson.ts";
 import { SYNCED_VALUE_MAX } from "./syncedBuckets.ts";
 import { listDuration } from "./time.ts";
@@ -56,6 +70,8 @@ export interface SmartPeriod {
  *   another never-played song isn't "more than" anything. "Never" keeps a
  *   song first played today until tomorrow.
  * - Date added: in the last period, more than a period ago.
+ * - Genre, Artist and Album: `SmartListRule`.
+ * - Release date, Duration, File quality and Plays: `SmartSongRule`.
  */
 export type SmartRule =
   | { readonly field: "favorite"; readonly op: "is" | "isNot"; readonly value: null }
@@ -66,6 +82,7 @@ export type SmartRule =
     }
   | { readonly field: "lastPlayed"; readonly op: "never"; readonly value: null }
   | { readonly field: "added"; readonly op: "inTheLast" | "moreThan"; readonly value: SmartPeriod }
+  | SmartSongRule
   | SmartListRule;
 
 /**
@@ -97,11 +114,13 @@ export type SmartField = SmartRule["field"];
 export type SmartOp<F extends SmartField = SmartField> = Extract<SmartRule, { field: F }>["op"];
 
 /**
- * Which songs a limit keeps, which is also the list's order: the ones played
- * longest ago (a song never played first, a never-played favorite by the day
- * it was starred), a draw that holds for the local day, or the newest added.
+ * Which songs a limit keeps, which is also the list's order: the most or the
+ * least counted plays (Stats' counted plays), the newest added, the ones
+ * played longest ago (a song never played first, a never-played favorite by
+ * the day it was starred), or a draw that holds for the local day.
  */
-export type SmartKeep = "playedLongestAgo" | "random" | "newestAdded";
+export type SmartKeep =
+  "mostPlayed" | "leastPlayed" | "newestAdded" | "playedLongestAgo" | "random";
 
 /** How many songs a playlist holds at most, and which stay. */
 export interface SmartLimit {
@@ -127,8 +146,12 @@ export type StoredSmartRules =
   | { readonly kind: "rules"; readonly rules: SmartRules }
   | { readonly kind: "newer"; readonly stored: string };
 
-/** A Library song's light row as the owner's rules read it: its listening and its length. */
-export interface SmartSong extends MadeForYouListening {
+/**
+ * A Library song's light row as the owner's rules read it: its listening, its length and the
+ * facts the song fields read (`SmartSongFacts`); Most and Least played rank by its all-time
+ * counted plays (`playCounts.allTime`, Stats' total; none counts 0).
+ */
+export interface SmartSong extends MadeForYouListening, SmartSongFacts {
   readonly durationMs: number;
   /**
    * The identity key (Core's `identityKey`) of the genre the Library files it
@@ -179,19 +202,20 @@ export const smartRulesSetting = (id: SmartRulesId): string => `settings.smartRu
 // ── Reading and storing ─────────────────────────────────────────────────────
 
 const PERIOD_UNITS: readonly SmartPeriod["unit"][] = ["day", "week", "month", "year"];
-const KEEPS: readonly SmartKeep[] = ["playedLongestAgo", "random", "newestAdded"];
+/** Which songs a limit can keep, in the order the limit card lists them. */
+const KEEPS: readonly SmartKeep[] = [
+  "mostPlayed",
+  "leastPlayed",
+  "newestAdded",
+  "playedLongestAgo",
+  "random",
+];
 
 /** The most a period or a limit counts: anything above is a newer Wave's. */
 const MAX_COUNT = 10_000;
 
 const isCount = (value: unknown): value is number =>
   typeof value === "number" && Number.isInteger(value) && value > 0 && value <= MAX_COUNT;
-
-/** Whether [record] has exactly the keys [keys]. */
-const hasKeys = (record: Readonly<Record<string, unknown>>, keys: readonly string[]): boolean => {
-  const own = Object.keys(record);
-  return own.length === keys.length && keys.every((key) => own.includes(key));
-};
 
 const readPeriod = (value: unknown): SmartPeriod | null =>
   isRecord(value) &&
@@ -201,32 +225,11 @@ const readPeriod = (value: unknown): SmartPeriod | null =>
     ? { count: value.count, unit: value.unit as SmartPeriod["unit"] }
     : null;
 
-/** The value an operator takes: a period, none, names, or albums. */
-type ValueKind = "period" | "none" | "names" | "albums";
-
-/**
- * What each field this Wave knows does: its operators, the value each takes
- * (a period, none, names or albums), the rule Add Rule starts it with, and which songs a
- * rule of it matches.
- */
-interface FieldDefinition {
-  /** Its operators, each with the value it takes. */
-  readonly ops: Readonly<Record<string, ValueKind>>;
-  /** The rule Add Rule adds. */
-  readonly added: SmartRule;
-  /** Which songs [rule] matches at [day] (`dayOf`). */
-  readonly matches: (rule: SmartRule, day: Day) => (song: SmartSong) => boolean;
-}
-
-/** The moment the rules run at, and where a period before it starts and ends. */
-interface Day {
-  /** Local midnight of today. */
-  readonly today: number;
-  /** Local midnight of the day [period] before today. */
-  readonly start: (period: SmartPeriod) => number;
-  /** Local midnight after that day: a moment on that day or earlier is "more than" it. */
-  readonly end: (period: SmartPeriod) => number;
-}
+/** A period's value: one this Wave reads, else 6 months when an operator switches to one. */
+const PERIOD: ValueKind = {
+  read: (value) => readPeriod(value) ?? undefined,
+  carry: (old) => readPeriod(old) ?? { count: 6, unit: "month" },
+};
 
 const dayOf = (now: number): Day => {
   const dayBefore = (period: SmartPeriod, after: number): number => {
@@ -258,80 +261,6 @@ const lastActivity = (song: SmartSong): number | null => song.lastCountedAt ?? s
 
 const periodOf = (rule: SmartRule): SmartPeriod => rule.value as SmartPeriod;
 
-/** The keys a list rule's values stand for, as the Library keys them. */
-const keysOf = (rule: SmartRule): ReadonlySet<string> =>
-  new Set(
-    rule.field === "album"
-      ? rule.value.map((album) => albumKey(album.title, album.artist))
-      : (rule.value as readonly string[]).map(identityKey),
-  );
-
-/**
- * A list rule's field: a song matches "is" when one of the keys [keys] gives
- * it is one of the rule's values' keys, and "is not" when none is.
- */
-const listField = (
-  kind: "names" | "albums",
-  added: SmartListRule,
-  keys: (song: SmartSong) => readonly (string | null | undefined)[],
-): FieldDefinition => ({
-  ops: { is: kind, isNot: kind },
-  added,
-  matches: (rule) => {
-    const wanted = keysOf(rule);
-    const is = rule.op === "is";
-    return (song) => keys(song).some((key) => key != null && wanted.has(key)) === is;
-  },
-});
-
-const NO_KEYS: readonly string[] = [];
-
-const FIELDS: Readonly<Record<SmartField, FieldDefinition>> = {
-  genre: listField("names", { field: "genre", op: "is", value: [] }, (song) => [song.genreKey]),
-  artist: listField(
-    "names",
-    { field: "artist", op: "is", value: [] },
-    (song) => song.artistKeys ?? NO_KEYS,
-  ),
-  album: listField("albums", { field: "album", op: "is", value: [] }, (song) => [song.albumKey]),
-  favorite: {
-    ops: { is: "none", isNot: "none" },
-    added: { field: "favorite", op: "is", value: null },
-    matches: (rule) => (song) => (song.starredAt !== null) === (rule.op === "is"),
-  },
-  lastPlayed: {
-    ops: { moreThan: "period", inTheLast: "period", never: "none" },
-    added: { field: "lastPlayed", op: "moreThan", value: { count: 6, unit: "month" } },
-    matches: (rule, day) => {
-      if (rule.op === "never") return (song) => neverPlayed(song, day.today);
-      if (rule.op === "inTheLast") {
-        const start = day.start(periodOf(rule));
-        return (song) => song.lastCountedAt !== null && song.lastCountedAt >= start;
-      }
-      const end = day.end(periodOf(rule));
-      return (song) => {
-        const last = lastActivity(song);
-        return last !== null && last < end;
-      };
-    },
-  },
-  added: {
-    ops: { inTheLast: "period", moreThan: "period" },
-    added: { field: "added", op: "inTheLast", value: { count: 30, unit: "day" } },
-    matches: (rule, day) => {
-      if (rule.op === "inTheLast") {
-        const start = day.start(periodOf(rule));
-        return (song) => song.addedAt >= start;
-      }
-      const end = day.end(periodOf(rule));
-      return (song) => song.addedAt < end;
-    },
-  },
-};
-
-const isField = (field: unknown): field is SmartField =>
-  typeof field === "string" && Object.hasOwn(FIELDS, field);
-
 /** The longest name a list rule keeps: a longer one is a newer Wave's. */
 const MAX_NAME = 1_000;
 
@@ -359,6 +288,102 @@ const readAlbums = (value: unknown): readonly SmartAlbum[] | null =>
       }))
     : null;
 
+/** A list rule's values (at least one stored); switching between is and is not keeps them. */
+const listOf = (read: (value: unknown) => readonly unknown[] | null): ValueKind => ({
+  read: (value) => read(value) ?? undefined,
+  carry: (old) => (Array.isArray(old) ? old : []),
+});
+
+/** Genre's and Artist's names. */
+const NAMES = listOf(readNames);
+
+/** Album's albums, each its title and album artist. */
+const ALBUMS = listOf(readAlbums);
+
+/** The keys a list rule's values stand for, as the Library keys them. */
+const keysOf = (rule: SmartRule): ReadonlySet<string> =>
+  new Set(
+    rule.field === "album"
+      ? rule.value.map((album) => albumKey(album.title, album.artist))
+      : (rule.value as readonly string[]).map(identityKey),
+  );
+
+/**
+ * A list rule's field: a song matches "is" when one of the keys [keys] gives
+ * it is one of the rule's values' keys, and "is not" when none is.
+ */
+const listField = (
+  kind: ValueKind,
+  added: SmartListRule,
+  keys: (song: SmartSong) => readonly (string | null | undefined)[],
+): FieldDefinition<SmartRule, SmartSong> => ({
+  ops: { is: kind, isNot: kind },
+  added,
+  matches: (rule) => {
+    const wanted = keysOf(rule);
+    const is = rule.op === "is";
+    return (song) => keys(song).some((key) => key != null && wanted.has(key)) === is;
+  },
+});
+
+const NO_KEYS: readonly string[] = [];
+
+/**
+ * What each field this Wave knows does (`FieldDefinition`): its operators and the value each
+ * takes, the rule Add Rule starts it with, and which songs a rule of it matches at [day]
+ * (`dayOf`). Genre, Artist and Album are list fields (`listField`); Release date, Duration, File quality
+ * and Plays are `smartSongRules.ts`'s.
+ */
+const FIELDS: Readonly<Record<SmartField, FieldDefinition<SmartRule, SmartSong>>> = {
+  genre: listField(NAMES, { field: "genre", op: "is", value: [] }, (song) => [song.genreKey]),
+  artist: listField(
+    NAMES,
+    { field: "artist", op: "is", value: [] },
+    (song) => song.artistKeys ?? NO_KEYS,
+  ),
+  album: listField(ALBUMS, { field: "album", op: "is", value: [] }, (song) => [song.albumKey]),
+  favorite: {
+    ops: { is: NO_VALUE, isNot: NO_VALUE },
+    added: { field: "favorite", op: "is", value: null },
+    matches: (rule) => (song) => (song.starredAt !== null) === (rule.op === "is"),
+  },
+  lastPlayed: {
+    ops: { moreThan: PERIOD, inTheLast: PERIOD, never: NO_VALUE },
+    added: { field: "lastPlayed", op: "moreThan", value: { count: 6, unit: "month" } },
+    matches: (rule, day) => {
+      if (rule.op === "never") return (song) => neverPlayed(song, day.today);
+      if (rule.op === "inTheLast") {
+        const start = day.start(periodOf(rule));
+        return (song) => song.lastCountedAt !== null && song.lastCountedAt >= start;
+      }
+      const end = day.end(periodOf(rule));
+      return (song) => {
+        const last = lastActivity(song);
+        return last !== null && last < end;
+      };
+    },
+  },
+  added: {
+    ops: { inTheLast: PERIOD, moreThan: PERIOD },
+    added: { field: "added", op: "inTheLast", value: { count: 30, unit: "day" } },
+    matches: (rule, day) => {
+      if (rule.op === "inTheLast") {
+        const start = day.start(periodOf(rule));
+        return (song) => song.addedAt >= start;
+      }
+      const end = day.end(periodOf(rule));
+      return (song) => song.addedAt < end;
+    },
+  },
+  ...(SONG_FIELDS as unknown as Record<
+    SmartSongRule["field"],
+    FieldDefinition<SmartRule, SmartSong>
+  >),
+};
+
+const isField = (field: unknown): field is SmartField =>
+  typeof field === "string" && Object.hasOwn(FIELDS, field);
+
 /** A stored rule as this Wave reads it; null for one it doesn't know. */
 const readRule = (value: unknown): SmartRule | null => {
   if (!isRecord(value) || !hasKeys(value, ["field", "op", "value"]) || !isField(value.field)) {
@@ -366,17 +391,8 @@ const readRule = (value: unknown): SmartRule | null => {
   }
   const { op } = value;
   if (typeof op !== "string" || !Object.hasOwn(FIELDS[value.field].ops, op)) return null;
-  const kind = FIELDS[value.field].ops[op];
-  if (kind === "none") {
-    return value.value === null ? ({ field: value.field, op, value: null } as SmartRule) : null;
-  }
-  const read =
-    kind === "names"
-      ? readNames(value.value)
-      : kind === "albums"
-        ? readAlbums(value.value)
-        : readPeriod(value.value);
-  return read === null ? null : ({ field: value.field, op, value: read } as SmartRule);
+  const read = FIELDS[value.field].ops[op]!.read(value.value);
+  return read === undefined ? null : ({ field: value.field, op, value: read } as SmartRule);
 };
 
 const readLimit = (value: unknown): SmartLimit | null | undefined => {
@@ -491,9 +507,14 @@ export const smartRuleComplete = (rule: SmartRule): boolean =>
 
 // ── Picking ─────────────────────────────────────────────────────────────────
 
+/** [song]'s counted plays in all, as Stats counts them; 0 when none were read. */
+const plays = (song: SmartSong): number => song.playCounts?.allTime ?? 0;
+
 /** The order a limit's [keep] gives at [now]. */
 const ORDERS: Readonly<Record<SmartKeep, (now: number) => (a: SmartSong, b: SmartSong) => number>> =
   {
+    mostPlayed: () => (a, b) => plays(b) - plays(a) || byAdded(a, b),
+    leastPlayed: () => (a, b) => plays(a) - plays(b) || byAdded(a, b),
     playedLongestAgo: () => (a, b) =>
       (lastActivity(a) ?? -Infinity) - (lastActivity(b) ?? -Infinity) || byAdded(a, b),
     random: (now) => {
@@ -572,6 +593,8 @@ const phrase = (rule: SmartRule, strings: Catalogue): string => {
     case "artist":
     case "album":
       return line[rule.field][rule.op](listedValues(rule, strings));
+    default:
+      return smartSongRulePhrase(rule, strings);
   }
 };
 
@@ -621,6 +644,39 @@ export const smartRulesDescription = (
   );
 };
 
+/**
+ * How the empty sentence names [rule]: the words its field gives for it there (`empty.rule`),
+ * else as the ✦ line names it. A later field needs no words of its own unless the line's don't
+ * read in the sentence.
+ */
+const emptyPhrase = (rule: SmartRule, strings: Catalogue): string => {
+  const own: Readonly<Record<string, Readonly<Record<string, string>> | undefined>> =
+    strings.smartRules.empty.rule;
+  return own[rule.field]?.[rule.op] ?? phrase(rule, strings);
+};
+
+/**
+ * Why a playlist with the owner's [stored] rules for [id] is empty, from its rules ("There's no
+ * song in your Library that's a favorite and played more than 3 months ago."): each rule's words
+ * joined by commas, the last two by "and" (all rules) or "or" (any one). Null while it follows
+ * its original rules, whose phase 1 sentence stands (`madeForYouEmpty`), and for a newer Wave's.
+ */
+export const smartRulesEmpty = (
+  id: SmartRulesId,
+  stored: StoredSmartRules | null | undefined,
+  strings: Catalogue,
+): string | null => {
+  const own = ownSmartRules(id, stored);
+  if (own === null || own.kind === "newer") return null;
+  const words = own.rules.rules.map((rule) => emptyPhrase(rule, strings));
+  const last = words.pop();
+  if (last === undefined) return null;
+  const texts = strings.smartRules.empty;
+  return texts.sentence(
+    words.length === 0 ? last : `${words.join(", ")}${texts[own.rules.match]}${last}`,
+  );
+};
+
 /** A rule's row in the editor: its field's name and its value ("Last played", "more than 6 months ago"). */
 export interface SmartRuleText {
   readonly field: string;
@@ -647,6 +703,8 @@ export const smartRuleText = (rule: SmartRule, strings: Catalogue): SmartRuleTex
     case "artist":
     case "album":
       return { field, value: texts.value[rule.op](listedValues(rule, strings)) };
+    default:
+      return { field, value: smartSongRuleValue(rule, strings) };
   }
 };
 
@@ -707,20 +765,53 @@ export const smartRuleOps = <F extends SmartField>(field: F): readonly SmartOp<F
   Object.keys(FIELDS[field].ops) as SmartOp<F>[];
 
 /**
- * [rule] with [op] and, for an operator that takes a period, [period] (or
- * the one it had, or 6 months).
+ * [rule] with [op] and, for an operator that takes a value, [value] when it's one (a period, a
+ * year, a number…), else what it keeps of the value it had, else the operator's default (6
+ * months for a period).
  */
 export const smartRuleWith = <R extends SmartRule>(
   rule: R,
   op: string,
-  period: SmartPeriod | null = null,
+  value: unknown = undefined,
 ): R => {
   const kind = FIELDS[rule.field].ops[op];
   if (kind === undefined) return rule;
-  if (kind === "none") return { field: rule.field, op, value: null } as R;
-  if (kind === "names" || kind === "albums") return { ...rule, op };
-  const value = period ?? (rule.value as SmartPeriod | null) ?? { count: 6, unit: "month" };
-  return { field: rule.field, op, value } as R;
+  const read = value === undefined ? undefined : kind.read(value);
+  return { field: rule.field, op, value: read ?? kind.carry(rule.value) } as R;
+};
+
+/** The counts the limit card offers, after No limit. */
+const LIMIT_COUNTS: readonly number[] = [25, 50, 100, 250];
+
+/**
+ * The limit card's counts: No limit (null), then 25, 50, 100 and 250, with
+ * [current]'s count in its place when it isn't one of them.
+ */
+export const smartLimitCountChoices = (current: SmartLimit | null): readonly (number | null)[] => [
+  null,
+  ...(current === null || LIMIT_COUNTS.includes(current.count)
+    ? LIMIT_COUNTS
+    : [...LIMIT_COUNTS, current.count].sort((a, b) => a - b)),
+];
+
+/**
+ * Which songs a limit can keep, as the limit card lists them: Most played,
+ * Least played, Most recently added, Played longest ago, Random.
+ */
+export const smartLimitKeepChoices = (): readonly SmartKeep[] => KEEPS;
+
+/**
+ * [limit] with the [count] or [keep] the limit card chose: null for No limit;
+ * a count chosen from no limit keeps the newest added, the order the list
+ * already had. Which songs stay means nothing without a limit.
+ */
+export const smartLimitWith = (
+  limit: SmartLimit | null,
+  choice: { readonly count: number | null } | { readonly keep: SmartKeep },
+): SmartLimit | null => {
+  if ("keep" in choice) return limit === null ? null : { count: limit.count, keep: choice.keep };
+  if (choice.count === null) return null;
+  return { count: choice.count, keep: limit?.keep ?? "newestAdded" };
 };
 
 /** The list rule [rule] (genre, artist, album) with [values] in place of its own. */

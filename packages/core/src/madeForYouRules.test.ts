@@ -339,7 +339,7 @@ test("a newer Wave's rules are kept exactly as stored, never dropped or rewritte
       version: 1,
       match: "all",
       rules: [known],
-      limit: { count: 50, keep: "mostPlayed" },
+      limit: { count: 50, keep: "mostSkipped" },
     }),
     JSON.stringify({ version: 1, match: "all", rules: [known], limit: null, sort: "title" }),
     JSON.stringify({
@@ -538,8 +538,8 @@ test("Add Rule lists every field in its two groups, those not built yet marked",
       fields.map(({ name, built }) => `${name}${built ? "" : "?"}`),
     ]),
     [
-      ["song", ["genre", "artist", "album", "released?", "duration?", "quality?"]],
-      ["listening", ["favorite", "plays?", "lastPlayed", "added"]],
+      ["song", ["genre", "artist", "album", "released", "duration", "quality"]],
+      ["listening", ["favorite", "plays", "lastPlayed", "added"]],
     ],
   );
   assert.equal(ptBR.smartRules.groups.song, "A música");

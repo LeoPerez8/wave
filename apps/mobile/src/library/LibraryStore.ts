@@ -151,6 +151,7 @@ import type {
   MadeForYouListening,
   MadeForYouThrowbacks,
   PlayContext,
+  ReleaseKeySong,
   SmartSong,
   SmartValueName,
   RadioCount,
@@ -912,11 +913,13 @@ export class LibraryStore extends Context.Service<
     ) => Effect.Effect<readonly MadeForYouListening[], LibraryStoreError>;
     /**
      * Every Library song's light row with its length (`smartPlaylistSongs`), [today] being local
-     * midnight: what a smart playlist with the owner's rules picks from.
+     * midnight: what a smart playlist with the owner's rules picks from; with [names], each
+     * song's title, artist and album for the release dates the owner typed.
      */
     readonly smartPlaylistSongs: (
       today: number,
-    ) => Effect.Effect<readonly SmartSong[], LibraryStoreError>;
+      names?: boolean,
+    ) => Effect.Effect<readonly (SmartSong & Partial<ReleaseKeySong>)[], LibraryStoreError>;
     /**
      * The names of the Library's genres, artists or albums (`smartRuleNames`): what a genre,
      * artist or album rule's value card lists, its counts worked out from the light rows.
@@ -2989,10 +2992,10 @@ const make = Effect.gen(function* () {
         (db) => madeForYouListening(db, today, forgottenBefore),
         (result) => result.length,
       ),
-    smartPlaylistSongs: (today) =>
+    smartPlaylistSongs: (today, names = false) =>
       attempt(
         "read the songs for smart playlists' rules",
-        (db) => smartPlaylistSongs(db, today),
+        (db) => smartPlaylistSongs(db, today, names),
         (result) => result.length,
       ),
     smartRuleNames: (field) =>

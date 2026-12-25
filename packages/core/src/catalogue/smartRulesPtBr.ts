@@ -1,5 +1,6 @@
 import type { smartRulesEn } from "./smartRulesEn.ts";
 import { namePtBr } from "./untaggedPtBr.ts";
+import { smartSongRulesPtBr } from "./smartSongRulesPtBr.ts";
 
 type Unit = "day" | "week" | "month" | "year";
 
@@ -33,10 +34,14 @@ export const smartRulesPtBr: typeof smartRulesEn = {
   limit: "Limite",
   noLimit: "Sem limite",
   keep: {
+    mostPlayed: "Mais tocadas",
+    leastPlayed: "Menos tocadas",
+    newestAdded: "Adicionadas mais recentemente",
     playedLongestAgo: "Tocadas há mais tempo",
     random: "Aleatórias",
-    newestAdded: "Adicionadas mais recentemente",
   },
+  keepLead: "Ficam as",
+  limitCount: (count) => `${count}`,
   limitValue: (count, keep) => `${count} · ${keep}`,
   now: (songs) => `Agora: ${songs}`,
   removeRule: (field) => `Remover a regra ${field}`,
@@ -104,5 +109,18 @@ export const smartRulesPtBr: typeof smartRulesEn = {
     all: " · ",
     any: " ou ",
   },
+  song: smartSongRulesPtBr,
   newer: "Esta playlist usa uma regra mais nova",
+  empty: {
+    sentence: (rules) => `Não há na Biblioteca nenhuma música ${rules}.`,
+    all: " e ",
+    any: " ou ",
+    rule: {
+      favorite: { is: "favorita", isNot: "não favorita" },
+      lastPlayed: { never: "nunca tocada" },
+    },
+  },
+  updating: "Atualizando…",
+  updateWave: "Atualize o Wave para tocar as músicas dela.",
+  seeUpdates: "Ver atualizações",
 };
