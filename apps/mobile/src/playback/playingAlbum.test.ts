@@ -141,6 +141,19 @@ test("a failed lookup waits for another song to play before it's tried again", a
   assert.equal(tracks.get("yt:a")?.album, "Title of MPREb_a");
 });
 
+test("a song gone back to while its lookup is under way isn't looked up twice", async () => {
+  const { tracks, state, reads, album } = setup(song("a"), song("b", { album: "B" }));
+  album.follow();
+  const first = album.idle();
+  state.playing = "yt:b";
+  album.follow();
+  state.playing = "yt:a";
+  album.follow();
+  await Promise.all([first, album.idle()]);
+  assert.deepEqual(reads, ["watch a", "album MPREb_a"]);
+  assert.equal(tracks.get("yt:a")?.album, "Title of MPREb_a");
+});
+
 test("a song skipped before its turn isn't looked up, and is when it plays again", async () => {
   const { state, reads, follow, album } = setup(song("a"), song("b", { album: "B" }));
   album.follow();

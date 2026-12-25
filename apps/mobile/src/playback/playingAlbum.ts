@@ -39,6 +39,8 @@ export interface PlayingAlbumDeps {
 export const playingAlbum = (deps: PlayingAlbumDeps) => {
   /** The last song looked up: a failure isn't asked again on every change of the queue. */
   let tried: string | null = null;
+  /** Videos being looked up: a song gone back to meanwhile waits for the same answer. */
+  const underWay = new Set<string>();
   let looking: Promise<void> = Promise.resolve();
 
   const learn = (track: QueueTrack, { albumId, title }: StreamedAlbum): void => {
@@ -89,9 +91,11 @@ export const playingAlbum = (deps: PlayingAlbumDeps) => {
         learn(track, known);
         return;
       }
-      if (tried !== null || !deps.allowed()) return;
+      if (tried !== null || underWay.has(ref.videoId) || !deps.allowed()) return;
       tried = track.id;
-      looking = lookUp(track.id, ref.videoId);
+      const { videoId } = ref;
+      underWay.add(videoId);
+      looking = lookUp(track.id, videoId).finally(() => underWay.delete(videoId));
     },
     /** Resolves once the last lookup has ended. */
     idle: (): Promise<void> => looking,
