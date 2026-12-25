@@ -198,7 +198,7 @@ Every translation ticket follows it, so one English term always gets the same Po
 | More than · In the last · Never played (a time rule)                            | Há mais de · Nos últimos · Nunca tocada                                         |
 | Is · Is not · and 4 more (a list rule)                                          | É · Não é · e mais 4                                                            |
 | Lossless · Below · From (File quality)                                          | Sem perdas · Abaixo de · A partir de                                            |
-| All time · Last 30 days · This year (Plays)                                     | Desde sempre · Últimos 30 dias · Este ano                                       |
+| All time · Last 30 days · Last 90 days · This year (Plays)                      | Desde sempre · Últimos 30 dias · Últimos 90 dias · Este ano                     |
 | Limit · No limit · Keep the                                                     | Limite · Sem limite · Ficam as                                                  |
 | Most played · Least played · Most recently added (a limit keeps)                | Mais tocadas · Menos tocadas · Adicionadas mais recentemente                    |
 | Played longest ago · Random                                                     | Tocadas há mais tempo · Aleatórias                                              |
