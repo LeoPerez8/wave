@@ -73,6 +73,12 @@ export const smartSongTags = (db: LibraryDatabase): Map<number, SmartSongTags> =
   return tags;
 };
 
+/** [songs] with their genre, album and artists' keys from [tags] (`smartSongTags`), by id. */
+export const withSmartSongTags = <T extends { readonly id: number }>(
+  songs: readonly T[],
+  tags: ReadonlyMap<number, SmartSongTags>,
+): (T & Partial<SmartSongTags>)[] => songs.map((song) => ({ ...song, ...tags.get(song.id) }));
+
 /**
  * The names of the Library's genres, artists or albums ([field]), each with
  * its key and sort key, an album with its album artist as rows show it; Core

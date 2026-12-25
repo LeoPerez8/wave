@@ -24,11 +24,11 @@ import {
   madeForYouListening,
   madeForYouRows,
   oldestCountedPlayAt,
-  smartPlaylistSongs,
+  smartPlaylistFacts,
   songsAddedSince,
   throwbackPlays,
 } from "@wave/client/db/madeForYou";
-import { smartRuleNames } from "@wave/client/db/smartRuleValues";
+import { smartRuleNames, smartSongTags, type SmartSongTags } from "@wave/client/db/smartRuleValues";
 import { selectPlayableSongIds, selectSongArtists, type TrackScope } from "@wave/client/db/tracks";
 import {
   PLAY_TOTALS_FALLBACK,
@@ -56,14 +56,22 @@ export interface HomeStore {
     forgottenBefore: number,
   ) => Effect.Effect<readonly MadeForYouListening[], LibraryStoreError>;
   /**
-   * Every Library song's light row with its length (`smartPlaylistSongs`), [today] being local
-   * midnight: what a smart playlist with the owner's rules picks from; with [names], each
-   * song's title, artist and album for the release dates the owner typed.
+   * Every Library song's light row with its length (`smartPlaylistFacts`), [today] being local
+   * midnight: what a smart playlist with the owner's rules picks from, its keys aside; with
+   * [names], each song's title, artist and album for the release dates the owner typed.
    */
-  readonly smartPlaylistSongs: (
+  readonly smartPlaylistFacts: (
     today: number,
     names?: boolean,
   ) => Effect.Effect<readonly (SmartSong & Partial<ReleaseKeySong>)[], LibraryStoreError>;
+  /**
+   * Every Library song's genre, album and artists' keys (`smartSongTags`), by id: what the
+   * genre, artist and album rules read, which only songs change.
+   */
+  readonly smartSongTags: () => Effect.Effect<
+    ReadonlyMap<number, SmartSongTags>,
+    LibraryStoreError
+  >;
   /**
    * The names of the Library's genres, artists or albums (`smartRuleNames`): what a genre,
    * artist or album rule's value card lists, its counts worked out from the light rows.
@@ -116,11 +124,17 @@ export const homeStore = ({ attempt, attemptStepped }: LibraryStoreAccess): Home
         (db) => madeForYouListening(db, today, forgottenBefore),
         (result) => result.length,
       ),
-    smartPlaylistSongs: (today, names = false) =>
+    smartPlaylistFacts: (today, names = false) =>
       attempt(
         "read the songs for smart playlists' rules",
-        (db) => smartPlaylistSongs(db, today, names),
+        (db) => smartPlaylistFacts(db, today, names),
         (result) => result.length,
+      ),
+    smartSongTags: () =>
+      attempt(
+        "read the songs' keys for smart playlists' rules",
+        (db) => smartSongTags(db),
+        (result) => result.size,
       ),
     smartRuleNames: (field) =>
       attempt(

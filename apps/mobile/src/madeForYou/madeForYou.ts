@@ -1,4 +1,5 @@
 import type { SongRow } from "@wave/client";
+import { withSmartSongTags, type SmartSongTags } from "@wave/client/db/smartRuleValues";
 import {
   localDay,
   madeForYouHomeCards,
@@ -41,7 +42,8 @@ import {
   readMadeForYouListening,
   readMadeForYouRows,
   readMadeForYouThrowbacks,
-  readSmartPlaylistSongs,
+  readSmartPlaylistFacts,
+  readSmartSongTags,
   sameFields,
   songsToRead,
   type MadeForYouLibrary,
@@ -123,17 +125,27 @@ export const madeForYouThrowbacksQuery = (day: string) =>
   );
 
 /**
- * Every Library song's light row with its length for the local [day] (Core's `SmartSong`): what
- * the playlists that follow the owner's rules pick from, and what the rules editor counts.
- * Re-read when songs, plays or stars change, and under a new key when the day or the release
- * dates the owner typed ([typed], their revision) do.
+ * Every Library song's light row with its length for the local [day] (Core's `SmartSong`), its
+ * keys aside (`smartSongTagsQuery`): what the playlists that follow the owner's rules pick from,
+ * and what the rules editor counts. Re-read when songs, plays or stars change, and under a new
+ * key when the day or the release dates the owner typed ([typed], their revision) do.
  */
 export const smartPlaylistSongsQuery = (day: string, typed = 0) =>
   libraryQuery(
     `home:madeForYou:smartSongs:${day}:${typed}`,
     { tracks: true, plays: true, favorites: true },
-    readSmartPlaylistSongs,
+    readSmartPlaylistFacts,
   );
+
+/**
+ * Every Library song's genre, album and artists' keys, which the genre, artist and album rules
+ * read: re-read only when songs change, never on a play or a star.
+ */
+export const smartSongTagsQuery = libraryQuery(
+  "home:madeForYou:smartTags",
+  { tracks: true },
+  readSmartSongTags,
+);
 
 /** A number for each set of typed release dates seen, so a query keyed by it reads them anew. */
 const typedRevisions = new WeakMap<object, number>();
@@ -144,7 +156,10 @@ const revisionOf = (typed: object): number => {
   return revision;
 };
 
-/** Every Library song's light row (`smartPlaylistSongsQuery`) while [needed]; undefined otherwise or first. */
+/**
+ * Every Library song's light row with its keys (`smartPlaylistSongsQuery` and
+ * `smartSongTagsQuery`) while [needed]; undefined otherwise or first.
+ */
 export const useSmartPlaylistSongs = (needed: boolean): readonly SmartSong[] | undefined => {
   const day = localDay(useMadeForYouMoment());
   const typed = revisionOf(typedReleaseDates.useValue());
@@ -152,7 +167,20 @@ export const useSmartPlaylistSongs = (needed: boolean): readonly SmartSong[] | u
     () => (needed ? smartPlaylistSongsQuery(day, typed) : null),
     [needed, day, typed],
   );
-  return useLastDefined(useLibraryQuery<readonly SmartSong[] | undefined>(query, undefined));
+  const facts = useLastDefined(useLibraryQuery<readonly SmartSong[] | undefined>(query, undefined));
+  const tags = useLastDefined(
+    useLibraryQuery<ReadonlyMap<number, SmartSongTags> | undefined>(
+      needed ? smartSongTagsQuery : null,
+      undefined,
+    ),
+  );
+  return useMemo(
+    () =>
+      facts === undefined || tags === undefined
+        ? undefined
+        : (withSmartSongTags(facts, tags) as readonly SmartSong[]),
+    [facts, tags],
+  );
 };
 
 /** The full rows of the songs [ids] (sorted) that Core picked: Throwbacks' 25 a step and 100 more. */

@@ -32,6 +32,7 @@ import {
   type SmartSong,
   type YtGlobalChartKept,
 } from "@wave/core";
+import { withSmartSongTags } from "@wave/client/db/smartRuleValues";
 import * as Effect from "effect/Effect";
 
 import { currentDislikedSongs } from "@/library/dislikes";
@@ -180,11 +181,12 @@ export const readMadeForYouListening = Effect.flatMap(LibraryStore, (store) => {
 
 /**
  * Every Library song's light row with its length, for the playlists that follow the owner's
- * rules and the editor's live count (Core's `SmartSong`), each dated as Wave shows it: a release
- * date the owner typed, here or on another phone, wins (Core's `smartSongsWithTypedDates`; the
- * songs' names are read only while there is one).
+ * rules and the editor's live count (Core's `SmartSong`), its genre, album and artists' keys
+ * aside (`readSmartSongTags`), each dated as Wave shows it: a release date the owner typed, here
+ * or on another phone, wins (Core's `smartSongsWithTypedDates`; the songs' names are read only
+ * while there is one).
  */
-export const readSmartPlaylistSongs: Effect.Effect<
+export const readSmartPlaylistFacts: Effect.Effect<
   readonly SmartSong[],
   LibraryStoreError,
   LibraryStore
@@ -192,10 +194,19 @@ export const readSmartPlaylistSongs: Effect.Effect<
   const typed = typedReleaseDates.get();
   return Effect.map(
     Effect.flatMap(LibraryStore, (store) =>
-      store.smartPlaylistSongs(madeForYouToday(Date.now()), Object.keys(typed).length > 0),
+      store.smartPlaylistFacts(madeForYouToday(Date.now()), Object.keys(typed).length > 0),
     ),
     (songs) => smartSongsWithTypedDates(songs as readonly (SmartSong & NamedSong)[], typed),
   );
+});
+
+/** Every Library song's genre, album and artists' keys, by id: they change only with the songs. */
+export const readSmartSongTags = Effect.flatMap(LibraryStore, (store) => store.smartSongTags());
+
+/** Every Library song's light row with its keys, as the car reads it: both reads at once. */
+export const readSmartPlaylistSongs = Effect.gen(function* () {
+  const facts = yield* readSmartPlaylistFacts;
+  return withSmartSongTags(facts, yield* readSmartSongTags) as readonly SmartSong[];
 });
 
 /** A light row read with its names (`readSmartPlaylistSongs`), or one without, which no typed date fits. */

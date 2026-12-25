@@ -3,8 +3,8 @@ import { test } from "node:test";
 
 import { sql } from "drizzle-orm";
 
-import { smartPlaylistSongs } from "./madeForYou.ts";
-import { smartRuleNames } from "./smartRuleValues.ts";
+import { smartPlaylistFacts, smartPlaylistSongs } from "./madeForYou.ts";
+import { smartRuleNames, smartSongTags, withSmartSongTags } from "./smartRuleValues.ts";
 import { addMissingSong, addTrack, openTestDatabase } from "./testDatabase.ts";
 
 test("each light row carries its genre, its album and every artist it's credited to, by key", async () => {
@@ -39,6 +39,18 @@ test("each light row carries its genre, its album and every artist it's credited
   // A missing song is the Library's too; one with no genre has none.
   assert.equal(read.get(missing)?.genreKey, null);
   assert.deepEqual(read.get(missing)?.artistKeys, ["os faróis"]);
+});
+
+test("the keys are a read of their own, which only songs change: the light rows take them on", async () => {
+  const db = await openTestDatabase();
+  const one = addTrack(db, { title: "One", artist: "Queen", album: "Hits", genre: "rock" });
+  const facts = smartPlaylistFacts(db, 0);
+  // The rows that plays and stars change carry no keys…
+  const row = facts.find((song) => song.id === one)!;
+  assert.equal("genreKey" in row || "albumKey" in row || "artistKeys" in row, false);
+  // …and with the keys read apart they are the rows the rules read.
+  assert.deepEqual(withSmartSongTags(facts, smartSongTags(db)), smartPlaylistSongs(db, 0));
+  assert.equal(withSmartSongTags(facts, smartSongTags(db))[0]?.genreKey, "rock");
 });
 
 test("the value card reads the Library's genres, artists and albums by name", async () => {
