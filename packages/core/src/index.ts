@@ -3082,6 +3082,7 @@ export {
   ytGlobalChartReadDue,
 } from "./ytGlobalChart.ts";
 export type { YtGlobalChartEntry, YtGlobalChartKept } from "./ytGlobalChart.ts";
+export { funkGenre } from "./funkGenre.ts";
 export {
   GENRE_FAMILIES,
   GENRE_MIX_COUNT,
