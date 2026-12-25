@@ -206,7 +206,7 @@ type ValueKind = "period" | "none" | "names" | "albums";
 
 /**
  * What each field this Wave knows does: its operators, the value each takes
- * (a period, or none), the rule Add Rule starts it with, and which songs a
+ * (a period, none, names or albums), the rule Add Rule starts it with, and which songs a
  * rule of it matches.
  */
 interface FieldDefinition {
@@ -266,7 +266,10 @@ const keysOf = (rule: SmartRule): ReadonlySet<string> =>
       : (rule.value as readonly string[]).map(identityKey),
   );
 
-/** A list rule's field: is ([op] "is") or is not one of the values whose keys [has] tells. */
+/**
+ * A list rule's field: a song matches "is" when one of the keys [keys] gives
+ * it is one of the rule's values' keys, and "is not" when none is.
+ */
 const listField = (
   kind: "names" | "albums",
   added: SmartListRule,
@@ -687,7 +690,11 @@ export const smartRuleFieldGroups = (): readonly {
     fields: fields.map((name) => ({ name, built: isField(name) })),
   }));
 
-/** The rule Add Rule adds for [field], which its value card then opens on. */
+/**
+ * The rule Add Rule adds for [field], which its value card then opens on. A
+ * list rule's has no value yet (`smartRuleComplete`): it joins the rules once
+ * its card picks one.
+ */
 export const smartRuleAdded = <F extends SmartField>(field: F): Extract<SmartRule, { field: F }> =>
   FIELDS[field].added as Extract<SmartRule, { field: F }>;
 
