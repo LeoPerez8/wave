@@ -6,10 +6,11 @@
  * - `,` `·` `;` `/` "with" " x " "&" and "and" separate them too, unless that
  *   part of the credit is an artist in the Library: a known whole credit, or
  *   the part of one before a featured credit ("Earth, Wind & Fire", "AC/DC",
- *   "Tyler, The Creator" from "Tyler, The Creator feat. Kali Uchis"), none of
- *   whose names is credited on its own anywhere. So a collaboration's own credit ("Ariana Grande, Doja Cat")
- *   keeps it whole until one of its artists has a song credited to them alone
- *   (or featuring someone).
+ *   "Tyler, The Creator" from "Tyler, The Creator feat. Kali Uchis"), written as
+ *   one artist's name can be (`canBeOneName`: "Ariana Grande, Doja Cat" can't),
+ *   none of whose names is credited on its own anywhere. So a duo-like
+ *   collaboration ("Ariana Grande & Social House") stays whole until one of its
+ *   artists is credited alone, featuring someone, or in a list of artists.
  */
 import { finishSteps } from "./buildSteps.ts";
 import { interned } from "./interned.ts";
@@ -36,6 +37,37 @@ const segments = (credit: string): string[] =>
 /** A segment's names and the marks between them: `[name, mark, name, …]`. */
 const pieces = (segment: string): string[] => segment.split(SEPARATOR);
 
+/** Marks only a list of artists uses. */
+const LIST_MARK = /[·;]/u;
+/** A name's second part after a comma: "Tyler, The Creator", "Sammy Davis, Jr.". */
+const EPITHET = /^(?:the\s|(?:jr|sr)\b)/iu;
+/** A name that says it's one act by itself: "MC …", "DJ …". */
+const STAGE_TITLE = /^(?:mc|dj)\s/iu;
+const oneWord = (name: string): boolean => !/\s/u.test(name.replace(/^the\s+/iu, ""));
+
+/**
+ * Whether [parts] (`pieces`: names and the marks between them) can be one
+ * artist's name. A list of artists can't: one that names someone twice or two
+ * MCs or DJs, or is separated by `·`, `;` or commas. A comma belongs to a name
+ * only before an epithet ("Tyler, The Creator"), between digits ("10,000
+ * Maniacs"), or in a run of single words ending in "&" ("Earth, Wind & Fire").
+ */
+const canBeOneName = (parts: readonly string[]): boolean => {
+  const names = parts.filter((_, i) => i % 2 === 0).map(tidy);
+  const marks = parts.filter((_, i) => i % 2 === 1);
+  if (new Set(names.map(identityKey)).size < names.length) return false;
+  if (names.filter((name) => STAGE_TITLE.test(name)).length > 1) return false;
+  if (marks.some((mark) => LIST_MARK.test(mark))) return false;
+  const commas = marks.filter(
+    (mark, i) =>
+      mark.includes(",") &&
+      !(mark === "," && /\d$/u.test(names[i] ?? "") && /^\d/u.test(names[i + 1] ?? "")),
+  ).length;
+  if (commas === 0) return true;
+  if (names.length === 2) return EPITHET.test(names[1] ?? "");
+  return /&|and/iu.test(marks.at(-1) ?? "") && names.every(oneWord);
+};
+
 /**
  * Splits credits with the Library's whole credits ([knownCredits]) in mind;
  * build one per Library and reuse it. Given several credits (a tag's values),
@@ -51,7 +83,8 @@ export function* creditSplitterSteps(
   knownCredits: Iterable<string>,
 ): Generator<void, (credit: string | readonly string[]) => string[]> {
   const known = new Set<string>();
-  // Names credited on their own somewhere: a part between featured credits with no other mark.
+  // Names credited on their own somewhere: a part between featured credits with no other mark,
+  // or each name of a list of artists.
   const standing = new Set<string>();
   for (const credit of knownCredits) {
     known.add(identityKey(credit));
@@ -59,8 +92,16 @@ export function* creditSplitterSteps(
     // The part before a featured credit is the main artist's credit as written.
     if (parts.length > 1) known.add(identityKey(tidy(parts[0] ?? "")));
     for (const segment of parts) {
-      const name = tidy(segment);
-      if (name !== "" && pieces(segment).length === 1) standing.add(identityKey(name));
+      const run = pieces(segment);
+      if (run.length > 1 && canBeOneName(run)) continue;
+      for (let i = 0; i < run.length; i += 2) {
+        const name = tidy(run[i] ?? "");
+        // "Simon & Garfunkel, Nico" lists the pair, not Simon.
+        const apart = [run[i - 1], run[i + 1]].every(
+          (mark) => mark === undefined || /[,;·]/u.test(mark),
+        );
+        if (name !== "" && apart) standing.add(identityKey(name));
+      }
     }
     yield;
   }
@@ -76,9 +117,11 @@ export function* creditSplitterSteps(
     while (first < names.length) {
       let last = names.length - 1;
       for (; last > first; last--) {
-        const whole = tidy(parts.slice(2 * first, 2 * last + 1).join(""));
+        const run = parts.slice(2 * first, 2 * last + 1);
+        const whole = tidy(run.join(""));
         const isAnArtist =
           known.has(identityKey(whole)) &&
+          canBeOneName(run) &&
           !names.slice(first, last + 1).some((name) => standing.has(identityKey(name)));
         if (isAnArtist) {
           result.push(whole);

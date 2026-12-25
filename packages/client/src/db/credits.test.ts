@@ -20,6 +20,7 @@ import {
   warmCreditSplitsSteps,
   type CreditSplits,
 } from "./credits.ts";
+import { desktopScanIndex } from "./desktopScan.ts";
 import { selectLinkRows } from "./links.ts";
 import { removeTracks, saveBatch } from "./save.ts";
 import * as schema from "./schema.ts";
@@ -432,12 +433,32 @@ describe("credits", () => {
     );
   });
 
-  test("a downloaded YT Music collaboration whose artists have no other song stays one artist", () => {
+  test("a downloaded YT Music collaboration files under each of its artists with no other song", () => {
     scan(creepin);
     assert.deepEqual(
       selectArtists(db, {}).map((row) => row.name),
-      ["Metro Boomin, The Weeknd & 21 Savage"],
+      ["Metro Boomin", "The Weeknd", "21 Savage"],
     );
+  });
+
+  test("the update that changed how credits split has the next scan re-file the Library", async () => {
+    db = await openTestDatabase({ through: "0111_genre_pairs" });
+    splits = creditSplits((known) => {
+      const split = creditSplitter(known);
+      return (credit) => (credit === "Ana, Bia" ? ["Ana, Bia"] : split(credit));
+    });
+    scan({ title: "Duet", artist: "Ana, Bia", album: "Duet" });
+    assert.equal(readLibraryCredits(db).verified, true);
+
+    await migrateTestDatabase(db);
+    assert.equal(readLibraryCredits(db).verified, false);
+    const desktop = desktopScanIndex(db, "linux");
+    desktop.finish();
+    assert.deepEqual(
+      selectArtists(db, {}).map((row) => row.name),
+      ["Ana", "Bia"],
+    );
+    assert.equal(readLibraryCredits(db).verified, true);
   });
 
   test("rows show the credit as written, and link to the primary artist", () => {

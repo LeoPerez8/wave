@@ -90,9 +90,44 @@ describe("splitCredit", () => {
   });
 
   test("a collaboration whose artists have no song on their own stays one artist", () => {
-    const known = ["Ariana Grande & Social House", "Ariana Grande, Doja Cat"];
+    const known = ["Ariana Grande & Social House", "Doja Cat, Nicki Minaj"];
     assert.deepEqual(splitCredit("Ariana Grande & Social House", known), [
       "Ariana Grande & Social House",
+    ]);
+  });
+
+  test("a list of artists is never one artist, even when nobody in it stands alone", () => {
+    const splits = (credit: string, names: string[]) =>
+      assert.deepEqual(splitCredit(credit, [credit]), names);
+    splits("Ariana Grande, Doja Cat", ["Ariana Grande", "Doja Cat"]);
+    splits("Ariana Grande · Doja Cat", ["Ariana Grande", "Doja Cat"]);
+    splits("Metro Boomin, The Weeknd & 21 Savage", ["Metro Boomin", "The Weeknd", "21 Savage"]);
+    // Someone named twice, or two MCs or DJs.
+    splits("MC Ana, Mc Ana", ["MC Ana"]);
+    splits("MC Ana & MC Bia, MC Ana, MC Bia", ["MC Ana", "MC Bia"]);
+    splits("MC Ana & DJ Bia", ["MC Ana", "DJ Bia"]);
+  });
+
+  test("a name with a comma of its own stays whole", () => {
+    const whole = (name: string) => assert.deepEqual(splitCredit(name, [name]), [name]);
+    whole("Earth, Wind & Fire");
+    whole("Crosby, Stills, Nash & Young");
+    whole("Peter, Paul and Mary");
+    whole("Tyler, The Creator");
+    whole("Sammy Davis, Jr.");
+    whole("10,000 Maniacs");
+  });
+
+  test("an artist a list names stands alone, a pair it names as a pair doesn't come apart", () => {
+    assert.deepEqual(splitCredit("Kygo & Ella Henderson", ["Kygo & Ella Henderson", "Kygo, Zoe"]), [
+      "Kygo",
+      "Ella Henderson",
+    ]);
+    const duo = ["Simon & Garfunkel", "Simon & Garfunkel, Ana Lima"];
+    assert.deepEqual(splitCredit("Simon & Garfunkel", duo), ["Simon & Garfunkel"]);
+    assert.deepEqual(splitCredit("Simon & Garfunkel, Ana Lima", duo), [
+      "Simon & Garfunkel",
+      "Ana Lima",
     ]);
   });
 
@@ -143,11 +178,9 @@ describe("splitCredit", () => {
   });
 
   test("a collaboration's own credit splits once one of its artists is credited alone", () => {
-    const known = ["Ariana Grande, Doja Cat", "Ariana Grande"];
-    assert.deepEqual(splitCredit("Ariana Grande, Doja Cat", known), ["Ariana Grande", "Doja Cat"]);
-    assert.deepEqual(splitCredit("Ariana Grande, Doja Cat", ["Ariana Grande, Doja Cat"]), [
-      "Ariana Grande, Doja Cat",
-    ]);
+    const duo = "Ariana Grande and Doja Cat";
+    assert.deepEqual(splitCredit(duo, [duo, "Ariana Grande"]), ["Ariana Grande", "Doja Cat"]);
+    assert.deepEqual(splitCredit(duo, [duo]), [duo]);
   });
 
   test("a name credited twice counts once, whatever its case and spacing", () => {

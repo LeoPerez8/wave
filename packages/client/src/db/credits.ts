@@ -154,6 +154,11 @@ export const readLibraryCredits = (db: LibraryDatabase): LibraryCreditsRead => {
   };
 };
 
+/** Whether every credit is filed as Core splits it now: no credit, nor its rule, changed since. */
+export const creditsVerified = (db: LibraryDatabase): boolean =>
+  db.get<{ verified: number }>(sql`SELECT verified IS revision AS "verified" FROM credit_revision`)!
+    .verified === 1;
+
 /** [rows] (in credit order) by what they file, a step per row. */
 function* linksByOwner(
   rows: LibraryCreditsRead["trackLinks"],
