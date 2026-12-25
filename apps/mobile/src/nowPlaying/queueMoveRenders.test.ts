@@ -37,6 +37,10 @@ interface Scope {
   clearedAdded?: number;
   /** The list's scroll. */
   scroll?: { get: () => number; set: (offset: number) => void };
+  /** The drag's auto-scroll, as the last render set it. */
+  frame?: (frame: { timeSincePreviousFrame: number }) => void;
+  /** Where the drag last scrolled the list to. */
+  scrolledTo?: number;
   /** The moves drops asked for. */
   moves?: UpNextMove[];
   list?: Record<string, unknown>;
@@ -89,10 +93,10 @@ const [
       import Animated from ${reanimated};
       export default Animated;
       export const useAnimatedReaction = () => {};
-      export const useFrameCallback = () => ({ setActive() {} });
+      export const useFrameCallback = (frame) => { scope.frame = frame; return { setActive() {} }; };
       // An animation ends at once, so a drop lands.
       export const withTiming = (value, _config, done) => { done?.(true); return value; };
-      export const scrollTo = () => {};
+      export const scrollTo = (_ref, _x, y) => { scope.scrolledTo = y; };
       import { useRef } from ${react};
       export const useAnimatedRef = () => useRef(null);
       import { useSharedValue } from ${reanimated};
@@ -1147,4 +1151,34 @@ test("a drag across Up next's heading lands where the row was dropped (#2804)", 
     move: undefined,
     top: 0,
   });
+});
+
+test("the sticky heading moves in the frame a drag scrolls the list", async () => {
+  // Legend List moves the heading by its own scroll value, which a scroll event reached a frame
+  // late: the heading rode up with the rows and jumped back at every step.
+  const renderer = await drawQueue(withAdded(0, 60));
+  try {
+    const { scrollOffset } = scope().list!.sharedValues as { scrollOffset: { get: () => number } };
+    const row = renderer.root.find(
+      (node) => (node.props as { shown?: { rowKey?: string } }).shown?.rowKey === "k2",
+    );
+    const { drag } = row.props as {
+      drag: {
+        begin: (key: string, index: number, base: number) => void;
+        move: (y: number) => void;
+      };
+    };
+    scope().scroll!.set(64 + 56);
+    await act(() => drag.begin("k2", 0, 0));
+    await act(() => drag.move(700));
+    for (let step = 0; step < 3; step++) {
+      const before = scope().scroll!.get();
+      scope().frame!({ timeSincePreviousFrame: 16 });
+      assert.ok(scope().scrolledTo! > before, "the drag scrolls the list");
+      assert.equal(scrollOffset.get(), scope().scrolledTo);
+    }
+    await act(() => drag.move(0));
+  } finally {
+    await act(() => renderer.unmount());
+  }
 });
