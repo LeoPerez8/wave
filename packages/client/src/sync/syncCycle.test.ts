@@ -43,7 +43,11 @@ import { deletePlaylists, undoPlaylistsDeletion } from "../db/playlistDeletion.t
 import { removeDislikes, restoreDislikes, selectDislikes, setDislikes } from "../db/dislikes.ts";
 import { stampLook, stampLooksKept, stampPreference } from "../db/sync.ts";
 import { countFollows, removeFollow, saveFollow, selectFollow } from "../db/follows.ts";
-import { hideFollowRelease, readFollowReleases } from "../db/followReleases.ts";
+import {
+  hideFollowRelease,
+  readFollowReleases,
+  unhideFollowRelease,
+} from "../db/followReleases.ts";
 import { markShowNotified, readFollowShows } from "../db/followShows.ts";
 import {
   dismissFollowSuggestion,
@@ -812,6 +816,29 @@ describe("syncCycle", () => {
     // The claim another phone made holds here: this phone doesn't notify it again.
     assert.equal(markShowNotified(b.db, "G5vYZ9Ma1Jb5U", b.now()), false);
     assert.equal((await b.sync()).pushed, 0);
+  });
+
+  test("Undo of a hidden release reaches the other phone, unless that one hid it since", async () => {
+    const service = testSyncService();
+    const a = await phone(service);
+    const b = await phone(service);
+    const hiddenAt = hideFollowRelease(a.db, "deezer:1", a.now())!;
+    await a.sync();
+    await b.sync();
+    unhideFollowRelease(a.db, "deezer:1", hiddenAt);
+    await a.sync();
+    await b.sync();
+    assert.deepEqual(readFollowReleases(b.db).hidden, []);
+
+    const again = hideFollowRelease(a.db, "deezer:2", a.now())!;
+    // Not pulled here yet when Undo is tapped.
+    hideFollowRelease(b.db, "deezer:2", again + 500);
+    await b.sync();
+    unhideFollowRelease(a.db, "deezer:2", again);
+    await a.sync();
+    await b.sync();
+    assert.deepEqual(readFollowReleases(a.db).hidden, ["deezer:2"]);
+    assert.deepEqual(readFollowReleases(b.db).hidden, ["deezer:2"]);
   });
 
   test("signing out keeps follows on the phone, and signing in again merges them", async () => {

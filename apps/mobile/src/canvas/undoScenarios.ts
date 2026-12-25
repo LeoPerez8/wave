@@ -56,21 +56,20 @@ const releaseHidden = async (): Promise<void> => {
   await waitFor(() => document.querySelector(`[aria-label^="${CSS.escape(release.title)}, "]`));
   const { hideRelease } = await import("@/home/followReleases");
   await hideRelease(release.key);
-  await undoToast(({ newReleases }) => newReleases.hidden);
 };
 
 /** Follows [artist], then unfollows on their page. */
 const artistUnfollowed = async (artist: ArtistRow): Promise<void> => {
   await releaseNoticeSaid();
-  const { setArtistFollow } = await import("@/library/follows");
+  const { setArtistFollow, unfollowWithUndo } = await import("@/library/follows");
   await setArtistFollow({ name: artist.name }, "releases");
   const { openArtist } = await import("@/library/routes");
   openArtist(artist.id, artist);
   const { library, shows } = await strings();
   const following = `[aria-label="${CSS.escape(library.followState(artist.name, shows.releases))}"]`;
   await waitFor(() => document.querySelector(following));
-  await setArtistFollow({ name: artist.name }, null);
-  await undoToast((text) => text.shows.unfollowedHere);
+  const follow = await readLibrary((store) => store.getFollow(artist.name));
+  if (follow !== null) await unfollowWithUndo(follow, shows.unfollowedHere);
 };
 
 /** Opens [playlist]'s page and waits for its list. */

@@ -251,6 +251,7 @@ export const en = {
     hideFailed: "Couldn't hide this release. Try again.",
     /** The toast with Undo after a release's Hide. */
     hidden: "Release hidden",
+    couldntRestore: "Couldn't bring back this release",
     hide: "Hide",
     goToArtist: "Go to Artist",
     today: "Today",
