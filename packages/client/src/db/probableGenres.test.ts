@@ -103,7 +103,12 @@ describe("a song with a genre beside its own", () => {
 
   test("without a genre of its own is in the probable one alone, and isn't without a genre", () => {
     const song = addTrack(db, { title: "Canal", artist: "Os Faróis" });
-    const none: GenreDecision = { outcome: "unknown", reason: "noGenre", genres: [], evidence: [] };
+    const none: GenreDecision = {
+      outcome: "unknown",
+      reason: "noEvidence",
+      genres: [],
+      evidence: [],
+    };
     keepGenreClassification(db, "r", [trackGenreCopy(song)], none, "1", 1, beside("Shoegaze"));
     assert.deepEqual(page("Shoegaze"), ["Canal?"]);
     const [read] = selectLibraryHealthSongs(db);
