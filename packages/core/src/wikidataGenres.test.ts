@@ -166,6 +166,19 @@ describe("the artist's style", () => {
     );
   });
 
+  test("needs its family in the tag or in the artist's songs, not two stray labels", () => {
+    const genres = ["pop music", "synth-pop", "jazz"];
+    const index = ["Jazz", "Jazz", ...Array.from({ length: 10 }, () => "Reggae")];
+    assert.equal(decide(unlisted, { genres }, index).outcome, "unknown");
+    const tagged = classifyGenre({
+      recording: unlisted,
+      fileTag: ["Pop"],
+      answers: [wikidata({ genres })],
+      lastFm: { label: null, others: index },
+    });
+    assert.equal(tagged.beside?.genre, "Synthpop");
+  });
+
   test("isn't given for an uploader's credit", () => {
     assert.equal(decide(recording("Song", "Neon Covers"), {}, ["Pop", "Pop"]).outcome, "unknown");
   });
