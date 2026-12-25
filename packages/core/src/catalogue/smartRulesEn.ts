@@ -76,7 +76,15 @@ export const smartRulesEn = {
   ops: {
     lastPlayed: { moreThan: "More than", inTheLast: "In the last", never: "Never played" },
     added: { inTheLast: "In the last", moreThan: "More than" },
+    /** Genre's, Artist's and Album's card. */
+    list: { is: "Is", isNot: "Is not" },
   },
+  /**
+   * A list rule's values as its row and the ✦ line name them: the first ones,
+   * then how many more ("Rock, Pop and 4 more").
+   */
+  listed: (names: readonly string[], more: number) =>
+    more === 0 ? names.join(", ") : `${names.join(", ")} and ${more} more`,
   /** A period: "1 week", "3 months". */
   period,
   /** A time rule's row value: "more than 6 months ago", "in the last week", "never". */
@@ -84,6 +92,9 @@ export const smartRulesEn = {
     moreThan: (count: number, unit: Unit) => `more than ${period(count, unit)} ago`,
     inTheLast: (count: number, unit: Unit) => `in ${lastPeriod(count, unit)}`,
     never: "never",
+    /** A list rule's row value: "is Rock, Pop", "is not Christmas". */
+    is: (values: string) => `is ${values}`,
+    isNot: (values: string) => `is not ${values}`,
   },
   /** The time card's confirm. */
   ok: "OK",
@@ -98,6 +109,18 @@ export const smartRulesEn = {
     added: {
       inTheLast: (count: number, unit: Unit) => `added in ${lastPeriod(count, unit)}`,
       moreThan: (count: number, unit: Unit) => `added more than ${period(count, unit)} ago`,
+    },
+    genre: {
+      is: (values: string) => `genre is ${values}`,
+      isNot: (values: string) => `genre is not ${values}`,
+    },
+    artist: {
+      is: (values: string) => `artist is ${values}`,
+      isNot: (values: string) => `artist is not ${values}`,
+    },
+    album: {
+      is: (values: string) => `album is ${values}`,
+      isNot: (values: string) => `album is not ${values}`,
     },
     /** Between two rules: all of them, or any one. */
     all: " · ",
