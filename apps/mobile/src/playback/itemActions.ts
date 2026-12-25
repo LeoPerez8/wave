@@ -96,7 +96,7 @@ import {
 import type { CollaborativePlaylist } from "@wave/client/db/collaborations";
 import { shareLibrarySong, shareStreamedSong } from "@/share/songShare";
 import {
-  cancelMissingSongDownload,
+  cancelMissingSongDownloads,
   downloadMissingSongs,
   missingSongDownloadStatusNow,
   runMissingSongsDownloadAction,
@@ -1162,8 +1162,10 @@ export const itemActionPress = ({
         });
       case "cancelDownload":
         return run(() => {
-          if (target.kind === "album") runMissingSongsDownloadAction("cancel", missingSongs);
-          for (const { song } of tracks) cancelMissingSongDownload(song.id);
+          cancelMissingSongDownloads([
+            ...(target.kind === "album" ? missingSongs : []),
+            ...tracks.map(({ song }) => song.id),
+          ]);
         });
       // One album's missing songs on their way: its download group's Pause or Resume (#1475).
       case "pauseDownloads":

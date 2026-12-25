@@ -43,7 +43,7 @@ interface NativeYoutubePause {
   readonly level: number;
 }
 
-/** What Cancel All or clearing failures took from the journal: how many songs, and its name for `restoreDownloads`. */
+/** What a cancel or clearing failures took from the journal: how many songs, and its name for `restoreDownloads`. */
 export interface NativeDownloadRemoval {
   readonly token: string;
   readonly count: number;
@@ -157,6 +157,11 @@ declare class WaveDownloadsModule extends NativeModule<{
    * it took, null for nothing; an APK without `restoreDownloads` doesn't say.
    */
   cancelAllDownloads(ids: readonly string[]): Promise<NativeDownloadRemoval | null | undefined>;
+  /**
+   * Lets go of the requests for [videoIds]: a download nobody else asked for is cancelled, and a
+   * shared one goes on for the others. What it took, null for nothing. Missing in older builds.
+   */
+  cancelDownloadRequests?(videoIds: readonly string[]): Promise<NativeDownloadRemoval | null>;
   /** Clears the failed jobs among [ids]: what it took, null for nothing. Missing in older builds. */
   clearFailedDownloads?(ids: readonly string[]): Promise<NativeDownloadRemoval | null>;
   /**
