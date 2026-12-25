@@ -46,7 +46,7 @@ import expo.modules.wavenative.recognize.UrlConnectionShazamHttp
  * - `setYtMusic` `{enabled}`: YT Music on or off (Settings), as the phone's `setEnabled`.
  * - `tags.writeSong`: Fix Songs' tag write, the phone's `writeLyricsAndGenre`.
  * - `downloads.*`, `download.*`: downloads ([DesktopDownloads], [downloadCall]).
- * - `artist` `{browseId}`, `album` `{browseId}`, `searchArtists` `{query}`, `searchAlbums`
+ * - `artist` `{browseId}`, `album` `{browseId}`, `searchVideos` `{query}`, `searchArtists` `{query}`, `searchAlbums`
  *   `{query}`, `songRadio` `{videoId}`,
  *   `artistRadio` `{browseId}`, `startedRadio` `{playlistId, params?}`, `radioMore`
  *   `{continuation}` and `related` `{videoId}`: YouTube Music's pages as the phone's
@@ -234,6 +234,7 @@ class WaveDesktop(
       "download.lyrics" -> jsonOf(YtPages(yt).lyrics(params.string("browseId")))
       "artist" -> jsonOf(pages.artist(params.browseId()).toMap())
       "album" -> jsonOf(pages.album(params.browseId()).toMap())
+      "searchVideos" -> jsonOf(yt.searchVideos(params.string("query")).toMap())
       "searchArtists" -> jsonOf(yt.searchArtists(params.string("query")).map { it.toMap() })
       "searchAlbums" -> jsonOf(yt.searchAlbums(params.string("query")).map { it.toMap() })
       "songRadio" -> jsonOf(pages.songRadio(params.videoId()).toMap())

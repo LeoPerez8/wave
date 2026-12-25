@@ -283,7 +283,7 @@ export interface SongSearchKey {
   readonly durationMs: number | null;
 }
 
-/** The Songs search Magic Queue and Related make for a song without a video id: its title and artists. */
+/** What Magic Queue and Related search for, for a song without a video id: its title and artists. */
 export const songSearchQuery = (song: SongSearchKey): string =>
   `${song.title} ${song.artists.join(" ")}`;
 
