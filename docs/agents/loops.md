@@ -357,13 +357,15 @@ with `case.idea` word for word, the line, the item's score and the steps below, 
 
    `check.ts` allows only new tests, and what they use, in test files. New code may use `assert`,
    node:test and `process` only in the ways `additions.ts` lists, so it may refuse an unusual but
-   honest test: write it another way. `prove.ts` puts the named bug in a disposable copy: the test
+   honest test: write it another way. Hooks go inside a `describe`. `prove.ts` puts the named bug in a disposable copy: the test
    must fail with it twice and pass without it three times, and every test the file had must still
    run and pass. It also holds the CPU time the tests add to `limits.testSeconds`.
 
 4. Have a chat that didn't write the test review it. Give it the ticket and the PR's diff, and ask
    whether the test states behaviour someone would notice, whether it would survive a rewrite of the
-   module, and whether the expected value has a source other than the code. It runs both commands
+   module, and whether the expected value has a source other than the code. It also looks for
+   what the commands can't see: a change to something other tests share, such as a built-in's
+   prototype or a fixture. It runs both commands
    itself, on the commit it reviewed.
 5. Open the PR with the `loop` label and what `prove.ts` printed in its body, and record the attempt
    as `open`. Its `item` is the round's and its `idea` starts with `case.idea` word for word, so no

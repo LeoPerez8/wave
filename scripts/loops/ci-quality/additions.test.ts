@@ -47,6 +47,12 @@ test("an import a test needs can't become only a type", () => {
   assert.match(refusedIn(faked), /no longer imports max from/);
 });
 
+test("a name only the inside of an old test had is free", () => {
+  const old = `${OLD}test("own", () => { const title = 1; assert.ok(title); });\n`;
+  const after = `${old}const title = 2;\ntest("new", () => assert.equal(title, 2));\n`;
+  assert.deepEqual(readAdditions(old, after), { refused: [], tests: 1 });
+});
+
 test("ordinary tests are additions", () => {
   const added = `
 const play = (t: TestContext) => t.after(() => {});
@@ -91,6 +97,11 @@ test("what could loosen or skip a test is refused", () => {
     "const max2 = 1;\nconst Object = 1;\nconst max = () => 3;",
     /gives max, .* a new meaning/,
   );
+  refuses(
+    'const suite = (_: string, run: () => void) => run();\nsuite("x", () => { test.beforeEach(() => {}); });',
+    /uses test.beforeEach/,
+  );
+  refuses('const ends = (() => {}).constructor("process.exit(0)")();', /uses a constructor/);
   refuses("beforeEach(() => {});", /neither a test nor a declaration/);
   refuses('import "./patches.ts";', /imports nothing from/);
   refuses("// @ts-expect-error\nconst a: string = 1;", /silences/);

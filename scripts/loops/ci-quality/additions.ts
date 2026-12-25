@@ -86,11 +86,18 @@ const read = (source: string) => {
 
 const countOf = (source: string, pattern: RegExp): number => [...source.matchAll(pattern)].length;
 
-const isTestCall = (node: Node): boolean =>
+/** What node:test gives, by its name here. */
+const runnerOf = (imports: Iterable<Import>): Map<string, string> =>
+  new Map(
+    [...imports]
+      .filter(({ from, isType }) => !isType && /^(?:node:)?test(?:\/|$)/.test(from))
+      .map(({ imported, local }) => [local, imported]),
+  );
+
+const isTestCall = (node: Node, runner: ReadonlyMap<string, string>): boolean =>
   ts.isExpressionStatement(node) &&
   ts.isCallExpression(node.expression) &&
-  ts.isIdentifier(node.expression.expression) &&
-  TESTS.has(node.expression.expression.text);
+  TESTS.has(runner.get(node.expression.expression.text) ?? "");
 
 const isDeclaration = (node: Node): boolean =>
   ts.isVariableStatement(node) ||
@@ -133,27 +140,25 @@ const isOnlyCalled = (at: Node): boolean => {
   return ts.isCallExpression(whole.parent) && whole.parent.expression === whole;
 };
 
-const isInDescribe = (at: Node): boolean => {
+const isInDescribe = (at: Node, runner: ReadonlyMap<string, string>): boolean => {
   for (let up = at.parent; up !== undefined; up = up.parent)
     if (
       isFunction(up) &&
       ts.isCallExpression(up.parent) &&
-      /^(?:describe|suite)$/.test(up.parent.expression.getText())
+      /^(?:describe|suite)$/.test(runner.get(up.parent.expression.text) ?? "")
     )
       return true;
   return false;
 };
 
 /** What in [node] could loosen a test: this one, or those there were. */
-const loosening = (node: Node, imports: Iterable<Import>): string[] => {
-  const asserts = new Set<string>();
-  /** What node:test gives, by its name here. */
-  const runner = new Map<string, string>();
-  for (const { from, imported, local, isType } of imports)
-    if (!isType && DECIDES.test(from)) {
-      if (from.includes("assert")) asserts.add(local);
-      else runner.set(local, imported);
-    }
+const loosening = (node: Node, imports: readonly Import[]): string[] => {
+  const runner = runnerOf(imports);
+  const asserts = new Set(
+    imports.flatMap(({ from, isType, local }) =>
+      !isType && DECIDES.test(from) && !runner.has(local) ? [local] : [],
+    ),
+  );
   const startsTest = (call: Node): boolean =>
     ts.isCallExpression(call) &&
     (TESTS.has(runner.get(call.expression.text) ?? "") ||
@@ -184,7 +189,9 @@ const loosening = (node: Node, imports: Iterable<Import>): string[] => {
     if (given !== undefined) {
       const isHook = HOOKS.has(property ?? given);
       const isPlain = property === null && TESTS.has(given);
-      return isOnlyCalled(at) && (isPlain || (isHook && isInDescribe(at))) ? null : `uses ${used}`;
+      return isOnlyCalled(at) && (isPlain || (isHook && isInDescribe(at, runner)))
+        ? null
+        : `uses ${used}`;
     }
     if (contexts.has(name)) {
       if (property !== null) return LOOSENS.has(property) ? `uses ${used}` : null;
@@ -213,6 +220,9 @@ const loosening = (node: Node, imports: Iterable<Import>): string[] => {
       const said = why(at);
       if (said !== null) found.push(said);
     }
+    // A function's constructor runs any text as code.
+    if (ts.isPropertyAccessExpression(at) && at.name!.text === "constructor")
+      found.push("uses a constructor property");
     if (!ts.isCallExpression(at)) return;
     if (at.expression.kind === ts.SyntaxKind.ImportKeyword) {
       const [module] = at.arguments;
@@ -257,12 +267,15 @@ export const readAdditions = (
   const now = read(after);
   const refused: string[] = [];
   const usedBefore = new Set<string>();
+  const ownNames = new Set<string>();
   for (const node of old.rest)
     walk(node, (at) => {
       if (isReference(at)) usedBefore.add(at.text);
+      if (ts.isParameter(at) || ts.isVariableDeclaration(at) || ts.isBindingElement(at))
+        ownNames.add(at.name!.text);
     });
   const takesName = (name: string): void => {
-    if (usedBefore.has(name))
+    if (usedBefore.has(name) && !ownNames.has(name))
       refused.push(`gives ${name}, which the tests there were use, a new meaning`);
   };
   for (const name of old.imports.keys())
@@ -274,6 +287,8 @@ export const readAdditions = (
     if (LEADS_AROUND.test(one.from) && !one.isType) refused.push(`imports ${name}`);
     takesName(one.local);
   }
+  const imports = [...now.imports.values()];
+  const runner = runnerOf(imports);
   let next = 0;
   let tests = 0;
   for (const node of now.rest) {
@@ -282,8 +297,8 @@ export const readAdditions = (
       continue;
     }
     const [first = ""] = node.getText().split("\n");
-    refused.push(...loosening(node, now.imports.values()).map((why) => `${first} ${why}`));
-    if (isTestCall(node)) tests += 1;
+    refused.push(...loosening(node, imports).map((why) => `${first} ${why}`));
+    if (isTestCall(node, runner)) tests += 1;
     else if (isDeclaration(node)) declaredBy(node).forEach(takesName);
     else
       refused.push(`${first} is neither a test nor a declaration, so it could change other tests`);
