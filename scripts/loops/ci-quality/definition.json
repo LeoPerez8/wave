@@ -1,0 +1,49 @@
+{
+  "name": "ci-quality",
+  "trackingIssue": 2840,
+  "observing": true,
+  "score": {
+    "name": "% of injected bugs the tests catch",
+    "better": "higher",
+    "target": 90,
+    "noise": 10
+  },
+  "coverage": { "minSamples": 20, "maxAgeDays": 2, "conditions": [] },
+  "inventory": [
+    { "name": "core: flipped comparison", "weight": 21.4, "justified": null },
+    { "name": "core: off by one", "weight": 5.2, "justified": null },
+    { "name": "core: removed condition", "weight": 18.6, "justified": null },
+    { "name": "core: swapped branch", "weight": 7.9, "justified": null },
+    { "name": "core: wrong arithmetic", "weight": 6.7, "justified": null },
+    { "name": "core: wrong constant", "weight": 3.5, "justified": null },
+    { "name": "core: missing fallback", "weight": 3.3, "justified": null },
+    { "name": "core: skipped step", "weight": 4.4, "justified": null },
+    { "name": "scripts: flipped comparison", "weight": 5.9, "justified": null },
+    { "name": "scripts: off by one", "weight": 1.5, "justified": null },
+    { "name": "scripts: removed condition", "weight": 6.4, "justified": null },
+    { "name": "scripts: swapped branch", "weight": 2.4, "justified": null },
+    { "name": "scripts: wrong arithmetic", "weight": 2.2, "justified": null },
+    { "name": "scripts: wrong constant", "weight": 1, "justified": null },
+    { "name": "scripts: missing fallback", "weight": 1.8, "justified": null },
+    { "name": "scripts: skipped step", "weight": 2.8, "justified": null },
+    { "name": "mobile logic", "weight": 78, "justified": null },
+    { "name": "mobile screens", "weight": 62, "justified": null },
+    { "name": "Android native code", "weight": 30, "justified": null },
+    { "name": "packages/client", "weight": 23, "justified": null },
+    { "name": "shell scripts", "weight": 22, "justified": null },
+    { "name": "apps/desktop", "weight": 19, "justified": null },
+    { "name": "apps/sync", "weight": 11, "justified": null },
+    { "name": "dependencies and patches", "weight": 10, "justified": null },
+    { "name": "CI workflows", "weight": 7, "justified": null },
+    { "name": "apps/updates", "weight": 5, "justified": null }
+  ],
+  "hardLimits": [],
+  "emergency": null,
+  "guardMetrics": [
+    { "metric": "falseFailures", "better": "lower", "noise": 3 },
+    { "metric": "ciMinutes", "better": "lower", "noise": 1 }
+  ],
+  "paths": ["packages/core/src/", "scripts/"],
+  "autonomy": { "level": "earned", "mergeOnly": "Added tests, with nothing else changed" },
+  "limits": { "hours": 2, "roundsWithoutGain": 3 }
+}
