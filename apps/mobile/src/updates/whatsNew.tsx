@@ -25,6 +25,7 @@ import { isNowPlayingShown, onNowPlayingShownChange } from "@/nowPlaying/sheet";
 import { CardEntries } from "@/overlay/CardEntries";
 import { isOverlayOpen, onOverlaysChange, openOverlay } from "@/overlay/overlay";
 
+import { followedChannel } from "./followedChannel";
 import { RUNNING_VERSION } from "./runningVersion";
 import { showWhatsNewOn } from "./showWhatsNew";
 import { fetchUpdateService } from "./updatePass";
@@ -47,7 +48,7 @@ const fetchNotes = (
   Effect.gen(function* () {
     const url = whatsNewNotesUrl({
       manifestUrl: Constants.expoConfig?.updates?.url,
-      channel: Updates.channel,
+      channel: followedChannel(),
       from,
       to,
     });

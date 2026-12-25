@@ -21,7 +21,11 @@ interface UpdatePassRunnerOptions {
     readonly get: () => KeptPass | null;
     readonly set: (value: KeptPass | null) => void;
   };
-  readonly channel: string | null;
+  readonly apkChannel: string | null;
+  /** The channel this phone follows, which can differ from the APK's. */
+  readonly followedChannel: () => string | null;
+  /** The manifest comes from Wave's own service, so Expo's requests to it carry the pass. */
+  readonly passesAccepted: boolean;
   readonly setExpoHeaders: (headers: Readonly<Record<string, string>> | null) => void;
   readonly warn: (message: string) => void;
 }
@@ -30,7 +34,9 @@ export const createUpdatePassRunner = ({
   now,
   requestPass,
   kept,
-  channel,
+  apkChannel,
+  followedChannel,
+  passesAccepted,
   setExpoHeaders,
   warn,
 }: UpdatePassRunnerOptions) => {
@@ -52,9 +58,16 @@ export const createUpdatePassRunner = ({
     }
   };
 
-  const clearOverride = (): void => {
+  const expoHeaders = (kept: UpdatePass | null) =>
+    updateRequestHeaders({ channel: followedChannel(), apkChannel, kept, now: now() });
+
+  /**
+   * Between requests Expo keeps the followed channel, never the pass: the next cold start picks
+   * which downloaded bundle may open by it. False when it couldn't be named.
+   */
+  const settleOverride = (): boolean => {
     overrideOwner = undefined;
-    setOverride(null);
+    return setOverride(expoHeaders(null));
   };
 
   const accountChanged = (next: string | null): void => {
@@ -62,7 +75,7 @@ export const createUpdatePassRunner = ({
     account = next;
     pending = undefined;
     lastAttemptAt = null;
-    clearOverride();
+    settleOverride();
     pass = stored?.account === next && stored.pass.expiresAt > now() ? stored.pass : null;
     if (pass === null) kept.set(null);
   };
@@ -109,13 +122,15 @@ export const createUpdatePassRunner = ({
   };
 
   const withExpoHeaders = async <T>(request: () => Promise<T>): Promise<T> => {
-    const headers = updateRequestHeaders({ channel, kept: pass, now: now() });
+    const headers = expoHeaders(passesAccepted ? pass : null);
     if (headers === null) return request();
     // Probe with the placeholder so an older APK never receives the pass in an invalid override.
     canOverride ??= setOverride({ ...headers, [UPDATE_PASS_HEADER]: UPDATE_PASS_PLACEHOLDER });
-    if (!canOverride) return request();
-    if (!setOverride(headers)) {
-      clearOverride();
+    if (!canOverride || !setOverride(headers)) {
+      // The APK's own headers only do while they name the followed channel.
+      if (canOverride ? !settleOverride() : followedChannel() !== apkChannel) {
+        throw new Error("This APK can't ask for the followed update channel");
+      }
       return request();
     }
     const owner = Symbol();
@@ -134,11 +149,19 @@ export const createUpdatePassRunner = ({
       if (safeCode !== null) Object.assign(wrapped, { code: safeCode });
       throw wrapped;
     } finally {
-      if (overrideOwner === owner) clearOverride();
+      if (overrideOwner === owner) settleOverride();
     }
   };
 
   const hasPass = (): boolean => pass !== null && pass.expiresAt > now();
 
-  return { accountChanged, refresh, hasPass, headersFor, withExpoHeaders };
+  return {
+    accountChanged,
+    /** Beta tester changed, or a new JS runtime starts: Expo is told the followed channel. */
+    channelChanged: (): void => void settleOverride(),
+    refresh,
+    hasPass,
+    headersFor,
+    withExpoHeaders,
+  };
 };

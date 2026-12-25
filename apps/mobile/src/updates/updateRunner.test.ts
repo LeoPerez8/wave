@@ -1284,3 +1284,134 @@ describe("the update runner", () => {
     });
   });
 });
+
+describe("a change of the channel this phone follows", () => {
+  /** A step that ends when the test says. */
+  const later = <A>() => {
+    let end: (value: A) => void = () => {};
+    const step = Effect.promise(() => new Promise<A>((resolve) => (end = resolve)));
+    return { step, end: (value: A) => end(value) };
+  };
+
+  it("drops a downloaded bundle and checks at once, inside the 15 minutes", async () => {
+    let checks = 0;
+    const { runner, did, surroundings, settle } = setup({
+      check: Effect.sync(() => ++checks === 1),
+    });
+    runner.reconsider();
+    await settle();
+    assert.equal(runner.buttonLook(), "installNow");
+
+    runner.channelChanged();
+    assert.equal(runner.buttonLook(), "idle");
+    await settle();
+    assert.equal(checks, 2);
+    surroundings.visible = false;
+    runner.reconsider();
+    await settle();
+    assert.deepEqual(did, ["download"], "the other channel's bundle isn't applied");
+  });
+
+  it("drops a downloaded APK, with the tap on it", async () => {
+    let native: NativeUpdate = "downloaded";
+    const { runner, did, settle } = setup({ checkNative: Effect.sync(() => native) });
+    runner.reconsider();
+    await settle();
+    assert.equal(runner.offeredVersion(), "1.3.0");
+    native = "none";
+    runner.requestInstall();
+    runner.channelChanged();
+    assert.equal(runner.offeredVersion(), null);
+    await settle();
+    assert.equal(runner.offeredVersion(), null);
+    assert.deepEqual(did, ["check", "check"]);
+  });
+
+  it("ignores what a check still running finds, and doesn't wait for it", async () => {
+    const old = later<boolean>();
+    let checks = 0;
+    const { runner, did, settle } = setup({
+      check: Effect.suspend(() => (++checks === 1 ? old.step : Effect.succeed(false))),
+    });
+    runner.reconsider();
+    await settle();
+    runner.channelChanged();
+    await settle();
+    assert.equal(checks, 2);
+    old.end(true);
+    await settle();
+    runner.reconsider();
+    await settle();
+    assert.deepEqual(did, []);
+    assert.equal(checks, 2);
+  });
+
+  it("ignores a bundle whose download ends after it", async () => {
+    const old = later<boolean>();
+    let checks = 0;
+    const { runner, did, surroundings, settle } = setup({
+      check: Effect.sync(() => ++checks === 1),
+      download: old.step,
+    });
+    runner.reconsider();
+    await settle();
+    runner.channelChanged();
+    old.end(true);
+    await settle();
+    surroundings.visible = false;
+    runner.reconsider();
+    await settle();
+    assert.equal(checks, 2);
+    assert.deepEqual(did, []);
+    assert.equal(runner.buttonLook(), "idle");
+  });
+
+  it("ignores an APK whose download ends after it, asked for or not", async () => {
+    const old = later<boolean>();
+    let native: NativeUpdate = "available";
+    const { runner, did, notices, settle } = setup({
+      checkNative: Effect.sync(() => native),
+      downloadApk: old.step,
+    });
+    runner.pullToCheck();
+    runner.reconsider();
+    await settle();
+    assert.deepEqual(runner.buttonLook(), { downloading: 0 });
+    native = "none";
+    runner.channelChanged();
+    assert.equal(runner.buttonLook(), "idle");
+    old.end(true);
+    await settle();
+    assert.equal(runner.offeredVersion(), null);
+    assert.deepEqual(did, ["check", "check"]);
+    assert.deepEqual(notices, []);
+  });
+
+  it("keeps to the mobile data rules: an APK found on it waits, unasked", async () => {
+    let native: NativeUpdate = "none";
+    const { runner, did, surroundings, settle } = setup({
+      checkNative: Effect.sync(() => native),
+    });
+    surroundings.network = "metered";
+    runner.reconsider();
+    await settle();
+    native = "available";
+    runner.channelChanged();
+    await settle();
+    assert.deepEqual(did, ["check", "check"]);
+  });
+
+  it("checks once back online when it was made offline", async () => {
+    const { runner, did, surroundings, settle } = setup();
+    runner.reconsider();
+    await settle();
+    surroundings.network = "none";
+    runner.channelChanged();
+    await settle();
+    assert.deepEqual(did, ["check"]);
+    surroundings.network = "unmetered";
+    runner.reconsider();
+    await settle();
+    assert.deepEqual(did, ["check", "check"]);
+  });
+});

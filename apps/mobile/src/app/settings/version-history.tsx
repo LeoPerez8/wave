@@ -21,16 +21,13 @@ import {
 } from "@/settings/SettingsPage";
 import { setSendLogs, useSendLogs } from "@/settings/sendLogs";
 import { useUpdateUnderWay } from "@/updates/appUpdates";
-import { setBetaTester, useBetaTester } from "@/updates/betaTester";
+import { setBetaTester } from "@/updates/betaTester";
+import { useFollowedChannel } from "@/updates/followedChannel";
 import { RUNNING_VERSION } from "@/updates/runningVersion";
 import { setShowWhatsNew, useShowWhatsNew } from "@/updates/showWhatsNew";
 import { UpdateCheckRefreshControl } from "@/updates/UpdateCheckRefreshControl";
 import { VersionHistoryStrip } from "@/updates/VersionHistoryStrip";
-import {
-  VERSION_HISTORY_CHANNEL,
-  useVersionHistory,
-  versionHistory,
-} from "@/updates/versionHistory";
+import { useVersionHistory, versionHistory } from "@/updates/versionHistory";
 
 /** One release: its version (with "Current" on the running one), its date, then its lines. */
 function Release({ entry }: { entry: VersionHistoryEntry }) {
@@ -108,11 +105,14 @@ const stallJsThread = (): void => {
   }, 0);
 };
 
-/** The Updates section: Show What's New and its note (docs/spec.md, What's New). */
+/**
+ * The Updates section: Show What's New and Beta tester with their notes (docs/spec.md, What's New
+ * and Beta tester). A build that follows no channel, with updates off, has no Beta tester.
+ */
 function UpdatesSection() {
   const { strings } = useLocalisation();
   const on = useShowWhatsNew();
-  const beta = useBetaTester();
+  const channel = useFollowedChannel();
   return (
     <View>
       <SettingsSectionHeading>{strings.versionHistory.updatesHead}</SettingsSectionHeading>
@@ -123,13 +123,17 @@ function UpdatesSection() {
       />
       <Hairline />
       <SettingsNote>{strings.versionHistory.showWhatsNewNote}</SettingsNote>
-      <SettingsSwitch
-        label={strings.versionHistory.betaTester}
-        value={beta}
-        onValueChange={setBetaTester}
-      />
-      <Hairline />
-      <SettingsNote>{strings.versionHistory.betaTesterNote}</SettingsNote>
+      {channel !== null && (
+        <>
+          <SettingsSwitch
+            label={strings.versionHistory.betaTester}
+            value={channel === "ti"}
+            onValueChange={setBetaTester}
+          />
+          <Hairline />
+          <SettingsNote>{strings.versionHistory.betaTesterNote}</SettingsNote>
+        </>
+      )}
     </View>
   );
 }
@@ -195,7 +199,7 @@ function DiagnosticsSection() {
 
 /**
  * Settings › Version History, which the About Wave row opens: the Updates section (Show What's
- * New), the Logs section (Send logs to Leo, Save Logs and Export Logs), then the channel's releases newest first, as Core's
+ * New and Beta tester), the Logs section (Send logs to Leo, Save Logs and Export Logs), then the channel's releases newest first, as Core's
  * `versionHistoryEntries` lays them out. It opens with the last list read,
  * kept on the phone, and reads the history again; that list stays while it
  * does and when the read fails, so "Couldn't load" shows only with nothing kept. The read
@@ -206,6 +210,7 @@ function DiagnosticsSection() {
 export default function VersionHistoryScreen() {
   const { language, strings } = useLocalisation();
   const { status, releases } = useVersionHistory();
+  const channel = useFollowedChannel();
   // Read as one value, so a download's percent redraws the strip alone.
   const stripShown = useUpdateUnderWay();
   useScreenContent(true);
@@ -220,7 +225,7 @@ export default function VersionHistoryScreen() {
       : versionHistoryEntries({
           releases,
           runningVersion: RUNNING_VERSION,
-          channel: VERSION_HISTORY_CHANNEL,
+          channel,
           language,
         });
   const failed = status === "failed" && (entries === null || entries.length === 0);

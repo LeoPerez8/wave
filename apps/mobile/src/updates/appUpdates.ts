@@ -5,6 +5,7 @@
  */
 import {
   formatStorageSize,
+  goesBackAcrossChannels,
   latestApkUrl,
   nativeUpdateIsNew,
   playerKeepsPlaying,
@@ -34,10 +35,17 @@ import { showToast } from "@/overlay/toast";
 import { playbackState } from "@/playback/Player";
 import { prepareReload, reloadFailed } from "@/playback/reloadResume";
 
+import { followedChannel } from "./followedChannel";
+import { RUNNING_VERSION } from "./runningVersion";
 import { createUpdateRunner } from "./updateRunner";
 import { freeTurnEffect } from "@/lib/backgroundWork";
 import { namedWork } from "@/lib/stepped";
-import { fetchUpdateService, prepareUpdatePass, withExpoUpdatePass } from "./updatePass";
+import {
+  fetchUpdateService,
+  prepareUpdatePass,
+  tellExpoFollowedChannel,
+  withExpoUpdatePass,
+} from "./updatePass";
 
 /** How long the service gets to say which APK is the newest. */
 const APK_CHECK_TIMEOUT = "15 seconds";
@@ -118,6 +126,7 @@ const fetchLatestApk = (
   installer: NonNullable<typeof WaveSelfInstall>,
 ): Effect.Effect<LatestApk | null, unknown> =>
   Effect.tryPromise(async (signal) => {
+    const channel = followedChannel();
     const response = await fetchUpdateService(url, signal);
     // The channel hasn't published one yet.
     if (response.status === 404) return null;
@@ -126,17 +135,24 @@ const fetchLatestApk = (
     if (signed === null) return refuseApk("the metadata has no signature");
     const check = await installer.checkApkMetadata(signed.metadata, signed.signature);
     if (check !== "valid") return refuseApk(`the metadata's signature check said ${check}`);
-    return (
-      readLatestApk(signed.metadata, Updates.channel) ??
-      refuseApk("the signed metadata is unusable")
-    );
+    return readLatestApk(signed.metadata, channel) ?? refuseApk("the signed metadata is unusable");
   }).pipe(Effect.timeout(APK_CHECK_TIMEOUT));
 
-const checkNative: Effect.Effect<NativeUpdate, unknown> = Effect.suspend(() => {
-  const url = latestApkUrl({
-    manifestUrl: Constants.expoConfig?.updates?.url,
-    channel: Updates.channel,
+/** Whether a version is below the running one, which came from the channel this phone left. */
+const goesBack = (offeredVersion: string | null): boolean =>
+  goesBackAcrossChannels({
+    runningVersion: RUNNING_VERSION,
+    channel: followedChannel(),
+    offeredVersion,
   });
+
+/** The version a manifest's app config names; null when it has none. */
+const manifestVersion = (manifest: Updates.Manifest): string | null =>
+  "extra" in manifest ? (manifest.extra?.expoClient?.version ?? null) : null;
+
+const checkNative: Effect.Effect<NativeUpdate, unknown> = Effect.suspend(() => {
+  const channel = followedChannel();
+  const url = latestApkUrl({ manifestUrl: Constants.expoConfig?.updates?.url, channel });
   const installedRuntimeVersion = Updates.runtimeVersion;
   if (WaveSelfInstall === null || url === null || !installedRuntimeVersion) {
     return Effect.succeed<NativeUpdate>("none");
@@ -145,8 +161,10 @@ const checkNative: Effect.Effect<NativeUpdate, unknown> = Effect.suspend(() => {
   return fetchLatestApk(url, installer).pipe(
     Effect.andThen((latest) =>
       Effect.tryPromise(async (): Promise<NativeUpdate> => {
+        // A late answer from the channel this phone has left.
+        if (followedChannel() !== channel) return "none";
         latestApk = latest;
-        if (latest === null) return "none";
+        if (latest === null || goesBack(latest.version)) return "none";
         const installedVersion = await installer.installedVersion();
         if (!nativeUpdateIsNew({ installedRuntimeVersion, installedVersion, latest })) {
           return "none";
@@ -190,7 +208,7 @@ const askMobileData = (): Promise<boolean> => {
 const runner = createUpdateRunner({
   client: {
     check: Effect.tryPromise(() => withExpoUpdatePass(Updates.checkForUpdateAsync)).pipe(
-      Effect.map((result) => result.isAvailable),
+      Effect.map((result) => result.isAvailable && !goesBack(manifestVersion(result.manifest))),
     ),
     download: Effect.tryPromise(() => withExpoUpdatePass(Updates.fetchUpdateAsync)).pipe(
       Effect.map((result) => result.isNew || result.isRollBackToEmbedded),
@@ -281,6 +299,14 @@ export const pullToCheckForUpdates = (): void => {
 export const tapInstallNow = (): void => {
   runner.tapInstallNow();
   reconsiderWithFreshAccess();
+};
+
+/** After Beta tester changed the channel this phone follows. */
+export const followNewChannel = (): void => {
+  latestApk = null;
+  WaveSelfInstall?.stopApk();
+  tellExpoFollowedChannel();
+  runner.channelChanged();
 };
 
 /** What the update action shows: a check running, a download's percentage, or Install Now. */

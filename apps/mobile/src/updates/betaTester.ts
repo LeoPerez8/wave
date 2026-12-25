@@ -1,16 +1,19 @@
-import * as Updates from "expo-updates";
+import { appLog } from "@/log/appLog";
 
-import { persistedSetting } from "@/lib/persistedSetting";
+import { followNewChannel } from "./appUpdates";
+import { betaTesterChoice, followedChannel } from "./followedChannel";
+import { versionHistory } from "./versionHistory";
 
 /**
- * Beta tester (Settings › Version History): whether this phone follows the `ti` channel. Kept on
- * this phone alone, and starts as the APK's own channel.
+ * Beta tester (Settings › Version History): whether this phone follows the `ti` channel. A change
+ * drops what the other channel offered and looks at the new one at once.
  */
-const betaTester = persistedSetting<boolean>({
-  key: "updates.betaTester",
-  read: (stored) => (stored === null ? Updates.channel === "ti" : stored === "1"),
-  write: (on) => (on ? "1" : "0"),
-});
-
-export const setBetaTester = betaTester.set;
-export const useBetaTester = betaTester.useValue;
+export const setBetaTester = (on: boolean): void => {
+  const before = followedChannel();
+  betaTesterChoice.set(on);
+  const channel = followedChannel();
+  if (channel === before) return;
+  appLog("info", "WaveUpdates", `This phone now follows the ${channel} channel`);
+  followNewChannel();
+  versionHistory.startOver();
+};

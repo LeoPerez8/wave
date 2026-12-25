@@ -375,6 +375,7 @@ Every translation ticket follows it, so one English term always gets the same Po
 | Send to Leo / Save Logs (render-error screen)                                   | Enviar para o Leo / Salvar logs                                                 |
 | Send logs to Leo (Version History)                                              | Enviar logs para o Leo                                                          |
 | Updates, Show What's New (Version History)                                      | Atualizações, Mostrar novidades                                                 |
+| Beta tester (Version History)                                                   | Beta tester                                                                     |
 | Install Now (Settings' Version History row)                                     | Instalar agora                                                                  |
 | Check for updates (the tab card's button)                                       | Procurar atualizações                                                           |
 | Update ready (Version History's strip)                                          | Atualização pronta                                                              |

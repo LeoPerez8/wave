@@ -5,6 +5,7 @@
 
 import { formatDate } from "./formatting.ts";
 import { catalogueOf, type AppLanguage } from "./localisation.ts";
+import { releaseChannelOf } from "./updateChannel.ts";
 import { channelServiceUrl, versionOrder, type UpdateButtonLook } from "./updatePolicy.ts";
 import { answerReleases, readPublishedRelease, type PublishedRelease } from "./whatsNew.ts";
 
@@ -99,9 +100,6 @@ const dateLabel = (date: number | null, language: AppLanguage): string | null =>
     ? null
     : formatDate(language, date, { day: "numeric", month: "long", year: "numeric" });
 
-/** The channel a version was released on: `-ti` versions on ti, the others on main. */
-const channelOf = (version: string): "ti" | "main" => (version.endsWith("-ti") ? "ti" : "main");
-
 /**
  * The page's releases: only the channel's own, so a promoted version's lines don't show twice, and
  * newest first.
@@ -115,13 +113,13 @@ export const versionHistoryEntries = ({
   readonly releases: readonly DatedRelease[];
   /** The version the running bundle is; null when it can't tell. */
   readonly runningVersion: string | null;
-  /** The APK's channel. */
+  /** The channel this phone follows. */
   readonly channel: string | null;
   readonly language: AppLanguage;
 }): readonly VersionHistoryEntry[] => {
   const strings = catalogueOf(language).whatsNew;
   return releases
-    .filter((release) => channelOf(release.version) === channel)
+    .filter((release) => releaseChannelOf(release.version) === channel)
     .map((release) => ({ release, order: versionOrder(release.version) }))
     .filter((it): it is { release: DatedRelease; order: number } => it.order !== null)
     .sort((a, b) => b.order - a.order)

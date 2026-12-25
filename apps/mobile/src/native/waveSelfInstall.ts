@@ -38,6 +38,8 @@ declare class WaveSelfInstallModule extends NativeModule<WaveSelfInstallEvents> 
     sha256: string,
     allowMetered: boolean,
   ): Promise<boolean>;
+  /** Ends a download still running, and an install Android hasn't been handed yet. */
+  stopApk(): void;
   /**
    * Hands the APK to Android, once its SHA-256 matches. Its answer reaches the app log; on success
    * this process is gone.
