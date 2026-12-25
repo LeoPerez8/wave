@@ -1,7 +1,8 @@
 /**
  * The Song Details card (canvas scenarios, #2876), over Songs: a made-up song with a file and
  * everything there is to say of it, and a streamed one never played. Their genres, plays and dates
- * are saved as the app saves them, so the card reads them as it does on a phone.
+ * are saved as the app saves them, so the card reads them as it does on a phone. The background
+ * lookups go off first: these songs don't exist.
  */
 import type { GenreDecision, SongEditAction } from "@wave/core";
 
@@ -41,6 +42,8 @@ const PROBABLY_TRAP: GenreDecision = {
 /** Saves the made-up songs, one of them in Trap so that genre has a page. */
 const saveSongs = async (): Promise<void> => {
   await releaseNoticeSaid();
+  const { setLyricsAndGenreLookupsEnabled } = await import("@/settings/lyricsAndGenre");
+  setLyricsAndGenreLookupsEnabled(false);
   await saveMadeUpSongs("Wave", [
     { ...SONG, genre: "Rock", trackNumber: 1, durationMs: 200_000 },
     { ...TRAP_SONG, genre: "Trap", trackNumber: 2, durationMs: 180_000 },
