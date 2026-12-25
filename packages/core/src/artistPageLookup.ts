@@ -11,6 +11,7 @@ import { identityKey } from "./library.ts";
 import { readStoredTuples, storedTuples, withLatest } from "./storedJson.ts";
 import {
   ytArtistAbout,
+  ytArtistChannelDue,
   ytArtistQuery,
   type YtArtistAbout,
   type YtArtistCandidate,
@@ -54,7 +55,8 @@ const reached = (since: number, wait: number): boolean => since >= 0 && since >=
  * looked up is due; "no match" is tried again after a week and a lookup that
  * got no answer after a day (the artist-photo lookup's schedule,
  * `ARTIST_PHOTO_RETRY_MS`); a kept page is read again once it's 30 days old
- * (`ARTIST_PAGE_KEPT_MS`), or when it was saved before Wave read the About.
+ * (`ARTIST_PAGE_KEPT_MS`), or when it was saved before Wave read the About
+ * or the channel id its awards want (`ytArtistChannelDue`).
  */
 export const artistPageLookupDue = ({
   name,
@@ -73,7 +75,11 @@ export const artistPageLookupDue = ({
   if (saved === null) return true;
   const since = now - saved.checkedAt;
   if (saved.outcome === "unmatched") return reached(since, ARTIST_PHOTO_RETRY_MS.unmatched);
-  return saved.page.description === undefined || reached(since, ARTIST_PAGE_KEPT_MS);
+  return (
+    saved.page.description === undefined ||
+    ytArtistChannelDue(saved.page) ||
+    reached(since, ARTIST_PAGE_KEPT_MS)
+  );
 };
 
 /**

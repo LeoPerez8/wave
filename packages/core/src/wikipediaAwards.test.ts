@@ -43,8 +43,15 @@ describe("wikipediaAwardsTitle", () => {
   test("no article is no title, an answer that isn't SPARQL's can't be read", () => {
     assert.deepEqual(wikipediaAwardsTitle({ results: { bindings: [] } }), { status: "none" });
     assert.deepEqual(wikipediaAwardsTitle("<html>"), { status: "unreadable" });
-    assert.equal(wikipediaAwardsTitleQuery("Q1 } DELETE"), null);
-    assert.match(wikipediaAwardsTitleQuery("Q7857806")!, /wd:Q7857806/);
+    assert.equal(wikipediaAwardsTitleQuery({ item: "Q1 } DELETE" }), null);
+    assert.match(wikipediaAwardsTitleQuery({ item: "Q7857806" })!, /wd:Q7857806/);
+  });
+
+  test("asks by the YouTube channel ids alone, each once, and sends none that isn't an id", () => {
+    const id = "UCsRM0YB_dabtEPGPTKo-gcw";
+    const query = wikipediaAwardsTitleQuery({ channelIds: [id, id, "", 'UC" } ?x ?y ?z { "'] })!;
+    assert.match(query, /VALUES \?channel \{ "UCsRM0YB_dabtEPGPTKo-gcw" \}/);
+    assert.equal(wikipediaAwardsTitleQuery({ channelIds: ["", 'UC" }'] }), null);
   });
 
   test("asks Wikipedia for the page's wikitext by its title alone", () => {

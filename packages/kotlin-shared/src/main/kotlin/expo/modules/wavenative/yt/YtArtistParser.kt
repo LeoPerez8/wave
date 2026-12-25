@@ -54,6 +54,11 @@ data class YtArtistPage(
   val subscribers: String? = null,
   /** The view count as YouTube Music presents it. */
   val views: String? = null,
+  /**
+   * The artist's own channel, the one Subscribe follows: a page's browse id is
+   * often YouTube Music's channel for the artist instead. Null when the page has none.
+   */
+  val channelId: String? = null,
 ) {
   fun toMap(): Map<String, Any?> =
     mapOf(
@@ -67,6 +72,7 @@ data class YtArtistPage(
       "description" to description,
       "subscribers" to subscribers,
       "views" to views,
+      "channelId" to channelId,
     )
 }
 
@@ -201,6 +207,8 @@ object YtArtistParser {
       description = description,
       subscribers = subscribers,
       views = views,
+      channelId = header.path("subscriptionButton", "subscribeButtonRenderer", "channelId").string
+        ?.takeIf(String::isNotEmpty),
     )
   }
 
