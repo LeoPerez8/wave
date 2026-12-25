@@ -65,7 +65,8 @@ export const linkPath = (from: string, path: string): string => {
 };
 
 /** The pages only the Library stack has, by the folder they live in. */
-export type LibraryPage = "smart" | "yt-album" | "yt-playlist" | "yt-artist" | "discover-mix";
+export type LibraryPage =
+  "smart" | "smart-taken-out" | "yt-album" | "yt-playlist" | "yt-artist" | "discover-mix";
 
 /** The path of [page] [id], always on the Library stack. */
 export const libraryPagePath = (page: LibraryPage, id: string): string =>

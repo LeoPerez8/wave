@@ -27,6 +27,7 @@ const LIMITS: Record<string, number> = {
   "docs/spec/magic-queue.md": 4150,
   "docs/spec/dj.md": 4550,
   "docs/spec/discover.md": 4350,
+  "docs/spec/smart-playlists.md": 1500,
   "docs/spec/playlist-recommendations.md": 4100,
   "docs/spec/party-requests.md": 800,
   "docs/spec/lyrics.md": 5350,

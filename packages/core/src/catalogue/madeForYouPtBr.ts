@@ -1,3 +1,4 @@
+import { formatNumber } from "../formatting.ts";
 import type { madeForYouEn, ThrowbackDay } from "./madeForYouEn.ts";
 
 const MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
@@ -57,6 +58,7 @@ export const madeForYouPtBr: typeof madeForYouEn = {
       : count === 1
         ? "Sem conexão: toca só a 1 da Biblioteca"
         : `Sem conexão: tocam só as ${count} da Biblioteca`,
+  notHere: (count) => `${formatNumber("pt-BR", count)} ${count === 1 ? "ausente" : "ausentes"}`,
   releaseLine: (type, day, month) =>
     `${type === "single" ? "Single" : type === "ep" ? "EP" : "Álbum"} · ${day} ${month}`,
   gone: {
@@ -65,6 +67,17 @@ export const madeForYouPtBr: typeof madeForYouEn = {
   },
   showInPlaylists: "Mostrar em Playlists",
   removeFromPlaylists: "Tirar de Playlists",
+  takenOut: {
+    toast: (name) => `Tirada de ${name}`,
+    full: (name) => `Não dá para tirar mais músicas de ${name}. Restaure algumas antes.`,
+    title: "Tiradas desta playlist",
+    removedOn: (date) => `Tirada em ${date}`,
+    restore: "Restaurar",
+    empty: "Esvaziar lista",
+    emptyQuestion: "Esvaziar a lista?",
+    emptyMessage: (name) => `Todas estas músicas podem voltar para ${name}.`,
+    actions: "Ações da lista",
+  },
   actions: "Ações da playlist inteligente",
   card: {
     title: "Playlists inteligentes",

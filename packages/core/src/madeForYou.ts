@@ -16,8 +16,21 @@ import type { Catalogue } from "./catalogueEn.ts";
 import type { FollowRelease, ReleaseSong, ReleaseType } from "./followedArtists.ts";
 import { formatDateParts } from "./formatting.ts";
 import { inYourOrbitWindow } from "./inYourOrbit.ts";
+import { byAdded, dailyDrawScore, localDayStart, monthsBefore } from "./madeForYouDays.ts";
 import type { AppLanguage } from "./localisation.ts";
 import type { PlayContext } from "./playEvents.ts";
+import { withoutTakenOut, type MadeForYouTakenOut } from "./smartTakenOut.ts";
+import {
+  isSmartRulesId,
+  ownSmartRules,
+  smartRulesDescription,
+  smartRulesEmpty,
+  smartRulesPick,
+  SMART_RULES_IDS,
+  type SmartRulesId,
+  type SmartSong,
+  type StoredSmartRules,
+} from "./smartRules.ts";
 import { rankEntityPlays, type EntityPlayTotals, type StatsWindow } from "./stats.ts";
 import { isFiniteNumber, isRecord, readStoredRecord } from "./storedJson.ts";
 import type { YtAlbumSong } from "./ytDiscover.ts";
@@ -228,6 +241,24 @@ export interface MadeForYouInputs<S extends MadeForYouSong, Y = never> {
    */
   readonly chart: readonly MadeForYouChartEntry<Y>[] | null;
   readonly chartCopies: MadeForYouChartCopies<S>;
+  /**
+   * The songs taken out of Forgotten favorites, Just arrived and Never played
+   * (`smartTakenOut.ts`): each never enters that playlist, and with a limit the
+   * next song takes its place. None by default.
+   */
+  readonly takenOut?: MadeForYouTakenOut | undefined;
+  /**
+   * The owner's rules for Forgotten favorites, Just arrived and Never played
+   * (`parseSmartRules`), by id: one with none, or with its original rules,
+   * follows its original rules on the reads above.
+   */
+  readonly smartRules?: Partial<Record<SmartRulesId, StoredSmartRules | null>> | undefined;
+  /**
+   * Every Library song's light row (missing ones too), which a playlist with
+   * the owner's rules picks from; its picks' full rows are in [rows]. Read
+   * only while one has them; undefined before (such a playlist is "loading").
+   */
+  readonly smartSongs?: readonly SmartSong[] | undefined;
 }
 
 /** New releases for you: the release a song belongs to; each release's first song carries its line. */
@@ -246,6 +277,11 @@ export type MadeForYouEntry<S, Y> = MadeForYouTrack<S, Y> & {
   readonly plays?: number;
   /** Global top: its place on the chart. */
   readonly position?: number;
+  /**
+   * Forgotten favorites, Just arrived and Never played: the Library song's recording key, which
+   * takes it out of the playlist (`takeOutKeyOf`); absent while it has none.
+   */
+  readonly recordingKey?: string;
 };
 
 /** A playlist as the rules leave it: its songs in its order. */
@@ -254,6 +290,11 @@ export interface MadeForYouPlaylist<S, Y = never> {
   /** "loading": one that reads the network, before its first answer (no songs then). */
   readonly status: "ready" | "loading";
   readonly songs: readonly MadeForYouEntry<S, Y>[];
+  /**
+   * The owner's rules it was worked out by (Forgotten favorites, Just arrived
+   * or Never played's, `smartRules.ts`); absent while it follows Wave's own.
+   */
+  readonly rules?: StoredSmartRules;
 }
 
 const ARRIVED_DAYS = 30;
@@ -263,17 +304,7 @@ const FORGOTTEN_MONTHS = 6;
 /** How many songs New releases for you, Forgotten favorites and Never played hold at most. */
 const LIST_LIMIT = 50;
 
-/** Newest added first, then the id: every order's last tie-break. */
-const byAdded = (a: MadeForYouSong, b: MadeForYouSong): number =>
-  b.addedAt - a.addedAt || a.id - b.id;
-
 const library = <S, Y>(track: S): MadeForYouTrack<S, Y> => ({ source: "library", track });
-
-/** Local midnight [days] days before [now]'s day: daylight saving moves nothing. */
-const localDayStart = (now: number, days = 0): number => {
-  const today = new Date(now);
-  return new Date(today.getFullYear(), today.getMonth(), today.getDate() - days).getTime();
-};
 
 /**
  * Where Just arrived starts at [now]: local midnight of today minus 30
@@ -283,19 +314,6 @@ export const justArrivedFrom = (now: number): number => localDayStart(now, ARRIV
 
 /** Local midnight of [now]'s day: the day Never played's pick and seed belong to. */
 export const madeForYouToday = (now: number): number => localDayStart(now);
-
-/**
- * The local day [months] calendar months before [now]'s, a day that month
- * lacks becoming its last (31 Aug − 6 months = 28 Feb; 29 Feb − 12 = 28 Feb):
- * its year, month (below 0 for an earlier year, as `Date` takes it) and day.
- */
-const monthsBefore = (now: number, months: number) => {
-  const today = new Date(now);
-  const year = today.getFullYear();
-  const month = today.getMonth() - months;
-  const lastDay = new Date(year, month + 1, 0).getDate();
-  return { year, month, day: Math.min(today.getDate(), lastDay) };
-};
 
 /**
  * Where Forgotten favorites' activity must end at [now]: local midnight after
@@ -308,6 +326,14 @@ export const forgottenFavoritesBefore = (now: number): number => {
   return new Date(year, month, day + 1).getTime();
 };
 
+/** What Forgotten favorites and Never played read: the light rows, the dislikes, the songs taken out. */
+type ListeningInputs = Pick<MadeForYouInputs<MadeForYouSong>, "now" | "listening" | "disliked"> &
+  Partial<Pick<MadeForYouInputs<MadeForYouSong>, "takenOut">>;
+
+/** The light rows the playlist [id] picks from: the songs taken out of it left out. */
+const listeningOf = (id: MadeForYouId, inputs: ListeningInputs): readonly MadeForYouListening[] =>
+  withoutTakenOut(id, inputs.listening, inputs.takenOut, (song) => song.recordingKey);
+
 /** A song's last activity, for Forgotten favorites: its latest counted play, else its star. */
 const lastActivity = (song: MadeForYouListening): number | null =>
   song.lastCountedAt ?? song.starredAt;
@@ -317,11 +343,9 @@ const lastActivity = (song: MadeForYouListening): number | null =>
  * months ago or more (yesterday's never-played favorite isn't forgotten),
  * oldest activity first, up to 50.
  */
-const forgottenPick = (
-  inputs: Pick<MadeForYouInputs<MadeForYouSong>, "now" | "listening" | "disliked">,
-): MadeForYouListening[] => {
+const forgottenPick = (inputs: ListeningInputs): MadeForYouListening[] => {
   const before = forgottenFavoritesBefore(inputs.now);
-  return inputs.listening
+  return listeningOf("forgotten-favorites", inputs)
     .flatMap((song) => {
       const last = lastActivity(song);
       return song.starredAt === null || last === null || last >= before || inputs.disliked(song)
@@ -492,24 +516,6 @@ const throwbackSteps = <Y extends MadeForYouStream>(
   });
 };
 
-/** A string's hash, an unsigned 32-bit number (FNV-1a): Never played's daily draw. */
-const hash = (text: string): number => {
-  let value = 0x81_1c_9d_c5;
-  for (let index = 0; index < text.length; index++) {
-    value ^= text.charCodeAt(index);
-    value = Math.imul(value, 0x01_00_01_93);
-  }
-  return value >>> 0;
-};
-
-/** [ms]'s local day as `2026-12-19`, the same on every phone: Never played's seed. */
-const daySeed = (ms: number): string => {
-  const date = new Date(ms);
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${date.getFullYear()}-${month}-${day}`;
-};
-
 /**
  * Never played: songs with no counted play before today (one first played
  * today stays until tomorrow). Each day's pick scores every candidate
@@ -517,19 +523,16 @@ const daySeed = (ms: number): string => {
  * 50 lowest in that order: the same all day, the same on two phones with the
  * same Library, and a song added mid-day swaps at most one.
  */
-const neverPlayedPick = (
-  inputs: Pick<MadeForYouInputs<MadeForYouSong>, "now" | "listening" | "disliked">,
-): MadeForYouListening[] => {
+const neverPlayedPick = (inputs: ListeningInputs): MadeForYouListening[] => {
   const today = madeForYouToday(inputs.now);
-  const seed = daySeed(inputs.now);
-  return inputs.listening
+  return listeningOf("never-played", inputs)
     .filter(
       (song) =>
         (song.lastCountedAt === null ||
           (song.lastCountedAt >= today && !song.countedBeforeToday)) &&
         !inputs.disliked(song),
     )
-    .map((song) => ({ song, score: hash(seed + (song.recordingKey ?? `#${song.id}`)) }))
+    .map((song) => ({ song, score: dailyDrawScore(inputs.now, song) }))
     .sort((a, b) => a.score - b.score || byAdded(a.song, b.song))
     .slice(0, LIST_LIMIT)
     .map(({ song }) => song);
@@ -537,14 +540,16 @@ const neverPlayedPick = (
 
 /**
  * The Library songs whose full rows Forgotten favorites, Never played and
- * Throwbacks need at [inputs.now], by id: up to 100 for the first two, and
+ * Throwbacks need at [inputs.now], by id: up to 100 for the first two (by
+ * the owner's rules when they have some, phase 1's picks then left out), and
  * each Throwbacks step's first 25 Library songs (its streamed songs need no
  * row, and may leave once their dislikes are known): bounded by the steps,
  * whatever the Library's size.
  */
 export const madeForYouSongsToRead = <Y extends MadeForYouStream = never>(
-  inputs: Pick<MadeForYouInputs<MadeForYouSong, Y>, "now" | "listening" | "disliked"> &
-    ThrowbackInputs<Y>,
+  inputs: ListeningInputs &
+    ThrowbackInputs<Y> &
+    Pick<MadeForYouInputs<MadeForYouSong, Y>, "smartRules" | "smartSongs">,
 ): number[] => [
   ...new Set([
     ...throwbackSteps(inputs).flatMap((step) =>
@@ -552,20 +557,88 @@ export const madeForYouSongsToRead = <Y extends MadeForYouStream = never>(
         .flatMap(({ track }) => (track.source === "library" ? [track.track.id] : []))
         .slice(0, THROWBACK_LIMIT),
     ),
-    ...forgottenPick(inputs).map((song) => song.id),
-    ...neverPlayedPick(inputs).map((song) => song.id),
+    // A playlist that follows the owner's rules reads nothing of phase 1's for itself.
+    ...[
+      ...(ownedRules(inputs, "forgotten-favorites") === null ? forgottenPick(inputs) : []),
+      ...(ownedRules(inputs, "never-played") === null ? neverPlayedPick(inputs) : []),
+      ...SMART_RULES_IDS.flatMap((id) => ownedPick(inputs, id) ?? []),
+    ].map((song) => song.id),
   ]),
 ];
 
-/** [picked]'s full rows in its order; one not read yet is left out. */
+/**
+ * Whether Made for you needs the light listening read (`MadeForYouListening`): only while
+ * Forgotten favorites or Never played follows Wave's own rules, which pick from it.
+ */
+export const madeForYouReadsListening = (
+  smartRules: MadeForYouInputs<MadeForYouSong>["smartRules"],
+): boolean =>
+  ownedRules({ smartRules }, "forgotten-favorites") === null ||
+  ownedRules({ smartRules }, "never-played") === null;
+
+/** The owner's rules [id] follows; null while its original rules run. */
+const ownedRules = (
+  inputs: Pick<MadeForYouInputs<MadeForYouSong, unknown>, "smartRules">,
+  id: SmartRulesId,
+): StoredSmartRules | null => ownSmartRules(id, inputs.smartRules?.[id]);
+
+/**
+ * What the owner's rules for [id] pick at [inputs.now] from the Library's
+ * light rows, in its order, the songs taken out of it left out before the
+ * limit (the next song takes their place); null when it follows its original
+ * rules, has a newer Wave's rules, or the light rows aren't read yet.
+ */
+const ownedPick = (
+  inputs: Pick<
+    MadeForYouInputs<MadeForYouSong, unknown>,
+    "now" | "disliked" | "smartRules" | "smartSongs" | "takenOut"
+  >,
+  id: SmartRulesId,
+): SmartSong[] | null => {
+  const rules = ownedRules(inputs, id);
+  if (rules === null || rules.kind === "newer" || inputs.smartSongs === undefined) return null;
+  const songs = withoutTakenOut(
+    id,
+    inputs.smartSongs,
+    inputs.takenOut,
+    (song) => song.recordingKey,
+  );
+  return smartRulesPick(rules.rules, songs, inputs.now, inputs.disliked);
+};
+
+/**
+ * The editable playlist [id]: its [original] list while it follows its
+ * original rules; else what the owner's rules pick, nothing for a newer
+ * Wave's rules (rather than a wrong list), and "loading" before the light
+ * rows are read.
+ */
+const ruled = <S extends MadeForYouSong, Y>(
+  inputs: MadeForYouInputs<S, Y>,
+  id: SmartRulesId,
+  original: MadeForYouPlaylist<S, Y>,
+): MadeForYouPlaylist<S, Y> => {
+  const rules = ownedRules(inputs, id);
+  if (rules === null) return original;
+  if (rules.kind === "newer") return { id, status: "ready", songs: [], rules };
+  const picked = ownedPick(inputs, id);
+  return picked === null
+    ? { id, status: "loading", songs: [], rules }
+    : { id, status: "ready", songs: withRows<S, Y>(picked, inputs.rows), rules };
+};
+
+/** [picked]'s full rows in its order, with their recording keys; one not read yet is left out. */
 const withRows = <S extends MadeForYouSong, Y>(
   picked: readonly MadeForYouListening[],
   rows: ReadonlyMap<number, S>,
-): MadeForYouTrack<S, Y>[] =>
+): MadeForYouEntry<S, Y>[] =>
   picked.flatMap((song) => {
     const row = rows.get(song.id);
-    return row === undefined ? [] : [library<S, Y>(row)];
+    return row === undefined ? [] : [keyed<S, Y>(row, song.recordingKey)];
   });
+
+/** A Library song of a playlist songs are taken out of, with its recording key when it has one. */
+const keyed = <S, Y>(track: S, recordingKey: string | null | undefined): MadeForYouEntry<S, Y> =>
+  recordingKey == null ? library<S, Y>(track) : { ...library<S, Y>(track), recordingKey };
 
 /**
  * Global top: the chart's places 1 to 50 in its order, each with its place. A
@@ -609,10 +682,13 @@ const justArrived = <S extends MadeForYouSong, Y>(
   inputs: MadeForYouInputs<S, Y>,
 ): MadeForYouPlaylist<S, Y> => {
   const from = justArrivedFrom(inputs.now);
-  const songs = inputs.arrived
+  const keys = inputs.takenOut?.arrivedKeys;
+  const songs = withoutTakenOut("just-arrived", inputs.arrived, inputs.takenOut, (song) =>
+    keys?.get(song.id),
+  )
     .filter((song) => song.addedAt >= from && !inputs.disliked(song))
     .sort(byAdded)
-    .map((song) => library<S, Y>(song));
+    .map((song) => keyed<S, Y>(song, keys?.get(song.id)));
   return { id: "just-arrived", status: "ready", songs };
 };
 
@@ -807,11 +883,8 @@ const throwbacks = <S extends MadeForYouSong, Y extends MadeForYouStream>(
     }),
   }));
 
-/**
- * Every playlist of Made for you at [inputs.now], in Home's order, songs or
- * none: Throwbacks' steps that exist (the most recent first), then the others.
- */
-export const madeForYouPlaylists = <S extends MadeForYouSong, Y extends MadeForYouStream = never>(
+/** Every playlist of Made for you by Wave's own rules, in Home's order. */
+const fixedPlaylists = <S extends MadeForYouSong, Y extends MadeForYouStream>(
   inputs: MadeForYouInputs<S, Y>,
 ): MadeForYouPlaylist<S, Y>[] => [
   ...throwbacks<S, Y>(inputs),
@@ -829,6 +902,19 @@ export const madeForYouPlaylists = <S extends MadeForYouSong, Y extends MadeForY
     songs: withRows<S, Y>(neverPlayedPick(inputs), inputs.rows),
   },
 ];
+
+/**
+ * Every playlist of Made for you at [inputs.now], in Home's order, songs or
+ * none: Throwbacks' steps that exist (the most recent first), then the others,
+ * Forgotten favorites, Just arrived and Never played by the owner's rules
+ * when they have some (`smartRules.ts`).
+ */
+export const madeForYouPlaylists = <S extends MadeForYouSong, Y extends MadeForYouStream = never>(
+  inputs: MadeForYouInputs<S, Y>,
+): MadeForYouPlaylist<S, Y>[] =>
+  fixedPlaylists(inputs).map((playlist) =>
+    isSmartRulesId(playlist.id) ? ruled(inputs, playlist.id, playlist) : playlist,
+  );
 
 /**
  * Home's Made for you: a card for each playlist with songs, in Home's order;
@@ -908,12 +994,33 @@ export const madeForYouSummary = (
   });
 };
 
-/** Why a playlist is empty, in one sentence; a Throwbacks step's names its week at [now]. */
+/**
+ * The ✦ line under a playlist's name on its page: what the owner's rules
+ * ([stored], one of Forgotten favorites', Just arrived's or Never played's)
+ * let in, else `madeForYouSummary`'s line.
+ */
+export const madeForYouLine = (
+  id: MadeForYouId,
+  strings: Catalogue,
+  now: number = Date.now(),
+  stored: StoredSmartRules | null | undefined = null,
+): string =>
+  (isSmartRulesId(id) ? smartRulesDescription(id, stored, strings) : null) ??
+  madeForYouSummary(id, strings, now);
+
+/**
+ * Why a playlist is empty, in one sentence; a Throwbacks step's names its week at [now]. One with
+ * the owner's rules ([stored], Forgotten favorites', Just arrived's or Never played's) says it
+ * from them (`smartRulesEmpty`); with its original rules, phase 1's sentence.
+ */
 export const madeForYouEmpty = (
   id: MadeForYouId,
   strings: Catalogue,
   now: number = Date.now(),
+  stored: StoredSmartRules | null | undefined = null,
 ): string => {
+  const owned = isSmartRulesId(id) ? smartRulesEmpty(id, stored, strings) : null;
+  if (owned !== null) return owned;
   if (isFixedId(id)) return strings.madeForYou.empty[FIXED[id].text];
   const { first, last } = weekOf(id, now);
   return strings.madeForYou.throwback.empty(

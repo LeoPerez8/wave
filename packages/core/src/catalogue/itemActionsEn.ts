@@ -18,6 +18,8 @@ export const itemActionsEn = {
     dislike: "Dislike",
     removeDislike: "Remove dislike",
     removeFromPlaylist: "Remove from Playlist",
+    /** A smart playlist's song: out of that playlist only (Forgotten favorites, Just arrived, Never played). */
+    takeOut: "Remove from This Playlist",
     removeFromQueue: "Remove from Queue",
     removeFromHistory: "Remove from History",
     goToAlbum: "Go to Album",
@@ -63,6 +65,7 @@ export const itemActionsEn = {
   barLabels: {
     unfavorite: "Un­favorite",
     removeFromPlaylist: "Remove",
+    takeOut: "Remove",
     removeFromQueue: "Remove",
     removeFromHistory: "Remove",
     downloadMissingSongs: "Download",
@@ -78,6 +81,7 @@ export const itemActionsEn = {
     favorite: "Fa\u00advor\u00adite",
     unfavorite: "Un\u00adfa\u00advor\u00adite",
     removeFromPlaylist: "Re\u00admove",
+    takeOut: "Re\u00admove",
     removeFromQueue: "Re\u00admove",
     removeFromHistory: "Re\u00admove",
     removeFromLibrary: "Re\u00admove",

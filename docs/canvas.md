@@ -36,6 +36,8 @@ This file is both the spec and the guide for agents. `docs/spec.md` › Canvas p
   - a playlist's scrolls by its owner (`src/library/followOwnerScroll.web.ts`): the list's touches
     and mouse wheel, since reanimated hears no scroll events in a browser;
   - overlay keyboard height (`src/overlay/keyboard.web.ts`): zero on the desktop canvas;
+  - Made for you's picked rows (`src/madeForYou/pickedRows.web.ts`): a scenario can hold them, so
+    a re-pick waits and the last lists stay (`smart-rules-updating`);
   - the native stack's `transitionEnd` (`src/canvas/stackTransitions.ts`): react-native-web's
     stack sends none, so a push or pop ends as it starts. Without it no screen reached after
     boot ever settled, and work that waits for settling (an artist page's YT Music section)
@@ -415,6 +417,75 @@ the Library's own and the rest streamed, with place 4 left out as a greyed row w
 | `smart-global-top-loading`   | Global top opened before its first chart read: "Buscando a parada…"                       |
 | `smart-global-top-offline`   | Global top offline: the kept chart, streams greyed, "Sem conexão: tocam só as 7"          |
 | `smart-playlists-card-no-yt` | The Smart playlists card with YT Music off: Global top greyed, "Precisa do YouTube Music" |
+
+Taking a song out of a smart playlist (#2821) is defined in `src/canvas/smartTakenOutScenarios.ts`:
+16 made-up songs saved into the page's database and starred a year back, unplayed, so Forgotten
+favorites holds them on an empty database too; nothing reaches the snapshot file. They open from `/`:
+
+| Scenario                   | What it shows                                                                         |
+| -------------------------- | ------------------------------------------------------------------------------------- |
+| `smart-take-out`           | Forgotten favorites, ready for a pointer to swipe a row left: Tirar                   |
+| `smart-take-out-toast`     | A song just taken out: its row gone, "Tirada de Favoritas esquecidas", Desfazer       |
+| `smart-take-out-song-menu` | A song's menu there: Tirar desta playlist beside Não gostei                           |
+| `smart-take-out-menu`      | The playlist's ⋯ with three songs taken out: Editar regras, Tiradas desta playlist, 3 |
+| `smart-taken-out`          | Tiradas desta playlist: three songs, newest first, each "Tirada em" and its day       |
+| `smart-taken-out-menu`     | That list's ⋯: Esvaziar lista                                                         |
+
+Smart playlists' rules (spec #2816, #2817) are in `src/canvas/smartRulesScenarios.ts` and open from
+`/`. A Library with fewer than 40 songs (the empty one) gets 48 made-up songs with covers first;
+then 24 songs are starred a year back, half played 1 to 3 months ago and half 4 to 8, the newest
+12 dated in the last 12 days, and Forgotten favorites keeps the rules "Favorite · played more than
+3 months ago", in the page's memory only:
+
+| Scenario                   | What it shows                                                                             |
+| -------------------------- | ----------------------------------------------------------------------------------------- |
+| `smart-rules-page`         | Forgotten favorites by those rules: its ✦ line names them, with a chevron to the editor   |
+| `smart-rules-menu`         | Its ⋯: Play Next, Add to Queue, Editar regras, Voltar ao original, Show in Playlists      |
+| `smart-rules-editor`       | The editor: Todas as regras, two rule rows with ×, Adicionar regra, Limite, Agora, Salvar |
+| `smart-rules-add`          | Add Rule over it: A música's fields, then Seu uso's, every one built                      |
+| `smart-rules-time`         | Última reprodução's time card: Há mais de chosen, 3 meses, OK                             |
+| `smart-rules-time-30-days` | Just arrived's Data de adição card on Wave's own rules: Nos últimos, 30 dias in its place |
+| `smart-rules-limit`        | Its limit card: Sem limite, 25, 50 chosen, 100, 250; Ficam as, Tocadas há mais tempo; OK  |
+| `smart-rules-no-limit`     | Just arrived's limit card on Wave's own rules: Sem limite chosen, no Ficam as             |
+| `smart-rules-limit-chosen` | Just arrived, added over 1 week ago, after 25 and Mais tocadas: Limite, Agora follow      |
+
+The page's other states (#2822) are in `src/canvas/smartPageStatesScenarios.ts`, on the same
+Library:
+
+| Scenario               | What it shows                                                                   |
+| ---------------------- | ------------------------------------------------------------------------------- |
+| `smart-rules-updating` | Just after saving 1 month: the old list faded, "Atualizando…" on the count line |
+| `smart-rules-empty`    | "Favorita · nunca tocada": no cover, the sentence from the rules, Editar regras |
+| `smart-rules-missing`  | Three songs missing from the phone: greyed, "· 3 ausentes"                      |
+| `smart-rules-newer`    | A newer Wave's rules: "Esta playlist usa uma regra mais nova", Ver atualizações |
+
+Release date, Duration, File quality and Plays (#2820) are in `src/canvas/smartSongRulesScenarios.ts`, on the
+same Library (songs of 2021, 256 kbps, three to five minutes, played once), with Forgotten favorites
+keeping "Favorita · lançada de 2015 a 2024 · com mais de 3 min · a partir de 256 kbps · tocada menos
+de 3 vezes nos últimos 90 dias":
+
+| Scenario                  | What it shows                                                                        |
+| ------------------------- | ------------------------------------------------------------------------------------ |
+| `smart-rules-song-page`   | Forgotten favorites by those rules: its ✦ line names all five, wrapping              |
+| `smart-rules-song-editor` | The editor: five rule rows, Data de lançamento to Reproduções, Agora, Salvar         |
+| `smart-rules-song-add`    | Add Rule: Data de lançamento, Duração, Qualidade do arquivo and Reproduções built    |
+| `smart-rules-released`    | Data de lançamento's card: Antes de, Depois de, Entre chosen, De 2015, Até 2024, OK  |
+| `smart-rules-duration`    | Duração's card: Mais de chosen, 2 to 15 min with 3 min chosen, OK                    |
+| `smart-rules-quality`     | Qualidade do arquivo's card: Sem perdas, Abaixo de, A partir de chosen, 256 kbps, OK |
+| `smart-rules-plays`       | Reproduções' card: Menos de chosen, Vezes with 3, Contadas em with Últimos 90 dias   |
+
+Genre, Artist and Album rules (#2819) are in `src/canvas/smartRuleListScenarios.ts`, on the same
+Library with its songs filed under seven made-up genres in turn (Natal, Infantil, MPB, Rock, Indie,
+Samba, Jazz). Never played keeps Nunca tocada and Gênero não é Natal, Infantil; Just arrived keeps
+Qualquer uma with Artista é its six artists or Álbum é Night Ferry 1:
+
+| Scenario                    | What it shows                                                                      |
+| --------------------------- | ---------------------------------------------------------------------------------- |
+| `smart-rules-genre`         | Gênero's card: Não é, the search, Natal and Infantil checked first, then the rest  |
+| `smart-rules-artist-search` | Artista's card with "os" typed: only the artists it finds, the chosen ones checked |
+| `smart-rules-album`         | Álbum's card: each album over its album artist, with its songs; Night Ferry 1 on   |
+| `smart-rules-lists`         | The editor: Artista "é Night Ferry, Os Faróis e mais 4", Álbum "é Night Ferry 1"   |
+| `smart-rules-genre-page`    | Never played's page: "✦ Nunca tocada · gênero não é Natal, Infantil"               |
 
 Party Requests entries (#48) are defined in `src/canvas/partyScenarios.ts` and included in that
 same registry. The canvas has no local server and no guests: each fills the party's store

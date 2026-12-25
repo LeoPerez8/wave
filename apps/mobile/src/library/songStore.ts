@@ -36,6 +36,7 @@ import {
   selectOrbitTracks,
   selectRecordingTracks,
   selectVideoIds,
+  selectRecordingKeys,
   type SongGenres,
 } from "@wave/client/db/tracks";
 import { streamedSongsRead, streamedSongsSteps } from "@wave/client/db/streamedSongs";
@@ -133,6 +134,13 @@ export interface SongStore {
   ) => Effect.Effect<readonly PlayableSongRow[], LibraryStoreError>;
   /** The YouTube video id each of the songs [ids] was downloaded from, by song id (those with one). */
   readonly videoIds: (
+    ids: readonly number[],
+  ) => Effect.Effect<ReadonlyMap<number, string>, LibraryStoreError>;
+  /**
+   * The recording key of each of the songs [ids] (Core's `recordingKey`), by song id, those
+   * keyed: what a song taken out of a smart playlist goes by (`selectRecordingKeys`).
+   */
+  readonly recordingKeys: (
     ids: readonly number[],
   ) => Effect.Effect<ReadonlyMap<number, string>, LibraryStoreError>;
   /**
@@ -241,6 +249,8 @@ export const songStore = (
     songsByIds: (ids) =>
       attempt("read queued songs", (db) => selectPlayableSongs(db, ids).filter(songHasFile)),
     videoIds: (ids) => attempt("read the songs' video ids", (db) => selectVideoIds(db, ids)),
+    recordingKeys: (ids) =>
+      attempt("read the songs' recording keys", (db) => selectRecordingKeys(db, ids)),
     songWithVideo: (videoId) =>
       attempt("read the song of a video", (db) => {
         const id = selectSongWithVideo(db, videoId);

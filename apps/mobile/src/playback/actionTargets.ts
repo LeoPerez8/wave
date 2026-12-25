@@ -12,6 +12,7 @@ import {
   type PlaylistPlace,
   type PlaylistSong,
   type QueueSong,
+  type TakeOutPlace,
   type UnsearchedSong,
   pickStreamedAlbum,
   ytAlbumSongs,
@@ -53,6 +54,11 @@ export interface LibraryTrackItem {
   readonly song: SongRow;
   /** Set in a playlist: offers Remove from Playlist. */
   readonly playlistItem?: PlaylistPlace | undefined;
+  /**
+   * Set on the page of a smart playlist songs can be taken out of, for a song that can be (Core's
+   * `takeOutKeyOf`): offers Remove from This Playlist, out of that one only.
+   */
+  readonly smartPlaylist?: TakeOutPlace | undefined;
   /** Its Up Next entry's key, set when checked in Up Next: offers Remove from Queue. */
   readonly queueKey?: string | undefined;
 }
@@ -238,6 +244,7 @@ const KIND_TRACK: KindInfo<TrackItem> = {
           artistIds: item.song.artistIds,
           favorite: favorites.has(item.song.id),
           inPlaylist: item.playlistItem !== undefined,
+          takesOut: item.smartPlaylist !== undefined,
           upNext: item.queueKey !== undefined,
           missing: item.song.path === null,
           fixable: canFixSong(item.song),

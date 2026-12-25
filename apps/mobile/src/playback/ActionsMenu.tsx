@@ -20,6 +20,7 @@ import {
   queuePlaylistPlace,
   ytPlaylistMenuDownloads,
   type PlayingSongCardVersion,
+  type TakeOutPlace,
 } from "@wave/core";
 import { toggleShuffle, cycleRepeat } from "./actions";
 import { useContext, useEffect, useMemo, useState, type ReactNode } from "react";
@@ -277,12 +278,24 @@ const openCollectionActions = (target: ActionItems, options?: MenuOptions): void
   });
 };
 
-/** Opens the long-press menu for a track (in a playlist, pass its place there). */
+/**
+ * Opens the long-press menu for a track (in a playlist, pass its place there; on a smart playlist
+ * songs can be taken out of, where and by which key).
+ */
 export const openTrackActions = (
   song: SongRow,
-  options: MenuOptions & { readonly playlistItem?: PlaylistPlace | undefined } = {},
+  options: MenuOptions & {
+    readonly playlistItem?: PlaylistPlace | undefined;
+    readonly smartPlaylist?: TakeOutPlace | undefined;
+  } = {},
 ): void =>
-  openActions({ kind: "track", items: [{ song, playlistItem: options.playlistItem }] }, options);
+  openActions(
+    {
+      kind: "track",
+      items: [{ song, playlistItem: options.playlistItem, smartPlaylist: options.smartPlaylist }],
+    },
+    options,
+  );
 
 /**
  * Opens the long-press menu for a playlist's unsearched entry: what a YT

@@ -1,3 +1,5 @@
+import { formatNumber } from "../formatting.ts";
+
 /** A day of a Throwbacks week as its lines write it; null leaves the month or year out. */
 export interface ThrowbackDay {
   readonly day: number;
@@ -87,6 +89,8 @@ export const madeForYouEn = {
     count === 0
       ? "None of these songs can play without a connection"
       : `No connection: only the ${count} in your Library ${count === 1 ? "plays" : "play"}`,
+  /** The count line's end while some of its Library songs are missing (#2822): greyed, a tap downloads. */
+  notHere: (count: number) => `${formatNumber("en", count)} missing`,
   /** A release's line before its songs: "Single · Dec 12". */
   releaseLine: (type: "single" | "ep" | "album", day: number, month: string) =>
     `${type === "single" ? "Single" : type === "ep" ? "EP" : "Album"} · ${month} ${day}`,
@@ -108,5 +112,27 @@ export const madeForYouEn = {
     lead: "Choose which show in Playlists and Android Auto.",
     /** Under a switch that can't be used while YouTube Music is off. */
     needsYtMusic: "Needs YouTube Music",
+  },
+  /**
+   * Songs taken out of Forgotten favorites, Just arrived or Never played (#2821): out of that
+   * playlist only, kept in a list of their own until restored.
+   */
+  takenOut: {
+    /** The toast after a song leaves, with Undo: "Removed from Forgotten favorites". */
+    toast: (name: string) => `Removed from ${name}`,
+    /** The toast when the playlist's list can't hold another song: it stays in. */
+    full: (name: string) => `Can't remove more songs from ${name}. Restore some first.`,
+    /** The playlist menu's row, with its count, and the title of its list. */
+    title: "Removed from This Playlist",
+    /** Under each song of the list: "Removed on Dec 3". */
+    removedOn: (date: string) => `Removed on ${date}`,
+    /** A song's menu in the list: back in the playlist. */
+    restore: "Restore",
+    /** The list's menu: every song back in the playlist, after a question. */
+    empty: "Empty List",
+    emptyQuestion: "Empty the list?",
+    emptyMessage: (name: string) => `All these songs can come back to ${name}.`,
+    /** The list's ⋯, for screen readers. */
+    actions: "List actions",
   },
 };

@@ -13,22 +13,16 @@
 
 import { sameOrder } from "./homeSections.ts";
 import { madeForYouNeedsYouTubeMusic } from "./madeForYou.ts";
+import { readStoredArray } from "./storedJson.ts";
 
 /** Where the choice is kept: a synced preference, through the account's `preferences` table. */
 export const SMART_PLAYLISTS_SHOWN_SETTING = "settings.smartPlaylistsShown";
 
 /** The shown ids from what's stored: anything but a list of ids reads as none shown. */
 export const parseSmartPlaylistsShown = (stored: string | null): readonly string[] => {
-  if (stored === null || stored === "") return [];
-  let value: unknown;
-  try {
-    value = JSON.parse(stored);
-  } catch {
-    return [];
-  }
-  if (!Array.isArray(value)) return [];
   const ids: string[] = [];
-  for (const id of value) if (typeof id === "string" && !ids.includes(id)) ids.push(id);
+  for (const id of readStoredArray(stored))
+    if (typeof id === "string" && !ids.includes(id)) ids.push(id);
   return ids;
 };
 

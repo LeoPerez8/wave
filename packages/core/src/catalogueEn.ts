@@ -10,6 +10,7 @@ import { homeEn } from "./catalogue/homeEn.ts";
 import { arrangementEn } from "./catalogue/arrangementEn.ts";
 import { discoverEn } from "./catalogue/discoverEn.ts";
 import { madeForYouEn } from "./catalogue/madeForYouEn.ts";
+import { smartRulesEn } from "./catalogue/smartRulesEn.ts";
 import { djEn } from "./catalogue/djEn.ts";
 import { partyEn } from "./catalogue/partyEn.ts";
 import { statsEn } from "./catalogue/statsEn.ts";
@@ -204,6 +205,7 @@ export const en = {
   discover: discoverEn,
   dj: djEn,
   madeForYou: madeForYouEn,
+  smartRules: smartRulesEn,
   party: partyEn,
   stats: statsEn,
   recap: recapEn,
