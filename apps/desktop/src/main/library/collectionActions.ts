@@ -33,7 +33,7 @@ import type {
   SelectionRunResult,
   SelectionTarget,
 } from "../../shared/collectionActions.ts";
-import { validListId } from "../../shared/browse.ts";
+import { validListId, type BrowseRow } from "../../shared/browse.ts";
 import { SELECTION_RUN_ACTIONS } from "../../shared/collectionActions.ts";
 import { MAX_TARGET_IDS, type SongTarget } from "../../shared/songActions.ts";
 import type { DesktopDownloadsShape } from "../downloads/downloadsLayer.ts";
@@ -45,8 +45,9 @@ import type { YtMusicShape } from "../yt/ytMusic.ts";
 import { albumArtists } from "./artistPage.ts";
 import { streamedLibraryFacts } from "../yt/streamedSong.ts";
 import { browseRowIds, browseTrackIds } from "./browse.ts";
-import { browseRows, browseSongs } from "./browseListing.ts";
+import { browseRows, browseSongs, genreSongRows } from "./browseListing.ts";
 import { refuseCollaborative } from "./collaborativePlaylists.ts";
+import { genreLookup } from "./genreFamilies.ts";
 import { songFacts, targetEntries } from "./songActions.ts";
 
 const lists = {
@@ -68,20 +69,35 @@ type CollectionSong = QueueSong<YtAlbumSong, CollectionTrack>;
 const header = (db: LibraryDatabase, target: CollectionTarget) =>
   browseRows(db, lists[target.kind], [target.id])[0];
 
+/** [target]'s songs as `collectionSongs` gives them; undefined once it is gone. */
+const songsIfThere = (
+  db: LibraryDatabase,
+  target: CollectionTarget,
+  genres: ReturnType<typeof genreLookup>,
+): CollectionSong[] | undefined => {
+  const listed = (tracks: readonly BrowseRow[]) =>
+    tracks.map((track): CollectionSong => ({ source: "library", track }));
+  if (target.kind === "genre") {
+    // A genre without songs isn't listed.
+    const tracks = genreSongRows(db, genres.genreIds(target.id));
+    return tracks.length === 0 ? undefined : listed(tracks);
+  }
+  if (header(db, target) === undefined) return undefined;
+  return target.kind === "playlist"
+    ? selectPlaylistEntries(db, target.id).flatMap((entry) =>
+        entry.source === "unavailable" ? [] : [entry],
+      )
+    : listed(browseSongs(db, browseTrackIds(db, target).map(Number)));
+};
+
 /** The listed songs in their collection's order, with a playlist's stored entries in place. */
 export const collectionSongs = (
   db: LibraryDatabase,
   target: CollectionTarget,
 ): CollectionSong[] => {
-  if (header(db, target) === undefined) throw new Error("Collection no longer exists");
-  return target.kind === "playlist"
-    ? selectPlaylistEntries(db, target.id).flatMap((entry) =>
-        entry.source === "unavailable" ? [] : [entry],
-      )
-    : browseSongs(db, browseTrackIds(db, target).map(Number)).map((track) => ({
-        source: "library",
-        track,
-      }));
+  const songs = songsIfThere(db, target, genreLookup(db));
+  if (songs === undefined) throw new Error("Collection no longer exists");
+  return songs;
 };
 
 const libraryIds = (songs: readonly CollectionSong[]): number[] =>
@@ -262,17 +278,24 @@ export const validSelectionTarget = (
 const pickedCollections = (
   db: LibraryDatabase,
   pick: CollectionPick,
+  genres: ReturnType<typeof genreLookup>,
   language?: AppLanguage,
 ): CollectionTarget[] => {
-  if (!("all" in pick)) return [...new Set(pick.ids)].map((id) => ({ kind: pick.kind, id }));
-  const except = new Set(pick.except);
+  // The rows' ids now: a family checked while it held several genres may be left with one.
+  const now = (ids: readonly number[]) =>
+    new Set(pick.kind === "genre" ? ids.map(genres.rowId) : ids);
+  if (!("all" in pick)) return [...now(pick.ids)].map((id) => ({ kind: pick.kind, id }));
+  const except = now(pick.except);
   const list = { kind: lists[pick.kind], ...(pick.find === undefined ? {} : { find: pick.find }) };
   return browseRowIds(db, list, 0, 2 ** 31 - 1, language)
     .items.filter((id) => !except.has(id))
     .map((id) => ({ kind: pick.kind, id }));
 };
 
-/** The checked items in order: the songs, then each collection with the songs it holds. */
+/**
+ * The checked items in order: the songs, then each collection with the songs it holds. One that is
+ * gone since it was checked is left out, and the others stay.
+ */
 const selectionItems = (db: LibraryDatabase, target: SelectionTarget, language?: AppLanguage) => {
   const listed = target.songs === undefined ? [] : targetEntries(db, target.songs);
   const tracks = new Map(
@@ -286,9 +309,13 @@ const selectionItems = (db: LibraryDatabase, target: SelectionTarget, language?:
     const track = tracks.get(entry.trackId);
     return track === undefined ? [] : [{ source: "library", track }];
   });
+  const genres = genreLookup(db);
   const collections = target.collections
-    .flatMap((pick) => pickedCollections(db, pick, language))
-    .map((collection) => ({ kind: collection.kind, songs: collectionSongs(db, collection) }));
+    .flatMap((pick) => pickedCollections(db, pick, genres, language))
+    .flatMap((collection) => {
+      const held = songsIfThere(db, collection, genres);
+      return held === undefined ? [] : [{ kind: collection.kind, songs: held }];
+    });
   return { songs, collections };
 };
 
