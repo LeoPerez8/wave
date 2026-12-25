@@ -1,6 +1,7 @@
 /**
  * Undo of what a list takes away (docs/spec.md, "Undo"), through the store and the toast: recent
- * searches, Recognized songs, Disliked songs, an add to a playlist and deleted playlists.
+ * searches, Recognized songs, Disliked songs, an add to a playlist, the Graveyard and deleted
+ * playlists.
  */
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
@@ -274,6 +275,34 @@ test("Undo of an add takes out its entries, and the queue stops offering to remo
     [],
   );
   assert.deepEqual(harness.marked, [[playlistId, added.itemIds, true]]);
+});
+
+test("songs taken out of the Graveyard, one or all, go back there with their dates", async () => {
+  const listed = (title: string) => ({
+    source: "unsearched" as const,
+    song: { title, artists: ["Night Ferry"], album: null, durationMs: 1_000, artworkUrl: null },
+  });
+  const { playlistId } = await playlists.createPlaylist("Drive", ["A", "B", "C"].map(listed));
+  const graveyard = () => read((store) => store.playlistGraveyard(playlistId));
+  // An empty Graveyard has nothing to empty, and says nothing.
+  await playlists.forgetGraveyardItems(playlistId);
+  assert.equal(toast.currentToast.get(), null);
+
+  const [a, b] = read((store) => store.getPlaylist(playlistId))!.items;
+  read((store) => store.removePlaylistItems(playlistId, [a!.itemId, b!.itemId]));
+  const before = graveyard();
+  assert.equal(before.length, 2);
+  await playlists.forgetGraveyardItems(playlistId, a!.itemId);
+  assert.deepEqual(shownToast(), ["Removida do Cemitério", "Desfazer"]);
+  assert.equal(graveyard().length, 1);
+  await undo();
+  assert.deepEqual(graveyard(), before);
+
+  await playlists.forgetGraveyardItems(playlistId);
+  assert.deepEqual(shownToast(), ["Cemitério esvaziado", "Desfazer"]);
+  assert.deepEqual(graveyard(), []);
+  await undo();
+  assert.deepEqual(graveyard(), before);
 });
 
 /** "Drive", collaborative, and "Gym", the listener's own, each with a song and an image. */

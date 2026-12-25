@@ -25,6 +25,7 @@ import { markQueuedPlaylistItems } from "@/playback/actions";
 import { countNotified } from "@wave/client/db/playlistWork";
 import { LibraryStore, type LibraryStoreError } from "./LibraryStore";
 import { type PlaylistAddResult, type PlaylistRow } from "@wave/client";
+import type { PlaylistReplacement } from "@wave/client/db/playlists";
 import type { PlaylistsDeletion } from "@wave/client/db/playlistDeletion";
 import { publishLibraryChange } from "./libraryChanges";
 import { dropGonePins } from "./playlistOrder";
@@ -355,11 +356,58 @@ export const movePlaylistItem = (
 ): Promise<void> =>
   edit((store) => store.movePlaylistItem(playlistId, itemId, toIndex), playlistId);
 
-/** Makes the playlist hold exactly these songs, in this order (an import's Replace). */
-export const replacePlaylistSongs = (
+/** The songs imports have added since each replace still offering Undo, by playlist. */
+const addedSinceReplace = new Map<number, number[]>();
+
+/**
+ * Makes the playlist hold exactly these songs, in this order (an import's Replace). Returns what
+ * `showReplaceUndo` offers to undo, which it must be given; null when no song was taken out.
+ */
+export const replacePlaylistSongs = async (
   playlistId: number,
   songs: readonly PlaylistSong[],
-): Promise<void> => edit((store) => store.replacePlaylistSongs(playlistId, songs), playlistId);
+): Promise<PlaylistReplacement | null> => {
+  const { entries, added } = await edit(
+    (store) => store.replacePlaylistSongs(playlistId, songs),
+    playlistId,
+  );
+  if (entries.length === 0) return null;
+  const all = [...added];
+  addedSinceReplace.set(playlistId, all);
+  return { playlistId, entries, added: all };
+};
+
+/** An import added [itemIds] to the playlist: Undo of the replace it began with takes them out. */
+export const noteImported = (playlistId: number, itemIds: readonly number[]): void => {
+  const added = addedSinceReplace.get(playlistId);
+  for (const itemId of itemIds) added?.push(itemId);
+};
+
+/**
+ * "Songs replaced", once for all of one import's [replacements], with Undo: [stop] ends what
+ * still fills those playlists, then the songs they had come back.
+ */
+export const showReplaceUndo = (
+  replacements: readonly PlaylistReplacement[],
+  stop: (playlistIds: readonly number[]) => void,
+): void => {
+  if (replacements.length === 0) return;
+  const ids = [...new Set(replacements.map(({ playlistId }) => playlistId))];
+  const text = currentLocalisation().strings.playlists;
+  void showUndoToast(text.playlistReplaced, () => {
+    stop(ids);
+    void edit((store) => store.undoPlaylistReplacements(replacements), ids)
+      .then(() => {
+        for (const { playlistId, added } of replacements)
+          markQueuedPlaylistItems(playlistId, added, true);
+      })
+      .catch((error: unknown) => showError(text.couldntRestore, error));
+  }).then(() => {
+    // Another replace of the playlist may have its own by now.
+    for (const { playlistId, added } of replacements)
+      if (addedSinceReplace.get(playlistId) === added) addedSinceReplace.delete(playlistId);
+  });
+};
 
 /** Removes the one entry at [place] from its playlist, saying so when it can't. */
 export const removePlaylistEntry = (place: PlaylistPlace): void => {
@@ -413,6 +461,19 @@ export const removePlaylistItems = (
 export const restoreGraveyardItem = (playlistId: number, itemId: number): Promise<void> =>
   edit((store) => store.restoreGraveyardItem(playlistId, itemId), playlistId);
 
-/** Forget one Graveyard song, or every removal in the playlist. */
-export const forgetGraveyardItems = (playlistId: number, itemId?: number): Promise<void> =>
-  edit((store) => store.forgetGraveyardItems(playlistId, itemId), playlistId);
+/** Forget one Graveyard song, or every removal in the playlist, with Undo. */
+export const forgetGraveyardItems = async (playlistId: number, itemId?: number): Promise<void> => {
+  const forgotten = await edit(
+    (store) => store.forgetGraveyardItems(playlistId, itemId),
+    playlistId,
+  );
+  if (forgotten.entries.length === 0) return;
+  const text = currentLocalisation().strings.playlists;
+  void showUndoToast(
+    itemId === undefined ? text.graveyardEmptied : text.removedFromGraveyard,
+    () =>
+      void edit((store) => store.undoForgetGraveyardItems(forgotten), playlistId).catch(
+        (error: unknown) => showError(text.couldntRestore, error),
+      ),
+  );
+};

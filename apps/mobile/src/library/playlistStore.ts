@@ -57,9 +57,13 @@ import {
   restorePlaylistItems,
   restoreGraveyardItem,
   forgetGraveyardItems,
+  undoForgetGraveyardItems,
+  type GraveyardForgotten,
   type PlaylistRemoval,
   renamePlaylist,
   replacePlaylistSongs,
+  undoPlaylistReplacements,
+  type PlaylistReplacement,
   selectInPlaylists,
   finishPlaylistOpening,
   playlistOpeningSteps,
@@ -399,6 +403,10 @@ export interface PlaylistStore {
   readonly forgetGraveyardItems: (
     playlistId: number,
     itemId?: number,
+  ) => Effect.Effect<GraveyardForgotten, LibraryStoreError>;
+  /** Undo of the forgetting: the songs are back in the Graveyard with their dates. */
+  readonly undoForgetGraveyardItems: (
+    forgotten: GraveyardForgotten,
   ) => Effect.Effect<void, LibraryStoreError>;
   /** Undo a removal, keeping the original entries and their order. */
   readonly restorePlaylistItems: (
@@ -426,6 +434,10 @@ export interface PlaylistStore {
   readonly replacePlaylistSongs: (
     playlistId: number,
     songs: readonly PlaylistSong[],
+  ) => Effect.Effect<PlaylistReplacement, LibraryStoreError>;
+  /** Undo of one import's replaces, given in the order they were made. */
+  readonly undoPlaylistReplacements: (
+    replacements: readonly PlaylistReplacement[],
   ) => Effect.Effect<void, LibraryStoreError>;
   /** Every track's id and file path, for matching an imported playlist's entries. */
   readonly trackPaths: Effect.Effect<
@@ -747,6 +759,10 @@ export const playlistStore = ({
       writeAttempt("forget Graveyard songs", () =>
         forgetGraveyardItems(db, playlistId, itemId, Date.now()),
       ),
+    undoForgetGraveyardItems: (forgotten) =>
+      writeAttempt("bring back Graveyard songs", () =>
+        undoForgetGraveyardItems(db, forgotten, Date.now()),
+      ),
     restorePlaylistItems: (removal) =>
       writeAttempt("restore the playlist entries", () =>
         restorePlaylistItems(db, removal, Date.now()),
@@ -765,6 +781,11 @@ export const playlistStore = ({
     replacePlaylistSongs: (playlistId, songs) =>
       writeAttempt("replace the playlist's songs", () =>
         replacePlaylistSongs(db, playlistId, songs, Date.now()),
+      ),
+
+    undoPlaylistReplacements: (replacements) =>
+      writeAttempt("bring back the replaced songs", () =>
+        undoPlaylistReplacements(db, replacements, Date.now()),
       ),
 
     trackPaths: attempt("read the library's files", (db) => selectTrackPaths(db)),

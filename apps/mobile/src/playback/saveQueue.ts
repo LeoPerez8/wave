@@ -7,7 +7,7 @@ import {
 } from "@wave/core";
 
 import { currentLocalisation } from "@/localisation/localisation";
-import { saveImportedPlaylist } from "@/library/importPlaylists";
+import { offerImportUndo, saveImportedPlaylist } from "@/library/importPlaylists";
 import { createPlaylist, playlistNames } from "@/library/playlists";
 import { openPlaylist } from "@/library/routes";
 import { leaveNowPlayingFor } from "@/nowPlaying/leaveNowPlaying";
@@ -40,14 +40,18 @@ const streamedNow = (): ((trackId: string) => QueuedYtSong | null) => {
   };
 };
 
-/** Runs [save], then confirms it with a toast that opens the playlist, or shows [failed]. */
+/**
+ * Runs [save], then confirms it with a toast that opens the playlist, or shows [failed]. [save]
+ * resolves null when it showed a toast of its own.
+ */
 const saving = (
-  save: () => Promise<{ readonly playlistId: number; readonly name: string }>,
+  save: () => Promise<{ readonly playlistId: number; readonly name: string } | null>,
   failed: "jamSaveFailed" | "queueSaveFailed",
 ): void => {
   void followUp(async () => {
     try {
       const saved = await save();
+      if (saved === null) return;
       const now = currentLocalisation().strings.playbackText;
       void showToast(now.queueSaved(saved.name), {
         label: now.openSavedQueue,
@@ -71,7 +75,10 @@ const saveJam = (session: MagicSession): void => {
     streamedNow(),
     currentLocalisation().strings,
   );
-  saving(() => saveImportedPlaylist(name, songs), "jamSaveFailed");
+  saving(async () => {
+    const saved = await saveImportedPlaylist(name, songs);
+    return offerImportUndo(saved) ? null : saved;
+  }, "jamSaveFailed");
 };
 
 /**
