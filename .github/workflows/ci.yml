@@ -94,38 +94,26 @@ jobs:
           # Only node runs here; without this, setup-node looks for pnpm to cache.
           package-manager-cache: false
 
-      # Skip costly fan-out when the integration is already obsolete. Repeat at admission.
+      # Skip costly fan-out when the head is already obsolete or conflicts. Repeat at admission.
+      # main may move on meanwhile: the push run on main validates the merge before it publishes.
       - &live-pr
         name: Check the live PR
         if: github.event_name == 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           # GitHub answers null while it computes mergeability, often as Changes starts: there,
           # ask again briefly and then go on. Admission (PR checks) needs a definite true.
           for attempt in 1 2 3 4; do
-            current="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '[.state,.base.ref,.base.sha,.head.sha,(.mergeable | tostring)] | join(" ")')"
-            read -r state target base head mergeable <<< "$current"
+            current="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '[.state,.base.ref,.head.sha,(.mergeable | tostring)] | join(" ")')"
+            read -r state target head mergeable <<< "$current"
             if [ "$mergeable" != null ] || [ "$GITHUB_JOB" != changes ]; then break; fi
             if [ "$attempt" = 4 ]; then mergeable=true; else sleep 5; fi
           done
           if [ "$state $target $head $mergeable" != "open main $HEAD_SHA true" ]; then
             echo "::error::The PR must be open, mergeable into main and still on $HEAD_SHA."
             exit 1
-          fi
-          if [ "$base" != "$BASE_SHA" ]; then
-            # Allow only a complete forward comparison of documentation changes, the spec
-            # left out: a test checks it (scripts/ci/spec.test.ts).
-            safe="$(gh api "repos/$GITHUB_REPOSITORY/compare/$BASE_SHA...$base" --jq '
-              .status == "ahead" and (.files | length > 0 and length < 300) and
-              all(.files[] | .filename, (.previous_filename // empty);
-                (startswith("docs/") or endswith(".md")) and (test("^docs/spec(/|[.]md$)") | not))')"
-            if [ "$safe" != true ]; then
-              echo "::error::Refresh the PR against $base and check again."
-              exit 1
-            fi
           fi
 
       - name: Apply the change rule

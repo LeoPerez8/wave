@@ -254,12 +254,7 @@ describe("PR admission", () => {
       .replace(/^ {10}/gm, "");
     return spawnSync(
       fixtureShell(),
-      [
-        "-ec",
-        'gh() { if [[ $2 == */compare/* ]]; then echo "$DOCS"; else echo "$CURRENT"; fi; }\n' +
-          "sleep() { :; }\n" +
-          body,
-      ],
+      ["-ec", 'gh() { echo "$CURRENT"; }\nsleep() { :; }\n' + body],
       {
         env: { ...process.env, ...env },
         encoding: "utf8",
@@ -276,33 +271,28 @@ describe("PR admission", () => {
     assert.equal(result.status, 1);
     assert.match(result.stdout, /Reopen/);
   });
-  it("stops a stale integration before fan-out and checks again after the jobs finish", () => {
-    const live = (current: string, docs = "false") =>
+  it("stops an obsolete head before fan-out and checks again after the jobs finish", () => {
+    const live = (current: string) =>
       run("changes", "Check the live PR", {
         GITHUB_JOB: "changes",
-        BASE_SHA: "base",
         HEAD_SHA: "head",
         CURRENT: current,
-        DOCS: docs,
       });
-    assert.equal(live("open main base head true").status, 0);
-    assert.equal(live("open main new head true", "true").status, 0);
+    assert.equal(live("open main head true").status, 0);
     for (const current of [
-      "open other base head true",
-      "open main base head false",
-      "open main base other true",
-      "open main new head true",
-      "closed main base head true",
+      "open other head true",
+      "open main head false",
+      "open main other true",
+      "closed main head true",
       "",
     ])
       assert.notEqual(live(current).status, 0, current);
     // GitHub's null while it computes mergeability doesn't block the early check, only admission.
-    assert.equal(live("open main base head null").status, 0);
+    assert.equal(live("open main head null").status, 0);
     const admission = run("changes", "Check the live PR", {
       GITHUB_JOB: "pr-checks",
-      BASE_SHA: "base",
       HEAD_SHA: "head",
-      CURRENT: "open main base head null",
+      CURRENT: "open main head null",
     });
     assert.notEqual(admission.status, 0);
     assert.match(job("changes"), /&live-pr[\s\S]+Check the live PR/);
