@@ -227,12 +227,12 @@ test("the value card lists the chosen values first, then the Library's, each wit
   ];
   const rule: SmartListRule = { field: "genre", op: "isNot", value: ["ROCK", "Forró"] };
   assert.deepEqual(
-    smartRuleChoices(rule, genres, songs).map(({ name, count }) => [name, count]),
+    smartRuleChoices(rule, genres, songs).map(({ name, count, chosen }) => [name, count, chosen]),
     [
-      ["ROCK", 2],
-      ["Forró", 0],
-      ["Christmas", 1],
-      ["Pop", 1],
+      ["ROCK", 2, true],
+      ["Forró", 0, true],
+      ["Christmas", 1, false],
+      ["Pop", 1, false],
     ],
   );
   const artists = [

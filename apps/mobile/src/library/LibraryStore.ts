@@ -152,6 +152,7 @@ import type {
   MadeForYouThrowbacks,
   PlayContext,
   SmartSong,
+  SmartValueName,
   RadioCount,
   StreamGenres,
 } from "@wave/core";
@@ -553,6 +554,7 @@ import {
   songsAddedSince,
   throwbackPlays,
 } from "@wave/client/db/madeForYou";
+import { smartRuleNames } from "@wave/client/db/smartRuleValues";
 import {
   removeDislikes,
   restoreDislikes,
@@ -915,6 +917,13 @@ export class LibraryStore extends Context.Service<
     readonly smartPlaylistSongs: (
       today: number,
     ) => Effect.Effect<readonly SmartSong[], LibraryStoreError>;
+    /**
+     * The names of the Library's genres, artists or albums (`smartRuleNames`): what a genre,
+     * artist or album rule's value card lists, its counts worked out from the light rows.
+     */
+    readonly smartRuleNames: (
+      field: "genre" | "artist" | "album",
+    ) => Effect.Effect<readonly SmartValueName[], LibraryStoreError>;
     /**
      * Throwbacks' read at [now]: the oldest counted play and the counted plays inside its steps'
      * weeks (Core's `throwbackWindows`), never the whole history (`throwbackPlays`).
@@ -2984,6 +2993,12 @@ const make = Effect.gen(function* () {
       attempt(
         "read the songs for smart playlists' rules",
         (db) => smartPlaylistSongs(db, today),
+        (result) => result.length,
+      ),
+    smartRuleNames: (field) =>
+      attempt(
+        "read the names for a smart playlist rule's values",
+        (db) => smartRuleNames(db, field),
         (result) => result.length,
       ),
     madeForYouThrowbacks: (now) =>

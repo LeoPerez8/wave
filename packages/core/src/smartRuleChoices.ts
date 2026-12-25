@@ -37,6 +37,8 @@ export interface SmartRuleChoice<V extends string | SmartAlbum = string | SmartA
   readonly line: string | null;
   /** Its Library songs, missing ones too. */
   readonly count: number;
+  /** Whether the rule has it: checked as the card opens. */
+  readonly chosen: boolean;
 }
 
 /** The keys a song has for [field]. */
@@ -77,6 +79,7 @@ export const smartRuleChoices = (
       name: typeof value === "string" ? value : value.title,
       line: typeof value === "string" ? null : value.artist,
       count: counts.get(key) ?? 0,
+      chosen: true,
     });
   }
   const rest = names
@@ -90,6 +93,7 @@ export const smartRuleChoices = (
       name: name.name,
       line: rule.field === "album" ? (name.artist ?? null) : null,
       count: counts.get(name.key)!,
+      chosen: false,
     });
   }
   return choices;

@@ -21,6 +21,7 @@ import {
 import { sql, type SQL } from "drizzle-orm";
 
 import type { LibraryDatabase } from "./database.ts";
+import { smartSongTags } from "./smartRuleValues.ts";
 import { songFileSql, songVideoSql } from "./songs.ts";
 import { streamedSongsOf } from "./streamedSongs.ts";
 import { songRows, type TrackRow } from "./tracks.ts";
@@ -104,12 +105,16 @@ export const madeForYouListening = (
 
 /**
  * Every Library song's listening (missing songs too) as `madeForYouListening`
- * reads it, with its length: what a smart playlist with the owner's rules
- * (Core's `SmartSong`) picks from, and the editor counts. One statement, read
+ * reads it, with its length and its genre, album and artists' keys
+ * (`smartSongTags`): what a smart playlist with the owner's rules
+ * (Core's `SmartSong`) picks from, and the editor counts. Two statements, read
  * once, then filtered in Core.
  */
-export const smartPlaylistSongs = (db: LibraryDatabase, today: number): SmartSong[] =>
-  listeningRows(db, today, sql``);
+export const smartPlaylistSongs = (db: LibraryDatabase, today: number): SmartSong[] => {
+  // Each song's genre, album and artists' keys, for the genre, artist and album rules (#2819).
+  const tags = smartSongTags(db);
+  return listeningRows(db, today, sql``).map((row) => ({ ...row, ...tags.get(row.id) }));
+};
 
 /** The full rows of the Library songs [ids] (missing ones too), in no particular order. */
 export const madeForYouRows = (db: LibraryDatabase, ids: readonly number[]): TrackRow[] =>

@@ -8,6 +8,7 @@ import {
   sameSmartRules,
   smartLimitText,
   smartRuleAdded,
+  smartRuleComplete,
   smartRulesNowLine,
   smartRulesOriginal,
   smartRulesPreview,
@@ -184,7 +185,14 @@ function Editor({ id, initial }: { id: SmartRulesId; initial: SmartRules }) {
   const addRule = (field: SmartRule["field"]) => {
     const rule = smartRuleAdded(field);
     const index = draft.rules.length;
-    setDraft((rules) => ({ ...rules, rules: [...rules.rules, rule] }));
+    const add = (chosen: SmartRule) =>
+      setDraft((rules) => ({ ...rules, rules: [...rules.rules, chosen] }));
+    // A list rule (genre, artist, album) has no value yet: it's added once its card's OK picks one.
+    if (!smartRuleComplete(rule)) {
+      openRuleValueCard(rule, add);
+      return;
+    }
+    add(rule);
     // Its value card opens where Add Rule's was, on the rule just added.
     openRuleValueCard(rule, (chosen) => setRule(index, chosen));
   };

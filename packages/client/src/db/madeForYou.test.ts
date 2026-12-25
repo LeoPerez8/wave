@@ -183,6 +183,9 @@ test("a playlist with the owner's rules reads every Library song's light row, it
     countedBeforeToday: true,
     starredAt: 10 * DAY,
     durationMs: length(remembered),
+    genreKey: null,
+    albumKey: read.get(remembered)?.albumKey,
+    artistKeys: ["someone"],
   });
   assert.deepEqual(
     [read.get(firstToday)?.lastCountedAt, read.get(firstToday)?.countedBeforeToday],
