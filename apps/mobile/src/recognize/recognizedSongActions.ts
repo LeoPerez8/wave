@@ -21,6 +21,7 @@ import { router } from "@/lib/timingRouter";
 import { currentLocalisation } from "@/localisation/localisation";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 import { leaveNowPlayingFor } from "@/nowPlaying/leaveNowPlaying";
+import { pathInSight } from "@/nowPlaying/pageInSight";
 import { openRelated } from "@/nowPlaying/openRelated";
 import { showError } from "@/overlay/alert";
 import { targetFacts, tracksTarget } from "@/playback/actionTargets";
@@ -73,7 +74,7 @@ const find = () => null;
 /** A Library song's long-press menu, planned now as it plans it. */
 const libraryMenuNow = (track: SongRow, missingSound = false) => {
   const target = tracksTarget([{ song: track }]);
-  const here = currentPath();
+  const here = pathInSight();
   const entries = itemActions<ArtistRow>({
     kind: "track",
     items: targetFacts(target, NO_FAVORITES, find),

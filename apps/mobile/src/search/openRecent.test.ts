@@ -43,6 +43,7 @@ const [{ openRecentResult }] = await loadWithStubs<[typeof import("./openRecent.
     ),
     "@/ytmusic/routes": stubModule(record("openYtAlbum", "openYtArtist", "openYtArtistNamed")),
     "@/library/pageOpening": import.meta.resolve("../library/pageOpening.ts"),
+    "@/nowPlaying/sheet": stubModule("export const isNowPlayingShown = () => false;"),
     "@/library/libraryRows": stubModule(`export const libraryRows = () => ${W}.rows;`),
     "@/library/readNamedRows": stubModule(
       `export const readNamedRows = async () => {

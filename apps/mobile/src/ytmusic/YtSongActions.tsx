@@ -33,7 +33,6 @@ import { streamedReleaseSong } from "@/library/releaseSong";
 import type { ArtistRow } from "@wave/client";
 import { openAddToPlaylist } from "@/library/PlaylistSheets";
 import { removePlaylistEntry } from "@/library/playlists";
-import { currentPath } from "@/library/routes";
 import { readMenuSound } from "@/library/findLyricsAndGenre";
 import { lyricsAndGenreLookupsEnabled } from "@/settings/lyricsAndGenre";
 import { soundDemand } from "@/dj/soundDemand";
@@ -54,6 +53,7 @@ import { showError } from "@/overlay/alert";
 import { openRelated } from "@/nowPlaying/openRelated";
 import { openParty } from "@/party/openParty";
 import { leaveNowPlayingFor } from "@/nowPlaying/leaveNowPlaying";
+import { pathInSight } from "@/nowPlaying/pageInSight";
 import { swipeSettingsNow } from "@/settings/swipeActions";
 import { ytMusicEnabled } from "@/settings/ytMusic";
 import { shareStreamedSong } from "@/share/songShare";
@@ -250,7 +250,7 @@ export const ytSongMenuInputsNow = (
   };
   return {
     artists,
-    options: ytSongOptionsNow(song, plan, find ?? (() => null), currentPath()),
+    options: ytSongOptionsNow(song, plan, find ?? (() => null), pathInSight()),
     download: ytDownloadStatusNow(song.videoId, jobs),
     inLibrary: find === null || find(song) !== null,
   };
@@ -296,12 +296,12 @@ const ytSongMenuOnce = (
   if (known === null) void currentLibraryFinder().catch(() => {});
   const openFind: FindInLibrary = known ?? (() => null);
   const inLibrary = known === null || known(song) !== null;
-  const planned = ytSongPlanNow(song, plan(artists), openFind, currentPath(), inLibrary);
+  const planned = ytSongPlanNow(song, plan(artists), openFind, pathInSight(), inLibrary);
   const once = entriesOnce<Entry>({
     open: () => planned,
     tap: () =>
       currentLibraryFinder().then((find) => ({
-        entries: ytSongPlanNow(song, plan(artists), find, currentPath(), find(song) !== null),
+        entries: ytSongPlanNow(song, plan(artists), find, pathInSight(), find(song) !== null),
         run: (entry: Entry) =>
           run(entry, song, { find, playlistItem, onSelect, magicQueue }, "menu"),
       })),
@@ -496,7 +496,7 @@ export const ytSongGoToNow = (song: NativeYtSong): { album: boolean; artist: boo
       downloads: false,
     },
     () => null,
-    currentPath(),
+    pathInSight(),
     false,
   );
   return {
@@ -530,7 +530,7 @@ export const runYtSongAction = (
           downloads: true,
         },
         find,
-        currentPath(),
+        pathInSight(),
         find(song) !== null,
       ).find((planned) => planned.action === action);
       if (entry !== undefined)
@@ -543,7 +543,7 @@ export const runYtSongAction = (
 
 /**
  * Runs the swipe a shared song-list row showed ([shown]): the menu is planned
- * again with the current route and stars, and its entry for [shown] runs.
+ * again with the page in sight and the stars, and its entry for [shown] runs.
  * Now Playing's Magic Queue slot runs the playing streamed song's entry here too.
  */
 export const runYtSongSwipe = (
@@ -560,7 +560,7 @@ export const runYtSongSwipe = (
 
   if (shown === "goToArtist") {
     const artistEntry = shownSwipeEntry(
-      entriesWith(() => null, currentPath(), false),
+      entriesWith(() => null, pathInSight(), false),
       shown,
     );
     if (artistEntry !== undefined)
@@ -569,7 +569,7 @@ export const runYtSongSwipe = (
   }
   currentLibraryFinder()
     .then((find) => {
-      const entry = shownSwipeEntry(entriesWith(find, currentPath(), find(song) !== null), shown);
+      const entry = shownSwipeEntry(entriesWith(find, pathInSight(), find(song) !== null), shown);
       if (entry !== undefined)
         run(entry, song, { find, playlistItem, onSelect: undefined }, "swipe");
     })

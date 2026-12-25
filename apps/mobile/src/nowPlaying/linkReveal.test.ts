@@ -208,13 +208,12 @@ for (const source of ["streamed", "local"] as const) {
             resolving = nowPlayingLibraryArtistLink({
               trackId: 9,
               details: null,
-              here,
               read: async () => {
                 await readReady;
                 return { artistIds: [3] };
               },
-              follow: () => assert.fail("already here"),
-              reveal,
+              // The page's opener finds it showing already (`pushOrUncover`).
+              follow: reveal,
               unavailable: () => assert.fail("available"),
             }).open();
           } else {

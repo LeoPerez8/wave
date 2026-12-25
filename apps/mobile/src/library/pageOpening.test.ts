@@ -20,6 +20,9 @@ const stubs: Record<string, string> = {
     `${record("openAlbum", "openArtist")}
      export const currentPath = () => globalThis.__pageOpening.path;`,
   ),
+  "@/nowPlaying/sheet": stubModule(
+    "export const isNowPlayingShown = () => globalThis.__pageOpening.shown;",
+  ),
   "@/ytmusic/routes": stubModule(record("openYtAlbum", "openYtArtist", "openYtArtistNamed")),
   "@/settings/ytMusic": stubModule(
     "export const ytMusicEnabled = () => globalThis.__pageOpening.ytMusic;",
@@ -62,8 +65,10 @@ const setUp = (state: {
   ytMusic: boolean;
   read?: (names: readonly string[]) => Promise<unknown>;
   path?: string;
+  /** Whether the tap is made over Now Playing. */
+  shown?: boolean;
 }) => {
-  Object.assign(globalThis, { __pageOpening: { read: unread, path: "/", ...state } });
+  Object.assign(globalThis, { __pageOpening: { read: unread, path: "/", shown: true, ...state } });
   opened.length = 0;
 };
 const goToAlbum = (state: Parameters<typeof setUp>[0], albumId = "MPREb_hounds") => {
@@ -75,6 +80,12 @@ const goToAlbum = (state: Parameters<typeof setUp>[0], albumId = "MPREb_hounds")
 test("Go to Album on a streamed song of an album the Library has opens the Library album, integrated", () => {
   assert.deepEqual(goToAlbum({ rows, ytMusic: true }), [
     ["openAlbum", 12, hounds, { integrated: true }],
+  ]);
+});
+
+test("with Now Playing closed, an integrated album's own streamed song opens the album again", () => {
+  assert.deepEqual(goToAlbum({ rows, ytMusic: true, shown: false }), [
+    ["openAlbum", 12, hounds, { integrated: true, again: true }],
   ]);
 });
 
