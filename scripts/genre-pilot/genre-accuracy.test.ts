@@ -12,7 +12,9 @@ import {
   genreTotals,
   isSpecific,
   splitByArtist,
+  supportedSongs,
   todaysGenres,
+  type GivenGenre,
   type Reference,
 } from "./genre-accuracy.ts";
 import type { SampleSong } from "./genre-replay.ts";
@@ -39,7 +41,12 @@ const index = (...genres: readonly string[]): string[] => [
   genres.map((genre, at) => `paper lanterns\tsong ${at}\t${genre}`).join("\n"),
 ];
 
-const given = (genre: string, fromArtist = false) => ({ genres: [genre], fromArtist });
+/** [genre] as the source of [origin] gave it: by default, the song's own tag. */
+const given = (genre: string, origin = "listener"): GivenGenre[] => [{ genre, origins: [origin] }];
+
+const judging = (...input: Parameters<typeof genreJudge>) => genreJudge(...input).judge;
+
+const stating = (...genres: readonly string[]) => [{ titles: ["Harbor Lights"], genres }];
 
 test("a wide genre isn't specific, whatever the store calls it", () => {
   for (const wide of ["Pop", "Rap/Hip Hop", "Alternative Rock", "R&B", "MÚSICA LATINA"])
@@ -56,37 +63,103 @@ test("a genre is exact, related by family or kind, or contradicts the stated one
 });
 
 test("Wikidata's artist genres, or two other songs and a fifth of them on Last.fm, support a genre", () => {
-  const none = genreJudge(reference(), []);
-  assert.equal(none(song(), given("Nu Metal")).supported, false);
-  const artist = genreJudge(reference({ genres: ["nu metal"] }), []);
-  assert.equal(artist(song(), given("Nu Metal")).supported, true);
+  const none = judging(reference(), []);
+  assert.equal(none(song(), given("Nu Metal")).backing, null);
+  const artist = judging(reference({ genres: ["nu metal"] }), []);
+  assert.equal(artist(song(), given("Nu Metal")).backing, "independent");
 
-  const two = genreJudge(reference(), index("Nu Metal", "Nu Metal", "Pop"));
-  assert.equal(two(song(), given("Nu Metal")).supported, true);
+  const two = judging(reference(), index("Nu Metal", "Nu Metal", "Pop"));
+  assert.equal(two(song(), given("Nu Metal")).backing, "independent");
   // The song's own row never counts.
-  assert.equal(two(song({ title: "Song 1" }), given("Nu Metal")).supported, false);
-  const rare = genreJudge(reference(), index("Nu Metal", "Nu Metal", ...Array(9).fill("Pop")));
-  assert.equal(rare(song(), given("Nu Metal")).supported, false);
+  assert.equal(two(song({ title: "Song 1" }), given("Nu Metal")).backing, null);
+  const rare = judging(reference(), index("Nu Metal", "Nu Metal", ...Array(9).fill("Pop")));
+  assert.equal(rare(song(), given("Nu Metal")).backing, null);
 });
 
 test("a broad genre is never counted as a supported specific one", () => {
-  const judge = genreJudge(reference({ genres: ["rock"] }), index("Rock", "Rock"));
-  const { any, specific, supported } = judge(song(), given("Rock"));
-  assert.deepEqual([any, specific, supported], [true, false, false]);
+  const judge = judging(reference({ genres: ["rock"] }), index("Rock", "Rock"));
+  const { any, specific, backing } = judge(song(), given("Rock"));
+  assert.deepEqual([any, specific, backing], [true, false, null]);
 });
 
 test("a style taken from Wikidata's artist needs another source", () => {
-  const alone = genreJudge(reference({ genres: ["nu metal"] }), []);
-  assert.equal(alone(song(), given("Nu Metal", true)).supported, false);
+  const alone = judging(reference({ genres: ["nu metal"] }), []);
+  assert.equal(alone(song(), given("Nu Metal", "wikidata-artist")).backing, null);
   // The song's own tag is one when it is of the same family.
-  assert.equal(alone(song({ genre: "Metal" }), given("Nu Metal", true)).supported, true);
-  assert.equal(alone(song({ genre: "Sertanejo" }), given("Nu Metal", true)).supported, false);
-  const rows = genreJudge(reference({ genres: ["nu metal"] }), index("Nu Metal", "Nu Metal"));
-  assert.equal(rows(song(), given("Nu Metal", true)).supported, true);
+  assert.equal(
+    alone(song({ genre: "Metal" }), given("Nu Metal", "wikidata-artist")).backing,
+    "independent",
+  );
+  assert.equal(
+    alone(song({ genre: "Sertanejo" }), given("Nu Metal", "wikidata-artist")).backing,
+    null,
+  );
+  const rows = judging(reference({ genres: ["nu metal"] }), index("Nu Metal", "Nu Metal"));
+  assert.equal(rows(song(), given("Nu Metal", "wikidata-artist")).backing, "independent");
+});
+
+test("the genre Wikidata states on the song can't be its own second source", () => {
+  const stated = reference({ songs: stating("nu metal") });
+  const gave = given("Nu Metal", "wikidata-song");
+  assert.equal(judging(stated, [])(song(), gave).backing, "ownStatement");
+  // It is one for a genre another source gave.
+  assert.equal(judging(stated, [])(song(), given("Nu Metal", "apple")).backing, "independent");
+  // The artist's genres are Wikidata's too, and the other way round.
+  const artist = reference({ genres: ["nu metal"], songs: stating("nu metal") });
+  assert.equal(judging(artist, [])(song(), gave).backing, "wikidataAlone");
+  const style = given("Nu Metal", "wikidata-artist");
+  assert.equal(judging(artist, [])(song(), style).backing, "wikidataAlone");
+  // The artist's songs on Last.fm, or a tag of its family, are another source.
+  const rows = index("Nu Metal", "Nu Metal");
+  assert.equal(judging(stated, rows)(song(), gave).backing, "independent");
+  assert.equal(judging(stated, [])(song({ genre: "Metal" }), gave).backing, "independent");
+});
+
+test("a Last.fm label backed only by the artist's other Last.fm labels has no second source", () => {
+  const rows = index("Nu Metal", "Nu Metal");
+  const gave = given("Nu Metal", "last.fm");
+  assert.equal(judging(reference(), rows)(song(), gave).backing, "lastFmAlone");
+  const artist = reference({ genres: ["nu metal"] });
+  assert.equal(judging(artist, rows)(song(), gave).backing, "independent");
+  const stated = reference({ songs: stating("nu metal") });
+  assert.equal(judging(stated, rows)(song(), gave).backing, "independent");
+});
+
+test("a genre two sources decided is backed only by a third", () => {
+  const both = [{ genre: "Nu Metal", origins: ["last.fm", "wikidata-song"] }];
+  const artist = reference({ genres: ["nu metal"], songs: stating("nu metal") });
+  assert.equal(judging(artist, index("Nu Metal", "Nu Metal"))(song(), both).backing, "lastFmAlone");
+});
+
+test("a song's best backed genre counts", () => {
+  const judge = judging(reference({ genres: ["grunge"], songs: stating("nu metal") }), []);
+  const genres = [...given("Nu Metal", "wikidata-song"), ...given("Grunge", "apple")];
+  assert.equal(judge(song(), genres).backing, "independent");
+});
+
+test("the fit with the song's own statement hidden is counted beside the plain one", () => {
+  const { judge, isCompared } = genreJudge(reference({ songs: stating("folk music") }), []);
+  assert.equal(isCompared(song()), true);
+  assert.equal(isCompared(song({ title: "North Pier" })), false);
+  const judged = (id: string, hidden?: GivenGenre[]) => ({
+    song: song({ videoId: id }),
+    judgement: judge(song(), given("Folk", "wikidata-song")),
+    hidden: hidden && judge(song(), hidden),
+  });
+  const totals = genreTotals([
+    judged("aaaaaaaaaaa"),
+    judged("bbbbbbbbbbb", given("Melodic Death Metal", "last.fm")),
+    judged("ccccccccccc", given("Rock", "apple")),
+    judged("ddddddddddd", []),
+  ]);
+  assert.deepEqual(totals.fit, { exact: 4, related: 0, contradicts: 0 });
+  assert.deepEqual(totals.hiddenFit, { exact: 1, related: 0, contradicts: 2 });
+  assert.deepEqual(totals.specificFit, { exact: 4, related: 0, contradicts: 0 });
+  assert.deepEqual(totals.hiddenSpecificFit, { exact: 1, related: 0, contradicts: 1 });
 });
 
 test("the stated genre is read by title across scripts, and not for another version", () => {
-  const judge = genreJudge(
+  const judge = judging(
     reference({ songs: [{ titles: ["야생화 (song)", "Wild Flower"], genres: ["folk music"] }] }),
     [],
   );
@@ -98,11 +171,11 @@ test("the stated genre is read by title across scripts, and not for another vers
 });
 
 test("a wrong style beside a right broad genre contradicts", () => {
-  const judge = genreJudge(
+  const judge = judging(
     reference({ songs: [{ titles: ["Harbor Lights"], genres: ["dance-pop"] }] }),
     [],
   );
-  const { fit } = judge(song(), { genres: ["Pop", "Melodic Death Metal"], fromArtist: false });
+  const { fit } = judge(song(), [...given("Pop"), ...given("Melodic Death Metal")]);
   assert.equal(fit, "contradicts");
 });
 
@@ -117,19 +190,21 @@ const decision = (over: Partial<GenreDecision>): GenreDecision => ({
 
 test("the branch's genres are the song's own and the one beside them, and a kept tag as it was", () => {
   const replayed = (of: SampleSong, it: GenreDecision, beside: PreciseGenre | null = null) =>
-    branchGenres({ song: of, decision: it, beside, incomplete: false }).genres;
+    branchGenres(of, { decision: it, beside, incomplete: false }).map(({ genre }) => genre);
   const rock = { genre: "Rock", confirmed: false, origin: "wikidata-artist" };
   const tagged = song({ genre: "Rock; Folk" });
   assert.deepEqual(replayed(tagged, decision({ genres: ["Rock", "Folk"] })), ["Rock; Folk"]);
-  assert.deepEqual(todaysGenres(tagged).genres, ["Rock; Folk"]);
+  assert.deepEqual(todaysGenres(tagged), given("Rock; Folk"));
   const probable = decision({ outcome: "provisional", reason: "artistOnly" });
   assert.deepEqual(replayed(song(), probable, rock), ["Rock"]);
   assert.deepEqual(replayed(song({ genre: "Pop" }), decision({ genres: ["Pop"] }), rock), [
     "Pop",
     "Rock",
   ]);
-  const given = { song: song(), decision: probable, beside: rock, incomplete: false };
-  assert.equal(branchGenres(given).fromArtist, true);
+  assert.deepEqual(
+    branchGenres(song(), { decision: probable, beside: rock, incomplete: false }),
+    given("Rock", "wikidata-artist"),
+  );
   assert.deepEqual(replayed(song(), { ...probable, outcome: "conflicting" }), []);
 });
 
@@ -166,7 +241,7 @@ test("no artist is in both halves, through a guest or another spelling either", 
 });
 
 test("a song in two Libraries counts twice for reach and once for its fit", () => {
-  const judge = genreJudge(
+  const judge = judging(
     reference({ songs: [{ titles: ["Harbor Lights"], genres: ["folk music"] }] }),
     [],
   );
@@ -175,7 +250,7 @@ test("a song in two Libraries counts twice for reach and once for its fit", () =
     copies.map((it) => ({ song: it, judgement: judge(it, todaysGenres(it)) })),
   );
   assert.equal(totals.any, 2);
-  assert.equal(totals.supported, 2);
+  assert.equal(supportedSongs(totals), 2);
   assert.deepEqual(totals.fit, { exact: 1, related: 0, contradicts: 0 });
   assert.deepEqual(totals.specificFit, { exact: 1, related: 0, contradicts: 0 });
 });
