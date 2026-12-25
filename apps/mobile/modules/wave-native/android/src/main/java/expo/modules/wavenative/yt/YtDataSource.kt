@@ -146,7 +146,7 @@ class YtDataSource(
     try {
       runBlocking { client().streams.resolve(videoId) }
     } catch (e: YtException) {
-      when (val failure = YtStreamResolver.failureOf(e)) {
+      when (val failure = YtStreamResolver.playbackFailureOf(e)) {
         YtStreamFailure.OFFLINE -> throw YtOfflineException(e)
         else -> throw YtStreamException(failure, e)
       }

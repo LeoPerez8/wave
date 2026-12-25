@@ -48,4 +48,28 @@ class YtRefusalTest {
     assertFalse(YtRefusal.refused("EXPLICIT_UNSUPPORTED", emptyList()))
     assertFalse(YtRefusal.refused("NO_MUSIC_VIDEO", emptyList()))
   }
+
+  @Test
+  fun aLookupTheNetworkDroppedSaysNothingOfTheSong() {
+    // #2836: one answer, then the connection gave out for the other clients.
+    val dropped = listOf(answer("VISIONOS", "OK"), answer("VISIONOS", null, http = null), answer("WEB_REMIX", null, http = null))
+    assertTrue(YtRefusal.unanswered("NO_PLAYABLE_STREAM", dropped))
+    assertTrue(YtRefusal.unanswered("NO_PLAYABLE_STREAM", listOf(answer("VISIONOS", null), answer("WEB_REMIX", null, http = null))))
+    assertTrue(YtRefusal.unanswered("NO_PLAYABLE_STREAM", listOf(answer("WEB_REMIX", null, http = null))))
+  }
+
+  @Test
+  fun whatYouTubeAnsweredCountsOverARequestLeftUnanswered() {
+    val silent = answer("WEB_REMIX", null, http = null)
+    assertFalse(YtRefusal.unanswered("UNAVAILABLE", listOf(answer("VISIONOS", "UNPLAYABLE", "Video unavailable"), silent)))
+    assertFalse(YtRefusal.unanswered("UNAVAILABLE", listOf(answer("VISIONOS", "ERROR"), silent)))
+    assertFalse(YtRefusal.unanswered("NO_PLAYABLE_STREAM", listOf(answer("VISIONOS", null, http = 403), silent)))
+    assertFalse(YtRefusal.unanswered("AGE_RESTRICTED", listOf(silent)))
+  }
+
+  @Test
+  fun aLookupAnsweredInFullIsNotTheNetworks() {
+    assertFalse(YtRefusal.unanswered("NO_PLAYABLE_STREAM", listOf(answer("VISIONOS", "OK"))))
+    assertFalse(YtRefusal.unanswered("NO_PLAYABLE_STREAM", emptyList()))
+  }
 }
