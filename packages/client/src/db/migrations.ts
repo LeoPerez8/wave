@@ -1981,6 +1981,19 @@ END;`;
 // #2712: how many times in a row a song's release date requests failed.
 const m0104 = `ALTER TABLE release_answers ADD failures integer;`;
 
+// #2809: Wikidata's answer per artist, and the artist of each recording's answers.
+const m0106 = `ALTER TABLE genre_source_answers ADD artist text;
+--> statement-breakpoint
+CREATE INDEX genre_source_answers_artist_idx ON genre_source_answers (artist);
+--> statement-breakpoint
+CREATE TABLE genre_artist_answers (
+  catalogue text NOT NULL,
+  artist_id integer NOT NULL,
+  source text NOT NULL,
+  answer text NOT NULL,
+  PRIMARY KEY (catalogue, artist_id, source)
+);`;
+
 /** A migration's step, run in its transaction. */
 type Step = (db: LibraryDatabase) => void;
 
@@ -2152,6 +2165,7 @@ export default {
       { idx: 103, when: 1_800_705_600_000, tag: "0103_release_videos", breakpoints: true },
       { idx: 104, when: 1_800_792_000_000, tag: "0104_release_failures", breakpoints: true },
       { idx: 105, when: 1_800_878_400_000, tag: "0105_song_list_revision", breakpoints: true },
+      { idx: 106, when: 1_800_964_800_000, tag: "0106_genre_artist_answers", breakpoints: true },
     ],
   },
   migrations: {
@@ -2261,5 +2275,6 @@ export default {
     m0103,
     m0104,
     m0105: mSongListRevision,
+    m0106,
   },
 };

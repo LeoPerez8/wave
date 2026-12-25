@@ -3106,7 +3106,10 @@ export {
   GENRE_HOST_PAUSE_MS,
   GENRE_HOST_READY,
   GENRE_SOURCES,
+  WIKIDATA_GENRE_SOURCE,
   classifyGenre,
+  genreArtistIds,
+  genreArtistStep,
   genreClaimsOf,
   genreClassificationVersion,
   genreHostAfter,
@@ -3128,6 +3131,19 @@ export type {
   GenreSourceAnswer,
   GenreSourceVersion,
 } from "./genreClassification.ts";
+export {
+  catalogueArtistOf,
+  genreArtistKey,
+  wikidataArtistGenres,
+  wikidataArtistGenresQuery,
+  wikidataGenreLabel,
+} from "./wikidataGenres.ts";
+export type {
+  CatalogueArtist,
+  MatchedArtist,
+  ProvenArtist,
+  WikidataArtistGenres,
+} from "./wikidataGenres.ts";
 export { isNoiseRecording } from "./noiseRecordings.ts";
 export type { NoiseCandidate } from "./noiseRecordings.ts";
 export type { BrazilianFunkSignals, SourceGenreLabels } from "./genreSourceNames.ts";
@@ -4792,6 +4808,7 @@ export type {
 export {
   WIKIDATA_AWARDS_LOOKUP,
   WIKIDATA_SPARQL_URL,
+  WIKIDATA_USER_AGENT,
   WikidataUnreadable,
   artistAwards,
   artistAwardsShown,

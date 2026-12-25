@@ -7,6 +7,7 @@ import {
   APPLE_SEARCH_REQUESTS_PER_MINUTE,
   DEEZER_GENRE_SOURCE,
   GENRE_SOURCES,
+  WIKIDATA_GENRE_SOURCE,
   appleGenreClaims,
   appleSearchQueries,
   appleSearchUrl,
@@ -272,7 +273,20 @@ describe("appleSearchTracks and appleStrictGenreNames", () => {
     assert.deepEqual(appleStrictGenreNames(song, tracks), {
       trackIds: [1, 5],
       genreNames: ["Rock"],
+      artist: null,
     });
+  });
+
+  test("the strict matches prove the artist's id, unless they name two", () => {
+    const found = (...ids: number[]) =>
+      appleStrictGenreNames(
+        song,
+        appleSearchTracks({
+          results: ids.map((artistId, at) => track({ trackId: at + 1, artistId })),
+        })!,
+      ).artist?.id;
+    assert.equal(found(40, 40), 40);
+    assert.equal(found(40, 41), undefined);
   });
 
   test("an MC credit matches the catalogue's bare name", () => {
@@ -351,7 +365,11 @@ describe("Apple claims", () => {
   });
 
   test("Apple is one of the sources asked", () => {
-    assert.deepEqual(GENRE_SOURCES.slice(0, 2), [DEEZER_GENRE_SOURCE, APPLE_GENRE_SOURCE]);
+    assert.deepEqual(GENRE_SOURCES.slice(0, 3), [
+      DEEZER_GENRE_SOURCE,
+      WIKIDATA_GENRE_SOURCE,
+      APPLE_GENRE_SOURCE,
+    ]);
     assert.deepEqual(
       classifyGenre({ recording: song, answers: [deezer([])] }).ask[0],
       APPLE_GENRE_SOURCE,

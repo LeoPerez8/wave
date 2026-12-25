@@ -11,6 +11,8 @@ import {
   deezerAlbumUrl,
   deezerTrackSearchUrl,
   songLookup,
+  wikidataArtistGenresQuery,
+  wikidataQueryUrl,
 } from "../../packages/core/src/index.ts";
 import {
   replayGenres,
@@ -42,7 +44,10 @@ const answered = (url: string, body: unknown): RecordedAnswer => ({
 const recording = (answers: readonly RecordedAnswer[]) =>
   new Map(answers.map((it) => [it.request, it]));
 
-/** Deezer's answers for [of]: its search finds it on an album with [genres]. */
+/**
+ * Deezer's answers for [of]: its search finds it on an album with [genres]. Wikidata, asked about
+ * that artist, has nobody.
+ */
 const deezer = (of: SampleSong, genres: readonly string[], albumId = 7): RecordedAnswer[] => [
   answered(deezerTrackSearchUrl(songLookup({ ...of, artist: of.credit, album: of.album ?? "" })!), {
     data: [
@@ -58,6 +63,9 @@ const deezer = (of: SampleSong, genres: readonly string[], albumId = 7): Recorde
   answered(deezerAlbumUrl(albumId), {
     id: albumId,
     genres: { data: genres.map((name) => ({ name })) },
+  }),
+  answered(wikidataQueryUrl(wikidataArtistGenresQuery({ catalogue: "deezer", id: 5 })!), {
+    results: { bindings: [] },
   }),
 ];
 
@@ -236,7 +244,10 @@ test("the commands import saved answers and print totals, with no title, artist 
 
     const { status, output } = run("./measure-genre-replay.ts");
     assert.equal(status, 0);
-    assert.match(output, /Requests with no recorded answer: itunes\.apple\.com \d+/);
+    assert.match(
+      output,
+      /Requests with no recorded answer: query\.wikidata\.org 1, itunes\.apple\.com \d+/,
+    );
     assert.match(output, /All songs: 2 songs/);
     assert.match(output, /Any genre +1 \(50\.0%\) +2 \(100\.0%\)/);
     assert.match(output, /supports it +1 \(50\.0%\) +1 \(50\.0%\)/);

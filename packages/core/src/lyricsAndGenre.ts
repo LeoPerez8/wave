@@ -332,6 +332,8 @@ export interface GenreCandidate {
   readonly trackId: number;
   readonly title: string;
   readonly artist: string;
+  /** Deezer's id for that artist; absent when the response gives none. */
+  readonly artistId?: number;
   readonly album: string;
   readonly albumId: number;
   /** 0 when unknown. */
@@ -372,6 +374,7 @@ export const deezerTrackCandidates = (response: unknown): GenreCandidate[] | nul
         trackId: track.id,
         title: track.title,
         artist: artist.name,
+        ...(typeof artist.id === "number" ? { artistId: artist.id } : {}),
         album: album.title,
         albumId: album.id,
         durationMs: typeof track.duration === "number" ? track.duration * 1000 : 0,

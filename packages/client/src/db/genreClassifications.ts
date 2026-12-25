@@ -14,15 +14,22 @@ import {
   shownGenresOf,
   sortKey,
   storedGenres,
+  type CatalogueArtist,
   type GenreDecision,
   type GenreRecording,
   type GenrePassCandidate,
   type GenreSourceAnswer,
   type KnownSong,
+  type ProvenArtist,
 } from "@wave/core";
-import { eq, inArray, sql, type SQL } from "drizzle-orm";
+import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
 import type { LibraryDatabase } from "./database.ts";
-import { genreClassifications, genreCopies, genreSourceAnswers } from "./schema.ts";
+import {
+  genreArtistAnswers,
+  genreClassifications,
+  genreCopies,
+  genreSourceAnswers,
+} from "./schema.ts";
 
 /** A Library song's copy name. */
 export const trackGenreCopy = (trackId: number): string => `track:${trackId}`;
@@ -76,13 +83,18 @@ export const genreAnswers = (db: LibraryDatabase, recording: string): GenreSourc
     .all()
     .map((row) => row.answer);
 
-/** Keeps [answer] for [recording], replacing the source's earlier one. */
+/**
+ * Keeps [answer] for [recording], by the lead artist [artist] (Core's `genreArtistKey`), replacing
+ * the source's earlier one.
+ */
 export const keepGenreAnswer = (
   db: LibraryDatabase,
   recording: string,
   answer: GenreSourceAnswer,
+  artist: string | null = null,
 ): void => {
   const row = {
+    artist,
     recording,
     source: answer.source,
     version: answer.version,
@@ -93,7 +105,74 @@ export const keepGenreAnswer = (
     .values(row)
     .onConflictDoUpdate({
       target: [genreSourceAnswers.recording, genreSourceAnswers.source],
-      set: { version: row.version, answer: row.answer, checkedAt: row.checkedAt },
+      set: { version: row.version, answer: row.answer, checkedAt: row.checkedAt, artist },
+    })
+    .run();
+};
+
+/** The catalogue artist an answer's match proved, as SQL reads it from the stored answer. */
+const provenArtistId = sql`json_extract(answer, '$.finding.artist.id')`;
+
+/** The artist ids the matches of [artist]'s recordings other than [recording] proved. */
+export const provenArtistsNamed = (
+  db: LibraryDatabase,
+  artist: string,
+  recording: string,
+): ProvenArtist[] =>
+  db.all(sql`SELECT DISTINCT source AS catalogue, ${provenArtistId} AS id,
+      json_extract(answer, '$.finding.artist.name') AS name
+    FROM genre_source_answers
+    WHERE artist = ${artist} AND recording != ${recording}
+      AND source IN ('deezer', 'apple') AND ${provenArtistId} IS NOT NULL`);
+
+/**
+ * Marks the classifications of [artist]'s recordings that no match of their own proved an artist
+ * for as [version], so the pass decides them again: another recording just proved who it is.
+ */
+export const reopenArtistClassifications = (
+  db: LibraryDatabase,
+  artist: string,
+  version: string,
+): void => {
+  db.run(sql`UPDATE genre_classifications SET rules = ${version}
+    WHERE recording IN (SELECT recording FROM genre_source_answers WHERE artist = ${artist}
+      GROUP BY recording HAVING max(${provenArtistId}) IS NULL)`);
+};
+
+const artistAnswerRow = (artist: CatalogueArtist, source: string) =>
+  and(
+    eq(genreArtistAnswers.catalogue, artist.catalogue),
+    eq(genreArtistAnswers.artistId, artist.id),
+    eq(genreArtistAnswers.source, source),
+  );
+
+/** [source]'s cached answer about [artist], or null. */
+export const genreArtistAnswer = (
+  db: LibraryDatabase,
+  artist: CatalogueArtist,
+  source: string,
+): GenreSourceAnswer | null =>
+  db
+    .select({ answer: genreArtistAnswers.answer })
+    .from(genreArtistAnswers)
+    .where(artistAnswerRow(artist, source))
+    .get()?.answer ?? null;
+
+/** Keeps [answer] about [artist], replacing the source's earlier one. */
+export const keepGenreArtistAnswer = (
+  db: LibraryDatabase,
+  artist: CatalogueArtist,
+  answer: GenreSourceAnswer,
+): void => {
+  db.insert(genreArtistAnswers)
+    .values({ catalogue: artist.catalogue, artistId: artist.id, source: answer.source, answer })
+    .onConflictDoUpdate({
+      target: [
+        genreArtistAnswers.catalogue,
+        genreArtistAnswers.artistId,
+        genreArtistAnswers.source,
+      ],
+      set: { answer },
     })
     .run();
 };
@@ -136,8 +215,9 @@ export const moveGenreCopy = (db: LibraryDatabase, copy: string, key: string): v
   const old = recordingOfCopy(db, copy);
   if (old === null || old === key) return;
   db.transaction((tx) => {
-    tx.run(sql`INSERT INTO genre_source_answers (recording, source, version, answer, checked_at)
-      SELECT ${key}, source, version, answer, checked_at FROM genre_source_answers
+    tx.run(sql`INSERT INTO genre_source_answers
+        (recording, source, version, answer, checked_at, artist)
+      SELECT ${key}, source, version, answer, checked_at, artist FROM genre_source_answers
       WHERE recording = ${old}
       ON CONFLICT (recording, source) DO NOTHING`);
     tx.run(sql`INSERT INTO genre_classifications

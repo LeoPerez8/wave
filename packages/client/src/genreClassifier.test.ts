@@ -713,6 +713,7 @@ describe("deezerGenreSource", () => {
         albumGenres: [],
         artistAlbumGenres: [["Rock"]],
         artistTitles: ["Night Drive", "Glass City"],
+        artist: null,
       },
     });
     assert.ok(urls.every((url) => url.startsWith("https://api.deezer.com/")));

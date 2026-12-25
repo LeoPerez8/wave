@@ -158,6 +158,7 @@ describe("genre lookups across spellings", () => {
     assert.deepEqual(appleStrictGenreNames(springDay, [hit, { ...hit, title: "Butter" }]), {
       trackIds: [7],
       genreNames: ["K-Pop"],
+      artist: null,
     });
   });
 

@@ -206,6 +206,12 @@ export const isSameSpelledRecording = (
     : ours.some(among(theirs));
 };
 
+/** Whether [a] and [b] are one artist's name in any script or spelling ("MC X" is "X"). */
+export const isSameSpelledArtist = (a: string, b: string): boolean =>
+  nameKeys([a], false).some((name) =>
+    nameKeys([b], false).some((other) => sameSpelling(name, other)),
+  );
+
 /**
  * What to search for [title] by [credit] when either is written in two scripts: the Latin spelling
  * of each, with the title's version notes, and the first artist alone. Null when neither is.
