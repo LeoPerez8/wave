@@ -41,13 +41,6 @@ const CENTRED_TARGET_OVERHANG = -TITLE_CONTROL / 2;
 /** How far a line's actions reach into the page margin, so the last glyph ends on it. */
 const ACTIONS_OUTDENT = CELL * 1.5;
 
-/**
- * How far in from the line's end one 48dp action ([LineWithActions], a sort button) leaves its
- * text: what a column under the line (Genres' song counts, #2388) steps in by to stay under a
- * column head set before the action.
- */
-export const ONE_LINE_ACTION_ROOM = TITLE_CONTROL - ACTIONS_OUTDENT + CELL;
-
 /** A list action's face: its teal line icon and its label. */
 function ActionFace({ icon: Icon, label }: { icon: ComponentType<IconProps>; label: string }) {
   const accent = useThemeColor("accent");

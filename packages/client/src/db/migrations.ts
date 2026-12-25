@@ -2198,6 +2198,39 @@ BEGIN
     AND id IN (SELECT id FROM tracks WHERE genre_id = NEW.id);
 END;`;
 
+/**
+ * #2854: how many songs each two genres have in common, which a genre family counts once. It
+ * follows `genre_order` row by row, whatever files a song there, so the list's work grows with the
+ * genres and not the songs. A song's other rows are found by the order's primary key.
+ */
+const m0111 = `CREATE TABLE genre_pairs (
+  genre_id integer NOT NULL,
+  other_id integer NOT NULL,
+  track_count integer NOT NULL,
+  PRIMARY KEY (genre_id, other_id)
+) WITHOUT ROWID;
+--> statement-breakpoint
+INSERT INTO genre_pairs
+  SELECT a.genre_id, b.genre_id, count(*)
+  FROM genre_order a JOIN genre_order b ON b.id = a.id AND b.genre_id > a.genre_id
+  GROUP BY a.genre_id, b.genre_id;
+--> statement-breakpoint
+CREATE TRIGGER genre_pairs_insert AFTER INSERT ON genre_order
+BEGIN
+  INSERT INTO genre_pairs
+    SELECT min(genre_id, NEW.genre_id), max(genre_id, NEW.genre_id), 1 FROM genre_order
+    WHERE id = NEW.id AND genre_id != NEW.genre_id
+    ON CONFLICT (genre_id, other_id) DO UPDATE SET track_count = track_count + 1;
+END;
+--> statement-breakpoint
+CREATE TRIGGER genre_pairs_delete AFTER DELETE ON genre_order
+BEGIN
+  UPDATE genre_pairs SET track_count = track_count - 1
+    WHERE (genre_id, other_id) IN (
+      SELECT min(genre_id, OLD.genre_id), max(genre_id, OLD.genre_id) FROM genre_order
+      WHERE id = OLD.id);
+END;`;
+
 /** A migration's step, run in its transaction. */
 type Step = (db: LibraryDatabase) => void;
 
@@ -2375,6 +2408,7 @@ export default {
       { idx: 108, when: 1_801_137_600_000, tag: "0108_track_genre_decisions", breakpoints: true },
       { idx: 109, when: 1_801_224_000_000, tag: "0109_probable_genre_order", breakpoints: true },
       { idx: 110, when: 1_801_310_400_000, tag: "0110_brazilian_funk_apart", breakpoints: true },
+      { idx: 111, when: 1_801_396_800_000, tag: "0111_genre_pairs", breakpoints: true },
     ],
   },
   migrations: {
@@ -2489,5 +2523,6 @@ export default {
     m0108,
     m0109,
     m0110: brazilianFunkSql,
+    m0111,
   },
 };

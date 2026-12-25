@@ -290,6 +290,8 @@ const compact = (tag: string): string =>
     .normalize("NFC")
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]/gu, "");
+/** What a tag is told apart by: the same for "Hip Hop", "hip-hop" and "HipHop". */
+export const genreTagKey = compact;
 
 const BY_TAG: ReadonlyMap<string, GenreFamily> = new Map(
   FAMILIES.flatMap(([name, tags]) => {

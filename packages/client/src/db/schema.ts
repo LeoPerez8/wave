@@ -1477,6 +1477,21 @@ export const genreOrder = sqliteTable(
 );
 
 /**
+ * How many songs two genres have in common (#2854), so a genre family counts each of its songs once
+ * without reading them. Each pair is one row, its lower genre id first; one that no longer shares a
+ * song stays at 0. Triggers on `genre_order` in migration 0111 keep it.
+ */
+export const genrePairs = sqliteTable(
+  "genre_pairs",
+  {
+    genreId: integer("genre_id").notNull(),
+    otherId: integer("other_id").notNull(),
+    trackCount: integer("track_count").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.genreId, t.otherId] })],
+);
+
+/**
  * How many times each genre's order has changed (#601): a paged read of it
  * started at one revision stops once another is written. Never reset, so a
  * page of a removed genre can't match a later one with its id.

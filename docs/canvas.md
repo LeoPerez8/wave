@@ -250,9 +250,14 @@ A genre's page (`genre`, `genre-find`, `genre-find-none`, in `src/canvas/genreFi
 opens from `/library/genres` on a made-up genre of 240 songs saved into the page's database: its
 Find field over the list, a query's matches from the whole genre, and "No songs match".
 
+Genres by family (`genre-families`, `genre-families-open`, `genre-families-every-genre`,
+`genre-families-find`, in `src/canvas/genreFamilyScenarios.ts`) save a made-up Library of 28 genres
+in 12 families into the page's database: the families, one unfolded, every genre on its own, and a
+query's families and genres. Add `db=empty` for the counts of the pictures approved for #2854.
+
 Probable genres (`genres-with-probable`, `genres-without-probable`, `genre-with-probable`, in
-`src/canvas/probableGenreScenarios.ts`) save a made-up Library into the page's database: the Genres
-list with and without the songs a genre is only probable for, and Nu Metal's page listing them. Add
+`src/canvas/probableGenreScenarios.ts`) save a made-up Library into the page's database: every
+genre with and without the songs a genre is only probable for, and Nu Metal's page listing them. Add
 `db=empty` to see the made-up songs alone.
 
 Undo on the actions that lacked it (`undo-<what was done>`, in `src/canvas/undoScenarios.ts`, a

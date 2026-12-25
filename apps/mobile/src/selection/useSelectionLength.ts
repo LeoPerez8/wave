@@ -62,7 +62,11 @@ export function useSelectionLength(target: ActionItems | null): SelectionLength 
     playlist,
     album: ({ id }) => index?.album(id) ?? UNKNOWN_LENGTH,
     artist: ({ id }) => index?.artist(id) ?? UNKNOWN_LENGTH,
-    genre: ({ name }) => index?.genre(name) ?? UNKNOWN_LENGTH,
+    // A family is as long as its genres: a song's length counts in its own genre alone.
+    genre: ({ name, genres }) =>
+      genres === undefined
+        ? (index?.genre(name) ?? UNKNOWN_LENGTH)
+        : sumLengths(genres.map((genre) => index?.genre(genre.name) ?? UNKNOWN_LENGTH)),
     mixed: (entry) => {
       switch (entry.kind) {
         case "track":

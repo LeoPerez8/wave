@@ -31,6 +31,7 @@ import { router } from "expo-router";
 import { twoLineRowHeight } from "@/catalog/grid";
 import { COLLABORATION_SCENARIOS } from "./collaborationScenarios";
 import type { LastPlayedHistory } from "./lastPlayedFixture";
+import { GENRE_FAMILY_SCENARIOS } from "./genreFamilyScenarios";
 import { GENRE_FIND_SCENARIOS } from "./genreFindScenarios";
 import { LYRIC_TIME_SCENARIOS } from "./lyricTimeScenarios";
 import { releaseNoticeSaid, SCREEN_SCENARIOS } from "./screenScenarios";
@@ -97,6 +98,7 @@ export const CANVAS_SCENARIOS: readonly CanvasScenario[] = [
   ...HISTORY_SCENARIOS,
   ...SETTINGS_SEARCH_SCENARIOS,
   ...COLLABORATION_SCENARIOS,
+  ...GENRE_FAMILY_SCENARIOS,
   ...GENRE_FIND_SCENARIOS,
   ...PROBABLE_GENRE_SCENARIOS,
   ...LYRIC_TIME_SCENARIOS,

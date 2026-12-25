@@ -55,7 +55,7 @@ import {
   useCollectionSongs,
   useMissingMenuSound,
   useLinkRows,
-  type SongsCollection,
+  type CollectionOfSongs,
 } from "@/library/hooks";
 import {
   adjustPlaylistImageFlow,
@@ -116,6 +116,7 @@ import { streamedArtistContextNow, useStreamedArtistContext } from "@/ytmusic/st
 
 import {
   collectionSongFacts,
+  genreItemIds,
   targetCount,
   targetEntries,
   targetMarkSongs,
@@ -127,6 +128,7 @@ import {
   isUnsearchedTrack,
   tracksTarget,
   type ActionItems,
+  type GenreItem,
   type TargetEntry,
   type TrackItem,
 } from "./actionTargets";
@@ -226,23 +228,33 @@ const onlyMissingSong = (target: ActionItems): number | null => {
  */
 const useStreamedSongFinder = (streams: boolean): FindInLibrary => useLibraryFinder(streams);
 
+/** A genre's songs, or a family's (#2856), as a collection a menu reads. */
+const genreCollection = (item: GenreItem): CollectionOfSongs => ({
+  kind: "genre",
+  id: item.id,
+  genreIds: item.genres && genreItemIds(item),
+});
+
 /**
  * The one album, artist, playlist or genre [target]'s menu is about, while
  * online lookups are on: its songs tell whether it offers Fix Songs.
  */
-const menuCollection = (
+export const menuCollection = (
   target: ActionItems,
   surface: ActionSurface,
   onlineLookups: boolean,
-): { readonly kind: SongsCollection; readonly id: number } | null => {
+): CollectionOfSongs | null => {
   if (surface !== "menu" || !onlineLookups || target.items.length !== 1) return null;
   switch (target.kind) {
     case "album":
     case "artist":
-    case "playlist":
-    case "genre": {
+    case "playlist": {
       const [only] = target.items;
       return only === undefined ? null : { kind: target.kind, id: only.id };
+    }
+    case "genre": {
+      const [only] = target.items;
+      return only === undefined ? null : genreCollection(only);
     }
     default:
       return null;
