@@ -2884,6 +2884,14 @@ export {
 } from "./streamedCover.ts";
 export type { VideoAlbumCovers } from "./streamedCover.ts";
 export {
+  keepStreamedAlbum,
+  readStreamedAlbums,
+  storedStreamedAlbums,
+  STREAMED_ALBUMS_KEPT,
+  streamedAlbumKnown,
+} from "./streamedAlbums.ts";
+export type { StreamedAlbum, StreamedAlbums } from "./streamedAlbums.ts";
+export {
   keepComposedMosaic,
   readComposedMosaics,
   storedComposedMosaics,
