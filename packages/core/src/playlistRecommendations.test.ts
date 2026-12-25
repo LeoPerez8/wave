@@ -333,9 +333,10 @@ test("a favorite or download of another genre never passes a song like the playl
   assert.deepEqual(order.slice(4).toSorted(), ["rb-download", "rb-near", "yt:rb-star"]);
 });
 
-test("in a playlist of many genres, a favorite of one of them still comes first", () => {
-  const genres = ["Baile Funk", "R&B", "Pop", "Samba", "Heavy Metal"];
-  const playlist = genres.map((genre) => track(genre, { artists: [`${genre} Band`], genre }));
+test("a favorite of any genre with a real share of the playlist comes first", () => {
+  const playlist = ["Samba", "Samba", "Samba", "Samba", "Baile Funk", "R&B", "Pop", "Pop"].map(
+    (genre, n) => track(`${genre} ${n}`, { artists: [`Band ${n}`], genre }),
+  );
   const library = [
     ...playlist,
     track("plain", { videoId: "p", artists: ["One"], genre: "Samba" }),
@@ -348,6 +349,38 @@ test("in a playlist of many genres, a favorite of one of them still comes first"
     "plain",
     "outside",
   ]);
+});
+
+test("one matching genre or a playlist artist among the credits is enough to match", () => {
+  const seed = track("seed", { artists: ["MC Seed"], genre: "Baile Funk", album: null });
+  const library = [
+    seed,
+    track("mixed", {
+      videoId: "m",
+      artists: ["Blender"],
+      genre: "Baile Funk; Pop; Samba; Jazz; Heavy Metal",
+      genres: ["Baile Funk", "Pop", "Samba", "Jazz", "Heavy Metal"],
+      favorite: true,
+    }),
+  ];
+  const pages = [
+    radio("song:seed", [
+      song("x", "Quiet One"),
+      song("m", "Blender"),
+      song("duet", "Star", { artists: ["Star", "MC Seed"] }),
+      song("star", "Star"),
+    ]),
+  ];
+  assert.deepEqual(
+    ids([seed], {
+      library,
+      pages,
+      graph: null,
+      profileOf: (name) => (name === "Star" ? new Map([["rb", 1]]) : undefined),
+      favoriteVideos: new Set(["duet", "star"]),
+    }).toSpliced(0, 2),
+    ["yt:x", "yt:star"],
+  );
 });
 
 test("with no genre to go by, a favorite comes first", () => {
