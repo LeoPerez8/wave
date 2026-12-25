@@ -79,11 +79,11 @@ export function PlaylistEntry({
         {selecting && <CheckCell checked={checked} />}
         <Mosaic paths={paths} size={CELL * 5} radius={RADIUS.badge} />
         <View className="flex-1">
-          <Text verbatim variant="body" weight={500} numberOfLines={1}>
+          <Text verbatim variant="subheadline" weight={500} numberOfLines={1}>
             {name}
           </Text>
           <Text
-            variant="body"
+            variant="footnote"
             tone="secondary"
             tabular
             numberOfLines={trailing === undefined ? 1 : 2}
@@ -96,7 +96,7 @@ export function PlaylistEntry({
             {trailing.kind === "check" ? (
               <IconCheck size={ICON.small.size} color={secondary} strokeWidth={ICON.small.stroke} />
             ) : (
-              <Text variant="body" tone="secondary" tabular numberOfLines={1}>
+              <Text variant="footnote" tone="secondary" tabular numberOfLines={1}>
                 {trailing.text}
               </Text>
             )}

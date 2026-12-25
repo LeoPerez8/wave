@@ -404,11 +404,14 @@ export const startMagicQueue = (
     const followsAccounts = magicSessionAccounts({ tasteMembers }).length > 0;
     if (continuation === undefined && !ytMusicEnabled() && !followsAccounts) return false;
     const startedAt = Date.now();
-    const playable = seedSongs.filter(songHasFile);
+    const store = yield* LibraryStore;
+    const files = seedSongs.filter(songHasFile);
+    const playable = yield* store
+      .withBesideGenres(files)
+      .pipe(Effect.orElseSucceed((): typeof files => files));
     // A list seed's songs are radio seeds, with or without a file.
     const list = seed.kind === "album" || seed.kind === "playlist" || seed.kind === "list";
     const radioSongs = list ? seedSongs : playable;
-    const store = yield* LibraryStore;
     const artists = yield* store.artistsByIds([
       ...new Set(radioSongs.flatMap((song) => song.artistIds)),
     ]);

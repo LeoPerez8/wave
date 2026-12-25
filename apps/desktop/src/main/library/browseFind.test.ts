@@ -5,8 +5,11 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { Database } from "@wave/client";
 import { addTrack, type TestDatabase } from "@wave/client/testing";
+import { keepTaggedTrackDecision } from "@wave/client/db/genreClassifications";
 import { createPlaylist } from "@wave/client/db/playlists";
 import type { LibraryDatabase } from "@wave/client/db/database";
+import type { AppLanguage } from "@wave/core";
+import { sql } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import type { BrowseScope } from "../../shared/browse.ts";
@@ -173,5 +176,65 @@ test("Select All on a list of lists Find narrows checks only the rows it finds",
       );
     assert.equal(menu("beyo").count, 1);
     assert.equal(menu().count, 3);
+  });
+});
+
+test("a genre lists, counts and finds the songs it is only probable for", async () => {
+  await withLibrary((db) => {
+    const songs = library(db);
+    keepTaggedTrackDecision(db, songs.halo, {
+      recording: "r",
+      rules: "1",
+      beside: { genre: "Synthpop", confirmed: false, origin: "wikidata" },
+    });
+    const genres = browseLibrary(db, { kind: "genres" }, 0, 50).items;
+    assert.deepEqual(
+      genres.map((genre) => [genre.title, genre.count]),
+      [
+        ["Pop", 2],
+        ["Soul", 1],
+        ["Synthpop", 1],
+      ],
+    );
+    const id = genres[2]!.id;
+    const scope: BrowseScope = { kind: "genre", id };
+    const page = browseLibrary(db, scope, 0, 50);
+    assert.deepEqual(
+      page.items.map((row) => [row.title, row.genre]),
+      [["Halo", "Pop"]],
+    );
+    assert.equal(page.hero?.count, 1);
+    assert.deepEqual(browseTrackIds(db, scope), [String(songs.halo)]);
+    assert.deepEqual(titles(db, { ...scope, find: "diva" }), []);
+  });
+});
+
+test("genres are listed, sorted and found by the names the window's language gives them", async () => {
+  await withLibrary((db) => {
+    library(db);
+    const tagged = (title: string, genre: string) => {
+      add(db, { title, artist: "Quiet Rooms", genre });
+      db.run(sql`UPDATE genres SET key = ${genre.toLowerCase()} WHERE name = ${genre}`);
+    };
+    tagged("Rain", "Sleep Noise");
+    tagged("Baile", "Brazilian Funk");
+    const shown = (language: AppLanguage, find?: string) => {
+      const scope: BrowseScope = { kind: "genres", ...(find === undefined ? {} : { find }) };
+      const { items } = browseLibrary(db, scope, 0, 50, undefined, language);
+      const ids = browseRowIds(db, scope, 0, 50, language).items;
+      assert.deepEqual(
+        items.map((genre) => genre.id),
+        ids,
+      );
+      return items.map((genre) => genre.title);
+    };
+    assert.deepEqual(shown("pt-BR"), ["Funk Brasileiro", "Pop", "Ruído", "Soul"]);
+    assert.deepEqual(shown("pt-BR", "ruido"), ["Ruído"]);
+    assert.deepEqual(shown("pt-BR", "funk bras"), ["Funk Brasileiro"]);
+    assert.deepEqual(shown("en"), ["Brazilian Funk", "Noise", "Pop", "Soul"]);
+    assert.equal(browseLetter(db, { kind: "genres" }, "f", "pt-BR"), 0);
+    const [funk] = browseRowIds(db, { kind: "genres", find: "funk" }, 0, 1).items;
+    const page = browseLibrary(db, { kind: "genre", id: funk! }, 0, 50, undefined, "pt-BR");
+    assert.equal(page.hero?.title, "Funk Brasileiro");
   });
 });

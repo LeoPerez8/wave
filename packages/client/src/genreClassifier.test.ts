@@ -5,6 +5,7 @@ import { describe, test } from "node:test";
 import {
   APPLE_ARTIST_GENRE_SOURCE,
   DEEZER_GENRE_SOURCE,
+  NOISE_FAMILY,
   catalogueOf,
   decideGenre,
   genreClassificationVersion,
@@ -33,6 +34,8 @@ import {
   genreClassification,
   keepGenreAnswer,
   keepGenreClassification,
+  keepTaggedTrackDecision,
+  pendingGenreCopies,
   pendingGenreTracks,
   recordingOfCopy,
   trackGenreCopy,
@@ -49,7 +52,7 @@ import {
   reopenTestDatabase,
   type TestDatabase,
 } from "./db/testDatabase.ts";
-import { deleteTracksById } from "./db/tracks.ts";
+import { deleteTracksById, selectPlayableSongIds } from "./db/tracks.ts";
 
 const SOURCES = [DEEZER_GENRE_SOURCE];
 const VERSION = genreClassificationVersion(SOURCES);
@@ -294,6 +297,38 @@ describe("createGenreClassifier", () => {
     assert.equal(genreOf(db, id), "Jazz");
   });
 
+  test("sleep noise is filed under Noise with nothing asked, in place of an earlier answer's genre", async () => {
+    const db = await openTestDatabase();
+    const copyOf = (title: string, artist: string, genre?: string) => {
+      const id = addTrack(db, { title, artist, ...(genre === undefined ? {} : { genre }) });
+      return { id, copy: trackGenreCopy(id), recording: recordingOf(title, artist) };
+    };
+    const deezer = fakeDeezer(["Pop"]);
+    const classifier = createGenreClassifier({ db, sources: [deezer.source], queues: queues() });
+    const noise = copyOf("Deep Brown Noise", "Sleepy Harbour");
+    // The rules before filed it as a catalogue's ambient music.
+    keepGenreClassification(
+      db,
+      genreRecordingKey(noise.recording)!,
+      [noise.copy],
+      reliable(["Ambiente"]),
+      "older",
+      1,
+    );
+    assert.equal(genreOf(db, noise.id), "Ambiente");
+    await classifier.classify(noise);
+    assert.equal(genreOf(db, noise.id), NOISE_FAMILY.name);
+    const tagged = copyOf("Soft Pink Noise", "Sleepy Harbour", "Ambient");
+    await classifier.classify(tagged);
+    assert.equal(genreOf(db, tagged.id), "Ambient");
+    assert.deepEqual(deezer.asked, []);
+    const song = copyOf("White Noise", "Aurora Lane");
+    await classifier.classify(song);
+    assert.deepEqual(deezer.asked, ["White Noise"]);
+    // Home's Magic Queue draws no noise.
+    assert.deepEqual(selectPlayableSongIds(db), [tagged.id, song.id]);
+  });
+
   test("a copy kept under an older recording key moves to its new key with its answers and written genres", async () => {
     const db = await openTestDatabase();
     const id = addTrack(db, { title: "Night Drive", artist: "Aurora Lane" });
@@ -352,10 +387,17 @@ describe("keepGenreClassification", () => {
     const written = addTrack(db, { title: "Night Drive", artist: "Aurora Lane" });
     const tagged = addTrack(db, { title: "Tagged Song", artist: "Aurora Lane", genre: "Jazz" });
     const copies = [written, 9_999].map(trackGenreCopy).concat(videoGenreCopy("v1"));
-    keepGenreClassification(db, "night", copies.slice(0, 1), reliable(["Rock"]), VERSION, 1);
-    keepGenreClassification(db, "tagged", [trackGenreCopy(tagged)], reliable([]), VERSION, 1);
-    for (const copy of copies.slice(1))
-      db.insert(genreCopies).values({ copy, recording: "night" }).run();
+    // As that version kept them: a genre written on the song without a tag.
+    db.run(sql`INSERT INTO genre_classifications
+        (recording, rules, outcome, reason, genres, evidence, shown, decided_at)
+      VALUES ('night', ${VERSION}, 'confirmed', 'reliableSource', '["Rock"]', '[]', '["Rock"]', 1)`);
+    db.run(sql`INSERT INTO genres (key, name, sort) VALUES ('rock', 'Rock', 'rock')`);
+    db.run(sql`UPDATE tracks SET genre_id = (SELECT id FROM genres WHERE key = 'rock')
+      WHERE id = ${written}`);
+    for (const copy of copies) db.insert(genreCopies).values({ copy, recording: "night" }).run();
+    db.insert(genreCopies)
+      .values({ copy: trackGenreCopy(tagged), recording: "tagged" })
+      .run();
     await migrateTestDatabase(db);
     assert.deepEqual(
       copies.map((copy) => recordingOfCopy(db, copy)),
@@ -395,12 +437,12 @@ describe("keepGenreClassification", () => {
       { id: "v1", genre: "Grunge", genres: ["Grunge", "Jazz"] },
     ]);
 
-    assert.deepEqual(pendingGenreTracks(db, VERSION, { limit: 16 }), []);
+    assert.deepEqual(pendingGenreTracks(db, VERSION), []);
     // A reread file without a genre takes the written one off: the pass writes it again.
     db.run(sql`UPDATE tracks SET genre_id = NULL, genres = NULL WHERE id = ${id}`);
     assert.deepEqual(
-      pendingGenreTracks(db, VERSION, { limit: 16 }).map((pending) => pending.copy),
-      [trackGenreCopy(id)],
+      pendingGenreTracks(db, VERSION).map(({ trackId }) => trackId),
+      [id],
     );
     keepGenreClassification(db, key, copies, reliable(["Grunge", "Jazz"]), VERSION, 3);
     assert.equal(genreOf(db, id), "Grunge");
@@ -681,9 +723,35 @@ describe("deezerGenreSource", () => {
         albumGenres: [],
         artistAlbumGenres: [["Rock"]],
         artistTitles: ["Night Drive", "Glass City"],
+        artist: null,
       },
     });
     assert.ok(urls.every((url) => url.startsWith("https://api.deezer.com/")));
+  });
+
+  test("searches a title in two scripts by its Latin spelling once the first search misses", async () => {
+    const searches: (string | null)[] = [];
+    const fetch = (async (input: string | URL | Request) => {
+      const url = new URL(String(input));
+      if (!url.pathname.startsWith("/search")) return Response.json(reply(url.href));
+      searches.push(url.searchParams.get("q"));
+      const hit = {
+        id: 1,
+        title: "Glass City",
+        duration: recordingOf("").durationMs / 1000,
+        artist: { name: "Aurora Lane" },
+        album: { id: 3, title: "Neon Roads" },
+      };
+      return Response.json({ data: searches.length === 1 ? [] : [hit] });
+    }) as typeof globalThis.fetch;
+    const answer = await askThrough(
+      queues(),
+      deezerGenreSource(fetch),
+      recordingOf("ガラスの街 - Glass City"),
+      5,
+    );
+    assert.deepEqual(searches, ["Aurora Lane ガラスの街 - Glass City", "Aurora Lane Glass City"]);
+    assert.equal(answer.source === "deezer" && answer.finding.albumId, 3);
   });
 
   test("asks nothing about the artist when the credit is an uploader's", async () => {
@@ -955,14 +1023,18 @@ describe("the pass's hosts, streams and batches", () => {
     assert.deepEqual(deezer.asked, ["Song new"]);
   });
 
-  test("the Library's pending songs are read most played first, at most the limit", async () => {
+  test("the Library's pending songs are ordered most played first, and read without those gone", async () => {
     const db = await openTestDatabase();
     const ids = ["A", "B", "C", "D"].map((title) => addTrack(db, { title, artist: "Aurora Lane" }));
     countPlays(db, { trackId: ids[2]! }, 3);
     countPlays(db, { trackId: ids[1]! }, 1);
+    const order = pendingGenreTracks(db, VERSION).map(({ trackId }) => trackId);
+    assert.deepEqual(order, [ids[2], ids[1], ids[0], ids[3]]);
+    deleteTracksById(db, [ids[1]!]);
+    keepTaggedTrackDecision(db, ids[0]!, { recording: "a", rules: VERSION, beside: null });
     assert.deepEqual(
-      pendingGenreTracks(db, VERSION, { limit: 3 }).map((pending) => pending.recording.title),
-      ["C", "B", "A"],
+      pendingGenreCopies(db, VERSION, order).map(({ recording }) => recording.title),
+      ["C", "D"],
     );
   });
 

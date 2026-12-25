@@ -230,6 +230,8 @@ jobs:
       # Pushes the version bump and its tag; reads the merged PRs it counts.
       contents: write
       pull-requests: read
+      # Marks the bump as checked, which main asks of every commit.
+      statuses: write
     outputs:
       # The version bump's commit, or main's tip when nothing is released; empty off main.
       sha: ${{ steps.bump.outputs.sha }}

@@ -63,6 +63,7 @@ const found = (
     allSongs,
     albums: parts.albums ?? [],
     singles: parts.singles ?? [],
+    channelId: null,
     ...(parts.similar === undefined ? {} : { similar: parts.similar }),
     ...(parts.about === undefined ? {} : parts.about),
   },

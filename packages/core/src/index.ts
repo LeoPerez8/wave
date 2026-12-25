@@ -1832,13 +1832,11 @@ export {
   DISTRIBUTOR_GENRE_ORIGIN,
   healthSearch,
   healthRecording,
-  healthGenreRecording,
   genreCredit,
-  healthCreditCandidate,
-  healthCreditConfirmed,
   healthAlbumMatch,
-  healthRetry,
+  healthAlbumRetry,
   pickFoundLyrics,
+  pickDeezerGenreRecording,
   pickDeezerRecording,
   pickDeezerTrack,
   pickDeezerVideoAlbum,
@@ -1857,6 +1855,7 @@ export {
   isSameRecording,
   recordingVersionMarkers,
 } from "./recordingMatch.ts";
+export { isSameSpelledRecording, latinSpelling } from "./recordingSpelling.ts";
 export type { RecordingMatchSide } from "./recordingMatch.ts";
 export { resolveRecordingCandidate } from "./recordingResolver.ts";
 export type { RecordingCandidate, RecordingResolution } from "./recordingResolver.ts";
@@ -2698,6 +2697,7 @@ export {
   storedDiscoverMixes,
 } from "./discoverMixes.ts";
 export type {
+  BesideGenre,
   DiscoverMix,
   DiscoverMixFilter,
   DiscoverMixFamiliarSong,
@@ -3089,8 +3089,10 @@ export {
   commonStyle,
   genreFamily,
   genreFamilyName,
+  isNoiseSong,
   songFamilies,
   songHintFamilies,
+  NOISE_FAMILY,
   genreMixDjCandidates,
   genreMixSeeds,
   genreStyle,
@@ -3107,7 +3109,8 @@ export type {
 export { GENRE_HINT_WEIGHT, songGenreWeights } from "./genreWeights.ts";
 export type { SongGenreWeight } from "./genreWeights.ts";
 export { GENRE_NAMES_WITHOUT_CLAIM, sourceGenreLabels } from "./genreSourceNames.ts";
-export { healthAppleSearchQueries, healthAppleRecording } from "./healthAppleRecording.ts";
+export { artistSupportsGenre } from "./artistGenreSupport.ts";
+export { isBroadGenre, isSameGenreLabel } from "./broadGenres.ts";
 export {
   APPLE_SEARCH_REQUEST_GAP_MS,
   APPLE_SEARCH_REQUESTS_PER_MINUTE,
@@ -3116,9 +3119,6 @@ export {
   appleSearchTracks,
   appleSearchUrl,
   appleStrictGenreNames,
-  healthAppleGenre,
-  healthAppleGenreDecision,
-  retryHealthAppleSearch,
 } from "./appleGenreSearch.ts";
 export type { AppleGenreFinding, AppleSearchQuery, AppleSearchTrack } from "./appleGenreSearch.ts";
 export {
@@ -3130,16 +3130,22 @@ export {
   GENRE_HOST_PAUSE_MS,
   GENRE_HOST_READY,
   GENRE_SOURCES,
+  LAST_FM_YEAR,
+  WIKIDATA_GENRE_SOURCE,
   classifyGenre,
+  genreArtistIds,
+  genreArtistStep,
   genreClaimsOf,
   genreClassificationVersion,
   genreHostAfter,
+  genreLookupRetryMs,
   genreHostOpen,
   genreHostRefusal,
   genreHostRefused,
   genrePassOrder,
   genreRecordingKey,
   shownGenresOf,
+  withoutGenres,
 } from "./genreClassification.ts";
 export type {
   AppleArtistGenreFinding,
@@ -3151,7 +3157,23 @@ export type {
   GenreRecording,
   GenreSourceAnswer,
   GenreSourceVersion,
+  LastFmSong,
 } from "./genreClassification.ts";
+export {
+  catalogueArtistOf,
+  genreArtistKey,
+  wikidataArtistGenres,
+  wikidataArtistGenresQuery,
+  wikidataGenreLabel,
+} from "./wikidataGenres.ts";
+export type {
+  CatalogueArtist,
+  MatchedArtist,
+  ProvenArtist,
+  WikidataArtistGenres,
+} from "./wikidataGenres.ts";
+export { isNoiseRecording } from "./noiseRecordings.ts";
+export type { NoiseCandidate } from "./noiseRecordings.ts";
 export type { BrazilianFunkSignals, SourceGenreLabels } from "./genreSourceNames.ts";
 export {
   appleArtistCandidates,
@@ -3182,6 +3204,7 @@ export type {
   GenreEvidenceScope,
   GenreEvidenceUsed,
   GenreOutcome,
+  PreciseGenre,
 } from "./genreEvidence.ts";
 export {
   GENRE_AFFINITY_THRESHOLD,
@@ -4360,6 +4383,7 @@ export {
   type LanguageChoice,
 } from "./languageChoice.ts";
 export { displayNames, displayTag } from "./displayTag.ts";
+export { genreSearchNames, renamedGenreKeys, shownGenre } from "./genreNames.ts";
 export { duplicatePlaylistEntries, playlistEntrySong, sameEntrySong } from "./oneEntryPerSong.ts";
 export type { DuplicateCandidate, EntrySong } from "./oneEntryPerSong.ts";
 export { collaborativeEntryMatcher, libraryEntryFields } from "./collaborativeEntry.ts";
@@ -4818,6 +4842,7 @@ export type {
 export {
   WIKIDATA_AWARDS_LOOKUP,
   WIKIDATA_SPARQL_URL,
+  WIKIDATA_USER_AGENT,
   WikidataUnreadable,
   artistAwards,
   artistAwardsShown,

@@ -9,7 +9,7 @@ import type { BrowseScope } from "../../shared/browse.ts";
 import { preference, savePreference } from "../preferences.ts";
 import type { LibraryArtwork } from "./onlineArtwork.ts";
 import { missingSongCover } from "@wave/client/artworkLookup";
-import type { YtAlbum } from "@wave/core";
+import type { AppLanguage, YtAlbum } from "@wave/core";
 import { YtMusic } from "../yt/ytMusic.ts";
 import type { ShowInFolderResult } from "../../shared/songActions.ts";
 import { showSongInFolder } from "./showInFolder.ts";
@@ -22,6 +22,8 @@ export interface DesktopLibraryShape extends ReturnType<typeof createScanner> {
     offset: number,
     limit: number,
   ) => ReturnType<typeof browseLibrary>;
+  /** The language the window shows: for the lists main names and sorts itself. */
+  readonly language: () => AppLanguage;
   readonly pickRoot: () => Promise<void>;
   readonly pickExclusion: () => Promise<void>;
   /** Opens the file manager on the Library song [trackId]'s file (`showSongInFolder`). */
@@ -36,6 +38,8 @@ export const desktopLibraryLayer = (options: {
   readonly musicFolder: string;
   readonly platform: string;
   readonly pickFolder: () => Promise<string | undefined>;
+  /** The language the window shows now; absent, English. */
+  readonly language?: () => AppLanguage;
   /** Opens the system's file manager with [path] selected; none in tests. */
   readonly showItemInFolder?: (path: string) => void;
   readonly cacheArtwork?: (db: Database["Service"], encoded: string) => Promise<string | null>;
@@ -80,11 +84,13 @@ export const desktopLibraryLayer = (options: {
               : undefined,
           });
           void scanner.refresh();
+          const language = options.language ?? (() => "en" as const);
           return {
             ...scanner,
+            language,
             cover: options.onlineArtwork?.(db, ytMusic),
             browse: (scope: BrowseScope, offset: number, limit: number) => {
-              const page = browseLibrary(db, scope, offset, limit, yt.keep);
+              const page = browseLibrary(db, scope, offset, limit, yt.keep, language());
               return {
                 ...page,
                 items: page.items.map((row) => ({

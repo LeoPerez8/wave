@@ -20,7 +20,7 @@ if (file === undefined) {
 const plays = readFileSync(file, "utf8")
   .split("\n")
   .flatMap((line) => parseMagicPlayLine(line) ?? []);
-const { total, byStart, byPlace, byGenreFit, firstByStart } = magicPlaySummary(plays);
+const { total, byStart, byPlace, byGenreFit, byBesideTag, firstByStart } = magicPlaySummary(plays);
 
 const percent = (rate: number | null): string =>
   rate === null ? "-" : `${Math.round(rate * 100)}%`;
@@ -39,6 +39,7 @@ else {
     ["By start", byStart],
     ["By place", byPlace],
     ["By genre fit (batches only)", byGenreFit],
+    ["By genre beside the tag (batches only)", byBesideTag],
     ["First song, by start", firstByStart],
   ] as const) {
     if (groups.length === 0) continue;

@@ -3,7 +3,7 @@ import { ScrollView, useWindowDimensions, View } from "react-native";
 
 import { Text } from "@/components/Text";
 
-import { BODY_LINE, CELL, grid, twoLineRowHeight } from "@/catalog/grid";
+import { CELL, FOOTNOTE_LINE, grid, SUBHEADLINE_LINE, twoLineRowHeight } from "@/catalog/grid";
 import { SkeletonLine } from "@/catalog/SkeletonLine";
 import { AlbumCardSkeleton, SkeletonGroup, TrackSkeletons } from "@/catalog/Skeletons";
 import { useChromeInset } from "@/chrome/chrome";
@@ -50,8 +50,8 @@ function LoadingList({ list, shape }: { list: ReadList; shape: Shape }) {
               />
             )}
             <View className="flex-1">
-              <SkeletonLine lineHeight={BODY_LINE * Math.max(1, fontScale)} width="60%" />
-              <SkeletonLine lineHeight={BODY_LINE * Math.max(1, fontScale)} width="40%" />
+              <SkeletonLine lineHeight={SUBHEADLINE_LINE * Math.max(1, fontScale)} width="60%" />
+              <SkeletonLine lineHeight={FOOTNOTE_LINE * Math.max(1, fontScale)} width="40%" />
             </View>
           </View>
         ))

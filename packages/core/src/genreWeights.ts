@@ -18,16 +18,18 @@ export interface SongGenreWeight {
 
 /**
  * The genres a song counts in as Magic Queue weighs it ([genre] and [hint], family keys): its
- * genre at full weight, else its hint at `GENRE_HINT_WEIGHT`, else none. The one rule every
- * reader of a song's genre and hint follows.
+ * genre at full weight, then its hint at `GENRE_HINT_WEIGHT`. A song has both only for a probable
+ * genre beside its tag (`songHintFamilies`). The one rule every reader of a song's genre and hint
+ * follows.
  */
 export const songGenreWeights = (song: {
   readonly genre: string | null;
   readonly hint?: string | null | undefined;
 }): readonly SongGenreWeight[] => {
+  const weights: SongGenreWeight[] = [];
   if (song.genre != null && song.genre.trim() !== "")
-    return [{ key: song.genre, weight: 1, hint: false }];
+    weights.push({ key: song.genre, weight: 1, hint: false });
   if (song.hint != null && song.hint.trim() !== "")
-    return [{ key: song.hint, weight: GENRE_HINT_WEIGHT, hint: true }];
-  return [];
+    weights.push({ key: song.hint, weight: GENRE_HINT_WEIGHT, hint: true });
+  return weights;
 };

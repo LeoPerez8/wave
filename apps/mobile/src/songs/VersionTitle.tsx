@@ -2,7 +2,7 @@ import { drawnTextSize, keptVersionNote, versionTitleFit } from "@wave/core";
 import { use, useMemo, type ReactNode } from "react";
 import { View, type TextStyle } from "react-native";
 
-import { BODY_SIZE } from "@/components/textVariants";
+import { SUBHEADLINE_SIZE } from "@/components/textVariants";
 import { drawnTextSizes } from "@/native/drawnTextSizes";
 
 import { RowInsetContext } from "./rowInset";
@@ -43,7 +43,7 @@ export function VersionTitle({
   }, [title]);
   if (split === null) return line(title);
   // As the phone draws it: a floor from the font scale alone holds a short name wide of its note.
-  const em = drawnTextSize(drawnTextSizes(fontScale), BODY_SIZE);
+  const em = drawnTextSize(drawnTextSizes(fontScale), SUBHEADLINE_SIZE);
   if ((split.nameFloor + split.noteFloor) * em > room - use(RowInsetContext))
     return line(`${split.head}…`);
   return (

@@ -23,19 +23,34 @@ export interface WikipediaAwardWin {
 /** Sends a page title to Wikipedia's API and gives its JSON answer; it fails when none comes. */
 export type WikipediaAsk = (title: string) => Promise<unknown>;
 
+/** A YouTube channel id as YouTube Music writes it ("UC…"). */
+const CHANNEL_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const ITEM_ID = /^Q[1-9][0-9]{0,11}$/;
 // not UI text: the start of the awards list's title on English Wikipedia
 const LIST_TITLE = "List of awards and nominations received by ";
 
 /**
- * The query for the English Wikipedia title of [item]'s awards list: its "has list" (P2354) item's
- * article, and the artist's own article to build the title from. Null for an id that isn't one.
+ * The query for the artist's Wikidata item and the English Wikipedia title of their awards list:
+ * its "has list" (P2354) item's article, and the artist's own article to build the title from. The
+ * artist is whoever has one of the YouTube channel ids (P2397), or the item once the name found
+ * it. An id that isn't one is never sent; null without any left.
  */
-export const wikipediaAwardsTitleQuery = (item: string): string | null => {
-  if (!ITEM_ID.test(item)) return null;
+export const wikipediaAwardsTitleQuery = (
+  by: { readonly channelIds: readonly string[] } | { readonly item: string },
+): string | null => {
+  let artist: string;
+  if ("channelIds" in by) {
+    const ids = [...new Set(by.channelIds)].filter((id) => CHANNEL_ID.test(id));
+    if (ids.length === 0) return null;
+    // not UI text: a SPARQL pattern
+    artist = `VALUES ?channel { ${ids.map((id) => `"${id}"`).join(" ")} }\n?item wdt:P2397 ?channel .`;
+  } else {
+    if (!ITEM_ID.test(by.item)) return null;
+    artist = `VALUES ?item { wd:${by.item} }`;
+  }
   // not UI text: a SPARQL query
-  return `SELECT ?listTitle ?artistTitle WHERE {
-VALUES ?item { wd:${item} }
+  return `SELECT ?item ?listTitle ?artistTitle WHERE {
+${artist}
 OPTIONAL { ?item wdt:P2354 ?list . ?listPage schema:about ?list ; schema:isPartOf <https://en.wikipedia.org/> ; schema:name ?listTitle .
 FILTER(STRSTARTS(?listTitle, "${LIST_TITLE}")) }
 OPTIONAL { ?article schema:about ?item ; schema:isPartOf <https://en.wikipedia.org/> ; schema:name ?artistTitle }

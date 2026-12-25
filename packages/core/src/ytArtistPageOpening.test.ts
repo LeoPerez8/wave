@@ -53,7 +53,7 @@ test("a saved online page waits for settled Library matching before its songs ap
       outcome: "found" as const,
       checkedAt: 1000,
       browseId: "artist",
-      page: { name: "Justice", songs: [], allSongs: [], albums: [], singles: [] },
+      page: { name: "Justice", songs: [], allSongs: [], albums: [], singles: [], channelId: null },
     },
   };
   const first = ytArtistPageOpening(state, { ...context, online: true });
@@ -73,7 +73,15 @@ const seen = (checkedAt: number) => ({
     outcome: "found" as const,
     checkedAt,
     browseId: "artist",
-    page: { name: "Air", songs: [], allSongs: [], albums: [], singles: [], similar: [justice] },
+    page: {
+      name: "Air",
+      songs: [],
+      allSongs: [],
+      albums: [],
+      singles: [],
+      channelId: null,
+      similar: [justice],
+    },
   },
 });
 

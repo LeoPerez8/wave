@@ -3,7 +3,9 @@
  * the store tests run them against a real SQLite (`testDatabase.ts`).
  */
 import {
+  NOISE_FAMILY,
   UNKNOWN_ALBUM,
+  identityKey,
   leavingSongEntry,
   readStoredGenres,
   writePlaylistEntrySong,
@@ -491,7 +493,7 @@ export const selectLibraryHealthSongs = (db: LibraryDatabase, ids?: readonly num
 };
 
 const healthSongs = (db: LibraryDatabase, only?: SQL) => {
-  const { tracks, artists, albums, genres, artwork, videoOriginals } = schema;
+  const { tracks, artists, albums, genres, artwork, videoOriginals, trackGenreDecisions } = schema;
   return db
     .select({
       id: tracks.id,
@@ -503,6 +505,10 @@ const healthSongs = (db: LibraryDatabase, only?: SQL) => {
       albumId: tracks.albumId,
       durationMs: tracks.durationMs,
       genre: genres.name,
+      // What the genre pass offers in the tag's place, while the song has that tag.
+      genreReplacement: trackGenreDecisions.offer,
+      // The one it has beside its own, confirmed or probable (#2813).
+      besideGenre: trackGenreDecisions.genre,
       hasLyrics: tracks.hasLyrics,
       trackNumber: tracks.trackNumber,
       discNumber: tracks.discNumber,
@@ -525,6 +531,13 @@ const healthSongs = (db: LibraryDatabase, only?: SQL) => {
     .leftJoin(genres, eq(tracks.genreId, genres.id))
     .leftJoin(artwork, eq(tracks.artworkHash, artwork.hash))
     .leftJoin(videoOriginals, eq(tracks.videoId, videoOriginals.videoId))
+    .leftJoin(
+      trackGenreDecisions,
+      and(
+        eq(trackGenreDecisions.trackId, tracks.id),
+        sql`${trackGenreDecisions.own} IS coalesce(${tracks.genres}, ${genres.name})`,
+      ),
+    )
     .where(only === undefined ? hasFile : and(hasFile, only))
     .orderBy(...BY_TITLE)
     .all();
@@ -666,12 +679,18 @@ const deleteTracksWhere = (db: LibraryDatabase, which: SQL): void => {
   forgetTrackGenreCopies(db, ids);
 };
 
-/** Home's random grid needs every playable id, without decoding song metadata or history. */
+/** Home's random grid needs every playable id but sleep noise's, without decoding song metadata or history. */
 export const selectPlayableSongIds = (db: LibraryDatabase): number[] =>
   db
     .select({ id: schema.tracks.id })
     .from(schema.tracks)
-    .where(hasFile)
+    .where(
+      and(
+        hasFile,
+        sql`(${schema.tracks.genreId} IS NOT (SELECT id FROM genres WHERE key = ${identityKey(NOISE_FAMILY.name)})
+          OR ${schema.tracks.genreId} IS NULL)`,
+      ),
+    )
     .orderBy(schema.tracks.id)
     .all()
     .map((row) => row.id);

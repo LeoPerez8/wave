@@ -58,6 +58,11 @@ export interface HealthSong extends IndexedTags {
    * it (Core's `writePlaylistYtSong`); null or absent when none was found or the file has none.
    */
   readonly original?: string | null;
+  /**
+   * The genre Wave keeps beside the song's own, confirmed or probable (`track_genre_decisions`):
+   * a song without a tag that has one isn't counted in No Genre. Null or absent without one.
+   */
+  readonly besideGenre?: string | null;
 }
 
 /**
@@ -219,7 +224,8 @@ export const duplicateGroups = (songs: readonly HealthSong[]): DuplicateGroup[] 
 };
 
 /**
- * Counts [songs]: per problem, the songs that have it (Fix Songs' own criteria, `songLacks`)
+ * Counts [songs]: per problem, the songs that have it (Fix Songs' own criteria, `songLacks`,
+ * except that a song with a genre beside its missing tag has one, `besideGenre`)
  * and those [marks] leave as they are (`healthMark`), which count as in order. Music Videos
  * holds the music videos whose original was found (`healthVideoOriginal`). A duplicate
  * group's copies count against the share in order, except the one that would stay: Keep the
@@ -243,6 +249,7 @@ export const libraryHealth = (
     const lacks = songLacks(song);
     for (const problem of ONLINE_PROBLEMS) {
       if (!lacks[problem as keyof typeof lacks]) continue;
+      if (problem === "genre" && song.besideGenre && !song.genreReplacement) continue;
       const count = counts[problem];
       if (marks.has(healthMark(problem, song))) count.left.push(song.id);
       else count.ids.push(song.id);

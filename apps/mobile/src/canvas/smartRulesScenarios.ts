@@ -36,7 +36,7 @@ const madeUpSongs = async (): Promise<void> => {
   const { canvasDatabase } = await import("./canvasDatabase");
   const count = Number(canvasDatabase().row("SELECT count(*) AS n FROM tracks")?.n ?? 0);
   if (count >= 40) return;
-  const { madeUpLibrary } = await import("./madeUpSongs");
+  const { madeUpLibrary } = await import("./madeUpLibrary");
   const { covers, tracks } = madeUpLibrary({
     key: "canvas-rules",
     folder: "Rules",

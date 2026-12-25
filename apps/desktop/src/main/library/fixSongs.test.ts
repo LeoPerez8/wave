@@ -4,16 +4,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { sql } from "drizzle-orm";
+import { createLookups } from "@wave/client/downloads/lookups";
 import { openTestDatabase } from "@wave/client/testing";
 import type { FoundTags, SongLookup } from "@wave/core";
 import type { SongTags } from "../../shared/tags.ts";
-import { fixSongs, type WriteSong } from "./fixSongs.ts";
+import { fixSongs, type FixSongsPorts, type WriteSong } from "./fixSongs.ts";
 import { createScanner } from "./scanner.ts";
 import { songFacts } from "./songActions.ts";
 
 const FOUND: FoundTags = {
   lyrics: { text: "[00:01.00]Pink moon is on its way", synced: true },
-  genre: "Folk",
+  genre: null,
   trackNumber: 1,
   discNumber: 1,
   year: 1972,
@@ -68,9 +69,13 @@ test("Fix Songs looks up what a song lacks, writes it into the file and the Libr
       {
         db,
         sound: (paths) => requested.push(...paths),
-        lookUp: async (song) => {
+        lookUp: async (song, _has, genre) => {
           asked.push(song);
-          return FOUND;
+          return { ...FOUND, genre: genre?.ok ? genre.value : null };
+        },
+        genreOf: async (path) => {
+          assert.match(path, /Pink Moon/);
+          return { ok: true, value: "Folk" };
         },
         writeSong: async (params) => {
           written.push(params);
@@ -149,6 +154,7 @@ test("Fix Songs stops when LRCLIB and Deezer can't be reached", async () => {
       {
         db,
         lookUp: async () => null,
+        genreOf: async () => ({ ok: true, value: null }),
         writeSong: async () => assert.fail("nothing found, nothing written"),
         reimport: async () => {},
         minMs: 0,
@@ -157,6 +163,63 @@ test("Fix Songs stops when LRCLIB and Deezer can't be reached", async () => {
     );
     assert.equal(result.results.length, 3);
     assert.deepEqual(result.stop, { stopped: "unreachable", left: 2 });
+  } finally {
+    scanner.dispose();
+    await rm(folder, { recursive: true, force: true });
+  }
+});
+
+test("Fix Songs stops as unreachable when the songs lack only a genre and no source answers", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "wave-fix-genre-"));
+  const music = join(folder, "Music");
+  await mkdir(music);
+  for (const name of ["A", "B", "C", "D", "E"])
+    await writeFile(join(music, `${name}.mp3`), "music");
+  const db = await openTestDatabase();
+  const scanner = createScanner({
+    db,
+    platform: process.platform,
+    musicFolder: music,
+    readTags: async (path) => ({
+      title: path.slice(-5, -4),
+      artist: "Nick Drake",
+      album: "Pink Moon",
+      durationMs: 1000,
+      trackNumber: "1",
+      year: "1972",
+      advisory: "0",
+      lyrics: "Pink moon is on its way",
+      artworkBase64: "cover",
+    }),
+    cacheArtwork: async () => {
+      db.run(sql`INSERT OR IGNORE INTO artwork (hash, path, thumb_path, palette)
+        VALUES ('pink-moon', '/covers/pink-moon.jpg', '/covers/pink-moon.thumb.jpg', '{}')`);
+      return "pink-moon";
+    },
+  });
+  const { lookUp } = createLookups(async () => assert.fail("nothing but the genre is missing"));
+  const run = (genreOf: FixSongsPorts["genreOf"]) =>
+    fixSongs(
+      {
+        db,
+        lookUp,
+        genreOf,
+        writeSong: async () => assert.fail("nothing found, nothing written"),
+        reimport: async () => {},
+        minMs: 0,
+      },
+      scanner.songs(0, 20).items.map((song) => song.id),
+    );
+  try {
+    await scanner.refresh();
+    const down = await run(async () => ({ ok: false }));
+    assert.deepEqual(down.stop, { stopped: "unreachable", left: 2 });
+    const none = await run(async () => ({ ok: true, value: null }));
+    assert.equal(none.stop, undefined);
+    assert.deepEqual(
+      new Set(none.results.map((result) => result.outcome.kind)),
+      new Set(["notFound"]),
+    );
   } finally {
     scanner.dispose();
     await rm(folder, { recursive: true, force: true });
@@ -187,6 +250,7 @@ test("Fix Songs tells its progress and stops when cancelled, counting the songs 
     const result = await fixSongs(
       {
         db,
+        genreOf: async () => ({ ok: true, value: null }),
         lookUp: async () => {
           if (progress.length === 3) controller.abort();
           return {

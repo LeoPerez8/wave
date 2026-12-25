@@ -497,7 +497,7 @@ const ArtistTile = memo(function ArtistTile({
       />
       <View className="items-center" style={{ paddingTop: CELL }}>
         <CardTitle centred>{tile.name}</CardTitle>
-        {djNewToYou(tile) && <CardDetail size="footnote">{strings.dj.newToYou}</CardDetail>}
+        {djNewToYou(tile) && <CardDetail>{strings.dj.newToYou}</CardDetail>}
       </View>
     </SelectableTile>
   );

@@ -24,7 +24,7 @@ const found: YtArtistSaved<NativeYtSong> = {
   outcome: "found",
   checkedAt: Date.now(),
   browseId: "justice",
-  page: { name: "Justice", songs: [], allSongs: [], albums: [], singles: [] },
+  page: { name: "Justice", songs: [], allSongs: [], albums: [], singles: [], channelId: null },
 };
 
 /** A reader over a phone whose connectivity and mobile data a test changes. */

@@ -83,6 +83,7 @@ writeFileSync(join(dir, REPORT_JSON), `${JSON.stringify(report, null, 1)}\n`);
 const REASON_TEXT: Record<GenreDecisionReason, string> = {
   manualPrimary: "The listener's manual primary",
   fileTag: "The listener's own label",
+  noise: "Its names say it is sleep noise",
   exactRecording: "A reliable source for the exact recording",
   agreeingEdition: "Two independent sources agree on the genre and the exact album edition",
   conflictingSources: "Confirming-strength sources disagree",

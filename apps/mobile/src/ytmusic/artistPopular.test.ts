@@ -19,7 +19,7 @@ const found: YtArtistSaved<import("../native/waveYtMusic.ts").NativeYtSong> = {
   outcome: "found",
   checkedAt: 1000,
   browseId: "justice",
-  page: { name: "Justice", songs: [], allSongs: [], albums: [], singles: [] },
+  page: { name: "Justice", songs: [], allSongs: [], albums: [], singles: [], channelId: null },
 };
 
 test("the app's Popular/Online reader sends zero requests before settlement, offline or with Online off, then once", async () => {
@@ -125,7 +125,10 @@ test("actual fetch/save workflow uses the saved match and keeps a full answer sa
     assert.equal(searches, 1);
     assert.equal(pages, 1);
     assert.deepEqual(Effect.runSync(store.ytArtist("justice")), answer);
-    const partial = { ...full, page: { name: "Justice", songs: [], albums: [], singles: [] } };
+    const partial = {
+      ...full,
+      page: { name: "Justice", songs: [], albums: [], singles: [], channelId: null },
+    };
     const kept = await Effect.runPromise(
       fetchArtistAnswer("Justice", partial, {
         search: () => Effect.die("the saved match skips searching"),
@@ -293,7 +296,14 @@ test("real-store opening keeps local order offline, then saves one fake-YT answe
       page: () =>
         Effect.sync(() => {
           fakeYT.calls.push("artist");
-          return { name: detail.artist.name, songs: allSongs, allSongs, albums: [], singles: [] };
+          return {
+            name: detail.artist.name,
+            songs: allSongs,
+            allSongs,
+            albums: [],
+            singles: [],
+            channelId: null,
+          };
         }),
     };
     let connected = false;
@@ -729,7 +739,10 @@ test("a request waiting to execute rechecks live visibility even before React de
 
 test("standing full and unmatched saved answers skip Online transport; partial and expired Online answers refresh once", async () => {
   const fresh = { ...found, checkedAt: Date.now() };
-  const partial = { ...fresh, page: { name: "Justice", songs: [], albums: [], singles: [] } };
+  const partial = {
+    ...fresh,
+    page: { name: "Justice", songs: [], albums: [], singles: [], channelId: null },
+  };
   const unmatched = { outcome: "unmatched" as const, checkedAt: Date.now() };
   for (const [saved, expectedRequests] of [
     [fresh, 0],

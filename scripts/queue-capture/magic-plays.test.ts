@@ -43,7 +43,9 @@ test("prints the recommendations' rates by start, place and genre fit, and the f
     play("start=home place=first source=file new=no genre=unknown end=early-skip heard=9s"),
     'I WaveTiming: Read "list songs" held JS 640 ms (12,431 rows) on /(tabs)',
     play("start=home batch=1 place=1 source=stream new=yes genre=fits end=completed heard=200s"),
-    play("start=home batch=1 place=2 source=stream new=yes genre=differs end=early-skip heard=29s"),
+    play(
+      "start=home batch=1 place=2 source=file new=yes genre=differs beside=confirmed end=early-skip heard=29s",
+    ),
     play("start=search batch=2 place=1 source=file new=no genre=fits end=late-skip heard=31s"),
   ]);
   assert.deepEqual(rowsOf(printed), [
@@ -58,6 +60,9 @@ test("prints the recommendations' rates by start, place and genre fit, and the f
     ["By genre fit (batches only)"],
     ["fits", "2", "0%", "50%"],
     ["differs", "1", "100%", "0%"],
+    ["By genre beside the tag (batches only)"],
+    ["confirmed", "1", "100%", "0%"],
+    ["none", "2", "0%", "50%"],
     ["First song, by start"],
     ["home", "2", "50%", "0%"],
   ]);

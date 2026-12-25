@@ -2,6 +2,7 @@ import { artworkUri } from "./artworkUri.ts";
 /** The recommendation tracks the Library store's read and the shared paged source both build. */
 import {
   showsExplicitBadge,
+  type BesideGenre,
   type PlaylistRecommendationTrack,
   type StoredPlaylistSong,
 } from "@wave/core";
@@ -13,13 +14,14 @@ export interface LibrarySongFacts {
   readonly downloaded: boolean;
   readonly videoId: string;
   readonly genres: readonly string[] | undefined;
+  readonly besideGenre: BesideGenre | null | undefined;
 }
 
 /** A Library song as a recommendation track, its artists named through [names]. */
 export const libraryRecommendationTrack = (
   song: SongRow,
   names: ReadonlyMap<number, string>,
-  { favorite, downloaded, videoId, genres }: LibrarySongFacts,
+  { favorite, downloaded, videoId, genres, besideGenre }: LibrarySongFacts,
 ): PlaylistRecommendationTrack => ({
   favorite,
   downloaded,
@@ -35,6 +37,7 @@ export const libraryRecommendationTrack = (
   explicit: showsExplicitBadge(song.explicit),
   genre: song.genre,
   ...(genres === undefined ? {} : { genres }),
+  ...(besideGenre == null ? {} : { besideGenre }),
   available: song.path !== null,
 });
 

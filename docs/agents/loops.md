@@ -118,7 +118,9 @@ merges. Delete it to start them again. A worker checks for it before opening or 
 
 ## The worker
 
-- Follow `AGENTS.md` as for any ticket, and label the PR `loop`.
+- Follow `AGENTS.md` as for any ticket.
+- Put the `loop` label on every PR you open, when you open it (`gh pr create --label loop`), whoever
+  will merge it. The one-PR limits and the trust count only see labelled PRs.
 - Make one change per round. Discard it when the gain isn't above the noise, and don't repeat an
   idea in `tried`.
 - An agent that didn't write the change reviews it.
@@ -141,6 +143,20 @@ and release, CI and the repo's tooling, and the loops' own files always need the
 in `scripts/loops/decide.ts` has the paths, and a new file of these kinds that it misses goes there. The one exception is the backend
 watch's billing rule, written in its definition's `emergency` and `acceptance`: the worker of a hard
 limit or an alarm merges its own PR once the merge rule in `AGENTS.md` is met, and deploys it.
+
+## If the rule on `main` blocks a release
+
+A GitHub ruleset may require `PR checks` on `main`. Its log line in the Version job is `Repository
+rule violations found for refs/heads/main`. A loop never changes the rule: it tells the owner. To
+turn it off, find its id and disable it:
+
+```sh
+gh api repos/LeoPerez8/wave/rulesets --jq '.[] | "\(.id) \(.name) \(.target) \(.enforcement)"'
+gh api -X PUT repos/LeoPerez8/wave/rulesets/<id> -f enforcement=disabled
+```
+
+Take the one whose target is `branch`: `Release tags` protects the version tags and stays on. Then
+re-run the failed jobs of the run on `main`. `enforcement=active` turns the rule on again.
 
 ## Recording attempts
 

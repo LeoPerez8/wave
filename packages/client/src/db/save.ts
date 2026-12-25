@@ -32,6 +32,7 @@ import { leaveKeys, selectJoinedAccount } from "./syncRows.ts";
 import { linkFileSongs } from "./songs.ts";
 import { starredFiles } from "./stars.ts";
 import { deleteTracks } from "./tracks.ts";
+import { dropUnusedGenres } from "./unusedGenres.ts";
 
 const excluded = (column: SQLiteColumn): SQL => sql.raw(`excluded."${column.name}"`);
 
@@ -578,8 +579,7 @@ export const pruneOrphans = (tx: LibraryDatabase, splits: CreditSplits): void =>
   // Albums first: they hold album artists.
   tx.run(sql`DELETE FROM albums WHERE id NOT IN (SELECT album_id FROM tracks)`);
   relinkCredits(tx, splits);
-  tx.run(sql`DELETE FROM genres
-    WHERE id NOT IN (SELECT genre_id FROM tracks WHERE genre_id IS NOT NULL)`);
+  dropUnusedGenres(tx);
   tx.run(sql`DELETE FROM folders WHERE id NOT IN (SELECT folder_id FROM tracks)`);
   refreshArtistImages(tx);
 };
@@ -673,9 +673,7 @@ export const pruneLeftBy = (
     pruneOrphans(tx, splits);
     return;
   }
-  if (before.genreIds.length > 0)
-    tx.run(sql`DELETE FROM genres WHERE id IN (${idList(before.genreIds)})
-      AND NOT EXISTS (SELECT 1 FROM tracks WHERE tracks.genre_id = genres.id)`);
+  if (before.genreIds.length > 0) dropUnusedGenres(tx, sql`id IN (${idList(before.genreIds)})`);
   refreshArtistImages(tx, [...new Set([...before.artistIds, ...after.artistIds])]);
 };
 

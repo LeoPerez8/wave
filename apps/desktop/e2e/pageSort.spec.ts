@@ -113,6 +113,7 @@ test("playlist, artist and genre pages sort their songs and play in the order sh
             name: "Zed",
             songs: [],
             songsPlaylistId: null,
+            channelId: null,
             allSongs: [
               {
                 videoId: "aaaaaaaaaaa",
