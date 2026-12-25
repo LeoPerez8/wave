@@ -5,11 +5,11 @@
  */
 import { sortNames, type BrowseSort } from "./browseSort.ts";
 import type { Catalogue } from "./catalogueEn.ts";
+import { isSoulAndFunk, listedGenreParts } from "./funkGenre.ts";
 import {
   GENRE_FAMILIES,
   genreFamilyName,
   genreTagKey,
-  genreTagParts,
   genreFamily,
   NOISE_FAMILY,
   type GenreFamily,
@@ -87,22 +87,28 @@ export interface GenreFamilyList<G> {
 }
 
 /** The store's name for soul, American funk or Brazilian funk: it never says which (#2854). */
-const SOUL_AND_FUNK = genreTagKey("Soul & Funk");
-const KNOWN = new Set([...GENRE_FAMILIES, NOISE_FAMILY].map((family) => family.key));
+const SOUL_AND_FUNK: GenreFamily = { key: genreTagKey("Soul & Funk"), name: "Soul & Funk" };
+/** The families the list has whatever the tags: only these hold genres of different names. */
+export const LISTED_FAMILIES: readonly GenreFamily[] = [
+  ...GENRE_FAMILIES,
+  NOISE_FAMILY,
+  SOUL_AND_FUNK,
+];
+const KNOWN = new Set(LISTED_FAMILIES.map((family) => family.key));
 
 const knownFamily = (tag: string): GenreFamily | null => {
-  if (genreTagKey(tag) === SOUL_AND_FUNK) return null;
+  if (isSoulAndFunk(tag)) return SOUL_AND_FUNK;
   const family = genreFamily(tag);
   return family !== null && KNOWN.has(family.key) ? family : null;
 };
 
 /**
  * The families a stored genre is in here: those its tag names, or itself when it names none, so
- * no genre is left out. "Soul & Funk" is in none, unlike in the mixes.
+ * no genre is left out. "Soul & Funk" is one of its own, unlike in the mixes.
  */
 const familiesOf = (tag: string): readonly GenreFamily[] => {
   const named = new Map(
-    genreTagParts(tag).flatMap((part) => {
+    listedGenreParts(tag).flatMap((part) => {
       const family = knownFamily(part);
       return family === null ? [] : [[family.key, family] as const];
     }),

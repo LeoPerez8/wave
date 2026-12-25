@@ -95,6 +95,20 @@ describe("genre families in the Library", () => {
     ]);
   });
 
+  test("take soul and funk under one name as Soul & Funk, whichever comes first", () => {
+    const stored = genres([
+      ["Funk / Soul", 4],
+      ["Funk and Soul", 2],
+      ["R&B", 21],
+      ["Soul & Funk", 7],
+    ]);
+    assert.deepEqual(families(stored), [
+      "R&B 21: R&B",
+      "Soul & Funk 13: Soul & Funk, Funk / Soul, Funk and Soul",
+    ]);
+    assert.deepEqual(families(genres([["Funk / Soul", 4]])), ["Soul & Funk 4: Funk / Soul"]);
+  });
+
   test("leave no genre out: one in no family is its own", () => {
     const stored = genres([
       ["???", 1],
