@@ -22,7 +22,10 @@ const [{ TextField }, { ThemedSwitch }] = await loadWithStubs<
   [typeof import("./TextField.tsx"), typeof import("./ThemedSwitch.tsx")]
 >([import.meta.resolve("./TextField.tsx"), import.meta.resolve("./ThemedSwitch.tsx")], {
   ...nativeStubs(),
-  "react-native": stubModule('export const TextInput = "input", Switch = "switch";'),
+  "react-native": stubModule(`
+    export const TextInput = "input", Switch = "switch";
+    export const useWindowDimensions = () => ({ fontScale: globalThis.waveFontScale ?? 1 });
+  `),
   "@/theme/useThemeColor": stubModule(`
     const colours = ${JSON.stringify(COLOURS)};
     export const useThemeColor = names => names.map(name => colours[name]);
@@ -46,6 +49,23 @@ test("a text field highlights its selection with a translucent accent, its caret
   assert.equal(props.cursorColor, COLOURS.accent);
   assert.equal(props.selectionHandleColor, COLOURS.accent);
   assert.equal(props.placeholderTextColor, COLOURS.secondary);
+});
+
+// Android resizes only the fields on screen; one under another page resizes when this prop changes
+// (#2834). React Native ignores a limit below 1, and one below the scale would hold the text back.
+test("a text field gets a new font limit, above the scale, at each text size", () => {
+  const phone = globalThis as { waveFontScale?: number };
+  const scales = [0.85, 1, 1.15, 1.3, 2];
+  try {
+    const limits = scales.map((scale) => {
+      phone.waveFontScale = scale;
+      return drawn(createElement(TextField, {}), "input").maxFontSizeMultiplier as number;
+    });
+    assert.equal(new Set(limits).size, scales.length);
+    limits.forEach((limit, i) => assert.ok(limit >= 1 && limit > scales[i]!));
+  } finally {
+    delete phone.waveFontScale;
+  }
 });
 
 test("a switch draws an opaque thumb over a translucent track, on and off", () => {
