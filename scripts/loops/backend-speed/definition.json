@@ -2,274 +2,273 @@
   "name": "backend-speed",
   "trackingIssue": 2222,
   "score": {
-    "name": "% of the alarm",
+    "name": "% of the line",
     "better": "lower",
     "target": 100,
     "noise": 10
   },
   "coverage": {
     "minSamples": 100,
-    "maxAgeDays": 1,
+    "maxAgeDays": 2,
     "conditions": []
   },
   "inventory": [
     {
       "name": "R2 storage",
       "weight": 5,
-      "minSamples": 1,
-      "rounds": 1
+      "minSamples": 1
     },
     {
       "name": "R2 Class A",
       "weight": 5,
-      "minSamples": 1,
-      "rounds": 1
+      "minSamples": 1
     },
     {
       "name": "R2 Class B",
       "weight": 5,
-      "minSamples": 1,
-      "rounds": 1
+      "minSamples": 1
     },
     {
       "name": "Worker requests",
       "weight": 5,
-      "minSamples": 1,
-      "rounds": 1
+      "minSamples": 1
     },
     {
       "name": "wave-sync P99",
       "weight": 5,
       "rounds": 1,
-      "justified": "A quiet day has under 100 requests, too few to judge; the next busy one counts"
+      "justified": "Under 100 requests, or a deploy in the last 24 hours, is too little to judge; the next clean day counts"
     },
     {
       "name": "wave-sync slowest request",
       "weight": 5,
       "rounds": 3,
-      "justified": "A quiet day has under 100 requests, too few to judge; the next busy one counts"
+      "justified": "Under 100 requests, or a deploy in the last 24 hours, is too little to judge; the next clean day counts",
+      "minSamples": 1
     },
     {
       "name": "wave-updates P99",
       "weight": 5,
-      "rounds": 1,
-      "justified": "A quiet day has under 100 requests, too few to judge; the next busy one counts"
+      "rounds": 2,
+      "justified": "Under 100 requests, or a deploy in the last 24 hours, is too little to judge; the next clean day counts"
     },
     {
       "name": "wave-updates slowest request",
       "weight": 5,
       "rounds": 3,
-      "justified": "A quiet day has under 100 requests, too few to judge; the next busy one counts"
+      "justified": "Under 100 requests, or a deploy in the last 24 hours, is too little to judge; the next clean day counts",
+      "minSamples": 1
     },
     {
       "name": "wave-sync cron 0 * * * *",
       "weight": 1,
-      "minSamples": 12
+      "minSamples": 12,
+      "justified": "A day with a deploy, or whose runs couldn't be read, isn't judged; the next clean one is"
     },
     {
       "name": "wave-sync POST /v1/session",
       "weight": 1,
-      "justified": "Cloudflare's analytics give no CPU by route; the Worker itself would have to report it"
+      "justified": "Cloudflare's analytics give no CPU by route; #2837 makes the Workers report it"
     },
     {
       "name": "wave-sync DELETE /v1/session",
       "weight": 1,
-      "justified": "Cloudflare's analytics give no CPU by route; the Worker itself would have to report it"
+      "justified": "Cloudflare's analytics give no CPU by route; #2837 makes the Workers report it"
     },
     {
       "name": "wave-sync DELETE /v1/sessions",
       "weight": 1,
-      "justified": "Cloudflare's analytics give no CPU by route; the Worker itself would have to report it"
+      "justified": "Cloudflare's analytics give no CPU by route; #2837 makes the Workers report it"
     },
     {
       "name": "wave-sync POST /v1/push",
       "weight": 18,
-      "justified": "Cloudflare's analytics give no CPU by route; the Worker itself would have to report it"
+      "justified": "Cloudflare's analytics give no CPU by route; #2837 makes the Workers report it"
     },
     {
       "name": "wave-sync GET /v1/pull",
       "weight": 27,
-      "justified": "Cloudflare's analytics give no CPU by route; the Worker itself would have to report it"
+      "justified": "Cloudflare's analytics give no CPU by route; #2837 makes the Workers report it"
     },
     {
       "name": "wave-sync GET /v1/update-pass",
       "weight": 1,
-      "justified": "Cloudflare's analytics give no CPU by route; the Worker itself would have to report it"
+      "justified": "Cloudflare's analytics give no CPU by route; #2837 makes the Workers report it"
     },
     {
       "name": "wave-sync DELETE /v1/account",
       "weight": 1,
-      "justified": "Cloudflare's analytics give no CPU by route; the Worker itself would have to report it"
+      "justified": "Cloudflare's analytics give no CPU by route; #2837 makes the Workers report it"
     },
     {
       "name": "wave-sync PUT /v1/account/name",
       "weight": 1,
-      "justified": "Cloudflare's analytics give no CPU by route; the Worker itself would have to report it"
+      "justified": "Cloudflare's analytics give no CPU by route; #2837 makes the Workers report it"
     },
     {
       "name": "wave-sync GET /v1/accounts/search",
       "weight": 1,
-      "justified": "Cloudflare's analytics give no CPU by route; the Worker itself would have to report it"
+      "justified": "Cloudflare's analytics give no CPU by route; #2837 makes the Workers report it"
     },
     {
       "name": "wave-sync POST /v1/collaboration",
       "weight": 1,
-      "justified": "Cloudflare's analytics give no CPU by route; the Worker itself would have to report it"
+      "justified": "Cloudflare's analytics give no CPU by route; #2837 makes the Workers report it"
     },
     {
       "name": "wave-sync DELETE /v1/collaboration",
       "weight": 1,
-      "justified": "Cloudflare's analytics give no CPU by route; the Worker itself would have to report it"
+      "justified": "Cloudflare's analytics give no CPU by route; #2837 makes the Workers report it"
     },
     {
       "name": "wave-sync GET /v1/collaboration/members",
       "weight": 1,
-      "justified": "Cloudflare's analytics give no CPU by route; the Worker itself would have to report it"
+      "justified": "Cloudflare's analytics give no CPU by route; #2837 makes the Workers report it"
     },
     {
       "name": "wave-sync DELETE /v1/collaboration/members",
       "weight": 1,
-      "justified": "Cloudflare's analytics give no CPU by route; the Worker itself would have to report it"
+      "justified": "Cloudflare's analytics give no CPU by route; #2837 makes the Workers report it"
     },
     {
       "name": "wave-sync DELETE /v1/collaboration/membership",
       "weight": 1,
-      "justified": "Cloudflare's analytics give no CPU by route; the Worker itself would have to report it"
+      "justified": "Cloudflare's analytics give no CPU by route; #2837 makes the Workers report it"
     },
     {
       "name": "wave-sync POST /v1/collaboration/invites",
       "weight": 1,
-      "justified": "Cloudflare's analytics give no CPU by route; the Worker itself would have to report it"
+      "justified": "Cloudflare's analytics give no CPU by route; #2837 makes the Workers report it"
     },
     {
       "name": "wave-sync DELETE /v1/collaboration/invites",
       "weight": 1,
-      "justified": "Cloudflare's analytics give no CPU by route; the Worker itself would have to report it"
+      "justified": "Cloudflare's analytics give no CPU by route; #2837 makes the Workers report it"
     },
     {
       "name": "wave-sync GET /v1/collaboration/invites",
       "weight": 1,
-      "justified": "Cloudflare's analytics give no CPU by route; the Worker itself would have to report it"
+      "justified": "Cloudflare's analytics give no CPU by route; #2837 makes the Workers report it"
     },
     {
       "name": "wave-sync GET /v1/invites",
       "weight": 10,
-      "justified": "Cloudflare's analytics give no CPU by route; the Worker itself would have to report it"
+      "justified": "Cloudflare's analytics give no CPU by route; #2837 makes the Workers report it"
     },
     {
       "name": "wave-sync POST /v1/invites/accept",
       "weight": 1,
-      "justified": "Cloudflare's analytics give no CPU by route; the Worker itself would have to report it"
+      "justified": "Cloudflare's analytics give no CPU by route; #2837 makes the Workers report it"
     },
     {
       "name": "wave-sync POST /v1/invites/decline",
       "weight": 1,
-      "justified": "Cloudflare's analytics give no CPU by route; the Worker itself would have to report it"
+      "justified": "Cloudflare's analytics give no CPU by route; #2837 makes the Workers report it"
     },
     {
       "name": "wave-sync POST /v1/collaboration/push",
       "weight": 2,
-      "justified": "Cloudflare's analytics give no CPU by route; the Worker itself would have to report it"
+      "justified": "Cloudflare's analytics give no CPU by route; #2837 makes the Workers report it"
     },
     {
       "name": "wave-sync GET /v1/collaboration/pull",
       "weight": 3,
-      "justified": "Cloudflare's analytics give no CPU by route; the Worker itself would have to report it"
+      "justified": "Cloudflare's analytics give no CPU by route; #2837 makes the Workers report it"
     },
     {
       "name": "wave-sync GET /v1/genius/search",
       "weight": 1,
-      "justified": "Cloudflare's analytics give no CPU by route; the Worker itself would have to report it"
+      "justified": "Cloudflare's analytics give no CPU by route; #2837 makes the Workers report it"
     },
     {
       "name": "wave-sync GET /v1/genius/song",
       "weight": 1,
-      "justified": "Cloudflare's analytics give no CPU by route; the Worker itself would have to report it"
+      "justified": "Cloudflare's analytics give no CPU by route; #2837 makes the Workers report it"
     },
     {
       "name": "wave-sync GET /v1/genius/referents",
       "weight": 1,
-      "justified": "Cloudflare's analytics give no CPU by route; the Worker itself would have to report it"
+      "justified": "Cloudflare's analytics give no CPU by route; #2837 makes the Workers report it"
     },
     {
       "name": "wave-sync GET /v1/ticketmaster/attractions",
       "weight": 4,
-      "justified": "Cloudflare's analytics give no CPU by route; the Worker itself would have to report it"
+      "justified": "Cloudflare's analytics give no CPU by route; #2837 makes the Workers report it"
     },
     {
       "name": "wave-sync GET /v1/ticketmaster/events",
       "weight": 1,
-      "justified": "Cloudflare's analytics give no CPU by route; the Worker itself would have to report it"
+      "justified": "Cloudflare's analytics give no CPU by route; #2837 makes the Workers report it"
     },
     {
       "name": "wave-sync GET /v1/looks",
       "weight": 1,
-      "justified": "Cloudflare's analytics give no CPU by route; the Worker itself would have to report it"
+      "justified": "Cloudflare's analytics give no CPU by route; #2837 makes the Workers report it"
     },
     {
       "name": "wave-sync POST /v1/looks/apply",
       "weight": 1,
-      "justified": "Cloudflare's analytics give no CPU by route; the Worker itself would have to report it"
+      "justified": "Cloudflare's analytics give no CPU by route; #2837 makes the Workers report it"
     },
     {
       "name": "wave-sync POST /v1/logs",
       "weight": 3,
-      "justified": "Cloudflare's analytics give no CPU by route; the Worker itself would have to report it"
+      "justified": "Cloudflare's analytics give no CPU by route; #2837 makes the Workers report it"
     },
     {
       "name": "wave-sync PUT /v1/orbit",
       "weight": 5,
-      "justified": "Cloudflare's analytics give no CPU by route; the Worker itself would have to report it"
+      "justified": "Cloudflare's analytics give no CPU by route; #2837 makes the Workers report it"
     },
     {
       "name": "wave-sync DELETE /v1/orbit",
       "weight": 1,
-      "justified": "Cloudflare's analytics give no CPU by route; the Worker itself would have to report it"
+      "justified": "Cloudflare's analytics give no CPU by route; #2837 makes the Workers report it"
     },
     {
       "name": "wave-sync GET /v1/orbits",
       "weight": 5,
-      "justified": "Cloudflare's analytics give no CPU by route; the Worker itself would have to report it"
+      "justified": "Cloudflare's analytics give no CPU by route; #2837 makes the Workers report it"
     },
     {
       "name": "wave-sync POST /v1/listening",
       "weight": 8,
-      "justified": "Cloudflare's analytics give no CPU by route; the Worker itself would have to report it"
+      "justified": "Cloudflare's analytics give no CPU by route; #2837 makes the Workers report it"
     },
     {
       "name": "wave-sync GET /v1/listening",
       "weight": 10,
-      "justified": "Cloudflare's analytics give no CPU by route; the Worker itself would have to report it"
+      "justified": "Cloudflare's analytics give no CPU by route; #2837 makes the Workers report it"
     },
     {
       "name": "wave-updates manifest",
       "weight": 3,
-      "justified": "Cloudflare's analytics give no CPU by route; the Worker itself would have to report it"
+      "justified": "Cloudflare's analytics give no CPU by route; #2837 makes the Workers report it"
     },
     {
       "name": "wave-updates notes",
       "weight": 1,
-      "justified": "Cloudflare's analytics give no CPU by route; the Worker itself would have to report it"
+      "justified": "Cloudflare's analytics give no CPU by route; #2837 makes the Workers report it"
     },
     {
       "name": "wave-updates apk",
       "weight": 3,
-      "justified": "Cloudflare's analytics give no CPU by route; the Worker itself would have to report it"
+      "justified": "Cloudflare's analytics give no CPU by route; #2837 makes the Workers report it"
     },
     {
       "name": "wave-updates assets",
       "weight": 1,
-      "justified": "Cloudflare's analytics give no CPU by route; the Worker itself would have to report it"
+      "justified": "Cloudflare's analytics give no CPU by route; #2837 makes the Workers report it"
     },
     {
       "name": "wave-updates desktop",
       "weight": 1,
-      "justified": "Cloudflare's analytics give no CPU by route; the Worker itself would have to report it"
+      "justified": "Cloudflare's analytics give no CPU by route; #2837 makes the Workers report it"
     },
     {
       "name": "wave-updates desktop-file",
       "weight": 1,
-      "justified": "Cloudflare's analytics give no CPU by route; the Worker itself would have to report it"
+      "justified": "Cloudflare's analytics give no CPU by route; #2837 makes the Workers report it"
     },
     {
       "name": "wave-updates alarm",
@@ -307,7 +306,35 @@
       "atLeast": 10
     }
   ],
-  "emergency": "The owner's rule, above every other: anything above the Cloudflare free tier that puts the owner's credit card at risk is cleaned up and removed immediately. Start one worker today for each limit reached, even when an open ticket or PR already covers it. It first removes what is over the limit: deletes the objects, turns off the source or blocks the route. Its ticket is the open one titled \"Free-tier watch: <metric> on <Worker/bucket>\" for that limit, or a new one with that title, at most one new ticket a day for each. The ticket has the numbers of today and of the earlier nights, the limit, the window and its newest deploy, what was tried (#2222, #1887), the suspected cause and this acceptance bar, word for word: \"Anything above the free tier that can bill the owner is removed first, immediately: delete the objects over the limit, turn off the source, or block the route, whatever stops the cost now. Then the fix must make the limit unreachable by construction, not tuned to sit just under it. Find the worst-case input of the hot path (largest payload, longest history, most rows, cold isolate) and bound it: cap the input, make the work per request O(1) or O(size of a capped input), precompute or store the result instead of recomputing it, or move the work off the request. Prove it with a measurement of that worst case, not of today's average: success CPU at the worst case ≤ 50% of the 10 ms limit (≤ 5 ms), and for storage or operations a projection ≤ 50% of the free tier at 10x today's usage. A change that only lowers today's numbers without bounding the worst case does not close this ticket. Follow the repo's CLAUDE.md flow (lane, tests, PR with Closes), merge, then deploy the Worker yourself, check it live, and record the version and time on this issue.\" The worker merges its PR itself, then runs `pnpm --filter @wave/<updates|sync> run deploy` from the main checkout and checks it live. It never hands the owner a deploy command. It ends by telling the owner, in Brazilian Portuguese, the root cause, what it removed, the worst case before and after, the PR and the deploy.",
+  "emergency": "The owner's rule, above every other: anything above the Cloudflare free tier that puts the owner's credit card at risk is cleaned up and removed immediately. Start one worker today for each limit reached, even when an open ticket or PR already covers it. It first removes what is over the limit: deletes the objects, turns off the source or blocks the route. Its ticket is the open one titled \"Free-tier watch: <metric> on <Worker/bucket>\" for that limit, or a new one with that title, at most one new ticket a day for each. The ticket has the numbers of today and of the earlier nights, the limit, the window and its newest deploy, what was tried (#2222, #1887), the suspected cause and the round's `acceptance`, word for word. The worker merges its PR itself, then runs `pnpm --filter @wave/<updates|sync> run deploy` from the main checkout and checks it live. It never hands the owner a deploy command. It ends by telling the owner, in Brazilian Portuguese, the root cause, what it removed, the worst case before and after, the PR and the deploy.",
+  "alarms": [
+    {
+      "metric": "R2 storage (GB-month)",
+      "above": 8
+    },
+    {
+      "metric": "R2 Class A (month)",
+      "above": 500000
+    },
+    {
+      "metric": "R2 Class B (month)",
+      "above": 5000000
+    },
+    {
+      "metric": "Worker requests (24 h)",
+      "above": 50000
+    },
+    {
+      "metric": "wave-sync P99 (ms)",
+      "above": 8
+    },
+    {
+      "metric": "wave-updates P99 (ms)",
+      "above": 8
+    }
+  ],
+  "acceptance": "Anything above the free tier that can bill the owner is removed first, immediately: delete the objects over the limit, turn off the source, or block the route, whatever stops the cost now. Then the fix must make the limit unreachable by construction, not tuned to sit just under it. Find the worst-case input of the hot path (largest payload, longest history, most rows, cold isolate) and bound it: cap the input, make the work per request O(1) or O(size of a capped input), precompute or store the result instead of recomputing it, or move the work off the request. Prove it with a measurement of that worst case, not of today's average: success CPU at the worst case ≤ 50% of the 10 ms limit (≤ 5 ms), and for storage or operations a projection ≤ 50% of the free tier at 10x today's usage. A change that only lowers today's numbers without bounding the worst case does not close this ticket. Follow the repo's CLAUDE.md flow (lane, tests, PR with Closes), merge, then deploy the Worker yourself, check it live, and record the version and time on this issue.",
+  "observing": true,
   "guardMetrics": [
     {
       "metric": "wave-sync P99 (ms)",

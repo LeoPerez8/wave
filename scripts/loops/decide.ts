@@ -94,6 +94,7 @@ export const whoMerges = ({
 }): { readonly merge: "owner" | "loop"; readonly reason: string } => {
   const owner = (reason: string) => ({ merge: "owner", reason }) as const;
   if (stopped) return owner("The stop switch is on");
+  if (definition.observing) return owner("The loop only observes");
   if (attempts.damaged.length > 0) return owner(unreadAttempts(attempts));
   if (paths.length === 0) return owner("No changed path was given");
   for (const path of paths) {
@@ -122,8 +123,7 @@ const readReport = (report: unknown): Report => {
       failed,
       versions: [],
       items: [],
-      metrics: readableMetrics(report),
-      unjudged: {},
+      ...readableMetrics(report),
       notes: [],
     };
   }
@@ -215,7 +215,8 @@ const earlierNights = (history: readonly HistoryLine[], now: string): Round[] =>
 
 /**
  * The rounds that tried something without a gain since the last one, or since the owner resumed the
- * loop. A round's attempts are those up to the next; one that ended with none recorded counts too.
+ * loop. A round's attempts are those up to the next; one that ended with none recorded counts too,
+ * unless the loop was only observing.
  */
 const roundsWithoutGain = (
   history: readonly HistoryLine[],
@@ -234,7 +235,10 @@ const roundsWithoutGain = (
   const nights = new Map<string, number>();
   for (const line of history.toSorted(byTime)) {
     const night = line.at.slice(0, 10);
-    const tried = "action" in line && (line.action === "cover" || line.action === "improve");
+    const tried =
+      "action" in line &&
+      line.observing !== true &&
+      (line.action === "cover" || line.action === "improve");
     if (tried && night !== now.slice(0, 10) && !nights.has(night))
       nights.set(night, Date.parse(line.at));
   }
@@ -276,22 +280,33 @@ export const decideRound = ({
   const comparable = earlierNights(history.read, now).filter(({ measured }) => measured);
   const withoutGain = roundsWithoutGain(history.read, attempts.read, merged, now);
   const open = openPrs(attempts.read);
-  const { metrics } = report;
+  const { metrics, unjudged } = report;
   const limitsReached = definition.hardLimits.flatMap(({ metric, atLeast }) => {
     const value = metrics[metric];
     return value !== undefined && value >= atLeast
       ? [`${metric} is ${value}, at or over ${atLeast}`]
       : [];
   });
-  const unread = definition.hardLimits.find(
-    ({ metric }) => metrics[metric] === undefined && report.unjudged[metric] === undefined,
+  const alarmsReached = definition.alarms.flatMap(({ metric, above }) => {
+    const value = metrics[metric];
+    const limited = definition.hardLimits.some(
+      (limit) => limit.metric === metric && value !== undefined && value >= limit.atLeast,
+    );
+    return value !== undefined && value > above && unjudged[metric] === undefined && !limited
+      ? [`${metric} is ${value}, over ${above}`]
+      : [];
+  });
+  const watched = [...definition.hardLimits, ...definition.alarms].map(({ metric }) => metric);
+  const unread = [...new Set(watched)].filter(
+    (metric) => metrics[metric] === undefined && unjudged[metric] === undefined,
   );
   const unusable =
     report.failed ??
     (report.versions.length > 1
       ? `The window mixes versions ${report.versions.join(", ")}`
-      : unread && `The report has no "${unread.metric}", which has a hard limit`) ??
-    null;
+      : unread.length > 0
+        ? "A number with a hard limit or an alarm is missing"
+        : null);
   const { score, coverage, gaps, problems } = assess(
     definition,
     unusable === null ? report.items : [],
@@ -301,8 +316,16 @@ export const decideRound = ({
   type Choice = Pick<Round, "action" | "reason"> & { item?: string };
   const choose = (): Choice => {
     if (stopped) return { action: "nothing", reason: "The stop switch is on" };
+    const alarmed = `Alarm reached: ${alarmsReached.join("; ")}`;
     if (limitsReached.length > 0)
-      return { action: "fix-now", reason: `Hard limit reached: ${limitsReached.join("; ")}` };
+      return {
+        action: "fix-now",
+        reason: [
+          `Hard limit reached: ${limitsReached.join("; ")}`,
+          ...(alarmsReached.length > 0 ? [alarmed] : []),
+        ].join(". "),
+      };
+    if (alarmsReached.length > 0) return { action: "alarm", reason: alarmed };
     if (attempts.damaged.length > 0) return { action: "nothing", reason: unreadAttempts(attempts) };
     if (withoutGain >= definition.limits.roundsWithoutGain)
       return {
@@ -331,11 +354,13 @@ export const decideRound = ({
     }
     const { target, noise } = definition.score;
     const repeated = (name: string, rounds: number) => {
-      const recent = comparable.slice(Math.max(0, comparable.length - rounds + 1));
-      return (
-        recent.length === rounds - 1 &&
-        recent.every((round) => round.problems.some((problem) => problem.name === name))
+      const showed = ({ problems: seen }: Round) => seen.some((problem) => problem.name === name);
+      // A night that couldn't judge the item says nothing of it, so it doesn't break the row.
+      const judged = comparable.filter(
+        (round) => showed(round) || !round.uncovered.some((gap) => gap.name === name),
       );
+      const recent = judged.slice(Math.max(0, judged.length - rounds + 1));
+      return recent.length === rounds - 1 && recent.every(showed);
     };
     const roundsFor = ({ rounds, gap }: (typeof problems)[number]): number =>
       rounds ?? (gap > noise ? 1 : ROUNDS_TO_REPEAT);
@@ -362,7 +387,11 @@ export const decideRound = ({
     return { action: "nothing", reason: "Nothing to cover or improve" };
   };
 
-  const { action, reason, item = null } = choose();
+  const { action, reason: chosen, item = null } = choose();
+  const reason =
+    stopped || unread.length === 0
+      ? chosen
+      : `Not read, so nobody knows if it is over: ${unread.join("; ")}. ${chosen}`;
   return {
     at: now,
     action,
@@ -377,7 +406,11 @@ export const decideRound = ({
     })),
     problems: problems.map(({ name, value, weightedGap }) => ({ name, value, weightedGap })),
     limitsReached,
+    alarmsReached,
+    unread: stopped ? [] : unread,
+    unjudged,
     emergency: action === "fix-now" ? definition.emergency : null,
+    acceptance: action === "fix-now" || action === "alarm" ? definition.acceptance : null,
     guards: Object.fromEntries(
       definition.guardMetrics.map(({ metric }) => [metric, metrics[metric] ?? null]),
     ),
@@ -388,6 +421,7 @@ export const decideRound = ({
     autonomy: autonomyOf(definition, attempts, merged),
     withoutGain,
     hours: definition.limits.hours,
+    observing: definition.observing,
     measured: unusable === null,
     damaged: [...attempts.damaged, ...history.damaged],
   };

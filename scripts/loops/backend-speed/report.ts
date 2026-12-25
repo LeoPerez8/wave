@@ -1,70 +1,73 @@
 // Turns Cloudflare's answers into the loop's report. No network here: measure.ts asks. The numbers
 // are the ones the watch before this loop kept (~/.wave/usage-watch), under the same names.
+import type { Definition } from "../format.ts";
 import { cronName, WORKERS } from "./workers.ts";
 
 const DAY = 86_400_000;
 const GB = 1e9; // R2 bills decimal GB.
 /** Under this many requests, a P99 is only the slowest one. */
 const MIN_REQUESTS = 100;
+/** How long into a month Cloudflare may still show no R2 operation. */
+const NO_OPERATIONS_YET = DAY / 4;
+/** How far before the month to look for the last size of a bucket with no row in it yet. */
+const EARLIER_SIZES = 7 * DAY;
+
+/** Where a Worker's CPU becomes a problem, below its alarm in definition.json. */
+const CPU_LINE = { p99Ms: 6, slowestMs: 10 };
 
 /**
- * Where each number becomes a problem. An item's value is a percentage of it, so numbers in
- * different units share the target of 100. The hard limits are in definition.json.
+ * What was read. Null is what couldn't be: it isn't an empty answer, and only what needs it goes
+ * without.
  */
-const ALARM = {
-  storageGbMonth: 8,
-  classA: 500_000,
-  classB: 5_000_000,
-  workerRequests: 50_000,
-  p99Ms: 8,
-  slowestMs: 10,
+export type Answers = {
+  readonly ops:
+    | readonly {
+        readonly dimensions: { readonly bucketName: string; readonly actionType: string };
+        readonly sum: { readonly requests: number };
+      }[]
+    | null;
+  readonly storage:
+    | readonly {
+        readonly dimensions: { readonly date: string; readonly bucketName: string };
+        readonly max: {
+          readonly payloadSize: number;
+          readonly metadataSize: number;
+          readonly objectCount: number;
+        };
+      }[]
+    | null;
+  readonly invocations:
+    | readonly {
+        readonly dimensions: { readonly scriptName: string; readonly status: string };
+        readonly sum: { readonly requests: number; readonly errors: number };
+        readonly quantiles: {
+          readonly cpuTimeP50: number;
+          readonly cpuTimeP90: number;
+          readonly cpuTimeP99: number;
+        };
+        readonly max: { readonly cpuTime: number };
+      }[]
+    | null;
+  readonly cron: readonly CronRun[] | null;
+  readonly deployments: Readonly<Record<(typeof WORKERS)[number], readonly Deployment[] | null>>;
+  /** The routes and jobs in the Workers' code (workers.ts). */
+  readonly inCode: readonly string[] | null;
+  /** What each null couldn't be read for. */
+  readonly failures: readonly string[];
 };
-
-/** The answer to `usageQuery`. */
-export type UsageRows = {
-  readonly ops: readonly {
-    readonly dimensions: { readonly bucketName: string; readonly actionType: string };
-    readonly sum: { readonly requests: number };
-  }[];
-  readonly storage: readonly {
-    readonly dimensions: { readonly date: string; readonly bucketName: string };
-    readonly max: {
-      readonly payloadSize: number;
-      readonly metadataSize: number;
-      readonly objectCount: number;
-    };
-  }[];
-  readonly invocations: readonly {
-    readonly dimensions: { readonly scriptName: string; readonly status: string };
-    readonly sum: { readonly requests: number; readonly errors: number };
-    readonly quantiles: {
-      readonly cpuTimeP50: number;
-      readonly cpuTimeP90: number;
-      readonly cpuTimeP99: number;
-    };
-    readonly max: { readonly cpuTime: number };
-  }[];
-};
+type Rows<K extends "ops" | "storage" | "invocations"> = NonNullable<Answers[K]>;
 
 /** One Cron Trigger run, from the answer to `cronQuery`. */
-export type CronRun = {
+type CronRun = {
   readonly cpuTimeUs: number;
   readonly cron: string;
   readonly scriptName: string;
 };
 
 /** One entry of Cloudflare's list of a Worker's deployments. */
-export type Deployment = {
+type Deployment = {
   readonly created_on: string;
   readonly versions: readonly { readonly version_id: string }[];
-};
-
-/** What the hard limits don't need. */
-export type Detail = {
-  readonly cron: readonly CronRun[];
-  readonly deployments: Readonly<Record<(typeof WORKERS)[number], readonly Deployment[]>>;
-  /** The routes and jobs in the Workers' code (workers.ts). */
-  readonly inCode: readonly string[];
 };
 
 const isoSeconds = (at: number): string => new Date(at).toISOString().replace(/\.\d{3}Z$/, "Z");
@@ -80,16 +83,26 @@ const startOfMonth = (now: number, months = 0): number => {
 const accountQuery = (account: string, body: string): string =>
   `{ viewer { accounts(filter:{accountTag:"${account}"}) { ${body} } } }`;
 
-/** R2 this month, and the Workers' invocations in the last 24 hours. */
-export const usageQuery = (account: string, now: number): string => {
-  const month = between(startOfMonth(now), now);
-  return accountQuery(
+/** R2's operations this month. */
+export const opsQuery = (account: string, now: number): string =>
+  accountQuery(
     account,
-    `ops: r2OperationsAdaptiveGroups(limit:1000, filter:{${month}}) { dimensions { bucketName actionType } sum { requests } }
-     storage: r2StorageAdaptiveGroups(limit:1000, filter:{${month}}, orderBy:[date_ASC]) { dimensions { date bucketName } max { payloadSize metadataSize objectCount } }
-     invocations: workersInvocationsAdaptive(limit:100, filter:{${between(now - DAY, now)}}) { dimensions { scriptName status } sum { requests errors } quantiles { cpuTimeP50 cpuTimeP90 cpuTimeP99 } max { cpuTime } }`,
+    `ops: r2OperationsAdaptiveGroups(limit:1000, filter:{${between(startOfMonth(now), now)}}) { dimensions { bucketName actionType } sum { requests } }`,
   );
-};
+
+/** R2's size on each day of this month, and of the week before it. */
+export const storageQuery = (account: string, now: number): string =>
+  accountQuery(
+    account,
+    `storage: r2StorageAdaptiveGroups(limit:1000, filter:{${between(startOfMonth(now) - EARLIER_SIZES, now)}}, orderBy:[date_ASC]) { dimensions { date bucketName } max { payloadSize metadataSize objectCount } }`,
+  );
+
+/** The Workers' invocations in the last 24 hours. */
+export const invocationsQuery = (account: string, now: number): string =>
+  accountQuery(
+    account,
+    `invocations: workersInvocationsAdaptive(limit:100, filter:{${between(now - DAY, now)}}) { dimensions { scriptName status } sum { requests errors } quantiles { cpuTimeP50 cpuTimeP90 cpuTimeP99 } max { cpuTime } }`,
+  );
 
 /** Each Cron Trigger run in the last 24 hours. */
 export const cronQuery = (account: string, now: number): string =>
@@ -109,29 +122,48 @@ const operationClass = (action: string): "A" | "B" | "free" => {
   return name.startsWith("get") || name.startsWith("head") ? "B" : "A";
 };
 
-const storageUsage = (rows: UsageRows["storage"], daysInMonth: number) => {
-  // R2 bills GB-month as the average over the month's days of each day's peak.
-  const days = new Map<string, Map<string, number>>();
-  const buckets: Record<string, { gb: number; objects: number }> = {};
+const storageUsage = (rows: Rows<"storage">, start: number, daysInMonth: number) => {
+  const days = new Map<string, Map<string, { gb: number; objects: number }>>();
   for (const { dimensions, max } of rows) {
     const { date: day, bucketName: bucket } = dimensions;
-    const size = (max.payloadSize + max.metadataSize) / GB;
-    const sizes = days.get(day) ?? new Map<string, number>();
-    days.set(day, sizes.set(bucket, Math.max(size, sizes.get(bucket) ?? 0)));
-    buckets[bucket] = { gb: round(size, 3), objects: max.objectCount };
+    const sizes = days.get(day) ?? new Map<string, { gb: number; objects: number }>();
+    const gb = Math.max((max.payloadSize + max.metadataSize) / GB, sizes.get(bucket)?.gb ?? 0);
+    days.set(day, sizes.set(bucket, { gb, objects: max.objectCount }));
   }
-  const totals = [...days.values()].map((sizes) => sum([...sizes.values()]));
-  const today = totals.at(-1) ?? 0;
+  // R2 bills GB-month as the average over the month's days of each day's peak. A bucket with no row
+  // for a day keeps its last size: Cloudflare adds a day's rows one bucket at a time.
+  const buckets = new Map<string, { gb: number; objects: number; day: string }>();
+  const totals: number[] = [];
+  const inOrder = [...days].sort(([a], [b]) => a.localeCompare(b));
+  for (const [day, sizes] of inOrder) {
+    for (const [bucket, size] of sizes) buckets.set(bucket, { ...size, day });
+    if (Date.parse(day) >= start) totals.push(sum([...buckets.values()].map(({ gb }) => gb)));
+  }
+  const today = sum([...buckets.values()].map(({ gb }) => gb));
   // The days so far as measured, the rest at today's size plus the last week's trend.
   const [weekAgo = 0, ...since] = totals.slice(-8);
   const trend = since.length === 0 ? 0 : (today - weekAgo) / since.length;
   const rest = Array.from({ length: daysInMonth - totals.length }, (_, day) =>
     Math.max(today + trend * (day + 1), 0),
   );
+  const newest = inOrder.at(-1)?.[0] ?? "";
   return {
-    days: totals.length,
+    days: days.size,
+    newest,
+    notes: [
+      `R2 holds ${round(today, 3)} GB, as of ${newest}`,
+      ...[...buckets].flatMap(([bucket, { gb, day }]) =>
+        day === newest
+          ? []
+          : [
+              `${bucket} has no row after ${day}, so its ${round(gb, 3)} GB of that day still count`,
+            ],
+      ),
+    ],
     usage: {
-      buckets_now: buckets,
+      buckets_now: Object.fromEntries(
+        [...buckets].map(([bucket, { gb, objects }]) => [bucket, { gb: round(gb, 3), objects }]),
+      ),
       storage_gb_today: round(today, 3),
       storage_trend_gb_per_day: round(trend, 3),
       storage_gb_month_so_far: round(sum(totals) / daysInMonth, 3),
@@ -141,7 +173,7 @@ const storageUsage = (rows: UsageRows["storage"], daysInMonth: number) => {
 };
 
 /** The month's operations by class, and at this pace by its end, [scale] times as many. */
-const operationsUsage = (rows: UsageRows["ops"], scale: number) => {
+const operationsUsage = (rows: Rows<"ops">, scale: number) => {
   const byBucket: Record<string, { A: number; B: number; free: number }> = {};
   for (const { dimensions, sum: of } of rows) {
     const bucket = (byBucket[dimensions.bucketName || "(account)"] ??= { A: 0, B: 0, free: 0 });
@@ -169,7 +201,7 @@ type WorkerUsage = {
   >;
 };
 
-const workersUsage = (rows: UsageRows["invocations"]): Record<string, WorkerUsage> => {
+const workersUsage = (rows: Rows<"invocations">): Record<string, WorkerUsage> => {
   const workers: Record<string, WorkerUsage> = {};
   // The outcome with the most requests comes last, so its P99 is the one that stays.
   for (const row of rows.toSorted((a, b) => a.sum.requests - b.sum.requests)) {
@@ -206,113 +238,168 @@ const flatten = (value: object, path = ""): Record<string, number> =>
   );
 
 /** The versions that answered since [from], and when the newest one was deployed. */
-const deployed = (deployments: readonly Deployment[], from: number) => {
-  const newestFirst = deployments
+const deployed = (deployments: readonly Deployment[] | null, from: number) => {
+  const newestFirst = (deployments ?? [])
     .map(({ created_on, versions }) => ({ at: Date.parse(created_on), versions }))
     .sort((a, b) => b.at - a.at);
-  const [newest] = newestFirst;
-  if (newest === undefined) throw new Error("Cloudflare lists no deploy of a Worker");
   // The last deploy before the window still answered in it; the ones before that didn't.
   const older = newestFirst.findIndex(({ at }) => at <= from);
   const inWindow = older === -1 ? newestFirst : newestFirst.slice(0, older + 1);
-  const versions = inWindow.flatMap((deploy) => deploy.versions.map(({ version_id: id }) => id));
-  return { newest: newest.at, versions: [...new Set(versions)] };
+  const ids = inWindow.flatMap(({ versions }) => versions.map(({ version_id: id }) => id));
+  const versions = [...new Set(ids)].map((id) => id.slice(0, 8));
+  return {
+    newest: newestFirst[0]?.at ?? null,
+    versions,
+    /** Why the window isn't one version's, or null when it is. */
+    unclean:
+      versions.length === 0
+        ? "the Worker's deploys couldn't be read"
+        : versions.length > 1
+          ? `the window mixes versions ${versions.join(", ")}`
+          : null,
+  };
 };
 
 /** The metric that says when a Worker's newest deploy came, in seconds since 1970. */
 export const deployMetric = (worker: string): string => `newest_deploy_at.${worker}`;
 
-/**
- * The loop's report. When [detail] couldn't be read the measurement failed, but [usage] still
- * shows a hard limit.
- */
+/** The loop's report. What couldn't be read is left out, never taken for 0. */
 export const backendReport = ({
   now,
-  usage,
-  detail,
+  alarms,
+  answers,
 }: {
   readonly now: number;
-  readonly usage: UsageRows;
-  readonly detail: Detail | { readonly failed: string };
+  /** The definition's, whose numbers are the line for the items they judge. */
+  readonly alarms: Definition["alarms"];
+  readonly answers: Answers;
 }) => {
   const start = startOfMonth(now);
   const daysInMonth = (startOfMonth(now, 1) - start) / DAY;
-  const { days, usage: storage } = storageUsage(usage.storage, daysInMonth);
-  const operations = operationsUsage(
-    usage.ops,
-    daysInMonth / Math.max((now - start) / DAY, 1 / 24),
-  );
-  const workers = workersUsage(usage.invocations);
+  const storage =
+    (answers.storage ?? []).length === 0
+      ? null
+      : storageUsage(answers.storage ?? [], start, daysInMonth);
+  const noOps =
+    answers.ops === null || (answers.ops.length === 0 && now - start > NO_OPERATIONS_YET);
+  const operations = noOps
+    ? null
+    : operationsUsage(answers.ops ?? [], daysInMonth / Math.max((now - start) / DAY, 1 / 24));
+  const invocations = answers.invocations ?? [];
+  const workers = workersUsage(invocations);
   const requests = sum(Object.values(workers).map((worker) => worker.requests_24h));
   // Cloudflare's analytics document `exceededResources`; `wrangler tail` says `exceededCpu`.
-  const stopped = usage.invocations.filter(({ dimensions }) =>
+  const stopped = invocations.filter(({ dimensions }) =>
     ["exceededCpu", "exceededResources"].includes(dimensions.status),
   );
 
-  const metrics: Record<string, number> = {
-    ...flatten({ r2: { ...storage, ...operations }, workers_24h: workers }),
-    // Without a day of storage nothing is known of it, which isn't 0 GB.
-    ...(days === 0 ? {} : { "R2 storage (GB-month)": storage.storage_gb_month_projected }),
-    "R2 Class A (month)": operations.class_a_projected,
-    "R2 Class B (month)": operations.class_b_projected,
-    "Worker requests (24 h)": requests,
-    "Worker CPU limit (requests stopped)": sum(stopped.map((row) => row.sum.requests)),
-  };
+  const metrics: Record<string, number> = flatten({
+    r2: { ...storage?.usage, ...operations },
+    workers_24h: workers,
+  });
   const unjudged: Record<string, string> = {};
-  const success = WORKERS.map((name) => {
-    const cpu = workers[name]?.cpu_ms_by_status["success"];
-    const count = cpu?.requests ?? 0;
-    if (cpu !== undefined && count >= MIN_REQUESTS) metrics[`${name} P99 (ms)`] = cpu.p99;
-    else unjudged[`${name} P99 (ms)`] = `${count} requests, needs ${MIN_REQUESTS}`;
-    return { name, cpu, count };
-  });
-  if ("failed" in detail) return { failed: detail.failed, metrics, unjudged };
+  const items: object[] = [];
+  const unmeasured = (name: string) => items.push({ name, value: null });
+  /** [value] as a percentage of [line], so numbers in different units share the target of 100. */
+  const measured = (
+    name: string,
+    value: number,
+    line: number,
+    samples: number,
+    { measuredAt = new Date(now).toISOString(), unreliable = null as string | null } = {},
+  ) =>
+    items.push({
+      name,
+      value: (value / line) * 100,
+      samples,
+      measuredAt,
+      conditions: [],
+      unreliable,
+    });
+  /** A whole total, whose item is named like its alarm's metric without the unit. */
+  const total = (metric: string, value: number | undefined, samples = 1, measuredAt?: string) => {
+    const name = metric.replace(/ \(.*\)$/, "");
+    if (value === undefined) return unmeasured(name);
+    metrics[metric] = value;
+    const alarm = alarms.find((each) => each.metric === metric);
+    if (alarm === undefined) throw new Error(`The definition has no alarm for ${metric}`);
+    return measured(name, value, alarm.above, samples, { measuredAt });
+  };
+  total(
+    "R2 storage (GB-month)",
+    storage?.usage.storage_gb_month_projected,
+    storage?.days,
+    storage?.newest,
+  );
+  total("R2 Class A (month)", operations?.class_a_projected);
+  total("R2 Class B (month)", operations?.class_b_projected);
+  // With one Worker missing this is still at least what was used, and its P99 below is unread.
+  total("Worker requests (24 h)", invocations.length === 0 ? undefined : requests);
+  if (invocations.length > 0)
+    metrics["Worker CPU limit (requests stopped)"] = sum(stopped.map((row) => row.sum.requests));
 
-  const measured = (name: string, value: number, alarm: number, samples: number) => ({
+  const windows = WORKERS.map((name) => ({
     name,
-    value: (value / alarm) * 100,
-    samples,
-    measuredAt: new Date(now).toISOString(),
-    conditions: [],
-  });
-  const unmeasured = (name: string) => ({ name, value: null });
-  const runs = new Map<string, number[]>();
-  for (const { scriptName, cron, cpuTimeUs } of detail.cron) {
-    const name = cronName(scriptName, cron);
-    runs.set(name, [...(runs.get(name) ?? []), cpuTimeUs]);
+    ...deployed(answers.deployments[name], now - DAY),
+  }));
+  for (const { name, newest, unclean } of windows) {
+    if (newest !== null) metrics[deployMetric(name)] = Math.floor(newest / 1000);
+    if (workers[name] === undefined) {
+      unmeasured(`${name} P99`);
+      unmeasured(`${name} slowest request`);
+      continue;
+    }
+    const cpu = workers[name].cpu_ms_by_status["success"];
+    const { requests: count, p99, max } = cpu ?? { requests: 0, p99: 0, max: 0 };
+    const thin = count < MIN_REQUESTS ? `${count} requests, needs ${MIN_REQUESTS}` : null;
+    const metric = `${name} P99 (ms)`;
+    if (thin === null) metrics[metric] = p99;
+    const waits = thin ?? unclean;
+    if (waits !== null) unjudged[metric] = waits;
+    measured(`${name} P99`, p99, CPU_LINE.p99Ms, count, { unreliable: unclean });
+    // One slow request is one, however few there were. A fast day needs enough of them.
+    measured(`${name} slowest request`, max, CPU_LINE.slowestMs, count, {
+      unreliable: unclean ?? (max > CPU_LINE.slowestMs ? null : thin),
+    });
   }
-  const items = [
-    days === 0
-      ? unmeasured("R2 storage")
-      : measured("R2 storage", storage.storage_gb_month_projected, ALARM.storageGbMonth, days),
-    // A whole total is one reading, whatever it counts.
-    measured("R2 Class A", operations.class_a_projected, ALARM.classA, 1),
-    measured("R2 Class B", operations.class_b_projected, ALARM.classB, 1),
-    measured("Worker requests", requests, ALARM.workerRequests, 1),
-    ...success.flatMap(({ name, cpu, count }) => [
-      measured(`${name} P99`, cpu?.p99 ?? 0, ALARM.p99Ms, count),
-      measured(`${name} slowest request`, cpu?.max ?? 0, ALARM.slowestMs, count),
-    ]),
-    ...[...runs].map(([name, cpu]) =>
-      measured(name, ms(Math.max(...cpu)), ALARM.slowestMs, cpu.length),
-    ),
-    // Cloudflare's analytics know no route, so nothing measures one.
-    ...detail.inCode.filter((name) => !runs.has(name)).map(unmeasured),
-    // A Worker on the account that this loop doesn't know.
-    ...Object.keys(workers)
-      .filter((name) => !WORKERS.some((known) => known === name))
-      .map(unmeasured),
-  ];
-  const byWorker = WORKERS.map((name) => {
-    const { newest, versions } = deployed(detail.deployments[name], now - DAY);
-    metrics[deployMetric(name)] = Math.floor(newest / 1000);
-    return versions.map((id) => `${name}@${id.slice(0, 8)}`);
-  });
-  const mixed = byWorker.some((versions) => versions.length > 1);
+  const runs = new Map<string, { worker: string; cpu: number[] }>();
+  for (const { scriptName: worker, cron, cpuTimeUs } of answers.cron ?? []) {
+    const name = cronName(worker, cron);
+    runs.set(name, { worker, cpu: [...(runs.get(name)?.cpu ?? []), cpuTimeUs] });
+  }
+  for (const [name, { worker, cpu }] of runs)
+    measured(name, ms(Math.max(...cpu)), CPU_LINE.slowestMs, cpu.length, {
+      unreliable: windows.find((window) => window.name === worker)?.unclean ?? null,
+    });
+  // Cloudflare's analytics know no route, so nothing measures one.
+  for (const name of answers.inCode ?? []) if (!runs.has(name)) unmeasured(name);
+  // A Worker on the account that this loop doesn't know.
+  for (const name of Object.keys(workers))
+    if (!WORKERS.some((known) => known === name)) unmeasured(name);
+
+  // A Worker with a mixed window has no reliable item, so the rest can still be compared.
+  const clean = windows.filter(({ unclean }) => unclean === null);
+  const named = (clean.length > 0 ? clean : windows).flatMap(({ name, versions }) =>
+    versions.map((id) => `${name}@${id}`),
+  );
+  const incomplete =
+    [answers.ops, answers.storage, answers.invocations, answers.inCode].includes(null) ||
+    named.length === 0;
   return {
-    versions: mixed ? byWorker.flat() : [byWorker.flat().join(" with ")],
+    failed: incomplete ? `Couldn't be read: ${answers.failures.join("; ")}` : null,
+    versions: clean.length > 0 ? [named.join(" with ")] : named,
     items,
     metrics,
     unjudged,
+    notes: [
+      ...answers.failures.map((failure) => `Couldn't be read: ${failure}`),
+      ...(storage?.notes ?? []),
+      ...invocations
+        .filter(({ dimensions }) => !["success", "clientDisconnected"].includes(dimensions.status))
+        .map(
+          ({ dimensions, sum: of }) =>
+            `${dimensions.scriptName}: ${of.requests} requests ended as ${dimensions.status}`,
+        ),
+    ],
   };
 };

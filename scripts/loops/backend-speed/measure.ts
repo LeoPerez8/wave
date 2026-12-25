@@ -5,14 +5,14 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { parseDefinition } from "../format.ts";
 import {
   backendReport,
   cronQuery,
-  usageQuery,
-  type CronRun,
-  type Deployment,
-  type Detail,
-  type UsageRows,
+  invocationsQuery,
+  opsQuery,
+  storageQuery,
+  type Answers,
 } from "./report.ts";
 import { routesAndJobs, workerCode } from "./workers.ts";
 
@@ -67,30 +67,58 @@ const analytics = async <T>(token: string, query: string): Promise<T> => {
   return answer;
 };
 
-const readDetail = async (token: string, account: string, now: number): Promise<Detail> => {
-  const deployments = async (worker: string): Promise<readonly Deployment[]> => {
-    const path = `/accounts/${account}/workers/scripts/${worker}/deployments`;
-    const { result } = (await ask(token, path)) as {
-      readonly result: { readonly deployments: readonly Deployment[] };
-    };
-    return result.deployments;
+/** Each answer on its own, so that one that fails takes no other with it. */
+const readAnswers = async (token: string, account: string, now: number): Promise<Answers> => {
+  const failures: string[] = [];
+  const orNull = async <T>(what: string, read: () => T | Promise<T>): Promise<T | null> => {
+    try {
+      return await read();
+    } catch (error) {
+      failures.push(`${what}: ${(error as Error).message}`);
+      return null;
+    }
   };
-  const [{ cron }, sync, updates] = await Promise.all([
-    analytics<{ readonly cron: readonly CronRun[] }>(token, cronQuery(account, now)),
+  type Query = (account: string, now: number) => string;
+  const rows = <K extends "ops" | "storage" | "invocations" | "cron">(key: K, query: Query) =>
+    orNull(key, async () => {
+      const answer = await analytics<Pick<Answers, K>>(token, query(account, now));
+      return answer[key];
+    });
+  const deployments = (worker: string) =>
+    orNull(`deploys of ${worker}`, async () => {
+      const path = `/accounts/${account}/workers/scripts/${worker}/deployments`;
+      const { result } = (await ask(token, path)) as {
+        readonly result: { readonly deployments: Answers["deployments"]["wave-sync"] };
+      };
+      return result.deployments;
+    });
+  const [ops, storage, invocations, cron, sync, updates, inCode] = await Promise.all([
+    rows("ops", opsQuery),
+    rows("storage", storageQuery),
+    rows("invocations", invocationsQuery),
+    rows("cron", cronQuery),
     deployments("wave-sync"),
     deployments("wave-updates"),
+    orNull("routes", () =>
+      routesAndJobs(workerCode((path) => readFileSync(resolve(root, path), "utf8"))),
+    ),
   ]);
   return {
+    ops,
+    storage,
+    invocations,
     cron,
     deployments: { "wave-sync": sync, "wave-updates": updates },
-    inCode: routesAndJobs(workerCode((path) => readFileSync(resolve(root, path), "utf8"))),
+    inCode,
+    failures,
   };
 };
 
-const failed = (error: unknown) => ({ failed: (error as Error).message });
-
 const measure = async () => {
   const now = Date.now();
+  const { alarms } = parseDefinition(
+    JSON.parse(readFileSync(resolve(import.meta.dirname, "definition.json"), "utf8")),
+  );
   const token = wranglerToken();
   const listed = async (): Promise<string | undefined> => {
     const { result } = (await ask(token, "/accounts")) as {
@@ -100,11 +128,9 @@ const measure = async () => {
   };
   const account = process.env["CLOUDFLARE_ACCOUNT_ID"] ?? (await listed());
   if (account === undefined) throw new Error("wrangler's login has no Cloudflare account");
-  const [usage, detail] = await Promise.all([
-    analytics<UsageRows>(token, usageQuery(account, now)),
-    readDetail(token, account, now).catch(failed),
-  ]);
-  return backendReport({ now, usage, detail });
+  return backendReport({ now, alarms, answers: await readAnswers(token, account, now) });
 };
 
-console.log(JSON.stringify(await measure().catch(failed)));
+console.log(
+  JSON.stringify(await measure().catch((error: unknown) => ({ failed: (error as Error).message }))),
+);
