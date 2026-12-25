@@ -1,7 +1,8 @@
 /**
  * A genre's songs in pages (#601): its header and first page on opening,
  * then the rest of its order as Track ids, a slice at a time, each an index
- * seek on `genre_order` (migration 0038) in any sort. Full song rows are left
+ * seek on `genre_order` (migration 0109) in any sort. They are the songs of that
+ * genre and those with it beside their own (#2813). Full song rows are left
  * to what an action needs. Kept free of Expo so the store tests run it against
  * a real SQLite (`testDatabase.ts`).
  */
@@ -16,7 +17,7 @@ import {
 import { and, asc, eq, gt, sql, type SQL } from "drizzle-orm";
 
 import type { LibraryDatabase } from "./database.ts";
-import { albums, tracks } from "./schema.ts";
+import { albums, genreOrder, tracks } from "./schema.ts";
 import { songFindColumns, songFindEntry, toSongSummary, type SongSummary } from "./songOrder.ts";
 import { albumlessSql } from "./tracks.ts";
 
@@ -239,7 +240,7 @@ const sliceOf = (
 
 /**
  * What the genre screen opens on: [genreId]'s header and count, and its first
- * page in [sort], read by one index seek; null once the genre is gone.
+ * page in [sort], read by one index seek; null once the genre is gone or holds no song.
  */
 export const selectGenreOpening = (
   db: LibraryDatabase,
@@ -249,11 +250,11 @@ export const selectGenreOpening = (
   // `all`, not `get`: Drizzle's sql.js driver answers `get` of no row with an empty object.
   const [header] = db.all<GenreHeader & { revision: number }>(
     sql`SELECT g.id AS id, g.name AS name, g.sort AS sort,
-      (SELECT count(*) FROM tracks WHERE genre_id = g.id) AS trackCount,
+      (SELECT count(*) FROM genre_order WHERE genre_id = g.id) AS trackCount,
       coalesce((SELECT revision FROM genre_order_revisions WHERE genre_id = g.id), 0) AS revision
     FROM genres g WHERE g.id = ${genreId}`,
   );
-  if (header === undefined) return null;
+  if (header === undefined || header.trackCount === 0) return null;
   const { revision, ...genre } = header;
   const rows = readOrder(db, genreId, sort, undefined, GENRE_FIRST_PAGE, true);
   return {
@@ -336,10 +337,13 @@ export const selectGenreFindTexts = (
 ): GenreFindTexts => {
   const rows = db
     .select(songFindColumns)
-    .from(tracks)
+    .from(genreOrder)
+    .innerJoin(tracks, eq(tracks.id, genreOrder.id))
     .innerJoin(albums, eq(tracks.albumId, albums.id))
-    .where(and(eq(tracks.genreId, genreId), after === null ? undefined : gt(tracks.id, after)))
-    .orderBy(asc(tracks.id))
+    .where(
+      and(eq(genreOrder.genreId, genreId), after === null ? undefined : gt(genreOrder.id, after)),
+    )
+    .orderBy(asc(genreOrder.id))
     .limit(limit)
     .all();
   return {

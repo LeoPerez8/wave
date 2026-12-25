@@ -4,7 +4,7 @@ import { catalogSeedKey } from "./candidateCatalog.ts";
 import { finishSteps, sortSteps } from "./buildSteps.ts";
 import { isDisliked, NO_DISLIKES, type DislikedSongs } from "./dislikes.ts";
 import type { GenreProfile, GenreProfileOf } from "./genreAffinity.ts";
-import { genreFit, type GenreFit } from "./genreFit.ts";
+import { genreFit, keptOutAsNoise, type GenreFit } from "./genreFit.ts";
 import {
   countedMagicSignals,
   magicArtistKey,
@@ -407,6 +407,7 @@ export function* rankRadioSongsSteps(
         score: 10 / (1 + position / 10),
       };
       if (excluded.has(candidate.trackId) || excluded.has(videoTrack)) continue;
+      if (keptOutAsNoise(seed.profile, candidate)) continue;
       const fit = genreFit(
         seed.profile,
         profileOf,
@@ -434,7 +435,7 @@ export function* rankRadioSongsSteps(
     yield;
     const { song, near } = entry;
     if (ranked.has(song.trackId)) continue;
-    if (excluded.has(song.trackId)) continue;
+    if (excluded.has(song.trackId) || keptOutAsNoise(seed.profile, song)) continue;
     const { fit, session, taste } = prepared!.weigh(entry);
     const incompatible = fit === "differs";
     if (incompatible && outside.has(song.trackId)) continue;

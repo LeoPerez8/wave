@@ -17,11 +17,13 @@ import {
   genreFamily,
   genreFamilyOfArtist,
   genreMixDjCandidatesSteps,
+  NOISE_FAMILY,
+  songFamilies,
   type GenreFamily,
   type GenreMixDjCandidate,
   type GenreMixLibrary,
 } from "./genreMixes.ts";
-import type { DiscoverSeedArtist } from "./discoverMixes.ts";
+import type { BesideGenre, DiscoverSeedArtist } from "./discoverMixes.ts";
 import type { GenreProfileOf } from "./genreAffinity.ts";
 
 /** A tile as the grid tells tiles apart: its kind and what that kind compares by. */
@@ -99,6 +101,7 @@ export const djLibraryCandidates = <
     readonly artistIds: readonly number[];
     readonly artistNames: readonly string[];
     readonly genre: string | null;
+    readonly besideGenre?: BesideGenre | null;
   },
 >(
   tiles: readonly DjTile[],
@@ -133,7 +136,9 @@ export const djLibraryCandidates = <
           const key = catalogSeedKey(name);
           return key !== null && artistNames.has(key);
         }) ||
-        families.has(genreFamily(song.genre ?? "")?.key ?? "") ||
+        songFamilies({ genre: song.genre, besideGenre: song.besideGenre ?? null }).some((family) =>
+          families.has(family.key),
+        ) ||
         (song.genre === null &&
           song.artistNames.some((name) => {
             const key = catalogSeedKey(name);
@@ -151,6 +156,7 @@ export const djFirstLibrarySong = <
     readonly artistIds: readonly number[];
     readonly artistNames: readonly string[];
     readonly genre: string | null;
+    readonly besideGenre?: BesideGenre | null;
   },
 >(
   tiles: readonly DjTile[],
@@ -420,6 +426,24 @@ function* albumTilesSteps(albums: readonly DjAlbum[]): Generator<void, Map<strin
   return records;
 }
 
+/** The tile keys of the artists every one of whose families is Noise, among [candidates]. */
+const noiseArtistKeys = (candidates: readonly GenreMixDjCandidate[]): ReadonlySet<string> => {
+  const isNoise = ({ seed }: GenreMixDjCandidate) =>
+    genreFamily(seed.genre ?? seed.name)?.key === NOISE_FAMILY.key;
+  const noise = candidates.find(isNoise);
+  if (noise === undefined) return new Set();
+  const music = new Set(
+    candidates.flatMap((candidate) =>
+      isNoise(candidate) ? [] : candidate.artists.map((artist) => artist.id),
+    ),
+  );
+  return new Set(
+    noise.artists.flatMap((artist) =>
+      music.has(artist.id) ? [] : (djArtistTile(artist.name)?.key ?? []),
+    ),
+  );
+};
+
 /**
  * DJ's grid, built without the network or a derivation: the taste profile's
  * highest-scored artists, the highest first, each followed by the closest
@@ -429,7 +453,8 @@ function* albumTilesSteps(albums: readonly DjAlbum[]): Generator<void, Map<strin
  * played artists stand in for it, in their order. An artist the Library
  * doesn't have shows by the name the plays or the graph know. No tile
  * appears twice. This is the complete ordered candidate list; `djGrid` is
- * its opening page. It's empty with no taste signal and no plays.
+ * its opening page. It's empty with no taste signal and no plays. An artist
+ * who only records sleep noise is left out; the owner can still search them.
  */
 export const djGridCandidates = (sources: DjGridSources): DjTile[] =>
   finishSteps(djGridCandidatesSteps(sources));
@@ -447,11 +472,12 @@ export function* djGridCandidatesSteps(
     graph,
     albums: _albums = [],
     genreLibrary: _genreLibrary,
-    genreCandidates: _genreCandidates,
+    genreCandidates,
   }: DjGridSources,
   enough = Infinity,
 ): Generator<void, DjTile[]> {
   const library = yield* djLibraryArtistTilesSteps(artists);
+  const noise = noiseArtistKeys(genreCandidates ?? []);
   const known = (name: string | undefined): DjArtistTile | null => {
     const tile = name === undefined ? null : djArtistTile(name);
     return tile === null ? null : (library.get(tile.key) ?? tile);
@@ -485,7 +511,7 @@ export function* djGridCandidatesSteps(
     // Tiles only ever join the end, so the grid so far is how the complete one starts.
     if (grid.size >= enough) return [...grid.values()];
     yield;
-    if (favourite === null || grid.has(favourite.key)) continue;
+    if (favourite === null || grid.has(favourite.key) || noise.has(favourite.key)) continue;
     show(favourite);
     if (graph !== null) {
       for (const neighbour of yield* artistNeighbourhoodSteps(graph, [favourite.name], {

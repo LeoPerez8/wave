@@ -17,6 +17,8 @@ import type {
   DiscoverSimilarArtist,
   DiscoverSimilarArtists,
 } from "./discoverMixes.ts";
+import type { GenreProfileOf } from "./genreAffinity.ts";
+import { isNoiseProfile } from "./genreFit.ts";
 import { identityKey } from "./library.ts";
 import { freshFirstSteps, type MixRefreshAvoid } from "./mixRefresh.ts";
 import { pickWeightedSteps, playsWeight, type RandomSource } from "./weightedPick.ts";
@@ -61,22 +63,33 @@ export interface ArtistMixPools {
   readonly chart?: readonly YtChartArtist[];
   /** For a refresh: what the section showed today (`mixRefreshAvoid`). */
   readonly avoid?: MixRefreshAvoid;
+  /** The artists' genre profiles: one who records sleep noise seeds nothing. Absent: none known. */
+  readonly profileOf?: GenreProfileOf | undefined;
 }
 
 /**
  * [artists] that may seed, in order: each once (by name), none whose name
- * isn't an artist's ("Various Artists") or that [seen] has already.
+ * isn't an artist's ("Various Artists") or that [seen] has already, nor who
+ * records sleep noise ([profileOf]).
  */
-const seedable = <A extends SimilarSourceArtist>(artists: readonly A[], seen: Set<string>): A[] =>
-  finishSteps(seedableSteps(artists, seen));
+const seedable = <A extends SimilarSourceArtist>(
+  artists: readonly A[],
+  seen: Set<string>,
+  profileOf: GenreProfileOf | undefined,
+): A[] => finishSteps(seedableSteps(artists, seen, profileOf));
 function* seedableSteps<A extends SimilarSourceArtist>(
   artists: readonly A[],
   seen: Set<string>,
+  profileOf: GenreProfileOf | undefined,
 ): Generator<void, A[]> {
   const kept: A[] = [];
   for (const artist of artists) {
     const key = identityKey(artist.name);
-    if (ytArtistQuery(artist.name) !== null && !seen.has(key)) {
+    if (
+      ytArtistQuery(artist.name) !== null &&
+      !seen.has(key) &&
+      !isNoiseProfile(profileOf?.(artist.name))
+    ) {
       seen.add(key);
       kept.push(artist);
     }
@@ -119,7 +132,10 @@ function* pickSeedsSteps(
     avoid === undefined
       ? null
       : (artist: { readonly name: string }) => avoid.artists.get(identityKey(artist.name));
-  const played = yield* freshFirstSteps(yield* seedableSteps(pools.played, new Set()), shownAt);
+  const played = yield* freshFirstSteps(
+    yield* seedableSteps(pools.played, new Set(), pools.profileOf),
+    shownAt,
+  );
   const picked = new Set(
     yield* pickWeightedSteps(
       played.fresh,
@@ -136,7 +152,7 @@ function* pickSeedsSteps(
   const chosen = new Set([...picked].map((artist) => identityKey(artist.name)));
   const bySongs = yield* sortSteps(pools.library ?? [], (a, b) => b.songCount - a.songCount);
   const library = yield* freshFirstSteps(
-    yield* seedableSteps(bySongs.slice(0, LIBRARY_ARTISTS), chosen),
+    yield* seedableSteps(bySongs.slice(0, LIBRARY_ARTISTS), chosen, pools.profileOf),
     shownAt,
   );
   for (const artist of library.fresh.slice(0, ARTIST_MIX_COUNT - seeds.length))
@@ -259,11 +275,14 @@ export const libraryCanSeedArtistMixes = (artists: readonly { readonly name: str
  */
 export const artistMixSeedPool = (pools: ArtistMixPools): DiscoverMixSeed[] => {
   const seen = new Set<string>();
-  const seeds = seedable(pools.played, seen).map((artist) => artistSeed(artist, "plays"));
+  const seeds = seedable(pools.played, seen, pools.profileOf).map((artist) =>
+    artistSeed(artist, "plays"),
+  );
   if (seeds.length >= ARTIST_MIX_COUNT) return seeds;
   const library = seedable(
     [...(pools.library ?? [])].sort((a, b) => b.songCount - a.songCount).slice(0, LIBRARY_ARTISTS),
     seen,
+    pools.profileOf,
   );
   seeds.push(...library.map((artist) => artistSeed(artist, "library")));
   if (seeds.length >= ARTIST_MIX_COUNT) return seeds;
@@ -293,7 +312,7 @@ export const artistMixSimilarSource = (pools: ArtistMixPools): SimilarSourceArti
 export function* artistMixSimilarSourceSteps(
   pools: ArtistMixPools,
 ): Generator<void, SimilarSourceArtist | null> {
-  const { played, library, similar = [] } = pools;
+  const { played, library, similar = [], profileOf } = pools;
   if (library === undefined || similar.length >= SIMILAR_PAGES) return null;
   // A refresh's avoided artists leave room: pages are read for others first.
   if ((yield* pickSeedsSteps(pools, () => 0, false)).seeds.length >= ARTIST_MIX_COUNT) return null;
@@ -303,6 +322,7 @@ export function* artistMixSimilarSourceSteps(
     for (const { id, name } of source) {
       yield;
       if (ytArtistQuery(name) === null || read.has(identityKey(name))) continue;
+      if (isNoiseProfile(profileOf?.(name))) continue;
       return { id, name };
     }
   return null;

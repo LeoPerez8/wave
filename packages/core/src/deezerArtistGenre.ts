@@ -21,7 +21,7 @@ export const lookUpDeezerArtistGenre = async (
     if (!isRecord(entry) || typeof entry.id !== "number") continue;
     const album = deezerAlbum(await json(deezerAlbumUrl(entry.id)));
     if (album === null) throw new Error("Invalid Deezer album response");
-    tags.push(album);
+    tags.push({ genre: album.genres[0] ?? null });
   }
   return genreProfile(tags);
 };

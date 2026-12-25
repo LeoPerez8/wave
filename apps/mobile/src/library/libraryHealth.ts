@@ -7,7 +7,6 @@
  * counts fall as it goes. The page and its lists draw from memory and open at once (#1599).
  * Music Videos' Swap for the Original runs here too (`swapForOriginal`).
  */
-import { healthGenreUpdates } from "@wave/client/genreClassifier";
 import {
   HEALTH_PROBLEMS,
   NO_HEALTH_RUN,
@@ -356,7 +355,7 @@ export const countLibraryHealth = (cause: HealthCountCause = "asked"): Promise<v
       const from = countState.get();
       try {
         const started = performance.now();
-        const files = await healthGenreUpdates(await run((store) => store.listLibraryHealthSongs));
+        const files = await run((store) => store.listLibraryHealthSongs);
         const readMs = performance.now() - started;
         const spent = { countingMs: 0 };
         const next = await countRows(files, undefined, spent);
@@ -450,9 +449,7 @@ const patchNow = async (): Promise<void> => {
   patchIds = new Set();
   const from = countState.get();
   try {
-    const fresh = await healthGenreUpdates(
-      await run((store) => store.libraryHealthSongsWithIds(ids)),
-    );
+    const fresh = await run((store) => store.libraryHealthSongsWithIds(ids));
     // A count or another write landed meanwhile, maybe newer than what was read: read again.
     if (counting !== null || countState.get() !== from) {
       patchSongs(ids);
@@ -600,7 +597,7 @@ export const fixFromHealth = (problems: readonly HealthProblem[]): void => {
   healthView.update((view) => ({ ...view, run: started.state }));
   const replace = new Set(problems.includes("genre") ? state.health.counts.genre.ids : []);
   const songs = healthFiles(started.ids).map((file) =>
-    replace.has(file.id) ? file : { ...file, lastFmReplacement: undefined },
+    replace.has(file.id) ? file : { ...file, genreReplacement: undefined },
   );
   void fixSongs(songs, "health");
 };

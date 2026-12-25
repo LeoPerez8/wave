@@ -1,5 +1,6 @@
 /** Additional recommendation fields; song/catalog pages are shared with #594. */
 import { inArray, sql } from "drizzle-orm";
+import { besideGenreColumn, readBesideGenre } from "./genreClassifications.ts";
 import { libraryRecommendationTrack } from "../playlistRecommendationTracks.ts";
 import { trackQuery, songGenresOf } from "./tracks.ts";
 import * as schema from "./schema.ts";
@@ -57,9 +58,11 @@ export const recommendationEntriesPage = (
             videoId: string | null;
             favorite: number;
             genres: string | null;
+            beside: string | null;
             artists: string;
           }>(
             sql`SELECT t.id, t.video_id AS videoId, t.genres,
+    ${besideGenreColumn(sql`t.id`)} AS beside,
     EXISTS(SELECT 1 FROM favorites f WHERE f.track_id = t.id AND NOT f.deleted) AS favorite,
     (SELECT json_group_array(name) FROM (
       SELECT a.name FROM track_artists ta JOIN artists a ON a.id = ta.artist_id
@@ -80,6 +83,7 @@ export const recommendationEntriesPage = (
           downloaded: fact.videoId !== null && row.path !== null,
           videoId: fact.videoId ?? "",
           genres: songGenresOf(fact)[0]?.genres,
+          besideGenre: readBesideGenre(fact.beside),
         },
       );
       return [row.id, { track }] as const;

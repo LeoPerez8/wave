@@ -42,7 +42,7 @@ The network:
 
 Playback, songs and listening:
 
-- **Magic Queue plays (#2602).** Each song a Magic Queue plays writes one line when its play ends (tag `MagicQueue`): what started the queue (Now Playing's Magic Queue button is `menu` and a recognized song is `search`), the song's batch and place in it, whether it played from a file or a stream, whether it was new to the listener, how its genre fits the queue's seed, and how the play ended. It never holds a title, artist, album, playlist or id.
+- **Magic Queue plays (#2602).** Each song a Magic Queue plays writes one line when its play ends (tag `MagicQueue`): what started the queue (Now Playing's Magic Queue button is `menu` and a recognized song is `search`), the song's batch and place in it, whether it played from a file or a stream, whether it was new to the listener, how its genre fits the queue's seed, whether it was weighed by a precise genre beside its tag (confirmed or probable, #2835), and how the play ended. It never holds a title, artist, album, playlist or id.
   - The song a queue opens on is `first`, even when a batch ranked it, and a Library song played while no batch had answered is a `stand-in`.
   - A song is new when the listener had no counted play of it before this one. A Next within 30 s is an `early-skip`, a later one a `late-skip`.
   - These write no line: a song added by hand, the ordinary queue a Continue Queue session goes on from, the song already playing when a queue is started from it, and a song queued by a version that didn't keep places.

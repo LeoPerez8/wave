@@ -2,7 +2,11 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { APPLE_SEARCH_REQUESTS_PER_MINUTE, type GenreRecording } from "@wave/core";
+import {
+  APPLE_GENRE_SOURCE,
+  APPLE_SEARCH_REQUESTS_PER_MINUTE,
+  type GenreRecording,
+} from "@wave/core";
 import {
   GenreHostPaused,
   GenreHostRefused,
@@ -61,9 +65,9 @@ describe("appleGenreSource", () => {
     const answer = await ask(queues, appleGenreSource(fetch), song, 5);
     assert.deepEqual(answer, {
       source: "apple",
-      version: "apple/1",
+      version: APPLE_GENRE_SOURCE.version,
       checkedAt: 5,
-      finding: { trackIds: [11], genreNames: ["Pop"] },
+      finding: { trackIds: [11], genreNames: ["Pop"], artist: null },
     });
     assert.deepEqual(
       asked.map(({ url }) => [
@@ -82,7 +86,7 @@ describe("appleGenreSource", () => {
     const { fetch } = fakeFetch([[], []], () => 0);
     const queues = createGenreHostQueues({ sleep: async () => {} });
     const answer = await ask(queues, appleGenreSource(fetch), song, 1);
-    assert.deepEqual(answer.finding, { trackIds: [], genreNames: [] });
+    assert.deepEqual(answer.finding, { trackIds: [], genreNames: [], artist: null });
   });
 
   test("requests, fallbacks included, stay under the recorded rate in any minute", async () => {

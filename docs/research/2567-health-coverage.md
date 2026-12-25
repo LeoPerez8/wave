@@ -130,6 +130,9 @@ of retries independently from the matching changes.
 
 ## Reproducing privately
 
+The shared genre decision (#2812) replaced this chain, and the replay went with it (#2805).
+Check out 0e14325f9 to run it: the script and the functions named below are there.
+
 Run the following with WAVE_GENRE_PILOT_DIR pointing to a private capture
 directory outside Git. The command reads only local files and prints totals.
 The tests use synthetic fixtures.

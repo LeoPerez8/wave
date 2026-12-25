@@ -33,6 +33,7 @@ import { YtMusic } from "../yt/ytMusic.ts";
 import { createAnswers } from "./decisions.ts";
 import { createDownloads, type DownloadCall, type DownloadsShape } from "./downloads.ts";
 import { createLookups } from "@wave/client/downloads/lookups";
+import { confirmedTrackGenre } from "@wave/client/genreClassifier";
 import { lookupsEnabled } from "../lookupSettings.ts";
 
 /** The folder new downloads go to (Settings › Downloads); a scan root. */
@@ -79,8 +80,8 @@ export const downloadsLayer = (options: DownloadsLayerOptions) =>
       const yt = yield* YtMusic;
       const call: DownloadCall = (method, params) => Effect.runPromise(kotlin.call(method, params));
       const lookups = createLookups(options.fetch);
-      const lookUp: typeof lookups.lookUp = (song, has) =>
-        lookupsEnabled(db) ? lookups.lookUp(song, has) : Promise.resolve(null);
+      const lookUp: typeof lookups.lookUp = (song, has, genre) =>
+        lookupsEnabled(db) ? lookups.lookUp(song, has, genre) : Promise.resolve(null);
 
       const folder = () => {
         const roots = desktopRoots(db, options.platform);
@@ -194,6 +195,13 @@ export const downloadsLayer = (options: DownloadsLayerOptions) =>
             db,
             sound: (paths, signal) => requestSound(db, { paths }, signal),
             lookUp,
+            genreOf: (path) =>
+              confirmedTrackGenre({
+                db,
+                path,
+                lookUp: () => lookupsEnabled(db) && run?.signal?.aborted !== true,
+                edited: () => library.genresEdited(),
+              }),
             writeSong: async (params) =>
               (await Effect.runPromise(kotlin.call("tags.writeSong", params))) as
                 TagWriteReport | { readonly failed: unknown },

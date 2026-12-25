@@ -17,6 +17,7 @@ import { jamSharedBatchSteps, jamSongMembers, type JamMemberTaste } from "./jamB
 import {
   countedMagicSignals,
   magicArtistKey,
+  magicPickGenre,
   magicSongKeys,
   magicSessionIsJam,
   type MagicArtistKey,
@@ -549,7 +550,10 @@ export function* completeMagicRadioBatchSteps(
   const picks = Object.fromEntries(
     selected.map((song, index): [string, MagicPick] => [
       song.trackId,
-      { at: { batch, place: index + 1 }, fit: song.genreFit ?? "unknown" },
+      {
+        at: { batch, place: index + 1 },
+        ...magicPickGenre(song, song.genreFit ?? "unknown"),
+      },
     ]),
   );
   const attribution: Record<string, readonly string[]> = { ...session.jamAttribution };
