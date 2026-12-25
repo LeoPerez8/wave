@@ -1,5 +1,5 @@
 import type { SongRow } from "@wave/client";
-import { takenOutSongs, type TakenOutSong, type TakeOutId } from "@wave/core";
+import { takenOutSongs, type TakenOutSong, type SmartRulesId } from "@wave/core";
 import * as Effect from "effect/Effect";
 import { useEffect, useMemo } from "react";
 
@@ -36,7 +36,7 @@ const songsOfKeys = (keys: readonly string[]) =>
  * Removed from This Playlist list shows. Undefined while first read; Restore and Empty List
  * take a song away at once. Kept for a quick return once opened (#1352).
  */
-export const useTakenOutSongs = (id: TakeOutId): readonly TakenOutRow[] | undefined => {
+export const useTakenOutSongs = (id: SmartRulesId): readonly TakenOutRow[] | undefined => {
   const list = takenOutSongs(takenOutSettings[id].useValue());
   const keys = useMemo(() => list.map((song) => song.key).sort(), [list]);
   const query = useMemo(

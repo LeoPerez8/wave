@@ -61,7 +61,7 @@ export interface ActionItem {
   /** A track shown in a playlist, which it can be removed from. */
   readonly inPlaylist?: boolean | undefined;
   /**
-   * A song shown in a smart playlist it can be taken out of (Core's `canTakeOut`): Remove from
+   * A song shown in a smart playlist it can be taken out of (Core's `isSmartRulesId`): Remove from
    * This Playlist takes it out of that one only (`smartTakenOut.ts`).
    */
   readonly takesOut?: boolean | undefined;

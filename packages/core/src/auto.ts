@@ -35,6 +35,7 @@ import {
   type MadeForYouPlaylist,
   type MadeForYouTrack,
 } from "./madeForYou.ts";
+import { smartPlaylistChoices } from "./smartPlaylistPage.ts";
 import { playlistPlayback, queueSongTrackId, type QueueSong } from "./playlistEntries.ts";
 import type { QueueContext } from "./queue.ts";
 import { smartPlaylistsInPlaylists } from "./smartPlaylistsShown.ts";
@@ -421,7 +422,8 @@ const emptyTitles = (
     // one with a newer Wave's rules, that Wave needs updating (#2822).
     if (node.list.kind === "smart" && isMadeForYouId(node.list.id)) {
       const list = typeof waiting === "boolean" ? null : waiting;
-      if (list?.rules?.kind === "newer") return [c.smartRules.newer, c.smartRules.updateWave];
+      if (list !== null && smartPlaylistChoices(node.list.id, list).newer)
+        return [c.smartRules.newer, c.smartRules.updateWave];
       const loading = list === null ? waiting === true : list.status === "loading";
       return [
         (loading ? madeForYouLoading(node.list.id, c) : null) ??
@@ -599,7 +601,7 @@ export const autoSmartPlaylistOf = <S, P extends S, Y>(
   id: playlist.id,
   songCount: autoSmartSongs(playlist.songs, hasFile).length,
   ...(thumbPaths === undefined ? {} : { thumbPaths }),
-  ...(playlist.rules?.kind === "newer" ? { newer: true as const } : {}),
+  ...(smartPlaylistChoices(playlist.id, playlist).newer ? { newer: true as const } : {}),
 });
 
 /**

@@ -3,7 +3,7 @@ import {
   restoreTakenOut,
   takenOutSongs,
   takeOutSong,
-  type TakeOutId,
+  type SmartRulesId,
   type TakeOutPlace,
 } from "@wave/core";
 
@@ -14,7 +14,7 @@ import { showUndoToast } from "@/overlay/undoToast";
 import { takenOutSettings } from "./takenOut";
 
 /** Brings the songs [keys] back into the smart playlist [id]: Undo, Restore. */
-export const restoreToSmartPlaylist = (id: TakeOutId, keys: readonly string[]): void => {
+export const restoreToSmartPlaylist = (id: SmartRulesId, keys: readonly string[]): void => {
   const setting = takenOutSettings[id];
   setting.set(restoreTakenOut(setting.get(), keys));
 };
@@ -23,7 +23,7 @@ export const restoreToSmartPlaylist = (id: TakeOutId, keys: readonly string[]): 
  * Brings every song taken out of [id] back: the list's Empty List. Entries an earlier Wave stored
  * by id name no song and stay as they came (Core's `takenOutSongs`).
  */
-export const emptyTakenOut = (id: TakeOutId): void => {
+export const emptyTakenOut = (id: SmartRulesId): void => {
   const list = takenOutSettings[id].get();
   restoreToSmartPlaylist(
     id,

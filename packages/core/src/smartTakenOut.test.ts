@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test as nodeTest } from "node:test";
 
 import {
-  canTakeOut,
   isTakenOutOf,
   madeForYouPlaylists,
   parseTakenOut,
@@ -208,11 +207,13 @@ test("taken out of one playlist, a song stays in the others", () => {
 });
 
 test("only Forgotten favorites, Just arrived and Never played take songs out", () => {
-  assert.equal(canTakeOut("forgotten-favorites"), true);
-  assert.equal(canTakeOut("just-arrived"), true);
-  assert.equal(canTakeOut("never-played"), true);
-  for (const id of ["throwback-1y", "throwback-3m", "releases-for-you", "global-top", "other"])
-    assert.equal(canTakeOut(id), false, id);
+  const entry = { source: "library", track: { id: 1 }, recordingKey: "a\u001fb" } as const;
+  for (const id of ["forgotten-favorites", "just-arrived", "never-played"] as const)
+    assert.equal(takeOutKeyOf(id, entry), "a\u001fb", id);
+  for (const id of ["throwback-1y", "throwback-3m", "releases-for-you", "global-top"] as const)
+    assert.equal(takeOutKeyOf(id, entry), null, id);
+  const lists = { "never-played": [{ key: "a\u001fb", at: NOW }] };
+  assert.equal(isTakenOutOf(lists, "throwback-1y", "a\u001fb"), false);
 });
 
 test("each playlist keeps its list under a synced setting of its own", () => {

@@ -3,12 +3,11 @@ import IconDots from "@tabler/icons-react-native/IconDots";
 import IconSparkles from "@tabler/icons-react-native/IconSparkles";
 import IconWifiOff from "@tabler/icons-react-native/IconWifiOff";
 import {
-  canTakeOut,
+  isSmartRulesId,
   ICON,
   isMadeForYouId,
   isTakenOutOf,
   largeCoverRadius,
-  isSmartRulesId,
   madeForYouEmpty,
   madeForYouLine,
   madeForYouName,
@@ -16,12 +15,13 @@ import {
   madeForYouReleaseLine,
   ownSmartRules,
   smartPlayContext,
+  smartPlaylistChoices,
   smartPlaylistCountLine,
   smartPlaylistOnPage,
   takeOutKeyOf,
   type MadeForYouId,
   type MixedSong,
-  type TakeOutId,
+  type SmartRulesId,
   type TakeOutPlace,
 } from "@wave/core";
 import type { SongRow } from "@wave/client";
@@ -223,23 +223,28 @@ function SmartLine({ playlist, at }: { playlist: SmartPlaylist; at: number }) {
   const rules = useSmartRules();
   const secondary = useThemeColor("secondary");
   const id = playlist.id;
-  const editable = isSmartRulesId(id) && ownSmartRules(id, rules[id])?.kind !== "newer";
-  const line = madeForYouLine(id, strings, at, isSmartRulesId(id) ? rules[id] : null);
+  const stored = isSmartRulesId(id) ? rules[id] : null;
+  const rulesId = smartPlaylistChoices(id, { rules: stored }).editRules;
+  const line = madeForYouLine(id, strings, at, stored);
   const text = (
-    <Text variant="subheadline" tone="secondary" style={editable ? { flexShrink: 1 } : undefined}>
+    <Text
+      variant="subheadline"
+      tone="secondary"
+      style={rulesId !== null ? { flexShrink: 1 } : undefined}
+    >
       <Text variant="subheadline" tone="accent">
         {`${strings.madeForYou.mark} `}
       </Text>
       {line}
     </Text>
   );
-  if (!editable) return text;
+  if (rulesId === null) return text;
   return (
     <TextButton
       label={line}
       accessibilityLabel={line}
       accessibilityHint={strings.smartRules.lineHint}
-      onPress={() => openSmartRules(id)}
+      onPress={() => openSmartRules(rulesId)}
       className="self-start"
       style={{ marginVertical: -CELL }}
     >
@@ -289,14 +294,14 @@ const takeOutEntry = (entry: SongListEntry): SongListEntry => ({
 /** Where [entry] of the playlist [id] can be taken out of, by its key (Core's `takeOutKeyOf`). */
 const takeOutPlace = (id: MadeForYouId, entry: SmartEntry): TakeOutPlace | undefined => {
   const recordingKey = takeOutKeyOf(id, entry);
-  return recordingKey === null || !canTakeOut(id) ? undefined : { id, recordingKey };
+  return recordingKey === null || !isSmartRulesId(id) ? undefined : { id, recordingKey };
 };
 
 /**
  * [opened] as its page shows it now: the songs taken out of it since it opened left out
  * (Core's `isTakenOutOf`), by the recording keys its songs carry: nothing is read for it.
  */
-const useShownSmartPlaylist = (opened: SmartPlaylist, takesOut: TakeOutId | undefined) => {
+const useShownSmartPlaylist = (opened: SmartPlaylist, takesOut: SmartRulesId | undefined) => {
   const lists = useTakenOutLists();
   return useMemo(() => {
     if (takesOut === undefined || lists[takesOut] === undefined) return opened;
@@ -329,7 +334,7 @@ function SmartPlaylistSongs({
   updating: boolean;
 }) {
   const { language, strings } = useLocalisation();
-  const takesOut = canTakeOut(opened.id) ? opened.id : undefined;
+  const takesOut = isSmartRulesId(opened.id) ? opened.id : undefined;
   const playlist = useShownSmartPlaylist(opened, takesOut);
   const { width } = useWindowDimensions();
   const bottomInset = useChromeInset();
@@ -383,8 +388,10 @@ function SmartPlaylistSongs({
     { durationMs: smartDuration(playlist), missing: missingCount(playlist) },
     strings,
   );
-  const newer = playlist.rules?.kind === "newer";
-  const editable = isSmartRulesId(playlist.id) ? playlist.id : null;
+  // What its list was worked out by: a newer Wave's rules play nothing and can't be edited here.
+  const { newer, editRules: rulesId } = smartPlaylistChoices(playlist.id, {
+    rules: playlist.rules,
+  });
   const faded = updating ? { opacity: UPDATING_OPACITY } : undefined;
 
   const menu = (
@@ -460,12 +467,12 @@ function SmartPlaylistSongs({
               {madeForYouEmpty(playlist.id, strings, at, playlist.rules)}
             </Text>
           </LineWithActions>
-          {editable !== null && (
+          {rulesId !== null && (
             <TextButton
               variant="pill"
               className="self-start"
               label={strings.smartRules.editRules}
-              onPress={() => openSmartRules(editable)}
+              onPress={() => openSmartRules(rulesId)}
             />
           )}
         </View>
