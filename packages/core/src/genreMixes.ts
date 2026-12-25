@@ -326,6 +326,15 @@ const BRAZILIAN_FUNK = BY_TAG.get("brazilianfunk")!;
 export const BRAZILIAN_FUNK_FAMILY: GenreFamily = BRAZILIAN_FUNK;
 const HIP_HOP = BY_TAG.get("hiphop")!;
 
+const AMBIGUOUS_FUNK: ReadonlySet<string> = new Set(["Soul & Funk", "Funk"].map(compact));
+
+/**
+ * Whether [tag] is a name the stores give Brazilian funk among other music: Deezer's "Soul & Funk"
+ * and Apple's "Funk". The table reads them as R&B. A name that is Brazilian funk outright ("Baile
+ * Funk", "Funk Carioca") isn't one.
+ */
+export const isAmbiguousFunk = (tag: string): boolean => AMBIGUOUS_FUNK.has(compact(tag));
+
 /** The name Wave files sleep noise under. Not "Noise", which is a listener's tag for noise rock. */
 const SLEEP_NOISE = "Sleep Noise";
 
@@ -597,11 +606,19 @@ type SongGenres = Pick<DiscoverLibrarySong, "genre" | "genres" | "besideGenre">;
 
 /**
  * The genres [song] counts in: its tag's values, after the confirmed genre beside them, or that
- * genre alone when the tag is a wrong one Wave wrote (`BesideGenre`).
+ * genre alone when the tag is a wrong one Wave wrote (`BesideGenre`). An ambiguous funk name
+ * (`isAmbiguousFunk`) is Brazilian funk when the genre beside it is, even a probable one (#2841).
  */
 const ownGenres = ({ genre, genres, besideGenre }: SongGenres): readonly string[] => {
-  const tagged = genres?.length ? genres : [genre ?? ""];
-  if (besideGenre == null || !besideGenre.confirmed) return tagged;
+  const values = genres?.length ? genres : [genre ?? ""];
+  if (besideGenre == null) return values;
+  const tagged =
+    genreFamily(besideGenre.genre) === BRAZILIAN_FUNK
+      ? values
+          .flatMap(genreTagParts)
+          .map((part) => (isAmbiguousFunk(part) ? BRAZILIAN_FUNK.name : part))
+      : values;
+  if (!besideGenre.confirmed) return tagged;
   return besideGenre.replacesTag ? [besideGenre.genre] : [besideGenre.genre, ...tagged];
 };
 

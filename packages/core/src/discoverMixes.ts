@@ -52,7 +52,7 @@ export interface DiscoverLibraryArtist extends DiscoverSeedArtist {
 /**
  * The precise genre a Library song has beside its broad tag (`classifyGenre`), as what ranks and
  * picks reads it: a confirmed one is a genre of the song's own, read before the tag; a probable
- * one is a hint.
+ * one is a hint. Either also says that an ambiguous funk tag is Brazilian funk (`isAmbiguousFunk`).
  */
 export interface BesideGenre {
   readonly genre: string;

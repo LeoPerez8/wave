@@ -6,13 +6,16 @@ import {
   GENRE_HINT_WEIGHT,
   djFirstLibrarySong,
   djGenreTile,
+  genreAffinity,
   genreMixSeeds,
   genreProfile,
   magicLibrarySongs,
+  playlistRecommendations,
   rankRadioSongs,
   songGenreWeights,
   songStyles,
   type BesideGenre,
+  type PlaylistRecommendationTrack,
 } from "./index.ts";
 
 const ARTISTS = [
@@ -128,5 +131,108 @@ describe("a precise genre beside a broad tag", () => {
       )?.id ?? null;
     assert.equal(first(confirmed), 1);
     assert.equal(first(probable), null);
+  });
+});
+
+describe("a Brazilian funk genre beside an ambiguous funk tag", () => {
+  const funk: BesideGenre = { genre: "Funk Carioca", confirmed: false, replacesTag: false };
+  const profile = (genre: string, beside?: BesideGenre) =>
+    Object.fromEntries(genreProfile([tagged(1, beside, genre)])!);
+  const rb = genreProfile([{ genre: "R&B" }])!;
+
+  test("probable or confirmed, it makes the tag Brazilian funk and never R&B", () => {
+    for (const genre of ["Soul & Funk", "Funk"])
+      for (const beside of [funk, { ...funk, confirmed: true }]) {
+        assert.deepEqual(profile(genre, beside), { brazilianfunk: 1 });
+        assert.equal(genreAffinity(genreProfile([tagged(1, beside, genre)])!, rb), 0);
+      }
+    assert.deepEqual(profile("Soul & Funk; Pop", funk), { brazilianfunk: 0.5, pop: 0.5 });
+  });
+
+  test("without it, the tag stays R&B", () => {
+    for (const beside of [undefined, { ...funk, genre: "Neo Soul" }, probable])
+      assert.deepEqual(profile("Soul & Funk", beside), { rb: 1 });
+  });
+
+  test("a probable one beside any other tag stays a hint at half weight", () => {
+    for (const [genre, key] of [
+      ["R&B", "rb"],
+      ["Soul", "rb"],
+      ["Pop", "pop"],
+    ] as const) {
+      assert.deepEqual(profile(genre, funk), { [key]: 1 });
+      assert.deepEqual(songGenreWeights(toMagic(tagged(1, funk, genre))), [
+        { key, weight: 1, hint: false },
+        { key: "brazilianfunk", weight: GENRE_HINT_WEIGHT, hint: true },
+      ]);
+    }
+  });
+
+  test("Magic Queue weighs the song as Brazilian funk alone and logs the probable genre", () => {
+    const song = toMagic(tagged(1, funk, "Soul & Funk"));
+    assert.equal(song.beside, "probable");
+    assert.deepEqual(songGenreWeights(song), [{ key: "brazilianfunk", weight: 1, hint: false }]);
+  });
+
+  test("the Genre mixes count the song in Brazilian funk alone", () => {
+    const seeds = genreMixSeeds({
+      artists: ARTISTS,
+      songs: Array.from({ length: 10 }, (_, at) => ({
+        ...tagged(at + 1, funk, "Soul & Funk"),
+        title: `Song ${at + 1}`,
+        artist: "Other Band",
+        durationMs: 200_000,
+        addedAt: at,
+      })),
+    });
+    assert.deepEqual(
+      seeds.map((seed) => seed.name),
+      ["Brazilian Funk"],
+    );
+  });
+
+  test("a playlist's recommendations no longer score R&B as its genre", () => {
+    const song = (id: string, artist: string, genre: string, besideGenre?: BesideGenre) =>
+      ({
+        id,
+        source: "library",
+        videoId: "",
+        title: id,
+        artists: [artist],
+        album: null,
+        albumId: null,
+        durationMs: 180_000,
+        artworkUrl: null,
+        explicit: false,
+        genre,
+        ...(besideGenre === undefined ? {} : { besideGenre }),
+      }) satisfies PlaylistRecommendationTrack;
+    const page = (id: string, artist: string) => ({
+      videoId: id,
+      title: id,
+      artists: [artist],
+      album: null,
+      albumId: null,
+      durationMs: 180_000,
+      artworkUrl: null,
+      explicit: false,
+    });
+    const first = (beside?: BesideGenre) =>
+      playlistRecommendations([song("seed one", "Seed Band", "Soul & Funk", beside)], {
+        library: [
+          song("slow song", "Slow Singer", "R&B"),
+          song("baile song", "Baile Singer", "Baile Funk"),
+        ],
+        graph: null,
+        pages: [
+          {
+            id: "radio",
+            artists: ["Seed Band"],
+            songs: [page("slow song", "Slow Singer"), page("baile song", "Baile Singer")],
+          },
+        ],
+      })[0]?.track.id;
+    assert.equal(first(funk), "baile song");
+    assert.equal(first(), "slow song");
   });
 });
