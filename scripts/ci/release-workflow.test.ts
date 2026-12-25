@@ -582,12 +582,49 @@ describe("a promotion", () => {
     );
   });
 
+  it("dates its APK's update from the ti release's record before it builds, with no secret", () => {
+    const names = stepsOf("android", "android.yml").map((step) => step.name);
+    const take = names.indexOf("Take the promoted update's date");
+    assert.ok(take >= 0 && take < names.indexOf("Build release APK"), names.join(", "));
+    assert.ok(take < names.indexOf("Repack the kept APK"), names.join(", "));
+    const date = names.indexOf("Date the promoted APK's update");
+    assert.ok(date > names.indexOf("Build release APK"));
+    assert.ok(date < names.indexOf("Drop the build's signature"));
+    const text = step("android", "Take the promoted update's date", "android.yml");
+    assert.match(text, /if: env\.IS_RELEASE == 'true' && env\.IS_TI != 'true'/);
+    assert.match(text, /PROMOTED_FROM: \$\{\{ inputs\.promoted_from \}\}/);
+    assert.match(text, /release-gate\.ts update-date/);
+    assert.match(job("android-build"), /promoted_from: \$\{\{ inputs\.promoted_from \}\}/);
+  });
+
+  it("checks the date the APK embeds, and publishes under the record's", () => {
+    const jobOutput = "needs.android-build.outputs.android_embedded_date";
+    assert.ok(job("mobile").includes(`android_embedded_date: \${{ ${jobOutput} }}`));
+    assert.match(
+      step("release-gate", "Admit the release", "mobile.yml"),
+      /ANDROID_EMBEDDED_DATE: \$\{\{ inputs\.android_embedded_date \}\}[\s\S]*embedded_date: env\.ANDROID_EMBEDDED_DATE/,
+    );
+    const names = stepsOf("release", "mobile.yml").map((step) => step.name);
+    const seal = names.indexOf("Seal the provenance record");
+    assert.ok(seal < names.indexOf("Publish the over-the-air update"));
+    assert.match(
+      step("release", "Publish the over-the-air update", "mobile.yml"),
+      /WAVE_PROVENANCE_FILE: \$\{\{ runner\.temp \}\}\/provenance\/sealed\.json/,
+    );
+    // The early ti bundle goes out before the record, which then keeps its date.
+    assert.match(
+      job("publish-bundle"),
+      /update_date: \$\{\{ steps\.publish\.outputs\.update_date \}\}/,
+    );
+  });
+
   it("checks each app's ti release before it pushes the stable tag", () => {
     const promote = readFileSync(new URL("./promote.sh", import.meta.url), "utf8");
     const tag = promote.indexOf('git tag "$to"');
     for (const check of [
       'verified-release.sh" "$mobile"',
       'verified-desktop-release.sh" "$desktop"',
+      'release-gate.ts" update-date',
     ]) {
       const verify = promote.indexOf(check);
       assert.ok(verify > 0, `promote.sh doesn't run ${check}`);

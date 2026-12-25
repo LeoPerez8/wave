@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, it } from "node:test";
+import { type TestContext, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { manifestMetaData } from "./apk-version.ts";
+import { fixtureShell } from "./test-shell.ts";
 import {
   stampManifestSource,
   updateChannel,
@@ -82,20 +83,36 @@ describe("stampManifestSource", () => {
   });
 });
 
-it("preserves the pass placeholder when stamping an unpacked APK for a different channel", (t) => {
+/** An APK's files that hold what it says about updates, unpacked, as its build left them. */
+const unpackedApk = (t: TestContext) => {
   const dir = mkdtempSync(join(tmpdir(), "wave-update-config-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const manifestPath = join(dir, "AndroidManifest.xml");
   // aapt2-compiled manifest with the three update metadata entries for the ti channel.
   const fixture = new URL("./fixtures/AndroidManifest-updates.axml", import.meta.url);
-  writeFileSync(manifestPath, readFileSync(fixture));
+  writeFileSync(join(dir, "AndroidManifest.xml"), readFileSync(fixture));
   mkdirSync(join(dir, "assets"));
-  writeFileSync(join(dir, "assets/app.manifest"), "{}");
-  const script = fileURLToPath(new URL("./update-config.ts", import.meta.url));
-  execFileSync(process.execPath, [script, "stamp-apk", dir], {
-    env: { ...process.env, WAVE_UPDATE_CHANNEL: "main", WAVE_RUNTIME_VERSION: "apk-v1-abc" },
+  const kept = { id: "kept", commitTime: Date.parse("2027-01-01T00:00:00.000Z"), assets: [] };
+  writeFileSync(join(dir, "assets/app.manifest"), JSON.stringify(kept));
+  return dir;
+};
+const script = fileURLToPath(new URL("./update-config.ts", import.meta.url));
+const updateConfig = (args: string[], env: Record<string, string> = {}) =>
+  execFileSync(process.execPath, [script, ...args], {
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      WAVE_UPDATE_CHANNEL: "main",
+      WAVE_RUNTIME_VERSION: "apk-v1-abc",
+      ...env,
+    },
+    stdio: ["ignore", "pipe", "pipe"],
     windowsHide: true,
-  });
+  }).trim();
+
+it("preserves the pass placeholder when stamping an unpacked APK for a different channel", (t) => {
+  const dir = unpackedApk(t);
+  const manifestPath = join(dir, "AndroidManifest.xml");
+  updateConfig(["stamp-apk", dir]);
   const metadata = manifestMetaData(
     readFileSync(manifestPath),
     "expo.modules.updates.UPDATES_CONFIGURATION_REQUEST_HEADERS_KEY",
@@ -103,6 +120,70 @@ it("preserves the pass placeholder when stamping an unpacked APK for a different
   assert.deepEqual(JSON.parse(String(metadata)), {
     "expo-channel-name": "main",
     "wave-update-pass": "none",
+  });
+});
+
+describe("the embedded update's date", () => {
+  const PROMOTED = { WAVE_UPDATE_DATE: "2027-01-05T10:00:00.000Z" };
+  const embedded = (dir: string) => join(dir, "assets/app.manifest");
+
+  it("is the promoted release's in a full build, whose update stays as built otherwise", (t) => {
+    const dir = unpackedApk(t);
+    updateConfig(["stamp-date", dir], PROMOTED);
+    assert.deepEqual(JSON.parse(readFileSync(embedded(dir), "utf8")), {
+      id: "kept",
+      commitTime: Date.parse(PROMOTED.WAVE_UPDATE_DATE),
+      assets: [],
+    });
+    assert.equal(updateConfig(["embedded-date", embedded(dir)]), PROMOTED.WAVE_UPDATE_DATE);
+  });
+
+  it("is the promoted release's in a repack too, and the repack's own time without one", (t) => {
+    const dir = unpackedApk(t);
+    updateConfig(["stamp-apk", dir], PROMOTED);
+    assert.equal(updateConfig(["embedded-date", embedded(dir)]), PROMOTED.WAVE_UPDATE_DATE);
+    const before = Date.now();
+    updateConfig(["stamp-apk", dir], { WAVE_UPDATE_DATE: "" });
+    assert.ok(Date.parse(updateConfig(["embedded-date", embedded(dir)])) >= before);
+  });
+
+  const noZip = spawnSync("zip", ["-v"], { windowsHide: true }).error && "needs zip";
+  it("goes into an APK Gradle built and signed", { skip: noZip }, (t) => {
+    const dir = unpackedApk(t);
+    const apk = join(dir, "app-release.apk");
+    const files = ["AndroidManifest.xml", "assets/app.manifest"];
+    execFileSync("zip", ["-q", apk, ...files], { cwd: dir, windowsHide: true });
+    // The signature is a block between the entries and their directory.
+    const built = readFileSync(apk);
+    const end = built.lastIndexOf(Buffer.from("PK\x05\x06"));
+    const directory = built.readUInt32LE(end + 16);
+    const block = Buffer.alloc(4096, "APK Sig Block 42");
+    built.writeUInt32LE(directory + block.length, end + 16);
+    writeFileSync(
+      apk,
+      Buffer.concat([built.subarray(0, directory), block, built.subarray(directory)]),
+    );
+
+    const dateApk = fileURLToPath(new URL("./date-apk.sh", import.meta.url));
+    const dated = spawnSync(fixtureShell(), [dateApk, apk], {
+      encoding: "utf8",
+      env: { ...process.env, ...PROMOTED },
+      windowsHide: true,
+    });
+    assert.equal(dated.status, 0, dated.stderr);
+    const read = (file: string) => execFileSync("unzip", ["-p", apk, file], { windowsHide: true });
+    assert.equal(
+      JSON.parse(read("assets/app.manifest").toString()).commitTime,
+      Date.parse(PROMOTED.WAVE_UPDATE_DATE),
+    );
+    assert.deepEqual(read("AndroidManifest.xml"), readFileSync(join(dir, "AndroidManifest.xml")));
+  });
+
+  it("is never one that isn't a date", (t) => {
+    const dir = unpackedApk(t);
+    for (const WAVE_UPDATE_DATE of ["", "yesterday"])
+      assert.throws(() => updateConfig(["stamp-date", dir], { WAVE_UPDATE_DATE }));
+    assert.equal(updateConfig(["embedded-date", embedded(dir)]), "2027-01-01T00:00:00.000Z");
   });
 });
 

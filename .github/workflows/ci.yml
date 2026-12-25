@@ -949,6 +949,8 @@ jobs:
     with:
       source_sha: ${{ needs.source.outputs.sha }}
       release_tag: ${{ needs.version.outputs.tag || (startsWith(github.ref, 'refs/tags/v') && github.ref_name) || '' }}
+      # The ti release a promotion builds the phone from; empty takes the tag's own number.
+      promoted_from: ${{ inputs.promoted_from }}
 
   bundle-gate:
     needs: [source, changes, secret-scan, checks, notes, native-tests]
@@ -1007,6 +1009,8 @@ jobs:
       contents: read
     outputs:
       published: ${{ steps.publish.outputs.published }}
+      # When it went out, which the release's record keeps (docs/release-provenance.md).
+      update_date: ${{ steps.publish.outputs.update_date }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -1082,6 +1086,7 @@ jobs:
       android_bundle_sha256: ${{ needs.android-build.outputs.android_bundle_sha256 }}
       android_base: ${{ needs.android-build.outputs.android_base }}
       android_update_sha256: ${{ needs.android-build.outputs.android_update_sha256 }}
+      android_embedded_date: ${{ needs.android-build.outputs.android_embedded_date }}
 
   # Stay runnable when cancellation skips the mobile workflow during Gradle.
   recover-bundle:

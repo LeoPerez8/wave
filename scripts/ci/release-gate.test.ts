@@ -28,6 +28,8 @@ const EVENT = "a".repeat(40);
 const KEY = `apk-v2-${"c".repeat(64)}`;
 const APK = "d".repeat(64);
 const BUNDLE = "e".repeat(64);
+/** When v1.3.0-ti's bundle went out, before its APK was built. */
+const UPDATED = "2027-01-05T10:00:00.000Z";
 
 const job = (outputs: Record<string, string> = {}) => ({ result: "success", outputs });
 
@@ -50,7 +52,10 @@ const healthy = () => ({
     update_channel: "ti",
     update_sha256: "",
     base: "",
+    // When Gradle ran, or the promoted release's date once the build stamped it.
+    embedded_date: "2027-01-05T10:14:00.000Z",
   }),
+  "publish-bundle": job({ published: "true", update_date: UPDATED }),
 });
 
 type Needs = ReturnType<typeof healthy>;
@@ -260,6 +265,7 @@ describe("release-gate.ts in the release job", () => {
     assert.equal(sealed.status, 0, sealed.stderr);
     const seal = JSON.parse(sealed.stdout);
     assert.equal(seal.artifact.signedSha256, sha256("signed apk"));
+    assert.equal(seal.updateDate, UPDATED);
     assert.deepEqual(
       { ...seal, artifact: { ...seal.artifact, signedSha256: undefined } },
       {
@@ -267,6 +273,21 @@ describe("release-gate.ts in the release job", () => {
         artifact: { ...record.artifact, signedSha256: undefined },
       },
     );
+  });
+
+  it("dates an update that didn't go out early when it seals, and a ti-latest build never", () => {
+    const { dir } = admitted();
+    const sealOf = (tag: string) => {
+      const { "publish-bundle": _, ...needs } = healthy();
+      needs.checks.outputs.release_tag = tag;
+      writeFileSync(join(dir, "late.json"), JSON.stringify(admitRelease(needs)));
+      writeFileSync(join(dir, "signed.apk"), "signed apk");
+      return JSON.parse(run(["seal", join(dir, "late.json"), join(dir, "signed.apk")]).stdout);
+    };
+    const before = Date.now();
+    const sealed = Date.parse(sealOf("v1.3.0-ti").updateDate);
+    assert.ok(sealed >= before && sealed <= Date.now());
+    assert.equal(sealOf("").updateDate, undefined);
   });
 });
 
@@ -290,6 +311,8 @@ describe("a promotion's admission", () => {
     const needs = healthy();
     needs.checks.outputs.release_tag = "v1.3.0";
     needs.android.outputs.update_channel = "main";
+    needs.android.outputs.embedded_date = UPDATED;
+    needs["publish-bundle"] = { result: "skipped", outputs: { published: "", update_date: "" } };
     return needs;
   };
 
@@ -301,6 +324,21 @@ describe("a promotion's admission", () => {
       run: { repository: "o/r", id: 70, attempt: 1 },
       signedSha256: "5".repeat(64),
     });
+  });
+
+  it("dates the stable update as its ti release's, which the APK must embed too", () => {
+    assert.equal(admitRelease(stable(), undefined, tiRecord()).updateDate, UPDATED);
+    const built = stable();
+    built.android.outputs.embedded_date = "2027-01-12T13:00:00.000Z";
+    assert.throws(() => admitRelease(built, undefined, tiRecord()), /2027-01-12T13:00:00\.000Z/);
+  });
+
+  it("refuses a ti release whose record holds no update date", () => {
+    for (const updateDate of [undefined, "", "yesterday", "2027-13-05T10:00:00.000Z"])
+      assert.throws(
+        () => admitRelease(stable(), undefined, tiRecord({ updateDate })),
+        /v1\.3\.0-ti's record has no update date/,
+      );
   });
 
   it("refuses a stable release with no sealed record of its ti release", () => {
@@ -472,6 +510,20 @@ describe("a published release's record", () => {
       ]);
     return { dir, record, signedSha256, write, verify };
   };
+
+  it("gives its update's date only for its own tag and commit", () => {
+    const { dir, record, signedSha256, write } = published();
+    const dateOf = (tag = "v1.3.0-ti", commit = SOURCE) =>
+      run(["update-date", join(dir, "record.json"), tag, commit]);
+    assert.equal(dateOf().stdout, `${UPDATED}\n`);
+    for (const refused of [dateOf("v1.3.1-ti"), dateOf("v1.3.0-ti", EVENT)]) {
+      assert.notEqual(refused.status, 0);
+      assert.equal(refused.stdout, "");
+    }
+    // A release from before records held the date.
+    write({ ...record, updateDate: undefined, artifact: { ...record.artifact, signedSha256 } });
+    assert.match(dateOf().stderr, /has no update date/);
+  });
 
   it("holds for the release's own tag, commit and APK", () => {
     const { verify } = published();
