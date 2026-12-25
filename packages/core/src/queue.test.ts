@@ -279,7 +279,7 @@ describe("Play Next and Add to Queue", () => {
     assert.equal(show(state), "a [b] x c d");
   });
 
-  test("Add to Queue goes next, ahead of songs dropped among the upcoming context tracks", () => {
+  test("Add to Queue goes after songs dropped among the upcoming context tracks", () => {
     const playing = start("a b c d e", 1);
     const state = apply(
       playing,
@@ -290,7 +290,19 @@ describe("Play Next and Add to Queue", () => {
       },
       { type: "addToQueue", trackIds: ["y"] },
     );
-    assert.equal(show(state), "a [b] y c d x e");
+    assert.equal(show(state), "a [b] c d x y e");
+  });
+
+  test("Add to Queue follows the last dropped song, even with a context song between drops", () => {
+    const playing = start("a b c d", 0);
+    const [a, b, c] = ["a", "b", "c"].map((trackId) => keyOf(playing, trackId));
+    const state = apply(
+      playing,
+      { type: "addToQueue", trackIds: ["d"], at: { after: b!, before: c! } },
+      { type: "addToQueue", trackIds: ["c"], at: { after: a!, before: b! } },
+      { type: "addToQueue", trackIds: ["b"] },
+    );
+    assert.equal(show(state), "[a] c b d b c d");
   });
 
   test("on an empty queue they start playing the tracks", () => {

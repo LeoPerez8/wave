@@ -157,9 +157,8 @@ export type QueueCommand =
   | { readonly type: "setRepeat"; readonly mode: RepeatMode }
   | { readonly type: "playNext"; readonly trackIds: readonly string[] }
   /**
-   * Lines tracks up at the end of "Added by you" (`addedByYou`); a guest's, and any with shuffle
-   * on, after the last one lined up. [at], a drop in Up Next, puts them between those neighbours
-   * instead, found as a move finds them (`UpNextMove`).
+   * Lines tracks up after the ones already lined up (`queueEnd`); [at], a drop in Up Next, puts
+   * them between those neighbours instead, found as a move finds them (`UpNextMove`).
    */
   | {
       readonly type: "addToQueue";
@@ -1212,14 +1211,12 @@ const forgettingDrags = (state: QueueState): QueueState => ({
 });
 
 /**
- * Where Add to Queue puts its songs: at the end of "Added by you", so they're in it. A guest's
- * request, or any song with shuffle on, waits for every song lined up but those dragged out.
+ * Where Add to Queue puts its songs: after the last one lined up, whoever lined it up, but for
+ * those dragged out of "Added by you"; never inside that section.
  */
-const queueEnd = (state: QueueState, party: boolean): number => {
-  const section = state.index + 1 + addedByYou(state).length;
-  if (!state.shuffle && !party) return section;
+const queueEnd = (state: QueueState): number => {
   const last = state.entries.findLastIndex((entry) => isQueued(entry) && entry.dragged !== "out");
-  return Math.max(section, last + 1);
+  return Math.max(state.index + addedByYou(state).length, last) + 1;
 };
 
 /**
@@ -1244,7 +1241,7 @@ const enqueue = (
     where === "next"
       ? state.index + 1
       : where === "last"
-        ? queueEnd(state, party)
+        ? queueEnd(state)
         : placeIn(state.entries, state.index, where);
   const entries = [...state.entries.slice(0, at), ...added, ...state.entries.slice(at)];
   return result(keepingPlaces({ ...state, entries, nextKey }));

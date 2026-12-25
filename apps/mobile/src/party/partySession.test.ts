@@ -173,8 +173,8 @@ test("the owner's queue and notification share one fair writer, and guests see o
       trackIds: [...Array.from({ length: 101 }, (_, i) => "secret" + i), "private-a"],
     }).state,
   );
-  // Add To Queue goes to the end of "Added by you", ahead of the guests' two requests.
-  assert.equal(JSON.parse(status).queued.a, 102);
+  // Add To Queue inserts before the remaining song from the owner's context.
+  assert.equal(JSON.parse(status).queued.a, 104);
   assert.doesNotMatch(status, /private|secret/);
   assert.deepEqual(store.endParty(), { requested: 4, played: 1 });
   assert.equal(upNext(queue.get()).length, 105);

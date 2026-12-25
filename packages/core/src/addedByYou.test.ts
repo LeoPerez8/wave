@@ -164,16 +164,16 @@ describe("undoing a removal", () => {
 });
 
 describe("where a song lined up lands", () => {
-  test("at the end of the section, with a lined-up song or a guest's request further down", () => {
+  test("Add to Queue's after the last one lined up, a guest's request or a song further down included", () => {
     const lined = run(start("a b c"), add("1", "2"));
     // The release before the section let a drag leave a lined-up song among the context's.
     const [a, one, two, b, c] = lined.entries;
     const saved: QueueState = { ...lined, entries: [a!, one!, b!, two!, c!] };
     assert.equal(show(saved), "1 | b 2 c");
-    assert.equal(show(run(saved, add("3"))), "1 3 | b 2 c");
+    assert.equal(show(run(saved, add("3"))), "1 | b 2 3 c");
     const asked = run(start("a b"), add("1"), guest("p"));
-    assert.equal(show(run(asked, add("3"))), "1 3 | p b");
-    assert.equal(show(run(start("a b"), guest("p"), add("3"))), "3 | p b");
+    assert.equal(show(run(asked, add("3"))), "1 | p 3 b");
+    assert.equal(show(run(start("a b"), guest("p"), add("3"))), "| p 3 b");
   });
 
   test("a guest's request lands after everything lined up, a song dragged in included", () => {
