@@ -75,7 +75,7 @@ import { storedMatchTitle } from "./playlistMatchTitles.ts";
 import { removedPlayIds } from "./playRemovals.ts";
 import { playlistAllDownloaded, selectAllDownloadedPlaylists } from "./removeDownloads.ts";
 import * as schema from "./schema.ts";
-import { stamped, stampedOnItsOwn } from "./sync.ts";
+import { stamped, stampedOnItsOwn, stillStamped } from "./sync.ts";
 import { filePath, hasFile, inScope, songColumns, type TrackScope } from "./tracks.ts";
 import { uniqueVideosSteps, VIDEO_PAGE_ROWS, videoIdsOf, type VideoPage } from "./videoPages.ts";
 
@@ -720,7 +720,7 @@ export const restorePlaylistItems = (
             eq(playlistItems.id, itemId),
             eq(playlistItems.playlistId, playlistId),
             eq(playlistItems.deleted, true),
-            eq(playlistItems.changedAt, changedAt),
+            stillStamped(playlistItems, changedAt),
           ),
         )
         .get();
@@ -2555,7 +2555,8 @@ export const undoForgetGraveyardItems = (
           and(
             eq(playlistItems.id, itemId),
             eq(playlistItems.deleted, true),
-            eq(playlistItems.changedAt, changedAt),
+            isNull(playlistItems.removedAt),
+            stillStamped(playlistItems, changedAt),
           ),
         )
         .run();

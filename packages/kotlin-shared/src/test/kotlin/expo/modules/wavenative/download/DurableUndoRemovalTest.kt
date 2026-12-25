@@ -130,13 +130,33 @@ class DurableUndoRemovalTest {
 
     // a goes on for the album; b leaves whole, as everyone who asked for it lets go.
     val removal = owner.cancelRequests(listOf("a", "a3", "b", "b2", "gone"), NoTransfer)!!
-    assertEquals(2, removal.count)
+    assertEquals("a wasn't cancelled", 1, removal.count)
     assertEquals(listOf(song("shared"), emptyList<Any>(), "prepared"), listOf("song", "aliases", "phase").map { job(owner, "a")[it] })
     assertEquals("cancelled", job(owner, "b")["phase"])
     assertEquals(2, owner.restore(removal.token))
     assertEquals(before, owner.snapshot().map(::asked))
     assertEquals("its download went on", "prepared", job(owner, "a")["phase"])
     assertEquals("queued", job(owner, "b")["phase"])
+  }
+
+  @Test fun aSongFoundBySearchTakesItsUnsearchedRequestWithIt() = inFolder { folder ->
+    val owner = DurableDownloads(File(folder, "jobs"))
+    owner.enqueue(song("unsearched:a"), null, "youtube", roadTrip)
+    owner.enqueue(song("a") + ("foundBySearch" to true), "unsearched:a", null)
+    val before = owner.snapshot()
+    assertEquals(true, (before.single()["aliases"] as List<*>).filterIsInstance<Map<*, *>>().single()["foundBySearch"])
+    val requests = listOf("a", "unsearched:a")
+    val removal = owner.cancelRequests(requests, NoTransfer)!!
+    assertEquals(1, removal.count)
+    assertEquals("cancelled", job(owner, "unsearched:a")["phase"])
+    owner.restore(removal.token)
+    assertEquals(before.map(::asked), owner.snapshot().map(::asked))
+
+    // Another list asked for it too: nothing was cancelled, so nothing is counted.
+    owner.enqueue(song("a2"), "unsearched:a", "youtube", album)
+    assertEquals(0, owner.cancelRequests(requests, NoTransfer)!!.count)
+    assertEquals(song("a2"), job(owner, "unsearched:a")["song"])
+    assertEquals("queued", job(owner, "unsearched:a")["phase"])
   }
 
   @Test fun aRequestMadeAgainOrADownloadCancelledSinceIsLeftAlone() = inFolder { folder ->
