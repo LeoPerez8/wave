@@ -729,13 +729,21 @@ const createHandlers = (
     "library.rowIds": ([scope, offset, limit]) =>
       validScope(scope) && validPage(offset, limit, MAX_ROW_IDS_PAGE)
         ? Effect.gen(function* () {
-            return browseRowIds(yield* Database, scope, offset as number, limit as number);
+            const { language } = yield* DesktopLibrary;
+            return browseRowIds(
+              yield* Database,
+              scope,
+              offset as number,
+              limit as number,
+              language(),
+            );
           })
         : refuse("library.rowIds", "invalid scope or page"),
     "library.letter": ([scope, letter]) =>
       validScope(scope) && typeof letter === "string" && /^[a-z0-9]$/i.test(letter)
         ? Effect.gen(function* () {
-            return browseLetter(yield* Database, scope, letter);
+            const { language } = yield* DesktopLibrary;
+            return browseLetter(yield* Database, scope, letter, language());
           })
         : refuse("library.letter", "invalid letter or scope"),
     "library.sortBy": ([kind, key, playlistId]) =>
@@ -833,7 +841,8 @@ const createHandlers = (
     "collections.selectionActions": ([target]) =>
       validSelectionTarget(target, validTarget)
         ? Effect.gen(function* () {
-            return selectionMenu(yield* Database, target, (yield* YtMusic).enabled());
+            const { language } = yield* DesktopLibrary;
+            return selectionMenu(yield* Database, target, (yield* YtMusic).enabled(), language());
           })
         : refuse("collections.selectionActions", "invalid selection"),
     "collections.runSelection": ([target, action, playlistId, at]) =>
@@ -855,6 +864,7 @@ const createHandlers = (
                   downloads,
                   yt,
                   unavailable: library.unavailable,
+                  language: library.language,
                   download: downloads.missing,
                   downloadStreamed: (song) =>
                     runStreamedAction(

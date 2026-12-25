@@ -12,8 +12,15 @@ test("sleep noise reads and sorts as Noise in the listener's language", () => {
   assert.deepEqual(genreSearchNames(NOISE_FAMILY.name), ["Noise", "Ruído"]);
 });
 
+test("Brazilian funk reads and sorts as Funk Brasileiro in Portuguese, and is found by either name", () => {
+  const funk = genre("Brazilian Funk");
+  assert.deepEqual(shownGenre(funk, catalogueOf("en")), funk);
+  assert.deepEqual(shownGenre(funk, catalogueOf("pt-BR")), genre("Funk Brasileiro"));
+  assert.deepEqual(genreSearchNames("Brazilian Funk"), ["Funk Brasileiro"]);
+});
+
 test("every other genre stays as written, a listener's Noise tag too", () => {
-  for (const name of ["Noise", "Rock", "Brazilian Funk"]) {
+  for (const name of ["Noise", "Rock", "Funk", "Funk Brasileiro", "Soul & Funk"]) {
     assert.deepEqual(shownGenre(genre(name), catalogueOf("pt-BR")), genre(name));
     assert.deepEqual(genreSearchNames(name), []);
   }

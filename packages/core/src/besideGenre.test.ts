@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
+  WIKIDATA_GENRE_SOURCE,
+  classifyGenre,
   GENRE_HINT_WEIGHT,
   djFirstLibrarySong,
   djGenreTile,
@@ -152,6 +154,41 @@ describe("a Brazilian funk genre beside an ambiguous funk tag", () => {
   test("without it, the tag stays R&B", () => {
     for (const beside of [undefined, { ...funk, genre: "Neo Soul" }, probable])
       assert.deepEqual(profile("Soul & Funk", beside), { rb: 1 });
+  });
+
+  test("a pop song's Funk style from Wikidata is American funk, never Brazilian", () => {
+    const { beside } = classifyGenre({
+      recording: { title: "Glass Elevator", credit: "Velvet Motel", album: null, durationMs: 1 },
+      fileTag: ["Pop"],
+      lastFm: { label: null, others: ["Funk", "Funk"] },
+      answers: [
+        {
+          source: "wikidata",
+          version: WIKIDATA_GENRE_SOURCE.version,
+          checkedAt: 1,
+          finding: { known: true, genres: ["pop music", "funk"], songs: [] },
+        },
+      ],
+    });
+    assert.equal(beside?.genre, "Funk");
+    const song = tagged(1, { ...beside, replacesTag: false }, "Pop");
+    assert.deepEqual(songGenreWeights(toMagic(song)), [
+      { key: "pop", weight: 1, hint: false },
+      { key: "rb", weight: GENRE_HINT_WEIGHT, hint: true },
+    ]);
+    const sure = { ...beside, confirmed: true, replacesTag: false };
+    assert.ok(!("brazilianfunk" in profile("Pop", sure)));
+  });
+
+  test("an MC's Soul & Funk song beside Brazilian Funk never counts as American funk", () => {
+    const beside = { ...funk, genre: "Brazilian Funk" };
+    for (const confirmed of [false, true]) {
+      const song = { ...tagged(1, { ...beside, confirmed }, "Soul & Funk"), artist: "MC Farolzin" };
+      assert.deepEqual(songGenreWeights(toMagic(song)), [
+        { key: "brazilianfunk", weight: 1, hint: false },
+      ]);
+      assert.equal(genreAffinity(genreProfile([song])!, genreProfile([{ genre: "Funk" }])!), 0);
+    }
   });
 
   test("a probable one beside any other tag stays a hint at half weight", () => {

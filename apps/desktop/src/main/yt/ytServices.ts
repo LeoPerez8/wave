@@ -682,7 +682,9 @@ export const ytFeaturesLayer = (options: {
             scope.id !== undefined &&
             !hasFindQuery(scope.find ?? "") &&
             LISTS.includes(scope.kind);
-          const title = whole ? browseLibrary(db, scope, 0, 1).hero?.title : undefined;
+          const title = whole
+            ? browseLibrary(db, scope, 0, 1, undefined, options.language?.()).hero?.title
+            : undefined;
           if (whole && title !== undefined) {
             const streamed =
               scope.kind === "playlist"
