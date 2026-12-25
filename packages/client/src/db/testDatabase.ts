@@ -12,6 +12,7 @@ import { migrateDatabase } from "../database.ts";
 import type { AsyncSqlite } from "./offThreadReads.ts";
 import { configureConnection } from "./connection.ts";
 import { creditSplits, relinkCreditsIfUnlinked } from "./credits.ts";
+import { noteFunkGenres } from "./funkGenres.ts";
 import migrations from "./migrations.ts";
 import { setFavorites, type MostPlayedRow } from "./playHistory.ts";
 import * as schema from "./schema.ts";
@@ -78,6 +79,9 @@ const LATER_TABLES = {
   track_genre_decisions: `(track_id integer PRIMARY KEY, recording text NOT NULL, rules text NOT NULL,
     own text, genre_key text, genre text, confirmed integer NOT NULL, origin text,
     replaces_tag integer NOT NULL, offer text, artist text)`,
+  // Migration `0110_brazilian_funk_apart`.
+  funk_genre_names:
+    "(name text PRIMARY KEY, brazilian integer NOT NULL, ambiguous integer NOT NULL)",
 } as const;
 
 /** Lends an older database the tables and trigger today's store needs, as temporary ones. */
@@ -720,6 +724,7 @@ export const addTrack = (db: TestDatabase, track: FixtureTrack): number => {
     db.insert(folders).values({ path: "/Music", name: "Music" }).returning().get(),
   );
   const genre = track.genre;
+  if (genre !== undefined) noteFunkGenres(db, [genre]);
   const genreId =
     genre === undefined
       ? null

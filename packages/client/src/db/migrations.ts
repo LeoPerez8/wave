@@ -7,6 +7,7 @@
  * just before or just after its statements (`migrateDatabase`).
  */
 
+import { brazilianFunkSql, fileBrazilianFunk } from "./brazilianFunkMigration.ts";
 import type { LibraryDatabase } from "./database.ts";
 import { mKeptPlayTotals, mQuietKeptTriggers } from "./keptTotalsMigration.ts";
 import { mPlayRemovals } from "./playRemovalsMigration.ts";
@@ -2035,7 +2036,8 @@ CREATE INDEX track_genre_decisions_artist_idx ON track_genre_decisions (artist);
  * (`track_genre_decisions`). `genre_filings` is the one place that says where a song is filed: the
  * triggers copy its rows into the order, so a genre still opens on one index seek. A decision counts only while the song has the genres it was made with,
  * and every change to the order counts in its genre's revision by itself. A Library updating from a
- * release has no decisions yet (0108), so the order is filled from the songs' own genres.
+ * release has no decisions yet (0108), so the order is filled from the songs' own genres. 0110
+ * (`brazilianFunkMigration.ts`) replaces the view and the triggers that read it.
  */
 const m0109 = `DROP TRIGGER genre_order_track_insert;
 --> statement-breakpoint
@@ -2243,6 +2245,7 @@ const steps: Readonly<Record<string, { readonly before?: Step; readonly after?: 
   "0087_playlist_item_songs": { after: linkPlaylistItemSongs },
   "0088_song_stars": { after: buildSongStars },
   "0101_merged_duplicate_songs": { after: (db) => void repairMergedDuplicates(db) },
+  "0110_brazilian_funk_apart": { after: fileBrazilianFunk },
 };
 
 export default {
@@ -2404,6 +2407,7 @@ export default {
       { idx: 107, when: 1_801_051_200_000, tag: "0107_genre_artist_answers", breakpoints: true },
       { idx: 108, when: 1_801_137_600_000, tag: "0108_track_genre_decisions", breakpoints: true },
       { idx: 109, when: 1_801_224_000_000, tag: "0109_probable_genre_order", breakpoints: true },
+      { idx: 110, when: 1_801_310_400_000, tag: "0110_brazilian_funk_apart", breakpoints: true },
       { idx: 111, when: 1_801_396_800_000, tag: "0111_genre_pairs", breakpoints: true },
     ],
   },
@@ -2518,6 +2522,7 @@ export default {
     m0107,
     m0108,
     m0109,
+    m0110: brazilianFunkSql,
     m0111,
   },
 };

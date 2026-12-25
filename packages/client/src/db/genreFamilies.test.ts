@@ -24,8 +24,14 @@ beforeEach(async () => {
 });
 
 /** Adds [title] tagged [genre], with [beside] kept beside the tag. */
-const song = (title: string, genre: string, beside?: string, into = db): number => {
-  const id = addTrack(into, { title, artist: "Night Ferry", genre });
+const song = (
+  title: string,
+  genre: string,
+  beside?: string,
+  into = db,
+  artist = "Night Ferry",
+): number => {
+  const id = addTrack(into, { title, artist, genre });
   if (beside !== undefined) decide(id, beside, into);
   return id;
 };
@@ -36,6 +42,34 @@ const decide = (id: number, beside: string | null, into = db) =>
     rules: "1",
     beside: beside === null ? null : { genre: beside, confirmed: false, origin: "wikidata" },
   });
+
+/** The songs each two listed genres share, by their names, which the genres' own songs agree with. */
+const shared = (from = db): Record<string, number> => {
+  const genres = listGenres(from).map((genre) => ({
+    ...genre,
+    songs: new Set(selectGenreSongIds(from, genre.id)),
+  }));
+  const said = new Map(
+    genres.flatMap((genre) =>
+      (genre.shared ?? []).map((pair) => [`${genre.id} ${pair.genreId}`, pair.trackCount] as const),
+    ),
+  );
+  const pairs: Record<string, number> = {};
+  for (const [at, a] of genres.entries()) {
+    assert.equal(a.trackCount, a.songs.size, a.name);
+    for (const b of genres.slice(at + 1)) {
+      const count = said.get(`${Math.min(a.id, b.id)} ${Math.max(a.id, b.id)}`) ?? 0;
+      assert.equal(count, a.songs.intersection(b.songs).size, `${a.name} and ${b.name}`);
+      if (count > 0) pairs[`${a.name} + ${b.name}`] = count;
+    }
+  }
+  assert.equal(said.size, Object.keys(pairs).length, "a pair names a genre that isn't listed");
+  return pairs;
+};
+
+/** Each genre's count. */
+const counts = (from = db): Record<string, number> =>
+  Object.fromEntries(listGenres(from).map((genre) => [genre.name, genre.trackCount]));
 
 /** Each family's count, which its songs, read as Play reads them, agree with. */
 const families = (from = db): Record<string, number> =>
@@ -93,12 +127,76 @@ describe("a genre family", () => {
   });
 });
 
+describe("a song that Brazilian funk moves (#2855) is counted where it goes", () => {
+  const amber = (into = db) => song("Amber", "Funk", "Soul", into, "MC Faísca");
+  const apart = { "Funk Carioca": 1, Soul: 1, "Brazilian Funk": 1 };
+
+  const assertUnexplained = () => {
+    assert.deepEqual(shared(), { "Funk + Soul": 1 });
+    assert.deepEqual(families(), { "R&B": 1 });
+  };
+  const assertMoved = (from = db) => {
+    assert.deepEqual(counts(from), apart);
+    assert.deepEqual(shared(from), { "Brazilian Funk + Soul": 1 });
+    assert.deepEqual(families(from), { "Brazilian Funk": 2, "R&B": 1 });
+  };
+
+  test("by another song of its artist, there and back", () => {
+    amber();
+    assertUnexplained();
+    const dune = song("Dune", "Funk Carioca", undefined, db, "MC Faísca");
+    assertMoved();
+    db.run(sql`UPDATE tracks SET genre_id = NULL WHERE id = ${dune}`);
+    assertUnexplained();
+    decide(dune, "Funk Carioca");
+    assertMoved();
+    decide(dune, null);
+    assertUnexplained();
+    decide(dune, "Funk Carioca");
+    deleteTracksById(db, [dune]);
+    assertUnexplained();
+  });
+
+  test("by the genre beside it, there and back", () => {
+    const id = amber();
+    song("Bridge", "Soul & Funk", "Soul");
+    assert.deepEqual(families(), { "R&B": 2, "Soul & Funk": 1 });
+    decide(id, "Funk Carioca");
+    assert.deepEqual(counts(), { "Funk Carioca": 1, Soul: 1, "Soul & Funk": 1 });
+    assert.deepEqual(shared(), { "Soul + Soul & Funk": 1 });
+    assert.deepEqual(families(), { "Brazilian Funk": 1, "R&B": 1, "Soul & Funk": 1 });
+    decide(id, "Soul");
+    assert.deepEqual(shared(), { "Funk + Soul": 1, "Soul + Soul & Funk": 1 });
+    assert.deepEqual(families(), { "R&B": 2, "Soul & Funk": 1 });
+  });
+
+  test("once in Brazilian Funk when two of its names are", () => {
+    song("Amber", "Funk Carioca", "Baile Funk", db, "MC Faísca");
+    song("Bridge", "Soul & Funk", undefined, db, "MC Faísca");
+    assert.deepEqual(shared(), { "Baile Funk + Funk Carioca": 1 });
+    assert.deepEqual(families(), { "Brazilian Funk": 2 });
+  });
+
+  for (const through of ["0109_probable_genre_order", "0110_brazilian_funk_apart"])
+    test(`in a Library updated from ${through}, and as it changes after`, async () => {
+      db = await openTestDatabase({ through });
+      amber();
+      const dune = song("Dune", "Funk Carioca", undefined, db, "MC Faísca");
+      await migrateTestDatabase(db);
+      assertMoved();
+      deleteTracksById(db, [dune]);
+      assertUnexplained();
+      song("Dune", "Funk Carioca", undefined, db, "MC Faísca");
+      assertMoved();
+    });
+});
+
 test("the songs two genres share are said by one of them alone", () => {
   song("Amber", "Rock");
   song("Bridge", "Rock", "Grunge");
   const idOf = (name: string) => listGenres(db).find((genre) => genre.name === name)!.id;
-  const shared = listGenres(db).flatMap((genre) => genre.shared ?? []);
-  assert.deepEqual(shared, [{ genreId: Math.max(idOf("Rock"), idOf("Grunge")), trackCount: 1 }]);
+  const said = listGenres(db).flatMap((genre) => genre.shared ?? []);
+  assert.deepEqual(said, [{ genreId: Math.max(idOf("Rock"), idOf("Grunge")), trackCount: 1 }]);
 });
 
 test("a Library that already has songs in two genres is counted by the update", async () => {

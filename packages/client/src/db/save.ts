@@ -26,6 +26,7 @@ import {
   type CreditSplits,
 } from "./credits.ts";
 import type { LibraryDatabase } from "./database.ts";
+import { noteFunkGenres } from "./funkGenres.ts";
 import { linkPlaylistEntries } from "./playlists.ts";
 import * as schema from "./schema.ts";
 import { leaveKeys, selectJoinedAccount } from "./syncRows.ts";
@@ -92,6 +93,10 @@ const fileTracks = (
     tracks.flatMap((t) => [t.artistCredits, t.albumArtistCredits]),
   );
 
+  noteFunkGenres(
+    tx,
+    tracks.flatMap((t) => (t.genre === null ? t.genres : [t.genre, ...t.genres])),
+  );
   const genreRows = uniqueBy(
     tracks.flatMap((t) =>
       t.genre !== null && t.genreKey !== null && t.genreSort !== null

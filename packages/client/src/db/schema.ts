@@ -1385,8 +1385,9 @@ export const fileDeletions = sqliteTable("file_deletions", {
  * (`trackGenreDecisions`, #2813), its nulls as Core's
  * `songOrderTerms` read them (no disc is disc 1, no track number sorts last).
  * Path (null as empty text) and id finish every index, including large runs
- * of identical names. Triggers in migration
- * 0109 keep it, whoever writes the tracks, artists, albums, genres or decisions.
+ * of identical names. Brazilian funk under a name stores also give other music is listed as
+ * Brazilian funk alone (#2855). Triggers in migrations 0109 and 0110 keep it, whoever writes the
+ * tracks, their credits, artists, albums, genres or decisions.
  */
 export const genreOrder = sqliteTable(
   "genre_order",
@@ -1498,6 +1499,27 @@ export const genrePairs = sqliteTable(
 export const genreOrderRevisions = sqliteTable("genre_order_revisions", {
   genreId: integer("genre_id").primaryKey(),
   revision: integer("revision").notNull(),
+});
+
+/**
+ * What a genre's name says of Brazilian funk (Core's `funkGenre`, #2855), only for names that say
+ * something: the triggers that file songs read it (`brazilianFunkMigration.ts`).
+ */
+export const funkGenreNames = sqliteTable("funk_genre_names", {
+  name: text("name").primaryKey(),
+  brazilian: integer("brazilian", { mode: "boolean" }).notNull(),
+  ambiguous: integer("ambiguous", { mode: "boolean" }).notNull(),
+});
+
+/** The songs whose own genres, tagged or beside the tag, say Brazilian funk. Triggers keep it. */
+export const brazilianFunkSongs = sqliteTable("brazilian_funk_songs", {
+  trackId: integer("track_id").primaryKey(),
+});
+
+/** How many of those songs credit each artist; no row for none. Triggers keep it. */
+export const brazilianFunkArtists = sqliteTable("brazilian_funk_artists", {
+  artistId: integer("artist_id").primaryKey(),
+  songs: integer("songs").notNull(),
 });
 
 /**
