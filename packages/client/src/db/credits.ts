@@ -15,6 +15,7 @@ import {
   identityKey,
   respreadDeletedSongs,
   sortKey,
+  splitCredit,
 } from "@wave/core";
 import { sql } from "drizzle-orm";
 
@@ -108,6 +109,8 @@ export const creditSplits = (
 export interface LibraryCreditsRead {
   readonly revision: number;
   readonly verified: boolean;
+  /** `creditRuleChanged`: the scan's end re-files the Library, whatever its links say. */
+  readonly ruleChanged: boolean;
   readonly credits: readonly { readonly credit: string; readonly stored: string | null }[];
   readonly rows: readonly {
     readonly kind: CreditRow["kind"];
@@ -135,6 +138,7 @@ export const readLibraryCredits = (db: LibraryDatabase): LibraryCreditsRead => {
   return {
     revision: stamp.revision,
     verified,
+    ruleChanged: stamp.verified === null,
     credits: db.all<{ credit: string; stored: string | null }>(
       sql`SELECT DISTINCT artist_credit AS "credit", artist_credits AS "stored" FROM tracks
       UNION SELECT album_artist_credit, album_artist_credits FROM albums`,
@@ -153,6 +157,10 @@ export const readLibraryCredits = (db: LibraryDatabase): LibraryCreditsRead => {
     albumLinks: verified ? [] : linkRows(db, ALBUMS),
   };
 };
+
+/** Whether the Library was never filed as Core splits credits now: it's new, or the rule changed. */
+export const creditRuleChanged = (db: LibraryDatabase): boolean =>
+  db.get<{ due: number }>(sql`SELECT verified IS NULL AS "due" FROM credit_revision`)!.due === 1;
 
 /** [rows] (in credit order) by what they file, a step per row. */
 function* linksByOwner(
@@ -217,7 +225,7 @@ export function* warmCreditSplitsSteps(
   }
   const split =
     splits.build === creditSplitter ? yield* creditSplitterSteps(credits) : splits.build(credits);
-  const filed = read.verified || (yield* filedAsSplit(read, split));
+  const filed = read.verified || (!read.ruleChanged && (yield* filedAsSplit(read, split)));
   if (splits.known !== null) return;
   splits.known = credits;
   splits.split = split;
@@ -572,7 +580,10 @@ export const relinkCredits = (db: LibraryDatabase, splits: CreditSplits): void =
     splits.stale = true;
   }
   const refiling = splits.stale;
-  if (refiling) relinkAll(db, splits);
+  if (refiling) {
+    relinkAll(db, splits);
+    splitDeletedLists(db);
+  }
   pruneArtists(db, splits.split);
   if (refiling) db.run(sql`UPDATE credit_revision SET verified = revision`);
   else if (splits.checkedRevision !== undefined)
@@ -580,6 +591,43 @@ export const relinkCredits = (db: LibraryDatabase, splits: CreditSplits): void =
       sql`UPDATE credit_revision SET verified = revision WHERE revision = ${splits.checkedRevision}`,
     );
   delete splits.checkedRevision;
+};
+
+/**
+ * Files deleted songs that credit a list of artists as one artist, from before lists always split
+ * (0112), under each of them: no artist will come back by the list's name to take their plays.
+ */
+const splitDeletedLists = (db: LibraryDatabase): void => {
+  const left = db.all<{ key: string; name: string }>(
+    sql`SELECT DISTINCT artist_key AS "key", name AS "name" FROM song_artists
+      WHERE artist_key NOT IN (SELECT key FROM artists)`,
+  );
+  const named = new Map(
+    left.flatMap(({ key, name }) => {
+      const names = splitCredit(name, [name]);
+      return names.length > 1 ? [[key, names] as const] : [];
+    }),
+  );
+  for (const [list] of named) {
+    const songs = db.all<{ song: number }>(
+      sql`SELECT song_id AS "song" FROM song_artists WHERE artist_key = ${list}`,
+    );
+    for (const { song } of songs) {
+      const artists = db.all<{ key: string; name: string }>(
+        sql`SELECT artist_key AS "key", name AS "name" FROM song_artists
+          WHERE song_id = ${song} ORDER BY position`,
+      );
+      const split = artists.flatMap(({ key, name }) => named.get(key) ?? [name]);
+      writeSongArtists(
+        db,
+        song,
+        [...new Map(split.map((name) => [identityKey(name), name]))].map(([key, name]) => ({
+          key,
+          name,
+        })),
+      );
+    }
+  }
 };
 
 /** Splits every credit in the Library and re-files what changed. */

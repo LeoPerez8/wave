@@ -129,7 +129,8 @@ const wholeListing = (
       };
     case "artist":
       return {
-        source: sql`${SONGS} WHERE EXISTS(SELECT 1 FROM track_artists ta WHERE ta.track_id=t.id AND ta.artist_id=${scope.id})`,
+        // Read once: a lookup per song goes through every song of the artist each time.
+        source: sql`${SONGS} WHERE t.id IN (SELECT track_id FROM track_artists WHERE artist_id=${scope.id})`,
         order: songBrowseOrder(sort ?? defaultSongSort("artist")),
       };
     case "genre":

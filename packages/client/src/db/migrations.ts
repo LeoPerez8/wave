@@ -2231,6 +2231,9 @@ BEGIN
       WHERE id = OLD.id);
 END;`;
 
+/** Core splits credits by a new rule (a list of artists is never one): the next scan re-files them. */
+const m0112 = `UPDATE credit_revision SET verified = NULL;`;
+
 /** A migration's step, run in its transaction. */
 type Step = (db: LibraryDatabase) => void;
 
@@ -2409,6 +2412,7 @@ export default {
       { idx: 109, when: 1_801_224_000_000, tag: "0109_probable_genre_order", breakpoints: true },
       { idx: 110, when: 1_801_310_400_000, tag: "0110_brazilian_funk_apart", breakpoints: true },
       { idx: 111, when: 1_801_396_800_000, tag: "0111_genre_pairs", breakpoints: true },
+      { idx: 112, when: 1_801_483_200_000, tag: "0112_split_artist_lists", breakpoints: true },
     ],
   },
   migrations: {
@@ -2524,5 +2528,6 @@ export default {
     m0109,
     m0110: brazilianFunkSql,
     m0111,
+    m0112,
   },
 };
