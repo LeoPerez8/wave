@@ -181,6 +181,17 @@ describe("artist genre hints", () => {
     assert.deepEqual(mc.genres, [BRAZILIAN_FUNK]);
     assert.equal(decide("Faísca", "Brasileira").outcome, "unknown");
     assert.equal(decide("Mc Faísca", "Música do mundo").outcome, "unknown");
+    // One of the artist's albums under "Soul & Funk" can be American funk.
+    const american = classifyGenre({
+      recording: { ...song, credit: "DJ Spark" },
+      answers: [
+        deezer({
+          artistAlbumGenres: [["Electro"], ["Electro"], ["Soul & Funk"]],
+          artistTitles: ["Other Song"],
+        }),
+      ],
+    });
+    assert.equal(american.decision.outcome, "unknown");
   });
 
   test("Apple's matches that disagree on the family leave its best one probable, after the artist's", () => {

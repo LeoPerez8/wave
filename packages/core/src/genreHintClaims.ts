@@ -17,7 +17,7 @@
 
 import { splitCredit } from "./credits.ts";
 import type { GenreClaim } from "./genreEvidence.ts";
-import { BRAZILIAN_FUNK_FAMILY, genreFamily, isAmbiguousFunk } from "./genreMixes.ts";
+import { BRAZILIAN_FUNK_FAMILY, genreFamily } from "./genreMixes.ts";
 import { sourceGenreLabels, type BrazilianFunkSignals } from "./genreSourceNames.ts";
 import { foldAccentsAndCase } from "./library.ts";
 import { recordingKeyOf, sharesArtist } from "./recordingMatch.ts";
@@ -225,16 +225,15 @@ export const librarySongsClaim = (
 
 /**
  * Brazilian funk for a song credited to an MC or a DJ, when a catalogue's [names] for it or its
- * artist hold "Brasileira" or a funk name, or its artists lean to it in the Library ([leans]); null
- * otherwise.
+ * artist hold "Brasileira", or its artists lean to it in the Library ([leans]); null otherwise. A funk name
+ * alone isn't enough: it can be the American one.
  */
 export const mcFunkClaim = (
   recording: Credited,
   names: readonly string[],
   leans: boolean,
 ): GenreClaim | null =>
-  creditsMcOrDj(recording.credit) &&
-  (leans || names.some((name) => /^brasileira$/iu.test(name) || isAmbiguousFunk(name)))
+  creditsMcOrDj(recording.credit) && (leans || names.some((name) => /^brasileira$/iu.test(name)))
     ? {
         source: "names",
         origin: "names",

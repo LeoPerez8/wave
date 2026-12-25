@@ -622,10 +622,7 @@ const lastClaims = ({
   const names = answers.flatMap((answer) =>
     answer.source === "apple-artist"
       ? (answer.finding.genre ?? [])
-      : [
-          ...recordingNamesOf(answer, recording),
-          ...(answer.source === "deezer" ? answer.finding.artistAlbumGenres.flat() : []),
-        ],
+      : recordingNamesOf(answer, recording),
   );
   return [
     librarySongsClaim(recording, library, signals),
