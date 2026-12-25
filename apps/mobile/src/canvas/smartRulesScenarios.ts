@@ -111,7 +111,7 @@ const forgottenIn3Months = async (): Promise<void> => {
   await pause(300);
 };
 
-export const strings = async () =>
+const strings = async () =>
   (await import("@/localisation/localisation")).currentLocalisation().strings;
 
 const shown = (element: HTMLElement): boolean => {
@@ -120,7 +120,7 @@ const shown = (element: HTMLElement): boolean => {
 };
 
 /** The on-screen button whose label is [label], or starts with it. */
-export const button = (label: string, what: string) =>
+const button = (label: string, what: string) =>
   waitForControl(
     () =>
       [...document.querySelectorAll<HTMLElement>('[role="button"]')].find(
