@@ -73,11 +73,13 @@ export type SmartField = SmartRule["field"];
 export type SmartOp<F extends SmartField = SmartField> = Extract<SmartRule, { field: F }>["op"];
 
 /**
- * Which songs a limit keeps, which is also the list's order: the ones played
- * longest ago (a song never played first, a never-played favorite by the day
- * it was starred), a draw that holds for the local day, or the newest added.
+ * Which songs a limit keeps, which is also the list's order: the most or the
+ * least counted plays (Stats' counted plays), the newest added, the ones
+ * played longest ago (a song never played first, a never-played favorite by
+ * the day it was starred), or a draw that holds for the local day.
  */
-export type SmartKeep = "playedLongestAgo" | "random" | "newestAdded";
+export type SmartKeep =
+  "mostPlayed" | "leastPlayed" | "newestAdded" | "playedLongestAgo" | "random";
 
 /** How many songs a playlist holds at most, and which stay. */
 export interface SmartLimit {
@@ -103,9 +105,13 @@ export type StoredSmartRules =
   | { readonly kind: "rules"; readonly rules: SmartRules }
   | { readonly kind: "newer"; readonly stored: string };
 
-/** A Library song's light row as the owner's rules read it: its listening and its length. */
+/**
+ * A Library song's light row as the owner's rules read it: its listening, its
+ * length and its counted plays (Stats' total, every phone's and import's).
+ */
 export interface SmartSong extends MadeForYouListening {
   readonly durationMs: number;
+  readonly countedPlays: number;
 }
 
 /** The version of the shape this Wave writes and reads. */
@@ -146,7 +152,14 @@ export const smartRulesSetting = (id: SmartRulesId): string => `settings.smartRu
 // ── Reading and storing ─────────────────────────────────────────────────────
 
 const PERIOD_UNITS: readonly SmartPeriod["unit"][] = ["day", "week", "month", "year"];
-const KEEPS: readonly SmartKeep[] = ["playedLongestAgo", "random", "newestAdded"];
+/** Which songs a limit can keep, in the order the limit card lists them. */
+const KEEPS: readonly SmartKeep[] = [
+  "mostPlayed",
+  "leastPlayed",
+  "newestAdded",
+  "playedLongestAgo",
+  "random",
+];
 
 /** The most a period or a limit counts: anything above is a newer Wave's. */
 const MAX_COUNT = 10_000;
@@ -384,6 +397,8 @@ export const smartRulesSaveable = (rules: SmartRules): boolean =>
 /** The order a limit's [keep] gives at [now]. */
 const ORDERS: Readonly<Record<SmartKeep, (now: number) => (a: SmartSong, b: SmartSong) => number>> =
   {
+    mostPlayed: () => (a, b) => b.countedPlays - a.countedPlays || byAdded(a, b),
+    leastPlayed: () => (a, b) => a.countedPlays - b.countedPlays || byAdded(a, b),
     playedLongestAgo: () => (a, b) =>
       (lastActivity(a) ?? -Infinity) - (lastActivity(b) ?? -Infinity) || byAdded(a, b),
     random: (now) => {
@@ -570,6 +585,40 @@ export const smartRuleWith = (
   if (kind === "none") return { field: rule.field, op, value: null } as SmartRule;
   const value = period ?? (rule.value as SmartPeriod | null) ?? { count: 6, unit: "month" };
   return { field: rule.field, op, value } as SmartRule;
+};
+
+/** The counts the limit card offers, after No limit. */
+const LIMIT_COUNTS: readonly number[] = [25, 50, 100, 250];
+
+/**
+ * The limit card's counts: No limit (null), then 25, 50, 100 and 250, with
+ * [current]'s count in its place when it isn't one of them.
+ */
+export const smartLimitCountChoices = (current: SmartLimit | null): readonly (number | null)[] => [
+  null,
+  ...(current === null || LIMIT_COUNTS.includes(current.count)
+    ? LIMIT_COUNTS
+    : [...LIMIT_COUNTS, current.count].sort((a, b) => a - b)),
+];
+
+/**
+ * Which songs a limit can keep, as the limit card lists them: Most played,
+ * Least played, Most recently added, Played longest ago, Random.
+ */
+export const smartLimitKeepChoices = (): readonly SmartKeep[] => KEEPS;
+
+/**
+ * [limit] with the [count] or [keep] the limit card chose: null for No limit;
+ * a count chosen from no limit keeps the newest added, the order the list
+ * already had. Which songs stay means nothing without a limit.
+ */
+export const smartLimitWith = (
+  limit: SmartLimit | null,
+  choice: { readonly count: number | null } | { readonly keep: SmartKeep },
+): SmartLimit | null => {
+  if ("keep" in choice) return limit === null ? null : { count: limit.count, keep: choice.keep };
+  if (choice.count === null) return null;
+  return { count: choice.count, keep: limit?.keep ?? "newestAdded" };
 };
 
 /** The periods the time card offers: 1 week, 1 month, 3 and 6 months, 1 and 2 years. */

@@ -32,10 +32,16 @@ export const smartRulesEn = {
   limit: "Limit",
   noLimit: "No limit",
   keep: {
+    mostPlayed: "Most played",
+    leastPlayed: "Least played",
+    newestAdded: "Most recently added",
     playedLongestAgo: "Played longest ago",
     random: "Random",
-    newestAdded: "Most recently added",
   },
+  /** The limit card's heading over which songs stay: "Keep the" Most played. */
+  keepLead: "Keep the",
+  /** A count on the limit card: "25". */
+  limitCount: (count: number) => `${count}`,
   /** The limit row's value: "50 · Random". */
   limitValue: (count: number, keep: string) => `${count} · ${keep}`,
   /** The editor's live line: "Now: 38 songs · 2 h 41 min". */

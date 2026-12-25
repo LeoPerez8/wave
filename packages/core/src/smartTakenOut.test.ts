@@ -307,8 +307,12 @@ test("a page shown before a song was taken out finds it by its key or its id", (
   assert.equal(isTakenOutOf(lists, "throwback-1y", 2, "k2"), false);
 });
 
-/** [favorites] as the owner's rules read them: the same songs with their length. */
-const smartFavorites: SmartSong[] = favorites.map((song) => ({ ...song, durationMs: 180_000 }));
+/** [favorites] as the owner's rules read them: the same songs with their length and plays. */
+const smartFavorites: SmartSong[] = favorites.map((song) => ({
+  ...song,
+  durationMs: 180_000,
+  countedPlays: 1,
+}));
 
 /** Forgotten favorites by the owner's rules: 3 months instead of 6, still 50, played longest ago. */
 const threeMonths: SmartRules = {
