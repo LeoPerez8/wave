@@ -11,8 +11,6 @@ const MIN_REQUESTS = 100;
 const NO_OPERATIONS_YET = DAY / 4;
 /** How far before the month to look for the last size of a bucket with no row in it yet. */
 const EARLIER_SIZES = 7 * DAY;
-/** How long a bucket may go without a row before it counts as deleted. */
-const LATE_SIZES = 3 * DAY;
 
 /** Where a Worker's CPU becomes a problem, below its alarm in definition.json. */
 const CPU_LINE = { p99Ms: 6, slowestMs: 10 };
@@ -133,15 +131,13 @@ const storageUsage = (rows: Rows<"storage">, start: number, daysInMonth: number)
     days.set(day, sizes.set(bucket, { gb, objects: max.objectCount }));
   }
   // R2 bills GB-month as the average over the month's days of each day's peak. A bucket with no row
-  // for a day keeps its last size: Cloudflare adds a day's rows one bucket at a time.
+  // for a day keeps its last size: Cloudflare adds a day's rows one bucket at a time. A deleted
+  // bucket keeps it too, since a false alarm costs less than a bill nobody saw; the notes name it.
   const buckets = new Map<string, { gb: number; objects: number; day: string }>();
   const totals: number[] = [];
   const inOrder = [...days].sort(([a], [b]) => a.localeCompare(b));
   for (const [day, sizes] of inOrder) {
     for (const [bucket, size] of sizes) buckets.set(bucket, { ...size, day });
-    // Days without a row are no lag but a deleted bucket, whose size stops counting.
-    for (const [bucket, size] of buckets)
-      if (Date.parse(day) - Date.parse(size.day) > LATE_SIZES) buckets.delete(bucket);
     if (Date.parse(day) >= start) totals.push(sum([...buckets.values()].map(({ gb }) => gb)));
   }
   const today = sum([...buckets.values()].map(({ gb }) => gb));

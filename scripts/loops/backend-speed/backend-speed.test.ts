@@ -473,14 +473,11 @@ test("a bucket with no row for the newest day keeps its last known size", () => 
   );
 });
 
-test("a bucket without a row for over three days was deleted, and is no emergency", () => {
-  const gone = [1, 2, 3].map((day) => stored(day, "gone", 30));
-  assert.equal(
-    decide(report({ storage: [...steady(1), ...gone] })).metrics["r2.storage_gb_today"],
-    1,
-  );
-  const late = Array.from({ length: 7 }, (_, i) => stored(i + 1, "late", 30));
-  assert.equal(decide(report({ storage: [...steady(1), ...late] })).action, "fix-now");
+test("a bucket whose rows stopped still counts, and the notes say so", () => {
+  const large = Array.from({ length: 5 }, (_, i) => stored(i + 1, "large", 12));
+  const round = decide(report({ storage: [...steady(1), ...large] }));
+  assert.equal(round.action, "fix-now");
+  assert.ok(round.notes.some((note) => /large has no row after 2026-04-05/.test(note)));
 });
 
 test("a size Cloudflare gives without its object count still counts", () => {

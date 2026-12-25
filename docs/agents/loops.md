@@ -78,6 +78,9 @@ Title it like the ticket, with its number, and link the ticket to it with `link_
 > The loop is <loop> and this round's action is <action>. <`emergency` or `acceptance`, word for
 > word, when the action is `fix-now` or `alarm`.> Reply to the owner in Brazilian Portuguese.
 
+When a round reaches both a hard limit and an alarm, each worker gets its own ticket's kind and
+rule.
+
 ### An alarm
 
 Each alarm has one ticket, whether or not another PR of the loop is open:
@@ -255,9 +258,11 @@ and retires the older watch.
   row in wave-updates, which has few requests. A slowest request over its line is worked on the
   third day in a row.
 - **A Worker's window is clean** once a day has passed since its newest deploy. Until then its own
-  P99 alarm waits and its items aren't judged. Its hard limits are, and so is the other Worker.
+  P99 alarm waits and its items aren't judged. Its hard limits are, and so is the other Worker. When
+  the deploys can't be read, the P99 alarm doesn't wait.
 - **Storage** counts a bucket with no row for the newest day at its last known size. The notes give
-  the date the size is from, and each bucket that is behind.
+  the date the size is from, and each bucket that is behind. A deleted bucket looks the same, so
+  before deleting anything, check that the bucket still exists.
 - **An outcome** other than success or a client that left is in the notes.
 - The routes and jobs come from the Workers' code on each run (`workers.ts`), so a new one is
   uncovered at once. The PR that adds it also adds its line to the inventory, and a test asks for it.
@@ -281,7 +286,8 @@ blind spot, and acting on requests over 10 ms for three nights in a row.
 
 `scripts/loops/ci-quality/` puts small bugs in Core and the scripts, one at a time, and scores how
 many the tests catch. Each is written in a disposable copy of the commit in the system's temporary
-folder, which the round deletes. The next round deletes what a crash left.
+folder, which the round deletes. The next round deletes what a crash left. It starts with `observing`
+on; #2785 turns that off.
 
 - **The notes are the evidence:** each `Missed:` names a file, a line and the change no test
   noticed. The type checker and other packages' tests aren't run, so they may still catch it.
