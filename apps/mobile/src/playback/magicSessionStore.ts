@@ -4,7 +4,7 @@ import { Storage } from "expo-sqlite/kv-store";
 import { makeExternalStore } from "@wave/client/externalStore";
 
 /** Where the Magic Queue session is saved, beside the queue. */
-export const MAGIC_SESSION_KEY = "playback.magicQueue";
+const MAGIC_SESSION_KEY = "playback.magicQueue";
 
 const readSaved = (): MagicSession | null => {
   try {
