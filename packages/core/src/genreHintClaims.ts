@@ -113,7 +113,7 @@ const songTitleNames = (title: string): string[] => {
 };
 
 /** Whether [credit] names an MC or a DJ anywhere ("X, Y - Mc Z", "Dj's X e Y"). */
-export const creditsMcOrDj = (credit: string): boolean => / (?:mcs?|djs?) \S/u.test(words(credit));
+const creditsMcOrDj = (credit: string): boolean => / (?:mcs?|djs?) \S/u.test(words(credit));
 
 /**
  * Whether a catalogue artist named [artist], whose songs are [catalogueTitles], is a homonym of
