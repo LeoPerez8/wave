@@ -276,7 +276,11 @@ const ResultSlot = memo(
         return (
           <View style={{ height: NOTE_ROW }}>
             <TextButton
-              label={strings.playbackText.showAllValue(formatNumber(language, item.total))}
+              label={
+                item.total === null
+                  ? strings.playbackText.showAll
+                  : strings.playbackText.showAllValue(formatNumber(language, item.total))
+              }
               onPress={onShowAllLyrics}
             />
           </View>
