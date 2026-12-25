@@ -48,7 +48,8 @@ const madeUpSongs = async (): Promise<void> => {
     releaseDate: "2021-03-12",
     pictures: 3,
     seconds: (place) => 170 + ((place * 37) % 130),
-    song: () => ({ hasLyrics: false, explicit: "clean" }),
+    // With lyrics, as a looked-up song has them, so nothing asks the network for them.
+    song: () => ({ hasLyrics: true, explicit: "clean" }),
   });
   await readLibrary((store) => store.saveBatch(tracks, covers));
 };
