@@ -88,12 +88,6 @@ class DurableUndoRemovalTest {
     owner.refreshPolicy(listOf(folder.path), emptyList())
     owner.enqueue(song("a"), null, "youtube")
     prepare(owner, "a", folder)
-    val served = object : DurableTransfer by NoTransfer {
-      override fun receive(id: String, candidate: Map<String, Any?>, source: File, durationMs: Long, progress: (Long, Long, Long?) -> Unit): Map<String, Any?> {
-        source.writeBytes(ByteArray(10))
-        return mapOf("partPath" to source.path, "bytes" to 10L, "durationMs" to 1L)
-      }
-    }
     owner.advance(served, Untouched)
     submit(owner, "confirm", mapOf("receiptId" to job(owner, "a")["receiptId"], "acceptable" to true))
     owner.advance(served, Untouched)
@@ -121,6 +115,66 @@ class DurableUndoRemovalTest {
     assertEquals(listOf("cancelled", "queued", "prepared"), listOf("b", "c", "a").map { job(owner, it)["phase"] })
     assertEquals(listOf("b", "c", "a"), owner.snapshot().map { it["id"] })
     assertEquals(album, job(owner, "a")["origin"])
+  }
+
+  @Test fun aListsCancelTakesOnlyItsRequestsAndUndoGivesThemBack() = inFolder { folder ->
+    val owner = DurableDownloads(File(folder, "jobs"))
+    owner.enqueue(song("a"), null, "youtube", roadTrip)
+    owner.enqueue(song("shared"), "a", "youtube", album)
+    owner.enqueue(song("a3"), "a", "youtube")
+    owner.enqueue(song("b"), null, "youtube", album)
+    owner.enqueue(song("b2"), "b", "youtube")
+    owner.enqueue(song("c"), null, "youtube")
+    startTransfer(owner, "a", folder)
+    val before = owner.snapshot().map(::asked)
+
+    // a goes on for the album; b leaves whole, as everyone who asked for it lets go.
+    val removal = owner.cancelRequests(listOf("a", "a3", "b", "b2", "gone"), NoTransfer)!!
+    assertEquals(2, removal.count)
+    assertEquals(listOf(song("shared"), emptyList<Any>(), "prepared"), listOf("song", "aliases", "phase").map { job(owner, "a")[it] })
+    assertEquals("cancelled", job(owner, "b")["phase"])
+    assertEquals(2, owner.restore(removal.token))
+    assertEquals(before, owner.snapshot().map(::asked))
+    assertEquals("its download went on", "prepared", job(owner, "a")["phase"])
+    assertEquals("queued", job(owner, "b")["phase"])
+  }
+
+  @Test fun aRequestMadeAgainOrADownloadCancelledSinceIsLeftAlone() = inFolder { folder ->
+    val owner = DurableDownloads(File(folder, "jobs"))
+    for (id in listOf("a", "b")) {
+      owner.enqueue(song(id), null, "youtube")
+      owner.enqueue(song("${id}2"), id, "youtube")
+    }
+    val removal = owner.cancelRequests(listOf("a2", "b2"), NoTransfer)!!
+    owner.enqueue(song("a2"), "a", "youtube")
+    owner.cancelAll(listOf("b"), NoTransfer)
+    val now = owner.snapshot().map(::asked)
+    assertEquals(0, owner.restore(removal.token))
+    assertEquals(now, owner.snapshot().map(::asked))
+  }
+
+  @Test fun aSongAlreadyDownloadedComesBackWaiting() = inFolder { folder ->
+    val owner = DurableDownloads(File(folder, "jobs"))
+    owner.enqueue(song("a"), null, "youtube")
+    prepare(owner, "a", folder)
+    owner.advance(served, Untouched)
+    assertEquals("sourceReady", job(owner, "a")["phase"])
+    assertNull("Cancel All leaves it", owner.cancelAll(null, NoTransfer))
+    val removal = owner.cancelRequests(listOf("a"), NoTransfer)!!
+    assertEquals(emptyList<File>(), folder.listFiles { file -> DownloadFiles.isWavePartFile(file) }!!.toList())
+    assertEquals(1, owner.restore(removal.token))
+    assertEquals("queued", job(owner, "a")["phase"])
+    prepare(owner, "a", folder)
+    owner.advance(served, Untouched)
+    assertEquals("sourceReady", job(owner, "a")["phase"])
+  }
+
+  @Test fun cancellingRequestsLeavesFailedAndSavedSongs() = inFolder { folder ->
+    val owner = DurableDownloads(File(folder, "jobs"))
+    owner.enqueue(song("a"), null, "youtube")
+    fail(owner, "a", "ytUnavailable")
+    assertNull(owner.cancelRequests(listOf("a"), NoTransfer))
+    assertEquals("failed", job(owner, "a")["phase"])
   }
 
   @Test fun aRemovalIsUndoneOnceAndNotTheOneAfterIt() = inFolder { folder ->
@@ -191,6 +245,12 @@ class DurableUndoRemovalTest {
     val lease = owner.claim(id)!!
     owner.submit(id, lease["generation"] as Long, lease["token"] as String, "prepare", mapOf("failure" to reason, "cause" to "What went wrong with $id"))
     assertEquals("failed", job(owner, id)["phase"])
+  }
+  private val served = object : DurableTransfer by NoTransfer {
+    override fun receive(id: String, candidate: Map<String, Any?>, source: File, durationMs: Long, progress: (Long, Long, Long?) -> Unit): Map<String, Any?> {
+      source.writeBytes(ByteArray(10))
+      return mapOf("partPath" to source.path, "bytes" to 10L, "durationMs" to 1L)
+    }
   }
   private object NoTransfer : DurableTransfer {
     override fun receive(id: String, candidate: Map<String, Any?>, source: File, durationMs: Long, progress: (Long, Long, Long?) -> Unit): Map<String, Any?> = error("No transfer expected")

@@ -6,6 +6,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.IBinder
@@ -75,14 +76,6 @@ class YtDownloadService : Service() {
     }
   }
 
-  private fun createChannel() {
-    getSystemService(NotificationManager::class.java).createNotificationChannel(
-      NotificationChannel(CHANNEL, NativeText.get("downloads"), NotificationManager.IMPORTANCE_LOW).apply {
-        description = NativeText.get("downloadsDescription"); setShowBadge(false)
-      },
-    )
-  }
-
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     try {
       startForeground(NOTIFICATION_ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
@@ -128,7 +121,7 @@ class YtDownloadService : Service() {
     downloads.awaitWifi()
     if (stopping == DownloadServiceStop.PAUSED) {
       stopForeground(STOP_FOREGROUND_DETACH)
-      getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, pausedNotification())
+      showPaused(this, downloads.jobs.heldCount())
     }
     stopSelf()
   }
@@ -173,39 +166,6 @@ class YtDownloadService : Service() {
     return if (total > 0) (received * 100 / total).toInt().coerceIn(0, 100) else null
   }
 
-  private fun builder(): Notification.Builder {
-    val builder = Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.wave_notification)
-      .setOnlyAlertOnce(true).setCategory(Notification.CATEGORY_PROGRESS)
-      .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
-    packageManager.getLaunchIntentForPackage(packageName)?.let { launch ->
-      launch.component?.let { launch.component = LauncherIconSwitcher.launchTarget(packageManager, it) }
-      builder.setContentIntent(PendingIntent.getActivity(this, 0, launch, PendingIntent.FLAG_IMMUTABLE))
-    }
-    return builder
-  }
-
-  /**
-   * Pause or Resume, and Cancel All (#1474); each starts the service, which acts on it. Resume
-   * resumes paused playlists and albums too (#1475), so the leftover notification offers it
-   * ([paused]) whatever paused its songs.
-   */
-  private fun ownerActions(builder: Notification.Builder, paused: Boolean = downloads.jobs.ownerPaused()) {
-    builder.addAction(ownerAction(if (paused) RESUME else PAUSE, NativeText.get(if (paused) "resume" else "pause"), if (paused) 3 else 2))
-    builder.addAction(ownerAction(CANCEL_ALL, NativeText.get("cancelAll"), 4))
-  }
-  private fun ownerAction(action: String, label: String, code: Int): Notification.Action {
-    val intent = Intent(this, YtDownloadService::class.java).setAction(action)
-    return Notification.Action.Builder(null, label, PendingIntent.getForegroundService(this, code, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)).build()
-  }
-
-  /** What stays once the service stopped with only paused songs left: it can be swiped away. */
-  private fun pausedNotification(): Notification {
-    val builder = builder().setOngoing(false).setContentTitle(NativeText.get("paused"))
-      .setContentText(countText("leftCount", downloads.jobs.heldCount()))
-    ownerActions(builder, paused = true)
-    return builder.build()
-  }
-
   private fun notification(current: Map<String, Any?>? = downloads.jobs.current()): Notification {
     val builder = builder().setOngoing(true)
     @Suppress("UNCHECKED_CAST")
@@ -233,7 +193,7 @@ class YtDownloadService : Service() {
       val intent = Intent(this, YtDownloadService::class.java).setAction(CANCEL).putExtra("jobId", current["id"] as String)
       builder.addAction(Notification.Action.Builder(null, NativeText.get("cancel"), PendingIntent.getService(this, 1, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)).build())
     }
-    if (current != null) ownerActions(builder)
+    if (current != null) ownerActions(builder, downloads.jobs.ownerPaused())
     return builder.build()
   }
 
@@ -245,12 +205,6 @@ class YtDownloadService : Service() {
     if (running + left + toSave > 1) builder.setSubText(listOfNotNull(countText("runningCount", running).takeIf { running > 0 }, countText("savingCount", toSave).takeIf { toSave > 0 }, countText("leftCount", left).takeIf { left > 0 }).joinToString(" · "))
     val percent = percent(current)
     if (percent != null && !saving && !queued) builder.setProgress(100, percent, false) else builder.setProgress(0, 0, true)
-  }
-
-  private fun countText(key: String, count: Int): String {
-    val form = if (key == "leftCount" && count == 1) "leftOne" else key
-    val number = if (NativeText.language == "en") count.toString() else java.text.NumberFormat.getNumberInstance(java.util.Locale.forLanguageTag(NativeText.language)).format(count)
-    return NativeText.get(form).replace("%s", number)
   }
 
   internal companion object {
@@ -265,8 +219,61 @@ class YtDownloadService : Service() {
     const val RUN_NOTIFY_MS = 900L
 
     /** Takes away the "Paused" notification the stopped service left ([idle]), once nothing is paused any more. */
-    fun dismissPaused(context: android.content.Context) {
+    fun dismissPaused(context: Context) {
       context.getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
+    }
+
+    /** Leaves the "Paused" notification for the [held] songs, which resumes or cancels them. */
+    fun showPaused(context: Context, held: Int) {
+      context.createChannel()
+      context.getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, context.pausedNotification(held))
+    }
+
+    private fun Context.createChannel() {
+      getSystemService(NotificationManager::class.java).createNotificationChannel(
+        NotificationChannel(CHANNEL, NativeText.get("downloads"), NotificationManager.IMPORTANCE_LOW).apply {
+          description = NativeText.get("downloadsDescription"); setShowBadge(false)
+        },
+      )
+    }
+
+    private fun Context.builder(): Notification.Builder {
+      val builder = Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.wave_notification)
+        .setOnlyAlertOnce(true).setCategory(Notification.CATEGORY_PROGRESS)
+        .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+      packageManager.getLaunchIntentForPackage(packageName)?.let { launch ->
+        launch.component?.let { launch.component = LauncherIconSwitcher.launchTarget(packageManager, it) }
+        builder.setContentIntent(PendingIntent.getActivity(this, 0, launch, PendingIntent.FLAG_IMMUTABLE))
+      }
+      return builder
+    }
+
+    /**
+     * Pause or Resume, and Cancel All (#1474); each starts the service, which acts on it. Resume
+     * resumes paused playlists and albums too (#1475), so the leftover notification offers it
+     * ([paused]) whatever paused its songs.
+     */
+    private fun Context.ownerActions(builder: Notification.Builder, paused: Boolean) {
+      builder.addAction(ownerAction(if (paused) RESUME else PAUSE, NativeText.get(if (paused) "resume" else "pause"), if (paused) 3 else 2))
+      builder.addAction(ownerAction(CANCEL_ALL, NativeText.get("cancelAll"), 4))
+    }
+    private fun Context.ownerAction(action: String, label: String, code: Int): Notification.Action {
+      val intent = Intent(this, YtDownloadService::class.java).setAction(action)
+      return Notification.Action.Builder(null, label, PendingIntent.getForegroundService(this, code, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)).build()
+    }
+
+    /** What stays once the service stopped with only paused songs left: it can be swiped away. */
+    private fun Context.pausedNotification(held: Int): Notification {
+      val builder = builder().setOngoing(false).setContentTitle(NativeText.get("paused"))
+        .setContentText(countText("leftCount", held))
+      ownerActions(builder, paused = true)
+      return builder.build()
+    }
+
+    private fun countText(key: String, count: Int): String {
+      val form = if (key == "leftCount" && count == 1) "leftOne" else key
+      val number = if (NativeText.language == "en") count.toString() else java.text.NumberFormat.getNumberInstance(java.util.Locale.forLanguageTag(NativeText.language)).format(count)
+      return NativeText.get(form).replace("%s", number)
     }
   }
 }

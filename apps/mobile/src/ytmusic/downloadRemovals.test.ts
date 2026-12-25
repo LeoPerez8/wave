@@ -35,7 +35,6 @@ const setUp = (native: Partial<DownloadRemovalNative>, jobs: readonly NativeDown
     queue: (work) => {
       chain = chain.then(work);
     },
-    jobs: () => now,
     landed: async () => void calls.push(["landed"]),
     showUndoToast: (text, undo) => toasts.push({ text: text(catalogueOf("en")), undo }),
     couldntRestore: (error) => errors.push(error),
@@ -58,6 +57,7 @@ const journalThat = (count: number, restored: () => Promise<number | null> = asy
     left,
     native: {
       cancelAllDownloads: removal,
+      cancelDownloadRequests: removal,
       clearFailedDownloads: removal,
       restoreDownloads: async (token: string, leave: readonly string[]) => {
         assert.equal(token, "t");
@@ -88,18 +88,52 @@ test("the toast counts what the journal took, not what was asked", async () => {
   );
 });
 
+test("a list's Cancel lets go of its requests in one go, with one Undo", async () => {
+  const asked: (readonly string[])[] = [];
+  const { native, left } = journalThat(2);
+  const run = setUp({
+    ...native,
+    cancelDownloadRequests: async (ids) => {
+      asked.push(ids);
+      return { token: "t", count: 2 };
+    },
+  });
+  run.removals.cancel(async () => ["a", "b", "missing:7"]);
+  await run.settled();
+  assert.deepEqual(asked, [["a", "b", "missing:7"]]);
+  assert.deepEqual(
+    run.toasts.map(({ text }) => text),
+    ["2 downloads cancelled"],
+  );
+  run.toasts[0]!.undo();
+  await run.settled();
+  assert.deepEqual(left, [[]]);
+});
+
+test("Undo goes by the journal itself: a download the rows hadn't shown yet wasn't asked for since", async () => {
+  const { native, left } = journalThat(1);
+  const twin = job("a2", "Harbor");
+  const run = setUp(native, [job("a", "Harbor", "cancelled"), twin]);
+  run.removals.cancelAll(["a"]);
+  await run.settled();
+  run.toasts[0]!.undo();
+  await run.settled();
+  assert.deepEqual(left, [[]]);
+});
+
 test("an action that took nothing shows no toast", async () => {
   const { removals, toasts, settled } = setUp(journalThat(0).native);
   removals.cancelAll(["a"]);
   removals.clearFailed([{ id: "a", clear: ["a"] }]);
   removals.cancelAll([]);
+  removals.cancel(() => ["a"]);
   await settled();
   assert.deepEqual(toasts, []);
 });
 
 test("Undo leaves out a recording asked for since under another id", async () => {
   const { native, left } = journalThat(2);
-  const run = setUp(native, [job("a", "Harbor"), job("b", "Tide")]);
+  const run = setUp(native, [job("a", "Harbor", "cancelled"), job("b", "Tide", "cancelled")]);
   run.removals.cancelAll(["a", "b"]);
   await run.settled();
   run.journal([
@@ -134,12 +168,16 @@ test("an APK without the journal's Undo cancels and clears as before, with no to
   const { removals, calls, toasts, settled } = setUp({});
   removals.cancelAll(["a", "b"]);
   removals.clearFailed([{ id: "c", clear: ["c", "c2"] }]);
+  removals.cancel(() => ["d", "e"]);
   await settled();
   assert.deepEqual(calls, [
     ["cancelAll", "a", "b"],
     ["landed"],
     ["cancelJob", "c"],
     ["cancelJob", "c2"],
+    ["landed"],
+    ["cancelJob", "d"],
+    ["cancelJob", "e"],
     ["landed"],
   ]);
   assert.deepEqual(toasts, []);

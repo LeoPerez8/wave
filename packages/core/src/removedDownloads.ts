@@ -11,24 +11,18 @@ const songsOf = (job: YtDownloadJournalJob): readonly YtSong[] => [
   ...(job.aliases ?? []),
 ];
 
-/** The jobs of [jobs] that go on once [taken] is cancelled or cleared: what `downloadsAskedAgain` takes as older. */
-export const downloadsThatStay = (
-  jobs: readonly YtDownloadJournalJob[],
-  taken: readonly string[],
-): ReadonlySet<string> => {
-  const gone = new Set(taken);
-  return new Set(jobs.filter((job) => alive(job) && !gone.has(job.id)).map((job) => job.id));
-};
+/** The jobs of [jobs], the journal's right after a cancel or a clear, that go on: what `downloadsAskedAgain` takes as older. */
+export const downloadsThatStay = (jobs: readonly YtDownloadJournalJob[]): ReadonlySet<string> =>
+  new Set(jobs.filter(alive).map((job) => job.id));
 
 /**
- * The jobs [taken] (cancelled or cleared) that Undo leaves alone, as their recording was asked for
- * again since under another result's id: a job of [jobs], the journal's now, that wasn't among
- * those that [stayed] (`downloadsThatStay`). Bringing them back would download the song twice. One
+ * The ended jobs of [jobs], the journal's now, that Undo leaves alone, as their recording was
+ * asked for again since under another result's id: a job on its way that wasn't among those that
+ * [stayed] (`downloadsThatStay`). Bringing them back would download the song twice. One
  * asked for again under its own id is the same job, which the journal tells by itself.
  */
 export const downloadsAskedAgain = (
   jobs: readonly YtDownloadJournalJob[],
-  taken: readonly string[],
   stayed: ReadonlySet<string>,
 ): string[] => {
   const byRecording = new Map<string, YtSong[]>();
@@ -40,11 +34,9 @@ export const downloadsAskedAgain = (
     }
   }
   if (byRecording.size === 0) return [];
-  const gone = new Set(taken);
   return jobs
     .filter(
       (job) =>
-        gone.has(job.id) &&
         !alive(job) &&
         songsOf(job).some((song) =>
           byRecording

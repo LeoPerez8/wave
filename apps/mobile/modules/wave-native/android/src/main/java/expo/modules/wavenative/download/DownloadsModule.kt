@@ -94,9 +94,11 @@ class DownloadsModule : Module() {
     AsyncFunction("resumeDownloads") Coroutine { -> withContext(Dispatchers.IO) { downloads.resumeAll() } }
     // Cancel All, for the songs [ids] the alert counted (Core's `downloadsToCancelAll`). What it took, or null.
     AsyncFunction("cancelAllDownloads") Coroutine { ids: List<String> -> withContext(Dispatchers.IO) { downloads.cancelAll(ids)?.toMap() } }
+    // Cancel on a song or a list, for the requests [videoIds]. What it took, or null.
+    AsyncFunction("cancelDownloadRequests") Coroutine { videoIds: List<String> -> withContext(Dispatchers.IO) { downloads.cancelRequests(videoIds)?.toMap() } }
     // Settings › Downloads' Clear All and Remove, for the failed jobs [ids]. What it took, or null.
     AsyncFunction("clearFailedDownloads") Coroutine { ids: List<String> -> withContext(Dispatchers.IO) { downloads.clearFailed(ids)?.toMap() } }
-    // Undo of either (#2831), but for the jobs [leave]: how many came back, null when it can't be undone.
+    // Undo of any of them (#2831), but for the jobs [leave]: how many came back, null when it can't be undone.
     AsyncFunction("restoreDownloads") Coroutine { token: String, leave: List<String> ->
       withContext(Dispatchers.IO) { downloads.restore(token, leave) }
     }
