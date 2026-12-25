@@ -9,6 +9,7 @@ import {
   readReleaseDeezerIds,
   saveFollowReleases,
   hideFollowRelease,
+  unhideFollowRelease,
   followReleaseListening,
   keyFollowArtists,
   type FollowReleaseCache,
@@ -50,7 +51,13 @@ export interface FollowStore {
   ) => Effect.Effect<void, LibraryStoreError>;
   /** The Deezer artist ids release lookups found, by artist key. */
   readonly releaseDeezerIds: Effect.Effect<ReadonlyMap<string, number>, LibraryStoreError>;
-  readonly hideFollowRelease: (key: string) => Effect.Effect<void, LibraryStoreError>;
+  /** Hides a release; the change's time for `unhideFollowRelease`, null when it was hidden already. */
+  readonly hideFollowRelease: (key: string) => Effect.Effect<number | null, LibraryStoreError>;
+  /** Undo of the Hide made here at [hiddenAt], unless another phone hid the release since. */
+  readonly unhideFollowRelease: (
+    key: string,
+    hiddenAt: number,
+  ) => Effect.Effect<void, LibraryStoreError>;
   readonly followReleaseListening: (
     releases: readonly FollowRelease[],
   ) => Effect.Effect<ReturnType<typeof followReleaseListening>, LibraryStoreError>;
@@ -97,7 +104,12 @@ export const followStore = ({ db, attempt, writeAttempt }: LibraryStoreAccess): 
     releaseDeezerIds: attempt("read release Deezer ids", (db) => readReleaseDeezerIds(db)),
     hideFollowRelease: (key) =>
       writeAttempt("hide follow release", () => hideFollowRelease(db, key, Date.now())).pipe(
-        Effect.tap(() => Effect.sync(followSaved)),
+        Effect.tap((hiddenAt) => Effect.sync(() => hiddenAt !== null && followSaved())),
+      ),
+    unhideFollowRelease: (key, hiddenAt) =>
+      writeAttempt("unhide follow release", () => unhideFollowRelease(db, key, hiddenAt)).pipe(
+        Effect.tap((changed) => Effect.sync(() => changed && followSaved())),
+        Effect.asVoid,
       ),
     followReleaseListening: (releases) =>
       attempt("read release listening", (db) => followReleaseListening(db, releases)),

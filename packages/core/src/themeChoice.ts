@@ -525,6 +525,18 @@ export const pulledThemeChoice = (stored: string | null, current: ThemeChoice): 
     : withPageTopOf(pulled, current);
 };
 
+/** `choice`'s colours with `from`'s saved ones; each custom swatch keeps its colour where it still has a place. */
+const withSavedOf = (choice: ThemeChoice, from: ThemeChoice): ThemeChoice => {
+  const saved = INK_GROUPS.reduce<ThemeChoice>(
+    (kept, group) => ({ ...kept, [SAVED_FIELD[group]]: from[SAVED_FIELD[group]] }),
+    choice,
+  );
+  return INK_GROUPS.reduce<ThemeChoice>(
+    (kept, group) => withUnsaved(kept, group, customSwatchColour(choice, group)),
+    saved,
+  );
+};
+
 /**
  * A Look's stored theme choice as it applies over this phone's `current` one: the Look's
  * colours with this phone's saved colours, which a Look never changes. The custom swatch keeps
@@ -539,15 +551,7 @@ export const lookThemeRecord = (
   const look = PAGE_TOP_GROUPS.some((group) => Object.hasOwn(stored, group))
     ? readThemeChoice(JSON.stringify(stored))
     : withPageTopOf(readThemeChoice(JSON.stringify(stored)), topOnPrimary(current));
-  const mine = INK_GROUPS.reduce<ThemeChoice>(
-    (choice, group) => ({ ...choice, [SAVED_FIELD[group]]: current[SAVED_FIELD[group]] }),
-    look,
-  );
-  const kept = INK_GROUPS.reduce<ThemeChoice>(
-    (choice, group) => withUnsaved(choice, group, customSwatchColour(look, group)),
-    mine,
-  );
-  return { ...stored, ...kept };
+  return { ...stored, ...withSavedOf(look, current) };
 };
 
 /** What this phone holds when Wave starts, for `storedThemeOnStart`. */
@@ -608,15 +612,22 @@ export const resetThemeChoice = (choice: ThemeChoice): ThemeChoice =>
     choice,
   );
 
+/**
+ * Undo of Reset to defaults: `choice` with the theme it was reset from, `before`. The saved and
+ * page-top colours, which Reset keeps, stay as they are now. Unchanged once `choice` is no longer
+ * the shipped theme.
+ */
+export const undoThemeChoiceReset = (choice: ThemeChoice, before: ThemeChoice): ThemeChoice =>
+  isDefaultThemeChoice(choice) ? withPageTopOf(withSavedOf(before, choice), choice) : choice;
+
 const sameList = (a: readonly string[], b: readonly string[]): boolean =>
   a.length === b.length && a.every((entry, index) => entry === b[index]);
 
 /** Whether two choices keep [groups] the same: swatch, custom, unsaved and saved colours, in order. */
 const sameGroups = (a: ThemeChoice, b: ThemeChoice, groups: readonly InkGroup[]): boolean =>
+  showSame(a, b, groups) &&
   groups.every(
     (group) =>
-      a[group] === b[group] &&
-      a[CUSTOM_FIELD[group]] === b[CUSTOM_FIELD[group]] &&
       a[UNSAVED_FIELD[group]] === b[UNSAVED_FIELD[group]] &&
       sameList(a[SAVED_FIELD[group]], b[SAVED_FIELD[group]]),
   );
@@ -916,6 +927,34 @@ export const removeSavedInk = (choice: ThemeChoice, group: InkGroup, hex: string
   if (colour === null || !saved.includes(colour)) return choice;
   const removed = { ...choice, [SAVED_FIELD[group]]: saved.filter((entry) => entry !== colour) };
   return withUnsaved(removed, group, choice[UNSAVED_FIELD[group]]);
+};
+
+/**
+ * Undo of `removeSavedInk`: `choice` with `hex` saved again where it was in `before`, the choice
+ * it was removed from. The custom swatch gets back the colour it kept then, unless it holds
+ * another by now. Unchanged when the colour was saved again since or the row is full.
+ */
+export const restoreSavedInk = (
+  choice: ThemeChoice,
+  before: ThemeChoice,
+  group: InkGroup,
+  hex: string,
+): ThemeChoice => {
+  const colour = parseHexColour(hex);
+  const saved = choice[SAVED_FIELD[group]];
+  const place = before[SAVED_FIELD[group]].findIndex((entry) => entry === colour);
+  if (colour === null || place < 0 || saved.includes(colour) || saved.length >= MAX_SAVED_INKS)
+    return choice;
+  const restored = {
+    ...choice,
+    [SAVED_FIELD[group]]: [...saved.slice(0, place), colour, ...saved.slice(place)],
+  };
+  // Removing the colour in use left it on the custom swatch, in place of the one kept there.
+  const custom = customSwatchColour(choice, group);
+  const swatch = custom === colour ? (before[UNSAVED_FIELD[group]] ?? custom) : custom;
+  return choice[group] === CUSTOM_INK
+    ? withUnsaved(restored, group, swatch)
+    : { ...restored, [CUSTOM_FIELD[group]]: swatch };
 };
 
 /** A custom colour as it would apply in one mode. */

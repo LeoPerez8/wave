@@ -5,9 +5,12 @@ import { followReleasesCheck } from "@wave/client/follows/followReleasesCheck";
 import * as Effect from "effect/Effect";
 import { waveSignedIn } from "@/sync/waveSignedIn";
 import { LibraryStore } from "@/library/LibraryStore";
-import { hideFromReleasesForYou } from "@/madeForYou/releasesForYou";
+import { rereadHiddenReleasesForYou } from "@/madeForYou/releasesForYou";
 
 import { appRuntime } from "@/library/runtime";
+import { currentLocalisation } from "@/localisation/localisation";
+import { showError } from "@/overlay/alert";
+import { showUndoToast } from "@/overlay/undoToast";
 import { freeTurnEffect, settledTurnEffect } from "@/lib/backgroundWork";
 import { namedWork } from "@/lib/stepped";
 import { dontPlayExplicit } from "@/settings/dontPlayExplicit";
@@ -55,8 +58,20 @@ export const checkFollowReleases = (
     namedWork("new-release check"),
   );
 
-export const hideRelease = (key: string) =>
-  appRuntime
-    .runPromise(Effect.flatMap(LibraryStore, (s) => s.hideFollowRelease(key)))
-    // Hidden in the feed is out of New releases for you too.
-    .then(() => hideFromReleasesForYou(key));
+/** Hides the release [key] on Home and in New releases for you; the toast's Undo brings it back. */
+export const hideRelease = async (key: string): Promise<void> => {
+  const hiddenAt = await appRuntime.runPromise(
+    Effect.flatMap(LibraryStore, (s) => s.hideFollowRelease(key)),
+  );
+  await rereadHiddenReleasesForYou();
+  if (hiddenAt === null) return;
+  const { newReleases } = currentLocalisation().strings;
+  void showUndoToast(
+    newReleases.hidden,
+    () =>
+      void appRuntime
+        .runPromise(Effect.flatMap(LibraryStore, (s) => s.unhideFollowRelease(key, hiddenAt)))
+        .then(rereadHiddenReleasesForYou)
+        .catch((error: unknown) => showError(newReleases.couldntRestore, error)),
+  );
+};
