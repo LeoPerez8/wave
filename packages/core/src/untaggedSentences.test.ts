@@ -25,6 +25,7 @@ const TRANSLATED = new Set([
   "library.goTo.name",
   "library.viewCover.title",
   "playbackText.nowPlayingValueValue.value1",
+  "playbackText.playingFromName.name",
   "playbackText.removeValueFromRecentSearches.value0",
 ]);
 /**

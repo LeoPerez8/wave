@@ -37,6 +37,7 @@ import {
   undoneQueue,
   withHeldCurrent,
   withOutdated,
+  magicPicksFollowing,
   ytTrackId,
   type LibraryChange,
   type PassOver,
@@ -83,6 +84,7 @@ import { shuffleKind } from "@/settings/shuffleKind";
 import { subscribeYtMusicEnabled, ytMusicEnabled } from "@/settings/ytMusic";
 
 import { createLibraryMeasurements } from "./libraryMeasurements";
+import { magicSession, saveMagicSession } from "./magicSessionStore";
 import { notificationStarred } from "./notificationStarState";
 import { Player, PlayerError, playbackState, positionState } from "./Player";
 import { searchPlaying } from "./playingSearch";
@@ -696,6 +698,9 @@ export const layer = Layer.effect(
         if (command.type === "playerMoved") native = { ...native, currentKey: command.key };
         const before = queueState.get();
         const reduced = yield* reduce(before, command, passOver);
+        const session = magicSession.get();
+        const followed = session && magicPicksFollowing(session, before, command);
+        if (followed !== null && followed !== session) saveMagicSession(followed);
         if (command.type === "filesStreamed")
           outdated = new Set([...outdated, ...swappedKeys(before, reduced.state)]);
         // A play offers going back to the queue the player holds (a walk's

@@ -1,9 +1,9 @@
+import { discoverMixPath, libraryPagePath } from "@wave/core";
 import { type Href } from "expo-router";
 import { router } from "@/lib/timingRouter";
 import { useState } from "react";
 
 import { openingArtist, openedArtistCover } from "./openedArtist";
-import { discoverMixDestination } from "./discoverMixDestination";
 import { keepYtPlaylistHead } from "./ytPlaylistHeads";
 
 /** What the opener knew about the album or playlist it opens, for that screen's first frame. */
@@ -21,7 +21,7 @@ let opening:
 
 const open = (screen: YtListScreen, id: string, head: YtListHead | undefined): void => {
   opening = head === undefined ? undefined : { screen, id, head };
-  router.push(`/library/${screen}/${encodeURIComponent(id)}` as Href);
+  router.push(libraryPagePath(screen, id) as Href);
 };
 
 /**
@@ -52,7 +52,7 @@ export const openYtPlaylist = (
  * `ytSongActions`).
  */
 export const ytAlbumPageHere = (pathname: string): string | null => {
-  const prefix = "/library/yt-album/";
+  const prefix = libraryPagePath("yt-album", "");
   if (!pathname.startsWith(prefix)) return null;
   const segment = pathname.slice(prefix.length);
   try {
@@ -78,7 +78,7 @@ export const useYtListHead = (screen: YtListScreen, id: string): YtListHead | un
 export const openYtArtist = (browseId: string, name?: string, cover?: string | null): void => {
   openingArtist(browseId, cover);
   const query = name === undefined || name === "" ? "" : `?name=${encodeURIComponent(name)}`;
-  router.push(`/library/yt-artist/${encodeURIComponent(browseId)}${query}` as Href);
+  router.push(`${libraryPagePath("yt-artist", browseId)}${query}` as Href);
 };
 
 /** The cover the opener drew for the artist page [browseId], read once as it mounts. */
@@ -98,7 +98,7 @@ export const YT_ARTIST_BY_NAME = "by-name";
  */
 export const openYtArtistNamed = (name: string, offline = false): void =>
   router.push(
-    `/library/yt-artist/${YT_ARTIST_BY_NAME}?name=${encodeURIComponent(name)}${offline ? "&offline=1" : ""}` as Href,
+    `${libraryPagePath("yt-artist", YT_ARTIST_BY_NAME)}?name=${encodeURIComponent(name)}${offline ? "&offline=1" : ""}` as Href,
   );
 
 /**
@@ -111,11 +111,10 @@ export const ytArtistPageHere = (
   pathname: string,
   params: { readonly name?: string | string[] },
 ): string | null => {
-  if (!pathname.startsWith("/library/yt-artist/")) return null;
+  if (!pathname.startsWith(libraryPagePath("yt-artist", ""))) return null;
   const name = Array.isArray(params.name) ? params.name[0] : params.name;
   return name === undefined || name === "" ? null : name;
 };
 
 /** Opens one of Home's saved mixes; Genre mixes now lead to Home. */
-export const openDiscoverMix = (id: string): void =>
-  router.push(discoverMixDestination(id) as Href);
+export const openDiscoverMix = (id: string): void => router.push(discoverMixPath(id) as Href);

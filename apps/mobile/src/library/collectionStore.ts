@@ -38,8 +38,10 @@ import type { RowPage } from "@wave/client/db/database";
 import {
   selectLinkRows,
   selectNamedRows,
+  selectNameOf,
   type LinkIds,
   type LinkRows,
+  type NamedKind,
   type NamedRows,
 } from "@wave/client/db/links";
 import type { TrackScope } from "@wave/client/db/tracks";
@@ -145,6 +147,8 @@ export interface CollectionStore {
     names: readonly string[],
     albumId?: number | null,
   ) => Effect.Effect<NamedRows, LibraryStoreError>;
+  /** The name alone of a playlist, artist or genre; null once it's gone (`db/links.ts`). */
+  readonly nameOf: (kind: NamedKind, id: number) => Effect.Effect<string | null, LibraryStoreError>;
 }
 
 /** The albums', artists' and genres' part of the Library store, over its shared reads and writes. */
@@ -239,6 +243,9 @@ export const collectionStore = ({ attempt }: LibraryStoreAccess): CollectionStor
         (db) => selectLinkRows(db, ids),
         (result) => Number(result.album !== null) + Number(result.artist !== null),
       ),
+
+    nameOf: (kind, id) =>
+      attempt("read what the song plays from", (db) => selectNameOf(db, kind, id)),
 
     namedRows: (names, albumId) =>
       attempt(
