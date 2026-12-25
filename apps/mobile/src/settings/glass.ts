@@ -1,5 +1,6 @@
 import {
   DEFAULT_GLASS_SETTINGS,
+  isDefaultGlassSettings,
   readGlassSettings,
   writeGlassSettings,
   type GlassSettings,
@@ -7,10 +8,19 @@ import {
 import { useSyncExternalStore } from "react";
 
 import { holdable } from "@/lib/holdable";
-import { persistedSetting, sameFields } from "@/lib/persistedSetting";
+import {
+  keepSyncedSetting,
+  persistedSetting,
+  sameFields,
+  syncedSettingValue,
+} from "@/lib/persistedSetting";
+import { currentLocalisation } from "@/localisation/localisation";
+import { showUndoToast } from "@/overlay/undoToast";
+
+const GLASS_KEY = "settings.glass";
 
 const glass = persistedSetting<GlassSettings>({
-  key: "settings.glass",
+  key: GLASS_KEY,
   synced: true,
   read: readGlassSettings,
   write: writeGlassSettings,
@@ -30,8 +40,19 @@ export const setGlassSetting = <K extends keyof GlassSettings>(
   // Read back through Core so the value lands on one of the setting's levels.
   glass.set(readGlassSettings(writeGlassSettings({ ...glass.get(), [key]: value })));
 
-/** Puts the glass back as it was before it could be tuned. */
-export const resetGlassSettings = (): void => glass.set(DEFAULT_GLASS_SETTINGS);
+/**
+ * Puts the glass back as it was before it could be tuned; the toast's Undo brings the settings
+ * back while the glass is still that.
+ */
+export const resetGlassSettings = (): void => {
+  const before = glass.get();
+  if (isDefaultGlassSettings(before)) return;
+  glass.set(DEFAULT_GLASS_SETTINGS);
+  void showUndoToast(currentLocalisation().strings.settings.defaultsRestored, () => {
+    if (isDefaultGlassSettings(readGlassSettings(syncedSettingValue(GLASS_KEY))))
+      keepSyncedSetting(GLASS_KEY, writeGlassSettings(before));
+  });
+};
 
 /** The glass settings now, outside React (the perf build's run metadata). */
 export const currentGlassSettings = glass.get;

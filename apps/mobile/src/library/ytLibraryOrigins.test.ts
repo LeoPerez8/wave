@@ -36,6 +36,7 @@ const [{ currentYtLibraryOrigins }] = await loadWithStubs<[typeof import("./ytLi
       });
     `),
     "@/log/appLog": nothing("appLog"),
+    "@/overlay/alert": nothing("showError"),
     "@/spotify/askSpotify": nothing("askSpotifyAccount"),
     "@/ytmusic/askYtMusic": nothing("askYtMusic"),
     "@/ytmusic/YtDownloads": nothing("runYtPlaylistDownloadAction"),
@@ -54,7 +55,7 @@ const [{ currentYtLibraryOrigins }] = await loadWithStubs<[typeof import("./ytLi
     ),
     "./playlists": stubModule(`
       const harness = globalThis.__ytLibraryOriginsTest;
-      export const createPlaylist = () => null, replacePlaylistSongs = () => null;
+      export const createPlaylist = () => null, replacePlaylistSongs = () => null, showReplaceUndo = () => {};
       export const currentPlaylists = async () => harness.playlists;
       export const undoablePlaylists = () => harness.undoable;
     `),

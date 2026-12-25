@@ -5,7 +5,7 @@
 import { currentLocalisation } from "@/localisation/localisation";
 import { appLog } from "@/log/appLog";
 import { showError } from "@/overlay/alert";
-import { showUndoToast } from "@/overlay/undoToast";
+import { offerUndo } from "@/overlay/undoToast";
 import { playsEdited } from "@/playback/PlayHistory";
 
 import { LibraryStore } from "./LibraryStore";
@@ -46,12 +46,10 @@ export const removePlaysWithUndo = async (ids: readonly number[]): Promise<boole
   try {
     const removed = await removePlays(ids);
     if (removed.length === 0) return false;
-    void showUndoToast(
+    void offerUndo(
       text().playsRemoved(removed.length),
-      () =>
-        void restorePlays(removed).catch((error: unknown) =>
-          showError(text().couldntRestore(removed.length), error),
-        ),
+      () => restorePlays(removed),
+      text().couldntRestore(removed.length),
     );
     return true;
   } catch (error) {

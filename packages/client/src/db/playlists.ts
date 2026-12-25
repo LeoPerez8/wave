@@ -75,7 +75,7 @@ import { storedMatchTitle } from "./playlistMatchTitles.ts";
 import { removedPlayIds } from "./playRemovals.ts";
 import { playlistAllDownloaded, selectAllDownloadedPlaylists } from "./removeDownloads.ts";
 import * as schema from "./schema.ts";
-import { stamped } from "./sync.ts";
+import { stamped, stampedOnItsOwn, stillStamped } from "./sync.ts";
 import { filePath, hasFile, inScope, songColumns, type TrackScope } from "./tracks.ts";
 import { uniqueVideosSteps, VIDEO_PAGE_ROWS, videoIdsOf, type VideoPage } from "./videoPages.ts";
 
@@ -544,14 +544,14 @@ export const appendPlaylistSongs = (
 
 /**
  * Removes the entries [itemIds] of a playlist (all of them if not given), leaving tombstones the
- * Graveyard doesn't list. Returns those that went.
+ * Graveyard doesn't list. Returns those that went, as Undo finds them.
  */
 const tombstoneEntries = (
   db: LibraryDatabase,
   playlistId: number,
   itemIds: readonly number[] | undefined,
   now: number,
-): number[] => {
+): PlaylistRemoval["entries"] => {
   const { playlistItems } = schema;
   return db
     .update(playlistItems)
@@ -563,9 +563,8 @@ const tombstoneEntries = (
         itemIds === undefined ? undefined : sql`${playlistItems.id} IN ${jsonList(itemIds)}`,
       ),
     )
-    .returning({ id: playlistItems.id })
-    .all()
-    .map((row) => row.id);
+    .returning({ itemId: playlistItems.id, changedAt: playlistItems.changedAt })
+    .all();
 };
 
 /**
@@ -587,21 +586,57 @@ export const undoPlaylistAdd = (
 /**
  * Makes a playlist hold exactly [songs], in that order (an import's
  * Replace): the same playlist, so its name and place stay. The entries it
- * held are removed (tombstones).
+ * held are removed (tombstones). Returns what Undo needs.
  */
 export const replacePlaylistSongs = (
   db: LibraryDatabase,
   playlistId: number,
   songs: readonly PlaylistSong[],
   now: number,
-): void => {
+): PlaylistReplacement =>
   db.transaction((tx) => {
     const { playlists } = schema;
-    tombstoneEntries(tx, playlistId, undefined, now);
-    placeSongs(tx, playlistId, [], 0, songs, now);
+    const entries = tombstoneEntries(tx, playlistId, undefined, now);
+    const added = placeSongs(tx, playlistId, [], 0, songs, now);
     tx.update(playlists).set({ updatedAt: now }).where(eq(playlists.id, playlistId)).run();
+    return { playlistId, entries, added };
   });
-};
+
+/** What a replace did, kept only for its toast's lifetime. */
+export interface PlaylistReplacement {
+  readonly playlistId: number;
+  /** The entries it took out, as it left them. */
+  readonly entries: PlaylistRemoval["entries"];
+  /** The entries it put in, with those its import added later. */
+  readonly added: readonly number[];
+}
+
+/**
+ * Undo of [replacements], made in that order: the entries each put in leave the playlist, past
+ * the Graveyard, and those it took out come back at their place and date, but for one changed
+ * since. What was added since stays, moved to the end.
+ */
+export const undoPlaylistReplacements = (
+  db: LibraryDatabase,
+  replacements: readonly PlaylistReplacement[],
+  now: number,
+): void =>
+  db.transaction((tx) => {
+    const { playlists } = schema;
+    // The last first: two files of one name replaced the same playlist twice.
+    for (const { playlistId, entries, added } of [...replacements].reverse()) {
+      const kept = tx
+        .select({ id: playlists.id })
+        .from(playlists)
+        .where(and(eq(playlists.id, playlistId), eq(playlists.deleted, false)))
+        .get();
+      if (kept === undefined) continue;
+      tombstoneEntries(tx, playlistId, added, now);
+      const since = orderedEntries(tx, playlistId).map(({ itemId }) => itemId);
+      restorePlaylistItems(tx, { playlistId, retainedItemIds: [], entries }, now);
+      movePlaylistItems(tx, playlistId, since, null, now);
+    }
+  });
 
 /**
  * Removes the given entries from a playlist in one go (each entry on its own,
@@ -685,7 +720,7 @@ export const restorePlaylistItems = (
             eq(playlistItems.id, itemId),
             eq(playlistItems.playlistId, playlistId),
             eq(playlistItems.deleted, true),
-            eq(playlistItems.changedAt, changedAt),
+            stillStamped(playlistItems, changedAt),
           ),
         )
         .get();
@@ -2188,7 +2223,7 @@ export const renamePlaylist = (db: LibraryDatabase, id: number, name: string, no
 export const deletePlaylist = (db: LibraryDatabase, id: number, now: number): number[] =>
   db.transaction((tx) => {
     const { playlists } = schema;
-    const itemIds = tombstoneEntries(tx, id, undefined, now);
+    const itemIds = tombstoneEntries(tx, id, undefined, now).map(({ itemId }) => itemId);
     tx.update(playlists)
       .set({ deleted: true, updatedAt: now, ...stamped(playlists, now) })
       .where(and(eq(playlists.id, id), livePlaylist))
@@ -2446,38 +2481,85 @@ export const restoreGraveyardItem = (
     );
   });
 
+/** What forgetting Graveyard songs did, kept only for its toast's lifetime. */
+export interface GraveyardForgotten {
+  readonly playlistId: number;
+  readonly entries: readonly {
+    readonly itemId: number;
+    /** When the song was removed from the playlist. */
+    readonly removedAt: number;
+    /** The forgetting's own stamp: an entry with another has changed since. */
+    readonly changedAt: number;
+  }[];
+}
+
 /**
  * Forgets a song's removal history (all of it when itemId is omitted; Core's
- * `graveyardRemovalsOf`), keeping tombstones for sync.
+ * `graveyardRemovalsOf`), keeping tombstones for sync. Returns what Undo needs.
  */
 export const forgetGraveyardItems = (
   db: LibraryDatabase,
   playlistId: number,
   itemId: number | undefined,
   now: number,
-): void =>
+): GraveyardForgotten =>
   db.transaction((tx) => {
     const { playlistItems } = schema;
+    let which: SQL | undefined;
+    if (itemId !== undefined) {
+      const target = selectPlaylistGraveyard(tx, playlistId).find((e) => e.itemId === itemId);
+      if (target === undefined) return { playlistId, entries: [] };
+      const ids = graveyardRemovalsOf(removedEntries(tx, playlistId), target).map((e) => e.itemId);
+      which = sql`${playlistItems.id} IN ${jsonList(ids)}`;
+    }
     const removed = and(
       eq(playlistItems.playlistId, playlistId),
       eq(playlistItems.deleted, true),
       isNotNull(playlistItems.removedAt),
+      which,
     );
-    const forget = (which: typeof removed) =>
+    // Read first: the update answers with what it wrote.
+    const removedAt = new Map(
       tx
-        .update(playlistItems)
-        .set({ removedAt: null, ...stamped(playlistItems, now) })
-        .where(which)
+        .select({ itemId: playlistItems.id, removedAt: playlistItems.removedAt })
+        .from(playlistItems)
+        .where(removed)
+        .all()
+        .map((row) => [row.itemId, row.removedAt]),
+    );
+    const entries = tx
+      .update(playlistItems)
+      .set({ removedAt: null, ...stamped(playlistItems, now) })
+      .where(removed)
+      .returning({ itemId: playlistItems.id, changedAt: playlistItems.changedAt })
+      .all()
+      .map((row) => ({ ...row, removedAt: removedAt.get(row.itemId) ?? now }));
+    return { playlistId, entries };
+  });
+
+/**
+ * Undo of [forgotten]: each entry is back in the Graveyard with its removal's date, on
+ * every device and for every member. Stamped just after the forgetting, so a change made since
+ * wins, pulled already or not: a song another member restored stays in the playlist.
+ */
+export const undoForgetGraveyardItems = (
+  db: LibraryDatabase,
+  forgotten: GraveyardForgotten,
+): void =>
+  db.transaction((tx) => {
+    const { playlistItems } = schema;
+    for (const { itemId, removedAt, changedAt } of forgotten.entries)
+      tx.update(playlistItems)
+        .set({ removedAt, ...stampedOnItsOwn(playlistItems) })
+        .where(
+          and(
+            eq(playlistItems.id, itemId),
+            eq(playlistItems.deleted, true),
+            isNull(playlistItems.removedAt),
+            stillStamped(playlistItems, changedAt),
+          ),
+        )
         .run();
-    if (itemId === undefined) {
-      forget(removed);
-      return;
-    }
-    const target = selectPlaylistGraveyard(tx, playlistId).find((e) => e.itemId === itemId);
-    if (target === undefined) return;
-    const ids = graveyardRemovalsOf(removedEntries(tx, playlistId), target).map((e) => e.itemId);
-    for (let i = 0; i < ids.length; i += INSERT_CHUNK)
-      forget(and(removed, inArray(playlistItems.id, ids.slice(i, i + INSERT_CHUNK))));
   });
 
 /** How many of the songs Add to Playlist checks per statement: every selection is checked, in batches. */

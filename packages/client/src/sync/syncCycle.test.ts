@@ -42,8 +42,18 @@ import { listeningHistory } from "../db/listeningHistory.ts";
 import { deletePlaylists, undoPlaylistsDeletion } from "../db/playlistDeletion.ts";
 import { removeDislikes, restoreDislikes, selectDislikes, setDislikes } from "../db/dislikes.ts";
 import { stampLook, stampLooksKept, stampPreference } from "../db/sync.ts";
-import { countFollows, removeFollow, saveFollow, selectFollow } from "../db/follows.ts";
-import { hideFollowRelease, readFollowReleases } from "../db/followReleases.ts";
+import {
+  countFollows,
+  removeFollow,
+  restoreFollow,
+  saveFollow,
+  selectFollow,
+} from "../db/follows.ts";
+import {
+  hideFollowRelease,
+  readFollowReleases,
+  unhideFollowRelease,
+} from "../db/followReleases.ts";
 import { markShowNotified, readFollowShows } from "../db/followShows.ts";
 import {
   dismissFollowSuggestion,
@@ -54,15 +64,19 @@ import {
   addToPlaylist,
   createPlaylist,
   deletePlaylist,
+  forgetGraveyardItems,
   linkPlaylistEntries,
   movePlaylistItem,
   removePlaylistItems,
+  replacePlaylistSongs,
   restoreGraveyardItem,
   restorePlaylistItems,
   selectPlaylistGraveyard,
   renamePlaylist,
   selectPlaylist,
   selectPlaylists,
+  undoForgetGraveyardItems,
+  undoPlaylistReplacements,
 } from "../db/playlists.ts";
 import { saveImportedPlays } from "../db/blackPlayer.ts";
 import { listFavoriteEntries } from "../db/favoritesList.ts";
@@ -813,6 +827,110 @@ describe("syncCycle", () => {
     assert.equal(markShowNotified(b.db, "G5vYZ9Ma1Jb5U", b.now()), false);
     assert.equal((await b.sync()).pushed, 0);
   });
+
+  test("Undo of a hidden release reaches the other phone, unless that one hid it since", async () => {
+    const service = testSyncService();
+    const a = await phone(service);
+    const b = await phone(service);
+    const hiddenAt = hideFollowRelease(a.db, "deezer:1", a.now())!;
+    await a.sync();
+    await b.sync();
+    unhideFollowRelease(a.db, "deezer:1", hiddenAt);
+    await a.sync();
+    await b.sync();
+    assert.deepEqual(readFollowReleases(b.db).hidden, []);
+
+    const again = hideFollowRelease(a.db, "deezer:2", a.now())!;
+    // Not pulled here yet when Undo is tapped.
+    hideFollowRelease(b.db, "deezer:2", again + 500);
+    await b.sync();
+    unhideFollowRelease(a.db, "deezer:2", again);
+    await a.sync();
+    await b.sync();
+    assert.deepEqual(readFollowReleases(a.db).hidden, ["deezer:2"]);
+    assert.deepEqual(readFollowReleases(b.db).hidden, ["deezer:2"]);
+  });
+
+  for (const ahead of [false, true])
+    describe(`Undo after a push, the phone's clock ${ahead ? "ahead" : "right"}`, () => {
+      const setUp = async () => {
+        let serviceClock = 1_000_000;
+        const service = testSyncService({ now: () => (serviceClock += 100) });
+        const a = await phone(service);
+        const b = await phone(service);
+        for (let tick = 0; ahead && tick < 5_000; tick++) a.now();
+        const { playlistId } = createPlaylist(
+          a.db,
+          "Drive",
+          ["Airbag", "Lucky"].map((title) => ({ source: "library", trackId: a.track(title) })),
+          a.now(),
+        );
+        saveFollow(a.db, { name: "ABBA" }, "shows", a.now());
+        const lucky = selectPlaylist(a.db, playlistId)!.items[1]!.itemId;
+        removePlaylistItems(a.db, playlistId, [lucky], a.now());
+        await a.sync();
+        await b.sync();
+        const follow = selectFollow(a.db, "ABBA")!;
+        const unfollowedAt = removeFollow(a.db, "ABBA", a.now())!;
+        const hiddenAt = hideFollowRelease(a.db, "deezer:1", a.now())!;
+        const forgotten = forgetGraveyardItems(a.db, playlistId, undefined, a.now());
+        const replaced = replacePlaylistSongs(a.db, playlistId, [], a.now());
+        await a.sync();
+        await b.sync();
+        const graveyard = (db: TestDatabase) =>
+          selectPlaylistGraveyard(db, selectPlaylists(db)[0]!.id).length;
+        assert.equal(graveyard(b.db), 0);
+        return {
+          a,
+          b,
+          graveyard,
+          /** A change made by hand on b now, by the service's clock. */
+          at: () => (serviceClock += 100),
+          undo: () => {
+            const undone = [
+              restoreFollow(a.db, follow, unfollowedAt),
+              unhideFollowRelease(a.db, "deezer:1", hiddenAt),
+            ];
+            undoForgetGraveyardItems(a.db, forgotten);
+            undoPlaylistReplacements(a.db, [replaced], a.now());
+            return undone;
+          },
+        };
+      };
+
+      test("brings back what the action took, on both phones", async () => {
+        const { a, b, graveyard, undo } = await setUp();
+        assert.deepEqual(undo(), [true, true]);
+        await a.sync();
+        await b.sync();
+        for (const { db } of [a, b]) {
+          assert.equal(selectFollow(db, "ABBA")?.level, "shows");
+          assert.deepEqual(readFollowReleases(db).hidden, []);
+          assert.equal(graveyard(db), 1);
+          assert.deepEqual(playlistTitles(db), [{ name: "Drive", songs: ["Airbag"] }]);
+        }
+      });
+
+      for (const pulled of [true, false])
+        test(`leaves the other phone's newer change, ${pulled ? "pulled" : "not pulled yet"}`, async () => {
+          const { a, b, at, undo } = await setUp();
+          saveFollow(b.db, { name: "ABBA" }, "releases", at());
+          // Shown and hidden again there.
+          b.db
+            .update(schema.hiddenFollowReleases)
+            .set({ changedAt: at(), phoneId: "b", pushed: false })
+            .run();
+          await b.sync();
+          if (pulled) await a.sync();
+          assert.deepEqual(undo(), pulled ? [false, false] : [true, true]);
+          await a.sync();
+          await b.sync();
+          for (const { db } of [a, b]) {
+            assert.equal(selectFollow(db, "ABBA")?.level, "releases");
+            assert.deepEqual(readFollowReleases(db).hidden, ["deezer:1"]);
+          }
+        });
+    });
 
   test("signing out keeps follows on the phone, and signing in again merges them", async () => {
     const service = testSyncService();

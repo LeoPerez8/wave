@@ -104,8 +104,19 @@ export const holdReleasesForYou = (): void => {
   running = new Promise(() => {});
 };
 
-/** Takes the release [key], just hidden in the follow feed, out of the kept list too. */
-export const hideFromReleasesForYou = (key: string): void => {
-  const now = kept.get();
-  if (now !== null && !now.hidden.includes(key)) kept.set({ ...now, hidden: [...now.hidden, key] });
+/**
+ * Gives the kept list the follow feed's hidden releases as they are now: after a Hide, its Undo
+ * and a change from the Wave account.
+ */
+export const rereadHiddenReleasesForYou = async (): Promise<void> => {
+  if (kept.get() === null) return;
+  try {
+    const { hidden } = await appRuntime.runPromise(
+      Effect.flatMap(LibraryStore, (store) => store.followReleaseCache),
+    );
+    const now = kept.get();
+    if (now !== null) kept.set({ ...now, hidden });
+  } catch (error) {
+    console.warn("[wave] New releases for you couldn't read the hidden releases", error);
+  }
 };

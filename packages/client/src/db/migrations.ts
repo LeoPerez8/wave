@@ -1981,6 +1981,16 @@ END;`;
 // #2712: how many times in a row a song's release date requests failed.
 const m0104 = `ALTER TABLE release_answers ADD failures integer;`;
 
+// Images removed from playlists while Undo shows (`schema.ts`'s `removedPlaylistImages`).
+const m0106 = `CREATE TABLE removed_playlist_images (
+  id integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+  playlist_id integer NOT NULL,
+  image_path text,
+  image_thumb_path text,
+  image_original_path text,
+  image_framing text
+);`;
+
 /** A migration's step, run in its transaction. */
 type Step = (db: LibraryDatabase) => void;
 
@@ -2152,6 +2162,7 @@ export default {
       { idx: 103, when: 1_800_705_600_000, tag: "0103_release_videos", breakpoints: true },
       { idx: 104, when: 1_800_792_000_000, tag: "0104_release_failures", breakpoints: true },
       { idx: 105, when: 1_800_878_400_000, tag: "0105_song_list_revision", breakpoints: true },
+      { idx: 106, when: 1_800_964_800_000, tag: "0106_removed_playlist_images", breakpoints: true },
     ],
   },
   migrations: {
@@ -2261,5 +2272,6 @@ export default {
     m0103,
     m0104,
     m0105: mSongListRevision,
+    m0106,
   },
 };
