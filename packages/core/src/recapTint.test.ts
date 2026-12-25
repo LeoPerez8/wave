@@ -65,6 +65,45 @@ describe("recapTint", () => {
   });
 });
 
+describe("a field's turn", () => {
+  /** The search as first written: every turn tried on the band colour, through hex. */
+  const searched = (colour: string, hue: number): number => {
+    let best = 0;
+    let bestGap = Number.POSITIVE_INFINITY;
+    for (let turn = -179; turn <= 180; turn += 1) {
+      const turned = hexToHsv(applyColourMatrix(colour, hueRotateMatrix(turn))).h;
+      const gap = Math.abs(((turned - hue + 540) % 360) - 180);
+      if (gap < bestGap) {
+        best = turn;
+        bestGap = gap;
+      }
+    }
+    return best;
+  };
+
+  test("is the one the whole search finds, for every field and hues all round the wheel", () => {
+    for (const field of ["summary", "artist", "album"] as const)
+      for (let hue = 0; hue < 360; hue += 3) {
+        const ink = hsvToHex({ h: hue, s: 0.7, v: 0.85 });
+        const tint = recapTint(field, { accent: ink, highlight: ink });
+        assert.equal(
+          tint.rotation,
+          searched(RECAP_FIELD_COLOURS[field], tint.hue),
+          `${field} at ${hue}`,
+        );
+      }
+  });
+
+  test("is found without trying the turns again (#2691)", (context) => {
+    const theme = { accent: "#7aaef5", highlight: "#e8c454" };
+    recapTint("summary", theme);
+    const cos = context.mock.method(Math, "cos");
+    recapTint("summary", theme);
+    recapTint("summary", { accent: "#f08cb0", highlight: teal });
+    assert.equal(cos.mock.callCount(), 0, "Stats asks for each tile it draws, on every open");
+  });
+});
+
 describe("Recap fields", () => {
   test("posters run summary, artist, album; months take the summary field and years the artist's", () => {
     assert.deepEqual([0, 1, 2].map(recapPosterField), ["summary", "artist", "album"]);
