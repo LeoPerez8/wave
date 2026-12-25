@@ -1805,6 +1805,7 @@ export {
   deezerFollowUps,
   fixLookups,
   fixServices,
+  withGenreDecided,
   lookupsUnreachable,
   unreachableServices,
   lrclibCandidates,
@@ -3083,6 +3084,7 @@ export { GENRE_HINT_WEIGHT, songGenreWeights } from "./genreWeights.ts";
 export type { SongGenreWeight } from "./genreWeights.ts";
 export { GENRE_NAMES_WITHOUT_CLAIM, sourceGenreLabels } from "./genreSourceNames.ts";
 export { artistSupportsGenre } from "./artistGenreSupport.ts";
+export { isBroadGenre, isSameGenreLabel } from "./broadGenres.ts";
 export { healthAppleSearchQueries, healthAppleRecording } from "./healthAppleRecording.ts";
 export {
   APPLE_SEARCH_REQUEST_GAP_MS,
@@ -3106,6 +3108,7 @@ export {
   GENRE_HOST_PAUSE_MS,
   GENRE_HOST_READY,
   GENRE_SOURCES,
+  LAST_FM_YEAR,
   WIKIDATA_GENRE_SOURCE,
   classifyGenre,
   genreArtistIds,
@@ -3119,6 +3122,7 @@ export {
   genrePassOrder,
   genreRecordingKey,
   shownGenresOf,
+  withoutGenres,
 } from "./genreClassification.ts";
 export type {
   AppleArtistGenreFinding,
@@ -3130,6 +3134,7 @@ export type {
   GenreRecording,
   GenreSourceAnswer,
   GenreSourceVersion,
+  LastFmSong,
 } from "./genreClassification.ts";
 export {
   catalogueArtistOf,
@@ -3176,6 +3181,7 @@ export type {
   GenreEvidenceScope,
   GenreEvidenceUsed,
   GenreOutcome,
+  PreciseGenre,
 } from "./genreEvidence.ts";
 export {
   GENRE_AFFINITY_THRESHOLD,

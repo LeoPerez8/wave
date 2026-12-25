@@ -1994,6 +1994,23 @@ CREATE TABLE genre_artist_answers (
   PRIMARY KEY (catalogue, artist_id, source)
 );`;
 
+// #2812: the genre each Library song has beside its own, confirmed or probable.
+const m0107 = `CREATE TABLE track_genre_decisions (
+  track_id integer PRIMARY KEY NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
+  recording text NOT NULL,
+  rules text NOT NULL,
+  own text,
+  genre_key text,
+  genre text,
+  confirmed integer NOT NULL,
+  origin text,
+  replaces_tag integer NOT NULL
+);
+--> statement-breakpoint
+CREATE INDEX track_genre_decisions_genre_idx ON track_genre_decisions (genre_key, track_id);
+--> statement-breakpoint
+CREATE INDEX track_genre_decisions_recording_idx ON track_genre_decisions (recording);`;
+
 /** A migration's step, run in its transaction. */
 type Step = (db: LibraryDatabase) => void;
 
@@ -2166,6 +2183,7 @@ export default {
       { idx: 104, when: 1_800_792_000_000, tag: "0104_release_failures", breakpoints: true },
       { idx: 105, when: 1_800_878_400_000, tag: "0105_song_list_revision", breakpoints: true },
       { idx: 106, when: 1_800_964_800_000, tag: "0106_genre_artist_answers", breakpoints: true },
+      { idx: 107, when: 1_801_051_200_000, tag: "0107_track_genre_decisions", breakpoints: true },
     ],
   },
   migrations: {
@@ -2276,5 +2294,6 @@ export default {
     m0104,
     m0105: mSongListRevision,
     m0106,
+    m0107,
   },
 };

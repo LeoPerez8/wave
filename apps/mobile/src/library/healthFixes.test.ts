@@ -8,7 +8,12 @@ test("Health retries a miss once and counts a successful file once across runs",
     encodeURIComponent(`
     import * as Effect from ${JSON.stringify(import.meta.resolve("effect/Effect"))};
     import { catalogueOf } from ${JSON.stringify(import.meta.resolve("@wave/core"))};
-    export const appRuntime = Effect, LibraryStore = {}, AppState = {}, router = {};
+    export const decided = {genre: null, asked: []};
+    export const LibraryStore = Effect.succeed({confirmedGenre: ({path, lookUp}) => {
+      decided.asked.push([path, lookUp()]);
+      return Effect.succeed(decided.genre);
+    }});
+    export const appRuntime = Effect, AppState = {}, router = {};
     export const currentLocalisation = () => ({strings: catalogueOf("en")});
     export const soundDemand = {fix(){}};
     export const Storage = {async getItem(){return null}, removeItemSync(){}, async removeItem(){}};
@@ -100,8 +105,20 @@ test("Health retries a miss once and counts a successful file once across runs",
     hasLyrics: true,
     year: 2020,
   };
-  const local = await Effect.runPromise(lookUpLyricsAndGenre(korn, korn, true));
-  assert.equal(local.genre, "Nu Metal");
+  const { decided, writtenGenres } = (await import(boundary)) as {
+    decided: { genre: string | null; asked: [string, boolean][] };
+    writtenGenres: string[];
+  };
+  // A probable genre is decided as none: nothing is written, and no service is asked for one.
+  await api.fixSongs([{ ...korn, path: "5.mp3" }], "health");
+  assert.deepEqual(writtenGenres, []);
+  decided.genre = "Nu Metal";
+  await api.fixSongs([{ ...korn, path: "5.mp3" }], "health");
+  assert.deepEqual(writtenGenres.splice(0), ["Nu Metal"]);
+  assert.deepEqual(decided.asked.splice(0), [
+    ["5.mp3", true],
+    ["5.mp3", true],
+  ]);
   assert.equal(calls, beforeLocal);
   const { healthGenreUpdates } = await import("@wave/client/genreClassifier");
   const tagged = { ...korn, genre: "Rock", path: "complete.mp3" };
@@ -113,53 +130,17 @@ test("Health retries a miss once and counts a successful file once across runs",
     { ...tagged, title: "Freak on a Leash (Remix)" },
   ]);
   assert.deepEqual(
-    updated.map((file) => file.lastFmReplacement),
+    updated.map((file) => file.genreReplacement),
     ["Nu Metal", undefined, undefined, undefined, undefined],
   );
   await api.fixSongs([updated[0]!], "health");
-  assert.deepEqual((await import(boundary)).writtenGenres, ["Nu Metal"]);
+  assert.deepEqual(writtenGenres, ["Nu Metal"]);
+  assert.deepEqual(decided.asked, [], "a replaced tag is already decided");
   assert.equal(calls, beforeLocal);
-  const hosts: string[] = [];
-  const hit = {
-    wrapperType: "track",
-    kind: "song",
-    trackId: 3,
-    trackName: korn.title,
-    artistName: "Korn",
-    trackTimeMillis: korn.durationMs,
-    primaryGenreName: "Metal",
-  };
-  t.mock.method(globalThis, "fetch", async (url: string) => {
-    hosts.push(new URL(url).hostname);
-    return Response.json({
-      results: [
-        { ...hit, collectionName: korn.album, trackNumber: 1, discNumber: 2 },
-        {
-          ...hit,
-          trackId: 4,
-          collectionName: "Compilation",
-          trackNumber: 1,
-          discNumber: 2,
-          primaryGenreName: "Rock",
-        },
-      ],
-    });
-  });
-  const recent = await Effect.runPromise(
-    lookUpLyricsAndGenre(korn, { ...korn, year: 2021, discNumber: 2 }, true),
-  );
-  assert.equal(recent.genre, "Metal");
-  assert.deepEqual(hosts, ["itunes.apple.com"]);
   for (const album of ["Album", "Album (Deluxe)", null]) {
     const queries: string[] = [];
     t.mock.method(globalThis, "fetch", async (url: string) => {
       const u = new URL(url);
-      if (u.hostname === "itunes.apple.com") {
-        const match = { ...hit, trackName: song.title, artistName: song.artist };
-        return Response.json({
-          results: [match, { ...match, trackId: 4, primaryGenreName: "Dance" }],
-        });
-      }
       if (u.pathname === "/album/1")
         return Response.json({ id: 1, genres: { data: [{ name: "Pop" }] } });
       if (u.pathname === "/album/2") return Response.json({ id: 2, release_date: "1998-05-01" });
@@ -181,7 +162,7 @@ test("Health retries a miss once and counts a successful file once across runs",
     const result = await Effect.runPromise(
       lookUpLyricsAndGenre(song, { ...song, hasLyrics: true, genre: null, year: null }, true),
     );
-    assert.equal(result.genre, "Pop");
+    assert.equal(result.genre, null, "Deezer's genre is only probable");
     assert.equal(result.year, album === "Album" ? 1998 : null);
     assert.deepEqual(queries, ["Artist Song", "Song Artist Album"]);
   }

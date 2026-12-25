@@ -773,16 +773,21 @@ export type TagLookup<A> = { readonly ok: true; readonly value: A } | { readonly
  * couldn't be reached found nothing, and what the other found is kept. A
  * service Fix Song didn't ask (null: nothing it could say was missing) found
  * nothing too. Null (a failed lookup, which counts towards
- * `lookupsUnreachable`) only when no service asked answered.
+ * `lookupsUnreachable`) only when no service asked answered. Deezer's album genre is left out: it
+ * is only probable, so no file gets it (`classifyGenre`).
  */
 export const settledTags = (
   lyrics: TagLookup<FoundLyrics | null> | null,
   deezer: TagLookup<DeezerTags | null> | null,
 ): FoundTags | null => {
-  if (lyrics?.ok !== true && deezer?.ok !== true) return null;
+  if ((lyrics !== null || deezer !== null) && lyrics?.ok !== true && deezer?.ok !== true)
+    return null;
+  const { genres: _probable, ...tags } =
+    (deezer?.ok === true ? deezer.value : null) ?? NOTHING_FROM_DEEZER;
   return {
     lyrics: lyrics?.ok === true ? lyrics.value : null,
-    ...((deezer?.ok === true ? deezer.value : null) ?? NOTHING_FROM_DEEZER),
+    ...tags,
+    genre: null,
     deezerAnswered: deezer?.ok === true,
   };
 };
@@ -884,8 +889,11 @@ export interface IndexedPlace {
 
 /** What the Library index knows about the tags a lookup finds. */
 export interface IndexedTags extends IndexedLyricsAndGenre, IndexedPlace {
-  /** Only set for an existing, different genre on a Library Health file. */
-  readonly lastFmReplacement?: string | undefined;
+  /**
+   * Only on a Library Health file: the genre to offer in place of the one it has, either a Last.fm
+   * label that fits the artist or the confirmed one of a song Wave tagged wrongly.
+   */
+  readonly genreReplacement?: string | null | undefined;
   /**
    * Its advisory tag's flag (Core's `explicitFromAdvisory`): unknown when it
    * was never checked, which Fix Song fills in from Deezer's match.
@@ -937,7 +945,7 @@ const lacksCover = (song: IndexedTags): boolean =>
  * and only they are fixed.
  */
 export const canFixSong = (song: IndexedTags): boolean =>
-  !!song.lastFmReplacement ||
+  !!song.genreReplacement ||
   !song.hasLyrics ||
   lacksGenre(song) ||
   lacksPlace(song) ||
@@ -985,7 +993,7 @@ export const songLacks = (
   readonly place: boolean;
 } => ({
   cover: lacksCover(song),
-  genre: !!song.lastFmReplacement || lacksGenre(song),
+  genre: !!song.genreReplacement || lacksGenre(song),
   lyrics: !song.hasLyrics,
   place: lacksPlace(song),
 });
@@ -1028,6 +1036,13 @@ export const fixLookups = (
   lyrics: !song.hasLyrics,
   deezer: lacksGenre(song) || lacksPlace(song) || lacksFlag(song) || lacksCover(song),
 });
+
+/**
+ * [song] as LRCLIB and Deezer are asked about it: never for its genre, which Wave decides from
+ * every source (`classifyGenre`) and writes only once confirmed.
+ */
+export const withGenreDecided = <S extends IndexedTags>(song: S): S =>
+  lacksGenre(song) ? { ...song, genre: "decided apart" } : song;
 
 /** The services Fix Song asks about [song] (`fixLookups`), LRCLIB first. */
 export const fixServices = (song: IndexedTags): FixSongsService[] => {

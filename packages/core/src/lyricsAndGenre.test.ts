@@ -720,10 +720,11 @@ describe("settledTags", () => {
   } as const;
   const failedLookup = { ok: false } as const;
 
-  test("is what LRCLIB and Deezer found together", () => {
+  test("is what LRCLIB and Deezer found together, without Deezer's probable genre", () => {
     assert.deepEqual(settledTags({ ok: true, value: lyrics }, { ok: true, value: deezer }), {
       lyrics,
       ...deezer,
+      genre: null,
       deezerAnswered: true,
     });
   });
@@ -737,6 +738,7 @@ describe("settledTags", () => {
     assert.deepEqual(settledTags(failedLookup, { ok: true, value: deezer }), {
       lyrics: null,
       ...deezer,
+      genre: null,
       deezerAnswered: true,
     });
   });
@@ -756,6 +758,7 @@ describe("settledTags", () => {
     assert.deepEqual(settledTags(null, { ok: true, value: deezer }), {
       lyrics: null,
       ...deezer,
+      genre: null,
       deezerAnswered: true,
     });
     assert.deepEqual(settledTags({ ok: true, value: lyrics }, null), {

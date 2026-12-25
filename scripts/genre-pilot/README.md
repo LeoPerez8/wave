@@ -298,6 +298,9 @@ network is replaced by recorded answers. It prints totals only, for the sample's
 the classifier's ("branch"), and writes them to `report.json`. An error names its kind, never a row or
 a path. On 10,890 songs it takes about a minute on an idle machine.
 
+A song's genres are its own and the one stored beside them, confirmed or probable. Add
+`--without-deezer-genres` to measure Deezer telling only who the artist is.
+
 A request with no recorded answer fails its lookup, so the song counts as undecided and never as a
 miss. The run prints those requests by host and lists them in `missing-requests.json`. An artist
 lookup is asked only after a track lookup answers, so recording takes a few rounds: answer the list,

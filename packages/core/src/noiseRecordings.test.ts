@@ -150,7 +150,7 @@ describe("the Noise category", () => {
   test("a song without a genre is confirmed as Noise, asking nothing, whatever Apple said", () => {
     for (const answers of [[], [appleSays("Ambiente")]]) {
       const { decision, ask } = classifyGenre({ recording: NIGHT, answers });
-      assert.deepEqual(shownGenresOf(decision), ["Noise"]);
+      assert.deepEqual(shownGenresOf(decision), [NOISE_FAMILY.name]);
       assert.equal(decision.reason, "noise");
       assert.deepEqual(ask, []);
     }
@@ -168,7 +168,9 @@ describe("the Noise category", () => {
 
   test("it is outside the music families and named by the catalogue", () => {
     assert.ok(!GENRE_FAMILIES.some((family) => family.key === NOISE_FAMILY.key));
-    assert.deepEqual(genreFamily("Noise"), NOISE_FAMILY);
+    assert.deepEqual(genreFamily(NOISE_FAMILY.name), NOISE_FAMILY);
+    // A file's own "Noise" tag is a listener's music genre, not this category.
+    assert.notEqual(genreFamily("Noise")?.key, NOISE_FAMILY.key);
     assert.equal(genreFamilyName(NOISE_FAMILY.name, catalogueOf("en")), "Noise");
     assert.equal(genreFamilyName(NOISE_FAMILY.name, catalogueOf("pt-BR")), "Ruído");
   });
@@ -199,7 +201,7 @@ describe("Noise in what Wave picks", () => {
   const sources = {
     pages: [{ id: "r", artists: ["Seed"], songs: [streamed("hum", "Hum"), streamed("tune", "B")] }],
     library: [magicSong("1", "Seed", NOISE), magicSong("2", "Seed", "rock")],
-    streamGenresOf: (id: string) => (id === "hum" ? { genres: ["Noise"] } : null),
+    streamGenresOf: (id: string) => (id === "hum" ? { genres: [NOISE_FAMILY.name] } : null),
   };
   const ranked = (profile: ReadonlyMap<string, number> | null) =>
     rankRadioSongs({ artists: ["Seed"], profile }, sources, { faithfulness: 5 }).map(
@@ -258,7 +260,7 @@ describe("Noise in what Wave picks", () => {
     artistIds: [(at % 2) + 1],
     durationMs: 200_000,
     addedAt: at,
-    genre: at % 2 === 0 ? "Noise" : "Metal",
+    genre: at % 2 === 0 ? NOISE_FAMILY.name : "Metal",
   }));
 
   test("no Genre mix or Artist mix grows from it, and DJ's grid shows no noise artist", () => {

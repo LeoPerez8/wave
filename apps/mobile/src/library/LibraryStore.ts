@@ -88,7 +88,11 @@ import {
 } from "@wave/client/db/releaseDates";
 import { streamGenres, streamedSongGenres } from "@wave/client/db/streamedGenres";
 import { streamGenreHints } from "@wave/client/db/genreClassifications";
-import type { GenrePass } from "@wave/client/genreClassifier";
+import {
+  confirmedTrackGenre,
+  type ConfirmedTrackGenreOptions,
+  type GenrePass,
+} from "@wave/client/genreClassifier";
 import { startPhoneGenres, type PhoneGenresOptions } from "./phoneGenres";
 import {
   pendingDjMoodSongs,
@@ -2310,6 +2314,10 @@ export class LibraryStore extends Context.Service<
      * read and write it makes waits for a free turn (`options.turn`).
      */
     readonly startGenres: (options: Omit<PhoneGenresOptions, "db">) => Effect.Effect<GenrePass>;
+    /** The genre Fix Songs writes into a file without one: the confirmed one, or null. */
+    readonly confirmedGenre: (
+      options: Omit<ConfirmedTrackGenreOptions, "db">,
+    ) => Effect.Effect<string | null, LibraryStoreError>;
     readonly graphRadios: Effect.Effect<ReturnType<typeof graphRadios>, LibraryStoreError>;
     readonly graphSimilarPage: (
       after: string | null,
@@ -4010,6 +4018,11 @@ const make = Effect.gen(function* () {
     streamGenres: (videoIds) =>
       attempt("read streamed songs' genres for Magic Queue", (db) => streamGenres(db, videoIds)),
     startGenres: (options) => Effect.promise(() => startPhoneGenres({ ...options, db })),
+    confirmedGenre: (options) =>
+      Effect.tryPromise({
+        try: () => confirmedTrackGenre({ ...options, db }),
+        catch: (cause) => new LibraryStoreError({ operation: "decide a song's genre", cause }),
+      }),
     graphRadios: attempt("read Home's mix catalog radios", (db) => graphRadios(db)),
     graphRadioPage: (after) =>
       attempt("read a graph radio page", (db) => graphRadioPage(db, after)),

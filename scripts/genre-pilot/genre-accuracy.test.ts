@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { splitCredit, type GenreDecision } from "../../packages/core/src/index.ts";
+import {
+  splitCredit,
+  type GenreDecision,
+  type PreciseGenre,
+} from "../../packages/core/src/index.ts";
 import {
   branchGenres,
   fitOf,
@@ -111,14 +115,21 @@ const decision = (over: Partial<GenreDecision>): GenreDecision => ({
   ...over,
 });
 
-test("the branch's genres are the confirmed and the probable ones, and a kept tag as it was", () => {
-  const replayed = (of: SampleSong, it: GenreDecision) =>
-    branchGenres({ song: of, decision: it, incomplete: false }).genres;
+test("the branch's genres are the song's own and the one beside them, and a kept tag as it was", () => {
+  const replayed = (of: SampleSong, it: GenreDecision, beside: PreciseGenre | null = null) =>
+    branchGenres({ song: of, decision: it, beside, incomplete: false }).genres;
+  const rock = { genre: "Rock", confirmed: false, origin: "wikidata-artist" };
   const tagged = song({ genre: "Rock; Folk" });
   assert.deepEqual(replayed(tagged, decision({ genres: ["Rock", "Folk"] })), ["Rock; Folk"]);
   assert.deepEqual(todaysGenres(tagged).genres, ["Rock; Folk"]);
   const probable = decision({ outcome: "provisional", reason: "artistOnly" });
-  assert.deepEqual(replayed(song(), probable), ["Rock"]);
+  assert.deepEqual(replayed(song(), probable, rock), ["Rock"]);
+  assert.deepEqual(replayed(song({ genre: "Pop" }), decision({ genres: ["Pop"] }), rock), [
+    "Pop",
+    "Rock",
+  ]);
+  const given = { song: song(), decision: probable, beside: rock, incomplete: false };
+  assert.equal(branchGenres(given).fromArtist, true);
   assert.deepEqual(replayed(song(), { ...probable, outcome: "conflicting" }), []);
 });
 

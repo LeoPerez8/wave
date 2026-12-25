@@ -23,6 +23,7 @@ import {
   healthCreditConfirmed,
   healthAlbumMatch,
   songLacks,
+  withGenreDecided,
   sourceGenreLabels,
   lrclibCandidates,
   lrclibSearchUrl,
@@ -215,7 +216,8 @@ export const createLookups = (
   return {
     findLyrics,
     findDeezerTags,
-    lookUp: async (song, has = HAS_NOTHING) => {
+    lookUp: async (song, given = HAS_NOTHING) => {
+      const has = withGenreDecided(given);
       const ask = fixLookups(has);
       const [lyrics, deezer] = await Promise.all([
         ask.lyrics ? settle((signal) => findLyrics(song, signal)) : null,

@@ -1,13 +1,15 @@
 /**
  * A recording's genre decided from its evidence (spec #2079, the genre evidence pilot).
  * The listener's own choice comes first: a manual primary, then a valid file tag. Without one,
- * catalog claims decide: a reliable source for the exact recording, or two independent sources
- * agreeing on the genre and the exact album edition, confirm; one album source or artist
- * evidence alone stays provisional; confirming-strength sources that disagree conflict.
- * Copies of one claim from a common origin count once, and a broad family never yields a
- * specific style: two sources that agree only on the family confirm the family.
+ * catalog claims decide, in the order given: the first reliable source for the exact recording
+ * confirms, else two independent sources agreeing on the genre and the exact album edition; any
+ * other claim is provisional, the first one's genres again. A precise label takes the place of a
+ * broad one of its family whichever claim gave it. Copies of one claim from a common origin count
+ * once, and a broad family never yields a specific style: two sources that agree only on the
+ * family confirm the family.
  */
 
+import { isBroadGenre } from "./broadGenres.ts";
 import { genreFamily, genreTagParts } from "./genreMixes.ts";
 import { parseGenre } from "./library.ts";
 
@@ -61,7 +63,7 @@ export type GenreDecisionReason =
   | "exactRecording"
   /** Two independent sources agreeing on the genre and the exact album edition. */
   | "agreeingEdition"
-  /** Confirming-strength sources that share no genre family. */
+  /** Album sources on one edition that share no genre family. */
   | "conflictingSources"
   /** Recording claims from sources not reliable for exact recordings. */
   | "unconfirmedRecording"
@@ -118,7 +120,7 @@ export interface GenreDecision {
 export const DECIDED_GENRES_MAX = 5;
 
 /** The version of these rules, for a pilot run to record beside its decisions. */
-export const GENRE_EVIDENCE_RULES = "1";
+export const GENRE_EVIDENCE_RULES = "2";
 
 /** A tag as compared: lowercase letters and digits alone. */
 const tagKey = (tag: string): string =>
@@ -311,16 +313,62 @@ const supportOf = (units: readonly Unit[]): Support => {
   return support;
 };
 
-const PROVISIONAL: readonly (readonly [GenreDecisionReason, (unit: Unit) => boolean])[] = [
-  ["unconfirmedRecording", (unit) => !unit.local && unit.scope === "recording"],
-  ["albumOnly", (unit) => !unit.local && unit.scope === "albumEdition"],
-  ["artistOnly", (unit) => !unit.local && unit.scope === "artist"],
-  ["localOnly", (unit) => unit.local],
-];
+/**
+ * What the first of [units] says, its precise labels first, each broad one giving way to a precise
+ * one of its family: one the same unit names, else the first a later unit does.
+ */
+const firstOf = (units: readonly Unit[]): Support => {
+  const support = new Support();
+  const [first, ...later] = units;
+  if (first === undefined) return support;
+  const precise = (unit: Unit, family: string) =>
+    unit.genres.find((label) => !isBroadGenre(label) && familyKey(label) === family);
+  const broad: string[] = [];
+  for (const genre of first.genres) {
+    const family = familyKey(genre);
+    if (!isBroadGenre(genre)) support.add(genre, first);
+    else if (precise(first, family) === undefined) {
+      const by = later.find((unit) => precise(unit, family) !== undefined);
+      if (by === undefined) broad.push(genre);
+      else support.add(precise(by, family)!, by);
+    }
+  }
+  for (const genre of broad) support.add(genre, first);
+  return support;
+};
+
+const PROVISIONAL_REASON = {
+  recording: "unconfirmedRecording",
+  albumEdition: "albumOnly",
+  artist: "artistOnly",
+} as const satisfies Record<GenreEvidenceScope, GenreDecisionReason>;
+
+const isExact = (unit: Unit): boolean => !unit.local && unit.scope === "recording" && unit.reliable;
+
+/** One precise genre and the claim that gives it. */
+export interface PreciseGenre {
+  readonly genre: string;
+  /** False when it is only probable. */
+  readonly confirmed: boolean;
+  /** Where the claim was first made (`GenreClaim.origin`). */
+  readonly origin: string;
+}
+
+/** The first precise label [claims] give, a confirming claim's before any other's; null without. */
+export const firstPreciseGenre = (claims: readonly GenreClaim[]): PreciseGenre | null => {
+  const units = unitsOf(claims).filter((unit) => !unit.local);
+  for (const unit of [...units.filter(isExact), ...units.filter((it) => !isExact(it))]) {
+    const genre = unit.genres.find((label) => !isBroadGenre(label));
+    if (genre !== undefined) return { genre, confirmed: isExact(unit), origin: unit.origin };
+  }
+  return null;
+};
 
 const catalogDecision = (claims: readonly GenreClaim[]): GenreDecision => {
   const units = unitsOf(claims);
-  const exact = units.filter((unit) => !unit.local && unit.scope === "recording" && unit.reliable);
+  const exact = units.filter(isExact);
+  if (exact.length > 0) return decided(claims, "confirmed", "exactRecording", firstOf(exact));
+
   const editions = units.filter((unit) => !unit.local && unit.edition !== null);
   const pairs = editions.flatMap((a, at) =>
     editions
@@ -328,32 +376,18 @@ const catalogDecision = (claims: readonly GenreClaim[]): GenreDecision => {
       .filter((b) => b.edition === a.edition && b.origin !== a.origin)
       .map((b) => [a, b] as const),
   );
-  const confirming = [...new Set([...exact, ...pairs.flat()])];
-
-  const conflicts = confirming.some((a, at) =>
-    confirming.slice(at + 1).some((b) => {
-      if (a.origin === b.origin) return false;
-      const families = new Set(a.genres.map(familyKey));
-      return !b.genres.some((genre) => families.has(familyKey(genre)));
-    }),
-  );
-  if (conflicts) return decided(claims, "conflicting", "conflictingSources", supportOf(confirming));
-
-  const confirmed = new Support();
-  for (const unit of exact) for (const genre of unit.genres) confirmed.add(genre, unit);
-  for (const [a, b] of pairs) for (const genre of agreement(a, b)) confirmed.add(genre, a, b);
-  if (confirmed.size > 0) {
+  if (pairs.length > 0) {
+    const confirmed = new Support();
+    for (const [a, b] of pairs) for (const genre of agreement(a, b)) confirmed.add(genre, a, b);
+    if (confirmed.size === 0)
+      return decided(claims, "conflicting", "conflictingSources", supportOf(pairs.flat()));
     confirmed.withoutRedundantFamilies();
-    const ranked = confirmed.ranked();
-    const reason = [...ranked.units].some((unit) => exact.includes(unit))
-      ? "exactRecording"
-      : "agreeingEdition";
-    return decided(claims, "confirmed", reason, confirmed);
+    return decided(claims, "confirmed", "agreeingEdition", confirmed);
   }
 
-  for (const [reason, inTier] of PROVISIONAL) {
-    const tier = units.filter(inTier);
-    if (tier.length > 0) return decided(claims, "provisional", reason, supportOf(tier));
-  }
+  const others = units.filter((unit) => !unit.local);
+  if (others.length > 0)
+    return decided(claims, "provisional", PROVISIONAL_REASON[others[0]!.scope], firstOf(others));
+  if (units.length > 0) return decided(claims, "provisional", "localOnly", supportOf(units));
   return { outcome: "unknown", genres: [], evidence: [], reason: "noEvidence", local: false };
 };

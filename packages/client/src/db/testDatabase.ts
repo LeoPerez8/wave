@@ -74,6 +74,10 @@ const LATER_TABLES = {
   play_removals: "(play_id text PRIMARY KEY, deleted integer)",
   // Migration `0078_genre_classifications`: a deleted track takes its genre copies along.
   genre_copies: "(copy text PRIMARY KEY, recording text NOT NULL)",
+  // Migration `0107_track_genre_decisions`.
+  track_genre_decisions: `(track_id integer PRIMARY KEY, recording text NOT NULL, rules text NOT NULL,
+    own text, genre_key text, genre text, confirmed integer NOT NULL, origin text,
+    replaces_tag integer NOT NULL)`,
 } as const;
 
 /** Lends an older database the tables and trigger today's store needs, as temporary ones. */

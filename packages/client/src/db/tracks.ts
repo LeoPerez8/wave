@@ -5,6 +5,7 @@
 import {
   NOISE_FAMILY,
   UNKNOWN_ALBUM,
+  identityKey,
   leavingSongEntry,
   readStoredGenres,
   writePlaylistEntrySong,
@@ -473,7 +474,7 @@ export const selectLibraryHealthSongs = (db: LibraryDatabase, ids?: readonly num
 };
 
 const healthSongs = (db: LibraryDatabase, only?: SQL) => {
-  const { tracks, artists, albums, genres, artwork, videoOriginals } = schema;
+  const { tracks, artists, albums, genres, artwork, videoOriginals, trackGenreDecisions } = schema;
   return db
     .select({
       id: tracks.id,
@@ -485,6 +486,8 @@ const healthSongs = (db: LibraryDatabase, only?: SQL) => {
       albumId: tracks.albumId,
       durationMs: tracks.durationMs,
       genre: genres.name,
+      // The confirmed genre of a song Wave tagged wrongly, while it has that tag.
+      genreReplacement: trackGenreDecisions.genre,
       hasLyrics: tracks.hasLyrics,
       trackNumber: tracks.trackNumber,
       discNumber: tracks.discNumber,
@@ -507,6 +510,14 @@ const healthSongs = (db: LibraryDatabase, only?: SQL) => {
     .leftJoin(genres, eq(tracks.genreId, genres.id))
     .leftJoin(artwork, eq(tracks.artworkHash, artwork.hash))
     .leftJoin(videoOriginals, eq(tracks.videoId, videoOriginals.videoId))
+    .leftJoin(
+      trackGenreDecisions,
+      and(
+        eq(trackGenreDecisions.trackId, tracks.id),
+        eq(trackGenreDecisions.replacesTag, true),
+        sql`${trackGenreDecisions.own} IS coalesce(${tracks.genres}, ${genres.name})`,
+      ),
+    )
     .where(only === undefined ? hasFile : and(hasFile, only))
     .orderBy(...BY_TITLE)
     .all();
@@ -656,7 +667,7 @@ export const selectPlayableSongIds = (db: LibraryDatabase): number[] =>
     .where(
       and(
         hasFile,
-        sql`(${schema.tracks.genreId} IS NOT (SELECT id FROM genres WHERE key = ${NOISE_FAMILY.key})
+        sql`(${schema.tracks.genreId} IS NOT (SELECT id FROM genres WHERE key = ${identityKey(NOISE_FAMILY.name)})
           OR ${schema.tracks.genreId} IS NULL)`,
       ),
     )

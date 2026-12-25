@@ -247,17 +247,20 @@ export const todaysGenres = (song: SampleSong): JudgedGenres => ({
 });
 
 /**
- * The genres the classifier gives [replayed]: confirmed or probable. A kept file tag is compared
- * as tagged, as `todaysGenres` does, so only a changed genre changes a figure.
+ * The genres a listener finds [replayed] under: its own (a file tag, compared as tagged as
+ * `todaysGenres` does, or the confirmed ones) and the one stored beside them, confirmed or
+ * probable. The songs whose tag Library Health offers to replace keep it until then.
  */
-export const branchGenres = ({ song, decision }: ReplayedSong): JudgedGenres => {
-  if (decision.reason === "fileTag") return todaysGenres(song);
-  const given = decision.outcome === "confirmed" || decision.outcome === "provisional";
+export const branchGenres = ({ song, decision, beside }: ReplayedSong): JudgedGenres => {
+  const own =
+    decision.reason === "fileTag"
+      ? todaysGenres(song).genres
+      : decision.outcome === "confirmed"
+        ? decision.genres
+        : [];
   return {
-    genres: given ? decision.genres : [],
-    fromArtist: decision.evidence.some(
-      (it) => it.scope === "artist" && it.source.includes("wikidata"),
-    ),
+    genres: beside === null ? own : [...own, beside.genre],
+    fromArtist: beside?.origin === "wikidata-artist",
   };
 };
 
