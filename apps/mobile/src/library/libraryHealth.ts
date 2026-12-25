@@ -54,7 +54,7 @@ import { downloadYtSongAndWait } from "@/ytmusic/YtDownloads";
 
 import { leaveLibrary } from "./deleteSongs";
 import { deleteFilesOrFailed } from "./fileDeletions";
-import { fixSongs, fixSongsRun, onFixSongsRunEnd } from "./findLyricsAndGenre";
+import { fixSongs, fixSongsRun, onFixSongsRunEnd, takeInstrumentals } from "./findLyricsAndGenre";
 import { healthMarks as marks } from "./healthMarks";
 import { onLibraryChange, onScanFinished } from "./libraryChanges";
 import { scanState } from "./LibraryScan";
@@ -528,7 +528,18 @@ const countPulledMarks = async (): Promise<void> => {
   }
 };
 
+/** An instrumental has no lyrics to find: it is left as is for them, as the owner can do. */
+const leaveInstrumentals = (): void => {
+  const paths = takeInstrumentals();
+  const state = countState.get();
+  if (paths.size === 0 || state.status !== "ready") return;
+  const files = state.files.filter((file) => paths.has(file.path));
+  if (!marks.set(markHealth(marks.get(), "lyrics", files)))
+    appLog("warn", TAG, "Couldn't leave instrumentals as they are: too many songs left as is");
+};
+
 const runEnded = async (end: HealthRunEnd): Promise<void> => {
+  leaveInstrumentals();
   await countWhenFree("Fix Songs run");
   const state = countState.get();
   if (state.status !== "ready") return;

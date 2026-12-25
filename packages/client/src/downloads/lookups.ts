@@ -8,6 +8,7 @@
 import {
   LRCLIB_HEADERS,
   deezerAlbum,
+  deezerAlbumSearchUrl,
   deezerAlbumTracks,
   deezerAlbumTracksUrl,
   deezerAlbumUrl,
@@ -16,17 +17,21 @@ import {
   deezerTrackCandidates,
   deezerTrackSearchUrl,
   fixLookups,
+  healthLyricsSearchUrl,
   healthSearch,
   healthRecording,
-  healthAlbumMatch,
+  isInstrumental,
   lrclibCandidates,
   lrclibSearchUrl,
+  pickDeezerAlbumTrack,
   pickDeezerRecording,
   pickDeezerVideoAlbum,
   pickFoundLyrics,
+  pickHealthLyrics,
   settledTags,
+  songsDeezerAlbums,
   type DeezerAlbum,
-  type DeezerAlbumTrack,
+  type DeezerMatch,
   type DeezerTags,
   type FoundTags,
   type FoundLyrics,
@@ -57,14 +62,23 @@ const HAS_NOTHING: IndexedTags = {
   explicit: "unknown",
 };
 
+/** Stands for a year the song has, so none is looked up. */
+const UNASKED_YEAR = 1;
+
 type Search = "health" | "fallback";
 
+/** What LRCLIB answers for a song it says has no words. */
+export const INSTRUMENTAL = "instrumental";
+export type LyricsLookup = FoundLyrics | typeof INSTRUMENTAL | null;
+
 export interface Lookups {
-  readonly findLyrics: (
+  readonly findLyrics: (song: SongLookup, signal: AbortSignal) => Promise<FoundLyrics | null>;
+  /** Library Health's search: also says when the song is an instrumental. */
+  readonly findHealthLyrics: (
     song: SongLookup,
     signal: AbortSignal,
-    search?: Search,
-  ) => Promise<FoundLyrics | null>;
+    search: Search,
+  ) => Promise<LyricsLookup>;
   readonly findDeezerTags: (
     song: SongLookup,
     has: IndexedTags,
@@ -87,7 +101,7 @@ export const createLookups = (
   tracklistFailed: (cause: unknown) => void = () => {},
 ): Lookups => {
   const albums = new Map<number, DeezerAlbum>();
-  const tracklists = new Map<number, readonly DeezerAlbumTrack[]>();
+  const tracklists = new Map<number, unknown>();
   const getJson = async (url: string, signal: AbortSignal, headers?: Record<string, string>) => {
     const response = await fetch(url, { signal, ...(headers === undefined ? {} : { headers }) });
     if (!response.ok) throw new HttpStatusError(response.status, url);
@@ -105,8 +119,9 @@ export const createLookups = (
     const known = tracklists.get(albumId);
     if (known !== undefined) return known;
     try {
-      const tracklist = deezerAlbumTracks(await getJson(deezerAlbumTracksUrl(albumId), signal));
-      if (tracklist !== null) tracklists.set(albumId, tracklist);
+      const tracklist = await getJson(deezerAlbumTracksUrl(albumId), signal);
+      if (deezerAlbumTracks(tracklist) === null) return null;
+      tracklists.set(albumId, tracklist);
       return tracklist;
     } catch (cause) {
       if (signal.aborted) throw cause;
@@ -115,56 +130,66 @@ export const createLookups = (
       return null;
     }
   };
+  const tagsOf = async (match: DeezerMatch, has: IndexedTags, signal: AbortSignal) => {
+    const next = deezerFollowUps(has, match);
+    const album = next.album ? await findAlbum(match.albumId, signal) : null;
+    const tracklist = next.tracklist
+      ? deezerAlbumTracks(await findTracklist(match.albumId, signal))
+      : null;
+    return deezerTags(match, album, tracklist);
+  };
+  // The song's own album first, then the song on it: a track search ranks other releases above it.
+  // It gives no year: Deezer often dates an album found this way by its reissue.
+  const findOnAlbum = async (song: SongLookup, has: IndexedTags, signal: AbortSignal) => {
+    const albums = songsDeezerAlbums(song, await getJson(deezerAlbumSearchUrl(song), signal));
+    if (albums === null) throw new Error("Deezer didn't answer with search results");
+    for (const album of albums) {
+      const match = pickDeezerAlbumTrack(song, album, await findTracklist(album.albumId, signal));
+      if (match !== null) return tagsOf(match, { ...has, year: UNASKED_YEAR }, signal);
+    }
+    return null;
+  };
   const findDeezerTags = async (
     song: SongLookup,
     has: IndexedTags,
     signal: AbortSignal,
     search?: Search | "album",
   ): Promise<DeezerTags | null> => {
-    const query = search === "fallback" || search === "album" ? healthSearch(song) : song;
-    const terms =
-      search === "album" ? { ...query, artist: query.artist + " " + song.album } : query;
+    if (search === "album") return findOnAlbum(song, has, signal);
+    const query = search === "fallback" ? healthSearch(song) : song;
     const tracks = deezerTrackCandidates(
-      await getJson(
-        deezerTrackSearchUrl(terms, search === "fallback" || search === "album"),
-        signal,
-      ),
+      await getJson(deezerTrackSearchUrl(query, search === "fallback"), signal),
     );
     if (tracks === null) throw new Error("Deezer didn't answer with search results");
     // A music video downloaded as a song takes the album of the track it's the video of.
     // Without a video album the next run uses the ordinary recording matcher. Use the
     // same response now. Only the video matcher can supply a replacement album.
-    const candidates = search
-      ? tracks.filter(
-          (track) =>
-            healthRecording(song, track) && (search !== "album" || healthAlbumMatch(song, track)),
-        )
-      : tracks;
+    const candidates = search ? tracks.filter((track) => healthRecording(song, track)) : tracks;
     const video =
       has.albumless === "video" && (!search || search === "health")
         ? pickDeezerVideoAlbum(song, candidates)
         : null;
     const match = video ?? pickDeezerRecording(song, candidates);
-    if (match === null) return null;
-    const next = deezerFollowUps(has, match);
-    const album = next.album ? await findAlbum(match.albumId, signal) : null;
-    const tracklist = next.tracklist ? await findTracklist(match.albumId, signal) : null;
-    return deezerTags(match, album, tracklist);
+    return match === null ? null : tagsOf(match, has, signal);
   };
-  const findLyrics = async (song: SongLookup, signal: AbortSignal, search?: Search) => {
-    const query = search === "fallback" ? healthSearch(song) : song;
-    const candidates = lrclibCandidates(
-      await getJson(
-        lrclibSearchUrl(
-          query,
-          search === "fallback" && query.title === song.title && query.artist === song.artist,
-        ),
-        signal,
-        LRCLIB_HEADERS,
-      ),
-    );
+  const searchLyrics = async (url: string, signal: AbortSignal) => {
+    const candidates = lrclibCandidates(await getJson(url, signal, LRCLIB_HEADERS));
     if (candidates === null) throw new Error("LRCLIB didn't answer with search results");
-    return pickFoundLyrics(song, candidates, search !== undefined);
+    return candidates;
+  };
+  const findLyrics = async (song: SongLookup, signal: AbortSignal) =>
+    pickFoundLyrics(song, await searchLyrics(lrclibSearchUrl(song), signal));
+  const findHealthLyrics = async (
+    song: SongLookup,
+    signal: AbortSignal,
+    search: Search,
+  ): Promise<LyricsLookup> => {
+    const url = search === "fallback" ? healthLyricsSearchUrl(song) : lrclibSearchUrl(song);
+    const candidates = await searchLyrics(url, signal);
+    const found = pickHealthLyrics(song, candidates);
+    // Only the broader search may say so: a copy with words may still be there.
+    if (found !== null || search === "health") return found;
+    return isInstrumental(song, candidates) ? INSTRUMENTAL : null;
   };
   const settle = async <A>(find: (signal: AbortSignal) => Promise<A>): Promise<TagLookup<A>> => {
     try {
@@ -175,6 +200,7 @@ export const createLookups = (
   };
   return {
     findLyrics,
+    findHealthLyrics,
     findDeezerTags,
     lookUp: async (song, has = HAS_NOTHING, genre = null) => {
       const ask = fixLookups(has);

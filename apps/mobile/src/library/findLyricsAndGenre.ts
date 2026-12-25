@@ -109,6 +109,16 @@ const runState = fixSongsRun;
 export const useFixSongsRun = (): FixSongsRunState =>
   useSyncExternalStore(runState.subscribe, runState.get);
 
+/** Files a Library Health run learned are instrumentals, until the count takes them. */
+const instrumentals = new Set<string>();
+
+/** The instrumentals found since last asked. */
+export const takeInstrumentals = (): ReadonlySet<string> => {
+  const taken = new Set(instrumentals);
+  instrumentals.clear();
+  return taken;
+};
+
 const runEndListeners = new Set<(end: HealthRunEnd) => void>();
 
 /**
@@ -163,6 +173,8 @@ const pass = async (run: FixRun): Promise<RunOutcome> => {
           const files = fixedFiles.get();
           if (!files.has(song.path)) fixedFiles.set(new Set(files).add(song.path));
         }
+        if (outcome.kind !== "failed" && outcome.instrumental && run.healthPaths.has(song.path))
+          instrumentals.add(song.path);
         run.results.push({ title: song.title, outcome });
         showProgress(run);
       },

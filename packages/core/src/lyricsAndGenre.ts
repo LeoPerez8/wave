@@ -107,6 +107,18 @@ export const healthSearch = (song: SongLookup): SongLookup => {
   };
 };
 
+/**
+ * What Library Health asks LRCLIB when the first search finds nothing: the title without its notes
+ * and the first artist, as free text, since each entry credits guests and writes notes its own way.
+ */
+export const healthLyricsSearchUrl = (song: SongLookup): string => {
+  const query = healthSearch(song);
+  return lrclibSearchUrl(
+    { ...query, title: tidy(query.title.replace(BRACKETED, "")) || query.title },
+    true,
+  );
+};
+
 /** Broader results must account for the entire credit, including guests in the title. */
 export const healthRecording = (song: SongLookup, candidate: SongLookup): boolean => {
   const original = { ...song, credit: song.artist };
@@ -158,9 +170,21 @@ const isSameSongByPrimaryArtist = (
   durationMs > 0 &&
   Math.abs(song.durationMs - durationMs) <= PRIMARY_ARTIST_LENGTH_MS;
 
+/** An album's name as matching compares it: `titleName`, and a name of only symbols ("÷") as it is. */
+const albumName = (album: string): string => {
+  const bare = album
+    .replace(BRACKETED, "")
+    .replace(/\s+-\s+(?:single|ep)$/iu, "")
+    .trim();
+  return bare !== "" && artistPhotoName(bare) === "" ? bare : titleName(bare === "" ? album : bare);
+};
+
+/** Whether two album names are one album's, whichever edition ("(Deluxe)", " - Single"). */
+export const isSameAlbumName = (a: string, b: string): boolean => albumName(a) === albumName(b);
+
 /** Whether a result is from [song]'s album. */
 const isSameAlbum = (song: SongLookup, album: string | null): boolean =>
-  song.album !== null && album !== null && titleName(album) === titleName(song.album);
+  song.album !== null && album !== null && isSameAlbumName(album, song.album);
 
 /** How far a result's length is from [song]'s; 0 when either is unknown. */
 const lengthGap = (song: SongLookup, durationMs: number): number =>
@@ -237,17 +261,47 @@ const LYRICS_LENGTH_TOLERANCE_MS = 2000;
 export const pickFoundLyrics = (
   song: SongLookup,
   candidates: readonly LyricsCandidate[],
-  health = false,
+): FoundLyrics | null => pickLyrics(song, candidates, sameSong);
+
+const sameSong = (song: SongLookup, candidate: SongLookup): boolean =>
+  isSameSong(song, candidate.title, candidate.artist);
+
+/**
+ * The same recording with its guests credited differently, or its names in another script. Only
+ * for lyrics, which such a copy shares at the same length: the other tags come from a strict match.
+ */
+const sameWords = (song: SongLookup, candidate: SongLookup): boolean => {
+  const original = { ...song, credit: song.artist };
+  const result = { ...candidate, credit: candidate.artist };
+  return isSameRecording(original, result) || isSameSpelledRecording(original, result);
+};
+
+/** What Library Health's broader LRCLIB search found, the closest credit first. */
+export const pickHealthLyrics = (
+  song: SongLookup,
+  candidates: readonly LyricsCandidate[],
+): FoundLyrics | null =>
+  pickLyrics(song, candidates, healthRecording) ?? pickLyrics(song, candidates, sameWords);
+
+/** Whether LRCLIB says [song] is an instrumental: a copy of it, at its length, marked as one. */
+export const isInstrumental = (song: SongLookup, candidates: readonly LyricsCandidate[]): boolean =>
+  candidates.some(
+    (candidate) =>
+      candidate.instrumental &&
+      candidate.durationMs > 0 &&
+      lengthGap(song, candidate.durationMs) <= LYRICS_LENGTH_TOLERANCE_MS &&
+      sameWords(song, candidate),
+  );
+
+const pickLyrics = (
+  song: SongLookup,
+  candidates: readonly LyricsCandidate[],
+  same: (song: SongLookup, candidate: SongLookup) => boolean,
 ): FoundLyrics | null => {
   let best: { found: FoundLyrics; rank: readonly number[] } | null = null;
   for (const candidate of candidates) {
     if (candidate.instrumental) continue;
-    if (
-      health
-        ? !healthRecording(song, candidate)
-        : !isSameSong(song, candidate.title, candidate.artist)
-    )
-      continue;
+    if (!same(song, candidate)) continue;
     const gap = lengthGap(song, candidate.durationMs);
     if (gap > LYRICS_LENGTH_TOLERANCE_MS) continue;
     const synced = text(candidate.synced);
@@ -551,6 +605,86 @@ export const deezerAlbumGenreClaim = (
 export const deezerAlbumTracksUrl = (albumId: number): string =>
   `https://api.deezer.com/album/${albumId}/tracks?limit=500`;
 
+/** Deezer's open album search for the album [song] is tagged with. */
+export const deezerAlbumSearchUrl = (song: SongLookup): string =>
+  `https://api.deezer.com/search/album?q=${encodeURIComponent(`${healthSearch(song).artist} ${song.album ?? ""}`)}&limit=15`;
+
+/** An album a Deezer search found. */
+export interface DeezerAlbumCandidate {
+  readonly albumId: number;
+  readonly album: string;
+  readonly coverUrl?: string;
+}
+
+/** How many of a search's editions of one album are read for a song. */
+const ALBUM_EDITIONS = 2;
+
+/**
+ * The albums in a Deezer album search [response] that are [song]'s, its exact edition first; null
+ * when it isn't a search result (a failed lookup).
+ */
+export const songsDeezerAlbums = (
+  song: SongLookup,
+  response: unknown,
+): DeezerAlbumCandidate[] | null => {
+  if (!isRecord(response) || !Array.isArray(response.data)) return null;
+  const exact = (album: string) =>
+    artistPhotoName(album) === artistPhotoName(song.album ?? "") ? 0 : 1;
+  return response.data
+    .flatMap((album: unknown): DeezerAlbumCandidate[] => {
+      if (!isRecord(album) || typeof album.id !== "number" || typeof album.title !== "string")
+        return [];
+      if (!isSameAlbum(song, album.title)) return [];
+      const coverUrl = albumCover(album);
+      return [
+        { albumId: album.id, album: album.title, ...(coverUrl === null ? {} : { coverUrl }) },
+      ];
+    })
+    .sort((a, b) => exact(a.album) - exact(b.album))
+    .slice(0, ALBUM_EDITIONS);
+};
+
+/** How far a song's length may be from its album's track: a music video's audio runs longer. */
+const ALBUM_TRACK_LENGTH_MS = 60_000;
+
+/**
+ * The track of [album] that is [song], from its [tracklist] response, or null. The album is already
+ * the song's, so the title, an artist and the version decide, and the length only between tracks
+ * that share them: the audio of a music video isn't its album cut's length.
+ */
+export const pickDeezerAlbumTrack = (
+  song: SongLookup,
+  album: DeezerAlbumCandidate,
+  tracklist: unknown,
+): DeezerMatch | null => {
+  if (!isRecord(tracklist)) return null;
+  const { albumId, coverUrl } = album;
+  const listed = { id: albumId, title: album.album };
+  const tracks = deezerTrackCandidates({
+    data: (Array.isArray(tracklist.data) ? tracklist.data : []).map((track: unknown) =>
+      isRecord(track) ? { ...track, album: listed } : track,
+    ),
+  });
+  const best = (tracks ?? [])
+    .filter(
+      (track) =>
+        track.durationMs > 0 &&
+        lengthGap(song, track.durationMs) <= ALBUM_TRACK_LENGTH_MS &&
+        sameWords(song, { ...track, durationMs: song.durationMs }),
+    )
+    .sort((a, b) => lengthGap(song, a.durationMs) - lengthGap(song, b.durationMs))[0];
+  if (best === undefined) return null;
+  return {
+    trackId: best.trackId,
+    albumId,
+    onSongsAlbum: true,
+    // Another cut's flag says nothing about this file.
+    explicit:
+      lengthGap(song, best.durationMs) <= PRIMARY_ARTIST_LENGTH_MS ? best.explicit : "unknown",
+    ...(coverUrl === undefined ? {} : { coverUrl }),
+  };
+};
+
 /** Where a track sits on a Deezer album. */
 export interface DeezerAlbumTrack {
   readonly trackId: number;
@@ -676,9 +810,14 @@ export type FixSongsService = "LRCLIB" | "Deezer";
 
 /** How fixing a song went. */
 export type SongTagOutcome =
-  | { readonly kind: "updated"; readonly written: TagWriteReport }
+  | {
+      readonly kind: "updated";
+      readonly written: TagWriteReport;
+      /** LRCLIB says the song has no words to find (`isInstrumental`). */
+      readonly instrumental?: true;
+    }
   /** Nothing found: the file is left as it was. */
-  | { readonly kind: "notFound" }
+  | { readonly kind: "notFound"; readonly instrumental?: true }
   /**
    * LRCLIB or Deezer couldn't be reached (`lookup`), the file couldn't be
    * written (`write`), or no lyrics were found and the format can't take the
@@ -889,19 +1028,25 @@ export const canFixSong = (song: IndexedTags): boolean =>
 const lacksPlace = (song: IndexedTags): boolean =>
   song.albumless !== "song" && (lacks(song.trackNumber) || lacks(song.year));
 
-/** Whether a search with the album's name can still help: the first match was on another release. */
-export const healthAlbumRetry = (song: SongLookup, has: IndexedTags, first: DeezerTags): boolean =>
+/**
+ * Whether looking for [song] on its own album can still help it to a track number or a cover: no
+ * track matched ([first] null), or only one on another release.
+ */
+export const healthAlbumRetry = (
+  song: SongLookup,
+  has: IndexedTags,
+  first: DeezerTags | null,
+): boolean =>
   !!song.album &&
-  !first.album &&
-  !first.coverUrl &&
-  first.year === null &&
-  first.trackNumber === null &&
-  (lacksCover(has) || lacksPlace(has));
+  !first?.album &&
+  !first?.coverUrl &&
+  (first?.year ?? null) === null &&
+  (first?.trackNumber ?? null) === null &&
+  (lacksCover(has) || (has.albumless !== "song" && lacks(has.trackNumber)));
 
-export const healthAlbumMatch = (song: SongLookup, candidate: SongLookup) =>
-  !!song.album &&
-  !!candidate.album &&
-  artistPhotoName(song.album) === artistPhotoName(candidate.album);
+/** Whether [song] lacks a track number or year that its own album can give it. */
+export const lacksAlbumPlace = (song: IndexedTags): boolean =>
+  song.albumless == null && lacksPlace(song);
 
 /** What [song] lacks that Fix Song can fill in, problem by problem (Library health counts these). */
 export const songLacks = (
