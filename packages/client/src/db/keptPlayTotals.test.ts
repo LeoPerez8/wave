@@ -279,7 +279,7 @@ test("a streamed song downloaded later counts as the Library song", async () => 
   settle(db);
   const downloaded = addTrack(db, {
     title: "Song online-1",
-    artist: "D, E",
+    artist: "D & E",
     album: "Online album",
   });
   db.run(sql`UPDATE tracks SET video_id = 'online-1' WHERE id = ${downloaded}`);
@@ -681,7 +681,7 @@ test("while the kept totals settle, the summed totals in steps equal the settled
   // A streamed song downloaded later: its plays count through the Library song's links.
   const downloaded = addTrack(db, {
     title: "Song online-1",
-    artist: "D, E",
+    artist: "D & E",
     album: "Online album",
   });
   db.run(sql`UPDATE tracks SET video_id = 'online-1' WHERE id = ${downloaded}`);

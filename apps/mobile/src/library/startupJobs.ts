@@ -396,7 +396,7 @@ export const scanInputColumns = (
 /**
  * A completed scan's cleanup, as on ti: the files gone, then the albums, credits and
  * artist images that saves left (a download's included). The store skips it when
- * nothing was written since its last one.
+ * nothing was written since its last one. Answers whether every credit was filed again.
  */
 export const finishScanIndex = (
   store: LibraryStore["Service"],
@@ -410,8 +410,8 @@ export const finishScanIndex = (
     for (let start = 0; ; start += size) {
       yield* turn;
       const more = start + size < paths.length;
-      yield* store.filesGone(paths.slice(start, start + size), more);
-      if (!more) return;
+      const refiled = yield* store.filesGone(paths.slice(start, start + size), more);
+      if (!more) return refiled;
     }
   });
 

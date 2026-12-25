@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { sql } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 import { runTestPromise, runTestSync } from "../lib/steppedTesting.ts";
 import { capGentleSteps } from "../lib/stepped.ts";
@@ -613,8 +614,15 @@ test("a completed scan that saved nothing still prunes what other saves left, sk
     const recorded = traceQueries(fixture.db, () => runTestSync(store.markScanned(roots, 1)));
     assert.ok(recorded.queries.some((query) => /^\s*update/i.test(query.sql)));
     const unchanged = traceQueries(fixture.db, () => runTestSync(finishScanIndex(store, [], turn)));
+    assert.equal(unchanged.result, false);
     assert.ok(unchanged.queries.every((query) => /^\s*select/i.test(query.sql)));
     assert.ok(unchanged.queries.length <= 1);
+    // An update that splits credits by a new rule clears the stamp: the next start's unchanged
+    // scan files the Library again and says so, once.
+    fixture.db.run(sql`UPDATE credit_revision SET verified = NULL`);
+    const updated = await loadLibraryStore(root, fixture.db);
+    assert.equal(runTestSync(finishScanIndex(updated, [], turn)), true);
+    assert.equal(runTestSync(finishScanIndex(updated, [], turn)), false);
     // A long list of vanished files yields between committed groups.
     turns = 0;
     const gonePaths = Array.from({ length: 80 }, (_, i) => "/Startup/absent-" + i);
@@ -627,6 +635,7 @@ test("a completed scan that saved nothing still prunes what other saves left, sk
             Effect.sync(() => {
               assert.equal(turns, savedGroups.length + 1);
               savedGroups.push([...paths]);
+              return false;
             }),
         },
         gonePaths,

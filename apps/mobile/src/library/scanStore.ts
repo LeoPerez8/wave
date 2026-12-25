@@ -22,6 +22,7 @@ import { publishSavedRecordings } from "./libraryChanges";
 import { selectLeavingSong, selectLeavingSongs } from "@wave/client/db/leavingSong";
 import * as Effect from "effect/Effect";
 import {
+  creditRuleChanged,
   type CreditSplits,
   readLibraryCredits,
   warmCreditSplitsSteps,
@@ -145,11 +146,12 @@ export interface ScanStore {
    * leave the Library. Then the albums, artists, genres and folders left
    * without tracks go (also after tag changes, so call it once per scan).
    * With no files, it does nothing when nothing was written since it last ran.
+   * Answers whether it filed the whole Library by a new rule for splitting credits.
    */
   readonly filesGone: (
     paths: readonly string[],
     more?: boolean,
-  ) => Effect.Effect<void, LibraryStoreError>;
+  ) => Effect.Effect<boolean, LibraryStoreError>;
   /**
    * Takes these songs out of the Library and, signed in, out of the Wave
    * account (Remove from Library; Delete once their files are gone).
@@ -247,16 +249,18 @@ export const scanStore = (
       attempt("order missing files", (reader) => orderVanishedFiles(reader, paths)),
     filesGone: (paths, more = false) =>
       writeAttempt("update songs whose files are gone", () => {
-        if (paths.length === 0 && prunedAt === writes()) return;
+        if (paths.length === 0 && prunedAt === writes()) return false;
         // Prune once, after the last group. An interrupted scan leaves cleanup
         // due even when the next scan finds no further missing paths.
         if (more) {
           db.transaction((tx) => leaveFiles(tx, paths, Date.now()));
           prunedAt = null;
-          return;
+          return false;
         }
+        const refiled = creditRuleChanged(db);
         filesGone(db, splits, paths, Date.now());
         prunedAt = writes();
+        return refiled;
       }),
 
     removeSongs: (trackIds) =>
