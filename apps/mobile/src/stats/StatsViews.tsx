@@ -134,20 +134,12 @@ const useRankedSongRows = (ranking: readonly Ranked<StatsSong>[], context: Queue
 export function RankedSongs({
   ranking,
   context,
-  firstRows,
 }: {
   ranking: readonly Ranked<StatsSong>[];
   /** What tapping a song plays: the ranking, from the song (see `statsSongsContext`). */
   context: QueueContext;
-  /** How many of its rows start on screen, when a screen opens on it (Stats). */
-  firstRows?: number;
 }) {
-  return (
-    <SongPreview
-      {...useRankedSongRows(ranking, context)}
-      {...(firstRows === undefined ? {} : { firstRows })}
-    />
-  );
+  return <SongPreview {...useRankedSongRows(ranking, context)} />;
 }
 
 type AlbumSelection = ListSelection<Ranked<PlayedAlbum>>;

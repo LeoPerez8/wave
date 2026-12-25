@@ -4,12 +4,12 @@ import { useScreenContent } from "@/lib/screenTiming";
 import { HeldAnimatedScrollView } from "@/motion/HeldScrollLock";
 import type { StatsPeriod } from "@wave/core";
 import { useState } from "react";
-import { useWindowDimensions, View } from "react-native";
+import { View } from "react-native";
 
 import { grid } from "@/catalog/grid";
 import { TitledSection } from "@/catalog/TitledSection";
 import { useChromeInset } from "@/chrome/chrome";
-import { ScreenHeader, useOverlayHeaderHeight } from "@/components/ScreenHeader";
+import { ScreenHeader } from "@/components/ScreenHeader";
 import { StagedSections } from "@/components/StagedSections";
 import { openStatsSeeAll } from "@/library/routes";
 import {
@@ -30,8 +30,13 @@ import {
   statsSongsContext,
 } from "@/stats/StatsViews";
 import { RecapsRow } from "@/stats/RecapEntry";
-import { statsOpening } from "@/stats/statsOpening";
 import { PageTopGradient } from "@/pageGradient/PageGradient";
+
+/**
+ * A Stats section's height for mounting them across frames: a title and a few
+ * rows, short so the first frame fills the screen.
+ */
+const STATS_SECTION_ESTIMATE = grid.row * 3;
 
 /** Stats: what was played most over a rolling period ending now. */
 export default function StatsScreen() {
@@ -44,17 +49,6 @@ export default function StatsScreen() {
   const topGenres = useTopGenres(period);
   const recaps = useRecaps();
   const bottomInset = useChromeInset();
-  const { height, fontScale } = useWindowDimensions();
-  const viewport = height - useOverlayHeaderHeight();
-  const opening = statsOpening({
-    viewport,
-    fontScale,
-    recaps: recaps !== undefined && recaps.length > 0,
-    songs: topSongs?.length,
-    albums: topAlbums?.length,
-    artists: topArtists?.length,
-    genres: topGenres?.length,
-  });
 
   const { scrollRef } = useListScroll(0);
   return (
@@ -66,12 +60,7 @@ export default function StatsScreen() {
         scrollEventThrottle={16}
         contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottomInset }}
       >
-        <StagedSections
-          name="StatsSections"
-          estimate={(index) => opening.estimates[index] ?? 0}
-          viewport={viewport}
-          topDown
-        >
+        <StagedSections name="StatsSections" estimate={STATS_SECTION_ESTIMATE}>
           {recaps !== undefined && recaps.length > 0 && (
             <TitledSection title={strings.stats.recaps} first>
               <RecapsRow recaps={recaps} />
@@ -87,11 +76,7 @@ export default function StatsScreen() {
                 onPress: () => openStatsSeeAll("songs", period),
               }}
             >
-              <RankedSongs
-                ranking={topSongs}
-                context={statsSongsContext(period)}
-                firstRows={opening.songRows}
-              />
+              <RankedSongs ranking={topSongs} context={statsSongsContext(period)} />
             </TitledSection>
           )}
           {topAlbums !== undefined && topAlbums.length > 0 && (

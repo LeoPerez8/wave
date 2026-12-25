@@ -89,8 +89,6 @@ export type ListMountsInput = {
   readonly perFrame: number;
   /** About how many rows fill the screen. */
   readonly screen: number;
-  /** How many rows the first frame mounts, when those on screen are known (`perFrame` if not). */
-  readonly first?: number;
 };
 
 /**
@@ -100,15 +98,10 @@ export type ListMountsInput = {
  * by `perFrame` rows a frame until about a screen's worth is there, then takes
  * the rest, which it leaves unmounted until a scroll reaches them.
  */
-export const listMounts = ({
-  count,
-  perFrame,
-  screen,
-  first = perFrame,
-}: ListMountsInput): number[] => {
+export const listMounts = ({ count, perFrame, screen }: ListMountsInput): number[] => {
   const step = Math.max(1, perFrame);
   const counts: number[] = [];
-  for (let mounted = Math.max(1, first); mounted < count && mounted < screen; mounted += step)
+  for (let mounted = step; mounted < count && mounted < screen; mounted += step)
     counts.push(mounted);
   counts.push(Math.max(0, count));
   return counts;

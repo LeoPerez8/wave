@@ -87,13 +87,6 @@ describe("listMounts", () => {
     assert.deepEqual(listMounts({ count: 300, perFrame: 3, screen: 16 }), [3, 6, 9, 12, 15, 300]);
   });
 
-  test("a list told how many rows open on screen mounts those at once, then grows as before", () => {
-    assert.deepEqual(listMounts({ count: 10, perFrame: 3, screen: 10, first: 9 }), [9, 10]);
-    assert.deepEqual(listMounts({ count: 20, perFrame: 3, screen: 16, first: 9 }), [9, 12, 15, 20]);
-    assert.deepEqual(listMounts({ count: 4, perFrame: 3, screen: 4, first: 9 }), [4]);
-    assert.deepEqual(listMounts({ count: 4, perFrame: 3, screen: 4, first: 0 }), [1, 4]);
-  });
-
   test("a list shorter than a screen ends when its last row mounts", () => {
     assert.deepEqual(listMounts({ count: 5, perFrame: 3, screen: 16 }), [3, 5]);
   });

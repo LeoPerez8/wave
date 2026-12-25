@@ -365,22 +365,13 @@ const SONG_PREVIEW_PER_FRAME = 3;
  * artist's Most played), not virtualised: the same rows, subscriptions and
  * handlers as the song list. Its See all uses `SongList`. Its rows mount
  * `SONG_PREVIEW_PER_FRAME` a frame (#1440), so a screen's first frame doesn't
- * pay for every row of every preview at once. A screen that opens on the preview gives how many
- * of its rows are in sight ([firstRows]), which its first frame mounts together (#2691).
+ * pay for every row of every preview at once.
  */
-export function SongPreview<T>({
-  firstRows,
-  ...props
-}: SongRowsOptions<T> & { readonly firstRows?: number }) {
+export function SongPreview<T>(props: SongRowsOptions<T>) {
   const { render } = useSongRows(props);
   const count = props.data.length;
   const shown = useStagedCount(
-    listMounts({
-      count,
-      perFrame: SONG_PREVIEW_PER_FRAME,
-      screen: count,
-      ...(firstRows === undefined ? {} : { first: firstRows }),
-    }),
+    listMounts({ count, perFrame: SONG_PREVIEW_PER_FRAME, screen: count }),
   );
   return (
     <View>
