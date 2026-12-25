@@ -98,6 +98,7 @@ const song = (id: number, over: Partial<SmartSong> = {}): SmartSong => ({
   recordingKey: `key-${id}`,
   lastCountedAt: null,
   countedBeforeToday: false,
+  countedPlays: 0,
   starredAt: null,
   durationMs: 180_000,
   ...over,

@@ -54,8 +54,16 @@ export const albumsSongs = (
   return albums;
 };
 
-/** Each Library song's light row, [where] narrowing them. */
-const listeningRows = (db: LibraryDatabase, today: number, where: SQL): SmartSong[] =>
+/**
+ * Each Library song's light row, [where] narrowing them; its counted plays
+ * only with [plays] (the owner's rules), so phase 1's read stays as it was.
+ */
+const listeningRows = (
+  db: LibraryDatabase,
+  today: number,
+  where: SQL,
+  plays = false,
+): Omit<SmartSong, "countedPlays">[] =>
   db
     .all<{
       id: number;
@@ -72,6 +80,7 @@ const listeningRows = (db: LibraryDatabase, today: number, where: SQL): SmartSon
           SELECT 1 FROM play_events AS p WHERE p.song_id = f.song_id AND p.started_at < ${today}
             AND p.counted = 1 AND NOT p.removed))) AS "countedBeforeToday",
         s.added_at AS "starredAt", t.duration_ms AS "durationMs"
+        ${plays ? sql`, coalesce(c.counted_plays, 0) AS "countedPlays"` : sql``}
       FROM tracks AS t
       LEFT JOIN song_files AS f ON f.track_id = t.id
       LEFT JOIN song_totals AS c ON c.song_id = f.song_id AND c.counted_plays > 0
@@ -104,12 +113,13 @@ export const madeForYouListening = (
 
 /**
  * Every Library song's listening (missing songs too) as `madeForYouListening`
- * reads it, with its length: what a smart playlist with the owner's rules
- * (Core's `SmartSong`) picks from, and the editor counts. One statement, read
- * once, then filtered in Core.
+ * reads it, with its length and its counted plays (`song_totals`, as Stats
+ * counts them; 0 for none) for Most and Least played: what a smart playlist
+ * with the owner's rules (Core's `SmartSong`) picks from, and the editor
+ * counts. One statement, read once, then filtered in Core.
  */
 export const smartPlaylistSongs = (db: LibraryDatabase, today: number): SmartSong[] =>
-  listeningRows(db, today, sql``);
+  listeningRows(db, today, sql``, true) as SmartSong[];
 
 /** The full rows of the Library songs [ids] (missing ones too), in no particular order. */
 export const madeForYouRows = (db: LibraryDatabase, ids: readonly number[]): TrackRow[] =>
