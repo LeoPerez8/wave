@@ -204,25 +204,25 @@ test("Restore Original and a newer Wave's rules from another phone reach an open
   });
 });
 
-test("the count line: the songs, their length and how many aren't on this phone", () => {
+test("the count line: the songs, their length and how many are missing from the phone", () => {
   const list = forgotten(listsWith(unplayed(1)));
   const facts = { durationMs: 12 * 60_000, missing: 0 };
   assert.equal(smartPlaylistCountLine(list, false, facts, en), "4 songs · 12 min");
   assert.equal(
     smartPlaylistCountLine(list, false, { ...facts, missing: 1 }, en),
-    "4 songs · 12 min · 1 isn't on this phone",
+    "4 songs · 12 min · 1 missing",
   );
   assert.equal(
     smartPlaylistCountLine(list, false, { ...facts, missing: 3 }, ptBR),
-    "4 músicas · 12 min · 3 não estão neste telefone",
+    "4 músicas · 12 min · 3 ausentes",
   );
   assert.equal(
     smartPlaylistCountLine(list, false, { ...facts, missing: 1 }, ptBR),
-    "4 músicas · 12 min · 1 não está neste telefone",
+    "4 músicas · 12 min · 1 ausente",
   );
   assert.equal(
     smartPlaylistCountLine(list, false, { ...facts, missing: 2 }, en),
-    "4 songs · 12 min · 2 aren't on this phone",
+    "4 songs · 12 min · 2 missing",
   );
 });
 

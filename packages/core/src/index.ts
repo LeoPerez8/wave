@@ -701,6 +701,7 @@ export type {
   AutoListPlay,
   AutoQueueStart,
   AutoSmartPlaylist,
+  AutoSmartWait,
   AutoSource,
   AutoTab,
   AutoTrack,

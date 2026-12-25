@@ -51,8 +51,8 @@ export interface SmartPlaylistCounted {
 }
 
 /**
- * The count line under a smart playlist's ✦ line: "38 songs · 2 h 41 min", then "· 3 aren't
- * on this phone" while some of its songs are missing; "Updating…" while the owner's new rules'
+ * The count line under a smart playlist's ✦ line: "38 songs · 2 h 41 min", then "· 3 missing"
+ * while some of its Library songs are missing from the phone; "Updating…" while the owner's new rules'
  * list is on its way ([updating], `smartPlaylistOnPage`) or one with the owner's rules waits for
  * its first read; a list that reads the network says it's looking (`madeForYouLoading`); null
  * for an empty list, whose page says why instead.
