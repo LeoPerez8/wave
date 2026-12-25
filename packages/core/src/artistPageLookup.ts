@@ -99,9 +99,11 @@ export type YtArtistAwardsLookupContext = Omit<ArtistPageLookupContext, "name">;
 /**
  * Whether to look the awards of the YouTube Music artist page [saved] up on Wikidata now: never
  * before the page is read ([contentReady]) and the screen has settled, never offline or with YT
- * Music off, and only for a found page. Then a page whose awards were never looked up is due; "no
+ * Music off, and only for a found page whose channel id was read (one saved before that is read
+ * again first, `ytArtistChannelDue`). Then a page whose awards were never looked up is due; "no
  * match" is tried again after a week (at once when an older lookup saved it), kept awards after
- * 30 days, and a lookup that got no answer after a day. The page reads itself as it opens, so no page lookup goes first.
+ * 30 days, and a lookup that got no answer after a day. The page reads itself as it opens, so no
+ * page lookup goes first.
  */
 export const ytArtistAwardsLookupDue = ({
   enabled,
@@ -115,7 +117,8 @@ export const ytArtistAwardsLookupDue = ({
   if (!enabled || !online || !settled || !contentReady || saved?.outcome !== "found") return false;
   if (failedAt !== undefined && !reached(now - failedAt, ARTIST_PHOTO_RETRY_MS.failed))
     return false;
-  const { awards } = saved.page;
+  const { awards, channelId } = saved.page;
+  if (channelId === undefined) return false;
   if (awards === undefined) return true;
   // Awards an older lookup saved asked fewer names, or Wikidata alone: they're asked again now.
   if ((awards.lookup ?? 1) < WIKIDATA_AWARDS_LOOKUP) return true;

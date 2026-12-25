@@ -36,6 +36,7 @@ const page = (extra: Partial<YtArtistPage> = {}): YtArtistPage => ({
   songs: [],
   albums: [],
   singles: [],
+  channelId: null,
   similar: [BAD_OMENS],
   description: "A masked collective.",
   subscribers: "2.1M",
@@ -261,7 +262,7 @@ describe("The awards lookup", () => {
   };
   /** A page kept a day ago, with [awards]. */
   const withAwards = (awards: YtArtistPage["awards"]) =>
-    found(DAY, { channelId: null, ...(awards === undefined ? {} : { awards }) });
+    found(DAY, awards === undefined ? {} : { awards });
   const kept = (age: number) => ({
     outcome: "found" as const,
     checkedAt: NOW - age,
@@ -333,19 +334,28 @@ describe("The awards lookup", () => {
     assert.deepEqual(shown(withAwards(kept(DAY)), false).awards, []);
   });
 
-  test("a no match found without the page's channel id reads the page again, then is looked up", () => {
+  test("a page saved before its channel id was read is read again first, then looked up", () => {
     const songs = { allSongs: [] };
-    const before = found(DAY, { ...songs, awards: none(DAY) });
-    assert.equal(artistPageLookupDue({ ...open, saved: before }), true);
-    assert.equal(artistAwardsLookupDue({ ...open, saved: before }), false);
-    assert.equal(ytArtistSavedStands(before, NOW), false);
-    const again = ytArtistAnswerKept(before, found(0, { ...songs, channelId: "UC-own" }), NOW);
-    assert.deepEqual(again, found(0, { ...songs, channelId: "UC-own" }));
-    assert.equal(artistAwardsLookupDue({ ...open, saved: again }), true);
-    // One found with it, or on a page that has none, waits its week.
-    const known = found(DAY, { ...songs, channelId: null, awards: none(DAY) });
-    assert.equal(artistPageLookupDue({ ...open, saved: known }), false);
-    assert.equal(ytArtistSavedStands(known, NOW), true);
+    const savedBefore = (awards: YtArtistPage["awards"]): YtArtistSaved => {
+      const { channelId: _, ...unread } = page({ ...songs, ...(awards && { awards }) });
+      return { outcome: "found", checkedAt: NOW - DAY, browseId: "UC-sleep-token", page: unread };
+    };
+    const noMatch = { outcome: "unmatched" as const, checkedAt: NOW - 8 * DAY };
+    for (const awards of [undefined, none(DAY), noMatch]) {
+      const before = savedBefore(awards);
+      assert.equal(artistPageLookupDue({ ...open, saved: before }), true);
+      assert.equal(ytArtistAwardsLookupDue({ ...open, saved: before }), false);
+      assert.equal(ytArtistSavedStands(before, NOW), false);
+      const read = found(0, { ...songs, channelId: "UC-own" });
+      const again = ytArtistAnswerKept(before, read, NOW);
+      assert.deepEqual(again, read);
+      assert.equal(artistAwardsLookupDue({ ...open, saved: again }), true);
+      assert.equal(ytArtistAwardsLookupDue({ ...open, saved: again }), true);
+    }
+    // One whose awards were found keeps them, and stands.
+    const had = savedBefore(kept(DAY));
+    assert.equal(artistPageLookupDue({ ...open, saved: had }), false);
+    assert.equal(ytArtistSavedStands(had, NOW), true);
   });
 
   test("a page read again keeps the awards of the same artist's page", () => {

@@ -232,11 +232,11 @@ const isFresh = (saved: YtArtistSaved, now: number): boolean =>
   now - saved.checkedAt < YT_ARTIST_FRESH_MS;
 
 /**
- * Whether [page] was saved before its channel id was read and its awards found no match without
- * it: the page is read again, since the channel id can tell the artist from a namesake.
+ * Whether [page] was saved before its channel id was read and has no awards found: the page is
+ * read again, since the channel id can tell the artist from a namesake.
  */
 export const ytArtistChannelDue = (page: YtArtistPage): boolean =>
-  page.channelId === undefined && page.awards?.outcome === "unmatched";
+  page.channelId === undefined && page.awards?.outcome !== "found";
 
 /**
  * Whether [saved] stands on an artist's page, the Library's or YouTube
