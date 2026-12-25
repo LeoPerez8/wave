@@ -7,6 +7,7 @@ import { test } from "node:test";
 import { Database } from "@wave/client";
 import { addTrack, type TestDatabase } from "@wave/client/testing";
 import { keepTaggedTrackDecision } from "@wave/client/db/genreClassifications";
+import { deleteTracksById } from "@wave/client/db/tracks";
 import type { LibraryDatabase } from "@wave/client/db/database";
 import * as Effect from "effect/Effect";
 import * as ManagedRuntime from "effect/ManagedRuntime";
@@ -140,6 +141,37 @@ test("a family plays, and its menu and a selection act on, each of its songs onc
       selectionMenu(db, { collections: [{ kind: "genre", ids: [id, songs.delta] }] }, false).count,
       2,
     );
+  }));
+
+test("a selection goes on with what is left of it when a checked family shrinks or a genre goes", () =>
+  withLibrary((db) => {
+    const songs = library(db);
+    const { id } = family(db, "Metal");
+    const [bossa, , moon] = rows(db, GENRES);
+    const ids = [id, bossa!.id, moon!.id];
+    const count = (...pick: number[]) =>
+      selectionMenu(db, { collections: [{ kind: "genre", ids: pick }] }, false);
+    // Metal is left with one genre, whose row now stands for the family; Bossa Nova has no song.
+    deleteTracksById(db, [songs.anvil, songs.coral, songs.delta]);
+    const metal = family(db, "Metal");
+    assert.ok(metal.id > 0);
+    assert.equal(count(...ids).count, 2);
+    assert.ok(count(...ids).entries.some((entry) => entry.action === "addToQueue"));
+    assert.equal(count(id, metal.id).count, 1, "the family and its only genre are one row");
+    assert.deepEqual(
+      collectionSongs(db, { kind: "genre", id }).map(
+        (entry) => entry.source === "library" && entry.track.id,
+      ),
+      [songs.brass],
+    );
+    const rest = { kind: "genre", all: true, except: [id] } as const;
+    assert.equal(selectionMenu(db, { collections: [rest] }, false).count, 1);
+    // The whole family gone too, and an album that never was.
+    deleteTracksById(db, [songs.brass]);
+    assert.equal(count(...ids).count, 1);
+    const gone = { kind: "album", ids: [9_999] } as const;
+    const target = { collections: [gone, { kind: "genre", ids }] } as const;
+    assert.equal(selectionMenu(db, target, false).count, 1);
   }));
 
 test("every genre names its family, unless it has the same name", () =>

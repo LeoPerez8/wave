@@ -7,6 +7,7 @@ import {
   queueSongTrackId,
   type ActionItem,
   type ItemKind,
+  type ListedFamily,
   type MixedSong,
   type PlaylistPlace,
   type PlaylistSong,
@@ -120,14 +121,18 @@ export const targetStreamedArtistNames = (target: ActionItems): readonly string[
         : (item.ytSong.artists ?? []),
   );
 
-/** A genre, or a genre family (#2856): its actions take the songs of all its [genres], each once. */
-export interface GenreItem extends GenreRow {
-  readonly genres?: readonly GenreRow[];
-}
+/** A genre family (#2856): its actions take the songs of all its [genres], each once. It has no id. */
+export type GenreFamilyItem = Pick<
+  ListedFamily<GenreRow>,
+  "name" | "sort" | "trackCount" | "genres"
+>;
+
+/** A genre, or a family of several, told apart by its `genres`. */
+export type GenreItem = GenreRow | GenreFamilyItem;
 
 /** The genres whose songs [item]'s actions take. */
 export const genreItemIds = (item: GenreItem): readonly number[] =>
-  (item.genres ?? [item]).map((genre) => genre.id);
+  "genres" in item ? item.genres.map((genre) => genre.id) : [item.id];
 
 /** The item type of each kind. */
 export interface ItemOf {

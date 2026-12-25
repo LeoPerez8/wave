@@ -3,9 +3,8 @@ import type { LibraryDatabase } from "@wave/client/db/database";
 import { listGenres } from "@wave/client/db/libraryQueries";
 import {
   catalogueOf,
-  GENRE_FAMILIES,
   genreFamilyList,
-  NOISE_FAMILY,
+  LISTED_FAMILIES,
   type AppLanguage,
   type BrowseSort,
 } from "@wave/core";
@@ -20,24 +19,44 @@ export const genreFamilies = (
 
 type Family = ReturnType<typeof genreFamilies>["families"][number];
 
-const CURATED = [...GENRE_FAMILIES, NOISE_FAMILY].map((family) => family.key);
+const CURATED = LISTED_FAMILIES.map((family) => family.key);
 
 /**
- * [family]'s row id: its only genre's, or a negative one of its own, the same whatever the sort,
- * the language and the Library's other genres. A family outside Core's table shares no genre with
- * another, so its first stored genre tells it.
+ * [family]'s own id: negative, the same whatever the sort, the language and the Library's other
+ * genres. A family outside Core's table shares no genre with another, so its first stored genre
+ * tells it.
  */
-export const familyRowId = ({ key, genres }: Family): number => {
-  if (genres.length === 1) return genres[0]!.id;
+const familyId = ({ key, genres }: Family): number => {
   const curated = CURATED.indexOf(key);
   return curated === -1
     ? -(CURATED.length + Math.min(...genres.map((genre) => genre.id)))
     : -(curated + 1);
 };
 
-export const genreFamilyOf = (db: LibraryDatabase, id: number): Family | undefined =>
-  genreFamilies(db).families.find((family) => familyRowId(family) === id);
+/** [family]'s row id: its only genre's, or its own. */
+export const familyRowId = (family: Family): number =>
+  family.genres.length === 1 ? family.genres[0]!.id : familyId(family);
 
-/** The stored genres [id] stands for: itself, or a family's; none for a family that is gone. */
-export const genreIdsOf = (db: LibraryDatabase, id: number): readonly number[] =>
-  isGenreFamilyId(id) ? (genreFamilyOf(db, id)?.genres.map((genre) => genre.id) ?? []) : [id];
+/**
+ * What the ids of genres and families stand for now. The families are worked out once, when the
+ * first of theirs is asked for.
+ */
+export const genreLookup = (db: LibraryDatabase) => {
+  let families: ReadonlyMap<number, Family> | undefined;
+  /** Undefined for a family that is gone; one left with a single genre is still found by its own id. */
+  const family = (id: number): Family | undefined => {
+    families ??= new Map(genreFamilies(db).families.map((listed) => [familyId(listed), listed]));
+    return families.get(id);
+  };
+  return {
+    family,
+    /** The stored genres [id] stands for: itself, or a family's; none for a family that is gone. */
+    genreIds: (id: number): readonly number[] =>
+      isGenreFamilyId(id) ? (family(id)?.genres.map((genre) => genre.id) ?? []) : [id],
+    /** The id of the row [id] has now: a family left with one genre is that genre's. */
+    rowId: (id: number): number => {
+      const found = isGenreFamilyId(id) ? family(id) : undefined;
+      return found === undefined ? id : familyRowId(found);
+    },
+  };
+};

@@ -14,29 +14,42 @@ export interface TableSelectionProps {
   readonly onSelection?: ((selection: TableSelection | undefined) => void) | undefined;
 }
 
+/** The row a Shift+click extends from, by its place when clicked and its key if rows can move. */
+interface Clicked {
+  readonly index: number;
+  readonly key?: string | undefined;
+}
+
 /** Keyboard and mouse selection for one ordered table. Its reader can fetch off-screen keys. */
 export function useTableSelection({
   selection,
   onSelection,
   total,
   order,
+  listing = order,
   revision,
   read,
+  placeOf,
   selectAll,
   onError,
 }: TableSelectionProps & {
   readonly total: number;
+  /** Changes when the rows are another list or in another order: a Shift range starts over. */
   readonly order: unknown;
+  /** Changes with any row listed: more often than [order] where rows unfold in place. */
+  readonly listing?: unknown;
   readonly revision: number;
   readonly read: (
     start: number,
     end: number,
     signal: AbortSignal,
   ) => Iterable<number> | Promise<Iterable<number>>;
+  /** Where the clicked row [key] is now, undefined once it isn't listed; rows without one stay put. */
+  readonly placeOf?: (key: string, signal: AbortSignal) => Promise<number | undefined>;
   readonly selectAll?: () => TableSelection;
   readonly onError: () => void;
 }) {
-  const clicked = useRef<number>(undefined);
+  const clicked = useRef<Clicked>(undefined);
   const [ordinary, setOrdinary] = useState<number>();
   const keyboardAnchor = useRef<number>(undefined);
   const pending = useRef<AbortController>(undefined);
@@ -52,9 +65,11 @@ export function useTableSelection({
   };
   useLayoutEffect(() => {
     clicked.current = undefined;
-    keyboardAnchor.current = undefined;
   }, [order]);
-  useLayoutEffect(() => cancel, [order, revision]);
+  useLayoutEffect(() => {
+    keyboardAnchor.current = undefined;
+  }, [order, listing]);
+  useLayoutEffect(() => cancel, [order, listing, revision]);
   // A selection made elsewhere (Escape, Done, another list) cancels a range still being read.
   // The one this table asked for doesn't: a Shift+arrow pressed before it arrived is newer.
   useLayoutEffect(() => {
@@ -77,13 +92,17 @@ export function useTableSelection({
     return () => window.removeEventListener("keydown", escape, true);
   }, []);
 
-  const range = async (anchor: number, end: number) => {
+  const range = async (from: Clicked, end: number) => {
     if (onSelection === undefined) return;
     cancel();
     const controller = new AbortController();
     pending.current = controller;
     try {
-      const window = tableRange(anchor, end);
+      const anchor =
+        from.key === undefined || placeOf === undefined
+          ? from.index
+          : await placeOf(from.key, controller.signal);
+      const window = tableRange(anchor ?? end, end);
       const ids = await read(window.start, window.end, controller.signal);
       if (!controller.signal.aborted) ask(tableSelectionOf(ids, selection?.checkboxes));
     } catch {
@@ -106,12 +125,13 @@ export function useTableSelection({
       index: number,
       id: number,
       event: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean },
+      key?: string,
     ) {
       if (onSelection === undefined) return setOrdinary(id);
       keyboardAnchor.current = undefined;
       if (event.shiftKey) {
         setOrdinary(undefined);
-        void range(clicked.current ?? index, index);
+        void range(clicked.current ?? { index }, index);
         return;
       }
       cancel();
@@ -120,7 +140,7 @@ export function useTableSelection({
         if (selection !== undefined) ask(undefined);
         setOrdinary(id);
       }
-      clicked.current = index;
+      clicked.current = { index, key };
     },
     key(command: DesktopCommand, active: number, move: (index: number) => void) {
       if (onSelection === undefined) return false;
@@ -136,7 +156,7 @@ export function useTableSelection({
         keyboardAnchor.current = anchor;
         setOrdinary(undefined);
         move(focus);
-        void range(anchor, focus);
+        void range({ index: anchor }, focus);
         return true;
       }
       if (total === 0) return false;

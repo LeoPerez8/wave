@@ -135,6 +135,17 @@ describe("a song tagged with a name stores give either funk", () => {
     assert.deepEqual(listing(), apart);
   });
 
+  test("is under Brazilian Funk whichever way the store joins soul and funk", () => {
+    save({ title: "Amber", artist: "MC Faísca", genre: "Funk / Soul" });
+    save({ title: "Bridge", artist: "Night Ferry", genre: "Funk / Soul" });
+    save({ title: "Dune", artist: "MC Faísca", genre: "Funk Carioca" });
+    assert.deepEqual(listing(), {
+      "Brazilian Funk": ["Amber"],
+      "Funk / Soul": ["Bridge"],
+      "Funk Carioca": ["Dune"],
+    });
+  });
+
   test("keeps another genre beside it when its artist says Brazilian funk", () => {
     const song = save({ title: "Amber", artist: "MC Faísca", genre: "Funk" });
     save({ title: "Dune", artist: "MC Faísca", genre: "Funk Carioca" });
@@ -268,6 +279,7 @@ test("the update corrects a Library that already holds such songs", async () => 
   add("Canal", "Night Ferry", "Soul & Funk");
   add("Dune", "Night Ferry", "Rock");
   beside(add("Ember", "Unknown Artist", "Funk"), "Baile Funk");
+  add("Gale", "MC Faísca", "Funk & Soul");
   const values = add("Fjord", "Outra Voz", "Soul & Funk");
   db.run(sql`UPDATE tracks SET genres = '["Soul & Funk","Funk Paulista"]' WHERE id = ${values}`);
   const tags = () =>
@@ -277,7 +289,7 @@ test("the update corrects a Library that already holds such songs", async () => 
   await migrateTestDatabase(db);
   assert.deepEqual(listing(), {
     "Baile Funk": ["Ember"],
-    "Brazilian Funk": ["Bridge", "Fjord"],
+    "Brazilian Funk": ["Bridge", "Fjord", "Gale"],
     "Funk Carioca": ["Amber"],
     Rock: ["Dune"],
     "Soul & Funk": ["Canal"],

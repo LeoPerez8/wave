@@ -1142,7 +1142,6 @@ export {
   songSpineKeys,
   sortSongs,
   writeSongSort,
-  libraryTableSortsFor,
   tableSortsFor,
   readLibraryTableSort,
   nextHeaderSort,
@@ -4386,12 +4385,20 @@ export {
 } from "./languageChoice.ts";
 export { displayNames, displayTag } from "./displayTag.ts";
 export { genreSearchNames, renamedGenreKeys, shownGenre } from "./genreNames.ts";
-export { familyBarParts, genreFamilyList, genreListRows } from "./genreFamilyList.ts";
+export {
+  familyBarParts,
+  genreEntryFindText,
+  genreEntryNamed,
+  genreFamilyList,
+  genreListRows,
+  LISTED_FAMILIES,
+  readGenreView,
+} from "./genreFamilyList.ts";
 export type {
   CountedGenre,
-  GenreFamilyList,
   GenreListEntry,
   GenreListRow,
+  GenreView,
   ListedFamily,
   ListedGenre,
 } from "./genreFamilyList.ts";

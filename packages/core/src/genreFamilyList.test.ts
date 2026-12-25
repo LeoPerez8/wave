@@ -95,6 +95,20 @@ describe("genre families in the Library", () => {
     ]);
   });
 
+  test("take soul and funk under one name as Soul & Funk, whichever comes first", () => {
+    const stored = genres([
+      ["Funk / Soul", 4],
+      ["Funk and Soul", 2],
+      ["R&B", 21],
+      ["Soul & Funk", 7],
+    ]);
+    assert.deepEqual(families(stored), [
+      "R&B 21: R&B",
+      "Soul & Funk 13: Soul & Funk, Funk / Soul, Funk and Soul",
+    ]);
+    assert.deepEqual(families(genres([["Funk / Soul", 4]])), ["Soul & Funk 4: Funk / Soul"]);
+  });
+
   test("leave no genre out: one in no family is its own", () => {
     const stored = genres([
       ["???", 1],
@@ -201,10 +215,10 @@ describe("the list's rows", () => {
     BY_NAME,
   );
   const rows = (
-    entries: Parameters<typeof genreListRows<ListedGenre<Stored>>>[0],
+    entries: Parameters<typeof genreListRows<ListedGenre<Stored>>>[1],
     open: string[],
   ) =>
-    genreListRows(entries, new Set(open)).map((row) =>
+    genreListRows(list, entries, new Set(open)).map((row) =>
       row.kind === "genre"
         ? row.genre.name
         : row.kind === "family"
@@ -249,6 +263,22 @@ describe("the list's rows", () => {
     ]);
   });
 
+  test("name what they hold, a family only while closed, on a scale that Find keeps", () => {
+    const shown = (entries: typeof list.findEntries) =>
+      genreListRows(list, entries, new Set([metal])).map((row) =>
+        row.kind === "play" ? "Play" : [row.line, Math.round(row.share * 100)],
+      );
+    const all = [["Bossa Nova", 8], [null, 100], "Play", [null, 100], [null, 73], [null, 51]];
+    assert.deepEqual(shown(list.familyEntries), all);
+    assert.deepEqual(shown(list.familyEntries.slice(0, 1)), all.slice(0, 1));
+    assert.deepEqual(shown(list.genreEntries), [
+      ["Jazz", 14],
+      ["Metal", 73],
+      [null, 88],
+      ["Metal", 100],
+    ]);
+  });
+
   test("no two rows share a key, a genre of two open families included", () => {
     const joined = genreFamilyList(
       genres([
@@ -260,7 +290,7 @@ describe("the list's rows", () => {
       BY_NAME,
     );
     const open = new Set(joined.families.map((family) => family.key));
-    const keys = genreListRows(joined.findEntries, open).map((row) => row.key);
+    const keys = genreListRows(joined, joined.findEntries, open).map((row) => row.key);
     assert.equal(new Set(keys).size, keys.length);
   });
 });

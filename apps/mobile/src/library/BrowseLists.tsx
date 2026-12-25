@@ -57,7 +57,7 @@ import { SpineHead, SpineRow } from "./SpineHead";
 import { useSpine, useSpineEntries, type Spine } from "./useSpine";
 
 /** A list's count line, with its actions at the end ([sortControl]). */
-export function ListHead({ line, sortControl }: { line: string; sortControl?: ReactNode }) {
+export function ListHead({ line, sortControl }: { line: string; sortControl: ReactNode }) {
   return (
     <View style={{ paddingBottom: CELL }}>
       <ScanProgressBanner />
@@ -104,10 +104,6 @@ function FavoritesPill({ pill }: { pill: FavoritesFilter }) {
   );
 }
 
-/** The pill as the Find field's aside, when the list has one. */
-const pillAside = (favorites: FavoritesNarrowing | undefined): ReactNode =>
-  favorites === undefined ? undefined : <FavoritesPill pill={favorites.pill} />;
-
 /** The count line, then [favorites.empty] under it when the pill leaves nothing. */
 function CountHead({
   line,
@@ -116,12 +112,12 @@ function CountHead({
   favorites,
 }: {
   line: string;
-  sortControl?: ReactNode;
+  sortControl: ReactNode;
   shown: number;
-  favorites: FavoritesNarrowing | undefined;
+  favorites: FavoritesNarrowing;
 }) {
   const count = <ListHead line={line} sortControl={sortControl} />;
-  if (favorites === undefined || favorites.owners === null || shown > 0) return count;
+  if (favorites.owners === null || shown > 0) return count;
   return (
     <>
       {count}
@@ -135,8 +131,8 @@ function CountHead({
 }
 
 /**
- * A list's head: [head] under the Find field ([of]) with the pill beside it, or alone, at full
- * width beside the [spine] (`SpineHead`).
+ * A list's head: [head] under the Find field ([of]), with [favorites]' pill beside it if the list
+ * has one, at full width beside the [spine] (`SpineHead`).
  */
 export function ListTop({
   find,
@@ -146,18 +142,19 @@ export function ListTop({
   head,
 }: {
   find: FindInList;
-  of: FindableListKind | undefined;
+  of: FindableListKind;
   spine: Spine;
   favorites?: FavoritesNarrowing | undefined;
   head: ReactElement;
 }) {
   return (
     <SpineHead spine={spine}>
-      {of === undefined ? (
-        head
-      ) : (
-        <FindHead find={find} header={head} of={of} aside={pillAside(favorites)} />
-      )}
+      <FindHead
+        find={find}
+        header={head}
+        of={of}
+        aside={favorites && <FavoritesPill pill={favorites.pill} />}
+      />
     </SpineHead>
   );
 }
@@ -195,23 +192,21 @@ type NameListProps<A> = {
    */
   renderRow: (item: A, selection: ListSelection<A>, rowInset: number) => ReactElement;
   /**
-   * Find in Artists or Genres ([of]): what finds each item ([by]). Its field
-   * waits above the head until the list is pulled down, and narrows the list
-   * as you type.
+   * The list's Find ([of]): what finds each item ([by]). Its field waits above the head until the
+   * list is pulled down, and narrows the list as you type.
    */
-  findIn?: { readonly of: FindableListKind; readonly by: (item: A) => PlaylistFindText | null };
+  findIn: { readonly of: FindableListKind; readonly by: (item: A) => PlaylistFindText | null };
   /** The Favorites pill beside the Find field; [items] are what it leaves. */
-  favorites?: FavoritesNarrowing;
+  favorites: FavoritesNarrowing;
   /** The sort button at the end of the count line. */
-  sortControl?: ReactNode;
+  sortControl: ReactNode;
   /** Whether the list's order is by name, so it has an A–Z spine. */
-  alphabetical?: boolean;
+  alphabetical: boolean;
 };
 
-const unfindable = (): null => null;
 const NO_SORT_KEYS: readonly string[] = [];
 
-/** A virtualised, selectable list of names (artists, genres) with the A–Z spine. */
+/** A virtualised, selectable list of names (artists) with the A–Z spine. */
 function NameList<A>({
   items,
   empty,
@@ -222,7 +217,7 @@ function NameList<A>({
   findIn,
   favorites,
   sortControl,
-  alphabetical = true,
+  alphabetical,
 }: NameListProps<A>) {
   const { strings } = useLocalisation();
   const { fontScale } = useWindowDimensions();
@@ -240,8 +235,7 @@ function NameList<A>({
   const selection = useListSelection({ items, keyOf, target, lookup });
   // Legend List draws a mounted row again only when its item or this changes.
   const rowState = useMemo(() => ({ selection }), [selection]);
-  const findable = findIn !== undefined;
-  const find = useFindInLegendList(list, items, findIn?.by ?? unfindable, findable);
+  const find = useFindInLegendList(list, items, findIn.by, true);
   const { legendProps } = useListScroll(find.initialOffset, true);
   const inset = find.found === null ? spine.rowInset : 0;
   const renderItem = useCallback(
@@ -251,7 +245,7 @@ function NameList<A>({
     [renderRow, selection, inset],
   );
 
-  if ((favorites?.unfilteredCount ?? items.length) === 0) return <NothingYet message={empty} />;
+  if (favorites.unfilteredCount === 0) return <NothingYet message={empty} />;
   const head = (
     <CountHead
       line={strings.library.kindCounts.artist(items.length)}
@@ -261,7 +255,7 @@ function NameList<A>({
     />
   );
   return (
-    <FindFrame find={find} of={findIn?.of} aside={pillAside(favorites)}>
+    <FindFrame find={find} of={findIn.of} aside={<FavoritesPill pill={favorites.pill} />}>
       <AnimatedLegendList
         {...legendProps}
         keyboardShouldPersistTaps="handled"
@@ -280,11 +274,11 @@ function NameList<A>({
           paddingLeft: grid.margin,
           paddingRight: grid.margin,
           paddingBottom: bottomInset,
-          minHeight: findable ? find.minHeight : undefined,
+          minHeight: find.minHeight,
         }}
-        initialScrollOffset={findable ? find.initialScrollOffset : undefined}
+        initialScrollOffset={find.initialScrollOffset}
         ListHeaderComponent={
-          <ListTop find={find} of={findIn?.of} spine={spine} favorites={favorites} head={head} />
+          <ListTop find={find} of={findIn.of} spine={spine} favorites={favorites} head={head} />
         }
       />
       {spine.show && find.found === null && (
@@ -438,7 +432,7 @@ export function AlbumsList({ empty }: { empty: string }) {
     />
   );
   return (
-    <FindFrame find={find} of="albums" aside={pillAside(favorites)}>
+    <FindFrame find={find} of="albums" aside={<FavoritesPill pill={favorites.pill} />}>
       <AnimatedLegendList
         {...legendProps}
         keyboardShouldPersistTaps="handled"

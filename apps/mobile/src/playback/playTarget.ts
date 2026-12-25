@@ -37,8 +37,10 @@ export const playTarget = (target: ActionItems, shuffle: boolean): void => {
         const item = target.items[0];
         if (item === undefined) return;
         // A genre family has no page of its own to play from.
-        const family = "genres" in item && item.genres !== undefined;
-        const context: QueueContext = { kind: target.kind, id: family ? null : String(item.id) };
+        const context: QueueContext = {
+          kind: target.kind,
+          id: "genres" in item ? null : String(item.id),
+        };
         const songs = (await targetEntries(target)).flatMap((entry) =>
           entry.source === "library" ? [entry.track] : [],
         );

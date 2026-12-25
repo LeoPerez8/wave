@@ -26,6 +26,7 @@ import {
   type MouseEvent,
 } from "react";
 import {
+  FAMILY_PLAY_ID,
   MAX_ROW_IDS_PAGE,
   type BrowsePage,
   type BrowseRow,
@@ -365,12 +366,14 @@ export function VirtualTable({
   ]);
   const get = (index: number) =>
     changingSort ? undefined : pages.get(Math.floor(index / SIZE))?.items[index % SIZE];
-  // A new sort moves every row, so a Shift range starts over from the next click.
+  // A new sort moves every row, so a Shift range starts over from the next click. A genre family
+  // unfolding leaves the list and its order as they are.
+  const list = JSON.stringify({ ...scope, open: undefined });
   const sortKey = sort?.key;
   const descending = sort?.descending;
   const order = useMemo(
-    () => ({ list: preview ?? scope, sortKey, descending }),
-    [preview, scope, sortKey, descending],
+    () => ({ list: preview ?? list, sortKey, descending }),
+    [preview, list, sortKey, descending],
   );
   const rows = useTableSelection({
     selection,
@@ -383,6 +386,15 @@ export function VirtualTable({
         : {}),
     total,
     order,
+    listing: scope,
+    placeOf: async (key, signal) => {
+      for (let at = 0; at < total && !signal.aborted; at += SIZE) {
+        const page = pages.get(at / SIZE) ?? (await window.wave.library.browse(scope, at, SIZE));
+        const index = page.items.findIndex((row) => row.listed?.key === key);
+        if (index !== -1) return at + index;
+      }
+      return undefined;
+    },
     revision,
     onError,
     read: async (start, end, signal) => {
@@ -407,7 +419,7 @@ export function VirtualTable({
         at += limit;
       }
       // A family's Play and Shuffle aren't a row to check.
-      if (scope.kind === "genres") ids.delete(0);
+      if (scope.kind === "genres") ids.delete(FAMILY_PLAY_ID);
       return ids;
     },
   });
@@ -674,7 +686,7 @@ export function VirtualTable({
     if (row === null) return;
     const index = Number(row.dataset["row"]);
     const song = get(index);
-    if (song && song.id !== 0) rows.point(song.id);
+    if (song) rows.point(song.id);
     setActive(index);
     viewport.current!.parentElement!.focus();
     menu(index, { x: event.clientX, y: event.clientY });
@@ -814,7 +826,7 @@ export function VirtualTable({
                   onClick={(event) => {
                     setActive(index);
                     viewport.current!.parentElement!.focus();
-                    rows.click(index, row.id, event);
+                    rows.click(index, row.id, event, listed?.key);
                     if (preview?.ranked && selection === undefined) onOpen(row, index);
                     // A family unfolds by one click; a double-click's second doesn't fold it.
                     if (

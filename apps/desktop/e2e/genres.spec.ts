@@ -132,6 +132,30 @@ test("Genres unfolds its families by click and keyboard, finds, sorts, checks an
     await expect(row(/^Nu Metal/)).toHaveAttribute("aria-selected", "false");
     await page.keyboard.press("Escape");
 
+    // Shift+click goes on from a family clicked before, which that click unfolded, and never takes
+    // its Play and Shuffle.
+    await metal().click();
+    await expect(metal()).toHaveAttribute("aria-expanded", "false");
+    await metal().click();
+    await expect(metal()).toHaveAttribute("aria-expanded", "true");
+    await row(/^Moon Genre/).click({ modifiers: ["Shift"] });
+    await expect(bar.getByText(text.library.selected(4))).toBeVisible();
+    for (const name of [/^Metal/, /^Nu Metal/, /^Heavy Metal/, /^Moon Genre/])
+      await expect(row(name).first()).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("Escape");
+    // It still does once a family above folds and every row has moved.
+    await metal().click();
+    await expect(metal()).toHaveAttribute("aria-expanded", "false");
+    await page.keyboard.press("Home");
+    await page.keyboard.press("ArrowLeft");
+    await expect(row(/^Brazilian Funk/)).toHaveAttribute("aria-expanded", "false");
+    await row(/^Pop/).click({ modifiers: ["Shift"] });
+    await expect(bar.getByText(text.library.selected(3))).toBeVisible();
+    await expect(metal()).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("Escape");
+    await row(/^Brazilian Funk/).click();
+    await expect(row(/^Brazilian Funk/)).toHaveAttribute("aria-expanded", "true");
+
     // Most songs orders the families; Find reaches a genre by its name.
     await page.getByRole("columnheader", { name: "Songs" }).getByRole("button").click();
     await expect(page.locator("#library-row-0")).toContainText("Electronic");
