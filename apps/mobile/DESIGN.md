@@ -236,19 +236,19 @@ figures. The catalog line, card titles and headings, entry rows, song rows and t
 use it; other call sites migrate before a guard rejects raw text styling. Weight is a role
 choice, not a new size token.
 
-| Role / class                     | Size / line height | Weight and use                                                                                                                  |
-| -------------------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
-| Index / `text-index`             | 56 / 64            | 300; A-Z plate letter only                                                                                                      |
-| Large title / `text-large-title` | 26 / 32            | 300; tab-screen title and Home's Wave mark line                                                                                 |
-| Title 1 / `text-title1`          | 28 / 34            | 300; pushed-screen and detail-page title                                                                                        |
-| Title 2 / `text-title2`          | 22 / 28            | 400 for card titles, 500 for lyrics                                                                                             |
-| Title 3 / `text-title3`          | 20 / 26            | 400 for Library entry labels and dialog titles; 500 for the playing title and prominent inputs                                  |
-| Body / `text-body`               | 16 / 22            | 400 for secondary lines and settings, menu and card row labels; 500 for tile titles and text buttons; 600 for selected controls |
-| Subheadline / `text-subheadline` | 15 / 20            | 400 for counts and empty copy; 500 for list row titles and a toast                                                              |
-| Footnote / `text-footnote`       | 13 / 18            | 400 for list rows' second lines, furniture, durations, a settings row's second line and helper copy; 500 for row subheads       |
-| Caption / `text-caption`         | 12 / 16            | 600 for tab labels; 500 for compact DJ genre names                                                                              |
-| Catalog / `text-catalog`         | 12 / 16            | 600, 1.4dp tracking, rendered uppercase for section heads and cover metadata                                                    |
-| Spine / `text-spine`             | 10 / 14            | 600, 0.7dp tracking; A-Z letters                                                                                                |
+| Role / class                     | Size / line height | Weight and use                                                                                                                          |
+| -------------------------------- | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Index / `text-index`             | 56 / 64            | 300; A-Z plate letter only                                                                                                              |
+| Large title / `text-large-title` | 26 / 32            | 300; tab-screen title and Home's Wave mark line                                                                                         |
+| Title 1 / `text-title1`          | 28 / 34            | 300; pushed-screen and detail-page title                                                                                                |
+| Title 2 / `text-title2`          | 22 / 28            | 400 for card titles, 500 for lyrics                                                                                                     |
+| Title 3 / `text-title3`          | 20 / 26            | 400 for Library entry labels and dialog titles; 500 for the playing title and prominent inputs                                          |
+| Body / `text-body`               | 16 / 22            | 400 for secondary lines and settings, menu and card row labels; 500 for tile titles and text buttons; 600 for selected controls         |
+| Subheadline / `text-subheadline` | 15 / 20            | 400 for counts and empty copy; 500 for list row titles and a toast                                                                      |
+| Footnote / `text-footnote`       | 13 / 18            | 400 for list rows' second lines, furniture, durations, genre counts, a settings row's second line and helper copy; 500 for row subheads |
+| Caption / `text-caption`         | 12 / 16            | 600 for tab labels; 500 for compact DJ genre names                                                                                      |
+| Catalog / `text-catalog`         | 12 / 16            | 600, 1.4dp tracking, rendered uppercase for section heads and cover metadata                                                            |
+| Spine / `text-spine`             | 10 / 14            | 600, 0.7dp tracking; A-Z letters                                                                                                        |
 
 Use Inter throughout (bundled weights 300-800). Tabular figures align durations, counts
 and slider values. Title tracking is -0.6dp for Large title and -0.4dp for Title 1.

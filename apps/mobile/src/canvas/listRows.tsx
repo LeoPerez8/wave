@@ -37,14 +37,16 @@ const REQUESTS = [
   { id: "1", title: "Garden of Small Machines", credit: "Marina Vale", guest: "Ana", more: 0 },
   { id: "2", title: "Tide", credit: "North Pier", guest: "Leo", more: 2 },
 ] as unknown as ComponentProps<typeof PartyRequestsSection>["waiting"];
+// not UI text: made-up artists, then made-up songs.
 const ARTISTS = ["The Paper Lanterns", "Marina Vale"];
+const SONGS = ["Oceano", "Nothing Between the Two of Us"];
 
 /**
  * Rows of several lists on one page, made up, for judging that they share one type (#2883). A
  * party request takes the [rowHeight] its Queue gives it.
  */
 export const showListRows = (rowHeight: number): void => {
-  const { playbackText, settings } = currentLocalisation().strings;
+  const { libraryHealth, playbackText, settings } = currentLocalisation().strings;
   const host = document.createElement("div");
   host.style.cssText = "position:absolute;inset:0;display:flex;z-index:1";
   document.getElementById("root")!.append(host);
@@ -54,7 +56,7 @@ export const showListRows = (rowHeight: number): void => {
       contentContainerStyle={{ paddingHorizontal: grid.margin, paddingVertical: CELL * 5 }}
     >
       <SectionHead label={playbackText.songs} />
-      {["Oceano", "Nothing Between the Two of Us"].map((title) => (
+      {SONGS.map((title) => (
         <SongRow
           key={title}
           {...songRowPresentation(
@@ -84,7 +86,7 @@ export const showListRows = (rowHeight: number): void => {
           image={{ name } as ComponentProps<typeof FollowArtistRow>["image"]}
           follow={null}
           onOpen={noop}
-          line="31 plays this month"
+          line={libraryHealth.plays(31)}
         />
       ))}
       <PartyRequestsSection waiting={REQUESTS} height={rowHeight} />
