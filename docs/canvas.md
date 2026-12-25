@@ -36,6 +36,8 @@ This file is both the spec and the guide for agents. `docs/spec.md` › Canvas p
   - a playlist's scrolls by its owner (`src/library/followOwnerScroll.web.ts`): the list's touches
     and mouse wheel, since reanimated hears no scroll events in a browser;
   - overlay keyboard height (`src/overlay/keyboard.web.ts`): zero on the desktop canvas;
+  - Made for you's picked rows (`src/madeForYou/pickedRows.web.ts`): a scenario can hold them, so
+    a re-pick waits and the last lists stay (`smart-rules-updating`);
   - the native stack's `transitionEnd` (`src/canvas/stackTransitions.ts`): react-native-web's
     stack sends none, so a push or pop ends as it starts. Without it no screen reached after
     boot ever settled, and work that waits for settling (an artist page's YT Music section)

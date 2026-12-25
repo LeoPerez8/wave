@@ -40,7 +40,6 @@ import {
   onMadeForYouDay,
   readMadeForYouAdded,
   readMadeForYouListening,
-  readMadeForYouRows,
   readMadeForYouThrowbacks,
   readSmartPlaylistFacts,
   readSmartSongTags,
@@ -49,6 +48,7 @@ import {
   type MadeForYouLibrary,
   type MadeForYouSources,
 } from "./madeForYouInputs";
+import { readPickedRows } from "./pickedRows";
 import { keptReleasesForYouNow, useKeptReleasesForYou } from "./releasesForYou";
 import { smartPlaylistsShown } from "./smartPlaylistsShown";
 import { useTakenOutLists } from "./takenOut";
@@ -185,7 +185,7 @@ export const useSmartPlaylistSongs = (needed: boolean): readonly SmartSong[] | u
 
 /** The full rows of the songs [ids] (sorted) that Core picked: Throwbacks' 25 a step and 100 more. */
 const madeForYouRowsQuery = (ids: readonly number[]) =>
-  libraryQuery(`home:madeForYou:rows:${ids.join(",")}`, { tracks: ids }, readMadeForYouRows(ids));
+  libraryQuery(`home:madeForYou:rows:${ids.join(",")}`, { tracks: ids }, readPickedRows(ids));
 
 const NO_IDS: readonly number[] = [];
 /** Stands for "no light rows needed", so the lists don't wait for them. */
@@ -242,16 +242,6 @@ const byId = (rows: readonly SongRow[]): ReadonlyMap<number, SongRow> => {
   return map;
 };
 
-let rowsHeld = false;
-
-/**
- * Picked rows that never come, so a re-pick waits and the last lists stay: the canvas's page
- * updating after a save (#2822).
- */
-export const holdMadeForYouRows = (): void => {
-  rowsHeld = true;
-};
-
 /**
  * The full rows of the songs Throwbacks, Forgotten favorites and Never played
  * pick ([picked]), by id; undefined while the picked ones' read is on its way,
@@ -265,7 +255,7 @@ const usePickedRows = (
     [picked],
   );
   const rows = useLibraryQuery<readonly SongRow[] | undefined>(query, undefined);
-  if (picked === undefined || rowsHeld) return undefined;
+  if (picked === undefined) return undefined;
   if (picked.length === 0) return NO_ROWS;
   return rows === undefined ? undefined : byId(rows);
 };
