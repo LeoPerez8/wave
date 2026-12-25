@@ -10,13 +10,12 @@ import { stubModule } from "../perf/reactCompilerBuilds.ts";
 /**
  * From YT Music's picker with its frame stubbed: the library reads as Liked
  * Songs alone (always listed, ticked), and the test decides how
- * `importYtLibrary` settles; `showError` writes to `globalThis.pickerTest`.
+ * `importYtLibrary` settles.
  */
 interface PickerTest {
-  readonly errors: string[];
-  importing: () => Promise<void>;
+  importing: () => Promise<boolean>;
 }
-const shared: PickerTest = { errors: [], importing: async () => {} };
+const shared: PickerTest = { importing: async () => true };
 Object.assign(globalThis, { pickerTest: shared, IS_REACT_ACT_ENVIRONMENT: true });
 
 const core = JSON.stringify(import.meta.resolve("@wave/core"));
@@ -36,9 +35,6 @@ const stubs: Record<string, string> = {
     export const useLocalisation = currentLocalisation;
   `),
   "@/motion/Press": stubModule('export const Press = "press";'),
-  "@/overlay/alert": stubModule(`
-    export const showError = (title) => { globalThis.pickerTest.errors.push(title); };
-  `),
   "@/settings/spotifyAccount": stubModule("export const signInToSpotify = async () => false;"),
   "@/settings/ytAccount": stubModule("export const signInToYtMusic = async () => false;"),
   "@/spotify/askSpotify": stubModule("export const askSpotifyAccount = async () => null;"),
@@ -109,35 +105,27 @@ const readPicker = async (): Promise<Frame> => {
 };
 
 beforeEach(() => {
-  shared.errors.length = 0;
-  shared.importing = async () => {};
+  shared.importing = async () => true;
 });
 
 test("Import says it started once the import has made its playlists", async () => {
   const { actions } = await readPicker();
   for (const action of actions) {
     assert.equal(action.disabled, false, action.label);
-    const { promise, resolve: made } = Promise.withResolvers<void>();
+    const { promise, resolve: made } = Promise.withResolvers<boolean>();
     shared.importing = () => promise;
     let started: boolean | undefined;
     void action.afterwards().then((answer) => (started = answer));
     await Promise.resolve();
     assert.equal(started, undefined, "the playlists aren't made yet");
-    made();
+    made(true);
     await new Promise((resolve) => setImmediate(resolve));
     assert.equal(started, true, action.label);
   }
-  assert.deepEqual(shared.errors, []);
 });
 
-test("an Import that fails shows why and says it didn't start", async () => {
-  shared.importing = async () => {
-    throw new Error("no playlists");
-  };
+test("an Import that fails says it didn't start", async () => {
+  shared.importing = async () => false;
   const { actions } = await readPicker();
   for (const action of actions) assert.equal(await action.afterwards(), false, action.label);
-  assert.deepEqual(shared.errors, [
-    "Couldn't import the playlists",
-    "Couldn't import the playlists",
-  ]);
 });

@@ -145,6 +145,18 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
       "The browser canvas builds Add to Playlist's sample playlists from the Library's first songs (and its longest title); src/canvas never reaches an Android bundle.",
     capabilities: ["library/songStore.ts#listSongs"],
   },
+  "canvas/undoScenarios.ts#playlistReplaced": {
+    howOften: "Once per canvas page load of ?state=undo-playlist-replaced; never on the phone.",
+    reason:
+      "The browser canvas replaces a playlist's songs with the Library's first ones; src/canvas never reaches an Android bundle.",
+    capabilities: ["library/songStore.ts#listSongs"],
+  },
+  "canvas/undoScenarios.ts#djCleared": {
+    howOften: "Once per canvas page load of ?state=undo-dj-cleared; never on the phone.",
+    reason:
+      "The browser canvas picks artists on DJ only when the Library has songs; src/canvas never reaches an Android bundle.",
+    capabilities: ["library/songStore.ts#listSongs"],
+  },
   "canvas/kindCards.tsx#showKindCards": {
     howOften: "Once per canvas page load of ?state=kind-cards; never on the phone.",
     reason:
@@ -1644,6 +1656,12 @@ export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
   "library/playlistImports.ts#finishing": { bound: "imports running now, removed when done" },
   "library/playlists.ts#undoable": {
     bound: "the playlists of the deletes whose toast shows, gone with it",
+  },
+  "library/playlists.ts#undoableImages": {
+    bound: "the image removals whose toast shows, gone with it",
+  },
+  "library/playlists.ts#addedSinceReplace": {
+    bound: "the playlists one import replaced and the entries it added, until its toast goes",
   },
   "library/releaseDates.ts#sortedIds": { bound: "the playlists sorted by Release date" },
   "library/releaseDates.ts#sortChosen": {

@@ -168,6 +168,15 @@ export function* djReopenedSteps({
   return { ...djOpened([...added, ...artistGrid]), selected: [...selected.keys()] };
 }
 
+/**
+ * [state] with a cleared selection back: the [cleared] tiles selected in their order, one the grid
+ * lost since ahead of its tiles. Unchanged when something is selected by now. No row opens again.
+ */
+export const djSelectionRestored = (state: DjState, cleared: readonly DjTile[]): DjState =>
+  state.selected.length > 0 || cleared.length === 0
+    ? state
+    : { ...djRestoredGrid(state.tiles, cleared), rows: state.rows };
+
 /** Reopens an already kept grid with a remembered selection, without rebuilding tiles or opening rows. */
 export const djRestoredGrid = (grid: readonly DjTile[], remembered: readonly DjTile[]): DjState => {
   const artists = grid.filter(

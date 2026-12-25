@@ -1,7 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { openTestDatabase, reopenTestDatabase, closeTestDatabase } from "./testDatabase.ts";
-import { readFollowReleases, saveFollowReleases, hideFollowRelease } from "./followReleases.ts";
+import { sql } from "drizzle-orm";
+import {
+  readFollowReleases,
+  saveFollowReleases,
+  hideFollowRelease,
+  unhideFollowRelease,
+} from "./followReleases.ts";
+import { selectUnpushed } from "./syncRows.ts";
 test("a release cache and Hide survive restarting the database", async () => {
   const db = await openTestDatabase();
   saveFollowReleases(db, "abba", [], 123);
@@ -12,6 +19,25 @@ test("a release cache and Hide survive restarting the database", async () => {
     hidden: ["deezer:12"],
   });
   closeTestDatabase(reopened);
+});
+test("Undo of a Hide goes up as a change just after it; one hidden since, here or elsewhere, stays", async () => {
+  const db = await openTestDatabase();
+  const hidden = () => readFollowReleases(db).hidden;
+  const hiddenAt = hideFollowRelease(db, "deezer:12", 100)!;
+  assert.equal(hiddenAt, 100);
+  assert.equal(hideFollowRelease(db, "deezer:12", 150), null);
+  assert.equal(unhideFollowRelease(db, "deezer:12", hiddenAt), true);
+  assert.deepEqual(hidden(), []);
+  const [row] = selectUnpushed(db, 100, () => null).rows.hiddenReleases;
+  // Another phone's Hide at 102 or later is newer than this, though pulled after it.
+  assert.deepEqual([row?.changedAt, row?.deleted], [101, true]);
+  assert.equal(unhideFollowRelease(db, "deezer:12", hiddenAt), false);
+
+  const again = hideFollowRelease(db, "deezer:12", 200)!;
+  db.run(sql`UPDATE hidden_follow_releases SET changed_at = 300, phone_id = 'other', pushed = 1`);
+  assert.equal(unhideFollowRelease(db, "deezer:12", again), false);
+  assert.deepEqual(hidden(), ["deezer:12"]);
+  closeTestDatabase(db);
 });
 
 import { addTrack } from "./testDatabase.ts";

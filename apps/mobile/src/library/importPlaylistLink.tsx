@@ -46,7 +46,12 @@ import { ytMusicEnabled } from "@/settings/ytMusic";
 import { openSmartLink } from "./openSmartLink";
 import { askYtMusic } from "@/ytmusic/askYtMusic";
 
-import { importPlaylists, saveImportedPlaylist, type ImportedPlaylist } from "./importPlaylists";
+import {
+  importPlaylists,
+  offerImportUndo,
+  saveImportedPlaylist,
+  type ImportedPlaylist,
+} from "./importPlaylists";
 import { openSongLink } from "./openSongLink";
 import { spotifyTransport } from "@wave/client/serviceTransport";
 import { listLibrary, startLinkImport } from "./playlistImports";
@@ -140,6 +145,7 @@ export const saveLinkImport = async (
 ): Promise<ImportedPlaylist> => {
   const saved = await saveImportedPlaylist(plan.name, []);
   void startLinkImport(plan, saved);
+  offerImportUndo(saved);
   leaveNowPlayingFor(() => openPlaylist(saved.playlistId));
   return saved;
 };

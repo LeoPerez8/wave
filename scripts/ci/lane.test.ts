@@ -742,6 +742,123 @@ describe("lane.sh", { concurrency: true }, () => {
     });
   });
 
+  describe("takes at the same time", () => {
+    const later = { thread: "thread-2" };
+
+    /** Waits until [file] exists. */
+    const appears = async (file: string) => {
+      const end = Date.now() + 60_000;
+      while (!existsSync(file)) {
+        assert.ok(Date.now() < end, `${file} never appeared`);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+    };
+
+    /** Lane 1 empty and lane 2 held by a live agent, with room for no other. */
+    const oneEmptyLane = async () => {
+      const repo = await setup({ lanes: 2, ceiling: 2 });
+      await repo.run("take", "feat/1-a");
+      repo.machine.processes = AGENT_GONE;
+      await repo.runWith(later, "take", "feat/2-b");
+      return repo;
+    };
+
+    /**
+     * A T3 CLI that runs [midway] when asked for the second time, which is when a take has
+     * chosen the empty lane and is about to reset it.
+     */
+    const midwayCli = (dir: string, midway: string) => {
+      const cli = `${dir}/bin/t3-midway`;
+      writeFileSync(
+        cli,
+        `#!/bin/sh
+if [ -e "${dir}/asked" ]; then
+  echo > "${dir}/midway"
+  ${midway}
+fi
+echo > "${dir}/asked"
+exec "${dir}/bin/t3" "$@"
+`,
+      );
+      chmodSync(cli, 0o755);
+      return cli;
+    };
+
+    it("gives an empty lane to one take only", async () => {
+      const { dir, root, run, runWith } = await oneEmptyLane();
+      // Stays midway until the second take ends, or 5 seconds when that one waits its turn.
+      const cli = midwayCli(
+        dir,
+        `for i in 1 2 3 4 5 6 7 8 9 10; do [ -e "${dir}/second-done" ] || sleep 0.5; done`,
+      );
+      const first = runWith({ ...later, cli }, "take", "feat/3-c");
+      await appears(`${dir}/midway`);
+      const second = await runWith(later, "take", "feat/4-d");
+      writeFileSync(`${dir}/second-done`, "");
+      assert.equal((await first).status, 0, (await first).stderr);
+      assert.match(second.stderr, /all 2 lanes are taken/);
+      assert.equal(await git(`${root}/lane-1`, "branch", "--show-current"), "feat/3-c");
+      assert.match((await run("list")).stdout, /^lane-1 {2}feat\/3-c {2}active /);
+    });
+
+    it("isn't blocked by a take killed midway", async () => {
+      const { dir, root, runWith } = await oneEmptyLane();
+      // Kills every process of lane.sh above it, the way a harness ends a tool call.
+      const cli = midwayCli(
+        dir,
+        `pid=$PPID; pids=""
+  while tr '\\0' ' ' < "/proc/$pid/cmdline" | grep -q "lane\\.sh"; do
+    pids="$pids $pid"
+    pid="$(awk '/^PPid:/ {print $2}' "/proc/$pid/status")"
+  done
+  kill -9 $pids
+  exit 1`,
+      );
+      const killed = await runWith({ ...later, cli }, "take", "feat/3-c");
+      assert.notEqual(killed.status, 0);
+      assert.ok(existsSync(`${dir}/midway`));
+      const { status, stdout, stderr } = await runWith(later, "take", "feat/3-c");
+      assert.equal(status, 0, stderr);
+      assert.equal(stdout, `${root}/lane-1\n`);
+    });
+
+    it("finishes its own take of a branch, killed before the lane was recorded", async () => {
+      const { root, run, runWith, machine, installs } = await setup({ lanes: 1, ceiling: 1 });
+      await run("take", "feat/1-a");
+      const owner = await ownerFile(`${root}/lane-1`);
+      rmSync(owner);
+      rmSync(owner.replace(/owner$/, "lockfile"));
+      installs();
+      machine.processes = OTHER_AGENT;
+      const other = await runWith(later, "take", "feat/1-a");
+      assert.match(other.stderr, /feat\/1-a is already checked out in /);
+      machine.processes = AGENT_ALIVE;
+      const { status, stdout, stderr } = await run("take", "feat/1-a");
+      assert.equal(status, 0, stderr);
+      assert.equal(stdout, `${root}/lane-1\n`);
+      assert.deepEqual(installs(), ["lane-1 install --frozen-lockfile"]);
+      assert.match((await run("list")).stdout, /^lane-1 {2}feat\/1-a {2}active /);
+    });
+
+    it("doesn't wait for another take's install", async () => {
+      const { dir, root, run } = await setup({ lanes: 2, ceiling: 2 });
+      writeFileSync(
+        `${dir}/bin/pnpm`,
+        `#!/bin/sh
+[ "$(basename "$PWD")" = lane-1 ] || exit 0
+echo > "${dir}/installing"
+for i in $(seq 120); do [ -e "${dir}/second-done" ] && exit 0; sleep 0.5; done
+exit 1
+`,
+      );
+      const first = run("take", "feat/1-a");
+      await appears(`${dir}/installing`);
+      assert.equal((await run("take", "feat/2-b")).stdout, `${root}/lane-2\n`);
+      writeFileSync(`${dir}/second-done`, "");
+      assert.equal((await first).stdout, `${root}/lane-1\n`);
+    });
+  });
+
   describe("a merged branch already gone from origin", () => {
     it("releases its lane, whether or not this clone has dropped its copy", async () => {
       const { dir, main, run } = await setup({ lanes: 2 });

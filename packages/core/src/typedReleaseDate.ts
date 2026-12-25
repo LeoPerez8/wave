@@ -223,6 +223,18 @@ export const typedReleaseDateOf = (
   answerKey?: string,
 ): ReleaseDate | null => typedReleaseEntry(typed, song, answerKey)?.date ?? null;
 
+/**
+ * Whether a date was typed for [song] since its typed date, kept under [cleared]
+ * (`typedReleaseEntry`), was cleared: Undo then leaves the newer one alone. A looser date that
+ * the cleared one hid isn't newer.
+ */
+export const typedReleaseRetyped = (
+  typed: Readonly<Record<string, string>>,
+  song: ReleaseKeySong,
+  cleared: string | null,
+): boolean =>
+  typed[typedReleaseKey(song)] !== undefined || (cleared !== null && typed[cleared] !== undefined);
+
 /** [date] (`1985`, `1985-06` or `1985-06-21`) as [language] says it, as precise as it's known. */
 export const formatReleaseDate = (date: string, language: AppLanguage): string => {
   const [year, month, day] = date.split("-").map(Number);

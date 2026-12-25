@@ -84,7 +84,23 @@ stamp_file() { echo "$(git_dir "$1")/wave-lane-lockfile"; }
 # Free: not made yet, or a worktree with no owner. Any other folder there is left alone.
 lane_is_free() { [ ! -e "$1" ] || { [ -e "$1/.git" ] && [ ! -e "$(owner_file "$1")" ]; }; }
 
-# Writes the owner file only if there is none, so two takers never get the same lane.
+# One take or release at a time chooses, resets and records lanes: an flock on file descriptor 9,
+# which the system drops when the script ends, killed or not. Through perl, since Git Bash has no
+# flock command. A process table read before the wait would miss a holder recorded during it, so
+# load_processes comes after.
+lock_lanes() {
+  mkdir -p "$lane_root"
+  exec 9>>"$lane_root/.lanes.lock"
+  perl -MFcntl=:flock -e '
+    open(my $lock, ">>&=", 9) or die "lane.sh: $!\n";
+    exit if flock($lock, LOCK_EX | LOCK_NB);
+    print STDERR "lane.sh: waiting for another take or release to finish.\n";
+    flock($lock, LOCK_EX) or die "lane.sh: $!\n"'
+}
+unlock_lanes() { exec 9>&-; }
+
+# Writes the owner file only if there is none. Under the lock, a take writes it last, so one
+# killed before that leaves the lane free.
 claim() { (set -o noclobber && echo "$owner" >"$(owner_file "$1")") 2>/dev/null; }
 
 # The process table, one "<pid> <parent pid> <start> <name>" per line, read once per run.
@@ -159,7 +175,7 @@ thread_open() {
   local cli="${T3CODE_CLI_PATH:-}" shown
   [ "$1" != - ] && [ -n "$1" ] || return 1
   [ -n "$cli" ] || cli="$(command -v t3 2>/dev/null)" || return 0
-  shown="$("$cli" thread show --json --messages 0 "$1" 2>/dev/null)" || return 0
+  shown="$("$cli" thread show --json --messages 0 "$1" 2>/dev/null 9>&-)" || return 0
   shown="${shown//$'\r'/}"
   [ -n "$shown" ] || return 0
   [[ "$shown" =~ \"archived\":\ *false && "$shown" =~ \"settled\":\ *false ]]
@@ -256,27 +272,18 @@ reset_lane() {
   rm -f "$(holder_file "$1")"
 }
 
-# Takes over an empty lane: only one taker can move its owner file aside, so only one wins.
+# Takes over an empty lane.
 reuse_lane() {
-  local lane="$1" aside
-  aside="$(owner_file "$lane").reused.$$"
-  mv "$(owner_file "$lane")" "$aside" 2>/dev/null || return 1
-  echo "lane.sh: reusing $(basename "$lane"), empty ($(git -C "$lane" branch --show-current), $(cat "$aside"))." >&2
-  # Checked again, on a fresh process table: its holder may have come back, moved off its branch
-  # or written since lane_state looked, or another session may have reclaimed it.
-  process_table=""
-  load_processes
+  local lane="$1"
+  echo "lane.sh: reusing $(basename "$lane"), empty ($(describe_lane "$lane"))." >&2
+  # Checked again: its thread may have reopened, or its holder written, since lane_state looked.
   if [ "$(lane_state "$lane")" != empty ]; then
     echo "lane.sh: $(basename "$lane") is in use again; left as it is." >&2
-    mv "$aside" "$(owner_file "$lane")"
     return 1
   fi
-  if ! reset_lane "$lane"; then
-    mv "$aside" "$(owner_file "$lane")"
-    return 1
-  fi
-  rm -f "$aside"
-  claim_lane "$lane" "$2"
+  reset_lane "$lane" || return 1
+  rm -f "$(owner_file "$lane")"
+  open_lane "$lane" "$2"
 }
 
 # The machine's readings, as "<free memory MB> <committed %> <CPU %> <free disk GB>": Windows'
@@ -324,25 +331,25 @@ room_problems() {
   [ "$disk" -ge "$min_disk_gb" ] || echo "free disk $disk GB < $min_disk_gb GB"
 }
 
-# Claims [lane], making it on first use from [base], and prints its path. A lane nobody owns
+# Prints the path of [lane], a free one, making it on first use from [base]. A lane nobody owns
 # that still holds work (its owner file lost while someone edits) is left to whoever has it.
-claim_lane() {
+open_lane() {
   if [ ! -e "$1" ]; then
     git worktree add -q --detach "$1" "$2" || return 1
   elif holds_work "$1"; then
     echo "lane.sh: skipping $(basename "$1"): nobody owns it, but it holds changed files or commits on no remote ($(describe_lane "$1"))." >&2
     return 1
   fi
-  claim "$1" && echo "$1"
+  echo "$1"
 }
 
-# Claims the first free lane of the base; past it, while the machine has room, a free lane
+# Chooses the first free lane of the base; past it, while the machine has room, a free lane
 # already made, else a new one. Prints its path, or why there is none on stderr.
-claim_free_lane() {
+choose_lane() {
   local n lane problems
   for ((n = 1; n <= base_lanes; n++)); do
     lane="$(lane_path "$n")"
-    lane_is_free "$lane" && claim_lane "$lane" "$1" && return
+    lane_is_free "$lane" && open_lane "$lane" "$1" && return
   done
   # An empty lane, made already, before one past the base.
   for ((n = 1; n <= ceiling; n++)); do
@@ -365,11 +372,11 @@ claim_free_lane() {
   # Lanes already made come before new ones.
   for ((n = base_lanes + 1; n <= ceiling; n++)); do
     lane="$(lane_path "$n")"
-    [ -e "$lane" ] && lane_is_free "$lane" && claim_lane "$lane" "$1" && return
+    [ -e "$lane" ] && lane_is_free "$lane" && open_lane "$lane" "$1" && return
   done
   for ((n = base_lanes + 1; n <= ceiling; n++)); do
     lane="$(lane_path "$n")"
-    [ -e "$lane" ] || { claim_lane "$lane" "$1" && return; }
+    [ -e "$lane" ] || { open_lane "$lane" "$1" && return; }
   done
   echo "lane.sh: all $ceiling lanes are taken; release one first." >&2
   return 1
@@ -404,7 +411,7 @@ checked_out_in() {
     awk -v ref="branch refs/heads/$1" '/^worktree /{path=substr($0, 10)} $0==ref{print path}'
 }
 
-# A take that fails after its claim detaches the lane and frees it again.
+# A take that fails after choosing a lane detaches the lane and frees it again.
 taken=""
 unclaim_on_failure() {
   [ "$?" -ne 0 ] && [ -n "$taken" ] || return 0
@@ -413,15 +420,22 @@ unclaim_on_failure() {
 }
 
 # Gives [branch] back from [lane], its work untouched, once nobody holds that lane any more.
-# Any other worktree, or a lane still active, keeps it.
+# Any other worktree, or a lane still active, keeps it. A free lane on the branch is a take killed
+# before it wrote the owner: its caller finishes it, install included.
 reclaim() {
-  local branch="$1" lane="$2"
+  local branch="$1" lane="$2" unfinished=""
   load_processes
-  [[ "${lane%/}" == "$lane_root"/lane-* ]] && [ -e "$(owner_file "$lane")" ] &&
-    [ "$(lane_state "$lane")" != active ] || die "$branch is already checked out in $lane."
+  [[ "${lane%/}" == "$lane_root"/lane-* ]] || die "$branch is already checked out in $lane."
+  if lane_is_free "$lane" && held_by_caller "$lane"; then
+    unfinished=1
+  elif lane_is_free "$lane" || [ "$(lane_state "$lane")" = active ]; then
+    die "$branch is already checked out in $lane."
+  fi
   echo "$owner" >"$(owner_file "$lane")"
   enable_hooks "$lane"
   record_holder "$lane" "$branch"
+  unlock_lanes
+  [ -z "$unfinished" ] || install_if_changed "$lane" --offline
   echo "$lane"
 }
 
@@ -432,19 +446,20 @@ enable_hooks() {
 }
 
 take() {
-  local branch="$1" base="${2:-origin/main}" holder
+  local branch="$1" base="${2:-origin/main}" holder lane
+  # Pruned: GitHub deletes a merged branch, and a copy left here would pass for the branch itself
+  # and block new names under it.
+  [ -n "$(checked_out_in "$branch")" ] || git fetch -q --prune origin
+  lock_lanes
   holder="$(checked_out_in "$branch")"
   if [ -n "$holder" ]; then
     reclaim "$branch" "$holder"
     return
   fi
-  # Pruned: GitHub deletes a merged branch, and a copy left here would pass for the branch itself
-  # and block new names under it.
-  git fetch -q --prune origin
   git rev-parse -q --verify "$base^{commit}" >/dev/null || die "$base is not a commit."
   trap unclaim_on_failure EXIT
   load_processes
-  taken="$(claim_free_lane "$base")" || exit 1
+  taken="$(choose_lane "$base")" || exit 1
   if branch_exists "$branch"; then
     git -C "$taken" switch -q "$branch"
   else
@@ -452,6 +467,12 @@ take() {
   fi
   enable_hooks "$taken"
   record_holder "$taken" "$branch"
+  if ! claim "$taken"; then
+    # Only a copy of this script from before the lock can get here first; the lane is its.
+    lane="$taken" taken=""
+    die "$(basename "$lane") was taken meanwhile ($(describe_lane "$lane")); try again."
+  fi
+  unlock_lanes
   install_if_changed "$taken" --offline
   echo "$taken"
 }
@@ -469,6 +490,10 @@ lane_named() {
 release() {
   local lane name current recorded branch="$2" force="$3"
   lane="$(lane_named "$1")"
+  # A merged branch gone from origin leaves its commits only on main, which may not be here yet.
+  # Fetched before the lock, so a slow network holds up nobody else.
+  [ "$force" = force ] || ! holds_work "$lane" || git fetch -q --prune origin || true
+  lock_lanes
   name="$(basename "$lane")"
   if [ ! -e "$(owner_file "$lane")" ]; then
     echo "lane.sh: $name is already free; left as it is." >&2
@@ -486,10 +511,7 @@ release() {
   elif ! held_by_caller "$lane" && [ "$(lane_state "$lane")" = active ]; then
     die "$name is held by another session ($(describe_lane "$lane")); left as it is. If you took it, name the branch you took it for, with the lane on it: lane.sh release $name ${recorded:-<branch>}."
   fi
-  # Asked again after a fetch: a merged branch gone from origin leaves its commits only on main,
-  # which may not be here yet.
-  if [ "$force" != force ] && holds_work "$lane" &&
-    { ! git fetch -q --prune origin || holds_work "$lane"; }; then
+  if [ "$force" != force ] && holds_work "$lane"; then
     die "$name holds changed files or commits on no remote ($(describe_lane "$lane")); push them, or add --force to discard them."
   fi
   reset_lane "$lane" force

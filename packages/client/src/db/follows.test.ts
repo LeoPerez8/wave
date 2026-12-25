@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { mergeTableRows } from "@wave/core";
 import { sql } from "drizzle-orm";
 import {
   openTestDatabase,
@@ -95,14 +96,13 @@ test("restoring an unfollow brings back the same level and date, and goes up at 
   const db = await openTestDatabase();
   saveFollow(db, { name: "Aurora", deezerId: 7, ytBrowseId: "UC7" }, "shows", 100);
   const before = selectFollow(db, "Aurora")!;
-  removeFollow(db, "Aurora", 200);
-  restoreFollow(db, before, 300);
+  assert.equal(restoreFollow(db, before, removeFollow(db, "Aurora", 200)!), true);
   assert.deepEqual(selectFollow(db, "aurora"), before);
   const { rows } = selectUnpushed(db, 100, () => null);
   assert.deepEqual(rows.follows, [
     {
       id: "aurora",
-      changedAt: 300,
+      changedAt: 201,
       phoneId: selectPhoneId(db),
       deleted: false,
       name: "Aurora",
@@ -115,13 +115,31 @@ test("restoring an unfollow brings back the same level and date, and goes up at 
   closeTestDatabase(db);
 });
 
+test("Undo after an unfollow gives way to a follow another phone made since, not pulled yet", async () => {
+  const [here, there] = [await openTestDatabase(), await openTestDatabase()];
+  saveFollow(here, { name: "Aurora" }, "shows", 100);
+  const before = selectFollow(here, "Aurora")!;
+  const unfollowedAt = removeFollow(here, "Aurora", 200)!;
+  saveFollow(there, { name: "Aurora" }, "releases", 250);
+  restoreFollow(here, before, unfollowedAt);
+  const changes = [here, there].map((db) => selectUnpushed(db, 100, () => null).rows.follows);
+  for (const [held, arriving] of [changes, changes.toReversed()])
+    assert.deepEqual(
+      mergeTableRows("follows", held!, arriving!).rows.map((row) => "level" in row && row.level),
+      ["releases"],
+    );
+  closeTestDatabase(here);
+  closeTestDatabase(there);
+});
+
 test("Undo after an unfollow leaves alone a follow made since", async () => {
   const db = await openTestDatabase();
   saveFollow(db, { name: "Aurora" }, "shows", 100);
   const before = selectFollow(db, "Aurora")!;
-  removeFollow(db, "Aurora", 200);
+  const unfollowedAt = removeFollow(db, "Aurora", 200)!;
+  assert.equal(removeFollow(db, "Aurora", 250), null);
   saveFollow(db, { name: "Aurora" }, "releases", 300);
-  assert.equal(restoreFollow(db, before, 400), false);
+  assert.equal(restoreFollow(db, before, unfollowedAt), false);
   assert.deepEqual(
     [selectFollow(db, "Aurora")?.level, selectFollow(db, "Aurora")?.followedAt],
     ["releases", 300],

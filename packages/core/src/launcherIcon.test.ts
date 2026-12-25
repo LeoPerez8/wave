@@ -15,7 +15,10 @@ import {
   launcherIconSwitch,
   planAlert,
   readThemeChoice,
+  resetThemeChoice,
   resolveThemeChange,
+  saveInk,
+  undoThemeReset,
   type ThemeChoice,
 } from "./index.ts";
 
@@ -54,6 +57,56 @@ describe("resolveThemeChange", () => {
 
   test("Back or an outside tap cancels both the colours and icon", () => {
     assert.deepEqual(resolveThemeChange(current, next, "dismiss"), current);
+  });
+});
+
+describe("undoThemeReset", () => {
+  const rose = LAUNCHER_ICONS.find((icon) => icon.id === "rose_white")!;
+  const before = {
+    choice: choose({
+      dark: "custom",
+      customDark: "#0a130d",
+      primary: "custom",
+      customPrimary: "#f08cb0",
+      unsavedPrimary: "#3366ff",
+      savedPrimary: ["#f08cb0"],
+      customSecondary: "#7cc4ea",
+    }),
+    icon: rose,
+  };
+  const reset = (answer: "action" | "alternative") => ({
+    before,
+    after: resolveThemeChange(before, resetThemeChoice(before.choice), answer),
+  });
+
+  test("brings back every choice, custom colours and the icon included", () => {
+    for (const change of [reset("action"), reset("alternative")])
+      assert.deepEqual(undoThemeReset(change.after, change), before);
+  });
+
+  test("keeps the colours saved and the page-top colours picked since", () => {
+    const change = reset("action");
+    const choice = chooseCustomInk(
+      saveInk(change.after.choice, "secondary", "#123456"),
+      "topDark",
+      "#000022",
+    );
+    assert.deepEqual(undoThemeReset({ ...change.after, choice }, change), {
+      choice: {
+        ...before.choice,
+        savedSecondary: ["#123456"],
+        topDark: "custom",
+        customTopDark: "#000022",
+      },
+      icon: rose,
+    });
+  });
+
+  test("does nothing once a colour or the icon is no longer the one it left", () => {
+    const change = reset("action");
+    const choice = chooseCustomInk(change.after.choice, "light", "#f2e9e7");
+    assert.equal(undoThemeReset({ ...change.after, choice }, change), null);
+    assert.equal(undoThemeReset({ ...change.after, icon: rose }, change), null);
   });
 });
 

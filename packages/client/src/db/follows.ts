@@ -2,7 +2,7 @@ import { followArtistKey, type FollowedArtist, type FollowLevel } from "@wave/co
 import { and, eq, sql } from "drizzle-orm";
 import type { LibraryDatabase } from "./database.ts";
 import { follows } from "./schema.ts";
-import { stamped } from "./sync.ts";
+import { selectPhoneId, stamped, stampedOnItsOwn, stillStamped } from "./sync.ts";
 
 export interface FollowTarget {
   readonly name: string;
@@ -75,44 +75,45 @@ export const saveFollow = (
     .run();
   return true;
 };
-/** Unfollows: the follow stays as a tombstone until the Wave account has it. */
-export const removeFollow = (db: LibraryDatabase, name: string, now: number): void => {
-  db.update(follows)
+/**
+ * Unfollows: the follow stays as a tombstone. Returns the change's time, which `restoreFollow`
+ * takes; null when the artist wasn't followed.
+ */
+export const removeFollow = (db: LibraryDatabase, name: string, now: number): number | null =>
+  db
+    .update(follows)
     .set({ deleted: true, ...stamped(follows, now) })
     .where(and(eq(follows.key, followArtistKey(name)), live))
-    .run();
-};
+    .returning({ changedAt: follows.changedAt })
+    .get()?.changedAt ?? null;
 /**
- * Puts [follow] back as it was, level, date and ids included (Undo after an
- * unfollow); the change waits to sync like any follow change. A follow made
- * since the unfollow (here or synced from another phone) is newer and stays
- * (false: nothing changed).
+ * Undo of the unfollow this phone made at [unfollowedAt]: [follow] is back as it was, level, date
+ * and ids included. Stamped just after that unfollow, so a change made since wins, here or on
+ * another phone, pulled already or not (false: nothing changed).
  */
 export const restoreFollow = (
   db: LibraryDatabase,
   follow: FollowedArtist,
-  now: number,
-): boolean => {
-  const current = db
-    .select({ key: follows.key })
-    .from(follows)
-    .where(and(eq(follows.key, follow.key), live))
-    .get();
-  if (current !== undefined) return false;
-  const row: FollowedArtist = {
-    key: follow.key,
-    name: follow.name,
-    level: follow.level,
-    followedAt: follow.followedAt,
-    deezerId: follow.deezerId,
-    ytBrowseId: follow.ytBrowseId,
-  };
-  db.insert(follows)
-    .values({ ...row, changedAt: now })
-    .onConflictDoUpdate({
-      target: follows.key,
-      set: { ...row, deleted: false, ...stamped(follows, now) },
+  unfollowedAt: number,
+): boolean =>
+  db
+    .update(follows)
+    .set({
+      name: follow.name,
+      level: follow.level,
+      followedAt: follow.followedAt,
+      deezerId: follow.deezerId,
+      ytBrowseId: follow.ytBrowseId,
+      deleted: false,
+      ...stampedOnItsOwn(follows),
     })
-    .run();
-  return true;
-};
+    .where(
+      and(
+        eq(follows.key, follow.key),
+        eq(follows.deleted, true),
+        stillStamped(follows, unfollowedAt),
+        eq(follows.phoneId, selectPhoneId(db)),
+      ),
+    )
+    .returning({ key: follows.key })
+    .get() !== undefined;

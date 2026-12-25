@@ -11,6 +11,7 @@ import {
   genreProfileSteps,
   genreTallySteps,
   tallyProfileSteps,
+  type GenreProfile,
   type GenreProfileOf,
   type GenreTally,
 } from "./genreAffinity.ts";
@@ -72,8 +73,19 @@ const PLAYLIST_ARTIST_WEIGHT = 1.5;
 const PLAYLIST_GENRE_WEIGHT = 2;
 /** Extra weight for a song from one of the playlist's albums, by the same artist. */
 const PLAYLIST_ALBUM_WEIGHT = 0.5;
+/** A genre is one of a profile's main ones from this fraction of the strongest one's share. */
+const MAIN_GENRE_SHARE = 1 / 3;
 /** How far the playlist's own feedback moves a radio score (the adjustment stays within ±0.35). */
 const PLAYLIST_FEEDBACK_WEIGHT = 4;
+
+/** The genres [profile] is mostly made of: a playlist of many has them all, a stray song adds none. */
+const mainGenres = (profile: GenreProfile | null | undefined): string[] => {
+  const strongest = Math.max(0, ...(profile?.values() ?? []));
+  return [...(profile ?? [])].flatMap(([family, share]) =>
+    // Shares are rounded: an exact third still counts.
+    share >= strongest * MAIN_GENRE_SHARE - 1e-9 ? [family] : [],
+  );
+};
 
 /** How recording matching sees [track]. */
 const recordingKey = (track: PlaylistRecommendationTrack) => ({
@@ -385,7 +397,36 @@ function* rankedPlaylistRecommendationsSteps(
       track.artists.some((name) => albumArtists.has(catalogSeedKey(name)));
     return artist + genre + (sameAlbum ? PLAYLIST_ALBUM_WEIGHT : 0);
   };
-  const result: PlaylistRecommendation[] = [];
+  // Streamed songs carry no genre: each counts by its artists', or a few tagged songs would speak
+  // for the whole playlist.
+  const genreCounts = new Map<string, number>();
+  for (const track of playlist) {
+    const own = genreProfile([track]);
+    const profiles = own !== null ? [own] : track.artists.flatMap((name) => profileOf(name) ?? []);
+    for (const genres of profiles)
+      for (const [family, share] of genres)
+        genreCounts.set(family, (genreCounts.get(family) ?? 0) + share / profiles.length);
+    yield;
+  }
+  const playlistGenres = new Set(mainGenres(genreCounts));
+  /** Whether [track] matches the playlist: null when nothing known says. */
+  const matches = (track: PlaylistRecommendationTrack): boolean | null => {
+    if (playlistGenres.size === 0) return true;
+    let genres = mainGenres(genreProfile([track]));
+    if (genres.length === 0) {
+      if (track.artists.some((name) => playlistArtists.has(catalogSeedKey(name) ?? "")))
+        return true;
+      genres = track.artists.flatMap((name) => mainGenres(profileOf(name)));
+    }
+    return genres.length === 0 ? null : genres.some((family) => playlistGenres.has(family));
+  };
+  /** Before any score: favorites and downloads that match, the rest, then other genres' songs. */
+  const tierOf = (track: PlaylistRecommendationTrack): number => {
+    const match = matches(track);
+    if (match === false) return -1;
+    return match === true && (track.favorite === true || track.downloaded === true) ? 1 : 0;
+  };
+  const result: (PlaylistRecommendation & { readonly tier: number })[] = [];
   for (const candidate of ranked) {
     yield;
     const track =
@@ -408,17 +449,13 @@ function* rankedPlaylistRecommendationsSteps(
       continue;
     result.push({
       track,
+      tier: tierOf(track),
       score: candidate.score + similarity(track) + PLAYLIST_FEEDBACK_WEIGHT * adjustment(track),
     });
   }
-  const priority = (track: PlaylistRecommendationTrack) =>
-    Number(track.favorite === true || track.downloaded === true);
   return yield* sortSteps(
     result,
-    (a, b) =>
-      priority(b.track) - priority(a.track) ||
-      b.score - a.score ||
-      a.track.id.localeCompare(b.track.id),
+    (a, b) => b.tier - a.tier || b.score - a.score || a.track.id.localeCompare(b.track.id),
   );
 }
 

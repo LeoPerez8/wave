@@ -214,6 +214,7 @@ export const createYtPages = (deps: YtPagesDeps): YtPagesShape => {
       albums: albums(page["albums"]),
       singles: albums(page["singles"]),
       similar: artists(page["similar"]),
+      channelId: text(page["channelId"]) ? page["channelId"] : null,
     };
   };
   const playlistPage = (value: unknown) => {

@@ -54,11 +54,12 @@ export const grid = {
 /** Room over and under Search's lead song's cover, which its text's outer lines reach into (#2675). */
 export const LEAD_INSET = 5;
 
-/** Body text's line height at font scale 1: a song row's title and its second line. */
+/** Body text's line height at font scale 1: a section heading's, the mini player's lines. */
 export const BODY_LINE = 22;
 /**
- * The height at [fontScale] of a row with a title and a second line, both body text: every list's
- * rows, their drags and their stand-ins (#2637). `grid.row` at scale 1; larger text grows it by
+ * The height at [fontScale] of a row with a title and a second line: every list's rows, their
+ * drags and their stand-ins (#2637). It has room for two lines of body text, the mini player's
+ * and Now Playing's track header's; a list's own are smaller (#2850). `grid.row` at scale 1; larger text grows it by
  * what the two lines grow, so the 12 dp around them stay.
  */
 export const twoLineRowHeight = (fontScale: number): number =>
@@ -86,10 +87,10 @@ const LENGTH_UNDER_TITLE_SCALE = 1.29;
 export const lengthUnderTitle = (fontScale: number): boolean =>
   fontScale > LENGTH_UNDER_TITLE_SCALE;
 
-/** Subheadline text's line height at font scale 1: a compact row's title. */
-const SUBHEADLINE_LINE = 20;
-/** Footnote text's line height at font scale 1: a lyric result's credit and matched line, a compact row's credit. */
-const FOOTNOTE_LINE = 18;
+/** Subheadline text's line height at font scale 1: a list row's title. */
+export const SUBHEADLINE_LINE = 20;
+/** Footnote text's line height at font scale 1: a list row's second line, a lyric result's matched line. */
+export const FOOTNOTE_LINE = 18;
 
 /**
  * A lyric result row's height at [fontScale]: a song row with its matched line under it (72dp),

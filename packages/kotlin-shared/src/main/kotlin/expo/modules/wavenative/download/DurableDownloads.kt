@@ -304,8 +304,7 @@ class DurableDownloads(
           for (key in listOf("saved", "acknowledged", "replaces") + PUBLICATION_KEYS) existing.remove(key)
         }
         if (existing["saved"] != null) existing["phase"] = "completed"
-        // Only while the file there is still this download's: one replaced since downloads again.
-        else if ((existing["finalPath"] as? String)?.let { File(it).isFile && digest(File(it)) == existing["digest"] } == true) {
+        else if (fileStands(existing)) {
           existing["phase"] = "awaitingPublication"; existing["publicationAttempts"] = 0L
         } else {
           if (existing["resumeVideo"] == null) cleanup(existing)
@@ -328,6 +327,10 @@ class DurableDownloads(
     joinRun(jobs.getValue(id))
     return id
   }
+
+  /** [job]'s file is in the Library folder and still this download's: one replaced since downloads again. */
+  private fun fileStands(job: Map<String, Any?>) =
+    (job["finalPath"] as? String)?.let { File(it).isFile && digest(File(it)) == job["digest"] }.orFalse()
 
   @Synchronized fun claim(id: String): Map<String, Any?>? {
     val job = jobs[id] ?: return null
@@ -567,17 +570,122 @@ class DurableDownloads(
    * Cancel All (Core's `downloadsToCancelAll`): cancels every song waiting or downloading, for
    * every requester, among [ids] (Settings › Downloads' list, which it asked about) or all of them
    * (null: the notification's, which doesn't ask). Downloaded songs finish saving and failed ones
-   * stay failed. One write for them all.
+   * stay failed. One write for them all. What it took, for [restore]; null when it took nothing.
    */
-  @Synchronized fun cancelAll(ids: List<String>?, transport: DurableTransfer) {
+  @Synchronized fun cancelAll(ids: List<String>?, transport: DurableTransfer): Removal? {
     val named = ids?.toSet()
     val ending = jobs.values.filter { notDownloaded(it) && (named == null || it["id"] in named) }
-    if (ending.isEmpty()) return
-    lastEnd = "cancelled"
-    for (job in ending) { job["phase"] = "cancelled"; job["generation"] = job.number("generation") + 1; job.remove("token") }
+    return if (ending.isEmpty()) null else takeOffTheirWay(ending, emptyList(), transport)
+  }
+
+  /**
+   * Cancel on a song, or on a playlist, album or other list: the requests [videoIds] let go of
+   * their downloads that aren't saving yet. One that nobody else asked for ends; a shared one goes
+   * on for the others. Failed songs stay failed. What it took, for [restore], counting only the
+   * downloads that ended; null for nothing.
+   */
+  @Synchronized fun cancelRequests(videoIds: List<String>, transport: DurableTransfer): Removal? {
+    val named = videoIds.toSet()
+    fun asked(song: Map<String, Any?>) = song["videoId"] in named
+    val (ending, shared) = jobs.values
+      .filter { pending(it) && cancellable(it) && requests(it).any(::asked) }
+      .partition { requests(it).all(::asked) }
+    if (ending.isEmpty() && shared.isEmpty()) return null
+    val released = shared.map { job ->
+      val (left, kept) = requests(job).withIndex().partition { asked(it.value) }
+      setRequests(job, kept.map { it.value })
+      Released(job["id"] as String, left)
+    }
+    return takeOffTheirWay(ending, released, transport)
+  }
+
+  /** Cancels the jobs [ending], in one write with the requests already [released]. */
+  private fun takeOffTheirWay(ending: List<MutableMap<String, Any?>>, released: List<Released>, transport: DurableTransfer): Removal {
+    val removal = remove(ending, released)
     ending.firstOrNull(::replacement)?.let(::replacementEnded)
     persistNow()
     for (job in ending) { transport.cancel(job["id"] as String); cleanup(job) }
+    return removal
+  }
+
+  /** Everyone who asked for [job], the song it downloads first. */
+  private fun requests(job: Map<String, Any?>): List<Map<String, Any?>> = listOf(job.map("song")) + job.maps("aliases")
+  private fun setRequests(job: MutableMap<String, Any?>, songs: List<Map<String, Any?>>) {
+    job["song"] = songs.first(); job["aliases"] = songs.drop(1)
+  }
+
+  /**
+   * Settings › Downloads' Clear All, a reason's Remove or a row's: the failures among [ids] leave
+   * for every requester; a song retried since stays. What it took, for [restore]; null for nothing.
+   */
+  @Synchronized fun clearFailed(ids: List<String>): Removal? {
+    val named = ids.toSet()
+    val clearing = jobs.values.filter { it["id"] in named && (it["phase"] == "failed" || it["importFailure"] != null) }
+    if (clearing.isEmpty()) return null
+    val removal = remove(clearing)
+    persistNow()
+    clearing.forEach(::cleanup)
+    return removal
+  }
+
+  /** What [cancelAll], [cancelRequests] or [clearFailed] took: how many songs left, and what names them to [restore]. */
+  data class Removal(val token: String, val count: Int) {
+    fun toMap(): Map<String, Any?> = mapOf("token" to token, "count" to count)
+  }
+  /** A job as it was taken, and the generation it left with: any other means it was asked for again since. */
+  private class Removed(val id: String, val phase: String, val generation: Long)
+  /** The requests that left the job [id], which goes on for others, each with its place among them. */
+  private class Released(val id: String, val requests: List<IndexedValue<Map<String, Any?>>>)
+  private class Taken(val removed: List<Removed>, val released: List<Released>)
+  /**
+   * The last few removals. In memory only: a cancelled job is forgotten as the journal opens, so
+   * a removal can't be undone past that either.
+   */
+  private val removals = LinkedHashMap<String, Taken>()
+
+  private fun remove(taking: List<MutableMap<String, Any?>>, released: List<Released> = emptyList()): Removal {
+    if (taking.isNotEmpty()) lastEnd = "cancelled"
+    val token = UUID.randomUUID().toString()
+    val removed = taking.map { job ->
+      val phase = job["phase"] as String
+      job["phase"] = "cancelled"; job["generation"] = job.number("generation") + 1; job.remove("token")
+      Removed(job["id"] as String, phase, job.number("generation"))
+    }
+    removals[token] = Taken(removed, released)
+    while (removals.size > REMOVALS_KEPT) removals.remove(removals.keys.first())
+    return Removal(token, taking.size)
+  }
+
+  /**
+   * Undo of the removal [token]: each failure is back with its reason, and each cancelled song
+   * waits again in its place, for everyone who asked for it, its download from the start. A request
+   * that left a shared download is back on it, unless that was cancelled since. The owner's pause
+   * holds them as before. One asked for again since is left alone, and so are the jobs
+   * [leave], whose recording Core found asked for under another id. How many came back; null when
+   * the journal doesn't know the removal (it opened again since).
+   */
+  @Synchronized fun restore(token: String, leave: List<String> = emptyList()): Int? {
+    val taken = removals.remove(token) ?: return null
+    val left = leave.toSet()
+    var count = 0
+    for (was in taken.removed) {
+      val job = jobs[was.id]?.takeIf { it["phase"] == "cancelled" && it.number("generation") == was.generation && was.id !in left } ?: continue
+      if (was.phase == "failed" || job["importFailure"] != null) { job["phase"] = was.phase; job["generation"] = was.generation + 1 }
+      // Its file reached the Library folder: only its import is left, as when it's asked for again.
+      else if (fileStands(job)) { transition(job, "awaitingPublication"); job["generation"] = was.generation + 1 }
+      else { for (key in PUBLICATION_KEYS + "replaces") job.remove(key); requeue(job, null) }
+      count++
+    }
+    val asked = jobs.values.flatMapTo(HashSet()) { job -> requests(job).map { it["videoId"] } }
+    for (was in taken.released) {
+      val job = jobs[was.id]?.takeIf { it["phase"] != "cancelled" && was.id !in left } ?: continue
+      val back = was.requests.filter { it.value["videoId"] !in asked }
+      if (back.isEmpty()) continue
+      setRequests(job, back.fold(requests(job)) { songs, (index, song) -> songs.toMutableList().apply { add(minOf(index, size), song) } })
+      count++
+    }
+    if (count > 0) persistNow()
+    return count
   }
 
   /** Not downloaded yet: what the owner's pause holds and Cancel All cancels (Core's `downloadHeld`). */
@@ -738,16 +846,14 @@ class DurableDownloads(
   }
 
   /**
-   * A row's Cancel Download for [videoId]: only that requester leaves a shared job. The download
+   * Lets go of [videoId]'s request with no Undo ([cancelRequests] has one): only that requester leaves a shared job. The download
    * itself is cancelled once nobody else asked for it.
    */
   @Synchronized fun cancel(videoId: String, transport: DurableTransfer) {
     val job = jobs.values.firstOrNull { it.map("song")["videoId"] == videoId || it.maps("aliases").any { alias -> alias["videoId"] == videoId } } ?: return
     if (!cancellable(job)) return
-    val aliases = job.maps("aliases")
-    if (aliases.isEmpty()) { end(job, transport); return }
-    if (job.map("song")["videoId"] == videoId) { job["song"] = aliases.first(); job["aliases"] = aliases.drop(1) }
-    else job["aliases"] = aliases.filter { it["videoId"] != videoId }
+    if (job.maps("aliases").isEmpty()) { end(job, transport); return }
+    setRequests(job, requests(job).filter { it["videoId"] != videoId })
     persist()
   }
 
@@ -1447,6 +1553,8 @@ class DurableDownloads(
     const val MAX_DECISIONS = 3L
     /** A cause is a line for the Downloads page and the log, not a stack trace. */
     const val MAX_CAUSE = 1_000
+    /** How many removals [restore] still knows: a toast's Undo is for the latest, or one it just replaced. */
+    private const val REMOVALS_KEPT = 4
     private const val RECOVERY_PARTS = "recoveryParts"
     private val LEGACY_FIELDS = listOf("recording", "peer", "candidates", "candidateIndex", "queuePosition", "queueDeadline",
       "resumeAttemptDeadline", "resumeQueueDeadline", "soulseekDeadline", "fallback", "fellBackFrom", "fellBackCause")

@@ -372,12 +372,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
                   <IconCircleArrowDownFilled size={STATE_MARK} color={glyph(accent)} />
                 )}
                 {(props.compact || under) && star}
-                <Text
-                  variant={props.compact ? "footnote" : "body"}
-                  tone="secondary"
-                  numberOfLines={1}
-                  className="flex-1"
-                >
+                <Text variant="footnote" tone="secondary" numberOfLines={1} className="flex-1">
                   {props.secondLine}
                 </Text>
                 {under && adder}
@@ -450,7 +445,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
 /** The playing row's title: ember, easing to the secondary colour while the network holds it up. */
 function PlayingTitle({
   title,
-  variant = "body",
+  variant = "subheadline",
   lines = 1,
   style,
 }: {
@@ -479,7 +474,7 @@ function PlayingTitle({
  * A song row's title and explicit badge: ember and underlined while playing, else in the
  * secondary tone when the row is faded (its file is gone, its cover faded or the row dimmed).
  * [line] is the lead's name's size and lines, or the room any other title keeps its version note
- * in; a compact row's title is smaller.
+ * in.
  */
 function SongTitle({
   title,
@@ -488,15 +483,13 @@ function SongTitle({
   fileNotFound,
   fadedCover,
   dimmed,
-  compact = false,
   line: set,
   mark,
 }: Pick<
   SongRowPresentation,
-  "title" | "playing" | "explicit" | "fileNotFound" | "fadedCover" | "dimmed" | "compact"
+  "title" | "playing" | "explicit" | "fileNotFound" | "fadedCover" | "dimmed"
 > & { line: LeadName | TitleRoom; mark?: ReactNode }) {
   const tone = titleTone({ fileNotFound, fadedCover, dimmed });
-  const variant = compact ? "subheadline" : "body";
   return (
     <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
       <View style={{ flexShrink: 1 }}>
@@ -515,11 +508,11 @@ function SongTitle({
             {...set}
             line={(text, style) =>
               playing ? (
-                <PlayingTitle title={text} variant={variant} style={style} />
+                <PlayingTitle title={text} style={style} />
               ) : (
                 <Text
                   verbatim
-                  variant={variant}
+                  variant="subheadline"
                   weight={500}
                   tone={tone}
                   numberOfLines={1}

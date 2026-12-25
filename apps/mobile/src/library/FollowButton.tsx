@@ -23,7 +23,7 @@ import { View } from "react-native";
 
 import { Text } from "@/components/Text";
 import type { FollowTarget } from "@wave/client/db/follows";
-import { setArtistFollow, useFollow } from "./follows";
+import { setArtistFollow, unfollowWithUndo, useFollow } from "./follows";
 
 const openFollowCard = (artist: FollowTarget): void => {
   openOverlay({
@@ -63,9 +63,7 @@ function FollowCard({ artist, close }: { artist: FollowTarget; close: () => void
             tone="destructive"
             onPress={() => {
               close();
-              void setArtistFollow(artist, null).catch((error) =>
-                showError(strings.library.couldntUnfollow, error),
-              );
+              if (follow !== null) void unfollowWithUndo(follow, strings.shows.unfollowedHere);
             }}
           />
         ) : (

@@ -69,6 +69,7 @@ test("a real-store album stays usable while its deferred YouTube release never a
             },
           ],
           singles: [],
+          channelId: null,
         },
       }),
     );
