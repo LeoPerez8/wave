@@ -568,6 +568,40 @@ test("a justified gap is listed and lowers coverage, but takes no round", () => 
   assert.match(round.uncovered[0]?.why ?? "", /Rarely opened/);
 });
 
+test("a gap that a later night reaches by itself lowers coverage, but takes no round", () => {
+  const later = "a later night reaches it";
+  const items = [
+    item("home", 150, { share: 0.5, later }),
+    item("search", 80, { samples: 3, later }),
+    { name: "settings", value: null, later },
+  ];
+  const round = decide({ report: report(items) });
+  assert.deepEqual(chosen(round), { action: "improve", item: "home" });
+  assert.equal(round.coverage, 0.3);
+  assert.equal(round.uncovered[1]?.why, "3 samples, needs 20; a later night reaches it");
+  assert.equal(chosen(decide({ report: report(items), history: [past(1)] })).action, "improve");
+});
+
+test("an improve round names the item's first case that no attempt was made on", () => {
+  const cases = [
+    { idea: "a.ts: x → y", line: 3 },
+    { idea: "b.ts: x → y", line: 9 },
+  ];
+  const given = report([
+    item("home", 150, { cases }),
+    item("search", 200, { cases: [{ idea: "c.ts: x → y", line: 1 }] }),
+    item("settings", 70),
+  ]);
+  const first = decide({ report: given });
+  assert.deepEqual([first.item, first.case], ["home", cases[0]]);
+  const once = attempt("rejected", 1, { idea: "A test for a.ts: x → y", item: "home" });
+  assert.deepEqual(decide({ report: given, attempts: [once] }).case, cases[1]);
+  const twice = attempt("discarded", 1, { idea: "b.ts: x → y", pr: null });
+  const next = decide({ report: given, attempts: [once, twice] });
+  assert.deepEqual([next.item, next.case?.line], ["search", 1]);
+  assert.equal(decide({ report: report([item("home", 150), ...good.slice(1)]) }).case, null);
+});
+
 test("nothing measured gives no score, with no coverage beside it", () => {
   const round = decide({ report: report([]) });
   assert.equal(round.score, null);

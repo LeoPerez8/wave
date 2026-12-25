@@ -23,17 +23,69 @@
     }
   ],
   "tests": [
-    { "file": "scripts/ci/changes.test.ts", "why": "take too long to run for each bug" },
-    { "file": "scripts/ci/lane.test.ts", "why": "take too long to run for each bug" },
-    { "file": "scripts/ci/merge-ticket.test.ts", "why": "take too long to run for each bug" },
-    { "file": "scripts/ci/patch-notes.test.ts", "why": "take too long to run for each bug" },
-    { "file": "scripts/ci/publish-release.test.ts", "why": "take too long to run for each bug" },
-    { "file": "scripts/ci/secret-scan.test.ts", "why": "take too long to run for each bug" },
     {
-      "file": "scripts/ci/verified-desktop-release.test.ts",
-      "why": "take too long to run for each bug"
+      "file": "scripts/ci/lane.test.ts",
+      "why": "run git hooks that need an install"
     },
-    { "file": "scripts/ci/verified-release.test.ts", "why": "take too long to run for each bug" },
-    { "file": "scripts/ci/promote-version.test.ts", "why": "take too long to run for each bug" }
+    {
+      "file": "scripts/ci/autofix-patch.test.ts",
+      "why": "need Linux's line ends"
+    },
+    {
+      "file": "apps/updates/src/service.test.ts",
+      "why": "run a stand-in for npx that needs Linux"
+    },
+    {
+      "file": "apps/mobile/plugins/launcherCache.test.ts",
+      "why": "start a process with no right to load preload.mjs"
+    }
+  ],
+  "audits": [
+    {
+      "file": "apps/mobile/scripts/canvas/androidBundle.test.ts",
+      "checks": "apps/mobile/scripts/canvas/androidBundle.ts"
+    },
+    {
+      "file": "apps/mobile/src/perf/sourceAudit.test.ts",
+      "checks": "apps/mobile/src/perf/sourceAudit.mjs"
+    },
+    {
+      "file": "apps/mobile/src/perf/performanceGuards.test.ts",
+      "checks": "apps/mobile/src/perf/sourceAudit.mjs"
+    }
+  ],
+  "slow": [
+    {
+      "file": "packages/client/src/sync/syncCycle.test.ts",
+      "cpuSeconds": 180
+    },
+    {
+      "file": "packages/client/src/sync/syncSlices.test.ts",
+      "cpuSeconds": 180
+    },
+    {
+      "file": "scripts/ci/changes.test.ts",
+      "cpuSeconds": 30
+    },
+    {
+      "file": "scripts/ci/merge-ticket.test.ts",
+      "cpuSeconds": 30
+    },
+    {
+      "file": "scripts/ci/publish-release.test.ts",
+      "cpuSeconds": 30
+    },
+    {
+      "file": "scripts/ci/merged-branches.test.ts",
+      "cpuSeconds": 30
+    },
+    {
+      "file": "scripts/ci/patch-notes.test.ts",
+      "cpuSeconds": 30
+    },
+    {
+      "file": "scripts/ci/secret-scan.test.ts",
+      "cpuSeconds": 30
+    }
   ]
 }
