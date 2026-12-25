@@ -247,6 +247,25 @@ describe("genrePassOrder", () => {
       ["b", "c", "a", "d", "e"],
     );
   });
+
+  test("songs whose own genre may be wrong come before the most played", () => {
+    const song = (id: string, countedPlays: number, ...ownGenres: string[]) => ({
+      id,
+      countedPlays,
+      lastCountedAt: null,
+      ownGenres,
+    });
+    const order = genrePassOrder([
+      song("broad", 9, "Pop"),
+      song("none", 8),
+      song("precise", 1, "Melodic Death Metal"),
+      song("either funk", 2, "Soul & Funk"),
+    ]);
+    assert.deepEqual(
+      order.map((item) => item.id),
+      ["either funk", "precise", "broad", "none"],
+    );
+  });
 });
 
 describe("genreHostAfter", () => {
