@@ -14,6 +14,7 @@ import {
   justArrivedFrom,
   localDay,
   madeForYouPlaylists,
+  madeForYouReadsListening,
   madeForYouSongsToRead,
   madeForYouToday,
   smartSongsWithTypedDates,
@@ -208,6 +209,16 @@ type NamedSong = {
 export const needsSmartPlaylistSongs = (sources: Pick<MadeForYouSources, "smartRules">): boolean =>
   anyOwnSmartRules(sources.smartRules);
 
+/**
+ * Whether [sources] needs Forgotten favorites' and Never played's light listening read: only
+ * while one of them follows Wave's own rules (Core's `madeForYouReadsListening`).
+ */
+export const needsMadeForYouListening = (sources: Pick<MadeForYouSources, "smartRules">): boolean =>
+  madeForYouReadsListening(sources.smartRules);
+
+/** Stands for the listening read when no playlist needs it. */
+export const NO_LISTENING: readonly MadeForYouListening[] = [];
+
 /** Throwbacks' read: the oldest counted play and the counted plays inside its steps' weeks. */
 export const readMadeForYouThrowbacks = Effect.flatMap(LibraryStore, (store) =>
   store.madeForYouThrowbacks(Date.now()),
@@ -246,7 +257,9 @@ export const readMadeForYouLibrary = (sources: MadeForYouSources) =>
     const { arrived, arrivedKeys, albums } = yield* readMadeForYouAdded(
       libraryAlbumIds(sources.releases),
     );
-    const listening = yield* readMadeForYouListening;
+    const listening = needsMadeForYouListening(sources)
+      ? yield* readMadeForYouListening
+      : NO_LISTENING;
     const throwbacks = yield* readMadeForYouThrowbacks;
     const smartSongs = needsSmartPlaylistSongs(sources) ? yield* readSmartPlaylistSongs : undefined;
     const picked = songsToRead(sources, listening, throwbacks, smartSongs);

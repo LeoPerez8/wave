@@ -540,7 +540,8 @@ const neverPlayedPick = (inputs: ListeningInputs): MadeForYouListening[] => {
 
 /**
  * The Library songs whose full rows Forgotten favorites, Never played and
- * Throwbacks need at [inputs.now], by id: up to 100 for the first two, and
+ * Throwbacks need at [inputs.now], by id: up to 100 for the first two (by
+ * the owner's rules when they have some, phase 1's picks then left out), and
  * each Throwbacks step's first 25 Library songs (its streamed songs need no
  * row, and may leave once their dislikes are known): bounded by the steps,
  * whatever the Library's size.
@@ -556,11 +557,24 @@ export const madeForYouSongsToRead = <Y extends MadeForYouStream = never>(
         .flatMap(({ track }) => (track.source === "library" ? [track.track.id] : []))
         .slice(0, THROWBACK_LIMIT),
     ),
-    ...forgottenPick(inputs).map((song) => song.id),
-    ...neverPlayedPick(inputs).map((song) => song.id),
-    ...SMART_RULES_IDS.flatMap((id) => ownedPick(inputs, id) ?? []).map((song) => song.id),
+    // A playlist that follows the owner's rules reads nothing of phase 1's for itself.
+    ...[
+      ...(ownedRules(inputs, "forgotten-favorites") === null ? forgottenPick(inputs) : []),
+      ...(ownedRules(inputs, "never-played") === null ? neverPlayedPick(inputs) : []),
+      ...SMART_RULES_IDS.flatMap((id) => ownedPick(inputs, id) ?? []),
+    ].map((song) => song.id),
   ]),
 ];
+
+/**
+ * Whether Made for you needs the light listening read (`MadeForYouListening`): only while
+ * Forgotten favorites or Never played follows Wave's own rules, which pick from it.
+ */
+export const madeForYouReadsListening = (
+  smartRules: MadeForYouInputs<MadeForYouSong>["smartRules"],
+): boolean =>
+  ownedRules({ smartRules }, "forgotten-favorites") === null ||
+  ownedRules({ smartRules }, "never-played") === null;
 
 /** The owner's rules [id] follows; null while its original rules run. */
 const ownedRules = (

@@ -10,8 +10,9 @@
  * orbit's ranking (at most nine songs shown, from one recent ranking),
  * Made for you's songs added in the last 30 days (Just arrived has no limit)
  * with its new releases' Library albums (up to 20 artists' last 30 days),
- * its light listening read (one small row per song Forgotten favorites or
- * Never played can pick; their full rows, at most 100, are read once picked)
+ * its light listening read while Forgotten favorites or Never played follows
+ * Wave's own rules (one small row per song either can pick; their full rows,
+ * at most 100, are read once picked)
  * and Throwbacks' read (`madeForYouThrowbacksQuery`: the oldest counted play
  * and the counted plays inside its steps' weeks; 25 full rows a step, read
  * once picked), every song's light row while a smart playlist follows the
@@ -28,7 +29,7 @@ import {
   madeForYouThrowbacksQuery,
   smartPlaylistSongsQuery,
 } from "@/madeForYou/madeForYou";
-import { needsSmartPlaylistSongs } from "@/madeForYou/madeForYouInputs";
+import { needsMadeForYouListening, needsSmartPlaylistSongs } from "@/madeForYou/madeForYouInputs";
 import { smartRulesNow } from "@/madeForYou/smartRules";
 import { dontPlayExplicit } from "@/settings/dontPlayExplicit";
 
@@ -39,16 +40,16 @@ import { readMostPlayed } from "./mostPlayedOfAllTime";
 /** Home's queries to keep, for today's local day and Don't play explicit as it is now. */
 export const homeReadyQueries = (): readonly LibraryQuery<unknown>[] => {
   const day = localDay(Date.now());
+  const smartRules = smartRulesNow();
   return [
     mostListenedRecentlyQuery(day, dontPlayExplicit()),
     readMostPlayed,
     fromYourLibraryQuery(day),
     madeForYouQuery(day),
-    madeForYouListeningQuery(day),
+    // Forgotten favorites' and Never played's light read, while one follows Wave's own rules.
+    ...(needsMadeForYouListening({ smartRules }) ? [madeForYouListeningQuery(day)] : []),
     madeForYouThrowbacksQuery(day),
     // Every song's light row, only while a smart playlist follows the owner's rules.
-    ...(needsSmartPlaylistSongs({ smartRules: smartRulesNow() })
-      ? [smartPlaylistSongsQuery(day)]
-      : []),
+    ...(needsSmartPlaylistSongs({ smartRules }) ? [smartPlaylistSongsQuery(day)] : []),
   ] as readonly LibraryQuery<unknown>[];
 };

@@ -7,6 +7,7 @@ import {
   isSmartRulesId,
   madeForYouLine,
   madeForYouPlaylists,
+  madeForYouReadsListening,
   madeForYouSongsToRead,
   parseSmartRules,
   smartRulesOriginal,
@@ -315,6 +316,52 @@ test("an edited playlist waits for the light rows, and names its picks' rows to 
   assert.deepEqual(
     ids(playlist("never-played", inputs(songs, { "never-played": edited(rules) }))),
     [1],
+  );
+});
+
+test("an edited playlist does none of phase 1's reads for itself", () => {
+  // Phase 1 would pick 1 (a forgotten favorite) and 2 (never played); the owner's rules pick 3.
+  const listening = [
+    song(1, {
+      starredAt: at(1, 1, 0, 0, 2025),
+      lastCountedAt: at(1, 2, 0, 0, 2025),
+      countedBeforeToday: true,
+    }),
+    song(2),
+  ];
+  const three = song(3, {
+    starredAt: at(12, 1),
+    lastCountedAt: at(12, 1),
+    countedBeforeToday: true,
+  });
+  const songs = [...listening, three];
+  const recent = edited(
+    only({ field: "lastPlayed", op: "inTheLast", value: { count: 1, unit: "month" } }),
+  );
+  const toRead = (rules: Partial<Record<SmartRulesId, StoredSmartRules>>) =>
+    madeForYouSongsToRead(inputs(songs, rules, { listening })).sort((a, b) => a - b);
+  assert.deepEqual(toRead({}), [1, 2]);
+  assert.deepEqual(toRead({ "forgotten-favorites": recent }), [2, 3]);
+  assert.deepEqual(toRead({ "never-played": recent }), [1, 3]);
+  assert.deepEqual(toRead({ "forgotten-favorites": recent, "never-played": recent }), [3]);
+  const newer = { kind: "newer", stored: '{"version":9}' } as const;
+  assert.deepEqual(toRead({ "forgotten-favorites": newer, "never-played": newer }), []);
+  // The light listening read is needed only while Forgotten favorites or Never played follows
+  // Wave's own rules.
+  assert.equal(madeForYouReadsListening({}), true);
+  assert.equal(madeForYouReadsListening({ "forgotten-favorites": recent }), true);
+  assert.equal(madeForYouReadsListening({ "never-played": newer, "just-arrived": recent }), true);
+  assert.equal(
+    madeForYouReadsListening({ "forgotten-favorites": recent, "never-played": newer }),
+    false,
+  );
+  // Rules equal to the original are the original: phase 1's read again.
+  assert.equal(
+    madeForYouReadsListening({
+      "forgotten-favorites": recent,
+      "never-played": edited(smartRulesOriginal("never-played")),
+    }),
+    true,
   );
 });
 

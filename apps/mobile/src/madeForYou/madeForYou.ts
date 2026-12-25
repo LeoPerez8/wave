@@ -33,7 +33,9 @@ import {
   libraryAlbumIds,
   madeForYouMoment,
   madeForYouPlaylistsOf,
+  needsMadeForYouListening,
   needsSmartPlaylistSongs,
+  NO_LISTENING,
   onMadeForYouDay,
   readMadeForYouAdded,
   readMadeForYouListening,
@@ -270,10 +272,17 @@ export const useMadeForYou = (): readonly SmartPlaylist[] | undefined => {
   const albumIds = albumIdsNow({ releases });
   const query = useMemo(() => madeForYouQuery(day, albumIds), [day, albumIds]);
   const added = useLastDefined(useLibraryQuery<MadeForYouAdded | undefined>(query, undefined));
-  const listeningQuery = useMemo(() => madeForYouListeningQuery(day), [day]);
-  const listening = useLastDefined(
+  const smartRules = useSmartRules();
+  // Not read while Forgotten favorites and Never played both follow the owner's rules.
+  const needsListening = needsMadeForYouListening({ smartRules });
+  const listeningQuery = useMemo(
+    () => (needsListening ? madeForYouListeningQuery(day) : null),
+    [day, needsListening],
+  );
+  const readListening = useLastDefined(
     useLibraryQuery<readonly MadeForYouListening[] | undefined>(listeningQuery, undefined),
   );
+  const listening = needsListening ? readListening : NO_LISTENING;
   const throwbacksQuery = useMemo(() => madeForYouThrowbacksQuery(day), [day]);
   const throwbacks = useLastDefined(
     useLibraryQuery<MadeForYouThrowbacks | undefined>(throwbacksQuery, undefined),
@@ -283,7 +292,6 @@ export const useMadeForYou = (): readonly SmartPlaylist[] | undefined => {
   const dislikedSongs = useDislikedSongs();
   const kept = useKeptGlobalChart();
   const takenOut = useTakenOutLists();
-  const smartRules = useSmartRules();
   const sources: MadeForYouSources = {
     now,
     shown,
