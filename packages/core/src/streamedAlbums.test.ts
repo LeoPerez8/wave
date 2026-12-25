@@ -7,12 +7,13 @@ import {
   storedStreamedAlbums,
   STREAMED_ALBUMS_KEPT,
   streamedAlbumKnown,
+  type StreamedAlbum,
   type StreamedAlbums,
 } from "./index.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
-const found = { albumId: "MPREb_1", title: "Self Aware", at: 0 };
-const none = { albumId: null, title: null, at: 0 };
+const found: StreamedAlbum = { albumId: "MPREb_1", title: "Self Aware", at: 0 };
+const none: StreamedAlbum = { albumId: null, title: null, at: 0 };
 
 test("an album found stands; no album is looked up again after 30 days", () => {
   const kept: StreamedAlbums = new Map([
@@ -26,7 +27,7 @@ test("an album found stands; no album is looked up again after 30 days", () => {
 });
 
 test("the answers read back as they were kept, unreadable ones left out", () => {
-  const video = { albumId: null, title: "Self Aware", at: 5 };
+  const video: StreamedAlbum = { albumId: null, title: "Self Aware", at: 5 };
   const kept: StreamedAlbums = new Map([
     ["a", found],
     ["b", none],
