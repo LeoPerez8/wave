@@ -24,12 +24,14 @@ import {
   type PlaylistSongSort,
   type YtAlbumSong,
   type YtSong,
+  type AppLanguage,
 } from "@wave/core";
 import type { Page } from "../../shared/bridge.ts";
 import type { BrowsePage, BrowseRow, BrowseScope } from "../../shared/browse.ts";
 import { ytRow } from "../../shared/yt.ts";
 import { searchSongIds } from "./search.ts";
-import { browseSongs, findOf, listing, row, rowsById } from "./browseListing.ts";
+import { browseSongs, findOf, genresSource, listing, row, rowsById } from "./browseListing.ts";
+import { genreLetter, genrePage } from "./genrePage.ts";
 import { playlistListSort, sortedPlaylistIds } from "./playlistList.ts";
 import { releaseSongDate, typedReleaseDates } from "./releaseDates.ts";
 import { playlistSongSort, readBrowseSort, songBrowseSpine } from "./browseSort.ts";
@@ -276,7 +278,7 @@ const playlistListIds = (db: LibraryDatabase, scope: BrowseScope): number[] => {
   const ids = sortedPlaylistIds(db);
   if (findOf(scope) === undefined) return ids;
   const found = new Set(
-    db.all<{ id: number }>(sql`SELECT id FROM (${listing(scope).source})`).map((row) => row.id),
+    db.all<{ id: number }>(sql`SELECT id FROM (${listing(db, scope).source})`).map((row) => row.id),
   );
   return ids.filter((id) => found.has(id));
 };
@@ -343,13 +345,15 @@ export const browseLibrary = (
   offset: number,
   limit: number,
   keepStreams?: (songs: readonly YtAlbumSong[]) => void,
+  language?: AppLanguage,
 ): BrowsePage => {
   if (scope.kind === "search") {
     const ids = searchSongIds(db, scope.query ?? "");
     return { items: browseSongs(db, ids.slice(offset, offset + limit)), offset, total: ids.length };
   }
+  if (scope.kind === "genres") return genrePage(db, scope, offset, limit, language);
   const sort = readBrowseSort(db, scope.kind);
-  const { source, order } = listing(scope, sort);
+  const { source, order } = listing(db, scope, sort);
   const playlist = scope.kind === "playlist" ? scope.id : undefined;
   const ownSort = playlist === undefined ? undefined : playlistSongSort(db, playlist);
   const popular =
@@ -416,7 +420,7 @@ export const browseLibrary = (
   let hero: BrowseRow | undefined;
   if (scope.kind in parentKind) {
     const kind = parentKind[scope.kind as keyof typeof parentKind];
-    const parent = listing({ kind }).source;
+    const parent = kind === "genres" ? genresSource(language) : listing(db, { kind }).source;
     const value = db.get<BrowseRow>(sql`SELECT * FROM (${parent}) WHERE id=${scope.id}`);
     if (value) hero = row(value);
     if (scope.kind === "artist") {
@@ -458,7 +462,9 @@ export const browseLetter = (
   db: LibraryDatabase,
   scope: BrowseScope,
   letter: string,
+  language?: AppLanguage,
 ): number | null => {
+  if (scope.kind === "genres") return genreLetter(db, scope, letter, language);
   // The Playlists list files under its names only while it's sorted by them.
   if (scope.kind === "playlists" && playlistListSort(db) !== "name") return null;
   const sort = readBrowseSort(db, scope.kind);
@@ -480,7 +486,7 @@ export const browseLetter = (
     );
     return at === -1 ? 0 : at;
   }
-  const { source, order } = listing(scope, sort);
+  const { source, order } = listing(db, scope, sort);
   const comparison = sort?.descending ? sql`<=` : sql`>=`;
   return (
     db.get<{ position: number }>(sql`SELECT position FROM (
@@ -496,17 +502,22 @@ export const browseRowIds = (
   scope: BrowseScope,
   offset: number,
   limit: number,
+  language?: AppLanguage,
 ): Page<number> => {
   if (scope.kind === "search") {
     const ids = searchSongIds(db, scope.query ?? "");
     return { items: ids.slice(offset, offset + limit), offset, total: ids.length };
+  }
+  if (scope.kind === "genres") {
+    const { items, total } = genrePage(db, scope, offset, limit, language);
+    return { items: items.map((item) => item.id), offset, total };
   }
   // A sorted playlist and an artist's Popular aren't orders SQLite has.
   const arranged = arrangedRowIds(db, scope);
   if (arranged !== undefined)
     return { items: arranged.slice(offset, offset + limit), offset, total: arranged.length };
   const page = sql`LIMIT ${limit} OFFSET ${offset}`;
-  const { source, order } = listing(scope, readBrowseSort(db, scope.kind));
+  const { source, order } = listing(db, scope, readBrowseSort(db, scope.kind));
   const mixed = mixedEntries(db, scope);
   const query = mixed
     ? sql`SELECT CASE WHEN i.yt_song IS NULL THEN i.track_id ELSE -i.id END AS id
@@ -539,7 +550,7 @@ export const arrangedRowIds = (db: LibraryDatabase, scope: BrowseScope): number[
   const sort = readBrowseSort(db, "artist");
   const popular = sort?.key === "popular" ? popularSongs(db, scope.id) : null;
   if (popular === null) return undefined;
-  const { source, order } = listing(scope, sort);
+  const { source, order } = listing(db, scope, sort);
   return ranked(
     db.all<BrowseRow>(sql`SELECT * FROM (${source}) ORDER BY ${order}`).map(row),
     popular,
@@ -551,12 +562,12 @@ export const arrangedRowIds = (db: LibraryDatabase, scope: BrowseScope): number[
  * A playlist's YT Music songs aren't among them (`playlistSongs` has those).
  */
 export const browseTrackIds = (db: LibraryDatabase, scope: BrowseScope): string[] => {
-  if (["albums", "artists", "playlists", "genres"].includes(scope.kind)) return [];
+  if (scope.kind === "genres" || ["albums", "artists", "playlists"].includes(scope.kind)) return [];
   if (scope.kind === "search") return searchSongIds(db, scope.query ?? "").map(String);
   // A streamed entry (a negative row id) is no Library song.
   const arranged = arrangedRowIds(db, scope);
   if (arranged !== undefined) return arranged.filter((id) => id > 0).map(String);
-  const { source, order } = listing(scope, readBrowseSort(db, scope.kind));
+  const { source, order } = listing(db, scope, readBrowseSort(db, scope.kind));
   return db
     .all<{ id: number }>(sql`SELECT id FROM (${source}) ORDER BY ${order}`)
     .map((song) => String(song.id));
@@ -568,6 +579,6 @@ export const browseTrackIds = (db: LibraryDatabase, scope: BrowseScope): string[
  */
 export const artistSongsForPopular = (db: LibraryDatabase, artistId: number): BrowseRow[] => {
   // An artist's default sort is Popular.
-  const { source, order } = listing({ kind: "artist", id: artistId });
+  const { source, order } = listing(db, { kind: "artist", id: artistId });
   return db.all<BrowseRow>(sql`SELECT * FROM (${source}) ORDER BY ${order}`).map(row);
 };

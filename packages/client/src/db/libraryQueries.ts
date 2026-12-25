@@ -1,7 +1,7 @@
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { filesLeavingWithRoot } from "@wave/core";
 import type { LibraryDatabase } from "./database.ts";
-import type { ArtistRow, GenreDetail } from "../types.ts";
+import type { ArtistRow, GenreDetail, GenreRow } from "../types.ts";
 import type { CreditSplits } from "./credits.ts";
 import * as schema from "./schema.ts";
 import { filePath, hasFile, trackArtistIds, withFile, songRows, BY_TITLE_SQL } from "./tracks.ts";
@@ -76,6 +76,7 @@ export const getGenreSync = (db: Database, id: number): GenreDetail | null => {
     .get();
   if (genre === undefined) return null;
   const songs = selectGenreSongs(db, id);
+  if (songs.length === 0) return null;
   return { genre: { ...genre, trackCount: songs.length }, songs };
 };
 
@@ -209,20 +210,31 @@ export const albumsByIds = (db: Database, ids: readonly number[]) =>
 export const linkEntries = (db: Database, at: number) =>
   db.transaction((tx) => linkPlaylistEntries(tx, at));
 
-export const listGenres = (db: Database) => {
-  const { genres, tracks } = schema;
+/**
+ * Library › Genres: each genre with the songs its page lists, those it is only probable for too, and
+ * how many of them another genre lists as well (`genre_pairs`), which Core's `genreFamilyList` counts
+ * its families from. One statement, so the counts are of one moment.
+ */
+export const listGenres = (db: Database): GenreRow[] => {
+  const { genres, genreOrder } = schema;
   return db
     .select({
       id: genres.id,
       name: genres.name,
       sort: genres.sort,
-      trackCount: sql<number>`count(${tracks.id})`,
+      trackCount: sql<number>`count(${genreOrder.id})`,
+      shared: sql<string>`(SELECT json_group_array(json_object('genreId', p.other_id,
+        'trackCount', p.track_count)) FROM genre_pairs p
+        WHERE p.genre_id = ${genres.id} AND p.track_count > 0)`,
     })
     .from(genres)
-    .innerJoin(tracks, eq(tracks.genreId, genres.id))
+    .innerJoin(genreOrder, eq(genreOrder.genreId, genres.id))
     .groupBy(genres.id)
     .orderBy(asc(genres.sort), asc(genres.id))
-    .all();
+    .all()
+    .map(({ shared, ...genre }) =>
+      shared === "[]" ? genre : { ...genre, shared: JSON.parse(shared) as GenreRow["shared"] & {} },
+    );
 };
 
 /** Every Library song by title (`BY_TITLE`), as `trackQuery` gives them, in one raw statement. */

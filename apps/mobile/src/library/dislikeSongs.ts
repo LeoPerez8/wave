@@ -17,8 +17,8 @@ import { currentLocalisation } from "@/localisation/localisation";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 import { showError } from "@/overlay/alert";
 import { showDislikeToast } from "@/overlay/dislikeToast";
-import { showUndoToast } from "@/overlay/undoToast";
-import { skipToNext } from "@/playback/actions";
+import { offerUndo } from "@/overlay/undoToast";
+import { moveToNextSong } from "@/playback/actions";
 import { queueState } from "@/playback/Queue";
 import type { FindInLibrary } from "@/ytmusic/libraryFinder";
 
@@ -179,9 +179,11 @@ export const removeDislike = async (key: string): Promise<void> => {
   try {
     const removed = await forgetDislikes([key]);
     if (removed.length === 0) return;
-    void showUndoToast(
-      currentLocalisation().strings.itemActions.dislikeRemoved,
-      () => void restoreDislikes(removed).catch(dislikeFailed),
+    const { itemActions, playbackText } = currentLocalisation().strings;
+    void offerUndo(
+      itemActions.dislikeRemoved,
+      () => restoreDislikes(removed),
+      playbackText.couldntUpdateTheSong,
     );
   } catch (error) {
     dislikeFailed(error);
@@ -228,7 +230,7 @@ export const dislikeSongs = async (
   const playing = currentEntry(queueState.get())?.trackId ?? null;
   // By the Track id, its own video and the videos it was passed as: whichever it plays as.
   const set = changes.dislike.flatMap(({ identities }) => identities);
-  if (dislikeSkipsPlaying(playing, set)) await skipToNext();
+  if (dislikeSkipsPlaying(playing, set)) await moveToNextSong();
 };
 
 /**

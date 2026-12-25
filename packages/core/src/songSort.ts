@@ -321,7 +321,7 @@ export const songSpineField = (sort: SongSort): SongOrderField | undefined =>
   songSortHasSpine(sort) ? ORDER_TERMS[librarySongSort(sort).key][0] : undefined;
 
 /** [sort] as a string to save. */
-export const writeSongSort = (sort: SongSort): string =>
+export const writeSongSort = (sort: SongSort | SongCountSort): string =>
   JSON.stringify({ key: sort.key, descending: sort.descending });
 
 /**
@@ -331,13 +331,19 @@ export const writeSongSort = (sort: SongSort): string =>
 export const readSongSort = (saved: string | null, kind: SongListKind = "songs"): SongSort =>
   readLibraryTableSort(songSortsFor(kind), saved) ?? defaultSongSort(kind);
 
+/** Library › Genres' Most songs (`BrowseSort`'s), which its table's Songs column sorts by (#2857). */
+export interface SongCountSort {
+  readonly key: "songCount";
+  readonly descending: boolean;
+}
+
 const NAME_SORTS = SONG_SORTS.filter(({ key }) => key === "title");
 
 /**
  * The desktop tables with sortable headers that share one sort per kind: the top-level Library
  * lists, and an artist's and a genre's songs. A playlist keeps its own (`PLAYLIST_SONG_SORTS`).
  */
-export const libraryTableSortsFor = (kind: string): readonly SongSort[] => {
+export const tableSortsFor = (kind: string): readonly (SongSort | SongCountSort)[] => {
   switch (kind) {
     case "songs":
     case "favorites":
@@ -346,15 +352,21 @@ export const libraryTableSortsFor = (kind: string): readonly SongSort[] => {
       return songSortsFor(kind);
     case "albums":
     case "artists":
-    case "genres":
       return NAME_SORTS;
+    case "genres":
+      return [...NAME_SORTS, { key: "songCount", descending: true }];
     default:
       return [];
   }
 };
 
 /** Read a table's saved choice, or its default when the choice is missing or no longer offered. */
-export const readLibraryTableSort = (choices: readonly SongSort[], saved: string | null) => {
+export const readLibraryTableSort = <
+  S extends { readonly key: string; readonly descending: boolean },
+>(
+  choices: readonly S[],
+  saved: string | null,
+): S | undefined => {
   const { key, descending } = readStoredRecord(saved);
   return choices.find((sort) => sort.key === key && sort.descending === descending) ?? choices[0];
 };

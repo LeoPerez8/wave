@@ -97,12 +97,8 @@ export const recapEn = {
   slidePosition: (period: RecapPeriod, index: number, count: number) =>
     `${title(period)}, slide ${index} of ${count}`,
   recap: "Recap",
-  paused: "Paused",
-  playing: "Playing",
   previousSlide: "Previous slide",
   nextSlide: "Next slide",
-  resumeStories: "Resume stories",
-  pauseStories: "Pause stories",
   shareSlide: "Share slide",
   muteMusic: "Mute Recap music",
   unmuteMusic: "Unmute Recap music",

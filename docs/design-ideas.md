@@ -184,6 +184,12 @@ Ten more in the same spirit as round 4. Specs: #2631 and #2632, with the rest ad
 | Covers at 48 dp in the same 56 dp song row | Accepted  | #2674. Up from 40 dp; as many songs fit on screen. |
 | Covers at 52 dp in a 64 dp song row        | Not taken | Fits about 12% fewer songs.                        |
 
+## Row type (2026-12-25)
+
+| Idea                                                        | Verdict  | Notes                                    |
+| ----------------------------------------------------------- | -------- | ---------------------------------------- |
+| Related's type (title 15, second line 13) in every list row | Accepted | #2850. Covers stay 48 dp and rows 56 dp. |
+
 ## Round 7 (2026-12-24, small ideas and what the codebase needs)
 
 Thirty small, low-risk ideas, checked against the code first. The owner turned down six, had the
@@ -240,7 +246,40 @@ again, and one recent search, which goes with no toast by design (#59).
 2026-10-15 and 191 thousand on 2026-12-24. Each feature's spec is its own GitHub issue, but its
 decisions were also written into this file, mostly under Implementation Decisions (151 thousand
 words). The split keeps the product decisions and the glossary, drops what only repeats the code,
-and updates the references to it across the repo (about 550 files).
+and leaves the references to it across the repo (about 550 files) as they are: `docs/spec.md` stays
+as an index that resolves a section, a bold lead or a story's number to its file.
+
+## Round 8 (2026-12-24, Now Playing, Queue and Related)
+
+| Idea                                          | Verdict                  | Notes                                                                                                       |
+| --------------------------------------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| Now Playing: a thumb down for Dislike         | Accepted (#2801)         | Outlined to dislike, filled on a disliked song. The circle with a minus read as "remove".                   |
+| Now Playing: new default buttons              | Accepted (#2801)         | Footer: Lyrics, Add to Playlist, Download, Dislike, Queue. Repeat left of Previous, Shuffle right of Next.  |
+| Now Playing: names under the footer's buttons | Not taken                | The icon alone.                                                                                             |
+| Now Playing: the cover edge to edge           | Rejected                 | Compared on the canvas with several albums. It crops the text on covers and looks washed out in light mode. |
+| Now Playing: the lyric line on the scrubber   | Not taken                |                                                                                                             |
+| Now Playing: "Playing from" in the header     | Accepted (#2803)         |                                                                                                             |
+| Queue: Up Next split by where songs came from | Accepted in part (#2804) | Only an "Added by you" section, no other divisions.                                                         |
+| Queue: the next song with two swaps           | Not taken                |                                                                                                             |
+| Queue: choosing what comes next               | Not taken                |                                                                                                             |
+| Queue: a History that recovers songs          | Not taken                |                                                                                                             |
+| Related: New first                            | Not taken                | Related stays as it is.                                                                                     |
+| Related: the artist in place                  | Not taken                |                                                                                                             |
+| Related: a trail                              | Not taken                |                                                                                                             |
+| Related: Library fallback                     | Not taken                |                                                                                                             |
+
+## Genres by family (2026-12-25, spec #2854)
+
+Eight mock-ups over three rounds, for a Genres list that grew long once songs had precise genres.
+
+| Idea                                                   | Verdict          | Notes                                                                                            |
+| ------------------------------------------------------ | ---------------- | ------------------------------------------------------------------------------------------------ |
+| Families that unfold, each with its bar split by genre | Accepted (#2856) | Shades of the primary colour. The chevron is an exception: nothing else says that a row unfolds. |
+| A button that switches families and every genre        | Accepted (#2856) | On the count line, in place of the "Songs" head. The desktop has both too (#2857).               |
+| Genres as tags                                         | Rejected         |                                                                                                  |
+| Families as blocks                                     | Rejected         |                                                                                                  |
+| Families as shelves                                    | Rejected         |                                                                                                  |
+| Big letters                                            | Rejected         |                                                                                                  |
 
 ## Ideas from @LeoPerez8 (2026-12-20, pending evaluation)
 

@@ -1,3 +1,4 @@
+import { libraryPagePath, TAB_PATH } from "./navigation.ts";
 import { en, type Catalogue } from "./catalogueEn.ts";
 import { genreFamilyName } from "./genreMixes.ts";
 import { fileUri } from "./fileUri.ts";
@@ -48,6 +49,18 @@ export interface DiscoverLibraryArtist extends DiscoverSeedArtist {
   readonly songCount: number;
 }
 
+/**
+ * The precise genre a Library song has beside its broad tag (`classifyGenre`), as what ranks and
+ * picks reads it: a confirmed one is a genre of the song's own, read before the tag; a probable
+ * one is a hint. Either also says that an ambiguous funk tag is Brazilian funk (`isAmbiguousFunk`).
+ */
+export interface BesideGenre {
+  readonly genre: string;
+  readonly confirmed: boolean;
+  /** The tag is a wrong one Wave wrote: the genre counts in its place. */
+  readonly replacesTag: boolean;
+}
+
 /** A Library song with when it entered the Library (ms since the epoch). */
 export interface DiscoverLibrarySong extends DiscoverSeedSong {
   readonly addedAt: number;
@@ -64,6 +77,8 @@ export interface DiscoverLibrarySong extends DiscoverSeedSong {
    * (`GENRE_HINT_WEIGHT`). It never takes a song out of a queue or a mix. Absent for none.
    */
   readonly genreHints?: readonly string[] | null;
+  /** The precise genre it has beside its tag; absent for none. Stats never reads it. */
+  readonly besideGenre?: BesideGenre | null;
 }
 
 /** A Library song's all-time counted plays. */
@@ -131,6 +146,10 @@ export const genreMixId = (familyKey: string): string => `${GENRE_MIX_ID}${famil
 /** The Discover row a mix (by its seed's [id]) is of: Genre mixes' or Artist mixes'. */
 export const mixSectionOfId = (id: string): MixRowId =>
   id.startsWith(GENRE_MIX_ID) ? "genre-mixes" : "artist-mixes";
+
+/** Where a mix [id] opens: genre mixes have no page of their own, so Home, which shows them. */
+export const discoverMixPath = (id: string): string =>
+  mixSectionOfId(id) === "genre-mixes" ? TAB_PATH.index : libraryPagePath("discover-mix", id);
 
 const FIELD = "\u001f";
 

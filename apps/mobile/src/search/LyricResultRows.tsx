@@ -37,7 +37,7 @@ const ignore = (): void => undefined;
 
 /** One line of a lyric result's title, in a song row's type. */
 const titleLine = (text: string, style?: TextStyle) => (
-  <Text verbatim numberOfLines={1} variant="body" weight={500} style={style}>
+  <Text verbatim numberOfLines={1} variant="subheadline" weight={500} style={style}>
     {text}
   </Text>
 );

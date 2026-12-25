@@ -1,8 +1,11 @@
+import IconAdjustmentsHorizontal from "@tabler/icons-react-native/IconAdjustmentsHorizontal";
 import IconArrowForwardUp from "@tabler/icons-react-native/IconArrowForwardUp";
+import IconRestore from "@tabler/icons-react-native/IconRestore";
 import IconArrowsShuffle from "@tabler/icons-react-native/IconArrowsShuffle";
 import IconCalendarEvent from "@tabler/icons-react-native/IconCalendarEvent";
 import IconCircleCheck from "@tabler/icons-react-native/IconCircleCheck";
-import IconCircleMinus from "@tabler/icons-react-native/IconCircleMinus";
+import IconThumbDown from "@tabler/icons-react-native/IconThumbDown";
+import IconThumbDownFilled from "@tabler/icons-react-native/IconThumbDownFilled";
 import IconCirclesRelation from "@tabler/icons-react-native/IconCirclesRelation";
 import IconCheck from "@tabler/icons-react-native/IconCheck";
 import IconCopy from "@tabler/icons-react-native/IconCopy";
@@ -58,8 +61,6 @@ import type {
 } from "@wave/core";
 import type { ComponentType } from "react";
 
-import { DislikedIcon } from "@/components/DislikedIcon";
-
 /** What a Tabler line icon takes. */
 export type ActionIconProps = { size?: number; color?: string; strokeWidth?: number };
 
@@ -72,7 +73,7 @@ export type ActionIcon = ComponentType<ActionIconProps>;
  * entries, an unavailable entry's, the play cards and Shuffle row, a
  * saved theme colour's Copy Hex and Remove, a Look's menu (#1838), a Genius result's Open in
  * Genius, Recognize's Search in Wave, and a smart playlist's Show in Playlists and Remove from
- * Playlists.
+ * Playlists, its songs taken out (Removed from This Playlist), their Restore and Empty List.
  */
 export type MenuAction =
   | ItemAction
@@ -104,10 +105,15 @@ export type MenuAction =
   | "addedBy"
   | "playlistStatus"
   | "lyrics"
+  | "editRules"
+  | "restoreOriginal"
   | "repeat"
   | "showInPlaylists"
   | "endParty"
   | "removeFromPlaylists"
+  | "takenOutSongs"
+  | "restoreTakenOut"
+  | "emptyTakenOut"
   | "leaveAsIs";
 
 /**
@@ -152,10 +158,15 @@ export const ACTION_ICONS: { readonly [A in MenuAction]: ActionIcon } = {
   editSong: IconPencil,
   favorite: IconStar,
   unfavorite: IconStarOff,
-  // The circle with a minus: outlined to dislike, filled on a disliked song.
-  dislike: IconCircleMinus,
-  removeDislike: DislikedIcon,
+  // The thumb down: outlined to dislike, filled on a disliked song.
+  dislike: IconThumbDown,
+  removeDislike: IconThumbDownFilled,
   removeFromPlaylist: IconPlaylistX,
+  // A smart playlist's song out of that playlist only, the songs taken out, and every one back.
+  takeOut: IconPlaylistX,
+  takenOutSongs: IconPlaylistX,
+  restoreTakenOut: IconArrowForwardUp,
+  emptyTakenOut: IconRestore,
   removeFromQueue: IconPlaylistX,
   removeFromHistory: IconTrash,
   goToAlbum: IconDisc,
@@ -193,6 +204,9 @@ export const ACTION_ICONS: { readonly [A in MenuAction]: ActionIcon } = {
   search: IconSearch,
   searchInWave: IconSearch,
   copyHex: IconCopy,
+  // A smart playlist's rules (#2817): its editor, and back to Wave's own.
+  editRules: IconAdjustmentsHorizontal,
+  restoreOriginal: IconRestore,
   removeColour: IconTrash,
   openInGenius: IconExternalLink,
   showInPlaylists: IconPlaylist,

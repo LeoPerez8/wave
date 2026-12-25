@@ -10,6 +10,7 @@ import { homePtBr } from "./catalogue/homePtBr.ts";
 import { arrangementPtBr } from "./catalogue/arrangementPtBr.ts";
 import { discoverPtBr } from "./catalogue/discoverPtBr.ts";
 import { madeForYouPtBr } from "./catalogue/madeForYouPtBr.ts";
+import { smartRulesPtBr } from "./catalogue/smartRulesPtBr.ts";
 import { djPtBr } from "./catalogue/djPtBr.ts";
 import { partyPtBr } from "./catalogue/partyPtBr.ts";
 import { statsPtBr } from "./catalogue/statsPtBr.ts";
@@ -125,8 +126,6 @@ export const ptBR: Catalogue = {
     removeFromQueue: (title: string) => `Remover “${title}” da fila`,
   },
   desktopLibrary: {
-    refresh: "Atualizar",
-    refreshKey: "F5",
     unavailableFolder: "Pasta indisponível",
     driveDisconnected: "A unidade não está conectada. Reconecte e tente de novo.",
     actionFailed: "Não foi possível concluir essa ação. Tente de novo.",
@@ -197,6 +196,7 @@ export const ptBR: Catalogue = {
   discover: discoverPtBr,
   dj: djPtBr,
   madeForYou: madeForYouPtBr,
+  smartRules: smartRulesPtBr,
   party: partyPtBr,
   stats: statsPtBr,
   recap: recapPtBr,
@@ -240,9 +240,10 @@ export const ptBR: Catalogue = {
     ytMusicOff: "O YT Music está desativado em Ajustes",
     noAnswer: "Sem resposta online. Tente novamente em instantes.",
     hideFailed: "Não foi possível ocultar este lançamento. Tente novamente.",
+    hidden: "Lançamento oculto",
+    couldntRestore: "Não foi possível trazer este lançamento de volta",
     hide: "Ocultar",
     goToArtist: "Ir para o artista",
-    addToPlaylist: "Adicionar à playlist",
     today: "Hoje",
     yesterday: "Ontem",
     daysAgo: (days: number) => `Há ${days} dias`,

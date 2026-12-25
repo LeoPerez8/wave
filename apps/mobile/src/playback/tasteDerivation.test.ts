@@ -22,7 +22,11 @@ import { createFastAgainFixture } from "@wave/client/testing/fastAgainFixture";
 import { addTrack, openTestDatabase, traceQueries, observeSqlTasks } from "@wave/client/testing";
 import { recordPlay, writeFavorites } from "@wave/client/db/playHistory";
 import { deleteTracksById } from "@wave/client/db/tracks";
-import { keepGenreClassification, videoGenreCopy } from "@wave/client/db/genreClassifications";
+import {
+  keepGenreClassification,
+  keepTaggedTrackDecision,
+  videoGenreCopy,
+} from "@wave/client/db/genreClassifications";
 import {
   readTasteLibrary,
   readTasteHistory,
@@ -196,7 +200,8 @@ test("SQL bench observation covers actual taste statements and cleans up indepen
     } finally {
       stop();
     }
-    assert.equal(samples.length, 4);
+    // The songs' page also reads the genres beside their tags.
+    assert.equal(samples.length, 5);
     assert.ok(samples.every((sample) => Number.isFinite(sample.ms) && sample.ms >= 0));
     const before = samples.length;
     runTestSync(store.tasteArtistsPage(0));
@@ -419,6 +424,28 @@ test("a favorite without a file counts for its song and its artists, until it's 
   runTestSync(store.removeFavoritesWithoutFile([ytTrackId("v-starred")]));
   const unstarred = await derive();
   assert.equal(unstarred.songs.get(ytTrackId("v-starred")), undefined);
+});
+
+test("a starred song teaches the taste the genre beside its tag, a probable one at the hint weight", async () => {
+  const scoresOf = async (confirmed: boolean) => {
+    const db = await openTestDatabase();
+    const store = await loadLibraryStore(root, db);
+    const id = addTrack(db, { title: "Starred", artist: "Muse", genre: "Rock" });
+    keepTaggedTrackDecision(db, id, {
+      recording: "a recording",
+      rules: "rules",
+      beside: { genre: "Nu Metal", confirmed, origin: "wikidata" },
+    });
+    runTestSync(store.setFavorites([id], true));
+    const { genres } = await runTestPromise(deriveTaste(store, Effect.void, Date.now()));
+    return { rock: genres.get("rock") ?? 0, metal: genres.get("metal") ?? 0 };
+  };
+  const confirmed = await scoresOf(true);
+  assert.equal(confirmed.rock, 0);
+  assert.ok(confirmed.metal > 0);
+  const probable = await scoresOf(false);
+  assert.ok(probable.rock > 0);
+  assert.ok(Math.abs(probable.metal - probable.rock * GENRE_HINT_WEIGHT) < 1e-9);
 });
 
 test("a streamed play teaches the taste its own genre, else its hint at the hint weight", async () => {

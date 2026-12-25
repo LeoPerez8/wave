@@ -108,24 +108,16 @@ type Props = {
   sleeves?: boolean | undefined;
 };
 
-/** A detail glyph's size beside each detail line's type: a tile's Footnote, a row's Body. */
-const DETAIL_GLYPH = { footnote: 13, body: 15 } as const;
+/** A detail glyph's size beside the detail line's Footnote. */
+const DETAIL_GLYPH = 13;
 
 /**
  * What a playlist is, before its detail line: a pinned one's pin, in the accent, and a
  * collaborative one's people glyph, in the line's colour.
  */
-function DetailGlyphs({
-  line,
-  pinned,
-  collaborative,
-}: {
-  line: keyof typeof DETAIL_GLYPH;
-  pinned: boolean;
-  collaborative: boolean;
-}) {
+function DetailGlyphs({ pinned, collaborative }: { pinned: boolean; collaborative: boolean }) {
   const [accent, secondary] = useThemeColor(["accent", "secondary"]);
-  const glyph = { size: DETAIL_GLYPH[line], strokeWidth: ICON.menu.stroke };
+  const glyph = { size: DETAIL_GLYPH, strokeWidth: ICON.menu.stroke };
   return (
     <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
       {pinned && <IconPin {...glyph} color={accent} />}
@@ -204,10 +196,9 @@ export function PlaylistCard({
           {changed && <ChangedDot />}
         </View>
         <CardDetail
-          size="footnote"
           lead={
             pinned || collaborative ? (
-              <DetailGlyphs line="footnote" pinned={pinned} collaborative={collaborative} />
+              <DetailGlyphs pinned={pinned} collaborative={collaborative} />
             ) : undefined
           }
         >
@@ -257,7 +248,7 @@ export function PlaylistCardRow({
       detail={plainDetail ? detail : strings.library.playlistRow(detail)}
       detailLead={
         pinned || collaborative ? (
-          <DetailGlyphs line="body" pinned={pinned} collaborative={collaborative} />
+          <DetailGlyphs pinned={pinned} collaborative={collaborative} />
         ) : undefined
       }
       trail={changed ? <ChangedDot /> : undefined}

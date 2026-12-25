@@ -58,6 +58,11 @@ export interface HealthSong extends IndexedTags {
    * it (Core's `writePlaylistYtSong`); null or absent when none was found or the file has none.
    */
   readonly original?: string | null;
+  /**
+   * The genre Wave keeps beside the song's own, confirmed or probable (`track_genre_decisions`):
+   * a song without a tag that has one isn't counted in No Genre. Null or absent without one.
+   */
+  readonly besideGenre?: string | null;
 }
 
 /**
@@ -182,6 +187,8 @@ export interface LibraryHealth {
   readonly percent: number;
   readonly counts: { readonly [P in HealthProblem]: HealthCount };
   readonly duplicates: readonly DuplicateGroup[];
+  /** The songs of `counts.genre` whose own genre has another waiting to replace it. */
+  readonly replacements: readonly number[];
 }
 
 /** Whether [song] is on an album: a duplicate is the same recording on the same album. */
@@ -219,7 +226,8 @@ export const duplicateGroups = (songs: readonly HealthSong[]): DuplicateGroup[] 
 };
 
 /**
- * Counts [songs]: per problem, the songs that have it (Fix Songs' own criteria, `songLacks`)
+ * Counts [songs]: per problem, the songs that have it (Fix Songs' own criteria, `songLacks`,
+ * except that a song with a genre beside its missing tag has one, `besideGenre`)
  * and those [marks] leave as they are (`healthMark`), which count as in order. Music Videos
  * holds the music videos whose original was found (`healthVideoOriginal`). A duplicate
  * group's copies count against the share in order, except the one that would stay: Keep the
@@ -243,11 +251,16 @@ export const libraryHealth = (
     const lacks = songLacks(song);
     for (const problem of ONLINE_PROBLEMS) {
       if (!lacks[problem as keyof typeof lacks]) continue;
+      if (problem === "genre" && song.besideGenre && !song.genreReplacement) continue;
       const count = counts[problem];
       if (marks.has(healthMark(problem, song))) count.left.push(song.id);
       else count.ids.push(song.id);
     }
   }
+  const waiting = new Set(counts.genre.ids);
+  const replacements = songs
+    .filter((song) => song.genreReplacement && waiting.has(song.id))
+    .map((song) => song.id);
   const byId = new Map(songs.map((song) => [song.id, song]));
   const duplicates: DuplicateGroup[] = [];
   for (const group of duplicateGroups(songs)) {
@@ -260,7 +273,7 @@ export const libraryHealth = (
     counts.duplicates.ids.push(...group.ids);
   }
   return healthWithCopies(
-    { total: songs.length, inOrder: 0, percent: 0, counts, duplicates },
+    { total: songs.length, inOrder: 0, percent: 0, counts, duplicates, replacements },
     copies,
   );
 };
@@ -814,7 +827,8 @@ export const healthRunEnded = (
 /**
  * What the rows need besides the counts: the run as they show it (the first problem sent with
  * songs left is Fixing…, the others Queued; none while no run goes on, [running]), and the
- * problems a finished run looked up, as long as each song left in them was one it looked up.
+ * problems a finished run looked up, as long as each song left in them was one it looked up and
+ * none has a genre waiting to replace its own (`replacements`), which Fix can still write.
  */
 export const healthContext = (
   state: HealthRunState,
@@ -839,6 +853,7 @@ export const healthContext = (
     const seen = state.lookedUp[problem];
     if (seen === undefined) return false;
     const ids = new Set(seen);
+    if (problem === "genre") for (const id of health.replacements) ids.delete(id);
     return health.counts[problem].ids.every((id) => ids.has(id));
   });
   return {

@@ -87,6 +87,14 @@ test("the main screens and every Settings route have named scenarios", () => {
     "related-loading": "/",
     "related-failed": "/",
     "related-selecting": "/",
+    "now-playing-from-playlist": "/",
+    "now-playing-from-long-name": "/",
+    "now-playing-from-magic": "/",
+    "now-playing-from-added": "/",
+    "now-playing-from-album": "/",
+    "up-next-added": "/",
+    "up-next-added-magic": "/",
+    "up-next-added-alone": "/",
     "up-next-removed": "/",
     "up-next-removed-several": "/",
     library: "/library",
@@ -184,6 +192,16 @@ test("a genre's page has its Find field, matches and no-match states (#2663)", (
     assert.equal(canvasScenario(name)?.route, "/library/genres", name);
 });
 
+test("Genres has its families, one open, every genre and Find (#2856)", () => {
+  for (const name of ["", "-open", "-every-genre", "-find"])
+    assert.equal(canvasScenario(`genre-families${name}`)?.route, "/library/genres", name);
+});
+
+test("Genres has probable songs or none, and a genre's page lists them (#2813)", () => {
+  for (const name of ["genres-with-probable", "genres-without-probable", "genre-with-probable"])
+    assert.equal(canvasScenario(name)?.route, "/library/genres", name);
+});
+
 test("Remove Downloads has its menu, question and nothing-to-remove states (#2657)", () => {
   for (const name of ["menu", "ask", "ask-offline", "ask-offline-off", "nothing-menu", "nothing"])
     assert.equal(canvasScenario(`remove-downloads-${name}`)?.route, "/library/playlists", name);
@@ -194,4 +212,23 @@ test("Remove Downloads has its menu, question and nothing-to-remove states (#265
 test("Search in Settings has its found and no-match states (#2664)", () => {
   for (const name of ["settings-search", "settings-search-none"])
     assert.equal(canvasScenario(name)?.route, "/settings", name);
+});
+
+test("every action that lacked Undo has a state with its toast (#80)", () => {
+  const routes = {
+    "undo-release-hidden": "/",
+    "undo-artist-unfollowed": "/library/artists",
+    "undo-graveyard-song-removed": "/library/playlists",
+    "undo-graveyard-emptied": "/library/playlists",
+    "undo-playlist-image-removed": "/library/playlists",
+    "undo-playlist-replaced": "/playlists",
+    "undo-failed-downloads-cleared": "/settings/downloads",
+    "undo-downloads-cancelled": "/settings/downloads",
+    "undo-dj-cleared": "/dj",
+    "undo-release-date-cleared": "/library/songs",
+    "undo-colour-removed": "/settings/appearance",
+    "undo-theme-restored": "/settings/appearance",
+  };
+  for (const [name, route] of Object.entries(routes))
+    assert.equal(canvasScenario(name)?.route, route, name);
 });

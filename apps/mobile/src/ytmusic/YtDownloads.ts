@@ -17,6 +17,7 @@ import {
   downloadFailurePlan,
   downloadSource,
   downloadStorageFull,
+  downloadRequestsOf,
   failedDownloadCount,
   failedDownloads,
   isWithin,
@@ -114,7 +115,9 @@ import { appLog } from "@/log/appLog";
 import { askForNotifications } from "@/lib/askForNotifications";
 import { freeTurn } from "@/lib/backgroundWork";
 import { namedWork } from "@/lib/stepped";
-import { useLocalisation } from "@/localisation/localisation";
+import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
+import { showError, showMessage } from "@/overlay/alert";
+import { showUndoToast } from "@/overlay/undoToast";
 import {
   downloadEntriesLinked,
   libraryEditsVersion,
@@ -174,6 +177,7 @@ import {
 } from "./downloadJournal";
 import { followDownloadRuns } from "./downloadRun";
 import { createDownloadRecovery } from "./downloadRecovery";
+import { createDownloadRemovals } from "./downloadRemovals";
 import { currentLibraryFinderInSlices, useLoadedLibraryFinder } from "./libraryFinder";
 import { createOwnerPauseRequests } from "./ownerPauseRequests";
 import { followYoutubeThrottle } from "./youtubeThrottle";
@@ -375,7 +379,7 @@ const shareUnsearchedJob = async (jobId: string, found: NativeYtSong): Promise<v
     (job) =>
       job.id === found.videoId || job.aliases?.some((alias) => alias.videoId === found.videoId),
   );
-  if (!held) await WaveDownloads.enqueueJob(found, jobId, null, null);
+  if (!held) await WaveDownloads.enqueueJob({ ...found, foundBySearch: true }, jobId, null, null);
   await refresh();
 };
 
@@ -1256,11 +1260,27 @@ export const downloadYtSongAndWait = (song: NativeYtSong): Promise<string | null
     downloadYtSong(song);
   });
 
+/** Cancelling and clearing downloads, each with Undo (#2831). */
+const removals = createDownloadRemovals({
+  native: WaveDownloads,
+  queue: (work) => {
+    requests = requests.then(work).catch(() => undefined);
+  },
+  landed: () => refresh(),
+  showUndoToast: (text, undo) => void showUndoToast(text(currentLocalisation().strings), undo),
+  couldntRestore: (error) => {
+    const { couldntRestore, couldntRestoreMessage } = currentLocalisation().strings.downloads.run;
+    void (error === undefined
+      ? showMessage(couldntRestore, couldntRestoreMessage)
+      : showError(couldntRestore, error));
+  },
+});
+
+/** A song's Cancel Download, with Undo: a download others asked for too goes on for them. */
 export const cancelYtDownload = (videoId: string): void => {
-  void WaveDownloads.cancelJob(videoId)
-    .then(refresh)
-    .catch(() => undefined);
+  removals.cancel(async () => downloadRequestsOf([videoId], await WaveDownloads.jobsSnapshot()));
 };
+
 export const useYtDownloadStatus = (videoId: string): YtDownloadStatus | null =>
   useSyncExternalStore(downloads.subscribe, () => ytDownloadStatus(downloads.get(), videoId));
 
@@ -1335,17 +1355,35 @@ const retryYtSongs = (
     .catch(() => undefined);
 };
 
-/** Cancel Album / Playlist Download: the list's songs leave the jobs that aren't saving yet. */
-const cancelYtSongs = (songs: readonly NativeYtSong[], inLibrary: InLibrary): void => {
+/**
+ * Runs a list's download entry on what [decide] finds once its turn comes: its Cancel, with Undo,
+ * or else what [ask] asks the journal for.
+ */
+const runListAction = <D extends { readonly toCancel: readonly string[] }>(
+  cancel: boolean,
+  decide: () => Promise<D>,
+  ask: (download: D) => Promise<void>,
+): void => {
+  if (cancel) {
+    removals.cancel(async () => (await decide()).toCancel);
+    return;
+  }
+  askForNotifications();
+  startDownloads();
   requests = requests
     .then(async () => {
-      const jobs = await WaveDownloads.jobsSnapshot();
-      for (const videoId of ytSongsDownload(songs, { inLibrary, jobs }).toCancel)
-        await WaveDownloads.cancelJob(videoId);
+      await ask(await decide());
       await refresh();
     })
     .catch(() => undefined);
 };
+
+/** Cancel Album / Playlist Download: the list's songs leave the jobs that aren't saving yet. */
+const cancelYtSongs = (songs: readonly NativeYtSong[], inLibrary: InLibrary): void =>
+  removals.cancel(async () => {
+    const jobs = await WaveDownloads.jobsSnapshot();
+    return ytSongsDownload(songs, { inLibrary, jobs }).toCancel;
+  });
 
 /** An album's or a playlist's download entry (Core's `ytAlbumDownloadView`, `ytPlaylistDownloadView`). */
 export type YtListDownloadAction = YtAlbumDownloadAction | YtPlaylistDownloadAction;
@@ -1442,29 +1480,23 @@ export const runYtPlaylistDownloadAction = (
   inLibrary: InLibrary,
   origin: DownloadOrigin | null,
 ): void => {
-  if (action !== "cancelPlaylistDownload") {
-    askForNotifications();
-    startDownloads();
-  }
-  requests = requests
-    .then(async () => {
+  runListAction(
+    action === "cancelPlaylistDownload",
+    async () => {
       const jobs = await WaveDownloads.jobsSnapshot();
-      const download = ytPlaylistDownload(entries, { inLibrary, jobs });
-      if (action === "cancelPlaylistDownload") {
-        for (const videoId of download.toCancel) await WaveDownloads.cancelJob(videoId);
-      } else {
-        const source = requestedSource();
-        const asked = action === "downloadPlaylist" ? download.toDownload : download.toRetry;
-        await enqueueJobs(
-          askedBy(
-            asked.map(({ song, sharedJob }) => songRequest(song, sharedJob, source, origin)),
-            action === "downloadPlaylist" ? "list" : "retry",
-          ),
-        );
-      }
-      await refresh();
-    })
-    .catch(() => undefined);
+      return ytPlaylistDownload(entries, { inLibrary, jobs });
+    },
+    async (download) => {
+      const source = requestedSource();
+      const asked = action === "downloadPlaylist" ? download.toDownload : download.toRetry;
+      await enqueueJobs(
+        askedBy(
+          asked.map(({ song, sharedJob }) => songRequest(song, sharedJob, source, origin)),
+          action === "downloadPlaylist" ? "list" : "retry",
+        ),
+      );
+    },
+  );
 };
 
 /**
@@ -1494,39 +1526,33 @@ export const runFavoritesDownloadAction = (
   entries: readonly FavoritesDownloadEntry<NativeYtSong>[],
   inLibrary: InLibrary,
 ): void => {
-  if (action !== "cancelPlaylistDownload") {
-    askForNotifications();
-    startDownloads();
-  }
-  requests = requests
-    .then(async () => {
+  runListAction(
+    action === "cancelPlaylistDownload",
+    async () => {
       const jobs = await WaveDownloads.jobsSnapshot();
-      const download = favoritesDownload(entries, { inLibrary, jobs });
-      if (action === "cancelPlaylistDownload") {
-        for (const id of download.toCancel) await WaveDownloads.cancelJob(id);
-      } else {
-        const retry = action === "retryFailed";
-        const source = requestedSource();
-        const asked = retry ? download.toRetry : download.toDownload;
-        await enqueueJobs(
-          askedBy(
-            asked.map(({ song, sharedJob }) =>
-              songRequest(song, sharedJob, source, FAVORITES_ORIGIN),
-            ),
-            retry ? "retry" : "list",
+      return favoritesDownload(entries, { inLibrary, jobs });
+    },
+    async (download) => {
+      const retry = action === "retryFailed";
+      const source = requestedSource();
+      const asked = retry ? download.toRetry : download.toDownload;
+      await enqueueJobs(
+        askedBy(
+          asked.map(({ song, sharedJob }) =>
+            songRequest(song, sharedJob, source, FAVORITES_ORIGIN),
           ),
+          retry ? "retry" : "list",
+        ),
+      );
+      const trackIds = retry ? download.missingToRetry : download.missingToDownload;
+      if (trackIds.length > 0)
+        await enqueueMissingSongs(
+          inOrder(await missingSongJobs(trackIds), trackIds),
+          retry ? "retry" : "list",
+          FAVORITES_ORIGIN,
         );
-        const trackIds = retry ? download.missingToRetry : download.missingToDownload;
-        if (trackIds.length > 0)
-          await enqueueMissingSongs(
-            inOrder(await missingSongJobs(trackIds), trackIds),
-            retry ? "retry" : "list",
-            FAVORITES_ORIGIN,
-          );
-      }
-      await refresh();
-    })
-    .catch(() => undefined);
+    },
+  );
 };
 
 /**
@@ -1611,9 +1637,9 @@ export const downloadMissingSongs = (trackIds: readonly number[]): void => {
     .catch(() => undefined);
 };
 
-/** A missing song's Cancel Download: it stays missing. */
-export const cancelMissingSongDownload = (trackId: number): void =>
-  cancelYtDownload(missingSongJobId(trackId));
+/** Cancel Download on the missing songs [trackIds], with one Undo: they stay missing. */
+export const cancelMissingSongDownloads = (trackIds: readonly number[]): void =>
+  removals.cancel(() => trackIds.map(missingSongJobId));
 
 /**
  * Where missing song [trackId]'s download stands, following the journal; null when not asked
@@ -1669,18 +1695,16 @@ export const runMissingSongsDownloadAction = (
   trackIds?: readonly number[],
   origin: DownloadOrigin | null = null,
 ): void => {
-  if (action !== "cancel") {
-    askForNotifications();
-    startDownloads();
-  }
-  requests = requests
-    .then(async () => {
+  runListAction(
+    action === "cancel",
+    async () => {
       const [found, jobs] = await Promise.all([
         missingSongJobs(trackIds),
         WaveDownloads.jobsSnapshot(),
       ]);
-      const missing = trackIds === undefined ? found : inOrder(found, trackIds);
-      const download = missingSongsDownload(missing, jobs);
+      return missingSongsDownload(trackIds === undefined ? found : inOrder(found, trackIds), jobs);
+    },
+    async (download) => {
       switch (action) {
         case "downloadAll":
           await enqueueMissingSongs(download.toDownload, "list", origin);
@@ -1688,13 +1712,9 @@ export const runMissingSongsDownloadAction = (
         case "retryFailed":
           await enqueueMissingSongs(download.toRetry, "retry", origin);
           break;
-        case "cancel":
-          for (const id of download.toCancel) await WaveDownloads.cancelJob(id);
-          break;
       }
-      await refresh();
-    })
-    .catch(() => undefined);
+    },
+  );
 };
 
 /** Queue confirmed space-saving replacements in order. */
@@ -1829,30 +1849,18 @@ export const downloadGroupControlsNow = (key: string): DownloadGroupControls | n
 
 /**
  * Cancel All, once its alert was answered: the songs [ids] (Core's `downloadsToCancelAll`) leave,
- * for every requester. Downloaded and failed songs stay.
+ * for every requester, with Undo. Downloaded and failed songs stay.
  */
 export const cancelAllDownloads = (ids: readonly string[]): void => {
-  if (ids.length === 0) return;
-  requests = requests
-    .then(async () => {
-      await WaveDownloads.cancelAllDownloads(ids);
-      await refresh();
-    })
-    .catch(() => undefined);
+  removals.cancelAll(ids);
 };
 
 /**
  * Settings › Downloads' Cancel on a song on its way: as its menu's Cancel Download, and every
- * video asked for on the job lets go of it, so a shared job ends too.
+ * video asked for on the job lets go of it, so a shared job ends too, with Undo.
  */
 export const cancelQueuedDownload = ({ cancel }: QueuedDownload<NativeYtSong>): void => {
-  if (cancel === null) return;
-  requests = requests
-    .then(async () => {
-      for (const videoId of cancel) await WaveDownloads.cancelJob(videoId);
-      await refresh();
-    })
-    .catch(() => undefined);
+  if (cancel !== null) removals.cancel(() => cancel);
 };
 
 /**
@@ -1962,16 +1970,10 @@ const retryRequests = async (
 
 /**
  * Settings › Downloads' Clear All and each row's trash button: [failed] leave the list and the
- * journal. Every video asked for on a job lets go of it, so a shared job ends too.
+ * journal, a shared job for everyone who asked, with Undo.
  */
 export const clearFailedDownloads = (failed: readonly FailedDownload<NativeYtSong>[]): void => {
-  requests = requests
-    .then(async () => {
-      for (const { clear } of failed)
-        for (const videoId of clear) await WaveDownloads.cancelJob(videoId);
-      await refresh();
-    })
-    .catch(() => undefined);
+  removals.clearFailed(failed);
 };
 
 /**

@@ -69,5 +69,17 @@ export const downloadsPtBr: typeof downloadsEn = {
     keepDownloading: "Continuar baixando",
     cancelGroup: "Cancelar Downloads",
     cancelGroupMessage: "As músicas já baixadas ficam.",
+    cancelled: (count) =>
+      plural("pt-BR", count, {
+        one: `${n(count)} download cancelado`,
+        other: `${n(count)} downloads cancelados`,
+      }),
+    failedCleared: (count) =>
+      plural("pt-BR", count, {
+        one: `${n(count)} falha removida`,
+        other: `${n(count)} falhas removidas`,
+      }),
+    couldntRestore: "Não foi possível trazer os downloads de volta",
+    couldntRestoreMessage: "Baixe as músicas de novo.",
   },
 };

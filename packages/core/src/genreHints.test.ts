@@ -55,9 +55,10 @@ const times = (count: number, song: Fixture): Fixture[] =>
   Array.from({ length: count }, () => song);
 
 describe("songGenreWeights", () => {
-  test("a song's genre at full weight, else its hint at the hint weight, else nothing", () => {
+  test("a song's genre at full weight and its hint at the hint weight", () => {
     assert.deepEqual(songGenreWeights({ genre: "rock", hint: "pop" }), [
       { key: "rock", weight: 1, hint: false },
+      { key: "pop", weight: GENRE_HINT_WEIGHT, hint: true },
     ]);
     assert.deepEqual(songGenreWeights({ genre: null, hint: "pop" }), [
       { key: "pop", weight: GENRE_HINT_WEIGHT, hint: true },

@@ -137,6 +137,7 @@ export type { ScreenSwipe, SkipDirection, SkipSwipe } from "./swipe.ts";
 export { toastDuration, toastSwipeDismisses } from "./toast.ts";
 export type { ToastSwipe } from "./toast.ts";
 export {
+  addedByYou,
   EMPTY_QUEUE,
   REAL_SHUFFLE,
   RESTART_THRESHOLD_MS,
@@ -325,12 +326,24 @@ export {
   dragInGroup,
   reorderGridShift,
   reorderGridTarget,
+  reorderLanding,
   reorderScrollSpeed,
   reorderShift,
+  reorderSlot,
+  reorderSlotTarget,
+  reorderSlotTop,
   reorderTarget,
   withinDragGroup,
 } from "./reorder.ts";
-export type { ReorderDrag, ReorderEdge, ReorderGridDrag, ReorderRow } from "./reorder.ts";
+export type {
+  ReorderDrag,
+  ReorderEdge,
+  ReorderGridDrag,
+  ReorderHeading,
+  ReorderRow,
+  ReorderSlotDrag,
+  ReorderSlotMove,
+} from "./reorder.ts";
 export {
   isOpenedSong,
   openedPageTap,
@@ -701,6 +714,7 @@ export type {
   AutoListPlay,
   AutoQueueStart,
   AutoSmartPlaylist,
+  AutoEmptySmart,
   AutoSource,
   AutoTab,
   AutoTrack,
@@ -724,7 +738,9 @@ export {
   cardKeepsKeyboard,
   cardListOverflows,
   entryDivider,
+  menuSheetPull,
   placeOverlayCard,
+  settleMenuSheet,
   sheetSwipeCloses,
 } from "./overlay.ts";
 export type { OverlayCardFrame, OverlayCardInput, OverlayInsets, SheetSwipe } from "./overlay.ts";
@@ -826,6 +842,7 @@ export {
   detailPath,
   inLibraryStack,
   isDetailPath,
+  libraryPagePath,
   linkPath,
   playlistAddSongsPath,
   tabOfPath,
@@ -894,6 +911,7 @@ export {
   readThemeChoice,
   removeSavedInk,
   resetThemeChoice,
+  restoreSavedInk,
   sameThemeChoice,
   sameThemeColours,
   samePageTopColours,
@@ -938,6 +956,7 @@ export {
   launcherIconSwitch,
   isDefaultThemeState,
   resolveThemeChange,
+  undoThemeReset,
 } from "./launcherIcon.ts";
 export { INK_PALETTE, inkPairs, PASTEL_CHROMA_THRESHOLD, inkPairFor } from "./inkPalette.ts";
 export type { PaletteInk, InkPair } from "./inkPalette.ts";
@@ -947,6 +966,7 @@ export type {
   LauncherIconSwitch,
   StartingIconState,
   ThemeState,
+  ThemeStateChange,
 } from "./launcherIcon.ts";
 export { launchSplashThemes, launchTheme, paletteSplashThemeFor } from "./launchTheme.ts";
 export type { LaunchColors, LaunchSplashTheme, LaunchTheme } from "./launchTheme.ts";
@@ -1123,7 +1143,7 @@ export {
   songSpineKeys,
   sortSongs,
   writeSongSort,
-  libraryTableSortsFor,
+  tableSortsFor,
   readLibraryTableSort,
   nextHeaderSort,
   songSortHasSpine,
@@ -1133,6 +1153,7 @@ export type {
   SongListKind,
   SongOrderField,
   SongOrderTerm,
+  SongCountSort,
   SongSort,
   SongSortKey,
   SortableSong,
@@ -1517,6 +1538,7 @@ export { magicBatchLine } from "./magicBatchReport.ts";
 export type { MagicBatchOutcome, MagicBatchReport, MagicSourceCount } from "./magicBatchReport.ts";
 export {
   magicOpenedBy,
+  magicPicksFollowing,
   magicPlay,
   magicPlayLine,
   magicPlaySummary,
@@ -1811,13 +1833,17 @@ export {
   DISTRIBUTOR_GENRE_ORIGIN,
   healthSearch,
   healthRecording,
-  healthGenreRecording,
   genreCredit,
-  healthCreditCandidate,
-  healthCreditConfirmed,
-  healthAlbumMatch,
-  healthRetry,
+  healthLyricsSearchUrl,
+  isInstrumental,
+  lacksAlbumPlace,
+  pickDeezerAlbumTrack,
+  pickHealthLyrics,
+  songsDeezerAlbums,
+  deezerAlbumSearchUrl,
+  healthAlbumRetry,
   pickFoundLyrics,
+  pickDeezerGenreRecording,
   pickDeezerRecording,
   pickDeezerTrack,
   pickDeezerVideoAlbum,
@@ -1836,6 +1862,7 @@ export {
   isSameRecording,
   recordingVersionMarkers,
 } from "./recordingMatch.ts";
+export { isSameSpelledRecording, latinSpelling } from "./recordingSpelling.ts";
 export type { RecordingMatchSide } from "./recordingMatch.ts";
 export { resolveRecordingCandidate } from "./recordingResolver.ts";
 export type { RecordingCandidate, RecordingResolution } from "./recordingResolver.ts";
@@ -1947,6 +1974,7 @@ export {
   ytDownloadDestination,
   ytDownloadLookup,
   ytDownloadRoot,
+  ytAlbumPlace,
   ytDownloadTags,
   listedSongTags,
   ytDownloadTarget,
@@ -1965,6 +1993,7 @@ export {
   ytAlbumDownloadButton,
   ytAlbumDownloadView,
   playlistInLibrarySteps,
+  downloadRequestsOf,
   ytPlaylistDownload,
   ytPlaylistDownloadButton,
   ytPlaylistDownloadView,
@@ -2071,6 +2100,7 @@ export {
   ytDownloadsFromJournal,
 } from "./ytDownloads.ts";
 export type {
+  FoundBySearch,
   YtDownloadAction,
   YtDownloadFailure,
   YtDownloadJob,
@@ -2675,6 +2705,7 @@ export {
   storedDiscoverMixes,
 } from "./discoverMixes.ts";
 export type {
+  BesideGenre,
   DiscoverMix,
   DiscoverMixFilter,
   DiscoverMixFamiliarSong,
@@ -2867,6 +2898,14 @@ export {
 } from "./streamedCover.ts";
 export type { VideoAlbumCovers } from "./streamedCover.ts";
 export {
+  keepStreamedAlbum,
+  readStreamedAlbums,
+  storedStreamedAlbums,
+  STREAMED_ALBUMS_KEPT,
+  streamedAlbumKnown,
+} from "./streamedAlbums.ts";
+export type { StreamedAlbum, StreamedAlbums } from "./streamedAlbums.ts";
+export {
   keepComposedMosaic,
   readComposedMosaics,
   storedComposedMosaics,
@@ -3052,14 +3091,17 @@ export {
   ytGlobalChartReadDue,
 } from "./ytGlobalChart.ts";
 export type { YtGlobalChartEntry, YtGlobalChartKept } from "./ytGlobalChart.ts";
+export { funkGenre } from "./funkGenre.ts";
 export {
   GENRE_FAMILIES,
   GENRE_MIX_COUNT,
   commonStyle,
   genreFamily,
   genreFamilyName,
+  isNoiseSong,
   songFamilies,
   songHintFamilies,
+  NOISE_FAMILY,
   genreMixDjCandidates,
   genreMixSeeds,
   genreStyle,
@@ -3076,7 +3118,8 @@ export type {
 export { GENRE_HINT_WEIGHT, songGenreWeights } from "./genreWeights.ts";
 export type { SongGenreWeight } from "./genreWeights.ts";
 export { GENRE_NAMES_WITHOUT_CLAIM, sourceGenreLabels } from "./genreSourceNames.ts";
-export { healthAppleSearchQueries, healthAppleRecording } from "./healthAppleRecording.ts";
+export { artistSupportsGenre } from "./artistGenreSupport.ts";
+export { isBroadGenre, isSameGenreLabel } from "./broadGenres.ts";
 export {
   APPLE_SEARCH_REQUEST_GAP_MS,
   APPLE_SEARCH_REQUESTS_PER_MINUTE,
@@ -3085,9 +3128,6 @@ export {
   appleSearchTracks,
   appleSearchUrl,
   appleStrictGenreNames,
-  healthAppleGenre,
-  healthAppleGenreDecision,
-  retryHealthAppleSearch,
 } from "./appleGenreSearch.ts";
 export type { AppleGenreFinding, AppleSearchQuery, AppleSearchTrack } from "./appleGenreSearch.ts";
 export {
@@ -3099,16 +3139,22 @@ export {
   GENRE_HOST_PAUSE_MS,
   GENRE_HOST_READY,
   GENRE_SOURCES,
+  LAST_FM_YEAR,
+  WIKIDATA_GENRE_SOURCE,
   classifyGenre,
+  genreArtistIds,
+  genreArtistStep,
   genreClaimsOf,
   genreClassificationVersion,
   genreHostAfter,
+  genreLookupRetryMs,
   genreHostOpen,
   genreHostRefusal,
   genreHostRefused,
   genrePassOrder,
   genreRecordingKey,
   shownGenresOf,
+  withoutGenres,
 } from "./genreClassification.ts";
 export type {
   AppleArtistGenreFinding,
@@ -3120,7 +3166,23 @@ export type {
   GenreRecording,
   GenreSourceAnswer,
   GenreSourceVersion,
+  LastFmSong,
 } from "./genreClassification.ts";
+export {
+  catalogueArtistOf,
+  genreArtistKey,
+  wikidataArtistGenres,
+  wikidataArtistGenresQuery,
+  wikidataGenreLabel,
+} from "./wikidataGenres.ts";
+export type {
+  CatalogueArtist,
+  MatchedArtist,
+  ProvenArtist,
+  WikidataArtistGenres,
+} from "./wikidataGenres.ts";
+export { isNoiseRecording } from "./noiseRecordings.ts";
+export type { NoiseCandidate } from "./noiseRecordings.ts";
 export type { BrazilianFunkSignals, SourceGenreLabels } from "./genreSourceNames.ts";
 export {
   appleArtistCandidates,
@@ -3151,6 +3213,7 @@ export type {
   GenreEvidenceScope,
   GenreEvidenceUsed,
   GenreOutcome,
+  PreciseGenre,
 } from "./genreEvidence.ts";
 export {
   GENRE_AFFINITY_THRESHOLD,
@@ -3273,7 +3336,7 @@ export type {
 } from "./albumMenu.ts";
 export type { DownloadSlotAction, DownloadSlotFacts, SlotRow } from "./collectionMenu.ts";
 export type { CollectionKind } from "./itemActions.ts";
-export { mixSectionOfId, mixSeedArtists } from "./discoverMixes.ts";
+export { discoverMixPath, mixSectionOfId, mixSeedArtists } from "./discoverMixes.ts";
 export { downloadJobKind } from "./downloadJobKind.ts";
 export type { DownloadJobKind } from "./downloadJobKind.ts";
 export { downloadListRows, dropDownload, movableGroups } from "./downloadRows.ts";
@@ -3707,6 +3770,15 @@ export {
   type TimingZero,
 } from "./timing.ts";
 
+export {
+  createInteractionCounter,
+  interactionScreen,
+  TOUCH_GRACE_MS,
+  type CountedKind,
+  type InteractionCount,
+  type InteractionCounter,
+  type TimedInteraction,
+} from "./interactions.ts";
 export { SLOW_READ_BUDGET_MS, slowReadLine, slowReadsLine, type SlowRead } from "./slowRead.ts";
 export { lostTapLine } from "./lostTap.ts";
 export type { LostLinkTap, LostTapReason } from "./lostTap.ts";
@@ -4238,6 +4310,7 @@ export {
   typedReleaseAnswerKey,
   typedReleaseHolds,
   typedReleaseKey,
+  typedReleaseRetyped,
 } from "./typedReleaseDate.ts";
 export type {
   ReleaseDateSources,
@@ -4264,6 +4337,8 @@ export type {
   SignInInvitation,
 } from "./firstRun.ts";
 export { queueContinuation, continueMagicQueue } from "./queueContinuation.ts";
+export { isPlayingFromPage, playingFrom } from "./playingFrom.ts";
+export type { PlayingFrom, PlayingFromPage } from "./playingFrom.ts";
 export { readContinueQueue, writeContinueQueue } from "./queueContinuationSetting.ts";
 export {
   availableMagicSongs,
@@ -4317,6 +4392,24 @@ export {
   type LanguageChoice,
 } from "./languageChoice.ts";
 export { displayNames, displayTag } from "./displayTag.ts";
+export { genreSearchNames, renamedGenreKeys, shownGenre } from "./genreNames.ts";
+export {
+  familyBarParts,
+  genreEntryFindText,
+  genreEntryNamed,
+  genreFamilyList,
+  genreListRows,
+  LISTED_FAMILIES,
+  readGenreView,
+} from "./genreFamilyList.ts";
+export type {
+  CountedGenre,
+  GenreListEntry,
+  GenreListRow,
+  GenreView,
+  ListedFamily,
+  ListedGenre,
+} from "./genreFamilyList.ts";
 export { duplicatePlaylistEntries, playlistEntrySong, sameEntrySong } from "./oneEntryPerSong.ts";
 export type { DuplicateCandidate, EntrySong } from "./oneEntryPerSong.ts";
 export { collaborativeEntryMatcher, libraryEntryFields } from "./collaborativeEntry.ts";
@@ -4495,7 +4588,7 @@ export type {
 export { djOpeningGrid, djOpeningWork } from "./djOpening.ts";
 export type { DjOpeningGrid, DjOpeningSources } from "./djOpening.ts";
 export { DJ_GRID_SETTING, readDjGridMemory, storedDjGridMemory } from "./djGridMemory.ts";
-export { djReopenedSteps, djRestoredGrid } from "./djRemembered.ts";
+export { djReopenedSteps, djRestoredGrid, djSelectionRestored } from "./djRemembered.ts";
 export type { DjReopenedSources } from "./djRemembered.ts";
 export { DJ_OPENED_TILES, djCells, djPageRead, djPagesNeeded } from "./dj.ts";
 export { djAlbumTile, djTileArtist } from "./dj.ts";
@@ -4515,6 +4608,7 @@ export {
   type StagedMountsInput,
 } from "./stagedMounts.ts";
 export { knownPages, type KnownPages } from "./knownPages.ts";
+export { downloadsAskedAgain, downloadsThatStay } from "./removedDownloads.ts";
 export {
   NO_DOWNLOAD_PAUSE,
   cancelAllDownloadsAlert,
@@ -4774,6 +4868,7 @@ export type {
 export {
   WIKIDATA_AWARDS_LOOKUP,
   WIKIDATA_SPARQL_URL,
+  WIKIDATA_USER_AGENT,
   WikidataUnreadable,
   artistAwards,
   artistAwardsShown,
@@ -5062,6 +5157,28 @@ export type {
 } from "./playlistHealth.ts";
 export * from "./madeForYou.ts";
 export * from "./smartPlaylistsShown.ts";
+export * from "./smartTakenOut.ts";
+export * from "./smartRules.ts";
+export * from "./smartRuleChoices.ts";
+export {
+  SMART_PLAY_WINDOWS,
+  smartBitrateChoices,
+  smartMinuteChoices,
+  smartPlayCountChoices,
+  smartPlayWindows,
+  smartReleasedRule,
+  smartSongsWithTypedDates,
+} from "./smartSongRules.ts";
+export type {
+  SmartPlayCounts,
+  SmartPlays,
+  SmartPlayWindow,
+  SmartSongFacts,
+  SmartSongFile,
+  SmartSongRule,
+  SmartYears,
+} from "./smartSongRules.ts";
+export * from "./smartPlaylistPage.ts";
 
 export {
   coverCandidates,

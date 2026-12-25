@@ -55,7 +55,7 @@ import {
   useCollectionSongs,
   useMissingMenuSound,
   useLinkRows,
-  type SongsCollection,
+  type CollectionOfSongs,
 } from "@/library/hooks";
 import {
   adjustPlaylistImageFlow,
@@ -81,6 +81,7 @@ import { openRelated } from "@/nowPlaying/openRelated";
 import { leaveNowPlayingFor } from "@/nowPlaying/leaveNowPlaying";
 import { openParty } from "@/party/openParty";
 import { showError } from "@/overlay/alert";
+import { takeOutOfSmartPlaylist } from "@/madeForYou/takeOutSongs";
 import {
   lyricsAndGenreLookupsEnabled,
   useLyricsAndGenreLookupsEnabled,
@@ -96,7 +97,7 @@ import {
 import type { CollaborativePlaylist } from "@wave/client/db/collaborations";
 import { shareLibrarySong, shareStreamedSong } from "@/share/songShare";
 import {
-  cancelMissingSongDownload,
+  cancelMissingSongDownloads,
   downloadMissingSongs,
   missingSongDownloadStatusNow,
   runMissingSongsDownloadAction,
@@ -116,6 +117,7 @@ import { streamedArtistContextNow, useStreamedArtistContext } from "@/ytmusic/st
 
 import {
   collectionSongFacts,
+  genreItemIds,
   targetCount,
   targetEntries,
   targetMarkSongs,
@@ -127,6 +129,7 @@ import {
   isUnsearchedTrack,
   tracksTarget,
   type ActionItems,
+  type GenreItem,
   type TargetEntry,
   type TrackItem,
 } from "./actionTargets";
@@ -226,23 +229,32 @@ const onlyMissingSong = (target: ActionItems): number | null => {
  */
 const useStreamedSongFinder = (streams: boolean): FindInLibrary => useLibraryFinder(streams);
 
+/** A genre's songs, or a family's (#2856), as a collection a menu reads. */
+const genreCollection = (item: GenreItem): CollectionOfSongs =>
+  "genres" in item
+    ? { kind: "genre", genreIds: genreItemIds(item) }
+    : { kind: "genre", id: item.id };
+
 /**
  * The one album, artist, playlist or genre [target]'s menu is about, while
  * online lookups are on: its songs tell whether it offers Fix Songs.
  */
-const menuCollection = (
+export const menuCollection = (
   target: ActionItems,
   surface: ActionSurface,
   onlineLookups: boolean,
-): { readonly kind: SongsCollection; readonly id: number } | null => {
+): CollectionOfSongs | null => {
   if (surface !== "menu" || !onlineLookups || target.items.length !== 1) return null;
   switch (target.kind) {
     case "album":
     case "artist":
-    case "playlist":
-    case "genre": {
+    case "playlist": {
       const [only] = target.items;
       return only === undefined ? null : { kind: target.kind, id: only.id };
+    }
+    case "genre": {
+      const [only] = target.items;
+      return only === undefined ? null : genreCollection(only);
     }
     default:
       return null;
@@ -1029,6 +1041,11 @@ export const itemActionPress = ({
             );
           }
         });
+      case "takeOut":
+        return run(() => {
+          for (const item of tracks)
+            if (item.smartPlaylist !== undefined) void takeOutOfSmartPlaylist(item.smartPlaylist);
+        });
       case "removeFromQueue":
         return run(
           () => void removeQueueEntries(allTracks.flatMap(({ queueKey }) => queueKey ?? [])),
@@ -1162,8 +1179,10 @@ export const itemActionPress = ({
         });
       case "cancelDownload":
         return run(() => {
-          if (target.kind === "album") runMissingSongsDownloadAction("cancel", missingSongs);
-          for (const { song } of tracks) cancelMissingSongDownload(song.id);
+          cancelMissingSongDownloads([
+            ...(target.kind === "album" ? missingSongs : []),
+            ...tracks.map(({ song }) => song.id),
+          ]);
         });
       // One album's missing songs on their way: its download group's Pause or Resume (#1475).
       case "pauseDownloads":

@@ -214,6 +214,14 @@ test("at large text the length ends its line beside an adder too, in its own cel
   });
 });
 
+test("a row's title is Subheadline and its second line Footnote, compact or not (#2850)", () => {
+  for (const props of [{}, { compact: true }])
+    rendered({}, { props }, (root) => {
+      assert.match(String(textNode(root, "Song").props.className), /text-subheadline/);
+      assert.match(String(textNode(root, "Artist").props.className), /text-footnote/);
+    });
+});
+
 /** What Android 15 draws 0 to 30 sp at, at font scale 2.0, by its own curve. */
 const AT_2 = [
   0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 25, 26, 27, 28, 29, 30, 32, 34, 34.5, 35, 35.5, 36,
@@ -226,8 +234,8 @@ test("a short name's note follows it by its own space where Android enlarges it 
   try {
     rendered({}, { scale: 2, title: "Short (Live)" }, (root) => {
       const { minWidth } = flat(textNode(root, "Short").props.style) as { minWidth: number };
-      // "Short" is 2.579 em wide in Inter Medium: 72.2 dp at the 28 dp Body draws at.
-      assert.ok(minWidth <= 72.2 && minWidth > 60, `${minWidth}`);
+      // "Short" is 2.579 em wide in Inter Medium: 69.6 dp at the 27 dp Subheadline draws at.
+      assert.ok(minWidth <= 69.6 && minWidth > 60, `${minWidth}`);
     });
   } finally {
     delete drawing.waveDrawnTextSizes;
@@ -243,7 +251,7 @@ test("a title's name keeps its floor and the note gives way by its length (#2741
     return found as [Record<string, number>, Record<string, number>];
   };
   const [name, short] = styles("Comfortably Awake (Live)", "Comfortably Awake", " (Live)");
-  assert.equal(name.minWidth, 2.8 * 16 * 2);
+  assert.equal(name.minWidth, 2.8 * 15 * 2);
   assert.ok(name.flexShrink! > short.flexShrink! * 100);
   const [whole, long] = styles(
     "Comfortably Awake (Live In Lisbon)",

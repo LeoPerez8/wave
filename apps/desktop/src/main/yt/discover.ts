@@ -22,6 +22,7 @@ import {
   libraryMixProfilesSteps,
   mixSeedArtists,
   placeDiscoverMixSongs,
+  isNoiseSong,
   randomMagicQueuePicks,
   type MagicQueueSeedId,
   rankedDiscoverMixes,
@@ -176,7 +177,7 @@ export const createDiscover = (deps: DiscoverDeps): DiscoverShape => {
     const seedsOf = (row: MixRowId) =>
       today.seeds.get(row) ??
       (row === "artist-mixes"
-        ? artistMixSeeds({ played: deps.played(), library: library.artists }, random)
+        ? artistMixSeeds({ played: deps.played(), library: library.artists, profileOf }, random)
         : genreMixSeeds({ ...library, profileOf }));
     const rows = rowIds.map((row) => ({ row, seeds: seedsOf(row) }));
     const statuses: YtStatus[] = [];
@@ -256,14 +257,17 @@ export const createDiscover = (deps: DiscoverDeps): DiscoverShape => {
       settings = value;
       deps.saveSettings?.(value);
     },
-    picks: () =>
-      randomMagicQueuePicks(
+    picks: () => {
+      const { trackIds, songs = [] } = deps.library();
+      const noise = new Set(songs.filter(isNoiseSong).map((song) => song.id));
+      return randomMagicQueuePicks(
         {
-          trackIds: deps.library().trackIds,
+          trackIds: trackIds.filter((id) => !noise.has(id)),
           videoIds: deps.enabled?.() === false ? [] : (deps.entryVideoIds?.() ?? []),
         },
         random,
-      ),
+      );
+    },
     mixes: async () => {
       for (;;) {
         if (deps.enabled?.() === false) return { status: "disabled", mixes: [] };

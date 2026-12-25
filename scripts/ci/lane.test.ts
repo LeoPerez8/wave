@@ -152,6 +152,14 @@ const land = async (main: string, branch: string) => {
   await git(main, "push", "-q", "origin", "main");
 };
 
+/** Merges [branch] into main on GitHub's side, which deletes it: [dir]'s clones aren't told. */
+const landAndDelete = async (dir: string, branch: string) => {
+  const github = `${dir}/github`;
+  await git(dir, "clone", "-q", "--template=", `${dir}/origin.git`, github);
+  await land(github, branch);
+  await git(github, "push", "-q", "origin", `:${branch}`);
+};
+
 describe("lane.sh", { concurrency: true }, () => {
   describe("take", () => {
     it("commits formatted source without unused imports and protects unstaged edits", async () => {
@@ -731,6 +739,192 @@ describe("lane.sh", { concurrency: true }, () => {
       utimesSync(`${gitDir}/logs/HEAD`, dayAgo, dayAgo);
       assert.match((await run("list")).stdout, / empty /);
       assert.equal((await run("take", "feat/2-b")).status, 0);
+    });
+  });
+
+  describe("takes at the same time", () => {
+    const later = { thread: "thread-2" };
+
+    /** Waits until [file] exists. */
+    const appears = async (file: string) => {
+      const end = Date.now() + 60_000;
+      while (!existsSync(file)) {
+        assert.ok(Date.now() < end, `${file} never appeared`);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+    };
+
+    /** Lane 1 empty and lane 2 held by a live agent, with room for no other. */
+    const oneEmptyLane = async () => {
+      const repo = await setup({ lanes: 2, ceiling: 2 });
+      await repo.run("take", "feat/1-a");
+      repo.machine.processes = AGENT_GONE;
+      await repo.runWith(later, "take", "feat/2-b");
+      return repo;
+    };
+
+    /**
+     * A T3 CLI that runs [midway] when asked for the second time, which is when a take has
+     * chosen the empty lane and is about to reset it.
+     */
+    const midwayCli = (dir: string, midway: string) => {
+      const cli = `${dir}/bin/t3-midway`;
+      writeFileSync(
+        cli,
+        `#!/bin/sh
+if [ -e "${dir}/asked" ]; then
+  echo > "${dir}/midway"
+  ${midway}
+fi
+echo > "${dir}/asked"
+exec "${dir}/bin/t3" "$@"
+`,
+      );
+      chmodSync(cli, 0o755);
+      return cli;
+    };
+
+    it("gives an empty lane to one take only", async () => {
+      const { dir, root, run, runWith } = await oneEmptyLane();
+      // Stays midway until the second take ends, or 5 seconds when that one waits its turn.
+      const cli = midwayCli(
+        dir,
+        `for i in 1 2 3 4 5 6 7 8 9 10; do [ -e "${dir}/second-done" ] || sleep 0.5; done`,
+      );
+      const first = runWith({ ...later, cli }, "take", "feat/3-c");
+      await appears(`${dir}/midway`);
+      const second = await runWith(later, "take", "feat/4-d");
+      writeFileSync(`${dir}/second-done`, "");
+      assert.equal((await first).status, 0, (await first).stderr);
+      assert.match(second.stderr, /all 2 lanes are taken/);
+      assert.equal(await git(`${root}/lane-1`, "branch", "--show-current"), "feat/3-c");
+      assert.match((await run("list")).stdout, /^lane-1 {2}feat\/3-c {2}active /);
+    });
+
+    it("isn't blocked by a take killed midway", async () => {
+      const { dir, root, runWith } = await oneEmptyLane();
+      // Kills every process of lane.sh above it, the way a harness ends a tool call.
+      const cli = midwayCli(
+        dir,
+        `pid=$PPID; pids=""
+  while tr '\\0' ' ' < "/proc/$pid/cmdline" | grep -q "lane\\.sh"; do
+    pids="$pids $pid"
+    pid="$(awk '/^PPid:/ {print $2}' "/proc/$pid/status")"
+  done
+  kill -9 $pids
+  exit 1`,
+      );
+      const killed = await runWith({ ...later, cli }, "take", "feat/3-c");
+      assert.notEqual(killed.status, 0);
+      assert.ok(existsSync(`${dir}/midway`));
+      const { status, stdout, stderr } = await runWith(later, "take", "feat/3-c");
+      assert.equal(status, 0, stderr);
+      assert.equal(stdout, `${root}/lane-1\n`);
+    });
+
+    it("finishes its own take of a branch, killed before the lane was recorded", async () => {
+      const { root, run, runWith, machine, installs } = await setup({ lanes: 1, ceiling: 1 });
+      await run("take", "feat/1-a");
+      const owner = await ownerFile(`${root}/lane-1`);
+      rmSync(owner);
+      rmSync(owner.replace(/owner$/, "lockfile"));
+      installs();
+      machine.processes = OTHER_AGENT;
+      const other = await runWith(later, "take", "feat/1-a");
+      assert.match(other.stderr, /feat\/1-a is already checked out in /);
+      machine.processes = AGENT_ALIVE;
+      const { status, stdout, stderr } = await run("take", "feat/1-a");
+      assert.equal(status, 0, stderr);
+      assert.equal(stdout, `${root}/lane-1\n`);
+      assert.deepEqual(installs(), ["lane-1 install --frozen-lockfile"]);
+      assert.match((await run("list")).stdout, /^lane-1 {2}feat\/1-a {2}active /);
+    });
+
+    it("doesn't wait for another take's install", async () => {
+      const { dir, root, run } = await setup({ lanes: 2, ceiling: 2 });
+      writeFileSync(
+        `${dir}/bin/pnpm`,
+        `#!/bin/sh
+[ "$(basename "$PWD")" = lane-1 ] || exit 0
+echo > "${dir}/installing"
+for i in $(seq 120); do [ -e "${dir}/second-done" ] && exit 0; sleep 0.5; done
+exit 1
+`,
+      );
+      const first = run("take", "feat/1-a");
+      await appears(`${dir}/installing`);
+      assert.equal((await run("take", "feat/2-b")).stdout, `${root}/lane-2\n`);
+      writeFileSync(`${dir}/second-done`, "");
+      assert.equal((await first).stdout, `${root}/lane-1\n`);
+    });
+  });
+
+  describe("a merged branch already gone from origin", () => {
+    it("releases its lane, whether or not this clone has dropped its copy", async () => {
+      const { dir, main, run } = await setup({ lanes: 2 });
+      for (const [lane, branch] of [
+        ["1", "feat/1-a"],
+        ["2", "feat/2-b"],
+      ] as const) {
+        await run("take", branch);
+        await commitIn(`${dir}/w/lane-${lane}`, branch);
+        await landAndDelete(dir, branch);
+        rmSync(`${dir}/github`, { recursive: true, force: true });
+      }
+      // Its copy dropped while origin/main here still lacks the merge.
+      await git(main, "update-ref", "-d", "refs/remotes/origin/feat/2-b");
+      for (const args of [
+        ["1", "feat/1-a"],
+        ["2", "feat/2-b"],
+      ]) {
+        const { status, stderr } = await run("release", ...args);
+        assert.equal(status, 0, stderr);
+      }
+      assert.equal((await run("list")).stdout, "lane-1  free\nlane-2  free\n");
+    });
+
+    it("reuses its lane for the next branch", async () => {
+      const { dir, root, run } = await setup({ lanes: 1, ceiling: 1 });
+      await run("take", "feat/1-a");
+      await commitIn(`${root}/lane-1`, "feat/1-a");
+      await landAndDelete(dir, "feat/1-a");
+      const { status, stdout, stderr } = await run("take", "feat/2-b");
+      assert.equal(status, 0, stderr);
+      assert.equal(stdout, `${root}/lane-1\n`);
+    });
+
+    /** Lands a branch from the main checkout, which then has only its copy of origin's. */
+    const leaveCopy = async (dir: string, branch: string) => {
+      const main = `${dir}/main`;
+      await git(main, "switch", "-q", "-c", branch);
+      await commitIn(main, branch);
+      await git(main, "switch", "-q", "main");
+      await git(main, "branch", "-q", "-D", branch);
+      await landAndDelete(dir, branch);
+    };
+
+    it("starts a new branch of that name from the newest main", async () => {
+      const { dir, run } = await setup();
+      await leaveCopy(dir, "feat/1-a");
+      const { status, stdout, stderr } = await run("take", "feat/1-a");
+      assert.equal(status, 0, stderr);
+      assert.equal(
+        await git(stdout.trim(), "rev-parse", "HEAD"),
+        await git(`${dir}/github`, "rev-parse", "main"),
+      );
+    });
+
+    it("doesn't block a branch named under it, for take or main", async () => {
+      const { dir, main, run } = await setup();
+      await leaveCopy(dir, "feat/1-a");
+      const copy = await git(main, "rev-parse", "origin/feat/1-a");
+      await git(`${dir}/github`, "push", "-q", "origin", "main:refs/heads/feat/1-a/part");
+      const updated = await run("main");
+      assert.equal(updated.status, 0, updated.stderr);
+      await git(main, "update-ref", "-d", "refs/remotes/origin/feat/1-a/part");
+      await git(main, "update-ref", "refs/remotes/origin/feat/1-a", copy);
+      const taken = await run("take", "feat/1-a/part");
+      assert.equal(taken.status, 0, taken.stderr);
     });
   });
 

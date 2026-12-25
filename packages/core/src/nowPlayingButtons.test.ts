@@ -19,18 +19,26 @@ import {
 } from "./index.ts";
 import type { NowPlayingAction } from "./index.ts";
 
-const DEFAULT = ["lyrics", "addToPlaylist", "download", "shuffle", "repeat", null, null] as const;
+const DEFAULT = [
+  "lyrics",
+  "addToPlaylist",
+  "download",
+  "dislike",
+  "queue",
+  "repeat",
+  "shuffle",
+] as const;
 
 describe("the saved Now Playing slots", () => {
-  test("with nothing stored, the footer holds Lyrics, Add to Playlist, Download, Shuffle and Repeat, and both transport slots are empty", () => {
+  test("with nothing stored, the footer holds Lyrics, Add to Playlist, Download, Dislike and Queue, with Repeat and Shuffle beside the transport", () => {
     assert.deepEqual(readNowPlayingButtons(null), [
       "lyrics",
       "addToPlaylist",
       "download",
-      "shuffle",
+      "dislike",
+      "queue",
       "repeat",
-      null,
-      null,
+      "shuffle",
     ]);
   });
 
@@ -76,6 +84,13 @@ describe("the saved Now Playing slots", () => {
       ]),
       false,
     );
+  });
+
+  test("a layout stored when it was the default stays as saved, and isn't the default now", () => {
+    const before = ["lyrics", "addToPlaylist", "download", "shuffle", "repeat", null, null];
+    const slots = readNowPlayingButtons(JSON.stringify(before), '["share",null,null,null]');
+    assert.deepEqual(slots, before);
+    assert.equal(nowPlayingButtonsAreDefault(slots), false);
   });
 
   test("a stored value that isn't seven known slots, each action once, reads as the default", () => {
@@ -447,13 +462,13 @@ describe("setting the Now Playing slots", () => {
     assert.deepEqual(editNowPlayingButtons(slots, { slot: -1, action: "shuffle" }), slots);
   });
 
-  test("Reset to Default brings back the default footer and empty transport slots", () => {
+  test("Reset to Default brings back the default footer and transport slots", () => {
     assert.deepEqual(
       editNowPlayingButtons(
         ["share", null, "repeat", "partyRequests", "queue", "shuffle", "lyrics"],
         "reset",
       ),
-      ["lyrics", "addToPlaylist", "download", "shuffle", "repeat", null, null],
+      DEFAULT,
     );
   });
 

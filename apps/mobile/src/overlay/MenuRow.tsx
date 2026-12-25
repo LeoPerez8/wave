@@ -10,6 +10,7 @@ import { CELL, grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
 import { Mosaic } from "@/catalog/Mosaic";
 import { Text } from "@/components/Text";
+import { countInteraction } from "@/lib/interactionCounts";
 import { useLocalisation } from "@/localisation/localisation";
 import { useThemeColor } from "@/theme/useThemeColor";
 import { ACTION_ICONS, type ActionIcon, type MenuAction } from "@/playback/actionIcons";
@@ -117,6 +118,7 @@ export function MenuRow({
       accessibilityHint={lineInLabel ? accessibilityHint : (accessibilityHint ?? line)}
       accessibilityState={selected === undefined ? undefined : { selected }}
       onPress={() => {
+        countInteraction("menuAction");
         void Haptics.selectionAsync();
         onPress();
       }}

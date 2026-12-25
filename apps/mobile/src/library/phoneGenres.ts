@@ -7,8 +7,8 @@
  * Every step that reads or writes the database runs on a free turn of the phone's background
  * work ([turn]), never in a tap's path: the pass starts, wakes and moves on only on one, and a
  * source's answer is kept on the turn after it arrives, outside its request's timer. Only
- * confirmed genres reach a Library song (and so the synced genre); nothing else is synced and no
- * file is written.
+ * confirmed genres reach a Library song without a tag (and so the synced genre); the genre stored
+ * beside a song's own stays on the phone, nothing else is synced and no file is written.
  *
  * Free of React Native, so it is tested with fakes at the service seams (fetch, turns, triggers).
  */

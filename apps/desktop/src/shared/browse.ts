@@ -1,5 +1,12 @@
 import type { Page } from "./bridge.ts";
-import type { DiscHead, PlaylistSongSort, PlaylistSort, SongSort } from "@wave/core";
+import type {
+  DiscHead,
+  GenreView,
+  PlaylistSongSort,
+  PlaylistSort,
+  SongCountSort,
+  SongSort,
+} from "@wave/core";
 
 export const MAX_ROW_IDS_PAGE = 1000;
 
@@ -26,6 +33,41 @@ export interface BrowseScope {
    * (Core's `createFindMatcher`). Blank finds everything.
    */
   readonly find?: string;
+  /** Library › Genres: every genre unless it says families. */
+  readonly view?: GenreView;
+  /** Library › Genres: the ids of the families unfolded in place. */
+  readonly open?: readonly number[];
+}
+
+/**
+ * A genre family's row id: negative, as the family isn't stored. It stands for the family wherever
+ * a genre's id does: its songs are its genres', each once.
+ */
+export const isGenreFamilyId = (id: number): boolean => id < 0;
+
+/** The row id of an open family's Play and Shuffle: a row that names nothing to open or check. */
+export const FAMILY_PLAY_ID = 0;
+const isFamilyPlayId = (id: number): boolean => id === FAMILY_PLAY_ID;
+
+/** Whether [id] can name a [kind] ("genre", "album"…): only genres have families. */
+export const validListId = (kind: string, id: unknown): id is number =>
+  Number.isSafeInteger(id) &&
+  (kind === "genre" ? !isFamilyPlayId(id as number) : (id as number) > 0);
+
+/** A row of Library › Genres, as Core's `genreListRows` lays them out. */
+export interface ListedGenreRow {
+  /** Play is an open family's Play and Shuffle (`FAMILY_PLAY_ID`), and `family` whose they are. */
+  readonly kind: "family" | "genre" | "familyGenre" | "play";
+  /** Tells the row apart in the list, where a genre of two open families has two. */
+  readonly key: string;
+  /** What is beside the name: a closed family's genres, or a genre's family. */
+  readonly line: string | null;
+  /** The bar's length as a share of the row, and the genres that split a family's. */
+  readonly share: number;
+  readonly parts: readonly { readonly songs: number; readonly shade: number }[];
+  /** A family's: whether it is unfolded, or null when its only genre is what it opens. */
+  readonly open?: boolean | null;
+  readonly family?: number;
 }
 export interface BrowseRow {
   readonly id: number;
@@ -70,13 +112,24 @@ export interface BrowseRow {
    * and nothing of the Library's (a star, a playlist, counted plays) applies to it.
    */
   readonly outside?: true;
+  /** On Library › Genres, what its row shows. */
+  readonly listed?: ListedGenreRow;
 }
 export interface BrowsePage extends Page<BrowseRow> {
   readonly hero?: BrowseRow;
   /** The order shown: the list's sort, or on a playlist's page that playlist's own. */
-  readonly sort?: SongSort | PlaylistSongSort;
+  readonly sort?: SongSort | SongCountSort | PlaylistSongSort;
   /** On a page of an album with several discs, the "Disc n" heads over its whole list. */
   readonly discs?: readonly DiscHead[];
   /** On the Playlists list, its sort. */
   readonly listSort?: PlaylistSort;
+  /**
+   * On Library › Genres, how many families and genres the Library has, whatever its Find finds, and
+   * the ids Select All checks: the rows listed before any family unfolds.
+   */
+  readonly genres?: {
+    readonly families: number;
+    readonly genres: number;
+    readonly entries: readonly number[];
+  };
 }

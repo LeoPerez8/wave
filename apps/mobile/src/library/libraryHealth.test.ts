@@ -41,6 +41,8 @@ interface Edges {
   change: (change: LibraryChange) => void;
   scanFinished: () => void;
   runEnded: (end: HealthRunEnd) => void;
+  /** Files the run learned are instrumentals. */
+  wordless: Set<string>;
   toasts: string[];
   marksFull: boolean;
   marks: () => ReadonlySet<string>;
@@ -136,6 +138,8 @@ const load = async (files: HealthFile[]) => {
     export const fixSongsRun = makeExternalStore({ status: "idle" });
     edges.fixSongsRun = fixSongsRun;
     export const fixSongs = async (songs) => { edges.fixed.push(songs.map((s) => s.id)); };
+    edges.wordless = new Set();
+    export const takeInstrumentals = () => new Set(edges.wordless);
     export const onFixSongsRunEnd = (l) => { ends.add(l); return () => ends.delete(l); };
     export const onLibraryChange = (l) => { changes.add(l); return () => changes.delete(l); };
     export const onScanFinished = (l) => { scans.add(l); return () => scans.delete(l); };
@@ -777,4 +781,17 @@ test("a swap asked while one runs does nothing; Cancel lets the video in progres
   assert.deepEqual(edges.downloaded, ["audio1"]);
   assert.deepEqual(edges.trashed, [["/music/video 1.m4a"]]);
   assert.deepEqual(edges.toasts, ["1 music video swapped for the original"]);
+});
+
+test("a run's instrumentals are left as is for lyrics", async () => {
+  const songs = [file(1, { hasLyrics: false }), file(2, { hasLyrics: false })];
+  const { edges, health } = await load(songs);
+  health.followLibraryHealth();
+  await settle();
+  assert.deepEqual(ready(health).health.counts.lyrics.ids, [1, 2]);
+  edges.wordless.add(songs[0]!.path);
+  edges.runEnded("done");
+  await settle();
+  assert.deepEqual(ready(health).health.counts.lyrics.ids, [2]);
+  assert.equal(edges.marks().size, 1);
 });

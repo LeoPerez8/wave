@@ -351,13 +351,12 @@ export function FindHead({
  */
 export function FindFrame({
   find,
-  of = "playlist",
+  of,
   aside,
   children,
 }: {
   find: FindInList;
-  /** Required so a new list names what it searches; undefined for an unfindable list. */
-  of: FindableListKind | undefined;
+  of: FindableListKind;
   aside?: ReactNode;
   children: ReactNode;
 }) {

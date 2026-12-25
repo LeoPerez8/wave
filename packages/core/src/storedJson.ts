@@ -73,6 +73,21 @@ export const readStoredTuples = <T>(
 };
 
 /**
+ * A setting stored as a JSON array, its entries to read one by one. Nothing
+ * stored, unreadable JSON or anything but an array reads as empty.
+ */
+export const readStoredArray = (stored: string | null): readonly unknown[] => {
+  if (stored === null || stored === "") return [];
+  let raw: unknown;
+  try {
+    raw = JSON.parse(stored);
+  } catch {
+    return [];
+  }
+  return Array.isArray(raw) ? raw : [];
+};
+
+/**
  * A setting stored as a JSON array, as a set of the items [isItem] accepts.
  * Nothing stored, unreadable JSON or anything but an array reads as empty;
  * stray entries are left out.
@@ -80,16 +95,7 @@ export const readStoredTuples = <T>(
 export const readStoredSet = <T>(
   stored: string | null,
   isItem: (value: unknown) => value is T,
-): ReadonlySet<T> => {
-  if (stored === null) return new Set();
-  let raw: unknown;
-  try {
-    raw = JSON.parse(stored);
-  } catch {
-    return new Set();
-  }
-  return new Set(Array.isArray(raw) ? raw.filter(isItem) : []);
-};
+): ReadonlySet<T> => new Set(readStoredArray(stored).filter(isItem));
 
 /** [items] as `readStoredSet` reads them back; null (nothing stored) for none. */
 export const writeStoredSet = <T>(items: ReadonlySet<T>): string | null =>

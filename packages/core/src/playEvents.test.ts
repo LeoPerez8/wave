@@ -699,6 +699,12 @@ describe("pickUpPlay", () => {
     assert.deepEqual(back(early, paused(240_000, "2", "b"), nowPaused), [180_000, 20_000, true]);
   });
 
+  test("a repeat that starts just after the play on record was last saved is another play (#2775)", () => {
+    const saved = recorded({ listenedMs: 17_500, durationMs: 18_000 });
+    const heard = { startedAt: 18_000, listenedMs: 0, playingSince: 18_000 };
+    assert.deepEqual(back(saved, playing(19_000, "1", "a"), heard), [18_000, 1_000, true]);
+  });
+
   test("a Recap's music has no play", () => {
     const signal = playing(60_000, "1", "a", { context: RECAP_PLAY_CONTEXT });
     assert.equal(back(null, signal, { startedAt: 0, listenedMs: 0, playingSince: 0 }), null);

@@ -1,5 +1,5 @@
 import type { djEn } from "./djEn.ts";
-import { albumPtBr, artistPtBr, namePtBr } from "./untaggedPtBr.ts";
+import { artistPtBr, namePtBr } from "./untaggedPtBr.ts";
 
 export const djPtBr: typeof djEn = {
   title: "DJ",
@@ -7,12 +7,10 @@ export const djPtBr: typeof djEn = {
   cardAction: "Escolher artistas",
   play: "Reproduzir",
   playCount: (count: number) => `Reproduzir · ${count}`,
-  close: "Fechar",
   clear: "Limpar",
+  selectionCleared: "Seleção limpa",
   starting: "Iniciando sua fila",
   artistTile: (name: string) => `Artista, ${artistPtBr(name)}`,
-  albumTile: (title: string, artist: string) => `Álbum, ${albumPtBr(title)}, ${artistPtBr(artist)}`,
-  genreTile: (name: string) => `Gênero, ${name}`,
   loadingArtists: "Carregando artistas",
   nothingToPick: "Nada para escolher ainda. Ouça algumas músicas e volte depois.",
   noSongsFound: "Nenhuma música encontrada para o que você escolheu.",

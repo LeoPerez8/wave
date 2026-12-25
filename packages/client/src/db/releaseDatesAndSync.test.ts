@@ -194,7 +194,17 @@ test("an install at 2.23.3's last migration gets these with its Library, answers
       names(db, "table").filter(
         (name) => !tables.includes(name) && name !== "__drizzle_migrations",
       ),
-      ["release_videos", "song_list_state"],
+      [
+        "brazilian_funk_artists",
+        "brazilian_funk_songs",
+        "funk_genre_names",
+        "genre_artist_answers",
+        "genre_pairs",
+        "release_videos",
+        "removed_playlist_images",
+        "song_list_state",
+        "track_genre_decisions",
+      ],
     );
     assert.deepEqual(
       triggers.filter((name) => !names(db, "trigger").includes(name)),

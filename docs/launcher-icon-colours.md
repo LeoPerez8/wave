@@ -46,7 +46,7 @@ Research only. No app code was changed. The scratch scripts behind the numbers a
   23,774 styles in its resource table (22,499 of them are Wave's `Wl.*` splash styles), 630 mipmaps
   and 1,056 drawables (`aapt2 dump resources` / `dump xmltree`). Its `resources.arsc` is 4,287,336 B,
   stored uncompressed, and its binary `AndroidManifest.xml` is 408,124 B (40,870 B deflated).
-- How it works ([docs/spec.md](spec.md), Theme paragraph): 25 inks, so 25 × 25 = 625 aliases, each
+- How it works ([docs/spec/visual-design.md](spec/visual-design.md), Theme paragraph): 25 inks, so 25 × 25 = 625 aliases, each
   an adaptive icon that layers one top-wave and one bottom-wave drawable
   ([launcherIcons.ts:43](../apps/mobile/plugins/launcherIcons.ts#L43),
   [:106](../apps/mobile/plugins/launcherIcons.ts#L106)). The splash has 36 background pairs × 625

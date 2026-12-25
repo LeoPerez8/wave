@@ -1,7 +1,10 @@
 # Working on Wave
 
-Read `docs/spec.md` first: it holds the product decisions and the glossary. Work is tracked on
-GitHub (`docs/agents/issue-tracker.md`); pick tickets whose blockers are closed. A spec is built
+Read `docs/spec.md` first: it holds the goal, the glossary and a map to one file per area under
+`docs/spec/`, where the product decisions are. Then read the areas your task touches. The map also
+finds a section cited by name. Before adding to the spec, read "What belongs in the spec" in
+`docs/spec.md`. Work is tracked on GitHub
+(`docs/agents/issue-tracker.md`); pick tickets whose blockers are closed. A spec is built
 with the `implement-spec` skill (`.agents/skills/implement-spec/SKILL.md`). Review and ship each spec in one PR. Use the same workflow for tickets explicitly grouped into one release. Keep independent releases separate.
 
 This file is the one set of instructions for every agent harness: Codex reads it as is, Claude
@@ -69,6 +72,7 @@ Code through `CLAUDE.md` and Gemini CLI through `.gemini/settings.json`. Skills 
   package you touched.
 - Own Wave for the long run: fix what recurs in code, else in tooling or docs; what the next run
   needs goes in the repo.
+- A scheduled round of a loop (#2778), or work a loop asked for: `docs/agents/loops.md`.
 - Diagnosing a bug on a phone: its app log via `scripts/fetch-logs.sh <email>`. Building the app
   locally: `docs/agents/android-build-windows.md`.
 - Subagents run on Claude Opus or Codex, never Fable.
@@ -86,12 +90,15 @@ Code through `CLAUDE.md` and Gemini CLI through `.gemini/settings.json`. Skills 
     autofix. If the bot push starts no new run, close and reopen the PR to check the new head.
   - Immediately before merging, verify the open PR is mergeable, its head matches the reviewed
     SHA and its base matches the tested main. A branch behind main that passed on that base
-    merges as it is. Only a fully verified forward change confined to `docs/` or Markdown may
-    advance without retesting. For conflicts, other changes or doubt, refresh against main and
-    validate again. Merge with a merge commit pinned to the reviewed head. The push to main
+    merges as it is. Only a fully verified forward change confined to `docs/` or Markdown,
+    the spec (`docs/spec.md`, `docs/spec/`) left out, may advance without retesting. For conflicts,
+    other changes or doubt, refresh against main and validate again. Merge with a merge commit pinned to the reviewed head. The push to main
     validates and releases independently.
 - `scripts/merge-ticket.sh` merges a ticket into the integration branch in that branch's lane.
   An agent resolves its conflicts.
+- GitHub deletes a PR's branch when it merges. For branches merged without a PR of their own, such
+  as tickets, run `node scripts/ci/merged-branches.ts` (a dry run), review its list, then pass it
+  to `--delete`. Never delete them one by one.
 - Every process an agent starts is hidden and silent.
 - Plan and engineer with Matt Pocock's skills (grill, spec, tickets, TDD), vendored in
   `.agents/skills` (`pnpm mattpocock:update` refreshes them); critique UI against the spec's Apple

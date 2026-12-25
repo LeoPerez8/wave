@@ -200,6 +200,17 @@ class YtStreamResolver(
     }
 
     /**
+     * [failureOf] for playback: a lookup the network left unanswered ([YtRefusal.unanswered]) is
+     * offline, so the player tries it again. Downloads keep it as a refusal ([refused]).
+     */
+    fun playbackFailureOf(error: YtException): YtStreamFailure {
+      val failure = failureOf(error)
+      if (failure != YtStreamFailure.UNAVAILABLE) return failure
+      val unanswered = YtRefusal.unanswered(resolveFailure(error)?.reason?.name, error.answers)
+      return if (unanswered) YtStreamFailure.OFFLINE else failure
+    }
+
+    /**
      * Some songs have no watch page config innertubex can read; the embed
      * page's works for those (as Metrolist does).
      */

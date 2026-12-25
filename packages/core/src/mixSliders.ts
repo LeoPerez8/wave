@@ -1,7 +1,7 @@
 import { en } from "./catalogueEn.ts";
 /**
  * The sliders of a Home section's level card (docs/spec.md, "Artist mixes",
- * Magic Queue section): beside the six-step new-music level, Artist variety
+ * "Magic Queue's Home section"): beside the six-step new-music level, Artist variety
  * (the genre faithfulness rule underneath) and Popularity tune the shared
  * radio ranking for the section's mixes or every Magic Queue. Each ranking
  * slider is five steps, with the middle one default. Core

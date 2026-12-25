@@ -7,7 +7,6 @@
  * counts fall as it goes. The page and its lists draw from memory and open at once (#1599).
  * Music Videos' Swap for the Original runs here too (`swapForOriginal`).
  */
-import { healthGenreUpdates } from "@wave/client/genreClassifier";
 import {
   HEALTH_PROBLEMS,
   NO_HEALTH_RUN,
@@ -55,7 +54,7 @@ import { downloadYtSongAndWait } from "@/ytmusic/YtDownloads";
 
 import { leaveLibrary } from "./deleteSongs";
 import { deleteFilesOrFailed } from "./fileDeletions";
-import { fixSongs, fixSongsRun, onFixSongsRunEnd } from "./findLyricsAndGenre";
+import { fixSongs, fixSongsRun, onFixSongsRunEnd, takeInstrumentals } from "./findLyricsAndGenre";
 import { healthMarks as marks } from "./healthMarks";
 import { onLibraryChange, onScanFinished } from "./libraryChanges";
 import { scanState } from "./LibraryScan";
@@ -356,7 +355,7 @@ export const countLibraryHealth = (cause: HealthCountCause = "asked"): Promise<v
       const from = countState.get();
       try {
         const started = performance.now();
-        const files = await healthGenreUpdates(await run((store) => store.listLibraryHealthSongs));
+        const files = await run((store) => store.listLibraryHealthSongs);
         const readMs = performance.now() - started;
         const spent = { countingMs: 0 };
         const next = await countRows(files, undefined, spent);
@@ -450,9 +449,7 @@ const patchNow = async (): Promise<void> => {
   patchIds = new Set();
   const from = countState.get();
   try {
-    const fresh = await healthGenreUpdates(
-      await run((store) => store.libraryHealthSongsWithIds(ids)),
-    );
+    const fresh = await run((store) => store.libraryHealthSongsWithIds(ids));
     // A count or another write landed meanwhile, maybe newer than what was read: read again.
     if (counting !== null || countState.get() !== from) {
       patchSongs(ids);
@@ -531,7 +528,19 @@ const countPulledMarks = async (): Promise<void> => {
   }
 };
 
+/** An instrumental has no lyrics to find: it is left as is for them, as the owner can do. */
+const leaveInstrumentals = (): void => {
+  const state = countState.get();
+  if (state.status !== "ready") return;
+  const paths = takeInstrumentals();
+  if (paths.size === 0) return;
+  const files = state.files.filter((file) => paths.has(file.path));
+  if (!marks.set(markHealth(marks.get(), "lyrics", files)))
+    appLog("warn", TAG, "Couldn't leave instrumentals as they are: too many songs left as is");
+};
+
 const runEnded = async (end: HealthRunEnd): Promise<void> => {
+  leaveInstrumentals();
   await countWhenFree("Fix Songs run");
   const state = countState.get();
   if (state.status !== "ready") return;
@@ -600,7 +609,7 @@ export const fixFromHealth = (problems: readonly HealthProblem[]): void => {
   healthView.update((view) => ({ ...view, run: started.state }));
   const replace = new Set(problems.includes("genre") ? state.health.counts.genre.ids : []);
   const songs = healthFiles(started.ids).map((file) =>
-    replace.has(file.id) ? file : { ...file, lastFmReplacement: undefined },
+    replace.has(file.id) ? file : { ...file, genreReplacement: undefined },
   );
   void fixSongs(songs, "health");
 };

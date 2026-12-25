@@ -1,3 +1,4 @@
+import { countInteraction } from "@/lib/interactionCounts";
 import { useOwnRenderCost } from "@/lib/renderCost";
 import { networkSignalHoldsUp, playerNotice, MOTION_MS } from "@wave/core";
 import { useLocalisation } from "@/localisation/localisation";
@@ -167,6 +168,7 @@ export const MiniPlayer = memo(function MiniPlayer({ backdropId, onOpen }: Props
       ? null
       : resolveSkipSwipe({ translationX, velocityX, width: widthRef.current });
     if (direction === null) {
+      if (!canceled) countInteraction("swipe");
       offset.set(withSpring(0, spring));
       return;
     }

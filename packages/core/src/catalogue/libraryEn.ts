@@ -74,7 +74,6 @@ export const libraryEn = {
   } satisfies Record<ReadList, string>,
   tryAgain: "Try Again",
   searching: "Searching…",
-  reading: "Reading…",
   loading: "Loading…",
   loadingSongs: "Loading songs",
   loadingDetail: {
@@ -96,17 +95,13 @@ export const libraryEn = {
   albumCount: (count: number): string =>
     plural("en", count, { one: `${n(count)} album`, other: `${n(count)} albums` }),
   minutes: (count: number): string => `${n(count)} min`,
-  /** A bare count under a column that names its unit (Genres' "Songs"). */
+  /** A bare count, where the row alone says what it counts (Genres). */
   figure: (count: number): string => n(count),
-  /** The head of Library › Genres' count column. */
-  genreSongsColumn: "Songs",
-  /** An album tile's TalkBack line: "1975, 9 songs, 41 minutes" (the year only when known). */
-  albumTileLabel: (year: number | undefined, songs: number, minutes: number): string =>
-    [
-      ...(year === undefined ? [] : [String(year)]),
-      plural("en", songs, { one: `${n(songs)} song`, other: `${n(songs)} songs` }),
-      plural("en", minutes, { one: `${n(minutes)} minute`, other: `${n(minutes)} minutes` }),
-    ].join(", "),
+  /** Library › Genres' count of genre families, and its button to the other view (#2856). */
+  familyCount: (count: number): string =>
+    plural("en", count, { one: `${n(count)} family`, other: `${n(count)} families` }),
+  seeGenres: "See genres",
+  seeFamilies: "See families",
   /** A list an hour or longer ("36 h 43 min"); Core's `listDuration` picks it. */
   hours: (hours: number, minutes: number): string =>
     minutes === 0 ? `${n(hours)} h` : `${n(hours)} h ${n(minutes)} min`,
@@ -174,15 +169,10 @@ export const libraryEn = {
   inLibrary: "In Library",
   songs: "Songs",
   loadingAlbums: "Loading albums",
-  album: "Album",
-  single: "Single",
-  albumYear: (year: number): string => `Album · ${year}`,
   /** A card's or row's TalkBack label and second line. */
   artistLabel: (name: string): string => `${name}, artist`,
   albumLabel: (title: string, artist: string): string => `${title}, album by ${artist}`,
   songLabel: (title: string, artist: string): string => `${title}, song by ${artist}`,
-  coverLabel: (title: string, byline: string, detail: string): string =>
-    `${title} by ${byline}, ${detail}`,
   /** TalkBack's on an album page's cover, a button, and on the cover it opens. */
   viewCover: (title: string): string => `View cover of ${title}`,
   coverOf: (title: string): string => `Cover of ${title}`,
@@ -237,7 +227,6 @@ export const libraryEn = {
   done: "Done",
   selectionActions: "Selection actions",
   more: "More",
-  moreActions: "More actions",
   sortBy: "Sort by",
   sortButton: (sort: string): string => `Sort, ${sort}`,
   /** Song sorts: a name, then its direction ("Artist, Z to A"). */

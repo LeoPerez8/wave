@@ -31,12 +31,18 @@ import { router } from "expo-router";
 import { twoLineRowHeight } from "@/catalog/grid";
 import { COLLABORATION_SCENARIOS } from "./collaborationScenarios";
 import type { LastPlayedHistory } from "./lastPlayedFixture";
+import { GENRE_FAMILY_SCENARIOS } from "./genreFamilyScenarios";
 import { GENRE_FIND_SCENARIOS } from "./genreFindScenarios";
 import { LYRIC_TIME_SCENARIOS } from "./lyricTimeScenarios";
 import { releaseNoticeSaid, SCREEN_SCENARIOS } from "./screenScenarios";
 import { HISTORY_SCENARIOS } from "./historyScenarios";
 import { SETTINGS_SEARCH_SCENARIOS } from "./settingsSearchScenarios";
 import { MADE_FOR_YOU_SCENARIOS } from "./madeForYouScenarios";
+import { SMART_TAKEN_OUT_SCENARIOS } from "./smartTakenOutScenarios";
+import { SMART_RULE_LIST_SCENARIOS } from "./smartRuleListScenarios";
+import { SMART_RULES_SCENARIOS } from "./smartRulesScenarios";
+import { SMART_SONG_RULES_SCENARIOS } from "./smartSongRulesScenarios";
+import { SMART_PAGE_STATES_SCENARIOS } from "./smartPageStatesScenarios";
 import { LIBRARY_EDITOR_SCENARIOS } from "./libraryEditorScenarios";
 import { LIBRARY_HEALTH_SCENARIOS } from "./libraryHealthScenarios";
 import {
@@ -47,7 +53,9 @@ import {
 import { PARTY_SCENARIOS } from "./partyScenarios";
 import { PINNED_PLAYLIST_SCENARIOS } from "./pinnedPlaylistScenarios";
 import { queueRestored } from "./playlistQueue";
+import { PROBABLE_GENRE_SCENARIOS } from "./probableGenreScenarios";
 import { removeDownloadsScenarios } from "./removeDownloadsScenarios";
+import { UNDO_SCENARIOS } from "./undoScenarios";
 import { typeInto } from "./typeInto";
 import { waitForControl } from "./waitFor";
 
@@ -95,13 +103,21 @@ export const CANVAS_SCENARIOS: readonly CanvasScenario[] = [
   ...HISTORY_SCENARIOS,
   ...SETTINGS_SEARCH_SCENARIOS,
   ...COLLABORATION_SCENARIOS,
+  ...GENRE_FAMILY_SCENARIOS,
   ...GENRE_FIND_SCENARIOS,
+  ...PROBABLE_GENRE_SCENARIOS,
   ...LYRIC_TIME_SCENARIOS,
   ...MADE_FOR_YOU_SCENARIOS,
+  ...SMART_TAKEN_OUT_SCENARIOS,
+  ...SMART_RULES_SCENARIOS,
+  ...SMART_RULE_LIST_SCENARIOS,
+  ...SMART_SONG_RULES_SCENARIOS,
+  ...SMART_PAGE_STATES_SCENARIOS,
   ...LIBRARY_EDITOR_SCENARIOS,
   ...LIBRARY_HEALTH_SCENARIOS,
   ...PARTY_SCENARIOS,
   ...PINNED_PLAYLIST_SCENARIOS,
+  ...UNDO_SCENARIOS,
   ...removeDownloadsScenarios((album) => openAlbumMenu(album)),
   {
     name: "song-card-open",

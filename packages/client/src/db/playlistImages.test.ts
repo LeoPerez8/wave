@@ -8,9 +8,11 @@ import { eq } from "drizzle-orm";
 import { creditSplits } from "./credits.ts";
 import {
   removePlaylistImage,
+  restorePlaylistImage,
   selectPlaylistImageOriginal,
   setPlaylistImage,
   takeDeletedPlaylistImages,
+  takeRemovedPlaylistImages,
 } from "./playlistImages.ts";
 import {
   appendPlaylistSongs,
@@ -94,11 +96,45 @@ describe("a playlist's own image", () => {
     assert.deepEqual(listed()?.thumbPaths, [image("b").thumbPath]);
   });
 
-  test("removing it brings the mosaic back and hands back its files", () => {
+  test("removing it brings the mosaic back, and its files wait for Undo to be over", () => {
     setPlaylistImage(db, playlistId, image("a"));
-    assert.deepEqual(removePlaylistImage(db, playlistId), filesOf("a"));
+    const removal = removePlaylistImage(db, playlistId)!;
     assert.deepEqual(listed(), { ...MOSAIC, hasImage: false });
-    assert.deepEqual(removePlaylistImage(db, playlistId), []);
+    assert.equal(removePlaylistImage(db, playlistId), null);
+    assert.deepEqual(takeRemovedPlaylistImages(db, new Set([removal])), []);
+    assert.deepEqual(takeRemovedPlaylistImages(db), filesOf("a"));
+    assert.deepEqual(takeRemovedPlaylistImages(db), []);
+    // Past Undo, nothing comes back.
+    restorePlaylistImage(db, removal);
+    assert.deepEqual(listed(), { ...MOSAIC, hasImage: false });
+  });
+
+  test("Undo of a removal brings the exact image back, one saved before originals were kept too", () => {
+    const saved = () => db.select().from(schema.playlists).get();
+    for (const old of [false, true]) {
+      setPlaylistImage(db, playlistId, image("a"));
+      if (old)
+        db.update(schema.playlists).set({ imageOriginalPath: null, imageFraming: null }).run();
+      const before = saved();
+      restorePlaylistImage(db, removePlaylistImage(db, playlistId)!);
+      assert.deepEqual(saved(), before);
+      assert.deepEqual(takeRemovedPlaylistImages(db), []);
+    }
+  });
+
+  test("Undo leaves an image set since, and a deleted playlist's files go", () => {
+    setPlaylistImage(db, playlistId, image("a"));
+    const first = removePlaylistImage(db, playlistId)!;
+    setPlaylistImage(db, playlistId, image("b"));
+    restorePlaylistImage(db, first);
+    assert.deepEqual(listed()?.thumbPaths, [image("b").thumbPath]);
+    assert.deepEqual(takeRemovedPlaylistImages(db), filesOf("a"));
+
+    const second = removePlaylistImage(db, playlistId)!;
+    deletePlaylist(db, playlistId, 1_000);
+    restorePlaylistImage(db, second);
+    assert.deepEqual(takeDeletedPlaylistImages(db), []);
+    assert.deepEqual(takeRemovedPlaylistImages(db), filesOf("b"));
   });
 
   test("keeps the original photo and its framing, for Adjust Image", () => {
@@ -135,7 +171,8 @@ describe("a playlist's own image", () => {
     // Reframed from it, the old image stays on as the original.
     const reframed = { ...image("new"), originalPath: image("old").path };
     assert.deepEqual(setPlaylistImage(db, playlistId, reframed), [image("old").thumbPath]);
-    assert.deepEqual(removePlaylistImage(db, playlistId), [
+    removePlaylistImage(db, playlistId);
+    assert.deepEqual(takeRemovedPlaylistImages(db), [
       image("new").path,
       image("new").thumbPath,
       image("old").path,

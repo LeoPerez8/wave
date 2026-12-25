@@ -94,8 +94,8 @@ export const createFollowedArtists = (deps: FollowedArtistsDeps): FollowedArtist
     const shared = levels();
     return { ...shared, level: shared.enabled ? (selectFollow(db, name)?.level ?? null) : null };
   };
-  /** Follows unfollowed here since Wave opened, for Undo. */
-  const unfollowed = new Map<string, FollowedArtist>();
+  /** Follows unfollowed here since Wave opened and when, for Undo. */
+  const unfollowed = new Map<string, readonly [FollowedArtist, unfollowedAt: number]>();
   const view = (): FollowedArtistsView => {
     const artists = new Map(
       listArtistsSync(db).map((artist) => [followArtistKey(artist.name), artist.id]),
@@ -122,10 +122,9 @@ export const createFollowedArtists = (deps: FollowedArtistsDeps): FollowedArtist
       const now = Date.now();
       if (level === null) {
         const follow = selectFollow(db, target.name);
-        if (follow !== null) {
-          unfollowed.set(follow.key, follow);
-          removeFollow(db, target.name, now);
-        }
+        const unfollowedAt = removeFollow(db, target.name, now);
+        if (follow !== null && unfollowedAt !== null)
+          unfollowed.set(follow.key, [follow, unfollowedAt]);
       } else {
         saveFollow(db, target, level, now);
         unfollowed.delete(followArtistKey(target.name));
@@ -133,10 +132,10 @@ export const createFollowedArtists = (deps: FollowedArtistsDeps): FollowedArtist
       return state(target.name);
     },
     restore: (key) => {
-      const follow = unfollowed.get(key);
-      if (follow === undefined) return false;
+      const last = unfollowed.get(key);
+      if (last === undefined) return false;
       unfollowed.delete(key);
-      return restoreFollow(db, follow, Date.now());
+      return restoreFollow(db, ...last);
     },
     view,
     setEnabled: (on) => {

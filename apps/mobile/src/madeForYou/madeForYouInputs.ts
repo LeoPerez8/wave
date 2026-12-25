@@ -14,8 +14,10 @@ import {
   justArrivedFrom,
   localDay,
   madeForYouPlaylists,
+  madeForYouReadsListening,
   madeForYouSongsToRead,
   madeForYouToday,
+  smartSongsWithTypedDates,
   ytTrackId,
   type DislikedSongs,
   type FollowRelease,
@@ -26,18 +28,24 @@ import {
   type MadeForYouReleases,
   type MadeForYouSong,
   type MadeForYouThrowbacks,
+  type TakenOutLists,
+  type SmartSong,
   type YtGlobalChartKept,
 } from "@wave/core";
+import { withSmartSongTags } from "@wave/client/db/smartRuleValues";
 import * as Effect from "effect/Effect";
 
 import { currentDislikedSongs } from "@/library/dislikes";
-import { LibraryStore } from "@/library/LibraryStore";
+import { LibraryStore, type LibraryStoreError } from "@/library/LibraryStore";
+import { typedReleaseDates } from "@/library/typedReleaseDates";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 import { ytMusicEnabled } from "@/settings/ytMusic";
 
 import { keptGlobalChart, NO_CHART_COPIES, readChartCopies, type ChartCopies } from "./globalChart";
 import { keptReleasesForYouNow } from "./releasesForYou";
 import { smartPlaylistsShown } from "./smartPlaylistsShown";
+import { takenOutListsNow } from "./takenOut";
+import { anyOwnSmartRules, smartRulesNow, type SmartRulesNow } from "./smartRules";
 
 /** What the rules read besides the Library. */
 export interface MadeForYouSources {
@@ -51,12 +59,18 @@ export interface MadeForYouSources {
   readonly releases: KeptReleasesForYou | null;
   /** Global top's kept chart while YT Music is on; null otherwise or before the first read. */
   readonly chart: YtGlobalChartKept | null;
+  /** The songs taken out of Forgotten favorites, Just arrived and Never played (`takenOut.ts`). */
+  readonly takenOut: TakenOutLists;
+  /** The owner's rules for Forgotten favorites, Just arrived and Never played (`smartRules.ts`). */
+  readonly smartRules: SmartRulesNow;
 }
 
 /** What the rules read from the Library. */
 export interface MadeForYouLibrary {
   /** Just arrived's songs (`readMadeForYouAdded`). */
   readonly arrived: readonly SongRow[];
+  /** Their recording keys, by id, those keyed: a song taken out of Just arrived goes by it. */
+  readonly arrivedKeys: ReadonlyMap<number, string>;
   /** New releases for you's Library albums' songs, by album id. */
   readonly albums: ReadonlyMap<number, readonly SongRow[]>;
   /** Forgotten favorites' and Never played's light read. */
@@ -66,6 +80,11 @@ export interface MadeForYouLibrary {
   readonly rows: ReadonlyMap<number, SongRow>;
   /** The kept chart's Library copies. */
   readonly chartCopies: ChartCopies;
+  /**
+   * Every Library song's light row (`readSmartPlaylistSongs`), read only while a playlist
+   * follows the owner's rules; undefined otherwise.
+   */
+  readonly smartSongs?: readonly SmartSong[] | undefined;
 }
 
 let moment = Date.now();
@@ -123,6 +142,8 @@ export const madeForYouSourcesNow = Effect.promise(currentDislikedSongs).pipe(
       dislikedSongs,
       releases: keptReleasesForYouNow(),
       chart: ytMusic ? keptGlobalChart() : null,
+      takenOut: takenOutListsNow(),
+      smartRules: smartRulesNow(),
     };
   }),
 );
@@ -137,14 +158,19 @@ export const libraryAlbumIds = (releases: KeptReleasesForYou | null): readonly n
     ),
   ].sort((a, b) => a - b);
 
-/** Just arrived's songs and the songs of New releases for you's Library albums [albumIds]. */
+/**
+ * Just arrived's songs with their recording keys, and the songs of New releases for you's
+ * Library albums [albumIds].
+ */
 export const readMadeForYouAdded = (albumIds: readonly number[]) =>
   Effect.gen(function* () {
     const store = yield* LibraryStore;
     const arrived = yield* store.songsAddedSince(justArrivedFrom(Date.now()));
+    const arrivedKeys: ReadonlyMap<number, string> =
+      arrived.length === 0 ? new Map() : yield* store.recordingKeys(arrived.map((song) => song.id));
     const albums: ReadonlyMap<number, readonly SongRow[]> =
       albumIds.length === 0 ? new Map() : yield* store.albumsSongs(albumIds);
-    return { arrived, albums };
+    return { arrived, arrivedKeys, albums };
   });
 
 /** Forgotten favorites' and Never played's light read: one small row per song either can pick. */
@@ -152,6 +178,57 @@ export const readMadeForYouListening = Effect.flatMap(LibraryStore, (store) => {
   const now = Date.now();
   return store.madeForYouListening(madeForYouToday(now), forgottenFavoritesBefore(now));
 });
+
+/**
+ * Every Library song's light row with its length, for the playlists that follow the owner's
+ * rules and the editor's live count (Core's `SmartSong`), its genre, album and artists' keys
+ * aside (`readSmartSongTags`), each dated as Wave shows it: a release date the owner typed, here
+ * or on another phone, wins (Core's `smartSongsWithTypedDates`; the songs' names are read only
+ * while there is one).
+ */
+export const readSmartPlaylistFacts: Effect.Effect<
+  readonly SmartSong[],
+  LibraryStoreError,
+  LibraryStore
+> = Effect.suspend(() => {
+  const typed = typedReleaseDates.get();
+  return Effect.map(
+    Effect.flatMap(LibraryStore, (store) =>
+      store.smartPlaylistFacts(madeForYouToday(Date.now()), Object.keys(typed).length > 0),
+    ),
+    (songs) => smartSongsWithTypedDates(songs as readonly (SmartSong & NamedSong)[], typed),
+  );
+});
+
+/** Every Library song's genre, album and artists' keys, by id: they change only with the songs. */
+export const readSmartSongTags = Effect.flatMap(LibraryStore, (store) => store.smartSongTags());
+
+/** Every Library song's light row with its keys, as the car reads it: both reads at once. */
+const readSmartPlaylistSongs = Effect.gen(function* () {
+  const facts = yield* readSmartPlaylistFacts;
+  return withSmartSongTags(facts, yield* readSmartSongTags) as readonly SmartSong[];
+});
+
+/** A light row read with its names (`readSmartPlaylistFacts`), or one without, which no typed date fits. */
+type NamedSong = {
+  readonly title: string;
+  readonly artist: string;
+  readonly album?: string | null;
+};
+
+/** Whether [sources] has a playlist that follows the owner's rules, which reads every song's light row. */
+export const needsSmartPlaylistSongs = (sources: Pick<MadeForYouSources, "smartRules">): boolean =>
+  anyOwnSmartRules(sources.smartRules);
+
+/**
+ * Whether [sources] needs Forgotten favorites' and Never played's light listening read: only
+ * while one of them follows Wave's own rules (Core's `madeForYouReadsListening`).
+ */
+export const needsMadeForYouListening = (sources: Pick<MadeForYouSources, "smartRules">): boolean =>
+  madeForYouReadsListening(sources.smartRules);
+
+/** Stands for the listening read when no playlist needs it. */
+export const NO_LISTENING: readonly MadeForYouListening[] = [];
 
 /** Throwbacks' read: the oldest counted play and the counted plays inside its steps' weeks. */
 export const readMadeForYouThrowbacks = Effect.flatMap(LibraryStore, (store) =>
@@ -171,6 +248,7 @@ export const songsToRead = (
   sources: MadeForYouSources,
   listening: readonly MadeForYouListening[],
   throwbacks: MadeForYouThrowbacks,
+  smartSongs?: readonly SmartSong[],
 ): readonly number[] =>
   madeForYouSongsToRead({
     now: sources.now,
@@ -178,15 +256,24 @@ export const songsToRead = (
     throwbacks,
     shown: sources.shown,
     disliked: dislikedBy(sources.dislikedSongs),
+    // Only the lists matter to the picks: Just arrived's keys aren't among them.
+    takenOut: { lists: sources.takenOut, arrivedKeys: NO_KEYS },
+    smartRules: sources.smartRules,
+    smartSongs,
   }).sort((a, b) => a - b);
 
 /** The Library part read as the car reads it: one after the other, now. */
 export const readMadeForYouLibrary = (sources: MadeForYouSources) =>
   Effect.gen(function* () {
-    const { arrived, albums } = yield* readMadeForYouAdded(libraryAlbumIds(sources.releases));
-    const listening = yield* readMadeForYouListening;
+    const { arrived, arrivedKeys, albums } = yield* readMadeForYouAdded(
+      libraryAlbumIds(sources.releases),
+    );
+    const listening = needsMadeForYouListening(sources)
+      ? yield* readMadeForYouListening
+      : NO_LISTENING;
     const throwbacks = yield* readMadeForYouThrowbacks;
-    const picked = songsToRead(sources, listening, throwbacks);
+    const smartSongs = needsSmartPlaylistSongs(sources) ? yield* readSmartPlaylistSongs : undefined;
+    const picked = songsToRead(sources, listening, throwbacks, smartSongs);
     const rows = picked.length === 0 ? [] : yield* readMadeForYouRows(picked);
     const chartCopies =
       sources.chart === null
@@ -194,13 +281,17 @@ export const readMadeForYouLibrary = (sources: MadeForYouSources) =>
         : yield* readChartCopies(sources.chart.entries.map((entry) => entry.song));
     return {
       arrived,
+      arrivedKeys,
       albums,
       listening,
       throwbacks,
       rows: new Map(rows.map((row) => [row.id, row])),
       chartCopies,
+      smartSongs,
     } satisfies MadeForYouLibrary;
   });
+
+const NO_KEYS: ReadonlyMap<number, string> = new Map();
 
 const dislikedBy =
   (dislikedSongs: DislikedSongs) =>
@@ -275,6 +366,9 @@ const madeForYouInputs = (
   releases: releasesInput(sources.releases, library.albums),
   chart: sources.chart?.entries ?? null,
   chartCopies: library.chartCopies,
+  takenOut: { lists: sources.takenOut, arrivedKeys: library.arrivedKeys },
+  smartRules: sources.smartRules,
+  smartSongs: library.smartSongs,
 });
 
 /** Every smart playlist for [sources] and [library], in Home's order (Core's `madeForYouPlaylists`). */

@@ -5,7 +5,6 @@ import {
   alphabetIndex,
   DEFAULT_SONG_SORT,
   defaultSongSort,
-  libraryTableSortsFor,
   librarySongSort,
   nextHeaderSort,
   readSongSort,
@@ -18,6 +17,7 @@ import {
   sortKey,
   songSortHasSpine,
   sortSongs,
+  tableSortsFor,
   writeSongSort,
   type SongListKind,
   type SongSort,
@@ -417,24 +417,32 @@ describe("sorts per kind of song list", () => {
 
 describe("desktop Library table sorts", () => {
   test("offers the Core song sorts to Songs and Favorites, and title in each grouped list", () => {
-    assert.deepEqual(libraryTableSortsFor("songs"), SONG_SORTS);
-    assert.deepEqual(libraryTableSortsFor("favorites"), songSortsFor("favorites"));
-    for (const kind of ["albums", "artists", "genres"])
-      assert.deepEqual(libraryTableSortsFor(kind), [
+    assert.deepEqual(tableSortsFor("songs"), SONG_SORTS);
+    assert.deepEqual(tableSortsFor("favorites"), songSortsFor("favorites"));
+    for (const kind of ["albums", "artists"])
+      assert.deepEqual(tableSortsFor(kind), [
         { key: "title", descending: false },
         { key: "title", descending: true },
       ]);
-    assert.deepEqual(libraryTableSortsFor("playlist"), []);
+    assert.deepEqual(tableSortsFor("playlist"), []);
+  });
+
+  test("offers Genres the name both ways and Most songs, as its columns", () => {
+    assert.deepEqual(tableSortsFor("genres"), [
+      { key: "title", descending: false },
+      { key: "title", descending: true },
+      { key: "songCount", descending: true },
+    ]);
   });
 
   test("offers an artist's and a genre's songs the phone's sorts, Popular leading an artist's", () => {
-    assert.deepEqual(libraryTableSortsFor("artist"), songSortsFor("artist"));
-    assert.deepEqual(libraryTableSortsFor("artist")[0], { key: "popular", descending: false });
-    assert.deepEqual(libraryTableSortsFor("genre"), SONG_SORTS);
+    assert.deepEqual(tableSortsFor("artist"), songSortsFor("artist"));
+    assert.deepEqual(tableSortsFor("artist")[0], { key: "popular", descending: false });
+    assert.deepEqual(tableSortsFor("genre"), SONG_SORTS);
   });
 
   test("starts a header in its offered direction, reverses it, and marks date sorts without a spine", () => {
-    const choices = libraryTableSortsFor("songs");
+    const choices = tableSortsFor("songs");
     assert.deepEqual(nextHeaderSort(choices, DEFAULT_SONG_SORT, "artist"), {
       key: "artist",
       descending: false,

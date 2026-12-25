@@ -71,6 +71,8 @@ const FAMILIES: readonly (readonly [name: string, tags: readonly string[]])[] = 
       "Djent",
       "Mathcore",
       "Screamo",
+      "Gothic Metal",
+      "Grindcore",
     ],
   ],
   [
@@ -100,6 +102,11 @@ const FAMILIES: readonly (readonly [name: string, tags: readonly string[]])[] = 
       "Rock & Roll",
       "Rock and Roll",
       "Rock n Roll",
+      "Rock e Roll",
+      "Rockabilly",
+      "Rock Progressivo",
+      "Gothic Rock",
+      "Rock Gótico",
     ],
   ],
   ["Punk", ["Punk Rock", "Pop Punk", "Skate Punk", "Post-Punk", "Hardcore Punk"]],
@@ -118,6 +125,12 @@ const FAMILIES: readonly (readonly [name: string, tags: readonly string[]])[] = 
       "Emo Rap",
       "Underground Hip Hop",
       "Conscious Hip Hop",
+      "Underground Rap",
+      "Alternative Rap",
+      "Rap Alternativo",
+      "Hardcore Rap",
+      "Old School Rap",
+      "Dirty South",
     ],
   ],
   [
@@ -133,6 +146,7 @@ const FAMILIES: readonly (readonly [name: string, tags: readonly string[]])[] = 
       "K-Pop",
       "J-Pop",
       "Pop Internacional",
+      "Pop Adolescente",
     ],
   ],
   [
@@ -161,6 +175,10 @@ const FAMILIES: readonly (readonly [name: string, tags: readonly string[]])[] = 
       "Breakbeat",
       "Break",
       "Hardstyle",
+      "Dark Ambient",
+      "Drum'n'Bass",
+      "Jungle",
+      "Afro House",
     ],
   ],
   [
@@ -175,6 +193,8 @@ const FAMILIES: readonly (readonly [name: string, tags: readonly string[]])[] = 
       "Funk",
       "Motown",
       "Soul & Funk",
+      "Contemporary Soul",
+      "Soul Contemporâneo",
     ],
   ],
   [
@@ -229,12 +249,46 @@ const FAMILIES: readonly (readonly [name: string, tags: readonly string[]])[] = 
       "Forró Universitário",
     ],
   ],
-  ["Jazz", ["Smooth Jazz", "Bebop", "Swing", "Jazz Fusion", "Acid Jazz", "Big Band", "Bossa Nova"]],
+  [
+    "Jazz",
+    [
+      "Smooth Jazz",
+      "Bebop",
+      "Swing",
+      "Jazz Fusion",
+      "Acid Jazz",
+      "Big Band",
+      "Bossa Nova",
+      "Jazz Contemporâneo",
+      "Jazz Vocal",
+    ],
+  ],
   [
     "Classical",
-    ["Baroque", "Opera", "Orchestral", "Chamber Music", "Contemporary Classical", "Neoclassical"],
+    [
+      "Baroque",
+      "Opera",
+      "Ópera",
+      "Orchestral",
+      "Chamber Music",
+      "Contemporary Classical",
+      "Neoclassical",
+      "Clássica",
+      "Música Clássica",
+      "Música Orquestral",
+    ],
   ],
-  ["Country", ["Alt-Country", "Americana", "Bluegrass", "Country Pop", "Country Tradicional"]],
+  [
+    "Country",
+    [
+      "Alt-Country",
+      "Americana",
+      "Bluegrass",
+      "Country Pop",
+      "Country Tradicional",
+      "Country Alternativo",
+    ],
+  ],
   [
     "Folk",
     [
@@ -245,9 +299,15 @@ const FAMILIES: readonly (readonly [name: string, tags: readonly string[]])[] = 
       "Singer & Songwriter",
       "Cantores/Compositores",
       "Acoustic",
+      "Folk Alternativo",
+      "Folk Contemporâneo",
+      "Folk Tradicional",
     ],
   ],
-  ["Reggae", ["Dancehall", "Dub", "Ska", "Roots Reggae"]],
+  [
+    "Reggae",
+    ["Dancehall", "Modern Dancehall", "Ragga", "Dub", "Ska", "Roots Reggae", "Reggae Raiz"],
+  ],
   [
     "Latin",
     [
@@ -262,9 +322,11 @@ const FAMILIES: readonly (readonly [name: string, tags: readonly string[]])[] = 
       "Música Latina",
       "Música Latina Urbana",
       "Rap Latino",
+      "Salsa e Tropical",
+      "Regional Mexicano",
     ],
   ],
-  ["Blues", ["Blues Rock", "Delta Blues", "Electric Blues"]],
+  ["Blues", ["Blues Rock", "Delta Blues", "Electric Blues", "Blues Contemporâneo"]],
   [
     "Soundtrack",
     [
@@ -280,6 +342,10 @@ const FAMILIES: readonly (readonly [name: string, tags: readonly string[]])[] = 
       "Trilha Sonora",
       "Trilha Sonora de TV",
       "Trilhas de Filmes",
+      "Trilha Sonora Original",
+      "Trilhas Sonoras Originais",
+      "Trilhas Sonoras de TV",
+      "Videogame",
     ],
   ],
 ];
@@ -290,6 +356,8 @@ const compact = (tag: string): string =>
     .normalize("NFC")
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]/gu, "");
+/** What a tag is told apart by: the same for "Hip Hop", "hip-hop" and "HipHop". */
+export const genreTagKey = compact;
 
 const BY_TAG: ReadonlyMap<string, GenreFamily> = new Map(
   FAMILIES.flatMap(([name, tags]) => {
@@ -326,6 +394,25 @@ const BRAZILIAN_FUNK = BY_TAG.get("brazilianfunk")!;
 export const BRAZILIAN_FUNK_FAMILY: GenreFamily = BRAZILIAN_FUNK;
 const HIP_HOP = BY_TAG.get("hiphop")!;
 
+const AMBIGUOUS_FUNK: ReadonlySet<string> = new Set(["Soul & Funk", "Funk"].map(compact));
+
+/**
+ * Whether [tag] is a name the stores give Brazilian funk among other music: Deezer's "Soul & Funk"
+ * and Apple's "Funk". The table reads them as R&B. A name that is Brazilian funk outright ("Baile
+ * Funk", "Funk Carioca") isn't one.
+ */
+export const isAmbiguousFunk = (tag: string): boolean => AMBIGUOUS_FUNK.has(compact(tag));
+
+/** The name Wave files sleep noise under. Not "Noise", which is a listener's tag for noise rock. */
+const SLEEP_NOISE = "Sleep Noise";
+
+/**
+ * The category of sleep noise (`isNoiseRecording`, #2811), shown as Noise (`genreFamilyName`). It
+ * isn't one of `GENRE_FAMILIES`, so no source's label becomes it, and what Wave picks leaves it out
+ * unless it starts from it (`keptOutAsNoise`).
+ */
+export const NOISE_FAMILY: GenreFamily = { key: compact(SLEEP_NOISE), name: SLEEP_NOISE };
+
 /**
  * Deezer's album genre `Rap/Funk Brasileiro` (472), which it gives Brazilian funk and rap
  * albums alike: it names no family of its own, and reads as its artist's (`rapFunkFamily`).
@@ -342,12 +429,13 @@ export const rapFunkLean = (profile: GenreProfile | null | undefined): GenreFami
 /** The families whose names come from the catalogue, by their canonical (English) name. */
 const CATALOGUE_FAMILIES: ReadonlyMap<
   string,
-  "brazilianFunk" | "mpb" | "sambaPagode" | "sertanejo" | "forroAxe"
-> = new Map(
-  (["brazilianFunk", "mpb", "sambaPagode", "sertanejo", "forroAxe"] as const).map(
+  "brazilianFunk" | "mpb" | "sambaPagode" | "sertanejo" | "forroAxe" | "noise"
+> = new Map([
+  ...(["brazilianFunk", "mpb", "sambaPagode", "sertanejo", "forroAxe"] as const).map(
     (key) => [discoverEn[key], key] as const,
   ),
-);
+  [NOISE_FAMILY.name, "noise"],
+]);
 
 /** A canonical family name as the listener sees it. */
 export const genreFamilyName = (name: string, strings: Catalogue): string => {
@@ -530,8 +618,11 @@ const SPLIT_FAMILIES: ReadonlySet<string> = new Set(
   STYLES.flatMap(([, tags]) => tags.map(compact)).flatMap((key) => BY_TAG.get(key)?.key ?? []),
 );
 
-const genreFamilyForKey = (tag: string, key: string): GenreFamily | null =>
-  key === "" ? null : (BY_TAG.get(key) ?? { key, name: tag.trim().replace(/\s+/g, " ") });
+const genreFamilyForKey = (tag: string, key: string): GenreFamily | null => {
+  if (key === "") return null;
+  if (key === NOISE_FAMILY.key) return NOISE_FAMILY;
+  return BY_TAG.get(key) ?? { key, name: tag.trim().replace(/\s+/g, " ") };
+};
 
 /**
  * The family a genre [tag] belongs to (matched without case, spaces or
@@ -579,9 +670,29 @@ export const genreStyle = (tag: string): GenreStyle | null => {
   return family;
 };
 
+type SongGenres = Pick<DiscoverLibrarySong, "genre" | "genres" | "besideGenre">;
+
+/**
+ * The genres [song] counts in: its tag's values, after the confirmed genre beside them, or that
+ * genre alone when the tag is a wrong one Wave wrote (`BesideGenre`). An ambiguous funk name
+ * (`isAmbiguousFunk`) is Brazilian funk when the genre beside it is, even a probable one (#2841).
+ */
+const ownGenres = ({ genre, genres, besideGenre }: SongGenres): readonly string[] => {
+  const values = genres?.length ? genres : [genre ?? ""];
+  if (besideGenre == null) return values;
+  const tagged =
+    genreFamily(besideGenre.genre) === BRAZILIAN_FUNK
+      ? values
+          .flatMap(genreTagParts)
+          .map((part) => (isAmbiguousFunk(part) ? BRAZILIAN_FUNK.name : part))
+      : values;
+  if (!besideGenre.confirmed) return tagged;
+  return besideGenre.replacesTag ? [besideGenre.genre] : [besideGenre.genre, ...tagged];
+};
+
 /** Every explicit style on a song, in genre-tag order, with repeats removed. */
-export const songStyles = (song: Pick<DiscoverLibrarySong, "genre" | "genres">): string[] => {
-  const values = song.genres?.length ? song.genres : [song.genre ?? ""];
+export const songStyles = (song: SongGenres): string[] => {
+  const values = ownGenres(song);
   const styles = new Set<string>();
   for (const value of values) {
     for (const part of genreTagParts(value)) {
@@ -593,8 +704,8 @@ export const songStyles = (song: Pick<DiscoverLibrarySong, "genre" | "genres">):
 };
 
 /** Keep the original scalar mapping for saved sessions and existing ranking. */
-export const songStyle = (song: Pick<DiscoverLibrarySong, "genre" | "genres">): string | null => {
-  const values = song.genres?.length ? song.genres : [song.genre ?? ""];
+export const songStyle = (song: SongGenres): string | null => {
+  const values = ownGenres(song);
   for (const value of values) {
     for (const part of genreTagParts(value)) {
       const style = genreStyle(part);
@@ -651,8 +762,6 @@ export interface GenreMixLibrary {
   readonly pool?: MixPoolKeep;
 }
 
-type SongGenres = Pick<DiscoverLibrarySong, "genre" | "genres">;
-
 /**
  * The families a Library song counts in, each once: those of every value of
  * its genre tag, a value joined with ";" or "/" ("Metalcore; Rock") counting
@@ -667,16 +776,27 @@ export const songFamilies = (song: SongGenres, context?: GenreFamilyContext): Ge
     },
   );
 
+/** Whether a song counts as sleep noise (its first genre is `NOISE_FAMILY`), which Wave's own picks leave out. */
+export const isNoiseSong = (song: SongGenres): boolean =>
+  songFamilies(song)[0]?.key === NOISE_FAMILY.key;
+
 /**
- * The families a Library song's genre hints (`DiscoverLibrarySong.genreHints`) name, each once:
- * none when the song has a family of its own, which always wins over a hint.
+ * The families a Library song is only hinted in, each once and none of its own: its genre hints'
+ * (`DiscoverLibrarySong.genreHints`) while it has no family of its own, which always wins over
+ * them, and a probable genre's beside its broad tag (`BesideGenre`), which adds to the tag.
  */
 export const songHintFamilies = (
-  song: Pick<DiscoverLibrarySong, "genre" | "genres" | "genreHints">,
-): GenreFamily[] =>
-  !song.genreHints?.length || songFamilies(song).length > 0
+  song: SongGenres & Pick<DiscoverLibrarySong, "genreHints">,
+): GenreFamily[] => {
+  const probable =
+    song.besideGenre != null && !song.besideGenre.confirmed ? [song.besideGenre.genre] : [];
+  if (probable.length === 0 && !song.genreHints?.length) return [];
+  const own = songFamilies(song);
+  const hints = own.length > 0 ? probable : [...probable, ...(song.genreHints ?? [])];
+  return hints.length === 0
     ? []
-    : songFamilies({ genre: null, genres: song.genreHints });
+    : songFamilies({ genres: hints }).filter((family) => !own.some((of) => of.key === family.key));
+};
 
 /**
  * `songFamilies` for a song whose artist's own tags lean to [lean] (`rapFunkLean`): how
@@ -695,7 +815,7 @@ interface ArtistEvidence {
 
 function taggedSongFamilies(song: SongGenres, evidence?: ArtistEvidence): GenreFamily[] {
   const families = new Map<string, GenreFamily>();
-  const values = song.genres?.length ? song.genres : [song.genre ?? ""];
+  const values = ownGenres(song);
   let rapFunk = false;
   for (const value of values) {
     for (const part of genreTagParts(value)) {
@@ -927,7 +1047,8 @@ function* seedableArtistsSteps(family: RankedFamily): Generator<void, FamilyArti
  * A refresh ([avoid], `mixRefreshAvoid`) keeps the families while there are
  * four at most, growing them from other artists; with more, it brings in the
  * families the section didn't show today first, then those it did, the
- * least recently shown first. The mixes stay in the families' order.
+ * least recently shown first. The mixes stay in the families' order. Noise
+ * (`NOISE_FAMILY`) has no mix.
  */
 export const genreMixSeeds = (
   library: GenreMixLibrary,
@@ -993,6 +1114,7 @@ export function* genreMixSeedsSteps(
   const eligible: RankedFamily[] = [];
   for (const family of yield* libraryFamiliesSteps(library)) {
     if (
+      family.family.key !== NOISE_FAMILY.key &&
       family.songs >= FAMILY_FEWEST - SHARES_ROUNDING &&
       (yield* seedableArtistsSteps(family)).length > 0
     )

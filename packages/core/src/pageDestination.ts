@@ -1,6 +1,6 @@
 /**
- * Where a tap on an album or an artist leads (docs/spec.md, "One page per
- * kind"): the Library's page when the Library has it, else the YouTube Music
+ * Where a tap on an album or an artist leads (docs/spec.md, "Where album
+ * and artist links lead"): the Library's page when the Library has it, else the YouTube Music
  * page. Every opener of an album or artist page asks this one decision.
  */
 

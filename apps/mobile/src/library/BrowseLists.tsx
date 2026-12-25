@@ -5,7 +5,7 @@ import { useScreenContent } from "@/lib/screenTiming";
 import { useLocalisation } from "@/localisation/localisation";
 import { heldAnimatedListScroll } from "@/motion/HeldScrollLock";
 import { useLibraryQueryState } from "./sharedQueries";
-import { LineWithActions, ONE_LINE_ACTION_ROOM } from "@/catalog/PlayShuffle";
+import { LineWithActions } from "@/catalog/PlayShuffle";
 import { useBrowseSort } from "./browseSort";
 import { BrowseSortButton } from "./SongSortButton";
 import { LibraryReadFeedback } from "./LibraryReadFeedback";
@@ -16,10 +16,7 @@ import {
   albumSpineEntries,
   artistFindText,
   browseSortHasSpine,
-  genreFindText,
   favoriteOwners,
-  genreBarShare,
-  largestGenre,
   narrowToFavorites,
   sortAlbums,
   sortNames,
@@ -32,14 +29,13 @@ import { useWindowDimensions, View } from "react-native";
 import { AlphabetSpine } from "@/catalog/AlphabetSpine";
 import { ArtistCardRow } from "@/catalog/cards/ArtistCard";
 import { CatalogLine } from "@/catalog/CatalogLine";
-import { GenreBarRow, genreRowHeight } from "@/catalog/GenreBarRow";
 import { CELL, grid, twoLineRowHeight } from "@/catalog/grid";
 import { useChromeInset } from "@/chrome/chrome";
 import { EmptyState } from "@/components/EmptyState";
 import { FilterPill } from "@/components/FilterPill";
 import { Text } from "@/components/Text";
 import { ScanProgressBanner } from "@/components/ScanProgressBanner";
-import { openArtistActions, openGenreActions } from "@/playback/ActionsMenu";
+import { openArtistActions } from "@/playback/ActionsMenu";
 import type { ActionItems } from "@/playback/actionTargets";
 import { selectableRow } from "@/selection/selectableRow";
 import { useKeptItems } from "@/selection/useKeptItems";
@@ -54,43 +50,19 @@ import {
 } from "./AlbumGrid";
 import { useFavoritesFilter, type FavoritesFilter } from "./favoritesFilter";
 import { FindFrame, FindHead, useFindInLegendList, type FindInList } from "./FindInPlaylist";
-import {
-  useAlbums,
-  useArtists,
-  useFavoriteEntries,
-  useGenres,
-  useLoadedAlbums,
-  useScanStatus,
-} from "./hooks";
-import type { AlbumRow, ArtistRow, GenreRow } from "@wave/client";
-import { openArtist, openGenre } from "./routes";
+import { useAlbums, useArtists, useFavoriteEntries, useLoadedAlbums, useScanStatus } from "./hooks";
+import type { AlbumRow, ArtistRow } from "@wave/client";
+import { openArtist } from "./routes";
 import { SpineHead, SpineRow } from "./SpineHead";
 import { useSpine, useSpineEntries, type Spine } from "./useSpine";
 
-/** A list's count line, with its count column's head at the end when it has one ([column]). */
-function ListHead({
-  line,
-  column,
-  sortControl,
-}: {
-  line: string;
-  column?: string | undefined;
-  sortControl?: ReactNode;
-}) {
+/** A list's count line, with its actions at the end ([sortControl]). */
+export function ListHead({ line, sortControl }: { line: string; sortControl: ReactNode }) {
   return (
     <View style={{ paddingBottom: CELL }}>
       <ScanProgressBanner />
       <LineWithActions actions={sortControl}>
-        {column === undefined ? (
-          <CatalogLine>{line}</CatalogLine>
-        ) : (
-          <View className="flex-row justify-between" style={{ gap: CELL * 1.5 }}>
-            <View className="flex-1">
-              <CatalogLine>{line}</CatalogLine>
-            </View>
-            <CatalogLine>{column}</CatalogLine>
-          </View>
-        )}
+        <CatalogLine>{line}</CatalogLine>
       </LineWithActions>
     </View>
   );
@@ -132,26 +104,20 @@ function FavoritesPill({ pill }: { pill: FavoritesFilter }) {
   );
 }
 
-/** The pill as the Find field's aside, when the list has one. */
-const pillAside = (favorites: FavoritesNarrowing | undefined): ReactNode =>
-  favorites === undefined ? undefined : <FavoritesPill pill={favorites.pill} />;
-
 /** The count line, then [favorites.empty] under it when the pill leaves nothing. */
 function CountHead({
   line,
-  column,
   sortControl,
   shown,
   favorites,
 }: {
   line: string;
-  column?: string | undefined;
-  sortControl?: ReactNode;
+  sortControl: ReactNode;
   shown: number;
-  favorites: FavoritesNarrowing | undefined;
+  favorites: FavoritesNarrowing;
 }) {
-  const count = <ListHead line={line} column={column} sortControl={sortControl} />;
-  if (favorites === undefined || favorites.owners === null || shown > 0) return count;
+  const count = <ListHead line={line} sortControl={sortControl} />;
+  if (favorites.owners === null || shown > 0) return count;
   return (
     <>
       {count}
@@ -165,10 +131,10 @@ function CountHead({
 }
 
 /**
- * A list's head: [head] under the Find field ([of]) with the pill beside it, or alone, at full
- * width beside the [spine] (`SpineHead`).
+ * A list's head: [head] under the Find field ([of]), with [favorites]' pill beside it if the list
+ * has one, at full width beside the [spine] (`SpineHead`).
  */
-function ListTop({
+export function ListTop({
   find,
   of,
   spine,
@@ -176,24 +142,25 @@ function ListTop({
   head,
 }: {
   find: FindInList;
-  of: FindableListKind | undefined;
+  of: FindableListKind;
   spine: Spine;
-  favorites: FavoritesNarrowing | undefined;
+  favorites?: FavoritesNarrowing | undefined;
   head: ReactElement;
 }) {
   return (
     <SpineHead spine={spine}>
-      {of === undefined ? (
-        head
-      ) : (
-        <FindHead find={find} header={head} of={of} aside={pillAside(favorites)} />
-      )}
+      <FindHead
+        find={find}
+        header={head}
+        of={of}
+        aside={favorites && <FavoritesPill pill={favorites.pill} />}
+      />
     </SpineHead>
   );
 }
 
 /** Shown while a list has nothing: the scan may still be finding it. */
-function NothingYet({ message }: { message: string }) {
+export function NothingYet({ message }: { message: string }) {
   const scanStatus = useScanStatus();
   const { strings } = useLocalisation();
   return (
@@ -214,7 +181,6 @@ function NothingYet({ message }: { message: string }) {
 
 type NameListProps<A> = {
   items: readonly A[];
-  noun: "artist" | "genre";
   empty: string;
   sortKey: (item: A) => string;
   keyOf: (item: A) => string;
@@ -226,30 +192,23 @@ type NameListProps<A> = {
    */
   renderRow: (item: A, selection: ListSelection<A>, rowInset: number) => ReactElement;
   /**
-   * Find in Artists or Genres ([of]): what finds each item ([by]). Its field
-   * waits above the head until the list is pulled down, and narrows the list
-   * as you type.
+   * The list's Find ([of]): what finds each item ([by]). Its field waits above the head until the
+   * list is pulled down, and narrows the list as you type.
    */
-  findIn?: { readonly of: FindableListKind; readonly by: (item: A) => PlaylistFindText | null };
+  findIn: { readonly of: FindableListKind; readonly by: (item: A) => PlaylistFindText | null };
   /** The Favorites pill beside the Find field; [items] are what it leaves. */
-  favorites?: FavoritesNarrowing;
-  /** Every row's height; a two-line row's (`twoLineRowHeight`) unless the rows say otherwise. */
-  rowHeight?: number;
-  /** The head of the rows' count column, at the end of the count line (Genres' "Songs"). */
-  column?: string;
-  /** The sort button at the end of the count line, after [column]. */
-  sortControl?: ReactNode;
+  favorites: FavoritesNarrowing;
+  /** The sort button at the end of the count line. */
+  sortControl: ReactNode;
   /** Whether the list's order is by name, so it has an A–Z spine. */
-  alphabetical?: boolean;
+  alphabetical: boolean;
 };
 
-const unfindable = (): null => null;
 const NO_SORT_KEYS: readonly string[] = [];
 
-/** A virtualised, selectable list of names (artists, genres) with the A–Z spine. */
+/** A virtualised, selectable list of names (artists) with the A–Z spine. */
 function NameList<A>({
   items,
-  noun,
   empty,
   sortKey,
   keyOf,
@@ -257,14 +216,12 @@ function NameList<A>({
   renderRow,
   findIn,
   favorites,
-  rowHeight: ownHeight,
-  column,
   sortControl,
-  alphabetical = true,
+  alphabetical,
 }: NameListProps<A>) {
   const { strings } = useLocalisation();
   const { fontScale } = useWindowDimensions();
-  const rowHeight = ownHeight ?? twoLineRowHeight(fontScale);
+  const rowHeight = twoLineRowHeight(fontScale);
   const list = useLegendListRef();
   useTabScrollToTop(list);
   const bottomInset = useChromeInset();
@@ -276,11 +233,9 @@ function NameList<A>({
   // The Favorites pill hides checked items without unchecking them; the actions still take them.
   const lookup = useKeptItems(items, keyOf);
   const selection = useListSelection({ items, keyOf, target, lookup });
-  // Legend List draws a mounted row again only when its item or this changes, and a genre's row
-  // takes its height, which follows the text, from `renderRow` (#2755).
-  const rowState = useMemo(() => ({ selection, fontScale }), [selection, fontScale]);
-  const findable = findIn !== undefined;
-  const find = useFindInLegendList(list, items, findIn?.by ?? unfindable, findable);
+  // Legend List draws a mounted row again only when its item or this changes.
+  const rowState = useMemo(() => ({ selection }), [selection]);
+  const find = useFindInLegendList(list, items, findIn.by, true);
   const { legendProps } = useListScroll(find.initialOffset, true);
   const inset = find.found === null ? spine.rowInset : 0;
   const renderItem = useCallback(
@@ -290,18 +245,17 @@ function NameList<A>({
     [renderRow, selection, inset],
   );
 
-  if ((favorites?.unfilteredCount ?? items.length) === 0) return <NothingYet message={empty} />;
+  if (favorites.unfilteredCount === 0) return <NothingYet message={empty} />;
   const head = (
     <CountHead
-      line={strings.library.kindCounts[noun](items.length)}
-      column={column}
+      line={strings.library.kindCounts.artist(items.length)}
       sortControl={sortControl}
       shown={items.length}
       favorites={favorites}
     />
   );
   return (
-    <FindFrame find={find} of={findIn?.of} aside={pillAside(favorites)}>
+    <FindFrame find={find} of={findIn.of} aside={<FavoritesPill pill={favorites.pill} />}>
       <AnimatedLegendList
         {...legendProps}
         keyboardShouldPersistTaps="handled"
@@ -320,11 +274,11 @@ function NameList<A>({
           paddingLeft: grid.margin,
           paddingRight: grid.margin,
           paddingBottom: bottomInset,
-          minHeight: findable ? find.minHeight : undefined,
+          minHeight: find.minHeight,
         }}
-        initialScrollOffset={findable ? find.initialScrollOffset : undefined}
+        initialScrollOffset={find.initialScrollOffset}
         ListHeaderComponent={
-          <ListTop find={find} of={findIn?.of} spine={spine} favorites={favorites} head={head} />
+          <ListTop find={find} of={findIn.of} spine={spine} favorites={favorites} head={head} />
         }
       />
       {spine.show && find.found === null && (
@@ -396,7 +350,6 @@ export function ArtistsList({ empty }: { empty: string }) {
     <NameList
       items={artists}
       favorites={favorites}
-      noun="artist"
       empty={empty}
       sortKey={artistSort}
       keyOf={artistKey}
@@ -404,70 +357,6 @@ export function ArtistsList({ empty }: { empty: string }) {
       renderRow={renderArtist}
       findIn={findArtists}
       sortControl={<BrowseSortButton list="artists" />}
-      alphabetical={browseSortHasSpine(sort)}
-    />
-  );
-}
-
-const genreSort = (genre: GenreRow) => genre.sort;
-const genreKey = (genre: GenreRow) => String(genre.id);
-const findGenres = {
-  of: "genres",
-  by: (genre: GenreRow): PlaylistFindText => genreFindText(genre.name),
-} as const;
-const genresOf = (genres: readonly GenreRow[]): ActionItems => ({ kind: "genre", items: genres });
-
-/**
- * Library › Genres: each genre with its song count under a "Songs" column and
- * a bar as long as it is relative to the Library's largest genre. The scale is
- * read from every genre once per Library change, so Find narrowing the list
- * keeps it.
- */
-export function GenresList({ empty }: { empty: string }) {
-  const { strings } = useLocalisation();
-  const all = useGenres();
-  const sort = useBrowseSort("genres");
-  const genres = useMemo(() => sortNames(all, sort), [all, sort]);
-  const largest = useMemo(() => largestGenre(all), [all]);
-  const { fontScale } = useWindowDimensions();
-  const rowHeight = genreRowHeight(fontScale);
-  const renderGenre = useCallback(
-    (genre: GenreRow, selection: ListSelection<GenreRow>, rowInset: number) => (
-      <GenreBarRow
-        name={genre.name}
-        trackCount={genre.trackCount}
-        share={genreBarShare(genre.trackCount, largest)}
-        height={rowHeight}
-        // The count sits under the column head, which ends before the sort button; the row
-        // itself may already end that far in beside the spine.
-        countInset={ONE_LINE_ACTION_ROOM - rowInset}
-        {...selectableRow(
-          genre,
-          selection,
-          () => openGenre(genre.id, genre),
-          (options) => openGenreActions(genre, options),
-        )}
-      />
-    ),
-    [largest, rowHeight],
-  );
-  const read = useLibraryQueryState("genres");
-  useScreenContent(read === "ready");
-  if (read !== "ready")
-    return <LibraryReadFeedback queryKey="genres" state={read} list="genres" shape="genres" scan />;
-  return (
-    <NameList
-      items={genres}
-      noun="genre"
-      empty={empty}
-      sortKey={genreSort}
-      keyOf={genreKey}
-      target={genresOf}
-      renderRow={renderGenre}
-      findIn={findGenres}
-      rowHeight={rowHeight}
-      column={strings.library.genreSongsColumn}
-      sortControl={<BrowseSortButton list="genres" />}
       alphabetical={browseSortHasSpine(sort)}
     />
   );
@@ -543,7 +432,7 @@ export function AlbumsList({ empty }: { empty: string }) {
     />
   );
   return (
-    <FindFrame find={find} of="albums" aside={pillAside(favorites)}>
+    <FindFrame find={find} of="albums" aside={<FavoritesPill pill={favorites.pill} />}>
       <AnimatedLegendList
         {...legendProps}
         keyboardShouldPersistTaps="handled"

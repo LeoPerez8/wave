@@ -26,6 +26,9 @@ export const WIKIDATA_AWARDS_LOOKUP = 3;
 /** Wikidata's public SPARQL endpoint, asked with no key. */
 export const WIKIDATA_SPARQL_URL = "https://query.wikidata.org/sparql";
 
+/** Says who asks, as Wikimedia's policy wants, with nothing about the listener. */
+export const WIKIDATA_USER_AGENT = "Wave/1.0 (music player)";
+
 /** An item's label in the two languages Wave reads in; either can be missing. */
 export interface WikidataLabels {
   /** English, else Wikidata's multilingual default label. */
@@ -118,32 +121,20 @@ const labelPatterns = (variable: string): string =>
       `OPTIONAL { ?${variable} rdfs:label ?${variable}_${suffix} . FILTER(LANG(?${variable}_${suffix}) = "${tag}") }`,
   ).join("\n");
 
-/** A YouTube channel id as YouTube Music's artist browse ids write it ("UC…"). */
-const CHANNEL_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const ITEM_ID = /^Q[1-9][0-9]{0,11}$/;
 
 /**
- * The query for an artist's awards, by the YouTube channel id (P2397) their YouTube Music browse
- * id is, or by their Wikidata item once the name found it. Deprecated statements are left out.
- * Null for an id that isn't one, so nothing else is ever sent.
+ * The query for the awards of the artist whose Wikidata item is [item]. Deprecated statements are
+ * left out. Null for an id that isn't one, so nothing else is ever sent.
  */
-export const wikidataAwardsQuery = (
-  by: { readonly channelId: string } | { readonly item: string },
-): string | null => {
-  let artist: string;
-  if ("channelId" in by) {
-    if (!CHANNEL_ID.test(by.channelId)) return null;
-    artist = `?item wdt:P2397 "${by.channelId}" .`;
-  } else {
-    if (!ITEM_ID.test(by.item)) return null;
-    artist = `VALUES ?item { wd:${by.item} }`;
-  }
+export const wikidataAwardsQuery = (item: string): string | null => {
+  if (!ITEM_ID.test(item)) return null;
   const labels = LABEL_LANGUAGES.flatMap(([suffix]) =>
     ["award", "group", "work"].map((variable) => `?${variable}_${suffix}`),
   ).join(" ");
   // not UI text: a SPARQL query
   return `SELECT ?item ?st ?award ?group ?time ?work ${labels} WHERE {
-${artist}
+VALUES ?item { wd:${item} }
 OPTIONAL {
 ?item p:P166 ?st .
 ?st ps:P166 ?award ; wikibase:rank ?rank .
@@ -199,7 +190,7 @@ export const wikidataQueryUrl = (query: string): string =>
 type Binding = Readonly<Record<string, { readonly value?: unknown } | undefined>>;
 
 /** The rows of a SPARQL JSON [answer], or null when it isn't one. */
-const bindingsOf = (answer: unknown): readonly Binding[] | null => {
+export const sparqlRows = (answer: unknown): readonly Binding[] | null => {
   if (typeof answer !== "object" || answer === null) return null;
   const results = (answer as { readonly results?: unknown }).results;
   if (typeof results !== "object" || results === null) return null;
@@ -210,7 +201,7 @@ const bindingsOf = (answer: unknown): readonly Binding[] | null => {
 };
 
 /** A variable's value as text, or undefined when it's unbound or blank. */
-const valueOf = (row: Binding, variable: string): string | undefined => {
+export const sparqlValue = (row: Binding, variable: string): string | undefined => {
   const value = row[variable]?.value;
   return typeof value === "string" && value.trim() !== "" ? value.trim() : undefined;
 };
@@ -218,13 +209,13 @@ const valueOf = (row: Binding, variable: string): string | undefined => {
 const ENTITY = /^https?:\/\/www\.wikidata\.org\/entity\/(Q[0-9]+)$/;
 
 /** An entity variable's item id ("Q41254"), or undefined. */
-const itemOf = (row: Binding, variable: string): string | undefined =>
-  ENTITY.exec(valueOf(row, variable) ?? "")?.[1];
+export const sparqlItem = (row: Binding, variable: string): string | undefined =>
+  ENTITY.exec(sparqlValue(row, variable) ?? "")?.[1];
 
 /** A variable's labels from its per-language label variables. */
 const labelsOf = (row: Binding, variable: string): WikidataLabels => {
-  const en = valueOf(row, `${variable}_en`) ?? valueOf(row, `${variable}_mul`);
-  const pt = valueOf(row, `${variable}_ptbr`) ?? valueOf(row, `${variable}_pt`);
+  const en = sparqlValue(row, `${variable}_en`) ?? sparqlValue(row, `${variable}_mul`);
+  const pt = sparqlValue(row, `${variable}_ptbr`) ?? sparqlValue(row, `${variable}_pt`);
   return { ...(en === undefined ? {} : { en }), ...(pt === undefined ? {} : { pt }) };
 };
 
@@ -241,18 +232,18 @@ const yearOf = (time: string | undefined): number | null => {
  * or no match when no row names an artist, or unreadable for anything that isn't a SPARQL answer.
  */
 export const wikidataAwardWins = (answer: unknown): WikidataAwardsRead => {
-  const rows = bindingsOf(answer);
+  const rows = sparqlRows(answer);
   if (rows === null) return { status: "unreadable" };
   let item: string | undefined;
   const wins = new Map<string, WikidataAwardWin>();
   for (const row of rows) {
-    item ??= itemOf(row, "item");
-    const statement = valueOf(row, "st");
-    const award = itemOf(row, "award");
-    const workValue = valueOf(row, "work");
+    item ??= sparqlItem(row, "item");
+    const statement = sparqlValue(row, "st");
+    const award = sparqlItem(row, "award");
+    const workValue = sparqlValue(row, "work");
     const key = `${statement} ${workValue ?? ""}`;
     if (statement === undefined || award === undefined || wins.has(key)) continue;
-    const group = itemOf(row, "group");
+    const group = sparqlItem(row, "group");
     const work = workValue === undefined ? null : labelsOf(row, "work");
     wins.set(key, {
       award: { id: award, labels: labelsOf(row, "award") },
@@ -260,7 +251,7 @@ export const wikidataAwardWins = (answer: unknown): WikidataAwardsRead => {
         group === undefined || group === award
           ? null
           : { id: group, labels: labelsOf(row, "group") },
-      year: yearOf(valueOf(row, "time")),
+      year: yearOf(sparqlValue(row, "time")),
       work,
     });
   }
@@ -270,11 +261,12 @@ export const wikidataAwardWins = (answer: unknown): WikidataAwardsRead => {
 };
 
 /**
- * The name fallback's answer to `wikidataArtistQuery`: the item when exactly one musician or
- * musical group has that name, else null, so a namesake's awards never show.
+ * The one item an answer about who the artist is names, by their channel ids
+ * (`wikipediaAwardsTitleQuery`) or their name (`wikidataArtistQuery`); null for none or several,
+ * so a namesake's awards never show.
  */
 export const wikidataArtistMatch = (answer: unknown): string | null => {
-  const items = new Set((bindingsOf(answer) ?? []).flatMap((row) => itemOf(row, "item") ?? []));
+  const items = new Set((sparqlRows(answer) ?? []).flatMap((row) => sparqlItem(row, "item") ?? []));
   return items.size === 1 ? [...items][0]! : null;
 };
 
@@ -469,40 +461,46 @@ export class WikidataUnreadable extends Error {
 }
 
 /**
- * Looks the artist's awards up: their Wikidata item by the YouTube channel id their YouTube Music
- * browse id is, then, only when nobody has it, by their name and the name their YouTube Music
- * page gives ([pageName]), in one query (`wikidataArtistMatch`: one musician or musical group of
- * those names, else no match). With the item found, its English Wikipedia awards list
- * (`wikipediaAwardsTitle`) is asked of [askWikipedia] by its title alone; that page's wins when
- * it has any (`wikipediaAwardWins`), else the item's Wikidata awards. Only the browse id, then
- * the names, go to Wikidata, and only the title to Wikipedia. A request that gets no answer, or an
- * answer that can't be read, fails it, so nothing is saved.
+ * Looks the artist's awards up: their Wikidata item and their English Wikipedia awards list's
+ * title in one query, by the YouTube channel ids their YouTube Music page has ([browseId], often
+ * YouTube Music's own channel for them, and [channelId], the artist's). Only when those name
+ * nobody, the item is found by their name and the name the page gives ([pageName]), in one query
+ * (`wikidataArtistMatch`: one musician or musical group of those names, else no match). The list
+ * is asked of [askWikipedia] by its title alone; its wins when it has any (`wikipediaAwardWins`),
+ * else the item's Wikidata awards, asked only then. Only the channel ids, then the names, go to
+ * Wikidata, and only the title to Wikipedia. A request that gets no answer, or an answer that
+ * can't be read, fails it, so nothing is saved.
  */
 export const lookUpArtistAwards = async (
-  artist: { readonly browseId: string; readonly name: string; readonly pageName?: string },
+  artist: {
+    readonly browseId: string;
+    readonly channelId?: string | null;
+    readonly name: string;
+    readonly pageName?: string;
+  },
   ask: WikidataAsk,
   askWikipedia: WikipediaAsk,
   now: () => number,
 ): Promise<WikidataAwardsKept> => {
-  const read = async (query: string | null): Promise<WikidataAwardsRead> => {
-    if (query === null) return { status: "unmatched" };
-    const answer = wikidataAwardWins(await ask(query));
-    if (answer.status === "unreadable") throw new WikidataUnreadable();
-    return answer;
+  const identify = async (by: Parameters<typeof wikipediaAwardsTitleQuery>[0]) => {
+    const query = wikipediaAwardsTitleQuery(by);
+    if (query === null) return null;
+    const answer = await ask(query);
+    const list = wikipediaAwardsTitle(answer);
+    if (list.status === "unreadable") throw new WikidataUnreadable();
+    const item = wikidataArtistMatch(answer);
+    return item === null ? null : { item, title: list.status === "found" ? list.title : null };
   };
-  let found = await read(wikidataAwardsQuery({ channelId: artist.browseId }));
-  if (found.status === "unmatched") {
+  let found = await identify({ channelIds: [artist.browseId, artist.channelId ?? ""] });
+  if (found === null) {
     const byName = wikidataArtistQuery([artist.name, artist.pageName ?? ""]);
     const item = byName === null ? null : wikidataArtistMatch(await ask(byName));
-    if (item !== null) found = await read(wikidataAwardsQuery({ item }));
+    if (item !== null) found = (await identify({ item })) ?? { item, title: null };
   }
-  if (found.status !== "found")
+  if (found === null)
     return { outcome: "unmatched", checkedAt: now(), lookup: WIKIDATA_AWARDS_LOOKUP };
-  const titleQuery = wikipediaAwardsTitleQuery(found.item);
-  const list = titleQuery === null ? null : wikipediaAwardsTitle(await ask(titleQuery));
-  if (list?.status === "unreadable") throw new WikidataUnreadable();
-  if (list?.status === "found") {
-    const page = wikipediaAwardWins(await askWikipedia(list.title), [
+  if (found.title !== null) {
+    const page = wikipediaAwardWins(await askWikipedia(found.title), [
       artist.name,
       artist.pageName ?? "",
     ]);
@@ -516,11 +514,14 @@ export const lookUpArtistAwards = async (
         wins: page.wins,
       };
   }
+  const query = wikidataAwardsQuery(found.item);
+  const awards = wikidataAwardWins(query === null ? null : await ask(query));
+  if (awards.status === "unreadable") throw new WikidataUnreadable();
   return {
     outcome: "found",
     source: "wikidata",
     checkedAt: now(),
     lookup: WIKIDATA_AWARDS_LOOKUP,
-    wins: found.wins,
+    wins: awards.status === "found" ? awards.wins : [],
   };
 };

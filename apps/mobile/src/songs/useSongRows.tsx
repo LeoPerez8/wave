@@ -18,6 +18,7 @@ import {
 import type { AccessibilityActionInfo } from "react-native";
 
 import { useFavoriteIds, useFavoriteWithoutFileVideos } from "@/library/favorites";
+import { countInteraction } from "@/lib/interactionCounts";
 import { useSightedStore } from "@/lib/screenSight";
 import type { MenuOptions } from "@/playback/ActionsMenu";
 import { useCurrentPlayingIds } from "@/playback/hooks";
@@ -58,8 +59,9 @@ export interface SongRowsOptions<T> {
   readonly onMenu: (item: T, options: MenuOptions) => void;
   readonly onSongSwipe?: ((item: T, shown: RowMenuAction) => void) | undefined;
   /**
-   * A swipe to Remove from Playlist or from History runs this instead, and the row slides out as
-   * it goes; resolving false (it couldn't) brings the row back.
+   * A swipe to Remove from Playlist or from History, or to take a song out of a smart playlist,
+   * runs this instead, and the row slides out as it goes; resolving false (it couldn't) brings the
+   * row back.
    */
   readonly onSongRemove?: ((item: T) => Promise<boolean> | undefined) | undefined;
   readonly selection?: SongListSelection<T> | undefined;
@@ -191,6 +193,7 @@ export function useSongRows<T>({
         unavailableStreamedVideos.get().has(entry.source.song.videoId))
     )
       return;
+    countInteraction("songTap");
     current.onPlay(item, current.context);
   }, []);
   const menu = useCallback((key: string) => {
@@ -212,7 +215,7 @@ export function useSongRows<T>({
     const item = current.items.get(key);
     if (item === undefined || current.selection?.selecting) return;
     if (
-      (action === "removeFromPlaylist" || action === "removeFromHistory") &&
+      (action === "removeFromPlaylist" || action === "removeFromHistory" || action === "takeOut") &&
       current.onSongRemove !== undefined
     )
       return current.onSongRemove(item);

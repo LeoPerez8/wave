@@ -15,6 +15,8 @@ export const desktopShortcutsEn = {
     back: "Back",
     forward: "Forward",
     playRow: "Play the focused song",
+    unfoldRow: "Open the focused genre family",
+    foldRow: "Close the focused genre family",
     rowUp: "Previous row",
     rowDown: "Next row",
     firstRow: "First row",

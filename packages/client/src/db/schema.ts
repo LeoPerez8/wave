@@ -880,6 +880,20 @@ export const heldPlaylistDeletes = sqliteTable("held_playlist_deletes", {
     .references(() => playlists.id, { onDelete: "cascade" }),
 });
 
+/**
+ * The images taken off playlists whose toast still offers Undo (`playlistImages.ts`), as
+ * `playlists` had them: their files go once it doesn't. A row outlives Wave closing, so the next
+ * start deletes them. This device only.
+ */
+export const removedPlaylistImages = sqliteTable("removed_playlist_images", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  playlistId: integer("playlist_id").notNull(),
+  imagePath: text("image_path"),
+  imageThumbPath: text("image_thumb_path"),
+  imageOriginalPath: text("image_original_path"),
+  imageFraming: text("image_framing"),
+});
+
 /** Where syncing with the Wave account stands. A single row, id 1. */
 export const syncState = sqliteTable("sync_state", {
   id: integer("id").primaryKey(),
@@ -1367,17 +1381,19 @@ export const fileDeletions = sqliteTable("file_deletions", {
 
 /**
  * Each genre song's sort keys (#601), so a genre's pages are index seeks in
- * every sort: one row per Track with a genre, its nulls as Core's
+ * every sort: one row per Track and genre it is listed under, its own and the one it has beside it
+ * (`trackGenreDecisions`, #2813), its nulls as Core's
  * `songOrderTerms` read them (no disc is disc 1, no track number sorts last).
  * Path (null as empty text) and id finish every index, including large runs
- * of identical names. Triggers in migration
- * 0038 keep it, whoever writes the tracks, artists or albums.
+ * of identical names. Brazilian funk under a name stores also give other music is listed as
+ * Brazilian funk alone (#2855). Triggers in migrations 0109 and 0110 keep it, whoever writes the
+ * tracks, their credits, artists, albums, genres or decisions.
  */
 export const genreOrder = sqliteTable(
   "genre_order",
   {
     /** The Track's id. */
-    id: integer("id").primaryKey(),
+    id: integer("id").notNull(),
     genreId: integer("genre_id").notNull(),
     titleSort: text("title_sort").notNull(),
     artistSort: text("artist_sort").notNull(),
@@ -1389,6 +1405,8 @@ export const genreOrder = sqliteTable(
     path: text("path").notNull(),
   },
   (t) => [
+    primaryKey({ columns: [t.id, t.genreId] }),
+    index("genre_order_song").on(t.genreId, t.id),
     index("genre_order_title_asc").on(t.genreId, t.titleSort, t.artistSort, t.path, t.id),
     index("genre_order_title_desc").on(
       t.genreId,
@@ -1459,6 +1477,21 @@ export const genreOrder = sqliteTable(
 );
 
 /**
+ * How many songs two genres have in common (#2854), so a genre family counts each of its songs once
+ * without reading them. Each pair is one row, its lower genre id first; one that no longer shares a
+ * song stays at 0. Triggers on `genre_order` in migration 0111 keep it.
+ */
+export const genrePairs = sqliteTable(
+  "genre_pairs",
+  {
+    genreId: integer("genre_id").notNull(),
+    otherId: integer("other_id").notNull(),
+    trackCount: integer("track_count").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.genreId, t.otherId] })],
+);
+
+/**
  * How many times each genre's order has changed (#601): a paged read of it
  * started at one revision stops once another is written. Never reset, so a
  * page of a removed genre can't match a later one with its id.
@@ -1466,6 +1499,27 @@ export const genreOrder = sqliteTable(
 export const genreOrderRevisions = sqliteTable("genre_order_revisions", {
   genreId: integer("genre_id").primaryKey(),
   revision: integer("revision").notNull(),
+});
+
+/**
+ * What a genre's name says of Brazilian funk (Core's `funkGenre`, #2855), only for names that say
+ * something: the triggers that file songs read it (`brazilianFunkMigration.ts`).
+ */
+export const funkGenreNames = sqliteTable("funk_genre_names", {
+  name: text("name").primaryKey(),
+  brazilian: integer("brazilian", { mode: "boolean" }).notNull(),
+  ambiguous: integer("ambiguous", { mode: "boolean" }).notNull(),
+});
+
+/** The songs whose own genres, tagged or beside the tag, say Brazilian funk. Triggers keep it. */
+export const brazilianFunkSongs = sqliteTable("brazilian_funk_songs", {
+  trackId: integer("track_id").primaryKey(),
+});
+
+/** How many of those songs credit each artist; no row for none. Triggers keep it. */
+export const brazilianFunkArtists = sqliteTable("brazilian_funk_artists", {
+  artistId: integer("artist_id").primaryKey(),
+  songs: integer("songs").notNull(),
 });
 
 /**
@@ -1594,24 +1648,30 @@ export const djMoodFeatures = sqliteTable("dj_mood_features", {
  * confirmed genres written to its Library copies that had none, so a later decision can tell
  * them from a file tag. This device only, never synced.
  */
-export const genreClassifications = sqliteTable("genre_classifications", {
-  recording: text("recording").primaryKey(),
-  rules: text("rules").notNull(),
-  outcome: text("outcome", {
-    enum: ["confirmed", "provisional", "conflicting", "unknown"],
-  }).notNull(),
-  reason: text("reason").notNull(),
-  /** The decided genres, best supported first (JSON array). */
-  genres: text("genres", { mode: "json" }).$type<string[]>().notNull(),
-  /** The style of the first decided genre that has one (Core's `genreStyle`); null without. */
-  style: text("style"),
-  /** The evidence the decision used (JSON, Core's `GenreEvidenceUsed[]`). */
-  evidence: text("evidence", { mode: "json" })
-    .$type<import("@wave/core").GenreEvidenceUsed[]>()
-    .notNull(),
-  shown: text("shown", { mode: "json" }).$type<string[]>(),
-  decidedAt: integer("decided_at").notNull(),
-});
+export const genreClassifications = sqliteTable(
+  "genre_classifications",
+  {
+    recording: text("recording").primaryKey(),
+    rules: text("rules").notNull(),
+    outcome: text("outcome", {
+      enum: ["confirmed", "provisional", "conflicting", "unknown"],
+    }).notNull(),
+    reason: text("reason").notNull(),
+    /** The decided genres, best supported first (JSON array). */
+    genres: text("genres", { mode: "json" }).$type<string[]>().notNull(),
+    /** The style of the first decided genre that has one (Core's `genreStyle`); null without. */
+    style: text("style"),
+    /** The evidence the decision used (JSON, Core's `GenreEvidenceUsed[]`). */
+    evidence: text("evidence", { mode: "json" })
+      .$type<import("@wave/core").GenreEvidenceUsed[]>()
+      .notNull(),
+    shown: text("shown", { mode: "json" }).$type<string[]>(),
+    decidedAt: integer("decided_at").notNull(),
+    /** The recording's lead artist (Core's `genreArtistKey`): their genres reopen the decision. */
+    artist: text("artist"),
+  },
+  (t) => [index("genre_classifications_artist_idx").on(t.artist)],
+);
 
 /** Each source's answer for a recording, with the source version it came from. This device only. */
 export const genreSourceAnswers = sqliteTable(
@@ -1624,8 +1684,30 @@ export const genreSourceAnswers = sqliteTable(
       .$type<import("@wave/core").GenreSourceAnswer>()
       .notNull(),
     checkedAt: integer("checked_at").notNull(),
+    /** The recording's lead artist (Core's `genreArtistKey`), to find their other songs' answers. */
+    artist: text("artist"),
   },
-  (t) => [primaryKey({ columns: [t.recording, t.source] })],
+  (t) => [
+    primaryKey({ columns: [t.recording, t.source] }),
+    index("genre_source_answers_artist_idx").on(t.artist),
+  ],
+);
+
+/**
+ * Each answer about an artist, by their id in a catalogue: one serves all their songs (#2809).
+ * This device only.
+ */
+export const genreArtistAnswers = sqliteTable(
+  "genre_artist_answers",
+  {
+    catalogue: text("catalogue", { enum: ["deezer", "apple"] }).notNull(),
+    artistId: integer("artist_id").notNull(),
+    source: text("source").notNull(),
+    answer: text("answer", { mode: "json" })
+      .$type<import("@wave/core").GenreSourceAnswer>()
+      .notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.catalogue, t.artistId, t.source] })],
 );
 
 /**
@@ -1639,6 +1721,44 @@ export const genreCopies = sqliteTable(
     recording: text("recording").notNull(),
   },
   (t) => [index("genre_copies_recording_idx").on(t.recording)],
+);
+
+/**
+ * What the genre pass decided for each Library song (#2812): the one genre it has beside its own
+ * (a broad tag or a broad confirmed genre), or its probable one without any. It is never the song's
+ * genre (`tracks.genre_id`), never synced and never written to a file. This device only.
+ */
+export const trackGenreDecisions = sqliteTable(
+  "track_genre_decisions",
+  {
+    trackId: integer("track_id")
+      .primaryKey()
+      .references(() => tracks.id, { onDelete: "cascade" }),
+    /** Its recording (`genreRecordingKey`), whose cached answers decided it. */
+    recording: text("recording").notNull(),
+    /** The rules it was decided under (`genreClassificationVersion`). */
+    rules: text("rules").notNull(),
+    /** The song's own genres when it was decided (`ownGenresSql`); other ones make it stale. */
+    own: text("own"),
+    /** The genre and its key (`identityKey`), as `genres` keys one; null without one. */
+    genreKey: text("genre_key"),
+    genre: text("genre"),
+    /** False when the genre is only probable. */
+    confirmed: integer("confirmed", { mode: "boolean" }).notNull(),
+    /** Where the genre was first claimed (Core's `GenreClaim.origin`). */
+    origin: text("origin"),
+    /** The song's tag is a wrong one Wave wrote, and [genre] the right one. */
+    replacesTag: integer("replaces_tag", { mode: "boolean" }).notNull(),
+    /** What Library Health offers in the tag's place (Core's `GenreClassificationStep.offer`). */
+    offer: text("offer"),
+    /** The song's lead artist (Core's `genreArtistKey`): their genres reopen the decision. */
+    artist: text("artist"),
+  },
+  (t) => [
+    index("track_genre_decisions_genre_idx").on(t.genreKey, t.trackId),
+    index("track_genre_decisions_recording_idx").on(t.recording),
+    index("track_genre_decisions_artist_idx").on(t.artist),
+  ],
 );
 
 /** One head and one tail per Library file. Smart Crossfade never syncs these. */

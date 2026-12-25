@@ -21,9 +21,10 @@ export const showsEn = {
   iconFor: (option: string, artist: string) => `${option}, ${artist}`,
   /** The toast after Unfollow on Settings › Followed Artists, and its action. */
   unfollowed: (artist: string) => `Unfollowed ${artist}`,
+  /** The same toast on the artist's own page, which names them already. */
+  unfollowedHere: "Unfollowed",
   undo: "Undo",
-  /** Settings › Followed Artists' Suggested section, its button and why each artist is there. */
-  suggested: "Suggested",
+  /** Settings › Followed Artists' suggestions: their button. */
   showMore: "Show More",
   /** A suggestion's × for TalkBack, and the toast after it (with Undo). */
   dismissSuggestion: (artist: string) => `Dismiss ${artist} suggestion`,

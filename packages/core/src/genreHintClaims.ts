@@ -6,7 +6,8 @@
  * - Artist: Apple's artist primary genre, and the majority genre of the Deezer artist's albums.
  *   A credit that is an uploader's or a channel's name gives nothing (`isUploaderCredit`), and a
  *   catalogue artist whose songs include none of the listener's songs by that credit is a
- *   homonym and gives nothing either.
+ *   homonym and gives nothing either. Without either, what most of the listener's other songs by
+ *   the artist are (`librarySongsClaim`).
  * - Derived work: a cover, karaoke, mashup, piano or instrumental version whose title names a
  *   known song (one of the listener's songs with a genre) and its artist takes that song's genre.
  *
@@ -17,8 +18,9 @@
 import { splitCredit } from "./credits.ts";
 import type { GenreClaim } from "./genreEvidence.ts";
 import { BRAZILIAN_FUNK_FAMILY, genreFamily } from "./genreMixes.ts";
+import { sourceGenreLabels, type BrazilianFunkSignals } from "./genreSourceNames.ts";
 import { foldAccentsAndCase } from "./library.ts";
-import { creditAliases, recordingKeyOf } from "./recordingMatch.ts";
+import { recordingKeyOf, sharesArtist } from "./recordingMatch.ts";
 
 /** One of the listener's songs, with the genres the Library files it under (its own or confirmed). */
 export interface KnownSong {
@@ -26,6 +28,8 @@ export interface KnownSong {
   readonly credit: string;
   readonly genres: readonly string[];
 }
+
+const LIBRARY_RIGHTS = "The listener's own Library, on their own device.";
 
 /** A recording as the hints read it. */
 interface Credited {
@@ -48,11 +52,6 @@ const names = (text: string, phrase: string): boolean =>
 /** An artist's name as words, without an "MC" or "DJ" prefix ("MC X" is "X"). */
 const artistWords = (artist: string): string =>
   words(artist).replace(/^ (?:mcs?|djs?) (?=\S)/u, " ");
-
-const shareArtist = (a: string, b: string): boolean => {
-  const aliases = new Set(creditAliases(a));
-  return creditAliases(b).some((alias) => aliases.has(alias));
-};
 
 /** Words in a credit that name a channel rather than an artist. */
 const CHANNEL_WORDS =
@@ -97,6 +96,25 @@ const songTitleWords = (title: string): string =>
       .replace(/\s+(?:feat\.?|ft\.?|featuring|part\.)\s+.*$/iu, ""),
   );
 
+const LATIN_WORD = /^[\p{Script=Latin}\p{N}]+$/u;
+
+/**
+ * The names [title] may go by in a catalogue: its own, a bracketed one ("Night (Moon Song)"), and
+ * the Latin half of a title in two scripts ("달 노래 Moon Song"). A half or a bracket counts only
+ * from two words on: a single one is too common to prove an artist.
+ */
+const songTitleNames = (title: string): string[] => {
+  const own = songTitleWords(title);
+  const parts = own.trim().split(" ");
+  const latin = parts.filter((word) => LATIN_WORD.test(word));
+  const notes = [...title.matchAll(/[([]([^)\]]+)[)\]]/gu)].map(([, note]) => words(note!).trim());
+  const others = [...(latin.length < parts.length ? [latin.join(" ")] : []), ...notes];
+  return [own, ...others.filter((name) => name.includes(" ")).map((name) => ` ${name} `)];
+};
+
+/** Whether [credit] names an MC or a DJ anywhere ("X, Y - Mc Z", "Dj's X e Y"). */
+const creditsMcOrDj = (credit: string): boolean => / (?:mcs?|djs?) \S/u.test(words(credit));
+
 /**
  * Whether a catalogue artist named [artist], whose songs are [catalogueTitles], is a homonym of
  * [recording]'s: none of the listener's songs by that credit (the recording and [library]'s) is
@@ -110,13 +128,18 @@ const isHomonym = (
 ): boolean => {
   if (catalogueTitles == null) return false;
   const catalogue = new Set(catalogueTitles.map(songTitleWords));
-  const listener = [recording, ...library.filter((known) => shareArtist(known.credit, artist))];
-  return !listener.some((known) => catalogue.has(songTitleWords(known.title)));
+  const has = (known: Credited) => songTitleNames(known.title).some((name) => catalogue.has(name));
+  return !has(recording) && !library.some((it) => has(it) && sharesArtist(it.credit, artist));
 };
+
+const BRAZILIAN_FUNK_KEY = BRAZILIAN_FUNK_FAMILY.key;
+const isBrazilianFunk = (genre: string): boolean => genreFamily(genre)?.key === BRAZILIAN_FUNK_KEY;
 
 /**
  * [claim] about [recording]'s artist (the catalogue's [artist], with songs [catalogueTitles]),
- * or null when the guards turn it away: the credit is an uploader's, or the artist a homonym.
+ * or null when the guards turn it away: the credit is an uploader's, or the artist a homonym. A
+ * Brazilian funk artist under an MC's or DJ's credit is taken for the same one: funk songs go by many
+ * titles, and most never reach a catalogue.
  */
 export const guardedArtistClaim = (
   claim: Omit<GenreClaim, "scope">,
@@ -127,11 +150,10 @@ export const guardedArtistClaim = (
 ): GenreClaim | null =>
   claim.genres.length === 0 ||
   isUploaderCredit(recording) ||
-  isHomonym(artist, catalogueTitles, recording, library)
+  (!(creditsMcOrDj(recording.credit) && claim.genres.every(isBrazilianFunk)) &&
+    isHomonym(artist, catalogueTitles, recording, library))
     ? null
     : { ...claim, scope: "artist" };
-
-const BRAZILIAN_FUNK_KEY = BRAZILIAN_FUNK_FAMILY.key;
 
 /**
  * Whether [recording]'s artist leans to Brazilian funk in the Library: another of the listener's
@@ -144,11 +166,83 @@ export const artistLeansToBrazilianFunk = (
   const own = recordingKeyOf({ ...recording, album: recording.album ?? null });
   return library.some(
     (known) =>
-      shareArtist(known.credit, recording.credit) &&
-      recordingKeyOf({ ...known, album: null }) !== own &&
-      known.genres.some((genre) => genreFamily(genre)?.key === BRAZILIAN_FUNK_KEY),
+      // The genre first: it is the cheapest to tell, and few songs have it.
+      known.genres.some(isBrazilianFunk) &&
+      sharesArtist(known.credit, recording.credit) &&
+      recordingKeyOf({ ...known, album: null }) !== own,
   );
 };
+
+const SOUNDTRACK_KEY = genreFamily("Soundtrack")!.key;
+
+/** [labels] that can be an artist's: "Soundtrack" says what one album is for, not how they sound. */
+export const artistLabelsOf = (labels: readonly string[]): string[] =>
+  labels.filter((label) => genreFamily(label)?.key !== SOUNDTRACK_KEY);
+
+/** The fewest of the listener's other songs by an artist that tell the artist's genre. */
+const ARTIST_SONGS = 2;
+
+/**
+ * What the listener's other songs ([library]) by [recording]'s first credited artist say its genre
+ * is: the commonest label of the family that at least half of them are in. Null for an uploader's
+ * credit, fewer than `ARTIST_SONGS` songs with a genre, or songs that don't agree on a family.
+ */
+export const librarySongsClaim = (
+  recording: Credited & { readonly album?: string | null },
+  library: readonly KnownSong[],
+  signals: BrazilianFunkSignals,
+): GenreClaim | null => {
+  const artist = genreArtistOf(recording);
+  if (artist === null) return null;
+  const own = recordingKeyOf({ ...recording, album: recording.album ?? null });
+  const songs = library.flatMap((known) => {
+    if (!sharesArtist(known.credit, artist)) return [];
+    if (recordingKeyOf({ ...known, album: null }) === own) return [];
+    const { genres, hints } = sourceGenreLabels(known.genres, signals);
+    const labels = artistLabelsOf(genres.length > 0 ? genres : hints);
+    return labels.length > 0 ? [labels] : [];
+  });
+  if (songs.length < ARTIST_SONGS) return null;
+  const count = (keysOf: (labels: readonly string[]) => readonly string[]) => {
+    const counts = new Map<string, number>();
+    for (const labels of songs)
+      for (const key of new Set(keysOf(labels))) counts.set(key, (counts.get(key) ?? 0) + 1);
+    return [...counts].sort((a, b) => b[1] - a[1]);
+  };
+  const familyOf = (label: string) => genreFamily(label)?.key ?? label;
+  const [family, inFamily] = count((labels) => labels.map(familyOf))[0]!;
+  if (inFamily * 2 < songs.length) return null;
+  const [label] = count((labels) => labels.filter((it) => familyOf(it) === family))[0]!;
+  return {
+    source: "library",
+    origin: "library-artist",
+    version: "library-artist/1",
+    rights: LIBRARY_RIGHTS,
+    scope: "artist",
+    genres: [label],
+  };
+};
+
+/**
+ * Brazilian funk for a song credited to an MC or a DJ, when a catalogue's [names] for it or its
+ * artist hold "Brasileira", or its artists lean to it in the Library ([leans]); null otherwise. A funk name
+ * alone isn't enough: it can be the American one.
+ */
+export const mcFunkClaim = (
+  recording: Credited,
+  names: readonly string[],
+  leans: boolean,
+): GenreClaim | null =>
+  creditsMcOrDj(recording.credit) && (leans || names.some((name) => /^brasileira$/iu.test(name)))
+    ? {
+        source: "names",
+        origin: "names",
+        version: "names/1",
+        rights: LIBRARY_RIGHTS,
+        scope: "artist",
+        genres: [BRAZILIAN_FUNK_FAMILY.name],
+      }
+    : null;
 
 /** What kind of derived work a title says it is. */
 export type DerivedWorkKind = "karaoke" | "mashup" | "piano" | "instrumental" | "cover";
@@ -190,7 +284,7 @@ const namesKnownSong = (recording: Credited, kind: DerivedWorkKind, known: Known
   const title = words(recording.title.replace(GUEST_NOTE, ""));
   const artists = splitCredit(known.credit).map(artistWords);
   const named = artists.filter((artist) => names(title, artist));
-  if (named.length === 0 && !shareArtist(known.credit, recording.credit)) return false;
+  if (named.length === 0 && !sharesArtist(known.credit, recording.credit)) return false;
   let rest = title;
   for (const artist of named) rest = rest.replace(artist, " ");
   rest = withoutNoise(rest);
@@ -226,7 +320,7 @@ export const derivedGenreClaims = (
       source: "library",
       origin: "original-song",
       version: DERIVED_VERSION,
-      rights: "The listener's own Library, on their own device.",
+      rights: LIBRARY_RIGHTS,
       scope: "recording",
       genres: known.genres,
     }));

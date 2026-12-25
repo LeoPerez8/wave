@@ -19,7 +19,7 @@ import type {
 } from "./discoverMixes.ts";
 import { mixLibrarySong, mixRecordingOf, mixSeedArtists } from "./discoverMixes.ts";
 import { isExplicit, type ExplicitFlag } from "./explicit.ts";
-import { genreMixLibraryFilterSteps, type GenreMixLibrary } from "./genreMixes.ts";
+import { genreMixLibraryFilterSteps, isNoiseSong, type GenreMixLibrary } from "./genreMixes.ts";
 import { identityKey } from "./library.ts";
 import type { MixKnownSongs } from "./mixKnownSongs.ts";
 import {
@@ -338,7 +338,8 @@ export function* discoverMixFamiliarPoolSteps<L extends DiscoverLibrarySong>(
     (a, b) => playsOf(b) - playsOf(a) || b.addedAt - a.addedAt,
   );
   for (const song of rest) {
-    addTrack(song);
+    // An artist's mix takes their songs, not their sleep noise.
+    if (seed.genre !== undefined || !isNoiseSong(song)) addTrack(song);
     yield;
   }
   if (streamMatches !== undefined) {

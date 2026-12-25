@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { createElement, useEffect } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
-import type { EntryAdder, QueueState } from "@wave/core";
+import type { EntryAdder, QueueState, UpNextMove } from "@wave/core";
 
 import {
   countingReanimated,
@@ -33,6 +33,16 @@ interface Scope {
   played?: string[];
   /** How many times Up Next's Clear ran. */
   cleared?: number;
+  /** How many times Added by you's Clear ran. */
+  clearedAdded?: number;
+  /** The list's scroll. */
+  scroll?: { get: () => number; set: (offset: number) => void };
+  /** The drag's auto-scroll, as the last render set it. */
+  frame?: (frame: { timeSincePreviousFrame: number }) => void;
+  /** Where the drag last scrolled the list to. */
+  scrolledTo?: number;
+  /** The moves drops asked for. */
+  moves?: UpNextMove[];
   list?: Record<string, unknown>;
   /** Up Next's adder cells (`useQueueAdders`); none by default. */
   adders?: { reserved: boolean; byKey: ReadonlyMap<string, EntryAdder> };
@@ -55,45 +65,61 @@ const nothing = (names: string) =>
     .map((name) => `export const ${name} = () => null;`)
     .join("\n");
 
-const [{ UpNextList }, { useSelectedTarget, currentSelection, startSelection, endSelectionOf }] =
-  await loadWithStubs<
-    [typeof import("./QueueView.tsx"), typeof import("../selection/selection.ts")]
-  >([import.meta.resolve("./QueueView.tsx"), import.meta.resolve("../selection/selection.ts")], {
-    ...nativeStubs(),
-    "react-native": stubModule(`
+const queueModules = [
+  import.meta.resolve("./QueueView.tsx"),
+  import.meta.resolve("../selection/selection.ts"),
+  import.meta.resolve("../lib/interactionCounts.ts"),
+] as const;
+const [
+  { UpNextList },
+  { useSelectedTarget, currentSelection, startSelection, endSelectionOf },
+  { interactionCounter },
+] = await loadWithStubs<
+  [
+    typeof import("./QueueView.tsx"),
+    typeof import("../selection/selection.ts"),
+    typeof import("../lib/interactionCounts.ts"),
+  ]
+>(queueModules, {
+  ...nativeStubs(),
+  "react-native": stubModule(`
       export const Text = "text", View = "view", Pressable = "pressable";
       export const StyleSheet = { hairlineWidth: 1, absoluteFill: {}, create: styles => styles };
       const window = { width: 400, height: 800 }, large = { ...window, fontScale: 2 };
       export const useWindowDimensions = () => (globalThis.waveFontScale === 2 ? large : window);
     `),
-    "react-native-reanimated": stubModule(`
+  "react-native-reanimated": stubModule(`
       export * from ${reanimated};
       import Animated from ${reanimated};
       export default Animated;
       export const useAnimatedReaction = () => {};
-      export const useFrameCallback = () => ({ setActive() {} });
-      export const scrollTo = () => {};
+      export const useFrameCallback = (frame) => { scope.frame = frame; return { setActive() {} }; };
+      // An animation ends at once, so a drop lands.
+      export const withTiming = (value, _config, done) => { done?.(true); return value; };
+      export const scrollTo = (_ref, _x, y) => { scope.scrolledTo = y; };
       import { useRef } from ${react};
       export const useAnimatedRef = () => useRef(null);
-      export { useSharedValue as useScrollOffset } from ${reanimated};
+      import { useSharedValue } from ${reanimated};
+      const scope = ${shared};
+      export const useScrollOffset = () => (scope.scroll = useSharedValue(0));
     `),
-    "react-native-worklets": stubModule(`
+  "react-native-worklets": stubModule(`
       export const scheduleOnUI = (work, ...args) => work(...args);
       export const scheduleOnRN = (work, ...args) => work(...args);
     `),
-    "react-native-gesture-handler": stubModule(`
+  "react-native-gesture-handler": stubModule(`
       export const GestureDetector = ({ children }) => children;
       export const usePanGesture = () => ({});
     `),
-    ...iconStubs({
-      IconArrowDown: "i",
-      IconArrowUp: "i",
-      IconMenu2: "i",
-      IconRepeat: "i",
-      IconRepeatOnce: "i",
-      IconX: "i",
-    }),
-    "@legendapp/list/reanimated": stubModule(`
+  ...iconStubs({
+    IconArrowDown: "i",
+    IconArrowUp: "i",
+    IconMenu2: "i",
+    IconRepeat: "i",
+    IconRepeatOnce: "i",
+    IconX: "i",
+  }),
+  "@legendapp/list/reanimated": stubModule(`
       import { createElement, memo } from ${react};
       // Every row drawn, as Legend List draws the ones on screen: each item through renderItem.
       // Like Legend List, a drawn row renders again only when its item or extraData changes.
@@ -110,7 +136,7 @@ const [{ UpNextList }, { useSelectedTarget, currentSelection, startSelection, en
           ListFooterComponent);
       };
     `),
-    "@/songs/SongRow": stubModule(`
+  "@/songs/SongRow": stubModule(`
       import { createElement } from ${react};
       const scope = ${shared};
       export const SongRow = (props) => {
@@ -120,31 +146,29 @@ const [{ UpNextList }, { useSelectedTarget, currentSelection, startSelection, en
         return createElement("view", null, accessory);
       };
     `),
-    "@/playback/hooks": stubModule(`
+  "@/playback/hooks": stubModule(`
       import { useSyncExternalStore } from ${react};
-      import { upNext } from ${core};
       const { queue } = ${shared};
       const subscribe = listener => { queue.listeners.add(listener); return () => queue.listeners.delete(listener); };
       export const useQueue = () => useSyncExternalStore(subscribe, () => queue.state);
-      export const useUpNextCount = () => useSyncExternalStore(subscribe, () => upNext(queue.state).length);
       export const useQueueContext = () => null;
       export const useQueueRepeat = () => "off";
       export const useQueueShuffle = () => false;
       export const useUpNextReshuffles = () => 0;
     `),
-    "@/playback/Queue": stubModule(`
+  "@/playback/Queue": stubModule(`
       const { queue } = ${shared};
       export const queueState = {
         get: () => queue.state,
         subscribe: listener => { queue.listeners.add(listener); return () => queue.listeners.delete(listener); },
       };
     `),
-    "@/localisation/localisation": stubModule(`
+  "@/localisation/localisation": stubModule(`
       import { catalogueOf } from ${core};
       const localisation = { language: "en", strings: catalogueOf("en") };
       export const useLocalisation = () => localisation;
     `),
-    "@/playback/MagicQueue": stubModule(`
+  "@/playback/MagicQueue": stubModule(`
       export const retryMagicBatch = () => {};
       export const useMagicBatchEmptySeed = () => null;
       export const useMagicBatchFailed = () => false;
@@ -153,36 +177,38 @@ const [{ UpNextList }, { useSelectedTarget, currentSelection, startSelection, en
       export const useMagicQueueLibraryOnly = () => false;
       export const useMagicQueueLabel = () => null;
     `),
-    "@/playback/actions": stubModule(`
+  "@/playback/actions": stubModule(`
       const scope = ${shared};
       export const cycleRepeat = () => {}, toggleShuffle = () => {};
       export const playQueueEntry = (key) => void (scope.played ??= []).push(key);
-      export const removeQueueEntries = () => {}, moveQueueEntry = async () => {};
+      export const removeQueueEntries = () => {};
+      export const moveQueueEntry = async (move) => { (scope.moves ??= []).push(move); };
+      export const clearAddedByYou = async () => { scope.clearedAdded = (scope.clearedAdded ?? 0) + 1; };
       export const clearUpNext = async () => { scope.cleared = (scope.cleared ?? 0) + 1; };
     `),
-    "@/playback/ActionsMenu": stubModule(`
+  "@/playback/ActionsMenu": stubModule(`
       const scope = ${shared};
       export const openQueuedSongActions = (trackId, options) => { scope.menu = options; };
     `),
-    "@/overlay/back": stubModule(`export const addScreenBackHandler = () => () => {};`),
-    "@/chrome/chrome": stubModule(`export const chrome = { selectionBar: 64, gap: 8 };`),
-    "@/library/sectionSongs": stubModule(`
+  "@/overlay/back": stubModule(`export const addScreenBackHandler = () => () => {};`),
+  "@/chrome/chrome": stubModule(`export const chrome = { selectionBar: 64, gap: 8 };`),
+  "@/library/sectionSongs": stubModule(`
       const scope = ${shared};
       export const songsWithIds = async (ids) => (scope.songs ? scope.songs(ids) : []);
     `),
-    "@/playback/actionTargets": stubModule(
-      `export const tracksTarget = (items) => ({ kind: "track", items });`,
-    ),
-    // A queued song with a numeric id is a Library song, whose row is read before it's a target;
-    // every other opens as an unsearched one.
-    "@/playback/songMenuTarget": stubModule(`
+  "@/playback/actionTargets": stubModule(
+    `export const tracksTarget = (items) => ({ kind: "track", items });`,
+  ),
+  // A queued song with a numeric id is a Library song, whose row is read before it's a target;
+  // every other opens as an unsearched one.
+  "@/playback/songMenuTarget": stubModule(`
       export const songMenuTarget = (trackId) =>
         /^\\d+$/.test(trackId)
           ? { kind: "library", id: Number(trackId) }
           : { kind: "unsearched", song: { trackId } };
     `),
-    "@/library/hooks": stubModule(`const none = []; export const useMissingSongs = () => none;`),
-    "@/collaboration/queueAdders": stubModule(`
+  "@/library/hooks": stubModule(`const none = []; export const useMissingSongs = () => none;`),
+  "@/collaboration/queueAdders": stubModule(`
       import { useSyncExternalStore } from ${react};
       const scope = ${shared};
       const none = { reserved: false, byKey: new Map() };
@@ -193,17 +219,17 @@ const [{ UpNextList }, { useSelectedTarget, currentSelection, startSelection, en
       // Read after the first render, as the real hook reads them from the Library.
       export const useQueueAdders = () => useSyncExternalStore(subscribe, () => scope.adders ?? none);
     `),
-    "./hooks": stubModule(`const none = new Map(); export const useQueueTracks = () => none;`),
-    "@/lib/renderCost": stubModule(`export const useRenderCost = () => {};`),
-    "@/motion/HeldScrollLock": stubModule(`export const heldAnimatedListScroll = () => null;`),
-    "@/perf/perf": stubModule(`
+  "./hooks": stubModule(`const none = new Map(); export const useQueueTracks = () => none;`),
+  "@/lib/renderCost": stubModule(`export const useRenderCost = () => {};`),
+  "@/motion/HeldScrollLock": stubModule(`export const heldAnimatedListScroll = () => null;`),
+  "@/perf/perf": stubModule(`
       export const useRenderCount = name => {
         if (name === "UpNextList") ${shared}.listRenders++;
       };
       export const usePerfVisible = () => {}, perfCount = () => {};
     `),
-    "@/theme/useThemeColor": stubModule(`export const useThemeColor = () => "#888888";`),
-    "@/catalog/CatalogLine": stubModule(`
+  "@/theme/useThemeColor": stubModule(`export const useThemeColor = () => "#888888";`),
+  "@/catalog/CatalogLine": stubModule(`
       import { createElement } from ${react};
       export const CatalogLine = (props) => createElement("catalogLine", props);
       // As the real one draws it: a header catalog line (pinned in catalog/sectionHead.test.ts).
@@ -211,21 +237,21 @@ const [{ UpNextList }, { useSelectedTarget, currentSelection, startSelection, en
         createElement("catalogLine", { header: true, children: label });
       export const SECTION_HEAD = 64;
     `),
-    "@/catalog/Hairline": stubModule(nothing("Hairline")),
-    "@/catalog/Skeletons": stubModule(nothing("TrackSkeletons")),
-    "@/components/RecommendationsFailed": stubModule(nothing("RecommendationsFailed")),
-    "@/components/IconButton": stubModule(nothing("IconButton")),
-    "@/components/TextButton": stubModule(`
+  "@/catalog/Hairline": stubModule(nothing("Hairline")),
+  "@/catalog/Skeletons": stubModule(nothing("TrackSkeletons")),
+  "@/components/RecommendationsFailed": stubModule(nothing("RecommendationsFailed")),
+  "@/components/IconButton": stubModule(nothing("IconButton")),
+  "@/components/TextButton": stubModule(`
       import { createElement } from ${react};
       export const TextButton = (props) => createElement("textButton", props);
     `),
-    "@/components/FloatingPill": stubModule(
-      `${nothing("FloatingPillLook")} export const FLOATING_PILL_ROOM = 64;`,
-    ),
-    "./Background": stubModule(nothing("Background")),
-    "./ShuffleMenu": stubModule(nothing("useShuffleControl")),
-    "./TrackHeader": stubModule(nothing("TrackHeader")),
-  });
+  "@/components/FloatingPill": stubModule(
+    `${nothing("FloatingPillLook")} export const FLOATING_PILL_ROOM = 64;`,
+  ),
+  "./Background": stubModule(nothing("Background")),
+  "./ShuffleMenu": stubModule(nothing("useShuffleControl")),
+  "./TrackHeader": stubModule(nothing("TrackHeader")),
+});
 
 /** A queue of ten songs, "k0" to "k9", playing the one at [index]. */
 const queueAt = (index: number, keys = [...Array(10).keys()].map((n) => `k${n}`)): QueueState => ({
@@ -416,6 +442,15 @@ test("Select on an Up Next row's menu checks it; then taps check rows, and no ro
     const row = (key: string) => scope().props![key]!;
     assert.notEqual(row("k2").accessory, undefined, "outside selection, a row has its X and grip");
 
+    scope().played = [];
+    interactionCounter.take();
+    (row("k3").onPress as (key: string) => void)("k3");
+    assert.deepEqual(scope().played, ["k3"], "a tap plays the song");
+    assert.deepEqual(
+      interactionCounter.take().map(({ kind, count }) => [kind, count]),
+      [["songTap", 1]],
+    );
+
     scope().menu = undefined;
     (row("k2").onLongPress as (key: string) => void)("k2");
     const onSelect = scope().menu?.onSelect;
@@ -431,6 +466,7 @@ test("Select on an Up Next row's menu checks it; then taps check rows, and no ro
     await act(() => (row("k3").onPress as (key: string) => void)("k3"));
     assert.equal(row("k3").checked, true, "a tap checks the row");
     assert.deepEqual(scope().played, [], "and plays nothing");
+    assert.deepEqual(interactionCounter.take(), [], "nor is it a song tap");
     const content = scope().list?.contentContainerStyle as { paddingBottom: number } | undefined;
     assert.ok((content?.paddingBottom ?? 0) >= 64, "the last rows clear the selection bar");
   } finally {
@@ -929,5 +965,220 @@ test("the Queue's first showing can scroll to where it opens, before its height 
     );
   } finally {
     await act(() => renderer?.unmount());
+  }
+});
+
+/** `queueAt(1, …)`'s k0 and k1, then [added] lined-up songs "k1000"…, then [rest] of the context's. */
+const withAdded = (added: number, rest: number): QueueState => {
+  const count = 2 + added + rest;
+  const lined = (at: number) => at >= 2 && at < 2 + added;
+  const queue = queueAt(
+    1,
+    Array.from({ length: count }, (_, at) => (lined(at) ? `k${998 + at}` : `k${at}`)),
+  );
+  return {
+    ...queue,
+    entries: queue.entries.map((entry, at) =>
+      lined(at) ? { ...entry, contextIndex: null } : entry,
+    ),
+  };
+};
+
+type Head = { kind: string; count?: number };
+const drawQueue = async (state: QueueState) => {
+  show(state);
+  let renderer: ReactTestRenderer | undefined;
+  await act(() => {
+    renderer = create(
+      createElement(UpNextList, { bottomInset: 0, ground: {} as never, paneTop: 0 }),
+    );
+  });
+  await drawAll();
+  return renderer!;
+};
+const heads = () =>
+  (scope().list!.data as Head[]).flatMap((row, at) =>
+    row.kind === "added" || row.kind === "bar" ? [[row.kind, row.count, at]] : [],
+  );
+
+test("Added by you heads the lined-up songs at the start of Up Next, and Up next the rest (#2804)", async () => {
+  const cases = [
+    // History's head and its one song come before; the headings stick in turn.
+    { state: withAdded(0, 5), heads: [["bar", 5, 2]] },
+    {
+      state: withAdded(1, 5),
+      heads: [
+        ["added", 1, 2],
+        ["bar", 5, 4],
+      ],
+    },
+    {
+      state: withAdded(40, 60),
+      heads: [
+        ["added", 40, 2],
+        ["bar", 60, 43],
+      ],
+    },
+    { state: withAdded(3, 0), heads: [["added", 3, 2]] },
+    { state: withAdded(0, 0), heads: [["bar", 0, 2]] },
+  ];
+  for (const { state, heads: expected } of cases) {
+    const renderer = await drawQueue(state);
+    try {
+      assert.deepEqual(heads(), expected);
+      assert.deepEqual(
+        scope().list!.stickyHeaderIndices,
+        expected.map(([, , at]) => at),
+      );
+      const list = scope().list!;
+      assert.equal(list.initialScrollOffset, 64 + 56, "it opens at the start of Up Next");
+      const songs = (list.data as { kind: string; entry?: { key: string }; index?: number }[])
+        .filter((row) => row.kind === "upNext")
+        .map((row) => [row.entry!.key, row.index]);
+      assert.deepEqual(
+        songs,
+        state.entries.slice(2).map((entry, index) => [entry.key, index]),
+      );
+      // The end of Up Next's room counts both headings, so it opens with History out of sight.
+      const size = list.getFixedItemSize as (row: unknown) => number;
+      const below = (list.data as unknown[])
+        .slice(2)
+        .reduce<number>((sum, row) => sum + size(row), 0);
+      const room = (list.ListFooterComponent as { props: { style: { minHeight: number } } }).props
+        .style.minHeight;
+      assert.equal(room, Math.max(0, 800 - below - 64));
+    } finally {
+      await act(() => renderer.unmount());
+    }
+  }
+});
+
+test("each heading has its own count and Clear, neither while selecting (#2804)", async () => {
+  const renderer = await drawQueue(withAdded(2, 5));
+  try {
+    const clears = () => renderer.root.findAll((node) => (node.type as unknown) === "textButton");
+    const labels = () => clears().map((clear) => clear.props.accessibilityLabel);
+    assert.deepEqual(labels(), ["Clear the songs you added", "Clear Up Next"]);
+    const names = renderer.root
+      .findAll((node) => (node.type as unknown) === "catalogLine")
+      .map((node) => [node.props.children, node.props.header]);
+    assert.deepEqual(names, [
+      ["History", true],
+      ["Added by you", true],
+      ["Up next", true],
+    ]);
+    scope().cleared = scope().clearedAdded = 0;
+    await act(() => (clears()[0]!.props.onPress as () => void)());
+    assert.deepEqual([scope().clearedAdded, scope().cleared], [1, 0]);
+    await act(() => (clears()[1]!.props.onPress as () => void)());
+    assert.deepEqual([scope().clearedAdded, scope().cleared], [1, 1]);
+
+    // One selection takes songs from both sides.
+    (scope().props!["k1000"]!.onLongPress as (key: string) => void)("k1000");
+    await act(() => scope().menu!.onSelect!());
+    await act(() => (scope().props!["k4"]!.onPress as (key: string) => void)("k4"));
+    assert.equal(scope().props!["k1000"]!.checked, true);
+    assert.equal(scope().props!["k4"]!.checked, true);
+    assert.deepEqual(labels(), []);
+  } finally {
+    await act(() => renderer.unmount());
+  }
+});
+
+test("a drag across Up next's heading lands where the row was dropped (#2804)", async () => {
+  type Drag = {
+    begin: (key: string, index: number, base: number) => void;
+    move: (distance: number) => void;
+    drop: (canceled: boolean) => void;
+    liftedY: { get: () => number };
+  };
+  /** Drags [key] by [distance] dp: the move it asks for, and the top it settled at. */
+  const dragged = async (state: QueueState, key: string, distance: number, scrolled = 0) => {
+    const renderer = await drawQueue(state);
+    const scroll = scope().scroll!;
+    const from = 64 + 56 + scrolled * 4;
+    scroll.set(from);
+    try {
+      const row = renderer.root.find(
+        (node) => (node.props as { shown?: { rowKey?: string } }).shown?.rowKey === key,
+      );
+      const { drag, index } = row.props as { drag: Drag; index: number };
+      scope().moves = [];
+      await act(() => drag.begin(key, index, 0));
+      // The list scrolls under a finger near its edge, then the finger moves the rest.
+      scroll.set(from + scrolled);
+      await act(() => drag.move(distance - scrolled));
+      await act(() => drag.drop(false));
+      const [move, ...more] = scope().moves!;
+      assert.deepEqual(more, []);
+      return { move, top: drag.liftedY.get() };
+    } finally {
+      await act(() => renderer.unmount());
+    }
+  };
+  // No section: rows 56 dp apart. k2 goes under k3.
+  assert.deepEqual(await dragged(withAdded(0, 5), "k2", 56), {
+    move: { key: "k2", after: "k3", before: "k4" },
+    top: 56,
+  });
+  // One song: past the 64 dp heading alone, it is right under it.
+  assert.deepEqual(await dragged(withAdded(1, 5), "k1000", 40), {
+    move: { key: "k1000", after: null, before: "k3", inside: false },
+    top: 64,
+  });
+  // The context's first joins above it.
+  assert.deepEqual(await dragged(withAdded(1, 5), "k3", -120), {
+    move: { key: "k3", after: null, before: "k1000", inside: true },
+    top: 0,
+  });
+  // A long section, dragged from deep in the rest into its middle and the other way.
+  const long = withAdded(40, 60);
+  assert.deepEqual(await dragged(long, "k52", -(30 * 56 + 64)), {
+    move: { key: "k52", after: "k1019", before: "k1020", inside: true },
+    top: 20 * 56,
+  });
+  assert.deepEqual(await dragged(long, "k1020", 30 * 56 + 64), {
+    move: { key: "k1020", after: "k52", before: "k53", inside: false },
+    top: 50 * 56 + 64,
+  });
+  // The same from a list scrolled down, which scrolls on under the finger.
+  assert.deepEqual(await dragged(long, "k1020", 30 * 56 + 64, 900), {
+    move: { key: "k1020", after: "k52", before: "k53", inside: false },
+    top: 50 * 56 + 64,
+  });
+  // Shuffled, right under the heading changes nothing, so the row goes back.
+  assert.deepEqual(await dragged({ ...withAdded(1, 5), shuffle: true }, "k1000", 40), {
+    move: undefined,
+    top: 0,
+  });
+});
+
+test("the sticky heading moves in the frame a drag scrolls the list", async () => {
+  // Legend List moves the heading by its own scroll value, which a scroll event reached a frame
+  // late: the heading rode up with the rows and jumped back at every step.
+  const renderer = await drawQueue(withAdded(0, 60));
+  try {
+    const { scrollOffset } = scope().list!.sharedValues as { scrollOffset: { get: () => number } };
+    const row = renderer.root.find(
+      (node) => (node.props as { shown?: { rowKey?: string } }).shown?.rowKey === "k2",
+    );
+    const { drag } = row.props as {
+      drag: {
+        begin: (key: string, index: number, base: number) => void;
+        move: (y: number) => void;
+      };
+    };
+    scope().scroll!.set(64 + 56);
+    await act(() => drag.begin("k2", 0, 0));
+    await act(() => drag.move(700));
+    for (let step = 0; step < 3; step++) {
+      const before = scope().scroll!.get();
+      scope().frame!({ timeSincePreviousFrame: 16 });
+      assert.ok(scope().scrolledTo! > before, "the drag scrolls the list");
+      assert.equal(scrollOffset.get(), scope().scrolledTo);
+    }
+    await act(() => drag.move(0));
+  } finally {
+    await act(() => renderer.unmount());
   }
 });

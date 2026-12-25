@@ -69,10 +69,10 @@ export function DownloadSongRow({
           accessibilityActions={accessibilityActions}
           onAccessibilityAction={onAccessibilityAction}
         >
-          <Text variant="body" weight={500}>
+          <Text variant="subheadline" weight={500}>
             {song.title}
           </Text>
-          <Text numberOfLines={1} variant="body" tone="secondary">
+          <Text numberOfLines={1} variant="footnote" tone="secondary">
             {artist}
           </Text>
           <Text variant="footnote" tone="secondary">

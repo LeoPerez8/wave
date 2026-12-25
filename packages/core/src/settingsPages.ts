@@ -35,7 +35,7 @@ export type SettingsPage =
 export type SettingsIcon =
   | "history"
   | "userCheck"
-  | "circleMinus"
+  | "thumbDown"
   | "books"
   | "palette"
   | "hand"
@@ -102,7 +102,7 @@ export const SETTINGS_PAGES = [
     page: "dislikedSongs",
     title: en.settings.pages.dislikedSongs,
     route: "/settings/disliked-songs",
-    icon: "circleMinus",
+    icon: "thumbDown",
   },
   {
     page: "lyricsAndTags",

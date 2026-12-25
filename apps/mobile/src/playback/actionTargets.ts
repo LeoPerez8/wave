@@ -1,15 +1,18 @@
 import {
   canFixSong,
   genreFamilyName,
+  shownGenre,
   groupSongs,
   joinArtists,
   queueSongTrackId,
   type ActionItem,
   type ItemKind,
+  type ListedFamily,
   type MixedSong,
   type PlaylistPlace,
   type PlaylistSong,
   type QueueSong,
+  type TakeOutPlace,
   type UnsearchedSong,
   pickStreamedAlbum,
   ytAlbumSongs,
@@ -25,6 +28,7 @@ import type { NativeYtSong } from "@/native/waveYtMusic";
 import type { AlbumRow, ArtistRow, GenreRow, PlaylistRow, SongRow } from "@wave/client";
 import {
   collectionSongIds,
+  genreSongs,
   itemSongs,
   playlistEntries,
   songsWithIds,
@@ -50,6 +54,11 @@ export interface LibraryTrackItem {
   readonly song: SongRow;
   /** Set in a playlist: offers Remove from Playlist. */
   readonly playlistItem?: PlaylistPlace | undefined;
+  /**
+   * Set on the page of a smart playlist songs can be taken out of, for a song that can be (Core's
+   * `takeOutKeyOf`): offers Remove from This Playlist, out of that one only.
+   */
+  readonly smartPlaylist?: TakeOutPlace | undefined;
   /** Its Up Next entry's key, set when checked in Up Next: offers Remove from Queue. */
   readonly queueKey?: string | undefined;
 }
@@ -118,13 +127,26 @@ export const targetStreamedArtistNames = (target: ActionItems): readonly string[
         : (item.ytSong.artists ?? []),
   );
 
+/** A genre family (#2856): its actions take the songs of all its [genres], each once. It has no id. */
+export type GenreFamilyItem = Pick<
+  ListedFamily<GenreRow>,
+  "name" | "sort" | "trackCount" | "genres"
+>;
+
+/** A genre, or a family of several, told apart by its `genres`. */
+export type GenreItem = GenreRow | GenreFamilyItem;
+
+/** The genres whose songs [item]'s actions take. */
+export const genreItemIds = (item: GenreItem): readonly number[] =>
+  "genres" in item ? item.genres.map((genre) => genre.id) : [item.id];
+
 /** The item type of each kind. */
 export interface ItemOf {
   readonly track: TrackItem;
   readonly album: AlbumRow;
   readonly artist: ArtistRow;
   readonly playlist: PlaylistRow;
-  readonly genre: GenreRow;
+  readonly genre: GenreItem;
   readonly mixed: MixedItem;
 }
 
@@ -222,6 +244,7 @@ const KIND_TRACK: KindInfo<TrackItem> = {
           artistIds: item.song.artistIds,
           favorite: favorites.has(item.song.id),
           inPlaylist: item.playlistItem !== undefined,
+          takesOut: item.smartPlaylist !== undefined,
           upNext: item.queueKey !== undefined,
           missing: item.song.path === null,
           fixable: canFixSong(item.song),
@@ -283,9 +306,9 @@ const KINDS: { readonly [K in ItemKind]: KindInfo<ItemOf[K]> } = {
     count: (count) => library().kindCounts.playlist(count),
   },
   genre: {
-    songs: (genre) => itemSongs("genres", genre.id),
+    songs: (genre) => genreSongs(genreItemIds(genre)),
     heading: (genre) => ({
-      title: genre.name,
+      title: shownGenre(genre, currentLocalisation().strings).name,
       subtitle: songCount(genre.trackCount),
       covers: undefined,
     }),
@@ -496,7 +519,10 @@ export const targetMarkSongs = (
 ): (() => Promise<readonly PlaylistSong[]>) | undefined => {
   if (target.kind !== "album" && target.kind !== "artist" && target.kind !== "genre") return;
   const { kind } = target;
-  const ids = target.items.map((item) => item.id);
+  const ids =
+    target.kind === "genre"
+      ? target.items.flatMap(genreItemIds)
+      : target.items.map((item) => item.id);
   return async () =>
     (await Promise.all(ids.map((id) => collectionSongIds(kind, id)))).flatMap((list) =>
       list.map((trackId): PlaylistSong => ({ source: "library", trackId })),
@@ -533,4 +559,9 @@ export const targetHeading = (target: ActionItems): Heading | undefined => {
 
 /** "12 songs", "3 albums": what a count of the target's items is called. */
 export const targetCount = (target: ActionItems): string =>
-  kindInfo(target).count(target.items.length);
+  kindInfo(target).count(
+    // A family counts as the genres it holds.
+    target.kind === "genre"
+      ? new Set(target.items.flatMap(genreItemIds)).size
+      : target.items.length,
+  );

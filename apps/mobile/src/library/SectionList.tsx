@@ -6,8 +6,9 @@ import type { LibrarySection } from "@/catalog/sections";
 import { EmptyState } from "@/components/EmptyState";
 import { useLocalisation } from "@/localisation/localisation";
 
-import { AlbumsList, ArtistsList, GenresList } from "./BrowseLists";
+import { AlbumsList, ArtistsList } from "./BrowseLists";
 import { FavoritesList } from "./FavoritesList";
+import { GenresList } from "./GenresList";
 import { PlaylistsList } from "./PlaylistsList";
 import { SongsList } from "./SongsList";
 

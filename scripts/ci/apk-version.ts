@@ -1,5 +1,5 @@
-// A repacked APK carries this run's app version, not its kept build's (docs/spec.md, Test
-// branch and prereleases): repack.sh unpacks the two files that hold it and this rewrites them.
+// A repacked APK carries this run's app version, not its kept build's (docs/spec.md, Build
+// and CI): repack.sh unpacks the two files that hold it and this rewrites them.
 //   node scripts/ci/apk-version.ts <app/build.gradle> <dir>
 // <dir> holds the kept APK's AndroidManifest.xml (compiled) and assets/app.config (Expo's
 // embedded app config, which expo-constants reads). Both are set to the versionCode and

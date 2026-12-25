@@ -3,7 +3,9 @@
  * the store tests run them against a real SQLite (`testDatabase.ts`).
  */
 import {
+  NOISE_FAMILY,
   UNKNOWN_ALBUM,
+  identityKey,
   leavingSongEntry,
   readStoredGenres,
   writePlaylistEntrySong,
@@ -282,6 +284,25 @@ export const selectVideoIds = (db: LibraryDatabase, ids: readonly number[]): Map
   );
 
 /**
+ * The recording key of each of the songs [ids] (Core's `recordingKey`), by song id; songs not
+ * keyed yet are left out. A song taken out of a smart playlist goes by it (Core's `smartTakenOut`).
+ */
+export const selectRecordingKeys = (
+  db: LibraryDatabase,
+  ids: readonly number[],
+): Map<number, string> =>
+  new Map(
+    chunks(ids).flatMap((some) =>
+      db
+        .select({ id: schema.tracks.id, key: schema.tracks.recordingKey })
+        .from(schema.tracks)
+        .where(and(inArray(schema.tracks.id, some), isNotNull(schema.tracks.recordingKey)))
+        .all()
+        .flatMap(({ id, key }) => (key === null ? [] : [[id, key] as const])),
+    ),
+  );
+
+/**
  * The Library's song of each of the recording keys [keys] (Core's
  * `recordingKey`), by key: one with a file on this phone ([playable]) before
  * a missing one; keys the Library lacks are left out. Another account's
@@ -472,7 +493,7 @@ export const selectLibraryHealthSongs = (db: LibraryDatabase, ids?: readonly num
 };
 
 const healthSongs = (db: LibraryDatabase, only?: SQL) => {
-  const { tracks, artists, albums, genres, artwork, videoOriginals } = schema;
+  const { tracks, artists, albums, genres, artwork, videoOriginals, trackGenreDecisions } = schema;
   return db
     .select({
       id: tracks.id,
@@ -484,6 +505,10 @@ const healthSongs = (db: LibraryDatabase, only?: SQL) => {
       albumId: tracks.albumId,
       durationMs: tracks.durationMs,
       genre: genres.name,
+      // What the genre pass offers in the tag's place, while the song has that tag.
+      genreReplacement: trackGenreDecisions.offer,
+      // The one it has beside its own, confirmed or probable (#2813).
+      besideGenre: trackGenreDecisions.genre,
       hasLyrics: tracks.hasLyrics,
       trackNumber: tracks.trackNumber,
       discNumber: tracks.discNumber,
@@ -506,6 +531,13 @@ const healthSongs = (db: LibraryDatabase, only?: SQL) => {
     .leftJoin(genres, eq(tracks.genreId, genres.id))
     .leftJoin(artwork, eq(tracks.artworkHash, artwork.hash))
     .leftJoin(videoOriginals, eq(tracks.videoId, videoOriginals.videoId))
+    .leftJoin(
+      trackGenreDecisions,
+      and(
+        eq(trackGenreDecisions.trackId, tracks.id),
+        sql`${trackGenreDecisions.own} IS coalesce(${tracks.genres}, ${genres.name})`,
+      ),
+    )
     .where(only === undefined ? hasFile : and(hasFile, only))
     .orderBy(...BY_TITLE)
     .all();
@@ -647,12 +679,18 @@ const deleteTracksWhere = (db: LibraryDatabase, which: SQL): void => {
   forgetTrackGenreCopies(db, ids);
 };
 
-/** Home's random grid needs every playable id, without decoding song metadata or history. */
+/** Home's random grid needs every playable id but sleep noise's, without decoding song metadata or history. */
 export const selectPlayableSongIds = (db: LibraryDatabase): number[] =>
   db
     .select({ id: schema.tracks.id })
     .from(schema.tracks)
-    .where(hasFile)
+    .where(
+      and(
+        hasFile,
+        sql`(${schema.tracks.genreId} IS NOT (SELECT id FROM genres WHERE key = ${identityKey(NOISE_FAMILY.name)})
+          OR ${schema.tracks.genreId} IS NULL)`,
+      ),
+    )
     .orderBy(schema.tracks.id)
     .all()
     .map((row) => row.id);

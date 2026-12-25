@@ -1,4 +1,5 @@
 import type { SongRow } from "@wave/client";
+import { withSmartSongTags, type SmartSongTags } from "@wave/client/db/smartRuleValues";
 import {
   localDay,
   madeForYouHomeCards,
@@ -8,6 +9,7 @@ import {
   type MadeForYouListening,
   type MadeForYouPlaylist,
   type MadeForYouThrowbacks,
+  type SmartSong,
 } from "@wave/core";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
@@ -15,6 +17,7 @@ import { shareReleaseCandidates } from "../playback/releaseCandidates";
 import { snapshotSection, useSnapshotted } from "@/home/homeSnapshot";
 import { useLastDefined } from "@/home/useLocalDay";
 import { dislikesReadNow, useDislikedSongs } from "@/library/dislikes";
+import { typedReleaseDates } from "@/library/typedReleaseDates";
 import { libraryQuery, useLibraryQuery } from "@/library/sharedQueries";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
@@ -31,18 +34,25 @@ import {
   libraryAlbumIds,
   madeForYouMoment,
   madeForYouPlaylistsOf,
+  needsMadeForYouListening,
+  needsSmartPlaylistSongs,
+  NO_LISTENING,
   onMadeForYouDay,
   readMadeForYouAdded,
   readMadeForYouListening,
-  readMadeForYouRows,
   readMadeForYouThrowbacks,
+  readSmartPlaylistFacts,
+  readSmartSongTags,
   sameFields,
   songsToRead,
   type MadeForYouLibrary,
   type MadeForYouSources,
 } from "./madeForYouInputs";
+import { readPickedRows } from "./pickedRows";
 import { keptReleasesForYouNow, useKeptReleasesForYou } from "./releasesForYou";
 import { smartPlaylistsShown } from "./smartPlaylistsShown";
+import { useTakenOutLists } from "./takenOut";
+import { useSmartRules } from "./smartRules";
 
 /** A smart playlist as the app draws it: Library songs, and YouTube Music's for one that streams. */
 export type SmartPlaylist = MadeForYouPlaylist<SongRow, NativeYtSong>;
@@ -69,7 +79,7 @@ const useChartCopies = (chart: MadeForYouSources["chart"]): ChartCopies | undefi
 };
 
 /** What Made for you reads first from the Library: Just arrived's songs and the new releases' albums. */
-type MadeForYouAdded = Pick<MadeForYouLibrary, "arrived" | "albums">;
+type MadeForYouAdded = Pick<MadeForYouLibrary, "arrived" | "arrivedKeys" | "albums">;
 
 /**
  * Made for you's Library read for the local [day]: the songs added since Just
@@ -114,11 +124,72 @@ export const madeForYouThrowbacksQuery = (day: string) =>
     readMadeForYouThrowbacks,
   );
 
+/**
+ * Every Library song's light row with its length for the local [day] (Core's `SmartSong`), its
+ * keys aside (`smartSongTagsQuery`): what the playlists that follow the owner's rules pick from,
+ * and what the rules editor counts. Re-read when songs, plays or stars change, and under a new
+ * key when the day or the release dates the owner typed ([typed], their revision) do.
+ */
+export const smartPlaylistSongsQuery = (day: string, typed = 0) =>
+  libraryQuery(
+    `home:madeForYou:smartSongs:${day}:${typed}`,
+    { tracks: true, plays: true, favorites: true },
+    readSmartPlaylistFacts,
+  );
+
+/**
+ * Every Library song's genre, album and artists' keys, which the genre, artist and album rules
+ * read: re-read only when songs change, never on a play or a star.
+ */
+export const smartSongTagsQuery = libraryQuery(
+  "home:madeForYou:smartTags",
+  { tracks: true },
+  readSmartSongTags,
+);
+
+/** A number for each set of typed release dates seen, so a query keyed by it reads them anew. */
+const typedRevisions = new WeakMap<object, number>();
+let typedRevision = 0;
+const revisionOf = (typed: object): number => {
+  let revision = typedRevisions.get(typed);
+  if (revision === undefined) typedRevisions.set(typed, (revision = ++typedRevision));
+  return revision;
+};
+
+/**
+ * Every Library song's light row with its keys (`smartPlaylistSongsQuery` and
+ * `smartSongTagsQuery`) while [needed]; undefined otherwise or first.
+ */
+export const useSmartPlaylistSongs = (needed: boolean): readonly SmartSong[] | undefined => {
+  const day = localDay(useMadeForYouMoment());
+  const typed = revisionOf(typedReleaseDates.useValue());
+  const query = useMemo(
+    () => (needed ? smartPlaylistSongsQuery(day, typed) : null),
+    [needed, day, typed],
+  );
+  const facts = useLastDefined(useLibraryQuery<readonly SmartSong[] | undefined>(query, undefined));
+  const tags = useLastDefined(
+    useLibraryQuery<ReadonlyMap<number, SmartSongTags> | undefined>(
+      needed ? smartSongTagsQuery : null,
+      undefined,
+    ),
+  );
+  return useMemo(
+    () =>
+      facts === undefined || tags === undefined
+        ? undefined
+        : (withSmartSongTags(facts, tags) as readonly SmartSong[]),
+    [facts, tags],
+  );
+};
+
 /** The full rows of the songs [ids] (sorted) that Core picked: Throwbacks' 25 a step and 100 more. */
 const madeForYouRowsQuery = (ids: readonly number[]) =>
-  libraryQuery(`home:madeForYou:rows:${ids.join(",")}`, { tracks: ids }, readMadeForYouRows(ids));
+  libraryQuery(`home:madeForYou:rows:${ids.join(",")}`, { tracks: ids }, readPickedRows(ids));
 
 const NO_IDS: readonly number[] = [];
+/** Stands for "no light rows needed", so the lists don't wait for them. */
+const NO_SMART_SONGS: readonly SmartSong[] = [];
 const NO_ROWS: ReadonlyMap<number, SongRow> = new Map();
 
 /** Ids that keep the array they had while they are the same ids, so a read keyed by them keeps its query. */
@@ -156,8 +227,8 @@ const stablePicked = stableIds();
 
 /** The songs whose full rows the rules need now (`songsToRead`). */
 const pickedNow = sharedLast(
-  (input: MadeForYouSources & Pick<MadeForYouLibrary, "listening" | "throwbacks">) =>
-    stablePicked(songsToRead(input, input.listening, input.throwbacks)),
+  (input: MadeForYouSources & Pick<MadeForYouLibrary, "listening" | "throwbacks" | "smartSongs">) =>
+    stablePicked(songsToRead(input, input.listening, input.throwbacks, input.smartSongs)),
 );
 
 /** The picked rows by id, one map per read shared by every screen. */
@@ -219,10 +290,17 @@ export const useMadeForYou = (): readonly SmartPlaylist[] | undefined => {
   const albumIds = albumIdsNow({ releases });
   const query = useMemo(() => madeForYouQuery(day, albumIds), [day, albumIds]);
   const added = useLastDefined(useLibraryQuery<MadeForYouAdded | undefined>(query, undefined));
-  const listeningQuery = useMemo(() => madeForYouListeningQuery(day), [day]);
-  const listening = useLastDefined(
+  const smartRules = useSmartRules();
+  // Not read while Forgotten favorites and Never played both follow the owner's rules.
+  const needsListening = needsMadeForYouListening({ smartRules });
+  const listeningQuery = useMemo(
+    () => (needsListening ? madeForYouListeningQuery(day) : null),
+    [day, needsListening],
+  );
+  const readListening = useLastDefined(
     useLibraryQuery<readonly MadeForYouListening[] | undefined>(listeningQuery, undefined),
   );
+  const listening = needsListening ? readListening : NO_LISTENING;
   const throwbacksQuery = useMemo(() => madeForYouThrowbacksQuery(day), [day]);
   const throwbacks = useLastDefined(
     useLibraryQuery<MadeForYouThrowbacks | undefined>(throwbacksQuery, undefined),
@@ -231,6 +309,7 @@ export const useMadeForYou = (): readonly SmartPlaylist[] | undefined => {
   const ytMusic = useYtMusicEnabled();
   const dislikedSongs = useDislikedSongs();
   const kept = useKeptGlobalChart();
+  const takenOut = useTakenOutLists();
   const sources: MadeForYouSources = {
     now,
     shown,
@@ -238,11 +317,22 @@ export const useMadeForYou = (): readonly SmartPlaylist[] | undefined => {
     dislikedSongs,
     releases,
     chart: ytMusic ? kept : null,
+    takenOut,
+    smartRules,
   };
+  const needsSmartSongs = needsSmartPlaylistSongs(sources);
+  const readSmartSongs = useSmartPlaylistSongs(needsSmartSongs);
+  // Undefined while the playlists with the owner's rules wait for every song's light row.
+  const smartSongs = needsSmartSongs ? readSmartSongs : NO_SMART_SONGS;
   const picked =
-    listening === undefined || throwbacks === undefined
+    listening === undefined || throwbacks === undefined || smartSongs === undefined
       ? undefined
-      : pickedNow({ ...sources, listening, throwbacks });
+      : pickedNow({
+          ...sources,
+          listening,
+          throwbacks,
+          smartSongs: needsSmartSongs ? smartSongs : undefined,
+        });
   const rows = usePickedRows(picked);
   const chartCopies = useChartCopies(sources.chart);
   useGlobalChartRead(ytMusic, day);
@@ -257,11 +347,13 @@ export const useMadeForYou = (): readonly SmartPlaylist[] | undefined => {
       : playlistsNow({
           ...sources,
           arrived: added.arrived,
+          arrivedKeys: added.arrivedKeys,
           albums: added.albums,
           listening,
           throwbacks,
           rows,
           chartCopies,
+          smartSongs: needsSmartSongs ? smartSongs : undefined,
         });
   useEffect(() => {
     if (playlists === undefined) return;

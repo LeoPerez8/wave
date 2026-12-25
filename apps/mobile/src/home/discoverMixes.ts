@@ -1,4 +1,4 @@
-import { currentLocalisation } from "@/localisation/localisation";
+import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 /** Discover's saved mix rows, built and reranked from ordered artist radios. */
 import {
   artistMixNeedsChartSteps,
@@ -7,6 +7,7 @@ import {
   discoverMixKeep,
   discoverMixesNewVideos,
   discoverMixCaption,
+  discoverMixName,
   discoverMixRowsToBuild,
   discoverMixesBuilt,
   homeMixBuildsDue,
@@ -276,7 +277,10 @@ setMixSlidersListener(reranker.rerank);
 const buildArtistMixes = (inputs: MixBuildInputs, avoid?: MixRefreshAvoid) =>
   Effect.gen(function* () {
     const library = inputs.library;
-    const pools = yield* withSimilar(yield* artistMixPools(library, avoid), similarOffline);
+    const pools = yield* withSimilar(
+      { ...(yield* artistMixPools(library, avoid)), profileOf: inputs.profiles.profileOf },
+      similarOffline,
+    );
     const needsChart = yield* runSteps(artistMixNeedsChartSteps(pools), recommendationTurnEffect);
     const seeds = yield* runSteps(
       artistMixSeedsSteps(
@@ -877,6 +881,15 @@ export const useDiscoverMix = (
     () => (enabled ? savedDiscoverMix(mixes, id, blend) : null),
     [enabled, mixes, id, blend],
   );
+};
+
+/** The mix [id]'s title as its page says it, whatever its level; null when none has that id, or with YT Music off. */
+export const useDiscoverMixTitle = (id: string | null): string | null => {
+  const { strings } = useLocalisation();
+  const enabled = useYtMusicEnabled();
+  const mixes = SECTIONS[mixSectionOfId(id ?? "")].saved.useValue();
+  const mix = enabled && id !== null ? mixes?.mixes.find((saved) => saved.id === id) : undefined;
+  return mix === undefined ? null : strings.discover.mixTitle(discoverMixName(mix.seed, strings));
 };
 
 /** Only buildable rows warm inputs on focus or when the owner adds one back. */

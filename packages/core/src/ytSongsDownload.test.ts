@@ -3,6 +3,7 @@ import { threadMs } from "./threadTime.ts";
 import { describe, test } from "node:test";
 
 import {
+  downloadRequestsOf,
   ytAlbumDownloadView,
   ytPlaylistDownload,
   ytPlaylistDownloadButton,
@@ -411,6 +412,21 @@ describe("downloading a playlist's unsearched entries", () => {
     assert.deepEqual(view.toCancel, ["touch", touchJob]);
     assert.equal(view.line, "Downloading · 0 of 1");
   });
+});
+
+test("cancelling a song an unsearched song's search found cancels that download, not one another list asked for", () => {
+  const found = { ...song("touch"), foundBySearch: true as const };
+  const cancels = (aliases: YtDownloadJournalJob["aliases"]) => {
+    const jobs = [job(touchJob, { aliases: aliases ?? [] })];
+    const album = ytSongsDownload([song("touch")], { inLibrary: nothingInLibrary, jobs }).toCancel;
+    assert.deepEqual(downloadRequestsOf(["touch"], jobs), album);
+    return album;
+  };
+  assert.deepEqual(cancels([found]), ["touch", touchJob]);
+  // Another result asked for elsewhere stays on the job.
+  assert.deepEqual(cancels([found, song("touch2")]), ["touch", touchJob]);
+  // An album asked for it before the search: the unsearched song's playlist keeps its download.
+  assert.deepEqual(cancels([song("touch")]), ["touch"]);
 });
 
 describe("a list's download in Portuguese", () => {

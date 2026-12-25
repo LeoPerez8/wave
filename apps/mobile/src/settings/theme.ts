@@ -12,10 +12,12 @@ import {
   removeSavedInk as withoutSavedInk,
   resetThemeChoice,
   resolveThemeChange,
+  restoreSavedInk,
   sameThemeChoice,
   saveInk,
   storedThemeOnStart,
   themeFor,
+  undoThemeReset,
   type Appearance,
   type AlertChoice,
   type ColourPickerPreview,
@@ -25,14 +27,16 @@ import {
   type ThemeChoice,
   type ThemeColors,
   type ThemeState,
+  type ThemeStateChange,
 } from "@wave/core";
 import { Storage } from "expo-sqlite/kv-store";
 import { Uniwind } from "uniwind";
 
 import { currentLocalisation } from "@/localisation/localisation";
-import { persistedSetting } from "@/lib/persistedSetting";
+import { keepSyncedSetting, persistedSetting, syncedSettingValue } from "@/lib/persistedSetting";
 import { WaveNative } from "@/native/waveNative";
 import { WavePlayer } from "@/native/wavePlayer";
+import { showUndoToast } from "@/overlay/undoToast";
 
 import { followAppearance, getAppearance } from "./appearance";
 import {
@@ -136,12 +140,12 @@ const themeState = (): ThemeState => ({ choice: theme.get(), icon: getLauncherIc
  * Makes `edit` to the colours, asking whether to change the icon when the new
  * colours would differ from this phone's icon. Dismissal keeps both as they
  * were. The answer applies `edit` to the colours as they are then, so a theme
- * pulled while the prompt was open stays.
+ * pulled while the prompt was open stays. Gives what changed, or null when nothing did.
  */
 const changeTheme = async (
   edit: (choice: ThemeChoice) => ThemeChoice,
   confirm: Confirm,
-): Promise<void> => {
+): Promise<ThemeStateChange | null> => {
   const asked = themeState();
   const change = launcherIconSwitch(
     asked.icon,
@@ -151,13 +155,16 @@ const changeTheme = async (
   );
   // No prompt: the new colours give the stored icon, so keeping it is the same as switching.
   const answer = change === null ? "alternative" : await confirm(change.warning);
-  if (answer === "dismiss") return;
+  if (answer === "dismiss") return null;
   const current = themeState();
   const result = resolveThemeChange(current, edit(current.choice), answer);
   setLauncherIcon(result.icon);
   const unchanged = sameThemeChoice(current.choice, result.choice);
   theme.set(result.choice);
   if (unchanged) apply(result.choice);
+  return unchanged && result.icon.id === current.icon.id
+    ? null
+    : { before: current, after: result };
 };
 
 /**
@@ -252,21 +259,53 @@ export const saveCustomInk = (group: InkGroup, hex: string): void =>
  * Applies a saved colour (a tap on its swatch), asking first when that
  * switches the icon. The custom swatch keeps its colour.
  */
-export const setSavedInk = (group: InkGroup, hex: string, confirm: Confirm): Promise<void> =>
-  leavesIcon(group)
-    ? Promise.resolve(theme.set(chooseSavedInk(theme.get(), group, hex)))
-    : changeTheme((choice) => chooseSavedInk(choice, group, hex), confirm);
+export const setSavedInk = async (
+  group: InkGroup,
+  hex: string,
+  confirm: Confirm,
+): Promise<void> => {
+  const edit = (choice: ThemeChoice) => chooseSavedInk(choice, group, hex);
+  if (leavesIcon(group)) theme.set(edit(theme.get()));
+  else await changeTheme(edit, confirm);
+};
 
-/** Takes a colour out of the group's saved colours; the colours in use stay. */
-export const removeSavedInk = (group: InkGroup, hex: string): void =>
-  theme.set(withoutSavedInk(theme.get(), group, hex));
+/** The theme choice as it is kept now: a Look's preview isn't part of it. */
+const keptChoice = (): ThemeChoice => readThemeChoice(syncedSettingValue(THEME_KEY));
+
+/**
+ * Takes a colour out of the group's saved colours; the colours in use stay. The toast's Undo puts
+ * it back in its place.
+ */
+export const removeSavedInk = (group: InkGroup, hex: string): void => {
+  const before = theme.get();
+  const after = withoutSavedInk(before, group, hex);
+  if (after === before) return;
+  theme.set(after);
+  void showUndoToast(currentLocalisation().strings.settings.colourRemoved, () => {
+    const kept = keptChoice();
+    const restored = restoreSavedInk(kept, before, group, hex);
+    if (restored !== kept) keepSyncedSetting(THEME_KEY, JSON.stringify(restored));
+  });
+};
 
 /**
  * Puts the shipped colours back, keeping the saved ones, asking first when the
- * stored icon isn't the shipped one.
+ * stored icon isn't the shipped one. The toast's Undo brings the colours and the icon back without
+ * asking, while they are still the shipped ones.
  */
-export const resetTheme = (confirm: Confirm): Promise<void> =>
-  changeTheme(resetThemeChoice, confirm);
+export const resetTheme = async (confirm: Confirm): Promise<void> => {
+  const change = await changeTheme(resetThemeChoice, confirm);
+  if (change === null) return;
+  void showUndoToast(currentLocalisation().strings.settings.defaultsRestored, () => {
+    const choice = keptChoice();
+    const restored = undoThemeReset({ choice, icon: getLauncherIcon(choice) }, change);
+    if (restored === null) return;
+    setLauncherIcon(restored.icon);
+    keepSyncedSetting(THEME_KEY, JSON.stringify(restored.choice));
+    // The icon alone may have changed, or a Look's preview may cover the colours.
+    showThemeIcon(restored.choice);
+  });
+};
 
 /** The persisted theme choice; re-renders when Settings changes it. */
 export const useThemeChoice = theme.useValue;

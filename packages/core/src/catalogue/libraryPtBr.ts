@@ -58,7 +58,6 @@ export const libraryPtBr: typeof libraryEn = {
   },
   tryAgain: "Tentar novamente",
   searching: "Buscando…",
-  reading: "Lendo…",
   loading: "Carregando…",
   loadingSongs: "Carregando músicas",
   loadingDetail: {
@@ -81,7 +80,14 @@ export const libraryPtBr: typeof libraryEn = {
       other: `${n(count)} músicas`,
     }),
   figure: (count: number): string => n(count),
-  genreSongsColumn: "Músicas",
+  familyCount: (count: number): string =>
+    plural("pt-BR", count, {
+      zero: `${n(count)} famílias`,
+      one: `${n(count)} família`,
+      other: `${n(count)} famílias`,
+    }),
+  seeGenres: "Ver gêneros",
+  seeFamilies: "Ver famílias",
   albumCount: (count: number): string =>
     plural("pt-BR", count, {
       zero: `${n(count)} álbuns`,
@@ -89,12 +95,6 @@ export const libraryPtBr: typeof libraryEn = {
       other: `${n(count)} álbuns`,
     }),
   minutes: (count: number): string => `${n(count)} min`,
-  albumTileLabel: (year: number | undefined, songs: number, minutes: number): string =>
-    [
-      ...(year === undefined ? [] : [String(year)]),
-      plural("pt-BR", songs, { one: `${n(songs)} música`, other: `${n(songs)} músicas` }),
-      plural("pt-BR", minutes, { one: `${n(minutes)} minuto`, other: `${n(minutes)} minutos` }),
-    ].join(", "),
   hours: (hours: number, minutes: number): string =>
     minutes === 0 ? `${n(hours)} h` : `${n(hours)} h ${n(minutes)} min`,
   atLeast: (length: string): string => `pelo menos ${length}`,
@@ -149,15 +149,10 @@ export const libraryPtBr: typeof libraryEn = {
   inLibrary: "Na Biblioteca",
   songs: "Músicas",
   loadingAlbums: "Carregando álbuns",
-  album: "Álbum",
-  single: "Single",
-  albumYear: (year: number): string => `Álbum · ${year}`,
   artistLabel: (name: string): string => `${artistPtBr(name)}, artista`,
   albumLabel: (title: string, artist: string): string =>
     `${albumPtBr(title)}, álbum de ${artistPtBr(artist)}`,
   songLabel: (title: string, artist: string): string => `${title}, música de ${artistPtBr(artist)}`,
-  coverLabel: (title: string, byline: string, detail: string): string =>
-    `${namePtBr(title)} de ${artistPtBr(byline)}, ${detail}`,
   viewCover: (title: string): string => `Ver capa de ${albumPtBr(title)}`,
   coverOf: (title: string): string => `Capa de ${albumPtBr(title)}`,
   playlistLabel: (name: string, detail: string): string => `${name}, playlist, ${detail}`,
@@ -233,7 +228,6 @@ export const libraryPtBr: typeof libraryEn = {
   done: "OK",
   selectionActions: "Ações da seleção",
   more: "Mais",
-  moreActions: "Mais ações",
   sortBy: "Ordenar por",
   sortButton: (sort: string): string => `Ordenar, ${sort}`,
   songSorts: {

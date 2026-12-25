@@ -12,7 +12,7 @@ import { describe, test } from "node:test";
  *   `getCanonicalLocales`, plus the `toLocale*` and `localeCompare` methods.
  *   `PluralRules`, `DisplayNames`, `ListFormat`, `RelativeTimeFormat`,
  *   `Locale`, `Segmenter`, `DurationFormat` and `supportedValuesOf` aren't there.
- * Core has the same guard. Comment lines are skipped, so they can name what's missing.
+ * The shared packages the phone bundles are read too. Core has the same guard. Comment lines are skipped, so they can name what's missing.
  */
 const MISSING_IN_HERMES =
   /\.(?:toSorted|toReversed|toSpliced)\(|\bIntl\.(?:PluralRules|DisplayNames|ListFormat|RelativeTimeFormat|Locale|Segmenter|DurationFormat|supportedValuesOf)\b/;
@@ -41,16 +41,19 @@ describe("The app on Hermes", () => {
   });
 
   test("runtime code never calls what Hermes lacks", () => {
-    const folder = new URL("./", import.meta.url);
-    const offenders = readdirSync(folder, { recursive: true, encoding: "utf8" })
-      .map((name) => name.replaceAll("\\", "/"))
-      .filter((name) => /\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name))
-      .flatMap((name) => {
-        const lines = readFileSync(new URL(name, folder), "utf8").split("\n");
-        return offendingLines(lines.join("\n")).map(
-          (line) => `${name}:${line}: ${lines[line - 1]!.trim()}`,
-        );
-      });
+    const root = new URL("../../../", import.meta.url);
+    const offenders = ["apps/mobile/src/", "packages/client/src/", "packages/core/src/"].flatMap(
+      (folder) =>
+        readdirSync(new URL(folder, root), { recursive: true, encoding: "utf8" })
+          .map((name) => folder + name.replaceAll("\\", "/"))
+          .filter((name) => /\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name))
+          .flatMap((name) => {
+            const lines = readFileSync(new URL(name, root), "utf8").split("\n");
+            return offendingLines(lines.join("\n")).map(
+              (line) => `${name}:${line}: ${lines[line - 1]!.trim()}`,
+            );
+          }),
+    );
     assert.deepEqual(offenders, []);
   });
 });

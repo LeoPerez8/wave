@@ -116,10 +116,12 @@ jobs:
             exit 1
           fi
           if [ "$base" != "$BASE_SHA" ]; then
-            # Allow only a complete forward comparison of documentation changes.
+            # Allow only a complete forward comparison of documentation changes, the spec
+            # left out: a test checks it (scripts/ci/spec.test.ts).
             safe="$(gh api "repos/$GITHUB_REPOSITORY/compare/$BASE_SHA...$base" --jq '
               .status == "ahead" and (.files | length > 0 and length < 300) and
-              all(.files[] | .filename, (.previous_filename // empty); startswith("docs/") or endswith(".md"))')"
+              all(.files[] | .filename, (.previous_filename // empty);
+                (startswith("docs/") or endswith(".md")) and (test("^docs/spec(/|[.]md$)") | not))')"
             if [ "$safe" != true ]; then
               echo "::error::Refresh the PR against $base and check again."
               exit 1
@@ -228,6 +230,8 @@ jobs:
       # Pushes the version bump and its tag; reads the merged PRs it counts.
       contents: write
       pull-requests: read
+      # Marks the bump as checked, which main asks of every commit.
+      statuses: write
     outputs:
       # The version bump's commit, or main's tip when nothing is released; empty off main.
       sha: ${{ steps.bump.outputs.sha }}

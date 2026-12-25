@@ -1,6 +1,6 @@
 /**
- * Discover's Magic Queue row as three pages of nine (docs/spec.md, "Discover's
- * Magic Queue carousel"), every page drawn by one rule from the row's pool
+ * Discover's Magic Queue row as three pages of nine (docs/spec.md, "Magic
+ * Queue's carousel"), every page drawn by one rule from the row's pool
  * (`MagicQueuePool`: the Library's songs with a file and the playlists' YT
  * Music entries): Discover's New music level sets each page's share of songs
  * never played, and its Popularity slider leans the pick towards hits or deep

@@ -55,7 +55,8 @@ const boundary = `data:text/javascript,${encodeURIComponent(`
   export const namedWork = () => (effect) => effect;
   export const withSearchTurn = (_kind, _query, read) => read;
   export const appRuntime = {};
-  export const hideFromReleasesForYou = () => {};
+  export const rereadHiddenReleasesForYou = async () => {};
+  export const offerUndo = async () => {};
 `)}`;
 const hooks = registerHooks({
   resolve(specifier, context, next) {

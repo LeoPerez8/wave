@@ -4,6 +4,8 @@ import {
   cardKeepsKeyboard,
   cardShowsHeading,
   fullRadius,
+  menuSheetPull,
+  settleMenuSheet,
   sheetSwipeCloses,
   veilRing,
   visibleHighlight,
@@ -12,6 +14,7 @@ import {
   MOTION_MS,
   RADIUS,
 } from "@wave/core";
+import * as Haptics from "expo-haptics";
 import {
   useCallback,
   useEffect,
@@ -609,22 +612,68 @@ function OverlayCard({
   const expanded = expandable && expandedId === entry.id;
   const reveal = useSharedValue(0);
   const travel = useSharedValue(grid.row);
+  // The sheet's height with its extra rows folded, read as it leaves that height. Only from rest:
+  // mid-fold, the height laid out last is still a taller one.
+  const reducedHeight = useSharedValue(0);
+  const restsReduced = useSharedValue(true);
+  // Whether the menu's list is scrolled off its top.
+  const scrolled = useSharedValue(false);
+  // Whether the drag is past the reduced height, so the haptic marks each pass down once.
+  const pulledToReduced = useSharedValue(false);
   const register = useCallback(
     (available: boolean) => {
       setExpandableId(available ? entry.id : null);
+      // The shell is reused, and a menu with no extra rows never says it left.
+      scrolled.set(false);
       if (!available) {
         setExpandedId(null);
         reveal.set(0);
+        restsReduced.set(true);
       }
     },
-    [entry.id, reveal],
+    [entry.id, reveal, restsReduced, scrolled],
   );
+  // A number of its own, for the sheet's worklets to capture.
+  const sheetMaxHeight = frame.maxHeight;
+  const leaveReduced = (): void => {
+    "worklet";
+    if (!restsReduced.get()) return;
+    reducedHeight.set(Math.min(shownHeight.get(), sheetMaxHeight));
+    restsReduced.set(false);
+  };
+  const menuDrag = (translationY: number) => {
+    "worklet";
+    return {
+      translationY,
+      reducedHeight: reducedHeight.get(),
+      extraHeight: travel.get(),
+      maxHeight: sheetMaxHeight,
+    };
+  };
   const settle = (open: boolean) => {
+    if (open) leaveReduced();
     setExpandedId(open ? entry.id : null);
-    reveal.set(withTiming(open ? 1 : 0, { duration: MOTION_MS.tap, easing: EASE }));
+    reveal.set(
+      withTiming(open ? 1 : 0, { duration: MOTION_MS.tap, easing: EASE }, (finished) => {
+        "worklet";
+        if (finished === true && !open) restsReduced.set(true);
+      }),
+    );
   };
   const endDrag = (translationY: number, velocityY: number, canceled: boolean): void => {
-    if (expandable && !expanded) {
+    if (expanded) {
+      const to = canceled
+        ? "expanded"
+        : settleMenuSheet(Object.assign(menuDrag(translationY), { velocityY }));
+      if (to === "closed") {
+        dismissOverlay(entry);
+        return;
+      }
+      settle(to === "expanded");
+      dragged.set(withTiming(0, { duration: MOTION_MS.tap, easing: EASE }));
+      return;
+    }
+    if (expandable) {
       // A short pull or an upward fling reveals the remaining rows.
       settle(!canceled && velocityY < 600 && (translationY <= -CELL * 5 || velocityY <= -600));
     }
@@ -635,6 +684,7 @@ function OverlayCard({
     // It carries on down from where the finger left it as it leaves.
     dismissOverlay(entry);
   };
+  const markReduced = (): void => void Haptics.selectionAsync();
   // One drag for the grabber and the heading (`SheetDragContext`): each makes its own gesture of
   // it, as a gesture is attached to one detector only, and both move the one sheet.
   const dragConfig: SheetDrag = {
@@ -643,13 +693,25 @@ function OverlayCard({
     failOffsetX: [-DRAG_SLOP, DRAG_SLOP],
     onUpdate: (event) => {
       "worklet";
+      if (expanded) {
+        const pull = menuSheetPull(
+          Object.assign(menuDrag(event.translationY), { scrolled: scrolled.get() }),
+        );
+        reveal.set(pull.reveal);
+        dragged.set(pull.lowered);
+        if (pull.reduced && !pulledToReduced.get()) scheduleOnRN(markReduced);
+        pulledToReduced.set(pull.reduced);
+        return;
+      }
       dragged.set(Math.max(0, event.translationY));
-      if (expandable && !expanded) {
+      if (expandable) {
+        if (event.translationY < 0) leaveReduced();
         reveal.set(Math.min(1, Math.max(0, -event.translationY / travel.get())));
       }
     },
     onDeactivate: (event) => {
       "worklet";
+      pulledToReduced.set(false);
       scheduleOnRN(endDrag, event.translationY, event.velocityY, event.canceled);
     },
   };
@@ -740,8 +802,6 @@ function OverlayCard({
   const veilStyle = useAnimatedStyle(() => ({
     opacity: idle ? (preview.get() ? 1 : 0) : Math.max(progress.get(), veilShown.get()),
   }));
-  // A number of its own, for the card's worklet to capture.
-  const sheetMaxHeight = frame.maxHeight;
   // A floating card fades in at its final size, with no zoom under its glass (#1647). A sheet
   // slides up from the bottom edge as it enters and down as it leaves, a drag adding to it.
   // Reduce motion shows either at once: Reanimated's timing follows the system setting.
@@ -931,7 +991,7 @@ function OverlayCard({
               <CardHeadingContext value={showsHeading}>
                 <SheetDragContext value={sheet ? dragConfig : null}>
                   <SheetExpansionContext
-                    value={sheet ? { register, expanded, reveal, travel } : null}
+                    value={sheet ? { register, expanded, reveal, travel, scrolled } : null}
                   >
                     <OverlayId value={entry.id}>
                       <OverlayContentHeight

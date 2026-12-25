@@ -188,6 +188,19 @@ describe("libraryHealth", () => {
   });
 });
 
+it("No Genre leaves out a song with a genre beside its missing tag, and the share follows", () => {
+  const songs = [
+    song(1, { genre: null }),
+    song(2, { genre: null, besideGenre: "Shoegaze" }),
+    song(3, { besideGenre: "Nu Metal" }),
+    // A tag Wave wrote wrongly still has its replacement offered.
+    song(4, { besideGenre: "Dance", genreReplacement: "Dance" }),
+  ];
+  const health = libraryHealth(songs);
+  assert.deepEqual(health.counts.genre.ids, [1, 4]);
+  assert.equal(health.percent, 50);
+});
+
 describe("Leave as Is", () => {
   it("marks one problem of one recording: out of that count and the share, the file untouched", () => {
     const songs = [song(1), song(2, { hasLyrics: false, genre: null })];
@@ -451,6 +464,17 @@ describe("a Fix run from Library Health", () => {
     assert.deepEqual(healthToFix(after, healthContext(ended, after, live)), ["cover"]);
     const downloaded = libraryHealth([...songs, song(9, { hasLyrics: false })]);
     assert.deepEqual(healthContext(ended, downloaded, live).lookedUp, []);
+  });
+
+  it("offers Fix again when a song already looked up gets a genre to replace its own", () => {
+    const before = libraryHealth([song(1, { genre: null })]);
+    const { state } = healthFixStarted(NO_HEALTH_RUN, before, ["genre"]);
+    const ended = healthRunEnded(state, before, "done");
+    assert.deepEqual(healthContext(ended, before, live).lookedUp, ["genre"]);
+    const found = libraryHealth([song(1, { genre: "Rock", genreReplacement: "Funk" })]);
+    const context = healthContext(ended, found, { ...live, running: false });
+    assert.equal(healthRow("genre", 1, context).action, "fix");
+    assert.deepEqual(healthToFix(found, context), ["genre"]);
   });
 
   it("stops on the row it was fixing, and a cancelled run leaves the rows as they were", () => {
