@@ -3999,15 +3999,22 @@ export {
   geniusLyricsSearchRequest,
   settleGeniusLyricsSearch,
   foundByLyrics,
+  playableGeniusHits,
   uniqueGeniusLyricsHits,
 } from "./geniusLyricsSearch.ts";
-export type { GeniusLyricsSearchRequest, GeniusLyricsSearchState } from "./geniusLyricsSearch.ts";
+export type {
+  GeniusHitFound,
+  GeniusLyricsSearchRequest,
+  GeniusLyricsSearchState,
+  PlayableGeniusHits,
+} from "./geniusLyricsSearch.ts";
 export {
   isLyricPhraseQuery,
   isQueryName,
   namedTopSource,
   queryNamesSong,
   queryNamesTitle,
+  queryNamesTitleOrNearly,
   queryNearlyNamesTitle,
   splitCoversAndRemixes,
   topNamedSong,

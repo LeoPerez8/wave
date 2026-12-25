@@ -8,6 +8,7 @@ import {
   geniusLyricsResultActions,
   resolveRecognizedSong,
   type Catalogue,
+  type GeniusHitFound,
   type GeniusLyricsHit,
   type GeniusLyricsResultAction,
   type RecognizedSong,
@@ -15,6 +16,7 @@ import {
   type RecognizeResultOptions,
   type RecognizeTrack,
   type YtSong,
+  type YtSongSearch,
 } from "@wave/core";
 
 import { resolveRecognition, type RecognitionLookup } from "./resolveRecognition.ts";
@@ -46,6 +48,55 @@ export const resolveGeniusHit = async <L extends RecognizeTrack, S extends YtSon
     if (unsearched.kind !== "resolved") throw new Error("A failed lookup always resolves");
     return unsearched.result;
   }
+};
+
+/** How many answers `rememberingLookup` keeps: a few searches' whole lists. */
+const REMEMBERED_ANSWERS = 100;
+
+/**
+ * [lookup] keeping its latest answered searches for the session, so a result looked up before it
+ * shows isn't searched again by its tap or long press. A failed or abandoned one isn't kept.
+ */
+export const rememberingLookup = <L extends RecognizeTrack, S extends YtSong>(
+  lookup: RecognitionLookup<L, S>,
+): RecognitionLookup<L, S> => {
+  const answers = new Map<string, YtSongSearch<S>>();
+  return {
+    ...lookup,
+    search: async (asker, query, signal, song) => {
+      const key = JSON.stringify([song.title, song.artists]);
+      const known = answers.get(key);
+      if (known !== undefined) return known;
+      const answer = await lookup.search(asker, query, signal, song);
+      if (answer?.ok === true) {
+        answers.set(key, answer);
+        if (answers.size > REMEMBERED_ANSWERS) answers.delete(answers.keys().next().value!);
+      }
+      return answer;
+    },
+  };
+};
+
+/**
+ * Looks [hit]'s song up on YT Music before Search shows it, for a hit the Library is known to lack:
+ * it reads nothing from the Library, and gives way to searches someone tapped for.
+ */
+export const findGeniusHit = async <L extends RecognizeTrack, S extends YtSong>(
+  lookup: RecognitionLookup<L, S>,
+  hit: GeniusLyricsHit,
+  signal: AbortSignal,
+): Promise<GeniusHitFound> => {
+  const background: RecognitionLookup<L, S> = {
+    ytMusic: lookup.ytMusic,
+    library: () => Promise.resolve([]),
+    search: (_asker, query, own, song) => lookup.search("lyricResults", query, own, song),
+  };
+  const result = await resolveGeniusHit(background, hit, signal);
+  return playableOf(result) !== null
+    ? "playable"
+    : result.kind === "unavailable"
+      ? "missing"
+      : "failed";
 };
 
 /** A song the menu plays: the Library track or the streamed song. */

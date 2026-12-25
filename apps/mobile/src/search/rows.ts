@@ -1,11 +1,14 @@
 import {
   catalogueOf,
   formatNumber,
+  foundByLyrics,
   GENIUS_LYRICS_SEARCH_PREVIEW,
   isAskedVersion,
   isLyricPhraseQuery,
+  isQueryName,
   joinArtists,
   queryNamesTitle,
+  queryNamesTitleOrNearly,
   recordingMatches,
   namedTopSource,
   searchKindOrder,
@@ -79,7 +82,8 @@ export type ResultRow =
       readonly key: string;
       readonly status: "signedOut" | "offline" | "failed";
     }
-  | { readonly type: "moreLyrics"; readonly key: string; readonly total: number }
+  /** Lyrics' "Show all"; [total] is null while songs Genius found are still to be looked up. */
+  | { readonly type: "moreLyrics"; readonly key: string; readonly total: number | null }
   | {
       readonly type: "hit";
       readonly key: string;
@@ -148,12 +152,21 @@ const PREVIEW: Readonly<Record<SearchKind, number>> = {
 };
 const LYRIC_PREVIEW = 5;
 
+/** What Genius adds to Lyrics: the songs found to play, whether more wait to be looked up, or why none. */
+interface OnlineLyrics {
+  readonly hits: readonly GeniusLyricsHit[];
+  readonly more: boolean;
+  readonly status: "signedOut" | "offline" | "failed" | null;
+}
+
+const NO_ONLINE_LYRICS: OnlineLyrics = { hits: [], more: false, status: null };
+
 const lyricRows = (
   hits: readonly LocalLyricsHit[],
-  geniusHits: readonly GeniusLyricsHit[],
+  { hits: geniusHits, more, status: onlineStatus }: OnlineLyrics,
   expanded: boolean,
   language: AppLanguage,
-  onlineStatus: "signedOut" | "offline" | "failed" | null,
+  section: "lyrics" | "lyricsOnline" = "lyrics",
 ): ResultRow[] => {
   if (hits.length === 0 && geniusHits.length === 0 && onlineStatus === null) return [];
   const shown = expanded ? hits : hits.slice(0, LYRIC_PREVIEW);
@@ -162,8 +175,8 @@ const lyricRows = (
   return [
     {
       type: "heading",
-      key: "heading:lyrics",
-      label: `${catalogueOf(language).playbackText.lyricsSearchSection} · ${formatNumber(language, total)}`,
+      key: `heading:${section}`,
+      label: `${catalogueOf(language).playbackText[section === "lyrics" ? "lyricsSearchSection" : "lyricsOnline"]} · ${formatNumber(language, total)}`,
     },
     ...shown.map((hit) => ({
       type: "lyric" as const,
@@ -184,8 +197,8 @@ const lyricRows = (
             status: onlineStatus,
           },
         ]),
-    ...(shown.length < hits.length || shownGenius.length < geniusHits.length
-      ? [{ type: "moreLyrics" as const, key: "more:lyrics", total }]
+    ...(shown.length < hits.length || shownGenius.length < geniusHits.length || (more && !expanded)
+      ? [{ type: "moreLyrics" as const, key: `more:${section}`, total: more ? null : total }]
       : []),
   ];
 };
@@ -251,7 +264,11 @@ export const namedSongOnTop = (
   const songs = results.groups.find((group) => group.kind === "song")?.items ?? [];
   const describe = (hit: SearchHit): NamedSong =>
     hit.kind === "song" ? namedLibrarySong(hit.song) : { title: "", artists: [] };
-  const named = topNamedSong(query, songs, describe);
+  const named = topNamedSong(query, songs, describe, () => results.top?.name ?? null);
+  // What is called exactly what was typed stays over a copy named a letter off, or not at all.
+  const exactTop = results.top !== null && isQueryName(query, results.top.name);
+  if (libraryCopy !== null && exactTop && !queryNamesTitle(query, namedLibrarySong(libraryCopy)))
+    return results;
   if (libraryCopy !== null && (named === null || !isAskedVersion(query, describe(named)))) {
     const listed = songs.find((hit) => hit.kind === "song" && hit.song.id === libraryCopy.id);
     if (listed !== undefined) return listed === results.top ? results : { ...results, top: listed };
@@ -292,25 +309,47 @@ const topNamedBy = (
   if (
     top !== null &&
     namedInLibrary !== null &&
-    queryNamesTitle(query, namedInLibrary) &&
+    queryNamesTitleOrNearly(query, namedInLibrary) &&
     recordingMatches(top, namedInLibrary)
   )
     return "library";
   const ytTop = yt?.top?.kind === "song" ? yt.top.song : null;
   const source = namedTopSource(query, top === null ? null : namedLibrarySong(top), ytTop);
-  return source === "online" ? "yt" : source;
+  if (source !== "online") return source;
+  // A name one letter off never displaces a Library artist or album called exactly that.
+  const nearOnly = ytTop !== null && !queryNamesTitle(query, ytTop);
+  return nearOnly && results.top !== null && isQueryName(query, results.top.name) ? null : "yt";
 };
 
-/**
- * Whether Search's top result is a song [query] names by its title, with or without its artist
- * (#1470, #1813): then the query isn't a lyric phrase, so Lyrics follow Songs and Genius isn't
- * asked.
- */
-export const namesTopSong = (
+/** Whether the album on top, when no song is named, is one [query] names by its title. */
+const namesTopAlbum = (
   results: SearchResults<SearchHit>,
   yt: YtSectionView<NativeYtSong> | null,
   query: string,
-): boolean => topNamedBy(results, yt, query) !== null;
+): boolean => {
+  const { top } = results;
+  const ytTop = yt?.top ?? null;
+  const album: NamedSong | null =
+    top !== null
+      ? top.kind === "album"
+        ? { title: top.album.title, artists: [top.album.albumArtist] }
+        : null
+      : ytTop?.kind === "album"
+        ? ytTop.album
+        : null;
+  return album !== null && queryNamesTitleOrNearly(query, album);
+};
+
+/**
+ * Whether Search's top result is a song or an album [query] names by its title, with or without
+ * its artist and maybe one letter off (#1470, #1813, #2882): then the query isn't a lyric phrase,
+ * so Lyrics follow Songs and Genius isn't asked.
+ */
+export const namesTopResult = (
+  results: SearchResults<SearchHit>,
+  yt: YtSectionView<NativeYtSong> | null,
+  query: string,
+): boolean => topNamedBy(results, yt, query) !== null || namesTopAlbum(results, yt, query);
 
 /** A song row's track, as Core's `searchLeadSong` compares the Top Result with Songs'. */
 const songIdentity = (row: ResultRow): string | null =>
@@ -426,6 +465,30 @@ const streamedLookup = (song: NativeYtSong) => ({
 const lyricSongsOf = (hits: readonly LocalLyricsHit[]) =>
   hits.map((hit) => (hit.source === "library" ? hit.song : streamedLookup(hit.song)));
 
+/**
+ * The Genius [hits] worth looking up for [query] (#2882): found by their lyrics rather than their
+ * title, and not a song Search already shows in Lyrics or, with [songsShown], in Songs.
+ */
+export const geniusCandidates = (
+  query: string,
+  hits: readonly GeniusLyricsHit[],
+  results: SearchResults<SearchHit>,
+  placed: readonly PlacedYtSong[],
+  lyrics: readonly LocalLyricsHit[],
+  songsShown: boolean,
+): readonly GeniusLyricsHit[] => {
+  if (hits.length === 0) return hits;
+  const songs = songsShown
+    ? [
+        ...songResults(results),
+        ...songParts(results, placed, query).placed.map((row) =>
+          row.source === "library" ? row.track : streamedLookup(row.song),
+        ),
+      ]
+    : [];
+  return uniqueGeniusLyricsHits(foundByLyrics(query, hits), [...lyricSongsOf(lyrics), ...songs]);
+};
+
 export const playableLineTime = (hit: LocalLyricsHit) =>
   lyricResultTime({
     timeMs: hit.timeMs,
@@ -478,7 +541,7 @@ const FILTER_KINDS = { songs: "song", albums: "album", artists: "artist" } as co
  * group nothing in which matches the query (YT Music's artists for a song
  * title) comes after those that match. The
  * top result is the Library's best match, else YT Music's best; YT Music's song
- * the query names by its title (`namesTopSong`) comes before a Library top result
+ * the query names by its title (`topNamedBy`) comes before a Library top result
  * that isn't one, or is a version the query didn't ask for, and such a query puts
  * Lyrics after Songs. [placed] are
  * YT Music's songs kept in place for the visit: one whose download finished
@@ -491,6 +554,8 @@ const FILTER_KINDS = { songs: "song", albums: "album", artists: "artist" } as co
  * hidden, and none is the top result (#1812). With filter pills on ([sections], Core's
  * `searchFilterSections`), it is one section per pill instead, each its full list, with no
  * top result and no playlists or genres (#1815). A song on top owns its matching line (#2513).
+ * Genius's songs ([geniusLyrics], those found to play; [moreGenius] when others wait to be looked
+ * up) have no line to show, so they follow Songs, in a section of their own (#2882).
  */
 export const searchLayout = (
   results: SearchResults<SearchHit>,
@@ -507,11 +572,15 @@ export const searchLayout = (
   sections: readonly SearchFilter[] = [],
   parts: SongParts = songParts(results, placed, query),
   currentLines = true,
+  moreGenius = false,
 ) => {
   const rows: ResultRow[] = [];
   const filtered = sections.length > 0;
   const named = topNamedBy(results, yt, query);
-  const lyricsFirst = isLyricPhraseQuery(query, named !== null);
+  const lyricsFirst = isLyricPhraseQuery(
+    query,
+    named !== null || namesTopAlbum(results, yt, query),
+  );
   const ytArtists = yt?.artists ?? NO_YT_ARTISTS;
   const ytAlbums = yt?.albums ?? NO_YT_ALBUMS;
   const ytSongRow = (song: NativeYtSong, top: boolean): ResultRow => ({
@@ -620,7 +689,7 @@ export const searchLayout = (
       total: (group?.total ?? 0) + extra.length,
     };
   };
-  const lyricSection = (): ResultRow[] => {
+  const lyricParts = () => {
     const shown = selectable;
     const ids = new Set(shown.map(songIdentity));
     const visible = matches.filter((match) => !ids.has(match.id)).map((match) => match.hit);
@@ -637,19 +706,19 @@ export const searchLayout = (
                   : [],
             ),
           ]);
-    return lyricRows(
-      visible,
-      genius,
-      lyricsExpanded || filtered,
-      language,
-      lyricsFirst || filtered ? onlineStatus : null,
-    );
+    const online: OnlineLyrics = {
+      hits: genius,
+      more: moreGenius,
+      status: lyricsFirst || filtered ? onlineStatus : null,
+    };
+    return { visible, online };
   };
   // With filter pills on: one section per pill, each its full list, and no top result (#1815).
   if (filtered) {
     for (const section of sections) {
       if (section === "lyrics") {
-        rows.push(...lyricSection());
+        const { visible, online } = lyricParts();
+        rows.push(...lyricRows(visible, online, true, language));
         continue;
       }
       if (section === "coversAndRemixes") {
@@ -691,7 +760,12 @@ export const searchLayout = (
       hit: line,
     });
   }
-  if (lyricsFirst) rows.push(...lyricSection());
+  const { visible, online } = lyricParts();
+  const ownLyrics = lyricRows(visible, NO_ONLINE_LYRICS, lyricsExpanded, language);
+  const onlineLyrics = lyricRows([], online, lyricsExpanded, language, "lyricsOnline");
+  // Lines found on this device come first for a phrase; Genius's songs always follow Songs.
+  if (lyricsFirst) rows.push(...ownLyrics);
+  const afterSongs = lyricsFirst ? onlineLyrics : [...ownLyrics, ...onlineLyrics];
   const afterTopResult = rows.length;
   // Groups go by their best match, the Library's or YT Music's (Core's `searchKindOrder`).
   const candidates: SearchEntry[] = [
@@ -730,10 +804,9 @@ export const searchLayout = (
       rows.push({ type: "more", key: `more:${group.kind}`, kind: group.kind, total });
     else if (shown.length < total)
       rows.push({ type: "capped", key: `capped:${group.kind}`, shown: shown.length, total });
-    if (group.kind === "song" && !lyricsFirst) rows.push(...lyricSection());
+    if (group.kind === "song") rows.push(...afterSongs);
   }
-  if (!lyricsFirst && !groups.some((group) => group.kind === "song"))
-    rows.splice(afterTopResult, 0, ...lyricSection());
+  if (!groups.some((group) => group.kind === "song")) rows.splice(afterTopResult, 0, ...afterSongs);
   if (yt !== null && yt.playlists.length > 0)
     rows.push(...ytNoteRows(yt, language), ...communityPlaylistRows(yt.playlists, language));
   const [, first, under] = rows;

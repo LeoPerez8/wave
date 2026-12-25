@@ -483,7 +483,10 @@ const ytTop = <S extends YtSong>(
     })),
   ];
   let ranked: Entry | null | undefined;
-  const bestEntry = (): Entry | null => (ranked ??= createSearchIndex(entries).search(query).top);
+  const bestEntry = (): Entry | null => {
+    if (ranked === undefined) ranked = createSearchIndex(entries).search(query).top;
+    return ranked;
+  };
   const named = topNamedSong(
     query,
     shown.songs,

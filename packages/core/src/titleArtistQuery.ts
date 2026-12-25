@@ -112,6 +112,10 @@ export const queryNamesTitle = (query: string, song: NamedSong): boolean =>
 export const queryNearlyNamesTitle = (query: string, song: NamedSong): boolean =>
   wordsOf(query).length >= LYRIC_PHRASE_WORDS && naming(query, song, true) !== null;
 
+/** Whether [query] names [song] by its title, as written or one letter off. */
+export const queryNamesTitleOrNearly = (query: string, song: NamedSong): boolean =>
+  queryNamesTitle(query, song) || queryNearlyNamesTitle(query, song);
+
 /** Whether [query] is [name] as typed, but for case, accents and punctuation. */
 export const isQueryName = (query: string, name: string): boolean =>
   normalizeSearchText(query) === normalizeSearchText(name);
@@ -131,7 +135,7 @@ export const topNamedSong = <S>(
   bestName: () => string | null = () => null,
 ): S | null => {
   const all = [...songs];
-  for (const names of [queryNamesTitle, queryNearlyNamesTitle]) {
+  const firstNamed = (names: typeof queryNamesTitle): S | null => {
     let first: S | null = null;
     for (const song of all) {
       const named = describe(song);
@@ -139,11 +143,14 @@ export const topNamedSong = <S>(
       if (isAskedVersion(query, named)) return song;
       first ??= song;
     }
-    if (first !== null) return first;
-    const best = names === queryNamesTitle ? bestName() : null;
-    if (best !== null && isQueryName(query, best)) return null;
-  }
-  return null;
+    return first;
+  };
+  const exact = firstNamed(queryNamesTitle);
+  if (exact !== null) return exact;
+  const near = firstNamed(queryNearlyNamesTitle);
+  if (near === null) return null;
+  const best = bestName();
+  return best !== null && isQueryName(query, best) ? null : near;
 };
 
 /**

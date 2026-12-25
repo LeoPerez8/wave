@@ -5,9 +5,11 @@ import {
   geniusLyricsSearchRequest,
   isLyricPhraseQuery,
   namedTopSource,
+  playableGeniusHits,
   queryNamesSong,
   queryNearlyNamesTitle,
   topNamedSong,
+  type GeniusHitFound,
 } from "./index.ts";
 
 const tryMyLuck = { title: "Try My Luck", artists: ["WayV"] };
@@ -144,4 +146,41 @@ test("Genius's songs titled as typed weren't found by their lyrics", () => {
     foundByLyrics("strange than heaven", hits).map(({ id }) => id),
     [3],
   );
+});
+
+test("only Genius's songs that play show, joining at the end as they're found", () => {
+  const hits = Array.from({ length: 8 }, (_, index) => ({
+    id: index + 1,
+    title: "Song",
+    artist: "Artist",
+    credit: "Artist",
+    url: "https://genius.com/1",
+    artworkUrl: null,
+  }));
+  const split = (
+    found: Readonly<Record<number, GeniusHitFound>>,
+    options: { all?: boolean; library?: number; mayAsk?: boolean } = {},
+  ) => {
+    const answer = playableGeniusHits(hits, {
+      found: ({ id }) => found[id],
+      all: options.all ?? false,
+      inLibrary: ({ id }) => id === options.library,
+      mayAsk: options.mayAsk ?? true,
+    });
+    const ids = (list: readonly { readonly id: number }[]) => list.map(({ id }) => id);
+    return { ...answer, hits: ids(answer.hits), wanted: ids(answer.wanted) };
+  };
+  const nothing = { hits: [], wanted: [], more: false, failed: false };
+  assert.deepEqual(split({}), { ...nothing, wanted: [1, 2, 3, 4, 5], more: true });
+  // The third plays, but waits for the second so it isn't pushed down later.
+  const waiting = split({ 1: "playable", 3: "playable" });
+  assert.deepEqual([waiting.hits, waiting.wanted], [[1], [2, 4, 5]]);
+  // Missing songs give their places to the next, so later ones never become unreachable.
+  const gone = { 1: "missing", 2: "missing", 3: "missing", 4: "missing", 5: "missing" } as const;
+  assert.deepEqual(split(gone), { ...nothing, wanted: [6, 7, 8] });
+  assert.deepEqual(split({ 1: "playable" }, { all: true }).wanted, [2, 3, 4, 5, 6, 7, 8]);
+  // Failures keep theirs: a dead connection isn't asked for the whole list.
+  const down = { 1: "failed", 2: "failed", 3: "failed", 4: "failed", 5: "failed" } as const;
+  assert.deepEqual(split(down), { ...nothing, more: true, failed: true });
+  assert.deepEqual(split({}, { library: 7, mayAsk: false }), { ...nothing, hits: [7] });
 });
