@@ -1,8 +1,7 @@
+import type { PeriodUnit as Unit } from "../smartRuleKinds.ts";
 import type { smartRulesEn } from "./smartRulesEn.ts";
 import { namePtBr } from "./untaggedPtBr.ts";
 import { smartSongRulesPtBr } from "./smartSongRulesPtBr.ts";
-
-type Unit = "day" | "week" | "month" | "year";
 
 const NOMES: Readonly<Record<Unit, readonly [string, string]>> = {
   day: ["dia", "dias"],

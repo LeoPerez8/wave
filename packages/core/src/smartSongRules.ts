@@ -18,6 +18,7 @@ import {
   type FieldDefinition,
   type ValueKind,
 } from "./smartRuleKinds.ts";
+import { isRecord } from "./storedJson.ts";
 import { typedReleaseDateOf, type ReleaseKeySong } from "./typedReleaseDate.ts";
 
 /** Two years, the first no later than the second: Release date between them, both included. */
@@ -110,13 +111,12 @@ const MAX_PLAYS = 100_000;
 const isYear = (value: unknown): value is number => isWhole(value, 1000, MAX_YEAR);
 
 const readYears = (value: unknown): SmartYears | undefined =>
-  typeof value === "object" &&
-  value !== null &&
-  hasKeys(value as Record<string, unknown>, ["from", "to"]) &&
-  isYear((value as SmartYears).from) &&
-  isYear((value as SmartYears).to) &&
-  (value as SmartYears).from <= (value as SmartYears).to
-    ? { from: (value as SmartYears).from, to: (value as SmartYears).to }
+  isRecord(value) &&
+  hasKeys(value, ["from", "to"]) &&
+  isYear(value.from) &&
+  isYear(value.to) &&
+  value.from <= value.to
+    ? { from: value.from, to: value.to }
     : undefined;
 
 const YEAR: ValueKind = {
@@ -138,12 +138,11 @@ const number = (max: number, fallback: number): ValueKind => ({
 });
 
 const readPlays = (value: unknown): SmartPlays | undefined =>
-  typeof value === "object" &&
-  value !== null &&
-  hasKeys(value as Record<string, unknown>, ["count", "window"]) &&
-  isWhole((value as SmartPlays).count, 0, MAX_PLAYS) &&
-  (SMART_PLAY_WINDOWS as readonly unknown[]).includes((value as SmartPlays).window)
-    ? { count: (value as SmartPlays).count, window: (value as SmartPlays).window }
+  isRecord(value) &&
+  hasKeys(value, ["count", "window"]) &&
+  isWhole(value.count, 0, MAX_PLAYS) &&
+  (SMART_PLAY_WINDOWS as readonly unknown[]).includes(value.window)
+    ? { count: value.count, window: value.window as SmartPlayWindow }
     : undefined;
 
 const PLAYS: ValueKind = {

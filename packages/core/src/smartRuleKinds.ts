@@ -12,12 +12,19 @@ export interface Day {
   /** Local midnight of today. */
   readonly today: number;
   /** Local midnight of the day [period] before today. */
-  readonly start: (period: { readonly count: number; readonly unit: PeriodUnit }) => number;
+  readonly start: (period: Period) => number;
   /** Local midnight after that day: a moment on that day or earlier is "more than" it. */
-  readonly end: (period: { readonly count: number; readonly unit: PeriodUnit }) => number;
+  readonly end: (period: Period) => number;
 }
 
+/** What a period is counted in: local calendar days, weeks, months or years. */
 export type PeriodUnit = "day" | "week" | "month" | "year";
+
+/** A count of [PeriodUnit]s before today (Core's `SmartPeriod`). */
+interface Period {
+  readonly count: number;
+  readonly unit: PeriodUnit;
+}
 
 /**
  * A kind of value an operator takes: how a stored one reads (undefined for one this Wave doesn't

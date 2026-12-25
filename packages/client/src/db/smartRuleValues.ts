@@ -25,6 +25,22 @@ const keysById = (db: LibraryDatabase, table: "genres" | "albums" | "artists") =
       .map((row) => [row.id, row.key] as const),
   );
 
+/** The artists' keys ([artists], by id) of each parent (an album, a song) in [links], by its id. */
+const keysByParent = (
+  links: readonly { readonly parent: number; readonly artistId: number }[],
+  artists: ReadonlyMap<number, string>,
+): Map<number, string[]> => {
+  const byParent = new Map<number, string[]>();
+  for (const { parent, artistId } of links) {
+    const key = artists.get(artistId);
+    if (key === undefined) continue;
+    const keys = byParent.get(parent);
+    if (keys === undefined) byParent.set(parent, [key]);
+    else keys.push(key);
+  }
+  return byParent;
+};
+
 /**
  * Every Library song's keys (missing songs too), by id: the genre the Library
  * files it under, its album (title and album artist), and every artist it's
@@ -36,26 +52,18 @@ export const smartSongTags = (db: LibraryDatabase): Map<number, SmartSongTags> =
   const genres = keysById(db, "genres");
   const albums = keysById(db, "albums");
   const artists = keysById(db, "artists");
-  const albumArtists = new Map<number, string[]>();
-  for (const { albumId, artistId } of db.all<{ albumId: number; artistId: number }>(
-    sql`SELECT album_id AS "albumId", artist_id AS "artistId" FROM album_artists`,
-  )) {
-    const key = artists.get(artistId);
-    if (key === undefined) continue;
-    const keys = albumArtists.get(albumId);
-    if (keys === undefined) albumArtists.set(albumId, [key]);
-    else keys.push(key);
-  }
-  const credited = new Map<number, string[]>();
-  for (const { trackId, artistId } of db.all<{ trackId: number; artistId: number }>(
-    sql`SELECT track_id AS "trackId", artist_id AS "artistId" FROM track_artists`,
-  )) {
-    const key = artists.get(artistId);
-    if (key === undefined) continue;
-    const keys = credited.get(trackId);
-    if (keys === undefined) credited.set(trackId, [key]);
-    else keys.push(key);
-  }
+  const albumArtists = keysByParent(
+    db.all<{ parent: number; artistId: number }>(
+      sql`SELECT album_id AS "parent", artist_id AS "artistId" FROM album_artists`,
+    ),
+    artists,
+  );
+  const credited = keysByParent(
+    db.all<{ parent: number; artistId: number }>(
+      sql`SELECT track_id AS "parent", artist_id AS "artistId" FROM track_artists`,
+    ),
+    artists,
+  );
   const tags = new Map<number, SmartSongTags>();
   for (const { id, genreId, albumId } of db.all<{
     id: number;

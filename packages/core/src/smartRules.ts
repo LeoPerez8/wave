@@ -21,8 +21,10 @@ import type { MadeForYouListening } from "./madeForYou.ts";
 import { byAdded, dailyDrawScore, localDayStart, monthsBefore } from "./madeForYouDays.ts";
 import {
   hasKeys,
+  isWhole,
   NO_VALUE,
   type Day,
+  type PeriodUnit,
   type FieldDefinition,
   type ValueKind,
 } from "./smartRuleKinds.ts";
@@ -52,7 +54,7 @@ export const isSmartRulesId = (id: string): id is SmartRulesId =>
 /** A period counted in local calendar days, weeks, months or years before today. */
 export interface SmartPeriod {
   readonly count: number;
-  readonly unit: "day" | "week" | "month" | "year";
+  readonly unit: PeriodUnit;
 }
 
 /**
@@ -208,15 +210,14 @@ const KEEPS: readonly SmartKeep[] = [
 /** The most a period or a limit counts: anything above is a newer Wave's. */
 const MAX_COUNT = 10_000;
 
-const isCount = (value: unknown): value is number =>
-  typeof value === "number" && Number.isInteger(value) && value > 0 && value <= MAX_COUNT;
+const isCount = (value: unknown): value is number => isWhole(value, 1, MAX_COUNT);
 
 const readPeriod = (value: unknown): SmartPeriod | null =>
   isRecord(value) &&
   hasKeys(value, ["count", "unit"]) &&
   isCount(value.count) &&
   (PERIOD_UNITS as readonly unknown[]).includes(value.unit)
-    ? { count: value.count, unit: value.unit as SmartPeriod["unit"] }
+    ? { count: value.count, unit: value.unit as PeriodUnit }
     : null;
 
 /** A period's value: one this Wave reads, else 6 months when an operator switches to one. */

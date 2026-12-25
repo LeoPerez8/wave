@@ -1,7 +1,5 @@
+import type { PeriodUnit as Unit } from "../smartRuleKinds.ts";
 import { smartSongRulesEn } from "./smartSongRulesEn.ts";
-
-/** A period's unit, as the owner's rules count it. */
-type Unit = "day" | "week" | "month" | "year";
 
 /** "1 week", "3 months", "30 days": a period, kept together. */
 const period = (count: number, unit: Unit): string =>
