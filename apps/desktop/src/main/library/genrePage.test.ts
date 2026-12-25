@@ -16,7 +16,12 @@ import { libraryLayer } from "../database.ts";
 import { migratedLibraryFile } from "../testLibrary.ts";
 import { browseLetter, browseLibrary, browseRowIds, browseTrackIds } from "./browse.ts";
 import { toggleBrowseSort } from "./browseSort.ts";
-import { collectionMenu, collectionSongs, selectionMenu } from "./collectionActions.ts";
+import {
+  collectionMenu,
+  collectionSongs,
+  runSelectionAction,
+  selectionMenu,
+} from "./collectionActions.ts";
 
 const withLibrary = async (run: (db: LibraryDatabase) => void) => {
   const folder = mkdtempSync(join(tmpdir(), "wave-genre-page-"));
@@ -173,6 +178,21 @@ test("a selection goes on with what is left of it when a checked family shrinks 
     const target = { collections: [gone, { kind: "genre", ids }] } as const;
     assert.equal(selectionMenu(db, target, false).count, 1);
   }));
+
+test("an action on a selection that is all gone fails, so the bar says so", async () => {
+  let ran: Promise<unknown>[] = [];
+  await withLibrary((db) => {
+    const songs = library(db);
+    const { id } = family(db, "Metal");
+    deleteTracksById(db, Object.values(songs));
+    const ports = { db } as Parameters<typeof runSelectionAction>[0];
+    const target = { collections: [{ kind: "genre", ids: [id] }] } as const;
+    ran = (["addToQueue", "download"] as const).map((action) =>
+      assert.rejects(runSelectionAction(ports, target, action), /no longer exists/),
+    );
+  });
+  await Promise.all(ran);
+});
 
 test("every genre names its family, unless it has the same name", () =>
   withLibrary((db) => {

@@ -376,6 +376,9 @@ export const runSelectionAction = async (
 ): Promise<SelectionRunResult> => {
   const { db } = ports;
   const { songs, collections } = selectionItems(db, target, ports.language?.());
+  // Rows that are gone are skipped, but an action left with none of them says it failed.
+  if (target.collections.length > 0 && songs.length + collections.length === 0)
+    throw new Error("Collection no longer exists");
   const held = groupSongs([songs, ...collections.map((item) => item.songs)], queueSongTrackId);
   if (action !== "download") return runOnSongs(ports, held, action, destination, at);
   const missing = libraryIds(

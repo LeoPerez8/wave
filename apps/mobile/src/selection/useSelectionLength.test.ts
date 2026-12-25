@@ -23,6 +23,7 @@ const library = {
   /** Each genre's songs as it lists them: song 2 is in both metals, song 4 is tagged Soul & Funk. */
   listed: { 1: [1, 2], 2: [2, 3], 3: [4] } as Record<number, number[]>,
   reads: [] as number[],
+  failing: false,
   rows: {
     songs: [
       song(1, 1, "Nu Metal"),
@@ -47,6 +48,7 @@ const [{ useSelectionLength }] = await loadWithStubs<[typeof import("./useSelect
     "@/library/sectionSongs": stubModule(`
       export const collectionSongIds = async (kind, id) => {
         globalThis.waveLengths.reads.push(id);
+        if (globalThis.waveLengths.failing) throw new Error("read failed");
         return globalThis.waveLengths.listed[id];
       };
     `),
@@ -78,6 +80,11 @@ test("genres and families last their listed songs, each once, whatever the songs
   };
   try {
     assert.deepEqual(library.reads, [], "nothing is read until a genre is checked");
+    library.failing = true;
+    assert.deepEqual(await lengthOf(genres(funk)), { ms: 0, partial: true });
+    library.failing = false;
+    library.reads.length = 0;
+    await lengthOf(null);
     assert.deepEqual(await lengthOf(genres(family)), { ms: 7 * MIN, partial: false });
     assert.deepEqual(await lengthOf(genres(family, nuMetal)), { ms: 7 * MIN, partial: false });
     assert.deepEqual(await lengthOf(genres(funk)), { ms: 8 * MIN, partial: false });

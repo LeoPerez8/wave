@@ -48,8 +48,12 @@ const genresLength = async (
   ids: readonly number[],
 ): Promise<SelectionLength> => {
   const lists = ids.map((id) => {
-    const read = genreSongs.get(id) ?? collectionSongIds("genre", id);
+    const known = genreSongs.get(id);
+    if (known !== undefined) return known;
+    const read = collectionSongIds("genre", id);
     genreSongs.set(id, read);
+    // A read that failed is tried again when the genre is next checked.
+    read.catch(() => genreSongs.delete(id));
     return read;
   });
   return songs((await Promise.all(lists)).flat());
