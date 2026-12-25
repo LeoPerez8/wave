@@ -1,53 +1,47 @@
-import type { SongRow } from "@wave/client";
 import {
   madeForYouName,
   restoreTakenOut,
-  takenOutKey,
+  takenOutSongs,
   takeOutSong,
-  type TakeOutId,
+  type SmartRulesId,
+  type TakeOutPlace,
 } from "@wave/core";
 
-import { LibraryStore } from "@/library/LibraryStore";
-import { appRuntime } from "@/library/runtime";
 import { currentLocalisation } from "@/localisation/localisation";
-import { showError } from "@/overlay/alert";
 import { showToast } from "@/overlay/toast";
 import { showUndoToast } from "@/overlay/undoToast";
 
 import { takenOutSettings } from "./takenOut";
 
-/** What [song] is taken out by: its recording key, else its id here (Core's `takenOutKey`). */
-const keyOf = async (song: SongRow): Promise<string> => {
-  const keys = await appRuntime.runPromise(
-    // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
-    LibraryStore.use((store) => store.recordingKeys([song.id])),
-  );
-  return takenOutKey(song.id, keys.get(song.id) ?? null);
-};
-
 /** Brings the songs [keys] back into the smart playlist [id]: Undo, Restore. */
-export const restoreToSmartPlaylist = (id: TakeOutId, keys: readonly string[]): void => {
+export const restoreToSmartPlaylist = (id: SmartRulesId, keys: readonly string[]): void => {
   const setting = takenOutSettings[id];
   setting.set(restoreTakenOut(setting.get(), keys));
 };
 
-/** Brings every song taken out of [id] back: the list's Empty List. */
-export const emptyTakenOut = (id: TakeOutId): void => takenOutSettings[id].set([]);
+/**
+ * Brings every song taken out of [id] back: the list's Empty List. Entries an earlier Wave stored
+ * by id name no song and stay as they came (Core's `takenOutSongs`).
+ */
+export const emptyTakenOut = (id: SmartRulesId): void => {
+  const list = takenOutSettings[id].get();
+  restoreToSmartPlaylist(
+    id,
+    takenOutSongs(list).map((song) => song.key),
+  );
+};
 
 /**
- * Takes [song] out of the smart playlist [id] only, a swipe's Remove or the song menu's Remove from
- * This Playlist, then says so with Undo ("Removed from Forgotten favorites"). Resolves false when
- * it stays in: its list is full (a toast says so) or its key couldn't be read.
+ * Takes the song [place] names out of its smart playlist only, by the recording key its page
+ * already holds (Core's `takeOutKeyOf`): a swipe's Remove or the song menu's Remove from This
+ * Playlist, then says so with Undo ("Removed from Forgotten favorites"). Reads nothing. Resolves
+ * false when it stays in: its list is full (a toast says so).
  */
-export const takeOutOfSmartPlaylist = async (id: TakeOutId, song: SongRow): Promise<boolean> => {
+export const takeOutOfSmartPlaylist = async ({
+  id,
+  recordingKey: key,
+}: TakeOutPlace): Promise<boolean> => {
   const { strings } = currentLocalisation();
-  let key: string;
-  try {
-    key = await keyOf(song);
-  } catch (error: unknown) {
-    void showError(strings.playbackText.couldntLoadTheSong, error);
-    return false;
-  }
   const setting = takenOutSettings[id];
   const name = madeForYouName(id, strings);
   const next = takeOutSong(setting.get(), key, Date.now());

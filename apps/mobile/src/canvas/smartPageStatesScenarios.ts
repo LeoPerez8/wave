@@ -77,8 +77,8 @@ export const SMART_PAGE_STATES_SCENARIOS: readonly UntargetedScenario[] = [
       await listened();
       await save(unplayedFor(3));
       await openPage("forgotten-favorites");
-      const { holdMadeForYouRows } = await import("@/madeForYou/madeForYou");
-      holdMadeForYouRows();
+      const { holdPickedRows } = await import("@/madeForYou/pickedRows.web");
+      holdPickedRows();
       await save(unplayedFor(1));
     },
   ),

@@ -1,4 +1,5 @@
 import type { SongRow } from "@wave/client";
+import { withSmartSongTags, type SmartSongTags } from "@wave/client/db/smartRuleValues";
 import {
   localDay,
   madeForYouHomeCards,
@@ -33,18 +34,21 @@ import {
   libraryAlbumIds,
   madeForYouMoment,
   madeForYouPlaylistsOf,
+  needsMadeForYouListening,
   needsSmartPlaylistSongs,
+  NO_LISTENING,
   onMadeForYouDay,
   readMadeForYouAdded,
   readMadeForYouListening,
-  readMadeForYouRows,
   readMadeForYouThrowbacks,
-  readSmartPlaylistSongs,
+  readSmartPlaylistFacts,
+  readSmartSongTags,
   sameFields,
   songsToRead,
   type MadeForYouLibrary,
   type MadeForYouSources,
 } from "./madeForYouInputs";
+import { readPickedRows } from "./pickedRows";
 import { keptReleasesForYouNow, useKeptReleasesForYou } from "./releasesForYou";
 import { smartPlaylistsShown } from "./smartPlaylistsShown";
 import { useTakenOutLists } from "./takenOut";
@@ -121,17 +125,27 @@ export const madeForYouThrowbacksQuery = (day: string) =>
   );
 
 /**
- * Every Library song's light row with its length for the local [day] (Core's `SmartSong`): what
- * the playlists that follow the owner's rules pick from, and what the rules editor counts.
- * Re-read when songs, plays or stars change, and under a new key when the day or the release
- * dates the owner typed ([typed], their revision) do.
+ * Every Library song's light row with its length for the local [day] (Core's `SmartSong`), its
+ * keys aside (`smartSongTagsQuery`): what the playlists that follow the owner's rules pick from,
+ * and what the rules editor counts. Re-read when songs, plays or stars change, and under a new
+ * key when the day or the release dates the owner typed ([typed], their revision) do.
  */
 export const smartPlaylistSongsQuery = (day: string, typed = 0) =>
   libraryQuery(
     `home:madeForYou:smartSongs:${day}:${typed}`,
     { tracks: true, plays: true, favorites: true },
-    readSmartPlaylistSongs,
+    readSmartPlaylistFacts,
   );
+
+/**
+ * Every Library song's genre, album and artists' keys, which the genre, artist and album rules
+ * read: re-read only when songs change, never on a play or a star.
+ */
+export const smartSongTagsQuery = libraryQuery(
+  "home:madeForYou:smartTags",
+  { tracks: true },
+  readSmartSongTags,
+);
 
 /** A number for each set of typed release dates seen, so a query keyed by it reads them anew. */
 const typedRevisions = new WeakMap<object, number>();
@@ -142,7 +156,10 @@ const revisionOf = (typed: object): number => {
   return revision;
 };
 
-/** Every Library song's light row (`smartPlaylistSongsQuery`) while [needed]; undefined otherwise or first. */
+/**
+ * Every Library song's light row with its keys (`smartPlaylistSongsQuery` and
+ * `smartSongTagsQuery`) while [needed]; undefined otherwise or first.
+ */
 export const useSmartPlaylistSongs = (needed: boolean): readonly SmartSong[] | undefined => {
   const day = localDay(useMadeForYouMoment());
   const typed = revisionOf(typedReleaseDates.useValue());
@@ -150,12 +167,25 @@ export const useSmartPlaylistSongs = (needed: boolean): readonly SmartSong[] | u
     () => (needed ? smartPlaylistSongsQuery(day, typed) : null),
     [needed, day, typed],
   );
-  return useLastDefined(useLibraryQuery<readonly SmartSong[] | undefined>(query, undefined));
+  const facts = useLastDefined(useLibraryQuery<readonly SmartSong[] | undefined>(query, undefined));
+  const tags = useLastDefined(
+    useLibraryQuery<ReadonlyMap<number, SmartSongTags> | undefined>(
+      needed ? smartSongTagsQuery : null,
+      undefined,
+    ),
+  );
+  return useMemo(
+    () =>
+      facts === undefined || tags === undefined
+        ? undefined
+        : (withSmartSongTags(facts, tags) as readonly SmartSong[]),
+    [facts, tags],
+  );
 };
 
 /** The full rows of the songs [ids] (sorted) that Core picked: Throwbacks' 25 a step and 100 more. */
 const madeForYouRowsQuery = (ids: readonly number[]) =>
-  libraryQuery(`home:madeForYou:rows:${ids.join(",")}`, { tracks: ids }, readMadeForYouRows(ids));
+  libraryQuery(`home:madeForYou:rows:${ids.join(",")}`, { tracks: ids }, readPickedRows(ids));
 
 const NO_IDS: readonly number[] = [];
 /** Stands for "no light rows needed", so the lists don't wait for them. */
@@ -212,16 +242,6 @@ const byId = (rows: readonly SongRow[]): ReadonlyMap<number, SongRow> => {
   return map;
 };
 
-let rowsHeld = false;
-
-/**
- * Picked rows that never come, so a re-pick waits and the last lists stay: the canvas's page
- * updating after a save (#2822).
- */
-export const holdMadeForYouRows = (): void => {
-  rowsHeld = true;
-};
-
 /**
  * The full rows of the songs Throwbacks, Forgotten favorites and Never played
  * pick ([picked]), by id; undefined while the picked ones' read is on its way,
@@ -235,7 +255,7 @@ const usePickedRows = (
     [picked],
   );
   const rows = useLibraryQuery<readonly SongRow[] | undefined>(query, undefined);
-  if (picked === undefined || rowsHeld) return undefined;
+  if (picked === undefined) return undefined;
   if (picked.length === 0) return NO_ROWS;
   return rows === undefined ? undefined : byId(rows);
 };
@@ -270,10 +290,17 @@ export const useMadeForYou = (): readonly SmartPlaylist[] | undefined => {
   const albumIds = albumIdsNow({ releases });
   const query = useMemo(() => madeForYouQuery(day, albumIds), [day, albumIds]);
   const added = useLastDefined(useLibraryQuery<MadeForYouAdded | undefined>(query, undefined));
-  const listeningQuery = useMemo(() => madeForYouListeningQuery(day), [day]);
-  const listening = useLastDefined(
+  const smartRules = useSmartRules();
+  // Not read while Forgotten favorites and Never played both follow the owner's rules.
+  const needsListening = needsMadeForYouListening({ smartRules });
+  const listeningQuery = useMemo(
+    () => (needsListening ? madeForYouListeningQuery(day) : null),
+    [day, needsListening],
+  );
+  const readListening = useLastDefined(
     useLibraryQuery<readonly MadeForYouListening[] | undefined>(listeningQuery, undefined),
   );
+  const listening = needsListening ? readListening : NO_LISTENING;
   const throwbacksQuery = useMemo(() => madeForYouThrowbacksQuery(day), [day]);
   const throwbacks = useLastDefined(
     useLibraryQuery<MadeForYouThrowbacks | undefined>(throwbacksQuery, undefined),
@@ -283,7 +310,6 @@ export const useMadeForYou = (): readonly SmartPlaylist[] | undefined => {
   const dislikedSongs = useDislikedSongs();
   const kept = useKeptGlobalChart();
   const takenOut = useTakenOutLists();
-  const smartRules = useSmartRules();
   const sources: MadeForYouSources = {
     now,
     shown,

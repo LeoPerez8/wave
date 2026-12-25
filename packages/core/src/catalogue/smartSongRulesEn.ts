@@ -1,5 +1,4 @@
-/** What Plays counts over, as the rules' texts take it. */
-type Window = "allTime" | "days30" | "days90" | "thisYear";
+import type { SmartPlayWindow as Window } from "../smartSongRules.ts";
 
 /** " in the last 30 days", " this year"; nothing for all time. */
 const over: Readonly<Record<Window, string>> = {

@@ -277,6 +277,11 @@ export type MadeForYouEntry<S, Y> = MadeForYouTrack<S, Y> & {
   readonly plays?: number;
   /** Global top: its place on the chart. */
   readonly position?: number;
+  /**
+   * Forgotten favorites, Just arrived and Never played: the Library song's recording key, which
+   * takes it out of the playlist (`takeOutKeyOf`); absent while it has none.
+   */
+  readonly recordingKey?: string;
 };
 
 /** A playlist as the rules leave it: its songs in its order. */
@@ -535,7 +540,8 @@ const neverPlayedPick = (inputs: ListeningInputs): MadeForYouListening[] => {
 
 /**
  * The Library songs whose full rows Forgotten favorites, Never played and
- * Throwbacks need at [inputs.now], by id: up to 100 for the first two, and
+ * Throwbacks need at [inputs.now], by id: up to 100 for the first two (by
+ * the owner's rules when they have some, phase 1's picks then left out), and
  * each Throwbacks step's first 25 Library songs (its streamed songs need no
  * row, and may leave once their dislikes are known): bounded by the steps,
  * whatever the Library's size.
@@ -551,11 +557,24 @@ export const madeForYouSongsToRead = <Y extends MadeForYouStream = never>(
         .flatMap(({ track }) => (track.source === "library" ? [track.track.id] : []))
         .slice(0, THROWBACK_LIMIT),
     ),
-    ...forgottenPick(inputs).map((song) => song.id),
-    ...neverPlayedPick(inputs).map((song) => song.id),
-    ...SMART_RULES_IDS.flatMap((id) => ownedPick(inputs, id) ?? []).map((song) => song.id),
+    // A playlist that follows the owner's rules reads nothing of phase 1's for itself.
+    ...[
+      ...(ownedRules(inputs, "forgotten-favorites") === null ? forgottenPick(inputs) : []),
+      ...(ownedRules(inputs, "never-played") === null ? neverPlayedPick(inputs) : []),
+      ...SMART_RULES_IDS.flatMap((id) => ownedPick(inputs, id) ?? []),
+    ].map((song) => song.id),
   ]),
 ];
+
+/**
+ * Whether Made for you needs the light listening read (`MadeForYouListening`): only while
+ * Forgotten favorites or Never played follows Wave's own rules, which pick from it.
+ */
+export const madeForYouReadsListening = (
+  smartRules: MadeForYouInputs<MadeForYouSong>["smartRules"],
+): boolean =>
+  ownedRules({ smartRules }, "forgotten-favorites") === null ||
+  ownedRules({ smartRules }, "never-played") === null;
 
 /** The owner's rules [id] follows; null while its original rules run. */
 const ownedRules = (
@@ -607,15 +626,19 @@ const ruled = <S extends MadeForYouSong, Y>(
     : { id, status: "ready", songs: withRows<S, Y>(picked, inputs.rows), rules };
 };
 
-/** [picked]'s full rows in its order; one not read yet is left out. */
+/** [picked]'s full rows in its order, with their recording keys; one not read yet is left out. */
 const withRows = <S extends MadeForYouSong, Y>(
   picked: readonly MadeForYouListening[],
   rows: ReadonlyMap<number, S>,
-): MadeForYouTrack<S, Y>[] =>
+): MadeForYouEntry<S, Y>[] =>
   picked.flatMap((song) => {
     const row = rows.get(song.id);
-    return row === undefined ? [] : [library<S, Y>(row)];
+    return row === undefined ? [] : [keyed<S, Y>(row, song.recordingKey)];
   });
+
+/** A Library song of a playlist songs are taken out of, with its recording key when it has one. */
+const keyed = <S, Y>(track: S, recordingKey: string | null | undefined): MadeForYouEntry<S, Y> =>
+  recordingKey == null ? library<S, Y>(track) : { ...library<S, Y>(track), recordingKey };
 
 /**
  * Global top: the chart's places 1 to 50 in its order, each with its place. A
@@ -665,7 +688,7 @@ const justArrived = <S extends MadeForYouSong, Y>(
   )
     .filter((song) => song.addedAt >= from && !inputs.disliked(song))
     .sort(byAdded)
-    .map((song) => library<S, Y>(song));
+    .map((song) => keyed<S, Y>(song, keys?.get(song.id)));
   return { id: "just-arrived", status: "ready", songs };
 };
 

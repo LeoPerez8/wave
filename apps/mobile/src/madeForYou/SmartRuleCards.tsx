@@ -2,6 +2,7 @@ import IconCheck from "@tabler/icons-react-native/IconCheck";
 import {
   ICON,
   smartPeriodChoices,
+  smartRuleCard,
   smartRuleFieldGroups,
   smartRuleOps,
   smartRuleWith,
@@ -96,8 +97,7 @@ const FAVORITE_OPS = smartRuleOps("favorite");
 /**
  * Add Rule's card: every field in its two groups, the song's own (Genre, Artist, Album, Release
  * date, Duration, File quality) then the owner's listening (Favorite, Plays, Last played, Date
- * added), in Core's order (`smartRuleFieldGroups`). One this Wave can't add yet is greyed with
- * "Coming soon" and chooses nothing.
+ * added), in Core's order (`smartRuleFieldGroups`).
  */
 function AddRuleCard({ onAdd, close }: { onAdd: (field: SmartField) => void; close: () => void }) {
   const { strings } = useLocalisation();
@@ -107,42 +107,24 @@ function AddRuleCard({ onAdd, close }: { onAdd: (field: SmartField) => void; clo
       {FIELD_GROUPS.map(({ group, fields }) => (
         <View key={group}>
           <CardGroupHeading>{texts.groups[group]}</CardGroupHeading>
-          {fields.map(({ name, built }) =>
-            built ? (
-              <TextButton
-                key={name}
-                label={texts.fields[name]}
-                accessibilityLabel={texts.fields[name]}
-                onPress={() => {
-                  close();
-                  onAdd(name as SmartField);
-                }}
-              >
-                {() => (
-                  <>
-                    <SettingsRow label={texts.fields[name]} compact padding={CELL * 1.5} />
-                    <Hairline />
-                  </>
-                )}
-              </TextButton>
-            ) : (
-              <View
-                key={name}
-                accessible
-                accessibilityLabel={`${texts.fields[name]}, ${texts.soon}`}
-                accessibilityState={{ disabled: true }}
-              >
-                <SettingsRow
-                  label={texts.fields[name]}
-                  line={texts.soon}
-                  dimmed
-                  compact
-                  padding={CELL}
-                />
-                <Hairline />
-              </View>
-            ),
-          )}
+          {fields.map((name) => (
+            <TextButton
+              key={name}
+              label={texts.fields[name]}
+              accessibilityLabel={texts.fields[name]}
+              onPress={() => {
+                close();
+                onAdd(name);
+              }}
+            >
+              {() => (
+                <>
+                  <SettingsRow label={texts.fields[name]} compact padding={CELL * 1.5} />
+                  <Hairline />
+                </>
+              )}
+            </TextButton>
+          ))}
         </View>
       ))}
     </CardEntries>
@@ -279,24 +261,22 @@ export const openRuleValueCard = (rule: SmartRule, onDone: (rule: SmartRule) => 
     label,
     anchor: pressedRect(),
     render: (close) => {
-      switch (rule.field) {
-        case "genre":
-        case "artist":
-        case "album":
-          return <ListRuleCard rule={rule} onDone={onDone} close={close} />;
+      const shown = smartRuleCard(rule);
+      switch (shown.card) {
+        case "list":
+          return <ListRuleCard rule={shown.rule} onDone={onDone} close={close} />;
         case "favorite":
-          return <FavoriteRuleCard rule={rule} onDone={onDone} close={close} />;
-        case "lastPlayed":
-        case "added":
-          return <TimeRuleCard rule={rule} onDone={onDone} close={close} />;
+          return <FavoriteRuleCard rule={shown.rule} onDone={onDone} close={close} />;
+        case "time":
+          return <TimeRuleCard rule={shown.rule} onDone={onDone} close={close} />;
         case "released":
-          return <ReleasedRuleCard rule={rule} onDone={onDone} close={close} />;
+          return <ReleasedRuleCard rule={shown.rule} onDone={onDone} close={close} />;
         case "duration":
-          return <DurationRuleCard rule={rule} onDone={onDone} close={close} />;
+          return <DurationRuleCard rule={shown.rule} onDone={onDone} close={close} />;
         case "quality":
-          return <QualityRuleCard rule={rule} onDone={onDone} close={close} />;
+          return <QualityRuleCard rule={shown.rule} onDone={onDone} close={close} />;
         case "plays":
-          return <PlaysRuleCard rule={rule} onDone={onDone} close={close} />;
+          return <PlaysRuleCard rule={shown.rule} onDone={onDone} close={close} />;
       }
     },
   });

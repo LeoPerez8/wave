@@ -1,33 +1,27 @@
 /**
  * Songs taken out of a smart playlist (spec #2816, ticket #2821): on Forgotten
- * favorites, Just arrived and Never played the owner takes one song out of
+ * favorites, Just arrived and Never played (Core's `SMART_RULES_IDS`, the
+ * playlists whose rules the owner edits) the owner takes one song out of
  * that playlist only. It never enters that playlist again, whatever its rules,
  * until it is restored; with a limit, the next song takes its place. It stays
  * in the Library, its favorites, the other smart playlists and everything
  * Wave picks: it isn't a dislike.
  *
  * Each playlist keeps its own list, newest first, by recording key (Core's
- * `recordingKey`), so two phones with the same Library agree. A song not keyed
- * yet goes by its id (`#12`), as Never played's draw does. Each list is one
- * synced preference of its own, apart from the playlist's rules: going back to
- * Wave's own rules leaves it as it is.
+ * `recordingKey`) only, so two phones with the same Library agree: a song's id
+ * here names another song on another phone. A song not keyed yet can't be
+ * taken out until it is. An entry an earlier Wave stored by id (`#12`) names
+ * no song: it matches nothing, isn't counted or listed, and stays as it came.
+ * Each list is one synced preference of its own, apart from the playlist's
+ * rules: going back to Wave's own rules leaves it as it is.
  */
 
-import type { MadeForYouId, MadeForYouSong } from "./madeForYou.ts";
+import type { MadeForYouEntry, MadeForYouId } from "./madeForYou.ts";
+import { isSmartRulesId, type SmartRulesId } from "./smartRules.ts";
 import { isFiniteNumber, readStoredArray } from "./storedJson.ts";
 import { SYNCED_VALUE_MAX } from "./syncedBuckets.ts";
 
-/** The smart playlists a song can be taken out of: the three whose rules the owner adjusts. */
-export const TAKE_OUT_PLAYLISTS = ["forgotten-favorites", "just-arrived", "never-played"] as const;
-
-/** A smart playlist a song can be taken out of. */
-export type TakeOutId = (typeof TAKE_OUT_PLAYLISTS)[number];
-
-/** Whether songs can be taken out of the smart playlist [id] (not Throwbacks, New releases for you or Global top). */
-export const canTakeOut = (id: string): id is TakeOutId =>
-  (TAKE_OUT_PLAYLISTS as readonly string[]).includes(id);
-
-/** A song taken out of a playlist: its recording key (`#<id>` before it has one) and when. */
+/** A song taken out of a playlist: its recording key and when. */
 export interface TakenOutSong {
   readonly key: string;
   readonly at: number;
@@ -37,7 +31,7 @@ export interface TakenOutSong {
 export type TakenOutList = readonly TakenOutSong[];
 
 /** Each playlist's songs taken out; one missing has none. */
-export type TakenOutLists = { readonly [I in TakeOutId]?: TakenOutList };
+export type TakenOutLists = { readonly [I in SmartRulesId]?: TakenOutList };
 
 /** What Made for you reads to leave the songs taken out of each playlist out of it. */
 export interface MadeForYouTakenOut {
@@ -49,62 +43,67 @@ export interface MadeForYouTakenOut {
   readonly arrivedKeys: ReadonlyMap<number, string>;
 }
 
-/** What a song not keyed yet goes by: its id here. */
-const idKey = (id: number): string => `#${id}`;
-
 /**
- * Whether [song], whose recording key is [recordingKey], is taken out in [list]. A song keyed since
- * it was taken out by its id is still out.
- */
-const isTakenOut = (
-  keys: ReadonlySet<string>,
-  song: MadeForYouSong,
-  recordingKey: string | null | undefined,
-): boolean => (recordingKey != null && keys.has(recordingKey)) || keys.has(idKey(song.id));
-
-/**
- * Whether the song [songId] here, whose recording key is [recordingKey] (unknown: undefined), is
- * taken out of the playlist [id] in [lists]: a page opened before leaves it out.
+ * Whether the song whose recording key is [recordingKey] (none yet, or unknown: null or
+ * undefined) is taken out of the playlist [id] in [lists]: a page opened before leaves it out.
  */
 export const isTakenOutOf = (
   lists: TakenOutLists,
   id: string,
-  songId: number,
   recordingKey: string | null | undefined,
-): boolean => {
-  const list = canTakeOut(id) ? lists[id] : undefined;
-  if (list === undefined) return false;
-  return list.some((song) => song.key === recordingKey || song.key === idKey(songId));
-};
+): boolean =>
+  recordingKey != null &&
+  isSmartRulesId(id) &&
+  (lists[id]?.some((song) => song.key === recordingKey) ?? false);
 
 /**
  * Leaves out of the playlist [id] the songs [takenOut] lists for it; [keyOf] gives a song's
- * recording key. With nothing taken out, nothing changes.
+ * recording key, and a song with none stays. With nothing taken out, nothing changes.
  */
-export const withoutTakenOut = <T extends MadeForYouSong>(
+export const withoutTakenOut = <T>(
   id: MadeForYouId,
   songs: readonly T[],
   takenOut: MadeForYouTakenOut | undefined,
   keyOf: (song: T) => string | null | undefined,
 ): readonly T[] => {
-  const list = canTakeOut(id) ? takenOut?.lists[id] : undefined;
+  const list = isSmartRulesId(id) ? takenOut?.lists[id] : undefined;
   if (list === undefined || list.length === 0) return songs;
   const keys = new Set(list.map((song) => song.key));
-  return songs.filter((song) => !isTakenOut(keys, song, keyOf(song)));
+  return songs.filter((song) => {
+    const key = keyOf(song);
+    return key == null || !keys.has(key);
+  });
 };
 
-/** The key a song is taken out by: its recording key, else its id here. */
-export const takenOutKey = (id: number, recordingKey: string | null): string =>
-  recordingKey ?? idKey(id);
+/**
+ * The recording key [entry] is taken out of the playlist [id] by: what the swipe's Remove and
+ * the menu's Remove from This Playlist store. Null where they aren't offered: another
+ * playlist, a streamed song, or a song not keyed yet.
+ */
+export const takeOutKeyOf = (
+  id: MadeForYouId,
+  entry: MadeForYouEntry<unknown, unknown>,
+): string | null =>
+  isSmartRulesId(id) && entry.source === "library" ? (entry.recordingKey ?? null) : null;
 
-/** The song id here of a song taken out before it had a recording key (`#12`); null for a recording key. */
-export const takenOutSongId = (key: string): number | null => {
-  const match = /^#(\d+)$/u.exec(key);
-  return match === null ? null : Number(match[1]);
-};
+/** A song shown in a smart playlist it can be taken out of, and the recording key it goes by. */
+export interface TakeOutPlace {
+  readonly id: SmartRulesId;
+  readonly recordingKey: string;
+}
+
+/** An entry an earlier Wave stored by a song's id here (`#12`): it names no song. */
+const byLocalId = (song: TakenOutSong): boolean => /^#\d+$/u.test(song.key);
+
+/**
+ * The songs [list] names, newest first: what its list shows and its menu row counts. Entries
+ * stored by id here are left out (kept in [list] as they came).
+ */
+export const takenOutSongs = (list: TakenOutList): TakenOutList =>
+  list.some(byLocalId) ? list.filter((song) => !byLocalId(song)) : list;
 
 /** Where the playlist [id]'s songs taken out are kept: a synced preference of its own. */
-export const takenOutSetting = (id: TakeOutId): string => `settings.smartTakenOut.${id}`;
+export const takenOutSetting = (id: SmartRulesId): string => `settings.smartTakenOut.${id}`;
 
 /** A list from what's stored: anything but a list of songs reads as none taken out. */
 export const parseTakenOut = (stored: string | null): TakenOutList => {

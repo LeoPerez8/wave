@@ -3,12 +3,11 @@ import IconDots from "@tabler/icons-react-native/IconDots";
 import IconSparkles from "@tabler/icons-react-native/IconSparkles";
 import IconWifiOff from "@tabler/icons-react-native/IconWifiOff";
 import {
-  canTakeOut,
+  isSmartRulesId,
   ICON,
   isMadeForYouId,
   isTakenOutOf,
   largeCoverRadius,
-  isSmartRulesId,
   madeForYouEmpty,
   madeForYouLine,
   madeForYouName,
@@ -16,10 +15,14 @@ import {
   madeForYouReleaseLine,
   ownSmartRules,
   smartPlayContext,
+  smartPlaylistChoices,
   smartPlaylistCountLine,
   smartPlaylistOnPage,
+  takeOutKeyOf,
+  type MadeForYouId,
   type MixedSong,
-  type TakeOutId,
+  type SmartRulesId,
+  type TakeOutPlace,
 } from "@wave/core";
 import type { SongRow } from "@wave/client";
 import { useLocalSearchParams } from "expo-router";
@@ -60,7 +63,6 @@ import { openSmartRules, openUpdates } from "@/madeForYou/routes";
 import { openSmartPlaylistActions } from "@/madeForYou/SmartPlaylistCards";
 import { takeOutOfSmartPlaylist } from "@/madeForYou/takeOutSongs";
 import { useTakenOutLists } from "@/madeForYou/takenOut";
-import { useRecordingKeys } from "@/madeForYou/takenOutReads";
 import { useSmartRules } from "@/madeForYou/smartRules";
 import { TextButton } from "@/components/TextButton";
 import { online, subscribeConnectivity } from "@/native/waveNative";
@@ -90,8 +92,11 @@ type Item =
       readonly plays: number | undefined;
       /** Global top: its place on the chart, which leads its row. */
       readonly position: number | undefined;
-      /** It can be taken out of this playlist (a Library song of Forgotten favorites, say). */
-      readonly takesOut: boolean;
+      /**
+       * Where it can be taken out of and by which key (a keyed Library song of Forgotten
+       * favorites, say; Core's `takeOutKeyOf`); undefined where it can't.
+       */
+      readonly takesOut: TakeOutPlace | undefined;
     };
 
 const keyOf = (item: Item): string => item.key;
@@ -218,23 +223,28 @@ function SmartLine({ playlist, at }: { playlist: SmartPlaylist; at: number }) {
   const rules = useSmartRules();
   const secondary = useThemeColor("secondary");
   const id = playlist.id;
-  const editable = isSmartRulesId(id) && ownSmartRules(id, rules[id])?.kind !== "newer";
-  const line = madeForYouLine(id, strings, at, isSmartRulesId(id) ? rules[id] : null);
+  const stored = isSmartRulesId(id) ? rules[id] : null;
+  const rulesId = smartPlaylistChoices(id, { rules: stored }).editRules;
+  const line = madeForYouLine(id, strings, at, stored);
   const text = (
-    <Text variant="subheadline" tone="secondary" style={editable ? { flexShrink: 1 } : undefined}>
+    <Text
+      variant="subheadline"
+      tone="secondary"
+      style={rulesId !== null ? { flexShrink: 1 } : undefined}
+    >
       <Text variant="subheadline" tone="accent">
         {`${strings.madeForYou.mark} `}
       </Text>
       {line}
     </Text>
   );
-  if (!editable) return text;
+  if (rulesId === null) return text;
   return (
     <TextButton
       label={line}
       accessibilityLabel={line}
       accessibilityHint={strings.smartRules.lineHint}
-      onPress={() => openSmartRules(id)}
+      onPress={() => openSmartRules(rulesId)}
       className="self-start"
       style={{ marginVertical: -CELL }}
     >
@@ -259,7 +269,7 @@ function SmartLine({ playlist, at }: { playlist: SmartPlaylist; at: number }) {
 const songEntry = (item: Item): SongListEntry =>
   item.type === "release"
     ? { source: { kind: "discHeader", key: item.key, label: item.line } }
-    : item.takesOut
+    : item.takesOut !== undefined
       ? takeOutEntry(listedEntry(item))
       : listedEntry(item);
 
@@ -281,31 +291,25 @@ const takeOutEntry = (entry: SongListEntry): SongListEntry => ({
   facts: { ...entry.facts, takesOut: true },
 });
 
-const NO_IDS: readonly number[] = [];
+/** Where [entry] of the playlist [id] can be taken out of, by its key (Core's `takeOutKeyOf`). */
+const takeOutPlace = (id: MadeForYouId, entry: SmartEntry): TakeOutPlace | undefined => {
+  const recordingKey = takeOutKeyOf(id, entry);
+  return recordingKey === null || !isSmartRulesId(id) ? undefined : { id, recordingKey };
+};
 
 /**
  * [opened] as its page shows it now: the songs taken out of it since it opened left out
- * (Core's `isTakenOutOf`), by recording key once those are read, by id until then.
+ * (Core's `isTakenOutOf`), by the recording keys its songs carry: nothing is read for it.
  */
-const useShownSmartPlaylist = (opened: SmartPlaylist, takesOut: TakeOutId | undefined) => {
+const useShownSmartPlaylist = (opened: SmartPlaylist, takesOut: SmartRulesId | undefined) => {
   const lists = useTakenOutLists();
-  const ids = useMemo(
-    () =>
-      takesOut === undefined
-        ? NO_IDS
-        : opened.songs.flatMap((entry) => (entry.source === "library" ? [entry.track.id] : [])),
-    [opened, takesOut],
-  );
-  const keys = useRecordingKeys(ids);
   return useMemo(() => {
     if (takesOut === undefined || lists[takesOut] === undefined) return opened;
     const songs = opened.songs.filter(
-      (entry) =>
-        entry.source !== "library" ||
-        !isTakenOutOf(lists, takesOut, entry.track.id, keys.get(entry.track.id)),
+      (entry) => !isTakenOutOf(lists, takesOut, takeOutKeyOf(takesOut, entry)),
     );
     return songs.length === opened.songs.length ? opened : { ...opened, songs };
-  }, [opened, takesOut, lists, keys]);
+  }, [opened, takesOut, lists]);
 };
 
 /** How faded the old list is while the saved rules' list is worked out. */
@@ -330,7 +334,7 @@ function SmartPlaylistSongs({
   updating: boolean;
 }) {
   const { language, strings } = useLocalisation();
-  const takesOut = canTakeOut(opened.id) ? opened.id : undefined;
+  const takesOut = isSmartRulesId(opened.id) ? opened.id : undefined;
   const playlist = useShownSmartPlaylist(opened, takesOut);
   const { width } = useWindowDimensions();
   const bottomInset = useChromeInset();
@@ -350,7 +354,7 @@ function SmartPlaylistSongs({
           place,
           plays: entry.plays,
           position: entry.position,
-          takesOut: takesOut !== undefined && song.source === "library",
+          takesOut: takeOutPlace(playlist.id, entry),
         };
         if (entry.release?.first !== true) return [row];
         return [
@@ -362,7 +366,7 @@ function SmartPlaylistSongs({
           row,
         ];
       }),
-    [playlist, strings, language, takesOut],
+    [playlist, strings, language],
   );
   const songs = useMemo(() => playlist.songs.map(listed), [playlist]);
   const context = useMemo(() => smartPlayContext(playlist.id), [playlist]);
@@ -384,8 +388,10 @@ function SmartPlaylistSongs({
     { durationMs: smartDuration(playlist), missing: missingCount(playlist) },
     strings,
   );
-  const newer = playlist.rules?.kind === "newer";
-  const editable = isSmartRulesId(playlist.id) ? playlist.id : null;
+  // What its list was worked out by: a newer Wave's rules play nothing and can't be edited here.
+  const { newer, editRules: rulesId } = smartPlaylistChoices(playlist.id, {
+    rules: playlist.rules,
+  });
   const faded = updating ? { opacity: UPDATING_OPACITY } : undefined;
 
   const menu = (
@@ -461,12 +467,12 @@ function SmartPlaylistSongs({
               {madeForYouEmpty(playlist.id, strings, at, playlist.rules)}
             </Text>
           </LineWithActions>
-          {editable !== null && (
+          {rulesId !== null && (
             <TextButton
               variant="pill"
               className="self-start"
               label={strings.smartRules.editRules}
-              onPress={() => openSmartRules(editable)}
+              onPress={() => openSmartRules(rulesId)}
             />
           )}
         </View>
@@ -493,7 +499,7 @@ function SmartPlaylistSongs({
           if (item.type === "song")
             openMixedSongActions(item.song, {
               ...options,
-              smartPlaylist: item.takesOut ? takesOut : undefined,
+              smartPlaylist: item.takesOut,
             });
         }}
         onSongSwipe={(item, shown) => {
@@ -503,8 +509,8 @@ function SmartPlaylistSongs({
           takesOut === undefined
             ? undefined
             : (item) =>
-                item.type === "song" && item.song.source === "library"
-                  ? takeOutOfSmartPlaylist(takesOut, item.song.track)
+                item.type === "song" && item.takesOut !== undefined
+                  ? takeOutOfSmartPlaylist(item.takesOut)
                   : undefined
         }
         decorateRow={updating ? fadedRow : undefined}

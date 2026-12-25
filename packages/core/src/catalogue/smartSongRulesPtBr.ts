@@ -1,6 +1,5 @@
+import type { SmartPlayWindow as Window } from "../smartSongRules.ts";
 import type { smartSongRulesEn } from "./smartSongRulesEn.ts";
-
-type Window = "allTime" | "days30" | "days90" | "thisYear";
 
 const em: Readonly<Record<Window, string>> = {
   allTime: "",

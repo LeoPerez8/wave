@@ -1,14 +1,14 @@
 import {
   RADIUS,
-  canTakeOut,
+  isSmartRulesId,
   entryDivider,
   formatNumber,
-  isSmartRulesId,
-  ownSmartRules,
   madeForYouName,
+  smartPlaylistChoices,
   smartPlaylistSwitches,
   smartPlaylistsInPlaylists,
   type MadeForYouId,
+  type SmartPlaylistMenuEntry,
   type MixedSong,
   type OverlayRect,
 } from "@wave/core";
@@ -57,14 +57,17 @@ function SmartPlaylistMenu({
   opened: SmartPlaylist | undefined;
   close: () => void;
 }) {
-  const { language, strings } = useLocalisation();
+  const { strings } = useLocalisation();
   const today = useMadeForYou();
   const playlist = opened ?? today?.find((list) => list.id === id);
   const shown = smartPlaylistsShown.useValue().includes(id);
   const lists = useTakenOutLists();
-  const takenOut = canTakeOut(id) ? (lists[id]?.length ?? 0) : 0;
   const smartRules = useSmartRules();
-  const rules = rulesChoices(id, smartRules, close);
+  const { menu } = smartPlaylistChoices(id, {
+    rules: isSmartRulesId(id) ? smartRules[id] : null,
+    takenOut: isSmartRulesId(id) ? lists[id] : undefined,
+    shown,
+  });
   const queue = (where: "playNext" | "addToQueue"): MenuChoice => ({
     action: where,
     label: strings.itemActions.labels[where],
@@ -97,31 +100,7 @@ function SmartPlaylistMenu({
         entries={[
           queue("playNext"),
           queue("addToQueue"),
-          ...rules.edit,
-          ...(takenOut === 0 || !canTakeOut(id)
-            ? []
-            : [
-                {
-                  action: "takenOutSongs",
-                  label: strings.madeForYou.takenOut.title,
-                  detail: formatNumber(language, takenOut),
-                  onPress: () => {
-                    close();
-                    openTakenOutSongs(id);
-                  },
-                } satisfies MenuChoice,
-              ]),
-          ...rules.restore,
-          {
-            action: shown ? "removeFromPlaylists" : "showInPlaylists",
-            label: shown
-              ? strings.madeForYou.removeFromPlaylists
-              : strings.madeForYou.showInPlaylists,
-            onPress: () => {
-              close();
-              showSmartPlaylist(id, !shown);
-            },
-          },
+          ...menu.map((entry) => menuChoice(id, entry, close)),
         ]}
       />
     </>
@@ -129,47 +108,51 @@ function SmartPlaylistMenu({
 }
 
 /**
- * Edit Rules on Forgotten favorites, Just arrived and Never played (not while a newer Wave's
- * rules hold), and Restore Original while the owner's rules aren't Wave's own; the menu puts
- * Removed from This Playlist between them. Restore Original clears the rules only: the songs
- * taken out stay out.
+ * The menu row for [entry] of [id]'s menu (Core's `smartPlaylistChoices`): Edit Rules, Removed
+ * from This Playlist with its count, Restore Original (it clears the rules only: the songs taken
+ * out stay out), Show in or Remove from Playlists.
  */
-const rulesChoices = (
+const menuChoice = (
   id: MadeForYouId,
-  smartRules: ReturnType<typeof useSmartRules>,
+  entry: SmartPlaylistMenuEntry,
   close: () => void,
-): { readonly edit: MenuChoice[]; readonly restore: MenuChoice[] } => {
-  if (!isSmartRulesId(id)) return { edit: [], restore: [] };
-  const { strings } = currentLocalisation();
-  const own = ownSmartRules(id, smartRules[id]);
-  return {
-    edit:
-      own?.kind === "newer"
-        ? []
-        : [
-            {
-              action: "editRules",
-              label: strings.smartRules.editRules,
-              onPress: () => {
-                close();
-                openSmartRules(id);
-              },
-            },
-          ],
-    restore:
-      own === null
-        ? []
-        : [
-            {
-              action: "restoreOriginal",
-              label: strings.smartRules.restoreOriginal,
-              onPress: () => {
-                close();
-                restoreSmartRules(id);
-              },
-            },
-          ],
+): MenuChoice => {
+  const { language, strings } = currentLocalisation();
+  const then = (run: () => void) => () => {
+    close();
+    run();
   };
+  switch (entry.kind) {
+    case "editRules":
+      return {
+        action: "editRules",
+        label: strings.smartRules.editRules,
+        onPress: then(() => isSmartRulesId(id) && openSmartRules(id)),
+      };
+    case "takenOut":
+      return {
+        action: "takenOutSongs",
+        label: strings.madeForYou.takenOut.title,
+        detail: formatNumber(language, entry.count),
+        onPress: then(() => isSmartRulesId(id) && openTakenOutSongs(id)),
+      };
+    case "restoreOriginal":
+      return {
+        action: "restoreOriginal",
+        label: strings.smartRules.restoreOriginal,
+        onPress: then(() => isSmartRulesId(id) && restoreSmartRules(id)),
+      };
+    case "showInPlaylists":
+    case "removeFromPlaylists":
+      return {
+        action: entry.kind,
+        label:
+          entry.kind === "removeFromPlaylists"
+            ? strings.madeForYou.removeFromPlaylists
+            : strings.madeForYou.showInPlaylists,
+        onPress: then(() => showSmartPlaylist(id, entry.kind === "showInPlaylists")),
+      };
+  }
 };
 
 /**

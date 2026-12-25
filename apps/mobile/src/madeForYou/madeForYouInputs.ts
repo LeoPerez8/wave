@@ -14,6 +14,7 @@ import {
   justArrivedFrom,
   localDay,
   madeForYouPlaylists,
+  madeForYouReadsListening,
   madeForYouSongsToRead,
   madeForYouToday,
   smartSongsWithTypedDates,
@@ -31,6 +32,7 @@ import {
   type SmartSong,
   type YtGlobalChartKept,
 } from "@wave/core";
+import { withSmartSongTags } from "@wave/client/db/smartRuleValues";
 import * as Effect from "effect/Effect";
 
 import { currentDislikedSongs } from "@/library/dislikes";
@@ -179,11 +181,12 @@ export const readMadeForYouListening = Effect.flatMap(LibraryStore, (store) => {
 
 /**
  * Every Library song's light row with its length, for the playlists that follow the owner's
- * rules and the editor's live count (Core's `SmartSong`), each dated as Wave shows it: a release
- * date the owner typed, here or on another phone, wins (Core's `smartSongsWithTypedDates`; the
- * songs' names are read only while there is one).
+ * rules and the editor's live count (Core's `SmartSong`), its genre, album and artists' keys
+ * aside (`readSmartSongTags`), each dated as Wave shows it: a release date the owner typed, here
+ * or on another phone, wins (Core's `smartSongsWithTypedDates`; the songs' names are read only
+ * while there is one).
  */
-export const readSmartPlaylistSongs: Effect.Effect<
+export const readSmartPlaylistFacts: Effect.Effect<
   readonly SmartSong[],
   LibraryStoreError,
   LibraryStore
@@ -191,13 +194,22 @@ export const readSmartPlaylistSongs: Effect.Effect<
   const typed = typedReleaseDates.get();
   return Effect.map(
     Effect.flatMap(LibraryStore, (store) =>
-      store.smartPlaylistSongs(madeForYouToday(Date.now()), Object.keys(typed).length > 0),
+      store.smartPlaylistFacts(madeForYouToday(Date.now()), Object.keys(typed).length > 0),
     ),
     (songs) => smartSongsWithTypedDates(songs as readonly (SmartSong & NamedSong)[], typed),
   );
 });
 
-/** A light row read with its names (`readSmartPlaylistSongs`), or one without, which no typed date fits. */
+/** Every Library song's genre, album and artists' keys, by id: they change only with the songs. */
+export const readSmartSongTags = Effect.flatMap(LibraryStore, (store) => store.smartSongTags());
+
+/** Every Library song's light row with its keys, as the car reads it: both reads at once. */
+const readSmartPlaylistSongs = Effect.gen(function* () {
+  const facts = yield* readSmartPlaylistFacts;
+  return withSmartSongTags(facts, yield* readSmartSongTags) as readonly SmartSong[];
+});
+
+/** A light row read with its names (`readSmartPlaylistFacts`), or one without, which no typed date fits. */
 type NamedSong = {
   readonly title: string;
   readonly artist: string;
@@ -207,6 +219,16 @@ type NamedSong = {
 /** Whether [sources] has a playlist that follows the owner's rules, which reads every song's light row. */
 export const needsSmartPlaylistSongs = (sources: Pick<MadeForYouSources, "smartRules">): boolean =>
   anyOwnSmartRules(sources.smartRules);
+
+/**
+ * Whether [sources] needs Forgotten favorites' and Never played's light listening read: only
+ * while one of them follows Wave's own rules (Core's `madeForYouReadsListening`).
+ */
+export const needsMadeForYouListening = (sources: Pick<MadeForYouSources, "smartRules">): boolean =>
+  madeForYouReadsListening(sources.smartRules);
+
+/** Stands for the listening read when no playlist needs it. */
+export const NO_LISTENING: readonly MadeForYouListening[] = [];
 
 /** Throwbacks' read: the oldest counted play and the counted plays inside its steps' weeks. */
 export const readMadeForYouThrowbacks = Effect.flatMap(LibraryStore, (store) =>
@@ -246,7 +268,9 @@ export const readMadeForYouLibrary = (sources: MadeForYouSources) =>
     const { arrived, arrivedKeys, albums } = yield* readMadeForYouAdded(
       libraryAlbumIds(sources.releases),
     );
-    const listening = yield* readMadeForYouListening;
+    const listening = needsMadeForYouListening(sources)
+      ? yield* readMadeForYouListening
+      : NO_LISTENING;
     const throwbacks = yield* readMadeForYouThrowbacks;
     const smartSongs = needsSmartPlaylistSongs(sources) ? yield* readSmartPlaylistSongs : undefined;
     const picked = songsToRead(sources, listening, throwbacks, smartSongs);

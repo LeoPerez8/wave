@@ -10,7 +10,7 @@ import {
   type PlaylistPlace,
   type PlaylistSong,
   type QueueSong,
-  type TakeOutId,
+  type TakeOutPlace,
   type UnsearchedSong,
   pickStreamedAlbum,
   ytAlbumSongs,
@@ -52,10 +52,10 @@ export interface LibraryTrackItem {
   /** Set in a playlist: offers Remove from Playlist. */
   readonly playlistItem?: PlaylistPlace | undefined;
   /**
-   * Set on the page of a smart playlist songs can be taken out of (Core's `canTakeOut`): offers
-   * Remove from This Playlist, out of that one only.
+   * Set on the page of a smart playlist songs can be taken out of, for a song that can be (Core's
+   * `takeOutKeyOf`): offers Remove from This Playlist, out of that one only.
    */
-  readonly smartPlaylist?: TakeOutId | undefined;
+  readonly smartPlaylist?: TakeOutPlace | undefined;
   /** Its Up Next entry's key, set when checked in Up Next: offers Remove from Queue. */
   readonly queueKey?: string | undefined;
 }

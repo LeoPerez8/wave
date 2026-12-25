@@ -1,5 +1,5 @@
 import IconDots from "@tabler/icons-react-native/IconDots";
-import { canTakeOut, madeForYouName, type TakeOutId } from "@wave/core";
+import { isSmartRulesId, madeForYouName, type SmartRulesId } from "@wave/core";
 import { useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useMemo } from "react";
 import { View } from "react-native";
@@ -32,7 +32,7 @@ const entry = (row: TakenOutRow) => librarySongEntry(row.song);
 const takenOutAt = (row: TakenOutRow) => row.at;
 
 /** Empty List: every song back in [id], after a question. */
-const askToEmpty = async (id: TakeOutId) => {
+const askToEmpty = async (id: SmartRulesId) => {
   const { strings } = currentLocalisation();
   const text = strings.madeForYou.takenOut;
   if (
@@ -54,7 +54,7 @@ const askToEmpty = async (id: TakeOutId) => {
  */
 export default function TakenOutSongsScreen() {
   const { id = "" } = useLocalSearchParams<{ id: string }>();
-  return canTakeOut(id) ? <TakenOutSongs id={id} /> : <GoBack />;
+  return isSmartRulesId(id) ? <TakenOutSongs id={id} /> : <GoBack />;
 }
 
 function GoBack() {
@@ -66,7 +66,7 @@ function GoBack() {
   return <View className="flex-1 bg-background" />;
 }
 
-function TakenOutSongs({ id }: { id: TakeOutId }) {
+function TakenOutSongs({ id }: { id: SmartRulesId }) {
   const read = useTakenOutSongs(id);
   const rows = read ?? NONE;
   const { strings } = useLocalisation();

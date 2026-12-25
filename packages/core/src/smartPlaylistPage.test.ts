@@ -11,6 +11,7 @@ import {
   madeForYouEmpty,
   madeForYouHomeCards,
   madeForYouPlaylists,
+  smartPlaylistChoices,
   smartPlaylistCountLine,
   smartPlaylistOnPage,
   smartPlaylistsInPlaylists,
@@ -226,6 +227,20 @@ test("the count line: the songs, their length and how many are missing from the 
   );
 });
 
+test("Throwbacks, New releases for you and Global top keep phase 1's count line, missing songs or not", () => {
+  const songs = [{ source: "library", track: { id: 1 } }] as const;
+  const facts = { durationMs: 3 * 60_000, missing: 1 };
+  for (const id of ["throwback-1y", "releases-for-you", "global-top"] as const) {
+    const list = { id, status: "ready", songs } as const;
+    assert.equal(smartPlaylistCountLine(list, false, facts, en), "1 song · 3 min", id);
+    assert.equal(smartPlaylistCountLine(list, false, facts, ptBR), "1 música · 3 min", id);
+  }
+  for (const id of ["forgotten-favorites", "just-arrived", "never-played"] as const) {
+    const list = { id, status: "ready", songs } as const;
+    assert.equal(smartPlaylistCountLine(list, false, facts, en), "1 song · 3 min · 1 missing", id);
+  }
+});
+
 test("the count line says Updating… while the new list is worked out, in place of the old count", () => {
   const list = forgotten(listsWith(unplayed(1)));
   const facts = { durationMs: 12 * 60_000, missing: 1 };
@@ -307,5 +322,77 @@ test("in the car an empty playlist with the owner's rules says why from them", (
   assert.equal(
     autoPageItems(open, 0, shuffle, ptBR, { status: "ready" })[0]?.title,
     ptBR.madeForYou.empty.forgottenFavorites,
+  );
+});
+
+test("only Forgotten favorites, Just arrived and Never played edit rules and take songs out", () => {
+  for (const id of ["throwback-1y", "throwback-3m", "releases-for-you", "global-top"] as const) {
+    const choices = smartPlaylistChoices(id, {
+      rules: owned("all", FAVORITE),
+      takenOut: [{ key: "k", at: NOW }],
+      shown: false,
+    });
+    assert.deepEqual(choices, {
+      editRules: null,
+      newer: false,
+      menu: [{ kind: "showInPlaylists" }],
+    });
+  }
+  assert.deepEqual(
+    smartPlaylistChoices("just-arrived", { rules: null, takenOut: [], shown: true }),
+    {
+      editRules: "just-arrived",
+      newer: false,
+      menu: [{ kind: "editRules" }, { kind: "removeFromPlaylists" }],
+    },
+  );
+});
+
+test("the menu: Edit Rules, the songs taken out with their count, Restore Original, Show or Remove", () => {
+  const takenOut = [
+    { key: "a\u001fb\u001fc", at: NOW },
+    { key: "d\u001fe\u001ff", at: NOW - 1 },
+    // Stored by an earlier Wave by a song's id: it names no song, so it isn't counted.
+    { key: "#7", at: NOW - 2 },
+  ];
+  assert.deepEqual(
+    smartPlaylistChoices("forgotten-favorites", {
+      rules: owned("all", FAVORITE, THREE_MONTHS),
+      takenOut,
+      shown: true,
+    }).menu,
+    [
+      { kind: "editRules" },
+      { kind: "takenOut", count: 2 },
+      { kind: "restoreOriginal" },
+      { kind: "removeFromPlaylists" },
+    ],
+  );
+  // The original rules, stored or not, offer no Restore Original; only an entry by id, no list.
+  const original = { kind: "rules", rules: smartRulesOriginal("never-played") } as const;
+  for (const rules of [null, undefined, original])
+    assert.deepEqual(
+      smartPlaylistChoices("never-played", { rules, takenOut: [takenOut[2]!], shown: false }).menu,
+      [{ kind: "editRules" }, { kind: "showInPlaylists" }],
+    );
+});
+
+test("a newer Wave's rules can't be edited here; Restore Original and the list stay", () => {
+  const newer = { kind: "newer", stored: '{"version":9}' } as const;
+  assert.deepEqual(
+    smartPlaylistChoices("never-played", {
+      rules: newer,
+      takenOut: [{ key: "k\u001fx", at: NOW }],
+      shown: false,
+    }),
+    {
+      editRules: null,
+      newer: true,
+      menu: [
+        { kind: "takenOut", count: 1 },
+        { kind: "restoreOriginal" },
+        { kind: "showInPlaylists" },
+      ],
+    },
   );
 });

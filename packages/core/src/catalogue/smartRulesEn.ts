@@ -1,7 +1,5 @@
+import type { PeriodUnit as Unit } from "../smartRuleKinds.ts";
 import { smartSongRulesEn } from "./smartSongRulesEn.ts";
-
-/** A period's unit, as the owner's rules count it. */
-type Unit = "day" | "week" | "month" | "year";
 
 /** "1 week", "3 months", "30 days": a period, kept together. */
 const period = (count: number, unit: Unit): string =>
@@ -72,8 +70,6 @@ export const smartRulesEn = {
     lastPlayed: "Last played",
     added: "Date added",
   },
-  /** Under a field Add Rule lists but this Wave can't add yet. */
-  soon: "Coming soon",
   /** Favorite's row value, and its card's two choices. */
   favorite: {
     is: "Yes",

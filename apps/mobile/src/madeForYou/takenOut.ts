@@ -3,16 +3,16 @@ import {
   sameTakenOut,
   storedTakenOut,
   takenOutSetting,
-  TAKE_OUT_PLAYLISTS,
+  SMART_RULES_IDS,
   type TakenOutList,
   type TakenOutLists,
-  type TakeOutId,
+  type SmartRulesId,
 } from "@wave/core";
 import { useSyncExternalStore } from "react";
 
 import { persistedSetting } from "@/lib/persistedSetting";
 
-const listSetting = (id: TakeOutId) =>
+const listSetting = (id: SmartRulesId) =>
   persistedSetting<TakenOutList>({
     key: takenOutSetting(id),
     synced: true,
@@ -26,7 +26,7 @@ const listSetting = (id: TakeOutId) =>
  * `smartTakenOut.ts`): one synced setting per playlist, newest first, by recording key, apart
  * from the playlist's rules. Free of screens and queries, so Android Auto's service reads it too.
  */
-export const takenOutSettings: { readonly [I in TakeOutId]: ReturnType<typeof listSetting> } = {
+export const takenOutSettings: { readonly [I in SmartRulesId]: ReturnType<typeof listSetting> } = {
   "forgotten-favorites": listSetting("forgotten-favorites"),
   "just-arrived": listSetting("just-arrived"),
   "never-played": listSetting("never-played"),
@@ -36,11 +36,11 @@ let last: { readonly values: readonly TakenOutList[]; readonly lists: TakenOutLi
 
 /** Every playlist's list now: the same object while none of them changed, so a read keyed by it stays. */
 export const takenOutListsNow = (): TakenOutLists => {
-  const values = TAKE_OUT_PLAYLISTS.map((id) => takenOutSettings[id].get());
+  const values = SMART_RULES_IDS.map((id) => takenOutSettings[id].get());
   if (last !== null && values.every((value, index) => value === last!.values[index]))
     return last.lists;
   const lists: TakenOutLists = Object.fromEntries(
-    TAKE_OUT_PLAYLISTS.flatMap((id, index) =>
+    SMART_RULES_IDS.flatMap((id, index) =>
       values[index]!.length === 0 ? [] : [[id, values[index]!]],
     ),
   );
@@ -49,7 +49,7 @@ export const takenOutListsNow = (): TakenOutLists => {
 };
 
 const subscribe = (listener: () => void): (() => void) => {
-  const stops = TAKE_OUT_PLAYLISTS.map((id) => takenOutSettings[id].subscribe(listener));
+  const stops = SMART_RULES_IDS.map((id) => takenOutSettings[id].subscribe(listener));
   return () => {
     for (const stop of stops) stop();
   };

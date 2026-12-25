@@ -1,4 +1,4 @@
-import { libraryPagePath, type MadeForYouId, type SmartRulesId, type TakeOutId } from "@wave/core";
+import { libraryPagePath, type MadeForYouId, type SmartRulesId } from "@wave/core";
 
 import { router } from "@/lib/timingRouter";
 
@@ -8,7 +8,7 @@ export const openSmartPlaylist = (id: MadeForYouId): void => {
 };
 
 /** Opens the songs taken out of the smart playlist [id]: its Removed from This Playlist. */
-export const openTakenOutSongs = (id: TakeOutId): void => {
+export const openTakenOutSongs = (id: SmartRulesId): void => {
   router.push(libraryPagePath("smart-taken-out", id));
 };
 

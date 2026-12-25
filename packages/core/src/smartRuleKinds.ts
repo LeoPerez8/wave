@@ -5,17 +5,26 @@
  * module back.
  */
 
+import type { Catalogue } from "./catalogueEn.ts";
+
 /** The moment the rules run at, and where a period before it starts and ends. */
 export interface Day {
   /** Local midnight of today. */
   readonly today: number;
   /** Local midnight of the day [period] before today. */
-  readonly start: (period: { readonly count: number; readonly unit: PeriodUnit }) => number;
+  readonly start: (period: Period) => number;
   /** Local midnight after that day: a moment on that day or earlier is "more than" it. */
-  readonly end: (period: { readonly count: number; readonly unit: PeriodUnit }) => number;
+  readonly end: (period: Period) => number;
 }
 
+/** What a period is counted in: local calendar days, weeks, months or years. */
 export type PeriodUnit = "day" | "week" | "month" | "year";
+
+/** A count of [PeriodUnit]s before today (Core's `SmartPeriod`). */
+interface Period {
+  readonly count: number;
+  readonly unit: PeriodUnit;
+}
 
 /**
  * A kind of value an operator takes: how a stored one reads (undefined for one this Wave doesn't
@@ -28,13 +37,29 @@ export interface ValueKind {
 }
 
 /**
+ * The value card a rule's row opens: the Library's values (genre, artist, album), Favorite's two
+ * choices, a time's operators and periods (last played, date added), or one song field's.
+ */
+export type SmartValueCard =
+  "list" | "favorite" | "time" | "released" | "duration" | "quality" | "plays";
+
+/**
  * What a field does: its operators, each with the kind of value it takes, the rule Add Rule
- * starts it with, and which songs a rule of it matches at [day].
+ * starts it with, which songs a rule of it matches at [day], how the ✦ line and its row say a
+ * rule of it, the value card its row opens and Add Rule's group it is listed in. Everything a
+ * field needs is here: a new field touches nothing else.
  */
 export interface FieldDefinition<R, S> {
   readonly ops: Readonly<Record<string, ValueKind>>;
   readonly added: R;
   readonly matches: (rule: R, day: Day) => (song: S) => boolean;
+  /** How the ✦ line names [rule], lowercase ("played more than 3 months ago"). */
+  readonly phrase: (rule: R, strings: Catalogue) => string;
+  /** [rule]'s value as its row shows it under the field's name ("more than 6 months ago"). */
+  readonly value: (rule: R, strings: Catalogue) => string;
+  readonly card: SmartValueCard;
+  /** Add Rule's group: the song's own, or the owner's listening. */
+  readonly group: "song" | "listening";
 }
 
 /** Whether [record] has exactly the keys [keys]. */

@@ -3,7 +3,7 @@ import {
   type MixedSong,
   type RowMenuAction,
   type SongRowState,
-  type TakeOutId,
+  type TakeOutPlace,
 } from "@wave/core";
 
 import type { SongRow } from "@wave/client";
@@ -44,7 +44,7 @@ export const mixedSongEntry = (
  */
 export const openMixedSongActions = (
   song: ListedSong,
-  options: MenuOptions & { readonly smartPlaylist?: TakeOutId | undefined } = {},
+  options: MenuOptions & { readonly smartPlaylist?: TakeOutPlace | undefined } = {},
 ): void => {
   if (song.source === "library") openTrackActions(song.track, options);
   else if (!isSnapshotSong(song)) openYtSongActions(song.song, options);
