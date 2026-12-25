@@ -1,0 +1,276 @@
+import IconPlus from "@tabler/icons-react-native/IconPlus";
+import IconSparkles from "@tabler/icons-react-native/IconSparkles";
+import IconX from "@tabler/icons-react-native/IconX";
+import {
+  ICON,
+  madeForYouName,
+  ownSmartRules,
+  sameSmartRules,
+  smartLimitText,
+  smartRuleAdded,
+  smartRulesNowLine,
+  smartRulesOriginal,
+  smartRulesPreview,
+  smartRulesSaveable,
+  smartRuleText,
+  type SmartRule,
+  type SmartRules,
+  type SmartRulesId,
+} from "@wave/core";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { ScrollView, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { CELL, grid } from "@/catalog/grid";
+import { Hairline } from "@/catalog/Hairline";
+import { EmptyState } from "@/components/EmptyState";
+import { IconButton } from "@/components/IconButton";
+import { SegmentedControl } from "@/components/SegmentedControl";
+import { SettingsRow } from "@/components/SettingsRow";
+import { Text } from "@/components/Text";
+import { TextButton } from "@/components/TextButton";
+import { useDislikedSongs } from "@/library/dislikes";
+import { router } from "@/lib/timingRouter";
+import { useScreenContent } from "@/lib/screenTiming";
+import { useLocalisation } from "@/localisation/localisation";
+import { confirmAction } from "@/overlay/alert";
+import { addScreenBackHandler } from "@/overlay/back";
+import { BottomAction } from "@/settings/BottomAction";
+
+import { useSmartPlaylistSongs } from "./madeForYou";
+import { madeForYouMoment } from "./madeForYouInputs";
+import { openAddRuleCard, openRuleValueCard } from "./SmartRuleCards";
+import { saveSmartRules, useSmartRules } from "./smartRules";
+
+/** One rule's row: its field over its value, a tap opening its value card, and its ×. */
+function RuleRow({
+  rule,
+  onChange,
+  onRemove,
+}: {
+  rule: SmartRule;
+  onChange: (rule: SmartRule) => void;
+  onRemove: () => void;
+}) {
+  const { strings } = useLocalisation();
+  const { field, value } = smartRuleText(rule, strings);
+  return (
+    <>
+      <View className="flex-row items-center" style={{ gap: CELL }}>
+        <TextButton
+          label={field}
+          accessibilityLabel={`${field}, ${value}`}
+          onPress={() => openRuleValueCard(rule, onChange)}
+          className="flex-1"
+          style={{ minHeight: grid.row, paddingVertical: CELL }}
+        >
+          {() => (
+            <>
+              <Text variant="body">{field}</Text>
+              <Text variant="subheadline" tone="secondary">
+                {value}
+              </Text>
+            </>
+          )}
+        </TextButton>
+        <IconButton
+          icon={IconX}
+          label={strings.smartRules.removeRule(field)}
+          iconSize={ICON.small.size}
+          strokeWidth={ICON.small.stroke}
+          onPress={onRemove}
+        />
+      </View>
+      <Hairline />
+    </>
+  );
+}
+
+/**
+ * The rules editor of Forgotten favorites, Just arrived or Never played (spec #2816, frame 3),
+ * over the whole screen: Cancel, the playlist's fixed name, "Songs that match" with All rules
+ * and Any rule, one row per rule (its field and value, which opens its value card, and its ×),
+ * Add Rule, the limit (kept and applied, not yet editable), and at the bottom the live "Now:
+ * 38 songs · 2 h 41 min" from every Library song's light row, and Save. It opens on the rules
+ * in force. Save needs a rule; saving the original rules stores nothing. Cancel or Back with
+ * changes asks first.
+ */
+export function SmartRulesEditor({ id }: { id: SmartRulesId }) {
+  const { strings } = useLocalisation();
+  const texts = strings.smartRules;
+  const insets = useSafeAreaInsets();
+  const stored = ownSmartRules(id, useSmartRules()[id]);
+  const [initial] = useState<SmartRules | null>(() =>
+    stored === null ? smartRulesOriginal(id) : stored.kind === "rules" ? stored.rules : null,
+  );
+  useScreenContent(true);
+  if (initial === null) {
+    // A newer Wave's rules: this Wave neither shows nor rewrites them.
+    return (
+      <View className="flex-1 bg-background" style={{ paddingTop: insets.top }}>
+        <EmptyState icon={IconSparkles} title={texts.newer} message="" />
+      </View>
+    );
+  }
+  return <Editor id={id} initial={initial} />;
+}
+
+function Editor({ id, initial }: { id: SmartRulesId; initial: SmartRules }) {
+  const { strings } = useLocalisation();
+  const texts = strings.smartRules;
+  const insets = useSafeAreaInsets();
+  const [draft, setDraft] = useState(initial);
+  const changed = !sameSmartRules(draft, initial);
+  const saveable = smartRulesSaveable(draft);
+
+  const songs = useSmartPlaylistSongs(true);
+  const dislikes = useDislikedSongs();
+  const preview = useMemo(
+    () =>
+      songs === undefined
+        ? null
+        : smartRulesPreview(draft, songs, madeForYouMoment(), (song) =>
+            dislikes.has(String(song.id)),
+          ),
+    [draft, songs, dislikes],
+  );
+
+  const leave = useCallback(async () => {
+    if (
+      !changed ||
+      (await confirmAction({
+        title: texts.leave.title,
+        message: texts.leave.message,
+        action: { label: texts.leave.discard, destructive: true },
+        dismissLabel: texts.leave.keepEditing,
+      }))
+    ) {
+      router.back();
+    }
+  }, [changed, texts]);
+  useEffect(
+    () =>
+      addScreenBackHandler(() => {
+        void leave();
+        return true;
+      }),
+    [leave],
+  );
+
+  const setRule = (index: number, rule: SmartRule) =>
+    setDraft((rules) => ({
+      ...rules,
+      rules: rules.rules.map((old, place) => (place === index ? rule : old)),
+    }));
+  const addRule = (field: SmartRule["field"]) => {
+    const rule = smartRuleAdded(field);
+    const index = draft.rules.length;
+    setDraft((rules) => ({ ...rules, rules: [...rules.rules, rule] }));
+    // Its value card opens where Add Rule's was, on the rule just added.
+    openRuleValueCard(rule, (chosen) => setRule(index, chosen));
+  };
+
+  return (
+    <View className="flex-1 bg-background">
+      <View
+        className="flex-row items-center"
+        style={{ paddingTop: insets.top + 4, paddingHorizontal: grid.margin }}
+      >
+        <TextButton label={texts.cancel} onPress={() => void leave()} />
+      </View>
+      <ScrollView
+        className="flex-1"
+        contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: CELL * 3 }}
+      >
+        <View style={{ gap: CELL * 3, paddingTop: CELL }}>
+          <Text variant="title1" accessibilityRole="header">
+            {madeForYouName(id, strings)}
+          </Text>
+          <View style={{ gap: CELL * 1.5 }}>
+            <Text variant="footnote" tone="secondary">
+              {texts.matchLead}
+            </Text>
+            <SegmentedControl<SmartRules["match"]>
+              label={texts.matchLead}
+              fill
+              selected={draft.match}
+              onSelect={(match) => setDraft((rules) => ({ ...rules, match }))}
+              segments={[
+                { id: "all", label: texts.match.all },
+                { id: "any", label: texts.match.any },
+              ]}
+            />
+          </View>
+          <View>
+            <Hairline />
+            {draft.rules.map((rule, index) => (
+              <RuleRow
+                // The rule's place: two rules may be the same.
+                key={index}
+                rule={rule}
+                onChange={(chosen) => setRule(index, chosen)}
+                onRemove={() =>
+                  setDraft((rules) => ({
+                    ...rules,
+                    rules: rules.rules.filter((_, place) => place !== index),
+                  }))
+                }
+              />
+            ))}
+            <TextButton label={texts.addRule} onPress={() => openAddRuleCard(addRule)}>
+              {(accent) => (
+                <View className="flex-row items-center" style={{ minHeight: grid.row, gap: CELL }}>
+                  <IconPlus
+                    size={ICON.button.size}
+                    color={accent}
+                    strokeWidth={ICON.button.stroke}
+                  />
+                  <Text variant="body" weight={500} tone="none" style={{ color: accent }}>
+                    {texts.addRule}
+                  </Text>
+                </View>
+              )}
+            </TextButton>
+          </View>
+          <View
+            accessible
+            accessibilityLabel={`${texts.limit}, ${smartLimitText(draft.limit, strings)}`}
+          >
+            <Hairline />
+            <SettingsRow
+              label={texts.limit}
+              value={smartLimitText(draft.limit, strings)}
+              padding={CELL * 1.5}
+            />
+            <Hairline />
+          </View>
+        </View>
+      </ScrollView>
+      <BottomAction>
+        <View style={{ gap: CELL * 1.5 }}>
+          <Text
+            variant="subheadline"
+            tone="secondary"
+            tabular
+            accessibilityLiveRegion="polite"
+            style={{ minHeight: 20 }}
+          >
+            {preview === null ? "" : smartRulesNowLine(preview, strings)}
+          </Text>
+          <TextButton
+            label={texts.save}
+            variant="pill"
+            selected
+            disabled={!saveable}
+            className="items-center"
+            onPress={() => {
+              if (!saveable) return;
+              if (changed) saveSmartRules(id, draft);
+              router.back();
+            }}
+          />
+        </View>
+      </BottomAction>
+    </View>
+  );
+}

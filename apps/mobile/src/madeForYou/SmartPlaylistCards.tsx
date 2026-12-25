@@ -1,6 +1,8 @@
 import {
   RADIUS,
   entryDivider,
+  isSmartRulesId,
+  ownSmartRules,
   madeForYouName,
   smartPlaylistSwitches,
   smartPlaylistsInPlaylists,
@@ -28,7 +30,9 @@ import { useYtMusicEnabled } from "@/settings/ytMusic";
 
 import { CardSwitchRow } from "./CardSwitchRow";
 import { cardMosaic, useMadeForYou, type SmartPlaylist } from "./madeForYou";
+import { openSmartRules } from "./routes";
 import { showSmartPlaylist, smartPlaylistsShown } from "./smartPlaylistsShown";
+import { restoreSmartRules, useSmartRules } from "./smartRules";
 
 /**
  * A smart playlist's menu (its page's ⋯, a long press on its Home card or its
@@ -52,6 +56,7 @@ function SmartPlaylistMenu({
   const today = useMadeForYou();
   const playlist = opened ?? today?.find((list) => list.id === id);
   const shown = smartPlaylistsShown.useValue().includes(id);
+  const smartRules = useSmartRules();
   const queue = (where: "playNext" | "addToQueue"): MenuChoice => ({
     action: where,
     label: strings.itemActions.labels[where],
@@ -84,6 +89,7 @@ function SmartPlaylistMenu({
         entries={[
           queue("playNext"),
           queue("addToQueue"),
+          ...rulesChoices(id, smartRules, close),
           {
             action: shown ? "removeFromPlaylists" : "showInPlaylists",
             label: shown
@@ -99,6 +105,46 @@ function SmartPlaylistMenu({
     </>
   );
 }
+
+/**
+ * Edit Rules on Forgotten favorites, Just arrived and Never played (not while a newer Wave's
+ * rules hold), and Restore Original while the owner's rules aren't Wave's own.
+ */
+const rulesChoices = (
+  id: MadeForYouId,
+  smartRules: ReturnType<typeof useSmartRules>,
+  close: () => void,
+): MenuChoice[] => {
+  if (!isSmartRulesId(id)) return [];
+  const { strings } = currentLocalisation();
+  const own = ownSmartRules(id, smartRules[id]);
+  return [
+    ...(own?.kind === "newer"
+      ? []
+      : [
+          {
+            action: "editRules",
+            label: strings.smartRules.editRules,
+            onPress: () => {
+              close();
+              openSmartRules(id);
+            },
+          } satisfies MenuChoice,
+        ]),
+    ...(own === null
+      ? []
+      : [
+          {
+            action: "restoreOriginal",
+            label: strings.smartRules.restoreOriginal,
+            onPress: () => {
+              close();
+              restoreSmartRules(id);
+            },
+          } satisfies MenuChoice,
+        ]),
+  ];
+};
 
 /**
  * Opens a smart playlist's menu as a sheet, what was pressed staying

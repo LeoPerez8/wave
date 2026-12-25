@@ -586,3 +586,20 @@ test("the time card's operators and periods, Just arrived's 30 days in its place
     value: { count: 1, unit: "year" },
   });
 });
+
+test("a playlist says which of the owner's rules it was worked out by", () => {
+  const rules = only({ field: "favorite", op: "isNot", value: null });
+  const songs = [song(1)];
+  assert.deepEqual(
+    playlist("just-arrived", inputs(songs, { "just-arrived": edited(rules) })).rules,
+    edited(rules),
+  );
+  assert.equal(playlist("just-arrived", inputs(songs, {})).rules, undefined);
+  assert.equal(
+    playlist(
+      "just-arrived",
+      inputs(songs, { "just-arrived": edited(smartRulesOriginal("just-arrived")) }),
+    ).rules,
+    undefined,
+  );
+});

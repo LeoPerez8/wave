@@ -277,6 +277,11 @@ export interface MadeForYouPlaylist<S, Y = never> {
   /** "loading": one that reads the network, before its first answer (no songs then). */
   readonly status: "ready" | "loading";
   readonly songs: readonly MadeForYouEntry<S, Y>[];
+  /**
+   * The owner's rules it was worked out by (Forgotten favorites, Just arrived
+   * or Never played's, `smartRules.ts`); absent while it follows Wave's own.
+   */
+  readonly rules?: StoredSmartRules;
 }
 
 const ARRIVED_DAYS = 30;
@@ -576,11 +581,11 @@ const ruled = <S extends MadeForYouSong, Y>(
 ): MadeForYouPlaylist<S, Y> => {
   const rules = ownedRules(inputs, id);
   if (rules === null) return original;
-  if (rules.kind === "newer") return { id, status: "ready", songs: [] };
+  if (rules.kind === "newer") return { id, status: "ready", songs: [], rules };
   const picked = ownedPick(inputs, id);
   return picked === null
-    ? { id, status: "loading", songs: [] }
-    : { id, status: "ready", songs: withRows<S, Y>(picked, inputs.rows) };
+    ? { id, status: "loading", songs: [], rules }
+    : { id, status: "ready", songs: withRows<S, Y>(picked, inputs.rows), rules };
 };
 
 /** [picked]'s full rows in its order; one not read yet is left out. */
