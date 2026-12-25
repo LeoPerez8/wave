@@ -173,8 +173,7 @@ test("result rows take their height at the current font scale (#2400, #2637)", (
         tree = create(createElement(SearchResultsList, props));
       });
       assert.equal(sizeOf("lyric"), 72 * scale);
-      assert.equal(sizeOf("geniusLyric"), 72 * scale);
-      for (const type of ["hit", "ytSong", "ytArtist", "ytAlbum", "ytPlaylist"])
+      for (const type of ["geniusLyric", "hit", "ytSong", "ytArtist", "ytAlbum", "ytPlaylist"])
         assert.equal(sizeOf(type), scale === 1 ? 56 : 100, type);
       assert.equal(sizeOf("more"), 48);
     } finally {

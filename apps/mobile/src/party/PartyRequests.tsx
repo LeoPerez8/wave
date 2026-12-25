@@ -61,7 +61,7 @@ function RequestRow({ request, height }: { request: PartyRequestShown; height: n
         >
           <Artwork uri={request.artwork ?? undefined} size={grid.rowCover} radius={RADIUS.row} />
           <View className="min-w-0 flex-1">
-            <Text variant="body" numberOfLines={1}>
+            <Text variant="subheadline" weight={500} numberOfLines={1}>
               {request.title}
             </Text>
             <View className="flex-row items-center" style={{ gap: CELL * 0.5 }}>
@@ -71,7 +71,7 @@ function RequestRow({ request, height }: { request: PartyRequestShown; height: n
                 </View>
               )}
               <Text
-                variant="subheadline"
+                variant="footnote"
                 tone="secondary"
                 numberOfLines={1}
                 className="min-w-0 flex-1"
