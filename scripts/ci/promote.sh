@@ -52,6 +52,12 @@ if [ -n "$mobile" ]; then
     echo "::error::$mobile has no verified provenance record, so the phone can't be promoted from it. A ti release published before records can't be; promote a newer one." >&2
     exit 1
   fi
+  # Its update's date, which the promoted one takes. The tag run's gate refuses without it.
+  if ! node "$here/release-gate.ts" update-date "$tmp/mobile/wave-${mobile#v}.provenance.json" \
+    "$mobile" "$(git rev-parse "$mobile^{commit}")" > /dev/null; then
+    echo "::error::$mobile's record has no update date, so the phone can't be promoted from it. Promote a newer version." >&2
+    exit 1
+  fi
 fi
 if [ -n "$desktop" ]; then
   on_main "$desktop"

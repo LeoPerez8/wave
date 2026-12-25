@@ -80,6 +80,10 @@ on:
         type: string
         required: false
         default: ""
+      android_embedded_date:
+        type: string
+        required: false
+        default: ""
 # Each job asks for what it needs, within what the caller's job grants.
 permissions: {}
 
@@ -153,6 +157,7 @@ jobs:
           ANDROID_BUNDLE_SHA256: ${{ inputs.android_bundle_sha256 }}
           ANDROID_BASE: ${{ inputs.android_base }}
           ANDROID_UPDATE_SHA256: ${{ inputs.android_update_sha256 }}
+          ANDROID_EMBEDDED_DATE: ${{ inputs.android_embedded_date }}
         run: |
           # Merge the first call's unsigned-build evidence into the later release gate.
           node - "$SHARED" > "$RUNNER_TEMP/needs.json" <<'NODE'
@@ -172,6 +177,7 @@ jobs:
               bundle_sha256: env.ANDROID_BUNDLE_SHA256,
               base: env.ANDROID_BASE,
               update_sha256: env.ANDROID_UPDATE_SHA256,
+              embedded_date: env.ANDROID_EMBEDDED_DATE,
             },
           };
           console.log(JSON.stringify(shared));
@@ -465,6 +471,8 @@ jobs:
           WAVE_UPDATE_CHANNEL: ${{ inputs.android_update_channel }}
           WAVE_RUNTIME_VERSION: ${{ inputs.android_runtime_version }}
           WAVE_PENDING: ${{ env.RETRY }}
+          # Holds the update's date.
+          WAVE_PROVENANCE_FILE: ${{ runner.temp }}/provenance/sealed.json
           WAVE_TI_CLAIMED: ${{ inputs.android_update_channel == 'ti' && env.RETRY != 'true' }}
         run: node apps/updates/scripts/publish.ts "$RUNNER_TEMP/update"
 

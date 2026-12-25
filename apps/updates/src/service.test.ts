@@ -871,6 +871,124 @@ describe("publishUpdate", () => {
   });
 });
 
+// expo-updates takes only an update dated after the one it runs, whichever channel it's from.
+describe("an update promoted from ti", () => {
+  const MAIN = { "expo-channel-name": "main" };
+  /** Publishes on `channel` as if it were `at`, with the date its record holds, when it has one. */
+  const publishAt = (
+    storage: ReturnType<typeof memoryStorage>,
+    channel: "ti" | "main",
+    version: string,
+    at: string,
+    recordedDate?: string,
+  ) =>
+    release(storage, version, {
+      channel,
+      now: () => Date.parse(at),
+      ...(recordedDate === undefined ? {} : { recordedDate }),
+    });
+  const dateOn = async (storage: ReturnType<typeof memoryStorage>, channel: "ti" | "main") =>
+    (await manifestOf(await askFor(storage, { "expo-channel-name": channel }))).createdAt;
+
+  it("carries its ti release's date, so a newer ti one published before the promotion wins", async () => {
+    const storage = memoryStorage();
+    await publishAt(storage, "ti", "1.1.0-ti", "2027-01-05T10:00:00.000Z");
+    const promotedFrom = await dateOn(storage, "ti");
+    await publishAt(storage, "ti", "1.2.0-ti", "2027-01-07T10:00:00.000Z");
+    await publishAt(storage, "main", "1.1.0", "2027-01-12T13:00:00.000Z", promotedFrom);
+
+    assert.equal(await dateOn(storage, "main"), "2027-01-05T10:00:00.000Z");
+    // Both ways round: ti's is later for a phone joining, main's earlier for one leaving.
+    assert.equal(await dateOn(storage, "ti"), "2027-01-07T10:00:00.000Z");
+  });
+
+  it("carries that date on an empty main", async () => {
+    const storage = memoryStorage();
+    await publishAt(
+      storage,
+      "main",
+      "1.1.0",
+      "2027-01-12T13:00:00.000Z",
+      "2027-01-05T10:00:00.000Z",
+    );
+    assert.equal(await dateOn(storage, "main"), "2027-01-05T10:00:00.000Z");
+  });
+
+  it("goes the smallest step past main's newest when that is dated later", async () => {
+    const storage = memoryStorage();
+    // As 2.34.0, which was dated at its publication, on another native side.
+    await release(storage, "2.34.0", {
+      channel: "main",
+      runtimeVersion: "native-old",
+      now: () => Date.parse("2026-12-25T21:56:00.000Z"),
+    });
+    await publishAt(
+      storage,
+      "main",
+      "2.38.0",
+      "2027-01-12T13:00:00.000Z",
+      "2026-12-25T20:00:00.000Z",
+    );
+    assert.equal(await dateOn(storage, "main"), "2026-12-25T21:56:00.001Z");
+  });
+
+  it("reaches main's phones after a rollback there", async () => {
+    const storage = memoryStorage();
+    await publishAt(
+      storage,
+      "main",
+      "1.0.0",
+      "2027-01-05T13:00:00.000Z",
+      "2027-01-01T10:00:00.000Z",
+    );
+    await publishAt(
+      storage,
+      "main",
+      "1.1.0",
+      "2027-01-12T13:00:00.000Z",
+      "2027-01-08T10:00:00.000Z",
+    );
+    await promote(storage, "1.0.0", {
+      channel: "main",
+      now: () => Date.parse("2027-01-13T09:00:00.000Z"),
+    });
+    assert.equal(await dateOn(storage, "main"), "2027-01-13T09:00:00.000Z");
+
+    const next = await publishAt(
+      storage,
+      "main",
+      "1.2.0",
+      "2027-01-19T13:00:00.000Z",
+      "2027-01-12T10:00:00.000Z",
+    );
+    const answer = await manifestOf(await askFor(storage, MAIN));
+    assert.equal(answer.id, next);
+    assert.equal(answer.createdAt, "2027-01-13T09:00:00.001Z");
+  });
+
+  it("leaves a ti release on its own date, whatever main holds", async () => {
+    const storage = memoryStorage();
+    await publishAt(storage, "main", "1.0.0", "2027-01-09T10:00:00.000Z");
+    await publishAt(
+      storage,
+      "ti",
+      "1.1.0-ti",
+      "2027-01-05T10:00:05.000Z",
+      "2027-01-05T10:00:00.000Z",
+    );
+    assert.equal(await dateOn(storage, "ti"), "2027-01-05T10:00:00.000Z");
+  });
+
+  it("isn't published under a date that isn't one", async () => {
+    const storage = memoryStorage();
+    await assert.rejects(
+      publishAt(storage, "main", "1.1.0", "2027-01-12T13:00:00.000Z", "yesterday"),
+      /yesterday/,
+    );
+    assert.equal((await askFor(storage, MAIN)).status, 204);
+  });
+});
+
 describe("promoteUpdate", () => {
   it("only the fallback owner can clear withdrawal after signed publication", async () => {
     const storage = memoryStorage();
@@ -1358,11 +1476,18 @@ esac
       );
       return { status, output: stdout, calls: readFileSync(log, "utf8") };
     };
-    const publishScript = (version: string, env: Record<string, string>) => {
+    const publishScript = (
+      version: string,
+      env: Record<string, string>,
+      recorded: Record<string, unknown> = {},
+    ) => {
       const dir = exported(`bundle of ${version}`);
       writeFileSync(join(dir, "expo-config.json"), JSON.stringify({ name: "Wave", version }));
       // The release's sealed record, as the Roll back workflow downloads it from its Release.
-      const record = sealedRecord({ version, channel: "ti", runtimeVersion: "native-a", dir });
+      const record = {
+        ...sealedRecord({ version, channel: "ti", runtimeVersion: "native-a", dir }),
+        ...recorded,
+      };
       writeFileSync(join(bin, `wave-${version}.provenance.json`), JSON.stringify(record));
       return run("publish.ts", [dir], { WAVE_RUNTIME_VERSION: "native-a", ...env });
     };
@@ -1396,6 +1521,45 @@ esac
       assert.match(output, /Published update/);
       assert.match(calls, /latest\.json key=none/);
       assert.doesNotMatch(calls, /PRIVATE KEY/);
+    });
+
+    const dateOn = (r2: ReturnType<typeof bucket>, channel: "ti" | "main") => {
+      const { updateId } = JSON.parse(r2.stored(latestKey(channel, "native-a")));
+      const { signed } = JSON.parse(r2.stored(updateKey(channel, "native-a", updateId)));
+      return JSON.parse(signed.manifest).createdAt;
+    };
+
+    it("dates the update as the release's record does", () => {
+      const r2 = bucket();
+      const updateDate = "2027-01-05T10:00:00.000Z";
+      const published = r2.publishScript(
+        "1.0.0",
+        {
+          ...key,
+          WAVE_UPDATE_CHANNEL: "main",
+          WAVE_PROVENANCE_FILE: r2.recordFile("1.0.0"),
+        },
+        { updateDate },
+      );
+      assert.equal(published.status, 0, published.output);
+      assert.equal(dateOn(r2, "main"), updateDate);
+    });
+
+    it("tells the run when an early bundle, which has no record yet, went out", () => {
+      const r2 = bucket();
+      const output = join(mkdtempSync(join(tmpdir(), "wave-output-")), "output");
+      assert.equal(r2.publishScript("1.0.0-ti", { ...key, GITHUB_OUTPUT: output }).status, 0);
+      assert.equal(readFileSync(output, "utf8"), `update_date=${dateOn(r2, "ti")}\n`);
+    });
+
+    it("publishes nothing on main without a recorded date", () => {
+      const r2 = bucket();
+      const main = { ...key, WAVE_UPDATE_CHANNEL: "main" };
+      for (const env of [main, { ...main, WAVE_PROVENANCE_FILE: r2.recordFile("1.0.0") }]) {
+        const { status, calls } = r2.publishScript("1.0.0", env);
+        assert.notEqual(status, 0);
+        assert.equal(calls, "");
+      }
     });
   });
 

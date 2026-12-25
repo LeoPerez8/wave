@@ -10,7 +10,10 @@
 //   node scripts/ci/release-gate.ts digest <file|dir>     a file's SHA-256, or a folder's (digestOf)
 //   node scripts/ci/release-gate.ts verify <provenance.json> <unsigned apk>
 //   node scripts/ci/release-gate.ts verify-update <provenance.json> <update dir>
-//   node scripts/ci/release-gate.ts seal <provenance.json> <signed apk>   the record, signed
+//   node scripts/ci/release-gate.ts seal <provenance.json> <signed apk>   the record, signed, and
+//                                     dated now when the update hasn't gone out yet
+//   node scripts/ci/release-gate.ts update-date <record> <tag> <commit>
+//                                     the date of a published release's update (updateDateOf)
 //   node scripts/ci/release-gate.ts verify-release <record> <tag> <commit> [<signed apk>]
 //                                     a published release's sealed record (verifyPublished)
 //   node scripts/ci/release-gate.ts promote-desktop <ti desktop record> <ti tag> <stable tag> <source>
@@ -57,6 +60,12 @@ export type Provenance = {
   /** The CI run that admitted it. */
   run: Run;
   artifact: Artifact;
+  /**
+   * The date phones order this release's update by (docs/release-provenance.md, Update dates).
+   * A ti release's is when its update went out; a stable one has its ti release's. Sealed records
+   * of versioned releases hold it, except those from before it existed.
+   */
+  updateDate?: string;
   /** A stable release's tested ti release: same source, its sealed record (#1130). */
   promotedFrom?: Promotion;
 };
@@ -103,6 +112,32 @@ const refuse = (message: string): never => {
 
 const record = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
+
+const isDate = (value: unknown): value is string =>
+  typeof value === "string" &&
+  /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(value) &&
+  !Number.isNaN(Date.parse(value));
+
+/** The date in a release's record, which a promotion can't go without. */
+const updateDateOf = (value: unknown, tag: string): string => {
+  const date = record(value) ? value.updateDate : undefined;
+  return isDate(date)
+    ? date
+    : refuse(
+        `${tag}'s record has no update date, so phones on a newer ti version would take a ` +
+          `promotion of it. Promote a newer one.`,
+      );
+};
+
+/** When the run's ti bundle went out ahead of its APK, or undefined when it didn't. */
+const earlyUpdateDate = (needs: unknown): string | undefined => {
+  const job = record(needs) ? needs["publish-bundle"] : undefined;
+  const outputs = record(job) && record(job.outputs) ? job.outputs : {};
+  if (outputs.published !== "true") return undefined;
+  return isDate(outputs.update_date)
+    ? outputs.update_date
+    : refuse("the early bundle went out with no date.");
+};
 
 /** A prerequisite's outputs, once it's known to have succeeded. */
 const succeeded = (needs: Record<string, unknown>, name: Prerequisite): Outputs => {
@@ -178,11 +213,22 @@ export const admitRelease = (
     run,
     artifact,
   };
-  if (!releaseTag || releaseTag.endsWith("-ti")) return provenance;
+  if (!releaseTag) return provenance;
+  if (releaseTag.endsWith("-ti")) {
+    const updateDate = earlyUpdateDate(needs);
+    return updateDate ? { ...provenance, updateDate } : provenance;
+  }
   const tiTag = promotedTag || `${releaseTag}-ti`;
   const problem = promotableSource(releaseTag, tiTag);
   if (problem) refuse(problem);
-  return { ...provenance, promotedFrom: promotionOf(promoted, tiTag, source) };
+  const promotedFrom = promotionOf(promoted, tiTag, source);
+  const updateDate = updateDateOf(promoted, tiTag);
+  if (android.embedded_date !== updateDate)
+    refuse(
+      `the APK's own update is dated ${android.embedded_date || "nothing"}, not ${updateDate} ` +
+        `as ${tiTag}'s.`,
+    );
+  return { ...provenance, updateDate, promotedFrom };
 };
 
 /**
@@ -447,11 +493,16 @@ const cli = ([command, first, second, third, fourth]: string[]): string => {
   }
   if (command === "seal" && first && second) {
     const provenance = provenanceAt(first);
+    // The release job publishes under this date, so the record says what phones get.
+    const updateDate = provenance.updateDate ?? new Date().toISOString();
     return JSON.stringify({
       ...provenance,
+      ...(provenance.releaseTag ? { updateDate } : {}),
       artifact: { ...provenance.artifact, signedSha256: digestOf(second) },
     });
   }
+  if (command === "update-date" && first && second && third)
+    return updateDateOf(verifyPublished(readJson(first), { tag: second, commit: third }), second);
   if (command === "verify-release" && first && second && third) {
     const provenance = verifyPublished(readJson(first), {
       tag: second,

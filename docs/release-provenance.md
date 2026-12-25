@@ -64,6 +64,8 @@ skipped) when:
   Report and comment jobs aren't prerequisites and count for nothing, and neither do the
   desktop's jobs, which aren't in either part of the evidence;
 - a versioned release's Patch notes step didn't succeed;
+- a stable tag's ti release has no update date in its record, or the APK embeds another date
+  (Update dates, below);
 - the APK record is incomplete or malformed, a stable tag was repacked, or a repack has no valid
   kept base for the same native key.
 
@@ -95,6 +97,8 @@ skipped) when:
     "updateSha256": "<digest of the exported update folder, or empty>",
     "base": { "source": "<sha>", "run": 120, "key": "apk-v2-…", "unsignedSha256": "<sha256>" }, // repack only
   },
+  // the date phones order the update by; none on a ti-latest-only push
+  "updateDate": "2027-01-05T10:00:00.000Z",
   // stable releases only: the ti release this one promotes
   "promotedFrom": {
     "releaseTag": "v0.61.0-ti",
@@ -121,8 +125,8 @@ repack published.
 
 The phone's release job (`release` in `mobile.yml`) checks out `release-gate.outputs.sha` and, before any step that names a secret, downloads the
 record and checks the unsigned APK against it (`release-gate.ts verify`). After signing it
-**seals** the record (`release-gate.ts seal`), which adds `artifact.signedSha256`, and keeps the
-sealed record:
+**seals** the record (`release-gate.ts seal`), which adds `artifact.signedSha256` and, when the
+update hasn't gone out yet, `updateDate`, and keeps the sealed record:
 
 - as the workflow artifact **`release-provenance-sealed`** (`sealed.json`, 14 days), on every run
   including ti-latest-only pushes;
@@ -253,6 +257,34 @@ stable release as before.
 A stable release is its own full build, so its APK and bundle digests differ from the ti
 release's. What links the two is the shared source and the ti record's seal.
 
+## Update dates
+
+`expo-updates` moves a phone to the update with the later date, whatever its version or channel. So
+a promoted update carries the date of the ti release it comes from, and a phone that changes channel
+never goes back to an older version because it was published later.
+
+- **A ti release** records when its update went out, as `updateDate`. An early bundle goes out before
+  the record exists, so `publish-bundle` hands its date to the gate. Any other ti update is dated when
+  the release job seals the record, and published under that date minutes later. A retry of a
+  withdrawn early bundle keeps the bundle's first date.
+- **A stable release** takes `updateDate` from the promoted release's sealed record, never from R2,
+  whose history may have dropped that update. `promote.sh` refuses a ti release whose record has
+  none, before it makes the tag. The Android job reads the date from that record with no release
+  secret and writes it into the APK's own update (`date-apk.sh`, or `repack.sh` in a repack). It
+  then reports the date it reads back from the finished APK, and the gate refuses any other than the
+  ti record's.
+- **On `main`**, `publishUpdate` moves the date to one millisecond after the newest update `main`
+  holds when that one is as late or later, so phones on `main` always take a promotion. This happens
+  after a `main` rollback, which is dated when it runs.
+
+In that last case the published date is later than the record's and the APK's. The Android job can't
+prevent it: only R2 knows `main`'s newest update, the public service may answer nothing without an
+update pass, and `main` can change while the release waits for approval. A phone that installs that
+APK downloads the same bundle once more. If someone installs it by hand over an APK of the same
+runtime version that already had `main`'s newer-dated update, the older bundle runs until the next
+check. A ti update dated before `main`'s newest also stays hidden from phones on the promoted one,
+until ti publishes again.
+
 ## Tag runs
 
 Every `v*` tag run, pushed or started with `workflow_dispatch`, has `IS_RELEASE`, runs the gate of
@@ -287,6 +319,8 @@ Nothing here makes up a record for an older release.
 
 - **Promotion.** A ti release without a record can't be promoted. Promote a newer one: the merge
   that brings this in releases a ti version with a record, so there is always a candidate.
+- **Update dates.** A ti release whose record has no `updateDate` can't be promoted for the phone
+  either. Promote a newer one.
 - **Rollback.** Right after this lands, every update R2 keeps (the last 10 per channel) predates
   records, and rollback is the recovery path for a bad update. So `rollback.yml` has an input,
   `allow_unrecorded` (off by default). With it, a release with no record on its GitHub Release goes
