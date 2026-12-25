@@ -1,6 +1,6 @@
 /**
  * How the Library's Albums, Artists and Genres can be ordered: Artists and Genres by name or with
- * the most songs first (#2388, #2659), Albums by name, artist, year or date added, each both ways
+ * the most songs first (#2388, #2659), Albums by name, artist, year, date added or last played, each both ways
  * (#2659). Ties keep name order, and so do the albums without a year, last either way.
  */
 
@@ -14,7 +14,7 @@ export type BrowseList = "albums" | "artists" | "genres";
 
 /** One of those lists' orders: a criterion, and which way (Most songs is song count, descending). */
 export interface BrowseSort {
-  readonly key: "name" | "artist" | "year" | "added" | "songCount";
+  readonly key: "name" | "artist" | "year" | "added" | "lastPlayed" | "songCount";
   readonly descending: boolean;
 }
 
@@ -30,6 +30,8 @@ const SORTS: Record<BrowseList, readonly BrowseSort[]> = {
     { key: "year", descending: false },
     { key: "added", descending: true },
     { key: "added", descending: false },
+    { key: "lastPlayed", descending: true },
+    { key: "lastPlayed", descending: false },
   ],
   artists: NAME_SORTS,
   genres: NAME_SORTS,
@@ -55,6 +57,11 @@ export interface SortableAlbum {
   /** When its newest song entered the Library (epoch ms), as Home's Recently added orders albums. */
   readonly addedAt: number;
 }
+
+/** When any of an album's songs last had a counted play (epoch ms), by album id. */
+export type AlbumsLastPlayed = ReadonlyMap<number, number>;
+
+const NEVER_PLAYED: AlbumsLastPlayed = new Map();
 
 type Compare<A> = (a: A, b: A) => number;
 
@@ -89,17 +96,20 @@ const byAlbumName: Compare<SortableAlbum> = (a, b) =>
   compareStrings(a.artistSort, b.artistSort) ||
   a.id - b.id;
 
-const albumCriterion = (sort: BrowseSort): Compare<SortableAlbum> => {
+/** [a] against [b], an album without one last either way. */
+const knownFirst = (a: number | null, b: number | null, direction: number): number =>
+  a === null || b === null ? Number(a === null) - Number(b === null) : direction * (a - b);
+
+const albumCriterion = (sort: BrowseSort, lastPlayed: AlbumsLastPlayed): Compare<SortableAlbum> => {
   const direction = sort.descending ? -1 : 1;
   switch (sort.key) {
     case "artist":
       return (a, b) => direction * compareStrings(a.artistSort, b.artistSort);
     case "year":
-      return (a, b) => {
-        if (a.year === null || b.year === null)
-          return Number(a.year === null) - Number(b.year === null);
-        return direction * (a.year - b.year);
-      };
+      return (a, b) => knownFirst(a.year, b.year, direction);
+    case "lastPlayed":
+      return (a, b) =>
+        knownFirst(lastPlayed.get(a.id) ?? null, lastPlayed.get(b.id) ?? null, direction);
     case "added":
       return (a, b) => direction * (a.addedAt - b.addedAt);
     default:
@@ -109,13 +119,14 @@ const albumCriterion = (sort: BrowseSort): Compare<SortableAlbum> => {
 
 /**
  * [albums] in [sort]'s order. Descending reverses the criterion, never the ties; albums without a
- * year come last either way.
+ * year come last either way, and so do those never played ([lastPlayed]).
  */
 export const sortAlbums = <A extends SortableAlbum>(
   albums: readonly A[],
   sort: BrowseSort,
+  lastPlayed: AlbumsLastPlayed = NEVER_PLAYED,
 ): readonly A[] => {
-  const criterion = albumCriterion(sort);
+  const criterion = albumCriterion(sort, lastPlayed);
   return inOrder(albums, (a, b) => criterion(a, b) || byAlbumName(a, b));
 };
 
@@ -136,6 +147,8 @@ export const albumSpineEntries = (
       return dateSpineEntries(albums.map((album) => (album.year ? String(album.year) : null)));
     case "added":
       return dateSpineEntries(albums.map((album) => album.addedAt));
+    case "lastPlayed":
+      return [];
     case "artist":
       return spineEntries(albums.map((album) => album.artistSort));
     default:

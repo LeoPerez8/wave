@@ -27,6 +27,7 @@ const playlist = (id: number, name: string, day = 0) => ({
   name,
   sort: sortKey(name),
   createdAt: day * DAY,
+  trackCount: 0,
 });
 
 const names = (playlists: readonly { readonly name: string }[]): string[] =>

@@ -17,6 +17,7 @@ import {
   currentEntry,
   followQueueLabel,
   parseTrackId,
+  listDuration,
   listMounts,
   queuePlaylistPlace,
   queueHistory,
@@ -279,13 +280,24 @@ function BarGround({ place, ground }: { place: BarPlace; ground: Ground }) {
  * Home's New from Artists You Follow played) is over the rest, and its Clear is Core's
  * `clearUpNext`. The first one, at the start of Up Next, sticks until the second takes its place.
  */
-function UpNextBar({ place, added, count }: { place: BarPlace; added: boolean; count: number }) {
+function UpNextBar({
+  place,
+  added,
+  count,
+  lengthMs,
+}: {
+  place: BarPlace;
+  added: boolean;
+  count: number;
+  lengthMs: number;
+}) {
   const { strings } = useLocalisation();
   const ground = use(BarGroundContext)!;
   const { heads } = ground;
   const selecting = useIsSelecting("nowPlaying");
   const context = useQueueContext();
   const magic = useMagicQueueLabel();
+  const length = listDuration(lengthMs, strings.library);
   const text = strings.playbackText;
   const style = useAnimatedStyle(() => ({
     transform: [{ translateY: placeOnList(place, heads).offset }],
@@ -298,25 +310,26 @@ function UpNextBar({ place, added, count }: { place: BarPlace; added: boolean; c
         className="flex-1 flex-row items-end justify-between"
         style={{ paddingBottom: HEAD_GAP, columnGap: CELL }}
       >
-        <CatalogLine header className="shrink">
-          {added ? text.addedByYou : (magic ?? followQueueLabel(context, strings) ?? text.upNext)}
-        </CatalogLine>
-        {count > 0 && (
-          <View className="flex-row items-end" style={{ gap: CELL * 2 }}>
-            <Text variant="subheadline" tone="secondary" tabular>
-              {text.songCount(count)}
+        {/* The count sits under the heading, in the gap over it, so a Magic Queue's seed keeps its room. */}
+        <View className="shrink">
+          <CatalogLine header>
+            {added ? text.addedByYou : (magic ?? followQueueLabel(context, strings) ?? text.upNext)}
+          </CatalogLine>
+          {count > 0 && (
+            <Text variant="footnote" tone="secondary" tabular numberOfLines={1}>
+              {length === null ? text.songCount(count) : `${text.songCount(count)} · ${length}`}
             </Text>
-            {!selecting && (
-              <TextButton
-                label={text.clear}
-                tone="secondary"
-                accessibilityLabel={added ? text.clearAddedByYou : text.clearUpNext}
-                onPress={() => void (added ? clearAddedByYou() : clearUpNext())}
-                hitSlop={CLEAR_SLOP}
-                style={CLEAR_LOOK}
-              />
-            )}
-          </View>
+          )}
+        </View>
+        {count > 0 && !selecting && (
+          <TextButton
+            label={text.clear}
+            tone="secondary"
+            accessibilityLabel={added ? text.clearAddedByYou : text.clearUpNext}
+            onPress={() => void (added ? clearAddedByYou() : clearUpNext())}
+            hitSlop={CLEAR_SLOP}
+            style={CLEAR_LOOK}
+          />
         )}
       </View>
     </Animated.View>
@@ -754,6 +767,11 @@ export const UpNextList = memo(function UpNextList({
   const added = useMemo(() => addedByYou(shown).length, [shown]);
   const history = useMemo(() => queueHistory(shown), [shown]);
   const tracks = useQueueTracks(queue.entries);
+  const lengths = useMemo(() => {
+    const sum = (some: readonly QueueEntry[]): number =>
+      some.reduce((total, entry) => total + (tracks.get(entry.trackId)?.durationMs ?? 0), 0);
+    return { added: sum(entries.slice(0, added)), rest: sum(entries.slice(added)) };
+  }, [entries, added, tracks]);
   const missingIds = idsOfMissing(useMissingSongs());
   const playingKey = currentEntry(queue)?.key ?? null;
   const batchLoading = useMagicBatchLoading();
@@ -1064,10 +1082,16 @@ export const UpNextList = memo(function UpNextList({
   const renderItem = useCallback(
     ({ item }: { item: QueueRow }) => {
       if (item.kind === "historyHead") return <SectionHead label={strings.playbackText.history} />;
-      if (item.kind === "added") return <UpNextBar place="first" added count={item.count} />;
+      if (item.kind === "added")
+        return <UpNextBar place="first" added count={item.count} lengthMs={lengths.added} />;
       if (item.kind === "bar")
         return (
-          <UpNextBar place={item.second ? "second" : "first"} added={false} count={item.count} />
+          <UpNextBar
+            place={item.second ? "second" : "first"}
+            added={false}
+            count={item.count}
+            lengthMs={lengths.rest}
+          />
         );
       if (item.kind === "requests")
         return (
@@ -1111,6 +1135,7 @@ export const UpNextList = memo(function UpNextList({
     },
     [
       tracks,
+      lengths,
       missingIds,
       drag,
       rowDrag,
@@ -1135,8 +1160,8 @@ export const UpNextList = memo(function UpNextList({
     [rowHeight, requestsHeight],
   );
   const rowState = useMemo(
-    () => ({ tracks, missingIds, drag, selection, adders, requests, rowHeight }),
-    [tracks, missingIds, drag, selection, adders, requests, rowHeight],
+    () => ({ tracks, lengths, missingIds, drag, selection, adders, requests, rowHeight }),
+    [tracks, lengths, missingIds, drag, selection, adders, requests, rowHeight],
   );
 
   const failure = batchFailed ? (

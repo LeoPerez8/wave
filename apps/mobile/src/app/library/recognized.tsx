@@ -2,6 +2,7 @@ import {
   formatTime,
   recognizedSongArtwork,
   recognizedSongDays,
+  type PlaylistFindText,
   type AppLanguage,
 } from "@wave/core";
 import type { LegendListRef } from "@legendapp/list/react-native";
@@ -13,6 +14,7 @@ import { CELL, grid } from "@/catalog/grid";
 import { useChromeInset } from "@/chrome/chrome";
 import type { TitleLongPress } from "@/components/TitleLongPress";
 import { ScreenHeader } from "@/components/ScreenHeader";
+import { FindFrame, FindHead, useFindInLegendList } from "@/library/FindInPlaylist";
 import { useListScroll } from "@/lib/useListScroll";
 import { useScreenContent } from "@/lib/screenTiming";
 import { router } from "@/lib/timingRouter";
@@ -43,6 +45,14 @@ const slotType = (row: RecognizedRow): string => row.kind;
 const slotSize = (): undefined => undefined;
 /** Nothing here plays from the list: a tap opens the Recognize card on its match. */
 const RECOGNIZED_CONTEXT = { kind: "search", id: null } as const;
+
+const NO_SONGS: readonly RecognizedSongEntry[] = [];
+
+/** What finds a match: what Shazam named. */
+const findText = ({ match }: RecognizedSongEntry): PlaylistFindText => ({
+  title: match.song.title,
+  artist: match.song.artist,
+});
 
 /** A match as a song row shows it: what Shazam named, its cover and the time it arrived. */
 const songEntry = (song: RecognizedSongEntry, language: AppLanguage): SongListEntry => ({
@@ -104,14 +114,15 @@ export default function RecognizedSongsScreen() {
   useScreenContent(songs !== null);
   const bottom = useChromeInset();
   const list = useRef<LegendListRef>(null);
-  const { listProps, scroll, scrollRef } = useListScroll(0);
+  const find = useFindInLegendList(list, songs ?? NO_SONGS, findText, true);
+  const { listProps, scroll, scrollRef } = useListScroll(find.initialOffset);
   const rows = useMemo(
     () =>
-      recognizedSongDays(songs ?? [], undefined, language).flatMap<RecognizedRow>((day) => [
+      recognizedSongDays(find.shown, undefined, language).flatMap<RecognizedRow>((day) => [
         { kind: "day", key: `day:${day.key}`, title: day.title },
         ...day.songs.map((song): RecognizedRow => ({ kind: "song", key: `song:${song.id}`, song })),
       ]),
-    [songs, language],
+    [find.shown, language],
   );
   const { selection, dragSelect } = useRecognizedSelection(rows, list, { scrollRef, scroll });
   // With the last one gone the Library's entry hides, so the screen goes back to it.
@@ -126,34 +137,44 @@ export default function RecognizedSongsScreen() {
         title={strings.recognizedSongs.title}
         titleLongPress={empty ? undefined : recognizedOptions}
       />
-      <SongList
-        {...listProps}
-        ref={list}
-        className="flex-1"
-        data={rows}
-        keyExtractor={recognizedRowKey}
-        song={(row) => (row.kind === "song" ? songEntry(row.song, language) : null)}
-        context={RECOGNIZED_CONTEXT}
-        selection={selection}
-        dragSelect={dragSelect}
-        renderSlot={({ item, index }) =>
-          // A day's label sits 8dp over its songs, 40dp under the day before.
-          item.kind === "day" ? (
-            <View style={{ paddingTop: index === 0 ? CELL : SECTION_GAP, paddingBottom: CELL }}>
-              <CatalogLine header>{item.title}</CatalogLine>
-            </View>
-          ) : null
-        }
-        slotType={slotType}
-        slotSize={slotSize}
-        onPlay={(row) => {
-          if (row.kind === "song") openRecognize({ kind: "match", match: row.song.match });
-        }}
-        onMenu={(row, options) => {
-          if (row.kind === "song") openRecognizedSongMenu(row.song, options);
-        }}
-        contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottom }}
-      />
+      <FindFrame find={find} of="recognized">
+        <SongList
+          {...listProps}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          initialScrollOffset={find.initialScrollOffset}
+          ListHeaderComponent={<FindHead find={find} header={null} of="recognized" />}
+          ref={list}
+          className="flex-1"
+          data={rows}
+          keyExtractor={recognizedRowKey}
+          song={(row) => (row.kind === "song" ? songEntry(row.song, language) : null)}
+          context={RECOGNIZED_CONTEXT}
+          selection={selection}
+          dragSelect={dragSelect}
+          renderSlot={({ item, index }) =>
+            // A day's label sits 8dp over its songs, 40dp under the day before.
+            item.kind === "day" ? (
+              <View style={{ paddingTop: index === 0 ? CELL : SECTION_GAP, paddingBottom: CELL }}>
+                <CatalogLine header>{item.title}</CatalogLine>
+              </View>
+            ) : null
+          }
+          slotType={slotType}
+          slotSize={slotSize}
+          onPlay={(row) => {
+            if (row.kind === "song") openRecognize({ kind: "match", match: row.song.match });
+          }}
+          onMenu={(row, options) => {
+            if (row.kind === "song") openRecognizedSongMenu(row.song, options);
+          }}
+          contentContainerStyle={{
+            paddingHorizontal: grid.margin,
+            paddingBottom: bottom,
+            minHeight: find.minHeight,
+          }}
+        />
+      </FindFrame>
     </View>
   );
 }

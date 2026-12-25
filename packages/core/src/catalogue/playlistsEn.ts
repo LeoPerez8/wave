@@ -159,7 +159,13 @@ export const playlistsEn = {
   showAndSort: "Show and sort playlists",
   layouts: { list: "List", grid: "Grid", large: "Large Cards" },
   sortBy: "Sort by",
-  sorts: { name: "Name", added: "Recently Added", played: "Recently Played", custom: "Custom" },
+  sorts: {
+    name: "Name",
+    added: "Recently Added",
+    played: "Recently Played",
+    songs: "Most Songs",
+    custom: "Custom",
+  },
   /** The floating pill that takes a long playlist to its suggestions. */
   goToSuggestions: "Go to Suggestions",
   /** Recommended songs under a playlist. */

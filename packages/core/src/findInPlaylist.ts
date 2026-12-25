@@ -69,6 +69,8 @@ export type FindableListKind =
   | "history"
   | "favorites"
   | "genre"
+  | "recognized"
+  | "disliked"
   | "settings";
 
 /** What [list]'s field says before anything is typed ("Find in Songs"). */

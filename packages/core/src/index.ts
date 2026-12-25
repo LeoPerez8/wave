@@ -222,7 +222,13 @@ export {
   sortNames,
   writeBrowseSort,
 } from "./browseSort.ts";
-export type { BrowseList, BrowseSort, SortableAlbum, SortableName } from "./browseSort.ts";
+export type {
+  AlbumsLastPlayed,
+  BrowseList,
+  BrowseSort,
+  SortableAlbum,
+  SortableName,
+} from "./browseSort.ts";
 export {
   dateSpineEntries,
   spineEntries,

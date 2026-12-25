@@ -172,6 +172,7 @@ export const playlistsPtBr: typeof playlistsEn = {
     name: "Nome",
     added: "Adicionadas recentemente",
     played: "Tocadas recentemente",
+    songs: "Mais músicas",
     custom: "Personalizada",
   },
   goToSuggestions: "Ir para sugestões",

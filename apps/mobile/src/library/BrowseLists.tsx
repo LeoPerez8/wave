@@ -4,7 +4,9 @@ import { useListScroll } from "@/lib/useListScroll";
 import { useScreenContent } from "@/lib/screenTiming";
 import { useLocalisation } from "@/localisation/localisation";
 import { heldAnimatedListScroll } from "@/motion/HeldScrollLock";
-import { useLibraryQueryState } from "./sharedQueries";
+import * as Effect from "effect/Effect";
+import { LibraryStore } from "./LibraryStore";
+import { libraryQuery, useLibraryQuery, useLibraryQueryState } from "./sharedQueries";
 import { LineWithActions, ONE_LINE_ACTION_ROOM } from "@/catalog/PlayShuffle";
 import { useBrowseSort } from "./browseSort";
 import { BrowseSortButton } from "./SongSortButton";
@@ -23,6 +25,7 @@ import {
   narrowToFavorites,
   sortAlbums,
   sortNames,
+  type AlbumsLastPlayed,
   type FindableListKind,
   type PlaylistFindText,
 } from "@wave/core";
@@ -478,6 +481,25 @@ const findAlbum = (album: AlbumRow): PlaylistFindText =>
 const pairKey = (pair: readonly AlbumRow[]): string => pair.map((album) => album.id).join("-");
 const pairRow = (index: number): number => Math.floor(index / 2);
 
+/** When any song of each album last played; empty until read, or while not [active]. */
+const useAlbumsLastPlayed = (active: boolean): AlbumsLastPlayed | undefined =>
+  useLibraryQuery(active ? albumsLastPlayedQuery : null, undefined);
+
+const albumsLastPlayedQuery = libraryQuery(
+  "albumsLastPlayed",
+  { tracks: true, plays: true },
+  Effect.gen(function* () {
+    const store = yield* LibraryStore;
+    const { byTrack } = yield* store.favoritePlays;
+    const latest = new Map<number, number>();
+    for (const { id, albumId } of yield* store.listSongs) {
+      const at = byTrack.get(id);
+      if (at !== undefined && at > (latest.get(albumId) ?? 0)) latest.set(albumId, at);
+    }
+    return latest;
+  }),
+);
+
 /**
  * Library › Albums: a two-column artwork grid by title, artist, year or date added (#2659), with
  * its spine of letters, or of years or months (#2660).
@@ -500,7 +522,8 @@ export function AlbumsList({ empty }: { empty: string }) {
     [pill, owners, all.length, strings],
   );
   const sort = useBrowseSort("albums");
-  const sorted = useMemo(() => sortAlbums(all, sort), [all, sort]);
+  const lastPlayed = useAlbumsLastPlayed(sort.key === "lastPlayed");
+  const sorted = useMemo(() => sortAlbums(all, sort, lastPlayed), [all, sort, lastPlayed]);
   const albums = useMemo(
     () => narrowToFavorites(sorted, favorites.owners),
     [sorted, favorites.owners],

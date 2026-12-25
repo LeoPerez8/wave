@@ -260,6 +260,8 @@ export const libraryPtBr: typeof libraryEn = {
     artist: "Buscar em artista",
     favorites: "Buscar em Favoritas",
     genre: "Buscar em gênero",
+    recognized: "Buscar nas reconhecidas",
+    disliked: "Buscar nas que não gostei",
     settings: "Buscar nos Ajustes",
   },
   noMatch: {
@@ -273,6 +275,8 @@ export const libraryPtBr: typeof libraryEn = {
     artist: "Nenhuma música encontrada",
     favorites: "Nenhuma música encontrada",
     genre: "Nenhuma música encontrada",
+    recognized: "Nenhuma música encontrada",
+    disliked: "Nenhuma música encontrada",
     settings: "Nenhum ajuste encontrado",
   },
   shelfUnderLibrary: "Seção abaixo da Biblioteca",

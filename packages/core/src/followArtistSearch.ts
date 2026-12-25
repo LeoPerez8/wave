@@ -48,11 +48,14 @@ export interface FollowArtistSearchResult<A> {
   readonly imageUrl: string | null;
 }
 
-/** Library matches keep their order and images. Namesakes share the most followed identity. */
+/**
+ * The artists followed already ([followed], those the query finds) come first, then the Library's
+ * matches in their order, then Deezer's. Library artists keep their images. Namesakes share the most followed identity. */
 export const mergeFollowArtistSearch = <A extends { readonly name: string }>(
   library: readonly A[],
   matches: readonly A[],
   online: readonly DeezerFollowArtist[],
+  followed: readonly { readonly name: string; readonly deezerId: number | null }[] = [],
 ): FollowArtistSearchResult<A>[] => {
   const locals = new Map(library.map((artist) => [followArtistKey(artist.name), artist]));
   const remote = new Map<string, DeezerFollowArtist>();
@@ -62,7 +65,7 @@ export const mergeFollowArtistSearch = <A extends { readonly name: string }>(
     if (before === undefined || artist.fans > before.fans) remote.set(key, artist);
   }
   const results = new Map<string, FollowArtistSearchResult<A>>();
-  const add = (name: string) => {
+  const add = (name: string, deezerId: number | null = null) => {
     const key = followArtistKey(name);
     if (results.has(key)) return;
     const local = locals.get(key) ?? null;
@@ -71,10 +74,11 @@ export const mergeFollowArtistSearch = <A extends { readonly name: string }>(
       key,
       name: local?.name ?? name,
       library: local,
-      deezerId: artist?.deezerId ?? null,
+      deezerId: artist?.deezerId ?? deezerId,
       imageUrl: local === null ? (artist?.imageUrl ?? null) : null,
     });
   };
+  for (const artist of followed) add(artist.name, artist.deezerId);
   for (const artist of matches) add(artist.name);
   for (const artist of remote.values()) add(artist.name);
   return [...results.values()];

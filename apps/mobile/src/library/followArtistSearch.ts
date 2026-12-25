@@ -9,6 +9,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 import { useScreenSight } from "@/lib/screenSight";
 import { followedArtistsEnabled } from "@/settings/followedArtists";
+import { useFollows } from "./follows";
 import { useArtists } from "./hooks";
 
 /** Local matches show immediately; only the artist query goes to Deezer after a pause. */
@@ -17,6 +18,11 @@ export const useFollowArtistSearch = (query: string, enabled: boolean) => {
   const finder = useMemo(
     () => createFindableList(artists, (artist) => artistFindText(artist.name), true),
     [artists],
+  );
+  const follows = useFollows();
+  const followFinder = useMemo(
+    () => createFindableList(follows, (follow) => artistFindText(follow.name), true),
+    [follows],
   );
   const text = query.trim();
   const sight = useScreenSight();
@@ -54,7 +60,12 @@ export const useFollowArtistSearch = (query: string, enabled: boolean) => {
     results:
       text === ""
         ? []
-        : mergeFollowArtistSearch(artists, finder.show(text).songs, online?.artists ?? []),
+        : mergeFollowArtistSearch(
+            artists,
+            finder.show(text).songs,
+            online?.artists ?? [],
+            followFinder.show(text).songs,
+          ),
     failed: online?.failed ?? false,
     pending: enabled && online === null,
   };

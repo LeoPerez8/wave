@@ -1,8 +1,8 @@
 /**
  * The order of the Playlists list (Library › Playlists, the Playlists tab and
  * Android Auto's Playlists alike), picked under Sort by on the Playlists
- * title's card: by name, newest first, most recently played first, or the
- * owner's own order (Custom), arranged by dragging.
+ * title's card: by name, newest first, most recently played first, most songs
+ * first, or the owner's own order (Custom), arranged by dragging.
  */
 
 import { en } from "./catalogueEn.ts";
@@ -12,7 +12,7 @@ import { withinDragGroup } from "./reorder.ts";
 import { readStoredRecord } from "./storedJson.ts";
 
 /** A way to order playlists. */
-export type PlaylistSort = "name" | "added" | "played" | "custom";
+export type PlaylistSort = "name" | "added" | "played" | "songs" | "custom";
 
 /** The sorts in the order the card offers them, each with its entry's label. */
 export const PLAYLIST_SORTS: readonly {
@@ -22,6 +22,7 @@ export const PLAYLIST_SORTS: readonly {
   { sort: "name", label: en.playlists.sorts.name },
   { sort: "added", label: en.playlists.sorts.added },
   { sort: "played", label: en.playlists.sorts.played },
+  { sort: "songs", label: en.playlists.sorts.songs },
   { sort: "custom", label: en.playlists.sorts.custom },
 ];
 
@@ -75,6 +76,8 @@ export interface SortablePlaylist {
   readonly sort: string;
   /** When it was made, in ms since the epoch. */
   readonly createdAt: number;
+  /** How many songs it holds, its unavailable entries counted, as its row says (Most songs). */
+  readonly trackCount: number;
 }
 
 /** What orders the list besides the playlists themselves. */
@@ -85,6 +88,9 @@ export interface PlaylistOrdering extends PlaylistOrder {
 
 const byName = (a: SortablePlaylist, b: SortablePlaylist): number =>
   compareStrings(a.sort, b.sort) || a.id - b.id;
+
+const mostSongsFirst = (a: SortablePlaylist, b: SortablePlaylist): number =>
+  b.trackCount - a.trackCount || byName(a, b);
 
 const newestFirst = (a: SortablePlaylist, b: SortablePlaylist): number =>
   b.createdAt - a.createdAt || byName(a, b);
@@ -123,8 +129,13 @@ export const sortPlaylists = <P extends SortablePlaylist>(
     lastPlayed.get(playlist.id) ?? Number.NEGATIVE_INFINITY;
   const latestPlayFirst = (a: SortablePlaylist, b: SortablePlaylist): number =>
     playedAt(b) - playedAt(a) || byName(a, b);
-  const compare = sort === "added" ? newestFirst : sort === "played" ? latestPlayFirst : byName;
-  return [...playlists].sort(compare);
+  const compares = {
+    name: byName,
+    added: newestFirst,
+    played: latestPlayFirst,
+    songs: mostSongsFirst,
+  };
+  return [...playlists].sort(compares[sort]);
 };
 
 /**

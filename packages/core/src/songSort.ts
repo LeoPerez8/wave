@@ -155,15 +155,19 @@ export type SongListKind = "songs" | "artist" | "genre" | "favorites";
 export const sameSongSort = (a: SongSort, b: SongSort): boolean =>
   a.key === b.key && a.descending === b.descending;
 
+/** Songs you stopped playing first (Oldest), or the latest played first (Newest). */
+const LAST_PLAYED_SORTS: readonly SongSort[] = [
+  { key: "lastPlayed", descending: false },
+  { key: "lastPlayed", descending: true },
+];
+
 /** A list's own orders, offered first (the first is its default) where it isn't song name A to Z. */
 const OWN_ORDER: Partial<Record<SongListKind, readonly SongSort[]>> = {
   // Most recently starred first, as Favorites has always been.
   favorites: [
     { key: "starred", descending: true },
     { key: "starred", descending: false },
-    // Favorites you stopped playing first (Antigas), or the latest played first (Recentes).
-    { key: "lastPlayed", descending: false },
-    { key: "lastPlayed", descending: true },
+    ...LAST_PLAYED_SORTS,
   ],
   // An artist's songs in YouTube Music's order, unless the owner chose another sort.
   artist: [{ key: "popular", descending: false }],
@@ -171,6 +175,7 @@ const OWN_ORDER: Partial<Record<SongListKind, readonly SongSort[]>> = {
 
 /** The sorts a [kind] list offers, in the control's order: its own orders lead. */
 export const songSortsFor = (kind: SongListKind): readonly SongSort[] => {
+  if (kind === "songs") return [...SONG_SORTS, ...LAST_PLAYED_SORTS];
   const own = OWN_ORDER[kind];
   return own === undefined ? SONG_SORTS : [...own, ...SONG_SORTS];
 };
@@ -339,7 +344,9 @@ const NAME_SORTS = SONG_SORTS.filter(({ key }) => key === "title");
  */
 export const libraryTableSortsFor = (kind: string): readonly SongSort[] => {
   switch (kind) {
+    // The computer's Songs table has no Last played column.
     case "songs":
+      return SONG_SORTS;
     case "favorites":
     case "artist":
     case "genre":

@@ -2,14 +2,15 @@ import { useListScroll } from "@/lib/useListScroll";
 import { useScreenContent } from "@/lib/screenTiming";
 import { type LegendListRef } from "@legendapp/list/react-native";
 import IconMusic from "@tabler/icons-react-native/IconMusic";
-import { hasFindQuery, librarySongSort } from "@wave/core";
+import { formatNumber, hasFindQuery, librarySongSort, playedAgo } from "@wave/core";
 import { useTabScrollToTop } from "@/lib/useTabScrollToTop";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { View } from "react-native";
 
 import { SongList } from "@/songs/SongList";
 import { songsListEntry } from "@/songs/songListSources";
-import { grid } from "@/catalog/grid";
+import { CatalogLine, SECTION_HEAD } from "@/catalog/CatalogLine";
+import { CELL, grid } from "@/catalog/grid";
 import { useChromeInset } from "@/chrome/chrome";
 import { EmptyState } from "@/components/EmptyState";
 import { ScanProgressBanner } from "@/components/ScanProgressBanner";
@@ -26,7 +27,7 @@ import { useListSelection } from "@/selection/useListSelection";
 import { findableSongListProps } from "./findableSongList";
 import { FindFrame, FindHead, useFindInLegendList } from "./FindInPlaylist";
 import { folderPhrase } from "./folderPhrase";
-import { useScanRoots, useScanStatus } from "./hooks";
+import { useFavoritePlays, useScanRoots, useScanStatus } from "./hooks";
 import type { SongOrder, SongRow } from "@wave/client";
 import { LibraryReadFeedback, LibraryReadNote } from "./LibraryReadFeedback";
 import { songOrderQueryKey, usePagedSongs, useSongFindTexts, useSongOrder } from "./pagedSongs";
@@ -52,8 +53,20 @@ const SONGS_CONTEXT = { kind: "songs", id: null } as const;
  */
 export function SongsList() {
   useRenderCount("SongsList");
-  const sort = librarySongSort(useSongSort("songs"));
-  const read = useSongOrder(sort);
+  const chosen = useSongSort("songs");
+  const sort = librarySongSort(chosen);
+  const byName = useSongOrder(sort);
+  const byLastPlayed = chosen.key === "lastPlayed";
+  const plays = useFavoritePlays(byLastPlayed)?.byTrack;
+  const read = useMemo(
+    () =>
+      !byLastPlayed || byName === null
+        ? byName
+        : plays === undefined
+          ? null
+          : lastPlayedOrder(byName, plays, chosen.descending),
+    [byName, byLastPlayed, plays, chosen.descending],
+  );
   // Another sort's order shows until this one's is read, rather than an empty screen.
   const [last, setLast] = useState<SongOrder | null>(null);
   if (read !== null && read !== last) setLast(read);
@@ -98,10 +111,38 @@ export function SongsList() {
   return (
     <PagedSongList
       order={order}
+      plays={byLastPlayed ? plays : undefined}
       orderError={read === null && orderState === "error" ? queryKey : undefined}
     />
   );
 }
+
+/** Last played's group heads among the Track ids, which are positive. */
+const NEVER_HEAD = -1;
+const PLAYED_HEAD = -2;
+const isHead = (id: number): boolean => id < 0;
+
+/** [order] by when each song last played, name order kept among the never played. */
+const lastPlayedOrder = (
+  order: SongOrder,
+  plays: ReadonlyMap<number, number>,
+  descending: boolean,
+): SongOrder => {
+  const never = order.ids.filter((id) => !plays.has(id));
+  const played = order.ids
+    .filter((id) => plays.has(id))
+    .sort((a, b) => (descending ? -1 : 1) * (plays.get(a)! - plays.get(b)!));
+  return { ...order, spine: [], ids: descending ? [...played, ...never] : [...never, ...played] };
+};
+
+/** [ids] (in Last played's order) with a head over each group. */
+const withHeads = (ids: readonly number[], plays: ReadonlyMap<number, number>): number[] =>
+  ids.flatMap((id, index) => {
+    const played = plays.has(id);
+    return index > 0 && plays.has(ids[index - 1]!) === played
+      ? [id]
+      : [played ? PLAYED_HEAD : NEVER_HEAD, id];
+  });
 
 const NO_ROWS: ReadonlyMap<number, SongRow> = new Map();
 
@@ -113,12 +154,15 @@ const NO_ROWS: ReadonlyMap<number, SongRow> = new Map();
  */
 function PagedSongList({
   order,
+  plays,
   orderError,
 }: {
   order: SongOrder;
+  /** When each song last played, under Last played. */
+  plays: ReadonlyMap<number, number> | undefined;
   orderError: string | undefined;
 }) {
-  const { strings } = useLocalisation();
+  const { language, strings } = useLocalisation();
   useRenderCount("PagedSongList");
   const list = useRef<LegendListRef>(null);
   useTabScrollToTop(list);
@@ -221,7 +265,27 @@ function PagedSongList({
     return () => cancelAnimationFrame(frame);
   }, [ready]);
 
-  const source = useCallback((id: number) => songsListEntry(id, pages.rowOf(id)), [pages]);
+  const [now] = useState(Date.now);
+  const source = useCallback(
+    (id: number) => {
+      if (isHead(id)) return null;
+      const entry = songsListEntry(id, pages.rowOf(id));
+      const at = plays?.get(id);
+      return at === undefined || entry.source.kind === "loading"
+        ? entry
+        : { ...entry, state: { ...entry.state, trailingLabel: playedAgo(at, now, strings) } };
+    },
+    [pages, plays, now, strings],
+  );
+  const rows = useMemo(
+    () => (plays === undefined ? shownIds : withHeads(shownIds, plays)),
+    [shownIds, plays],
+  );
+  const groups = useMemo(() => {
+    const played = plays === undefined ? 0 : shownIds.filter((id) => plays.has(id)).length;
+    return { played, never: shownIds.length - played };
+  }, [shownIds, plays]);
+  const headHeight = (index: number) => (index === 0 ? SECTION_HEAD - CELL * 2 : SECTION_HEAD);
 
   const header: ReactElement = (
     <View>
@@ -245,6 +309,23 @@ function PagedSongList({
       <SongList
         {...listProps}
         {...findableSongListProps(find, spine, bottomInset)}
+        data={rows}
+        renderSlot={({ item, index }) =>
+          isHead(item) ? (
+            <View
+              className="justify-end"
+              style={{ height: headHeight(index), paddingBottom: CELL }}
+            >
+              <CatalogLine header>
+                {item === PLAYED_HEAD
+                  ? strings.library.lastPlayedGroups.played(formatNumber(language, groups.played))
+                  : strings.library.lastPlayedGroups.never(formatNumber(language, groups.never))}
+              </CatalogLine>
+            </View>
+          ) : null
+        }
+        slotType={() => "lastPlayedGroup"}
+        slotSize={(item) => headHeight(item === rows[0] ? 0 : 1)}
         ref={list}
         className="flex-1"
         song={source}
