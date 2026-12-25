@@ -8,22 +8,12 @@
  * history stays in ~/.wave/loops/<loop>, and a file STOP or STOP.txt in ~/.wave/loops stops every
  * loop.
  */
-import { execFileSync, spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { basename, join, resolve } from "node:path";
+import { spawnSync } from "node:child_process";
+import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { decideRound, whoMerges } from "./decide.ts";
-import {
-  attemptsFromComments,
-  parseAttempt,
-  parseDefinition,
-  parseHistoryLine,
-  readEach,
-  type Attempt,
-  type Definition,
-  type HistoryLine,
-  type Readable,
-} from "./format.ts";
+import { parseDefinition, type Definition, type HistoryLine } from "./format.ts";
+import { historyFileOf, home, readAttempts, readHistory, stopSwitchOn } from "./records.ts";
 
 const [loop, option, ...rest] = process.argv.slice(2);
 if (
@@ -36,49 +26,7 @@ if (
 }
 
 const folder = resolve(import.meta.dirname, loop);
-const home = process.env["WAVE_LOOPS_DIR"] ?? join(homedir(), ".wave", "loops");
 const MAX_OUTPUT = 64 * 1024 * 1024;
-
-const readLines = <T>(file: string, parse: (value: unknown) => T): Readable<T> =>
-  readEach(
-    (existsSync(file) ? readFileSync(file, "utf8") : "")
-      .split("\n")
-      .map((json, index) => ({ where: `${basename(file)} line ${index + 1}`, json }))
-      .filter(({ json }) => json.trim() !== ""),
-    parse,
-  );
-
-/** Every page of a list in this repo's issues. */
-const issues = <T>(path: string): T[] => {
-  const pages = execFileSync(
-    "gh",
-    ["api", "--paginate", "--slurp", `repos/LeoPerez8/wave/issues${path}per_page=100`],
-    { encoding: "utf8", windowsHide: true, maxBuffer: MAX_OUTPUT },
-  );
-  return (JSON.parse(pages) as T[][]).flat();
-};
-
-/** The loop's attempts, and the PRs GitHub has as merged with the `loop` label. */
-const readAttempts = ({
-  name,
-  trackingIssue,
-}: Definition): { attempts: Readable<Attempt>; merged: ReadonlySet<number> } => {
-  try {
-    const attempts =
-      trackingIssue === null
-        ? readLines(join(home, name, "attempts.jsonl"), parseAttempt)
-        : attemptsFromComments(issues(`/${trackingIssue}/comments?`));
-    const closed = issues<{
-      readonly number: number;
-      readonly pull_request?: { readonly merged_at: string | null };
-    }>("?labels=loop&state=closed&");
-    const merged = closed.filter(({ pull_request: pr }) => (pr?.merged_at ?? null) !== null);
-    return { attempts, merged: new Set(merged.map(({ number }) => number)) };
-  } catch (error) {
-    const why = `GitHub couldn't be read: ${(error as Error).message}`;
-    return { attempts: { read: [], damaged: [why] }, merged: new Set() };
-  }
-};
 
 /** What the loop's measure.ts prints, or a failed report that says why it printed none. */
 const measure = ({ limits }: Definition): unknown => {
@@ -105,13 +53,11 @@ const run = (): void => {
   const definition = parseDefinition(
     JSON.parse(readFileSync(join(folder, "definition.json"), "utf8")),
   );
-  const stopped = ["STOP", "STOP.txt"].some((name) => existsSync(join(home, name)));
-  const kept = join(home, definition.name);
-  const historyFile = join(kept, "history.jsonl");
+  const stopped = stopSwitchOn();
   const keep = (line: HistoryLine): void => {
-    mkdirSync(kept, { recursive: true });
+    mkdirSync(join(home, definition.name), { recursive: true });
     // The break comes first, so a line cut short by a crash can't damage this one.
-    appendFileSync(historyFile, `\n${JSON.stringify(line)}`);
+    appendFileSync(historyFileOf(definition.name), `\n${JSON.stringify(line)}`);
   };
   if (option === "--resume") {
     keep({ at: new Date().toISOString(), resumed: true });
@@ -129,7 +75,7 @@ const run = (): void => {
     return;
   }
   const report = stopped ? { failed: "The stop switch is on" } : measure(definition);
-  const history = readLines(historyFile, parseHistoryLine);
+  const history = readHistory(definition.name);
   const now = new Date().toISOString();
   const round = decideRound({ definition, report, history, attempts, merged, stopped, now });
   keep(round);

@@ -1,0 +1,110 @@
+// A loop's last seven nights, for the owner's weekly summary (docs/agents/loops.md).
+import type { Attempt, Definition, HistoryLine, Readable, Round } from "./format.ts";
+
+const DAY = 86_400_000;
+const NIGHTS = 7;
+
+type Mark = { readonly night: string; readonly score: number | null; readonly coverage: number };
+
+export type Week = {
+  readonly loop: string;
+  readonly observing: boolean;
+  readonly score: Pick<Definition["score"], "name" | "better" | "target">;
+  /** The newest good measurement of the week, or null when it had none. */
+  readonly now: Mark | null;
+  /** What `now` is compared with: the last good one before the week, else the week's first. */
+  readonly before: Mark | null;
+  readonly nights: {
+    readonly ran: number;
+    /** The nights since the loop's first round that left no record. */
+    readonly missing: readonly string[];
+    readonly failed: readonly { readonly night: string; readonly why: string }[];
+  };
+  /** What each attempt came to this week, the newest event of each PR or idea. */
+  readonly shipped: readonly Attempt[];
+  readonly givenUp: readonly Attempt[];
+  readonly needsOwner: readonly string[];
+};
+
+const nightOf = (at: string): string => at.slice(0, 10);
+
+/** The latest event of each PR, or of each idea that never had one. */
+const latest = (attempts: readonly Attempt[]): Attempt[] => {
+  const byAttempt = new Map<string, Attempt>();
+  for (const attempt of attempts.toSorted((a, b) => Date.parse(a.at) - Date.parse(b.at)))
+    byAttempt.set(attempt.pr === null ? attempt.idea : `#${attempt.pr}`, attempt);
+  return [...byAttempt.values()];
+};
+
+export const weekOf = ({
+  definition,
+  history,
+  attempts,
+  now,
+}: {
+  readonly definition: Definition;
+  readonly history: Readable<HistoryLine>;
+  readonly attempts: Readable<Attempt>;
+  readonly now: string;
+}): Week => {
+  const rounds = new Map<string, Round>();
+  const lines = history.read.toSorted((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  for (const line of lines) if (!("resumed" in line)) rounds.set(nightOf(line.at), line);
+  const all = [...rounds];
+  const first = all[0]?.[0];
+  const week = Array.from({ length: NIGHTS }, (_, ago) =>
+    nightOf(new Date(Date.parse(now) - (NIGHTS - 1 - ago) * DAY).toISOString()),
+  );
+  const good = all.flatMap(([night, { measured, score, coverage }]): Mark[] =>
+    measured ? [{ night, score, coverage }] : [],
+  );
+  const current = good.findLast(({ night }) => night >= week[0]!) ?? null;
+  const earlier =
+    good.findLast(({ night }) => night < week[0]!) ??
+    good.find(({ night }) => night !== current?.night) ??
+    null;
+
+  const states = latest(attempts.read);
+  const recent = states.filter(({ at }) => nightOf(at) >= week[0]!);
+  const newest = all.at(-1)?.[1];
+  const resumed = lines.findLast((line) => "resumed" in line);
+  const paused =
+    newest !== undefined &&
+    newest.withoutGain >= definition.limits.roundsWithoutGain &&
+    (resumed === undefined || Date.parse(resumed.at) < Date.parse(newest.at));
+  return {
+    loop: definition.name,
+    observing: definition.observing,
+    score: {
+      name: definition.score.name,
+      better: definition.score.better,
+      target: definition.score.target,
+    },
+    now: current,
+    before: current === null ? null : earlier,
+    nights: {
+      ran: week.filter((night) => rounds.has(night)).length,
+      missing: week.filter((night) => first === undefined || (night > first && !rounds.has(night))),
+      failed: week.flatMap((night) => {
+        const round = rounds.get(night);
+        return round === undefined || round.measured ? [] : [{ night, why: round.reason }];
+      }),
+    },
+    shipped: recent.filter(({ result }) => result === "accepted" || result === "corrected"),
+    givenUp: recent.filter(({ result }) => ["rejected", "discarded", "reverted"].includes(result)),
+    needsOwner: [
+      ...states.flatMap(({ result, pr, idea }) =>
+        result === "open" ? [`PR #${pr} is open: ${idea}`] : [],
+      ),
+      ...(paused
+        ? [
+            `Paused after ${newest.withoutGain} rounds without a gain: node scripts/loops/round.ts ${definition.name} --resume`,
+          ]
+        : []),
+      ...(newest?.limitsReached ?? []).map((limit) => `Hard limit: ${limit}`),
+      ...(newest?.alarmsReached ?? []).map((alarm) => `Alarm: ${alarm}`),
+      ...(newest?.unread ?? []).map((metric) => `Nobody knows today's ${metric}`),
+      ...[...history.damaged, ...attempts.damaged].map((record) => `Unreadable: ${record}`),
+    ],
+  };
+};

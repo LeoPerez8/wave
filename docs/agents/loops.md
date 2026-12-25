@@ -211,6 +211,42 @@ published, leave it out and say it is in the history.
 Shipped, discarded and waiting work goes in the weekly summary. Message the owner at once only when
 money, data or access is at risk.
 
+### The weekly summary
+
+Once a week a scheduled chat runs `node scripts/loops/weekly.ts` from an up-to-date main checkout and
+writes the owner one short message in Brazilian Portuguese, in plain words. It changes nothing.
+Every folder here with a `definition.json` is in it, so a new loop needs no edit.
+
+1. **What needs the owner,** from `needsOwner`, with links. Look each PR up on GitHub first: one that
+   has since merged or closed isn't waiting, it is a record to correct, so say that. Say it if
+   `stopSwitchOn` is true.
+2. **Each loop in a few lines:** the score with its coverage and how both changed since `before`, with
+   that date. What shipped, and what was given up and why. A loop that observes has nothing to ship.
+3. **A loop that didn't run or failed,** from `nights` and `failed`, said plainly. `now` null means
+   there is no number this week, never that the week was fine.
+
+The message stays in the owner's private chat. It may hold numbers that can't be published.
+
+### The monthly check of the blind spots
+
+Once a month a chat that runs no loop looks for what the inventories are missing, since full coverage
+of an incomplete list isn't full coverage. For each loop, compare its inventory with:
+
+- **the code:** screens, interactions, routes, jobs, packages and kinds of file the inventory and the
+  notes don't name;
+- **real use:** what the newest round's `notes` and `metrics` show in use and nothing measures;
+- **what people found first:** the month's bug issues and merged `fix/` PRs. For each, ask which loop
+  should have found it, and whether its inventory has that place.
+
+Report a gap only with its evidence: the file, the count or the issue. Then, for each loop with gaps,
+open one ticket that lists them, and one PR that adds the items to its `definition.json`. Coverage
+falls, as it should. It is a measurement change, so it ships alone, gets the `loop` label and the
+owner merges it. It never removes an item or lowers a weight. When the month had nothing missing,
+say what was compared.
+
+Whatever touches security goes only to the owner's private chat, with no ticket, PR or comment. A
+number from the logs or the history is never published.
+
 ## Adding a loop
 
 Each loop is a folder `scripts/loops/<loop>/` with two files. `scripts/loops/format.ts` has the
