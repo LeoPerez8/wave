@@ -162,7 +162,7 @@ const magicSongMapper =
   (song: MagicLibrarySong): MagicSong => {
     const genre = songFamilies(song)[0]?.key ?? null;
     const hint = songHintFamilies(song)[0]?.key ?? null;
-    const beside = besideTagOf(song, hint);
+    const beside = besideTagOf(song, genre, hint);
     return {
       trackId: String(song.id),
       ...(song.title === undefined ? {} : { title: song.title }),
@@ -175,14 +175,19 @@ const magicSongMapper =
     };
   };
 
-/** What the genre beside [song]'s tag gave: its genre, its hint ([hint]), or nothing (null). */
+/**
+ * What the genre beside [song]'s tag gave: its genre, its hint ([hint]), or nothing (null). A
+ * probable one can also give its [genre], by saying what an ambiguous funk tag means.
+ */
 const besideTagOf = (
-  { besideGenre }: Pick<MagicLibrarySong, "besideGenre">,
+  song: MagicLibrarySong,
+  genre: string | null,
   hint: string | null,
 ): BesideTag | null => {
-  if (besideGenre == null) return null;
-  if (besideGenre.confirmed) return "confirmed";
-  return hint === null ? null : "probable";
+  if (song.besideGenre == null) return null;
+  if (song.besideGenre.confirmed) return "confirmed";
+  const untouched = () => songFamilies({ ...song, besideGenre: null })[0]?.key ?? null;
+  return hint !== null || genre !== untouched() ? "probable" : null;
 };
 
 /** Builds the shared Library-to-MagicSong mapper without one unbounded artist pass. */
