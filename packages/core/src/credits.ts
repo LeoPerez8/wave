@@ -5,12 +5,12 @@
  * - "feat." / "ft." / "featuring" (bracketed or not) always separate artists.
  * - `,` `·` `;` `/` "with" " x " "&" and "and" separate them too, unless that
  *   part of the credit is an artist in the Library: a known whole credit, or
- *   the part of one before a featured credit ("Earth, Wind & Fire", "AC/DC",
- *   "Tyler, The Creator" from "Tyler, The Creator feat. Kali Uchis"), written as
- *   one artist's name can be (`canBeOneName`: "Ariana Grande, Doja Cat" can't),
- *   none of whose names is credited on its own anywhere. So a duo-like
- *   collaboration ("Ariana Grande & Social House") stays whole until one of its
- *   artists is credited alone, featuring someone, or in a list of artists.
+ *   the part of one before a featured credit ("AC/DC", "Simon & Garfunkel" from
+ *   "Simon & Garfunkel feat. Nico"), none of whose names is credited on its own
+ *   anywhere: alone, featuring someone, or in a list of artists. So a duo-like
+ *   collaboration ("Ariana Grande & Social House") stays whole until then.
+ * - A list ("Ariana Grande, Doja Cat") is never one artist (`canBeOneName`),
+ *   but for the names known to be written with a comma ("Tyler, The Creator").
  */
 import { finishSteps } from "./buildSteps.ts";
 import { interned } from "./interned.ts";
@@ -26,7 +26,8 @@ const FEATURING = /\s*\b(?:(?:feat|ft)\b\.?|featuring\b)\s*/giu;
  * Marks that separate artists unless the Library knows the whole name, kept
  * by `split` ("Lil Nas X x Billy Ray Cyrus" splits on the last x).
  */
-const SEPARATOR = /(\s*[,;·/&]\s*|\s*\bwith\b\s*|\s+and\s+|\s+x\s+(?!x\s))/iu;
+const SEPARATOR =
+  /(\s*,\s*(?:and\s+|&\s*)|\s*,(?!\s*(?:jr|sr)\b|(?<=\d,)\d{3}\b)\s*|\s*[;·/&]\s*|\s*\bwith\b\s*|\s+and\s+|\s+x\s+(?!x\s))/iu;
 
 const tidy = (name: string): string => name.replace(/\s+/g, " ").trim();
 
@@ -37,35 +38,83 @@ const segments = (credit: string): string[] =>
 /** A segment's names and the marks between them: `[name, mark, name, …]`. */
 const pieces = (segment: string): string[] => segment.split(SEPARATOR);
 
+/** Artists whose name has a comma that separates nothing: any other comma makes a list. */
+const NAMES_WITH_COMMAS = [
+  "Beck, Bogert & Appice",
+  "Black Country, New Road",
+  "Blood, Sweat & Tears",
+  "Crosby, Stills & Nash",
+  "Crosby, Stills, Nash & Young",
+  "Dave Dee, Dozy, Beaky, Mick & Tich",
+  "Earth, Wind & Fire",
+  "Emerson, Lake & Palmer",
+  "Emerson, Lake & Powell",
+  "Everything, Everything",
+  "Lambert, Hendricks & Ross",
+  "Medeski, Martin & Wood",
+  "Now, Now",
+  "Peter, Björn & John",
+  "Peter, Paul & Mary",
+  "Tyler, The Creator",
+] as const;
+
+/** A name as [NAMES_WITH_COMMAS] is compared: "X, Y, and Z" is "X, Y & Z". */
+const commaNameKey = (name: string): string =>
+  identityKey(name)
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .replace(/,? (?:and|&) /gu, " & ");
+const COMMA_NAMES: ReadonlySet<string> = new Set(NAMES_WITH_COMMAS.map(commaNameKey));
+
 /** Marks only a list of artists uses. */
-const LIST_MARK = /[·;]/u;
-/** A name's second part after a comma: "Tyler, The Creator", "Sammy Davis, Jr.". */
-const EPITHET = /^(?:the\s|(?:jr|sr)\b)/iu;
+const LIST_MARK = /[,·;]/u;
 /** A name that says it's one act by itself: "MC …", "DJ …". */
 const STAGE_TITLE = /^(?:mc|dj)\s/iu;
-const oneWord = (name: string): boolean => !/\s/u.test(name.replace(/^the\s+/iu, ""));
+
+const namesIn = (run: readonly string[]): string[] => run.filter((_, i) => i % 2 === 0).map(tidy);
+
+/** Whether [run] (`pieces`: names and the marks between them) is a name written with a comma. */
+const isCommaName = (run: readonly string[]): boolean =>
+  run.length > 1 && COMMA_NAMES.has(commaNameKey(tidy(run.join(""))));
 
 /**
- * Whether [parts] (`pieces`: names and the marks between them) can be one
- * artist's name. A list of artists can't: one that names someone twice or two
- * MCs or DJs, or is separated by `·`, `;` or commas. A comma belongs to a name
- * only before an epithet ("Tyler, The Creator"), between digits ("10,000
- * Maniacs"), or in a run of single words ending in "&" ("Earth, Wind & Fire").
+ * Whether [run] can be one artist's name when the Library has it as a whole credit. A list can't:
+ * one with a comma, `·` or `;`, or naming someone twice or two MCs or DJs.
  */
-const canBeOneName = (parts: readonly string[]): boolean => {
-  const names = parts.filter((_, i) => i % 2 === 0).map(tidy);
-  const marks = parts.filter((_, i) => i % 2 === 1);
-  if (new Set(names.map(identityKey)).size < names.length) return false;
-  if (names.filter((name) => STAGE_TITLE.test(name)).length > 1) return false;
-  if (marks.some((mark) => LIST_MARK.test(mark))) return false;
-  const commas = marks.filter(
-    (mark, i) =>
-      mark.includes(",") &&
-      !(mark === "," && /\d$/u.test(names[i] ?? "") && /^\d/u.test(names[i + 1] ?? "")),
-  ).length;
-  if (commas === 0) return true;
-  if (names.length === 2) return EPITHET.test(names[1] ?? "");
-  return /&|and/iu.test(marks.at(-1) ?? "") && names.every(oneWord);
+const canBeOneName = (run: readonly string[]): boolean => {
+  if (run.some((mark, i) => i % 2 === 1 && LIST_MARK.test(mark))) return false;
+  const names = namesIn(run);
+  return (
+    new Set(names.map(identityKey)).size === names.length &&
+    names.filter((name) => STAGE_TITLE.test(name)).length < 2
+  );
+};
+
+/** [parts] (`pieces`) as the names they give, a run that [isOne] accepts, the longest first, whole. */
+const namesOfRuns = (
+  parts: readonly string[],
+  isOne: (run: readonly string[], names: readonly string[]) => boolean,
+): { readonly name: string; readonly before?: string; readonly after?: string }[] => {
+  const names = namesIn(parts);
+  const result: { name: string; before?: string; after?: string }[] = [];
+  let first = 0;
+  while (first < names.length) {
+    let last = names.length - 1;
+    while (
+      last > first &&
+      !isOne(parts.slice(2 * first, 2 * last + 1), names.slice(first, last + 1))
+    )
+      last--;
+    const [before, after] = [parts[2 * first - 1], parts[2 * last + 1]];
+    result.push({
+      name:
+        last === first ? (names[first] ?? "") : tidy(parts.slice(2 * first, 2 * last + 1).join("")),
+      ...(before === undefined ? {} : { before }),
+      ...(after === undefined ? {} : { after }),
+    });
+    first = last + 1;
+  }
+  return result;
 };
 
 /**
@@ -94,12 +143,9 @@ export function* creditSplitterSteps(
     for (const segment of parts) {
       const run = pieces(segment);
       if (run.length > 1 && canBeOneName(run)) continue;
-      for (let i = 0; i < run.length; i += 2) {
-        const name = tidy(run[i] ?? "");
+      for (const { name, before, after } of namesOfRuns(run, isCommaName)) {
         // "Simon & Garfunkel, Nico" lists the pair, not Simon.
-        const apart = [run[i - 1], run[i + 1]].every(
-          (mark) => mark === undefined || /[,;·]/u.test(mark),
-        );
+        const apart = [before, after].every((mark) => mark === undefined || LIST_MARK.test(mark));
         if (name !== "" && apart) standing.add(identityKey(name));
       }
     }
@@ -109,29 +155,17 @@ export function* creditSplitterSteps(
   /** The names of [segment], where a run of them the Library knows as one artist stays whole. */
   const namesOf = (segment: string): string[] => {
     const parts = pieces(segment);
-    const names = parts.filter((_, i) => i % 2 === 0).map(tidy);
-    // Knowing no credit, no run of names is one artist: skip looking for one.
-    if (known.size === 0) return names;
-    const result: string[] = [];
-    let first = 0;
-    while (first < names.length) {
-      let last = names.length - 1;
-      for (; last > first; last--) {
-        const run = parts.slice(2 * first, 2 * last + 1);
-        const whole = tidy(run.join(""));
-        const isAnArtist =
-          known.has(identityKey(whole)) &&
+    if (parts.length === 1) return [tidy(segment)];
+    return namesOfRuns(
+      parts,
+      (run, names) =>
+        isCommaName(run) ||
+        // Knowing no credit, no other run of names is one artist.
+        (known.size > 0 &&
+          known.has(identityKey(tidy(run.join("")))) &&
           canBeOneName(run) &&
-          !names.slice(first, last + 1).some((name) => standing.has(identityKey(name)));
-        if (isAnArtist) {
-          result.push(whole);
-          break;
-        }
-      }
-      if (last === first) result.push(names[first] ?? "");
-      first = last + 1;
-    }
-    return result;
+          !names.some((name) => standing.has(identityKey(name)))),
+    ).map(({ name }) => name);
   };
 
   return (credit) => {

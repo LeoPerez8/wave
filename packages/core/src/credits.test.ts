@@ -113,9 +113,41 @@ describe("splitCredit", () => {
     whole("Earth, Wind & Fire");
     whole("Crosby, Stills, Nash & Young");
     whole("Peter, Paul and Mary");
+    whole("Peter, Paul, and Mary");
+    whole("Now, Now");
     whole("Tyler, The Creator");
     whole("Sammy Davis, Jr.");
     whole("10,000 Maniacs");
+  });
+
+  test("a name with a comma of its own stays whole inside a list, and after one", () => {
+    const listed = (list: string, name: string, names: string[]) => {
+      assert.deepEqual(splitCredit(list, [list, name]), names);
+      assert.deepEqual(splitCredit(name, [list, name]), [name]);
+    };
+    listed("Ana Lima, Tyler, The Creator", "Tyler, The Creator", [
+      "Ana Lima",
+      "Tyler, The Creator",
+    ]);
+    listed("Tyler, The Creator & Ana Lima", "Tyler, The Creator", [
+      "Tyler, The Creator",
+      "Ana Lima",
+    ]);
+    listed("Earth, Wind & Fire; Ana Lima", "Earth, Wind & Fire", [
+      "Earth, Wind & Fire",
+      "Ana Lima",
+    ]);
+    listed("10,000 Maniacs, Ana Lima", "10,000 Maniacs", ["10,000 Maniacs", "Ana Lima"]);
+    listed("Ana Lima, Sammy Davis, Jr. & Bia", "Sammy Davis, Jr.", [
+      "Ana Lima",
+      "Sammy Davis, Jr.",
+      "Bia",
+    ]);
+  });
+
+  test("a list of single names, or with an artist called The something, is a list", () => {
+    for (const list of ["Drake, The Weeknd", "Anitta, Ludmilla & Iza"])
+      assert.deepEqual(splitCredit(list, [list]), list.split(/, | & /u));
   });
 
   test("an artist a list names stands alone, a pair it names as a pair doesn't come apart", () => {

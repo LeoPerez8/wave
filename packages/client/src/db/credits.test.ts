@@ -461,6 +461,35 @@ describe("credits", () => {
     assert.equal(readLibraryCredits(db).verified, true);
   });
 
+  test("a deleted song credited to a list, from before lists split, counts for each of its artists", async () => {
+    db = await openTestDatabase({ through: "0111_genre_pairs" });
+    splits = creditSplits((known) => {
+      const split = creditSplitter(known);
+      return (credit) => (credit === "Ana, Bia" ? ["Ana, Bia"] : split(credit));
+    });
+    scan({ title: "Duet", artist: "Ana, Bia", album: "Duet" });
+    const { id } = db.get<{ id: number }>(sql`SELECT id AS "id" FROM tracks`)!;
+    db.run(sql`INSERT INTO play_events (track_id, started_at, listened_ms, duration_ms, end_reason, counted)
+      VALUES (${id}, 1, 180000, 180000, 'completed', 1)`);
+    db.run(
+      sql`UPDATE play_events SET song_id = (SELECT song_id FROM song_files WHERE track_id = ${id})`,
+    );
+    removeTracks(db, splits, ["/Music/Duet/Duet.mp3"]);
+    await migrateTestDatabase(db);
+    splits = creditSplits();
+    scan({ title: "Other", artist: "Ana", album: "Other" });
+    const plays = () =>
+      artistPlayTotals(creditedPlayTotals(db, { from: null, to: 10 })).map((row) => [
+        row.sortKey,
+        row.countedPlays,
+      ]);
+    assert.deepEqual(plays(), [["ana", 1]]);
+    assert.deepEqual(
+      db.all(sql`SELECT artist_key AS "key" FROM song_artists ORDER BY song_id, position LIMIT 2`),
+      [{ key: "ana" }, { key: "bia" }],
+    );
+  });
+
   test("rows show the credit as written, and link to the primary artist", () => {
     scan(...ariana);
     const detail = selectArtistDetail(db, artist("Social House")?.id ?? -1);

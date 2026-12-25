@@ -15,6 +15,7 @@ import {
   identityKey,
   respreadDeletedSongs,
   sortKey,
+  splitCredit,
 } from "@wave/core";
 import { sql } from "drizzle-orm";
 
@@ -154,10 +155,9 @@ export const readLibraryCredits = (db: LibraryDatabase): LibraryCreditsRead => {
   };
 };
 
-/** Whether every credit is filed as Core splits it now: no credit, nor its rule, changed since. */
-export const creditsVerified = (db: LibraryDatabase): boolean =>
-  db.get<{ verified: number }>(sql`SELECT verified IS revision AS "verified" FROM credit_revision`)!
-    .verified === 1;
+/** Whether the Library was never filed as Core splits credits now: it's new, or the rule changed. */
+export const creditRuleChanged = (db: LibraryDatabase): boolean =>
+  db.get<{ due: number }>(sql`SELECT verified IS NULL AS "due" FROM credit_revision`)!.due === 1;
 
 /** [rows] (in credit order) by what they file, a step per row. */
 function* linksByOwner(
@@ -577,7 +577,10 @@ export const relinkCredits = (db: LibraryDatabase, splits: CreditSplits): void =
     splits.stale = true;
   }
   const refiling = splits.stale;
-  if (refiling) relinkAll(db, splits);
+  if (refiling) {
+    relinkAll(db, splits);
+    splitDeletedLists(db);
+  }
   pruneArtists(db, splits.split);
   if (refiling) db.run(sql`UPDATE credit_revision SET verified = revision`);
   else if (splits.checkedRevision !== undefined)
@@ -585,6 +588,43 @@ export const relinkCredits = (db: LibraryDatabase, splits: CreditSplits): void =
       sql`UPDATE credit_revision SET verified = revision WHERE revision = ${splits.checkedRevision}`,
     );
   delete splits.checkedRevision;
+};
+
+/**
+ * Files deleted songs that credit a list of artists as one artist, from before lists always split
+ * (0112), under each of them: no artist will come back by the list's name to take their plays.
+ */
+const splitDeletedLists = (db: LibraryDatabase): void => {
+  const left = db.all<{ key: string; name: string }>(
+    sql`SELECT DISTINCT artist_key AS "key", name AS "name" FROM song_artists
+      WHERE artist_key NOT IN (SELECT key FROM artists)`,
+  );
+  const named = new Map(
+    left.flatMap(({ key, name }) => {
+      const names = splitCredit(name, [name]);
+      return names.length > 1 ? [[key, names] as const] : [];
+    }),
+  );
+  for (const [list] of named) {
+    const songs = db.all<{ song: number }>(
+      sql`SELECT song_id AS "song" FROM song_artists WHERE artist_key = ${list}`,
+    );
+    for (const { song } of songs) {
+      const artists = db.all<{ key: string; name: string }>(
+        sql`SELECT artist_key AS "key", name AS "name" FROM song_artists
+          WHERE song_id = ${song} ORDER BY position`,
+      );
+      const split = artists.flatMap(({ key, name }) => named.get(key) ?? [name]);
+      writeSongArtists(
+        db,
+        song,
+        [...new Map(split.map((name) => [identityKey(name), name]))].map(([key, name]) => ({
+          key,
+          name,
+        })),
+      );
+    }
+  }
 };
 
 /** Splits every credit in the Library and re-files what changed. */
