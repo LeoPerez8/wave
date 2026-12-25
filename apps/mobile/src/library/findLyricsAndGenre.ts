@@ -1,4 +1,3 @@
-import { healthGenreUpdates } from "@wave/client/genreClassifier";
 import { currentLocalisation } from "@/localisation/localisation";
 import { soundDemand } from "@/dj/soundDemand";
 /**
@@ -401,9 +400,13 @@ const startRun = async (
     const songs = await pick();
     picked();
     if (saved) {
-      const pending = saved.replacementPaths?.length
-        ? await healthGenreUpdates(songs, new Set(saved.replacementPaths))
-        : songs;
+      // Only the songs whose genre the run was replacing keep the genre offered for them.
+      const replacing = new Set(saved.replacementPaths);
+      const pending = songs.map((song) =>
+        song.genreReplacement && !replacing.has(song.path)
+          ? { ...song, genreReplacement: undefined }
+          : song,
+      );
       const { fix, skipped } = resumeFixSongs(saved.paths, saved.results.length, pending);
       run.songs = fix.concat(run.songs);
       run.skipped += skipped;

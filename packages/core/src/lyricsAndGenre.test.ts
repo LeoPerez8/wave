@@ -437,7 +437,7 @@ describe("pickDeezerRecording", () => {
 });
 
 describe("deezerAlbum", () => {
-  test("is the album's first genre and the year it came out", () => {
+  test("is the album's genres and the year it came out", () => {
     assert.deepEqual(
       deezerAlbum({
         id: 1,
@@ -450,7 +450,7 @@ describe("deezerAlbum", () => {
         },
         release_date: "1997-05-21",
       }),
-      { genre: "Rock", genres: ["Rock", "Alternative"], year: 1997 },
+      { genres: ["Rock", "Alternative"], year: 1997 },
     );
     assert.equal(deezerAlbumUrl(14879699), "https://api.deezer.com/album/14879699");
   });
@@ -463,7 +463,7 @@ describe("deezerAlbum", () => {
   test("finds no genre for an album without one", () => {
     assert.deepEqual(
       deezerAlbum({ id: 1, genre_id: -1, genres: { data: [] }, release_date: "2001-03-07" }),
-      { genre: null, genres: [], year: 2001 },
+      { genres: [], year: 2001 },
     );
   });
 
@@ -471,7 +471,6 @@ describe("deezerAlbum", () => {
     const album = { id: 1, genres: { data: [{ id: 152, name: "Rock" }] } };
     for (const release_date of [undefined, null, "", "0000-00-00", "soon", 1997, "97-05-21"])
       assert.deepEqual(deezerAlbum({ ...album, release_date }), {
-        genre: "Rock",
         genres: ["Rock"],
         year: null,
       });
@@ -531,16 +530,14 @@ describe("deezerAlbumTracks", () => {
 
 describe("deezerTags", () => {
   const match = { trackId: 16, albumId: 1, onSongsAlbum: true, explicit: "clean" } as const;
-  const album = { genre: "Alternative", genres: ["Alternative", "Rock"], year: 1997 };
+  const album = { genres: ["Alternative", "Rock"], year: 1997 };
   const tracklist = [
     { trackId: 11, trackNumber: 1, discNumber: 1 },
     { trackId: 16, trackNumber: 6, discNumber: 1 },
   ];
 
-  test("is the album's genre and year and the track's number on it", () => {
+  test("is the album's year and the track's number on it", () => {
     assert.deepEqual(deezerTags(match, album, tracklist), {
-      genre: "Alternative",
-      genres: ["Alternative", "Rock"],
       trackNumber: 6,
       discNumber: null,
       year: 1997,
@@ -557,8 +554,6 @@ describe("deezerTags", () => {
 
   test("has no track number without the tracklist, or when the track isn't on it", () => {
     assert.deepEqual(deezerTags(match, album, null), {
-      genre: "Alternative",
-      genres: ["Alternative", "Rock"],
       trackNumber: null,
       discNumber: null,
       year: 1997,
@@ -567,9 +562,8 @@ describe("deezerTags", () => {
     assert.equal(deezerTags({ ...match, trackId: 404 }, album, tracklist).trackNumber, null);
   });
 
-  test("has no genre or year when the album wasn't fetched (the song has both)", () => {
+  test("has no year when the album wasn't fetched (the song has one)", () => {
     assert.deepEqual(deezerTags(match, null, tracklist), {
-      genre: null,
       trackNumber: 6,
       discNumber: null,
       year: null,
@@ -577,11 +571,9 @@ describe("deezerTags", () => {
     });
   });
 
-  test("takes only the genre and explicit flag from another album than the song's", () => {
+  test("takes only the explicit flag from another album than the song's", () => {
     const elsewhere = { ...match, onSongsAlbum: false, explicit: "explicit" } as const;
     assert.deepEqual(deezerTags(elsewhere, album, tracklist), {
-      genre: "Alternative",
-      genres: ["Alternative", "Rock"],
       trackNumber: null,
       discNumber: null,
       year: null,
@@ -712,7 +704,6 @@ describe("songTagOutcome", () => {
 describe("settledTags", () => {
   const lyrics = { synced: false, text: "Karma police, arrest this man" };
   const deezer = {
-    genre: "Alternative",
     trackNumber: 6,
     discNumber: null,
     year: 1997,
@@ -720,7 +711,7 @@ describe("settledTags", () => {
   } as const;
   const failedLookup = { ok: false } as const;
 
-  test("is what LRCLIB and Deezer found together, without Deezer's probable genre", () => {
+  test("is what LRCLIB and Deezer found together", () => {
     assert.deepEqual(settledTags({ ok: true, value: lyrics }, { ok: true, value: deezer }), {
       lyrics,
       ...deezer,
@@ -769,6 +760,31 @@ describe("settledTags", () => {
     assert.equal(settledTags(null, failedLookup), null);
     assert.equal(settledTags(failedLookup, null), null);
   });
+
+  test("a confirmed genre is kept whatever the services said", () => {
+    const folk = { ok: true, value: "Folk" } as const;
+    assert.deepEqual(settledTags(failedLookup, failedLookup, folk), {
+      ...nothingFound,
+      genre: "Folk",
+      deezerAnswered: false,
+    });
+    assert.equal(settledTags(null, null, folk)?.genre, "Folk");
+  });
+
+  test("a song lacking only its genre fails when the genre's sources didn't answer", () => {
+    assert.equal(settledTags(null, null, failedLookup), null);
+    assert.deepEqual(settledTags(null, null, { ok: true, value: null }), {
+      ...nothingFound,
+      deezerAnswered: false,
+    });
+  });
+
+  test("a song without a genre fails when no service asked about the rest answered", () => {
+    // "None" may be an answer kept from before, so it says nothing about the network.
+    assert.equal(settledTags(failedLookup, null, { ok: true, value: null }), null);
+    assert.equal(settledTags(failedLookup, failedLookup, failedLookup), null);
+    assert.equal(settledTags({ ok: true, value: lyrics }, null, failedLookup)?.genre, null);
+  });
 });
 
 describe("lookupsUnreachable", () => {
@@ -793,8 +809,9 @@ describe("lookupsUnreachable", () => {
 
   test("asks LRCLIB for missing lyrics and Deezer for the rest", () => {
     assert.deepEqual(fixServices(indexed("No lyrics", false, "Rock")), ["LRCLIB"]);
-    assert.deepEqual(fixServices(indexed("No genre", true, null)), ["Deezer"]);
-    assert.deepEqual(fixServices(indexed("Neither", false, null)), ["LRCLIB", "Deezer"]);
+    assert.deepEqual(fixServices(indexed("No genre", true, null)), []);
+    const bare = indexed("Neither", false, "Rock", { trackNumber: 1, year: null });
+    assert.deepEqual(fixServices(bare), ["LRCLIB", "Deezer"]);
   });
 });
 
@@ -974,9 +991,9 @@ describe("fixLookups", () => {
     assert.equal(fixLookups(indexed("No genre", true, null)).lyrics, false);
   });
 
-  test("asks Deezer only for a song missing a genre, a track number or a year", () => {
+  test("asks Deezer only for a song missing a track number or a year, never for its genre", () => {
     assert.equal(fixLookups(indexed("No lyrics", false, "Rock")).deezer, false);
-    assert.equal(fixLookups(indexed("No genre", true, null)).deezer, true);
+    assert.equal(fixLookups(indexed("No genre", true, null)).deezer, false);
     const unnumbered = indexed("No number", true, "Rock", { trackNumber: null, year: 1997 });
     assert.equal(fixLookups(unnumbered).deezer, true);
     const undated = indexed("No year", true, "Rock", { trackNumber: 1, year: null });
@@ -1003,20 +1020,14 @@ describe("deezerFollowUps", () => {
   const otherAlbum = { ...ownAlbum, onSongsAlbum: false };
   const place = (trackNumber: number | null, year: number | null) => ({ trackNumber, year });
 
-  test("fetches the album for a missing genre, whichever album matched", () => {
-    const untagged = indexed("No genre", true, null);
-    assert.equal(deezerFollowUps(untagged, ownAlbum).album, true);
-    assert.equal(deezerFollowUps(untagged, otherAlbum).album, true);
-  });
-
   test("fetches the album for a missing year only when it's the song's own", () => {
     const undated = indexed("No year", true, "Rock", place(1, null));
     assert.equal(deezerFollowUps(undated, ownAlbum).album, true);
     assert.equal(deezerFollowUps(undated, otherAlbum).album, false);
   });
 
-  test("skips the album when the song has its genre and year", () => {
-    const unnumbered = indexed("No number", true, "Rock", place(null, 1997));
+  test("skips the album when the song has its year, even without a genre", () => {
+    const unnumbered = indexed("No number", true, null, place(null, 1997));
     assert.equal(deezerFollowUps(unnumbered, ownAlbum).album, false);
   });
 
@@ -1400,11 +1411,10 @@ describe("a music video downloaded as a song (#1952)", () => {
     const match = pickDeezerVideoAlbum(video, [onDeezer()]);
     assert.ok(match !== null);
     assert.deepEqual(deezerFollowUps(has, match), { album: true, tracklist: true });
-    const found = deezerTags(match, { genre: "Alternative", genres: [], year: 2018 }, [
+    const found = deezerTags(match, { genres: [], year: 2018 }, [
       { trackId: 1, trackNumber: 1, discNumber: 1 },
     ]);
     assert.deepEqual(found, {
-      genre: "Alternative",
       trackNumber: 1,
       discNumber: null,
       year: 2018,
@@ -1413,7 +1423,7 @@ describe("a music video downloaded as a song (#1952)", () => {
       album: "Trench",
     });
     // The thumbnail is the video's, never the owner's: Deezer's cover replaces it.
-    assert.deepEqual(missingTags({ ...found, lyrics: null }, has), {
+    assert.deepEqual(missingTags({ ...found, lyrics: null, genre: null }, has), {
       lyrics: null,
       genre: null,
       trackNumber: 1,

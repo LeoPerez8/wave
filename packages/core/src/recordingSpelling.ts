@@ -179,7 +179,7 @@ const artistsOf = (side: RecordingMatchSide, exact: boolean): Spelling[] => {
 
 /**
  * Whether [candidate] is [song]'s recording in another script or spelling (see the module's
- * rules). With [exact], as Library Health needs before a genre goes to a file, both must credit the
+ * rules). With [exact], as a homonym artist's proof needs (`wikidataGenres.ts`), both must credit the
  * same artists and no note of a title is dropped: "Light (켜줘)" is "켜줘" but not "Light", since the
  * note may name another take.
  */

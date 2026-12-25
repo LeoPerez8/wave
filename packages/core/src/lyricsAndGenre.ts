@@ -120,8 +120,7 @@ export const healthRecording = (song: SongLookup, candidate: SongLookup): boolea
   );
 };
 
-// Catalogues sometimes use a stylized spelling or a unit instead of the parent group.
-// A unit credit needs the album as independent evidence. Never transfer release tags this way.
+/** [artist] without the stylized spelling some catalogues credit. */
 export const genreCredit = (artist: string) =>
   artist
     .replace(/\s+-\s+topic$/iu, "")
@@ -129,67 +128,6 @@ export const genreCredit = (artist: string) =>
     .replace(/^ko\u042fn$/iu, "Korn")
     .replace(/^BTS \(\ubc29\ud0c4\uc18c\ub144\ub2e8\)$/iu, "BTS")
     .replace(/^Wanna\s?One(?: \(\uc6cc\ub108\uc6d0\))?$/iu, "Wanna One");
-
-const genreTitle = (value: string) => value.replace(/['\u2019]/gu, "");
-
-export const healthGenreRecording = (song: SongLookup, candidate: SongLookup): boolean => {
-  const artist = genreCredit(song.artist);
-  const credit = genreCredit(candidate.artist);
-  const unit = /^nct$/iu.test(artist) && /^nct (?:u|2018)$/iu.test(credit);
-  if (
-    unit &&
-    (!song.album ||
-      !candidate.album ||
-      artistPhotoName(song.album) !== artistPhotoName(candidate.album))
-  )
-    return false;
-  const seen = { ...song, artist, title: genreTitle(song.title) };
-  const result = {
-    ...candidate,
-    artist: unit ? artist : credit,
-    title: genreTitle(candidate.title),
-  };
-  return (
-    healthRecording(seen, result) ||
-    isSameSpelledRecording(
-      { ...seen, credit: seen.artist },
-      { ...result, credit: result.artist },
-      {
-        exact: true,
-      },
-    )
-  );
-};
-
-/** A search hit may list only the lead. Ask for details once, without assuming the other artists. */
-export const healthCreditCandidate = (song: SongLookup, tracks: readonly GenreCandidate[]) => {
-  const lead = healthSearch(song);
-  return tracks.find((track) => healthGenreRecording(lead, track));
-};
-
-/** Confirm the full credit from that exact track and album before borrowing even a genre. */
-export const healthCreditConfirmed = (
-  song: SongLookup,
-  track: GenreCandidate,
-  detail: unknown,
-): boolean => {
-  if (
-    !isRecord(detail) ||
-    detail.id !== track.trackId ||
-    !isRecord(detail.album) ||
-    detail.album.id !== track.albumId ||
-    !Array.isArray(detail.contributors)
-  )
-    return false;
-  const artists: string[] = [];
-  for (const person of detail.contributors) {
-    if (!isRecord(person) || typeof person.name !== "string" || !person.name.trim()) return false;
-    artists.push(person.name);
-  }
-  return (
-    artists.length > 1 && healthGenreRecording(song, { ...track, artist: artists.join(" & ") })
-  );
-};
 
 /** The first artist [credit] names, as matching compares it ("Clipse, Pusha T & Malice" is "clipse"). */
 const primaryArtistName = (credit: string): string => artistName(splitCredit(credit)[0] ?? credit);
@@ -552,8 +490,6 @@ export const deezerArtistTopUrl = (artistId: number, limit: number): string =>
 
 /** What Wave takes from a Deezer album: its genres and the year it came out. */
 export interface DeezerAlbum {
-  /** Its first genre, the one written to a file's tag; null when it has none. */
-  readonly genre: string | null;
   /** Every genre it lists, in Deezer's order. */
   readonly genres: readonly string[];
   readonly year: number | null;
@@ -567,9 +503,8 @@ const releaseYear = (value: unknown): number | null => {
 };
 
 /**
- * The genres (every one, and the first) and year of a Deezer album response; the first genre
- * and the year are null when the album doesn't give them. The whole result is null when the
- * response isn't an album (a failed lookup).
+ * The genres (none when it lists none) and year (null when it doesn't give it) of a Deezer album
+ * response; null when the response isn't an album (a failed lookup).
  */
 export const deezerAlbum = (response: unknown): DeezerAlbum | null => {
   if (!isRecord(response) || typeof response.id !== "number") return null;
@@ -579,7 +514,7 @@ export const deezerAlbum = (response: unknown): DeezerAlbum | null => {
     return name === undefined ? [] : [name];
   });
   const genres = [...new Set(names)];
-  return { genre: genres[0] ?? null, genres, year: releaseYear(response.release_date) };
+  return { genres, year: releaseYear(response.release_date) };
 };
 
 /**
@@ -643,16 +578,13 @@ export const deezerAlbumTracks = (response: unknown): DeezerAlbumTrack[] | null 
 };
 
 /**
- * What Deezer says about a song: its album's genre and year, and where it
+ * What Deezer says about a song: its album's year, and where it
  * sits on that album (the disc only for an album on more than one disc). Each
  * is null when unknown. And whether it's explicit, from the matched track
  * (unknown when Deezer doesn't say), and its album's cover (absent when not
  * found).
  */
 export interface DeezerTags {
-  readonly genre: string | null;
-  /** Every genre of the matched album, when it was fetched and lists any (`DeezerAlbum.genres`). */
-  readonly genres?: readonly string[];
   readonly trackNumber: number | null;
   readonly discNumber: number | null;
   readonly year: number | null;
@@ -665,9 +597,8 @@ export interface DeezerTags {
 
 /**
  * What Deezer says about the song [match] is, from its [album] (null when not
- * fetched: the song has its genre and year) and that album's [tracklist]
- * (null when not fetched: the song has a number). The genre is always the
- * album's and the explicit flag the track's; the year and the track's place
+ * fetched: the song has its year) and that album's [tracklist]
+ * (null when not fetched: the song has a number). The explicit flag is always the track's; the year and the track's place
  * only when the album is the song's own (`DeezerMatch.onSongsAlbum`), since
  * another album (a compilation, a live record) numbers and dates it
  * differently, and its cover isn't the song's either.
@@ -677,16 +608,11 @@ export const deezerTags = (
   album: DeezerAlbum | null,
   tracklist: readonly DeezerAlbumTrack[] | null,
 ): DeezerTags => {
-  const genre = album?.genre ?? null;
-  const genres = album === null || album.genres.length === 0 ? {} : { genres: album.genres };
   const { explicit } = match;
-  if (!match.onSongsAlbum)
-    return { genre, ...genres, trackNumber: null, discNumber: null, year: null, explicit };
+  if (!match.onSongsAlbum) return { trackNumber: null, discNumber: null, year: null, explicit };
   const place = tracklist?.find((track) => track.trackId === match.trackId);
   const discs = tracklist?.some((track) => (track.discNumber ?? 1) > 1) ?? false;
   return {
-    genre,
-    ...genres,
     trackNumber: place?.trackNumber ?? null,
     discNumber: discs ? (place?.discNumber ?? null) : null,
     year: album?.year ?? null,
@@ -697,11 +623,12 @@ export const deezerTags = (
 };
 
 /**
- * What a lookup found for a song: its lyrics (LRCLIB) and what Deezer says
- * (`DeezerTags`). Any of them may be missing.
+ * What a lookup found for a song: its lyrics (LRCLIB), what Deezer says
+ * (`DeezerTags`) and the genre Wave's sources confirm. Any of them may be missing.
  */
 export interface FoundTags extends DeezerTags {
   readonly lyrics: FoundLyrics | null;
+  readonly genre: string | null;
   /**
    * Whether Deezer was asked and answered (whatever it matched): a music video downloaded as a
    * song it answered without an album is one it doesn't have (`videoAlbumNotFound`).
@@ -715,7 +642,6 @@ export interface FoundTags extends DeezerTags {
 }
 
 const NOTHING_FROM_DEEZER: DeezerTags = {
-  genre: null,
   trackNumber: null,
   discNumber: null,
   year: null,
@@ -772,22 +698,25 @@ export type TagLookup<A> = { readonly ok: true; readonly value: A } | { readonly
  * What a song's lookups found, each settled on its own: a service that
  * couldn't be reached found nothing, and what the other found is kept. A
  * service Fix Song didn't ask (null: nothing it could say was missing) found
- * nothing too. Null (a failed lookup, which counts towards
- * `lookupsUnreachable`) only when no service asked answered. Deezer's album genre is left out: it
- * is only probable, so no file gets it (`classifyGenre`).
+ * nothing too. [genre] is the decision for a song without one (`confirmedTrackGenre`; null: not
+ * asked). Null (a failed lookup, which counts towards `lookupsUnreachable`) only when no service
+ * asked answered and no genre was confirmed. The genre's own failure counts only when nothing
+ * else was asked, and its finding none never makes up for the services: it may come from answers
+ * kept earlier.
  */
 export const settledTags = (
   lyrics: TagLookup<FoundLyrics | null> | null,
   deezer: TagLookup<DeezerTags | null> | null,
+  genre: TagLookup<string | null> | null = null,
 ): FoundTags | null => {
-  if ((lyrics !== null || deezer !== null) && lyrics?.ok !== true && deezer?.ok !== true)
-    return null;
-  const { genres: _probable, ...tags } =
-    (deezer?.ok === true ? deezer.value : null) ?? NOTHING_FROM_DEEZER;
+  const confirmed = genre?.ok === true ? genre.value : null;
+  const asked = lyrics === null && deezer === null ? [genre] : [lyrics, deezer];
+  const failed = asked.some((lookup) => lookup !== null) && !asked.some((lookup) => lookup?.ok);
+  if (confirmed === null && failed) return null;
   return {
     lyrics: lyrics?.ok === true ? lyrics.value : null,
-    ...tags,
-    genre: null,
+    ...((deezer?.ok === true ? deezer.value : null) ?? NOTHING_FROM_DEEZER),
+    genre: confirmed,
     deezerAnswered: deezer?.ok === true,
   };
 };
@@ -960,23 +889,14 @@ export const canFixSong = (song: IndexedTags): boolean =>
 const lacksPlace = (song: IndexedTags): boolean =>
   song.albumless !== "song" && (lacks(song.trackNumber) || lacks(song.year));
 
-/** One extra search can still help when the first match was on a different release. */
-export const healthRetry = (
-  song: SongLookup,
-  has: IndexedTags,
-  first: DeezerTags,
-): "album" | "fallback" | null => {
-  if (
-    song.album &&
-    !first.album &&
-    !first.coverUrl &&
-    first.year === null &&
-    first.trackNumber === null &&
-    (lacksCover(has) || lacksPlace(has))
-  )
-    return "album";
-  return lacksGenre(has) && !first.genre ? "fallback" : null;
-};
+/** Whether a search with the album's name can still help: the first match was on another release. */
+export const healthAlbumRetry = (song: SongLookup, has: IndexedTags, first: DeezerTags): boolean =>
+  !!song.album &&
+  !first.album &&
+  !first.coverUrl &&
+  first.year === null &&
+  first.trackNumber === null &&
+  (lacksCover(has) || lacksPlace(has));
 
 export const healthAlbumMatch = (song: SongLookup, candidate: SongLookup) =>
   !!song.album &&
@@ -1026,23 +946,17 @@ export const songsToFix = <S extends IndexedTags>(
 
 /**
  * Which services Fix Song asks about [song]: LRCLIB only when it has no
- * lyrics, Deezer only when it lacks a genre, a track number, a year or a
+ * lyrics, Deezer only when it lacks a track number, a year, a cover or a
  * checked explicit flag (its search's match carries the flag, so that needs
- * no request of its own). A request whose answer couldn't fill anything isn't made.
+ * no request of its own). A request whose answer couldn't fill anything isn't made. Neither is
+ * asked for the genre, which Wave decides from every source (`classifyGenre`).
  */
 export const fixLookups = (
   song: IndexedTags,
 ): { readonly lyrics: boolean; readonly deezer: boolean } => ({
   lyrics: !song.hasLyrics,
-  deezer: lacksGenre(song) || lacksPlace(song) || lacksFlag(song) || lacksCover(song),
+  deezer: lacksPlace(song) || lacksFlag(song) || lacksCover(song),
 });
-
-/**
- * [song] as LRCLIB and Deezer are asked about it: never for its genre, which Wave decides from
- * every source (`classifyGenre`) and writes only once confirmed.
- */
-export const withGenreDecided = <S extends IndexedTags>(song: S): S =>
-  lacksGenre(song) ? { ...song, genre: "decided apart" } : song;
 
 /** The services Fix Song asks about [song] (`fixLookups`), LRCLIB first. */
 export const fixServices = (song: IndexedTags): FixSongsService[] => {
@@ -1052,15 +966,15 @@ export const fixServices = (song: IndexedTags): FixSongsService[] => {
 
 /**
  * Which of Deezer's requests after its search Fix Song makes for [song], now
- * that [match] is the song: the album for a missing genre, or for a missing
- * year when the album is the song's own (only then is its year the song's);
+ * that [match] is the song: the album for a missing year when it is the
+ * song's own (only then is its year the song's);
  * the tracklist for a missing track number, on the song's own album.
  */
 export const deezerFollowUps = (
   song: IndexedTags,
   match: DeezerMatch,
 ): { readonly album: boolean; readonly tracklist: boolean } => ({
-  album: lacksGenre(song) || (lacks(song.year) && match.onSongsAlbum),
+  album: lacks(song.year) && match.onSongsAlbum,
   tracklist: lacks(song.trackNumber) && match.onSongsAlbum,
 });
 

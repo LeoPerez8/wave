@@ -14,7 +14,7 @@ import {
   type GenrePass,
 } from "@wave/client/genreClassifier";
 import { startPhoneGenres, type PhoneGenresOptions } from "./phoneGenres";
-import type { BesideGenre, StreamGenres } from "@wave/core";
+import type { BesideGenre, StreamGenres, TagLookup } from "@wave/core";
 import * as Effect from "effect/Effect";
 import { LibraryStoreError, type LibraryStoreAccess } from "./libraryStoreAccess.ts";
 
@@ -75,10 +75,10 @@ export interface SongDetailsStore {
    * read and write it makes waits for a free turn (`options.turn`).
    */
   readonly startGenres: (options: Omit<PhoneGenresOptions, "db">) => Effect.Effect<GenrePass>;
-  /** The genre Fix Songs writes into a file without one: the confirmed one, or null. */
+  /** The genre Fix Songs writes into a file without one (`confirmedTrackGenre`). */
   readonly confirmedGenre: (
     options: Omit<ConfirmedTrackGenreOptions, "db">,
-  ) => Effect.Effect<string | null, LibraryStoreError>;
+  ) => Effect.Effect<TagLookup<string | null>, LibraryStoreError>;
 }
 
 /** The song details' part of the Library store, over its shared reads and writes. */

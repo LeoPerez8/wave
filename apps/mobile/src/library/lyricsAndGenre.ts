@@ -12,7 +12,7 @@
  */
 import {
   advisoryTag,
-  healthRetry,
+  healthAlbumRetry,
   type DeezerTags,
   ytMusicFoundLyrics,
   canFixSong,
@@ -22,11 +22,11 @@ import {
   lookupFailureLine,
   missingTags,
   settledTags,
+  songLacks,
   songLookup,
   songTagOutcome,
   tagWriteFailureLine,
   videoAlbumNotFound,
-  withGenreDecided,
   type FoundLyrics,
   type FixSongsService,
   type FoundTags,
@@ -49,7 +49,13 @@ import { ytMusicEnabled } from "@/settings/ytMusic";
 import { WaveNative } from "@/native/waveNative";
 import { lyricsAndGenreLookupsEnabled } from "@/settings/lyricsAndGenre";
 
-import { libraryEdited, songsFilledIn, toIndexedArtwork, toIndexedTrack } from "./LibraryScan";
+import {
+  libraryEdited,
+  songsFilledIn,
+  streamedGenresEdited,
+  toIndexedArtwork,
+  toIndexedTrack,
+} from "./LibraryScan";
 import { publishSavedStars } from "./libraryChanges";
 import { LibraryStore } from "./LibraryStore";
 
@@ -184,11 +190,11 @@ const HAS_NOTHING: IndexedTags = {
 };
 
 /**
- * Looks [song] up online for what a song with [given] lacks (Core's
+ * Looks [song] up online for what a song that [has] these lacks (Core's
  * `fixLookups`): its lyrics on LRCLIB (synced preferred) and, on Deezer, its
  * year, its track number on its album and whether it's explicit
- * (the matched track's flag, from the search itself), matched by Core. Never its
- * genre, which is decided from every source ([genre], `confirmedGenre`). A
+ * (the matched track's flag, from the search itself), matched by Core. Its [genre]
+ * is decided from every source before this (`confirmedGenre`; null: not asked). A
  * service whose answer couldn't fill anything isn't asked. Only the title,
  * artist, album and length are sent. Each service is settled on its own, so
  * lyrics found survive Deezer failing and the other way round (Core's
@@ -198,12 +204,11 @@ const HAS_NOTHING: IndexedTags = {
  */
 export const lookUpLyricsAndGenre = (
   song: SongLookup,
-  given: IndexedTags = HAS_NOTHING,
+  has: IndexedTags = HAS_NOTHING,
   health = false,
-  genre: string | null = null,
+  genre: TagLookup<string | null> | null = null,
 ): Effect.Effect<FoundTags, LookupFailed | LookupsOff> => {
   if (!lyricsAndGenreLookupsEnabled()) return Effect.fail(new LookupsOff());
-  const has = withGenreDecided(given);
   const ask = fixLookups(has);
   return Effect.all(
     [
@@ -215,30 +220,24 @@ export const lookUpLyricsAndGenre = (
             "Deezer",
             health,
             (signal, mode) => findDeezerTags(song, has, signal, mode),
-            (first: DeezerTags) => {
-              const mode = healthRetry(song, has, first);
-              if (!mode) return null;
-              return async (signal) => {
-                const next = await findDeezerTags(song, has, signal, mode);
-                return next === null ? first : { ...next, explicit: first.explicit };
-              };
-            },
+            (first: DeezerTags) =>
+              healthAlbumRetry(song, has, first)
+                ? async (signal) => {
+                    const next = await findDeezerTags(song, has, signal, "album");
+                    return next === null ? first : { ...next, explicit: first.explicit };
+                  }
+                : null,
           )
         : Effect.succeed(null),
     ],
     { concurrency: "unbounded" },
   ).pipe(
     Effect.flatMap(([lyrics, deezer]) => {
-      const found = settledTags(lyrics, deezer);
-      if (genre)
-        return Effect.succeed({
-          ...(found ?? { ...NOTHING_FROM_DEEZER, lyrics: null }),
-          genre,
-        });
+      const found = settledTags(lyrics, deezer, genre);
       return found === null
         ? Effect.fail(
             new LookupFailed({
-              cause: "Neither LRCLIB nor Deezer answered",
+              cause: "No service answered",
               services: fixServices(has),
             }),
           )
@@ -380,8 +379,8 @@ const logTagWriteFailure = (path: string, origin: TagWriteOrigin, failure: TagWr
     `[wave] ${tagWriteFailureLine({ path, origin, step: failure.step, file: failure.file, cause: failure.cause })}`,
   );
 
-/** What Deezer adds when nothing is written but lyrics. */
-const NOTHING_FROM_DEEZER = {
+/** What is added when nothing is written but lyrics. */
+const NOTHING_ELSE = {
   genre: null,
   trackNumber: null,
   discNumber: null,
@@ -398,22 +397,28 @@ export const writeFoundLyrics = (
   path: string,
   lyrics: FoundLyrics,
 ): Effect.Effect<TagWriteReport, TagWriteFailed, LibraryStore> =>
-  writeLyricsAndGenre(path, { lyrics, ...NOTHING_FROM_DEEZER }, "lyricsSearch");
+  writeLyricsAndGenre(path, { lyrics, ...NOTHING_ELSE }, "lyricsSearch");
 
 /**
  * The genre to write into the file at [path], which has none: the one Wave's sources confirm
  * (`confirmedTrackGenre`, the same decision as the genre pass'), asked online only with [lookUp].
- * Null when there is none, or it is only probable.
+ * Null when there is none or it is only probable; a failed lookup when a source that had to be
+ * asked didn't answer. [announce] hears the Library songs the decision changed.
  */
 const confirmedGenre = (
   path: string,
   lookUp: boolean,
-): Effect.Effect<string | null, never, LibraryStore> =>
+  announce: (trackIds: readonly number[]) => void,
+): Effect.Effect<TagLookup<string | null>, never, LibraryStore> =>
   Effect.gen(function* () {
     const store = yield* LibraryStore;
     return yield* store.confirmedGenre({
       path,
       lookUp: () => lookUp && lyricsAndGenreLookupsEnabled(),
+      edited: ({ trackIds, videoIds }) => {
+        if (trackIds.length > 0) announce(trackIds);
+        if (videoIds.length > 0) streamedGenresEdited();
+      },
       failed: (source, cause) =>
         console.warn(`[wave] Fix Song's ${source} genre lookup failed`, cause),
     });
@@ -421,7 +426,7 @@ const confirmedGenre = (
     Effect.catch((cause) =>
       Effect.sync(() => {
         console.warn(`[wave] couldn't decide ${path}'s genre`, cause);
-        return null;
+        return { ok: false } as const;
       }),
     ),
   );
@@ -436,7 +441,7 @@ const confirmedGenre = (
 const fixSong = (
   song: TaggableSong,
   origin: TagWriteOrigin,
-  announce?: (trackIds?: readonly number[]) => void,
+  announce: (trackIds?: readonly number[]) => void = libraryEdited,
   { health = false, lookUpGenre = true }: { health?: boolean; lookUpGenre?: boolean } = {},
 ): Effect.Effect<SongTagOutcome, LookupsOff, LibraryStore> =>
   Effect.gen(function* () {
@@ -445,9 +450,9 @@ const fixSong = (
     if (!lyricsAndGenreLookupsEnabled()) return yield* new LookupsOff();
     const genre =
       health && song.genreReplacement
-        ? song.genreReplacement
-        : (song.genre ?? "").trim() === ""
-          ? yield* confirmedGenre(song.path, lookUpGenre)
+        ? ({ ok: true, value: song.genreReplacement } as const)
+        : songLacks(song).genre
+          ? yield* confirmedGenre(song.path, lookUpGenre, announce)
           : null;
     let answered = yield* lookUpLyricsAndGenre(lookup, song, health, genre);
     if (

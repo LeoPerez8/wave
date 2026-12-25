@@ -1820,7 +1820,6 @@ export {
   deezerFollowUps,
   fixLookups,
   fixServices,
-  withGenreDecided,
   lookupsUnreachable,
   unreachableServices,
   lrclibCandidates,
@@ -1829,12 +1828,9 @@ export {
   DISTRIBUTOR_GENRE_ORIGIN,
   healthSearch,
   healthRecording,
-  healthGenreRecording,
   genreCredit,
-  healthCreditCandidate,
-  healthCreditConfirmed,
   healthAlbumMatch,
-  healthRetry,
+  healthAlbumRetry,
   pickFoundLyrics,
   pickDeezerGenreRecording,
   pickDeezerRecording,
@@ -3101,7 +3097,6 @@ export type { SongGenreWeight } from "./genreWeights.ts";
 export { GENRE_NAMES_WITHOUT_CLAIM, sourceGenreLabels } from "./genreSourceNames.ts";
 export { artistSupportsGenre } from "./artistGenreSupport.ts";
 export { isBroadGenre, isSameGenreLabel } from "./broadGenres.ts";
-export { healthAppleSearchQueries, healthAppleRecording } from "./healthAppleRecording.ts";
 export {
   APPLE_SEARCH_REQUEST_GAP_MS,
   APPLE_SEARCH_REQUESTS_PER_MINUTE,
@@ -3110,9 +3105,6 @@ export {
   appleSearchTracks,
   appleSearchUrl,
   appleStrictGenreNames,
-  healthAppleGenre,
-  healthAppleGenreDecision,
-  retryHealthAppleSearch,
 } from "./appleGenreSearch.ts";
 export type { AppleGenreFinding, AppleSearchQuery, AppleSearchTrack } from "./appleGenreSearch.ts";
 export {

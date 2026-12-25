@@ -80,8 +80,8 @@ export const downloadsLayer = (options: DownloadsLayerOptions) =>
       const yt = yield* YtMusic;
       const call: DownloadCall = (method, params) => Effect.runPromise(kotlin.call(method, params));
       const lookups = createLookups(options.fetch);
-      const lookUp: typeof lookups.lookUp = (song, has) =>
-        lookupsEnabled(db) ? lookups.lookUp(song, has) : Promise.resolve(null);
+      const lookUp: typeof lookups.lookUp = (song, has, genre) =>
+        lookupsEnabled(db) ? lookups.lookUp(song, has, genre) : Promise.resolve(null);
 
       const folder = () => {
         const roots = desktopRoots(db, options.platform);
@@ -200,6 +200,7 @@ export const downloadsLayer = (options: DownloadsLayerOptions) =>
                 db,
                 path,
                 lookUp: () => lookupsEnabled(db) && run?.signal?.aborted !== true,
+                edited: () => library.genresEdited(),
               }),
             writeSong: async (params) =>
               (await Effect.runPromise(kotlin.call("tags.writeSong", params))) as

@@ -8,6 +8,7 @@
  */
 import type { LibraryDatabase } from "@wave/client/db/database";
 import { chunks } from "@wave/client/db/chunks";
+import type { Lookups } from "@wave/client/downloads/lookups";
 import {
   advisoryTag,
   lookupsUnreachable,
@@ -17,10 +18,9 @@ import {
   songTagOutcome,
   songsToFix,
   type ExplicitFlag,
-  type FoundTags,
   type IndexedTags,
-  type SongLookup,
   type SongTagOutcome,
+  type TagLookup,
   type TagWriteReport,
 } from "@wave/core";
 import { sql } from "drizzle-orm";
@@ -48,9 +48,10 @@ export type WriteSong = (
 export interface FixSongsPorts {
   readonly sound?: (paths: readonly string[], signal?: AbortSignal) => void;
   readonly db: LibraryDatabase;
-  readonly lookUp: (song: SongLookup, has: IndexedTags) => Promise<FoundTags | null>;
-  /** The confirmed genre of the file at a path without one (`confirmedTrackGenre`), or null. */
-  readonly genreOf: (path: string) => Promise<string | null>;
+  /** What a song lacks (`Lookups.lookUp`), with the genre decided for it; null: a failed lookup. */
+  readonly lookUp: Lookups["lookUp"];
+  /** The genre of the file at a path without one (`confirmedTrackGenre`). */
+  readonly genreOf: (path: string) => Promise<TagLookup<string | null>>;
   readonly writeSong: WriteSong;
   /** Rereads a written file into the Library. */
   readonly reimport: (path: string) => Promise<void>;
@@ -105,23 +106,16 @@ const fixableSongs = (db: LibraryDatabase, ids: readonly number[]): FixableSong[
   return ids.flatMap((id) => found.get(id) ?? []);
 };
 
-const NOTHING_FOUND: FoundTags = {
-  lyrics: null,
-  genre: null,
-  trackNumber: null,
-  discNumber: null,
-  year: null,
-  explicit: "unknown",
-};
-
 /** Fix Song for one song: a failure is an outcome, and the file is left as it was. */
 const fixSong = async (ports: FixSongsPorts, song: FixableSong): Promise<SongTagOutcome> => {
   const lookup = songLookup(song);
   if (lookup === null) return { kind: "notFound" };
-  const genre = songLacks(song).genre ? await ports.genreOf(song.path).catch(() => null) : null;
-  const looked = await ports.lookUp(lookup, song);
-  if (looked === null && genre === null) return { kind: "failed", reason: "lookup" };
-  const found = missingTags({ ...(looked ?? NOTHING_FOUND), genre }, song);
+  const genre = songLacks(song).genre
+    ? await ports.genreOf(song.path).catch(() => ({ ok: false }) as const)
+    : null;
+  const looked = await ports.lookUp(lookup, song, genre);
+  if (looked === null) return { kind: "failed", reason: "lookup" };
+  const found = missingTags(looked, song);
   const advisory = advisoryTag(found.explicit);
   const coverUrl = found.coverUrl ?? null;
   if (

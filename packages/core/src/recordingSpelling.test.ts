@@ -4,8 +4,6 @@ import { describe, test } from "node:test";
 import {
   appleSearchQueries,
   appleStrictGenreNames,
-  healthAppleSearchQueries,
-  healthGenreRecording,
   isSameRecording,
   isSameSpelledRecording,
   latinSpelling,
@@ -162,26 +160,6 @@ describe("genre lookups across spellings", () => {
     });
   });
 
-  test("Library Health needs the whole credit and drops no note", () => {
-    assert.equal(healthGenreRecording(song, track({})), true);
-    assert.equal(healthGenreRecording({ ...song, artist: "방탄소년단 (BTS)" }, track({})), true);
-    assert.equal(
-      healthGenreRecording(
-        { ...song, title: "Praise the Lord", artist: "A$AP Rocky" },
-        track({ title: "Praise the Lord", artist: "ASAP Rocky" }),
-      ),
-      true,
-    );
-    for (const change of [
-      { artist: "BTS & Aurora" },
-      { title: "Spring Day (feat. Aurora)" },
-      { title: "봄날" },
-      { title: "Butter" },
-      { durationMs: 204_000 },
-    ])
-      assert.equal(healthGenreRecording(song, track(change)), false, JSON.stringify(change));
-  });
-
   test("a title or artist in two scripts is also searched by its Latin spelling", () => {
     assert.deepEqual(latinSpelling("夜に駆ける - Yoru ni Kakeru", "YOASOBI"), {
       title: "Yoru ni Kakeru",
@@ -190,10 +168,6 @@ describe("genre lookups across spellings", () => {
     assert.deepEqual(latinSpelling("봄날", "방탄소년단 (BTS)"), { title: "봄날", artist: "BTS" });
     assert.deepEqual(latinSpelling("Dynamite (Live)", "방탄소년단 (BTS) & Aurora"), {
       title: "Dynamite (Live)",
-      artist: "BTS",
-    });
-    assert.deepEqual(healthAppleSearchQueries({ ...song, artist: "방탄소년단 (BTS)" }).at(-1), {
-      title: "Spring Day",
       artist: "BTS",
     });
     assert.equal(latinSpelling("Spring Day (Live)", "BTS"), null);

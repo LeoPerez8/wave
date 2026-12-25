@@ -8,11 +8,13 @@ test("Health retries a miss once and counts a successful file once across runs",
     encodeURIComponent(`
     import * as Effect from ${JSON.stringify(import.meta.resolve("effect/Effect"))};
     import { catalogueOf } from ${JSON.stringify(import.meta.resolve("@wave/core"))};
-    export const decided = {genre: null, asked: []};
-    export const LibraryStore = Effect.succeed({confirmedGenre: ({path, lookUp}) => {
+    export const decided = {genre: null, down: false, edited: [], asked: []};
+    export const LibraryStore = Effect.succeed({confirmedGenre: ({path, lookUp, edited}) => {
       decided.asked.push([path, lookUp()]);
-      return Effect.succeed(decided.genre);
+      edited({trackIds: decided.edited, videoIds: decided.edited.map(String)});
+      return Effect.succeed(decided.down ? {ok: false} : {ok: true, value: decided.genre});
     }});
+    export const announced = [];
     export const appRuntime = Effect, AppState = {}, router = {};
     export const currentLocalisation = () => ({strings: catalogueOf("en")});
     export const soundDemand = {fix(){}};
@@ -30,7 +32,7 @@ test("Health retries a miss once and counts a successful file once across runs",
     };
     export const lyricsAndGenreLookupsEnabled = () => true;
     export const leaveNowPlayingFor = (go) => go();
-    export const libraryEdited = () => {}, songsFilledIn = () => {}, toIndexedArtwork = () => {}, toIndexedTrack = () => {}, publishSavedStars = () => {}, lyricsWritten = () => {};
+    export const libraryEdited = (ids) => { if (ids) announced.push(ids); }, streamedGenresEdited = () => announced.push("streams"), songsFilledIn = () => {}, toIndexedArtwork = () => {}, toIndexedTrack = () => {}, publishSavedStars = () => {}, lyricsWritten = () => {};
     export const writtenGenres = [];
     export const WaveNative = {writeLyricsAndGenre:async(path,lyrics,genre)=>{
       if(genre) writtenGenres.push(genre);
@@ -105,8 +107,9 @@ test("Health retries a miss once and counts a successful file once across runs",
     hasLyrics: true,
     year: 2020,
   };
-  const { decided, writtenGenres } = (await import(boundary)) as {
-    decided: { genre: string | null; asked: [string, boolean][] };
+  const { announced, decided, writtenGenres } = (await import(boundary)) as {
+    announced: (number[] | "streams")[];
+    decided: { genre: string | null; down: boolean; edited: number[]; asked: [string, boolean][] };
     writtenGenres: string[];
   };
   // A probable genre is decided as none: nothing is written, and no service is asked for one.
@@ -120,20 +123,26 @@ test("Health retries a miss once and counts a successful file once across runs",
     ["5.mp3", true],
   ]);
   assert.equal(calls, beforeLocal);
-  const { healthGenreUpdates } = await import("@wave/client/genreClassifier");
-  const tagged = { ...korn, genre: "Rock", path: "complete.mp3" };
-  const updated = await healthGenreUpdates([
-    tagged,
-    { ...tagged, year: 2021 },
-    { ...tagged, year: null },
-    { ...tagged, genre: "nu metal" },
-    { ...tagged, title: "Freak on a Leash (Remix)" },
-  ]);
-  assert.deepEqual(
-    updated.map((file) => file.genreReplacement),
-    ["Nu Metal", undefined, undefined, undefined, undefined],
-  );
-  await api.fixSongs([updated[0]!], "health");
+  // The genre lists hear the songs and streams the decision changed.
+  assert.deepEqual(announced, []);
+  decided.edited = [5, 9];
+  await api.fixSongs([{ ...korn, path: "6.mp3" }], "health");
+  assert.deepEqual(announced, [[5, 9], "streams"]);
+  decided.edited = [];
+  writtenGenres.length = 0;
+  // No source of the genre answered: the lookup failed, it isn't "not found".
+  decided.down = true;
+  const files = ["7.mp3", "8.mp3", "9.mp3", "10.mp3"].map((path) => ({ ...korn, path }));
+  const { fixEachSong } = (await import(lookup)) as typeof import("./lyricsAndGenre.ts");
+  const outcomes: unknown[] = [];
+  const run = fixEachSong(files, (_song, outcome) => outcomes.push(outcome));
+  const ended = await Effect.runPromise(run as unknown as Parameters<typeof Effect.runPromise>[0]);
+  assert.equal(ended, "unreachable");
+  assert.equal(outcomes.length, 3);
+  decided.down = false;
+  decided.asked.length = 0;
+  const replaced = { ...korn, genre: "Rock", genreReplacement: "Nu Metal", path: "complete.mp3" };
+  await api.fixSongs([replaced], "health");
   assert.deepEqual(writtenGenres, ["Nu Metal"]);
   assert.deepEqual(decided.asked, [], "a replaced tag is already decided");
   assert.equal(calls, beforeLocal);
@@ -162,7 +171,7 @@ test("Health retries a miss once and counts a successful file once across runs",
     const result = await Effect.runPromise(
       lookUpLyricsAndGenre(song, { ...song, hasLyrics: true, genre: null, year: null }, true),
     );
-    assert.equal(result.genre, null, "Deezer's genre is only probable");
+    assert.equal(result.genre, null, "Deezer's genre is never taken");
     assert.equal(result.year, album === "Album" ? 1998 : null);
     assert.deepEqual(queries, ["Artist Song", "Song Artist Album"]);
   }
