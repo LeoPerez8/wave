@@ -11,6 +11,7 @@ import { reloadFollows } from "@/library/follows";
 import { followsSaved } from "@/library/followsSaved";
 import { onPlaylistsEdited, playlistsChanged } from "@/library/playlists";
 import { appRuntime } from "@/library/runtime";
+import { rereadHiddenReleasesForYou } from "@/madeForYou/releasesForYou";
 import { WaveAccount } from "@/native/waveAccount";
 import {
   onPlaysRecorded,
@@ -75,7 +76,10 @@ const showPulled = (changes: SyncedChanges): void => {
       .catch(() => {})
       .then(() => (changes.playRemovals ? playHistoryEdited("any") : playHistoryChanged()));
   }
-  if (changes.follows) reloadFollows().catch(() => {});
+  if (changes.follows) {
+    reloadFollows().catch(() => {});
+    void rereadHiddenReleasesForYou();
+  }
   if (changes.dismissedSuggestions) reloadFollowSuggestionDismissals().catch(() => {});
   if (changes.dislikes) void reloadDislikes();
   if (changes.invites) void reloadReceivedInvites();

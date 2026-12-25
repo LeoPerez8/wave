@@ -880,6 +880,20 @@ export const heldPlaylistDeletes = sqliteTable("held_playlist_deletes", {
     .references(() => playlists.id, { onDelete: "cascade" }),
 });
 
+/**
+ * The images taken off playlists whose toast still offers Undo (`playlistImages.ts`), as
+ * `playlists` had them: their files go once it doesn't. A row outlives Wave closing, so the next
+ * start deletes them. This device only.
+ */
+export const removedPlaylistImages = sqliteTable("removed_playlist_images", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  playlistId: integer("playlist_id").notNull(),
+  imagePath: text("image_path"),
+  imageThumbPath: text("image_thumb_path"),
+  imageOriginalPath: text("image_original_path"),
+  imageFraming: text("image_framing"),
+});
+
 /** Where syncing with the Wave account stands. A single row, id 1. */
 export const syncState = sqliteTable("sync_state", {
   id: integer("id").primaryKey(),
@@ -1372,7 +1386,7 @@ export const fileDeletions = sqliteTable("file_deletions", {
  * `songOrderTerms` read them (no disc is disc 1, no track number sorts last).
  * Path (null as empty text) and id finish every index, including large runs
  * of identical names. Triggers in migration
- * 0108 keep it, whoever writes the tracks, artists, albums, genres or decisions.
+ * 0109 keep it, whoever writes the tracks, artists, albums, genres or decisions.
  */
 export const genreOrder = sqliteTable(
   "genre_order",

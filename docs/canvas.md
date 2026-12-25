@@ -159,6 +159,9 @@ handed one worktree another's routes and its raw `global.css`. No uniwind class 
 zero, Now Playing's cover is empty, and the playlist page logged a ResizeObserver notice. If the
 canvas still shows another worktree's code, delete that folder.
 
+If every page shows `Maximum call stack size exceeded` in `createOrderedCSSStyleSheet`, or crashes, Metro's
+file map still points at a uniwind copy from an older install: start the canvas once with `--clear`.
+
 ## URLs
 
 A canvas URL is a real expo-router route plus parameters, all read once at boot. To change a
@@ -251,6 +254,10 @@ Probable genres (`genres-with-probable`, `genres-without-probable`, `genre-with-
 `src/canvas/probableGenreScenarios.ts`) save a made-up Library into the page's database: the Genres
 list with and without the songs a genre is only probable for, and Nu Metal's page listing them. Add
 `db=empty` to see the made-up songs alone.
+
+Undo on the actions that lacked it (`undo-<what was done>`, in `src/canvas/undoScenarios.ts`, a
+proposal for #80) shows each screen just after its action, the toast up. The action is the app's own
+on the page's database; the downloads and saved colours are made up, and Undo restores nothing yet.
 
 Favorites by Last played entries (`favorites-last-played-<name>`) replace the canvas's listening
 history in memory (`src/canvas/lastPlayedFixture.ts`; the snapshot file never changes) before

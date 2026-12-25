@@ -1,0 +1,25 @@
+{
+  "head": {
+    "vars": ["item", "listTitle", "artistTitle"]
+  },
+  "results": {
+    "bindings": [
+      {
+        "item": {
+          "type": "uri",
+          "value": "http://www.wikidata.org/entity/Q2831"
+        },
+        "artistTitle": {
+          "xml:lang": "en",
+          "type": "literal",
+          "value": "Michael Jackson"
+        },
+        "listTitle": {
+          "xml:lang": "en",
+          "type": "literal",
+          "value": "List of awards and nominations received by Michael Jackson"
+        }
+      }
+    ]
+  }
+}

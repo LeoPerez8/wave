@@ -116,6 +116,12 @@ export interface YtArtistPage<S extends YtSong = YtSong> {
   /** The view count as YouTube Music writes it ("6,030,217,324"), without its unit. */
   readonly views?: string | null;
   /**
+   * The artist's own channel, the one Subscribe follows and Wikidata knows them by: the page's
+   * browse id is often YouTube Music's channel for them instead. Null when the page has none;
+   * pages saved before it was read have none.
+   */
+  readonly channelId?: string | null;
+  /**
    * The artist's awards from Wikidata (About's Awards), kept with the page; absent until they're
    * looked up (`artistAwardsLookupDue`).
    */
@@ -226,13 +232,22 @@ const isFresh = (saved: YtArtistSaved, now: number): boolean =>
   now - saved.checkedAt < YT_ARTIST_FRESH_MS;
 
 /**
+ * Whether [page] was saved before its channel id was read and has no awards found: the page is
+ * read again, since the channel id can tell the artist from a namesake.
+ */
+export const ytArtistChannelDue = (page: YtArtistPage): boolean =>
+  page.channelId === undefined && page.awards?.outcome !== "found";
+
+/**
  * Whether [saved] stands on an artist's page, the Library's or YouTube
  * Music's, at [now]: fresh and, for a match, with the artist's full list
  * (`allSongs`). A match saved before the list was read counts as expired, so
- * the page asks again.
+ * the page asks again; so does one whose awards want its channel id (`ytArtistChannelDue`).
  */
 const standsOnArtistPage = (saved: YtArtistSaved, now: number): boolean =>
-  isFresh(saved, now) && (saved.outcome === "unmatched" || saved.page.allSongs !== undefined);
+  isFresh(saved, now) &&
+  (saved.outcome === "unmatched" ||
+    (saved.page.allSongs !== undefined && !ytArtistChannelDue(saved.page)));
 
 /**
  * Whether the artist's saved online answer [saved] stands on their page at
@@ -251,7 +266,8 @@ const withDescriptionRead = <S extends YtSong>(saved: YtArtistSaved<S>): YtArtis
 
 /**
  * [answer] with the awards [current] keeps for the same artist's page: YouTube Music's page never
- * holds them, so reading it again doesn't drop them (they're read again on their own schedule).
+ * holds them, so reading it again doesn't drop them (they're read again on their own schedule). "No match"
+ * found without the channel id [answer] brings is dropped, so they're looked up with it.
  */
 const withAwardsKept = <S extends YtSong>(
   current: YtArtistSaved<S> | null,
@@ -261,6 +277,7 @@ const withAwardsKept = <S extends YtSong>(
   answer.outcome !== "found" ||
   current.browseId !== answer.browseId ||
   current.page.awards === undefined ||
+  (ytArtistChannelDue(current.page) && answer.page.channelId !== undefined) ||
   answer.page.awards !== undefined
     ? answer
     : { ...answer, page: { ...answer.page, awards: current.page.awards } };
@@ -286,7 +303,7 @@ export const ytArtistAnswerKept = <S extends YtSong>(
     return withDescriptionRead(withAwardsKept(current, answer));
   if (current.outcome !== "found" || answer.outcome !== "found") return current;
   if (current.browseId !== answer.browseId) return current;
-  const { description, subscribers, views, similar } = answer.page;
+  const { description, subscribers, views, channelId, similar } = answer.page;
   return {
     ...current,
     page: {
@@ -294,6 +311,7 @@ export const ytArtistAnswerKept = <S extends YtSong>(
       description: description ?? current.page.description ?? null,
       ...(subscribers == null ? {} : { subscribers }),
       ...(views == null ? {} : { views }),
+      ...(channelId == null ? {} : { channelId }),
       ...(similar === undefined ? {} : { similar }),
     },
   };

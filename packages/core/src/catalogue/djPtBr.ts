@@ -8,6 +8,7 @@ export const djPtBr: typeof djEn = {
   play: "Reproduzir",
   playCount: (count: number) => `Reproduzir · ${count}`,
   clear: "Limpar",
+  selectionCleared: "Seleção limpa",
   starting: "Iniciando sua fila",
   artistTile: (name: string) => `Artista, ${artistPtBr(name)}`,
   loadingArtists: "Carregando artistas",

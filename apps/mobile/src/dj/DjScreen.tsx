@@ -17,6 +17,7 @@ import {
   djSeedTiles,
   djSelectable,
   djSelected,
+  djSelectionRestored,
   djSettingsChanged,
   djSettingsSummary,
   djNewToYou,
@@ -98,6 +99,7 @@ import { DjJamGrid, JamSelectionRow } from "./DjJamGrid";
 import { createDjCandidateReader } from "./djCandidateRead";
 import { djDone, type DjDone, type DjDoneRunner } from "./djDone";
 import { djRemembered } from "./djRemembered";
+import { djSelectionCleared } from "./djSelectionCleared";
 import { startDj, startJam } from "./startDj";
 import { djGridMemory } from "./djGridMemory";
 import { DjSelectionRow, DjTilePicture } from "./DjSelection";
@@ -298,6 +300,15 @@ const useDjGrid = () => {
     (): void => setState((current) => (current === null ? current : djClearSelection(current))),
     [],
   );
+  // The Undo of Clear puts the selection back where it's remembered, whichever visit cleared it.
+  useEffect(
+    () =>
+      djRemembered.subscribe(() => {
+        const { tiles } = djRemembered.get();
+        setState((current) => current && djSelectionRestored(current, tiles));
+      }),
+    [],
+  );
   const add = (tile: DjTile): void =>
     setState((current) =>
       djReduce(current ?? djOpened([]), {
@@ -486,7 +497,7 @@ const ArtistTile = memo(function ArtistTile({
       />
       <View className="items-center" style={{ paddingTop: CELL }}>
         <CardTitle centred>{tile.name}</CardTitle>
-        {djNewToYou(tile) && <CardDetail size="footnote">{strings.dj.newToYou}</CardDetail>}
+        {djNewToYou(tile) && <CardDetail>{strings.dj.newToYou}</CardDetail>}
       </View>
     </SelectableTile>
   );
@@ -783,6 +794,7 @@ export function DjScreen() {
                   onClear={() => {
                     setDone("idle");
                     clearSelection();
+                    djSelectionCleared(seed);
                   }}
                 />
               </View>

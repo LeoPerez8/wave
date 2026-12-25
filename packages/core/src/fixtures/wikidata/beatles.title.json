@@ -1,10 +1,14 @@
 {
   "head": {
-    "vars": ["listTitle", "artistTitle"]
+    "vars": ["item", "listTitle", "artistTitle"]
   },
   "results": {
     "bindings": [
       {
+        "item": {
+          "type": "uri",
+          "value": "http://www.wikidata.org/entity/Q1299"
+        },
         "artistTitle": {
           "xml:lang": "en",
           "type": "literal",

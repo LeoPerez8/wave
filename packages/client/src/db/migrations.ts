@@ -1981,8 +1981,18 @@ END;`;
 // #2712: how many times in a row a song's release date requests failed.
 const m0104 = `ALTER TABLE release_answers ADD failures integer;`;
 
+// Images removed from playlists while Undo shows (`schema.ts`'s `removedPlaylistImages`).
+const m0106 = `CREATE TABLE removed_playlist_images (
+  id integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+  playlist_id integer NOT NULL,
+  image_path text,
+  image_thumb_path text,
+  image_original_path text,
+  image_framing text
+);`;
+
 // #2809: Wikidata's answer per artist, and the artist of each recording's answers and decision.
-const m0106 = `ALTER TABLE genre_source_answers ADD artist text;
+const m0107 = `ALTER TABLE genre_source_answers ADD artist text;
 --> statement-breakpoint
 CREATE INDEX genre_source_answers_artist_idx ON genre_source_answers (artist);
 --> statement-breakpoint
@@ -2000,7 +2010,7 @@ CREATE TABLE genre_artist_answers (
 
 // #2812: the genre each Library song has beside its own, confirmed or probable, and the one
 // Library Health offers in its place.
-const m0107 = `CREATE TABLE track_genre_decisions (
+const m0108 = `CREATE TABLE track_genre_decisions (
   track_id integer PRIMARY KEY NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
   recording text NOT NULL,
   rules text NOT NULL,
@@ -2025,9 +2035,9 @@ CREATE INDEX track_genre_decisions_artist_idx ON track_genre_decisions (artist);
  * (`track_genre_decisions`). `genre_filings` is the one place that says where a song is filed: the
  * triggers copy its rows into the order, so a genre still opens on one index seek. A decision counts only while the song has the genres it was made with,
  * and every change to the order counts in its genre's revision by itself. A Library updating from a
- * release has no decisions yet (0107), so the order is filled from the songs' own genres.
+ * release has no decisions yet (0108), so the order is filled from the songs' own genres.
  */
-const m0108 = `DROP TRIGGER genre_order_track_insert;
+const m0109 = `DROP TRIGGER genre_order_track_insert;
 --> statement-breakpoint
 DROP TRIGGER genre_order_track_update;
 --> statement-breakpoint
@@ -2357,9 +2367,10 @@ export default {
       { idx: 103, when: 1_800_705_600_000, tag: "0103_release_videos", breakpoints: true },
       { idx: 104, when: 1_800_792_000_000, tag: "0104_release_failures", breakpoints: true },
       { idx: 105, when: 1_800_878_400_000, tag: "0105_song_list_revision", breakpoints: true },
-      { idx: 106, when: 1_800_964_800_000, tag: "0106_genre_artist_answers", breakpoints: true },
-      { idx: 107, when: 1_801_051_200_000, tag: "0107_track_genre_decisions", breakpoints: true },
-      { idx: 108, when: 1_801_137_600_000, tag: "0108_probable_genre_order", breakpoints: true },
+      { idx: 106, when: 1_800_964_800_000, tag: "0106_removed_playlist_images", breakpoints: true },
+      { idx: 107, when: 1_801_051_200_000, tag: "0107_genre_artist_answers", breakpoints: true },
+      { idx: 108, when: 1_801_137_600_000, tag: "0108_track_genre_decisions", breakpoints: true },
+      { idx: 109, when: 1_801_224_000_000, tag: "0109_probable_genre_order", breakpoints: true },
     ],
   },
   migrations: {
@@ -2472,5 +2483,6 @@ export default {
     m0106,
     m0107,
     m0108,
+    m0109,
   },
 };

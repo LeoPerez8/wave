@@ -179,19 +179,22 @@ export const saveReleaseDate = (
 /**
  * Keeps the owner's typed [date] as the song's, whatever it had (null clears it, so the lookup
  * can find one again). Returns the song's file (null for a missing song) for the date to be
- * written there too; null when the song is gone.
+ * written there too, and the date the index had `before`; null when the song is gone.
  */
 export const saveTypedReleaseDate = (
   db: LibraryDatabase,
   id: number,
   date: string | null,
-): { readonly path: string | null } | null =>
-  db
-    .update(tracks)
-    .set({ releaseDate: date })
+): { readonly path: string | null; readonly before: string | null } | null => {
+  const song = db
+    .select({ path: tracks.path, before: tracks.releaseDate })
+    .from(tracks)
     .where(eq(tracks.id, id))
-    .returning({ path: tracks.path })
-    .get() ?? null;
+    .get();
+  if (song === undefined) return null;
+  db.update(tracks).set({ releaseDate: date }).where(eq(tracks.id, id)).run();
+  return song;
+};
 
 const storedVideoId = videoIdIn(playlistItems.ytSong);
 

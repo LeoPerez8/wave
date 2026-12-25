@@ -37,6 +37,7 @@ const found: YtArtistSection = {
       allSongs: [],
       albums: [],
       singles: [],
+      channelId: null,
     },
   },
 };

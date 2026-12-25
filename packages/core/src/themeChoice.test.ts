@@ -23,6 +23,7 @@ import {
   readThemeChoice,
   removeSavedInk,
   resetThemeChoice,
+  restoreSavedInk,
   sameThemeChoice,
   saveInk,
   storedThemeOnStart,
@@ -916,6 +917,34 @@ describe("a saved colour over an unsaved custom one", () => {
     assert.deepEqual(removed, { ...onSaved, unsavedPrimary: null, savedPrimary: [] });
     const other = choose({ ...onSaved, savedPrimary: ["#ff8800", "#00aa55"] });
     assert.equal(removeSavedInk(other, "primary", "#00aa55").unsavedPrimary, "#3366ff");
+  });
+
+  test("Undo of a removal puts the colour back in its place, the custom swatch as it was", () => {
+    const before = choose({ ...onSaved, savedPrimary: ["#00aa55", "#ff8800", "#111111"] });
+    const removed = removeSavedInk(before, "primary", "#ff8800");
+    const undo = (choice: ThemeChoice) => restoreSavedInk(choice, before, "primary", "#FF8800");
+    assert.deepEqual(undo(removed), before);
+    // What was chosen since stays; the custom swatch still gets back the colour it kept.
+    assert.deepEqual(
+      undo(chooseThemeSwatch(removed, "primary", "white")),
+      chooseThemeSwatch(before, "primary", "white"),
+    );
+    assert.deepEqual(
+      undo(chooseSavedInk(removed, "primary", "#00aa55")),
+      chooseSavedInk(before, "primary", "#00aa55"),
+    );
+    const repicked = undo(chooseCustomInk(removed, "primary", "#222222"));
+    assert.deepEqual([repicked.customPrimary, repicked.unsavedPrimary], ["#222222", null]);
+    assert.deepEqual(repicked.savedPrimary, before.savedPrimary);
+  });
+
+  test("Undo of a removal leaves a colour saved again since, or a full row, alone", () => {
+    const before = choose({ savedPrimary: ["#000001", "#000002", "#000003", "#000004"] });
+    const removed = removeSavedInk(before, "primary", "#000001");
+    for (const hex of ["#000001", "#000005"]) {
+      const since = saveInk(removed, "primary", hex);
+      assert.equal(restoreSavedInk(since, before, "primary", "#000001"), since);
+    }
   });
 
   test("it is stored, read back, compared and cleared by Reset", () => {

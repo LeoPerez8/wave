@@ -1,7 +1,7 @@
 /**
  * A genre's songs in pages (#601): its header and first page on opening,
  * then the rest of its order as Track ids, a slice at a time, each an index
- * seek on `genre_order` (migration 0108) in any sort. They are the songs of that
+ * seek on `genre_order` (migration 0109) in any sort. They are the songs of that
  * genre and those with it beside their own (#2813). Full song rows are left
  * to what an action needs. Kept free of Expo so the store tests run it against
  * a real SQLite (`testDatabase.ts`).

@@ -290,7 +290,7 @@ export interface QueueCaptureReport {
 }
 
 const timing = (values: readonly number[]): QueueCaptureTiming => {
-  const sorted = values.toSorted((a, b) => a - b);
+  const sorted = [...values].sort((a, b) => a - b);
   return {
     count: sorted.length,
     medianMs: sorted.length === 0 ? null : sorted[(sorted.length - 1) >> 1]!,
@@ -380,7 +380,7 @@ export const queueCaptureReport = (
   const sessions: QueueCaptureReport["sessions"][number][] = [];
 
   for (const [key, rows] of bySession) {
-    const ordered = rows.toSorted((a, b) => a.capturedAt - b.capturedAt);
+    const ordered = [...rows].sort((a, b) => a.capturedAt - b.capturedAt);
     let cohort: Cohort | "excluded" = cohortOf(ordered);
     const seedId = ordered[0]!.seed.id;
     if (
@@ -410,7 +410,7 @@ export const queueCaptureReport = (
       for (const row of ordered)
         if (row.phase === "firstPlay" && row.elapsedMs !== null)
           tally.times.firstPlay.push(row.elapsedMs);
-    for (const row of [...batches.entries()].toSorted((a, b) => a[0] - b[0]).map(([, r]) => r)) {
+    for (const row of [...batches.entries()].sort((a, b) => a[0] - b[0]).map(([, r]) => r)) {
       const features = new Map(row.candidates.map((song) => [song.trackId, song.features]));
       const replayed = replay(row);
       const same = replayed !== null && JSON.stringify(replayed) === JSON.stringify(row.accepted);

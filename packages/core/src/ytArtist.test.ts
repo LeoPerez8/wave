@@ -118,6 +118,7 @@ const page = (songs: YtSong[], allSongs: YtSong[] = songs): YtArtistPage => ({
     },
   ],
   singles: [],
+  channelId: null,
 });
 
 const found = (
@@ -634,7 +635,7 @@ const withReleases = (
   outcome: "found",
   checkedAt,
   browseId: "UCdaftpunk",
-  page: { name: "Daft Punk", songs: [], allSongs: [], albums, singles },
+  page: { name: "Daft Punk", songs: [], allSongs: [], albums, singles, channelId: null },
 });
 
 /** The Library has the releases whose id starts with "mine", as album 7. */
@@ -1219,6 +1220,7 @@ describe("the artist page's header counts", () => {
       allSongs: [song("mine1"), song("a"), song("b"), song("a"), song("mine2")],
       albums: [release("mineAlbum", 2001), release("discovery", 2001), release("ram", 2013)],
       singles: [release("mineSingle", 2013), release("getLucky", 2013), release("ram", 2013)],
+      channelId: null,
     },
   });
   const counts = (

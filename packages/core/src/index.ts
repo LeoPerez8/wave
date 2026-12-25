@@ -910,6 +910,7 @@ export {
   readThemeChoice,
   removeSavedInk,
   resetThemeChoice,
+  restoreSavedInk,
   sameThemeChoice,
   sameThemeColours,
   samePageTopColours,
@@ -954,6 +955,7 @@ export {
   launcherIconSwitch,
   isDefaultThemeState,
   resolveThemeChange,
+  undoThemeReset,
 } from "./launcherIcon.ts";
 export { INK_PALETTE, inkPairs, PASTEL_CHROMA_THRESHOLD, inkPairFor } from "./inkPalette.ts";
 export type { PaletteInk, InkPair } from "./inkPalette.ts";
@@ -963,6 +965,7 @@ export type {
   LauncherIconSwitch,
   StartingIconState,
   ThemeState,
+  ThemeStateChange,
 } from "./launcherIcon.ts";
 export { launchSplashThemes, launchTheme, paletteSplashThemeFor } from "./launchTheme.ts";
 export type { LaunchColors, LaunchSplashTheme, LaunchTheme } from "./launchTheme.ts";
@@ -1981,6 +1984,7 @@ export {
   ytAlbumDownloadButton,
   ytAlbumDownloadView,
   playlistInLibrarySteps,
+  downloadRequestsOf,
   ytPlaylistDownload,
   ytPlaylistDownloadButton,
   ytPlaylistDownloadView,
@@ -2087,6 +2091,7 @@ export {
   ytDownloadsFromJournal,
 } from "./ytDownloads.ts";
 export type {
+  FoundBySearch,
   YtDownloadAction,
   YtDownloadFailure,
   YtDownloadJob,
@@ -2883,6 +2888,14 @@ export {
   videoCoverUrl,
 } from "./streamedCover.ts";
 export type { VideoAlbumCovers } from "./streamedCover.ts";
+export {
+  keepStreamedAlbum,
+  readStreamedAlbums,
+  storedStreamedAlbums,
+  STREAMED_ALBUMS_KEPT,
+  streamedAlbumKnown,
+} from "./streamedAlbums.ts";
+export type { StreamedAlbum, StreamedAlbums } from "./streamedAlbums.ts";
 export {
   keepComposedMosaic,
   readComposedMosaics,
@@ -4287,6 +4300,7 @@ export {
   typedReleaseAnswerKey,
   typedReleaseHolds,
   typedReleaseKey,
+  typedReleaseRetyped,
 } from "./typedReleaseDate.ts";
 export type {
   ReleaseDateSources,
@@ -4547,7 +4561,7 @@ export type {
 export { djOpeningGrid, djOpeningWork } from "./djOpening.ts";
 export type { DjOpeningGrid, DjOpeningSources } from "./djOpening.ts";
 export { DJ_GRID_SETTING, readDjGridMemory, storedDjGridMemory } from "./djGridMemory.ts";
-export { djReopenedSteps, djRestoredGrid } from "./djRemembered.ts";
+export { djReopenedSteps, djRestoredGrid, djSelectionRestored } from "./djRemembered.ts";
 export type { DjReopenedSources } from "./djRemembered.ts";
 export { DJ_OPENED_TILES, djCells, djPageRead, djPagesNeeded } from "./dj.ts";
 export { djAlbumTile, djTileArtist } from "./dj.ts";
@@ -4567,6 +4581,7 @@ export {
   type StagedMountsInput,
 } from "./stagedMounts.ts";
 export { knownPages, type KnownPages } from "./knownPages.ts";
+export { downloadsAskedAgain, downloadsThatStay } from "./removedDownloads.ts";
 export {
   NO_DOWNLOAD_PAUSE,
   cancelAllDownloadsAlert,

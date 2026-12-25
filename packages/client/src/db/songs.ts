@@ -799,7 +799,7 @@ export function* linkSongsSteps(db: LibraryDatabase): Generator<void, void> {
     yield;
     const plays = unlinkedPlays(db, sql`id > ${after}`, sql`id`, UNLINKED_READ_AT_ONCE);
     // The latest first, so each group links by its latest play.
-    const groups = grouped(plays.toReversed());
+    const groups = grouped([...plays].reverse());
     for (let start = 0; start < groups.length; start += GROUPS_AT_ONCE) {
       yield;
       db.transaction((tx) =>

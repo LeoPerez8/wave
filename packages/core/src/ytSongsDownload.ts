@@ -258,7 +258,40 @@ const songsRequests = <S extends YtSong>(
 export const ytSongsDownload = <S extends YtSong>(
   songs: readonly S[],
   input: SongsDownloadInput<S>,
-): YtSongsDownloadRequests<S> => songsRequests(songs, input, ytDownloadsFromJournal(input.jobs));
+): YtSongsDownloadRequests<S> => {
+  const asked = songsRequests(songs, input, ytDownloadsFromJournal(input.jobs));
+  return { ...asked, toCancel: downloadRequestsOf(asked.toCancel, input.jobs) };
+};
+
+/**
+ * The requests of [jobs] that cancelling the songs [videoIds] lets go of: a song an unsearched
+ * song's search found is that song's download, so its request goes too. One another list had
+ * asked for before the search isn't, and the unsearched song keeps downloading.
+ */
+export const downloadRequestsOf = (
+  videoIds: readonly string[],
+  jobs: readonly YtDownloadJournalJob[],
+): string[] => {
+  const holders = new Map<string, string>();
+  for (const { song, aliases = [] } of jobs)
+    if (isUnsearchedSongJob(song.videoId))
+      for (const alias of aliases)
+        if (alias.foundBySearch === true) holders.set(alias.videoId, song.videoId);
+  return withHolders(videoIds, holders);
+};
+
+/** [videoIds], each with the unsearched song's job that holds it in [holders]. */
+const withHolders = (
+  videoIds: readonly string[],
+  holders: ReadonlyMap<string, string>,
+): string[] => [
+  ...new Set(
+    videoIds.flatMap((videoId) => {
+      const holder = holders.get(videoId);
+      return holder === undefined ? [videoId] : [videoId, holder];
+    }),
+  ),
+];
 
 const ALBUM_ACTIONS: { readonly [K in YtSongsDownloadAction]: YtAlbumDownloadAction } = {
   download: "downloadAlbum",
@@ -364,16 +397,7 @@ export const ytPlaylistDownload = <S extends YtSong>(
     }
   });
   const asked = songsRequests(songs, input, downloads);
-  const holders = unsearchedJobsFound(downloads);
-  const toCancel = [
-    ...new Set(
-      asked.toCancel.flatMap((videoId) => {
-        const holder = holders.get(videoId);
-        return holder === undefined ? [videoId] : [videoId, holder];
-      }),
-    ),
-  ];
-  return { ...asked, toCancel };
+  return { ...asked, toCancel: withHolders(asked.toCancel, unsearchedJobsFound(downloads)) };
 };
 
 /** What each playlist entry says in the playlist's long-press menu, in English (`strings.downloads.playlistActions`). */

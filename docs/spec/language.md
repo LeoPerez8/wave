@@ -339,6 +339,7 @@ Every translation ticket follows it, so one English term always gets the same Po
 | Pause / Resume (downloads)                                                      | Pausar / Retomar                                                                |
 | Cancel All (downloads)                                                          | Cancelar tudo                                                                   |
 | Cancel <x> downloads? / Keep Downloading                                        | Cancelar <x> downloads? / Continuar baixando                                    |
+| N downloads cancelled / N failed downloads cleared (toasts)                     | N downloads cancelados / N falhas removidas                                     |
 | Paused · <x> of <x> (download notification, a paused group's line)              | Pausado · <x> de <x>                                                            |
 | Paused · <x> songs left (a paused group's header)                               | Pausado · <x> músicas restantes                                                 |
 | Pause / Resume / Cancel Downloads (one playlist's or album's)                   | Pausar / Retomar / Cancelar downloads                                           |
