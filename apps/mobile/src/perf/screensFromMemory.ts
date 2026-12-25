@@ -102,6 +102,8 @@ export const MEMORY_SOURCES: Record<string, InMemory> = {
   "madeForYou/madeForYou.ts#useMadeForYouCards": { kind: "snapshot", name: "madeForYouQuery" },
   // Home's Made for you read, kept from startup with Home's own (`homeReady.ts`).
   "madeForYou/madeForYou.ts#useMadeForYou": { kind: "kept", name: "madeForYouQuery" },
+  // The owner's smart playlist rules: synced settings, read from storage in the first frame.
+  "madeForYou/smartRules.ts#useSmartRules": { kind: "store" },
   "library/hooks.ts#useStatsFacts": { kind: "snapshot", name: "readListeningSums" },
   // Its pages for a cold start are stored by the start before (`openingPages`).
   "home/magicQueueSection.ts#useMagicQueueSection": { kind: "session", name: "keptPages" },
@@ -190,6 +192,12 @@ export const SCREENS_FROM_MEMORY: Record<string, ScreenFromMemory> = {
     draws: ["library/hooks.ts#useArtist"],
   },
   "app/library/smart/[id].tsx": { draws: ["madeForYou/madeForYou.ts#useMadeForYou"] },
+  // Its live "Now: 38 songs" line fills once every song's light row is read (kept at startup
+  // while a playlist follows the owner's rules); the rows and the rest draw from the setting.
+  "app/smart-rules/[id].tsx": {
+    via: ["madeForYou/SmartRulesEditor.tsx"],
+    draws: ["madeForYou/smartRules.ts#useSmartRules"],
+  },
   "app/library/genre/[id].tsx": {
     via: ["library/GenreSongList.tsx"],
     draws: ["library/GenreSongList.tsx#useGenreOpening", "library/pagedSongs.ts#usePagedSongs"],

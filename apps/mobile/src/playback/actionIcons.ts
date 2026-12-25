@@ -1,3 +1,4 @@
+import IconAdjustmentsHorizontal from "@tabler/icons-react-native/IconAdjustmentsHorizontal";
 import IconArrowForwardUp from "@tabler/icons-react-native/IconArrowForwardUp";
 import IconArrowsShuffle from "@tabler/icons-react-native/IconArrowsShuffle";
 import IconCalendarEvent from "@tabler/icons-react-native/IconCalendarEvent";
@@ -25,6 +26,7 @@ import IconPinnedOff from "@tabler/icons-react-native/IconPinnedOff";
 import IconPlayerPause from "@tabler/icons-react-native/IconPlayerPause";
 import IconPlayerPlay from "@tabler/icons-react-native/IconPlayerPlay";
 import IconPlaylist from "@tabler/icons-react-native/IconPlaylist";
+import IconRestore from "@tabler/icons-react-native/IconRestore";
 import IconPlaylistAdd from "@tabler/icons-react-native/IconPlaylistAdd";
 import IconPlaylistOff from "@tabler/icons-react-native/IconPlaylistOff";
 import IconPlaylistX from "@tabler/icons-react-native/IconPlaylistX";
@@ -103,6 +105,8 @@ export type MenuAction =
   | "addedBy"
   | "playlistStatus"
   | "lyrics"
+  | "editRules"
+  | "restoreOriginal"
   | "repeat"
   | "showInPlaylists"
   | "endParty"
@@ -192,6 +196,9 @@ export const ACTION_ICONS: { readonly [A in MenuAction]: ActionIcon } = {
   search: IconSearch,
   searchInWave: IconSearch,
   copyHex: IconCopy,
+  // A smart playlist's rules (#2817): its editor, and back to Wave's own.
+  editRules: IconAdjustmentsHorizontal,
+  restoreOriginal: IconRestore,
   removeColour: IconTrash,
   openInGenius: IconExternalLink,
   showInPlaylists: IconPlaylist,

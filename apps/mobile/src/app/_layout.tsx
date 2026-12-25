@@ -342,6 +342,11 @@ export default function RootLayout() {
                     />
                     {/* DJ covers them too: its Done bar takes the mini player's place. */}
                     <Stack.Screen name="dj" options={{ animation: "fade_from_bottom" }} />
+                    {/* A smart playlist's rules editor covers them too: Save sits at the bottom. */}
+                    <Stack.Screen
+                      name="smart-rules/[id]"
+                      options={{ animation: "fade_from_bottom", gestureEnabled: false }}
+                    />
                   </Stack.Protected>
                   <Stack.Protected guard={!granted}>
                     <Stack.Screen name="access" options={{ animation: "fade" }} />

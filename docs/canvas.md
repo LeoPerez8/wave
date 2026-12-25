@@ -397,6 +397,21 @@ the Library's own and the rest streamed, with place 4 left out as a greyed row w
 | `smart-global-top-offline`   | Global top offline: the kept chart, streams greyed, "Sem conexão: tocam só as 7"          |
 | `smart-playlists-card-no-yt` | The Smart playlists card with YT Music off: Global top greyed, "Precisa do YouTube Music" |
 
+Smart playlists' rules (spec #2816, #2817) are in `src/canvas/smartRulesScenarios.ts` and open from
+`/`. A Library with fewer than 40 songs (the empty one) gets 48 made-up songs with covers first;
+then 24 songs are starred a year back, half played 1 to 3 months ago and half 4 to 8, the newest
+12 dated in the last 12 days, and Forgotten favorites keeps the rules "Favorite · played more than
+3 months ago", in the page's memory only:
+
+| Scenario                   | What it shows                                                                             |
+| -------------------------- | ----------------------------------------------------------------------------------------- |
+| `smart-rules-page`         | Forgotten favorites by those rules: its ✦ line names them, with a chevron to the editor   |
+| `smart-rules-menu`         | Its ⋯: Play Next, Add to Queue, Editar regras, Voltar ao original, Show in Playlists      |
+| `smart-rules-editor`       | The editor: Todas as regras, two rule rows with ×, Adicionar regra, Limite, Agora, Salvar |
+| `smart-rules-add`          | Add Rule over it: A música's fields greyed "Em breve", then Seu uso's                     |
+| `smart-rules-time`         | Última reprodução's time card: Há mais de chosen, 3 meses, OK                             |
+| `smart-rules-time-30-days` | Just arrived's Data de adição card on Wave's own rules: Nos últimos, 30 dias in its place |
+
 Party Requests entries (#48) are defined in `src/canvas/partyScenarios.ts` and included in that
 same registry. The canvas has no local server and no guests: each fills the party's store
 (`src/party/party.ts`) with requests for Library songs, one shown as a YT Music stream, and the

@@ -14,7 +14,8 @@
  * Never played can pick; their full rows, at most 100, are read once picked)
  * and Throwbacks' read (`madeForYouThrowbacksQuery`: the oldest counted play
  * and the counted plays inside its steps' weeks; 25 full rows a step, read
- * once picked), each one query for today's local day. The Magic Queue's pages are kept for the
+ * once picked), every song's light row while a smart playlist follows the
+ * owner's rules (their picks' full rows read once picked), each one query for today's local day. The Magic Queue's pages are kept for the
  * session where they're drawn (`keptPages`, three pages of nine) and are the
  * ones the last start drew at a cold start.
  */
@@ -25,7 +26,10 @@ import {
   madeForYouListeningQuery,
   madeForYouQuery,
   madeForYouThrowbacksQuery,
+  smartPlaylistSongsQuery,
 } from "@/madeForYou/madeForYou";
+import { needsSmartPlaylistSongs } from "@/madeForYou/madeForYouInputs";
+import { smartRulesNow } from "@/madeForYou/smartRules";
 import { dontPlayExplicit } from "@/settings/dontPlayExplicit";
 
 import { fromYourLibraryQuery } from "./fromYourLibrary";
@@ -42,5 +46,9 @@ export const homeReadyQueries = (): readonly LibraryQuery<unknown>[] => {
     madeForYouQuery(day),
     madeForYouListeningQuery(day),
     madeForYouThrowbacksQuery(day),
+    // Every song's light row, only while a smart playlist follows the owner's rules.
+    ...(needsSmartPlaylistSongs({ smartRules: smartRulesNow() })
+      ? [smartPlaylistSongsQuery(day)]
+      : []),
   ] as readonly LibraryQuery<unknown>[];
 };

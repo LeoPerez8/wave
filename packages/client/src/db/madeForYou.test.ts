@@ -10,6 +10,7 @@ import {
   madeForYouListening,
   madeForYouRows,
   oldestCountedPlayAt,
+  smartPlaylistSongs,
   songsAddedSince,
   throwbackPlays,
 } from "./madeForYou.ts";
@@ -157,6 +158,38 @@ test("Made for you's listening read has each song's latest counted play, its sta
   assert.equal(read.has(missing), true);
   // Played before today and no forgotten favorite: neither rule can pick it.
   assert.equal(read.has(remembered), false);
+});
+
+test("a playlist with the owner's rules reads every Library song's light row, its length too", async () => {
+  const db = await openTestDatabase();
+  const remembered = addTrack(db, { title: "Remembered", artist: "Someone", addedAt: 9 });
+  const firstToday = addTrack(db, { title: "First today", artist: "Someone", addedAt: 8 });
+  const missing = addMissingSong(db, { title: "Missing", artist: "Someone" });
+  linkFileSongs(db, [remembered, firstToday, missing]);
+  star(db, remembered, 10 * DAY);
+  play(db, remembered, TODAY - 3 * DAY);
+  play(db, firstToday, TODAY + 1000);
+  const read = new Map(smartPlaylistSongs(db, TODAY).map((row) => [row.id, row]));
+  const length = (id: number) =>
+    db.get<{ ms: number }>(sql`SELECT duration_ms AS "ms" FROM tracks WHERE id = ${id}`)!.ms;
+  // Played before today and no forgotten favorite: the owner's rules may still pick it.
+  assert.deepEqual(read.get(remembered), {
+    id: remembered,
+    addedAt: 9,
+    recordingKey: db.get<{ key: string | null }>(
+      sql`SELECT recording_key AS "key" FROM tracks WHERE id = ${remembered}`,
+    )!.key,
+    lastCountedAt: TODAY - 3 * DAY,
+    countedBeforeToday: true,
+    starredAt: 10 * DAY,
+    durationMs: length(remembered),
+  });
+  assert.deepEqual(
+    [read.get(firstToday)?.lastCountedAt, read.get(firstToday)?.countedBeforeToday],
+    [TODAY + 1000, false],
+  );
+  assert.equal(read.has(missing), true);
+  assert.equal(read.size, 3);
 });
 
 test("Made for you reads the full rows of only the songs it picked, as the song list has them", async () => {
