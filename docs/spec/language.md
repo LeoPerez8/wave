@@ -206,6 +206,8 @@ Every translation ticket follows it, so one English term always gets the same Po
 | Discard your changes? / Keep Editing                                            | Descartar as alterações? / Continuar editando                                   |
 | Coming soon (a field not built yet)                                             | Em breve                                                                        |
 | This playlist uses a newer rule                                                 | Esta playlist usa uma regra mais nova                                           |
+| See Updates (a newer rule set)                                                  | Ver atualizações                                                                |
+| 3 missing (a smart playlist's count line)                                       | 3 ausentes                                                                      |
 | Remove (a smart playlist song's swipe)                                          | Tirar                                                                           |
 | Remove from This Playlist (a smart playlist song's menu)                        | Tirar desta playlist                                                            |
 | Removed from `<playlist>` (the toast, with Undo)                                | Tirada de `<playlist>`                                                          |

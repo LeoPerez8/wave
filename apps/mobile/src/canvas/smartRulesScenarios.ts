@@ -58,7 +58,7 @@ const madeUpSongs = async (): Promise<void> => {
  * ago and the rest 1 to 3 months ago, so Forgotten favorites' 3 months and Wave's own 6 differ;
  * every song is dated more than 30 days back but the newest 12, a day apart.
  */
-const listened = async (): Promise<void> => {
+export const listened = async (): Promise<void> => {
   await madeUpSongs();
   const { canvasDatabase } = await import("./canvasDatabase");
   const { exec } = canvasDatabase();
@@ -131,7 +131,7 @@ const button = (label: string, what: string) =>
   );
 
 /** Opens the smart playlist page at [id]. */
-const openPage = async (id: string): Promise<void> => {
+export const openPage = async (id: string): Promise<void> => {
   router.push(`/library/smart/${encodeURIComponent(id)}`);
   await pause(800);
 };
@@ -170,7 +170,11 @@ const openLimit = async (): Promise<void> => {
   await pause(400);
 };
 
-const scenario = (name: string, shows: string, open: () => Promise<void>): UntargetedScenario => ({
+export const scenario = (
+  name: string,
+  shows: string,
+  open: () => Promise<void>,
+): UntargetedScenario => ({
   name,
   route: "/",
   shows,

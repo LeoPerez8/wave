@@ -499,6 +499,39 @@ export const smartRulesDescription = (
   );
 };
 
+/**
+ * How the empty sentence names [rule]: the words its field gives for it there (`empty.rule`),
+ * else as the ✦ line names it. A later field needs no words of its own unless the line's don't
+ * read in the sentence.
+ */
+const emptyPhrase = (rule: SmartRule, strings: Catalogue): string => {
+  const own: Readonly<Record<string, Readonly<Record<string, string>> | undefined>> =
+    strings.smartRules.empty.rule;
+  return own[rule.field]?.[rule.op] ?? phrase(rule, strings);
+};
+
+/**
+ * Why a playlist with the owner's [stored] rules for [id] is empty, from its rules ("There's no
+ * song in your Library that's a favorite and played more than 3 months ago."): each rule's words
+ * joined by commas, the last two by "and" (all rules) or "or" (any one). Null while it follows
+ * its original rules, whose phase 1 sentence stands (`madeForYouEmpty`), and for a newer Wave's.
+ */
+export const smartRulesEmpty = (
+  id: SmartRulesId,
+  stored: StoredSmartRules | null | undefined,
+  strings: Catalogue,
+): string | null => {
+  const own = ownSmartRules(id, stored);
+  if (own === null || own.kind === "newer") return null;
+  const words = own.rules.rules.map((rule) => emptyPhrase(rule, strings));
+  const last = words.pop();
+  if (last === undefined) return null;
+  const texts = strings.smartRules.empty;
+  return texts.sentence(
+    words.length === 0 ? last : `${words.join(", ")}${texts[own.rules.match]}${last}`,
+  );
+};
+
 /** A rule's row in the editor: its field's name and its value ("Last played", "more than 6 months ago"). */
 export interface SmartRuleText {
   readonly field: string;
