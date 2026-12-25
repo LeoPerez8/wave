@@ -326,15 +326,15 @@ const BRAZILIAN_FUNK = BY_TAG.get("brazilianfunk")!;
 export const BRAZILIAN_FUNK_FAMILY: GenreFamily = BRAZILIAN_FUNK;
 const HIP_HOP = BY_TAG.get("hiphop")!;
 
+/** The name Wave files sleep noise under. Not "Noise", which is a listener's tag for noise rock. */
+const SLEEP_NOISE = "Sleep Noise";
+
 /**
- * The category of sleep noise (`isNoiseRecording`, #2811). It isn't one of `GENRE_FAMILIES`, so no
- * source's label becomes it, and what Wave picks leaves it out unless it starts from it
- * (`keptOutAsNoise`).
+ * The category of sleep noise (`isNoiseRecording`, #2811), shown as Noise (`genreFamilyName`). It
+ * isn't one of `GENRE_FAMILIES`, so no source's label becomes it, and what Wave picks leaves it out
+ * unless it starts from it (`keptOutAsNoise`).
  */
-export const NOISE_FAMILY: GenreFamily = {
-  key: compact(discoverEn.noise),
-  name: discoverEn.noise,
-};
+export const NOISE_FAMILY: GenreFamily = { key: compact(SLEEP_NOISE), name: SLEEP_NOISE };
 
 /**
  * Deezer's album genre `Rap/Funk Brasileiro` (472), which it gives Brazilian funk and rap
@@ -353,11 +353,12 @@ export const rapFunkLean = (profile: GenreProfile | null | undefined): GenreFami
 const CATALOGUE_FAMILIES: ReadonlyMap<
   string,
   "brazilianFunk" | "mpb" | "sambaPagode" | "sertanejo" | "forroAxe" | "noise"
-> = new Map(
-  (["brazilianFunk", "mpb", "sambaPagode", "sertanejo", "forroAxe", "noise"] as const).map(
+> = new Map([
+  ...(["brazilianFunk", "mpb", "sambaPagode", "sertanejo", "forroAxe"] as const).map(
     (key) => [discoverEn[key], key] as const,
   ),
-);
+  [NOISE_FAMILY.name, "noise"],
+]);
 
 /** A canonical family name as the listener sees it. */
 export const genreFamilyName = (name: string, strings: Catalogue): string => {

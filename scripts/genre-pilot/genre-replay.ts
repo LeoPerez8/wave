@@ -10,9 +10,8 @@ import {
 } from "../../packages/client/src/genreClassifier.ts";
 import { creditSplits } from "../../packages/client/src/db/credits.ts";
 import {
-  genreClassification,
-  recordingOfCopy,
   trackGenreCopy,
+  trackGenreDecision,
 } from "../../packages/client/src/db/genreClassifications.ts";
 import { saveBatch } from "../../packages/client/src/db/save.ts";
 import { closeTestDatabase, openTestDatabase } from "../../packages/client/src/db/testDatabase.ts";
@@ -20,6 +19,7 @@ import {
   genreClassificationVersion,
   normalizeTrack,
   type GenreDecision,
+  type PreciseGenre,
 } from "../../packages/core/src/index.ts";
 
 /** One Library copy in the frozen sample. */
@@ -75,6 +75,8 @@ export const recordedNetwork = (answers: ReadonlyMap<string, RecordedAnswer>) =>
 export interface ReplayedSong {
   readonly song: SampleSong;
   readonly decision: GenreDecision;
+  /** The genre stored beside the song's own: confirmed, or probable. */
+  readonly beside: PreciseGenre | null;
   /** A source didn't answer, so the decision may still change. */
   readonly incomplete: boolean;
 }
@@ -93,7 +95,8 @@ const SAVED_AT_ONCE = 500;
 const replayLibrary = async (
   songs: readonly SampleSong[],
   fetch: typeof globalThis.fetch,
-  failed: (source: string, cause: unknown) => void,
+  failed: (source: string) => void,
+  deezerGenres: boolean,
 ): Promise<ReplayedSong[]> => {
   const db = await openTestDatabase();
   try {
@@ -121,7 +124,7 @@ const replayLibrary = async (
     for (let at = 0; at < files.length; at += SAVED_AT_ONCE)
       ids.push(...saveBatch(db, splits, files.slice(at, at + SAVED_AT_ONCE), [], [], 0).trackIds);
 
-    const sources = deviceGenreSources({ db, fetch });
+    const sources = deviceGenreSources({ fetch, deezerGenres });
     const version = genreClassificationVersion(sources.map((source) => source.source));
     // An hour passes between any two readings, so no queue waits or stays paused.
     let clock = 0;
@@ -131,33 +134,57 @@ const replayLibrary = async (
       sources,
       queues: createGenreHostQueues({ now, sleep: async () => {} }),
       now,
-      failed,
+      failed: (source, cause) => {
+        if (!(cause instanceof UnrecordedRequest)) failing.push(source);
+      },
     });
     const batch = genreBatch(db);
-    const replayed: ReplayedSong[] = [];
-    for (const [at, song] of songs.entries()) {
-      const copy = trackGenreCopy(ids[at]!);
+    const decisions: GenreDecision[] = [];
+    /** The sources that failed each song the last time it was classified. */
+    const failures: string[][] = [];
+    let failing: string[] = [];
+    const isDecided = (at: number) => trackGenreDecision(db, ids[at]!)?.rules === version;
+    // Twice, as the pass comes back to a song once a later one proves who its artist is.
+    for (const at of [...songs.keys(), ...songs.keys()]) {
+      if (isDecided(at)) continue;
+      const song = songs[at]!;
+      const { year } = song;
       const recording = {
         title: song.title,
         credit: song.credit,
         album: song.album,
         durationMs: song.durationMs,
       };
-      const decision = await classifier.classify({ copy, recording }, batch);
-      const key = recordingOfCopy(db, copy);
-      const stored = key === null ? null : genreClassification(db, key);
-      replayed.push({ song, decision, incomplete: stored?.rules !== version });
+      failures[at] = failing = [];
+      decisions[at] = await classifier.classify(
+        { copy: trackGenreCopy(ids[at]!), recording, year },
+        batch,
+      );
     }
-    return replayed;
+    for (const source of failures.flat()) failed(source);
+    return songs.map((song, at) => {
+      const stored = trackGenreDecision(db, ids[at]!);
+      const { genre = null, confirmed = false } = stored ?? {};
+      return {
+        song,
+        decision: decisions[at]!,
+        beside: genre === null ? null : { genre, confirmed, origin: stored?.origin ?? "" },
+        incomplete: !isDecided(at),
+      };
+    });
   } finally {
     closeTestDatabase(db);
   }
 };
 
-/** Classifies every song of [sample], each Library in a store of its own, as its device would. */
+/**
+ * Classifies every song of [sample], each Library in a store of its own, as its device would.
+ * Without [deezerGenres], Deezer only tells who an artist is.
+ */
 export const replayGenres = async (
   sample: readonly SampleSong[],
   answers: ReadonlyMap<string, RecordedAnswer>,
+  { deezerGenres = true }: { readonly deezerGenres?: boolean } = {},
 ): Promise<GenreReplay> => {
   const network = recordedNetwork(answers);
   const failed: Record<string, number> = {};
@@ -168,9 +195,14 @@ export const replayGenres = async (
   try {
     for (const library of Map.groupBy(sample, (song) => song.library).values())
       songs.push(
-        ...(await replayLibrary(library, network.fetch, (source, cause) => {
-          if (!(cause instanceof UnrecordedRequest)) failed[source] = (failed[source] ?? 0) + 1;
-        })),
+        ...(await replayLibrary(
+          library,
+          network.fetch,
+          (source) => {
+            failed[source] = (failed[source] ?? 0) + 1;
+          },
+          deezerGenres,
+        )),
       );
   } finally {
     globalThis.fetch = realFetch;

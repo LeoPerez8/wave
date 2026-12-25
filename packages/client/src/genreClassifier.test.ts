@@ -5,6 +5,7 @@ import { describe, test } from "node:test";
 import {
   APPLE_ARTIST_GENRE_SOURCE,
   DEEZER_GENRE_SOURCE,
+  NOISE_FAMILY,
   catalogueOf,
   decideGenre,
   genreClassificationVersion,
@@ -314,7 +315,7 @@ describe("createGenreClassifier", () => {
     );
     assert.equal(genreOf(db, noise.id), "Ambiente");
     await classifier.classify(noise);
-    assert.equal(genreOf(db, noise.id), "Noise");
+    assert.equal(genreOf(db, noise.id), NOISE_FAMILY.name);
     const tagged = copyOf("Soft Pink Noise", "Sleepy Harbour", "Ambient");
     await classifier.classify(tagged);
     assert.equal(genreOf(db, tagged.id), "Ambient");

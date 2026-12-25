@@ -13,7 +13,7 @@ import { songFacts } from "./songActions.ts";
 
 const FOUND: FoundTags = {
   lyrics: { text: "[00:01.00]Pink moon is on its way", synced: true },
-  genre: "Folk",
+  genre: null,
   trackNumber: 1,
   discNumber: 1,
   year: 1972,
@@ -71,6 +71,10 @@ test("Fix Songs looks up what a song lacks, writes it into the file and the Libr
         lookUp: async (song) => {
           asked.push(song);
           return FOUND;
+        },
+        genreOf: async (path) => {
+          assert.match(path, /Pink Moon/);
+          return "Folk";
         },
         writeSong: async (params) => {
           written.push(params);
@@ -149,6 +153,7 @@ test("Fix Songs stops when LRCLIB and Deezer can't be reached", async () => {
       {
         db,
         lookUp: async () => null,
+        genreOf: async () => null,
         writeSong: async () => assert.fail("nothing found, nothing written"),
         reimport: async () => {},
         minMs: 0,
@@ -187,6 +192,7 @@ test("Fix Songs tells its progress and stops when cancelled, counting the songs 
     const result = await fixSongs(
       {
         db,
+        genreOf: async () => null,
         lookUp: async () => {
           if (progress.length === 3) controller.abort();
           return {

@@ -3,8 +3,9 @@
  * cached answer, the decision Core made from them, and the copies (Library songs and streams) of
  * each recording. Only a confirmed decision reaches the places Wave reads a genre: written to a
  * Library copy without a genre of its own, and read for a stream beside its Deezer answer.
- * Provisional decisions are kept for hints and shown nowhere yet. This device only, never synced,
- * and no music file is written.
+ * Provisional decisions are kept for hints. What a Library song has beside its own genre is kept
+ * apart, per song (`track_genre_decisions`). This device only, never synced, and no music file is
+ * written.
  */
 import {
   UNKNOWN_ALBUM,
@@ -20,6 +21,7 @@ import {
   type GenrePassCandidate,
   type GenreSourceAnswer,
   type KnownSong,
+  type PreciseGenre,
   type ProvenArtist,
 } from "@wave/core";
 import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
@@ -29,6 +31,7 @@ import {
   genreClassifications,
   genreCopies,
   genreSourceAnswers,
+  trackGenreDecisions,
 } from "./schema.ts";
 
 /** A Library song's copy name. */
@@ -126,17 +129,18 @@ export const provenArtistsNamed = (
       AND source IN ('deezer', 'apple') AND ${provenArtistId} IS NOT NULL`);
 
 /**
- * Marks the classifications of [artist]'s recordings that no match of their own proved an artist
- * for as [version], so the pass decides them again: another recording just proved who it is.
+ * Marks the decisions on [artist]'s recordings that no match of their own proved an artist for as
+ * [version], so the pass decides them again: another recording just proved who it is.
  */
 export const reopenArtistClassifications = (
   db: LibraryDatabase,
   artist: string,
   version: string,
 ): void => {
-  db.run(sql`UPDATE genre_classifications SET rules = ${version}
-    WHERE recording IN (SELECT recording FROM genre_source_answers WHERE artist = ${artist}
-      GROUP BY recording HAVING max(${provenArtistId}) IS NULL)`);
+  for (const table of [genreClassifications, trackGenreDecisions])
+    db.run(sql`UPDATE ${table} SET rules = ${version}
+      WHERE recording IN (SELECT recording FROM genre_source_answers WHERE artist = ${artist}
+        GROUP BY recording HAVING max(${provenArtistId}) IS NULL)`);
 };
 
 const artistAnswerRow = (artist: CatalogueArtist, source: string) =>
@@ -197,13 +201,87 @@ const copiesOfRecording = (db: LibraryDatabase, recording: string): string[] =>
     .all()
     .map((row) => row.copy);
 
-/** The recording [copy] was classified under, or null. */
+/**
+ * The recording [copy] is linked to, or null. A Library song with a tag of its own isn't linked, so
+ * the genres of a linked one are none or the ones a classification wrote, or a newer tag.
+ */
 export const recordingOfCopy = (db: LibraryDatabase, copy: string): string | null =>
   db
     .select({ recording: genreCopies.recording })
     .from(genreCopies)
     .where(eq(genreCopies.copy, copy))
     .get()?.recording ?? null;
+
+/** What the genre pass decided for the Library song [trackId], or null. */
+export const trackGenreDecision = (
+  db: LibraryDatabase,
+  trackId: number,
+): typeof trackGenreDecisions.$inferSelect | null =>
+  db.select().from(trackGenreDecisions).where(eq(trackGenreDecisions.trackId, trackId)).get() ??
+  null;
+
+/** A Library song's own genres as SQL compares them: the tag's values, else its genre. */
+export const ownGenresSql = (trackId: SQL): SQL =>
+  sql`(SELECT coalesce(own_track.genres, own_genre.name) FROM tracks own_track
+    LEFT JOIN genres own_genre ON own_genre.id = own_track.genre_id
+    WHERE own_track.id = ${trackId})`;
+
+/** What is decided for a Library song: its recording, the rules, and the genre beside its own. */
+export interface TrackGenreDecision {
+  readonly recording: string;
+  readonly rules: string;
+  readonly beside: PreciseGenre | null;
+  readonly replacesTag?: boolean;
+}
+
+const keepBeside = (
+  db: LibraryDatabase,
+  trackId: number,
+  { recording, rules, beside, replacesTag = false }: TrackGenreDecision,
+): void => {
+  const own =
+    db.get<{ own: string | null }>(sql`SELECT ${ownGenresSql(sql`${trackId}`)} AS own`)?.own ??
+    null;
+  const row = {
+    recording,
+    rules,
+    own,
+    genreKey: beside === null ? null : identityKey(beside.genre),
+    genre: beside?.genre ?? null,
+    confirmed: beside?.confirmed ?? false,
+    origin: beside?.origin ?? null,
+    replacesTag,
+  };
+  db.insert(trackGenreDecisions)
+    .values({ trackId, ...row })
+    .onConflictDoUpdate({ target: trackGenreDecisions.trackId, set: row })
+    .run();
+};
+
+/**
+ * Keeps what is decided for the Library song [trackId], whose file has a genre tag of its own. The
+ * tag stays as it is, and the song is linked to no recording, whose classification is about the
+ * copies without a tag.
+ */
+export const keepTaggedTrackDecision = (
+  db: LibraryDatabase,
+  trackId: number,
+  decision: TrackGenreDecision,
+): void =>
+  db.transaction((tx) => {
+    // Deleted while its classification was under way.
+    if (trackGenres(tx, trackId) === null) return;
+    forgetTrackGenreCopies(tx, [trackId]);
+    keepBeside(tx, trackId, decision);
+  });
+
+/** The recording [copy] was classified under, linked to it or not, or null. */
+const classifiedRecording = (db: LibraryDatabase, copy: string): string | null => {
+  const linked = recordingOfCopy(db, copy);
+  const parsed = parseGenreCopy(copy);
+  if (linked !== null || parsed === null || !("trackId" in parsed)) return linked;
+  return trackGenreDecision(db, parsed.trackId)?.recording ?? null;
+};
 
 /**
  * Moves [copy] to the recording [key] when it was classified under another key (Core's
@@ -212,7 +290,7 @@ export const recordingOfCopy = (db: LibraryDatabase, copy: string): string | nul
  * (`shown`) so they aren't read as a file tag. The old key's rows go once no copy is left on it.
  */
 export const moveGenreCopy = (db: LibraryDatabase, copy: string, key: string): void => {
-  const old = recordingOfCopy(db, copy);
+  const old = classifiedRecording(db, copy);
   if (old === null || old === key) return;
   db.transaction((tx) => {
     tx.run(sql`INSERT INTO genre_source_answers
@@ -226,9 +304,13 @@ export const moveGenreCopy = (db: LibraryDatabase, copy: string, key: string): v
       FROM genre_classifications WHERE recording = ${old}
       ON CONFLICT (recording) DO NOTHING`);
     tx.run(sql`UPDATE genre_copies SET recording = ${key} WHERE copy = ${copy}`);
+    const parsed = parseGenreCopy(copy);
+    if (parsed !== null && "trackId" in parsed)
+      tx.run(sql`UPDATE track_genre_decisions SET recording = ${key}
+        WHERE track_id = ${parsed.trackId}`);
     if (
-      tx.get<{ n: number }>(sql`SELECT count(*) AS n FROM genre_copies WHERE recording = ${old}`)!
-        .n === 0
+      tx.get<{ n: number }>(sql`SELECT (SELECT count(*) FROM genre_copies WHERE recording = ${old})
+        + (SELECT count(*) FROM track_genre_decisions WHERE recording = ${old}) AS n`)!.n === 0
     ) {
       tx.run(sql`DELETE FROM genre_source_answers WHERE recording = ${old}`);
       tx.run(sql`DELETE FROM genre_classifications WHERE recording = ${old}`);
@@ -251,8 +333,8 @@ const trackGenres = (db: LibraryDatabase, trackId: number): string[] | null => {
 };
 
 /**
- * The genre tag of the Library song [trackId], under [recording]: its own genres, unless they
- * are the confirmed ones a classification wrote (`shown`), which aren't a tag.
+ * The genre tag of the Library song [trackId], under [recording]: its own genres, unless it is
+ * linked to it and they are the confirmed ones a classification wrote (`shown`), which aren't a tag.
  */
 export const trackGenreTag = (
   db: LibraryDatabase,
@@ -260,6 +342,8 @@ export const trackGenreTag = (
   recording: string,
 ): string[] => {
   const genres = trackGenres(db, trackId) ?? [];
+  if (genres.length === 0 || recordingOfCopy(db, trackGenreCopy(trackId)) !== recording)
+    return genres;
   const shown = genreClassification(db, recording)?.shown ?? null;
   return shown !== null && sameGenres(genres, shown) ? [] : genres;
 };
@@ -311,6 +395,7 @@ const confirmedOf = (
  * [copies] to it. Its confirmed genres (`shownGenresOf`) are written to each Library copy without
  * a genre of its own, or with the ones an earlier decision wrote; once a decision no longer
  * confirms them, they are taken off again. A file tag and the listener's choice are never touched.
+ * [beside], the genre those copies have beside their own, is kept per song.
  * Gives every copy of the recording when what the Library and the mixes read of it changed (a
  * written genre, a stream's confirmed genres or a hint), else none.
  */
@@ -321,6 +406,7 @@ export const keepGenreClassification = (
   decision: GenreDecision,
   version: string,
   now: number,
+  beside: PreciseGenre | null = null,
 ): string[] =>
   db.transaction((tx) => {
     const before = genreClassification(tx, recording);
@@ -352,6 +438,7 @@ export const keepGenreClassification = (
         fileTrackUnder(tx, trackId, []);
         written = true;
       }
+      keepBeside(tx, trackId, { recording, rules: version, beside });
     }
     const style = decision.genres.map((genre) => genreStyle(genre)).find((found) => found != null);
     const row = {
@@ -414,6 +501,8 @@ export const libraryArtistNames = (db: LibraryDatabase): string[] =>
 export interface PendingGenreCopy extends GenrePassCandidate {
   readonly copy: string;
   readonly recording: GenreRecording;
+  /** Its year; null when unknown. */
+  readonly year: number | null;
 }
 
 /** Which pending copies to read: the most to read, and copies to leave out. */
@@ -422,11 +511,32 @@ export interface PendingGenreRead {
   readonly skip?: readonly string[];
 }
 
+/** A Library song as the genre reads select it. */
+interface GenreTrackRow {
+  readonly id: number;
+  readonly title: string;
+  readonly credit: string;
+  readonly album: string;
+  readonly durationMs: number;
+  readonly year: number | null;
+}
+
+const trackCopyOf = (row: GenreTrackRow) => ({
+  copy: trackGenreCopy(row.id),
+  recording: {
+    title: row.title,
+    credit: row.credit,
+    album: row.album === UNKNOWN_ALBUM ? null : row.album,
+    durationMs: row.durationMs,
+  },
+  year: row.year,
+});
+
 /**
- * Library songs with a file and no genre of their own (or only one a classification wrote) whose
- * classification isn't current at [version], and those a reread file took the written genres
- * off, leaving out [read]'s skipped copies: the background pass's Library work, with each song's
- * counted plays. At most [read]'s limit, in the pass's order (Core's `genrePassOrder`): most
+ * Library songs with a file that aren't decided at [version], or whose own genres aren't the ones
+ * they were decided with (a new tag, or a reread file that took the written genres off), leaving
+ * out [read]'s skipped copies: the background pass's Library work, with each song's counted
+ * plays. At most [read]'s limit, in the pass's order (Core's `genrePassOrder`): most
  * counted plays first, then the most recently played.
  */
 export const pendingGenreTracks = (
@@ -435,44 +545,38 @@ export const pendingGenreTracks = (
   { limit, skip = [] }: PendingGenreRead,
 ): PendingGenreCopy[] =>
   db
-    .all<{
-      id: number;
-      title: string;
-      credit: string;
-      album: string;
-      durationMs: number;
-      countedPlays: number | null;
-      lastCountedAt: number | null;
-    }>(
+    .all<GenreTrackRow & { countedPlays: number | null; lastCountedAt: number | null }>(
       sql`SELECT t.id, t.title, t.artist_credit AS credit, a.title AS album,
-        t.duration_ms AS "durationMs", p.counted_plays AS "countedPlays",
+        t.duration_ms AS "durationMs", t.year, p.counted_plays AS "countedPlays",
         p.last_counted_at AS "lastCountedAt"
       FROM tracks t
       JOIN albums a ON a.id = t.album_id
       LEFT JOIN song_files f ON f.track_id = t.id
       LEFT JOIN song_totals p ON p.song_id = f.song_id
-      LEFT JOIN genre_copies c ON c.copy = 'track:' || t.id
-      LEFT JOIN genre_classifications g ON g.recording = c.recording
+      LEFT JOIN genres g ON g.id = t.genre_id
+      LEFT JOIN track_genre_decisions d ON d.track_id = t.id
       WHERE t.path IS NOT NULL
-        AND (((t.genre_id IS NULL OR g.shown IS NOT NULL)
-            AND (g.rules IS NULL OR g.rules != ${version}))
-          -- A reread file took off the confirmed genres a classification wrote: written again.
-          OR (t.genre_id IS NULL AND g.shown IS NOT NULL))
+        AND (d.rules IS NULL OR d.rules != ${version} OR d.own IS NOT coalesce(t.genres, g.name))
         AND 'track:' || t.id NOT IN (SELECT value FROM json_each(${JSON.stringify(skip)}))
       ORDER BY coalesce(p.counted_plays, 0) DESC, coalesce(p.last_counted_at, -1) DESC, t.id
       LIMIT ${limit}`,
     )
     .map((row) => ({
-      copy: trackGenreCopy(row.id),
-      recording: {
-        title: row.title,
-        credit: row.credit,
-        album: row.album === UNKNOWN_ALBUM ? null : row.album,
-        durationMs: row.durationMs,
-      },
+      ...trackCopyOf(row),
       countedPlays: row.countedPlays ?? 0,
       lastCountedAt: row.lastCountedAt,
     }));
+
+/** The Library song at [path] as a copy to classify, or null. */
+export const genreTrackAt = (
+  db: LibraryDatabase,
+  path: string,
+): Omit<PendingGenreCopy, keyof GenrePassCandidate> | null => {
+  const row = db.get<GenreTrackRow>(sql`SELECT t.id, t.title, t.artist_credit AS credit,
+      a.title AS album, t.duration_ms AS "durationMs", t.year
+    FROM tracks t JOIN albums a ON a.id = t.album_id WHERE t.path = ${path}`);
+  return row == null ? null : trackCopyOf(row);
+};
 
 /** A stream the background pass may classify, its song read apart (`streamedSongsOf`). */
 export interface PendingGenreStream extends GenrePassCandidate {

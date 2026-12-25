@@ -54,7 +54,9 @@ await runPrivately(async () => {
   const dir = replayDir();
   const sample = readSample(dir);
   const judge = genreJudge(readReference(dir), blocks);
-  const replay = await replayGenres(sample, await readAnswers(dir));
+  const replay = await replayGenres(sample, await readAnswers(dir), {
+    deezerGenres: !process.argv.includes("--without-deezer-genres"),
+  });
 
   const halves = new Map(splitByArtist(sample).map((half, at) => [sample[at]!, half]));
   const judged = replay.songs.map((replayed) => ({

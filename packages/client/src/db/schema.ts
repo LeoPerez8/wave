@@ -1663,6 +1663,39 @@ export const genreCopies = sqliteTable(
   (t) => [index("genre_copies_recording_idx").on(t.recording)],
 );
 
+/**
+ * What the genre pass decided for each Library song (#2812): the one genre it has beside its own
+ * (a broad tag or a broad confirmed genre), or its probable one without any. It is never the song's
+ * genre (`tracks.genre_id`), never synced and never written to a file. This device only.
+ */
+export const trackGenreDecisions = sqliteTable(
+  "track_genre_decisions",
+  {
+    trackId: integer("track_id")
+      .primaryKey()
+      .references(() => tracks.id, { onDelete: "cascade" }),
+    /** Its recording (`genreRecordingKey`), whose cached answers decided it. */
+    recording: text("recording").notNull(),
+    /** The rules it was decided under (`genreClassificationVersion`). */
+    rules: text("rules").notNull(),
+    /** The song's own genres when it was decided (`ownGenresSql`); other ones make it stale. */
+    own: text("own"),
+    /** The genre and its key (`identityKey`), as `genres` keys one; null without one. */
+    genreKey: text("genre_key"),
+    genre: text("genre"),
+    /** False when the genre is only probable. */
+    confirmed: integer("confirmed", { mode: "boolean" }).notNull(),
+    /** Where the genre was first claimed (Core's `GenreClaim.origin`). */
+    origin: text("origin"),
+    /** The song's tag is a wrong one Wave wrote: Library Health offers the genre in its place. */
+    replacesTag: integer("replaces_tag", { mode: "boolean" }).notNull(),
+  },
+  (t) => [
+    index("track_genre_decisions_genre_idx").on(t.genreKey, t.trackId),
+    index("track_genre_decisions_recording_idx").on(t.recording),
+  ],
+);
+
 /** One head and one tail per Library file. Smart Crossfade never syncs these. */
 export const beatEdges = sqliteTable(
   "beat_edges",

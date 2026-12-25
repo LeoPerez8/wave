@@ -10,6 +10,7 @@ import {
   APPLE_GENRE_SOURCE,
   APPLE_SEARCH_REQUEST_GAP_MS,
   DEEZER_GENRE_SOURCE,
+  LAST_FM_YEAR,
   GENRE_HOST_READY,
   WIKIDATA_GENRE_SOURCE,
   WIKIDATA_USER_AGENT,
@@ -22,11 +23,9 @@ import {
   appleSearchUrl,
   appleStrictGenreNames,
   artistSupportsGenre,
-  healthAppleGenreDecision,
-  retryHealthAppleSearch,
-  healthAppleRecording,
-  healthAppleSearchQueries,
   genreCredit,
+  isBroadGenre,
+  isSameGenreLabel,
   type SongLookup,
   catalogueArtistOf,
   classifyGenre,
@@ -55,6 +54,7 @@ import {
   pickDeezerGenreRecording,
   resolveDeezerFollowArtist,
   songLookup,
+  withoutGenres,
   wikidataArtistGenres,
   wikidataArtistGenresQuery,
   wikidataQueryUrl,
@@ -67,6 +67,7 @@ import {
   type GenreRecording,
   type GenreSourceAnswer,
   type GenreSourceVersion,
+  type LastFmSong,
   type MatchedArtist,
   type YtAlbumSong,
 } from "@wave/core";
@@ -79,6 +80,8 @@ import {
   keepGenreAnswer,
   keepGenreArtistAnswer,
   keepGenreClassification,
+  keepTaggedTrackDecision,
+  genreTrackAt,
   knownSongsBy,
   latestPendingGenreStream,
   libraryArtistNames,
@@ -400,21 +403,26 @@ const lastFmSongs = (credit: string, blocks: readonly string[]): [string, string
 };
 
 /**
- * [song]'s label in the snapshot, when its artist supports it (Core's `artistSupportsGenre`).
- * No duration in this snapshot. Keep the entire title (including edition) and credit.
+ * What the snapshot has about [song]: its label, by the entire title (including edition) and credit
+ * (no duration in this snapshot), and the labels of the artist's other songs, by the lead artist's
+ * when the whole credit has none.
  */
-const lastFmGenre = (song: SongLookup, blocks: readonly string[]): string | null => {
+const lastFmSong = (song: SongLookup, blocks: readonly string[]): LastFmSong => {
   const title = exactKey(song.title);
+  let rows = lastFmSongs(song.artist, blocks);
   let label: string | null = null;
-  const others: string[] = [];
-  for (const [name, given] of lastFmSongs(song.artist, blocks)) {
-    if (name === title) label = given;
-    else others.push(given);
+  if (rows.length > 0) label = rows.findLast(([name]) => name === title)?.[1] ?? null;
+  else {
+    const lead = genreArtistOf({ title: song.title, credit: song.artist });
+    if (lead !== null) rows = lastFmSongs(lead, blocks);
   }
-  return label !== null && artistSupportsGenre(label, others) ? label : null;
+  return { label, others: rows.flatMap(([name, given]) => (name === title ? [] : [given])) };
 };
 
-/** Only Library Health offers to replace a tag. Never mark a miss for online replacement. */
+/**
+ * Only Library Health offers to replace a tag, with the label the snapshot gives the song when it
+ * fits the artist. A broad one never replaces a precise one.
+ */
 export const healthGenreUpdates = async <
   S extends {
     title: string;
@@ -424,54 +432,36 @@ export const healthGenreUpdates = async <
     year: number | null;
     genre: string | null;
     path: string;
+    genreReplacement?: string | null | undefined;
   },
 >(
   files: readonly S[],
   selected?: ReadonlySet<string>,
-): Promise<(S & { lastFmReplacement?: string })[]> => {
+): Promise<(S & { genreReplacement?: string | null | undefined })[]> => {
   const { blocks } = await import("./lastfm2020.ts");
   return files.map((file) => {
+    if (selected && !selected.has(file.path)) return { ...file, genreReplacement: undefined };
     if (
+      // The genre pass found the tag wrong and knows the right one.
+      file.genreReplacement ||
       !file.genre?.trim() ||
       !file.year ||
       file.year < 1 ||
-      file.year > 2020 ||
-      (selected && !selected.has(file.path))
+      file.year > LAST_FM_YEAR
     )
       return file;
     const song = songLookup(file);
-    const label = song && lastFmGenre(song, blocks);
-    return label && exactKey(label) !== exactKey(file.genre)
-      ? { ...file, lastFmReplacement: label }
+    const { label, others } = song === null ? NO_LAST_FM : lastFmSong(song, blocks);
+    return label !== null &&
+      !isSameGenreLabel(label, file.genre) &&
+      !(isBroadGenre(label) && !isBroadGenre(file.genre)) &&
+      artistSupportsGenre(label, others)
+      ? { ...file, genreReplacement: label }
       : file;
   });
 };
 
-/** A miss or unavailable store leaves the ordinary Deezer lookup in charge. */
-export const preferredHealthGenre = async (
-  song: SongLookup,
-  enabled: () => boolean,
-): Promise<string | null> => {
-  if (song.year != null && song.year > 0 && song.year <= 2020) {
-    const local = lastFmGenre(song, (await import("./lastfm2020.ts")).blocks);
-    if (local) return local;
-  }
-  if (!enabled() || song.durationMs <= 0) return null;
-  return deviceQueues
-    .run(APPLE_HOST, async (request) => {
-      for (const query of healthAppleSearchQueries(song)) {
-        if (!enabled()) return null;
-        const json = await appleJson(fetch, appleSearchUrl(query), request, enabled);
-        if (!enabled()) return null;
-        const tracks = appleSearchTracks(json);
-        if (!tracks) throw new Error("Invalid iTunes response");
-        const answer = healthAppleGenreDecision(song, tracks, healthAppleRecording);
-        if (!retryHealthAppleSearch(answer)) return answer.genre;
-      }
-      return null;
-    })
-    .catch(() => null);
-};
+const NO_LAST_FM: LastFmSong = { label: null, others: [] };
 
 /** The JSON an Apple request answers; a 403 or 429 is Apple turning lookups away. */
 const appleJson = (
@@ -607,15 +597,17 @@ export const wikidataGenreSource = (
 });
 
 /**
- * The label of each song the Last.fm 2020 index has by [recording]'s whole credit or, without
- * any, by its lead artist.
+ * What the Last.fm 2020 index has about [recording]: no label once its [year] is known to be later,
+ * but still the labels of the artist's songs. Null when the recording can't be looked up.
  */
-const artistIndexOf = async (recording: GenreRecording): Promise<string[]> => {
-  const { blocks } = await import("./lastfm2020.ts");
-  const labelsBy = (artist: string) => lastFmSongs(artist, blocks).map(([, label]) => label);
-  const whole = labelsBy(recording.credit);
-  const lead = genreArtistOf(recording);
-  return whole.length > 0 || lead === null ? whole : labelsBy(lead);
+const lastFmOf = async (
+  { title, credit, album, durationMs }: GenreRecording,
+  year: number | null,
+): Promise<LastFmSong | null> => {
+  const song = songLookup({ title, artist: credit, album: album ?? "", durationMs });
+  if (song === null) return null;
+  const found = lastFmSong(song, (await import("./lastfm2020.ts")).blocks);
+  return year !== null && year > LAST_FM_YEAR ? { ...found, label: null } : found;
 };
 
 /** One copy of a recording to classify: a Library song or a stream. */
@@ -623,6 +615,8 @@ export interface GenreCopy {
   /** `track:<id>` or `video:<id>` (`trackGenreCopy`, `videoGenreCopy`). */
   readonly copy: string;
   readonly recording: GenreRecording;
+  /** Its year; null or absent when unknown. */
+  readonly year?: number | null;
 }
 
 /** What the copies of one batch of the pass share. */
@@ -644,10 +638,11 @@ export const genreBatch = (db: LibraryDatabase): GenreBatch => {
 
 export interface GenreClassifier {
   /**
-   * Classifies [copy]: asks each source without a cached answer at its version, keeps the
-   * answers and Core's decision, and gives the decision. A source that fails, or whose host is
-   * paused, leaves the classification incomplete, so a later pass asks it again; a paused host
-   * isn't asked at all. Puts the copies whose genres changed in [batch]'s `edited`.
+   * Classifies [copy]: asks the sources Core wants (`classifyGenre`), keeps the answers, Core's
+   * decision and the genre a Library song has beside its own, and gives the decision. A source that
+   * fails, or whose host is paused, leaves the classification incomplete, so a later pass asks it
+   * again; a paused host isn't asked at all. Puts the copies whose genres changed in [batch]'s
+   * `edited`.
    */
   readonly classify: (copy: GenreCopy, batch?: GenreBatch) => Promise<GenreDecision>;
 }
@@ -697,14 +692,29 @@ export const createGenreClassifier = (options: GenreClassifierOptions): GenreCla
       reopenArtistClassifications(db, artistKey, INCOMPLETE);
   };
   return {
-    classify: async ({ copy, recording }, batch = genreBatch(db)) => {
+    classify: async ({ copy, recording, year = null }, batch = genreBatch(db)) => {
       await turn();
       const key = genreRecordingKey(recording) ?? `copy:${copy}`;
       // A copy kept under an older key keeps its answers and the genres a classification wrote.
       moveGenreCopy(db, copy, key);
       const parsed = parseGenreCopy(copy);
-      const fileTag =
-        parsed !== null && "trackId" in parsed ? trackGenreTag(db, parsed.trackId, key) : [];
+      const trackId = parsed !== null && "trackId" in parsed ? parsed.trackId : null;
+      const fileTag = trackId === null ? [] : trackGenreTag(db, trackId, key);
+      const lastFm = await lastFmOf(recording, year);
+      const versionOf = (incomplete: boolean) =>
+        incomplete ? INCOMPLETE : genreClassificationVersion(versions);
+      if (trackId !== null && fileTag.length > 0) {
+        // Most tagged songs need nothing: they are done here, with nothing more read.
+        const { decision, ask, beside } = classifyGenre(
+          { recording, fileTag, answers: [], lastFm },
+          versions,
+        );
+        if (ask.length === 0 && beside === null) {
+          const rules = versionOf(false);
+          keepTaggedTrackDecision(db, trackId, { recording: key, rules, beside });
+          return decision;
+        }
+      }
       const artists = genreLibraryArtists(
         recording,
         derivedWorkKind(recording.title) === null ? [] : batch.libraryArtists(),
@@ -716,26 +726,26 @@ export const createGenreClassifier = (options: GenreClassifierOptions): GenreCla
         manualPrimary: options.listenerGenre?.(copy) ?? null,
         fileTag,
         library: knownSongsBy(db, artists),
+        lastFm,
       };
       /** What is known now: the recording's own answers, and its artist's. */
       const known = (): GenreClassificationInput => {
         const answers = genreAnswers(db, key);
         if (artistSource === undefined) return { ...base, answers };
-        const { answer, ask } = genreArtistStep(
-          genreArtistIds(recording, answers, others),
-          artistSource,
-          (artist) => genreArtistAnswer(db, artist, artistSource.source),
+        const ids = genreArtistIds(recording, answers, others);
+        const { answer, ask } = genreArtistStep(ids, artistSource, (artist) =>
+          genreArtistAnswer(db, artist, artistSource.source),
         );
         return {
           ...base,
           answers: answer === null ? answers : [...answers, answer],
+          artistKnown: ids.length > 0,
           askArtist: ask,
         };
       };
       let incomplete = false;
       const tried = new Set<string>();
-      // Asked again after each answer: a hint source isn't asked once another confirms, and an
-      // artist source is once an answer proves who the artist is.
+      // Asked again after each answer: it may prove who the artist is, or leave no more to ask.
       for (;;) {
         const input = known();
         const artistOf = (source: GenreSourceVersion) =>
@@ -769,25 +779,13 @@ export const createGenreClassifier = (options: GenreClassifierOptions): GenreCla
           await turn();
         }
       }
-      const input = known();
-      const styled = input.answers.some(
-        (answer) => answer.source === "wikidata" && answer.finding.genres.length > 0,
-      );
-      let { decision } = classifyGenre(input, versions);
-      // The index is large: read only to weigh an artist's styles, when nothing stronger decides.
-      if (styled && (decision.outcome === "unknown" || decision.reason === "artistOnly"))
-        ({ decision } = classifyGenre(
-          { ...input, artistIndex: await artistIndexOf(recording) },
-          versions,
-        ));
-      const edited = keepGenreClassification(
-        db,
-        key,
-        [copy],
-        decision,
-        incomplete ? INCOMPLETE : genreClassificationVersion(versions),
-        now(),
-      );
+      const { decision, beside, replacesTag } = classifyGenre(known(), versions);
+      const rules = versionOf(incomplete);
+      if (trackId !== null && fileTag.length > 0) {
+        keepTaggedTrackDecision(db, trackId, { recording: key, rules, beside, replacesTag });
+        return decision;
+      }
+      const edited = keepGenreClassification(db, key, [copy], decision, rules, now(), beside);
       for (const changed of edited) batch.edited.add(changed);
       return decision;
     },
@@ -855,14 +853,15 @@ const streamCopy = (
       album: song.album ?? null,
       durationMs: song.durationMs ?? 0,
     },
+    year: null,
     countedPlays: stream.countedPlays,
     lastCountedAt: stream.lastCountedAt,
   };
 };
 
 /**
- * The background pass: classifies once every Library song without a genre of its own and every
- * counted stream whose classification isn't current, most played first (`genrePassOrder`). It
+ * The background pass: classifies once every Library song and every counted stream whose decision
+ * isn't current, most played first (`genrePassOrder`); a song with a precise tag asks nothing. It
  * resumes after a restart (what is pending is read from the stored classifications), never asks a
  * source again for an answer cached at its version, and works through the backlog only while the
  * app is idle; a counted stream's own recording goes without waiting. A copy that failed waits
@@ -1037,15 +1036,62 @@ export interface DeviceGenresOptions {
   readonly failed?: (source: string | null, cause: unknown) => void;
 }
 
-/** Every source this device asks. The offline replay (`scripts/genre-pilot`) runs the same list. */
+/**
+ * Every source this device asks. The offline replay (`scripts/genre-pilot`) runs the same list, and
+ * measures it with Deezer telling only who the artist is too ([deezerGenres] false).
+ */
 export const deviceGenreSources = ({
   fetch,
-}: Pick<DeviceGenresOptions, "db" | "fetch">): readonly GenreSource[] => [
-  deezerGenreSource(fetch),
-  wikidataGenreSource(fetch),
-  appleGenreSource(fetch),
-  appleArtistGenreSource(fetch),
-];
+  deezerGenres = true,
+}: Pick<DeviceGenresOptions, "fetch"> & {
+  readonly deezerGenres?: boolean;
+}): readonly GenreSource[] => {
+  const deezer = deezerGenreSource(fetch);
+  return [
+    deezerGenres ? deezer : { ...deezer, source: withoutGenres(deezer.source) },
+    wikidataGenreSource(fetch),
+    appleGenreSource(fetch),
+    appleArtistGenreSource(fetch),
+  ];
+};
+
+/** The sources the pass and Fix Songs share, so what one keeps for the run serves the other. */
+const deviceSources = deviceGenreSources({ fetch: (...args) => globalThis.fetch(...args) });
+
+export interface ConfirmedTrackGenreOptions {
+  readonly db: LibraryDatabase;
+  /** The file's path in the Library. */
+  readonly path: string;
+  /** Lookups may be made; without them the snapshot and the cached answers decide. */
+  readonly lookUp: () => boolean;
+  /** As `GenreClassifierOptions.turn`. */
+  readonly turn?: () => Promise<void>;
+  readonly failed?: (source: string, cause: unknown) => void;
+}
+
+/**
+ * The genre Fix Songs writes into a file without one: what the background pass would decide for
+ * it (and keeps), when it is confirmed. Null for a probable one, sleep noise or none.
+ */
+export const confirmedTrackGenre = async ({
+  db,
+  path,
+  lookUp,
+  turn,
+  failed,
+}: ConfirmedTrackGenreOptions): Promise<string | null> => {
+  const track = genreTrackAt(db, path);
+  if (track === null) return null;
+  const { outcome, reason, genres } = await createGenreClassifier({
+    db,
+    sources: deviceSources,
+    queues: deviceQueues,
+    enabled: lookUp,
+    ...(turn === undefined ? {} : { turn }),
+    ...(failed === undefined ? {} : { failed }),
+  }).classify(track);
+  return outcome === "confirmed" && reason !== "noise" ? (genres[0] ?? null) : null;
+};
 
 /**
  * Genre classification on this device: Deezer, Wikidata, Apple's track genre and Apple's artist
@@ -1054,7 +1100,7 @@ export const deviceGenreSources = ({
  */
 export const startDeviceGenres = (options: DeviceGenresOptions): GenrePass => {
   const { db } = options;
-  const sources = deviceGenreSources(options);
+  const sources = options.fetch === undefined ? deviceSources : deviceGenreSources(options);
   const queues =
     options.gapMs === undefined ? deviceQueues : createGenreHostQueues({ gapMs: options.gapMs });
   return startGenrePass({

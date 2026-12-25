@@ -145,10 +145,10 @@ describe("artist genre hints", () => {
     assert.equal(deezerHomonym.decision.outcome, "unknown");
   });
 
-  test("an artist claim stays out when a catalogue source knows the album", () => {
+  test("Apple's artist genre comes before Deezer's album", () => {
     const { decision } = classifyGenre({ recording: song, answers: [deezerAlbum, apple({})] });
-    assert.equal(decision.reason, "albumOnly");
-    assert.deepEqual(decision.genres, ["Rock"]);
+    assert.equal(decision.reason, "artistOnly");
+    assert.deepEqual(decision.genres, ["Alternativo"]);
   });
 
   test("Apple's artist is asked only while nothing confirms the recording", () => {
@@ -261,15 +261,18 @@ describe("derived works", () => {
     }
   });
 
-  test("a derived claim only fills in when nothing but an artist knows the recording", () => {
+  test("the song a derived title names comes before Deezer's album, and after a confirmation", () => {
     const recording = {
       ...song,
       title: "Night Drive (Karaoke) - Aurora Lane",
       credit: "Pixel Fan",
     };
     const album = classifyGenre({ recording, answers: [deezerAlbum], library: [original] });
-    assert.deepEqual(album.decision.genres, ["Rock"]);
-    assert.equal(album.decision.reason, "albumOnly");
+    assert.deepEqual(album.decision.genres, ["Synthwave"]);
+    assert.equal(album.decision.outcome, "provisional");
+    const label = { label: "Jazz", others: [] };
+    const confirmed = classifyGenre({ recording, answers: [], library: [original], lastFm: label });
+    assert.deepEqual(confirmed.decision.genres, ["Jazz"]);
   });
 
   test("the Library artists a derived title names are the ones to read songs for", () => {

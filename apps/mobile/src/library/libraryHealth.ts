@@ -600,7 +600,7 @@ export const fixFromHealth = (problems: readonly HealthProblem[]): void => {
   healthView.update((view) => ({ ...view, run: started.state }));
   const replace = new Set(problems.includes("genre") ? state.health.counts.genre.ids : []);
   const songs = healthFiles(started.ids).map((file) =>
-    replace.has(file.id) ? file : { ...file, lastFmReplacement: undefined },
+    replace.has(file.id) ? file : { ...file, genreReplacement: undefined },
   );
   void fixSongs(songs, "health");
 };

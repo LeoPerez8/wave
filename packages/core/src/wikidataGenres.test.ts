@@ -47,8 +47,13 @@ const wikidata = (finding: Partial<WikidataArtistGenres> = {}): GenreSourceAnswe
 const decide = (
   song: GenreRecording,
   finding?: Partial<WikidataArtistGenres>,
-  artistIndex: readonly string[] = [],
-) => classifyGenre({ recording: song, answers: [wikidata(finding)], artistIndex }).decision;
+  others: readonly string[] = [],
+) =>
+  classifyGenre({
+    recording: song,
+    answers: [wikidata(finding)],
+    lastFm: { label: null, others },
+  }).decision;
 
 describe("the genre a song states on Wikidata", () => {
   test("confirms the recording, under any of its titles and Wave's label", () => {
@@ -142,13 +147,13 @@ describe("wikidataGenreLabel", () => {
 describe("the artist's style", () => {
   const unlisted = recording("Unlisted Song");
 
-  test("is probable, and ranked by the artist's songs in the Last.fm index", () => {
+  test("is probable, ranked by the artist's songs in the Last.fm index, broad ones last", () => {
     const genres = ["pop music", "nu metal", "jazz", "rap metal"];
     const index = ["Nu Metal", "Nu Metal", "Nu Metal", "Pop", "Pop"];
     const decision = decide(unlisted, { genres }, index);
     assert.equal(decision.outcome, "provisional");
     assert.equal(decision.reason, "artistOnly");
-    assert.deepEqual(decision.genres, ["Nu Metal", "Pop", "Rap Metal"]);
+    assert.deepEqual(decision.genres, ["Nu Metal", "Rap Metal", "Pop"]);
   });
 
   test("isn't given without support", () => {

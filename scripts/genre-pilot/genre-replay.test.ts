@@ -110,6 +110,19 @@ test("a song without a genre gets the one the recorded answers give, through the
   assert.deepEqual(replay.failed, {});
 });
 
+test("a broad-tagged song keeps its tag and is given the genre beside it", async () => {
+  const pop = song({ genre: "Pop" });
+  const answers = recording([...deezer(pop, ["Reggae"]), ...apple(pop, null)]);
+  const besides = async (deezerGenres: boolean) =>
+    (await replayGenres([pop], answers, { deezerGenres })).songs.map(({ decision, beside }) => [
+      decision.genres,
+      beside?.genre ?? null,
+      beside?.confirmed ?? null,
+    ]);
+  assert.deepEqual(await besides(true), [[["Pop"], "Reggae", false]]);
+  assert.deepEqual(await besides(false), [[["Pop"], null, null]]);
+});
+
 test("a request with no recorded answer is reported by host and leaves its song undecided", async () => {
   // More failures in a row than pause a host: every song must still be asked.
   const blanks = ["One", "Two", "Three", "Four", "Five"].map((title) => song({ title }));

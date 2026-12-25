@@ -142,7 +142,12 @@ const classifying = (
       const id =
         db.get<{ id: number }>(sql`SELECT id FROM tracks WHERE title = ${title}`)?.id ??
         addTrack(db, { title, artist: song.credit, album: "" });
-      return classifier.classify({ copy: trackGenreCopy(id), recording: song });
+      return classifier.classify({
+        copy: trackGenreCopy(id),
+        recording: song,
+        // After the Last.fm index: only the network confirms.
+        year: 2021,
+      });
     },
   };
 };

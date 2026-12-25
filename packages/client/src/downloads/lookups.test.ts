@@ -23,7 +23,7 @@ const answering = (pages: Record<string, unknown>) => {
   return { fetch, asked };
 };
 
-test("a song's lyrics come from LRCLIB and its genre, year and number from Deezer", async () => {
+test("a song's lyrics come from LRCLIB and its year and number from Deezer, whose genre is only probable", async () => {
   const { fetch } = answering({
     "lrclib.net/api/search": [
       {
@@ -56,7 +56,7 @@ test("a song's lyrics come from LRCLIB and its genre, year and number from Deeze
   const found = await createLookups(fetch).lookUp(song);
   assert.equal(found?.lyrics?.text, "[00:01.00] É pau");
   assert.equal(found?.lyrics?.synced, true);
-  assert.equal(found?.genre, "MPB");
+  assert.equal(found?.genre, null);
   assert.equal(found?.year, 1974);
   assert.equal(found?.trackNumber, 1);
   assert.equal(found?.explicit, "clean");

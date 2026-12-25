@@ -9,13 +9,17 @@
  * `GenreSourceAnswer` and to `genreClaimsOf`; nothing else changes shape.
  */
 
+import { artistSupportsGenre } from "./artistGenreSupport.ts";
 import { appleGenreClaims, type AppleGenreFinding } from "./appleGenreSearch.ts";
+import { isBroadGenre, isSameGenreLabel } from "./broadGenres.ts";
 import { splitCredit } from "./credits.ts";
 import {
   GENRE_EVIDENCE_RULES,
   decideGenre,
+  firstPreciseGenre,
   type GenreClaim,
   type GenreDecision,
+  type PreciseGenre,
 } from "./genreEvidence.ts";
 import {
   artistLeansToBrazilianFunk,
@@ -46,7 +50,7 @@ export type GenreRecording = RecordingMatchSide;
  * The version of the classification's rules: the evidence rules and how source names are read.
  * A stored classification of another version is decided again from its cached answers.
  */
-export const GENRE_CLASSIFICATION_RULES = `${GENRE_EVIDENCE_RULES}.5`;
+export const GENRE_CLASSIFICATION_RULES = `${GENRE_EVIDENCE_RULES}.6`;
 
 /** What Deezer said about a recording (`deezer` source). */
 export interface DeezerGenreFinding {
@@ -115,14 +119,20 @@ export type GenreSourceAnswer =
 export interface GenreSourceVersion {
   readonly source: GenreSourceAnswer["source"];
   readonly version: string;
-  /** The source only gives hints: it isn't asked once another source confirms the recording. */
-  readonly hint?: boolean | undefined;
   /**
    * The source answers about an artist by a catalogue id (`genreArtistIds`): its answer is kept
    * per artist, and it isn't asked for a recording without one.
    */
   readonly artist?: boolean | undefined;
+  /** The source only tells who the artist is: its genres are left out (`withoutGenres`). */
+  readonly identityOnly?: boolean | undefined;
 }
+
+/** [source] asked only for who the artist is, at a version of its own. */
+export const withoutGenres = (source: GenreSourceVersion): GenreSourceVersion => ({
+  ...source,
+  identityOnly: true,
+});
 
 /** The Deezer source's current version: bump it when what it asks or keeps changes. */
 export const DEEZER_GENRE_SOURCE: GenreSourceVersion = { source: "deezer", version: "deezer/3" };
@@ -131,7 +141,6 @@ export const DEEZER_GENRE_SOURCE: GenreSourceVersion = { source: "deezer", versi
 export const APPLE_ARTIST_GENRE_SOURCE: GenreSourceVersion = {
   source: "apple-artist",
   version: "apple-artist/1",
-  hint: true,
 };
 
 /** The Apple source's current version (iTunes Search API, BR storefront). */
@@ -144,7 +153,10 @@ export const WIKIDATA_GENRE_SOURCE: GenreSourceVersion = {
   artist: true,
 };
 
-/** The sources the classification asks, in the order it asks them. */
+/**
+ * The sources the classification asks, in the order it asks them: Deezer first, for the artist's
+ * id. Which answer counts more is another order (`claimsInOrder`).
+ */
 export const GENRE_SOURCES: readonly GenreSourceVersion[] = [
   DEEZER_GENRE_SOURCE,
   WIKIDATA_GENRE_SOURCE,
@@ -154,11 +166,15 @@ export const GENRE_SOURCES: readonly GenreSourceVersion[] = [
 
 /**
  * The version a stored classification is current at: the rules and every source's version. A
- * classification of another one is decided again, asking only the sources whose answer is older.
+ * classification of another one is decided again from its cached answers (`classifyGenre`).
  */
 export const genreClassificationVersion = (
   sources: readonly GenreSourceVersion[] = GENRE_SOURCES,
-): string => [GENRE_CLASSIFICATION_RULES, ...sources.map((source) => source.version)].join(" ");
+): string =>
+  [
+    GENRE_CLASSIFICATION_RULES,
+    ...sources.map(({ version, identityOnly }) => (identityOnly ? `${version}/id` : version)),
+  ].join(" ");
 
 const DEEZER_RIGHTS = "Deezer API Terms of Use, read on the listener's own device.";
 const APPLE_RIGHTS = "iTunes Search API terms, read on the listener's own device.";
@@ -294,7 +310,7 @@ const appleArtistClaims = (
 };
 
 /** What the ranking of an artist's styles reads (`supportedStyles`). */
-type StyleSupport = Pick<GenreClassificationInput, "artistIndex" | "fileTag">;
+type StyleSupport = Pick<GenreClassificationInput, "lastFm" | "fileTag">;
 
 const wikidataClaims = (
   finding: WikidataArtistGenres,
@@ -318,7 +334,7 @@ const wikidataClaims = (
       origin: "wikidata-artist",
       genres: supportedStyles(
         styles.genres.length > 0 ? styles.genres : styles.hints,
-        support.artistIndex ?? [],
+        support.lastFm?.others ?? [],
         support.fileTag ?? [],
       ),
     },
@@ -385,10 +401,23 @@ export interface GenreClassificationInput {
    * artists its title names (`genreLibraryArtists`), with the genres the Library files them under.
    */
   readonly library?: readonly KnownSong[] | undefined;
-  /** The label of each of the artist's songs in the Last.fm 2020 index: a style's support. */
-  readonly artistIndex?: readonly string[] | undefined;
+  /** What the Last.fm 2020 index has; absent when it wasn't read. */
+  readonly lastFm?: LastFmSong | null | undefined;
+  /** A catalogue id proves who the artist is (`genreArtistIds`). */
+  readonly artistKnown?: boolean | undefined;
   /** The artist an `artist` source is still to be asked about (`genreArtistStep`). */
   readonly askArtist?: CatalogueArtist | null | undefined;
+}
+
+/** The last year the Last.fm index covers: it gives no label to a song known to be later. */
+export const LAST_FM_YEAR = 2020;
+
+/** What the Last.fm 2020 index has about a recording. */
+export interface LastFmSong {
+  /** The label of that exact song; null without one, or for a song after `LAST_FM_YEAR`. */
+  readonly label: string | null;
+  /** The label of each of the artist's other songs. */
+  readonly others: readonly string[];
 }
 
 /**
@@ -431,7 +460,14 @@ export const genreArtistStep = (
 /** What to do for one recording: its decision now, and the sources still to ask. */
 export interface GenreClassificationStep {
   readonly decision: GenreDecision;
-  /** Sources without an answer at their current version; none once the listener's choice or a file tag decides. */
+  /**
+   * The one genre the song has beside its own (a broad tag, or a broad confirmed genre), or the
+   * probable one of a song without any. Kept apart from the song's genre, on this device only.
+   */
+  readonly beside: PreciseGenre | null;
+  /** [beside] is the confirmed genre of a song whose file tag is a refused Last.fm label. */
+  readonly replacesTag: boolean;
+  /** The sources to ask next, in order; none once no answer could change more. */
   readonly ask: readonly GenreSourceVersion[];
 }
 
@@ -446,52 +482,183 @@ const NOISE_DECISION: GenreDecision = {
   local: false,
 };
 
+const LAST_FM_RIGHTS = "Last.fm 2020 dataset, shipped with Wave.";
+
+/** The label the Last.fm index gives [input]'s song and whether it fits the artist. */
+const lastFmLabel = ({
+  lastFm,
+  answers,
+}: GenreClassificationInput): { readonly label: string; readonly fits: boolean } | null => {
+  if (lastFm?.label == null) return null;
+  const { label, others } = lastFm;
+  const known = answers.flatMap((answer) =>
+    answer.source === "wikidata" ? wikidataGenreLabels(answer.finding.genres) : [],
+  );
+  return { label, fits: artistSupportsGenre(label, others, known) };
+};
+
+/** The sources whose answers count first (after the Last.fm index); Deezer is the last. */
+const CLAIM_ORDER = ["wikidata", "apple", "apple-artist", "deezer"] as const;
+
 /**
- * [input]'s classification: decided by `decideGenre` from the listener's choice, the file tag
- * and every cached answer's claims; and which of [sources] to ask next (those without an answer
- * at their version, a hint source only while nothing confirms the recording, and an artist source
- * only with an artist to ask about). The listener's choice and a file tag always win, so with either
- * nothing is asked. Without them, sleep noise (`isNoiseRecording`) is Noise whatever the sources
- * say, and nothing is asked. When nothing but an artist claim gives a genre, a derived work takes the genres of the
- * known songs its title names (`derivedGenreClaims`), a provisional hint.
+ * Every claim about [input]'s recording, the strongest first: the ones that confirm (the Last.fm
+ * label that fits the artist, the genre Wikidata states on the song, Apple's), the probable ones
+ * about the recording itself (the known song a derived work names, a funk name's hint), then
+ * those about its artist or album, in `CLAIM_ORDER`.
+ */
+const claimsInOrder = (
+  input: GenreClassificationInput,
+  sources: readonly GenreSourceVersion[],
+): GenreClaim[] => {
+  const { recording, answers, library = [] } = input;
+  const label = lastFmLabel(input);
+  const lastFm: GenreClaim[] =
+    label === null || !label.fits
+      ? []
+      : [
+          {
+            source: "last.fm",
+            origin: "last.fm",
+            version: String(LAST_FM_YEAR),
+            rights: LAST_FM_RIGHTS,
+            scope: "recording",
+            reliable: true,
+            genres: sourceGenreLabels([label.label], funkSignalsOf(recording, library, answers))
+              .genres,
+          },
+        ];
+  const given = CLAIM_ORDER.flatMap((name) => {
+    if (sources.some((source) => source.source === name && source.identityOnly)) return [];
+    const answer = answers.find((it) => it.source === name);
+    if (answer === undefined) return [];
+    const others = answers.filter((other) => other !== answer);
+    return genreClaimsOf(answer, recording, library, others, input);
+  });
+  const rank = (claim: GenreClaim) => (claim.reliable ? 0 : claim.scope === "recording" ? 1 : 2);
+  return [...lastFm, ...derivedGenreClaims(recording, library), ...given].sort(
+    (a, b) => rank(a) - rank(b),
+  );
+};
+
+/**
+ * The confirmed genre to offer in place of [tag], a label Last.fm gave the song that doesn't fit
+ * its artist: null when [catalogue] confirms none, or only the tag again or its broad family.
+ */
+const replacementOf = (tag: string, catalogue: GenreDecision): PreciseGenre | null => {
+  const genre = catalogue.outcome === "confirmed" ? catalogue.genres[0] : undefined;
+  if (genre === undefined || catalogue.genres.some((it) => isSameGenreLabel(it, tag))) return null;
+  if (isBroadGenre(genre) && genreFamily(genre)?.key === genreFamily(tag)?.key) return null;
+  return { genre, confirmed: true, origin: catalogue.evidence[0]!.origin };
+};
+
+/**
+ * [input]'s classification, and which of [sources] to ask next.
+ *
+ * The listener's choice and a file tag are the song's genre whatever the sources say. A precise
+ * one asks nothing. Beside a broad one goes the first precise genre the claims give, confirmed or
+ * probable. A tag that equals a Last.fm label the artist doesn't support isn't protected: the
+ * genre another source confirms is offered in its place. Without a tag, sleep noise
+ * (`isNoiseRecording`) is Noise and asks nothing; else the claims decide in order (`claimsInOrder`).
  */
 export const classifyGenre = (
   input: GenreClassificationInput,
   sources: readonly GenreSourceVersion[] = GENRE_SOURCES,
 ): GenreClassificationStep => {
-  const library = input.library ?? [];
   const own = decideGenre({
     manualPrimary: input.manualPrimary,
     fileTag: input.fileTag,
     claims: [],
   });
-  if (own.local) return { decision: own, ask: [] };
-  if (isNoiseRecording(input.recording, library)) return { decision: NOISE_DECISION, ask: [] };
-  const claims = input.answers.flatMap((answer) =>
-    genreClaimsOf(
-      answer,
-      input.recording,
-      library,
-      input.answers.filter((other) => other.source !== answer.source),
-      input,
-    ),
+  const done = (decision: GenreDecision): GenreClassificationStep => ({
+    decision,
+    beside: null,
+    replacesTag: false,
+    ask: [],
+  });
+  const lastFm = lastFmLabel(input);
+  const refused =
+    own.reason === "fileTag" &&
+    own.genres.length === 1 &&
+    lastFm?.fits === false &&
+    isSameGenreLabel(own.genres[0]!, lastFm.label);
+  if (own.local && !refused && (own.reason === "manualPrimary" || !own.genres.every(isBroadGenre)))
+    return done(own);
+  if (isNoiseRecording(input.recording, input.library ?? []))
+    return done(own.local ? own : NOISE_DECISION);
+
+  let claims = claimsInOrder(input, sources);
+  const catalogue = decideGenre({ claims });
+  const decision = own.local ? own : catalogue;
+  // A confirmed broad genre supports the artist's styles as the song's own tag does.
+  if (!own.local && catalogue.outcome === "confirmed")
+    claims = claimsInOrder({ ...input, fileTag: catalogue.genres }, sources);
+
+  const replacement = refused ? replacementOf(own.genres[0]!, catalogue) : null;
+  const broad = decision.genres.length > 0 && decision.genres.every(isBroadGenre);
+  const beside = ((): PreciseGenre | null => {
+    if (replacement !== null) return replacement;
+    if (decision.outcome === "confirmed") return broad ? firstPreciseGenre(claims) : null;
+    const genre = decision.outcome === "provisional" ? decision.genres[0] : undefined;
+    return genre === undefined
+      ? null
+      : { genre, confirmed: false, origin: decision.evidence[0]!.origin };
+  })();
+  const hasPrecise = refused
+    ? replacement !== null
+    : decision.outcome === "confirmed" && (!broad || beside?.confirmed === true);
+  return {
+    decision,
+    beside,
+    replacesTag: replacement !== null,
+    ask: hasPrecise ? [] : sourcesToAsk(input, sources, decision, beside, refused),
+  };
+};
+
+/**
+ * Which of [sources] to ask next about a song without a confirmed precise genre. An answer is
+ * asked again at a newer version only while no catalogue id says who the artist is. While a song
+ * has a genre ([decision] confirmed), Apple waits for Deezer's artist and Wikidata, and isn't asked
+ * once they gave a precise one ([beside]); a match on Deezer for its genre alone comes last.
+ */
+const sourcesToAsk = (
+  input: GenreClassificationInput,
+  sources: readonly GenreSourceVersion[],
+  decision: GenreDecision,
+  beside: PreciseGenre | null,
+  refused: boolean,
+): readonly GenreSourceVersion[] => {
+  const hasGenre = decision.outcome === "confirmed";
+  const answerOf = (name: string) => input.answers.find((answer) => answer.source === name);
+  const wants = (source: GenreSourceVersion): boolean => {
+    if (source.artist === true) return input.askArtist != null;
+    const answer = answerOf(source.source);
+    const couldTell =
+      answer === undefined || (answer.version !== source.version && !input.artistKnown);
+    switch (source.source) {
+      case "deezer":
+        // With the artist known, a match still tells a homonym apart or gives a last genre.
+        return input.artistKnown
+          ? answer === undefined && (!hasGenre || (beside === null && !source.identityOnly))
+          : couldTell;
+      case "apple":
+        return couldTell && (!hasGenre || refused || beside === null);
+      default:
+        // Only Deezer's genre counts less than the artist's on Apple.
+        return (
+          answer === undefined &&
+          !hasGenre &&
+          decision.evidence.every((used) => used.source === "deezer")
+        );
+    }
+  };
+  const wanted = sources.filter(wants);
+  if (!hasGenre) return wanted;
+  const identity = wanted.filter(
+    (it) => it.artist === true || (it.source === "deezer" && !input.artistKnown),
   );
-  const decide = (extra: readonly GenreClaim[]) => decideGenre({ claims: [...claims, ...extra] });
-  let decision = decide([]);
-  if (decision.outcome === "unknown" || decision.reason === "artistOnly") {
-    const derived = derivedGenreClaims(input.recording, library);
-    if (derived.length > 0) decision = decide(derived);
-  }
-  const ask = sources.filter(
-    (source) =>
-      !(source.hint === true && decision.outcome === "confirmed") &&
-      (source.artist === true
-        ? input.askArtist != null
-        : !input.answers.some(
-            (answer) => answer.source === source.source && answer.version === source.version,
-          )),
-  );
-  return { decision, ask };
+  if (identity.length > 0) return identity;
+  const apple = wanted.filter((it) => it.source === "apple");
+  return apple.length > 0 ? apple : wanted;
 };
 
 /**
