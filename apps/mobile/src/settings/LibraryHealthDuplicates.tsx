@@ -137,7 +137,7 @@ function DuplicateGroupRows({
   );
   const head = (
     <View style={{ paddingVertical: CELL * 1.5 }}>
-      <Text variant="body" weight={500} numberOfLines={1}>
+      <Text variant="subheadline" weight={500} numberOfLines={1}>
         {group.title}
       </Text>
       <Text variant="footnote" tone="secondary" numberOfLines={1}>

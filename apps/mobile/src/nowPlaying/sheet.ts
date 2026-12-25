@@ -112,8 +112,8 @@ const linkReveal = createLinkRevealCompletion({
 });
 
 /**
- * A cold artist lookup found its destination is the page already showing:
- * under this link's sheet close, or under the menu or swipe it was tapped in.
+ * A link's destination is the page already showing: under this link's sheet
+ * close, or under the menu or swipe it was tapped in.
  */
 export const revealNowPlayingLink = (id: number | undefined): void => {
   timingLinkNavigated(id);

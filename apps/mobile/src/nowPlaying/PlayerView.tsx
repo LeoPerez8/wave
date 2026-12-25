@@ -16,6 +16,7 @@ import IconStar from "@tabler/icons-react-native/IconStar";
 import IconStarFilled from "@tabler/icons-react-native/IconStarFilled";
 import {
   artistLink,
+  COVERED_PATH,
   createStarPop,
   largeCoverRadius,
   parseTrackId,
@@ -46,7 +47,7 @@ import { LibraryStore } from "@/library/LibraryStore";
 import { type TrackDetails } from "@wave/client";
 import { appRuntime } from "@/library/runtime";
 import { showError } from "@/overlay/alert";
-import { openAlbum, useCurrentPath } from "@/library/routes";
+import { openAlbum } from "@/library/routes";
 import { Press } from "@/motion/Press";
 import { IconButton } from "@/components/IconButton";
 import { useRenderCount } from "@/perf/perf";
@@ -76,13 +77,7 @@ import {
   usePlayingStarAnswer,
   usePlayingSongTarget,
 } from "./playingSong";
-import {
-  closeNowPlaying,
-  closeNowPlayingForLink,
-  failNowPlayingLink,
-  revealNowPlayingLink,
-  useNowPlayingShown,
-} from "./sheet";
+import { closeNowPlayingForLink, failNowPlayingLink, useNowPlayingShown } from "./sheet";
 
 /** The party's QR code loads only once a party starts (#48). */
 const PartyQrCover = lazy(() =>
@@ -270,7 +265,6 @@ type LinkProps = {
   open: (() => void) | null;
   hint: string;
   timingKind: "artistLink" | "albumLink";
-  revealsCurrentScreen?: boolean;
   /** The scrolling lines it belongs to, and its place among them. */
   marquee: MarqueeGroup;
   line: number;
@@ -279,16 +273,7 @@ type LinkProps = {
 };
 
 /** A line of metadata that opens its album or artist screen; a long one scrolls. */
-function MetaLink({
-  label,
-  open,
-  hint,
-  timingKind,
-  revealsCurrentScreen,
-  marquee,
-  line,
-  spoken,
-}: LinkProps) {
+function MetaLink({ label, open, hint, timingKind, marquee, line, spoken }: LinkProps) {
   const text = (
     <MarqueeText
       text={label}
@@ -314,11 +299,8 @@ function MetaLink({
       accessibilityHint={hint}
       // The screen opens under Now Playing on this tap, while the sheet slides away.
       onPress={() => {
-        if (revealsCurrentScreen) closeNowPlaying();
-        else {
-          beginTiming(timingKind, label);
-          closeNowPlayingForLink(open);
-        }
+        beginTiming(timingKind, label);
+        closeNowPlayingForLink(open);
       }}
       haptic="selection"
       depth={0.015}
@@ -512,12 +494,10 @@ export function PlayerView({ item, details }: Props) {
   // Read ahead, so the screens open header-first; only while the sheet is
   // shown, so track changes behind a closed Now Playing don't pay for it.
   // One artist opens straight away, several open the choice Go to Artist
-  // offers; on an artist's page, they're left out (Core's `artistLink`).
-  // Followed only while shown: navigation under a closed Now Playing doesn't render it.
-  const here = useCurrentPath(shown);
+  // offers (Core's `artistLink`); a page already open underneath is only uncovered.
   const currentTrackId = useVisibleTrackId(shown);
   const parsedTrack = currentTrackId === null ? null : parseTrackId(currentTrackId);
-  const artistTo = details === null ? undefined : artistLink(details.artistIds, here);
+  const artistTo = details === null ? undefined : artistLink(details.artistIds, COVERED_PATH);
   const links = useLinkRows(
     shown ? details?.albumId : undefined,
     shown && artistTo?.kind === "open" ? artistTo.artistId : undefined,
@@ -552,14 +532,12 @@ export function PlayerView({ item, details }: Props) {
           void nowPlayingLibraryArtistLink({
             trackId: parsedTrack.id,
             details,
-            here,
             read: (id) =>
               appRuntime.runPromise(
                 // oxlint-disable-next-line react/rules-of-hooks -- Effect service access.
                 LibraryStore.use((store) => store.trackDetails(id)),
               ),
             follow: (link) => followArtistLink(link, links.artist),
-            reveal: () => revealNowPlayingLink(timingId),
             unavailable: (error) => {
               if (timingId !== undefined) noteTimingLinkFailure(timingId, "target gone");
               failNowPlayingLink(timingId);
@@ -628,11 +606,6 @@ export function PlayerView({ item, details }: Props) {
               timingKind="artistLink"
               marquee={marquee}
               line={1}
-              revealsCurrentScreen={
-                openLocalArtist !== null
-                  ? details !== null && details.artistIds.length > 0 && artistTo === undefined
-                  : streamedTo?.kind === "here"
-              }
             />
           </View>
           {adder !== undefined && (

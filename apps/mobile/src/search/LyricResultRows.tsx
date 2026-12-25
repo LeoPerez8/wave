@@ -19,7 +19,7 @@ import {
 
 import { Artwork } from "@/catalog/Artwork";
 import { artworkUri } from "@wave/client/artworkUri";
-import { CELL, grid, lyricRowHeight } from "@/catalog/grid";
+import { CELL, grid, lyricRowHeight, twoLineRowHeight } from "@/catalog/grid";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { FOOTNOTE_SIZE } from "@/components/textVariants";
@@ -228,7 +228,10 @@ function LyricTime({
   );
 }
 
-/** A song Genius found by its lyrics; a tap plays it, a long press opens its menu. */
+/**
+ * A song Genius found by its lyrics; a tap plays it, a long press opens its menu. Genius gives no
+ * matched line, so it is as tall as any other song row.
+ */
 export function GeniusLyricResultRow({
   hit,
   selecting,
@@ -252,7 +255,7 @@ export function GeniusLyricResultRow({
       accessibilityLabel={strings.playbackText.geniusLyricsResult(hit.title, hit.artist)}
       className="flex-row items-center"
       accessibilityState={{ busy: pending }}
-      style={{ height: lyricRowHeight(fontScale), gap: CELL * 1.5 }}
+      style={{ height: twoLineRowHeight(fontScale), gap: CELL * 1.5 }}
       onPress={selecting ? ignore : onPress}
       onLongPress={selecting ? ignore : () => openGeniusHitActions(hit)}
     >
