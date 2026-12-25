@@ -80,12 +80,16 @@ const counts = (of: Readonly<Record<string, number>>): string =>
     .map(([name, n]) => `${name} ${n}`)
     .join(", ") || "none";
 
+/** Rules are tuned without seeing the held-out half: its figures are neither printed nor saved. */
+const tuningOnly = process.argv.includes("--tuning");
+
 const print = (title: string, report: VariantReport): void => {
-  const sections = [
+  const both = [
     ["Tuning half", report.tuning],
     ["Held-out half", report.heldOut],
     ["All songs", report.all],
   ] as const;
+  const sections = tuningOnly ? both.slice(0, 1) : both;
   const lines = sections.flatMap(([half, of]) => [
     `${half}, ${title}: ${of.today.songs} songs`,
     ...rows(of),
@@ -114,8 +118,10 @@ await runPrivately(async () => {
   if (freemem() < 2 * VARIANT_BYTES) await first;
   const [withDeezer, withoutDeezer] = await Promise.all([first, run[1]()]);
 
-  const saved = ({ missing, ...figures }: VariantReport) => ({
-    ...figures,
+  const saved = ({ missing, failed, tuning, heldOut, all }: VariantReport) => ({
+    tuning,
+    ...(tuningOnly ? {} : { heldOut, all }),
+    failed,
     unansweredRequests: requestsByHost(missing),
   });
   const report = {

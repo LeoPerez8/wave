@@ -337,6 +337,12 @@ test("the commands import saved answers and print totals, with no title, artist 
     });
     assert.doesNotMatch(report, /Harbor|Lanterns|North Pier/);
 
+    const tuning = run("./measure-genre-replay.ts", "--tuning");
+    assert.match(tuning.output, /Tuning half/);
+    assert.doesNotMatch(tuning.output, /Held-out|All songs/);
+    const saved = JSON.parse(readFileSync(join(dir, "report.json"), "utf8")).withDeezerGenres;
+    assert.deepEqual([saved.heldOut, saved.all], [undefined, undefined]);
+
     // A parse error quotes the text it stopped at.
     writeFileSync(join(dir, "answers-recorded.jsonl"), "Harbor Lights\n");
     assert.equal(run("./measure-genre-replay.ts").status, 1);

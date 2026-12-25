@@ -332,7 +332,8 @@ run again, and stop when it is empty. Read "Any genre" as a lower bound until th
   the artist's genres and other songs stay, and the sources then asked answer as recorded.
 
 Songs that share an artist, directly or through other songs, are placed in the same half, the largest
-groups first. Tune on the tuning half and report the held-out one. The halves hold different artists,
+groups first. Tune on the tuning half with `--tuning`, which neither prints nor saves the other, and
+report the held-out one. The halves hold different artists,
 so compare "branch" with "today" inside one half, not one half with the other.
 
 ### Private input
