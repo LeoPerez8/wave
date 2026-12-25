@@ -104,6 +104,7 @@ The code cites this file by a section's name, a bold lead or a story's number. T
 - [architecture.md](spec/architecture.md): Stack (mirrors the T3 Code mobile app); Modules; Cached artwork.
 - [performance.md](spec/performance.md): Interaction deadlines (#2209); Performance rules; Fluidity.
 - [app-log.md](spec/app-log.md): App log.
+- [magic-queue-log.md](spec/magic-queue-log.md): App log: Magic Queue.
 - [build-and-ci.md](spec/build-and-ci.md): Canvas; Build and CI (checks, builds, caches).
 - [releases.md](spec/releases.md): Build and CI (rollback, signing, secrets, promotion, patch notes).
 - [app-updates.md](spec/app-updates.md): Build and CI (update passes, over-the-air and native updates, What's New).

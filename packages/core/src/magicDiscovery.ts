@@ -5,7 +5,7 @@
  */
 import { GENRE_FITS, type GenreFit } from "./genreFit.ts";
 import { MAGIC_STARTS, type MagicSession } from "./magicQueue.ts";
-import type { MagicPlay } from "./magicPlayReport.ts";
+import { playsIn, type MagicPlay } from "./magicPlayReport.ts";
 import type { PlayContext, PlayEvent } from "./playEvents.ts";
 import { isMixContext, SONG_PLAY_CONTEXT } from "./recentlyPlayed.ts";
 
@@ -96,12 +96,25 @@ export const playedByChoice = (
   return !isMixContext(context.kind);
 };
 
+/** The seeds a continued queue takes from the listener's own list; a Discover mix gives a `list`. */
+const OWN_LISTS: ReadonlySet<string> = new Set(["album", "artist", "playlist"]);
+
 /**
- * Whether [session] opens on [trackId] because the listener started it from that song: not a
- * song drawn from an album, a list or an artist, nor the first one after a continued queue.
+ * Whether the listener chose the song [play] plays in [session]'s queue, by starting the queue
+ * from that song: not one drawn from an album, a list or an artist. In a continued queue, it's
+ * what was left of the album, artist or playlist they played, which goes on under the session.
  */
-export const magicChosenPlay = (session: MagicSession, trackId: string): boolean =>
-  session.seed.kind === "track" && session.continuation !== true && session.used[0] === trackId;
+export const magicChosenPlay = (
+  session: MagicSession,
+  play: Pick<PlayEvent, "trackId" | "context">,
+): boolean => {
+  if (!playsIn(session, play)) return false;
+  return session.continuation === true
+    ? OWN_LISTS.has(session.seed.kind) &&
+        session.used.includes(play.trackId) &&
+        session.picks?.[play.trackId] === undefined
+    : session.seed.kind === "track" && session.used[0] === play.trackId;
+};
 
 const AFTER = ["again", "favorite", "playlist", "download", "disliked"] as const;
 

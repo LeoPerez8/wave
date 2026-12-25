@@ -126,7 +126,7 @@ import { Storage } from "expo-sqlite/kv-store";
 
 import { createMagicDiscoveries } from "./magicDiscoveries";
 import { createMagicPlayLog } from "./magicPlayLog";
-import { onPlayEnded, onPlayStarted } from "./PlayHistory";
+import { onPlayEnded, onPlayStarted, playTracker } from "./PlayHistory";
 import { Queue, queueState, toQueueTrack, type QueueTrack } from "./Queue";
 import { queueTracks, toYtQueueTrack } from "./queueTracks";
 import { fillingPlay } from "./fillingPlay";
@@ -187,6 +187,9 @@ const isOrdinaryCaptureSession = (session: MagicSession): boolean =>
 /** The taste [session] ranks with now: the owner's, or the account's whose orbit it follows. */
 const sessionTasteNow = (session: MagicSession) =>
   magicSessionTaste(session, latestTasteProfile(), sessionOrbitLibraryId(session));
+
+/** When the play started that a Magic Queue was last started from, its song going on playing. */
+const startedFromPlaying = makeExternalStore<number | null>(null);
 
 /** The songs [session] leaves out now: the owner's dislikes, and those of the account it follows. */
 const sessionDislikedNow = (session: MagicSession) =>
@@ -685,6 +688,8 @@ const begin = (
       },
       [track],
     );
+    // The song playing goes on as the same play, under the queue it came from: no start tells it.
+    if (keepCurrent) startedFromPlaying.set(playTracker.get().play?.startedAt ?? null);
     if (captureEnabled && isOrdinaryCaptureSession(session)) {
       void captureQueue({
         ...captureTrail(queueState.get(), () => undefined),
@@ -1515,6 +1520,7 @@ export const layer = Layer.effectDiscard(
      * that follows another account reads their songs first, so their
      * dislikes count too (a session picked back up at launch hasn't yet).
      */
+    const toldDisliked = new Set<string>();
     const dropDisliked = (): void => {
       const session = activeMagicSession();
       if (session === null) return;
@@ -1532,14 +1538,14 @@ export const layer = Layer.effectDiscard(
           // The songs an account it follows dislikes leave too, with no line: not the listener's word.
           const own = dislikedSongsNow();
           const leaving = new Set(keys);
-          playLog.turnedDown(
-            session,
-            queueState
-              .get()
-              .entries.filter(({ key, trackId }) => leaving.has(key) && own.has(trackId))
-              .map(({ trackId }) => trackId),
-            "disliked",
-          );
+          const told = queueState.get().entries.flatMap(({ key, trackId }) => {
+            // Another dislike can find a song whose removal still waits its turn.
+            const entry = `${session.id}:${key}`;
+            if (!leaving.has(key) || !own.has(trackId) || toldDisliked.has(entry)) return [];
+            toldDisliked.add(entry);
+            return [trackId];
+          });
+          playLog.turnedDown(session, told, "disliked");
           for (const key of keys) yield* queue.dispatch({ type: "remove", key });
         }),
       );
@@ -1633,6 +1639,10 @@ export const layer = Layer.effectDiscard(
           discoverSliders.subscribe(askAgain),
           magicQueueMoods.subscribe(askAgain),
           onPlayStarted(playLog.started),
+          startedFromPlaying.subscribe(() => {
+            const at = startedFromPlaying.get();
+            if (at !== null) void discoveries.chose(at);
+          }),
           onPlayEnded(playLog.ended),
           onPlayEnded(() => void discoveries.settle()),
           onPlayEnded((end) => {

@@ -12,6 +12,7 @@ import {
   withMagicDiscovery,
   type MagicDiscovery,
   type MagicDiscoveryAfter,
+  type MagicSession,
 } from "./index.ts";
 
 const found: MagicDiscovery = {
@@ -66,16 +67,28 @@ test("a play is by choice unless Wave picked the song", () => {
 });
 
 test("the listener chose a queue's first song only when they started it from that song", () => {
-  const seededBy = (kind: "track" | "album") =>
+  const seededBy = (kind: "track" | "album" | "list"): MagicSession =>
     startMagicQueue(
       { kind, id: "1", title: "Invented" },
       [{ trackId: "1", artists: [], genre: null, style: null }],
       { id: "session", random: () => 0 },
     )!.session;
-  assert.equal(magicChosenPlay(seededBy("track"), "1"), true);
-  assert.equal(magicChosenPlay(seededBy("track"), "2"), false);
-  assert.equal(magicChosenPlay(seededBy("album"), "1"), false);
-  assert.equal(magicChosenPlay({ ...seededBy("track"), continuation: true }, "1"), false);
+  const chosen = (session: MagicSession, trackId: string, id = session.id) =>
+    magicChosenPlay(session, { trackId, context: { kind: "magic", id } });
+  assert.equal(chosen(seededBy("track"), "1"), true);
+  assert.equal(chosen(seededBy("track"), "1", "another"), false);
+  assert.equal(chosen(seededBy("track"), "2"), false);
+  assert.equal(chosen(seededBy("album"), "1"), false);
+  // The rest of an album goes on under the session that continues it, Wave's picks after it.
+  const continued = (kind: "track" | "album" | "list"): MagicSession => ({
+    ...seededBy(kind),
+    continuation: true,
+    used: ["1", "2", "3"],
+    picks: { "3": { at: { batch: 1, place: 1 }, fit: "fits" } },
+  });
+  assert.equal(chosen(continued("album"), "2"), true);
+  assert.equal(chosen(continued("album"), "3"), false);
+  assert.equal(chosen(continued("list"), "2"), false);
 });
 
 test("a discovery starred and downloaded is kept once", () => {

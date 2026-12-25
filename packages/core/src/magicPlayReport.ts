@@ -139,6 +139,12 @@ export const magicPicksFollowing = (
     : { ...session, picks: { ...session.picks, ...Object.fromEntries(followed) } };
 };
 
+/** Whether [play] plays from [session]'s queue, not from another or lined up by hand. */
+export const playsIn = (session: MagicSession, play: Pick<PlayEvent, "context">): boolean => {
+  const own = recordedPlayContext({ kind: MAGIC_QUEUE_CONTEXT, id: session.id }, session);
+  return play.context !== null && play.context.kind === own?.kind && play.context.id === own.id;
+};
+
 /**
  * What [play] is to [session]: null unless it plays from its queue and the
  * session started with the song or picked it, so none for a song lined up by
@@ -148,9 +154,7 @@ export const magicPlay = (
   session: MagicSession,
   play: Pick<PlayEvent, "trackId" | "context">,
 ): MagicPlay | null => {
-  const own = recordedPlayContext({ kind: MAGIC_QUEUE_CONTEXT, id: session.id }, session);
-  if (play.context === null || play.context.kind !== own?.kind || play.context.id !== own.id)
-    return null;
+  if (!playsIn(session, play)) return null;
   const pick =
     session.picks?.[play.trackId] ??
     (session.continuation !== true && session.used[0] === play.trackId

@@ -47,6 +47,17 @@ const harness = {
   queueState,
   makeExternalStore,
   lines: [] as string[],
+  /** When the plays started that were marked as the listener's choice. */
+  chosen: [] as number[],
+  queueTracks: makeExternalStore<ReadonlyMap<string, unknown>>(new Map()),
+  trackOf: (ytSong: { videoId: string; title: string; durationMs: number }) => ({
+    id: `yt:${ytSong.videoId}`,
+    title: ytSong.title,
+    artist: "Someone",
+    durationMs: ytSong.durationMs,
+    thumbPath: null,
+    ytSong,
+  }),
   started: (_play: PlayEvent): void => {},
   ended: null as ((end: PlayEnd) => void) | null,
   /** Runs once a command's songs are in the queue, before its dispatch ends, as the player does. */
@@ -136,7 +147,11 @@ const FAKES = {
     Player: `${shared}.Player`,
     playbackState: store(`{ isPlaying: true, item: null }`),
   },
+  "./magicDiscoveries": {
+    createMagicDiscoveries: `() => ({ add: () => {}, settle: () => {}, chose: (at) => ${shared}.chosen.push(at) })`,
+  },
   "./PlayHistory": {
+    playTracker: store(`{ play: { startedAt: 7_000 } }`),
     onPlayStarted: `(listener) => { ${shared}.started = listener; return () => {}; }`,
     // The play log listens first, then what the session learns.
     onPlayEnded: `(listener) => { ${shared}.ended ??= listener; ${shared}.endings.push(listener); return () => {}; }`,
@@ -153,7 +168,7 @@ const FAKES = {
       song: { trackId, artists: [], genre: null, style: null },
     })))`,
   },
-  "./queueTracks": { queueTracks: store(`new Map()`) },
+  "./queueTracks": { queueTracks: `${shared}.queueTracks` },
   "./fillingPlay": { fillingPlay: store(`null`) },
   "./queueLengths": { makeQueueLengths: `() => ({ of: () => null })` },
   "./orbitLibrary": {
@@ -165,7 +180,10 @@ const FAKES = {
     tasteProfileForBatch: `() => ${shared}.batchTaste()`,
     tasteProfileForRecommendation: `() => Effect.void`,
   },
-  "./ytQueueTracks": { cacheYtCoversInBackground: `() => Effect.void` },
+  "./ytQueueTracks": {
+    cacheYtCoversInBackground: `() => Effect.void`,
+    ytQueueTrack: `(ytSong) => Effect.succeed(${shared}.trackOf(ytSong))`,
+  },
 };
 
 const MODULES = ["./MagicQueue.ts", "./magicSessionStore.ts"].map((path) =>
@@ -233,6 +251,8 @@ let running: Fiber.Fiber<unknown, unknown> | null = null;
 
 beforeEach(() => {
   harness.lines = [];
+  harness.chosen = [];
+  harness.queueTracks.set(new Map());
   harness.queued = () => {};
   harness.failsToQueue = false;
   harness.ended = null;
@@ -379,4 +399,37 @@ test("a batch waits for the taste an edit put out of date, and ranks with it", a
   derived!();
   await learned();
   assert.equal(harness.ranked[0]?.taste, taste);
+});
+
+test("a Magic Queue started from the song playing marks that play, and one from another song doesn't", async () => {
+  const streamed = (videoId: string) => ({
+    videoId,
+    title: `Invented ${videoId}`,
+    artists: ["Someone"],
+    album: null,
+    durationMs: 200_000,
+    artworkUrl: null,
+    explicit: false,
+  });
+  await lastSongPlaying();
+  const playing = harness.trackOf(streamed("playing"));
+  harness.queueTracks.set(new Map([[playing.id, playing]]));
+  const start = async (videoId: string) => {
+    queueState.set(
+      reduceQueue(EMPTY_QUEUE, {
+        type: "play",
+        trackIds: [playing.id],
+        context: { kind: "album", id: "1" },
+      }).state,
+    );
+    await Effect.runPromise(
+      magicQueue.startStreamedMagicQueue(streamed(videoId), {
+        startedFrom: "menu",
+      }) as Effect.Effect<unknown>,
+    );
+  };
+  await start("other");
+  assert.deepEqual(harness.chosen, []);
+  await start("playing");
+  assert.deepEqual(harness.chosen, [7_000]);
 });

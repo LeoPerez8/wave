@@ -130,8 +130,7 @@ export const createMagicPlayLog = ({
       const followed = follow(play);
       plays.set(identity(play), followed);
       const active = session();
-      if (followed !== null && active !== null && magicChosenPlay(active, play.trackId))
-        chosen(play.startedAt);
+      if (active !== null && magicChosenPlay(active, play)) chosen(play.startedAt);
     },
     ended: (end: PlayEnd): void => {
       const key = identity(end.play);
