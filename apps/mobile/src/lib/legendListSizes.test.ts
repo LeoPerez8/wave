@@ -254,7 +254,7 @@ for (const { name, larger } of [
     const isLarger = () => phone.fontScale !== 1 || phone.width !== 400;
     const row = () => (isLarger() ? 70 : 56);
     const head = () => (isLarger() ? 315 : 300);
-    const data = Array.from({ length: 200 }, (_, index) => `song ${index}`);
+    let data = Array.from({ length: 200 }, (_, index) => `song ${index}`);
     let tree!: ReactTestRenderer;
     function Page() {
       return createElement(LegendList<string>, {
@@ -294,7 +294,13 @@ for (const { name, larger } of [
     act(() => void (tree = create(createElement(Page))));
     tellHead();
     await tellScroll(300 + 40 * 56 + into);
+    /** Draws the songs [change] makes of those shown. */
+    const show = (change: (songs: string[]) => string[]) => {
+      data = change(data);
+      act(() => tree.update(createElement(Page)));
+    };
     return {
+      show,
       tellHead,
       tellScroll,
       /** The first row in sight, and how far past its top the list is. */
@@ -302,9 +308,11 @@ for (const { name, larger } of [
         const past = phone.scroll - head();
         return { row: Math.floor(past / row()), into: past % row() };
       },
-      resize: async (size: "larger" | "usual") => {
+      /** [beforeHead] runs once the list has scrolled and before the head's height is told. */
+      resize: async (size: "larger" | "usual", beforeHead?: () => void) => {
         Object.assign(phone, size === "larger" ? larger : usual);
         act(() => tree.update(createElement(Page)));
+        beforeHead?.();
         tellHead();
         await tellScroll();
       },
@@ -339,6 +347,34 @@ for (const { name, larger } of [
       await page.tellScroll(5_000);
       page.tellHead(260);
       assert.equal(phone.scroll, 5_000);
+    } finally {
+      page.close();
+    }
+  });
+
+  test(`a list whose rows changed since its new ${name} size stays there when its head changes`, async () => {
+    const page = await playlist(0);
+    try {
+      await page.resize("larger");
+      const { scroll } = phone;
+      page.show((songs) => songs.filter((_, index) => index % 2 === 0));
+      page.tellHead(115);
+      assert.equal(phone.scroll, scroll);
+    } finally {
+      page.close();
+    }
+  });
+
+  test(`a list given the same rows a few at a time at a new ${name} size keeps its place`, async () => {
+    const page = await playlist(28);
+    try {
+      await page.resize("larger", () => {
+        let all: string[] = [];
+        page.show((songs) => (all = songs).slice(0, 60));
+        page.show(() => [...all]);
+      });
+      assert.deepEqual(page.place().row, 40);
+      assert.ok(Math.abs(page.place().into - 35) < 1, `${page.place().into} dp past its top`);
     } finally {
       page.close();
     }

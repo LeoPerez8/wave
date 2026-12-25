@@ -21,6 +21,7 @@ const [{ useLegendListRef }] = await loadWithStubs<[typeof import("./legendListR
 const handle = {
   getState: () => ({
     start: phone.first,
+    data: [],
     scroll: phone.first * 56,
     positionAtIndex: (index: number) => index * 56,
     sizeAtIndex: () => 56,

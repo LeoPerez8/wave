@@ -20,16 +20,16 @@ const useNewSize = (changed: () => void) => {
  * the row's top as before. Android tells the new height of the list's head only later, and Legend
  * List leaves the scroll as it is then: a taller head pushed the row down and the one before it into
  * sight, so each trip to larger text and back lost a row (#2833). The row is put back until the list
- * scrolls on.
- * Returns what stops that.
+ * scrolls on or has another item there. Returns what stops that.
  */
 const resizeInPlace = (list: LegendListRef): (() => void) | undefined => {
-  const { start: row, scroll, positionAtIndex, sizeAtIndex } = list.getState();
+  const { start: row, scroll, data, positionAtIndex, sizeAtIndex } = list.getState();
   // The first row in sight at index 0 means the list's head shows: the offset holds as it is.
   if (row <= 0) {
     list.clearCaches();
     return undefined;
   }
+  const item: unknown = data[row];
   const top = positionAtIndex(row);
   const height = sizeAtIndex(row) ?? 0;
   list.clearCaches();
@@ -55,9 +55,14 @@ const resizeInPlace = (list: LegendListRef): (() => void) | undefined => {
     past = into / height;
     place();
   }
-  return list.getState().listen("headerSize", () => {
-    if (placing !== undefined || Math.abs(list.getState().scroll - placedAt) <= 1) place();
+  const stop = list.getState().listen("headerSize", () => {
+    const now: unknown = list.getState().data[row];
+    // Rows given a few a frame (`useStagedRows`) may not reach this one yet.
+    if (now === undefined) return;
+    if (now !== item) stop();
+    else if (placing !== undefined || Math.abs(list.getState().scroll - placedAt) <= 1) place();
   });
+  return stop;
 };
 
 /**
