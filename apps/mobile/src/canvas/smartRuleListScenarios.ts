@@ -30,7 +30,7 @@ const genres = async (): Promise<void> => {
   await pause(400);
 };
 
-// not UI text: the made-up Library's artists and an album, as a rule keeps them.
+// not UI text: the made-up Library's artists, as a rule keeps them.
 const ARTISTS = [
   "Night Ferry",
   "Os Faróis",
@@ -39,6 +39,7 @@ const ARTISTS = [
   "Luz de Março",
   "The Brass Keys",
 ];
+// not UI text: a made-up album, as a rule keeps it.
 const ALBUM = { title: "Night Ferry 1", artist: "Night Ferry" };
 
 /** Never played without Natal and Infantil. */

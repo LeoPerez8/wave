@@ -1,4 +1,5 @@
 import type { smartRulesEn } from "./smartRulesEn.ts";
+import { namePtBr } from "./untaggedPtBr.ts";
 
 type Unit = "day" | "week" | "month" | "year";
 
@@ -69,7 +70,11 @@ export const smartRulesPtBr: typeof smartRulesEn = {
     added: { inTheLast: "Nos últimos", moreThan: "Há mais de" },
     list: { is: "É", isNot: "Não é" },
   },
-  listed: (names, more) => (more === 0 ? names.join(", ") : `${names.join(", ")} e mais ${more}`),
+  listed: (names, more) => {
+    // An untagged song's artist or album, in a genre, artist or album rule.
+    const shown = names.map(namePtBr).join(", ");
+    return more === 0 ? shown : `${shown} e mais ${more}`;
+  },
   period: periodo,
   value: {
     moreThan: (count, unit) => `há mais de ${periodo(count, unit)}`,
