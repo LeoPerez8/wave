@@ -4,6 +4,7 @@ import { describe, test } from "node:test";
 import {
   EMPTY_QUEUE,
   addedByYou,
+  currentEntry,
   parseQueueState,
   reduceQueue,
   upNext,
@@ -32,6 +33,18 @@ const guest = (trackId: string): QueueCommand => ({
   party: true,
 });
 
+/** The section's 1, a guest's request, then a lined-up song further down. */
+const requestBetween = (): QueueState => {
+  const lined = run(start("a b"), add("1", "2"));
+  const after = lined.entries[1]!.key;
+  return run(lined, {
+    type: "addToQueue",
+    trackIds: ["p"],
+    party: true,
+    at: { after, before: null },
+  });
+};
+
 const show = (state: QueueState): string => {
   const ids = upNext(state).map((entry) => entry.trackId);
   const added = addedByYou(state);
@@ -56,7 +69,7 @@ describe("the section", () => {
 
   test("a guest's request doesn't count in it, and ends it", () => {
     assert.equal(show(run(start("a b"), guest("p"))), "| p b");
-    assert.equal(show(run(start("a b"), add("1"), guest("p"), add("2"))), "1 | p 2 b");
+    assert.equal(show(requestBetween()), "1 | p 2 b");
   });
 
   test("goes a song at a time as they play", () => {
@@ -88,11 +101,17 @@ describe("clearing", () => {
     assert.equal(show(removed), "2 | b c", "a song taken out since stays out");
   });
 
-  test("its Undo leaves the section as it stands, and songs lined up since after it all", () => {
+  test("its Undo leaves the section as it stands, with the songs lined up since", () => {
     const undo: QueueCommand = { type: "undoClearUpNext", before };
     const cleared = run(before, { type: "clearUpNext" });
     assert.equal(show(run(drop(cleared, "2", 0), undo)), "2 1 | b c");
-    assert.equal(show(run(cleared, add("3"), undo)), "1 2 | b c 3");
+    assert.equal(show(run(cleared, add("3"), undo)), "1 2 3 | b c");
+    const alone = run(start("a b c"), add("1"));
+    const again = run(alone, { type: "clearUpNext" }, add("2"), {
+      type: "undoClearUpNext",
+      before: alone,
+    });
+    assert.equal(show(again), "1 2 | b c");
   });
 
   test("its Undo puts songs back in order when shuffle was turned off since", () => {
@@ -115,18 +134,130 @@ describe("clearing", () => {
       run(cleared, { type: "undoRemoveEntries", keys, before }).entries,
       before.entries,
     );
+    const since = run(cleared, add("3"), { type: "undoRemoveEntries", keys, before });
+    assert.equal(show(since), "1 2 3 | b c", "a song lined up since stays in it");
+  });
+});
+
+describe("undoing a removal", () => {
+  /** Removes [trackId] from [before], runs [since], then undoes the removal. */
+  const undone = (before: QueueState, trackId: string, ...since: QueueCommand[]): QueueState => {
+    const keys = [keyOf(before, trackId)];
+    return run(before, { type: "removeEntries", keys }, ...since, {
+      type: "undoRemoveEntries",
+      keys,
+      before,
+    });
+  };
+
+  test("leaves the songs lined up since in the section", () => {
+    assert.equal(show(undone(run(start("a b c"), add("1")), "b", add("2"))), "1 2 | b c");
+    assert.equal(show(undone(start("a b c d e"), "b", add("1"))), "1 | b c d e");
+  });
+
+  test("restores the order around a guest's request", () => {
+    const queue = requestBetween();
+    assert.equal(show(queue), "1 | p 2 b");
+    assert.equal(show(undone(queue, "p")), "1 | p 2 b");
+    assert.equal(show(undone(queue, "p", add("3"))), "1 3 | p 2 b");
+  });
+});
+
+describe("where a song lined up lands", () => {
+  test("at the end of the section, with a lined-up song or a guest's request further down", () => {
+    const lined = run(start("a b c"), add("1", "2"));
+    // The release before the section let a drag leave a lined-up song among the context's.
+    const [a, one, two, b, c] = lined.entries;
+    const saved: QueueState = { ...lined, entries: [a!, one!, b!, two!, c!] };
+    assert.equal(show(saved), "1 | b 2 c");
+    assert.equal(show(run(saved, add("3"))), "1 3 | b 2 c");
+    const asked = run(start("a b"), add("1"), guest("p"));
+    assert.equal(show(run(asked, add("3"))), "1 3 | p b");
+    assert.equal(show(run(start("a b"), guest("p"), add("3"))), "3 | p b");
+  });
+
+  test("a guest's request lands after everything lined up, a song dragged in included", () => {
+    assert.equal(show(run(start("a b"), add("1"), guest("p"), guest("q"))), "1 | p q b");
+    const joined = drop(run(start("a b c"), add("1", "2")), "c", 1);
+    const last = drop(joined, "2", 0);
+    assert.equal(show(last), "2 1 c | b");
+    assert.equal(show(run(last, guest("p"))), "2 1 c | p b");
+  });
+
+  test("More from this artist's too, past none taken out of it", () => {
+    const more: QueueCommand = { type: "moreFromArtist", ranking: ["1", "5", "6"] };
+    const queue = run(start("a b c"), add("1"));
+    assert.equal(show(run(queue, more)), "1 5 6 | b c");
+    assert.equal(show(run(drop(queue, "1", 0, true), more)), "5 6 | 1 b c");
+  });
+
+  test("once shuffle is off again, whatever brought back a song taken out", () => {
+    const on: QueueCommand = { type: "setShuffle", on: true };
+    const off: QueueCommand = { type: "setShuffle", on: false };
+    const out = drop(run(start("a b c"), add("1", "2")), "1", 1, true);
+    assert.equal(show(out), "2 | 1 b c");
+    const cleared = run(out, { type: "clearUpNext" }, on, { type: "undoClearUpNext", before: out });
+    assert.equal(show(run(cleared, add("3"), off)), "2 1 3 | b c");
+    const back: QueueCommand = { type: "previous", positionMs: 0 };
+    const played = run(out, { type: "next" }, { type: "next" }, on, back, back);
+    assert.equal(show(run(played, add("3"), off)), "2 1 3 | b c");
+    const keys = [keyOf(out, "1")];
+    const removed = run(out, { type: "removeEntries", keys }, on, {
+      type: "undoRemoveEntries",
+      keys,
+      before: out,
+    });
+    assert.equal(show(run(removed, add("3"), off)), "2 1 3 | b c");
   });
 });
 
 describe("a drop with shuffle off", () => {
   const queue = run(start("a b c d"), add("1", "2"));
 
-  test("above or between the section's songs joins it as a lined-up song", () => {
+  test("above or between the section's songs joins it, still the context's song", () => {
     assert.equal(show(drop(queue, "c", 0)), "c 1 2 | b d");
     const between = drop(queue, "c", 1);
     assert.equal(show(between), "1 c 2 | b d");
     const joined = between.entries.find((entry) => entry.trackId === "c")!;
-    assert.deepEqual(joined, { key: joined.key, trackId: "c", contextIndex: null });
+    assert.equal(joined.contextIndex, 2);
+    assert.deepEqual(drop(between, "c", 3).entries, queue.entries, "and leaves it whole");
+  });
+
+  test("a playlist's song in the section keeps its item, and its place on the next lap", () => {
+    const playlist = run(
+      EMPTY_QUEUE,
+      {
+        type: "play",
+        trackIds: ["a", "b", "c"],
+        context: { kind: "playlist", id: "7" },
+        contextItems: ["a", "b", "c"].map((trackId, at) => ({ trackId, itemId: 70 + at })),
+      },
+      add("1"),
+      { type: "setRepeat", mode: "all" },
+    );
+    const joined = drop(playlist, "c", 0);
+    assert.equal(show(joined), "c 1 | b");
+    assert.equal(joined.entries[1]!.itemId, 72);
+    const next: QueueCommand = { type: "next" };
+    const lap = run(joined, next, next, next, next);
+    assert.equal(show(lap), "| b c");
+    assert.equal(currentEntry(lap)?.trackId, "a");
+    // The lap starts over: the song was dragged in for the last one alone.
+    assert.deepEqual(
+      lap.entries.map((entry) => entry.contextIndex),
+      [0, 1, 2],
+    );
+    assert.equal(show(run(lap, { type: "previous", positionMs: 0 }, next)), "| b c");
+  });
+
+  test("the section's Clear takes a song dragged in, and the other's keeps it", () => {
+    const joined = drop(queue, "c", 0);
+    const keys = addedByYou(joined).map((entry) => entry.key);
+    assert.equal(show(run(joined, { type: "removeEntries", keys })), "| b d");
+    const cleared = run(joined, { type: "clearUpNext" });
+    assert.equal(show(cleared), "c 1 2 |");
+    const undone = run(cleared, { type: "undoClearUpNext", before: joined });
+    assert.deepEqual(undone.entries, joined.entries);
   });
 
   test("after the section's last song stays the context's", () => {
@@ -151,7 +282,7 @@ describe("a drop with shuffle off", () => {
   });
 
   test("a lined-up song from after the section stays out right under the heading", () => {
-    const mixed = run(start("a b"), add("1"), guest("p"), add("2"));
+    const mixed = requestBetween();
     assert.equal(show(drop(mixed, "2", 1)), "1 | 2 p b");
   });
 
@@ -179,6 +310,13 @@ describe("a drop with shuffle off", () => {
     const out = drop(queue, "1", 1, true);
     const back = run(out, { type: "setShuffle", on: true }, { type: "setShuffle", on: false });
     assert.equal(show(back), "2 1 | b c d");
+    const joined = drop(queue, "c", 0);
+    const context = run(
+      joined,
+      { type: "setShuffle", on: true },
+      { type: "setShuffle", on: false },
+    );
+    assert.equal(show(context), "1 2 | b c d", "the context's song goes back to its place");
   });
 });
 

@@ -3,6 +3,7 @@ import {
   isPlayingFromPage,
   madeForYouName,
   playingFrom,
+  type Catalogue,
   type PlayingFrom,
   type PlayingFromPage,
 } from "@wave/core";
@@ -62,88 +63,91 @@ const ytArtistName = (browseId: string) => {
   return Effect.map(saved, (found) => (found?.outcome === "found" ? found.page.name : null));
 };
 
-/** The read by id behind [page]'s name; null for one whose name is in memory. */
-const nameQuery = (page: PlayingFromPage | null): LibraryQuery<string | null> | null => {
-  switch (page?.kind) {
-    case "playlist":
-    case "artist":
-    case "genre": {
-      const { kind } = page;
-      const id = Number(page.id);
-      return libraryQuery(
-        `nameOf:${kind}:${id}`,
-        kind === "playlist" ? { playlists: [id] } : { tracks: true },
-        // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
-        LibraryStore.use((store) => store.nameOf(kind, id)),
-      );
-    }
-    case "ytArtist":
-      return libraryQuery(`nameOf:ytArtist:${page.id}`, {}, ytArtistName(page.id));
-    case "ytPlaylist":
-      return libraryQuery(
-        `nameOf:ytPlaylist:${page.id}`,
-        {},
-        Effect.sync(() => keptYtPlaylistHead(page.id)?.title ?? null),
-      );
-    default:
-      return null;
-  }
-};
+/** The name alone of a Library playlist, artist or genre, read by id. */
+const nameOf = (kind: "playlist" | "artist" | "genre", id: number): LibraryQuery<string | null> =>
+  libraryQuery(
+    `nameOf:${kind}:${id}`,
+    kind === "playlist" ? { playlists: [id] } : { tracks: true },
+    // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
+    LibraryStore.use((store) => store.nameOf(kind, id)),
+  );
 
-/** [page]'s name as its page says it; null until it's known, and once the page is gone. */
-export const usePlayingFromName = (page: PlayingFromPage | null): string | null => {
-  const { strings } = useLocalisation();
-  const query = useMemo(() => nameQuery(page), [page]);
-  const read = useLibraryQuery<string | null>(query, null);
-  const mix = useDiscoverMixTitle(page?.kind === "discoverMix" ? page.id : null);
-  switch (page?.kind) {
-    case "favorites":
-      return strings.tabs.favorites;
-    case "smart":
-      return isMadeForYouId(page.id) ? madeForYouName(page.id, strings) : null;
-    case "ytArtistNamed":
-      return page.id;
-    case "discoverMix":
-      return mix;
-    default:
-      return read;
-  }
-};
+/** How a page is named, with what is in memory or a read by id, and opened. */
+interface PageLink {
+  readonly name: string | null | LibraryQuery<string | null>;
+  readonly open: (name: string) => void;
+}
 
-const open = (page: PlayingFromPage, name: string): void => {
+const pageLink = (page: PlayingFromPage, strings: Catalogue): PageLink => {
   switch (page.kind) {
     case "playlist":
-      return openPlaylist(Number(page.id));
+      return { name: nameOf("playlist", page.id), open: () => openPlaylist(page.id) };
     case "artist":
-      return openArtist(Number(page.id));
+      return { name: nameOf("artist", page.id), open: () => openArtist(page.id) };
     case "genre":
-      return openGenre(Number(page.id));
+      return { name: nameOf("genre", page.id), open: () => openGenre(page.id) };
     case "favorites":
-      return router.push("/library/favorites");
-    case "smart":
-      return isMadeForYouId(page.id) ? openSmartPlaylist(page.id) : undefined;
+      return { name: strings.tabs.favorites, open: () => router.push("/library/favorites") };
+    case "smart": {
+      const { id } = page;
+      return isMadeForYouId(id)
+        ? { name: madeForYouName(id, strings), open: () => openSmartPlaylist(id) }
+        : { name: null, open: () => undefined };
+    }
     case "ytPlaylist":
-      return openYtPlaylist(
-        page.id,
-        keptYtPlaylistHead(page.id) ?? { title: name, line: "", artworkUrl: null },
-        { read: false },
-      );
+      return {
+        name: libraryQuery(
+          `nameOf:ytPlaylist:${page.id}`,
+          {},
+          Effect.sync(() => keptYtPlaylistHead(page.id)?.title ?? null),
+        ),
+        open: (title) =>
+          openYtPlaylist(
+            page.id,
+            keptYtPlaylistHead(page.id) ?? { title, line: "", artworkUrl: null },
+            { read: false },
+          ),
+      };
     case "ytArtist":
-      return openYtArtist(page.id, name);
+      return {
+        name: libraryQuery(`nameOf:ytArtist:${page.id}`, {}, ytArtistName(page.id)),
+        open: (name) => openYtArtist(page.id, name),
+      };
     case "ytArtistNamed":
-      return openYtArtistNamed(page.id);
+      return { name: page.id, open: () => openYtArtistNamed(page.id) };
     case "discoverMix":
-      return openDiscoverMix(page.id);
+      // Its title follows the saved mixes: `useDiscoverMixTitle`.
+      return { name: null, open: () => openDiscoverMix(page.id) };
   }
 };
 
-/** Closes Now Playing onto [page], named [name]: over the screen it is already, or opening it. */
-export const openPlayingFrom = (page: PlayingFromPage, name: string): void => {
+/** Whether the screen under Now Playing is [page] already. */
+const isHere = (page: PlayingFromPage): boolean => {
   const { pathname, params } = currentRouteNow();
-  const here =
-    page.kind === "ytArtistNamed"
-      ? ytArtistPageHere(pathname, params) === page.id
-      : isPlayingFromPage(page, pathname);
-  if (here) closeNowPlaying();
-  else closeNowPlayingForLink(() => open(page, name));
+  return page.kind === "ytArtistNamed"
+    ? ytArtistPageHere(pathname, params) === page.id
+    : isPlayingFromPage(page, pathname);
+};
+
+/**
+ * [page]'s name as its page says it, and the tap on it: closes Now Playing onto the page, or alone
+ * over it already. Null until the name is known, and once the page is gone.
+ */
+export const usePlayingFromLink = (
+  page: PlayingFromPage | null,
+): { readonly name: string; readonly open: () => void } | null => {
+  const { strings } = useLocalisation();
+  const link = useMemo(() => (page === null ? null : pageLink(page, strings)), [page, strings]);
+  const said = link?.name ?? null;
+  const read = useLibraryQuery<string | null>(typeof said === "string" ? null : said, null);
+  const mix = useDiscoverMixTitle(page?.kind === "discoverMix" ? page.id : null);
+  const name = mix ?? (typeof said === "string" ? said : read);
+  if (page === null || link === null || name === null) return null;
+  return {
+    name,
+    open: () => {
+      if (isHere(page)) closeNowPlaying();
+      else closeNowPlayingForLink(() => link.open(name));
+    },
+  };
 };

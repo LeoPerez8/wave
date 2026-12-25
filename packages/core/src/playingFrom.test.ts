@@ -10,6 +10,7 @@ import {
   playingFrom,
   reduceQueue,
   startMagicQueue,
+  upNextMove,
   type MagicSession,
   type QueueCommand,
   type QueueContext,
@@ -25,7 +26,7 @@ const start = (kind: string, id: string | null, trackIds = ["1", "2"]): QueueSta
   run(EMPTY_QUEUE, { type: "play", trackIds, startIndex: 0, context: { kind, id } });
 
 const next: QueueCommand = { type: "next" };
-const page = (kind: string, id: string | null) => ({ kind: "page", page: { kind, id } });
+const page = (kind: string, id: string | number | null) => ({ kind: "page", page: { kind, id } });
 const from = (kind: string, id: string | null) => playingFrom(start(kind, id), null);
 
 const session = (seedTrack: string): MagicSession => {
@@ -39,8 +40,8 @@ const session = (seedTrack: string): MagicSession => {
 };
 
 describe("a page the song plays from", () => {
-  const pages: readonly [string, QueueContext, { kind: string; id: string | null }][] = [
-    ["a playlist", { kind: "playlist", id: "7" }, { kind: "playlist", id: "7" }],
+  const pages: readonly [string, QueueContext, { kind: string; id: string | number | null }][] = [
+    ["a playlist", { kind: "playlist", id: "7" }, { kind: "playlist", id: 7 }],
     ["Favorites", { kind: "favorites", id: null }, { kind: "favorites", id: null }],
     [
       "a smart playlist",
@@ -52,14 +53,14 @@ describe("a page the song plays from", () => {
       { kind: "ytPlaylist", id: "PLx" },
       { kind: "ytPlaylist", id: "PLx" },
     ],
-    ["an artist", { kind: "artist", id: "3" }, { kind: "artist", id: "3" }],
+    ["an artist", { kind: "artist", id: "3" }, { kind: "artist", id: 3 }],
     ["a YouTube Music artist", { kind: "ytArtist", id: "UCx" }, { kind: "ytArtist", id: "UCx" }],
     [
       "a YouTube Music artist opened by name",
       { kind: "ytArtist", id: "name:M83" },
       { kind: "ytArtistNamed", id: "M83" },
     ],
-    ["a genre", { kind: "genre", id: "4" }, { kind: "genre", id: "4" }],
+    ["a genre", { kind: "genre", id: "4" }, { kind: "genre", id: 4 }],
     ["a mix", { kind: "discoverMix", id: "artist:m83" }, { kind: "discoverMix", id: "artist:m83" }],
     [
       "a mix played again from Recently played",
@@ -73,7 +74,7 @@ describe("a page the song plays from", () => {
     });
 
   test("it stays through the list's songs", () => {
-    assert.deepEqual(playingFrom(run(start("playlist", "7"), next), null), page("playlist", "7"));
+    assert.deepEqual(playingFrom(run(start("playlist", "7"), next), null), page("playlist", 7));
   });
 });
 
@@ -114,7 +115,7 @@ describe("a song lined up by hand", () => {
       { type: "next" },
     );
     assert.deepEqual(playingFrom(added, null), { kind: "addedByYou" });
-    assert.deepEqual(playingFrom(run(added, next), null), page("playlist", "7"));
+    assert.deepEqual(playingFrom(run(added, next), null), page("playlist", 7));
   });
 
   test("is Added by you over an album and a Magic Queue too", () => {
@@ -124,6 +125,15 @@ describe("a song lined up by hand", () => {
     });
     const magic = run(start(MAGIC_QUEUE_CONTEXT, "s1", ["1"]), line, next);
     assert.deepEqual(playingFrom(magic, session("1")), { kind: "addedByYou" });
+  });
+
+  test("still is once dragged out of the Queue's section, and a playlist's song dragged in isn't", () => {
+    const lined = run(start("playlist", "7", ["1", "2"]), { type: "addToQueue", trackIds: ["9"] });
+    const [, nine, two] = lined.entries;
+    const out = run(lined, { type: "move", ...upNextMove(lined, nine!.key, 0, true) }, next);
+    assert.deepEqual(playingFrom(out, null), { kind: "addedByYou" });
+    const into = run(lined, { type: "move", ...upNextMove(lined, two!.key, 0) }, next);
+    assert.deepEqual(playingFrom(into, null), page("playlist", 7));
   });
 
   test("a guest's request is nothing", () => {
@@ -194,4 +204,7 @@ test("the page showing is the one the song plays from", () => {
   assert.ok(here("discoverMix", "artist:m83", "/library/discover-mix/artist%3Am83"));
   assert.ok(here("discoverMix", "artist:m83", "/library/discover-mix/artist:m83"));
   assert.ok(!here("discoverMix", "artist:m83", "/library/discover-mix/%"));
+  // A genre mix has no page of its own: Home shows it.
+  assert.ok(here("discoverMix", "genre:rock", "/"));
+  assert.ok(!here("discoverMix", "genre:rock", "/library/discover-mix/genre%3Arock"));
 });

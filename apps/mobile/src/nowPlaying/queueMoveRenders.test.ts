@@ -1119,27 +1119,27 @@ test("a drag across Up next's heading lands where the row was dropped (#2804)", 
   });
   // One song: past the 64 dp heading alone, it is right under it.
   assert.deepEqual(await dragged(withAdded(1, 5), "k1000", 40), {
-    move: { key: "k1000", after: null, before: "k3", added: false },
+    move: { key: "k1000", after: null, before: "k3", inside: false },
     top: 64,
   });
   // The context's first joins above it.
   assert.deepEqual(await dragged(withAdded(1, 5), "k3", -120), {
-    move: { key: "k3", after: null, before: "k1000", added: true },
+    move: { key: "k3", after: null, before: "k1000", inside: true },
     top: 0,
   });
   // A long section, dragged from deep in the rest into its middle and the other way.
   const long = withAdded(40, 60);
   assert.deepEqual(await dragged(long, "k52", -(30 * 56 + 64)), {
-    move: { key: "k52", after: "k1019", before: "k1020", added: true },
+    move: { key: "k52", after: "k1019", before: "k1020", inside: true },
     top: 20 * 56,
   });
   assert.deepEqual(await dragged(long, "k1020", 30 * 56 + 64), {
-    move: { key: "k1020", after: "k52", before: "k53", added: false },
+    move: { key: "k1020", after: "k52", before: "k53", inside: false },
     top: 50 * 56 + 64,
   });
   // The same from a list scrolled down, which scrolls on under the finger.
   assert.deepEqual(await dragged(long, "k1020", 30 * 56 + 64, 900), {
-    move: { key: "k1020", after: "k52", before: "k53", added: false },
+    move: { key: "k1020", after: "k52", before: "k53", inside: false },
     top: 50 * 56 + 64,
   });
   // Shuffled, right under the heading changes nothing, so the row goes back.

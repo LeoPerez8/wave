@@ -841,6 +841,7 @@ export {
   detailPath,
   inLibraryStack,
   isDetailPath,
+  libraryPagePath,
   linkPath,
   playlistAddSongsPath,
   tabOfPath,
@@ -1532,6 +1533,7 @@ export { magicBatchLine } from "./magicBatchReport.ts";
 export type { MagicBatchOutcome, MagicBatchReport, MagicSourceCount } from "./magicBatchReport.ts";
 export {
   magicOpenedBy,
+  magicPicksFollowing,
   magicPlay,
   magicPlayLine,
   magicPlaySummary,
@@ -3288,7 +3290,7 @@ export type {
 } from "./albumMenu.ts";
 export type { DownloadSlotAction, DownloadSlotFacts, SlotRow } from "./collectionMenu.ts";
 export type { CollectionKind } from "./itemActions.ts";
-export { mixSectionOfId, mixSeedArtists } from "./discoverMixes.ts";
+export { discoverMixPath, mixSectionOfId, mixSeedArtists } from "./discoverMixes.ts";
 export { downloadJobKind } from "./downloadJobKind.ts";
 export type { DownloadJobKind } from "./downloadJobKind.ts";
 export { downloadListRows, dropDownload, movableGroups } from "./downloadRows.ts";

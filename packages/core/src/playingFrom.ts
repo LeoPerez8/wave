@@ -2,16 +2,16 @@
  * What Now Playing's header says the playing song plays from, and the page a tap on it opens
  * (docs/spec/now-playing.md, "Playing from").
  */
-import { mixSectionOfId } from "./discoverMixes.ts";
+import { discoverMixPath } from "./discoverMixes.ts";
 import { MAGIC_QUEUE_CONTEXT, isMagicQueue, type MagicSession } from "./magicQueue.ts";
-import { isDetailPath, TAB_PATH } from "./navigation.ts";
-import { currentEntry, isAdded, type QueueState } from "./queue.ts";
+import { isDetailPath, libraryPagePath, TAB_PATH } from "./navigation.ts";
+import { currentEntry, linedUpByHand, type QueueState } from "./queue.ts";
 import { recentlyPlayedContext } from "./recentlyPlayed.ts";
 
 /** A page songs play from. */
 export type PlayingFromPage =
-  /** The Library's playlist, artist or genre with that numeric id. */
-  | { readonly kind: "playlist" | "artist" | "genre"; readonly id: string }
+  /** The Library's playlist, artist or genre. */
+  | { readonly kind: "playlist" | "artist" | "genre"; readonly id: number }
   | { readonly kind: "favorites"; readonly id: null }
   /** A smart playlist (a Made for you id). */
   | { readonly kind: "smart"; readonly id: string }
@@ -41,7 +41,7 @@ const contextPage = (state: QueueState, trackId: string): PlayingFromPage | null
     case "playlist":
     case "artist":
     case "genre":
-      return /^\d+$/.test(id) ? { kind, id } : null;
+      return /^\d+$/.test(id) ? { kind, id: Number(id) } : null;
     case "ytArtist":
       if (!id.startsWith(BY_NAME)) return { kind, id };
       return id === BY_NAME ? null : { kind: "ytArtistNamed", id: id.slice(BY_NAME.length) };
@@ -64,8 +64,9 @@ export const playingFrom = (
 ): PlayingFrom | null => {
   const entry = currentEntry(state);
   if (entry === null) return null;
-  if (isAdded(entry)) return { kind: "addedByYou" };
-  // A guest's request, or a song dragged out of the owner's own.
+  // Wherever a drag left it in the Queue: the owner did add it.
+  if (linedUpByHand(entry)) return { kind: "addedByYou" };
+  // A guest's request.
   if (entry.contextIndex === null) return null;
   if (state.context?.kind === MAGIC_QUEUE_CONTEXT) {
     const own =
@@ -79,13 +80,9 @@ export const playingFrom = (
   return page === null ? null : { kind: "page", page };
 };
 
-/** The stack folder of the pages that only the Library stack has. */
-const LIBRARY_PAGES = {
-  smart: "smart",
-  ytPlaylist: "yt-playlist",
-  ytArtist: "yt-artist",
-  discoverMix: "discover-mix",
-} as const;
+/** Whether [pathname] is [path], as it is written or decoded. */
+const isPath = (pathname: string, path: string): boolean =>
+  pathname === path || pathname === decodeURIComponent(path);
 
 /**
  * Whether the screen at [pathname] is [page], so a tap only closes Now Playing over it. A YouTube
@@ -96,20 +93,20 @@ export const isPlayingFromPage = (page: PlayingFromPage, pathname: string): bool
     case "playlist":
     case "artist":
     case "genre":
-      return isDetailPath(pathname, page.kind, Number(page.id));
+      return isDetailPath(pathname, page.kind, page.id);
     case "favorites":
       return (
         pathname === TAB_PATH.favorites || pathname === `${TAB_PATH.library}${TAB_PATH.favorites}`
       );
     case "ytArtistNamed":
       return false;
-    default: {
-      // Genre mixes have no page of their own: Home shows them.
-      if (page.kind === "discoverMix" && mixSectionOfId(page.id) === "genre-mixes")
-        return pathname === TAB_PATH.index;
-      const path = `${TAB_PATH.library}/${LIBRARY_PAGES[page.kind]}/`;
-      // The path showing comes decoded or not.
-      return pathname === path + page.id || pathname === path + encodeURIComponent(page.id);
-    }
+    case "smart":
+      return isPath(pathname, libraryPagePath("smart", page.id));
+    case "ytPlaylist":
+      return isPath(pathname, libraryPagePath("yt-playlist", page.id));
+    case "ytArtist":
+      return isPath(pathname, libraryPagePath("yt-artist", page.id));
+    case "discoverMix":
+      return isPath(pathname, discoverMixPath(page.id));
   }
 };

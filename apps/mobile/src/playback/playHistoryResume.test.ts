@@ -142,7 +142,6 @@ const [playHistory, queue, player, persistence, tracks] = await loadWithStubs<
     "./reloadResume": stubModule(
       `export const onSavePlaceForReload = () => () => {}, takePlayingAtReload = () => null;`,
     ),
-    "./magicSessionStore": stubModule(`export const magicSession = { get: () => null };`),
     "./savedYtTracks": stubModule(`
       export const savedYtQueueTracks = () => globalThis.__playHistoryResume.savedYtTracks;
       export const saveQueueWithTracks = (write, _entries, store) => store.saveQueue(write);

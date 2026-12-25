@@ -312,6 +312,8 @@ export const playbackTextEn = {
   queueCleared: "Queue cleared",
   /** Now Playing's header, over the name of the playlist, artist or mix the song plays from. */
   playingFrom: "Playing from",
+  /** Those two lines as a screen reader says them. */
+  playingFromName: (name: string) => `Playing from ${name}`,
   /** The heading over songs the owner lined up by hand. */
   addedByYou: "Added by you",
   /** That heading's Clear, as a screen reader says it. */

@@ -1,3 +1,4 @@
+import { libraryPagePath, TAB_PATH } from "./navigation.ts";
 import { en, type Catalogue } from "./catalogueEn.ts";
 import { genreFamilyName } from "./genreMixes.ts";
 import { fileUri } from "./fileUri.ts";
@@ -131,6 +132,10 @@ export const genreMixId = (familyKey: string): string => `${GENRE_MIX_ID}${famil
 /** The Discover row a mix (by its seed's [id]) is of: Genre mixes' or Artist mixes'. */
 export const mixSectionOfId = (id: string): MixRowId =>
   id.startsWith(GENRE_MIX_ID) ? "genre-mixes" : "artist-mixes";
+
+/** Where a mix [id] opens: genre mixes have no page of their own, so Home, which shows them. */
+export const discoverMixPath = (id: string): string =>
+  mixSectionOfId(id) === "genre-mixes" ? TAB_PATH.index : libraryPagePath("discover-mix", id);
 
 const FIELD = "\u001f";
 

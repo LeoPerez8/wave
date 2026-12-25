@@ -290,6 +290,7 @@ export const playbackTextPtBr: typeof playbackTextEn = {
   clearUpNext: "Limpar A seguir",
   queueCleared: "Fila limpa",
   playingFrom: "Tocando de",
+  playingFromName: (name) => `Tocando de ${artistPtBr(name)}`,
   addedByYou: "Você colocou",
   clearAddedByYou: "Limpar as músicas que você colocou",
   removedFromQueue: (count) =>

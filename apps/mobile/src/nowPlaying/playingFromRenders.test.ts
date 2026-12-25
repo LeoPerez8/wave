@@ -161,6 +161,8 @@ test("a playlist's name is a link that closes Now Playing and opens it", async (
   assert.deepEqual(lines(), ["Playing from", "Na estrada"]);
   assert.equal(link()?.props["accessibilityRole"], "link");
   assert.equal(link()?.props["accessibilityLabel"], "Playing from Na estrada");
+  // Over the artwork's colours no tone reads for sure: both lines take the header's ink.
+  for (const line of all("words")) assert.deepEqual(line.props["style"], { color: "#ffffff" });
   await tap();
   assert.deepEqual(held.done, [["closeForLink"], ["openPlaylist", 7]]);
 });
