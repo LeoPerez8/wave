@@ -303,6 +303,33 @@ measurement failed, a Worker was deployed between the two runs, or the loop ran 
 doesn't count for or against the switch. `onlyNew` marks what the older watch never did: closing a
 blind spot, and acting on requests over 10 ms for three nights in a row.
 
+## The app speed loop
+
+`app-speed` maps how much of Wave's real use has a trusted speed measurement. It only measures:
+`observing` stays on, and nobody acts on its rounds until the owner starts the improving stage.
+
+- **It reads the logs phones uploaded** in the last `coverage.maxAgeDays` days, from their "Speed
+  since" summaries. It keeps them in `~/.wave/loops/app-speed/logs/` and deletes each once it leaves the
+  window. Its notes show how people use Wave, so they stay in the history. A ticket may have a kind's
+  or a screen's share of all use and its coverage, nothing by phone or by person.
+- **An interaction's value is its p90 as a percentage of its budget** (`TIMING_BUDGETS` in Core), so
+  100 is the line. A screen's is the p90 until its content shows. A summary has only its own median and
+  p90, so the p90 over all of them is an estimate. Every phone has the same say in it.
+- **An item is covered** with 30 timings from three phones, one of them slower than Samsung's S
+  series (`SLOWER` in `report.ts`; add a model there when one appears). A phone needs three timings of
+  an item to count for it. A screen needs ten summaries, since one doesn't say how many
+  openings it holds. Its value is then the p90 of their own p90s, which reads high.
+- **The emulator never covers an item.** The notes list what only it measures (`ON_EMULATOR`).
+- **The window spans many releases,** which `versions` gives as one range. The value says how Wave
+  has been, not what a change did. An A/B on the emulator says that (`docs/agents/emulator-checks.md`).
+- **Screens come from the router's files** on each run, so a new one is uncovered at once. A page the
+  tabs' stacks repeat is one screen. A new kind of interaction needs its line in the inventory, and a
+  test asks for it.
+- **The weights** are out of 1,000 interactions, each phone's share of use counting the same. The
+  screens together weigh what the interactions that open one do. Launch, playlist import and the
+  time from play to sound weigh at least 30 each. `node scripts/loops/app-speed/measure.ts
+--inventory` prints them from today's logs.
+
 ## CI quality
 
 `scripts/loops/ci-quality/` puts small bugs in every package whose tests run in Node, one at a time,
