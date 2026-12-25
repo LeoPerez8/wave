@@ -90,3 +90,35 @@ export const backToCurrentSong = (
   if (scroll < start - AT_START) return "down";
   return scroll > start + listHeight ? "up" : null;
 };
+
+/** The Queue's sticky headings in its list, each [height] tall, tops in dp. */
+export type QueueHeads = {
+  readonly scroll: number;
+  readonly height: number;
+  /** The heading Up Next opens with. */
+  readonly first: number;
+  /** The one under "Added by you", when that section has songs after it. */
+  readonly second: number | null;
+  /** How far a dragged row moves the second one aside. */
+  readonly shift: number;
+};
+
+/**
+ * Where a heading of the Queue stands while a drag moves the second one aside: how far that is
+ * from where the list puts it ([offset]), and its top on the list ([top]), negative while the
+ * second one pushes the first out. The list sticks and pushes both from where they rest, so on
+ * its own the second would slide off the top, or over the first, as it steps aside.
+ */
+export const queueHead = (
+  which: "first" | "second",
+  { scroll, height, first, second, shift }: QueueHeads,
+): { readonly offset: number; readonly top: number } => {
+  "worklet";
+  const at = (aside: number): number => {
+    if (which === "second") return Math.max((second ?? first) + aside, scroll);
+    const stuck = Math.max(first, scroll);
+    return second === null ? stuck : Math.min(stuck, second + aside - height);
+  };
+  const stands = at(shift);
+  return { offset: stands - at(0), top: stands - scroll };
+};

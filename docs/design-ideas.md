@@ -243,6 +243,25 @@ words). The split keeps the product decisions and the glossary, drops what only 
 and leaves the references to it across the repo (about 550 files) as they are: `docs/spec.md` stays
 as an index that resolves a section, a bold lead or a story's number to its file.
 
+## Round 8 (2026-12-24, Now Playing, Queue and Related)
+
+| Idea                                          | Verdict                  | Notes                                                                                                       |
+| --------------------------------------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| Now Playing: a thumb down for Dislike         | Accepted (#2801)         | Outlined to dislike, filled on a disliked song. The circle with a minus read as "remove".                   |
+| Now Playing: new default buttons              | Accepted (#2801)         | Footer: Lyrics, Add to Playlist, Download, Dislike, Queue. Repeat left of Previous, Shuffle right of Next.  |
+| Now Playing: names under the footer's buttons | Not taken                | The icon alone.                                                                                             |
+| Now Playing: the cover edge to edge           | Rejected                 | Compared on the canvas with several albums. It crops the text on covers and looks washed out in light mode. |
+| Now Playing: the lyric line on the scrubber   | Not taken                |                                                                                                             |
+| Now Playing: "Playing from" in the header     | Accepted (#2803)         |                                                                                                             |
+| Queue: Up Next split by where songs came from | Accepted in part (#2804) | Only an "Added by you" section, no other divisions.                                                         |
+| Queue: the next song with two swaps           | Not taken                |                                                                                                             |
+| Queue: choosing what comes next               | Not taken                |                                                                                                             |
+| Queue: a History that recovers songs          | Not taken                |                                                                                                             |
+| Related: New first                            | Not taken                | Related stays as it is.                                                                                     |
+| Related: the artist in place                  | Not taken                |                                                                                                             |
+| Related: a trail                              | Not taken                |                                                                                                             |
+| Related: Library fallback                     | Not taken                |                                                                                                             |
+
 ## Ideas from @LeoPerez8 (2026-12-20, pending evaluation)
 
 - Automatically sync liked songs and playlists with YouTube Music.

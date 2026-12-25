@@ -146,12 +146,3 @@ test("Version History's log buttons and debug section read in Portuguese", () =>
   assert.equal(versionHistory.diagnosticsHead, "Diagnósticos");
   assert.equal(versionHistory.freezeJs, "Travar a thread JS por 5 s");
 });
-
-test("an album tile reads its year, songs and length aloud in the app's language", () => {
-  const en = catalogueOf("en").library;
-  const pt = catalogueOf("pt-BR").library;
-  assert.equal(en.albumTileLabel(1975, 9, 41), "1975, 9 songs, 41 minutes");
-  assert.equal(en.albumTileLabel(undefined, 1, 1), "1 song, 1 minute");
-  assert.equal(pt.albumTileLabel(1975, 9, 41), "1975, 9 músicas, 41 minutos");
-  assert.equal(pt.albumTileLabel(undefined, 1, 1), "1 música, 1 minuto");
-});

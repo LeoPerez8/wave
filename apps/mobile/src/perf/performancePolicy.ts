@@ -13,21 +13,21 @@ export interface Exception {
   };
 }
 export const LIBRARY_SEEDS = [
-  "library/LibraryStore.ts#playlistRecommendationInput",
+  "library/playlistStore.ts#playlistRecommendationInput",
   "library/playlistRecommendationSource.ts#playlistRecommendationInput",
   "library/playlistRecommendationInputs.ts#sharePlaylistRecommendationInputs",
   "library/playlistRecommendationInputs.ts#observePlaylistRecommendationInputs",
-  "library/LibraryStore.ts#listSongs",
-  "library/LibraryStore.ts#matchingSong",
-  "library/LibraryStore.ts#matchingSongs",
-  "library/LibraryStore.ts#mixSongs",
-  "library/LibraryStore.ts#mixArtists",
-  "library/LibraryStore.ts#mixSongsInOrder",
-  "library/LibraryStore.ts#mixArtistsInOrder",
-  "library/LibraryStore.ts#listArtists",
-  "library/LibraryStore.ts#tasteHistory",
-  "library/LibraryStore.ts#countedListening",
-  "library/LibraryStore.ts#countedListeningPage",
+  "library/songStore.ts#listSongs",
+  "library/songStore.ts#matchingSong",
+  "library/songStore.ts#matchingSongs",
+  "library/mixStore.ts#mixSongs",
+  "library/mixStore.ts#mixArtists",
+  "library/mixStore.ts#mixSongsInOrder",
+  "library/mixStore.ts#mixArtistsInOrder",
+  "library/collectionStore.ts#listArtists",
+  "library/tasteStore.ts#tasteHistory",
+  "library/statsStore.ts#countedListening",
+  "library/statsStore.ts#countedListeningPage",
   "@wave/client/db/stats.ts#countedListening",
   "@wave/client/db/stats.ts#countedListeningPage",
   "stats/Stats.ts#recaps",
@@ -118,64 +118,64 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
     howOften: "Once per canvas page load with a targeted ?state= scenario; never on the phone.",
     reason:
       "The browser canvas picks a scenario's target row with Core's canvasTarget; src/canvas never reaches an Android bundle (scripts/canvas/androidBundle.test.ts).",
-    capabilities: ["library/LibraryStore.ts#listArtists", "library/LibraryStore.ts#listSongs"],
+    capabilities: ["library/collectionStore.ts#listArtists", "library/songStore.ts#listSongs"],
   },
   "canvas/scenarios.tsx#CANVAS_SCENARIOS": {
     howOften: "Once per canvas page load of ?state=sort-card-open; never on the phone.",
     reason:
       "The browser canvas's Sort scenario checks whether Songs has its Sort button; src/canvas never reaches an Android bundle.",
-    capabilities: ["library/LibraryStore.ts#listSongs"],
+    capabilities: ["library/songStore.ts#listSongs"],
   },
   "canvas/selectionScenarios.ts#DRAG_SELECT_SCENARIOS": {
     howOften:
       "Once per canvas page load of a ?state=drag-check, drag-uncheck or drag-autoscroll; never on the phone.",
     reason:
       "The browser canvas checks whether Songs has rows to drag over (an empty Library shows its first run); src/canvas never reaches an Android bundle.",
-    capabilities: ["library/LibraryStore.ts#listSongs"],
+    capabilities: ["library/songStore.ts#listSongs"],
   },
   "canvas/selectionScenarios.ts#DRAG_SELECT_PAGE_SCENARIOS": {
     howOften: "Once per canvas page load of ?state=drag-playlist; never on the phone.",
     reason:
       "The browser canvas builds the drag-select sample playlist from the Library's first songs; src/canvas never reaches an Android bundle.",
-    capabilities: ["library/LibraryStore.ts#listSongs"],
+    capabilities: ["library/songStore.ts#listSongs"],
   },
   "canvas/selectionScenarios.ts#PLAYLIST_PRESENCE_SCENARIOS": {
     howOften: "Once per canvas page load of a ?state=playlist-* scenario; never on the phone.",
     reason:
       "The browser canvas builds Add to Playlist's sample playlists from the Library's first songs (and its longest title); src/canvas never reaches an Android bundle.",
-    capabilities: ["library/LibraryStore.ts#listSongs"],
+    capabilities: ["library/songStore.ts#listSongs"],
   },
   "canvas/kindCards.tsx#showKindCards": {
     howOften: "Once per canvas page load of ?state=kind-cards; never on the phone.",
     reason:
       "The browser canvas draws the kind cards over the Library's albums, artists, songs and playlists; only the artist and song lists are whole-Library capabilities. src/canvas never reaches an Android bundle.",
-    capabilities: ["library/LibraryStore.ts#listArtists", "library/LibraryStore.ts#listSongs"],
+    capabilities: ["library/collectionStore.ts#listArtists", "library/songStore.ts#listSongs"],
   },
   "canvas/artistInLibraryFixture.ts#canvasArtistPage": {
     howOften:
       "Once per canvas page load of an artist tabs scenario (?state=artist-tabs-in-library, yt-artist-tabs and the rest); never on the phone.",
     reason:
       "The browser canvas picks the streamed songs it adds to an artist's YT Music page from other artists' Library songs. src/canvas never reaches an Android bundle.",
-    capabilities: ["library/LibraryStore.ts#listSongs"],
+    capabilities: ["library/songStore.ts#listSongs"],
   },
   "canvas/globalChartFixture.ts#canvasGlobalChart": {
     howOften:
       "Once per canvas page load with YT Music on and no chart kept (Global top's scenarios); never on the phone.",
     reason:
       "The browser canvas answers the native global chart read with a spread of the snapshot's songs, one per artist. src/canvas never reaches an Android bundle.",
-    capabilities: ["library/LibraryStore.ts#listSongs"],
+    capabilities: ["library/songStore.ts#listSongs"],
   },
   "canvas/otherOrbitsFixture.ts#otherOrbitsFixture": {
     howOften: "Once per canvas page load of an ?state=other-orbits scenario; never on the phone.",
     reason:
       "The browser canvas picks the made-up people's songs from the Library's, one per album with a cover. src/canvas never reaches an Android bundle.",
-    capabilities: ["library/LibraryStore.ts#listSongs"],
+    capabilities: ["library/songStore.ts#listSongs"],
   },
   "canvas/partyScenarios.ts#requestable": {
     howOften: "Once per canvas page load of a ?state=party-* scenario; never on the phone.",
     reason:
       "The browser canvas picks the songs its made-up guests request from the Library's, with covers and away from the queue. src/canvas never reaches an Android bundle.",
-    capabilities: ["library/LibraryStore.ts#listSongs"],
+    capabilities: ["library/songStore.ts#listSongs"],
   },
   "library/playlistSuggestionsVisit.ts#phoneHost": {
     howOften:
@@ -205,7 +205,7 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
       "A kept filled import prepares download membership after settlement; source SQL is indivisible, indexing and per-entry matching yield. Actual store coverage: startupJobs.test.ts.",
     capabilities: [
       "../../../packages/core/src/ytMusic.ts#libraryImportFinderSteps",
-      "library/LibraryStore.ts#listSongs",
+      "library/songStore.ts#listSongs",
     ],
   },
   "library/ytLibraryImport.ts#buildLibraryIndex": {
@@ -220,14 +220,14 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
       "Once per requested period and source version, in pages of at most 512 events per free turn.",
     reason:
       "The sole listening source seam reads at most 512 raw events by indexed keyset per cancellable free turn, shared by availability and explicit Recap stories. Core retains all local calendar policy. recapAvailability.test.ts verifies real SQL bounds and semantic equality.",
-    capabilities: ["library/LibraryStore.ts#countedListeningPage"],
+    capabilities: ["library/statsStore.ts#countedListeningPage"],
   },
   "stats/statsLive.ts#readRecapAvailability": {
     howOften:
       "Once per changed history/calendar version: every page on the first read, then only the pages a write may have touched (#1622), at most 512 events per free turn.",
     reason:
       "Recap availability keeps each history page's totals between reads and re-reads from the first page a write dropped, by the same indexed keyset per cancellable free turn. recapAvailabilityWrites.test.ts verifies the page reads per write and equality with a full read.",
-    capabilities: ["library/LibraryStore.ts#countedListeningPage"],
+    capabilities: ["library/statsStore.ts#countedListeningPage"],
   },
   "stats/recapAvailabilityLive.ts#getRecapAvailability": {
     howOften:
@@ -267,14 +267,14 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
       "Once per Discover Magic Queue tile press; the indexed query returns one matching song.",
     reason:
       "The explicit start uses the indexed recording match to resolve its picked stream to a Library file before playback, while keeping the session seeded by the stream. The matchingSong.test.ts fixture checks the indexed query returns fewer than ten rows in a 1,000-track Library.",
-    capabilities: ["library/LibraryStore.ts#matchingSong"],
+    capabilities: ["library/songStore.ts#matchingSong"],
   },
   "madeForYou/globalChart.ts#readChartCopies": {
     howOften:
       "Once per kept global chart (at most weekly) when Home or Global top's page first reads it, and again after a Library change while either is in sight (at most every 1.5 s); and, with YT Music on, once when Android Auto first lists, opens or plays a smart playlist after a Library change, a new local day or a change of the other sources (`madeForYouNow` keeps its last answer otherwise).",
     reason:
       "Global top's 50 chart rows are matched to their Library recordings in one indexed read on match_title, like a mix build's radio songs, beside one read of the songs downloaded from those videos; the read returns at most a few rows per title, off the JS thread. Covered by the matchingSong.test.ts fixture's indexed-query bound.",
-    capabilities: ["library/LibraryStore.ts#matchingSongs"],
+    capabilities: ["library/songStore.ts#matchingSongs"],
   },
   "home/mixBuildLibrary.ts#readMixBuildLibrary": {
     howOften:
@@ -282,9 +282,9 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
     reason:
       "The cold mix build reads the Library's songs and artists whole, one read each off the JS thread (#1348, #1351), and matches all of a build's radio songs to their Library recordings in one indexed read; its steps take Home-only turns. Covered by library/databaseTests/homeMixReads.test.ts and home/mixBuildLibrary.test.ts.",
     capabilities: [
-      "library/LibraryStore.ts#mixSongs",
-      "library/LibraryStore.ts#mixArtists",
-      "library/LibraryStore.ts#matchingSongs",
+      "library/mixStore.ts#mixSongs",
+      "library/mixStore.ts#mixArtists",
+      "library/songStore.ts#matchingSongs",
     ],
   },
   "home/mixInputs.ts#readRows": {
@@ -292,10 +292,7 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
       "On the first read of Home's mix inputs, and after a Library change (a scan, a deleted or edited song): plays and playlist edits keep the songs and artists read (#1553).",
     reason:
       "Home's mix inputs read each source whole, one read off the JS thread (#1348, #1351), so a build's read count doesn't grow with the Library; SQLite orders the songs and artists, and the song list read since the last write is taken with only its genre tags read (#1588); summing runs in 8 ms steps. Covered by library/databaseTests/homeMixReads.test.ts, keptMixInputs.test.ts and db/mixInputs.test.ts.",
-    capabilities: [
-      "library/LibraryStore.ts#mixSongsInOrder",
-      "library/LibraryStore.ts#mixArtistsInOrder",
-    ],
+    capabilities: ["library/mixStore.ts#mixSongsInOrder", "library/mixStore.ts#mixArtistsInOrder"],
   },
   "home/mixInputs.ts#readMixInputsAfter": {
     howOften:
@@ -309,7 +306,7 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
       "Once per current queue recording when playback identity is first read or that entry changes.",
     reason:
       "The targeted lookup resolves the current streamed song to its Library recording for playback identity; it reads one indexed match rather than the Library song list. Covered by playingIds.test.ts.",
-    capabilities: ["library/LibraryStore.ts#matchingSong"],
+    capabilities: ["library/songStore.ts#matchingSong"],
   },
   "home/discoverMixes.ts#useLibraryTracks": {
     howOften:
@@ -344,22 +341,27 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
       "Once per shared query source version while followed; all active readers share the result.",
     reason:
       "Shared query definitions, used by the visible Library lists and background search index.",
-    capabilities: ["library/LibraryStore.ts#listArtists"],
+    capabilities: ["library/collectionStore.ts#listArtists"],
   },
   "library/hooks.ts#listSongs": {
     howOften:
       "Once per shared query source version while followed; all active readers share the result.",
     reason:
       "Shared query definitions, used by the visible Library lists and background search index.",
-    capabilities: ["library/LibraryStore.ts#listSongs"],
+    capabilities: ["library/songStore.ts#listSongs"],
   },
-  "library/LibraryStore.ts#make": {
+  "library/tasteStore.ts#tasteStore": {
+    howOften:
+      "Service construction registers effects without reading; callers determine each execution frequency.",
+    reason: "The store implements taste history.",
+    capabilities: ["@wave/client/db/taste.ts#tasteHistory"],
+  },
+  "library/statsStore.ts#statsStore": {
     howOften:
       "Service construction registers effects without reading; callers determine each execution frequency.",
     reason:
-      "The store implements taste history and bounded counted-listening pages. Its legacy whole-history driver remains a compatibility/control capability only; production Stats callers must use the separately inventoried bounded seam.",
+      "The store implements bounded counted-listening pages. Its legacy whole-history driver remains a compatibility/control capability only; production Stats callers must use the separately inventoried bounded seam.",
     capabilities: [
-      "@wave/client/db/taste.ts#tasteHistory",
       "@wave/client/db/stats.ts#countedListening",
       "@wave/client/db/stats.ts#countedListeningPage",
     ],
@@ -369,12 +371,12 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
       "Once when automatic release lookup first needs the Library and again after a broad invalidation. Small changes read only the affected tracks.",
     reason:
       "The background release lookup (#939) covers every Library song, so it needs the whole list to find the songs due; a network or preference change reuses the kept list. Actual coverage: releaseDates.test.ts.",
-    capabilities: ["library/LibraryStore.ts#listSongs"],
+    capabilities: ["library/songStore.ts#listSongs"],
   },
   "library/playlistImports.ts#listLibrary": {
     howOften: "Once per explicit playlist import or resumed import preparation.",
     reason: "An explicit playlist import matches entries against the Library before saving.",
-    capabilities: ["library/LibraryStore.ts#listSongs"],
+    capabilities: ["library/songStore.ts#listSongs"],
   },
 
   "playback/ActionsMenu.tsx#usePlaylistDownloadEntries": {
@@ -1045,37 +1047,36 @@ export const OPENING_REQUESTS: Record<string, Exception> = {
  * separate from whole-source debts so paging cannot silently return to an opening.
  */
 export const TASTE_SOURCE_SEEDS = [
-  "mixSongsPage",
-  "tasteArtistsPage",
-  "tastePlaysPage",
-  "tasteFavoritesPage",
-  "tasteFavoritesWithoutFile",
-  "tasteDownloadsPage",
-  "tasteRevision",
-].map((name) => `library/LibraryStore.ts#${name}`);
+  "library/mixStore.ts#mixSongsPage",
+  ...[
+    "tasteArtistsPage",
+    "tastePlaysPage",
+    "tasteFavoritesPage",
+    "tasteFavoritesWithoutFile",
+    "tasteDownloadsPage",
+    "tasteRevision",
+  ].map((name) => `library/tasteStore.ts#${name}`),
+];
 export const TASTE_SOURCES: Record<string, Exception> = {
   "playback/tasteDerivation.ts#tasteLibraryRows": {
     reason:
       "The taste derivation seeks at most 128 songs and identity-only artists per turn; sorting/mapping of the copy uses canonical runSteps. Taste-source stamps discard writes. Covered by tasteDerivation.test.ts and tasteSnapshot.test.ts.",
-    capabilities: [
-      "library/LibraryStore.ts#mixSongsPage",
-      "library/LibraryStore.ts#tasteArtistsPage",
-    ],
+    capabilities: ["library/mixStore.ts#mixSongsPage", "library/tasteStore.ts#tasteArtistsPage"],
   },
   "playback/tasteDerivation.ts#readTasteHistory": {
     reason:
       "Shared background taste walks chronological plays and raw favorite/download cursors, including empty decoded pages, at most 128 rows per turn; the favorites without a file, bounded by the account's favorites limit, are one read on their own turn. Covered by tasteDerivation.test.ts and db/mixInputs.test.ts.",
     capabilities: [
-      "library/LibraryStore.ts#tastePlaysPage",
-      "library/LibraryStore.ts#tasteFavoritesPage",
-      "library/LibraryStore.ts#tasteFavoritesWithoutFile",
-      "library/LibraryStore.ts#tasteDownloadsPage",
+      "library/tasteStore.ts#tastePlaysPage",
+      "library/tasteStore.ts#tasteFavoritesPage",
+      "library/tasteStore.ts#tasteFavoritesWithoutFile",
+      "library/tasteStore.ts#tasteDownloadsPage",
     ],
   },
   "playback/tasteDerivation.ts#tasteSnapshot": {
     reason:
       "Constant-size before/after stamps of taste-source writes protect yielding source walks without holding a transaction across scheduler turns; after three discarded walks the last runs in one task (ti's synchronous read), so a write storm can't livelock it. Covered by tasteSnapshot.test.ts and tasteDerivation.test.ts.",
-    capabilities: ["library/LibraryStore.ts#tasteRevision"],
+    capabilities: ["library/tasteStore.ts#tasteRevision"],
   },
 };
 
@@ -1331,6 +1332,10 @@ export const OWN_PRESS: Record<string, Exception> = {
   },
   "nowPlaying/PlayerView.tsx#MetaLink": {
     reason: "Now Playing's artist and album links: text with the link role.",
+  },
+  "nowPlaying/PlayingFrom.tsx#PlayingFrom": {
+    reason:
+      "The two lines over the player that name what the song plays from and open its page (#2803): text with the link role.",
   },
   "catalog/AlbumBackCover.tsx#ArtistLine": {
     reason: "An album page's artist line is a link to the artist.",

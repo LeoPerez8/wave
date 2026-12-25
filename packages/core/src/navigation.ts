@@ -64,6 +64,13 @@ export const linkPath = (from: string, path: string): string => {
     : `${TAB_PATH[sectionTabOf(from) ?? "library"]}${inside}`;
 };
 
+/** The pages only the Library stack has, by the folder they live in. */
+export type LibraryPage = "smart" | "yt-album" | "yt-playlist" | "yt-artist" | "discover-mix";
+
+/** The path of [page] [id], always on the Library stack. */
+export const libraryPagePath = (page: LibraryPage, id: string): string =>
+  `${TAB_PATH.library}/${page}/${encodeURIComponent(id)}`;
+
 /** The Add Songs child route on the same stack as the playlist page. */
 // not UI text: a route path
 export const playlistAddSongsPath = (from: string, id: number): string =>

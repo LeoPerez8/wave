@@ -5,8 +5,12 @@ import {
   dragInGroup,
   reorderGridShift,
   reorderGridTarget,
+  reorderLanding,
   reorderScrollSpeed,
   reorderShift,
+  reorderSlot,
+  reorderSlotTarget,
+  reorderSlotTop,
   reorderTarget,
   withinDragGroup,
 } from "./index.ts";
@@ -77,6 +81,52 @@ describe("reorderShift", () => {
   test("dragging row 3 up to 1 moves rows 1 and 2 down one place, and no others", () => {
     const shifts = [0, 1, 2, 3, 4].map((index) => reorderShift({ index, from: 3, to: 1 }));
     assert.deepEqual(shifts, [0, 1, 1, 0, 0]);
+  });
+});
+
+describe("a drag across a heading between the rows", () => {
+  // 56 dp rows a b | c d e, the 64 dp heading at 112 and c at 176.
+  const heading = { at: 2, height: 64 };
+  const drag = { rowHeight, count: 5, heading, landsUnder: true };
+  const land = (from: number, top: number, landsUnder = true) => {
+    const slot = reorderSlot(from, heading);
+    const to = reorderSlotTarget({ ...drag, top, from: slot, landsUnder });
+    const move = { from: slot, to, heading };
+    return { ...reorderLanding(move), top: reorderSlotTop({ ...move, rowHeight }) };
+  };
+
+  test("a row that hasn't moved stays in its slot, on either side", () => {
+    for (const [index, top] of [0, 56, 176, 232, 288].entries())
+      assert.deepEqual(land(index, top), { index, below: index >= 2, top });
+  });
+
+  test("a row from above passes the heading once its bottom passes the heading's middle", () => {
+    assert.deepEqual(land(1, 87), { index: 1, below: false, top: 56 });
+    assert.deepEqual(land(1, 88), { index: 1, below: true, top: 120 });
+    assert.deepEqual(land(0, 88), { index: 1, below: true, top: 120 });
+    // Then c, at 120 to 176 once the heading stepped aside, by its middle.
+    assert.deepEqual(land(1, 149), { index: 2, below: true, top: 176 });
+    assert.deepEqual(land(1, 1000), { index: 4, below: true, top: 288 });
+  });
+
+  test("a row from above that can't land right under the heading waits for the row below", () => {
+    assert.deepEqual(land(1, 147, false), { index: 1, below: false, top: 56 });
+    assert.deepEqual(land(1, 149, false), { index: 2, below: true, top: 176 });
+  });
+
+  test("a row from below goes above the heading only once it passes the last row there", () => {
+    assert.deepEqual(land(3, 180), { index: 2, below: true, top: 176 });
+    assert.deepEqual(land(2, 85), { index: 2, below: true, top: 176 });
+    assert.deepEqual(land(2, 83), { index: 1, below: false, top: 56 });
+    assert.deepEqual(land(4, -500), { index: 0, below: false, top: 0 });
+  });
+
+  test("with no heading, slots are indexes", () => {
+    assert.equal(reorderSlot(3, null), 3);
+    const plain = { ...drag, heading: null, from: 1 };
+    assert.equal(reorderSlotTarget({ ...plain, top: 85 }), 2);
+    assert.equal(reorderSlotTarget({ ...plain, top: 1000 }), 4);
+    assert.equal(reorderSlotTop({ from: 1, to: 3, heading: null, rowHeight }), 168);
   });
 });
 

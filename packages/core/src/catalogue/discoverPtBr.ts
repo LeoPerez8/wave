@@ -54,15 +54,9 @@ export const discoverPtBr: typeof discoverEn = {
   goneTitle: "Este mix não existe mais",
   goneMessage: "O Início tem os mixes de hoje enquanto o YT Music estiver ativado.",
   settings: "Ajustes de Descobrir",
-  settingsNeedsYtMusic: "Ajustes de Descobrir, requer o YT Music",
   newMusic: "Músicas novas",
-  genreFaithfulness: "Fidelidade ao gênero",
   popularity: "Popularidade",
   moodNote: "O humor ajusta a Fila Mágica. O DJ tem o seu próprio.",
-  faithfulnessNote:
-    "Mesmos gêneros exclui os gêneros conhecidos sem relação. Próximos, Equilibrado e Vizinhos os reduzem menos a cada passo. Explorar ignora o gênero. Gêneros desconhecidos sempre ficam.",
-  mobileFaithfulnessNote:
-    "Mesmos gêneros exclui gêneros diferentes dos Mixes de artistas e da Fila Mágica. Próximos, Equilibrado e Vizinhos dão menos prioridade a eles. Explorar ignora o gênero. Mixes de gêneros sempre ficam dentro do próprio gênero.",
   levels: {
     0: "Só conhecidas",
     1: "Quase só conhecidas",

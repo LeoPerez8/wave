@@ -81,7 +81,6 @@ export const looksEn = {
   updateWithCurrent: "Update with Current Appearance",
   rename: "Rename",
   renameTitle: "Rename Look",
-  renamed: (name: string) => `Renamed ${name}`,
   undo: "Undo",
   /** A community Look's menu. */
   byAuthor: (author: string) => `by ${author}`,
@@ -92,7 +91,6 @@ export const looksEn = {
   /** The gallery. */
   communityLooks: "Community Looks",
   seeAll: "See All",
-  by: (author: string) => `By ${author}`,
   communityLook: (name: string, author: string | null) =>
     author === null ? `Look, ${name}` : `Look, ${name}, by ${author}`,
   communityHint: "Previews it.",

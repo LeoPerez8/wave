@@ -126,8 +126,6 @@ export const en = {
     removeFromQueue: (title: string) => `Remove “${title}” from the Queue`,
   },
   desktopLibrary: {
-    refresh: "Refresh",
-    refreshKey: "F5",
     unavailableFolder: "Unavailable folder",
     driveDisconnected: "The drive isn't connected. Reconnect it and try again.",
     actionFailed: "Couldn't complete that action. Try again.",
@@ -253,7 +251,6 @@ export const en = {
     hideFailed: "Couldn't hide this release. Try again.",
     hide: "Hide",
     goToArtist: "Go to Artist",
-    addToPlaylist: "Add to Playlist",
     today: "Today",
     yesterday: "Yesterday",
     daysAgo: (days: number) => `${days} days ago`,

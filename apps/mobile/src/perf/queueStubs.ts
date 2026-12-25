@@ -34,6 +34,9 @@ export const queueStubs: Readonly<Record<string, string>> = {
   "./notificationStarState": stubModule(
     `export const notificationStarred = { get: () => false, subscribe: () => () => {} };`,
   ),
+  "./magicSessionStore": stubModule(
+    `export const magicSession = { get: () => null }, saveMagicSession = () => {};`,
+  ),
   "react-native": stubModule(
     `export const AppState = { currentState: "active", addEventListener: () => ({ remove() {} }) };`,
   ),
