@@ -73,6 +73,8 @@ interface Harness {
   crossfadesMounted: number;
   orbit: readonly MagicQueueSeed<PlayableSongRow>[];
   artistRenders: number;
+  /** What each row offers Home's pull. */
+  offered: Map<string, { run: () => void } | undefined>;
   redrawPlaylists?: () => void;
   redrawOrbit?: () => void;
   lastScrollHandler: ((event: { contentOffset: { x: number } }) => void) | null;
@@ -96,6 +98,7 @@ const harness: Harness = {
   crossfadesMounted: 0,
   orbit: [],
   artistRenders: 0,
+  offered: new Map(),
   lastScrollHandler: null,
 };
 Object.assign(globalThis, { [HARNESS]: harness });
@@ -269,7 +272,9 @@ const [{ HomeDiscoverRowsProvider, HomeSection }] = await loadWithStubs<
     `export const DiscoverMixesSkeleton = () => { ${shared}.artistRenders++; return null; };`,
   ),
   "./DjCard": noop("DjCard"),
-  "./HomeRefreshControl": stubModule(`export const useHomeRefresh = () => {};`),
+  "./HomeRefreshControl": stubModule(
+    `export const useHomeRefresh = (id, refresh) => { ${shared}.offered.set(id, refresh); };`,
+  ),
   "./discoverRefresh": stubModule(`export const discoverRefreshAccessibility = () => ({});`),
   "./magicQueueSection": stubModule(`
     export const startMagicQueueFrom = () => {};
@@ -464,6 +469,29 @@ test("MagicQueueRow stages first-frame tiles, ignores subpixel onLayout rounding
   } finally {
     act(() => renderer?.unmount());
     clock.restore();
+  }
+});
+
+test("pulling Home down draws every Magic Queue page again, whichever is in sight, with no toast", () => {
+  const clock = frameClock();
+  const asked: unknown[][] = [];
+  harness.magicQueue = {
+    shown: { kind: "pages", pages: initialPages },
+    refresh: (...asks) => void asked.push(asks),
+  };
+  let renderer: ReactTestRenderer | undefined;
+  try {
+    act(() => {
+      renderer = create(renderDiscoverRow("magic-queue"));
+    });
+    clock.drain();
+    act(() => harness.lastScrollHandler!({ contentOffset: { x: harness.width } }));
+    act(() => harness.offered.get("magic-queue")!.run());
+    assert.deepEqual(asked, [["all", false]]);
+  } finally {
+    act(() => renderer?.unmount());
+    clock.restore();
+    harness.magicQueue = { shown: { kind: "pages", pages: initialPages }, refresh: () => {} };
   }
 });
 

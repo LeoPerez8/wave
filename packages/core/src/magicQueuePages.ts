@@ -78,14 +78,17 @@ const POPULARITY_LEAN = 4;
  */
 export const MAGIC_QUEUE_SAMPLE = 4 * MAGIC_QUEUE_PAGES * MAGIC_QUEUE_PICKS;
 
-/** What the pages are drawn as: fresh, keeping the pages shown, or the page at [index] drawn again. */
+/**
+ * What the pages are drawn as: fresh, keeping the pages shown, or drawn again: the page at [index],
+ * or all of them.
+ */
 export type MagicQueuePagesPlan =
   | { readonly kind: "fresh" }
   | { readonly kind: "keep"; readonly pages: readonly (readonly MagicQueueSeedId[])[] }
   | {
       readonly kind: "redraw";
       readonly pages: readonly (readonly MagicQueueSeedId[])[];
-      readonly index: number;
+      readonly index: number | "all";
     };
 
 /**
@@ -141,12 +144,12 @@ export interface MagicQueueShortlist {
   /** Every song it holds, the pages' included: `magicQueuePages` asks for their artists. */
   readonly ids: readonly MagicQueueSeedId[];
   readonly left: Left;
-  /** The songs of the page drawn again, which it takes back when [left] runs short. */
+  /** The songs of the pages drawn again, taken back when [left] runs short. */
   readonly back: Left;
   /** The pages shown, null in the place of a song that left the pool. */
   readonly pages: readonly (readonly (MagicQueueSeedId | null)[])[];
-  /** The page drawn again, or null when every place left empty is filled. */
-  readonly index: number | null;
+  /** The page drawn again, or all of them; null when every place left empty is filled. */
+  readonly index: number | "all" | null;
   readonly level: DiscoverMixLevel;
   readonly isNew: (id: MagicQueueSeedId) => boolean;
 }
@@ -267,7 +270,8 @@ export const magicQueueShortlist = (
     ids.filter((id) => !shown.has(id)),
     pool.videoSample,
   );
-  const back = leftOf(index === null ? [] : (pages[index] ?? []).filter((id) => id !== null));
+  const again = index === null ? [] : index === "all" ? pages.flat() : (pages[index] ?? []);
+  const back = leftOf(again.filter((id) => id !== null));
   const drawn = [...left.fresh, ...left.familiar].map(({ id }) => id);
   return { ids: [...shown, ...drawn], left, back, pages, index, level: draw.level, isNew };
 };
@@ -327,7 +331,7 @@ const takeApart = (
  * the pool no longer fills takes the later pages' songs before any page is left
  * out, so the pages that stay keep their places. A page drawn again takes songs
  * no page shows, then its own back to stay full; the other pages stay as they
- * are. [artistsOf] names the artists of the shortlist's songs (its `ids`); a
+ * are. All pages drawn again do the same together. [artistsOf] names the artists of the shortlist's songs (its `ids`); a
  * song it lacks couldn't be read and is on no page. [taste] leans the pick
  * (`tasteLean`); without one, a draw goes by Popularity alone.
  */
@@ -382,8 +386,13 @@ export const magicQueuePages = (
   };
   if (index === null)
     return shown(Array.from({ length: MAGIC_QUEUE_PAGES }, (_, place) => fill(pages[place] ?? [])));
-  // The page's own songs back are filled after the others', so they only make up a shortfall.
-  const again = fill(fill([]), candidates(back));
+  // The songs taken back are filled after the others, so they only make up a shortfall.
+  const returned = candidates(back);
+  if (index === "all") {
+    const drawn = Array.from({ length: MAGIC_QUEUE_PAGES }, () => fill([]));
+    return shown(drawn.map((page) => fill(page, returned)));
+  }
+  const again = fill(fill([]), returned);
   return pages.map((page, place) => (place === index ? again : page.filter((id) => id !== null)));
 };
 

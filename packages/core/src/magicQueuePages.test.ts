@@ -92,7 +92,7 @@ const redraw = (
   pool: MagicQueuePagesPool,
   levels: MagicQueuePagesDraw,
   pages: readonly (readonly MagicQueueSeedId[])[],
-  index: number,
+  index: number | "all",
   listener: Listener = {},
 ) => pagesFrom(magicQueueShortlist(pool, levels, { kind: "redraw", pages, index }), listener);
 
@@ -662,6 +662,44 @@ describe("a page drawn again", () => {
     const redrawn = redraw(pool, draw(3, 3, 4), pages, 0);
     assert.deepEqual(redrawn[1], pages[1]);
     assert.equal(redrawn[0]!.length, 9);
+    assert.equal(new Set(redrawn.flat()).size, 12);
+  });
+
+  test("all pages drawn again bring only songs none of them showed, at New music's share", () => {
+    const pool = library(60, 60);
+    const pages = pagesOf(pool, draw(3));
+    const redrawn = redraw(pool, draw(3, 3, 9), pages, "all");
+    assert.deepEqual(
+      redrawn.map((page) => page.length),
+      [9, 9, 9],
+    );
+    assert.equal(new Set([...pages.flat(), ...redrawn.flat()]).size, 54);
+    for (const page of redrawn) assert.equal(unplayed(pool, page), 5);
+  });
+
+  test("with too few other songs, all pages take shown songs back to stay full", () => {
+    const pool = library(30, 0);
+    const pages = pagesOf(pool, draw(3));
+    const redrawn = redraw(pool, draw(3, 3, 4), pages, "all");
+    assert.deepEqual(
+      redrawn.map((page) => page.length),
+      [9, 9, 9],
+    );
+    assert.equal(new Set(redrawn.flat()).size, 27, "no song twice");
+    const others = pool.trackIds.filter((id) => !pages.flat().includes(id));
+    assert.ok(
+      others.every((id) => redrawn.flat().includes(id)),
+      "the songs not shown come first",
+    );
+  });
+
+  test("a small pool drawn again keeps the pages it can fill", () => {
+    const pool = library(12, 0);
+    const redrawn = redraw(pool, draw(3, 3, 4), pagesOf(pool, draw(3)), "all");
+    assert.deepEqual(
+      redrawn.map((page) => page.length),
+      [9, 3],
+    );
     assert.equal(new Set(redrawn.flat()).size, 12);
   });
 });
