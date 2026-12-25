@@ -3,7 +3,7 @@ import {
   desktopKey,
   formatDuration,
   formatReleaseDate,
-  libraryTableSortsFor,
+  tableSortsFor,
   PLAYLIST_SONG_SORTS,
   playlistSongSortLabelFor,
   songSortHasSpine,
@@ -11,8 +11,9 @@ import {
   type AppLanguage,
   type DiscHead,
   type PlaylistSongSort,
+  type SongCountSort,
   type SongSort,
-  type SongSortKey,
+  tableSelectionOf,
 } from "@wave/core";
 import {
   useEffect,
@@ -36,6 +37,7 @@ import { markClass, rowMark, SongMark, useSongStates } from "./SongMark.tsx";
 import { labels, language, text, albumName, artistName, tagTitle } from "./text.ts";
 import { tableColumns } from "../../shared/tableColumns.ts";
 import { useTableSelection, type TableSelectionProps } from "./useTableSelection.ts";
+import { FamilyPlay, GenreCount, GenreName, genreRowClass, genreRowTree } from "./GenreRow.tsx";
 import { TableSortHeader } from "./TableSortHeader.tsx";
 import { findNoMatchFor } from "./FindField.tsx";
 import { largestCover } from "./largestCover.ts";
@@ -47,6 +49,7 @@ import "./tables.css";
 
 const SIZE = 100;
 const HEIGHT = 40;
+type TableSort = SongSort | SongCountSort | PlaylistSongSort;
 const dateFormats = new Map<AppLanguage, Intl.DateTimeFormat>();
 const rowDate = (date: number | undefined) => {
   if (date === undefined) return "";
@@ -154,6 +157,7 @@ export function VirtualTable({
   preview,
   onPlace,
   onReorder,
+  onPlayFamily,
 }: TableSelectionProps & {
   readonly scope: BrowseScope;
   readonly revision: number;
@@ -165,7 +169,11 @@ export function VirtualTable({
   /** The order the table shows, each time it reads one: a playlist rearranges only in Custom. */
   readonly onSort?: (sort: BrowsePage["sort"]) => void;
   /** How many rows [scope] holds (those its Find finds), each time the table reads them. */
-  readonly onTotal?: (listed: { readonly scope: BrowseScope; readonly total: number }) => void;
+  readonly onTotal?: (listed: {
+    readonly scope: BrowseScope;
+    readonly total: number;
+    readonly genres?: BrowsePage["genres"];
+  }) => void;
   readonly selectAll?: Parameters<typeof useTableSelection>[0]["selectAll"];
   /**
    * A playlist in its own order: its rows drag to a new place, and Alt+Up and Alt+Down move
@@ -184,6 +192,8 @@ export function VirtualTable({
   };
   /** Rows drag into place: [row] moves to place [to] (from 0). The Playlists list in Custom. */
   readonly onReorder?: ((row: BrowseRow, to: number) => void) | undefined;
+  /** An open genre family's Play and Shuffle, by its row id. */
+  readonly onPlayFamily?: (family: number, shuffle: boolean) => void;
 }) {
   const viewport = useRef<HTMLDivElement>(null);
   const cache = useRef(new Map<number, BrowsePage>());
@@ -209,10 +219,11 @@ export function VirtualTable({
   /** Alt+arrow moves, one after another. */
   const keyMoves = useRef(Promise.resolve());
   const [ready, setReady] = useState(false);
-  const [sort, setSort] = useState<SongSort | PlaylistSongSort>();
+  const [sort, setSort] = useState<TableSort>();
   const [changingSort, setChangingSort] = useState(false);
   /** An album's "Disc n" heads: each takes a row's height before its disc's first song. */
   const [discs, setDiscs] = useState<readonly DiscHead[]>([]);
+  const [genres, setGenres] = useState<BrowsePage["genres"]>();
   const [listSort, setListSort] = useState<BrowsePage["listSort"]>();
   const reorder = useRowReorder<BrowseRow>((row, to) => onReorder?.(row, to));
   const sortVersion = useRef(0);
@@ -234,11 +245,11 @@ export function VirtualTable({
   const songList = !["albums", "artists", "playlists", "genres"].includes(scope.kind);
   const columns = tableColumns(scope.kind);
   // A playlist's page offers that playlist's own sorts; the other tables share one per kind.
-  const sorts: readonly (SongSort | PlaylistSongSort)[] = preview
+  const sorts: readonly TableSort[] = preview
     ? []
     : scope.kind === "playlist"
       ? PLAYLIST_SONG_SORTS
-      : libraryTableSortsFor(scope.kind);
+      : tableSortsFor(scope.kind);
   const added = sorts.some(({ key }) => key === "added");
   const starred = sorts.some(({ key }) => key === "starred");
   const released = sorts.some(({ key }) => key === "releaseDate");
@@ -249,6 +260,9 @@ export function VirtualTable({
     scope.kind !== "playlist" &&
     sort.key !== "custom" &&
     sort.key !== "releaseDate" &&
+    sort.key !== "songCount" &&
+    // Genres' Find lists the families it finds, then the genres.
+    !(scope.kind === "genres" && scope.find !== undefined) &&
     songSortHasSpine(sort as SongSort);
   const jumpByName =
     !preview &&
@@ -307,7 +321,9 @@ export function VirtualTable({
         setSort(results[0]![1].sort);
         setListSort(results[0]![1].listSort);
         onSort?.(results[0]![1].sort);
-        onTotal?.({ scope, total: results[0]![1].total });
+        const { total, genres } = results[0]![1];
+        setGenres(genres);
+        onTotal?.({ scope, total, ...(genres === undefined ? {} : { genres }) });
         setActive((index) => Math.max(0, Math.min(index, results[0]![1].total - 1)));
         onHero?.(results[0]![1].hero);
         // Read both pages ahead so a quick scroll has time to fetch its next rows. Each page is
@@ -359,7 +375,12 @@ export function VirtualTable({
   const rows = useTableSelection({
     selection,
     ...(onSelection ? { onSelection } : {}),
-    ...(selectAll ? { selectAll } : {}),
+    ...(selectAll
+      ? { selectAll }
+      : genres
+        ? // The rows listed before any family unfolds, as on the phone.
+          { selectAll: () => tableSelectionOf(genres.entries, selection?.checkboxes) }
+        : {}),
     total,
     order,
     revision,
@@ -385,6 +406,8 @@ export function VirtualTable({
         for (const id of keys) ids.add(id);
         at += limit;
       }
+      // A family's Play and Shuffle aren't a row to check.
+      if (scope.kind === "genres") ids.delete(0);
       return ids;
     },
   });
@@ -495,7 +518,7 @@ export function VirtualTable({
       onError();
     }
   };
-  const sortBy = async (key: SongSortKey | PlaylistSongSort["key"]) => {
+  const sortBy = async (key: TableSort["key"]) => {
     const version = ++sortVersion.current;
     setChangingSort(true);
     try {
@@ -518,12 +541,7 @@ export function VirtualTable({
       }
     }
   };
-  const heading = (
-    key: SongSortKey | PlaylistSongSort["key"],
-    label: string,
-    className?: string,
-    name?: string,
-  ) => (
+  const heading = (key: TableSort["key"], label: string, className?: string, name?: string) => (
     <TableSortHeader
       label={label}
       name={name}
@@ -535,17 +553,40 @@ export function VirtualTable({
   /** Opens the menu of row [index], at [at] or under the row. */
   const menu = (index: number, at?: { readonly x: number; readonly y: number }) => {
     const row = get(index);
-    if (row === undefined || onMenu === undefined) return;
+    if (row === undefined || row.listed?.kind === "play" || onMenu === undefined) return;
     const element = document.getElementById(rowId(index));
     const rect = element?.getBoundingClientRect();
     onMenu(row, at ?? { x: (rect?.left ?? 0) + 48, y: rect?.bottom ?? 0 });
   };
   const choose = (row: BrowseRow, index: number) => {
-    if (selection?.checkboxes) rows.toggle(row.id);
+    if (row.listed?.kind === "play") onPlayFamily?.(row.listed.family!, false);
+    else if (selection?.checkboxes) rows.toggle(row.id);
     else onOpen(row, index);
+  };
+  /** Unfolds or folds the family at [index]; ← on a row inside one goes to the family. */
+  const unfold = (open: boolean) => {
+    const row = get(active);
+    if (typeof row?.listed?.open === "boolean") {
+      if (row.listed.open !== open) onOpen(row, active);
+    } else if (!open && (row?.listed?.kind === "familyGenre" || row?.listed?.kind === "play")) {
+      let at = active;
+      while (at > 0 && get(at)?.listed?.kind !== "family") at--;
+      move(at);
+    }
   };
   const key = (event: KeyboardEvent) => {
     if (event.target !== event.currentTarget) return;
+    const { listed } = get(active) ?? {};
+    // Space presses a family's row or its Play, as it does a button.
+    if (
+      event.key === " " &&
+      !(event.ctrlKey || event.altKey || event.shiftKey || event.metaKey) &&
+      (typeof listed?.open === "boolean" || listed?.kind === "play")
+    ) {
+      event.preventDefault();
+      choose(get(active)!, active);
+      return;
+    }
     if (
       onPlace !== undefined &&
       event.altKey &&
@@ -595,6 +636,9 @@ export function VirtualTable({
       event.preventDefault();
       const row = get(active);
       if (row) choose(row, active);
+    } else if ((command === "unfoldRow" || command === "foldRow") && scope.kind === "genres") {
+      event.preventDefault();
+      unfold(command === "unfoldRow");
     } else if (command === "jump" && jumpByName) {
       event.preventDefault();
       void jump(event.key);
@@ -630,15 +674,15 @@ export function VirtualTable({
     if (row === null) return;
     const index = Number(row.dataset["row"]);
     const song = get(index);
-    if (song) rows.point(song.id);
+    if (song && song.id !== 0) rows.point(song.id);
     setActive(index);
     viewport.current!.parentElement!.focus();
     menu(index, { x: event.clientX, y: event.clientY });
   };
   return (
     <div
-      className={`table-area ${songList ? "song-table" : "group-table"} ${columns.third === null ? "no-third" : ""} ${columns.star ? "" : "no-star"} ${added ? "with-added" : ""} ${starred ? "with-starred" : ""} ${released ? "with-released" : ""} ${ordered ? "with-order" : ""}`}
-      role="grid"
+      className={`table-area ${songList ? "song-table" : "group-table"} ${scope.kind === "genres" ? "genre-table" : ""} ${columns.third === null ? "no-third" : ""} ${columns.star ? "" : "no-star"} ${added ? "with-added" : ""} ${starred ? "with-starred" : ""} ${released ? "with-released" : ""} ${ordered ? "with-order" : ""}`}
+      role={scope.kind === "genres" ? "treegrid" : "grid"}
       aria-label={
         preview?.label ??
         (typeof labels[scope.kind as keyof typeof labels] === "string"
@@ -648,7 +692,8 @@ export function VirtualTable({
       aria-rowcount={total + discs.length + 1}
       aria-multiselectable={onSelection !== undefined ? true : undefined}
       aria-colcount={
-        3 +
+        2 +
+        Number(columns.time) +
         (columns.third === null ? 0 : 1) +
         Number(columns.star) +
         Number(added) +
@@ -672,11 +717,9 @@ export function VirtualTable({
             ordered === "custom" ? text.playlists.sorts.custom : text.library.songSorts.popular,
           )}
         {heading("title", text.desktopLibrary.titleColumn)}
-        {columns.second === "artist" ? (
-          heading("artist", text.desktopLibrary.artistColumn)
-        ) : (
-          <span role="columnheader">{labels.songs}</span>
-        )}
+        {columns.second === "artist"
+          ? heading("artist", text.desktopLibrary.artistColumn)
+          : heading("songCount", labels.songs)}
         {columns.third === "album" &&
           heading("album", text.desktopLibrary.albumColumn, "album-column")}
         {columns.third === "artist" &&
@@ -689,7 +732,7 @@ export function VirtualTable({
             <Icon name="favorites" size={14} />
           </span>
         )}
-        <span role="columnheader">{preview?.trailingHeading ?? labels.time}</span>
+        {columns.time && <span role="columnheader">{preview?.trailingHeading ?? labels.time}</span>}
       </div>
       <div
         ref={viewport}
@@ -728,6 +771,22 @@ export function VirtualTable({
           ].map((index) => {
             const row = get(index);
             const mark = row && songList ? rowMark(row, states) : undefined;
+            const listed = row?.listed;
+            if (listed?.kind === "play")
+              return (
+                <div
+                  key={index}
+                  id={rowId(index)}
+                  role="row"
+                  aria-rowindex={slotOf(index) + 2}
+                  aria-label={row!.title}
+                  {...genreRowTree(listed)}
+                  className={`table-row table-columns genre-play-row ${active === index ? "active-row" : ""}`}
+                  style={{ top: slotOf(index) * HEIGHT }}
+                >
+                  <FamilyPlay onPlay={(shuffle) => onPlayFamily?.(listed.family!, shuffle)} />
+                </div>
+              );
             return (
               row && (
                 <div
@@ -742,7 +801,8 @@ export function VirtualTable({
                       : checkedTableRow(selection, row.id)
                   }
                   aria-disabled={row.unavailable}
-                  className={`table-row table-columns ${active === index ? "active-row" : ""} ${mark ? markClass(mark) : ""} ${placing?.from === index ? "dragging" : ""} ${onReorder && reorder.dragging?.id === row.id ? "dragging" : ""} ${onReorder && reorder.over === index && reorder.dragging?.id !== row.id ? "drop-over" : ""}`}
+                  {...(listed ? genreRowTree(listed) : {})}
+                  className={`table-row table-columns ${listed ? genreRowClass(listed) : ""} ${active === index ? "active-row" : ""} ${mark ? markClass(mark) : ""} ${placing?.from === index ? "dragging" : ""} ${onReorder && reorder.dragging?.id === row.id ? "dragging" : ""} ${onReorder && reorder.over === index && reorder.dragging?.id !== row.id ? "drop-over" : ""}`}
                   style={{ top: slotOf(index) * HEIGHT }}
                   // A song row drags onto a playlist or the Queue; a ranking's rows only with selection.
                   {...(songList && (preview === undefined || onSelection !== undefined)
@@ -757,11 +817,22 @@ export function VirtualTable({
                     viewport.current!.parentElement!.focus();
                     rows.click(index, row.id, event);
                     if (preview?.ranked && selection === undefined) onOpen(row, index);
+                    // A family unfolds by one click; a double-click's second doesn't fold it.
+                    if (
+                      typeof listed?.open === "boolean" &&
+                      event.detail < 2 &&
+                      !selection?.checkboxes &&
+                      !event.shiftKey &&
+                      !event.ctrlKey &&
+                      !event.metaKey
+                    )
+                      onOpen(row, index);
                   }}
                   onDoubleClick={(event) => {
                     if (
                       !selection?.checkboxes &&
                       !preview?.ranked &&
+                      typeof listed?.open !== "boolean" &&
                       !event.shiftKey &&
                       !event.ctrlKey &&
                       !event.metaKey
@@ -784,45 +855,55 @@ export function VirtualTable({
                         aria-label={text.desktopLibrary.checkSong(row.title)}
                       />
                     )}
-                    <span className="row-picture">
-                      {columns.picture === "trackNumber" ? (
-                        <span className="track-number">{row.trackNumber ?? index + 1}</span>
-                      ) : (
-                        <Artwork
-                          hash={row.artworkHash}
-                          url={row.artworkUrl}
-                          kind={
-                            scope.kind === "artists"
-                              ? "artist"
-                              : scope.kind === "albums"
-                                ? "album"
-                                : songList
-                                  ? "song"
-                                  : undefined
-                          }
-                          id={row.id}
-                          artist={scope.kind === "artists"}
-                          {...(scope.kind === "playlists"
-                            ? { playlist: row.id, image: row.imageKey ?? null }
-                            : {})}
+                    {columns.picture !== null && (
+                      <span className="row-picture">
+                        {columns.picture === "trackNumber" ? (
+                          <span className="track-number">{row.trackNumber ?? index + 1}</span>
+                        ) : (
+                          <Artwork
+                            hash={row.artworkHash}
+                            url={row.artworkUrl}
+                            kind={
+                              scope.kind === "artists"
+                                ? "artist"
+                                : scope.kind === "albums"
+                                  ? "album"
+                                  : songList
+                                    ? "song"
+                                    : undefined
+                            }
+                            id={row.id}
+                            artist={scope.kind === "artists"}
+                            {...(scope.kind === "playlists"
+                              ? { playlist: row.id, image: row.imageKey ?? null }
+                              : {})}
+                          />
+                        )}
+                        <SongMark
+                          mark={mark ?? { kind: row.unavailable ? "unavailable" : "play" }}
+                          title={row.title}
                         />
-                      )}
-                      <SongMark
-                        mark={mark ?? { kind: row.unavailable ? "unavailable" : "play" }}
-                        title={row.title}
-                      />
-                    </span>
-                    <span className="truncate">{tagTitle(row.title, scope.kind)}</span>
+                      </span>
+                    )}
+                    {listed ? (
+                      <GenreName row={row} />
+                    ) : (
+                      <span className="truncate">{tagTitle(row.title, scope.kind)}</span>
+                    )}
                   </div>
-                  <div role="gridcell" className="truncate secondary">
-                    {songList
-                      ? artistName(row.artist)
-                      : preview?.ranked && row.id === 0
-                        ? null
-                        : row.collaborative
-                          ? text.collaborativePage.libraryDetail(labels.songCount(row.count))
-                          : labels.songCount(row.count)}
-                  </div>
+                  {listed ? (
+                    <GenreCount count={row.count} listed={listed} />
+                  ) : (
+                    <div role="gridcell" className="truncate secondary">
+                      {songList
+                        ? artistName(row.artist)
+                        : preview?.ranked && row.id === 0
+                          ? null
+                          : row.collaborative
+                            ? text.collaborativePage.libraryDetail(labels.songCount(row.count))
+                            : labels.songCount(row.count)}
+                    </div>
+                  )}
                   {columns.third !== null && (
                     <div role="gridcell" className="album-column truncate secondary">
                       {columns.third === "album" ? albumName(row.album) : artistName(row.artist)}
@@ -848,9 +929,11 @@ export function VirtualTable({
                       {row.favorite && <Icon name="favorites" size={14} />}
                     </div>
                   )}
-                  <div role="gridcell" className="time-column secondary">
-                    {preview ? preview.trailing(row) : time(row.durationMs)}
-                  </div>
+                  {columns.time && (
+                    <div role="gridcell" className="time-column secondary">
+                      {preview ? preview.trailing(row) : time(row.durationMs)}
+                    </div>
+                  )}
                 </div>
               )
             );
@@ -867,12 +950,14 @@ export function VirtualTable({
           {sort &&
             (scope.kind === "playlist"
               ? playlistSongSortLabelFor(language)(sort as PlaylistSongSort)
-              : songList
-                ? songSortLabelFor(language)(sort as SongSort)
-                : text.library.sortLabel(
-                    text.desktopLibrary.titleColumn,
-                    text.library.sortDirections[sort.descending ? "zToA" : "aToZ"],
-                  ))}
+              : sort.key === "songCount"
+                ? text.library.songSorts.songCount
+                : songList
+                  ? songSortLabelFor(language)(sort as SongSort)
+                  : text.library.sortLabel(
+                      text.desktopLibrary.titleColumn,
+                      text.library.sortDirections[sort.descending ? "zToA" : "aToZ"],
+                    ))}
         </span>
       )}
       {jumpByName && (

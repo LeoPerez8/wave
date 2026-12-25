@@ -15,6 +15,7 @@ import type {
   DatedRelease,
   LanguageChoice,
   PlaylistSongSort,
+  SongCountSort,
   SongSortKey,
   ThemeEdit,
 } from "@wave/core";
@@ -26,7 +27,7 @@ import type { SongState } from "./songState.ts";
 import type { OutputSettings, PlaybackSettings } from "./playbackSettings.ts";
 import type { SongTags } from "./tags.ts";
 import type { DesktopFolder, DesktopSong, ScanStatus } from "./library.ts";
-import type { BrowseKind, BrowseScope, BrowsePage, BrowseRow } from "./browse.ts";
+import type { BrowseKind, BrowseScope, BrowsePage, BrowseRow, GenreView } from "./browse.ts";
 import type { YtSearchPage, YtStatus } from "./yt.ts";
 import type { SearchOnline } from "@wave/core";
 import type { HomeArrangement, HomeArrangementEdit } from "@wave/core";
@@ -252,6 +253,11 @@ export interface BridgeContract
   readonly "account.answerBringYourMusic": { readonly args: readonly []; readonly result: void };
 
   readonly "settings.appearance": { readonly args: readonly []; readonly result: Appearance };
+  readonly "settings.genreView": { readonly args: readonly []; readonly result: GenreView };
+  readonly "settings.setGenreView": {
+    readonly args: readonly [view: GenreView];
+    readonly result: void;
+  };
   readonly "settings.language": { readonly args: readonly []; readonly result: LanguageView };
   readonly "settings.setLanguage": {
     readonly args: readonly [choice: LanguageChoice];
@@ -414,7 +420,7 @@ export interface BridgeContract
   readonly "library.sortBy": {
     readonly args: readonly [
       kind: BrowseKind,
-      key: SongSortKey | PlaylistSongSort["key"],
+      key: SongSortKey | SongCountSort["key"] | PlaylistSongSort["key"],
       playlistId?: number,
     ];
     readonly result: void;
@@ -655,6 +661,8 @@ export const BRIDGE_CALLS = [
   "player.status",
   "tags.read",
   "settings.appearance",
+  "settings.genreView",
+  "settings.setGenreView",
   "settings.language",
   "settings.setLanguage",
   "settings.versionHistory",
@@ -879,7 +887,7 @@ export interface WaveBridge {
      */
     readonly sortBy: (
       kind: BrowseKind,
-      key: SongSortKey | PlaylistSongSort["key"],
+      key: SongSortKey | SongCountSort["key"] | PlaylistSongSort["key"],
       playlistId?: number,
     ) => Promise<void>;
   };
@@ -912,6 +920,9 @@ export interface WaveBridge {
     readonly window: () => Promise<WindowSettings>;
     readonly setWindow: (change: Partial<WindowSettings>) => Promise<WindowSettings>;
     readonly appearance: () => Promise<Appearance>;
+    /** What Library › Genres lists: the families until the owner chooses every genre. */
+    readonly genreView: () => Promise<GenreView>;
+    readonly setGenreView: (view: GenreView) => Promise<void>;
     readonly language: () => Promise<LanguageView>;
     readonly setLanguage: (choice: LanguageChoice) => Promise<void>;
     readonly setAppearance: (appearance: Appearance) => Promise<void>;
@@ -1095,6 +1106,8 @@ export const createBridge = (invoke: Invoke): WaveBridge => ({
   },
   settings: {
     appearance: () => invoke("settings.appearance"),
+    genreView: () => invoke("settings.genreView"),
+    setGenreView: (view) => invoke("settings.setGenreView", view),
     language: () => invoke("settings.language"),
     setLanguage: (choice) => invoke("settings.setLanguage", choice),
     versionHistory: (offset, reload) => invoke("settings.versionHistory", offset, reload),

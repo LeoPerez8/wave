@@ -1,0 +1,92 @@
+/* Library › Genres: the name and the count over a bar that closes the row (GenreRow.tsx). */
+.table-area.genre-table .table-columns {
+  grid-template-columns: minmax(0, 1fr) 110px;
+}
+.genre-table .table-head > :last-child {
+  padding-right: 28px;
+}
+.genre-table .table-head > :last-child .table-sort {
+  justify-content: flex-end;
+}
+.table-row.genre-row,
+.table-row.genre-play-row {
+  border-bottom: 0;
+}
+.genre-in-family,
+.genre-play-row {
+  left: 24px;
+}
+.genre-name {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  min-width: 0;
+}
+.genre-name > :first-child {
+  flex-shrink: 0;
+  max-width: 100%;
+}
+.genre-line {
+  font-size: 12px;
+}
+.genre-count {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+}
+.genre-count:not(:has(.genre-chevron)) {
+  padding-right: 28px;
+}
+.genre-chevron {
+  display: flex;
+  width: 16px;
+  margin-left: 12px;
+  color: var(--color-accent);
+}
+.genre-chevron.open {
+  transform: rotate(180deg);
+}
+.genre-bar {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 0;
+  height: 2px;
+  background: var(--color-separator);
+}
+.genre-in-family .genre-bar {
+  height: 1px;
+}
+.genre-bar > span {
+  display: flex;
+  gap: 1px;
+  height: 100%;
+}
+.genre-bar > span > span {
+  flex-basis: 0;
+  min-width: 1px;
+  background: var(--color-accent);
+}
+.genre-play {
+  display: flex;
+  gap: 24px;
+}
+.genre-play button {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  color: var(--color-accent);
+}
+.genre-view {
+  color: var(--color-accent);
+}
+/* Under a Find both views list the same: the line keeps its room, so the field stays put. */
+.genre-counts {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+}
+.genre-counts.finding {
+  visibility: hidden;
+}

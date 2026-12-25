@@ -17,7 +17,13 @@ import { Kotlin } from "./kotlin/kotlin.ts";
 import { DesktopLibrary } from "./library/library.ts";
 import { Account } from "./account/accountLayer.ts";
 import type { Page } from "../shared/bridge.ts";
-import { BROWSE_KINDS, MAX_ROW_IDS_PAGE, type BrowseScope } from "../shared/browse.ts";
+import {
+  BROWSE_KINDS,
+  MAX_ROW_IDS_PAGE,
+  validListId,
+  type BrowseScope,
+  type GenreView,
+} from "../shared/browse.ts";
 import { browseLetter, browseRowIds } from "./library/browse.ts";
 import { toggleBrowseSort, togglePlaylistSort } from "./library/browseSort.ts";
 import { readArtwork } from "./library/artwork.ts";
@@ -25,7 +31,7 @@ import { appearance, preference, savePreference } from "./preferences.ts";
 import {
   SEARCH_ONLINE_SETTING,
   isSpotifyLibrarySource,
-  libraryTableSortsFor,
+  tableSortsFor,
   readSearchOnline,
   readThemeEdit,
   writeSearchOnline,
@@ -111,17 +117,27 @@ import {
   rememberSearch,
 } from "@wave/client/db/recentSearches";
 
+const validGenreView = (value: unknown): value is GenreView =>
+  value === "families" || value === "genres";
+
 const validScope = (value: unknown): value is BrowseScope => {
   if (typeof value !== "object" || value === null) return false;
-  const { kind, id, query, find } = value as BrowseScope;
+  const { kind, id, query, find, view, open } = value as BrowseScope;
   return (
     (find === undefined || (typeof find === "string" && find.length <= 500)) &&
     BROWSE_KINDS.includes(kind) &&
-    (!["album", "artist", "playlist", "genre"].includes(kind) ||
-      (Number.isSafeInteger(id) && id! > 0)) &&
+    (!["album", "artist", "playlist", "genre"].includes(kind) || validListId(kind, id)) &&
+    (view === undefined || validGenreView(view)) &&
+    (open === undefined ||
+      (Array.isArray(open) &&
+        open.length <= MAX_ROW_IDS_PAGE &&
+        open.every(Number.isSafeInteger))) &&
     (query === undefined || (typeof query === "string" && query.length <= 500))
   );
 };
+
+/** What Library › Genres lists, kept on this computer as the phone keeps its own (#2857). */
+const GENRE_VIEW_SETTING = "genreView";
 
 const LIST_OF_LISTS = ["albums", "artists", "playlists", "genres"];
 
@@ -129,7 +145,7 @@ const LIST_OF_LISTS = ["albums", "artists", "playlists", "genres"];
 const missingSongsList = (value: unknown): MissingSongsList | undefined => {
   if (typeof value !== "object" || value === null) return undefined;
   const { kind, id } = value as MissingSongsList;
-  return MISSING_SONGS_LISTS.includes(kind) && songId(id) ? { kind, id } : undefined;
+  return MISSING_SONGS_LISTS.includes(kind) && validListId(kind, id) ? { kind, id } : undefined;
 };
 
 const songId = (value: unknown): boolean =>
@@ -599,6 +615,14 @@ const createHandlers = (
     "settings.ytMusic": () => ytCall((yt) => yt.enabled()),
     "settings.searchOnline": () =>
       Effect.map(Database, (db) => readSearchOnline(preference(db, SEARCH_ONLINE_SETTING) ?? null)),
+    "settings.genreView": () =>
+      Effect.map(Database, (db): GenreView =>
+        preference(db, GENRE_VIEW_SETTING) === "genres" ? "genres" : "families",
+      ),
+    "settings.setGenreView": ([view]) =>
+      validGenreView(view)
+        ? Effect.map(Database, (db) => savePreference(db, GENRE_VIEW_SETTING, view))
+        : refuse("settings.setGenreView", "invalid view"),
     "settings.setSearchOnline": ([value]) =>
       value === "always" || value === "onDemand"
         ? Effect.map(Database, (db) =>
@@ -761,7 +785,7 @@ const createHandlers = (
         : typeof kind === "string" &&
             typeof key === "string" &&
             playlistId === undefined &&
-            libraryTableSortsFor(kind).some((sort) => sort.key === key)
+            tableSortsFor(kind).some((sort) => sort.key === key)
           ? Effect.map(Database, (db) => toggleBrowseSort(db, kind, key))
           : refuse("library.sortBy", "sort is not offered for this list"),
     "library.counts": () =>

@@ -19,6 +19,8 @@ import {
   writeSongSort,
   type SongOrderField,
   type SongSort,
+  tableSortsFor,
+  type BrowseSort,
 } from "@wave/core";
 import { asc, desc, sql, type SQL } from "drizzle-orm";
 import { preference, savePreference } from "../preferences.ts";
@@ -33,8 +35,21 @@ export const readBrowseSort = (db: LibraryDatabase, kind: string): SongSort | un
     : readLibraryTableSort(choices, preference(db, preferenceKey(kind)) ?? null);
 };
 
+/** Library › Genres' order: its table's, and Core's `BrowseSort` for it. */
+export const readGenreSort = (db: LibraryDatabase) => {
+  const shown = readLibraryTableSort(
+    tableSortsFor("genres"),
+    preference(db, preferenceKey("genres")) ?? null,
+  )!;
+  const by: BrowseSort = {
+    key: shown.key === "songCount" ? "songCount" : "name",
+    descending: shown.descending,
+  };
+  return { shown, by };
+};
+
 export const toggleBrowseSort = (db: LibraryDatabase, kind: string, key: string): void => {
-  const choices = libraryTableSortsFor(kind);
+  const choices = tableSortsFor(kind);
   const current = readLibraryTableSort(choices, preference(db, preferenceKey(kind)) ?? null);
   const next = current && nextHeaderSort(choices, current, key);
   if (next) savePreference(db, preferenceKey(kind), writeSongSort(next));

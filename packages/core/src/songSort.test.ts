@@ -18,6 +18,7 @@ import {
   sortKey,
   songSortHasSpine,
   sortSongs,
+  tableSortsFor,
   writeSongSort,
   type SongListKind,
   type SongSort,
@@ -419,12 +420,21 @@ describe("desktop Library table sorts", () => {
   test("offers the Core song sorts to Songs and Favorites, and title in each grouped list", () => {
     assert.deepEqual(libraryTableSortsFor("songs"), SONG_SORTS);
     assert.deepEqual(libraryTableSortsFor("favorites"), songSortsFor("favorites"));
-    for (const kind of ["albums", "artists", "genres"])
+    for (const kind of ["albums", "artists"])
       assert.deepEqual(libraryTableSortsFor(kind), [
         { key: "title", descending: false },
         { key: "title", descending: true },
       ]);
     assert.deepEqual(libraryTableSortsFor("playlist"), []);
+  });
+
+  test("offers Genres the name both ways and Most songs, as its columns", () => {
+    assert.deepEqual(tableSortsFor("genres"), [
+      { key: "title", descending: false },
+      { key: "title", descending: true },
+      { key: "songCount", descending: true },
+    ]);
+    assert.deepEqual(tableSortsFor("albums"), libraryTableSortsFor("albums"));
   });
 
   test("offers an artist's and a genre's songs the phone's sorts, Popular leading an artist's", () => {
