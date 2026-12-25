@@ -32,25 +32,27 @@ export const captionHeight = (fontScale: number): number =>
 const CENTRED = { textAlign: "center" } as const;
 
 /**
- * A card's title: one line, body medium, foreground. [middle] cuts it in the middle, keeping
+ * A card's title: one line, medium, foreground: body under a tile, subheadline in a [row]. [middle] cuts it in the middle, keeping
  * its end, where a name says what sets it apart from its neighbours ("Throwbacks · 1 year ago").
  */
 export function CardTitle({
   children,
   centred = false,
   middle = false,
+  row = false,
   verbatim,
 }: {
   children: string;
   centred?: boolean;
   middle?: boolean;
+  row?: boolean;
   /** A song's own title, or a playlist's name, drawn exactly as given. */
   verbatim?: boolean | undefined;
 }) {
   return (
     <Text
       verbatim={verbatim}
-      variant="body"
+      variant={row ? "subheadline" : "body"}
       weight={500}
       numberOfLines={1}
       ellipsizeMode={middle ? "middle" : "tail"}
@@ -64,20 +66,12 @@ export function CardTitle({
 const SHRINKS = { flexShrink: 1 } as const;
 
 /**
- * A card's second line: one line of secondary text, footnote under a tile, body in a row,
+ * A card's second line: one line of secondary text in footnote,
  * after its [lead] glyph when it has one (a collaborative playlist's people).
  */
-export function CardDetail({
-  children,
-  size,
-  lead,
-}: {
-  children: string;
-  size: "footnote" | "body";
-  lead?: ReactNode;
-}) {
+export function CardDetail({ children, lead }: { children: string; lead?: ReactNode }) {
   const text = (
-    <Text variant={size} tone="secondary" tabular numberOfLines={1} style={SHRINKS}>
+    <Text variant="footnote" tone="secondary" tabular numberOfLines={1} style={SHRINKS}>
       {children}
     </Text>
   );
@@ -168,12 +162,10 @@ export function CardRow({
         {selecting && <CheckCell checked={checked} />}
         {lead}
         <View className="flex-1 justify-center">
-          <CardTitle verbatim={verbatim}>{title}</CardTitle>
-          {detail !== undefined && (
-            <CardDetail size="body" lead={detailLead}>
-              {detail}
-            </CardDetail>
-          )}
+          <CardTitle row verbatim={verbatim}>
+            {title}
+          </CardTitle>
+          {detail !== undefined && <CardDetail lead={detailLead}>{detail}</CardDetail>}
         </View>
         {trail}
       </View>

@@ -63,14 +63,14 @@ export function UnavailableRow({
         )}
         <View className={`flex-1${centerText ? " justify-center" : ""}`}>
           <Text
-            variant="body"
+            variant="subheadline"
             weight={500}
             tone={unavailable ? disabledTone("text") : "foreground"}
             numberOfLines={1}
           >
             {title}
           </Text>
-          <Text variant="body" tone="secondary" tabular={tabularDetail} numberOfLines={1}>
+          <Text variant="footnote" tone="secondary" tabular={tabularDetail} numberOfLines={1}>
             {detail}
           </Text>
         </View>

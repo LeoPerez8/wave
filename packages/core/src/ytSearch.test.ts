@@ -767,7 +767,7 @@ describe("the top-hit Library artist's song count in Search", () => {
     outcome: "found",
     checkedAt,
     browseId: "UCbluestones",
-    page: { name: "Blue Stones", songs: [], allSongs, albums: [], singles: [] },
+    page: { name: "Blue Stones", songs: [], allSongs, albums: [], singles: [], channelId: null },
   });
   const ANSWER = answer([song("mine"), song("a"), song("b"), song("a")]);
   const online = (): YtSection =>
@@ -820,6 +820,7 @@ describe("what Search knows of its top-hit artists' online pages during a visit"
       allSongs: [song("mine"), song("a")],
       albums: [],
       singles: [],
+      channelId: null,
     },
   };
   const online = (query = "blue"): YtSection =>

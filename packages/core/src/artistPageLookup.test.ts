@@ -18,6 +18,7 @@ import {
   storedArtistPageLookupFailures,
   withArtistPageLookupEnded,
   ytArtistAnswerKept,
+  ytArtistSavedStands,
   ytArtistAwardsLookupDue,
   type WikidataAwardWin,
   type YtArtistPage,
@@ -35,6 +36,7 @@ const page = (extra: Partial<YtArtistPage> = {}): YtArtistPage => ({
   songs: [],
   albums: [],
   singles: [],
+  channelId: null,
   similar: [BAD_OMENS],
   description: "A masked collective.",
   subscribers: "2.1M",
@@ -330,6 +332,30 @@ describe("The awards lookup", () => {
     assert.deepEqual(shown(withAwards(none(DAY))).awards, []);
     assert.deepEqual(shown(withAwards(undefined)).awards, []);
     assert.deepEqual(shown(withAwards(kept(DAY)), false).awards, []);
+  });
+
+  test("a page saved before its channel id was read is read again first, then looked up", () => {
+    const songs = { allSongs: [] };
+    const savedBefore = (awards: YtArtistPage["awards"]): YtArtistSaved => {
+      const { channelId: _, ...unread } = page({ ...songs, ...(awards && { awards }) });
+      return { outcome: "found", checkedAt: NOW - DAY, browseId: "UC-sleep-token", page: unread };
+    };
+    const noMatch = { outcome: "unmatched" as const, checkedAt: NOW - 8 * DAY };
+    for (const awards of [undefined, none(DAY), noMatch]) {
+      const before = savedBefore(awards);
+      assert.equal(artistPageLookupDue({ ...open, saved: before }), true);
+      assert.equal(ytArtistAwardsLookupDue({ ...open, saved: before }), false);
+      assert.equal(ytArtistSavedStands(before, NOW), false);
+      const read = found(0, { ...songs, channelId: "UC-own" });
+      const again = ytArtistAnswerKept(before, read, NOW);
+      assert.deepEqual(again, read);
+      assert.equal(artistAwardsLookupDue({ ...open, saved: again }), true);
+      assert.equal(ytArtistAwardsLookupDue({ ...open, saved: again }), true);
+    }
+    // One whose awards were found keeps them, and stands.
+    const had = savedBefore(kept(DAY));
+    assert.equal(artistPageLookupDue({ ...open, saved: had }), false);
+    assert.equal(ytArtistSavedStands(had, NOW), true);
   });
 
   test("a page read again keeps the awards of the same artist's page", () => {
