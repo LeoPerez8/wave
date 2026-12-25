@@ -4,6 +4,7 @@ import {
   parseReport,
   readableMetrics,
   type Attempt,
+  type Case,
   type Definition,
   type HistoryLine,
   type Readable,
@@ -156,7 +157,13 @@ const assess = (definition: Definition, reported: readonly ReportItem[], now: st
     ...inventory.flatMap((entry) => {
       const item = measured.get(entry.name);
       const why = whyUncovered(definition, item, now, entry.minSamples ?? undefined);
-      const whole = { ...entry, value: item?.value ?? 0, why };
+      const whole = {
+        ...entry,
+        later: item?.later ?? null,
+        cases: item === undefined || item.value === null ? null : item.cases,
+        value: item?.value ?? 0,
+        why,
+      };
       const share = why === null && item !== undefined && item.value !== null ? item.share : 1;
       if (share === 1) return [whole];
       const rest = `the measurement reached ${percent(share)} of it`;
@@ -171,6 +178,8 @@ const assess = (definition: Definition, reported: readonly ReportItem[], now: st
         name,
         weight: weight ?? heaviest,
         justified: null,
+        later: null,
+        cases: null,
         rounds: null,
         value: 0,
         why: "seen in use but missing from the inventory",
@@ -180,16 +189,16 @@ const assess = (definition: Definition, reported: readonly ReportItem[], now: st
   const covered = items.filter(({ why }) => why === null);
   const coveredWeight = covered.reduce((sum, { weight }) => sum + weight, 0);
   const gaps = items
-    .flatMap(({ name, weight, justified, why }) =>
-      why === null ? [] : [{ name, share: weight / total, why, justified }],
+    .flatMap(({ name, weight, justified, later, why }) =>
+      why === null ? [] : [{ name, share: weight / total, why, justified, later }],
     )
     .sort((a, b) => b.share - a.share);
   const problems = covered
-    .map(({ name, value, weight, rounds }) => {
+    .map(({ name, value, weight, rounds, cases }) => {
       const gap = score.better === "lower" ? value - score.target : score.target - value;
       // How far off the target, from 0 to 1, so it can be weighed against a blind spot.
       const relative = Math.min(1, gap / Math.max(Math.abs(value), Math.abs(score.target), 1e-9));
-      return { name, value, gap, rounds, weightedGap: (relative * weight) / total };
+      return { name, value, gap, rounds, cases, weightedGap: (relative * weight) / total };
     })
     .filter(({ gap }) => gap > 0)
     .sort((a, b) => b.weightedGap - a.weightedGap);
@@ -313,7 +322,7 @@ export const decideRound = ({
     now,
   );
 
-  type Choice = Pick<Round, "action" | "reason"> & { item?: string };
+  type Choice = Pick<Round, "action" | "reason"> & { item?: string; case?: Case | null };
   const choose = (): Choice => {
     if (stopped) return { action: "nothing", reason: "The stop switch is on" };
     const alarmed = `Alarm reached: ${alarmsReached.join("; ")}`;
@@ -340,7 +349,7 @@ export const decideRound = ({
     if (unusable !== null)
       return { action: "nothing", reason: `No usable measurement. ${unusable}` };
 
-    const coverable = gaps.filter(({ justified }) => justified === null);
+    const coverable = gaps.filter(({ justified, later }) => justified === null && later === null);
     const last = comparable.at(-1);
     if (last !== undefined && coverage < last.coverage - 1e-9) {
       const before = new Set(last.uncovered.map(({ name }) => name));
@@ -364,7 +373,12 @@ export const decideRound = ({
     };
     const roundsFor = ({ rounds, gap }: (typeof problems)[number]): number =>
       rounds ?? (gap > noise ? 1 : ROUNDS_TO_REPEAT);
-    const problem = problems.find((each) => repeated(each.name, roundsFor(each)));
+    const attempted = ({ idea }: Case): boolean =>
+      attempts.read.some((attempt) => attempt.idea.includes(idea));
+    const problem = problems
+      // Every case attempted leaves nothing new to try in the item.
+      .filter(({ cases }) => cases === null || !cases.every(attempted))
+      .find((each) => repeated(each.name, roundsFor(each)));
     const blind = coverable.reduce((sum, { share }) => sum + share, 0);
     const worst = problem?.weightedGap ?? 0;
     const largest = coverable[0];
@@ -378,6 +392,7 @@ export const decideRound = ({
       return {
         action: "improve",
         item: problem.name,
+        case: problem.cases?.find((one) => !attempted(one)) ?? null,
         reason: `${problem.name} is at ${problem.value}, target ${target}, ${
           roundsFor(problem) === 1
             ? "acted on at once"
@@ -387,7 +402,7 @@ export const decideRound = ({
     return { action: "nothing", reason: "Nothing to cover or improve" };
   };
 
-  const { action, reason: chosen, item = null } = choose();
+  const { action, reason: chosen, item = null, case: named = null } = choose();
   const reason =
     stopped || unread.length === 0
       ? chosen
@@ -397,12 +412,15 @@ export const decideRound = ({
     action,
     reason,
     item,
+    case: named,
     score,
     coverage,
-    uncovered: gaps.map(({ name, share, why, justified }) => ({
+    uncovered: gaps.map(({ name, share, why, justified, later }) => ({
       name,
       share,
-      why: justified === null ? why : `${why}; justified: ${justified}`,
+      why: [why, ...(justified === null ? [] : [`justified: ${justified}`]), later ?? []]
+        .flat()
+        .join("; "),
     })),
     problems: problems.map(({ name, value, weightedGap }) => ({ name, value, weightedGap })),
     limitsReached,

@@ -3,22 +3,24 @@ import test from "node:test";
 import {
   areaOf,
   ciMinutes,
-  escapedByArea,
+  escapedBy,
   failedTests,
   falseFailures,
+  placeOf,
   suspects,
+  whyOutOfReach,
   type Job,
   type Run,
 } from "./history.ts";
 
 test("a fix counts once for each kind of place it changed, tests and docs aside", () => {
-  const counts = escapedByArea([
+  const fixes = [
     ["packages/core/src/a.ts", "packages/core/src/b.ts", "packages/core/src/a.test.ts"],
     ["packages/core/src/a.ts", "apps/mobile/src/home/Home.tsx", "docs/spec.md"],
     ["apps/mobile/modules/wave-native/android/src/main/java/A.kt", "scripts/lane.sh"],
     ["docs/spec.md"],
-  ]);
-  assert.deepEqual(Object.fromEntries(counts), {
+  ];
+  assert.deepEqual(Object.fromEntries(escapedBy(fixes, areaOf)), {
     core: 2,
     "mobile screens": 1,
     "Android native code": 1,
@@ -28,6 +30,39 @@ test("a fix counts once for each kind of place it changed, tests and docs aside"
 
 test("an app nobody listed is a kind of its own", () => {
   assert.equal(areaOf("apps/watch/src/main.ts"), "apps/watch");
+});
+
+test("what can't be measured is kept apart from what can, and says why", () => {
+  const place = (path: string) =>
+    placeOf(path, {
+      tested: (one) => one.includes("Tested"),
+      blocked: (one) => one.includes("blocked"),
+    });
+  const measurable = [
+    place("apps/mobile/src/home/Tested.tsx"),
+    place("apps/mobile/src/home/untested.ts"),
+    place("apps/mobile/plugins/icons.ts"),
+  ];
+  assert.deepEqual(measurable, ["mobile screens", "mobile logic", "mobile build plugins"]);
+  assert.deepEqual(
+    measurable.map((one) => whyOutOfReach(one!)),
+    [null, null, null],
+  );
+  const others = [
+    "apps/mobile/src/home/Other.tsx",
+    "apps/desktop/src/renderer/Other.tsx",
+    "scripts/blocked.ts",
+    "scripts/lane.sh",
+    ".github/workflows/ci.yml",
+    "apps/mobile/modules/wave-native/android/A.kt",
+    "patches/a.patch",
+  ].map((path) => place(path)!);
+  assert.deepEqual(others.slice(0, 3), [
+    "mobile screens no Node test renders",
+    "apps/desktop screens no Node test renders",
+    "scripts whose tests can't run in a copy",
+  ]);
+  for (const one of others) assert.ok(whyOutOfReach(one), one);
 });
 
 const run = (id: number, conclusion: string, rest: Partial<Run> = {}): Run => ({

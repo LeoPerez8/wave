@@ -6,7 +6,9 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -23,7 +25,8 @@ const FILES = {
     type: "module",
     scripts: { "test:scripts": 'node --test "scripts/ci/*.test.ts"' },
   }),
-  "packages/core/package.json": '{ "type": "module" }',
+  "packages/core/package.json":
+    '{ "name": "@wave/core", "type": "module", "scripts": { "test": "node --test --test-isolation=none" } }',
   "packages/core/src/index.ts":
     'export { max } from "./max.ts";\nexport { min } from "./min.ts";\nexport { loop } from "./loop.ts";',
   "packages/core/src/max.ts": "export const max = (a: number, b: number) => (a > b ? a : b);\n",
@@ -71,7 +74,7 @@ const environment = Object.fromEntries(
 );
 
 const setUp = (t: TestContext, files: Readonly<Record<string, string>> = FILES) => {
-  const dir = mkdtempSync(join(tmpdir(), "wave-measure-"));
+  const dir = mkdtempSync(join(realpathSync.native(tmpdir()), "wave-measure-"));
   t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 10 }));
   const root = join(dir, "repo");
   const temp = join(dir, "temp");
@@ -106,9 +109,10 @@ const setUp = (t: TestContext, files: Readonly<Record<string, string>> = FILES) 
     "fix/1-watch",
   );
 
+  const home = join(dir, "loops");
   const known = join(dir, "known.json");
   const slow = { file: "scripts/ci/slow.test.ts", why: "are slow" };
-  writeFileSync(known, JSON.stringify({ equivalents: [], tests: [slow] }));
+  writeFileSync(known, JSON.stringify({ equivalents: [], tests: [slow], slow: [], audits: [] }));
   // In place of gh, so the test never reaches GitHub.
   const gh = join(dir, "gh.mjs");
   writeFileSync(
@@ -150,14 +154,14 @@ const setUp = (t: TestContext, files: Readonly<Record<string, string>> = FILES) 
       {
         encoding: "utf8",
         windowsHide: true,
-        env: { ...environment, TEMP: temp, TMP: temp, TMPDIR: temp, ...env },
+        env: { ...environment, TEMP: temp, TMP: temp, TMPDIR: temp, WAVE_LOOPS_DIR: home, ...env },
       },
     );
     assert.notEqual(stdout, "", stderr);
     return parseReport(JSON.parse(stdout));
   };
   const run = (...args: string[]): Report => runWith({}, ...args);
-  return { root, temp, known, git, run, runWith };
+  return { root, temp, home, known, git, write, run, runWith };
 };
 
 const itemOf = ({ items }: Report, name: string) => items.find((item) => item.name === name);
@@ -186,11 +190,17 @@ test("a round says which bugs the tests catch, and leaves nothing behind", (t) =
     ]),
   );
 
-  // Two of the four script files took a bug: the slow and the broken tests couldn't have told.
-  const removed = itemOf(report, "scripts: removed condition");
-  assert.ok(removed?.value === 100 && removed.samples === 1 && removed.share === 0.5);
-  assert.equal(itemOf(report, "core: skipped step")?.value, null);
-  assert.deepEqual(itemOf(report, "apps/watch"), { name: "apps/watch", weight: 1, value: null });
+  // Two of three script files have a result: the broken test couldn't tell. The slow one's file is
+  // in a place of its own.
+  const scripts = itemOf(report, "scripts");
+  assert.ok(scripts?.value === 50 && scripts.samples === 2);
+  assert.equal(scripts.share, 2 / 3);
+  assert.ok(
+    report.notes.includes(
+      "Bugs not counted: 1 × scripts/ci/broken.test.ts then failed without the bug too",
+    ),
+  );
+  assert.equal(itemOf(report, "apps/watch")?.value, null);
   assert.deepEqual(report.metrics, {
     bugsTried: 8,
     bugsCaught: 3,
@@ -212,9 +222,10 @@ test("a round says which bugs the tests catch, and leaves nothing behind", (t) =
 });
 
 test("the same commit and seed give the same result", (t) => {
-  const { run } = setUp(t);
+  const { home, run } = setUp(t);
   const result = () => {
-    const { items, notes } = run("--seed", "7", "--core", "3", "--scripts", "2");
+    rmSync(home, { recursive: true, force: true });
+    const { items, notes } = run("--seed", "7", "--files", "3");
     return [items.map((item) => ({ ...item, measuredAt: "" })), missedIn({ notes } as Report)];
   };
   assert.deepEqual(result(), result());
@@ -223,8 +234,8 @@ test("the same commit and seed give the same result", (t) => {
 test("a round out of time says what it left, and a bug that changes nothing isn't tried", (t) => {
   const { known, run } = setUp(t);
   const late = run("--minutes", "0");
-  assert.equal(late.metrics["bugsTried"], 1);
-  assert.ok(late.notes.includes("No time for 8 of the bugs picked"), late.notes.join("\n"));
+  assert.equal(late.metrics["bugsTried"], 0);
+  assert.ok(late.notes.includes("No time for 5 of the files picked"), late.notes.join("\n"));
 
   const line = "export const alone = true;";
   const entry = {
@@ -235,8 +246,11 @@ test("a round out of time says what it left, and a bug that changes nothing isn'
     why: "Invented",
   };
   const gone = { ...entry, before: "export const old = true;" };
-  writeFileSync(known, JSON.stringify({ equivalents: [entry, gone], tests: [] }));
-  const report = run("--core", "1", "--scripts", "10");
+  writeFileSync(
+    known,
+    JSON.stringify({ equivalents: [entry, gone], tests: [], slow: [], audits: [] }),
+  );
+  const report = run("--files", "10", "--seed", "2");
   assert.ok(!missedIn(report).some((missed) => missed.includes("alone.ts")));
   assert.ok(report.notes.includes("1 known bugs that change nothing weren't tried"));
   assert.ok(
@@ -252,7 +266,7 @@ test("a round leaves alone the repository a git hook points to", (t) => {
   other.git("remote", "add", "origin", "https://example.invalid/x.git");
   git("commit", "-q", "--allow-empty", "-m", "Differ");
   const env = { GIT_DIR: join(other.root, ".git"), GIT_WORK_TREE: other.root };
-  const report = runWith(env, "--core", "1", "--scripts", "1");
+  const report = runWith(env, "--files", "1");
   assert.deepEqual([report.failed, report.versions], [null, [git("rev-parse", "HEAD").trim()]]);
   assert.equal(other.git("symbolic-ref", "HEAD").trim(), "refs/heads/main");
   assert.equal(other.git("remote").trim(), "origin");
@@ -265,7 +279,7 @@ test("a copy that can't be deleted leaves the report whole and is named in it", 
   assert.equal(report.failed, null);
   assert.equal(report.metrics["bugsTried"], 8);
   const [left = ""] = readdirSync(temp).filter((name) => name.startsWith("wave-ci-quality-"));
-  assert.ok(report.notes.some((note) => note.includes(join(temp, left)) && note.includes("EBUSY")));
+  assert.ok(report.notes.some((note) => note.includes(left) && note.includes("EBUSY")));
 });
 
 test("what one bug leaves in the copy doesn't reach the next", (t) => {
@@ -310,10 +324,10 @@ import "./flaky.ts";
 test("flaky", () => mkdirSync(tmpdir() + "/ran"));`,
   });
   const report = run("--jobs", "2");
-  assert.deepEqual([report.metrics["bugsTried"], report.metrics["bugsCaught"]], [0, 0]);
+  assert.deepEqual([report.metrics["bugsTried"], report.metrics["bugsCaught"]], [1, 0]);
   assert.ok(
     report.notes.includes(
-      "Bugs not counted: 2 × scripts/ci/flaky.test.ts then failed without the bug too",
+      "Bugs not counted: 1 × scripts/ci/flaky.test.ts then failed without the bug too",
     ),
     report.notes.join("\n"),
   );
@@ -334,8 +348,135 @@ test("an equivalents entry that matches several bugs is reported", (t) => {
     after: "if (true) console.log(1);",
     why: "Invented",
   };
-  writeFileSync(known, JSON.stringify({ equivalents: [entry], tests: [] }));
+  writeFileSync(known, JSON.stringify({ equivalents: [entry], tests: [], slow: [], audits: [] }));
   assert.ok(run().notes.includes(`known.json matches 2 bugs: scripts/ci/twice.ts: ${line}`));
+});
+
+const seen = ({ notes }: Report): string =>
+  notes.find((note) => note.startsWith("Files with a result")) ?? "";
+
+test("a round keeps each result until its file or a test that decided it changes", (t) => {
+  const { home, git, write, run } = setUp(t);
+  const commit = (file: string, text: string): void => {
+    write(file, text);
+    git("add", ".");
+    git("commit", "-qm", "Change");
+  };
+  const first = run();
+  assert.match(seen(first), /^Files with a result: 4 of 5, 4 measured tonight; 0 kept/);
+  const second = run("--seed", "another");
+  assert.match(seen(second), /: 4 of 5, 0 measured tonight; 0 kept/);
+  assert.deepEqual(missedIn(second), missedIn(first));
+
+  // A new test meets only what the others missed; what they caught stays caught.
+  commit(
+    "packages/core/src/more.test.ts",
+    `import assert from "node:assert/strict";
+import test from "node:test";
+import { min } from "./index.ts";
+test("min", () => assert.deepEqual([min(1, 2), min(2, 1)], [1, 1]));`,
+  );
+  const third = run();
+  assert.match(seen(third), /: 4 of 5, 0 measured tonight; 0 kept/);
+  assert.equal(itemOf(third, "core")?.name && missedIn(third).length, 3);
+  assert.ok(missedIn(third).some((one) => one.includes("min.ts:1, off by one")));
+
+  // Without it the bugs it caught are tried again, and a changed file starts over.
+  git("rm", "-q", "packages/core/src/more.test.ts");
+  commit(
+    "packages/core/src/max.ts",
+    "export const max = (a: number, b: number) => (b < a ? a : b);\n",
+  );
+  const fourth = run();
+  assert.match(seen(fourth), /: 4 of 5, 1 measured tonight; 1 kept/);
+  assert.equal(missedIn(fourth).length, 5);
+
+  // Bugs made or judged another way, or too long ago, say nothing.
+  const kept = join(home, "ci-quality", "results.jsonl");
+  const lines = readFileSync(kept, "utf8");
+  writeFileSync(kept, lines.replace(/"maker":"\w+"/g, '"maker":"other"'));
+  assert.match(seen(run("--files", "1")), /, 1 measured tonight/);
+  // They still count for the branch that judges that way.
+  const others = readFileSync(kept, "utf8").match(/"maker":"other"/g);
+  assert.equal(others?.length, 4);
+  writeFileSync(kept, lines.replace(/"at":"[^"]+"/g, '"at":"2026-01-01T00:00:00Z"'));
+  assert.match(seen(run("--files", "1")), /, 1 measured tonight/);
+});
+
+test("a new test that can't tell leaves a missed bug missed", (t) => {
+  const { "package.json": manifest } = FILES;
+  const { git, write, run } = setUp(t, {
+    "package.json": manifest,
+    "packages/core/src/index.ts": "",
+    "scripts/ci/one.ts": "export const one = true;\nexport const two = () => one && one;\n",
+    "scripts/ci/one.test.ts": 'import "./one.ts";',
+  });
+  const missed = missedIn(run());
+  assert.ok(missed.length > 0);
+  write("scripts/ci/broken.test.ts", 'import "./one.ts";\nthrow new Error("not here");');
+  git("add", ".");
+  git("commit", "-qm", "Add a broken test");
+  for (const report of [run(), run()]) {
+    assert.deepEqual(missedIn(report), missed);
+    assert.ok(report.notes.some((note) => note.includes("broken.test.ts then failed")));
+  }
+});
+
+test("a file many tests reach is tried with those that run the changed code", (t) => {
+  const { "package.json": manifest } = FILES;
+  const importing = (body: string): string => `import assert from "node:assert/strict";
+import test from "node:test";
+import { run, unused } from "./two.ts";
+test("two", () => ${body});`;
+  const { run } = setUp(t, {
+    "package.json": manifest,
+    "scripts/ci/two.ts":
+      "export const run = (n: number) => n > 0;\nexport const unused = (n: number) => n < 0;\n",
+    ...Object.fromEntries(
+      ["a", "b", "c", "d"].map((name) => [
+        `scripts/ci/${name}.test.ts`,
+        importing("assert.ok(unused)"),
+      ]),
+    ),
+    "scripts/ci/e.test.ts": importing("assert.deepEqual([run(1), run(0)], [true, false])"),
+  });
+  const report = run();
+  assert.deepEqual([report.metrics["bugsTried"], report.metrics["bugsCaught"]], [4, 2]);
+  assert.ok(missedIn(report).every((missed) => missed.startsWith("scripts/ci/two.ts:2,")));
+});
+
+test("an app's tests find its installed packages, and the copy's own workspace packages", (t) => {
+  const { root, run } = setUp(t, {
+    ...FILES,
+    ".gitignore": "node_modules\n",
+    "packages/core/package.json": JSON.stringify({
+      name: "@wave/core",
+      type: "module",
+      exports: "./src/index.ts",
+      scripts: { test: "node --test --test-isolation=none" },
+    }),
+    "apps/watch/package.json": '{ "type": "module", "scripts": { "test": "node --test" } }',
+    "apps/watch/src/label.ts": `import { max } from "@wave/core";
+import { createRequire } from "node:module";
+const { unit } = createRequire(import.meta.url)("unit");
+export const label = (a: number, b: number) => (a > 0 ? max(a, b) + unit : "");
+export const core = import.meta.resolve("@wave/core");`,
+    "apps/watch/src/label.test.ts": `import assert from "node:assert/strict";
+import test from "node:test";
+import { core, label } from "./label.ts";
+test("label", () => {
+  assert.deepEqual([label(1, 2), label(0, 2)], ["2 s", ""]);
+  assert.equal(core, new URL("../../../packages/core/src/index.ts", import.meta.url).href);
+});`,
+  });
+  const packages = join(root, "apps", "watch", "node_modules");
+  mkdirSync(join(packages, "unit"), { recursive: true });
+  writeFileSync(join(packages, "unit", "index.js"), 'exports.unit = " s";');
+  mkdirSync(join(packages, "@wave"));
+  symlinkSync(join(root, "packages", "core"), join(packages, "@wave", "core"), "junction");
+  const report = run();
+  const watch = itemOf(report, "apps/watch");
+  assert.ok(watch?.value === 100 && watch.samples === 4, report.notes.join("\n"));
 });
 
 test("the loop's definition is valid", () => {

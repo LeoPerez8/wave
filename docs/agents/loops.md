@@ -28,7 +28,7 @@ score, the coverage and what `unread` and `notes` hold, and stop. Otherwise do w
 | `fix-now` | Start work under the `emergency` rule in the result. If `openPrs` has a PR for the same limit, continue that one. Then do the `alarm` row for the rest. |
 | `alarm`   | Do "An alarm" below for each line of `alarmsReached`, today.                                                                                            |
 | `cover`   | Start work that makes `item` measurable. `uncovered` says why it isn't.                                                                                 |
-| `improve` | Start work on `item`, and only on it.                                                                                                                   |
+| `improve` | Start work on `item`, and only on it. When `case` isn't null, on that one case of it.                                                                   |
 
 If the command itself fails, report the error and stop. Don't decide by hand.
 
@@ -49,7 +49,8 @@ The program takes the first of these that applies:
    largest gap.
 10. A problem is outside the noise, or has shown for three rounds in a row: improve the worst.
     An item's own `rounds` takes the place of both. A night that couldn't judge the item is skipped:
-    it neither counts nor starts the row again.
+    it neither counts nor starts the row again. When the report lists an item's cases, the round
+    names the first that no attempt has in its `idea`, and an item with none left is skipped.
 11. Nothing.
 
 **`unread` comes first in your report.** It names each hard limit or alarm whose number is missing,
@@ -118,7 +119,9 @@ merges. Delete it to start them again. A worker checks for it before opening or 
 
 ## The worker
 
-- Follow `AGENTS.md` as for any ticket, and label the PR `loop`.
+- Follow `AGENTS.md` as for any ticket.
+- Put the `loop` label on every PR you open, when you open it (`gh pr create --label loop`), whoever
+  will merge it. The one-PR limits and the trust count only see labelled PRs.
 - Make one change per round. Discard it when the gain isn't above the noise, and don't repeat an
   idea in `tried`.
 - An agent that didn't write the change reviews it.
@@ -141,6 +144,20 @@ and release, CI and the repo's tooling, and the loops' own files always need the
 in `scripts/loops/decide.ts` has the paths, and a new file of these kinds that it misses goes there. The one exception is the backend
 watch's billing rule, written in its definition's `emergency` and `acceptance`: the worker of a hard
 limit or an alarm merges its own PR once the merge rule in `AGENTS.md` is met, and deploys it.
+
+## If the rule on `main` blocks a release
+
+A GitHub ruleset may require `PR checks` on `main`. Its log line in the Version job is `Repository
+rule violations found for refs/heads/main`. A loop never changes the rule: it tells the owner. To
+turn it off, find its id and disable it:
+
+```sh
+gh api repos/LeoPerez8/wave/rulesets --jq '.[] | "\(.id) \(.name) \(.target) \(.enforcement)"'
+gh api -X PUT repos/LeoPerez8/wave/rulesets/<id> -f enforcement=disabled
+```
+
+Take the one whose target is `branch`: `Release tags` protects the version tags and stays on. Then
+re-run the failed jobs of the run on `main`. `enforcement=active` turns the rule on again.
 
 ## Recording attempts
 
@@ -220,7 +237,8 @@ exact fields and refuses anything else.
 - `autonomy`: `{"level": "owner"}` never merges on its own; `{"level": "earned", "mergeOnly": "…"}`
   may, for that kind of change. `ci-speed`, `development-quality` and `security`, by
   those names, are refused anything but `owner`.
-- `limits`: `hours` (2 at most) and `roundsWithoutGain` (3).
+- `limits`: `hours` (2 at most), `roundsWithoutGain` (3) and, for a loop that adds tests,
+  `testSeconds`: the CPU seconds the tests of one PR may add.
 
 **`measure.ts`** prints one JSON report, or `{"failed": "why"}`:
 
@@ -229,7 +247,10 @@ exact fields and refuses anything else.
   at the newest deploy.
 - `items`: each with `name`, `value`, `samples`, `measuredAt` and `conditions`, plus `unreliable`
   with a reason when the number can't be trusted, and
-  `share` (up to 1) when the measurement reached only part of the item: the rest is uncovered. A date in the future makes it unreliable too. An
+  `share` (up to 1) when the measurement reached only part of the item: the rest is uncovered. `later`
+  says why that rest needs no work, when the loop's own later rounds reach it: it lowers coverage and
+  takes no round. `cases` lists what is wrong in the item, the most important first, each with the
+  `idea` an attempt records and its `line`. A date in the future makes it unreliable too. An
   unmeasured item needs only its `name` and a null `value`. Include items seen in use or in the code that
   the inventory lacks, with their `weight` if known: they lower
   coverage until someone adds them.
@@ -284,23 +305,86 @@ blind spot, and acting on requests over 10 ms for three nights in a row.
 
 ## CI quality
 
-`scripts/loops/ci-quality/` puts small bugs in Core and the scripts, one at a time, and scores how
-many the tests catch. Each is written in a disposable copy of the commit in the system's temporary
-folder, which the round deletes. The next round deletes what a crash left. It starts with `observing`
-on; #2785 turns that off.
+`scripts/loops/ci-quality/` puts small bugs in every package whose tests run in Node, one at a time,
+and scores how many the tests catch. Each is written in a disposable copy of the commit in the
+system's temporary folder, which the round deletes. The next round deletes what a crash left.
 
-- **The notes are the evidence:** each `Missed:` names a file, a line and the change no test
-  noticed. The type checker and other packages' tests aren't run, so they may still catch it.
-- **A bug counts as caught** only if its failing test then passes without it. Otherwise it isn't
-  counted either way, and the notes name the test: `Bugs not counted:`. That test is flaky.
+- **The notes are the evidence.** They say how far the results reach, how many nights are left at
+  this pace, and the 20 missed bugs that matter most, each with a file, a line and the change no
+  test noticed. All of them are in `results.jsonl`. The type checker and other packages' tests
+  aren't run, so they may still catch one.
+- **The order of work** is the files the most `fix/` PRs changed first. The seed decides the rest.
+- **Results are kept** in `~/.wave/loops/ci-quality/results.jsonl` for the 30 days of
+  `coverage.maxAgeDays`, by the content of the file and of the tests that reach it. A changed file
+  starts over. A new or changed test meets only the bugs the others missed, and a caught bug is
+  tried again when the test that caught it changed. A change to how bugs are made or judged
+  (`MAKERS` in `memory.ts`) starts everything over, on the branch that has it and then on main. A change to another file the test runs isn't noticed
+  until the result is too old.
+- **A bug is tried with the tests that run its code,** which each test's coverage says
+  (`coverage.ts`). When nobody can tell what a test ran, it is tried too.
+- **A bug counts as caught** only if its test fails with it, passes without it and fails with it
+  again. Otherwise it isn't counted either way, and the notes name the test: `Bugs not counted:`.
+  A test that failed without the bug is flaky or can't run in a copy.
 - **A bug that changes nothing** can't be caught. Add it to `equivalents` in `known.json`, copied
   from its note, with a `why` that shows it. Rounds skip it from then on. An entry whose line has
   changed stops matching, and one may match several bugs with the same code. The notes say both.
   The target is below 100% for those not found yet.
-- **A test that can't run in a copy,** or is too slow to run for each bug, goes in `tests` in
-  `known.json`. The files it reaches get no bug and stay uncovered.
-- **The inventory's weights** count the merged `fix/` PRs that touched each kind of place. Where
-  bugs can be injected, the kinds of bug share that weight by how often the code could have each.
-  `node scripts/loops/ci-quality/measure.ts --inventory` prints it from today's history.
+- **`known.json` also lists tests:** those in `tests` can't run in a copy, so the files they reach
+  get no bug. Those in `slow` run last. Those in `audits` only read the app's text, so they have no
+  say on a bug.
+- **The inventory's weights** count the merged `fix/` PRs that touched each kind of place, with what
+  can't be measured apart. In a place with 50 files or more, the kinds of bug share the weight by how
+  often the code could have each. `node scripts/loops/ci-quality/measure.ts --inventory` prints it
+  from today's history.
 - **A false failure** is a CI job that failed and then passed on the same commit. A check on the PR
   itself, such as its base, can do that with nothing wrong in CI.
+
+### Adding the missing test
+
+An `improve` round's `case` is the missed bug to work on: `idea` is its file, kind and change, and
+`line` is where it was. The number that ends the idea tells apart bugs that read the same. It comes from the item with the largest weighted gap. In it, the file the most
+`fix/` PRs changed comes first, then a file some test already reaches, then the file's name. A case
+in the `idea` of an earlier attempt is never named again.
+
+**The round** opens a ticket titled "CI quality: no test notices <what a user or caller would see>",
+with `case.idea` word for word, the line, the item's score and the steps below, and starts a worker.
+
+**The worker,** in its lane:
+
+1. Read the code and say what a user or a caller would notice with the bug in it. Then it is one of
+   three:
+   - **Somebody would notice, and the code is right.** Go on to step 2.
+   - **The code is already wrong there,** without the bug. That is a real defect: open its own ticket,
+     labelled as any bug, and don't fix it here. Record the attempt as `discarded`, with the ticket's
+     number after `case.idea`.
+   - **Nobody could notice.** Record the attempt as `discarded`. An entry in `equivalents` with its
+     `why` is a measurement change, so it goes in a PR of its own, which the owner merges.
+2. Write the test at the module's public API, in the test file beside it, and assert that behaviour.
+   Take the expected value from the spec or a worked example, never from what the code returns. A
+   test written only to kill the bug is worse than none: it breaks when the code is rewritten and
+   says nothing when it is wrong. If no such test can be written, discard the attempt and say why.
+   Change nothing else. Code that can't be tested as it is needs a ticket, not an edit here.
+3. Commit, then run both commands. Each refuses with the reason:
+
+   ```sh
+   node scripts/loops/ci-quality/check.ts
+   node scripts/loops/ci-quality/prove.ts --bug "<case.idea>"
+   ```
+
+   `check.ts` allows only new tests, and what they use, in test files. New code may use `assert`,
+   node:test and `process` only in the ways `additions.ts` lists, so it may refuse an unusual but
+   honest test: write it another way. Hooks go inside a `describe`. `prove.ts` puts the named bug in a disposable copy: the test
+   must fail with it twice and pass without it three times, and every test the file had must still
+   run and pass. It also holds the CPU time the tests add to `limits.testSeconds`.
+
+4. Have a chat that didn't write the test review it. Give it the ticket and the PR's diff, and ask
+   whether the test states behaviour someone would notice, whether it would survive a rewrite of the
+   module, and whether the expected value has a source other than the code. It also looks for
+   what the commands can't see: a change to something other tests share, such as a built-in's
+   prototype or a fixture. It runs both commands
+   itself, on the commit it reviewed.
+5. Open the PR with the `loop` label and what `prove.ts` printed in its body, and record the attempt
+   as `open`. Its `item` is the round's and its `idea` starts with `case.idea` word for word, so no
+   later round names the bug again. Then follow "Recording attempts" for how it ends.
+6. Ask who merges with `--merge`. If the answer is `loop`, first check that no other loop PR is
+   merging and that `check.ts` still passes on the head that will merge.
