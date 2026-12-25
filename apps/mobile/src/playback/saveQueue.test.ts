@@ -23,6 +23,8 @@ const harness = {
   session: null as unknown,
   names: [] as string[],
   createFails: false,
+  /** Whether the import took songs out, and so shows its own toast. */
+  replaces: false,
   nowPlayingShown: false,
   /** What happened, in order. */
   done: [] as unknown[],
@@ -47,7 +49,8 @@ const [{ saveQueueEntry }] = await loadWithStubs<[typeof import("./saveQueue.ts"
       `export const saveImportedPlaylist = async (name) => {
          ${shared}.done.push(["import", name]);
          return { playlistId: 8, name };
-       };`,
+       };
+       export const offerImportUndo = () => ${shared}.replaces;`,
     ),
     "@/library/playlists": stubModule(
       `export const playlistNames = async () => ${shared}.names;
@@ -95,6 +98,7 @@ beforeEach(() => {
     session: { id: "s1", seed: { kind: "track", id: "1", title: "Midnight City" } },
     names: [],
     createFails: false,
+    replaces: false,
     nowPlayingShown: false,
     done: [],
     toasts: [],
@@ -171,4 +175,9 @@ test("a Jam keeps its own entry, first, named after its people", async () => {
   await settled();
   assert.deepEqual(harness.done, [["import", "Jam · Marina"]]);
   assert.equal(harness.toasts[0]?.message, "Saved Jam · Marina");
+  // Saved over a playlist, only the replace's own toast shows, with Undo.
+  harness.replaces = true;
+  entry.onPress();
+  await settled();
+  assert.equal(harness.toasts.length, 1);
 });

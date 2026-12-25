@@ -238,6 +238,8 @@ export const ptBR: Catalogue = {
     ytMusicOff: "O YT Music está desativado em Ajustes",
     noAnswer: "Sem resposta online. Tente novamente em instantes.",
     hideFailed: "Não foi possível ocultar este lançamento. Tente novamente.",
+    hidden: "Lançamento oculto",
+    couldntRestore: "Não foi possível trazer este lançamento de volta",
     hide: "Ocultar",
     goToArtist: "Ir para o artista",
     today: "Hoje",

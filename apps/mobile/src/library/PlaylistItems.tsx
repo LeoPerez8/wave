@@ -259,7 +259,7 @@ function AddSongsTile({ playlistId, from }: { playlistId: number; from: string }
         >
           <IconPlus size={ICON.button.size} color={secondary} strokeWidth={ICON.button.stroke} />
         </View>
-        <Text variant="body" className="flex-1">
+        <Text variant="subheadline" className="flex-1">
           {strings.playlists.addSongs}
         </Text>
       </View>

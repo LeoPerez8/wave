@@ -218,6 +218,8 @@ export const settingsEn = {
   howTheTabBarMiniPlayerMenus:
     "How the tab bar, mini player, menus and dialogs show what's behind them. Blur softens it, refraction bends it at the edges (off leaves blur, tint and rim), tint lays the surface colour over it so text stays legible, and the rim is the bright edge (off removes it). The sample shows each change; the app's glass takes it once you leave Appearance.",
   resetToDefaults: "Restore Defaults",
+  /** The toast with Undo after Restore Defaults on Theme or Glass. */
+  defaultsRestored: "Defaults restored",
   sampleSong: "Sample song",
   sampleSongRow: "Sample song row",
   retryAll: "Retry All",
@@ -616,6 +618,8 @@ export const settingsEn = {
     `Wave already shows the songs in ${name}, which includes this folder.`,
   folderIgnored: (name: string) => `Wave already ignores ${name}, which includes this folder.`,
   savedColour: (n: number, hex: string) => `Saved colour ${n}, ${hex}`,
+  /** The toast with Undo after a saved colour's Remove. */
+  colourRemoved: "Colour removed",
   /** The desktop's button beside a saved colour; [name] is `savedColour`'s. */
   removeSavedColour: (name: string) => `Remove ${name}`,
   removeFolder: (name: string) => `Remove ${name}?`,

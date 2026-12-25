@@ -75,6 +75,7 @@ const canvasArtistPage = async (
       artworkUrl: null,
       songs: popular.slice(0, 5),
       songsPlaylistId: null,
+      channelId: null,
       allSongs: popular,
       albums: [],
       singles: singlesOf(own),

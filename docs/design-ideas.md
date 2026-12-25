@@ -184,6 +184,12 @@ Ten more in the same spirit as round 4. Specs: #2631 and #2632, with the rest ad
 | Covers at 48 dp in the same 56 dp song row | Accepted  | #2674. Up from 40 dp; as many songs fit on screen. |
 | Covers at 52 dp in a 64 dp song row        | Not taken | Fits about 12% fewer songs.                        |
 
+## Row type (2026-12-25)
+
+| Idea                                                        | Verdict  | Notes                                    |
+| ----------------------------------------------------------- | -------- | ---------------------------------------- |
+| Related's type (title 15, second line 13) in every list row | Accepted | #2850. Covers stay 48 dp and rows 56 dp. |
+
 ## Round 7 (2026-12-24, small ideas and what the codebase needs)
 
 Thirty small, low-risk ideas, checked against the code first. The owner turned down six, had the

@@ -66,10 +66,10 @@ function InviteRow({ invite }: { invite: InvitePreview }) {
       >
         <Mosaic paths={invite.artworkPaths} size={THUMB} radius={RADIUS.badge} />
         <View className="flex-1">
-          <Text verbatim variant="body" weight={500} numberOfLines={1}>
+          <Text verbatim variant="subheadline" weight={500} numberOfLines={1}>
             {invite.playlistName}
           </Text>
-          <Text variant="body" tone="secondary" numberOfLines={1}>
+          <Text variant="footnote" tone="secondary" numberOfLines={1}>
             {line}
           </Text>
         </View>

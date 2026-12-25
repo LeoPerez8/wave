@@ -39,6 +39,7 @@ const answers: Record<string, (...args: never[]) => unknown> = {
   "WaveNative.connectivity": () => canvasConnectivity(),
   "WaveNative.preferredLanguages": () => [canvasLanguage()],
   "WaveNative.backfillMediumCover": async () => true,
+  "WaveNative.replaceOriginalDate": async () => ({ originalDate: "tags" }),
   "WaveNative.readLyrics": async (path: string) => ({
     embedded:
       canvasDatabase().row(

@@ -109,9 +109,9 @@ const sendable = (signal: AbortSignal, sight: { readonly visible: () => boolean 
 /**
  * The artist's awards, looked up for the page saved under [key] once per artist per opening, when
  * [due] says so given when the last one got no answer (Core's `artistAwardsLookupDue`,
- * `ytArtistAwardsLookupDue`): their Wikidata item by the page's browse id as a YouTube channel
- * id, then by [name] and the page's own name, then their English Wikipedia awards list by its
- * title, else Wikidata's awards (`lookUpArtistAwards`). Each request checks sight, settlement, YT
+ * `ytArtistAwardsLookupDue`): their Wikidata item by the page's browse id and the artist's own
+ * channel id, else by [name] and the page's own name, then their English Wikipedia awards list by
+ * its title, else Wikidata's awards (`lookUpArtistAwards`). Each request checks sight, settlement, YT
  * Music's switch and Android's connectivity as it runs; leaving the page stops it with nothing
  * saved. The answer, "no match" included, joins what's saved for the artist by then
  * (`withArtistAwards`), is saved and given to [onAnswer], and is logged with [page]'s line.
@@ -138,11 +138,12 @@ const useAwardsLookup = (
     if (!due(awardsFailedAt(name))) return;
     asked.current = key;
     const { browseId } = saved;
+    const { channelId } = saved.page;
     const ask = askWikidata(sendable(signal, sight), signal);
     const askList = askWikipedia(sendable(signal, sight), signal);
     // The page's own name too: the Library's tags may write it with other capitals than Wikidata.
     const pageName = saved.page.name;
-    void lookUpArtistAwards({ browseId, name, pageName }, ask, askList, Date.now).then(
+    void lookUpArtistAwards({ browseId, channelId, name, pageName }, ask, askList, Date.now).then(
       (awards) => {
         if (signal.aborted) return;
         awardsLookupEnded(
@@ -205,7 +206,7 @@ export interface ArtistKeptPageShown {
  *
  * Once a page is kept and its own lookup isn't due, the artist's awards are looked up on Wikidata
  * when Core says so (`artistAwardsLookupDue`), under the same conditions and once per opening:
- * by the browse id as a YouTube channel id, then by the name, then on Wikipedia
+ * by the page's YouTube channel ids, else by the name, then on Wikipedia
  * (`lookUpArtistAwards`). The
  * answer, "no match" included, is saved with the page (`withArtistAwards`) and logged with the
  * page's lookup line.

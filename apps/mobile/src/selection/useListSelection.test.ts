@@ -58,7 +58,7 @@ const state: YtArtistSection<NativeYtSong> = {
     outcome: "found",
     checkedAt: 1000,
     browseId: "artist",
-    page: { name: "Artist", songs, allSongs: songs, albums: [], singles: [] },
+    page: { name: "Artist", songs, allSongs: songs, albums: [], singles: [], channelId: null },
   },
 };
 const context = {

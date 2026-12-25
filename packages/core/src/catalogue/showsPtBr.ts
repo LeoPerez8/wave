@@ -18,6 +18,7 @@ export const showsPtBr: typeof showsEn = {
   newReleasesAndShowsIn: (country) => `Novos lançamentos e shows em ${country}`,
   iconFor: (option, artist) => `${option}, ${artistPtBr(artist)}`,
   unfollowed: (artist) => `Você deixou de seguir ${artistPtBr(artist)}`,
+  unfollowedHere: "Deixou de seguir",
   undo: "Desfazer",
   showMore: "Mostrar mais",
   dismissSuggestion: (artist) => `Dispensar a sugestão ${artistPtBr(artist)}`,

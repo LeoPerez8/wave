@@ -17,6 +17,7 @@ import {
   typedReleaseAnswerKey,
   typedReleaseHolds,
   typedReleaseKey,
+  typedReleaseRetyped,
   withSyncedBucketEntry,
 } from "./index.ts";
 
@@ -322,6 +323,19 @@ describe("which song a typed date is for", () => {
       }
     }
     assert.ok(found > 500);
+  });
+
+  test("a date typed since a clear is told from the looser one the cleared date hid", () => {
+    const song = intro("xx");
+    const exact = typedReleaseKey(song);
+    const loose = typedReleaseKey({ ...song, album: null });
+    assert.equal(typedReleaseRetyped({}, song, exact), false);
+    assert.equal(typedReleaseRetyped({ [loose]: "1990" }, song, exact), false);
+    assert.equal(typedReleaseRetyped({ [exact]: "1990" }, song, exact), true);
+    // Cleared from the looser key: typing again uses the song's own.
+    assert.equal(typedReleaseRetyped({ [exact]: "1990" }, song, loose), true);
+    assert.equal(typedReleaseRetyped({ [loose]: "1990" }, song, loose), true);
+    assert.equal(typedReleaseRetyped({ [exact]: "1990" }, song, null), true);
   });
 
   test("the lookup's answers are kept by title and artist alone", () => {

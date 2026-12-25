@@ -3,11 +3,12 @@ import type { ReactNode } from "react";
 import { useWindowDimensions, View } from "react-native";
 
 import {
-  BODY_LINE,
   CELL,
   compactRowHeight,
+  FOOTNOTE_LINE,
   grid,
   lengthUnderTitle,
+  SUBHEADLINE_LINE,
   twoLineRowHeight,
 } from "./grid";
 import { useLocalisation } from "@/localisation/localisation";
@@ -60,7 +61,7 @@ type TrackLeading = "artwork" | "card" | "number" | "rankedCard";
 
 /**
  * A track row's stand-in, laid out as `SongRow` is: the leading cover square
- * (or a numbered list's number), two lines (body) and the
+ * (or a numbered list's number), two lines and the
  * length, which large text takes off the end as `SongRow` does; or as an Up Next row is, ending in the space of its two cells.
  */
 function TrackRowSkeleton({
@@ -108,8 +109,8 @@ function TrackRowSkeleton({
         </View>
       )}
       <View className="flex-1">
-        <Line lineHeight={BODY_LINE * scale} width="60%" />
-        <Line lineHeight={BODY_LINE * scale} width="40%" />
+        <Line lineHeight={SUBHEADLINE_LINE * scale} width="60%" />
+        <Line lineHeight={FOOTNOTE_LINE * scale} width="40%" />
       </View>
     </>
   );
@@ -194,8 +195,8 @@ export function CompactTrackSkeletons({ count }: { count: number }) {
             style={{ width: cover, height: cover, borderRadius: RADIUS.row }}
           />
           <View className="flex-1">
-            <Line lineHeight={20 * fontScale} width="60%" />
-            <Line lineHeight={18 * fontScale} width="40%" />
+            <Line lineHeight={SUBHEADLINE_LINE * fontScale} width="60%" />
+            <Line lineHeight={FOOTNOTE_LINE * fontScale} width="40%" />
           </View>
         </View>
       ))}

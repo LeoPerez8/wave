@@ -20,7 +20,7 @@ import { IconButton } from "@/components/IconButton";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import type { FollowTarget } from "@wave/client/db/follows";
-import { restoreArtistFollow, setArtistFollow } from "@/library/follows";
+import { setArtistFollow, unfollowWithUndo } from "@/library/follows";
 import {
   askShowNotifications,
   showsNotificationsEnabled,
@@ -70,22 +70,6 @@ const pickLevel = (artist: FollowTarget, level: FollowLevel): void => {
       });
     }
   })().catch((error) => showError(currentLocalisation().strings.library.couldntFollow, error));
-};
-
-/** Unfollows at once; the toast's Undo brings the follow back unless a newer one replaced it. */
-const unfollowWithUndo = (follow: FollowedArtist): void => {
-  const { strings } = currentLocalisation();
-  void setArtistFollow(follow, null).then(
-    () =>
-      void showToast(strings.shows.unfollowed(follow.name), {
-        label: strings.shows.undo,
-        run: () =>
-          void restoreArtistFollow(follow).catch((error) =>
-            showError(strings.library.couldntFollow, error),
-          ),
-      }),
-    (error) => showError(strings.library.couldntUnfollow, error),
-  );
 };
 
 /**
@@ -157,7 +141,9 @@ export function FollowArtistRow({
           iconSize={ICON.button.size}
           tone="destructive"
           accessibilityLabel={unfollow.accessibilityLabel}
-          onPress={() => unfollowWithUndo(follow)}
+          onPress={() =>
+            void unfollowWithUndo(follow, options.strings.shows.unfollowed(follow.name))
+          }
         />
       )}
       {trailing}

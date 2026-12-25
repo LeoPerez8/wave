@@ -1,8 +1,8 @@
 import { followArtistKey, releaseTitle, type FollowRelease } from "@wave/core";
-import { eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import type { LibraryDatabase } from "./database.ts";
 import { countedRecordings } from "./keptPlayTotals.ts";
-import { stamped } from "./sync.ts";
+import { selectPhoneId, stamped, stampedOnItsOwn, stillStamped } from "./sync.ts";
 import { followReleaseCache, hiddenFollowReleases, albums, artists } from "./schema.ts";
 export const readFollowReleases = (db: LibraryDatabase) => ({
   artists: db
@@ -49,17 +49,40 @@ export const saveFollowReleases = (
     .onConflictDoUpdate({ target: followReleaseCache.key, set: row })
     .run();
 };
-/** Hides a release here, and on the owner's other phones once it syncs. */
-export const hideFollowRelease = (db: LibraryDatabase, key: string, now: number): void => {
-  db.insert(hiddenFollowReleases)
+/**
+ * Hides a release here, and on the owner's other phones once it syncs. Returns the change's
+ * time, which `unhideFollowRelease` takes; null when it was hidden already.
+ */
+export const hideFollowRelease = (db: LibraryDatabase, key: string, now: number): number | null =>
+  db
+    .insert(hiddenFollowReleases)
     .values({ key, changedAt: now })
     .onConflictDoUpdate({
       target: hiddenFollowReleases.key,
       set: { deleted: false, ...stamped(hiddenFollowReleases, now) },
       setWhere: eq(hiddenFollowReleases.deleted, true),
     })
-    .run();
-};
+    .returning({ changedAt: hiddenFollowReleases.changedAt })
+    .get()?.changedAt ?? null;
+/**
+ * Undo of the Hide this phone made at [hiddenAt]: a tombstone, so the release comes back on every
+ * phone. Stamped just after that Hide, so one made on another phone since wins, pulled already or
+ * not (false: nothing changed).
+ */
+export const unhideFollowRelease = (db: LibraryDatabase, key: string, hiddenAt: number): boolean =>
+  db
+    .update(hiddenFollowReleases)
+    .set({ deleted: true, ...stampedOnItsOwn(hiddenFollowReleases) })
+    .where(
+      and(
+        eq(hiddenFollowReleases.key, key),
+        eq(hiddenFollowReleases.deleted, false),
+        stillStamped(hiddenFollowReleases, hiddenAt),
+        eq(hiddenFollowReleases.phoneId, selectPhoneId(db)),
+      ),
+    )
+    .returning({ key: hiddenFollowReleases.key })
+    .get() !== undefined;
 /**
  * Keys the artists saved before follow keys (#1552), 256 at a time with [turn] (the caller's
  * scheduler) between, so the follow cards' read finds them by index. Run after launch; a save

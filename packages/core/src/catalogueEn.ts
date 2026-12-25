@@ -249,6 +249,9 @@ export const en = {
     ytMusicOff: "YT Music is off in Settings",
     noAnswer: "No answer online. Try again in a moment.",
     hideFailed: "Couldn't hide this release. Try again.",
+    /** The toast with Undo after a release's Hide. */
+    hidden: "Release hidden",
+    couldntRestore: "Couldn't bring back this release",
     hide: "Hide",
     goToArtist: "Go to Artist",
     today: "Today",

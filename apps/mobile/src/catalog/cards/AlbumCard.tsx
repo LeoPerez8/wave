@@ -66,7 +66,7 @@ export function AlbumCard({
       </View>
       <View style={{ paddingTop: captionTop }}>
         <CardTitle>{title}</CardTitle>
-        <CardDetail size="footnote">{line ?? artist}</CardDetail>
+        <CardDetail>{line ?? artist}</CardDetail>
       </View>
     </CardTile>
   );

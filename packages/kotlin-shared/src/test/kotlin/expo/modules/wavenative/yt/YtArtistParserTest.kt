@@ -76,6 +76,12 @@ class YtArtistParserTest {
   }
 
   @Test
+  fun readsTheChannelSubscribeFollowsWhichIsNotThePagesBrowseId() {
+    assertEquals("UC_kRDKYrUlrbtrSiyu5Tflg", YtArtistParser.page(body("artist-page.json"))!!.channelId)
+    assertNull(YtArtistParser.page(pageWithSections())!!.channelId)
+  }
+
+  @Test
   fun aSongsShelfLinkedOnlyFromItsTitleStillHasItsPlaylist() {
     val playlist = """{"browseEndpoint":{"browseId":"VLOLAK5uy_title",""" +
       """"browseEndpointContextSupportedConfigs":{"browseEndpointContextMusicConfig":""" +

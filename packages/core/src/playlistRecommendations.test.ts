@@ -250,7 +250,7 @@ test("cross-source recordings and radio duplicates never occupy two slots or rep
   assert.deepEqual(ids([], sources), []);
 });
 
-test("favorites and downloads among the suggestions come first", () => {
+test("favorites and downloads of the playlist's genre come first", () => {
   const seed = track("seed");
   const library = [
     seed,
@@ -273,6 +273,164 @@ test("favorites and downloads among the suggestions come first", () => {
     "ordinary",
     "yt:s",
   ]);
+});
+
+test("a favorite or download of another genre never passes a song like the playlist", () => {
+  const playlist = [1, 2, 3].map((n) =>
+    track(`funk-${n}`, { artists: [`MC Seed ${n}`], genre: "Baile Funk", album: null }),
+  );
+  const rb = (id: string, fields: Partial<PlaylistRecommendationTrack>) =>
+    track(id, { videoId: id, artists: [`Singer ${id}`], genre: "R&B", album: null, ...fields });
+  const library = [
+    ...playlist,
+    rb("rb-download", { downloaded: true }),
+    rb("rb-near", { artists: ["Soul Neighbour"], videoId: "", downloaded: true }),
+    track("untagged", { videoId: "untagged", artists: ["Quiet One"], genre: null, favorite: true }),
+    track("funk-plain", { videoId: "plain", artists: ["MC Plain"], genre: "Baile Funk" }),
+    track("funk-download", {
+      videoId: "download",
+      artists: ["MC Download"],
+      genre: "Baile Funk",
+      downloaded: true,
+    }),
+  ];
+  const profiles = new Map([
+    ["MC Stream", new Map([["brazilianfunk", 1]])],
+    ["Star Singer", new Map([["rb", 1]])],
+  ]);
+  const graph = artistGraph({
+    catalog: [],
+    pages: [
+      {
+        name: "MC Seed 1",
+        similar: [{ name: "Soul Neighbour", browseId: "UCsoul", audience: null }],
+      },
+    ],
+    plays: [],
+  });
+  const pages = [
+    radio("song:funk-1", [
+      song("rb-download", "Singer rb-download"),
+      song("rb-star", "Star Singer"),
+      ...Array.from({ length: 40 }, (_, n) =>
+        song(`funk-1-${n}`, "MC Seed 1", { title: "funk-1", durationMs: 180000 }),
+      ),
+      song("plain", "MC Plain"),
+      song("download", "MC Download"),
+      song("stream", "MC Stream"),
+      song("untagged", "Quiet One"),
+    ]),
+  ];
+  const sources = {
+    library,
+    pages,
+    graph,
+    profileOf: (name: string) => profiles.get(name),
+    favoriteVideos: new Set(["rb-star"]),
+  };
+  const order = playlistRecommendations(playlist, sources, 20).map((offer) => offer.track.id);
+  assert.deepEqual(order.slice(0, 4), ["funk-download", "funk-plain", "yt:stream", "untagged"]);
+  assert.deepEqual(order.slice(4).toSorted(), ["rb-download", "rb-near", "yt:rb-star"]);
+});
+
+test("a favorite of any genre with a real share of the playlist comes first", () => {
+  const playlist = ["Samba", "Samba", "Samba", "Samba", "Baile Funk", "R&B", "Pop", "Pop"].map(
+    (genre, n) => track(`${genre} ${n}`, { artists: [`Band ${n}`], genre }),
+  );
+  const library = [
+    ...playlist,
+    track("plain", { videoId: "p", artists: ["One"], genre: "Samba" }),
+    track("favorite", { videoId: "f", artists: ["Two"], genre: "Pop", favorite: true }),
+    track("outside", { videoId: "o", artists: ["Three"], genre: "Jazz", favorite: true }),
+  ];
+  const pages = [radio("song:x", [song("o", "Three"), song("p", "One"), song("f", "Two")])];
+  assert.deepEqual(ids(playlist, { library, pages, graph: null }), [
+    "favorite",
+    "plain",
+    "outside",
+  ]);
+});
+
+test("a genre is the playlist's own from a third of the strongest one's share", () => {
+  const favorites = [
+    track("pop", { videoId: "p", artists: ["One"], genre: "Pop", favorite: true }),
+    track("metal", { videoId: "m", artists: ["Two"], genre: "Heavy Metal", favorite: true }),
+  ];
+  const genres = [
+    ...Array<string>(9).fill("Samba"),
+    ...Array<string>(3).fill("Pop"),
+    ...Array<string>(2).fill("Heavy Metal"),
+  ];
+  const playlist = genres.map((genre, n) => track(`own ${n}`, { artists: [`Band ${n}`], genre }));
+  const pages = [radio("song:x", [song("m", "Two"), song("x", "Quiet One"), song("p", "One")])];
+  assert.deepEqual(ids(playlist, { library: [...playlist, ...favorites], pages, graph: null }), [
+    "pop",
+    "yt:x",
+    "metal",
+  ]);
+});
+
+test("streamed songs count by their artists' genres, so one tagged stray doesn't decide", () => {
+  const playlist = [
+    ...[1, 2, 3, 4].map((n) =>
+      track(`yt:own-${n}`, { source: "stream", artists: [`MC ${n}`], genre: null }),
+    ),
+    track("stray", { artists: ["Pop Singer"], genre: "Pop" }),
+  ];
+  const library = [
+    track("pop", { videoId: "p", artists: ["One"], genre: "Pop", downloaded: true }),
+    track("funk", { videoId: "f", artists: ["Two"], genre: "Baile Funk", downloaded: true }),
+  ];
+  const pages = [radio("song:x", [song("p", "One"), song("x", "Quiet One"), song("f", "Two")])];
+  const profileOf = (name: string) =>
+    name.startsWith("MC ") ? new Map([["brazilianfunk", 1]]) : undefined;
+  assert.deepEqual(ids(playlist, { library, pages, graph: null, profileOf }), [
+    "funk",
+    "yt:x",
+    "pop",
+  ]);
+});
+
+test("one matching genre or a playlist artist among the credits is enough to match", () => {
+  const seed = track("seed", { artists: ["MC Seed"], genre: "Baile Funk", album: null });
+  const library = [
+    seed,
+    track("mixed", {
+      videoId: "m",
+      artists: ["Blender"],
+      genre: "Baile Funk; Pop; Samba; Jazz; Heavy Metal",
+      genres: ["Baile Funk", "Pop", "Samba", "Jazz", "Heavy Metal"],
+      favorite: true,
+    }),
+  ];
+  const pages = [
+    radio("song:seed", [
+      song("x", "Quiet One"),
+      song("m", "Blender"),
+      song("duet", "Star", { artists: ["Star", "MC Seed"] }),
+      song("star", "Star"),
+    ]),
+  ];
+  assert.deepEqual(
+    ids([seed], {
+      library,
+      pages,
+      graph: null,
+      profileOf: (name) => (name === "Star" ? new Map([["rb", 1]]) : undefined),
+      favoriteVideos: new Set(["duet", "star"]),
+    }).toSpliced(0, 2),
+    ["yt:x", "yt:star"],
+  );
+});
+
+test("with no genre to go by, a favorite comes first", () => {
+  const seed = track("seed", { genre: null, artists: ["Nobody"] });
+  const library = [
+    seed,
+    track("favorite", { videoId: "f", artists: ["Somebody"], genre: null, favorite: true }),
+  ];
+  const pages = [radio("song:seed", [song("x", "Someone"), song("f", "Somebody")])];
+  assert.deepEqual(ids([seed], { library, pages, graph: null }), ["favorite", "yt:x"]);
 });
 
 test("feedback stays with the playlist: a dismissal mildly lowers its artist without banning them", () => {

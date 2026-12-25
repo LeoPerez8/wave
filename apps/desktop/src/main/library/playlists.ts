@@ -38,6 +38,7 @@ import {
   selectPlaylistImageOriginal,
   setPlaylistImage,
   takeDeletedPlaylistImages,
+  takeRemovedPlaylistImages,
 } from "@wave/client/db/playlistImages";
 import {
   CENTRE_FRAMING,
@@ -503,7 +504,8 @@ export const createPlaylists = (options: PlaylistOptions) => {
       pendingImage = undefined;
     },
     removeImage: (playlistId: number): void => {
-      deleteImages(removePlaylistImage(db, playlistId));
+      removePlaylistImage(db, playlistId);
+      deleteImages(takeRemovedPlaylistImages(db));
     },
     image: async (playlistId: number, large: boolean): Promise<string | null> => {
       const row = db.get<{ path: string | null }>(

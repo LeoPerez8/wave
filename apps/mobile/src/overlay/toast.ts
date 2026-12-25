@@ -65,7 +65,9 @@ export const runToastAction = (id: number): void => {
 /** Takes the toast [id] off the screen (the host, once it has slid away). */
 export const removeToast = (id: number): void => {
   if (currentToast.get()?.id !== id) return;
-  currentToast.set(null);
-  gone?.();
+  const removed = gone;
   gone = null;
+  // Whoever follows the toast may show the next one at once, which has a `gone` of its own.
+  currentToast.set(null);
+  removed?.();
 };

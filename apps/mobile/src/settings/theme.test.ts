@@ -49,6 +49,7 @@ const loadTheme = async (
     export const WavePlayer = { setNotificationAccent: async () => {} };
     export const AppState = { addEventListener: () => ({ remove: () => {} }) };
     export const useColorScheme = () => "dark";
+    export const showError = async () => {};
   `)}`;
   const src = new URL("../", import.meta.url);
   const hooks = registerHooks({
@@ -60,6 +61,7 @@ const loadTheme = async (
           "expo-sqlite/kv-store",
           "@/native/waveNative",
           "@/native/wavePlayer",
+          "@/overlay/alert",
         ].includes(specifier)
       )
         return { url: boundary, shortCircuit: true };
@@ -92,7 +94,13 @@ const loadTheme = async (
       };
       Storage: { getItemSync: (key: string) => string | null };
     };
-    return { theme, settings, device, Storage };
+    const glass = (await import(`./glass.ts?fixture=${id}`)) as typeof import("./glass.ts");
+    const toast = (await import(
+      `../overlay/toast.ts?fixture=${id}`
+    )) as typeof import("../overlay/toast.ts");
+    const shownToast = () => toast.currentToast.get()?.text;
+    const undo = () => toast.runToastAction(toast.currentToast.get()!.id);
+    return { theme, glass, settings, device, Storage, shownToast, undo };
   } finally {
     hooks.deregister();
   }
@@ -563,4 +571,113 @@ test("a saved colour keeps the unsaved custom colour on the Custom swatch, as De
   assert.deepEqual([kept().customPrimary, kept().unsavedPrimary], ["#ff8800", "#3366ff"]);
   await theme.setThemeSwatch("primary", "white", async () => "alternative");
   assert.deepEqual([kept().primary, kept().customPrimary], ["white", "#3366ff"]);
+});
+
+test("a removed saved colour comes back in its place from the toast, and syncs", async () => {
+  const stored = JSON.stringify({
+    ...DEFAULT_THEME_CHOICE,
+    primary: "custom",
+    customPrimary: "#f08cb0",
+    unsavedPrimary: "#3366ff",
+    savedPrimary: ["#f08cb0", "#3a7bd5"],
+  });
+  const { theme, settings, Storage, shownToast, undo } = await loadTheme({
+    "settings.theme": stored,
+  });
+  const changed: string[] = [];
+  theme.removeSavedInk("primary", "#ffffff");
+  assert.equal(shownToast(), undefined);
+  theme.removeSavedInk("primary", "#f08cb0");
+  assert.equal(shownToast(), "Colour removed");
+  settings.onSyncedSettingChange((key) => changed.push(key));
+  undo();
+  assert.deepEqual(JSON.parse(Storage.getItemSync("settings.theme")!), JSON.parse(stored));
+  assert.deepEqual(changed, ["settings.theme"]);
+});
+
+test("Undo of Restore Defaults brings back the colours and the icon without asking again", async () => {
+  const stored = JSON.stringify({
+    ...DEFAULT_THEME_CHOICE,
+    primary: "custom",
+    customPrimary: "#f08cb0",
+    customSecondary: "#7cc4ea",
+  });
+  const { theme, device, Storage, shownToast, undo } = await loadTheme({
+    "settings.theme": stored,
+    "settings.launcherIcon": "rose_white",
+  });
+  await theme.resetTheme(async () => "dismiss");
+  assert.equal(shownToast(), undefined);
+  await theme.resetTheme(async () => "action");
+  assert.equal(shownToast(), "Defaults restored");
+  assert.equal(device.alias, "LauncherIcon_white_white");
+  undo();
+  assert.deepEqual(JSON.parse(Storage.getItemSync("settings.theme")!), JSON.parse(stored));
+  assert.equal(device.css.dark?.["--color-accent"], "#f08cb0");
+  assert.equal(device.alias, "LauncherIcon_rose_white");
+  assert.equal(Storage.getItemSync("settings.launcherIcon"), "rose_white");
+  assert.equal(device.launch.dark.primary, "#f08cb0");
+
+  // A colour chosen since is newer.
+  await theme.resetTheme(async () => "action");
+  await theme.setCustomInk("dark", "#0a130d", unexpected);
+  undo();
+  assert.equal(device.css.dark?.["--color-accent"], "#ffffff");
+  assert.equal(device.alias, "LauncherIcon_white_white");
+});
+
+test("resetting only the icon has an Undo; answering No, which changes nothing, has none", async () => {
+  const { theme, device, shownToast, undo } = await loadTheme({
+    "settings.launcherIcon": "rose_sky",
+  });
+  await theme.resetTheme(async () => "alternative");
+  assert.equal(shownToast(), undefined);
+  await theme.resetTheme(async () => "action");
+  undo();
+  assert.equal(device.alias, "LauncherIcon_rose_sky");
+});
+
+test("Undo of a reset under a Look's preview changes the kept theme and leaves the preview", async () => {
+  const { theme, settings, device, undo } = await loadTheme({
+    "settings.theme": JSON.stringify({
+      ...DEFAULT_THEME_CHOICE,
+      dark: "custom",
+      customDark: "#0a130d",
+    }),
+  });
+  await theme.resetTheme(unexpected);
+  // Any change made with `set` keeps the previewed Look first (#1839).
+  settings.onBeforeSyncedSettingChange(() => assert.fail("The Look would be kept"));
+  settings.previewSyncedSetting(
+    "settings.theme",
+    JSON.stringify({ ...DEFAULT_THEME_CHOICE, dark: "custom", customDark: "#10131a" }),
+  );
+  undo();
+  assert.equal(device.css.dark?.["--color-background"], "#10131a");
+  settings.previewSyncedSetting("settings.theme", undefined);
+  assert.equal(device.css.dark?.["--color-background"], "#0a130d");
+});
+
+test("Undo of the glass's Restore Defaults brings back its sliders, unless one moved since", async () => {
+  const tuned = { blur: 36, refraction: 6, tint: 86, rim: 50 };
+  const { glass, settings, shownToast, undo } = await loadTheme();
+  glass.resetGlassSettings();
+  assert.equal(shownToast(), undefined);
+  const tune = () => {
+    for (const [key, value] of Object.entries(tuned))
+      glass.setGlassSetting(key as keyof typeof tuned, value);
+  };
+  tune();
+  glass.resetGlassSettings();
+  assert.equal(shownToast(), "Defaults restored");
+  const changed: string[] = [];
+  settings.onSyncedSettingChange((key) => changed.push(key));
+  undo();
+  assert.deepEqual(glass.currentGlassSettings(), tuned);
+  assert.deepEqual(changed, ["settings.glass"]);
+
+  glass.resetGlassSettings();
+  glass.setGlassSetting("blur", 48);
+  undo();
+  assert.deepEqual(glass.currentGlassSettings(), { blur: 48, refraction: 12, tint: 72, rim: 100 });
 });

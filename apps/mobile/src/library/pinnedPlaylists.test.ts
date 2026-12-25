@@ -35,16 +35,19 @@ const load = (start: string) =>
         });
       `),
       "@/localisation/localisation": stubModule(
-        "export const currentLocalisation = () => ({ strings: { playlists: { playlistsDeleted: () => '' } } });",
+        `export const currentLocalisation = () => ({ strings: {
+          playbackText: { undo: "" },
+          playlists: { playlistsDeleted: () => "", couldntRestorePlaylists: () => "" } } });`,
       ),
       "@/native/waveNative": stubModule(
         "export const WaveNative = { deletePlaylistImages: async () => {} };",
       ),
       "@/overlay/alert": nothing("showError"),
-      "@/overlay/undoToast": stubModule(`
+      "./toast": stubModule(`
         const harness = globalThis.__pinnedPlaylistsTest;
-        export const showUndoToast = (text, undo) =>
-          new Promise((end) => { harness.toast = { undo, end }; });
+        export const currentToast = null;
+        export const showToast = (text, { run }) =>
+          new Promise((end) => { harness.toast = { undo: run, end }; });
       `),
       "@/playback/actions": nothing("markQueuedPlaylistItems"),
       "./libraryChanges": nothing("publishLibraryChange"),
@@ -60,6 +63,7 @@ const load = (start: string) =>
           undoPlaylistsDeletion: ({ deleted }) => Effect.sync(() => { harness.live.push(...deleted); }),
           confirmHeldDeletes: () => Effect.succeed([]),
           takeDeletedPlaylistImages: () => Effect.succeed([]),
+          takeRemovedPlaylistImages: () => Effect.succeed([]),
         };
         export const LibraryStore = Object.assign(Effect.succeed(store), { use: (run) => run(store) });
       `),
