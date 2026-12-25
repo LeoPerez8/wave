@@ -22,8 +22,8 @@ const clean = Object.fromEntries(
   Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_")),
 );
 
-/** Releases a change to the phone, at v1.2.3-ti before it. */
-const release = (t: TestContext, { canMark = true } = {}) => {
+/** Releases a change to the phone, at v1.2.3-ti before it. GitHub first fails to mark it [failures] times. */
+const release = (t: TestContext, { failures = 0 } = {}) => {
   const dir = mkdtempSync(join(tmpdir(), "wave-bump-"));
   t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5 }));
   const github = join(dir, "github").replaceAll("\\", "/");
@@ -62,7 +62,8 @@ const release = (t: TestContext, { canMark = true } = {}) => {
     `#!/bin/sh
 case "$*" in
   *statuses/*)
-    ${canMark ? "" : "echo 'HTTP 502' >&2; exit 1"}
+    echo try >> "${marked}.tries"
+    [ "$(wc -l < "${marked}.tries")" -gt ${failures} ] || { echo 'HTTP 502' >&2; exit 1; }
     for each in "$@"; do case "$each" in */statuses/*) sha="\${each##*/}" ;; esac; done
     git -C "${github}" cat-file -e "$sha" || exit 1
     case "$*" in *"state=success"*"context=PR checks"*) echo "$sha" >> "${marked}" ;; esac ;;
@@ -70,6 +71,8 @@ esac
 `,
   );
   chmodSync(join(dir, "gh"), 0o755);
+  writeFileSync(join(dir, "sleep"), "#!/bin/sh\n");
+  chmodSync(join(dir, "sleep"), 0o755);
   const output = join(dir, "output");
   const ran = spawnSync(
     fixtureShell(),
@@ -99,7 +102,9 @@ esac
 };
 
 it("marks the bump as checked before main takes it, and leaves only main", (t) => {
-  const { status, said, output, main, before, branches, tags, version } = release(t);
+  const { status, said, output, main, before, branches, tags, version } = release(t, {
+    failures: 1,
+  });
   assert.equal(status, 0, said);
   assert.notEqual(main, before);
   assert.equal(tags, "v1.2.4-ti");
@@ -109,7 +114,7 @@ it("marks the bump as checked before main takes it, and leaves only main", (t) =
 });
 
 it("releases nothing when the bump can't be marked and main asks for it", (t) => {
-  const { status, said, main, before, branches, tags } = release(t, { canMark: false });
+  const { status, said, main, before, branches, tags } = release(t, { failures: 9 });
   assert.equal(status, 1, said);
   assert.match(said, /Couldn't mark the version bump/);
   assert.match(said, /was rejected/);

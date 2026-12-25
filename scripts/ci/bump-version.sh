@@ -45,10 +45,14 @@ trap finish EXIT
 # decides: it fails if the rule is on.
 approve_bump() {
   is_waiting=true
-  git push --quiet --force origin "HEAD:refs/heads/$waiting" \
-    && gh api --silent "repos/$GITHUB_REPOSITORY/statuses/$(git rev-parse HEAD)" \
-      -f state=success -f context="PR checks" -f description="CI's version bump" \
-    || echo "::warning::Couldn't mark the version bump as checked."
+  for wait in 0 5 15; do
+    sleep "$wait"
+    git push --quiet --force origin "HEAD:refs/heads/$waiting" \
+      && gh api --silent "repos/$GITHUB_REPOSITORY/statuses/$(git rev-parse HEAD)" \
+        -f state=success -f context="PR checks" -f description="CI's version bump" \
+      && return
+  done
+  echo "::warning::Couldn't mark the version bump as checked."
 }
 
 fetch() {
