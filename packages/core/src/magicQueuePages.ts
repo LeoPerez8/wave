@@ -7,7 +7,7 @@
  * cuts. The taste profile leans it towards the songs the listener enjoys lately
  * and new ones by artists they like. No song comes twice across the pages, nor
  * an artist twice on one while others can fill it. A refresh draws one page
- * again and leaves the others as they are.
+ * again and leaves the others as they are; Home pulled down draws them all.
  *
  * A draw runs in two steps, so the pool's songs are never all read: the pool's
  * ids give a shortlist of fixed size (`magicQueueShortlist`), and the pages are
@@ -78,14 +78,17 @@ const POPULARITY_LEAN = 4;
  */
 export const MAGIC_QUEUE_SAMPLE = 4 * MAGIC_QUEUE_PAGES * MAGIC_QUEUE_PICKS;
 
-/** What the pages are drawn as: fresh, keeping the pages shown, or the page at [index] drawn again. */
+/**
+ * What the pages are drawn as: fresh, keeping the pages shown, or drawn again: the page at [index],
+ * or all of them.
+ */
 export type MagicQueuePagesPlan =
   | { readonly kind: "fresh" }
   | { readonly kind: "keep"; readonly pages: readonly (readonly MagicQueueSeedId[])[] }
   | {
       readonly kind: "redraw";
       readonly pages: readonly (readonly MagicQueueSeedId[])[];
-      readonly index: number;
+      readonly index: number | "all";
     };
 
 /**
@@ -141,12 +144,12 @@ export interface MagicQueueShortlist {
   /** Every song it holds, the pages' included: `magicQueuePages` asks for their artists. */
   readonly ids: readonly MagicQueueSeedId[];
   readonly left: Left;
-  /** The songs of the page drawn again, which it takes back when [left] runs short. */
+  /** The songs of the pages drawn again, taken back when [left] runs short. */
   readonly back: Left;
   /** The pages shown, null in the place of a song that left the pool. */
   readonly pages: readonly (readonly (MagicQueueSeedId | null)[])[];
-  /** The page drawn again, or null when every place left empty is filled. */
-  readonly index: number | null;
+  /** The page drawn again, or all of them; null when every place left empty is filled. */
+  readonly index: number | "all" | null;
   readonly level: DiscoverMixLevel;
   readonly isNew: (id: MagicQueueSeedId) => boolean;
 }
@@ -267,7 +270,8 @@ export const magicQueueShortlist = (
     ids.filter((id) => !shown.has(id)),
     pool.videoSample,
   );
-  const back = leftOf(index === null ? [] : (pages[index] ?? []).filter((id) => id !== null));
+  const again = index === null ? [] : index === "all" ? pages.flat() : (pages[index] ?? []);
+  const back = leftOf(again.filter((id) => id !== null));
   const drawn = [...left.fresh, ...left.familiar].map(({ id }) => id);
   return { ids: [...shown, ...drawn], left, back, pages, index, level: draw.level, isNew };
 };
@@ -327,7 +331,8 @@ const takeApart = (
  * the pool no longer fills takes the later pages' songs before any page is left
  * out, so the pages that stay keep their places. A page drawn again takes songs
  * no page shows, then its own back to stay full; the other pages stay as they
- * are. [artistsOf] names the artists of the shortlist's songs (its `ids`); a
+ * are. All pages drawn again take songs no page showed first, then the shown
+ * ones of the same kind before the other kind fills in. [artistsOf] names the artists of the shortlist's songs (its `ids`); a
  * song it lacks couldn't be read and is on no page. [taste] leans the pick
  * (`tasteLean`); without one, a draw goes by Popularity alone.
  */
@@ -351,39 +356,50 @@ export const magicQueuePages = (
     return { fresh: inOrder(from.fresh, false), familiar: inOrder(from.familiar, true) };
   };
   const others = candidates(left);
-  /** [before] with its empty places, and those up to nine, filled from [from], which loses them. */
+  /**
+   * [before] with its empty places, and those up to nine, filled from [from], then from [reserve]
+   * once [from] has no more of a kind. Both lose the songs taken.
+   */
   const fill = (
     before: readonly (MagicQueueSeedId | null)[],
     from = others,
+    reserve: typeof others = { fresh: [], familiar: [] },
   ): MagicQueueSeedId[] => {
+    const left = (kind: keyof Left) => from[kind].length + reserve[kind].length;
     const held = before.map((id) => (id !== null && artistsOf.has(id) ? id : null));
     const kept = held.filter((id) => id !== null);
-    const size = Math.min(
-      MAGIC_QUEUE_PICKS,
-      kept.length + from.fresh.length + from.familiar.length,
-    );
+    const size = Math.min(MAGIC_QUEUE_PICKS, kept.length + left("fresh") + left("familiar"));
     const open = size - kept.length;
     const share = Math.round((size * level) / LEVELS) - kept.filter(isNew).length;
-    const wanted = Math.min(Math.max(0, share), open, from.fresh.length);
-    const familiar = Math.min(open - wanted, from.familiar.length);
+    const wanted = Math.min(Math.max(0, share), open, left("fresh"));
+    const familiar = Math.min(open - wanted, left("familiar"));
     const counts = { fresh: open - familiar, familiar };
     const onPage = new Set(kept.flatMap(keysOf));
-    const artists = (songs: readonly Candidate[]) => new Set(songs.flatMap((song) => song.artists));
+    const artists = (kind: keyof Left) =>
+      new Set([...from[kind], ...reserve[kind]].flatMap((song) => song.artists)).size;
     // The kind with fewer artists picks first, before the other takes them.
     const order: readonly (keyof Left)[] =
-      artists(from.fresh).size < artists(from.familiar).size
-        ? ["fresh", "familiar"]
-        : ["familiar", "fresh"];
+      artists("fresh") < artists("familiar") ? ["fresh", "familiar"] : ["familiar", "fresh"];
     const took: Record<keyof Left, MagicQueueSeedId[]> = { fresh: [], familiar: [] };
-    for (const kind of order) took[kind] = takeApart(from[kind], counts[kind], onPage);
+    for (const kind of order) {
+      const first = Math.min(counts[kind], from[kind].length);
+      took[kind] = [
+        ...takeApart(from[kind], first, onPage),
+        ...takeApart(reserve[kind], counts[kind] - first, onPage),
+      ];
+    }
     const added = interleave(took.fresh, took.familiar);
     const placed = held.flatMap((id) => id ?? added.shift() ?? []);
     return [...placed, ...added];
   };
   if (index === null)
     return shown(Array.from({ length: MAGIC_QUEUE_PAGES }, (_, place) => fill(pages[place] ?? [])));
-  // The page's own songs back are filled after the others', so they only make up a shortfall.
-  const again = fill(fill([]), candidates(back));
+  const returned = candidates(back);
+  // Each kind takes its own shown songs back first, so New music's share outlasts a shortfall.
+  if (index === "all")
+    return shown(Array.from({ length: MAGIC_QUEUE_PAGES }, () => fill([], others, returned)));
+  // The songs taken back are filled after the others, so they only make up a shortfall.
+  const again = fill(fill([]), returned);
   return pages.map((page, place) => (place === index ? again : page.filter((id) => id !== null)));
 };
 

@@ -9,7 +9,14 @@ test("Health retries a miss once and counts a successful file once across runs",
     import * as Effect from ${JSON.stringify(import.meta.resolve("effect/Effect"))};
     import { catalogueOf } from ${JSON.stringify(import.meta.resolve("@wave/core"))};
     export const decided = {genre: null, down: false, edited: [], asked: []};
-    export const LibraryStore = Effect.succeed({confirmedGenre: ({path, lookUp, edited}) => {
+    import * as Result from ${JSON.stringify(import.meta.resolve("effect/Result"))};
+    export const known = {years: [], albums: [], down: false, searched: []};
+    export const askYtMusic = async (use) => use({searchAlbums: (query) => {
+      known.searched.push(query);
+      return known.down ? Result.fail(new Error("offline")) : Result.succeed(known.albums);
+    }});
+    export const withSearchTurn = (_asker, _query, answer) => answer;
+    export const LibraryStore = Effect.succeed({albumYears: () => Effect.succeed(known.years), confirmedGenre: ({path, lookUp, edited}) => {
       decided.asked.push([path, lookUp()]);
       edited({trackIds: decided.edited, videoIds: decided.edited.map(String)});
       return Effect.succeed(decided.down ? {ok: false} : {ok: true, value: decided.genre});
@@ -32,7 +39,7 @@ test("Health retries a miss once and counts a successful file once across runs",
     };
     export const readYtAlbum = async () => ({
       title:"Album",artists:["Artist"],year:1999,artworkUrl:null,
-      tracks:[{videoId:"placed",title:"Song",trackNumber:7,discNumber:null}],
+      tracks:[{videoId:"placed",title:"Song",trackNumber:7,discNumber:null,durationMs:200000}],
     });
     export const places = [];
     export const lyricsAndGenreLookupsEnabled = () => true;
@@ -212,6 +219,30 @@ test("Health retries a miss once and counts a successful file once across runs",
   await api.fixSongs([placed]);
   assert.deepEqual(places.at(-1), [7, null]);
   assert.equal(places.length, 3);
+  // The album's other songs give its year; Library Health searches for the album for the rest.
+  const { known } = (await import(boundary)) as unknown as {
+    known: { years: number[]; albums: unknown[]; down: boolean; searched: string[] };
+  };
+  t.mock.method(globalThis, "fetch", async () => Response.json({ data: [] }));
+  places.length = 0;
+  known.years = [2001];
+  await api.fixSongs([{ ...song, hasLyrics: true, year: null, path: "sibling.mp3" }]);
+  assert.deepEqual(places.splice(0), [[null, 2001]]);
+  assert.deepEqual(known.searched, []);
+  known.albums = [{ browseId: "page", title: "Album", artists: ["Artist"] }];
+  const bare = { ...song, hasLyrics: true, year: null, trackNumber: null };
+  await api.fixSongs([{ ...bare, path: "numbered.mp3" }], "health");
+  assert.deepEqual(places.splice(0), [[7, 2001]]);
+  known.years = [];
+  await api.fixSongs([{ ...bare, path: "searched.mp3" }], "health");
+  assert.deepEqual(places.splice(0), [[7, 1999]]);
+  assert.deepEqual(known.searched, ["Artist Album"], "an album's songs share one search");
+  known.down = true;
+  const other = { ...bare, album: "Other" };
+  await api.fixSongs([{ ...other, path: "down.mp3" }], "health");
+  await api.fixSongs([{ ...other, path: "rests.mp3" }], "health");
+  assert.equal(known.searched.length, 2, "a failed search isn't asked for every song");
+  assert.deepEqual(places, []);
   // LRCLIB says a song has no words: Library Health hears it, a plain Fix Songs doesn't.
   t.mock.method(globalThis, "fetch", async () =>
     Response.json([

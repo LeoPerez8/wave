@@ -1516,6 +1516,9 @@ export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
   "library/findLyricsAndGenre.ts#instrumentals": {
     bound: "the instrumentals one Library Health run found, emptied as the run ends",
   },
+  "library/lyricsAndGenre.ts#albumSearches": {
+    bound: "the answers of the 24 album searches used last (ALBUM_SEARCHES_KEPT)",
+  },
   "library/libraryHealth.ts#patchIds": {
     bound:
       "the Track ids a Fix Songs run wrote in the last second (PATCH_EVERY_MS), emptied each time they're read again",

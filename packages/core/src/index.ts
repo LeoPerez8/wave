@@ -1851,6 +1851,8 @@ export {
   songsDeezerAlbums,
   deezerAlbumSearchUrl,
   healthAlbumRetry,
+  agreedAlbumYear,
+  uncontestedAlbumYear,
   pickFoundLyrics,
   pickDeezerGenreRecording,
   pickDeezerRecording,
@@ -1984,6 +1986,9 @@ export {
   ytDownloadLookup,
   ytDownloadRoot,
   ytAlbumPlace,
+  ytAlbumQuery,
+  songsYtAlbums,
+  ytReleasePlace,
   ytDownloadTags,
   listedSongTags,
   ytDownloadTarget,
@@ -1991,6 +1996,8 @@ export {
 } from "./ytDownload.ts";
 export type {
   YtAlbum,
+  YtAlbumPlace,
+  YtReleasePlace,
   YtAlbumTrack,
   YtDownloadPlace,
   YtDownloadTags,

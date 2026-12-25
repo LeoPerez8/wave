@@ -46,7 +46,11 @@ import {
   type DuplicateGroupsMerged,
   type MovedHistory,
 } from "@wave/client/db/replacementDuplicates";
-import { selectDuplicateCopyDetails, markVideoAlbumNotFound } from "@wave/client/db/tracks";
+import {
+  selectDuplicateCopyDetails,
+  markVideoAlbumNotFound,
+  selectAlbumYears,
+} from "@wave/client/db/tracks";
 import { selectAlbumsMissingSongs, selectMissingSongs } from "@wave/client/db/missingSongs";
 import {
   LIBRARY_READ_REPLAY,
@@ -127,6 +131,8 @@ export interface DownloadStore {
    * (Core's `videoAlbumNotFound`): Fix Song asks no more.
    */
   readonly videoAlbumNotFound: (path: string) => Effect.Effect<void, LibraryStoreError>;
+  /** The years of the other songs on the album of the song at [path]. */
+  readonly albumYears: (path: string) => Effect.Effect<readonly number[], LibraryStoreError>;
   /** The files the check for songs left twice pairs (Core's `replacementDuplicates`, `downloadDuplicates`). */
   readonly duplicateCheckFiles: Effect.Effect<readonly DuplicateCheckFile[], LibraryStoreError>;
   /**
@@ -220,6 +226,7 @@ export const downloadStore = (
     pendingFileDeletions: attempt("read the files to delete", (db) => pendingFileDeletions(db)),
     forgetFileDeletions: (paths) =>
       writeAttempt("forget deleted files", () => forgetFileDeletions(db, paths)),
+    albumYears: (path) => attempt("read an album's years", (db) => selectAlbumYears(db, path)),
     videoAlbumNotFound: (path) =>
       writeAttempt("note a music video's album isn't on Deezer", () =>
         markVideoAlbumNotFound(db, path),
