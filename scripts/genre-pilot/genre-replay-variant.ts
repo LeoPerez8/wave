@@ -1,4 +1,4 @@
-// One variant of the replay, in a process of its own: `measure-genre-replay.ts` forks it. It sends
+// One variant of the replay, in a process of its own: `measure-genre-replay.ts` starts it. It sends
 // totals and the unanswered requests back, never a row.
 import { blocks } from "../../packages/client/src/lastfm2020.ts";
 import { replayGenres } from "./genre-replay.ts";

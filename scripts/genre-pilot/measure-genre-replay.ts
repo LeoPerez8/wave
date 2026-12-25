@@ -1,6 +1,6 @@
 // Runs the working tree's genre classifier over the private sample, with and without Deezer's
 // genres, and prints totals. See README.md.
-import { fork } from "node:child_process";
+import { spawn } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { freemem } from "node:os";
 import { join } from "node:path";
@@ -22,9 +22,11 @@ const VARIANT_BYTES = 2.5 * 2 ** 30;
 
 const runVariant = (name: string): Promise<VariantReport> =>
   new Promise((resolve, reject) => {
-    const child = fork(fileURLToPath(new URL("./genre-replay-variant.ts", import.meta.url)), [
-      name,
-    ]);
+    const script = fileURLToPath(new URL("./genre-replay-variant.ts", import.meta.url));
+    const child = spawn(process.execPath, [script, name], {
+      stdio: ["ignore", "inherit", "inherit", "ipc"],
+      windowsHide: true,
+    });
     child.once("message", (message) => {
       const answer = message as VariantMessage;
       if ("report" in answer) return resolve(answer.report);
