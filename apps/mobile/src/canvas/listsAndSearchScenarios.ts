@@ -90,13 +90,17 @@ const madeUp = (title: string, artist: string, at: number): NativeYtSong => ({
   explicit: false,
 });
 
-/** Types [query] in the page's own field: Settings, under it, has one too. */
-const find = async (query: string): Promise<void> => {
+/** Types [query] in the field named [label]: the player and Settings, under the page, have their own. */
+const typeIn = async (label: string, query: string): Promise<void> => {
   if (query === "") return;
-  const field = await waitFor(() =>
-    [...document.querySelectorAll<HTMLInputElement>("input")].at(-1),
-  );
-  typeInto(field, query);
+  const field = `input[aria-label="${CSS.escape(label)}"]`;
+  typeInto(await waitFor(() => document.querySelector<HTMLInputElement>(field)), query);
+};
+
+/** Types [query] in [list]'s Find field. */
+const find = async (list: "recognized" | "disliked", query: string): Promise<void> => {
+  const { findPlaceholder } = await import("@wave/core");
+  await typeIn(findPlaceholder(list, (await localisation()).language), query);
 };
 
 const recognized = (query: string) => async () => {
@@ -127,7 +131,7 @@ const recognized = (query: string) => async () => {
     if (location.pathname !== RECOGNIZED_SONGS_PATH) router.navigate(RECOGNIZED_SONGS_PATH);
     return document.querySelector('[aria-label^="Harbor at Dawn"]');
   });
-  await find(query);
+  await find("recognized", query);
 };
 
 const disliked = (query: string) => async () => {
@@ -139,7 +143,7 @@ const disliked = (query: string) => async () => {
     await keepDislikes([
       { key: `yt:canvas-${at}`, title, artists: [artist], durationMs: 200_000 + at * 15_000 },
     ]);
-  await find(query);
+  await find("disliked", query);
 };
 
 /** Followed Artists searching "ma": Deezer's answer is made up, as the browser can't ask it. */
@@ -159,7 +163,7 @@ const followSearch = async (): Promise<void> => {
           }),
         )
       : ask(input, init);
-  await find("ma");
+  await typeIn((await localisation()).strings.followArtistSearch.placeholder, "ma");
 };
 
 const entry = (
