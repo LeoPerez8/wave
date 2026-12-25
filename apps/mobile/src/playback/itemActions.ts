@@ -760,6 +760,7 @@ export const songMenuActions = (
     open: () => planned,
     tap: () =>
       (streams ? currentLibraryFinder() : Promise.resolve(noMatch)).then((find) => {
+        // A press acts on the open page itself (it leaves a deleted playlist's), covered or not.
         const here = currentPath();
         return {
           entries: planSongNow(target, pathInSight(), find, options()),

@@ -212,7 +212,7 @@ for (const source of ["streamed", "local"] as const) {
                 await readReady;
                 return { artistIds: [3] };
               },
-              // The page's opener finds it showing already (`pushUnlessShowing`).
+              // The page's opener finds it showing already (`pushOrUncover`).
               follow: reveal,
               unavailable: () => assert.fail("available"),
             }).open();
@@ -244,6 +244,7 @@ for (const source of ["streamed", "local"] as const) {
       };
       if (closeFirst) close();
       assert.equal(h.session.isSettled(), false);
+      assert.equal(h.completion.owns(h.id), true, "still Now Playing's link once it has closed");
       resolveRead();
       await resolving;
       assert.equal(h.session.isSettled(), false, "content still needs a frame");
@@ -253,6 +254,7 @@ for (const source of ["streamed", "local"] as const) {
       assert.equal(phase, "hidden");
       assert.equal(h.session.active(), null);
       assert.equal(h.session.isSettled(), true);
+      assert.equal(h.completion.owns(h.id), false);
       assert.equal(released, 1);
       assert.equal(h.callbacks.size, 0, "JS collector stops at settlement");
       assert.equal(h.uiStops(), 1, "UI collector stops at settlement");

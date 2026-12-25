@@ -50,7 +50,7 @@ const [library] = await loadWithStubs<[typeof import("../library/routes.ts")]>(
   [libraryUrl],
   stubImports([libraryUrl], /^(@wave\/core|react)$/, {
     "@/lib/timingRouter": { router: routerStub },
-    "@/nowPlaying/sheet": { revealNowPlayingLink: revealStub },
+    "@/nowPlaying/sheet": { revealNowPlayingLink: revealStub, leavingNowPlaying: shownStub },
     "@wave/client/externalStore": {
       makeExternalStore:
         "() => ({ get: () => ({ pathname: globalThis.__covered.path, params: globalThis.__covered.params }), subscribe: () => () => {} })",
@@ -64,7 +64,7 @@ const [yt] = await loadWithStubs<[typeof import("../ytmusic/routes.ts")]>(
     "@/lib/timingRouter": { router: routerStub },
     "@/library/routes": {
       ...routesStub,
-      pushUnlessShowing: `(href, showing) => globalThis.__covered.events.push(showing ? "uncovers" : "push " + href)`,
+      pushOrUncover: `(href, underneath) => globalThis.__covered.events.push(underneath ? "uncovers" : "push " + href)`,
     },
   }),
 );
@@ -115,16 +115,21 @@ test("a streamed song leads to its artist's YouTube Music page underneath", () =
   assert.deepEqual(link(), { kind: "here" });
 });
 
-test("a link to the Library page already open uncovers it; any other opens", () => {
+test("a link over Now Playing to the Library page underneath uncovers it; any other opens", () => {
   app.path = "/library/artist/3";
   library.openArtist(3);
   library.openArtist(4);
   app.path = "/library/album/2";
   library.openAlbum(2);
   assert.deepEqual(app.events, ["uncovers", "push /library/artist/4", "uncovers"]);
+  // With nothing to uncover, a link always answers.
+  app.events.length = 0;
+  app.shown = false;
+  library.openAlbum(2);
+  assert.deepEqual(app.events, ["push /library/album/2"]);
 });
 
-test("a link to the YouTube Music page already open uncovers it; any other opens", () => {
+test("a link over Now Playing to the YouTube Music page underneath uncovers it; any other opens", () => {
   Object.assign(app, { path: "/library/yt-artist/UC1", params: { name: "Ktlyn" } });
   yt.openYtArtistNamed("ktlyn");
   yt.openYtArtist("UC1", "Ktlyn");

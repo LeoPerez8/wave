@@ -22,7 +22,7 @@ import { activeTiming, continueTiming, timingCommitting, timingRouteCommitted } 
 import { makeExternalStore } from "@wave/client/externalStore";
 import { noteScreen } from "@/log/appLog";
 import { prefetchOnRest } from "@/lib/prefetchOnRest";
-import { revealNowPlayingLink } from "@/nowPlaying/sheet";
+import { leavingNowPlaying, revealNowPlayingLink } from "@/nowPlaying/sheet";
 
 import type { AlbumRow, ArtistRow, GenreRow, PlaylistRow } from "@wave/client";
 
@@ -113,11 +113,11 @@ const noteOpening = <S extends DetailScreen>(
 };
 
 /**
- * Pushes [href], or nothing when its page is [showing] already: a link from Now Playing to the
- * page underneath only uncovers it, rather than stacking it again (#2894).
+ * Pushes [href]; a link from Now Playing to the page already [underneath] only uncovers it,
+ * rather than stacking it again (#2894).
  */
-export const pushUnlessShowing = (href: Href, showing: boolean): void => {
-  if (showing) revealNowPlayingLink(activeTiming()?.id);
+export const pushOrUncover = (href: Href, underneath: boolean): void => {
+  if (underneath && leavingNowPlaying()) revealNowPlayingLink(activeTiming()?.id);
   else router.push(href);
 };
 
@@ -136,9 +136,8 @@ const open = <S extends DetailScreen>(
   if (screen === "album" && /\/artist\//.test(currentRoute.get().pathname)) {
     continueTiming("albumLink", detailPath(currentRoute.get().pathname, screen, id));
   }
-  const showing = isDetailPath(currentPath(), screen, id);
-  if (!showing) noteOpening(screen, known);
-  pushUnlessShowing(detailHref(screen, id, query) as Href, showing);
+  noteOpening(screen, known);
+  pushOrUncover(detailHref(screen, id, query) as Href, isDetailPath(currentPath(), screen, id));
 };
 
 /**

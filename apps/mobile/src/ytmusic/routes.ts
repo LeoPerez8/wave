@@ -3,7 +3,7 @@ import { type Href } from "expo-router";
 import { router } from "@/lib/timingRouter";
 import { useState } from "react";
 
-import { currentPath, currentRouteNow, pushUnlessShowing } from "@/library/routes";
+import { currentPath, currentRouteNow, pushOrUncover } from "@/library/routes";
 
 import { openingArtist, openedArtistCover } from "./openedArtist";
 import { keepYtPlaylistHead } from "./ytPlaylistHeads";
@@ -24,7 +24,7 @@ let opening:
 const open = (screen: YtListScreen, id: string, head: YtListHead | undefined): void => {
   opening = head === undefined ? undefined : { screen, id, head };
   const path = libraryPagePath(screen, id);
-  pushUnlessShowing(path as Href, currentPath() === path);
+  pushOrUncover(path as Href, currentPath() === path);
 };
 
 /**
@@ -82,7 +82,7 @@ export const openYtArtist = (browseId: string, name?: string, cover?: string | n
   openingArtist(browseId, cover);
   const query = name === undefined || name === "" ? "" : `?name=${encodeURIComponent(name)}`;
   const path = libraryPagePath("yt-artist", browseId);
-  pushUnlessShowing(`${path}${query}` as Href, currentPath() === path);
+  pushOrUncover(`${path}${query}` as Href, currentPath() === path);
 };
 
 /** The cover the opener drew for the artist page [browseId], read once as it mounts. */
@@ -103,7 +103,7 @@ export const YT_ARTIST_BY_NAME = "by-name";
 export const openYtArtistNamed = (name: string, offline = false): void => {
   const { pathname, params } = currentRouteNow();
   const here = pathname.endsWith("/songs") ? null : ytArtistPageHere(pathname, params);
-  pushUnlessShowing(
+  pushOrUncover(
     `${libraryPagePath("yt-artist", YT_ARTIST_BY_NAME)}?name=${encodeURIComponent(name)}${offline ? "&offline=1" : ""}` as Href,
     here !== null && artistPhotoName(here) === artistPhotoName(name),
   );

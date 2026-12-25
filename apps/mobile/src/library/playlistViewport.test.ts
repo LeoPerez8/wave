@@ -45,7 +45,9 @@ const [{ PlaylistViewportExperiment, PlaylistDetailViewport }] = await loadWithS
   "@/settings/swipeActions": stubModule(
     "export const useSwipeSettings=()=>globalThis.viewportTest.swipes, swipeSettingsNow=useSwipeSettings",
   ),
-  "@/library/routes": stubModule('export const useCurrentPath=()=>"/playlist"'),
+  "@/library/routes": stubModule(
+    'export const useCurrentPath=()=>"/playlist"; export const currentRouteNow=()=>({pathname:"/playlist",params:{}})',
+  ),
   "@/settings/lyricsAndGenre": stubModule(
     "export const lyricsAndGenreLookupsEnabled=()=>true,useLyricsAndGenreLookupsEnabled=lyricsAndGenreLookupsEnabled",
   ),
