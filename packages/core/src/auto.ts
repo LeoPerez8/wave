@@ -391,17 +391,18 @@ const listing = (node: AutoNode, c: Catalogue = en): Listing | null => {
 };
 
 /**
- * What the car knows of an open smart playlist with no rows: true while it waits for its first
- * lookup or chart, or the list itself (its status, and the owner's rules it was worked out by).
+ * What the car knows of an open smart playlist that lists nothing, for what its empty row says:
+ * true while it waits for its first lookup or chart (false: not known to), or the list itself
+ * (its status, and the owner's rules it was worked out by).
  */
-export type AutoSmartWait =
+export type AutoEmptySmart =
   boolean | Pick<MadeForYouPlaylist<unknown, unknown>, "status" | "rules">;
 
 /** What a node shows when it lists nothing (title, subtitle), or null: nothing at all. */
 const emptyTitles = (
   node: AutoNode,
   c: Catalogue = en,
-  waiting: AutoSmartWait = false,
+  emptySmart: AutoEmptySmart = false,
 ): readonly [string, string | null] | null => {
   if (node.type === "tab" && node.tab === "playlists") {
     return [c.auto.noPlaylists, c.auto.createPlaylist];
@@ -421,10 +422,10 @@ const emptyTitles = (
     // A smart playlist with no songs today says why, as its page does, or that it's still looking;
     // one with a newer Wave's rules, that Wave needs updating (#2822).
     if (node.list.kind === "smart" && isMadeForYouId(node.list.id)) {
-      const list = typeof waiting === "boolean" ? null : waiting;
+      const list = typeof emptySmart === "boolean" ? null : emptySmart;
       if (list !== null && smartPlaylistChoices(node.list.id, list).newer)
         return [c.smartRules.newer, c.smartRules.updateWave];
-      const loading = list === null ? waiting === true : list.status === "loading";
+      const loading = list === null ? emptySmart === true : list.status === "loading";
       return [
         (loading ? madeForYouLoading(node.list.id, c) : null) ??
           madeForYouEmpty(node.list.id, c, Date.now(), list?.rules),
@@ -438,9 +439,9 @@ const emptyTitles = (
 const emptyItem = (
   parent: AutoNode,
   c: Catalogue,
-  waiting: AutoSmartWait = false,
+  emptySmart: AutoEmptySmart = false,
 ): AutoItem | null => {
-  const titles = emptyTitles(parent, c, waiting);
+  const titles = emptyTitles(parent, c, emptySmart);
   if (titles === null) return null;
   return {
     mediaId: encodeAutoMediaId({ type: "empty", parent }),
@@ -455,7 +456,7 @@ const emptyItem = (
  * What page `page` of `node` shows, given its items (fixed ones, then the
  * fetched rows): those items, or the node's empty item when its first page
  * has no rows (a Shuffle with nothing to shuffle goes with them). A smart
- * playlist [waiting] for its first lookup or chart (status `loading`) says
+ * playlist that waits ([emptySmart] true) for its first lookup or chart (status `loading`) says
  * it's looking instead, as its page does; given the list, an empty one with
  * the owner's rules says why from them, and a newer Wave's rules say to
  * update Wave.
@@ -465,10 +466,10 @@ export const autoPageItems = (
   page: number,
   items: readonly AutoItem[],
   c: Catalogue = en,
-  waiting: AutoSmartWait = false,
+  emptySmart: AutoEmptySmart = false,
 ): readonly AutoItem[] => {
   const fixed = listing(node, c)?.items.length ?? 0;
-  const empty = page === 0 && items.length <= fixed ? emptyItem(node, c, waiting) : null;
+  const empty = page === 0 && items.length <= fixed ? emptyItem(node, c, emptySmart) : null;
   return empty === null ? items : [empty];
 };
 

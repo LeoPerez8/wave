@@ -714,7 +714,7 @@ export type {
   AutoListPlay,
   AutoQueueStart,
   AutoSmartPlaylist,
-  AutoSmartWait,
+  AutoEmptySmart,
   AutoSource,
   AutoTab,
   AutoTrack,

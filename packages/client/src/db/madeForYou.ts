@@ -69,12 +69,13 @@ interface ListeningRow {
   durationMs: number;
 }
 
-/**
- * Each Library song's light row, [where] narrowing them; [more] adds columns, [joins] the tables
- * they read (`smartPlaylistSongs`).
- */
+/** A light row as Core reads it: whether it was counted before today as a boolean. */
 type Listened = Omit<ListeningRow, "countedBeforeToday"> & { countedBeforeToday: boolean };
 
+/**
+ * Each Library song's light row, [where] narrowing them; [more] adds columns, [joins] the tables
+ * they read (`smartPlaylistFacts`).
+ */
 const listeningRows = <R extends object = Record<never, never>>(
   db: LibraryDatabase,
   today: number,
