@@ -104,11 +104,11 @@ export function FollowArtistRow({
         <View className="flex-row items-center" style={{ gap: CELL * 1.5 }}>
           <ArtistImage artist={image} size={CELL * 5} />
           <View className="flex-1">
-            <Text numberOfLines={1} variant="body">
+            <Text numberOfLines={1} variant="subheadline" weight={500}>
               {artist.name}
             </Text>
             {line !== undefined && (
-              <Text numberOfLines={1} variant="body" tone="secondary">
+              <Text numberOfLines={1} variant="footnote" tone="secondary">
                 {line}
               </Text>
             )}

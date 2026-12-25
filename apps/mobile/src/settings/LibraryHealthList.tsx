@@ -338,10 +338,10 @@ function LeftList({ health }: { health: LibraryHealth }) {
             <Hairline />
             <View className="flex-row items-center py-2" style={{ minHeight: grid.row, gap: CELL }}>
               <View className="flex-1" accessible>
-                <Text numberOfLines={1} variant="body" weight={500}>
+                <Text numberOfLines={1} variant="subheadline" weight={500}>
                   {file.title}
                 </Text>
-                <Text numberOfLines={1} variant="body" tone="secondary">
+                <Text numberOfLines={1} variant="footnote" tone="secondary">
                   {h.leftLine(problems, file.artist)}
                 </Text>
               </View>
