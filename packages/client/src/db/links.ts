@@ -5,7 +5,7 @@
  * against a real SQLite (`testDatabase.ts`).
  */
 import { followArtistKey } from "@wave/core";
-import { eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 
 import type { AlbumRow, ArtistRow } from "../types.ts";
 import { selectAlbums } from "./albums.ts";
@@ -49,6 +49,27 @@ export const selectLinkRows = (db: LibraryDatabase, { albumId, artistId }: LinkI
     albumId === undefined ? null : (selectAlbums(db, eq(schema.albums.id, albumId))[0] ?? null),
   artist: artistId === undefined ? null : selectArtistRow(db, artistId),
 });
+
+/** What a song can play from whose name the Library has. */
+export type NamedKind = "playlist" | "artist" | "genre";
+
+/**
+ * The name alone of the playlist, artist or genre [id], by its key: what Now Playing's header says.
+ * Null once it's deleted or gone.
+ */
+export const selectNameOf = (db: LibraryDatabase, kind: NamedKind, id: number): string | null => {
+  const { playlists, artists, genres } = schema;
+  if (kind === "playlist")
+    return (
+      db
+        .select({ name: playlists.name })
+        .from(playlists)
+        .where(and(eq(playlists.id, id), eq(playlists.deleted, false)))
+        .get()?.name ?? null
+    );
+  const table = kind === "artist" ? artists : genres;
+  return db.select({ name: table.name }).from(table).where(eq(table.id, id)).get()?.name ?? null;
+};
 
 /** The artists of some names and the albums credited to them, as their lists show them. */
 export interface NamedRows {

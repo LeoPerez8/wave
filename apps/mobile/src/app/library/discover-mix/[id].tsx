@@ -13,8 +13,7 @@ import { newSongsOf, useDiscoverMix, useLibraryTracks } from "@/home/discoverMix
 import { useLibraryFinder } from "@/ytmusic/libraryFinder";
 import { YtSongList } from "@/ytmusic/YtSongList";
 import { PageTopGradient } from "@/pageGradient/PageGradient";
-import { TAB_PATH } from "@wave/core";
-import { discoverMixDestination } from "@/ytmusic/discoverMixDestination";
+import { discoverMixPath, TAB_PATH } from "@wave/core";
 
 /**
  * One of Home's Discover mixes, as the owner's level blends it: its cover
@@ -26,7 +25,7 @@ import { discoverMixDestination } from "@/ytmusic/discoverMixDestination";
 export default function DiscoverMixRoute() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const mixId = id ?? "";
-  if (discoverMixDestination(mixId) === TAB_PATH.index) return <Redirect href={TAB_PATH.index} />;
+  if (discoverMixPath(mixId) === TAB_PATH.index) return <Redirect href={TAB_PATH.index} />;
   return <DiscoverMixScreen mixId={mixId} />;
 }
 

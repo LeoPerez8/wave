@@ -538,6 +538,90 @@ const playingCardJam = async (): Promise<void> => {
   openPlayingActions("full");
 };
 
+/** Saves a Magic Queue that [trackId] started, from the artist [title]; answers its queue's context. */
+const magicQueueOf = async (
+  trackId: string,
+  title: string,
+): Promise<{ readonly kind: string; readonly id: string }> => {
+  const { MAGIC_QUEUE_CONTEXT, startMagicQueue } = await import("@wave/core");
+  const { magicSession } = await import("@/playback/magicSessionStore");
+  const context = { kind: MAGIC_QUEUE_CONTEXT, id: "canvas-added" };
+  const started = startMagicQueue(
+    { kind: "artist", id: "canvas", title },
+    [{ trackId, artists: [], genre: null, style: null }],
+    { id: context.id, random: () => 0 },
+  );
+  if (started !== null) magicSession.set(started.session);
+  return context;
+};
+
+/**
+ * The Queue with "Added by you" (#2804): after the saved queue's playing song, three
+ * favorites lined up by hand, over more as a playlist's, over a Magic Queue's, or alone. Without a
+ * saved queue (an empty database) it leaves the queue as it is.
+ */
+const upNextAdded = (rest: "playlist" | "magic" | "alone") => async (): Promise<void> => {
+  const { queueState } = await import("@/playback/Queue");
+  const { currentLocalisation } = await import("@/localisation/localisation");
+  await releaseNoticeSaid();
+  const songs = (await readLibrary((store) => store.listFavorites))
+    .flatMap((song) => (song.path === null ? [] : [{ ...song, path: song.path }]))
+    .slice(0, rest === "alone" ? 3 : 30);
+  const queue = queueState.get();
+  const playing = queue.entries[queue.index];
+  if (playing !== undefined) {
+    const context = { kind: "playlist", id: "1" };
+    if (rest === "magic")
+      Object.assign(context, await magicQueueOf(playing.trackId, songs[0]?.artist ?? ""));
+    const { learnQueueTracks, toQueueTrack } = await import("@/playback/queueTracks");
+    learnQueueTracks(songs.map(toQueueTrack));
+    queueState.set({
+      ...queue,
+      shuffle: false,
+      context,
+      entries: [
+        ...queue.entries.slice(0, queue.index + 1),
+        ...songs.map((song, at) => ({
+          key: String(queue.nextKey + at),
+          trackId: String(song.id),
+          contextIndex: at < 3 ? null : queue.entries.length + at,
+        })),
+      ],
+      nextKey: queue.nextKey + songs.length,
+    });
+  }
+  await nowPlaying();
+  await press(currentLocalisation().strings.playbackText.queue);
+};
+
+/** What the playing song plays from (#2803): a made-up playlist with [name], a Magic Queue, an album, or the owner's hand. */
+const playingFrom =
+  (from: { readonly playlist: string } | "magic" | "added" | "album") =>
+  async (): Promise<void> => {
+    const { queueState } = await import("@/playback/Queue");
+    await releaseNoticeSaid();
+    const queue = queueState.get();
+    const playing = queue.entries[queue.index];
+    // Without a saved queue (an empty database) nothing plays from anywhere.
+    if (playing === undefined) return nowPlaying();
+    let context = { kind: "album", id: "1" };
+    if (from === "magic") context = await magicQueueOf(playing.trackId, "");
+    else if (typeof from === "object") {
+      const { createPlaylist } = await import("@/library/playlists");
+      context = { kind: "playlist", id: String((await createPlaylist(from.playlist)).playlistId) };
+    }
+    queueState.set({
+      ...queue,
+      context,
+      entries: queue.entries.map((entry) =>
+        entry === playing
+          ? { ...entry, party: undefined, contextIndex: from === "added" ? null : 0 }
+          : entry,
+      ),
+    });
+    await nowPlaying();
+  };
+
 /** Opens Up Next and removes its first [count] songs as the × and the selection bar do. */
 const removedFromUpNext = async (count: number): Promise<void> => {
   await releaseNoticeSaid();
@@ -1025,6 +1109,62 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
     ...screen("related-selecting", "/", "Related selecting, two of its songs checked."),
     target: "playing-song",
     open: related("pages", relatedSelecting),
+  },
+  {
+    ...screen(
+      "now-playing-from-playlist",
+      "/",
+      "Now Playing's header: a playlist's name, a link to its page.",
+    ),
+    target: "playing-song",
+    open: playingFrom({ playlist: "Na estrada" }),
+  },
+  {
+    ...screen(
+      "now-playing-from-long-name",
+      "/",
+      "Now Playing's header: a long playlist name ends in an ellipsis.",
+    ),
+    target: "playing-song",
+    open: playingFrom({ playlist: "Músicas para dirigir sem destino numa noite de chuva" }),
+  },
+  {
+    ...screen(
+      "now-playing-from-magic",
+      "/",
+      "Now Playing's header over a Magic Queue's song, with no tap.",
+    ),
+    target: "playing-song",
+    open: playingFrom("magic"),
+  },
+  {
+    ...screen("now-playing-from-added", "/", "Now Playing's header over a song lined up by hand."),
+    target: "playing-song",
+    open: playingFrom("added"),
+  },
+  {
+    ...screen(
+      "now-playing-from-album",
+      "/",
+      "Now Playing's header with nothing said: the song plays from an album.",
+    ),
+    target: "playing-song",
+    open: playingFrom("album"),
+  },
+  {
+    ...screen("up-next-added", "/", "The Queue: Added by you over three songs, then a playlist's."),
+    target: "playing-song",
+    open: upNextAdded("playlist"),
+  },
+  {
+    ...screen("up-next-added-magic", "/", "The Queue: Added by you over a Magic Queue's songs."),
+    target: "playing-song",
+    open: upNextAdded("magic"),
+  },
+  {
+    ...screen("up-next-added-alone", "/", "The Queue holding only the songs under Added by you."),
+    target: "playing-song",
+    open: upNextAdded("alone"),
   },
   {
     ...screen("up-next-removed", "/", "A song just removed from Up Next: the toast with Undo."),

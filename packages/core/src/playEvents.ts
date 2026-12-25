@@ -396,7 +396,7 @@ const goesOn = (recorded: PlayEvent, track: PlayTrack, heard: PlayerListening | 
   if (recorded.trackId !== track.trackId) return false;
   return heard === null
     ? sameContext(recorded.context, track.context)
-    : heard.startedAt <= recorded.startedAt + recorded.listenedMs + HEARD_EARLY_MS;
+    : heard.startedAt <= recorded.startedAt + Math.max(recorded.listenedMs, HEARD_EARLY_MS);
 };
 
 /**

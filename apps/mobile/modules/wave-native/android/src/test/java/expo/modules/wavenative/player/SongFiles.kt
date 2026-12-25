@@ -5,10 +5,13 @@ import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
-/** A minute of silence, as a WAV file the player opens without a decoder. */
-internal val SILENT_WAV: ByteArray by lazy {
-  val data = 8_000 * 2 * 60
-  ByteBuffer.allocate(44 + data).order(ByteOrder.LITTLE_ENDIAN)
+/** A minute of silence. */
+internal val SILENT_WAV: ByteArray by lazy { silentWav(60) }
+
+/** Silence, as a WAV file the player opens without a decoder. */
+internal fun silentWav(seconds: Int): ByteArray {
+  val data = 8_000 * 2 * seconds
+  return ByteBuffer.allocate(44 + data).order(ByteOrder.LITTLE_ENDIAN)
     .put("RIFF".toByteArray()).putInt(36 + data).put("WAVEfmt ".toByteArray())
     .putInt(16).putShort(1).putShort(1).putInt(8_000).putInt(16_000).putShort(2).putShort(16)
     .put("data".toByteArray()).putInt(data).array()

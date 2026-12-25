@@ -142,7 +142,6 @@ const [playHistory, queue, player, persistence, tracks] = await loadWithStubs<
     "./reloadResume": stubModule(
       `export const onSavePlaceForReload = () => () => {}, takePlayingAtReload = () => null;`,
     ),
-    "./magicSessionStore": stubModule(`export const magicSession = { get: () => null };`),
     "./savedYtTracks": stubModule(`
       export const savedYtQueueTracks = () => globalThis.__playHistoryResume.savedYtTracks;
       export const saveQueueWithTracks = (write, _entries, store) => store.saveQueue(write);
@@ -590,6 +589,141 @@ test("a file the player passed over has no play, and the queue follows to the ne
     ["13", 130_000, 0, "going on"],
   ]);
   assert.equal(queue.queueState.get().index, 2);
+});
+
+/** The service tells of each lap, then that it plays; the controller echoes only the first (#2775). */
+const lap = (key: string, echo = false): void => {
+  moveTo(key, "repeat");
+  if (echo) report(key, { positionMs: 0 });
+};
+
+for (const kind of ["Library", "streamed"] as const) {
+  test(`each lap on Repeat One is a play of its own (${kind}) (#2775)`, async () => {
+    const id = kind === "Library" ? "11" : "yt:aaaaaaaaaaa";
+    const [first, second] = await startJs({ ...albumQueue([id, "12"]), repeat: "one" });
+    report(first!, { ...since(HEARD_AT), durationMs: 18_000 });
+    await queueBack();
+    pass(18_000);
+    lap(first!, true);
+    // A pause, and a seek back that isn't to the start, stay in their lap.
+    pass(6_000);
+    report(first!, { isPlaying: false, playWhenReady: false });
+    pass(30_000);
+    report(first!);
+    pass(2_000);
+    emit("onSeek", { itemId: first, fromMs: 8_000, toMs: 5_000, at: Date.now() });
+    pass(13_000);
+    lap(first!);
+    pass(18_000);
+    lap(first!);
+    pass(4_000);
+    moveTo(second!, "seek");
+    assert.deepEqual(history(), [
+      [id, 0, 18, "completed"],
+      [id, 18_000, 21, "completed"],
+      [id, 69_000, 18, "completed"],
+      [id, 87_000, 4, "skipped"],
+      ["12", 91_000, 0, "going on"],
+    ]);
+    assert.deepEqual(
+      rows.map(({ counted }) => counted),
+      [true, true, true, false, false],
+    );
+  });
+}
+
+test("a late word of the lap before changes nothing of the new lap (#2775)", async () => {
+  const [first, second] = await startJs({ ...albumQueue(["11", "12"]), repeat: "one" });
+  report(first!, since(HEARD_AT));
+  await queueBack();
+  pass(18_000);
+  lap(first!);
+  report(first!, { positionMs: 17_990 });
+  pass(18_000);
+  moveTo(second!, "auto");
+  assert.deepEqual(history(), [
+    ["11", 0, 18, "completed"],
+    ["11", 18_000, 18, "completed"],
+    ["12", 36_000, 0, "going on"],
+  ]);
+});
+
+test("a pause pressed as a lap ends isn't listened to (#2775)", async () => {
+  const [first, second] = await startJs({ ...albumQueue(["11", "12"]), repeat: "one" });
+  report(first!, since(HEARD_AT));
+  await queueBack();
+  pass(18_000);
+  const pausedNow = { isPlaying: false, playWhenReady: false };
+  report(first!, pausedNow);
+  // The player goes round before the pause reaches it: the module tells the lap paused.
+  emit("onItemTransition", { itemId: first, reason: "repeat", commandNumber: 0 });
+  report(first!, { ...pausedNow, positionMs: 0 });
+  pass(3_600_000);
+  report(first!, { positionMs: 0 });
+  pass(18_000);
+  moveTo(second!, "auto");
+  assert.deepEqual(history(), [
+    ["11", 0, 18, "completed"],
+    ["11", 3_618_000, 18, "completed"],
+    ["12", 3_636_000, 0, "going on"],
+  ]);
+});
+
+/** Song 11's play as JS saved it going away, 17.5 s into a lap of 18 s that began as HEARD_AT did. */
+const lapOnRecord = (): PlayEvent => ({ ...goingOn, startedAt: HEARD_AT, listenedMs: 17_500 });
+
+test("a lap that ends before JS, back, hears from the player is one new play (#2775)", async () => {
+  rows = [(onRecord = lapOnRecord())];
+  const [only] = await startJs({ ...albumQueue(["11"]), repeat: "one" });
+  pass(19_000);
+  // The module had no player to tell the lap by: its first report says when the new one began.
+  report(only!, since(HEARD_AT + 18_000));
+  await queueBack();
+  pass(17_000);
+  lap(only!);
+  assert.deepEqual(history(), [
+    ["11", 0, 17.5, "going on"],
+    ["11", 18_000, 18, "completed"],
+    ["11", 36_000, 0, "going on"],
+  ]);
+});
+
+test("a lap that ends before the queue is back is told once (#2775)", async () => {
+  rows = [(onRecord = lapOnRecord())];
+  const [only] = await startJs({ ...albumQueue(["11"]), repeat: "one" });
+  pass(17_600);
+  report(only!, since(HEARD_AT));
+  pass(400);
+  emit("onItemTransition", { itemId: only, reason: "repeat", commandNumber: 0 });
+  report(only!, since(HEARD_AT + 18_000));
+  await queueBack();
+  pass(2_000);
+  lap(only!);
+  assert.deepEqual(history(), [
+    ["11", 0, 18, "completed"],
+    ["11", 18_000, 2, "completed"],
+    ["11", 20_000, 0, "going on"],
+  ]);
+});
+
+test("each lap of a song of 15 s or less counts when played to its end (#2775)", async () => {
+  const [only] = await startJs({ ...albumQueue(["11"]), repeat: "all" });
+  report(only!, { ...since(HEARD_AT), durationMs: 10_000 });
+  await queueBack();
+  for (let laps = 0; laps < 3; laps++) {
+    pass(10_000);
+    moveTo(only!, "repeat");
+    report(only!, { positionMs: 0, durationMs: 10_000 });
+  }
+  assert.deepEqual(
+    rows.map(({ listenedMs, counted }) => [listenedMs, counted]),
+    [
+      [10_000, true],
+      [10_000, true],
+      [10_000, true],
+      [0, false],
+    ],
+  );
 });
 
 for (const reason of ["auto", "repeat"] as const) {
