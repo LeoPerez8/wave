@@ -23,6 +23,7 @@ import { openYtAlbum, openYtArtist, openYtArtistNamed, type YtListHead } from "@
 import { libraryRows, type LibraryRows } from "@/library/libraryRows";
 import { readNamedRows } from "@/library/readNamedRows";
 import { currentPath, openAlbum, openArtist } from "@/library/routes";
+import { isNowPlayingShown } from "@/nowPlaying/sheet";
 
 export type LibraryPageDestination = PageDestination<AlbumRow, ArtistRow>;
 
@@ -77,6 +78,8 @@ export interface PageHead {
   readonly cover?: string | null;
   /** A YouTube Music artist found by name, opened while offline (its quiet line says so). */
   readonly offline?: boolean;
+  /** A Library album opens even over itself (`DetailOpening.again`). */
+  readonly again?: boolean;
 }
 
 /** Opens [destination]'s page. */
@@ -85,6 +88,7 @@ export const openPage = (destination: LibraryPageDestination, head: PageHead = {
     case "album":
       return openAlbum(destination.album.id, destination.album, {
         integrated: destination.integrated,
+        ...(head.again === true ? { again: true } : {}),
       });
     case "artist":
       return openArtist(destination.artist.id, destination.artist, {
@@ -137,7 +141,8 @@ export const openPageFor = async (tap: PageTap, head?: PageHead): Promise<boolea
  * that title by an artist of the song, else its YouTube Music page [browseId],
  * headed with what the song knows of its album until the page is read. The page
  * names the album's own artists, so it gives way to the Library album of a
- * compilation or a guest's song (`useLibraryAlbumInstead`).
+ * compilation or a guest's song (`useLibraryAlbumInstead`). An integrated Library album's
+ * streamed songs lead to that same album, which opens again unless it was under Now Playing.
  */
 export const openStreamedSongAlbum = (
   song: {
@@ -150,6 +155,9 @@ export const openStreamedSongAlbum = (
   const title = song.album ?? "";
   void openPageFor(
     { kind: "album", title, artists: song.artists ?? [], browseId },
-    { album: { title, line: "", artworkUrl: song.artworkUrl ?? null } },
+    {
+      album: { title, line: "", artworkUrl: song.artworkUrl ?? null },
+      ...(isNowPlayingShown() ? {} : { again: true }),
+    },
   );
 };

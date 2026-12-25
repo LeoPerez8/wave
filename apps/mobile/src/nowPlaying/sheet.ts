@@ -122,12 +122,6 @@ export const revealNowPlayingLink = (id: number | undefined): void => {
 
 /** A cold artist link opened nothing (an error shows instead): its timing ends unmeasured. */
 export const failNowPlayingLink = (id: number | undefined): void => linkReveal.fail(id);
-/**
- * Whether the link being followed leaves Now Playing: it still shows (closing counts), or the
- * link closed it and took longer than the slide to find its page.
- */
-export const leavingNowPlaying = (): boolean =>
-  isNowPlayingShown() || linkReveal.owns(activeTiming()?.id);
 /** True after the opening spring and first draw, kept through the closing motion. */
 export const useNowPlayingSettled = (): boolean =>
   useSyncExternalStore(sheetSettled.subscribe, sheetSettled.get);

@@ -50,7 +50,7 @@ const [library] = await loadWithStubs<[typeof import("../library/routes.ts")]>(
   [libraryUrl],
   stubImports([libraryUrl], /^(@wave\/core|react)$/, {
     "@/lib/timingRouter": { router: routerStub },
-    "@/nowPlaying/sheet": { revealNowPlayingLink: revealStub, leavingNowPlaying: shownStub },
+    "@/nowPlaying/sheet": { revealNowPlayingLink: revealStub },
     "@wave/client/externalStore": {
       makeExternalStore:
         "() => ({ get: () => ({ pathname: globalThis.__covered.path, params: globalThis.__covered.params }), subscribe: () => () => {} })",
@@ -122,11 +122,14 @@ test("a link over Now Playing to the Library page underneath uncovers it; any ot
   app.path = "/library/album/2";
   library.openAlbum(2);
   assert.deepEqual(app.events, ["uncovers", "push /library/artist/4", "uncovers"]);
-  // With nothing to uncover, a link always answers.
-  app.events.length = 0;
-  app.shown = false;
-  library.openAlbum(2);
-  assert.deepEqual(app.events, ["push /library/album/2"]);
+  // The artist choice card's pick comes once the sheet has gone: still one page.
+  Object.assign(app, { shown: false, path: "/library/artist/3" });
+  library.openArtist(3);
+  assert.equal(app.events.at(-1), "uncovers");
+  // An integrated album's own streamed song, with nothing to uncover, opens it again.
+  app.path = "/library/album/2";
+  library.openAlbum(2, null, { integrated: true, again: true });
+  assert.equal(app.events.at(-1), "push /library/album/2?integrated=1");
 });
 
 test("a link over Now Playing to the YouTube Music page underneath uncovers it; any other opens", () => {

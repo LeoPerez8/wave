@@ -22,7 +22,7 @@ import { activeTiming, continueTiming, timingCommitting, timingRouteCommitted } 
 import { makeExternalStore } from "@wave/client/externalStore";
 import { noteScreen } from "@/log/appLog";
 import { prefetchOnRest } from "@/lib/prefetchOnRest";
-import { leavingNowPlaying, revealNowPlayingLink } from "@/nowPlaying/sheet";
+import { revealNowPlayingLink } from "@/nowPlaying/sheet";
 
 import type { AlbumRow, ArtistRow, GenreRow, PlaylistRow } from "@wave/client";
 
@@ -113,11 +113,11 @@ const noteOpening = <S extends DetailScreen>(
 };
 
 /**
- * Pushes [href]; a link from Now Playing to the page already [underneath] only uncovers it,
- * rather than stacking it again (#2894).
+ * Pushes [href], or nothing when its page is [underneath] already: a link from Now Playing to it
+ * only uncovers it, rather than stacking it again (#2894).
  */
 export const pushOrUncover = (href: Href, underneath: boolean): void => {
-  if (underneath && leavingNowPlaying()) revealNowPlayingLink(activeTiming()?.id);
+  if (underneath) revealNowPlayingLink(activeTiming()?.id);
   else router.push(href);
 };
 
@@ -132,12 +132,16 @@ const open = <S extends DetailScreen>(
   id: number,
   known?: DetailRows[S] | null,
   query = "",
+  again = false,
 ): void => {
   if (screen === "album" && /\/artist\//.test(currentRoute.get().pathname)) {
     continueTiming("albumLink", detailPath(currentRoute.get().pathname, screen, id));
   }
   noteOpening(screen, known);
-  pushOrUncover(detailHref(screen, id, query) as Href, isDetailPath(currentPath(), screen, id));
+  pushOrUncover(
+    detailHref(screen, id, query) as Href,
+    !again && isDetailPath(currentPath(), screen, id),
+  );
 };
 
 /**
@@ -159,6 +163,8 @@ const prefetchDetail = <S extends DetailScreen>(
  */
 export interface DetailOpening {
   readonly integrated: boolean;
+  /** Opens it over itself when it's the page showing, for a tap that nothing else would answer. */
+  readonly again?: boolean | undefined;
 }
 
 /** The route param an integrated opening adds (read back by `useOpenedIntegrated`). */
@@ -171,7 +177,7 @@ const integratedQuery = (from: DetailOpening | undefined): string =>
  * otherwise it opens on Library and waits for Online to be picked.
  */
 export const openAlbum = (id: number, known?: AlbumRow | null, from?: DetailOpening): void =>
-  open("album", id, known, integratedQuery(from));
+  open("album", id, known, integratedQuery(from), from?.again);
 
 /**
  * Opens a Library artist. Opened integrated ([from], from a streamed song's

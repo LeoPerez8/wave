@@ -52,8 +52,6 @@ export const createLinkRevealCompletion = (ports: {
     begin: (id: number | undefined): void => {
       pending = id === undefined ? null : { id, hidden: false, outcome: null };
     },
-    /** Whether [id]'s tap closed Now Playing and still has to end. */
-    owns: (id: number | undefined): boolean => pending !== null && pending.id === id,
     reveal: (id: number | undefined): void => {
       if (settle(id, "revealed") || !current(id)) return;
       // The page on screen is the destination: it commits as a surface would.
