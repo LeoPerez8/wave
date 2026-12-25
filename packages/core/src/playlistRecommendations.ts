@@ -82,7 +82,8 @@ const PLAYLIST_FEEDBACK_WEIGHT = 4;
 const mainGenres = (profile: GenreProfile | null | undefined): string[] => {
   const strongest = Math.max(0, ...(profile?.values() ?? []));
   return [...(profile ?? [])].flatMap(([family, share]) =>
-    share >= strongest * MAIN_GENRE_SHARE ? [family] : [],
+    // Shares are rounded: an exact third still counts.
+    share >= strongest * MAIN_GENRE_SHARE - 1e-9 ? [family] : [],
   );
 };
 
@@ -396,7 +397,18 @@ function* rankedPlaylistRecommendationsSteps(
       track.artists.some((name) => albumArtists.has(catalogSeedKey(name)));
     return artist + genre + (sameAlbum ? PLAYLIST_ALBUM_WEIGHT : 0);
   };
-  const playlistGenres = new Set(mainGenres(profile));
+  // Streamed songs carry no genre: each counts by its artists', or a few tagged songs would speak
+  // for the whole playlist.
+  const genreCounts = new Map<string, number>();
+  for (const track of playlist) {
+    const own = genreProfile([track]);
+    const profiles = own !== null ? [own] : track.artists.flatMap((name) => profileOf(name) ?? []);
+    for (const genres of profiles)
+      for (const [family, share] of genres)
+        genreCounts.set(family, (genreCounts.get(family) ?? 0) + share / profiles.length);
+    yield;
+  }
+  const playlistGenres = new Set(mainGenres(genreCounts));
   /** Whether [track] matches the playlist: null when nothing known says. */
   const matches = (track: PlaylistRecommendationTrack): boolean | null => {
     if (playlistGenres.size === 0) return true;

@@ -351,6 +351,46 @@ test("a favorite of any genre with a real share of the playlist comes first", ()
   ]);
 });
 
+test("a genre is the playlist's own from a third of the strongest one's share", () => {
+  const favorites = [
+    track("pop", { videoId: "p", artists: ["One"], genre: "Pop", favorite: true }),
+    track("metal", { videoId: "m", artists: ["Two"], genre: "Heavy Metal", favorite: true }),
+  ];
+  const genres = [
+    ...Array<string>(9).fill("Samba"),
+    ...Array<string>(3).fill("Pop"),
+    ...Array<string>(2).fill("Heavy Metal"),
+  ];
+  const playlist = genres.map((genre, n) => track(`own ${n}`, { artists: [`Band ${n}`], genre }));
+  const pages = [radio("song:x", [song("m", "Two"), song("x", "Quiet One"), song("p", "One")])];
+  assert.deepEqual(ids(playlist, { library: [...playlist, ...favorites], pages, graph: null }), [
+    "pop",
+    "yt:x",
+    "metal",
+  ]);
+});
+
+test("streamed songs count by their artists' genres, so one tagged stray doesn't decide", () => {
+  const playlist = [
+    ...[1, 2, 3, 4].map((n) =>
+      track(`yt:own-${n}`, { source: "stream", artists: [`MC ${n}`], genre: null }),
+    ),
+    track("stray", { artists: ["Pop Singer"], genre: "Pop" }),
+  ];
+  const library = [
+    track("pop", { videoId: "p", artists: ["One"], genre: "Pop", downloaded: true }),
+    track("funk", { videoId: "f", artists: ["Two"], genre: "Baile Funk", downloaded: true }),
+  ];
+  const pages = [radio("song:x", [song("p", "One"), song("x", "Quiet One"), song("f", "Two")])];
+  const profileOf = (name: string) =>
+    name.startsWith("MC ") ? new Map([["brazilianfunk", 1]]) : undefined;
+  assert.deepEqual(ids(playlist, { library, pages, graph: null, profileOf }), [
+    "funk",
+    "yt:x",
+    "pop",
+  ]);
+});
+
 test("one matching genre or a playlist artist among the credits is enough to match", () => {
   const seed = track("seed", { artists: ["MC Seed"], genre: "Baile Funk", album: null });
   const library = [
