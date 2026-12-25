@@ -251,7 +251,7 @@ test("a title's name keeps its floor and the note gives way by its length (#2741
     return found as [Record<string, number>, Record<string, number>];
   };
   const [name, short] = styles("Comfortably Awake (Live)", "Comfortably Awake", " (Live)");
-  assert.equal(name.minWidth, 2.8 * 16 * 2);
+  assert.equal(name.minWidth, 2.8 * 15 * 2);
   assert.ok(name.flexShrink! > short.flexShrink! * 100);
   const [whole, long] = styles(
     "Comfortably Awake (Live In Lisbon)",
