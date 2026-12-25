@@ -22,10 +22,7 @@ import {
   appleSearchTracks,
   appleSearchUrl,
   appleStrictGenreNames,
-  artistSupportsGenre,
   genreCredit,
-  isBroadGenre,
-  isSameGenreLabel,
   type SongLookup,
   catalogueArtistOf,
   classifyGenre,
@@ -43,6 +40,7 @@ import {
   genreArtistStep,
   genreClassificationVersion,
   genreHostAfter,
+  genreLookupRetryMs,
   genreHostOpen,
   genreHostRefusal,
   genreHostRefused,
@@ -62,6 +60,7 @@ import {
   type AppleGenreFinding,
   type CatalogueArtist,
   type GenreClassificationInput,
+  type GenreClassificationStep,
   type GenreDecision,
   type GenreHostState,
   type GenreRecording,
@@ -69,6 +68,7 @@ import {
   type GenreSourceVersion,
   type LastFmSong,
   type MatchedArtist,
+  type TagLookup,
   type YtAlbumSong,
 } from "@wave/core";
 import type { LibraryDatabase } from "./db/database.ts";
@@ -86,14 +86,17 @@ import {
   latestPendingGenreStream,
   libraryArtistNames,
   parseGenreCopy,
+  pendingGenreCopies,
   pendingGenreStreams,
   pendingGenreTracks,
   provenArtistsNamed,
   reopenArtistClassifications,
+  trackGenreCopy,
   trackGenreTag,
   videoGenreCopy,
   type PendingGenreCopy,
   type PendingGenreStream,
+  type PendingGenreTrack,
 } from "./db/genreClassifications.ts";
 import { streamedSongsOf } from "./db/streamedSongs.ts";
 
@@ -146,8 +149,17 @@ export type GenreRequest = <T>(request: (signal: AbortSignal) => Promise<T>) => 
 
 /** Lookups, one at a time per host, each request spaced and timed, paused after three failures in a row. */
 export interface GenreHostQueues {
-  /** Runs [lookup] in [host]'s turn; rejects with `GenreHostPaused` while the host is paused. */
-  readonly run: <T>(host: string, lookup: (request: GenreRequest) => Promise<T>) => Promise<T>;
+  /**
+   * Runs [lookup] in [host]'s turn; rejects with `GenreHostPaused` while the host is paused. One
+   * that fails is remembered by its [name] (`waiting`).
+   */
+  readonly run: <T>(
+    host: string,
+    lookup: (request: GenreRequest) => Promise<T>,
+    name?: string,
+  ) => Promise<T>;
+  /** Whether the lookup [name] failed too recently to be made again (`genreLookupRetryMs`). */
+  readonly waiting: (name: string) => boolean;
   /** Whether [host] may be asked now: it isn't paused. */
   readonly open: (host: string) => boolean;
   /** When the first paused host may be asked again; null when none is paused. */
@@ -179,6 +191,7 @@ export const createGenreHostQueues = (options: GenreHostQueuesOptions = {}): Gen
     }
     return entry;
   };
+  const failed = new Map<string, { readonly failures: number; readonly until: number }>();
   const timed = <T>(request: (signal: AbortSignal) => Promise<T>): Promise<T> => {
     const signal = timeout(timeoutMs);
     return new Promise<T>((resolve, reject) => {
@@ -189,7 +202,7 @@ export const createGenreHostQueues = (options: GenreHostQueuesOptions = {}): Gen
     });
   };
   return {
-    run: (host, lookup) => {
+    run: (host, lookup, name) => {
       const entry = hostOf(host);
       const gap = gaps[host] ?? HOST_GAP_MS;
       // The wait for the host's gap comes before the timer starts: only the request is timed.
@@ -206,8 +219,13 @@ export const createGenreHostQueues = (options: GenreHostQueuesOptions = {}): Gen
         try {
           const value = await lookup(request);
           entry.state = genreHostAfter(entry.state, true, now());
+          if (name !== undefined) failed.delete(name);
           return value;
         } catch (cause) {
+          if (name !== undefined && !(cause instanceof GenreHostRefused)) {
+            const failures = (failed.get(name)?.failures ?? 0) + 1;
+            failed.set(name, { failures, until: now() + genreLookupRetryMs(failures) });
+          }
           entry.state =
             cause instanceof GenreHostRefused
               ? genreHostRefused(now())
@@ -218,6 +236,7 @@ export const createGenreHostQueues = (options: GenreHostQueuesOptions = {}): Gen
       entry.turn = result.catch(() => {});
       return result;
     },
+    waiting: (name) => (failed.get(name)?.until ?? 0) > now(),
     open: (host) => genreHostOpen(hostOf(host).state, now()),
     reopensAt: () => {
       const at = now();
@@ -419,59 +438,13 @@ const lastFmSong = (song: SongLookup, blocks: readonly string[]): LastFmSong => 
   return { label, others: rows.flatMap(([name, given]) => (name === title ? [] : [given])) };
 };
 
-/**
- * Only Library Health offers to replace a tag, with the label the snapshot gives the song when it
- * fits the artist. A broad one never replaces a precise one.
- */
-export const healthGenreUpdates = async <
-  S extends {
-    title: string;
-    artist: string;
-    album: string;
-    durationMs: number;
-    year: number | null;
-    genre: string | null;
-    path: string;
-    genreReplacement?: string | null | undefined;
-  },
->(
-  files: readonly S[],
-  selected?: ReadonlySet<string>,
-): Promise<(S & { genreReplacement?: string | null | undefined })[]> => {
-  const { blocks } = await import("./lastfm2020.ts");
-  return files.map((file) => {
-    if (selected && !selected.has(file.path)) return { ...file, genreReplacement: undefined };
-    if (
-      // The genre pass found the tag wrong and knows the right one.
-      file.genreReplacement ||
-      !file.genre?.trim() ||
-      !file.year ||
-      file.year < 1 ||
-      file.year > LAST_FM_YEAR
-    )
-      return file;
-    const song = songLookup(file);
-    const { label, others } = song === null ? NO_LAST_FM : lastFmSong(song, blocks);
-    return label !== null &&
-      !isSameGenreLabel(label, file.genre) &&
-      !(isBroadGenre(label) && !isBroadGenre(file.genre)) &&
-      artistSupportsGenre(label, others)
-      ? { ...file, genreReplacement: label }
-      : file;
-  });
-};
-
-const NO_LAST_FM: LastFmSong = { label: null, others: [] };
-
 /** The JSON an Apple request answers; a 403 or 429 is Apple turning lookups away. */
 const appleJson = (
   fetch: typeof globalThis.fetch,
   url: string,
   request: GenreRequest,
-  enabled?: () => boolean,
 ): Promise<unknown> =>
   request(async (signal) => {
-    if (enabled && !enabled()) return { results: [] };
     const response = await fetch(url, { signal });
     if (genreHostRefusal(response.status)) throw new GenreHostRefused(APPLE_HOST, response.status);
     if (!response.ok) throw new Error(`HTTP ${response.status} from Apple`);
@@ -607,7 +580,8 @@ const lastFmOf = async (
   const song = songLookup({ title, artist: credit, album: album ?? "", durationMs });
   if (song === null) return null;
   const found = lastFmSong(song, (await import("./lastfm2020.ts")).blocks);
-  return year !== null && year > LAST_FM_YEAR ? { ...found, label: null } : found;
+  if (year !== null && year > LAST_FM_YEAR) return { ...found, label: null };
+  return { ...found, dated: year !== null && year > 0 };
 };
 
 /** One copy of a recording to classify: a Library song or a stream. */
@@ -628,14 +602,26 @@ export interface GenreBatch {
    * classification changed.
    */
   readonly edited: Set<string>;
+  /** The copies some source couldn't answer for, left to a later classification. */
+  readonly incomplete: Set<string>;
+  /** The copies decided before something was learned of their artist: to be decided again. */
+  readonly reopened: Set<string>;
+  /** The lookups that failed in this round of the pass: none is made twice in one. */
+  readonly failed: Set<string>;
 }
 
-/** A batch that reads the Library's artists from [db] the first time a copy needs them. */
-export const genreBatch = (db: LibraryDatabase): GenreBatch => {
+/**
+ * A batch that reads the Library's artists from [db] the first time a copy needs them. [failed]
+ * goes on from the round's batches before it.
+ */
+export const genreBatch = (db: LibraryDatabase, failed = new Set<string>()): GenreBatch => {
   let artists: readonly string[] | null = null;
   return {
     libraryArtists: () => (artists ??= libraryArtistNames(db)),
     edited: new Set(),
+    incomplete: new Set(),
+    reopened: new Set(),
+    failed,
   };
 };
 
@@ -644,8 +630,9 @@ export interface GenreClassifier {
    * Classifies [copy]: asks the sources Core wants (`classifyGenre`), keeps the answers, Core's
    * decision and the genre a Library song has beside its own, and gives the decision. A source that
    * fails, or whose host is paused, leaves the classification incomplete, so a later pass asks it
-   * again; a paused host isn't asked at all. Puts the copies whose genres changed in [batch]'s
-   * `edited`.
+   * again; a paused host isn't asked at all, nor a lookup that failed lately (`waiting`). What was
+   * decided before something was learned of the artist is marked to be decided again. [batch] says
+   * which copies changed (`edited`), are to be decided again (`reopened`) or are `incomplete`.
    */
   readonly classify: (copy: GenreCopy, batch?: GenreBatch) => Promise<GenreDecision>;
 }
@@ -670,6 +657,8 @@ export interface GenreClassifierOptions {
   readonly listenerGenre?: (copy: string) => string | null;
   /** Lookups may be made: checked before each one, so none follows a switch turned off midway. */
   readonly enabled?: () => boolean;
+  /** The listener asked for it: a lookup that failed lately is made again all the same. */
+  readonly asked?: boolean;
   /** Hears a lookup that failed, for the log. */
   readonly failed?: (source: string, cause: unknown) => void;
 }
@@ -680,19 +669,16 @@ export const createGenreClassifier = (options: GenreClassifierOptions): GenreCla
   const turn = options.turn ?? (() => Promise.resolve());
   const versions = sources.map((source) => source.source);
   const artistSource = versions.find((source) => source.artist === true);
-  /** Keeps a recording's [answer]; one that proves a new artist id reopens their other songs. */
-  const keepRecordingAnswer = (
-    key: string,
-    artistKey: string | null,
-    answer: GenreSourceAnswer,
-  ): void => {
-    keepGenreAnswer(db, key, answer, artistKey);
-    if (artistKey === null || (answer.source !== "deezer" && answer.source !== "apple")) return;
+  /** Whether [answer] about [key] is the first to prove its artist's id. */
+  const provesArtist = (key: string, artistKey: string, answer: GenreSourceAnswer): boolean => {
+    if (answer.source !== "deezer" && answer.source !== "apple") return false;
     const id = answer.finding.artist?.id;
-    if (id === undefined) return;
-    const others = provenArtistsNamed(db, artistKey, key);
-    if (!others.some((other) => other.catalogue === answer.source && other.id === id))
-      reopenArtistClassifications(db, artistKey, INCOMPLETE);
+    return (
+      id !== undefined &&
+      !provenArtistsNamed(db, artistKey, key).some(
+        (other) => other.catalogue === answer.source && other.id === id,
+      )
+    );
   };
   return {
     classify: async ({ copy, recording, year = null }, batch = genreBatch(db)) => {
@@ -704,26 +690,27 @@ export const createGenreClassifier = (options: GenreClassifierOptions): GenreCla
       const trackId = parsed !== null && "trackId" in parsed ? parsed.trackId : null;
       const fileTag = trackId === null ? [] : trackGenreTag(db, trackId, key);
       const lastFm = await lastFmOf(recording, year);
+      const artistKey = genreArtistKey(recording);
       const versionOf = (incomplete: boolean) =>
         incomplete ? INCOMPLETE : genreClassificationVersion(versions);
+      const keepTagged = (id: number, step: GenreClassificationStep, incomplete: boolean) => {
+        const { beside, replacesTag, offer } = step;
+        const rules = versionOf(incomplete);
+        const kept = { recording: key, rules, beside, replacesTag, offer, artist: artistKey };
+        if (keepTaggedTrackDecision(db, id, kept)) batch.edited.add(copy);
+      };
       if (trackId !== null && fileTag.length > 0) {
         // Most tagged songs need nothing: they are done here, with nothing more read.
-        const { decision, ask, beside } = classifyGenre(
-          { recording, fileTag, answers: [], lastFm },
-          versions,
-        );
-        if (ask.length === 0 && beside === null) {
-          const rules = versionOf(false);
-          if (keepTaggedTrackDecision(db, trackId, { recording: key, rules, beside }))
-            batch.edited.add(copy);
-          return decision;
+        const step = classifyGenre({ recording, fileTag, answers: [], lastFm }, versions);
+        if (step.ask.length === 0 && step.beside === null && !step.unsettled) {
+          keepTagged(trackId, step, false);
+          return step.decision;
         }
       }
       const artists = genreLibraryArtists(
         recording,
         derivedWorkKind(recording.title) === null ? [] : batch.libraryArtists(),
       );
-      const artistKey = genreArtistKey(recording);
       const others = artistKey === null ? [] : provenArtistsNamed(db, artistKey, key);
       const base = {
         recording,
@@ -764,33 +751,60 @@ export const createGenreClassifier = (options: GenreClassifierOptions): GenreCla
         if (wanted === undefined) break;
         tried.add(lookup(wanted));
         const source = sources.find((it) => it.source.source === wanted.source);
+        const artist = artistOf(wanted);
+        const name = artist === null ? `${wanted.source} ${key}` : lookup(wanted);
         // A paused host is left alone until it reopens; the other sources go on.
-        if (source === undefined || !queues.open(source.host) || options.enabled?.() === false) {
+        if (
+          source === undefined ||
+          !queues.open(source.host) ||
+          options.enabled?.() === false ||
+          batch.failed.has(name) ||
+          (options.asked !== true && queues.waiting(name))
+        ) {
           incomplete = true;
           continue;
         }
-        const artist = artistOf(wanted);
         try {
-          const answer = await queues.run(source.host, (request) =>
-            source.ask(recording, request, now(), artist),
+          const answer = await queues.run(
+            source.host,
+            (request) => source.ask(recording, request, now(), artist),
+            name,
           );
           await turn();
-          if (artist === null) keepRecordingAnswer(key, artistKey, answer);
+          const learned =
+            artistKey !== null && (artist !== null || provesArtist(key, artistKey, answer));
+          if (artist === null) keepGenreAnswer(db, key, answer, artistKey);
           else keepGenreArtistAnswer(db, artist, answer);
+          if (learned)
+            for (const other of reopenArtistClassifications(db, artistKey, INCOMPLETE))
+              if (other !== copy) batch.reopened.add(other);
         } catch (cause) {
           incomplete = true;
-          if (!(cause instanceof GenreHostPaused)) options.failed?.(wanted.source, cause);
+          if (!(cause instanceof GenreHostPaused)) {
+            batch.failed.add(name);
+            options.failed?.(wanted.source, cause);
+          }
           await turn();
         }
       }
-      const { decision, beside, replacesTag } = classifyGenre(known(), versions);
-      const rules = versionOf(incomplete);
+      const step = classifyGenre(known(), versions);
+      if (incomplete) batch.incomplete.add(copy);
       if (trackId !== null && fileTag.length > 0) {
-        const kept = { recording: key, rules, beside, replacesTag };
-        if (keepTaggedTrackDecision(db, trackId, kept)) batch.edited.add(copy);
-        return decision;
+        keepTagged(trackId, step, incomplete);
+        return step.decision;
       }
-      const edited = keepGenreClassification(db, key, [copy], decision, rules, now(), beside);
+      const { decision, beside } = step;
+      const rules = versionOf(incomplete);
+      const edited = keepGenreClassification(
+        db,
+        key,
+        [copy],
+        decision,
+        rules,
+        now(),
+        beside,
+        artistKey,
+      );
       for (const changed of edited) batch.edited.add(changed);
       return decision;
     },
@@ -840,7 +854,7 @@ export interface GenrePass {
 }
 
 const IDLE_CHECK_MS = 5_000;
-/** Copies read at once; the pass reads again once they are classified. */
+/** Copies whose songs are read at once; the pass reads more once they are classified. */
 const BATCH = 16;
 
 /** [stream] as a copy to classify, or null without its song. */
@@ -890,36 +904,69 @@ export const startGenrePass = (options: GenrePassOptions): GenrePass => {
   /** Copies tried since the last wake: a failed one isn't tried again in a loop. */
   let tried = new Set<string>();
 
+  /** The copies to classify next, read again once used up or after a wake. */
+  let batch: PendingGenreCopy[] = [];
+  /** The round's backlog in the pass's order, read once, and how far it was taken; null: to read. */
+  let backlog: readonly (PendingGenreTrack | PendingGenreStream)[] | null = null;
+  let taken = 0;
+  /** Lookups that failed since the last wake. */
+  let failed = new Set<string>();
+  /** Some copies already tried are to be decided again. */
+  let reopened = false;
+  /** Starts a round: everything pending is tried again. */
+  const startRound = () => {
+    tried = new Set();
+    failed = new Set();
+    batch = [];
+    backlog = null;
+    reopened = false;
+  };
+  const copyOf = (next: PendingGenreTrack | PendingGenreStream) =>
+    "videoId" in next ? videoGenreCopy(next.videoId) : trackGenreCopy(next.trackId);
+
+  /** The backlog's next copies not tried since the last wake. */
+  const nextInBacklog = () => {
+    if (backlog === null) {
+      backlog = genrePassOrder([
+        ...pendingGenreStreams(db, version),
+        ...pendingGenreTracks(db, version),
+      ]);
+      taken = 0;
+    }
+    const next: (PendingGenreTrack | PendingGenreStream)[] = [];
+    for (; taken < backlog.length && next.length < BATCH; taken++)
+      if (!tried.has(copyOf(backlog[taken]!))) next.push(backlog[taken]!);
+    return next;
+  };
+
   /**
    * The next copies to classify, most played first: the backlog's, or ([latest]) only the stream
-   * of the latest counted play. A stream's song is read only for the streams in the batch (a long
-   * history isn't read whole on each batch); one without a song is stepped over until the next
-   * wake.
+   * of the latest counted play. A copy's song is read only as its batch comes, so a long backlog
+   * is ordered once and never read whole; one decided or gone since is stepped over, and a stream
+   * without a song waits for the next wake.
    */
   const pendingCopies = (latest: boolean): PendingGenreCopy[] => {
     for (;;) {
-      const skip = [...tried];
-      let streams: PendingGenreStream[];
-      let tracks: PendingGenreCopy[] = [];
+      let next: (PendingGenreTrack | PendingGenreStream)[];
       if (latest) {
-        const stream = latestPendingGenreStream(db, version, skip);
-        streams = stream === null ? [] : [stream];
-      } else {
-        streams = pendingGenreStreams(db, version, { limit: BATCH, skip });
-        tracks = pendingGenreTracks(db, version, { limit: BATCH, skip });
-      }
-      const next = genrePassOrder<PendingGenreCopy | PendingGenreStream>([
-        ...streams,
-        ...tracks,
-      ]).slice(0, BATCH);
+        const stream = latestPendingGenreStream(db, version);
+        next = stream === null || tried.has(copyOf(stream)) ? [] : [stream];
+      } else next = nextInBacklog();
       if (next.length === 0) return [];
       const videoIds = next.flatMap((copy) => ("videoId" in copy ? [copy.videoId] : []));
+      const trackIds = next.flatMap((copy) => ("trackId" in copy ? [copy.trackId] : []));
       const songs =
         videoIds.length === 0 ? new Map<string, YtAlbumSong>() : options.streamedSongs(videoIds);
+      const tracks = new Map(
+        (trackIds.length === 0 ? [] : pendingGenreCopies(db, version, trackIds)).map((track) => [
+          track.copy,
+          track,
+        ]),
+      );
       const copies = next.flatMap((copy): PendingGenreCopy[] => {
-        if (!("videoId" in copy)) return [copy];
-        const found = streamCopy(copy, songs);
-        if (found === null) tried.add(videoGenreCopy(copy.videoId));
+        const found =
+          "videoId" in copy ? streamCopy(copy, songs) : (tracks.get(copyOf(copy)) ?? null);
+        if (found === null) tried.add(copyOf(copy));
         return found === null ? [] : [found];
       });
       if (copies.length > 0) return copies;
@@ -931,9 +978,7 @@ export const startGenrePass = (options: GenrePassOptions): GenrePass => {
       woken = resolve;
     });
 
-  /** The copies to classify next, read again once used up or after a wake. */
-  let batch: PendingGenreCopy[] = [];
-  let work = genreBatch(db);
+  let work = genreBatch(db, failed);
   /** Tells what the finished batch changed, and starts the next one. */
   const flush = () => {
     if (work.edited.size > 0) {
@@ -944,7 +989,7 @@ export const startGenrePass = (options: GenrePassOptions): GenrePass => {
         options.failed?.(cause);
       }
     }
-    work = genreBatch(db);
+    work = genreBatch(db, failed);
   };
   /** Waits for a wake or, while a host is paused, for it to reopen; then looks again. */
   const rest = async () => {
@@ -960,8 +1005,7 @@ export const startGenrePass = (options: GenrePassOptions): GenrePass => {
     if (reopened && !pending && !stopped) {
       woken = null;
       pending = true;
-      tried = new Set();
-      batch = [];
+      startRound();
     }
   };
   const loop = async () => {
@@ -986,12 +1030,19 @@ export const startGenrePass = (options: GenrePassOptions): GenrePass => {
         const next = batch.shift();
         if (next === undefined) {
           played = false;
-          if (idle) pending = false;
+          // Songs decided before something was learned of their artist: read again at the end.
+          if (idle && reopened) {
+            reopened = false;
+            backlog = null;
+          } else if (idle) pending = false;
           continue;
         }
         tried.add(next.copy);
         // A copy that fails waits for the next wake (`tried`); the ones after it go on.
         await classifier.classify(next, work).catch((cause) => options.failed?.(cause));
+        for (const copy of work.reopened) tried.delete(copy);
+        reopened ||= work.reopened.size > 0;
+        work.reopened.clear();
         // A decision from cached answers asks nothing: the next one waits a turn anyway.
         await sleep(0);
       } catch (cause) {
@@ -1007,9 +1058,8 @@ export const startGenrePass = (options: GenrePassOptions): GenrePass => {
   return {
     wake: (afterPlay = false) => {
       pending = true;
-      batch = [];
+      startRound();
       if (afterPlay) played = true;
-      tried = new Set();
       const resolve = woken;
       woken = null;
       resolve?.();
@@ -1069,6 +1119,8 @@ export interface ConfirmedTrackGenreOptions {
   readonly path: string;
   /** Lookups may be made; without them the snapshot and the cached answers decide. */
   readonly lookUp: () => boolean;
+  /** Hears the songs and streams whose genres the decision changed, as the pass tells them. */
+  readonly edited?: (edited: GenresEdited) => void;
   /** As `GenreClassifierOptions.turn`. */
   readonly turn?: () => Promise<void>;
   readonly failed?: (source: string, cause: unknown) => void;
@@ -1076,26 +1128,32 @@ export interface ConfirmedTrackGenreOptions {
 
 /**
  * The genre Fix Songs writes into a file without one: what the background pass would decide for
- * it (and keeps), when it is confirmed. Null for a probable one, sleep noise or none.
+ * it (and keeps), when it is confirmed. Null for a probable one, sleep noise or none. Not `ok` when
+ * a source that was to be asked didn't answer, so there may be one yet.
  */
-export const confirmedTrackGenre = async ({
-  db,
-  path,
-  lookUp,
-  turn,
-  failed,
-}: ConfirmedTrackGenreOptions): Promise<string | null> => {
+export const confirmedTrackGenre = async (
+  { db, path, lookUp, turn, edited, failed }: ConfirmedTrackGenreOptions,
+  {
+    sources = deviceSources,
+    queues = deviceQueues,
+  }: Partial<Pick<GenreClassifierOptions, "sources" | "queues">> = {},
+): Promise<TagLookup<string | null>> => {
   const track = genreTrackAt(db, path);
-  if (track === null) return null;
+  if (track === null) return { ok: true, value: null };
+  const batch = genreBatch(db);
   const { outcome, reason, genres } = await createGenreClassifier({
     db,
-    sources: deviceSources,
-    queues: deviceQueues,
+    sources,
+    queues,
+    asked: true,
     enabled: lookUp,
     ...(turn === undefined ? {} : { turn }),
     ...(failed === undefined ? {} : { failed }),
-  }).classify(track);
-  return outcome === "confirmed" && reason !== "noise" ? (genres[0] ?? null) : null;
+  }).classify(track, batch);
+  if (batch.edited.size > 0) edited?.(genreCopiesApart(batch.edited));
+  if (outcome === "confirmed")
+    return { ok: true, value: reason === "noise" ? null : (genres[0] ?? null) };
+  return batch.incomplete.size > 0 && lookUp() ? { ok: false } : { ok: true, value: null };
 };
 
 /**

@@ -34,6 +34,8 @@ import {
   genreClassification,
   keepGenreAnswer,
   keepGenreClassification,
+  keepTaggedTrackDecision,
+  pendingGenreCopies,
   pendingGenreTracks,
   recordingOfCopy,
   trackGenreCopy,
@@ -385,10 +387,17 @@ describe("keepGenreClassification", () => {
     const written = addTrack(db, { title: "Night Drive", artist: "Aurora Lane" });
     const tagged = addTrack(db, { title: "Tagged Song", artist: "Aurora Lane", genre: "Jazz" });
     const copies = [written, 9_999].map(trackGenreCopy).concat(videoGenreCopy("v1"));
-    keepGenreClassification(db, "night", copies.slice(0, 1), reliable(["Rock"]), VERSION, 1);
-    keepGenreClassification(db, "tagged", [trackGenreCopy(tagged)], reliable([]), VERSION, 1);
-    for (const copy of copies.slice(1))
-      db.insert(genreCopies).values({ copy, recording: "night" }).run();
+    // As that version kept them: a genre written on the song without a tag.
+    db.run(sql`INSERT INTO genre_classifications
+        (recording, rules, outcome, reason, genres, evidence, shown, decided_at)
+      VALUES ('night', ${VERSION}, 'confirmed', 'reliableSource', '["Rock"]', '[]', '["Rock"]', 1)`);
+    db.run(sql`INSERT INTO genres (key, name, sort) VALUES ('rock', 'Rock', 'rock')`);
+    db.run(sql`UPDATE tracks SET genre_id = (SELECT id FROM genres WHERE key = 'rock')
+      WHERE id = ${written}`);
+    for (const copy of copies) db.insert(genreCopies).values({ copy, recording: "night" }).run();
+    db.insert(genreCopies)
+      .values({ copy: trackGenreCopy(tagged), recording: "tagged" })
+      .run();
     await migrateTestDatabase(db);
     assert.deepEqual(
       copies.map((copy) => recordingOfCopy(db, copy)),
@@ -428,12 +437,12 @@ describe("keepGenreClassification", () => {
       { id: "v1", genre: "Grunge", genres: ["Grunge", "Jazz"] },
     ]);
 
-    assert.deepEqual(pendingGenreTracks(db, VERSION, { limit: 16 }), []);
+    assert.deepEqual(pendingGenreTracks(db, VERSION), []);
     // A reread file without a genre takes the written one off: the pass writes it again.
     db.run(sql`UPDATE tracks SET genre_id = NULL, genres = NULL WHERE id = ${id}`);
     assert.deepEqual(
-      pendingGenreTracks(db, VERSION, { limit: 16 }).map((pending) => pending.copy),
-      [trackGenreCopy(id)],
+      pendingGenreTracks(db, VERSION).map(({ trackId }) => trackId),
+      [id],
     );
     keepGenreClassification(db, key, copies, reliable(["Grunge", "Jazz"]), VERSION, 3);
     assert.equal(genreOf(db, id), "Grunge");
@@ -1014,14 +1023,18 @@ describe("the pass's hosts, streams and batches", () => {
     assert.deepEqual(deezer.asked, ["Song new"]);
   });
 
-  test("the Library's pending songs are read most played first, at most the limit", async () => {
+  test("the Library's pending songs are ordered most played first, and read without those gone", async () => {
     const db = await openTestDatabase();
     const ids = ["A", "B", "C", "D"].map((title) => addTrack(db, { title, artist: "Aurora Lane" }));
     countPlays(db, { trackId: ids[2]! }, 3);
     countPlays(db, { trackId: ids[1]! }, 1);
+    const order = pendingGenreTracks(db, VERSION).map(({ trackId }) => trackId);
+    assert.deepEqual(order, [ids[2], ids[1], ids[0], ids[3]]);
+    deleteTracksById(db, [ids[1]!]);
+    keepTaggedTrackDecision(db, ids[0]!, { recording: "a", rules: VERSION, beside: null });
     assert.deepEqual(
-      pendingGenreTracks(db, VERSION, { limit: 3 }).map((pending) => pending.recording.title),
-      ["C", "B", "A"],
+      pendingGenreCopies(db, VERSION, order).map(({ recording }) => recording.title),
+      ["C", "D"],
     );
   });
 

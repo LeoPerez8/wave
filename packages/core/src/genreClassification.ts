@@ -33,6 +33,7 @@ import { deezerAlbumGenreClaim } from "./lyricsAndGenre.ts";
 import { isNoiseRecording } from "./noiseRecordings.ts";
 import { recordingKeyOf, type RecordingMatchSide } from "./recordingMatch.ts";
 import {
+  genreArtistKey,
   provenArtistIds,
   supportedStyles,
   wikidataGenreLabels,
@@ -418,6 +419,8 @@ export interface LastFmSong {
   readonly label: string | null;
   /** The label of each of the artist's other songs. */
   readonly others: readonly string[];
+  /** The song is known to be from the years the index covers: only then may its label be offered. */
+  readonly dated?: boolean;
 }
 
 /**
@@ -467,6 +470,16 @@ export interface GenreClassificationStep {
   readonly beside: PreciseGenre | null;
   /** [beside] is the confirmed genre of a song whose file tag is a refused Last.fm label. */
   readonly replacesTag: boolean;
+  /**
+   * What Library Health offers in the place of the song's tag: [beside] when it [replacesTag], else
+   * the Last.fm label that fits the artist when the song has another tag. Null for none.
+   */
+  readonly offer: string | null;
+  /**
+   * The song's Last.fm label still waits for the artist's genres on Wikidata. A song with a precise
+   * tag doesn't ask for them: another song of the artist's does.
+   */
+  readonly unsettled: boolean;
   /** The sources to ask next, in order; none once no answer could change more. */
   readonly ask: readonly GenreSourceVersion[];
 }
@@ -490,6 +503,30 @@ const artistLabels = (answers: readonly GenreSourceAnswer[]): string[] =>
     answer.source === "wikidata" ? wikidataGenreLabels(answer.finding.genres) : [],
   );
 
+/** Whether [source] could still tell who the artist of [input]'s recording is, or its genre. */
+const couldTell = (input: GenreClassificationInput, source: GenreSourceVersion): boolean => {
+  const answer = input.answers.find((it) => it.source === source.source);
+  return answer === undefined || (answer.version !== source.version && !input.artistKnown);
+};
+
+/**
+ * What is left to ask to know the artist's genres on Wikidata: them, or first the catalogues whose
+ * match tells who the artist is. None once they are known, or nobody there is the artist.
+ */
+const artistGenresToAsk = (
+  input: GenreClassificationInput,
+  sources: readonly GenreSourceVersion[],
+): readonly GenreSourceVersion[] => {
+  const genres = sources.filter((source) => source.artist === true);
+  if (genres.length === 0 || genreArtistKey(input.recording) === null) return [];
+  if (input.askArtist != null) return genres;
+  if (input.artistKnown || input.answers.some((answer) => answer.source === "wikidata")) return [];
+  return sources.filter(
+    (source) =>
+      (source.source === "deezer" || source.source === "apple") && couldTell(input, source),
+  );
+};
+
 /** The label the Last.fm index gives a song. */
 interface LastFmLabel {
   readonly label: string;
@@ -500,9 +537,15 @@ interface LastFmLabel {
    * Listeners' labels on the artist's other songs can repeat one mistake.
    */
   readonly fits: boolean;
+  /** What to ask before [fits] is certain (`artistGenresToAsk`); a broad label needs nothing. */
+  readonly settling: readonly GenreSourceVersion[];
 }
 
-const lastFmLabel = ({ lastFm, answers }: GenreClassificationInput): LastFmLabel | null => {
+const lastFmLabel = (
+  input: GenreClassificationInput,
+  sources: readonly GenreSourceVersion[],
+): LastFmLabel | null => {
+  const { lastFm, answers } = input;
   if (lastFm?.label == null) return null;
   const { label, others } = lastFm;
   const known = artistLabels(answers);
@@ -511,6 +554,7 @@ const lastFmLabel = ({ lastFm, answers }: GenreClassificationInput): LastFmLabel
     label,
     supported,
     fits: known.length === 0 ? supported : artistSupportsGenre(label, [], known),
+    settling: isBroadGenre(label) ? [] : artistGenresToAsk(input, sources),
   };
 };
 
@@ -519,7 +563,7 @@ const CLAIM_ORDER = ["wikidata", "apple", "apple-artist", "deezer"] as const;
 
 /**
  * Every claim about [input]'s recording, the strongest first: the ones that confirm (the Last.fm
- * label that fits the artist, the genre Wikidata states on the song, Apple's), the probable ones
+ * label that fits the artist, only probable until their genres are known, the genre Wikidata states on the song, Apple's), the probable ones
  * about the recording itself (the known song a derived work names, a funk name's hint), then
  * those about its artist or album, in `CLAIM_ORDER`.
  */
@@ -528,7 +572,7 @@ const claimsInOrder = (
   sources: readonly GenreSourceVersion[],
 ): GenreClaim[] => {
   const { recording, answers, library = [] } = input;
-  const label = lastFmLabel(input);
+  const label = lastFmLabel(input, sources);
   const lastFm: GenreClaim[] =
     label === null || !label.fits
       ? []
@@ -539,7 +583,7 @@ const claimsInOrder = (
             version: String(LAST_FM_YEAR),
             rights: LAST_FM_RIGHTS,
             scope: "recording",
-            reliable: true,
+            reliable: label.settling.length === 0,
             genres: sourceGenreLabels([label.label], funkSignalsOf(recording, library, answers))
               .genres,
           },
@@ -569,7 +613,21 @@ const replacementOf = (tag: string, catalogue: GenreDecision): PreciseGenre | nu
 };
 
 /**
- * [input]'s classification, and which of [sources] to ask next.
+ * The Last.fm [label] to offer a song tagged [tag]: it differs from every value, is certain to fit
+ * the artist, and isn't broad beside a precise one.
+ */
+const offeredLabel = (tag: readonly string[], label: LastFmLabel | null): string | null =>
+  label === null ||
+  !label.fits ||
+  label.settling.length > 0 ||
+  tag.some((it) => isSameGenreLabel(it, label.label)) ||
+  (isBroadGenre(label.label) && !tag.every(isBroadGenre))
+    ? null
+    : label.label;
+
+/**
+ * [input]'s classification, and which of [sources] to ask next. It doesn't depend on which answer
+ * came first: a specific Last.fm label is only probable until the artist's genres are known.
  *
  * The listener's choice and a file tag are the song's genre whatever the sources say. A precise
  * one asks nothing. Beside a broad one goes the first precise genre the claims give, confirmed or
@@ -586,22 +644,30 @@ export const classifyGenre = (
     fileTag: input.fileTag,
     claims: [],
   });
+  const lastFm = lastFmLabel(input, sources);
+  const tagged = own.reason === "fileTag";
+  const offer = tagged && input.lastFm?.dated === true ? offeredLabel(own.genres, lastFm) : null;
+  const settling = lastFm?.settling ?? [];
   const done = (decision: GenreDecision): GenreClassificationStep => ({
     decision,
     beside: null,
     replacesTag: false,
+    offer: decision === own ? offer : null,
+    unsettled:
+      tagged &&
+      settling.length > 0 &&
+      !own.genres.some((genre) => isSameGenreLabel(genre, lastFm!.label)),
     ask: [],
   });
-  const lastFm = lastFmLabel(input);
   const refused =
-    own.reason === "fileTag" &&
+    tagged &&
     own.genres.length === 1 &&
     lastFm?.supported === false &&
     isSameGenreLabel(own.genres[0]!, lastFm.label);
   if (own.local && !refused && (own.reason === "manualPrimary" || !own.genres.every(isBroadGenre)))
     return done(own);
   if (isNoiseRecording(input.recording, input.library ?? []))
-    return done(own.local ? own : NOISE_DECISION);
+    return { ...done(own.local ? own : NOISE_DECISION), offer: null, unsettled: false };
 
   let claims = claimsInOrder(input, sources);
   const catalogue = decideGenre({ claims });
@@ -610,7 +676,8 @@ export const classifyGenre = (
   if (!own.local && catalogue.outcome === "confirmed")
     claims = claimsInOrder({ ...input, fileTag: catalogue.genres }, sources);
 
-  const replacement = refused ? replacementOf(own.genres[0]!, catalogue) : null;
+  const replacement =
+    refused && settling.length === 0 ? replacementOf(own.genres[0]!, catalogue) : null;
   const broad = decision.genres.length > 0 && decision.genres.every(isBroadGenre);
   const beside = ((): PreciseGenre | null => {
     if (replacement !== null) return replacement;
@@ -623,11 +690,14 @@ export const classifyGenre = (
   const hasPrecise = refused
     ? replacement !== null
     : decision.outcome === "confirmed" && (!broad || beside?.confirmed === true);
+  const rest = hasPrecise ? [] : sourcesToAsk(input, sources, decision, beside, refused);
   return {
     decision,
     beside,
     replacesTag: replacement !== null,
-    ask: hasPrecise ? [] : sourcesToAsk(input, sources, decision, beside, refused),
+    offer: replacement?.genre ?? offer,
+    unsettled: settling.length > 0,
+    ask: [...settling, ...rest.filter((source) => !settling.includes(source))],
   };
 };
 
@@ -649,16 +719,15 @@ const sourcesToAsk = (
   const wants = (source: GenreSourceVersion): boolean => {
     if (source.artist === true) return input.askArtist != null;
     const answer = answerOf(source.source);
-    const couldTell =
-      answer === undefined || (answer.version !== source.version && !input.artistKnown);
+    const tells = couldTell(input, source);
     switch (source.source) {
       case "deezer":
         // With the artist known, a match still tells a homonym apart or gives a last genre.
         return input.artistKnown
           ? answer === undefined && (!hasGenre || (beside === null && !source.identityOnly))
-          : couldTell;
+          : tells;
       case "apple":
-        return couldTell && (!hasGenre || refused || beside === null);
+        return tells && (!hasGenre || refused || beside === null);
       default:
         // Only Deezer's genre counts less than the artist's on Apple.
         return (
@@ -718,6 +787,14 @@ export const GENRE_HOST_FAILURES_TO_PAUSE = 3;
 
 /** How long a host is left alone after `GENRE_HOST_FAILURES_TO_PAUSE` failures in a row. */
 export const GENRE_HOST_PAUSE_MS = 10 * 60_000;
+
+/**
+ * How long a lookup that failed [failures] times in a row is left alone: past its host's pause, so
+ * one that always fails doesn't hold up the lookups after it, then twice as long each time, up to
+ * a day.
+ */
+export const genreLookupRetryMs = (failures: number): number =>
+  Math.min(24 * 60 * 60_000, GENRE_HOST_PAUSE_MS * 2 ** failures);
 
 /** One host's lookups as the queue tracks them. */
 export interface GenreHostState {

@@ -16,6 +16,7 @@ import {
 } from "./genreClassifier.ts";
 import {
   genreClassification,
+  pendingGenreCopies,
   pendingGenreTracks,
   trackGenreCopy,
 } from "./db/genreClassifications.ts";
@@ -210,7 +211,11 @@ describe("Wikidata's genres", () => {
     const key = genreRecordingKey(recording("Numb"))!;
     const { rules } = genreClassification(db, key)!;
     const pending = () =>
-      pendingGenreTracks(db, rules, { limit: 9 }).map((copy) => copy.recording.title);
+      pendingGenreCopies(
+        db,
+        rules,
+        pendingGenreTracks(db, rules).map(({ trackId }) => trackId),
+      ).map((copy) => copy.recording.title);
     assert.deepEqual(pending(), []);
     await classify("Faint");
     assert.deepEqual(pending(), ["Numb"]);

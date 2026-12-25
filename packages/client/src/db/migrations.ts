@@ -1981,10 +1981,14 @@ END;`;
 // #2712: how many times in a row a song's release date requests failed.
 const m0104 = `ALTER TABLE release_answers ADD failures integer;`;
 
-// #2809: Wikidata's answer per artist, and the artist of each recording's answers.
+// #2809: Wikidata's answer per artist, and the artist of each recording's answers and decision.
 const m0106 = `ALTER TABLE genre_source_answers ADD artist text;
 --> statement-breakpoint
 CREATE INDEX genre_source_answers_artist_idx ON genre_source_answers (artist);
+--> statement-breakpoint
+ALTER TABLE genre_classifications ADD artist text;
+--> statement-breakpoint
+CREATE INDEX genre_classifications_artist_idx ON genre_classifications (artist);
 --> statement-breakpoint
 CREATE TABLE genre_artist_answers (
   catalogue text NOT NULL,
@@ -1994,7 +1998,8 @@ CREATE TABLE genre_artist_answers (
   PRIMARY KEY (catalogue, artist_id, source)
 );`;
 
-// #2812: the genre each Library song has beside its own, confirmed or probable.
+// #2812: the genre each Library song has beside its own, confirmed or probable, and the one
+// Library Health offers in its place.
 const m0107 = `CREATE TABLE track_genre_decisions (
   track_id integer PRIMARY KEY NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
   recording text NOT NULL,
@@ -2004,12 +2009,16 @@ const m0107 = `CREATE TABLE track_genre_decisions (
   genre text,
   confirmed integer NOT NULL,
   origin text,
-  replaces_tag integer NOT NULL
+  replaces_tag integer NOT NULL,
+  offer text,
+  artist text
 );
 --> statement-breakpoint
 CREATE INDEX track_genre_decisions_genre_idx ON track_genre_decisions (genre_key, track_id);
 --> statement-breakpoint
-CREATE INDEX track_genre_decisions_recording_idx ON track_genre_decisions (recording);`;
+CREATE INDEX track_genre_decisions_recording_idx ON track_genre_decisions (recording);
+--> statement-breakpoint
+CREATE INDEX track_genre_decisions_artist_idx ON track_genre_decisions (artist);`;
 
 /**
  * #2813: a genre's order also holds the songs that have it beside their own genre

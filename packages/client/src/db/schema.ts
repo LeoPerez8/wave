@@ -1597,24 +1597,30 @@ export const djMoodFeatures = sqliteTable("dj_mood_features", {
  * confirmed genres written to its Library copies that had none, so a later decision can tell
  * them from a file tag. This device only, never synced.
  */
-export const genreClassifications = sqliteTable("genre_classifications", {
-  recording: text("recording").primaryKey(),
-  rules: text("rules").notNull(),
-  outcome: text("outcome", {
-    enum: ["confirmed", "provisional", "conflicting", "unknown"],
-  }).notNull(),
-  reason: text("reason").notNull(),
-  /** The decided genres, best supported first (JSON array). */
-  genres: text("genres", { mode: "json" }).$type<string[]>().notNull(),
-  /** The style of the first decided genre that has one (Core's `genreStyle`); null without. */
-  style: text("style"),
-  /** The evidence the decision used (JSON, Core's `GenreEvidenceUsed[]`). */
-  evidence: text("evidence", { mode: "json" })
-    .$type<import("@wave/core").GenreEvidenceUsed[]>()
-    .notNull(),
-  shown: text("shown", { mode: "json" }).$type<string[]>(),
-  decidedAt: integer("decided_at").notNull(),
-});
+export const genreClassifications = sqliteTable(
+  "genre_classifications",
+  {
+    recording: text("recording").primaryKey(),
+    rules: text("rules").notNull(),
+    outcome: text("outcome", {
+      enum: ["confirmed", "provisional", "conflicting", "unknown"],
+    }).notNull(),
+    reason: text("reason").notNull(),
+    /** The decided genres, best supported first (JSON array). */
+    genres: text("genres", { mode: "json" }).$type<string[]>().notNull(),
+    /** The style of the first decided genre that has one (Core's `genreStyle`); null without. */
+    style: text("style"),
+    /** The evidence the decision used (JSON, Core's `GenreEvidenceUsed[]`). */
+    evidence: text("evidence", { mode: "json" })
+      .$type<import("@wave/core").GenreEvidenceUsed[]>()
+      .notNull(),
+    shown: text("shown", { mode: "json" }).$type<string[]>(),
+    decidedAt: integer("decided_at").notNull(),
+    /** The recording's lead artist (Core's `genreArtistKey`): their genres reopen the decision. */
+    artist: text("artist"),
+  },
+  (t) => [index("genre_classifications_artist_idx").on(t.artist)],
+);
 
 /** Each source's answer for a recording, with the source version it came from. This device only. */
 export const genreSourceAnswers = sqliteTable(
@@ -1690,12 +1696,17 @@ export const trackGenreDecisions = sqliteTable(
     confirmed: integer("confirmed", { mode: "boolean" }).notNull(),
     /** Where the genre was first claimed (Core's `GenreClaim.origin`). */
     origin: text("origin"),
-    /** The song's tag is a wrong one Wave wrote: Library Health offers the genre in its place. */
+    /** The song's tag is a wrong one Wave wrote, and [genre] the right one. */
     replacesTag: integer("replaces_tag", { mode: "boolean" }).notNull(),
+    /** What Library Health offers in the tag's place (Core's `GenreClassificationStep.offer`). */
+    offer: text("offer"),
+    /** The song's lead artist (Core's `genreArtistKey`): their genres reopen the decision. */
+    artist: text("artist"),
   },
   (t) => [
     index("track_genre_decisions_genre_idx").on(t.genreKey, t.trackId),
     index("track_genre_decisions_recording_idx").on(t.recording),
+    index("track_genre_decisions_artist_idx").on(t.artist),
   ],
 );
 

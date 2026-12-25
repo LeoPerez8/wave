@@ -3132,6 +3132,7 @@ export {
   genreClaimsOf,
   genreClassificationVersion,
   genreHostAfter,
+  genreLookupRetryMs,
   genreHostOpen,
   genreHostRefusal,
   genreHostRefused,

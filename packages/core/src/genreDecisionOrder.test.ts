@@ -186,8 +186,19 @@ describe("a tag that is a refused Last.fm label", () => {
   test("is offered the genre another source confirms", () => {
     const step = classify({ ...refused, answers: [pop, apple("Dance")] });
     assert.equal(step.replacesTag, true);
+    assert.equal(step.offer, "Dance");
     assert.deepEqual([step.beside?.genre, step.beside?.confirmed], ["Dance", true]);
     assert.deepEqual(step.decision.genres, ["Melodic Death Metal"]);
+  });
+
+  test("is offered nothing while the artist's genres are still to come", () => {
+    const askArtist = { catalogue: "deezer", id: 5 } as const;
+    const step = classify({ ...refused, answers: [apple("Dance")], artistKnown: true, askArtist });
+    assert.deepEqual([step.replacesTag, step.offer], [false, null]);
+    assert.deepEqual(
+      step.ask.map(({ source }) => source),
+      ["wikidata"],
+    );
   });
 
   test("stays when there is none, or only a probable one", () => {
@@ -211,6 +222,83 @@ describe("a tag that is a refused Last.fm label", () => {
   });
 });
 
+describe("a specific Last.fm label before the artist's genres on Wikidata are known", () => {
+  const askArtist = { catalogue: "deezer", id: 5 } as const;
+  const techno = lastFm("Techno", "Techno", "Techno");
+  const asked = (input: Partial<GenreClassificationInput>, sources = GENRE_SOURCES) =>
+    classify(input, sources).ask.map(({ source }) => source);
+
+  test("is only probable, and what tells the artist is asked: Deezer, Apple, then Wikidata", () => {
+    const first = classify({ lastFm: techno });
+    assert.equal(first.decision.outcome, "provisional");
+    assert.deepEqual(first.beside, { genre: "Techno", confirmed: false, origin: "last.fm" });
+    assert.deepEqual(asked({ lastFm: techno }).slice(0, 2), ["deezer", "apple"]);
+    const known = { lastFm: techno, artistKnown: true, askArtist };
+    assert.equal(asked(known)[0], "wikidata");
+    assert.equal(classify(known).decision.outcome, "provisional");
+    // A precise genre another source confirms doesn't settle the label, which comes first.
+    assert.deepEqual(asked({ ...known, answers: [apple("Reggae")] }), ["wikidata"]);
+  });
+
+  test("the answers come to one decision, whichever came first", () => {
+    const reggae = wikidata({ genres: ["reggae"] });
+    const before = classify({ lastFm: techno, artistKnown: true, askArtist });
+    const after = classify({ lastFm: techno, artistKnown: true, answers: [reggae] });
+    assert.notEqual(before.ask.length, 0);
+    assert.notDeepEqual(after.decision.genres, ["Techno"]);
+  });
+
+  test("is confirmed by the artist's songs once nobody on Wikidata is the artist", () => {
+    const nobody = { ...deezer(), finding: { ...deezer().finding, artist: null } };
+    for (const input of [
+      { answers: [nobody, apple()] as GenreSourceAnswer[] },
+      { answers: [deezer()], artistKnown: true },
+    ]) {
+      const step = classify({ lastFm: techno, ...input });
+      assert.deepEqual([step.decision.outcome, step.ask], ["confirmed", []]);
+    }
+    const without = GENRE_SOURCES.filter((source) => source.artist !== true);
+    assert.equal(classify({ lastFm: techno }, without).decision.outcome, "confirmed");
+  });
+
+  test("without the artist's songs behind it says nothing yet; a broad one needs no answer", () => {
+    assert.equal(classify({ lastFm: lastFm("Techno") }).decision.outcome, "unknown");
+    assert.equal(classify({ lastFm: lastFm("Pop") }).decision.outcome, "confirmed");
+  });
+});
+
+describe("the genre Library Health offers in a tag's place", () => {
+  const dated = (label: string, ...others: string[]) => ({
+    ...lastFm(label, ...others),
+    dated: true,
+  });
+  const known = [wikidata({ genres: ["techno"] })];
+  const offer = (input: Partial<GenreClassificationInput>) => classify(input).offer;
+
+  test("is the Last.fm label that fits the artist and isn't the tag", () => {
+    const techno = { fileTag: ["Rock"], lastFm: dated("Techno") };
+    assert.equal(offer({ ...techno, answers: known }), "Techno");
+    assert.equal(offer({ ...techno, fileTag: ["Grunge"], answers: known }), "Techno");
+    assert.equal(offer({ ...techno, fileTag: ["Rock", "techno"], answers: known }), null);
+    assert.equal(offer({ ...techno, answers: [wikidata({ genres: ["reggae"] })] }), null);
+    assert.equal(offer({ ...techno, fileTag: [], answers: known }), null);
+    assert.equal(offer({ ...techno, manualPrimary: "Rock", answers: known }), null);
+  });
+
+  test("waits for the artist's genres, asking nothing for a precise tag", () => {
+    const songs = dated("Techno", "Techno", "Techno");
+    const step = classify({ fileTag: ["Grunge"], lastFm: songs });
+    assert.deepEqual([step.offer, step.ask, step.unsettled], [null, [], true]);
+    assert.equal(classify({ fileTag: ["techno"], lastFm: songs }).unsettled, false);
+  });
+
+  test("needs a known year, and a broad label never takes a precise tag's place", () => {
+    assert.equal(offer({ fileTag: ["Rock"], lastFm: lastFm("Techno"), answers: known }), null);
+    assert.equal(offer({ fileTag: ["Rock"], lastFm: dated("Pop") }), "Pop");
+    assert.equal(offer({ fileTag: ["Grunge"], lastFm: dated("Pop") }), null);
+  });
+});
+
 test("the artist's other Last.fm labels alone give a broad-tagged song no style", () => {
   const labels = lastFm(null, "Rock", "Grunge", "Grunge", "Grunge");
   const answers = [wikidata({ genres: ["rock music"] })];
@@ -225,7 +313,8 @@ describe("what is asked", () => {
 
   test("a precise tag, or a confirmed precise genre, asks nothing", () => {
     assert.deepEqual(names({ fileTag: ["Grunge"] }), []);
-    assert.deepEqual(names({ lastFm: lastFm("Grunge", "Rock", "Rock") }), []);
+    const answers = [wikidata({ genres: ["grunge"] })];
+    assert.deepEqual(names({ lastFm: lastFm("Grunge"), answers }), []);
   });
 
   test("a broad-tagged song asks Apple only after Deezer and Wikidata gave no precise genre", () => {

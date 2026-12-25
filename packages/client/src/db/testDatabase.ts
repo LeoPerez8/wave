@@ -77,7 +77,7 @@ const LATER_TABLES = {
   // Migration `0107_track_genre_decisions`.
   track_genre_decisions: `(track_id integer PRIMARY KEY, recording text NOT NULL, rules text NOT NULL,
     own text, genre_key text, genre text, confirmed integer NOT NULL, origin text,
-    replaces_tag integer NOT NULL)`,
+    replaces_tag integer NOT NULL, offer text, artist text)`,
 } as const;
 
 /** Lends an older database the tables and trigger today's store needs, as temporary ones. */

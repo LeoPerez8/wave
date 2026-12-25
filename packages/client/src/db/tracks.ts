@@ -486,10 +486,8 @@ const healthSongs = (db: LibraryDatabase, only?: SQL) => {
       albumId: tracks.albumId,
       durationMs: tracks.durationMs,
       genre: genres.name,
-      // The confirmed genre of a song Wave tagged wrongly, while it has that tag.
-      genreReplacement: sql<
-        string | null
-      >`CASE WHEN ${trackGenreDecisions.replacesTag} THEN ${trackGenreDecisions.genre} END`,
+      // What the genre pass offers in the tag's place, while the song has that tag.
+      genreReplacement: trackGenreDecisions.offer,
       // The one it has beside its own, confirmed or probable (#2813).
       besideGenre: trackGenreDecisions.genre,
       hasLyrics: tracks.hasLyrics,
