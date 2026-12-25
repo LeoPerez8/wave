@@ -126,7 +126,7 @@ export interface YtPagesShape {
   readonly findSong: (song: SongSearchKey) => Promise<string | null>;
   /**
    * The video id Related reads for [song], among videos too (`findRelatedVideoId`), or null.
-   * Rejects when a search fails.
+   * Kept for the session, unless a search failed.
    */
   readonly findRelated: (song: SongSearchKey) => Promise<string | null>;
 }
@@ -207,6 +207,8 @@ export const createYtPages = (deps: YtPagesDeps): YtPagesShape => {
     };
   };
   const noRadio = { songs: [], continuation: null };
+  /** What Related's searches found, by what they searched: a file from outside the Library has no id. */
+  const relatedIds = new Map<string, Promise<string | null>>();
   /** Album pages read this session, the latest last, so a download finds what its page shows. */
   const albumsRead = new Map<string, { readonly title: string; readonly songs: YtAlbumSong[] }>();
   /** The artist page [browseId] as read, its songs kept; rejects when it isn't one. */
@@ -344,9 +346,17 @@ export const createYtPages = (deps: YtPagesDeps): YtPagesShape => {
     },
     findRelated: async (song) => {
       if (!deps.enabled()) return null;
+      const key = JSON.stringify([song.title, song.artists, song.durationMs]);
+      const held = relatedIds.get(key);
+      if (held !== undefined) return held;
       const search = (method: "search" | "searchVideos") => async (query: string) =>
         songs(record(await deps.call(method, { query }))["songs"]);
-      return findRelatedVideoId(song, search("search"), search("searchVideos"));
+      const found = findRelatedVideoId(song, search("search"), search("searchVideos")).catch(() => {
+        relatedIds.delete(key);
+        return null;
+      });
+      relatedIds.set(key, found);
+      return found;
     },
   };
 };
