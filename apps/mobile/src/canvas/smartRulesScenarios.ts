@@ -7,7 +7,6 @@
  * starred a year back and played months ago, in the page's memory only (nothing reaches the
  * snapshot file).
  */
-import type { IndexedTrack } from "@wave/client";
 import type { SmartRules } from "@wave/core";
 import { router } from "expo-router";
 
@@ -37,29 +36,20 @@ const madeUpSongs = async (): Promise<void> => {
   const { canvasDatabase } = await import("./canvasDatabase");
   const count = Number(canvasDatabase().row("SELECT count(*) AS n FROM tracks")?.n ?? 0);
   if (count >= 40) return;
-  const { madeUpCovers, madeUpTrack } = await import("./madeUpSongs");
-  const covers = madeUpCovers("canvas-rules", ARTISTS.length, 3);
-  const tracks = FIRST.flatMap((first, row) =>
-    SECOND.map((second, column): IndexedTrack => {
-      const place = row * SECOND.length + column;
-      const by = (place * 5 + row) % ARTISTS.length;
-      return madeUpTrack(
-        {
-          path: `/storage/emulated/0/Music/Rules/${place}.m4a`,
-          title: `${first} ${second}`,
-          artist: ARTISTS[by]!,
-          album: `${ARTISTS[by]!} ${1 + (row % 2)}`,
-          genre: "Indie",
-          year: "2021",
-          releaseDate: "2021-03-12",
-          trackNumber: String(1 + column),
-          durationMs: (170 + ((place * 37) % 130)) * 1000,
-        },
-        covers[by]!.hash,
-        { hasLyrics: false, explicit: "clean" },
-      );
-    }),
-  );
+  const { madeUpLibrary } = await import("./madeUpSongs");
+  const { covers, tracks } = madeUpLibrary({
+    key: "canvas-rules",
+    folder: "Rules",
+    artists: ARTISTS,
+    first: FIRST,
+    second: SECOND,
+    albums: 2,
+    genre: "Indie",
+    releaseDate: "2021-03-12",
+    pictures: 3,
+    seconds: (place) => 170 + ((place * 37) % 130),
+    song: () => ({ hasLyrics: false, explicit: "clean" }),
+  });
   await readLibrary((store) => store.saveBatch(tracks, covers));
 };
 

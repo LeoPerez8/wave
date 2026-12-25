@@ -5,8 +5,6 @@
  * the genre, lyrics and date the app would look up, so nothing asks the network about them. Nothing
  * reaches the snapshot file.
  */
-import type { IndexedTrack } from "@wave/client";
-
 import { readLibrary } from "./libraryRead";
 import { releaseNoticeSaid } from "./screenScenarios";
 import type { CanvasScenario } from "./scenarios";
@@ -67,29 +65,19 @@ const SECOND = [
 /** Saves the made-up genre's songs and opens its page, over Library › Genres. */
 const openHarborPop = async (): Promise<void> => {
   await releaseNoticeSaid();
-  const { madeUpCovers, madeUpTrack } = await import("./madeUpSongs");
-  const covers = madeUpCovers("canvas-genre", ARTISTS.length);
-  const tracks = FIRST.flatMap((first, row) =>
-    SECOND.map((second, column): IndexedTrack => {
-      const place = row * SECOND.length + column;
-      const by = (place * 5 + row) % ARTISTS.length;
-      return madeUpTrack(
-        {
-          path: `/storage/emulated/0/Music/Harbor Pop/${place}.m4a`,
-          title: `${first} ${second}`,
-          artist: ARTISTS[by]!,
-          album: `${ARTISTS[by]!} ${1 + (row % 3)}`,
-          genre: GENRE,
-          year: "2019",
-          releaseDate: "2019-05-21",
-          trackNumber: String(1 + column),
-          durationMs: (150 + ((place * 37) % 140)) * 1000,
-        },
-        covers[by]!.hash,
-        { hasLyrics: true, explicit: place % 9 === 4 ? "explicit" : "clean" },
-      );
-    }),
-  );
+  const { madeUpLibrary } = await import("./madeUpSongs");
+  const { covers, tracks } = madeUpLibrary({
+    key: "canvas-genre",
+    folder: "Harbor Pop",
+    artists: ARTISTS,
+    first: FIRST,
+    second: SECOND,
+    albums: 3,
+    genre: GENRE,
+    releaseDate: "2019-05-21",
+    seconds: (place) => 150 + ((place * 37) % 140),
+    song: (place) => ({ hasLyrics: true, explicit: place % 9 === 4 ? "explicit" : "clean" }),
+  });
   await readLibrary((store) => store.saveBatch(tracks, covers));
   const { publishLibraryChange } = await import("@/library/libraryChanges");
   publishLibraryChange({ kind: "tracks" });
