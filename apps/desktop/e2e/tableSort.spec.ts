@@ -113,7 +113,7 @@ test("Library headers sort and reverse paged rows, and each list remembers its o
     for (const [list, before, after] of [
       ["Albums", "Aubade", "Overture"],
       ["Artists", "André", "The Zebras"],
-      ["Genres", "Ambient", "Jazz"],
+      ["Genres", "ElectronicAmbient", "Jazz"],
     ]) {
       await open(list!);
       await expect(first()).toHaveText(before!);

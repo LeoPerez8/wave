@@ -779,7 +779,6 @@ export function VirtualTable({
                   id={rowId(index)}
                   role="row"
                   aria-rowindex={slotOf(index) + 2}
-                  aria-label={row!.title}
                   {...genreRowTree(listed)}
                   className={`table-row table-columns genre-play-row ${active === index ? "active-row" : ""}`}
                   style={{ top: slotOf(index) * HEIGHT }}

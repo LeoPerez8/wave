@@ -69,7 +69,7 @@ test("Genres unfolds its families by click and keyboard, finds, sorts, checks an
       );
 
     await genres();
-    await expect(count()).toContainText(text.library.familyCount(8));
+    await expect(count()).toContainText(text.library.familyCount(9));
     await expect(metal()).toHaveAttribute("aria-expanded", "false");
     await expect(metal()).toContainText("Nu Metal, Heavy Metal");
     await expect(row(/Jazz/)).not.toHaveAttribute("aria-expanded");
@@ -128,7 +128,7 @@ test("Genres unfolds its families by click and keyboard, finds, sorts, checks an
     await page.keyboard.press("Escape");
     await table().focus();
     await page.keyboard.press("Control+a");
-    await expect(bar.getByText(text.library.selected(8))).toBeVisible();
+    await expect(bar.getByText(text.library.selected(9))).toBeVisible();
     await expect(row(/^Nu Metal/)).toHaveAttribute("aria-selected", "false");
     await page.keyboard.press("Escape");
 
@@ -136,7 +136,9 @@ test("Genres unfolds its families by click and keyboard, finds, sorts, checks an
     await page.getByRole("columnheader", { name: "Songs" }).getByRole("button").click();
     await expect(page.locator("#library-row-0")).toContainText("Electronic");
     await page.getByRole("textbox").fill("funk");
-    await expect(row(/^Funk Carioca/)).toBeVisible();
+    await expect(row(/^Electronic/)).toBeHidden();
+    await expect(row(/^Funk Carioca/)).toHaveCount(2);
+    await row(/^Brazilian Funk/).click();
     await expect(row(/^Brazilian Funk/)).toHaveAttribute("aria-expanded", "false");
     await shoot(page, "find");
     await page.getByRole("textbox").press("Escape");

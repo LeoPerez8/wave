@@ -1,5 +1,5 @@
 /* Library › Genres: the name and the count over a bar that closes the row (GenreRow.tsx). */
-.table-area.genre-table .table-columns {
+.table-area.genre-table.no-third.no-star .table-columns {
   grid-template-columns: minmax(0, 1fr) 110px;
 }
 .genre-table .table-head > :last-child {
@@ -12,8 +12,8 @@
 .table-row.genre-play-row {
   border-bottom: 0;
 }
-.genre-in-family,
-.genre-play-row {
+.table-row.genre-in-family,
+.table-row.genre-play-row {
   left: 24px;
 }
 .genre-name {
