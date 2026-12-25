@@ -125,8 +125,6 @@ export const ptBR: Catalogue = {
     removeFromQueue: (title: string) => `Remover “${title}” da fila`,
   },
   desktopLibrary: {
-    refresh: "Atualizar",
-    refreshKey: "F5",
     unavailableFolder: "Pasta indisponível",
     driveDisconnected: "A unidade não está conectada. Reconecte e tente de novo.",
     actionFailed: "Não foi possível concluir essa ação. Tente de novo.",
@@ -242,7 +240,6 @@ export const ptBR: Catalogue = {
     hideFailed: "Não foi possível ocultar este lançamento. Tente novamente.",
     hide: "Ocultar",
     goToArtist: "Ir para o artista",
-    addToPlaylist: "Adicionar à playlist",
     today: "Hoje",
     yesterday: "Ontem",
     daysAgo: (days: number) => `Há ${days} dias`,

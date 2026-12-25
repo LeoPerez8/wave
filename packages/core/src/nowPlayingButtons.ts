@@ -3,8 +3,8 @@
  * Settings › Layout's Now Playing editor): five footer slots under the transport,
  * then one on each side of it, left of Previous and right of Next. Related
  * and Song menu have places of their own (the chevron beside the title, the
- * header's button), so no slot holds them. Dislike, Magic Queue, Go to
- * Artist and Go to Album are offered, in no slot by default.
+ * header's button), so no slot holds them. Magic Queue, Go to Artist and
+ * Go to Album are offered, in no slot by default.
  */
 
 /** What a slot can hold. */
@@ -130,17 +130,17 @@ export const nowPlayingSlotChoiceHolder = (
 };
 
 /**
- * The default: Lyrics, Add to Playlist, Download, Shuffle and Repeat in the
- * footer, and both transport slots empty.
+ * The default: Lyrics, Add to Playlist, Download, Dislike and Queue in the
+ * footer, Repeat left of Previous and Shuffle right of Next.
  */
 const DEFAULT_BUTTONS: NowPlayingButtons = [
   "lyrics",
   "addToPlaylist",
   "download",
-  "shuffle",
+  "dislike",
+  "queue",
   "repeat",
-  null,
-  null,
+  "shuffle",
 ];
 
 /** Whether [buttons] are the default, which is what turns Reset to Default off. */

@@ -64,7 +64,7 @@ const addStreamedPlays = (db: TestDatabase, now: number) =>
       CASE WHEN x % 4 = 0 THEN 'playlist' END, CASE WHEN x % 4 = 0 THEN CAST(x % 9 AS text) END
     FROM n`);
 
-/** The Library store's step (`KEPT_TOTALS_STEP` in `LibraryStore.ts`). */
+/** The Library store's step (`KEPT_TOTALS_STEP` in `statsStore.ts`). */
 const KEPT_TOTALS_STEP = { songs: 2, plays: 250, days: 24 };
 
 /** The app's pace (`GENTLE_STEPS` in `lib/stepped.ts`). */

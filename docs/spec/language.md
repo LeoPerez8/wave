@@ -14,6 +14,7 @@ Wave speaks English and Brazilian Portuguese (pt-BR). This spec quotes UI text i
 - Android 13+ lists exactly English and Português (Brasil) in Wave's per-app language settings. A change of language updates Wave in place, without restarting the Activity or touching playback, the queue or position.
 - Every screen reads from the catalogue. Log text and internal errors stay in English and out of it, a download's failure cause (the error behind it, under the failed song) included.
 - **The check.** The untranslated-text check, run by the app's and Core's tests, fails on any literal UI text outside the catalogue. `docs/untranslated-text-check.md` says what it reads and how a line is exempted.
+- The catalogue holds only text an app shows: CI's static checks fail on an entry nothing reads (`docs/unused-strings-check.md`).
 - **Names Wave creates** are written in the language it's in at the time and never rewritten: a Discover mix saved as a playlist, a new playlist's "New Playlist" ("Nova playlist"), and YT Music's and Spotify's Liked Songs ("Músicas curtidas") when imported. "Unknown song", for a play whose song left no title, shows in the app's language.
 - Portuguese month and weekday names are lower case mid-sentence ("Em outubro de 2026, você ouviu por") and capitalised at the start of a title or header ("Outubro de 2026", "Segunda-feira").
 
