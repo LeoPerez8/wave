@@ -188,7 +188,7 @@ describe("a Library song without a video id, searched for Related", () => {
       const related = createRelatedSearches(
         async () => [hit("other", "Outra", ["MC Cais"], 200_000)],
         async (query) => {
-          assert.equal(query, `${song.title} MC Cais DJ Lua`);
+          assert.equal(query, `${song.title} ${song.artists.join(" ")}`);
           return videos;
         },
       );
@@ -200,6 +200,13 @@ describe("a Library song without a video id, searched for Related", () => {
     assert.equal(await found(tide, [upload]), "up");
     const byChannel = hit("ch", "Maré Cheia (lançamento 2020)", ["DJ Lua Oficial"], 199_000);
     assert.equal(await found(tide, [byChannel]), "ch");
+    const named = { ...tide, title: "Rock & Don't", artists: ["MC Cais, DJ Lua"] };
+    const spelled = hit("amp", "MC Cais - Rock & Don't (clipe)", ["Canal Funk"], 200_000);
+    assert.equal(await found(named, [spelled]), "amp");
+    const own = { ...tide, title: "DJ Lua" };
+    const another = hit("no", "DJ Lua - Outra Coisa", ["Canal Funk"], 200_000);
+    assert.equal(await found(own, [another]), null);
+    assert.equal(await found(own, [{ ...another, title: "DJ Lua - DJ Lua" }]), "no");
     const wrong = [
       { ...upload, durationMs: 204_000 },
       { ...upload, durationMs: null },

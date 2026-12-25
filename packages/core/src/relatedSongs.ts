@@ -3,13 +3,14 @@
  * gives for the playing song, read once per song per session, and the
  * search that finds a Library song without a video id first.
  */
-import { titleName } from "./lyricsAndGenre.ts";
 import { recordingVersionMarkers } from "./recordingMatch.ts";
 import { normalizeSearchText } from "./search.ts";
 import {
+  artistNames,
   sameSongAnyVersion,
   songSearchMatch,
   songSearchQuery,
+  songTitle,
   type LibrarySongKey,
   type SongSearchKey,
   type YtSong,
@@ -136,14 +137,24 @@ const wordsOf = (text: string): readonly string[] =>
  */
 const isUpload = (song: SongSearchKey, result: SearchResult): boolean => {
   if (!song.durationMs || !result.durationMs) return false;
-  const said = new Set(wordsOf(result.title));
-  const channel = new Set(wordsOf(result.artists.join(" ")));
-  const isIn = (words: readonly string[], text: ReadonlySet<string>) =>
-    words.length > 0 && words.every((word) => text.has(word));
+  if (Math.abs(song.durationMs - result.durationMs) > UPLOAD_MS) return false;
+  const isIn = (words: readonly string[], text: readonly string[]) =>
+    words.length > 0 && words.every((word) => text.includes(word));
+  const title = wordsOf(songTitle(song.title));
+  const said = wordsOf(result.title);
+  const channel = wordsOf(result.artists.join(" "));
+  const named = song.artists
+    .flatMap(artistNames)
+    .map(wordsOf)
+    .some((artist) => {
+      if (isIn(artist, channel)) return isIn(title, said);
+      // A song titled as its artist is named twice.
+      const rest = [...said];
+      for (const word of artist) if (rest.includes(word)) rest.splice(rest.indexOf(word), 1);
+      return isIn(artist, said) && isIn(title, rest);
+    });
   return (
-    Math.abs(song.durationMs - result.durationMs) <= UPLOAD_MS &&
-    isIn(wordsOf(titleName(song.title)), said) &&
-    song.artists.map(wordsOf).some((artist) => isIn(artist, said) || isIn(artist, channel)) &&
+    named &&
     recordingVersionMarkers(song.title, null).join() ===
       recordingVersionMarkers(result.title, null).join()
   );

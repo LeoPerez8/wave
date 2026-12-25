@@ -59,7 +59,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
-import type { BrowseKind, BrowseScope } from "../../shared/browse.ts";
+import type { BrowseKind, BrowseRow, BrowseScope } from "../../shared/browse.ts";
 import type { PlayStart } from "../../shared/playerView.ts";
 import { ytRow, type YtSearchPage } from "../../shared/yt.ts";
 import type { SongTarget } from "../../shared/songActions.ts";
@@ -579,6 +579,25 @@ export const ytFeaturesLayer = (options: {
         log: (line) => process.stderr.write(`[WaveTiming] ${line}\n`),
       });
 
+      // What Related's searches found for songs without a video id, by song; a failure isn't kept.
+      const relatedIds = new Map<BrowseRow["id"], Promise<string | null>>();
+      const relatedId = (song: BrowseRow): Promise<string | null> => {
+        const held = relatedIds.get(song.id);
+        if (held !== undefined) return held;
+        if (!yt.enabled()) return Promise.resolve(null);
+        const found = pages
+          .findRelated({
+            title: song.title,
+            artists: [song.artist],
+            durationMs: song.durationMs,
+          })
+          .catch(() => {
+            relatedIds.delete(song.id);
+            return null;
+          });
+        relatedIds.set(song.id, found);
+        return found;
+      };
       let related: { readonly videoId: string; readonly read: Promise<YtRelatedRead> } | undefined;
 
       return {
@@ -649,13 +668,7 @@ export const ytFeaturesLayer = (options: {
           const song = playback.view().current;
           if (song === null) return { status: "ok", songs: [], artists: [] };
           const videoId =
-            song.videoId ??
-            current().byId.get(song.id)?.videoId ??
-            (await pages.findRelated({
-              title: song.title,
-              artists: [song.artist],
-              durationMs: song.durationMs,
-            }));
+            song.videoId ?? current().byId.get(song.id)?.videoId ?? (await relatedId(song));
           if (videoId === null)
             return {
               status: !yt.enabled() ? "disabled" : options.online() ? "ok" : "offline",

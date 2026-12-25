@@ -124,7 +124,10 @@ export interface YtPagesShape {
   ) => Promise<YtRelatedRead>;
   /** The video id of [song]'s recording, by one Songs search (`songSearchMatch`), or null. */
   readonly findSong: (song: SongSearchKey) => Promise<string | null>;
-  /** The video id Related reads for [song], among videos too (`findRelatedVideoId`), or null. */
+  /**
+   * The video id Related reads for [song], among videos too (`findRelatedVideoId`), or null.
+   * Rejects when a search fails.
+   */
   readonly findRelated: (song: SongSearchKey) => Promise<string | null>;
 }
 
@@ -343,11 +346,7 @@ export const createYtPages = (deps: YtPagesDeps): YtPagesShape => {
       if (!deps.enabled()) return null;
       const search = (method: "search" | "searchVideos") => async (query: string) =>
         songs(record(await deps.call(method, { query }))["songs"]);
-      try {
-        return await findRelatedVideoId(song, search("search"), search("searchVideos"));
-      } catch {
-        return null;
-      }
+      return findRelatedVideoId(song, search("search"), search("searchVideos"));
     },
   };
 };
