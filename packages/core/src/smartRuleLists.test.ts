@@ -205,12 +205,14 @@ test("Add Rule adds a list rule with no value yet, which Save refuses until one 
   assert.equal(smartRulesSaveable(only(chosen)), true);
   // Switching between is and is not keeps the values chosen.
   assert.deepEqual(smartRuleWith(chosen, "is"), { field: "genre", op: "is", value: ["Christmas"] });
-  assert.deepEqual(
-    smartRuleFieldGroups()[0]!
-      .fields.filter((field) => field.built)
-      .map((field) => field.name),
-    ["genre", "artist", "album", "released", "duration", "quality"],
-  );
+  assert.deepEqual(smartRuleFieldGroups()[0]!.fields, [
+    "genre",
+    "artist",
+    "album",
+    "released",
+    "duration",
+    "quality",
+  ]);
 });
 
 test("Save keeps only rules this Wave reads back as rules, never as a newer Wave's", () => {

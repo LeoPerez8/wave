@@ -72,8 +72,6 @@ export const smartRulesEn = {
     lastPlayed: "Last played",
     added: "Date added",
   },
-  /** Under a field Add Rule lists but this Wave can't add yet. */
-  soon: "Coming soon",
   /** Favorite's row value, and its card's two choices. */
   favorite: {
     is: "Yes",

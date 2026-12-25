@@ -64,7 +64,6 @@ export const smartRulesPtBr: typeof smartRulesEn = {
     lastPlayed: "Última reprodução",
     added: "Data de adição",
   },
-  soon: "Em breve",
   favorite: {
     is: "Sim",
     isNot: "Não",

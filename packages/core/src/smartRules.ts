@@ -733,30 +733,17 @@ export const smartLimitText = (limit: SmartLimit | null, strings: Catalogue): st
 
 // ── The editor's choices ────────────────────────────────────────────────────
 
-/**
- * Every field Add Rule lists, in its two groups (the song's own, then the
- * owner's listening), each with whether this Wave can add it yet. A field
- * not built yet shows greyed; adding it to `FIELDS` turns it on.
- */
-export type SmartRuleFieldName = keyof Catalogue["smartRules"]["fields"];
-
+/** Every field Add Rule lists, in its two groups: the song's own, then the owner's listening. */
 const GROUPS: readonly {
   readonly group: "song" | "listening";
-  readonly fields: readonly SmartRuleFieldName[];
+  readonly fields: readonly SmartField[];
 }[] = [
   { group: "song", fields: ["genre", "artist", "album", "released", "duration", "quality"] },
   { group: "listening", fields: ["favorite", "plays", "lastPlayed", "added"] },
 ];
 
-/** Add Rule's groups, each field with whether it can be added (`smartRuleAdded`). */
-export const smartRuleFieldGroups = (): readonly {
-  readonly group: "song" | "listening";
-  readonly fields: readonly { readonly name: SmartRuleFieldName; readonly built: boolean }[];
-}[] =>
-  GROUPS.map(({ group, fields }) => ({
-    group,
-    fields: fields.map((name) => ({ name, built: isField(name) })),
-  }));
+/** Add Rule's groups, each with its fields in order (`smartRuleAdded` adds one). */
+export const smartRuleFieldGroups = (): typeof GROUPS => GROUPS;
 
 /**
  * The rule Add Rule adds for [field], which its value card then opens on. A

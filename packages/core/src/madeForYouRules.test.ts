@@ -577,13 +577,10 @@ test("the live line counts the songs and their length; the limit row names its c
   assert.equal(smartLimitText(null, ptBR), "Sem limite");
 });
 
-test("Add Rule lists every field in its two groups, those not built yet marked", () => {
+test("Add Rule lists every field in its two groups", () => {
   const groups = smartRuleFieldGroups();
   assert.deepEqual(
-    groups.map(({ group, fields }) => [
-      group,
-      fields.map(({ name, built }) => `${name}${built ? "" : "?"}`),
-    ]),
+    groups.map(({ group, fields }) => [group, fields]),
     [
       ["song", ["genre", "artist", "album", "released", "duration", "quality"]],
       ["listening", ["favorite", "plays", "lastPlayed", "added"]],

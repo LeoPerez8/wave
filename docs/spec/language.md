@@ -205,7 +205,6 @@ Every translation ticket follows it, so one English term always gets the same Po
 | Now: 38 songs · 2 h 41 min                                                      | Agora: 38 músicas · 2 h 41 min                                                  |
 | Favorite · played more than 3 months ago (a ✦ line)                             | Favorita · tocada há mais de 3 meses                                            |
 | Discard your changes? / Keep Editing                                            | Descartar as alterações? / Continuar editando                                   |
-| Coming soon (a field not built)                                                 | Em breve                                                                        |
 | This playlist uses a newer rule · See Updates                                   | Esta playlist usa uma regra mais nova · Ver atualizações                        |
 | 3 missing (a count line)                                                        | 3 ausentes                                                                      |
 | Remove · Remove from This Playlist (swipe, menu)                                | Tirar · Tirar desta playlist                                                    |
