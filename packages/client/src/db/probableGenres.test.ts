@@ -108,6 +108,7 @@ describe("a song with a genre beside its own", () => {
       reason: "noEvidence",
       genres: [],
       evidence: [],
+      local: false,
     };
     keepGenreClassification(db, "r", [trackGenreCopy(song)], none, "1", 1, beside("Shoegaze"));
     assert.deepEqual(page("Shoegaze"), ["Canal?"]);
