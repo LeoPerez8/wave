@@ -78,7 +78,7 @@ const seedFavorites = async (): Promise<readonly number[]> => {
     };
   });
   await readLibrary((store) => store.saveBatch(tracks, covers));
-  await (await import("./madeUpLibrary")).madeUpArtistsLookedUp();
+  await (await import("./madeUpLibrary")).madeUpSongsLookedUp();
   const { canvasDatabase } = await import("./canvasDatabase");
   const { exec, row } = canvasDatabase();
   const yearAgo = Date.now() - 400 * DAY;
