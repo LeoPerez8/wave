@@ -425,6 +425,19 @@ then 24 songs are starred a year back, half played 1 to 3 months ago and half 4 
 | `smart-rules-time`         | Última reprodução's time card: Há mais de chosen, 3 meses, OK                             |
 | `smart-rules-time-30-days` | Just arrived's Data de adição card on Wave's own rules: Nos últimos, 30 dias in its place |
 
+Genre, Artist and Album rules (#2819) are in `src/canvas/smartRuleListScenarios.ts`, on the same
+Library with its songs filed under seven made-up genres in turn (Natal, Infantil, MPB, Rock, Indie,
+Samba, Jazz). Never played keeps Nunca tocada and Gênero não é Natal, Infantil; Just arrived keeps
+Qualquer uma with Artista é its six artists or Álbum é Night Ferry 1:
+
+| Scenario                    | What it shows                                                                      |
+| --------------------------- | ---------------------------------------------------------------------------------- |
+| `smart-rules-genre`         | Gênero's card: Não é, the search, Natal and Infantil checked first, then the rest  |
+| `smart-rules-artist-search` | Artista's card with "os" typed: only the artists it finds, the chosen ones checked |
+| `smart-rules-album`         | Álbum's card: each album over its album artist, with its songs; Night Ferry 1 on   |
+| `smart-rules-lists`         | The editor: Artista "é Night Ferry, Os Faróis e mais 4", Álbum "é Night Ferry 1"   |
+| `smart-rules-genre-page`    | Never played's page: "✦ Nunca tocada · gênero não é Natal, Infantil"               |
+
 Party Requests entries (#48) are defined in `src/canvas/partyScenarios.ts` and included in that
 same registry. The canvas has no local server and no guests: each fills the party's store
 (`src/party/party.ts`) with requests for Library songs, one shown as a YT Music stream, and the

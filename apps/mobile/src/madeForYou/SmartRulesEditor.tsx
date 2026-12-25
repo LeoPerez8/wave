@@ -244,7 +244,11 @@ function Editor({ id, initial }: { id: SmartRulesId; initial: SmartRules }) {
                 }
               />
             ))}
-            <TextButton label={texts.addRule} onPress={() => openAddRuleCard(addRule)}>
+            <TextButton
+              label={texts.addRule}
+              accessibilityLabel={texts.addRule}
+              onPress={() => openAddRuleCard(addRule)}
+            >
               {(accent) => (
                 <View className="flex-row items-center" style={{ minHeight: grid.row, gap: CELL }}>
                   <IconPlus

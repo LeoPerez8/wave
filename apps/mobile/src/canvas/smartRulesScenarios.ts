@@ -15,7 +15,7 @@ import type { UntargetedScenario } from "./scenarios";
 import { releaseNoticeSaid } from "./screenScenarios";
 import { waitForControl } from "./waitFor";
 
-const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+export const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -58,7 +58,7 @@ const madeUpSongs = async (): Promise<void> => {
  * ago and the rest 1 to 3 months ago, so Forgotten favorites' 3 months and Wave's own 6 differ;
  * every song is dated more than 30 days back but the newest 12, a day apart.
  */
-const listened = async (): Promise<void> => {
+export const listened = async (): Promise<void> => {
   await madeUpSongs();
   const { canvasDatabase } = await import("./canvasDatabase");
   const { exec } = canvasDatabase();
@@ -111,7 +111,7 @@ const forgottenIn3Months = async (): Promise<void> => {
   await pause(300);
 };
 
-const strings = async () =>
+export const strings = async () =>
   (await import("@/localisation/localisation")).currentLocalisation().strings;
 
 const shown = (element: HTMLElement): boolean => {
@@ -120,7 +120,7 @@ const shown = (element: HTMLElement): boolean => {
 };
 
 /** The on-screen button whose label is [label], or starts with it. */
-const button = (label: string, what: string) =>
+export const button = (label: string, what: string) =>
   waitForControl(
     () =>
       [...document.querySelectorAll<HTMLElement>('[role="button"]')].find(
@@ -131,7 +131,7 @@ const button = (label: string, what: string) =>
   );
 
 /** Opens the smart playlist page at [id]. */
-const openPage = async (id: string): Promise<void> => {
+export const openPage = async (id: string): Promise<void> => {
   router.push(`/library/smart/${encodeURIComponent(id)}`);
   await pause(800);
 };
@@ -143,7 +143,11 @@ const openEditor = async (id: "forgotten-favorites" | "just-arrived"): Promise<v
   await pause(1200);
 };
 
-const scenario = (name: string, shows: string, open: () => Promise<void>): UntargetedScenario => ({
+export const scenario = (
+  name: string,
+  shows: string,
+  open: () => Promise<void>,
+): UntargetedScenario => ({
   name,
   route: "/",
   shows,

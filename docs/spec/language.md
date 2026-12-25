@@ -197,6 +197,8 @@ Every translation ticket follows it, so one English term always gets the same Po
 | Genre · Artist · Album (rule fields)                                            | Gênero · Artista · Álbum                                                        |
 | Release date · Duration · File quality · Plays (rule fields)                    | Data de lançamento · Duração · Qualidade do arquivo · Reproduções               |
 | More than · In the last · Never played (a time rule)                            | Há mais de · Nos últimos · Nunca tocada                                         |
+| Is · Is not (a genre, artist or album rule)                                     | É · Não é                                                                       |
+| Genre is not Christmas · Night Ferry, Os Faróis and 4 more (a list rule)        | Gênero não é Natal · Night Ferry, Os Faróis e mais 4                            |
 | Limit · No limit (a smart playlist's)                                           | Limite · Sem limite                                                             |
 | Played longest ago · Random · Most recently added (what a limit keeps)          | Tocadas há mais tempo · Aleatórias · Adicionadas mais recentemente              |
 | Now: 38 songs · 2 h 41 min (the editor's live line)                             | Agora: 38 músicas · 2 h 41 min                                                  |
