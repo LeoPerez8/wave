@@ -1,7 +1,7 @@
 /**
  * Undo on every action that lacked it (a proposal, #80): each screen just after the action, its
  * toast up. The action is the app's own over this page's database, which never reaches the
- * snapshot file; the toast's Undo restores nothing yet. An empty Library has nothing to act on.
+ * snapshot file; the Undo of a toast put up here (`undoToast`) restores nothing yet. An empty Library has nothing to act on.
  */
 import type { Catalogue } from "@wave/core";
 import type { ArtistRow, PlaylistRow, SongRow } from "@wave/client";
@@ -208,7 +208,7 @@ const djCleared = async (): Promise<void> => {
   for (const tile of tiles) tile.click();
   await says(dj.selection(3));
   (await button(dj.clear)).click();
-  await undoToast((text) => text.dj.selectionCleared);
+  await says(dj.selectionCleared);
 };
 
 /** Types a date for [song], then presses Clear on the Release date sheet, which closes it. */
@@ -222,7 +222,7 @@ const releaseDateCleared = async (song: SongRow): Promise<void> => {
   openReleaseDate(dated);
   const { playlists } = await strings();
   (await button(playlists.releaseDateClear)).click();
-  await undoToast((text) => text.playlists.releaseDateCleared);
+  await says(playlists.releaseDateCleared);
 };
 
 /** Made-up saved colours. */

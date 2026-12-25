@@ -4249,6 +4249,7 @@ export {
   typedReleaseAnswerKey,
   typedReleaseHolds,
   typedReleaseKey,
+  typedReleaseRetyped,
 } from "./typedReleaseDate.ts";
 export type {
   ReleaseDateSources,
@@ -4506,7 +4507,7 @@ export type {
 export { djOpeningGrid, djOpeningWork } from "./djOpening.ts";
 export type { DjOpeningGrid, DjOpeningSources } from "./djOpening.ts";
 export { DJ_GRID_SETTING, readDjGridMemory, storedDjGridMemory } from "./djGridMemory.ts";
-export { djReopenedSteps, djRestoredGrid } from "./djRemembered.ts";
+export { djReopenedSteps, djRestoredGrid, djSelectionRestored } from "./djRemembered.ts";
 export type { DjReopenedSources } from "./djRemembered.ts";
 export { DJ_OPENED_TILES, djCells, djPageRead, djPagesNeeded } from "./dj.ts";
 export { djAlbumTile, djTileArtist } from "./dj.ts";

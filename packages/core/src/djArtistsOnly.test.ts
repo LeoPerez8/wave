@@ -7,6 +7,7 @@ import {
   djClearSelection,
   djOpened,
   djReopened,
+  djSelectionRestored,
   type DjTile,
 } from "./index.ts";
 
@@ -37,5 +38,22 @@ describe("DJ is artists only", () => {
 
     assert.deepEqual(djClearSelection(selected), { ...selected, selected: [] });
     assert.deepEqual(djClearSelection(djOpened(grid)), djOpened(grid));
+  });
+
+  test("Undo of Clear selects its artists again in order, one a refresh took from the grid too", () => {
+    const [air, portishead, burial] = ["Air", "Portishead", "Burial"].map((name) =>
+      djArtistTile(name)!,
+    ) as [DjTile, DjTile, DjTile];
+    const rows = [{ of: air.key, after: air.key, waiting: 0 }];
+    const now = { ...djOpened([burial, air]), rows };
+
+    assert.deepEqual(djSelectionRestored(now, [portishead, air]), {
+      tiles: [portishead, burial, air],
+      selected: [portishead.key, air.key],
+      rows,
+    });
+    const picked = { ...now, selected: [burial.key] };
+    assert.equal(djSelectionRestored(picked, [portishead, air]), picked);
+    assert.equal(djSelectionRestored(now, []), now);
   });
 });
