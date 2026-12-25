@@ -101,7 +101,9 @@ Always give the score with its coverage: "91, valid for 82% of use", never "91".
 ## Limits
 
 - One open PR per loop, besides those of a hard limit or an alarm, and one loop PR merging at a
-  time across all loops: check `gh pr list --label loop` before merging.
+  time across all loops: check `gh pr list --label loop` before merging. A measurement PR that isn't
+  a round's own work (the monthly check's, or an entry in `known.json`) may be open beside it and
+  isn't recorded as an attempt. A `cover` round's PR is recorded like any other.
 - One round a night. A second run on the same UTC day replaces the first in the counts.
 - Two hours for the round and its worker together, or fewer if `hours` says so. When time runs
   out, push what is done, record it and stop. The worker of a hard limit goes on until the cost has
@@ -197,7 +199,8 @@ A loop whose `trackingIssue` is null (security) keeps the same objects, one per 
 The repo, its issues and its PRs are public.
 
 - **May:** definitions, scripts, these rules, and results that say nothing about anyone's use: a
-  percentage change, a test count, a CI time, coverage by item.
+  percentage change, a test count, a CI time, coverage by item, and an item's weight or share of
+  the use of every phone together.
 - **May not:** the history, raw reports, app log lines, anything that shows how somebody uses Wave,
   account names or ids, emails, device ids, or music.
 - **Security findings** go only to the owner's private thread, never to an issue. Their fixes
@@ -210,6 +213,46 @@ published, leave it out and say it is in the history.
 
 Shipped, discarded and waiting work goes in the weekly summary. Message the owner at once only when
 money, data or access is at risk.
+
+### The weekly summary
+
+Once a week a scheduled chat runs `node scripts/loops/weekly.ts` from an up-to-date main checkout and
+writes the owner one short message in Brazilian Portuguese, in plain words. It changes nothing.
+Every folder here with a `definition.json` is in it, so a new loop needs no edit.
+
+1. **What needs the owner,** from `needsOwner` and from `gh pr list --label loop`, which also has the
+   PRs that aren't attempts, with links. An attempt whose PR has since merged or closed isn't
+   waiting: it is a record to correct, so say that. Say it if `stopSwitchOn` is true.
+2. **Each loop in a few lines:** the score with its coverage and how both changed since `before`, with
+   that date. What shipped, and what was given up and why: the reason is on the PR or in the
+   attempt's comment on `trackingIssue`. Where neither has it, say it wasn't
+   recorded. When `attemptsKnown` is false, run the command again later. If it stays false, say that
+   what shipped isn't known, never that nothing did. A loop that observes has nothing to ship.
+3. **A loop that didn't run or failed,** from `nights` and `failed`, said plainly. `now` null means
+   there is no number this week, never that the week was fine.
+
+The message stays in the owner's private chat. It may hold numbers that can't be published.
+
+### The monthly check of the blind spots
+
+Once a month a chat that runs no loop looks for what the inventories are missing, since full coverage
+of an incomplete list isn't full coverage. For each loop, compare its inventory with:
+
+- **the code:** screens, interactions, routes, jobs, packages and kinds of file the inventory and the
+  notes don't name;
+- **real use:** what the newest round's `notes` and `metrics` show in use and nothing measures;
+- **what people found first:** the month's bug issues and merged `fix/` PRs. For each, ask which loop
+  should have found it, and whether its inventory has that place.
+
+Report a gap only with its evidence: the file, the count or the issue. Then, for each loop with gaps,
+open one ticket that lists them, or update last month's if it is still open,
+and one PR that adds the items to its `definition.json`. Coverage falls, as it should. It is a measurement change, so it ships alone, gets the `loop` label and the
+owner merges it. It never removes an item or lowers a weight. When the month had nothing missing,
+say what was compared.
+
+Whatever touches security goes only to the owner's private chat, with no ticket, PR or comment. What
+the ticket and the PR may say of use is in "What may be published": an item's weight or its share of all
+use, never a line of a log or anything by phone or by person.
 
 ## Adding a loop
 
