@@ -151,6 +151,7 @@ import type {
   MadeForYouListening,
   MadeForYouThrowbacks,
   PlayContext,
+  ReleaseKeySong,
   SmartSong,
   RadioCount,
   StreamGenres,
@@ -910,11 +911,13 @@ export class LibraryStore extends Context.Service<
     ) => Effect.Effect<readonly MadeForYouListening[], LibraryStoreError>;
     /**
      * Every Library song's light row with its length (`smartPlaylistSongs`), [today] being local
-     * midnight: what a smart playlist with the owner's rules picks from.
+     * midnight: what a smart playlist with the owner's rules picks from; with [names], each
+     * song's title, artist and album for the release dates the owner typed.
      */
     readonly smartPlaylistSongs: (
       today: number,
-    ) => Effect.Effect<readonly SmartSong[], LibraryStoreError>;
+      names?: boolean,
+    ) => Effect.Effect<readonly (SmartSong & Partial<ReleaseKeySong>)[], LibraryStoreError>;
     /**
      * Throwbacks' read at [now]: the oldest counted play and the counted plays inside its steps'
      * weeks (Core's `throwbackWindows`), never the whole history (`throwbackPlays`).
@@ -2980,10 +2983,10 @@ const make = Effect.gen(function* () {
         (db) => madeForYouListening(db, today, forgottenBefore),
         (result) => result.length,
       ),
-    smartPlaylistSongs: (today) =>
+    smartPlaylistSongs: (today, names = false) =>
       attempt(
         "read the songs for smart playlists' rules",
-        (db) => smartPlaylistSongs(db, today),
+        (db) => smartPlaylistSongs(db, today, names),
         (result) => result.length,
       ),
     madeForYouThrowbacks: (now) =>

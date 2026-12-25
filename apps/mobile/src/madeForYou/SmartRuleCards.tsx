@@ -23,6 +23,13 @@ import { pressedRect } from "@/motion/pressedRect";
 import { CardEntries } from "@/overlay/CardEntries";
 import { openOverlay } from "@/overlay/overlay";
 
+import {
+  DurationRuleCard,
+  PlaysRuleCard,
+  QualityRuleCard,
+  ReleasedRuleCard,
+} from "./SmartSongRuleCards";
+
 /** A card's group heading: Add Rule's "The song", the time card's period. */
 function CardGroupHeading({ children }: { children: string }) {
   return (
@@ -235,18 +242,30 @@ function FavoriteRuleCard({
 
 /**
  * Opens [rule]'s value card by what was pressed (its row, or Add Rule's where it was just
- * added): the time card, or Favorite's; [onDone] gets the rule as chosen.
+ * added): the time card, Favorite's, or Release date's, Duration's, File quality's or Plays'
+ * (`SmartSongRuleCards`); [onDone] gets the rule as chosen.
  */
 export const openRuleValueCard = (rule: SmartRule, onDone: (rule: SmartRule) => void): void => {
   const label = currentLocalisation().strings.smartRules.fields[rule.field];
   openOverlay({
     label,
     anchor: pressedRect(),
-    render: (close) =>
-      rule.field === "favorite" ? (
-        <FavoriteRuleCard rule={rule} onDone={onDone} close={close} />
-      ) : (
-        <TimeRuleCard rule={rule} onDone={onDone} close={close} />
-      ),
+    render: (close) => {
+      switch (rule.field) {
+        case "favorite":
+          return <FavoriteRuleCard rule={rule} onDone={onDone} close={close} />;
+        case "lastPlayed":
+        case "added":
+          return <TimeRuleCard rule={rule} onDone={onDone} close={close} />;
+        case "released":
+          return <ReleasedRuleCard rule={rule} onDone={onDone} close={close} />;
+        case "duration":
+          return <DurationRuleCard rule={rule} onDone={onDone} close={close} />;
+        case "quality":
+          return <QualityRuleCard rule={rule} onDone={onDone} close={close} />;
+        case "plays":
+          return <PlaysRuleCard rule={rule} onDone={onDone} close={close} />;
+      }
+    },
   });
 };

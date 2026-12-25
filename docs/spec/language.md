@@ -197,6 +197,8 @@ Every translation ticket follows it, so one English term always gets the same Po
 | Genre · Artist · Album (rule fields)                                            | Gênero · Artista · Álbum                                                        |
 | Release date · Duration · File quality · Plays (rule fields)                    | Data de lançamento · Duração · Qualidade do arquivo · Reproduções               |
 | More than · In the last · Never played (a time rule)                            | Há mais de · Nos últimos · Nunca tocada                                         |
+| Lossless · Below · From (File quality)                                          | Sem perdas · Abaixo de · A partir de                                            |
+| All time · Last 30 days · This year (Plays)                                     | Desde sempre · Últimos 30 dias · Este ano                                       |
 | Limit · No limit (a smart playlist's)                                           | Limite · Sem limite                                                             |
 | Played longest ago · Random · Most recently added (what a limit keeps)          | Tocadas há mais tempo · Aleatórias · Adicionadas mais recentemente              |
 | Now: 38 songs · 2 h 41 min (the editor's live line)                             | Agora: 38 músicas · 2 h 41 min                                                  |

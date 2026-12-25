@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { PlayEvent, YtAlbumSong } from "@wave/core";
+import { smartPlayWindows, type PlayEvent, type YtAlbumSong } from "@wave/core";
 import { sql } from "drizzle-orm";
 
 import { listSongs } from "./libraryQueries.ts";
@@ -183,6 +183,9 @@ test("a playlist with the owner's rules reads every Library song's light row, it
     countedBeforeToday: true,
     starredAt: 10 * DAY,
     durationMs: length(remembered),
+    released: null,
+    file: { lossless: false, bitrateKbps: null },
+    playCounts: { allTime: 1, days30: 1, days90: 1, thisYear: 1 },
   });
   assert.deepEqual(
     [read.get(firstToday)?.lastCountedAt, read.get(firstToday)?.countedBeforeToday],
@@ -190,6 +193,67 @@ test("a playlist with the owner's rules reads every Library song's light row, it
   );
   assert.equal(read.has(missing), true);
   assert.equal(read.size, 3);
+});
+
+test("the owner's rules' light row has each song's date, file and counted plays by window", async () => {
+  const db = await openTestDatabase();
+  const dated = addTrack(db, { title: "Dated", artist: "Someone", album: "Record", year: 1987 });
+  const lossless = addTrack(db, { title: "Lossless", artist: "Someone", durationMs: 0 });
+  const missing = addMissingSong(db, { title: "Missing", artist: "Someone" });
+  linkFileSongs(db, [dated, lossless, missing]);
+  db.run(sql`UPDATE tracks SET release_date = '1985-06', bitrate_kbps = 320 WHERE id = ${dated}`);
+  db.run(sql`UPDATE tracks SET file_name = 'Lossless.FLAC', bitrate_kbps = NULL
+    WHERE id = ${lossless}`);
+  const windows = smartPlayWindows(TODAY);
+  // Each window takes a play from its first midnight on, not one a moment before.
+  play(db, dated, windows.days30);
+  play(db, dated, windows.days30 - 1);
+  play(db, dated, windows.days90 - 1);
+  play(db, dated, windows.thisYear - 1, { imported: true });
+  play(db, dated, TODAY + 1000);
+  // Neither an uncounted play nor a removed one counts, as in Stats.
+  play(db, dated, TODAY + 2000, { counted: false });
+  play(db, dated, TODAY + 3000);
+  db.run(sql`UPDATE play_events SET removed = 1 WHERE started_at = ${TODAY + 3000}`);
+  play(db, lossless, windows.days90);
+
+  const read = new Map(smartPlaylistSongs(db, TODAY).map((row) => [row.id, row]));
+  assert.deepEqual(
+    [read.get(dated)?.released, read.get(dated)?.file, read.get(dated)?.playCounts],
+    [
+      "1985-06",
+      { lossless: false, bitrateKbps: 320 },
+      {
+        allTime: 5,
+        days30: 2,
+        // 5 February 1971: 1 January is after 90 days back and before 30 days back, so the
+        // imported play of 31 December counts for 90 days but not this year.
+        days90: 4,
+        thisYear: 3,
+      },
+    ],
+  );
+  assert.deepEqual(
+    [read.get(lossless)?.released, read.get(lossless)?.file, read.get(lossless)?.durationMs],
+    [null, { lossless: true, bitrateKbps: null }, 0],
+  );
+  assert.deepEqual(read.get(lossless)?.playCounts, {
+    allTime: 1,
+    days30: 0,
+    days90: 1,
+    thisYear: 0,
+  });
+  // A missing song has no file here, and no play.
+  assert.deepEqual(
+    [read.get(missing)?.file, read.get(missing)?.playCounts],
+    [null, { allTime: 0, days30: 0, days90: 0, thisYear: 0 }],
+  );
+  // The year stands in when the song has no date of its own.
+  db.run(sql`UPDATE tracks SET release_date = NULL WHERE id = ${dated}`);
+  assert.equal(smartPlaylistSongs(db, TODAY).find((row) => row.id === dated)?.released, "1987");
+  // With names, for the dates the owner typed (Core's `smartSongsWithTypedDates`).
+  const named = smartPlaylistSongs(db, TODAY, true).find((row) => row.id === dated);
+  assert.deepEqual([named?.title, named?.artist, named?.album], ["Dated", "Someone", "Record"]);
 });
 
 test("Made for you reads the full rows of only the songs it picked, as the song list has them", async () => {

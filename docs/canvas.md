@@ -421,9 +421,24 @@ then 24 songs are starred a year back, half played 1 to 3 months ago and half 4 
 | `smart-rules-page`         | Forgotten favorites by those rules: its ✦ line names them, with a chevron to the editor   |
 | `smart-rules-menu`         | Its ⋯: Play Next, Add to Queue, Editar regras, Voltar ao original, Show in Playlists      |
 | `smart-rules-editor`       | The editor: Todas as regras, two rule rows with ×, Adicionar regra, Limite, Agora, Salvar |
-| `smart-rules-add`          | Add Rule over it: A música's fields greyed "Em breve", then Seu uso's                     |
+| `smart-rules-add`          | Add Rule over it: A música's fields not built yet greyed "Em breve", then Seu uso's       |
 | `smart-rules-time`         | Última reprodução's time card: Há mais de chosen, 3 meses, OK                             |
 | `smart-rules-time-30-days` | Just arrived's Data de adição card on Wave's own rules: Nos últimos, 30 dias in its place |
+
+Release date, Duration, File quality and Plays (#2820) are in `src/canvas/smartSongRulesScenarios.ts`, on the
+same Library (songs of 2021, 256 kbps, three to five minutes, played once), with Forgotten favorites
+keeping "Favorita · lançada de 2015 a 2024 · com mais de 3 min · a partir de 256 kbps · tocada menos
+de 3 vezes nos últimos 90 dias":
+
+| Scenario                  | What it shows                                                                        |
+| ------------------------- | ------------------------------------------------------------------------------------ |
+| `smart-rules-song-page`   | Forgotten favorites by those rules: its ✦ line names all five, wrapping              |
+| `smart-rules-song-editor` | The editor: five rule rows, Data de lançamento to Reproduções, Agora, Salvar         |
+| `smart-rules-song-add`    | Add Rule: Data de lançamento, Duração, Qualidade do arquivo and Reproduções built    |
+| `smart-rules-released`    | Data de lançamento's card: Antes de, Depois de, Entre chosen, De 2015, Até 2024, OK  |
+| `smart-rules-duration`    | Duração's card: Mais de chosen, 2 to 15 min with 3 min chosen, OK                    |
+| `smart-rules-quality`     | Qualidade do arquivo's card: Sem perdas, Abaixo de, A partir de chosen, 256 kbps, OK |
+| `smart-rules-plays`       | Reproduções' card: Menos de chosen, Vezes with 3, Contadas em with Últimos 90 dias   |
 
 Party Requests entries (#48) are defined in `src/canvas/partyScenarios.ts` and included in that
 same registry. The canvas has no local server and no guests: each fills the party's store
