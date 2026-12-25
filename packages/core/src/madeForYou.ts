@@ -24,6 +24,7 @@ import {
   isSmartRulesId,
   ownSmartRules,
   smartRulesDescription,
+  smartRulesEmpty,
   smartRulesPick,
   SMART_RULES_IDS,
   type SmartRulesId,
@@ -984,12 +985,19 @@ export const madeForYouLine = (
   (isSmartRulesId(id) ? smartRulesDescription(id, stored, strings) : null) ??
   madeForYouSummary(id, strings, now);
 
-/** Why a playlist is empty, in one sentence; a Throwbacks step's names its week at [now]. */
+/**
+ * Why a playlist is empty, in one sentence; a Throwbacks step's names its week at [now]. One with
+ * the owner's rules ([stored], Forgotten favorites', Just arrived's or Never played's) says it
+ * from them (`smartRulesEmpty`); with its original rules, phase 1's sentence.
+ */
 export const madeForYouEmpty = (
   id: MadeForYouId,
   strings: Catalogue,
   now: number = Date.now(),
+  stored: StoredSmartRules | null | undefined = null,
 ): string => {
+  const owned = isSmartRulesId(id) ? smartRulesEmpty(id, stored, strings) : null;
+  if (owned !== null) return owned;
   if (isFixedId(id)) return strings.madeForYou.empty[FIXED[id].text];
   const { first, last } = weekOf(id, now);
   return strings.madeForYou.throwback.empty(

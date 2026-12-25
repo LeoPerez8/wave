@@ -701,6 +701,7 @@ export type {
   AutoListPlay,
   AutoQueueStart,
   AutoSmartPlaylist,
+  AutoSmartWait,
   AutoSource,
   AutoTab,
   AutoTrack,
@@ -5093,6 +5094,7 @@ export type {
   SmartSongRule,
   SmartYears,
 } from "./smartSongRules.ts";
+export * from "./smartPlaylistPage.ts";
 
 export {
   coverCandidates,

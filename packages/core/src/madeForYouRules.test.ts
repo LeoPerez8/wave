@@ -339,7 +339,7 @@ test("a newer Wave's rules are kept exactly as stored, never dropped or rewritte
       version: 1,
       match: "all",
       rules: [known],
-      limit: { count: 50, keep: "mostPlayed" },
+      limit: { count: 50, keep: "mostSkipped" },
     }),
     JSON.stringify({ version: 1, match: "all", rules: [known], limit: null, sort: "title" }),
     JSON.stringify({

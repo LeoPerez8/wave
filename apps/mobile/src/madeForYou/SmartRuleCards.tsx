@@ -30,14 +30,61 @@ import {
   ReleasedRuleCard,
 } from "./SmartSongRuleCards";
 
-/** A card's group heading: Add Rule's "The song", the time card's period. */
-function CardGroupHeading({ children }: { children: string }) {
+/** A card's group heading: Add Rule's "The song", the time card's period, the limit card's "Keep the". */
+export function CardGroupHeading({ children }: { children: string }) {
   return (
     <View style={{ paddingTop: CELL * 1.5, paddingBottom: CELL / 2 }}>
       <Text variant="footnote" weight={500} tone="secondary" accessibilityRole="header">
         {children}
       </Text>
     </View>
+  );
+}
+
+/**
+ * One choice of a card's radio group: its label, and a check in the accent while it's the one
+ * chosen (Favorite's is or isn't, a time rule's operator). A row spans the card at any font size,
+ * so a long choice ("Nunca tocada") never wraps alone under the others.
+ */
+function RadioRow({
+  label,
+  checked,
+  onPress,
+  last,
+}: {
+  label: string;
+  checked: boolean;
+  onPress: () => void;
+  last: boolean;
+}) {
+  return (
+    <TextButton
+      label={label}
+      accessibilityLabel={label}
+      accessibilityRole="radio"
+      accessibilityState={{ checked }}
+      onPress={onPress}
+    >
+      {(accent) => (
+        <>
+          <SettingsRow
+            label={label}
+            compact
+            padding={CELL * 1.5}
+            trailing={
+              checked && (
+                <IconCheck
+                  size={ICON.button.size}
+                  color={accent}
+                  strokeWidth={ICON.button.stroke}
+                />
+              )
+            }
+          />
+          {!last && <Hairline />}
+        </>
+      )}
+    </TextButton>
   );
 }
 
@@ -64,6 +111,7 @@ function AddRuleCard({ onAdd, close }: { onAdd: (field: SmartField) => void; clo
               <TextButton
                 key={name}
                 label={texts.fields[name]}
+                accessibilityLabel={texts.fields[name]}
                 onPress={() => {
                   close();
                   onAdd(name as SmartField);
@@ -112,10 +160,10 @@ export const openAddRuleCard = (onAdd: (field: SmartField) => void): void => {
 type TimeRule = Extract<SmartRule, { field: "lastPlayed" | "added" }>;
 
 /**
- * A time rule's card (Last played, Date added): its operators as pills (more than, in the last,
- * never played), then the periods (1 week, 1 month, 3 and 6 months, 1 and 2 years; the rule's
- * own in its place when it's another, as Just arrived's 30 days), hidden for an operator that
- * takes none, and OK, which keeps the choice.
+ * A time rule's card (Last played, Date added): its operators as radio rows (more than, in the
+ * last, never played; three pills don't fit a 360dp card), then the periods as pills (1 week,
+ * 1 month, 3 and 6 months, 1 and 2 years; the rule's own in its place when it's another, as Just
+ * arrived's 30 days), hidden for an operator that takes none, and OK, which keeps the choice.
  */
 function TimeRuleCard({
   rule,
@@ -138,17 +186,14 @@ function TimeRuleCard({
   return (
     <>
       <CardEntries>
-        <View
-          className="flex-row flex-wrap"
-          accessibilityRole="radiogroup"
-          accessibilityLabel={texts.fields[rule.field]}
-          style={{ gap: CELL, paddingTop: CELL, paddingBottom: CELL * 2 }}
-        >
-          {ops.map((op) => (
-            <FilterPill
+        <View accessibilityRole="radiogroup" accessibilityLabel={texts.fields[rule.field]}>
+          {ops.map((op, index) => (
+            <RadioRow
               key={op}
               label={labels[op]!}
-              selected={chosen.op === op}
+              checked={chosen.op === op}
+              // The last row's hairline parts the operators from the periods, when they show.
+              last={index === ops.length - 1 && period === null}
               onPress={() => choose(smartRuleWith(chosen, op) as TimeRule)}
             />
           ))}
@@ -158,7 +203,7 @@ function TimeRuleCard({
             className="flex-row flex-wrap"
             accessibilityRole="radiogroup"
             accessibilityLabel={labels[chosen.op]}
-            style={{ gap: CELL, paddingBottom: CELL * 2 }}
+            style={{ gap: CELL, paddingTop: CELL * 2, paddingBottom: CELL * 2 }}
           >
             {periods.map((choice) => (
               <FilterPill
@@ -205,36 +250,16 @@ function FavoriteRuleCard({
   return (
     <CardEntries>
       {FAVORITE_OPS.map((op, index, ops) => (
-        <TextButton
+        <RadioRow
           key={op}
           label={choose[op]}
-          accessibilityRole="radio"
-          accessibilityState={{ checked: rule.op === op }}
+          checked={rule.op === op}
+          last={index === ops.length - 1}
           onPress={() => {
             close();
             onDone(smartRuleWith(rule, op));
           }}
-        >
-          {(accent) => (
-            <>
-              <SettingsRow
-                label={choose[op]}
-                compact
-                padding={CELL * 1.5}
-                trailing={
-                  rule.op === op && (
-                    <IconCheck
-                      size={ICON.button.size}
-                      color={accent}
-                      strokeWidth={ICON.button.stroke}
-                    />
-                  )
-                }
-              />
-              {index < ops.length - 1 && <Hairline />}
-            </>
-          )}
-        </TextButton>
+        />
       ))}
     </CardEntries>
   );

@@ -187,8 +187,7 @@ Every translation ticket follows it, so one English term always gets the same Po
 | Every day · 50 never played (Never played's line)                               | Todo dia · 50 nunca tocadas                                                     |
 | Smart playlists (Playlists' card of switches)                                   | Playlists inteligentes                                                          |
 | Show in Playlists / Remove from Playlists (a smart playlist's menu)             | Mostrar em Playlists / Tirar de Playlists                                       |
-| Rules (an editable smart playlist's)                                            | Regras                                                                          |
-| Edit Rules (a smart playlist's menu, its ✦ line)                                | Editar regras                                                                   |
+| Rules · Edit Rules (a smart playlist's, in its menu)                            | Regras · Editar regras                                                          |
 | Restore Original (back to Wave's own rules)                                     | Voltar ao original                                                              |
 | Songs that match: All rules / Any rule                                          | Entram as músicas que atendem a: Todas as regras / Qualquer uma                 |
 | Add Rule                                                                        | Adicionar regra                                                                 |
@@ -199,15 +198,16 @@ Every translation ticket follows it, so one English term always gets the same Po
 | More than · In the last · Never played (a time rule)                            | Há mais de · Nos últimos · Nunca tocada                                         |
 | Lossless · Below · From (File quality)                                          | Sem perdas · Abaixo de · A partir de                                            |
 | All time · Last 30 days · This year (Plays)                                     | Desde sempre · Últimos 30 dias · Este ano                                       |
-| Limit · No limit (a smart playlist's)                                           | Limite · Sem limite                                                             |
-| Played longest ago · Random · Most recently added (what a limit keeps)          | Tocadas há mais tempo · Aleatórias · Adicionadas mais recentemente              |
+| Limit · No limit · Keep the (the limit card, over what stays)                   | Limite · Sem limite · Ficam as                                                  |
+| Played longest ago · Random · Most recently added (a limit keeps)               | Tocadas há mais tempo · Aleatórias · Adicionadas mais recentemente              |
+| Most played · Least played (a limit keeps)                                      | Mais tocadas · Menos tocadas                                                    |
 | Now: 38 songs · 2 h 41 min (the editor's live line)                             | Agora: 38 músicas · 2 h 41 min                                                  |
-| Favorite · played more than 3 months ago (a ✦ line by the rules)                | Favorita · tocada há mais de 3 meses                                            |
+| Favorite · played more than 3 months ago (a rules ✦ line)                       | Favorita · tocada há mais de 3 meses                                            |
 | Discard your changes? / Keep Editing                                            | Descartar as alterações? / Continuar editando                                   |
 | Coming soon (a field not built yet)                                             | Em breve                                                                        |
-| This playlist uses a newer rule                                                 | Esta playlist usa uma regra mais nova                                           |
-| Remove (a smart playlist song's swipe)                                          | Tirar                                                                           |
-| Remove from This Playlist (a smart playlist song's menu)                        | Tirar desta playlist                                                            |
+| This playlist uses a newer rule · See Updates                                   | Esta playlist usa uma regra mais nova · Ver atualizações                        |
+| 3 missing (a smart playlist's count line)                                       | 3 ausentes                                                                      |
+| Remove · Remove from This Playlist (a smart playlist song's swipe, menu)        | Tirar · Tirar desta playlist                                                    |
 | Removed from `<playlist>` (the toast, with Undo)                                | Tirada de `<playlist>`                                                          |
 | Removed from This Playlist (the smart playlist's menu and list)                 | Tiradas desta playlist                                                          |
 | Removed on `<date>` (a song in that list)                                       | Tirada em `<data>`                                                              |

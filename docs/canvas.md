@@ -424,6 +424,19 @@ then 24 songs are starred a year back, half played 1 to 3 months ago and half 4 
 | `smart-rules-add`          | Add Rule over it: A música's fields not built yet greyed "Em breve", then Seu uso's       |
 | `smart-rules-time`         | Última reprodução's time card: Há mais de chosen, 3 meses, OK                             |
 | `smart-rules-time-30-days` | Just arrived's Data de adição card on Wave's own rules: Nos últimos, 30 dias in its place |
+| `smart-rules-limit`        | Its limit card: Sem limite, 25, 50 chosen, 100, 250; Ficam as, Tocadas há mais tempo; OK  |
+| `smart-rules-no-limit`     | Just arrived's limit card on Wave's own rules: Sem limite chosen, no Ficam as             |
+| `smart-rules-limit-chosen` | Just arrived, added over 1 week ago, after 25 and Mais tocadas: Limite, Agora follow      |
+
+The page's other states (#2822) are in `src/canvas/smartPageStatesScenarios.ts`, on the same
+Library:
+
+| Scenario               | What it shows                                                                   |
+| ---------------------- | ------------------------------------------------------------------------------- |
+| `smart-rules-updating` | Just after saving 1 month: the old list faded, "Atualizando…" on the count line |
+| `smart-rules-empty`    | "Favorita · nunca tocada": no cover, the sentence from the rules, Editar regras |
+| `smart-rules-missing`  | Three songs missing from the phone: greyed, "· 3 ausentes"                      |
+| `smart-rules-newer`    | A newer Wave's rules: "Esta playlist usa uma regra mais nova", Ver atualizações |
 
 Release date, Duration, File quality and Plays (#2820) are in `src/canvas/smartSongRulesScenarios.ts`, on the
 same Library (songs of 2021, 256 kbps, three to five minutes, played once), with Forgotten favorites

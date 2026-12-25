@@ -14,7 +14,7 @@ import {
   songsAddedSince,
   throwbackPlays,
 } from "./madeForYou.ts";
-import { recordPlay } from "./playHistory.ts";
+import { homePlays, recordPlay } from "./playHistory.ts";
 import { linkFileSongs } from "./songs.ts";
 import { importStream } from "./streamedCounter.ts";
 import {
@@ -254,6 +254,32 @@ test("the owner's rules' light row has each song's date, file and counted plays 
   // With names, for the dates the owner typed (Core's `smartSongsWithTypedDates`).
   const named = smartPlaylistSongs(db, TODAY, true).find((row) => row.id === dated);
   assert.deepEqual([named?.title, named?.artist, named?.album], ["Dated", "Someone", "Record"]);
+});
+
+test("the owner's rules read each song's counted plays as Stats counts them, for Most and Least played", async () => {
+  const db = await openTestDatabase();
+  const song = (title: string) => addTrack(db, { title, artist: "Someone", addedAt: 7 });
+  const often = song("Often");
+  const once = song("Once");
+  const never = song("Never");
+  linkFileSongs(db, [often, once, never]);
+  play(db, often, TODAY - 9 * DAY);
+  play(db, often, TODAY - 5 * DAY, { imported: true });
+  play(db, often, TODAY - 2 * DAY);
+  play(db, often, TODAY - DAY, { counted: false });
+  play(db, once, TODAY + 1000);
+  play(db, never, TODAY - DAY, { counted: false });
+  const read = new Map(
+    smartPlaylistSongs(db, TODAY).map((row) => [row.id, row.playCounts?.allTime]),
+  );
+  assert.deepEqual([read.get(often), read.get(once), read.get(never)], [3, 1, 0]);
+  // The same totals as Home's Most played, which Stats counts.
+  const shown = new Map(
+    homePlays(db).mostPlayed.flatMap((row) =>
+      row.source === "library" ? [[row.track.id, row.playCount] as const] : [],
+    ),
+  );
+  assert.deepEqual([shown.get(often), shown.get(once), shown.get(never)], [3, 1, undefined]);
 });
 
 test("Made for you reads the full rows of only the songs it picked, as the song list has them", async () => {

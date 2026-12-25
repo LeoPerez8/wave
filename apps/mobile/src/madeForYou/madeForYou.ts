@@ -212,6 +212,16 @@ const byId = (rows: readonly SongRow[]): ReadonlyMap<number, SongRow> => {
   return map;
 };
 
+let rowsHeld = false;
+
+/**
+ * Picked rows that never come, so a re-pick waits and the last lists stay: the canvas's page
+ * updating after a save (#2822).
+ */
+export const holdMadeForYouRows = (): void => {
+  rowsHeld = true;
+};
+
 /**
  * The full rows of the songs Throwbacks, Forgotten favorites and Never played
  * pick ([picked]), by id; undefined while the picked ones' read is on its way,
@@ -225,7 +235,7 @@ const usePickedRows = (
     [picked],
   );
   const rows = useLibraryQuery<readonly SongRow[] | undefined>(query, undefined);
-  if (picked === undefined) return undefined;
+  if (picked === undefined || rowsHeld) return undefined;
   if (picked.length === 0) return NO_ROWS;
   return rows === undefined ? undefined : byId(rows);
 };

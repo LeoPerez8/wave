@@ -8,23 +8,29 @@ import {
   isMadeForYouId,
   isTakenOutOf,
   largeCoverRadius,
-  listDuration,
   isSmartRulesId,
   madeForYouEmpty,
   madeForYouLine,
-  madeForYouLoading,
   madeForYouName,
   madeForYouNeedsYouTubeMusic,
   madeForYouReleaseLine,
   ownSmartRules,
-  sameStoredSmartRules,
   smartPlayContext,
+  smartPlaylistCountLine,
+  smartPlaylistOnPage,
   type MixedSong,
   type TakeOutId,
 } from "@wave/core";
 import type { SongRow } from "@wave/client";
 import { useLocalSearchParams } from "expo-router";
-import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import { useWindowDimensions, View } from "react-native";
 
 import { CELL, grid } from "@/catalog/grid";
@@ -41,7 +47,6 @@ import { EmptyState } from "@/components/EmptyState";
 import { IconButton } from "@/components/IconButton";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { Text } from "@/components/Text";
-import { songCount } from "@/library/TrackList";
 import { useScreenContent } from "@/lib/screenTiming";
 import { useLocalisation } from "@/localisation/localisation";
 import {
@@ -51,7 +56,7 @@ import {
   type SmartEntry,
   type SmartPlaylist,
 } from "@/madeForYou/madeForYou";
-import { openSmartRules } from "@/madeForYou/routes";
+import { openSmartRules, openUpdates } from "@/madeForYou/routes";
 import { openSmartPlaylistActions } from "@/madeForYou/SmartPlaylistCards";
 import { takeOutOfSmartPlaylist } from "@/madeForYou/takeOutSongs";
 import { useTakenOutLists } from "@/madeForYou/takenOut";
@@ -101,11 +106,17 @@ const listed = (entry: SmartEntry): Listed =>
  * an open page doesn't change by itself (it is worked out again on the next
  * opening). One opened before its first lookup (or Global top's chart) takes
  * the answer once it comes. Null when it isn't here today (or needs YT Music
- * while it's off); undefined until first read.
+ * while it's off); undefined until first read. After the owner's rules change
+ * (a save, Restore Original, another phone's), the old list stays, [updating],
+ * until the list the rules in force give is ready (Core's `smartPlaylistOnPage`).
  */
 const useOpenedSmartPlaylist = (
   id: string,
-): { readonly playlist: SmartPlaylist | null | undefined; readonly at: number } => {
+): {
+  readonly playlist: SmartPlaylist | null | undefined;
+  readonly at: number;
+  readonly updating: boolean;
+} => {
   // The moment it opened: a Throwbacks step's line names its week then.
   const [at] = useState(Date.now);
   const all = useMadeForYou();
@@ -119,18 +130,16 @@ const useOpenedSmartPlaylist = (
         : (all.find((list) => list.id === id) ?? null);
   const [opened, keep] = useState(now);
   const waiting = opened === undefined || (opened !== null && opened.status === "loading");
-  // The owner's rules changed since it opened (a save in the editor, Restore Original): it takes
-  // the list worked out by the rules in force, once there is one.
   const rules = useSmartRules();
   const inForce = isSmartRulesId(id) ? ownSmartRules(id, rules[id]) : null;
-  const rulesChanged =
-    opened != null &&
-    now != null &&
-    now !== opened &&
-    !sameStoredSmartRules(opened.rules ?? null, inForce) &&
-    sameStoredSmartRules(now.rules ?? null, inForce);
-  if ((waiting || rulesChanged) && now !== undefined && now !== opened) keep(now);
-  return { playlist: opened === undefined ? now : opened, at };
+  const onPage = opened != null && !waiting ? smartPlaylistOnPage(opened, now, inForce) : null;
+  const next = waiting ? now : onPage?.playlist;
+  if (next !== undefined && next !== opened) keep(next);
+  return {
+    playlist: opened === undefined ? now : opened,
+    at,
+    updating: onPage?.updating ?? false,
+  };
 };
 
 /**
@@ -151,18 +160,24 @@ const useOpenedSmartPlaylist = (
  * release ("Single · 12 Dec"), and Global top's rows lead with their chart
  * place; opened before its first lookup (or chart), its count line
  * says it's looking, with no song skeleton; offline, its YouTube Music songs
- * are greyed and a line says how many of the Library's play. Empty, it shows
- * only its name, the line and Core's sentence saying why, with no cover.
- * Playing records the playlist's context and queues the list as the page
- * shows it.
+ * are greyed and a line says how many of the Library's play. Songs missing
+ * from the phone are greyed and a tap downloads them, as in the Library, and
+ * the count line says how many aren't here. Empty, it shows only its name,
+ * the line and Core's sentence saying why (from the owner's rules when it has
+ * some), with no cover, and Edit Rules on the three that have rules. After a
+ * save the old list stays, faded, the count line saying "Updating…", until
+ * the new one is ready: no spinner, no skeleton. With a newer Wave's rules it
+ * says to update Wave, with See Updates, and nothing plays or opens the
+ * editor; its menu still has Restore Original. Playing records the
+ * playlist's context and queues the list as the page shows it.
  */
 export default function SmartPlaylistScreen() {
   const { id = "" } = useLocalSearchParams<{ id: string }>();
   const { strings } = useLocalisation();
-  const { playlist, at } = useOpenedSmartPlaylist(id);
+  const { playlist, at, updating } = useOpenedSmartPlaylist(id);
   return (
     <CompactTitleFrame title={playlist ? madeForYouName(playlist.id, strings) : undefined}>
-      <SmartPlaylistPage playlist={playlist} at={at} />
+      <SmartPlaylistPage playlist={playlist} at={at} updating={updating} />
     </CompactTitleFrame>
   );
 }
@@ -170,9 +185,11 @@ export default function SmartPlaylistScreen() {
 function SmartPlaylistPage({
   playlist,
   at,
+  updating,
 }: {
   playlist: SmartPlaylist | null | undefined;
   at: number;
+  updating: boolean;
 }) {
   const { strings } = useLocalisation();
   useScreenContent(playlist !== undefined);
@@ -188,7 +205,7 @@ function SmartPlaylistPage({
         />
       </View>
     );
-  return <SmartPlaylistSongs playlist={playlist} at={at} />;
+  return <SmartPlaylistSongs playlist={playlist} at={at} updating={updating} />;
 }
 
 /**
@@ -291,7 +308,27 @@ const useShownSmartPlaylist = (opened: SmartPlaylist, takesOut: TakeOutId | unde
   }, [opened, takesOut, lists, keys]);
 };
 
-function SmartPlaylistSongs({ playlist: opened, at }: { playlist: SmartPlaylist; at: number }) {
+/** How faded the old list is while the saved rules' list is worked out. */
+const UPDATING_OPACITY = 0.45;
+
+/** A row of the old list while the new one is worked out: faded. */
+const fadedRow = (row: ReactElement): ReactNode => (
+  <View style={{ opacity: UPDATING_OPACITY }}>{row}</View>
+);
+
+/** Library songs of [playlist] missing from the phone: greyed, a tap downloads them. */
+const missingCount = (playlist: SmartPlaylist): number =>
+  playlist.songs.filter((entry) => entry.source === "library" && entry.track.path === null).length;
+
+function SmartPlaylistSongs({
+  playlist: opened,
+  at,
+  updating,
+}: {
+  playlist: SmartPlaylist;
+  at: number;
+  updating: boolean;
+}) {
   const { language, strings } = useLocalisation();
   const takesOut = canTakeOut(opened.id) ? opened.id : undefined;
   const playlist = useShownSmartPlaylist(opened, takesOut);
@@ -341,13 +378,15 @@ function SmartPlaylistSongs({ playlist: opened, at }: { playlist: SmartPlaylist;
     !isOnline && streams > 0
       ? strings.madeForYou.offlineCount(playlist.songs.length - streams)
       : null;
-  const countLine = loading
-    ? madeForYouLoading(playlist.id, strings)
-    : playlist.songs.length > 0
-      ? `${songCount(playlist.songs.length, strings)} · ${
-          listDuration(smartDuration(playlist), strings.library) ?? strings.library.minutes(1)
-        }`
-      : null;
+  const countLine = smartPlaylistCountLine(
+    playlist,
+    updating,
+    { durationMs: smartDuration(playlist), missing: missingCount(playlist) },
+    strings,
+  );
+  const newer = playlist.rules?.kind === "newer";
+  const editable = isSmartRulesId(playlist.id) ? playlist.id : null;
+  const faded = updating ? { opacity: UPDATING_OPACITY } : undefined;
 
   const menu = (
     <IconButton
@@ -362,7 +401,9 @@ function SmartPlaylistSongs({ playlist: opened, at }: { playlist: SmartPlaylist;
   const head = (
     <View style={{ gap: CELL * 2, paddingBottom: CELL }}>
       {playlist.songs.length > 0 && (
-        <Mosaic paths={pageMosaic(playlist)} size={cover} radius={largeCoverRadius(cover)} />
+        <View style={faded}>
+          <Mosaic paths={pageMosaic(playlist)} size={cover} radius={largeCoverRadius(cover)} />
+        </View>
       )}
       <View style={{ gap: CELL / 2 }}>
         <CompactTitleMark>
@@ -385,8 +426,25 @@ function SmartPlaylistSongs({ playlist: opened, at }: { playlist: SmartPlaylist;
         )}
       </View>
       {playlist.songs.length > 0 ? (
-        <PlayShuffle onPlay={() => play(undefined)} onShuffle={() => play(undefined, true)} />
-      ) : loading ? (
+        <View style={faded}>
+          <PlayShuffle onPlay={() => play(undefined)} onShuffle={() => play(undefined, true)} />
+        </View>
+      ) : newer ? (
+        // A newer Wave's rules: nothing to play or edit here; its ⋯ keeps Restore Original.
+        <View style={{ gap: CELL * 2 }}>
+          <LineWithActions actions={menu}>
+            <Text variant="body" tone="secondary">
+              {strings.smartRules.updateWave}
+            </Text>
+          </LineWithActions>
+          <TextButton
+            variant="pill"
+            className="self-start"
+            label={strings.smartRules.seeUpdates}
+            onPress={openUpdates}
+          />
+        </View>
+      ) : updating ? null : loading ? (
         // Nothing kept and offline: the usual no-connection message; online, the count line waits.
         !isOnline && (
           <EmptyState
@@ -397,11 +455,21 @@ function SmartPlaylistSongs({ playlist: opened, at }: { playlist: SmartPlaylist;
         )
       ) : (
         // No count line: its ⋯ ends the sentence, so an empty shown one can still leave Playlists.
-        <LineWithActions actions={menu}>
-          <Text variant="body" tone="secondary">
-            {madeForYouEmpty(playlist.id, strings, at)}
-          </Text>
-        </LineWithActions>
+        <View style={{ gap: CELL * 2 }}>
+          <LineWithActions actions={menu}>
+            <Text variant="body" tone="secondary">
+              {madeForYouEmpty(playlist.id, strings, at, playlist.rules)}
+            </Text>
+          </LineWithActions>
+          {editable !== null && (
+            <TextButton
+              variant="pill"
+              className="self-start"
+              label={strings.smartRules.editRules}
+              onPress={() => openSmartRules(editable)}
+            />
+          )}
+        </View>
       )}
     </View>
   );
@@ -439,6 +507,8 @@ function SmartPlaylistSongs({ playlist: opened, at }: { playlist: SmartPlaylist;
                   ? takeOutOfSmartPlaylist(takesOut, item.song.track)
                   : undefined
         }
+        decorateRow={updating ? fadedRow : undefined}
+        extraData={updating}
         contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottomInset }}
         ListHeaderComponent={<CompactTitleHead>{head}</CompactTitleHead>}
       />
