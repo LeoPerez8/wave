@@ -22,6 +22,12 @@ import { textStyle } from "@/components/textVariants";
 import { useLocalisation } from "@/localisation/localisation";
 import { CardEntries } from "@/overlay/CardEntries";
 
+/** Each card's operators, the same for every card. */
+const RELEASED_OPS = smartRuleOps("released");
+const DURATION_OPS = smartRuleOps("duration");
+const QUALITY_OPS = smartRuleOps("quality");
+const PLAYS_OPS = smartRuleOps("plays");
+
 /** The value cards of Release date, Duration, File quality and Plays (#2820). */
 type Props<F extends SmartSongRule["field"]> = {
   rule: Extract<SmartSongRule, { field: F }>;
@@ -146,7 +152,7 @@ export function ReleasedRuleCard({ rule, onDone, close }: Props<"released">) {
       <CardEntries>
         <Pills
           label={texts.fields.released}
-          choices={smartRuleOps("released")}
+          choices={RELEASED_OPS}
           chosen={(choice) => choice === op}
           name={(choice) => song.ops.released[choice]}
           onChoose={setOp}
@@ -185,7 +191,7 @@ export function DurationRuleCard({ rule, onDone, close }: Props<"duration">) {
       <CardEntries>
         <Pills
           label={strings.smartRules.fields.duration}
-          choices={smartRuleOps("duration")}
+          choices={DURATION_OPS}
           chosen={(op) => op === chosen.op}
           name={(op) => song.ops.duration[op]}
           onChoose={(op) => choose(smartRuleWith(chosen, op) as typeof rule)}
@@ -216,7 +222,7 @@ export function QualityRuleCard({ rule, onDone, close }: Props<"quality">) {
       <CardEntries>
         <Pills
           label={strings.smartRules.fields.quality}
-          choices={smartRuleOps("quality")}
+          choices={QUALITY_OPS}
           chosen={(op) => op === chosen.op}
           name={(op) => song.ops.quality[op]}
           onChoose={(op) => choose(smartRuleWith(chosen, op) as typeof rule)}
@@ -252,7 +258,7 @@ export function PlaysRuleCard({ rule, onDone, close }: Props<"plays">) {
       <CardEntries>
         <Pills
           label={strings.smartRules.fields.plays}
-          choices={smartRuleOps("plays")}
+          choices={PLAYS_OPS}
           chosen={(op) => op === chosen.op}
           name={(op) => song.ops.plays[op]}
           onChoose={(op) => {
