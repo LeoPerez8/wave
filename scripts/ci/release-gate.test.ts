@@ -10,6 +10,7 @@ import {
   admitBundle,
   admitRelease,
   desktopPromotion,
+  isWeeklyRun,
   verifyDesktopPublished,
 } from "./release-gate.ts";
 
@@ -576,4 +577,91 @@ it("admits only a checked ti export before Gradle finishes", () => {
   checks.checks.outputs.release_tag = "v1.3.0-ti";
   checks["native-tests"].result = "failure";
   assert.throws(() => admitBundle(checks, candidate, BUNDLE));
+});
+
+describe("the weekly mark", () => {
+  const NOW = new Date("2026-12-29T14:00:00Z");
+  const BOT = "github-actions[bot]";
+  /** The tag's run, as promote.yml's scheduled run starts it. */
+  const tagRun = {
+    repository: "LeoPerez8/wave",
+    event: "workflow_dispatch",
+    ref: "refs/tags/v1.3.0",
+    actor: BOT,
+    triggeringActor: BOT,
+    promotionRun: "77",
+  };
+  /** That scheduled run, as GitHub's API has it. */
+  const promotionRun = {
+    id: 77,
+    event: "schedule",
+    path: ".github/workflows/promote.yml",
+    head_branch: "main",
+    run_attempt: 1,
+    created_at: "2026-12-29T13:05:00Z",
+    head_repository: { full_name: "LeoPerez8/wave" },
+  };
+
+  it("holds on a stable tag's run that this week's scheduled promotion started", () => {
+    assert.equal(isWeeklyRun(tagRun, promotionRun, NOW), true);
+  });
+
+  it("doesn't hold on a run a person started or re-ran, which then waits for the owner", () => {
+    for (const person of [
+      { actor: "LeoPerez8", triggeringActor: "LeoPerez8" },
+      { triggeringActor: "LeoPerez8" },
+      { actor: "LeoPerez8" },
+      { actor: "", triggeringActor: "" },
+    ])
+      assert.equal(isWeeklyRun({ ...tagRun, ...person }, promotionRun, NOW), false);
+  });
+
+  it("is refused on anything but a dispatched stable tag", () => {
+    for (const other of [
+      { event: "push" },
+      { event: "pull_request" },
+      { ref: "refs/heads/main" },
+      { ref: "refs/heads/v1.3.0" },
+      { ref: "refs/tags/v1.3.0-ti" },
+    ])
+      assert.throws(() => isWeeklyRun({ ...tagRun, ...other }, promotionRun, NOW), /refused/);
+  });
+
+  it("is refused when the run it names isn't this week's scheduled promotion", () => {
+    for (const other of [
+      { id: 78 },
+      { event: "workflow_dispatch" },
+      { path: ".github/workflows/ci.yml" },
+      { head_branch: "feat/x" },
+      { run_attempt: 2 },
+      { created_at: "2026-12-22T13:05:00Z" },
+      { created_at: "2026-12-30T13:05:00Z" },
+      { created_at: undefined },
+      { head_repository: { full_name: "someone/wave" } },
+    ])
+      assert.throws(
+        () => isWeeklyRun(tagRun, { ...promotionRun, ...other }, NOW),
+        /refused/,
+        JSON.stringify(other),
+      );
+    assert.throws(() => isWeeklyRun(tagRun, undefined, NOW), /refused/);
+  });
+
+  it("is read from the run's own environment on the command line", () => {
+    const file = join(mkdtempSync(join(tmpdir(), "wave-weekly-")), "run.json");
+    writeFileSync(file, JSON.stringify({ ...promotionRun, created_at: new Date().toISOString() }));
+    const env = {
+      GITHUB_REPOSITORY: tagRun.repository,
+      GITHUB_EVENT_NAME: tagRun.event,
+      GITHUB_REF: tagRun.ref,
+      GITHUB_ACTOR: BOT,
+      GITHUB_TRIGGERING_ACTOR: BOT,
+      WEEKLY_RUN: "77",
+    };
+    assert.equal(run(["weekly", file], env).stdout, "true\n");
+    assert.equal(run(["weekly", file], { ...env, GITHUB_ACTOR: "x" }).stdout, "false\n");
+    const refused = run(["weekly", file], { ...env, WEEKLY_RUN: "78" });
+    assert.notEqual(refused.status, 0);
+    assert.equal(refused.stdout, "");
+  });
 });

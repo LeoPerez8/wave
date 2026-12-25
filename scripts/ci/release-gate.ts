@@ -20,6 +20,9 @@
 //                                     a stable desktop's link to its ti release (desktopPromotion)
 //   node scripts/ci/release-gate.ts verify-desktop-release <record> <tag> <commit> [<promoted commit>]
 //                                     a published desktop record (verifyDesktopPublished)
+//   node scripts/ci/release-gate.ts weekly <promotion run.json>
+//                                     true when the weekly promotion started this run (isWeeklyRun);
+//                                     reads the run's GITHUB_* names and WEEKLY_RUN
 // Every command fails, printing nothing to stdout, when the evidence doesn't hold. It uses no
 // token, key or network.
 import { createHash } from "node:crypto";
@@ -444,6 +447,48 @@ export const verifyDesktopPublished = (
   return desktop;
 };
 
+/** GitHub's own actor for a run a workflow's token started. No account can have this name. */
+const WORKFLOW_BOT = "github-actions[bot]";
+
+/** How long after the scheduled promotion its tag's run may still use its mark. */
+const WEEKLY_MARK_LASTS = 24 * 60 * 60 * 1000;
+
+/** A tag's run that carries the weekly mark, as GitHub describes the run to itself. */
+export type MarkedRun = Pick<Run, "repository" | "event" | "ref"> & {
+  /** Who started the run, and who started this attempt of it. */
+  actor: string;
+  triggeringActor: string;
+  /** The mark: the id of the scheduled run that started this one. */
+  promotionRun: string;
+};
+
+/**
+ * Whether a marked run publishes to main without the owner's approval (docs/release-provenance.md,
+ * Weekly promotion). The mark is only an input, which whoever starts a run can write, so it counts
+ * only when the workflow bot started this attempt and GitHub says the run it names (`promotion`) is
+ * a recent scheduled run of promote.yml on main. A person's run or re-run answers false and waits
+ * for the owner. Throws when the bot's run carries a mark that doesn't hold.
+ */
+export const isWeeklyRun = (run: MarkedRun, promotion: unknown, now: Date): boolean => {
+  if (run.event !== "workflow_dispatch" || !/^refs\/tags\/v\d+\.\d+\.\d+$/.test(run.ref))
+    refuse(`the weekly mark is only for a stable tag's run, not ${run.event} on ${run.ref}.`);
+  if (run.actor !== WORKFLOW_BOT || run.triggeringActor !== WORKFLOW_BOT) return false;
+  const named = record(promotion) ? promotion : {};
+  const repository = record(named.head_repository) ? named.head_repository.full_name : undefined;
+  const age = now.getTime() - Date.parse(String(named.created_at));
+  if (
+    String(named.id) !== run.promotionRun ||
+    named.event !== "schedule" ||
+    named.path !== ".github/workflows/promote.yml" ||
+    named.head_branch !== "main" ||
+    named.run_attempt !== 1 ||
+    repository !== run.repository ||
+    !(age >= 0 && age <= WEEKLY_MARK_LASTS)
+  )
+    refuse(`run ${run.promotionRun} isn't this week's scheduled promotion.`);
+  return true;
+};
+
 const runFromEnv = (env: NodeJS.ProcessEnv): Run => ({
   repository: env.GITHUB_REPOSITORY ?? "",
   id: Number(env.GITHUB_RUN_ID ?? 0),
@@ -510,6 +555,16 @@ const cli = ([command, first, second, third, fourth]: string[]): string => {
       ...(fourth ? { signedSha256: digestOf(fourth) } : {}),
     });
     return `Verified ${second}: ${provenance.source}, APK ${provenance.artifact.signedSha256}`;
+  }
+  if (command === "weekly" && first) {
+    const { env } = process;
+    const marked = {
+      ...runFromEnv(env),
+      actor: env.GITHUB_ACTOR ?? "",
+      triggeringActor: env.GITHUB_TRIGGERING_ACTOR ?? "",
+      promotionRun: env.WEEKLY_RUN ?? "",
+    };
+    return String(isWeeklyRun(marked, readJson(first), new Date()));
   }
   throw new Error(`Unknown or incomplete command: ${command ?? "(none)"}`);
 };

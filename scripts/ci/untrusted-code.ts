@@ -8,7 +8,8 @@ import { fileURLToPath } from "node:url";
 
 /**
  * The events a workflow may start on. `pull_request` gives a fork's PR a read-only token and
- * no secrets; the others start only from a push or a run by someone with write access.
+ * no secrets; the others start only from a push or a run by someone with write access. A
+ * `schedule` runs only `main`'s code, and nothing from outside starts it or reaches it.
  * `workflow_call` starts nothing itself: a workflow in this repo (ci.yml) calls it as one of its
  * jobs, with the caller's event and no more token than the calling job has, so these rules
  * still hold through the caller. Anyone can start an `issues` run, which holds the base
@@ -23,6 +24,7 @@ const ALLOWED_TRIGGERS = new Set([
   "workflow_dispatch",
   "workflow_call",
   "issues",
+  "schedule",
 ]);
 
 /**
