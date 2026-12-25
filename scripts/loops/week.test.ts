@@ -62,6 +62,7 @@ const week = (
     definition,
     history: { read: history, damaged: [] },
     attempts: { read: attempts, damaged: [] },
+    merged: new Set(attempts.flatMap(({ pr }) => pr ?? [])),
     now: NOW,
   });
 const everyNight = (more: Partial<Round> = {}) =>
@@ -90,7 +91,7 @@ test("a night without a round is missing, but not one before the loop began", ()
 test("a loop that never ran misses every night", () => {
   const { now, nights } = week([]);
   assert.equal(now, null);
-  assert.equal(nights.missing.length, 7);
+  assert.equal(nights.missing.length, 6);
 });
 
 test("a failed night says why and its numbers aren't used", () => {
@@ -120,11 +121,34 @@ test("each PR counts once, by its latest state, and only this week's results", (
   assert.deepEqual(needsOwner, ["PR #3 is open: Still waiting"]);
 });
 
-test("a paused loop needs the owner until it is resumed", () => {
-  const paused = everyNight({ withoutGain: 3 });
-  assert.match(week(paused).needsOwner[0] ?? "", /^Paused after 3 rounds/);
+test("a paused loop needs the owner until it is resumed, or a PR of it is accepted", () => {
+  const nights = [17, 18, 19].map((day) => round(day, { action: "improve", item: "home" }));
+  const given = [17, 18, 19].map((day) => attempt(day, "discarded", null, `Idea ${day}`));
+  assert.match(week(nights, given).needsOwner[0] ?? "", /^Paused after 3 rounds/);
   const resumed = { at: "2026-01-20T12:00:00.000Z", resumed: true } as const;
-  assert.deepEqual(week([...paused, resumed]).needsOwner, []);
+  assert.deepEqual(week([...nights, resumed], given).needsOwner, []);
+  const later = { ...attempt(20, "accepted", 7), at: "2026-01-20T12:00:00.000Z" };
+  assert.deepEqual(week(nights, [...given, later]).needsOwner, []);
+});
+
+test("a night that couldn't see the attempts doesn't make a loop look paused", () => {
+  const nights = [16, 17, 18].map((day) => round(day, { action: "improve", item: "home" }));
+  const accepted = [16, 17, 18].map((day, index) => attempt(day, "accepted", index + 1));
+  const blind = [...nights, round(19, { withoutGain: 3, measured: false })];
+  assert.deepEqual(week(blind, accepted).needsOwner, []);
+  const { attemptsKnown, needsOwner } = weekOf({
+    definition,
+    history: { read: blind, damaged: [] },
+    attempts: { read: [], damaged: ["GitHub couldn't be read: offline"] },
+    merged: new Set(),
+    now: NOW,
+  });
+  assert.equal(attemptsKnown, false);
+  assert.deepEqual(needsOwner, ["Unreadable: GitHub couldn't be read: offline"]);
+});
+
+test("today isn't missed while its round may still come", () => {
+  assert.deepEqual(week([round(18), round(19)]).nights.missing, []);
 });
 
 test("limits, alarms and unknown numbers of the newest night need the owner", () => {
@@ -132,5 +156,9 @@ test("limits, alarms and unknown numbers of the newest night need the owner", ()
     round(19, { limitsReached: ["old"] }),
     round(20, { limitsReached: ["a is 9"], alarmsReached: ["b is 8"], unread: ["c"] }),
   ]);
-  assert.deepEqual(needsOwner, ["Hard limit: a is 9", "Alarm: b is 8", "Nobody knows today's c"]);
+  assert.deepEqual(needsOwner, [
+    "Hard limit on 2026-01-20: a is 9",
+    "Alarm on 2026-01-20: b is 8",
+    "Nobody knew c on 2026-01-20",
+  ]);
 });

@@ -19,8 +19,8 @@ const loops = readdirSync(folder)
     // One loop that can't be read doesn't hide the others.
     try {
       const definition = parseDefinition(JSON.parse(readFileSync(file, "utf8")));
-      const { attempts } = readAttempts(definition);
-      return weekOf({ definition, history: readHistory(definition.name), attempts, now });
+      const { attempts, merged } = readAttempts(definition);
+      return weekOf({ definition, history: readHistory(definition.name), attempts, merged, now });
     } catch (error) {
       return { loop: name, failed: (error as Error).message };
     }

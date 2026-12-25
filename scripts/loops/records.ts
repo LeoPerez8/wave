@@ -37,16 +37,17 @@ const issues = <T>(path: string): T[] => {
   return (JSON.parse(pages) as T[][]).flat();
 };
 
+type Records = { readonly attempts: Readable<Attempt>; readonly merged: ReadonlySet<number> };
+
 /** The loop's attempts, and the PRs GitHub has as merged with the `loop` label. */
-export const readAttempts = ({
-  name,
-  trackingIssue,
-}: Definition): { attempts: Readable<Attempt>; merged: ReadonlySet<number> } => {
+export const readAttempts = ({ name, trackingIssue }: Definition): Records => {
+  const local =
+    trackingIssue === null
+      ? readLines(join(home, name, "attempts.jsonl"), parseAttempt)
+      : { read: [], damaged: [] };
   try {
     const attempts =
-      trackingIssue === null
-        ? readLines(join(home, name, "attempts.jsonl"), parseAttempt)
-        : attemptsFromComments(issues(`/${trackingIssue}/comments?`));
+      trackingIssue === null ? local : attemptsFromComments(issues(`/${trackingIssue}/comments?`));
     const closed = issues<{
       readonly number: number;
       readonly pull_request?: { readonly merged_at: string | null };
@@ -55,7 +56,10 @@ export const readAttempts = ({
     return { attempts, merged: new Set(merged.map(({ number }) => number)) };
   } catch (error) {
     const why = `GitHub couldn't be read: ${(error as Error).message}`;
-    return { attempts: { read: [], damaged: [why] }, merged: new Set() };
+    return {
+      attempts: { read: local.read, damaged: [...local.damaged, why] },
+      merged: new Set(),
+    };
   }
 };
 

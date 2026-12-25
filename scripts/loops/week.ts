@@ -1,4 +1,5 @@
 // A loop's last seven nights, for the owner's weekly summary (docs/agents/loops.md).
+import { roundsWithoutGain } from "./decide.ts";
 import type { Attempt, Definition, HistoryLine, Readable, Round } from "./format.ts";
 
 const DAY = 86_400_000;
@@ -16,10 +17,14 @@ export type Week = {
   readonly before: Mark | null;
   readonly nights: {
     readonly ran: number;
-    /** The nights since the loop's first round that left no record. */
+    /** The nights since the loop's first round that left no record. Today may still come. */
     readonly missing: readonly string[];
     readonly failed: readonly { readonly night: string; readonly why: string }[];
   };
+  /** Where the attempts are, with the reasons; null when they stay on this machine. */
+  readonly trackingIssue: number | null;
+  /** False when an attempt couldn't be read: what shipped or was given up may be missing below. */
+  readonly attemptsKnown: boolean;
   /** What each attempt came to this week, the newest event of each PR or idea. */
   readonly shipped: readonly Attempt[];
   readonly givenUp: readonly Attempt[];
@@ -40,11 +45,14 @@ export const weekOf = ({
   definition,
   history,
   attempts,
+  merged,
   now,
 }: {
   readonly definition: Definition;
   readonly history: Readable<HistoryLine>;
   readonly attempts: Readable<Attempt>;
+  /** The merged PRs with the `loop` label, as GitHub has them. */
+  readonly merged: ReadonlySet<number>;
   readonly now: string;
 }): Week => {
   const rounds = new Map<string, Round>();
@@ -66,12 +74,10 @@ export const weekOf = ({
 
   const states = latest(attempts.read);
   const recent = states.filter(({ at }) => nightOf(at) >= week[0]!);
-  const newest = all.at(-1)?.[1];
-  const resumed = lines.findLast((line) => "resumed" in line);
-  const paused =
-    newest !== undefined &&
-    newest.withoutGain >= definition.limits.roundsWithoutGain &&
-    (resumed === undefined || Date.parse(resumed.at) < Date.parse(newest.at));
+  const [last, newest] = all.at(-1) ?? [];
+  // Without every attempt, a night that did ship something would look like one without a gain.
+  const known = attempts.damaged.length === 0;
+  const withoutGain = known ? roundsWithoutGain(history.read, attempts.read, merged, now) : 0;
   return {
     loop: definition.name,
     observing: definition.observing,
@@ -84,26 +90,30 @@ export const weekOf = ({
     before: current === null ? null : earlier,
     nights: {
       ran: week.filter((night) => rounds.has(night)).length,
-      missing: week.filter((night) => first === undefined || (night > first && !rounds.has(night))),
+      missing: week
+        .slice(0, -1)
+        .filter((night) => first === undefined || (night > first && !rounds.has(night))),
       failed: week.flatMap((night) => {
         const round = rounds.get(night);
         return round === undefined || round.measured ? [] : [{ night, why: round.reason }];
       }),
     },
+    trackingIssue: definition.trackingIssue,
+    attemptsKnown: known,
     shipped: recent.filter(({ result }) => result === "accepted" || result === "corrected"),
     givenUp: recent.filter(({ result }) => ["rejected", "discarded", "reverted"].includes(result)),
     needsOwner: [
       ...states.flatMap(({ result, pr, idea }) =>
         result === "open" ? [`PR #${pr} is open: ${idea}`] : [],
       ),
-      ...(paused
+      ...(withoutGain >= definition.limits.roundsWithoutGain
         ? [
-            `Paused after ${newest.withoutGain} rounds without a gain: node scripts/loops/round.ts ${definition.name} --resume`,
+            `Paused after ${withoutGain} rounds without a gain: node scripts/loops/round.ts ${definition.name} --resume`,
           ]
         : []),
-      ...(newest?.limitsReached ?? []).map((limit) => `Hard limit: ${limit}`),
-      ...(newest?.alarmsReached ?? []).map((alarm) => `Alarm: ${alarm}`),
-      ...(newest?.unread ?? []).map((metric) => `Nobody knows today's ${metric}`),
+      ...(newest?.limitsReached ?? []).map((limit) => `Hard limit on ${last}: ${limit}`),
+      ...(newest?.alarmsReached ?? []).map((alarm) => `Alarm on ${last}: ${alarm}`),
+      ...(newest?.unread ?? []).map((metric) => `Nobody knew ${metric} on ${last}`),
       ...[...history.damaged, ...attempts.damaged].map((record) => `Unreadable: ${record}`),
     ],
   };
