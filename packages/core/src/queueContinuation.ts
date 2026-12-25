@@ -1,3 +1,4 @@
+import { playedByChoice } from "./magicDiscovery.ts";
 import type { QueueContext, QueueState } from "./queue.ts";
 import { MAGIC_QUEUE_CONTEXT, type MagicSession } from "./magicQueue.ts";
 import { RECAP_PLAY_CONTEXT } from "./recapMusic.ts";
@@ -146,6 +147,9 @@ export const queueContinuation = (
 export const continueMagicQueue = (session: MagicSession, state: QueueState): MagicSession => ({
   ...session,
   continuation: true,
+  ...(state.context !== null && playedByChoice(state.context, new Set())
+    ? { continuesOwnList: true }
+    : {}),
   faithful: true,
   picks: {},
   used: [...new Set(state.entries.map((entry) => entry.trackId))],

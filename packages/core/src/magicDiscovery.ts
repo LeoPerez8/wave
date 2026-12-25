@@ -96,13 +96,10 @@ export const playedByChoice = (
   return !isMixContext(context.kind);
 };
 
-/** The seeds a continued queue takes from the listener's own list; a Discover mix gives a `list`. */
-const OWN_LISTS: ReadonlySet<string> = new Set(["album", "artist", "playlist"]);
-
 /**
  * Whether the listener chose the song [play] plays in [session]'s queue, by starting the queue
  * from that song: not one drawn from an album, a list or an artist. In a continued queue, it's
- * what was left of the album, artist or playlist they played, which goes on under the session.
+ * what was left of the listener's own list, which goes on under the session.
  */
 export const magicChosenPlay = (
   session: MagicSession,
@@ -110,7 +107,7 @@ export const magicChosenPlay = (
 ): boolean => {
   if (!playsIn(session, play)) return false;
   return session.continuation === true
-    ? OWN_LISTS.has(session.seed.kind) &&
+    ? session.continuesOwnList === true &&
         session.used.includes(play.trackId) &&
         session.picks?.[play.trackId] === undefined
     : session.seed.kind === "track" && session.used[0] === play.trackId;

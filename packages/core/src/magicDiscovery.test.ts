@@ -1,14 +1,19 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  continueMagicQueue,
+  EMPTY_QUEUE,
   magicChosenPlay,
   magicDiscoveryLine,
   magicDiscoveryRates,
   mixReplayContext,
   parseMagicDiscoveries,
   parseMagicDiscoveryLine,
+  parseMagicSession,
   playedByChoice,
+  reduceQueue,
   startMagicQueue,
+  storedMagicSession,
   withMagicDiscovery,
   type MagicDiscovery,
   type MagicDiscoveryAfter,
@@ -67,7 +72,7 @@ test("a play is by choice unless Wave picked the song", () => {
 });
 
 test("the listener chose a queue's first song only when they started it from that song", () => {
-  const seededBy = (kind: "track" | "album" | "list"): MagicSession =>
+  const seededBy = (kind: "track" | "album"): MagicSession =>
     startMagicQueue(
       { kind, id: "1", title: "Invented" },
       [{ trackId: "1", artists: [], genre: null, style: null }],
@@ -79,16 +84,32 @@ test("the listener chose a queue's first song only when they started it from tha
   assert.equal(chosen(seededBy("track"), "1", "another"), false);
   assert.equal(chosen(seededBy("track"), "2"), false);
   assert.equal(chosen(seededBy("album"), "1"), false);
-  // The rest of an album goes on under the session that continues it, Wave's picks after it.
-  const continued = (kind: "track" | "album" | "list"): MagicSession => ({
-    ...seededBy(kind),
-    continuation: true,
-    used: ["1", "2", "3"],
-    picks: { "3": { at: { batch: 1, place: 1 }, fit: "fits" } },
-  });
-  assert.equal(chosen(continued("album"), "2"), true);
-  assert.equal(chosen(continued("album"), "3"), false);
-  assert.equal(chosen(continued("list"), "2"), false);
+});
+
+test("what was left of a list goes on as the listener's choice under the queue continuing it", () => {
+  const chosen = (kind: string) => {
+    const state = reduceQueue(EMPTY_QUEUE, {
+      type: "play",
+      trackIds: ["1", "2"],
+      context: { kind, id: "invented" },
+    }).state;
+    const { session } = startMagicQueue(
+      { kind: "list", id: "invented", title: "Invented" },
+      [{ trackId: "2", artists: [], genre: null, style: null }],
+      { id: "session", random: () => 0 },
+    )!;
+    const continued: MagicSession = {
+      ...parseMagicSession(JSON.parse(storedMagicSession(continueMagicQueue(session, state))))!,
+      used: ["1", "2", "3"],
+      picks: { "3": { at: { batch: 1, place: 1 }, fit: "fits" } },
+    };
+    return ["2", "3"].map((trackId) =>
+      magicChosenPlay(continued, { trackId, context: { kind: "magic", id: "session" } }),
+    );
+  };
+  for (const kind of ["album", "playlist", "ytAlbum", "ytPlaylist", "ytArtist"])
+    assert.deepEqual(chosen(kind), [true, false], kind);
+  assert.deepEqual(chosen("discoverMix"), [false, false]);
 });
 
 test("a discovery starred and downloaded is kept once", () => {
