@@ -285,5 +285,6 @@ Eight mock-ups over three rounds, for a Genres list that grew long once songs ha
 
 - Automatically sync liked songs and playlists with YouTube Music.
 - Improve the recommendation engine for Other orbits and DJ's Jam mode together.
-- Refresh all three Magic Queue pages when the user pulls down to refresh Home.
+- Refresh all three Magic Queue pages when the user pulls down to refresh Home. Accepted
+  (2026-12-25): the row's own button still refreshes only the page in sight.
 - Improve how Magic Queue identifies genres and subgenres and uses them to recommend songs.

@@ -56,11 +56,11 @@ export type MagicQueueShown = CoreMagicQueueShown<PlayableSongRow>;
 export interface MagicQueueSection {
   readonly shown: MagicQueueShown;
   /**
-   * Draws the page at [index] again (the mixes' songs, with an empty pool),
-   * with a "New songs" toast and Undo, or without them when [toast] is false
-   * (Home pulled down).
+   * Draws the page at [index] again, or all of them (the mixes' songs, with an
+   * empty pool), with a "New songs" toast and Undo, or without them when
+   * [toast] is false (Home pulled down).
    */
-  readonly refresh: (index: number, toast?: boolean) => void;
+  readonly refresh: (index: number | "all", toast?: boolean) => void;
 }
 
 /** The row's playlist entries, in one read on a free turn, for a draw Popularity weighs. */
@@ -307,7 +307,7 @@ export const useMagicQueueSection = (
   // Kept for the next render: the same mixes keep these songs.
   if (picks !== mixPicks) setMixPicks(picks);
   const refresh = useCallback(
-    (index: number, toast = true) => {
+    (index: number | "all", toast = true) => {
       const { strings } = currentLocalisation();
       if (row.kind === "mixes") {
         const { mixes } = row;
