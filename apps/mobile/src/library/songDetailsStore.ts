@@ -27,12 +27,12 @@ export interface SongDetailsStore {
   /**
    * Keeps a release date the owner typed as the song's, whatever it had (null clears it, so
    * the lookup can find one again); the song's file (null for a missing song), for the date
-   * to replace the file's too (`writeReleaseDateTag`). Null when the song is gone.
+   * to replace the file's too (`writeReleaseDateTag`), and the date the index had. Null when the song is gone.
    */
   readonly saveTypedReleaseDate: (
     id: number,
     date: string | null,
-  ) => Effect.Effect<{ readonly path: string | null } | null, LibraryStoreError>;
+  ) => Effect.Effect<ReturnType<typeof saveTypedReleaseDate>, LibraryStoreError>;
   /** A page of the playlists' undated streamed videos whose release answer's key isn't kept yet. */
   readonly unkeyedReleaseVideos: (
     after: string,

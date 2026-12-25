@@ -22,16 +22,11 @@ import {
   type Localisation,
 } from "@/localisation/localisation";
 import { presentOverlay } from "@/overlay/overlay";
-import { showToast } from "@/overlay/toast";
-
-import { publishLibraryChange } from "./libraryChanges";
-import { LibraryStore } from "./LibraryStore";
 
 import { releaseAnswers } from "./releaseAnswers";
-import { writeReleaseDateTag } from "./releaseDateTag";
 import { releaseSongDate, type ReleaseDateSong } from "./releaseSong";
-import { appRuntime } from "./runtime";
-import { setTypedReleaseDate, typedReleaseDates } from "./typedReleaseDates";
+import { typedReleaseDates } from "./typedReleaseDates";
+import { saveTypedDate } from "./typedReleaseDateSave";
 
 /** The field's text: the title3 role in ink. */
 const FIELD = textStyle("title3").className;
@@ -142,44 +137,6 @@ function ReleaseDateCard({
     </>
   );
 }
-
-/** The playlists text in the language Wave reads in now. */
-const text = () => currentLocalisation().strings.playlists;
-
-/**
- * Keeps [date] as [song]'s typed release date, or clears it (null): in the synced typed dates,
- * so it wins here and on the owner's other phones; for a Library song in the index too, and in
- * its file, replacing the original date there. Clearing forgets the lookup's answer, so the
- * song is looked up again. A file that can't take the date says so; the index keeps it.
- */
-const saveTypedDate = async (song: ReleaseDateSong, date: string | null): Promise<void> => {
-  const before = typedReleaseDateOf(typedReleaseDates.get(), song);
-  if (!setTypedReleaseDate(song, date)) {
-    void showToast(text().releaseDateFull);
-    return;
-  }
-  if (date === null) {
-    releaseAnswers.remove(releaseAnswerKey(song));
-  }
-  const { trackId } = song;
-  if (trackId === null) return;
-  let saved: { readonly path: string | null } | null;
-  try {
-    saved = await appRuntime.runPromise(
-      // oxlint-disable-next-line react-hooks/rules-of-hooks -- Effect Service.use resolves a service.
-      LibraryStore.use((store) => store.saveTypedReleaseDate(trackId, date)),
-    );
-  } catch {
-    setTypedReleaseDate(song, before);
-    void showToast(text().releaseDateCouldntSave);
-    return;
-  }
-  publishLibraryChange({ kind: "tracks", ids: [trackId] });
-  // The owner's own correction replaces the file's date, and clearing it takes it out.
-  const path = saved?.path ?? null;
-  if (path !== null && !(await writeReleaseDateTag(path, date, true)))
-    void showToast(text().releaseDateNotInFile);
-};
 
 /**
  * Release date for [song]: a small screen to type a year, a year and month, or a full date

@@ -73,7 +73,11 @@ export const typedReleaseDates = {
  */
 export const setTypedReleaseDate = (song: ReleaseKeySong, date: string | null): boolean => {
   const key = date === null ? typedReleaseEntry(get(), song)?.key : typedReleaseKey(song);
-  if (key === undefined) return true;
+  return key === undefined || keepTypedReleaseDate(key, date);
+};
+
+/** Keeps [date] under the song key [key] itself, or takes it out (null); false as `setTypedReleaseDate`. */
+export const keepTypedReleaseDate = (key: string, date: string | null): boolean => {
   const bucket = buckets[syncedBucket(key, TYPED_RELEASE_BUCKETS)];
   if (bucket === undefined) return false;
   const next = withSyncedBucketEntry(bucket.get(), key, date);
