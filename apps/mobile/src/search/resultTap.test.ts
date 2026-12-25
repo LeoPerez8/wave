@@ -27,6 +27,7 @@ const stubs: Record<string, string> = {
   // The real decision, over a stubbed Library and stubbed routes.
   "@/library/pageOpening": import.meta.resolve("../library/pageOpening.ts"),
   "@/settings/ytMusic": stubModule("export const ytMusicEnabled = () => true;"),
+  "@/nowPlaying/sheet": stubModule("export const isNowPlayingShown = () => false;"),
   "@/library/libraryRows": stubModule(
     `const none = { songs: [], genres: [], artists: [], albums: [] };
      export const libraryRows = () => globalThis.__resultTapLibrary ?? none;`,

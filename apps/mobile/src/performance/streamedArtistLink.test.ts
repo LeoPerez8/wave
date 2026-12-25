@@ -81,10 +81,8 @@ test("at 1,000 songs first-frame artist links read nothing; tap work is bounded 
     const line = nowPlayingLibraryArtistLink({
       trackId: fixture.targets.small.songIds[0]!,
       details: null,
-      here: context.here,
       read: async (id) => read(store.trackDetails(id)),
       follow: (destination) => events.push(destination.kind),
-      reveal: () => events.push("here"),
       unavailable: () => assert.fail("local credits"),
     });
     assert.equal(queries.length, 0);
