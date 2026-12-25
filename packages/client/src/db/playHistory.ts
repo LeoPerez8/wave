@@ -18,6 +18,8 @@ import {
   type YtAlbumSong,
   type PlayEvent,
   UNKNOWN_SONG_TITLE,
+  UNKNOWN_ARTIST,
+  identityKey,
 } from "@wave/core";
 import { and, desc, eq, inArray, isNotNull, isNull, max, sql, type SQL } from "drizzle-orm";
 
@@ -269,7 +271,9 @@ export const artistPlayedBefore = (
       SELECT 1 FROM theirs t CROSS JOIN play_events e ON e.song_id = t.song_id
       WHERE e.started_at < ${play.startedAt} AND e.counted = 1 AND NOT e.removed) AS played
     FROM credited`);
-  return artist === undefined ? null : { key: artist.key, played: artist.played === 1 };
+  // Files with no artist tag share one name: no artist to tell.
+  if (artist === undefined || artist.key === identityKey(UNKNOWN_ARTIST)) return null;
+  return { key: artist.key, played: artist.played === 1 };
 };
 
 /** A recorded play with its row id. */

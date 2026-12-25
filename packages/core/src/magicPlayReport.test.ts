@@ -13,7 +13,9 @@ import {
   magicPicksFollowing,
   magicPlay,
   magicPlayLine,
+  magicArtistNumber,
   magicPlaySummary,
+  magicPlayTags,
   magicRecommendation,
   magicStandInHeld,
   magicStandInPlaced,
@@ -118,12 +120,11 @@ test("a play's line says where the queue started, the song's place and how it en
         at: { batch: 2, place: 3 },
         source: "stream",
         fit: "differs",
-        session: "random",
       },
       true,
       end(12_900, "skipped", true),
     ),
-    "Magic Queue play: start=search batch=2 place=3 source=stream new=yes genre=differs end=early-skip heard=12s queue=144f0c62",
+    "Magic Queue play: start=search batch=2 place=3 source=stream new=yes genre=differs end=early-skip heard=12s",
   );
 });
 
@@ -145,11 +146,10 @@ test("a line reads back from the log for every start, place, fit and ending", ()
             at: 0,
             level: "info",
             tag: "MagicQueue",
-            message: magicPlayLine({ ...play, session: "random" }, true, ended),
+            message: magicPlayLine(play, true, ended),
           });
           assert.deepEqual(parseMagicPlayLine(entry), {
             ...play,
-            queue: "144f0c62",
             isNew: true,
             ending,
             seconds: ended.play.listenedMs / 1000,
@@ -169,14 +169,8 @@ test("a pick weighed by the genre beside its tag says so, through a restart and 
   const besideOf = (id: string) => {
     const play = magicPlay(session, playOf(session, id))!;
     const line = magicPlayLine(play, false, end(200_000, "completed"));
-    const {
-      isNew: _new,
-      ending: _ending,
-      seconds: _seconds,
-      queue: _queue,
-      ...read
-    } = parseMagicPlayLine(line)!;
-    assert.deepEqual({ ...read, session: "session" }, play);
+    const { isNew: _new, ending: _ending, seconds: _seconds, ...read } = parseMagicPlayLine(line)!;
+    assert.deepEqual(read, play);
     return [play.fit, play.beside ?? null, / beside=\w+ /.exec(line)?.[0].trim() ?? null];
   };
   assert.deepEqual(["2", "3", "4"].map(besideOf), [
@@ -191,9 +185,7 @@ test("a pick weighed by the genre beside its tag says so, through a restart and 
 
 test("Next at 29 s is an early skip and at 31 s isn't", () => {
   const ending = (ms: number) =>
-    parseMagicPlayLine(
-      magicPlayLine({ ...first, session: "random" }, false, end(ms, "skipped", true)),
-    )?.ending;
+    parseMagicPlayLine(magicPlayLine(first, false, end(ms, "skipped", true)))?.ending;
   assert.equal(ending(29_000), "early-skip");
   assert.equal(ending(29_999), "early-skip");
   assert.equal(ending(31_000), "late-skip");
@@ -207,7 +199,6 @@ test("the session places its first song and each batch's songs, through a restar
     at: "first",
     source: "file",
     fit: "fits",
-    session: "session",
   });
   const places = ["2", "3", "4"].map((id) => magicPlay(session, playOf(session, id)));
   assert.deepEqual(
@@ -231,7 +222,6 @@ test("a streamed song says so, and its unknown genre too", () => {
     at: "first",
     source: "stream",
     fit: "unknown",
-    session: "session",
   });
 });
 
@@ -266,7 +256,6 @@ test("Continue Queue places its batches, not the songs of the queue it continues
     at: { batch: 1, place: 1 },
     source: "file",
     fit: "unknown",
-    session: session.id,
   });
 });
 
@@ -332,7 +321,6 @@ test("a DJ session names its start, and its opening song is the first", () => {
     at: "first",
     source: "file",
     fit: "unknown",
-    session: session.id,
   });
 });
 
@@ -411,24 +399,33 @@ test("a log without plays gives no rate", () => {
   });
 });
 
-test("a line's tags tell sessions and artists apart, and nothing else", () => {
-  const [one, other] = ["one", "other"].map((id) => {
-    const session = { ...started(), id };
-    const line = (key: string) =>
-      parseMagicPlayLine(
-        magicPlayLine(magicPlay(session, playOf(session, "1"))!, true, end(200_000, "completed"), {
-          artist: { key, isNew: true },
-          disliked: true,
-        }),
-      )!;
-    return [line("seed artist"), line("someone")] as const;
+test("a line's session tag and artist number read back, and name neither", () => {
+  const session = started();
+  const line = magicPlayLine(magicPlay(session, playOf(session, "1"))!, true, end(9, "completed"), {
+    queue: "00c0ffee",
+    artist: { number: 12, isNew: true },
+    disliked: true,
   });
-  assert.equal(one![0].queue, one![1].queue);
-  assert.notEqual(one![0].queue, other![0].queue);
-  assert.notEqual(one![0].artist, one![1].artist);
-  assert.notEqual(one![0].artist, other![0].artist);
-  assert.equal(one![0].newArtist, true);
-  assert.equal(one![0].disliked, true);
+  const { queue, artist, newArtist, disliked } = parseMagicPlayLine(line)!;
+  assert.deepEqual([queue, artist, newArtist, disliked], ["00c0ffee", 12, true, true]);
+});
+
+test("a session keeps one random tag, and numbers its artists as they come", () => {
+  const tags = magicPlayTags(null, "one", () => 0.5);
+  assert.equal(tags.queue, "80000000");
+  assert.equal(magicPlayTags(null, "one", () => 0).queue, "00000000");
+  const first = magicArtistNumber(tags, "a");
+  const second = magicArtistNumber(first.tags, "b");
+  assert.deepEqual([first.number, second.number], [1, 2]);
+  assert.equal(magicArtistNumber(second.tags, "a").number, 1);
+  assert.equal(
+    magicPlayTags(second.tags, "one", () => 0),
+    second.tags,
+  );
+  assert.deepEqual(
+    magicPlayTags(second.tags, "two", () => 0),
+    { session: "two", queue: "00000000", artists: [] },
+  );
 });
 
 test("a line from before the tags still reads", () => {
@@ -459,10 +456,10 @@ test("the summary says how new songs and sessions went, from recommendations alo
   const skip = { at, ending: "early-skip" } as const;
   const { picks, sessions } = magicPlaySummary([
     report({ isNew: true, ending: "early-skip", queue: "a" }),
-    report({ at, isNew: true, queue: "a", artist: "x", newArtist: true }),
-    report({ at, queue: "a", artist: "x", newArtist: false }),
-    report({ ...skip, isNew: true, queue: "b", artist: "x", newArtist: false }),
-    report({ ...skip, queue: "b", artist: "y", newArtist: false, disliked: true }),
+    report({ at, isNew: true, queue: "a", artist: 1, newArtist: true }),
+    report({ at, queue: "a", artist: 1, newArtist: false }),
+    report({ ...skip, isNew: true, queue: "b", artist: 1, newArtist: false }),
+    report({ ...skip, queue: "b", artist: 2, newArtist: false, disliked: true }),
     // Another session's play between them breaks no run.
     report({ at, queue: "a" }),
     report({ ...skip, queue: "b" }),

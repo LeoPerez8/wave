@@ -1538,11 +1538,13 @@ export { magicPickEnded } from "./magicQueue.ts";
 export { magicBatchLine } from "./magicBatchReport.ts";
 export type { MagicBatchOutcome, MagicBatchReport, MagicSourceCount } from "./magicBatchReport.ts";
 export {
+  magicArtistNumber,
   magicOpenedBy,
   magicPicksFollowing,
   magicPlay,
   magicPlayLine,
   magicPlaySummary,
+  magicPlayTags,
   magicRecommendation,
   magicTurnedDownLine,
   parseMagicPlayLine,
@@ -1550,6 +1552,7 @@ export {
 } from "./magicPlayReport.ts";
 export {
   MAGIC_DISCOVERY_MS,
+  magicChosenPlay,
   magicDiscovery,
   magicDiscoveryDue,
   magicDiscoveryLine,
@@ -1566,6 +1569,8 @@ export type {
   MagicPlayRates,
   MagicPlayReport,
   MagicPlaySummary,
+  MagicPlayTags,
+  MagicTurnedDown,
 } from "./magicPlayReport.ts";
 export type { MagicPickEnd } from "./magicQueue.ts";
 export { artistRanking } from "./moreFromArtist.ts";

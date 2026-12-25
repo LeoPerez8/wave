@@ -272,9 +272,11 @@ test("a stand-in that starts and ends as it's queued has its line", async () => 
   };
   await lastSongPlaying();
   assert.deepEqual(
-    harness.lines.filter((line) => line.startsWith("Magic Queue play")),
+    harness.lines
+      .filter((line) => line.startsWith("Magic Queue play"))
+      .map((line) => line.replace(/ queue=[0-9a-f]{8}$/, "")),
     [
-      "Magic Queue play: start=home place=stand-in source=file new=yes genre=unknown end=completed heard=200s queue=c35f4cf7",
+      "Magic Queue play: start=home place=stand-in source=file new=yes genre=unknown end=completed heard=200s",
     ],
   );
 });

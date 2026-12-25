@@ -24,27 +24,52 @@ export interface MagicPlay extends MagicPick {
   /** `unknown` for a session saved before starts were kept. */
   readonly start: MagicStartedFrom | "unknown";
   readonly source: "file" | "stream";
-  /** Its session's id, which the log never holds: only tags made from it (`magicTag`). */
-  readonly session: string;
 }
 
 /** What the log says of a play beside its pick: read as the play starts and ends. */
 export interface MagicPlayFacts {
-  /** The song's first artist, and whether the listener had no counted play of theirs before; null when not known. */
-  readonly artist?: { readonly key: string; readonly isNew: boolean } | null;
+  /** Its session's random tag (`magicPlayTags`). */
+  readonly queue?: string;
+  /** The song's first artist: their number in the session, and whether the listener had no counted play of theirs before; null when not known. */
+  readonly artist?: { readonly number: number; readonly isNew: boolean } | null;
   /** The song was disliked by the time its play ended. */
   readonly disliked?: boolean;
 }
 
-/**
- * A tag that tells [parts] from others within a log and says nothing of what they are: one
- * always starts with the session's random id, which no log holds. FNV-1a, 32 bits.
- */
-const magicTag = (...parts: readonly string[]): string => {
-  const text = parts.join(" ");
-  let hash = 0x811c9dc5;
-  for (let at = 0; at < text.length; at++) hash = Math.imul(hash ^ text.charCodeAt(at), 0x01000193);
-  return (hash >>> 0).toString(16).padStart(8, "0");
+/** How the log tells a session's plays from another's, kept on the phone: only the tag and numbers reach the log. */
+export interface MagicPlayTags {
+  readonly session: string;
+  /** Drawn at random, so it says nothing of the session. */
+  readonly queue: string;
+  /** The first artists of the songs played, by key, in the order they came: the log numbers them. */
+  readonly artists: readonly string[];
+}
+
+/** [session]'s tags: the [kept] ones while it's still their session, else new ones. */
+export const magicPlayTags = (
+  kept: MagicPlayTags | null,
+  session: string,
+  random: () => number,
+): MagicPlayTags =>
+  kept?.session === session
+    ? kept
+    : {
+        session,
+        queue: Math.floor(random() * 2 ** 32)
+          .toString(16)
+          .padStart(8, "0"),
+        artists: [],
+      };
+
+/** The number of the artist [key] in [tags]' session, from 1, and the tags holding them. */
+export const magicArtistNumber = (
+  tags: MagicPlayTags,
+  key: string,
+): { readonly number: number; readonly tags: MagicPlayTags } => {
+  const at = tags.artists.indexOf(key);
+  return at >= 0
+    ? { number: at + 1, tags }
+    : { number: tags.artists.length + 1, tags: { ...tags, artists: [...tags.artists, key] } };
 };
 
 /**
@@ -55,15 +80,15 @@ const magicTag = (...parts: readonly string[]): string => {
 const ENDINGS = ["completed", "early-skip", "late-skip", "left", "stopped", "interrupted"] as const;
 
 /** A line of the log, read back. */
-export interface MagicPlayReport extends Omit<MagicPlay, "session"> {
+export interface MagicPlayReport extends MagicPlay {
   /** The listener had no counted play of the song before this one. */
   readonly isNew: boolean;
   readonly ending: (typeof ENDINGS)[number];
   readonly seconds: number;
   /** Tells its session from the log's others. Lines from before #2904 have none, nor the fields below. */
   readonly queue?: string;
-  /** Tells its first artist from the session's others. */
-  readonly artist?: string;
+  /** Its first artist's number in the session. */
+  readonly artist?: number;
   readonly newArtist?: boolean;
   readonly disliked?: boolean;
 }
@@ -140,7 +165,6 @@ const playOfPick = (session: MagicSession, trackId: string, pick: MagicPick): Ma
   source: parseTrackId(trackId)?.kind === "yt" ? "stream" : "file",
   fit: pick.fit,
   ...(pick.beside === undefined ? {} : { beside: pick.beside }),
-  session: session.id,
 });
 
 /** The recommendation [trackId] of [session], played or not; null for a song it didn't pick. */
@@ -157,28 +181,29 @@ const endingOf = (end: PlayEnd): MagicPlayReport["ending"] => {
   return end.byNext ? "late-skip" : "left";
 };
 
-const placeText = (at: MagicPick["at"]): string =>
-  typeof at === "string" ? `place=${at}` : `batch=${at.batch} place=${at.place}`;
+const placeText = (at: MagicPick["at"]): string => {
+  if (typeof at === "string") return `place=${at}`;
+  // not UI text: the app log's line
+  return `batch=${at.batch} place=${at.place}`;
+};
 
 /** The app log's line for [play], which ended as [end] says. */
 export const magicPlayLine = (
-  { start, at, source, fit, beside, session }: MagicPlay,
+  { start, at, source, fit, beside }: MagicPlay,
   isNew: boolean,
   end: PlayEnd,
-  { artist = null, disliked = false }: MagicPlayFacts = {},
+  { queue, artist = null, disliked = false }: MagicPlayFacts = {},
 ): string => {
   const seconds = Math.floor(end.play.listenedMs / 1000);
   const by =
-    artist === null
-      ? ""
-      : ` artist=${magicTag(session, artist.key)} newartist=${artist.isNew ? "yes" : "no"}`;
+    artist === null ? "" : ` artist=${artist.number} newartist=${artist.isNew ? "yes" : "no"}`;
   const genre = beside === undefined ? `genre=${fit}` : `genre=${fit} beside=${beside}`;
   // not UI text: the app log's line
-  return `Magic Queue play: start=${start} ${placeText(at)} source=${source} new=${isNew ? "yes" : "no"} ${genre} end=${endingOf(end)} heard=${seconds}s queue=${magicTag(session)}${by}${disliked ? " disliked=yes" : ""}`;
+  return `Magic Queue play: start=${start} ${placeText(at)} source=${source} new=${isNew ? "yes" : "no"} ${genre} end=${endingOf(end)} heard=${seconds}s${queue === undefined ? "" : ` queue=${queue}`}${by}${disliked ? " disliked=yes" : ""}`;
 };
 
 const LINE = new RegExp(
-  `Magic Queue play: start=(${MAGIC_STARTS.join("|")}|unknown) (?:place=(first|stand-in)|batch=(\\d+) place=(\\d+)) source=(file|stream) new=(yes|no) genre=(${GENRE_FITS.join("|")})(?: beside=(${BESIDE_TAGS.join("|")}))? end=(${ENDINGS.join("|")}) heard=(\\d+)s(?: queue=([0-9a-f]{8}))?(?: artist=([0-9a-f]{8}) newartist=(yes|no))?( disliked=yes)?\\s*$`,
+  `Magic Queue play: start=(${MAGIC_STARTS.join("|")}|unknown) (?:place=(first|stand-in)|batch=(\\d+) place=(\\d+)) source=(file|stream) new=(yes|no) genre=(${GENRE_FITS.join("|")})(?: beside=(${BESIDE_TAGS.join("|")}))? end=(${ENDINGS.join("|")}) heard=(\\d+)s(?: queue=([0-9a-f]{8}))?(?: artist=(\\d+) newartist=(yes|no))?( disliked=yes)?\\s*$`,
 );
 
 /** The play a log's [line] tells of (`magicPlayLine`), or null for any other line. */
@@ -200,7 +225,7 @@ export const parseMagicPlayLine = (line: string): MagicPlayReport | null => {
     ending: ending as MagicPlayReport["ending"],
     seconds: Number(seconds),
     ...(queue === undefined ? {} : { queue }),
-    ...(artist === undefined ? {} : { artist, newArtist: newArtist === "yes" }),
+    ...(artist === undefined ? {} : { artist: Number(artist), newArtist: newArtist === "yes" }),
     ...(disliked === undefined ? {} : { disliked: true }),
   };
 };
@@ -212,9 +237,10 @@ export type MagicTurnedDown = "removed" | "disliked";
 export const magicTurnedDownLine = (
   { start, at, source, fit }: MagicPlay,
   how: MagicTurnedDown,
-): string =>
+): string => {
   // not UI text: the app log's line
-  `Magic Queue turned down: start=${start} ${placeText(at)} source=${source} genre=${fit} by=${how}`;
+  return `Magic Queue turned down: start=${start} ${placeText(at)} source=${source} genre=${fit} by=${how}`;
+};
 
 /** How the recommendation a log's [line] tells of was turned down, or null for any other line. */
 export const parseMagicTurnedDownLine = (line: string): MagicTurnedDown | null =>
@@ -277,7 +303,7 @@ export interface MagicSessionRates {
 }
 
 /** This many early skips in a row say more than as many spread out. */
-export const MAGIC_SKIP_RUN = 3;
+const MAGIC_SKIP_RUN = 3;
 
 const shareOf = <T>(all: readonly T[], counts: (one: T) => boolean): number | null =>
   all.length === 0 ? null : all.filter(counts).length / all.length;

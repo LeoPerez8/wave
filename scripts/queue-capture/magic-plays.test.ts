@@ -97,7 +97,7 @@ test("a log without Magic Queue plays gives no rate", () => {
 test("prints a row per log, the sessions, the songs turned down and what came of discoveries", () => {
   const rest = "source=stream new=yes genre=fits";
   const skip = play(
-    `start=home batch=1 place=1 ${rest} end=early-skip heard=3s queue=0000000a artist=0000000b newartist=yes`,
+    `start=home batch=1 place=1 ${rest} end=early-skip heard=3s queue=0000000a artist=1 newartist=yes`,
   );
   const found = "I MagicQueue: Magic Queue discovery: start=home source=stream genre=fits";
   const printed = rowsOf(

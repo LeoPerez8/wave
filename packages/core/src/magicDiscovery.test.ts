@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  magicChosenPlay,
   magicDiscoveryLine,
   magicDiscoveryRates,
   mixReplayContext,
   parseMagicDiscoveries,
   parseMagicDiscoveryLine,
   playedByChoice,
+  startMagicQueue,
   withMagicDiscovery,
   type MagicDiscovery,
   type MagicDiscoveryAfter,
@@ -53,17 +55,27 @@ test("past the most that wait, the oldest leaves", () => {
 
 test("a play is by choice unless Wave picked the song", () => {
   const trackIds = new Set(["7", "yt:invented"]);
-  const chosen = (kind: string, id: string | null = "x", opened = false) =>
-    playedByChoice({ kind, id }, { trackIds, opened });
-  assert.equal(playedByChoice(null, { trackIds, opened: false }), true);
+  const chosen = (kind: string, id: string | null = "x") => playedByChoice({ kind, id }, trackIds);
+  assert.equal(playedByChoice(null, trackIds), true);
   assert.equal(chosen("album"), true);
   assert.equal(chosen("song", "yt:invented"), true);
   assert.equal(chosen("song", "yt:other"), false);
-  assert.equal(chosen("magic", "x", true), true);
   for (const kind of ["magic", "dj", "jam", "orbit", "discoverMix", "party"])
     assert.equal(chosen(kind), false, kind);
-  const replay = mixReplayContext({ kind: "magic", id: "x" });
-  assert.equal(playedByChoice(replay, { trackIds, opened: true }), false);
+  assert.equal(playedByChoice(mixReplayContext({ kind: "magic", id: "x" }), trackIds), false);
+});
+
+test("the listener chose a queue's first song only when they started it from that song", () => {
+  const seededBy = (kind: "track" | "album") =>
+    startMagicQueue(
+      { kind, id: "1", title: "Invented" },
+      [{ trackId: "1", artists: [], genre: null, style: null }],
+      { id: "session", random: () => 0 },
+    )!.session;
+  assert.equal(magicChosenPlay(seededBy("track"), "1"), true);
+  assert.equal(magicChosenPlay(seededBy("track"), "2"), false);
+  assert.equal(magicChosenPlay(seededBy("album"), "1"), false);
+  assert.equal(magicChosenPlay({ ...seededBy("track"), continuation: true }, "1"), false);
 });
 
 test("a discovery starred and downloaded is kept once", () => {

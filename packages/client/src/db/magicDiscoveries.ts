@@ -13,11 +13,13 @@ import { songsOfTrack } from "./playHistory.ts";
 /**
  * What came of the song [found] within `MAGIC_DISCOVERY_MS` of it, however late it's read; null
  * when the Library no longer knows the song. A star, a playlist entry or a file from before the
- * discovery, or one taken back since, isn't counted.
+ * discovery, or one taken back since, isn't counted. [chosen] says when the plays started that
+ * opened a Magic Queue the listener started from their song.
  */
 export const discoveryAfter = (
   db: LibraryDatabase,
   { trackId, startedAt }: Pick<MagicDiscovery, "trackId" | "startedAt">,
+  chosen: ReadonlySet<number>,
 ): MagicDiscoveryAfter | null => {
   const songs = songsOfTrack(trackId);
   if (songs === null) return null;
@@ -38,8 +40,13 @@ export const discoveryAfter = (
     SELECT
       EXISTS (SELECT 1 FROM song_stars WHERE song_id = ${song.id} AND NOT deleted
         AND added_at > ${startedAt} AND added_at <= ${until}) AS favorite,
-      EXISTS (SELECT 1 FROM playlist_items WHERE song_id = ${song.id} AND NOT deleted
-        AND removed_at IS NULL AND added_at > ${startedAt} AND added_at <= ${until}) AS playlist,
+      EXISTS (SELECT 1 FROM playlist_items i JOIN playlists p ON p.id = i.playlist_id
+        WHERE i.song_id = ${song.id} AND NOT i.deleted AND i.removed_at IS NULL
+          AND i.added_at > ${startedAt} AND i.added_at <= ${until}
+          -- In a shared playlist, only an entry known to be the listener's: any other may be a member's.
+          AND (i.added_by IS NULL OR NOT EXISTS (SELECT 1 FROM collaborations c
+            WHERE c.playlist_sync_id = p.sync_id
+              AND NOT (c.owned AND c.owner_account_id IS i.added_by)))) AS playlist,
       EXISTS (SELECT 1 FROM song_files f JOIN tracks t ON t.id = f.track_id
         WHERE f.song_id = ${song.id}
           AND t.added_at > ${startedAt} AND t.added_at <= ${until}) AS download,
@@ -47,16 +54,14 @@ export const discoveryAfter = (
         WHERE song_key IN (SELECT value FROM json_each(${JSON.stringify([...trackIds])}))
           AND NOT deleted AND disliked_at > ${startedAt} AND disliked_at <= ${until}) AS disliked`);
   const again = db
-    .all<{ kind: string | null; id: string | null; opened: number }>(
-      sql`SELECT p.context_type AS kind, p.context_id AS id, NOT EXISTS (
-          SELECT 1 FROM play_events q WHERE q.context_type = p.context_type
-            AND q.context_id = p.context_id AND q.started_at < p.started_at) AS opened
-        FROM play_events p
-        WHERE p.song_id = ${song.id} AND p.started_at > ${startedAt} AND p.started_at <= ${until}
-          AND p.counted = 1 AND NOT p.removed`,
+    .all<{ kind: string | null; id: string | null; at: number }>(
+      sql`SELECT context_type AS kind, context_id AS id, started_at AS at FROM play_events
+        WHERE song_id = ${song.id} AND started_at > ${startedAt} AND started_at <= ${until}
+          AND counted = 1 AND NOT removed`,
     )
-    .some(({ kind, id, opened }) =>
-      playedByChoice(kind === null ? null : { kind, id }, { trackIds, opened: opened === 1 }),
+    .some(
+      ({ kind, id, at }) =>
+        chosen.has(at) || playedByChoice(kind === null ? null : { kind, id }, trackIds),
     );
   return {
     again,

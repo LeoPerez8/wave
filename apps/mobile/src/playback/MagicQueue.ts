@@ -1529,6 +1529,17 @@ export const layer = Layer.effectDiscard(
             queueState.get(),
             sessionDislikedNow(session),
           );
+          // The songs an account it follows dislikes leave too, with no line: not the listener's word.
+          const own = dislikedSongsNow();
+          const leaving = new Set(keys);
+          playLog.turnedDown(
+            session,
+            queueState
+              .get()
+              .entries.filter(({ key, trackId }) => leaving.has(key) && own.has(trackId))
+              .map(({ trackId }) => trackId),
+            "disliked",
+          );
           for (const key of keys) yield* queue.dispatch({ type: "remove", key });
         }),
       );
@@ -1544,7 +1555,8 @@ export const layer = Layer.effectDiscard(
     const logLine = (level: LogLevel, message: string) => appLog(level, "MagicQueue", message);
     const discoveries = createMagicDiscoveries({
       storage: Storage,
-      after: (found) => readForLog(store.discoveryAfter(found)),
+      after: (found, chosen) => readForLog(store.discoveryAfter(found, chosen)),
+      turn: () => readForLog(Effect.void),
       now: Date.now,
       log: logLine,
     });
@@ -1553,7 +1565,10 @@ export const layer = Layer.effectDiscard(
       playedBefore: (play) => readForLog(store.songPlayedBefore(play)),
       artistPlayedBefore: (play) => readForLog(store.artistPlayedBefore(play)),
       disliked: dislikedSongsNow,
-      discovered: discoveries.add,
+      discovered: (found) => void discoveries.add(found),
+      chosen: (at) => void discoveries.chose(at),
+      storage: Storage,
+      random: Math.random,
       log: logLine,
     });
 
@@ -1581,7 +1596,16 @@ export const layer = Layer.effectDiscard(
       const { added, removed, restored } = magicQueueEdits(session, before, state);
       teach("added", added);
       teach("removed", removed);
-      playLog.turnedDown(session, removed);
+      // Only what the listener took out: a deleted file or Don't play explicit isn't their word on the song.
+      if (state.removed !== before.removed) {
+        const gone = new Set(before.removed?.map(({ key }) => key));
+        const byHand = state.removed?.filter(({ key }) => !gone.has(key)) ?? [];
+        playLog.turnedDown(
+          session,
+          byHand.flatMap(({ trackId }) => (removed.includes(trackId) ? [trackId] : [])),
+          "removed",
+        );
+      }
       unteachRemoved(session.id, restored);
       fork(fill);
       if (standInDue(session)) fork(standIn, "Magic Queue stand-in");

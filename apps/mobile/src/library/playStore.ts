@@ -50,6 +50,7 @@ export interface PlayStore {
   /** What the listener did with a song a Magic Queue introduced, in the days after. */
   readonly discoveryAfter: (
     found: MagicDiscovery,
+    chosen: ReadonlySet<number>,
   ) => Effect.Effect<MagicDiscoveryAfter | null, LibraryStoreError>;
   /**
    * Stores the video a search found on the song [songId], known only from its plays (#2472),
@@ -245,8 +246,10 @@ export const playStore = (
       attempt("read whether a song was played before", (db) => songPlayedBefore(db, play)),
     artistPlayedBefore: (play) =>
       attempt("read whether an artist was played before", (db) => artistPlayedBefore(db, play)),
-    discoveryAfter: (found) =>
-      attempt("read what came of a Magic Queue discovery", (db) => discoveryAfter(db, found)),
+    discoveryAfter: (found, chosen) =>
+      attempt("read what came of a Magic Queue discovery", (db) =>
+        discoveryAfter(db, found, chosen),
+      ),
 
     linkSongVideo: (songId, videoId) =>
       writeAttempt("store the video a song's search found", () =>

@@ -4,7 +4,7 @@
  * end, the app log says what they did with it since. It never names the song.
  */
 import { GENRE_FITS, type GenreFit } from "./genreFit.ts";
-import { MAGIC_QUEUE_CONTEXT, MAGIC_STARTS } from "./magicQueue.ts";
+import { MAGIC_STARTS, type MagicSession } from "./magicQueue.ts";
 import type { MagicPlay } from "./magicPlayReport.ts";
 import type { PlayContext, PlayEvent } from "./playEvents.ts";
 import { isMixContext, SONG_PLAY_CONTEXT } from "./recentlyPlayed.ts";
@@ -83,18 +83,25 @@ export const parseMagicDiscoveries = (stored: string | null): readonly MagicDisc
 
 /**
  * Whether the listener chose to play a song from [context], rather than Wave: from any list, by
- * hand (no context), or as what a queue was started from. A song's own queue is known by the
- * song's [trackIds], and a Magic Queue by [opened], the play being its first.
+ * hand (no context), or as the song a queue was started from. A song's own queue is known by the
+ * song's [trackIds]; what a Magic Queue was started from, its play's context can't tell
+ * (`magicChosenPlay`).
  */
 export const playedByChoice = (
   context: PlayContext | null,
-  { trackIds, opened }: { readonly trackIds: ReadonlySet<string>; readonly opened: boolean },
+  trackIds: ReadonlySet<string>,
 ): boolean => {
   if (context === null) return true;
   if (context.kind === SONG_PLAY_CONTEXT) return context.id !== null && trackIds.has(context.id);
-  if (context.kind === MAGIC_QUEUE_CONTEXT) return opened;
   return !isMixContext(context.kind);
 };
+
+/**
+ * Whether [session] opens on [trackId] because the listener started it from that song: not a
+ * song drawn from an album, a list or an artist, nor the first one after a continued queue.
+ */
+export const magicChosenPlay = (session: MagicSession, trackId: string): boolean =>
+  session.seed.kind === "track" && session.continuation !== true && session.used[0] === trackId;
 
 const AFTER = ["again", "favorite", "playlist", "download", "disliked"] as const;
 
@@ -102,9 +109,11 @@ const AFTER = ["again", "favorite", "playlist", "download", "disliked"] as const
 export const magicDiscoveryLine = (
   { start, source, fit }: MagicDiscovery,
   after: MagicDiscoveryAfter,
-): string =>
+): string => {
+  const came = AFTER.map((key) => `${key}=${after[key] ? "yes" : "no"}`).join(" ");
   // not UI text: the app log's line
-  `Magic Queue discovery: start=${start} source=${source} genre=${fit} ${AFTER.map((key) => `${key}=${after[key] ? "yes" : "no"}`).join(" ")}`;
+  return `Magic Queue discovery: start=${start} source=${source} genre=${fit} ${came}`;
+};
 
 const LINE = new RegExp(
   `Magic Queue discovery: start=(${MAGIC_STARTS.join("|")}|unknown) source=(file|stream) genre=(${GENRE_FITS.join("|")}) ${AFTER.map((key) => `${key}=(yes|no)`).join(" ")}\\s*$`,

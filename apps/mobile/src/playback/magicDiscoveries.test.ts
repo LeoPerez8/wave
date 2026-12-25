@@ -20,25 +20,31 @@ const found = (trackId: string, startedAt = 0): MagicDiscovery => ({
   fit: "fits",
 });
 
-let stored: string | null = null;
+let stored = new Map<string, string>();
+let reads = 0;
 let now = 0;
-let after: (one: MagicDiscovery) => Promise<MagicDiscoveryAfter | null> = async () => NOTHING;
+let after: (
+  one: MagicDiscovery,
+  chosen: ReadonlySet<number>,
+) => Promise<MagicDiscoveryAfter | null> = async () => NOTHING;
 let lines: string[] = [];
 const create = () =>
   createMagicDiscoveries({
     storage: {
-      getItemSync: () => stored,
-      setItemSync: (_key, value) => {
-        stored = value;
+      getItemSync: (key) => {
+        reads++;
+        return stored.get(key) ?? null;
       },
+      setItemSync: (key, value) => void stored.set(key, value),
     },
-    after: (one) => after(one),
+    after: (one, chosen) => after(one, chosen),
+    turn: async () => {},
     now: () => now,
     log: (_level, message) => lines.push(message),
   });
 
 beforeEach(() => {
-  stored = null;
+  stored = new Map();
   now = 0;
   after = async () => NOTHING;
   lines = [];
@@ -49,7 +55,7 @@ const LINE =
 
 test("a discovery is told once, seven days on, through a restart", async () => {
   after = async () => ({ ...NOTHING, again: true });
-  create().add(found("yt:a"));
+  await create().add(found("yt:a"));
   now = MAGIC_DISCOVERY_MS - 1;
   await create().settle();
   assert.deepEqual(lines, []);
@@ -61,26 +67,56 @@ test("a discovery is told once, seven days on, through a restart", async () => {
 
 test("one that can't be read waits, one the Library lost leaves, and one found meanwhile stays", async () => {
   const discoveries = create();
-  discoveries.add(found("yt:fails"));
-  discoveries.add(found("yt:lost"));
+  void discoveries.add(found("yt:fails"));
+  void discoveries.add(found("yt:lost"));
   now = MAGIC_DISCOVERY_MS;
   after = async ({ trackId }) => {
     if (trackId === "yt:fails") throw new Error("busy");
-    discoveries.add(found("yt:new", now));
+    added = discoveries.add(found("yt:new", now));
     return null;
   };
+  let added = Promise.resolve();
   await discoveries.settle();
+  await added;
   assert.deepEqual(lines, []);
   assert.deepEqual(
-    (JSON.parse(stored!) as MagicDiscovery[]).map(({ trackId }) => trackId),
+    (JSON.parse(stored.get("playback.magicDiscoveries")!) as MagicDiscovery[]).map(
+      ({ trackId }) => trackId,
+    ),
     ["yt:fails", "yt:new"],
   );
 });
 
 test("plays ending together tell it once", async () => {
   const discoveries = create();
-  discoveries.add(found("yt:a"));
+  void discoveries.add(found("yt:a"));
   now = MAGIC_DISCOVERY_MS;
   await Promise.all([discoveries.settle(), discoveries.settle()]);
   assert.equal(lines.length, 1);
+});
+
+test("the plays chosen since a song was found are told when its days are over, through a restart", async () => {
+  const seen: number[][] = [];
+  after = async (_one, chosen) => {
+    seen.push([...chosen]);
+    return NOTHING;
+  };
+  const discoveries = create();
+  await discoveries.chose(1);
+  await discoveries.add(found("yt:a", 10));
+  await discoveries.chose(20);
+  now = 10 + MAGIC_DISCOVERY_MS;
+  await create().settle();
+  assert.deepEqual(seen, [[20]]);
+});
+
+test("a play that ends with nothing due reads the storage once at most", async () => {
+  const discoveries = create();
+  const before = reads;
+  void discoveries.settle();
+  assert.equal(reads, before, "never as the play ends");
+  await discoveries.settle();
+  const once = reads;
+  await discoveries.settle();
+  assert.equal(reads, once);
 });
