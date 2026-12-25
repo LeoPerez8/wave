@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 import { act, create } from "react-test-renderer";
-import { catalogueOf, type AppLanguage, type SongDetailGenre } from "@wave/core";
+import { catalogueOf, releaseAnswerKey, type AppLanguage, type SongDetailGenre } from "@wave/core";
 import type { DetailedSong, SongDetailsRead } from "@wave/client/songDetails";
 
 import { loadWithStubs, nativeStubs, stubModule } from "../perf/renderHarness.ts";
@@ -16,6 +16,8 @@ let likely: readonly SongDetailGenre[] = [];
 /** Resolves the free turns asked for so far. */
 let turns: (() => void)[] = [];
 let opened: { label: string; render: (close: () => void) => React.ReactElement } | null = null;
+/** The release answers read ahead. */
+const warmed: string[] = [];
 let language: AppLanguage = "pt-BR";
 let date: string | null = null;
 Object.assign(globalThis, {
@@ -38,6 +40,7 @@ Object.assign(globalThis, {
       },
     },
     date: () => date,
+    warmed,
     turn: () => new Promise<void>((resolve) => turns.push(resolve)),
   },
 });
@@ -83,6 +86,9 @@ const [{ openSongDetails }, { prepareSongDetails }] = await loadWithStubs<
   `),
   "./LibraryStore": stubModule(
     `export const LibraryStore = { use: run => run(globalThis.__details.store) };`,
+  ),
+  "./releaseAnswers": stubModule(
+    `export const releaseAnswers = { warm: async keys => { globalThis.__details.warmed.push(...keys); return true; } };`,
   ),
   "./runtime": stubModule(`export const appRuntime = { runPromise: read => read };`),
   "./routes": stubModule(`export const openGenre = id => globalThis.__details.event("genre", id);`),
@@ -192,6 +198,8 @@ test("the menu's opening starts the reads, and a tap then opens the whole card a
   assert.deepEqual(reads, [{ trackId: 7 }]);
   await settle();
   cardOf({ trackId: 7 }, { path: PATH, edits: ["fixSong", "releaseDate"] });
+  // Its kept release date was read ahead too.
+  assert.ok(warmed.includes(releaseAnswerKey({ title: "Alright", artist: "Unheard" })));
   // Opened within the tap, and nothing read again.
   assert.equal(opened!.label, "Detalhes da música");
   assert.equal(reads.length, 1);

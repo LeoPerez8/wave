@@ -4,13 +4,14 @@
  * what ships with Wave and what the phone has: the card never waits for it, and one that isn't ready
  * shows the next time the card opens. Nothing is asked online or stored.
  */
-import { releaseAnswerKey, type SongDetailGenre } from "@wave/core";
+import { joinArtists, releaseAnswerKey, type SongDetailGenre } from "@wave/core";
 import { lastFmOf, type DetailedSong, type SongDetailsRead } from "@wave/client/songDetails";
 
 import { lookedUpProfileOf } from "@/home/artistGenres";
 import { freeTurn } from "@/lib/backgroundWork";
 
 import { LibraryStore } from "./LibraryStore";
+import { releaseAnswers } from "./releaseAnswers";
 import { appRuntime } from "./runtime";
 
 /** What a card draws of its song: the read, null when it failed, and its genres. */
@@ -43,7 +44,7 @@ const keyOf = (song: DetailedSong): string => {
   if ("trackId" in song) return `track:${song.trackId}`;
   const { videoId, title, artists } = song.song;
   return videoId === undefined
-    ? `listed:${releaseAnswerKey({ title, artist: artists.join(", ") })}`
+    ? `listed:${releaseAnswerKey({ title, artist: joinArtists(artists) })}`
     : `video:${videoId}`;
 };
 
@@ -52,6 +53,15 @@ const readDetails = (song: DetailedSong): Promise<SongDetailsRead | null> =>
     // oxlint-disable-next-line react-hooks/rules-of-hooks -- Effect Service.use resolves a service.
     .runPromise(LibraryStore.use((store) => store.songDetails(song)))
     .catch(() => null);
+
+/** Reads the kept answer of [song]'s release date, for the card to have its date at hand. */
+const warmReleaseDate = async (song: DetailedSong, read: SongDetailsRead | null): Promise<void> => {
+  const listed =
+    "song" in song
+      ? { title: song.song.title, artist: joinArtists(song.song.artists) }
+      : read?.copy && { title: read.copy.recording.title, artist: read.copy.recording.credit };
+  if (listed) await releaseAnswers.warm([releaseAnswerKey(listed)], () => true);
+};
 
 /** Works out the genre of [ahead]'s song when [read] has none, for the card to have at hand. */
 const workOutGenres = async (ahead: Ahead, read: SongDetailsRead | null): Promise<void> => {
@@ -83,7 +93,7 @@ export const prepareSongDetails = (song: DetailedSong): void => {
   void ahead.read
     .then((read) => {
       ahead.answer = read;
-      return workOutGenres(ahead, read);
+      return Promise.all([warmReleaseDate(song, read), workOutGenres(ahead, read)]);
     })
     // Without a genre the card has one line less.
     .catch(() => undefined);
