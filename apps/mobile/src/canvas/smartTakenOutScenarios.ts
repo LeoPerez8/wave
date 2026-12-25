@@ -104,15 +104,14 @@ const seedFavorites = async (): Promise<readonly number[]> => {
 
 /** Takes the songs [ids] out of Forgotten favorites, the first an hour ago, then a day apart. */
 const takeOut = async (ids: readonly number[]): Promise<void> => {
-  const { takenOutKey } = await import("@wave/core");
   const keys = await readLibrary((store) => store.recordingKeys(ids));
   const { takenOutSettings } = await import("@/madeForYou/takenOut");
   const now = Date.now();
   takenOutSettings[PLAYLIST].set(
-    ids.map((id, place) => ({
-      key: takenOutKey(id, keys.get(id) ?? null),
-      at: now - 3600_000 - place * DAY,
-    })),
+    ids.flatMap((id, place) => {
+      const key = keys.get(id);
+      return key === undefined ? [] : [{ key, at: now - 3600_000 - place * DAY }];
+    }),
   );
   await pause(300);
 };

@@ -1,5 +1,5 @@
 import type { SongRow } from "@wave/client";
-import { takenOutSongId, type TakenOutSong, type TakeOutId } from "@wave/core";
+import { takenOutSongs, type TakenOutSong, type TakeOutId } from "@wave/core";
 import * as Effect from "effect/Effect";
 import { useEffect, useMemo } from "react";
 
@@ -36,18 +36,13 @@ export interface TakenOutRow extends TakenOutSong {
   readonly song: SongRow;
 }
 
-/** The Library's song of each key [keys] (a recording key, or `#<id>` before it had one), by key. */
+/** The Library's song of each recording key [keys], by key. */
 const songsOfKeys = (keys: readonly string[]) =>
   Effect.gen(function* () {
     const store = yield* LibraryStore;
-    const keyed = keys.filter((key) => takenOutSongId(key) === null);
     const found: ReadonlyMap<string, { readonly id: number }> =
-      keyed.length === 0 ? new Map() : yield* store.recordingTracks(keyed);
+      keys.length === 0 ? new Map() : yield* store.recordingTracks(keys);
     const ids = new Map<string, number>([...found].map(([key, { id }]) => [key, id]));
-    for (const key of keys) {
-      const id = takenOutSongId(key);
-      if (id !== null) ids.set(key, id);
-    }
     const rows = ids.size === 0 ? [] : yield* store.madeForYouRows([...new Set(ids.values())]);
     const byId = new Map(rows.map((row) => [row.id, row]));
     return new Map(
@@ -64,7 +59,7 @@ const songsOfKeys = (keys: readonly string[]) =>
  * take a song away at once. Kept for a quick return once opened (#1352).
  */
 export const useTakenOutSongs = (id: TakeOutId): readonly TakenOutRow[] | undefined => {
-  const list = takenOutSettings[id].useValue();
+  const list = takenOutSongs(takenOutSettings[id].useValue());
   const keys = useMemo(() => list.map((song) => song.key).sort(), [list]);
   const query = useMemo(
     () =>

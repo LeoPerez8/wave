@@ -8,6 +8,7 @@ import {
   madeForYouName,
   smartPlaylistSwitches,
   smartPlaylistsInPlaylists,
+  takenOutSongs,
   type MadeForYouId,
   type MixedSong,
   type OverlayRect,
@@ -62,7 +63,7 @@ function SmartPlaylistMenu({
   const playlist = opened ?? today?.find((list) => list.id === id);
   const shown = smartPlaylistsShown.useValue().includes(id);
   const lists = useTakenOutLists();
-  const takenOut = canTakeOut(id) ? (lists[id]?.length ?? 0) : 0;
+  const takenOut = canTakeOut(id) ? takenOutSongs(lists[id] ?? []).length : 0;
   const smartRules = useSmartRules();
   const rules = rulesChoices(id, smartRules, close);
   const queue = (where: "playNext" | "addToQueue"): MenuChoice => ({

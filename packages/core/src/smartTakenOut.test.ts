@@ -9,9 +9,9 @@ import {
   restoreTakenOut,
   storedTakenOut,
   SYNCED_VALUE_MAX,
-  takenOutKey,
-  takenOutSongId,
   takenOutSetting,
+  takenOutSongs,
+  takeOutKeyOf,
   takeOutSong,
   madeForYouSongsToRead,
   type MadeForYouId,
@@ -142,18 +142,56 @@ test("a song taken out of Just arrived leaves it by its recording key", () => {
   assert.deepEqual(of("just-arrived", { arrived, takenOut }), [3, 1]);
 });
 
-test("a song not keyed yet is taken out by its id, and stays out once it is keyed", () => {
+test("a song not keyed yet can't be taken out, and an entry stored by its id names no song", () => {
   const arrived = [
     { id: 1, addedAt: at(12, 10) },
     { id: 2, addedAt: at(12, 11) },
   ];
+  const keyed = new Map([[1, "album 1\u001fsomeone\u001fsong 1"]]);
+  const shown = playlists({ arrived, takenOut: { lists: {}, arrivedKeys: keyed } }).find(
+    (playlist) => playlist.id === "just-arrived",
+  )!;
+  // Song 2 has no recording key yet: neither the swipe nor the menu offers to take it out.
+  assert.deepEqual(
+    shown.songs.map((entry) => takeOutKeyOf("just-arrived", entry)),
+    [null, "album 1\u001fsomeone\u001fsong 1"],
+  );
+  // A list stored by an earlier Wave with song 2's id here leaves nothing out, keyed or not.
   const lists = { "just-arrived": [{ key: "#2", at: NOW }] };
   assert.deepEqual(
     of("just-arrived", { arrived, takenOut: { lists, arrivedKeys: new Map() } }),
-    [1],
+    [2, 1],
   );
-  const keyed = new Map([[2, "album 2\u001fsomeone\u001fsong 2"]]);
-  assert.deepEqual(of("just-arrived", { arrived, takenOut: { lists, arrivedKeys: keyed } }), [1]);
+  const both = new Map([...keyed, [2, "album 2\u001fsomeone\u001fsong 2"]]);
+  assert.deepEqual(of("just-arrived", { arrived, takenOut: { lists, arrivedKeys: both } }), [2, 1]);
+});
+
+test("two phones: a song taken out on one leaves the same song on the other, whatever its id there", () => {
+  const keyOf = (n: number) => `album ${n}\u001fsomeone\u001fsong ${n}`;
+  // Phone A files songs 1 to 3 as ids 1 to 3; phone B the same songs as 11 to 13, and its id 2
+  // is another song.
+  const phoneA = [1, 2, 3].map((n) => heard(n, { starredAt: at(1, n) }));
+  const phoneB = [
+    ...[1, 2, 3].map((n) => heard(10 + n, { starredAt: at(1, n), recordingKey: keyOf(n) })),
+    heard(2, { starredAt: at(1, 9), recordingKey: keyOf(9) }),
+  ];
+  const onA = playlists({ listening: phoneA }).find((p) => p.id === "forgotten-favorites")!;
+  const second = onA.songs.find((entry) => entry.source === "library" && entry.track.id === 2)!;
+  const key = takeOutKeyOf("forgotten-favorites", second)!;
+  const synced = parseTakenOut(storedTakenOut(takeOutSong([], key, NOW)!));
+  const takenOut = { lists: { "forgotten-favorites": synced }, arrivedKeys: new Map() };
+  assert.deepEqual(of("forgotten-favorites", { listening: phoneA, takenOut }), [1, 3]);
+  assert.deepEqual(of("forgotten-favorites", { listening: phoneB, takenOut }), [11, 13, 2]);
+  // A list an earlier Wave stored by phone A's id 2 takes nothing out on either phone.
+  const old = {
+    lists: { "forgotten-favorites": [{ key: "#2", at: NOW }] },
+    arrivedKeys: new Map(),
+  };
+  assert.deepEqual(of("forgotten-favorites", { listening: phoneA, takenOut: old }), [1, 2, 3]);
+  assert.deepEqual(
+    of("forgotten-favorites", { listening: phoneB, takenOut: old }),
+    [11, 12, 13, 2],
+  );
 });
 
 test("taken out of one playlist, a song stays in the others", () => {
@@ -186,14 +224,19 @@ test("each playlist keeps its list under a synced setting of its own", () => {
   assert.equal(takenOutSetting("never-played"), "settings.smartTakenOut.never-played");
 });
 
-test("a song goes by its recording key, else by its id here", () => {
-  assert.equal(takenOutKey(7, "a\u001fb\u001fc"), "a\u001fb\u001fc");
-  assert.equal(takenOutKey(7, null), "#7");
-  // The list finds a song by its id only for the second kind.
-  assert.equal(takenOutSongId("#7"), 7);
-  assert.equal(takenOutSongId("a\u001fb\u001fc"), null);
-  assert.equal(takenOutSongId("#x"), null);
-  assert.equal(takenOutSongId("#"), null);
+test("an entry stored by id names no song: it stays as it came, uncounted and unlisted", () => {
+  const old = [{ key: "#7", at: 1 }];
+  const list = takeOutSong(old, "a\u001fb\u001fc", 2)!;
+  assert.deepEqual(list, [
+    { key: "a\u001fb\u001fc", at: 2 },
+    { key: "#7", at: 1 },
+  ]);
+  assert.deepEqual(takenOutSongs(list), [{ key: "a\u001fb\u001fc", at: 2 }]);
+  assert.deepEqual(restoreTakenOut(list, ["a\u001fb\u001fc"]), old);
+  assert.deepEqual(parseTakenOut(storedTakenOut(list)), list);
+  assert.deepEqual(takenOutSongs(old), []);
+  // A song with only a Library song's # in its title is still a song.
+  assert.deepEqual(takenOutSongs([{ key: "#1\u001fx", at: 1 }]), [{ key: "#1\u001fx", at: 1 }]);
 });
 
 test("the newest song taken out comes first, and Undo or Restore brings songs back", () => {
@@ -292,19 +335,18 @@ test("taking out, the list and its menu read in both languages", () => {
   assert.equal(ptBR.madeForYou.takenOut.actions, "Ações da lista");
 });
 
-test("a page shown before a song was taken out finds it by its key or its id", () => {
+test("a page shown before a song was taken out finds it by its recording key", () => {
   const lists = {
     "never-played": [
       { key: "k2", at: NOW },
       { key: "#3", at: NOW },
     ],
   };
-  assert.equal(isTakenOutOf(lists, "never-played", 2, "k2"), true);
-  assert.equal(isTakenOutOf(lists, "never-played", 3, "k3"), true);
-  assert.equal(isTakenOutOf(lists, "never-played", 4, "k4"), false);
-  assert.equal(isTakenOutOf(lists, "never-played", 2, undefined), false);
-  assert.equal(isTakenOutOf(lists, "just-arrived", 2, "k2"), false);
-  assert.equal(isTakenOutOf(lists, "throwback-1y", 2, "k2"), false);
+  assert.equal(isTakenOutOf(lists, "never-played", "k2"), true);
+  assert.equal(isTakenOutOf(lists, "never-played", "k3"), false);
+  assert.equal(isTakenOutOf(lists, "never-played", undefined), false);
+  assert.equal(isTakenOutOf(lists, "just-arrived", "k2"), false);
+  assert.equal(isTakenOutOf(lists, "throwback-1y", "k2"), false);
 });
 
 /** [favorites] as the owner's rules read them: the same songs with their length. */

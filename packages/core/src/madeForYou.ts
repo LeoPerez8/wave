@@ -277,6 +277,11 @@ export type MadeForYouEntry<S, Y> = MadeForYouTrack<S, Y> & {
   readonly plays?: number;
   /** Global top: its place on the chart. */
   readonly position?: number;
+  /**
+   * Forgotten favorites, Just arrived and Never played: the Library song's recording key, which
+   * takes it out of the playlist (`takeOutKeyOf`); absent while it has none.
+   */
+  readonly recordingKey?: string;
 };
 
 /** A playlist as the rules leave it: its songs in its order. */
@@ -607,15 +612,19 @@ const ruled = <S extends MadeForYouSong, Y>(
     : { id, status: "ready", songs: withRows<S, Y>(picked, inputs.rows), rules };
 };
 
-/** [picked]'s full rows in its order; one not read yet is left out. */
+/** [picked]'s full rows in its order, with their recording keys; one not read yet is left out. */
 const withRows = <S extends MadeForYouSong, Y>(
   picked: readonly MadeForYouListening[],
   rows: ReadonlyMap<number, S>,
-): MadeForYouTrack<S, Y>[] =>
+): MadeForYouEntry<S, Y>[] =>
   picked.flatMap((song) => {
     const row = rows.get(song.id);
-    return row === undefined ? [] : [library<S, Y>(row)];
+    return row === undefined ? [] : [keyed<S, Y>(row, song.recordingKey)];
   });
+
+/** A Library song of a playlist songs are taken out of, with its recording key when it has one. */
+const keyed = <S, Y>(track: S, recordingKey: string | null | undefined): MadeForYouEntry<S, Y> =>
+  recordingKey == null ? library<S, Y>(track) : { ...library<S, Y>(track), recordingKey };
 
 /**
  * Global top: the chart's places 1 to 50 in its order, each with its place. A
@@ -665,7 +674,7 @@ const justArrived = <S extends MadeForYouSong, Y>(
   )
     .filter((song) => song.addedAt >= from && !inputs.disliked(song))
     .sort(byAdded)
-    .map((song) => library<S, Y>(song));
+    .map((song) => keyed<S, Y>(song, keys?.get(song.id)));
   return { id: "just-arrived", status: "ready", songs };
 };
 

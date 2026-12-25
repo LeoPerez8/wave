@@ -18,6 +18,7 @@ import {
   smartPlayContext,
   smartPlaylistCountLine,
   smartPlaylistOnPage,
+  takeOutKeyOf,
   type MixedSong,
   type TakeOutId,
 } from "@wave/core";
@@ -90,7 +91,10 @@ type Item =
       readonly plays: number | undefined;
       /** Global top: its place on the chart, which leads its row. */
       readonly position: number | undefined;
-      /** It can be taken out of this playlist (a Library song of Forgotten favorites, say). */
+      /**
+       * It can be taken out of this playlist (a keyed Library song of Forgotten favorites, say;
+       * Core's `takeOutKeyOf`).
+       */
       readonly takesOut: boolean;
     };
 
@@ -285,7 +289,7 @@ const NO_IDS: readonly number[] = [];
 
 /**
  * [opened] as its page shows it now: the songs taken out of it since it opened left out
- * (Core's `isTakenOutOf`), by recording key once those are read, by id until then.
+ * (Core's `isTakenOutOf`), by recording key once those are read.
  */
 const useShownSmartPlaylist = (opened: SmartPlaylist, takesOut: TakeOutId | undefined) => {
   const lists = useTakenOutLists();
@@ -301,8 +305,7 @@ const useShownSmartPlaylist = (opened: SmartPlaylist, takesOut: TakeOutId | unde
     if (takesOut === undefined || lists[takesOut] === undefined) return opened;
     const songs = opened.songs.filter(
       (entry) =>
-        entry.source !== "library" ||
-        !isTakenOutOf(lists, takesOut, entry.track.id, keys.get(entry.track.id)),
+        entry.source !== "library" || !isTakenOutOf(lists, takesOut, keys.get(entry.track.id)),
     );
     return songs.length === opened.songs.length ? opened : { ...opened, songs };
   }, [opened, takesOut, lists, keys]);
@@ -350,7 +353,7 @@ function SmartPlaylistSongs({
           place,
           plays: entry.plays,
           position: entry.position,
-          takesOut: takesOut !== undefined && song.source === "library",
+          takesOut: takeOutKeyOf(playlist.id, entry) !== null,
         };
         if (entry.release?.first !== true) return [row];
         return [
@@ -362,7 +365,7 @@ function SmartPlaylistSongs({
           row,
         ];
       }),
-    [playlist, strings, language, takesOut],
+    [playlist, strings, language],
   );
   const songs = useMemo(() => playlist.songs.map(listed), [playlist]);
   const context = useMemo(() => smartPlayContext(playlist.id), [playlist]);
