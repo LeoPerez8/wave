@@ -1,5 +1,7 @@
 # Local tests of a ticket in a shared integration (#2340)
 
+> Superseded on 2026-12-25 by #2915: see the merge rule in `AGENTS.md`.
+
 An implementer ran `pnpm test:affected` against `origin/main` after branching from the
 integration tip. Its selection held every test the tickets merged before it reach, which
 their own lanes had already run and the reviewed candidate runs again. The `implement-spec`

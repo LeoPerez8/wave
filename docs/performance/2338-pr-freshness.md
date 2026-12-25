@@ -1,5 +1,7 @@
 # When a PR needs another run (#2338)
 
+> Superseded on 2026-12-25 by #2915: see the merge rule in `AGENTS.md`.
+
 Changes checks the open PR, destination, mergeability, head and base before
 selecting work. If already obsolete, the run avoids static checks, five test
 shards and any selected Canvas, Android bundle, native and desktop jobs.

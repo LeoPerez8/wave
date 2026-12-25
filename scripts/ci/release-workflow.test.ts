@@ -254,7 +254,7 @@ describe("PR admission", () => {
       .replace(/^ {10}/gm, "");
     return spawnSync(
       fixtureShell(),
-      ["-ec", 'gh() { echo "$CURRENT"; }\nsleep() { :; }\n' + body],
+      ["-ec", 'gh() { echo "$CURRENT"; }\nsleep() { CURRENT=${AFTER_SLEEP:-$CURRENT}; }\n' + body],
       {
         env: { ...process.env, ...env },
         encoding: "utf8",
@@ -295,6 +295,14 @@ describe("PR admission", () => {
       CURRENT: "open main head null",
     });
     assert.notEqual(admission.status, 0);
+    // Just after main moves GitHub answers null, then true: admission asks again.
+    const settled = run("changes", "Check the live PR", {
+      GITHUB_JOB: "pr-checks",
+      HEAD_SHA: "head",
+      CURRENT: "open main head null",
+      AFTER_SLEEP: "open main head true",
+    });
+    assert.equal(settled.status, 0);
     assert.match(job("changes"), /&live-pr[\s\S]+Check the live PR/);
     assert.match(job("pr-checks"), /- \*live-pr/);
   });
