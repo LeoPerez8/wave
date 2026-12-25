@@ -81,8 +81,6 @@ const itemSize = (row: ResultRow, fontScale: number): number | undefined => {
       return headingHeight(row);
     case "lyric":
       return row.lead ? undefined : lyricRowHeight(fontScale);
-    case "geniusLyric":
-      return lyricRowHeight(fontScale);
     case "more":
     case "moreLyrics":
       return NOTE_ROW;

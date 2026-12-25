@@ -163,15 +163,15 @@ function ExportRow({ row, toggle }: { row: YtExportRow<PlaylistRow>; toggle: () 
           </View>
         )}
         <View className="flex-1" style={{ gap: CELL / 4 }}>
-          <Text verbatim variant="body" numberOfLines={1}>
+          <Text verbatim variant="subheadline" weight={500} numberOfLines={1}>
             {name}
           </Text>
-          <Text variant="subheadline" tone="secondary" numberOfLines={1}>
+          <Text variant="footnote" tone="secondary" numberOfLines={1}>
             {line}
           </Text>
         </View>
         {fromYtMusic && (
-          <Text variant="subheadline" tone="secondary">
+          <Text variant="footnote" tone="secondary">
             {strings.imports.fromYtMusic}
           </Text>
         )}

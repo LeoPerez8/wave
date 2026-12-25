@@ -261,17 +261,17 @@ function PickerRow({ row, toggle }: { row: YtLibraryRow; toggle: () => void }) {
         <CheckCell checked={row.ticked} />
         <Artwork uri={row.artworkUrl ?? undefined} size={COVER} radius={RADIUS.row} />
         <View className="flex-1" style={{ gap: CELL / 4 }}>
-          <Text variant="body" numberOfLines={1}>
+          <Text variant="subheadline" weight={500} numberOfLines={1}>
             {row.title}
           </Text>
           {row.line !== null && (
-            <Text variant="subheadline" tone="secondary" numberOfLines={1}>
+            <Text variant="footnote" tone="secondary" numberOfLines={1}>
               {row.line}
             </Text>
           )}
         </View>
         {row.imported && (
-          <Text variant="subheadline" tone="secondary">
+          <Text variant="footnote" tone="secondary">
             {strings.imports.imported}
           </Text>
         )}
