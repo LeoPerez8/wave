@@ -10,7 +10,7 @@ import {
   readStoredGenres,
   writePlaylistEntrySong,
 } from "@wave/core";
-import { and, asc, eq, inArray, isNotNull, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, ne, sql, type SQL } from "drizzle-orm";
 
 import { chunks } from "./chunks.ts";
 import { forgetTrackGenreCopies } from "./genreClassifications.ts";
@@ -418,6 +418,19 @@ export const BY_TITLE = [
   asc(schema.tracks.path),
   asc(schema.tracks.id),
 ] as const;
+
+/** The years of the other songs on the album of the song at [path]. */
+export const selectAlbumYears = (db: LibraryDatabase, path: string): number[] => {
+  const { tracks } = schema;
+  const album = db.select({ id: tracks.albumId }).from(tracks).where(eq(tracks.path, path)).get();
+  if (album === undefined) return [];
+  return db
+    .selectDistinct({ year: tracks.year })
+    .from(tracks)
+    .where(and(eq(tracks.albumId, album.id), ne(tracks.path, path)))
+    .all()
+    .flatMap(({ year }) => (year ? [year] : []));
+};
 
 /**
  * Notes that Deezer doesn't have the album of the music video downloaded as a song at [path]
