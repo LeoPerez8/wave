@@ -65,7 +65,12 @@ const RUNS = [
   updated_at: "2026-01-01T00:07:00Z",
 }));
 
-const setUp = (t: TestContext) => {
+/** Without what a git hook sets, which would lead git to the real repository. */
+const environment = Object.fromEntries(
+  Object.entries(process.env).filter(([name]) => !/^GIT_/i.test(name)),
+);
+
+const setUp = (t: TestContext, files: Readonly<Record<string, string>> = FILES) => {
   const dir = mkdtempSync(join(tmpdir(), "wave-measure-"));
   t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 10 }));
   const root = join(dir, "repo");
@@ -75,12 +80,13 @@ const setUp = (t: TestContext) => {
     mkdirSync(dirname(join(root, file)), { recursive: true });
     writeFileSync(join(root, file), text);
   };
-  for (const [file, text] of Object.entries(FILES)) write(file, text);
+  for (const [file, text] of Object.entries(files)) write(file, text);
   const git = (...args: string[]): string =>
     execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], {
       cwd: root,
       encoding: "utf8",
       windowsHide: true,
+      env: environment,
     });
   git("init", "-q", "-b", "main");
   git("config", "core.autocrlf", "false");
@@ -108,7 +114,13 @@ const setUp = (t: TestContext) => {
   writeFileSync(
     gh,
     `import child from "node:child_process";
+    import files from "node:fs/promises";
     import { syncBuiltinESMExports } from "node:module";
+    const { rm } = files;
+    if (process.env.STUCK) files.rm = async (path, options) => {
+      if (options.recursive) throw new Error("EBUSY");
+      return rm(path, options);
+    };
     const real = child.execFile;
     child.execFile = (command, args, options, done) => {
       if (command !== "gh") return real(command, args, options, done);
@@ -122,7 +134,7 @@ const setUp = (t: TestContext) => {
     };
     syncBuiltinESMExports();`,
   );
-  const run = (...args: string[]): Report => {
+  const runWith = (env: Readonly<Record<string, string>>, ...args: string[]): Report => {
     const { stdout, stderr } = spawnSync(
       process.execPath,
       [
@@ -138,13 +150,14 @@ const setUp = (t: TestContext) => {
       {
         encoding: "utf8",
         windowsHide: true,
-        env: { ...process.env, TEMP: temp, TMP: temp, TMPDIR: temp },
+        env: { ...environment, TEMP: temp, TMP: temp, TMPDIR: temp, ...env },
       },
     );
     assert.notEqual(stdout, "", stderr);
     return parseReport(JSON.parse(stdout));
   };
-  return { root, temp, known, git, run };
+  const run = (...args: string[]): Report => runWith({}, ...args);
+  return { root, temp, known, git, run, runWith };
 };
 
 const itemOf = ({ items }: Report, name: string) => items.find((item) => item.name === name);
@@ -231,6 +244,98 @@ test("a round out of time says what it left, and a bug that changes nothing isn'
       "known.json no longer matches: scripts/ci/alone.ts: export const old = true;",
     ),
   );
+});
+
+test("a round leaves alone the repository a git hook points to", (t) => {
+  const other = setUp(t);
+  const { git, runWith } = setUp(t);
+  other.git("remote", "add", "origin", "https://example.invalid/x.git");
+  git("commit", "-q", "--allow-empty", "-m", "Differ");
+  const env = { GIT_DIR: join(other.root, ".git"), GIT_WORK_TREE: other.root };
+  const report = runWith(env, "--core", "1", "--scripts", "1");
+  assert.deepEqual([report.failed, report.versions], [null, [git("rev-parse", "HEAD").trim()]]);
+  assert.equal(other.git("symbolic-ref", "HEAD").trim(), "refs/heads/main");
+  assert.equal(other.git("remote").trim(), "origin");
+  assert.equal(other.git("status", "--porcelain"), "");
+});
+
+test("a copy that can't be deleted leaves the report whole and is named in it", (t) => {
+  const { temp, runWith } = setUp(t);
+  const report = runWith({ STUCK: "1" });
+  assert.equal(report.failed, null);
+  assert.equal(report.metrics["bugsTried"], 8);
+  const [left = ""] = readdirSync(temp).filter((name) => name.startsWith("wave-ci-quality-"));
+  assert.ok(report.notes.some((note) => note.includes(join(temp, left)) && note.includes("EBUSY")));
+});
+
+test("what one bug leaves in the copy doesn't reach the next", (t) => {
+  const { "package.json": manifest } = FILES;
+  const { run } = setUp(t, {
+    "package.json": manifest,
+    "packages/core/src/index.ts": "",
+    "scripts/ci/state.txt": "clean",
+    "scripts/ci/messy.ts": "export const one = true;\nexport const two = true;\n",
+    // It notices no bug, only what an earlier one left: a commit, an edit or a new file.
+    "scripts/ci/messy.test.ts": `import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import test from "node:test";
+import { one, two } from "./messy.ts";
+test("messy", () => {
+  assert.equal(readFileSync("scripts/ci/state.txt", "utf8"), "clean");
+  assert.ok(!existsSync("new.txt"));
+  if (one && two) return;
+  writeFileSync("scripts/ci/state.txt", "committed");
+  const git = (...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { windowsHide: true });
+  git("commit", "-qam", "Left");
+  writeFileSync("scripts/ci/state.txt", "edited");
+  writeFileSync("new.txt", "");
+});`,
+  });
+  const report = run("--jobs", "1");
+  assert.deepEqual([report.metrics["bugsTried"], report.metrics["bugsCaught"]], [2, 0]);
+});
+
+test("a bug isn't counted when its failing test fails without it too", (t) => {
+  const { "package.json": manifest } = FILES;
+  const { run } = setUp(t, {
+    "package.json": manifest,
+    "packages/core/src/index.ts": "",
+    "scripts/ci/flaky.ts": "export const one = true;\nexport const two = true;\n",
+    // Passes only the first time, whatever the code does.
+    "scripts/ci/flaky.test.ts": `import { mkdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import test from "node:test";
+import "./flaky.ts";
+test("flaky", () => mkdirSync(tmpdir() + "/ran"));`,
+  });
+  const report = run("--jobs", "2");
+  assert.deepEqual([report.metrics["bugsTried"], report.metrics["bugsCaught"]], [0, 0]);
+  assert.ok(
+    report.notes.includes(
+      "Bugs not counted: 2 × scripts/ci/flaky.test.ts then failed without the bug too",
+    ),
+    report.notes.join("\n"),
+  );
+});
+
+test("an equivalents entry that matches several bugs is reported", (t) => {
+  const { "package.json": manifest } = FILES;
+  const line = "if (process.argv[2]) console.log(1);";
+  const { known, run } = setUp(t, {
+    "package.json": manifest,
+    "packages/core/src/index.ts": "",
+    "scripts/ci/twice.ts": `${line}\n${line}\n`,
+  });
+  const entry = {
+    file: "scripts/ci/twice.ts",
+    kind: "removed condition",
+    before: line,
+    after: "if (true) console.log(1);",
+    why: "Invented",
+  };
+  writeFileSync(known, JSON.stringify({ equivalents: [entry], tests: [] }));
+  assert.ok(run().notes.includes(`known.json matches 2 bugs: scripts/ci/twice.ts: ${line}`));
 });
 
 test("the loop's definition is valid", () => {

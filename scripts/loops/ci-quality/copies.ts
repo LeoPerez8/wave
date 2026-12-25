@@ -6,6 +6,7 @@ import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join, posix } from "node:path";
 import { pathToFileURL } from "node:url";
+import { setTimeout as wait } from "node:timers/promises";
 import { promisify } from "node:util";
 
 const PREFIX = "wave-ci-quality-";
@@ -14,6 +15,14 @@ const ABANDONED = 3 * 3_600_000;
 
 // The same line ends on every machine, or a bug's place in its file would depend on it.
 const CLONE = ["clone", "-q", "--shared", "--no-checkout", "-c", "core.autocrlf=false"];
+
+/**
+ * The environment for git here. A git hook sets variables such as GIT_DIR, and they would lead a
+ * command meant for a copy to the real repository.
+ */
+export const GIT_ENVIRONMENT: NodeJS.ProcessEnv = Object.fromEntries(
+  Object.entries(process.env).filter(([name]) => !/^GIT_/i.test(name)),
+);
 
 const isRunning = (pid: number): boolean => {
   try {
@@ -46,7 +55,11 @@ const removeLeftovers = async (): Promise<void> => {
  * no gh or adb, no git over the network, and a home of its own.
  */
 const environment = (dir: string, packages: string, deadline: number): NodeJS.ProcessEnv => {
-  const git = execFileSync("git", ["--exec-path"], { encoding: "utf8", windowsHide: true }).trim();
+  const git = execFileSync("git", ["--exec-path"], {
+    encoding: "utf8",
+    windowsHide: true,
+    env: GIT_ENVIRONMENT,
+  }).trim();
   const gitRoot = join(git, "..", "..", "..");
   const programs =
     process.platform === "win32"
@@ -95,7 +108,10 @@ export type Copies = {
     timeout: number,
     toTheEnd?: boolean,
   ) => Promise<{ readonly result: "passed" | "failed" | "stopped"; readonly failed: string[] }>;
-  readonly remove: () => Promise<void>;
+  /** Puts [copy] back as the commit has it, or says false: it can't be used any more. */
+  readonly restore: (copy: string) => Promise<boolean>;
+  /** Deletes the copies. What couldn't be deleted doesn't fail the round: it says what is left. */
+  readonly remove: () => Promise<string | null>;
 };
 
 /** Makes [count] copies of [commit]. Nothing in them outlives [deadline]. */
@@ -107,10 +123,16 @@ export const makeCopies = async (
 ): Promise<Copies> => {
   await removeLeftovers();
   const dir = mkdtempSync(join(tmpdir(), `${PREFIX}${process.pid}-`));
-  const removeAll = async (): Promise<void> => {
-    // Side by side: on Windows deleting thousands of files is the slowest part.
-    await Promise.all(readdirSync(dir).map((name) => remove(join(dir, name))));
-    await remove(dir);
+  const removeAll = async (): Promise<string | null> => {
+    try {
+      // Side by side: on Windows deleting thousands of files is the slowest part. One that fails
+      // doesn't stop the others.
+      await Promise.allSettled(readdirSync(dir).map((name) => remove(join(dir, name))));
+      await remove(dir);
+      return null;
+    } catch (error) {
+      return `Left behind, for the next round to delete: ${dir} (${(error as Error).message})`;
+    }
   };
   try {
     const env = environment(dir, root, deadline);
@@ -118,9 +140,14 @@ export const makeCopies = async (
     const dirs = await Promise.all(
       Array.from({ length: count }, async (_, index) => {
         const copy = join(dir, String(index));
-        await git("git", [...CLONE, root, copy], { windowsHide: true });
-        await git("git", ["-C", copy, "remote", "remove", "origin"], { windowsHide: true });
+        const options = { env: GIT_ENVIRONMENT };
+        await git("git", [...CLONE, root, copy], { ...options, windowsHide: true });
+        await git("git", ["-C", copy, "remote", "remove", "origin"], {
+          ...options,
+          windowsHide: true,
+        });
         await git("git", ["-C", copy, "checkout", "-q", "--detach", commit], {
+          ...options,
           windowsHide: true,
         });
         return copy;
@@ -129,6 +156,34 @@ export const makeCopies = async (
     return {
       dirs,
       remove: removeAll,
+      restore: async (copy) => {
+        // Named outright, or git would look for a repository above a copy that lost its own. A test
+        // may also have left a hook, or a lock when it was stopped.
+        const inCopy = (...args: string[]) =>
+          git(
+            "git",
+            [
+              "-c",
+              `core.hooksPath=${join(dir, "no-hooks")}`,
+              `--git-dir=${join(copy, ".git")}`,
+              `--work-tree=${copy}`,
+              ...args,
+            ],
+            { cwd: copy, env, windowsHide: true },
+          );
+        for (let attempt = 1; attempt <= 3; attempt += 1)
+          try {
+            await rm(join(copy, ".git", "index.lock"), { force: true });
+            await inCopy("checkout", "-qf", "--detach", commit);
+            // Ignored files stay, a linked node_modules among them.
+            await inCopy("clean", "-fdq");
+            return true;
+          } catch {
+            // A process that was just stopped may still hold a file.
+            await wait(attempt * 500);
+          }
+        return false;
+      },
       run: (copy, cwd, tests, timeout, toTheEnd = false) =>
         new Promise((done) => {
           const child = spawn(
@@ -188,7 +243,7 @@ export const makeCopies = async (
         }),
     };
   } catch (error) {
-    await removeAll();
-    throw error;
+    const left = await removeAll();
+    throw left === null ? error : new Error(`${(error as Error).message}. ${left}`);
   }
 };

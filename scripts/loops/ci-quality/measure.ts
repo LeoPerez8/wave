@@ -16,8 +16,8 @@ import { join, matchesGlob, resolve } from "node:path";
 import { setTimeout } from "node:timers/promises";
 import { parseArgs, promisify } from "node:util";
 import { parseTestCommand } from "../../ci/run-tests.ts";
-import { findBugs, inject } from "./bugs.ts";
-import { makeCopies, type Copies } from "./copies.ts";
+import { findBugs, inject, type Bug } from "./bugs.ts";
+import { GIT_ENVIRONMENT, makeCopies, type Copies } from "./copies.ts";
 import {
   ciMinutes,
   escapedByArea,
@@ -64,6 +64,7 @@ const git = (...args: string[]): string =>
     encoding: "utf8",
     windowsHide: true,
     maxBuffer: MAX_OUTPUT,
+    env: GIT_ENVIRONMENT,
   });
 const lines = (text: string): string[] => text.split(/\r?\n/).filter((line) => line !== "");
 
@@ -98,17 +99,17 @@ const readArea = (copy: string, area: Injected) => {
   return { area, tests, bugs, reaching: testsReaching(files, tests, `${CORE}index.ts`) };
 };
 
-/** Runs [work] on each of [tasks], one at a time in each copy. */
+/** Runs [work] on each of [tasks], one at a time in each copy, until it says false for the copy. */
 const inCopies = async <T>(
   { dirs }: Copies,
   tasks: readonly T[],
-  work: (task: T, copy: string) => Promise<void>,
+  work: (task: T, copy: string) => Promise<boolean>,
 ): Promise<void> => {
   const queue = [...tasks];
   await Promise.all(
     dirs.map(async (copy) => {
       for (let task = queue.shift(); task !== undefined; task = queue.shift())
-        await work(task, copy);
+        if (!(await work(task, copy))) return;
     }),
   );
 };
@@ -138,6 +139,20 @@ const folderOf = (area: Injected): string => (area === "core" ? "packages/core" 
 /** Longer than any run of tests takes, even on a busy PC: one that hangs without using the CPU. */
 const HUNG = 5 * 60_000;
 
+/** Runs [tests] in [copy], or gives null when the round's time ran out first. */
+const runInTime = async (
+  copies: Copies,
+  copy: string,
+  area: Injected,
+  tests: readonly string[],
+  toTheEnd = false,
+) => {
+  const left = deadline - Date.now();
+  if (left <= 0) return null;
+  const ran = await copies.run(copy, folderOf(area), tests, Math.min(left, HUNG), toTheEnd);
+  return ran.result === "stopped" && left < HUNG ? null : ran;
+};
+
 /** Runs the tests without a bug: how long each that passes takes, and those that fail even so. */
 const baseline = async (copies: Copies, tests: Readonly<Record<Injected, readonly string[]>>) => {
   const passed = new Map<string, number>();
@@ -148,19 +163,61 @@ const baseline = async (copies: Copies, tests: Readonly<Record<Injected, readonl
   ];
   await inCopies(copies, groups, async ([area, group], copy) => {
     const from = Date.now();
-    const left = deadline - from;
-    if (left <= 0) return;
-    const allowed = Math.min(left, HUNG);
-    const { result, failed } = await copies.run(copy, folderOf(area), group, allowed, true);
+    const ran = await runInTime(copies, copy, area, group, true);
     // Out of time, not broken: nothing is known of these tests.
-    if (result === "stopped" && left < HUNG) return;
+    if (ran === null) return true;
+    const { result, failed } = ran;
     // A run that died without naming a test can't vouch for any of its tests.
     const bad = result === "passed" ? [] : failed.length > 0 ? failed : group;
     for (const test of group)
       if (bad.includes(test)) broken.add(test);
       else passed.set(test, Date.now() - from);
+    return true;
   });
   return { passed, broken };
+};
+
+type Verdict =
+  | { readonly is: "caught" | "missed" | "out of time" | "copy broken" }
+  /** Its test failed without the bug too, so it says nothing about the bug. */
+  | { readonly is: "uncounted"; readonly test: string };
+
+/** Tries bugs, each in a copy put back as the commit has it. */
+const makeTrial = (copies: Copies) => {
+  /** Whether each test that failed with a bug passes without one: run once, for all its bugs. */
+  const clean = new Map<string, ReturnType<typeof runInTime>>();
+  return async (
+    copy: string,
+    area: Injected,
+    bug: Bug,
+    runs: readonly (readonly string[])[],
+  ): Promise<Verdict> => {
+    if (runs.length === 0) return { is: "missed" };
+    if (Date.now() >= deadline) return { is: "out of time" };
+    if (!(await copies.restore(copy))) return { is: "copy broken" };
+    const file = join(copy, bug.file);
+    writeFileSync(file, inject(readFileSync(file, "utf8"), bug));
+    for (const tests of runs) {
+      const ran = await runInTime(copies, copy, area, tests);
+      if (ran === null) return { is: "out of time" };
+      if (ran.result === "passed") continue;
+      // A run that died without naming a test: any of them.
+      const failed = ran.failed.length > 0 ? ran.failed.slice(0, 1) : tests;
+      if (failed.some((test) => !clean.has(test)) && !(await copies.restore(copy)))
+        return { is: "copy broken" };
+      const unknown = failed.filter((test) => !clean.has(test));
+      if (unknown.length > 0) {
+        const again = runInTime(copies, copy, area, unknown);
+        for (const test of unknown) clean.set(test, again);
+      }
+      const results = await Promise.all(failed.map((test) => clean.get(test)));
+      if (results.includes(null)) return { is: "out of time" };
+      if (results.every((one) => one?.result === "passed")) return { is: "caught" };
+      const test = failed.length === 1 ? failed[0]! : `one of ${failed.length} test files`;
+      return { is: "uncounted", test };
+    }
+    return { is: "missed" };
+  };
 };
 
 const REPO = "repos/LeoPerez8/wave";
@@ -244,132 +301,139 @@ const readFixes = (): string[][] =>
     .slice(1)
     .map(lines);
 
+const measureIn = async (copies: Copies) => {
+  const escaped = escapedByArea(readFixes());
+  const [first = ""] = copies.dirs;
+  const core = readArea(first, "core");
+  const scripts = readArea(first, "scripts");
+  const possible = { core: core.bugs, scripts: scripts.bugs };
+  if (values.inventory)
+    return inventoryOf({ possible, escaped }).map((item) => ({ ...item, justified: null }));
+
+  const actions = readActions().catch((error: unknown) => ({
+    falseFailures: null,
+    ciMinutes: null,
+    notes: [`GitHub Actions couldn't be read: ${lines((error as Error).message)[0]}`],
+  }));
+
+  // A test that can't run here might have caught the bug, so a file it reaches is left out.
+  const cantRun = new Map(known.tests.map(({ file, why }) => [file, why]));
+  const leftOut = new Map<string, string>();
+  const reached = new Map<string, { readonly direct: string[]; readonly others: string[] }>();
+  for (const { bugs, reaching } of [core, scripts])
+    for (const file of new Set(bugs.map((bug) => bug.file))) {
+      const tests = reaching(file);
+      reached.set(file, tests);
+      const blocked = [...tests.direct, ...tests.others].find((test) => cantRun.has(test));
+      if (blocked !== undefined) leftOut.set(file, `their tests ${cantRun.get(blocked)}`);
+    }
+  const sampled = [core, scripts].flatMap(({ area, bugs }) => {
+    const open = bugs.filter(
+      (bug) =>
+        !leftOut.has(bug.file) && !known.equivalents.some((entry) => isEquivalent(bug, entry)),
+    );
+    return sampleBugs(open, Number(values[area]), seed).map((bug, index, all) => ({
+      area,
+      bug,
+      // Both areas advance together, so a round cut short is short of both.
+      order: index / all.length,
+    }));
+  });
+  const picked = sampled.toSorted((a, b) => a.order - b.order);
+  const testsOf = (area: Injected): string[] => [
+    ...new Set(
+      picked
+        .filter((one) => one.area === area)
+        .flatMap(({ bug }) => {
+          const tests = reached.get(bug.file);
+          return [...(tests?.direct ?? []), ...(tests?.others ?? [])];
+        }),
+    ),
+  ];
+  const { passed, broken } = await baseline(copies, {
+    core: testsOf("core"),
+    scripts: testsOf("scripts"),
+  });
+
+  const tried: Tried[] = [];
+  const uncounted: string[] = [];
+  let blockedBugs = 0;
+  let brokenCopies = 0;
+  const trial = makeTrial(copies);
+  await inCopies(copies, picked, async ({ area, bug }, copy) => {
+    const { direct = [], others = [] } = reached.get(bug.file) ?? {};
+    const tests = [...direct, ...others];
+    const blocked = tests.find((test) => broken.has(test));
+    if (blocked !== undefined) {
+      leftOut.set(bug.file, `their tests fail in a copy without any bug: ${blocked}`);
+      blockedBugs += 1;
+      return true;
+    }
+    if (!tests.every((test) => passed.has(test))) return true;
+    const runs = runsOf(area, direct, others, passed).filter((run) => run.length > 0);
+    const verdict = await trial(copy, area, bug, runs);
+    if (verdict.is === "uncounted") uncounted.push(verdict.test);
+    else if (verdict.is === "caught" || verdict.is === "missed")
+      tried.push({ bug, area, caught: verdict.is === "caught", tests: tests.length });
+    else if (verdict.is === "copy broken") {
+      brokenCopies += 1;
+      return false;
+    }
+    return true;
+  });
+
+  const equivalents = known.equivalents.map((entry) => ({
+    where: `${entry.file}: ${entry.before}`,
+    matches: [...core.bugs, ...scripts.bugs].filter((bug) => isEquivalent(bug, entry)).length,
+  }));
+  const late = {
+    falseFailures: null,
+    ciMinutes: null,
+    notes: ["No time to read GitHub Actions"],
+  };
+  const read = await Promise.race([
+    actions,
+    setTimeout(Math.max(5000, deadline - Date.now()), late, { ref: false }),
+  ]);
+  return buildReport({
+    commit,
+    seed,
+    now: new Date().toISOString(),
+    possible,
+    tried,
+    untried: picked.length - tried.length - uncounted.length - blockedBugs,
+    uncounted,
+    leftOut,
+    escaped,
+    ...read,
+    notes: [
+      `The round took ${Math.round((Date.now() - started) / 6000) / 10} minutes`,
+      `${equivalents.reduce((sum, { matches }) => sum + matches, 0)} known bugs that change nothing weren't tried`,
+      ...equivalents.flatMap(({ where, matches }) => {
+        if (matches === 1) return [];
+        // Only one of them was shown to change nothing.
+        const said = matches === 0 ? "no longer matches" : `matches ${matches} bugs`;
+        return [`known.json ${said}: ${where}`];
+      }),
+      ...(brokenCopies > 0
+        ? [`${brokenCopies} copies couldn't be put back after a bug and were left unused`]
+        : []),
+      ...read.notes,
+    ],
+  });
+};
+
 const main = async (): Promise<object> => {
   const copies = await makeCopies(root, commit, values.inventory ? 1 : jobs, deadline + 60_000);
-  try {
-    const escaped = escapedByArea(readFixes());
-    const [first = ""] = copies.dirs;
-    const core = readArea(first, "core");
-    const scripts = readArea(first, "scripts");
-    const possible = { core: core.bugs, scripts: scripts.bugs };
-    if (values.inventory)
-      return inventoryOf({ possible, escaped }).map((item) => ({ ...item, justified: null }));
-
-    const actions = readActions().catch((error: unknown) => ({
-      falseFailures: null,
-      ciMinutes: null,
-      notes: [`GitHub Actions couldn't be read: ${lines((error as Error).message)[0]}`],
-    }));
-
-    // A test that can't run here might have caught the bug, so a file it reaches is left out.
-    const cantRun = new Map(known.tests.map(({ file, why }) => [file, why]));
-    const leftOut = new Map<string, string>();
-    const reached = new Map<string, { readonly direct: string[]; readonly others: string[] }>();
-    for (const { bugs, reaching } of [core, scripts])
-      for (const file of new Set(bugs.map((bug) => bug.file))) {
-        const tests = reaching(file);
-        reached.set(file, tests);
-        const blocked = [...tests.direct, ...tests.others].find((test) => cantRun.has(test));
-        if (blocked !== undefined) leftOut.set(file, `their tests ${cantRun.get(blocked)}`);
-      }
-    const sampled = [core, scripts].flatMap(({ area, bugs }) => {
-      const open = bugs.filter(
-        (bug) =>
-          !leftOut.has(bug.file) && !known.equivalents.some((entry) => isEquivalent(bug, entry)),
-      );
-      return sampleBugs(open, Number(values[area]), seed).map((bug, index, all) => ({
-        area,
-        bug,
-        // Both areas advance together, so a round cut short is short of both.
-        order: index / all.length,
-      }));
-    });
-    const picked = sampled.toSorted((a, b) => a.order - b.order);
-    const testsOf = (area: Injected): string[] => [
-      ...new Set(
-        picked
-          .filter((one) => one.area === area)
-          .flatMap(({ bug }) => {
-            const tests = reached.get(bug.file);
-            return [...(tests?.direct ?? []), ...(tests?.others ?? [])];
-          }),
-      ),
-    ];
-    const { passed, broken } = await baseline(copies, {
-      core: testsOf("core"),
-      scripts: testsOf("scripts"),
-    });
-
-    const tried: Tried[] = [];
-    let untried = 0;
-    await inCopies(copies, picked, async ({ area, bug }, copy) => {
-      const { direct = [], others = [] } = reached.get(bug.file) ?? {};
-      const blocked = [...direct, ...others].find((test) => broken.has(test));
-      if (blocked !== undefined) {
-        leftOut.set(bug.file, `their tests fail in a copy without any bug: ${blocked}`);
-        return;
-      }
-      if (![...direct, ...others].every((test) => passed.has(test))) {
-        untried += 1;
-        return;
-      }
-      const file = join(copy, bug.file);
-      const source = readFileSync(file, "utf8");
-      let caught = false;
-      writeFileSync(file, inject(source, bug));
-      try {
-        for (const tests of runsOf(area, direct, others, passed)) {
-          if (tests.length === 0) continue;
-          const left = deadline - Date.now();
-          const { result } =
-            left > 0
-              ? await copies.run(copy, folderOf(area), tests, Math.min(left, HUNG))
-              : { result: "stopped" };
-          if (result === "stopped" && left < HUNG) {
-            untried += 1;
-            return;
-          }
-          caught = result !== "passed";
-          if (caught) break;
-        }
-      } finally {
-        writeFileSync(file, source);
-      }
-      tried.push({ bug, area, caught, tests: direct.length + others.length });
-    });
-
-    const stale = known.equivalents.filter(
-      (entry) => ![...core.bugs, ...scripts.bugs].some((bug) => isEquivalent(bug, entry)),
-    );
-    const late = {
-      falseFailures: null,
-      ciMinutes: null,
-      notes: ["No time to read GitHub Actions"],
-    };
-    const read = await Promise.race([
-      actions,
-      setTimeout(Math.max(5000, deadline - Date.now()), late, { ref: false }),
-    ]);
-    return buildReport({
-      commit,
-      seed,
-      now: new Date().toISOString(),
-      possible,
-      tried,
-      untried,
-      leftOut,
-      escaped,
-      ...read,
-      notes: [
-        `The round took ${Math.round((Date.now() - started) / 6000) / 10} minutes`,
-        `${known.equivalents.length - stale.length} known bugs that change nothing weren't tried`,
-        ...stale.map(({ file, before }) => `known.json no longer matches: ${file}: ${before}`),
-        ...read.notes,
-      ],
-    });
-  } finally {
-    await copies.remove();
-  }
+  const report = await measureIn(copies).catch((error: unknown) => ({
+    failed: (error as Error).message,
+    notes: [],
+  }));
+  const left = await copies.remove();
+  if (left === null) return report;
+  if (!Array.isArray(report)) return { ...report, notes: [...report.notes, left] };
+  console.error(left);
+  return report;
 };
 
 // Gentle on a PC that is in use; every process started from here inherits it.

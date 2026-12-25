@@ -29,6 +29,12 @@ test("text, types and console output get no bug", () => {
   assert.deepEqual(found("console.error(a ? b : c);"), []);
 });
 
+test("windowsHide gets no bug, since only a person could see the window", () => {
+  assert.deepEqual(found("x = { windowsHide: true, shell: false };"), [
+    "wrong constant: x = { windowsHide: true, shell: true };",
+  ]);
+});
+
 test("a bug says where it is", () => {
   const [bug] = findBugs("a.ts", "const x = 2;\n  if (a)\n    b = 3;\n");
   assert.deepEqual([bug?.line, bug?.before, bug?.after], [2, "if (a)", "if (true)"]);
