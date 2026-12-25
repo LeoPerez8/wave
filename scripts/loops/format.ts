@@ -22,10 +22,16 @@ export type Definition = {
     readonly conditions: readonly string[];
   };
   readonly inventory: readonly InventoryItem[];
-  /** Reached when the report's metric is above the number. */
-  readonly hardLimits: readonly { readonly metric: string; readonly above: number }[];
+  /** Reached when the report's metric is at the number or over it. */
+  readonly hardLimits: readonly { readonly metric: string; readonly atLeast: number }[];
   /** What to do at a hard limit. */
   readonly emergency: string | null;
+  /** Reached when the report's metric is over the number: work starts the same day. */
+  readonly alarms: readonly { readonly metric: string; readonly above: number }[];
+  /** The bar for a hard limit's or an alarm's work, copied word for word into its ticket. */
+  readonly acceptance: string | null;
+  /** The rounds only say what they would do. */
+  readonly observing: boolean;
   /** What a change may not make worse by more than its noise. */
   readonly guardMetrics: readonly {
     readonly metric: string;
@@ -45,6 +51,10 @@ type InventoryItem = {
   readonly weight: number;
   /** Why the item stays uncovered. It still lowers coverage, but takes no round. */
   readonly justified: string | null;
+  /** The samples this item needs, in place of `coverage.minSamples`. */
+  readonly minSamples: number | null;
+  /** The rounds in a row that must show its problem before one acts on it, whatever the noise. */
+  readonly rounds: number | null;
 };
 
 /** What a loop's measure.ts prints. */
@@ -55,6 +65,13 @@ export type Report = {
   readonly versions: readonly string[];
   readonly items: readonly ReportItem[];
   readonly metrics: Readonly<Record<string, number>>;
+  /**
+   * Why a hard limit's or an alarm's metric can't be judged yet. An alarm then waits. A hard limit
+   * doesn't: it judges any value `metrics` has.
+   */
+  readonly unjudged: Readonly<Record<string, string>>;
+  /** What stands behind the numbers, and what the measurement had no time for. */
+  readonly notes: readonly string[];
 };
 
 export type ReportItem = {
@@ -69,6 +86,8 @@ export type ReportItem = {
       readonly conditions: readonly string[];
       /** Why the number can't be trusted, or null. */
       readonly unreliable: string | null;
+      /** How much of the item the measurement reached, up to 1. The rest is uncovered. */
+      readonly share: number;
     }
   /** Seen in use or in the code, without a measurement. */
   | { readonly value: null }
@@ -86,7 +105,7 @@ export type Attempt = {
   readonly pr: number | null;
 };
 
-const ACTIONS = ["nothing", "fix-now", "cover", "improve"] as const;
+const ACTIONS = ["nothing", "fix-now", "alarm", "cover", "improve"] as const;
 
 /** What one round decided, printed and kept in the loop's history. */
 export type Round = {
@@ -109,8 +128,19 @@ export type Round = {
     readonly weightedGap: number;
   }[];
   readonly limitsReached: readonly string[];
+  /** Every alarm reached, but for a metric already at its hard limit. */
+  readonly alarmsReached: readonly string[];
+  /** The metrics of hard limits and alarms that the report says nothing of. */
+  readonly unread: readonly string[];
+  /** The report's own: the metrics that can't be judged yet, and why. */
+  readonly unjudged: Report["unjudged"];
   readonly emergency: string | null;
+  readonly acceptance: string | null;
   readonly guards: Readonly<Record<string, number | null>>;
+  /** The report's metrics, so a later round can give the earlier nights' numbers. */
+  readonly metrics: Report["metrics"];
+  /** The report's own. */
+  readonly notes: readonly string[];
   readonly openPrs: readonly number[];
   /** Earlier attempts on the chosen item. */
   readonly tried: readonly Attempt[];
@@ -121,6 +151,8 @@ export type Round = {
   };
   readonly withoutGain: number;
   readonly hours: number;
+  /** Whether the loop only observes: nobody acts on this round. */
+  readonly observing: boolean;
   /** Whether the measurement can be compared with other nights'. */
   readonly measured: boolean;
   /** The attempts and history lines that couldn't be read, and why. */
@@ -162,8 +194,13 @@ const number = (value: unknown, where: string, min = -Infinity): number =>
 const positive = (value: unknown, where: string): number =>
   number(value, where, 0) > 0 ? (value as number) : refuse(where, "must be above 0");
 
+const upToOne = (value: unknown, where: string): number =>
+  positive(value, where) <= 1 ? (value as number) : refuse(where, "must be 1 at most");
+
 const count = (value: unknown, where: string, min = 0): number =>
   Number.isInteger(number(value, where, min)) ? (value as number) : refuse(where, "must be whole");
+
+const countFrom1 = (value: unknown, where: string): number => count(value, where, 1);
 
 const date = (value: unknown, where: string): string =>
   Number.isNaN(Date.parse(text(value, where)))
@@ -200,6 +237,9 @@ const unique = <T extends { readonly name: string }>(items: readonly T[], where:
 
 const better = (value: unknown, where: string): Better => oneOf(value, where, ["lower", "higher"]);
 
+const yesOrNo = (value: unknown, where: string): boolean =>
+  typeof value === "boolean" ? value : refuse(where, "must be true or false");
+
 /** The loops that never merge on their own (#2778). */
 const ALWAYS_OWNER = ["ci-speed", "development-quality", "security"];
 
@@ -221,6 +261,9 @@ export const parseDefinition = (value: unknown): Definition => {
     "inventory",
     "hardLimits",
     "emergency",
+    "alarms",
+    "acceptance",
+    "observing",
     "guardMetrics",
     "paths",
     "autonomy",
@@ -232,31 +275,44 @@ export const parseDefinition = (value: unknown): Definition => {
   const coverage = fields(of["coverage"], "coverage", ["minSamples", "maxAgeDays", "conditions"]);
   const limits = fields(of["limits"], "limits", ["hours", "roundsWithoutGain"]);
   const inventory = list(of["inventory"], "inventory", (entry, where) => {
-    const item = fields(entry, where, ["name", "weight", "justified"]);
+    const item = fields(entry, where, ["name", "weight", "justified", "minSamples", "rounds"]);
     return {
       name: text(item["name"], `${where}.name`),
       weight: positive(item["weight"], `${where}.weight`),
       justified: optional(item["justified"], `${where}.justified`, text),
+      minSamples: optional(item["minSamples"], `${where}.minSamples`, countFrom1),
+      rounds: optional(item["rounds"], `${where}.rounds`, countFrom1),
     };
   });
   if (inventory.length === 0) refuse("inventory", "must have an item");
   const hardLimits = list(of["hardLimits"], "hardLimits", (entry, where) => {
-    const limit = fields(entry, where, ["metric", "above"]);
+    const limit = fields(entry, where, ["metric", "atLeast"]);
     return {
       metric: text(limit["metric"], `${where}.metric`),
-      above: number(limit["above"], `${where}.above`),
+      atLeast: number(limit["atLeast"], `${where}.atLeast`),
     };
   });
   const emergency = optional(of["emergency"], "emergency", text);
   if (hardLimits.length > 0 && emergency === null)
     refuse("emergency", "must say what to do at a hard limit");
+  const alarms =
+    optional(of["alarms"], "alarms", (value, where) =>
+      list(value, where, (entry, at) => {
+        const alarm = fields(entry, at, ["metric", "above"]);
+        return {
+          metric: text(alarm["metric"], `${at}.metric`),
+          above: number(alarm["above"], `${at}.above`),
+        };
+      }),
+    ) ?? [];
+  const acceptance = optional(of["acceptance"], "acceptance", text);
+  if (hardLimits.length + alarms.length > 0 && acceptance === null)
+    refuse("acceptance", "must give the bar for a hard limit's or an alarm's work");
   const hours = positive(limits["hours"], "limits.hours");
   if (hours > 2) refuse("limits.hours", "must be 2 at most");
   return {
     name,
-    trackingIssue: optional(of["trackingIssue"], "trackingIssue", (issue, where) =>
-      count(issue, where, 1),
-    ),
+    trackingIssue: optional(of["trackingIssue"], "trackingIssue", countFrom1),
     score: {
       name: text(score["name"], "score.name"),
       better: better(score["better"], "score.better"),
@@ -271,6 +327,9 @@ export const parseDefinition = (value: unknown): Definition => {
     inventory: unique(inventory, "inventory"),
     hardLimits,
     emergency,
+    alarms,
+    acceptance,
+    observing: optional(of["observing"], "observing", yesOrNo) ?? false,
     guardMetrics: list(of["guardMetrics"], "guardMetrics", (entry, where) => {
       const guard = fields(entry, where, ["metric", "better", "noise"]);
       return {
@@ -288,17 +347,29 @@ export const parseDefinition = (value: unknown): Definition => {
   };
 };
 
-/** The metrics that can be read in a report that otherwise can't: they may show a hard limit. */
-export const readableMetrics = (report: unknown): Report["metrics"] => {
-  const metrics = (report as { readonly metrics?: unknown } | null)?.metrics ?? {};
-  return Object.fromEntries(
-    Object.entries(metrics).filter(([, metric]) => Number.isFinite(metric)),
-  ) as Report["metrics"];
+/** What a report that can't be read whole still says of the hard limits and the alarms. */
+export const readableMetrics = (report: unknown): Pick<Report, "metrics" | "unjudged"> => {
+  const { metrics, unjudged } = (report ?? {}) as Readonly<Record<string, unknown>>;
+  return {
+    metrics: Object.fromEntries(
+      Object.entries(metrics ?? {}).filter(([, metric]) => Number.isFinite(metric)),
+    ) as Report["metrics"],
+    unjudged: Object.fromEntries(
+      Object.entries(unjudged ?? {}).map(([name, why]) => [name, String(why)]),
+    ),
+  };
 };
 
 /** A measurement's report, or an error that says what is wrong with it. */
 export const parseReport = (value: unknown): Report => {
-  const of = fields(value, "The report", ["failed", "versions", "items", "metrics"]);
+  const of = fields(value, "The report", [
+    "failed",
+    "versions",
+    "items",
+    "metrics",
+    "unjudged",
+    "notes",
+  ]);
   const failed = optional(of["failed"], "failed", text);
   // A measurement that failed may stop before it has the rest.
   const partial = (key: string, empty: unknown) =>
@@ -306,6 +377,7 @@ export const parseReport = (value: unknown): Report => {
   const versions = list(partial("versions", []), "versions", text);
   if (versions.length === 0 && failed === null) refuse("versions", "must name what was measured");
   const metrics = Object.entries((partial("metrics", {}) ?? {}) as Fields);
+  const unjudged = Object.entries(object(of["unjudged"] ?? {}, "unjudged"));
   return {
     failed,
     versions,
@@ -319,6 +391,7 @@ export const parseReport = (value: unknown): Report => {
           "conditions",
           "unreliable",
           "weight",
+          "share",
         ]);
         const seen = {
           name: text(item["name"], `${where}.name`),
@@ -332,6 +405,7 @@ export const parseReport = (value: unknown): Report => {
           measuredAt: date(item["measuredAt"], `${where}.measuredAt`),
           conditions: list(item["conditions"], `${where}.conditions`, text),
           unreliable: optional(item["unreliable"], `${where}.unreliable`, text),
+          share: optional(item["share"], `${where}.share`, upToOne) ?? 1,
         };
       }),
       "items",
@@ -339,6 +413,10 @@ export const parseReport = (value: unknown): Report => {
     metrics: Object.fromEntries(
       metrics.map(([name, metric]) => [name, number(metric, `metrics.${name}`)]),
     ),
+    unjudged: Object.fromEntries(
+      unjudged.map(([name, why]) => [name, text(why, `unjudged.${name}`)]),
+    ),
+    notes: optional(of["notes"], "notes", (notes, where) => list(notes, where, text)) ?? [],
   };
 };
 
@@ -346,7 +424,7 @@ export const parseReport = (value: unknown): Report => {
 export const parseAttempt = (value: unknown): Attempt => {
   const of = fields(value, "The attempt", ["at", "item", "idea", "result", "pr"]);
   const result = oneOf(of["result"], "result", RESULTS);
-  const pr = optional(of["pr"], "pr", (number, where) => count(number, where, 1));
+  const pr = optional(of["pr"], "pr", countFrom1);
   if (pr === null && result !== "discarded") refuse("pr", `must be a number when ${result}`);
   return {
     at: date(of["at"], "at"),
@@ -364,7 +442,7 @@ export const parseHistoryLine = (value: unknown): HistoryLine => {
   if (of["resumed"] === true) return value as HistoryLine;
   oneOf(of["action"], "action", ACTIONS);
   number(of["coverage"], "coverage");
-  if (typeof of["measured"] !== "boolean") refuse("measured", "must be true or false");
+  yesOrNo(of["measured"], "measured");
   for (const key of ["uncovered", "problems"])
     list(of[key], key, (entry, where) => text(object(entry, where)["name"], `${where}.name`));
   return value as HistoryLine;
