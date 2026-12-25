@@ -2680,6 +2680,7 @@ export {
   storedDiscoverMixes,
 } from "./discoverMixes.ts";
 export type {
+  BesideGenre,
   DiscoverMix,
   DiscoverMixFilter,
   DiscoverMixFamiliarSong,

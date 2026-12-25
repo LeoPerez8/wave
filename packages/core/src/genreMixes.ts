@@ -593,9 +593,21 @@ export const genreStyle = (tag: string): GenreStyle | null => {
   return family;
 };
 
+type SongGenres = Pick<DiscoverLibrarySong, "genre" | "genres" | "besideGenre">;
+
+/**
+ * The genres [song] counts in: its tag's values, after the confirmed genre beside them, or that
+ * genre alone when the tag is a wrong one Wave wrote (`BesideGenre`).
+ */
+const ownGenres = ({ genre, genres, besideGenre }: SongGenres): readonly string[] => {
+  const tagged = genres?.length ? genres : [genre ?? ""];
+  if (besideGenre == null || !besideGenre.confirmed) return tagged;
+  return besideGenre.replacesTag ? [besideGenre.genre] : [besideGenre.genre, ...tagged];
+};
+
 /** Every explicit style on a song, in genre-tag order, with repeats removed. */
-export const songStyles = (song: Pick<DiscoverLibrarySong, "genre" | "genres">): string[] => {
-  const values = song.genres?.length ? song.genres : [song.genre ?? ""];
+export const songStyles = (song: SongGenres): string[] => {
+  const values = ownGenres(song);
   const styles = new Set<string>();
   for (const value of values) {
     for (const part of genreTagParts(value)) {
@@ -607,8 +619,8 @@ export const songStyles = (song: Pick<DiscoverLibrarySong, "genre" | "genres">):
 };
 
 /** Keep the original scalar mapping for saved sessions and existing ranking. */
-export const songStyle = (song: Pick<DiscoverLibrarySong, "genre" | "genres">): string | null => {
-  const values = song.genres?.length ? song.genres : [song.genre ?? ""];
+export const songStyle = (song: SongGenres): string | null => {
+  const values = ownGenres(song);
   for (const value of values) {
     for (const part of genreTagParts(value)) {
       const style = genreStyle(part);
@@ -665,8 +677,6 @@ export interface GenreMixLibrary {
   readonly pool?: MixPoolKeep;
 }
 
-type SongGenres = Pick<DiscoverLibrarySong, "genre" | "genres">;
-
 /**
  * The families a Library song counts in, each once: those of every value of
  * its genre tag, a value joined with ";" or "/" ("Metalcore; Rock") counting
@@ -686,15 +696,22 @@ export const isNoiseSong = (song: SongGenres): boolean =>
   songFamilies(song)[0]?.key === NOISE_FAMILY.key;
 
 /**
- * The families a Library song's genre hints (`DiscoverLibrarySong.genreHints`) name, each once:
- * none when the song has a family of its own, which always wins over a hint.
+ * The families a Library song is only hinted in, each once and none of its own: its genre hints'
+ * (`DiscoverLibrarySong.genreHints`) while it has no family of its own, which always wins over
+ * them, and a probable genre's beside its broad tag (`BesideGenre`), which adds to the tag.
  */
 export const songHintFamilies = (
-  song: Pick<DiscoverLibrarySong, "genre" | "genres" | "genreHints">,
-): GenreFamily[] =>
-  !song.genreHints?.length || songFamilies(song).length > 0
+  song: SongGenres & Pick<DiscoverLibrarySong, "genreHints">,
+): GenreFamily[] => {
+  const probable =
+    song.besideGenre != null && !song.besideGenre.confirmed ? [song.besideGenre.genre] : [];
+  if (probable.length === 0 && !song.genreHints?.length) return [];
+  const own = songFamilies(song);
+  const hints = own.length > 0 ? probable : [...probable, ...(song.genreHints ?? [])];
+  return hints.length === 0
     ? []
-    : songFamilies({ genre: null, genres: song.genreHints });
+    : songFamilies({ genres: hints }).filter((family) => !own.some((of) => of.key === family.key));
+};
 
 /**
  * `songFamilies` for a song whose artist's own tags lean to [lean] (`rapFunkLean`): how
@@ -713,7 +730,7 @@ interface ArtistEvidence {
 
 function taggedSongFamilies(song: SongGenres, evidence?: ArtistEvidence): GenreFamily[] {
   const families = new Map<string, GenreFamily>();
-  const values = song.genres?.length ? song.genres : [song.genre ?? ""];
+  const values = ownGenres(song);
   let rapFunk = false;
   for (const value of values) {
     for (const part of genreTagParts(value)) {

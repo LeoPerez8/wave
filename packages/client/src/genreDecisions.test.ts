@@ -362,3 +362,62 @@ describe("songs already classified", () => {
     assert.equal(await confirmedTrackGenre(options), null);
   });
 });
+
+describe("what the pass tells of a genre beside a tag (#2835)", () => {
+  /** Runs the pass over [db] until nothing is pending; what it told, a batch each. */
+  const passOver = async (db: TestDatabase, sources: readonly GenreSource[]) => {
+    const told: (readonly number[])[] = [];
+    const versions = sources.map(({ source }) => source);
+    const pass = startGenrePass({
+      db,
+      classifier: createGenreClassifier({
+        db,
+        sources,
+        queues: createGenreHostQueues({ sleep: async () => {} }),
+      }),
+      sources: versions,
+      streamedSongs: () => new Map(),
+      enabled: () => true,
+      idle: () => true,
+      edited: ({ trackIds }) => told.push(trackIds.toSorted((a, b) => a - b)),
+    });
+    const version = genreClassificationVersion(versions);
+    for (let turn = 0; turn < 500; turn++) {
+      if (pendingGenreTracks(db, version, { limit: 1 }).length === 0) break;
+      await new Promise((resolve) => setTimeout(resolve, 1));
+    }
+    await pass.stop();
+    return told;
+  };
+
+  test("a batch tells once of every song whose genre changed, and nothing the next time", async () => {
+    const db = await openTestDatabase();
+    const [, pop, rock] = ["Grunge", "Pop", "Rock"].map((genre, at) =>
+      addTrack(db, { title: `Song ${at}`, artist: ARTIST.name, genre }),
+    );
+    const { sources } = sourcesOf({ apple: appleAnswer(["Synthpop"]) });
+    assert.deepEqual(await passOver(db, sources), [[pop, rock]]);
+    // Decided again under other rules, to the same genres.
+    db.run(sql`UPDATE track_genre_decisions SET rules = 'older'`);
+    assert.deepEqual(await passOver(db, sources), []);
+    // A genre that goes is told too.
+    db.run(sql`UPDATE track_genre_decisions SET rules = 'older'`);
+    db.run(sql`DELETE FROM genre_source_answers`);
+    assert.deepEqual(await passOver(db, sourcesOf({}).sources), [[pop, rock]]);
+  });
+
+  test("a genre beside the broad one the pass wrote is told when it changes", async () => {
+    const db = await openTestDatabase();
+    const id = addTrack(db, { title: "Night Drive", artist: ARTIST.name });
+    const { sources } = sourcesOf({ apple: appleAnswer(["Rock"]) });
+    assert.deepEqual(await passOver(db, sources), [[id]]);
+    assert.equal(genreOf(db, id), "Rock");
+    keepGenreArtistAnswer(db, { catalogue: "deezer", id: ARTIST.id }, wikidataAnswer(["grunge"]));
+    assert.deepEqual(besideOf(db, id), [null, false]);
+    db.run(sql`UPDATE track_genre_decisions SET rules = 'older'`);
+    const told = await passOver(db, sources);
+    assert.equal(genreOf(db, id), "Rock");
+    assert.deepEqual(besideOf(db, id), ["Grunge", false]);
+    assert.deepEqual(told, [[id]]);
+  });
+});

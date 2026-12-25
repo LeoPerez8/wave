@@ -15,6 +15,7 @@ import {
   shownGenresOf,
   sortKey,
   storedGenres,
+  type BesideGenre,
   type CatalogueArtist,
   type GenreDecision,
   type GenreRecording,
@@ -243,11 +244,12 @@ export interface TrackGenreDecision {
   readonly replacesTag?: boolean;
 }
 
+/** Keeps [decision] for the song [trackId]; whether the genre beside its own genres changed. */
 const keepBeside = (
   db: LibraryDatabase,
   trackId: number,
   { recording, rules, beside, replacesTag = false }: TrackGenreDecision,
-): void => {
+): boolean => {
   const own =
     db.get<{ own: string | null }>(sql`SELECT ${ownGenresSql(sql`${trackId}`)} AS own`)?.own ??
     null;
@@ -261,31 +263,40 @@ const keepBeside = (
     origin: beside?.origin ?? null,
     replacesTag,
   };
-  const before = trackGenreDecision(db, trackId)?.genreKey ?? null;
+  const stored = trackGenreDecision(db, trackId);
+  // A row about other genres than the song has now said nothing.
+  const before = stored?.own === own ? stored : null;
   // First, so the song is listed under it as the decision is kept (`genre_order`'s triggers).
   if (beside !== null) genreNamed(db, beside.genre);
   db.insert(trackGenreDecisions)
     .values({ trackId, ...row })
     .onConflictDoUpdate({ target: trackGenreDecisions.trackId, set: row })
     .run();
-  if (before !== null && before !== row.genreKey) dropUnusedGenres(db, sql`key = ${before}`);
+  const former = stored?.genreKey ?? null;
+  if (former !== null && former !== row.genreKey) dropUnusedGenres(db, sql`key = ${former}`);
+  const kept = before?.genre ?? null;
+  return (
+    kept !== row.genre ||
+    (kept !== null &&
+      (before!.confirmed !== row.confirmed || before!.replacesTag !== row.replacesTag))
+  );
 };
 
 /**
  * Keeps what is decided for the Library song [trackId], whose file has a genre tag of its own. The
  * tag stays as it is, and the song is linked to no recording, whose classification is about the
- * copies without a tag.
+ * copies without a tag. Gives whether the genre beside the tag changed.
  */
 export const keepTaggedTrackDecision = (
   db: LibraryDatabase,
   trackId: number,
   decision: TrackGenreDecision,
-): void =>
+): boolean =>
   db.transaction((tx) => {
     // Deleted while its classification was under way.
-    if (trackGenres(tx, trackId) === null) return;
+    if (trackGenres(tx, trackId) === null) return false;
     forgetTrackGenreCopies(tx, [trackId]);
-    keepBeside(tx, trackId, decision);
+    return keepBeside(tx, trackId, decision);
   });
 
 /** The recording [copy] was classified under, linked to it or not, or null. */
@@ -400,7 +411,8 @@ const confirmedOf = (
  * confirms them, they are taken off again. A file tag and the listener's choice are never touched.
  * [beside], the genre those copies have beside their own, is kept per song.
  * Gives every copy of the recording when what the Library and the mixes read of it changed (a
- * written genre, a stream's confirmed genres or a hint), else none.
+ * written genre, a stream's confirmed genres or a hint), else the Library copies whose genre beside
+ * their own changed.
  */
 export const keepGenreClassification = (
   db: LibraryDatabase,
@@ -422,6 +434,7 @@ export const keepGenreClassification = (
     const shown = shownGenresOf(decision);
     let kept: string[] | null = null;
     let written = false;
+    const besideChanged: string[] = [];
     for (const trackId of genreCopiesApart(linked).trackIds) {
       const own = trackGenres(tx, trackId);
       if (own === null) {
@@ -441,7 +454,8 @@ export const keepGenreClassification = (
         fileTrackUnder(tx, trackId, []);
         written = true;
       }
-      keepBeside(tx, trackId, { recording, rules: version, beside });
+      if (keepBeside(tx, trackId, { recording, rules: version, beside }))
+        besideChanged.push(trackGenreCopy(trackId));
     }
     const style = decision.genres.map((genre) => genreStyle(genre)).find((found) => found != null);
     const row = {
@@ -463,7 +477,7 @@ export const keepGenreClassification = (
       written ||
       !sameGenres(hintsOf(before), hintsOf(row)) ||
       !sameGenres(confirmedOf(before), confirmedOf(row));
-    return changed ? linked : [];
+    return changed ? linked : besideChanged;
   });
 
 /** The most Library songs a recording's genre hints read. */
@@ -692,6 +706,40 @@ export const readGenreHints = (stored: string | null): string[] => {
   return Array.isArray(genres)
     ? genres.filter((genre): genre is string => typeof genre === "string")
     : [];
+};
+
+/**
+ * The precise genre beside the tag of the Library song whose id is [trackId] (a column or a value),
+ * as a SQL expression `readBesideGenre` reads; null for none. A row decided for other genres than
+ * the song has now is stale and isn't read; an untagged song's probable genre is its hint instead
+ * (`trackGenreHintsColumn`).
+ */
+export const besideGenreColumn = (trackId: SQL): SQL =>
+  sql`(SELECT json_array(d.genre, d.confirmed, d.replaces_tag) FROM track_genre_decisions d
+    WHERE d.track_id = ${trackId} AND d.genre IS NOT NULL AND d.own = ${ownGenresSql(trackId)})`;
+
+/** A `besideGenreColumn` value as Core reads it. */
+export const readBesideGenre = (stored: string | null): BesideGenre | null => {
+  if (stored === null) return null;
+  const [genre, confirmed, replacesTag] = JSON.parse(stored) as [string, number, number];
+  return { genre, confirmed: confirmed === 1, replacesTag: replacesTag === 1 };
+};
+
+/** [songs] with the precise genre each has beside its tag, in one read: for what ranks and picks. */
+export const withBesideGenres = <S extends { readonly id: number }>(
+  db: LibraryDatabase,
+  songs: readonly S[],
+): (S & { readonly besideGenre?: BesideGenre })[] => {
+  if (songs.length === 0) return [];
+  const rows = db.all<{ id: number; beside: string }>(
+    sql`SELECT * FROM (SELECT value AS id, ${besideGenreColumn(sql`value`)} AS beside
+      FROM json_each(${JSON.stringify(songs.map((song) => song.id))})) WHERE beside IS NOT NULL`,
+  );
+  const besides = new Map(rows.map((row) => [row.id, readBesideGenre(row.beside)]));
+  return songs.map((song) => {
+    const besideGenre = besides.get(song.id);
+    return besideGenre == null ? song : { ...song, besideGenre };
+  });
 };
 
 /**

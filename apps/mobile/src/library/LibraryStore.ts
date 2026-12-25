@@ -87,7 +87,7 @@ import {
   selectUnkeyedReleaseVideos,
 } from "@wave/client/db/releaseDates";
 import { streamGenres, streamedSongGenres } from "@wave/client/db/streamedGenres";
-import { streamGenreHints } from "@wave/client/db/genreClassifications";
+import { streamGenreHints, withBesideGenres } from "@wave/client/db/genreClassifications";
 import {
   confirmedTrackGenre,
   type ConfirmedTrackGenreOptions,
@@ -129,7 +129,13 @@ import {
   type FollowReleaseCache,
 } from "@wave/client/db/followReleases";
 import { keyPlaylistMatchTitles, playlistEntriesKeyed } from "@wave/client/db/playlistMatchTitles";
-import type { ArtworkPalette, FollowRelease, LeavingSong, PublicOrbitTrack } from "@wave/core";
+import type {
+  ArtworkPalette,
+  BesideGenre,
+  FollowRelease,
+  LeavingSong,
+  PublicOrbitTrack,
+} from "@wave/core";
 import type { FollowedArtist, FollowLevel } from "@wave/core";
 import {
   selectFollow,
@@ -2295,6 +2301,10 @@ export class LibraryStore extends Context.Service<
     ) => Effect.Effect<ReturnType<typeof mixPlaylistedRowsOf>, LibraryStoreError>;
     /** The whole candidate catalog, and its radios, each as one page. */
     readonly mixCatalog: Effect.Effect<ReturnType<typeof mixCatalog>, LibraryStoreError>;
+    /** [songs] with the precise genre each has beside its tag, for Magic Queue to weigh. */
+    readonly withBesideGenres: <S extends { readonly id: number }>(
+      songs: readonly S[],
+    ) => Effect.Effect<readonly (S & { readonly besideGenre?: BesideGenre })[], LibraryStoreError>;
     readonly streamedSongGenres: (
       videoIds: readonly string[],
     ) => Effect.Effect<ReturnType<typeof streamedSongGenres>, LibraryStoreError>;
@@ -4011,6 +4021,8 @@ const make = Effect.gen(function* () {
         mixPlaylistedRowsOf(db, playlistIds),
       ),
     mixCatalog: attempt("read Home's mix catalog", (db) => mixCatalog(db)),
+    withBesideGenres: (songs) =>
+      attempt("read the genres beside songs' tags", (db) => withBesideGenres(db, songs)),
     streamedSongGenres: (videoIds) =>
       attempt("read streamed song genres", (db) => streamedSongGenres(db, videoIds)),
     streamGenreHints: (videoIds) =>
