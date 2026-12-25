@@ -232,12 +232,21 @@ test("the taste revision moves only for what the taste reads", async () => {
           sql`UPDATE artists SET artwork_hash = NULL WHERE id = (SELECT min(id) FROM artists)`,
         ),
     };
+    const decide = (genre: string | null, rules: string) =>
+      fixture.db.run(sql`INSERT INTO track_genre_decisions
+          (track_id, recording, rules, own, genre_key, genre, confirmed, replaces_tag)
+        VALUES (${track}, 'a recording', ${rules}, 'Rock', ${genre}, ${genre}, 1, 0)
+        ON CONFLICT (track_id) DO UPDATE SET rules = excluded.rules, own = excluded.own,
+          genre_key = excluded.genre_key, genre = excluded.genre, confirmed = excluded.confirmed,
+          replaces_tag = excluded.replaces_tag`);
+    unrelated["a song decided with no genre beside its tag"] = () => decide(null, "rules 1");
     for (const [name, write] of Object.entries(unrelated)) {
       const before = revision();
       write();
       assert.equal(revision(), before, name);
     }
     const taste: Record<string, () => void> = {
+      "a genre beside a song's tag": () => decide("Nu Metal", "rules 1"),
       "a play starting": () => runTestSync(store.recordPlay(ongoing(track, fixture.now, 0))),
       "a play ending": () =>
         runTestSync(

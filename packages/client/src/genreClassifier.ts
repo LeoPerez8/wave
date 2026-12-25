@@ -623,7 +623,10 @@ export interface GenreCopy {
 export interface GenreBatch {
   /** Every artist name in the Library (`libraryArtistNames`), read at most once a batch. */
   readonly libraryArtists: () => readonly string[];
-  /** The copies whose written genre, confirmed genres or hints a classification changed. */
+  /**
+   * The copies whose written genre, confirmed genres, hints or genre beside their own a
+   * classification changed.
+   */
   readonly edited: Set<string>;
 }
 
@@ -711,7 +714,8 @@ export const createGenreClassifier = (options: GenreClassifierOptions): GenreCla
         );
         if (ask.length === 0 && beside === null) {
           const rules = versionOf(false);
-          keepTaggedTrackDecision(db, trackId, { recording: key, rules, beside });
+          if (keepTaggedTrackDecision(db, trackId, { recording: key, rules, beside }))
+            batch.edited.add(copy);
           return decision;
         }
       }
@@ -782,7 +786,8 @@ export const createGenreClassifier = (options: GenreClassifierOptions): GenreCla
       const { decision, beside, replacesTag } = classifyGenre(known(), versions);
       const rules = versionOf(incomplete);
       if (trackId !== null && fileTag.length > 0) {
-        keepTaggedTrackDecision(db, trackId, { recording: key, rules, beside, replacesTag });
+        const kept = { recording: key, rules, beside, replacesTag };
+        if (keepTaggedTrackDecision(db, trackId, kept)) batch.edited.add(copy);
         return decision;
       }
       const edited = keepGenreClassification(db, key, [copy], decision, rules, now(), beside);
@@ -816,8 +821,8 @@ export interface GenrePassOptions {
   /** How long the pass waits before it looks again whether the app is idle. */
   readonly idleCheckMs?: number;
   /**
-   * Hears, once per batch, the Library songs and streams whose written genre, confirmed genres or
-   * hints changed: what the Library and the mixes read again.
+   * Hears, once per batch, the Library songs and streams whose written genre, confirmed genres,
+   * hints or genre beside their own changed: what the Library and the mixes read again.
    */
   readonly edited?: (edited: GenresEdited) => void;
   /** Hears an error that stopped a round, for the log. */

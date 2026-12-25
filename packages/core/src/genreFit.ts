@@ -53,7 +53,7 @@ export const genreFit = (
           return profile == null || profile.size === 0 ? [] : [profile];
         });
   // A hint never makes a song differ on its own: it only clears one that fits the seed.
-  const hints = own.length > 0 ? [] : weights.filter((genre) => genre.hint);
+  const hints = weights.filter((genre) => genre.hint);
   const closest = Math.max(
     0,
     ...[...profiles, ...hints.map((genre) => new Map([[genre.key, 1]]))].map((profile) =>

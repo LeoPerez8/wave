@@ -5,9 +5,11 @@
  */
 import { GENRE_FITS, type GenreFit } from "./genreFit.ts";
 import {
+  BESIDE_TAGS,
   MAGIC_QUEUE_CONTEXT,
   MAGIC_STARTS,
   magicPlaySignal,
+  type BesideTag,
   type MagicPick,
   type MagicSession,
   type MagicStartedFrom,
@@ -43,7 +45,7 @@ export const magicOpenedBy = (session: MagicSession, trackId: string): MagicSess
   ...session,
   picks: {
     ...session.picks,
-    [trackId]: { at: "first", fit: session.picks?.[trackId]?.fit ?? "unknown" },
+    [trackId]: { fit: "unknown", ...session.picks?.[trackId], at: "first" },
   },
 });
 
@@ -70,6 +72,7 @@ export const magicPlay = (
     at: pick.at,
     source: parseTrackId(play.trackId)?.kind === "yt" ? "stream" : "file",
     fit: pick.fit,
+    ...(pick.beside === undefined ? {} : { beside: pick.beside }),
   };
 };
 
@@ -83,25 +86,26 @@ const endingOf = (end: PlayEnd): MagicPlayReport["ending"] => {
 
 /** The app log's line for [play], which ended as [end] says. */
 export const magicPlayLine = (
-  { start, at, source, fit }: MagicPlay,
+  { start, at, source, fit, beside }: MagicPlay,
   isNew: boolean,
   end: PlayEnd,
 ): string => {
   const place = typeof at === "string" ? `place=${at}` : `batch=${at.batch} place=${at.place}`;
   const seconds = Math.floor(end.play.listenedMs / 1000);
+  const genre = beside === undefined ? `genre=${fit}` : `genre=${fit} beside=${beside}`;
   // not UI text: the app log's line
-  return `Magic Queue play: start=${start} ${place} source=${source} new=${isNew ? "yes" : "no"} genre=${fit} end=${endingOf(end)} heard=${seconds}s`;
+  return `Magic Queue play: start=${start} ${place} source=${source} new=${isNew ? "yes" : "no"} ${genre} end=${endingOf(end)} heard=${seconds}s`;
 };
 
 const LINE = new RegExp(
-  `Magic Queue play: start=(${MAGIC_STARTS.join("|")}|unknown) (?:place=(first|stand-in)|batch=(\\d+) place=(\\d+)) source=(file|stream) new=(yes|no) genre=(${GENRE_FITS.join("|")}) end=(${ENDINGS.join("|")}) heard=(\\d+)s\\s*$`,
+  `Magic Queue play: start=(${MAGIC_STARTS.join("|")}|unknown) (?:place=(first|stand-in)|batch=(\\d+) place=(\\d+)) source=(file|stream) new=(yes|no) genre=(${GENRE_FITS.join("|")})(?: beside=(${BESIDE_TAGS.join("|")}))? end=(${ENDINGS.join("|")}) heard=(\\d+)s\\s*$`,
 );
 
 /** The play a log's [line] tells of (`magicPlayLine`), or null for any other line. */
 export const parseMagicPlayLine = (line: string): MagicPlayReport | null => {
   const match = LINE.exec(line);
   if (match === null) return null;
-  const [, start, only, batch, place, source, isNew, fit, ending, seconds] = match;
+  const [, start, only, batch, place, source, isNew, fit, beside, ending, seconds] = match;
   return {
     start: start as MagicPlayReport["start"],
     at:
@@ -111,6 +115,7 @@ export const parseMagicPlayLine = (line: string): MagicPlayReport | null => {
     source: source as MagicPlayReport["source"],
     isNew: isNew === "yes",
     fit: fit as GenreFit,
+    ...(beside === undefined ? {} : { beside: beside as BesideTag }),
     ending: ending as MagicPlayReport["ending"],
     seconds: Number(seconds),
   };
@@ -139,6 +144,8 @@ export interface MagicPlaySummary {
   readonly byPlace: readonly NamedRates[];
   /** Of the songs a batch ranked: no ranking weighed a stand-in. */
   readonly byGenreFit: readonly NamedRates[];
+  /** Of the same songs, those weighed by the precise genre beside their tag, and the others. */
+  readonly byBesideTag: readonly NamedRates[];
   readonly firstByStart: readonly NamedRates[];
 }
 
@@ -187,6 +194,13 @@ export const magicPlaySummary = (plays: readonly MagicPlayReport[]): MagicPlaySu
     ],
     byGenreFit: GENRE_FITS.flatMap((fit) =>
       group(recommended, fit, (play) => placeOf(play) !== null && play.fit === fit),
+    ),
+    byBesideTag: [...BESIDE_TAGS, "none"].flatMap((name) =>
+      group(
+        recommended,
+        name,
+        (play) => placeOf(play) !== null && (play.beside ?? "none") === name,
+      ),
     ),
     firstByStart: ratesByStart(plays.filter((play) => play.at === "first")),
   };
