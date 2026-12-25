@@ -69,6 +69,15 @@ on it. The ticket must stand alone: the item, the numbers that may be published,
 `tried`, and the bar to pass. That bar is a gain above the definition's `score.noise` with no
 guard metric worse by more than its own noise.
 
+**Starting a worker** is the same for `fix-now`, `alarm`, `cover` and `improve`: launch one new
+top-level chat with `t3_thread_launch` in this project, full access, in a worktree based on
+`origin/main` (`startFromOrigin`). The scheduled task's prompt names the account, model and effort.
+Title it like the ticket, with its number, and link the ticket to it with `link_issue`. Its message:
+
+> Use the implement skill on GitHub issue #<n>, then follow "The worker" in docs/agents/loops.md.
+> The loop is <loop> and this round's action is <action>. <`emergency` or `acceptance`, word for
+> word, when the action is `fix-now` or `alarm`.> Reply to the owner in Brazilian Portuguese.
+
 ### An alarm
 
 Each alarm has one ticket, whether or not another PR of the loop is open:
@@ -87,16 +96,17 @@ Always give the score with its coverage: "91, valid for 82% of use", never "91".
 
 ## Limits
 
-- One open PR per loop, besides those of a hard limit or an alarm, and one loop PR merging at a time across all loops: check
-  `gh pr list --label loop` before merging.
+- One open PR per loop, besides those of a hard limit or an alarm, and one loop PR merging at a
+  time across all loops: check `gh pr list --label loop` before merging.
 - One round a night. A second run on the same UTC day replaces the first in the counts.
 - Two hours for the round and its worker together, or fewer if `hours` says so. When time runs
-  out, push what is done, record it and stop.
+  out, push what is done, record it and stop. The worker of a hard limit goes on until the cost has
+  stopped.
 - After three rounds in a row that tried something without a gain, the loop pauses. A round counts
   when its attempt was discarded, rejected or reverted, and when it said `cover` or `improve` and
-  no attempt was recorded before the next one. A round with nothing to do, an alarm or
-  one that only observed never counts. A merged
-  PR (`accepted` or `corrected`) restarts the count. A paused loop still measures and still acts on
+  no attempt was recorded before the next one. A round with nothing to do, or one that only
+  observed, never counts. An alarm's round counts only if its attempt was discarded, rejected or
+  reverted. A merged PR (`accepted` or `corrected`) restarts the count. A paused loop still measures and still acts on
   a hard limit or an alarm. Only the owner resumes it: `node scripts/loops/round.ts <loop> --resume`.
 - Speed measurements use the existing one-at-a-time queue (`docs/agents/emulator-checks.md`).
 

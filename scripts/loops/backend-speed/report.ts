@@ -11,6 +11,8 @@ const MIN_REQUESTS = 100;
 const NO_OPERATIONS_YET = DAY / 4;
 /** How far before the month to look for the last size of a bucket with no row in it yet. */
 const EARLIER_SIZES = 7 * DAY;
+/** How long a bucket may go without a row before it counts as deleted. */
+const LATE_SIZES = 3 * DAY;
 
 /** Where a Worker's CPU becomes a problem, below its alarm in definition.json. */
 const CPU_LINE = { p99Ms: 6, slowestMs: 10 };
@@ -137,6 +139,9 @@ const storageUsage = (rows: Rows<"storage">, start: number, daysInMonth: number)
   const inOrder = [...days].sort(([a], [b]) => a.localeCompare(b));
   for (const [day, sizes] of inOrder) {
     for (const [bucket, size] of sizes) buckets.set(bucket, { ...size, day });
+    // Days without a row are no lag but a deleted bucket, whose size stops counting.
+    for (const [bucket, size] of buckets)
+      if (Date.parse(day) - Date.parse(size.day) > LATE_SIZES) buckets.delete(bucket);
     if (Date.parse(day) >= start) totals.push(sum([...buckets.values()].map(({ gb }) => gb)));
   }
   const today = sum([...buckets.values()].map(({ gb }) => gb));
@@ -233,7 +238,7 @@ const flatten = (value: object, path = ""): Record<string, number> =>
     Object.entries(value).flatMap(([key, each]) =>
       typeof each === "number"
         ? [[path + key, each]]
-        : Object.entries(flatten(each as object, `${path}${key}.`)),
+        : Object.entries(flatten((each ?? {}) as object, `${path}${key}.`)),
     ),
   );
 
@@ -342,7 +347,7 @@ export const backendReport = ({
     name,
     ...deployed(answers.deployments[name], now - DAY),
   }));
-  for (const { name, newest, unclean } of windows) {
+  for (const { name, newest, versions, unclean } of windows) {
     if (newest !== null) metrics[deployMetric(name)] = Math.floor(newest / 1000);
     if (workers[name] === undefined) {
       unmeasured(`${name} P99`);
@@ -354,7 +359,8 @@ export const backendReport = ({
     const thin = count < MIN_REQUESTS ? `${count} requests, needs ${MIN_REQUESTS}` : null;
     const metric = `${name} P99 (ms)`;
     if (thin === null) metrics[metric] = p99;
-    const waits = thin ?? unclean;
+    // With the deploys unread nobody knows if the window is clean, and an alarm may not wait on that.
+    const waits = thin ?? (versions.length > 1 ? unclean : null);
     if (waits !== null) unjudged[metric] = waits;
     measured(`${name} P99`, p99, CPU_LINE.p99Ms, count, { unreliable: unclean });
     // One slow request is one, however few there were. A fast day needs enough of them.

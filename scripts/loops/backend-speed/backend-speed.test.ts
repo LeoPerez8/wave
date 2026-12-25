@@ -403,8 +403,11 @@ test("a failed read of cron runs, deploys or routes hides only what needs it", (
   const deploys = decide(
     report({ ...over, deployments: { ...quiet.deployments, "wave-sync": null } }),
   );
-  assert.deepEqual(deploys.alarmsReached, ["wave-updates P99 (ms) is 9, over 8"]);
-  assert.match(deploys.unjudged["wave-sync P99 (ms)"] ?? "", /couldn't be read/);
+  // An alarm doesn't wait on deploys nobody could read.
+  assert.deepEqual(deploys.alarmsReached, [
+    "wave-sync P99 (ms) is 9, over 8",
+    "wave-updates P99 (ms) is 9, over 8",
+  ]);
   const routes = decide(report({ ...over, inCode: null, failures: ["routes: changed"] }));
   assert.equal(routes.alarmsReached.length, 2);
   assert.match(decide(report({ inCode: null, failures: ["routes: changed"] })).reason, /changed/);
@@ -468,6 +471,21 @@ test("a bucket with no row for the newest day keeps its last known size", () => 
     report({ storage: [...hole, stored(10, "small", 1.5)] }, now).metrics["R2 storage (GB-month)"],
     10.5,
   );
+});
+
+test("a bucket without a row for over three days was deleted, and is no emergency", () => {
+  const gone = [1, 2, 3].map((day) => stored(day, "gone", 30));
+  assert.equal(
+    decide(report({ storage: [...steady(1), ...gone] })).metrics["r2.storage_gb_today"],
+    1,
+  );
+  const late = Array.from({ length: 7 }, (_, i) => stored(i + 1, "late", 30));
+  assert.equal(decide(report({ storage: [...steady(1), ...late] })).action, "fix-now");
+});
+
+test("a size Cloudflare gives without its object count still counts", () => {
+  const rows = steady(12).map((row) => ({ ...row, max: { ...row.max, objectCount: null } }));
+  assert.equal(decide(report({ storage: rows as never })).action, "fix-now");
 });
 
 test("a new month starts from the sizes the last one ended with", () => {
