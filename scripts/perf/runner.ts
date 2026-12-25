@@ -173,10 +173,11 @@ const QUIET_POLL_MS = 1000;
 const QUIET_SPAN_POLLS = 3;
 
 /**
- * How long a touch's target may take to show up. The idle wait before a touch covers a slow
- * launch; with no idle wait (--during-work), Home can still be drawing its tabs (#2467).
+ * How long a touch's target may take to show up, before the touch is timed. The idle wait before
+ * it covers a slow launch, but beside other work the UI dump itself fails several times in a row
+ * (#2691); with no idle wait (--during-work), Home can still be drawing its tabs (#2467).
  */
-const FIND_ATTEMPTS = 3;
+const FIND_ATTEMPTS = 12;
 const FIND_ATTEMPTS_WITHOUT_IDLE_WAIT = 30;
 
 /** How many times a read-only run plays a step another app keeps getting into. */

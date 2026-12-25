@@ -166,8 +166,10 @@ export const hsvToHex = ({ h, s, v }: Hsv): string => {
 };
 
 /** A `#rrggbb` colour as HSV; a grey has hue 0. */
-export const hexToHsv = (hex: string): Hsv => {
-  const [r, g, b] = parseHex(hex);
+export const hexToHsv = (hex: string): Hsv => rgbToHsv(parseHex(hex));
+
+/** An sRGB colour (channels 0 to 1) as HSV; a grey has hue 0. */
+export const rgbToHsv = ([r, g, b]: readonly [number, number, number]): Hsv => {
   const max = Math.max(r, g, b);
   const range = max - Math.min(r, g, b);
   let h = 0;

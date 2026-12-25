@@ -35,8 +35,8 @@ const { Freeze } = createRequire(
   createRequire(import.meta.url).resolve("react-native-screens/package.json"),
 )("react-freeze") as { Freeze: ComponentType<{ freeze: boolean; children?: ReactNode }> };
 
-/** Whether the list's screen is in sight, and the reactions Reanimated runs each UI frame. */
-const phone: { inSight: boolean; reactions: (() => void)[] } = { inSight: true, reactions: [] };
+/** The reactions Reanimated runs each UI frame. */
+const phone: { reactions: (() => void)[] } = { reactions: [] };
 Object.assign(globalThis, { __listDragPhone: phone });
 
 const SCREEN = 800;
@@ -82,9 +82,6 @@ const [{ useListDrag }] = await loadWithStubs<[typeof import("./listDrag.ts")]>(
       export const impactAsync = async () => {};
       export const ImpactFeedbackStyle = { Light: "light" };
     `),
-    "@/lib/screenSight": stubModule(
-      `export const useScreenSight = () => ({ visible: () => globalThis.__listDragPhone.inSight });`,
-    ),
     "@/catalog/grid": stubModule(`export const CELL = 8; export const grid = { row: 64 };`),
     "@/motion/handleHold": stubModule(
       `export const handleHold = { activateAfterLongPress: 300, minDistance: 0 };`,
@@ -106,9 +103,11 @@ const OPENS_AT = 56;
 
 const LIST: Parameters<typeof useListDrag>[0]["cells"] = { columns: 1, width: 0, height: ROW };
 
-const mountList = (count: number, { hidden = false, boundary = 0, cells = LIST } = {}) => {
+const mountList = (
+  count: number,
+  { hidden = false, boundary = 0, cells = LIST, above = 0 } = {},
+) => {
   frames = [];
-  phone.inSight = !hidden;
   const renders: Drag[] = [];
   const moves: number[][] = [];
   function List() {
@@ -118,6 +117,8 @@ const mountList = (count: number, { hidden = false, boundary = 0, cells = LIST }
         cells,
         bottomInset: 0,
         initialOffset: OPENS_AT,
+        above,
+        inSight: !hidden,
         boundary,
         move: (from, to) => {
           moves.push([from, to]);
@@ -156,6 +157,25 @@ test("a first mount draws the screen's rows, then the screen below in one more r
     assert.deepEqual(list.renders.at(-1)!.indices, upTo((SCREEN * 2) / ROW));
   } finally {
     list.unmount();
+  }
+});
+
+test("the first commit leaves out the rows that the screen's head pushes under its bottom edge", async () => {
+  // A row that starts on screen counts, however little of it shows.
+  for (const [above, rows] of [
+    [ROW * 2, 8],
+    [ROW * 2 - 1, 9],
+    [SCREEN * 2, 1],
+  ] as const) {
+    const list = mountList(60, { above });
+    try {
+      assert.deepEqual(list.renders.at(-1)!.indices, upTo(rows), `${above} dp above`);
+      await paint();
+      assert.equal(list.renders.length, 2);
+      assert.deepEqual(list.renders.at(-1)!.indices, upTo((SCREEN * 2) / ROW));
+    } finally {
+      list.unmount();
+    }
   }
 });
 
@@ -315,7 +335,6 @@ test("a list built out of sight mounts whole, so the tap that shows it adds no r
     assert.deepEqual(list.renders[0]!.indices, whole);
     list.freeze(true);
     await paint();
-    phone.inSight = true;
     list.freeze(false);
     const shown = list.renders.length;
     assert.deepEqual(list.renders.at(-1)!.indices, whole);
