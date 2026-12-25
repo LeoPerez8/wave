@@ -945,7 +945,10 @@ export const restoreSavedInk = (
   const place = before[SAVED_FIELD[group]].findIndex((entry) => entry === colour);
   if (colour === null || place < 0 || saved.includes(colour) || saved.length >= MAX_SAVED_INKS)
     return choice;
-  const restored = { ...choice, [SAVED_FIELD[group]]: saved.toSpliced(place, 0, colour) };
+  const restored = {
+    ...choice,
+    [SAVED_FIELD[group]]: [...saved.slice(0, place), colour, ...saved.slice(place)],
+  };
   // Removing the colour in use left it on the custom swatch, in place of the one kept there.
   const custom = customSwatchColour(choice, group);
   const swatch = custom === colour ? (before[UNSAVED_FIELD[group]] ?? custom) : custom;
