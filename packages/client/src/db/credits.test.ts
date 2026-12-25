@@ -15,11 +15,13 @@ import type { IndexedTrack } from "../types.ts";
 import { selectArtistDetail, selectArtists } from "./artists.ts";
 import { libraryCounts } from "./counts.ts";
 import {
+  creditRuleChanged,
   creditSplits,
   readLibraryCredits,
   warmCreditSplitsSteps,
   type CreditSplits,
 } from "./credits.ts";
+import { desktopScanIndex } from "./desktopScan.ts";
 import { selectLinkRows } from "./links.ts";
 import { removeTracks, saveBatch } from "./save.ts";
 import * as schema from "./schema.ts";
@@ -432,11 +434,65 @@ describe("credits", () => {
     );
   });
 
-  test("a downloaded YT Music collaboration whose artists have no other song stays one artist", () => {
+  test("a downloaded YT Music collaboration files under each of its artists with no other song", () => {
     scan(creepin);
     assert.deepEqual(
       selectArtists(db, {}).map((row) => row.name),
-      ["Metro Boomin, The Weeknd & 21 Savage"],
+      ["Metro Boomin", "The Weeknd", "21 Savage"],
+    );
+  });
+
+  test("the update that changed how credits split has the next scan re-file the Library", async () => {
+    db = await openTestDatabase({ through: "0111_genre_pairs" });
+    splits = creditSplits((known) => {
+      const split = creditSplitter(known);
+      return (credit) => (credit === "Ana, Bia" ? ["Ana, Bia"] : split(credit));
+    });
+    scan({ title: "Duet", artist: "Ana, Bia", album: "Duet" });
+    assert.equal(readLibraryCredits(db).verified, true);
+
+    await migrateTestDatabase(db);
+    assert.equal(readLibraryCredits(db).verified, false);
+    const desktop = desktopScanIndex(db, "linux");
+    desktop.finish();
+    assert.deepEqual(
+      selectArtists(db, {}).map((row) => row.name),
+      ["Ana", "Bia"],
+    );
+    assert.equal(readLibraryCredits(db).verified, true);
+  });
+
+  test("a deleted song credited to a list, from before lists split, counts for each of its artists", async () => {
+    db = await openTestDatabase({ through: "0111_genre_pairs" });
+    splits = creditSplits((known) => {
+      const split = creditSplitter(known);
+      return (credit) => (credit === "Ana, Bia" ? ["Ana, Bia"] : split(credit));
+    });
+    scan({ title: "Duet", artist: "Ana, Bia", album: "Duet" });
+    const { id } = db.get<{ id: number }>(sql`SELECT id AS "id" FROM tracks`)!;
+    db.run(sql`INSERT INTO play_events (track_id, started_at, listened_ms, duration_ms, end_reason, counted)
+      VALUES (${id}, 1, 180000, 180000, 'completed', 1)`);
+    db.run(
+      sql`UPDATE play_events SET song_id = (SELECT song_id FROM song_files WHERE track_id = ${id})`,
+    );
+    removeTracks(db, splits, ["/Music/Duet/Duet.mp3"]);
+    scan({ title: "Other", artist: "Ana", album: "Other" });
+    await migrateTestDatabase(db);
+    // The phone reads the credits ahead of the scan, which finds every link right.
+    splits = creditSplits();
+    const warming = warmCreditSplitsSteps(splits, readLibraryCredits(db));
+    while (warming.next().done !== true);
+    scan({ title: "Another", artist: "Ana", album: "Other" });
+    assert.equal(creditRuleChanged(db), false);
+    const plays = () =>
+      artistPlayTotals(creditedPlayTotals(db, { from: null, to: 10 })).map((row) => [
+        row.sortKey,
+        row.countedPlays,
+      ]);
+    assert.deepEqual(plays(), [["ana", 1]]);
+    assert.deepEqual(
+      db.all(sql`SELECT artist_key AS "key" FROM song_artists ORDER BY song_id, position LIMIT 2`),
+      [{ key: "ana" }, { key: "bia" }],
     );
   });
 

@@ -472,14 +472,15 @@ const scanFolders = (roots: readonly string[]) =>
             })(),
             startupTurnEffect,
           );
-    yield* finishScanIndex(store, missingPaths, startupTurnEffect);
+    const refiled = yield* finishScanIndex(store, missingPaths, startupTurnEffect);
     yield* forgetSkippedFiles(store, skippedGone, startupTurnEffect);
     yield* startupTurnEffect;
     yield* store.markScanned(roots, startedAt);
     // Songs whose files are gone left the Library: every screen drops them now, hidden ones too.
     // A folder's first scan that found nothing has Music folders show it scanned ("0 songs").
     // A rescan that changed nothing (the usual return to Wave) has nobody re-read anything.
-    if (end.announce === "removed") bumpLibraryVersion({ kind: "tracks" });
+    // The first scan after an update that splits credits anew changes everyone's artists.
+    if (end.announce === "removed" || refiled) bumpLibraryVersion({ kind: "tracks" });
     else if (end.announce === "added")
       bumpLibraryVersion(...scanAddedChanges(savedTrackIds, linked));
     else if (end.announce === "scanned" || linked > 0) {
