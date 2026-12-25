@@ -53,8 +53,8 @@ export type Job = {
   readonly steps: readonly { readonly name: string; readonly conclusion: string | null }[];
 };
 
-/** Every CI run repeats its other jobs' failures in this one. */
-const SUMMARY_JOB = "PR checks";
+/** The jobs that fail because another one did. */
+const FOLLOWS = /^(?:PR checks|Checks|bundle-gate)$| \/ Release gate$/;
 
 /** The groups of runs that may hold a false failure: one commit, failed and then passed. */
 export const suspects = (runs: readonly Run[]): Run[][] =>
@@ -94,7 +94,7 @@ export const falseFailures = (
       const step = job.steps.find(({ conclusion }) => conclusion === "failure")?.name;
       return { job, name: [workflow, job.name, step].filter(Boolean).join(" › ") };
     });
-  const others = found.filter(({ job }) => job.name !== SUMMARY_JOB);
+  const others = found.filter(({ job }) => !FOLLOWS.test(job.name));
   return others.length > 0 ? others : found;
 };
 

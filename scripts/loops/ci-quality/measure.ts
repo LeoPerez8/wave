@@ -207,7 +207,11 @@ const readActions = async () => {
       for (const run of group) jobs.push({ run, jobs: await jobsOf(run) });
       for (const { job, name } of falseFailures(jobs)) {
         const tests = /test/i.test(name)
-          ? failedTests(await gh(`${REPO}/actions/jobs/${job.id}/logs`).catch(() => ""))
+          ? failedTests(
+              await gh(`${REPO}/actions/jobs/${job.id}/logs`, "--allow-escape-sequences").catch(
+                () => "",
+              ),
+            )
           : [];
         names.push(tests.length > 0 ? `${name}: ${tests.join(", ")}` : name);
       }

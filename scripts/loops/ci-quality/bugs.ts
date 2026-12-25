@@ -24,7 +24,7 @@ export type Bug = {
   readonly start: number;
   readonly end: number;
   readonly text: string;
-  /** The first line it changes, before and after. */
+  /** The code of the lines it changes, before and after, on one line. */
   readonly before: string;
   readonly after: string;
 };
@@ -70,18 +70,21 @@ export const inject = (source: string, { start, end, text }: Bug): string =>
 export const findBugs = (file: string, source: string): Bug[] => {
   const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
   const bugs: Bug[] = [];
-  const lineAt = (text: string, start: number): string => {
-    const from = text.lastIndexOf("\n", start - 1) + 1;
-    const to = text.indexOf("\n", start);
-    return text.slice(from, to === -1 ? undefined : to).trim();
+  const linesAt = (text: string, start: number, end: number): string => {
+    const from = start === 0 ? 0 : text.lastIndexOf("\n", start - 1) + 1;
+    const to = text.indexOf("\n", end);
+    return text
+      .slice(from, to === -1 ? undefined : to)
+      .trim()
+      .replace(/\s*\n\s*/g, " ");
   };
   const add = (kind: Kind, start: number, end: number, text: string): void => {
     const bug = { file, kind, start, end, text, line: 0, before: "", after: "" };
     bugs.push({
       ...bug,
       line: source.slice(0, start).split("\n").length,
-      before: lineAt(source, start),
-      after: lineAt(inject(source, bug), start),
+      before: linesAt(source, start, end),
+      after: linesAt(inject(source, bug), start, start + text.length),
     });
   };
   const negate = (node: AstNode): void =>

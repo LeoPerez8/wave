@@ -70,6 +70,7 @@ test("a false failure is a job that failed and then passed, in a rerun or anothe
         job("Tests 1/5", "failure"),
         job("Desktop", "failure"),
         job("PR checks", "failure"),
+        job("Mobile / Release gate", "failure"),
         job("Mobile", "success"),
       ],
     },
@@ -78,6 +79,7 @@ test("a false failure is a job that failed and then passed, in a rerun or anothe
       jobs: [
         job("Tests 1/5", "success", 2),
         job("PR checks", "success", 2),
+        job("Mobile / Release gate", "success", 2),
         job("Desktop", "skipped", 2),
         job("Mobile", "failure", 1),
         job("Mobile", "success", 2),

@@ -32,4 +32,6 @@ test("text, types and console output get no bug", () => {
 test("a bug says where it is", () => {
   const [bug] = findBugs("a.ts", "const x = 2;\n  if (a)\n    b = 3;\n");
   assert.deepEqual([bug?.line, bug?.before, bug?.after], [2, "if (a)", "if (true)"]);
+  const [long] = findBugs("a.ts", "x =\n  a &&\n  b;\n");
+  assert.deepEqual([long?.before, long?.after], ["a && b;", "a;"]);
 });

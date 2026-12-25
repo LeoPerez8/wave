@@ -6,6 +6,20 @@
       "before": "disliked.size > 0 && dislikeKeys(song).some((key) => disliked.has(key));",
       "after": "disliked.size >= 0 && dislikeKeys(song).some((key) => disliked.has(key));",
       "why": "An empty set has none of the keys, so the first check only saves time."
+    },
+    {
+      "file": "packages/core/src/mixRerank.ts",
+      "kind": "off by one",
+      "before": "for (let i = 0; i < a.length; i++) if (!samePlainData(a[i], b[i])) return false;",
+      "after": "for (let i = 0; i <= a.length; i++) if (!samePlainData(a[i], b[i])) return false;",
+      "why": "Both lists have the same length by then, so the extra step compares undefined with undefined."
+    },
+    {
+      "file": "packages/core/src/seedSongDraw.ts",
+      "kind": "off by one",
+      "before": "while (drawn.length < count && left.length > 0) {",
+      "after": "while (drawn.length < count && left.length >= 0) {",
+      "why": "Nothing can be picked from an empty list, and the next line then ends the loop."
     }
   ],
   "tests": [
