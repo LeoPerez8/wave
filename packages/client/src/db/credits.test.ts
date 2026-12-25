@@ -15,6 +15,7 @@ import type { IndexedTrack } from "../types.ts";
 import { selectArtistDetail, selectArtists } from "./artists.ts";
 import { libraryCounts } from "./counts.ts";
 import {
+  creditRuleChanged,
   creditSplits,
   readLibraryCredits,
   warmCreditSplitsSteps,
@@ -475,9 +476,14 @@ describe("credits", () => {
       sql`UPDATE play_events SET song_id = (SELECT song_id FROM song_files WHERE track_id = ${id})`,
     );
     removeTracks(db, splits, ["/Music/Duet/Duet.mp3"]);
-    await migrateTestDatabase(db);
-    splits = creditSplits();
     scan({ title: "Other", artist: "Ana", album: "Other" });
+    await migrateTestDatabase(db);
+    // The phone reads the credits ahead of the scan, which finds every link right.
+    splits = creditSplits();
+    const warming = warmCreditSplitsSteps(splits, readLibraryCredits(db));
+    while (warming.next().done !== true);
+    scan({ title: "Another", artist: "Ana", album: "Other" });
+    assert.equal(creditRuleChanged(db), false);
     const plays = () =>
       artistPlayTotals(creditedPlayTotals(db, { from: null, to: 10 })).map((row) => [
         row.sortKey,

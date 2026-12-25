@@ -109,6 +109,8 @@ export const creditSplits = (
 export interface LibraryCreditsRead {
   readonly revision: number;
   readonly verified: boolean;
+  /** `creditRuleChanged`: the scan's end re-files the Library, whatever its links say. */
+  readonly ruleChanged: boolean;
   readonly credits: readonly { readonly credit: string; readonly stored: string | null }[];
   readonly rows: readonly {
     readonly kind: CreditRow["kind"];
@@ -136,6 +138,7 @@ export const readLibraryCredits = (db: LibraryDatabase): LibraryCreditsRead => {
   return {
     revision: stamp.revision,
     verified,
+    ruleChanged: stamp.verified === null,
     credits: db.all<{ credit: string; stored: string | null }>(
       sql`SELECT DISTINCT artist_credit AS "credit", artist_credits AS "stored" FROM tracks
       UNION SELECT album_artist_credit, album_artist_credits FROM albums`,
@@ -222,7 +225,7 @@ export function* warmCreditSplitsSteps(
   }
   const split =
     splits.build === creditSplitter ? yield* creditSplitterSteps(credits) : splits.build(credits);
-  const filed = read.verified || (yield* filedAsSplit(read, split));
+  const filed = read.verified || (!read.ruleChanged && (yield* filedAsSplit(read, split)));
   if (splits.known !== null) return;
   splits.known = credits;
   splits.split = split;

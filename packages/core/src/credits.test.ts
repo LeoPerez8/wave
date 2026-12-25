@@ -145,6 +145,13 @@ describe("splitCredit", () => {
     ]);
   });
 
+  test("a suffix or an and belongs to a name only where it ends or joins one", () => {
+    assert.deepEqual(splitCredit("Ana, Jr. Walker"), ["Ana", "Jr. Walker"]);
+    assert.deepEqual(splitCredit("Ana, Jr Walker & Bia"), ["Ana", "Jr Walker", "Bia"]);
+    assert.deepEqual(splitCredit("Zoe, And One"), ["Zoe", "And One"]);
+    assert.deepEqual(splitCredit("Ana, Bia, and Caio"), ["Ana", "Bia", "Caio"]);
+  });
+
   test("a list of single names, or with an artist called The something, is a list", () => {
     for (const list of ["Drake, The Weeknd", "Anitta, Ludmilla & Iza"])
       assert.deepEqual(splitCredit(list, [list]), list.split(/, | & /u));

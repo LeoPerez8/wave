@@ -27,7 +27,7 @@ const FEATURING = /\s*\b(?:(?:feat|ft)\b\.?|featuring\b)\s*/giu;
  * by `split` ("Lil Nas X x Billy Ray Cyrus" splits on the last x).
  */
 const SEPARATOR =
-  /(\s*,\s*(?:and\s+|&\s*)|\s*,(?!\s*(?:jr|sr)\b|(?<=\d,)\d{3}\b)\s*|\s*[;·/&]\s*|\s*\bwith\b\s*|\s+and\s+|\s+x\s+(?!x\s))/iu;
+  /(\s*,\s*&\s*|\s*,(?!\s*(?:jr|sr)\b\.?\s*(?:$|[,;·/&]|(?:and|with|x)\s)|(?<=\d,)\d{3}\b)\s*|\s*[;·/&]\s*|\s*\bwith\b\s*|\s+and\s+|\s+x\s+(?!x\s))/iu;
 
 const tidy = (name: string): string => name.replace(/\s+/g, " ").trim();
 
@@ -36,7 +36,17 @@ const segments = (credit: string): string[] =>
   credit.replace(BRACKETED_CREDIT, " $1$2").split(FEATURING);
 
 /** A segment's names and the marks between them: `[name, mark, name, …]`. */
-const pieces = (segment: string): string[] => segment.split(SEPARATOR);
+const pieces = (segment: string): string[] => {
+  const parts = segment.split(SEPARATOR);
+  // "Peter, Paul, and Mary": the "and" is the mark's. "And One" is a name.
+  for (let i = 2; i < parts.length; i += 2) {
+    const and = (parts[i - 1] ?? "").includes(",") ? /^and\s+/u.exec(parts[i] ?? "") : null;
+    if (and === null) continue;
+    parts[i - 1] += and[0];
+    parts[i] = (parts[i] ?? "").slice(and[0].length);
+  }
+  return parts;
+};
 
 /** Artists whose name has a comma that separates nothing: any other comma makes a list. */
 const NAMES_WITH_COMMAS = [
