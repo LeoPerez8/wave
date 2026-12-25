@@ -57,13 +57,14 @@ const attempt = (day: number, result: Attempt["result"], pr: number | null, idea
 const week = (
   history: Parameters<typeof weekOf>[0]["history"]["read"],
   attempts: readonly Attempt[] = [],
+  now = NOW,
 ) =>
   weekOf({
     definition,
     history: { read: history, damaged: [] },
     attempts: { read: attempts, damaged: [] },
     merged: new Set(attempts.flatMap(({ pr }) => pr ?? [])),
-    now: NOW,
+    now,
   });
 const everyNight = (more: Partial<Round> = {}) =>
   Array.from({ length: 10 }, (_, index) => round(index + 11, more));
@@ -82,7 +83,7 @@ test("a loop younger than a week is compared with its first night, or with nothi
 
 test("a night without a round is missing, but not one before the loop began", () => {
   assert.deepEqual(week([round(17), round(18), round(20)]).nights, {
-    ran: 3,
+    ran: 2,
     missing: ["2026-01-19"],
     failed: [],
   });
@@ -91,7 +92,7 @@ test("a night without a round is missing, but not one before the loop began", ()
 test("a loop that never ran misses every night", () => {
   const { now, nights } = week([]);
   assert.equal(now, null);
-  assert.equal(nights.missing.length, 6);
+  assert.equal(nights.missing.length, 7);
 });
 
 test("a failed night says why and its numbers aren't used", () => {
@@ -145,6 +146,22 @@ test("a night that couldn't see the attempts doesn't make a loop look paused", (
   });
   assert.equal(attemptsKnown, false);
   assert.deepEqual(needsOwner, ["Unreadable: GitHub couldn't be read: offline"]);
+});
+
+test("what comes after a summary, on its own day, is in the next one", () => {
+  const nights = [12, 14, 15, 16, 17, 18, 19, 20].map((day) => round(day));
+  const evening = { ...attempt(13, "accepted", 5), at: "2026-01-13T18:00:00.000Z" };
+  const before = [round(12)];
+  assert.deepEqual(week(before, [], "2026-01-13T13:00:00.000Z").nights.missing.slice(-1), []);
+  const next = week(nights, [evening]);
+  assert.deepEqual(next.nights.missing, ["2026-01-13"]);
+  assert.deepEqual(
+    next.shipped.map(({ pr }) => pr),
+    [5],
+  );
+  const morning = { ...evening, at: "2026-01-13T06:00:00.000Z" };
+  assert.deepEqual(week(before, [morning], "2026-01-13T13:00:00.000Z").shipped, [morning]);
+  assert.deepEqual(week(nights, [morning]).shipped, []);
 });
 
 test("today isn't missed while its round may still come", () => {

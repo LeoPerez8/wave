@@ -1,4 +1,4 @@
-// A loop's last seven nights, for the owner's weekly summary (docs/agents/loops.md).
+// A loop's last seven nights and today, for the owner's weekly summary (docs/agents/loops.md).
 import { roundsWithoutGain } from "./decide.ts";
 import type { Attempt, Definition, HistoryLine, Readable, Round } from "./format.ts";
 
@@ -13,9 +13,10 @@ export type Week = {
   readonly score: Pick<Definition["score"], "name" | "better" | "target">;
   /** The newest good measurement of the week, or null when it had none. */
   readonly now: Mark | null;
-  /** What `now` is compared with: the last good one before the week, else the week's first. */
+  /** What `now` is compared with: the last good one by the last summary's day, else the first. */
   readonly before: Mark | null;
   readonly nights: {
+    /** Of the seven before today. */
     readonly ran: number;
     /** The nights since the loop's first round that left no record. Today may still come. */
     readonly missing: readonly string[];
@@ -60,20 +61,21 @@ export const weekOf = ({
   for (const line of lines) if (!("resumed" in line)) rounds.set(nightOf(line.at), line);
   const all = [...rounds];
   const first = all[0]?.[0];
-  const week = Array.from({ length: NIGHTS }, (_, ago) =>
-    nightOf(new Date(Date.parse(now) - (NIGHTS - 1 - ago) * DAY).toISOString()),
+  // From the last summary's day, whose round and results may have come after it, to today.
+  const week = Array.from({ length: NIGHTS + 1 }, (_, day) =>
+    nightOf(new Date(Date.parse(now) - (NIGHTS - day) * DAY).toISOString()),
   );
   const good = all.flatMap(([night, { measured, score, coverage }]): Mark[] =>
     measured ? [{ night, score, coverage }] : [],
   );
   const current = good.findLast(({ night }) => night >= week[0]!) ?? null;
   const earlier =
-    good.findLast(({ night }) => night < week[0]!) ??
+    good.findLast(({ night }) => night <= week[0]! && night !== current?.night) ??
     good.find(({ night }) => night !== current?.night) ??
     null;
 
   const states = latest(attempts.read);
-  const recent = states.filter(({ at }) => nightOf(at) >= week[0]!);
+  const recent = states.filter(({ at }) => Date.parse(at) > Date.parse(now) - NIGHTS * DAY);
   const [last, newest] = all.at(-1) ?? [];
   // Without every attempt, a night that did ship something would look like one without a gain.
   const known = attempts.damaged.length === 0;
@@ -89,7 +91,7 @@ export const weekOf = ({
     now: current,
     before: current === null ? null : earlier,
     nights: {
-      ran: week.filter((night) => rounds.has(night)).length,
+      ran: week.slice(0, -1).filter((night) => rounds.has(night)).length,
       missing: week
         .slice(0, -1)
         .filter((night) => first === undefined || (night > first && !rounds.has(night))),
