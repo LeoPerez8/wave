@@ -12,6 +12,11 @@ export const versionHistoryEn = {
   /** The note under Show What's New. */
   showWhatsNewNote:
     "After an update, a card says what changed. With this off, every version's notes are still here.",
+  /** Whether this phone follows the beta releases (the ti channel). */
+  betaTester: "Beta tester",
+  /** The note under Beta tester. */
+  betaTesterNote:
+    "Get new versions before everyone else. They can have problems. When you turn this off, this phone keeps its version until the stable one catches up.",
   /** The heading of the section that holds Send logs to Leo, at the top of the page. */
   logsHead: "Logs",
   sendLogs: "Send logs to Leo",

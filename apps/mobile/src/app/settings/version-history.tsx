@@ -21,6 +21,7 @@ import {
 } from "@/settings/SettingsPage";
 import { setSendLogs, useSendLogs } from "@/settings/sendLogs";
 import { useUpdateUnderWay } from "@/updates/appUpdates";
+import { setBetaTester, useBetaTester } from "@/updates/betaTester";
 import { RUNNING_VERSION } from "@/updates/runningVersion";
 import { setShowWhatsNew, useShowWhatsNew } from "@/updates/showWhatsNew";
 import { UpdateCheckRefreshControl } from "@/updates/UpdateCheckRefreshControl";
@@ -111,6 +112,7 @@ const stallJsThread = (): void => {
 function UpdatesSection() {
   const { strings } = useLocalisation();
   const on = useShowWhatsNew();
+  const beta = useBetaTester();
   return (
     <View>
       <SettingsSectionHeading>{strings.versionHistory.updatesHead}</SettingsSectionHeading>
@@ -121,6 +123,13 @@ function UpdatesSection() {
       />
       <Hairline />
       <SettingsNote>{strings.versionHistory.showWhatsNewNote}</SettingsNote>
+      <SettingsSwitch
+        label={strings.versionHistory.betaTester}
+        value={beta}
+        onValueChange={setBetaTester}
+      />
+      <Hairline />
+      <SettingsNote>{strings.versionHistory.betaTesterNote}</SettingsNote>
     </View>
   );
 }

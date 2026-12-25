@@ -9,6 +9,9 @@ export const versionHistoryPtBr: typeof versionHistoryEn = {
   showWhatsNew: "Mostrar novidades",
   showWhatsNewNote:
     "Depois de uma atualização, um cartão mostra o que mudou. Com isso desligado, as notas de cada versão continuam aqui.",
+  betaTester: "Beta tester",
+  betaTesterNote:
+    "Receba as versões novas antes de todo mundo. Elas podem ter problemas. Ao desligar, este celular fica na versão atual até a estável alcançar.",
   logsHead: "Logs",
   sendLogs: "Enviar logs para o Leo",
   sendLogsNote:
