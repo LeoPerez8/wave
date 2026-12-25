@@ -11,36 +11,37 @@ import {
   syncedBucket,
   withSyncedBucketEntry,
   type PlaylistSongSort,
-  libraryTableSortsFor,
   nextHeaderSort,
   readLibraryTableSort,
   songBrowseOrderTerms,
   songSpineField,
   writeSongSort,
+  type SongCountSort,
   type SongOrderField,
   type SongSort,
   tableSortsFor,
   type BrowseSort,
 } from "@wave/core";
 import { asc, desc, sql, type SQL } from "drizzle-orm";
+import type { BrowseKind } from "../../shared/browse.ts";
 import { preference, savePreference } from "../preferences.ts";
 import { keepPreference, syncedPreference } from "../sync/desktopSync.ts";
 
 const preferenceKey = (kind: string) => `tableSort.${kind}`;
 
-export const readBrowseSort = (db: LibraryDatabase, kind: string): SongSort | undefined => {
-  const choices = libraryTableSortsFor(kind);
-  return choices.length === 0
-    ? undefined
-    : readLibraryTableSort(choices, preference(db, preferenceKey(kind)) ?? null);
-};
+/** The sort the [kind] table shows in; undefined for a list with no sort of its kind. */
+export function readBrowseSort(db: LibraryDatabase, kind: "genres"): SongSort | SongCountSort;
+export function readBrowseSort(
+  db: LibraryDatabase,
+  kind: Exclude<BrowseKind, "genres">,
+): SongSort | undefined;
+export function readBrowseSort(db: LibraryDatabase, kind: BrowseKind) {
+  return readLibraryTableSort(tableSortsFor(kind), preference(db, preferenceKey(kind)) ?? null);
+}
 
 /** Library › Genres' order: its table's, and Core's `BrowseSort` for it. */
 export const readGenreSort = (db: LibraryDatabase) => {
-  const shown = readLibraryTableSort(
-    tableSortsFor("genres"),
-    preference(db, preferenceKey("genres")) ?? null,
-  )!;
+  const shown = readBrowseSort(db, "genres");
   const by: BrowseSort = {
     key: shown.key === "songCount" ? "songCount" : "name",
     descending: shown.descending,

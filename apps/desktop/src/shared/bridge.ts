@@ -13,6 +13,7 @@ import type {
 import type { WindowSettings } from "./windowSettings.ts";
 import type {
   DatedRelease,
+  GenreView,
   LanguageChoice,
   PlaylistSongSort,
   SongCountSort,
@@ -27,7 +28,7 @@ import type { SongState } from "./songState.ts";
 import type { OutputSettings, PlaybackSettings } from "./playbackSettings.ts";
 import type { SongTags } from "./tags.ts";
 import type { DesktopFolder, DesktopSong, ScanStatus } from "./library.ts";
-import type { BrowseKind, BrowseScope, BrowsePage, BrowseRow, GenreView } from "./browse.ts";
+import type { BrowseKind, BrowseScope, BrowsePage, BrowseRow } from "./browse.ts";
 import type { YtSearchPage, YtStatus } from "./yt.ts";
 import type { SearchOnline } from "@wave/core";
 import type { HomeArrangement, HomeArrangementEdit } from "@wave/core";

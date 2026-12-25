@@ -30,7 +30,7 @@ import type { Page } from "../../shared/bridge.ts";
 import type { BrowsePage, BrowseRow, BrowseScope } from "../../shared/browse.ts";
 import { ytRow } from "../../shared/yt.ts";
 import { searchSongIds } from "./search.ts";
-import { browseSongs, findOf, listing, row, rowsById } from "./browseListing.ts";
+import { browseSongs, findOf, genresSource, listing, row, rowsById } from "./browseListing.ts";
 import { genreLetter, genrePage } from "./genrePage.ts";
 import { playlistListSort, sortedPlaylistIds } from "./playlistList.ts";
 import { releaseSongDate, typedReleaseDates } from "./releaseDates.ts";
@@ -353,7 +353,7 @@ export const browseLibrary = (
   }
   if (scope.kind === "genres") return genrePage(db, scope, offset, limit, language);
   const sort = readBrowseSort(db, scope.kind);
-  const { source, order } = listing(db, scope, sort, language);
+  const { source, order } = listing(db, scope, sort);
   const playlist = scope.kind === "playlist" ? scope.id : undefined;
   const ownSort = playlist === undefined ? undefined : playlistSongSort(db, playlist);
   const popular =
@@ -420,7 +420,7 @@ export const browseLibrary = (
   let hero: BrowseRow | undefined;
   if (scope.kind in parentKind) {
     const kind = parentKind[scope.kind as keyof typeof parentKind];
-    const parent = listing(db, { kind }, undefined, language).source;
+    const parent = kind === "genres" ? genresSource(language) : listing(db, { kind }).source;
     const value = db.get<BrowseRow>(sql`SELECT * FROM (${parent}) WHERE id=${scope.id}`);
     if (value) hero = row(value);
     if (scope.kind === "artist") {
@@ -486,7 +486,7 @@ export const browseLetter = (
     );
     return at === -1 ? 0 : at;
   }
-  const { source, order } = listing(db, scope, sort, language);
+  const { source, order } = listing(db, scope, sort);
   const comparison = sort?.descending ? sql`<=` : sql`>=`;
   return (
     db.get<{ position: number }>(sql`SELECT position FROM (
@@ -517,7 +517,7 @@ export const browseRowIds = (
   if (arranged !== undefined)
     return { items: arranged.slice(offset, offset + limit), offset, total: arranged.length };
   const page = sql`LIMIT ${limit} OFFSET ${offset}`;
-  const { source, order } = listing(db, scope, readBrowseSort(db, scope.kind), language);
+  const { source, order } = listing(db, scope, readBrowseSort(db, scope.kind));
   const mixed = mixedEntries(db, scope);
   const query = mixed
     ? sql`SELECT CASE WHEN i.yt_song IS NULL THEN i.track_id ELSE -i.id END AS id
@@ -562,7 +562,7 @@ export const arrangedRowIds = (db: LibraryDatabase, scope: BrowseScope): number[
  * A playlist's YT Music songs aren't among them (`playlistSongs` has those).
  */
 export const browseTrackIds = (db: LibraryDatabase, scope: BrowseScope): string[] => {
-  if (["albums", "artists", "playlists", "genres"].includes(scope.kind)) return [];
+  if (scope.kind === "genres" || ["albums", "artists", "playlists"].includes(scope.kind)) return [];
   if (scope.kind === "search") return searchSongIds(db, scope.query ?? "").map(String);
   // A streamed entry (a negative row id) is no Library song.
   const arranged = arrangedRowIds(db, scope);

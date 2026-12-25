@@ -3,7 +3,7 @@
  * families (`madeUpSongs.ts`), with the counts of the approved pictures. The rest is the app's
  * own: the button that switches the view, a family's row and the Find field.
  */
-import type { GenreView } from "@/library/genreView";
+import type { GenreView } from "@wave/core";
 
 import { madeUpSongsChanged, saveMadeUpSongs } from "./madeUpSongs";
 import { releaseNoticeSaid } from "./screenScenarios";

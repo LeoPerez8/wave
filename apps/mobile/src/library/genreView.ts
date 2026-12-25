@@ -1,11 +1,10 @@
+import { readGenreView, type GenreView } from "@wave/core";
+
 import { persistedSetting } from "@/lib/persistedSetting";
 
-/** What Library › Genres lists: the genre families, or every genre on its own (#2856). */
-export type GenreView = "families" | "genres";
-
-/** Kept on this phone, not synced; families until the owner changes it. */
+/** What Library › Genres lists (#2856), kept on this phone, not synced. */
 export const genreView = persistedSetting<GenreView>({
   key: "settings.genreView",
-  read: (stored) => (stored === "genres" ? "genres" : "families"),
+  read: readGenreView,
   write: (view) => view,
 });

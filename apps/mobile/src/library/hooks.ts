@@ -233,11 +233,9 @@ export const useAlbumSongCounts = (
 type SongsCollection = CollectionKind;
 
 /** One of them: a kind's item, or every genre of a genre family ([genreIds], #2856). */
-export interface CollectionOfSongs {
-  readonly kind: SongsCollection;
-  readonly id: number;
-  readonly genreIds?: readonly number[] | undefined;
-}
+export type CollectionOfSongs =
+  | { readonly kind: SongsCollection; readonly id: number }
+  | { readonly kind: "genre"; readonly genreIds: readonly number[] };
 
 const COLLECTION_SONGS: {
   readonly [K in SongsCollection]: (
@@ -262,25 +260,35 @@ export const useCollectionSongs = (
   collection: CollectionOfSongs | null,
 ): readonly SongRow[] | undefined => {
   const kind = collection?.kind;
-  const id = collection?.id;
-  const genres = collection?.genreIds?.join();
+  const id = collection !== null && "id" in collection ? collection.id : undefined;
+  const genres =
+    collection !== null && "genreIds" in collection ? collection.genreIds.join() : undefined;
   const query = useMemo(
     () =>
-      kind === undefined || id === undefined
-        ? null
-        : collectionSongsQuery({ kind, id, genreIds: genres?.split(",").map(Number) }),
+      genres !== undefined
+        ? collectionSongsQuery({ kind: "genre", genreIds: genres.split(",").map(Number) })
+        : kind === undefined || id === undefined
+          ? null
+          : collectionSongsQuery({ kind, id }),
     [kind, id, genres],
   );
   return useLibraryQuery<readonly SongRow[] | undefined>(query, undefined);
 };
 
-const collectionSongsQuery = ({ kind, id, genreIds }: CollectionOfSongs) =>
-  storeQuery<readonly SongRow[]>(
-    `collectionSongs:${kind}:${genreIds?.join() ?? id}`,
+const collectionSongsQuery = (collection: CollectionOfSongs) => {
+  if ("genreIds" in collection) {
+    const { genreIds } = collection;
+    return storeQuery(`collectionSongs:genre:${genreIds.join()}`, TRACKS, (store) =>
+      store.genreSongs(genreIds),
+    );
+  }
+  const { kind, id } = collection;
+  return storeQuery(
+    `collectionSongs:${kind}:${id}`,
     kind === "playlist" ? { playlists: [id], tracks: true } : TRACKS,
-    (store) =>
-      genreIds === undefined ? COLLECTION_SONGS[kind](store, id) : store.genreSongs(genreIds),
+    (store) => COLLECTION_SONGS[kind](store, id),
   );
+};
 
 /**
  * The Library songs of [collection], read once: what a menu

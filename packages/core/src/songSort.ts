@@ -331,13 +331,19 @@ export const writeSongSort = (sort: SongSort | SongCountSort): string =>
 export const readSongSort = (saved: string | null, kind: SongListKind = "songs"): SongSort =>
   readLibraryTableSort(songSortsFor(kind), saved) ?? defaultSongSort(kind);
 
+/** Library › Genres' Most songs (`BrowseSort`'s), which its table's Songs column sorts by (#2857). */
+export interface SongCountSort {
+  readonly key: "songCount";
+  readonly descending: boolean;
+}
+
 const NAME_SORTS = SONG_SORTS.filter(({ key }) => key === "title");
 
 /**
  * The desktop tables with sortable headers that share one sort per kind: the top-level Library
  * lists, and an artist's and a genre's songs. A playlist keeps its own (`PLAYLIST_SONG_SORTS`).
  */
-export const libraryTableSortsFor = (kind: string): readonly SongSort[] => {
+export const tableSortsFor = (kind: string): readonly (SongSort | SongCountSort)[] => {
   switch (kind) {
     case "songs":
     case "favorites":
@@ -347,22 +353,12 @@ export const libraryTableSortsFor = (kind: string): readonly SongSort[] => {
     case "albums":
     case "artists":
       return NAME_SORTS;
+    case "genres":
+      return [...NAME_SORTS, { key: "songCount", descending: true }];
     default:
       return [];
   }
 };
-
-/** Library › Genres' Most songs (`BrowseSort`'s), which its table's Songs column sorts by (#2857). */
-export interface SongCountSort {
-  readonly key: "songCount";
-  readonly descending: boolean;
-}
-
-/** Every desktop table's sorts that are kept per kind: `libraryTableSortsFor`'s and Genres'. */
-export const tableSortsFor = (kind: string): readonly (SongSort | SongCountSort)[] =>
-  kind === "genres"
-    ? [...NAME_SORTS, { key: "songCount", descending: true }]
-    : libraryTableSortsFor(kind);
 
 /** Read a table's saved choice, or its default when the choice is missing or no longer offered. */
 export const readLibraryTableSort = <

@@ -3,8 +3,10 @@
  * family's name, from the stored genres and their counts. The phone and the desktop share it. No
  * song is read: the work follows the number of genres.
  */
+import { genreBarShare, largestGenre } from "./browse.ts";
 import { sortNames, type BrowseSort } from "./browseSort.ts";
 import type { Catalogue } from "./catalogueEn.ts";
+import { genreFindText, type PlaylistFindText } from "./findInPlaylist.ts";
 import { isSoulAndFunk, listedGenreParts } from "./funkGenre.ts";
 import {
   GENRE_FAMILIES,
@@ -55,29 +57,44 @@ export type GenreListEntry<G> =
   | { readonly kind: "family"; readonly key: string; readonly family: ListedFamily<G> }
   | { readonly kind: "genre"; readonly key: string; readonly genre: G };
 
+/** What a family's or a genre's row shows besides its name and count. */
+interface ShownLine {
+  /** The names under its own: a closed family's genres, or a genre's families outside its own. */
+  readonly line: string | null;
+  /** Its bar as a share of the row (`genreBarShare`), a scale that Find narrowing the list keeps. */
+  readonly share: number;
+}
+
 /** A row of the list. */
 export type GenreListRow<G> =
-  | {
+  | (ShownLine & {
       readonly kind: "family";
       readonly key: string;
       readonly family: ListedFamily<G>;
       /** Null for a family of one genre: it opens that genre and has nothing to unfold. */
       readonly open: boolean | null;
-    }
-  | { readonly kind: "genre"; readonly key: string; readonly genre: G }
+    })
+  | (ShownLine & { readonly kind: "genre"; readonly key: string; readonly genre: G })
   /** An open family's Play and Shuffle. */
   | { readonly kind: "play"; readonly key: string; readonly family: ListedFamily<G> }
-  /** A genre under its open family. */
-  | {
+  /** A genre under its open family, measured against that family's largest. */
+  | (ShownLine & {
       readonly kind: "familyGenre";
       readonly key: string;
       readonly genre: G;
       readonly family: ListedFamily<G>;
       readonly last: boolean;
-    };
+    });
+
+/** What Library › Genres lists: the genre families, or every genre on its own. */
+export type GenreView = "families" | "genres";
+
+/** The view a device keeps, from what it [saved]: families until the owner changes it. */
+export const readGenreView = (saved: unknown): GenreView =>
+  saved === "genres" ? "genres" : "families";
 
 /** The Library's families and genres, in the chosen order. */
-export interface GenreFamilyList<G> {
+interface GenreFamilyList<G> {
   readonly families: readonly ListedFamily<G>[];
   readonly genres: readonly G[];
   /** The rows of each view, and what Find looks through in either: the families, then the genres. */
@@ -204,28 +221,55 @@ export const genreFamilyList = <G extends CountedGenre>(
   };
 };
 
-/** The rows of [entries], with the families whose key is in [open] unfolded in place. */
-export const genreListRows = <G extends { readonly id: number }>(
+/** What [entry] is named, sorted and found by. */
+export const genreEntryNamed = <G>(entry: GenreListEntry<G>): G | ListedFamily<G> =>
+  entry.kind === "family" ? entry.family : entry.genre;
+
+/** What Find looks for in [entry]. */
+export const genreEntryFindText = (
+  entry: GenreListEntry<{ readonly name: string }>,
+): PlaylistFindText => genreFindText(genreEntryNamed(entry).name);
+
+/**
+ * The rows of [entries], some of [list]'s, with the families whose key is in [open] unfolded in
+ * place. A bar is as long as its family or genre is against the largest of the whole list.
+ */
+export const genreListRows = <G extends ListedGenre<CountedGenre>>(
+  list: GenreFamilyList<G>,
   entries: readonly GenreListEntry<G>[],
   open: ReadonlySet<string>,
-): readonly GenreListRow<G>[] =>
-  entries.flatMap((entry): readonly GenreListRow<G>[] => {
-    if (entry.kind === "genre") return [entry];
+): readonly GenreListRow<G>[] => {
+  const largestFamily = largestGenre(list.families);
+  const largest = largestGenre(list.genres);
+  return entries.flatMap((entry): readonly GenreListRow<G>[] => {
+    if (entry.kind === "genre") {
+      const { line, trackCount } = entry.genre;
+      return [{ ...entry, line, share: genreBarShare(trackCount, largest) }];
+    }
     const { family } = entry;
-    if (family.genres.length === 1) return [{ ...entry, open: null }];
-    if (!open.has(family.key)) return [{ ...entry, open: false }];
+    const row = {
+      ...entry,
+      line: family.line,
+      share: genreBarShare(family.trackCount, largestFamily),
+    };
+    if (family.genres.length === 1) return [{ ...row, open: null }];
+    if (!open.has(family.key)) return [{ ...row, open: false }];
     return [
-      { ...entry, open: true },
+      // Its genres are listed below.
+      { ...row, line: null, open: true },
       { kind: "play", key: `play:${family.key}`, family },
       ...family.genres.map((genre, index) => ({
         kind: "familyGenre" as const,
         key: `familyGenre:${family.key}:${genre.id}`,
         genre,
         family,
+        line: null,
+        share: genreBarShare(genre.trackCount, family.genres[0]!.trackCount),
         last: index === family.genres.length - 1,
       })),
     ];
   });
+};
 
 /** How much lighter each part of a family's bar is than the one before. */
 const SHADE_STEP = 0.23;

@@ -1,5 +1,12 @@
 import type { Page } from "./bridge.ts";
-import type { DiscHead, PlaylistSongSort, PlaylistSort, SongCountSort, SongSort } from "@wave/core";
+import type {
+  DiscHead,
+  GenreView,
+  PlaylistSongSort,
+  PlaylistSort,
+  SongCountSort,
+  SongSort,
+} from "@wave/core";
 
 export const MAX_ROW_IDS_PAGE = 1000;
 
@@ -17,8 +24,6 @@ export const BROWSE_KINDS = [
   "search",
 ] as const;
 export type BrowseKind = (typeof BROWSE_KINDS)[number];
-/** What Library › Genres lists: the genre families, or every genre on its own (#2857). */
-export type GenreView = "families" | "genres";
 export interface BrowseScope {
   readonly kind: BrowseKind;
   readonly id?: number;
@@ -40,14 +45,21 @@ export interface BrowseScope {
  */
 export const isGenreFamilyId = (id: number): boolean => id < 0;
 
+/** The row id of an open family's Play and Shuffle: a row that names nothing to open or check. */
+export const FAMILY_PLAY_ID = 0;
+const isFamilyPlayId = (id: number): boolean => id === FAMILY_PLAY_ID;
+
 /** Whether [id] can name a [kind] ("genre", "album"…): only genres have families. */
 export const validListId = (kind: string, id: unknown): id is number =>
-  Number.isSafeInteger(id) && (kind === "genre" ? id !== 0 : (id as number) > 0);
+  Number.isSafeInteger(id) &&
+  (kind === "genre" ? !isFamilyPlayId(id as number) : (id as number) > 0);
 
 /** A row of Library › Genres, as Core's `genreListRows` lays them out. */
 export interface ListedGenreRow {
-  /** Play is an open family's Play and Shuffle: the row's id is 0, and `family` whose they are. */
+  /** Play is an open family's Play and Shuffle (`FAMILY_PLAY_ID`), and `family` whose they are. */
   readonly kind: "family" | "genre" | "familyGenre" | "play";
+  /** Tells the row apart in the list, where a genre of two open families has two. */
+  readonly key: string;
   /** What is beside the name: a closed family's genres, or a genre's family. */
   readonly line: string | null;
   /** The bar's length as a share of the row, and the genres that split a family's. */

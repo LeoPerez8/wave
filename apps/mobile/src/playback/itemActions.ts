@@ -229,11 +229,10 @@ const onlyMissingSong = (target: ActionItems): number | null => {
 const useStreamedSongFinder = (streams: boolean): FindInLibrary => useLibraryFinder(streams);
 
 /** A genre's songs, or a family's (#2856), as a collection a menu reads. */
-const genreCollection = (item: GenreItem): CollectionOfSongs => ({
-  kind: "genre",
-  id: item.id,
-  genreIds: item.genres && genreItemIds(item),
-});
+const genreCollection = (item: GenreItem): CollectionOfSongs =>
+  "genres" in item
+    ? { kind: "genre", genreIds: genreItemIds(item) }
+    : { kind: "genre", id: item.id };
 
 /**
  * The one album, artist, playlist or genre [target]'s menu is about, while

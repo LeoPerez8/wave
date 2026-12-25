@@ -12,6 +12,7 @@ import {
   recapId,
   tableSelectionOf,
   themeFor,
+  type GenreView,
   type RecapPeriod,
   type SearchOnline,
   type TableSelection,
@@ -31,7 +32,7 @@ import type { YtAccountPanel } from "../../shared/ytAccount.ts";
 import { SpotifyAccountSettings } from "./SpotifyAccountSettings.tsx";
 import { PlaylistMissingSongs } from "./SpotifyImport.tsx";
 import { PlaylistSuggestionsPage } from "./PlaylistSuggestions.tsx";
-import type { BrowsePage, BrowseRow, BrowseScope, GenreView } from "../../shared/browse.ts";
+import type { BrowsePage, BrowseRow, BrowseScope } from "../../shared/browse.ts";
 import type { CollectionTarget } from "../../shared/collectionActions.ts";
 import type { ScanStatus } from "../../shared/library.ts";
 import { PlayerBar, usePlayback } from "./PlayerBar.tsx";

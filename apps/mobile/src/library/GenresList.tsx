@@ -1,11 +1,10 @@
 import { AnimatedLegendList } from "@legendapp/list/reanimated";
 import {
   browseSortHasSpine,
-  genreBarShare,
+  genreEntryFindText,
+  genreEntryNamed,
   genreFamilyList,
-  genreFindText,
   genreListRows,
-  largestGenre,
   spineEntries,
   type GenreListEntry,
   type GenreListRow,
@@ -56,16 +55,13 @@ type Family = ListedFamily<Genre>;
 type Entry = GenreListEntry<Genre>;
 type Row = GenreListRow<Genre>;
 
-const named = (entry: Entry): Genre | Family =>
-  entry.kind === "family" ? entry.family : entry.genre;
-const findEntry = (entry: Entry) => genreFindText(named(entry).name);
 const entryKey = (entry: Entry): string => entry.key;
 const rowKey = (row: Row): string => row.key;
 const rowType = (row: Row): string => row.kind;
 
 /** What a family's actions act on: all its genres' songs, or its only genre. */
-const familyItem = ({ name, sort, trackCount, genres }: Family): GenreItem =>
-  genres.length === 1 ? genres[0]! : { id: genres[0]!.id, name, sort, trackCount, genres };
+const familyItem = (family: Family): GenreItem =>
+  family.genres.length === 1 ? family.genres[0]! : family;
 const actionItems = (entries: readonly Entry[]): ActionItems => ({
   kind: "genre",
   items: entries.map((entry) => (entry.kind === "family" ? familyItem(entry.family) : entry.genre)),
@@ -81,9 +77,9 @@ const NONE_OPEN: ReadonlySet<string> = new Set();
 const rowHeight = (row: Row, fontScale: number): number => {
   switch (row.kind) {
     case "family":
-      return genreRowHeight(fontScale, row.open !== true && row.family.line !== null);
+      return genreRowHeight(fontScale, row.line !== null);
     case "genre":
-      return genreRowHeight(fontScale, row.genre.line !== null);
+      return genreRowHeight(fontScale, row.line !== null);
     case "play":
       return FAMILY_PLAY.height;
     case "familyGenre":
@@ -95,9 +91,8 @@ const rowHeight = (row: Row, fontScale: number): number => {
  * Library › Genres (#2856): the genre families, each unfolding in place into Play, Shuffle and its
  * genres, or every genre with its family under it; a button on the count line switches between
  * them. Core's `genreFamilyList` works both out from the genres' counts, which are in memory, so
- * neither the list nor a family being unfolded reads a song. A bar is as long as its family or genre is
- * relative to the largest, a scale that Find narrowing the list keeps. Find looks through every
- * family and genre in both views.
+ * neither the list nor a family being unfolded reads a song. Find looks through every family and
+ * genre in both views.
  */
 export function GenresList({ empty }: { empty: string }) {
   const { strings } = useLocalisation();
@@ -105,10 +100,6 @@ export function GenresList({ empty }: { empty: string }) {
   const sort = useBrowseSort("genres");
   const view = genreView.useValue();
   const all = useMemo(() => genreFamilyList(stored, strings, sort), [stored, strings, sort]);
-  const largest = useMemo(
-    () => ({ family: largestGenre(all.families), genre: largestGenre(all.genres) }),
-    [all],
-  );
   // Kept while the screen lives, whichever view shows.
   const [open, setOpen] = useState(NONE_OPEN);
   const toggle = useCallback(
@@ -125,17 +116,17 @@ export function GenresList({ empty }: { empty: string }) {
   useTabScrollToTop(list);
   const bottomInset = useChromeInset();
   const { fontScale } = useWindowDimensions();
-  const find = useFindInLegendList(list, all.findEntries, findEntry, true);
+  const find = useFindInLegendList(list, all.findEntries, genreEntryFindText, true);
   const { legendProps } = useListScroll(find.initialOffset, true);
   const viewEntries = view === "families" ? all.familyEntries : all.genreEntries;
   const entries = find.found === null ? viewEntries : find.shown;
-  const rows = useMemo(() => genreListRows(entries, open), [entries, open]);
+  const rows = useMemo(() => genreListRows(all, entries, open), [all, entries, open]);
 
   const letters = useMemo(() => {
     if (!browseSortHasSpine(sort)) return [];
     // A letter's place among the entries, and then among the rows the open families add.
     const rowOf = new Map(rows.map((row, index) => [row.key, index]));
-    return spineEntries(viewEntries.map((entry) => named(entry).sort)).map((letter) => ({
+    return spineEntries(viewEntries.map((entry) => genreEntryNamed(entry).sort)).map((letter) => ({
       ...letter,
       index: rowOf.get(viewEntries[letter.index]!.key) ?? 0,
     }));
@@ -179,16 +170,16 @@ export function GenresList({ empty }: { empty: string }) {
           <SpineRow inset={inset}>
             <GenreBarRow
               name={family.name}
-              line={row.open === true ? null : family.line}
+              line={row.line}
               trackCount={family.trackCount}
-              share={genreBarShare(family.trackCount, largest.family)}
+              share={row.share}
               parts={family.genres}
               open={row.open}
               height={rowHeight(row, fontScale)}
               {...selectableRow<Entry>(
                 { kind: "family", key: row.key, family },
                 selection,
-                () => (row.open === null ? openGenre(item.id, item) : toggle(family.key)),
+                () => ("genres" in item ? toggle(family.key) : openGenre(item.id, item)),
                 (options) => openGenreActions(item, options),
               )}
             />
@@ -197,14 +188,13 @@ export function GenresList({ empty }: { empty: string }) {
       }
       const { genre } = row;
       const inFamily = row.kind === "familyGenre";
-      const largestHere = inFamily ? row.family.genres[0]!.trackCount : largest.genre;
       return (
         <SpineRow inset={inset}>
           <GenreBarRow
             name={genre.name}
-            line={inFamily ? null : genre.line}
+            line={row.line}
             trackCount={genre.trackCount}
-            share={genreBarShare(genre.trackCount, largestHere)}
+            share={row.share}
             inFamily={inFamily}
             height={inFamily ? familyGenreRowHeight(fontScale) : rowHeight(row, fontScale)}
             {...selectableRow<Entry>(
@@ -217,7 +207,7 @@ export function GenresList({ empty }: { empty: string }) {
         </SpineRow>
       );
     },
-    [inset, largest, fontScale, selection, toggle],
+    [inset, fontScale, selection, toggle],
   );
 
   const read = useLibraryQueryState("genres");

@@ -17,13 +17,7 @@ import { Kotlin } from "./kotlin/kotlin.ts";
 import { DesktopLibrary } from "./library/library.ts";
 import { Account } from "./account/accountLayer.ts";
 import type { Page } from "../shared/bridge.ts";
-import {
-  BROWSE_KINDS,
-  MAX_ROW_IDS_PAGE,
-  validListId,
-  type BrowseScope,
-  type GenreView,
-} from "../shared/browse.ts";
+import { BROWSE_KINDS, MAX_ROW_IDS_PAGE, validListId, type BrowseScope } from "../shared/browse.ts";
 import { browseLetter, browseRowIds } from "./library/browse.ts";
 import { toggleBrowseSort, togglePlaylistSort } from "./library/browseSort.ts";
 import { readArtwork } from "./library/artwork.ts";
@@ -31,7 +25,9 @@ import { appearance, preference, savePreference } from "./preferences.ts";
 import {
   SEARCH_ONLINE_SETTING,
   isSpotifyLibrarySource,
+  readGenreView,
   tableSortsFor,
+  type GenreView,
   readSearchOnline,
   readThemeEdit,
   writeSearchOnline,
@@ -117,8 +113,7 @@ import {
   rememberSearch,
 } from "@wave/client/db/recentSearches";
 
-const validGenreView = (value: unknown): value is GenreView =>
-  value === "families" || value === "genres";
+const validGenreView = (value: unknown): value is GenreView => readGenreView(value) === value;
 
 const validScope = (value: unknown): value is BrowseScope => {
   if (typeof value !== "object" || value === null) return false;
@@ -616,9 +611,7 @@ const createHandlers = (
     "settings.searchOnline": () =>
       Effect.map(Database, (db) => readSearchOnline(preference(db, SEARCH_ONLINE_SETTING) ?? null)),
     "settings.genreView": () =>
-      Effect.map(Database, (db): GenreView =>
-        preference(db, GENRE_VIEW_SETTING) === "genres" ? "genres" : "families",
-      ),
+      Effect.map(Database, (db) => readGenreView(preference(db, GENRE_VIEW_SETTING))),
     "settings.setGenreView": ([view]) =>
       validGenreView(view)
         ? Effect.map(Database, (db) => savePreference(db, GENRE_VIEW_SETTING, view))
