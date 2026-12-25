@@ -22,6 +22,7 @@ import {
 } from "@wave/core";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 
 /** The update service, as far as the runner needs it. */
 export interface UpdateClient {
@@ -51,7 +52,7 @@ export interface UpdateClient {
 /** A value kept across launches, so a reopened Wave doesn't repeat a step inside its interval. */
 interface KeptTime {
   readonly get: () => number | null;
-  readonly set: (at: number) => void;
+  readonly set: (at: number | null) => void;
 }
 
 /** What the policy reads from the phone, as it stands when asked. */
@@ -333,6 +334,8 @@ export const createUpdateRunner = ({
   };
 
   let running: UpdateStep | null = null;
+  /** Ends the running step where it stands, so nothing it was waiting for is heard. */
+  let abandonment = new AbortController();
 
   let look: UpdateButtonLook = "idle";
 
@@ -383,7 +386,14 @@ export const createUpdateRunner = ({
         }),
       ),
     );
-    void Effect.runPromise(Effect.tap(guarded, () => answered)).then((goOn) => {
+    const { signal } = abandonment;
+    void Effect.runPromiseExit(
+      Effect.tap(guarded, () => answered),
+      { signal },
+    ).then((exit) => {
+      // The channel changed meanwhile, and another step may be running by now.
+      if (signal.aborted) return;
+      const goOn = Exit.isSuccess(exit) && exit.value;
       running = null;
       notify();
       // A tap made while the step ran is owed its answer now, whatever the step would do next.
@@ -482,6 +492,25 @@ export const createUpdateRunner = ({
     cameToFront: (): void => {
       installTap = installTapWhenHandoverEnds(installTap);
       notify();
+    },
+    /**
+     * This phone follows another channel: what the last one offered goes, a step still running
+     * included, and the new one is checked now, by the policy's own rules.
+     */
+    channelChanged: (): void => {
+      abandonment.abort();
+      abandonment = new AbortController();
+      running = null;
+      bundleAvailable = false;
+      bundleDownloaded = false;
+      nativeUpdate = "none";
+      installTap = "none";
+      downloadPercent = null;
+      apkChecked = false;
+      endRequest(null);
+      lastCheckAt.set(null);
+      notify();
+      reconsider();
     },
     subscribe: (listener: () => void): (() => void) => {
       listeners.add(listener);

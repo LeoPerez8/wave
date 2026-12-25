@@ -62,6 +62,8 @@ class SelfInstallModule : Module() {
       }
     }
 
+    Function("stopApk") { SelfInstaller.stop() }
+
     AsyncFunction("install") { version: String, sha256: String, promise: Promise ->
       val context = context
       inBackground(promise) { SelfInstaller.install(context, version, sha256) }

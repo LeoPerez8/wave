@@ -13,6 +13,7 @@ import { appLog } from "@/log/appLog";
 import { WaveAccount } from "@/native/waveAccount";
 import { askWaveService } from "@/sync/askWaveService";
 
+import { APK_CHANNEL, followedChannel } from "./followedChannel";
 import { createRetryableReadiness } from "./updatePassReady";
 import { createUpdatePassRunner } from "./updatePassRunner";
 
@@ -37,10 +38,9 @@ const runner = createUpdatePassRunner({
   now: Date.now,
   requestPass: () => askWaveService("/v1/update-pass"),
   kept,
-  channel:
-    Constants.expoConfig?.updates?.url === `${WAVE_UPDATES_ORIGIN}/v1/manifest`
-      ? Updates.channel
-      : null,
+  apkChannel: APK_CHANNEL,
+  followedChannel,
+  passesAccepted: Constants.expoConfig?.updates?.url === `${WAVE_UPDATES_ORIGIN}/v1/manifest`,
   setExpoHeaders: (headers) => {
     if (Updates.isEnabled) Updates.setUpdateRequestHeadersOverride(headers);
   },
@@ -67,17 +67,12 @@ const followAccount = createRetryableReadiness(
       if (!heard) changed(session);
     });
   },
-  () => {
-    if (Updates.isEnabled) {
-      // Clear any override left by a previous JS runtime before making a public check.
-      try {
-        Updates.setUpdateRequestHeadersOverride(null);
-      } catch {
-        appLog("warn", "WaveUpdates", "Could not clear Expo update request headers");
-      }
-    }
-  },
+  // Replace any override left by a previous JS runtime before making a public check.
+  runner.channelChanged,
 );
+
+/** Tells Expo which channel this phone follows, at once: its next cold start goes by it. */
+export const tellExpoFollowedChannel = runner.channelChanged;
 
 /** Let the first request use a pass if sync answers promptly. Renewal can finish in the background. */
 export const prepareUpdatePass = (): Promise<void> =>

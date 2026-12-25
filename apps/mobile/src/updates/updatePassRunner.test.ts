@@ -24,7 +24,9 @@ it("clears a previous account's credentials and discards its late pass", async (
       get: () => stored,
       set: (value) => (stored = value),
     },
-    channel: "ti",
+    apkChannel: "ti",
+    followedChannel: () => "ti",
+    passesAccepted: true,
     setExpoHeaders: (headers) => (expoHeaders = headers),
     warn: assert.fail,
   });
@@ -63,7 +65,9 @@ it("keeps a usable pass through sync failures, then stops sending it at expirati
       get: () => stored,
       set: (value) => (stored = value),
     },
-    channel: "ti",
+    apkChannel: "ti",
+    followedChannel: () => "ti",
+    passesAccepted: true,
     setExpoHeaders: () => {},
     warn: assert.fail,
   });
@@ -98,7 +102,9 @@ it("checks for updates on an older APK without giving Expo or the logs the pass"
     now: () => NOW,
     requestPass: async () => PASS,
     kept: { get: () => null, set: () => {} },
-    channel: "main",
+    apkChannel: "main",
+    followedChannel: () => "main",
+    passesAccepted: true,
     setExpoHeaders: (headers) => {
       if (headers === null) return;
       overrides.push(headers);
@@ -121,7 +127,9 @@ it("clears Expo headers and keeps a safe error code when a download fails", asyn
     now: () => NOW,
     requestPass: async () => PASS,
     kept: { get: () => null, set: () => {} },
-    channel: "ti",
+    apkChannel: "ti",
+    followedChannel: () => "ti",
+    passesAccepted: true,
     setExpoHeaders: (headers) => (expoHeaders = headers),
     warn: assert.fail,
   });
@@ -146,4 +154,89 @@ it("clears Expo headers and keeps a safe error code when a download fails", asyn
     },
   );
   assert.equal(expoHeaders, null);
+});
+
+/** A signed-out phone on a `main` APK, and the headers in Expo's override, null for the APK's own. */
+const onMainApk = ({ overridable = true } = {}) => {
+  const phone = {
+    follows: "main" as "ti" | "main",
+    expoHeaders: null as Readonly<Record<string, string>> | null,
+  };
+  const runner = createUpdatePassRunner({
+    now: () => NOW,
+    requestPass: async () => PASS,
+    kept: { get: () => null, set: () => {} },
+    apkChannel: "main",
+    followedChannel: () => phone.follows,
+    passesAccepted: true,
+    setExpoHeaders: (headers) => {
+      if (headers !== null && !overridable) throw new Error("Invalid override");
+      phone.expoHeaders = headers;
+    },
+    warn: () => {},
+  });
+  return { phone, runner };
+};
+
+const TI = { "expo-channel-name": "ti", "wave-update-pass": "none" };
+
+it("asks the followed channel with no pass, and goes on naming it after the request", async () => {
+  const { phone, runner } = onMainApk();
+  await runner.withExpoHeaders(async () => assert.equal(phone.expoHeaders, null));
+  phone.follows = "ti";
+  runner.channelChanged();
+  // The next cold start reads it to pick which downloaded bundle may open.
+  assert.deepEqual(phone.expoHeaders, TI);
+  await runner.withExpoHeaders(async () => assert.deepEqual(phone.expoHeaders, TI));
+  assert.deepEqual(phone.expoHeaders, TI);
+
+  runner.accountChanged("first");
+  await runner.refresh();
+  await runner.withExpoHeaders(async () =>
+    assert.deepEqual(phone.expoHeaders, { ...TI, "wave-update-pass": PASS.pass }),
+  );
+  assert.deepEqual(phone.expoHeaders, TI, "the pass isn't left behind");
+
+  phone.follows = "main";
+  runner.channelChanged();
+  assert.equal(phone.expoHeaders, null);
+});
+
+it("leaves the new channel in place when a request of the old one ends after the change", async () => {
+  const { phone, runner } = onMainApk();
+  runner.accountChanged("first");
+  await runner.refresh();
+  await runner.withExpoHeaders(async () => {
+    phone.follows = "ti";
+    runner.channelChanged();
+  });
+  assert.deepEqual(phone.expoHeaders, TI);
+});
+
+it("fails a request rather than ask the APK's channel when it can't name the followed one", async () => {
+  const { phone, runner } = onMainApk({ overridable: false });
+  phone.follows = "ti";
+  runner.channelChanged();
+  await assert.rejects(runner.withExpoHeaders(async () => assert.fail("asked the wrong channel")));
+  phone.follows = "main";
+  runner.channelChanged();
+  assert.equal(await runner.withExpoHeaders(async () => "asked"), "asked");
+});
+
+it("sends a service that isn't Wave's the followed channel and no pass", async () => {
+  const seen: unknown[] = [];
+  const runner = createUpdatePassRunner({
+    now: () => NOW,
+    requestPass: async () => PASS,
+    kept: { get: () => null, set: () => {} },
+    apkChannel: "main",
+    followedChannel: () => "ti",
+    passesAccepted: false,
+    setExpoHeaders: (headers) => seen.push(headers),
+    warn: assert.fail,
+  });
+  runner.accountChanged("first");
+  await runner.refresh();
+  await runner.withExpoHeaders(async () => {});
+  for (const headers of seen) assert.deepEqual(headers, TI);
 });

@@ -38,6 +38,16 @@ object SelfInstaller {
   @Volatile
   internal var onInstallAbandoned: ((Boolean) -> Unit)? = null
 
+  /** Counts the calls to [stop]; work that began before the last one gives up. */
+  @Volatile
+  private var stops = 0
+
+  /** This phone changed channel: a running download ends, and so does an install not yet committed. */
+  @Synchronized
+  fun stop() {
+    stops++
+  }
+
   private fun preferences(context: Context) = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
 
   private fun phoneState(context: Context): PhoneState {
@@ -111,12 +121,13 @@ object SelfInstaller {
     onPercent: (Int) -> Unit,
   ): Boolean {
     require(isDownloadableApkUrl(url)) { "The APK URL must be https" }
+    val startedAt = stops
     val apk = apkFile(context, version)
     if (holdsApk(apk, size, sha256)) return true
     deleteApks(context)
     val dir = apk.parentFile ?: error("No folder for the APK")
     dir.mkdirs()
-    val part = File(dir, "${apk.name}.part")
+    val part = File(dir, "${apk.name}.$startedAt.part")
     val connectivity = context.getSystemService(ConnectivityManager::class.java)
     // A metered Wi-Fi counts as mobile data here, which JS can't tell.
     check(allowMetered || !connectivity.isActiveNetworkMetered) { "The network is metered" }
@@ -137,6 +148,7 @@ object SelfInstaller {
           while (true) {
             val read = input.read(buffer)
             if (read < 0) break
+            check(startedAt == stops) { "The update channel changed" }
             output.write(buffer, 0, read)
             total += read
             downloadProgressToLog(total, size, logged)?.let {
@@ -172,6 +184,7 @@ object SelfInstaller {
    * the APK's signing certificate, and its answer reaches [SelfInstallStatusReceiver].
    */
   fun install(context: Context, version: String, sha256: String) {
+    val startedAt = stops
     val apk = apkFile(context, version)
     check(apk.isFile) { "No APK of $version on the phone" }
     if (apk.inputStream().use(::sha256Hex) != sha256) {
@@ -204,6 +217,7 @@ object SelfInstaller {
           Intent(context, SelfInstallStatusReceiver::class.java),
           PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
         )
+        check(startedAt == stops) { "The update channel changed" }
         WaveLog.i(SELF_INSTALL_TAG, "Session $sessionId committing; the install may kill this process")
         session.commit(status.intentSender)
       }
