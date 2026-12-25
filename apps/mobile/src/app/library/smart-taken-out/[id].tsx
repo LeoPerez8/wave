@@ -1,7 +1,7 @@
 import IconDots from "@tabler/icons-react-native/IconDots";
-import { canTakeOut, formatDate, madeForYouName, type TakeOutId } from "@wave/core";
+import { canTakeOut, madeForYouName, type TakeOutId } from "@wave/core";
 import { useFocusEffect, useLocalSearchParams } from "expo-router";
-import { cloneElement, useCallback, useMemo, type ReactElement } from "react";
+import { useCallback, useMemo } from "react";
 import { View } from "react-native";
 
 import { grid } from "@/catalog/grid";
@@ -21,7 +21,7 @@ import { PageTopGradient } from "@/pageGradient/PageGradient";
 import { openTrackActions } from "@/playback/ActionsMenu";
 import { playDiscoverSongs } from "@/playback/actions";
 import { SongList } from "@/songs/SongList";
-import type { SongRowPresentation } from "@/songs/songListModel";
+import { useBackOnceEmpty, useRemovedOnRows } from "@/songs/removedRows";
 import { librarySongEntry } from "@/songs/songListSources";
 
 const NONE: readonly TakenOutRow[] = [];
@@ -29,6 +29,7 @@ const NONE: readonly TakenOutRow[] = [];
 const CONTEXT = { kind: "songs", id: null } as const;
 const key = (row: TakenOutRow) => row.key;
 const entry = (row: TakenOutRow) => librarySongEntry(row.song);
+const takenOutAt = (row: TakenOutRow) => row.at;
 
 /** Empty List: every song back in [id], after a question. */
 const askToEmpty = async (id: TakeOutId) => {
@@ -68,7 +69,7 @@ function GoBack() {
 function TakenOutSongs({ id }: { id: TakeOutId }) {
   const read = useTakenOutSongs(id);
   const rows = read ?? NONE;
-  const { language, strings } = useLocalisation();
+  const { strings } = useLocalisation();
   const text = strings.madeForYou.takenOut;
   const bottom = useChromeInset();
   const { listProps } = useListScroll(0);
@@ -76,26 +77,9 @@ function TakenOutSongs({ id }: { id: TakeOutId }) {
     () => rows.map((row) => ({ source: "library", track: row.song }) as const),
     [rows],
   );
-  // With the last one back the menu row hides, so the screen goes back; only while in front.
-  const empty = read?.length === 0;
-  useFocusEffect(
-    useCallback(() => {
-      if (empty && router.canGoBack()) router.back();
-    }, [empty]),
-  );
-  const decorate = useCallback(
-    (row: ReactElement, item: TakenOutRow) => {
-      const line = text.removedOn(
-        formatDate(language, item.at, { day: "numeric", month: "short" }),
-      );
-      const shown = row as ReactElement<SongRowPresentation>;
-      return cloneElement(shown, {
-        secondLine: line,
-        accessibilityLabel: `${shown.props.accessibilityLabel}, ${line}`,
-      });
-    },
-    [language, text],
-  );
+  // With the last one back the menu row hides, so the screen goes back.
+  useBackOnceEmpty(read?.length === 0);
+  const decorate = useRemovedOnRows(text.removedOn, takenOutAt);
   return (
     <View className="flex-1 bg-background">
       <PageTopGradient />

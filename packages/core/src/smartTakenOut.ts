@@ -14,7 +14,7 @@
  */
 
 import type { MadeForYouId, MadeForYouSong } from "./madeForYou.ts";
-import { isFiniteNumber } from "./storedJson.ts";
+import { isFiniteNumber, readStoredArray } from "./storedJson.ts";
 import { SYNCED_VALUE_MAX } from "./syncedBuckets.ts";
 
 /** The smart playlists a song can be taken out of: the three whose rules the owner adjusts. */
@@ -108,16 +108,8 @@ export const takenOutSetting = (id: TakeOutId): string => `settings.smartTakenOu
 
 /** A list from what's stored: anything but a list of songs reads as none taken out. */
 export const parseTakenOut = (stored: string | null): TakenOutList => {
-  if (stored === null || stored === "") return [];
-  let value: unknown;
-  try {
-    value = JSON.parse(stored);
-  } catch {
-    return [];
-  }
-  if (!Array.isArray(value)) return [];
   const songs: TakenOutSong[] = [];
-  for (const entry of value) {
+  for (const entry of readStoredArray(stored)) {
     if (!Array.isArray(entry)) continue;
     const [key, at] = entry as unknown[];
     if (typeof key !== "string" || key === "" || !isFiniteNumber(at)) continue;
