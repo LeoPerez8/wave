@@ -4,6 +4,7 @@ import { openCollaboration } from "@/collaboration/routes";
 import { currentLocalisation } from "@/localisation/localisation";
 import {
   confirmsFirst,
+  COVERED_PATH,
   isDestructiveAction,
   isDetailPath,
   isDisliked,
@@ -30,7 +31,7 @@ import * as Effect from "effect/Effect";
 import * as Haptics from "expo-haptics";
 import { usePathname } from "expo-router";
 import { router } from "@/lib/timingRouter";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 
 import { followArtistLink, followStreamedArtistLink } from "@/library/ArtistChoice";
 import { followMenuPress } from "@/library/FollowButton";
@@ -79,6 +80,8 @@ import { currentPath, openAlbum } from "@/library/routes";
 import { openStreamedSongAlbum } from "@/library/pageOpening";
 import { openRelated } from "@/nowPlaying/openRelated";
 import { leaveNowPlayingFor } from "@/nowPlaying/leaveNowPlaying";
+import { pathInSight } from "@/nowPlaying/pageInSight";
+import { isNowPlayingShown } from "@/nowPlaying/sheet";
 import { openParty } from "@/party/openParty";
 import { showError } from "@/overlay/alert";
 import { takeOutOfSmartPlaylist } from "@/madeForYou/takeOutSongs";
@@ -312,7 +315,10 @@ function usePlan(
   /** Fix Songs waits in its slot: the songs aren't read yet, or none is a file it can fix. */
   readonly fixWaiting: boolean;
 } {
-  const here = usePathname();
+  const path = usePathname();
+  // Opened over Now Playing, it stays over it: the page underneath isn't the one you're on.
+  const [covered] = useState(isNowPlayingShown);
+  const here = covered ? COVERED_PATH : path;
   const collaborations = useCollaborations(
     target.kind === "playlist" && target.readOnAction !== true,
   );
@@ -329,6 +335,7 @@ function usePlan(
     !deferred && (target.kind === "mixed" || (target.kind === "track" && target.items.length > 1))
       ? targetStreamedArtistNames(target)
       : undefined,
+    covered,
   );
   const albumsRead = useAlbumsMissingSongs(
     !deferred && target.kind === "album" && albumMissingSongs === undefined
@@ -698,7 +705,7 @@ export const songMenuEntriesNow = (
   marks: SongMarks,
 ): readonly { readonly action: ItemAction }[] => {
   const known = hasStreamedSongs(target) ? knownLibraryFinder() : null;
-  return planSongNow(target, currentPath(), known ?? noMatch, {
+  return planSongNow(target, pathInSight(), known ?? noMatch, {
     missingSound,
     selectable: onSelect !== undefined,
     playing,
@@ -745,7 +752,7 @@ export const songMenuActions = (
   const known = streams ? knownLibraryFinder() : null;
   if (streams && known === null) void currentLibraryFinder().catch(() => {});
   const openFind = known ?? noMatch;
-  const planned = planSongNow(target, currentPath(), openFind, options());
+  const planned = planSongNow(target, pathInSight(), openFind, options());
   // Read ahead, so Go to Album / Go to Artist open header-first.
   const { goAlbumId, goArtistId } = goToTargets(planned);
   const links = linkRowsAhead(goAlbumId, goArtistId);
@@ -755,7 +762,7 @@ export const songMenuActions = (
       (streams ? currentLibraryFinder() : Promise.resolve(noMatch)).then((find) => {
         const here = currentPath();
         return {
-          entries: planSongNow(target, here, find, options()),
+          entries: planSongNow(target, pathInSight(), find, options()),
           run: (entry: ItemActionEntry<ArtistRow>) =>
             stillCurrent() &&
             itemActionPress({

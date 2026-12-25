@@ -77,6 +77,12 @@ export const libraryPagePath = (page: LibraryPage, id: string): string =>
 export const playlistAddSongsPath = (from: string, id: number): string =>
   `${detailPath(from, "playlist", id)}/add`;
 
+/**
+ * The page you're on while Now Playing covers the app: none, so no page matches it and links
+ * planned from it lead to the page underneath too (#2894).
+ */
+export const COVERED_PATH = "";
+
 /** Whether `pathname` is detail screen `id`, on the Library stack or in a section tab. */
 export const isDetailPath = (pathname: string, screen: DetailScreen, id: number): boolean =>
   (["library", ...LIBRARY_SECTION_SLUGS] as const).some(

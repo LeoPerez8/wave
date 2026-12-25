@@ -1,5 +1,6 @@
 import {
   detailPath,
+  isDetailPath,
   recapId,
   type DetailScreen,
   type RecapPeriod,
@@ -17,10 +18,11 @@ import { router } from "@/lib/timingRouter";
 import { useInsertionEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 
 import { showInteractionRoute } from "@/lib/interactionCounts";
-import { continueTiming, timingCommitting, timingRouteCommitted } from "@/lib/timing";
+import { activeTiming, continueTiming, timingCommitting, timingRouteCommitted } from "@/lib/timing";
 import { makeExternalStore } from "@wave/client/externalStore";
 import { noteScreen } from "@/log/appLog";
 import { prefetchOnRest } from "@/lib/prefetchOnRest";
+import { revealNowPlayingLink } from "@/nowPlaying/sheet";
 
 import type { AlbumRow, ArtistRow, GenreRow, PlaylistRow } from "@wave/client";
 
@@ -111,6 +113,15 @@ const noteOpening = <S extends DetailScreen>(
 };
 
 /**
+ * Pushes [href], or nothing when its page is [showing] already: a link from Now Playing to the
+ * page underneath only uncovers it, rather than stacking it again (#2894).
+ */
+export const pushUnlessShowing = (href: Href, showing: boolean): void => {
+  if (showing) revealNowPlayingLink(activeTiming()?.id);
+  else router.push(href);
+};
+
+/**
  * Opens a detail screen (ids are DB integer ids): inside the section tab it's
  * opened from, on the Library stack otherwise (Core's `detailPath`). Given
  * the row the tapped list shows ([known]), the screen draws its header from it
@@ -125,8 +136,9 @@ const open = <S extends DetailScreen>(
   if (screen === "album" && /\/artist\//.test(currentRoute.get().pathname)) {
     continueTiming("albumLink", detailPath(currentRoute.get().pathname, screen, id));
   }
-  noteOpening(screen, known);
-  router.push(detailHref(screen, id, query) as Href);
+  const showing = isDetailPath(currentPath(), screen, id);
+  if (!showing) noteOpening(screen, known);
+  pushUnlessShowing(detailHref(screen, id, query) as Href, showing);
 };
 
 /**

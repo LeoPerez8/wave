@@ -841,6 +841,7 @@ export {
   TAB_PATH,
   detailPath,
   inLibraryStack,
+  COVERED_PATH,
   isDetailPath,
   libraryPagePath,
   linkPath,

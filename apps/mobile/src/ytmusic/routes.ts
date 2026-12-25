@@ -1,7 +1,9 @@
-import { discoverMixPath, libraryPagePath } from "@wave/core";
+import { artistPhotoName, discoverMixPath, libraryPagePath } from "@wave/core";
 import { type Href } from "expo-router";
 import { router } from "@/lib/timingRouter";
 import { useState } from "react";
+
+import { currentPath, currentRouteNow, pushUnlessShowing } from "@/library/routes";
 
 import { openingArtist, openedArtistCover } from "./openedArtist";
 import { keepYtPlaylistHead } from "./ytPlaylistHeads";
@@ -21,7 +23,8 @@ let opening:
 
 const open = (screen: YtListScreen, id: string, head: YtListHead | undefined): void => {
   opening = head === undefined ? undefined : { screen, id, head };
-  router.push(libraryPagePath(screen, id) as Href);
+  const path = libraryPagePath(screen, id);
+  pushUnlessShowing(path as Href, currentPath() === path);
 };
 
 /**
@@ -78,7 +81,8 @@ export const useYtListHead = (screen: YtListScreen, id: string): YtListHead | un
 export const openYtArtist = (browseId: string, name?: string, cover?: string | null): void => {
   openingArtist(browseId, cover);
   const query = name === undefined || name === "" ? "" : `?name=${encodeURIComponent(name)}`;
-  router.push(`${libraryPagePath("yt-artist", browseId)}${query}` as Href);
+  const path = libraryPagePath("yt-artist", browseId);
+  pushUnlessShowing(`${path}${query}` as Href, currentPath() === path);
 };
 
 /** The cover the opener drew for the artist page [browseId], read once as it mounts. */
@@ -96,10 +100,14 @@ export const YT_ARTIST_BY_NAME = "by-name";
  * song's): the page finds them with an Artists search, as the Library artist
  * page does (Core's `pickYtArtist`).
  */
-export const openYtArtistNamed = (name: string, offline = false): void =>
-  router.push(
+export const openYtArtistNamed = (name: string, offline = false): void => {
+  const { pathname, params } = currentRouteNow();
+  const here = pathname.endsWith("/songs") ? null : ytArtistPageHere(pathname, params);
+  pushUnlessShowing(
     `${libraryPagePath("yt-artist", YT_ARTIST_BY_NAME)}?name=${encodeURIComponent(name)}${offline ? "&offline=1" : ""}` as Href,
+    here !== null && artistPhotoName(here) === artistPhotoName(name),
   );
+};
 
 /**
  * The name of the YouTube Music artist page at [pathname] (its `name`
