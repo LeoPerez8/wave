@@ -159,6 +159,9 @@ handed one worktree another's routes and its raw `global.css`. No uniwind class 
 zero, Now Playing's cover is empty, and the playlist page logged a ResizeObserver notice. If the
 canvas still shows another worktree's code, delete that folder.
 
+If every page shows `Maximum call stack size exceeded` in `createOrderedCSSStyleSheet`, or crashes, Metro's
+file map still points at a uniwind copy from an older install: start the canvas once with `--clear`.
+
 ## URLs
 
 A canvas URL is a real expo-router route plus parameters, all read once at boot. To change a

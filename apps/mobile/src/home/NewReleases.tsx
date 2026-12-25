@@ -244,8 +244,8 @@ function ReleaseTile({
       </View>
       <View style={{ paddingTop: CELL * 1.5 }}>
         <CardTitle>{release.title}</CardTitle>
-        <CardDetail size="footnote">{follow.name}</CardDetail>
-        <CardDetail size="footnote">{releaseCaptionLine(release, now, strings)}</CardDetail>
+        <CardDetail>{follow.name}</CardDetail>
+        <CardDetail>{releaseCaptionLine(release, now, strings)}</CardDetail>
       </View>
     </CardTile>
   );
