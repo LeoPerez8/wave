@@ -7,6 +7,7 @@ import {
   createGenreHostQueues,
   deviceGenreSources,
   genreBatch,
+  type GenreBatch,
 } from "../../packages/client/src/genreClassifier.ts";
 import { creditSplits } from "../../packages/client/src/db/credits.ts";
 import {
@@ -155,7 +156,6 @@ const replayLibrary = async (
         if (!(cause instanceof UnrecordedRequest)) failing.push(source);
       },
     });
-    const batch = genreBatch(db);
     const decisions: GenreDecision[] = [];
     /** The sources that failed each song the last time it was classified. */
     const failures: string[][] = [];
@@ -167,7 +167,7 @@ const replayLibrary = async (
       album,
       durationMs,
     }));
-    const classify = async (at: number): Promise<void> => {
+    const classify = async (at: number, batch: GenreBatch): Promise<void> => {
       decisions[at] = await classifier.classify(
         { copy: trackGenreCopy(ids[at]!), recording: recordings[at]!, year: songs[at]!.year },
         batch,
@@ -183,10 +183,14 @@ const replayLibrary = async (
       };
     };
     // Twice, as the pass comes back to a song once a later one proves who its artist is.
-    for (const at of [...songs.keys(), ...songs.keys()]) {
-      if (isDecided(at)) continue;
-      failures[at] = failing = [];
-      await classify(at);
+    for (let round = 0; round < 2; round++) {
+      // A batch asks a lookup that failed only once.
+      const batch = genreBatch(db);
+      for (const at of songs.keys()) {
+        if (isDecided(at)) continue;
+        failures[at] = failing = [];
+        await classify(at, batch);
+      }
     }
     for (const source of failures.flat()) failed(source);
     const outcomes = [...songs.keys()].map(outcomeOf);
@@ -212,7 +216,7 @@ const replayLibrary = async (
           ...answer,
           finding: { ...answer.finding, songs: kept },
         });
-      await classify(at);
+      await classify(at, genreBatch(db));
       const outcome = outcomeOf(at);
       // The store as it was, for the songs after this one.
       for (const { artist, answer } of changed) keepGenreArtistAnswer(db, artist, answer);
@@ -221,7 +225,7 @@ const replayLibrary = async (
       db.run(
         `DELETE FROM genre_source_answers WHERE recording = ${text(key)} AND source NOT IN (${known})`,
       );
-      await classify(at);
+      await classify(at, genreBatch(db));
       return outcome;
     };
     failing = [];
