@@ -84,6 +84,7 @@ test("the album's own edition numbers the song before another, and a live album 
   const studio = release({ album: "Outro", durationMs: 240_000 });
   assert.deepEqual(place(own, [live, studio], { listing: "missing" }), kept(11, null));
   // A studio cut almost as close: either may be the file's, so it stays put.
+  assert.equal(place(own, [live, release({ durationMs: 205_000 })]), null);
   const close = { ...studio, durationMs: 202_900 };
   assert.equal(place(own, [live, close], { listing: "missing" }), null);
   assert.deepEqual(
@@ -113,6 +114,7 @@ test("on its own album, numbers spelled another way are the same title when the 
   assert.deepEqual(place({ ...own, title: "Ventania" }, [stray]), kept(3, 2004));
   for (const [title, listed] of [
     ["Plano A", "Plano B"],
+    ["Um Plano A", "Um Plano B"],
     ["愛", "夢"],
   ] as const)
     assert.equal(place({ ...own, title }, [release({ title: listed })]), null, title);
@@ -134,7 +136,12 @@ test("another part, or someone else's edit, is another song", () => {
   assert.deepEqual(place({ title: "Maré (Pt. II)" }, [second], without), moved());
   // "Part." credits a guest.
   const guest = release({ title: "Maré (feat. Lua)" });
-  for (const title of ["Maré (Part. Lua)", "Maré (Part. Aécio)"])
+  for (const title of [
+    "Maré (Part. Lua)",
+    "Maré (Part. Aécio)",
+    "Maré (Part. J Lua)",
+    "Maré (Part. J. Lua)",
+  ])
     assert.deepEqual(place({ title }, [guest], without), moved(), title);
 });
 
