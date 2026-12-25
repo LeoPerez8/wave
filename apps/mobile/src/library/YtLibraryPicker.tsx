@@ -41,7 +41,6 @@ import { CELL, grid } from "@/catalog/grid";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import { TextButton } from "@/components/TextButton";
 import { Press } from "@/motion/Press";
-import { showError } from "@/overlay/alert";
 import { signInToSpotify } from "@/settings/spotifyAccount";
 import { signInToYtMusic } from "@/settings/ytAccount";
 import { askSpotifyAccount } from "@/spotify/askSpotify";
@@ -162,16 +161,8 @@ export function PickerSheet({
    * true once its playlists are made and their reads queued, false when it
    * didn't start (the library not read, or the playlists couldn't be made).
    */
-  const importTicked = (download: boolean) => async (): Promise<boolean> => {
-    if (read.status !== "read") return false;
-    try {
-      await importYtLibrary(read.picker, { download });
-      return true;
-    } catch (error: unknown) {
-      void showError(strings.imports.couldntImportPlaylists, error);
-      return false;
-    }
-  };
+  const importTicked = (download: boolean) => async (): Promise<boolean> =>
+    read.status === "read" && importYtLibrary(read.picker, { download });
   // Import and Import & Download do nothing while no row is ticked.
   const disabled = view?.canImport !== true;
 

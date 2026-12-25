@@ -75,7 +75,7 @@ import { storedMatchTitle } from "./playlistMatchTitles.ts";
 import { removedPlayIds } from "./playRemovals.ts";
 import { playlistAllDownloaded, selectAllDownloadedPlaylists } from "./removeDownloads.ts";
 import * as schema from "./schema.ts";
-import { stamped } from "./sync.ts";
+import { stamped, stampedOnItsOwn } from "./sync.ts";
 import { filePath, hasFile, inScope, songColumns, type TrackScope } from "./tracks.ts";
 import { uniqueVideosSteps, VIDEO_PAGE_ROWS, videoIdsOf, type VideoPage } from "./videoPages.ts";
 
@@ -624,7 +624,7 @@ export const undoPlaylistReplacements = (
   db.transaction((tx) => {
     const { playlists } = schema;
     // The last first: two files of one name replaced the same playlist twice.
-    for (const { playlistId, entries, added } of replacements.toReversed()) {
+    for (const { playlistId, entries, added } of [...replacements].reverse()) {
       const kept = tx
         .select({ id: playlists.id })
         .from(playlists)
@@ -2538,19 +2538,19 @@ export const forgetGraveyardItems = (
   });
 
 /**
- * Undo of [forgotten]: each entry is back in the Graveyard with its removal's date, as a newer
- * change, on every device and for every member. One changed since is left alone.
+ * Undo of [forgotten]: each entry is back in the Graveyard with its removal's date, on
+ * every device and for every member. Stamped just after the forgetting, so a change made since
+ * wins, pulled already or not: a song another member restored stays in the playlist.
  */
 export const undoForgetGraveyardItems = (
   db: LibraryDatabase,
   forgotten: GraveyardForgotten,
-  now: number,
 ): void =>
   db.transaction((tx) => {
     const { playlistItems } = schema;
     for (const { itemId, removedAt, changedAt } of forgotten.entries)
       tx.update(playlistItems)
-        .set({ removedAt, ...stamped(playlistItems, now) })
+        .set({ removedAt, ...stampedOnItsOwn(playlistItems) })
         .where(
           and(
             eq(playlistItems.id, itemId),

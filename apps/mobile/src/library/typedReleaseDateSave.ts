@@ -6,8 +6,8 @@ import {
 } from "@wave/core";
 
 import { currentLocalisation } from "@/localisation/localisation";
-import { showToast } from "@/overlay/toast";
-import { showUndoToast } from "@/overlay/undoToast";
+import { currentToast, showToast } from "@/overlay/toast";
+import { afterOtherUndo, showUndoToast } from "@/overlay/undoToast";
 
 import { publishLibraryChange } from "./libraryChanges";
 import { LibraryStore } from "./LibraryStore";
@@ -33,6 +33,9 @@ const saveInIndex = async (trackId: number, date: string | null) => {
 /** The owner's own correction replaces the file's date, and clearing it takes it out. */
 const saveInFile = async (path: string | null, date: string | null): Promise<boolean> =>
   path === null || (await writeReleaseDateTag(path, date, true));
+
+/** Says the file couldn't take the date, which can come long after the save. */
+const sayNotInFile = (): void => afterOtherUndo(() => void showToast(text().releaseDateNotInFile));
 
 /**
  * Keeps [date] as [song]'s typed release date, or clears it (null): in the synced typed dates,
@@ -72,14 +75,14 @@ export const saveTypedDate = async (song: ReleaseDateSong, date: string | null):
     }
   const path = saved?.path ?? null;
   if (date !== null) {
-    if (!(await saveInFile(path, date))) void showToast(text().releaseDateNotInFile);
+    if (!(await saveInFile(path, date))) sayNotInFile();
     return;
   }
 
   const indexed = saved?.before ?? null;
   if (before === null && indexed === null) {
     // Another phone cleared it meanwhile: there is nothing to bring back.
-    if (!(await saveInFile(path, null))) void showToast(text().releaseDateNotInFile);
+    if (!(await saveInFile(path, null))) sayNotInFile();
     return;
   }
   let undone = false;
@@ -94,15 +97,15 @@ export const saveTypedDate = async (song: ReleaseDateSong, date: string | null):
     if (trackId === null || indexed === null) return;
     try {
       const restored = await saveInIndex(trackId, indexed);
-      if (!(await saveInFile(restored?.path ?? null, indexed)))
-        void showToast(text().releaseDateNotInFile);
+      if (!(await saveInFile(restored?.path ?? null, indexed))) sayNotInFile();
     } catch {
       if (key !== null) keepTypedReleaseDate(key, null);
       void showToast(text().releaseDateCouldntSave);
     }
   };
   void showUndoToast(text().releaseDateCleared, () => void undo());
+  const own = currentToast.get()?.id;
   // Undo stays within reach while the file is written, and after one that couldn't be.
   if (!(await saveInFile(path, null)) && !undone)
-    void showUndoToast(text().releaseDateNotInFile, () => void undo());
+    afterOtherUndo(() => void showUndoToast(text().releaseDateNotInFile, () => void undo()), own);
 };

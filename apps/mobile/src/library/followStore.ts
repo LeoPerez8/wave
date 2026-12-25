@@ -68,12 +68,16 @@ export interface FollowStore {
     target: FollowTarget,
     level: FollowLevel,
   ) => Effect.Effect<void, LibraryStoreError>;
-  readonly unfollow: (name: string) => Effect.Effect<void, LibraryStoreError>;
+  /** Unfollows; the time of it, for `restoreFollow`, or null when the artist wasn't followed. */
+  readonly unfollow: (name: string) => Effect.Effect<number | null, LibraryStoreError>;
   /**
-   * Puts back a follow as it was before an unfollow (its level and date),
-   * unless the artist was followed again since.
+   * Puts back a follow as it was before the unfollow made at [unfollowedAt] (its level and
+   * date), unless it changed again since.
    */
-  readonly restoreFollow: (follow: FollowedArtist) => Effect.Effect<void, LibraryStoreError>;
+  readonly restoreFollow: (
+    follow: FollowedArtist,
+    unfollowedAt: number,
+  ) => Effect.Effect<void, LibraryStoreError>;
   /** The follow keys of the follow suggestions the owner dismissed. */
   readonly dismissedFollowSuggestions: Effect.Effect<readonly string[], LibraryStoreError>;
   /** Dismisses the follow suggestion with follow key [key], for good. */
@@ -125,8 +129,8 @@ export const followStore = ({ db, attempt, writeAttempt }: LibraryStoreAccess): 
       writeAttempt("unfollow artist", () => removeFollow(db, name, Date.now())).pipe(
         Effect.tap(() => Effect.sync(followSaved)),
       ),
-    restoreFollow: (follow) =>
-      writeAttempt("restore follow", () => restoreFollow(db, follow, Date.now())).pipe(
+    restoreFollow: (follow, unfollowedAt) =>
+      writeAttempt("restore follow", () => restoreFollow(db, follow, unfollowedAt)).pipe(
         Effect.tap((changed) => Effect.sync(() => changed && followSaved())),
         Effect.asVoid,
       ),
