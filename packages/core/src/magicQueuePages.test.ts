@@ -693,6 +693,24 @@ describe("a page drawn again", () => {
     );
   });
 
+  test("pulls in a row keep New music's share while the pool has enough of each kind", () => {
+    for (const [unplayedSongs, playedSongs, level, share] of [
+      [30, 200, 5, 9],
+      [20, 200, 3, 5],
+      [200, 30, 1, 2],
+    ] as const) {
+      const pool = library(playedSongs, unplayedSongs);
+      let pages = pagesOf(pool, draw(level));
+      for (let pull = 0; pull < 3; pull++) {
+        pages = redraw(pool, draw(level, 3, pull + 2), pages, "all");
+        assert.deepEqual(
+          pages.map((page) => unplayed(pool, page)),
+          [share, share, share],
+        );
+      }
+    }
+  });
+
   test("a small pool drawn again keeps the pages it can fill", () => {
     const pool = library(12, 0);
     const redrawn = redraw(pool, draw(3, 3, 4), pagesOf(pool, draw(3)), "all");
