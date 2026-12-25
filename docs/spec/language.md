@@ -204,6 +204,14 @@ Every translation ticket follows it, so one English term always gets the same Po
 | Discard your changes? / Keep Editing                                            | Descartar as alterações? / Continuar editando                                   |
 | Coming soon (a field not built yet)                                             | Em breve                                                                        |
 | This playlist uses a newer rule                                                 | Esta playlist usa uma regra mais nova                                           |
+| Remove (a smart playlist song's swipe)                                          | Tirar                                                                           |
+| Remove from This Playlist (a smart playlist song's menu)                        | Tirar desta playlist                                                            |
+| Removed from `<playlist>` (the toast, with Undo)                                | Tirada de `<playlist>`                                                          |
+| Removed from This Playlist (the smart playlist's menu and list)                 | Tiradas desta playlist                                                          |
+| Removed on `<date>` (a song in that list)                                       | Tirada em `<data>`                                                              |
+| Restore / Empty List / Empty the list?                                          | Restaurar / Esvaziar lista / Esvaziar a lista?                                  |
+| All these songs can come back to `<playlist>`.                                  | Todas estas músicas podem voltar para `<playlist>`.                             |
+| Can't remove more songs from `<playlist>`. Restore some first.                  | Não dá para tirar mais músicas de `<playlist>`. Restaure algumas antes.         |
 | DJ                                                                              | DJ                                                                              |
 | Magic Queue · from DJ                                                           | Fila Mágica · de DJ                                                             |
 | Magic Queue · <Name>'s orbit                                                    | Fila Mágica · órbita de <Nome>                                                  |

@@ -72,7 +72,7 @@ The code cites this file by a section's name, a bold lead or a story's number. T
 - [magic-queue.md](spec/magic-queue.md): Playback (story 29a). Story 29a.
 - [dj.md](spec/dj.md): DJ Jam; Playback (DJ, under story 29a).
 - [discover.md](spec/discover.md): YT Music (Discover, Artist mixes, Genre mixes, candidate catalog, artist graph); Made for you; Streamed plays in Discover.
-- [smart-playlists.md](spec/smart-playlists.md): Smart playlists' rules.
+- [smart-playlists.md](spec/smart-playlists.md): Smart playlists' rules; Taking a song out.
 - [playlist-recommendations.md](spec/playlist-recommendations.md): Playlist recommendations.
 - [party-requests.md](spec/party-requests.md): Party Requests.
 - [lyrics.md](spec/lyrics.md): Lyrics and genre; Lyrics online; Lyrics translation; Karaoke; Lyrics size; Lyrics on Android Auto; Sharing lyrics.

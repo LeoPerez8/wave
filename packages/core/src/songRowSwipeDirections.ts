@@ -81,11 +81,13 @@ const trackDirection = <A extends LibraryArtistRef>(
     case "remove":
       return item.inPlaylist
         ? "removeFromPlaylist"
-        : file
-          ? "delete"
-          : missing
-            ? "removeFromLibrary"
-            : null;
+        : item.takesOut === true
+          ? "takeOut"
+          : file
+            ? "delete"
+            : missing
+              ? "removeFromLibrary"
+              : null;
     case "download":
       return missing ? downloadAction(item.download, false) : null;
     case "goToAlbum":

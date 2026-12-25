@@ -1,5 +1,4 @@
 import { useListScroll } from "@/lib/useListScroll";
-import { router } from "@/lib/timingRouter";
 import IconDots from "@tabler/icons-react-native/IconDots";
 import { IconButton } from "@/components/IconButton";
 import { restoreGraveyardItem, forgetGraveyardItems } from "@/library/playlists";
@@ -8,11 +7,9 @@ import { confirmAction, showError } from "@/overlay/alert";
 import { MenuChoices, type MenuChoice } from "@/overlay/MenuChoices";
 import { openOverlay } from "@/overlay/overlay";
 import { pressedRect } from "@/motion/pressedRect";
-import { formatDate } from "@wave/core";
 import { useChromeInset } from "@/chrome/chrome";
 import { grid } from "@/catalog/grid";
-import { useFocusEffect, useLocalSearchParams } from "expo-router";
-import { cloneElement, useCallback, type ReactElement } from "react";
+import { useLocalSearchParams } from "expo-router";
 import { View } from "react-native";
 import { usePlaylistGraveyard } from "@/library/hooks";
 import { parseId } from "@/library/routes";
@@ -26,13 +23,14 @@ import { explainUnavailable } from "@/library/UnavailableEntry";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { useLocalisation } from "@/localisation/localisation";
 import { SongList } from "@/songs/SongList";
-import type { SongRowPresentation } from "@/songs/songListModel";
+import { useBackOnceEmpty, useRemovedOnRows } from "@/songs/removedRows";
 import { PageTopGradient } from "@/pageGradient/PageGradient";
 
 type Entry = PlaylistEntryRow & { readonly removedAt: number };
 const EMPTY: readonly Entry[] = [];
 const key = (entry: Entry) => String(entry.itemId);
 const song = (entry: Entry) => playlistEntrySong(entry, false);
+const removedAt = (entry: Entry) => entry.removedAt;
 
 const run = (operation: Promise<void>, title: string) => {
   void operation.catch((error: unknown) => showError(title, error));
@@ -56,33 +54,13 @@ export default function GraveyardScreen() {
   const playlistId = parseId(id);
   const read = usePlaylistGraveyard(playlistId);
   const items = read ?? EMPTY;
-  const { language, strings } = useLocalisation();
+  const { strings } = useLocalisation();
   const bottom = useChromeInset();
   const context = { kind: "playlist", id: String(playlistId) } as const;
   const { listProps } = useListScroll(0);
-  // With the last one gone the playlist's Graveyard entry hides, so the screen goes back. Only in
-  // front: emptied under a screen a song's menu opened, it goes once that one closes.
-  const empty = read?.length === 0;
-  useFocusEffect(
-    useCallback(() => {
-      if (empty && router.canGoBack()) router.back();
-    }, [empty]),
-  );
-  const decorate = useCallback(
-    (row: ReactElement, entry: Entry) => {
-      const date = formatDate(language, entry.removedAt, {
-        day: "numeric",
-        month: "short",
-      });
-      const line = strings.playlists.removedOn(date);
-      const shown = row as ReactElement<SongRowPresentation>;
-      return cloneElement(shown, {
-        secondLine: line,
-        accessibilityLabel: `${shown.props.accessibilityLabel}, ${line}`,
-      });
-    },
-    [language, strings],
-  );
+  // With the last one gone the playlist's Graveyard entry hides, so the screen goes back.
+  useBackOnceEmpty(read?.length === 0);
+  const decorate = useRemovedOnRows(strings.playlists.removedOn, removedAt);
   return (
     <View className="flex-1 bg-background">
       <PageTopGradient />

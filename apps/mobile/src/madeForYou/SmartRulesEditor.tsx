@@ -16,6 +16,7 @@ import {
   type SmartRule,
   type SmartRules,
   type SmartRulesId,
+  withoutTakenOut,
 } from "@wave/core";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ScrollView, View } from "react-native";
@@ -41,6 +42,7 @@ import { useSmartPlaylistSongs } from "./madeForYou";
 import { madeForYouMoment } from "./madeForYouInputs";
 import { openAddRuleCard, openRuleValueCard } from "./SmartRuleCards";
 import { saveSmartRules, useSmartRules } from "./smartRules";
+import { useTakenOutLists } from "./takenOut";
 
 /** One rule's row: its field over its value, a tap opening its value card, and its ×. */
 function RuleRow({
@@ -115,6 +117,9 @@ export function SmartRulesEditor({ id }: { id: SmartRulesId }) {
   return <Editor id={id} initial={initial} />;
 }
 
+/** Smart songs carry their own recording keys: no other keys are needed. */
+const NO_KEYS: ReadonlyMap<number, string> = new Map();
+
 function Editor({ id, initial }: { id: SmartRulesId; initial: SmartRules }) {
   const { strings } = useLocalisation();
   const texts = strings.smartRules;
@@ -125,14 +130,28 @@ function Editor({ id, initial }: { id: SmartRulesId; initial: SmartRules }) {
 
   const songs = useSmartPlaylistSongs(true);
   const dislikes = useDislikedSongs();
-  const preview = useMemo(
+  const takenOut = useTakenOutLists();
+  // The songs taken out of this playlist never enter it, so the live line leaves them out too.
+  const candidates = useMemo(
     () =>
       songs === undefined
+        ? undefined
+        : withoutTakenOut(
+            id,
+            songs,
+            { lists: takenOut, arrivedKeys: NO_KEYS },
+            (song) => song.recordingKey,
+          ),
+    [id, songs, takenOut],
+  );
+  const preview = useMemo(
+    () =>
+      candidates === undefined
         ? null
-        : smartRulesPreview(draft, songs, madeForYouMoment(), (song) =>
+        : smartRulesPreview(draft, candidates, madeForYouMoment(), (song) =>
             dislikes.has(String(song.id)),
           ),
-    [draft, songs, dislikes],
+    [draft, candidates, dislikes],
   );
 
   const leave = useCallback(async () => {

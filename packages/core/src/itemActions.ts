@@ -60,6 +60,11 @@ export interface ActionItem {
   readonly disliked?: boolean | undefined;
   /** A track shown in a playlist, which it can be removed from. */
   readonly inPlaylist?: boolean | undefined;
+  /**
+   * A song shown in a smart playlist it can be taken out of (Core's `canTakeOut`): Remove from
+   * This Playlist takes it out of that one only (`smartTakenOut.ts`).
+   */
+  readonly takesOut?: boolean | undefined;
   /** An entry of Now Playing's Up Next, which it can be removed from. */
   readonly upNext?: boolean | undefined;
   /**
@@ -202,6 +207,7 @@ export type ItemAction =
   | "dislike"
   | "removeDislike"
   | "removeFromPlaylist"
+  | "takeOut"
   | "removeFromQueue"
   | "removeFromHistory"
   | "goToAlbum"
@@ -607,6 +613,7 @@ export const itemActions = <A extends LibraryArtistRef = LibraryArtistRef>(
     if (!unsearched)
       entries.push({ action: items.every((item) => item.disliked) ? "removeDislike" : "dislike" });
     if (items.every((item) => item.inPlaylist)) entries.push({ action: "removeFromPlaylist" });
+    if (items.every((item) => item.takesOut === true)) entries.push({ action: "takeOut" });
   }
   // In selection, Download fetches the checked songs that aren't the Library's files yet.
   if (surface === "selection" && kind === "track" && items.some(needsDownload))
@@ -683,6 +690,7 @@ export const songMenuKey = <A extends LibraryArtistRef>(
     +!!only.favorite,
     +!!only.disliked,
     +!!only.inPlaylist,
+    +(only.takesOut === true),
     +(only.upNext === true),
     only.missing === true
       ? `m${ytDownloadActions(only.download ?? null, { inLibrary: false }).join("+")}`

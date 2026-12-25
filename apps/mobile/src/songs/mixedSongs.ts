@@ -3,6 +3,7 @@ import {
   type MixedSong,
   type RowMenuAction,
   type SongRowState,
+  type TakeOutId,
 } from "@wave/core";
 
 import type { SongRow } from "@wave/client";
@@ -38,9 +39,13 @@ export const mixedSongEntry = (
 
 /**
  * [song]'s long-press menu, the Library's or YT Music's. A ranked song known only from its
- * plays has none until a tap finds its video (`snapshotSongs.ts`).
+ * plays has none until a tap finds its video (`snapshotSongs.ts`). On a smart playlist songs
+ * can be taken out of ([smartPlaylist]), a Library song's menu offers Remove from This Playlist.
  */
-export const openMixedSongActions = (song: ListedSong, options: MenuOptions = {}): void => {
+export const openMixedSongActions = (
+  song: ListedSong,
+  options: MenuOptions & { readonly smartPlaylist?: TakeOutId | undefined } = {},
+): void => {
   if (song.source === "library") openTrackActions(song.track, options);
   else if (!isSnapshotSong(song)) openYtSongActions(song.song, options);
 };

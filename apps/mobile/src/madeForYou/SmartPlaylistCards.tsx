@@ -1,6 +1,8 @@
 import {
   RADIUS,
+  canTakeOut,
   entryDivider,
+  formatNumber,
   isSmartRulesId,
   ownSmartRules,
   madeForYouName,
@@ -30,14 +32,17 @@ import { useYtMusicEnabled } from "@/settings/ytMusic";
 
 import { CardSwitchRow } from "./CardSwitchRow";
 import { cardMosaic, useMadeForYou, type SmartPlaylist } from "./madeForYou";
-import { openSmartRules } from "./routes";
+import { openSmartRules, openTakenOutSongs } from "./routes";
 import { showSmartPlaylist, smartPlaylistsShown } from "./smartPlaylistsShown";
 import { restoreSmartRules, useSmartRules } from "./smartRules";
+import { useTakenOutLists } from "./takenOut";
 
 /**
  * A smart playlist's menu (its page's ⋯, a long press on its Home card or its
- * row in Playlists): Play Next, Add to Queue, and the plain action Show in
- * Playlists or Remove from Playlists, in step with its switch in the Smart
+ * row in Playlists): Play Next, Add to Queue, Edit Rules, Removed from This
+ * Playlist with its count while songs are taken out of it (#2821), Restore
+ * Original while the owner's rules differ (#2817), and the plain action Show
+ * in Playlists or Remove from Playlists, in step with its switch in the Smart
  * playlists card. Nothing renames, deletes or shares one in phase 1. [opened]
  * is the list its page shows; from Home or Playlists it's today's, and Play
  * Next and Add to Queue wait while that is first read. With no songs they
@@ -52,11 +57,14 @@ function SmartPlaylistMenu({
   opened: SmartPlaylist | undefined;
   close: () => void;
 }) {
-  const { strings } = useLocalisation();
+  const { language, strings } = useLocalisation();
   const today = useMadeForYou();
   const playlist = opened ?? today?.find((list) => list.id === id);
   const shown = smartPlaylistsShown.useValue().includes(id);
+  const lists = useTakenOutLists();
+  const takenOut = canTakeOut(id) ? (lists[id]?.length ?? 0) : 0;
   const smartRules = useSmartRules();
+  const rules = rulesChoices(id, smartRules, close);
   const queue = (where: "playNext" | "addToQueue"): MenuChoice => ({
     action: where,
     label: strings.itemActions.labels[where],
@@ -89,7 +97,21 @@ function SmartPlaylistMenu({
         entries={[
           queue("playNext"),
           queue("addToQueue"),
-          ...rulesChoices(id, smartRules, close),
+          ...rules.edit,
+          ...(takenOut === 0 || !canTakeOut(id)
+            ? []
+            : [
+                {
+                  action: "takenOutSongs",
+                  label: strings.madeForYou.takenOut.title,
+                  detail: formatNumber(language, takenOut),
+                  onPress: () => {
+                    close();
+                    openTakenOutSongs(id);
+                  },
+                } satisfies MenuChoice,
+              ]),
+          ...rules.restore,
           {
             action: shown ? "removeFromPlaylists" : "showInPlaylists",
             label: shown
@@ -108,42 +130,46 @@ function SmartPlaylistMenu({
 
 /**
  * Edit Rules on Forgotten favorites, Just arrived and Never played (not while a newer Wave's
- * rules hold), and Restore Original while the owner's rules aren't Wave's own.
+ * rules hold), and Restore Original while the owner's rules aren't Wave's own; the menu puts
+ * Removed from This Playlist between them. Restore Original clears the rules only: the songs
+ * taken out stay out.
  */
 const rulesChoices = (
   id: MadeForYouId,
   smartRules: ReturnType<typeof useSmartRules>,
   close: () => void,
-): MenuChoice[] => {
-  if (!isSmartRulesId(id)) return [];
+): { readonly edit: MenuChoice[]; readonly restore: MenuChoice[] } => {
+  if (!isSmartRulesId(id)) return { edit: [], restore: [] };
   const { strings } = currentLocalisation();
   const own = ownSmartRules(id, smartRules[id]);
-  return [
-    ...(own?.kind === "newer"
-      ? []
-      : [
-          {
-            action: "editRules",
-            label: strings.smartRules.editRules,
-            onPress: () => {
-              close();
-              openSmartRules(id);
+  return {
+    edit:
+      own?.kind === "newer"
+        ? []
+        : [
+            {
+              action: "editRules",
+              label: strings.smartRules.editRules,
+              onPress: () => {
+                close();
+                openSmartRules(id);
+              },
             },
-          } satisfies MenuChoice,
-        ]),
-    ...(own === null
-      ? []
-      : [
-          {
-            action: "restoreOriginal",
-            label: strings.smartRules.restoreOriginal,
-            onPress: () => {
-              close();
-              restoreSmartRules(id);
+          ],
+    restore:
+      own === null
+        ? []
+        : [
+            {
+              action: "restoreOriginal",
+              label: strings.smartRules.restoreOriginal,
+              onPress: () => {
+                close();
+                restoreSmartRules(id);
+              },
             },
-          } satisfies MenuChoice,
-        ]),
-  ];
+          ],
+  };
 };
 
 /**

@@ -46,6 +46,7 @@ import {
 } from "./madeForYouInputs";
 import { keptReleasesForYouNow, useKeptReleasesForYou } from "./releasesForYou";
 import { smartPlaylistsShown } from "./smartPlaylistsShown";
+import { useTakenOutLists } from "./takenOut";
 import { useSmartRules } from "./smartRules";
 
 /** A smart playlist as the app draws it: Library songs, and YouTube Music's for one that streams. */
@@ -73,7 +74,7 @@ const useChartCopies = (chart: MadeForYouSources["chart"]): ChartCopies | undefi
 };
 
 /** What Made for you reads first from the Library: Just arrived's songs and the new releases' albums. */
-type MadeForYouAdded = Pick<MadeForYouLibrary, "arrived" | "albums">;
+type MadeForYouAdded = Pick<MadeForYouLibrary, "arrived" | "arrivedKeys" | "albums">;
 
 /**
  * Made for you's Library read for the local [day]: the songs added since Just
@@ -256,6 +257,7 @@ export const useMadeForYou = (): readonly SmartPlaylist[] | undefined => {
   const ytMusic = useYtMusicEnabled();
   const dislikedSongs = useDislikedSongs();
   const kept = useKeptGlobalChart();
+  const takenOut = useTakenOutLists();
   const smartRules = useSmartRules();
   const sources: MadeForYouSources = {
     now,
@@ -264,6 +266,7 @@ export const useMadeForYou = (): readonly SmartPlaylist[] | undefined => {
     dislikedSongs,
     releases,
     chart: ytMusic ? kept : null,
+    takenOut,
     smartRules,
   };
   const needsSmartSongs = needsSmartPlaylistSongs(sources);
@@ -293,6 +296,7 @@ export const useMadeForYou = (): readonly SmartPlaylist[] | undefined => {
       : playlistsNow({
           ...sources,
           arrived: added.arrived,
+          arrivedKeys: added.arrivedKeys,
           albums: added.albums,
           listening,
           throwbacks,

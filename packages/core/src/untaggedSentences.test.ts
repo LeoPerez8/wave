@@ -57,6 +57,7 @@ const AS_WRITTEN = [
   "library.sortLabel",
   "libraryHealth",
   "looks",
+  "madeForYou.takenOut",
   "newReleases.playSection",
   "party",
   "playbackText.addValueToQueue",

@@ -226,7 +226,9 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
             ...swipeActionLabels(action, language),
             leaves:
               removes === true &&
-              (action === "removeFromPlaylist" || action === "removeFromHistory"),
+              (action === "removeFromPlaylist" ||
+                action === "removeFromHistory" ||
+                action === "takeOut"),
             run: () => onSwipe(rowKey, direction, action),
           };
     const right = side(swipeRight, "right");

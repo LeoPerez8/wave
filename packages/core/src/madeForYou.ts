@@ -19,6 +19,7 @@ import { inYourOrbitWindow } from "./inYourOrbit.ts";
 import { byAdded, dailyDrawScore, localDayStart, monthsBefore } from "./madeForYouDays.ts";
 import type { AppLanguage } from "./localisation.ts";
 import type { PlayContext } from "./playEvents.ts";
+import { withoutTakenOut, type MadeForYouTakenOut } from "./smartTakenOut.ts";
 import {
   isSmartRulesId,
   ownSmartRules,
@@ -240,6 +241,12 @@ export interface MadeForYouInputs<S extends MadeForYouSong, Y = never> {
   readonly chart: readonly MadeForYouChartEntry<Y>[] | null;
   readonly chartCopies: MadeForYouChartCopies<S>;
   /**
+   * The songs taken out of Forgotten favorites, Just arrived and Never played
+   * (`smartTakenOut.ts`): each never enters that playlist, and with a limit the
+   * next song takes its place. None by default.
+   */
+  readonly takenOut?: MadeForYouTakenOut | undefined;
+  /**
    * The owner's rules for Forgotten favorites, Just arrived and Never played
    * (`parseSmartRules`), by id: one with none, or with its original rules,
    * follows its original rules on the reads above.
@@ -313,6 +320,14 @@ export const forgottenFavoritesBefore = (now: number): number => {
   return new Date(year, month, day + 1).getTime();
 };
 
+/** What Forgotten favorites and Never played read: the light rows, the dislikes, the songs taken out. */
+type ListeningInputs = Pick<MadeForYouInputs<MadeForYouSong>, "now" | "listening" | "disliked"> &
+  Partial<Pick<MadeForYouInputs<MadeForYouSong>, "takenOut">>;
+
+/** The light rows the playlist [id] picks from: the songs taken out of it left out. */
+const listeningOf = (id: MadeForYouId, inputs: ListeningInputs): readonly MadeForYouListening[] =>
+  withoutTakenOut(id, inputs.listening, inputs.takenOut, (song) => song.recordingKey);
+
 /** A song's last activity, for Forgotten favorites: its latest counted play, else its star. */
 const lastActivity = (song: MadeForYouListening): number | null =>
   song.lastCountedAt ?? song.starredAt;
@@ -322,11 +337,9 @@ const lastActivity = (song: MadeForYouListening): number | null =>
  * months ago or more (yesterday's never-played favorite isn't forgotten),
  * oldest activity first, up to 50.
  */
-const forgottenPick = (
-  inputs: Pick<MadeForYouInputs<MadeForYouSong>, "now" | "listening" | "disliked">,
-): MadeForYouListening[] => {
+const forgottenPick = (inputs: ListeningInputs): MadeForYouListening[] => {
   const before = forgottenFavoritesBefore(inputs.now);
-  return inputs.listening
+  return listeningOf("forgotten-favorites", inputs)
     .flatMap((song) => {
       const last = lastActivity(song);
       return song.starredAt === null || last === null || last >= before || inputs.disliked(song)
@@ -504,11 +517,9 @@ const throwbackSteps = <Y extends MadeForYouStream>(
  * 50 lowest in that order: the same all day, the same on two phones with the
  * same Library, and a song added mid-day swaps at most one.
  */
-const neverPlayedPick = (
-  inputs: Pick<MadeForYouInputs<MadeForYouSong>, "now" | "listening" | "disliked">,
-): MadeForYouListening[] => {
+const neverPlayedPick = (inputs: ListeningInputs): MadeForYouListening[] => {
   const today = madeForYouToday(inputs.now);
-  return inputs.listening
+  return listeningOf("never-played", inputs)
     .filter(
       (song) =>
         (song.lastCountedAt === null ||
@@ -529,7 +540,7 @@ const neverPlayedPick = (
  * whatever the Library's size.
  */
 export const madeForYouSongsToRead = <Y extends MadeForYouStream = never>(
-  inputs: Pick<MadeForYouInputs<MadeForYouSong, Y>, "now" | "listening" | "disliked"> &
+  inputs: ListeningInputs &
     ThrowbackInputs<Y> &
     Pick<MadeForYouInputs<MadeForYouSong, Y>, "smartRules" | "smartSongs">,
 ): number[] => [
@@ -553,19 +564,26 @@ const ownedRules = (
 
 /**
  * What the owner's rules for [id] pick at [inputs.now] from the Library's
- * light rows, in its order; null when it follows its original rules, has a
- * newer Wave's rules, or the light rows aren't read yet.
+ * light rows, in its order, the songs taken out of it left out before the
+ * limit (the next song takes their place); null when it follows its original
+ * rules, has a newer Wave's rules, or the light rows aren't read yet.
  */
 const ownedPick = (
   inputs: Pick<
     MadeForYouInputs<MadeForYouSong, unknown>,
-    "now" | "disliked" | "smartRules" | "smartSongs"
+    "now" | "disliked" | "smartRules" | "smartSongs" | "takenOut"
   >,
   id: SmartRulesId,
 ): SmartSong[] | null => {
   const rules = ownedRules(inputs, id);
   if (rules === null || rules.kind === "newer" || inputs.smartSongs === undefined) return null;
-  return smartRulesPick(rules.rules, inputs.smartSongs, inputs.now, inputs.disliked);
+  const songs = withoutTakenOut(
+    id,
+    inputs.smartSongs,
+    inputs.takenOut,
+    (song) => song.recordingKey,
+  );
+  return smartRulesPick(rules.rules, songs, inputs.now, inputs.disliked);
 };
 
 /**
@@ -640,7 +658,10 @@ const justArrived = <S extends MadeForYouSong, Y>(
   inputs: MadeForYouInputs<S, Y>,
 ): MadeForYouPlaylist<S, Y> => {
   const from = justArrivedFrom(inputs.now);
-  const songs = inputs.arrived
+  const keys = inputs.takenOut?.arrivedKeys;
+  const songs = withoutTakenOut("just-arrived", inputs.arrived, inputs.takenOut, (song) =>
+    keys?.get(song.id),
+  )
     .filter((song) => song.addedAt >= from && !inputs.disliked(song))
     .sort(byAdded)
     .map((song) => library<S, Y>(song));

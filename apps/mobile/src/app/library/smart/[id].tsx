@@ -3,8 +3,10 @@ import IconDots from "@tabler/icons-react-native/IconDots";
 import IconSparkles from "@tabler/icons-react-native/IconSparkles";
 import IconWifiOff from "@tabler/icons-react-native/IconWifiOff";
 import {
+  canTakeOut,
   ICON,
   isMadeForYouId,
+  isTakenOutOf,
   largeCoverRadius,
   listDuration,
   isSmartRulesId,
@@ -18,6 +20,7 @@ import {
   sameStoredSmartRules,
   smartPlayContext,
   type MixedSong,
+  type TakeOutId,
 } from "@wave/core";
 import type { SongRow } from "@wave/client";
 import { useLocalSearchParams } from "expo-router";
@@ -50,6 +53,9 @@ import {
 } from "@/madeForYou/madeForYou";
 import { openSmartRules } from "@/madeForYou/routes";
 import { openSmartPlaylistActions } from "@/madeForYou/SmartPlaylistCards";
+import { takeOutOfSmartPlaylist } from "@/madeForYou/takeOutSongs";
+import { useTakenOutLists } from "@/madeForYou/takenOut";
+import { useRecordingKeys } from "@/madeForYou/takenOutReads";
 import { useSmartRules } from "@/madeForYou/smartRules";
 import { TextButton } from "@/components/TextButton";
 import { online, subscribeConnectivity } from "@/native/waveNative";
@@ -79,6 +85,8 @@ type Item =
       readonly plays: number | undefined;
       /** Global top: its place on the chart, which leads its row. */
       readonly position: number | undefined;
+      /** It can be taken out of this playlist (a Library song of Forgotten favorites, say). */
+      readonly takesOut: boolean;
     };
 
 const keyOf = (item: Item): string => item.key;
@@ -130,10 +138,16 @@ const useOpenedSmartPlaylist = (
  * songs come from, the usual count line, Play and Shuffle, then its songs in
  * the rule's order (a Throwbacks step's with each song's plays that week,
  * "9×"). Its ⋯ at the count line's end (at the end of the sentence saying why
- * when it's empty) opens its menu (Play Next, Add to Queue, Show in Playlists),
- * always, so an empty one shown in Playlists can be taken out from its page. Play only: no sort, no Add Songs, no edit
- * mode, no drag, no swipe to remove; a song's long press has the usual song menu, without
- * Remove from Playlist. New releases for you has a thin line before each
+ * when it's empty) opens its menu (Play Next, Add to Queue, Edit Rules, Removed
+ * from This Playlist while it has songs taken out, Restore Original while the
+ * owner's rules differ, Show in Playlists), always, so an
+ * empty one shown in Playlists can be taken out from its page. Play only: no
+ * sort, no Add Songs, no edit mode, no drag; a song's long press has the usual
+ * song menu, without Remove from Playlist. On Forgotten favorites, Just arrived
+ * and Never played a left swipe set to Remove, and the song menu's Remove from
+ * This Playlist, take the song out of that playlist only (`takeOutSongs.ts`):
+ * its row slides out, and the page leaves out every song taken out since it
+ * opened. New releases for you has a thin line before each
  * release ("Single · 12 Dec"), and Global top's rows lead with their chart
  * place; opened before its first lookup (or chart), its count line
  * says it's looking, with no song skeleton; offline, its YouTube Music songs
@@ -228,18 +242,59 @@ function SmartLine({ playlist, at }: { playlist: SmartPlaylist; at: number }) {
 const songEntry = (item: Item): SongListEntry =>
   item.type === "release"
     ? { source: { kind: "discHeader", key: item.key, label: item.line } }
-    : mixedSongEntry(
-        item.song,
-        item.position !== undefined
-          ? { leading: { kind: "rankedCover", number: item.position } }
-          : item.plays !== undefined
-            ? { countedPlays: item.plays }
-            : undefined,
-        true,
-      );
+    : item.takesOut
+      ? takeOutEntry(listedEntry(item))
+      : listedEntry(item);
 
-function SmartPlaylistSongs({ playlist, at }: { playlist: SmartPlaylist; at: number }) {
+/** A song row's entry, as any list of mixed songs has it. */
+const listedEntry = (item: Extract<Item, { type: "song" }>): SongListEntry =>
+  mixedSongEntry(
+    item.song,
+    item.position !== undefined
+      ? { leading: { kind: "rankedCover", number: item.position } }
+      : item.plays !== undefined
+        ? { countedPlays: item.plays }
+        : undefined,
+    true,
+  );
+
+/** A row whose song can be taken out: its swipe set to Remove takes it out of this playlist. */
+const takeOutEntry = (entry: SongListEntry): SongListEntry => ({
+  ...entry,
+  facts: { ...entry.facts, takesOut: true },
+});
+
+const NO_IDS: readonly number[] = [];
+
+/**
+ * [opened] as its page shows it now: the songs taken out of it since it opened left out
+ * (Core's `isTakenOutOf`), by recording key once those are read, by id until then.
+ */
+const useShownSmartPlaylist = (opened: SmartPlaylist, takesOut: TakeOutId | undefined) => {
+  const lists = useTakenOutLists();
+  const ids = useMemo(
+    () =>
+      takesOut === undefined
+        ? NO_IDS
+        : opened.songs.flatMap((entry) => (entry.source === "library" ? [entry.track.id] : [])),
+    [opened, takesOut],
+  );
+  const keys = useRecordingKeys(ids);
+  return useMemo(() => {
+    if (takesOut === undefined || lists[takesOut] === undefined) return opened;
+    const songs = opened.songs.filter(
+      (entry) =>
+        entry.source !== "library" ||
+        !isTakenOutOf(lists, takesOut, entry.track.id, keys.get(entry.track.id)),
+    );
+    return songs.length === opened.songs.length ? opened : { ...opened, songs };
+  }, [opened, takesOut, lists, keys]);
+};
+
+function SmartPlaylistSongs({ playlist: opened, at }: { playlist: SmartPlaylist; at: number }) {
   const { language, strings } = useLocalisation();
+  const takesOut = canTakeOut(opened.id) ? opened.id : undefined;
+  const playlist = useShownSmartPlaylist(opened, takesOut);
   const { width } = useWindowDimensions();
   const bottomInset = useChromeInset();
   const { list, listProps } = useCompactTitleTopList();
@@ -258,6 +313,7 @@ function SmartPlaylistSongs({ playlist, at }: { playlist: SmartPlaylist; at: num
           place,
           plays: entry.plays,
           position: entry.position,
+          takesOut: takesOut !== undefined && song.source === "library",
         };
         if (entry.release?.first !== true) return [row];
         return [
@@ -269,7 +325,7 @@ function SmartPlaylistSongs({ playlist, at }: { playlist: SmartPlaylist; at: num
           row,
         ];
       }),
-    [playlist, strings, language],
+    [playlist, strings, language, takesOut],
   );
   const songs = useMemo(() => playlist.songs.map(listed), [playlist]);
   const context = useMemo(() => smartPlayContext(playlist.id), [playlist]);
@@ -366,11 +422,23 @@ function SmartPlaylistSongs({ playlist, at }: { playlist: SmartPlaylist; at: num
           if (item.type === "song") play(item.place);
         }}
         onMenu={(item, options) => {
-          if (item.type === "song") openMixedSongActions(item.song, options);
+          if (item.type === "song")
+            openMixedSongActions(item.song, {
+              ...options,
+              smartPlaylist: item.takesOut ? takesOut : undefined,
+            });
         }}
         onSongSwipe={(item, shown) => {
           if (item.type === "song") runMixedSongSwipe(item.song, shown);
         }}
+        onSongRemove={
+          takesOut === undefined
+            ? undefined
+            : (item) =>
+                item.type === "song" && item.song.source === "library"
+                  ? takeOutOfSmartPlaylist(takesOut, item.song.track)
+                  : undefined
+        }
         contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottomInset }}
         ListHeaderComponent={<CompactTitleHead>{head}</CompactTitleHead>}
       />

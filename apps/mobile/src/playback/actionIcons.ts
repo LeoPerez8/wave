@@ -1,5 +1,6 @@
 import IconAdjustmentsHorizontal from "@tabler/icons-react-native/IconAdjustmentsHorizontal";
 import IconArrowForwardUp from "@tabler/icons-react-native/IconArrowForwardUp";
+import IconRestore from "@tabler/icons-react-native/IconRestore";
 import IconArrowsShuffle from "@tabler/icons-react-native/IconArrowsShuffle";
 import IconCalendarEvent from "@tabler/icons-react-native/IconCalendarEvent";
 import IconCircleCheck from "@tabler/icons-react-native/IconCircleCheck";
@@ -26,7 +27,6 @@ import IconPinnedOff from "@tabler/icons-react-native/IconPinnedOff";
 import IconPlayerPause from "@tabler/icons-react-native/IconPlayerPause";
 import IconPlayerPlay from "@tabler/icons-react-native/IconPlayerPlay";
 import IconPlaylist from "@tabler/icons-react-native/IconPlaylist";
-import IconRestore from "@tabler/icons-react-native/IconRestore";
 import IconPlaylistAdd from "@tabler/icons-react-native/IconPlaylistAdd";
 import IconPlaylistOff from "@tabler/icons-react-native/IconPlaylistOff";
 import IconPlaylistX from "@tabler/icons-react-native/IconPlaylistX";
@@ -73,7 +73,7 @@ export type ActionIcon = ComponentType<ActionIconProps>;
  * entries, an unavailable entry's, the play cards and Shuffle row, a
  * saved theme colour's Copy Hex and Remove, a Look's menu (#1838), a Genius result's Open in
  * Genius, Recognize's Search in Wave, and a smart playlist's Show in Playlists and Remove from
- * Playlists.
+ * Playlists, its songs taken out (Removed from This Playlist), their Restore and Empty List.
  */
 export type MenuAction =
   | ItemAction
@@ -111,6 +111,9 @@ export type MenuAction =
   | "showInPlaylists"
   | "endParty"
   | "removeFromPlaylists"
+  | "takenOutSongs"
+  | "restoreTakenOut"
+  | "emptyTakenOut"
   | "leaveAsIs";
 
 /**
@@ -159,6 +162,11 @@ export const ACTION_ICONS: { readonly [A in MenuAction]: ActionIcon } = {
   dislike: IconThumbDown,
   removeDislike: IconThumbDownFilled,
   removeFromPlaylist: IconPlaylistX,
+  // A smart playlist's song out of that playlist only, the songs taken out, and every one back.
+  takeOut: IconPlaylistX,
+  takenOutSongs: IconPlaylistX,
+  restoreTakenOut: IconArrowForwardUp,
+  emptyTakenOut: IconRestore,
   removeFromQueue: IconPlaylistX,
   removeFromHistory: IconTrash,
   goToAlbum: IconDisc,
