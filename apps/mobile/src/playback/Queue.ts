@@ -124,8 +124,8 @@ export const queuePickup = makeExternalStore<{ readonly queue: PickedUpQueue | n
 
 /**
  * Where the queue's playback was started from: `auto` once Android Auto
- * started it (`Queue.handOver`), `phone` once the app did. Every play in the
- * queue is recorded with it (`PlayHistory`), whoever skips or pauses later.
+ * started it (`Queue.handOver`), `phone` once the app did. Play history uses it only until
+ * the service reports whether Android Auto is connected.
  */
 export const queueSource = makeExternalStore<PlaySource>("phone");
 

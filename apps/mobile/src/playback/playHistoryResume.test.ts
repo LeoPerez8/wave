@@ -38,6 +38,7 @@ const native = {
   keys: [] as readonly string[],
   saved: null as string | null,
   resumed: false,
+  connected: false,
   /** Holds the queue's restore back until the test lets it go. */
   gate: Promise.withResolvers<void>(),
 };
@@ -84,6 +85,7 @@ const wavePlayer = {
     listeners.set(name, own.add(listener));
     return { remove: () => own.delete(listener) };
   },
+  getAutoLyrics: async () => ({ on: false, carConnected: native.connected }),
   getState: async () => native.state,
   getItemIds: async () => {
     await native.gate.promise;
@@ -236,6 +238,7 @@ beforeEach(() => {
   native.keys = [];
   native.saved = null;
   native.resumed = false;
+  native.connected = false;
   native.gate = Promise.withResolvers<void>();
   queue.queueState.set(EMPTY_QUEUE);
   queue.queuePickup.set(null);
@@ -791,4 +794,51 @@ test("a restore that fails says so, and nothing waits for it from then on", asyn
   queue.queueState.set(albumQueue(["21"]));
   report(queue.queueState.get().entries[0]!.key);
   assert.deepEqual(history(), [["21", 1_000, 0, "going on"]]);
+});
+
+test("a phone queue resumed in Android Auto credits the car until disconnected (#2965)", async () => {
+  native.resumed = true;
+  native.connected = true;
+  const [first, second, third] = await startJs(albumQueue(["11", "12", "13"]));
+  report(first!, since(HEARD_AT - 4_000));
+  await queueBack();
+  pass(30_000);
+  moveTo(second!, "auto");
+  pass(30_000);
+  emit("onAutoLyrics", { on: false, carConnected: false });
+  moveTo(third!, "auto");
+  assert.deepEqual(
+    rows.map((row) => row.source),
+    ["auto", "auto", "phone"],
+  );
+});
+
+test("Auto connecting just after playback starts keeps one play in the car (#2965)", async () => {
+  const [first, second] = await startJs(albumQueue(["11", "12"]));
+  await queueBack();
+  report(first!, { positionMs: 0 });
+  pass(2_000);
+  emit("onAutoLyrics", { on: false, carConnected: true });
+  pass(28_000);
+  moveTo(second!, "auto");
+  assert.deepEqual(
+    rows.map(({ source, listenedMs }) => [source, listenedMs]),
+    [
+      ["auto", 30_000],
+      ["auto", 0],
+    ],
+  );
+});
+
+test("connecting after a song counts leaves it on the phone and credits the next to Auto", async () => {
+  const [first, second] = await startJs(albumQueue(["11", "12"]));
+  await queueBack();
+  report(first!, { positionMs: 0 });
+  pass(30_000);
+  emit("onAutoLyrics", { on: false, carConnected: true });
+  moveTo(second!, "auto");
+  assert.deepEqual(
+    rows.map((row) => row.source),
+    ["phone", "auto"],
+  );
 });

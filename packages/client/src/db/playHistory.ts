@@ -90,6 +90,7 @@ const PAGE_GROWTH = 4;
 
 /** What can change about a play while it goes on. */
 const progress = (play: PlayEvent) => ({
+  source: play.source,
   listenedMs: Math.round(play.listenedMs),
   durationMs: play.durationMs === null ? null : Math.round(play.durationMs),
   endReason: play.endReason,
@@ -181,7 +182,6 @@ export const recordPlay = (
               },
         contextType: play.context?.kind ?? null,
         contextId: play.context?.id ?? null,
-        source: play.source,
         ongoing: true,
         ...progress(play),
       })

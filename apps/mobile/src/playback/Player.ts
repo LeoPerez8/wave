@@ -13,12 +13,14 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type * as Scope from "effect/Scope";
 
+import { makeExternalStore } from "@wave/client/externalStore";
 import { askForNotifications } from "@/lib/askForNotifications";
 import { perfCount } from "@/perf/perf";
 import { makePlaybackStores } from "./playbackStores";
 import type { SongGainUpdate } from "./songGains";
 import {
   WavePlayer,
+  type AutoLyricsEvent,
   type CrossfadeEndedEvent,
   type ItemTransitionEvent,
   type NativeItemIds,
@@ -128,11 +130,19 @@ export class Player extends Context.Service<
 const call = <A>(operation: string, run: () => Promise<A>): Effect.Effect<A, PlayerError> =>
   Effect.tryPromise({ try: run, catch: (cause) => new PlayerError({ operation, cause }) });
 
+/** The service reports the car connection even with lyrics off. Null until its first report. */
+export const autoState = makeExternalStore<AutoLyricsEvent | null>(null);
+
 /** Mirrors native player events into [playbackState] for as long as the layer lives. */
 const syncState = Effect.acquireRelease(
   Effect.sync(() => {
     let reported = false;
+    let autoReported = false;
     const subscriptions = [
+      WavePlayer.addListener("onAutoLyrics", (event) => {
+        autoReported = true;
+        autoState.set(event);
+      }),
       WavePlayer.addListener("onPlaybackState", (state) => {
         perfCount("player.playbackState");
         reported = true;
@@ -144,18 +154,24 @@ const syncState = Effect.acquireRelease(
       }),
       WavePlayer.addListener("onPlayerError", stores.reportError),
     ];
+    WavePlayer.getAutoLyrics()
+      .then((event) => {
+        if (!autoReported) autoState.set(event);
+      })
+      .catch(() => undefined);
     // The service may already be playing (Wave was reopened from the notification).
     WavePlayer.getState()
       .then((state) => {
         if (!reported) stores.reportState(state);
       })
       .catch(() => undefined);
-    return subscriptions;
-  }),
-  (subscriptions) =>
-    Effect.sync(() => {
+    return () => {
+      autoReported = true;
       for (const subscription of subscriptions) subscription.remove();
-    }),
+      autoState.set(null);
+    };
+  }),
+  (stop) => Effect.sync(stop),
 );
 
 export const layer = Layer.effect(
