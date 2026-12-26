@@ -374,10 +374,11 @@ function MixRow({
   const { strings } = useLocalisation();
   const refresh = () => refreshMixes(id);
   const updating = section.kind === "skeleton" || (section.kind === "mixes" && section.updating);
-  // Pulling Home down refreshes the row as its refresh button does, without the toast.
+  // Standalone Library shelves have their own buttons and must leave the Home pull alone.
+  const onHome = useContext(ArtistMixesContext) !== null;
   useHomeRefresh(
     id,
-    section.kind === "hidden" || selection.selecting
+    !onHome || section.kind === "hidden" || selection.selecting
       ? undefined
       : { run: () => refreshMixes(id, false), busy: updating },
   );
@@ -588,12 +589,13 @@ const MagicQueueRow = memo(function MagicQueueRow({
   }, [kept]);
   const { size } = magicQueueGrid(available, fontScale);
   const { shown } = section;
+  const onHome = useContext(MagicQueueContext) !== null;
   const skeleton = shown.kind === "skeleton";
   const count =
     shown.kind === "pages" ? shown.pages.length : shown.kind === "mixes" || skeleton ? 1 : 0;
   useHomeRefresh(
     "magic-queue",
-    count === 0 || selection.selecting
+    !onHome || count === 0 || selection.selecting
       ? undefined
       : {
           run: () => section.refresh("all", false),
