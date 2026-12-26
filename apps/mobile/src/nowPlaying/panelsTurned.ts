@@ -1,5 +1,5 @@
 import type { NowPlayingScreen } from "@wave/core";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 
 /** What fills the player's space above the controls. The Queue and Related are screens of their own. */
 export type NowPlayingView = "player" | "lyrics";
@@ -21,7 +21,11 @@ export const screenTurned = (before: NowPlayingScreen, after: NowPlayingScreen):
 /** The view the player's page shows, and what turns it to another. */
 export const useNowPlayingView = (): readonly [NowPlayingView, (view: NowPlayingView) => void] => {
   const [view, setView] = useState<NowPlayingView>("player");
+  // As of the last turn, ahead of the render.
+  const latest = useRef(view);
   const show = useCallback((next: NowPlayingView) => {
+    if (next === latest.current) return;
+    latest.current = next;
     turns++;
     setView(next);
   }, []);

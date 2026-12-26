@@ -23,6 +23,7 @@ import { listGenres } from "./db/libraryQueries.ts";
 import { recordPlay } from "./db/playHistory.ts";
 import { removePlays } from "./db/playRemovals.ts";
 import { linkFileSongs } from "./db/songs.ts";
+import { songStatsInput } from "./db/songStats.ts";
 import { songPlayTotals } from "./db/stats.ts";
 import { keepStreamedGenre } from "./db/streamedGenres.ts";
 import { addTrack, openTestDatabase, traceQueries, type TestDatabase } from "./db/testDatabase.ts";
@@ -173,9 +174,70 @@ describe("a song's plays", () => {
     others.forEach((other, at) => stream(400 + at, other));
     assert.deepEqual(playsOf({ trackId }), [1, 300]);
     assert.deepEqual(playsOf({ song: { ...others[0]! } }), [1, 400]);
-    // Without a length they can't be told apart: only the one it was listed as.
+    // Without a length it has the one its own plays were kept with.
     db.run(sql`DELETE FROM tracks`);
     assert.deepEqual(playsOf({ song: { ...others[3]!, durationMs: null } }), [1, 403]);
+  });
+
+  const known = { album: "Harbour", durationMs: 180_000 };
+  for (const [why, file, streamed, listed = streamed] of [
+    [
+      "a live album's file, a stream without an album",
+      { album: "Live at the Pier" },
+      { album: null },
+    ],
+    ["a live album's file, a stream on another album", { album: "MTV Unplugged" }, {}],
+    ["a file on a remix album", { album: "Harbour (Remixes)" }, {}],
+    ["a stream on a live album", {}, { album: "Live at the Pier" }],
+    [
+      "a stream on a live album, listed without it",
+      {},
+      { album: "Live at the Pier" },
+      { album: null },
+    ],
+    [
+      "a file of another length, a row without one",
+      { durationMs: 240_000 },
+      {},
+      { durationMs: null },
+    ],
+  ] as const)
+    test(`a row has at least its own songs' plays: ${why}`, () => {
+      const trackId = library({ ...known, ...file });
+      const song = { ...amber, ...known, ...streamed };
+      for (const at of [400, 500, 600]) stream(at, song);
+      const row = { ...song, ...listed };
+      for (const detailed of [{ trackId, song: row }, { song: row }]) {
+        assert.deepEqual(playsOf(detailed), [3, 600]);
+        const { plays, own } = songStatsInput(db, detailed, NOW);
+        assert.deepEqual([plays, own.length], [3, 3]);
+      }
+    });
+
+  test("a row that is another version than the file has its own plays alone", () => {
+    const trackId = library();
+    recordPlay(db, play(trackId, 300), false);
+    const live = { ...amber, videoId: "v-live", album: "Live at the Pier" };
+    assert.deepEqual(playsOf({ trackId, song: live }), [0, null]);
+    stream(400, live);
+    assert.deepEqual(playsOf({ trackId, song: live }), [1, 400]);
+    assert.deepEqual(playsOf({ trackId }), [1, 300]);
+  });
+
+  test("a row without a length or a file counts as the same song's row with one", () => {
+    const elsewhere = { ...amber, videoId: "v-elsewhere", album: "Best Of" };
+    stream(400);
+    stream(500, elsewhere);
+    assert.deepEqual(playsOf({ song: { ...amber, durationMs: null } }), [2, 500]);
+  });
+
+  test("a song kept without a length counts only from its own row", () => {
+    const trackId = library();
+    recordPlay(db, play(trackId, 300), false);
+    const unmeasured = { ...amber, videoId: "v-unmeasured", album: "Best Of", durationMs: null };
+    stream(400, unmeasured);
+    assert.deepEqual(playsOf({ trackId }), [1, 300]);
+    assert.deepEqual(playsOf({ trackId, song: unmeasured }), [2, 400]);
   });
 
   test("every row's plays are read by index, whatever the history and the Library hold", () => {

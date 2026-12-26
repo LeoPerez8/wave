@@ -9,6 +9,7 @@ import {
   recordingKey,
   splitCredit,
   strongestFamily,
+  videoAlias,
   type GenreProfileOf,
   type GenreRecording,
   type LastFmSong,
@@ -23,6 +24,7 @@ import type { LibraryDatabase } from "./db/database.ts";
 import { genreTrack, knownSongsBy, trackListedGenres } from "./db/genreClassifications.ts";
 import { selectMatchingSong } from "./db/matchingSong.ts";
 import {
+  isAnotherVersion,
   songFileSql,
   songsMatching,
   songsOfRecording,
@@ -135,29 +137,65 @@ const listedFile = (db: LibraryDatabase, song: ListedSong, own: readonly number[
   null;
 
 /**
- * The songs plays point at that are [detailed], each once, its own first. A stream heard under
- * another album, or none, is a song apart from the file it plays as, so they are found by the file,
- * the same from whichever row (`songsOfRecording`); a song with no file is looked for as it's listed.
+ * [song] as it's listed, with the album and length kept with its plays (its [own] songs, its video's
+ * first) where the row has none.
+ */
+const ownRecording = (
+  db: LibraryDatabase,
+  song: ListedSong,
+  own: readonly number[],
+): GenreRecording => {
+  const listed = listedRecording(song);
+  if (own.length === 0 || (listed.album !== null && listed.durationMs > 0)) return listed;
+  const kept = db.get<{ album: string | null; durationMs: number }>(
+    sql`SELECT album AS "album", coalesce(duration_ms, 0) AS "durationMs" FROM songs
+      WHERE id IN (SELECT value FROM json_each(${JSON.stringify(own)}))
+      ORDER BY EXISTS (SELECT 1 FROM song_aliases
+        WHERE alias = ${videoAlias(song.videoId ?? "")} AND song_id = songs.id) DESC, id LIMIT 1`,
+  );
+  return {
+    ...listed,
+    album: listed.album ?? kept?.album ?? null,
+    durationMs: listed.durationMs || (kept?.durationMs ?? 0),
+  };
+};
+
+/**
+ * The songs plays point at that are [detailed], each once. A stream heard under another album, or
+ * none, is a song apart from the file it plays as, so they are found by the file, the same from
+ * whichever row (`songsOfRecording`), with the row's own always among them. A row listed as another
+ * version or length than its file, or with no file, is looked for as itself.
  */
 export const songIdsOf = (
   db: LibraryDatabase,
   { trackId, song }: DetailedSong,
 ): readonly number[] => {
-  const listed = song === undefined || trackId !== undefined ? [] : listedSongIds(db, song);
-  const file = trackId ?? (song === undefined ? null : listedFile(db, song, listed));
-  const own =
+  const own = song === undefined ? [] : listedSongIds(db, song);
+  const file = trackId ?? (song === undefined ? null : listedFile(db, song, own));
+  const filed =
     file === null
-      ? listed
+      ? []
       : db
           .all<{ id: number }>(sql`SELECT song_id AS id FROM song_files WHERE track_id = ${file}`)
           .map(({ id }) => id);
-  const recording =
-    (file === null ? undefined : genreTrack(db, file)?.recording) ??
-    (song && listedRecording(song));
-  return [...new Set([...own, ...(recording ? songsOfRecording(db, recording) : [])])];
+  const recording = file === null ? undefined : genreTrack(db, file)?.recording;
+  const listed = song && ownRecording(db, song, own);
+  const apart =
+    recording !== undefined &&
+    listed !== undefined &&
+    !own.some((id) => filed.includes(id)) &&
+    isAnotherVersion(listed, recording);
+  const found = apart ? listed : (recording ?? listed);
+  return [
+    ...new Set([
+      ...(apart ? [] : filed),
+      ...own,
+      ...(found === undefined ? [] : songsOfRecording(db, found)),
+    ]),
+  ];
 };
 
-/** What the card reads of [detailed] as it opens, its plays as Stats counts all time at [now]. */
+/** What the card reads of [detailed] as it opens, its plays those of all time at [now], on whatever album. */
 export const selectSongDetails = (
   db: LibraryDatabase,
   detailed: DetailedSong,

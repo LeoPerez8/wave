@@ -56,5 +56,7 @@ test("a turn to the Queue, Related or Lyrics counts as it's asked for, and stayi
   assert.equal(await turned(show("related")), 1);
   assert.equal(await turned(show("player")), 1);
   assert.equal(await turned(() => __swipedTo("queue", 0)), 1);
+  assert.equal(await turned(() => panels.turnView("player")), 0);
   assert.equal(await turned(() => panels.turnView("lyrics")), 1);
+  assert.equal(await turned(() => panels.turnView("lyrics")), 0);
 });

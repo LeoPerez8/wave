@@ -14,6 +14,7 @@
 import {
   albumKey,
   linkSong,
+  RECORDING_LENGTH_TOLERANCE_MS,
   recordingMatches,
   recordingVersionMarkers,
   songAliases,
@@ -352,11 +353,32 @@ export const songsMatching = (db: LibraryDatabase, candidate: SongCandidate): re
   return linking.kind === "merge" ? [linking.songId, ...linking.merged] : [linking.songId];
 };
 
+const albumKnown = (album: string | null): string | null =>
+  album === "" || album === UNKNOWN_ALBUM ? null : album;
+
+/**
+ * Whether [a] and [b] are marked as one version (Core's `recordingVersionMarkers`): by their titles,
+ * and by their albums when both are known, so a live album's isn't the studio's.
+ */
+const sameVersion = (a: RecordingMatchSide, b: RecordingMatchSide): boolean => {
+  const albums = albumKnown(a.album) !== null && albumKnown(b.album) !== null;
+  const markers = ({ title, album }: RecordingMatchSide) =>
+    recordingVersionMarkers(title, albums ? album : null).join();
+  return markers(a) === markers(b);
+};
+
+/** Whether [a] and [b], one title, are known to be another version or length of each other. */
+export const isAnotherVersion = (a: RecordingMatchSide, b: RecordingMatchSide): boolean =>
+  !sameVersion(a, b) ||
+  (a.durationMs > 0 &&
+    b.durationMs > 0 &&
+    Math.abs(a.durationMs - b.durationMs) > RECORDING_LENGTH_TOLERANCE_MS);
+
 /**
  * The songs that are [recording], whatever album each was heard on: its title, an artist and length
- * as a stream is matched to the Library (Core's `recordingMatches`), and the same version by its
- * album too, so a live album's isn't the studio's. Read by the title's aliases, so the cost doesn't
- * grow with the history. None for a recording without a length: nothing tells its versions apart.
+ * as a stream is matched to the Library (Core's `recordingMatches`), and the same version. Read by
+ * the title's aliases, so the cost doesn't grow with the history. A recording or a song without a
+ * length matches none: nothing tells its versions apart.
  */
 export const songsOfRecording = (
   db: LibraryDatabase,
@@ -364,22 +386,22 @@ export const songsOfRecording = (
 ): readonly number[] => {
   const range = titleAliasRange(recording.title);
   if (range === null || recording.durationMs <= 0) return [];
-  const versionOf = (title: string, album: string | null) =>
-    recordingVersionMarkers(title, album).join();
-  const version = versionOf(recording.title, recording.album);
   const song = {
     title: recording.title,
     artists: [recording.credit],
     durationMs: recording.durationMs,
   };
   return db
-    .all<{ id: number; title: string; artist: string; album: string | null; durationMs: number }>(
-      sql`SELECT id AS "id", title AS "title", artist AS "artist", album AS "album",
-          coalesce(duration_ms, 0) AS "durationMs"
-        FROM songs WHERE id IN (SELECT song_id FROM song_aliases
+    .all<RecordingMatchSide & { readonly id: number }>(
+      sql`SELECT id AS "id", title AS "title", artist AS "credit", album AS "album",
+          duration_ms AS "durationMs"
+        FROM songs WHERE duration_ms > 0 AND id IN (SELECT song_id FROM song_aliases
           WHERE alias >= ${range.from} AND alias < ${range.to}) ORDER BY id`,
     )
-    .filter((each) => recordingMatches(each, song) && versionOf(each.title, each.album) === version)
+    .filter(
+      (each) =>
+        recordingMatches({ ...each, artist: each.credit }, song) && sameVersion(each, recording),
+    )
     .map(({ id }) => id);
 };
 
