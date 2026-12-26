@@ -5,9 +5,10 @@ Recap and what a play counts for are in [stats.md](stats.md).
 
 ## Stats' main screen
 
-From the top (#2952): Recaps, the period tabs, the total, **Time listened**, two rows (**Songs**, **Taste and Library**), **Most played**, **Genres**, **Map of hours** and **Discovery**.
+From the top (#2952): Recaps, the period tabs, the total, **Time listened**, two cards (**Taste and Library**, **Songs**), **Most played**, **Genres**, **Map of hours** and **Discovery**.
 
 - **Titles.** Each section's title but Recaps' ends in a chevron and is one button that opens its whole page; TalkBack says which. A section the tabs don't move says its period beside the title.
+- **The two cards (#2959).** Side by side, each a button that opens its page and says one fact from it, whatever the tabs say. Taste and Library says the musical age, else the share of the Library heard. Songs says the first song of its first list and why it is there. They are read after the rest of the screen, in room kept for them.
 - **Most played** ("Mais tocadas"). The first five songs, artists or albums, by its toggles. Stats opens on Songs, and the choice holds across periods while the screen is open. Switching keeps the section's height, five rows' however short the ranking. A tap on a song queues the ten songs read for it. Its page has the period tabs and the same toggles, fixed over a list of up to 100 entries. Artists and albums are read once chosen.
 - **Map of hours and Discovery.** Habits' map and Discovery's New and known, read only as they come near the screen. With too little to say, a row opens the page in the chart's place.
 

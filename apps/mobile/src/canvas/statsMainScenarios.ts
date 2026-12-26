@@ -94,7 +94,7 @@ const scenario = (
 export const STATS_MAIN_SCENARIOS: readonly UntargetedScenario[] = [
   scenario(
     "stats-main",
-    "Stats over a made-up year: Time listened, its rows, Most played, Genres, the map of hours and Discovery.",
+    "Stats over a made-up year: Time listened, its cards, Most played, Genres, the map of hours and Discovery.",
     "/library/stats",
   ),
   scenario("stats-main-artists", "The same screen on Most played's Artists.", "/library/stats", {

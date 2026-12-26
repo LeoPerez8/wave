@@ -15,6 +15,8 @@ const scope = {
   newMusic: undefined as unknown,
   recaps: [] as unknown,
   songs: 7,
+  taste: undefined as unknown,
+  lists: undefined as unknown,
 };
 Object.assign(globalThis, { __stats: scope });
 
@@ -22,7 +24,7 @@ const MODULES = [
   "../app/library/stats/index.tsx",
   "./MostPlayed.tsx",
   "./StatsChartSections.tsx",
-  "./StatsPageRows.tsx",
+  "./StatsPageCards.tsx",
 ].map((path) => import.meta.resolve(path));
 const opens = (name: string) => `(...args) => globalThis.__stats.opened.push(["${name}", ...args])`;
 const reads = (name: string, answer: string) =>
@@ -35,7 +37,7 @@ const [{ default: StatsScreen }] = await loadWithStubs<
   [MODULES[0]] as never,
   stubImports(
     MODULES,
-    /^(?:react|@wave\/core|@\/stats\/(?:MostPlayed|StatsChartSections|StatsPageRows))$/,
+    /^(?:react|@wave\/core|@\/stats\/(?:MostPlayed|StatsChartSections|StatsPageCards))$/,
     {
       "react-native": {
         View: `"view"`,
@@ -58,6 +60,14 @@ const [{ default: StatsScreen }] = await loadWithStubs<
       },
       "@/catalog/TitledSection": { TitledSection: `"section"` },
       "@/catalog/EntryRow": { EntryRow: `"row"` },
+      "@/catalog/Artwork": { Artwork: `"cover"` },
+      "@/components/Text": { Text: `"text"` },
+      "@/motion/Press": { Press: `"press"` },
+      "@/theme/useThemeColor": { useThemeColor: `() => "grey"` },
+      "@tabler/icons-react-native/IconChevronRight": { default: `"chevron"` },
+      "@wave/client/artworkUri": { artworkUri: `() => "file://cover"` },
+      "./taste": { useStatsTaste: reads("taste", "globalThis.__stats.taste") },
+      "./statsSongsRead": { useStatsSongs: reads("songLists", "globalThis.__stats.lists") },
       "@/chrome/chrome": { useChromeInset: `() => 0` },
       "@/components/ScreenHeader": { ScreenHeader: `"header"` },
       "@/components/StagedSections": { StagedSections: `({ children }) => children` },
@@ -133,12 +143,12 @@ test("Stats shows its sections in order, each opening its page, and reads no oth
   scope.near = false;
   withScreen((tree) => {
     const shown = tree.root
-      .findAll((node) => ["total", "row", "section"].includes(node.type as string))
-      .map(({ type, props }) => props.title ?? props.label ?? type);
+      .findAll((node) => ["total", "row", "press", "section"].includes(node.type as string))
+      .map(({ type, props }) => props.title ?? props.label ?? props.accessibilityLabel ?? type);
     assert.deepEqual(shown, [
       "total",
-      "Songs",
       "Taste and Library",
+      "Songs",
       "Most played",
       "Genres",
       "Map of hours",
@@ -223,7 +233,7 @@ test("near the screen the last charts are read, and one with too little to say i
   scope.hours = [{}];
   scope.newMusic = null;
   withScreen((tree) => {
-    assert.deepEqual(scope.read, ["habits", "discovery"]);
+    assert.deepEqual(scope.read, ["taste", "songLists", "habits", "discovery"]);
     assert.equal(all(tree, "hoursMap").length, 1);
     assert.equal(all(tree, "newMusic").length, 0);
     const row = all(tree, "row").at(-1)!;
@@ -231,4 +241,43 @@ test("near the screen the last charts are read, and one with too little to say i
     row.props.onPress();
     assert.deepEqual(scope.opened, [["openStatsDiscovery"]]);
   });
+});
+
+test("the two cards say a fact of their page, and open it", () => {
+  const cards = () => {
+    let said: unknown[] = [];
+    withScreen((tree) => {
+      for (const card of all(tree, "press")) card.props.onPress();
+      said = all(tree, "press").map(({ props }) => props.accessibilityLabel);
+    });
+    return said;
+  };
+  scope.near = true;
+  scope.taste = { age: 38, library: { share: 0.45 } };
+  scope.lists = [
+    {
+      kind: "skipped",
+      songs: [
+        {
+          item: { source: "library", track: { title: "Low Tide" } },
+          reason: { kind: "skipped", times: 6, of: 6 },
+        },
+      ],
+    },
+  ];
+  assert.deepEqual(cards(), [
+    "Taste and Library, Your musical age 38 years old",
+    "Songs, Low Tide, Skipped 6 of 6 times",
+  ]);
+  assert.deepEqual(scope.opened, [["openStatsTaste"], ["openStatsSongs"]]);
+
+  const [{ songs }] = scope.lists as [{ songs: { reason: unknown }[] }];
+  songs[0]!.reason = { kind: "finished", times: 9, of: 10 };
+  assert.equal(cards()[1], "Songs, Low Tide, Heard to the end: 9 of 10 times");
+
+  scope.taste = { age: null, library: { share: 0.45 } };
+  scope.lists = [];
+  assert.deepEqual(cards(), ["Taste and Library, Library heard 45%", "Songs, Nothing here yet"]);
+  scope.taste = { age: null, library: null };
+  assert.equal(cards()[0], "Taste and Library, Not enough plays yet");
 });
