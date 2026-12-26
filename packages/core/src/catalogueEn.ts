@@ -14,6 +14,7 @@ import { smartRulesEn } from "./catalogue/smartRulesEn.ts";
 import { djEn } from "./catalogue/djEn.ts";
 import { partyEn } from "./catalogue/partyEn.ts";
 import { statsEn } from "./catalogue/statsEn.ts";
+import { songStatsEn } from "./catalogue/songStatsEn.ts";
 import { statsListeningEn } from "./catalogue/statsListeningEn.ts";
 import { statsHabitsEn } from "./catalogue/statsHabitsEn.ts";
 import { statsSongsEn } from "./catalogue/statsSongsEn.ts";
@@ -211,6 +212,7 @@ export const en = {
   smartRules: smartRulesEn,
   party: partyEn,
   stats: statsEn,
+  songStats: songStatsEn,
   statsListening: statsListeningEn,
   statsSongs: statsSongsEn,
   statsHabits: statsHabitsEn,

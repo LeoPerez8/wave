@@ -93,6 +93,7 @@ const [{ openSongDetails }, { listedDetails, prepareSongDetails }] = await loadW
     `export const leaveNowPlayingFor = open => { globalThis.__details.event("leave"); open(); };`,
   ),
   "expo-haptics": stubModule(`export const selectionAsync = async () => {};`),
+  "@tabler/icons-react-native/IconChartBar": stubModule(`export default () => null;`),
   "@tabler/icons-react-native/IconChevronRight": stubModule(`
     import { createElement } from ${JSON.stringify(import.meta.resolve("react"))};
     export default () => createElement("chevron");
@@ -108,7 +109,10 @@ const [{ openSongDetails }, { listedDetails, prepareSongDetails }] = await loadW
     `export const releaseAnswers = { warm: async keys => { globalThis.__details.warmed.push(...keys); return true; } };`,
   ),
   "./runtime": stubModule(`export const appRuntime = { runPromise: read => read };`),
-  "./routes": stubModule(`export const openGenre = id => globalThis.__details.event("genre", id);`),
+  "./routes": stubModule(`
+    export const openGenre = id => globalThis.__details.event("genre", id);
+    export const openSongStats = song => globalThis.__details.event("stats", song);
+  `),
   "./ReleaseDateSheet": stubModule(`
     export const openReleaseDate = song => globalThis.__details.event("date", song);
     export const shownReleaseDate = () => globalThis.__details.date();
@@ -130,7 +134,7 @@ const slowRead = () => {
 };
 
 const PATH = "/storage/emulated/0/Music/Wave/Alright.flac";
-const SONG = { title: "Alright", trackId: 7 } as ReleaseDateSong;
+const SONG = { title: "Alright", artist: "Unheard", trackId: 7 } as ReleaseDateSong;
 const READ: SongDetailsRead = {
   genres: [
     { name: "Rock", probable: false, genreId: 3 },
@@ -245,12 +249,12 @@ test("the menu's opening starts the reads, and a tap then opens the whole card a
     "Music/Wave",
   ]);
   assert.deepEqual(
-    rows.map(({ props }) => [props.action, props.label]),
-    [["fixSong", "Corrigir música"]],
+    rows.map(({ props }) => props.label),
+    ["Estatísticas", "Corrigir música"],
   );
 });
 
-test("a tap closes the card, then opens the genre's page, the date's editor or Fix Song", async () => {
+test("a tap closes the card, then opens the genre's page, the date's editor, the stats or Fix Song", async () => {
   void prepareSongDetails({ trackId: 7 });
   await settle();
   cardOf({ trackId: 7 }, { path: PATH, fixes: true });
@@ -267,7 +271,28 @@ test("a tap closes the card, then opens the genre's page, the date's editor or F
   };
   assert.deepEqual(await after(pressables[0]!.props.onPress), ["close", ["leave"], ["genre", 3]]);
   assert.deepEqual(await after(pressables[1]!.props.onPress), ["close", ["date", SONG]]);
-  assert.deepEqual(await after(rows[0]!.props.onPress), ["close", "fix"]);
+  assert.deepEqual(await after(rows[0]!.props.onPress), [
+    "close",
+    ["leave"],
+    ["stats", { detailed: { trackId: 7 }, title: "Alright", artist: "Unheard" }],
+  ]);
+  assert.deepEqual(await after(rows[1]!.props.onPress), ["close", "fix"]);
+});
+
+test("Stats is offered for a song played, and not for one never played or whose plays aren't known", async () => {
+  const offered = async () => (await draw()).rows.map(({ props }) => props.label);
+  language = "en";
+  cardOf(STREAM);
+  await settle();
+  assert.deepEqual(await offered(), ["Stats"]);
+  answer = () => Promise.resolve({ ...READ, plays: 0 });
+  cardOf(STREAM);
+  await settle();
+  assert.deepEqual(await offered(), []);
+  answer = () => Promise.reject(new Error("Failed query"));
+  cardOf(STREAM);
+  await settle();
+  assert.deepEqual(await offered(), []);
 });
 
 test("a value says its line to a screen reader, and only what opens something is a button", async () => {

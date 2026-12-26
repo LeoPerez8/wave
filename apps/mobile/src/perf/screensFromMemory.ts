@@ -101,6 +101,12 @@ export const MEMORY_SOURCES: Record<string, InMemory> = {
   "library/useListeningHistory.ts#useListeningHistory": { kind: "session", name: "keptHead" },
   // Stats' opening period and its See all, kept like the Library's pages (#1352).
   "stats/hooks.ts#useStatsListening": { kind: "kept", name: "statsOpeningQueries" },
+  "stats/songStatsQuery.ts#useSongStats": {
+    kind: "recent",
+    name: "songStatsQuery",
+    reason:
+      "One song's plays, any of the Library's: the header draws from memory, the figures are read as the page opens and kept once opened.",
+  },
   "stats/hooks.ts#useTopSongs": { kind: "kept", name: "statsOpeningQueries" },
   "stats/hooks.ts#useTopAlbums": { kind: "kept", name: "statsOpeningQueries" },
   "stats/hooks.ts#useTopArtists": { kind: "kept", name: "statsOpeningQueries" },
@@ -284,6 +290,10 @@ export const SCREENS_FROM_MEMORY: Record<string, ScreenFromMemory> = {
   },
   "app/library/stats/song-lists.tsx": { draws: ["stats/statsSongsRead.ts#useStatsSongs"] },
   "app/library/stats/habits.tsx": { draws: ["stats/statsHabitsRead.ts#useStatsHabits"] },
+  "app/library/stats/song.tsx": {
+    via: ["stats/SongStatsPage.tsx"],
+    draws: ["stats/songStatsQuery.ts#useSongStats"],
+  },
   "app/library/stats/[ranking].tsx": {
     draws: [
       "stats/hooks.ts#useTopSongs",
