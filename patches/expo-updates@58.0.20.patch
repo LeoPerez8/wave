@@ -1,5 +1,5 @@
 diff --git a/android/src/main/java/expo/modules/updates/EnabledUpdatesController.kt b/android/src/main/java/expo/modules/updates/EnabledUpdatesController.kt
-index 3b3e503..2ac9bf3 100644
+index 3b3e503..5ee6577 100644
 --- a/android/src/main/java/expo/modules/updates/EnabledUpdatesController.kt
 +++ b/android/src/main/java/expo/modules/updates/EnabledUpdatesController.kt
 @@ -221,7 +221,8 @@ class EnabledUpdatesController(
@@ -12,23 +12,8 @@ index 3b3e503..2ac9bf3 100644
        localAssetFiles = localAssetFiles,
        shouldDeferToNativeForAPIMethodAvailabilityInDevelopment = false,
        initialContext = stateMachine.context
-@@ -333,7 +334,13 @@ class EnabledUpdatesController(
-       )
-     }
-     val configOverride = UpdatesConfigurationOverride.saveRequestHeaders(context, requestHeaders)
--    updatesConfiguration = UpdatesConfiguration.create(context, updatesConfiguration, configOverride)
-+    val nextConfiguration = UpdatesConfiguration.create(context, updatesConfiguration, configOverride)
-+    // Wave: a reload doesn't count as a launch, so the running update is counted before its channel
-+    // is left. Without it the phone would open an older version next time.
-+    launchedUpdate?.takeIf { it.successfulLaunchCount == 0 && !nextConfiguration.mayLaunch(it) }?.let {
-+      database.updateDao().incrementSuccessfulLaunchCount(it)
-+    }
-+    updatesConfiguration = nextConfiguration
-   }
- 
-   // UpdatesInterface implementations
 diff --git a/android/src/main/java/expo/modules/updates/UpdatesConfiguration.kt b/android/src/main/java/expo/modules/updates/UpdatesConfiguration.kt
-index d2173b2..d68bb30 100644
+index d2173b2..f5ed3c4 100644
 --- a/android/src/main/java/expo/modules/updates/UpdatesConfiguration.kt
 +++ b/android/src/main/java/expo/modules/updates/UpdatesConfiguration.kt
 @@ -6,6 +6,7 @@ import android.net.Uri
@@ -39,7 +24,7 @@ index d2173b2..d68bb30 100644
  
  enum class UpdatesConfigurationValidationResult {
    VALID,
-@@ -48,6 +49,35 @@ data class UpdatesConfiguration(
+@@ -48,6 +49,38 @@ data class UpdatesConfiguration(
  
    private val cachedOverrideMap: Map<String, Any>?
  ) {
@@ -67,15 +52,18 @@ index d2173b2..d68bb30 100644
 +
 +  /**
 +   * Wave: whether a downloaded update may open on the channel this phone follows. One from another
-+   * channel may only if it has run here: what that channel offered and never opened is dropped.
++   * channel may only if it has run here, as [opened] says by its id: what that channel offered and
++   * never opened is dropped.
 +   */
-+  fun mayLaunch(update: UpdateEntity): Boolean =
-+    update.successfulLaunchCount > 0 || channelOf(update.requestHeaders) == channelOf(requestHeaders)
++  fun mayLaunch(update: UpdateEntity, opened: Set<String>): Boolean =
++    update.id.toString() in opened ||
++      update.successfulLaunchCount > 0 ||
++      channelOf(update.requestHeaders) == channelOf(requestHeaders)
 +
    init {
      if (maxUpdatesToKeep < UPDATES_CONFIGURATION_MAX_UPDATES_TO_KEEP_MIN_VALUE) {
        throw AssertionError(
-@@ -156,6 +186,17 @@ data class UpdatesConfiguration(
+@@ -156,6 +189,17 @@ data class UpdatesConfiguration(
    }
  
    companion object {
@@ -134,22 +122,64 @@ index 5c91b3d..3d5f345 100644
      val buildData = JSONObject().apply {
        put(UpdatesConfiguration.UPDATES_CONFIGURATION_UPDATE_URL_KEY, updatesConfiguration.updateUrl.toString())
 diff --git a/android/src/main/java/expo/modules/updates/launcher/DatabaseLauncher.kt b/android/src/main/java/expo/modules/updates/launcher/DatabaseLauncher.kt
-index 1927ef2..86b342b 100644
+index 1927ef2..72c8662 100644
 --- a/android/src/main/java/expo/modules/updates/launcher/DatabaseLauncher.kt
 +++ b/android/src/main/java/expo/modules/updates/launcher/DatabaseLauncher.kt
-@@ -162,6 +162,11 @@ class DatabaseLauncher(
+@@ -3,6 +3,7 @@ package expo.modules.updates.launcher
+ import android.content.Context
+ import android.net.Uri
+ import androidx.annotation.VisibleForTesting
++import androidx.core.content.edit
+ import expo.modules.updates.BuildConfig
+ import expo.modules.updates.UpdatesConfiguration
+ import expo.modules.updates.UpdatesUtils
+@@ -80,6 +81,7 @@ class DatabaseLauncher(
+     }
+ 
+     database.updateDao().markUpdateAccessed(launchedUpdate!!)
++    rememberOpened(launchedUpdate!!, database)
+     if (launchedUpdate!!.status == UpdateStatus.DEVELOPMENT) {
+       return
+     }
+@@ -144,11 +146,25 @@ class DatabaseLauncher(
+     }
+   }
+ 
++  /**
++   * Wave: the ids of the stored updates that have run here. A launch count can't say it: a reload,
++   * which is how most updates first open, isn't counted.
++   */
++  private val openedUpdates = context.getSharedPreferences("dev.leoperez.wave.updates", Context.MODE_PRIVATE)
++
++  private fun opened(): Set<String> = openedUpdates.getStringSet("opened", null).orEmpty()
++
++  private fun rememberOpened(update: UpdateEntity, database: UpdatesDatabase) {
++    val stored = database.updateDao().loadAllUpdates().map { it.id.toString() }
++    openedUpdates.edit { putStringSet("opened", opened().intersect(stored.toSet()) + update.id.toString()) }
++  }
++
+   suspend fun getLaunchableUpdate(database: UpdatesDatabase): UpdateEntity? {
+     val launchableUpdates = database.updateDao().loadLaunchableUpdatesForScope(configuration.scopeKey)
+ 
+     val embeddedUpdate = EmbeddedManifestUtils.getOriginalEmbeddedUpdate(context, configuration)
+     val filteredLaunchableUpdates = mutableListOf<UpdateEntity>()
++    val opened = opened()
+     for (update in launchableUpdates) {
+       // We can only run an update marked as embedded if it's actually the update embedded in the
+       // current binary. We might have an older update from a previous binary still listed as
+@@ -162,6 +178,11 @@ class DatabaseLauncher(
          continue
        }
  
 +      // Wave: nor one another channel offered before this phone changed channel.
-+      if (embeddedUpdate?.updateEntity?.id != update.id && !configuration.mayLaunch(update)) {
++      if (embeddedUpdate?.updateEntity?.id != update.id && !configuration.mayLaunch(update, opened)) {
 +        continue
 +      }
 +
        // An update with no launch asset can never launch. Excluding it here lets the loader
        // re-run and repair the row instead of failing every cold start.
        if (update.status != UpdateStatus.DEVELOPMENT &&
-@@ -170,6 +175,15 @@ class DatabaseLauncher(
+@@ -170,6 +191,15 @@ class DatabaseLauncher(
          logger.warn("Skipping launchable update with no launch asset. Debug info: ${update.debugInfo()}")
          continue
        }

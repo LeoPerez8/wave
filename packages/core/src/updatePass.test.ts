@@ -135,29 +135,20 @@ describe("what the app sends", () => {
   });
 
   it("repeats the channel beside the pass in expo-updates' headers", () => {
-    assert.deepEqual(updateRequestHeaders({ channel: "ti", apkChannel: "ti", kept, now: NOW }), {
+    assert.deepEqual(updateRequestHeaders({ channel: "ti", kept, now: NOW }), {
       "expo-channel-name": "ti",
       "wave-update-pass": "the-pass",
     });
   });
 
-  it("leaves the APK's own headers with no pass, an ended one or no channel", () => {
-    assert.equal(
-      updateRequestHeaders({ channel: "ti", apkChannel: "ti", kept: null, now: NOW }),
-      null,
-    );
-    assert.equal(
-      updateRequestHeaders({ channel: "ti", apkChannel: "ti", kept, now: NOW + DAY }),
-      null,
-    );
-    assert.equal(updateRequestHeaders({ channel: null, apkChannel: "ti", kept, now: NOW }), null);
-    assert.equal(updateRequestHeaders({ channel: "", apkChannel: "ti", kept, now: NOW }), null);
+  it("names the followed channel with no pass or an ended one", () => {
+    const named = { "expo-channel-name": "main", "wave-update-pass": "none" };
+    assert.deepEqual(updateRequestHeaders({ channel: "main", kept: null, now: NOW }), named);
+    assert.deepEqual(updateRequestHeaders({ channel: "main", kept, now: NOW + DAY }), named);
   });
 
-  it("names the followed channel with no pass when the APK's is another", () => {
-    assert.deepEqual(
-      updateRequestHeaders({ channel: "ti", apkChannel: "main", kept: null, now: NOW }),
-      { "expo-channel-name": "ti", "wave-update-pass": "none" },
-    );
+  it("leaves the APK's own headers in a build that follows no channel", () => {
+    assert.equal(updateRequestHeaders({ channel: null, kept, now: NOW }), null);
+    assert.equal(updateRequestHeaders({ channel: "", kept, now: NOW }), null);
   });
 });

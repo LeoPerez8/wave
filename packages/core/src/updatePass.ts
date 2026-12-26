@@ -146,28 +146,24 @@ export const updatePassHeaders = (
 
 /**
  * The request headers `expo-updates` sends in place of the APK's own, or null to send the APK's.
- * Null when the APK's own already say it: its channel is the one followed and no pass lasts. An
- * override replaces every header the APK declares, so it always names both. Null too in a build
- * that follows no channel.
+ * The followed channel is named even when it is the APK's: an APK from the other channel can
+ * replace this one, and picks the bundle it opens before the JS runs. An override replaces every
+ * header the APK declares, so it always names both. Null in a build that follows no channel.
  */
 export const updateRequestHeaders = ({
   channel,
-  apkChannel,
   kept,
   now,
 }: {
   /** The channel this phone follows. */
   readonly channel: string | null;
-  readonly apkChannel: string | null;
   readonly kept: UpdatePass | null;
   readonly now: number;
 }): Readonly<Record<string, string>> | null => {
-  const pass = updatePassHeaders(kept, now);
   if (channel === null || channel === "") return null;
-  if (channel === apkChannel && Object.keys(pass).length === 0) return null;
   return {
     "expo-channel-name": channel,
     [UPDATE_PASS_HEADER]: UPDATE_PASS_PLACEHOLDER,
-    ...pass,
+    ...updatePassHeaders(kept, now),
   };
 };

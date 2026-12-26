@@ -11,6 +11,7 @@ const passFor = (expiresAt: number): UpdatePass => ({
   expiresAt,
 });
 const PASS = passFor(NOW + 30 * DAY);
+const NO_PASS = { "expo-channel-name": "ti", "wave-update-pass": "none" };
 
 it("clears a previous account's credentials and discards its late pass", async () => {
   const previous = Promise.withResolvers<UpdatePass>();
@@ -38,14 +39,14 @@ it("clears a previous account's credentials and discards its late pass", async (
   await first;
   assert.equal(stored, null);
   assert.deepEqual(runner.headersFor(APK), {});
-  assert.equal(expoHeaders, null);
+  assert.deepEqual(expoHeaders, NO_PASS);
   await runner.refresh();
   assert.deepEqual(runner.headersFor(APK), { "wave-update-pass": PASS.pass });
 
   await runner.withExpoHeaders(async () => {
     assert.deepEqual(expoHeaders, { "expo-channel-name": "ti", "wave-update-pass": PASS.pass });
     runner.accountChanged(null);
-    assert.equal(expoHeaders, null);
+    assert.deepEqual(expoHeaders, NO_PASS);
     assert.equal(stored, null);
     assert.deepEqual(runner.headersFor(APK), {});
   });
@@ -116,8 +117,8 @@ it("checks for updates on an older APK without giving Expo or the logs the pass"
   await runner.refresh();
   assert.equal(await runner.withExpoHeaders(async () => "found"), "found");
   assert.equal(await runner.withExpoHeaders(async () => "downloaded"), "downloaded");
-  assert.deepEqual(overrides, [{ "expo-channel-name": "main", "wave-update-pass": "none" }]);
-  assert.deepEqual(warnings, ["Could not set Expo update request headers"]);
+  assert.ok(overrides.every((headers) => headers["wave-update-pass"] === "none"));
+  assert.deepEqual(new Set(warnings), new Set(["Could not set Expo update request headers"]));
   assert.deepEqual(runner.headersFor(APK), { "wave-update-pass": PASS.pass });
 });
 
@@ -153,7 +154,7 @@ it("clears Expo headers and keeps a safe error code when a download fails", asyn
       return true;
     },
   );
-  assert.equal(expoHeaders, null);
+  assert.deepEqual(expoHeaders, NO_PASS);
 });
 
 /** A signed-out phone on a `main` APK, and the headers in Expo's override, null for the APK's own. */
@@ -178,11 +179,12 @@ const onMainApk = ({ overridable = true } = {}) => {
   return { phone, runner };
 };
 
-const TI = { "expo-channel-name": "ti", "wave-update-pass": "none" };
+const TI = NO_PASS;
+const MAIN = { ...TI, "expo-channel-name": "main" };
 
 it("asks the followed channel with no pass, and goes on naming it after the request", async () => {
   const { phone, runner } = onMainApk();
-  await runner.withExpoHeaders(async () => assert.equal(phone.expoHeaders, null));
+  await runner.withExpoHeaders(async () => assert.deepEqual(phone.expoHeaders, MAIN));
   phone.follows = "ti";
   runner.channelChanged();
   // The next cold start reads it to pick which downloaded bundle may open.
@@ -199,7 +201,15 @@ it("asks the followed channel with no pass, and goes on naming it after the requ
 
   phone.follows = "main";
   runner.channelChanged();
-  assert.equal(phone.expoHeaders, null);
+  assert.deepEqual(phone.expoHeaders, MAIN);
+});
+
+it("names the followed channel even when it is the APK's, as the other channel's APK may replace it", async () => {
+  const { phone, runner } = onMainApk();
+  runner.channelChanged();
+  assert.deepEqual(phone.expoHeaders, MAIN);
+  await runner.withExpoHeaders(async () => {});
+  assert.deepEqual(phone.expoHeaders, MAIN);
 });
 
 it("leaves the new channel in place when a request of the old one ends after the change", async () => {

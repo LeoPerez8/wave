@@ -59,7 +59,7 @@ export const createUpdatePassRunner = ({
   };
 
   const expoHeaders = (kept: UpdatePass | null) =>
-    updateRequestHeaders({ channel: followedChannel(), apkChannel, kept, now: now() });
+    updateRequestHeaders({ channel: followedChannel(), kept, now: now() });
 
   /**
    * Between requests Expo keeps the followed channel, never the pass: the next cold start picks
