@@ -166,7 +166,6 @@ Every translation ticket follows it, so one English term always gets the same Po
 | Most played artists                                                             | Artistas mais tocados                                                           |
 | Favorites                                                                       | Favoritas                                                                       |
 | Stats                                                                           | Estatísticas                                                                    |
-| Time listened (Stats' chart; its total says Tempo de audição)                   | Tempo ouvido                                                                    |
 | Edit Home                                                                       | Editar Início                                                                   |
 | **Wave features**                                                               |                                                                                 |
 | Magic Queue                                                                     | Fila Mágica                                                                     |
