@@ -152,14 +152,35 @@ test("each part of the day ranks its songs, a file and its stream as one", () =>
   assert.equal(records?.day.listenedMs, 3 * MINUTE);
 });
 
+test("the run before this year counts each day with a play of Wave's own, however long", () => {
+  const song = addTrack(db, { title: "So What" });
+  const lastYear = (day: number) => new Date(2026, 0, 1 - day, 23, 50).getTime();
+  const before = () => statsHabitsInput(db, NOW).runBefore;
+  assert.equal(before(), 0);
+  const ids = Array.from({ length: 400 }, (_, day) =>
+    recordPlay(db, heard(song, lastYear(day + 1))),
+  );
+  assert.equal(before(), 400);
+  // An imported play and an uncounted one keep no day of a run.
+  removePlays(db, [ids[4]!], NOW);
+  saveImportedPlays(db, [{ trackId: song, startedAt: lastYear(5) }]);
+  recordPlay(
+    db,
+    heard(song, lastYear(5), { listenedMs: 5_000, counted: false, endReason: "skipped" }),
+  );
+  assert.equal(before(), 4);
+  removePlays(db, [ids[0]!], NOW);
+  assert.equal(before(), 0);
+});
+
 test("the plays are read through the history's index", () => {
   recordPlay(db, heard(addTrack(db, { title: "So What" }), at(12, 1)));
   const { queries } = traceQueries(db, () => statsHabitsInput(db, NOW));
-  assert.equal(queries.length, 2);
+  assert.equal(queries.length, 3);
   const steps = queries.flatMap(({ plan }) =>
     plan.filter((step) => step.includes("play_events") || step.includes("SCAN tracks")),
   );
-  assert.ok(steps.length >= 2);
+  assert.ok(steps.length >= 3);
   assert.ok(
     steps.every((step) => step.startsWith("SEARCH")),
     steps.join("; "),

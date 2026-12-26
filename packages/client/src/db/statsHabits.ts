@@ -3,6 +3,7 @@
  * it against a real SQLite (`testDatabase.ts`).
  */
 import {
+  daysBefore,
   habitsFrom,
   statsHabits,
   type HabitArtist,
@@ -18,6 +19,7 @@ import * as Effect from "effect/Effect";
 import type { LibraryDatabase } from "./database.ts";
 import { decodedValues } from "./offThreadReads.ts";
 import { songFileSql } from "./songs.ts";
+import { OWN_PLAYS } from "./statsListening.ts";
 import { songRows, type Ranked, type StatsReads, type StatsSong } from "./statsQueries.ts";
 
 const playRow = (row: readonly unknown[]): HabitPlay => ({
@@ -33,17 +35,39 @@ const artistRow = (row: readonly unknown[]): HabitArtist => ({
   name: row[2] as string,
 });
 
+/** The days a statement looks back over; a longer run takes another. */
+const RUN_DAYS = 366;
+
 /**
- * This calendar year's plays up to [now], oldest first: Wave's own counted ones, those Listening
- * History lists, by its index. Each song comes with the artists of its own credit: its file's,
+ * The days in a row with music just before [from]: an index lookup a day, and none past the
+ * first silent one.
+ */
+const runBefore = (db: LibraryDatabase, from: number): number => {
+  let heard = 0;
+  for (let end = from; ;) {
+    const days = daysBefore(end, RUN_DAYS);
+    const silent = db.all<{ at: number }>(sql`SELECT day.key AS "at"
+      FROM json_each(${JSON.stringify(days)}) AS day
+      WHERE NOT EXISTS (SELECT 1 FROM ${OWN_PLAYS}
+        AND started_at >= day.value ->> 'start' AND started_at < day.value ->> 'end')
+      LIMIT 1`)[0];
+    if (silent !== undefined) return heard + silent.at;
+    heard += days.length;
+    end = days.at(-1)!.start;
+  }
+};
+
+/**
+ * This calendar year's plays up to [now], oldest first, and the run of days it began in: Wave's
+ * own counted plays, those Listening History lists, by its index. Each song comes with the artists of its own credit: its file's,
  * else those it keeps.
  */
 export const statsHabitsInput = (db: LibraryDatabase, now: number): HabitsInput => {
-  const own = sql`FROM play_events INDEXED BY play_events_history_idx
-    WHERE counted = 1 AND imported_from IS NULL AND NOT removed
-      AND started_at BETWEEN ${habitsFrom(now)} AND ${now}`;
+  const from = habitsFrom(now);
+  const own = sql`FROM ${OWN_PLAYS} AND started_at BETWEEN ${from} AND ${now}`;
   return {
     now,
+    runBefore: runBefore(db, from),
     plays: decodedValues(
       db,
       sql`SELECT id, started_at, listened_ms, song_id ${own} ORDER BY started_at, id`,

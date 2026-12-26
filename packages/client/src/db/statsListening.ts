@@ -10,7 +10,7 @@ import type { LibraryDatabase } from "./database.ts";
 import { songPlaysIn } from "./stats.ts";
 
 /** Wave's own counted plays, those Listening History lists, by its index. */
-const OWN_PLAYS = sql`play_events INDEXED BY play_events_history_idx
+export const OWN_PLAYS = sql`play_events INDEXED BY play_events_history_idx
   WHERE counted = 1 AND imported_from IS NULL AND NOT removed`;
 
 /**

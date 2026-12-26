@@ -4283,6 +4283,7 @@ export { statsGenre, statsGenreRoute } from "./statsGenrePage.ts";
 export type { StatsGenre } from "./statsGenrePage.ts";
 export { chartCellAt } from "./chartCells.ts";
 export {
+  daysBefore,
   habitDaysView,
   habitHoursView,
   habitPartName,

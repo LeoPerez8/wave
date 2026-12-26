@@ -34,8 +34,8 @@ const ARTISTS: readonly HabitArtist[] = [
   { songId: 2, key: "bad omens", name: "Bad Omens" },
   { songId: 3, key: "erra", name: "ERRA" },
 ];
-const habits = (plays: readonly HabitPlay[], now = NOW) =>
-  statsHabits({ now, plays, artists: ARTISTS });
+const habits = (plays: readonly HabitPlay[], now = NOW, runBefore = 0) =>
+  statsHabits({ now, plays, artists: ARTISTS, runBefore });
 /** Seven days with music, from Monday, November 30, at 9. */
 const week = () => Array.from({ length: 7 }, (_, day) => heard(at(11, 30 + day, 9)));
 
@@ -191,6 +191,35 @@ test("a run that ended, or of one day, isn't going on", () => {
     longest: 5,
   });
   assert.equal(habits([heard(at(12, 20)), heard(at(12, 22))]).streaks, null);
+});
+
+test("a run that began last year goes on at its full length", () => {
+  const first = heard(at(1, 1));
+  const onFirst = habits([first], at(1, 1, 20), 40);
+  assert.deepEqual(onFirst.streaks, { current: { days: 41, today: true }, longest: 41 });
+  // Too few days for the rest of the page, but not for the run.
+  assert.equal(onFirst.records, null);
+  assert.deepEqual(habits([first, heard(at(1, 2))], at(1, 2, 20), 40).streaks, {
+    current: { days: 42, today: true },
+    longest: 42,
+  });
+  assert.deepEqual(habits([first], at(1, 2, 20), 40).streaks, {
+    current: { days: 41, today: false },
+    longest: 41,
+  });
+  assert.deepEqual(habits([first, ...run(25, 4)], NOW, 40).streaks, {
+    current: { days: 4, today: true },
+    longest: 41,
+  });
+});
+
+test("on January 1 last year's run still goes on, and with no music that day it is over", () => {
+  const morning = habits([], at(1, 1, 8), 40);
+  assert.deepEqual(morning.streaks, { current: { days: 40, today: false }, longest: 40 });
+  assert.deepEqual(morning.days, []);
+  assert.equal(habits([], at(1, 2, 8), 40).streaks, null);
+  const later = habits([heard(at(1, 2)), heard(at(1, 3))], at(1, 3, 20), 40);
+  assert.deepEqual(later.streaks, { current: { days: 2, today: true }, longest: 2 });
 });
 
 test(

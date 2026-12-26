@@ -31,6 +31,8 @@ export interface HabitsInput {
   readonly now: number;
   readonly plays: readonly HabitPlay[];
   readonly artists: readonly HabitArtist[];
+  /** The days in a row with music that ended on December 31, however far back they began. */
+  readonly runBefore: number;
 }
 
 /** Two hours of a weekday, over the year. */
@@ -47,9 +49,12 @@ export interface HabitDay {
   readonly playId: number | null;
 }
 
-/** The runs of days with music, each of two days or more. */
+/**
+ * The runs of days with music that touch this year, each of two days or more and at its full
+ * length: one that began last year counts from its first day.
+ */
 export interface HabitStreaks {
-  /** The run going on: up to today, or to yesterday while today has none yet. */
+  /** The run going on: up to today, or to yesterday while today has no music yet. */
   readonly current: { readonly days: number; readonly today: boolean } | null;
   readonly longest: number;
 }
@@ -123,6 +128,20 @@ const weekdayOf = (date: Date): number => (date.getDay() + 6) % WEEK;
 export const habitsFrom = (now: number): number =>
   new Date(new Date(now).getFullYear(), 0, 1).getTime();
 
+/** The [count] local days before [time]'s, the latest first, for a read that counts a run back. */
+export const daysBefore = (
+  time: number,
+  count: number,
+): readonly { readonly start: number; readonly end: number }[] => {
+  const date = new Date(time);
+  const startOf = (ago: number) =>
+    new Date(date.getFullYear(), date.getMonth(), date.getDate() - ago).getTime();
+  return Array.from({ length: count }, (_, index) => ({
+    start: startOf(index + 1),
+    end: startOf(index),
+  }));
+};
+
 const heardDays = ({ now, plays }: HabitsInput): HabitDay[] => {
   const year = new Date(now).getFullYear();
   const days: HabitDay[] = [];
@@ -178,19 +197,24 @@ const heardHours = (
   });
 };
 
-/** Runs over [days], which has every calendar day, so a day of 23 or 25 hours is still one. */
-const heardStreaks = (days: readonly HabitDay[]): HabitStreaks | null => {
+/**
+ * Runs over [days], which has every calendar day, so a day of 23 or 25 hours is still one, the
+ * first going on from [runBefore].
+ */
+const heardStreaks = (days: readonly HabitDay[], runBefore: number): HabitStreaks | null => {
   let longest = 0;
-  let run = 0;
+  let run = runBefore;
   let before = 0;
   for (const { playId } of days) {
     before = run;
     run = playId === null ? 0 : run + 1;
     longest = Math.max(longest, run);
   }
-  if (longest < 2) return null;
   const today = run > 0;
   const current = today ? run : before;
+  // On January 1, before any music, the run going on has no day of this year yet.
+  longest = Math.max(longest, current);
+  if (longest < 2) return null;
   return { current: current < 2 ? null : { days: current, today }, longest };
 };
 
@@ -272,7 +296,7 @@ export const statsHabits = (input: HabitsInput): StatsHabits => {
     year: new Date(now).getFullYear(),
     hours: enough ? heardHours(plays, artists) : null,
     days: heard === 0 ? [] : days,
-    streaks: heardStreaks(days),
+    streaks: heardStreaks(days, input.runBefore),
     records: enough
       ? {
           day: { at: most.start, listenedMs: most.listenedMs },

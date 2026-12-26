@@ -42,7 +42,7 @@ export default function StatsHabitsScreen() {
         <Text variant="footnote" tone="secondary">
           {habits?.year ?? " "}
         </Text>
-        {habits?.days.length === 0 && (
+        {habits?.days.length === 0 && habits.streaks === null && (
           <EmptyState icon={IconChartBar} title={text.noneTitle} message={text.noneMessage} />
         )}
         {habits !== undefined && (
