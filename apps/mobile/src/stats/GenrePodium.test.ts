@@ -12,7 +12,8 @@ import type { RecapGenre } from "@wave/core";
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const boundary = `data:text/javascript,${encodeURIComponent(`
   export const View = "View", Text = "Text", Press = "Press", CELL = 8;
-  export const useWindowDimensions = () => ({ fontScale: 1 });
+  export const grid = { margin: 24 };
+  export const useWindowDimensions = () => ({ fontScale: 1, width: 358 + 48 });
   export const useThemeColor = () => ["#223344", "#ffffff"];
   export const useLocalisation = () => ({ strings: { stats: {
     genrePercent: (share) => share * 100 + "%",
@@ -65,7 +66,7 @@ test("the podium draws #1 in front, reads its families in rank order and opens e
       );
     });
     const bars = () => renderer!.root.findAll((node) => node.props.style?.position === "absolute");
-    assert.equal(bars().length, 0);
+    assert.equal(bars().length, 3, "drawn in its first frame, before it is measured");
     act(() =>
       renderer!.root.find((node) => node.props.onLayout !== undefined).props.onLayout(layout),
     );

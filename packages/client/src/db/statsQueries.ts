@@ -206,7 +206,7 @@ export const statsQueries = <E>(
 ) => {
   const songsIn = (period: StatsPeriod) =>
     Effect.suspend(() => store.songPlayTotals(statsWindow(period, now())));
-  const genresFor = (totals: readonly SongPlayTotals[]) =>
+  const genresFor = (totals: readonly SongPlayTotals[], limit?: number) =>
     Effect.gen(function* () {
       const songs = totals.map(({ song, ...plays }) => ({
         ...plays,
@@ -214,7 +214,7 @@ export const statsQueries = <E>(
       }));
       const includeStreamed = yield* includeStreamedGenres;
       const genres = yield* store.songGenres(countedGenreSongIds(songs), includeStreamed);
-      return genrePlayShares(songs, genres);
+      return genrePlayShares(songs, genres, limit);
     });
   return {
     topSongs: (period: StatsPeriod, limit: number) =>
@@ -223,7 +223,9 @@ export const statsQueries = <E>(
       Effect.map(topAlbumsAndArtists(store, period, limit, limit, now), (totals) => totals.albums),
     topArtists: (period: StatsPeriod, limit: number) =>
       Effect.map(topAlbumsAndArtists(store, period, limit, limit, now), (totals) => totals.artists),
-    topGenres: (period: StatsPeriod) => Effect.flatMap(songsIn(period), genresFor),
+    /** Every family played, the largest first. */
+    genres: (period: StatsPeriod) =>
+      Effect.flatMap(songsIn(period), (totals) => genresFor(totals, Infinity)),
     overview: (period: StatsPeriod, limit: number) =>
       Effect.gen(function* () {
         const at = now();

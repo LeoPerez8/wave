@@ -16,7 +16,12 @@ import { endPlay, recordPlay } from "./playHistory.ts";
 import { removePlays } from "./playRemovals.ts";
 import { linkSongs } from "./songs.ts";
 import { songGenres, songPlayTotals } from "./stats.ts";
-import { neverPlayedSongs, playedReleases, statsTasteHistory } from "./statsTaste.ts";
+import {
+  genreMonthsHistory,
+  neverPlayedSongs,
+  playedReleases,
+  statsTasteHistory,
+} from "./statsTaste.ts";
 import { addTrack, openTestDatabase, type TestDatabase } from "./testDatabase.ts";
 
 const NOW = new Date(2026, 11, 25, 20).getTime();
@@ -130,7 +135,7 @@ test("genres by month weigh Wave's own plays as the podium does, imports left ou
   played(pop, 3, { counted: false, listenedMs: 4_000, endReason: "skipped" });
   played(pop, 400);
 
-  const read = () => statsTasteHistory(db, NOW, true);
+  const read = () => genreMonthsHistory(db, NOW, true);
   const { months, genres, spans } = read();
   assert.deepEqual(
     months.map(({ month, id, countedPlays }) => [month, id, countedPlays]).toSorted(),
@@ -170,7 +175,7 @@ test("the Library heard counts a song's copy, stream and imported plays, not rem
   played(skipped, 3, { counted: false, listenedMs: 4_000, endReason: "skipped" });
   removePlays(db, [played(removed, 4)], NOW);
 
-  const { library } = statsTasteHistory(db, NOW, true);
+  const { library } = statsTasteHistory(db, NOW);
   assert.deepEqual(library, { songs: 5, heard: 2 });
   assert.deepEqual(neverPlayedSongs(db), [never, removed, skipped]);
 });
@@ -185,7 +190,7 @@ test("each device has its own plays, imports the phone's, removed ones none's", 
   saveImportedPlays(db, [{ trackId: other, startedAt: NOW - 400 * DAY }]);
   removePlays(db, [played(song, 5, { source: "desktop" })], NOW);
 
-  const devices = statsDevices(statsTasteHistory(db, NOW, true).devices);
+  const devices = statsDevices(statsTasteHistory(db, NOW).devices);
   assert.deepEqual(
     devices.map(({ device, songs }) => [device, plays(songs)]),
     [
@@ -196,7 +201,8 @@ test("each device has its own plays, imports the phone's, removed ones none's", 
 });
 
 test("a new Library has nothing heard and no plays", () => {
-  const { months, genres, library, devices } = statsTasteHistory(db, NOW, true);
+  const { months, genres } = genreMonthsHistory(db, NOW, true);
+  const { library, devices } = statsTasteHistory(db, NOW);
   assert.deepEqual(
     { months, genres, library, devices },
     { months: [], genres: [], library: { songs: 0, heard: 0 }, devices: [] },

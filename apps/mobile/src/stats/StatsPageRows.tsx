@@ -3,12 +3,7 @@ import { View } from "react-native";
 
 import { EntryRow } from "@/catalog/EntryRow";
 import { CELL } from "@/catalog/grid";
-import {
-  openStatsDiscovery,
-  openStatsHabits,
-  openStatsSongs,
-  openStatsTaste,
-} from "@/library/routes";
+import { openStatsSongs, openStatsTaste } from "@/library/routes";
 import { useLocalisation } from "@/localisation/localisation";
 
 interface StatsPageRow {
@@ -16,15 +11,13 @@ interface StatsPageRow {
   readonly open: () => void;
 }
 
-/** The pages Stats opens, one line each, in order: Songs, Habits, Discovery, Taste and Library. */
+/** The pages no section of Stats opens, one line each. */
 const PAGES: readonly StatsPageRow[] = [
   { label: (strings) => strings.statsSongs.title, open: openStatsSongs },
-  { label: (strings) => strings.statsHabits.title, open: openStatsHabits },
-  { label: (strings) => strings.statsDiscovery.title, open: openStatsDiscovery },
   { label: (strings) => strings.statsTaste.title, open: openStatsTaste },
 ];
 
-/** Stats' last rows, which open its other pages. */
+/** Stats' two rows, Songs and Taste and Library, under its time listened. */
 export function StatsPageRows() {
   const { strings } = useLocalisation();
   return (

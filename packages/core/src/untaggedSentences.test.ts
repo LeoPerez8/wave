@@ -93,8 +93,8 @@ const AS_WRITTEN = [
   "settings",
   "share",
   "songDeletion",
+  "stats.genre.monthsShare",
   "stats.genreBarLabel",
-  "statsTaste.genreShare",
 ];
 
 type Sentence = (...args: unknown[]) => string;

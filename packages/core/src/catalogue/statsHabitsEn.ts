@@ -5,7 +5,7 @@ const n = (count: number) => formatNumber("en", count);
 /** Stats' Habits page. Hours come from Recap's `hour` ("6 PM"). */
 export const statsHabitsEn = {
   title: "Habits",
-  hours: "Hours",
+  hours: "Map of hours",
   /** Over the map of hours: the weekday and hour with the most time listened. */
   yourHour: (day: string, hour: string) => `${day} at ${hour} is your time.`,
   /** Under the map, what a tap on an hour says. [artist] is the one heard most then. */

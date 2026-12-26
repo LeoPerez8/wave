@@ -249,10 +249,16 @@ export const openStats = (): void => router.push(statsHref);
 const statsSongsHref = "/library/stats/song-lists" as const;
 export const openStatsSongs = (): void => router.push(statsSongsHref);
 
+/** Stats' Time listened and Genres pages, on the period selected on Stats (Core's `statsPeriodRoute`). */
+export const openStatsTimeListened = (period: StatsPeriod): void =>
+  router.push(`/library/stats/time-listened?period=${period}`);
+export const openStatsGenres = (period: StatsPeriod): void =>
+  router.push(`/library/stats/genres?period=${period}`);
+
 /** Stats' Habits page. */
 export const openStatsHabits = (): void => router.push("/library/stats/habits");
 
-/** A ranking's See all, for the period selected on Stats (read back with Core's `statsSeeAll`). */
+/** Most played on one of its rankings, for the period selected on Stats (read back with Core's `statsSeeAll`). */
 const statsSeeAllHref = (ranking: StatsRanking, period: StatsPeriod) =>
   `/library/stats/${ranking}?period=${period}` as const;
 export const openStatsSeeAll = (ranking: StatsRanking, period: StatsPeriod): void =>

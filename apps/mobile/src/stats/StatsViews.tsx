@@ -14,6 +14,7 @@ import {
   type QueueContext,
   type RowMenuAction,
   type StatsPeriod,
+  type StatsRanking,
 } from "@wave/core";
 import { useCallback, useMemo, type ReactElement } from "react";
 import { useWindowDimensions, View } from "react-native";
@@ -80,6 +81,30 @@ export function PeriodTabs({
         }))}
       />
     </View>
+  );
+}
+
+/** Most played's three rankings, in the order of their toggles. */
+const RANKINGS = ["songs", "artists", "albums"] as const satisfies readonly StatsRanking[];
+
+/** The toggles over Most played: Songs, Artists and Albums. */
+export function RankingTabs({
+  ranking,
+  onChange,
+}: {
+  ranking: StatsRanking;
+  onChange: (ranking: StatsRanking) => void;
+}) {
+  const { strings } = useLocalisation();
+  return (
+    <SegmentedControl
+      role="tab"
+      fill
+      label={strings.stats.rankingTabs}
+      selected={ranking}
+      onSelect={onChange}
+      segments={RANKINGS.map((id) => ({ id, label: strings.stats.facts[id] }))}
+    />
   );
 }
 

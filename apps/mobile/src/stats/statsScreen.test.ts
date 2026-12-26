@@ -1,0 +1,187 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { createElement } from "react";
+import { act, create, type ReactTestRenderer } from "react-test-renderer";
+
+import { loadWithStubs, stubImports } from "../perf/renderHarness.ts";
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+const scope = {
+  opened: [] as unknown[],
+  read: [] as string[],
+  near: false,
+  hours: undefined as unknown,
+  newMusic: undefined as unknown,
+};
+Object.assign(globalThis, { __stats: scope });
+
+const MODULES = [
+  "../app/library/stats/index.tsx",
+  "./MostPlayed.tsx",
+  "./StatsChartSections.tsx",
+  "./StatsPageRows.tsx",
+].map((path) => import.meta.resolve(path));
+const opens = (name: string) => `(...args) => globalThis.__stats.opened.push(["${name}", ...args])`;
+const reads = (name: string, answer: string) =>
+  `() => { globalThis.__stats.read.push("${name}"); return ${answer}; }`;
+const RANKED = `[1, 2, 3, 4, 5, 6, 7].map((id) => ({ item: { id }, countedPlays: 9 }))`;
+
+const [{ default: StatsScreen }] = await loadWithStubs<
+  [typeof import("../app/library/stats/index.tsx")]
+>(
+  [MODULES[0]] as never,
+  stubImports(
+    MODULES,
+    /^(?:react|@wave\/core|@\/stats\/(?:MostPlayed|StatsChartSections|StatsPageRows))$/,
+    {
+      "react-native": {
+        View: `"view"`,
+        useWindowDimensions: `() => ({ fontScale: 1, width: 400, height: 800 })`,
+      },
+      "@/lib/useListScroll": { useListScroll: `() => ({ scrollRef: null, scroll: null })` },
+      "@/localisation/localisation": {
+        useLocalisation: `await (async () => {
+          const { catalogueOf } = await import(${JSON.stringify(import.meta.resolve("@wave/core"))});
+          const localisation = { language: "en", strings: catalogueOf("en") };
+          return () => localisation;
+        })()`,
+      },
+      "@/lib/screenTiming": { useScreenContent: `() => {}` },
+      "@/motion/HeldScrollLock": { HeldAnimatedScrollView: `"scroll"` },
+      "@/catalog/grid": {
+        CELL: "8",
+        grid: "{ margin: 24, row: 56 }",
+        twoLineRowHeight: `() => 56`,
+      },
+      "@/catalog/TitledSection": { TitledSection: `"section"` },
+      "@/catalog/EntryRow": { EntryRow: `"row"` },
+      "@/chrome/chrome": { useChromeInset: `() => 0` },
+      "@/components/ScreenHeader": { ScreenHeader: `"header"` },
+      "@/components/StagedSections": { StagedSections: `({ children }) => children` },
+      "@/library/routes": Object.fromEntries(
+        [
+          "openStatsGenre",
+          "openStatsGenres",
+          "openStatsSeeAll",
+          "openStatsHabits",
+          "openStatsDiscovery",
+          "openStatsSongs",
+          "openStatsTaste",
+        ].map((name) => [name, opens(name)]),
+      ),
+      "@/stats/hooks": {
+        STATS_OPENING_PERIOD: `"month"`,
+        useRecaps: `() => []`,
+        useStatsListening: `() => ({})`,
+        useTopSongs: `() => ${RANKED}`,
+        useStatsGenres: `() => [{ family: { key: "rock", name: "Rock" }, share: 1 }]`,
+      },
+      "./hooks": {
+        useTopArtists: reads("artists", RANKED),
+        useTopAlbums: reads("albums", RANKED),
+      },
+      "@/stats/GenrePodium": { GenrePodium: `"podium"` },
+      "@/stats/NearScreen": {
+        NearScreen: `({ children }) => children(globalThis.__stats.near)`,
+      },
+      "@/stats/StatsTotal": { StatsTotal: `"total"` },
+      "@/stats/StatsViews": { NothingPlayed: `"nothing"`, PeriodTabs: `"periods"` },
+      "./StatsViews": {
+        RankedSongs: `"songs"`,
+        RankedArtists: `"artists"`,
+        RankedAlbums: `"albums"`,
+        RankingTabs: `"toggles"`,
+        statsSongsContext: `() => ({})`,
+      },
+      "@/stats/RecapEntry": { RecapsRow: `"recaps"` },
+      "@/pageGradient/PageGradient": { PageTopGradient: `"gradient"` },
+      "./discovery": {
+        useDiscovery: reads("discovery", `({ newMusic: globalThis.__stats.newMusic })`),
+      },
+      "./DiscoveryViews": { NewMusic: `"newMusic"` },
+      "./HabitCharts": { HoursMap: `"hoursMap"` },
+      "./statsHabitsRead": {
+        useStatsHabits: reads("habits", `({ hours: globalThis.__stats.hours })`),
+      },
+    },
+  ),
+);
+
+const withScreen = (check: (tree: ReactTestRenderer) => void) => {
+  scope.opened = [];
+  scope.read = [];
+  let tree: ReactTestRenderer | undefined;
+  try {
+    act(() => {
+      tree = create(createElement(StatsScreen));
+    });
+    check(tree!);
+  } finally {
+    act(() => tree?.unmount());
+  }
+};
+const all = (tree: ReactTestRenderer, type: string) => tree.root.findAllByType(type as never);
+
+test("Stats shows its sections in order, each opening its page, and reads no other page's plays", () => {
+  scope.near = false;
+  withScreen((tree) => {
+    const shown = tree.root
+      .findAll((node) => ["total", "row", "section"].includes(node.type as string))
+      .map(({ type, props }) => props.title ?? props.label ?? type);
+    assert.deepEqual(shown, [
+      "total",
+      "Songs",
+      "Taste and Library",
+      "Most played",
+      "Genres",
+      "Map of hours",
+      "Discovery",
+    ]);
+    for (const section of all(tree, "section")) section.props.open.onPress();
+    assert.deepEqual(scope.opened, [
+      ["openStatsSeeAll", "songs", "month"],
+      ["openStatsGenres", "month"],
+      ["openStatsHabits"],
+      ["openStatsDiscovery"],
+    ]);
+    assert.deepEqual(
+      all(tree, "section").map(({ props }) => [props.open.hint, props.note]),
+      [
+        ["Opens Most played", undefined],
+        ["Opens Genres", undefined],
+        ["Opens Habits", "Last 12 months"],
+        ["Opens Discovery", "Last 30 days"],
+      ],
+    );
+    assert.deepEqual(scope.read, []);
+  });
+});
+
+test("Most played opens on five songs, and keeps its toggle across periods", () => {
+  withScreen((tree) => {
+    assert.equal(all(tree, "songs")[0]!.props.ranking.length, 5);
+    act(() => all(tree, "toggles")[0]!.props.onChange("artists"));
+    act(() => all(tree, "periods")[0]!.props.onChange("week"));
+    assert.equal(all(tree, "songs").length, 0);
+    assert.equal(all(tree, "artists")[0]!.props.ranking.length, 5);
+    assert.ok(!scope.read.includes("albums"));
+    all(tree, "section")[0]!.props.open.onPress();
+    assert.deepEqual(scope.opened, [["openStatsSeeAll", "artists", "week"]]);
+  });
+});
+
+test("near the screen the last charts are read, and one with too little to say is a row", () => {
+  scope.near = true;
+  scope.hours = [{}];
+  scope.newMusic = null;
+  withScreen((tree) => {
+    assert.deepEqual(scope.read, ["habits", "discovery"]);
+    assert.equal(all(tree, "hoursMap").length, 1);
+    assert.equal(all(tree, "newMusic").length, 0);
+    const row = all(tree, "row").at(-1)!;
+    assert.equal(row.props.label, "Discovery");
+    row.props.onPress();
+    assert.deepEqual(scope.opened, [["openStatsDiscovery"]]);
+  });
+});

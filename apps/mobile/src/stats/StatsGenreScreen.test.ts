@@ -36,7 +36,7 @@ const [{ StatsGenreScreen }] = await loadWithStubs<[typeof import("./StatsGenreS
     },
     "./hooks": {
       useStatsGenre: `() => globalThis.__genrePage.page`,
-      useTopGenres: `() => [{ family: { key: "rock", name: "Rock" }, share: 0.5 }]`,
+      useStatsGenres: `() => [{ family: { key: "rock", name: "Rock" }, share: 0.5 }]`,
     },
     "./StatsViews": {
       RankedSongList: `({ header }) => header`,

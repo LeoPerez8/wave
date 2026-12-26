@@ -4,7 +4,7 @@ import { en } from "./catalogueEn.ts";
  * reading a See all route back into a ranking and a period.
  */
 import { firstRouteParam, type RouteParam } from "./routeParam.ts";
-import { STATS_PERIODS, type StatsPeriod } from "./stats.ts";
+import { statsPeriodRoute, type StatsPeriod } from "./stats.ts";
 
 /** What a ranking ranks. */
 export type StatsRanking = "songs" | "albums" | "artists";
@@ -30,10 +30,9 @@ export interface StatsSeeAll {
  */
 export const statsSeeAll = (ranking: RouteParam, period: RouteParam): StatsSeeAll | undefined => {
   const rankingId = firstRouteParam(ranking);
-  const periodId = firstRouteParam(period);
   const foundRanking = STATS_RANKINGS.find((option) => option.id === rankingId);
-  const foundPeriod = STATS_PERIODS.find((option) => option.id === periodId);
+  const foundPeriod = statsPeriodRoute(period);
   return foundRanking === undefined || foundPeriod === undefined
     ? undefined
-    : { ranking: foundRanking.id, period: foundPeriod.id };
+    : { ranking: foundRanking.id, period: foundPeriod };
 };

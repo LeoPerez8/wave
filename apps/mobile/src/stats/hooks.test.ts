@@ -21,9 +21,9 @@ const stats = {
       reads.push(`listening ${period}`);
       return { period, plays: 0, listenedMs: 0, spans: [] };
     }),
-  topGenres: (period: string) =>
+  genres: (period: string) =>
     Effect.sync(() => {
-      reads.push(`topGenres ${period}`);
+      reads.push(`genres ${period}`);
       return [];
     }),
   genre: () => Effect.succeed(null),
@@ -217,7 +217,7 @@ for (const [build, hooks] of Object.entries(builds)) {
 }
 
 function Genres({ hooks, period }: { hooks: Hooks; period: "week" | "all" }) {
-  const genres = hooks.useTopGenres(period);
+  const genres = hooks.useStatsGenres(period);
   return genres === undefined ? null : createElement("genres", { first: genres[0] });
 }
 
@@ -299,7 +299,7 @@ for (const [build, hooks] of Object.entries(builds)) {
 
   test(`${build}: genre stats follow the selected period, keeping the last until it answers`, async () => {
     reset();
-    answer("stats:topGenres:week", ["rock"]);
+    answer("stats:genres:week", ["rock"]);
     let renderer: ReactTestRenderer | undefined;
     try {
       await act(() => {
@@ -308,8 +308,8 @@ for (const [build, hooks] of Object.entries(builds)) {
       assert.equal(shownFirst(renderer), "rock");
       await act(() => renderer!.update(createElement(Genres, { hooks, period: "all" })));
       assert.equal(shownFirst(renderer), "rock");
-      assert.ok(drawn.includes("stats:topGenres:all"));
-      await act(() => answer("stats:topGenres:all", ["jazz"]));
+      assert.ok(drawn.includes("stats:genres:all"));
+      await act(() => answer("stats:genres:all", ["jazz"]));
       assert.equal(shownFirst(renderer), "jazz");
     } finally {
       await act(() => renderer?.unmount());

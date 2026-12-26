@@ -64,7 +64,7 @@ const read = (key: string, period: StatsPeriod, streams = true) => {
   const includeStreamed = Effect.succeed(streams);
   return {
     page: Effect.runSync(statsGenrePage(store, includeStreamed, key, period, () => NOW)),
-    bars: Effect.runSync(statsQueries(store, includeStreamed, () => NOW).topGenres(period)),
+    bars: Effect.runSync(statsQueries(store, includeStreamed, () => NOW).genres(period)),
   };
 };
 

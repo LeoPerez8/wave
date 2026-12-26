@@ -130,6 +130,8 @@ test("the main screens and every Settings route have named scenarios", () => {
     "history-selecting": "/settings/history",
     "stats-songs": "/library/stats/song-lists",
     "stats-songs-disliked": "/library/stats/song-lists",
+    "stats-main": "/library/stats",
+    "stats-main-short": "/library/stats",
     "stats-habits": "/library/stats/habits",
     "stats-habits-hour": "/library/stats/habits",
     "music-folders": "/music-folders",

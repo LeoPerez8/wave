@@ -315,6 +315,17 @@ Accepted together, with their screens approved on the canvas. #91, the period's 
 | Taste and Library: how much of the Library was heard         | Accepted (#2913) | With what was never played, to play it.                                                    |
 | Taste and Library: the phone, the car and the computer       | Accepted (#2913) |                                                                                            |
 
+## Stats' main screen (2026-12-26, #2952)
+
+The owner opened 2.44.0 and couldn't find the new pages, four rows at the very end. Designed with the owner on an HTML mock.
+
+| Idea                                                            | Verdict          | Notes                                                                   |
+| --------------------------------------------------------------- | ---------------- | ----------------------------------------------------------------------- |
+| Rows to the pages after every ranking                           | Rejected         | Nobody scrolls that far. Only Songs and Taste and Library are rows now. |
+| The best charts on the main screen, each title opening its page | Accepted (#2952) | A chevron at the title's end.                                           |
+| One Most played with Songs, Artists and Albums toggles          | Accepted (#2952) | Replaces three sections with See all.                                   |
+| Pages for Time listened and Genres                              | Accepted (#2952) | Genres in 12 months moved there from Taste and Library.                 |
+
 ## Ideas from @LeoPerez8 (2026-12-20, pending evaluation)
 
 - Automatically sync liked songs and playlists with YouTube Music.

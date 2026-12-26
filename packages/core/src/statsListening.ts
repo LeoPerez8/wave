@@ -55,8 +55,25 @@ export interface StatsListening {
   readonly chart: StatsListeningChart | null;
 }
 
+/** One of the days, months or years with most music. */
+export interface StatsMostListened {
+  /** "December 25", "December 2026" or "2026". */
+  readonly name: string;
+  readonly time: string;
+  /** What a screen reader calls opening it. */
+  readonly openLabel: string;
+  readonly playId: number;
+}
+
+/** Stats' Time listened page for a period, in the listener's language. */
+export interface StatsTimeListened extends StatsListening {
+  /** Those with most music, first the most; empty without a chart. */
+  readonly most: readonly StatsMostListened[];
+}
+
 const DAYS = { week: 7, month: 30 } as const;
 const MONTHS = 12;
+const MOST_LISTED = 5;
 
 /**
  * The spans a period's chart shows, oldest first, the one holding [now] last: days for 7 and 30
@@ -132,6 +149,15 @@ const axisOf = (
   }
 };
 
+const lengths = (language: AppLanguage) => {
+  const { minutes, hours, minutesSpoken, hoursSpoken } = catalogueOf(language).library;
+  return {
+    shown: (ms: number) => listDuration(ms, { minutes, hours }) ?? minutes(0),
+    spoken: (ms: number) =>
+      listDuration(ms, { minutes: minutesSpoken, hours: hoursSpoken }) ?? minutesSpoken(0),
+  };
+};
+
 /**
  * The chosen period's total and its chart of time listened; null when nothing was counted. The
  * chart is left out when nothing in it was heard with Wave (only imported plays, whose dates
@@ -143,10 +169,7 @@ export const statsListening = (
 ): StatsListening | null => {
   if (plays === 0) return null;
   const strings = catalogueOf(language);
-  const { minutes, hours, minutesSpoken, hoursSpoken } = strings.library;
-  const time = (ms: number) => listDuration(ms, { minutes, hours }) ?? minutes(0);
-  const said = (ms: number) =>
-    listDuration(ms, { minutes: minutesSpoken, hours: hoursSpoken }) ?? minutesSpoken(0);
+  const { shown: time, spoken: said } = lengths(language);
   const count = formatNumber(language, plays);
   const most = spans.reduce<SpanListening | undefined>(
     (best, span) => (span.listenedMs > (best?.listenedMs ?? 0) ? span : best),
@@ -182,5 +205,55 @@ export const statsListening = (
               said(most.listenedMs),
             ),
           },
+  };
+};
+
+/**
+ * The Time listened page: the total and chart Stats shows, the average a day, month or year, and
+ * the five with most music. The average is of the chart's bars from the first with music, so the
+ * months before Wave aren't silent ones.
+ */
+export const statsTimeListened = (
+  input: StatsListeningInput,
+  language: AppLanguage,
+): StatsTimeListened | null => {
+  const listening = statsListening(input, language);
+  if (listening === null) return null;
+  const { chart } = listening;
+  const total = listening.facts.slice(0, 1);
+  if (chart === null) return { facts: total, chart, most: [] };
+  const { shown, spoken } = lengths(language);
+  const { period, spans } = input;
+  const since = spans.slice(spans.findIndex(({ listenedMs }) => listenedMs > 0));
+  const average = since.reduce((sum, { listenedMs }) => sum + listenedMs, 0) / since.length;
+  const most = spans
+    .flatMap(({ start, listenedMs }, index) => {
+      const { playId, openLabel } = chart.bars[index]!;
+      return playId === null || openLabel === undefined
+        ? []
+        : [
+            {
+              start,
+              listenedMs,
+              name: spanName(period, start, language),
+              time: shown(listenedMs),
+              openLabel,
+              playId,
+            },
+          ];
+    })
+    .sort((a, b) => b.listenedMs - a.listenedMs || b.start - a.start)
+    .slice(0, MOST_LISTED);
+  return {
+    facts: [
+      ...total,
+      {
+        value: shown(average),
+        spoken: spoken(average),
+        label: catalogueOf(language).statsListening.average[period],
+      },
+    ],
+    chart,
+    most: most.map(({ name, time, openLabel, playId }) => ({ name, time, openLabel, playId })),
   };
 };

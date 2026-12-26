@@ -4,6 +4,7 @@
  */
 import {
   daysBefore,
+  habitPlaysFrom,
   habitsFrom,
   statsHabits,
   type HabitArtist,
@@ -58,16 +59,16 @@ const runBefore = (db: LibraryDatabase, from: number): number => {
 };
 
 /**
- * This calendar year's plays up to [now], oldest first, and the run of days it began in: Wave's
- * own counted plays, those Listening History lists, by its index. Each song comes with the artists of its own credit: its file's,
+ * The plays of this calendar year and of the last 12 months up to [now], oldest first, and the run
+ * of days the year began in: Wave's own counted plays, those Listening History lists, by its index. Each song comes with the artists of its own credit: its file's,
  * else those it keeps.
  */
 export const statsHabitsInput = (db: LibraryDatabase, now: number): HabitsInput => {
-  const from = habitsFrom(now);
+  const from = habitPlaysFrom(now);
   const own = sql`FROM ${LISTED_PLAYS} AND started_at BETWEEN ${from} AND ${now}`;
   return {
     now,
-    runBefore: runBefore(db, from),
+    runBefore: runBefore(db, habitsFrom(now)),
     plays: decodedValues(
       db,
       sql`SELECT id, started_at, listened_ms, song_id ${own} ORDER BY started_at, id`,
@@ -102,7 +103,7 @@ interface StatsHabitsReads<E> extends Pick<StatsReads<E>, "songsByIds" | "stream
   ) => Effect.Effect<ReadonlyMap<number, SongPlayTotals["song"]>, E>;
 }
 
-/** Stats' Habits page over this calendar year. */
+/** Stats' Habits page as of [now]. */
 export const statsHabitsPage = <E>(
   store: StatsHabitsReads<E>,
   now = Date.now,
