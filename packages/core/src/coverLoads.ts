@@ -27,7 +27,7 @@ interface Waits {
 /** Past this a wait shows as a grey square. */
 const SEEN_MS = 100;
 /** Waits kept per line; the log is written each time Wave leaves the screen. */
-const KEPT = 2_000;
+const KEPT = 20_000;
 
 const place = (address: string, cache: CoverCache): string =>
   cache === "memory"

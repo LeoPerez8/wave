@@ -30,6 +30,9 @@ export const showInteractionSurface = (name: string | undefined): void => {
   show();
 };
 
+/** The surface over the routes (Now Playing), if one is up. */
+export const interactionSurface = (): string | undefined => surface;
+
 /** The finger's touch was a [kind]. A touch that made a timed step stays that step's. */
 export const countInteraction = (kind: CountedKind): void => interactionCounter.claim(kind);
 /** A field's text changed under the keyboard, which is no touch on Wave. */
