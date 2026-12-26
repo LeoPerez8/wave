@@ -1,5 +1,6 @@
 /// <reference types="node" />
 import type { PlayEvent, YtAlbumSong } from "@wave/core";
+import { sql } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
@@ -10,7 +11,7 @@ import { removePlays } from "./playRemovals.ts";
 import { shownSongs } from "./songs.ts";
 import { songPlayTotals } from "./stats.ts";
 import { statsDatabaseReads } from "./statsQueries.ts";
-import { statsSongPlays, statsSongsPage } from "./statsSongs.ts";
+import { endedSql, statsSongPlays, statsSongsPage } from "./statsSongs.ts";
 import { addTrack, openTestDatabase, type TestDatabase } from "./testDatabase.ts";
 
 const NOW = new Date(2026, 11, 25, 20).getTime();
@@ -81,7 +82,7 @@ test("the skip rate reads uncounted plays, and an interrupted or ongoing one cou
   ]);
 });
 
-test("a song started again at once wasn't skipped, and that play leaves the rate", () => {
+test("a song started again wasn't skipped, and that play leaves the rate", () => {
   const id = addTrack(db, { title: "So What" });
   const other = addTrack(db, { title: "Blue in Green" });
   const skipped = { endReason: "skipped" } as const;
@@ -99,14 +100,14 @@ test("a song started again at once wasn't skipped, and that play leaves the rate
   };
   assert.deepEqual(rate(), [10, 5, 5]);
 
-  // Skipped to another song and come back to, or played again later: a skip.
+  // Skipped to another song and come back to, or played again the next day: a skip.
   const back = NOW - DAY * 20;
   played(play(id, back, { ...skipped, listenedMs: 10_000 }));
   played(play(other, back + 11_000, { ...skipped, listenedMs: 4_000, counted: false }));
   played(play(id, back + 16_000));
-  const later = NOW - DAY * 21;
+  const later = NOW - DAY * 26;
   played(play(id, later, { ...skipped, listenedMs: 10_000 }));
-  played(play(id, later + HOUR));
+  played(play(id, later + DAY));
   assert.deepEqual(rate(), [14, 7, 7]);
 
   // An import's made-up date is no play in between.
@@ -115,6 +116,34 @@ test("a song started again at once wasn't skipped, and that play leaves the rate
   played(play(id, between + 11_000));
   saveImportedPlays(db, [{ trackId: other, startedAt: between + 5_000 }]);
   assert.deepEqual(rate(), [15, 7, 8]);
+
+  // Paused for hours, then started again: the pause isn't in the time listened.
+  const paused = NOW - DAY * 23;
+  played(play(id, paused, { ...skipped, listenedMs: 10_000 }));
+  played(play(id, paused + 5 * HOUR));
+  assert.deepEqual(rate(), [16, 7, 9]);
+
+  // The desktop app's plays come between none of the phone's, and are no restart of one.
+  const both = NOW - DAY * 24;
+  played(play(id, both, { ...skipped, listenedMs: 10_000 }));
+  played(play(other, both + 5_000, { source: "desktop" }));
+  played(play(id, both + 11_000, { source: "auto" }));
+  assert.deepEqual(rate(), [17, 7, 10]);
+  const apart = NOW - DAY * 25;
+  played(play(id, apart, { ...skipped, listenedMs: 10_000 }));
+  played(play(id, apart + 11_000, { source: "desktop" }));
+  assert.deepEqual(rate(), [19, 8, 11]);
+});
+
+test("the play after a skipped one is found by its start", () => {
+  const plan = db
+    .all<{ detail: string }>(sql`EXPLAIN QUERY PLAN SELECT ${endedSql} FROM play_events`)
+    .map(({ detail }) => detail);
+  assert.ok(
+    plan.some((step) => /SEARCH following USING INDEX \w+ \(started_at>/u.test(step)),
+    plan.join("\n"),
+  );
+  assert.ok(!plan.some((step) => step.includes("TEMP B-TREE")), plan.join("\n"));
 });
 
 test("a file and its stream are one song, counted as the ranking counts it", () => {

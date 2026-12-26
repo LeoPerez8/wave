@@ -4,7 +4,7 @@ import { describe, test } from "node:test";
 import {
   decadeSongs,
   finishSteps,
-  playedReleaseKeys,
+  playedReleaseKeysSteps,
   playsByDecade,
   releaseYearsSteps,
   statsDecadeRoute,
@@ -75,11 +75,13 @@ describe("the year a song is dated by", () => {
   });
 
   test("only songs with no file and no date are asked about", () => {
-    const keys = playedReleaseKeys([
+    const steps = playedReleaseKeysSteps([
       release({ title: "File" }),
       release({ title: "Dated", inLibrary: false, original: "1991" }),
       release({ title: "Stream", inLibrary: false }),
     ]);
+    for (let song = 0; song < 3; song++) assert.equal(steps.next().done, false, "a step a song");
+    const keys = finishSteps(steps);
     assert.equal(keys.length, 1);
     assert.match(keys[0]!, /stream/u);
   });

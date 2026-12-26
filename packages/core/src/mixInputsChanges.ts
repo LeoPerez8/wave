@@ -65,6 +65,7 @@ export const mixInputsAfter = (stale: MixInputsStale, change: LibraryChange): Mi
       return { ...stale, streamed: true };
     case "favorites":
     case "sound":
+    case "releaseDates":
     case "folders":
       return stale;
   }

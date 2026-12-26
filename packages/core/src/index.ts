@@ -625,7 +625,7 @@ export type {
 } from "./statsDiscovery.ts";
 export {
   decadeSongs,
-  playedReleaseKeys,
+  playedReleaseKeysSteps,
   playsByDecade,
   releaseYearsSteps,
   statsDecadeRoute,

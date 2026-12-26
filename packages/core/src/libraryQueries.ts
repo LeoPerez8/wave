@@ -21,6 +21,8 @@ export type LibraryDataKind =
   | "playlists"
   /** The play history. */
   | "plays"
+  /** When songs without a file came out: the dates the owner types and the lookup's answers. */
+  | "releaseDates"
   /** The YT Music songs streamed (not play history: Home's mixes read them). */
   | "streamed";
 
@@ -94,10 +96,11 @@ export const libraryChangeAffects = (reads: LibraryReads, change: LibraryChange)
  * while the owner looks at another screen (the playlist they started it
  * from) costs that screen's JS turns several times per song. The query
  * catches up at once when a screen showing it comes into sight, or at the
- * kept pace once Wave leaves the screen (`away`). Edits never wait.
+ * kept pace once Wave leaves the screen (`away`). Edits never wait. So does a
+ * release date the lookup finds, one of thousands in a row.
  */
 export const waitsForSight = (change: LibraryChange): boolean =>
-  change.burst === true && change.kind === "plays";
+  change.burst === true && (change.kind === "plays" || change.kind === "releaseDates");
 
 /** How the registry paces reads and how much it keeps that nobody shows. */
 export interface LibraryQueryLimits {

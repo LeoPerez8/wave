@@ -26,6 +26,7 @@ const harness = () => {
   const writeTurns: number[] = [];
   const savedDates: { id: number; date: string }[] = [];
   const patches: number[][] = [];
+  const published: core.LibraryChange[] = [];
   const revisions = new Map(playlists.map(({ id }) => [id, 1]));
   let duePage = 500;
   const unkeyed: { video: string; entry: number; song: core.ReleaseKeySong | null }[] = [];
@@ -134,6 +135,9 @@ const harness = () => {
     onPlaylistSongSortChanged: subscribe("sort"),
     onPlaylistsEdited: subscribe("edit"),
     onLibraryChange: subscribe("library"),
+    publishLibraryChange: (change: core.LibraryChange) => {
+      published.push(change);
+    },
     onTypedReleaseDatesChanged: subscribe("typed"),
     followReleaseEligibility,
     playlistSongSetting: (id: string) => ({
@@ -211,6 +215,7 @@ const harness = () => {
     streamedSongs,
     playlistOpens,
     savedDates,
+    published,
     writeTurns,
     get stopped() {
       return stopped;
@@ -865,4 +870,28 @@ test("streamed songs no lookup asks about are left to SQLite: the unnamed have n
     { video: "d", entry: 4, ...none },
   ]);
   assert.deepEqual(h.typedAsked[0], core.typedReleaseHolds(typed));
+});
+
+test("a found first release and a typed date are told to what reads release dates", async () => {
+  const h = harness();
+  const found: core.ReleaseAnswer[] = [
+    { date: null, source: "unknown", retryAt: null },
+    { date: "2011", source: "album", retryAt: null },
+    { date: "1991-09-24", source: "first-release", retryAt: null },
+  ];
+  let asked = false;
+  h.deps.lookUpReleaseDates = async ({ songs, answered }) => {
+    if (!asked && songs.length > 0) {
+      asked = true;
+      for (const answer of found) await answered(songs[0]!, answer);
+    }
+    return "done";
+  };
+  h.start();
+  await h.settle();
+  assert.ok(asked);
+  assert.deepEqual(h.published, [{ kind: "releaseDates", burst: true }]);
+
+  h.listeners.typed!(new Set(["song"]));
+  assert.deepEqual(h.published.slice(1), [{ kind: "releaseDates" }]);
 });

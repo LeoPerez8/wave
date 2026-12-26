@@ -10,7 +10,7 @@ import { catalogueOf, type AppLanguage } from "./localisation.ts";
 export interface EndedPlays {
   /**
    * The plays that ended by themselves or by the listener, uncounted ones included, but for one
-   * the listener started again at once: that is neither skipped nor finished.
+   * the listener started again: that is neither skipped nor finished.
    */
   readonly ended: number;
   /** Those of them the listener skipped. */

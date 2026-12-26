@@ -26,7 +26,7 @@ import { persistedSetting } from "@/lib/persistedSetting";
 import { currentLocalisation } from "@/localisation/localisation";
 import { showMessage } from "@/overlay/alert";
 
-import { onLibraryChange } from "./libraryChanges";
+import { onLibraryChange, publishLibraryChange } from "./libraryChanges";
 import { LibraryStore } from "./LibraryStore";
 
 import { onPlaylistSongSortChanged, playlistSongSetting } from "./playlistSongSetting";
@@ -572,6 +572,8 @@ const run = async (): Promise<void> => {
         going: job.selected,
         answered: async (song, answer) => {
           releaseAnswers.put(song.key, answer);
+          if (answer.source === "first-release" && answer.date)
+            publishLibraryChange({ kind: "releaseDates", burst: true });
           await keepMatching(song.key, answer);
         },
         progress: job.progress,
@@ -682,6 +684,7 @@ export const startReleaseDates = (): void => {
     inputVersion++;
     unsettle();
     runSoon();
+    publishLibraryChange({ kind: "releaseDates" });
   });
   onLibraryChange((change) => {
     if (change.kind === "playlists") {
