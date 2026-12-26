@@ -1,6 +1,7 @@
-# Stats' total and pages
+# Stats' total, chart and pages
 
-Part of [Wave's spec](../spec.md), which has the glossary and the map of sections.
+Part of [Wave's spec](../spec.md), which has the glossary and the map of sections. The rankings,
+Recap and what a play counts for are in [stats.md](stats.md).
 
 ## Time listened
 
