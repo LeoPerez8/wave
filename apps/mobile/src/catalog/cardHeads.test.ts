@@ -28,7 +28,7 @@ const HEADS: readonly (readonly [string, RegExp])[] = [
     "library/ReleaseDateSheet.tsx",
     /<CatalogLine header className="mb-2">\s*\{text\.releaseDateTitle\}/,
   ],
-  ["library/SongEdits.tsx", /<CatalogLine header className="mb-2">\s*\{labels\.editSong\}/],
+  ["library/SongDetails.tsx", /<CatalogLine header className="mb-2">\s*\{labels\.editSong\}/],
   ["library/SongNotFoundCard.tsx", /<CatalogLine header className="mb-2">\s*\{card\.heading\}/],
   [
     "library/ArtistChoice.tsx",

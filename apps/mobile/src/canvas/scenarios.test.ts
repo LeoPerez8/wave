@@ -16,7 +16,7 @@ const [{ CANVAS_SCENARIOS, canvasScenario }] = await loadWithStubs<
     `export const openAlbumActions = () => {}, openTrackActions = () => {};`,
   ),
   "@/playback/Queue": stubModule(`export const queueState = { get: () => null };`),
-  "@/library/SongEdits": stubModule(`export const openSongEdits = () => {};`),
+  "@/library/SongDetails": stubModule(`export const openSongDetails = () => {};`),
   "@/library/releaseSong": stubModule(
     `export const libraryReleaseSong = () => ({}), streamedReleaseSong = libraryReleaseSong;`,
   ),

@@ -25,6 +25,7 @@ class PlaylistViewportView(context: Context, appContext: AppContext) : ExpoView(
   private val onOffset by EventDispatcher()
   private val onScrollState by EventDispatcher()
   private val onNeedMenus by EventDispatcher()
+  private val onMenuOpen by EventDispatcher()
   val host = PlaylistViewportHost(context, FrescoCovers, this)
   private val slots = arrayOfNulls<View>(2)
   private var source: PlaylistViewportSource? = null
@@ -77,6 +78,7 @@ class PlaylistViewportView(context: Context, appContext: AppContext) : ExpoView(
   override fun offset(pixels: Int) = onOffset(mapOf("offset" to pixels / resources.displayMetrics.density))
   override fun scrollState(state: String) = onScrollState(mapOf("state" to state))
   override fun needMenus(first: Int, last: Int) = onNeedMenus(mapOf("first" to first, "last" to last, "scope" to host.state.mode.scope))
+  override fun menuOpened(id: Long) = onMenuOpen(mapOf("id" to id.toDouble()))
 }
 
 /**

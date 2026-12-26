@@ -5,7 +5,8 @@
  */
 import { genreBarShare, largestGenre } from "./browse.ts";
 import { sortNames, type BrowseSort } from "./browseSort.ts";
-import type { Catalogue } from "./catalogueEn.ts";
+import { en, type Catalogue } from "./catalogueEn.ts";
+import { ptBR } from "./cataloguePtBr.ts";
 import { genreFindText, type PlaylistFindText } from "./findInPlaylist.ts";
 import { isSoulAndFunk, listedGenreParts } from "./funkGenre.ts";
 import {
@@ -134,6 +135,39 @@ const familiesOf = (tag: string): readonly GenreFamily[] => {
   return named.size > 0 ? [...named.values()] : [{ key: genreTagKey(tag) || tag, name: tag }];
 };
 
+/**
+ * `familiesOf` the genre stored as [tag], each named in [strings]' language. One that is its own
+ * family is named as its row is ([shown], `shownGenre`).
+ */
+export const listedFamilies = (
+  tag: string,
+  shown: string,
+  strings: Catalogue,
+): readonly GenreFamily[] =>
+  familiesOf(tag).map(({ key, name }) => ({
+    key,
+    name: KNOWN.has(key) ? genreFamilyName(name, strings) : shown,
+  }));
+
+/** The families' keys, by the names the app shows for them in any language. */
+const FAMILY_NAMES: ReadonlyMap<string, string> = new Map(
+  [en, ptBR].flatMap((strings) =>
+    GENRE_FAMILIES.map(
+      ({ key, name }) => [genreTagKey(genreFamilyName(name, strings)), key] as const,
+    ),
+  ),
+);
+
+/**
+ * What a genre's or a family's [name] is told apart by: its case, spaces and punctuation don't
+ * count, nor does the language a family is named in ("Samba & Pagode", "Samba e Pagode").
+ */
+export const genreNameKey = (name: string): string => {
+  const key = genreTagKey(name);
+  return FAMILY_NAMES.get(key) ?? (key || name);
+};
+
+/** Whether two genres or families read the same, whatever their case, spaces or punctuation. */
 const isSameName = (a: string, b: string): boolean =>
   a === b || (genreTagKey(a) !== "" && genreTagKey(a) === genreTagKey(b));
 
@@ -163,11 +197,7 @@ export const genreFamilyList = <G extends CountedGenre>(
   const held = new Map<string, { name: string; genres: ListedGenre<G>[] }>();
   const all = stored.map((genre): ListedGenre<G> => {
     const shown = shownGenre(genre, strings);
-    const known = familiesOf(genre.name).map(({ key, name }) => ({
-      key,
-      // A genre that is its own family is named as its row is.
-      name: KNOWN.has(key) ? genreFamilyName(name, strings) : shown.name,
-    }));
+    const known = listedFamilies(genre.name, shown.name, strings);
     const listed = {
       ...shown,
       line: lineUnless(

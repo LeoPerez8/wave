@@ -453,6 +453,8 @@ export interface MagicSession {
   readonly plainPlay?: boolean;
   /** Continued from an ordinary queue: the first batch adds ten songs after it. */
   readonly continuation?: boolean;
+  /** The queue it continues was the listener's own list (an album, a playlist…), for the app log (`magicChosenPlay`). */
+  readonly continuesOwnList?: boolean;
   readonly radioSeed?: MagicSongRadioSeed;
   /** Radios learned from favorites, downloads and hand-added songs, each once per recording. */
   readonly likedRadios?: readonly MagicSongRadioSeed[];
@@ -1665,6 +1667,7 @@ export const parseMagicSession = (value: unknown): MagicSession | null => {
       : {}),
     ...(validSeed ? { radioSeed: radioSeed as unknown as MagicSongRadioSeed } : {}),
     ...(value["continuation"] === true ? { continuation: true } : {}),
+    ...(value["continuesOwnList"] === true ? { continuesOwnList: true } : {}),
     ...(value["faithful"] === true ? { faithful: true } : {}),
     ...(value["plainPlay"] === true ? { plainPlay: true } : {}),
     ...(tasteMembers === undefined ? {} : { tasteMembers }),

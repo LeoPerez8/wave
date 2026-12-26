@@ -223,7 +223,7 @@ class WaveNativeModule : Module() {
 
     View(HomeViewportView::class) {
       Name("HomeViewportView")
-      Events("onAction", "onWindow", "onTiming")
+      Events("onAction", "onWindow", "onMenuOpen", "onTiming")
       Prop("snapshot") { view: HomeViewportView, snapshot: String? -> view.setSnapshot(snapshot) }
       Prop("timing") { view: HomeViewportView, on: Boolean -> view.timing = on }
     }
@@ -231,7 +231,7 @@ class WaveNativeModule : Module() {
     View(PlaylistViewportView::class) {
       Name("PlaylistViewportView")
       Prop("timing") { view: PlaylistViewportView, enabled: Boolean -> view.timed = enabled }
-      Events("onCommand", "onTiming", "onAnchor", "onOffset", "onScrollState", "onNeedMenus")
+      Events("onCommand", "onTiming", "onAnchor", "onOffset", "onScrollState", "onNeedMenus", "onMenuOpen")
       Prop("source") { view: PlaylistViewportView, key: String? -> view.setSource(key) }
       // React's children are the list's head and foot, carried as cells of its one RecyclerView.
       GroupView<PlaylistViewportView> {

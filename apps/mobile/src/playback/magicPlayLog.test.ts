@@ -6,6 +6,7 @@ import {
   magicArtistKey,
   recordedPlayContext,
   startMagicQueue,
+  type MagicDiscovery,
   type MagicSession,
   type PlayEnd,
   type PlayEvent,
@@ -28,16 +29,37 @@ const SEARCH = sessionOf("b", "search");
 
 let session: MagicSession | null = HOME;
 let playedBefore: (play: PlayEvent) => Promise<boolean> = async () => false;
+let artist: () => Promise<{ key: string; played: boolean } | null> = async () => null;
+let disliked: ReadonlySet<string> = new Set();
+let found: MagicDiscovery[] = [];
+let chosen: number[] = [];
+let stored: string | null = null;
 let lines: string[] = [];
 const log = createMagicPlayLog({
   session: () => session,
   playedBefore: (play) => playedBefore(play),
+  artistPlayedBefore: () => artist(),
+  disliked: () => disliked,
+  discovered: (discovery) => found.push(discovery),
+  chosen: (at) => chosen.push(at),
+  storage: {
+    getItemSync: () => stored,
+    setItemSync: (_key, value) => {
+      stored = value;
+    },
+  },
+  random: () => 0,
   log: (level, message) => lines.push(`${level} ${message}`),
 });
 
 beforeEach(() => {
   session = HOME;
   playedBefore = async () => false;
+  artist = async () => null;
+  disliked = new Set();
+  found = [];
+  chosen = [];
+  stored = null;
   lines = [];
 });
 
@@ -59,7 +81,7 @@ const completed = (play: PlayEvent): PlayEnd => ({
 });
 
 const line = (start: string, isNew: "yes" | "no") =>
-  `info Magic Queue play: start=${start} place=first source=file new=${isNew} genre=unknown end=completed heard=200s`;
+  `info Magic Queue play: start=${start} place=first source=file new=${isNew} genre=unknown end=completed heard=200s queue=00000000`;
 
 test("a play writes one line, once it ends", async () => {
   log.started(playOf(HOME));
@@ -156,3 +178,75 @@ for (const late of [false, true])
       closeTestDatabase(db);
     }
   });
+
+/** HOME's session with "2" recommended by its first batch. */
+const RECOMMENDING: MagicSession = {
+  ...HOME,
+  picks: { "2": { at: { batch: 1, place: 1 }, fit: "fits" } },
+};
+
+test("a line says whether its artist is new and its song was disliked meanwhile", async () => {
+  artist = async () => ({ key: "someone", played: false });
+  log.started(playOf(HOME));
+  disliked = new Set(["1"]);
+  log.ended(completed(playOf(HOME)));
+  await setImmediate();
+  assert.deepEqual(lines, [`${line("home", "yes")} artist=1 newartist=yes disliked=yes`]);
+});
+
+test("an artist that can't be read leaves the line without one", async () => {
+  artist = () => Promise.reject(new Error("no"));
+  log.ended(completed(playOf(HOME)));
+  await setImmediate();
+  assert.deepEqual(lines, [line("home", "yes")]);
+});
+
+test("only a new recommendation heard to the end is a discovery", async () => {
+  session = RECOMMENDING;
+  const recommended = playOf(RECOMMENDING, { trackId: "2" });
+  log.ended(completed(playOf(RECOMMENDING)));
+  log.ended({ byNext: true, play: { ...recommended, listenedMs: 50_000, endReason: "skipped" } });
+  log.ended(completed(recommended));
+  playedBefore = async () => true;
+  log.ended(completed(recommended));
+  await setImmediate();
+  assert.equal(lines.length, 4);
+  assert.deepEqual(found, [
+    { trackId: "2", startedAt: 1_000, start: "home", source: "file", fit: "fits" },
+  ]);
+});
+
+test("a recommendation turned down says how, and a song it didn't pick says nothing", () => {
+  log.turnedDown(RECOMMENDING, ["2", "9"], "removed");
+  log.turnedDown(RECOMMENDING, ["2"], "disliked");
+  const said =
+    "info Magic Queue turned down: start=home batch=1 place=1 source=file genre=fits by=";
+  assert.deepEqual(lines, [`${said}removed`, `${said}disliked`]);
+});
+
+test("a play is chosen when it opens the queue started from its song", () => {
+  session = RECOMMENDING;
+  log.started(playOf(RECOMMENDING));
+  log.started(playOf(RECOMMENDING, { trackId: "2", startedAt: 2_000 }));
+  log.started(playOf(HOME, { context: { kind: "album", id: "1" }, startedAt: 3_000 }));
+  assert.deepEqual(chosen, [1_000]);
+});
+
+test("a session's artists keep their numbers in the lines after a restart", async () => {
+  stored = JSON.stringify({ session: HOME.id, queue: "00c0ffee", artists: ["other", "someone"] });
+  artist = async () => ({ key: "someone", played: true });
+  const again = createMagicPlayLog({
+    session: () => session,
+    playedBefore: async () => true,
+    artistPlayedBefore: () => artist(),
+    disliked: () => disliked,
+    discovered: () => {},
+    chosen: () => {},
+    storage: { getItemSync: () => stored, setItemSync: () => {} },
+    random: () => 0,
+    log: (_level, message) => lines.push(message),
+  });
+  again.ended(completed(playOf(HOME)));
+  await setImmediate();
+  assert.match(lines[0]!, /queue=00c0ffee artist=2 newartist=no$/);
+});

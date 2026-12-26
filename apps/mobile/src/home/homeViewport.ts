@@ -84,6 +84,8 @@ export interface HomeCardMenu {
   readonly title: string;
   readonly entries: readonly NativeMenuEntry[];
   readonly run: (action: string) => void;
+  /** The menu opened: a song's starts the reads of its Song Details. */
+  readonly opened?: () => void;
 }
 
 const MAX_HOME_CARDS = 240;

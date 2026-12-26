@@ -73,6 +73,7 @@ import {
 import {
   isRecognizedSongAction,
   keepsCardOpen,
+  prepareRecognizedDetails,
   recognizedGoTo,
   runRecognizedSongAction,
   openRecognizedSongs,
@@ -284,6 +285,9 @@ function RecognizeCard({
 
   const ytMusic = useYtMusicEnabled();
   const result = card.kind === "resolved" ? card.result : null;
+  useEffect(() => {
+    if (result !== null) prepareRecognizedDetails(result);
+  }, [result]);
   const status = useYtDownloadStatus(result?.kind === "stream" ? result.song.videoId : "");
   const inLibrary = useLoadedInLibrary(result?.kind === "stream");
   const song = recognizedSong(result);

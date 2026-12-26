@@ -187,7 +187,7 @@ const at = (id: number, facts: object = {}) => ({
 
 test("the row under the song's id is that song: under its names, or edited with its length kept", () => {
   assert.equal(isOpenedSong(song(), at(5, { durationMs: 200_400 })), true);
-  // Edit Song and Fix Song change the tags, never the audio.
+  // Song Details and Fix Song change the tags, never the audio.
   assert.equal(isOpenedSong(song(), at(5, { title: "Glass Tide" })), true);
   assert.equal(isOpenedSong(song(), at(5, { title: "Glass Tide", artist: "Harbor" })), true);
   for (const [title, artist] of [

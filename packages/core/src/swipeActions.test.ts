@@ -56,7 +56,7 @@ describe("swipeActionTone", () => {
   });
 });
 
-/** A Library song's menu in Songs, Edit Song's edits apart, with online lookups on or off (Fix Song). */
+/** A Library song's menu in Songs, Song Details's edits apart, with online lookups on or off (Fix Song). */
 const lookupsMenu = (song: ActionItem, onlineLookups: boolean) =>
   separateSongEdits(
     itemActions({ kind: "track", items: [song], here: "/library/songs", onlineLookups }),

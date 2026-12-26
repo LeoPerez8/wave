@@ -121,7 +121,7 @@ for (const device of ["phone", "desktop"] as const) {
 test("Portuguese labels with values use sentence case and keep Biblioteca capitalized", () => {
   for (const device of ["phone", "desktop"] as const) {
     const text = catalogueOf("pt-BR", device);
-    assert.equal(text.itemActions.releaseDateIs("2026"), "Data de lançamento · 2026");
+    assert.equal(text.itemActions.songDetails.lastPlayed, "Última reprodução");
     assert.equal(
       text.playbackText.nothingInYourLibraryMatchesValue("Example"),
       "Nenhum resultado na sua Biblioteca para “Example”.",

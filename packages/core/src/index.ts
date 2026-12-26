@@ -1194,6 +1194,15 @@ export {
   type PlaylistPresence,
 } from "./playlistPresence.ts";
 export { shownTiles, type ShownTiles } from "./shownTiles.ts";
+export {
+  songDetailLines,
+  strongestFamily,
+  type SongDetailFacts,
+  type SongDetailGenre,
+  type SongDetailLine,
+  type SongDetailOpens,
+  type SongDetailValue,
+} from "./songDetails.ts";
 export { songFileLines, type SongFile, type SongFileLines } from "./songFile.ts";
 export { groupSongs } from "./groupSongs.ts";
 export {
@@ -1538,18 +1547,39 @@ export { magicPickEnded } from "./magicQueue.ts";
 export { magicBatchLine } from "./magicBatchReport.ts";
 export type { MagicBatchOutcome, MagicBatchReport, MagicSourceCount } from "./magicBatchReport.ts";
 export {
+  magicArtistNumber,
   magicOpenedBy,
   magicPicksFollowing,
   magicPlay,
   magicPlayLine,
   magicPlaySummary,
+  magicPlayTags,
+  magicRecommendation,
+  magicTurnedDownLine,
   parseMagicPlayLine,
+  parseMagicTurnedDownLine,
 } from "./magicPlayReport.ts";
+export {
+  MAGIC_DISCOVERY_MS,
+  magicChosenPlay,
+  magicDiscovery,
+  magicDiscoveryDue,
+  magicDiscoveryLine,
+  magicDiscoveryRates,
+  parseMagicDiscoveries,
+  parseMagicDiscoveryLine,
+  playedByChoice,
+  withMagicDiscovery,
+} from "./magicDiscovery.ts";
+export type { MagicDiscovery, MagicDiscoveryAfter } from "./magicDiscovery.ts";
 export type {
   MagicPlay,
+  MagicPlayFacts,
   MagicPlayRates,
   MagicPlayReport,
   MagicPlaySummary,
+  MagicPlayTags,
+  MagicTurnedDown,
 } from "./magicPlayReport.ts";
 export type { MagicPickEnd } from "./magicQueue.ts";
 export { artistRanking } from "./moreFromArtist.ts";
@@ -3108,7 +3138,7 @@ export {
   ytGlobalChartReadDue,
 } from "./ytGlobalChart.ts";
 export type { YtGlobalChartEntry, YtGlobalChartKept } from "./ytGlobalChart.ts";
-export { funkGenre } from "./funkGenre.ts";
+export { filedAsFunk, funkGenre } from "./funkGenre.ts";
 export {
   GENRE_FAMILIES,
   GENRE_MIX_COUNT,
@@ -4428,7 +4458,7 @@ export {
   type LanguageChoice,
 } from "./languageChoice.ts";
 export { displayNames, displayTag } from "./displayTag.ts";
-export { genreSearchNames, renamedGenreKeys, shownGenre } from "./genreNames.ts";
+export { genreSearchNames, renamedGenreKeys, shownGenre, type NamedGenre } from "./genreNames.ts";
 export {
   familyBarParts,
   genreEntryFindText,

@@ -47,7 +47,7 @@ const findNothing: FindInLibrary = () => null;
  * (the rows of a list set to Dislike have read them). What only some
  * swipe choices need is read only while [settings] choose them: a missing
  * song's download (Download), a streamed song's artists (Go to Artist, once
- * the Library's artists are read). Edit Song's edits stand apart, so a row can swipe to Fix Song.
+ * the Library's artists are read). Song Details's edits stand apart, so a row can swipe to Fix Song.
  */
 const planTrack = (
   target: ActionItems,

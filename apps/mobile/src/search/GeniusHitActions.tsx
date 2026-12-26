@@ -18,7 +18,11 @@ import { followUp, openOverlay } from "@/overlay/overlay";
 import { playNext, playSongs, playYtNext, playYtSongs } from "@/playback/actions";
 import type { RecognitionLookup } from "@wave/client/resolveRecognition";
 import { recognizedSong, starRecognized, useRecognizedStarred } from "@/recognize/recognizedStar";
-import { recognizedGoTo, runRecognizedSongAction } from "@/recognize/recognizedSongActions";
+import {
+  prepareRecognizedDetails,
+  recognizedGoTo,
+  runRecognizedSongAction,
+} from "@/recognize/recognizedSongActions";
 import { resolveRecognitionSave } from "@/recognize/resolveRecognitionSave";
 import { useYtMusicEnabled, ytMusicEnabled } from "@/settings/ytMusic";
 import { searchRecordingInTurn } from "@/ytmusic/askYtMusic";
@@ -59,6 +63,7 @@ export const openGeniusHitActions = (hit: GeniusLyricsHit): void => {
   void followUp(async () => {
     const result = await resolveGeniusHit(geniusHitLookup, hit, new AbortController().signal);
     if (!allowed()) return;
+    prepareRecognizedDetails(result);
     openOverlay({
       label: hit.title,
       anchor,
