@@ -4203,6 +4203,7 @@ export {
 export type { RelatedCarouselPage, RelatedPages } from "./relatedPages.ts";
 export {
   createRelatedSearches,
+  findRelatedVideoId,
   createRelatedSongsSession,
   relatedLibraryVideoId,
   relatedWithoutPlaying,

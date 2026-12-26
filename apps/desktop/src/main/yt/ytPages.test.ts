@@ -149,6 +149,35 @@ test("a song without a video id is found by its title and artists, the same reco
   assert.deepEqual(calls, [`search ${JSON.stringify({ query: "Get Lucky Daft Punk" })}`]);
 });
 
+test("Related finds a song that is only a video among the videos", async () => {
+  const { pages, calls } = setup((method) => ({
+    songs:
+      method === "searchVideos"
+        ? [{ ...songOf("ccccccccccc", "DAFT PUNK - Get Lucky (clipe)"), durationMs: 248_000 }]
+        : [songOf("aaaaaaaaaaa", "Get Lucky (Remix)")],
+  }));
+  const song = { title: "Get Lucky", artists: ["Daft Punk"], durationMs: 248_000 };
+  assert.equal(await pages.findRelated(song), "ccccccccccc");
+  assert.deepEqual(
+    calls.map((call) => call.split(" ")[0]),
+    ["search", "searchVideos"],
+  );
+  await pages.findRelated({ ...song });
+  assert.equal(calls.length, 2, "kept for the session");
+  assert.equal(await pages.findRelated({ ...song, title: "Doin' It Right" }), null);
+  assert.equal(calls.length, 4, "another song is searched");
+});
+
+test("Related searches again after a failed search", async () => {
+  const { pages, calls } = setup(() => {
+    throw new Error("offline");
+  });
+  const song = { title: "Get Lucky", artists: ["Daft Punk"], durationMs: 248_000 };
+  assert.equal(await pages.findRelated(song), null);
+  assert.equal(await pages.findRelated(song), null);
+  assert.equal(calls.length, 2);
+});
+
 test("an artist read whole has every song of theirs, from the Songs shelf's playlist", async () => {
   const { pages, calls, kept } = setup((method, params) => {
     if (method === "artist")
