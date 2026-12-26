@@ -86,22 +86,35 @@ describe("Stats' pages (#2914)", () => {
       .map(({ measure, action }) => [measure, action]);
   const BACK = { kind: "tap", target: { desc: "Back" } };
 
-  it("pushes a genre, Songs, Habits, Discovery and Taste and Library, each named and back", () => {
+  it("pushes the cards' pages, a decade from Taste and Library, then the pages at Stats' end", () => {
+    const tap = (descPrefix: string) => ({ kind: "tap", target: { descPrefix } });
     assert.deepEqual(actions("push-stats-pages"), [
-      ["genre-push", { kind: "tap", target: { descPrefix: "#1, " } }],
-      ["genre-pop", BACK],
-      ["songs-push", { kind: "tap", target: { text: "Songs" } }],
-      ["songs-pop", BACK],
-      ["habits-push", { kind: "tap", target: { text: "Habits" } }],
-      ["habits-pop", BACK],
-      ["discovery-push", { kind: "tap", target: { text: "Discovery" } }],
-      ["discovery-pop", BACK],
-      ["taste-push", { kind: "tap", target: { text: "Taste and Library" } }],
+      ["taste-push", tap("Taste and Library, ")],
+      ["decade-push", tap("Plays by decade, ")],
+      ["decade-pop", BACK],
       ["taste-pop", BACK],
+      ["songs-push", tap("Songs, ")],
+      ["songs-pop", BACK],
+      ["genre-push", tap("#1, ")],
+      ["genre-pop", BACK],
+      ["habits-push", tap("Map of hours, ")],
+      ["habits-pop", BACK],
+      ["discovery-push", tap("Discovery, ")],
+      ["discovery-pop", BACK],
     ]);
-    assert.deepEqual(localTarget({ text: "Taste and Library" }, "pt-BR"), {
-      text: "Gosto e biblioteca",
+    assert.deepEqual(localTarget({ descPrefix: "Taste and Library, " }, "pt-BR"), {
+      descPrefix: "Gosto e biblioteca, ",
     });
+  });
+
+  it("goes on from Stats before its cards have filled, timed from the last tap", () => {
+    const [push] = findScenario("push-taste-straight")?.steps(config) ?? [];
+    assert.equal(push?.anchor, "last");
+    assert.equal(push.action.kind, "sequence");
+    assert.deepEqual(
+      actions("scroll-stats-cards")?.map(([measure]) => measure),
+      ["reading", "reading-pop", "read", "read-pop"],
+    );
   });
 
   it("opens Song Details unmeasured, then times its Stats button", () => {
@@ -120,7 +133,7 @@ describe("Stats' pages (#2914)", () => {
 
 describe("Stats' pages opened for the first time (#2914)", () => {
   it("plays the same steps on a fresh process each time, with no open before the measured one", () => {
-    for (const name of ["push-stats-pages", "push-song-stats"]) {
+    for (const name of ["push-stats", "push-stats-pages", "push-song-stats"]) {
       const first = findScenario(`${name}-first`);
       assert.deepEqual(first?.steps(config), findScenario(name)?.steps(config));
       assert.equal(first?.coldEachIteration, true);

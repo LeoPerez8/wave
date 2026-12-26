@@ -190,6 +190,7 @@ const ms = (value: number | null): string => (value === null ? "-" : `${value} m
 const touches = (action: Action): boolean =>
   action.kind === "tap" ||
   action.kind === "taps" ||
+  action.kind === "sequence" ||
   action.kind === "drag" ||
   action.kind === "edgeDrag" ||
   action.kind === "hold" ||
@@ -453,6 +454,14 @@ export const runPerf = async (
         const commands: string[] = [];
         for (const target of action.targets) commands.push(tapCommand(await resolve(target)));
         return commands.join("; ");
+      }
+      case "sequence": {
+        const commands: string[] = [];
+        for (const one of action.actions) {
+          const command = await prepare(one);
+          if (command !== null) commands.push(command);
+        }
+        return commands.join(`; sleep ${action.gapMs / 1000}; `);
       }
       case "fling": {
         screen ??= parseWmSize(await shell("wm size"));

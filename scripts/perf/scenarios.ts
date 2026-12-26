@@ -9,6 +9,12 @@ export type Action =
   /** Back-to-back taps, no wait between them (rapid tab taps). */
   | { readonly kind: "taps"; readonly targets: readonly Target[] }
   /**
+   * Actions [gapMs] apart, with nothing looked up or waited for between them: a listener who goes
+   * on before the screen the first one opens has filled. All their targets are found before the
+   * first, so a place on the next screen is given from one on this screen (`drag`).
+   */
+  | { readonly kind: "sequence"; readonly gapMs: number; readonly actions: readonly Action[] }
+  /**
    * A quick swipe (`input swipe`) across the middle of the screen, clear of the
    * floating chrome, that lets the list fling on: "up" moves the finger up, so
    * the content scrolls on towards its end.
@@ -210,8 +216,9 @@ const PT_BR: Readonly<Record<string, string>> = {
   "Library Health": "Saúde da biblioteca",
   "No Lyrics": "Sem letra",
   Duplicates: "Duplicadas",
-  Habits: "Hábitos",
+  "Map of hours": "Mapa de horas",
   Discovery: "Descoberta",
+  "Plays by decade": "Reproduções por década",
   "Taste and Library": "Gosto e biblioteca",
 };
 
@@ -275,10 +282,9 @@ const pushPop = (target: Target, before?: readonly Action[]): readonly Step[] =>
 ];
 
 /** Stats from Home: flung to its end, where Stats has the only See all in sight (#2691). */
-const HOME_END: readonly Action[] = Array.from({ length: 14 }, (): Action => ({
-  kind: "fling",
-  direction: "up",
-}));
+const flung = (direction: "up" | "down", times: number): readonly Action[] =>
+  Array.from({ length: times }, (): Action => ({ kind: "fling", direction }));
+const HOME_END = flung("up", 14);
 const OPEN_STATS: Target = { desc: "See all" };
 
 /** A fling on towards the content's end, then one back: the content scrolls under the glass. */
@@ -383,27 +389,78 @@ const addToPlaylistCard = (before: readonly Action[]): Step => ({
   phases: ["addToPlaylist.marks"],
 });
 
+/** Stats' two cards (#2959): a label goes on with the card's fact once it is read. */
+const TASTE_CARD: Target = { descPrefix: "Taste and Library, " };
+const SONGS_CARD: Target = { descPrefix: "Songs, " };
+/** The decades' chart, on Taste and Library: a tap at its middle opens the bar there. */
+const DECADES_CHART: Target = { descPrefix: "Plays by decade, " };
+
 const STATS_PAGES: Scenario = {
   name: "push-stats-pages",
   readOnly: true,
   byName: true,
   summary:
-    "Stats flung to its end, then the top genre's page and Songs, Habits, Discovery and Taste and Library, each and back (#2914).",
-  setup: [
-    ...HOME_END,
-    { kind: "tap", target: OPEN_STATS },
-    ...Array.from({ length: 8 }, (): Action => ({ kind: "fling", direction: "up" })),
-  ],
-  steps: () => [
-    ...named("genre", pushPop({ descPrefix: "#1, " })),
-    ...named("songs", pushPop({ text: "Songs" })),
-    ...named("habits", pushPop({ text: "Habits" })),
-    ...named("discovery", pushPop({ text: "Discovery" })),
-    ...named("taste", pushPop({ text: "Taste and Library" })),
-  ],
+    "From Stats, its cards' pages (Taste and Library, a decade's songs from it, Songs), then at its end the top genre, Habits and Discovery, each and back (#2914).",
+  setup: [...HOME_END, { kind: "tap", target: OPEN_STATS }],
+  steps: () => {
+    const [taste, leaveTaste] = named("taste", pushPop(TASTE_CARD, flung("down", 4)));
+    return [
+      taste!,
+      ...named("decade", pushPop(DECADES_CHART)),
+      leaveTaste!,
+      ...named("songs", pushPop(SONGS_CARD)),
+      ...named("genre", pushPop({ descPrefix: "#1, " }, flung("up", 4))),
+      ...named("habits", pushPop({ descPrefix: "Map of hours, " })),
+      ...named("discovery", pushPop({ descPrefix: "Discovery, " })),
+    ];
+  },
   iterations: 10,
   warmup: 1,
 };
+
+/** From Home's See all to the middle of Stats' first card, on the 411 dp wide emulator. */
+const CARD_FROM_SEE_ALL: Point = { x: -270, y: 345 };
+/** What a listener takes to go on once Stats is up, its cards still being read. */
+const STRAIGHT_ON_MS = 500;
+
+/** Stats, then its Taste and Library card before the card has its fact, and back. */
+const TASTE_STRAIGHT: readonly Step[] = [
+  {
+    measure: "taste-push",
+    action: {
+      kind: "sequence",
+      gapMs: STRAIGHT_ON_MS,
+      actions: [
+        { kind: "tap", target: OPEN_STATS },
+        drag(OPEN_STATS, CARD_FROM_SEE_ALL, CARD_FROM_SEE_ALL, 40),
+      ],
+    },
+    expect: route,
+    anchor: "last",
+  },
+  { measure: "taste-pop", action: { kind: "tap", target: { desc: "Back" } }, expect: route },
+];
+
+/** Stats scrolled slowly past its cards as soon as it is up, then flung to its end. */
+const scrollStats = (measure: string): readonly Step[] => [
+  {
+    measure,
+    action: {
+      kind: "sequence",
+      gapMs: STRAIGHT_ON_MS,
+      actions: [
+        { kind: "tap", target: OPEN_STATS },
+        drag(OPEN_STATS, { x: -100, y: 345 }, { x: -100, y: 0 }, 1_000),
+        ...flung("up", 2),
+      ],
+    },
+  },
+  {
+    measure: `${measure}-pop`,
+    action: { kind: "tap", target: { desc: "Back" } },
+    expect: route,
+  },
+];
 
 const SONG_STATS: Scenario = {
   name: "push-song-stats",
@@ -619,6 +676,32 @@ export const SCENARIOS: readonly Scenario[] = [
     ...STATS_PAGES,
     name: "push-stats-pages-first",
     summary: "push-stats-pages' first opens after a launch: a page keeps what it read (#2914).",
+    ...FIRST_OPENS,
+  },
+  {
+    name: "push-stats-first",
+    byName: true,
+    summary: "push-stats' first open after a launch (#2914).",
+    setup: HOME_END,
+    steps: () => pushPop(OPEN_STATS),
+    ...FIRST_OPENS,
+  },
+  {
+    name: "push-taste-straight",
+    byName: true,
+    summary:
+      "After a launch, Stats and then its Taste and Library card before the card has filled (#2914). Placed for the emulator's screen.",
+    setup: HOME_END,
+    steps: () => TASTE_STRAIGHT,
+    ...FIRST_OPENS,
+  },
+  {
+    name: "scroll-stats-cards",
+    byName: true,
+    summary:
+      "After a launch, Stats scrolled while its cards and charts are first read, then again with all of them read (#2914).",
+    setup: HOME_END,
+    steps: () => [...scrollStats("reading"), ...scrollStats("read")],
     ...FIRST_OPENS,
   },
   SONG_STATS,

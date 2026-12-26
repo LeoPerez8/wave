@@ -62,6 +62,19 @@ it("rejects a drag that fails to open its panel after a successful warm-up (#225
   }
 });
 
+it("plays a sequence as one command, its gaps on the phone (#2914)", async () => {
+  const sent: string[] = [];
+  class Recorded extends FakeDevice {
+    override async shell(command: string, input?: string) {
+      if (command.startsWith("input tap") && command.includes("; sleep ")) sent.push(command);
+      return (await super.shell(command, input)).replaceAll("Home options", "See all");
+    }
+  }
+  await runPerf(new Recorded(), options("sequence", { scenarios: ["push-taste-straight"] }));
+  assert.equal(sent.length, 2);
+  assert.match(sent[0]!, /^input tap (\d+ \d+); sleep 0\.5; input swipe (-?\d+ -?\d+) \2 40$/);
+});
+
 it("keeps workload observations for typing and scrolling without timing-session stamps", async () => {
   const { out } = await runPerf(
     new FakeDevice(),
