@@ -1,6 +1,6 @@
 /**
  * Stats' Discovery page: how much of a period's listening was new, the artists it brought and
- * where the plays came from (docs/spec/stats.md, Discovery).
+ * where the plays came from (docs/spec/stats-pages.md, Discovery).
  */
 import { playedKind, type PlayContext } from "./playEvents.ts";
 import { rankEntityPlays, STATS_TOP, type EntityPlayTotals, type StatsWindow } from "./stats.ts";

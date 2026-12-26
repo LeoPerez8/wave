@@ -693,7 +693,7 @@ export const keptPlaylistPlays = (
     FROM total LEFT JOIN recent_total ON recent_total.context_id = total.context_id`);
 };
 
-interface KeptTotal {
+export interface KeptTotal {
   readonly entity: string;
   readonly countedPlays: number;
   readonly listenedMs: number;
@@ -827,6 +827,22 @@ const withItems = <A extends { readonly id: number | string }>(
       : [{ ...sums, id: total.entity, item: entity.item, sortKey: entity.sortKey }];
   });
 
+/** The artists [totals] sums with their rows, ranked, the first [bound] of them. */
+export const rankedKeptArtists = (
+  db: LibraryDatabase,
+  totals: readonly KeptTotal[],
+  bound = Infinity,
+): PlayedEntityTotal<PlayedArtist>[] => {
+  const ids = libraryIds(totals);
+  const artists = withItems<PlayedArtist>(
+    totals,
+    new Map((ids.length === 0 ? [] : selectArtists(db, { ids })).map((row) => [row.id, row])),
+    (row) => (row as ArtistRow).sort,
+    onlineEntities<PlayedArtist>(db, "artist", totals),
+  );
+  return rankEntityPlays(artists, bound);
+};
+
 /**
  * Each album's and artist's counted plays over [window], ranked, as
  * `summedPlayedTotals` sums them from the history; without [withAlbums], no
@@ -845,22 +861,7 @@ export const keptPlayedTotals = (
   const artists =
     artistBound === 0
       ? []
-      : (() => {
-          const artistTotals = creditedTotals(db, "artist", plan, artistBound);
-          const artistIds = libraryIds(artistTotals);
-          const hydrated = withItems<PlayedArtist>(
-            artistTotals,
-            new Map(
-              (artistIds.length === 0 ? [] : selectArtists(db, { ids: artistIds })).map((row) => [
-                row.id,
-                row,
-              ]),
-            ),
-            (row) => (row as ArtistRow).sort,
-            onlineEntities<PlayedArtist>(db, "artist", artistTotals),
-          );
-          return rankEntityPlays(hydrated, artistBound ?? Infinity);
-        })();
+      : rankedKeptArtists(db, creditedTotals(db, "artist", plan, artistBound), artistBound);
   const albumBound = withAlbums ? boundOf(albumLimit) : 0;
   if (albumBound === 0) return { albums: [], artists };
   const albumTotals = creditedTotals(db, "album", plan, albumBound);

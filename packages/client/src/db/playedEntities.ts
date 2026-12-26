@@ -244,16 +244,19 @@ export const playedTotalsRead = (
     : { kept, artistLimit, albumLimit };
 };
 
-const summedTotalsRows = (
+/** What the summed totals over [window] are worked out from; with [songs] (a statement of song ids), only theirs. */
+export const summedTotalsRows = (
   db: LibraryDatabase,
   window: StatsWindow,
   withAlbums: boolean,
+  songs?: SQL,
 ): SummedTotalsRows => {
-  const credits = summedCreditedPlayTotals(db, window);
+  const credits = summedCreditedPlayTotals(db, window, songs);
   // Statements only, each the same however many plays: a replayed read runs this whole in
   // every pass, so work on the rows waits for `playedTotalsSteps` (#1451). The streams' own
   // statement picks their songs, not a list of them made here.
-  const counted = sql`SELECT * FROM (${streamedTotalsQuery(window)}) WHERE "countedPlays" > 0`;
+  const counted = sql`SELECT * FROM (${streamedTotalsQuery(window)}) WHERE "countedPlays" > 0
+    ${songs === undefined ? sql`` : sql`AND "songId" IN (${songs})`}`;
   const streams = db.all<StreamedListeningTotal>(counted);
   const songRows = streamedSongRows(db, sql`SELECT "videoId" FROM (${counted})`);
   const artists = selectArtists(db, {});

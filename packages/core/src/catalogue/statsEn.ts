@@ -2,6 +2,7 @@ import { plural } from "../plural.ts";
 import { formatNumber } from "../formatting.ts";
 import type { StatsPeriod } from "../stats.ts";
 import type { StatsRanking } from "../statsSeeAll.ts";
+import { statsGenreEn } from "./statsGenreEn.ts";
 
 /** A unit "ago" counts in, largest first. */
 export type AgoUnit = "year" | "month" | "week" | "day" | "hour" | "minute";
@@ -26,6 +27,7 @@ export const statsEn = {
   genres: "Genres",
   /** The period tabs' group, as TalkBack names it. */
   periodTabs: "Period",
+  genre: statsGenreEn,
   genrePercent: (share: number) =>
     share < 0.01 ? "<1%" : `${formatNumber("en", Math.round(share * 1000) / 10)}%`,
   genreBarLabel: (rank: number, name: string, percent: string) => `#${rank}, ${name}, ${percent}`,

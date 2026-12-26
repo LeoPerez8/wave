@@ -11,7 +11,7 @@ import { TitledSection } from "@/catalog/TitledSection";
 import { useChromeInset } from "@/chrome/chrome";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { StagedSections } from "@/components/StagedSections";
-import { openStatsSeeAll } from "@/library/routes";
+import { openStatsGenre, openStatsSeeAll } from "@/library/routes";
 import {
   STATS_OPENING_PERIOD,
   useRecaps,
@@ -110,7 +110,10 @@ export default function StatsScreen() {
           )}
           {topGenres !== undefined && topGenres.length > 0 && (
             <TitledSection title={strings.stats.genres}>
-              <GenrePodium genres={topGenres} />
+              <GenrePodium
+                genres={topGenres}
+                onOpen={(family) => openStatsGenre(family.key, period)}
+              />
             </TitledSection>
           )}
           <StatsPageRows />

@@ -55,6 +55,7 @@ import { PINNED_PLAYLIST_SCENARIOS } from "./pinnedPlaylistScenarios";
 import { queueRestored } from "./playlistQueue";
 import { PROBABLE_GENRE_SCENARIOS } from "./probableGenreScenarios";
 import { removeDownloadsScenarios } from "./removeDownloadsScenarios";
+import { STATS_GENRE_SCENARIOS } from "./statsGenreScenarios";
 import { SONG_DETAILS_SCENARIOS } from "./songDetailsScenarios";
 import { STATS_TOTAL_SCENARIOS } from "./statsTotalScenarios";
 import { UNDO_SCENARIOS } from "./undoScenarios";
@@ -122,6 +123,7 @@ export const CANVAS_SCENARIOS: readonly CanvasScenario[] = [
   ...PARTY_SCENARIOS,
   ...PINNED_PLAYLIST_SCENARIOS,
   ...STATS_TOTAL_SCENARIOS,
+  ...STATS_GENRE_SCENARIOS,
   ...UNDO_SCENARIOS,
   ...removeDownloadsScenarios((album) => openAlbumMenu(album)),
   {
