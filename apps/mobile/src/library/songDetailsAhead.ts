@@ -38,7 +38,7 @@ interface Ahead {
  * The menu's opening started the read, so only a tap within the menu's first frames, or a busy
  * phone, gets here; the card then opens without what the read says.
  */
-export const LONGEST_WAIT_MS = 100;
+const LONGEST_WAIT_MS = 100;
 
 /** The song whose menu opened last. */
 let latest: Ahead | null = null;
