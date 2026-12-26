@@ -23,6 +23,7 @@ import {
 } from "@/stats/hooks";
 import { GenrePodium } from "@/stats/GenrePodium";
 import { StatsTotal } from "@/stats/StatsTotal";
+import { StatsPageRows } from "@/stats/StatsPageRows";
 import {
   NothingPlayed,
   PeriodTabs,
@@ -115,6 +116,7 @@ export default function StatsScreen() {
               />
             </TitledSection>
           )}
+          <StatsPageRows />
         </StagedSections>
       </HeldAnimatedScrollView>
     </View>

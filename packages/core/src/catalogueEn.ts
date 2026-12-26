@@ -15,6 +15,7 @@ import { djEn } from "./catalogue/djEn.ts";
 import { partyEn } from "./catalogue/partyEn.ts";
 import { statsEn } from "./catalogue/statsEn.ts";
 import { statsListeningEn } from "./catalogue/statsListeningEn.ts";
+import { statsSongsEn } from "./catalogue/statsSongsEn.ts";
 import { recapEn } from "./catalogue/recapEn.ts";
 import { listeningHistoryEn } from "./catalogue/listeningHistoryEn.ts";
 import { recognizedSongsEn } from "./catalogue/recognizedSongsEn.ts";
@@ -210,6 +211,7 @@ export const en = {
   party: partyEn,
   stats: statsEn,
   statsListening: statsListeningEn,
+  statsSongs: statsSongsEn,
   recap: recapEn,
   listeningHistory: listeningHistoryEn,
   recognizedSongs: recognizedSongsEn,

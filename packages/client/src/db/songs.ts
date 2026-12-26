@@ -282,13 +282,36 @@ export const songRankings = (db: LibraryDatabase, totals: SQL): SongPlayTotals[]
     )
     .map(({ songId, trackId, videoId, titleSort, title, ...sums }): SongPlayTotals =>
       trackId !== null
-        ? { song: { kind: "library", id: trackId }, sortKey: titleSort ?? "", ...sums }
-        : {
-            song: videoId !== null ? { kind: "yt", videoId } : snapshotSongRef(songId),
-            sortKey: sortKey(title ?? ""),
-            ...sums,
-          },
+        ? { song: shownSong(songId, trackId, videoId), sortKey: titleSort ?? "", ...sums }
+        : { song: shownSong(songId, trackId, videoId), sortKey: sortKey(title ?? ""), ...sums },
     );
+
+/** What a song shows as: its file, else the video it was last streamed as, else its own id. */
+const shownSong = (
+  songId: number,
+  trackId: number | null,
+  videoId: string | null,
+): SongPlayTotals["song"] =>
+  trackId !== null
+    ? { kind: "library", id: trackId }
+    : videoId !== null
+      ? { kind: "yt", videoId }
+      : snapshotSongRef(songId);
+
+/** What each of the songs [ids] shows as (`songRankings`), by song id. */
+export const shownSongs = (
+  db: LibraryDatabase,
+  ids: readonly number[],
+): ReadonlyMap<number, SongPlayTotals["song"]> =>
+  new Map(
+    db
+      .all<{ songId: number; trackId: number | null; videoId: string | null }>(
+        sql`SELECT value AS "songId", ${songFileSql(sql`value`)} AS "trackId",
+          ${songVideoSql(sql`value`)} AS "videoId"
+        FROM json_each(${JSON.stringify(ids)})`,
+      )
+      .map(({ songId, trackId, videoId }) => [songId, shownSong(songId, trackId, videoId)]),
+  );
 
 /** What linking a candidate did: its song, and the songs merged into it. */
 export interface LinkedSong {
