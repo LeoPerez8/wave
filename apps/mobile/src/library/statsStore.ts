@@ -59,7 +59,7 @@ import {
   type StatsTasteHistory,
 } from "@wave/client/db/statsTaste";
 import { statsHabitsInput } from "@wave/client/db/statsHabits";
-import { statsListeningInput } from "@wave/client/db/statsListening";
+import { firstListedPlay, statsListeningInput } from "@wave/client/db/statsListening";
 import { rankedSongArtistsRead } from "@wave/client/db/statsGenreArtists";
 import {
   LIBRARY_READ_REPLAY,
@@ -122,6 +122,8 @@ export interface StatsStore {
     period: StatsPeriod,
     now: number,
   ) => Effect.Effect<StatsListeningInput, LibraryStoreError>;
+  /** When Wave's first own play ever began, for the Time listened page's average; null without one. */
+  readonly firstListedPlay: Effect.Effect<number | null, LibraryStoreError>;
   /**
    * Counted plays within [window] per album and credited artist (deleted
    * songs included; a collaboration in a row for each artist it credits), in
@@ -323,6 +325,7 @@ export const statsStore = ({
 
     statsListening: (period, now) =>
       attempt("sum up time listened", (db) => statsListeningInput(db, period, now)),
+    firstListedPlay: attempt("read the first play", firstListedPlay),
 
     // While the kept totals settle these sum the history: the summing runs in steps.
     playedEntityTotals: memoizedPlayedTotals,

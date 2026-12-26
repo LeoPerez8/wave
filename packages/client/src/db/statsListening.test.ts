@@ -8,7 +8,7 @@ import { listeningHistoryAround } from "./listeningHistory.ts";
 import { recordPlay } from "./playHistory.ts";
 import { removePlays, restorePlays } from "./playRemovals.ts";
 import { songPlayTotals } from "./stats.ts";
-import { statsListeningInput } from "./statsListening.ts";
+import { firstListedPlay, statsListeningInput } from "./statsListening.ts";
 import { addTrack, openTestDatabase, traceQueries, type TestDatabase } from "./testDatabase.ts";
 
 const NOW = new Date(2026, 11, 25, 18, 30).getTime();
@@ -115,6 +115,22 @@ test("imported plays count in the total and in no bar", () => {
     );
   }
   assert.deepEqual(bars("all"), [3], "all time starts with Wave, not with the import");
+});
+
+test("the first play with Wave is the oldest listed one, found by the history's index", () => {
+  assert.equal(firstListedPlay(db), null);
+  const song = addTrack(db, { title: "Song" });
+  saveImportedPlays(db, [{ trackId: song, startedAt: new Date(2019, 3, 1).getTime() }]);
+  const removed = recordPlay(db, heard(song, at(90)));
+  recordPlay(db, heard(song, at(40)));
+  recordPlay(db, heard(song, at(2)));
+  removePlays(db, [removed], NOW);
+  const { queries } = traceQueries(db, () => assert.equal(firstListedPlay(db), at(40)));
+  assert.equal(queries.length, 1);
+  assert.ok(
+    queries[0]!.plan.every((step) => !step.includes("TEMP B-TREE")),
+    queries[0]!.plan.join("; "),
+  );
 });
 
 test("only imported plays give a total with no chart", () => {

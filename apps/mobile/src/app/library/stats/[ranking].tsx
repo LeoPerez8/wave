@@ -8,14 +8,14 @@ import {
   type StatsSeeAll,
 } from "@wave/core";
 import { useLocalSearchParams } from "expo-router";
-import { useState, type ReactElement } from "react";
+import { useState } from "react";
 import { View } from "react-native";
 
 import { CELL, grid } from "@/catalog/grid";
 import { EmptyState } from "@/components/EmptyState";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { useLocalisation } from "@/localisation/localisation";
-import { useTopAlbums, useTopArtists, useTopSongs } from "@/stats/hooks";
+import { usePeriodOf, useTopAlbums, useTopArtists, useTopSongs } from "@/stats/hooks";
 import {
   NothingPlayed,
   PeriodTabs,
@@ -27,65 +27,59 @@ import {
 } from "@/stats/StatsViews";
 import { PageTopGradient } from "@/pageGradient/PageGradient";
 
-/** One ranking over a period, under the page's tabs. */
-interface AllTopProps {
-  readonly period: StatsPeriod;
-  readonly header: ReactElement;
-}
-
-function NothingPlayedHere({ period, header }: AllTopProps) {
+function NothingPlayedHere({ period }: { period: StatsPeriod }) {
   return (
     <View style={{ paddingHorizontal: grid.margin }}>
-      {header}
       <NothingPlayed period={period} />
     </View>
   );
 }
 
 // Each is drawn from memory: `statsOpeningQueries`, or Stats' top for the period chosen there. A
-// period or a ranking chosen here first shows the tabs alone.
+// period chosen here keeps the last one's ranking until its own is read; a ranking chosen here for
+// the first time shows the tabs alone until then.
 
-function AllTopSongs({ period, header }: AllTopProps) {
+function AllTopSongs({ period }: { period: StatsPeriod }) {
   const ranking = useTopSongs(period, STATS_SEE_ALL);
+  const shown = usePeriodOf(ranking, period);
   useScreenContent(ranking !== undefined);
-  if (ranking?.length === 0) return <NothingPlayedHere period={period} header={header} />;
-  return (
-    <RankedSongList ranking={ranking ?? []} context={statsSongsContext(period)} header={header} />
-  );
+  if (ranking?.length === 0) return <NothingPlayedHere period={shown} />;
+  return <RankedSongList ranking={ranking ?? []} context={statsSongsContext(shown)} />;
 }
 
-function AllTopAlbums({ period, header }: AllTopProps) {
+function AllTopAlbums({ period }: { period: StatsPeriod }) {
   const ranking = useTopAlbums(period, STATS_SEE_ALL);
+  const shown = usePeriodOf(ranking, period);
   useScreenContent(ranking !== undefined);
-  if (ranking?.length === 0) return <NothingPlayedHere period={period} header={header} />;
-  return <RankedAlbumList ranking={ranking ?? []} header={header} />;
+  if (ranking?.length === 0) return <NothingPlayedHere period={shown} />;
+  return <RankedAlbumList ranking={ranking ?? []} />;
 }
 
-function AllTopArtists({ period, header }: AllTopProps) {
+function AllTopArtists({ period }: { period: StatsPeriod }) {
   const ranking = useTopArtists(period, STATS_SEE_ALL);
+  const shown = usePeriodOf(ranking, period);
   useScreenContent(ranking !== undefined);
-  if (ranking?.length === 0) return <NothingPlayedHere period={period} header={header} />;
-  return <RankedArtistList ranking={ranking ?? []} header={header} />;
+  if (ranking?.length === 0) return <NothingPlayedHere period={shown} />;
+  return <RankedArtistList ranking={ranking ?? []} />;
 }
 
 /** The ranking chosen by the toggles, opened on what was chosen on Stats or Home. */
 function Rankings({ opened }: { opened: StatsSeeAll }) {
   const [period, setPeriod] = useState<StatsPeriod>(opened.period);
   const [ranking, setRanking] = useState<StatsRanking>(opened.ranking);
-  const header = (
-    <View style={{ paddingBottom: CELL * 2, gap: CELL }}>
-      <PeriodTabs period={period} onChange={setPeriod} />
-      <RankingTabs ranking={ranking} onChange={setRanking} />
-    </View>
+  return (
+    <>
+      {/* Over the lists, not in them: each ranking is a list of its own, and the tab just chosen
+          keeps a screen reader's focus only while it stays mounted. */}
+      <View style={{ paddingHorizontal: grid.margin, paddingBottom: CELL * 2, gap: CELL }}>
+        <PeriodTabs period={period} onChange={setPeriod} />
+        <RankingTabs ranking={ranking} onChange={setRanking} />
+      </View>
+      {ranking === "songs" && <AllTopSongs period={period} />}
+      {ranking === "albums" && <AllTopAlbums period={period} />}
+      {ranking === "artists" && <AllTopArtists period={period} />}
+    </>
   );
-  switch (ranking) {
-    case "songs":
-      return <AllTopSongs period={period} header={header} />;
-    case "albums":
-      return <AllTopAlbums period={period} header={header} />;
-    case "artists":
-      return <AllTopArtists period={period} header={header} />;
-  }
 }
 
 /** Stats › Most played: up to 100 songs, artists or albums over a period; "gone" for a ranking there isn't. */

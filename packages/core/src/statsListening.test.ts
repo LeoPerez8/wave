@@ -184,6 +184,7 @@ describe("the Time listened page", () => {
     listened: readonly number[],
     language: AppLanguage = "en",
     oldest: number | null = null,
+    { firstPlay }: { readonly firstPlay: number | undefined } = { firstPlay: 0 },
   ) => {
     const spans = listeningSpans(period, NOW, oldest);
     return statsTimeListened(
@@ -200,12 +201,27 @@ describe("the Time listened page", () => {
           };
         }),
       },
+      firstPlay,
       language,
     );
   };
 
-  test("averages the bars from the first with music, and lists the five with most", () => {
-    const week = page("week", [30, 0, 60, 90, 60, 120]);
+  test("averages the bars since the first play ever, silent ones included", () => {
+    const average = (firstPlay: number | undefined, period: StatsPeriod = "week") =>
+      page(period, [210], "en", null, { firstPlay })?.facts[1]?.value;
+    const day = (date: number, hour = 12) => new Date(2026, 11, date, hour).getTime();
+    assert.equal(average(new Date(2024, 0, 1).getTime()), "30 min", "played before the week");
+    assert.equal(average(day(19, 0)), "30 min", "on its first day");
+    assert.equal(average(day(24)), "1 h 45 min", "only the days before Wave are left out");
+    assert.equal(average(day(25)), "3 h 30 min");
+    assert.equal(average(new Date(2026, 10, 30).getTime(), "year"), "1 h 45 min");
+    assert.equal(average(undefined), undefined, "no average until the first play is read");
+  });
+
+  test("lists the five with most music", () => {
+    const week = page("week", [30, 0, 60, 90, 60, 120], "en", null, {
+      firstPlay: new Date(2026, 11, 20).getTime(),
+    });
     assert.deepEqual(week?.facts, [
       { value: "10 h", spoken: "10 hours", label: "Time listened" },
       { value: "1 h", spoken: "1 hour", label: "Average a day" },
@@ -226,7 +242,9 @@ describe("the Time listened page", () => {
   });
 
   test("names months and years in both languages", () => {
-    const year = page("year", [60, 120], "pt-BR");
+    const year = page("year", [60, 120], "pt-BR", null, {
+      firstPlay: new Date(2026, 10, 9).getTime(),
+    });
     assert.equal(year?.facts[1]?.label, "Média por mês");
     assert.equal(year?.facts[1]?.value, "1 h 30 min");
     assert.deepEqual(

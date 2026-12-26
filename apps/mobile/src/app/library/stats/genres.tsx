@@ -14,7 +14,7 @@ import { GenreMonths } from "@/stats/GenreMonths";
 import { useGenreMonths } from "@/stats/genreMonthsRead";
 import { GenrePodium } from "@/stats/GenrePodium";
 import { GenreShares } from "@/stats/GenreShares";
-import { STATS_OPENING_PERIOD, useStatsGenres } from "@/stats/hooks";
+import { STATS_OPENING_PERIOD, usePeriodOf, useStatsGenres } from "@/stats/hooks";
 import { StatsPage } from "@/stats/StatsPage";
 import { PeriodTabs } from "@/stats/StatsViews";
 
@@ -29,9 +29,10 @@ export default function StatsGenresScreen() {
     statsPeriodRoute(params.period) ?? STATS_OPENING_PERIOD,
   );
   const genres = useStatsGenres(period);
+  const genresPeriod = usePeriodOf(genres, period);
   const months = useGenreMonths();
   const text = strings.stats.genre;
-  const openGenre = (family: GenreFamily) => openStatsGenre(family.key, period);
+  const openGenre = (family: GenreFamily) => openStatsGenre(family.key, genresPeriod);
   return (
     <StatsPage title={strings.stats.genres} ready={genres !== undefined}>
       <PeriodTabs period={period} onChange={setPeriod} />
