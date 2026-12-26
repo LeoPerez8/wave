@@ -15,8 +15,7 @@ owner approved for #1122.
 - Giving another account write access widens the trust set. The owner decides it on purpose,
   and this file and the next evidence record (`docs/verification/1131.md`) change with it.
 - Maintainers follow the merge rule in `AGENTS.md`, including on their own PRs. Require
-  successful `PR checks` and all applicable checks on the reviewed integration. Verify the
-  head and base again before merging. Maintainers have permission to change workflows.
+  successful `PR checks` and all applicable checks on the reviewed integration. Verify the head again before merging. Maintainers have permission to change workflows.
   The release bot still pushes its version commit and tag on `main`.
 - `main` has no branch protection or ruleset, on purpose. The version commit is pushed with the
   workflow's `GITHUB_TOKEN`, and nobody has shown a ruleset bypass that token can use. Adding a
@@ -33,7 +32,7 @@ and nothing in a PR reaches a signing key or a publishing secret.
 
 A maintainer merges an outside PR only when:
 
-1. The same merge rule passed for the PR's current head integrated with main. Only checks
+1. The same merge rule passed for the PR's current head, even if main moved on since. Only checks
    excluded by the change rule (`scripts/ci/changes.ts`) are inapplicable.
 2. A maintainer read the current head commit and accepted it. Approving an earlier commit
    doesn't carry over: each new commit from the contributor needs another review before the

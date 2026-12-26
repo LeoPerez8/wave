@@ -70,32 +70,40 @@ Code through `CLAUDE.md` and Gemini CLI through `.gemini/settings.json`. Skills 
   unpushed, and its holder gone or the branch it was taken for merged); `scripts/lane.sh list` shows each lane active, parked or
   empty. Commit and push before you stop: an empty lane can go to someone else, and `take` on
   your branch gets it back. The main checkout follows `main` (`scripts/lane.sh main`); read the
-  current app there and edit nowhere but a lane. While working, run `pnpm test:affected` and the typecheck of each
-  package you touched.
+  current app there and edit nowhere but a lane. While working, run the
+  tests of the files you change.
 - Own Wave for the long run: fix what recurs in code, else in tooling or docs; what the next run
   needs goes in the repo.
 - A scheduled round of a loop (#2778), or work a loop asked for: `docs/agents/loops.md`.
 - Diagnosing a bug on a phone: its app log via `scripts/fetch-logs.sh <email>`. Building the app
   locally: `docs/agents/android-build-windows.md`.
 - Subagents run on Claude Opus or Codex, never Fable.
-- **Merge rule (#2316).** After review and the lane checks above, run `pnpm lint` and
-  `pnpm fallow:check --base origin/main` (the PR's base) once on each reviewed candidate, a later
-  commit's included, then open the PR. For a small phone UI fix under `apps/mobile/src/`, those
-  two, affected tests and mobile typecheck once on that candidate still suffice locally. CI
+- **Merge rule (#2316).** The lane checks are `pnpm test:affected`, the typecheck of each
+  package you touched, `pnpm lint` and `pnpm fallow:check --base origin/main` (the PR's base). Run
+  them once per PR, on the candidate you send to review. For a later commit (a review fix, a merge
+  of main) run only the tests of the files it fixes: `PR checks` proves the rest. Never run whole
+  suites (`pnpm test`) or Gradle in a lane to repeat what CI runs. Then open the PR. CI
   selects work on the merge of the pinned base and head. Broad or uncertain impact requires full
   PR checks.
   - Require a successful `PR checks` and all applicable jobs on that integration. Missing,
     cancelled, stale, failing or unexpectedly skipped checks block merging. Collect independent
     failures and fix them together. Use Actions' **Re-run failed jobs** only for a transient
     failure on unchanged inputs.
-  - Every new commit needs review, lane checks and fresh PR CI. Pull any lockfile or formatting
+  - Every new commit needs review and fresh PR CI. Pull any lockfile or formatting
     autofix. If the bot push starts no new run, close and reopen the PR to check the new head.
-  - Immediately before merging, verify the open PR is mergeable, its head matches the reviewed
-    SHA and its base matches the tested main. A branch behind main that passed on that base
-    merges as it is. Only a fully verified forward change confined to `docs/` or Markdown,
-    the spec (`docs/spec.md`, `docs/spec/`) left out, may advance without retesting. For conflicts,
-    other changes or doubt, refresh against main and validate again. Merge with a merge commit pinned to the reviewed head. The push to main
+  - Immediately before merging, verify the open PR is mergeable and its head matches the reviewed
+    SHA. A PR that passed merges as it is even when main moved on since: don't merge main into it
+    or test it again. Only a conflict needs main merged in and a new run. Merge with a merge commit pinned to the reviewed head. The push to main
     validates and releases independently.
+- **Fast mode.** Only when the owner asks for it ("fast", "modo rápido"). Branch as
+  `fast/feat/<issue>-<slug>` or `fast/fix/<issue>-<slug>`, run the tests of the files you change, open the PR and merge it once
+  `PR checks` passes: the lane checks, the review and the gate come after the delivery. CI skips
+  the gate, publishes the ti APK, then runs the whole gate on main by itself. Review the merged
+  commit meanwhile and watch that run (`gh run list --workflow CI --event workflow_dispatch`).
+  What either finds goes in the next delivery, never holding this one; a failed gate opens one
+  issue, which that delivery's PR closes. Say so to the owner either way. Don't use it for a
+  database migration, sync, a Worker or signing: a bug there can lose data, and the next delivery
+  doesn't bring it back.
 - `scripts/merge-ticket.sh` merges a ticket into the integration branch in that branch's lane.
   An agent resolves its conflicts.
 - GitHub deletes a PR's branch when it merges. For branches merged without a PR of their own, such

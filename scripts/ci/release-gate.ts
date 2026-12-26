@@ -62,6 +62,8 @@ export type Provenance = {
   releaseTag: string;
   /** The CI run that admitted it. */
   run: Run;
+  /** A ti release published before the quality gate ran (fast mode); a stable one never is. */
+  fast?: true;
   artifact: Artifact;
   /**
    * The date phones order this release's update by (docs/release-provenance.md, Update dates).
@@ -155,13 +157,21 @@ const succeeded = (needs: Record<string, unknown>, name: Prerequisite): Outputs 
 
 const checkedRelease = (needs: unknown) => {
   if (!record(needs)) return refuse("no evidence.");
+  // Fast mode: the gate runs after a ti delivery (docs/spec/build-and-ci.md), so the native tests
+  // are skipped and Checks says so. The scan, the source and the APK's evidence hold as ever.
+  const fast = succeeded(needs, "changes").fast === "true";
+  const native = needs["native-tests"];
+  if (fast && !(record(native) && native.result === "skipped"))
+    refuse("a fast delivery's native tests must be skipped.");
+  const waived = (name: Prerequisite) => fast && name === "native-tests";
   const outputs = Object.fromEntries(
-    PREREQUISITES.map((name) => [name, succeeded(needs, name)]),
+    PREREQUISITES.map((name) => [name, waived(name) ? {} : succeeded(needs, name)]),
   ) as Record<Prerequisite, Outputs>;
   const source = outputs.source.sha ?? "";
   if (!SHA.test(source)) refuse("source selected no commit.");
   // Each job reports the commit it actually checked out, not the one it was asked for.
   for (const name of EVIDENCE) {
+    if (waived(name)) continue;
     const checked = outputs[name].source ?? "";
     if (checked !== source)
       refuse(`${name} ran on ${checked.slice(0, 7) || "no commit"}, not ${source.slice(0, 7)}.`);
@@ -179,7 +189,8 @@ const checkedRelease = (needs: unknown) => {
   // The Patch notes job always succeeds, so a release reads the step's own outcome.
   if (releaseTag && outputs.notes.outcome !== "success")
     refuse(`notes were not built for ${releaseTag}.`);
-  return { source, releaseTag, android: outputs.android };
+  if (fast && !releaseTag.endsWith("-ti")) refuse("only a ti release can be delivered fast.");
+  return { source, releaseTag, fast, android: outputs.android };
 };
 
 export const admitBundle = (needs: unknown, candidate: Outputs, digest: string) => {
@@ -207,13 +218,14 @@ export const admitRelease = (
   /** The ti release a promotion builds this app from; by default the same number's. */
   promotedTag?: string,
 ): Provenance => {
-  const { source, releaseTag, android } = checkedRelease(needs);
+  const { source, releaseTag, fast, android } = checkedRelease(needs);
   const artifact = artifactOf(android, releaseTag);
   const provenance: Provenance = {
     schema: "wave-release-provenance/1",
     source,
     releaseTag,
     run,
+    ...(fast ? { fast: true as const } : {}),
     artifact,
   };
   if (!releaseTag) return provenance;

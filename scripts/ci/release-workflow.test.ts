@@ -77,6 +77,8 @@ describe("the split", () => {
         "recover-bundle",
         "publish-bundle",
         "early-reports",
+        "fast-gate",
+        "fast-findings",
         "android-bundle",
         "pr-desktop",
         "pr-checks",
@@ -255,12 +257,7 @@ describe("PR admission", () => {
       .replace(/^ {10}/gm, "");
     return spawnSync(
       fixtureShell(),
-      [
-        "-ec",
-        'gh() { if [[ $2 == */compare/* ]]; then echo "$DOCS"; else echo "$CURRENT"; fi; }\n' +
-          "sleep() { :; }\n" +
-          body,
-      ],
+      ["-ec", 'gh() { echo "$CURRENT"; }\nsleep() { CURRENT=${AFTER_SLEEP:-$CURRENT}; }\n' + body],
       {
         env: { ...process.env, ...env },
         encoding: "utf8",
@@ -277,35 +274,38 @@ describe("PR admission", () => {
     assert.equal(result.status, 1);
     assert.match(result.stdout, /Reopen/);
   });
-  it("stops a stale integration before fan-out and checks again after the jobs finish", () => {
-    const live = (current: string, docs = "false") =>
+  it("stops an obsolete head before fan-out and checks again after the jobs finish", () => {
+    const live = (current: string) =>
       run("changes", "Check the live PR", {
         GITHUB_JOB: "changes",
-        BASE_SHA: "base",
         HEAD_SHA: "head",
         CURRENT: current,
-        DOCS: docs,
       });
-    assert.equal(live("open main base head true").status, 0);
-    assert.equal(live("open main new head true", "true").status, 0);
+    assert.equal(live("open main head true").status, 0);
     for (const current of [
-      "open other base head true",
-      "open main base head false",
-      "open main base other true",
-      "open main new head true",
-      "closed main base head true",
+      "open other head true",
+      "open main head false",
+      "open main other true",
+      "closed main head true",
       "",
     ])
       assert.notEqual(live(current).status, 0, current);
     // GitHub's null while it computes mergeability doesn't block the early check, only admission.
-    assert.equal(live("open main base head null").status, 0);
+    assert.equal(live("open main head null").status, 0);
     const admission = run("changes", "Check the live PR", {
       GITHUB_JOB: "pr-checks",
-      BASE_SHA: "base",
       HEAD_SHA: "head",
-      CURRENT: "open main base head null",
+      CURRENT: "open main head null",
     });
     assert.notEqual(admission.status, 0);
+    // Just after main moves GitHub answers null, then true: admission asks again.
+    const settled = run("changes", "Check the live PR", {
+      GITHUB_JOB: "pr-checks",
+      HEAD_SHA: "head",
+      CURRENT: "open main head null",
+      AFTER_SLEEP: "open main head true",
+    });
+    assert.equal(settled.status, 0);
     assert.match(job("changes"), /&live-pr[\s\S]+Check the live PR/);
     assert.match(job("pr-checks"), /- \*live-pr/);
   });
@@ -361,6 +361,104 @@ describe("PR admission", () => {
       { changes: { ...passed, outputs: { ...outputs, phoneInputs: undefined } } },
     ])
       assert.notEqual(check(example).status, 0, JSON.stringify(example));
+  });
+});
+
+describe("fast mode", () => {
+  const verdict = (env: Record<string, string>) =>
+    spawnSync(
+      fixtureShell(),
+      [
+        "-ec",
+        "git() { echo src; }\n" +
+          step("checks", "Check every check passed")
+            .split("run: |\n")[1]!
+            .replace(/^ {10}/gm, ""),
+      ],
+      {
+        env: {
+          ...process.env,
+          SOURCE_SHA: "src",
+          STATIC_SOURCE: "",
+          CANVAS_CHECKS: "true",
+          ...env,
+        },
+        encoding: "utf8",
+        windowsHide: true,
+      },
+    ).status;
+  it("lets Checks pass without the gate only on a fast delivery", () => {
+    const skipped = {
+      STATIC_RESULT: "skipped",
+      TESTS_RESULT: "skipped",
+      CANVAS_RESULT: "skipped",
+    };
+    assert.equal(verdict({ ...skipped, FAST: "true" }), 0);
+    assert.notEqual(verdict({ ...skipped, FAST: "false" }), 0);
+    assert.notEqual(verdict({ ...skipped, FAST: "true", TESTS_RESULT: "failure" }), 0);
+  });
+  it("skips every gate job, and never the secret scan", () => {
+    for (const name of [
+      "static",
+      "tests",
+      "canvas",
+      "android-bundle",
+      "native-tests",
+      "pr-desktop",
+    ])
+      assert.match(job(name), /needs\.changes\.outputs\.fast != 'true'/, name);
+    assert.doesNotMatch(job("secret-scan"), /outputs\.fast/);
+  });
+  it("takes only this repository's fast/ branches, and never a PR that changes CI", () => {
+    const fast = (env: Record<string, string>) => {
+      const body = step("changes", "Pick fast mode")
+        .split("run: |\n")[1]!
+        .replace(/^ {10}/gm, "");
+      return spawnSync(fixtureShell(), ["-ec", body], {
+        env: {
+          ...process.env,
+          EVENT: "pull_request refs/pull/1/merge",
+          PR_BRANCH: "",
+          CI_CHANGED: "false",
+          MESSAGE: "",
+          OWNER: "LeoPerez8",
+          GITHUB_OUTPUT: "/dev/null",
+          ...env,
+        },
+        encoding: "utf8",
+        windowsHide: true,
+      }).stdout.trim();
+    };
+    const EVENT = "push refs/heads/main";
+    const merge = "Merge pull request #7 from ";
+    for (const env of [
+      { PR_BRANCH: "fast/fix/7-a" },
+      { EVENT, MESSAGE: `${merge}LeoPerez8/fast/fix/7-a\n\nA title` },
+    ])
+      assert.equal(fast(env), "fast=true", JSON.stringify(env));
+    for (const env of [
+      { PR_BRANCH: "fix/7-a" },
+      { PR_BRANCH: "fast/fix/7-a", CI_CHANGED: "true" },
+      { EVENT, MESSAGE: `${merge}someone/fast/x\n\nA title` },
+      { EVENT, MESSAGE: `${merge}LeoPerez8/fix/7-a\n\n${merge}LeoPerez8/fast/x` },
+      { EVENT: "workflow_dispatch refs/heads/main" },
+    ])
+      assert.equal(fast(env), "fast=false", JSON.stringify(env));
+    assert.match(
+      step("changes", "Pick fast mode"),
+      /IS_SAME_REPO_PR == 'true' && github\.head_ref/,
+    );
+  });
+  it("runs the whole gate on main afterwards, native tests included, and files what it finds", () => {
+    assert.deepEqual(needsOf("fast-gate").toSorted(), ["changes", "mobile"]);
+    assert.match(job("fast-gate"), /gh workflow run ci\.yml .*--ref main/);
+    assert.match(
+      job("native-tests"),
+      /github\.event_name == 'workflow_dispatch' && github\.ref == 'refs\/heads\/main'/,
+    );
+    assert.match(job("fast-findings"), /gh issue create/);
+    // It waits for no release, and none waits for it.
+    assert.match(text["ci.yml"], /^ {2}group: .*'workflow_dispatch'.*'-gate'/m);
   });
 });
 

@@ -11,8 +11,9 @@
 // files in place of its patterns. A test is reached when it imports a changed file, directly or
 // through other files and @wave/* packages; a test that reads files or runs programs, or imports a
 // helper that lists a folder (a scanner), runs whenever its package, or a workspace package it
-// depends on, changed. A change to a package.json, the lockfile, a tsconfig, a patch or this
-// script runs everything. A test with a "// ci: always" line runs for every change, docs included.
+// depends on, changed. A change to a root package.json or tsconfig, the lockfile or this script
+// runs everything; one to a package's own, or to a patch, runs every package's tests and the
+// root's scripts tests that name what changed. A test with a "// ci: always" line runs for every change, docs included.
 //   --times                   print every test file's time
 //   --jobs 8                  optionally share a test process limit across suites
 // Every run records each test file's time for diagnostics; shards are balanced by historical times.
@@ -121,6 +122,10 @@ export const isGlobalChange = (file: string): boolean =>
   file.startsWith("patches/") ||
   file === "scripts/ci/run-tests.ts";
 
+/** A global change that only packages see: a package's own manifest or tsconfig, or a patch to one
+ *  of its dependencies. The root's scripts tests don't build on those. */
+const isPackagesChange = (file: string): boolean => /^(?:apps|packages|patches)\//.test(file);
+
 const ignoredChange = (file: string): boolean => file.endsWith(".md") || file.startsWith("docs/");
 
 /** The suite a repository path belongs to: the deepest package folder holding it, else ".". */
@@ -141,11 +146,15 @@ export const selectAffected = (input: {
 }): { tests: Set<string>; reason: string } => {
   const all = new Set(input.suites.flatMap((s) => s.tests));
   const changed = input.changed.filter((f) => !ignoredChange(f));
-  const global = changed.find(isGlobalChange);
-  if (global !== undefined) return { tests: all, reason: `${global} changed: every test` };
+  const globals = changed.filter(isGlobalChange);
+  const everywhere = globals.find((f) => !isPackagesChange(f));
+  if (everywhere !== undefined) return { tests: all, reason: `${everywhere} changed: every test` };
   const tests = new Set(
     [...input.scanners].flatMap(([t, source]) => (alwaysRuns(source) ? [t] : [])),
   );
+  if (globals.length > 0)
+    for (const suite of input.suites)
+      if (suite.dir !== ".") for (const test of suite.tests) tests.add(test);
   if (changed.length === 0) return { tests, reason: "no code changed" };
 
   const importers = new Map<string, string[]>();
@@ -163,7 +172,10 @@ export const selectAffected = (input: {
   }
   for (const file of reached) if (all.has(file)) tests.add(file);
 
-  const touched = new Set(changed.map((f) => suiteOf(input.suites, f)?.dir));
+  const patched = changed.some((f) => f.startsWith("patches/"));
+  const touched = new Set(
+    changed.filter((f) => !f.startsWith("patches/")).map((f) => suiteOf(input.suites, f)?.dir),
+  );
   const packageDirs = input.suites.map((s) => s.dir).filter((d) => d !== ".");
   for (const suite of input.suites)
     for (const test of suite.tests) {
@@ -173,11 +185,17 @@ export const selectAffected = (input: {
       // packages, or to a package their source names.
       const affected =
         suite.dir === "."
-          ? touched.has(".") || packageDirs.some((d) => touched.has(d) && source.includes(d))
+          ? touched.has(".") ||
+            (patched && source.includes("patches")) ||
+            packageDirs.some((d) => touched.has(d) && source.includes(d))
           : touched.has(suite.dir) || suite.workspaceDeps.some((d) => touched.has(d));
       if (affected) tests.add(test);
     }
-  return { tests, reason: `${changed.length} changed files` };
+  const reason = `${changed.length} changed files`;
+  return {
+    tests,
+    reason: globals.length > 0 ? `${reason}, ${globals[0]} among them: every package` : reason,
+  };
 };
 
 const byPath = (a: { file: string }, b: { file: string }) => a.file.localeCompare(b.file);
@@ -270,8 +288,15 @@ const isFile = (file: string) => {
   }
 };
 
-// Suites that need POSIX programs or file modes; CI runs these on Linux.
-const posixOnly = new Set(["scripts/ci/autofix-patch.test.ts", "scripts/perf/adb.test.ts"]);
+// Suites that need POSIX programs or file modes; CI runs these on Linux. The tests of lane.sh and
+// merge-ticket.sh are here for their hundreds of shell processes, which stall a Windows machine
+// that several lanes share: when you change one of those scripts, run its test file directly.
+const posixOnly = new Set([
+  "scripts/ci/autofix-patch.test.ts",
+  "scripts/ci/lane.test.ts",
+  "scripts/ci/merge-ticket.test.ts",
+  "scripts/perf/adb.test.ts",
+]);
 const posixOnlySuites = new Set(["apps/updates"]);
 
 type PackageJson = {
@@ -571,7 +596,7 @@ const main = async () => {
       .filter((s) => !posixOnlySuites.has(s.dir))
       .map((s) => ({ ...s, tests: s.tests.filter((t) => !posixOnly.has(t)) }));
     console.log(
-      `On Windows, skipping POSIX-only suites (${[...skipped, ...posixOnly].join(", ")}).`,
+      `On Windows, leaving these suites to CI (${[...skipped, ...posixOnly].join(", ")}).`,
     );
   }
 

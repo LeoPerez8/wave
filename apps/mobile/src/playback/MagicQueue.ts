@@ -61,6 +61,7 @@ import {
   type MagicBatchOutcome,
   type MagicSeed,
   type MagicSeedSong,
+  type LogLevel,
   type MagicSession,
   type MagicSignalKind,
   type MagicSongLength,
@@ -121,8 +122,11 @@ import {
 import { MAGIC_RADIO_DEADLINE_MS } from "./songRadioSession";
 import { magicSignalsOf } from "./magicSongs";
 import { Player, playbackState } from "./Player";
+import { Storage } from "expo-sqlite/kv-store";
+
+import { createMagicDiscoveries } from "./magicDiscoveries";
 import { createMagicPlayLog } from "./magicPlayLog";
-import { onPlayEnded, onPlayStarted } from "./PlayHistory";
+import { onPlayEnded, onPlayStarted, playTracker } from "./PlayHistory";
 import { Queue, queueState, toQueueTrack, type QueueTrack } from "./Queue";
 import { queueTracks, toYtQueueTrack } from "./queueTracks";
 import { fillingPlay } from "./fillingPlay";
@@ -183,6 +187,9 @@ const isOrdinaryCaptureSession = (session: MagicSession): boolean =>
 /** The taste [session] ranks with now: the owner's, or the account's whose orbit it follows. */
 const sessionTasteNow = (session: MagicSession) =>
   magicSessionTaste(session, latestTasteProfile(), sessionOrbitLibraryId(session));
+
+/** When the play started that a Magic Queue was last started from, its song going on playing. */
+const startedFromPlaying = makeExternalStore<number | null>(null);
 
 /** The songs [session] leaves out now: the owner's dislikes, and those of the account it follows. */
 const sessionDislikedNow = (session: MagicSession) =>
@@ -681,6 +688,8 @@ const begin = (
       },
       [track],
     );
+    // The song playing goes on as the same play, under the queue it came from: no start tells it.
+    if (keepCurrent) startedFromPlaying.set(playTracker.get().play?.startedAt ?? null);
     if (captureEnabled && isOrdinaryCaptureSession(session)) {
       void captureQueue({
         ...captureTrail(queueState.get(), () => undefined),
@@ -1511,6 +1520,7 @@ export const layer = Layer.effectDiscard(
      * that follows another account reads their songs first, so their
      * dislikes count too (a session picked back up at launch hasn't yet).
      */
+    const toldDisliked = new Set<string>();
     const dropDisliked = (): void => {
       const session = activeMagicSession();
       if (session === null) return;
@@ -1525,21 +1535,47 @@ export const layer = Layer.effectDiscard(
             queueState.get(),
             sessionDislikedNow(session),
           );
+          // The songs an account it follows dislikes leave too, with no line: not the listener's word.
+          const own = dislikedSongsNow();
+          const leaving = new Set(keys);
+          const told = queueState.get().entries.flatMap(({ key, trackId }) => {
+            // Another dislike can find a song whose removal still waits its turn.
+            const entry = `${session.id}:${key}`;
+            if (!leaving.has(key) || !own.has(trackId) || toldDisliked.has(entry)) return [];
+            toldDisliked.add(entry);
+            return [trackId];
+          });
+          playLog.turnedDown(session, told, "disliked");
           for (const key of keys) yield* queue.dispatch({ type: "remove", key });
         }),
       );
     };
 
+    const readForLog = <A, E>(read: Effect.Effect<A, E>): Promise<A> =>
+      Effect.runPromise(
+        Effect.andThen(freeTurnEffect, read).pipe(
+          namedWork("Magic Queue play log"),
+          asBackgroundReads,
+        ),
+      );
+    const logLine = (level: LogLevel, message: string) => appLog(level, "MagicQueue", message);
+    const discoveries = createMagicDiscoveries({
+      storage: Storage,
+      after: (found, chosen) => readForLog(store.discoveryAfter(found, chosen)),
+      turn: () => readForLog(Effect.void),
+      now: Date.now,
+      log: logLine,
+    });
     const playLog = createMagicPlayLog({
       session: activeMagicSession,
-      playedBefore: (play) =>
-        Effect.runPromise(
-          Effect.andThen(freeTurnEffect, store.songPlayedBefore(play)).pipe(
-            namedWork("Magic Queue play log"),
-            asBackgroundReads,
-          ),
-        ),
-      log: (level, message) => appLog(level, "MagicQueue", message),
+      playedBefore: (play) => readForLog(store.songPlayedBefore(play)),
+      artistPlayedBefore: (play) => readForLog(store.artistPlayedBefore(play)),
+      disliked: dislikedSongsNow,
+      discovered: (found) => void discoveries.add(found),
+      chosen: (at) => void discoveries.chose(at),
+      storage: Storage,
+      random: Math.random,
+      log: logLine,
     });
 
     let previous = queueState.get();
@@ -1566,6 +1602,16 @@ export const layer = Layer.effectDiscard(
       const { added, removed, restored } = magicQueueEdits(session, before, state);
       teach("added", added);
       teach("removed", removed);
+      // Only what the listener took out: a deleted file or Don't play explicit isn't their word on the song.
+      if (state.removed !== before.removed) {
+        const gone = new Set(before.removed?.map(({ key }) => key));
+        const byHand = state.removed?.filter(({ key }) => !gone.has(key)) ?? [];
+        playLog.turnedDown(
+          session,
+          byHand.flatMap(({ trackId }) => (removed.includes(trackId) ? [trackId] : [])),
+          "removed",
+        );
+      }
       unteachRemoved(session.id, restored);
       fork(fill);
       if (standInDue(session)) fork(standIn, "Magic Queue stand-in");
@@ -1593,7 +1639,12 @@ export const layer = Layer.effectDiscard(
           discoverSliders.subscribe(askAgain),
           magicQueueMoods.subscribe(askAgain),
           onPlayStarted(playLog.started),
+          startedFromPlaying.subscribe(() => {
+            const at = startedFromPlaying.get();
+            if (at !== null) void discoveries.chose(at);
+          }),
           onPlayEnded(playLog.ended),
+          onPlayEnded(() => void discoveries.settle()),
           onPlayEnded((end) => {
             // Removed from Listening History while it went on: it teaches nothing.
             const kind = end.removed ? null : magicPlaySignal(end);

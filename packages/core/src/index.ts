@@ -1545,18 +1545,39 @@ export { magicPickEnded } from "./magicQueue.ts";
 export { magicBatchLine } from "./magicBatchReport.ts";
 export type { MagicBatchOutcome, MagicBatchReport, MagicSourceCount } from "./magicBatchReport.ts";
 export {
+  magicArtistNumber,
   magicOpenedBy,
   magicPicksFollowing,
   magicPlay,
   magicPlayLine,
   magicPlaySummary,
+  magicPlayTags,
+  magicRecommendation,
+  magicTurnedDownLine,
   parseMagicPlayLine,
+  parseMagicTurnedDownLine,
 } from "./magicPlayReport.ts";
+export {
+  MAGIC_DISCOVERY_MS,
+  magicChosenPlay,
+  magicDiscovery,
+  magicDiscoveryDue,
+  magicDiscoveryLine,
+  magicDiscoveryRates,
+  parseMagicDiscoveries,
+  parseMagicDiscoveryLine,
+  playedByChoice,
+  withMagicDiscovery,
+} from "./magicDiscovery.ts";
+export type { MagicDiscovery, MagicDiscoveryAfter } from "./magicDiscovery.ts";
 export type {
   MagicPlay,
+  MagicPlayFacts,
   MagicPlayRates,
   MagicPlayReport,
   MagicPlaySummary,
+  MagicPlayTags,
+  MagicTurnedDown,
 } from "./magicPlayReport.ts";
 export type { MagicPickEnd } from "./magicQueue.ts";
 export { artistRanking } from "./moreFromArtist.ts";
@@ -1866,6 +1887,15 @@ export {
   resumeFixSongs,
   songLacks,
 } from "./lyricsAndGenre.ts";
+export {
+  albumListing,
+  type AlbumListing,
+  foundRelease,
+  songReleasePlace,
+  songReleasesToRead,
+  type SongRelease,
+  type SongReleasePlace,
+} from "./songReleases.ts";
 export {
   creditAliases,
   isSameFullCredit,
@@ -4192,6 +4222,7 @@ export {
 export type { RelatedCarouselPage, RelatedPages } from "./relatedPages.ts";
 export {
   createRelatedSearches,
+  findRelatedVideoId,
   createRelatedSongsSession,
   relatedLibraryVideoId,
   relatedWithoutPlaying,

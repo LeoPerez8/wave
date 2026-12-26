@@ -3,10 +3,14 @@
  * gives for the playing song, read once per song per session, and the
  * search that finds a Library song without a video id first.
  */
+import { recordingVersionMarkers } from "./recordingMatch.ts";
+import { normalizeSearchText } from "./search.ts";
 import {
+  artistNames,
   sameSongAnyVersion,
   songSearchMatch,
   songSearchQuery,
+  songTitle,
   type LibrarySongKey,
   type SongSearchKey,
   type YtSong,
@@ -118,18 +122,71 @@ type Found =
   | { readonly status: "found"; readonly videoId: string | null }
   | { readonly status: "failed" };
 
+type SearchResult = Pick<YtSong, "videoId" | "title" | "artists" | "durationMs">;
+
+/** How close an upload's length must be to be the song's. */
+const UPLOAD_MS = 2000;
+
+const wordsOf = (text: string): readonly string[] =>
+  normalizeSearchText(text).match(/[\p{L}\p{N}]+/gu) ?? [];
+
 /**
- * A session's searches for Library songs without a video id, as Magic Queue
- * searches a seed: one YouTube Music Songs search of the title and artists
- * ([search], which rejects offline or on a failure), taking the first result
- * that is the same recording (`songSearchQuery`, `songSearchMatch`). What it
- * finds is kept for the session, so the song isn't searched again.
+ * Whether the video [result] is an upload of [song], whose title and channel are whatever the
+ * uploader wrote: its title has the song's title, it or the channel names one of the artists, and
+ * the version and the length agree. Enough to find related songs, not to tag a file.
  */
-export const createRelatedSearches = (
-  search: (
-    query: string,
-  ) => Promise<readonly Pick<YtSong, "videoId" | "title" | "artists" | "durationMs">[]>,
-): RelatedSearches => {
+const isUpload = (song: SongSearchKey, result: SearchResult): boolean => {
+  if (!song.durationMs || !result.durationMs) return false;
+  if (Math.abs(song.durationMs - result.durationMs) > UPLOAD_MS) return false;
+  const isIn = (words: readonly string[], text: readonly string[]) =>
+    words.length > 0 && words.every((word) => text.includes(word));
+  const title = wordsOf(songTitle(song.title));
+  const said = wordsOf(result.title);
+  const channel = wordsOf(result.artists.join(" "));
+  const named = song.artists
+    .flatMap(artistNames)
+    .map(wordsOf)
+    .some((artist) => {
+      if (isIn(artist, channel)) return isIn(title, said);
+      // A song titled as its artist is named twice.
+      const rest = [...said];
+      for (const word of artist) if (rest.includes(word)) rest.splice(rest.indexOf(word), 1);
+      return isIn(artist, said) && isIn(title, rest);
+    });
+  return (
+    named &&
+    recordingVersionMarkers(song.title, null).join() ===
+      recordingVersionMarkers(result.title, null).join()
+  );
+};
+
+type Search = (query: string) => Promise<readonly SearchResult[]>;
+
+/**
+ * The video id Related reads for [song], which has none of its own, or null: a YouTube Music Songs
+ * search of its title and artists ([search]), as Magic Queue searches a seed, taking the first
+ * result that is the same recording (`songSearchQuery`, `songSearchMatch`), and only when none is, a
+ * Videos search ([searchVideos]), for a song that is there only as someone's upload (`isUpload`).
+ */
+export const findRelatedVideoId = async (
+  song: SongSearchKey,
+  search: Search,
+  searchVideos: Search,
+): Promise<string | null> => {
+  const query = songSearchQuery(song);
+  const match = songSearchMatch(song, await search(query));
+  if (match !== null) return match;
+  const videos = await searchVideos(query);
+  return (
+    songSearchMatch(song, videos) ?? videos.find((video) => isUpload(song, video))?.videoId ?? null
+  );
+};
+
+/**
+ * A session's searches for Library songs without a video id (`findRelatedVideoId`); both reject
+ * offline or on a failure. What they find is kept for the session, so the song isn't searched again.
+ */
+export const createRelatedSearches = (search: Search, searchVideos: Search): RelatedSearches => {
   const songs = new Map<number, Found>();
   const listeners = new Set<() => void>();
   const set = (id: number, found: Found): void => {
@@ -138,8 +195,8 @@ export const createRelatedSearches = (
   };
   const start = (song: RelatedSearchSong): void => {
     set(song.id, { status: "searching" });
-    search(songSearchQuery(song)).then(
-      (results) => set(song.id, { status: "found", videoId: songSearchMatch(song, results) }),
+    findRelatedVideoId(song, search, searchVideos).then(
+      (videoId) => set(song.id, { status: "found", videoId }),
       () => set(song.id, { status: "failed" }),
     );
   };

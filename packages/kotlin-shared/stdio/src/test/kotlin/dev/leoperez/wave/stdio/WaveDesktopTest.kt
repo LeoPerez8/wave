@@ -203,6 +203,12 @@ class WaveDesktopTest {
   }
 
   @Test
+  fun answersVideosNamedLikeAQuery() = withDesktop(youTube("yt/search-videos-skyfall.json")) { host ->
+    host.write("""{"id":29,"method":"searchVideos","params":{"query":"skyfall"}}""")
+    assertTrue(host.next()["result"]!!.jsonObject["songs"]!!.jsonArray.isNotEmpty())
+  }
+
+  @Test
   fun answersArtistsNamedLikeAQuery() = withDesktop(youTube("yt/search-artists.json")) { host ->
     host.write("""{"id":24,"method":"searchArtists","params":{"query":"daft punk"}}""")
     val artists = host.next()["result"]!!.jsonArray

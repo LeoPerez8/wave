@@ -70,6 +70,8 @@ export interface KotlinMethods extends KotlinDownloadMethods, KotlinRecognizeMet
   readonly readTags: { readonly params: { readonly path: string }; readonly result: SongTags };
   /** YouTube Music's Songs search, its first page (`YtSearchPage.toMap`). */
   readonly search: { readonly params: { readonly query: string }; readonly result: unknown };
+  /** Its Videos search, the same way. */
+  readonly searchVideos: { readonly params: { readonly query: string }; readonly result: unknown };
   /**
    * Where a song's audio is fetched from (`YtStreamResolver`); `fresh` skips the cached address.
    * The address and headers are the session's: never logged.

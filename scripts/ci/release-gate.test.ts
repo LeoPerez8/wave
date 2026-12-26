@@ -117,6 +117,31 @@ describe("admitRelease", () => {
     refuses(needs, /native/);
   });
 
+  it("admits a fast ti delivery before its gate ran, and says so in the record", () => {
+    const fast = () => {
+      const needs = healthy();
+      return {
+        ...needs,
+        changes: job({ nativeTests: "true", fast: "true" }),
+        "native-tests": { result: "skipped", outputs: {} },
+      };
+    };
+    assert.equal(admitRelease(fast()).fast, true);
+    assert.equal("fast" in admitRelease(healthy()), false);
+    // Only the gate waits: the scan, the source and the APK's evidence are still needed.
+    for (const name of ["source", "secret-scan", "checks", "notes", "android"] as const) {
+      const needs = fast();
+      needs[name] = { ...needs[name], result: "failure" };
+      refuses(needs, new RegExp(name));
+    }
+    refuses({ ...fast(), "native-tests": { result: "failure", outputs: {} } }, /native/);
+    for (const tag of ["v1.3.0", ""]) {
+      const needs = fast();
+      needs.checks.outputs.release_tag = tag;
+      refuses(needs, /only a ti release/);
+    }
+  });
+
   it("refuses a versioned release without its patch notes, but not the ti-latest build", () => {
     const failed = healthy();
     failed.notes.outputs.outcome = "failure";

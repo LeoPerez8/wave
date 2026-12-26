@@ -63,7 +63,7 @@ export const bumpFor = (
 ): Bump => {
   const unreleased = new Set(release.unreleased);
   const feature = listedPullRequests(release, "release").find(
-    (pr) => unreleased.has(pr.mergeCommit) && pr.branch.startsWith("feat/"),
+    (pr) => unreleased.has(pr.mergeCommit) && /^(?:fast\/)?feat\//.test(pr.branch),
   );
   return feature
     ? { size: "minor", pr: { number: feature.number, branch: feature.branch } }
