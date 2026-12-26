@@ -245,14 +245,8 @@ export function PlaylistCardRow({
         />
       }
       title={name}
-      detail={detail || undefined}
-      spokenDetail={
-        plainDetail
-          ? detail
-          : detail
-            ? strings.library.playlistRow(detail)
-            : strings.library.pageKind.playlist
-      }
+      detail={detail}
+      spokenDetail={plainDetail ? detail : strings.library.playlistRow(detail)}
       detailLead={
         pinned || collaborative ? (
           <DetailGlyphs pinned={pinned} collaborative={collaborative} />

@@ -132,7 +132,7 @@ function Hit({
   selecting,
 }: {
   hit: Exclude<SearchHit, { readonly kind: "song" }>;
-  /** TalkBack identifies a genre when it is the top result. */
+  /** The top result says what type it is (genres, which have no card). */
   top: boolean;
   /** The row's tap (`tapResultRow`). */
   onPress: () => void;
@@ -176,8 +176,7 @@ function Hit({
       return (
         <NameRow
           name={shownGenre(hit.genre, strings).name}
-          detail={strings.playbackText.songCount(hit.genre.trackCount)}
-          spokenDetail={`${top ? strings.playbackText.genre : ""}${strings.playbackText.songCount(hit.genre.trackCount)}`}
+          detail={`${top ? strings.playbackText.genre : ""}${strings.playbackText.songCount(hit.genre.trackCount)}`}
           onPress={press}
           onLongPress={menu(() => openGenreActions(hit.genre))}
         />
@@ -342,11 +341,12 @@ const ResultSlot = memo(
       }
       case "ytPlaylist": {
         const { playlist } = item;
-        const { author } = playlist;
+        const author = playlist.author?.trim() || null;
         return (
           <PlaylistCardRow
             name={playlist.title}
-            detail={author ?? ""}
+            detail={author ?? strings.library.pageKind.playlist}
+            plainDetail={author === null}
             paths={playlist.artworkUrl === null ? NO_COVERS : [playlist.artworkUrl]}
             onPress={tap}
             onLongPress={
