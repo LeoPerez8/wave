@@ -11,6 +11,8 @@ import {
   EVERY_PLAY,
   STATS_SEE_ALL,
   type StatsSongPlays,
+  type StatsListeningInput,
+  type StatsPeriod,
   type StatsWindow,
 } from "@wave/core";
 import { discoveryPlays, type DiscoveredArtist } from "@wave/client/db/discovery";
@@ -45,6 +47,7 @@ import {
 } from "@wave/client/db/stats";
 import { shownSongs } from "@wave/client/db/songs";
 import { statsSongPlays } from "@wave/client/db/statsSongs";
+import { statsListeningInput } from "@wave/client/db/statsListening";
 import {
   LIBRARY_READ_REPLAY,
   PLAY_TOTALS_FALLBACK,
@@ -99,6 +102,11 @@ export interface StatsStore {
   readonly shownSongs: (
     ids: readonly number[],
   ) => Effect.Effect<ReadonlyMap<number, SongPlayTotals["song"]>, LibraryStoreError>;
+  /** What Stats' total and chart of time listened show for [period] (Core's `statsListening`). */
+  readonly statsListening: (
+    period: StatsPeriod,
+    now: number,
+  ) => Effect.Effect<StatsListeningInput, LibraryStoreError>;
   /**
    * Counted plays within [window] per album and credited artist (deleted
    * songs included; a collaboration in a row for each artist it credits), in
@@ -278,6 +286,9 @@ export const statsStore = ({
     statsSongPlays: (window) =>
       attempt("read each song's plays", (db) => statsSongPlays(db, window)),
     shownSongs: (ids) => attempt("read the listed songs", (db) => shownSongs(db, ids)),
+
+    statsListening: (period, now) =>
+      attempt("sum up time listened", (db) => statsListeningInput(db, period, now)),
 
     // While the kept totals settle these sum the history: the summing runs in steps.
     playedEntityTotals: memoizedPlayedTotals,

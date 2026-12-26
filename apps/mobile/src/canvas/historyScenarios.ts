@@ -1,7 +1,7 @@
 import { router } from "expo-router";
 
-import { madeUpHistory } from "./madeUpHistory";
 import { madeUpPicture } from "./madeUpPicture";
+import { replacePlays } from "./madeUpPlays";
 import { releaseNoticeSaid } from "./screenScenarios";
 import type { UntargetedScenario } from "./scenarios";
 import { waitForControl } from "./waitFor";
@@ -40,23 +40,12 @@ export const madeUpSong = (at: number) => {
   };
 };
 
-/** The canvas's history as the plays of SONGS, newest first; answers their ids. */
+/** Replaces the canvas's plays with those of SONGS, newest first, and answers their ids. */
 const madeUpPlays = (monthsBack = 0): Promise<number[]> =>
-  madeUpHistory((write) => {
+  replacePlays((recordPlay) => {
     const midnight = new Date().setHours(0, 0, 0, 0);
     const record = (at: number, startedAt: number): number =>
-      write(
-        {
-          context: null,
-          startedAt,
-          listenedMs: 180_000,
-          durationMs: 180_000,
-          endReason: "completed",
-          counted: true,
-          source: "phone",
-        },
-        { ...madeUpSong(at), videoId: `canvas-history-${at}` },
-      );
+      recordPlay({ ...madeUpSong(at), videoId: `canvas-history-${at}` }, startedAt, 180_000);
     const ids = SONGS.map((_, at) =>
       record(at, midnight + (at < TODAY ? 17.7 : -6.7) * HOUR - at * 4 * 60_000),
     );

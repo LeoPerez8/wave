@@ -94,6 +94,7 @@ export const MEMORY_SOURCES: Record<string, InMemory> = {
   "library/dislikedSongList.ts#useDislikedSongList": { kind: "session", name: "keptList" },
   "library/useListeningHistory.ts#useListeningHistory": { kind: "session", name: "keptHead" },
   // Stats' opening period and its See all, kept like the Library's pages (#1352).
+  "stats/hooks.ts#useStatsListening": { kind: "kept", name: "statsOpeningQueries" },
   "stats/hooks.ts#useTopSongs": { kind: "kept", name: "statsOpeningQueries" },
   "stats/hooks.ts#useTopAlbums": { kind: "kept", name: "statsOpeningQueries" },
   "stats/hooks.ts#useTopArtists": { kind: "kept", name: "statsOpeningQueries" },
@@ -274,6 +275,7 @@ export const SCREENS_FROM_MEMORY: Record<string, ScreenFromMemory> = {
   },
   "app/library/stats/index.tsx": {
     draws: [
+      "stats/hooks.ts#useStatsListening",
       "stats/hooks.ts#useTopSongs",
       "stats/hooks.ts#useTopAlbums",
       "stats/hooks.ts#useTopArtists",

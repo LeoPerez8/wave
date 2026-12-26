@@ -1,6 +1,6 @@
 import type { YtAlbumSong } from "@wave/core";
 
-import { madeUpHistory } from "./madeUpHistory";
+import { replacePlays } from "./madeUpPlays";
 import { releaseNoticeSaid } from "./screenScenarios";
 import type { UntargetedScenario } from "./scenarios";
 import { waitForControl } from "./waitFor";
@@ -61,21 +61,14 @@ const heard = () => {
 
 /** The canvas's history as a month whose figures are close to the approved picture's. */
 const madeUpMonth = (short: boolean): Promise<void> =>
-  madeUpHistory((write) => {
+  replacePlays((recordPlay) => {
     const now = Date.now();
     const record = (song: YtAlbumSong, days: number, kind: string | null, skipped = false) =>
-      write(
-        {
-          context: kind === null ? null : { kind, id: null },
-          startedAt: Math.round(now - days * DAY),
-          listenedMs: 60_000,
-          durationMs: 180_000,
-          endReason: skipped ? "skipped" : "completed",
-          counted: true,
-          source: "phone",
-        },
-        song,
-      );
+      recordPlay(song, Math.round(now - days * DAY), 60_000, {
+        context: kind === null ? null : { kind, id: null },
+        durationMs: 180_000,
+        endReason: skipped ? "skipped" : "completed",
+      });
     for (let at = 0; at < KNOWN_SONGS; at++) record(knownSong(at), 200 + at, null);
     if (short) {
       record(knownSong(0), 2, null);

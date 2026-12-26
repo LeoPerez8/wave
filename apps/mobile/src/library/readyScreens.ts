@@ -21,7 +21,7 @@
  * - `RECENT_SCREENS_KEPT` pushed screens opened last (`keepRecentlyOpened`).
  * - Settings › Disliked songs' list (one row per dislike), read again on a
  *   free turn when the dislikes change; Stats' opening period and its See all
- *   (`statsOpeningQueries`: seven rankings of at most `STATS_SEE_ALL` rows); DJ's opening for the last snapshot;
+ *   (`statsOpeningQueries`: seven rankings of at most `STATS_SEE_ALL` rows and the total); DJ's opening for the last snapshot;
  *   Settings › History's head (`HISTORY_KEPT_ROWS` plays); the saved YouTube
  *   Music answers of `ARTIST_PAGES_AHEAD` most played artists, within
  *   `knownYtArtists`' 16.

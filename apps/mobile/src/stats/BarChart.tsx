@@ -1,4 +1,5 @@
 import { chartAxis, chartBarAt, chartShade } from "@wave/core";
+import { useRef } from "react";
 import { useWindowDimensions, View } from "react-native";
 
 import { CELL, grid } from "@/catalog/grid";
@@ -47,6 +48,8 @@ export function BarChart({
   strong?: number;
 }) {
   const window = useWindowDimensions();
+  /** Where the finger went down: a browser's press doesn't say where it was. */
+  const touched = useRef(0);
   const [accent, background] = useThemeColor(["accent", "background"]);
   const width = window.width - 2 * grid.margin;
   const top = Math.max(0, ...bars.map((bar) => bar.value));
@@ -117,11 +120,14 @@ export function BarChart({
       <Press
         accessible={false}
         motion="none"
-        onPress={({ nativeEvent }) => {
+        onPressIn={({ nativeEvent }) => {
+          touched.current = nativeEvent.locationX;
+        }}
+        onPress={() => {
           const index = chartBarAt(
             bars.map(({ openLabel }) => openLabel !== undefined),
             width,
-            nativeEvent.locationX,
+            touched.current,
           );
           if (index !== null) onOpen(index);
         }}
