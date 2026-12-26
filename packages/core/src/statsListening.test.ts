@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { afterEach, describe, test } from "node:test";
+import { describe, test } from "node:test";
 
 import {
   listeningSpans,
@@ -8,14 +8,10 @@ import {
   type ListeningSpan,
   type StatsPeriod,
 } from "./index.ts";
+import { inZone } from "./testZone.ts";
 
 const MINUTE = 60_000;
 const NOW = new Date(2026, 11, 25, 18, 30).getTime();
-const zone = process.env.TZ;
-afterEach(() => {
-  if (zone === undefined) delete process.env.TZ;
-  else process.env.TZ = zone;
-});
 
 /** What Stats shows for [plays] ([start, minutes]) of Wave's own, and the total given. */
 const shown = (
@@ -181,18 +177,20 @@ describe("Stats' chart of time listened", () => {
 });
 
 describe("the chart's days", () => {
-  test("follow the phone's calendar across a clock change", () => {
-    process.env.TZ = "America/New_York";
-    // Clocks went back on 1 November 2026: that day has 25 hours.
-    const spans = listeningSpans("week", new Date(2026, 10, 3, 12).getTime(), null);
-    assert.equal(spans.length, 7);
-    assert.deepEqual(
-      spans.map(({ start, end }) => (end - start) / 3_600_000),
-      [24, 24, 24, 24, 25, 24, 24],
-    );
-    spans.forEach((span, i) => {
-      assert.equal(new Date(span.start).getHours(), 0);
-      if (i > 0) assert.equal(span.start, spans[i - 1]!.end);
-    });
-  });
+  test(
+    "follow the phone's calendar across a clock change",
+    inZone("America/New_York", () => {
+      // Clocks went back on 1 November 2026: that day has 25 hours.
+      const spans = listeningSpans("week", new Date(2026, 10, 3, 12).getTime(), null);
+      assert.equal(spans.length, 7);
+      assert.deepEqual(
+        spans.map(({ start, end }) => (end - start) / 3_600_000),
+        [24, 24, 24, 24, 25, 24, 24],
+      );
+      spans.forEach((span, i) => {
+        assert.equal(new Date(span.start).getHours(), 0);
+        if (i > 0) assert.equal(span.start, spans[i - 1]!.end);
+      });
+    }),
+  );
 });

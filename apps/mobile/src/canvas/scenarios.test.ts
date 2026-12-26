@@ -128,6 +128,8 @@ test("the main screens and every Settings route have named scenarios", () => {
     "history-play-removed": "/settings/history",
     "history-plays-removed": "/settings/history",
     "history-selecting": "/settings/history",
+    "stats-songs": "/library/stats/song-lists",
+    "stats-songs-disliked": "/library/stats/song-lists",
     "music-folders": "/music-folders",
     playlists: "/playlists",
     "playlists-pinned": "/playlists",

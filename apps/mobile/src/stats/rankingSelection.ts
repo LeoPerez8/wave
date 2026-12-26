@@ -20,15 +20,18 @@ import {
  * so it isn't selectable.
  */
 
+/** A song of a ranking or of another of Stats' lists. */
+type ListedStatsSong = Pick<Ranked<StatsSong>, "item">;
+
 /** A ranked song as the actions take it: the Library's, or YT Music's, streamed. */
-const rankedTrack = ({ item }: Ranked<StatsSong>): TrackItem =>
+const rankedTrack = ({ item }: ListedStatsSong): TrackItem =>
   item.source === "library" ? { song: item.track } : { ytSong: item.song };
 
 /**
  * A song ranking's bar: the songs' own, in ranking order. A song known only from its plays
  * (Core's `snapshotSongVideoId`) never checks, and is never acted on.
  */
-export const rankedSongsTarget = (entries: readonly Ranked<StatsSong>[]): ActionItems => ({
+export const rankedSongsTarget = (entries: readonly ListedStatsSong[]): ActionItems => ({
   kind: "track",
   items: entries
     .filter(

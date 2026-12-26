@@ -77,8 +77,10 @@ export const songRowPresentation = (
     /** The whole row at 45%; History in the Queue fades only its cover and title. */
     dimmed: view.dimmed && !fadedCover,
     fadedCover,
-    /** The star and length cells; a Queue row has its own controls there. */
-    trailing: !queueRow && !compact,
+    /** The star and length cells; a Queue row has its own controls there, a Stats list's no length. */
+    trailing: !queueRow && !compact && state.detail === undefined,
+    /** No trailing cells: a favorite's star sits beside the second line. */
+    starUnder: compact || state.detail !== undefined,
     disabled: view.disabled,
     progress: view.progress,
     /** Search's lead song's kind, availability and length, under its credit (`lead`). */
@@ -107,7 +109,7 @@ export const songRowPresentation = (
         : view.accessibilityLabel,
     /**
      * Related's row: no star or length cell, smaller type and a smaller cover, so names get the
-     * room. A favorite's star sits beside its credit.
+     * room.
      */
     ...(compact ? { compact: true } : {}),
   };

@@ -270,6 +270,10 @@ Probable genres (`genres-with-probable`, `genres-without-probable`, `genre-with-
 genre with and without the songs a genre is only probable for, and Nu Metal's page listing them. Add
 `db=empty` to see the made-up songs alone.
 
+Stats' Discovery page (`stats-discovery`, `stats-discovery-short`, in
+`src/canvas/statsDiscoveryScenarios.ts`) replaces the canvas's listening history in memory with a
+made-up month of streams: every section, and one play, too little to say.
+
 Undo on the actions that lacked it (`undo-<what was done>`, in `src/canvas/undoScenarios.ts`, a
 proposal for #80) shows each screen just after its action, the toast up. The action is the app's own
 on the page's database; the downloads and saved colours are made up, and Undo restores nothing yet.
@@ -338,6 +342,7 @@ registry. Open them with `?state=<name>`:
 | `dislikes-listed`                                                                                                                                     | `/settings/disliked-songs`                                      | Disliked songs (made-up, so with empty covers) with Remove, one with a title too long for its row                                                                 |
 | `settings-search`, `settings-search-none`                                                                                                             | `/settings`                                                     | Settings with a query typed: each setting found, with its page; no setting found                                                                                  |
 | `history-plays`, `history-play-removed`, `history-plays-removed`, `history-selecting`, `history-months`                                               | `/settings/history`                                             | Listening History with made-up plays: ready for a pointer to swipe a row; one just removed, or all of today's: the toast with Undo; three checked; a day's months |
+| `stats-songs`, `stats-songs-disliked`                                                                                                                 | `/library/stats/song-lists`                                     | Stats' Songs page over made-up plays: its five lists; the first of Most skipped just disliked, with the toast's Undo                                              |
 | `library-albums-favorites`, `library-artists-favorites`                                                                                               | `/library/albums`, `/library/artists`                           | Albums and Artists with the Favorites pill on                                                                                                                     |
 | `library-songs-by-date`, `playlist-by-release-date`                                                                                                   | `/library/songs`, `/library/playlists`                          | Songs by Date added and the largest playlist by Release date, newest first, with their years or months on the spine                                               |
 | `playlist-current-song`, `playlist-current-song-by-date`                                                                                              | `/library/playlists`                                            | The largest playlist playing its last song, or by Release date with a song further up playing: Current Song's pill, as a finger holds the list                    |

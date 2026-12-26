@@ -604,6 +604,15 @@ export {
   artistPlayTotalsSteps,
 } from "./stats.ts";
 export type { CreditedPlayTotals } from "./stats.ts";
+export { discovery } from "./statsDiscovery.ts";
+export type {
+  Discovery,
+  DiscoveryArtistPlays,
+  DiscoveryPlays,
+  DiscoverySongPlays,
+  DiscoverySource,
+  DiscoverySourcePlays,
+} from "./statsDiscovery.ts";
 export { STATS_RANKINGS, statsSeeAll } from "./statsSeeAll.ts";
 export type { StatsRanking, StatsSeeAll } from "./statsSeeAll.ts";
 export {
@@ -4279,6 +4288,14 @@ export type { ShowCardDate } from "./showCard.ts";
 export * from "./homeFollow.ts";
 export { genrePlayShares } from "./recap.ts";
 export { statsGenrePodium, countedGenreSongIds } from "./statsGenres.ts";
+export { STATS_SONG_MIN_PLAYS, statsSongLine, statsSongLists } from "./statsSongs.ts";
+export type {
+  ListedStatsSong,
+  StatsSongList,
+  StatsSongListKind,
+  StatsSongPlays,
+  StatsSongReason,
+} from "./statsSongs.ts";
 export { statsGenre, statsGenreRoute } from "./statsGenrePage.ts";
 export type { StatsGenre } from "./statsGenrePage.ts";
 export { isVoiceNoteOrRecording } from "./voiceNotes.ts";

@@ -1,15 +1,11 @@
 import assert from "node:assert/strict";
-import { afterEach, describe, test } from "node:test";
+import { describe, test } from "node:test";
 
 import { songStats, type AppLanguage, type SongPlay, type SongStatsInput } from "./index.ts";
+import { zoned } from "./testZone.ts";
 
 const MINUTE = 60_000;
 const NOW = new Date(2026, 11, 25, 18, 30).getTime();
-const zone = process.env.TZ;
-afterEach(() => {
-  if (zone === undefined) delete process.env.TZ;
-  else process.env.TZ = zone;
-});
 
 const play = (at: Date, overrides: Partial<SongPlay> = {}): SongPlay => ({
   startedAt: at.getTime(),
@@ -178,11 +174,13 @@ describe("a song's hours", () => {
   test("and days follow the phone's own clock", () => {
     // 02:30 UTC on 4 June: still 3 June, 23:30, in São Paulo.
     const own = Array.from({ length: 5 }, () => play(new Date(Date.UTC(2026, 5, 4, 2, 30))));
-    process.env.TZ = "America/Sao_Paulo";
-    assert.equal(shown(own)?.hours?.bars[23], 5);
-    assert.ok(facts(own)?.includes("5× Most in a day, Jun 3"));
-    process.env.TZ = "UTC";
-    assert.equal(shown(own)?.hours?.bars[2], 5);
-    assert.ok(facts(own)?.includes("5× Most in a day, Jun 4"));
+    zoned("America/Sao_Paulo", () => {
+      assert.equal(shown(own)?.hours?.bars[23], 5);
+      assert.ok(facts(own)?.includes("5× Most in a day, Jun 3"));
+    });
+    zoned("UTC", () => {
+      assert.equal(shown(own)?.hours?.bars[2], 5);
+      assert.ok(facts(own)?.includes("5× Most in a day, Jun 4"));
+    });
   });
 });
