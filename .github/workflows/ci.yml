@@ -154,7 +154,8 @@ jobs:
           echo "fast=$fast" | tee -a "$GITHUB_OUTPUT"
 
       # The PR already ran Canvas on its merge, so a push to main doesn't repeat it, unless a fast
-      # merge since the last ti release is still ungated: this push replaced its run in the queue.
+      # merge since the last ti release is still ungated: this push replaced its run in the queue,
+      # or its release source (HEAD) already holds it.
       - name: Pick Canvas
         id: canvas
         env:
@@ -165,7 +166,7 @@ jobs:
           if [ "$IS_BUMP" = true ] &&
             last="$(git describe --tags --abbrev=0 --match 'v*-ti' "$BEFORE")" &&
             waiting="$(git log --first-parent --format=%s --extended-regexp \
-              --grep="^Merge pull request #[0-9]+ from $OWNER/fast/" "$last..$BEFORE")" &&
+              --grep="^Merge pull request #[0-9]+ from $OWNER/fast/" "$last..HEAD")" &&
             [ -z "$waiting" ]; then canvas=false; fi
           echo "canvas=$canvas" | tee -a "$GITHUB_OUTPUT"
 

@@ -409,6 +409,9 @@ describe("Canvas", () => {
   });
   it("runs on a push that replaced a fast delivery's run, or can't tell", () => {
     assert.equal(canvas([normal, "v1.0.0-ti", fast, normal]), "canvas=true");
+    // The version bump sits on main's tip, which can hold a fast merge newer than this push.
+    const newer = [normal, "v1.0.0-ti", normal, fast];
+    assert.equal(canvas(newer, { BEFORE: "v1.0.0-ti" }), "canvas=true");
     assert.equal(canvas([normal]), "canvas=true");
   });
   it("runs on PRs, tags and the gate after a fast delivery", () => {
