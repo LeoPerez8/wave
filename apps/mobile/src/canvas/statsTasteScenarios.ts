@@ -143,9 +143,8 @@ const scenario = (
   },
 });
 
-const localised = async () =>
-  (await import("@/localisation/localisation")).currentLocalisation().strings;
-const taste = async () => (await localised()).statsTaste;
+const taste = async () =>
+  (await import("@/localisation/localisation")).currentLocalisation().strings.statsTaste;
 
 export const STATS_TASTE_SCENARIOS: readonly UntargetedScenario[] = [
   scenario(
@@ -174,6 +173,6 @@ export const STATS_TASTE_SCENARIOS: readonly UntargetedScenario[] = [
     "The canvas Library's songs outside the made-up year, never played, by title.",
     "/library/stats/never-played",
     false,
-    async () => (await localised()).stats.periods.all.label,
+    async () => (await taste()).neverPlayed,
   ),
 ];
