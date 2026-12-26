@@ -24,7 +24,7 @@ import { GenrePodium } from "@/stats/GenrePodium";
 import { MostPlayed } from "@/stats/MostPlayed";
 import { NearScreen } from "@/stats/NearScreen";
 import { DiscoverySection, HoursSection } from "@/stats/StatsChartSections";
-import { StatsPageRows } from "@/stats/StatsPageRows";
+import { StatsPageCards } from "@/stats/StatsPageCards";
 import { StatsTotal } from "@/stats/StatsTotal";
 import { NothingPlayed, PeriodTabs } from "@/stats/StatsViews";
 import { RecapsRow } from "@/stats/RecapEntry";
@@ -77,7 +77,9 @@ export default function StatsScreen() {
           </View>
           <StatsTotal listening={listening} />
           {topSongs?.length === 0 && <NothingPlayed period={songsPeriod} />}
-          <StatsPageRows />
+          <NearScreen scroll={scroll} ready={ready}>
+            {(near) => <StatsPageCards near={near} />}
+          </NearScreen>
           {topSongs !== undefined && topSongs.length > 0 && (
             <MostPlayed songs={topSongs} period={period} ranking={ranking} onRanking={setRanking} />
           )}
