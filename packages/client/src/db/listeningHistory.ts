@@ -184,7 +184,8 @@ export interface ListeningHistoryMonth {
   readonly latestPlayId: number;
 }
 
-const LISTED_PLAYS = sql`play_events INDEXED BY play_events_history_idx
+/** The plays Listening History lists, by its index; a statement adds its own conditions. */
+export const LISTED_PLAYS = sql`play_events INDEXED BY play_events_history_idx
   WHERE counted = 1 AND imported_from IS NULL AND NOT removed`;
 
 /**

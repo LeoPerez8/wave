@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
@@ -66,6 +66,19 @@ describe("changes", () => {
     );
     assert.match(result, /^desktopChecks=true$/m);
     assert.match(result, /^nativeTests=true$/m);
+  });
+
+  it("says a PR touched CI only when it did, however broad it is", () => {
+    const broad = "apps/mobile/src/view.tsx\npackages/core/src/index.ts";
+    for (const [paths, ci] of [
+      [broad, false],
+      [`${broad}\nscripts/ci/changes.ts`, true],
+      [`${broad}\n.github/workflows/ci.yml`, true],
+    ] as const) {
+      const result = run(["--pr"], paths);
+      assert.match(result, /^allPackages=true$/m, paths);
+      assert.match(result, new RegExp(`^ci=${ci}$`, "m"), paths);
+    }
   });
 
   it("keeps test modules out of runtime imports and re-exports", () => {
@@ -582,6 +595,19 @@ it("selects both sides of a move on the event merge and rejects stale or inverte
   assert.match(decisions, /^phoneInputs=true$/m);
   assert.match(decisions, /^desktopChecks=true$/m);
   assert.match(decisions, /^allPackages=true$/m);
+  assert.match(decisions, new RegExp(`^base=${base}$`, "m"));
+
+  // A release's bump moved main, but the event still names the base before it.
+  git("reset", "--hard", "--quiet", base);
+  const bump = commit("apps/sync");
+  const newer = git("commit-tree", `${head}^{tree}`, "-p", bump, "-p", head, "-m", "merge");
+  git("reset", "--quiet", newer);
+  rmSync(output);
+  assert.equal(select(base, head, newer).status, 0);
+  assert.match(readFileSync(output, "utf8"), new RegExp(`^base=${bump}$`, "m"));
+  assert.notEqual(select(head, head, newer).status, 0);
+  git("reset", "--quiet", source);
+
   for (const stale of [
     select(base, head, head),
     select(base, head, source, "another-branch"),

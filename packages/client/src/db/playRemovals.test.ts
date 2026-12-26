@@ -13,6 +13,7 @@ import {
 import { eq, inArray, sql } from "drizzle-orm";
 
 import { graphPlayPage, graphPlays, graphPlaysAfter } from "./artistGraph.ts";
+import { discoveryPlays } from "./discovery.ts";
 import {
   selectFavoritePlays,
   selectLatestCountedPlays,
@@ -275,6 +276,7 @@ const READERS: Readonly<Record<string, (db: TestDatabase, at: Listened) => unkno
     ),
   "an artist page's listening": (db, at) => artistPlays(db, artistOf(db, at.once), NOW),
   "an artist's played songs": (db, at) => playedArtistSongs(db, artistOf(db, at.once), NOW),
+  "Discovery's plays": (db) => everyWindow((window) => discoveryPlays(db, window)),
   "Recap's plays": (db) => everyWindow((window) => recapPlays(db, window)),
   "when the owner listened": (db) => countedListening(db),
   "which Recaps there are": (db) => countedListeningPage(db, 0).rows,

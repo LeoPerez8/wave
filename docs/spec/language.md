@@ -346,8 +346,9 @@ Every translation ticket follows it, so one English term always gets the same Po
 | Change Image, Adjust Image, Remove Image                                        | Alterar imagem, Ajustar imagem, Remover imagem                                  |
 | Playlist image                                                                  | Imagem da playlist                                                              |
 | Fix Song                                                                        | Corrigir música                                                                 |
-| Edit Song… (one song's menu: Fix Song, Release Date, its file)                  | Editar música…                                                                  |
-| File (Edit Song: format, bitrate, size, folder)                                 | Arquivo                                                                         |
+| Song Details                                                                    | Detalhes da música                                                              |
+| Genre (probable), Family, File (Song Details)                                   | Gênero (provável), Família, Arquivo                                             |
+| Plays: None, Last played, Released: Add (Song Details)                          | Reproduções: Nenhuma, Última reprodução, Lançamento: Adicionar                  |
 | Import                                                                          | Importar                                                                        |
 | Export to YT Music, Export                                                      | Exportar para o YT Music, Exportar                                              |
 | Waiting to export / Exporting <x> of <x>                                        | Aguardando exportação / Exportando <x> de <x>                                   |

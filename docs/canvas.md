@@ -221,8 +221,10 @@ The registry today:
 | `song-card-open`                  | `/library/songs`     | `plain-song`         | A plain song's menu sheet, its row highlighted                                 |
 | `song-card-open-long-title`       | `/library/songs`     | `longest-title-song` | The longest-titled song's menu sheet, the title cut in its heading             |
 | `song-card-more`                  | `/library/songs`     | `plain-song`         | A plain song's menu sheet expanded by tapping its chevron                      |
-| `edit-song-open`                  | `/library/songs`     | `plain-song`         | A song's Edit Song card: Fix Song, Release Date and its file's details         |
-| `edit-song-streamed`              | `/library/songs`     | `plain-song`         | A streamed song's Edit Song card: Release Date alone, with no file details     |
+| `song-details-open`               | `/library/songs`     | none                 | A made-up song's Song Details card: genres, plays, dates, file and Fix Song    |
+| `song-details-streamed`           | `/library/songs`     | none                 | A streamed song's Song Details card: a probable genre, no plays, no date       |
+| `song-stats`                      | `/library/songs`     | none                 | A made-up song's stats page: figures, months, To the end and hours             |
+| `song-stats-few`                  | `/library/songs`     | none                 | The same for a song played three times: its figures alone                      |
 | `album-card-open`                 | `/library/albums`    | `album`              | An album's menu sheet, its tile highlighted                                    |
 | `sort-card-open`                  | `/library/songs`     | none                 | Songs' Sort card under its button, the current sort checked                    |
 | `import-playlists-card-open`      | `/library/playlists` | none                 | Import Playlists' source card under its button                                 |
@@ -253,6 +255,11 @@ A genre's page (`genre`, `genre-find`, `genre-find-none`, in `src/canvas/genreFi
 opens from `/library/genres` on a made-up genre of 240 songs saved into the page's database: its
 Find field over the list, a query's matches from the whole genre, and "No songs match".
 
+Stats' total and time listened (`stats-total`, `stats-total-week`, `stats-total-year`,
+`stats-total-all`, in `src/canvas/statsTotalScenarios.ts`) replace the canvas's plays in memory with
+two years of made-up ones and choose the period by its tab. The Recaps above them stay the
+snapshot's.
+
 Genres by family (`genre-families`, `genre-families-open`, `genre-families-every-genre`,
 `genre-families-find`, in `src/canvas/genreFamilyScenarios.ts`) save a made-up Library of 28 genres
 in 12 families into the page's database: the families, one unfolded, every genre on its own, and a
@@ -262,6 +269,10 @@ Probable genres (`genres-with-probable`, `genres-without-probable`, `genre-with-
 `src/canvas/probableGenreScenarios.ts`) save a made-up Library into the page's database: every
 genre with and without the songs a genre is only probable for, and Nu Metal's page listing them. Add
 `db=empty` to see the made-up songs alone.
+
+Stats' Discovery page (`stats-discovery`, `stats-discovery-short`, in
+`src/canvas/statsDiscoveryScenarios.ts`) replaces the canvas's listening history in memory with a
+made-up month of streams: every section, and one play, too little to say.
 
 Undo on the actions that lacked it (`undo-<what was done>`, in `src/canvas/undoScenarios.ts`, a
 proposal for #80) shows each screen just after its action, the toast up. The action is the app's own
@@ -331,6 +342,7 @@ registry. Open them with `?state=<name>`:
 | `dislikes-listed`                                                                                                                                     | `/settings/disliked-songs`                                      | Disliked songs (made-up, so with empty covers) with Remove, one with a title too long for its row                                                                 |
 | `settings-search`, `settings-search-none`                                                                                                             | `/settings`                                                     | Settings with a query typed: each setting found, with its page; no setting found                                                                                  |
 | `history-plays`, `history-play-removed`, `history-plays-removed`, `history-selecting`, `history-months`                                               | `/settings/history`                                             | Listening History with made-up plays: ready for a pointer to swipe a row; one just removed, or all of today's: the toast with Undo; three checked; a day's months |
+| `stats-songs`, `stats-songs-disliked`                                                                                                                 | `/library/stats/song-lists`                                     | Stats' Songs page over made-up plays: its five lists; the first of Most skipped just disliked, with the toast's Undo                                              |
 | `library-albums-favorites`, `library-artists-favorites`                                                                                               | `/library/albums`, `/library/artists`                           | Albums and Artists with the Favorites pill on                                                                                                                     |
 | `library-songs-by-date`, `playlist-by-release-date`                                                                                                   | `/library/songs`, `/library/playlists`                          | Songs by Date added and the largest playlist by Release date, newest first, with their years or months on the spine                                               |
 | `playlist-current-song`, `playlist-current-song-by-date`                                                                                              | `/library/playlists`                                            | The largest playlist playing its last song, or by Release date with a song further up playing: Current Song's pill, as a finger holds the list                    |
@@ -635,7 +647,8 @@ smoke server supplies only dependency WASM and fonts. Each scenario uses `db=emp
 browser runs the app's migrations on a new in-memory database. The browser's failure fixtures
 run with `pnpm --filter @wave/mobile canvas:smoke:test`.
 
-These steps follow the phone's path filter, including its shared theme. The headless-shell
+These steps follow the phone's path filter, including its shared theme, and a push to `main` seldom
+repeats them (`docs/spec/build-and-ci.md` › Canvas checks). The headless-shell
 download uses no Actions cache, so it leaves the per-app cache budget unchanged.
 
 CI never sees the owner's data. It renders against the empty database, and a scenario whose rule

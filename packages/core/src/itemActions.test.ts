@@ -26,7 +26,7 @@ import {
 const names = (entries: readonly ItemActionEntry[]): string[] =>
   entries.map((entry) => entry.action);
 
-/** The edits [entries]' Edit Song opens. */
+/** The edits [entries]' Song Details opens. */
 const editsOf = (entries: readonly ItemActionEntry[]): readonly string[] =>
   entries.flatMap((entry) => (entry.action === "editSong" ? entry.edits : []));
 
@@ -360,7 +360,7 @@ describe("itemActions", () => {
     );
   });
 
-  test("for one song the selection bar offers exactly the menu's entries, Select, Magic Queue, Edit Song and Share aside", () => {
+  test("for one song the selection bar offers exactly the menu's entries, Select, Magic Queue, Song Details and Share aside", () => {
     const subject = tracks([song({ favorite: true })], { selectable: true });
     const menuOnly = new Set(["select", "magicQueue", "share", "editSong"]);
     assert.deepEqual(
@@ -1294,8 +1294,8 @@ describe("ytSongActions", () => {
   });
 });
 
-describe("Edit Song", () => {
-  test("every one-song menu has one Edit Song in place of Fix Song and Release Date; a selection keeps its own", () => {
+describe("Song Details", () => {
+  test("every one-song menu has one Song Details in place of Fix Song and Release Date; a selection keeps its own", () => {
     const fixable = { ...song(), fixable: true };
     const edits = (entries: readonly { readonly action: string }[]) =>
       entries.filter(({ action }) => ["fixSong", "releaseDate", "editSong"].includes(action));
@@ -1318,7 +1318,7 @@ describe("Edit Song", () => {
     assert.ok(!names(itemActions(checked)).includes("editSong"));
   });
 
-  test("Edit Song's edits stand apart, in its place, for a surface without its card", () => {
+  test("Song Details's edits stand apart, in its place, for a surface without its card", () => {
     const entries = itemActions(
       tracks([{ ...song(), fixable: true }], { selectable: true, onlineLookups: true }),
     );
@@ -1333,7 +1333,7 @@ describe("Edit Song", () => {
 });
 
 describe("the playing song's menu", () => {
-  test("Edit Song groups the applicable edits, with Fix Song only for fixable files while lookups are on", () => {
+  test("Song Details groups the applicable edits, with Fix Song only for fixable files while lookups are on", () => {
     for (const [item, onlineLookups, edits] of [
       [{ ...song(), fixable: true }, true, ["fixSong", "releaseDate"]],
       [{ ...song(), fixable: true }, false, ["releaseDate"]],
@@ -1357,8 +1357,8 @@ describe("the playing song's menu", () => {
         edits: ["releaseDate"],
       },
     );
-    assert.equal(catalogueOf("en").itemActions.labels.editSong, "Edit Song…");
-    assert.equal(catalogueOf("pt-BR").itemActions.labels.editSong, "Editar música…");
+    assert.equal(catalogueOf("en").itemActions.labels.editSong, "Song Details");
+    assert.equal(catalogueOf("pt-BR").itemActions.labels.editSong, "Detalhes da música");
   });
   test("the playing song leaves starring to Now Playing; list menus and selection keep it", () => {
     for (const favorite of [false, true]) {
@@ -1379,7 +1379,7 @@ describe("the playing song's menu", () => {
       assert.ok(ytSongActions(undefined, { favorite }).some((entry) => entry.action === star));
     }
   });
-  test("a Library song that's playing keeps its links and sharing beside Party Requests and Edit Song", () => {
+  test("a Library song that's playing keeps its links and sharing beside Party Requests and Song Details", () => {
     const menu = names(itemActions(tracks([song({ favorite: false })])));
     assert.ok(menu.includes("playNext") && menu.includes("addToQueue"));
     const playing = names(itemActions(tracks([song({ favorite: false })], { playing: true })));
@@ -1434,7 +1434,7 @@ describe("the playing song's menu", () => {
     assert.ok(!offers({ ...song(), missing: true }, { playing: true, ytMusic: true }));
   });
 
-  test("a YT Music song that's playing keeps its links and sharing beside Party Requests and Edit Song", () => {
+  test("a YT Music song that's playing keeps its links and sharing beside Party Requests and Song Details", () => {
     const artists = { kind: "open", target: { kind: "yt", name: "Justice" } } as const;
     const options = { album: "MPREb_cross", ytMusic: true, favorite: false } as const;
     assert.deepEqual(
@@ -1466,7 +1466,7 @@ describe("the playing song's menu", () => {
     );
   });
 
-  test("desktop playing menus keep Favorite, Fix Song and Release Date instead of the phone Edit Song card", () => {
+  test("desktop playing menus keep Favorite, Fix Song and Release Date instead of the phone Song Details card", () => {
     assert.deepEqual(
       separateSongEdits(
         ytSongActions(undefined, {
@@ -1585,15 +1585,6 @@ describe("Release Date", () => {
   test("says so in both languages", () => {
     assert.equal(ITEM_ACTION_LABELS.releaseDate, "Release Date");
     assert.equal(catalogueOf("pt-BR").itemActions.labels.releaseDate, "Data de lançamento");
-    // With the date the song has, as precise as it's known (`formatReleaseDate`).
-    assert.equal(
-      catalogueOf("en").itemActions.releaseDateIs("June 1985"),
-      "Release Date · June 1985",
-    );
-    assert.equal(
-      catalogueOf("pt-BR").itemActions.releaseDateIs("junho de 1985"),
-      "Data de lançamento · junho de 1985",
-    );
   });
 });
 

@@ -14,6 +14,7 @@ import { AppState } from "react-native";
 
 import { WaveAppLog } from "@/native/waveAppLog";
 
+import { connectCoverLoadLog } from "./coverLoadLog";
 import { connectLibraryReadLog } from "./slowLibraryReads";
 
 /**
@@ -161,6 +162,13 @@ const currentLogScreen = (): string => screen;
 
 onAppLogFlush(
   connectLibraryReadLog({
+    route: currentLogScreen,
+    write: (line) => appLog("info", "WaveTiming", line),
+  }),
+);
+
+onAppLogFlush(
+  connectCoverLoadLog({
     route: currentLogScreen,
     write: (line) => appLog("info", "WaveTiming", line),
   }),

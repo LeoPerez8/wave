@@ -3,6 +3,7 @@ import { en } from "./catalogueEn.ts";
  * The Stats rankings and their "See all" lists: which rankings exist, and
  * reading a See all route back into a ranking and a period.
  */
+import { firstRouteParam, type RouteParam } from "./routeParam.ts";
 import { STATS_PERIODS, type StatsPeriod } from "./stats.ts";
 
 /** What a ranking ranks. */
@@ -23,18 +24,13 @@ export interface StatsSeeAll {
   readonly period: StatsPeriod;
 }
 
-type Param = string | readonly string[] | undefined;
-
-const first = (param: Param): string | undefined =>
-  typeof param === "string" ? param : param?.[0];
-
 /**
  * Reads a See all route's `ranking` and `period` params (the first value of a
  * repeated one). Undefined when either is unknown.
  */
-export const statsSeeAll = (ranking: Param, period: Param): StatsSeeAll | undefined => {
-  const rankingId = first(ranking);
-  const periodId = first(period);
+export const statsSeeAll = (ranking: RouteParam, period: RouteParam): StatsSeeAll | undefined => {
+  const rankingId = firstRouteParam(ranking);
+  const periodId = firstRouteParam(period);
   const foundRanking = STATS_RANKINGS.find((option) => option.id === rankingId);
   const foundPeriod = STATS_PERIODS.find((option) => option.id === periodId);
   return foundRanking === undefined || foundPeriod === undefined

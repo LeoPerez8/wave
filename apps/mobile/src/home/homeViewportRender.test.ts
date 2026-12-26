@@ -68,6 +68,7 @@ test("an unchanged shelf republishes nothing, a changed one once, without a seco
             { action: "openTickets", label: "Open Tickets" },
           ],
           run: (action: string) => ran.push(action),
+          opened: () => ran.push("opened"),
         },
       ],
     ]);
@@ -123,6 +124,12 @@ test("an unchanged shelf republishes nothing, a changed one once, without a seco
     send({ ...row, requestId: 4, gesture: 6, menuRevision: 7 });
     send({ ...row, requestId: 5, gesture: 7, menuAction: "deletePlaylist" });
     assert.deepEqual(ran, ["press:show:1", "openTickets"]);
+
+    // An open menu tells its card, in every build.
+    ran.length = 0;
+    native().props.onMenuOpen({ nativeEvent: { cardId: "show:1" } });
+    native().props.onMenuOpen({ nativeEvent: { cardId: "show:9" } });
+    assert.deepEqual(ran, ["opened"]);
 
     // Native timing crosses the bridge only in perf builds.
     assert.equal(native().props.timing, true);

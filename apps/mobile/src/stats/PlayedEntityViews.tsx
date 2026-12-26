@@ -184,11 +184,13 @@ export function PlayedAlbumRow({
 export function PlayedArtistRow({
   artist,
   detail,
+  spokenDetail,
   index,
   selection,
 }: {
   artist: PlayedArtist;
   detail: string;
+  spokenDetail?: string | undefined;
   index: number;
   selection?: PlayedRowSelection | undefined;
 }) {
@@ -199,6 +201,7 @@ export function PlayedArtistRow({
       name={artist.name}
       artist={row.image}
       detail={detail}
+      spokenDetail={spokenDetail}
       rank={{ number: index + 1, top: index === 0 }}
       unavailable={row.unavailable || (selecting && selection?.checked === undefined)}
       checked={selecting ? selection?.checked : undefined}

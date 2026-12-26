@@ -1,0 +1,184 @@
+import { formatDate, formatDateParts, formatNumber } from "./formatting.ts";
+import { catalogueOf, type AppLanguage } from "./localisation.ts";
+import type { StatsPeriod } from "./stats.ts";
+import { listDuration } from "./time.ts";
+
+/** A local calendar day, month or year: a bar of Stats' chart of time listened. */
+export interface ListeningSpan {
+  readonly start: number;
+  /** When the next one starts. */
+  readonly end: number;
+}
+
+/**
+ * What was heard with Wave in a span, imported and removed plays left out: the plays Listening
+ * History lists. [latestPlayId] is where it opens there; null when nothing was heard.
+ */
+export interface SpanListening extends ListeningSpan {
+  readonly listenedMs: number;
+  readonly latestPlayId: number | null;
+}
+
+/** What Stats reads for a period's total and chart. */
+export interface StatsListeningInput {
+  readonly period: StatsPeriod;
+  /** The counted plays of the days or months the chart covers and their time, imported ones included. */
+  readonly plays: number;
+  readonly listenedMs: number;
+  readonly spans: readonly SpanListening[];
+}
+
+/** A figure of a listening page: its value, how it is said, and what it counts. */
+export interface StatsFigure {
+  readonly value: string;
+  readonly spoken: string;
+  readonly label: string;
+}
+
+export interface StatsListeningBar {
+  readonly value: number;
+  /** The play a tap opens Listening History at; null for a bar with nothing heard. */
+  readonly playId: number | null;
+  /** What a screen reader calls opening it. */
+  readonly openLabel: string | undefined;
+}
+
+export interface StatsListeningChart {
+  readonly bars: readonly StatsListeningBar[];
+  readonly axis: readonly string[];
+  readonly summary: string;
+}
+
+/** Stats' total and chart for a period, in the listener's language. */
+export interface StatsListening {
+  readonly facts: readonly StatsFigure[];
+  readonly chart: StatsListeningChart | null;
+}
+
+const DAYS = { week: 7, month: 30 } as const;
+const MONTHS = 12;
+
+/**
+ * The spans a period's chart shows, oldest first, the one holding [now] last: days for 7 and 30
+ * days, months for 12 months, and for all time the years since [oldest], Wave's first own play.
+ */
+export const listeningSpans = (
+  period: StatsPeriod,
+  now: number,
+  oldest: number | null,
+): readonly ListeningSpan[] => {
+  const today = new Date(now);
+  const [year, month, day] = [today.getFullYear(), today.getMonth(), today.getDate()];
+  const back = (count: number, at: (ago: number) => Date): ListeningSpan[] =>
+    Array.from({ length: count }, (_, index) => ({
+      start: at(count - 1 - index).getTime(),
+      end: at(count - 2 - index).getTime(),
+    }));
+  switch (period) {
+    case "week":
+    case "month":
+      return back(DAYS[period], (ago) => new Date(year, month, day - ago));
+    case "year":
+      return back(MONTHS, (ago) => new Date(year, month - ago, 1));
+    case "all":
+      return oldest === null
+        ? []
+        : back(
+            Math.max(1, year - new Date(oldest).getFullYear() + 1),
+            (ago) => new Date(year - ago, 0, 1),
+          );
+  }
+};
+
+/** A span as a sentence names it: "December 25", "December 2026" or "2026". */
+const spanName = (period: StatsPeriod, start: number, language: AppLanguage): string => {
+  switch (period) {
+    case "week":
+    case "month":
+      return formatDate(language, start, { month: "long", day: "numeric" });
+    case "year":
+      return formatDate(language, start, { month: "long", year: "numeric" });
+    case "all":
+      return String(new Date(start).getFullYear());
+  }
+};
+
+/** Short names without the full stop Portuguese ends them with: they stand alone. */
+const bare = (name: string | undefined): string => (name ?? "").replace(".", "");
+
+/** What stands under the chart: every day of a week, month and year, or three days of a month. */
+const axisOf = (
+  period: StatsPeriod,
+  spans: readonly ListeningSpan[],
+  language: AppLanguage,
+): readonly string[] => {
+  switch (period) {
+    case "week":
+      return spans.map(({ start }) => bare(formatDate(language, start, { weekday: "short" })));
+    case "month":
+      return [0, Math.floor((spans.length - 1) / 2), spans.length - 1].map((index) => {
+        const { start } = spans[index]!;
+        const { month } = formatDateParts(language, start, { month: "short" });
+        return catalogueOf(language).statsListening.axisDay(bare(month), new Date(start).getDate());
+      });
+    case "year":
+      return spans.map(({ start }) =>
+        formatDate(language, start, { month: "long" }).charAt(0).toUpperCase(),
+      );
+    case "all":
+      return spans.map(({ start }) => String(new Date(start).getFullYear()));
+  }
+};
+
+/**
+ * The chosen period's total and its chart of time listened; null when nothing was counted. The
+ * chart is left out when nothing in it was heard with Wave (only imported plays, whose dates
+ * were made up) and while all time is a single year, one bar that says nothing.
+ */
+export const statsListening = (
+  { period, plays, listenedMs, spans }: StatsListeningInput,
+  language: AppLanguage,
+): StatsListening | null => {
+  if (plays === 0) return null;
+  const strings = catalogueOf(language);
+  const { minutes, hours, minutesSpoken, hoursSpoken } = strings.library;
+  const time = (ms: number) => listDuration(ms, { minutes, hours }) ?? minutes(0);
+  const said = (ms: number) =>
+    listDuration(ms, { minutes: minutesSpoken, hours: hoursSpoken }) ?? minutesSpoken(0);
+  const count = formatNumber(language, plays);
+  const most = spans.reduce<SpanListening | undefined>(
+    (best, span) => (span.listenedMs > (best?.listenedMs ?? 0) ? span : best),
+    undefined,
+  );
+  const name = (start: number) => spanName(period, start, language);
+  return {
+    facts: [
+      {
+        value: time(listenedMs),
+        spoken: said(listenedMs),
+        label: strings.stats.facts.timeListened,
+      },
+      { value: count, spoken: count, label: strings.stats.facts.plays },
+    ],
+    chart:
+      most === undefined || spans.length < 2
+        ? null
+        : {
+            bars: spans.map((span) => ({
+              value: span.listenedMs,
+              playId: span.latestPlayId,
+              openLabel:
+                span.latestPlayId === null
+                  ? undefined
+                  : strings.statsListening.open(name(span.start), said(span.listenedMs)),
+            })),
+            axis: axisOf(period, spans, language),
+            summary: strings.statsListening.summary(
+              name(spans[0]!.start),
+              name(spans.at(-1)!.start),
+              name(most.start),
+              said(most.listenedMs),
+            ),
+          },
+  };
+};

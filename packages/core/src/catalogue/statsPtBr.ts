@@ -1,6 +1,7 @@
 import { plural } from "../plural.ts";
 import { formatNumber } from "../formatting.ts";
 import type { AgoUnit, statsEn } from "./statsEn.ts";
+import { statsGenrePtBr } from "./statsGenrePtBr.ts";
 
 const AGO_UNITS: Record<AgoUnit, readonly [string, string]> = {
   year: ["ano", "anos"],
@@ -21,6 +22,7 @@ const plays = (count: number) =>
 export const statsPtBr: typeof statsEn = {
   genres: "Gêneros",
   periodTabs: "Período",
+  genre: statsGenrePtBr,
   genrePercent: (share: number) =>
     share < 0.01 ? "<1%" : `${formatNumber("pt-BR", Math.round(share * 1000) / 10)}%`,
   genreBarLabel: (rank: number, name: string, percent: string) => `#${rank}, ${name}, ${percent}`,

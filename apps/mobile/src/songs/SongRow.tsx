@@ -335,6 +335,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
                   uri={props.artworkUri}
                   size={cover}
                   radius={RADIUS.row}
+                  timed
                 />
               </View>
             ) : (
@@ -343,6 +344,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
                 uri={props.artworkUri}
                 size={cover}
                 radius={RADIUS.row}
+                timed
               />
             )
           ) : !props.fileNotFound && props.number !== undefined ? (
@@ -373,7 +375,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
                 {props.downloadedMark === "secondLine" && (
                   <IconCircleArrowDownFilled size={STATE_MARK} color={glyph(accent)} />
                 )}
-                {(props.compact || under) && star}
+                {(props.starUnder || under) && star}
                 <Text variant="footnote" tone="secondary" numberOfLines={1} className="flex-1">
                   {props.secondLine}
                 </Text>

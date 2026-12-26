@@ -32,7 +32,7 @@ import { readCredits } from "./credits.ts";
 import { libraryCreditRows, playedLibrary } from "./playedLibrary.ts";
 import * as schema from "./schema.ts";
 import type { LibraryDatabase } from "./database.ts";
-import { resolvesCreditsSql, songFileSql, songVideoSql } from "./songs.ts";
+import { firstPlaySql, resolvesCreditsSql, songFileSql, songVideoSql } from "./songs.ts";
 import {
   artistFirstPlays,
   artistPlays,
@@ -244,16 +244,19 @@ export const playedTotalsRead = (
     : { kept, artistLimit, albumLimit };
 };
 
-const summedTotalsRows = (
+/** What the summed totals over [window] are worked out from; with [songs] (a statement of song ids), only theirs. */
+export const summedTotalsRows = (
   db: LibraryDatabase,
   window: StatsWindow,
   withAlbums: boolean,
+  songs?: SQL,
 ): SummedTotalsRows => {
-  const credits = summedCreditedPlayTotals(db, window);
+  const credits = summedCreditedPlayTotals(db, window, songs);
   // Statements only, each the same however many plays: a replayed read runs this whole in
   // every pass, so work on the rows waits for `playedTotalsSteps` (#1451). The streams' own
   // statement picks their songs, not a list of them made here.
-  const counted = sql`SELECT * FROM (${streamedTotalsQuery(window)}) WHERE "countedPlays" > 0`;
+  const counted = sql`SELECT * FROM (${streamedTotalsQuery(window)}) WHERE "countedPlays" > 0
+    ${songs === undefined ? sql`` : sql`AND "songId" IN (${songs})`}`;
   const streams = db.all<StreamedListeningTotal>(counted);
   const songRows = streamedSongRows(db, sql`SELECT "videoId" FROM (${counted})`);
   const artists = selectArtists(db, {});
@@ -775,12 +778,15 @@ export const playedArtistSongs = (
  * When each of the artists [ids] (a Library artist's id, or an online one's) had their first
  * counted play ever, credited as `playedEntityTotals` credits them (a song by its own credit,
  * a streamed song with no file as Core resolves it), in no order; an artist never played isn't
- * listed. From the kept credits, or the history while those settle.
+ * listed. From the kept credits, or the history while those settle. With [importsFirst], an
+ * artist with an imported play was heard before everything (`firstPlaySql`).
  */
 export const playedArtistFirstPlays = (
   db: LibraryDatabase,
   ids: readonly (number | string)[],
-): ArtistFirstPlay[] => keptArtistFirstPlays(db, ids) ?? summedArtistFirstPlays(db, ids);
+  importsFirst = false,
+): ArtistFirstPlay[] =>
+  keptArtistFirstPlays(db, ids, importsFirst) ?? summedArtistFirstPlays(db, ids, importsFirst);
 
 /**
  * `playedArtistFirstPlays` with every streamed song resolved again: what the kept credits are
@@ -790,6 +796,7 @@ export const playedArtistFirstPlays = (
 export const summedArtistFirstPlays = (
   db: LibraryDatabase,
   ids: readonly (number | string)[],
+  importsFirst = false,
 ): ArtistFirstPlay[] => {
   const wanted = new Set(ids);
   const firsts = new Map<number | string, number>();
@@ -798,12 +805,11 @@ export const summedArtistFirstPlays = (
     if (wanted.has(id) && (first === undefined || at < first)) firsts.set(id, at);
   };
   const library = ids.filter((id): id is number => typeof id === "number");
-  for (const first of library.length === 0 ? [] : artistFirstPlays(db, library))
+  for (const first of library.length === 0 ? [] : artistFirstPlays(db, library, importsFirst))
     played(first.id, first.firstPlayAt);
   const streams = db.all<{ videoId: string; firstPlayAt: number }>(sql`
     WITH streamed AS (${streamedTotalsQuery()})
-    SELECT "videoId", (SELECT started_at FROM play_events WHERE song_id = streamed."songId"
-      AND counted AND NOT removed ORDER BY started_at LIMIT 1) AS "firstPlayAt"
+    SELECT "videoId", ${firstPlaySql(sql`streamed."songId"`, importsFirst)} AS "firstPlayAt"
     FROM streamed WHERE "countedPlays" > 0`);
   if (streams.length === 0) return [...firsts].map(([id, firstPlayAt]) => ({ id, firstPlayAt }));
   const songs = streamedSongsOf(

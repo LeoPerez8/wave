@@ -612,6 +612,15 @@ export {
   artistPlayTotalsSteps,
 } from "./stats.ts";
 export type { CreditedPlayTotals } from "./stats.ts";
+export { discovery } from "./statsDiscovery.ts";
+export type {
+  Discovery,
+  DiscoveryArtistPlays,
+  DiscoveryPlays,
+  DiscoverySongPlays,
+  DiscoverySource,
+  DiscoverySourcePlays,
+} from "./statsDiscovery.ts";
 export { STATS_RANKINGS, statsSeeAll } from "./statsSeeAll.ts";
 export type { StatsRanking, StatsSeeAll } from "./statsSeeAll.ts";
 export {
@@ -1202,6 +1211,15 @@ export {
   type PlaylistPresence,
 } from "./playlistPresence.ts";
 export { shownTiles, type ShownTiles } from "./shownTiles.ts";
+export {
+  songDetailLines,
+  strongestFamily,
+  type SongDetailFacts,
+  type SongDetailGenre,
+  type SongDetailLine,
+  type SongDetailOpens,
+  type SongDetailValue,
+} from "./songDetails.ts";
 export { songFileLines, type SongFile, type SongFileLines } from "./songFile.ts";
 export { groupSongs } from "./groupSongs.ts";
 export {
@@ -3137,7 +3155,7 @@ export {
   ytGlobalChartReadDue,
 } from "./ytGlobalChart.ts";
 export type { YtGlobalChartEntry, YtGlobalChartKept } from "./ytGlobalChart.ts";
-export { funkGenre } from "./funkGenre.ts";
+export { filedAsFunk, funkGenre } from "./funkGenre.ts";
 export {
   GENRE_FAMILIES,
   GENRE_MIX_COUNT,
@@ -4143,6 +4161,8 @@ export {
   startRecognize,
   stepRecognize,
 } from "./recognize.ts";
+export { createCoverLoads } from "./coverLoads.ts";
+export type { CoverLoad } from "./coverLoads.ts";
 export { recognizeLogLine } from "./recognizeLog.ts";
 export type { RecognizeLogOutcome } from "./recognizeLog.ts";
 export { recognizeEntryAction } from "./recognizeEntry.ts";
@@ -4276,6 +4296,16 @@ export type { ShowCardDate } from "./showCard.ts";
 export * from "./homeFollow.ts";
 export { genrePlayShares } from "./recap.ts";
 export { statsGenrePodium, countedGenreSongIds } from "./statsGenres.ts";
+export { STATS_SONG_MIN_PLAYS, statsSongLine, statsSongLists } from "./statsSongs.ts";
+export type {
+  ListedStatsSong,
+  StatsSongList,
+  StatsSongListKind,
+  StatsSongPlays,
+  StatsSongReason,
+} from "./statsSongs.ts";
+export { statsGenre, statsGenreRoute } from "./statsGenrePage.ts";
+export type { StatsGenre } from "./statsGenrePage.ts";
 export { isVoiceNoteOrRecording } from "./voiceNotes.ts";
 export type { AudioFileFacts } from "./voiceNotes.ts";
 export {
@@ -4449,7 +4479,7 @@ export {
   type LanguageChoice,
 } from "./languageChoice.ts";
 export { displayNames, displayTag } from "./displayTag.ts";
-export { genreSearchNames, renamedGenreKeys, shownGenre } from "./genreNames.ts";
+export { genreSearchNames, renamedGenreKeys, shownGenre, type NamedGenre } from "./genreNames.ts";
 export {
   familyBarParts,
   genreEntryFindText,
@@ -5280,3 +5310,17 @@ export type {
 } from "./party.ts";
 export { qrModules } from "./qrCode.ts";
 export { readStoredRecord } from "./storedJson.ts";
+export { chartAxis, chartBarAt, chartShade } from "./barChart.ts";
+export type { ChartAxisLabel } from "./barChart.ts";
+export { songStats, songStatsYear } from "./songStats.ts";
+export type { SongPlay, SongStats, SongStatsChart, SongStatsInput } from "./songStats.ts";
+export { listeningSpans, statsListening } from "./statsListening.ts";
+export type {
+  ListeningSpan,
+  SpanListening,
+  StatsFigure,
+  StatsListening,
+  StatsListeningBar,
+  StatsListeningChart,
+  StatsListeningInput,
+} from "./statsListening.ts";

@@ -267,7 +267,7 @@ export type ItemActionEntry<A extends LibraryArtistRef = LibraryArtistRef> =
       readonly streamedArtists: Exclude<StreamedArtistLink<A>, { readonly kind: "here" }>;
     };
 
-/** The edits one song's Edit Song card offers, beside its file's details. */
+/** The edits one song's Song Details card offers, beside its file's details. */
 export type SongEditAction = "fixSong" | "releaseDate";
 export interface SongEditEntry {
   readonly action: "editSong";
@@ -281,7 +281,7 @@ const songEdits = (fixable: boolean): SongEditEntry => ({
 });
 
 /**
- * [entries] with Edit Song's edits standing apart in its place, for what has no Edit Song card:
+ * [entries] with Song Details's edits standing apart in its place, for what has no Song Details card:
  * the desktop's menus, and a row's swipe, which runs Fix Song itself.
  */
 export const separateSongEdits = <E extends { readonly action: string }>(
@@ -807,7 +807,7 @@ export interface YtSongActionOptions {
  * its YT Music [album] page (none on that page, or for a song without an
  * album); and, given where its [artists] link leads (Core's
  * `streamedArtistLink`), Go to Artist opens them integrated (none when its
- * only artist is the page you're on); Edit Song, with Release Date, where the
+ * only artist is the page you're on); Song Details, with Release Date, where the
  * owner types when it first came out, and Fix Song; Share; last, Select,
  * opened from a list that can select ([selectable]). Playing ([playing]), it's the song already on,
  * so it has no Play Next or Add to Queue, and Party Requests leads instead, then, with

@@ -41,7 +41,7 @@ import type {
 import { playedLibraryRowsSteps } from "./playedLibrary.ts";
 import * as schema from "./schema.ts";
 import { songCreditLinks, songSources, type CreditLink } from "./songCredits.ts";
-import { resolvesCredits, songRankings } from "./songs.ts";
+import { firstPlaySql, resolvesCredits, songRankings } from "./songs.ts";
 import { streamedSongsOf } from "./streamedSongs.ts";
 
 /** What a song's plays count for: an album, an artist, a Stats credit row or a ranked song. */
@@ -693,7 +693,7 @@ export const keptPlaylistPlays = (
     FROM total LEFT JOIN recent_total ON recent_total.context_id = total.context_id`);
 };
 
-interface KeptTotal {
+export interface KeptTotal {
   readonly entity: string;
   readonly countedPlays: number;
   readonly listenedMs: number;
@@ -827,6 +827,22 @@ const withItems = <A extends { readonly id: number | string }>(
       : [{ ...sums, id: total.entity, item: entity.item, sortKey: entity.sortKey }];
   });
 
+/** The artists [totals] sums with their rows, ranked, the first [bound] of them. */
+export const rankedKeptArtists = (
+  db: LibraryDatabase,
+  totals: readonly KeptTotal[],
+  bound = Infinity,
+): PlayedEntityTotal<PlayedArtist>[] => {
+  const ids = libraryIds(totals);
+  const artists = withItems<PlayedArtist>(
+    totals,
+    new Map((ids.length === 0 ? [] : selectArtists(db, { ids })).map((row) => [row.id, row])),
+    (row) => (row as ArtistRow).sort,
+    onlineEntities<PlayedArtist>(db, "artist", totals),
+  );
+  return rankEntityPlays(artists, bound);
+};
+
 /**
  * Each album's and artist's counted plays over [window], ranked, as
  * `summedPlayedTotals` sums them from the history; without [withAlbums], no
@@ -845,22 +861,7 @@ export const keptPlayedTotals = (
   const artists =
     artistBound === 0
       ? []
-      : (() => {
-          const artistTotals = creditedTotals(db, "artist", plan, artistBound);
-          const artistIds = libraryIds(artistTotals);
-          const hydrated = withItems<PlayedArtist>(
-            artistTotals,
-            new Map(
-              (artistIds.length === 0 ? [] : selectArtists(db, { ids: artistIds })).map((row) => [
-                row.id,
-                row,
-              ]),
-            ),
-            (row) => (row as ArtistRow).sort,
-            onlineEntities<PlayedArtist>(db, "artist", artistTotals),
-          );
-          return rankEntityPlays(hydrated, artistBound ?? Infinity);
-        })();
+      : rankedKeptArtists(db, creditedTotals(db, "artist", plan, artistBound), artistBound);
   const albumBound = withAlbums ? boundOf(albumLimit) : 0;
   if (albumBound === 0) return { albums: [], artists };
   const albumTotals = creditedTotals(db, "album", plan, albumBound);
@@ -888,20 +889,20 @@ export const keptPlayedTotals = (
 /**
  * When each of the artists [ids] had their first counted play ever, in no order, from the songs
  * credited to them (`play_credits`) and each song's first play through the plays' song index.
- * Null while the kept totals owe anything.
+ * Null while the kept totals owe anything. [importsFirst]: `firstPlaySql`.
  */
 export const keptArtistFirstPlays = (
   db: LibraryDatabase,
   ids: readonly (number | string)[],
+  importsFirst = false,
 ): ArtistFirstPlay[] | null => {
   if (!keptTotalsSettled(db)) return null;
   const wanted = new Map(ids.map((id) => [String(id), id]));
   return db
     .all<{ entity: string; firstPlayAt: number }>(
       sql`SELECT entity, min(first) AS "firstPlayAt" FROM (
-        SELECT c.entity, (SELECT e.started_at FROM play_events AS e
-          WHERE e.song_id = CAST(substr(c.song, 3) AS integer) AND e.counted AND NOT e.removed
-          ORDER BY e.started_at LIMIT 1) AS first
+        SELECT c.entity,
+          ${firstPlaySql(sql`CAST(substr(c.song, 3) AS integer)`, importsFirst)} AS first
         FROM play_credits AS c WHERE c.kind = 'artist'
           AND c.entity IN (SELECT value FROM json_each(${JSON.stringify([...wanted.keys()])}))
       ) WHERE first IS NOT NULL GROUP BY entity`,

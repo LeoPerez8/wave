@@ -22,7 +22,7 @@ The `source` job in `.github/workflows/ci.yml` picks one commit per run, after C
 
 If autofix pushes a commit, source selection stops the old run. Review the new head and
 reopen the same PR if the push did not start a run. The new event's merge must have the
-event base and head as its parents. A PR never supplies release artifacts.
+event's base, or a newer `main`, and its head as its parents. A PR never supplies release artifacts.
 
 On `main` the bump can sit on a newer tip than the pushed commit, so the pushed SHA is never the
 release source when the Version job made a bump. Secret scan, Checks and Patch notes check out
