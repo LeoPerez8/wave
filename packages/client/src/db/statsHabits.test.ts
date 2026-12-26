@@ -1,0 +1,115 @@
+/// <reference types="node" />
+import { habitDaysView, habitHoursView, statsHabits, type PlayEvent } from "@wave/core";
+import assert from "node:assert/strict";
+import { beforeEach, test } from "node:test";
+
+import { saveImportedPlays } from "./blackPlayer.ts";
+import { listeningHistoryAround } from "./listeningHistory.ts";
+import { recordPlay } from "./playHistory.ts";
+import { removePlays, restorePlays } from "./playRemovals.ts";
+import { statsHabitsInput } from "./statsHabits.ts";
+import { addTrack, openTestDatabase, traceQueries, type TestDatabase } from "./testDatabase.ts";
+
+const NOW = new Date(2026, 11, 25, 20).getTime();
+const MINUTE = 60_000;
+const at = (month: number, day: number, hour = 12) =>
+  new Date(2026, month - 1, day, hour).getTime();
+
+let db: TestDatabase;
+beforeEach(async () => {
+  db = await openTestDatabase();
+});
+
+const heard = (
+  trackId: number | string,
+  startedAt: number,
+  overrides: Partial<PlayEvent> = {},
+): PlayEvent => ({
+  trackId: String(trackId),
+  context: null,
+  startedAt,
+  listenedMs: 3 * MINUTE,
+  durationMs: 3 * MINUTE,
+  endReason: "completed",
+  counted: true,
+  source: "phone",
+  ...overrides,
+});
+const page = () => statsHabits(statsHabitsInput(db, NOW));
+/** The days with music, as month, day and minutes. */
+const days = () =>
+  page().days.flatMap(({ start, listenedMs, playId }) => {
+    const date = new Date(start);
+    return playId === null ? [] : [[date.getMonth() + 1, date.getDate(), listenedMs / MINUTE]];
+  });
+
+test("only Wave's own counted plays of this year count", () => {
+  const song = addTrack(db, { title: "So What" });
+  recordPlay(db, heard(song, new Date(2025, 11, 31, 23, 59).getTime()));
+  recordPlay(db, heard(song, at(1, 1, 0)));
+  recordPlay(
+    db,
+    heard(song, at(5, 4), { listenedMs: 5_000, counted: false, endReason: "skipped" }),
+  );
+  recordPlay(db, heard(song, NOW + 60 * MINUTE));
+  saveImportedPlays(db, [{ trackId: song, startedAt: at(6, 1) }]);
+  assert.deepEqual(days(), [[1, 1, 3]]);
+});
+
+test("a removed play leaves its day, and Undo brings it back", () => {
+  const song = addTrack(db, { title: "So What" });
+  recordPlay(db, heard(song, at(5, 4)));
+  const gone = recordPlay(db, heard(song, at(5, 5)));
+  removePlays(db, [gone], NOW);
+  assert.deepEqual(days(), [[5, 4, 3]]);
+  restorePlays(db, [gone], NOW + 1);
+  assert.deepEqual(days(), [
+    [5, 4, 3],
+    [5, 5, 3],
+  ]);
+});
+
+test("a day opens Listening History at its latest play", () => {
+  const song = addTrack(db, { title: "So What" });
+  const latest = recordPlay(db, heard(song, at(12, 25, 18)));
+  recordPlay(db, heard(song, at(12, 25, 9)));
+  const today = habitDaysView(page(), "en")
+    .at(-1)!
+    .cells.findLast((cell) => cell !== null);
+  assert.equal(today?.playId, latest);
+  assert.ok(listeningHistoryAround(db, latest).rows.some((row) => row.id === latest));
+});
+
+test("an hour names the artist heard most then, of files and streams alike", () => {
+  const miles = addTrack(db, { title: "So What", artist: "Miles Davis" });
+  for (let day = 1; day <= 7; day++) recordPlay(db, heard(miles, at(12, day, 9)));
+  // Both on a Friday at 6 PM: 6 minutes of a stream, 3 of a file.
+  recordPlay(db, heard(miles, at(12, 11, 18)));
+  recordPlay(db, heard("yt:v-low", at(12, 18, 18), { listenedMs: 6 * MINUTE }), false, {
+    videoId: "v-low",
+    title: "Low Tide",
+    artists: ["Coast Radio"],
+    album: null,
+    durationMs: 6 * MINUTE,
+    artworkUrl: null,
+    explicit: false,
+    albumId: null,
+  });
+  const { cells } = habitHoursView(page().hours!, "en");
+  assert.equal(cells[9 * 7 + 4]?.said, "Friday, 6 PM to 8 PM: 9 min, mostly Coast Radio");
+  assert.equal(cells[4 * 7]?.said, "Monday, 8 AM to 10 AM: 3 min, mostly Miles Davis");
+});
+
+test("the plays are read through the history's index", () => {
+  recordPlay(db, heard(addTrack(db, { title: "So What" }), at(12, 1)));
+  const { queries } = traceQueries(db, () => statsHabitsInput(db, NOW));
+  assert.equal(queries.length, 2);
+  const steps = queries.flatMap(({ plan }) =>
+    plan.filter((step) => step.includes("play_events") || step.includes("SCAN tracks")),
+  );
+  assert.ok(steps.length >= 2);
+  assert.ok(
+    steps.every((step) => step.startsWith("SEARCH")),
+    steps.join("; "),
+  );
+});

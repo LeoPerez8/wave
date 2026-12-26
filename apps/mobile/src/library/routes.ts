@@ -248,6 +248,8 @@ export const openStats = (): void => router.push(statsHref);
 const statsSongsHref = "/library/stats/song-lists" as const;
 export const openStatsSongs = (): void => router.push(statsSongsHref);
 
+export const openStatsHabits = (): void => router.push("/library/stats/habits");
+
 /** A ranking's See all, for the period selected on Stats (read back with Core's `statsSeeAll`). */
 const statsSeeAllHref = (ranking: StatsRanking, period: StatsPeriod) =>
   `/library/stats/${ranking}?period=${period}` as const;

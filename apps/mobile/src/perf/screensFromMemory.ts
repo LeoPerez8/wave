@@ -46,6 +46,12 @@ export const MEMORY_SOURCES: Record<string, InMemory> = {
     reason:
       "A page of Stats reads nothing before it opens (#2903): its 12 months of plays are read once then, off the JavaScript thread, and drawn together.",
   },
+  "stats/statsHabitsRead.ts#useStatsHabits": {
+    kind: "recent",
+    name: "query",
+    reason:
+      "A page of Stats reads nothing before it opens (#2903): this year's plays are read once then, off the JavaScript thread, and drawn together.",
+  },
   "library/dislikes.ts#useDislikeCount": { kind: "store" },
   "library/recognizedSongs.ts#useRecognizedSongs": { kind: "store" },
   "library/libraryHealth.ts#useHealthCount": { kind: "store" },
@@ -277,6 +283,7 @@ export const SCREENS_FROM_MEMORY: Record<string, ScreenFromMemory> = {
     ],
   },
   "app/library/stats/song-lists.tsx": { draws: ["stats/statsSongsRead.ts#useStatsSongs"] },
+  "app/library/stats/habits.tsx": { draws: ["stats/statsHabitsRead.ts#useStatsHabits"] },
   "app/library/stats/[ranking].tsx": {
     draws: [
       "stats/hooks.ts#useTopSongs",

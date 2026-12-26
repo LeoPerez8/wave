@@ -4279,6 +4279,19 @@ export { genrePlayShares } from "./recap.ts";
 export { statsGenrePodium, countedGenreSongIds } from "./statsGenres.ts";
 export { statsGenre, statsGenreRoute } from "./statsGenrePage.ts";
 export type { StatsGenre } from "./statsGenrePage.ts";
+export { chartCellAt } from "./chartCells.ts";
+export { habitDaysView, habitHoursView, habitsFrom, statsHabits } from "./statsHabits.ts";
+export type {
+  HabitArtist,
+  HabitCell,
+  HabitDay,
+  HabitGrid,
+  HabitHours,
+  HabitHoursView,
+  HabitPlay,
+  HabitsInput,
+  StatsHabits,
+} from "./statsHabits.ts";
 export { STATS_SONG_MIN_PLAYS, statsSongLine, statsSongLists } from "./statsSongs.ts";
 export type {
   ListedStatsSong,
