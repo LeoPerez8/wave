@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Writes what this run's change touches to $GITHUB_OUTPUT (see changes.ts for the
 # areas and the rule). On a PR that's the PR's files, old names of moved files
-# included. On anything else (main, release tags) every area counts as changed, so every check
-# runs; whether each app releases (phoneRelease, desktopRelease) is whether the files changed
+# included, and base is the commit it merges into. On anything else (main, release tags)
+# every area counts as changed, so every check runs; whether each app releases (phoneRelease, desktopRelease) is whether the files changed
 # since that app's own previous release reach it. Its previous release is the newest GitHub
 # Release of the run's channel that holds its files (changes.ts --previous-release; a stable
 # release's desktop counts as the ti release it was built from), and a change of the phone's
@@ -24,11 +24,16 @@ if [ -n "${PR_NUMBER:-}" ]; then
   fi
   # A live PR file list can already belong to another revision. Use both sides of
   # renames on the exact merge tested by every job, with no API file count limit.
-  if [ "$(git show -s --format='%H %P' HEAD)" != "${GITHUB_SHA:?} ${BASE_SHA:?} ${HEAD_SHA:?}" ]; then
-    echo "::error::The checkout must be the event merge of the reviewed base and head."
+  # GitHub can merge into a main newer than the base the event names (a release's version bump
+  # leaves base.sha behind), so the merge's own first parent is the base.
+  read -r sha base head more <<< "$(git show -s --format='%H %P' HEAD)"
+  if [ "$sha $head" != "${GITHUB_SHA:?} ${HEAD_SHA:?}" ] || [ -n "$more" ] ||
+    ! git merge-base --is-ancestor "${BASE_SHA:?}" "$base"; then
+    echo "::error::The checkout must be the event merge of the reviewed head into the base or a newer main."
     exit 1
   fi
-  git diff --name-only --no-renames "$BASE_SHA" HEAD | node "$here/changes.ts" --pr | tee -a "$out"
+  echo "base=$base" | tee -a "$out"
+  git diff --name-only --no-renames "$base" HEAD | node "$here/changes.ts" --pr | tee -a "$out"
   exit 0
 fi
 

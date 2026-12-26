@@ -108,7 +108,8 @@ const prChecks = (paths: readonly string[]): Changes => {
         .some((entry) => covers(entry, path));
     })
   )
-    return decide(() => true);
+    // Everything runs, but `ci` stays what the PR touched: fast mode reads it (ci.yml).
+    return { ...decide(() => true), ci: touched.ci };
   // Prebuild generates Kotlin and launcher resources from Core's public exports.
   const build = changes(runtime);
   return {
