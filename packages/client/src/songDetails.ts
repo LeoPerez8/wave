@@ -106,7 +106,10 @@ const listedSongIds = (db: LibraryDatabase, song: ListedSong): readonly number[]
  * The songs plays point at that are [detailed], each once: its file's first, then those its stream
  * matches. A stream heard under another album, or none, is a song apart from the file it plays as.
  */
-const songIdsOf = (db: LibraryDatabase, { trackId, song }: DetailedSong): readonly number[] => {
+export const songIdsOf = (
+  db: LibraryDatabase,
+  { trackId, song }: DetailedSong,
+): readonly number[] => {
   const filed =
     trackId === undefined
       ? []
