@@ -335,6 +335,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
                   uri={props.artworkUri}
                   size={cover}
                   radius={RADIUS.row}
+                  timed
                 />
               </View>
             ) : (
@@ -343,6 +344,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
                 uri={props.artworkUri}
                 size={cover}
                 radius={RADIUS.row}
+                timed
               />
             )
           ) : !props.fileNotFound && props.number !== undefined ? (
