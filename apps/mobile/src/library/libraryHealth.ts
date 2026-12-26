@@ -17,8 +17,8 @@ import {
   duplicatesToTrash,
   duplicateMerge,
   healthAfterChange,
-  healthCount,
   healthFixStarted,
+  healthGapsToLog,
   healthPatch,
   healthRunEnded,
   healthVideoOriginal,
@@ -30,6 +30,7 @@ import {
   videoSwapCancelled,
   type DuplicateChoice,
   type DuplicateCopy,
+  type HealthGapsLogged,
   type HealthProblem,
   type HealthRunEnd,
   type HealthRunState,
@@ -46,6 +47,7 @@ import type { DuplicateGroupsMerged, MovedHistory } from "@wave/client/db/replac
 
 import { makeExternalStore } from "@wave/client/externalStore";
 import { whenFree } from "@/lib/backgroundWork";
+import { persistedSetting } from "@/lib/persistedSetting";
 import { appLog } from "@/log/appLog";
 import { currentLocalisation } from "@/localisation/localisation";
 import { showToast } from "@/overlay/toast";
@@ -337,12 +339,36 @@ export type HealthCountCause =
   | "videos"
   | "asked";
 
+/** The last gaps line written, kept across restarts: an unchanged Library doesn't repeat it. */
+const gapsLogged = persistedSetting<HealthGapsLogged | null>({
+  key: "health.gapsLogged",
+  read: (raw) => {
+    try {
+      const last = JSON.parse(raw ?? "null") as Partial<HealthGapsLogged> | null;
+      if (typeof last?.line === "string" && typeof last.at === "number")
+        return { line: last.line, at: last.at };
+    } catch {
+      // Storage was damaged: the next count writes its line.
+    }
+    return null;
+  },
+  write: (last) => JSON.stringify(last),
+});
+
+/** Says in the app log what the Library lacks, when that changed since it was last said (#2926). */
+const logGaps = (health: LibraryHealth): void => {
+  const next = healthGapsToLog(health, gapsLogged.get(), Date.now());
+  if (next === null) return;
+  appLog("info", TAG, next.line);
+  gapsLogged.set(next);
+};
+
 const roundedMs = (ms: number): number => Math.round(ms);
 
 /**
  * Counts the Library from the index, now; one count at a time (one asked meanwhile follows).
  * Each count writes one timing line: its total, the index read and the lists' rows (off the JS
- * thread), and the counting itself (on it).
+ * thread), and the counting itself (on it). One that lands says the gaps left too (`logGaps`).
  */
 export const countLibraryHealth = (cause: HealthCountCause = "asked"): Promise<void> => {
   if (counting !== null) {
@@ -368,17 +394,7 @@ export const countLibraryHealth = (cause: HealthCountCause = "asked"): Promise<v
           `Counted ${files.length} songs after ${cause} in ${roundedMs(totalMs)} ms: index read ${roundedMs(readMs)} ms, counting ${roundedMs(spent.countingMs)} ms on JS, rows ${roundedMs(totalMs - readMs - spent.countingMs)} ms`,
         );
         if (countState.get() === from) {
-          if (next.status === "ready" && cause === "Fix Songs run") {
-            // not UI text: aggregate gaps after a repair, without song identifiers
-            appLog(
-              "info",
-              TAG,
-              "Remaining gaps: " +
-                HEALTH_PROBLEMS.map(
-                  (problem) => problem + "=" + healthCount(next.health, problem),
-                ).join(", "),
-            );
-          }
+          if (next.status === "ready") logGaps(next.health);
           countState.set(next);
           counted = true;
         } else countAgain = true;

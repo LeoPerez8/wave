@@ -333,6 +333,31 @@ export const healthWithCopies = (
 export const healthCount = (health: LibraryHealth, problem: HealthProblem): number =>
   problem === "duplicates" ? health.duplicates.length : health.counts[problem].ids.length;
 
+/** An unchanged gaps line is written again after this, so any stretch of the app log has one. */
+const GAPS_LINE_AGAIN_MS = 24 * 60 * 60 * 1000;
+
+/** The last gaps line written to the app log, and when. */
+export interface HealthGapsLogged {
+  readonly line: string;
+  readonly at: number;
+}
+
+/**
+ * [health] as the app log says it, naming no song: what each problem still counts, the share in
+ * order and the total. Null when [last] said the same less than a day before [now].
+ */
+export const healthGapsToLog = (
+  health: LibraryHealth,
+  last: HealthGapsLogged | null,
+  now: number,
+): HealthGapsLogged | null => {
+  const gaps = HEALTH_PROBLEMS.map((problem) => `${problem}=${healthCount(health, problem)}`);
+  const line = `Remaining gaps: ${gaps.join(", ")}; ${health.percent}% in order of ${health.total} songs`;
+  // A clock set back since doesn't keep the line quiet until it catches up.
+  const recent = last !== null && Math.abs(now - last.at) < GAPS_LINE_AGAIN_MS;
+  return recent && last.line === line ? null : { line, at: now };
+};
+
 /** The songs Fix all sends to Fix Songs: every online problem's, each once. */
 export const healthFixIds = (
   health: LibraryHealth,
