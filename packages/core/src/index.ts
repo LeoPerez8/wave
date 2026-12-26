@@ -4247,6 +4247,14 @@ export type { ShowCardDate } from "./showCard.ts";
 export * from "./homeFollow.ts";
 export { genrePlayShares } from "./recap.ts";
 export { statsGenrePodium, countedGenreSongIds } from "./statsGenres.ts";
+export { STATS_SONG_MIN_PLAYS, statsSongLine, statsSongLists } from "./statsSongs.ts";
+export type {
+  ListedStatsSong,
+  StatsSongList,
+  StatsSongListKind,
+  StatsSongPlays,
+  StatsSongReason,
+} from "./statsSongs.ts";
 export { isVoiceNoteOrRecording } from "./voiceNotes.ts";
 export type { AudioFileFacts } from "./voiceNotes.ts";
 export {

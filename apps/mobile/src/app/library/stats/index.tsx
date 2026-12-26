@@ -21,6 +21,7 @@ import {
   useTopSongs,
 } from "@/stats/hooks";
 import { GenrePodium } from "@/stats/GenrePodium";
+import { StatsPageRows } from "@/stats/StatsPageRows";
 import {
   NothingPlayed,
   PeriodTabs,
@@ -106,6 +107,7 @@ export default function StatsScreen() {
               <GenrePodium genres={topGenres} />
             </TitledSection>
           )}
+          <StatsPageRows />
         </StagedSections>
       </HeldAnimatedScrollView>
     </View>
