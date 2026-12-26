@@ -162,10 +162,29 @@ export const autoFixBlock = (conditions: AutoFixConditions): AutoFixBlock | null
 };
 
 /**
- * Why a batch ended: blocked, its songs (`full`) or its time ran out, the services stopped
- * answering, something broke, or nothing else is due (`done`).
+ * Why a batch ended: blocked, its songs (`full`) or its time ran out (Android's too), the services
+ * stopped answering, the phone has no room to write a song safely (`storage`), something broke, or
+ * nothing else is due (`done`).
  */
-export type AutoFixEnd = AutoFixBlock | "full" | "time" | "unreachable" | "error" | "done";
+export type AutoFixEnd =
+  AutoFixBlock | "full" | "time" | "unreachable" | "storage" | "error" | "done";
+
+/** Between batches, and between looks at whether the phone charges on Wi-Fi. */
+const NEXT_BATCH_MS = 10 * 60_000;
+/** With Wave open and nothing it can do, the whole Library isn't read again before this. */
+const NOTHING_TO_DO_MS = 60 * 60_000;
+/** With Wave closed, looking again means starting it: songs come in with it open anyway. */
+const NOTHING_TO_DO_CLOSED_MS = 6 * 60 * 60_000;
+
+/**
+ * How long after a batch that [ended] the next one waits, with Wave open or [closed]. Null: Wave
+ * closed doesn't look again until Fix songs online is turned back on.
+ */
+export const nextAutoFixMs = (ended: AutoFixEnd, closed: boolean): number | null => {
+  if (ended === "off" && closed) return null;
+  if (ended !== "done" && ended !== "storage") return NEXT_BATCH_MS;
+  return closed ? NOTHING_TO_DO_CLOSED_MS : NOTHING_TO_DO_MS;
+};
 
 /** What a batch did, in songs: each counts once. */
 export interface AutoFixBatch {
@@ -185,6 +204,7 @@ const END_LINES: { readonly [E in AutoFixEnd]: string } = {
   full: "the batch was full",
   time: "its time was up",
   unreachable: "the services didn't answer",
+  storage: "the phone is almost full",
   error: "an error",
   done: "nothing else was due",
 };

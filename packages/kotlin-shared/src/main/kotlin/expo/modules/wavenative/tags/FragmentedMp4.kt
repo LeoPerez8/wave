@@ -6,8 +6,6 @@ import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import java.security.DigestOutputStream
 import org.jaudiotagger.audio.AudioFile
 import org.jaudiotagger.audio.AudioFileIO
@@ -28,19 +26,27 @@ internal object FragmentedMp4 {
   /**
    * Writes [audio]'s tag into [file], read from it: through [writeIlst] for a
    * fragmented M4A (a YouTube download, a quality replacement's copy),
-   * jaudiotagger's writer otherwise. Every tag writer goes through here.
+   * jaudiotagger's writer otherwise. Every tag writer goes through here, and none but a
+   * download's changes the file in place ([WholeRewrite]; [wholeOnly] and [room] are its).
    * Returns the file's SHA-256 when the write went through every byte of it, else null.
    * [hashed]: the digest is wanted (a download being published), so an MP3 is
-   * written whole into a hashed copy ([HashedMp3]) rather than in place.
+   * written whole into a hashed copy ([HashedMp3]) rather than in place. Its other formats are
+   * written in place: a download killed meanwhile starts over.
    */
-  fun writeTag(audio: AudioFile, file: File, hashed: Boolean = false): String? {
+  fun writeTag(
+    audio: AudioFile,
+    file: File,
+    hashed: Boolean = false,
+    wholeOnly: Boolean = false,
+    room: (File) -> Long = File::getUsableSpace,
+  ): String? {
     val tag = audio.tag
     if (tag is Mp4Tag && isFragmented(file)) {
       val ilst = Mp4TagCreator().convertMetadata(tag)
       return writeIlst(file, ByteArray(ilst.remaining()).also(ilst::get))
     }
     if (hashed && audio is MP3File) audio.iD3v2Tag?.let { return HashedMp3.write(audio, file, it) }
-    AudioFileIO.write(audio)
+    if (hashed) AudioFileIO.write(audio) else WholeRewrite.writeTag(audio, file, wholeOnly, room)
     return null
   }
 
@@ -68,9 +74,8 @@ internal object FragmentedMp4 {
     val old = read(file, moov)
     val tagged = tagged(old, moov.header, ilst)
     val delta = tagged.size.toLong() - moov.size
-    val temp = File(file.parentFile, "${file.name}.tagging")
     val sha = FileDigest.sha256()
-    try {
+    WholeRewrite.replace(file) { temp ->
       RandomAccessFile(file, "r").use { input ->
         DigestOutputStream(temp.outputStream().buffered(), sha).use { output ->
           for (box in boxes) {
@@ -83,11 +88,8 @@ internal object FragmentedMp4 {
           }
         }
       }
-      Files.move(temp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
-      return FileDigest.hex(sha)
-    } finally {
-      temp.delete()
     }
+    return FileDigest.hex(sha)
   }
 
   /** The moov with every `udta/meta` replaced by one holding [ilst]. */

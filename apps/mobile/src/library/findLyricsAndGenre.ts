@@ -99,6 +99,12 @@ let fixRun: FixRun | null = null;
 /** Settles when the last run has ended: a cancelled one winds down before the next starts. */
 let runEnded: Promise<void> = Promise.resolve();
 
+/** Ends Wave's own batch of fixes (`autoFix.ts`): a run looks nothing up beside it. */
+let endAutoFix: () => Promise<void> = async () => {};
+export const endAutoFixWith = (end: () => Promise<void>): void => {
+  endAutoFix = end;
+};
+
 /** How a run ended: why it stopped early, or what failed it. */
 interface RunOutcome {
   readonly stop: TagLookupStop | undefined;
@@ -433,6 +439,7 @@ const startRun = async (
   try {
     const { title, detail } = libraryLookupProgress(0, 0, currentLocalisation().strings);
     WaveLibraryLookup.start(title, detail);
+    await endAutoFix();
     const songs = await pick();
     picked();
     if (saved) {

@@ -152,6 +152,8 @@ type WaveNativeEvents = {
   onPreferredLanguagesChanged: () => void;
   /** Normalize Volume's charging job kept a result; `libraryMeasurements` has it. */
   onLibraryMeasured: () => void;
+  /** Android runs the job of Wave's own fixes, or stops it (`stopped`). */
+  onAutoFixJob: (event: { readonly stopped: boolean }) => void;
 };
 
 declare class WaveNativeModule extends NativeModule<WaveNativeEvents> {
@@ -255,6 +257,15 @@ declare class WaveNativeModule extends NativeModule<WaveNativeEvents> {
    * APK built before it.
    */
   charging?(): boolean;
+  /**
+   * Asks Android to run Wave's own fixes while it charges on Wi-Fi, Wave closed too, unless it
+   * was asked already; off, it no longer does. This and the next two: absent from an older APK.
+   */
+  scheduleAutoFix?(on: boolean): void;
+  /** Whether Android's job runs now and waits for `autoFixJobDone`. */
+  autoFixJobWaiting?(): boolean;
+  /** The job's run is over; it runs again after [nextMs] at least, or not (null). */
+  autoFixJobDone?(nextMs: number | null): void;
   partyTokens(count: number): Promise<string[]>;
   partyNetwork(): Promise<import("@wave/core").PartyNetwork>;
   startPartyServer(

@@ -82,7 +82,9 @@ const addSong = (
 const phone = (db: TestDatabase) => {
   const state = {
     now: 1_000 * FIX_AGAIN_MS,
-    block: null as AutoFixBlock | null,
+    block: null as AutoFixBlock | "time" | null,
+    /** What Fix Song gives instead of looking the song up. */
+    gives: undefined as SongFix | null | undefined,
     marks: new Set<string>() as ReadonlySet<string>,
     answers: {} as Record<string, Answer | Partial<Record<FixProblem, Answer>>>,
     /** Runs as a song is looked up. */
@@ -126,6 +128,7 @@ const phone = (db: TestDatabase) => {
       fix: async ({ song, problems }) => {
         state.asked.push([song.title, problems]);
         state.during(song.title);
+        if (state.gives !== undefined) return state.gives;
         return fix(fillingOnly(song, problems));
       },
       keep: async (lookedUp) => keepFixAttempts(db, lookedUp),
@@ -288,4 +291,33 @@ test("something breaking ends the batch and is heard", async () => {
   };
   assert.deepEqual(await batch(), { ...NONE, ended: "error" });
   assert.equal(state.broke.length, 1);
+});
+
+test("a song given up when Android stops the job is due again, and what it already wrote counts", async () => {
+  const db = await openTestDatabase();
+  addSong(db, "Airbag", { hasLyrics: false });
+  const { state, batch, titles } = phone(db);
+  state.during = () => {
+    state.block = "time";
+  };
+  state.gives = null;
+  assert.deepEqual(await batch(), { ...NONE, ended: "time" });
+  assert.equal(db.select().from(fixAttempts).all().length, 0);
+  state.block = null;
+  state.during = () => {};
+  state.gives = { outcome: updated(["lyrics"]), answered: [] };
+  assert.deepEqual(await batch(), { ...NONE, filled: 1, ended: "done" });
+  assert.deepEqual(titles(), ["Airbag", "Airbag"]);
+  assert.equal(countAutoFixed(db, 0), 1);
+});
+
+test("a phone too full to write a song safely ends the batch, and the song doesn't rest", async () => {
+  const db = await openTestDatabase();
+  for (const title of ["A", "B"]) addSong(db, title, { hasLyrics: false });
+  const { state, batch, titles } = phone(db);
+  state.gives = { outcome: { kind: "failed", reason: "write", noRoom: true }, answered: [] };
+  assert.deepEqual(await batch(), { ...NONE, failed: 1, ended: "storage" });
+  state.gives = undefined;
+  await batch();
+  assert.deepEqual(titles(), ["A", "A", "B"]);
 });

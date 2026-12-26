@@ -5087,6 +5087,7 @@ export {
   filledProblems,
   fillingOnly,
   missingProblems,
+  nextAutoFixMs,
 } from "./autoFix.ts";
 export type {
   AutoFixBatch,

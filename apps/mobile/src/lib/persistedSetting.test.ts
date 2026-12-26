@@ -140,3 +140,21 @@ test("setting the value a preview already shows changes nothing and keeps the pr
   glow.set("on");
   assert.deepEqual(before, ["test.glow"]);
 });
+
+test("a write waiting for its delay is made when asked, once", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  const files = persistedSetting<string>({
+    key: "test.files",
+    read: (stored) => stored ?? "",
+    write: (value) => value,
+    asyncWrite: true,
+    persistDelayMs: 1_500,
+  });
+  files.set("one.mp3");
+  await files.flush();
+  assert.equal(phone.stored.get("test.files"), "one.mp3");
+  phone.stored.delete("test.files");
+  t.mock.timers.tick(10_000);
+  await files.flush();
+  assert.equal(phone.stored.get("test.files"), undefined);
+});

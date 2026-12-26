@@ -2,6 +2,7 @@ package expo.modules.wavenative.tags
 
 import expo.modules.wavenative.Fixtures
 import java.io.File
+import java.nio.file.Files
 import org.jaudiotagger.audio.AudioFileIO
 import org.jaudiotagger.tag.FieldKey
 import org.jaudiotagger.tag.wav.WavTag
@@ -82,6 +83,68 @@ class SongTagWriterTest {
   @Test fun replacesM4aLyrics() = assertReplacesLyrics("lyrics.m4a")
 
   @Test fun replacesOggUnsyncedLyrics() = assertReplacesLyrics("lyrics.ogg")
+
+  /**
+   * Android can kill Wave at any moment of a write (#2928). A second name for the original file
+   * shows whether a write went into it: whole, it is what a kill just before the end would leave.
+   */
+  @Test
+  fun neverWritesIntoTheOriginalFile() {
+    for (fixture in EVERY_FORMAT) for (alone in listOf(false, true)) {
+      val file = copyOf(fixture)
+      val before = file.readBytes()
+      val original = File(file.parentFile, "original")
+      Files.createLink(original.toPath(), file.toPath())
+
+      val report = writer.write(file, lyrics = NEW_LYRICS, genre = "Post-Rock", keepOwn = alone)
+
+      assertFalse("$fixture was written", before.contentEquals(file.readBytes()))
+      assertTrue("$fixture report", report.toMap().containsValue("tags"))
+      assertArrayEquals("$fixture original", before, original.readBytes())
+      assertEquals("$fixture leftovers", setOf(file.name, "original"), file.parentFile.list()!!.toSet())
+    }
+  }
+
+  @Test
+  fun aKilledWritesCopyIsReplacedByTheNextWrite() {
+    for (fixture in EVERY_FORMAT) {
+      val file = copyOf(fixture)
+      File(file.parentFile, "${file.name}.tagging").writeBytes(ByteArray(3_000_000) { 7 })
+      val audioBefore = if (fixture.startsWith("fragmented")) null else AudioPayload.of(file)
+
+      writer.write(file, lyrics = NEW_LYRICS, genre = null)
+
+      assertEquals("$fixture lyrics", NEW_LYRICS, reader.read(file).lyrics)
+      audioBefore?.let { assertArrayEquals("$fixture audio", it, AudioPayload.of(file)) }
+      assertTrue("$fixture size", file.length() < 3_000_000)
+      assertEquals("$fixture leftovers", listOf(file.name), file.parentFile.list()!!.toList())
+    }
+  }
+
+  @Test
+  fun withNoRoomForACopyOnlyAWriteSomeoneAskedForGoesOn() {
+    val full = SongTagWriter(room = { 0 })
+    for (fixture in EVERY_FORMAT.filterNot { it.startsWith("fragmented") }) {
+      val file = copyOf(fixture)
+      val before = file.readBytes()
+      val failure = assertThrows(TagWriteStepException::class.java) {
+        full.write(file, lyrics = NEW_LYRICS, genre = null, keepOwn = true)
+      }
+      assertEquals(TagWriteStep.WRITE, failure.step)
+      assertTrue("$fixture says why", failure.cause is NoRoomToTagException)
+      assertArrayEquals("$fixture bytes", before, file.readBytes())
+
+      full.write(file, lyrics = NEW_LYRICS, genre = null)
+      assertEquals("$fixture lyrics", NEW_LYRICS, reader.read(file).lyrics)
+    }
+  }
+
+  @Test
+  fun aFileWithTheLongestNameIsTagged() {
+    val file = copyOf("untagged.mp3", "${"a".repeat(251)}.mp3")
+    writer.write(file, lyrics = NEW_LYRICS, genre = null)
+    assertEquals(NEW_LYRICS, reader.read(file).lyrics)
+  }
 
   @Test
   fun writesOnlyWhatWasFound() {
@@ -858,6 +921,8 @@ class SongTagWriterTest {
   }
 
   private companion object {
+    /** Each way a song's tags are written. */
+    val EVERY_FORMAT = listOf("untagged.mp3", "tagged.mp3", "tagged.flac", "tagged-aac.m4a", "tagged-alac.m4a", "tagged.ogg", "tagged.wav", "fragmented-aac.m4a")
     val PLACE = AlbumPlace(trackNumber = 6, discNumber = 2, year = 1997)
     val PLACE_KEYS = listOf(FieldKey.TRACK_TOTAL, FieldKey.TRACK, FieldKey.DISC_TOTAL, FieldKey.DISC_NO, FieldKey.YEAR)
     const val NEW_LYRICS = "[00:00.40]Nova letra\n[00:01.10]Second new line"

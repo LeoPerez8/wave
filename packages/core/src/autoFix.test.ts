@@ -13,6 +13,7 @@ import {
   healthMark,
   missingProblems,
   missingTags,
+  nextAutoFixMs,
   type AutoFixSong,
   type FoundTags,
 } from "./index.ts";
@@ -164,4 +165,16 @@ it("a batch's log line has its counts and why it ended, and no song", () => {
     autoFixLine({ filled: 3, notFound: 2, failed: 1, ended: "unplugged" }),
     "Automatic fixes: 3 filled, 2 not found, 1 failed; ended: the phone stopped charging",
   );
+});
+
+it("the next batch comes soon, later when there is nothing to do, and closed only with lookups on", () => {
+  const minutes = (ms: number | null) => (ms === null ? null : ms / 60_000);
+  for (const ended of ["full", "time", "network", "unplugged", "fixSongs", "error"] as const)
+    for (const closed of [false, true]) assert.equal(minutes(nextAutoFixMs(ended, closed)), 10);
+  for (const ended of ["done", "storage"] as const) {
+    assert.equal(minutes(nextAutoFixMs(ended, false)), 60);
+    assert.equal(minutes(nextAutoFixMs(ended, true)), 360);
+  }
+  assert.equal(minutes(nextAutoFixMs("off", false)), 10);
+  assert.equal(nextAutoFixMs("off", true), null);
 });

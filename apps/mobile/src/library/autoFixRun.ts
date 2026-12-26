@@ -32,11 +32,11 @@ export interface SongFix {
 /** What one batch of automatic fixes reads, looks up and writes through. */
 export interface AutoFixDeps<S extends AutoFixSong = AutoFixSong> {
   /** Why it may not go on now, or null; asked before each song. */
-  readonly blocked: () => AutoFixBlock | null;
+  readonly blocked: () => AutoFixBlock | "time" | null;
   /** The Library's files, or only those with [ids], as they are now. */
   readonly songs: (ids?: readonly number[]) => Promise<readonly S[]>;
   readonly marks: Pick<HealthMarks, "get" | "set">;
-  /** Fix Song on the song's problems alone, filling what is empty; null once lookups are off. */
+  /** Fix Song on the song's problems alone, filling what is empty; null when it was given up. */
   readonly fix: (due: AutoFixDue<S>) => Promise<SongFix | null>;
   readonly keep: (lookedUp: LookedUp) => Promise<void>;
   /** Hears each song it filled something in. */
@@ -73,9 +73,10 @@ export const runAutoFix = async <S extends AutoFixSong>(
       if (deps.now() - startedAt >= AUTO_FIX_MS) return end("time");
       if (next === undefined) continue;
       const fix = await deps.fix(next);
-      if (fix === null) return end("off");
+      if (fix === null) return end(deps.blocked() ?? "off");
       done[await kept(deps, next, fix)] += 1;
       outcomes.push(fix.outcome);
+      if (fix.outcome.kind === "failed" && fix.outcome.noRoom) return end("storage");
       if (lookupsUnreachable(outcomes)) return end("unreachable");
     }
     return end(due.length > AUTO_FIX_SONGS ? "full" : "done");

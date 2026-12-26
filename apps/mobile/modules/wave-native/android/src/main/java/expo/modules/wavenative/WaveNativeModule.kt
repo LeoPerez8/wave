@@ -57,6 +57,7 @@ import expo.modules.wavenative.launch.LaunchTheme
 import expo.modules.wavenative.launch.LaunchThemeStore
 import expo.modules.wavenative.locale.PreferredLanguages
 import expo.modules.wavenative.locale.PreferredLanguageObserver
+import expo.modules.wavenative.lookup.AutoFixJobs
 import expo.modules.wavenative.lyrics.LyricsReader
 import expo.modules.wavenative.party.PartyHost
 import expo.modules.wavenative.party.partyNetwork
@@ -137,6 +138,7 @@ class FramingSquareRecord : Record {
  */
 class WaveNativeModule : Module() {
   private val libraryMeasured: () -> Unit = { sendEvent("onLibraryMeasured") }
+  private val autoFixJob: (Boolean) -> Unit = { sendEvent("onAutoFixJob", mapOf("stopped" to it)) }
   private val scanExecutor: ExecutorService = Executors.newSingleThreadExecutor { runnable ->
     Thread(runnable, "wave-scanner").apply { priority = Thread.NORM_PRIORITY - 1 }
   }
@@ -177,6 +179,7 @@ class WaveNativeModule : Module() {
       "onConnectivityChanged",
       "onPreferredLanguagesChanged",
       "onLibraryMeasured",
+      "onAutoFixJob",
     )
 
     // A share can arrive before JS listens: it stays in the inbox until `takeSharedText`.
@@ -193,6 +196,7 @@ class WaveNativeModule : Module() {
       LauncherShortcutInbox.shared.onReceived = { sendEvent("onLauncherShortcut") }
       // The charging job kept a result: JS takes it into the Library store.
       LibraryMeasurements.onKept = libraryMeasured
+      AutoFixJobs.onChange = autoFixJob
       // JS keeps its own copy of the cache (`connectivityStore`), pushed on each change.
       stopConnectivity = appContext.reactContext?.let { react ->
         AndroidConnectivity.cache(react).listen { sendEvent("onConnectivityChanged", connectivityToMap(it)) }
@@ -418,6 +422,10 @@ class WaveNativeModule : Module() {
     Function("connectivity") { connectivityToMap(AndroidConnectivity.cache(context).current) }
     /** Whether the battery is charging, or full and plugged in: Wave fixes the Library on its own only then. */
     Function("charging") { context.getSystemService(android.os.BatteryManager::class.java)?.isCharging == true }
+    /** Wave's own fixes with Wave closed ([AutoFixJobs]). */
+    Function("scheduleAutoFix") { on: Boolean -> AutoFixJobs.schedule(context, on) }
+    Function("autoFixJobWaiting") { AutoFixJobs.waiting() }
+    Function("autoFixJobDone") { nextMs: Double? -> AutoFixJobs.done(nextMs?.toLong()) }
 
     /** The system region's country code (Settings › Followed Artists › Country starts from it). */
     Function("phoneCountry") { android.content.res.Resources.getSystem().configuration.locales[0].country }
@@ -881,6 +889,7 @@ class WaveNativeModule : Module() {
       OpenedLinkInbox.shared.onReceived = null
       LauncherShortcutInbox.shared.onReceived = null
       if (LibraryMeasurements.onKept === libraryMeasured) LibraryMeasurements.onKept = null
+      if (AutoFixJobs.onChange === autoFixJob) AutoFixJobs.onChange = null
       stopConnectivity?.invoke()
       stopConnectivity = null
       scans.cancelAll()

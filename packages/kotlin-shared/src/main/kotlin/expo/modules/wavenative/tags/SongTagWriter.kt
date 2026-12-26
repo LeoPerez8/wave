@@ -85,14 +85,15 @@ data class TagWriteReport(
  * isn't touched at all.
  *
  * With `keepOwn` (Wave fixing on its own) nothing is replaced: lyrics in the tags or a sidecar and a
- * genre the file has stay, whatever the index said when they were looked up.
+ * genre the file has stay, whatever the index said when they were looked up, and a song that can't
+ * be replaced whole ([WholeRewrite]) isn't written at all.
  *
  * Lyrics are LRC for synced lyrics, plain text otherwise. Throws a
  * [TagWriteStepException] naming the step that failed (reading the file or
- * writing it) when the file can't be written; it is then left as it was, or as
- * jaudiotagger left it.
+ * writing it) when the file can't be written; it is then left as it was, or, with no room for a
+ * copy, as jaudiotagger left it. [room] is the free space where a file is.
  */
-class SongTagWriter {
+class SongTagWriter(private val room: (File) -> Long = File::getUsableSpace) {
   init {
     JAudioTaggerReader.configure()
   }
@@ -113,13 +114,30 @@ class SongTagWriter {
     if (keepOwn) {
       // As a scan reads it, which finds lyrics under more names than they are written to.
       val own = TagWriteStep.READ.attempt { if (takesTags(file) && readForWriting(file) != null) JAudioTaggerReader().read(file) else null }
-      return write(
+      return writeFound(
         file,
         lyrics.takeIf { own?.lyrics == null && Sidecars.find(file) == null },
         genre.takeIf { own?.genre == null },
         place, advisory, originalDate, cover, album, replaceCover, albumArtist,
+        wholeOnly = true,
       )
     }
+    return writeFound(file, lyrics, genre, place, advisory, originalDate, cover, album, replaceCover, albumArtist, wholeOnly = false)
+  }
+
+  private fun writeFound(
+    file: File,
+    lyrics: String?,
+    genre: String?,
+    place: AlbumPlace,
+    advisory: Int?,
+    originalDate: String?,
+    cover: ByteArray?,
+    album: String?,
+    replaceCover: Boolean,
+    albumArtist: String?,
+    wholeOnly: Boolean,
+  ): TagWriteReport {
     // An image that isn't a JPEG, PNG, WebP or GIF isn't embedded: players couldn't show it.
     val image = cover?.takeIf { CoverDownload.mimeTypeOf(it) != null }
     val albumTitle = album?.takeIf { it.isNotBlank() }
@@ -154,7 +172,7 @@ class SongTagWriter {
       return TagWriteReport(LyricsDestination.NONE, TagDestination.NONE)
     }
     TagWriteStep.WRITE.attempt {
-      writeInto(audio, file, lyrics, genre, trackNumber, discNumber, year, newAdvisory, newOriginalDate, newCover, newAlbum, movedArtist)
+      writeInto(audio, file, lyrics, genre, trackNumber, discNumber, year, newAdvisory, newOriginalDate, newCover, newAlbum, movedArtist, wholeOnly)
     }
     return TagWriteReport(
       lyrics = if (lyrics != null) LyricsDestination.TAGS else LyricsDestination.NONE,
@@ -183,7 +201,7 @@ class SongTagWriter {
       val tag = tagToWrite(audio)
       OriginalDate.remove(tag)
       date?.let { OriginalDate.write(tag, it) }
-      FragmentedMp4.writeTag(audio, file)
+      FragmentedMp4.writeTag(audio, file, room = room)
     }
     return TagWriteReport(LyricsDestination.NONE, TagDestination.NONE, originalDate = TagDestination.TAGS)
   }
@@ -201,6 +219,7 @@ class SongTagWriter {
     newCover: ByteArray?,
     newAlbum: String?,
     movedArtist: String?,
+    wholeOnly: Boolean,
   ) {
     val tag = tagToWrite(audio)
     // A WAV file's RIFF INFO chunk, when it has one, gets what it has a field for (no lyrics, no disc).
@@ -249,7 +268,7 @@ class SongTagWriter {
       }
     }
     // A YouTube download or a quality replacement's copy is a fragmented M4A (#454).
-    FragmentedMp4.writeTag(audio, file)
+    FragmentedMp4.writeTag(audio, file, wholeOnly = wholeOnly, room = room)
     if (lyrics != null) Sidecars.find(file)?.let { writeSidecar(file, lyrics, it) }
   }
 
@@ -325,7 +344,7 @@ class SongTagWriter {
     val temp = File(target.parentFile, ".${target.name}.tmp")
     temp.writeBytes(lyrics.toByteArray(Charsets.UTF_8))
     try {
-      Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+      Files.move(temp.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
     } catch (e: IOException) {
       temp.delete()
       throw e

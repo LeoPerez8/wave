@@ -118,6 +118,10 @@ class NativeTagWriteError extends Error {
   }
 }
 
+/** Whether the phone had no room to write a song safely (the native `NoRoomToTagException`). */
+const noRoom = ({ cause }: TagWriteFailed): boolean =>
+  cause instanceof NativeTagWriteError && cause.name.endsWith("NoRoomToTagException");
+
 /** A song to fix: its file, what is sent about it, and what it already has. */
 export interface TaggableSong extends IndexedTags {
   readonly videoId?: string | null;
@@ -739,7 +743,14 @@ const lookUpAndWrite = (
     health = false,
     lookUpGenre = true,
     fillOnly = false,
-  }: { health?: boolean; lookUpGenre?: boolean; fillOnly?: boolean } = {},
+    onWritten,
+  }: {
+    health?: boolean;
+    lookUpGenre?: boolean;
+    fillOnly?: boolean;
+    /** Hears of a write that filled something, even when the fix is interrupted. */
+    onWritten?: ((outcome: SongTagOutcome) => void) | undefined;
+  } = {},
 ): Effect.Effect<SongTagOutcome, LookupsOff, LibraryStore> =>
   Effect.gen(function* () {
     const lookup = canFixSong(song) ? songLookup(song) : null;
@@ -830,8 +841,14 @@ const lookUpAndWrite = (
       answered,
       health && song.genreReplacement ? { ...song, genre: null } : song,
     );
-    const written = yield* writeLyricsAndGenre(song.path, found, origin, announce, fillOnly);
-    const outcome = songTagOutcome(found, written);
+    const write = writeLyricsAndGenre(song.path, found, origin, announce, fillOnly).pipe(
+      Effect.map((written) => songTagOutcome(found, written)),
+      Effect.tap((outcome) =>
+        Effect.sync(() => (outcome.kind === "updated" ? onWritten?.(outcome) : undefined)),
+      ),
+    );
+    // Wave's own fix is given up while it looks up, never between the file and its index entry.
+    const outcome = yield* fillOnly ? Effect.uninterruptible(write) : write;
     return answered.instrumental && answered.lyrics === null && outcome.kind !== "failed"
       ? { ...outcome, instrumental: true as const }
       : outcome;
@@ -843,7 +860,13 @@ const lookUpAndWrite = (
           reason: "lookup",
           ...(services === undefined ? {} : { services }),
         }),
-      TagWriteFailed: () => Effect.succeed<SongTagOutcome>({ kind: "failed", reason: "write" }),
+      TagWriteFailed: (failure) =>
+        Effect.sync((): SongTagOutcome => {
+          if (!noRoom(failure)) return { kind: "failed", reason: "write" };
+          // What was found isn't in the file: the song is looked up again once there is room.
+          lose(...missingProblems(song));
+          return { kind: "failed", reason: "write", noRoom: true };
+        }),
     }),
   );
 
@@ -905,12 +928,14 @@ const spaced = <A, E, R>(fix: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
 
 /**
  * Library Health's fix of one song as Wave makes it on its own, filling only what [song] (Core's
- * `fillingOnly`) lacks.
+ * `fillingOnly`) lacks. Interrupted, it stops looking up but finishes a write, which [onWritten]
+ * hears.
  */
 export const fixSongAlone = (
   song: TaggableSong,
+  onWritten?: (outcome: SongTagOutcome) => void,
 ): Effect.Effect<SongFix, LookupsOff, LibraryStore> =>
-  spaced(fixSong(song, "fixSong", undefined, { health: true, fillOnly: true }));
+  spaced(fixSong(song, "fixSong", undefined, { health: true, fillOnly: true, onWritten }));
 
 /**
  * Fix Song on [songs], one after another, calling [onResult] as each is done.

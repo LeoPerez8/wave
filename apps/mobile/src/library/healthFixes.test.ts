@@ -356,4 +356,63 @@ test("Health retries a miss once and counts a successful file once across runs",
   assert.equal(down.outcome.kind, "failed");
   assert.deepEqual(down.answered, []);
   assert.deepEqual(written, []);
+
+  // Too full to write safely: nothing found is taken as looked up.
+  const { WaveNative } = (await import(boundary)) as unknown as {
+    WaveNative: { writeLyricsAndGenre: (...args: unknown[]) => Promise<unknown> };
+  };
+  const words = async () =>
+    Response.json([
+      {
+        trackName: "Song",
+        artistName: "Artist",
+        albumName: "Album",
+        duration: 200,
+        plainLyrics: "Words",
+      },
+    ]);
+  t.mock.method(globalThis, "fetch", words);
+  const write = WaveNative.writeLyricsAndGenre;
+  WaveNative.writeLyricsAndGenre = async () => ({
+    failed: {
+      step: "write",
+      exception: "expo.modules.wavenative.tags.NoRoomToTagException",
+      message: "full",
+      fileExists: true,
+      fileBytes: 1,
+    },
+  });
+  const full = await alone({ ...song, path: "alone-full.mp3" });
+  assert.deepEqual(full, {
+    outcome: { kind: "failed", reason: "write", noRoom: true },
+    answered: [],
+  });
+
+  // Given up while the file is written, a fix finishes the write and tells what it did.
+  const giveUp = new AbortController();
+  WaveNative.writeLyricsAndGenre = async (...args) => {
+    giveUp.abort();
+    return write(...args);
+  };
+  const told: string[] = [];
+  await assert.rejects(
+    Effect.runPromise(
+      fixSongAlone({ ...song, path: "alone-stopped.mp3" }, ({ kind }) => told.push(kind)) as never,
+      { signal: giveUp.signal },
+    ),
+  );
+  assert.deepEqual(told, ["updated"]);
+  WaveNative.writeLyricsAndGenre = write;
+
+  // A run started by hand looks nothing up until Wave's own batch has ended.
+  let letGo = () => {};
+  api.endAutoFixWith(() => new Promise((resolve) => (letGo = resolve)));
+  const asked = t.mock.method(globalThis, "fetch", words);
+  const byHand = api.fixSongs([{ ...song, path: "by-hand.mp3" }]);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(asked.mock.callCount(), 0);
+  assert.equal(api.fixSongsRun.get().status, "running", "it shows at once");
+  letGo();
+  await byHand;
+  assert.ok(asked.mock.callCount() > 0);
 });

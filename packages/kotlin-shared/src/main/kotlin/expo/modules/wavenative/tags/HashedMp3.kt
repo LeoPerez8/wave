@@ -4,8 +4,6 @@ import expo.modules.wavenative.files.FileDigest
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import java.security.DigestOutputStream
 import org.jaudiotagger.audio.mp3.MP3File
 import org.jaudiotagger.tag.id3.AbstractID3v2Tag
@@ -25,9 +23,8 @@ internal object HashedMp3 {
     val audioEnd = file.length() - if (endsWithId3v1(file)) ID3V1_BYTES else 0
     if (audioStart < 0 || audioStart > audioEnd) throw IOException("No audio between the tags of ${file.path}")
     val v1 = mp3.iD3v1Tag?.let(::bytesOf)
-    val temp = File(file.parentFile, "${file.name}.tagging")
     val sha = FileDigest.sha256()
-    try {
+    WholeRewrite.replace(file) { temp ->
       temp.outputStream().use { raw ->
         DigestOutputStream(raw.buffered(), sha).use { output ->
           v2.write(output)
@@ -43,15 +40,10 @@ internal object HashedMp3 {
             }
           }
           if (v1 != null) output.write(v1)
-          output.flush()
-          raw.fd.sync()
         }
       }
-      Files.move(temp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
-      return FileDigest.hex(sha)
-    } finally {
-      temp.delete()
     }
+    return FileDigest.hex(sha)
   }
 
   private const val ID3V1_BYTES = 128L

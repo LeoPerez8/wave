@@ -16,6 +16,9 @@ const findLyricsAndGenre = persistedSetting<boolean>({
 
 export const lyricsAndGenreLookupsEnabled = findLyricsAndGenre.get;
 
+/** Calls [listener] after each change, from here or the Wave account; gives its stop. */
+export const onLyricsAndGenreLookupsChange = findLyricsAndGenre.subscribe;
+
 export const setLyricsAndGenreLookupsEnabled = findLyricsAndGenre.set;
 
 /** Whether lyrics and genre lookups are allowed; re-renders when Settings changes it. */
