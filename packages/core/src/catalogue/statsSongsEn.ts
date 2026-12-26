@@ -14,11 +14,12 @@ export const statsSongsEn = {
   },
   skippedTimes: (times: number, of: number) => `Skipped ${n(times)} of ${n(of)} times`,
   finishedTimes: (times: number, of: number) => `${n(times)} of ${n(of)} times`,
-  playsOnDay: (plays: number, day: string) => `${n(plays)}× on ${day}`,
-  playsInMonth: (plays: number, month: string) => `${n(plays)}× in ${month}`,
-  playsInTwoMonths: (plays: number, first: string, second: string) =>
-    `${n(plays)}× in ${first} and ${second}`,
-  playsInMonths: (plays: number, from: string, to: string) => `${n(plays)}× from ${from} to ${to}`,
+  /** [plays] as Stats counts them, "14×", or as a screen reader says them, "14 plays". */
+  playsOnDay: (plays: string, day: string) => `${plays} on ${day}`,
+  playsInMonth: (plays: string, month: string) => `${plays} in ${month}`,
+  playsInTwoMonths: (plays: string, first: string, second: string) =>
+    `${plays} in ${first} and ${second}`,
+  playsInMonths: (plays: string, from: string, to: string) => `${plays} from ${from} to ${to}`,
   differentMonths: (months: number) => `Played in ${n(months)} different months`,
   noneTitle: "Nothing here yet",
   noneMessage: "Songs you skip, repeat or keep coming back to will show here.",

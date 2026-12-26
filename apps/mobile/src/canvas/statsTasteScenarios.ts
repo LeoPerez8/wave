@@ -51,6 +51,7 @@ const SONGS = [
     artist: ARTISTS[0]![0],
     genre: ARTISTS[0]![1],
     year,
+    // not UI text: a made-up song title.
     title: `${titleOf(at * 5)} II`,
   })),
 ];

@@ -7,7 +7,7 @@ import { GENRE_FITS, type GenreFit } from "./genreFit.ts";
 import { MAGIC_STARTS, type MagicSession } from "./magicQueue.ts";
 import { playsIn, type MagicPlay } from "./magicPlayReport.ts";
 import type { PlayContext, PlayEvent } from "./playEvents.ts";
-import { isMixContext, SONG_PLAY_CONTEXT } from "./recentlyPlayed.ts";
+import { contextSong, isMixContext } from "./recentlyPlayed.ts";
 
 /** How long after a discovery the log says what came of it. */
 export const MAGIC_DISCOVERY_MS = 7 * 24 * 60 * 60 * 1000;
@@ -92,8 +92,8 @@ export const playedByChoice = (
   trackIds: ReadonlySet<string>,
 ): boolean => {
   if (context === null) return true;
-  if (context.kind === SONG_PLAY_CONTEXT) return context.id !== null && trackIds.has(context.id);
-  return !isMixContext(context.kind);
+  const song = contextSong(context);
+  return song === null ? !isMixContext(context.kind) : trackIds.has(song);
 };
 
 /**

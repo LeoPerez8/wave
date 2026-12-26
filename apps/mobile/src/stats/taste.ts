@@ -18,6 +18,7 @@ import {
 import * as Effect from "effect/Effect";
 import { useEffect, useMemo } from "react";
 
+import { useLastDefined, useLocalDay } from "@/home/useLocalDay";
 import { freeTurnEffect } from "@/lib/backgroundWork";
 import { namedWork, runSteps } from "@/lib/stepped";
 import { LibraryStore } from "@/library/LibraryStore";
@@ -101,15 +102,19 @@ const readTaste = (language: AppLanguage) =>
     };
   });
 
-/** What Taste and Library shows, or undefined while first read: only once the page opens. */
+/**
+ * What Taste and Library shows, or undefined while first read: only once the page opens. Its months
+ * and the age end today, so the local day is in its key.
+ */
 export const useStatsTaste = (): StatsTaste | undefined => {
   const { language } = useLocalisation();
+  const { day } = useLocalDay();
   const tasteQuery = useMemo(
-    () => libraryQuery<StatsTaste>(`stats:taste:${language}`, READS, readTaste(language)),
-    [language],
+    () => libraryQuery<StatsTaste>(`stats:taste:${language}:${day}`, READS, readTaste(language)),
+    [language, day],
   );
   useEffect(() => keepRecentlyOpened(tasteQuery), [tasteQuery]);
-  return useLibraryQuery<StatsTaste | undefined>(tasteQuery, undefined);
+  return useLastDefined(useLibraryQuery<StatsTaste | undefined>(tasteQuery, undefined));
 };
 
 /** The songs of the decade starting in [decade], most played first; undefined while first read. */

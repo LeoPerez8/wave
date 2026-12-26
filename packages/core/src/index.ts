@@ -549,6 +549,7 @@ export {
   JAM_PLAY_CONTEXT,
   isCountedPlay,
   jamPlayContext,
+  PLAY_CONTEXT_KINDS,
   orbitPlayContext,
   tasteLeavesOut,
   keptPlayingEntry,
@@ -561,6 +562,7 @@ export {
 } from "./playEvents.ts";
 export type {
   PlayContext,
+  PlayContextKind,
   PlayEnd,
   PlayEndReason,
   PlayEvent,
@@ -2837,8 +2839,8 @@ export {
   recentlyPlayedAlbums,
   recentlyPlayedContext,
   recentlyPlayedContexts,
+  RECENT_SONG_PLAY_CONTEXT,
   recordedPlayContext,
-  SONG_PLAY_CONTEXT,
 } from "./recentlyPlayed.ts";
 export type {
   LatestPlayedSong,

@@ -715,4 +715,13 @@ test("a Stats list's line takes the credit's place and the length's, and TalkBac
     view.accessibilityLabel,
     "One More Time, Daft Punk, Skipped 9 of 11 times, downloaded",
   );
+  const spoken = songRowView(
+    { kind: "library", song: librarySong },
+    { detail: "14× on November 3", spokenDetail: "14 plays on November 3" },
+  );
+  assert.equal(spoken.secondLine, "14× on November 3");
+  assert.equal(
+    spoken.accessibilityLabel,
+    "One More Time, Daft Punk, 14 plays on November 3, downloaded",
+  );
 });

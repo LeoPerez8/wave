@@ -1125,7 +1125,7 @@ const queueAfter = (state: QueueState, ...commands: QueueCommand[]): QueueState 
   commands.reduce((current, command) => reduceQueue(current, command).state, state);
 
 describe("movedToFollowing", () => {
-  const context = { kind: "album", id: "7" };
+  const context = { kind: "album", id: "7" } as const;
   const queue = queueAfter(EMPTY_QUEUE, {
     type: "play",
     trackIds: ["a", "b", "c", "d"],

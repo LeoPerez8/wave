@@ -47,7 +47,7 @@ export function HabitParts({ parts }: { parts: readonly HabitPart<Ranked<StatsSo
   const [chosen, setChosen] = useState(parts[0]!.id);
   // A play removed meanwhile may have taken the chosen part with it.
   const { id, songs } = parts.find((part) => part.id === chosen) ?? parts[0]!;
-  const context = useMemo(() => ({ kind: "stats", id: `habits-${id}` }), [id]);
+  const context = useMemo(() => ({ kind: "stats", id: `habits-${id}` }) as const, [id]);
   const most = Math.max(...parts.map((part) => part.songs.length));
   return (
     <View style={{ gap: CELL * 2 }}>

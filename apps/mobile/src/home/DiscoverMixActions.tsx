@@ -90,7 +90,7 @@ function DiscoverMixActionsMenu({
   const caption = discoverMixCaption(mix, strings);
   // As its page plays them, blended: the Library's files for the songs it has, the rest streamed.
   const listed = placeDiscoverMixSongs(mix, { find, track: (id) => tracks?.get(id) ?? null });
-  const context = { kind: "discoverMix", id: mix.id };
+  const context = { kind: "discoverMix", id: mix.id } as const;
   const run = (action: DiscoverMixAction | PlayAction) => () => {
     close();
     switch (action) {

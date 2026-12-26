@@ -41,6 +41,52 @@ export const isCountedPlay = ({ listenedMs, durationMs, endReason }: PlayListeni
     durationMs > 0 &&
     durationMs <= COUNTED_PLAY_MS);
 
+/**
+ * Every kind of play context Wave plays from: a queue's (`QueueContext`) and those only a play is
+ * recorded under. A new one is added here, and Stats' Discovery then asks which source it is.
+ */
+export const PLAY_CONTEXT_KINDS = [
+  "album",
+  "albums",
+  "artist",
+  "artistSongs",
+  "artist-stats",
+  "artists",
+  "discoverMix",
+  "dj",
+  "favorites",
+  "files",
+  "genre",
+  "genres",
+  "history",
+  "home",
+  "jam",
+  "libraryHealth",
+  "link",
+  "listeningNow",
+  "magic",
+  "mix",
+  "newReleases",
+  "orbit",
+  "party",
+  "playlist",
+  "playlists",
+  "recap",
+  "recentSong",
+  "related",
+  "replay",
+  "search",
+  "smart",
+  "song",
+  "songs",
+  "stats",
+  "ytAlbum",
+  "ytArtist",
+  "ytPlaylist",
+] as const;
+
+export type PlayContextKind = (typeof PLAY_CONTEXT_KINDS)[number];
+
 /** What a playback was started from (Core's queue context); null for Play Next / Add to Queue. */
 export interface PlayContext {
   readonly kind: string;

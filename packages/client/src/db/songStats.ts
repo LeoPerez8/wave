@@ -6,6 +6,7 @@ import { songIdsOf, type DetailedSong } from "../songDetails.ts";
 import type { LibraryDatabase } from "./database.ts";
 import { decodedRows } from "./offThreadReads.ts";
 import { songPlaysIn } from "./stats.ts";
+import { endedSql } from "./statsSongs.ts";
 
 /** A play as it is read, its answers SQLite's 0 or 1. */
 const songPlay = (row: { readonly [K in keyof SongPlay]: number }): SongPlay => ({
@@ -19,7 +20,7 @@ const songPlay = (row: { readonly [K in keyof SongPlay]: number }): SongPlay => 
  * [detailed]'s plays up to [now], its file's and its streams' together (Core's `songStats`): the
  * total as Song Details and Stats count it, its place this year by the rankings' rule (most plays,
  * then time, then the latest), and Wave's own plays one by one. A play still going on hasn't
- * ended, whatever is on record for it.
+ * ended, whatever is on record for it, and neither has one started again (`endedSql`).
  */
 export const songStatsInput = (
   db: LibraryDatabase,
@@ -46,7 +47,7 @@ export const songStatsInput = (
     own: decodedRows(
       db,
       sql`SELECT started_at AS "startedAt", counted AS "counted",
-          NOT ongoing AND end_reason <> 'interrupted' AS "ended",
+          ${endedSql} AS "ended",
           NOT ongoing AND end_reason = 'completed' AS "finished"
         FROM play_events
         WHERE song_id IN (${ids}) AND imported_from IS NULL AND NOT removed AND started_at <= ${now}

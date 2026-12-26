@@ -15,6 +15,7 @@ import {
   type GlassSettings,
   type LookRow,
   type PageGradientMode,
+  type QueueContext,
 } from "@wave/core";
 import type { ArtistRow, PlaylistRow, SongRow } from "@wave/client";
 import type { NativeYtSong } from "@/native/waveYtMusic";
@@ -539,13 +540,10 @@ const playingCardJam = async (): Promise<void> => {
 };
 
 /** Saves a Magic Queue that [trackId] started, from the artist [title]; answers its queue's context. */
-const magicQueueOf = async (
-  trackId: string,
-  title: string,
-): Promise<{ readonly kind: string; readonly id: string }> => {
+const magicQueueOf = async (trackId: string, title: string): Promise<QueueContext> => {
   const { MAGIC_QUEUE_CONTEXT, startMagicQueue } = await import("@wave/core");
   const { magicSession } = await import("@/playback/magicSessionStore");
-  const context = { kind: MAGIC_QUEUE_CONTEXT, id: "canvas-added" };
+  const context = { kind: MAGIC_QUEUE_CONTEXT, id: "canvas-added" } as const;
   const started = startMagicQueue(
     { kind: "artist", id: "canvas", title },
     [{ trackId, artists: [], genre: null, style: null }],
@@ -570,7 +568,7 @@ const upNextAdded = (rest: "playlist" | "magic" | "alone") => async (): Promise<
   const queue = queueState.get();
   const playing = queue.entries[queue.index];
   if (playing !== undefined) {
-    const context = { kind: "playlist", id: "1" };
+    const context: QueueContext = { kind: "playlist", id: "1" };
     if (rest === "magic")
       Object.assign(context, await magicQueueOf(playing.trackId, songs[0]?.artist ?? ""));
     const { learnQueueTracks, toQueueTrack } = await import("@/playback/queueTracks");
@@ -604,7 +602,7 @@ const playingFrom =
     const playing = queue.entries[queue.index];
     // Without a saved queue (an empty database) nothing plays from anywhere.
     if (playing === undefined) return nowPlaying();
-    let context = { kind: "album", id: "1" };
+    let context: QueueContext = { kind: "album", id: "1" };
     if (from === "magic") context = await magicQueueOf(playing.trackId, "");
     else if (typeof from === "object") {
       const { createPlaylist } = await import("@/library/playlists");

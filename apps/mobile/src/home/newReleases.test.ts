@@ -9,7 +9,10 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const MODULES = [import.meta.resolve("./NewReleases.tsx")];
 const FAKES = {
-  "react-native": { View: `"view"` },
+  "react-native": {
+    View: `"view"`,
+    AppState: `{ addEventListener: () => ({ remove() {} }) }`,
+  },
   "@/localisation/localisation": {
     useLocalisation: `await (async () => {
       const { catalogueOf } = await import(${JSON.stringify(import.meta.resolve("@wave/core"))});
@@ -47,7 +50,11 @@ const FAKES = {
 
 const [{ NewReleases }] = await loadWithStubs<[typeof import("./NewReleases.tsx")]>(
   MODULES as never,
-  stubImports(MODULES, /^(?:react|effect\/.*|@wave\/core|\.\/useLocalDay)$/, FAKES),
+  stubImports(
+    [...MODULES, import.meta.resolve("../lib/localDay.ts")],
+    /^(?:react|effect\/.*|@wave\/core|\.\/useLocalDay)$/,
+    FAKES,
+  ),
   { compiled: true },
 );
 

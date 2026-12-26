@@ -185,7 +185,7 @@ function YtAlbumActionsMenu({
   const downloads = useDownloadGroupState(group, download.line !== null);
   // As its page plays them: the Library's files for the songs it has, the rest streamed.
   const listed = useMemo(() => discoverSongs(songs, find), [songs, find]);
-  const context = { kind: "ytAlbum", id: album.browseId };
+  const context = { kind: "ytAlbum", id: album.browseId } as const;
   const seed = { kind: "album", id: album.browseId, title: album.title } as const;
   const menu = useStreamedMenu(seed, listed, close);
   const { strings, closing } = menu;

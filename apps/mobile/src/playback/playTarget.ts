@@ -23,7 +23,7 @@ export const playTarget = (target: ActionItems, shuffle: boolean): void => {
         const playlist = target.items[0];
         if (playlist === undefined) return;
         const entries = await playlistEntries(playlist.id);
-        const context = { kind: "playlist", id: String(playlist.id) };
+        const context = { kind: "playlist", id: String(playlist.id) } as const;
         const notice = await playPlaylist(entries, undefined, context, {
           shuffle,
           contextItems: playlistQueueItems(entries),

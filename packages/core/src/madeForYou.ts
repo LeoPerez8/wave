@@ -18,7 +18,7 @@ import { formatDateParts } from "./formatting.ts";
 import { inYourOrbitWindow } from "./inYourOrbit.ts";
 import { byAdded, dailyDrawScore, localDayStart, monthsBefore } from "./madeForYouDays.ts";
 import type { AppLanguage } from "./localisation.ts";
-import type { PlayContext } from "./playEvents.ts";
+import type { QueueContext } from "./queue.ts";
 import { withoutTakenOut, type MadeForYouTakenOut } from "./smartTakenOut.ts";
 import {
   isSmartRulesId,
@@ -82,7 +82,7 @@ export const isMadeForYouId = (id: string): id is MadeForYouId =>
 export const SMART_PLAY_CONTEXT = "smart";
 
 /** The context a play from the smart playlist [id] records. */
-export const smartPlayContext = (id: MadeForYouId): PlayContext => ({
+export const smartPlayContext = (id: MadeForYouId): QueueContext => ({
   kind: SMART_PLAY_CONTEXT,
   id,
 });

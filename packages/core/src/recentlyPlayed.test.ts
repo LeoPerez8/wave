@@ -243,6 +243,23 @@ describe("recordedPlayContext", () => {
     });
   });
 
+  test("an opened link's session is told from a Search tap's, and shows as the song all the same", () => {
+    const link = recordedPlayContext(magic, {
+      ...session({ kind: "track", id: "yt:s" }, true),
+      startedFrom: "link",
+    })!;
+    assert.deepEqual(link, { kind: "link", id: "yt:s" });
+    for (const kind of [link.kind, "recentSong"])
+      assert.deepEqual(recentlyPlayedContexts(plays([kind, "yt:s", "41", 900]), 12, true), [
+        {
+          kind: "song",
+          context: { kind: "song", id: "yt:s" },
+          trackId: "yt:s",
+          playedAt: 900,
+        },
+      ]);
+  });
+
   test("a DJ session records its plays as the DJ's", () => {
     assert.deepEqual(recordedPlayContext(magic, session({ kind: "dj", id: "55" })), {
       kind: "dj",

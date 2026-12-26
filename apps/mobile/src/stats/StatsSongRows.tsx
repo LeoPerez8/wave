@@ -62,12 +62,19 @@ export function StatsSongRows({ kind, songs }: StatsSongList<StatsSongEntry>) {
   const { fontScale } = useWindowDimensions();
   const items = useMemo(() => songs.map(({ item }) => item), [songs]);
   const places = usePositions(songs);
-  const context = useMemo(() => ({ kind: "stats", id: `songs-${kind}` }), [kind]);
+  const context = useMemo(() => ({ kind: "stats", id: `songs-${kind}` }) as const, [kind]);
   const listed = useListSelection({ items: songs, keyOf, target: rankedSongsTarget });
   const selection = useMemo(() => ({ ...listed, checkable: known }), [listed]);
   const song = useCallback(
     ({ item, reason }: StatsSongEntry) =>
-      mixedSongEntry(item, { detail: statsSongLine(reason, language) }, true),
+      mixedSongEntry(
+        item,
+        {
+          detail: statsSongLine(reason, language),
+          spokenDetail: statsSongLine(reason, language, "spoken"),
+        },
+        true,
+      ),
     [language],
   );
   const dislikes = kind === "skipped" && !listed.selecting;

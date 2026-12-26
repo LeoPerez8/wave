@@ -31,13 +31,31 @@ const songPlaysRow = (row: readonly unknown[]): StatsSongPlays => ({
   countedAt: JSON.parse(row[4] as string) as number[],
 });
 
-/** A play that ended by itself or by the listener: neither one still going on, whatever is on record
- * for it, nor an interrupted one. */
-const ENDED = sql`NOT ongoing AND end_reason <> 'interrupted'`;
+/** How soon after a skip a play of the same song is that song started again. */
+const RESTART_MS = 60_000;
+
+/**
+ * Whether a skipped play was the song started again (Previous, a seek to its start): Wave's next
+ * play is of the same song, at once.
+ */
+const RESTARTED = sql`coalesce(song_id = (
+  SELECT CASE WHEN following.started_at <=
+      play_events.started_at + play_events.listened_ms + ${RESTART_MS} THEN following.song_id END
+  FROM play_events AS following
+  WHERE following.started_at > play_events.started_at AND following.imported_from IS NULL
+  ORDER BY following.started_at LIMIT 1), 0)`;
+
+/**
+ * Whether a row of `play_events` ended by itself or by the listener, for the shares of plays
+ * skipped and finished: neither one still going on, whatever is on record for it, nor an
+ * interrupted one, nor one the listener started again.
+ */
+export const endedSql = sql`(NOT ongoing AND end_reason <> 'interrupted'
+  AND NOT (end_reason = 'skipped' AND ${RESTARTED}))`;
 
 /** How many of a group's plays ended, and how many of those were skipped (Core's `EndedPlays`). */
-export const endedPlaysSql = sql`count(*) FILTER (WHERE ${ENDED}) AS "ended",
-  count(*) FILTER (WHERE ${ENDED} AND end_reason = 'skipped') AS "skipped"`;
+export const endedPlaysSql = sql`count(*) FILTER (WHERE ${endedSql}) AS "ended",
+  count(*) FILTER (WHERE end_reason = 'skipped' AND ${endedSql}) AS "skipped"`;
 
 /**
  * Each song's plays within [window] as Core's `statsSongLists` reads them, in no order: Wave's
@@ -48,7 +66,7 @@ export const statsSongPlays = (db: LibraryDatabase, window: StatsWindow): StatsS
     db,
     sql`SELECT song_id,
         ${endedPlaysSql},
-        count(*) FILTER (WHERE ${ENDED} AND end_reason = 'completed'),
+        count(*) FILTER (WHERE end_reason = 'completed' AND NOT ongoing),
         json_group_array(started_at) FILTER (WHERE counted)
       FROM play_events
       WHERE started_at BETWEEN ${window.from ?? 0} AND ${window.to}

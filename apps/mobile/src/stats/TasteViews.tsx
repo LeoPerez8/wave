@@ -1,6 +1,7 @@
 import {
   chartShade,
   genreFamilyName,
+  RADIUS,
   statsDeviceLine,
   type PlaysByDecade,
   type StatsGenreMonths,
@@ -105,7 +106,11 @@ export function GenreMonths({ genres }: { genres: StatsGenreMonths }) {
                 share === 0 ? null : (
                   <View
                     key={parts[part]!.name}
-                    style={{ flex: share, borderRadius: 2, backgroundColor: parts[part]!.colour }}
+                    style={{
+                      flex: share,
+                      borderRadius: RADIUS.badge,
+                      backgroundColor: parts[part]!.colour,
+                    }}
                   />
                 ),
               )}

@@ -115,7 +115,7 @@ describe("A disliked song in a running Magic Queue", () => {
     [song("s1", ["Seed Artist"])],
     { id: "m1", random: () => 0 },
   )!.session;
-  const context = { kind: MAGIC_QUEUE_CONTEXT, id: "m1" };
+  const context = { kind: MAGIC_QUEUE_CONTEXT, id: "m1" } as const;
   const run = (state: QueueState, ...commands: QueueCommand[]): QueueState =>
     commands.reduce((current, command) => reduceQueue(current, command).state, state);
   const show = (state: QueueState): string =>

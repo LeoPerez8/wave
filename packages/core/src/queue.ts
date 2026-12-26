@@ -7,6 +7,7 @@
  * entries. The app pushes the resulting ordered list to the native player.
  */
 
+import type { PlayContextKind } from "./playEvents.ts";
 import { streamedTrackId } from "./ytQueue.ts";
 import { isRecord } from "./storedJson.ts";
 
@@ -14,7 +15,7 @@ export type RepeatMode = "off" | "all" | "one";
 
 /** Where the context entries came from, e.g. `{ kind: "album", id: "12" }`. */
 export interface QueueContext {
-  readonly kind: string;
+  readonly kind: PlayContextKind;
   readonly id: string | null;
 }
 
@@ -1913,7 +1914,8 @@ const parseContext = (value: unknown): QueueContext | null | undefined => {
   if (!isRecord(value) || typeof value["kind"] !== "string") return undefined;
   const id = value["id"];
   if (id !== null && typeof id !== "string") return undefined;
-  return { kind: value["kind"], id };
+  // A kind another version of Wave saved is kept as it is.
+  return { kind: value["kind"] as PlayContextKind, id };
 };
 
 const parseEntry = (value: unknown, nextKey: number): QueueEntry | null => {
