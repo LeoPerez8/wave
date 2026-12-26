@@ -250,6 +250,10 @@ const statsSeeAllHref = (ranking: StatsRanking, period: StatsPeriod) =>
 export const openStatsSeeAll = (ranking: StatsRanking, period: StatsPeriod): void =>
   router.push(statsSeeAllHref(ranking, period));
 
+/** Listening History, opened at the play [id] (Go to this moment). */
+export const openHistoryAt = (id: number): void =>
+  router.push({ pathname: "/settings/history", params: { at: String(id) } });
+
 /** A Recap's stories, full screen over everything (read back with Core's `parseRecapId`). */
 const recapHref = (period: RecapPeriod) => `/recap/${recapId(period)}` as const;
 export const openRecap = (period: RecapPeriod): void => router.push(recapHref(period));

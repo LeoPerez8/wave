@@ -120,6 +120,7 @@ export const make = Effect.gen(function* () {
         return lyricsAndGenreLookupsEnabled();
       }),
     ),
+    listening: (period) => Effect.suspend(() => store.statsListening(period, Date.now())),
     artist: (artistId, strings) => artistListeningStats(store, artistId, strings),
     recaps: (now, between) =>
       readRecapAvailability(store, keptRecapPages, now, between).pipe(

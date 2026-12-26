@@ -9,6 +9,7 @@ import {
   type HomeRecap,
   type RecapPeriod,
   type RecapGenre,
+  type StatsListeningInput,
   type StatsPeriod,
 } from "@wave/core";
 import * as Effect from "effect/Effect";
@@ -260,17 +261,25 @@ export const useTopGenres = (period: StatsPeriod): readonly RecapGenre[] | undef
     useLibraryQuery<readonly RecapGenre[] | undefined>(topGenresQuery(period), undefined),
   );
 
+const listeningQuery = (period: StatsPeriod): LibraryQuery<StatsListeningInput> =>
+  statsQuery(`stats:listening:${period}`, (stats) => stats.listening(period));
+
+/** The period's total and time listened (Core's `statsListening` words them). */
+export const useStatsListening = (period: StatsPeriod): StatsListeningInput | undefined =>
+  useLastShown(useLibraryQuery<StatsListeningInput | undefined>(listeningQuery(period), undefined));
+
 /** The period Stats opens on. */
 export const STATS_OPENING_PERIOD: StatsPeriod = "month";
 
 /**
  * What Stats and its See all open on, kept in memory from startup (`readyScreens.ts`, #1352):
- * the opening period's rankings, their See all lists and its genres. Seven queries, each re-read
+ * the opening period's total, rankings, their See all lists and its genres. Eight queries, each re-read
  * on a counted play; the other periods are read when chosen.
  */
 export const statsOpeningQueries = (): readonly LibraryQuery<unknown>[] => {
   const period = STATS_OPENING_PERIOD;
   return [
+    listeningQuery(period),
     rankingQuery("topSongs", period, STATS_TOP, readTopSongs),
     rankingQuery("topAlbums", period, STATS_TOP, readTopAlbums),
     rankingQuery("topArtists", period, STATS_TOP, readTopArtists),

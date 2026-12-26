@@ -15,12 +15,14 @@ import { openStatsSeeAll } from "@/library/routes";
 import {
   STATS_OPENING_PERIOD,
   useRecaps,
+  useStatsListening,
   useTopAlbums,
   useTopArtists,
   useTopGenres,
   useTopSongs,
 } from "@/stats/hooks";
 import { GenrePodium } from "@/stats/GenrePodium";
+import { StatsTotal } from "@/stats/StatsTotal";
 import {
   NothingPlayed,
   PeriodTabs,
@@ -42,6 +44,7 @@ const STATS_SECTION_ESTIMATE = grid.row * 3;
 export default function StatsScreen() {
   const { strings } = useLocalisation();
   const [period, setPeriod] = useState<StatsPeriod>(STATS_OPENING_PERIOD);
+  const listening = useStatsListening(period);
   const topSongs = useTopSongs(period);
   useScreenContent(topSongs !== undefined);
   const topAlbums = useTopAlbums(period);
@@ -67,6 +70,7 @@ export default function StatsScreen() {
             </TitledSection>
           )}
           <PeriodTabs period={period} onChange={setPeriod} />
+          <StatsTotal listening={listening} />
           {topSongs !== undefined && topSongs.length === 0 && <NothingPlayed period={period} />}
           {topSongs !== undefined && topSongs.length > 0 && (
             <TitledSection
