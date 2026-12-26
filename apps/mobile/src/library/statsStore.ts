@@ -12,6 +12,7 @@ import {
   type StatsListeningInput,
   type StatsPeriod,
   type StatsWindow,
+  type TrackRef,
 } from "@wave/core";
 import {
   playedTotalsRead,
@@ -43,6 +44,7 @@ import {
   type ArtistPlays,
 } from "@wave/client/db/stats";
 import { statsListeningInput } from "@wave/client/db/statsListening";
+import { rankedSongArtistsRead } from "@wave/client/db/statsGenreArtists";
 import {
   LIBRARY_READ_REPLAY,
   PLAY_TOTALS_FALLBACK,
@@ -107,6 +109,11 @@ export interface StatsStore {
   readonly playedArtistTotals: (
     window: StatsWindow,
     limit?: number,
+  ) => Effect.Effect<PlayedEntityTotals["artists"], LibraryStoreError>;
+  /** The artists of the ranked songs [songs] alone, by their counted plays within [window]. */
+  readonly rankedSongArtists: (
+    window: StatsWindow,
+    songs: readonly TrackRef[],
   ) => Effect.Effect<PlayedEntityTotals["artists"], LibraryStoreError>;
   /** What the owner keeps (Library songs and playlists), for a light listener's follow suggestions. */
   readonly keptArtistSongs: Effect.Effect<KeptSongs<PlayedArtist>, LibraryStoreError>;
@@ -275,6 +282,16 @@ export const statsStore = ({
     playedArtistTotals: (window, limit) =>
       Effect.map(
         memoizedPlayedTotals(window, { albums: 0, artists: limit }),
+        (totals) => totals.artists,
+      ),
+    rankedSongArtists: (window, songs) =>
+      Effect.map(
+        attemptStepped(
+          "sum up the songs' artists",
+          PLAY_TOTALS_FALLBACK,
+          (db) => rankedSongArtistsRead(db, window, songs),
+          playedTotalsSteps,
+        ),
         (totals) => totals.artists,
       ),
     keptArtistSongs: attempt("read the artists of kept songs", (db) => keptArtistSongs(db)),

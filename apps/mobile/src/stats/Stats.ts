@@ -16,6 +16,7 @@ import type { RecapHistoryVersion } from "./recapAvailability";
 
 import type { LibraryStoreError } from "@/library/LibraryStore";
 import type { LoadedRecap } from "@wave/client/db/recapStories";
+import type { StatsGenrePage } from "@wave/client/db/statsGenreQuery";
 import type { Ranked, StatsSong } from "@wave/client/db/statsQueries";
 
 import { make } from "./statsLive";
@@ -60,6 +61,11 @@ export class Stats extends Context.Service<
     readonly listening: (
       period: StatsPeriod,
     ) => Effect.Effect<StatsListeningInput, LibraryStoreError>;
+    /** The genre family [key]'s page over [period]; null when none of its songs was played. */
+    readonly genre: (
+      key: string,
+      period: StatsPeriod,
+    ) => Effect.Effect<StatsGenrePage | null, LibraryStoreError>;
     /**
      * The artist page's stats block over all time, over the songs whose credit
      * names the artist (a collaboration counts for each of its artists),
