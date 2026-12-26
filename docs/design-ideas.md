@@ -329,20 +329,20 @@ The owner opened 2.44.0 and couldn't find the new pages, four rows at the very e
 ## Round 9 (2026-12-26, a shorter Home)
 
 Home has 17 configurable sections. The first question for each is what the listener
-can do here that they cannot do just above it. All 20 ideas await the owner's verdict.
+can do here that they cannot do just above it. The owner wants Community playlists removed from Home because it serves no purpose there. The remaining choices are pending.
 Some are alternatives. Keep existing arrangements until the owner opts in, including
 hidden sections and the order of people. Keep music playable in place.
 
 ### Fewer sections
 
-| ID  | Idea                              | What changes                                                                                                                  | Verdict |
-| --- | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ------- |
-| H01 | One Most played                   | Switch between Songs, Albums and Artists in place, as in Stats. Keep each ranking intact.                                     | Pending |
-| H02 | One Playlists shelf               | Switch between From your library, Made for you and Community. Omit empty sources and remember the last choice.                | Pending |
-| H03 | One orbit at a time               | Pick yourself or another person by photo above nine songs. Name whose taste will guide playback and keep Play orbit separate. | Pending |
-| H04 | One place for new albums          | Switch between releases by followed artists and recent Library additions. Keep release dates distinct from dates added.       | Pending |
-| H05 | DJ beside Magic Queue             | Put a compact DJ launcher in the queue header. Keep the current DJ setup one tap away, even when the queue has no picks.      | Pending |
-| H06 | Artist mixes beside their artists | Offer the mix under its artist in Most played artists. Keep the standalone shelf available for mixes outside that ranking.    | Pending |
+| ID  | Idea                              | What changes                                                                                                                                             | Verdict |
+| --- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| H01 | One Most played                   | Switch between Songs, Albums and Artists in place, as in Stats. Keep each ranking intact.                                                                | Pending |
+| H02 | One Playlists shelf               | Switch between From your library and Made for you. Remove Community playlists from Home and its editor. Omit empty sources and remember the last choice. | Pending |
+| H03 | One orbit at a time               | Pick yourself or another person by photo above nine songs. Name whose taste will guide playback and keep Play orbit separate.                            | Pending |
+| H04 | One place for new albums          | Switch between releases by followed artists and recent Library additions. Keep release dates distinct from dates added.                                  | Pending |
+| H05 | DJ beside Magic Queue             | Put a compact DJ launcher in the queue header. Keep the current DJ setup one tap away, even when the queue has no picks.                                 | Pending |
+| H06 | Artist mixes beside their artists | Offer the mix under its artist in Most played artists. Keep the standalone shelf available for mixes outside that ranking.                               | Pending |
 
 ### Less repeated music
 
