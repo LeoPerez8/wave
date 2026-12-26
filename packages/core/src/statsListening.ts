@@ -1,7 +1,7 @@
 import { formatDate, formatDateParts, formatNumber } from "./formatting.ts";
 import { catalogueOf, type AppLanguage } from "./localisation.ts";
 import type { StatsPeriod } from "./stats.ts";
-import { listDuration } from "./time.ts";
+import { bare, lengths } from "./statsWords.ts";
 
 /** A local calendar day, month or year: a bar of Stats' chart of time listened. */
 export interface ListeningSpan {
@@ -120,9 +120,6 @@ const spanName = (period: StatsPeriod, start: number, language: AppLanguage): st
   }
 };
 
-/** Short names without the full stop Portuguese ends them with: they stand alone. */
-const bare = (name: string | undefined): string => (name ?? "").replace(".", "");
-
 /** The month [start] falls in as its first letter, under a chart of months. */
 export const monthInitial = (start: number, language: AppLanguage): string =>
   formatDate(language, start, { month: "long" }).charAt(0).toUpperCase();
@@ -147,15 +144,6 @@ const axisOf = (
     case "all":
       return spans.map(({ start }) => String(new Date(start).getFullYear()));
   }
-};
-
-const lengths = (language: AppLanguage) => {
-  const { minutes, hours, minutesSpoken, hoursSpoken } = catalogueOf(language).library;
-  return {
-    shown: (ms: number) => listDuration(ms, { minutes, hours }) ?? minutes(0),
-    spoken: (ms: number) =>
-      listDuration(ms, { minutes: minutesSpoken, hours: hoursSpoken }) ?? minutesSpoken(0),
-  };
 };
 
 /**
