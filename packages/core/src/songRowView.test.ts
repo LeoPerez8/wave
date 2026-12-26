@@ -703,3 +703,16 @@ test("a row's shape is its recycle pool and whether it's one line, as its view s
     { recycleType: "queueSong", oneLine: false },
   );
 });
+
+test("a Stats list's line takes the credit's place and the length's, and TalkBack says both", () => {
+  const view = songRowView(
+    { kind: "library", song: librarySong },
+    { detail: "Skipped 9 of 11 times" },
+  );
+  assert.equal(view.secondLine, "Skipped 9 of 11 times");
+  assert.equal(view.trailingText, "");
+  assert.equal(
+    view.accessibilityLabel,
+    "One More Time, Daft Punk, Skipped 9 of 11 times, downloaded",
+  );
+});

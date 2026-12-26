@@ -14,6 +14,8 @@ const UNAVAILABLE_PICTURE = { opacity: DISABLED_COVER_OPACITY } as const;
 type Props = {
   title: string;
   detail: string;
+  /** What a screen reader says for [detail], when it reads badly aloud ("5×"). */
+  spokenDetail?: string | undefined;
   leading?: ReactNode;
   onPress: () => void;
   onLongPress?: (() => void) | undefined;
@@ -28,6 +30,7 @@ type Props = {
 export function UnavailableRow({
   title,
   detail,
+  spokenDetail = detail,
   leading,
   onPress,
   onLongPress,
@@ -42,7 +45,7 @@ export function UnavailableRow({
   return (
     <Press
       accessibilityRole={selecting ? "checkbox" : "button"}
-      accessibilityLabel={`${title}, ${detail}`}
+      accessibilityLabel={`${title}, ${spokenDetail}`}
       accessibilityState={
         selecting ? { checked, disabled: unavailable } : { disabled: unavailable }
       }
