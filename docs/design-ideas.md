@@ -281,6 +281,34 @@ Eight mock-ups over three rounds, for a Genres list that grew long once songs ha
 | Families as shelves                                    | Rejected         |                                                                                                  |
 | Big letters                                            | Rejected         |                                                                                                  |
 
+## Stats (2026-12-25, spec #2903)
+
+Accepted together, with their screens approved on the canvas. #91, the period's total, was accepted before.
+
+| Idea                                                         | Verdict          | Notes                                                                                      |
+| ------------------------------------------------------------ | ---------------- | ------------------------------------------------------------------------------------------ |
+| Bars of time listened under the period's total               | Accepted (#2905) | A tap opens Listening History there.                                                       |
+| A genre's bar opens its songs and artists                    | Accepted (#2906) | Replaces "no tap action" on Genres.                                                        |
+| A stats page for each song                                   | Accepted (#2907) | Opened by a Stats button in Song Details, not a new menu row.                              |
+| Songs: most skipped, with Dislike                            | Accepted (#2908) |                                                                                            |
+| Songs: heard to the end                                      | Accepted (#2908) |                                                                                            |
+| Songs: on repeat                                             | Accepted (#2908) |                                                                                            |
+| Songs: played a lot, then dropped                            | Accepted (#2908) |                                                                                            |
+| Songs: personal classics                                     | Accepted (#2908) |                                                                                            |
+| Habits: a map of weekday by hour                             | Accepted (#2910) |                                                                                            |
+| Habits: a calendar of the year                               | Accepted (#2910) |                                                                                            |
+| Habits: days in a row with music                             | Accepted (#2911) |                                                                                            |
+| Habits: records                                              | Accepted (#2911) |                                                                                            |
+| Habits: top songs of each part of the day                    | Accepted (#2911) |                                                                                            |
+| Discovery: how much was new                                  | Accepted (#2909) |                                                                                            |
+| Discovery: artists discovered, and the song that led to each | Accepted (#2909) |                                                                                            |
+| Discovery: where plays come from, with the share skipped     | Accepted (#2909) | It also measures Wave's goal, by source.                                                   |
+| Taste and Library: genres month by month                     | Accepted (#2913) |                                                                                            |
+| Taste and Library: plays by decade of release                | Accepted (#2912) |                                                                                            |
+| Taste and Library: a musical age                             | Accepted (#2912) | Just the number, with no sentence. The owner chose the 18-year curve among those compared. |
+| Taste and Library: how much of the Library was heard         | Accepted (#2913) | With what was never played, to play it.                                                    |
+| Taste and Library: the phone, the car and the computer       | Accepted (#2913) |                                                                                            |
+
 ## Ideas from @LeoPerez8 (2026-12-20, pending evaluation)
 
 - Automatically sync liked songs and playlists with YouTube Music.

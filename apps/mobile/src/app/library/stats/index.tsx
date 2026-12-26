@@ -6,7 +6,7 @@ import type { StatsPeriod } from "@wave/core";
 import { useState } from "react";
 import { View } from "react-native";
 
-import { grid } from "@/catalog/grid";
+import { CELL, grid } from "@/catalog/grid";
 import { TitledSection } from "@/catalog/TitledSection";
 import { useChromeInset } from "@/chrome/chrome";
 import { ScreenHeader } from "@/components/ScreenHeader";
@@ -69,7 +69,9 @@ export default function StatsScreen() {
               <RecapsRow recaps={recaps} />
             </TitledSection>
           )}
-          <PeriodTabs period={period} onChange={setPeriod} />
+          <View style={{ marginTop: CELL * 2 }}>
+            <PeriodTabs period={period} onChange={setPeriod} />
+          </View>
           <StatsTotal listening={listening} />
           {topSongs !== undefined && topSongs.length === 0 && <NothingPlayed period={period} />}
           {topSongs !== undefined && topSongs.length > 0 && (
