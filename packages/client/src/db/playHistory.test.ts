@@ -428,6 +428,14 @@ describe("The ongoing play", () => {
 });
 
 describe("Play source", () => {
+  test("the first checkpoint can credit a late car connection without another play (#2965)", () => {
+    const track = addTrack(db, { title: "Car connection" });
+    const id = recordPlay(db, play(track, 1_000, { listenedMs: 0, counted: false }));
+    updatePlay(db, id, play(track, 1_000, { source: "auto", listenedMs: 20_000 }));
+    assert.equal(latestPlay(db)?.play.source, "auto");
+    assert.equal(trackPlayTotals(db, { from: null, to: 100_000 })[0]?.countedPlays, 1);
+  });
+
   test("a play is recorded with where it was started from", () => {
     const track = addTrack(db, { title: "In the car" });
     const id = recordPlay(db, play(track, 1_000, { source: "auto" }));

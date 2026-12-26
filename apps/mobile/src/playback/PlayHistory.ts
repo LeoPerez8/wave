@@ -30,7 +30,7 @@ import { LibraryStore } from "@/library/LibraryStore";
 import { withSyncLibraryReads } from "@/library/syncLibraryReads";
 import { ytMusicEnabled } from "@/settings/ytMusic";
 
-import { Player, playbackState, positionState, type PlaybackState } from "./Player";
+import { Player, autoState, playbackState, positionState, type PlaybackState } from "./Player";
 import { observePlayCheckpoints } from "@wave/client/playCheckpoints";
 import { magicSession } from "./magicSessionStore";
 import { queuePickup, queueSource, queueState } from "./Queue";
@@ -165,6 +165,7 @@ const trackFor = (key: string): PlayTrack | null => {
   const queue = queueState.get();
   const entry = queue.entries.find((candidate) => candidate.key === key);
   if (entry === undefined) return null;
+  const auto = autoState.get();
   return {
     trackId: entry.trackId,
     context: entry.party
@@ -172,7 +173,7 @@ const trackFor = (key: string): PlayTrack | null => {
       : entry.contextIndex === null
         ? null
         : recordedPlayContext(queue.context, magicSession.get()),
-    source: queueSource.get(),
+    source: auto === null ? queueSource.get() : auto.carConnected ? "auto" : "phone",
   };
 };
 
@@ -217,6 +218,16 @@ export const layer = Layer.effectDiscard(
     let waiting: { readonly key: string; readonly signals: (() => void)[] } | null = null;
     // The player's report standing as it moved on, by the item each report brings anew.
     let movedFrom: PositionItem = null;
+    // The service can report the car just after sound starts. Correct the open row only
+    // while it is playing and has yet to count. Never move a finished play or the outgoing fade.
+    const creditCar = (): void => {
+      const play = tracker.play;
+      if (!play || play.source !== "phone" || play.playingSince === null) return;
+      if (!autoState.get()?.carConnected || playSoFar(tracker, Date.now())?.counted) return;
+      tracker = { ...tracker, play: { ...play, source: "auto" } };
+      playTracker.set(tracker);
+    };
+
     const saveProgress = (): void => {
       const at = Date.now();
       for (const play of [playSoFar(tracker, at), fadingPlaySoFar(tracker, at)]) {
@@ -340,7 +351,10 @@ export const layer = Layer.effectDiscard(
       feed(signal);
       const pausedOrResumed = wasPlaying !== state.isPlaying;
       wasPlaying = state.isPlaying;
-      if (pausedOrResumed) saveProgress();
+      if (pausedOrResumed) {
+        if (state.isPlaying) creditCar();
+        saveProgress();
+      }
     };
 
     const onPlaybackState = (): void => {
@@ -401,6 +415,7 @@ export const layer = Layer.effectDiscard(
 
     yield* Effect.acquireRelease(
       Effect.sync(() => {
+        const unsubscribeAuto = autoState.subscribe(creditCar);
         const unsubscribe = playbackState.subscribe(onPlaybackState);
         const unsubscribeStalled = leavingStalledEntry.subscribe(onPlaybackState);
         const appState = AppState.addEventListener("change", (next) => {
@@ -415,6 +430,7 @@ export const layer = Layer.effectDiscard(
           stopCheckpoints();
           appState.remove();
           unsubscribe();
+          unsubscribeAuto();
           unsubscribeStalled();
           unsubscribePickedUp();
         };

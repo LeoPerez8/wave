@@ -1,5 +1,5 @@
-import { WavePlayer, type AutoLyricsEvent } from "@/native/wavePlayer";
-import { positionState } from "@/playback/Player";
+import { WavePlayer } from "@/native/wavePlayer";
+import { autoState, positionState } from "@/playback/Player";
 import { queueState } from "@/playback/Queue";
 import { queueTracks } from "@/playback/queueTracks";
 import { readTrackLyrics } from "@/playback/trackLyrics";
@@ -27,15 +27,10 @@ export const startAutoLyrics = (): void => {
       WavePlayer.setAutoLyricsText(itemId, text).catch(() => undefined);
     },
   });
-  let reported = false;
-  WavePlayer.addListener("onAutoLyrics", (event: AutoLyricsEvent) => {
-    reported = true;
-    sync.setToggle(event);
-  });
-  WavePlayer.getAutoLyrics()
-    .then((toggle) => {
-      // An event that came first is newer.
-      if (!reported) sync.setToggle(toggle);
-    })
-    .catch(() => undefined);
+  const refresh = (): void => {
+    const toggle = autoState.get();
+    if (toggle !== null) sync.setToggle(toggle);
+  };
+  autoState.subscribe(refresh);
+  refresh();
 };

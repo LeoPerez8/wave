@@ -23,6 +23,7 @@ const loadPlayer = async (version = 33, os = "android") => {
     };
     export const WavePlayer = {
       addListener: () => ({ remove: () => {} }),
+      getAutoLyrics: async () => ({ on: false, carConnected: false }),
       getState: async () => ({
         status: "idle", isPlaying: false, playWhenReady: false, item: null,
         index: -1, positionMs: 0, durationMs: null, at: 0,
