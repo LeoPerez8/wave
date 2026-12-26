@@ -35,6 +35,7 @@ import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { router } from "@/lib/timingRouter";
 import { useScreenContent } from "@/lib/screenTiming";
+import { readAutoFixWeek, useAutoFixWeek } from "@/library/autoFix";
 import { ensureEntrySwaps, useEntrySwaps } from "@/library/entrySwaps";
 import { cancelFixSongs, useHealthFixedCount, useFixSongsRun } from "@/library/findLyricsAndGenre";
 import {
@@ -151,11 +152,13 @@ export function LibraryHealthPage() {
   const h = strings.libraryHealth;
   const count = useHealthCount();
   const fixed = useHealthFixedCount();
+  const alone = useAutoFixWeek();
   const bottomRoom = useListBottomRoom();
   useEffect(() => {
     ensureLibraryHealth();
     ensurePlaylistHealth();
     ensureEntrySwaps();
+    readAutoFixWeek();
   }, []);
   useScreenContent(true);
   const swaps = useEntrySwaps();
@@ -186,6 +189,11 @@ export function LibraryHealthPage() {
         <Text variant="footnote" tone="secondary">
           {h.fixedHere(fixed)}
         </Text>
+        {alone > 0 && (
+          <Text variant="footnote" tone="secondary">
+            {h.fixedAlone(alone)}
+          </Text>
+        )}
         <ShareBar percent={healthBarPercent(health, run)} />
         {health !== null && !lookupsOn && !allInOrder && (
           <View className="flex-row items-center" style={{ gap: CELL * 2, marginBottom: CELL }}>
@@ -255,11 +263,6 @@ export function LibraryHealthPage() {
       )}
       {!swapping && (run !== null || (health !== null && lookupsOn && toFix.length > 0)) && (
         <BottomAction>
-          {run === null && (
-            <Text variant="footnote" tone="secondary" className="mb-2">
-              {h.fixAllNote}
-            </Text>
-          )}
           <TextButton
             variant="pill"
             className="items-center"

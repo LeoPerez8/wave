@@ -298,6 +298,18 @@ const withV2 = async (): Promise<void> => {
   await withSwaps();
 };
 
+/** Songs Wave fixed on its own this week, over all those fixed on this device. */
+const withAutoFix = async (): Promise<void> => {
+  const { files } = await readyCount();
+  const { fixedFiles } = await import("@/library/findLyricsAndGenre");
+  fixedFiles.set(new Set(files.slice(0, 214).map((file) => file.path)));
+  const { autoFixWeek } = await import("@/library/autoFix");
+  // Opening the page reads the snapshot's own count, which is none.
+  const hold = () => autoFixWeek.set(12);
+  autoFixWeek.subscribe(hold);
+  hold();
+};
+
 export const LIBRARY_HEALTH_SCENARIOS: readonly UntargetedScenario[] = [
   scenario(
     "library-health",
@@ -532,6 +544,7 @@ export const LIBRARY_HEALTH_SCENARIOS: readonly UntargetedScenario[] = [
     "Swapped for You: the count, a note, then each swap newest first with its artist, playlist and Undo.",
     withSwaps,
   ),
+  scenario("library-health-auto", PAGE, "What Wave fixed on its own this week.", withAutoFix),
   scenario(
     "library-health-v2",
     PAGE,

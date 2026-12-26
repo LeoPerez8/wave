@@ -52,6 +52,7 @@ import { showToast } from "@/overlay/toast";
 import { WaveNative, connectivityNow, subscribeConnectivity } from "@/native/waveNative";
 import { downloadYtSongAndWait } from "@/ytmusic/YtDownloads";
 
+import { autoFixing } from "./autoFix";
 import { leaveLibrary } from "./deleteSongs";
 import { deleteFilesOrFailed } from "./fileDeletions";
 import { fixSongs, fixSongsRun, onFixSongsRunEnd, takeInstrumentals } from "./findLyricsAndGenre";
@@ -479,7 +480,8 @@ export const followLibraryHealth = (): void => {
   following = true;
   onScanFinished(() => void countWhenFree("scan", scanCountDue));
   onLibraryChange((change) => {
-    switch (healthAfterChange(change, fixSongsRun.get().status === "running")) {
+    const fixing = fixSongsRun.get().status === "running" || autoFixing();
+    switch (healthAfterChange(change, fixing)) {
       case "count":
         countAfterDownloads();
         break;

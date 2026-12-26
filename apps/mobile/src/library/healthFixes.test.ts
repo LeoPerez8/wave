@@ -19,7 +19,10 @@ test("Health retries a miss once and counts a successful file once across runs",
       return Result.succeed({songs: known.songs, continuation: null});
     }});
     export const withSearchTurn = (_asker, _query, answer) => answer;
-    export const LibraryStore = Effect.succeed({albumMates: () => Effect.succeed({years: known.years, alone: known.alone}), confirmedGenre: ({path, lookUp, edited}) => {
+    export const kept = [];
+    export const LibraryStore = Effect.succeed({keepFixAttempts: ({path, attempts}) => Effect.sync(() => {
+      kept.push([path, attempts[0].rules, ...attempts.map(({problem}) => problem)]);
+    }), albumMates: () => Effect.succeed({years: known.years, alone: known.alone}), confirmedGenre: ({path, lookUp, edited}) => {
       decided.asked.push([path, lookUp()]);
       edited({trackIds: decided.edited, videoIds: decided.edited.map(String)});
       return Effect.succeed(decided.down ? {ok: false} : {ok: true, value: decided.genre});
@@ -48,10 +51,11 @@ test("Health retries a miss once and counts a successful file once across runs",
     export const lyricsAndGenreLookupsEnabled = () => true;
     export const leaveNowPlayingFor = (go) => go();
     export const libraryEdited = (ids) => { if (ids) announced.push(ids); }, streamedGenresEdited = () => announced.push("streams"), songsFilledIn = () => {}, toIndexedArtwork = () => {}, toIndexedTrack = () => {}, publishSavedStars = () => {}, lyricsWritten = () => {};
-    export const writtenGenres = [];
+    export const writtenGenres = [], written = [];
     export const WaveNative = {writeLyricsAndGenre:async(path,lyrics,genre,track,disc,year,advisory,release)=>{
       if(track||year) places.push(release ? [track,year,release.album,release.albumArtist] : [track,year]);
       if(genre) writtenGenres.push(genre);
+      written.push({path, lyrics, genre, track, year, release});
       return {track:null,lyrics:"tags",genre:genre?"tags":"none",trackNumber:"none",year:"none",explicit:"none"};
     }};
   `);
@@ -269,6 +273,14 @@ test("Health retries a miss once and counts a successful file once across runs",
   await api.fixSongs([{ ...lost, path: "menu.mp3" }]);
   assert.deepEqual(places, []);
   known.alone = true;
+  // On its own, Wave only fills: the song a Library Health run moved above stays on its album.
+  const { fixSongAlone } = (await import(lookup)) as typeof import("./lyricsAndGenre.ts");
+  const alone = (track: Parameters<typeof fixSongAlone>[0]) =>
+    Effect.runPromise(
+      fixSongAlone(track) as unknown as Parameters<typeof Effect.runPromise>[0],
+    ) as Promise<import("./autoFixRun.ts").SongFix>;
+  assert.equal((await alone({ ...lost, path: "stays.mp3" })).outcome.kind, "notFound");
+  assert.deepEqual(places, []);
   known.songs = [];
   known.searched.length = 1;
   known.down = true;
@@ -294,4 +306,54 @@ test("Health retries a miss once and counts a successful file once across runs",
   await api.fixSongs([{ ...song, path: "wordless.mp3" }], "health");
   assert.deepEqual([...api.takeInstrumentals()], ["wordless.mp3"]);
   assert.deepEqual([...api.takeInstrumentals()], []);
+  // Each run keeps what it looked up, a plain one by its narrower search; a miss is kept too, and
+  // a lookup no service answered isn't.
+  const { kept, written } = (await import(boundary)) as unknown as {
+    kept: [string, number, ...string[]][];
+    written: { path: string; lyrics: unknown; genre: unknown; year: unknown; release: unknown }[];
+  };
+  const keptOf = (path: string) => kept.filter(([file]) => file === path);
+  assert.deepEqual(keptOf("1.mp3"), [
+    ["1.mp3", 1, "lyrics"],
+    ["1.mp3", 1, "lyrics"],
+  ]);
+  assert.deepEqual(keptOf("2.mp3"), [["2.mp3", 0, "lyrics"]]);
+  assert.deepEqual(keptOf("yt3.mp3"), [["yt3.mp3", 0, "place"]], "LRCLIB was down");
+  assert.deepEqual(keptOf("7.mp3"), [], "no genre source answered");
+  assert.deepEqual(keptOf("down.mp3"), [], "the album search failed");
+  assert.deepEqual(keptOf("rests.mp3"), [], "the album search was resting");
+
+  // On its own, Wave writes only what is empty and tells the file to keep its own.
+  written.length = 0;
+  t.mock.method(globalThis, "fetch", async () =>
+    Response.json([
+      {
+        trackName: "Song",
+        artistName: "Artist",
+        albumName: "Album",
+        duration: 200,
+        plainLyrics: "Words",
+      },
+    ]),
+  );
+  const filled = await alone({ ...song, path: "alone-lyrics.mp3" });
+  assert.equal(filled.outcome.kind, "updated");
+  assert.deepEqual(filled.answered, ["lyrics"]);
+  assert.deepEqual(
+    written.map(({ path, genre, year, release }) => [path, genre, year, release]),
+    [
+      [
+        "alone-lyrics.mp3",
+        null,
+        null,
+        { coverUrl: null, album: null, albumArtist: null, replaceCover: false, keepOwn: true },
+      ],
+    ],
+  );
+  written.length = 0;
+  t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 503 }));
+  const down = await alone({ ...song, path: "alone-down.mp3" });
+  assert.equal(down.outcome.kind, "failed");
+  assert.deepEqual(down.answered, []);
+  assert.deepEqual(written, []);
 });

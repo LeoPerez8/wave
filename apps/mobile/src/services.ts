@@ -11,6 +11,7 @@ import { afterFirstSettled } from "@/lib/backgroundWork";
 import { onSyncedSettingChange } from "@/lib/persistedSetting";
 import { LOOKS_KEY, onLookChange } from "@/settings/lookChanges";
 import { startBackgroundFill } from "@/library/backgroundFill";
+import { startAutoFix } from "@/library/autoFix";
 import { startOriginalSearch } from "@/library/originalSearch";
 import { LibraryStore } from "@/library/LibraryStore";
 
@@ -128,6 +129,9 @@ export const startServices = (by: ServicesStarter): void => {
   // It reads every playlist's music videos and searches after the fill: after the first screen.
   if (by === "app") afterFirstSettled("originalSearch", startOriginalSearch);
   else startOriginalSearch();
+  // It reads what Wave fixed this week, for Library Health, then waits: after the first screen.
+  if (by === "app") afterFirstSettled("autoFix", startAutoFix);
+  else startAutoFix();
   // It reads Library songs and streamed playlist entries: in the app, after the first screen.
   if (by === "app") afterFirstSettled("releaseDates", startReleaseDates);
   else startReleaseDates();

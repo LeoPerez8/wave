@@ -16,6 +16,7 @@ export const libraryHealthPtBr: typeof libraryHealthEn = {
   headerTotal: (total) => songs(total),
   fixedHere: (n) =>
     `${songs(n)} ${plural("pt-BR", n, { one: "corrigida", other: "corrigidas" })} neste aparelho`,
+  fixedAlone: (n) => `O Wave corrigiu ${songs(n)} sem você pedir nesta semana`,
   headerCounting: (total) => (total === null ? "Contando…" : `${songs(total)} · Contando…`),
   offline: "Sem conexão. Corrigir volta quando o celular estiver online.",
   problems: {
@@ -46,8 +47,6 @@ export const libraryHealthPtBr: typeof libraryHealthEn = {
     retry: "De novo",
   },
   fixAll: (n) => `Corrigir ${songs(n)}`,
-  fixAllNote:
-    "O Last.fm substitui gêneros até 2020. iTunes e Deezer só preenchem os ausentes. Capa, ano e número da faixa do Deezer, letra do LRCLIB.",
   cancel: "Cancelar",
   lookupsOff: "Corrigir precisa de Corrigir músicas online, desligado em Letras e tags.",
   turnOn: "Ligar",

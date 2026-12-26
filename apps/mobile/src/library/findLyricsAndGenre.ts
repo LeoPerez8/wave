@@ -10,12 +10,15 @@ import { soundDemand } from "@/dj/soundDemand";
  */
 import {
   describeTagLookups,
+  FIX_SEARCH_RULES,
+  PLAIN_FIX_SEARCH_RULES,
   libraryLookupProgress,
   readLibraryLookupSummary,
   writeLibraryLookupSummary,
   type LibraryLookupSummary,
   songsToFix,
   resumeFixSongs,
+  type FixProblem,
   type HealthRunEnd,
   type SongTagOutcome,
   tagLookupsToast,
@@ -47,8 +50,8 @@ type Result = { readonly title: string; readonly outcome: SongTagOutcome };
 
 const TAG = "WaveLookup";
 
-// A file can gain several tags over several runs. Keep its path once, locally.
-const fixedFiles = persistedSetting<ReadonlySet<string>>({
+/** The files fixed on this device: each path once, however many tags it gained. The canvas fills it. */
+export const fixedFiles = persistedSetting<ReadonlySet<string>>({
   key: "health.fixedFiles",
   read: (raw) => {
     try {
@@ -64,6 +67,12 @@ const fixedFiles = persistedSetting<ReadonlySet<string>>({
   persistDelayMs: 1500,
   persistMaxDelayMs: 5000,
 });
+
+/** Counts the file at [path] as fixed on this device: a Library Health run, or Wave on its own. */
+export const countFixedFile = (path: string): void => {
+  const files = fixedFiles.get();
+  if (!files.has(path)) fixedFiles.set(new Set(files).add(path));
+};
 
 export const useHealthFixedCount = () => fixedFiles.useValue().size;
 
@@ -161,6 +170,22 @@ const showProgress = (run: FixRun): void => {
 const left = (run: FixRun): number => run.previous.length + run.songs.length - run.results.length;
 
 /**
+ * Keeps what a run looked up of the file at [path], so Wave's own fixes don't look it up again
+ * soon. Only Library Health's search is as wide as theirs.
+ */
+const keepAttempts = (path: string, answered: readonly FixProblem[], health: boolean): void => {
+  if (answered.length === 0) return;
+  const rules = health ? FIX_SEARCH_RULES : PLAIN_FIX_SEARCH_RULES;
+  const at = Date.now();
+  const attempts = answered.map((problem) => ({ problem, at, rules }));
+  appRuntime
+    .runPromise(Effect.flatMap(LibraryStore, (store) => store.keepFixAttempts({ path, attempts })))
+    .catch((error: unknown) =>
+      appLog("warn", TAG, `Couldn't keep what Fix Songs looked up: ${String(error)}`),
+    );
+};
+
+/**
  * Runs Fix Song on the songs [run] hasn't done yet, collecting results. Songs
  * joining meanwhile wait for the next pass (`fixAll`).
  */
@@ -168,12 +193,11 @@ const pass = async (run: FixRun): Promise<RunOutcome> => {
   const exit = await appRuntime.runPromiseExit(
     fixEachSong(
       run.songs.slice(run.results.length - run.previous.length),
-      (song, outcome) => {
-        if (outcome.kind === "updated" && run.healthPaths.has(song.path)) {
-          const files = fixedFiles.get();
-          if (!files.has(song.path)) fixedFiles.set(new Set(files).add(song.path));
-        }
-        if (outcome.kind !== "failed" && outcome.instrumental && run.healthPaths.has(song.path))
+      (song, outcome, answered) => {
+        const health = run.healthPaths.has(song.path);
+        if (outcome.kind === "updated" && health) countFixedFile(song.path);
+        keepAttempts(song.path, answered, health);
+        if (outcome.kind !== "failed" && outcome.instrumental && health)
           instrumentals.add(song.path);
         run.results.push({ title: song.title, outcome });
         showProgress(run);

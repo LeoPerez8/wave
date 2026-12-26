@@ -261,6 +261,23 @@ class SongTagWriterTest {
   }
 
   @Test
+  fun keepingItsOwnAFilesLyricsAndGenreStayAndTheRestIsFilledIn() {
+    val file = copyOf("tagged.flac")
+    writer.write(file, lyrics = "Typed by hand", genre = "Shoegaze")
+    val report = writer.write(file, lyrics = NEW_LYRICS, genre = "Post-Rock", advisory = 1, keepOwn = true)
+    assertEquals(
+      TagWriteReport(LyricsDestination.NONE, TagDestination.NONE, explicit = TagDestination.TAGS),
+      report,
+    )
+    assertEquals(listOf("Typed by hand", "Shoegaze"), reader.read(file).let { listOf(it.lyrics, it.genre) })
+
+    val folder = Fixtures.libraryOf("tagged.opus" to "Song.opus")
+    val sidecar = File(folder, "Song.lrc").apply { writeText("[00:01.00]Old") }
+    writer.write(File(folder, "Song.opus"), lyrics = NEW_LYRICS, genre = null, keepOwn = true)
+    assertEquals("[00:01.00]Old", sidecar.readText())
+  }
+
+  @Test
   fun aSidecarIsNotCreatedForAFileThatTakesTags() {
     val file = copyOf("tagged.flac")
     writer.write(file, lyrics = NEW_LYRICS, genre = null)

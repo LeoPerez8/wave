@@ -1761,6 +1761,29 @@ export const trackGenreDecisions = sqliteTable(
   ],
 );
 
+/**
+ * The last time Fix Songs looked up each problem of a file (Core's `FixAttempt`), found or not, by
+ * a run started by hand or a batch of its own: a song not found rests before the same search is
+ * made again (Core's `autoFixesDue`). A lookup a service didn't answer isn't kept. This phone
+ * only, never synced.
+ */
+export const fixAttempts = sqliteTable(
+  "fix_attempts",
+  {
+    trackId: integer("track_id")
+      .notNull()
+      .references(() => tracks.id, { onDelete: "cascade" }),
+    problem: text("problem", { enum: ["cover", "genre", "lyrics", "place"] }).notNull(),
+    /** When it was looked up (ms since the epoch). */
+    lookedUpAt: integer("looked_up_at").notNull(),
+    /** The search rules it was looked up by (Core's `FIX_SEARCH_RULES`). */
+    rules: integer("rules").notNull(),
+    /** When Wave last filled it on its own; null when it never did. */
+    autoFilledAt: integer("auto_filled_at"),
+  },
+  (t) => [primaryKey({ columns: [t.trackId, t.problem] })],
+);
+
 /** One head and one tail per Library file. Smart Crossfade never syncs these. */
 export const beatEdges = sqliteTable(
   "beat_edges",

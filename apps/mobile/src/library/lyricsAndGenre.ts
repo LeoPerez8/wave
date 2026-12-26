@@ -25,6 +25,7 @@ import {
   fixServices,
   lookupsUnreachable,
   lookupFailureLine,
+  missingProblems,
   missingTags,
   settledTags,
   foundRelease,
@@ -47,6 +48,7 @@ import {
   type YtAlbumPlace,
   type YtReleasePlace,
   knownPages,
+  type FixProblem,
   type FoundLyrics,
   type FixSongsService,
   type FoundTags,
@@ -84,6 +86,7 @@ import {
 import { publishSavedStars } from "./libraryChanges";
 import { LibraryStore } from "./LibraryStore";
 
+import type { SongFix } from "./autoFixRun";
 import { lyricsWritten } from "./lyricsEdits";
 
 /** LRCLIB or Deezer couldn't be reached, or answered with something that isn't a result. */
@@ -128,9 +131,22 @@ export interface TaggableSong extends IndexedTags {
 /** A lookup (every request it makes) that takes longer than this has failed. */
 const LOOKUP_TIMEOUT = "30 seconds";
 
+/**
+ * How many requests each problem's lookups have lost so far: a song whose own lost one wasn't
+ * looked up to the end for it (`SongFix.answered`). Another song's loss at the same moment only
+ * means one more try.
+ */
+const lost: Record<FixProblem, number> = { cover: 0, genre: 0, lyrics: 0, place: 0 };
+const lose = (...problems: readonly FixProblem[]): void => {
+  for (const problem of problems) lost[problem] += 1;
+};
+
 const { findLyrics, findHealthLyrics, findDeezerTags } = createLookups(
   (...args) => fetch(...args),
-  (cause) => logLookupFailure("Deezer album tracklist lookup", "Deezer", cause),
+  (cause) => {
+    lose("place");
+    logLookupFailure("Deezer album tracklist lookup", "Deezer", cause);
+  },
 );
 
 /**
@@ -138,7 +154,7 @@ const { findLyrics, findHealthLyrics, findDeezerTags } = createLookups(
  * too long), logged with the service and the original error.
  */
 const settle = <A>(
-  service: LookupService,
+  service: FixSongsService,
   find: (signal: AbortSignal) => Promise<A>,
 ): Effect.Effect<TagLookup<A>> =>
   Effect.tryPromise(find).pipe(
@@ -146,6 +162,8 @@ const settle = <A>(
     Effect.match({
       onSuccess: (value): TagLookup<A> => ({ ok: true, value }),
       onFailure: (cause): TagLookup<A> => {
+        if (service === "LRCLIB") lose("lyrics");
+        else lose("cover", "place");
         logLookupFailure("Fix Song lookup", service, cause);
         return { ok: false };
       },
@@ -186,7 +204,7 @@ export const ytMusicLyrics = (videoId: string) =>
 
 /** Asks again after [first], spaced like songs are; what [first] found survives a miss or a failure. */
 const askAgain = <A>(
-  service: LookupService,
+  service: FixSongsService,
   first: TagLookup<A | null>,
   find: (signal: AbortSignal) => Promise<A | null>,
 ) =>
@@ -260,6 +278,12 @@ const albumSearches = knownPages<readonly YtArtistAlbum[]>(ALBUM_SEARCHES_KEPT);
 /** After an album search fails or gets no turn in time, songs go without one for this long. */
 const ALBUM_SEARCH_REST_MS = 5 * 60_000;
 let albumSearchRestUntil = 0;
+/** Whether album searches may be made now; a song that goes without one isn't looked up to the end. */
+const albumSearchesOpen = (): boolean => {
+  if (Date.now() >= albumSearchRestUntil) return true;
+  lose("place");
+  return false;
+};
 
 /** What YouTube Music answers a [search] for [query] that takes its turn; a failure starts the rest. */
 const searched = <A, E extends { readonly reason: YtMusicError["reason"] }>(
@@ -299,6 +323,7 @@ const orNone = <A, B>(what: string, none: B, read: Effect.Effect<A, unknown>) =>
     Effect.timeout(LOOKUP_TIMEOUT),
     Effect.catch((cause) =>
       Effect.sync(() => {
+        lose("place");
         logLookupFailure(what, "YT Music", cause);
         return none;
       }),
@@ -405,7 +430,7 @@ const knownPlace = (song: TaggableSong, lookup: SongLookup, health: boolean) =>
       if (own !== null) known = { ...known, own: own.release };
       if (own?.place) add(own.place, NO_PLACE);
     }
-    if (health && lookup.album !== null && lacking() && Date.now() >= albumSearchRestUntil) {
+    if (health && lookup.album !== null && lacking() && albumSearchesOpen()) {
       const found = yield* albumSearchPlace(lookup);
       add(found, found);
       known = { ...known, listing: found.listing };
@@ -508,13 +533,15 @@ const NOTHING_WRITTEN: TagWriteReport = {
  * fill-in noting it changed the file (`fillInLyricsAndGenre`). A failure is logged with
  * why (Core's `tagWriteFailureLine`: the step, the file, the song's [origin]
  * and the native exception); an index update failing is logged and left to
- * the next scan.
+ * the next scan. With [keepOwn], lyrics or a genre the file turns out to have (tagged by another
+ * app since the last scan) stay too.
  */
 export const writeLyricsAndGenre = (
   path: string,
   found: FoundTags,
   origin: TagWriteOrigin,
   announce: (trackIds?: readonly number[]) => void = libraryEdited,
+  keepOwn = false,
 ): Effect.Effect<TagWriteReport, TagWriteFailed, LibraryStore> =>
   Effect.gen(function* () {
     const { lyrics, genre, trackNumber, discNumber, year } = found;
@@ -543,9 +570,16 @@ export const writeLyricsAndGenre = (
           trackNumber === null ? null : discNumber,
           year,
           advisory,
-          coverUrl === null && album === null
+          coverUrl === null && album === null && !keepOwn
             ? null
-            : { coverUrl, album, albumArtist, replaceCover: found.replaceCover === true },
+            : {
+                coverUrl,
+                album,
+                albumArtist,
+                replaceCover: found.replaceCover === true,
+                // Only when asked: an APK from before it knows no such field.
+                ...(keepOwn ? { keepOwn } : {}),
+              },
         ),
       catch: (cause) => new TagWriteFailed({ cause, step: null, file: null }),
     });
@@ -557,6 +591,7 @@ export const writeLyricsAndGenre = (
         file: { exists: fileExists, bytes: fileBytes },
       });
     }
+    if (written.coverMissed === true) lose("cover");
     if (written.lyrics !== "none") lyricsWritten(path);
     // The file has its new tags; the next scan brings the index up to date, as when saving it fails.
     if (written.reindexFailed != null)
@@ -673,6 +708,7 @@ const confirmedGenre = (
         return { ok: false } as const;
       }),
     ),
+    Effect.tap(({ ok }) => Effect.sync(() => (ok ? undefined : lose("genre")))),
   );
 
 /**
@@ -680,13 +716,30 @@ const confirmedGenre = (
  * `missingTags`), never replacing (unless Library Health moves the song to its album) lyrics, a genre, a track number, a year, an
  * explicit flag or a cover it has. A song with nothing missing (Core's `canFixSong`) makes no request. A
  * failure is an outcome (the file is left as it was; a failed write is logged
- * with the song's [origin]); only `LookupsOff` fails.
+ * with the song's [origin]); only `LookupsOff` fails. With [fillOnly] (Wave fixing on its own) the
+ * song never moves to another album, and whatever its file has stays.
  */
 const fixSong = (
   song: TaggableSong,
+  ...how: Parameters<typeof lookUpAndWrite> extends [unknown, ...infer Rest] ? Rest : never
+): Effect.Effect<SongFix, LookupsOff, LibraryStore> =>
+  Effect.suspend(() => {
+    const before = { ...lost };
+    return Effect.map(lookUpAndWrite(song, ...how), (outcome) => ({
+      outcome,
+      answered: missingProblems(song).filter((problem) => lost[problem] === before[problem]),
+    }));
+  });
+
+const lookUpAndWrite = (
+  song: TaggableSong,
   origin: TagWriteOrigin,
   announce: (trackIds?: readonly number[]) => void = libraryEdited,
-  { health = false, lookUpGenre = true }: { health?: boolean; lookUpGenre?: boolean } = {},
+  {
+    health = false,
+    lookUpGenre = true,
+    fillOnly = false,
+  }: { health?: boolean; lookUpGenre?: boolean; fillOnly?: boolean } = {},
 ): Effect.Effect<SongTagOutcome, LookupsOff, LibraryStore> =>
   Effect.gen(function* () {
     const lookup = canFixSong(song) ? songLookup(song) : null;
@@ -731,7 +784,7 @@ const fixSong = (
       !disputed.year &&
       lacksAlbumPlace(withPlace(song, answered)) &&
       ytMusicEnabled() &&
-      Date.now() >= albumSearchRestUntil
+      albumSearchesOpen()
     ) {
       // A number Deezer gave is its place on its own album: the song stays there.
       const listing = looked.trackNumber === null ? place.listing : "with";
@@ -740,7 +793,8 @@ const fixSong = (
         { ...place, listing },
         song.trackNumber || answered.trackNumber,
       );
-      if (found !== null) answered = withRelease(answered, found);
+      if (found !== null && !(fillOnly && found.album !== undefined))
+        answered = withRelease(answered, found);
     }
     if (
       health &&
@@ -752,7 +806,12 @@ const fixSong = (
     ) {
       // Only the file's own video. Never search for a similarly named upload.
       const lyrics = yield* ytMusicLyrics(song.videoId).pipe(
-        Effect.catch(() => Effect.succeed(null)),
+        Effect.catch(() =>
+          Effect.sync(() => {
+            lose("lyrics");
+            return null;
+          }),
+        ),
       );
       if (lyrics) answered = { ...answered, lyrics };
     }
@@ -771,7 +830,7 @@ const fixSong = (
       answered,
       health && song.genreReplacement ? { ...song, genre: null } : song,
     );
-    const written = yield* writeLyricsAndGenre(song.path, found, origin, announce);
+    const written = yield* writeLyricsAndGenre(song.path, found, origin, announce, fillOnly);
     const outcome = songTagOutcome(found, written);
     return answered.instrumental && answered.lyrics === null && outcome.kind !== "failed"
       ? { ...outcome, instrumental: true as const }
@@ -812,7 +871,7 @@ export const fillInLyricsAndGenre = (
   };
   // The song waits for this to show: the genre pass asks about its genre later.
   return fixSong(song, origin, noteWrite, { lookUpGenre: false }).pipe(
-    Effect.flatMap((outcome) =>
+    Effect.flatMap(({ outcome }) =>
       Effect.sync(() => {
         if (outcome.kind === "failed" && outcome.reason === "lookup")
           console.warn(`[wave] couldn't fill in ${song.path} (lookup)`);
@@ -834,6 +893,25 @@ export const fillInLyricsAndGenre = (
  */
 const SONG_MIN_MS = 400;
 
+/** [fix], taking no less than `SONG_MIN_MS`. */
+const spaced = <A, E, R>(fix: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
+  Effect.gen(function* () {
+    const startedAt = Date.now();
+    const done = yield* fix;
+    const spent = Date.now() - startedAt;
+    if (spent < SONG_MIN_MS) yield* Effect.sleep(SONG_MIN_MS - spent);
+    return done;
+  });
+
+/**
+ * Library Health's fix of one song as Wave makes it on its own, filling only what [song] (Core's
+ * `fillingOnly`) lacks.
+ */
+export const fixSongAlone = (
+  song: TaggableSong,
+): Effect.Effect<SongFix, LookupsOff, LibraryStore> =>
+  spaced(fixSong(song, "fixSong", undefined, { health: true, fillOnly: true }));
+
 /**
  * Fix Song on [songs], one after another, calling [onResult] as each is done.
  * Stops early (`unreachable`) when LRCLIB and Deezer can't be reached (Core's
@@ -841,18 +919,18 @@ const SONG_MIN_MS = 400;
  */
 export const fixEachSong = <S extends TaggableSong>(
   songs: readonly S[],
-  onResult: (song: S, outcome: SongTagOutcome) => void,
+  onResult: (song: S, outcome: SongTagOutcome, answered: SongFix["answered"]) => void,
   healthPaths?: ReadonlySet<string>,
 ): Effect.Effect<"done" | "unreachable", LookupsOff, LibraryStore> =>
   Effect.gen(function* () {
     const outcomes: SongTagOutcome[] = [];
     for (const song of songs) {
       const startedAt = Date.now();
-      const outcome = yield* fixSong(song, "fixSong", undefined, {
+      const { outcome, answered } = yield* fixSong(song, "fixSong", undefined, {
         health: healthPaths?.has(song.path) === true,
       });
       outcomes.push(outcome);
-      onResult(song, outcome);
+      onResult(song, outcome, answered);
       if (lookupsUnreachable(outcomes)) return "unreachable" as const;
       const spent = Date.now() - startedAt;
       if (spent < SONG_MIN_MS) yield* Effect.sleep(SONG_MIN_MS - spent);

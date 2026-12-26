@@ -5075,9 +5075,34 @@ export {
 } from "./snapshotSongs.ts";
 export type { SnapshotSong, SnapshotSongFind } from "./snapshotSongs.ts";
 export {
+  AUTO_FIX_MS,
+  AUTO_FIX_SONGS,
+  AUTO_FIX_WEEK_MS,
+  FIX_AGAIN_MS,
+  FIX_SEARCH_RULES,
+  PLAIN_FIX_SEARCH_RULES,
+  autoFixBlock,
+  autoFixLine,
+  autoFixesDue,
+  filledProblems,
+  fillingOnly,
+  missingProblems,
+} from "./autoFix.ts";
+export type {
+  AutoFixBatch,
+  AutoFixBlock,
+  AutoFixConditions,
+  AutoFixDue,
+  AutoFixEnd,
+  AutoFixSong,
+  FixAttempt,
+  FixProblem,
+} from "./autoFix.ts";
+export {
   HEALTH_PROBLEMS,
   ONLINE_PROBLEMS,
   bestCopy,
+  carryHealthMarks,
   duplicateGroupKey,
   copyFormat,
   coverAlbums,

@@ -115,6 +115,8 @@ class FoundReleaseRecord : Record {
   @Field val album: String? = null
   @Field val albumArtist: String? = null
   @Field val replaceCover: Boolean = false
+  /** Lyrics and a genre the file has stay too (`SongTagWriter.write`). */
+  @Field val keepOwn: Boolean = false
 }
 
 class FramingSquareRecord : Record {
@@ -414,6 +416,8 @@ class WaveNativeModule : Module() {
     }
 
     Function("connectivity") { connectivityToMap(AndroidConnectivity.cache(context).current) }
+    /** Whether the battery is charging, or full and plugged in: Wave fixes the Library on its own only then. */
+    Function("charging") { context.getSystemService(android.os.BatteryManager::class.java)?.isCharging == true }
 
     /** The system region's country code (Settings › Followed Artists › Country starts from it). */
     Function("phoneCountry") { android.content.res.Resources.getSystem().configuration.locales[0].country }
@@ -757,6 +761,7 @@ class WaveNativeModule : Module() {
               album = release?.album,
               replaceCover = release?.replaceCover == true,
               albumArtist = release?.albumArtist,
+              keepOwn = release?.keepOwn == true,
             )
           val tagsChanged =
             report.lyrics == LyricsDestination.TAGS ||
@@ -774,6 +779,7 @@ class WaveNativeModule : Module() {
           if (tagsChanged) AndroidMediaScans.get(context).add(listOf(path))
           report.toMap() +
             mapOf(
+              "coverMissed" to (release?.coverUrl != null && cover == null),
               "track" to track?.let(::trackToMap),
               "artwork" to artwork?.let(::artworkToMap),
               "reindexFailed" to indexed.exceptionOrNull()?.let { mapOf("exception" to it.javaClass.name, "message" to it.message.orEmpty()) },
@@ -1170,7 +1176,7 @@ class WaveNativeModule : Module() {
   }
 
   private fun connectivityToMap(state: ConnectivityState) =
-    mapOf("online" to state.online, "onMobileData" to state.onMobileData)
+    mapOf("online" to state.online, "onMobileData" to state.onMobileData, "metered" to state.metered)
 
   private companion object {
     const val PICK_FOLDER_REQUEST = 0x5741

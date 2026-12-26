@@ -84,6 +84,9 @@ data class TagWriteReport(
  * Lyrics view would show it over the tags. With nothing to write the file
  * isn't touched at all.
  *
+ * With `keepOwn` (Wave fixing on its own) nothing is replaced: lyrics in the tags or a sidecar and a
+ * genre the file has stay, whatever the index said when they were looked up.
+ *
  * Lyrics are LRC for synced lyrics, plain text otherwise. Throws a
  * [TagWriteStepException] naming the step that failed (reading the file or
  * writing it) when the file can't be written; it is then left as it was, or as
@@ -105,7 +108,18 @@ class SongTagWriter {
     album: String? = null,
     replaceCover: Boolean = false,
     albumArtist: String? = null,
+    keepOwn: Boolean = false,
   ): TagWriteReport {
+    if (keepOwn) {
+      // As a scan reads it, which finds lyrics under more names than they are written to.
+      val own = TagWriteStep.READ.attempt { if (takesTags(file) && readForWriting(file) != null) JAudioTaggerReader().read(file) else null }
+      return write(
+        file,
+        lyrics.takeIf { own?.lyrics == null && Sidecars.find(file) == null },
+        genre.takeIf { own?.genre == null },
+        place, advisory, originalDate, cover, album, replaceCover, albumArtist,
+      )
+    }
     // An image that isn't a JPEG, PNG, WebP or GIF isn't embedded: players couldn't show it.
     val image = cover?.takeIf { CoverDownload.mimeTypeOf(it) != null }
     val albumTitle = album?.takeIf { it.isNotBlank() }

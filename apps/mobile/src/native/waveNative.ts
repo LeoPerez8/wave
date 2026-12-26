@@ -250,6 +250,11 @@ declare class WaveNativeModule extends NativeModule<WaveNativeEvents> {
    * which `onConnectivityChanged` follows. Read once; checks use `online()`.
    */
   connectivity(): Connectivity;
+  /**
+   * Whether Android counts the battery as charging (or full and plugged in) now. Absent from an
+   * APK built before it.
+   */
+  charging?(): boolean;
   partyTokens(count: number): Promise<string[]>;
   partyNetwork(): Promise<import("@wave/core").PartyNetwork>;
   startPartyServer(
@@ -432,6 +437,8 @@ declare class WaveNativeModule extends NativeModule<WaveNativeEvents> {
       readonly albumArtist: string | null;
       /** Whether the cover replaces the file's (a music video's thumbnail). */
       readonly replaceCover: boolean;
+      /** Lyrics and a genre the file has stay too, instead of being replaced. */
+      readonly keepOwn?: boolean;
     } | null,
   ): Promise<NativeTagWrite | NativeTagWriteFailed>;
   /**
@@ -467,6 +474,8 @@ export interface NativeTagWrite {
   readonly year: TagDestination;
   readonly explicit: TagDestination;
   readonly cover: TagDestination;
+  /** The cover given couldn't be fetched, which isn't there being none. Absent from an older APK. */
+  readonly coverMissed?: boolean;
   /** The album tag (a music video downloaded as a song's, #1952). */
   readonly album: TagDestination;
   readonly track: NativeScannedTrack | null;

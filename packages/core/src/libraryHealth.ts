@@ -168,6 +168,22 @@ export const unmarkHealth = (marks: ReadonlySet<string>, song: HealthSong): Set<
   return next;
 };
 
+/**
+ * [marks] after a fix changed [before] into [after]: a track number is part of the recording key,
+ * so what the song was left as is for holds under its new key too. The old one stays, for its
+ * other copies and phones.
+ */
+export const carryHealthMarks = (
+  marks: ReadonlySet<string>,
+  before: HealthSong,
+  after: HealthSong,
+): ReadonlySet<string> => {
+  const carried = HEALTH_PROBLEMS.filter(
+    (problem) => marks.has(healthMark(problem, before)) && !marks.has(healthMark(problem, after)),
+  ).map((problem) => healthMark(problem, after));
+  return carried.length === 0 ? marks : new Set([...marks, ...carried]);
+};
+
 /** One problem's count: the songs it holds (by id), and those left as they are. */
 export interface HealthCount {
   readonly ids: readonly number[];

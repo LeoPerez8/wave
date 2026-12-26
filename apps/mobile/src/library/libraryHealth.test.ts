@@ -34,6 +34,7 @@ interface Edges {
   reads: { all: number; ids: number[][]; songRows: number[][] };
   fixed: number[][];
   scanning: boolean;
+  autoFixing?: boolean;
   fixSongsRun: {
     get: () => { status: string };
     set: (state: { status: string; done?: number; total?: number }) => void;
@@ -209,6 +210,7 @@ const load = async (files: HealthFile[]) => {
     });
     export const showToast = async (text) => { edges.toasts.push(text); };
     export const connectivityNow = () => null;
+    export const autoFixing = () => edges.autoFixing === true;
     export const followPlaylistHealth = () => {};
     export const subscribeConnectivity = () => () => {};
   `)}`;
@@ -372,6 +374,24 @@ test("Fix runs the row's songs; counts fall as they're written, and what's left 
   assert.equal(edges.reads.all, 2);
   assert.deepEqual(health.healthView.get().run.lookedUp, { lyrics: [1, 2] });
   assert.deepEqual(health.healthView.get().run.sent, {});
+});
+
+test("a song Wave fixes on its own leaves its count without the Library being counted again", async (t) => {
+  const { edges, health } = await load([
+    file(1, { hasLyrics: false }),
+    file(2, { hasLyrics: false }),
+  ]);
+  health.followLibraryHealth();
+  await settle();
+  edges.autoFixing = true;
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  edges.files = [file(1), file(2, { hasLyrics: false })];
+  edges.change({ kind: "tracks", ids: [1] });
+  t.mock.timers.tick(1000);
+  await settle();
+  assert.deepEqual(edges.reads.ids, [[1]]);
+  assert.equal(edges.reads.all, 1);
+  assert.deepEqual(ready(health).health.counts.lyrics.ids, [2]);
 });
 
 test("a run that stopped on failures in a row says so on the row whose service didn't answer", async () => {

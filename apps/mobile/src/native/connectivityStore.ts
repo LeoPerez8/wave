@@ -6,6 +6,11 @@ export interface Connectivity {
   readonly online: boolean;
   /** The default network is mobile data, not Wi-Fi or a cable. */
   readonly onMobileData: boolean;
+  /**
+   * The default network is billed by the byte: mobile data, a hotspot or a Wi-Fi marked metered.
+   * Absent when the module can't tell (an APK built before it).
+   */
+  readonly metered?: boolean;
 }
 
 /** The native side's cached answer, and its pushes when the network changes. */

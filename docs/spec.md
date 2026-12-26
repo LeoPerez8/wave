@@ -93,6 +93,7 @@ The code cites this file by a section's name, a bold lead or a story's number. T
 - [stats.md](spec/stats.md): YT Music (counts and selecting in rankings); Play event shape; Recap; Streamed song counts; Streamed artist and album counts; Listening History.
 - [settings.md](spec/settings.md): Settings (every page and its rows).
 - [library-health.md](spec/library-health.md): Settings (Library Health, Swapped for You).
+- [automatic-fixes.md](spec/automatic-fixes.md): Automatic fixes.
 - [language.md](spec/language.md): Language.
 
 ### Sync, build and app log

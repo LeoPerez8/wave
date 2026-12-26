@@ -24,6 +24,12 @@ import {
 } from "@wave/client/db/matchingSong";
 import { selectNowPlayingSong } from "@wave/client/db/nowPlayingSong";
 import * as Effect from "effect/Effect";
+import {
+  countAutoFixed,
+  keepFixAttempts,
+  selectAutoFixSongs,
+  type LookedUp,
+} from "@wave/client/db/fixAttempts";
 import { songArtwork } from "@wave/client/db/songArtwork";
 import { shuffleSongs } from "@wave/client/db/shuffleSongs";
 import {
@@ -120,6 +126,14 @@ export interface SongStore {
   readonly libraryHealthSongsWithIds: (
     ids: readonly number[],
   ) => Effect.Effect<ReturnType<typeof selectLibraryHealthSongs>, LibraryStoreError>;
+  /** The Library's files, or those with [ids], as a batch of automatic fixes weighs them. */
+  readonly autoFixSongs: (
+    ids?: readonly number[],
+  ) => Effect.Effect<ReturnType<typeof selectAutoFixSongs>, LibraryStoreError>;
+  /** Keeps what a fix looked up of a file, found or not. */
+  readonly keepFixAttempts: (lookedUp: LookedUp) => Effect.Effect<void, LibraryStoreError>;
+  /** How many songs Wave fixed on its own after [since]. */
+  readonly autoFixedSince: (since: number) => Effect.Effect<number, LibraryStoreError>;
   /**
    * The songs whose genre tag has several values, with every value (the
    * Library files them under the first): what Genre mixes count.
@@ -197,7 +211,7 @@ export interface SongStore {
 
 /** The songs' part of the Library store, over its shared reads and writes. */
 export const songStore = (
-  { attempt, attemptStepped, writesNow }: LibraryStoreAccess,
+  { db, attempt, attemptStepped, writeAttempt, writesNow }: LibraryStoreAccess,
   songList: LastSongList,
 ): SongStore => {
   return {
@@ -237,6 +251,13 @@ export const songStore = (
 
     libraryHealthSongsWithIds: (ids) =>
       attempt("count Library health again", (db) => selectLibraryHealthSongs(db, ids)),
+
+    autoFixSongs: (ids) =>
+      attempt("read the songs to fix on Wave's own", (db) => selectAutoFixSongs(db, ids)),
+    keepFixAttempts: (lookedUp) =>
+      writeAttempt("keep what Fix Songs looked up", () => keepFixAttempts(db, lookedUp)),
+    autoFixedSince: (since) =>
+      attempt("count the songs Wave fixed", (db) => countAutoFixed(db, since)),
 
     listSongGenres: attempt("list song genres", (db) => selectSongGenres(db)),
 
