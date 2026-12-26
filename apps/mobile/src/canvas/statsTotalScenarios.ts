@@ -2,9 +2,10 @@
  * Stats' total and chart of time listened (#2905), over made-up plays: every day of the last five
  * weeks but one, then a few in the middle of each month before, two years back.
  */
-import { statsPeriods, type PlayEvent, type StatsPeriod } from "@wave/core";
+import { statsPeriods, type StatsPeriod } from "@wave/core";
 
 import { madeUpSong } from "./historyScenarios";
+import { replacePlays } from "./madeUpPlays";
 import { releaseNoticeSaid } from "./screenScenarios";
 import type { UntargetedScenario } from "./scenarios";
 import { waitForControl } from "./waitFor";
@@ -15,53 +16,34 @@ const QUIET_DAY = 12;
 const MONTHS = 26;
 const SONGS = 12;
 
-/** Replaces the canvas's plays (in memory; the snapshot file never changes) with the made-up ones. */
-const saveMadeUpPlays = async (): Promise<void> => {
-  const { setLyricsAndGenreLookupsEnabled } = await import("@/settings/lyricsAndGenre");
-  setLyricsAndGenreLookupsEnabled(false);
-  const { recordPlay } = await import("@wave/client/db/playHistory");
-  const { canvasDatabase } = await import("./canvasDatabase");
-  const { readLibrary } = await import("./libraryRead");
-  const { playHistoryChanged } = await import("@/playback/PlayHistory");
-  const { db, exec } = canvasDatabase();
-  exec("DELETE FROM play_events");
-  let played = 0;
-  const record = (startedAt: number, minutes: number): void => {
-    // The first songs come round most, so the rankings have an order.
-    const song = (played * played) % SONGS;
-    const videoId = `canvas-stats-${song}`;
-    const event: PlayEvent = {
-      trackId: `yt:${videoId}`,
-      context: null,
-      startedAt,
-      listenedMs: minutes * MINUTE,
-      durationMs: minutes * MINUTE,
-      endReason: "completed",
-      counted: true,
-      source: "phone",
+/** Replaces the canvas's plays with the made-up ones. */
+const saveMadeUpPlays = (): Promise<void> =>
+  replacePlays((recordPlay) => {
+    let played = 0;
+    const record = (startedAt: number, minutes: number): void => {
+      // Some songs come round more than others, so the rankings have an order.
+      const song = (played * played) % SONGS;
+      const videoId = `canvas-stats-${song}`;
+      recordPlay({ ...madeUpSong(song), videoId }, startedAt, minutes * MINUTE);
+      played++;
     };
-    recordPlay(db, event, false, { ...madeUpSong(song), videoId });
-    played++;
-  };
-  const midnight = new Date();
-  midnight.setHours(0, 0, 0, 0);
-  for (let ago = 0; ago < DAYS; ago++) {
-    if (ago === QUIET_DAY) continue;
-    const day = new Date(midnight);
-    day.setDate(day.getDate() - ago);
-    // Just past midnight, so today's plays are never ahead of the clock.
-    for (let play = 0; play < 3; play++)
-      record(day.getTime() + play * 1000, 8 + ((ago * 29 + play * 17) % 41));
-  }
-  for (let back = 2; back < MONTHS; back++) {
-    const day = new Date(midnight);
-    day.setMonth(day.getMonth() - back, 15);
-    for (let play = 0; play < 3; play++)
-      record(day.getTime() + play * 1000, 60 + ((back * 53 + play * 31) % 240));
-  }
-  await readLibrary((store) => store.playsWrittenElsewhere);
-  playHistoryChanged();
-};
+    const midnight = new Date();
+    midnight.setHours(0, 0, 0, 0);
+    for (let ago = 0; ago < DAYS; ago++) {
+      if (ago === QUIET_DAY) continue;
+      const day = new Date(midnight);
+      day.setDate(day.getDate() - ago);
+      // Just past midnight, so today's plays are never ahead of the clock.
+      for (let play = 0; play < 3; play++)
+        record(day.getTime() + play * 1000, 8 + ((ago * 29 + play * 17) % 41));
+    }
+    for (let back = 2; back < MONTHS; back++) {
+      const day = new Date(midnight);
+      day.setMonth(day.getMonth() - back, 15);
+      for (let play = 0; play < 3; play++)
+        record(day.getTime() + play * 1000, 60 + ((back * 53 + play * 31) % 240));
+    }
+  });
 
 /** Stats over the made-up plays, on [period], chosen by its tab. */
 const total = (period: StatsPeriod, shows: string): UntargetedScenario => ({
