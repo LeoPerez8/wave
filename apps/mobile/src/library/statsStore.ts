@@ -53,7 +53,9 @@ import { statsSongPlays } from "@wave/client/db/statsSongs";
 import {
   neverPlayedSongs,
   playedReleases,
+  genreMonthsHistory,
   statsTasteHistory,
+  type GenreMonthsHistory,
   type StatsTasteHistory,
 } from "@wave/client/db/statsTaste";
 import { statsHabitsInput } from "@wave/client/db/statsHabits";
@@ -109,7 +111,7 @@ export interface StatsStore {
   readonly statsSongPlays: (
     window: StatsWindow,
   ) => Effect.Effect<readonly StatsSongPlays[], LibraryStoreError>;
-  /** This calendar year's own plays up to [now], for Stats' Habits page (Core's `statsHabits`). */
+  /** This calendar year's and the last 12 months' own plays up to [now], for Stats' Habits page (Core's `statsHabits`). */
   readonly statsHabitsInput: (now: number) => Effect.Effect<HabitsInput, LibraryStoreError>;
   /** What each of the songs [ids] shows as in a ranking, by song id. */
   readonly shownSongs: (
@@ -162,11 +164,13 @@ export interface StatsStore {
   readonly playedReleases: (
     window: StatsWindow,
   ) => Effect.Effect<readonly PlayedRelease[], LibraryStoreError>;
-  /** What Taste and Library shows besides release years; pass the Fix songs online setting. */
-  readonly statsTasteHistory: (
+  /** What Taste and Library shows besides release years. */
+  readonly statsTasteHistory: (now: number) => Effect.Effect<StatsTasteHistory, LibraryStoreError>;
+  /** What Genres in 12 months is worked out from; pass the Fix songs online setting. */
+  readonly genreMonthsHistory: (
     now: number,
     includeStreamedGenres: boolean,
-  ) => Effect.Effect<StatsTasteHistory, LibraryStoreError>;
+  ) => Effect.Effect<GenreMonthsHistory, LibraryStoreError>;
   /** The Library's songs with a file that were never heard, by title. */
   readonly neverPlayedSongs: Effect.Effect<readonly number[], LibraryStoreError>;
   readonly creditedPlayTotals: (
@@ -314,7 +318,7 @@ export const statsStore = ({
     songPlayTotals: (window) => attempt("sum up song plays", (db) => songPlayTotals(db, window)),
     statsSongPlays: (window) =>
       attempt("read each song's plays", (db) => statsSongPlays(db, window)),
-    statsHabitsInput: (now) => attempt("read this year's plays", (db) => statsHabitsInput(db, now)),
+    statsHabitsInput: (now) => attempt("read the year's plays", (db) => statsHabitsInput(db, now)),
     shownSongs: (ids) => attempt("read the listed songs", (db) => shownSongs(db, ids)),
 
     statsListening: (period, now) =>
@@ -351,9 +355,11 @@ export const statsStore = ({
       attempt("read Discovery's plays", (db) => discoveryPlays(db, window)),
     playedReleases: (window) =>
       attempt("read when the songs heard came out", (db) => playedReleases(db, window)),
-    statsTasteHistory: (now, includeStreamedGenres) =>
-      attempt("read Taste and Library's plays", (db) =>
-        statsTasteHistory(db, now, includeStreamedGenres),
+    statsTasteHistory: (now) =>
+      attempt("read Taste and Library's plays", (db) => statsTasteHistory(db, now)),
+    genreMonthsHistory: (now, includeStreamedGenres) =>
+      attempt("read the genres by month", (db) =>
+        genreMonthsHistory(db, now, includeStreamedGenres),
       ),
     neverPlayedSongs: attempt("read the songs never played", neverPlayedSongs),
     creditedPlayTotals: (window) =>

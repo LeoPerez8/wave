@@ -19,15 +19,16 @@ const podiumOrder = (count: number): number[] => {
 };
 
 /**
- * Stats' read-only podium of genre bars, left to right. Five bars fill the width; fewer stand
- * centred at the same sizes. `floor` is the smallest bar's height: enough for its rank number.
+ * Stats' podium of genre bars, left to right: the first five of [genres]. Five bars fill the
+ * width; fewer stand centred at the same sizes. `floor` is the smallest bar's height: enough for its rank number.
  */
 export const statsGenrePodium = (
-  genres: readonly RecapGenre[],
+  shares: readonly RecapGenre[],
   availableWidth: number,
   floor: number,
   theme: { foreground: string; background: string },
 ) => {
+  const genres = shares.slice(0, PODIUM_WIDTHS.length);
   const scale = availableWidth / PODIUM_SPAN;
   const overlap = PODIUM_OVERLAP * scale;
   const order = podiumOrder(genres.length);

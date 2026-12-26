@@ -183,7 +183,7 @@ test("Search's index and the screens' data start whatever All files access says"
 
 test("Stats opens from the queries kept at startup, with no skeleton", () => {
   const hooks = textOf("stats/hooks.ts");
-  for (const hook of ["useRanking", "useTopGenres"]) {
+  for (const hook of ["useRanking", "useStatsGenres"]) {
     const at = hooks.indexOf(`const ${hook} =`);
     assert.ok(at >= 0, `${hook} is gone: update this guard`);
     const body = hooks.slice(at, hooks.indexOf("\nexport ", at + 1));

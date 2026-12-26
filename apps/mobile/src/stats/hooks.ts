@@ -157,8 +157,8 @@ const readTopAlbums: ReadRanking<PlayedAlbum> = (stats, period, limit) =>
 const readTopArtists: ReadRanking<PlayedArtist> = (stats, period, limit) =>
   stats.topArtists(period, limit);
 
-const topGenresQuery = (period: StatsPeriod): LibraryQuery<readonly RecapGenre[]> =>
-  statsQuery(`stats:topGenres:${period}`, (stats) => stats.topGenres(period));
+const genresQuery = (period: StatsPeriod): LibraryQuery<readonly RecapGenre[]> =>
+  statsQuery(`stats:genres:${period}`, (stats) => stats.genres(period));
 
 /**
  * An artist page's stats block for `artistId`, or undefined while it first
@@ -254,10 +254,10 @@ export const useRecap = (id: string): LoadedRecap | null | undefined =>
     ),
   );
 
-/** The period's top five genre shares, refreshed with Stats' other readings. */
-export const useTopGenres = (period: StatsPeriod): readonly RecapGenre[] | undefined =>
+/** The period's genre shares, every family's, the largest first, refreshed with Stats' other readings. */
+export const useStatsGenres = (period: StatsPeriod): readonly RecapGenre[] | undefined =>
   useLastDefined(
-    useLibraryQuery<readonly RecapGenre[] | undefined>(topGenresQuery(period), undefined),
+    useLibraryQuery<readonly RecapGenre[] | undefined>(genresQuery(period), undefined),
   );
 
 const LISTENING_KEY = "stats:listening:";
@@ -312,7 +312,7 @@ export const statsOpeningQueries = (): readonly LibraryQuery<unknown>[] => {
     rankingQuery("topSongs", period, STATS_TOP, readTopSongs),
     rankingQuery("topAlbums", period, STATS_TOP, readTopAlbums),
     rankingQuery("topArtists", period, STATS_TOP, readTopArtists),
-    topGenresQuery(period),
+    genresQuery(period),
     rankingQuery("topSongs", period, STATS_SEE_ALL, readTopSongs),
     rankingQuery("topAlbums", period, STATS_SEE_ALL, readTopAlbums),
     rankingQuery("topArtists", period, STATS_SEE_ALL, readTopArtists),

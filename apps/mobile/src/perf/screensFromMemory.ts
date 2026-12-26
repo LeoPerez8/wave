@@ -50,7 +50,7 @@ export const MEMORY_SOURCES: Record<string, InMemory> = {
     kind: "recent",
     name: "query",
     reason:
-      "A page of Stats reads nothing before it opens (#2903): this year's plays are read once then, off the JavaScript thread, and drawn together.",
+      "A page of Stats reads nothing before it opens (#2903): this year's plays are read once then, or once the map of hours comes near the screen on Stats, off the JavaScript thread, and drawn together.",
   },
   "library/dislikes.ts#useDislikeCount": { kind: "store" },
   "library/recognizedSongs.ts#useRecognizedSongs": { kind: "store" },
@@ -110,12 +110,18 @@ export const MEMORY_SOURCES: Record<string, InMemory> = {
   "stats/hooks.ts#useTopSongs": { kind: "kept", name: "statsOpeningQueries" },
   "stats/hooks.ts#useTopAlbums": { kind: "kept", name: "statsOpeningQueries" },
   "stats/hooks.ts#useTopArtists": { kind: "kept", name: "statsOpeningQueries" },
-  "stats/hooks.ts#useTopGenres": { kind: "kept", name: "statsOpeningQueries" },
+  "stats/hooks.ts#useStatsGenres": { kind: "kept", name: "statsOpeningQueries" },
+  "stats/genreMonthsRead.ts#useGenreMonths": {
+    kind: "recent",
+    name: "genreMonthsQuery",
+    reason:
+      "Genres in 12 months, last on Stats' Genres page: read as the page opens, and kept once opened.",
+  },
   "stats/discovery.ts#useDiscovery": {
     kind: "recent",
     name: "discoveryQuery",
     reason:
-      "A page of Stats seldom opened, which #2903 says is read only once opened: kept after that, not at startup.",
+      "A page of Stats seldom opened, which #2903 says is read only once opened, or once its chart comes near the screen on Stats: kept after that, not at startup.",
   },
   "stats/taste.ts#useStatsTaste": {
     kind: "recent",
@@ -303,14 +309,20 @@ export const SCREENS_FROM_MEMORY: Record<string, ScreenFromMemory> = {
   "app/library/smart-taken-out/[id].tsx": {
     draws: ["madeForYou/takenOutReads.ts#useTakenOutSongs"],
   },
+  // The map of hours and Discovery's chart, last on the page, are read as they come near the screen.
   "app/library/stats/index.tsx": {
+    via: ["stats/MostPlayed.tsx"],
     draws: [
       "stats/hooks.ts#useStatsListening",
       "stats/hooks.ts#useTopSongs",
       "stats/hooks.ts#useTopAlbums",
       "stats/hooks.ts#useTopArtists",
-      "stats/hooks.ts#useTopGenres",
+      "stats/hooks.ts#useStatsGenres",
     ],
+  },
+  "app/library/stats/time-listened.tsx": { draws: ["stats/hooks.ts#useStatsListening"] },
+  "app/library/stats/genres.tsx": {
+    draws: ["stats/hooks.ts#useStatsGenres", "stats/genreMonthsRead.ts#useGenreMonths"],
   },
   "app/library/stats/song-lists.tsx": { draws: ["stats/statsSongsRead.ts#useStatsSongs"] },
   "app/library/stats/habits.tsx": { draws: ["stats/statsHabitsRead.ts#useStatsHabits"] },
@@ -334,7 +346,7 @@ export const SCREENS_FROM_MEMORY: Record<string, ScreenFromMemory> = {
   // Its title and share: the bar tapped. Its songs are read as it opens, one family a period.
   "app/library/stats/genre/[family].tsx": {
     via: ["stats/StatsGenreScreen.tsx"],
-    draws: ["stats/hooks.ts#useTopGenres"],
+    draws: ["stats/hooks.ts#useStatsGenres"],
   },
   "app/dj.tsx": { via: ["dj/DjScreen.tsx"], draws: ["dj/DjScreen.tsx#useDjGrid"] },
   "app/music-folders.tsx": {

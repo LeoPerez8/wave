@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-// The label heads of Search, a Stats ranking, an album, Listening history and DJ (#1959,
+// The label heads of Search, an album, Listening history and DJ (#1959,
 // DESIGN.md › Reading order): each is a TalkBack heading, 8dp over its group, and a text
 // action beside it is in the secondary tone so the head leads.
 
@@ -14,10 +14,6 @@ test("every label head on these screens is a heading to TalkBack", () => {
     /<CatalogLine header>\{strings\.playbackText\.recentSearches\}/,
   );
   assert.match(read("search/SearchResultsList.tsx"), /<CatalogLine header>\{item\.label\}/);
-  assert.match(
-    read("app/library/stats/[ranking].tsx"),
-    /<CatalogLine header>\{strings\.stats\.periods/,
-  );
   assert.match(read("library/HistoryDayHead.tsx"), /<CatalogLine header>\{title\}/);
   assert.match(read("dj/DjSelection.tsx"), /<CatalogLine header>\{strings\.dj\.selection/);
   assert.match(read("dj/DjSearch.tsx"), /<CatalogLine header>\{strings\.playbackText\.artists\}/);

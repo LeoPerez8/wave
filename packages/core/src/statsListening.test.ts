@@ -4,6 +4,7 @@ import { describe, test } from "node:test";
 import {
   listeningSpans,
   statsListening,
+  statsTimeListened,
   type AppLanguage,
   type ListeningSpan,
   type StatsPeriod,
@@ -173,6 +174,78 @@ describe("Stats' chart of time listened", () => {
       summary("all", "en"),
       "Time listened from 2025 to 2026. Most: 2026, 3 hours 4 minutes",
     );
+  });
+});
+
+describe("the Time listened page", () => {
+  /** What the page shows for [listened], minutes in each bar of [period], the last one today's. */
+  const page = (
+    period: StatsPeriod,
+    listened: readonly number[],
+    language: AppLanguage = "en",
+    oldest: number | null = null,
+  ) => {
+    const spans = listeningSpans(period, NOW, oldest);
+    return statsTimeListened(
+      {
+        period,
+        plays: 9,
+        listenedMs: 600 * MINUTE,
+        spans: spans.map((span, index) => {
+          const minutes = listened[index - spans.length + listened.length] ?? 0;
+          return {
+            ...span,
+            listenedMs: minutes * MINUTE,
+            latestPlayId: minutes === 0 ? null : index,
+          };
+        }),
+      },
+      language,
+    );
+  };
+
+  test("averages the bars from the first with music, and lists the five with most", () => {
+    const week = page("week", [30, 0, 60, 90, 60, 120]);
+    assert.deepEqual(week?.facts, [
+      { value: "10 h", spoken: "10 hours", label: "Time listened" },
+      { value: "1 h", spoken: "1 hour", label: "Average a day" },
+    ]);
+    assert.deepEqual(
+      week?.most.map(({ name, time, playId }) => [name, time, playId]),
+      [
+        ["December 25", "2 h", 6],
+        ["December 23", "1 h 30 min", 4],
+        // Alike, so the later one first.
+        ["December 24", "1 h", 5],
+        ["December 22", "1 h", 3],
+        ["December 20", "30 min", 1],
+      ],
+    );
+    assert.equal(week?.most[0]?.openLabel, "Open December 25 in Listening History, 2 hours");
+    assert.equal(page("month", [1, 2, 3, 4, 5, 6, 7])?.most.length, 5);
+  });
+
+  test("names months and years in both languages", () => {
+    const year = page("year", [60, 120], "pt-BR");
+    assert.equal(year?.facts[1]?.label, "Média por mês");
+    assert.equal(year?.facts[1]?.value, "1 h 30 min");
+    assert.deepEqual(
+      year?.most.map(({ name }) => name),
+      ["dezembro de 2026", "novembro de 2026"],
+    );
+    const all = page("all", [60, 120], "en", new Date(2025, 3, 1).getTime());
+    assert.equal(all?.facts[1]?.label, "Average a year");
+    assert.deepEqual(
+      all?.most.map(({ name }) => name),
+      ["2026", "2025"],
+    );
+  });
+
+  test("without a chart has the total alone", () => {
+    const all = page("all", [60], "en", NOW);
+    assert.equal(all?.facts.length, 1);
+    assert.equal(all?.chart, null);
+    assert.deepEqual(all?.most, []);
   });
 });
 

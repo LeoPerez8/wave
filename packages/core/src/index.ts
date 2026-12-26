@@ -593,6 +593,7 @@ export {
   STATS_TOP,
   rankPlays,
   rankSongPlays,
+  statsPeriodRoute,
   statsPeriods,
   statsWindow,
 } from "./stats.ts";
@@ -4327,6 +4328,7 @@ export {
   habitHoursView,
   habitPartName,
   habitRecordLines,
+  habitPlaysFrom,
   habitsFrom,
   habitStreakFacts,
   statsHabits,
@@ -5398,7 +5400,7 @@ export { chartAxis, chartBarAt, chartShade } from "./barChart.ts";
 export type { ChartAxisLabel } from "./barChart.ts";
 export { songStats, songStatsYear } from "./songStats.ts";
 export type { SongPlay, SongStats, SongStatsChart, SongStatsInput } from "./songStats.ts";
-export { listeningSpans, statsListening } from "./statsListening.ts";
+export { listeningSpans, statsListening, statsTimeListened } from "./statsListening.ts";
 export type {
   ListeningSpan,
   SpanListening,
@@ -5407,4 +5409,6 @@ export type {
   StatsListeningBar,
   StatsListeningChart,
   StatsListeningInput,
+  StatsMostListened,
+  StatsTimeListened,
 } from "./statsListening.ts";

@@ -10,6 +10,16 @@ const totals = (id: number | string, countedPlays: number) => ({
   sortKey: String(id),
 });
 
+test("up to five families are listed unless asked for more", () => {
+  const genres = ["Rock", "Pop", "Jazz", "Metal", "Hip-Hop", "Classical"];
+  const songs = genres.map((_, id) => totals(id, 10 - id));
+  const tagged = genres.map((genre, id) => ({ id, genre }));
+  assert.equal(genrePlayShares(songs, tagged).length, 5);
+  const all = genrePlayShares(songs, tagged, Infinity);
+  assert.equal(all.length, 6);
+  assert.deepEqual(all.slice(0, 5), genrePlayShares(songs, tagged));
+});
+
 test("period genres include known streamed songs and exclude unknown genres from shares", () => {
   assert.deepEqual(
     genrePlayShares(

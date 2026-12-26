@@ -76,6 +76,23 @@ test("the map waits for a week of days with music, and a play with no song count
   assert.deepEqual(hours![11 * 7 + 1], { listenedMs: 90 * MINUTE, artist: null });
 });
 
+test("in January the map still covers the last 12 months, and the rest of the page the year", () => {
+  const now = new Date(2027, 0, 2, 20).getTime();
+  const plays = [
+    heard(new Date(2026, 0, 2, 19).getTime(), 500),
+    heard(new Date(2026, 0, 2, 21).getTime(), 30, 2),
+    ...week(),
+    heard(new Date(2027, 0, 1, 9).getTime()),
+  ];
+  const page = habits(plays, now);
+  // January 2, 2026 at 9 PM, a Friday, is within 12 months; two hours earlier isn't.
+  assert.equal(page.hours![9 * 7 + 4]!.listenedMs, 0);
+  assert.equal(page.hours![10 * 7 + 4]!.listenedMs, 30 * MINUTE);
+  assert.equal(page.days.length, 2);
+  assert.equal(page.records, null);
+  assert.deepEqual(page.parts, []);
+});
+
 test("the calendar has a square for each day so far, in weeks from Monday", () => {
   const last = heard(at(8, 15, 22), 30);
   const plays = [heard(at(1, 1, 0, 0), 15), heard(at(8, 15, 9), 30), last, heard(at(12, 25))];

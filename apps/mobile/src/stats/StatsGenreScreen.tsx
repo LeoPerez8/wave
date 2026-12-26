@@ -15,7 +15,7 @@ import { useLocalisation } from "@/localisation/localisation";
 import { PageTopGradient } from "@/pageGradient/PageGradient";
 import { playRankedSongs } from "@/playback/snapshotSongs";
 
-import { useStatsGenre, useTopGenres } from "./hooks";
+import { useStatsGenre, useStatsGenres } from "./hooks";
 import { NothingPlayed, RankedArtistList, RankedSongList, statsGenreContext } from "./StatsViews";
 
 type Tab = "songs" | "artists";
@@ -42,7 +42,7 @@ function Genre({ family, period }: { family: string; period: StatsPeriod }) {
   const page = useStatsGenre(family, period);
   useScreenContent(page !== undefined);
   // The bar tapped is in memory: the title and the share stand before the songs are read.
-  const bar = useTopGenres(period)?.find((genre) => genre.family.key === family);
+  const bar = useStatsGenres(period)?.find((genre) => genre.family.key === family);
   const known = bar ?? page;
   const context = useMemo(() => statsGenreContext(family, period), [family, period]);
   const play = (shuffle: boolean) => {

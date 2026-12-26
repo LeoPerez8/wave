@@ -334,12 +334,13 @@ export const familyPlays = <Song extends Pick<EntityPlayTotals, "id" | "countedP
 
 /**
  * The genre families `songs` were played in, by counted plays (`familyPlays`), then by name.
- * Returns up to five shares over all known-genre plays, for Recap and Stats.
+ * Returns up to [limit] shares over all known-genre plays, five unless said, for Recap and Stats.
  * Numeric ids are Library songs; string ids are streamed video ids.
  */
 export const genrePlayShares = (
   songs: readonly EntityPlayTotals[],
   songGenres: readonly RecapSongGenre[],
+  limit = RECAP_TOP_GENRES,
 ): RecapGenre[] => {
   const { families, total } = familyPlays(songs, songGenres);
   return [...families.values()]
@@ -348,7 +349,7 @@ export const genrePlayShares = (
         b.plays - a.plays ||
         (a.family.name < b.family.name ? -1 : a.family.name > b.family.name ? 1 : 0),
     )
-    .slice(0, RECAP_TOP_GENRES)
+    .slice(0, limit)
     .map(({ family, plays }) => ({ family, share: plays / total }));
 };
 
