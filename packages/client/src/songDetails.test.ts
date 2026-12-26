@@ -214,15 +214,24 @@ describe("a song's plays", () => {
       }
     });
 
-  test("a row that is another version than the file has its own plays alone", () => {
-    const trackId = library();
-    recordPlay(db, play(trackId, 300), false);
-    const live = { ...amber, videoId: "v-live", album: "Live at the Pier" };
-    assert.deepEqual(playsOf({ trackId, song: live }), [0, null]);
-    stream(400, live);
-    assert.deepEqual(playsOf({ trackId, song: live }), [1, 400]);
-    assert.deepEqual(playsOf({ trackId }), [1, 300]);
-  });
+  for (const [why, streamed] of [
+    ["another version", { album: "Live at the Pier" }],
+    ["another length", { durationMs: 240_000 }],
+  ] as const)
+    test(`a row listed as ${why} counts the plays of the file it plays, and its own`, () => {
+      const trackId = library();
+      for (const at of [100, 200, 300, 350]) recordPlay(db, play(trackId, at), false);
+      const song = { ...amber, videoId: "v-other", ...streamed };
+      const both = (detailed: DetailedSong) => [
+        read(detailed).plays,
+        songStatsInput(db, detailed, NOW).plays,
+      ];
+      assert.deepEqual(both({ trackId, song }), [4, 4]);
+      stream(400, song);
+      assert.deepEqual(both({ trackId, song }), [5, 5]);
+      // The Library's row has only the file's version.
+      assert.deepEqual(both({ trackId }), [4, 4]);
+    });
 
   test("a row without a length or a file counts as the same song's row with one", () => {
     const elsewhere = { ...amber, videoId: "v-elsewhere", album: "Best Of" };

@@ -1631,6 +1631,7 @@ export {
   joinArtists,
   libraryFinder,
   libraryFinderSteps,
+  libraryMatches,
   libraryImportFinderSteps,
   recordingMatches,
   recordingMatchTitle,

@@ -24,7 +24,6 @@ import type { LibraryDatabase } from "./db/database.ts";
 import { genreTrack, knownSongsBy, trackListedGenres } from "./db/genreClassifications.ts";
 import { selectMatchingSong } from "./db/matchingSong.ts";
 import {
-  isAnotherVersion,
   songFileSql,
   songsMatching,
   songsOfRecording,
@@ -161,10 +160,9 @@ const ownRecording = (
 };
 
 /**
- * The songs plays point at that are [detailed], each once. A stream heard under another album, or
- * none, is a song apart from the file it plays as, so they are found by the file, the same from
- * whichever row (`songsOfRecording`), with the row's own always among them. A row listed as another
- * version or length than its file, or with no file, is looked for as itself.
+ * The songs plays point at that are [detailed], each once: its file's, the row's own as it's listed,
+ * and the others that are the file's recording, or the row's without a file (`songsOfRecording`). A
+ * stream heard under another album, or none, is a song apart from the file it plays as.
  */
 export const songIdsOf = (
   db: LibraryDatabase,
@@ -179,19 +177,9 @@ export const songIdsOf = (
           .all<{ id: number }>(sql`SELECT song_id AS id FROM song_files WHERE track_id = ${file}`)
           .map(({ id }) => id);
   const recording = file === null ? undefined : genreTrack(db, file)?.recording;
-  const listed = song && ownRecording(db, song, own);
-  const apart =
-    recording !== undefined &&
-    listed !== undefined &&
-    !own.some((id) => filed.includes(id)) &&
-    isAnotherVersion(listed, recording);
-  const found = apart ? listed : (recording ?? listed);
+  const found = recording ?? (song && ownRecording(db, song, own));
   return [
-    ...new Set([
-      ...(apart ? [] : filed),
-      ...own,
-      ...(found === undefined ? [] : songsOfRecording(db, found)),
-    ]),
+    ...new Set([...filed, ...own, ...(found === undefined ? [] : songsOfRecording(db, found))]),
   ];
 };
 
