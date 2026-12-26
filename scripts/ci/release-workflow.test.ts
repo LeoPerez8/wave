@@ -77,6 +77,8 @@ describe("the split", () => {
         "recover-bundle",
         "publish-bundle",
         "early-reports",
+        "fast-gate",
+        "fast-findings",
         "android-bundle",
         "pr-desktop",
         "pr-checks",
@@ -358,6 +360,104 @@ describe("PR admission", () => {
       { changes: { ...passed, outputs: { ...outputs, phoneInputs: undefined } } },
     ])
       assert.notEqual(check(example).status, 0, JSON.stringify(example));
+  });
+});
+
+describe("fast mode", () => {
+  const verdict = (env: Record<string, string>) =>
+    spawnSync(
+      fixtureShell(),
+      [
+        "-ec",
+        "git() { echo src; }\n" +
+          step("checks", "Check every check passed")
+            .split("run: |\n")[1]!
+            .replace(/^ {10}/gm, ""),
+      ],
+      {
+        env: {
+          ...process.env,
+          SOURCE_SHA: "src",
+          STATIC_SOURCE: "",
+          CANVAS_CHECKS: "true",
+          ...env,
+        },
+        encoding: "utf8",
+        windowsHide: true,
+      },
+    ).status;
+  it("lets Checks pass without the gate only on a fast delivery", () => {
+    const skipped = {
+      STATIC_RESULT: "skipped",
+      TESTS_RESULT: "skipped",
+      CANVAS_RESULT: "skipped",
+    };
+    assert.equal(verdict({ ...skipped, FAST: "true" }), 0);
+    assert.notEqual(verdict({ ...skipped, FAST: "false" }), 0);
+    assert.notEqual(verdict({ ...skipped, FAST: "true", TESTS_RESULT: "failure" }), 0);
+  });
+  it("skips every gate job, and never the secret scan", () => {
+    for (const name of [
+      "static",
+      "tests",
+      "canvas",
+      "android-bundle",
+      "native-tests",
+      "pr-desktop",
+    ])
+      assert.match(job(name), /needs\.changes\.outputs\.fast != 'true'/, name);
+    assert.doesNotMatch(job("secret-scan"), /outputs\.fast/);
+  });
+  it("takes only this repository's fast/ branches, and never a PR that changes CI", () => {
+    const fast = (env: Record<string, string>) => {
+      const body = step("changes", "Pick fast mode")
+        .split("run: |\n")[1]!
+        .replace(/^ {10}/gm, "");
+      return spawnSync(fixtureShell(), ["-ec", body], {
+        env: {
+          ...process.env,
+          EVENT: "pull_request refs/pull/1/merge",
+          PR_BRANCH: "",
+          CI_CHANGED: "false",
+          MESSAGE: "",
+          OWNER: "LeoPerez8",
+          GITHUB_OUTPUT: "/dev/null",
+          ...env,
+        },
+        encoding: "utf8",
+        windowsHide: true,
+      }).stdout.trim();
+    };
+    const EVENT = "push refs/heads/main";
+    const merge = "Merge pull request #7 from ";
+    for (const env of [
+      { PR_BRANCH: "fast/fix/7-a" },
+      { EVENT, MESSAGE: `${merge}LeoPerez8/fast/fix/7-a\n\nA title` },
+    ])
+      assert.equal(fast(env), "fast=true", JSON.stringify(env));
+    for (const env of [
+      { PR_BRANCH: "fix/7-a" },
+      { PR_BRANCH: "fast/fix/7-a", CI_CHANGED: "true" },
+      { EVENT, MESSAGE: `${merge}someone/fast/x\n\nA title` },
+      { EVENT, MESSAGE: `${merge}LeoPerez8/fix/7-a\n\n${merge}LeoPerez8/fast/x` },
+      { EVENT: "workflow_dispatch refs/heads/main" },
+    ])
+      assert.equal(fast(env), "fast=false", JSON.stringify(env));
+    assert.match(
+      step("changes", "Pick fast mode"),
+      /IS_SAME_REPO_PR == 'true' && github\.head_ref/,
+    );
+  });
+  it("runs the whole gate on main afterwards, native tests included, and files what it finds", () => {
+    assert.deepEqual(needsOf("fast-gate").toSorted(), ["changes", "mobile"]);
+    assert.match(job("fast-gate"), /gh workflow run ci\.yml .*--ref main/);
+    assert.match(
+      job("native-tests"),
+      /github\.event_name == 'workflow_dispatch' && github\.ref == 'refs\/heads\/main'/,
+    );
+    assert.match(job("fast-findings"), /gh issue create/);
+    // It waits for no release, and none waits for it.
+    assert.match(text["ci.yml"], /^ {2}group: .*'workflow_dispatch'.*'-gate'/m);
   });
 });
 

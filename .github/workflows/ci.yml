@@ -25,6 +25,12 @@ on:
         required: false
         type: string
         default: ""
+      # Set by fast-gate: main before the fast delivery, which Fallow compares with.
+      base:
+        description: The commit the gate after a fast delivery compares main with.
+        required: false
+        type: string
+        default: ""
 
 # This file holds the jobs both apps share and calls each app's own workflow: mobile.yml for the
 # phone and desktop.yml for the desktop, so one app's failure never holds up the other's release.
@@ -37,7 +43,8 @@ permissions: {}
 # next run releases what that one would have, counting from the previous release.
 # A promotion may start one run per app on the same tag, so each app has its own group there.
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}${{ inputs.app && format('-{0}', inputs.app) || '' }}
+  # The gate that follows a fast delivery (fast-gate) has a group too, so no release waits for it.
+  group: ci-${{ github.event.pull_request.number || github.ref }}${{ inputs.app && format('-{0}', inputs.app) || '' }}${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && '-gate' || '' }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
@@ -66,6 +73,9 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
+      # Fast mode (docs/spec/build-and-ci.md): a fast/ branch reaches the ti APK before the
+      # quality gate, which fast-gate runs right after. A PR that changes CI itself never skips it.
+      fast: ${{ steps.fast.outputs.fast }}
       allPackages: ${{ steps.rule.outputs.allPackages }}
       affectedBase: ${{ steps.rule.outputs.allPackages == 'false' && github.event.pull_request.base.sha || '' }}
       app: ${{ steps.rule.outputs.app }}
@@ -125,6 +135,22 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PROMOTED_APP: ${{ inputs.app }}
         run: scripts/ci/changes.sh
+
+      # On main, only the merge commit's first line counts: the PR's title follows in its body.
+      - name: Pick fast mode
+        id: fast
+        env:
+          EVENT: ${{ github.event_name }} ${{ github.ref }}
+          PR_BRANCH: ${{ env.IS_SAME_REPO_PR == 'true' && github.head_ref || '' }}
+          CI_CHANGED: ${{ steps.rule.outputs.ci }}
+          MESSAGE: ${{ github.event.head_commit.message }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          fast=false
+          merge="^Merge pull request #[0-9]+ from $OWNER/fast/[^ ]+$"
+          if [[ "$PR_BRANCH" == fast/* && "$CI_CHANGED" != true ]]; then fast=true; fi
+          if [[ "$EVENT" == "push refs/heads/main" && "${MESSAGE%%$'\n'*}" =~ $merge ]]; then fast=true; fi
+          echo "fast=$fast" | tee -a "$GITHUB_OUTPUT"
 
       - name: Report the skipped native unit tests
         if: steps.rule.outputs.nativeTests == 'false' && env.IS_SAME_REPO_PR == 'true'
@@ -524,6 +550,7 @@ jobs:
   static:
     name: Static checks
     needs: [version, source, changes]
+    if: needs.changes.outputs.fast != 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -570,7 +597,7 @@ jobs:
         env:
           PROMOTED_FROM: ${{ inputs.promoted_from }}
           BASE_REF: ${{ needs.changes.outputs.affectedBase }}
-          FALLOW_BASE: ${{ github.event.pull_request.base.sha || (github.ref == 'refs/heads/main' && github.event.before) || '' }}
+          FALLOW_BASE: ${{ github.event.pull_request.base.sha || (github.ref == 'refs/heads/main' && (github.event.before || inputs.base)) || '' }}
         run: scripts/ci/check.sh static
 
       # Dead code and duplication, the whole backlog (docs/fallow.md).
@@ -604,6 +631,7 @@ jobs:
   tests:
     name: Tests ${{ matrix.shard }}/5
     needs: [version, source, changes]
+    if: needs.changes.outputs.fast != 'true'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -665,7 +693,7 @@ jobs:
   canvas:
     name: Canvas
     needs: [version, source, changes]
-    if: needs.changes.outputs.phoneInputs == 'true'
+    if: needs.changes.outputs.phoneInputs == 'true' && needs.changes.outputs.fast != 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -721,7 +749,7 @@ jobs:
   android-bundle:
     name: Android bundle
     needs: [source, changes]
-    if: github.event_name == 'pull_request' && needs.changes.outputs.phoneInputs == 'true'
+    if: github.event_name == 'pull_request' && needs.changes.outputs.phoneInputs == 'true' && needs.changes.outputs.fast != 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -807,7 +835,14 @@ jobs:
           TESTS_RESULT: ${{ needs.tests.result }}
           CANVAS_RESULT: ${{ needs.canvas.result }}
           CANVAS_CHECKS: ${{ needs.changes.outputs.phoneInputs }}
+          FAST: ${{ needs.changes.outputs.fast }}
         run: |
+          if [ "$FAST" = true ]; then
+            echo "::notice::Fast mode: the quality gate runs after the delivery."
+            [ "$STATIC_RESULT $TESTS_RESULT $CANVAS_RESULT" = "skipped skipped skipped" ]
+            [ "$(git rev-parse HEAD)" = "$SOURCE_SHA" ]
+            exit 0
+          fi
           canvas_wanted=success
           [ "$CANVAS_CHECKS" = true ] || canvas_wanted=skipped
           ok=true
@@ -828,8 +863,10 @@ jobs:
     # The release gate still refuses a release whose native tests didn't run and pass.
     if: >-
       ${{ success() && needs.source.result == 'success' && needs.changes.result == 'success' &&
+      needs.changes.outputs.fast != 'true' &&
       ((github.event_name == 'pull_request' && needs.changes.outputs.nativeTests == 'true') ||
-      (github.event_name != 'pull_request' && needs.changes.outputs.phoneRelease == 'true')) }}
+      (github.event_name != 'pull_request' && needs.changes.outputs.phoneRelease == 'true') ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')) }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -1072,6 +1109,44 @@ jobs:
       android_base: ${{ needs.android-build.outputs.android_base }}
       android_update_sha256: ${{ needs.android-build.outputs.android_update_sha256 }}
 
+  # Fast mode's second half: once the phone has the APK, the whole gate runs on main. Off a tag,
+  # that run releases nothing.
+  fast-gate:
+    name: Start the gate after a fast delivery
+    needs: [changes, mobile]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'push' && needs.changes.outputs.fast == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event.before }}
+        run: gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref main -f base="$BASE"
+
+  # What that gate finds becomes one open issue, which the next delivery fixes and closes.
+  fast-findings:
+    name: File what the gate found
+    needs: [version, source, changes, secret-scan, static, tests, canvas, checks, native-tests]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' && contains(needs.*.result, 'failure') }}
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RESULTS: ${{ toJSON(needs) }}
+          TITLE: The gate after a fast delivery found a failure
+        run: |
+          failed="$(jq -r 'to_entries | map(select(.value.result == "failure") | .key) | join(", ")' <<< "$RESULTS")"
+          body="Failed on main at ${GITHUB_SHA:0:7}: $failed. Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"$'\n\n'"Fix it in the next delivery, whose PR closes this issue."
+          open="$(gh issue list --state open --limit 200 --json number,title --jq "map(select(.title == \"$TITLE\"))[0].number // empty")"
+          if [ -n "$open" ]; then gh issue comment "$open" --body "$body"; else gh issue create --title "$TITLE" --label bug --body "$body"; fi
+
   # Stay runnable when cancellation skips the mobile workflow during Gradle.
   recover-bundle:
     needs: [source, publish-bundle, mobile]
@@ -1136,7 +1211,7 @@ jobs:
   pr-desktop:
     name: Desktop PR
     needs: [source, changes]
-    if: github.event_name == 'pull_request' && needs.changes.outputs.desktopChecks == 'true'
+    if: github.event_name == 'pull_request' && needs.changes.outputs.desktopChecks == 'true' && needs.changes.outputs.fast != 'true'
     # Match the reusable workflow's ceiling. Only its read-only matrix runs on PRs.
     permissions:
       contents: write
@@ -1185,6 +1260,8 @@ jobs:
           for (const job of ["source", "changes", "checks", "secret-scan", "react-doctor"]) requireResult(job, "true");
           if (!["true", "false"].includes(selection.allPackages)) throw Error("Missing package selection");
           const sources = ["source", "checks", "secret-scan"];
+          const fast = selection.fast === "true";
+          if (fast) selection.nativeTests = selection.phoneInputs = selection.desktopChecks = "false";
           if (selection.nativeTests === "true") sources.push("native-tests");
           for (const job of sources) {
             if (needs[job]?.outputs?.[job === "source" ? "sha" : "source"] !== GITHUB_SHA) {

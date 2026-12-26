@@ -59,6 +59,9 @@ skipped) when:
   missing or its result isn't `success` (failed, cancelled, skipped);
 - `source` isn't a 40-hex SHA, or any job's `source` output differs from it;
 - the scan range doesn't end at the source (`<sha>..<source>` or `<source>`);
+- the run is a fast delivery (`changes.fast`, `docs/spec/build-and-ci.md` › Fast mode) of anything
+  but a versioned `ti` release, or its native tests did anything but skip. This is the one case
+  where `native-tests` may be skipped, and the record then says `"fast": true`;
 - `changes.nativeTests` isn't `true`. Release runs count every area as changed
   (`scripts/ci/changes.sh`), so the only legitimate skip is a PR's, and PRs never reach the gate.
   Report and comment jobs aren't prerequisites and count for nothing, and neither do the

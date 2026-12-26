@@ -126,7 +126,7 @@ export const notesSections = (
 ): { new: MergedPr[]; fixes: MergedPr[] } => {
   const bugs = new Set(bugIssues);
   const isFix = (pr: MergedPr) =>
-    pr.branch.startsWith("fix/") || closedIssues(pr).some((issue) => bugs.has(issue));
+    /^(?:fast\/)?fix\//.test(pr.branch) || closedIssues(pr).some((issue) => bugs.has(issue));
   const listed = listedPullRequests({ commits, pullRequests }, target);
   return { new: listed.filter((pr) => !isFix(pr)), fixes: listed.filter(isFix) };
 };
