@@ -1,5 +1,5 @@
 /**
- * Stats' Songs page (docs/spec/stats-pages.md, Songs): five short lists over the last 12 months, each
+ * Stats' Songs page (#2908): five short lists over the last 12 months, each
  * with the songs over its threshold. It reads Wave's own plays only, since an imported play's
  * date is made up, and days and months are the phone's.
  */
