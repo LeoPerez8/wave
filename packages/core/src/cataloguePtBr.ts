@@ -15,6 +15,7 @@ import { djPtBr } from "./catalogue/djPtBr.ts";
 import { partyPtBr } from "./catalogue/partyPtBr.ts";
 import { statsPtBr } from "./catalogue/statsPtBr.ts";
 import { statsSongsPtBr } from "./catalogue/statsSongsPtBr.ts";
+import { statsHabitsPtBr } from "./catalogue/statsHabitsPtBr.ts";
 import { statsDiscoveryPtBr } from "./catalogue/statsDiscoveryPtBr.ts";
 import { statsTastePtBr } from "./catalogue/statsTastePtBr.ts";
 import { songStatsPtBr } from "./catalogue/songStatsPtBr.ts";
@@ -205,6 +206,7 @@ export const ptBR: Catalogue = {
   party: partyPtBr,
   stats: statsPtBr,
   statsSongs: statsSongsPtBr,
+  statsHabits: statsHabitsPtBr,
   statsDiscovery: statsDiscoveryPtBr,
   statsTaste: statsTastePtBr,
   songStats: songStatsPtBr,

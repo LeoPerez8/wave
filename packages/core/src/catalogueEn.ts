@@ -15,6 +15,7 @@ import { djEn } from "./catalogue/djEn.ts";
 import { partyEn } from "./catalogue/partyEn.ts";
 import { statsEn } from "./catalogue/statsEn.ts";
 import { statsSongsEn } from "./catalogue/statsSongsEn.ts";
+import { statsHabitsEn } from "./catalogue/statsHabitsEn.ts";
 import { statsDiscoveryEn } from "./catalogue/statsDiscoveryEn.ts";
 import { statsTasteEn } from "./catalogue/statsTasteEn.ts";
 import { songStatsEn } from "./catalogue/songStatsEn.ts";
@@ -214,6 +215,7 @@ export const en = {
   party: partyEn,
   stats: statsEn,
   statsSongs: statsSongsEn,
+  statsHabits: statsHabitsEn,
   statsDiscovery: statsDiscoveryEn,
   statsTaste: statsTasteEn,
   songStats: songStatsEn,

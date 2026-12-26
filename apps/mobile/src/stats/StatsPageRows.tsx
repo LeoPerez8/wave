@@ -3,7 +3,12 @@ import { View } from "react-native";
 
 import { EntryRow } from "@/catalog/EntryRow";
 import { CELL } from "@/catalog/grid";
-import { openStatsDiscovery, openStatsSongs, openStatsTaste } from "@/library/routes";
+import {
+  openStatsDiscovery,
+  openStatsHabits,
+  openStatsSongs,
+  openStatsTaste,
+} from "@/library/routes";
 import { useLocalisation } from "@/localisation/localisation";
 
 interface StatsPageRow {
@@ -14,6 +19,7 @@ interface StatsPageRow {
 /** The pages Stats opens, one line each, in order: Songs, Habits, Discovery, Taste and Library. */
 const PAGES: readonly StatsPageRow[] = [
   { label: (strings) => strings.statsSongs.title, open: openStatsSongs },
+  { label: (strings) => strings.statsHabits.title, open: openStatsHabits },
   { label: (strings) => strings.statsDiscovery.title, open: openStatsDiscovery },
   { label: (strings) => strings.statsTaste.title, open: openStatsTaste },
 ];

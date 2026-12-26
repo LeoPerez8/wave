@@ -4302,6 +4302,34 @@ export type { ShowCardDate } from "./showCard.ts";
 export * from "./homeFollow.ts";
 export { genrePlayShares } from "./recap.ts";
 export { statsGenrePodium, countedGenreSongIds } from "./statsGenres.ts";
+export { chartCellAt } from "./chartCells.ts";
+export {
+  daysBefore,
+  habitDaysView,
+  habitHoursView,
+  habitPartName,
+  habitRecordLines,
+  habitsFrom,
+  habitStreakFacts,
+  statsHabits,
+} from "./statsHabits.ts";
+export type {
+  HabitArtist,
+  HabitCell,
+  HabitDay,
+  HabitGrid,
+  HabitHours,
+  HabitHoursView,
+  HabitPart,
+  HabitPartId,
+  HabitPlay,
+  HabitRecordLine,
+  HabitRecords,
+  HabitSong,
+  HabitStreaks,
+  HabitsInput,
+  StatsHabits,
+} from "./statsHabits.ts";
 export { STATS_SONG_MIN_PLAYS, statsSongLine, statsSongLists } from "./statsSongs.ts";
 export type {
   ListedStatsSong,
