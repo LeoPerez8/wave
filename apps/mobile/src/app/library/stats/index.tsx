@@ -6,7 +6,7 @@ import type { StatsPeriod } from "@wave/core";
 import { useState } from "react";
 import { View } from "react-native";
 
-import { grid } from "@/catalog/grid";
+import { CELL, grid } from "@/catalog/grid";
 import { TitledSection } from "@/catalog/TitledSection";
 import { useChromeInset } from "@/chrome/chrome";
 import { ScreenHeader } from "@/components/ScreenHeader";
@@ -15,12 +15,14 @@ import { openStatsGenre, openStatsSeeAll } from "@/library/routes";
 import {
   STATS_OPENING_PERIOD,
   useRecaps,
+  useStatsListening,
   useTopAlbums,
   useTopArtists,
   useTopGenres,
   useTopSongs,
 } from "@/stats/hooks";
 import { GenrePodium } from "@/stats/GenrePodium";
+import { StatsTotal } from "@/stats/StatsTotal";
 import {
   NothingPlayed,
   PeriodTabs,
@@ -42,6 +44,7 @@ const STATS_SECTION_ESTIMATE = grid.row * 3;
 export default function StatsScreen() {
   const { strings } = useLocalisation();
   const [period, setPeriod] = useState<StatsPeriod>(STATS_OPENING_PERIOD);
+  const listening = useStatsListening(period);
   const topSongs = useTopSongs(period);
   useScreenContent(topSongs !== undefined);
   const topAlbums = useTopAlbums(period);
@@ -66,7 +69,10 @@ export default function StatsScreen() {
               <RecapsRow recaps={recaps} />
             </TitledSection>
           )}
-          <PeriodTabs period={period} onChange={setPeriod} />
+          <View style={{ marginTop: CELL * 2 }}>
+            <PeriodTabs period={period} onChange={setPeriod} />
+          </View>
+          <StatsTotal listening={listening} />
           {topSongs !== undefined && topSongs.length === 0 && <NothingPlayed period={period} />}
           {topSongs !== undefined && topSongs.length > 0 && (
             <TitledSection

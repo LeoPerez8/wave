@@ -16,7 +16,7 @@ import {
 } from "@wave/core";
 import type { LegendListRef } from "@legendapp/list/react-native";
 import IconClockPin from "@tabler/icons-react-native/IconClockPin";
-import { router, useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams } from "expo-router";
 import {
   cloneElement,
   useCallback,
@@ -40,6 +40,7 @@ import { HistoryDayHead } from "@/library/HistoryDayHead";
 import { useDragSelectPreview } from "@/library/dragSelectPreview";
 import { historyArtwork } from "@/library/historyArtwork";
 import { removePlaysWithUndo } from "@/library/removedPlays";
+import { openHistoryAt } from "@/library/routes";
 import { useListeningHistory } from "@/library/useListeningHistory";
 import { useSightedStore } from "@/lib/screenSight";
 import { useScreenContent } from "@/lib/screenTiming";
@@ -96,7 +97,7 @@ const removeRow = (row: Row): Promise<boolean> | undefined =>
 /** Opens the full history at the play [id], over the page it was asked from. */
 const goToPlay = (id: number): void => {
   Keyboard.dismiss();
-  router.push({ pathname: "/settings/history", params: { at: String(id) } });
+  openHistoryAt(id);
 };
 /** [play]'s song as its own row has it: the Library's, else its stream; null once it's gone. */
 const songOf = ({ song, streamedSong }: ListeningHistoryRow): ListedSong | null =>

@@ -15,6 +15,11 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 /** Every Stats read the hooks start, as `method args`. */
 const reads: string[] = [];
 const stats = {
+  listening: (period: string) =>
+    Effect.sync(() => {
+      reads.push(`listening ${period}`);
+      return { period, plays: 0, listenedMs: 0, spans: [] };
+    }),
   topGenres: (period: string) =>
     Effect.sync(() => {
       reads.push(`topGenres ${period}`);

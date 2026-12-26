@@ -4,6 +4,7 @@ import {
   type Catalogue,
   type RecapGenre,
   type RecapPeriod,
+  type StatsListeningInput,
   type StatsPeriod,
 } from "@wave/core";
 import * as Context from "effect/Context";
@@ -56,6 +57,10 @@ export class Stats extends Context.Service<
     readonly topGenres: (
       period: StatsPeriod,
     ) => Effect.Effect<readonly RecapGenre[], LibraryStoreError>;
+    /** `period`'s total and time listened by day, month or year (Core's `statsListening`). */
+    readonly listening: (
+      period: StatsPeriod,
+    ) => Effect.Effect<StatsListeningInput, LibraryStoreError>;
     /** The genre family [key]'s page over [period]; null when none of its songs was played. */
     readonly genre: (
       key: string,
