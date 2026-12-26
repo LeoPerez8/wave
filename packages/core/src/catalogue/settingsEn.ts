@@ -519,7 +519,7 @@ export const settingsEn = {
   removeDislikeOf: (title: string) => `Remove dislike, ${title}`,
   settings: "Settings",
   crossfade: "Crossfade",
-  /** Playback's switch that joins songs on the beat and keeps albums gapless. */
+  /** Playback's switch that joins songs on the beat, including tracks on one album. */
   smartCrossfade: "Smart Crossfade",
   smartCrossfadeLine: "Match songs to the beat, including tracks on the same album.",
   /** The beats slider's label, with Smart Crossfade on. */
