@@ -48,7 +48,8 @@ type Result = { readonly title: string; readonly outcome: SongTagOutcome };
 const TAG = "WaveLookup";
 
 // A file can gain several tags over several runs. Keep its path once, locally.
-const fixedFiles = persistedSetting<ReadonlySet<string>>({
+/** The canvas fills it. */
+export const fixedFiles = persistedSetting<ReadonlySet<string>>({
   key: "health.fixedFiles",
   read: (raw) => {
     try {

@@ -8,6 +8,7 @@ import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { useScreenContent } from "@/lib/screenTiming";
 import { ensureEntrySwaps, undoEntrySwapOf, useEntrySwaps } from "@/library/entrySwaps";
+import { undoGenreUpdate, useAutoFix } from "@/library/autoFix";
 import { useHealthOnline } from "@/library/libraryHealth";
 import {
   downloadPlaylists,
@@ -27,7 +28,8 @@ import { BottomAction, useListBottomRoom } from "./BottomAction";
 import { SettingsEditorScreen } from "./SettingsPage";
 
 /** A Playlists row's list, or the entries swapped on their own. */
-export type PlaylistList = "not-found" | "unavailable" | "repeated" | "online-only" | "swapped";
+export type PlaylistList =
+  "not-found" | "unavailable" | "repeated" | "online-only" | "swapped" | "genres-updated";
 
 /** The lists, by their route. */
 export const PLAYLIST_LISTS: readonly PlaylistList[] = [
@@ -36,6 +38,7 @@ export const PLAYLIST_LISTS: readonly PlaylistList[] = [
   "repeated",
   "online-only",
   "swapped",
+  "genres-updated",
 ];
 
 type Strings = ReturnType<typeof useLocalisation>["strings"];
@@ -65,20 +68,24 @@ export function PlaylistHealthList({ list }: { list: PlaylistList }) {
     if (list === "swapped") ensureEntrySwaps();
     else ensurePlaylistHealth();
   }, [list]);
-  useScreenContent(list === "swapped" || state.status === "ready");
+  useScreenContent(list === "swapped" || list === "genres-updated" || state.status === "ready");
   const title =
     list === "swapped"
       ? h.swapped.title
-      : p.problems[
-          list === "not-found" ? "notFound" : list === "online-only" ? "onlineOnly" : list
-        ];
+      : list === "genres-updated"
+        ? h.genreUpdates.title
+        : p.problems[
+            list === "not-found" ? "notFound" : list === "online-only" ? "onlineOnly" : list
+          ];
   const size = (bytes: number) => formatStorageSize(bytes, language);
   const network = { search: online && ytMusicOn, download: online };
 
   const { body, bottom }: ListBody =
     list === "swapped"
       ? { body: <SwappedRows strings={strings} />, bottom: null }
-      : listBody(list, state, { strings, language }, size, network);
+      : list === "genres-updated"
+        ? { body: <GenreUpdateRows strings={strings} />, bottom: null }
+        : listBody(list, state, { strings, language }, size, network);
 
   return (
     <SettingsEditorScreen title={title}>
@@ -99,7 +106,7 @@ export function PlaylistHealthList({ list }: { list: PlaylistList }) {
 
 /** A Playlists list's rows and bottom button, from the count in memory. */
 const listBody = (
-  list: Exclude<PlaylistList, "swapped">,
+  list: Exclude<PlaylistList, "swapped" | "genres-updated">,
   state: PlaylistHealthState,
   { strings, language }: ReturnType<typeof useLocalisation>,
   size: (bytes: number) => string,
@@ -296,5 +303,29 @@ function EntryRow({
         )}
       </View>
     </View>
+  );
+}
+
+/** Genres Updated for You: each change newest first, its old and new genre, and Undo. */
+function GenreUpdateRows({ strings }: { strings: Strings }) {
+  const g = strings.libraryHealth.genreUpdates;
+  const { genres } = useAutoFix();
+  return (
+    <>
+      <Head line={strings.libraryHealth.swapped.count(genres.length)} />
+      <Text variant="footnote" tone="secondary" style={{ paddingBottom: CELL * 2 }}>
+        {g.note}
+      </Text>
+      {genres.map((song) => (
+        <EntryRow
+          key={song.path}
+          title={song.title}
+          line={g.line(song.artist, song.before, song.after)}
+          action={strings.libraryHealth.undo}
+          actionLabel={g.undoFor(song.title)}
+          onAction={() => undoGenreUpdate(song.path)}
+        />
+      ))}
+    </>
   );
 }

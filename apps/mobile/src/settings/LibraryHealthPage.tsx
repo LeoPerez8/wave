@@ -36,6 +36,7 @@ import { TextButton } from "@/components/TextButton";
 import { router } from "@/lib/timingRouter";
 import { useScreenContent } from "@/lib/screenTiming";
 import { ensureEntrySwaps, useEntrySwaps } from "@/library/entrySwaps";
+import { useAutoFix } from "@/library/autoFix";
 import { cancelFixSongs, useHealthFixedCount, useFixSongsRun } from "@/library/findLyricsAndGenre";
 import {
   cancelVideoSwap,
@@ -106,7 +107,8 @@ const PLAYLIST_LIST = {
  * swapped on their own).
  */
 const openHealthList = (
-  list: HealthProblem | "left" | "swapped" | (typeof PLAYLIST_LIST)[PlaylistProblem],
+  list:
+    HealthProblem | "left" | "swapped" | "genres-updated" | (typeof PLAYLIST_LIST)[PlaylistProblem],
 ): void => router.push(`/settings/library-health/${list}`);
 
 /**
@@ -151,6 +153,7 @@ export function LibraryHealthPage() {
   const h = strings.libraryHealth;
   const count = useHealthCount();
   const fixed = useHealthFixedCount();
+  const alone = useAutoFix();
   const bottomRoom = useListBottomRoom();
   useEffect(() => {
     ensureLibraryHealth();
@@ -186,6 +189,11 @@ export function LibraryHealthPage() {
         <Text variant="footnote" tone="secondary">
           {h.fixedHere(fixed)}
         </Text>
+        {alone.week > 0 && (
+          <Text variant="footnote" tone="secondary">
+            {h.fixedAlone(alone.week)}
+          </Text>
+        )}
         <ShareBar percent={healthBarPercent(health, run)} />
         {health !== null && !lookupsOn && !allInOrder && (
           <View className="flex-row items-center" style={{ gap: CELL * 2, marginBottom: CELL }}>
@@ -218,7 +226,7 @@ export function LibraryHealthPage() {
           </View>
         )}
         <PlaylistsSection online={online} language={language} />
-        {(left > 0 || swaps.length > 0) && (
+        {(left > 0 || swaps.length > 0 || alone.genres.length > 0) && (
           <View style={{ marginTop: SECTION_GAP }}>
             {left > 0 && (
               <>
@@ -237,6 +245,16 @@ export function LibraryHealthPage() {
                   title={h.swapped.title}
                   summary={h.swapped.count(swaps.length)}
                   onPress={() => openHealthList("swapped")}
+                />
+              </>
+            )}
+            {alone.genres.length > 0 && (
+              <>
+                <Hairline />
+                <SettingsPageRow
+                  title={h.genreUpdates.title}
+                  summary={h.swapped.count(alone.genres.length)}
+                  onPress={() => openHealthList("genres-updated")}
                 />
               </>
             )}

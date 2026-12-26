@@ -16,6 +16,7 @@ export const libraryHealthPtBr: typeof libraryHealthEn = {
   headerTotal: (total) => songs(total),
   fixedHere: (n) =>
     `${songs(n)} ${plural("pt-BR", n, { one: "corrigida", other: "corrigidas" })} neste aparelho`,
+  fixedAlone: (n) => `O Wave corrigiu ${songs(n)} sem você pedir nesta semana`,
   headerCounting: (total) => (total === null ? "Contando…" : `${songs(total)} · Contando…`),
   offline: "Sem conexão. Corrigir volta quando o celular estiver online.",
   problems: {
@@ -167,5 +168,11 @@ export const libraryHealthPtBr: typeof libraryHealthEn = {
     note: "Entradas de playlist que tocavam um videoclipe agora tocam a original da música. Desfazer traz o videoclipe de volta, e ele não é trocado de novo.",
     line: (artist, playlist) => `${artistPtBr(artist)} · ${playlist}`,
     undoFor: (title) => `Desfazer a troca de “${title}”`,
+  },
+  genreUpdates: {
+    title: "Gêneros atualizados",
+    note: "O Wave achou um gênero que combina mais com estas músicas. Desfazer traz o gênero antigo de volta, e o Wave não troca de novo.",
+    line: (artist, before, after) => `${before} → ${after} · ${artistPtBr(artist)}`,
+    undoFor: (title) => `Desfazer a troca de gênero de “${title}”`,
   },
 };

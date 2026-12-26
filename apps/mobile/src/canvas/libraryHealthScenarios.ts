@@ -298,6 +298,38 @@ const withV2 = async (): Promise<void> => {
   await withSwaps();
 };
 
+/** Songs fixed on their own this week, six of them with a new genre. */
+const withAutoFix = async (): Promise<void> => {
+  const { files } = await readyCount();
+  await withSwaps();
+  const { autoFix } = await import("@/library/autoFix");
+  const pairs = [
+    ["Rock", "Nu Metal"],
+    ["Pop", "Synthpop"],
+    ["Alternative", "Shoegaze"],
+    ["Metal", "Gothic Metal"],
+    ["Electronic", "Drum & Bass"],
+  ] as const;
+  const step = Math.max(1, Math.floor(files.length / pairs.length));
+  const { fixedFiles } = await import("@/library/findLyricsAndGenre");
+  fixedFiles.set(new Set(files.slice(0, 214).map((file) => file.path)));
+  autoFix.set({
+    week: 12,
+    genres: pairs.flatMap(([before, after], index) => {
+      const file = files[index * step];
+      return file
+        ? [{ path: file.path, title: file.title, artist: file.artist, before, after }]
+        : [];
+    }),
+  });
+};
+
+/** The page with everything it ends with in sight. */
+const autoFixEnd = async (): Promise<void> => {
+  await withAutoFix();
+  await scrollToPlaylists();
+};
+
 export const LIBRARY_HEALTH_SCENARIOS: readonly UntargetedScenario[] = [
   scenario(
     "library-health",
@@ -531,6 +563,19 @@ export const LIBRARY_HEALTH_SCENARIOS: readonly UntargetedScenario[] = [
     `${PAGE}/swapped`,
     "Swapped for You: the count, a note, then each swap newest first with its artist, playlist and Undo.",
     withSwaps,
+  ),
+  scenario("library-health-auto", PAGE, "What Wave fixed on its own this week.", withAutoFix),
+  scenario(
+    "library-health-auto-end",
+    PAGE,
+    "The page's end with Genres Updated for You.",
+    autoFixEnd,
+  ),
+  scenario(
+    "library-health-auto-genres",
+    `${PAGE}/genres-updated`,
+    "Genres Updated for You: old and new genre, with Undo.",
+    withAutoFix,
   ),
   scenario(
     "library-health-v2",
