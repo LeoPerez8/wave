@@ -326,6 +326,53 @@ The owner opened 2.44.0 and couldn't find the new pages, four rows at the very e
 | One Most played with Songs, Artists and Albums toggles          | Accepted (#2952) | Replaces three sections with See all.                                   |
 | Pages for Time listened and Genres                              | Accepted (#2952) | Genres in 12 months moved there from Taste and Library.                 |
 
+## Round 9 (2026-12-26, a shorter Home)
+
+Home has 17 configurable sections. The first question for each is what the listener
+can do here that they cannot do just above it. All 20 ideas await the owner's verdict.
+Some are alternatives. Keep existing arrangements until the owner opts in, including
+hidden sections and the order of people. Keep music playable in place.
+
+### Fewer sections
+
+| ID  | Idea                              | What changes                                                                                                                  | Verdict |
+| --- | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ------- |
+| H01 | One Most played                   | Switch between Songs, Albums and Artists in place, as in Stats. Keep each ranking intact.                                     | Pending |
+| H02 | One Playlists shelf               | Switch between From your library, Made for you and Community. Omit empty sources and remember the last choice.                | Pending |
+| H03 | One orbit at a time               | Pick yourself or another person by photo above nine songs. Name whose taste will guide playback and keep Play orbit separate. | Pending |
+| H04 | One place for new albums          | Switch between releases by followed artists and recent Library additions. Keep release dates distinct from dates added.       | Pending |
+| H05 | DJ beside Magic Queue             | Put a compact DJ launcher in the queue header. Keep the current DJ setup one tap away, even when the queue has no picks.      | Pending |
+| H06 | Artist mixes beside their artists | Offer the mix under its artist in Most played artists. Keep the standalone shelf available for mixes outside that ranking.    | Pending |
+
+### Less repeated music
+
+| ID  | Idea                                      | What changes                                                                                                                              | Verdict |
+| --- | ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| H07 | Favorites as a filter                     | Filter Recently played to starred songs from listening history. Keep the full Favorites collection in Library.                            | Pending |
+| H08 | Give Orbit a time frame                   | Show “Last 14 days” by the grid and “All time” by Most played so the same song in both has an explanation.                                | Pending |
+| H09 | Different covers on the first swipe       | In flexible suggestions, move albums or playlists already visible above behind unseen ones. Keep history and rankings in order.           | Pending |
+| H10 | One tile per release                      | When a followed release also appears in recent additions, show it once with its Library status in a combined feed. Alternative to H04.    | Pending |
+| H11 | Collapse near-identical mixes             | When two artist mixes share eight of their first ten songs, put both names on one card with a choice of mix.                              | Pending |
+| H12 | Leave the current song to the mini player | Omit a standalone current song from the Home history preview while it plays. Keep its source album, playlist or mix and the full history. | Pending |
+
+### Make sections easier to tell apart
+
+| ID  | Idea                            | What changes                                                                                                                               | Verdict |
+| --- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------- |
+| H13 | Six recent shortcuts            | Replace the mixed carousel with two columns of three compact covers and names. Swipe for the next six.                                     | Pending |
+| H14 | A queue that looks like a queue | Show three song rows per page with the next page peeking in. Keep the tap that starts from a song.                                         | Pending |
+| H15 | One Stats highlight             | Replace six totals with this week's listening time and a seven-day bar chart. Tap the title for Stats.                                     | Pending |
+| H16 | Lead with the next show         | Show the nearest ticket in full with the number of later shows on its stub. Swipe for the rest.                                            | Pending |
+| H17 | Give smart playlists a reason   | Use the caption for the rule behind each playlist, such as “Added this week”, using its actual criteria. Keep counts on the playlist page. | Pending |
+
+### Keep Home short over time
+
+| ID  | Idea                             | What changes                                                                                                                                        | Verdict |
+| --- | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| H18 | A six-section preset             | Offer Recently played, Magic Queue with DJ, New albums, Playlists, Orbit and Most played in that order. Preview before applying and allow undo.     | Pending |
+| H19 | Leave new sections in the editor | Once someone customizes Home, put future additions under Not on Home with a New label until they choose them.                                       | Pending |
+| H20 | Show the cost of each section    | In Edit Home, show a scaled preview using actual visible content and the mini player as the fold. Drag a section to see what fits before scrolling. | Pending |
+
 ## Ideas from @LeoPerez8 (2026-12-20, pending evaluation)
 
 - Automatically sync liked songs and playlists with YouTube Music.
