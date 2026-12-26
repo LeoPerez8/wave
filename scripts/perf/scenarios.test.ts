@@ -79,6 +79,45 @@ describe("Library Health's pages (#2436)", () => {
   });
 });
 
+describe("Stats' pages (#2914)", () => {
+  const actions = (name: string) =>
+    findScenario(name)
+      ?.steps(config)
+      .map(({ measure, action }) => [measure, action]);
+  const BACK = { kind: "tap", target: { desc: "Back" } };
+
+  it("pushes a genre, Songs, Habits, Discovery and Taste and Library, each named and back", () => {
+    assert.deepEqual(actions("push-stats-pages"), [
+      ["genre-push", { kind: "tap", target: { descPrefix: "#1, " } }],
+      ["genre-pop", BACK],
+      ["songs-push", { kind: "tap", target: { text: "Songs" } }],
+      ["songs-pop", BACK],
+      ["habits-push", { kind: "tap", target: { text: "Habits" } }],
+      ["habits-pop", BACK],
+      ["discovery-push", { kind: "tap", target: { text: "Discovery" } }],
+      ["discovery-pop", BACK],
+      ["taste-push", { kind: "tap", target: { text: "Taste and Library" } }],
+      ["taste-pop", BACK],
+    ]);
+    assert.deepEqual(localTarget({ text: "Taste and Library" }, "pt-BR"), {
+      text: "Gosto e biblioteca",
+    });
+  });
+
+  it("opens Song Details unmeasured, then times its Stats button", () => {
+    assert.deepEqual(actions("push-song-stats"), [
+      ["push", { kind: "tap", target: { desc: "Stats" } }],
+      ["pop", BACK],
+    ]);
+    assert.deepEqual(
+      findScenario("push-song-stats")
+        ?.steps(config)[0]
+        ?.before?.map((action) => "target" in action && action.target),
+      [{ descPrefix: "Beetlebum" }, { desc: "Expand menu" }, { desc: "Song Details" }],
+    );
+  });
+});
+
 describe("opening cached release dates (#2254)", () => {
   it("opens the dated fixture in a fresh process each time, without a cache-warming visit", () => {
     const scenario = findScenario("push-release-playlist");

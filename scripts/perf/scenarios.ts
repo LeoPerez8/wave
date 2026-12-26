@@ -210,6 +210,9 @@ const PT_BR: Readonly<Record<string, string>> = {
   "Library Health": "Saúde da biblioteca",
   "No Lyrics": "Sem letra",
   Duplicates: "Duplicadas",
+  Habits: "Hábitos",
+  Discovery: "Descoberta",
+  "Taste and Library": "Gosto e biblioteca",
 };
 
 /** [target] with its label in [locale]; a name that isn't UI text (a song, a playlist) stays. */
@@ -270,6 +273,13 @@ const pushPop = (target: Target, before?: readonly Action[]): readonly Step[] =>
   },
   { measure: "pop", action: { kind: "tap", target: { desc: "Back" } }, expect: route },
 ];
+
+/** Stats from Home: flung to its end, where Stats has the only See all in sight (#2691). */
+const HOME_END: readonly Action[] = Array.from({ length: 14 }, (): Action => ({
+  kind: "fling",
+  direction: "up",
+}));
+const OPEN_STATS: Target = { desc: "See all" };
 
 /** A fling on towards the content's end, then one back: the content scrolls under the glass. */
 const flings: readonly Step[] = [
@@ -551,10 +561,48 @@ export const SCENARIOS: readonly Scenario[] = [
     byName: true,
     summary:
       "Stats and back (#2691), from Home flung to its end, where Stats has the only See all in sight.",
-    setup: Array.from({ length: 14 }, (): Action => ({ kind: "fling", direction: "up" })),
-    steps: () => pushPop({ desc: "See all" }),
+    setup: HOME_END,
+    steps: () => pushPop(OPEN_STATS),
     iterations: 10,
     warmup: 1,
+  },
+  {
+    name: "push-stats-pages",
+    readOnly: true,
+    byName: true,
+    summary:
+      "Stats flung to its end, then the top genre's page and Songs, Habits, Discovery and Taste and Library, each and back (#2914).",
+    setup: [
+      ...HOME_END,
+      { kind: "tap", target: OPEN_STATS },
+      ...Array.from({ length: 8 }, (): Action => ({ kind: "fling", direction: "up" })),
+    ],
+    steps: () => [
+      ...named("genre", pushPop({ descPrefix: "#1, " })),
+      ...named("songs", pushPop({ text: "Songs" })),
+      ...named("habits", pushPop({ text: "Habits" })),
+      ...named("discovery", pushPop({ text: "Discovery" })),
+      ...named("taste", pushPop({ text: "Taste and Library" })),
+    ],
+    iterations: 10,
+    warmup: 1,
+  },
+  {
+    name: "push-song-stats",
+    readOnly: true,
+    byName: true,
+    summary:
+      "Library › Songs: the fixture's song held, Song Details in its menu, then Stats on the card, and back (#2914). The song needs a play.",
+    setup: OPEN_SONGS,
+    steps: ({ song }) =>
+      pushPop({ desc: "Stats" }, [
+        { kind: "hold", target: { descPrefix: song ?? "" }, durationMs: 800 },
+        { kind: "tap", target: { desc: "Expand menu" } },
+        { kind: "tap", target: { desc: "Song Details" } },
+      ]),
+    iterations: 10,
+    warmup: 1,
+    needsSong: true,
   },
   {
     name: "playlists-visits",
