@@ -613,6 +613,15 @@ export type {
   DiscoverySource,
   DiscoverySourcePlays,
 } from "./statsDiscovery.ts";
+export {
+  decadeSongs,
+  playedReleaseKeys,
+  playsByDecade,
+  releaseYearsSteps,
+  statsDecadeRoute,
+  statsMusicalAge,
+} from "./statsTaste.ts";
+export type { PlayedRelease, PlaysByDecade, ReleasedPlays } from "./statsTaste.ts";
 export { STATS_RANKINGS, statsSeeAll } from "./statsSeeAll.ts";
 export type { StatsRanking, StatsSeeAll } from "./statsSeeAll.ts";
 export {

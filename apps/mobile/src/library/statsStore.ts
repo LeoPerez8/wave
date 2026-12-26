@@ -10,6 +10,7 @@ import {
   type ListeningSums,
   EVERY_PLAY,
   STATS_SEE_ALL,
+  type PlayedRelease,
   type StatsSongPlays,
   type StatsListeningInput,
   type StatsPeriod,
@@ -48,6 +49,7 @@ import {
 } from "@wave/client/db/stats";
 import { shownSongs } from "@wave/client/db/songs";
 import { statsSongPlays } from "@wave/client/db/statsSongs";
+import { playedReleases } from "@wave/client/db/statsTaste";
 import { statsListeningInput } from "@wave/client/db/statsListening";
 import { rankedSongArtistsRead } from "@wave/client/db/statsGenreArtists";
 import {
@@ -147,6 +149,10 @@ export interface StatsStore {
   readonly discoveryPlays: (
     window: StatsWindow,
   ) => Effect.Effect<DiscoveryPlays<DiscoveredArtist>, LibraryStoreError>;
+  /** Each song's counted plays within [window], with what says when it came out. */
+  readonly playedReleases: (
+    window: StatsWindow,
+  ) => Effect.Effect<readonly PlayedRelease[], LibraryStoreError>;
   readonly creditedPlayTotals: (
     window: StatsWindow,
   ) => Effect.Effect<readonly CreditedPlayTotals[], LibraryStoreError>;
@@ -326,6 +332,8 @@ export const statsStore = ({
       attempt("sum up a Recap's plays", recapRead({ window, includeStreamedGenres })),
     discoveryPlays: (window) =>
       attempt("read Discovery's plays", (db) => discoveryPlays(db, window)),
+    playedReleases: (window) =>
+      attempt("read when the songs heard came out", (db) => playedReleases(db, window)),
     creditedPlayTotals: (window) =>
       attempt("sum up album and artist plays", (db) => creditedPlayTotals(db, window)),
     keptTotalsSteps: Effect.sync(() => keptTotalsSteps(db, KEPT_TOTALS_STEP)),

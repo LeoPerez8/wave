@@ -257,6 +257,12 @@ export const openStatsSeeAll = (ranking: StatsRanking, period: StatsPeriod): voi
 
 /** Stats' Discovery page. */
 export const openStatsDiscovery = (): void => router.push("/library/stats/discovery");
+
+/** Stats' Taste and Library page, and the songs of a decade on it, by its first year. */
+export const openStatsTaste = (): void => router.push("/library/stats/taste");
+export const openStatsDecade = (decade: number): void =>
+  router.push(`/library/stats/decade/${decade}`);
+
 /** A song as its stats page is opened: how its plays are found, and its names for the first frame. */
 export interface StatsOfSong {
   readonly detailed: DetailedSong;
