@@ -76,6 +76,7 @@ jobs:
       # Fast mode (docs/spec/build-and-ci.md): a fast/ branch reaches the ti APK before the
       # quality gate, which fast-gate runs right after. A PR that changes CI itself never skips it.
       fast: ${{ steps.fast.outputs.fast }}
+      canvas: ${{ steps.canvas.outputs.canvas }}
       allPackages: ${{ steps.rule.outputs.allPackages }}
       affectedBase: ${{ steps.rule.outputs.allPackages == 'false' && github.event.pull_request.base.sha || '' }}
       app: ${{ steps.rule.outputs.app }}
@@ -151,6 +152,22 @@ jobs:
           if [[ "$PR_BRANCH" == fast/* && "$CI_CHANGED" != true ]]; then fast=true; fi
           if [[ "$EVENT" == "push refs/heads/main" && "${MESSAGE%%$'\n'*}" =~ $merge ]]; then fast=true; fi
           echo "fast=$fast" | tee -a "$GITHUB_OUTPUT"
+
+      # The PR already ran Canvas on its merge, so a push to main doesn't repeat it, unless a fast
+      # merge since the last ti release is still ungated: this push replaced its run in the queue.
+      - name: Pick Canvas
+        id: canvas
+        env:
+          BEFORE: ${{ github.event.before }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          canvas=true
+          if [ "$IS_BUMP" = true ] &&
+            last="$(git describe --tags --abbrev=0 --match 'v*-ti' "$BEFORE")" &&
+            waiting="$(git log --first-parent --format=%s --extended-regexp \
+              --grep="^Merge pull request #[0-9]+ from $OWNER/fast/" "$last..$BEFORE")" &&
+            [ -z "$waiting" ]; then canvas=false; fi
+          echo "canvas=$canvas" | tee -a "$GITHUB_OUTPUT"
 
       - name: Report the skipped native unit tests
         if: steps.rule.outputs.nativeTests == 'false' && env.IS_SAME_REPO_PR == 'true'
@@ -690,13 +707,13 @@ jobs:
           retention-days: 1
 
   # Canvas checks follow the phone's inputs, including the shared theme, never desktop/Workers alone.
-  # A push to main doesn't repeat them: the PR ran them on its merge, or fast-gate runs them after.
+  # A push to main seldom repeats them ("Pick Canvas").
   canvas:
     name: Canvas
     needs: [version, source, changes]
     if: >-
       ${{ needs.changes.outputs.phoneInputs == 'true' && needs.changes.outputs.fast != 'true' &&
-      !(github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+      needs.changes.outputs.canvas == 'true' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -837,7 +854,7 @@ jobs:
           STATIC_SOURCE: ${{ needs.static.outputs.source }}
           TESTS_RESULT: ${{ needs.tests.result }}
           CANVAS_RESULT: ${{ needs.canvas.result }}
-          CANVAS_CHECKS: ${{ needs.changes.outputs.phoneInputs == 'true' && env.IS_BUMP != 'true' }}
+          CANVAS_CHECKS: ${{ needs.changes.outputs.phoneInputs == 'true' && needs.changes.outputs.canvas == 'true' }}
           FAST: ${{ needs.changes.outputs.fast }}
         run: |
           if [ "$FAST" = true ]; then

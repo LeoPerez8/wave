@@ -5,8 +5,10 @@
 // evidence, that neither app's jobs reach the other's gate, and that nothing reaches a release
 // job's secrets around its gate.
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 import { fixtureShell } from "./test-shell.ts";
 
@@ -364,20 +366,60 @@ describe("PR admission", () => {
 });
 
 describe("Canvas", () => {
-  it("runs on PRs, tags and the gate after a fast delivery, not again on a push to main", () => {
-    assert.match(
-      job("canvas"),
-      /!\(github\.event_name == 'push' && github\.ref == 'refs\/heads\/main'\)/,
-    );
-    // Checks expects it skipped on exactly the same runs.
-    assert.match(
-      step("checks", "Check every check passed"),
-      /CANVAS_CHECKS: .*phoneInputs == 'true' && env\.IS_BUMP != 'true'/,
-    );
-    assert.match(
-      text["ci.yml"],
-      /^ {2}IS_BUMP: \$\{\{ github\.event_name == 'push' && github\.ref == 'refs\/heads\/main' \}\}$/m,
-    );
+  /** What "Pick Canvas" says for a push whose previous main ended in these merges. */
+  const canvas = (merges: readonly string[], env: Record<string, string> = {}) => {
+    const cwd = mkdtempSync(join(tmpdir(), "pick-canvas-"));
+    const git = (...args: string[]) =>
+      execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], {
+        cwd,
+        encoding: "utf8",
+        windowsHide: true,
+      }).trim();
+    try {
+      git("init", "-q");
+      for (const merge of merges)
+        if (merge.startsWith("v")) git("tag", merge);
+        else git("commit", "-q", "--allow-empty", "-m", merge);
+      const body = step("changes", "Pick Canvas")
+        .split("run: |\n")[1]!
+        .replace(/^ {10}/gm, "");
+      return spawnSync(fixtureShell(), ["-ec", body], {
+        cwd,
+        env: {
+          ...process.env,
+          IS_BUMP: "true",
+          BEFORE: git("rev-parse", "HEAD"),
+          OWNER: "LeoPerez8",
+          GITHUB_OUTPUT: "/dev/null",
+          ...env,
+        },
+        encoding: "utf8",
+        windowsHide: true,
+      }).stdout.trim();
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
+  };
+  const fast = "Merge pull request #7 from LeoPerez8/fast/fix/7-a";
+  const normal = "Merge pull request #8 from LeoPerez8/fix/8-b";
+
+  it("isn't repeated on a push to main, whose PR ran it", () => {
+    assert.equal(canvas([normal, "v1.0.0-ti", normal]), "canvas=false");
+    assert.equal(canvas([fast, "v1.0.0-ti", normal]), "canvas=false");
+  });
+  it("runs on a push that replaced a fast delivery's run, or can't tell", () => {
+    assert.equal(canvas([normal, "v1.0.0-ti", fast, normal]), "canvas=true");
+    assert.equal(canvas([normal]), "canvas=true");
+  });
+  it("runs on PRs, tags and the gate after a fast delivery", () => {
+    assert.equal(canvas([normal, "v1.0.0-ti", normal], { IS_BUMP: "false" }), "canvas=true");
+  });
+  it("is expected by Checks on exactly the runs that start it", () => {
+    for (const text of [job("canvas"), step("checks", "Check every check passed")])
+      assert.match(
+        text,
+        /outputs\.phoneInputs == 'true' &&[^}]*needs\.changes\.outputs\.canvas == 'true'/,
+      );
   });
 });
 
@@ -413,6 +455,10 @@ describe("fast mode", () => {
     assert.equal(verdict({ ...skipped, FAST: "true" }), 0);
     assert.notEqual(verdict({ ...skipped, FAST: "false" }), 0);
     assert.notEqual(verdict({ ...skipped, FAST: "true", TESTS_RESULT: "failure" }), 0);
+    const passed = { STATIC_RESULT: "success", STATIC_SOURCE: "src", TESTS_RESULT: "success" };
+    const noCanvas = { ...passed, CANVAS_RESULT: "skipped", FAST: "false" };
+    assert.equal(verdict({ ...noCanvas, CANVAS_CHECKS: "false" }), 0);
+    assert.notEqual(verdict({ ...noCanvas, CANVAS_CHECKS: "true" }), 0);
   });
   it("skips every gate job, and never the secret scan", () => {
     for (const name of [
