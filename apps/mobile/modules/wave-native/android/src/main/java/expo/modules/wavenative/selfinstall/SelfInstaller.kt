@@ -17,6 +17,9 @@ import java.net.URL
 
 internal const val SELF_INSTALL_TAG = "WaveSelfInstall"
 
+/** The version a session installs, on Android's answer to it. */
+internal const val EXTRA_VERSION = "dev.leoperez.wave.selfinstall.VERSION"
+
 private const val PREFERENCES = "wave_self_install"
 private const val CONFIRMATION_OWED = "confirmationOwed"
 private const val CONNECT_TIMEOUT_MS = 15_000
@@ -30,13 +33,23 @@ private const val UPDATE_CERTIFICATE = "expo.modules.updates.CODE_SIGNING_CERTIF
  * app", with Wave in front. Core's update policy says when; each step goes to the app log. minSdk is 31, the API that silent install needs.
  */
 object SelfInstaller {
-  /** Told when Android turns down an install it took, while JS is there to hear. */
+  /** Told the version of an install Android took and turned down, while JS is there to hear. */
   @Volatile
-  internal var onInstallRefused: (() -> Unit)? = null
+  internal var onInstallRefused: ((String) -> Unit)? = null
 
   /** Told when Android lets go of an install and the APK stays; true if the person wasn't asked. */
   @Volatile
   internal var onInstallAbandoned: ((Boolean) -> Unit)? = null
+
+  /** Counts the calls to [stop]; work that began before the last one gives up. */
+  @Volatile
+  private var stops = 0
+
+  /** This phone changed channel: a running download ends, and so does an install not yet committed. */
+  @Synchronized
+  fun stop() {
+    stops++
+  }
 
   private fun preferences(context: Context) = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
 
@@ -93,9 +106,6 @@ object SelfInstaller {
   fun hasApk(context: Context, version: String, size: Long): Boolean =
     apkFile(context, version).length() == size
 
-  private fun holdsApk(file: File, size: Long, sha256: String): Boolean =
-    file.length() == size && file.inputStream().use(::sha256Hex) == sha256
-
   /**
    * Blocks on the download: call it off the main thread. A whole file already there is kept. False
    * when what came isn't the file CI signed for, which downloading again wouldn't change. A metered
@@ -111,12 +121,13 @@ object SelfInstaller {
     onPercent: (Int) -> Unit,
   ): Boolean {
     require(isDownloadableApkUrl(url)) { "The APK URL must be https" }
+    val startedAt = stops
     val apk = apkFile(context, version)
     if (holdsApk(apk, size, sha256)) return true
     deleteApks(context)
     val dir = apk.parentFile ?: error("No folder for the APK")
     dir.mkdirs()
-    val part = File(dir, "${apk.name}.part")
+    val part = File(dir, "${apk.name}.$startedAt.part")
     val connectivity = context.getSystemService(ConnectivityManager::class.java)
     // A metered Wi-Fi counts as mobile data here, which JS can't tell.
     check(allowMetered || !connectivity.isActiveNetworkMetered) { "The network is metered" }
@@ -137,6 +148,7 @@ object SelfInstaller {
           while (true) {
             val read = input.read(buffer)
             if (read < 0) break
+            check(startedAt == stops) { "The update channel changed" }
             output.write(buffer, 0, read)
             total += read
             downloadProgressToLog(total, size, logged)?.let {
@@ -154,11 +166,10 @@ object SelfInstaller {
           }
         }
       }
-      if (!holdsApk(part, size, sha256)) {
+      if (!keepDownload(part, apk, size, sha256, lock = this) { startedAt != stops }) {
         WaveLog.w(SELF_INSTALL_TAG, "Refused the download: ${part.length()} bytes of $size, or not the signed SHA-256")
         return false
       }
-      check(part.renameTo(apk)) { "Couldn't keep the download" }
     } finally {
       connection.disconnect()
       part.delete()
@@ -172,6 +183,7 @@ object SelfInstaller {
    * the APK's signing certificate, and its answer reaches [SelfInstallStatusReceiver].
    */
   fun install(context: Context, version: String, sha256: String) {
+    val startedAt = stops
     val apk = apkFile(context, version)
     check(apk.isFile) { "No APK of $version on the phone" }
     if (apk.inputStream().use(::sha256Hex) != sha256) {
@@ -201,9 +213,10 @@ object SelfInstaller {
         val status = PendingIntent.getBroadcast(
           context,
           sessionId,
-          Intent(context, SelfInstallStatusReceiver::class.java),
+          Intent(context, SelfInstallStatusReceiver::class.java).putExtra(EXTRA_VERSION, version),
           PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
         )
+        check(startedAt == stops) { "The update channel changed" }
         WaveLog.i(SELF_INSTALL_TAG, "Session $sessionId committing; the install may kill this process")
         session.commit(status.intentSender)
       }
@@ -221,6 +234,10 @@ object SelfInstaller {
 
   internal fun oweConfirmation(context: Context) {
     preferences(context).edit().putBoolean(CONFIRMATION_OWED, true).apply()
+  }
+
+  internal fun deleteApk(context: Context, version: String) {
+    if (apkFileName(version) != null) apkFile(context, version).delete()
   }
 
   internal fun deleteApks(context: Context) {

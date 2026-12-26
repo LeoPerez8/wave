@@ -68,10 +68,16 @@ export type PromotedApp = "mobile" | "desktop";
 const STABLE_TAG = /^v(\d+\.\d+\.\d+)$/;
 const TI_TAG = /^v(\d+\.\d+\.\d+)-ti$/;
 
+/** The files the phone's release job publishes, which show that it did. */
+export const phoneFiles = (version: string) => [
+  `wave-${version}.apk`,
+  `wave-${version}.provenance.json`,
+];
+
 /** The files that show an app published in a release, all of which it must hold. */
 const ownFiles = (app: PromotedApp, version: string) =>
   app === "mobile"
-    ? [`wave-${version}.apk`, `wave-${version}.provenance.json`]
+    ? phoneFiles(version)
     : [`wave-${version}-win-x64.exe`, `wave-${version}-linux-x64.AppImage`];
 
 const holds = (app: PromotedApp, { tagName, assets }: PublishedRelease) =>
@@ -150,7 +156,8 @@ export const promotableSource = (stable: string, ti: string): string | undefined
   return undefined;
 };
 
-const lines = (path: string) => readFileSync(path, "utf8").split(/\r?\n/).filter(Boolean);
+/** A file's lines, less the empty ones. */
+export const lines = (path: string) => readFileSync(path, "utf8").split(/\r?\n/).filter(Boolean);
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);

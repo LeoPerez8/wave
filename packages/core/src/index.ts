@@ -522,6 +522,14 @@ export type {
   UpdateStep,
 } from "./updatePolicy.ts";
 export {
+  apkForChannel,
+  followedUpdateChannel,
+  goesBackAcrossChannels,
+  readBetaTester,
+  releaseChannelOf,
+} from "./updateChannel.ts";
+export type { UpdateChannel } from "./updateChannel.ts";
+export {
   SHOW_WHATS_NEW_SETTING,
   WHATS_NEW_RETRY_MS,
   mergeReleaseNotes,

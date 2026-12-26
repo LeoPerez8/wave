@@ -19,7 +19,8 @@ export interface VersionHistoryStoreOptions {
   /** The last list read, kept on the phone across runs of Wave; each read that answers replaces it. */
   readonly kept: {
     readonly read: () => readonly DatedRelease[] | null;
-    readonly write: (releases: readonly DatedRelease[]) => void;
+    /** Null keeps nothing. */
+    readonly write: (releases: readonly DatedRelease[] | null) => void;
   };
   readonly log: (level: LogLevel, message: string) => void;
 }
@@ -52,10 +53,13 @@ export const createVersionHistoryStore = ({
     status.set(store.get().status);
   };
 
+  let reading = new AbortController();
+
   const load = (): void => {
     if (status.get() === "loading") return;
+    const { signal } = reading;
     set((state) => ({ ...state, status: "loading" }));
-    void Effect.runPromise(
+    void Effect.runPromiseExit(
       fetchHistory().pipe(
         Effect.map((releases) => {
           set(() => ({ status: "loaded", releases }));
@@ -68,7 +72,17 @@ export const createVersionHistoryStore = ({
           }),
         ),
       ),
+      { signal },
     );
+  };
+
+  /** This phone follows another channel: its list replaces this one, kept copy included. */
+  const startOver = (): void => {
+    reading.abort();
+    reading = new AbortController();
+    kept.write(null);
+    set(() => ({ status: "idle", releases: null }));
+    load();
   };
 
   return {
@@ -76,5 +90,6 @@ export const createVersionHistoryStore = ({
     subscribe: (listener: () => void) => theStore().subscribe(listener),
     status: { get: status.get, subscribe: status.subscribe },
     load,
+    startOver,
   };
 };

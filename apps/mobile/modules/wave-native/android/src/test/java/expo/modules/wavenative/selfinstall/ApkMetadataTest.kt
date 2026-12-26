@@ -1,9 +1,14 @@
 package expo.modules.wavenative.selfinstall
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
+import java.io.File
 import java.util.Date
+import kotlin.io.path.createTempDirectory
 
 /** The signature was made by `openssl dgst -sha256 -sign`, the scheme CI's Node signs with. */
 class ApkMetadataTest {
@@ -99,5 +104,30 @@ kCSR/6jZPw==
       "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
       sha256Hex(ByteArrayInputStream("abc".toByteArray())),
     )
+  }
+
+  private val abc = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+
+  private fun download(work: (part: File, apk: File) -> Unit) {
+    val dir = createTempDirectory().toFile()
+    try {
+      work(File(dir, "wave.apk.0.part").apply { writeText("abc") }, File(dir, "wave.apk"))
+    } finally {
+      dir.deleteRecursively()
+    }
+  }
+
+  @Test
+  fun keepsADownloadOnlyWhenItIsTheSignedFile() = download { part, apk ->
+    assertFalse(keepDownload(part, apk, 3, "0".repeat(64), Any()) { false })
+    assertFalse(apk.exists())
+    assertTrue(keepDownload(part, apk, 3, abc, Any()) { false })
+    assertEquals("abc", apk.readText())
+  }
+
+  @Test
+  fun aDownloadStoppedWhileItWasHashedLeavesNoApk() = download { part, apk ->
+    assertThrows(IllegalStateException::class.java) { keepDownload(part, apk, 3, abc, Any()) { true } }
+    assertFalse(apk.exists())
   }
 }

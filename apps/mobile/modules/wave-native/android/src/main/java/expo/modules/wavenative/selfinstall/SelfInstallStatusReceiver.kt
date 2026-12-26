@@ -20,8 +20,10 @@ class SelfInstallStatusReceiver : BroadcastReceiver() {
     val message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
     WaveLog.i(SELF_INSTALL_TAG, "Session $session status ${installStatusName(status)}: ${message ?: "no message"}")
     if (!keepsApkAfter(status)) {
-      SelfInstaller.deleteApks(context)
-      SelfInstaller.onInstallRefused?.invoke()
+      // Only its own: after a change of channel, the other one's APK may be here already.
+      val version = intent.getStringExtra(EXTRA_VERSION).orEmpty()
+      SelfInstaller.deleteApk(context, version)
+      SelfInstaller.onInstallRefused?.invoke(version)
     }
     if (isInstallAbandoned(status)) SelfInstaller.onInstallAbandoned?.invoke(false)
     if (status != PackageInstaller.STATUS_PENDING_USER_ACTION) return

@@ -5,6 +5,7 @@
 import {
   mergeReleaseNotes,
   readPublishedNotes,
+  releaseChannelOf,
   whatsNewNotesUrl,
   type PublishedRelease,
 } from "@wave/core";
@@ -25,6 +26,7 @@ import { isNowPlayingShown, onNowPlayingShownChange } from "@/nowPlaying/sheet";
 import { CardEntries } from "@/overlay/CardEntries";
 import { isOverlayOpen, onOverlaysChange, openOverlay } from "@/overlay/overlay";
 
+import { followedChannel } from "./followedChannel";
 import { RUNNING_VERSION } from "./runningVersion";
 import { showWhatsNewOn } from "./showWhatsNew";
 import { fetchUpdateService } from "./updatePass";
@@ -47,7 +49,8 @@ const fetchNotes = (
   Effect.gen(function* () {
     const url = whatsNewNotesUrl({
       manifestUrl: Constants.expoConfig?.updates?.url,
-      channel: Updates.channel,
+      // The running version's own channel: a phone that left beta still says what its version brought.
+      channel: followedChannel() === null ? null : releaseChannelOf(to),
       from,
       to,
     });

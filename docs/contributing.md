@@ -46,16 +46,18 @@ run.
 
 These hold today; `docs/verification/1131.md` records when each was last checked.
 
-- Workflows start only on `pull_request`, `push` and `workflow_dispatch`. On `pull_request`
+- Workflows start only on `pull_request`, `push`, `workflow_dispatch`, `issues` and `schedule`,
+  the last two with `main`'s own code. On `pull_request`
   from a fork, GitHub runs the PR's code with a read-only token and passes it no secrets. The
   repository's default workflow token is read-only too, and Actions can't approve a PR.
 - Each workflow grants no token permissions at the top (`permissions: {}`), and each job asks
   for its own. Jobs that write (the PR comment reports, the autofix commit, the version bump,
   the release, the promotion) run only for same-repository PRs, pushes to `main` or `v*` tags,
-  or runs a maintainer starts, and the ones a PR starts run none of its code.
+  runs a maintainer starts or the weekly promotion, and the ones a PR starts run none of its code.
 - The six release secrets exist only in the `ti` and `main` Environments. The repository has no
-  repository-level or Dependabot secret. `ti` opens only to `main`. `main` opens to `main` and
-  `v*` tags, and waits for the owner's approval.
+  repository-level or Dependabot secret. `ti` opens to `main` and, for the weekly promotion, to
+  `v*` tags (`docs/release-provenance.md`, Remote settings). `main` opens to `main` and `v*` tags,
+  and waits for the owner's approval.
 - Only an admin can move or delete a `v*` tag (the "Release tags" ruleset).
 
 `scripts/ci/untrusted-code.ts` (trigger and permission rules),

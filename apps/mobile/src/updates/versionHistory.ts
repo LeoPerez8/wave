@@ -17,13 +17,13 @@ import {
 import * as Effect from "effect/Effect";
 import Constants from "expo-constants";
 import { Storage } from "expo-sqlite/kv-store";
-import * as Updates from "expo-updates";
 import { useSyncExternalStore } from "react";
 
 import { useLocalisation } from "@/localisation/localisation";
 import { appLog } from "@/log/appLog";
 
 import { useUpdateButtonLook } from "./appUpdates";
+import { followedChannel } from "./followedChannel";
 import { RUNNING_VERSION } from "./runningVersion";
 import { fetchUpdateService } from "./updatePass";
 import { createVersionHistoryStore, type VersionHistoryState } from "./versionHistoryStore";
@@ -31,14 +31,11 @@ import { createVersionHistoryStore, type VersionHistoryState } from "./versionHi
 /** How long the service gets to answer before it counts as a failure. */
 const FETCH_TIMEOUT = "15 seconds";
 
-/** The APK's channel, as What's New uses; null or "none" in a PR or local build. */
-export const VERSION_HISTORY_CHANNEL: string | null = Updates.channel;
-
 const fetchHistory = (): Effect.Effect<readonly DatedRelease[], unknown> =>
   Effect.gen(function* () {
     const url = versionHistoryUrl({
       manifestUrl: Constants.expoConfig?.updates?.url,
-      channel: VERSION_HISTORY_CHANNEL,
+      channel: followedChannel(),
     });
     if (url === null) return yield* Effect.fail(new Error("No address for the version history"));
     const answer = yield* Effect.tryPromise(async (signal) => {
@@ -67,6 +64,11 @@ export const versionHistory = createVersionHistoryStore({
       return readKeptVersionHistory(keptText);
     },
     write: (releases) => {
+      if (releases === null) {
+        keptText = null;
+        Storage.removeItemSync(KEPT_KEY);
+        return;
+      }
       const text = keptVersionHistory(releases);
       if (text === keptText) return;
       keptText = text;

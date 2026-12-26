@@ -6,9 +6,13 @@
 //   node scripts/ci/update-config.ts channel                `WAVE_UPDATE_CHANNEL=` for $GITHUB_ENV
 //   node scripts/ci/update-config.ts stamp-source <AndroidManifest.xml>   before Gradle
 //   node scripts/ci/update-config.ts stamp-apk <dir>                      in repack.sh
-// <dir> holds the kept APK's AndroidManifest.xml (compiled) and assets/app.manifest.
-// `channel` reads GITHUB_EVENT_NAME and GITHUB_REF; the stamps read WAVE_UPDATE_CHANNEL (empty
-// is no channel) and WAVE_RUNTIME_VERSION.
+//   node scripts/ci/update-config.ts stamp-date <dir>                     in date-apk.sh
+//   node scripts/ci/update-config.ts embedded-date <app.manifest>   the embedded update's date
+// <dir> holds an APK's assets/app.manifest and, for stamp-apk, its AndroidManifest.xml (compiled).
+// `channel` reads GITHUB_EVENT_NAME and GITHUB_REF; the channel's stamps read WAVE_UPDATE_CHANNEL
+// (empty is no channel) and WAVE_RUNTIME_VERSION. WAVE_UPDATE_DATE is the date of the ti release a
+// promotion builds (docs/release-provenance.md, Update dates), which its embedded update takes:
+// stamp-date needs it, and without it stamp-apk dates the update now.
 import { randomUUID } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -65,7 +69,7 @@ export const stampManifestSource = (
  */
 export const withEmbeddedUpdate = (
   manifest: string,
-  update: { id: string; commitTime: number },
+  update: { id?: string; commitTime: number },
 ): string => JSON.stringify({ ...JSON.parse(manifest), ...update });
 
 const envChannel = (): UpdateChannel | null => {
@@ -79,6 +83,15 @@ const envMetaData = () => {
   const runtimeVersion = process.env.WAVE_RUNTIME_VERSION;
   if (!runtimeVersion) throw new Error("WAVE_RUNTIME_VERSION isn't set.");
   return updateMetaData(envChannel(), runtimeVersion);
+};
+
+/** The promoted release's date, in milliseconds, or undefined when the run promotes nothing. */
+const envUpdateDate = (): number | undefined => {
+  const date = process.env.WAVE_UPDATE_DATE ?? "";
+  if (date === "") return undefined;
+  const time = Date.parse(date);
+  if (Number.isNaN(time)) throw new Error(`Not a date: ${date}`);
+  return time;
 };
 
 const cli = ([command, path = ""]: string[]) => {
@@ -104,9 +117,21 @@ const cli = ([command, path = ""]: string[]) => {
         embedded,
         withEmbeddedUpdate(readFileSync(embedded, "utf8"), {
           id: randomUUID(),
-          commitTime: Date.now(),
+          commitTime: envUpdateDate() ?? Date.now(),
         }),
       );
+      return;
+    }
+    case "stamp-date": {
+      const commitTime = envUpdateDate();
+      if (commitTime === undefined) throw new Error("WAVE_UPDATE_DATE isn't set.");
+      const embedded = join(path, "assets/app.manifest");
+      writeFileSync(embedded, withEmbeddedUpdate(readFileSync(embedded, "utf8"), { commitTime }));
+      return;
+    }
+    case "embedded-date": {
+      const { commitTime } = JSON.parse(readFileSync(path, "utf8")) as { commitTime: number };
+      console.log(new Date(commitTime).toISOString());
       return;
     }
     default:
