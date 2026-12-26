@@ -363,6 +363,24 @@ describe("PR admission", () => {
   });
 });
 
+describe("Canvas", () => {
+  it("runs on PRs, tags and the gate after a fast delivery, not again on a push to main", () => {
+    assert.match(
+      job("canvas"),
+      /!\(github\.event_name == 'push' && github\.ref == 'refs\/heads\/main'\)/,
+    );
+    // Checks expects it skipped on exactly the same runs.
+    assert.match(
+      step("checks", "Check every check passed"),
+      /CANVAS_CHECKS: .*phoneInputs == 'true' && env\.IS_BUMP != 'true'/,
+    );
+    assert.match(
+      text["ci.yml"],
+      /^ {2}IS_BUMP: \$\{\{ github\.event_name == 'push' && github\.ref == 'refs\/heads\/main' \}\}$/m,
+    );
+  });
+});
+
 describe("fast mode", () => {
   const verdict = (env: Record<string, string>) =>
     spawnSync(

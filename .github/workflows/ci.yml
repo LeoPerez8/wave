@@ -690,10 +690,13 @@ jobs:
           retention-days: 1
 
   # Canvas checks follow the phone's inputs, including the shared theme, never desktop/Workers alone.
+  # A push to main doesn't repeat them: the PR ran them on its merge, or fast-gate runs them after.
   canvas:
     name: Canvas
     needs: [version, source, changes]
-    if: needs.changes.outputs.phoneInputs == 'true' && needs.changes.outputs.fast != 'true'
+    if: >-
+      ${{ needs.changes.outputs.phoneInputs == 'true' && needs.changes.outputs.fast != 'true' &&
+      !(github.event_name == 'push' && github.ref == 'refs/heads/main') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -834,7 +837,7 @@ jobs:
           STATIC_SOURCE: ${{ needs.static.outputs.source }}
           TESTS_RESULT: ${{ needs.tests.result }}
           CANVAS_RESULT: ${{ needs.canvas.result }}
-          CANVAS_CHECKS: ${{ needs.changes.outputs.phoneInputs }}
+          CANVAS_CHECKS: ${{ needs.changes.outputs.phoneInputs == 'true' && env.IS_BUMP != 'true' }}
           FAST: ${{ needs.changes.outputs.fast }}
         run: |
           if [ "$FAST" = true ]; then

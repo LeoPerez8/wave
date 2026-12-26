@@ -68,6 +68,19 @@ describe("changes", () => {
     assert.match(result, /^nativeTests=true$/m);
   });
 
+  it("says a PR touched CI only when it did, however broad it is", () => {
+    const broad = "apps/mobile/src/view.tsx\npackages/core/src/index.ts";
+    for (const [paths, ci] of [
+      [broad, false],
+      [`${broad}\nscripts/ci/changes.ts`, true],
+      [`${broad}\n.github/workflows/ci.yml`, true],
+    ] as const) {
+      const result = run(["--pr"], paths);
+      assert.match(result, /^allPackages=true$/m, paths);
+      assert.match(result, new RegExp(`^ci=${ci}$`, "m"), paths);
+    }
+  });
+
   it("keeps test modules out of runtime imports and re-exports", () => {
     const root = fileURLToPath(new URL("../../", import.meta.url));
     const sources = execFileSync(
