@@ -1,5 +1,7 @@
 package expo.modules.wavenative.tags
 
+import expo.modules.wavenative.files.FileState
+import expo.modules.wavenative.files.SongFiles
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
@@ -7,10 +9,25 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import org.jaudiotagger.audio.AudioFile
 import org.jaudiotagger.audio.AudioFileIO
+import org.jaudiotagger.audio.mp3.MP3File
 import org.jaudiotagger.audio.ogg.OggVorbisTagWriter
 
 /** The song's storage has no room for the copy its tags are written into. */
 class NoRoomToTagException(file: File) : IOException("No room beside ${file.name} for a copy to tag")
+
+/** The song isn't the file its tags were read from any more: replaced, written by another app, or gone. */
+class SongChangedException(file: File) : IOException("${file.name} changed while its tags were written")
+
+/** The storage a song is on, as a tag write needs it; a test stands in for a full one, or one that refuses. */
+class SongStorage(
+  /** The free space where a file is. */
+  val room: (File) -> Long = File::getUsableSpace,
+  /** Puts the first file in the second's place, whole. */
+  val rename: (File, File) -> Unit = { from, to ->
+    // ATOMIC_MOVE is a plain rename. REPLACE_EXISTING deletes the target first, on Android too.
+    Files.move(from.toPath(), to.toPath(), StandardCopyOption.ATOMIC_MOVE)
+  },
+)
 
 /**
  * Changes a file by writing the new one whole beside it and renaming it over the old one (#2928),
@@ -28,41 +45,70 @@ internal object WholeRewrite {
   /** The longest name Android's and Linux's file systems take. */
   private const val MAX_NAME_BYTES = 255
 
-  /** Replaces [file] with what [write] writes over the copy it is given (absent, or a killed write's). */
-  fun <A> replace(file: File, write: (File) -> A): A {
+  /**
+   * Replaces [file] with what [write] writes over the copy it is given (absent, or a killed write's).
+   * With [asRead], only while the file is still that one ([SongChangedException]): a quality
+   * replacement published meanwhile isn't undone, nor a deleted song brought back.
+   */
+  fun <A> replace(file: File, asRead: FileState? = null, storage: SongStorage = SongStorage(), write: (File) -> A): A {
     val copy = copyOf(file)
     try {
       val written = write(copy)
       // On disk before it takes the song's name: a phone that dies then has it whole too.
       RandomAccessFile(copy, "rw").use { it.fd.sync() }
-      // ATOMIC_MOVE is a plain rename. REPLACE_EXISTING deletes the target first, on Android too.
       // Android's shared storage and Windows set their own.
       runCatching { Files.setPosixFilePermissions(copy.toPath(), Files.getPosixFilePermissions(file.toPath())) }
-      Files.move(copy.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE)
+      SongFiles.changing {
+        checkUnchanged(file, asRead)
+        storage.rename(copy, file)
+      }
       return written
     } finally {
       copy.delete()
     }
   }
 
+  private fun checkUnchanged(file: File, asRead: FileState?) {
+    if (asRead != null && runCatching { FileState.of(file) }.getOrNull() != asRead) throw SongChangedException(file)
+  }
+
+  /** Whether there is room beside [file] for a copy with larger tags. */
+  fun hasRoom(file: File, storage: SongStorage): Boolean = storage.room(file) >= file.length() + SPARE_BYTES
+
   /**
-   * Writes [audio]'s tags, read from [file], with jaudiotagger. With [wholeOnly] it is this way or
-   * not at all ([NoRoomToTagException]); otherwise a song with no [room] for the copy, or that
-   * can't be replaced (open in another program on Windows), is written in place, as it always was.
+   * Writes [audio]'s tags, read from [file] when it was [asRead], with jaudiotagger. With [wholeOnly]
+   * it is this way or not at all ([NoRoomToTagException]); otherwise a song with no room for the
+   * copy, or that can't be replaced (open in another program on Windows), is written in place.
    */
-  fun writeTag(audio: AudioFile, file: File, wholeOnly: Boolean, room: (File) -> Long) {
+  fun writeTag(audio: AudioFile, file: File, asRead: FileState?, wholeOnly: Boolean, storage: SongStorage) {
     // Read-only: jaudiotagger refuses it, while a rename would go over it.
     if (!file.canWrite()) return AudioFileIO.write(audio)
-    if (room(file) < file.length() + SPARE_BYTES) {
+    if (!hasRoom(file, storage)) {
       if (wholeOnly) throw NoRoomToTagException(file)
-      return AudioFileIO.write(audio)
+      return writeInPlace(audio, file, asRead)
     }
     try {
-      replace(file) { copy -> tagCopy(audio, file, copy) }
+      replace(file, asRead, storage) { copy -> tagCopy(audio, file, copy) }
     } catch (e: java.nio.file.FileSystemException) {
       if (wholeOnly) throw e
-      AudioFileIO.write(audio)
+      writeInPlace(audio, file, asRead)
     }
+  }
+
+  /**
+   * Writes [audio]'s tags into [file] itself, read again: tagging a copy moves the place [audio]
+   * remembers an MP3's audio at to the copy's, and a write from there goes over the first frames.
+   */
+  private fun writeInPlace(audio: AudioFile, file: File, asRead: FileState?) = SongFiles.changing {
+    checkUnchanged(file, asRead)
+    val original = AudioFileIO.read(file)
+    if (audio is MP3File && original is MP3File) {
+      original.iD3v1Tag = audio.iD3v1Tag
+      original.setID3v2Tag(audio.iD3v2Tag)
+    } else {
+      original.tag = audio.tag
+    }
+    AudioFileIO.write(original)
   }
 
   private fun tagCopy(audio: AudioFile, file: File, copy: File) {

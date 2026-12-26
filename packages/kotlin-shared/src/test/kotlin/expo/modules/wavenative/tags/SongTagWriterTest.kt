@@ -2,7 +2,9 @@ package expo.modules.wavenative.tags
 
 import expo.modules.wavenative.Fixtures
 import java.io.File
+import java.nio.file.FileSystemException
 import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import org.jaudiotagger.audio.AudioFileIO
 import org.jaudiotagger.tag.FieldKey
 import org.jaudiotagger.tag.wav.WavTag
@@ -123,8 +125,8 @@ class SongTagWriterTest {
 
   @Test
   fun withNoRoomForACopyOnlyAWriteSomeoneAskedForGoesOn() {
-    val full = SongTagWriter(room = { 0 })
-    for (fixture in EVERY_FORMAT.filterNot { it.startsWith("fragmented") }) {
+    val full = SongTagWriter(SongStorage(room = { 0 }))
+    for (fixture in EVERY_FORMAT) {
       val file = copyOf(fixture)
       val before = file.readBytes()
       val failure = assertThrows(TagWriteStepException::class.java) {
@@ -137,6 +139,116 @@ class SongTagWriterTest {
       full.write(file, lyrics = NEW_LYRICS, genre = null)
       assertEquals("$fixture lyrics", NEW_LYRICS, reader.read(file).lyrics)
     }
+  }
+
+  /** A tag far larger than the padding any fixture has, so the audio must move. */
+  @Test
+  fun aRefusedRenameLeavesTheAudioWholeWhenTheSongIsWrittenInPlace() {
+    val refusing = SongTagWriter(SongStorage(rename = { _, to -> throw FileSystemException(to.path, null, "refused") }))
+    val large = NEW_LYRICS + "\n[00:02.00]${"a line ".repeat(20_000)}end"
+    for (fixture in EVERY_FORMAT.filterNot { it.startsWith("fragmented") }) {
+      val file = copyOf(fixture)
+      val audioBefore = AudioPayload.of(file)
+      val fieldsBefore = OtherTagFields.of(file)
+
+      refusing.write(file, lyrics = large, genre = "Post-Rock")
+
+      assertArrayEquals("$fixture audio", audioBefore, AudioPayload.of(file))
+      assertEquals("$fixture lyrics", large, reader.read(file).lyrics)
+      assertEquals("$fixture genre", "Post-Rock", reader.read(file).genre)
+      assertEquals("$fixture other fields", fieldsBefore, OtherTagFields.of(file))
+      assertEquals("$fixture leftovers", listOf(file.name), file.parentFile.list()!!.toList())
+    }
+  }
+
+  @Test
+  fun aRefusedRenameLeavesASongWaveWritesOnItsOwnAlone() {
+    val refusing = SongTagWriter(SongStorage(rename = { _, to -> throw FileSystemException(to.path, null, "refused") }))
+    for (fixture in EVERY_FORMAT) {
+      val file = copyOf(fixture)
+      val before = file.readBytes()
+      assertThrows(TagWriteStepException::class.java) { refusing.write(file, lyrics = NEW_LYRICS, genre = null, place = PLACE, cover = Fixtures.cover(), keepOwn = true) }
+      assertArrayEquals("$fixture bytes", before, file.readBytes())
+    }
+  }
+
+  /** A quality replacement takes the song's name, or the song goes to the trash, while Wave tags its copy. */
+  @Test
+  fun aSongReplacedOrGoneMeanwhileIsLeftAsItIs() {
+    val meanwhile = mapOf<String, (File) -> Unit>(
+      "replaced" to { file ->
+        val better = File(file.parentFile, "better.${file.extension}")
+        Files.copy(file.toPath(), better.toPath())
+        writer.write(better, lyrics = null, genre = "Better", place = AlbumPlace(trackNumber = 9))
+        Files.move(better.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
+      },
+      "gone" to { file -> Files.delete(file.toPath()) },
+      "retagged" to { file -> file.appendBytes(ByteArray(1)) },
+      "touched" to { file -> file.setLastModified(1_000_000_000_000) },
+    )
+    for (fixture in EVERY_FORMAT) for ((what, change) in meanwhile) for (alone in listOf(false, true)) for (refused in listOf(false, true)) {
+      val file = copyOf(fixture)
+      var left: ByteArray? = null
+      fun changed(target: File) {
+        change(target)
+        left = target.takeIf(File::exists)?.readBytes()
+      }
+      val storage = if (refused) SongStorage(rename = { _, to -> changed(to); throw FileSystemException(to.path, null, "refused") })
+      else SongStorage(room = { changed(it); Long.MAX_VALUE })
+      val case = "$fixture $what alone=$alone refused=$refused"
+
+      val failure = assertThrows(case, TagWriteStepException::class.java) {
+        SongTagWriter(storage).write(file, lyrics = NEW_LYRICS, genre = "Post-Rock", place = PLACE, keepOwn = alone, cover = Fixtures.cover())
+      }
+
+      assertEquals(case, TagWriteStep.WRITE, failure.step)
+      if (left == null) assertFalse(case, file.exists()) else assertArrayEquals(case, left, file.readBytes())
+      assertEquals("$case leftovers", if (left == null) emptyList<String>() else listOf(file.name), file.parentFile.list()!!.toList())
+    }
+  }
+
+  @Test
+  fun aGenreReplacementLeavesASongReplacedMeanwhile() {
+    val file = copyOf("tagged.mp3")
+    val own = writer.genres(file)!!
+    val storage = SongStorage(room = { it.writeText("a better copy"); Long.MAX_VALUE })
+    assertThrows(TagWriteStepException::class.java) { SongTagWriter(storage).replaceGenres(file, listOf("Shoegaze"), expected = own) }
+    assertEquals("a better copy", file.readText())
+  }
+
+  /** `untagged.mp3` with only the 128-byte ID3v1 tag old taggers end a file with. */
+  private fun id3v1Copy(): File {
+    val file = copyOf("untagged.mp3")
+    fun field(text: String, size: Int) = text.toByteArray(Charsets.ISO_8859_1).copyOf(size)
+    file.writeBytes(
+      AudioPayload.of(file) + "TAG".toByteArray() + field("Canção", 30) + field("Artista", 30) + field("O Álbum", 30) + field("1997", 4) +
+        field("a comment", 28) + byteArrayOf(0, 7, 17),
+    )
+    return file
+  }
+
+  @Test
+  fun anMp3WithOnlyAnId3v1TagKeepsWhatItSays() {
+    val before = reader.read(id3v1Copy())
+    assertEquals("Canção", before.title)
+    assertEquals("1997", before.year)
+    val writes = mapOf<String, (File) -> Unit>(
+      "lyrics" to { writer.write(it, lyrics = NEW_LYRICS, genre = null) },
+      "alone" to { writer.write(it, lyrics = NEW_LYRICS, genre = "Jazz", keepOwn = true) },
+      "original date" to { writer.replaceOriginalDate(it, "1996-05-04") },
+    )
+    for ((what, write) in writes) {
+      val file = id3v1Copy()
+      val audioBefore = AudioPayload.of(file)
+      write(file)
+      val after = reader.read(file)
+      assertEquals(what, listOf(before.title, before.artist, before.album, before.year, before.trackNumber, before.genre), listOf(after.title, after.artist, after.album, after.year, after.trackNumber, after.genre))
+      assertArrayEquals("$what audio", audioBefore, AudioPayload.of(file))
+    }
+    val file = id3v1Copy()
+    writer.replaceGenres(file, listOf("Shoegaze"), expected = writer.genres(file))
+    assertEquals(listOf("Shoegaze"), reader.read(file).genres)
+    assertEquals(before.title, reader.read(file).title)
   }
 
   @Test
@@ -949,7 +1061,7 @@ class SongTagWriterTest {
   fun aGenreIsReplacedOnlyWholeAndOnlyWhereTagsAreWritten() {
     val file = copyOf("tagged.flac")
     val own = writer.genres(file)!!
-    val full = SongTagWriter(room = { 0 })
+    val full = SongTagWriter(SongStorage(room = { 0 }))
     val failure = assertThrows(TagWriteStepException::class.java) { full.replaceGenres(file, listOf("Shoegaze"), expected = own) }
     assertTrue(failure.cause is NoRoomToTagException)
     assertEquals(own, writer.genres(file))

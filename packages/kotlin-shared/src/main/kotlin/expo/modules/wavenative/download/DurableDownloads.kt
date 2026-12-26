@@ -1,6 +1,7 @@
 package expo.modules.wavenative.download
 
 import expo.modules.wavenative.files.FileDigest
+import expo.modules.wavenative.files.SongFiles
 import expo.modules.wavenative.log.LogUnits
 import java.io.File
 import java.io.FileInputStream
@@ -1237,7 +1238,7 @@ class DurableDownloads(
         }
         return
       }
-      Files.move(publishSource.toPath(), final.toPath(), StandardCopyOption.REPLACE_EXISTING)
+      SongFiles.changing { Files.move(publishSource.toPath(), final.toPath(), StandardCopyOption.REPLACE_EXISTING) }
     }
     // A rename keeps the bytes whose digest was taken: only a file found there already (a save
     // taken up again after a crash, or another file) is read to tell whose it is.

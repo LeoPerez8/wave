@@ -1,6 +1,7 @@
 package expo.modules.wavenative.tags
 
 import expo.modules.wavenative.files.FileDigest
+import expo.modules.wavenative.files.FileState
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -27,7 +28,7 @@ internal object FragmentedMp4 {
    * Writes [audio]'s tag into [file], read from it: through [writeIlst] for a
    * fragmented M4A (a YouTube download, a quality replacement's copy),
    * jaudiotagger's writer otherwise. Every tag writer goes through here, and none but a
-   * download's changes the file in place ([WholeRewrite]; [wholeOnly] and [room] are its).
+   * download's changes the file in place ([WholeRewrite]; [asRead], [wholeOnly] and [storage] are its).
    * Returns the file's SHA-256 when the write went through every byte of it, else null.
    * [hashed]: the digest is wanted (a download being published), so an MP3 is
    * written whole into a hashed copy ([HashedMp3]) rather than in place. Its other formats are
@@ -37,16 +38,20 @@ internal object FragmentedMp4 {
     audio: AudioFile,
     file: File,
     hashed: Boolean = false,
+    asRead: FileState? = null,
     wholeOnly: Boolean = false,
-    room: (File) -> Long = File::getUsableSpace,
+    storage: SongStorage = SongStorage(),
   ): String? {
     val tag = audio.tag
     if (tag is Mp4Tag && isFragmented(file)) {
+      // An edit someone asked for tries all the same: there is no way to write one in place, and a
+      // copy that doesn't fit leaves the song as it was.
+      if (!WholeRewrite.hasRoom(file, storage) && wholeOnly) throw NoRoomToTagException(file)
       val ilst = Mp4TagCreator().convertMetadata(tag)
-      return writeIlst(file, ByteArray(ilst.remaining()).also(ilst::get))
+      return writeIlst(file, ByteArray(ilst.remaining()).also(ilst::get), asRead, storage)
     }
     if (hashed && audio is MP3File) audio.iD3v2Tag?.let { return HashedMp3.write(audio, file, it) }
-    if (hashed) AudioFileIO.write(audio) else WholeRewrite.writeTag(audio, file, wholeOnly, room)
+    if (hashed) AudioFileIO.write(audio) else WholeRewrite.writeTag(audio, file, asRead, wholeOnly, storage)
     return null
   }
 
@@ -65,9 +70,10 @@ internal object FragmentedMp4 {
 
   /**
    * Rewrites [file] with [ilst] (a whole `ilst` box) as its tags; the audio and fragments stay as
-   * they are. Returns the new file's SHA-256, taken as it was written ([FileDigest]).
+   * they are, while it is still the one [asRead] ([WholeRewrite.replace]). Returns the new file's
+   * SHA-256, taken as it was written ([FileDigest]).
    */
-  fun writeIlst(file: File, ilst: ByteArray): String {
+  fun writeIlst(file: File, ilst: ByteArray, asRead: FileState? = null, storage: SongStorage = SongStorage()): String {
     val boxes = topLevel(file)
     val moov = boxes.singleOrNull { it.type == "moov" } ?: throw IOException("No single moov box")
     if (boxes.any { it.type == "sidx" && it.offset < moov.offset }) throw IOException("A sidx comes before the moov")
@@ -75,7 +81,7 @@ internal object FragmentedMp4 {
     val tagged = tagged(old, moov.header, ilst)
     val delta = tagged.size.toLong() - moov.size
     val sha = FileDigest.sha256()
-    WholeRewrite.replace(file) { temp ->
+    WholeRewrite.replace(file, asRead, storage) { temp ->
       RandomAccessFile(file, "r").use { input ->
         DigestOutputStream(temp.outputStream().buffered(), sha).use { output ->
           for (box in boxes) {
