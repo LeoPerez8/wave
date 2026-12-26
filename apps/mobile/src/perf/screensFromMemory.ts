@@ -44,7 +44,7 @@ export const MEMORY_SOURCES: Record<string, InMemory> = {
     kind: "recent",
     name: "songListsQuery",
     reason:
-      "A page of Stats reads nothing before it opens (#2903): its 12 months of plays are read once then, off the JavaScript thread, and drawn together.",
+      "Read once its card comes near the screen on Stats, or the page opens (#2959): its 12 months of plays are read once then, off the JavaScript thread, and drawn together.",
   },
   "stats/statsHabitsRead.ts#useStatsHabits": {
     kind: "recent",
@@ -133,7 +133,7 @@ export const MEMORY_SOURCES: Record<string, InMemory> = {
     kind: "recent",
     name: "tasteQuery",
     reason:
-      "A page of Stats reads nothing before it opens (#2903): every song heard is dated once then and kept after.",
+      "Read once its card comes near the screen on Stats, or the page opens (#2959): every song heard is dated once then and kept after.",
   },
   "stats/taste.ts#useStatsDecade": {
     kind: "recent",

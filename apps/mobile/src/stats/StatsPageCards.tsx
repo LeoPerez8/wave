@@ -78,11 +78,12 @@ function CardNote({ children }: { children: string }) {
   );
 }
 
-/** Taste and Library's: the musical age, else how much of the Library was heard. */
+/** Taste and Library's: the musical age, else how much of the Library was heard, else the top decade. */
 function TasteCard({ taste }: { taste?: ReturnType<typeof useStatsTaste> }) {
   const text = useLocalisation().strings.statsTaste;
   const age = taste?.age ?? null;
   const share = taste?.library?.share;
+  const decades = taste?.decades ?? null;
   const fact =
     taste === undefined
       ? undefined
@@ -90,7 +91,13 @@ function TasteCard({ taste }: { taste?: ReturnType<typeof useStatsTaste> }) {
         ? { value: String(age), unit: text.yearsOld, note: text.age }
         : share !== undefined
           ? { value: `${Math.round(share * 100)}%`, unit: "", note: text.libraryHeard }
-          : { value: "", unit: "", note: text.notEnough };
+          : decades !== null
+            ? {
+                value: `${decades.percent}%`,
+                unit: "",
+                note: text.decade(decades.bars[decades.strongest]!.decade),
+              }
+            : { value: "", unit: "", note: text.notEnough };
   return (
     <PageCard
       title={text.title}
