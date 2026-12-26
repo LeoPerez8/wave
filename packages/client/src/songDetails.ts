@@ -9,6 +9,7 @@ import {
   recordingKey,
   splitCredit,
   strongestFamily,
+  videoAlias,
   type GenreProfileOf,
   type GenreRecording,
   type LastFmSong,
@@ -21,7 +22,14 @@ import { sql } from "drizzle-orm";
 
 import type { LibraryDatabase } from "./db/database.ts";
 import { genreTrack, knownSongsBy, trackListedGenres } from "./db/genreClassifications.ts";
-import { songFileSql, songsMatching, songVideoSql, streamCandidate } from "./db/songs.ts";
+import { selectMatchingSong } from "./db/matchingSong.ts";
+import {
+  songFileSql,
+  songsMatching,
+  songsOfRecording,
+  songVideoSql,
+  streamCandidate,
+} from "./db/songs.ts";
 import { songPlaysIn } from "./db/stats.ts";
 import { streamGenres } from "./db/streamedGenres.ts";
 import { selectSongFile } from "./db/tracks.ts";
@@ -79,13 +87,30 @@ const knownForBrazilianFunk = (db: LibraryDatabase, artists: readonly string[]):
     WHERE a.key IN (SELECT value FROM json_each(${JSON.stringify(artists.map(identityKey))}))`) !=
   null;
 
-/** The stored genres of the stream [videoId]: its own, else the one its classification hints at. */
-const streamListedGenres = (db: LibraryDatabase, videoId: string): readonly NamedGenre[] => {
-  const known = streamGenres(db, [videoId]).get(videoId);
-  if (known?.genres != null) return known.genres.map((name) => ({ name, probable: false }));
+/**
+ * The stored genres of a song streamed as [videoIds]: those of the first with its own, else the one
+ * the first classification hints at.
+ */
+const streamListedGenres = (
+  db: LibraryDatabase,
+  videoIds: readonly string[],
+): readonly NamedGenre[] => {
+  const stored = streamGenres(db, videoIds);
+  const known = videoIds.flatMap((videoId) => stored.get(videoId) ?? []);
+  const own = known.find(({ genres }) => genres !== null)?.genres;
+  if (own != null) return own.map((name) => ({ name, probable: false }));
   // As the Library keeps only the first beside a song without a genre.
-  return (known?.genreHints ?? []).slice(0, 1).map((name) => ({ name, probable: true }));
+  const hints = known.find(({ genreHints }) => genreHints?.length)?.genreHints ?? [];
+  return hints.slice(0, 1).map((name) => ({ name, probable: true }));
 };
+
+/** [song] as a genre is decided for it. */
+const listedRecording = (song: ListedSong): GenreRecording => ({
+  title: song.title,
+  credit: song.artists.join(", "),
+  album: song.album,
+  durationMs: song.durationMs ?? 0,
+});
 
 /** The songs plays point at that [song]'s stream or listing matches. */
 const listedSongIds = (db: LibraryDatabase, song: ListedSong): readonly number[] => {
@@ -102,26 +127,63 @@ const listedSongIds = (db: LibraryDatabase, song: ListedSong): readonly number[]
   return songsMatching(db, candidate);
 };
 
+/** The Library file [song] is: the one its own songs show as, else the one a stream resolves to. */
+const listedFile = (db: LibraryDatabase, song: ListedSong, own: readonly number[]): number | null =>
+  (own.length === 0
+    ? null
+    : db.get<{ file: number | null }>(sql`SELECT ${songFileSql(sql`${own[0]}`)} AS file`)?.file) ??
+  selectMatchingSong(db, { ...song, artists: [...song.artists] })?.id ??
+  null;
+
 /**
- * The songs plays point at that are [detailed], each once: its file's first, then those its stream
- * matches. A stream heard under another album, or none, is a song apart from the file it plays as.
+ * [song] as it's listed, with the album and length kept with its plays (its [own] songs, its video's
+ * first) where the row has none.
+ */
+const ownRecording = (
+  db: LibraryDatabase,
+  song: ListedSong,
+  own: readonly number[],
+): GenreRecording => {
+  const listed = listedRecording(song);
+  if (own.length === 0 || (listed.album !== null && listed.durationMs > 0)) return listed;
+  const kept = db.get<{ album: string | null; durationMs: number }>(
+    sql`SELECT album AS "album", coalesce(duration_ms, 0) AS "durationMs" FROM songs
+      WHERE id IN (SELECT value FROM json_each(${JSON.stringify(own)}))
+      ORDER BY EXISTS (SELECT 1 FROM song_aliases
+        WHERE alias = ${videoAlias(song.videoId ?? "")} AND song_id = songs.id) DESC, id LIMIT 1`,
+  );
+  return {
+    ...listed,
+    album: listed.album ?? kept?.album ?? null,
+    durationMs: listed.durationMs || (kept?.durationMs ?? 0),
+  };
+};
+
+/**
+ * The songs plays point at that are [detailed], each once: its file's, the row's own as it's listed,
+ * and the others that are the file's recording, or the row's without a file (`songsOfRecording`). A
+ * stream heard under another album, or none, is a song apart from the file it plays as.
  */
 export const songIdsOf = (
   db: LibraryDatabase,
   { trackId, song }: DetailedSong,
 ): readonly number[] => {
+  const own = song === undefined ? [] : listedSongIds(db, song);
+  const file = trackId ?? (song === undefined ? null : listedFile(db, song, own));
   const filed =
-    trackId === undefined
+    file === null
       ? []
       : db
-          .all<{ id: number }>(
-            sql`SELECT song_id AS id FROM song_files WHERE track_id = ${trackId}`,
-          )
+          .all<{ id: number }>(sql`SELECT song_id AS id FROM song_files WHERE track_id = ${file}`)
           .map(({ id }) => id);
-  return [...new Set([...filed, ...(song === undefined ? [] : listedSongIds(db, song))])];
+  const recording = file === null ? undefined : genreTrack(db, file)?.recording;
+  const found = recording ?? (song && ownRecording(db, song, own));
+  return [
+    ...new Set([...filed, ...own, ...(found === undefined ? [] : songsOfRecording(db, found))]),
+  ];
 };
 
-/** What the card reads of [detailed] as it opens, its plays as Stats counts all time at [now]. */
+/** What the card reads of [detailed] as it opens, its plays those of all time at [now], on whatever album. */
 export const selectSongDetails = (
   db: LibraryDatabase,
   detailed: DetailedSong,
@@ -135,31 +197,24 @@ export const selectSongDetails = (
   )!;
 
   // What the song shows as, here or streamed: a genre either has is the song's.
-  const matched =
-    songIds.length === 0
-      ? undefined
-      : db.get<{ file: number | null; video: string | null }>(
-          sql`SELECT ${songFileSql(sql`${songIds[0]}`)} AS file, ${songVideoSql(sql`${songIds[0]}`)} AS video`,
-        );
-  const { song } = detailed;
-  const trackId = detailed.trackId ?? matched?.file ?? null;
-  const videoId = song?.videoId ?? matched?.video ?? null;
+  const matched = db.all<{ file: number | null; video: string | null }>(
+    sql`SELECT ${songFileSql(sql`value`)} AS file, ${songVideoSql(sql`value`)} AS video
+      FROM json_each(${JSON.stringify(songIds)}) ORDER BY key`,
+  );
+  const trackId = detailed.trackId ?? matched[0]?.file ?? null;
+  const videoIds = [
+    ...new Set(
+      [detailed.song?.videoId, ...matched.map(({ video }) => video)].filter((id) => id != null),
+    ),
+  ];
   const copy =
     detailed.trackId !== undefined
       ? genreTrack(db, detailed.trackId)
-      : {
-          recording: {
-            title: detailed.song.title,
-            credit: detailed.song.artists.join(", "),
-            album: detailed.song.album,
-            durationMs: detailed.song.durationMs ?? 0,
-          },
-          year: null,
-        };
+      : { recording: listedRecording(detailed.song), year: null };
 
   let genres = trackId === null ? [] : trackListedGenres(db, trackId);
-  if (genres.length === 0 && videoId !== null)
-    genres = filedAsFunk(streamListedGenres(db, videoId), () =>
+  if (genres.length === 0 && videoIds.length > 0)
+    genres = filedAsFunk(streamListedGenres(db, videoIds), () =>
       knownForBrazilianFunk(db, splitCredit(copy?.recording.credit ?? "")),
     );
   return {

@@ -17,7 +17,8 @@ const songPlay = (row: { readonly [K in keyof SongPlay]: number }): SongPlay => 
 
 /**
  * [detailed]'s plays up to [now], its file's and its streams' together (Core's `songStats`): the
- * total as Song Details and Stats count it, its place this year by the rankings' rule (most plays,
+ * total as Song Details counts it, on whatever album (Stats' rankings keep a stream heard on another
+ * album apart), its place this year by the rankings' rule (most plays,
  * then time, then the latest), and Wave's own plays one by one. A play still going on hasn't
  * ended, whatever is on record for it.
  */

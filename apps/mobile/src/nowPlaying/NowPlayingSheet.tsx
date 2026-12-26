@@ -112,6 +112,7 @@ import {
   useNowPlayingSettled,
 } from "./sheet";
 import { onRelatedOpened } from "./openRelated";
+import { useNowPlayingView } from "./panelsTurned";
 import { onPartyQrRequested } from "@/party/revealPartyQr";
 import { onPlayingLyricsRequested, showPlayingLyrics } from "./openLyrics";
 import { EditSlot, SlotButton, SlotDragPreview, type SlotContext } from "./SlotButtons";
@@ -125,9 +126,6 @@ import {
   usePlayingSongTarget,
   usePreparePlayingSong,
 } from "./playingSong";
-
-/** What fills the player's space above the controls. The Queue and Related are screens of their own. */
-type NowPlayingView = "player" | "lyrics";
 
 type Item = NonNullable<PlaybackState["item"]>;
 
@@ -304,9 +302,9 @@ export function NowPlayingSheet() {
   const settled = useNowPlayingSettled();
   usePreparePlayingSong(songTarget, shown, settled);
   const palette = useNowPlayingPalette(trackId, details, shown);
-  const [view, setView] = useState<NowPlayingView>("player");
+  const [view, setView] = useNowPlayingView();
   const ytMusic = useYtMusicEnabled();
-  const showPlayer = useCallback(() => setView("player"), []);
+  const showPlayer = useCallback(() => setView("player"), [setView]);
   // The player and the Queue, side by side; the Queue mounts as `useWarmPanes` says.
   // Related rises over them.
   const warm = useWarmPanes(shown, settled);
@@ -398,7 +396,7 @@ export function NowPlayingSheet() {
         setView("player");
         send({ type: "closed" });
       }),
-    [send],
+    [send, setView],
   );
   useEffect(
     () =>
@@ -449,8 +447,8 @@ export function NowPlayingSheet() {
   const toggleLyrics = useCallback(() => {
     if (view !== "lyrics" && songTarget !== null)
       void nowPlayingSongLookup.acquire(songTarget).catch(songActionFailed);
-    setView((current) => (current === "lyrics" ? "player" : "lyrics"));
-  }, [songTarget, view]);
+    setView(view === "lyrics" ? "player" : "lyrics");
+  }, [setView, songTarget, view]);
   const openLyricsFromCard = useCallback(() => {
     showPlayingLyrics(
       screen,
