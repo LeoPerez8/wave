@@ -135,29 +135,69 @@ describe("what the app sends", () => {
   });
 
   it("repeats the channel beside the pass in expo-updates' headers", () => {
-    assert.deepEqual(updateRequestHeaders({ channel: "ti", apkChannel: "ti", kept, now: NOW }), {
-      "expo-channel-name": "ti",
-      "wave-update-pass": "the-pass",
-    });
+    assert.deepEqual(
+      updateRequestHeaders({ chosen: false, channel: "ti", apkChannel: "ti", kept, now: NOW }),
+      {
+        "expo-channel-name": "ti",
+        "wave-update-pass": "the-pass",
+      },
+    );
   });
 
   it("leaves the APK's own headers with no pass, an ended one or no channel", () => {
     assert.equal(
-      updateRequestHeaders({ channel: "ti", apkChannel: "ti", kept: null, now: NOW }),
+      updateRequestHeaders({
+        chosen: false,
+        channel: "ti",
+        apkChannel: "ti",
+        kept: null,
+        now: NOW,
+      }),
       null,
     );
     assert.equal(
-      updateRequestHeaders({ channel: "ti", apkChannel: "ti", kept, now: NOW + DAY }),
+      updateRequestHeaders({
+        chosen: false,
+        channel: "ti",
+        apkChannel: "ti",
+        kept,
+        now: NOW + DAY,
+      }),
       null,
     );
-    assert.equal(updateRequestHeaders({ channel: null, apkChannel: "ti", kept, now: NOW }), null);
-    assert.equal(updateRequestHeaders({ channel: "", apkChannel: "ti", kept, now: NOW }), null);
+    assert.equal(
+      updateRequestHeaders({ chosen: false, channel: null, apkChannel: "ti", kept, now: NOW }),
+      null,
+    );
+    assert.equal(
+      updateRequestHeaders({ chosen: false, channel: "", apkChannel: "ti", kept, now: NOW }),
+      null,
+    );
   });
 
   it("names the followed channel with no pass when the APK's is another", () => {
     assert.deepEqual(
-      updateRequestHeaders({ channel: "ti", apkChannel: "main", kept: null, now: NOW }),
+      updateRequestHeaders({
+        chosen: false,
+        channel: "ti",
+        apkChannel: "main",
+        kept: null,
+        now: NOW,
+      }),
       { "expo-channel-name": "ti", "wave-update-pass": "none" },
+    );
+  });
+
+  it("names a chosen channel that is the APK's own, for the APK that may replace it", () => {
+    assert.deepEqual(
+      updateRequestHeaders({
+        channel: "main",
+        chosen: true,
+        apkChannel: "main",
+        kept: null,
+        now: NOW,
+      }),
+      { "expo-channel-name": "main", "wave-update-pass": "none" },
     );
   });
 });
