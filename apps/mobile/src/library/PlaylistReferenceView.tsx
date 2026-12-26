@@ -309,7 +309,7 @@ function BoundTarget({
         onTiming={({ nativeEvent: e }) => {
           if (e.phase === "open") {
             latestMenu = Math.max(latestMenu, e.gesture);
-            if (songId !== undefined) prepareSongDetails({ trackId: songId });
+            if (songId !== undefined) void prepareSongDetails({ trackId: songId });
           }
           markLongPressMenu(e);
         }}

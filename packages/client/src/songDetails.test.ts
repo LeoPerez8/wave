@@ -26,12 +26,8 @@ import { songPlayTotals } from "./db/stats.ts";
 import { keepStreamedGenre } from "./db/streamedGenres.ts";
 import { addTrack, openTestDatabase, type TestDatabase } from "./db/testDatabase.ts";
 import { deleteTracksById } from "./db/tracks.ts";
-import {
-  lastFmOf,
-  selectLikelyGenres,
-  selectSongDetails,
-  type DetailedSong,
-} from "./songDetails.ts";
+import { lastFmOf } from "./genreClassifier.ts";
+import { selectLikelyGenres, selectSongDetails, type DetailedSong } from "./songDetails.ts";
 
 const NOW = 1_000_000;
 let db: TestDatabase;
@@ -122,6 +118,24 @@ describe("a song's plays", () => {
     assert.deepEqual(playsOf({ song: amber }), [3, 500]);
     const [stats] = songPlayTotals(db, { from: null, to: NOW });
     assert.deepEqual([stats?.countedPlays, stats?.latestPlayAt], [3, 500]);
+  });
+
+  for (const album of [null, "Best Of"])
+    test(`a stream heard ${album === null ? "without an album" : "on another album"} counts with the file it resolves to`, () => {
+      const trackId = library();
+      const elsewhere = { ...amber, album };
+      for (const at of [400, 500, 600]) stream(at, elsewhere);
+      assert.deepEqual(playsOf({ trackId, song: elsewhere }), [3, 600]);
+      recordPlay(db, play(trackId, 700), false);
+      assert.deepEqual(playsOf({ trackId, song: elsewhere }), [4, 700]);
+      assert.equal(read({ trackId, song: elsewhere }).copy?.recording.album, "Harbour");
+    });
+
+  test("a file and a stream that are one song count its plays once", () => {
+    const trackId = library();
+    recordPlay(db, play(trackId, 300), false);
+    stream(500);
+    assert.deepEqual(playsOf({ trackId, song: amber }), [2, 500]);
   });
 
   test("a play removed from Listening History counts in neither", () => {
@@ -261,5 +275,12 @@ describe("a genre for a song with none stored", () => {
     add({ title: "Rock", artist: "Else", genre: "Rock" });
     assert.deepEqual(await likely("Nobody Knows This", "Unheard Band"), ["Rock? ›"]);
     assert.deepEqual(await likely("Nobody Knows This", "Nobody"), []);
+    const [standIn] = selectLikelyGenres(
+      db,
+      song("Nobody Knows This", "Unheard Band"),
+      null,
+      () => null,
+    );
+    assert.equal(standIn?.standIn, true);
   });
 });

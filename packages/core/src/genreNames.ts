@@ -9,6 +9,13 @@ import { ptBR } from "./cataloguePtBr.ts";
 import { NOISE_FAMILY } from "./genreMixes.ts";
 import { identityKey, sortKey } from "./library.ts";
 
+/** A genre by its stored name. */
+export interface NamedGenre {
+  readonly name: string;
+  /** Wave isn't sure of it. */
+  readonly probable: boolean;
+}
+
 const RENAMED = new Map([
   [identityKey(NOISE_FAMILY.name), "noise"],
   [identityKey(en.discover.brazilianFunk), "brazilianFunk"],

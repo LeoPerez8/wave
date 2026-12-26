@@ -3117,7 +3117,7 @@ export {
   ytGlobalChartReadDue,
 } from "./ytGlobalChart.ts";
 export type { YtGlobalChartEntry, YtGlobalChartKept } from "./ytGlobalChart.ts";
-export { funkGenre } from "./funkGenre.ts";
+export { filedAsFunk, funkGenre } from "./funkGenre.ts";
 export {
   GENRE_FAMILIES,
   GENRE_MIX_COUNT,
@@ -4429,7 +4429,7 @@ export {
   type LanguageChoice,
 } from "./languageChoice.ts";
 export { displayNames, displayTag } from "./displayTag.ts";
-export { genreSearchNames, renamedGenreKeys, shownGenre } from "./genreNames.ts";
+export { genreSearchNames, renamedGenreKeys, shownGenre, type NamedGenre } from "./genreNames.ts";
 export {
   familyBarParts,
   genreEntryFindText,

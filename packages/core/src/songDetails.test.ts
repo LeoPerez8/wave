@@ -3,6 +3,10 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
+  GENRE_FAMILIES,
+  catalogueOf,
+  filedAsFunk,
+  genreFamilyName,
   genreProfile,
   songDetailLines,
   strongestFamily,
@@ -87,6 +91,13 @@ describe("Song Details", () => {
     );
   });
 
+  test("plays Wave couldn't read are left out, with the last of them", () => {
+    assert.deepEqual(said({ plays: null }), [["Released", "Add ›"]]);
+    assert.deepEqual(said({ plays: null, lastPlayedAt: at(2026, 12, 12) }), [
+      ["Released", "Add ›"],
+    ]);
+  });
+
   test("a screen reader hears each value with its line's name, probable included", () => {
     const lines = songDetailLines({ ...UNKNOWN, genres: [probable("Trap")] }, NOW, "pt-BR");
     assert.deepEqual(
@@ -128,6 +139,37 @@ describe("Song Details", () => {
     assert.deepEqual(lineOf({ genres: [sure("Funk Carioca")] }, "Family"), ["Brazilian Funk"]);
   });
 
+  test("a family is told apart by its key, whatever language names it", () => {
+    const LABELS = { en: ["Genre", "Family"], "pt-BR": ["Gênero", "Família"] } as const;
+    for (const language of ["en", "pt-BR"] as const)
+      for (const family of GENRE_FAMILIES) {
+        const [genre, familyLabel] = LABELS[language];
+        const shown = genreFamilyName(family.name, catalogueOf(language));
+        // An artist's strongest family stands in for the genre.
+        const standIn = [{ ...probable(family.name), standIn: true }];
+        assert.deepEqual(lineOf({ genres: standIn }, genre, language), [
+          `${shown} (${language === "en" ? "probable" : "provável"})`,
+        ]);
+        assert.equal(lineOf({ genres: standIn }, familyLabel, language), undefined, shown);
+        // A file can be tagged with its name in either language.
+        for (const tagged of ["en", "pt-BR"] as const) {
+          const tag = genreFamilyName(family.name, catalogueOf(tagged));
+          assert.equal(lineOf({ genres: [sure(tag)] }, familyLabel, language), undefined, tag);
+          assert.equal(
+            lineOf({ genres: [sure(tag), probable(family.name)] }, genre, language)?.length,
+            1,
+            tag,
+          );
+        }
+      }
+  });
+
+  test("a file's own tag stays as the Library lists it", () => {
+    assert.deepEqual(lineOf({ genres: [sure("Samba & Pagode")] }, "Gênero", "pt-BR"), [
+      "Samba & Pagode",
+    ]);
+  });
+
   test("the same genre twice is said once, as its first says it", () => {
     assert.deepEqual(lineOf({ genres: [sure("Hip-Hop", 4), probable("Hip Hop")] }, "Genre"), [
       "Hip-Hop ›",
@@ -153,5 +195,31 @@ describe("Song Details", () => {
       strongestFamily(genreProfile(genres.map((genre) => ({ genre })))!);
     assert.equal(profile("Pop", "Trap", "Rap"), "Hip-Hop");
     assert.equal(profile("Chiptune", "Chiptune", "Pop"), null);
+  });
+});
+
+describe("a streamed song's genres, filed as the Library files a song's", () => {
+  const filed = (known: boolean, ...genres: SongDetailGenre[]) =>
+    filedAsFunk(genres, () => known).map(
+      ({ name, probable: maybe }) => `${name}${maybe ? "?" : ""}`,
+    );
+
+  test("a store's name for either funk gives way to an outright one beside it", () => {
+    assert.deepEqual(filed(false, sure("Soul & Funk"), probable("Funk Carioca")), [
+      "Funk Carioca?",
+    ]);
+  });
+
+  test("a known Brazilian funk artist makes it probably Brazilian funk", () => {
+    assert.deepEqual(filed(true, sure("Funk"), sure("Pop")), ["Brazilian Funk?", "Pop"]);
+    assert.deepEqual(filed(false, sure("Funk"), sure("Pop")), ["Funk", "Pop"]);
+  });
+
+  test("any other name stays, and its artist isn't asked about", () => {
+    const genres = [sure("Rock")];
+    assert.equal(
+      filedAsFunk(genres, () => assert.fail("asked")),
+      genres,
+    );
   });
 });

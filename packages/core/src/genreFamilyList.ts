@@ -5,7 +5,8 @@
  */
 import { genreBarShare, largestGenre } from "./browse.ts";
 import { sortNames, type BrowseSort } from "./browseSort.ts";
-import type { Catalogue } from "./catalogueEn.ts";
+import { en, type Catalogue } from "./catalogueEn.ts";
+import { ptBR } from "./cataloguePtBr.ts";
 import { genreFindText, type PlaylistFindText } from "./findInPlaylist.ts";
 import { isSoulAndFunk, listedGenreParts } from "./funkGenre.ts";
 import {
@@ -148,8 +149,26 @@ export const listedFamilies = (
     name: KNOWN.has(key) ? genreFamilyName(name, strings) : shown,
   }));
 
+/** The families' keys, by the names the app shows for them in any language. */
+const FAMILY_NAMES: ReadonlyMap<string, string> = new Map(
+  [en, ptBR].flatMap((strings) =>
+    GENRE_FAMILIES.map(
+      ({ key, name }) => [genreTagKey(genreFamilyName(name, strings)), key] as const,
+    ),
+  ),
+);
+
+/**
+ * What a genre's or a family's [name] is told apart by: its case, spaces and punctuation don't
+ * count, nor does the language a family is named in ("Samba & Pagode", "Samba e Pagode").
+ */
+export const genreNameKey = (name: string): string => {
+  const key = genreTagKey(name);
+  return FAMILY_NAMES.get(key) ?? (key || name);
+};
+
 /** Whether two genres or families read the same, whatever their case, spaces or punctuation. */
-export const isSameName = (a: string, b: string): boolean =>
+const isSameName = (a: string, b: string): boolean =>
   a === b || (genreTagKey(a) !== "" && genreTagKey(a) === genreTagKey(b));
 
 /** [names] on one line, or null when there is only [own]. */

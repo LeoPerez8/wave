@@ -5,16 +5,18 @@
  * shows the next time the card opens. Nothing is asked online or stored.
  */
 import { joinArtists, releaseAnswerKey, type SongDetailGenre } from "@wave/core";
-import { lastFmOf, type DetailedSong, type SongDetailsRead } from "@wave/client/songDetails";
+import { lastFmOf } from "@wave/client/genreClassifier";
+import type { DetailedSong, ListedSong, SongDetailsRead } from "@wave/client/songDetails";
 
 import { lookedUpProfileOf } from "@/home/artistGenres";
 import { freeTurn } from "@/lib/backgroundWork";
+import { appLog } from "@/log/appLog";
 
 import { LibraryStore } from "./LibraryStore";
 import { releaseAnswers } from "./releaseAnswers";
 import { appRuntime } from "./runtime";
 
-/** What a card draws of its song: the read, null when it failed, and its genres. */
+/** What a card draws of its song: the read, null when it failed or is late, and its genres. */
 export interface KnownSongDetails {
   readonly read: SongDetailsRead | null;
   readonly genres: readonly SongDetailGenre[];
@@ -31,33 +33,50 @@ interface Ahead {
   taken: boolean;
 }
 
+/**
+ * The longest a tap waits for the read, in ms: about as long as a tap's answer still feels at once.
+ * The menu's opening started the read, so only a tap within the menu's first frames, or a busy
+ * phone, gets here; the card then opens without what the read says.
+ */
+export const LONGEST_WAIT_MS = 100;
+
 /** The song whose menu opened last. */
 let latest: Ahead | null = null;
 
-/** The song [listed] without a file, or the Library's [track] it is by now. */
+/** The song [listed] without a file, with the Library's [track] it is by now. */
 export const listedDetails = (
-  listed: Extract<DetailedSong, { song: unknown }>["song"],
+  listed: ListedSong,
   track: { readonly id: number } | null | undefined,
-): DetailedSong => (track == null ? { song: listed } : { trackId: track.id });
+): DetailedSong => ({ song: listed, ...(track != null && { trackId: track.id }) });
 
-const keyOf = (song: DetailedSong): string => {
-  if ("trackId" in song) return `track:${song.trackId}`;
-  const { videoId, title, artists } = song.song;
+const keyOf = ({ trackId, song }: DetailedSong): string => {
+  const track = `track:${trackId}`;
+  if (song === undefined) return track;
+  const { videoId, title, artists } = song;
   return videoId === undefined
-    ? `listed:${releaseAnswerKey({ title, artist: joinArtists(artists) })}`
-    : `video:${videoId}`;
+    ? `${track} listed:${releaseAnswerKey({ title, artist: joinArtists(artists) })}`
+    : `${track} video:${videoId}`;
 };
+
+/** The kinds of error in [cause], outermost first: their messages can hold the song's names. */
+const errorKinds = (cause: unknown): string =>
+  cause instanceof Error
+    ? [cause.name, ...(cause.cause === undefined ? [] : [errorKinds(cause.cause)])].join(", ")
+    : typeof cause;
 
 const readDetails = (song: DetailedSong): Promise<SongDetailsRead | null> =>
   appRuntime
     // oxlint-disable-next-line react-hooks/rules-of-hooks -- Effect Service.use resolves a service.
     .runPromise(LibraryStore.use((store) => store.songDetails(song)))
-    .catch(() => null);
+    .catch((cause: unknown) => {
+      appLog("warn", "WaveLibrary", `Couldn't read a song's details: ${errorKinds(cause)}`);
+      return null;
+    });
 
 /** Reads the kept answer of [song]'s release date, for the card to have its date at hand. */
 const warmReleaseDate = async (song: DetailedSong, read: SongDetailsRead | null): Promise<void> => {
   const listed =
-    "song" in song
+    song.trackId === undefined
       ? { title: song.song.title, artist: joinArtists(song.song.artists) }
       : read?.copy && { title: read.copy.recording.title, artist: read.copy.recording.credit };
   if (listed) await releaseAnswers.warm([releaseAnswerKey(listed)], () => true);
@@ -79,8 +98,11 @@ const workOutGenres = async (ahead: Ahead, read: SongDetailsRead | null): Promis
   if (latest?.key === ahead.key) latest.likely = likely;
 };
 
-/** Starts the reads of [song]'s card: called as a menu with Song Details opens. */
-export const prepareSongDetails = (song: DetailedSong): void => {
+/**
+ * Starts the reads of [song]'s card: called as a menu with Song Details opens. Resolves once all it
+ * works out is at hand, or given up; it never fails.
+ */
+export const prepareSongDetails = (song: DetailedSong): Promise<void> => {
   const key = keyOf(song);
   const ahead: Ahead = {
     key,
@@ -90,28 +112,37 @@ export const prepareSongDetails = (song: DetailedSong): void => {
     taken: false,
   };
   latest = ahead;
-  void ahead.read
-    .then((read) => {
-      ahead.answer = read;
-      return Promise.all([warmReleaseDate(song, read), workOutGenres(ahead, read)]);
-    })
-    // Without a genre the card has one line less.
-    .catch(() => undefined);
+  return (
+    ahead.read
+      .then(async (read) => {
+        ahead.answer = read;
+        await Promise.all([warmReleaseDate(song, read), workOutGenres(ahead, read)]);
+      })
+      // Without a genre the card has one line less.
+      .catch(() => undefined)
+  );
 };
 
 /**
- * What [song]'s card draws, at once when its menu's reads have answered; else once they have, which
- * is milliseconds away. The genre being worked out is never waited for.
+ * What [song]'s card draws, at once when its menu's read has answered; else once it has, or with
+ * what is ready after `LONGEST_WAIT_MS`. The genre being worked out is never waited for.
  */
 export const takeSongDetails = (
   song: DetailedSong,
 ): KnownSongDetails | Promise<KnownSongDetails> => {
-  if (latest === null || latest.key !== keyOf(song) || latest.taken) prepareSongDetails(song);
+  if (latest === null || latest.key !== keyOf(song) || latest.taken) void prepareSongDetails(song);
   const ahead = latest!;
   ahead.taken = true;
   const known = (read: SongDetailsRead | null): KnownSongDetails => ({
     read,
     genres: read !== null && read.genres.length > 0 ? read.genres : ahead.likely,
   });
-  return ahead.answer === undefined ? ahead.read.then(known) : known(ahead.answer);
+  if (ahead.answer !== undefined) return known(ahead.answer);
+  return new Promise((resolve) => {
+    const late = setTimeout(() => resolve(known(null)), LONGEST_WAIT_MS);
+    void ahead.read.then((read) => {
+      clearTimeout(late);
+      resolve(known(read));
+    });
+  });
 };

@@ -15,6 +15,12 @@ let answer: (song: DetailedSong) => Promise<SongDetailsRead>;
 let likely: readonly SongDetailGenre[] = [];
 /** Resolves the free turns asked for so far. */
 let turns: (() => void)[] = [];
+/** Free turns come at once. */
+let giving = false;
+/** The cards opened so far, and the page in sight. */
+let cards = 0;
+let page = "/library/songs";
+const logged: unknown[][] = [];
 let opened: { label: string; render: (close: () => void) => React.ReactElement } | null = null;
 /** The release answers read ahead. */
 const warmed: string[] = [];
@@ -25,6 +31,7 @@ Object.assign(globalThis, {
   __details: {
     open: (options: NonNullable<typeof opened>) => {
       events.push("card");
+      cards++;
       opened = options;
     },
     event: (...event: unknown[]) => events.push(event),
@@ -41,71 +48,91 @@ Object.assign(globalThis, {
     },
     date: () => date,
     warmed,
-    turn: () => new Promise<void>((resolve) => turns.push(resolve)),
+    turn: () => new Promise<void>((resolve) => (giving ? resolve() : turns.push(resolve))),
+    cards: () => cards,
+    page: () => page,
+    log: (...line: unknown[]) => logged.push(line),
   },
 });
 globalThis.fetch = () => {
   throw new Error("Song Details asked something online");
 };
 
-const [{ openSongDetails }, { prepareSongDetails }] = await loadWithStubs<
-  [typeof import("./SongDetails.tsx"), typeof import("./songDetailsAhead.ts")]
->([import.meta.resolve("./SongDetails.tsx"), import.meta.resolve("./songDetailsAhead.ts")], {
-  ...nativeStubs(),
-  "@/localisation/localisation": stubModule(
-    `export const currentLocalisation = () => globalThis.__details.localisation();
+const [{ openSongDetails }, { listedDetails, LONGEST_WAIT_MS, prepareSongDetails }] =
+  await loadWithStubs<[typeof import("./SongDetails.tsx"), typeof import("./songDetailsAhead.ts")]>(
+    [import.meta.resolve("./SongDetails.tsx"), import.meta.resolve("./songDetailsAhead.ts")],
+    {
+      ...nativeStubs(),
+      "@/localisation/localisation": stubModule(
+        `export const currentLocalisation = () => globalThis.__details.localisation();
      export const useLocalisation = currentLocalisation;`,
-  ),
-  "@/overlay/overlay": stubModule(
-    `export const openOverlay = options => globalThis.__details.open(options);
+      ),
+      "@/overlay/overlay": stubModule(
+        `export const openOverlay = options => globalThis.__details.open(options);
+     export const cardsSoFar = () => globalThis.__details.cards();
      export const followUp = work => work();`,
-  ),
-  "@/overlay/MenuRow": stubModule(`
+      ),
+      "@/log/appLog": stubModule(
+        `export const appLog = (...line) => globalThis.__details.log(...line);`,
+      ),
+      "@/nowPlaying/pageInSight": stubModule(
+        `export const pathInSight = () => globalThis.__details.page();`,
+      ),
+      "@/overlay/MenuRow": stubModule(`
     import { createElement } from ${JSON.stringify(import.meta.resolve("react"))};
     export const MenuRow = props => createElement("menuRow", props);
   `),
-  "@/catalog/CatalogLine": stubModule(`export const CatalogLine = () => null;`),
-  "@/catalog/grid": stubModule(`export const CELL = 8, grid = { row: 56 };`),
-  "@/catalog/Hairline": stubModule(`export const Hairline = () => null;`),
-  "@/motion/pressedRect": stubModule(`export const pressedRect = () => undefined;`),
-  "@/theme/useThemeColor": stubModule(`export const useThemeColor = () => "#888";`),
-  "@/lib/interactionCounts": stubModule(`export const countInteraction = () => {};`),
-  "@/lib/backgroundWork": stubModule(`export const freeTurn = () => globalThis.__details.turn();`),
-  "@/home/artistGenres": stubModule(`export const lookedUpProfileOf = () => undefined;`),
-  "@/nowPlaying/leaveNowPlaying": stubModule(
-    `export const leaveNowPlayingFor = open => { globalThis.__details.event("leave"); open(); };`,
-  ),
-  "expo-haptics": stubModule(`export const selectionAsync = async () => {};`),
-  "@tabler/icons-react-native/IconChevronRight": stubModule(`
+      "@/catalog/CatalogLine": stubModule(`export const CatalogLine = () => null;`),
+      "@/catalog/grid": stubModule(`export const CELL = 8, grid = { row: 56 };`),
+      "@/catalog/Hairline": stubModule(`export const Hairline = () => null;`),
+      "@/motion/pressedRect": stubModule(`export const pressedRect = () => undefined;`),
+      "@/theme/useThemeColor": stubModule(`export const useThemeColor = () => "#888";`),
+      "@/lib/interactionCounts": stubModule(`export const countInteraction = () => {};`),
+      "@/lib/backgroundWork": stubModule(
+        `export const freeTurn = () => globalThis.__details.turn();`,
+      ),
+      "@/home/artistGenres": stubModule(`export const lookedUpProfileOf = () => undefined;`),
+      "@/nowPlaying/leaveNowPlaying": stubModule(
+        `export const leaveNowPlayingFor = open => { globalThis.__details.event("leave"); open(); };`,
+      ),
+      "expo-haptics": stubModule(`export const selectionAsync = async () => {};`),
+      "@tabler/icons-react-native/IconChevronRight": stubModule(`
     import { createElement } from ${JSON.stringify(import.meta.resolve("react"))};
     export default () => createElement("chevron");
   `),
-  "@/components/Text": stubModule(`
+      "@/components/Text": stubModule(`
     import { createElement } from ${JSON.stringify(import.meta.resolve("react"))};
     export const Text = ({ children }) => createElement("words", null, children);
   `),
-  "./LibraryStore": stubModule(
-    `export const LibraryStore = { use: run => run(globalThis.__details.store) };`,
-  ),
-  "./releaseAnswers": stubModule(
-    `export const releaseAnswers = { warm: async keys => { globalThis.__details.warmed.push(...keys); return true; } };`,
-  ),
-  "./runtime": stubModule(`export const appRuntime = { runPromise: read => read };`),
-  "./routes": stubModule(`export const openGenre = id => globalThis.__details.event("genre", id);`),
-  "./ReleaseDateSheet": stubModule(`
+      "./LibraryStore": stubModule(
+        `export const LibraryStore = { use: run => run(globalThis.__details.store) };`,
+      ),
+      "./releaseAnswers": stubModule(
+        `export const releaseAnswers = { warm: async keys => { globalThis.__details.warmed.push(...keys); return true; } };`,
+      ),
+      "./runtime": stubModule(`export const appRuntime = { runPromise: read => read };`),
+      "./routes": stubModule(
+        `export const openGenre = id => globalThis.__details.event("genre", id);`,
+      ),
+      "./ReleaseDateSheet": stubModule(`
     export const openReleaseDate = song => globalThis.__details.event("date", song);
     export const shownReleaseDate = () => globalThis.__details.date();
   `),
-});
+    },
+  );
 
 const settle = () => act(async () => {});
-/** Gives every free turn asked for, until none is. */
-const free = async () => {
-  for (let i = 0; i < 6; i++) {
-    for (const turn of turns.splice(0)) turn();
-    // The shipped labels are a module of their own, loaded once.
-    await new Promise((resolve) => setTimeout(resolve, i === 0 ? 50 : 0));
-  }
+/** Gives the free turns, those asked for and those to come, until [work] is done. */
+const free = async (work: Promise<void>) => {
+  giving = true;
+  for (const turn of turns.splice(0)) turn();
+  await work;
+};
+/** A read that answers when told to. */
+const slowRead = () => {
+  let give!: (read: SongDetailsRead) => void;
+  answer = () => new Promise((resolve) => (give = resolve));
+  return (read: SongDetailsRead) => give(read);
 };
 
 const PATH = "/storage/emulated/0/Music/Wave/Alright.flac";
@@ -134,10 +161,13 @@ const STREAM = {
   },
 } satisfies DetailedSong;
 
-const cardOf = (
-  detailed: DetailedSong,
-  { path = null as string | null, edits = ["releaseDate"] as ("fixSong" | "releaseDate")[] } = {},
-) => openSongDetails({ detailed, release: SONG, path, edits, fix: () => events.push("fix") });
+const cardOf = (detailed: DetailedSong, { path = null as string | null, fixes = false } = {}) =>
+  openSongDetails({
+    detailed,
+    release: SONG,
+    path,
+    fix: fixes ? () => events.push("fix") : null,
+  });
 
 const wordsOf = (children: React.ReactNode): string =>
   [children]
@@ -180,13 +210,15 @@ beforeEach(async () => {
   reads = [];
   worked = [];
   turns = [];
+  giving = false;
+  logged.length = 0;
   likely = [];
   opened = null;
   language = "pt-BR";
   date = null;
   // Another song's menu: what an earlier test read is gone.
   answer = () => Promise.resolve({ ...READ, genres: [], copy: null });
-  prepareSongDetails({ trackId: -1 });
+  void prepareSongDetails({ trackId: -1 });
   await settle();
   reads = [];
   answer = () => Promise.resolve(READ);
@@ -194,10 +226,10 @@ beforeEach(async () => {
 
 test("the menu's opening starts the reads, and a tap then opens the whole card at once", async () => {
   date = "2001-03-12";
-  prepareSongDetails({ trackId: 7 });
+  void prepareSongDetails({ trackId: 7 });
   assert.deepEqual(reads, [{ trackId: 7 }]);
   await settle();
-  cardOf({ trackId: 7 }, { path: PATH, edits: ["fixSong", "releaseDate"] });
+  cardOf({ trackId: 7 }, { path: PATH, fixes: true });
   // Its kept release date was read ahead too.
   assert.ok(warmed.includes(releaseAnswerKey({ title: "Alright", artist: "Unheard" })));
   // Opened within the tap, and nothing read again.
@@ -225,9 +257,9 @@ test("the menu's opening starts the reads, and a tap then opens the whole card a
 });
 
 test("a tap closes the card, then opens the genre's page, the date's editor or Fix Song", async () => {
-  prepareSongDetails({ trackId: 7 });
+  void prepareSongDetails({ trackId: 7 });
   await settle();
-  cardOf({ trackId: 7 }, { path: PATH, edits: ["fixSong", "releaseDate"] });
+  cardOf({ trackId: 7 }, { path: PATH, fixes: true });
   const { pressables, rows } = await draw();
   // Nu Metal has no page here: plain text.
   assert.deepEqual(
@@ -246,7 +278,7 @@ test("a tap closes the card, then opens the genre's page, the date's editor or F
 
 test("a value says its line to a screen reader, and only what opens something is a button", async () => {
   language = "en";
-  prepareSongDetails({ trackId: 7 });
+  void prepareSongDetails({ trackId: 7 });
   await settle();
   cardOf({ trackId: 7 });
   const { host } = await draw();
@@ -263,9 +295,8 @@ test("a value says its line to a screen reader, and only what opens something is
 });
 
 test("a tap before the reads answer waits for them, then opens the whole card once", async () => {
-  let give!: (read: SongDetailsRead) => void;
-  answer = () => new Promise((resolve) => (give = resolve));
-  prepareSongDetails({ trackId: 7 });
+  const give = slowRead();
+  void prepareSongDetails({ trackId: 7 });
   cardOf({ trackId: 7 }, { path: PATH });
   assert.equal(opened, null);
   give(READ);
@@ -275,26 +306,81 @@ test("a tap before the reads answer waits for them, then opens the whole card on
   assert.ok((await draw()).words.includes("FLAC · 912 kbps · 32,4 MB"));
 });
 
-test("a failed read still opens the card, with what the menu knew", async () => {
-  answer = () => Promise.reject(new Error("busy"));
+test("a tap waits no longer than the deadline, and a late read changes nothing on the open card", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const give = slowRead();
+  void prepareSongDetails({ trackId: 7 });
+  cardOf({ trackId: 7 }, { path: PATH });
+  t.mock.timers.tick(LONGEST_WAIT_MS - 1);
+  await settle();
+  assert.equal(opened, null);
+  t.mock.timers.tick(1);
+  await settle();
+  // Plays not known yet are left out: "None" is for a song never played.
+  const ready = ["Lançamento", "Adicionar", "Arquivo", "FLAC", "Music/Wave"];
+  const { host, words } = await draw();
+  assert.deepEqual(words, ready);
+  await act(async () => give(READ));
+  assert.deepEqual(events, ["card"]);
+  assert.equal(
+    wordsOf(host.root.findAllByType("words" as React.ElementType)[1]!.props.children),
+    "Adicionar",
+  );
+  assert.ok(LONGEST_WAIT_MS <= 150);
+});
+
+test("nothing opens over what the listener opened while a tap waited", async () => {
+  for (const moveOn of [() => cards++, () => (page = "/library/albums")]) {
+    const give = slowRead();
+    void prepareSongDetails({ trackId: 7 });
+    cardOf({ trackId: 7 });
+    moveOn();
+    give(READ);
+    await settle();
+    assert.deepEqual(events, []);
+  }
+});
+
+test("two early taps open one card, the last one's", async () => {
+  const gives: ((read: SongDetailsRead) => void)[] = [];
+  answer = () => new Promise((resolve) => gives.push(resolve));
+  cardOf({ trackId: 7 });
+  cardOf(STREAM);
+  for (const [at, give] of gives.entries()) give({ ...READ, plays: at + 1 });
+  await settle();
+  assert.deepEqual(events, ["card"]);
+  assert.ok((await draw()).words.includes("2"));
+});
+
+test("a failed read still opens the card with what the menu knew, and is logged without the song", async () => {
+  answer = () =>
+    Promise.reject(new Error("Failed query: params: Alright", { cause: new TypeError("Alright") }));
   date = "1985";
   cardOf({ trackId: 7 }, { path: PATH });
   await settle();
-  assert.deepEqual((await draw()).words, [
-    "Reproduções",
-    "Nenhuma",
-    "Lançamento",
-    "1985",
-    "Arquivo",
-    "FLAC",
-    "Music/Wave",
+  assert.deepEqual((await draw()).words, ["Lançamento", "1985", "Arquivo", "FLAC", "Music/Wave"]);
+  assert.deepEqual(logged, [
+    ["warn", "WaveLibrary", "Couldn't read a song's details: Error, TypeError"],
   ]);
+});
+
+test("a stream the Library has is read as both", async () => {
+  const listed = listedDetails(STREAM.song, { id: 7 });
+  assert.deepEqual(listed, { trackId: 7, song: STREAM.song });
+  void prepareSongDetails(listed);
+  await settle();
+  cardOf(listed);
+  assert.equal(reads.length, 1);
+  // The Library's song alone is another read: it has only its own plays.
+  void prepareSongDetails(listed);
+  cardOf({ trackId: 7 });
+  assert.equal(reads.length, 3);
 });
 
 test("a genre worked out after the card opened shows the next time, never in the open card", async () => {
   answer = () => Promise.resolve({ ...READ, genres: [], plays: 0, file: null });
   likely = [{ name: "Trap", probable: true, genreId: 9 }];
-  prepareSongDetails(STREAM);
+  const work = prepareSongDetails(STREAM);
   await settle();
   cardOf(STREAM);
   const bare = ["Reproduções", "Nenhuma", "Lançamento", "Adicionar"];
@@ -302,7 +388,7 @@ test("a genre worked out after the card opened shows the next time, never in the
   assert.deepEqual(words, bare);
   // It waits for a free turn, off the tap's path, and asks nothing online (fetch throws).
   assert.deepEqual(worked, []);
-  await act(free);
+  await act(() => free(work));
   assert.equal(worked.length, 1);
   assert.deepEqual(
     host.root
@@ -311,7 +397,7 @@ test("a genre worked out after the card opened shows the next time, never in the
     bare,
   );
 
-  prepareSongDetails(STREAM);
+  void prepareSongDetails(STREAM);
   await settle();
   cardOf(STREAM);
   assert.deepEqual((await draw()).words, [
@@ -325,12 +411,12 @@ test("a genre worked out after the card opened shows the next time, never in the
 
 test("another song's menu gives up the genre being worked out", async () => {
   answer = () => Promise.resolve({ ...READ, genres: [] });
-  prepareSongDetails(STREAM);
+  const given = [prepareSongDetails(STREAM)];
   await settle();
-  prepareSongDetails({ trackId: 7 });
+  given.push(prepareSongDetails({ trackId: 7 }));
   answer = () => Promise.resolve(READ);
-  prepareSongDetails({ trackId: 8 });
+  void prepareSongDetails({ trackId: 8 });
   await settle();
-  await free();
+  await free(Promise.all(given).then(() => undefined));
   assert.deepEqual(worked, []);
 });

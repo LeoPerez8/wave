@@ -88,7 +88,7 @@ export const openYtSongActions = (song: NativeYtSong, options: YtSongMenuOptions
       songStatesRead() ? undefined : readSongStates(),
     ]).then(([missingSound]) => {
       if (!allowed()) return;
-      prepareSongDetails(listedDetails(song, knownLibraryFinder()?.(song)));
+      void prepareSongDetails(listedDetails(song, knownLibraryFinder()?.(song)));
       // The card's close, given once it renders (its `render` runs once per open).
       let close: () => void = nothing;
       const menu = ytSongMenuOnce(song, options, () => close(), missingSound);
@@ -385,15 +385,16 @@ const run = (
     return;
   }
   switch (entry.action) {
-    case "editSong":
+    case "editSong": {
+      const track = find(song);
       openSongDetails({
-        detailed: listedDetails(song, find(song)),
-        release: streamedReleaseSong(song, find(song)),
-        path: find(song)?.path ?? null,
-        edits: entry.edits,
-        fix: () => soundDemand.streams([song]),
+        detailed: listedDetails(song, track),
+        release: streamedReleaseSong(song, track),
+        path: track?.path ?? null,
+        fix: entry.edits.includes("fixSong") ? () => soundDemand.streams([song]) : null,
       });
       return;
+    }
     case "playNext":
       void playYtNext([song]);
       return;

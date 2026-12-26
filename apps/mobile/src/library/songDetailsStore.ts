@@ -97,14 +97,20 @@ export interface SongDetailsStore {
 export const songDetailsStore = ({
   db,
   attempt,
+  keptReads,
   writeAttempt,
 }: LibraryStoreAccess): SongDetailsStore => {
+  // Taken as a read is asked for, not in it: off the JS thread it runs again and must ask the same.
+  let now = 0;
+  const detailsRead = keptReads(
+    (song: DetailedSong) => JSON.stringify(song),
+    (song) => (db) => selectSongDetails(db, song, now),
+  );
   return {
     songDetails: (song) =>
       Effect.suspend(() => {
-        // Once: the read may run again off the JS thread, and must ask the same.
-        const now = Date.now();
-        return attempt("read a song's details", (db) => selectSongDetails(db, song, now));
+        now = Date.now();
+        return attempt("read a song's details", detailsRead(song));
       }),
     likelyGenres: (...of) =>
       attempt("work out a song's genre", (db) => selectLikelyGenres(db, ...of)),

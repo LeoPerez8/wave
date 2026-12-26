@@ -4,7 +4,7 @@
  * are saved as the app saves them, so the card reads them as it does on a phone. The background
  * lookups go off first: these songs don't exist.
  */
-import type { GenreDecision, SongEditAction } from "@wave/core";
+import type { GenreDecision } from "@wave/core";
 
 import { openSongDetails } from "@/library/SongDetails";
 import { libraryReleaseSong, streamedReleaseSong } from "@/library/releaseSong";
@@ -80,7 +80,7 @@ const openWithFile = async (): Promise<void> => {
     });
   const [song] = await readLibrary((store) => store.songsWithIds([id]));
   if (song === undefined) throw new Error("Song Details scenario: its song was not listed");
-  open({ trackId: id }, libraryReleaseSong(song), song.path, ["fixSong", "releaseDate"]);
+  open({ trackId: id }, libraryReleaseSong(song), song.path, () => undefined);
 };
 
 const openStreamed = async (): Promise<void> => {
@@ -96,15 +96,15 @@ const openStreamed = async (): Promise<void> => {
     "canvas",
     Date.now(),
   );
-  open({ song: STREAM }, streamedReleaseSong(STREAM), null, ["releaseDate"]);
+  open({ song: STREAM }, streamedReleaseSong(STREAM), null, null);
 };
 
 const open = (
   detailed: Parameters<typeof openSongDetails>[0]["detailed"],
   release: Parameters<typeof openSongDetails>[0]["release"],
   path: string | null,
-  edits: readonly SongEditAction[],
-): void => openSongDetails({ detailed, release, path, edits, fix: () => undefined });
+  fix: (() => void) | null,
+): void => openSongDetails({ detailed, release, path, fix });
 
 export const SONG_DETAILS_SCENARIOS: readonly CanvasScenario[] = [
   {

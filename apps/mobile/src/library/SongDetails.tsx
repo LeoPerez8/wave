@@ -5,7 +5,6 @@ import {
   songFileLines,
   type SongDetailOpens,
   type SongDetailValue,
-  type SongEditAction,
   type SongFile,
 } from "@wave/core";
 import type { DetailedSong } from "@wave/client/songDetails";
@@ -20,8 +19,9 @@ import { countInteraction } from "@/lib/interactionCounts";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import { pressedRect } from "@/motion/pressedRect";
 import { leaveNowPlayingFor } from "@/nowPlaying/leaveNowPlaying";
+import { pathInSight } from "@/nowPlaying/pageInSight";
 import { MenuRow } from "@/overlay/MenuRow";
-import { followUp, openOverlay } from "@/overlay/overlay";
+import { cardsSoFar, followUp, openOverlay } from "@/overlay/overlay";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import { openReleaseDate, shownReleaseDate } from "./ReleaseDateSheet";
@@ -95,17 +95,15 @@ export interface SongDetailsOf {
   readonly detailed: DetailedSong;
   /** As its release date is shown and typed. */
   readonly release: ReleaseDateSong;
-  /** Its file's path as the menu had it, for a read that failed; null without a file. */
+  /** Its file's path as the menu had it, for a read that failed or is late; null without a file. */
   readonly path: string | null;
-  /** The edits that apply to it (Core's `itemActions`, `ytSongActions`). */
-  readonly edits: readonly SongEditAction[];
-  /** What Fix Song does. */
-  readonly fix: () => void;
+  /** What Fix Song does; null when it doesn't apply. */
+  readonly fix: (() => void) | null;
 }
 
 /** The card, drawn once with what [known] says: it never grows while it's open. */
 const openCard = (
-  { release, path, edits, fix }: SongDetailsOf,
+  { release, path, fix }: SongDetailsOf,
   { read, genres }: KnownSongDetails,
   anchor: ReturnType<typeof pressedRect>,
 ): void => {
@@ -114,7 +112,7 @@ const openCard = (
   const lines = songDetailLines(
     {
       genres,
-      plays: read?.plays ?? 0,
+      plays: read?.plays ?? null,
       lastPlayedAt: read?.lastPlayedAt ?? null,
       releaseDate: shownReleaseDate(release),
     },
@@ -122,7 +120,6 @@ const openCard = (
     language,
   );
   const file = read === null ? path !== null && { path } : read.file;
-  const fixes = edits.includes("fixSong");
   const run = (opens: SongDetailOpens): void => {
     if (opens.kind === "releaseDate") openReleaseDate(release);
     else leaveNowPlayingFor(() => openGenre(opens.genreId));
@@ -170,12 +167,12 @@ const openCard = (
                 ))}
               </View>
             </View>
-            {(index < lines.length - 1 || file || fixes) && <Hairline />}
+            {(index < lines.length - 1 || file || fix) && <Hairline />}
           </View>
         ))}
         {file && <FileDetails file={file} />}
-        {file && fixes && <Hairline />}
-        {fixes && (
+        {file && fix && <Hairline />}
+        {fix && (
           <MenuRow
             action="fixSong"
             label={labels.fixSong}
@@ -191,16 +188,30 @@ const openCard = (
   });
 };
 
+/** Tells a tap on Song Details from the ones after it. */
+let latestTap = 0;
+
 /**
  * A song's Song Details card (docs/spec.md, Now Playing, story 37c): what Wave knows of it, a line
  * each (Core's `songDetailLines`), then its file's details and Fix Song where they apply. A genre
  * opens its page and the release date its editor, each closing the card first. The menu that offers
- * it has started the reads (`prepareSongDetails`); a tap before they answer waits for them alone.
+ * it has started the read (`prepareSongDetails`); a tap before it answers waits for it a moment
+ * (`LONGEST_WAIT_MS`), then opens nothing if the listener has tapped another song's Song Details or
+ * opened a card or a page meanwhile.
  */
 export const openSongDetails = (song: SongDetailsOf): void => {
+  const tap = ++latestTap;
   const known = takeSongDetails(song.detailed);
   const anchor = pressedRect();
-  if (known instanceof Promise)
-    void followUp(() => known.then((answer) => openCard(song, answer, anchor)));
-  else openCard(song, known, anchor);
+  if (!(known instanceof Promise)) {
+    openCard(song, known, anchor);
+    return;
+  }
+  const cards = cardsSoFar();
+  const page = pathInSight();
+  void followUp(async () => {
+    const answer = await known;
+    if (tap === latestTap && cards === cardsSoFar() && page === pathInSight())
+      openCard(song, answer, anchor);
+  });
 };

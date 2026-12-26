@@ -4,29 +4,27 @@
  */
 import { formatNumber } from "./formatting.ts";
 import type { GenreProfile } from "./genreAffinity.ts";
-import { isSameName, listedFamilies } from "./genreFamilyList.ts";
-import { GENRE_FAMILIES } from "./genreMixes.ts";
-import { shownGenre } from "./genreNames.ts";
+import { genreNameKey, listedFamilies } from "./genreFamilyList.ts";
+import { GENRE_FAMILIES, genreFamilyName } from "./genreMixes.ts";
+import { shownGenre, type NamedGenre } from "./genreNames.ts";
 import { localDayTitle } from "./localDays.ts";
 import { catalogueOf, type AppLanguage } from "./localisation.ts";
 import { formatReleaseDate } from "./typedReleaseDate.ts";
 
 /** A genre Wave has for a song. */
-export interface SongDetailGenre {
-  /** Its stored name. */
-  readonly name: string;
-  /** Wave isn't sure of it. */
-  readonly probable: boolean;
+export interface SongDetailGenre extends NamedGenre {
   /** The Library genre whose page lists it; null when the Library has none. */
   readonly genreId: number | null;
+  /** It is its artist's strongest family (`strongestFamily`), named as a family is. */
+  readonly standIn?: true;
 }
 
 /** What Wave knows of a song. */
 export interface SongDetailFacts {
   /** Its own genre first, then the ones beside it. */
   readonly genres: readonly SongDetailGenre[];
-  /** Its counted plays of all time, its file's and its streams' together. */
-  readonly plays: number;
+  /** Its counted plays of all time, its file's and its streams' together; null when they couldn't be read. */
+  readonly plays: number | null;
   /** When the latest of them started; null without one. */
   readonly lastPlayedAt: number | null;
   /** The date it shows (`releaseShownDate`), or null. */
@@ -55,7 +53,8 @@ export interface SongDetailLine {
 
 /**
  * The card's lines for [facts] in [language], in order. Genre and Family are left out when Wave
- * knows none, a family named as one of the genres too, and Last played without a play.
+ * knows none, a family named as one of the genres too, Last played without a play, and both it and Plays when
+ * the plays are unknown.
  */
 export const songDetailLines = (
   { genres, plays, lastPlayedAt, releaseDate }: SongDetailFacts,
@@ -84,15 +83,18 @@ export const songDetailLines = (
     }),
   });
 
-  const named: { name: string; genre: SongDetailGenre }[] = [];
+  const named = new Map<string, { name: string; genre: SongDetailGenre }>();
   for (const genre of genres) {
-    const { name } = shownGenre({ name: genre.name, sort: "" }, strings);
-    if (!named.some((other) => isSameName(other.name, name))) named.push({ name, genre });
+    const name = genre.standIn
+      ? genreFamilyName(genre.name, strings)
+      : shownGenre({ name: genre.name, sort: "" }, strings).name;
+    const key = genreNameKey(name);
+    if (!named.has(key)) named.set(key, { name, genre });
   }
   const families = new Map<string, { text: string; probable: boolean }>();
-  for (const { name, genre } of named)
+  for (const { name, genre } of named.values())
     for (const family of listedFamilies(genre.name, name, strings)) {
-      if (named.some((other) => isSameName(other.name, family.name))) continue;
+      if (named.has(genreNameKey(family.name))) continue;
       const known = families.get(family.key);
       // Sure as soon as one sure genre says it.
       families.set(family.key, {
@@ -102,12 +104,12 @@ export const songDetailLines = (
     }
 
   return [
-    ...(named.length === 0
+    ...(named.size === 0
       ? []
       : [
           line(
             text.genre,
-            named.map(({ name, genre: { probable, genreId } }) => ({
+            [...named.values()].map(({ name, genre: { probable, genreId } }) => ({
               text: name,
               probable,
               opens: genreId === null ? null : { kind: "genre", genreId },
@@ -115,8 +117,10 @@ export const songDetailLines = (
           ),
         ]),
     ...(families.size === 0 ? [] : [line(text.family, [...families.values()])]),
-    line(text.plays, [{ text: plays > 0 ? formatNumber(language, plays) : text.none }]),
-    ...(plays > 0 && lastPlayedAt !== null
+    ...(plays === null
+      ? []
+      : [line(text.plays, [{ text: plays > 0 ? formatNumber(language, plays) : text.none }])]),
+    ...(plays !== null && plays > 0 && lastPlayedAt !== null
       ? [line(text.lastPlayed, [{ text: localDayTitle(lastPlayedAt, now, language) }])]
       : []),
     line(text.releaseDate, [

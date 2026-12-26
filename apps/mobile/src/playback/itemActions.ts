@@ -815,7 +815,7 @@ const noMatch: FindInLibrary = () => null;
 export const prepareItemDetails = (target: ActionItems): void => {
   const [only, ...more] = target.kind === "track" ? target.items : [];
   if (only !== undefined && more.length === 0)
-    prepareSongDetails(detailedSongOf(only, knownLibraryFinder() ?? noMatch));
+    void prepareSongDetails(detailedSongOf(only, knownLibraryFinder() ?? noMatch));
 };
 const SONG_ACTIONS: ReadonlySet<ItemAction> = new Set([
   "playNext",
@@ -1166,8 +1166,7 @@ export const itemActionPress = ({
             detailed: detailedSongOf(only, find),
             release: releaseSongOf(only, find),
             path: file?.path ?? null,
-            edits: entry.edits,
-            fix: prepareSongs,
+            fix: entry.edits.includes("fixSong") ? prepareSongs : null,
           });
         });
       case "share":
