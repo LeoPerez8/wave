@@ -373,7 +373,7 @@ const rankMagicRadios = (
         prepared = { signals, library };
         return library;
       });
-    // What the batch picks from, for the app log's count of genres (`logMagicGenres`).
+    // What the batch ranked, before a mood or Artist variety, for the app log (`logMagicGenres`).
     const rankings: MagicRanking[] = [];
     const radioRanked = (
       group: readonly SongRadioSeed[],

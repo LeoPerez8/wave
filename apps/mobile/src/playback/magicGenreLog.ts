@@ -32,7 +32,9 @@ export const logMagicGenres = (
   }).pipe(
     Effect.catchCause((cause) =>
       Effect.sync(() => {
-        const why = String(Cause.squash(cause));
+        const error = Cause.squash(cause);
+        // Its message could hold a song's name.
+        const why = error instanceof Error ? error.name : typeof error;
         appLog("warn", "MagicQueue", `Magic Queue batch genres not counted: ${why}`);
       }),
     ),

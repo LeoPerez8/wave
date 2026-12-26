@@ -504,5 +504,5 @@ test("a count that fails says so and leaves the batch queued", async () => {
   await lastSongPlaying();
   await learned();
   assert.ok(queueState.get().entries.some(({ trackId }) => trackId === "yt:v1"));
-  assert.deepEqual(genreLines(), ["Magic Queue batch genres not counted: Error: no index"]);
+  assert.deepEqual(genreLines(), ["Magic Queue batch genres not counted: Error"]);
 });
