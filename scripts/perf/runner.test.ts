@@ -66,11 +66,17 @@ it("plays a sequence as one command, its gaps on the phone (#2914)", async () =>
   const sent: string[] = [];
   class Recorded extends FakeDevice {
     override async shell(command: string, input?: string) {
-      if (command.startsWith("input tap") && command.includes("; sleep ")) sent.push(command);
-      return (await super.shell(command, input)).replaceAll("Home options", "See all");
+      if (command.startsWith("input tap") && command.includes("; sleep ")) {
+        sent.push(command);
+        // The fake needs one push with a Back button. Its Settings tap supplies that route.
+        return super.shell(command.slice(0, command.indexOf(";")));
+      }
+      return (await super.shell(command, input)).replaceAll("Settings", "See all");
     }
   }
-  await runPerf(new Recorded(), options("sequence", { scenarios: ["push-taste-straight"] }));
+  const opts = options("sequence", { scenarios: ["push-taste-straight"] });
+  await runPerf(new Recorded(), opts);
+  assert.deepEqual(readResults(readFileSync(opts.out, "utf8")).errors, []);
   assert.equal(sent.length, 2);
   assert.match(sent[0]!, /^input tap (\d+ \d+); sleep 0\.5; input swipe (-?\d+ -?\d+) \2 40$/);
 });
