@@ -196,15 +196,35 @@ describe("the tests a change reaches", () => {
 
   it("runs everything when what every test sees changes", () => {
     for (const file of [
-      "apps/mobile/package.json",
+      "package.json",
       "pnpm-lock.yaml",
       "tsconfig.base.json",
-      "patches/expo-updates@58.0.20.patch",
       "scripts/ci/run-tests.ts",
     ]) {
       assert.equal(isGlobalChange(file), true, file);
       assert.equal(pick(file).length, 7, file);
     }
+  });
+
+  it("runs every package's tests, and only the scripts tests naming it, when a package's manifest or a patch changes", () => {
+    const packageTests = suites.filter((s) => s.dir !== ".").flatMap((s) => s.tests);
+    assert.deepEqual(
+      pick("apps/mobile/package.json"),
+      [...packageTests, "scripts/ci/mobileScan.test.ts"].toSorted(),
+    );
+    assert.deepEqual(pick("packages/core/tsconfig.json"), packageTests.toSorted());
+    assert.deepEqual(pick("patches/expo-updates@58.0.20.patch"), packageTests.toSorted());
+  });
+
+  it("runs a scripts test that reads the patches when one changes", () => {
+    const test = "scripts/ci/workflow.test.ts";
+    const { tests } = selectAffected({
+      suites,
+      imports,
+      scanners: new Map([...scanners, [test, "readdirSync('patches')"]]),
+      changed: ["patches/expo-updates@58.0.20.patch"],
+    });
+    assert.ok(tests.has(test));
   });
 
   it("ignores documentation", () => {
