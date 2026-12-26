@@ -156,7 +156,8 @@ export const promotableSource = (stable: string, ti: string): string | undefined
   return undefined;
 };
 
-const lines = (path: string) => readFileSync(path, "utf8").split(/\r?\n/).filter(Boolean);
+/** A file's lines, less the empty ones. */
+export const lines = (path: string) => readFileSync(path, "utf8").split(/\r?\n/).filter(Boolean);
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);

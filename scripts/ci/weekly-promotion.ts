@@ -4,11 +4,10 @@
 // Takes the repo's tags (one per line) and its GitHub Releases (one DatedRelease in JSON per line).
 // Env: SKIP_PROMOTION_ON, the Tuesday to skip. Prints the -ti tags that can go out, newest first,
 // or nothing, with the reason on stderr. Fails when SKIP_PROMOTION_ON names no Tuesday.
-import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { byVersion, parseRelease } from "./previous-tag.ts";
-import { phoneFiles } from "./promote-version.ts";
+import { byVersion, parseRelease, previousTag } from "./previous-tag.ts";
+import { lines, phoneFiles } from "./promote-version.ts";
 
 const HOUR = 60 * 60 * 1000;
 /** How long a release is tested on ti first (docs/spec.md, Promotion). */
@@ -76,31 +75,19 @@ export const weeklyCandidates = (input: {
     return { tags: [], reason: `The promotion of ${skip} is skipped (SKIP_PROMOTION_ON).` };
 
   // By tag: a stable version whose publishing failed is taken too.
-  const stable = input.tags
-    .flatMap((tag) => parseRelease(tag) ?? [])
-    .filter((release) => !release.ti)
-    .toSorted(byVersion)
-    .at(-1);
-  const tags = input.releases
-    .flatMap((release) => {
-      const parsed = parseRelease(release.tagName);
-      const out = phoneReleasedAt(release);
-      return parsed?.ti && out !== undefined && input.now.getTime() - out >= TESTED_FOR
-        ? [parsed]
-        : [];
-    })
-    .filter((release) => !stable || byVersion(release, stable) > 0)
-    .toSorted((a, b) => byVersion(b, a))
-    .map((release) => release.tag);
-  return tags.length > 0
-    ? { tags }
-    : {
-        tags,
-        reason: `No phone -ti release above ${stable?.tag ?? "none"} has been out for 48 hours.`,
-      };
+  const newestStable = previousTag({ channel: "main", tags: input.tags, own: [] });
+  const stable = newestStable ? parseRelease(newestStable) : undefined;
+  const dueRelease = (release: DatedRelease) => {
+    const parsed = parseRelease(release.tagName);
+    if (!parsed?.ti || (stable && byVersion(parsed, stable) <= 0)) return [];
+    const out = phoneReleasedAt(release);
+    return out !== undefined && input.now.getTime() - out >= TESTED_FOR ? [parsed] : [];
+  };
+  const due = input.releases.flatMap(dueRelease).toSorted((a, b) => byVersion(b, a));
+  if (due.length > 0) return { tags: due.map(({ tag }) => tag) };
+  const above = stable ? ` above ${stable.tag}` : "";
+  return { tags: [], reason: `No phone -ti release${above} has been out for 48 hours.` };
 };
-
-const lines = (path: string) => readFileSync(path, "utf8").split(/\r?\n/).filter(Boolean);
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
