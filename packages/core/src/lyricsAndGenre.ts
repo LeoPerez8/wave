@@ -843,6 +843,11 @@ export interface FoundTags extends DeezerTags {
    * owner chose (`missingTags`).
    */
   readonly replaceCover?: boolean;
+  /**
+   * With an [album]: the song moves there, its artist, number and year replacing the file's, since
+   * its album isn't a release that has it (`songReleasePlace`).
+   */
+  readonly albumArtist?: string;
 }
 
 const NOTHING_FROM_DEEZER: DeezerTags = {
@@ -1225,21 +1230,24 @@ export const deezerFollowUps = (
  * a track number (with its disc), a year or an explicit flag (explicit or
  * clean, from a YT Music download or another app) the song has are never
  * replaced, so a file tagged by hand keeps its values even when a lookup
- * matched the wrong release. Nothing left means there's nothing to write.
+ * matched the wrong release. Only a song that moves to another album ([FoundTags.albumArtist])
+ * takes that album's place whole. Nothing left means there's nothing to write.
  */
 export const missingTags = (found: FoundTags, song: IndexedTags): FoundTags => {
   const video = song.albumless === "video" && found.album !== undefined;
   // A music video's thumbnail is the video's, never a cover the owner chose: its album's replaces it.
   const cover = (lacksCover(song) || video) && found.coverUrl !== undefined;
+  const moves = found.album !== undefined && found.albumArtist !== undefined;
   return {
     lyrics: song.hasLyrics ? null : found.lyrics,
     genre: lacksGenre(song) ? found.genre : null,
-    trackNumber: lacks(song.trackNumber) ? found.trackNumber : null,
-    discNumber: lacks(song.trackNumber) ? found.discNumber : null,
-    year: lacks(song.year) ? found.year : null,
+    trackNumber: moves || lacks(song.trackNumber) ? found.trackNumber : null,
+    discNumber: moves || lacks(song.trackNumber) ? found.discNumber : null,
+    year: moves || lacks(song.year) ? found.year : null,
     explicit: lacksFlag(song) ? found.explicit : "unknown",
     ...(cover ? { coverUrl: found.coverUrl } : {}),
-    ...(video ? { album: found.album } : {}),
+    ...(video || moves ? { album: found.album } : {}),
+    ...(moves ? { albumArtist: found.albumArtist } : {}),
     ...(cover && video && !lacksCover(song) ? { replaceCover: true } : {}),
   };
 };

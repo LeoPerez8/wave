@@ -1869,6 +1869,15 @@ export {
   songLacks,
 } from "./lyricsAndGenre.ts";
 export {
+  albumListing,
+  type AlbumListing,
+  foundRelease,
+  songReleasePlace,
+  songReleasesToRead,
+  type SongRelease,
+  type SongReleasePlace,
+} from "./songReleases.ts";
+export {
   creditAliases,
   isSameFullCredit,
   isSameRecording,
