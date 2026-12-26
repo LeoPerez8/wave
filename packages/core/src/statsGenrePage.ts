@@ -4,6 +4,7 @@
  */
 import type { GenreFamily } from "./genreMixes.ts";
 import { familyPlays, type RecapSongGenre } from "./recap.ts";
+import { firstRouteParam, type RouteParam } from "./routeParam.ts";
 import { rankSongPlays, STATS_PERIODS, type SongPlayTotals, type StatsPeriod } from "./stats.ts";
 
 /** A genre family over a period. */
@@ -43,17 +44,12 @@ export const statsGenre = (
   };
 };
 
-type Param = string | readonly string[] | undefined;
-
-const first = (param: Param): string | undefined =>
-  typeof param === "string" ? param : param?.[0];
-
 /** Reads a genre page's route: its family's key and its period; undefined without either. */
 export const statsGenreRoute = (
-  family: Param,
-  period: Param,
+  family: RouteParam,
+  period: RouteParam,
 ): { readonly family: string; readonly period: StatsPeriod } | undefined => {
-  const key = first(family);
-  const found = STATS_PERIODS.find((option) => option.id === first(period));
+  const key = firstRouteParam(family);
+  const found = STATS_PERIODS.find((option) => option.id === firstRouteParam(period));
   return !key || found === undefined ? undefined : { family: key, period: found.id };
 };
