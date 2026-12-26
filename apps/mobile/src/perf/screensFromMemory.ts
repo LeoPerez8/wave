@@ -92,6 +92,12 @@ export const MEMORY_SOURCES: Record<string, InMemory> = {
   "stats/hooks.ts#useTopAlbums": { kind: "kept", name: "statsOpeningQueries" },
   "stats/hooks.ts#useTopArtists": { kind: "kept", name: "statsOpeningQueries" },
   "stats/hooks.ts#useTopGenres": { kind: "kept", name: "statsOpeningQueries" },
+  "stats/discovery.ts#useDiscovery": {
+    kind: "recent",
+    name: "discoveryQuery",
+    reason:
+      "A page of Stats seldom opened, which #2903 says is read only once opened: kept after that, not at startup.",
+  },
   "dj/DjScreen.tsx#useDjGrid": { kind: "session", name: "preparedDjOpening" },
   "updates/versionHistory.ts#useVersionHistory": { kind: "store" },
   // Home (#1353): its local sections are kept from startup and drawn from the snapshot at a cold start.
@@ -275,6 +281,7 @@ export const SCREENS_FROM_MEMORY: Record<string, ScreenFromMemory> = {
       "stats/hooks.ts#useTopArtists",
     ],
   },
+  "app/library/stats/discovery.tsx": { draws: ["stats/discovery.ts#useDiscovery"] },
   "app/dj.tsx": { via: ["dj/DjScreen.tsx"], draws: ["dj/DjScreen.tsx#useDjGrid"] },
   "app/music-folders.tsx": {
     draws: ["library/hooks.ts#useLoadedScanRoots", "library/hooks.ts#useLoadedExcludedFolders"],

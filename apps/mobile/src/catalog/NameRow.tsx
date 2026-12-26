@@ -6,6 +6,8 @@ type Props = {
   name: string;
   /** The quiet second line: counts, a path. */
   detail: string;
+  /** What a screen reader says for [detail], when it reads badly aloud ("5×"). */
+  spokenDetail?: string | undefined;
   onPress: () => void;
   onLongPress?: (() => void) | undefined;
   unavailable?: boolean | undefined;
@@ -30,6 +32,7 @@ const ARTIST_THUMB = grid.rowCover;
 export function NameRow({
   name,
   detail,
+  spokenDetail,
   onPress,
   onLongPress,
   rank,
@@ -41,6 +44,7 @@ export function NameRow({
     <UnavailableRow
       title={name}
       detail={detail}
+      spokenDetail={spokenDetail}
       leading={
         artist !== undefined ? <ArtistImage artist={artist} size={ARTIST_THUMB} /> : undefined
       }

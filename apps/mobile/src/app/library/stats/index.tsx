@@ -6,12 +6,13 @@ import type { StatsPeriod } from "@wave/core";
 import { useState } from "react";
 import { View } from "react-native";
 
-import { grid } from "@/catalog/grid";
+import { EntryRow } from "@/catalog/EntryRow";
+import { CELL, grid } from "@/catalog/grid";
 import { TitledSection } from "@/catalog/TitledSection";
 import { useChromeInset } from "@/chrome/chrome";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { StagedSections } from "@/components/StagedSections";
-import { openStatsSeeAll } from "@/library/routes";
+import { openStatsDiscovery, openStatsSeeAll } from "@/library/routes";
 import {
   STATS_OPENING_PERIOD,
   useRecaps,
@@ -105,6 +106,15 @@ export default function StatsScreen() {
             <TitledSection title={strings.stats.genres}>
               <GenrePodium genres={topGenres} />
             </TitledSection>
+          )}
+          {topSongs !== undefined && (
+            <View style={{ marginTop: CELL * 5 }}>
+              <EntryRow
+                label={strings.statsDiscovery.title}
+                onPress={openStatsDiscovery}
+                divider={false}
+              />
+            </View>
           )}
         </StagedSections>
       </HeldAnimatedScrollView>

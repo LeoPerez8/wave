@@ -263,6 +263,10 @@ Probable genres (`genres-with-probable`, `genres-without-probable`, `genre-with-
 genre with and without the songs a genre is only probable for, and Nu Metal's page listing them. Add
 `db=empty` to see the made-up songs alone.
 
+Stats' Discovery page (`stats-discovery`, `stats-discovery-short`, in
+`src/canvas/statsDiscoveryScenarios.ts`) replaces the canvas's listening history in memory with a
+made-up month of streams: every section, and one play, too little to say.
+
 Undo on the actions that lacked it (`undo-<what was done>`, in `src/canvas/undoScenarios.ts`, a
 proposal for #80) shows each screen just after its action, the toast up. The action is the app's own
 on the page's database; the downloads and saved colours are made up, and Undo restores nothing yet.

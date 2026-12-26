@@ -2,6 +2,7 @@ import {
   type KeptSongs,
   type ArtistFirstPlay,
   type CountedListening,
+  type DiscoveryPlays,
   type RecapSongGenre,
   type CreditedPlayTotals,
   type PlayTotals,
@@ -11,6 +12,7 @@ import {
   STATS_SEE_ALL,
   type StatsWindow,
 } from "@wave/core";
+import { discoveryPlays, type DiscoveredArtist } from "@wave/client/db/discovery";
 import {
   playedTotalsRead,
   playedTotalsSteps,
@@ -115,6 +117,10 @@ export interface StatsStore {
     window: StatsWindow,
     includeStreamedGenres?: boolean,
   ) => Effect.Effect<RecapPlays, LibraryStoreError>;
+  /** What Stats' Discovery page of [window] is worked out from (Core's `discovery`). */
+  readonly discoveryPlays: (
+    window: StatsWindow,
+  ) => Effect.Effect<DiscoveryPlays<DiscoveredArtist>, LibraryStoreError>;
   readonly creditedPlayTotals: (
     window: StatsWindow,
   ) => Effect.Effect<readonly CreditedPlayTotals[], LibraryStoreError>;
@@ -276,6 +282,8 @@ export const statsStore = ({
       ),
     recapPlays: (window, includeStreamedGenres = true) =>
       attempt("sum up a Recap's plays", recapRead({ window, includeStreamedGenres })),
+    discoveryPlays: (window) =>
+      attempt("read Discovery's plays", (db) => discoveryPlays(db, window)),
     creditedPlayTotals: (window) =>
       attempt("sum up album and artist plays", (db) => creditedPlayTotals(db, window)),
     keptTotalsSteps: Effect.sync(() => keptTotalsSteps(db, KEPT_TOTALS_STEP)),

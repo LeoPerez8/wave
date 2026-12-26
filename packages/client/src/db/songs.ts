@@ -233,6 +233,19 @@ export const songVideoSql = (songId: SQL): SQL<string | null> =>
     ORDER BY started_at DESC LIMIT 1)`;
 
 /**
+ * When the song [songId] (an SQL expression) had its first counted play, or null. With
+ * [importsFirst], a song with an imported play was heard before everything (0): an import's
+ * dates are made up, but its plays came before Wave's own.
+ */
+export const firstPlaySql = (songId: SQL, importsFirst = false): SQL<number | null> => {
+  const counted = sql`FROM play_events WHERE song_id = ${songId} AND counted AND NOT removed`;
+  const first = sql<number | null>`(SELECT started_at ${counted} ORDER BY started_at LIMIT 1)`;
+  return importsFirst
+    ? sql`coalesce((SELECT 0 ${counted} AND imported_from IS NOT NULL LIMIT 1), ${first})`
+    : first;
+};
+
+/**
  * Whether a song with [file] (`songFileSql`) and [source] (its `credit_source`) takes its
  * artists and album from Core's credit resolver, by the song its latest stream queued: a
  * streamed song with no file. A song with a file takes its file's; any other, those it keeps

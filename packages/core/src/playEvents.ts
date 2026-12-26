@@ -90,7 +90,7 @@ const TASTE_LEFT_OUT: ReadonlySet<string> = new Set([
 export type TastePlayContext = Pick<PlayContext, "kind"> & { readonly id?: string | null };
 
 /** The kind of a context, or of the mix a replay of one names. */
-const playedKind = (context: TastePlayContext): string => {
+export const playedKind = (context: TastePlayContext): string => {
   if (context.kind !== REPLAY_PLAY_CONTEXT || context.id === null || context.id === undefined)
     return context.kind;
   const colon = context.id.indexOf(":");

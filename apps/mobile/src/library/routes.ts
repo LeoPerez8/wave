@@ -250,6 +250,9 @@ const statsSeeAllHref = (ranking: StatsRanking, period: StatsPeriod) =>
 export const openStatsSeeAll = (ranking: StatsRanking, period: StatsPeriod): void =>
   router.push(statsSeeAllHref(ranking, period));
 
+/** Stats' Discovery page. */
+export const openStatsDiscovery = (): void => router.push("/library/stats/discovery");
+
 /** A Recap's stories, full screen over everything (read back with Core's `parseRecapId`). */
 const recapHref = (period: RecapPeriod) => `/recap/${recapId(period)}` as const;
 export const openRecap = (period: RecapPeriod): void => router.push(recapHref(period));
