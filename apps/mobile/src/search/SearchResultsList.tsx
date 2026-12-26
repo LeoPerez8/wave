@@ -91,7 +91,7 @@ const itemSize = (row: ResultRow, fontScale: number): number | undefined => {
   }
 };
 
-/** A song result as a song card's row: its 4dp cover, "Song · " before its artist. */
+/** A song result as a song card's row: its 4dp cover, the artist under the title. */
 const SONG_CARD = { leading: { kind: "cover" }, kindLine: true } as const;
 /** The song shown once as the top result (#2372): a large cover, its title's notes on their own line. */
 const LEAD_CARD = { leading: { kind: "lead" }, kindLine: true } as const;
@@ -320,7 +320,8 @@ const ResultSlot = memo(
               artworkPath: null,
               imageUrl: artist.artworkUrl,
             }}
-            detail={strings.playbackText.artistYouTubeMusic}
+            detail={strings.playbackText.youtubeMusic}
+            spokenDetail={strings.playbackText.artistYouTubeMusic}
             onPress={tap}
             onLongPress={selecting ? ignore : () => openYtArtistActions(artist)}
           />
@@ -340,8 +341,7 @@ const ResultSlot = memo(
       }
       case "ytPlaylist": {
         const { playlist } = item;
-        const { author } = playlist;
-        // Reads "Playlist · <author>", as a Library playlist's row does; TalkBack says title and author.
+        const author = playlist.author?.trim() || null;
         return (
           <PlaylistCardRow
             name={playlist.title}

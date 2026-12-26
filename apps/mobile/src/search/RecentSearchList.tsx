@@ -45,7 +45,7 @@ function OpenedRow({
       <CardRow
         lead={<ArtistImage artist={result} size={grid.rowCover} />}
         title={name}
-        detail={strings.library.artistRow}
+        spokenDetail={strings.library.artistRow}
         onPress={onPress}
       />
     );

@@ -480,12 +480,12 @@ A YT Music song's long-press menu is the track menu's card (quiet entries under 
 The Albums grid and Library/YT Music artist shelves use the same Album card: 6dp cover,
 Body 500 title over the secondary artist line, no furniture line.
 
-| Kind     | Tile                                                                                                       | Row                                                                                  |
-| -------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| Album    | Cover at tile width, 6dp corners; title and artist                                                         | 40dp cover, 4dp corners; title over "Album · <artist>"                               |
-| Artist   | Circle at tile width; centred name                                                                         | 40dp circle; name over "Artist" or "Artist · YouTube Music"                          |
-| Song     | 104dp reference cover with 6dp corners; 28dp play disc inset 8dp, scaling with tile size; title and artist | 40dp cover, 4dp corners, no play disc; title over "Song · <artist>", duration at end |
-| Playlist | Mosaic, 6dp corners; name and song count                                                                   | 40dp mosaic, 3dp corners; name over "Playlist · <n> songs"                           |
+| Kind     | Tile                                                                                                       | Row                                                                           |
+| -------- | ---------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Album    | Cover at tile width, 6dp corners; title and artist                                                         | 40dp cover, 4dp corners; title over the artist                                |
+| Artist   | Circle at tile width; centred name                                                                         | 40dp circle; name alone or over "YouTube Music"                               |
+| Song     | 104dp reference cover with 6dp corners; 28dp play disc inset 8dp, scaling with tile size; title and artist | 40dp cover, 4dp corners, no play disc; title over the credit, duration at end |
+| Playlist | Mosaic, 6dp corners; name and song count                                                                   | 40dp mosaic, 3dp corners; name over the song count                            |
 
 Playlist sleeves are two 3dp bars with 2dp gaps, at 88% and 76% of the cover width,
 each a quieter tone. Home and Search use them; the Playlists page omits them in List,

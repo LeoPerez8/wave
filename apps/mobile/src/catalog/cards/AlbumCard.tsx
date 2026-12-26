@@ -73,7 +73,7 @@ export function AlbumCard({
 }
 
 /**
- * An album in a list: its cover at 48dp with 4dp corners, then "Album · <artist>",
+ * An album in a list: its cover at 48dp with 4dp corners, then the artist credit,
  * or [line] alone while the album downloads.
  */
 export function AlbumCardRow({
@@ -98,7 +98,8 @@ export function AlbumCardRow({
         />
       }
       title={title}
-      detail={line ?? strings.library.albumRow(artist)}
+      detail={line ?? artist}
+      spokenDetail={line ?? strings.library.albumRow(artist)}
       onPress={onPress}
       onLongPress={onLongPress}
       onIntent={onIntent}

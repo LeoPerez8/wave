@@ -121,7 +121,7 @@ export function AlbumShelf<A extends PlayedAlbum>({
   );
 }
 
-/** A Home song row: a song card's row, "Song · <artist>" under its title, its cover without a play disc. */
+/** A Home song row: a song card's row, the artist credit under its title, its cover without a play disc. */
 const SONG_CARD = { leading: { kind: "cover" }, kindLine: true } as const;
 
 const mixedRowItem = (row: HomeFavoriteRow): MixedItem =>

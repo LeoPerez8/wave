@@ -19,6 +19,7 @@ export const playbackTextEn = {
   albums: "Albums",
   anyOrderEveryOneAsLikely: "Any order, every one as likely",
   aroundMe: "Around me",
+  youtubeMusic: "YouTube Music",
   artistYouTubeMusic: "Artist · YouTube Music",
   artists: "Artists",
   artistsTakeTurnsNeverTwiceInARow: "Artists take turns, never twice in a row",

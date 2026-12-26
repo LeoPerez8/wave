@@ -105,6 +105,7 @@ export function CardRow({
   lead,
   title,
   detail,
+  spokenDetail = detail,
   onPress,
   onLongPress,
   onIntent,
@@ -122,6 +123,7 @@ export function CardRow({
   verbatim?: boolean | undefined;
   /** The second line; none leaves the title alone, centred at the same height. */
   detail?: string | undefined;
+  spokenDetail?: string | undefined;
   /** A glyph before the detail line's text. */
   detailLead?: ReactNode;
   /** What sits at the row's end (a changed dot). */
@@ -144,7 +146,7 @@ export function CardRow({
       verbatim={verbatim}
       onIntent={selecting ? undefined : onIntent}
       accessibilityRole={selecting ? "checkbox" : "button"}
-      accessibilityLabel={[title, detail, extraLabel]
+      accessibilityLabel={[title, spokenDetail, extraLabel]
         .filter((part) => part !== undefined)
         .join(", ")}
       accessibilityState={selecting ? { checked } : undefined}

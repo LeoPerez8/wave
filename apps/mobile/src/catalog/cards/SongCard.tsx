@@ -62,7 +62,7 @@ const TILE = { size: CELL * 13, disc: CELL * 3.5, inset: CELL } as const;
 
 type Props = {
   title: string;
-  /** The line under the title, "Song · <artist>" unless the caller says otherwise. */
+  /** The line under the title, the artist credit unless the caller says otherwise. */
   artist: string;
   identity?: CoverIdentity | undefined;
   artworkUri?: string | undefined;
