@@ -29,6 +29,7 @@ const SEEN_MS = 100;
 /** Waits kept per line; the log is written each time Wave leaves the screen. */
 const KEPT = 20_000;
 
+// not UI text: the app log's line
 const place = (address: string, cache: CoverCache): string =>
   cache === "memory"
     ? "from memory"
@@ -108,6 +109,7 @@ export const createCoverLoads = (ports: {
       for (const [route, { places, left, failed }] of screens) {
         const parts = [...places].map(([name, { start, load }]) => {
           const late = start.filter((wait, index) => wait + (load[index] ?? 0) > SEEN_MS).length;
+          // not UI text: the app log's line
           return `${start.length} ${name} (start ${spread(start)} ms, load ${spread(load)} ms, ${late} over ${SEEN_MS} ms)`;
         });
         if (left.length > 0)
