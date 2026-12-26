@@ -273,7 +273,7 @@ const [{ HomeDiscoverRowsProvider, HomeSection }] = await loadWithStubs<
   ),
   "./DjCard": noop("DjCard"),
   "./HomeRefreshControl": stubModule(
-    `export const useHomeRefresh = (id, refresh) => { ${shared}.offered.set(id, refresh); };`,
+    `export const useHomeRefresh = (id, refresh) => { if (refresh) ${shared}.offered.set(id, refresh); };`,
   ),
   "./discoverRefresh": stubModule(`export const discoverRefreshAccessibility = () => ({});`),
   "./magicQueueSection": stubModule(`
@@ -492,6 +492,34 @@ test("pulling Home down draws every Magic Queue page again, whichever is in sigh
     act(() => renderer?.unmount());
     clock.restore();
     harness.magicQueue = { shown: { kind: "pages", pages: initialPages }, refresh: () => {} };
+  }
+});
+
+test("mounting the Library shelf after Home leaves Home's Magic Queue in charge of the pull", () => {
+  const clock = frameClock();
+  let screen: ReactTestRenderer | undefined;
+  let shelf: ReactTestRenderer | undefined;
+  const original = harness.magicQueue;
+  const asked: unknown[][] = [];
+  try {
+    harness.magicQueue = { ...original, refresh: (...args) => void asked.push(args) };
+    harness.offered.clear();
+    act(() => {
+      screen = create(renderDiscoverRow("magic-queue"));
+    });
+    harness.magicQueue = original;
+    act(() => {
+      shelf = create(createElement(HomeSection, { id: "magic-queue", home, compact: true }));
+    });
+    act(() => harness.offered.get("magic-queue")!.run());
+    assert.deepEqual(asked, [["all", false]]);
+  } finally {
+    harness.magicQueue = original;
+    act(() => {
+      shelf?.unmount();
+      screen?.unmount();
+    });
+    clock.restore();
   }
 });
 
