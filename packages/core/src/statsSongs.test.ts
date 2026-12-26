@@ -85,38 +85,38 @@ describe("Most skipped", () => {
   });
 });
 
-test("Heard to the end takes 10 plays or more, 90% of them finished", () => {
+test("Heard to the end takes 5 plays or more, 80% of them finished", () => {
   assert.deepEqual(
     lines(
       [
-        song(1, { ended: 10, finished: 9 }),
+        song(1, { ended: 5, finished: 4 }),
         song(2, { ended: 31, finished: 31 }),
-        song(3, { ended: 9, finished: 9 }),
-        song(4, { ended: 20, finished: 17 }),
+        song(3, { ended: 4, finished: 4 }),
+        song(4, { ended: 20, finished: 15 }),
       ],
       "finished",
     ),
     [
       [2, "31 of 31 times", "31 de 31 vezes"],
-      [1, "9 of 10 times", "9 de 10 vezes"],
+      [1, "4 of 5 times", "4 de 5 vezes"],
     ],
   );
 });
 
 describe("On repeat", () => {
   test("gives a song's day with the most plays, by the phone's calendar", () => {
-    const evening = times(4, (at) => on(11, 3, 20 + at));
+    const evening = times(2, (at) => on(11, 3, 22 + at));
     assert.deepEqual(
       lines(
         [
           // In any order, with fewer plays on another day.
           song(1, { countedAt: [on(8, 19), ...evening, on(11, 3, 0)] }),
-          // Five within a few hours, on both sides of midnight.
+          // Three within a few hours, on both sides of midnight.
           song(2, { countedAt: [...evening, on(11, 4, 0)] }),
         ],
         "repeat",
       ),
-      [[1, "5× on November 3", "5× em 3 de novembro"]],
+      [[1, "3× on November 3", "3× em 3 de novembro"]],
     );
   });
 
