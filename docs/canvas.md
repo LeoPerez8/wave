@@ -635,7 +635,8 @@ smoke server supplies only dependency WASM and fonts. Each scenario uses `db=emp
 browser runs the app's migrations on a new in-memory database. The browser's failure fixtures
 run with `pnpm --filter @wave/mobile canvas:smoke:test`.
 
-These steps follow the phone's path filter, including its shared theme. The headless-shell
+These steps follow the phone's path filter, including its shared theme, and a push to `main` seldom
+repeats them (`docs/spec/build-and-ci.md` › Canvas checks). The headless-shell
 download uses no Actions cache, so it leaves the per-app cache budget unchanged.
 
 CI never sees the owner's data. It renders against the empty database, and a scenario whose rule
