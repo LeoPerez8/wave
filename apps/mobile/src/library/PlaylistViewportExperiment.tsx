@@ -32,7 +32,7 @@ import { useReadEachRender } from "@/lib/readEachRender";
 import { useSightedStore } from "@/lib/screenSight";
 import { PERF_ENABLED, PERF_PAYLOAD_BYTES, perfMark } from "@/perf/perf";
 import { useCurrentPlayingIds } from "@/playback/hooks";
-import { songMenuActions } from "@/playback/itemActions";
+import { prepareItemDetails, songMenuActions } from "@/playback/itemActions";
 import { unavailableStreamedVideos } from "@/playback/PlayHistory";
 import type { ActionItems } from "@/playback/actionTargets";
 import type { ListSelection } from "@/selection/useListSelection";
@@ -118,6 +118,7 @@ type NativeProps = ViewProps & {
   onOffset: (event: { nativeEvent: { offset: number } }) => void;
   onScrollState: (event: { nativeEvent: { state: NativeScrollState } }) => void;
   onNeedMenus: (event: { nativeEvent: { first: number; last: number; scope: string } }) => void;
+  onMenuOpen: (event: { nativeEvent: { id: number } }) => void;
   ref?: Ref<NativeHandle>;
 };
 
@@ -190,6 +191,7 @@ function Viewport({
   foot,
   dispatch,
   onNeedMenus,
+  onMenuOpen,
   onOffset,
   onScrollState,
   handle,
@@ -202,6 +204,8 @@ function Viewport({
   foot?: ReactNode;
   dispatch: (command: Command, published: PublishedViewport) => void;
   onNeedMenus?: ((first: number, last: number) => void) | undefined;
+  /** Row [id]'s native menu opened. */
+  onMenuOpen?: ((id: number) => void) | undefined;
   onOffset?: ((offset: number) => void) | undefined;
   onScrollState?: ((state: NativeScrollState) => void) | undefined;
   handle?: Ref<ViewportHandle> | undefined;
@@ -213,9 +217,9 @@ function Viewport({
   const last = useRef(0);
   const offset = useRef(0);
   const native = useRef<NativeHandle>(null);
-  const latest = useRef({ dispatch, onNeedMenus, onOffset, onScrollState });
+  const latest = useRef({ dispatch, onNeedMenus, onMenuOpen, onOffset, onScrollState });
   useLayoutEffect(() => {
-    latest.current = { dispatch, onNeedMenus, onOffset, onScrollState };
+    latest.current = { dispatch, onNeedMenus, onMenuOpen, onOffset, onScrollState };
   });
   useEffect(() => {
     const sub = WaveAccount.addListener("onSessionChanged", () => setSession(String(++nextSource)));
@@ -306,6 +310,7 @@ function Viewport({
         if (nativeEvent.scope === published.current?.scope)
           latest.current.onNeedMenus?.(nativeEvent.first, nativeEvent.last);
       }}
+      onMenuOpen={({ nativeEvent }) => latest.current.onMenuOpen?.(nativeEvent.id)}
       onTiming={({ nativeEvent: e }) => {
         if (e.publish !== undefined) {
           // The list's side of a publish: converted and diffed off the UI thread, then applied.
@@ -766,6 +771,11 @@ export function PlaylistDetailViewport({
       handle={handle}
       onOffset={onOffset}
       onScrollState={onScrollState}
+      onMenuOpen={(id) => {
+        const item = byId.get(id);
+        const target = item === undefined ? null : (menuTargetOf?.(item) ?? null);
+        if (target !== null) prepareItemDetails(target);
+      }}
       dispatch={(event) => {
         if (event.action === "move") {
           if (onMove && reorderable && !finding && !selection?.selecting)

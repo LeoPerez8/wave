@@ -155,7 +155,7 @@ export const ACTION_ICONS: { readonly [A in MenuAction]: ActionIcon } = {
   pinPlaylist: IconPin,
   unpinPlaylist: IconPinnedOff,
   releaseDate: IconCalendarEvent,
-  editSong: IconPencil,
+  editSong: IconInfoCircle,
   favorite: IconStar,
   unfavorite: IconStarOff,
   // The thumb down: outlined to dislike, filled on a disliked song.

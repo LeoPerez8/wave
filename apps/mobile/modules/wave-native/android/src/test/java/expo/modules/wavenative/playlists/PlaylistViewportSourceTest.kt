@@ -35,6 +35,7 @@ class PlaylistViewportSourceTest {
     override fun offset(pixels: Int) = Unit
     override fun scrollState(state: String) = Unit
     override fun needMenus(first: Int, last: Int) = Unit
+    override fun menuOpened(id: Long) = Unit
   }
   /** The worker's runs happen at once; what they post waits here until [deliver]. */
   private val posted = ArrayDeque<Runnable>()
