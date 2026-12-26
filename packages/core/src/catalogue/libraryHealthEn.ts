@@ -58,8 +58,6 @@ export const libraryHealthEn = {
   },
   /** The button at the bottom: one Fix Songs run on every online problem's songs. */
   fixAll: (n: number) => `Fix ${songs(n)}`,
-  fixAllNote:
-    "Last.fm replaces genres through 2020. iTunes and Deezer only fill missing genres. Covers, years and track numbers from Deezer, lyrics from LRCLIB.",
   cancel: "Cancel",
   lookupsOff: "Fix needs Fix Songs Online, which is off in Lyrics and Tags.",
   turnOn: "Turn On",

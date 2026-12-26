@@ -273,11 +273,6 @@ export function LibraryHealthPage() {
       )}
       {!swapping && (run !== null || (health !== null && lookupsOn && toFix.length > 0)) && (
         <BottomAction>
-          {run === null && (
-            <Text variant="footnote" tone="secondary" className="mb-2">
-              {h.fixAllNote}
-            </Text>
-          )}
           <TextButton
             variant="pill"
             className="items-center"

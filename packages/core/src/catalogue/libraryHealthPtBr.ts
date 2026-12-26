@@ -47,8 +47,6 @@ export const libraryHealthPtBr: typeof libraryHealthEn = {
     retry: "De novo",
   },
   fixAll: (n) => `Corrigir ${songs(n)}`,
-  fixAllNote:
-    "O Last.fm substitui gêneros até 2020. iTunes e Deezer só preenchem os ausentes. Capa, ano e número da faixa do Deezer, letra do LRCLIB.",
   cancel: "Cancelar",
   lookupsOff: "Corrigir precisa de Corrigir músicas online, desligado em Letras e tags.",
   turnOn: "Ligar",
