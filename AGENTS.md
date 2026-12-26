@@ -94,7 +94,7 @@ Code through `CLAUDE.md` and Gemini CLI through `.gemini/settings.json`. Skills 
     or test it again. Only a conflict needs main merged in and a new run. Merge with a merge commit pinned to the reviewed head. The push to main
     validates and releases independently.
 - **Fast mode.** Only when the owner asks for it ("fast", "modo rápido"). Branch as
-  `fast/<issue>-<slug>`, run the tests of the files you change, open the PR and merge it once
+  `fast/feat/<issue>-<slug>` or `fast/fix/<issue>-<slug>`, run the tests of the files you change, open the PR and merge it once
   `PR checks` passes: the lane checks, the review and the gate come after the delivery. CI skips
   the gate, publishes the ti APK, then runs the whole gate on main by itself. Review the merged
   commit meanwhile and watch that run (`gh run list --workflow CI --event workflow_dispatch`).

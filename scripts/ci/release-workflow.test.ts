@@ -409,11 +409,44 @@ describe("fast mode", () => {
     assert.doesNotMatch(job("secret-scan"), /outputs\.fast/);
   });
   it("takes only this repository's fast/ branches, and never a PR that changes CI", () => {
-    const rule = /^ {6}fast: (.+)$/m.exec(job("changes"))?.[1] ?? "";
-    assert.match(rule, /head\.repo\.full_name == github\.repository/);
-    assert.match(rule, /startsWith\(github\.head_ref, 'fast\/'\)/);
-    assert.match(rule, /steps\.rule\.outputs\.ci != 'true'/);
-    assert.match(rule, /format\(' from \{0\}\/fast\/', github\.repository_owner\)/);
+    const fast = (env: Record<string, string>) => {
+      const body = step("changes", "Pick fast mode")
+        .split("run: |\n")[1]!
+        .replace(/^ {10}/gm, "");
+      return spawnSync(fixtureShell(), ["-ec", body], {
+        env: {
+          ...process.env,
+          EVENT: "pull_request refs/pull/1/merge",
+          PR_BRANCH: "",
+          CI_CHANGED: "false",
+          MESSAGE: "",
+          OWNER: "LeoPerez8",
+          GITHUB_OUTPUT: "/dev/null",
+          ...env,
+        },
+        encoding: "utf8",
+        windowsHide: true,
+      }).stdout.trim();
+    };
+    const EVENT = "push refs/heads/main";
+    const merge = "Merge pull request #7 from ";
+    for (const env of [
+      { PR_BRANCH: "fast/fix/7-a" },
+      { EVENT, MESSAGE: `${merge}LeoPerez8/fast/fix/7-a\n\nA title` },
+    ])
+      assert.equal(fast(env), "fast=true", JSON.stringify(env));
+    for (const env of [
+      { PR_BRANCH: "fix/7-a" },
+      { PR_BRANCH: "fast/fix/7-a", CI_CHANGED: "true" },
+      { EVENT, MESSAGE: `${merge}someone/fast/x\n\nA title` },
+      { EVENT, MESSAGE: `${merge}LeoPerez8/fix/7-a\n\n${merge}LeoPerez8/fast/x` },
+      { EVENT: "workflow_dispatch refs/heads/main" },
+    ])
+      assert.equal(fast(env), "fast=false", JSON.stringify(env));
+    assert.match(
+      step("changes", "Pick fast mode"),
+      /IS_SAME_REPO_PR == 'true' && github\.head_ref/,
+    );
   });
   it("runs the whole gate on main afterwards, native tests included, and files what it finds", () => {
     assert.deepEqual(needsOf("fast-gate").toSorted(), ["changes", "mobile"]);

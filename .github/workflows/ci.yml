@@ -25,6 +25,12 @@ on:
         required: false
         type: string
         default: ""
+      # Set by fast-gate: main before the fast delivery, which Fallow compares with.
+      base:
+        description: The commit the gate after a fast delivery compares main with.
+        required: false
+        type: string
+        default: ""
 
 # This file holds the jobs both apps share and calls each app's own workflow: mobile.yml for the
 # phone and desktop.yml for the desktop, so one app's failure never holds up the other's release.
@@ -69,7 +75,7 @@ jobs:
     outputs:
       # Fast mode (docs/spec/build-and-ci.md): a fast/ branch reaches the ti APK before the
       # quality gate, which fast-gate runs right after. A PR that changes CI itself never skips it.
-      fast: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'fast/') && steps.rule.outputs.ci != 'true') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Merge pull request #') && contains(github.event.head_commit.message, format(' from {0}/fast/', github.repository_owner))) }}
+      fast: ${{ steps.fast.outputs.fast }}
       allPackages: ${{ steps.rule.outputs.allPackages }}
       affectedBase: ${{ steps.rule.outputs.allPackages == 'false' && github.event.pull_request.base.sha || '' }}
       app: ${{ steps.rule.outputs.app }}
@@ -129,6 +135,22 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PROMOTED_APP: ${{ inputs.app }}
         run: scripts/ci/changes.sh
+
+      # On main, only the merge commit's first line counts: the PR's title follows in its body.
+      - name: Pick fast mode
+        id: fast
+        env:
+          EVENT: ${{ github.event_name }} ${{ github.ref }}
+          PR_BRANCH: ${{ env.IS_SAME_REPO_PR == 'true' && github.head_ref || '' }}
+          CI_CHANGED: ${{ steps.rule.outputs.ci }}
+          MESSAGE: ${{ github.event.head_commit.message }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          fast=false
+          merge="^Merge pull request #[0-9]+ from $OWNER/fast/[^ ]+$"
+          if [[ "$PR_BRANCH" == fast/* && "$CI_CHANGED" != true ]]; then fast=true; fi
+          if [[ "$EVENT" == "push refs/heads/main" && "${MESSAGE%%$'\n'*}" =~ $merge ]]; then fast=true; fi
+          echo "fast=$fast" | tee -a "$GITHUB_OUTPUT"
 
       - name: Report the skipped native unit tests
         if: steps.rule.outputs.nativeTests == 'false' && env.IS_SAME_REPO_PR == 'true'
@@ -575,7 +597,7 @@ jobs:
         env:
           PROMOTED_FROM: ${{ inputs.promoted_from }}
           BASE_REF: ${{ needs.changes.outputs.affectedBase }}
-          FALLOW_BASE: ${{ github.event.pull_request.base.sha || (github.ref == 'refs/heads/main' && github.event.before) || '' }}
+          FALLOW_BASE: ${{ github.event.pull_request.base.sha || (github.ref == 'refs/heads/main' && (github.event.before || inputs.base)) || '' }}
         run: scripts/ci/check.sh static
 
       # Dead code and duplication, the whole backlog (docs/fallow.md).
@@ -1100,12 +1122,13 @@ jobs:
     steps:
       - env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref main
+          BASE: ${{ github.event.before }}
+        run: gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref main -f base="$BASE"
 
   # What that gate finds becomes one open issue, which the next delivery fixes and closes.
   fast-findings:
     name: File what the gate found
-    needs: [secret-scan, static, tests, canvas, checks, native-tests, android-build, desktop]
+    needs: [version, source, changes, secret-scan, static, tests, canvas, checks, native-tests]
     if: >-
       ${{ !cancelled() && github.event_name == 'workflow_dispatch' &&
       github.ref == 'refs/heads/main' && contains(needs.*.result, 'failure') }}

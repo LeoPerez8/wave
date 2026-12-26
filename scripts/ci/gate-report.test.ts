@@ -31,13 +31,31 @@ describe("the gate report", () => {
     const opened = "2026-12-25T10:00:00Z";
     const merged = [
       { branch: "feat/a", opened, merged: "2026-12-25T10:20:00Z" },
-      { branch: "fix/b", opened, merged: "2026-12-25T10:40:00Z" },
+      { branch: "fix/b", opened, merged: "2026-12-25T10:40:00Z", released: "2026-12-25T11:00:00Z" },
+      {
+        branch: "fast/fix/c",
+        opened,
+        merged: "2026-12-25T10:30:00Z",
+        released: "2026-12-25T10:08:00Z",
+      },
     ];
     assert.deepEqual(indicators(runs, jobs, merged), {
-      minutesPerDelivery: 30,
+      toMerge: 30,
+      toPhone: 60,
+      fastToPhone: 8,
+      fast: 1,
       caught: 1,
-      escaped: 1,
-      caughtShare: 0.5,
+      escaped: 2,
+      caughtShare: 1 / 3,
     });
+  });
+  it("counts what the gate on main finds after a fast delivery, and not a failure never fixed", () => {
+    const main = [run(4, "main", "m1"), run(5, "main", "m2"), run(6, "feat/left", "l1")];
+    const found = [
+      job(4, "Canvas", "failure"),
+      job(5, "Canvas", "success"),
+      job(6, "Canvas", "failure"),
+    ];
+    assert.equal(indicators(main, found, []).caught, 1);
   });
 });
