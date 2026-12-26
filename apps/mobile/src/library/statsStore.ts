@@ -9,7 +9,10 @@ import {
   type ListeningSums,
   EVERY_PLAY,
   STATS_SEE_ALL,
+  type StatsListeningInput,
+  type StatsPeriod,
   type StatsWindow,
+  type TrackRef,
 } from "@wave/core";
 import {
   playedTotalsRead,
@@ -40,6 +43,8 @@ import {
   trackPlayTotals,
   type ArtistPlays,
 } from "@wave/client/db/stats";
+import { statsListeningInput } from "@wave/client/db/statsListening";
+import { rankedSongArtistsRead } from "@wave/client/db/statsGenreArtists";
 import {
   LIBRARY_READ_REPLAY,
   PLAY_TOTALS_FALLBACK,
@@ -86,6 +91,11 @@ export interface StatsStore {
   readonly songPlayTotals: (
     window: StatsWindow,
   ) => Effect.Effect<readonly SongPlayTotals[], LibraryStoreError>;
+  /** What Stats' total and chart of time listened show for [period] (Core's `statsListening`). */
+  readonly statsListening: (
+    period: StatsPeriod,
+    now: number,
+  ) => Effect.Effect<StatsListeningInput, LibraryStoreError>;
   /**
    * Counted plays within [window] per album and credited artist (deleted
    * songs included; a collaboration in a row for each artist it credits), in
@@ -99,6 +109,11 @@ export interface StatsStore {
   readonly playedArtistTotals: (
     window: StatsWindow,
     limit?: number,
+  ) => Effect.Effect<PlayedEntityTotals["artists"], LibraryStoreError>;
+  /** The artists of the ranked songs [songs] alone, by their counted plays within [window]. */
+  readonly rankedSongArtists: (
+    window: StatsWindow,
+    songs: readonly TrackRef[],
   ) => Effect.Effect<PlayedEntityTotals["artists"], LibraryStoreError>;
   /** What the owner keeps (Library songs and playlists), for a light listener's follow suggestions. */
   readonly keptArtistSongs: Effect.Effect<KeptSongs<PlayedArtist>, LibraryStoreError>;
@@ -259,11 +274,24 @@ export const statsStore = ({
 
     songPlayTotals: (window) => attempt("sum up song plays", (db) => songPlayTotals(db, window)),
 
+    statsListening: (period, now) =>
+      attempt("sum up time listened", (db) => statsListeningInput(db, period, now)),
+
     // While the kept totals settle these sum the history: the summing runs in steps.
     playedEntityTotals: memoizedPlayedTotals,
     playedArtistTotals: (window, limit) =>
       Effect.map(
         memoizedPlayedTotals(window, { albums: 0, artists: limit }),
+        (totals) => totals.artists,
+      ),
+    rankedSongArtists: (window, songs) =>
+      Effect.map(
+        attemptStepped(
+          "sum up the songs' artists",
+          PLAY_TOTALS_FALLBACK,
+          (db) => rankedSongArtistsRead(db, window, songs),
+          playedTotalsSteps,
+        ),
         (totals) => totals.artists,
       ),
     keptArtistSongs: attempt("read the artists of kept songs", (db) => keptArtistSongs(db)),

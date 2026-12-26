@@ -4277,6 +4277,8 @@ export type { ShowCardDate } from "./showCard.ts";
 export * from "./homeFollow.ts";
 export { genrePlayShares } from "./recap.ts";
 export { statsGenrePodium, countedGenreSongIds } from "./statsGenres.ts";
+export { statsGenre, statsGenreRoute } from "./statsGenrePage.ts";
+export type { StatsGenre } from "./statsGenrePage.ts";
 export { isVoiceNoteOrRecording } from "./voiceNotes.ts";
 export type { AudioFileFacts } from "./voiceNotes.ts";
 export {
@@ -5281,3 +5283,17 @@ export type {
 } from "./party.ts";
 export { qrModules } from "./qrCode.ts";
 export { readStoredRecord } from "./storedJson.ts";
+export { chartAxis, chartBarAt, chartShade } from "./barChart.ts";
+export type { ChartAxisLabel } from "./barChart.ts";
+export { songStats, songStatsYear } from "./songStats.ts";
+export type { SongPlay, SongStats, SongStatsChart, SongStatsInput } from "./songStats.ts";
+export { listeningSpans, statsListening } from "./statsListening.ts";
+export type {
+  ListeningSpan,
+  SpanListening,
+  StatsFigure,
+  StatsListening,
+  StatsListeningBar,
+  StatsListeningChart,
+  StatsListeningInput,
+} from "./statsListening.ts";

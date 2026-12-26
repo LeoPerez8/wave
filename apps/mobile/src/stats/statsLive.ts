@@ -1,4 +1,5 @@
 import { loadRecapStories } from "@wave/client/db/recapStories";
+import { statsGenrePage } from "@wave/client/db/statsGenreQuery";
 import { artistListeningStats, statsQueries } from "@wave/client/db/statsQueries";
 import {
   availableRecaps,
@@ -112,14 +113,14 @@ const readRecapAvailability = (
 export const make = Effect.gen(function* () {
   const store = yield* LibraryStore;
   const keptRecapPages: KeptRecapPages = { pages: createKeptRecapAvailability(), version: null };
+  const includeStreamedGenres = Effect.promise(async () => {
+    const { lyricsAndGenreLookupsEnabled } = await import("@/settings/lyricsAndGenre");
+    return lyricsAndGenreLookupsEnabled();
+  });
   const stats: Stats["Service"] = {
-    ...statsQueries(
-      store,
-      Effect.promise(async () => {
-        const { lyricsAndGenreLookupsEnabled } = await import("@/settings/lyricsAndGenre");
-        return lyricsAndGenreLookupsEnabled();
-      }),
-    ),
+    ...statsQueries(store, includeStreamedGenres),
+    genre: (key, period) => statsGenrePage(store, includeStreamedGenres, key, period),
+    listening: (period) => Effect.suspend(() => store.statsListening(period, Date.now())),
     artist: (artistId, strings) => artistListeningStats(store, artistId, strings),
     recaps: (now, between) =>
       readRecapAvailability(store, keptRecapPages, now, between).pipe(

@@ -25,6 +25,7 @@ import { prefetchOnRest } from "@/lib/prefetchOnRest";
 import { revealNowPlayingLink } from "@/nowPlaying/sheet";
 
 import type { AlbumRow, ArtistRow, GenreRow, PlaylistRow } from "@wave/client";
+import type { DetailedSong } from "@wave/client/songDetails";
 
 /** The route showing: its path and its params (the global ones, every segment's). */
 export interface CurrentRoute {
@@ -249,6 +250,25 @@ const statsSeeAllHref = (ranking: StatsRanking, period: StatsPeriod) =>
   `/library/stats/${ranking}?period=${period}` as const;
 export const openStatsSeeAll = (ranking: StatsRanking, period: StatsPeriod): void =>
   router.push(statsSeeAllHref(ranking, period));
+
+/** A song as its stats page is opened: how its plays are found, and its names for the first frame. */
+export interface StatsOfSong {
+  readonly detailed: DetailedSong;
+  readonly title: string;
+  readonly artist: string;
+}
+/** A song's stats page (read back with `readStatsOfSong`). */
+export const openSongStats = (song: StatsOfSong): void =>
+  router.push({ pathname: "/library/stats/song", params: { song: JSON.stringify(song) } });
+export const readStatsOfSong = (param: string): StatsOfSong => JSON.parse(param) as StatsOfSong;
+
+/** Listening History, opened at the play [id] (Go to this moment). */
+export const openHistoryAt = (id: number): void =>
+  router.push({ pathname: "/settings/history", params: { at: String(id) } });
+
+/** A genre family's page, for the period selected on Stats (read back with Core's `statsGenreRoute`). */
+export const openStatsGenre = (family: string, period: StatsPeriod): void =>
+  router.push(`/library/stats/genre/${encodeURIComponent(family)}?period=${period}`);
 
 /** A Recap's stories, full screen over everything (read back with Core's `parseRecapId`). */
 const recapHref = (period: RecapPeriod) => `/recap/${recapId(period)}` as const;

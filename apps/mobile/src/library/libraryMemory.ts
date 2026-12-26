@@ -94,6 +94,12 @@ export const useMemoryAlbumRow = (id: number | undefined): AlbumRow | undefined 
 export const useMemoryArtistRow = (id: number | undefined): ArtistRow | undefined =>
   useSightedStore(subscribeLibraryRows, () => (id === undefined ? undefined : artistRowNow(id)));
 
+/** The cover of the Library song [id], from memory; undefined without one, or while memory can't say. */
+export const useMemorySongCover = (id: number | undefined): string | undefined =>
+  useSightedStore(subscribeLibraryRows, () =>
+    id === undefined ? undefined : (songSummariesInMemory([id])?.[0]?.thumbPath ?? undefined),
+  );
+
 /** Album [id]'s page from memory, or undefined when memory can't answer it (`libraryMemory.ts`). */
 export const useMemoryAlbum = (id: number): AlbumDetail | undefined =>
   useSightedStore(subscribeLibraryRows, () => libraryDetailsNow()?.album(id));

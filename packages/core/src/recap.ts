@@ -305,17 +305,16 @@ const habitsOf = (listening: readonly CountedListening[]): RecapHabits | null =>
 };
 
 /**
- * The genre families `songs` were played in, by counted plays (Genre mixes'
- * families: a song in n families adds 1/n of its plays to each), then by name.
- * Returns up to five shares over all known-genre plays, for Recap and Stats.
- * Numeric ids are Library songs; string ids are streamed video ids.
+ * The counted plays of each genre family [songs] were played in, by its key, with its songs, and
+ * the total over every song with a known genre (Genre mixes' families: a song in n families adds
+ * 1/n of its plays to each).
  */
-export const genrePlayShares = (
-  songs: readonly EntityPlayTotals[],
+export const familyPlays = <Song extends Pick<EntityPlayTotals, "id" | "countedPlays">>(
+  songs: readonly Song[],
   songGenres: readonly RecapSongGenre[],
-): RecapGenre[] => {
+) => {
   const tags = new Map(songGenres.map((tagged) => [tagged.id, tagged]));
-  const families = new Map<string, { family: GenreFamily; plays: number }>();
+  const families = new Map<string, { family: GenreFamily; plays: number; songs: Song[] }>();
   let total = 0;
   for (const played of songs) {
     const tagged = tags.get(played.id);
@@ -324,11 +323,25 @@ export const genrePlayShares = (
     if (ofSong.length === 0) continue;
     total += played.countedPlays;
     for (const family of ofSong) {
-      const entry = families.get(family.key) ?? { family, plays: 0 };
+      const entry = families.get(family.key) ?? { family, plays: 0, songs: [] };
       entry.plays += played.countedPlays / ofSong.length;
+      entry.songs.push(played);
       families.set(family.key, entry);
     }
   }
+  return { families, total };
+};
+
+/**
+ * The genre families `songs` were played in, by counted plays (`familyPlays`), then by name.
+ * Returns up to five shares over all known-genre plays, for Recap and Stats.
+ * Numeric ids are Library songs; string ids are streamed video ids.
+ */
+export const genrePlayShares = (
+  songs: readonly EntityPlayTotals[],
+  songGenres: readonly RecapSongGenre[],
+): RecapGenre[] => {
+  const { families, total } = familyPlays(songs, songGenres);
   return [...families.values()]
     .sort(
       (a, b) =>
