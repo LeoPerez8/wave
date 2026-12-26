@@ -1,7 +1,7 @@
 /** A recycled row's covers are each timed for the app log (#2891). */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Activity, createElement } from "react";
+import { Activity, createElement, type ActivityProps } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
 import { loadWithStubs, nativeStubs, stubModule } from "../perf/renderHarness.ts";
@@ -62,7 +62,7 @@ test("a song with the cover already drawn, or a screen shown again, starts no wa
   const cover = (key: string, address: string) =>
     createElement(TimedCover, { recyclingKey: key, address, onLoad: () => {} });
   const page = (mode: "visible" | "hidden", key: string) =>
-    createElement(Activity, { mode }, cover(key, "https://a"));
+    createElement(Activity, { mode } as ActivityProps, cover(key, "https://a"));
   let tree!: ReactTestRenderer;
   await act(() => void (tree = create(page("visible", "a"))));
   const image = () => tree.root.find(({ type }) => String(type) === "image").props;
