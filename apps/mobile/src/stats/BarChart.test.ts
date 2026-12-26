@@ -20,10 +20,11 @@ const hooks = registerHooks({
   resolve(specifier, context, next) {
     if (specifier === "react-native" || specifier.startsWith("@/"))
       return { url: boundary, shortCircuit: true };
+    if (specifier === "./ChartParts") return next("./ChartParts.tsx", context);
     return next(specifier, context);
   },
   load(url, context, next) {
-    if (url.endsWith("/BarChart.tsx"))
+    if (url.endsWith("/BarChart.tsx") || url.endsWith("/ChartParts.tsx"))
       return {
         format: "module",
         shortCircuit: true,
