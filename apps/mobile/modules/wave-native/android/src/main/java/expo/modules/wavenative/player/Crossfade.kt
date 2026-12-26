@@ -57,8 +57,6 @@ interface CrossfadeHost {
 
   /** That entry as the player loaded it: another one when a queue sync loads the same entry again. */
   val nextLoaded: Any?
-  val currentDisc: DiscTrack?
-  val nextDisc: DiscTrack?
   var pauseAtEnd: Boolean
 
   /** Real time (elapsed-realtime ms), which bounds an overlap whatever the players' positions say. */
@@ -537,7 +535,7 @@ class Crossfade(private val host: CrossfadeHost) {
     }
     // The player's next song isn't the one JS is searching for: nothing to open yet.
     if (host.nextSearching) return skip(CrossfadeSkip.Searching, POLL_MS)
-    if (join != null && !join.sameDisc && host.nextKey != plannedNext) host.prepareBeats()
+    if (join != null && host.nextKey != plannedNext) host.prepareBeats()
     if (join != null && overlap == 0L && !join.timed(durationMs)) {
       natural = join
       plannedNext = host.nextKey

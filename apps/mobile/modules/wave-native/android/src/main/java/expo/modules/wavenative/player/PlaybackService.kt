@@ -676,16 +676,6 @@ class PlaybackService : MediaLibraryService() {
             next != C.INDEX_UNSET && next != player.currentMediaItemIndex
         }
 
-      override val currentDisc: DiscTrack?
-        get() = exoPlayer?.currentMediaItem?.let(PlayerMediaItems::discOf)
-
-      override val nextDisc: DiscTrack?
-        get() {
-          val player = exoPlayer ?: return null
-          val next = player.nextMediaItemIndex
-          return if (next == C.INDEX_UNSET) null else PlayerMediaItems.discOf(player.getMediaItemAt(next))
-        }
-
       override var pauseAtEnd: Boolean
         get() = smartPauseArmed
         set(value) {
@@ -739,9 +729,9 @@ class PlaybackService : MediaLibraryService() {
         val player = exoPlayer
         val index = player?.nextMediaItemIndex ?: C.INDEX_UNSET
         if (player != null && index != C.INDEX_UNSET && BeatWindows.matches(player.currentMediaItem, player.getMediaItemAt(index))) {
-          return smartTransition(currentDisc, nextDisc, duration, beats, BeatWindows.tail, BeatWindows.head)
+          return smartTransition(duration, beats, BeatWindows.tail, BeatWindows.head)
         }
-        return smartTransition(currentDisc, nextDisc, duration, beats)
+        return smartTransition(duration, beats)
       }
 
       override fun openNext(fromMs: Long): CrossfadeDeck {

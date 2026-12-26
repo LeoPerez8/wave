@@ -489,8 +489,7 @@ export const settingsPtBr: typeof settingsEn = {
   settings: "Ajustes",
   crossfade: "Crossfade",
   smartCrossfade: "Crossfade inteligente",
-  smartCrossfadeLine:
-    "Faixas seguidas do mesmo disco tocam sem intervalo. As outras entram na batida.",
+  smartCrossfadeLine: "Sincronize as músicas na batida, inclusive as do mesmo álbum.",
   nextSongEnters: "Entrada da próxima",
   beatOffsetValue: (beats) =>
     beats === 0

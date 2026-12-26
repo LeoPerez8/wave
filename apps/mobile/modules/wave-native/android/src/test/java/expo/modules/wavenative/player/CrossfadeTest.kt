@@ -9,22 +9,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CrossfadeTest {
-  @Test fun consecutiveTracksIgnoreTheOffsetAndOtherJoinsOverlapByWholeSeconds() {
-    val a = DiscTrack(7, 1, 3)
-    val b = DiscTrack(7, 1, 4)
-    assertTrue(smartTransition(a, b, 10000, 3).sameDisc)
-    assertEquals("gapless: same disc", smartTransition(a, b, 10000, 3).rule)
-    assertEquals(10000L, smartTransition(a, b, 10000, -3).startAtMs)
-    for (other in listOf(b.copy(albumId = 8), b.copy(discNumber = 2), b.copy(trackNumber = 5), b.copy(trackNumber = null), null)) {
-      for ((index, start) in listOf(5000L,6000L,7000L,8000L,9000L,10000L,11000L).withIndex()) {
-        val plan = smartTransition(a, other, 10000, index - 3)
-        assertFalse(plan.sameDisc)
-        assertEquals(start, plan.startAtMs)
-        assertEquals(0L, plan.startFromMs)
-        assertEquals((10000L - start).coerceAtLeast(0), plan.fadeInMs)
-        assertEquals(plan.fadeInMs, plan.fadeOutMs)
-        assertEquals((start - 10000L).coerceAtLeast(0), plan.pauseMs)
-      }
+  @Test fun plainJoinsUseTheChosenOffset() {
+    for ((index, start) in listOf(5000L,6000L,7000L,8000L,9000L,10000L,11000L).withIndex()) {
+      val plan = smartTransition(10000, index - 3)
+      assertEquals(start, plan.startAtMs)
+      assertEquals(0L, plan.startFromMs)
+      assertEquals((10000L - start).coerceAtLeast(0), plan.fadeInMs)
+      assertEquals(plan.fadeInMs, plan.fadeOutMs)
+      assertEquals((start - 10000L).coerceAtLeast(0), plan.pauseMs)
     }
   }
 
@@ -66,8 +58,6 @@ class CrossfadeTest {
     override var nextKey: String? = "b"
     override var nextLoaded: Any? = 0
     override var pauseAtEnd = false
-    override var currentDisc: DiscTrack? = null
-    override var nextDisc: DiscTrack? = null
 
     /** Whether a second player opened on the next song is ready to sound at once. */
     var nextReady = true
@@ -93,7 +83,7 @@ class CrossfadeTest {
     var tail: BeatEdge? = null
     var head: BeatEdge? = null
     override fun transition(duration: Long, beats: Int) =
-      smartTransition(currentDisc, nextDisc, duration, beats, tail, head)
+      smartTransition(duration, beats, tail, head)
     override fun openNext(fromMs: Long): CrossfadeDeck {
       opened += nextKey
       return Deck().apply {
@@ -172,21 +162,12 @@ class CrossfadeTest {
     }
   }
 
-  @Test fun smartJoinsPreserveTheDiscAndUseTheEqualPowerFadeOtherwise() {
+  @Test fun smartJoinsPrepareBeatsAndUseTheEqualPowerFade() {
     val service = Service()
-    service.currentDisc = DiscTrack(1, null, 3)
-    service.nextDisc = DiscTrack(1, 1, 4)
     val fade = crossfade(service).apply { smartBeats = -1 }
     fade.moved("a")
-    fade.playTo(service, 179_000)
-    assertNull(service.second)
-    assertEquals(0, service.beatRequests)
-    fade.moved("b", cause = CrossfadeCause.SongEnded)
-    assertTrue(CrossfadeLog.line(service.outcomes.single(), null, null).contains("gapless: same disc"))
-    service.currentKey = "b"
-    service.nextKey = "c"
-    service.nextDisc = null
     fade.playTo(service, 170_000)
+    assertEquals(1, service.beatRequests)
     val incoming = service.second!!
     val outgoing = service.main
     fade.playTo(service, 177_000)
@@ -1451,7 +1432,7 @@ class CrossfadeTest {
     val SCRUBBER = CrossfadeCause("the scrubber")
   }
 
-  /** Equal-power gain [fraction] of the way into a fade-in, worked out by hand: sin(fraction × 90°). */
+  /** Equal-power gain [fraction] of the way into a fade-in, worked out by hand: sin(fraction Ã— 90Â°). */
   private fun gainAt(fraction: Float): Float =
     when (fraction) {
       0.3f -> 0.454f

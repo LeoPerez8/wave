@@ -75,20 +75,6 @@ describe("beatJoinPicture", () => {
   });
 });
 
-const first = { albumId: 7, discNumber: 1, trackNumber: 3 };
-const next = { ...first, trackNumber: 4 };
-test("only consecutive tracks on one disc ignore the chosen offset", () => {
-  assert.equal(smartTransition(first, next, 10000, -2).rule, "sameDisc");
-  for (const other of [
-    { ...next, albumId: 8 },
-    { ...next, discNumber: 2 },
-    { ...next, trackNumber: 5 },
-    { ...next, trackNumber: null },
-  ]) {
-    assert.equal(smartTransition(first, other, 10000, -2).rule, "plain");
-  }
-});
-
 test("plain joins overlap for two seconds, moved by a second a beat", () => {
   for (const [beats, at, fade, pause] of [
     [-3, 5000, 5000, 0],
@@ -99,14 +85,13 @@ test("plain joins overlap for two seconds, moved by a second a beat", () => {
     [2, 10000, 0, 0],
     [3, 11000, 0, 1000],
   ] as const) {
-    const plan = smartTransition(first, null, 10000, beats);
+    const plan = smartTransition(10000, beats);
     assert.deepEqual(
       [plan.startAtMs, plan.startFromMs, plan.fadeInMs, plan.fadeOutMs, plan.pauseMs],
       [at, 0, fade, fade, pause],
     );
   }
-  assert.equal(smartTransition(first, next, 10000, 3).startAtMs, 10000);
-  assert.equal(smartTransition(first, null, 1000, -3).fadeInMs, 500);
+  assert.equal(smartTransition(1000, -3).fadeInMs, 500);
 });
 
 const tail = { trimMs: 9600, beatMs: 9000, periodMs: 400, confidence: 0.89 };
@@ -121,7 +106,7 @@ test("the next attack lands on the outgoing pulse with whole beat ramps or silen
     [2, 10200, 0, 750],
     [3, 10600, 0, 1150],
   ] as const) {
-    const plan = smartTransition(null, null, 10000, offset, tail, head);
+    const plan = smartTransition(10000, offset, tail, head);
     assert.equal(plan.rule, "beat");
     assert.deepEqual(
       [
@@ -136,22 +121,20 @@ test("the next attack lands on the outgoing pulse with whole beat ramps or silen
       [target - 2050, 400, target - 50, 9400, fade, fade, pause],
     );
   }
-  assert.equal(smartTransition(first, next, 10000, -3, tail, head).rule, "sameDisc");
-  const short = smartTransition(null, null, 10000, 0, tail, { ...head, trimMs: 100, beatMs: 110 });
+  const short = smartTransition(10000, 0, tail, { ...head, trimMs: 100, beatMs: 110 });
   assert.deepEqual([short.startAtMs, short.startFromMs], [9390, 100]);
 });
 
 test("compatible tempos include half and double time and the 15% boundary", () => {
   for (const periodMs of [400, 800, 460, 920])
-    assert.equal(smartTransition(null, null, 10000, 0, tail, { ...head, periodMs }).rule, "beat");
+    assert.equal(smartTransition(10000, 0, tail, { ...head, periodMs }).rule, "beat");
   assert.equal(
-    smartTransition(null, null, 10000, 0, { ...tail, periodMs: 800 }, { ...head, periodMs: 400 })
-      .rule,
+    smartTransition(10000, 0, { ...tail, periodMs: 800 }, { ...head, periodMs: 400 }).rule,
     "beat",
   );
   for (const periodMs of [461, 610, 921])
     assert.equal(
-      smartTransition(null, null, 10000, 0, tail, { ...head, periodMs }).reason,
+      smartTransition(10000, 0, tail, { ...head, periodMs }).reason,
       "tempos too far apart",
     );
 });
@@ -162,7 +145,7 @@ test("plain joins use the available trimmed edges without guessing a missing pul
     [{ ...head, confidence: 0.7 }, "no clear beat"],
     [{ ...head, periodMs: 600 }, "tempos too far apart"],
   ] as const) {
-    const plan = smartTransition(null, null, 10000, -2, tail, edge);
+    const plan = smartTransition(10000, -2, tail, edge);
     assert.deepEqual(
       [plan.reason, plan.audibleAtMs, plan.endMs, plan.fadeOutMs, plan.startFromMs],
       [reason, 5600, 9600, 4000, edge ? 2400 : 0],
