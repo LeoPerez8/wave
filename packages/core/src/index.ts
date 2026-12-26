@@ -521,7 +521,12 @@ export type {
   UpdateState,
   UpdateStep,
 } from "./updatePolicy.ts";
-export { followedUpdateChannel, goesBackAcrossChannels, readBetaTester } from "./updateChannel.ts";
+export {
+  followedUpdateChannel,
+  goesBackAcrossChannels,
+  readBetaTester,
+  releaseChannelOf,
+} from "./updateChannel.ts";
 export type { UpdateChannel } from "./updateChannel.ts";
 export {
   SHOW_WHATS_NEW_SETTING,
