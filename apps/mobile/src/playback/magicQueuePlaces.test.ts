@@ -69,6 +69,8 @@ const harness = {
     graph: null,
   },
   candidates: [] as unknown[],
+  /** Loads the Last.fm index, for the count of a batch's genres. */
+  lastFmFills: (): Promise<() => boolean> => Promise.resolve(() => false),
   /** The plays the history says are removed. */
   removed: [] as number[],
   libraryChange: (_change: { kind: string; edited?: unknown }): void => {},
@@ -124,6 +126,7 @@ const FAKES = {
   },
   "@/library/LibraryStore": { LibraryStore: `${shared}.LibraryStore` },
   "@wave/client": { songHasFile: `(song) => song.path !== null` },
+  "@wave/client/genreClassifier": { lastFmFills: `() => ${shared}.lastFmFills()` },
   "@/dj/djDone": { djBatchReadMayResume: `() => false` },
   "@/ytmusic/candidateCatalog": { whileBatchQueues: `(effect) => effect` },
   "@/ytmusic/YtMusic": { YtMusic: `${shared}.YtMusic` },
@@ -137,7 +140,7 @@ const FAKES = {
     magicQueueFirstRadioSong: `() => Effect.succeed(null)`,
     magicQueueYtCandidates: `(session, seeds, library, { taste }) => Effect.sync(() => {
       ${shared}.ranked.push({ taste, signals: (session.radioSignals ?? []).filter((signal) => !signal.playRemoved).length });
-      return { candidates: ${shared}.candidates, likedCandidates: [], refilled: null };
+      return { candidates: ${shared}.candidates, likedCandidates: [], rankings: [{ songs: ${shared}.candidates, genresOf: () => null }], refilled: null };
     })`,
     // A late batch: its radios never answer, unless a test has them.
     startMagicRadioRead: `() => ${shared}.radioRead()`,
@@ -168,7 +171,10 @@ const FAKES = {
       song: { trackId, artists: [], genre: null, style: null },
     })))`,
   },
-  "./queueTracks": { queueTracks: `${shared}.queueTracks` },
+  "./queueTracks": {
+    queueTracks: `${shared}.queueTracks`,
+    toYtQueueTrack: `(ytSong) => ${shared}.trackOf(ytSong)`,
+  },
   "./fillingPlay": { fillingPlay: store(`null`) },
   "./queueLengths": { makeQueueLengths: `() => ({ of: () => null })` },
   "./orbitLibrary": {
@@ -186,12 +192,12 @@ const FAKES = {
   },
 };
 
-const MODULES = ["./MagicQueue.ts", "./magicSessionStore.ts"].map((path) =>
+const MODULES = ["./MagicQueue.ts", "./magicSessionStore.ts", "./magicGenreLog.ts"].map((path) =>
   import.meta.resolve(path),
 );
 /** Loaded for real: the session, its log and what runs them. */
 const REAL =
-  /^(react|effect\/.*|@wave\/core|@wave\/client\/externalStore|\.\/magic(SessionStore|PlayLog)|@\/lib\/(oneAtATime|stepped)|@\/library\/backgroundReads)$/;
+  /^(react|effect\/.*|@wave\/core|@wave\/client\/externalStore|\.\/magic(SessionStore|PlayLog|GenreLog)|@\/lib\/(oneAtATime|stepped)|@\/library\/backgroundReads)$/;
 const [magicQueue, { magicSession }] = await loadWithStubs<
   [typeof import("./MagicQueue.ts"), typeof import("./magicSessionStore.ts")]
 >(MODULES as never, stubImports(MODULES, REAL, FAKES));
@@ -260,6 +266,7 @@ beforeEach(() => {
   harness.removed = [];
   harness.ranked = [];
   harness.candidates = [];
+  harness.lastFmFills = () => Promise.resolve(() => false);
   harness.batchTaste = () => Effect.succeed(null);
   harness.radioRead = () => Effect.never;
   queueState.set(EMPTY_QUEUE);
@@ -432,4 +439,70 @@ test("a Magic Queue started from the song playing marks that play, and one from 
   assert.deepEqual(harness.chosen, []);
   await start("playing");
   assert.deepEqual(harness.chosen, [7_000]);
+});
+
+const streamedCandidates = (videoIds: readonly string[]) =>
+  rankRadioSongs(
+    { artists: ["Someone"] },
+    {
+      pages: [
+        {
+          id: "radio",
+          artists: ["Someone"],
+          songs: videoIds.map((videoId) => ({
+            videoId,
+            title: `Invented ${videoId}`,
+            artists: [`Artist ${videoId}`],
+            album: null,
+            albumId: null,
+            durationMs: 200_000,
+            artworkUrl: null,
+            explicit: false,
+          })),
+        },
+      ],
+    },
+  );
+const genreLines = () => harness.lines.filter((line) => line.includes("batch genres"));
+
+test("a batch is queued before its candidates' genres are counted, in one line", async () => {
+  let loaded: ((fills: () => boolean) => void) | undefined;
+  harness.lastFmFills = () => new Promise((resolve) => (loaded = resolve));
+  harness.candidates = streamedCandidates(Array.from({ length: 30 }, (_, at) => `v${at}`));
+  harness.radioRead = () => Effect.succeed({});
+  await lastSongPlaying();
+  await learned();
+  const streams = queueState.get().entries.filter(({ trackId }) => trackId.startsWith("yt:"));
+  assert.equal(streams.length, 10);
+  assert.deepEqual(genreLines(), []);
+  loaded!(() => true);
+  await learned();
+  assert.deepEqual(genreLines(), [
+    "Magic Queue batch genres: ranked=30 own=0 artist=0 none=30 lastfm=30 taken=10 own=0 artist=0 none=10 lastfm=10",
+  ]);
+});
+
+test("a batch another queue took the place of counts nothing", async () => {
+  let derived: (() => void) | undefined;
+  harness.candidates = streamedCandidates(["v1", "v2"]);
+  harness.radioRead = () => Effect.succeed({});
+  harness.batchTaste = () =>
+    Effect.promise(() => new Promise<void>((resolve) => (derived = resolve)));
+  await lastSongPlaying();
+  await learned();
+  queueState.set(EMPTY_QUEUE);
+  derived!();
+  await learned();
+  assert.equal(harness.ranked.length, 1);
+  assert.deepEqual(genreLines(), []);
+});
+
+test("a count that fails says so and leaves the batch queued", async () => {
+  harness.lastFmFills = () => Promise.reject(new Error("no index"));
+  harness.candidates = streamedCandidates(["v1", "v2"]);
+  harness.radioRead = () => Effect.succeed({});
+  await lastSongPlaying();
+  await learned();
+  assert.ok(queueState.get().entries.some(({ trackId }) => trackId === "yt:v1"));
+  assert.deepEqual(genreLines(), ["Magic Queue batch genres not counted: Error: no index"]);
 });

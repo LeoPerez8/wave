@@ -28,7 +28,7 @@ import { songPlayTotals } from "./db/stats.ts";
 import { keepStreamedGenre } from "./db/streamedGenres.ts";
 import { addTrack, openTestDatabase, traceQueries, type TestDatabase } from "./db/testDatabase.ts";
 import { deleteTracksById } from "./db/tracks.ts";
-import { lastFmOf } from "./genreClassifier.ts";
+import { lastFmFills, lastFmOf } from "./genreClassifier.ts";
 import { selectLikelyGenres, selectSongDetails, type DetailedSong } from "./songDetails.ts";
 
 const NOW = 1_000_000;
@@ -416,6 +416,17 @@ describe("a genre for a song with none stored", () => {
     assert.deepEqual(await likely("Selfish", "*NSYNC"), ["Pop"]);
     // A precise label no other source supports yet is only probable.
     assert.deepEqual(await likely("Chop Suey!", "System of a Down"), ["Nu Metal?"]);
+  });
+
+  test("whether the labels alone give one is told without the Library or a lookup", async (t) => {
+    t.mock.method(globalThis, "fetch", () => assert.fail("nothing is asked online"));
+    const fills = await lastFmFills();
+    assert.equal(fills(song("Selfish", "*NSYNC")), true);
+    assert.equal(fills(song("Chop Suey!", "System of a Down")), true);
+    assert.equal(fills(song("Nobody Knows This", "System of a Down")), false);
+    // A genre the names alone tell isn't the labels'.
+    assert.equal(fills(song("White Noise for Sleep", "White Noise Baby Sleep")), false);
+    assert.equal(fills(song("", "Unknown Artist")), false);
   });
 
   test("falls back on the artist's strongest family, always probable", async () => {

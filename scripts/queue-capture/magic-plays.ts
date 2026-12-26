@@ -1,5 +1,5 @@
 /**
- * How good the Magic Queue is, from the lines the phones log for each play and discovery
+ * How good the Magic Queue is, from the lines the phones log for each play, discovery and batch
  * (docs/spec.md, App log, Magic Queue plays). It prints totals only and sends nothing. The rates
  * are the recommendations'; the first songs, which the listener usually picked, have their own table.
  * Several logs, one per account, add a row for each, since one listener can carry a total.
@@ -9,10 +9,13 @@ import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 import {
   magicDiscoveryRates,
+  magicGenreCoverageRates,
   magicPlaySummary,
   parseMagicDiscoveryLine,
+  parseMagicGenreCoverageLine,
   parseMagicPlayLine,
   parseMagicTurnedDownLine,
+  type MagicGenreRates,
   type MagicPlayRates,
 } from "../../packages/core/src/index.ts";
 
@@ -31,6 +34,9 @@ const plays = logs.flatMap((log) => log.plays);
 const { total, byStart, byPlace, byGenreFit, byBesideTag, firstByStart, picks, sessions } =
   magicPlaySummary(plays);
 const after = magicDiscoveryRates(lines.flatMap((line) => parseMagicDiscoveryLine(line) ?? []));
+const genres = magicGenreCoverageRates(
+  lines.flatMap((line) => parseMagicGenreCoverageLine(line) ?? []),
+);
 const turnedDown = lines.flatMap((line) => parseMagicTurnedDownLine(line) ?? []);
 
 const percent = (rate: number | null): string =>
@@ -49,9 +55,9 @@ const table = (title: string, cells: readonly (readonly [name: string, value: st
   for (const [name, value] of cells) console.log(`  ${name}`.padEnd(48) + value.padStart(6));
 };
 
-if (plays.length === 0 && after.discoveries === 0 && turnedDown.length === 0)
-  console.log("No Magic Queue plays in this log.");
-else {
+const logged = plays.length > 0 || after.discoveries > 0 || turnedDown.length > 0;
+if (!logged && genres.batches === 0) console.log("No Magic Queue plays in this log.");
+if (logged) {
   row("", "plays", "early skip", "discovery");
   rates("Recommendations", total);
   for (const [title, groups] of [
@@ -100,4 +106,17 @@ else {
       ["starred, in a playlist or downloaded", percent(after.kept)],
       ["disliked", percent(after.disliked)],
     ]);
+}
+if (genres.batches > 0) {
+  const cells = (name: string, of: MagicGenreRates) =>
+    [
+      [name, String(of.songs)],
+      ["without a genre", percent(of.none)],
+      ["of those, Last.fm would fill", percent(of.lastFm)],
+    ] as const;
+  table("Genres of batch candidates (streams only)", [
+    ["batches", String(genres.batches)],
+    ...cells("candidates", genres.ranked),
+    ...cells("songs taken", genres.taken),
+  ]);
 }

@@ -125,6 +125,7 @@ import { Player, playbackState } from "./Player";
 import { Storage } from "expo-sqlite/kv-store";
 
 import { createMagicDiscoveries } from "./magicDiscoveries";
+import { logMagicGenres } from "./magicGenreLog";
 import { createMagicPlayLog } from "./magicPlayLog";
 import { onPlayEnded, onPlayStarted, playTracker } from "./PlayHistory";
 import { Queue, queueState, toQueueTrack, type QueueTrack } from "./Queue";
@@ -901,6 +902,7 @@ export const startDjMagicQueue = (
       songs,
     );
     appLog("info", "WaveTiming", `DJ first song: ${Date.now() - startedAt}ms`);
+    fork(logMagicGenres(yt.rankings, batch.trackIds));
     yield* cacheYtCoversInBackground(batchStreams(batch));
     return "started" satisfies DjStart;
   }).pipe(namedWork("DJ batch"));
@@ -1235,6 +1237,8 @@ export const layer = Layer.effectDiscard(
           });
         completing = null;
         appended(songs.length);
+        // On its own: the next batch never waits for the count.
+        fork(logMagicGenres(yt.rankings, trackIds));
         yield* cacheYtCoversInBackground(batchStreams(batch)).pipe(
           Effect.provideService(YtMusic, ytMusic),
           Effect.provideService(Player, player),

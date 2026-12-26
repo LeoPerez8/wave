@@ -570,19 +570,44 @@ export const wikidataGenreSource = (
   },
 });
 
+/** What [blocks], the Last.fm 2020 index, have about [recording]; null when it can't be looked up. */
+const lastFmIn = (
+  { title, credit, album, durationMs }: GenreRecording,
+  blocks: readonly string[],
+): LastFmSong | null => {
+  const song = songLookup({ title, artist: credit, album: album ?? "", durationMs });
+  return song === null ? null : lastFmSong(song, blocks);
+};
+
 /**
  * What the Last.fm 2020 index has about [recording]: no label once its [year] is known to be later,
  * but still the labels of the artist's songs. Null when the recording can't be looked up.
  */
 export const lastFmOf = async (
-  { title, credit, album, durationMs }: GenreRecording,
+  recording: GenreRecording,
   year: number | null,
 ): Promise<LastFmSong | null> => {
-  const song = songLookup({ title, artist: credit, album: album ?? "", durationMs });
-  if (song === null) return null;
-  const found = lastFmSong(song, (await import("./lastfm2020.ts")).blocks);
+  const found = lastFmIn(recording, (await import("./lastfm2020.ts")).blocks);
+  if (found === null) return null;
   if (year !== null && year > LAST_FM_YEAR) return { ...found, label: null };
   return { ...found, dated: year !== null && year > 0 };
+};
+
+/**
+ * Loads the Last.fm 2020 index, then tells whether its labels alone would give a recording without
+ * a genre one, confirmed or probable, as Song Details decides it (`genresWithoutLookup`). It reads
+ * neither the Library nor the sources' answers.
+ */
+export const lastFmFills = async (): Promise<(recording: GenreRecording) => boolean> => {
+  const { blocks } = await import("./lastfm2020.ts");
+  return (recording) => {
+    const lastFm = lastFmIn(recording, blocks);
+    if (lastFm === null || lastFm.label === null) return false;
+    const { decision, beside } = classifyGenre({ recording, answers: [], lastFm });
+    return [...decision.evidence, ...(beside === null ? [] : [beside])].some(
+      ({ origin }) => origin === "last.fm",
+    );
+  };
 };
 
 /** One copy of a recording to classify: a Library song or a stream. */
