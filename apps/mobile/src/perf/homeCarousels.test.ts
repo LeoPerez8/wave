@@ -51,7 +51,7 @@ test("a release tile registers nothing a recycled cell would lose (#1556)", () =
 });
 
 test("covers stay decoded in memory between a recycle or a tab shown again (#1556)", () => {
-  for (const file of ["catalog/Artwork.tsx", "catalog/ArtistImage.tsx"]) {
+  for (const file of ["catalog/Artwork.tsx", "catalog/TimedCover.tsx", "catalog/ArtistImage.tsx"]) {
     const image = source(file);
     for (const policy of image.match(/cachePolicy=(?:"[^"]*"|\{[^}]*\})/g) ?? [])
       assert.match(policy, /"memory-disk"/, `${file}: ${policy}`);

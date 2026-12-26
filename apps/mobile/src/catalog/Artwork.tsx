@@ -9,6 +9,7 @@ import { useCapturedImage, useInCapture } from "@/share/imageCapture";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import { useShownCover, type CoverIdentity } from "./songArtwork";
+import { TimedCover } from "./TimedCover";
 
 type Props = {
   identity?: CoverIdentity | undefined;
@@ -25,6 +26,8 @@ type Props = {
   onDrawn?: ((address: string) => void) | undefined;
   /** Leave it drawn from that address: its file kept on the device would load the same picture. */
   hold?: boolean | undefined;
+  /** A song row's: the app log says how long it took to show. */
+  timed?: boolean | undefined;
 };
 
 /** The note glyph's stroke on an empty cover: decorative art, finer than any icon role. */
@@ -72,6 +75,7 @@ export function Artwork({
   sharp = false,
   onDrawn,
   hold = false,
+  timed = false,
 }: Props) {
   const [tertiary, fill] = useThemeColor(["tertiary", "fill"]);
   const inCapture = useInCapture();
@@ -116,19 +120,24 @@ export function Artwork({
       if (address === uri) onReady?.(uri);
       if (uri === stored && address === (sharper[0] ?? uri)) onDrawn?.(uri);
     };
-    const cover = (
+    const drawn = {
+      onLoad: () => loaded(under),
+      // List rows are recycled; the key stops the previous track's artwork flashing.
+      recyclingKey: coverKey,
+      style: { width: size, height: size, borderRadius: radius, backgroundColor: fill },
+      contentFit: "cover",
+      accessibilityIgnoresInvertColors: true,
+    } as const;
+    const cover = timed ? (
+      <TimedCover {...drawn} address={under} />
+    ) : (
       <Image
+        {...drawn}
         source={{ uri: under }}
-        onLoad={() => loaded(under)}
         // A medium URI may serve its original before migration. Never keep that fallback on disk.
         // Kept decoded in memory too: a recycled cell or a tab shown again draws it without
         // decoding it again (#1556). expo-image's default skips Glide's memory cache.
         cachePolicy={under.startsWith("content://") ? "memory" : "memory-disk"}
-        // List rows are recycled; the key stops the previous track's artwork flashing.
-        recyclingKey={coverKey}
-        style={{ width: size, height: size, borderRadius: radius, backgroundColor: fill }}
-        contentFit="cover"
-        accessibilityIgnoresInvertColors
       />
     );
     // A sharp cover keeps this structure with nothing over it too: its album's cover may replace a
