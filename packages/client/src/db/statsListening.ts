@@ -5,6 +5,12 @@ import type { LibraryDatabase } from "./database.ts";
 import { LISTED_PLAYS } from "./listeningHistory.ts";
 import { songPlaysIn } from "./stats.ts";
 
+/** When Wave's first own play ever began, of those Listening History lists; null without one. */
+export const firstListedPlay = (db: LibraryDatabase): number | null =>
+  db.all<{ at: number }>(
+    sql`SELECT started_at AS "at" FROM ${LISTED_PLAYS} ORDER BY started_at ASC, id ASC LIMIT 1`,
+  )[0]?.at ?? null;
+
 /**
  * What Stats' total and chart show for [period] (Core's `statsListening`): the counted plays
  * and their time from the chart's first span on, imported ones included, and what was heard with
@@ -16,12 +22,7 @@ export const statsListeningInput = (
   period: StatsPeriod,
   now: number,
 ): StatsListeningInput => {
-  const oldest =
-    period === "all"
-      ? (db.all<{ at: number }>(
-          sql`SELECT started_at AS "at" FROM ${LISTED_PLAYS} ORDER BY started_at ASC, id ASC LIMIT 1`,
-        )[0]?.at ?? null)
-      : null;
+  const oldest = period === "all" ? firstListedPlay(db) : null;
   const spans = listeningSpans(period, now, oldest);
   const from = period === "all" ? null : spans[0]!.start;
   const total = db.all<{ plays: number; listenedMs: number }>(sql`

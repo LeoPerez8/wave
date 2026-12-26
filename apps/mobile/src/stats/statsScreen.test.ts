@@ -13,6 +13,8 @@ const scope = {
   near: false,
   hours: undefined as unknown,
   newMusic: undefined as unknown,
+  recaps: [] as unknown,
+  songs: 7,
 };
 Object.assign(globalThis, { __stats: scope });
 
@@ -25,7 +27,7 @@ const MODULES = [
 const opens = (name: string) => `(...args) => globalThis.__stats.opened.push(["${name}", ...args])`;
 const reads = (name: string, answer: string) =>
   `() => { globalThis.__stats.read.push("${name}"); return ${answer}; }`;
-const RANKED = `[1, 2, 3, 4, 5, 6, 7].map((id) => ({ item: { id }, countedPlays: 9 }))`;
+const RANKED = `[1, 2, 3, 4, 5, 6, 7].slice(0, globalThis.__stats.songs).map((id) => ({ item: { id }, countedPlays: 9 }))`;
 
 const [{ default: StatsScreen }] = await loadWithStubs<
   [typeof import("../app/library/stats/index.tsx")]
@@ -72,7 +74,8 @@ const [{ default: StatsScreen }] = await loadWithStubs<
       ),
       "@/stats/hooks": {
         STATS_OPENING_PERIOD: `"month"`,
-        useRecaps: `() => []`,
+        useRecaps: `() => globalThis.__stats.recaps`,
+        usePeriodOf: `() => "week"`,
         useStatsListening: `() => ({})`,
         useTopSongs: `() => ${RANKED}`,
         useStatsGenres: `() => [{ family: { key: "rock", name: "Rock" }, share: 1 }]`,
@@ -83,7 +86,10 @@ const [{ default: StatsScreen }] = await loadWithStubs<
       },
       "@/stats/GenrePodium": { GenrePodium: `"podium"` },
       "@/stats/NearScreen": {
-        NearScreen: `({ children }) => children(globalThis.__stats.near)`,
+        NearScreen: `({ ready, children }) => {
+          globalThis.__stats.ready = ready;
+          return children(globalThis.__stats.near);
+        }`,
       },
       "@/stats/StatsTotal": { StatsTotal: `"total"` },
       "@/stats/StatsViews": { NothingPlayed: `"nothing"`, PeriodTabs: `"periods"` },
@@ -169,6 +175,47 @@ test("Most played opens on five songs, and keeps its toggle across periods", () 
     all(tree, "section")[0]!.props.open.onPress();
     assert.deepEqual(scope.opened, [["openStatsSeeAll", "artists", "week"]]);
   });
+});
+
+test("Most played keeps five rows' height whatever the toggle and however few the songs", () => {
+  scope.songs = 2;
+  try {
+    withScreen((tree) => {
+      const height = () => all(tree, "toggles")[0]!.parent!.props.children[1].props.style.minHeight;
+      assert.equal(height(), 5 * 56);
+      act(() => all(tree, "toggles")[0]!.props.onChange("artists"));
+      assert.equal(height(), 5 * 56);
+    });
+  } finally {
+    scope.songs = 7;
+  }
+});
+
+test("a song tapped in Most played queues every song already read", () => {
+  withScreen((tree) => {
+    const { ranking, queued } = all(tree, "songs")[0]!.props;
+    assert.equal(ranking.length, 5);
+    assert.equal(queued.length, 7);
+    assert.equal(queued[0], ranking[0]);
+  });
+});
+
+test("a genre opens over the period of the genres shown, not one still being read", () => {
+  withScreen((tree) => {
+    all(tree, "podium")[0]!.props.onOpen({ key: "rock" });
+    assert.deepEqual(scope.opened, [["openStatsGenre", "rock", "week"]]);
+  });
+});
+
+test("the last charts wait for the Recaps too, whose row stands over them", () => {
+  try {
+    scope.recaps = undefined;
+    withScreen(() => assert.equal((scope as { ready?: boolean }).ready, false));
+    scope.recaps = [];
+    withScreen(() => assert.equal((scope as { ready?: boolean }).ready, true));
+  } finally {
+    scope.recaps = [];
+  }
 });
 
 test("near the screen the last charts are read, and one with too little to say is a row", () => {

@@ -218,7 +218,8 @@ for (const [build, hooks] of Object.entries(builds)) {
 
 function Genres({ hooks, period }: { hooks: Hooks; period: "week" | "all" }) {
   const genres = hooks.useStatsGenres(period);
-  return genres === undefined ? null : createElement("genres", { first: genres[0] });
+  const of = hooks.usePeriodOf(genres, period);
+  return genres === undefined ? null : createElement("genres", { first: genres[0], of });
 }
 
 function Listening({ hooks }: { hooks: Hooks }) {
@@ -235,6 +236,9 @@ const shownFirst = (renderer: ReactTestRenderer | undefined): unknown => {
   const json = renderer?.toJSON();
   return json === null || json === undefined || Array.isArray(json) ? undefined : json.props.first;
 };
+
+const shownOf = (renderer: ReactTestRenderer | undefined): unknown =>
+  renderer?.root.findByType("genres" as never).props.of;
 
 const reset = (): void => {
   results.clear();
@@ -308,9 +312,11 @@ for (const [build, hooks] of Object.entries(builds)) {
       assert.equal(shownFirst(renderer), "rock");
       await act(() => renderer!.update(createElement(Genres, { hooks, period: "all" })));
       assert.equal(shownFirst(renderer), "rock");
+      assert.equal(shownOf(renderer), "week", "the genres shown are still the week's");
       assert.ok(drawn.includes("stats:genres:all"));
       await act(() => answer("stats:genres:all", ["jazz"]));
       assert.equal(shownFirst(renderer), "jazz");
+      assert.equal(shownOf(renderer), "all");
     } finally {
       await act(() => renderer?.unmount());
     }

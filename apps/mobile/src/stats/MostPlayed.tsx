@@ -30,7 +30,9 @@ function TopSongs({
   ranking: readonly Ranked<StatsSong>[];
   period: StatsPeriod;
 }) {
-  return <RankedSongs ranking={useShown(ranking)} context={statsSongsContext(period)} />;
+  return (
+    <RankedSongs ranking={useShown(ranking)} queued={ranking} context={statsSongsContext(period)} />
+  );
 }
 
 function TopArtists({ period }: { period: StatsPeriod }) {
@@ -69,8 +71,9 @@ export function MostPlayed({
     >
       <View style={{ gap: CELL * 2 }}>
         <RankingTabs ranking={ranking} onChange={onRanking} />
-        {/* As tall as the songs, so what follows stays put between toggles and while one is read. */}
-        <View style={{ minHeight: Math.min(SHOWN, songs.length) * twoLineRowHeight(fontScale) }}>
+        {/* As tall as a full ranking, however short each is: what follows stays put between toggles
+            and while one is read. */}
+        <View style={{ minHeight: SHOWN * twoLineRowHeight(fontScale) }}>
           {ranking === "songs" && <TopSongs ranking={songs} period={period} />}
           {ranking === "artists" && <TopArtists period={period} />}
           {ranking === "albums" && <TopAlbums period={period} />}

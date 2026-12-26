@@ -148,6 +148,17 @@ const useRanking = <A>(
   return useLastDefined(ranking ?? top);
 };
 
+/**
+ * The period [data] was read for: [chosen], or the one before while its data still stands
+ * (`useLastDefined`). What opens or words the data shown uses this one.
+ */
+export const usePeriodOf = (data: unknown, chosen: StatsPeriod): StatsPeriod => {
+  const [read, setRead] = useState({ data, period: chosen });
+  if (data === read.data) return read.period;
+  setRead({ data, period: chosen });
+  return chosen;
+};
+
 const readTopSongs: ReadRanking<StatsSong> = (stats, period, limit) =>
   stats.topSongs(period, limit);
 

@@ -8,7 +8,7 @@ Recap and what a play counts for are in [stats.md](stats.md).
 From the top (#2952): Recaps, the period tabs, the total, **Time listened**, two rows (**Songs**, **Taste and Library**), **Most played**, **Genres**, **Map of hours** and **Discovery**.
 
 - **Titles.** Each section's title but Recaps' ends in a chevron and is one button that opens its whole page; TalkBack says which. A section the tabs don't move says its period beside the title.
-- **Most played** ("Mais tocadas"). The first five songs, artists or albums, by its toggles. Stats opens on Songs, and the choice holds across periods while the screen is open. Switching keeps the section's height. Its page has the period tabs, the same toggles and up to 100 entries. Artists and albums are read once chosen.
+- **Most played** ("Mais tocadas"). The first five songs, artists or albums, by its toggles. Stats opens on Songs, and the choice holds across periods while the screen is open. Switching keeps the section's height, five rows' however short the ranking. A tap on a song queues the ten songs read for it. Its page has the period tabs and the same toggles, fixed over a list of up to 100 entries. Artists and albums are read once chosen.
 - **Map of hours and Discovery.** Habits' map and Discovery's New and known, read only as they come near the screen. With too little to say, a row opens the page in the chart's place.
 
 ## Time listened
@@ -18,7 +18,7 @@ From the top (#2952): Recaps, the period tabs, the total, **Time listened**, two
 - **Imported plays are in no bar**, since their dates were made up: the bars hold what Listening History lists, and all time starts at the first play with Wave. With only imported plays in the period there is no chart. All time has none either while it is a single year, one bar that says nothing.
 - A tap on a bar opens Listening History at its latest play. A bar with nothing heard opens nothing, but a tap on it takes a neighbour within reach, since 30 bars are thinner than a finger.
 - Bars take the theme's primary colour. Labels under them thin out at large text and are never cut. Screen readers hear one summary (first and last day, the day with the most and its time) and open each bar by name from the chart's actions.
-- **Its page (#2952)** has the period tabs, the total, the average a day, month or year, a taller chart and the five days, months or years with most music, each opening Listening History there. The average is of the bars alone, from the first with music, so it leaves out imported plays and the months before Wave.
+- **Its page (#2952)** has the period tabs, the total, the average a day, month or year, a taller chart and the five days, months or years with most music, each opening Listening History there. The average is of the bars alone, silent ones included, from the first bar or the one with Wave's first own play ever, whichever is later. So it leaves out imported plays and the time before Wave.
 
 ## A song's stats
 

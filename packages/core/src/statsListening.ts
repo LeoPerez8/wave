@@ -210,11 +210,13 @@ export const statsListening = (
 
 /**
  * The Time listened page: the total and chart Stats shows, the average a day, month or year, and
- * the five with most music. The average is of the chart's bars from the first with music, so the
- * months before Wave aren't silent ones.
+ * the five with most music. The average is of the chart's bars from the one holding [firstPlay],
+ * Wave's first own play ever, so silent days count and the time before Wave doesn't. It is left
+ * out while [firstPlay] is undefined, still being read.
  */
 export const statsTimeListened = (
   input: StatsListeningInput,
+  firstPlay: number | null | undefined,
   language: AppLanguage,
 ): StatsTimeListened | null => {
   const listening = statsListening(input, language);
@@ -224,7 +226,12 @@ export const statsTimeListened = (
   if (chart === null) return { facts: total, chart, most: [] };
   const { shown, spoken } = lengths(language);
   const { period, spans } = input;
-  const since = spans.slice(spans.findIndex(({ listenedMs }) => listenedMs > 0));
+  const since = spans.slice(
+    Math.max(
+      0,
+      spans.findIndex(({ end }) => end > (firstPlay ?? 0)),
+    ),
+  );
   const average = since.reduce((sum, { listenedMs }) => sum + listenedMs, 0) / since.length;
   const most = spans
     .flatMap(({ start, listenedMs }, index) => {
@@ -245,14 +252,17 @@ export const statsTimeListened = (
     .sort((a, b) => b.listenedMs - a.listenedMs || b.start - a.start)
     .slice(0, MOST_LISTED);
   return {
-    facts: [
-      ...total,
-      {
-        value: shown(average),
-        spoken: spoken(average),
-        label: catalogueOf(language).statsListening.average[period],
-      },
-    ],
+    facts:
+      firstPlay === undefined
+        ? total
+        : [
+            ...total,
+            {
+              value: shown(average),
+              spoken: spoken(average),
+              label: catalogueOf(language).statsListening.average[period],
+            },
+          ],
     chart,
     most: most.map(({ name, time, openLabel, playId }) => ({ name, time, openLabel, playId })),
   };

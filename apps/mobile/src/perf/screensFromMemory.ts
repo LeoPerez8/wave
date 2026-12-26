@@ -111,6 +111,12 @@ export const MEMORY_SOURCES: Record<string, InMemory> = {
   "stats/hooks.ts#useTopAlbums": { kind: "kept", name: "statsOpeningQueries" },
   "stats/hooks.ts#useTopArtists": { kind: "kept", name: "statsOpeningQueries" },
   "stats/hooks.ts#useStatsGenres": { kind: "kept", name: "statsOpeningQueries" },
+  "stats/firstPlayRead.ts#useFirstListedPlay": {
+    kind: "recent",
+    name: "firstPlayQuery",
+    reason:
+      "One indexed row for the average on Time listened, which Stats' opening doesn't need: read as the page opens, and kept once opened.",
+  },
   "stats/genreMonthsRead.ts#useGenreMonths": {
     kind: "recent",
     name: "genreMonthsQuery",
@@ -320,7 +326,9 @@ export const SCREENS_FROM_MEMORY: Record<string, ScreenFromMemory> = {
       "stats/hooks.ts#useStatsGenres",
     ],
   },
-  "app/library/stats/time-listened.tsx": { draws: ["stats/hooks.ts#useStatsListening"] },
+  "app/library/stats/time-listened.tsx": {
+    draws: ["stats/hooks.ts#useStatsListening", "stats/firstPlayRead.ts#useFirstListedPlay"],
+  },
   "app/library/stats/genres.tsx": {
     draws: ["stats/hooks.ts#useStatsGenres", "stats/genreMonthsRead.ts#useGenreMonths"],
   },

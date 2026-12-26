@@ -14,6 +14,7 @@ import { StagedSections } from "@/components/StagedSections";
 import { openStatsGenre, openStatsGenres } from "@/library/routes";
 import {
   STATS_OPENING_PERIOD,
+  usePeriodOf,
   useRecaps,
   useStatsGenres,
   useStatsListening,
@@ -42,12 +43,18 @@ export default function StatsScreen() {
   const [ranking, setRanking] = useState<StatsRanking>("songs");
   const listening = useStatsListening(period);
   const topSongs = useTopSongs(period);
+  const songsPeriod = usePeriodOf(topSongs, period);
   useScreenContent(topSongs !== undefined);
   const genres = useStatsGenres(period);
+  const genresPeriod = usePeriodOf(genres, period);
   const recaps = useRecaps();
   const bottomInset = useChromeInset();
   /** The sections over the last two charts have their height, so these know how far they are. */
-  const ready = listening !== undefined && topSongs !== undefined && genres !== undefined;
+  const ready =
+    recaps !== undefined &&
+    listening !== undefined &&
+    topSongs !== undefined &&
+    genres !== undefined;
 
   const { scrollRef, scroll } = useListScroll(0);
   return (
@@ -69,7 +76,7 @@ export default function StatsScreen() {
             <PeriodTabs period={period} onChange={setPeriod} />
           </View>
           <StatsTotal listening={listening} />
-          {topSongs?.length === 0 && <NothingPlayed period={period} />}
+          {topSongs?.length === 0 && <NothingPlayed period={songsPeriod} />}
           <StatsPageRows />
           {topSongs !== undefined && topSongs.length > 0 && (
             <MostPlayed songs={topSongs} period={period} ranking={ranking} onRanking={setRanking} />
@@ -84,7 +91,7 @@ export default function StatsScreen() {
             >
               <GenrePodium
                 genres={genres}
-                onOpen={(family) => openStatsGenre(family.key, period)}
+                onOpen={(family) => openStatsGenre(family.key, genresPeriod)}
               />
             </TitledSection>
           )}

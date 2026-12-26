@@ -8,6 +8,7 @@ import { TitledSection } from "@/catalog/TitledSection";
 import { openHistoryAt } from "@/library/routes";
 import { useLocalisation } from "@/localisation/localisation";
 import { BarChart } from "@/stats/BarChart";
+import { useFirstListedPlay } from "@/stats/firstPlayRead";
 import { STATS_OPENING_PERIOD, useStatsListening } from "@/stats/hooks";
 import { MostListened } from "@/stats/MostListened";
 import { StatFacts } from "@/stats/StatFacts";
@@ -25,15 +26,17 @@ export default function StatsTimeListenedScreen() {
     statsPeriodRoute(params.period) ?? STATS_OPENING_PERIOD,
   );
   const listening = useStatsListening(period);
+  const firstPlay = useFirstListedPlay();
   const shown = useMemo(
-    () => (listening === undefined ? undefined : statsTimeListened(listening, language)),
-    [listening, language],
+    () => (listening === undefined ? undefined : statsTimeListened(listening, firstPlay, language)),
+    [listening, firstPlay, language],
   );
   const chart = shown?.chart;
   return (
     <StatsPage title={strings.statsListening.title} ready={listening !== undefined}>
       <PeriodTabs period={period} onChange={setPeriod} />
-      {shown === null && <NothingPlayed period={period} />}
+      {/* The period read, not the tab's: the last one's plays stand until the chosen one's are read. */}
+      {listening !== undefined && shown === null && <NothingPlayed period={listening.period} />}
       {shown && (
         <View style={{ marginTop: CELL * 2, gap: CELL * 4 }}>
           <StatFacts facts={shown.facts} />
@@ -52,7 +55,6 @@ export default function StatsTimeListenedScreen() {
         </View>
       )}
       {listening !== undefined && shown && shown.most.length > 0 && (
-        // Its period, not the tab's: the last period's bars stand until the chosen one's are read.
         <TitledSection title={strings.statsListening.most[listening.period]}>
           <MostListened most={shown.most} />
         </TitledSection>
